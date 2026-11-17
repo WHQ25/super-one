@@ -49,6 +49,11 @@ export interface NodeAgentSettings {
   /** Opt-in: local same-project launches of a built-in agent at current defaults skip the confirm card. */
   defaultLaunchPreapprovalEnabled: boolean
   /**
+   * Opt-in device mesh on this node. Default off. Headless nodes read this
+   * from config.json; it is not an Electron setting.
+   */
+  experimentalMeshEnabled: boolean
+  /**
    * Directory `git.clone` puts a repository in when the caller names none, as
    * when another machine launches an agent here for a repository this machine
    * lacks. Empty or absent means {@link DEFAULT_NODE_PROJECTS_DIR}.
@@ -78,6 +83,7 @@ export type NodeAgentSettingsPatch = {
   >
   experimentalClaudeOpenAiChatEnabled?: boolean
   defaultLaunchPreapprovalEnabled?: boolean
+  experimentalMeshEnabled?: boolean
   projectsDir?: string
 }
 

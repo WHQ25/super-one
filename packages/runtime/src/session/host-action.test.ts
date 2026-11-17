@@ -83,7 +83,12 @@ function openDb() {
   return db
 }
 
-function boot(runner?: TurnRunner) {
+function boot(runner?: TurnRunner, meshTargets?: {
+  sessionHostId: string
+  enabled?: () => boolean
+  resolve(member: string): { clientSessionId: string; providerDirectory: string; tag: string } | null
+  members(): { id: string; offers: readonly string[]; grantsCaller: readonly string[] }[]
+}) {
   const db = openDb()
   const events = new EventLog(db as never, 'env-ha')
   const leases: LeaseGuard = { assertValid: () => {} }
@@ -94,7 +99,7 @@ function boot(runner?: TurnRunner) {
     leases,
     'env-ha',
     runner ?? createSimulatedTurnRunner({ delayMs: 5, chunks: ['x'] }),
-    { hostActions },
+    { hostActions, meshTargets },
   )
   return { db, events, runtime, hostActions }
 }
@@ -838,5 +843,99 @@ describe('SessionRuntime host actions', () => {
     })
     await wait
     release()
+  })
+
+  it('a provider confirmation is a session interaction the controller answers after the deadline', async () => {
+    let release!: () => void
+    const held = new Promise<void>((r) => { release = r })
+    const runner: TurnRunner = async ({ signal }) => {
+      await Promise.race([
+        held,
+        new Promise<void>((_, rej) => signal.addEventListener('abort', () => rej(new Error('aborted')), { once: true })),
+      ])
+      return { finalText: 'done' }
+    }
+    const { runtime, hostActions } = boot(runner, {
+      sessionHostId: 'env-ha',
+      resolve: () => ({ clientSessionId: 'exec-b', providerDirectory: 'browser/node-b', tag: 'node-b' }),
+      members: () => [{ id: 'node-b', offers: ['browser'], grantsCaller: ['browser'] }],
+    })
+    const session = createBoundSession(runtime, 'desktop')
+    await holdTurn(runtime, session.sessionId, { released: held }, 'desktop')
+    const wait = runtime.requestHostAction({
+      sessionId: session.sessionId,
+      toolName: 'browser_snapshot',
+      toolGroup: HOST_ACTION_TOOL_GROUPS.browserRead,
+      args: { environmentId: 'node-b' },
+      deadlineMs: 1_000,
+    })
+    wait.catch(() => undefined)
+    await new Promise((r) => setTimeout(r, 20))
+    const action = hostActions.listOutstanding('exec-b')[0]
+    expect(action).toBeTruthy()
+    expect(hostActions.listOutstanding('desktop')).toHaveLength(0)
+    const raised = runtime.raiseHostActionConfirmation({
+      actionId: action!.actionId,
+      callerClientSessionId: 'exec-b',
+      question: 'Allow device control?',
+    })
+    let interaction = runtime.get(session.sessionId)?.pendingInteraction
+    for (let i = 0; i < 20 && !interaction; i++) {
+      await new Promise((r) => setTimeout(r, 10))
+      interaction = runtime.get(session.sessionId)?.pendingInteraction
+    }
+    expect(interaction?.kind).toBe('permission')
+    expect(interaction?.message).toBe('Allow device control?')
+    hostActions.reconcileExpired(Date.now() + 60_000)
+    expect(hostActions.get(action!.actionId)?.state).toBe('pending')
+    expect(() => runtime.claimHostAction({
+      actionId: action!.actionId,
+      expectedVersion: hostActions.get(action!.actionId)!.version,
+      controllerClientSessionId: 'exec-b',
+    })).toThrow(/confirmation pending/)
+    runtime.respondPermission({
+      sessionId: session.sessionId,
+      interactionId: interaction!.interactionId,
+      decision: 'allow',
+      client: { clientSessionId: 'desktop' },
+      leaseId: 'L',
+      generation: 'G',
+    })
+    await expect(raised).resolves.toEqual({ approved: true })
+    expect(runtime.get(session.sessionId)?.pendingInteraction).toBeNull()
+    const claimed = runtime.claimHostAction({
+      actionId: action!.actionId,
+      expectedVersion: hostActions.get(action!.actionId)!.version,
+      controllerClientSessionId: 'exec-b',
+    })
+    runtime.respondHostAction({
+      actionId: claimed.actionId,
+      claimToken: claimed.claimToken,
+      controllerClientSessionId: 'exec-b',
+      outcome: 'succeeded',
+      result: { ok: true },
+    })
+    await expect(wait).resolves.toMatchObject({ state: 'succeeded' })
+    release()
+  })
+
+  it('keeps environmentId ordinary while mesh targeting is switched off', async () => {
+    const { runtime, hostActions } = boot(undefined, {
+      sessionHostId: 'env-ha',
+      enabled: () => false,
+      resolve: () => ({ clientSessionId: 'exec-b', providerDirectory: 'browser/node-b', tag: 'node-b' }),
+      members: () => [{ id: 'node-b', offers: ['browser'], grantsCaller: ['browser'] }],
+    })
+    const session = createBoundSession(runtime, 'desktop')
+    const wait = runtime.requestHostAction({
+      sessionId: session.sessionId,
+      toolName: 'browser_snapshot',
+      toolGroup: HOST_ACTION_TOOL_GROUPS.browserRead,
+      args: { environmentId: 'node-b' },
+      deadlineMs: 1_000,
+    })
+    wait.catch(() => undefined)
+    expect(hostActions.listOutstanding('desktop')).toHaveLength(1)
+    expect(hostActions.listOutstanding('exec-b')).toHaveLength(0)
   })
 })

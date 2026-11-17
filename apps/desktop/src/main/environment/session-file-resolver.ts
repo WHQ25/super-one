@@ -18,8 +18,11 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, isAbsolute, join } from 'node:path'
 import type { ArtifactGetRequest, ArtifactGetResult, ArtifactStatResult } from '@superone/shared/environment'
 import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
+import { pathIsLocalToMember, producerOfPath } from '@superone/runtime/mesh/produced-path'
+import { meshStatus } from '@superone/runtime/mesh/store'
 import type { EnvironmentHost } from './environment-host'
-import { isUnderSyncZone } from '../media-output-paths'
+import { getActiveMeshDomain } from '../node-host/mesh-domain-ref'
+import { isUnderSyncZone, zoneRelativePath } from '../media-output-paths'
 import { mirrorNodeArtifact } from './session-file-mirror'
 import { parseNodeZonePath, type NodeSyncZone } from './sync-zone-paths'
 import type { LocalBlobSource } from './local-repo-twins'
@@ -29,12 +32,19 @@ export type SessionFileResolution =
   | { kind: 'local'; path: string }
   | { kind: 'remote-project'; connectionId: string; folderPath: string; relativePath: string }
   | { kind: 'missing' }
+  | { kind: 'held'; provider: string }
 
 export interface SessionFileResolverDeps {
   resolveRemoteTempFile?: (connectionId: string, path: string) => Promise<RemoteTempFileResolution>
   getSyncZone: (connectionId: string) => NodeSyncZone | null
   artifactStat: (connectionId: string, sessionId: string, relativePath: string) => Promise<ArtifactStatResult>
   artifactGet: (connectionId: string, input: ArtifactGetRequest) => Promise<ArtifactGetResult>
+  /**
+   * This desktop's mesh fingerprint. With `producedBy`, a zone path is local
+   * only when that member produced it for the session.
+   */
+  memberFingerprint?: string
+  producedBy?: (sessionId: string, path: string) => string | null
 }
 
 /** The resolver's view of an EnvironmentHost (structural, so test fakes need only what they use). */
@@ -57,7 +67,16 @@ export function resolverDepsFor(host: Partial<SessionFileHost>): SessionFileReso
 
 async function defaultDeps(): Promise<SessionFileResolverDeps> {
   const { getEnvironmentHost } = await import('./environment-host')
-  return resolverDepsFor(getEnvironmentHost())
+  const base = resolverDepsFor(getEnvironmentHost())
+  const domain = getActiveMeshDomain()
+  if (domain && domain.experimentalMeshEnabled() && meshStatus(domain.nodeHome).inMesh) {
+    return {
+      ...base,
+      memberFingerprint: domain.memberFingerprint,
+      producedBy: (sessionId, filePath) => producerOfPath(domain.nodeHome, sessionId, filePath),
+    }
+  }
+  return base
 }
 
 /**
@@ -65,6 +84,21 @@ async function defaultDeps(): Promise<SessionFileResolverDeps> {
  * null for an absolute path outside it — `/etc/hosts` is not
  * `<project>/etc/hosts`, and stripping the slash would show that file.
  */
+const ZONE_PRODUCERS = new Set([
+  'browser', 'computer-use', 'ios-simulator', 'android', 'ios-mirror', 'recording', 'media-gen', 'download', 'agent', 'attachment',
+])
+
+/** `<producer>/<providerTag>/<file>` that the host does not have is still on that provider. */
+function providerHolding(relativePath: string): string | null {
+  const parts = relativePath.split('/').filter((part) => part.length > 0)
+  if (parts.length < 3) return null
+  const [producer, tag, name] = parts
+  if (!producer || !tag || !name || !ZONE_PRODUCERS.has(producer)) return null
+  if (tag === '.owner' || tag === '.parts' || name === '.owner' || name === '.parts') return null
+  if (producer === 'recording' && tag === 'web') return null
+  return tag
+}
+
 function remoteRelative(hostPath: string, path: string): string | null {
   const p = path.replace(/\\/g, '/')
   const root = hostPath.replace(/\\/g, '/').replace(/\/+$/, '') || '/'
@@ -92,11 +126,28 @@ export async function resolveSessionFile(
       stat: (input) => resolved.artifactStat(remote.connectionId, input.sessionId, input.relativePath),
       get: (input) => resolved.artifactGet(remote.connectionId, input),
     })
-    return outcome.kind === 'local' ? { kind: 'local', path: outcome.path } : { kind: 'missing' }
+    if (outcome.kind === 'local') return { kind: 'local', path: outcome.path }
+    const provider = outcome.kind === 'missing' ? providerHolding(parsed.relativePath) : null
+    return provider ? { kind: 'held', provider } : { kind: 'missing' }
   }
-  // A desktop path in a remote session: produced here (older node, or handed
-  // out before the zone existed) and read here.
-  if ((isAbsolute(path) || /^[A-Za-z]:[\\/]/.test(path)) && isUnderSyncZone(path)) return { kind: 'local', path }
+  // A desktop path in a remote session. Without a producer record it stays
+  // local (older node, or handed out before the zone existed). With one, it
+  // is local only for the member that produced it.
+  if ((isAbsolute(path) || /^[A-Za-z]:[\\/]/.test(path)) && isUnderSyncZone(path)) {
+    if (resolved.producedBy) {
+      const zonePath = zoneRelativePath(path)
+      const local = zonePath
+        ? pathIsLocalToMember({
+            sessionId: zonePath.sessionId,
+            path,
+            memberFingerprint: resolved.memberFingerprint,
+            producedBy: resolved.producedBy,
+          })
+        : false
+      return local ? { kind: 'local', path } : { kind: 'missing' }
+    }
+    return { kind: 'local', path }
+  }
   const relativePath = remoteRelative(remote.path, path)
   if (relativePath === null) {
     const temp = await resolved.resolveRemoteTempFile?.(remote.connectionId, path)

@@ -1,3 +1,13 @@
+import {
+  MESH_HELLO_LIMIT,
+  MESH_HELLO_MAX_SOURCES,
+  MESH_HELLO_WINDOW_MS,
+  MESH_PENDING_TAG,
+  isMeshRoomId,
+  meshHelloSource,
+  verifyMeshOwnerProof,
+} from './mesh-owner'
+
 interface Env {
   RELAY_SESSION: DurableObjectNamespace
   PAIRING_SESSION: DurableObjectNamespace
@@ -38,6 +48,11 @@ const MOBILE_TAG_PREFIX = 'mobile:'
  * Contract: docs/architecture/relay-crypto.md.
  */
 export class RelaySession implements DurableObject {
+  /** Proven mesh owners. Tags cannot change after accept, so this is not a retag. */
+  private readonly meshVerified = new Set<WebSocket>()
+  private readonly pendingMesh = new Map<WebSocket, { room: string; nonce: string }>()
+  private readonly meshHellos = new Map<string, number[]>()
+
   constructor(
     private readonly state: DurableObjectState,
     private readonly env: Env,
@@ -59,7 +74,27 @@ export class RelaySession implements DurableObject {
   }
 
   private getDesktop(): WebSocket | null {
+    const owner = this.newestOpen(this.verifiedOwners())
+    if (owner) return owner
     return this.newestOpen(this.state.getWebSockets(DESKTOP_TAG))
+  }
+
+  private verifiedOwners(): WebSocket[] {
+    const live: WebSocket[] = []
+    for (const ws of this.state.getWebSockets(MESH_PENDING_TAG)) {
+      if (this.isVerifiedOwner(ws)) live.push(ws)
+    }
+    return live
+  }
+
+  private isVerifiedOwner(ws: WebSocket): boolean {
+    if (this.meshVerified.has(ws)) return true
+    const socket = ws as WebSocket & { deserializeAttachment?: () => unknown }
+    if (typeof socket.deserializeAttachment !== 'function') return false
+    const value = socket.deserializeAttachment()
+    if (!value || typeof value !== 'object' || (value as { verified?: boolean }).verified !== true) return false
+    this.meshVerified.add(ws)
+    return true
   }
 
   /**
@@ -103,6 +138,7 @@ export class RelaySession implements DurableObject {
   }
 
   private getRole(ws: WebSocket): 'desktop' | 'mobile' | null {
+    if (this.isVerifiedOwner(ws)) return 'desktop'
     const tags = this.state.getTags(ws)
     if (tags.includes(DESKTOP_TAG)) return 'desktop'
     if (tags.some((t) => t.startsWith(MOBILE_TAG_PREFIX))) return 'mobile'
@@ -124,6 +160,11 @@ export class RelaySession implements DurableObject {
 
     if (request.headers.get('Upgrade') !== 'websocket') {
       return new Response('Expected WebSocket', { status: 426 })
+    }
+
+    const roomParam = url.searchParams.get('room')
+    if (role === 'desktop' && (url.searchParams.get('mesh') === '1' || isMeshRoomId(roomParam) || this.verifiedOwners().length > 0)) {
+      return this.acceptMeshOwner(request, url)
     }
 
     let tag: string
@@ -157,8 +198,100 @@ export class RelaySession implements DurableObject {
     return new Response(null, { status: 101, webSocket: client })
   }
 
+  private acceptMeshOwner(request: Request, url: URL): Response {
+    const source = meshHelloSource(request)
+    if (!this.allowMeshHello(source)) return new Response('too many mesh hellos', { status: 429 })
+    const room = url.searchParams.get('room') ?? ''
+    const pair = new WebSocketPair()
+    const [client, server] = Object.values(pair) as [WebSocket, WebSocket]
+    this.state.acceptWebSocket(server, [MESH_PENDING_TAG])
+    const nonce = [...crypto.getRandomValues(new Uint8Array(32))].map((byte) => byte.toString(16).padStart(2, '0')).join('')
+    this.pendingMesh.set(server, { room, nonce })
+    const attachable = server as WebSocket & { serializeAttachment?: (value: unknown) => void }
+    attachable.serializeAttachment?.({ verified: false, room, nonce })
+    server.send(JSON.stringify({ type: 'mesh_challenge', nonce }))
+    this.touchIdleTimer()
+    return new Response(null, { status: 101, webSocket: client })
+  }
+
+  private allowMeshHello(source: string): boolean {
+    const now = Date.now()
+    for (const [key, stamps] of this.meshHellos) {
+      const kept = stamps.filter((at) => now - at < MESH_HELLO_WINDOW_MS)
+      if (kept.length === 0) this.meshHellos.delete(key)
+      else if (kept.length !== stamps.length) this.meshHellos.set(key, kept)
+    }
+    const recent = this.meshHellos.get(source) ?? []
+    if (recent.length >= MESH_HELLO_LIMIT) return false
+    if (!this.meshHellos.has(source) && this.meshHellos.size >= MESH_HELLO_MAX_SOURCES) {
+      const oldest = this.meshHellos.keys().next().value
+      if (oldest !== undefined) this.meshHellos.delete(oldest)
+    }
+    recent.push(now)
+    this.meshHellos.set(source, recent)
+    return true
+  }
+
+  private isPendingMesh(ws: WebSocket): boolean {
+    if (this.pendingMesh.has(ws)) return true
+    return this.state.getTags(ws).includes(MESH_PENDING_TAG) && !this.isVerifiedOwner(ws)
+  }
+
+  private readPendingMesh(ws: WebSocket): { room: string; nonce: string } | null {
+    const cached = this.pendingMesh.get(ws)
+    if (cached) return cached
+    const socket = ws as WebSocket & { deserializeAttachment?: () => unknown }
+    if (typeof socket.deserializeAttachment !== 'function') return null
+    const value = socket.deserializeAttachment()
+    if (!value || typeof value !== 'object') return null
+    const data = value as { room?: unknown; nonce?: unknown; verified?: unknown }
+    if (data.verified === true || typeof data.room !== 'string' || typeof data.nonce !== 'string') return null
+    return { room: data.room, nonce: data.nonce }
+  }
+
+  private async finishMeshOwner(ws: WebSocket, message: string): Promise<void> {
+    const pending = this.readPendingMesh(ws)
+    this.pendingMesh.delete(ws)
+    if (!pending) {
+      ws.close(1008, 'mesh_auth_failed')
+      return
+    }
+    let body: { type?: unknown; publicKey?: unknown; sig?: unknown }
+    try {
+      body = JSON.parse(message) as typeof body
+    } catch {
+      ws.close(1008, 'mesh_auth_failed')
+      return
+    }
+    const ok = body.type === 'mesh_proof'
+      && typeof body.publicKey === 'string'
+      && typeof body.sig === 'string'
+      && await verifyMeshOwnerProof({
+        roomId: pending.room,
+        nonceHex: pending.nonce,
+        publicKeyHex: body.publicKey,
+        signatureHex: body.sig,
+      })
+    if (!ok) {
+      ws.close(1008, 'mesh_auth_failed')
+      return
+    }
+    const previous = this.getDesktop()
+    this.meshVerified.add(ws)
+    const socket = ws as WebSocket & { serializeAttachment?: (value: unknown) => void }
+    socket.serializeAttachment?.({ verified: true })
+    if (previous && previous !== ws) previous.close(1000, 'replaced')
+    ws.send(JSON.stringify({ type: 'mesh_owner' }))
+    for (const mobile of this.getAllMobiles()) mobile.send(JSON.stringify({ type: 'peer_connected' }))
+    this.touchIdleTimer()
+  }
+
   async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
     if (typeof message !== 'string') return
+    if (this.isPendingMesh(ws)) {
+      await this.finishMeshOwner(ws, message)
+      return
+    }
     this.touchIdleTimer()
 
     let frame: RelayFrame
@@ -178,6 +311,8 @@ export class RelaySession implements DurableObject {
 
   async webSocketClose(ws: WebSocket): Promise<void> {
     const role = this.getRole(ws)
+    this.pendingMesh.delete(ws)
+    this.meshVerified.delete(ws)
     if (role === 'desktop') {
       // A replaced socket closing late must not announce the live desktop as gone.
       if (this.getDesktop() !== null) return

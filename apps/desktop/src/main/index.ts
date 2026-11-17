@@ -1478,6 +1478,9 @@ async function applyNodeHostSettings(settings: AppSettings): Promise<void> {
       }),
   }
   const domain = openDesktopDomain(sessionManager, phonePorts)
+  const phoneMesh = await import('./remote/phone-mesh-accept')
+  phoneMesh.bindPhoneMeshDomain(domain)
+  remoteCallbacks.phoneMesh = () => phoneMesh.currentPhoneMeshAccept()
   const { openPhoneConnection } = await import('./node-host/phone-endpoint')
   nativePhoneOpen = link => openPhoneConnection(domain, link)
   await apply(settings, sessionManager, { relayUrl: readRemoteConfig()?.relayUrl || __CF_RELAY_URL__, phonePorts })
@@ -5055,6 +5058,16 @@ function registerIpcHandlers(): void {
   ipcMain.handle(AgentIpcChannels.APP_SETTINGS_GET, () => readAppSettings())
   ipcMain.handle(AgentIpcChannels.APP_SETTINGS_SAVE, (_e, patch) => applyAppSettingsPatch(patch))
   ipcMain.handle(AgentIpcChannels.NODE_HOST_STATUS, async () => (await import('./node-host/node-host-controller')).nodeHostStatus())
+  ipcMain.handle(AgentIpcChannels.MESH_DEVICES_VIEW, async () =>
+    (await import('./node-host/desktop-mesh-ipc')).getDesktopMeshDevicesView())
+  ipcMain.handle(AgentIpcChannels.MESH_CREATE, async () =>
+    (await import('./node-host/desktop-mesh-ipc')).createDesktopMesh())
+  ipcMain.handle(AgentIpcChannels.MESH_LEAVE, async () =>
+    (await import('./node-host/desktop-mesh-ipc')).leaveDesktopMesh())
+  ipcMain.handle(AgentIpcChannels.MESH_SET_GRANTS, async (_e, input: unknown) =>
+    (await import('./node-host/desktop-mesh-ipc')).setDesktopMeshGrants(input as never))
+  ipcMain.handle(AgentIpcChannels.MESH_REMOVE_MEMBER, async (_e, fingerprint: unknown) =>
+    (await import('./node-host/desktop-mesh-ipc')).removeDesktopMeshMember(String(fingerprint ?? '')))
   ipcMain.handle(AgentIpcChannels.NODE_HOST_CONTROLLERS, async () => (await desktopPairing()).listControllers())
   ipcMain.handle(AgentIpcChannels.NODE_HOST_REMOVE_CONTROLLER, async (_e, id: unknown) => (await desktopPairing()).removeController(String(id)))
   ipcMain.handle(AgentIpcChannels.NODE_HOST_SET_CONTROLLER_ENABLED, async (_e, id: unknown, enabled: unknown) =>

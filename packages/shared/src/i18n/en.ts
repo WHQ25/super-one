@@ -2,6 +2,7 @@ import { layoutControlEn, type LayoutControlMessages } from './layout-control'
 import { interactionMemoryEn } from './interaction-memory'
 import { mediaComposerEn } from './media-composer'
 import { harnessCliInstallEn, type HarnessCliInstallMessages } from './harness-cli-install'
+import { meshDevicesEn, type MeshDevicesMessages } from './mesh-devices'
 /**
  * One device-setup dialog's worth of copy.
  *
@@ -18,6 +19,7 @@ type SetupAdvice = {
 
 export type Messages = {
   mediaComposer: typeof mediaComposerEn
+  meshDevices: MeshDevicesMessages
   grokAuth: {
     title: string
     signedOut: string
@@ -1344,6 +1346,7 @@ export type Messages = {
         providers: string
         harnesses: string
         bots: string
+        devices: string
         agents: string
         skills: string
         mcp: string
@@ -2255,6 +2258,12 @@ export type Messages = {
         disabled: string
       }
       experimentalRemoteNodes: {
+        label: string
+        description: string
+        enabled: string
+        disabled: string
+      }
+      experimentalMesh: {
         label: string
         description: string
         enabled: string
@@ -3425,6 +3434,7 @@ export type Messages = {
       allowSandboxNetwork: string
       sandboxOverride: string
       networkAccess: string
+      meshConfirm: string
       blockedPath: string
       inputHeading: string
       suggestionsHeading: string
@@ -6153,6 +6163,7 @@ export type Messages = {
 
 export const en: Messages = {
   mediaComposer: mediaComposerEn,
+  meshDevices: meshDevicesEn,
   grokAuth: {
     title: "Grok Account",
     signedOut: "Not Signed In",
@@ -7526,6 +7537,7 @@ export const en: Messages = {
         providers: 'AI Provider',
         harnesses: 'Harnesses',
         bots: 'Bots',
+        devices: 'Devices',
         agents: 'Subagents',
         skills: 'Skills',
         mcp: 'MCP Servers',
@@ -8508,6 +8520,12 @@ export const en: Messages = {
         description: 'Connect SuperOne to remote execution environments (Linux nodes / labs), pick them in the sidebar, and run agent sessions on that machine. Experimental — install, pairing, and harness setup may change.',
         enabled: 'Remote nodes enabled',
         disabled: 'Remote nodes disabled',
+      },
+      experimentalMesh: {
+        label: 'Device Mesh',
+        description: 'Join a mesh with your other devices and open the Devices settings. Off by default. Behavior may change.',
+        enabled: 'Device mesh enabled',
+        disabled: 'Device mesh disabled',
       },
       experimentalJev: {
         label: 'Jev Fast Inner Loop',
@@ -9684,6 +9702,7 @@ export const en: Messages = {
       allowSandboxNetwork: 'Allow Sandbox Network Access',
       sandboxOverride: 'Sandbox Override',
       networkAccess: 'Network Access',
+      meshConfirm: 'Confirm for another device?',
       blockedPath: 'Blocked path: {{path}}',
       inputHeading: 'Input',
       suggestionsHeading: 'Suggestions',

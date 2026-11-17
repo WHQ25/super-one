@@ -16,6 +16,10 @@ import {
   type RpcExtensionDispatch,
 } from '@superone/runtime/server'
 import { openNodeDatabase, type NodeDatabase } from '@superone/runtime/db'
+import { meshRpcPort } from '@superone/runtime/mesh'
+import { openPeerArtifacts } from '@superone/runtime/mesh/peer-artifact'
+import { desktopMeshTargets } from './desktop-mesh-targets'
+import { setActiveMeshDomain } from './mesh-domain-ref'
 import { compactEnvironmentEvents, EVENT_LOG_RETAIN_WINDOW_MS, readNodeEventStats, type EventLogCompactResult, type NodeEventStats } from '@superone/runtime/session/event-log-compact'
 import { ControlLeaseService } from '@superone/runtime/lease'
 import type { DraftControl } from '@superone/runtime/drafts'
@@ -172,7 +176,12 @@ export class DesktopDomain {
     private readonly domainRows: DesktopDomainDeps['rows'],
     private readonly domainSessions: NodeHostSessionManager,
     private readonly phonePorts: Pick<DesktopDomainDeps, 'terminals' | 'drafts' | 'beforeDraftOpen' | 'phoneMethods' | 'catalog' | 'config' | 'resources' | 'codex' | 'projectEdits' | 'topicNotices' | 'rpcRouter'>,
+    private readonly meshEnabled: () => boolean,
   ) {}
+
+  experimentalMeshEnabled(): boolean {
+    return this.meshEnabled()
+  }
 
   static open(deps: DesktopDomainDeps): DesktopDomain {
     const paths = desktopNodeHostPaths(deps.userDataDir)
@@ -215,12 +224,20 @@ export class DesktopDomain {
         controlHolder: (lease) => controlHolderOf(lease, identity.environmentId, names),
         controllerActive: (clientSessionId) =>
           auth.listClientSessions().some((c) => c.clientSessionId === clientSessionId && c.revokedAt === null && c.suspendedAt === null),
+        mesh: desktopMeshTargets({
+          nodeHome: paths.nodeHome,
+          identity,
+          experimentalMeshEnabled: () => deps.agentSettings?.().experimentalMeshEnabled === true,
+          auth,
+        }),
+        peers: openPeerArtifacts(paths.nodeHome),
       })
       const context: DesktopRpcContext = {
         identity,
         idempotency: new IdempotencyService(db),
         leases,
         settingsConfigPath: paths.configJson,
+        mesh: meshRpcPort(paths.nodeHome),
         ...(deps.agentSettings ? { agentSettings: deps.agentSettings } : {}),
         hooks: desktopRpcHooks(deps),
         capabilities: DESKTOP_NODE_CAPABILITIES,
@@ -238,7 +255,12 @@ export class DesktopDomain {
         if ('sessionId' in resource && resource.environmentId === identity.environmentId) sessions.publishControlHolder(resource.sessionId, lease)
       })
       deps.bindLocalControl?.({ environmentId: identity.environmentId, leases })
-      return new DesktopDomain(db, events, identity, auth, leases, sessions, recorder, unbindSessions, paths.nodeHome, context, deps.rows, deps.sessions, { terminals: deps.terminals, drafts: deps.drafts, beforeDraftOpen: deps.beforeDraftOpen, phoneMethods: deps.phoneMethods, catalog: deps.catalog, config: deps.config, resources: deps.resources, codex: deps.codex, projectEdits: deps.projectEdits, topicNotices: deps.topicNotices, rpcRouter: deps.rpcRouter })
+      setActiveMeshDomain({
+        nodeHome: paths.nodeHome,
+        memberFingerprint: identity.publicKeyFingerprint,
+        experimentalMeshEnabled: () => deps.agentSettings?.().experimentalMeshEnabled === true,
+      })
+      return new DesktopDomain(db, events, identity, auth, leases, sessions, recorder, unbindSessions, paths.nodeHome, context, deps.rows, deps.sessions, { terminals: deps.terminals, drafts: deps.drafts, beforeDraftOpen: deps.beforeDraftOpen, phoneMethods: deps.phoneMethods, catalog: deps.catalog, config: deps.config, resources: deps.resources, codex: deps.codex, projectEdits: deps.projectEdits, topicNotices: deps.topicNotices, rpcRouter: deps.rpcRouter }, () => deps.agentSettings?.().experimentalMeshEnabled === true)
     } catch (err) {
       db.close()
       throw err
@@ -349,6 +371,7 @@ export class DesktopDomain {
     runRpcControl(ctx.client.clientSessionId, payload, () => dispatchRpc(method, payload, ctx))
 
   close(): void {
+    setActiveMeshDomain(null)
     this.phonePorts.rpcRouter?.close()
     for (const listener of this.closeListeners) {
       try { listener() } catch (error) { console.warn('[desktop-domain] close listener failed', error) }
@@ -420,6 +443,7 @@ function desktopRpcHooks(deps: DesktopDomainDeps): RpcHostHooks {
     isCodexBinaryOverrideRunnable: () => false,
     isClaudeBinaryOverrideRunnable: () => false,
     resolveReleaseVersion: () => deps.appVersion,
+    experimentalMeshEnabled: () => deps.agentSettings?.().experimentalMeshEnabled === true,
     probeHarnessReadiness: deps.hooks.probeHarnessReadiness,
     assertSessionHarnessRuntimeReady: deps.hooks.assertSessionHarnessRuntimeReady,
     enableHarness: deps.hooks.enableHarness,

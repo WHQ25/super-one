@@ -1,5 +1,6 @@
 import {
   cancelMcpAppsInvocationsForClient,
+  createMeshRelayOwner,
   deriveIssuedChannelSecret,
   dispatchRpc,
   issueChannelCredential,
@@ -16,6 +17,7 @@ import { verifyPayload } from '@superone/runtime/crypto/crypto-util'
 import { cancelCodexAccountLoginForClient } from '@superone/runtime/server/rpc-codex'
 import type { NodeHostController, NodeHostControllerPath, NodeHostPairingToken } from '@superone/shared/agent-types'
 import { networkAddressScope } from '@superone/shared/private-network-address'
+import { createMeshChannelAccept, meshStatus, pemFromRawPublicKey, syncMeshRecords } from '@superone/runtime/mesh'
 import type { DesktopDomain } from './desktop-domain'
 import type { DesktopSessionHost } from './desktop-session-host'
 import { DESKTOP_NODE_LOOPBACK_HOST } from './paths'
@@ -71,13 +73,12 @@ export class DesktopNodeHost {
     private readonly channelRoot: string,
     private readonly listen: DesktopNodeHostListen,
     private readonly relay: RelayNodeHost | null,
+    private readonly meshRelay: RelayNodeHost | null,
   ) {}
 
   static async start(domain: DesktopDomain, listen: DesktopNodeHostListen): Promise<DesktopNodeHost> {
     const { identity, auth } = domain
     const bindHost = listen.bindHost ?? DESKTOP_NODE_LOOPBACK_HOST
-    // Pairing, tokens and RPC run only inside the pairing-secret channel
-    // (AES-256-GCM over ws), so the server may listen beyond loopback.
     const channelRoot = loadOrCreateChannelRoot(domain.nodeHome)
     const context = domain.clientContext()
     const server = await startNodeServer<RpcContext>({
@@ -91,9 +92,30 @@ export class DesktopNodeHost {
       control: domain.leases,
       // A paired controller already runs terminals here; see DESKTOP_NODE_CAPABILITIES.
       loopbackTunnel: { enabled: () => true },
-      secureChannel: { resolveSecret: (keyId) => deriveIssuedChannelSecret(channelRoot, keyId) },
+      secureChannel: {
+        resolveSecret: (keyId) => deriveIssuedChannelSecret(channelRoot, keyId),
+        mesh: createMeshChannelAccept({
+          nodeHome: domain.nodeHome,
+          privateKeyPem: identity.privateKeyPem,
+          enabled: () => domain.experimentalMeshEnabled(),
+          hold: (fingerprint) => auth.meshSessionHold(fingerprint),
+          onClientRoster: (roster) => {
+            if (Array.isArray(roster)) syncMeshRecords(domain.nodeHome, roster as never)
+          },
+          onAccepted: (decision) => {
+            if (!decision.fingerprint) return
+            const member = meshStatus(domain.nodeHome).members?.find((row) => row.key === decision.fingerprint)
+            if (!member) return
+            const raw = Buffer.from(member.publicKey, 'hex')
+            auth.upsertMeshSession({
+              fingerprint: decision.fingerprint,
+              publicKeyPem: pemFromRawPublicKey(raw),
+              kind: member.kind,
+            })
+          },
+        }),
+      },
       ...(listen.allowRemoteAddress ? { allowRemoteAddress: listen.allowRemoteAddress } : {}),
-      // Controllers coming and going change what the settings list shows.
       onClientConnected: () => listen.onControllersChanged?.(),
       onClientDisconnected: (clientSessionId) => {
         domain.releaseClientDrafts(clientSessionId)
@@ -109,7 +131,6 @@ export class DesktopNodeHost {
       listen.onControllersChanged?.()
     }
     auth.onPaired = () => listen.onControllersChanged?.()
-    // The relay carries the same channel frames for devices on other networks.
     const relay = listen.relayUrl
       ? new RelayNodeHost({
           relayUrl: listen.relayUrl,
@@ -120,7 +141,20 @@ export class DesktopNodeHost {
         })
       : null
     relay?.start()
-    return new DesktopNodeHost(domain, server, channelRoot, listen, relay)
+    const meshOwnerInfo = listen.relayUrl && domain.experimentalMeshEnabled() && meshStatus(domain.nodeHome).inMesh
+      ? createMeshRelayOwner(identity)
+      : null
+    const meshRelay = listen.relayUrl && meshOwnerInfo
+      ? new RelayNodeHost({
+          relayUrl: listen.relayUrl,
+          roomId: meshOwnerInfo.roomId,
+          meshOwner: meshOwnerInfo.meshOwner,
+          onSocket: (socket) => server.acceptChannelSocket(socket),
+          log: listen.log,
+        })
+      : null
+    meshRelay?.start()
+    return new DesktopNodeHost(domain, server, channelRoot, listen, relay, meshRelay)
   }
 
   get identity(): NodeIdentity {
@@ -222,6 +256,7 @@ export class DesktopNodeHost {
 
   async stop(): Promise<void> {
     this.relay?.stop()
+    this.meshRelay?.stop()
     this.auth.onRevoke = null
     this.auth.onPaired = null
     // No controller can answer a Host Action until the listener is back.

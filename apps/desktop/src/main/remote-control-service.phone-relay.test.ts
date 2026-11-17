@@ -14,10 +14,13 @@ vi.mock('./lan-advertiser', () => ({
 }))
 
 import { RelayClient, type HostLink } from '@superone/relay-client'
+import { nodeChannelCrypto } from '@superone/relay-client/node-crypto'
 import { issueChannelCredential, startClientHandshake } from '@superone/relay-client/secure-channel'
 import { sealLinkFrame } from '@superone/relay-client/phone-link'
 import { nextFrame } from './remote/test-phone'
-import { RemoteControlService, type PairedPhone } from './remote-control-service'
+import log from './logger'
+import { RemoteControlService, type PairedPhone, type RemoteControlCallbacks } from './remote-control-service'
+import './remote/phone-link-host'
 import { phoneDomain } from './node-host/phone-endpoint-test-fixtures'
 import { openPhoneConnection } from './node-host/phone-endpoint'
 import type { DesktopDomain } from './node-host/desktop-domain'
@@ -82,13 +85,21 @@ describe('RemoteControlService phone channel over the relay', () => {
     while (domains.length) domains.pop()!()
   })
 
-  async function start(phones: Array<Omit<PairedPhone, 'enabled'> & { enabled?: boolean }>, domain?: DesktopDomain) {
+  async function start(
+    phones: Array<Omit<PairedPhone, 'enabled'> & { enabled?: boolean }>,
+    domain?: DesktopDomain,
+    extra?: { phoneMesh?: RemoteControlCallbacks['phoneMesh']; onOpen?: (keyId: string) => void },
+  ) {
     domain ??= phoneDomain(domains).domain
     relay = await startRelay()
     const paired = new Map(phones.map((phone) => [phone.keyId, { enabled: true, ...phone }]))
     service = new RemoteControlService(relay.url, {
       hostInfo: () => ({ appVersion: '0.73.0-alpha.1', protocol: 3, environmentId: domain!.identity.environmentId }),
-      openPhoneConnection: (link: Parameters<typeof openPhoneConnection>[1]) => openPhoneConnection(domain!, link),
+      openPhoneConnection: (link: Parameters<typeof openPhoneConnection>[1]) => {
+        extra?.onOpen?.(link.keyId)
+        return openPhoneConnection(domain!, link)
+      },
+      phoneMesh: extra?.phoneMesh,
       pairedPhones: {
         byKey: (keyId) => paired.get(keyId) ?? null,
         byId: (id) => [...paired.values()].find((phone) => phone.deviceId === id) ?? null,
@@ -107,6 +118,56 @@ describe('RemoteControlService phone channel over the relay', () => {
     const link: HostLink = { credential: issueChannelCredential(ROOT, keyId), roomId: '0f'.repeat(16) }
     return { client, controls, events, connect: () => client.connectRelay({ relayUrl: relay!.url, link, deviceId }) }
   }
+
+  it('admits a version-2 mesh phone over the relay, refuses one while mesh is off, and still pairs version 1', async () => {
+    const opened: string[] = []
+    const accepted: string[] = []
+    let enabled = true
+    const fingerprint = 'mesh-member'
+    const keys = nodeChannelCrypto().ed25519.keygen()
+    const clientKey = nodeChannelCrypto().ed25519.keygen()
+    await start([{ deviceId: 'dev-1', deviceName: 'iPhone', keyId: 'key-dev-1' }], undefined, {
+      onOpen: (keyId) => opened.push(keyId),
+      phoneMesh: () => ({
+        enabled: () => enabled,
+        serverPrivateKey: () => keys.secretKey,
+        decide: () => ({ status: 'ok' as const, fingerprint }),
+        admits: (id: string) => id === fingerprint,
+        onAccepted: (decision) => { if (decision.fingerprint) accepted.push(decision.fingerprint) },
+      }),
+    })
+    const credential = {
+      v: 2 as const,
+      meshId: 'mesh-1',
+      to: 'desk',
+      serverPublicKey: keys.publicKey,
+      clientPrivateKey: clientKey.secretKey,
+      chain: [] as unknown[],
+    }
+    const mesh = phone('mesh-slot', 'not-paired')
+    mesh.client.useMeshChannel(credential)
+    await mesh.connect()
+    await vi.waitFor(() => expect(opened).toEqual([`mesh:${fingerprint}`]))
+    expect(accepted).toEqual([fingerprint])
+    mesh.client.disconnect()
+
+    enabled = false
+    const before = vi.mocked(log.warn).mock.calls.length
+    const refused = phone('mesh-slot', 'not-paired')
+    refused.client.useMeshChannel(credential)
+    await refused.connect()
+    await vi.waitFor(() => {
+      const calls = vi.mocked(log.warn).mock.calls.slice(before)
+      expect(calls.some((call) => call[2] === 'mesh channel is off')).toBe(true)
+    })
+    expect(opened).toEqual([`mesh:${fingerprint}`])
+    refused.client.disconnect()
+
+    const paired = phone('dev-1', 'key-dev-1')
+    await paired.connect()
+    await paired.client.verifyHost()
+    expect(paired.controls).toContainEqual(expect.objectContaining({ type: 'handshake' }))
+  })
 
   it('serves the native endpoint through the real relay sender and sealed phone channel', async () => {
     const { domain, own } = phoneDomain(domains)

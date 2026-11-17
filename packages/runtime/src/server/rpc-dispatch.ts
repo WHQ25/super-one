@@ -1,5 +1,5 @@
 import { SESSION_OPERATION_HANDLERS } from './rpc-session-operations'
-import { dirname as configDirname, isAbsolute, join as pathJoin, resolve as pathResolve } from 'node:path'
+import { dirname as configDirname, isAbsolute, join as pathJoin, resolve as pathResolve, sep } from 'node:path'
 import { attachmentOriginal } from './session-attachments'
 import { handleSessionCreate } from './rpc-session-create'
 import { isAllowedSessionCwd } from './session-cwd'
@@ -18,6 +18,8 @@ import {
   isNodeHarnessId,
   nodeProjectsDir,
   OPERATION_SCOPES,
+  deriveOffered,
+  defaultHostProbes,
   providerSessionIdFromResume,
   type EnvironmentAggregateType,
   type EnvironmentUsageReport,
@@ -26,6 +28,7 @@ import {
   type NodeAgentSettingsPatch,
   type RpcErrorCode,
 } from '@superone/shared/environment'
+import { meshDescriptorMembers, type MeshDescriptorMember } from '@superone/shared/environment/mesh-tool-schema'
 import { applySessionTagOp, parseSessionTagOp } from '@superone/shared/session-tags'
 import { mentionMatchTier } from '@superone/shared/mention-match-tier'
 import { parseSessionSearchProjectPaths } from '@superone/shared/session-title-search'
@@ -39,6 +42,13 @@ import { getMachineInfo, readLiveStatus, sampleCpuPercent } from '../machine/ind
 import { readSubscriptionUsage } from '../usage/index'
 import { type NodeSessionRecord } from '../session/index'
 import { runSessionCleanup } from '../session/session-cleanup'
+import { authorizeMeshCall } from '@superone/shared/environment/capability-registry'
+import { clientDeclaresHostActionConsumer } from '../mesh/host-action-role'
+import { appendSessionLog, markSessionSeen } from '../mesh/client-state'
+import { audioBytesFromPayload, transcribeForMember, UNSERVED_AI_METHODS } from '../mesh/speech'
+import { acceptInvocationWake } from '../mesh/target'
+import { admitPeerArtifact } from '../mesh/peer-artifact'
+import { meshEventVisible, meshHarnessFilterActive, meshProjectPathRefused, meshRows, meshSessionVisible } from './mesh-visibility'
 import { isNodeMutatingCall } from './rpc-mutating-methods'
 import { unsupportedMethodError } from './unsupported'
 import { streamFilterMatcher, type EventStreamFilter } from './event-stream'
@@ -130,6 +140,7 @@ function requiredPorts(method: string): readonly FamilyPort[] {
 
 function serves(ctx: HostRpcContext, method: string): boolean {
   if (ctx.unservedMethods?.has(method)) return false
+  if (method.startsWith('mesh.') && (ctx.hooks.experimentalMeshEnabled?.() !== true || !ctx.mesh)) return false
   if (method === 'workspace.resolveCwd' && !ctx.workspaceFs?.atRoot) return false
   if (Object.hasOwn(SESSION_OPERATION_HANDLERS, method) && !ctx.sessions?.servedOperations?.has(method)) return false
   if (method === 'session.fork' && !ctx.sessions?.forkOnHost && !ctx.hooks.forkHarnessResume) return false
@@ -202,7 +213,79 @@ const MAX_TURN_ADDITIONAL_DIRS = 64
  * Dispatch one node RPC: mutating calls go through the idempotency receipts,
  * host extensions run first, then the shared families the host serves.
  */
+const MESH_BINDING_METHODS = new Set([
+  'session.hostActionsPoll',
+  'session.claimHostAction',
+  'session.renewHostActionClaim',
+  'session.respondHostAction',
+  'invocation.raiseInteraction',
+])
+
+const MESH_EITHER_METHODS = new Set([
+  'artifact.stat',
+  'artifact.get',
+  'artifact.list',
+  'artifact.put',
+  'session.notifyArtifactCompleted',
+])
+
+function denyMeshGrant(method: string, payload: unknown, ctx: HostRpcContext): RpcResult | null {
+  if (ctx.client.mesh !== true) return null
+  let binding = MESH_BINDING_METHODS.has(method)
+  if (!binding && MESH_EITHER_METHODS.has(method)) {
+    const sessionId = String(asRecord(payload).sessionId ?? '')
+    if (sessionId) {
+      if (ctx.client.meshFingerprint && ctx.mesh?.peers?.lookup(sessionId, ctx.client.meshFingerprint)) {
+        binding = true
+      } else if (ctx.sessions?.get(sessionId)?.controllerClientSessionId === ctx.client.clientSessionId) {
+        binding = true
+      }
+    }
+  }
+  const grants = ctx.client.meshFingerprint && ctx.mesh?.grantsFor ? ctx.mesh.grantsFor(ctx.client.meshFingerprint) : []
+  const decision = authorizeMeshCall({
+    method,
+    payload,
+    grants,
+    binding,
+    lookupHarness: (sessionId) => ctx.sessions?.get(sessionId)?.harnessId,
+  })
+  if (decision.ok) {
+    ctx.client.meshHarnessAllow = decision.filterHarnesses
+    if (
+      ctx.client.meshFingerprint &&
+      decision.capability &&
+      method !== 'environment.descriptor' &&
+      method !== 'environment.health' &&
+      method !== 'mesh.roster'
+    ) {
+      ctx.mesh?.recordActivity?.({
+        capability: decision.capability,
+        directCaller: ctx.client.meshFingerprint,
+        outcome: 'ok',
+      })
+    }
+    return null
+  }
+  if (ctx.client.meshFingerprint && decision.capability) {
+    ctx.mesh?.recordActivity?.({
+      capability: decision.capability,
+      directCaller: ctx.client.meshFingerprint,
+      outcome: decision.reason === 'unavailable' ? 'unavailable' : 'denied',
+    })
+  }
+  return {
+    error: {
+      code: 'forbidden',
+      message: `not granted: ${decision.capability || method}`,
+      details: { reason: decision.reason === 'unavailable' ? 'unavailable' : 'not_granted' },
+    },
+  }
+}
+
 export async function dispatchRpc(method: string, payload: unknown, ctx: HostRpcContext): Promise<RpcResult> {
+  const meshDenied = denyMeshGrant(method, payload, ctx)
+  if (meshDenied) return meshDenied
   if (isNodeMutatingCall(method, payload)) {
     if (!ctx.idempotencyKey) {
       return {
@@ -256,7 +339,6 @@ export async function dispatchRpc(method: string, payload: unknown, ctx: HostRpc
   return dispatchRpcInner(method, payload, ctx)
 }
 
-/** A stored receipt is replayed only while the resource it names still exists. */
 function receiptLiveness(method: string, ctx: HostRpcContext): ((receipt: unknown) => boolean) | undefined {
   if (method === 'workspace.watchStart') {
     return (receipt) => {
@@ -296,10 +378,16 @@ function receiptLiveness(method: string, ctx: HostRpcContext): ((receipt: unknow
 }
 
 function worktreeOccupied(ctx: HostRpcContext, path: string): boolean {
-  // No session list: refuse the delete rather than guess the checkout is free.
   if (!ctx.sessions?.list) return true
   return ctx.sessions.list().some((session) =>
     typeof session.cwd === 'string' && session.cwd.length > 0 && samePath(session.cwd, path))
+}
+
+function handleAccessGrants(ctx: HostRpcContext, payload: unknown, method: string): RpcResult {
+  const denied = requireScopes(ctx.client, OPERATION_SCOPES.manageAccess)
+  if (denied) return denied
+  if (ctx.hooks.experimentalMeshEnabled?.() !== true || !ctx.mesh) return unsupported(method)
+  return { result: method === 'access.listGrants' ? ctx.mesh.listGrants() : ctx.mesh.setGrants(payload, ctx.client.meshFingerprint) }
 }
 
 const HANDLERS: Readonly<Record<string, (payload: unknown, ctx: RpcContext, method: string) => RpcResult | Promise<RpcResult>>> = {
@@ -439,6 +527,100 @@ const HANDLERS: Readonly<Record<string, (payload: unknown, ctx: RpcContext, meth
   ...TERMINAL_HANDLERS,
   ...ARTIFACT_HANDLERS,
   ...MCP_APPS_HANDLERS,
+  'mesh.roster': (_payload, ctx) => ({ result: ctx.mesh?.roster() ?? { inMesh: false } }),
+  'mesh.sync': (payload, ctx) => ({ result: ctx.mesh?.sync((payload as { records?: unknown } | null)?.records) ?? { inMesh: false } }),
+  'mesh.deliverRemoval': (payload, ctx) => ({ result: ctx.mesh?.deliverRemoval((payload as { records?: unknown } | null)?.records) ?? { inMesh: false } }),
+  'access.listGrants': (_payload, ctx, method) => handleAccessGrants(ctx, null, method),
+  'access.setGrants': (payload, ctx, method) => handleAccessGrants(ctx, payload, method),
+  'client.markSeen': (payload, ctx) => handleClientSeen(payload, ctx, true),
+  'client.markUnseen': (payload, ctx) => handleClientSeen(payload, ctx, false),
+  'client.appendLog': (payload, ctx) => handleClientAppendLog(payload, ctx),
+  'speech.transcribe': (payload, ctx) => handleSpeechTranscribe(payload, ctx),
+  'invocation.wake': (payload, ctx) => handleInvocationWake(payload, ctx),
+  'invocation.raiseInteraction': (payload, ctx) => handleInvocationRaiseInteraction(payload, ctx),
+}
+
+async function handleSpeechTranscribe(payload: unknown, ctx: RpcContext): Promise<RpcResult> {
+  const denied = requireScopes(ctx.client, ['environment:read'])
+  if (denied) return denied
+  const audio = audioBytesFromPayload(payload)
+  if (!audio) return { error: { code: 'invalid_argument', message: 'audio required' } }
+  const transcribed = await transcribeForMember({ audio, granted: true, transcribe: ctx.hooks.transcribe })
+  if (!transcribed.ok) {
+    const code = transcribed.code === 'forbidden' ? 'forbidden' : transcribed.code === 'unavailable' ? 'unavailable' : 'invalid_argument'
+    return { error: { code, message: transcribed.message, ...(code === 'forbidden' ? { details: { reason: 'not_granted' } } : {}) } }
+  }
+  return { result: { text: transcribed.text } }
+}
+
+async function handleInvocationRaiseInteraction(payload: unknown, ctx: RpcContext): Promise<RpcResult> {
+  const denied = requireScopes(ctx.client, ['session:operate'])
+  if (denied) return denied
+  const body = asRecord(payload)
+  const actionId = String(body.actionId ?? '')
+  const question = typeof body.question === 'string' ? body.question : ''
+  if (!actionId) return { error: { code: 'invalid_argument', message: 'actionId required' } }
+  if (!ctx.sessions?.raiseHostActionConfirmation) {
+    return { error: { code: 'failed_precondition', message: 'confirmation route is closed' } }
+  }
+  try {
+    const result = await ctx.sessions.raiseHostActionConfirmation({
+      actionId,
+      callerClientSessionId: ctx.client.clientSessionId,
+      question,
+    })
+    return { result }
+  } catch (err) {
+    return mapThrown(err)
+  }
+}
+
+async function handleInvocationWake(payload: unknown, ctx: RpcContext): Promise<RpcResult> {
+  const denied = requireScopes(ctx.client, ['session:operate'])
+  if (denied) return denied
+  const body = asRecord(payload)
+  const capability = typeof body.capability === 'string' ? body.capability : ''
+  if ((UNSERVED_AI_METHODS as readonly string[]).includes(capability)) {
+    return { error: { code: 'not_found', message: `not served: ${capability}` } }
+  }
+  if (ctx.client.mesh === true) {
+    const grants = ctx.client.meshFingerprint && ctx.mesh?.grantsFor ? ctx.mesh.grantsFor(ctx.client.meshFingerprint) : []
+    const decision = acceptInvocationWake({ capability, grants })
+    if (!decision.connect) {
+      return { error: { code: 'forbidden', message: `not granted: ${capability}`, details: { reason: 'not_granted' } } }
+    }
+  }
+  await ctx.hooks.connectInvocation?.({ capability, from: ctx.client.meshFingerprint ?? ctx.client.clientSessionId })
+  return { result: { connected: true, capability } }
+}
+
+function sessionHostHome(ctx: RpcContext): string | null {
+  return ctx.mesh?.nodeHome ?? null
+}
+
+function handleClientSeen(payload: unknown, ctx: RpcContext, seen: boolean): RpcResult {
+  const denied = requireScopes(ctx.client, ['environment:read'])
+  if (denied) return denied
+  const sessionId = String(asRecord(payload).sessionId ?? '')
+  if (!sessionId) return { error: { code: 'invalid_argument', message: 'sessionId required' } }
+  if (!ctx.sessions?.get(sessionId)) return { error: { code: 'not_found', message: 'session not found' } }
+  const nodeHome = sessionHostHome(ctx)
+  if (!nodeHome) return { error: { code: 'failed_precondition', message: 'session host is not configured' } }
+  markSessionSeen(nodeHome, sessionId, seen)
+  return { result: { ok: true } }
+}
+
+function handleClientAppendLog(payload: unknown, ctx: RpcContext): RpcResult {
+  const denied = requireScopes(ctx.client, ['environment:read'])
+  if (denied) return denied
+  const body = asRecord(payload)
+  const sessionId = String(body.sessionId ?? '')
+  if (!sessionId) return { error: { code: 'invalid_argument', message: 'sessionId required' } }
+  if (!ctx.sessions?.get(sessionId)) return { error: { code: 'not_found', message: 'session not found' } }
+  const nodeHome = sessionHostHome(ctx)
+  if (!nodeHome) return { error: { code: 'failed_precondition', message: 'session host is not configured' } }
+  const entries = Array.isArray(body.entries) ? body.entries : []
+  return { result: { written: appendSessionLog(nodeHome, sessionId, entries) } }
 }
 
 /** Every method this table serves. */
@@ -648,6 +830,11 @@ async function handleDescriptor(ctx: HostRpcContext): Promise<RpcResult> {
       ...(serves(ctx, 'session.transcriptWindow') ? { transcriptWindowHeader: true as const } : {}),
       harnessIds,
       methods: [...SHARED_RPC_METHODS].filter((method) => serves(ctx, method)).concat([...ctx.extensionMethods ?? []]).sort(),
+      offered: deriveOffered({
+        methods: [...SHARED_RPC_METHODS].filter((method) => serves(ctx, method)).concat([...ctx.extensionMethods ?? []]),
+        probes: ctx.hooks.hostProbes?.() ?? defaultHostProbes(),
+        disabled: ctx.hooks.disabledCapabilities?.(),
+      }),
     },
     generations: {
       protocol: { ...PROTOCOL_GENERATION },
@@ -657,7 +844,59 @@ async function handleDescriptor(ctx: HostRpcContext): Promise<RpcResult> {
     ...(ctx.artifacts ? { syncRoot: ctx.artifacts.syncRoot } : {}),
     machine: await getMachineInfo(),
   }
+  const members = meshMembersForDescriptor(ctx, descriptor.capabilities.offered)
+  if (members) descriptor.members = members
   return { result: descriptor }
+}
+
+function meshMembersForDescriptor(
+  ctx: HostRpcContext,
+  offered?: readonly { id: string; state: 'available' | 'unavailable' }[],
+): MeshDescriptorMember[] | undefined {
+  if (ctx.hooks.experimentalMeshEnabled?.() !== true || !ctx.mesh) return undefined
+  const status = ctx.mesh.roster()
+  if (!status || typeof status !== 'object') return undefined
+  const body = status as { inMesh?: unknown; members?: unknown }
+  if (body.inMesh !== true || !Array.isArray(body.members)) return undefined
+  const listed = ctx.mesh.listGrants()
+  const rawGrants = Array.isArray(listed)
+    ? listed
+    : listed && typeof listed === 'object' && Array.isArray((listed as { grants?: unknown }).grants)
+      ? (listed as { grants: unknown[] }).grants
+      : []
+  const grants = rawGrants.flatMap((grant) => {
+    if (!grant || typeof grant !== 'object') return []
+    const capability = (grant as { capability?: unknown }).capability
+    if (typeof capability !== 'string') return []
+    const memberFingerprint = (grant as { memberFingerprint?: unknown }).memberFingerprint
+    const originMember = (grant as { originMember?: unknown }).originMember
+    return [{
+      capability,
+      ...(typeof memberFingerprint === 'string' ? { memberFingerprint } : {}),
+      ...(typeof originMember === 'string' && originMember ? { originMember } : {}),
+    }]
+  })
+  const members = body.members.flatMap((member) => {
+    if (!member || typeof member !== 'object') return []
+    const row = member as { environmentId?: unknown; name?: unknown; kind?: unknown; key?: unknown; offered?: unknown }
+    if (typeof row.environmentId !== 'string' || typeof row.name !== 'string' || typeof row.kind !== 'string' || typeof row.key !== 'string') return []
+    const rowOffered = Array.isArray(row.offered) ? row.offered.filter((item): item is string => typeof item === 'string') : undefined
+    return [{
+      environmentId: row.environmentId,
+      name: row.name,
+      kind: row.kind,
+      key: row.key,
+      ...(rowOffered ? { offered: rowOffered } : {}),
+    }]
+  })
+  const hostOffered = offered ? offered.filter((row) => row.state === 'available').map((row) => row.id) : undefined
+  return meshDescriptorMembers({
+    members,
+    grants,
+    hostKey: ctx.identity.publicKeyFingerprint,
+    ...(hostOffered ? { hostOffered } : {}),
+    callerKey: ctx.client.meshFingerprint ?? ctx.client.devicePublicKeyFingerprint,
+  })
 }
 
 function handleHarnessList(ctx: RpcContext): RpcResult {
@@ -929,6 +1168,15 @@ function handleProjectOpen(payload: unknown, ctx: RpcContext): RpcResult {
   if (!path) {
     return { error: { code: 'invalid_argument', message: 'path is required' } }
   }
+  if (ctx.client.mesh === true && ctx.mesh?.nodeHome && meshProjectPathRefused(path, ctx.mesh.nodeHome)) {
+    return {
+      error: {
+        code: 'forbidden',
+        message: 'node home is not a project',
+        details: { reason: 'unavailable' },
+      },
+    }
+  }
   const name = typeof p.name === 'string' ? p.name : undefined
   try {
     // "Create & Add" in the desktop dialog: the user picked a path that does
@@ -942,7 +1190,6 @@ function handleProjectOpen(payload: unknown, ctx: RpcContext): RpcResult {
   }
 }
 
-/** Edit Project: rename and/or set the project's workspace folders. */
 function handleProjectUpdate(payload: unknown, ctx: RpcContext): RpcResult {
   const denied = requireScopes(ctx.client, OPERATION_SCOPES.manageProject)
   if (denied) return denied
@@ -959,13 +1206,32 @@ function handleProjectUpdate(payload: unknown, ctx: RpcContext): RpcResult {
           .filter((d): d is string => typeof d === 'string' && d.trim().length > 0)
           .map((d) => expandHostPath(d.trim()))
       : undefined
+  const extraDirs = hostDirs(p.extraDirs)
+  const addExtraDirs = hostDirs(p.addExtraDirs)
+  if (ctx.client.mesh === true && ctx.mesh?.nodeHome) {
+    const nodeHome = ctx.mesh.nodeHome
+    const candidates = [
+      ...(pathRaw ? [pathRaw] : []),
+      ...(extraDirs ?? []),
+      ...(addExtraDirs ?? []),
+    ]
+    if (candidates.some((dir) => meshProjectPathRefused(dir, nodeHome))) {
+      return {
+        error: {
+          code: 'forbidden',
+          message: 'node home is not a project',
+          details: { reason: 'unavailable' },
+        },
+      }
+    }
+  }
   try {
     const updated = ctx.projects.update({
       projectId,
       path: pathRaw,
       name,
-      extraDirs: hostDirs(p.extraDirs),
-      addExtraDirs: hostDirs(p.addExtraDirs),
+      extraDirs,
+      addExtraDirs,
       removeExtraDirs: hostDirs(p.removeExtraDirs),
     })
     if (!updated) {
@@ -977,7 +1243,6 @@ function handleProjectUpdate(payload: unknown, ctx: RpcContext): RpcResult {
   }
 }
 
-/** Unregister a project on this node (sidebar remove — does not delete disk). */
 function handleProjectRemove(payload: unknown, ctx: RpcContext): RpcResult {
   const denied = requireScopes(ctx.client, OPERATION_SCOPES.manageProject)
   if (denied) return denied
@@ -998,7 +1263,6 @@ function handleProjectRemove(payload: unknown, ctx: RpcContext): RpcResult {
   }
 }
 
-/** List a host directory for the add-project browser (`/…`, `~/…`, `./…`, …). */
 function handleFsListDir(payload: unknown, ctx: RpcContext): RpcResult {
   const denied = requireScopes(ctx.client, OPERATION_SCOPES.readWorkspace)
   if (denied) return denied
@@ -1009,12 +1273,20 @@ function handleFsListDir(payload: unknown, ctx: RpcContext): RpcResult {
   }
   try {
     const resolved = expandHostPath(raw)
+    if (ctx.client.mesh === true && ctx.mesh?.nodeHome) {
+      const homeAbs = pathResolve(ctx.mesh.nodeHome)
+      const targetAbs = pathResolve(resolved)
+      if (targetAbs === homeAbs || targetAbs.startsWith(`${homeAbs}${sep}`)) {
+        return { error: { code: 'forbidden', message: 'node home is not accessible', details: { reason: 'unavailable' } } }
+      }
+    }
     if (!existsSync(resolved)) {
       return { error: { code: 'not_found', message: 'path not found' } }
     }
     if (!statSync(resolved).isDirectory()) {
       return { error: { code: 'invalid_argument', message: 'not a directory' } }
     }
+    const nodeHome = ctx.client.mesh === true ? ctx.mesh?.nodeHome : undefined
     const entries = readdirSync(resolved, { withFileTypes: true })
       .filter((ent) => ent.isDirectory() && !ent.name.startsWith('.'))
       .map((ent) => ({
@@ -1022,6 +1294,7 @@ function handleFsListDir(payload: unknown, ctx: RpcContext): RpcResult {
         path: pathJoin(resolved, ent.name),
         type: 'directory' as const,
       }))
+      .filter((ent) => !nodeHome || pathResolve(ent.path) !== pathResolve(nodeHome))
       .sort((a, b) => a.name.localeCompare(b.name))
     return { result: { path: resolved, entries } }
   } catch (err) {
@@ -2078,20 +2351,41 @@ async function handleGitClone(payload: unknown, ctx: RpcContext): Promise<RpcRes
   if (denied) return denied
   const p = asRecord(payload)
   try {
-    // Without a parent the clone goes to this node's projects directory.
     const parentPath = typeof p.parentPath === 'string' && p.parentPath.trim()
       ? p.parentPath
       : nodeProjectsDir(hostAgentSettings(ctx))
+    const expandedParent = expandHostPath(parentPath)
+    if (ctx.client.mesh === true && ctx.mesh?.nodeHome) {
+      const homeAbs = pathResolve(ctx.mesh.nodeHome)
+      const parentAbs = pathResolve(expandedParent)
+      if (parentAbs === homeAbs || parentAbs.startsWith(`${homeAbs}${sep}`)) {
+        return {
+          error: {
+            code: 'forbidden',
+            message: 'node home is not a project',
+            details: { reason: 'unavailable' },
+          },
+        }
+      }
+    }
     const input: CloneRepositoryInput = {
       remoteUrl: String(p.remoteUrl ?? ''),
-      parentPath: expandHostPath(parentPath),
+      parentPath: expandedParent,
       directoryName: typeof p.directoryName === 'string' ? p.directoryName : undefined,
       shallow: p.shallow === true,
       ...(p.ifExists === 'reuse-or-rename' || p.ifExists === 'reuse' ? { ifExists: p.ifExists } : {}),
     }
     const cloned = await cloneRepository(input)
+    if (ctx.client.mesh === true && ctx.mesh?.nodeHome && meshProjectPathRefused(cloned.path, ctx.mesh.nodeHome)) {
+      return {
+        error: {
+          code: 'forbidden',
+          message: 'node home is not a project',
+          details: { reason: 'unavailable' },
+        },
+      }
+    }
     const opened = ctx.projects.open(cloned.path, cloned.name)
-    // `reused`: the checkout predates this call, so it may lack recent commits.
     return { result: cloned.reused ? { ...opened, reused: true } : opened }
   } catch (err) {
     return mapThrown(err)
@@ -2148,12 +2442,15 @@ function handleSessionList(payload: unknown, ctx: RpcContext): RpcResult {
   const limit = Math.min(Math.max(Math.floor(p.limit), 0), 500)
   const offset = Math.max(Math.floor(p.offset), 0)
   const parentSessionId = typeof p.parentSessionId === 'string' ? p.parentSessionId.trim() : ''
-  const rows = ctx.sessions.list(projectId, {
-    limit,
-    offset,
+  const query = {
     ...(p.rootsOnly === true ? { rootsOnly: true } : {}),
     ...(parentSessionId ? { parentSessionId } : {}),
-  })
+  }
+  // A narrowed grant has to see every row before the page cut, or a page of
+  // hidden harnesses would hide the sessions the grant does allow.
+  const rows = meshHarnessFilterActive(ctx.client)
+    ? meshRows(ctx.client, ctx.sessions.list(projectId, query)).slice(offset, offset + limit)
+    : ctx.sessions.list(projectId, { limit, offset, ...query })
   return { result: rows.map(s => mapSessionRow(s, ctx)) }
 }
 
@@ -2176,10 +2473,12 @@ function handleSessionListPinned(payload: unknown, ctx: RpcContext): RpcResult {
       : 200
   // Pass no projectId so SessionRuntime spans every project; it already sorts
   // newest-first, so slicing after the filter keeps the freshest pins.
-  const rows = ctx.sessions
-    .list(undefined)
-    .filter((s) => s.isPinned === true && s.isHidden !== true && s.isSettled !== true)
-    .slice(0, limit)
+  const rows = meshRows(
+    ctx.client,
+    ctx.sessions
+      .list(undefined)
+      .filter((s) => s.isPinned === true && s.isHidden !== true && s.isSettled !== true),
+  ).slice(0, limit)
   return {
     result: rows.map((s) => {
       const project = s.projectId ? ctx.projects.get(s.projectId) : null
@@ -2213,14 +2512,17 @@ function handleSessionListSettled(payload: unknown, ctx: RpcContext): RpcResult 
       ? Math.max(Math.floor(p.offset), 0)
       : 0
   const projectPath = typeof p.projectPath === 'string' && p.projectPath ? p.projectPath : undefined
-  const matched = ctx.sessions
-    .list(undefined)
-    .filter((s) => s.isSettled === true && s.isHidden !== true)
-    .filter((s) => {
-      if (!projectPath) return true
-      const project = s.projectId ? ctx.projects.get(s.projectId) : null
-      return (project?.path ?? s.cwd ?? '') === projectPath
-    })
+  const matched = meshRows(
+    ctx.client,
+    ctx.sessions
+      .list(undefined)
+      .filter((s) => s.isSettled === true && s.isHidden !== true)
+      .filter((s) => {
+        if (!projectPath) return true
+        const project = s.projectId ? ctx.projects.get(s.projectId) : null
+        return (project?.path ?? s.cwd ?? '') === projectPath
+      }),
+  )
   const rows = matched.slice(offset, offset + limit)
   return {
     result: {
@@ -2257,6 +2559,7 @@ function handleSessionSearchTitle(payload: unknown, ctx: RpcContext): RpcResult 
   const ranked: Array<{ rank: 0 | 1 | 2 | 3; row: ReturnType<typeof mapSessionRow> & { projectPath: string; projectName: string } }> = []
   for (const session of ctx.sessions.list(undefined)) {
     if (session.isHidden === true) continue
+    if (!meshSessionVisible(ctx.client, session.harnessId)) continue
     const project = session.projectId ? ctx.projects.get(session.projectId) : null
     const projectPath = project?.path ?? session.cwd ?? ''
     if (pathSet && !pathSet.has(projectPath)) continue
@@ -2304,14 +2607,21 @@ function handleSessionAcquireControl(payload: unknown, ctx: RpcContext): RpcResu
       ctx.leases.revoke(resource)
       throw err
     }
-    // Re-pair / client-session rotation: lease can move to a new clientSessionId while
-    // sessions.controller_client_session_id stays on the revoked controller. Host Action
-    // mint/poll are keyed by that field — rebind so SuperOne MCP tools work again.
-    try {
-      ctx.sessions.rebindHostActionController(sessionId, ctx.client.clientSessionId)
-    } catch (err) {
-      // Lease is valid even if the session row is missing (stale id). Do not fail acquire.
-      if ((err as { code?: string }).code !== 'not_found') throw err
+    if (clientDeclaresHostActionConsumer(ctx.client)) {
+      const current = ctx.sessions.get(sessionId)?.controllerClientSessionId
+      if (ctx.client.mesh === true && current && current !== ctx.client.clientSessionId) {
+        const named = typeof p.takeoverHolder === 'string' ? p.takeoverHolder : ''
+        if (!named || (named !== current && named !== ctx.client.clientSessionId && named !== ctx.client.meshFingerprint)) {
+          ctx.leases.revoke(resource)
+          return { error: { code: 'invalid_argument', message: 'takeover must name the holder' } }
+        }
+      }
+      try {
+        ctx.sessions.rebindHostActionController(sessionId, ctx.client.clientSessionId)
+      } catch (err) {
+        // Lease is valid even if the session row is missing (stale id). Do not fail acquire.
+        if ((err as { code?: string }).code !== 'not_found') throw err
+      }
     }
     return { result: lease }
   } catch (err) {
@@ -2593,6 +2903,18 @@ async function handleSessionSend(payload: unknown, ctx: RpcContext): Promise<Rpc
     const clientAdditionalDirectories = rawAdditionalDirs
       .filter((d): d is string => typeof d === 'string' && d.trim().length > 0)
       .map((d) => d.trim())
+    if (ctx.client.mesh === true && ctx.mesh?.nodeHome) {
+      const nodeHome = ctx.mesh.nodeHome
+      if (clientAdditionalDirectories.some((dir) => meshProjectPathRefused(expandHostPath(dir), nodeHome))) {
+        return {
+          error: {
+            code: 'forbidden',
+            message: 'node home is not a project',
+            details: { reason: 'unavailable' },
+          },
+        }
+      }
+    }
     const rawEnabledSkills = Array.isArray(options.enabledSkills)
       ? options.enabledSkills
       : Array.isArray(p.enabledSkills)
@@ -3013,20 +3335,39 @@ async function handleSessionNotifyArtifactCompleted(payload: unknown, ctx: RpcCo
   // controller whether a given path exists in someone else's zone.
   const session = ctx.sessions.get(sessionId)
   if (!session) return { error: { code: 'not_found', message: 'session not found' } }
-  if (session.controllerClientSessionId !== ctx.client.clientSessionId) {
-    return { error: { code: 'forbidden', message: 'not the session controller' } }
+  const isController = session.controllerClientSessionId === ctx.client.clientSessionId
+  let peerAdmitted = false
+  if (!isController) {
+    const fingerprint = ctx.client.mesh === true ? ctx.client.meshFingerprint : undefined
+    const peer = fingerprint ? ctx.mesh?.peers?.lookup(sessionId, fingerprint) ?? null : null
+    if (peer && fingerprint) {
+      for (const relativePath of relativePaths) {
+        const decision = admitPeerArtifact({
+          op: 'notify',
+          relativePath,
+          providerTag: peer.tag,
+          claimedPaths: peer.claimed,
+          handedPaths: peer.handed,
+          removed: peer.removed,
+          woken: peer.woken[relativePath] === true,
+        })
+        if (!decision.ok) return { error: { code: 'forbidden', message: decision.reason } }
+      }
+      for (const relativePath of relativePaths) {
+        const woke = ctx.mesh?.peers?.wake(sessionId, fingerprint, relativePath)
+        if (!woke?.ok) return { error: { code: 'forbidden', message: woke?.reason ?? 'not committed' } }
+      }
+      peerAdmitted = true
+    } else {
+      return { error: { code: 'forbidden', message: 'not the session controller' } }
+    }
   }
-  // Only paths the node actually holds, named the way the node resolved them:
-  // the caller's spelling never reaches the wording, so a path that normalises
-  // onto a real file cannot smuggle text into the agent's turn.
   const ready: string[] = []
   for (const relativePath of relativePaths.slice(0, MAX_NOTIFIED_PATHS)) {
     try {
       const absolute = artifacts.resolve(sessionId, relativePath)
       if (artifacts.stat(sessionId, relativePath).exists) ready.push(absolute)
-    } catch {
-      /* an unusable path is not a file that landed */
-    }
+    } catch {}
   }
   if (ready.length === 0) return { result: { delivered: false } }
   const text = [
@@ -3034,8 +3375,6 @@ async function handleSessionNotifyArtifactCompleted(payload: unknown, ctx: RpcCo
     ready.length === 1
       ? 'A file SuperOne was transferring to this machine has finished and can now be read:'
       : 'Files SuperOne was transferring to this machine have finished and can now be read:',
-    // JSON-quoted: a file name may contain anything a filesystem allows, and
-    // the wording around it has to stay the node's.
     ...ready.map((path) => `- ${JSON.stringify(path)}`),
     `</task_notification>`,
   ].join('\n')
@@ -3045,6 +3384,7 @@ async function handleSessionNotifyArtifactCompleted(payload: unknown, ctx: RpcCo
       controllerClientSessionId: ctx.client.clientSessionId,
       notificationId,
       text,
+      ...(peerAdmitted ? { peerAdmitted: true } : {}),
     })
     return { result }
   } catch (err) {
@@ -3071,7 +3411,9 @@ function handleSessionEvents(payload: unknown, ctx: RpcContext): RpcResult {
   const p = asRecord(payload)
   const after = String(p.afterSequence ?? '0')
   try {
-    const events = ctx.sessions.listEventsAfter(after, ctx.client).filter(streamFilterMatcher(streamFilter(p)))
+    const events = ctx.sessions.listEventsAfter(after, ctx.client)
+      .filter(streamFilterMatcher(streamFilter(p)))
+      .filter((event) => meshEventVisible(ctx.client, event, (sessionId) => ctx.sessions.get(sessionId)?.harnessId))
     return { result: { events } }
   } catch (err) {
     return mapThrown(err)
@@ -3117,9 +3459,7 @@ function handleSessionSnapshot(payload: unknown, ctx: RpcContext): RpcResult {
     result: {
       environmentId: ctx.identity.environmentId,
       snapshotSequence: ctx.sessions.snapshotSequence(),
-      // Transcripts made this the call that timed out a remote spawn. Callers
-      // that need messages use session.get / session.messages.list.
-      sessions: omitSessions ? [] : ctx.sessions.list().map((session) => ({ ...session, transcript: [] })),
+      sessions: omitSessions ? [] : meshRows(ctx.client, ctx.sessions.list()).map((session) => ({ ...session, transcript: [] })),
       capturedAt: Date.now(),
     },
   }

@@ -1,5 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z, toJSONSchema, type ZodTypeAny } from 'zod'
+import { MESH_ENVIRONMENT_ID_DESCRIPTION, withMeshEnvironmentId } from '@superone/shared/environment/mesh-tool-schema'
 import { DEVICE_AGENT_TOOL_NAMES } from '@superone/shared/superone-host-owned-tools'
 import { conditionSchema } from './conditions'
 import { DEVICE_RUN_DESCRIPTION, deviceRunInputShape } from '../jev/device-run-tool'
@@ -251,17 +252,23 @@ function zodShapeToJsonSchema(shape: Record<string, ZodTypeAny>): Record<string,
 }
 
 /** The defs to advertise: device_run exists only while the Jev fast loop is on. */
+const meshEnvironmentField = {
+  environmentId: z.string().optional().describe(MESH_ENVIRONMENT_ID_DESCRIPTION),
+}
+
 function advertisedToolDefs(): typeof toolDefs {
-  return toolDefs.filter((def) => def.name !== 'device_run' || isJevFastLoopEnabled())
+  return toolDefs
+    .filter((def) => def.name !== 'device_run' || isJevFastLoopEnabled())
+    .map((def) => ({ ...def, shape: { ...def.shape, ...meshEnvironmentField } }))
 }
 
 /** Stable descriptors for the stdio surface (Codex / ACP / OpenCode). */
 export function getDeviceAgentToolDescriptors(): SuperoneMcpToolDescriptor[] {
-  return advertisedToolDefs().map((def) => ({
+  return withMeshEnvironmentId(advertisedToolDefs().map((def) => ({
     name: def.name,
     description: def.description,
     inputSchema: zodShapeToJsonSchema(def.shape),
-  }))
+  })), true)
 }
 
 /**

@@ -12,6 +12,7 @@ import type { RpcContext, RpcResult, RpcStreams } from './rpc-context'
 import { ConnectionDelivery } from '../stream/delivery/connection-delivery'
 import { deliveryPolicy, type ClientSurface, type ConnectionRoute } from '../stream/delivery-policy'
 import type { ControlLeaseService } from '../lease/control-lease'
+import { watchMeshGrants } from '../mesh/grant-watch'
 import type { ControlLease } from '@superone/shared/environment'
 import { TRANSCRIPT_WINDOW_METHOD } from '@superone/shared/environment/transcript-window'
 
@@ -42,7 +43,7 @@ export interface ConnectionRpcOptions<C extends NodeRpcRequestContext> {
   context: Omit<C, keyof NodeRpcRequestContext>
   dispatch: NodeRpcDispatch<C>
   /** Authority notices are private to this authenticated principal. */
-  control?: Pick<ControlLeaseService, 'get' | 'onChange'>
+  control?: Pick<ControlLeaseService, 'get' | 'onChange'> & Partial<Pick<ControlLeaseService, 'revokeHolder'>>
   holdsControl?: (lease: ControlLease) => boolean
   /** Trusted host routing, available only on surfaces authorized to reach other environments. */
   routeRpc?: (environmentId: string, method: string, payload: unknown, ctx: C) => Promise<RpcResult>
@@ -99,7 +100,24 @@ export function createConnectionRpc<C extends NodeRpcRequestContext>(opts: Conne
     push: wire.push,
     flow: wire.flow,
     delivery: new ConnectionDelivery(deliveryPolicy(opts.route, opts.surface)),
+    fail(reason: string) {
+      const ids = [...openStreams.keys()]
+      if (ids.length === 0) wire.push({ type: 'client', event: { type: 'grant_revoked', reason } })
+      for (const id of ids) {
+        wire.push({ type: 'client', event: { type: 'grant_revoked', reason, subscriptionId: id } })
+        openStreams.get(id)?.close()
+        openStreams.delete(id)
+      }
+    },
   }
+  const nodeHome = (opts.context as { mesh?: { nodeHome?: string } }).mesh?.nodeHome
+  const stopGrantWatch = client.mesh === true && client.meshFingerprint && nodeHome
+    ? watchMeshGrants(nodeHome, client.meshFingerprint, (reason) => {
+        streams.fail?.(reason)
+        opts.control?.revokeHolder?.(client.clientSessionId)
+        opts.close(4003, 'grant_revoked')
+      })
+    : undefined
 
   const handle = async (read: () => unknown): Promise<void> => {
     let requestId = 'unknown'
@@ -269,6 +287,7 @@ export function createConnectionRpc<C extends NodeRpcRequestContext>(opts: Conne
   }
   return Object.assign(handle, {
     dispose: () => {
+      stopGrantWatch?.()
       stopControl?.()
       granted.clear()
       for (const stream of openStreams.values()) stream.close()

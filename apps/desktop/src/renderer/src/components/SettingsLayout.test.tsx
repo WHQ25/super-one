@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/stores/app'
 import { SettingsLayout } from './SettingsLayout'
@@ -13,6 +13,7 @@ vi.mock('./BrowserSettingsPage', () => ({ BrowserSettingsPage: () => null }))
 vi.mock('./ComputerUseSettingsPage', () => ({ ComputerUseSettingsPage: () => null }))
 vi.mock('./HarnessesSettingsPage', () => ({ HarnessesSettingsPage: () => null }))
 vi.mock('./TerminalSettingsPage', () => ({ TerminalSettingsPage: () => null }))
+vi.mock('./mesh/MeshDevicesSettingsPage', () => ({ MeshDevicesSettingsPage: () => <div>Mesh Devices Content</div> }))
 vi.mock('./providers/DefaultProviderRow', () => ({ DefaultProviderRow: () => null }))
 vi.mock('./settings/NotificationSettingsSection', () => ({ NotificationSettingsSection: () => null }))
 vi.mock('./settings/JevFastLoopSetting', () => ({ JevFastLoopSetting: () => null }))
@@ -33,6 +34,17 @@ describe('default launch pre-approval setting', () => {
     fireEvent.click(toggle)
     await waitFor(() => expect(useAppStore.getState().defaultLaunchPreapprovalEnabled).toBe(true))
     expect(save).toHaveBeenCalledWith({ defaultLaunchPreapprovalEnabled: true })
+  })
+
+  it('shows Devices only while experimental mesh is on', async () => {
+    useAppStore.setState({ settingsTab: 'devices', experimentalMeshEnabled: false })
+    render(<SettingsLayout />)
+    await screen.findByRole('switch', { name: 'Device Mesh' })
+    expect(screen.queryByRole('button', { name: 'Devices' })).not.toBeInTheDocument()
+    expect(screen.queryByText('Mesh Devices Content')).not.toBeInTheDocument()
+    act(() => useAppStore.setState({ experimentalMeshEnabled: true, settingsTab: 'devices' }))
+    expect(screen.getByRole('button', { name: 'Devices' })).toBeInTheDocument()
+    await screen.findByText('Mesh Devices Content')
   })
 
   it('keeps the setting off when saving the switch fails', async () => {

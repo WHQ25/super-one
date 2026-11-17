@@ -1,5 +1,5 @@
 import { isEnvironment } from '@superone/shared/environment/client-view'
-import { servesMethod } from '@superone/shared/environment'
+import { defaultHostProbes, deriveOffered, servesMethod } from '@superone/shared/environment'
 import { decode, encode } from '@toon-format/toon'
 import type { ArchiveToolResult, SessionArchiveTool } from '@superone/shared/session-archive'
 import type { EnvironmentListItem, EnvironmentLiveStatus, EnvironmentMachine, SubscriptionUsage } from '@superone/shared/environment'
@@ -55,8 +55,8 @@ export function createEnvironmentArchiveTools(sessionId: string, connectionId?: 
         }
         const rows = await Promise.all(selected.map(async (item) => {
           const row = environmentRow(item, item.environmentId === source.environmentId)
-          if (!include.has('hardware')) return row
-          return { ...row, ...hardwareColumns(await readHardware(host, item)) }
+          const full = include.has('hardware') ? { ...row, ...hardwareColumns(await readHardware(host, item)) } : row
+          return flattenInfoRow(full)
         }))
         const usage = include.has('usage') ? (await Promise.all(selected.map(item => readUsage(host, item)))).flat() : null
         return { content: [{ type: 'text', text: encode({ environments: rows, ...(usage ? { usage } : {}) }) }] }
@@ -107,6 +107,20 @@ export interface EnvironmentGetInfoArgs {
 
 const gib = (bytes: number) => Math.round((bytes / 2 ** 30) * 10) / 10
 
+/**
+ * Nested member and offer lists would stop TOON from keeping one hardware table.
+ * Both stay on every row as text: available capability ids, and the member JSON.
+ */
+function flattenInfoRow(row: { offered?: ReadonlyArray<{ id?: string; state?: string }>; members?: unknown; [key: string]: unknown }) {
+  const { offered, members, ...rest } = row
+  const ids = (offered ?? []).flatMap((item) => item?.state === 'available' && item.id ? [item.id] : [])
+  return {
+    ...rest,
+    offered: ids.join(','),
+    members: Array.isArray(members) && members.length > 0 ? JSON.stringify(members) : '',
+  }
+}
+
 /** Identity columns every `environment_get_info` row carries. */
 export function environmentRow(item: EnvironmentListItem, isLocal: boolean) {
   return {
@@ -115,6 +129,10 @@ export function environmentRow(item: EnvironmentListItem, isLocal: boolean) {
     isLocal,
     state: item.state,
     searchable: item.kind === 'local' || servesMethod(item.capabilities, 'session.archive'),
+    offered: item.capabilities?.offered ?? (isLocal
+      ? deriveOffered({ methods: item.capabilities?.methods ?? [], inProcess: true, probes: defaultHostProbes() })
+      : []),
+    ...(item.meshMembers ? { members: item.meshMembers } : {}),
   }
 }
 

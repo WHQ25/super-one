@@ -140,7 +140,10 @@ and archive support, plus hardware unless `include: []`. `include: ['usage']`
 adds a separate table with one row per quota window of each signed-in
 subscription on each connected environment (node method `environment.usage`).
 It includes no credentials or endpoint. Ordinary local
-search needs no discovery call.
+search needs no discovery call. While experimental mesh is on and this host
+is in a mesh, `environment.descriptor` also lists members with what they
+offer and what the caller holds, and this call carries that list as text
+beside the hardware table.
 
 Archive results carry the selected environment once at the result/header level.
 Individual sessions and search hits do not repeat environment IDs or URLs.

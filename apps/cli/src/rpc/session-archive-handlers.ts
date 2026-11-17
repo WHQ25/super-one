@@ -6,6 +6,7 @@ import type { ChatMessage } from '@superone/shared/agent-types'
 import { isSessionArchiveReadTool, type ArchiveToolResult, type SessionArchiveRequest } from '@superone/shared/session-archive'
 import { countTools, extractToolIndex, findToolDetail, formatTextBlocks, formatToolIndex, messageSearchText, pageItems, pageTextBlocks, sliceMessagesUpTo, type SessionTextView } from '@superone/shared/session-transcript-view'
 import type { SessionLinkMetadataResult } from '@superone/shared/session-link'
+import { meshSessionVisible } from '@superone/runtime/server/mesh-visibility'
 import type { RpcContext, RpcResult } from './handlers'
 import type { NodeSessionRecord } from '../session/session-runtime'
 
@@ -32,7 +33,11 @@ export function dispatchSessionArchiveRpc(method: string, payload: unknown, ctx:
   if (method === 'session.linkMetadata') {
     if (!Array.isArray(input.sessionIds) || input.sessionIds.length > 50 || input.sessionIds.some(id => typeof id !== 'string')) return { error: { code: 'invalid_argument', message: 'At most 50 session IDs are allowed' } }
     const wanted = new Set(input.sessionIds as string[])
-    const rows = new Map([...ctx.sessions.archiveEntries()].filter(row => wanted.has(row.sessionId) && !row.isHidden).map(row => [row.sessionId, row]))
+    const rows = new Map(
+      [...ctx.sessions.archiveEntries()]
+        .filter(row => wanted.has(row.sessionId) && !row.isHidden && meshSessionVisible(ctx.client, row.harnessId))
+        .map(row => [row.sessionId, row]),
+    )
     const results: SessionLinkMetadataResult[] = (input.sessionIds as string[]).map(sessionId => {
       const ref = { environmentId: ctx.identity.environmentId, sessionId }
       const row = rows.get(sessionId)
@@ -47,7 +52,7 @@ export function dispatchSessionArchiveRpc(method: string, payload: unknown, ctx:
 function readArchive(request: SessionArchiveRequest, ctx: RpcContext): ArchiveToolResult {
   const args = request.args ?? {}
   if (args.environmentId != null && args.environmentId !== 'localhost' && args.environmentId !== ctx.identity.environmentId) return result({ status: 'error', message: 'Environment mismatch' }, true)
-  const all = [...ctx.sessions.archiveEntries()]
+  const all = [...ctx.sessions.archiveEntries()].filter(row => meshSessionVisible(ctx.client, row.harnessId))
   const source = all.find(row => row.sessionId === request.sourceSessionId)
   const environmentId = typeof args.environmentId === 'string' ? args.environmentId : ctx.identity.environmentId
   if (request.tool === 'session_read') {

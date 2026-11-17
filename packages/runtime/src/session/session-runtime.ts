@@ -51,7 +51,7 @@ import type { LeaseGuard, SessionEventLog, SessionStore } from './ports'
 import type { SessionReadModel } from './read-model'
 import { chatMessageToSessionMessageBlock } from '@superone/shared/node-message-catalog'
 import type { HostActionStore } from './host-action-store'
-import { HostActionChannel } from './host-action-channel'
+import { HostActionChannel, type HostActionChannelDeps } from './host-action-channel'
 import { collaborationSystemPrompt } from '../collaboration/text'
 import { ghRun } from '../git/gh-run'
 import { missingWorktreeState } from './missing-worktree'
@@ -346,6 +346,9 @@ export class SessionRuntime {
       terminalTabsGate?: TerminalTabsGate
       /** Project root on this host, to tell a session's deleted worktree from its project. */
       projectPath?: (projectId: string) => string | null
+      /** Mesh members a targeted host action can run on. Absent outside a mesh. */
+      meshTargets?: HostActionChannelDeps['meshTargets']
+      peers?: HostActionChannelDeps['peers']
       /**
        * Builds the read model over this runtime's sessions, before restart
        * reconciliation appends anything; messages and snapshots come from it.
@@ -387,6 +390,10 @@ export class SessionRuntime {
             })
           },
           isDisposing: () => this.disposing,
+          consumerLive: (clientSessionId) => this.hostActionConsumerLive(clientSessionId),
+          meshTargets: opts?.meshTargets,
+          peers: opts?.peers,
+          raiseSessionInteraction: (input) => this.presentMeshConfirmation(input),
         })
       : null
     this.mcpAppResources = opts?.mcpAppResources
@@ -1597,10 +1604,11 @@ export class SessionRuntime {
     controllerClientSessionId: string
     notificationId: string
     text: string
+    peerAdmitted?: boolean
   }): Promise<{ delivered: boolean }> {
     const session = this.live.get(input.sessionId)
     if (!session) throw Object.assign(new Error('session not found'), { code: 'not_found' })
-    if (!session.controllerClientSessionId || session.controllerClientSessionId !== input.controllerClientSessionId) {
+    if (!input.peerAdmitted && (!session.controllerClientSessionId || session.controllerClientSessionId !== input.controllerClientSessionId)) {
       throw Object.assign(new Error('not the session controller'), { code: 'forbidden' })
     }
     return this.notificationWakes.deliverOnce(input.sessionId, input.notificationId, () =>
@@ -2513,6 +2521,61 @@ export class SessionRuntime {
       throw Object.assign(new Error('host action store not configured'), { code: 'failed_precondition' })
     }
     return this.hostActionChannel
+  }
+
+  /** A connected client that does or does not run a Host Action consumer. */
+  noteHostActionConsumer(clientSessionId: string, live: boolean): void {
+    this.notedConsumers ??= new Map()
+    this.notedConsumers.set(clientSessionId, live)
+  }
+
+  private notedConsumers: Map<string, boolean> | null = null
+
+  private hostActionConsumerLive(clientSessionId: string): boolean {
+    if (!this.notedConsumers) return true
+    return this.notedConsumers.get(clientSessionId) === true
+  }
+
+  /**
+   * A targeted provider asks the session controller to confirm. The interaction
+   * is the same permission prompt the controller already answers.
+   */
+  raiseHostActionConfirmation(input: {
+    actionId: string
+    callerClientSessionId: string
+    question: string
+  }): Promise<{ approved: boolean }> {
+    if (!this.hostActionChannel) {
+      return Promise.reject(Object.assign(new Error('host action store not configured'), { code: 'failed_precondition' }))
+    }
+    return this.hostActionChannel.raiseConfirmation(input)
+  }
+
+  /** Session interaction for a provider confirmation. The controller answers it. */
+  private presentMeshConfirmation(input: {
+    actionId: string
+    sessionId: string
+    member: string
+    question: string
+  }): Promise<{ approved: boolean }> {
+    const session = this.live.get(input.sessionId)
+    if (!session || session.closed) return Promise.resolve({ approved: false })
+    const interaction: PendingInteraction = {
+      interactionId: `meshconfirm_${input.actionId}`,
+      kind: 'permission',
+      toolName: 'invocation.raiseInteraction',
+      createdAt: Date.now(),
+      message: input.question,
+      requestKind: 'mesh_confirmation',
+      input: { member: input.member, actionId: input.actionId },
+      allowAlwaysAllow: false,
+      requiresHumanApproval: true,
+    }
+    const signal = this.aborts.get(input.sessionId)?.values().next().value?.signal ?? new AbortController().signal
+    return this.waitForPermissionResponse(session, interaction, signal, undefined, false).then((result) => {
+      const choice = result.clientDecision ?? result.decision
+      return { approved: result.reason === 'responded' && result.cancel !== true && choice !== 'deny' }
+    })
   }
 
   /** See {@link HostActionChannel.request}. */

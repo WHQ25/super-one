@@ -25,6 +25,7 @@
  * never moves the phase.
  */
 import { isHolderAlive, mintHolder, retireHolder } from './delivery-holders'
+import { isCreateOnlyConflict } from '@superone/runtime/mesh/peer-artifact'
 import {
   abandonDelivery,
   advanceDelivery,
@@ -296,6 +297,11 @@ export class ArtifactTransferService {
     } catch (err) {
       if (abort.signal.aborted || err instanceof LostDelivery) return
       const message = err instanceof Error ? err.message : String(err)
+      if (isCreateOnlyConflict(err)) {
+        try { abandonDelivery(cursor.handle) } catch { /* the row already left this phase */ }
+        this.deps.log?.warn('[artifact-transfer] create-only conflict abandoned the delivery', row.relativePath)
+        return
+      }
       const attempts = row.attempts + 1
       const missingLocal = (err as { code?: string }).code === 'ENOENT'
       // The final put went out and its reply did not come back: unknowable

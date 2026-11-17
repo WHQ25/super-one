@@ -1,4 +1,4 @@
-import { OPERATION_SCOPES, type SessionStreamFrame } from '@superone/shared/environment'
+import { OPERATION_SCOPES, type EnvironmentEventEnvelope, type SessionStreamFrame } from '@superone/shared/environment'
 import { AGENT_EVENT_BATCH_MS } from '@superone/shared/agent-event-batcher'
 import { readTopicRef, topicKey, type TopicRef, type TopicVersionCursor } from '@superone/shared/environment/topics'
 import { withoutDraftAttachmentBytes } from '@superone/shared/environment/draft-content'
@@ -6,6 +6,8 @@ import { openEventStream } from './event-stream'
 import { deliverFrame } from './session-delivery'
 import { combineStreams, openDraftStream, openTerminalStream } from './topic-streams'
 import { asRecord, mapThrown, requireScopes } from './rpc-helpers'
+import { authorizeMeshCall } from '@superone/shared/environment/capability-registry'
+import { meshEventVisible, meshHarnessFilterActive, meshRows, meshSessionVisible } from './mesh-visibility'
 import type { RpcContext as HostRpcContext, RpcResult } from './rpc-context'
 
 type RpcContext = HostRpcContext & Required<Pick<HostRpcContext, 'sessions'>>
@@ -38,7 +40,7 @@ export function handleTopicSubscribe(payload: unknown, ctx: RpcContext, servesMe
     environmentId: ctx.identity.environmentId,
     reader: ctx.client,
     cursor: { afterSequence, epoch: typeof p.epoch === 'string' ? p.epoch : undefined, versions },
-    filter: { topics },
+    filter: { topics, ...meshTopicAllow(ctx) },
     push: (frame) => {
       if (!streams.delivery) {
         streams.push({ type: 'stream', subscriptionId, frame })
@@ -78,7 +80,34 @@ export function handleTopicSubscribe(payload: unknown, ctx: RpcContext, servesMe
   try {
     const notices = ctx.topicNotices?.open({ topics, cursors, policy: streams.delivery?.policy,
       snapshot: topic => snapshotTopic(topic, ctx),
-      push: frame => streams.push({ type: 'topic', subscriptionId, frame }),
+      push: frame => {
+        if (!meshHarnessFilterActive(ctx.client)) {
+          streams.push({ type: 'topic', subscriptionId, frame })
+          return
+        }
+        const events = frame.events.filter((event) => {
+          if (event.type !== 'session_activity') return true
+          const harness = ctx.sessions.get(event.activity.sessionId)?.harnessId ?? event.activity.provider
+          return meshSessionVisible(ctx.client, harness)
+        })
+        let snapshot = frame.snapshot
+        if (snapshot && typeof snapshot === 'object' && !Array.isArray(snapshot) && Array.isArray((snapshot as { activities?: unknown }).activities)) {
+          const base = snapshot as { activities: Array<{ sessionId?: string; provider?: string | null; harnessId?: string | null }> }
+          snapshot = {
+            ...base,
+            activities: base.activities.filter((activity) => {
+              const harness = (activity.sessionId ? ctx.sessions.get(activity.sessionId)?.harnessId : undefined) ?? activity.harnessId ?? activity.provider
+              return meshSessionVisible(ctx.client, harness)
+            }),
+          }
+        }
+        if (events.length === 0 && snapshot === undefined && frame.events.length > 0) return
+        streams.push({
+          type: 'topic',
+          subscriptionId,
+          frame: { ...frame, events, ...(snapshot !== undefined ? { snapshot } : {}) },
+        })
+      },
     }) ?? null
     streams.open(subscriptionId, combineStreams(stream, terminals, drafts, notices))
     return { result: { subscriptionId } }
@@ -112,7 +141,7 @@ export function handleTopicCatchUp(payload: unknown, ctx: RpcContext): RpcResult
       onEventsAppended: () => () => {} },
     environmentId: ctx.identity.environmentId, reader: ctx.client,
     cursor: { afterSequence, epoch: typeof p.epoch === 'string' ? p.epoch : undefined, versions },
-    filter: { topics }, push: next => {
+    filter: { topics, ...meshTopicAllow(ctx) }, push: next => {
       frame.sequence = next.sequence
       for (const id of next.resnapshot ?? []) recovery.add(id)
       for (const topic of next.recover ?? []) recoverKeys.add(topicKey(topic))
@@ -172,12 +201,34 @@ function topicCursors(value: unknown): Record<string, TopicVersionCursor> | null
   return Object.fromEntries(entries)
 }
 
+function meshTopicAllow(ctx: RpcContext): { allow?: (event: EnvironmentEventEnvelope) => boolean } {
+  if (ctx.client.mesh !== true) return {}
+  return {
+    allow: (event) => {
+      let filterHarnesses = ctx.client.meshHarnessAllow
+      if (ctx.client.meshFingerprint && ctx.mesh?.grantsFor) {
+        const decision = authorizeMeshCall({
+          method: 'session.events',
+          grants: ctx.mesh.grantsFor(ctx.client.meshFingerprint),
+        })
+        if (!decision.ok) return event.aggregateType !== 'session' && event.aggregateType !== 'interaction'
+        filterHarnesses = decision.filterHarnesses
+      }
+      return meshEventVisible(
+        { mesh: true, meshHarnessAllow: filterHarnesses },
+        event,
+        (sessionId) => ctx.sessions.get(sessionId)?.harnessId,
+      )
+    },
+  }
+}
+
 /** Synchronous host reads and the host's cursor form one snapshot cut. */
 function snapshotTopic(topic: TopicRef, ctx: RpcContext): unknown {
   if (topic.kind === 'projects') return { projects: ctx.projects?.list() ?? [] }
   if (topic.kind === 'drafts') return { drafts: ctx.drafts?.list().map(withoutDraftAttachmentBytes) ?? [] }
   if (topic.kind === 'sessionList') return {
-    sessions: ctx.sessions.list().map(session => ({
+    sessions: meshRows(ctx.client, ctx.sessions.list()).map(session => ({
       sessionId: session.sessionId, projectId: session.projectId, title: session.title, status: session.status,
       harnessId: session.harnessId, providerId: session.providerId, updatedAt: session.updatedAt,
       isPinned: session.isPinned, isHidden: session.isHidden, isSettled: session.isSettled === true,

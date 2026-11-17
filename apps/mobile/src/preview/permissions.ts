@@ -112,6 +112,11 @@ export const permissionExamples = {
     toolName: 'mcp__superone__device_request_control', allowAlwaysAllow: true,
     input: { device: 'Preview iPhone', platform: 'iOS', description: 'Inspect the current screen and interact with this device during the session.' },
   },
+  mesh_confirmation: {
+    toolName: 'invocation.raiseInteraction', allowAlwaysAllow: false, requiresHumanApproval: true,
+    message: 'Allow this device to run the tool?',
+    input: { member: 'env-b', actionId: 'act-1' },
+  },
   terminal_command_confirm: {
     toolName: 'mcp__superone__terminal_tabs', allowAlwaysAllow: true,
     input: { action: 'run', command: 'bun run storybook --ci', cwd: '/Users/me/app', rule: 'bun run storybook( .*)?', description: 'Start Storybook to check the new story.' },

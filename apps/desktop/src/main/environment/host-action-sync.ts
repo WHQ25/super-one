@@ -15,6 +15,7 @@
  * desktop, the renderer and the phone read the desktop copy.
  */
 import { AsyncLocalStorage } from 'node:async_hooks'
+import { isCreateOnlyConflict } from '@superone/runtime/mesh/peer-artifact'
 import type { ArtifactGetRequest, ArtifactGetResult, ArtifactListRequest, ArtifactListResult, ArtifactPutRequest, ArtifactPutResult, ArtifactStatResult } from '@superone/shared/environment'
 import type { ArtifactRef } from '../mcp/artifact-registry'
 import { releaseHeldDeliveries } from '../mcp/artifact-registry'
@@ -485,6 +486,11 @@ export async function syncHostActionOutputs(
       } catch (err) {
         if (err instanceof LostDelivery) {
           deferred.push(item.nodePath)
+          continue
+        }
+        if (isCreateOnlyConflict(err)) {
+          try { abandonDelivery(cursor.handle) } catch {}
+          stopped.push(item.nodePath)
           continue
         }
         // The tool already did its work; a failed push must not fail the action.

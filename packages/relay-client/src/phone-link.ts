@@ -2,6 +2,13 @@ import { MAX_REMOTE_CIPHERTEXT_CHARS, REMOTE_LINK_HEADER_MAX_BYTES } from '@supe
 import { base64 } from './crypto-backend'
 import { SecureChannelError, type SecureChannel } from './secure-channel'
 
+/** A version-2 mesh hello on the phone link, as opposed to a pairing `channel_hello`. */
+export function isMeshChannelHello(msg: unknown): boolean {
+  if (!msg || typeof msg !== 'object') return false
+  const hello = msg as { v?: unknown; meshId?: unknown; type?: unknown }
+  return hello.v === 2 && typeof hello.meshId === 'string' && hello.type === undefined
+}
+
 /**
  * Phone ↔ host link over LAN and the relay. Each phone holds its own pairing
  * credential; every connection runs the secure-channel handshake inside

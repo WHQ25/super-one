@@ -173,6 +173,22 @@ describe('the transfer worker', () => {
     expect(row.lastError).toMatch(/commit unverified/)
   })
 
+  it('abandons a create-only conflict and never records it as commit unverified', async () => {
+    const service = new ArtifactTransferService({
+      put: async () => {
+        throw Object.assign(new Error('nothing was committed'), { code: 'conflict', details: { committed: false } })
+      },
+    })
+    const local = join(root, 'conflict.png')
+    const data = Buffer.from('png')
+    writeFileSync(local, data)
+    const id = sealDelivery('s1', 'c1', local, 'browser/node-b/shot.png', data)
+    await service.runOnce('c1')
+    const row = getDelivery(id)!
+    expect(row.outcome).toBe('abandoned')
+    expect(row.lastError ?? '').not.toMatch(/commit unverified/)
+  })
+
   it('abandons a row still writing whose producer is gone, and never sends it', async () => {
     // A crashed producer leaves a `writing` row; nothing records how far it
     // got, so a half file is worse than none.

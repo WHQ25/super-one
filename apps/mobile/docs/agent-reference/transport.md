@@ -56,6 +56,11 @@ fall back to `expo-camera`. Android geometry tests run with
 
 - `RelayClient` owns exactly one active socket. Connecting through LAN replaces relay,
   and connecting through relay replaces LAN.
+- A stored mesh credential and experimental value `'1'` make that handshake
+  version 2 ([relay-crypto.md](../../../../docs/architecture/relay-crypto.md#mesh-channel)).
+  `startPhoneMeshJoin` calls `persistPhoneMeshJoin` only after the pairing room
+  returns this phone's signed entry. Absent, or any other stored value, the
+  handshake stays version 1. There is no native phone X25519 or Ed25519 backend.
 - Every socket runs the channel handshake with this phone's own pairing credential
   ([relay-crypto.md](../../../../docs/architecture/relay-crypto.md#phone-link));
   requests wait for it, and a relay phone repeats it on each `peer_connected`.

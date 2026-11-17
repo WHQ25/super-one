@@ -1,6 +1,8 @@
 import { createCipheriv, createDecipheriv } from 'node:crypto'
 import { setCryptoBackend, type AesGcm } from '@superone/relay-client'
-import { LINK_CHANNEL_FRAME, openLinkFrame, sealLinkFrame, type LinkHandshakeInfo, type LinkHeader } from '@superone/relay-client/phone-link'
+import { nodeMeshCrypto } from '@superone/relay-client/node-crypto'
+import { acceptMeshClientHello, type MeshClientDecision } from '@superone/relay-client/mesh-channel'
+import { isMeshChannelHello, LINK_CHANNEL_FRAME, openLinkFrame, sealLinkFrame, type LinkHandshakeInfo, type LinkHeader } from '@superone/relay-client/phone-link'
 import { acceptClientHello, type SecureChannel } from '@superone/relay-client/secure-channel'
 
 /**
@@ -33,7 +35,7 @@ const nodeAesGcm: AesGcm = {
     return new Uint8Array(Buffer.concat([head, decipher.final()]))
   },
 }
-setCryptoBackend({ aesGcm: nodeAesGcm })
+setCryptoBackend({ aesGcm: nodeAesGcm, ...nodeMeshCrypto() })
 
 export { deriveIssuedChannelSecret } from '@superone/relay-client/secure-channel'
 
@@ -69,43 +71,90 @@ export function phoneAllowed(resolve: ResolvePhoneKey, device: PhoneKey): boolea
   return resolve(device.keyId)?.enabled === true
 }
 
+/**
+ * A mesh member has no pairing secret. It stays only while the acceptor is on,
+ * the roster still admits that fingerprint, and the handshake marked it enabled.
+ * A pairing key keeps the two separate checks at the call site (kick versus
+ * access off).
+ */
+export function channelDeviceAllowed(resolve: ResolvePhoneKey, device: PhoneKey, mesh?: PhoneMeshAccept): boolean {
+  const fingerprint = device.keyId.startsWith('mesh:') ? device.keyId.slice('mesh:'.length) : null
+  if (fingerprint) return mesh?.enabled() === true && mesh.admits?.(fingerprint) === true && device.enabled
+  return stillPaired(resolve, device) && phoneAllowed(resolve, device)
+}
+
 export type ChannelEnvelope = { type: typeof LINK_CHANNEL_FRAME; msg?: unknown; hello?: unknown; data?: unknown }
 
 export type HandshakeStep =
   | { kind: 'challenge'; reply: ChannelEnvelope }
-  | { kind: 'established'; channel: SecureChannel; device: PhoneKey }
+  | { kind: 'established'; channel: SecureChannel; device: PhoneKey; readyFrame?: Uint8Array; decisionStatus?: MeshClientDecision['status'] }
   /** Unknown or revoked key id, or a device presenting another device's key. */
   | { kind: 'rejected'; reason: string }
   /** Malformed or out-of-turn message, or a proof that does not verify. */
   | { kind: 'failed'; reason: string }
 
-/** Handshake state for one phone connection (a LAN socket, or a phone's relay slot). */
+export interface PhoneMeshAccept {
+  enabled(): boolean
+  serverPrivateKey(): Uint8Array
+  expectedTo?(): string | undefined
+  expectedMeshId?(): string | undefined
+  seenNonce?(nonceHex: string): boolean
+  decide(proof: { chain: unknown[]; sig: string; clientMessage: Uint8Array; meshId?: string; to?: string }): MeshClientDecision
+  admits?(fingerprint: string): boolean
+  onAccepted?(decision: MeshClientDecision): void
+  onClientRoster?(roster: unknown[]): void
+  refuseLegacyKey?(keyId: string): boolean
+}
+
 export class PhoneHandshake {
-  private pending: { accept: ReturnType<typeof acceptClientHello>; device: PhoneKey } | null = null
+  private pending:
+    | { kind: 'pairing'; accept: ReturnType<typeof acceptClientHello>; device: PhoneKey }
+    | { kind: 'mesh'; finish: (proof: unknown) => { channel: SecureChannel; readyFrame: Uint8Array; decision: MeshClientDecision } }
+    | null = null
 
   constructor(
     private readonly resolve: ResolvePhoneKey,
-    /** On the relay the slot names the device; its key must belong to it. */
     private readonly expectedDeviceId?: string,
+    private readonly mesh?: PhoneMeshAccept,
   ) {}
 
-  /** The device whose proof this handshake is waiting for, so revoking it can cancel the wait. */
   get pendingDeviceId(): string | null {
-    return this.pending?.device.deviceId ?? null
+    return this.pending?.kind === 'pairing' ? this.pending.device.deviceId : null
   }
 
   step(envelope: ChannelEnvelope): HandshakeStep {
-    const msg = envelope.msg as { type?: unknown } | undefined
+    const msg = envelope.msg as { type?: unknown; v?: unknown } | undefined
+    if (isMeshChannelHello(msg)) {
+      this.pending = null
+      if (!this.mesh?.enabled()) return { kind: 'failed', reason: 'mesh channel is off' }
+      try {
+        const expectedTo = this.mesh.expectedTo?.()
+        const expectedMeshId = this.mesh.expectedMeshId?.()
+        const accepted = acceptMeshClientHello({
+          hello: msg,
+          serverPrivateKey: this.mesh.serverPrivateKey(),
+          ...(expectedTo ? { expectedTo } : {}),
+          ...(expectedMeshId ? { expectedMeshId } : {}),
+          seenNonce: this.mesh.seenNonce,
+          decide: (proof) => this.mesh!.decide(proof),
+        })
+        this.pending = { kind: 'mesh', finish: accepted.finish }
+        return { kind: 'challenge', reply: { type: LINK_CHANNEL_FRAME, msg: accepted.challenge, hello: (msg as { nonce?: unknown }).nonce } }
+      } catch (err) {
+        return { kind: 'failed', reason: err instanceof Error ? err.message : String(err) }
+      }
+    }
     if (msg?.type === 'channel_hello') {
       this.pending = null
       const found: { device: PhoneKey | null } = { device: null }
       try {
         const accept = acceptClientHello(msg, (keyId) => {
+          if (this.mesh?.refuseLegacyKey?.(keyId)) return null
           const device = this.resolve(keyId)
           found.device = device && (this.expectedDeviceId === undefined || device.deviceId === this.expectedDeviceId) ? device : null
           return found.device?.secretHex ?? null
         })
-        this.pending = { accept, device: found.device! }
+        this.pending = { kind: 'pairing', accept, device: found.device! }
         return { kind: 'challenge', reply: { type: LINK_CHANNEL_FRAME, msg: accept.challenge, hello: (msg as { nonce?: unknown }).nonce } }
       } catch (err) {
         const reason = err instanceof Error ? err.message : String(err)
@@ -114,7 +163,30 @@ export class PhoneHandshake {
           : { kind: 'failed', reason }
       }
     }
-    if (msg?.type === 'channel_proof' && this.pending) {
+    if (this.pending?.kind === 'mesh' && msg && typeof msg === 'object' && (msg as { v?: unknown }).v === 2) {
+      const finish = this.pending.finish
+      this.pending = null
+      try {
+        const result = finish(msg)
+        if (result.decision.status === 'ok') this.mesh?.onAccepted?.(result.decision)
+        return {
+          kind: 'established',
+          channel: result.channel,
+          readyFrame: result.readyFrame,
+          decisionStatus: result.decision.status,
+          device: {
+            keyId: `mesh:${result.decision.fingerprint ?? 'unknown'}`,
+            deviceId: result.decision.fingerprint ?? 'mesh',
+            deviceName: 'Mesh member',
+            secretHex: '',
+            enabled: result.decision.status === 'ok',
+          },
+        }
+      } catch (err) {
+        return { kind: 'failed', reason: err instanceof Error ? err.message : String(err) }
+      }
+    }
+    if (msg?.type === 'channel_proof' && this.pending?.kind === 'pairing') {
       const { accept, device } = this.pending
       this.pending = null
       let channel: SecureChannel

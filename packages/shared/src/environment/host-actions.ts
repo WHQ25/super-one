@@ -110,6 +110,8 @@ export interface ClaimHostActionResult {
   replayPolicy: HostActionReplayPolicy
   sessionId: string
   turnId: string | null
+  /** Grants the calling member holds. The executor refuses a tool they do not cover. */
+  meshGrants?: { capability: string }[]
 }
 
 export type HostActionOutcome = 'succeeded' | 'failed'

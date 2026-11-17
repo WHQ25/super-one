@@ -1,0 +1,153 @@
+export type MeshDevicePresence = 'online' | 'offline' | 'needs-upgrade' | 'suspended'
+
+export interface MeshDevice {
+  id: string
+  key?: string
+  name: string
+  kind: 'desktop' | 'node' | 'phone'
+  presence: MeshDevicePresence
+  entry?: boolean
+  throughEntry?: boolean
+  admin?: boolean
+  owner?: boolean
+}
+
+export interface MeshGrantRow {
+  member: string
+  memberFingerprint?: string
+  capability: string
+  scope: string | null
+  fullTrust?: boolean
+  writtenBy: string
+  passedOn?: { origin: string; path: string }
+}
+
+export interface MeshAdminRemoval {
+  admin: string
+  admitted: string[]
+  removed: string[]
+}
+
+export interface MeshHandover {
+  from: string
+  to: string
+}
+
+export interface MeshPendingRemoval {
+  device: string
+  confirmed: string[]
+  waiting: string[]
+}
+
+export interface MeshActivityEntry {
+  id?: string
+  directCaller: string
+  reported: string[]
+  capability?: string
+  method?: string
+}
+
+export interface MeshDictationChoice {
+  id: string
+  name: string
+  kind: 'local' | 'member'
+  available: boolean
+  reason?: string
+}
+
+export interface MeshDeniedCapability {
+  capability: string
+  provider: string
+  reason: string
+}
+
+export type MeshAdmissionStep = 'create' | 'join' | 'offer' | 'confirm'
+export type MeshAdmissionState = 'ready' | 'error' | 'expired-code'
+
+export interface MeshAdmissionView {
+  step: MeshAdmissionStep
+  state: MeshAdmissionState
+  code?: string
+  qrUrl?: string
+  message?: string
+}
+
+export type MeshToolFileState = 'deferred' | 'stopped' | 'retry-required'
+
+export interface MeshDevicesSnapshot {
+  inMesh?: boolean
+  meshId?: string
+  selfKey?: string
+  isOwner?: boolean
+  isAdmin?: boolean
+  selectedDictationId?: string
+  roster: MeshDevice[]
+  grants: MeshGrantRow[]
+  dictation: MeshDictationChoice[]
+  activity?: MeshActivityEntry[]
+}
+
+export interface MeshToolFileRow {
+  id: string
+  deviceName: string
+  fileName: string
+  state: MeshToolFileState
+}
+
+export interface WorkspaceSession {
+  id: string
+  title: string
+  repoIdentity: string
+  projectName: string
+  deviceId: string
+  deviceName: string
+  deviceOnline: boolean
+}
+
+export interface WorkspaceGroupRow {
+  id: string
+  title: string
+  deviceName?: string
+}
+
+export interface WorkspaceGroup {
+  key: string
+  title: string
+  deviceState: 'online' | 'offline' | 'mixed'
+  rows: WorkspaceGroupRow[]
+}
+
+function deviceState(online: boolean[]): WorkspaceGroup['deviceState'] {
+  if (online.every(Boolean)) return 'online'
+  if (online.every((value) => !value)) return 'offline'
+  return 'mixed'
+}
+
+function rowOf(session: WorkspaceSession): WorkspaceGroupRow {
+  return {
+    id: session.id,
+    title: session.title,
+    ...(session.deviceOnline ? {} : { deviceName: session.deviceName }),
+  }
+}
+
+export function groupWorkspace(rows: readonly WorkspaceSession[], mode: 'project' | 'device'): WorkspaceGroup[] {
+  const groups = new Map<string, WorkspaceSession[]>()
+  for (const row of rows) {
+    const key = mode === 'project' ? row.repoIdentity : row.deviceId
+    const list = groups.get(key) ?? []
+    list.push(row)
+    groups.set(key, list)
+  }
+  return [...groups.entries()]
+    .map(([key, sessions]) => {
+      const first = sessions[0]!
+      return {
+        key,
+        title: mode === 'project' ? first.projectName : first.deviceName,
+        deviceState: deviceState(sessions.map((session) => session.deviceOnline)),
+        rows: sessions.map(rowOf),
+      }
+    })
+    .sort((left, right) => left.title.localeCompare(right.title) || left.key.localeCompare(right.key))
+}

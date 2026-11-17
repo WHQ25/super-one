@@ -12,7 +12,7 @@ const defaults = readAppSettings()
 const cases = appSettingCases(defaults)
 const mirroredKeys: readonly (keyof AppSettings)[] = [
   'experimentalAgentsEnabled', 'enabledExperimentalAgents', 'defaultLaunchPreapprovalEnabled', 'experimentalBotsEnabled', 'experimentalClaudeOpenAiChatEnabled',
-  'experimentalRemoteNodesEnabled', 'terminalLightPalette', 'terminalDarkPalette', 'terminalFontSize',
+  'experimentalRemoteNodesEnabled', 'experimentalMeshEnabled', 'terminalLightPalette', 'terminalDarkPalette', 'terminalFontSize',
   'terminalFontFamily', 'mermaidLightTheme', 'mermaidDarkTheme', 'uiFontFamily', 'liquidGlass',
   'autoExpandFileDiffs', 'editorVimMode', 'editorRelativeLineNumbers', 'lspEnabledProjects', 'lspEnabledServers',
   'customLspServers', 'autoExpandReasoning', 'detailChatMode', 'sessionContinuationHint',

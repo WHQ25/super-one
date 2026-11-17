@@ -114,6 +114,49 @@ Frame bodies are bytes (`sealChannelBytes`). The node channel's bodies are JSON
 until the generation handshake and wire frames after it
 ([remote-node-service.md](remote-node-service.md#wire-framing)).
 
+## Mesh channel
+
+A member that has joined a mesh speaks version 2
+(`packages/relay-client/src/mesh-channel.ts`) instead of the pairing HMAC.
+The label is `superone-channel/v2`. The phone keeps `@noble/curves` and
+`@noble/ciphers`. A desktop or CLI node installs `node:crypto` through
+`setCryptoBackend`. There is no native phone X25519 or Ed25519 backend.
+
+The experimental mesh setting stays off until a host turns it on. A phone
+sends this handshake only when that stored value is `'1'` and a version-2
+credential is present. Otherwise it stays on version 1.
+
+- Hello, JSON text, no `type` field: `{ v: 2, meshId, to, nonce, eph, rosterHead? }`.
+  `nonce` and `eph` are hex. `rosterHead` is this member's roster hash, omitted
+  when it has no roster yet.
+- Challenge: `{ v: 2, nonce, eph, sealed }`. The sealed body is the server's
+  Ed25519 signature over the server domain of the transcript.
+- Proof: `{ v: 2, sealed }`, the client's signature and its roster chain. The
+  proof has no `meshId`. A host that restarts a slot on every `v: 2` frame
+  would discard the proof; it restarts only on a hello.
+- `channel_ready` is the first sealed frame. `status` is `ok`, `suspended`,
+  `paused`, `removed`, or `unknown_member`. `suspended` and `paused` keep the
+  socket. `removed` closes it only when the signed removal verifies. A removal
+  the member cannot verify is not terminal. `unknown_member` keeps the socket.
+
+The transcript hashes `meshId`, `to`, both nonces and both ephemeral public
+keys. Direction keys are HKDF-SHA-256 of the X25519 shared secret under
+`superone-channel/v2`. An all-zero peer public key fails before a channel
+exists. Each direction still numbers frames from 1.
+
+Rosters move only toward an accepted peer, and only when the hashes differ.
+The server puts its roster on `channel_ready` when `status` is `ok` and the
+client's `rosterHead` is missing or different. The node client then sends one
+sealed `{ type: 'mesh_roster', roster, rosterHead }` the other way. The phone
+link does not send that extra frame: the roster for the accepted peer is
+already inside `channel_ready`, and a frame between it and the link handshake
+desynchronizes the phone channel. The sealed proof bytes do not include
+`rosterHead`.
+
+On the phone link the ready frame is hex in `{ type: 'channel', data }`. The
+next frame is the base64 link `handshake`. The desktop admits a version-2
+hello only while its mesh acceptor is enabled.
+
 ## Phone link
 
 `packages/relay-client/src/phone-link.ts` (phone, `RelayClient`) and
@@ -202,6 +245,9 @@ channel through the same relay, in the phone link's `channel` envelope:
   issued secret derivation, handshake proofs, direction keys, a sealed JSON frame
   and a sealed phone link frame with fixed nonces and IVs. Checked, including
   against `node:crypto`, by `secure-channel.test.ts` and `phone-link.test.ts`.
+  The `v2` object is the mesh channel: transcript, direction keys, the sealed
+  proof and a `channel_ready` frame. `mesh-channel.test.ts` checks those bytes,
+  including the proof, with the noble backend and with `node:crypto`.
 
 The master secret is the test fixture `'0123456789abcdef'.repeat(8)`. Ciphertexts
 contain random IVs, so regenerating changes every value: recapture only when an

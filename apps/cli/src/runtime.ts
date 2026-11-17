@@ -1,3 +1,5 @@
+import { setCryptoBackend } from '@superone/relay-client'
+import { nodeChannelCrypto } from '@superone/relay-client/node-crypto'
 import { installNodeRemoteContent } from './session/remote-content'
 import { nodeDefaultClaudeProviderId } from './session/claude-accounts'
 import { nodeCodexAccountStore } from './session/codex-accounts'
@@ -34,6 +36,12 @@ import {
   startHostActionMcpServer,
   type HostActionMcpServerHandle,
 } from './session/host-action-mcp-server'
+import { capabilitiesInEverything, defaultHostProbes, deriveOffered } from '@superone/shared/environment'
+import { SHARED_RPC_METHODS } from '@superone/runtime/server'
+import { listCapabilityGrants } from '@superone/runtime/mesh/grants'
+import { openPeerArtifacts } from '@superone/runtime/mesh/peer-artifact'
+import { meshStatus } from '@superone/runtime/mesh'
+import { CLI_EXTENSION_METHODS } from './rpc/handlers'
 import { loadNodeAgentSettings } from '@superone/runtime/settings'
 import { getMachineInfo } from '@superone/runtime/machine'
 import { memoryActor } from '@superone/shared/interaction-memory'
@@ -97,6 +105,8 @@ export interface StartNodeRuntimeOptions extends Partial<NodeRuntimeConfig> {
 }
 
 export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): Promise<NodeRuntime> {
+  // Same OpenSSL channel backend the desktop installs with its phone link. Not at import time.
+  setCryptoBackend(nodeChannelCrypto())
   installNodeRemoteContent()
   const config = resolveRuntimeConfig(partial)
   const paths = nodePaths(config.nodeHome)
@@ -159,6 +169,28 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
       return session ? memoryActor(session.harnessId, session.model) : undefined
     },
     resolveHarnessId: (sessionId) => sessionsRef?.get(sessionId)?.harnessId,
+    nodeHome: config.nodeHome,
+    useLocalHostTools: (sessionId) => !sessionsRef?.get(sessionId)?.controllerClientSessionId,
+    mesh: () => {
+      if (loadNodeAgentSettings(paths.configJson).experimentalMeshEnabled !== true) return undefined
+      const status = meshStatus(config.nodeHome)
+      if (!status.inMesh || !status.members) return undefined
+      const servedMethods = [...SHARED_RPC_METHODS, ...CLI_EXTENSION_METHODS]
+      const hostOffers = deriveOffered({ methods: servedMethods, probes: defaultHostProbes() })
+        .filter((item) => item.state === 'available')
+        .map((item) => item.id)
+      const grants = listCapabilityGrants(config.nodeHome)
+      const expand = (caps: string[]) => caps.flatMap((cap) => (cap === '*' ? [...capabilitiesInEverything()] : [cap]))
+      return {
+        hostOffers,
+        members: status.members
+          .filter((member) => member.key !== identity.publicKeyFingerprint)
+          .map((member) => {
+            const offers = [...new Set(expand(grants.filter((grant) => grant.memberFingerprint === member.key).map((grant) => grant.capability)))]
+            return { id: member.environmentId, offers, grantsHost: offers.length > 0 }
+          }),
+      }
+    },
     hasExternalParent: (sessionId) => !!sessionsRef?.get(sessionId)?.externalParent,
     terminal: terminalTools,
     resolveBotOwner: (sessionId) => sessionsRef?.get(sessionId)?.botOwner,
@@ -287,6 +319,41 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
         auth.listClientSessions().find((c) => c.clientSessionId === clientSessionId)?.label ?? null,
       terminalTabsGate: terminalTools.gate,
       projectPath: (projectId) => projects.get(projectId)?.path ?? null,
+      peers: openPeerArtifacts(config.nodeHome),
+      meshTargets: {
+        sessionHostId: identity.environmentId,
+        enabled: () => loadNodeAgentSettings(paths.configJson).experimentalMeshEnabled === true && meshStatus(config.nodeHome).inMesh,
+        resolve: (member) => {
+          const status = meshStatus(config.nodeHome)
+          const found = status.members?.find((row) => row.environmentId === member || row.key === member)
+          if (!found) return null
+          const resolved = auth.resolveMeshAuthenticatedClient(found.key)
+          if (!resolved) return null
+          const tag = found.key.slice(0, 16)
+          return {
+            clientSessionId: resolved.clientSessionId,
+            providerDirectory: `download/${tag}`,
+            tag,
+            fingerprint: found.key,
+          }
+        },
+        members: () => {
+          const status = meshStatus(config.nodeHome)
+          if (!status.inMesh || !status.members) return []
+          const grants = listCapabilityGrants(config.nodeHome)
+          const expand = (caps: string[]) => caps.flatMap((cap) => (cap === '*' ? [...capabilitiesInEverything()] : [cap]))
+          const hostCaps = new Set(
+            expand(grants.filter((grant) => grant.memberFingerprint === identity.publicKeyFingerprint).map((grant) => grant.capability)),
+          )
+          return status.members
+            .filter((member) => member.key !== identity.publicKeyFingerprint)
+            .map((member) => {
+              const offers = [...new Set(expand(grants.filter((grant) => grant.memberFingerprint === member.key).map((grant) => grant.capability)))]
+              const grantsCaller = hostCaps.size > 0 ? offers.filter((cap) => hostCaps.has(cap)) : offers
+              return { id: member.environmentId, offers, grantsCaller }
+            })
+        },
+      },
     },
   )
   sessionsRef = sessions

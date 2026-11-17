@@ -217,6 +217,14 @@ CREATE TABLE IF NOT EXISTS host_action_changes (
   changed_at INTEGER NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS host_action_targets (
+  action_id TEXT PRIMARY KEY NOT NULL,
+  member TEXT NOT NULL,
+  zone_paths_json TEXT NOT NULL DEFAULT '[]',
+  confirmation_pending INTEGER NOT NULL DEFAULT 0,
+  paused_at INTEGER
+);
+
 CREATE TABLE IF NOT EXISTS control_leases (
   resource_key TEXT PRIMARY KEY NOT NULL,
   lease_id TEXT NOT NULL,
@@ -327,6 +335,76 @@ CREATE TABLE IF NOT EXISTS session_providers (
   updated_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_session_providers_harness ON session_providers(harness_id);
+
+-- Mesh membership sessions: one row per mesh-key fingerprint. No pairing token,
+-- refresh credential, access token, or websocket ticket.
+CREATE TABLE IF NOT EXISTS mesh_client_sessions (
+  client_session_id TEXT PRIMARY KEY NOT NULL,
+  member_fingerprint TEXT NOT NULL UNIQUE,
+  public_key_pem TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  suspended INTEGER NOT NULL DEFAULT 0,
+  paused INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  last_used_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS capability_grants (
+  member_fingerprint TEXT NOT NULL,
+  origin_member TEXT NOT NULL,
+  capability_id TEXT NOT NULL,
+  scope_json TEXT,
+  written_by TEXT NOT NULL,
+  PRIMARY KEY (member_fingerprint, origin_member, capability_id)
+);
+
+CREATE TABLE IF NOT EXISTS capability_activity (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  at INTEGER NOT NULL,
+  capability_id TEXT NOT NULL,
+  direct_caller TEXT NOT NULL,
+  reported_chain_json TEXT NOT NULL,
+  origin_member TEXT NOT NULL,
+  outcome TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS mesh_roster (
+  mesh_id TEXT PRIMARY KEY NOT NULL,
+  records_json TEXT NOT NULL,
+  roster_hash TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS session_artifact_peers (
+  session_id TEXT NOT NULL,
+  client_session_id TEXT NOT NULL,
+  producer_fingerprint TEXT NOT NULL,
+  provider_tag TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  removed INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (session_id, producer_fingerprint)
+);
+
+CREATE TABLE IF NOT EXISTS peer_artifacts (
+  session_id TEXT NOT NULL,
+  producer_fingerprint TEXT NOT NULL,
+  relative_path TEXT NOT NULL,
+  woken INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (session_id, producer_fingerprint, relative_path)
+);
+
+CREATE TABLE IF NOT EXISTS session_client_state (
+  session_id TEXT PRIMARY KEY NOT NULL,
+  seen INTEGER NOT NULL DEFAULT 0,
+  log_json TEXT NOT NULL DEFAULT '[]'
+);
+
+CREATE TABLE IF NOT EXISTS session_produced_paths (
+  session_id TEXT NOT NULL,
+  path TEXT NOT NULL,
+  member_fingerprint TEXT NOT NULL,
+  PRIMARY KEY (session_id, path)
+);
 `
 
 export const SCHEMA_GENERATION = 1

@@ -2,7 +2,9 @@ import { PhoneProtocol } from '@superone/relay-client/phone-protocol'
 import { PROTOCOL_GENERATION, type SessionLoadResult } from '@superone/shared/environment'
 import { WireDecoder } from '@superone/shared/environment/wire'
 import { nodeWireCompression } from '@superone/runtime/server/wire-compression'
-import { acceptClientHello, issueChannelCredential, startClientHandshake } from '@superone/relay-client/secure-channel'
+import { setCryptoBackend } from '@superone/relay-client'
+import { nodeChannelCrypto } from '@superone/relay-client/node-crypto'
+import { acceptMeshClientHello, startMeshClientHandshake } from '@superone/relay-client/mesh-channel'
 import { openLinkFrame, sealLinkFrame } from '@superone/relay-client/phone-link'
 import { RemoteControlService } from '../remote-control-service'
 import { phoneDomain } from '../node-host/phone-endpoint-test-fixtures'
@@ -24,11 +26,28 @@ export async function nativePhoneWire(cleanup: Array<() => void>, extra: Partial
     return notices.open(input)
   } }, ...extra })
   domain = fixture.domain
-  const credential = issueChannelCredential('ab'.repeat(32), 'key-phone-1')
-  const clientHello = startClientHandshake(credential)
-  const accepted = acceptClientHello(clientHello.hello, () => credential.secretHex)
-  const { proof, channel: phone } = clientHello.finish(accepted.challenge)
-  const host = accepted.finish(proof)
+  // Desktop side of a version-2 mesh channel. Frames after the handshake stay the v1 AES-GCM shape.
+  setCryptoBackend(nodeChannelCrypto())
+  const keys = nodeChannelCrypto()
+  const serverKey = keys.ed25519.keygen()
+  const clientKey = keys.ed25519.keygen()
+  const meshHello = startMeshClientHandshake({
+    meshId: 'wire-mesh',
+    to: Buffer.from(serverKey.publicKey).toString('hex'),
+    serverPublicKey: serverKey.publicKey,
+    clientPrivateKey: clientKey.secretKey,
+    chain: [{ member: 'phone' }],
+  })
+  const meshAccept = acceptMeshClientHello({
+    hello: meshHello.hello,
+    serverPrivateKey: serverKey.secretKey,
+    decide: () => ({ status: 'ok' }),
+  })
+  const meshClient = meshHello.finish(meshAccept.challenge)
+  const meshServer = meshAccept.finish(meshClient.proof)
+  meshClient.channel.open(meshServer.readyFrame)
+  const phone = meshClient.channel
+  const host = meshServer.channel
   const sent: string[] = []
   const decoded: unknown[] = []
   const decoder = new WireDecoder(nodeWireCompression)
@@ -38,7 +57,7 @@ export async function nativePhoneWire(cleanup: Array<() => void>, extra: Partial
     keys: unknown; phoneLink: unknown; relayWs: unknown; relayLinks: Map<string, unknown>
     receiveRelayRpc(deviceId: string, link: unknown, frame: Uint8Array): void
   }
-  const relay = { handshake: null, channel: host, device: { keyId: credential.keyId, deviceId: 'phone-1', deviceName: 'Phone', secretHex: '', enabled: true }, rpc: null as { close(): void } | null }
+  const relay = { handshake: null, channel: host, device: { keyId: 'mesh:phone', deviceId: 'phone-1', deviceName: 'Phone', secretHex: '', enabled: true }, rpc: null as { close(): void } | null }
   internals.keys = { rootSecret: 'ab'.repeat(32), channelKeyHex: 'c' }
   internals.phoneLink = await import('../remote/phone-link-host')
   internals.relayLinks.set('phone-1', relay)
@@ -66,6 +85,7 @@ export async function nativePhoneWire(cleanup: Array<() => void>, extra: Partial
     return loaded
   }
   return { ...fixture, hub, recovery: () => recovery, rpc, subscribe, decoded, sent, connection,
+    channelVersion: meshHello.hello.v,
     mark: () => ({ wire: sent.length, decoded: decoded.length }),
     measure: (mark: { wire: number; decoded: number }) => ({ frames: sent.length - mark.wire,
       bytes: sent.slice(mark.wire).reduce((sum, text) => sum + Buffer.byteLength(text), 0), messages: decoded.slice(mark.decoded) }),

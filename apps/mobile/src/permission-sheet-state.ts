@@ -263,6 +263,16 @@ function permissionSheetDetails(request: PermissionRequest): PermissionSheetPres
         ],
       }
     }
+    case 'mesh_confirmation': {
+      const member = typeof request.input.member === 'string' ? request.input.member : undefined
+      return {
+        title: 'Confirm for another device?',
+        description: request.message || 'Another device in your mesh is waiting for this confirmation.',
+        approveLabel: 'Allow',
+        denyLabel: 'Deny',
+        items: member ? [{ title: member, subtitle: 'Device' }] : [],
+      }
+    }
     case 'terminal_command_confirm': {
       const action = request.input.action === 'attach' ? 'attach' : request.input.action === 'close' ? 'close' : 'run'
       const command = String(request.input.command || '')

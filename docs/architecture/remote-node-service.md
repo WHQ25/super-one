@@ -1789,3 +1789,64 @@ secrets.
     no independent upgrade channel.
 15. The concrete Grok catalog ID is `acp-grok`. OpenCode is a distinct harness,
     not an ACP agent configuration.
+
+## 19. Device mesh
+
+One experimental setting, `experimentalMeshEnabled`, gates the mesh on the
+desktop, the CLI node and the phone. It defaults off. The phone treats only
+the stored value `'1'` as on. While it is off, `mesh.*` is unserved, a
+version-2 hello is refused, and `environmentId` on a tool call stays an
+ordinary argument. The desktop Devices settings tab and the phone settings
+section mount only while the setting is on.
+
+A member has an Ed25519 roster key distinct from the node instance key that
+signs access tokens. The roster document lives in sqlite `mesh_roster` and in
+a file. A legacy conversion writes the signed entry, the grants, the
+controller move and the credential revoke in one transaction, then publishes
+the file. A crash before that commit writes nothing. A crash after the commit
+and before the publish is repaired by the next roster read, which writes the
+file from the sqlite row. Receiving another member's roster does not install
+a first roster when this host has none.
+
+Joining reuses the pairing room. The new device signs the room transcript.
+The admitting admin is stored with only `access` on the new device and
+receives no grant on the admin. A code that does not match or is not six
+digits records nothing.
+
+Grants are rows in `capability_grants`, one member fingerprint at a time.
+`access` is stored only when it is named. A grant of `*` does not include
+`access` and does not pass `access` on. An empty grant admits nothing. A
+revoked grant closes that member's socket with `4003`.
+
+Passing a capability on checks each hop's grant, drops a chain that already
+names the member, and refuses a removed member. Two members that grant each
+other everything form no loop and offer nothing unless one calls `provide`.
+The forwarder holds no keys and no lease. The chosen path is the shortest
+one that covers the call. `speech.transcribe` is served when granted.
+`speech.generate`, `media.image`, `media.video` and `model.chat` are not.
+
+The version-2 channel is [relay-crypto.md](relay-crypto.md#mesh-channel).
+An accepted member gets a mesh client session. The RPC surface is `phone`
+only when that entry's kind is `phone`. A desktop or node that offers a
+capability keeps its listener up with no controller. A phone does not.
+
+A CLI node serving a phone entry handles `session.restore`, `session.list`,
+`session.send` and `session.attachment` in
+`packages/runtime/src/mesh/phone-entry-methods.ts`. The other rows of that
+table (`client.pairNode`, composer, voice, MCP Apps, media providers, widget
+templates, and the rest marked `unavailable`) have no handler on the node.
+`client.markSeen`, `client.markUnseen` and `client.appendLog` are served from
+the shared runtime and stored on the session host.
+
+While the setting is on and this host is in a mesh, a tool call may name
+another member with `environmentId`. The target is the only member that
+polls and claims the host action. An agent-chosen output directory is
+refused. A provider confirmation is a `permission` interaction
+(`mesh_confirmation`) that the controller answers. The deadline does not run
+while that confirmation is pending. With no confirmation route the tool
+fails closed. `files_read` and `files_write` still require `workspace:read`
+and `workspace:write`. `terminal_*` still requires `terminal:operate`.
+
+`environment.descriptor` lists members with what they offer and what the
+caller holds. `environment_get_info` carries that list as text so the
+hardware table stays one table.

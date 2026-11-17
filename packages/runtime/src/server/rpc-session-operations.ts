@@ -2,6 +2,7 @@ import { OPERATION_SCOPES } from '@superone/shared/environment'
 import { SESSION_OPERATION_METHODS, SESSION_OPERATION_READS, SESSION_LIST_OPERATION_METHODS } from '@superone/shared/environment/session-operations'
 import { attachmentOriginal } from './session-attachments'
 import { asRecord, mapThrown, requireScopes } from './rpc-helpers'
+import { meshHarnessFilterActive, meshSessionVisible } from './mesh-visibility'
 import type { RpcContext, RpcResult } from './rpc-context'
 
 function requiredText(input: Record<string, unknown>, field: string): string {
@@ -100,7 +101,17 @@ async function callListOperation(payload: unknown, ctx: RpcContext, method: stri
           leaseId: requiredText(control, 'leaseId'), generation: requiredText(control, 'generation'), holderClientId: ctx.client.clientSessionId })
       }
     }
-    return { result: await ctx.sessions!.callListOperation!(method, p, ctx.client.clientSessionId) }
+    const raw = await ctx.sessions!.callListOperation!(method, p, ctx.client.clientSessionId)
+    if (method === 'sessionList.scheduledSends' && Array.isArray(raw) && meshHarnessFilterActive(ctx.client)) {
+      return {
+        result: raw.filter((item) => {
+          const sessionId = item && typeof item === 'object' ? (item as { sessionId?: unknown }).sessionId : undefined
+          const harnessId = typeof sessionId === 'string' ? ctx.sessions?.get(sessionId)?.harnessId : undefined
+          return meshSessionVisible(ctx.client, harnessId)
+        }),
+      }
+    }
+    return { result: raw }
   } catch (error) { return mapThrown(error) }
 }
 

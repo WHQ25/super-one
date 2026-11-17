@@ -6,12 +6,22 @@ import { AppSettingsScreen } from './app-settings-screen'
 test('shows device theme and language preferences', async () => {
   await renderWithTheme(<AppSettingsScreen />)
 
+  expect(screen.queryByText('Devices')).toBeNull()
+  expect(screen.queryByText('Dictation')).toBeNull()
   expect(screen.getByText('Appearance')).toBeTruthy()
   expect(screen.getByText('Theme')).toBeTruthy()
   expect(screen.getByText('Dark')).toBeTruthy()
   expect(screen.getByText('Language & Region')).toBeTruthy()
   expect(screen.getByText('Language')).toBeTruthy()
   expect(screen.getByText('English')).toBeTruthy()
+})
+
+test('mounts devices and dictation when experimental mesh is on', async () => {
+  await renderWithTheme(<AppSettingsScreen meshEnabled />)
+  expect(screen.getByText('Devices')).toBeTruthy()
+  expect(screen.getByText('Dictation')).toBeTruthy()
+  expect(screen.getByText('This Device')).toBeTruthy()
+  expect(screen.getByText('No devices in this mesh.')).toBeTruthy()
 })
 
 test('renders the settings surface in Chinese', async () => {

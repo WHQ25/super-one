@@ -1,28 +1,10 @@
-/**
- * Production Host Action executor — dispatches claimed actions to the real
- * desktop SuperOne MCP tool surface (`executeSuperoneMcpTool`).
- *
- * sessionId identity:
- * - Browser / Computer Use / miniapp / widgets: node session UUID is the owner
- *   key (tab ownership, app authorization). No desktop SessionManager entry
- *   required — keep going through executeSuperoneMcpTool unchanged.
- * - session_rename, session_tag, and session_cleanup: claimed.sessionId is a
- *   node UUID, so the desktop archive has no row. Write through EnvironmentHost
- *   onto the owning node's SessionRuntime. Rename and tag RPCs append
- *   session.renamed and session.tags_changed, which the node already publishes
- *   as session_list_changed. Cleanup settles through session.cleanup (setUiFlags
- *   / remove). Do not copy the session into the desktop database. session_tag
- *   still runs the desktop main-thread guard first; the node cannot see ACP
- *   subagents. session_tag_list is an archive read and stays on archiveRead.
- *
- * Dynamic import keeps EnvironmentHost loadable in unit tests that only mock
- * electron partially (tool-surface pulls logger / BrowserWindow).
- */
-
 import type { ClaimHostActionResult } from '@superone/shared/environment'
+import { capabilityOfTool } from '@superone/shared/environment/capability-registry'
 import { SESSION_CLEANUP_HOST_ACTION_DEADLINE_MS } from '@superone/shared/session-cleanup'
-import { normalizeSessionTagList, planSessionTagUpdate, sessionTagUpdateBody, type SessionTagOp } from '@superone/shared/session-tags'
-import { denyMainThreadOnlyIfSubagent } from '../mcp/main-thread-session-guard'
+import { listCapabilityGrants, recordCapabilityActivity } from '@superone/runtime/mesh/grants'
+import { recordProducedPath } from '@superone/runtime/mesh/produced-path'
+import { meshStatus } from '@superone/runtime/mesh/store'
+import { runTargetedTool } from '@superone/runtime/mesh/target'
 import type { HostActionExecutor } from './remote-host-action-consumer'
 import {
   mapHostActionInputs,
@@ -31,20 +13,12 @@ import {
   type HostActionSyncDeps,
   type ToolReply,
 } from './host-action-sync'
+import { executeRemoteSessionScopedTool } from './host-action-session-tools'
 import { releaseHeldDeliveries } from '../mcp/artifact-registry'
+import { getActiveMeshDomain } from '../node-host/mesh-domain-ref'
 
-/**
- * Tools that mutate node session metadata, not desktop-local resources.
- * claimed.sessionId is the node session UUID — local SessionManager has no
- * entry, so these must call EnvironmentHost → node RPC instead of
- * executeSuperoneMcpTool.
- */
 const REMOTE_SESSION_SCOPED_TOOLS = new Set(['session_rename', 'session_tag', 'session_cleanup'])
 
-/**
- * Launching stays node-local (SessionRuntime collab) and is never advertised as
- * a Host Action; reject stale claims with failed_precondition.
- */
 const NODE_LOCAL_COLLAB_TOOLS = new Set([
   'session_collab_list_agents',
   'session_collab_request',
@@ -66,8 +40,37 @@ const REMOTE_CHILD_MAILBOX_TOOLS = new Set(['session_collab_send', 'session_coll
 
 type ExecutorResult = Awaited<ReturnType<HostActionExecutor>>
 
-/** Wall-clock cap for a single host-action tool execution (ms). */
 const HOST_ACTION_EXECUTION_TIMEOUT_MS = 120_000
+
+async function checkLocalMeshPeerGrants(
+  claimed: ClaimHostActionResult,
+  connectionId: string,
+): Promise<{ ok: true } | { ok: false; message: string }> {
+  const domain = getActiveMeshDomain()
+  if (!domain || !domain.experimentalMeshEnabled()) return { ok: true }
+  const status = meshStatus(domain.nodeHome)
+  if (!status.inMesh) return { ok: true }
+  try {
+    const { getEnvironmentHost } = await import('./environment-host')
+    const envId = getEnvironmentHost().environmentIdOf(connectionId)
+    if (!envId) return { ok: true }
+    const peer = status.members?.find((member) => member.environmentId === envId)
+    if (!peer) return { ok: true }
+    const localGrants = listCapabilityGrants(domain.nodeHome)
+      .filter((grant) => grant.memberFingerprint === peer.key)
+      .map((grant) => ({ capability: grant.capability, scope: grant.scope }))
+    const localDecision = runTargetedTool({ tool: claimed.toolName, grants: localGrants })
+    if (!localDecision.ok) return localDecision
+    const toolCap = capabilityOfTool(claimed.toolName)
+    recordCapabilityActivity(domain.nodeHome, {
+      directCaller: peer.key,
+      reported: [peer.key],
+      capability: toolCap ?? claimed.toolName,
+      outcome: 'allowed',
+    })
+  } catch {}
+  return { ok: true }
+}
 
 export const desktopHostActionExecutor: HostActionExecutor = async (
   claimed,
@@ -80,16 +83,22 @@ export const desktopHostActionExecutor: HostActionExecutor = async (
       error: { code: 'aborted', message: 'host action aborted before execution' },
     }
   }
+  if (claimed.meshGrants) {
+    const decision = runTargetedTool({ tool: claimed.toolName, grants: claimed.meshGrants })
+    if (!decision.ok) {
+      return { outcome: 'failed', error: { code: 'forbidden', message: decision.message } }
+    }
+    const localDecision = await checkLocalMeshPeerGrants(claimed, connectionId)
+    if (!localDecision.ok) {
+      return { outcome: 'failed', error: { code: 'forbidden', message: localDecision.message } }
+    }
+  }
 
   const args =
     claimed.args && typeof claimed.args === 'object' && !Array.isArray(claimed.args)
       ? (claimed.args as Record<string, unknown>)
       : {}
 
-  // Linked controller: outer abort + timeout cancel cooperative tools
-  // (session-scoped remote RPC honors signal). Non-cooperative MCP tools may
-  // still finish later — Promise.race already quarantines their *reported*
-  // outcome; we log late completions so operators know side effects may apply.
   const executionTimeoutMs = claimed.toolName === 'session_cleanup'
     ? SESSION_CLEANUP_HOST_ACTION_DEADLINE_MS
     : HOST_ACTION_EXECUTION_TIMEOUT_MS
@@ -97,7 +106,6 @@ export const desktopHostActionExecutor: HostActionExecutor = async (
   const onOuterAbort = () => runAbort.abort()
   signal.addEventListener('abort', onOuterAbort, { once: true })
 
-  /** First race winner: 'work' | 'deadline'. Late work completions are logged. */
   let raceWinner: 'work' | 'deadline' | null = null
   let deadlineTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -158,10 +166,6 @@ export const desktopHostActionExecutor: HostActionExecutor = async (
           },
         })
 
-        // Session sync zone (docs/architecture/session-sync-zone.md §3): a node that
-        // reports its zone gets node-zone args mapped to the desktop mirror
-        // first, and desktop-produced outputs pushed and rewritten afterwards.
-        // Older nodes report no zone and get today's behaviour unchanged.
         const sync = await resolveSyncContext(connectionId, runAbort.signal, {
           actionId: claimed.actionId,
           claimToken: claimed.claimToken,
@@ -178,32 +182,23 @@ export const desktopHostActionExecutor: HostActionExecutor = async (
           runAbort.signal,
           connectionId,
         )
-        // A wrapper tool maps the arguments of the tool it dispatches at the
-        // point of dispatch, by that tool's roles; it finds the mapping here.
         const { result: rawResult, artifacts, held } = sync
           ? await withInputMapping({ ...sync, sessionId: claimed.sessionId }, runTool)
           : await runTool()
-        // The executor holds no claims of its own. Protection and delivery are
-        // one responsibility and `syncHostActionOutputs` owns it end to end:
-        // it takes ownership of the held delivery handles, pushes selected
-        // files through the committing gate, abandons unmentioned outputs,
-        // and releases unfinished handles to the worker in its finally.
-        // Taking separate claims here would give cancellation a second owner
-        // for the same delivery.
-        //
-        // Which is why a cancelled action is NOT short-circuited here. The sync
-        // takes the held handles even when the signal is already aborted,
-        // so its `finally` releases unfinished deliveries. Returning early
-        // instead would strand sealed outputs under the writer's holder,
-        // unavailable to the worker until that holder is retired.
+        if (artifacts.length > 0) {
+          const domain = getActiveMeshDomain()
+          if (domain && domain.experimentalMeshEnabled() && meshStatus(domain.nodeHome).inMesh) {
+            for (const artifact of artifacts) {
+              try {
+                recordProducedPath(domain.nodeHome, claimed.sessionId, artifact.path, domain.memberFingerprint)
+              } catch {}
+            }
+          }
+        }
         let toolResult: unknown
         if (sync && artifacts.length > 0) {
-          // The held handles this call owns are threaded in so the selection
-          // holds each file live through its decision (E090-4).
           toolResult = await syncHostActionOutputs(claimed.sessionId, artifacts, held, rawResult as ToolReply, claimed.claimExpiresAt, sync)
         } else {
-          // No selection will run: release any rows the call was still holding
-          // to the worker (a local or output-less call normally holds none).
           releaseHeldDeliveries(held.values())
           toolResult = rawResult
         }
@@ -223,9 +218,7 @@ export const desktopHostActionExecutor: HostActionExecutor = async (
               claimed.toolName,
               claimed.actionId,
             )
-          } catch {
-            /* logger optional in tests */
-          }
+          } catch {}
         }
       }
     })()
@@ -243,7 +236,6 @@ export const desktopHostActionExecutor: HostActionExecutor = async (
           },
         })
       }, executionTimeoutMs)
-      // Outer consumer abort only (not runAbort — timeout also aborts that).
       signal.addEventListener(
         'abort',
         () => {
@@ -284,18 +276,10 @@ export const desktopHostActionExecutor: HostActionExecutor = async (
     }
   } finally {
     signal.removeEventListener('abort', onOuterAbort)
-    // The deadline was only ever cleared when the OUTER signal aborted, so a
-    // Host Action that simply succeeded left a live timer behind for the rest
-    // of the timeout — holding the event loop open and firing an abort on a
-    // controller nobody is listening to any more.
     clearTimeout(deadlineTimer)
   }
 }
 
-/**
- * Everything the sync steps need for one connection, or null when the node
- * has no zone. Dynamic import keeps EnvironmentHost out of the unit graph.
- */
 async function resolveSyncContext(
   connectionId: string,
   signal: AbortSignal,
@@ -320,30 +304,6 @@ async function resolveSyncContext(
     log: {
       warn: (...args) => void import('../logger').then((m) => m.default.warn(...args)).catch(() => undefined),
     },
-  }
-}
-
-async function executeRemoteSessionScopedTool(
-  claimed: ClaimHostActionResult,
-  args: Record<string, unknown>,
-  connectionId: string,
-  signal: AbortSignal,
-): Promise<ExecutorResult> {
-  switch (claimed.toolName) {
-    case 'session_rename':
-      return renameRemoteSession(claimed, args, connectionId, signal)
-    case 'session_tag':
-      return tagRemoteSession(claimed, args, connectionId, signal)
-    case 'session_cleanup':
-      return cleanupRemoteSession(claimed, args, connectionId, signal)
-    default:
-      return {
-        outcome: 'failed',
-        error: {
-          code: 'executor_error',
-          message: `unsupported session-scoped host action: ${claimed.toolName}`,
-        },
-      }
   }
 }
 
@@ -390,208 +350,3 @@ async function runNodeBotRoomTool(
   return reply.isError ? { outcome: 'failed', error: reply, result: reply } : { outcome: 'succeeded', result: reply }
 }
 
-/** Verbatim local renameSessionTool user_locked text — tool desc matches on this token. */
-const USER_LOCKED_TEXT = 'Error: user_locked. The user has manually set this session title. Do not call session_rename again for this session.'
-
-function textReply(text: string, isError = false) {
-  return {
-    content: [{ type: 'text' as const, text }],
-    ...(isError ? { isError: true as const } : {}),
-  }
-}
-
-/** Match local renameSessionTool reply shape so the agent sees a consistent result. */
-async function renameRemoteSession(
-  claimed: ClaimHostActionResult,
-  args: Record<string, unknown>,
-  connectionId: string,
-  signal: AbortSignal,
-): Promise<ExecutorResult> {
-  const rawTitle = typeof args.title === 'string' ? args.title : ''
-  const trimmed = rawTitle.trim().replace(/^["']+|["']+$/g, '').trim()
-  if (!trimmed) {
-    const result = textReply('Error: empty title.', true)
-    return { outcome: 'failed', error: result, result }
-  }
-
-  const { getEnvironmentHost } = await import('./environment-host')
-  const host = getEnvironmentHost()
-  let tagNote = ''
-  if (args.tags !== undefined) {
-    const parsed = normalizeSessionTagList(args.tags)
-    if ('error' in parsed) {
-      const result = textReply(`Error: ${parsed.error}`, true)
-      return { outcome: 'failed', error: result, result }
-    }
-    try {
-      await host.setSessionTags(connectionId, claimed.sessionId, { set: parsed.tags })
-    } catch (err) {
-      if (isSessionNotFoundError(err)) {
-        const result = textReply(`Error: Session not found: ${claimed.sessionId}`, true)
-        return { outcome: 'failed', error: result, result }
-      }
-      throw err
-    }
-    tagNote = ` Tags: ${JSON.stringify(parsed.tags)}.`
-  }
-
-  try {
-    await host.renameSession(connectionId, claimed.sessionId, trimmed, 'agent')
-  } catch (err) {
-    if (isUserLockedError(err)) {
-      const locked = textReply(
-        tagNote ? `${USER_LOCKED_TEXT} Tags applied.${tagNote}` : USER_LOCKED_TEXT,
-        true,
-      )
-      return { outcome: 'failed', error: locked, result: locked }
-    }
-    if (isSessionNotFoundError(err)) {
-      const result = textReply(`Error: Session not found: ${claimed.sessionId}`, true)
-      return { outcome: 'failed', error: result, result }
-    }
-    throw err
-  }
-
-  if (signal.aborted) {
-    return {
-      outcome: 'failed',
-      error: { code: 'aborted', message: 'host action aborted during execution' },
-    }
-  }
-
-  const result = textReply(`Session renamed to "${trimmed}".${tagNote}`)
-  return { outcome: 'succeeded', result }
-}
-
-/** Send the op itself. The node applies add/remove/set and appends session.tags_changed. */
-function sessionTagRpcOp(op: SessionTagOp): { add?: string[]; remove?: string[]; set?: string[] } {
-  if (op.kind === 'add') return { add: op.tags }
-  if (op.kind === 'remove') return { remove: op.tags }
-  return { set: op.tags }
-}
-
-function tagsFromNodeRecord(record: unknown): string[] | null {
-  if (!record || typeof record !== 'object' || !Array.isArray((record as { tags?: unknown }).tags)) return null
-  return (record as { tags: unknown[] }).tags.filter((tag): tag is string => typeof tag === 'string')
-}
-
-async function tagRemoteSession(
-  claimed: ClaimHostActionResult,
-  args: Record<string, unknown>,
-  connectionId: string,
-  signal: AbortSignal,
-): Promise<ExecutorResult> {
-  const denied = await denyMainThreadOnlyIfSubagent(claimed.sessionId, 'session_tag')
-  if (denied) {
-    const result = textReply(denied, true)
-    return { outcome: 'failed', error: result, result }
-  }
-
-  const plan = planSessionTagUpdate(args, claimed.sessionId)
-  if ('error' in plan) {
-    const result = textReply(JSON.stringify({ status: 'error', message: plan.error }), true)
-    return { outcome: 'failed', error: result, result }
-  }
-
-  const { getEnvironmentHost } = await import('./environment-host')
-  const host = getEnvironmentHost()
-  const sessions: Array<{ sessionId: string; tags: string[] }> = []
-  const missing: string[] = []
-  const failed: Array<{ sessionId: string; message: string }> = []
-  const opArgs = sessionTagRpcOp(plan.op)
-
-  for (const sessionId of plan.targets) {
-    try {
-      const record = await host.setSessionTags(connectionId, sessionId, opArgs)
-      const tags = tagsFromNodeRecord(record)
-      if (!tags) {
-        failed.push({ sessionId, message: 'session not found' })
-        continue
-      }
-      sessions.push({ sessionId, tags })
-    } catch (err) {
-      if (isSessionNotFoundError(err)) {
-        missing.push(sessionId)
-        continue
-      }
-      if ((err as { code?: string } | null)?.code === 'failed_precondition') {
-        failed.push({ sessionId, message: err instanceof Error ? err.message : String(err) })
-        continue
-      }
-      throw err
-    }
-  }
-
-  if (signal.aborted) {
-    return {
-      outcome: 'failed',
-      error: { code: 'aborted', message: 'host action aborted during execution' },
-    }
-  }
-
-  const body = sessionTagUpdateBody(plan.targets, sessions, missing, failed)
-  const result = textReply(JSON.stringify(body), body.status === 'error')
-  return body.status === 'error'
-    ? { outcome: 'failed', error: result, result }
-    : { outcome: 'succeeded', result }
-}
-
-/** Keep an unsafe claim alive while the user answers the delete card. */
-const CLEANUP_CLAIM_RENEW_MS = 30_000
-
-async function cleanupRemoteSession(
-  claimed: ClaimHostActionResult,
-  args: Record<string, unknown>,
-  connectionId: string,
-  signal: AbortSignal,
-): Promise<ExecutorResult> {
-  const { getEnvironmentHost } = await import('./environment-host')
-  const host = getEnvironmentHost()
-  const renew = setInterval(() => {
-    void host.renewHostActionClaim(connectionId, {
-      actionId: claimed.actionId,
-      claimToken: claimed.claimToken,
-      ttlMs: 60_000,
-    }).catch(() => undefined)
-  }, CLEANUP_CLAIM_RENEW_MS)
-  try {
-    const body = await host.cleanupSession(connectionId, {
-      action: args.action,
-      sessionIds: args.sessionIds,
-      sourceSessionId: claimed.sessionId,
-      includePinned: args.includePinned === true,
-      ...(args.maxDelete !== undefined ? { maxDelete: args.maxDelete } : {}),
-    })
-    if (signal.aborted) {
-      return { outcome: 'failed', error: { code: 'aborted', message: 'host action aborted during execution' } }
-    }
-    const record = body && typeof body === 'object' ? body as { status?: unknown } : null
-    const status = typeof record?.status === 'string' ? record.status : 'error'
-    const result = textReply(
-      JSON.stringify(record ?? { status: 'error', message: 'Empty cleanup result' }),
-      status === 'error',
-    )
-    return status === 'error'
-      ? { outcome: 'failed', error: result, result }
-      : { outcome: 'succeeded', result }
-  } catch (err) {
-    const result = textReply(err instanceof Error ? err.message : String(err), true)
-    return { outcome: 'failed', error: result, result }
-  } finally {
-    clearInterval(renew)
-  }
-}
-
-function isSessionNotFoundError(err: unknown): boolean {
-  const code = (err as { code?: string } | null)?.code
-  if (code === 'not_found') return true
-  const msg = err instanceof Error ? err.message : String(err ?? '')
-  return /session not found/i.test(msg)
-}
-
-function isUserLockedError(err: unknown): boolean {
-  const code = (err as { code?: string } | null)?.code
-  if (code === 'user_locked') return true
-  const msg = err instanceof Error ? err.message : String(err ?? '')
-  return msg.includes('user_locked')
-}

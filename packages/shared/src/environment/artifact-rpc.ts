@@ -36,6 +36,11 @@ export interface ArtifactPutRequest {
   /** base64 */
   chunk: string
   final: boolean
+  /**
+   * Peer upload. The target must not already exist when the transfer opens,
+   * and again in the same step as the rename. A conflict commits nothing.
+   */
+  createOnly?: boolean
 }
 
 export interface ArtifactPutResult {

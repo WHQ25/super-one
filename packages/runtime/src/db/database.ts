@@ -353,6 +353,14 @@ CREATE TABLE IF NOT EXISTS host_action_changes (
 );
 CREATE INDEX IF NOT EXISTS idx_host_action_changes_controller_seq
   ON host_action_changes(controller_client_session_id, sequence);
+
+CREATE TABLE IF NOT EXISTS host_action_targets (
+  action_id TEXT PRIMARY KEY NOT NULL,
+  member TEXT NOT NULL,
+  zone_paths_json TEXT NOT NULL DEFAULT '[]',
+  confirmation_pending INTEGER NOT NULL DEFAULT 0,
+  paused_at INTEGER
+);
 `)
 }
 

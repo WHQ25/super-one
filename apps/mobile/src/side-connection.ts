@@ -1,6 +1,9 @@
 import { hostLinkOf, type MobileIdentity, type RelayClient, type SavedPairing } from '@superone/relay-client'
 import type { LanAddress } from './device-discovery'
 import { createMobileRelayConnection } from './mobile-relay-connection'
+import { EXPERIMENTAL_MESH_STORAGE_KEY, experimentalMeshFromStored } from './mesh-setting'
+import { PHONE_MESH_CHANNEL_KEY, phoneMeshCredentialFromStored } from './mesh-channel'
+import { mobileKv } from './storage'
 
 export type SideConnection = ReturnType<typeof createMobileRelayConnection>
 
@@ -22,6 +25,11 @@ export function createSideConnection(opts: {
     onEvents: opts.onEvents ?? (() => {}), onTerminal: () => {}, restore: async () => 0, currentEpoch: () => 0,
     onConnection: () => {}, onStatus: () => {}, onShutdown: () => {}, onKicked: () => {},
     resolveLan: () => opts.resolveLan(opts.pairing.id), suppressDisconnect: () => true,
+    meshChannel: async () => phoneMeshCredentialFromStored(
+      await mobileKv.get(PHONE_MESH_CHANNEL_KEY),
+      experimentalMeshFromStored(await mobileKv.get(EXPERIMENTAL_MESH_STORAGE_KEY)),
+      link.credential.keyId.startsWith('mesh:') ? link.roomId : (opts.pairing.desktopDeviceId ?? opts.pairing.id),
+    ),
   })
 }
 

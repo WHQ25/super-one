@@ -101,7 +101,9 @@ changes what a widget is drawn from ships to phones before the hosts depend on i
 removes the leading data preludes `injectWidgetData` wrote, accepting a prelude
 only when `injectWidgetData` rebuilds it byte for byte from its parsed record;
 any other script stays. `saveTemplate` and the template reader both apply it, so
-a template saved with a prelude renders with its current data.
+a template saved with a prelude renders with its current data. Templates stay
+on the desktop that stored them. A CLI node serving a phone has no
+`widget.saveTemplate` handler.
 
 ## 5. Alternatives not taken
 

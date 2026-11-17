@@ -125,6 +125,7 @@ const defaults: AppSettings = {
   defaultLaunchPreapprovalEnabled: false,
   experimentalBotsEnabled: false,
   experimentalRemoteNodesEnabled: false,
+  experimentalMeshEnabled: false,
   remoteNodeAccessEnabled: false,
   remoteNodeAccessPort: null,
   crispText: true,
@@ -777,6 +778,7 @@ export function readAppSettings(): AppSettings {
         ? data.defaultLaunchPreapprovalEnabled
         : data.experimentalAgentProfilesEnabled === true,
       experimentalBotsEnabled: data.experimentalBotsEnabled === true,
+      experimentalMeshEnabled: data.experimentalMeshEnabled === true,
       remoteNodeAccessEnabled: typeof data.remoteNodeAccessEnabled === 'boolean'
         ? data.remoteNodeAccessEnabled
         : defaults.remoteNodeAccessEnabled,
@@ -916,6 +918,7 @@ export function readAppSettings(): AppSettings {
       defaultLaunchPreapprovalEnabled: defaults.defaultLaunchPreapprovalEnabled,
       experimentalBotsEnabled: defaults.experimentalBotsEnabled,
       experimentalRemoteNodesEnabled: defaults.experimentalRemoteNodesEnabled,
+      experimentalMeshEnabled: defaults.experimentalMeshEnabled,
       remoteNodeAccessEnabled: defaults.remoteNodeAccessEnabled,
       remoteNodeAccessPort: defaults.remoteNodeAccessPort,
       crispText: defaults.crispText,
@@ -1056,6 +1059,7 @@ export function saveAppSettings(patch: AppSettingsPatch): AppSettings {
     experimentalBotsEnabled: patch.experimentalBotsEnabled ?? current.experimentalBotsEnabled,
     experimentalRemoteNodesEnabled: patch.experimentalRemoteNodesEnabled
       ?? current.experimentalRemoteNodesEnabled,
+    experimentalMeshEnabled: patch.experimentalMeshEnabled ?? current.experimentalMeshEnabled,
     remoteNodeAccessEnabled: patch.remoteNodeAccessEnabled ?? current.remoteNodeAccessEnabled,
     remoteNodeAccessPort: patch.remoteNodeAccessPort === undefined
       ? current.remoteNodeAccessPort

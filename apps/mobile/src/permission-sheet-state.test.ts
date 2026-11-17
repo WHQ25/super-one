@@ -21,6 +21,7 @@ const kindSet = {
   webmcp_trust_confirm: true,
   device_control_confirm: true,
   terminal_command_confirm: true,
+  mesh_confirmation: true,
 } satisfies Record<NonNullable<PermissionRequest['requestKind']>, true>
 const kinds = Object.keys(kindSet) as NonNullable<PermissionRequest['requestKind']>[]
 

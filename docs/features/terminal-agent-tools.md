@@ -61,6 +61,13 @@ receives a `terminal_*` Host Action from a node released before this answers
 | `terminal_act` | One action or a fail-fast sequence of at most 20: type, key, raw, resize, wait. Can wait for an `expect` after the batch. |
 | `terminal_wait_for` | AND-combined text, textGone, idleMs and exited conditions. Returns the screen and whether the conditions were met. |
 
+While experimental mesh is on and this host is in a mesh, a call may name
+another member with `environmentId`. The terminal still requires
+`terminal:operate` on that member
+([remote-node-service.md §19](../architecture/remote-node-service.md#19-device-mesh)).
+While the setting is off, or this host is not in a mesh, `environmentId` is
+an ordinary argument and the terminal stays on this host.
+
 `run` types into a login shell so the tab remains usable when the command ends.
 Its initial size defaults to 120×40, `yieldMs` to 5000 (maximum 30000). It cannot
 replace a command already running in a reused tab. `attach` approves the running

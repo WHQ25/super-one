@@ -56,6 +56,8 @@ export class SessionRuntime extends CoreSessionRuntime {
       controllerLabel?: (clientSessionId: string) => string | null
       terminalTabsGate?: TerminalTabsGate
       projectPath?: (projectId: string) => string | null
+      meshTargets?: NonNullable<ConstructorParameters<typeof CoreSessionRuntime>[5]>['meshTargets']
+      peers?: NonNullable<ConstructorParameters<typeof CoreSessionRuntime>[5]>['peers']
     },
   ) {
     super(createSqliteSessionStore(db), events, leases, environmentId, turnRunner, {

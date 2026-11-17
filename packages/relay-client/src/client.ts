@@ -4,7 +4,9 @@ import { EventBuffer } from './buffer'
 import { buildLanWsUrl, buildRelayWsUrl, type TransportKind } from './connect'
 import { deriveKeys } from './crypto'
 import { handleInboundFrame, type InboundFrame, type RelayControlFrame } from './frames'
+import { hexToBytes } from '@noble/ciphers/utils.js'
 import { LINK_CHANNEL_FRAME, PHONE_RPC_ENVELOPE, openLinkFrame, sealLinkFrame, type LinkHostInfo } from './phone-link'
+import { handleChannelReady, startMeshClientHandshake, type MeshChannelCredential, type MeshChannelReady } from './mesh-channel'
 import { DesktopUpgradeRequiredError, PhoneProtocol, type PhoneRpcOptions, type PhoneTopicStream } from './phone-protocol'
 import { requirePhoneDesktop } from './phone-version'
 import type { TopicSubscribeInput } from '@superone/shared/environment/events'
@@ -94,10 +96,18 @@ function raceAbort<T>(request: Promise<T>, signal?: AbortSignal): Promise<T> {
 export class RelayClient {
   private ws: SocketLike | null = null
   private credential: ChannelCredential | null = null
+  /** Set only when this phone holds a mesh credential. Absent stays on version 1. */
+  private meshCredential: MeshChannelCredential | null = null
   /** Static per-pairing keys for relay-staged files; frames use the channel. */
   private fileKeys: { aesKeyBytes: Uint8Array; channelKeyHex: string } | null = null
   private channel: SecureChannel | null = null
-  private handshake: { nonce: string; finish: ReturnType<typeof startClientHandshake>['finish'] } | null = null
+  private handshake: {
+    nonce: string
+    mesh: boolean
+    /** False until the version-2 `channel_ready` frame has been opened. Version 1 starts ready. */
+    ready: boolean
+    finish: (challenge: unknown) => { proof: unknown; channel: SecureChannel }
+  } | null = null
   private ready: ChannelReady = channelReady()
   private protocol: PhoneProtocol | null = null
   private host: LinkHostInfo | undefined
@@ -331,6 +341,14 @@ export class RelayClient {
     await this.open(buildRelayWsUrl({ relayUrl: opts.relayUrl, roomId: opts.link.roomId, role: 'mobile', deviceId: opts.deviceId }), opts.link)
   }
 
+  /**
+   * Use a version-2 mesh credential for the next handshake. `null` returns to
+   * the pairing credential. Survives a channel restart on the same socket.
+   */
+  useMeshChannel(credential: MeshChannelCredential | null): void {
+    this.meshCredential = credential
+  }
+
   async connectLan(host: string, port: number, link: HostLink): Promise<void> {
     this.last = { kind: 'lan', host, port, link }
     this.kind = 'lan'
@@ -438,10 +456,17 @@ export class RelayClient {
   }
 
   private startHandshake(ws: SocketLike): void {
-    if (!this.credential || this.ws !== ws) return
+    if (this.ws !== ws) return
+    if (!this.meshCredential && !this.credential) return
     this.resetChannel(new Error('channel restarted'))
-    const hs = startClientHandshake(this.credential)
-    this.handshake = { nonce: hs.hello.nonce, finish: hs.finish }
+    if (this.meshCredential) {
+      const hs = startMeshClientHandshake(this.meshCredential)
+      this.handshake = { nonce: hs.hello.nonce, mesh: true, ready: false, finish: (challenge) => hs.finish(challenge) }
+      this.sendFrame(ws, JSON.stringify({ type: LINK_CHANNEL_FRAME, msg: hs.hello }))
+      return
+    }
+    const hs = startClientHandshake(this.credential!)
+    this.handshake = { nonce: hs.hello.nonce, mesh: false, ready: true, finish: hs.finish }
     this.sendFrame(ws, JSON.stringify({ type: LINK_CHANNEL_FRAME, msg: hs.hello }))
   }
 
@@ -461,6 +486,27 @@ export class RelayClient {
       return
     }
     if (typeof frame.data !== 'string' || !this.channel || !this.handshake) return
+    if (this.handshake.mesh && !this.handshake.ready) {
+      try {
+        const opened = this.channel.open(hexToBytes(frame.data)) as MeshChannelReady
+        if (!opened || opened.type !== 'channel_ready') throw new SecureChannelError('channel_protocol', 'expected channel_ready')
+        const outcome = handleChannelReady(opened, (removal) => this.meshCredential?.verifyRemoval?.(removal) ?? false)
+        if (outcome.giveUp) {
+          this.closed = true
+          this.meshCredential?.onRemoved?.(opened.removal)
+          this.hooks.onControl?.({ type: 'kicked', mobileDeviceId: '' })
+          this.handleClosed(ws, new Error('removed from the mesh'))
+          return
+        }
+        if (outcome.acceptRoster && Array.isArray(opened.roster)) {
+          this.meshCredential?.onServerRoster?.(opened.roster, opened.rosterHead)
+        }
+        this.handshake.ready = true
+      } catch (error) {
+        this.handleClosed(ws, error instanceof Error ? error : new Error('channel handshake failed'))
+      }
+      return
+    }
     try {
       const { header } = openLinkFrame(this.channel, frame.data)
       if (header.t !== 'handshake') throw new SecureChannelError('channel_protocol', 'expected handshake')
@@ -534,8 +580,12 @@ export class RelayClient {
     this.resetChannel(new Error('connection replaced'))
     this.closed = false
     this.credential = link.credential
-    const keys = deriveKeys(link.credential.secretHex)
-    this.fileKeys = { aesKeyBytes: keys.aesKeyBytes, channelKeyHex: keys.channelKeyHex }
+    if (link.credential.secretHex) {
+      const keys = deriveKeys(link.credential.secretHex)
+      this.fileKeys = { aesKeyBytes: keys.aesKeyBytes, channelKeyHex: keys.channelKeyHex }
+    } else {
+      this.fileKeys = null
+    }
     // Frames sealed for an earlier connection cannot be opened on this one, so
     // nothing is replayed; the caller restores state over the new channel.
     const ws = (this.hooks.openSocket ?? defaultOpenSocket)(url)

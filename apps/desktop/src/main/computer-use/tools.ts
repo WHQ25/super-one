@@ -12,6 +12,7 @@ import { ComputerUseError } from './types'
 import { conditionSchema, parseCondition } from './conditions'
 import { COMPUTER_RUN_DESCRIPTION, computerRunInputShape, executeComputerRun, rootForApp } from '../jev/computer-run-tool'
 import { isJevFastLoopEnabled, jevSettingError } from '../jev/run-tool-common'
+import { MESH_ENVIRONMENT_ID_DESCRIPTION, withMeshEnvironmentId } from '@superone/shared/environment/mesh-tool-schema'
 import { COMPUTER_USE_TOOL_NAMES } from '@superone/shared/superone-host-owned-tools'
 import type { SuperoneMcpToolDescriptor } from '../mcp/superone-mcp-types'
 import { readAppSettings } from '../app-settings-service'
@@ -318,17 +319,23 @@ const toolDefs: Array<{
 ]
 
 /** The defs to advertise: computer_run exists only while the Jev fast loop is on. */
+const meshEnvironmentField = {
+  environmentId: z.string().optional().describe(MESH_ENVIRONMENT_ID_DESCRIPTION),
+}
+
 function advertisedToolDefs(): typeof toolDefs {
-  return toolDefs.filter((t) => t.name !== 'computer_run' || isJevFastLoopEnabled())
+  return toolDefs
+    .filter((t) => t.name !== 'computer_run' || isJevFastLoopEnabled())
+    .map((tool) => ({ ...tool, shape: { ...tool.shape, ...meshEnvironmentField } }))
 }
 
 /** Build stable MCP tool descriptors (schema only). */
 export function getComputerUseToolDescriptors(): SuperoneMcpToolDescriptor[] {
-  return advertisedToolDefs().map((t) => ({
+  return withMeshEnvironmentId(advertisedToolDefs().map((t) => ({
     name: t.name,
     description: t.description,
     inputSchema: zodShapeToJsonSchema(t.shape),
-  }))
+  })), true)
 }
 
 /**

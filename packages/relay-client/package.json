@@ -8,6 +8,8 @@
     ".": "./src/index.ts",
     "./crypto": "./src/crypto.ts",
     "./secure-channel": "./src/secure-channel.ts",
+    "./mesh-channel": "./src/mesh-channel.ts",
+    "./node-crypto": "./src/node-crypto.ts",
     "./phone-link": "./src/phone-link.ts",
     "./phone-protocol": "./src/phone-protocol.ts",
     "./desktop-pair": "./src/desktop-pair.ts",
@@ -21,9 +23,10 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "@superone/chat-core": "workspace:*",
     "@noble/ciphers": "2.3.0",
+    "@noble/curves": "2.0.1",
     "@noble/hashes": "2.3.0",
+    "@superone/chat-core": "workspace:*",
     "@superone/shared": "workspace:*",
     "fflate": "0.8.3"
   },

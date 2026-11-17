@@ -8,6 +8,7 @@ import { asRecord, mapThrown, requireScopes } from './rpc-helpers'
 import { parseSessionSettings } from './session-settings'
 import { parseSessionCreateSelections } from './session-create-selections'
 import { isAllowedSessionCwd } from './session-cwd'
+import { clientDeclaresHostActionConsumer } from '../mesh/host-action-role'
 
 type CreateRpcContext = RpcContext & Required<Pick<RpcContext, 'sessions' | 'harnesses' | 'projects'>>
 
@@ -167,9 +168,9 @@ export async function handleSessionCreate(payload: unknown, ctx: CreateRpcContex
         ? { externalParent: { sessionId: externalParentSessionId, ...(externalParentGrantId ? { grantId: externalParentGrantId } : {}) } }
         : {}),
       ...(botOwner ? { botOwner: { botId: botOwner.botId, role: botOwner.role } } : {}),
-      // Initial HA controller = creating client. Token refresh keeps the same
-      // clientSessionId; re-pair does not — acquireControl rebinds (see above).
-      controllerClientSessionId: ctx.client.clientSessionId,
+      // Initial HA controller = creating client when it consumes host actions.
+      // Token refresh keeps the same clientSessionId; re-pair does not — acquireControl rebinds (see above).
+      controllerClientSessionId: clientDeclaresHostActionConsumer(ctx.client) ? ctx.client.clientSessionId : null,
     }
     const codexPermissionPreset = harnessId === 'codex'
       ? (extras.permissionPreset !== undefined ? extras.permissionPreset : defaults.permissionPreset)

@@ -1,0 +1,231 @@
+import { CAPABILITY_IDS } from '@superone/shared/environment'
+import { openNodeDatabase } from '../db/database'
+import { resolveMeshDbPath } from './db-path'
+import { notifyMeshGrantsRevoked } from './grant-watch'
+
+const KNOWN_CAPABILITIES = new Set<string>(['*', ...CAPABILITY_IDS])
+
+export interface StoredGrant {
+  memberFingerprint?: string
+  originMember?: string
+  capability: string
+  scope?: Record<string, unknown> | null
+  writtenBy?: string
+}
+
+export interface StoredCapabilityActivity {
+  id: number
+  at: number
+  capability: string
+  directCaller: string
+  reported: string[]
+  originMember: string
+  outcome: string
+}
+
+function readScope(value: string | null): Record<string, unknown> | null {
+  if (!value) return null
+  try {
+    const parsed = JSON.parse(value) as unknown
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Record<string, unknown> : null
+  } catch {
+    return null
+  }
+}
+
+export function listCapabilityGrants(nodeHome: string, fingerprint?: string): StoredGrant[] {
+  try {
+    const db = openNodeDatabase(resolveMeshDbPath(nodeHome))
+    try {
+      if (fingerprint) {
+        const rows = db.prepare(
+          `SELECT capability_id, scope_json, origin_member, written_by
+           FROM capability_grants
+           WHERE member_fingerprint = ? AND (origin_member = '' OR origin_member = ?)
+           ORDER BY capability_id`,
+        ).all(fingerprint, fingerprint) as Array<{
+          capability_id: string
+          scope_json: string | null
+          origin_member: string
+          written_by: string
+        }>
+        return rows.map((row) => ({
+          capability: row.capability_id,
+          scope: readScope(row.scope_json),
+          ...(row.origin_member ? { originMember: row.origin_member } : {}),
+        }))
+      }
+      const rows = db.prepare(
+        `SELECT member_fingerprint, origin_member, capability_id, scope_json, written_by
+         FROM capability_grants
+         ORDER BY member_fingerprint, capability_id`,
+      ).all() as Array<{
+        member_fingerprint: string
+        origin_member: string
+        capability_id: string
+        scope_json: string | null
+        written_by: string
+      }>
+      return rows.map((row) => ({
+        memberFingerprint: row.member_fingerprint,
+        ...(row.origin_member ? { originMember: row.origin_member } : {}),
+        capability: row.capability_id,
+        scope: readScope(row.scope_json),
+        writtenBy: row.written_by,
+      }))
+    } finally {
+      db.close()
+    }
+  } catch {
+    return []
+  }
+}
+
+export function replaceCapabilityGrants(
+  nodeHome: string,
+  input: unknown,
+  writerFingerprint?: string,
+): { ok: boolean; reason?: string } {
+  const body = input as { memberFingerprint?: unknown; originMember?: unknown; grants?: unknown }
+  if (!body || typeof body.memberFingerprint !== 'string' || !body.memberFingerprint || !Array.isArray(body.grants)) {
+    return { ok: false, reason: 'invalid_argument' }
+  }
+  const memberKey = body.memberFingerprint
+  const originMember = typeof body.originMember === 'string' ? body.originMember : ''
+  const writtenBy = writerFingerprint || 'admin'
+  for (const grant of body.grants) {
+    if (!grant || typeof grant !== 'object') return { ok: false, reason: 'invalid_argument' }
+    const capability = (grant as { capability?: unknown }).capability
+    if (typeof capability !== 'string' || !KNOWN_CAPABILITIES.has(capability)) {
+      return { ok: false, reason: 'invalid_argument' }
+    }
+  }
+  const before = listCapabilityGrants(nodeHome, memberKey)
+  const db = openNodeDatabase(resolveMeshDbPath(nodeHome))
+  const insert = db.prepare(
+    `INSERT INTO capability_grants (member_fingerprint, origin_member, capability_id, scope_json, written_by)
+     VALUES (?, ?, ?, ?, ?)`,
+  )
+  db.exec('BEGIN')
+  try {
+    if (originMember === '') {
+      db.prepare(`DELETE FROM capability_grants WHERE member_fingerprint = ? AND (origin_member = '' OR origin_member = ?)`).run(memberKey, memberKey)
+    } else {
+      db.prepare(`DELETE FROM capability_grants WHERE member_fingerprint = ? AND origin_member = ?`).run(memberKey, originMember)
+    }
+    for (const grant of body.grants) {
+      const capability = (grant as { capability: string }).capability
+      const scope = (grant as { scope?: unknown }).scope
+      insert.run(
+        memberKey,
+        originMember,
+        capability,
+        scope == null ? null : JSON.stringify(scope),
+        writtenBy,
+      )
+    }
+    db.exec('COMMIT')
+  } catch (err) {
+    try { db.exec('ROLLBACK') } catch {}
+    db.close()
+    throw err
+  }
+  db.close()
+  const after = listCapabilityGrants(nodeHome, memberKey)
+  if (grantWasRemoved(before, after)) notifyMeshGrantsRevoked(nodeHome, memberKey)
+  return { ok: true }
+}
+
+export function deleteCapabilityGrants(nodeHome: string, fingerprint: string): void {
+  const before = listCapabilityGrants(nodeHome, fingerprint)
+  const db = openNodeDatabase(resolveMeshDbPath(nodeHome))
+  try {
+    db.prepare(`DELETE FROM capability_grants WHERE member_fingerprint = ?`).run(fingerprint)
+  } finally {
+    db.close()
+  }
+  if (before.length > 0) notifyMeshGrantsRevoked(nodeHome, fingerprint)
+}
+
+export function recordCapabilityActivity(
+  nodeHome: string,
+  entry: {
+    capability: string
+    directCaller: string
+    reported?: readonly string[]
+    originMember?: string
+    outcome: string
+    at?: number
+  },
+): void {
+  try {
+    const db = openNodeDatabase(resolveMeshDbPath(nodeHome))
+    try {
+      db.prepare(
+        `INSERT INTO capability_activity (at, capability_id, direct_caller, reported_chain_json, origin_member, outcome)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+      ).run(
+        entry.at ?? Date.now(),
+        entry.capability,
+        entry.directCaller,
+        JSON.stringify(entry.reported ?? []),
+        entry.originMember ?? '',
+        entry.outcome,
+      )
+    } finally {
+      db.close()
+    }
+  } catch {}
+}
+
+export function listCapabilityActivity(nodeHome: string, limit = 50): StoredCapabilityActivity[] {
+  try {
+    const db = openNodeDatabase(resolveMeshDbPath(nodeHome))
+    try {
+      const rows = db.prepare(
+        `SELECT id, at, capability_id, direct_caller, reported_chain_json, origin_member, outcome
+         FROM capability_activity
+         ORDER BY id DESC
+         LIMIT ?`,
+      ).all(Math.max(1, Math.min(limit, 500))) as Array<{
+        id: number
+        at: number
+        capability_id: string
+        direct_caller: string
+        reported_chain_json: string
+        origin_member: string
+        outcome: string
+      }>
+      return rows.map((row) => {
+        let reported: string[] = []
+        try {
+          const parsed = JSON.parse(row.reported_chain_json) as unknown
+          if (Array.isArray(parsed)) reported = parsed.filter((item): item is string => typeof item === 'string')
+        } catch {}
+        return {
+          id: row.id,
+          at: row.at,
+          capability: row.capability_id,
+          directCaller: row.direct_caller,
+          reported,
+          originMember: row.origin_member,
+          outcome: row.outcome,
+        }
+      })
+    } finally {
+      db.close()
+    }
+  } catch {
+    return []
+  }
+}
+
+function grantWasRemoved(before: readonly StoredGrant[], after: readonly StoredGrant[]): boolean {
+  return before.some((grant) => !after.some((next) => next.capability === grant.capability && scopeCovers(next.scope, grant.scope)))
+}
+
+function scopeCovers(next: Record<string, unknown> | null | undefined, previous: Record<string, unknown> | null | undefined): boolean {
+  if (next == null) return true
+  if (previous == null) return false
+  return JSON.stringify(next) === JSON.stringify(previous)
+}

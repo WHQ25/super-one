@@ -1,4 +1,5 @@
 import type { HostActionSuperoneToolDescriptor } from './host-action-superone-descriptors'
+import { withMeshEnvironmentId } from './mesh-tool-schema'
 import {
   TERMINAL_TABS_DESCRIPTION,
   TERMINAL_SNAPSHOT_DESCRIPTION,
@@ -39,7 +40,7 @@ export const TERMINAL_ACTION_INPUT_SCHEMA = {
   additionalProperties: false,
 } as const
 
-export const HOST_ACTION_TERMINAL_DESCRIPTORS: HostActionSuperoneToolDescriptor[] = [
+const HOST_ACTION_TERMINAL_DESCRIPTORS_RAW: HostActionSuperoneToolDescriptor[] = [
   {
     name: 'terminal_tabs',
     description: TERMINAL_TABS_DESCRIPTION,
@@ -134,3 +135,5 @@ export const HOST_ACTION_TERMINAL_DESCRIPTORS: HostActionSuperoneToolDescriptor[
     },
   },
 ]
+
+export const HOST_ACTION_TERMINAL_DESCRIPTORS = withMeshEnvironmentId(HOST_ACTION_TERMINAL_DESCRIPTORS_RAW)

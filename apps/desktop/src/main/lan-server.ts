@@ -1,4 +1,4 @@
-import type { ChannelEnvelope, PhoneHandshake, PhoneKey, PhoneLinkHost, ResolvePhoneKey } from './remote/phone-link-host'
+import type { ChannelEnvelope, PhoneHandshake, PhoneKey, PhoneLinkHost, PhoneMeshAccept, ResolvePhoneKey } from './remote/phone-link-host'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { AddressInfo } from 'node:net'
 import { networkInterfaces } from 'node:os'
@@ -37,6 +37,8 @@ export interface LanServerCallbacks {
   phoneLink: PhoneLinkHost
   /** Key id → paired phone; null once the device is removed. */
   resolveKey: ResolvePhoneKey
+  /** Mesh acceptor for this handshake. Absent, or off, leaves version 1 pairing. */
+  phoneMesh?: () => PhoneMeshAccept | undefined
   handshakeInfo: () => LinkHandshakeInfo
   /** Open a phone's protocol connection on a link, on its first protocol frame; null when none is served. */
   openPhoneConnection?: (link: PhoneLink) => PhoneConnection | null
@@ -217,7 +219,7 @@ export class LanServer {
     const state: ClientState = {
       deviceId: '',
       device: null,
-      handshake: new this.callbacks.phoneLink.PhoneHandshake(this.callbacks.resolveKey),
+      handshake: new this.callbacks.phoneLink.PhoneHandshake(this.callbacks.resolveKey, undefined, this.callbacks.phoneMesh?.()),
       channel: null,
       registerTimer: setTimeout(() => {
         log.warn('[LanServer] Register timeout, closing connection')
@@ -303,6 +305,17 @@ export class LanServer {
     }
 
     const { channel, device } = step
+    if (step.readyFrame) {
+      try {
+        ws.send(JSON.stringify({ type: 'channel', data: Buffer.from(step.readyFrame).toString('hex') }))
+      } catch (err) {
+        log.error('[LanServer] Failed to send mesh channel_ready:', err)
+      }
+    }
+    if (step.decisionStatus && step.decisionStatus !== 'ok') {
+      ws.close(1008, step.decisionStatus)
+      return
+    }
     if (!device.enabled) {
       log.info('[LanServer] Phone %s is switched off; closing its channel', device.deviceId)
       ws.close(1008, 'access_off')
@@ -348,12 +361,18 @@ export class LanServer {
       return
     }
 
-    if (!state.device || !this.callbacks.phoneLink.stillPaired(this.callbacks.resolveKey, state.device)) {
+    if (!state.device) return
+    if (state.device.keyId.startsWith('mesh:')) {
+      if (!this.callbacks.phoneLink.channelDeviceAllowed(this.callbacks.resolveKey, state.device, this.callbacks.phoneMesh?.())) {
+        log.warn('[LanServer] Command from a mesh member that is no longer admitted: %s', state.deviceId)
+        this.kick(ws, state.deviceId)
+        return
+      }
+    } else if (!this.callbacks.phoneLink.stillPaired(this.callbacks.resolveKey, state.device)) {
       log.warn('[LanServer] Command from a removed device, disconnecting: %s', state.deviceId)
       this.kick(ws, state.deviceId)
       return
-    }
-    if (!this.callbacks.phoneLink.phoneAllowed(this.callbacks.resolveKey, state.device)) {
+    } else if (!this.callbacks.phoneLink.phoneAllowed(this.callbacks.resolveKey, state.device)) {
       ws.close(1008, 'access_off')
       return
     }

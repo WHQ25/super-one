@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isAnyPairingInput, isPairingQrInput, normalizePairingInput } from './pairing-input'
+import { isAnyPairingInput, isPairingQrInput, isPhoneMeshJoinInput, normalizePairingInput } from './pairing-input'
 
 describe('pairing input classification', () => {
   it('recognizes the capitalized scheme emitted by desktop Alpha', () => {
@@ -23,5 +23,9 @@ describe('pairing input classification', () => {
     expect(isAnyPairingInput(normalizePairingInput('super one://pair-node?channel=a'))).toBe(true)
     expect(isPairingQrInput('superone://pair-node?channel=a')).toBe(false)
     expect(isAnyPairingInput('superone://pair-evil?channel=a')).toBe(false)
+    expect(isPhoneMeshJoinInput('superone://mesh?channel=a')).toBe(true)
+    expect(isAnyPairingInput('superone://mesh?channel=a')).toBe(true)
+    expect(isPairingQrInput('superone://mesh?channel=a')).toBe(false)
+    expect(normalizePairingInput('super one://mesh?channel=a')).toBe('superone://mesh?channel=a')
   })
 })

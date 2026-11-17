@@ -21,7 +21,9 @@
 import { createHash } from 'node:crypto'
 import {
   closeSync,
+  existsSync,
   fstatSync,
+  linkSync,
   lstatSync,
   mkdirSync,
   openSync,
@@ -63,6 +65,7 @@ interface Transfer {
   sha256: string
   hash: ReturnType<typeof createHash>
   lastActivityAt: number
+  createOnly: boolean
 }
 
 /** Staging directory inside each session zone; never addressable through the contract. */
@@ -258,6 +261,9 @@ export class ArtifactZoneService {
         return { ok: true, bytesWritten: receipt.total }
       }
       if (req.offset !== 0) throw rpcError('conflict', 'unknown transfer: expected offset 0', { expectedOffset: 0 })
+      if (req.createOnly && existsSync(abs)) {
+        throw rpcError('conflict', 'nothing was committed', { committed: false })
+      }
       this.expireIdleTransfers()
       const active = this.writing.get(abs)
       if (active && active !== transferId) throw rpcError('busy', 'another transfer is writing this path', { transferId: active })
@@ -308,7 +314,20 @@ export class ArtifactZoneService {
       this.forget(transfer, true)
       throw rpcError('failed_precondition', 'session zone was deleted during the transfer')
     }
-    renameSync(transfer.partPath, transfer.absolutePath)
+    if (transfer.createOnly) {
+      try {
+        linkSync(transfer.partPath, transfer.absolutePath)
+        unlinkSync(transfer.partPath)
+      } catch (err) {
+        this.abandon(transfer)
+        if ((err as NodeJS.ErrnoException).code === 'EEXIST') {
+          throw rpcError('conflict', 'nothing was committed', { committed: false })
+        }
+        throw err
+      }
+    } else {
+      renameSync(transfer.partPath, transfer.absolutePath)
+    }
     this.forget(transfer, false)
     this.completed.set(transferId, { absolutePath: transfer.absolutePath, sha256: transfer.sha256, total: transfer.total })
     if (this.completed.size > COMPLETED_RECEIPTS) this.completed.delete(this.completed.keys().next().value!)
@@ -407,6 +426,7 @@ export class ArtifactZoneService {
       sha256: req.sha256,
       hash: createHash('sha256'),
       lastActivityAt: Date.now(),
+      createOnly: req.createOnly === true,
     }
     this.transfers.set(transferId, transfer)
     this.writing.set(abs, transferId)

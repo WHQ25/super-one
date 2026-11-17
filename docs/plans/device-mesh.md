@@ -1,0 +1,615 @@
+# Device mesh and capability sharing
+
+Status: planned · Updated: 2026-11-14
+Goal: Every device joins one mesh, declares its capabilities and grants, and a phone controls all devices its entry reaches; later slices let any member use another member's AI, GUI and workspace capabilities.
+Proposal: [device-mesh.md](../proposals/device-mesh.md)
+Long-term docs affected: [remote-node-service.md](../architecture/remote-node-service.md), [mobile-remote-control.md](../architecture/mobile-remote-control.md), [relay-crypto.md](../architecture/relay-crypto.md), [session-sync-zone.md](../architecture/session-sync-zone.md), [widgets.md](../features/widgets.md), [terminal-agent-tools.md](../features/terminal-agent-tools.md), [layout-control.md](../features/layout-control.md), [session-links.md](../features/session-links.md), `apps/mobile/docs/agent-reference/transport.md`, `apps/mobile/docs/agent-reference/workspace.md`
+
+Work starts when the proposal is accepted.
+
+## Starting point (verified 2026-11-14)
+
+- Phone, controller desktop and CLI node share generation-3 RPC, topics and
+  leases. The phone reaches other environments only through
+  `createPhoneRpcRouter` (`apps/desktop/src/main/node-host/routed-phone-rpc.ts`)
+  and `routed-phone-grants.ts`, with the desktop as lease delegate. The router
+  is built for one hop: the delegate is one string, it refuses `client.*`,
+  `composer.*` and the Host Action claim and respond calls, and
+  `routed-phone-delivery.ts` keeps reducer state per phone connection.
+- The phone depends on about 45 methods that only the desktop's phone endpoint
+  serves (`apps/desktop/src/main/remote/phone-methods.ts`: session list pages,
+  files, attachments, environment list, harness options). `packages/runtime`
+  and `apps/cli` implement none of them. The phone speaks the phone link's
+  envelope protocol; a node speaks the node channel. The CLI node does not
+  advertise over mDNS.
+- The encrypted channel is keyed by an out-of-band pairing secret
+  (`packages/relay-client/src/secure-channel.ts`,
+  `packages/runtime/src/server/secure-channel-client.ts`). `SecureChannel`
+  itself only takes a send key and a receive key. `packages/relay-client`
+  depends on `@noble/ciphers` and `@noble/hashes`.
+- Keys: a node and a desktop's node host have one instance key, a 0600 PEM
+  file (`packages/runtime/src/server/identity.ts`), which signs access tokens
+  through `createSignedToken` with no domain prefix
+  (`packages/runtime/src/crypto/crypto-util.ts`). A controller desktop
+  generates a device key per pairing (`node-connection-manager.ts`,
+  `generateDeviceKeyPair`) and keeps it in the safeStorage blob. The phone has
+  no asymmetric key; its legacy identity is its device id and channel key id.
+- Node auth: `packages/runtime/src/server/auth-service.ts`, scopes in
+  `packages/shared/src/environment/auth.ts`, phone method scopes in
+  `apps/desktop/src/main/remote/phone-method-scopes.ts`. Every pairing gets all
+  scopes. `topic.subscribe` and `mcpApps.request` need different scopes by
+  input. Suspend and pause are enforced when tickets and tokens are checked.
+- `session.create` records the creator as controller with every tool group
+  (`rpc-session-create.ts`), and `session.acquireControl` calls
+  `rebindHostActionController` for whoever took control (`rpc-dispatch.ts`).
+  Neither `apps/mobile` nor `packages/relay-client` has a Host Action consumer.
+- Host Actions are addressed by `host_actions.controller_client_session_id`
+  (`packages/runtime/src/session/host-action-store.ts`,
+  `host-action-channel.ts`), with a 120 s deadline and a 60 s claim. The
+  desktop consumer runs one loop per remote connection
+  (`apps/desktop/src/main/environment/remote-host-action-consumer.ts`). Their
+  poll, claim, renew and respond calls need `session:operate`.
+- Built-in tools of a node session run on the controlling desktop against its
+  own stores: configuration through `app-settings-service`, the session
+  archive through the desktop database, widget templates in the desktop's
+  home, and several ask for confirmation through `host-confirm-registry`
+  (`apps/desktop/src/main/mcp/`).
+- Several `session.*` methods name no single session (`list`, `listPinned`,
+  `listSettled`, `searchTitle`, `cleanup`, `events`), and the `sessionList`
+  topic spans all harnesses.
+- `project.open` accepts any host path (`rpc-dispatch.ts`).
+- `artifact.*` admits only the session's controller, and `put` / `delete` need
+  the lease (`packages/runtime/src/server/rpc-artifacts.ts#admit`). The commit
+  is an unconditional `renameSync`, and `put` creates parent directories
+  anywhere in the session zone (`packages/runtime/src/workspace/artifact-zone.ts`).
+  The uploader resynchronizes only on a `conflict` that carries
+  `expectedOffset` (`apps/desktop/src/main/environment/artifact-transfer.ts`).
+- `.owner` writes a node's id over any earlier marker, `local` included
+  (`apps/desktop/src/main/environment/zone-owner.ts`). A session tombstone is
+  never deleted (`apps/desktop/src/main/db-session-deliveries.ts`).
+- The session file resolver treats any path under the local zone root as a
+  local file (`apps/desktop/src/main/environment/session-file-resolver.ts`).
+- The node server serves every client with `surface: 'desktop'`
+  (`packages/runtime/src/server/node-server.ts`). A desktop's node listener
+  runs only while it has a controller (`reconcileNodeHost`).
+- The relay replaces a room's `desktop` socket on a new connection without
+  authentication, and does not authenticate client slots
+  (`apps/relay/src/relay-session.ts`).
+- Phone push is not built; the notification channel reserves it for the relay
+  (`apps/desktop/src/main/notifications/notification-channel.ts`).
+- The desktop already has a multi-host catalog and sidebar behind
+  `experimentalRemoteNodesEnabled` ([multi-host-sidebar.md](multi-host-sidebar.md)).
+
+## Gate
+
+One experimental mesh setting exists on desktop, phone and CLI node (a config
+key there). Every step lands behind it. Each slice removes it for its own
+surface after that slice's review: steps 1–8 together, then 9, 10, 11 and 12
+each.
+
+## Steps
+
+Steps 0–5 are the foundation, 6–8 the first slice.
+
+### 0. Measurement
+
+- **Handshake cost on the phone.** Time the version 2 handshake (one X25519
+  key generation, one agreement, one signature, and the verifications of a
+  three-entry chain) with `@noble/curves` on Hermes on a mid-range Android
+  phone and an iPhone. If it exceeds 150 ms, add X25519 and Ed25519 to the
+  native backend (`apps/mobile/src/native-crypto.ts`) before step 3.
+- **Relay.** Confirm that the relay's runtime can verify an Ed25519 signature.
+- Acceptance: both results recorded under Progress.
+
+### 1. Capability registry
+
+- Add `packages/shared/src/environment/capability-registry.ts` with
+  `CapabilityDefinition`, the catalog in proposal §7, `capabilityOf(method,
+  input)`, `capabilityOfTool` and `servesCapability`.
+- Authorization per method: by a capability grant, by a binding, or by either
+  (`artifact.stat`, `get`, `list`; `session.notifyArtifactCompleted`).
+  Input-dependent methods map per case: `topic.subscribe` by topic kind,
+  `mcpApps.request` by operation.
+- Scope per method of a scoped capability, one of: read from the input after
+  defaults are resolved; filter the results; unavailable under a narrowed
+  grant. Start with `session` by harness and cover every `session.*` method,
+  the `session` and `sessionList` topics, `collaboration.*` and drafts.
+- Full-trust classification for every capability, each with its reason.
+  Gather the evidence for the ones claimed separable: whether the browser can
+  read local files, what Computer Use can drive, what `fs.read` can reach.
+- Add `capabilities.offered: OfferedCapability[]` to the descriptor. The
+  runtime derives it from the served methods and host-supplied probes
+  (display present, Xcode, adb, configured speech models).
+- Map each legacy scope to its capabilities, so `hasScope` call sites can move
+  to one `isAllowed(session, capability)` helper.
+- Tests: every `SHARED_RPC_METHODS` entry, every extension method and every
+  Host Action tool has exactly one authorization rule; every method of a
+  scoped capability has a scope mode; every capability has a full-trust value
+  and a reason; an unmapped addition fails; the legacy scope each method needs
+  today equals the scope its capability maps back to.
+- Acceptance: no behavior change; `environment_get_info` returns `offered` for
+  the local desktop and a CLI node.
+
+### 2. Keys and roster
+
+- Mesh key: the instance key on desktop and CLI; a new Ed25519 key in the
+  secure store on the phone.
+- Roster key for an owner or admin: generated on appointment, kept in desktop
+  safeStorage or the phone's secure store, used only after a confirmation on
+  that device. On a CLI node it is a file, with a warning.
+- Add `packages/runtime/src/mesh/`: entries, removals, handovers and
+  delegations signed over typed domain prefixes (not `createSignedToken`);
+  validity from the owner; the `legacy` list; refusal of a reused
+  `environmentId`; removal by key and epoch; readmission at the next epoch;
+  `keep` on admin removal and on handover, merged by union; numbered
+  handovers with the freeze on a conflicting second one; a roster store with
+  a roster hash; signed route hints. A Metro-safe verifier lives in
+  `packages/shared` for the phone.
+- Access-token verification rejects any body that carries a mesh `typ`.
+- RPC: `mesh.roster` (read) and `mesh.sync` (exchange).
+- CLI: `superone mesh create | status | leave | admin add | admin remove |
+  handover`.
+- Tests, on rosters built directly from signed fixtures: merge is commutative
+  and idempotent; a removal beats the entry of its epoch and not the next
+  one; an admin's entry or removal is void once the owner removed that admin
+  without keeping it, and a removal it had issued stays when kept; an admin
+  cannot issue or remove an admin; a record signed with an instance key
+  instead of a roster key is rejected; two handovers with one number freeze
+  the roster; a forged, cross-mesh or wrong-domain signature is rejected; a
+  mesh signature does not verify as an access token.
+- Acceptance: three roster stores fed the same fixtures in different orders
+  report the same members and the same roster hash.
+
+### 3. Mesh channel, sessions and grants
+
+Channel (proposal §6):
+
+- Extend `CryptoBackend` (`packages/relay-client/src/crypto-backend.ts`) with
+  X25519 and Ed25519. Default: `@noble/curves`, a new dependency of
+  `packages/relay-client`. The desktop installs `node:crypto` where it
+  installs its AES-GCM backend (`phone-link-host.ts`); the CLI node gets the
+  same install at startup.
+- Add the version 2 handshake beside version 1 in `secure-channel.ts`:
+  `startMeshClientHandshake` and `acceptMeshClientHello`, both returning the
+  existing `SecureChannel`. The frame label becomes a constructor argument.
+- `secure-channel-client.ts` and `node-server.ts` choose the handshake by `v`.
+  A version 2 server resolves the client from the sealed chain, handovers
+  included. `channel_ready` carries the status and roster hash of proposal
+  §6, and the socket skips `auth` and `attach`. A `removed` status carries
+  the signed removal. A server sends its roster only to an accepted client.
+- Phone link host (`apps/desktop/src/main/remote/phone-link-host.ts`) and
+  `packages/relay-client/src/phone-link.ts` accept the same handshake in the
+  `channel` envelope.
+- Relay (`apps/relay/src/relay-session.ts`,
+  `packages/runtime/src/server/relay-node-link.ts`): a mesh room id is the
+  hash of the member's public key; the relay admits its owner socket only
+  after a challenge signed by that key, and limits hellos per source address.
+  Pairing-secret rooms are unchanged.
+- Golden vectors in `secure-channel-vectors.json`, checked against
+  `node:crypto`. Tests: wrong server key, replayed hello, tampered `eph`,
+  chain from another mesh, removed client, all-zero shared secret and a
+  reflected signature each fail before any frame is accepted; each
+  `channel_ready` status is produced and handled as specified; a `removed`
+  status without a valid removal does not make the client give up; an unknown
+  client receives no roster; a relay owner socket without the signature is
+  refused; one source cannot exhaust a room.
+
+Sessions and grants:
+
+- `AuthService`: one client session row per member, keyed by mesh key
+  fingerprint, created on the first accepted version 2 handshake and marked as
+  a mesh session. No pairing token, refresh credential, access token or ticket.
+  Suspend and pause are checked at the handshake and close live sockets when
+  switched.
+- Add `capability_grants(member_fingerprint, origin_member, capability_id,
+  scope_json, written_by)` to `packages/runtime/src/db/schema.ts` and a grant
+  service beside the lease service. `origin_member` is empty for the member's
+  own capability. Add `capability_activity` for the provider's log, with the
+  caller and the chain it reports.
+- Enforce in `packages/runtime/src/server/rpc-dispatch.ts`: for a mesh session,
+  the method's authorization rule and scope mode from the registry, including
+  result filtering for lists, the session-list topic and the event stream;
+  scopes for a legacy session. Apply the same check to the desktop's phone
+  endpoint, replacing `phone-method-scopes.ts` for mesh sessions.
+- `project.open` for a mesh session refuses the node home and key
+  directories.
+- `access.listGrants` and `access.setGrants`, gated by `access`. "Everything"
+  never includes `access`. A provider setting switches an offered capability
+  off for everyone.
+- Removing a grant closes the affected topic streams and sockets and ends
+  leases held through it. A roster removal also deletes the device's grants.
+- Removal delivery: the removing member dials every member by its route hints
+  and delivers the roster; `mesh.deliverRemoval` lets a phone ask its entry to
+  do so; each member records which members confirmed.
+- Tests: a mesh session with no grants completes the handshake, exchanges the
+  roster and nothing else; each capability gates exactly its methods and
+  cases, including a `terminal` topic refused under a `session` grant; under
+  a `session` grant narrowed to Codex, creating, sending to and reading a
+  Claude session is refused, a create without a harness is judged by the
+  default it would get, and lists, the session-list topic and the event
+  stream show no Claude session; revoking mid-stream ends the stream with an
+  explicit error; a readmitted device has no grants.
+- Acceptance: in the lab, with rosters and grants seeded by a development
+  command, desktop A controls desktop B as a mesh member with only `fs.read`
+  and `session` narrowed to Codex, and everything else answers the explicit
+  not-granted error.
+
+### 4. Admission and legacy conversion
+
+- Reuse the pairing room and six-digit confirmation
+  (`packages/relay-client/src/pair-room.ts`, `desktop-pair.ts`,
+  `apps/mobile/src/screens/desktop-pairing.tsx`). The room carries out the new
+  device's public key, name, its `legacy` list and a signature over the room
+  transcript, and carries back the signed entry and roster. The admitting
+  admin receives `access` on the new device.
+- Create-mesh and join entry points on desktop Settings, the phone, and
+  `superone mesh join`. Creating a mesh states what losing the owner device
+  means.
+- Existing pairings: over the authenticated link, a member offers membership to
+  each device paired with it. Accepting runs one transaction on the offering
+  member: record the entry, write full grants except `access`, move controller
+  records and leases to the member session, revoke the legacy client session
+  or `paired_devices` key id.
+- Every member, on learning an entry, revokes its own pairing rows that match
+  the entry's `legacy` list, and refuses a version 1 handshake from them. A
+  roster removal does the same.
+- Stories for the create, join, offer and confirm screens on phone and
+  desktop, including error and expired-code states.
+- Tests: a converted phone cannot reconnect with its pairing secret, on the
+  member that converted it or on another member it was paired with; a removed
+  member cannot either; a conversion interrupted halfway leaves the legacy
+  pairing working and no entry.
+- Acceptance: a phone paired with desktops A and B joins A's mesh with one tap
+  and no scan; B and a CLI node join by code; all four show the same roster;
+  the phone's old pairings with A and with B no longer open a channel.
+
+### 5. Member hosts and built-in tools
+
+Member hosts:
+
+- **Surface.** `node-server.ts` takes the surface from the client's entry
+  (`kind`).
+- **Listener.** A desktop that is a mesh member and offers any capability
+  keeps its node listener and relay room up (`reconcileNodeHost`).
+- **Control is not execution.** `session.create` and `session.acquireControl`
+  make a client the executor only when it declares a Host Action consumer.
+  The session records its executor separately from its lease holder. An
+  action addressed to an executor with no live consumer fails at once.
+- **Control between members.** Takeover between two principals is explicit and
+  names the holder.
+- **Viewer file access.** `rpc-artifacts.ts#admit` lets a member with the
+  `session` grant call `artifact.stat`, `get` and `list` without being the
+  controller. `session-file-resolver.ts` treats a path as local only when
+  this member produced it for that session.
+- **Client state.** Move `client.markSeen`, `client.markUnseen` and
+  `client.appendLog` (`apps/desktop/src/main/remote/phone-methods.ts`) into
+  the shared runtime. Seen state is stored by the session's host.
+
+Built-in tools, in three parts:
+
+- **5a. Classification.** A table of every tool in the `superone` group and
+  the other controller-run groups (`apps/desktop/src/main/mcp/`,
+  `packages/shared/src/environment/host-action-*-descriptors.ts`): its class
+  (static, host-store, desktop-resource, desktop-specific), the stores and
+  Electron APIs it touches, and whether it asks for confirmation. A read and
+  its write share a class. The table goes into the capability registry and is
+  reviewed before code moves.
+- **5b. Static tools.** Move manuals into `packages/runtime`, served by the
+  CLI node and the desktop domain from the same code, with no Host Action.
+- **5c. Host-store tools.** One port per family (configuration, session
+  archive with rename, tag and cleanup, automations, widget templates),
+  implemented by the desktop over its stores and by the CLI node over its
+  own. Confirmations become session interactions. Each family is sized from
+  the table and lands separately.
+
+- Tests: a phone that takes control of a node session, and one that creates a
+  session there, cancel and re-address nothing; a static tool answers on the
+  node with no desktop connected; `config_read` after `config_apply` on a
+  node session reads what was written; a desktop-resource or desktop-specific
+  tool with no live executor fails at once, never at the deadline; every
+  tool is in exactly one class; two desktops with the same zone root viewing
+  one node session do not read each other's paths as local; a non-controller
+  member with `session` reads a zone file and cannot write one.
+- Acceptance: a development client with a phone entry drives a session on a
+  CLI node with no desktop connected; a turn that calls `read_manual` and
+  `config_read` completes without a Host Action, and one that calls a browser
+  tool is told at once that no desktop is taking part.
+
+### 6. Phone connects to any desktop member
+
+The phone keeps a single connection, to its entry. In this step the entry is
+a desktop, and the phone keeps its phone-link transport and method family.
+
+- The phone link accepts the version 2 handshake (step 3), so the phone
+  connects to any desktop member without a pairing.
+- Entry selection: the saved pairings list becomes the list of desktop members
+  the phone may connect to. Choosing one replaces the connection, as switching
+  the paired desktop does now. When the entry is unreachable the phone offers
+  the others and does not switch by itself.
+- Caches are keyed by entry and environment, where they are keyed by pairing
+  and routed environment today.
+- Tests: switching the entry disposes the old connection's feeds and leaves no
+  cross-entry cache hit for two environments with equal session ids.
+- Acceptance: the phone connects to desktop A, then to desktop B, without a
+  scan, and on each sees that desktop's sessions and the nodes it routes to
+  today.
+
+### 7. Forwarding and passing on
+
+**7a. Forwarding (reach, between desktops and nodes).**
+
+- Add the `forward` capability: a member opens a tunnel to a target it can
+  reach and carries sealed frames both ways, with a byte budget per tunnel.
+- The consumer runs its version 2 channel through the tunnel and tells the
+  host the link is relayed. The forwarder holds no keys and no lease. The
+  consumer needs its own grant on the target.
+- Tests: a forwarder cannot decrypt or inject; closing the forwarder surfaces
+  as a route change, and the consumer realigns from its cursor.
+- Acceptance: desktop B controls a CLI node reachable only through desktop
+  A's SSH tunnel, with A's logs showing ciphertext only.
+
+**7b. Passing on, one hop, any member.**
+
+- Generalize `createPhoneRpcRouter` and `routed-phone-grants.ts` from "a
+  paired phone to a node this desktop controls" to "any member to a
+  capability this member holds from another", and move it into
+  `packages/runtime`. The router checks the caller's grant row with that
+  `origin_member` and its scope, filters lists and the shared feed per
+  downstream scope, and calls the provider as itself with the caller as
+  delegate.
+- Signed delegations: granting a held capability signs a delegation; a member
+  accepts an offer only after verifying the chain from the provider and that
+  scopes only narrow. The descriptor a member serves to a client lists the
+  passed-on capabilities with `origin`, scope and `path`.
+- `client.markSeen` for a passed-on session is passed to its host.
+- Tests: the caller is refused a passed-on capability outside its scope; an
+  offer without the provider's signed step is ignored; the provider's log
+  names the caller and marks the rest as reported; removing the provider's
+  grant cuts the delegate off at once and withdraws the offer; `access` is
+  not passed on by "everything".
+- Acceptance: a node grants desktop A only Codex sessions; a phone that A
+  grants everything controls a Codex session on the node through A, sees no
+  Claude session in any list, and is refused when it dials the node.
+
+**7c. Passing on, several hops.**
+
+- The delegate a lease names and the chain a call reports become lists. Lease
+  proofs, control-loss notices and idempotency keys nest per hop.
+- Transcript windows, detail subscriptions and summarized content are
+  re-served per hop: a middle member that received only summaries fetches
+  detail from the next hop on demand.
+- Path choice: the shortest reachable path whose scope covers the call;
+  offers onward carry the union of what the paths cover; an offer whose chain
+  contains the member itself is dropped; a call whose chain names a removed
+  member is refused.
+- Tests: scopes narrowed at two hops yield their intersection; a call that a
+  longer path covers and a shorter one does not takes the longer one;
+  removing a grant at any hop cuts off every member behind it and withdraws
+  their offers; two members that grant each other everything form no loop and
+  offer nothing without a provider; a three-hop session survives a middle
+  member's reconnect with its transcript window and an open detail intact.
+- Acceptance: node D grants only node B; B passes it to desktop A; A to the
+  phone. The phone controls a session on D through A and B.
+
+### 8. Multi-device UI
+
+- Phone workspace (`apps/mobile/docs/agent-reference/workspace.md`): group by
+  project or device with the merge rule of
+  [multi-host-sidebar.md](multi-host-sidebar.md) decisions 2 and 3; device
+  state on the group header; a row names its device only when it is offline.
+- Entry: the Devices screen marks the entry, lists the members reached
+  through it, and offers "Connect to this device" on the other desktops.
+- New session: device row in the checkout chip, using
+  `{ environmentId, selection }`.
+- Devices screens on phone and desktop: roster, add and remove; on the
+  owner's device, appoint and remove admins and hand ownership over, with the
+  list of what a removed admin admitted and removed; which members confirmed
+  a removal; this device's offered-capability switches, grant matrix and
+  per-member suspend switch; another device's matrix when `access` is held;
+  "copy grants from"; full-trust capabilities marked; a scope editor per
+  grant; who wrote each grant; rows for the capabilities this device holds
+  from others, with their origin and the members they go through.
+- Denied and unavailable states name the provider and the reason.
+- Provider activity log on desktop, with the reported part of a chain marked.
+- i18n keys in `packages/shared/src/i18n`.
+- Stories: roster (empty, one, long), device detail (online, offline, needs
+  upgrade, no access, suspended), grant matrix (narrow, many members,
+  full-trust marked, narrowed scope, passed-on rows), admin removal,
+  handover, pending removal, grouped workspace, device picker, denied
+  capability, activity log, in light and dark.
+- Acceptance: the proposal's first six acceptance items pass on real devices,
+  the node-entry part of the first excepted. Review of steps 2–4 and 7
+  recorded under Progress; the gate is removed for control between members.
+
+### 9. A node as a phone's entry
+
+- Decide per method of `phone-methods.ts` whether it moves into
+  `packages/runtime` behind a port, is replaced by a native node method the
+  phone calls instead, or is unavailable on a node entry. Record the table
+  here before code moves.
+
+  | Method | On a node entry |
+  |---|---|
+  | `session.restore` | Moves into `packages/runtime`. Returns this node's sessions with the phone projection (`compactChatCoreState`). |
+  | `session.list` | Moves. Each row's state uses the same phone projection. |
+  | `session.send` | Moves behind the node send port. |
+  | `session.attachment` | Moves behind the node upload port. Audio and file bytes stay in the request. |
+  | `client.markSeen`, `client.markUnseen`, `client.appendLog` | Already served by the shared node RPC. The phone-entry adapter does not add a second handler. |
+  | `environment.descriptor`, `environment.health` | Native node RPC. Not a phone extension. |
+  | `client.pairNode`, `client.mintNodeCode` | Unavailable. Desktop pairing. No entry point. |
+  | `composer.*`, `session.voice*` | Unavailable. Desktop composer and voice. No entry point. |
+  | `mcpApps.*`, `widget.saveTemplate`, `files.videoPoster`, `environment.favicon`, `git.setDefaultClonePath` | Unavailable. Desktop surfaces. No entry point. |
+  | `media.listProviders` | Unavailable. Not served. |
+- Serve the phone link's envelope and the moved methods from the CLI node, on
+  LAN and through its relay room, with the phone projection.
+- Discovery: the CLI node advertises over mDNS, or the phone relies on the
+  roster's route hints; choose with the transport work.
+- The Devices screen offers "Connect to this device" on nodes, and lists what
+  a node entry lacks.
+- Tests: the phone restores, lists, sends and uploads an attachment against a
+  CLI node; a method the node does not serve hides its entry point.
+- Acceptance: the phone connects to a CLI node that holds a relay room, with
+  no desktop running, and drives a session there.
+
+### 10. AI services
+
+- Serve `speech.transcribe` to members from
+  `apps/desktop/src/main/speech/service.ts`, moving what a CLI node needs into
+  `packages/runtime`. Audio goes up in the request; the text comes back.
+- Dictation provider setting on phone and desktop: this device, or a member
+  that offers and grants the capability, directly or passed on. Stories for
+  the setting, including the unavailable provider.
+- `speech.generate`, `media.*` and `model.chat` wait for
+  [ai-gateway.md](../proposals/ai-gateway.md) to be accepted and planned; they
+  are not part of this step's acceptance.
+- Acceptance: phone dictation is transcribed by a model on another member; with
+  the grant removed the setting shows that member as unavailable.
+
+### 11. GUI capabilities across members
+
+Each sub-step keeps the existing Host Action and sync-zone suites green. The
+delivery record, its phase machine and rules R1–R7 are not edited.
+
+**11a. Tools and discovery.**
+
+- Add `environmentId` to browser, computer, device, media, speech, mini-app
+  and terminal-tab tools (`packages/shared/src/environment/host-action-*-descriptors.ts`,
+  `apps/desktop/src/main/mcp/`).
+- Build each session's tool list from the mesh as proposal §10 describes.
+- Extend `environment_get_info` with members, offered capabilities and the
+  caller's grants.
+- A targeted call with an agent-chosen output directory is refused with a
+  message that names the provider's directory.
+
+**11b. Targeted invocation on the session host.**
+
+- `host_actions.controller_client_session_id` becomes the executing client
+  session. `requestHostAction` takes a target member and resolves it to that
+  member's client session. `claim`, `poll` and the change log admit only the
+  action's target. `rebind` (`rebindSessionController`) skips targeted actions.
+- At creation the host records the zone paths named in the action's arguments.
+- Add `invocation.wake`. The session host dials the target and sends it when
+  it enqueues a targeted action with no live consumer from that member.
+- A desktop that hosts the session enqueues through the same channel in its
+  domain instead of running the tool in process.
+- Confirmations: a binding-authorized `invocation.raiseInteraction` lets the
+  provider raise a session interaction on the host. The action's deadline and
+  claim do not run while it is pending. Without that route the tool fails
+  closed.
+- Tests: a non-target member cannot claim, poll or see the action; a
+  controller change leaves a targeted action untouched; an unanswered wake
+  fails the action as `unavailable` at its deadline; a device control request
+  from a provider is answered by the controller after more than the action's
+  deadline and the action still completes.
+
+**11c. Provider side.**
+
+- On `invocation.wake`, check grants, connect to the caller and start the
+  consumer and the transfer worker for that connection
+  (`environment-host.ts`). Stop them when nothing is outstanding and no
+  delivery is live, after an idle period.
+- `host-action-executor.ts` checks the tool's capability against the grants
+  for the calling member before it runs anything, answers not-granted, and
+  writes the activity log.
+- Tests: a wake from a member with no invocation grant opens no connection; a
+  granted `browser` with an ungranted `computer` runs one and refuses the
+  other.
+
+**11d. Artifact access for a peer.**
+
+- Add `session_artifact_peers(session_id, client_session_id, created_at)` and
+  `peer_artifacts(session_id, client_session_id, relative_path, woken)` to
+  the node schema. The first is written in the transaction that creates the
+  first targeted action for that pair; the second at each peer commit. Remove
+  both with the session and with the member.
+- `rpc-artifacts.ts#admit` for a peer: `put` only under
+  `<producer>/<its tag>/`, with names from the plain character set, without
+  the lease; `stat`, `get`, `list` only there and on the paths recorded for
+  actions it claimed; `delete` refused. `session.notifyArtifactCompleted`
+  only for a path in `peer_artifacts`, once.
+- `artifact-zone.ts`: for a peer, refuse an existing target when the transfer
+  opens, and again in the same synchronous step as the rename, with a
+  `conflict` detail that says nothing was committed.
+- `artifact-transfer.ts` and the transfer worker: that refusal ends the
+  delivery as abandoned in the phase it reached; it is never recorded as
+  "commit unverified".
+- Reclaim: the host answers a peer's "is this session gone", and only a
+  deleted session is gone.
+- Tests: a peer of session S cannot read, list or write session T; cannot
+  write outside its own directory; cannot read an attachment original or
+  another provider's file it was not handed; cannot wake the agent for a file
+  it did not commit, or twice for one it did; cannot reach `.owner` or
+  `.parts`; a member removed mid-upload is refused the next chunk.
+
+**11e. Provider zone rules.**
+
+- `zone-owner.ts`: never overwrite a marker that names anyone else, `local`
+  included; refuse the call. Test with two hosts that share a session id, and
+  with a remote caller naming a local session's id.
+- `media-output-paths.ts#producerDir`: `<producer>/<providerTag>/` for a
+  session hosted on another member. Test two providers downloading the same
+  file name in one session.
+- Roster members in `environment-registry.ts`, matched by `environmentId`,
+  keeping the connection id of a member that was a paired environment.
+
+**11f. Viewers.**
+
+- `session-file-resolver.ts`: a provider path that never reached the host
+  resolves to "held on that provider".
+- Tool rows name the device that ran them, and show deferred, stopped and
+  retry-required files as three different states. Stories for each.
+- Tests: desktop C views a screenshot that provider P took for a session on
+  host H, before and after a deferred upload lands.
+
+- Acceptance: the proposal's last acceptance item, on three real machines and
+  a phone. Review of 11b and 11d recorded under Progress.
+
+### 12. Workspace capabilities for agents
+
+- Route `terminal_*` tools by `environmentId` to another member's `terminal`
+  capability.
+- Add file read and write tools that target another member's `fs.read` and
+  `fs.write`, with the caps the RPC already enforces.
+- Acceptance: an agent on desktop A starts a build in a terminal on a CLI node
+  and reads the resulting log file, with both grants required.
+
+### 13. Fold into long-term docs
+
+- Move the mesh, capability, grant, passing-on and routing contracts into
+  `remote-node-service.md`, the phone changes into `mobile-remote-control.md`
+  and the mobile manuals, the version 2 handshake and vectors into
+  `relay-crypto.md`, the host, provider and viewer roles with the peer rules
+  into `session-sync-zone.md`, and the new home of built-in tools into the
+  feature docs listed at the top. Correct the `RoutedPhoneRpcRouter` name in
+  `mobile-remote-control.md` on the way.
+- Point code comments at those documents. Delete this plan and the proposal.
+
+## Verification
+
+- Scoped unit tests per step, run from the affected workspace.
+- Lab: `scripts/desktop-node-lab.ts` with a dev desktop, an alpha desktop and a
+  local CLI node on one machine, each with its own `SUPERONE_HOME`.
+- Devices: one phone, two desktops and two Linux nodes across LAN, Tailscale
+  and relay-only networks, for steps 6–11.
+- Wire cost: `apps/desktop/src/main/stream/wire-baseline.test.ts` must hold for
+  a phone connected to a desktop over the version 2 channel.
+- Reviews are a second reader going through the listed negative tests and the
+  limits stated in proposal §6 and §8; the outcome is recorded under Progress.
+
+## Progress
+
+Local slices are in behind the experimental mesh setting. The setting stays default off: desktop settings, the CLI node settings, and the phone helper `experimentalMeshFromStored` (true only for stored `'1'`). The current contracts are also in the long-term docs named at the top. This plan and the proposal stay, because second-reader review, phone Hermes timing, and proposal §17 multi-machine acceptance were not run.
+
+- Relay Ed25519. `apps/relay/src/mesh-owner.test.ts` signs with `node:crypto` and verifies with WebCrypto `verifyMeshOwnerProof`. The mesh room id is the full SHA-256 hex (64 characters). A bad signature closes `1008` and does not replace the live owner. The ninth hello from one source in 60 seconds is `429`. Pairing rooms are unchanged. The channel transcript re-run exited 0 (2 mesh-owner tests, plus 45 relay session tests). That pass is only this relay check.
+- Phone Hermes timing of the version 2 handshake was not measured and is not passed. No mid-range Android device or iPhone was available, so no number is recorded. No native X25519 or Ed25519 backend was added. The phone path stays on `@noble/curves`.
+- Second-reader review was not run and is not passed. Proposal §17 multi-machine acceptance (a phone, two desktops, two Linux nodes, LAN, Tailscale, and relay-only) was not run and is not passed.
+- Roster merge, handover freeze, access-token separation, and CLI `mesh create`, `status`, and `leave` are tested, including the warning that the roster key is a file. `mesh leave` deletes the sqlite roster row as well as the file, so the next read does not publish the roster back. `mesh join` reuses the pairing room: the new device signs the room transcript, the admin sends the roster back, and a code that does not match or is not six digits records nothing. The CLI prints the roster-key warning. Without the room flags it says the command needs the pairing room and a six-digit code.
+- The version 2 handshake, golden vectors, node-server accept, and mesh session upsert are tested. Grant dispatch covers an empty grant, a Codex-narrowed session (create, read, send, lists, the session-list topic, and the event stream), the default harness `claude`, a mid-stream revoke (`grant revoked`, socket close 4003, lease revoke), readmission with no grants, `project.open` refusing the node home and its key directory, and "everything" excluding `access`. A caller that is not a mesh session still uses today's scope checks.
+- Admission is tested in `packages/runtime/src/server/admission.test.ts` (10 tests) and the desktop zone resolver in `apps/desktop/src/main/environment/session-file-resolver.test.ts` (14 tests). Joining reuses `generatePairCode` and `newPairRoomKeys`; the new device signs the room transcript; the admitting admin is stored with only `access` on the new device and receives no grant on the admin. Legacy conversion records the entry, writes every capability except `access`, moves the session controller and the control lease onto the member session, and revokes the pairing credential. An interrupt before that commit leaves the legacy handshake working and writes no entry. After another member installs the roster, and again after it learns the removal, both members refuse that device's version-1 pairing secret while the channel secret itself still exists. With the mesh acceptor disabled, the same secret is accepted. A phone creates a session and takes control without rebinding host actions. Takeover between two mesh principals must name the holder. `browser_snapshot` and `layout_act` with no live executor reject as `no live executor` / `unavailable` before any host-action row, well under the deadline. `read_manual` answers on the session host. `config_read` after an allowed `config_apply` returns the written document; a missing confirmation route writes nothing. Every tool in `HOST_ACTION_SUPERONE_TOOL_DESCRIPTORS` is one of static, host-store, desktop-resource, or desktop-specific, and a `*_read` shares its class with `*_apply` / `*_write`. A non-controller member with `session` can `artifact.stat`, `get`, and `list`, and `artifact.put` is forbidden. A zone path is local only for the member that produced it. `client.markSeen`, `client.markUnseen`, and `client.appendLog` are served from the shared runtime and stored on the session host. The RPC surface is `phone` only when the mesh entry kind is `phone`. A desktop or node member that offers a capability keeps the listener up with no controller; a phone does not. The legacy (non-mesh) acquire-control rebind is unchanged.
+- Forwarding, pass-on, the single phone entry, the devices UI and its stories, shared mesh translations, a CLI node as a phone entry, and `speech.transcribe` are tested in `packages/runtime/src/mesh/cross-member.test.ts` (6 tests) and `packages/runtime/src/server/capability-scope-parity.test.ts` (2 tests). The forwarder holds no keys and no lease. Pass-on checks each hop's grant, drops a chain that already names the member, refuses a removed member, records the direct caller and a reported chain, withdraws offers behind a revoked grant, intersects scopes, and prefers the shortest covering path. Two members that grant each other everything form no loop and offer nothing without `provide`. `access` is not passed on by `*`. `client.markSeen` for a passed-on session is delivered to the session host. The phone keeps one connection, drops the previous entry's cache, and does not switch itself when an entry is unreachable. The node phone entry serves `session.restore`, `session.list`, `session.send`, and `session.attachment` with `compactChatCoreState` and has no entry point for the methods the step 9 table leaves on the desktop. `speech.transcribe` returns text when granted; `speech.generate`, `media.image`, `media.video`, and `model.chat` are not served. Colocated stories import the production screens. `packages/ui/src/components/mesh/MeshDevicesScreen.stories.tsx` sets `component` to `MeshDevicesScreen`. `apps/mobile/src/screens/mesh-devices-screen.stories.tsx` renders `./mesh-devices-screen`. `SettingsLayout.stories.tsx` renders production `SettingsLayout`, which mounts `MeshDevicesSettingsPage`, and that page renders the same UI screen. Each of these states is a story in light and dark: roster empty, one, and long; device detail online, offline, needs-upgrade, no-access, and suspended; grant rows that are narrow, many, full-trust, and passed-on; admin removal; handover; pending removal; grouped workspace; device picker; denied capability; activity log; and an unavailable dictation provider. Copy is `meshDevicesEn` and `meshDevicesZh`. Desktop Storybook's dev server indexed these UI stories and the settings Devices stories. `storybook build` did not finish: Rollup rejects the `iife` worker format in `@extend-ai/react-xlsx`, which is outside these stories. The phone stories are React Native and are not in that Storybook; the phone story test renders them. Settings mounts the desktop Devices tab and the phone Devices section, including dictation, only while the experimental setting is on. The default stays off. The desktop phone RPC router stays in place; the runtime fabric is the shipped pass-on entry the tests drive.
+- Targeted host actions, peer artifacts, the zone owner, producer directories, and `environmentId` routing are tested. `packages/runtime/src/mesh/targeted.test.ts` drives the host-action store and channel: only the target polls, claims, and sees the action; rebind leaves it; an unanswered wake fails as `unavailable` and names the member; an omitted `environmentId` stays on the session host; an agent output directory is refused; `files_read` and `terminal_exec` land on the target; `files_write` without `fs.write` names who would accept it (`none`). A claim carries that member's grants. `desktopHostActionExecutor` runs `browser_snapshot` under a `browser` grant and refuses `computer_click` before any tool work. `invocation.wake` opens no connection without the grant. A provider confirmation on the node session host is a `permission` interaction the controller answers with `respondPermission`; the deadline does not run and claim is refused while it is pending; after the controller allows it, past the original deadline, the action still completes. With no confirmation route the tool fails closed. The desktop session host opens that confirmation as a `permission` interaction (`mesh_confirmation`) and settles it from the controller's permission response. While experimental mesh is off, or this desktop is not in a mesh, `environmentId` stays an ordinary argument. A peer `artifact.put` is create-only under `<producer>/<tag>/` with no lease; `stat`, `get`, and `list` stay in that directory or on a handed path; `delete`, another session, an attachment original, `.owner`, `.parts`, and another provider's file are refused. `session.notifyArtifactCompleted` wakes once for a committed file. A create-only conflict says nothing was committed; the transfer worker abandons that delivery and does not record commit unverified. A removed member is refused the next chunk. A zone `.owner` marker that names anyone else, `local` included, is not overwritten. Two providers of one file name land in `download/<tag>/`. A provider path that has not reached the host resolves as `held`. `terminal_*` keeps `terminal:operate`; `files_read` and `files_write` keep `workspace:read` and `workspace:write`. The run is in the cross-member transcript (`runtime_exit:0`, `desktop_exit:0`).
+- The phone wire-cost budget was re-run on a version 2 channel. `apps/desktop/src/main/stream/wire-baseline.test.ts` still measures the sealed production sender, and the fixture handshakes with `startMeshClientHandshake` / `acceptMeshClientHello` (`node:crypto`) before any application frame. The recorded live, load, history, and detail budgets still pass. The transcript is `wire-baseline.log` (`desktop_exit:0`).
+- Capability-tool schemas for browser, computer, device, media, speech, mini-app, and terminal tabs declare optional `environmentId`. A session tool list built from the mesh advertises a tool the host lacks only when some member offers it and grants the host, and that description says `environmentId` is required. `environment.descriptor` lists mesh members with what they offer and what the caller holds, and `environment_get_info` carries that as text so the hardware table stays one TOON table. Legacy conversion writes the roster row in the same sqlite transaction as the grants, controller move, and credential revoke, then publishes the file. A crash before the commit writes nothing. A crash before the file publish is repaired by the next roster read. Devices stories cover create, join, offer, confirm, error, expired code, and the deferred, stopped, and retry-required file states, in light and dark, on the desktop screen and on the phone screen. The desktop settings Devices tab and the phone settings section mount those screens, including dictation, only while the experimental setting is on. The default stays off.
+- Production LAN and relay phone links pass a mesh acceptor into `PhoneHandshake`. A version-2 hello is admitted only while that acceptor is enabled; the relay restarts a slot on a mesh hello and still accepts the version-2 proof that follows. The phone client's `startHandshake` is version 2 when experimental mesh is on and a stored channel credential is present. Scanning or opening a `superone://mesh` pairing QR runs `startPhoneMeshJoin`. When that room returns a roster that includes this phone's signed entry, `persistPhoneMeshJoin` writes the version-2 credential and the experimental stored value. The next dial sends a version-2 hello. A roster without that signed entry stores nothing. That join run is `phone-join.log` (`mobile_exit:0`). The gating suites were re-run after that path and exited 0: roster, channel, grants, admission, cross-member (the phone dial file is 4 tests), wire baseline, and CLI. Without that record, or while the setting is off, the handshake stays version 1. There is no native X25519 or Ed25519 backend. A removal the phone cannot verify keeps the relay socket; a verified removal closes it. The node channel sends its roster only to an accepted peer whose hash differs, and the client sends its own roster on that same condition. The desktop session host routes a provider confirmation through the session permission interaction. The run is `phone-handshake.log` (`runtime_exit:0`, `relay_client_exit:0`, `desktop_exit:0`, `mobile_exit:0`), including wire-baseline, admission, and host-action. The gap retest is `skeptic-gaps.log` (`relay_client_exit:0`, `runtime_exit:0`, `mobile_exit:0`).
+- Step 13 copied the contracts that are true in the code now into the long-term docs named at the top: the mesh, grants, pass-on and routing into `remote-node-service.md` §19, the phone handshake into `mobile-remote-control.md` and the mobile transport and workspace manuals, the version-2 channel and its vectors into `relay-crypto.md`, and the peer provider and viewer rules into `session-sync-zone.md` §5.5. `RoutedPhoneRpcRouter` in those manuals is now `createPhoneRpcRouter`. Code comments that described the phone entry, pass-on and peer artifacts point at those documents. The plan and the proposal are not deleted: the experimental setting is still default off, and the three items below were not run. The comment-only change is covered by `cross-member.test.ts` and `mesh-channel.test.ts` in `step13-docs.log` (`runtime_exit:0`, `relay_client_exit:0`).
+- Not landed, and not passed: second-reader review of 11b and 11d, phone Hermes timing, and proposal §17 multi-machine acceptance. None of those runs happened. The plan and the proposal stay until they do.

@@ -19,6 +19,8 @@
     "./lease": "./src/lease/index.ts",
     "./lease/*": "./src/lease/*.ts",
     "./spawn-env": "./src/spawn-env.ts",
+    "./mesh": "./src/mesh/index.ts",
+    "./mesh/*": "./src/mesh/*.ts",
     "./crypto": "./src/crypto/index.ts",
     "./crypto/*": "./src/crypto/*.ts",
     "./settings": "./src/settings/index.ts",

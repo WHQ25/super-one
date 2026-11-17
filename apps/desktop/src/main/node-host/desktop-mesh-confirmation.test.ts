@@ -1,0 +1,133 @@
+/**
+ * A provider confirmation on the desktop session host is a permission the
+ * controller answers. The deadline stays paused and claim is refused until then.
+ */
+import { describe, expect, it, vi } from 'vitest'
+import type { AgentEvent } from '@superone/shared/agent-types'
+import { openNodeDatabase } from '@superone/runtime/db'
+import { ControlLeaseService } from '@superone/runtime/lease'
+import { EventLog, createSqliteHostActionStore } from '@superone/runtime/session'
+import type { RemoteControllerRecord } from '../db-remote-controlled-sessions'
+import { Session } from '../session/session'
+import { controlHolderOf } from '../session/session-lease'
+import type { SessionBackend } from '../session/types'
+import { DesktopSessionHost, type NodeHostSessionManager } from './desktop-session-host'
+import { FakeSessionManager, memorySessionEdits, memoryStore } from './node-host-test-fixtures'
+
+vi.mock('../logger', () => ({ default: { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() } }))
+vi.mock('../shell-path', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../shell-path')>()),
+  ensureShellPath: async () => {}, isShellPathReady: () => true,
+}))
+
+const ENV = 'env-host'
+const CLIENT = 'desktop-a'
+const SID = 's1'
+const MEMBER = 'env-b'
+const EXEC = 'exec-b'
+
+describe('desktop provider confirmation', () => {
+  it('is a session permission the controller answers after the deadline', async () => {
+    let emit: (event: AgentEvent) => void = () => {}
+    const backend = {
+      kind: 'claude',
+      start: vi.fn(async () => {}),
+      send: vi.fn(async () => {}),
+      onEvent: (listener: (event: AgentEvent) => void) => { emit = listener; return () => {} },
+      onProviderSessionId: () => () => {},
+      onPermissionModeApplied: () => () => {},
+      getPendingInteractions: () => [],
+      respondToPermission: () => false,
+    }
+    const session = new Session({
+      id: SID, projectPath: '/b/project', cwd: '/b/project',
+      providerId: 'claude', harnessId: 'claude', providerConfig: {},
+      backend: backend as unknown as SessionBackend,
+    })
+    emit({ type: 'status_change', status: 'streaming' })
+
+    const db = openNodeDatabase(':memory:')
+    const leases = new ControlLeaseService(db)
+    session.lease.bind({ environmentId: ENV, leases })
+    const projects = [{ projectId: 'p1', path: '/b/project', name: 'project' }]
+    const store = memoryStore(() => projects as never)
+    store.createRow({ sessionId: SID, projectPath: '/b/project', cwd: '/b/project' })
+    store.setController(SID, { clientSessionId: CLIENT } as RemoteControllerRecord, 'claude-base')
+    const manager = {
+      getSession: (id: string) => (id === SID ? session : null),
+      onSession: () => () => {},
+    } as unknown as NodeHostSessionManager
+    const hostActions = createSqliteHostActionStore(db)
+    const host = new DesktopSessionHost({
+      environmentId: ENV,
+      sessions: manager,
+      rows: store.all,
+      edits: memorySessionEdits(store, new FakeSessionManager()),
+      leases,
+      events: new EventLog(db, ENV),
+      hostActions,
+      projectPath: () => '/b/project',
+      controllerLabel: () => null,
+      controllerActive: () => true,
+      controlHolder: (lease) => controlHolderOf(lease, ENV),
+      mesh: {
+        sessionHostId: ENV,
+        enabled: () => true,
+        resolve: () => ({ clientSessionId: EXEC, providerDirectory: `download/${MEMBER}`, tag: MEMBER }),
+        members: () => [{ id: MEMBER, offers: ['fs.read'], grantsCaller: ['fs.read'] }],
+      },
+    })
+
+    const wait = host.requestHostAction({
+      sessionId: SID,
+      toolName: 'files_read',
+      args: { environmentId: MEMBER, path: 'notes.txt' },
+    })
+    wait.catch(() => undefined)
+    const action = hostActions.listOutstanding(EXEC)[0]
+    expect(action).toBeTruthy()
+    expect(hostActions.listOutstanding(CLIENT)).toHaveLength(0)
+
+    const raised = host.raiseHostActionConfirmation({
+      actionId: action!.actionId,
+      callerClientSessionId: EXEC,
+      question: 'Allow this device to read the file?',
+    })
+    let pending = host.get(SID)?.pendingInteraction
+    for (let i = 0; i < 20 && !pending; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 10))
+      pending = host.get(SID)?.pendingInteraction
+    }
+    expect(pending?.kind).toBe('permission')
+    expect(pending?.requestKind).toBe('mesh_confirmation')
+    expect(pending?.message).toBe('Allow this device to read the file?')
+
+    hostActions.reconcileExpired(Date.now() + 60_000)
+    expect(hostActions.get(action!.actionId)?.state).toBe('pending')
+    expect(() => host.claimHostAction({
+      actionId: action!.actionId,
+      expectedVersion: hostActions.get(action!.actionId)!.version,
+      controllerClientSessionId: EXEC,
+    })).toThrow(/confirmation pending/)
+
+    const lease = leases.acquire({ resource: { environmentId: ENV, sessionId: SID }, holderClientId: CLIENT })
+    host.respondPermission({
+      sessionId: SID,
+      interactionId: pending!.interactionId,
+      decision: 'allow',
+      client: { clientSessionId: CLIENT },
+      leaseId: lease.leaseId,
+      generation: lease.generation,
+    })
+    await expect(raised).resolves.toEqual({ approved: true })
+    expect(host.get(SID)?.pendingInteraction).toBeNull()
+
+    const claimed = host.claimHostAction({
+      actionId: action!.actionId,
+      expectedVersion: hostActions.get(action!.actionId)!.version,
+      controllerClientSessionId: EXEC,
+    })
+    expect(claimed.claimToken).toBeTruthy()
+    host.dispose()
+  })
+})

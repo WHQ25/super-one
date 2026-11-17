@@ -36,9 +36,17 @@ export function markZoneOwner(sessionId: string, owner: ZoneOwner | undefined): 
     const dir = sessionZoneDir(sessionId)
     mkdirSync(dir, { recursive: true })
     const marker = join(dir, OWNER_FILE)
-    if (owner === null && readOwnerFile(marker) !== null) return
-    writeFileSync(marker, owner ?? 'local', { mode: 0o600 })
-  } catch {
+    const existing = readOwnerFile(marker)
+    const next = owner ?? 'local'
+    if (existing === next) return
+    // `local` does not clobber a node that already claimed the directory.
+    if (existing !== null && next === 'local') return
+    if (existing !== null) {
+      throw Object.assign(new Error(`zone owner is ${existing}`), { code: 'forbidden', owner: existing })
+    }
+    writeFileSync(marker, next, { mode: 0o600 })
+  } catch (err) {
+    if ((err as { code?: string }).code === 'forbidden') throw err
     /* the marker is an optimisation for reclaim, never a precondition for writing */
   }
 }

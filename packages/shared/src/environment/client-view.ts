@@ -8,6 +8,7 @@
 
 import type { EnvironmentCapabilities } from './capabilities'
 import type { EnvironmentMachine } from './descriptor'
+import type { MeshDescriptorMember } from './mesh-tool-schema'
 import type { EndpointKind, EndpointProfile, InstallationProfile } from './known-environment'
 import type { SupervisorState } from './connection-supervisor-core'
 import type { NodeLinkPath } from './node-route'
@@ -57,6 +58,8 @@ export interface EnvironmentListItem {
    */
   nodeUpgrade?: NodeUpgradeAvailability
   updatedAt?: number
+  /** Mesh members from `environment.descriptor`, when this environment is in a mesh. */
+  meshMembers?: MeshDescriptorMember[]
 }
 
 /**

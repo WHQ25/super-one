@@ -23,12 +23,20 @@ export interface PhoneConnection {
   close(): void
 }
 
-/**
- * The actor of a phone's requests: its pairing, not a node client session.
- * Phones are this desktop's user's devices and hold every scope; leases and
- * receipts key off `phone:<deviceId>`.
- */
 export function phoneClient(link: Pick<PhoneLink, 'deviceId' | 'keyId'>): AuthenticatedClient {
+  if (link.keyId.startsWith('mesh:')) {
+    const fingerprint = link.keyId.slice('mesh:'.length)
+    return {
+      clientSessionId: `phone:${link.deviceId}`,
+      scopes: [...ADMIN_PAIRING_SCOPES],
+      devicePublicKeyFingerprint: fingerprint,
+      devicePublicKeyPem: '',
+      mesh: true,
+      meshFingerprint: fingerprint,
+      meshKind: 'phone',
+      hostActionConsumer: false,
+    }
+  }
   return {
     clientSessionId: `phone:${link.deviceId}`,
     scopes: [...ADMIN_PAIRING_SCOPES],
@@ -37,11 +45,6 @@ export function phoneClient(link: Pick<PhoneLink, 'deviceId' | 'keyId'>): Authen
   }
 }
 
-/**
- * Serve the protocol to a phone on one link from the desktop domain, through
- * the same connection handler node sockets use. The link layer authenticates
- * the pairing and checks it before each frame, so the handler does not.
- */
 export function openPhoneConnection(domain: DesktopDomain, link: PhoneLink): PhoneConnection {
   const wire = createFramedWire({ write: link.write, buffered: link.buffered })
   const client = phoneClient(link)
@@ -65,7 +68,12 @@ export function openPhoneConnection(domain: DesktopDomain, link: PhoneLink): Pho
     control: domain.leases,
     holdsControl: lease => lease.delegate === client.clientSessionId,
     routeRpc: routed?.dispatch,
-    isRevoked: () => false,
+    isRevoked: () => {
+      if (!client.mesh || !client.meshFingerprint) return false
+      if (!domain.experimentalMeshEnabled()) return true
+      const hold = domain.auth.meshSessionHold(client.meshFingerprint)
+      return hold?.suspended === true || hold?.paused === true
+    },
     close: link.close,
   })
   return {

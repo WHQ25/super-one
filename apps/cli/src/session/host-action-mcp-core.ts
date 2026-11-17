@@ -37,6 +37,8 @@ import { HOST_ACTION_BOT_NOTIFY_DESCRIPTORS } from '@superone/shared/environment
 import type { HostActionSuperoneToolDescriptor } from '@superone/shared/environment/host-action-superone-descriptors'
 import { WIDGET_SAVE_DESCRIPTOR } from '@superone/shared/environment/host-action-widget-descriptors'
 import type { SessionBotOwner } from '@superone/runtime/session'
+import { executeSessionHostTool } from '@superone/runtime/mesh'
+import { advertisedHostTools } from '@superone/runtime/mesh/target'
 import { jsonSchemaToZodShape } from './json-schema-to-zod'
 
 /** Public MCP server name harnesses attach as. */
@@ -75,9 +77,13 @@ export interface NodeTerminalToolHandlers {
   call(sessionId: string, toolName: string, args: unknown, signal?: AbortSignal): Promise<HostActionToolReply>
 }
 
+export interface MeshToolAdvertisement {
+  hostOffers: readonly string[]
+  members: readonly { id: string; offers: readonly string[]; grantsHost: boolean }[]
+}
+
 export interface CreateHostActionMcpServerOptions {
   memory?: InteractionMemoryStore
-  /** OKF actor for notes this session writes; resolved per call so a model switch is reflected. */
   resolveActor?: (sessionId: string) => string | undefined
   /** Project directory this session is scoped to; isolates project-scoped memories. */
   resolveProjectPath?: (sessionId: string) => string | undefined
@@ -103,12 +109,18 @@ export interface CreateHostActionMcpServerOptions {
   resolveBotOwner?: (sessionId: string) => SessionBotOwner | null | undefined
   /** The harness running a session, read per call; decides whether `widget_show` replies are shortened. */
   resolveHarnessId?: (sessionId: string) => string | undefined
+  mesh?: () => MeshToolAdvertisement | undefined
+  nodeHome?: string
+  useLocalHostTools?: (sessionId: string) => boolean
 }
 
 export interface RegisterHostActionToolsOptions {
   resolveHarnessId?: (sessionId: string) => string | undefined
   memory?: InteractionMemoryStore
   resolveProjectPath?: (sessionId: string) => string | undefined
+  mesh?: MeshToolAdvertisement
+  nodeHome?: string
+  useLocalHostTools?: (sessionId: string) => boolean
 }
 
 function toolResultJson(value: unknown, isError = false) {
@@ -145,6 +157,9 @@ export function createHostActionMcpServer(
     resolveHarnessId: opts?.resolveHarnessId,
     memory,
     resolveProjectPath: opts?.resolveProjectPath,
+    mesh: opts?.mesh?.(),
+    nodeHome: opts?.nodeHome,
+    useLocalHostTools: opts?.useLocalHostTools,
   })
   const memoryFor = () => {
     const actor = opts?.resolveActor?.(superoneSessionId)
@@ -197,7 +212,7 @@ export function registerHostActionTools(
   requestHostAction: HostActionRequestFn,
   opts?: RegisterHostActionToolsOptions,
 ): void {
-  for (const tool of listHostActionSuperoneTools()) {
+  for (const tool of advertisedHostTools(listHostActionSuperoneTools(), opts?.mesh)) {
     // Defensive: catalog already excludes node-local tools.
     if (isNodeLocalSuperoneTool(tool.name)) continue
     const inputSchema = jsonSchemaToZodShape(tool.inputSchema)
@@ -209,14 +224,28 @@ export function registerHostActionTools(
         ...(tool._meta ? { _meta: tool._meta } : {}),
       },
       async (args, extra) => {
+        const argsRecord = args && typeof args === 'object' && !Array.isArray(args) ? args as Record<string, unknown> : {}
+        if (
+          opts?.nodeHome &&
+          opts.useLocalHostTools?.(superoneSessionId) === true &&
+          !argsRecord.environmentId &&
+          (tool.name === 'read_manual' || tool.name === 'config_read')
+        ) {
+          const local = await executeSessionHostTool({
+            nodeHome: opts.nodeHome,
+            tool: tool.name,
+            args: argsRecord,
+          })
+          if (!local.hostAction) {
+            return local.ok ? toolResultJson(local.result) : toolResultJson({ error: local.error, code: local.code }, true)
+          }
+        }
         const terminal = await requestHostAction({
           sessionId: superoneSessionId,
           toolName: tool.name,
           toolGroup: tool.toolGroup,
           args: args ?? {},
           replayPolicy: tool.replayPolicy,
-          // Delete confirmation waits on the user. The default 2 minute action
-          // deadline would cancel the card before that window closes.
           ...(tool.name === 'session_cleanup' ? { deadlineMs: SESSION_CLEANUP_HOST_ACTION_DEADLINE_MS } : {}),
           signal: extra?.signal,
         })

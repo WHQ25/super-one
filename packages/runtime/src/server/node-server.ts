@@ -10,14 +10,18 @@ import type {
 import {
   acceptClientHello,
   SecureChannelError,
+  type SecureChannel,
 } from '@superone/relay-client/secure-channel'
+import { ALL_AUTH_SCOPES } from '@superone/shared/environment'
+import { acceptMeshClientHello, type MeshClientDecision, type MeshReadyStatus } from '@superone/relay-client/mesh-channel'
+import type { MeshChannelAccept } from '../mesh/channel-accept'
 import type { NodeIdentity } from './identity'
 import { MAX_NODE_FRAME_BYTES, type NodeSocket } from './node-socket'
 import type { RpcContext } from './rpc-context'
 import { createConnectionWire, type ConnectionWire } from './connection-wire'
 import { createConnectionRpc, type ConnectionRpc, type LoopbackTunnelPolicy, type NodeRpcDispatch, type NodeRpcRequestContext } from './connection-rpc'
 import { hasAllScopes, OPERATION_SCOPES } from '@superone/shared/environment/auth'
-import type { ConnectionRoute } from '../stream/delivery-policy'
+import { type ClientSurface, type ConnectionRoute } from '../stream/delivery-policy'
 
 export type { NodeRpcDispatch, NodeRpcRequestContext } from './connection-rpc'
 
@@ -76,6 +80,10 @@ export interface NodeAuthPort {
   isRevoked(clientSessionId: string): boolean
   peekWsTicket(ticket: string): AuthenticatedClient & { ticketId: string }
   consumeWsTicket(ticket: string): AuthenticatedClient
+  resolveMeshAuthenticatedClient?(
+    fingerprint: string,
+    fallback?: { publicKeyPem?: string; kind?: string },
+  ): AuthenticatedClient | null
   exchangePairingToken(input: {
     pairingToken: string
     devicePublicKeyPem: string
@@ -110,10 +118,7 @@ export interface NodeServerOptions<C extends NodeRpcRequestContext = RpcContext>
    * frames on `/ws`; plain HTTP auth endpoints and ticketed upgrades are refused.
    */
   secureChannel?: NodeSecureChannelOptions
-  /**
-   * Accept a TCP connection only when this returns true for its peer address.
-   * Checked on `connection`, before any HTTP parsing or auth work.
-   */
+  meshChannel?: MeshChannelAccept
   allowRemoteAddress?: (address: string | undefined) => boolean
   /**
    * Whether clients may tunnel to this host's loopback ports. Still requires
@@ -125,7 +130,42 @@ export interface NodeServerOptions<C extends NodeRpcRequestContext = RpcContext>
 export interface NodeSecureChannelOptions {
   /** Pairing secret (hex) for a channel key id, or null when unknown. */
   resolveSecret(keyId: string): string | null
+  /** Version-2 mesh handshake. Absent, or `enabled()` false, refuses a mesh hello. */
+  mesh?: MeshChannelAccept
 }
+
+/** Phone entries are the phone surface. Every other kind stays on the desktop surface. */
+export function rpcSurface(client: AuthenticatedClient, kindOf?: (clientSessionId: string) => string | null): ClientSurface {
+  return surfaceForEntryKind(client.meshKind ?? kindOf?.(client.clientSessionId))
+}
+
+function surfaceForEntryKind(kind: string | null | undefined): ClientSurface {
+  return kind === 'phone' ? 'phone' : 'desktop'
+}
+
+function pairingKeyId(msg: unknown): string | null {
+  if (!msg || typeof msg !== 'object') return null
+  const keyId = (msg as { keyId?: unknown }).keyId
+  return typeof keyId === 'string' ? keyId : null
+}
+
+function takeClientRoster(payload: unknown, channelOpts: NodeSecureChannelOptions): boolean {
+  if (!payload || typeof payload !== 'object') return false
+  const frame = payload as { type?: unknown; roster?: unknown }
+  if (frame.type !== 'mesh_roster' || !Array.isArray(frame.roster)) return false
+  channelOpts.mesh?.onClientRoster?.(frame.roster)
+  return true
+}
+
+function isMeshHello(msg: unknown): boolean {
+  if (!msg || typeof msg !== 'object') return false
+  const hello = msg as { v?: unknown; meshId?: unknown; type?: unknown }
+  return hello.v === 2 && typeof hello.meshId === 'string' && hello.type === undefined
+}
+
+type PendingHandshake =
+  | { v: 1; finish(proof: unknown): SecureChannel }
+  | { v: 2; finish(proof: unknown): { channel: SecureChannel; readyFrame: Uint8Array; decision: MeshClientDecision } }
 
 /** Handshake plus attach must finish within this window. */
 const CHANNEL_SETUP_TIMEOUT_MS = 30_000
@@ -276,6 +316,13 @@ export async function startNodeServer<C extends NodeRpcRequestContext = RpcConte
       (req.headers['x-superone-ws-sig'] as string | undefined) || url.searchParams.get('sig')
 
     if (!ticket) {
+      if (opts.meshChannel?.enabled()) {
+        wss.handleUpgrade(req, socket, head, (ws) => {
+          socketPeers.set(ws, req.socket.remoteAddress ?? null)
+          serveSecureChannel(ws, { resolveSecret: () => null, mesh: opts.meshChannel }, 'lan')
+        })
+        return
+      }
       socket.write('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n')
       socket.destroy()
       return
@@ -307,9 +354,11 @@ export async function startNodeServer<C extends NodeRpcRequestContext = RpcConte
    * served; after it, the same RPC handler as a ticketed plain socket.
    */
   const serveSecureChannel = (ws: NodeSocket, channelOpts: NodeSecureChannelOptions, route: ConnectionRoute): void => {
-    let accept: ReturnType<typeof acceptClientHello> | null = null
+    let accept: PendingHandshake | null = null
     let wire: ConnectionWire | null = null
     let rpc: ConnectionRpc | null = null
+    let meshUnadmitted: MeshReadyStatus | null = null
+    let rosterTaken = false
     const send = (msg: unknown) => wire?.reply(msg)
     const setupTimer = setTimeout(() => ws.close(4408, 'channel_setup_timeout'), CHANNEL_SETUP_TIMEOUT_MS)
     setupTimer.unref?.()
@@ -328,19 +377,76 @@ export async function startNodeServer<C extends NodeRpcRequestContext = RpcConte
           }
           const msg = JSON.parse(bytes.toString('utf8')) as unknown
           if (!accept) {
-            accept = acceptClientHello(msg, (keyId) => channelOpts.resolveSecret(keyId))
-            ws.send(JSON.stringify(accept.challenge))
+            if (isMeshHello(msg)) {
+              if (!channelOpts.mesh?.enabled()) {
+                throw new SecureChannelError('channel_protocol', 'mesh channel is off')
+              }
+              const expectedTo = channelOpts.mesh.expectedTo?.()
+              const expectedMeshId = channelOpts.mesh.expectedMeshId?.()
+              const mesh = acceptMeshClientHello({
+                hello: msg,
+                serverPrivateKey: channelOpts.mesh.serverPrivateKey(),
+                ...(expectedTo ? { expectedTo } : {}),
+                ...(expectedMeshId ? { expectedMeshId } : {}),
+                seenNonce: (nonce) => channelOpts.mesh?.seenNonce(nonce) === true,
+                decide: (proof) => channelOpts.mesh!.decide(proof),
+              })
+              accept = { v: 2, finish: mesh.finish }
+              ws.send(JSON.stringify(mesh.challenge))
+              return
+            }
+            const keyId = pairingKeyId(msg)
+            if (keyId && channelOpts.mesh?.refuseLegacyKey?.(keyId)) {
+              throw new SecureChannelError('channel_auth_failed', 'pairing secret refused')
+            }
+            const pairing = acceptClientHello(msg, (keyIdOf) => channelOpts.resolveSecret(keyIdOf))
+            accept = { v: 1, finish: pairing.finish }
+            ws.send(JSON.stringify(pairing.challenge))
+            return
+          }
+          if (accept.v === 2) {
+            const result = accept.finish(msg)
+            wire = createConnectionWire(ws, result.channel)
+            if (result.decision.status === 'ok' && result.decision.fingerprint) {
+              channelOpts.mesh?.onAccepted?.(result.decision)
+              const resolved = opts.auth.resolveMeshAuthenticatedClient?.(result.decision.fingerprint)
+              const client: AuthenticatedClient = resolved ?? {
+                clientSessionId: `mesh:${result.decision.fingerprint}`,
+                scopes: [...ALL_AUTH_SCOPES],
+                devicePublicKeyFingerprint: result.decision.fingerprint,
+                devicePublicKeyPem: '',
+                mesh: true,
+                meshFingerprint: result.decision.fingerprint,
+              }
+              clearTimeout(setupTimer)
+              activeSockets.set(ws, client)
+              opts.onClientConnected?.(client.clientSessionId)
+              rpc = createRpcHandler(wire, (code, reason) => ws.close(code, reason), client, route)
+            } else {
+              meshUnadmitted = result.decision.status
+            }
+            ws.send(result.readyFrame)
             return
           }
           wire = createConnectionWire(ws, accept.finish(msg))
-          // inlineAuth: this socket accepts auth frames before attach. Older
-          // clients ignore the field and keep opening a socket per exchange.
           send({ type: 'channel_ready', inlineAuth: true })
           return
         }
         if (!isBinary) throw new SecureChannelError('channel_protocol', 'expected a sealed binary frame')
         const payload = wire.read(bytes, isBinary)
         if (payload === undefined) return
+        if (meshUnadmitted !== null) {
+          if (!rosterTaken && (meshUnadmitted === 'unknown_member' || meshUnadmitted === 'suspended' || meshUnadmitted === 'paused') && takeClientRoster(payload, channelOpts)) {
+            rosterTaken = true
+            return
+          }
+          ws.close(4401, 'unauthorized')
+          return
+        }
+        if (!rosterTaken && takeClientRoster(payload, channelOpts)) {
+          rosterTaken = true
+          return
+        }
         if (rpc) {
           void rpc(() => payload)
           return
@@ -426,7 +532,10 @@ export async function startNodeServer<C extends NodeRpcRequestContext = RpcConte
       client,
       wire,
       route,
-      surface: 'desktop',
+      surface: rpcSurface(client, (clientSessionId) => {
+        const auth = opts.auth as { meshKind?: (id: string) => string | null }
+        return auth.meshKind?.(clientSessionId) ?? null
+      }),
       context: opts.createRpcContext(client),
       dispatch: opts.dispatchRpc,
       control: opts.control,
@@ -468,9 +577,10 @@ export async function startNodeServer<C extends NodeRpcRequestContext = RpcConte
       }))
     },
     acceptChannelSocket(socket) {
-      if (!opts.secureChannel) throw new Error('acceptChannelSocket requires secureChannel')
+      const channel = opts.secureChannel ?? (opts.meshChannel ? { resolveSecret: () => null, mesh: opts.meshChannel } : null)
+      if (!channel) throw new Error('acceptChannelSocket requires secureChannel')
       socketPeers.set(socket, null)
-      serveSecureChannel(socket, opts.secureChannel, 'relay')
+      serveSecureChannel(socket, channel, 'relay')
     },
     async close() {
       for (const ws of activeSockets.keys()) ws.close()

@@ -1,6 +1,9 @@
+import { join } from 'node:path'
 import type { HarnessId } from '@superone/shared/agent-types'
 import type { RpcContext, RpcExtensionDispatch, RpcResult } from '@superone/runtime/server'
 import { mapThrown, requireScopes } from '@superone/runtime/server/rpc-helpers'
+import { meshFilePathRefused, meshHarnessFilterActive, meshSessionVisible } from '@superone/runtime/server/mesh-visibility'
+import { baseSessionProviderId } from '@superone/shared/session-provider-definitions'
 import type { AgentService } from '../agent/agent-service'
 import { createPhoneSessionMethods, type PhoneSessionMethodHost } from './phone-session-methods'
 import { createPhoneVoiceMethods, type PhoneVoiceHost } from './phone-voice-methods'
@@ -73,6 +76,30 @@ function fileInput(p: Record<string, unknown>) {
   return { path: text(p, 'path'), root: optionalText(p, 'root'), sessionId: optionalText(p, 'sessionId') }
 }
 
+function assertMeshFileAllowed(ctx: RpcContext, targetPath: string | undefined): void {
+  if (!targetPath || ctx.client.mesh !== true || !ctx.mesh?.nodeHome) return
+  if (meshFilePathRefused(targetPath, ctx.mesh.nodeHome)) {
+    throw Object.assign(new Error('node home is not accessible'), { code: 'forbidden' })
+  }
+}
+
+function rowHarnessId(ctx: RpcContext, row: { sessionId: string; provider?: string | null }): string | null | undefined {
+  return ctx.sessions?.get(row.sessionId)?.harnessId
+    ?? (typeof row.provider === 'string' && row.provider ? baseSessionProviderId(row.provider) : undefined)
+}
+
+function filterSessionListResult<T extends { sessions?: Array<{ sessionId: string; provider?: string | null }>; totalCount?: number }>(
+  ctx: RpcContext,
+  page: T,
+): T {
+  if (!page.sessions || !meshHarnessFilterActive(ctx.client)) return page
+  const sessions = page.sessions.filter((row) => meshSessionVisible(ctx.client, rowHarnessId(ctx, row)))
+  const dropped = page.sessions.length - sessions.length
+  return typeof page.totalCount === 'number'
+    ? { ...page, sessions, totalCount: Math.max(0, page.totalCount - dropped) }
+    : { ...page, sessions }
+}
+
 function createHandlers(host: PhoneMethodHost): Record<string, Handler> {
   return {
     'mcpApps.request': async (p, ctx) => {
@@ -127,15 +154,24 @@ function createHandlers(host: PhoneMethodHost): Record<string, Handler> {
       const { listMcpAppToolsForSend } = await import('../mcp-apps/app-tools-ipc')
       return { views: listMcpAppToolsForSend(path, sessionId) }
     },
-    // Session reads beyond the shared session family.
     'session.attachment': (p, ctx) => {
       const sessionId = text(p, 'sessionId')
       sessionProjectPath(ctx, sessionId)
+      if (!meshSessionVisible(ctx.client, ctx.sessions?.get(sessionId)?.harnessId)) {
+        throw Object.assign(new Error('session not found'), { code: 'not_found' })
+      }
       const attachment = host.agent.remoteAttachment(sessionId, text(p, 'messageId'), { attachmentId: optionalText(p, 'attachmentId'), name: optionalText(p, 'name') ?? '' })
       if (!attachment?.base64) throw Object.assign(new Error('That attachment is no longer available'), { code: 'not_found' })
       return { attachment }
     },
-    'session.activity': () => ({ sessions: host.agent.remoteSessionActivity() }),
+    'session.activity': (_p, ctx) => {
+      const sessions = host.agent.remoteSessionActivity()
+      if (!meshHarnessFilterActive(ctx.client)) return { sessions }
+      return {
+        sessions: sessions.filter((row) =>
+          meshSessionVisible(ctx.client, rowHarnessId(ctx, row as { sessionId: string; provider?: string | null }))),
+      }
+    },
     'session.linkMetadata': async (p) => {
       const { readPhoneSessionLinkMetadata } = await import('./session-link-commands')
       return readPhoneSessionLinkMetadata(p.refs)
@@ -150,40 +186,43 @@ function createHandlers(host: PhoneMethodHost): Record<string, Handler> {
     },
     'environment.mentionTargets': async () => ({ targets: host.mentionTargets ? await host.mentionTargets() : [] }),
 
-    // Session list pages as the phone's sidebar shows them.
     'sessionList.page': async (p, ctx) => {
       const { readRemoteSessionList, sessionListPageNumber } = await import('./session-lists')
       const limit = sessionListPageNumber(p.limit, 'limit')
       const offset = sessionListPageNumber(p.offset, 'offset')
-      return readRemoteSessionList({ kind: 'page', projectPath: projectPath(ctx, text(p, 'projectId')), limit, offset }, host.sessions)
+      return filterSessionListResult(ctx, readRemoteSessionList({ kind: 'page', projectPath: projectPath(ctx, text(p, 'projectId')), limit, offset }, host.sessions))
     },
-    'sessionList.pinned': async () => {
+    'sessionList.pinned': async (_p, ctx) => {
       const { readRemoteSessionList } = await import('./session-lists')
-      return readRemoteSessionList({ kind: 'pinned' })
+      return filterSessionListResult(ctx, readRemoteSessionList({ kind: 'pinned' }))
     },
     'sessionList.settled': async (p, ctx) => {
       const { readRemoteSessionList, sessionListPageNumber } = await import('./session-lists')
-      return readRemoteSessionList({
+      return filterSessionListResult(ctx, readRemoteSessionList({
         kind: 'settled',
         projectPath: projectPath(ctx, text(p, 'projectId')),
         limit: sessionListPageNumber(p.limit, 'limit'),
         offset: sessionListPageNumber(p.offset, 'offset'),
-      }, host.sessions)
+      }, host.sessions))
     },
-    'sessionList.search': async (p) => {
+    'sessionList.search': async (p, ctx) => {
       const projectPaths = parseSessionSearchProjectPaths(p.projectPaths)
       if (projectPaths === null) throw new InvalidArgument('projectPaths must be a short list of paths')
       const { readRemoteSessionList, sessionListPageNumber } = await import('./session-lists')
-      return readRemoteSessionList({
+      return filterSessionListResult(ctx, readRemoteSessionList({
         kind: 'search',
         query: phoneMethodOptionalText(p, 'query'),
         limit: sessionListPageNumber(p.limit, 'limit'),
         projectPaths,
-      })
+      }))
     },
-    'sessionList.find': async (p) => {
+    'sessionList.find': async (p, ctx) => {
       const { readRemoteSessionList } = await import('./session-lists')
-      return readRemoteSessionList({ kind: 'find', sessionId: text(p, 'sessionId') })
+      const found = readRemoteSessionList({ kind: 'find', sessionId: text(p, 'sessionId') })
+      if (found.session && !meshSessionVisible(ctx.client, rowHarnessId(ctx, found.session))) {
+        return { session: null }
+      }
+      return found
     },
 
     // Composer catalogs.
@@ -285,37 +324,55 @@ function createHandlers(host: PhoneMethodHost): Record<string, Handler> {
       return { template: { id: saved.id, scope: saved.scope, version: saved.version } }
     },
 
-    // Host files: inline when small, otherwise a transfer URL for the phone's link.
-    'files.read': (p, ctx) => host.agent.remoteReadFile({
-      ...fileInput(p),
-      ...(typeof p.maxBytes === 'number' ? { maxBytes: p.maxBytes } : {}),
-      ...(p.statOnly === true ? { statOnly: true } : {}),
-      ...(p.preferInline === true ? { preferInline: true } : {}),
-    }, { deviceId: deviceOf(ctx), transport: transportOf(ctx) }),
-    'files.listDir': (p) => host.agent.remoteListDirectory(typeof p.path === 'string' ? p.path : '', {
-      showHidden: p.showHidden === true,
-      ignoreMode: p.ignoreMode === 'excluded-dirs' || p.ignoreMode === 'gitignore' ? p.ignoreMode : 'none',
-    }),
-    'files.mkdir': async (p) => {
-      await host.agent.remoteCreateDirectory(text(p, 'path'), text(p, 'name'))
+    'files.read': (p, ctx) => {
+      const input = fileInput(p)
+      if (!input.sessionId) assertMeshFileAllowed(ctx, input.root ? join(input.root, input.path) : input.path)
+      return host.agent.remoteReadFile({
+        ...input,
+        ...(typeof p.maxBytes === 'number' ? { maxBytes: p.maxBytes } : {}),
+        ...(p.statOnly === true ? { statOnly: true } : {}),
+        ...(p.preferInline === true ? { preferInline: true } : {}),
+      }, { deviceId: deviceOf(ctx), transport: transportOf(ctx) })
+    },
+    'files.listDir': (p, ctx) => {
+      const dirPath = typeof p.path === 'string' ? p.path : ''
+      assertMeshFileAllowed(ctx, dirPath)
+      return host.agent.remoteListDirectory(dirPath, {
+        showHidden: p.showHidden === true,
+        ignoreMode: p.ignoreMode === 'excluded-dirs' || p.ignoreMode === 'gitignore' ? p.ignoreMode : 'none',
+      })
+    },
+    'files.mkdir': async (p, ctx) => {
+      const parent = text(p, 'path')
+      const name = text(p, 'name')
+      assertMeshFileAllowed(ctx, join(parent, name))
+      await host.agent.remoteCreateDirectory(parent, name)
       return { ok: true }
     },
-    'files.videoPoster': (p) => host.agent.remoteVideoPoster(fileInput(p)),
+    'files.videoPoster': (p, ctx) => {
+      const input = fileInput(p)
+      if (!input.sessionId) assertMeshFileAllowed(ctx, input.root ? join(input.root, input.path) : input.path)
+      return host.agent.remoteVideoPoster(input)
+    },
     'files.search': async (p, ctx) => {
       const { searchFiles } = await import('../agent/fuzzy-file-search')
       return { results: searchFiles([projectPath(ctx, text(p, 'projectId'))], text(p, 'query'), typeof p.limit === 'number' ? p.limit : 30) }
     },
-    'files.upload': (p, ctx) => host.agent.remoteUpload({
-      uploadId: text(p, 'uploadId'),
-      sessionId: optionalText(p, 'sessionId'),
-      targetDir: optionalText(p, 'targetDir') ?? '',
-      ...(p.inputRequest && typeof p.inputRequest === 'object' ? { inputRequest: p.inputRequest as never } : {}),
-      name: text(p, 'name'),
-      mimeType: optionalText(p, 'mimeType') ?? 'application/octet-stream',
-      size: typeof p.size === 'number' ? p.size : 0,
-      inlineBase64: optionalText(p, 'inlineBase64'),
-      transport: transportOf(ctx),
-    }),
+    'files.upload': (p, ctx) => {
+      const targetDir = optionalText(p, 'targetDir') ?? ''
+      if (targetDir) assertMeshFileAllowed(ctx, targetDir)
+      return host.agent.remoteUpload({
+        uploadId: text(p, 'uploadId'),
+        sessionId: optionalText(p, 'sessionId'),
+        targetDir,
+        ...(p.inputRequest && typeof p.inputRequest === 'object' ? { inputRequest: p.inputRequest as never } : {}),
+        name: text(p, 'name'),
+        mimeType: optionalText(p, 'mimeType') ?? 'application/octet-stream',
+        size: typeof p.size === 'number' ? p.size : 0,
+        inlineBase64: optionalText(p, 'inlineBase64'),
+        transport: transportOf(ctx),
+      })
+    },
     'files.uploadComplete': (p) => host.agent.remoteUploadComplete(text(p, 'uploadId')),
 
     // Client-scoped: about the phone itself, served by its paired desktop only.

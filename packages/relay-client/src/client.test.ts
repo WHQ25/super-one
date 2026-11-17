@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { RelayClient, type SocketLike } from './client'
+import { ed25519Key } from './crypto-backend'
 import { LINK_CHANNEL_FRAME, sealLinkFrame } from './phone-link'
+import { acceptMeshClientHello } from './mesh-channel'
 import { encodePlainMessage } from '@superone/shared/environment/wire'
 import { issueChannelCredential } from './secure-channel'
-import { TEST_LINK, TEST_ROOT_SECRET, NATIVE_TEST_HOST, completeHandshake, completeNativeHandshake } from './test-host-link'
+import { TEST_LINK, TEST_ROOT_SECRET, NATIVE_TEST_HOST, TestHost, completeHandshake, completeNativeHandshake } from './test-host-link'
 
 const RELAY = { relayUrl: 'wss://relay.example', link: TEST_LINK, deviceId: 'dev-1' }
 class MockSocket implements SocketLike {
@@ -144,6 +146,91 @@ describe('native RelayClient socket adapter', () => {
     expect(() => completeHandshake(socket, { credential: { ...wrong, keyId: TEST_LINK.credential.keyId }, roomId: TEST_LINK.roomId })).toThrow('no channel proof sent')
     expect(onStatus.mock.calls.map(([status]) => status)).toEqual([true, false])
   })
+  it('opens channel_ready before the link handshake when a mesh credential is set', async () => {
+    const serverKey = ed25519Key().keygen()
+    const clientKey = ed25519Key().keygen()
+    const { client, sockets } = fixture()
+    client.useMeshChannel({
+      v: 2,
+      meshId: 'mesh-1',
+      to: 'desk',
+      serverPublicKey: serverKey.publicKey,
+      clientPrivateKey: clientKey.secretKey,
+      chain: [],
+    })
+    await client.connectRelay(RELAY)
+    const socket = sockets[0]!
+    const hello = JSON.parse(socket.sent[0]!) as { msg: { v?: number; type?: string; nonce: string; meshId?: string } }
+    expect(hello.msg.v).toBe(2)
+    expect(hello.msg.meshId).toBe('mesh-1')
+    expect(hello.msg.type).toBeUndefined()
+    const accepted = acceptMeshClientHello({
+      hello: hello.msg,
+      serverPrivateKey: serverKey.secretKey,
+      decide: () => ({ status: 'ok', fingerprint: 'member-fp' }),
+    })
+    socket.emit({ type: LINK_CHANNEL_FRAME, msg: accepted.challenge, hello: hello.msg.nonce })
+    const proof = JSON.parse(socket.sent.at(-1)!) as { msg: { v?: number } }
+    expect(proof.msg.v).toBe(2)
+    const result = accepted.finish(proof.msg)
+    const offset = socket.sent.length
+    socket.emit({ type: LINK_CHANNEL_FRAME, data: Buffer.from(result.readyFrame).toString('hex') })
+    socket.emit({ type: LINK_CHANNEL_FRAME, data: sealLinkFrame(result.channel, { t: 'handshake', hostName: 'Desk', host: NATIVE_TEST_HOST }) })
+    const host = new TestHost(result.channel, offset)
+    let request: Record<string, unknown> | undefined
+    await vi.waitFor(() => {
+      request = host.readRpc(socket).find((message) => message.type === 'handshake')
+      expect(request).toBeTruthy()
+    })
+    host.sendRpc(socket, { type: 'handshake_ok', requestId: request!.requestId, result: { protocol: 3, databaseSchema: 1, environmentId: 'desk' } }, { plain: true })
+    await client.verifyHost()
+    expect(socket.sent.some((raw) => raw.includes('channel_hello'))).toBe(false)
+  })
+
+  async function meshRemoval(verifyRemoval: () => boolean, onStatus?: (connected: boolean) => void) {
+    const serverKey = ed25519Key().keygen()
+    const clientKey = ed25519Key().keygen()
+    const { client, sockets } = fixture({ onStatus })
+    client.useMeshChannel({
+      v: 2,
+      meshId: 'mesh-1',
+      to: 'desk',
+      serverPublicKey: serverKey.publicKey,
+      clientPrivateKey: clientKey.secretKey,
+      chain: [],
+      verifyRemoval,
+    })
+    await client.connectRelay(RELAY)
+    const socket = sockets[0]!
+    const hello = JSON.parse(socket.sent[0]!) as { msg: { nonce: string } }
+    const accepted = acceptMeshClientHello({
+      hello: hello.msg,
+      serverPrivateKey: serverKey.secretKey,
+      decide: () => ({ status: 'removed', removal: { typ: 'removal' } }),
+    })
+    socket.emit({ type: LINK_CHANNEL_FRAME, msg: accepted.challenge, hello: hello.msg.nonce })
+    const proof = JSON.parse(socket.sent.at(-1)!) as { msg: unknown }
+    const result = accepted.finish(proof.msg)
+    socket.emit({ type: LINK_CHANNEL_FRAME, data: Buffer.from(result.readyFrame).toString('hex') })
+    return { client, socket }
+  }
+
+  it('keeps the socket when a removal fails verification', async () => {
+    const onStatus = vi.fn()
+    const { client, socket } = await meshRemoval(() => false, onStatus)
+    expect(socket.closed).toBe(false)
+    expect(client.connected).toBe(true)
+    expect(onStatus.mock.calls).toEqual([[true]])
+  })
+
+  it('disconnects when a removal verifies', async () => {
+    const onStatus = vi.fn()
+    const { client, socket } = await meshRemoval(() => true, onStatus)
+    expect(socket.closed).toBe(true)
+    expect(client.connected).toBe(false)
+    expect(onStatus.mock.calls).toEqual([[true], [false]])
+  })
+
   it('probes LAN through environment.health on the native connection', async () => {
     const { client, sockets } = fixture()
     await client.connectLan('192.0.2.1', 7788, TEST_LINK)

@@ -6,6 +6,7 @@ import type { AppSettings, NodeHostController, NodeHostStatus } from '@superone/
 import { encodeNodePairingCode } from '@superone/shared/environment/node-pairing-code'
 import type { HostActionTerminalResult } from '@superone/shared/environment'
 import { assertSessionHarnessRuntimeReady } from '@superone/runtime/harness'
+import { nodeHostStaysUp } from '@superone/runtime/mesh/listener'
 import { getMachineInfo } from '@superone/runtime/machine'
 import { openNodeDatabase } from '@superone/runtime/db'
 import { runningChildSettleError } from '@superone/runtime/session'
@@ -33,6 +34,7 @@ import { createDesktopProjectsPort } from './desktop-projects-port'
 import type { NodeHostSessionManager } from './desktop-session-host'
 import { DesktopNodeHost } from './node-host-server'
 import { DesktopDomain, DESKTOP_EVENT_RETENTION_MS, type DesktopDomainDeps } from './desktop-domain'
+import { installDesktopMeshHooks } from './desktop-roster-keystore'
 import { getEnvironmentHost } from '../environment/environment-host'
 import { InProcessRpcClient } from '../environment/in-process-rpc-client'
 import { defaultDesktopNodePort, desktopNodeHostPaths } from './paths'
@@ -46,6 +48,11 @@ type PhonePorts = Pick<DesktopDomainDeps, 'terminals' | 'phoneMethods' | 'catalo
 let host: DesktopNodeHost | null = null
 /** This desktop's environment backend, open from the first settings pass until quit. */
 let domain: DesktopDomain | null = null
+
+/** The open desktop domain, or null until the first settings pass. */
+export function currentDesktopDomain(): DesktopDomain | null {
+  return domain
+}
 let hostPort: number | null = null
 let hostRelayUrl: string | null = null
 let advertiser: LanAdvertiser | null = null
@@ -56,6 +63,8 @@ let transition: Promise<unknown> = Promise.resolve()
 let setHostEnabled: ((enabled: boolean) => Promise<void>) | null = null
 /** Whether a controller QR is open here, which keeps the host up. */
 let holdOpen: () => boolean = () => false
+/** A mesh member that offers a capability keeps the listener up with no controller. */
+let offersCapability: () => boolean = () => false
 const changeListeners = new Set<() => void>()
 let reconcileTimer: ReturnType<typeof setTimeout> | null = null
 /** Allow Control (the phone link's switch) also gates every controller here. */
@@ -144,6 +153,7 @@ export function applyNodeHostSettings(
 /** This desktop's environment backend, opened once; every connection is served from it. */
 export function openDesktopDomain(sessions: NodeHostSessionManager, phonePorts: PhonePorts = {}): DesktopDomain {
   if (domain) return domain
+  installDesktopMeshHooks()
   domain = DesktopDomain.open({
     ...phonePorts,
     drafts: localDraftStore(),
@@ -320,9 +330,12 @@ export function stopNodeHost(): Promise<void> {
 export function configureNodeHostLifecycle(opts: {
   setEnabled: (enabled: boolean) => Promise<void>
   pairingOpen: () => boolean
+  /** True while this desktop or node member offers a mesh capability. */
+  offersCapability?: () => boolean
 }): void {
   setHostEnabled = opts.setEnabled
   holdOpen = opts.pairingOpen
+  offersCapability = opts.offersCapability ?? (() => false)
 }
 
 /** Follow Allow Control: off turns every controller away; each keeps its own switch. */
@@ -356,7 +369,12 @@ export async function ensureNodeHost(): Promise<void> {
 export async function reconcileNodeHost(): Promise<void> {
   await transition
   if (!host || !setHostEnabled) return
-  if (holdOpen() || host.controllers().length > 0 || host.hasLivePairingToken()) return
+  if (nodeHostStaysUp({
+    holdOpen: holdOpen(),
+    controllerCount: host.controllers().length,
+    livePairingToken: host.hasLivePairingToken(),
+    inMeshOffering: offersCapability(),
+  })) return
   log.info('[node-host] no controllers left; stopping')
   await setHostEnabled(false)
 }

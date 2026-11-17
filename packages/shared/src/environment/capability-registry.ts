@@ -1,0 +1,498 @@
+import type { AuthScope } from './auth'
+import { normalizeSessionHarnessId } from './harness-installation'
+import { MOD_UI_MUTATING_OPS } from '../mod-ui'
+import {
+  CAPABILITY_BY_ID,
+  CAPABILITY_IDS,
+  CAPABILITY_LEGACY_SCOPES,
+  type CapabilityId,
+  type HostProbes,
+  type MethodAuth,
+  type MethodAuthorization,
+  type OfferedCapability,
+  type ScopeMode,
+} from './capability-catalog'
+import { defaultHostProbes, deriveOfferedWithCases } from './capability-offered'
+
+export * from './capability-catalog'
+export { defaultHostProbes }
+
+const SESSION_FILTER = new Set([
+  'session.list', 'session.listPinned', 'session.listSettled', 'session.searchTitle',
+  'session.events', 'session.snapshot', 'session.activity', 'session.linkMetadata', 'session.linkResolve',
+  'sessionList.page', 'sessionList.pinned', 'sessionList.settled', 'sessionList.search',
+  'sessionList.find', 'sessionList.scheduledSends',
+])
+
+const SESSION_UNAVAILABLE = new Set([
+  'session.cleanup', 'sessionList.deleteOlderThan',
+  'draft.list', 'draft.upsert', 'draft.open', 'draft.close', 'draft.delete',
+  'collaboration.listProfiles',
+])
+
+const SESSION_READ = new Set([
+  'session.get', 'session.list', 'session.listPinned', 'session.listSettled', 'session.searchTitle',
+  'session.events', 'session.messages.list', 'session.load', 'session.transcriptWindow',
+  'session.transcriptFold', 'session.historyIndex', 'session.subscribeDetail', 'session.snapshot',
+  'session.archive', 'session.linkMetadata', 'session.linkResolve', 'session.activity', 'session.voiceStatus', 'session.getGoal',
+  'session.suggestedTaskLaunchOptions', 'composer.await',
+  'session.scheduledSend.get', 'session.previewRewind', 'session.contextUsage', 'session.mcpStatus',
+  'session.inbox.list', 'session.connection.reconnect',
+  'sessionList.scheduledSends', 'sessionList.page', 'sessionList.pinned', 'sessionList.settled',
+  'sessionList.search', 'sessionList.find',
+  'draft.list', 'collaboration.listProfiles',
+])
+
+const BINDING_METHODS = new Set([
+  'session.hostActionsPoll', 'session.claimHostAction', 'session.renewHostActionClaim', 'session.respondHostAction',
+  'invocation.raiseInteraction',
+])
+
+const EITHER_METHODS = new Set([
+  'artifact.stat', 'artifact.get', 'artifact.list', 'artifact.put', 'session.notifyArtifactCompleted',
+])
+
+const GIT_WRITE = new Set([
+  'git.switchBranch', 'git.createBranch', 'git.worktreeActivate', 'git.worktreeAssignBranch',
+  'git.worktreeHandoff', 'git.fetch', 'git.init',
+])
+
+const WORKSPACE_WRITE = new Set([
+  'workspace.writeFile', 'workspace.rename', 'workspace.move', 'workspace.delete', 'workspace.mkdir',
+])
+
+const RESOURCE_READ = /^(skills|plugins|mcp|agents|hooks)\.(list|get|read|readFile|readMarketplace|readMarketplaceFile|listMarketplace)$/
+
+const CODEX_READ = new Set([
+  'codex.listAccounts', 'codex.getAuthStatus', 'codex.getAccountStatus', 'codex.getRateLimits',
+  'codex.getAccountUsage', 'codex.getServerDiagnostics', 'codex.getConfigRequirements',
+  'codex.detectExternalAgent',
+])
+
+const PROVIDER_READ = new Set([
+  'provider.listCredentials', 'provider.listBindings', 'provider.listCustomPlatforms',
+  'provider.listModels',
+  'sessionProviders.list', 'sessionProviders.get', 'sessionProviders.getBase',
+])
+
+const TOPIC_CASES = ['session', 'sessionList', 'drafts', 'projects', 'terminal', 'terminalList', 'environment'] as const
+
+function rule(
+  method: string,
+  capability: CapabilityId,
+  auth: MethodAuth,
+  scopeMode: ScopeMode,
+  legacyScope: AuthScope | null,
+  when?: string,
+): MethodAuthorization {
+  const def = CAPABILITY_BY_ID.get(capability)
+  if (def && def.scopes.length > 0 && scopeMode === 'none') {
+    throw new Error(`${method} is on scoped capability ${capability} and needs a scope mode`)
+  }
+  if (def && def.scopes.length === 0 && scopeMode !== 'none') {
+    throw new Error(`${method} is on unscoped capability ${capability}`)
+  }
+  return { method, capability, auth, scopeMode, legacyScope, ...(when ? { when } : {}) }
+}
+
+function topicCase(kind: string, wildcardSession = false): MethodAuthorization {
+  if (kind === 'projects') return rule('topic.subscribe', 'project', 'grant', 'none', 'project:read', kind)
+  if (kind === 'terminal' || kind === 'terminalList') return rule('topic.subscribe', 'terminal', 'grant', 'none', 'terminal:operate', kind)
+  if (kind === 'environment') return rule('topic.subscribe', 'machine', 'grant', 'none', 'environment:read', kind)
+  if (kind === 'drafts') return rule('topic.subscribe', 'session', 'grant', 'unavailable', 'session:read', kind)
+  if (kind === 'sessionList') return rule('topic.subscribe', 'session', 'grant', 'filter', 'session:read', kind)
+  return rule('topic.subscribe', 'session', 'grant', wildcardSession ? 'filter' : 'input', 'session:read', kind === 'session' ? 'session' : kind)
+}
+
+function mcpAppsRequestCase(operation: string | undefined): MethodAuthorization {
+  if (operation === 'writeResource') return rule('mcpApps.request', 'mcpApps', 'grant', 'none', 'workspace:write', 'writeResource')
+  if (operation === 'load') return rule('mcpApps.request', 'mcpApps', 'grant', 'none', 'session:read', 'load')
+  return rule('mcpApps.request', 'mcpApps', 'grant', 'none', 'session:operate', operation ?? 'other')
+}
+
+function sessionScopeMode(method: string): ScopeMode {
+  if (SESSION_FILTER.has(method)) return 'filter'
+  if (SESSION_UNAVAILABLE.has(method)) return 'unavailable'
+  return 'input'
+}
+
+function legacyOf(method: string): AuthScope | null {
+  if (method === 'topic.unsubscribe' || method === 'session.unsubscribeDetail') return null
+  if (method === 'git.clone') return 'project:manage'
+  if (method === 'git.setDefaultClonePath') return 'node:admin'
+  if (method === 'codex.plugins.list') return 'workspace:read'
+  if (CODEX_READ.has(method)) return 'environment:read'
+  if (method.startsWith('codex.')) return 'node:admin'
+  if (method === 'claude.listAccounts') return 'environment:read'
+  if (method === 'plugins.updateMarketplace') return 'workspace:write'
+  if (RESOURCE_READ.test(method)) return 'workspace:read'
+  if (/^(skills|plugins|mcp|agents|hooks)\./.test(method)) return 'workspace:write'
+  if (PROVIDER_READ.has(method)) return 'environment:read'
+  if (method.startsWith('provider.') || method.startsWith('sessionProviders.')) return 'node:admin'
+  if (method === 'automation.list') return 'session:read'
+  if (method.startsWith('automation.')) return 'session:operate'
+  if (method === 'settings.get' || method === 'sandbox.probe') return 'environment:read'
+  if (method === 'settings.patch' || method.startsWith('harness.')) {
+    if (method === 'harness.systemInfo' || method === 'harness.usage') return 'session:read'
+    if (method === 'harness.resources' || method === 'harness.connect') return 'environment:read'
+    return 'node:admin'
+  }
+  if (method.startsWith('environment.')) {
+    if (method === 'environment.list' || method === 'environment.mentionTargets' || method === 'environment.favicon') return 'session:read'
+    return 'environment:read'
+  }
+  if (method === 'project.list' || method === 'project.get') return 'project:read'
+  if (method.startsWith('project.')) return 'project:manage'
+  if (method.startsWith('fs.') || method === 'files.read' || method === 'files.listDir' || method === 'files.videoPoster' || method === 'files.search') {
+    return 'workspace:read'
+  }
+  if (method === 'files.mkdir' || method === 'files.upload' || method === 'files.uploadComplete') return 'workspace:write'
+  if (WORKSPACE_WRITE.has(method)) return 'workspace:write'
+  if (method.startsWith('workspace.') || method === 'git.worktreeInfo') return 'workspace:read'
+  if (GIT_WRITE.has(method)) return 'workspace:write'
+  if (method.startsWith('git.')) return method === 'git.searchGithub' || method === 'git.defaultClonePath' ? 'session:read' : 'workspace:read'
+  if (method.startsWith('terminal.')) return 'terminal:operate'
+  if (method.startsWith('artifact.')) return method === 'artifact.put' || method === 'artifact.delete' ? 'session:operate' : 'session:read'
+  if (method === 'mcpApps.resolveAttachment' || method === 'mcpApps.resource') return 'session:read'
+  if (method.startsWith('mcpApps.')) return 'session:operate'
+  if (method === 'widget.saveTemplate') return 'workspace:write'
+  if (method === 'client.mintNodeCode' || method === 'client.pairNode') return 'access:manage'
+  if (method === 'client.markSeen' || method === 'client.markUnseen' || method === 'client.appendLog') return 'environment:read'
+  if (method === 'media.listProviders' || method === 'speech.listProviders') return 'session:read'
+  if (method === 'speech.transcribe') return 'environment:read'
+  if (SESSION_READ.has(method)) return 'session:read'
+  if (
+    method.startsWith('session.') || method.startsWith('sessionList.')
+    || method.startsWith('draft.') || method.startsWith('collaboration.')
+    || method.startsWith('composer.')
+  ) {
+    return 'session:operate'
+  }
+  if (method === 'mesh.roster' || method === 'mesh.sync' || method === 'mesh.deliverRemoval') return null
+  if (method === 'access.listGrants' || method === 'access.setGrants') return 'access:manage'
+  if (method === 'invocation.wake' || method === 'invocation.raiseInteraction') return 'session:operate'
+  return null
+}
+
+function capabilityOfName(method: string): CapabilityId | null {
+  if (method === 'speech.transcribe') return 'speech.transcribe'
+  if (method === 'speech.generate' || method === 'speech.listProviders') return method === 'speech.listProviders' ? 'speech.transcribe' : 'speech.generate'
+  if (method === 'media.listProviders' || method.startsWith('media.generateImage') || method === 'media.image') return 'media.image'
+  if (method.startsWith('media.')) return 'media.video'
+  if (method.startsWith('model.')) return 'model.chat'
+  if (method === 'client.mintNodeCode' || method === 'client.pairNode' || method.startsWith('access.')) return 'access'
+  if (method === 'client.markSeen' || method === 'client.markUnseen' || method === 'client.appendLog') return 'machine'
+  if (method.startsWith('environment.') || method === 'harness.systemInfo' || method === 'harness.usage') return 'machine'
+  if (method.startsWith('project.')) return 'project'
+  if (method.startsWith('fs.') || method.startsWith('files.') || method.startsWith('workspace.')) {
+    return WORKSPACE_WRITE.has(method) || method === 'files.mkdir' || method === 'files.upload' || method === 'files.uploadComplete'
+      ? 'fs.write'
+      : 'fs.read'
+  }
+  if (method.startsWith('git.')) return 'git'
+  if (method.startsWith('terminal.')) return 'terminal'
+  if (method.startsWith('settings.') || method === 'sandbox.probe' || method.startsWith('harness.')
+    || /^(skills|plugins|mcp|agents|hooks)\./.test(method)) return 'settings'
+  if (method.startsWith('provider.') || method.startsWith('sessionProviders.') || method.startsWith('codex.') || method === 'claude.listAccounts') {
+    return 'provider'
+  }
+  if (method.startsWith('automation.')) return 'automation'
+  if (method.startsWith('mcpApps.')) return 'mcpApps'
+  if (method === 'widget.saveTemplate' || method.startsWith('widget.')) return 'widget'
+  if (method.startsWith('miniapp.') || method.startsWith('miniapp_')) return 'miniapp'
+  if (
+    method.startsWith('session.') || method.startsWith('sessionList.')
+    || method.startsWith('draft.') || method.startsWith('collaboration.')
+    || method.startsWith('composer.') || method.startsWith('artifact.')
+    || method === 'invocation.raiseInteraction'
+  ) return 'session'
+  if (method === 'topic.unsubscribe' || method === 'session.unsubscribeDetail') return 'session'
+  if (method === 'invocation.wake') return null
+  if (method === 'mesh.roster' || method === 'mesh.sync' || method === 'mesh.deliverRemoval') return 'machine'
+  if (method.startsWith('forward.')) return 'forward'
+  return null
+}
+
+function one(method: string): MethodAuthorization | null {
+  if (BINDING_METHODS.has(method)) return rule(method, 'session', 'binding', 'input', legacyOf(method))
+  if (EITHER_METHODS.has(method)) return rule(method, 'session', 'either', 'input', legacyOf(method))
+  const capability = capabilityOfName(method)
+  if (!capability) return null
+  const scoped = (CAPABILITY_BY_ID.get(capability)?.scopes.length ?? 0) > 0
+  const mode = scoped ? (capability === 'session' ? sessionScopeMode(method) : 'input') : 'none'
+  const row = rule(method, capability, 'grant', mode, legacyOf(method))
+  if (method === 'mesh.roster' || method === 'mesh.sync') row.rosterExchange = true
+  return row
+}
+
+function archiveCase(input?: unknown): MethodAuthorization | null {
+  if (!input || typeof input !== 'object') return null
+  const record = input as { tool?: unknown; args?: unknown }
+  if (record.tool === 'project_list') return rule('session.archive', 'project', 'grant', 'none', 'session:read', 'project_list')
+  const args = record.args && typeof record.args === 'object' ? record.args as { sessionId?: unknown } : null
+  if (typeof args?.sessionId === 'string' && args.sessionId.length > 0) {
+    return rule('session.archive', 'session', 'grant', 'input', 'session:read', 'session_read')
+  }
+  return rule('session.archive', 'session', 'grant', 'filter', 'session:read', 'archive_filter')
+}
+
+export function methodCases(method: string, input?: unknown): MethodAuthorization[] {
+  if (method === 'topic.subscribe' || method === 'topic.catchUp' || method === 'topic.update') {
+    const entries = topicEntries(input)
+    if (entries) {
+      return entries.map((entry) => ({
+        ...topicCase(entry.kind, entry.kind === 'session' && entry.sessionId === '*'),
+        method,
+      }))
+    }
+    return TOPIC_CASES.map((kind) => ({ ...topicCase(kind), method }))
+  }
+  if (method === 'session.archive') {
+    const specific = archiveCase(input)
+    return specific ? [specific] : [one(method)!]
+  }
+  if (method === 'mcpApps.request') {
+    const operation = mcpOperation(input)
+    if (operation === undefined && input !== undefined) return [mcpAppsRequestCase(undefined)]
+    if (typeof operation === 'string') return [mcpAppsRequestCase(operation)]
+    return ['writeResource', 'load', 'other'].map((op) => mcpAppsRequestCase(op))
+  }
+  if (method === 'session.modUi') {
+    const op = input && typeof input === 'object' ? String((input as { op?: unknown }).op ?? '') : undefined
+    const read = rule(method, 'session', 'grant', 'input', 'session:read', 'read')
+    const mutate = rule(method, 'session', 'grant', 'input', 'session:operate', 'mutate')
+    if (op === undefined) return [read, mutate]
+    return MOD_UI_MUTATING_OPS.has(op as never) ? [mutate] : [read]
+  }
+  if (method === 'invocation.wake') {
+    const capability = wakeCapability(input)
+    const wakeRule = (id: CapabilityId) => {
+      const scoped = (CAPABILITY_BY_ID.get(id)?.scopes.length ?? 0) > 0
+      const legacy = CAPABILITY_LEGACY_SCOPES[id].includes('session:operate') ? 'session:operate' as const : null
+      return rule(method, id, 'grant', scoped ? 'input' : 'none', legacy, id)
+    }
+    if (capability) return [wakeRule(capability)]
+    return CAPABILITY_IDS.filter((id) => id !== 'access').map((id) => wakeRule(id))
+  }
+  const row = one(method)
+  return row ? [row] : []
+}
+
+export function capabilityOf(method: string): MethodAuthorization | null {
+  if (method === 'topic.subscribe' || method === 'topic.catchUp' || method === 'topic.update') return null
+  if (method === 'mcpApps.request' || method === 'invocation.wake' || method === 'session.modUi') return null
+  return one(method)
+}
+
+export function deriveOffered(input: {
+  methods: readonly string[]
+  inProcess?: boolean
+  probes?: HostProbes
+  disabled?: readonly string[]
+}): OfferedCapability[] {
+  return deriveOfferedWithCases((method) => methodCases(method), input)
+}
+
+function topicEntries(input: unknown): Array<{ kind: string; sessionId?: string }> | null {
+  if (!input || typeof input !== 'object') return null
+  const topics = (input as { topics?: unknown }).topics
+  if (!Array.isArray(topics)) return null
+  const parsed: Array<{ kind: string; sessionId?: string }> = []
+  for (const topic of topics) {
+    if (!topic || typeof topic !== 'object') return null
+    const kind = (topic as { kind?: unknown }).kind
+    if (typeof kind !== 'string') return null
+    const sessionId = (topic as { sessionId?: unknown }).sessionId
+    parsed.push({ kind, ...(typeof sessionId === 'string' ? { sessionId } : {}) })
+  }
+  return parsed
+}
+
+function mcpOperation(input: unknown): string | undefined {
+  if (!input || typeof input !== 'object') return undefined
+  const request = (input as { request?: { operation?: unknown } }).request
+  const operation = request?.operation ?? (input as { operation?: unknown }).operation
+  return typeof operation === 'string' ? operation : undefined
+}
+
+function wakeCapability(input: unknown): CapabilityId | null {
+  if (!input || typeof input !== 'object') return null
+  const id = (input as { capability?: unknown }).capability
+  return typeof id === 'string' && CAPABILITY_BY_ID.has(id as CapabilityId) ? id as CapabilityId : null
+}
+
+export interface MeshGrantView {
+  capability: string
+  scope?: Record<string, unknown> | null
+}
+
+export interface MeshAuthz {
+  ok: boolean
+  capability: string
+  reason?: 'not_granted' | 'unavailable' | 'unmapped'
+  filterHarnesses?: string[] | null
+}
+
+export function authorizeMeshCall(input: {
+  method: string
+  payload?: unknown
+  grants: readonly MeshGrantView[]
+  binding?: boolean
+  lookupHarness?: (sessionId: string) => string | null | undefined
+}): MeshAuthz {
+  const cases = methodCases(input.method, input.payload)
+  if (cases.length === 0) return { ok: false, capability: '', reason: 'unmapped' }
+  if (cases.some((row) => row.rosterExchange)) {
+    return { ok: true, capability: cases[0]!.capability }
+  }
+  const relevant = selectCases(input.method, input.payload, cases)
+  for (let index = 0; index < relevant.length; index += 1) {
+    const decision = decideCase(relevant[index]!, { ...input, topicIndex: index })
+    if (!decision.ok) return decision
+  }
+  const first = relevant[0]!
+  const filterRow = relevant.find((row) => row.scopeMode === 'filter')
+  const filter = filterRow ? harnessFilter(grantsFor(input.grants, filterRow.capability), filterRow.capability) : undefined
+  return { ok: true, capability: first.capability, ...(filter !== undefined ? { filterHarnesses: filter } : {}) }
+}
+
+function selectCases(method: string, payload: unknown, cases: MethodAuthorization[]): MethodAuthorization[] {
+  if (method === 'topic.subscribe' || method === 'topic.catchUp' || method === 'topic.update') {
+    const entries = topicEntries(payload)
+    if (!entries) return cases.filter((row) => row.when === 'session')
+    return cases
+  }
+  if (method === 'mcpApps.request') return [mcpAppsRequestCase(mcpOperation(payload))]
+  if (method === 'session.modUi') {
+    const op = payload && typeof payload === 'object' ? String((payload as { op?: unknown }).op ?? '') : ''
+    const when = payload === undefined ? null : MOD_UI_MUTATING_OPS.has(op as never) ? 'mutate' : 'read'
+    return when ? cases.filter((row) => row.when === when) : cases
+  }
+  if (method === 'invocation.wake') {
+    const capability = wakeCapability(payload)
+    return capability ? cases.filter((row) => row.capability === capability) : cases.slice(0, 1)
+  }
+  return cases
+}
+
+function decideCase(
+  row: MethodAuthorization,
+  input: {
+    grants: readonly MeshGrantView[]
+    binding?: boolean
+    payload?: unknown
+    lookupHarness?: (sessionId: string) => string | null | undefined
+    topicIndex?: number
+  },
+): MeshAuthz {
+  if (row.auth === 'binding') {
+    return input.binding ? { ok: true, capability: row.capability } : { ok: false, capability: row.capability, reason: 'not_granted' }
+  }
+  if (row.auth === 'either' && input.binding) return { ok: true, capability: row.capability }
+  const grants = grantsFor(input.grants, row.capability)
+  if (grants.length === 0) return { ok: false, capability: row.capability, reason: 'not_granted' }
+  if (row.scopeMode === 'unavailable' && grants.every((grant) => isNarrowed(grant, row.capability))) {
+    return { ok: false, capability: row.capability, reason: 'unavailable' }
+  }
+  if (row.scopeMode === 'input') {
+    const value = scopeValue(row, input.payload, input.lookupHarness, input.topicIndex)
+    if (value === undefined) return { ok: true, capability: row.capability }
+    if (!grants.some((grant) => scopeCovers(grant, row.capability, value))) {
+      return { ok: false, capability: row.capability, reason: 'not_granted' }
+    }
+  }
+  return { ok: true, capability: row.capability }
+}
+
+function grantsFor(grants: readonly MeshGrantView[], capability: string): MeshGrantView[] {
+  return grants.filter((grant) => grant.capability === capability || (grant.capability === '*' && capability !== 'access'))
+}
+
+function isNarrowed(grant: MeshGrantView, capability: string): boolean {
+  const dims = CAPABILITY_BY_ID.get(capability as CapabilityId)?.scopes ?? []
+  if (!grant.scope || dims.length === 0) return false
+  return dims.some((dim) => grant.scope && grant.scope[dim] !== undefined && grant.scope[dim] !== '*')
+}
+
+export function grantCoversCapabilityScope(grant: MeshGrantView, capability: string, value: string): boolean {
+  return scopeCovers(grant, capability, value)
+}
+
+function scopeCovers(grant: MeshGrantView, capability: string, value: string): boolean {
+  if (!isNarrowed(grant, capability)) return true
+  const dims = CAPABILITY_BY_ID.get(capability as CapabilityId)?.scopes ?? []
+  return dims.every((dim) => {
+    const allowed = grant.scope?.[dim]
+    if (allowed === undefined || allowed === '*') return true
+    if (Array.isArray(allowed)) return allowed.map(String).includes(value)
+    return String(allowed) === value
+  })
+}
+
+function harnessFilter(grants: MeshGrantView[], capability: string): string[] | null {
+  if (grants.some((grant) => !isNarrowed(grant, capability))) return null
+  const values = new Set<string>()
+  for (const grant of grants) {
+    const allowed = grant.scope?.harness
+    if (Array.isArray(allowed)) for (const item of allowed) values.add(String(item))
+    else if (typeof allowed === 'string') values.add(allowed)
+  }
+  return [...values]
+}
+
+function extractSessionId(record: Record<string, unknown>, row: MethodAuthorization, topicIndex?: number): string {
+  if (row.method.startsWith('topic.') && row.when === 'session') {
+    return topicSessionId(record.topics, topicIndex)
+  }
+  if (row.method === 'session.archive') {
+    const args = record.args && typeof record.args === 'object' ? record.args as Record<string, unknown> : {}
+    return typeof args.sessionId === 'string' ? args.sessionId : ''
+  }
+  const direct = record.sessionId ?? record.parentSessionId ?? record.callerSessionId ?? record.fromSessionId
+  return typeof direct === 'string' ? direct : ''
+}
+
+function scopeValue(
+  row: MethodAuthorization,
+  payload: unknown,
+  lookup?: (sessionId: string) => string | null | undefined,
+  topicIndex?: number,
+): string | undefined {
+  const record = payload && typeof payload === 'object' ? payload as Record<string, unknown> : {}
+  if (row.capability === 'device') {
+    const kind = record.deviceKind ?? record.kind
+    return typeof kind === 'string' ? kind : undefined
+  }
+  if (row.capability === 'model.chat') {
+    const model = record.model ?? record.modelId
+    return typeof model === 'string' ? model : undefined
+  }
+  if (row.capability !== 'session') return undefined
+  if (row.method === 'session.create') {
+    const raw = typeof record.harnessId === 'string' ? record.harnessId : 'claude'
+    return normalizeSessionHarnessId(raw) ?? raw
+  }
+  const sessionId = extractSessionId(record, row, topicIndex)
+  if (!sessionId || sessionId === '*' || !lookup) return undefined
+  const found = lookup(sessionId)
+  if (found == null) return undefined
+  return normalizeSessionHarnessId(found) ?? found
+}
+
+function topicSessionId(topics: unknown, topicIndex: number | undefined): string {
+  if (!Array.isArray(topics) || topicIndex == null) return ''
+  const topic = topics[topicIndex]
+  if (!topic || typeof topic !== 'object') return ''
+  const sessionId = (topic as { sessionId?: unknown }).sessionId
+  return typeof sessionId === 'string' ? sessionId : ''
+}
+
+export function harnessForMeshCall(
+  method: string,
+  payload: unknown,
+  lookup: (sessionId: string) => string | null | undefined,
+): string | null {
+  const row = methodCases(method, payload)[0]
+  if (!row || row.capability !== 'session') return null
+  return scopeValue(row, payload, lookup) ?? null
+}

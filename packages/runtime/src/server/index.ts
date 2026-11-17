@@ -29,7 +29,7 @@ export {
   issueChannelCredential,
   type ChannelCredential,
 } from '@superone/relay-client/secure-channel'
-export { dispatchRpc, clearWatchBuffersForClient } from './rpc-dispatch'
+export { dispatchRpc, clearWatchBuffersForClient, SHARED_RPC_METHODS } from './rpc-dispatch'
 export { IdempotencyService } from './idempotency'
 export { unsupportedMethodError } from './unsupported'
 export type {
@@ -58,4 +58,4 @@ export { cancelMcpAppsInvocationsForClient, type McpAppsPort } from './rpc-mcp-a
 export { createConnectionRpc, type ConnectionRpc, type ConnectionRpcOptions } from './connection-rpc'
 export { createFramedWire, type ConnectionWire, type FrameTransport } from './connection-wire'
 export { dialWebSocket, type NodeSocket, type NodeSocketDialer } from './node-socket'
-export { RelayNodeHost, createRelayNodeDialer, nodeRelayRoomId } from './relay-node-link'
+export { RelayNodeHost, createMeshRelayOwner, createRelayNodeDialer, nodeRelayRoomId } from './relay-node-link'

@@ -4,6 +4,13 @@ import { dispatchRpc, clearWatchBuffersForClient, type RpcContext } from '../rpc
 import { cancelMcpAppsInvocationsForClient } from '@superone/runtime/server'
 import { cancelCodexAccountLoginForClient } from '@superone/runtime/server/rpc-codex'
 import { createCliRpcHostHooks } from '../rpc/host-hooks'
+import {
+  createMeshChannelAccept,
+  meshRpcPort,
+  meshStatus,
+  pemFromRawPublicKey,
+  syncMeshRecords,
+} from '@superone/runtime/mesh'
 import type { AuthService } from '../auth/auth-service'
 import type { NodeIdentity } from '../identity'
 import type { NodeTerminalManager } from '../terminal/manager'
@@ -62,8 +69,28 @@ export interface NodeServerOptions {
 
 /** CLI host wrapper: injects RPC dispatch, watch cleanup, and harness hooks. */
 export async function startNodeServer(opts: NodeServerOptions): Promise<NodeServerHandle> {
-  const hooks = createCliRpcHostHooks()
+  const hooks = createCliRpcHostHooks(opts.settingsConfigPath)
   const startedAt = opts.startedAt ?? Date.now()
+  const meshPort = meshRpcPort(opts.identity.nodeHome)
+  const meshChannel = createMeshChannelAccept({
+    nodeHome: opts.identity.nodeHome,
+    privateKeyPem: opts.identity.privateKeyPem,
+    enabled: () => hooks.experimentalMeshEnabled?.() === true,
+    hold: (fingerprint) => opts.auth.meshSessionHold(fingerprint),
+    onAccepted: (decision) => {
+      if (!decision.fingerprint) return
+      const member = meshStatus(opts.identity.nodeHome).members?.find((row) => row.key === decision.fingerprint)
+      if (!member) return
+      opts.auth.upsertMeshSession({
+        fingerprint: member.key,
+        publicKeyPem: pemFromRawPublicKey(Buffer.from(member.publicKey, 'hex')),
+        kind: member.kind,
+      })
+    },
+    onClientRoster: (roster) => {
+      syncMeshRecords(opts.identity.nodeHome, Array.isArray(roster) ? roster as never : [])
+    },
+  })
 
   const server = await startRuntimeNodeServer<RpcContext>({
     identity: opts.identity,
@@ -75,7 +102,13 @@ export async function startNodeServer(opts: NodeServerOptions): Promise<NodeServ
     dispatchRpc,
     control: opts.leases,
     loopbackTunnel: { enabled: loopbackTunnelEnabled },
+    meshChannel,
+    onClientConnected: (clientSessionId) => {
+      const kind = opts.auth.meshKind(clientSessionId)
+      opts.sessions.noteHostActionConsumer(clientSessionId, kind === null || kind === 'desktop')
+    },
     onClientDisconnected: (clientSessionId) => {
+      opts.sessions.noteHostActionConsumer(clientSessionId, false)
       opts.workspaceWatch.cancelForClient?.(clientSessionId)
       opts.workspaceTailWatch.cancelForClient?.(clientSessionId)
       clearWatchBuffersForClient(clientSessionId)
@@ -98,6 +131,7 @@ export async function startNodeServer(opts: NodeServerOptions): Promise<NodeServ
       idempotency: opts.idempotency,
       providers: opts.providers,
       settingsConfigPath: opts.settingsConfigPath,
+      mesh: meshPort,
       drafts: opts.drafts,
       artifacts: opts.artifacts,
       automations: opts.automations,

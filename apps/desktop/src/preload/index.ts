@@ -1987,6 +1987,16 @@ const appAPI = {
     ipcRenderer.invoke(AgentIpcChannels.APP_SETTINGS_SAVE, patch),
   getNodeHostStatus: () =>
     ipcRenderer.invoke(AgentIpcChannels.NODE_HOST_STATUS),
+  getMeshDevicesView: () =>
+    ipcRenderer.invoke(AgentIpcChannels.MESH_DEVICES_VIEW),
+  createMesh: () =>
+    ipcRenderer.invoke(AgentIpcChannels.MESH_CREATE),
+  leaveMesh: () =>
+    ipcRenderer.invoke(AgentIpcChannels.MESH_LEAVE),
+  setMeshGrants: (input: { memberFingerprint: string; grants: Array<{ capability: string; scope?: Record<string, unknown> | null }> }) =>
+    ipcRenderer.invoke(AgentIpcChannels.MESH_SET_GRANTS, input),
+  removeMeshMember: (memberFingerprint: string) =>
+    ipcRenderer.invoke(AgentIpcChannels.MESH_REMOVE_MEMBER, memberFingerprint),
   listNodeHostControllers: () =>
     ipcRenderer.invoke(AgentIpcChannels.NODE_HOST_CONTROLLERS),
   removeNodeHostController: (id: string) =>

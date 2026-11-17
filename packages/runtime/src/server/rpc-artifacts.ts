@@ -18,16 +18,27 @@ import {
   type ArtifactPutRequest,
   type AuthScope,
 } from '@superone/shared/environment'
+import { grantCoversCapabilityScope } from '@superone/shared/environment/capability-registry'
 import { asRecord, mapThrown, requireScopes, type RpcHandlerTable } from './rpc-helpers'
 import type { RpcContext as HostRpcContext, RpcResult } from './rpc-context'
+import { admitPeerArtifact, type PeerArtifactOp } from '../mesh/peer-artifact'
 
 type RpcContext = HostRpcContext & Required<Pick<HostRpcContext, 'artifacts' | 'sessions'>>
 
-/**
- * The caller's scopes, then the session must exist here and be bound to this
- * controller — same rule as claiming a Host Action — and, for writes, the lease.
- */
-function admit(payload: unknown, ctx: RpcContext, scopes: readonly AuthScope[], lease: boolean): { sessionId: string; p: Record<string, unknown> } | RpcResult {
+function meshSessionViewer(ctx: RpcContext, harnessId?: string | null): boolean {
+  if (ctx.client.mesh !== true || !ctx.client.meshFingerprint || !ctx.mesh?.grantsFor) return false
+  return ctx.mesh.grantsFor(ctx.client.meshFingerprint).some((grant) =>
+    grantCoversCapabilityScope(grant, 'session', harnessId ?? ''),
+  )
+}
+
+function admit(
+  payload: unknown,
+  ctx: RpcContext,
+  scopes: readonly AuthScope[],
+  lease: boolean,
+  op: PeerArtifactOp,
+): { sessionId: string; p: Record<string, unknown>; peer?: { fingerprint: string; createOnly: boolean } } | RpcResult {
   const denied = requireScopes(ctx.client, scopes)
   if (denied) return denied
   const p = asRecord(payload)
@@ -35,7 +46,25 @@ function admit(payload: unknown, ctx: RpcContext, scopes: readonly AuthScope[], 
   if (!sessionId) return { error: { code: 'invalid_argument', message: 'sessionId required' } }
   const session = ctx.sessions.get(sessionId)
   if (!session) return { error: { code: 'not_found', message: 'session not found' } }
-  if (session.controllerClientSessionId !== ctx.client.clientSessionId) {
+  const isController = session.controllerClientSessionId === ctx.client.clientSessionId
+  const viewerRead = !lease && meshSessionViewer(ctx, session.harnessId)
+  if (!isController && !viewerRead) {
+    const fingerprint = ctx.client.mesh === true ? ctx.client.meshFingerprint : undefined
+    const peer = fingerprint ? ctx.mesh?.peers?.lookup(sessionId, fingerprint) ?? null : null
+    if (peer && fingerprint) {
+      const relativePath = String(p.relativePath ?? '')
+      const decision = admitPeerArtifact({
+        op,
+        relativePath,
+        providerTag: peer.tag,
+        claimedPaths: peer.claimed,
+        handedPaths: peer.handed,
+        removed: peer.removed,
+        woken: peer.woken[relativePath] === true,
+      })
+      if (!decision.ok) return { error: { code: 'forbidden', message: decision.reason } }
+      return { sessionId, p, peer: { fingerprint, createOnly: op === 'put' } }
+    }
     return { error: { code: 'forbidden', message: 'not the session controller' } }
   }
   if (lease) {
@@ -59,12 +88,13 @@ async function serve(
   ctx: RpcContext,
   scopes: readonly AuthScope[],
   lease: boolean,
-  run: (sessionId: string, p: Record<string, unknown>) => unknown,
+  op: PeerArtifactOp,
+  run: (sessionId: string, p: Record<string, unknown>, peer?: { fingerprint: string; createOnly: boolean }) => unknown,
 ): Promise<RpcResult> {
-  const admitted = admit(payload, ctx, scopes, lease)
+  const admitted = admit(payload, ctx, scopes, lease, op)
   if (!('sessionId' in admitted)) return admitted
   try {
-    return { result: await run(admitted.sessionId, admitted.p) }
+    return { result: await run(admitted.sessionId, admitted.p, admitted.peer) }
   } catch (err) {
     return mapThrown(err)
   }
@@ -72,11 +102,11 @@ async function serve(
 
 export const ARTIFACT_HANDLERS: RpcHandlerTable<RpcContext> = {
   [ARTIFACT_RPC_METHODS.stat]: (payload, ctx) =>
-    serve(payload, ctx, OPERATION_SCOPES.readSession, false, (sessionId, p) => ctx.artifacts.stat(sessionId, String(p.relativePath ?? ''))),
+    serve(payload, ctx, OPERATION_SCOPES.readSession, false, 'stat', (sessionId, p) => ctx.artifacts.stat(sessionId, String(p.relativePath ?? ''))),
   [ARTIFACT_RPC_METHODS.list]: (payload, ctx) =>
-    serve(payload, ctx, OPERATION_SCOPES.readSession, false, (sessionId, p) => ctx.artifacts.list(sessionId, String(p.relativePath ?? ''))),
+    serve(payload, ctx, OPERATION_SCOPES.readSession, false, 'list', (sessionId, p) => ctx.artifacts.list(sessionId, String(p.relativePath ?? ''))),
   [ARTIFACT_RPC_METHODS.get]: (payload, ctx) =>
-    serve(payload, ctx, OPERATION_SCOPES.readSession, false, (sessionId, p) => {
+    serve(payload, ctx, OPERATION_SCOPES.readSession, false, 'get', (sessionId, p) => {
       const req: ArtifactGetRequest = {
         sessionId,
         relativePath: String(p.relativePath ?? ''),
@@ -86,7 +116,7 @@ export const ARTIFACT_HANDLERS: RpcHandlerTable<RpcContext> = {
       return ctx.artifacts.get(req)
     }),
   [ARTIFACT_RPC_METHODS.put]: (payload, ctx) =>
-    serve(payload, ctx, OPERATION_SCOPES.operateSession, true, (sessionId, p) => {
+    serve(payload, ctx, OPERATION_SCOPES.operateSession, true, 'put', (sessionId, p, peer) => {
       const req: ArtifactPutRequest = {
         sessionId,
         relativePath: String(p.relativePath ?? ''),
@@ -96,11 +126,14 @@ export const ARTIFACT_HANDLERS: RpcHandlerTable<RpcContext> = {
         sha256: String(p.sha256 ?? ''),
         chunk: typeof p.chunk === 'string' ? p.chunk : '',
         final: p.final === true,
+        ...(peer?.createOnly ? { createOnly: true } : {}),
       }
-      return ctx.artifacts.put(req)
+      const result = ctx.artifacts.put(req)
+      if (peer && req.final) ctx.mesh?.peers?.commit(sessionId, peer.fingerprint, req.relativePath)
+      return result
     }),
   [ARTIFACT_RPC_METHODS.delete]: (payload, ctx) =>
-    serve(payload, ctx, OPERATION_SCOPES.operateSession, true, async (sessionId, p) => {
+    serve(payload, ctx, OPERATION_SCOPES.operateSession, true, 'delete', async (sessionId, p) => {
       await ctx.artifacts.delete(sessionId, typeof p.relativePath === 'string' ? p.relativePath : undefined)
       return { ok: true } satisfies ArtifactDeleteResult
     }),

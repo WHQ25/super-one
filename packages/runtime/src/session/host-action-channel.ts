@@ -7,6 +7,15 @@ import type {
   HostActionTerminalResult,
   RespondHostActionResult,
 } from '@superone/shared/environment'
+import { builtinToolClass, capabilityOfTool } from '@superone/shared/environment/capability-registry'
+import {
+  capabilityForTargetedTool,
+  refuseAgentOutputDir,
+  routeWorkspaceTool,
+  targetAccepts,
+  zonePathsInArgs,
+} from '../mesh/target'
+import type { PeerArtifactPort } from '../mesh/peer-artifact'
 import {
   DEFAULT_HOST_ACTION_CLAIM_TTL_MS,
   DEFAULT_HOST_ACTION_DEADLINE_MS,
@@ -34,6 +43,35 @@ export interface HostActionChannelDeps {
   onRequested?(sessionId: string, actionId: string): void
   /** True while the host shuts down: new actions are refused. */
   isDisposing?(): boolean
+  /** The client session an action is addressed to. Defaults to the controller. */
+  executorOf?(sessionId: string): string | null
+  /**
+   * Whether that executor has a live Host Action consumer. When this is set
+   * and it returns false, a desktop tool fails before its deadline.
+   */
+  consumerLive?(clientSessionId: string): boolean
+  /**
+   * Mesh members that can run a targeted tool. Absent on a host that is not
+   * in a mesh: `environmentId` then stays an ordinary argument.
+   */
+  meshTargets?: {
+    sessionHostId: string
+    enabled?: () => boolean
+    resolve(member: string): { clientSessionId: string; providerDirectory: string; tag: string; fingerprint?: string } | null
+    members(): { id: string; offers: readonly string[]; grantsCaller: readonly string[] }[]
+  }
+  /** Records the first targeted action for a provider as an artifact peer. */
+  peers?: PeerArtifactPort
+  /**
+   * Session interaction the controller answers. Absent means a provider
+   * confirmation fails the tool closed.
+   */
+  raiseSessionInteraction?(input: {
+    actionId: string
+    sessionId: string
+    member: string
+    question: string
+  }): Promise<{ approved: boolean }>
 }
 
 interface HostActionWaiter {
@@ -55,12 +93,10 @@ function coded(message: string, code: string): Error {
  */
 export class HostActionChannel {
   private readonly store: HostActionStore
-  /** Live waiters for requestHostAction terminal settlement. */
   private readonly waiters = new Map<string, HostActionWaiter>()
-  /** Long-poll waiters woken on host action change. */
   private readonly pollWaiters = new Set<() => void>()
+  private readonly confirmingActions = new Set<string>()
   private expiryTimer: ReturnType<typeof setInterval> | null = null
-  /** Set by {@link shutdown}; new actions are refused. */
   private shutDown = false
   private readonly unsubscribe: () => void
 
@@ -96,48 +132,111 @@ export class HostActionChannel {
      * Also auto-bound to the session's in-flight turn AbortSignal when present.
      */
     signal?: AbortSignal
+    /** Member that runs the tool. `args.environmentId` is the same when mesh targeting is on. */
+    targetMember?: string
   }): Promise<HostActionTerminalResult> {
     if (this.shutDown || this.deps.isDisposing?.()) {
       return Promise.reject(coded('runtime is shutting down', 'failed_precondition'))
     }
     const session = this.deps.session(input.sessionId)
     if (!session) return Promise.reject(coded('session not found', 'not_found'))
-    if (!session.controllerClientSessionId) {
-      return Promise.reject(coded('session has no controller binding', 'failed_precondition'))
-    }
-    if (session.hostActionCapabilityVersion < 1) {
-      return Promise.reject(coded('hostActionV1 not granted on this session', 'failed_precondition'))
-    }
-    if (!session.hostActionToolGroups.includes(input.toolGroup)) {
-      return Promise.reject(coded(`tool group not granted: ${input.toolGroup}`, 'forbidden'))
-    }
     if (session.closed) return Promise.reject(coded('session is closed', 'failed_precondition'))
+
+    const argsRecord = input.args && typeof input.args === 'object' && !Array.isArray(input.args)
+      ? input.args as Record<string, unknown>
+      : {}
+    const namedMember = input.targetMember ?? (typeof argsRecord.environmentId === 'string' ? argsRecord.environmentId : undefined)
+    const mesh = this.deps.meshTargets
+    const meshOn = mesh?.enabled?.() !== false
+    let executingClientSessionId = session.controllerClientSessionId
+    let target: { member: string; fingerprint: string; clientSessionId: string; zonePaths: string[]; tag: string } | undefined
+    if (namedMember && mesh && meshOn && namedMember !== mesh.sessionHostId) {
+      const routed = routeWorkspaceTool({
+        tool: input.toolName,
+        environmentId: namedMember,
+        sessionHostId: mesh.sessionHostId,
+        members: mesh.members(),
+      })
+      const capability = routed.ok ? routed.capability : capabilityForTargetedTool(input.toolName) ?? capabilityOfTool(input.toolName)
+      if (!routed.ok && (input.toolName.startsWith('terminal_') || input.toolName === 'files_read' || input.toolName === 'files_write')) {
+        return Promise.reject(coded(routed.message, 'forbidden'))
+      }
+      if (capability) {
+        const accepted = targetAccepts({ capability, target: namedMember, members: mesh.members() })
+        if (!accepted.ok) return Promise.reject(coded(accepted.message, 'forbidden'))
+      }
+      const resolved = mesh.resolve(namedMember)
+      if (!resolved) return Promise.reject(coded(`member not found: ${namedMember}`, 'not_found'))
+      const output = refuseAgentOutputDir(argsRecord, resolved.providerDirectory)
+      if (!output.ok) return Promise.reject(coded(output.message, 'invalid_argument'))
+      executingClientSessionId = resolved.clientSessionId
+      target = {
+        member: namedMember,
+        fingerprint: resolved.fingerprint ?? namedMember,
+        clientSessionId: resolved.clientSessionId,
+        zonePaths: zonePathsInArgs(argsRecord),
+        tag: resolved.tag,
+      }
+    }
+
+    if (!target) {
+      if (!session.controllerClientSessionId) {
+        return Promise.reject(coded('session has no controller binding', 'failed_precondition'))
+      }
+      if (session.hostActionCapabilityVersion < 1) {
+        return Promise.reject(coded('hostActionV1 not granted on this session', 'failed_precondition'))
+      }
+      if (!session.hostActionToolGroups.includes(input.toolGroup)) {
+        return Promise.reject(coded(`tool group not granted: ${input.toolGroup}`, 'forbidden'))
+      }
+    }
+
+    const executor = target?.clientSessionId ?? this.deps.executorOf?.(input.sessionId) ?? session.controllerClientSessionId
+    const toolClass = builtinToolClass(input.toolName)
+    const needsExecutor = toolClass === 'desktop-resource' || toolClass === 'desktop-specific' || toolClass === null
+    if (!target && needsExecutor && this.deps.consumerLive && !this.deps.consumerLive(executor ?? '')) {
+      return Promise.reject(coded('no live executor', 'unavailable'))
+    }
 
     const deadlineMs = input.deadlineMs ?? DEFAULT_HOST_ACTION_DEADLINE_MS
     const row = this.store.create({
       sessionId: input.sessionId,
       turnId: input.turnId ?? null,
-      controllerClientSessionId: session.controllerClientSessionId,
+      controllerClientSessionId: executingClientSessionId ?? '',
       toolName: input.toolName,
       toolGroup: input.toolGroup,
       args: input.args,
       replayPolicy: input.replayPolicy ?? 'safe',
       deadlineMs,
+      ...(target ? { target: { member: target.member, clientSessionId: target.clientSessionId, zonePaths: target.zonePaths } } : {}),
     })
+    if (target) {
+      this.deps.peers?.notePair({
+        sessionId: input.sessionId,
+        clientSessionId: target.clientSessionId,
+        fingerprint: target.fingerprint,
+        tag: target.tag,
+      })
+    }
     this.deps.onRequested?.(input.sessionId, row.actionId)
 
     return new Promise<HostActionTerminalResult>((resolve) => {
       const remaining = Math.max(0, row.deadline - Date.now())
-      const timer = setTimeout(() => {
+      const onDeadline = () => {
+        if (target) {
+          const failed = this.store.failUnanswered(row.actionId)
+          if (failed) this.settle(this.store.toTerminal(failed))
+          return
+        }
         this.cancelAction(row.actionId, 'deadline_exceeded')
-      }, remaining + 50)
+      }
+      const timer = setTimeout(onDeadline, remaining + 50)
 
       const abortCleanups: Array<() => void> = []
       const onAbort = (reason: string) => {
         this.cancelAction(row.actionId, reason)
       }
 
-      // Bind to explicit signal + active turn abort (interrupt / turn end).
       const signals: AbortSignal[] = []
       if (input.signal) signals.push(input.signal)
       const turnAbort = this.deps.turnSignal?.(input.sessionId)
@@ -145,7 +244,6 @@ export class HostActionChannel {
 
       for (const sig of signals) {
         if (sig.aborted) {
-          // Defer so the waiter is registered before settle.
           queueMicrotask(() => onAbort('aborted'))
           break
         }
@@ -154,15 +252,16 @@ export class HostActionChannel {
         abortCleanups.push(() => sig.removeEventListener('abort', handler))
       }
 
-      this.waiters.set(row.actionId, {
+      const waiter: HostActionWaiter = {
         settle: (result) => {
-          clearTimeout(timer)
+          if (waiter.timer) clearTimeout(waiter.timer)
           for (const c of abortCleanups) c()
           this.waiters.delete(row.actionId)
           resolve(result)
         },
         timer,
-      })
+      }
+      this.waiters.set(row.actionId, waiter)
     })
   }
 
@@ -239,15 +338,17 @@ export class HostActionChannel {
 
     const session = this.deps.session(existing.sessionId)
     if (!session) throw coded('session not found', 'not_found')
-    if (session.controllerClientSessionId !== input.controllerClientSessionId) {
-      throw coded('not the session controller', 'forbidden')
-    }
-    if (session.hostActionCapabilityVersion < 1) throw coded('hostActionV1 not granted', 'failed_precondition')
-    if (!session.hostActionToolGroups.includes(existing.toolGroup)) {
-      throw coded(`tool group not granted: ${existing.toolGroup}`, 'forbidden')
+    const targeted = this.store.targetMember(existing.actionId)
+    if (!targeted) {
+      if (session.controllerClientSessionId !== input.controllerClientSessionId) {
+        throw coded('not the session controller', 'forbidden')
+      }
+      if (session.hostActionCapabilityVersion < 1) throw coded('hostActionV1 not granted', 'failed_precondition')
+      if (!session.hostActionToolGroups.includes(existing.toolGroup)) {
+        throw coded(`tool group not granted: ${existing.toolGroup}`, 'forbidden')
+      }
     }
     if (session.closed) throw coded('session is closed', 'failed_precondition')
-    // Active turn required — host tools only make sense mid-turn.
     if (!session.streaming) throw coded('no active turn', 'failed_precondition')
 
     const { row, claimToken } = this.store.claim({
@@ -257,6 +358,14 @@ export class HostActionChannel {
       claimTtlMs: input.claimTtlMs ?? DEFAULT_HOST_ACTION_CLAIM_TTL_MS,
     })
 
+    if (targeted && targeted.zonePaths.length > 0) {
+      const resolved = this.deps.meshTargets?.resolve(targeted.member)
+      this.deps.peers?.handPaths?.(existing.sessionId, resolved?.fingerprint ?? targeted.member, targeted.zonePaths)
+    }
+
+    const grants = targeted
+      ? (this.deps.meshTargets?.members().find((member) => member.id === targeted.member)?.grantsCaller ?? [])
+      : undefined
     return {
       actionId: row.actionId,
       version: row.version,
@@ -266,9 +375,69 @@ export class HostActionChannel {
       toolGroup: row.toolGroup,
       args: JSON.parse(row.argsJson),
       replayPolicy: row.replayPolicy,
+      ...(grants ? { meshGrants: grants.map((capability) => ({ capability })) } : {}),
       sessionId: row.sessionId,
       turnId: row.turnId,
     }
+  }
+
+  async raiseConfirmation(input: {
+    actionId: string
+    callerClientSessionId: string
+    question: string
+  }): Promise<{ approved: boolean }> {
+    const row = this.store.get(input.actionId)
+    const target = row ? this.store.targetMember(input.actionId) : null
+    if (!row || !target) throw coded('not a targeted action', 'failed_precondition')
+    if (row.controllerClientSessionId !== input.callerClientSessionId) {
+      throw coded('not the executing member', 'forbidden')
+    }
+    if (row.state !== 'pending' && row.state !== 'claimed') {
+      throw coded(`host action is ${row.state}`, 'failed_precondition')
+    }
+    if (this.confirmingActions.has(input.actionId)) {
+      throw coded('confirmation already pending', 'conflict')
+    }
+    if (!this.deps.raiseSessionInteraction) {
+      const failed = this.store.failClosed(input.actionId)
+      if (failed) this.settle(this.store.toTerminal(failed))
+      throw coded('confirmation route is closed', 'failed_precondition')
+    }
+    const question = input.question.slice(0, 2_000)
+    this.confirmingActions.add(input.actionId)
+    this.store.pauseConfirmation(input.actionId)
+    try {
+      const answer = await this.deps.raiseSessionInteraction({
+        actionId: input.actionId,
+        sessionId: row.sessionId,
+        member: target.member,
+        question,
+      })
+      const resumed = this.store.resumeConfirmation(input.actionId)
+      this.rescheduleWaiter(input.actionId, resumed, true)
+      return answer
+    } catch (err) {
+      const resumed = this.store.resumeConfirmation(input.actionId)
+      this.rescheduleWaiter(input.actionId, resumed, true)
+      throw err
+    } finally {
+      this.confirmingActions.delete(input.actionId)
+    }
+  }
+
+  private rescheduleWaiter(actionId: string, row: HostActionRow | null, isTarget: boolean): void {
+    const waiter = this.waiters.get(actionId)
+    if (!waiter || !row) return
+    if (waiter.timer) clearTimeout(waiter.timer)
+    const remaining = Math.max(0, row.deadline - Date.now())
+    waiter.timer = setTimeout(() => {
+      if (isTarget) {
+        const failed = this.store.failUnanswered(actionId)
+        if (failed) this.settle(this.store.toTerminal(failed))
+        return
+      }
+      this.cancelAction(actionId, 'deadline_exceeded')
+    }, remaining + 50)
   }
 
   /**

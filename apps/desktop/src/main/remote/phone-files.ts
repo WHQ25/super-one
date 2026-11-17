@@ -36,6 +36,9 @@ async function resolvePhoneFile(root: string, path: string): Promise<string | nu
   const resolution = await resolveSessionFile(root, path, resolverDepsFor(host))
   if (resolution.kind === 'local') return resolution.path
   if (resolution.kind === 'missing') return null
+  if (resolution.kind === 'held') {
+    throw new FileBridgeError('not_found', `file is held on ${resolution.provider}`)
+  }
   const { resolveRemoteProjectContext, remoteProjectFileSource, MAX_MEDIA_TRANSFER_BYTES } = await import('../environment/remote-file-tree')
   const ctx = await resolveRemoteProjectContext(host, resolution.folderPath)
   if (!ctx) return null

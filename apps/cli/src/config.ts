@@ -47,6 +47,9 @@ export function nodePaths(nodeHome: string) {
     configJson: join(nodeHome, 'config.json'),
     secretsDir: join(nodeHome, 'secrets'),
     instanceKey: join(nodeHome, 'secrets', 'instance.key'),
+    /** Roster-signing key. A CLI node stores this in a file and mesh commands say so. */
+    rosterKey: join(nodeHome, 'secrets', 'roster.key'),
+    meshRoster: join(nodeHome, 'secrets', 'mesh-roster.json'),
     /** AES key for provider API secrets at rest (not the ed25519 instance key). */
     providerSecretsKey: join(nodeHome, 'secrets', 'provider-secrets.key'),
     logsDir: join(nodeHome, 'logs'),

@@ -2,6 +2,14 @@ import type WebSocket from 'ws'
 import { randomUUID } from 'node:crypto'
 import { dialWebSocket, type NodeSocket, type NodeSocketDialer } from './node-socket'
 import {
+  handleChannelReady,
+  rosterExchange,
+  startMeshClientHandshake,
+  type MeshChannelCredential,
+  type MeshChannelReady,
+  type MeshReadyStatus,
+} from '@superone/relay-client/mesh-channel'
+import {
   SecureChannelError,
   startClientHandshake,
   type ChannelCredential,
@@ -18,19 +26,42 @@ function channelError(message: string): Error {
 export interface ChannelReady {
   type: 'channel_ready'
   inlineAuth?: boolean
+  status?: string
+  rosterHead?: string
+  removal?: unknown
+  roster?: unknown[]
 }
 
 /**
  * Run the channel handshake on a socket that has just opened. Resolves once the
  * node's sealed `channel_ready` arrives; listeners it adds are removed again.
  */
+function readyStatus(status: string | undefined): MeshReadyStatus | null {
+  if (status === 'ok' || status === 'suspended' || status === 'paused' || status === 'removed' || status === 'unknown_member') return status
+  return null
+}
+
+function isMeshCredential(credential: ChannelCredential | MeshChannelCredential): credential is MeshChannelCredential {
+  return (credential as MeshChannelCredential).v === 2
+}
+
 export function establishSecureChannel(
   ws: NodeSocket,
-  credential: ChannelCredential,
+  credential: ChannelCredential | MeshChannelCredential,
   timeoutMs: number,
 ): Promise<{ channel: SecureChannel; ready: ChannelReady }> {
   return new Promise((resolve, reject) => {
-    const hs = startClientHandshake(credential)
+    const mesh = isMeshCredential(credential)
+    const hs = mesh
+      ? startMeshClientHandshake({
+        meshId: credential.meshId,
+        to: credential.to,
+        serverPublicKey: credential.serverPublicKey,
+        clientPrivateKey: credential.clientPrivateKey,
+        chain: credential.chain,
+        ...(credential.rosterHead ? { rosterHead: credential.rosterHead } : {}),
+      })
+      : startClientHandshake(credential)
     let channel: SecureChannel | null = null
     let ready: ChannelReady | null = null
     const done = (err: Error | null) => {
@@ -59,6 +90,25 @@ export function establishSecureChannel(
         }
         const frame = channel.open(data as Buffer) as ChannelReady
         if (frame?.type !== 'channel_ready') throw channelError('expected channel_ready')
+        if (mesh) {
+          const action = handleChannelReady(frame as MeshChannelReady, credential.verifyRemoval ?? (() => false))
+          if (action.acceptRoster && Array.isArray(frame.roster)) {
+            credential.onServerRoster?.(frame.roster, frame.rosterHead)
+          }
+          if (action.giveUp) {
+            credential.onRemoved?.(frame.removal)
+            done(Object.assign(new Error('mesh member removed'), { code: 'unauthorized' }))
+            return
+          }
+          const status = readyStatus(frame.status)
+          if (status && credential.roster && (action.sendRoster || rosterExchange({
+            status,
+            localHash: credential.rosterHead ?? '',
+            remoteHash: frame.rosterHead,
+          }).send)) {
+            ws.send(channel.seal({ type: 'mesh_roster', roster: credential.roster, rosterHead: credential.rosterHead }))
+          }
+        }
         ready = frame
         done(null)
       } catch (err) {

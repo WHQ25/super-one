@@ -7,6 +7,7 @@ import { Text } from '../ui/text'
 import { PendingPromptBar } from '../ui/pending-prompt-bar'
 import { PermissionSheet } from './PermissionSheet'
 import { PermissionContent } from './PermissionContent'
+import { permissionRequest } from '../preview/permissions'
 
 const external: PermissionRequest = {
   requestId: 'per_external', toolName: 'external_directory', input: {}, allowAlwaysAllow: true,
@@ -37,3 +38,4 @@ export const ExternalDirectory = { render: () => <Review /> }
 export const NarrowChineseLight = { render: () => <Review width={320} locale="zh" light /> }
 export const RestoredWithoutToolArguments = { render: () => <Review request={{ ...external, permissionDetails: { action: 'external_directory', resources: ['/outside/*'], source: { toolUseId: 'call_before_reconnect' } } }} /> }
 export const LegacyMessageOnly = { render: () => <Review request={{ requestId: 'legacy', toolName: 'external_directory', input: {}, message: '/outside/legacy/*', allowAlwaysAllow: false }} /> }
+export const MeshConfirmation = { render: () => <Review request={permissionRequest('mesh_confirmation')} /> }

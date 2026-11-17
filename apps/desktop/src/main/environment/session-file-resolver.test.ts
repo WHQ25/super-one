@@ -80,6 +80,23 @@ describe('resolveSessionFile', () => {
     expect(await resolveSessionFile('remote:c1:/home/node/proj', local, deps({}))).toEqual({ kind: 'local', path: local })
   })
 
+  it('treats a shared zone path as local only for the member that produced it', async () => {
+    const local = join(root, 'sync', 's1', 'browser', 'shot.png')
+    const producedBy = (sessionId: string) => (sessionId === 's1' ? 'member-a' : null)
+    const base = deps({})
+    expect(await resolveSessionFile('remote:c1:/home/node/proj', local, {
+      ...base,
+      memberFingerprint: 'member-b',
+      producedBy,
+    })).toEqual({ kind: 'missing' })
+    expect(await resolveSessionFile('remote:c1:/home/node/proj', local, {
+      ...base,
+      memberFingerprint: 'member-a',
+      producedBy,
+    })).toEqual({ kind: 'local', path: local })
+    expect(await resolveSessionFile('remote:c1:/home/node/proj', local, base)).toEqual({ kind: 'local', path: local })
+  })
+
   it('treats a project path in a remote session as a node project file, relative to the project', async () => {
     const d = deps({})
     expect(await resolveSessionFile('remote:c1:/home/node/proj', '/home/node/proj/docs/a.md', d))
@@ -95,6 +112,14 @@ describe('resolveSessionFile', () => {
     // An older node has no zone: a zone-shaped path is just an absolute path outside the project.
     expect(await resolveSessionFile('remote:c1:/home/node/proj', '/home/node/.superone/node/sync/s1/agent/x.md', deps({ 'agent/x.md': Buffer.from('x') }, false)))
       .toEqual({ kind: 'missing' })
+  })
+
+  it('holds a provider file on that provider until the host has it', async () => {
+    const path = '/home/node/.superone/node/sync/s1/browser/provider-p/shot.png'
+    const before = await resolveSessionFile('remote:c1:/home/node/proj', path, deps({}))
+    expect(before).toEqual({ kind: 'held', provider: 'provider-p' })
+    const after = await resolveSessionFile('remote:c1:/home/node/proj', path, deps({ 'browser/provider-p/shot.png': Buffer.from('png') }))
+    expect(after).toEqual({ kind: 'local', path: join(root, 'sync', 's1', 'browser', 'provider-p', 'shot.png') })
   })
 })
 

@@ -23,6 +23,10 @@ File Preview, Files, Terminal and the rest take the full width
 (`shouldUseTabletMultiPane`). The composer follows the same height gate
 (`shouldUseTabletComposer`): compact on a landscape phone, boxed card on a
 tablet.
+The mesh devices screen (`screens/mesh-devices-screen.tsx`) is presentational.
+Settings mounts it, including the dictation choices, only while the stored
+experimental value is `'1'`.
+
 **Projects and sessions are not screens.** `WorkspaceList` owns both lists the way
 the desktop sidebar does, so `routeHierarchy` stacks chat directly on `pair`; back
 from a chat opens the drawer and must not end the session. New entry points for

@@ -1,7 +1,7 @@
-import type { ChannelEnvelope, PhoneHandshake, PhoneKey, PhoneLinkHost } from './remote/phone-link-host'
+import type { ChannelEnvelope, PhoneHandshake, PhoneKey, PhoneLinkHost, PhoneMeshAccept } from './remote/phone-link-host'
 import type { SecureChannel } from '@superone/relay-client/secure-channel'
 import type { PhoneConnection, PhoneLink } from './node-host/phone-endpoint'
-import type { LinkHandshakeInfo, LinkHostInfo } from '@superone/relay-client/phone-link'
+import { isMeshChannelHello, type LinkHandshakeInfo, type LinkHostInfo } from '@superone/relay-client/phone-link'
 import { webcrypto } from 'node:crypto'
 import { hostname } from 'node:os'
 import WebSocket from 'ws'
@@ -84,6 +84,8 @@ export interface RemoteControlCallbacks {
   onLanStatusChanged?: (active: boolean) => void
   onLanUploadProgress?: (info: { savedPath: string; receivedBytes: number; done: boolean; error?: string }) => void
   pairedPhones?: PairedPhoneLookup
+  /** Consulted per handshake. Absent until the desktop domain is open. */
+  phoneMesh?: () => PhoneMeshAccept | undefined
   /** Test seam only; production keeps the shared relay heartbeat cadence. */
   relayHeartbeat?: { intervalMs: number; timeoutMs: number }
 }
@@ -316,6 +318,7 @@ export class RemoteControlService {
       phoneLink: this.link(),
       resolveKey: (keyId) => this.resolvePhoneKey(keyId),
       handshakeInfo: () => this.handshakeInfo(),
+      phoneMesh: () => this.callbacks.phoneMesh?.(),
       openPhoneConnection: (link) => this.callbacks.openPhoneConnection?.(link) ?? null,
       onClientRegistered: ({ deviceName, deviceId }) => this.markDeviceOnline(deviceName, deviceId, 'lan'),
       onClientDisconnected: ({ deviceId }) => this.markDeviceOffline(deviceId, 'lan'),
@@ -574,12 +577,17 @@ export class RemoteControlService {
           log.warn('[RemoteControl] rejected relay command from %s: %s', deviceId, err instanceof Error ? err.message : String(err))
           return
         }
-        if (!this.link().stillPaired((keyId) => this.resolvePhoneKey(keyId), link.device)) {
+        if (link.device.keyId.startsWith('mesh:')) {
+          if (!this.link().channelDeviceAllowed((keyId) => this.resolvePhoneKey(keyId), link.device, this.callbacks.phoneMesh?.())) {
+            log.warn('[RemoteControl] relay command from a mesh member that is no longer admitted %s', deviceId)
+            this.revokeDevice(deviceId)
+            return
+          }
+        } else if (!this.link().stillPaired((keyId) => this.resolvePhoneKey(keyId), link.device)) {
           log.warn('[RemoteControl] relay command from removed device %s', deviceId)
           this.revokeDevice(deviceId)
           return
-        }
-        if (!this.link().phoneAllowed((keyId) => this.resolvePhoneKey(keyId), link.device)) {
+        } else if (!this.link().phoneAllowed((keyId) => this.resolvePhoneKey(keyId), link.device)) {
           log.info('[RemoteControl] relay command from switched-off device %s', deviceId)
           this.disconnectDevice(deviceId)
           return
@@ -646,10 +654,11 @@ export class RemoteControlService {
     const ws = this.relayWs
     if (!deviceId || !ws || ws.readyState !== WebSocket.OPEN) return
     let link = this.relayLinks.get(deviceId)
-    if ((frame.msg as { type?: unknown } | undefined)?.type === 'channel_hello' || !link) {
+    const hello = frame.msg as { type?: unknown; v?: unknown } | undefined
+    if (hello?.type === 'channel_hello' || isMeshChannelHello(hello) || !link) {
       // A hello starts over: whatever channel this phone had is abandoned.
       link?.rpc?.close()
-      link = { handshake: new (this.link().PhoneHandshake)((keyId) => this.resolvePhoneKey(keyId), deviceId), channel: null, device: null }
+      link = { handshake: new (this.link().PhoneHandshake)((keyId) => this.resolvePhoneKey(keyId), deviceId, this.callbacks.phoneMesh?.()), channel: null, device: null }
       this.relayLinks.set(deviceId, link)
     }
     const step = link.handshake.step(frame)
@@ -667,6 +676,13 @@ export class RemoteControlService {
         this.dropRelayLink(deviceId)
         return
       case 'established':
+        if (step.readyFrame) {
+          ws.send(JSON.stringify({ type: 'channel', data: Buffer.from(step.readyFrame).toString('hex'), mobileDeviceId: deviceId }))
+        }
+        if (step.decisionStatus && step.decisionStatus !== 'ok') {
+          this.dropRelayLink(deviceId)
+          return
+        }
         if (!step.device.enabled) {
           log.info('[RemoteControl] Relay phone %s is switched off; not opening its channel', deviceId)
           this.dropRelayLink(deviceId)

@@ -1,8 +1,9 @@
 import type { HostActionSuperoneToolDescriptor } from './host-action-superone-descriptors'
+import { withMeshEnvironmentId } from './mesh-tool-schema'
 import { HOST_ACTION_BROWSER_RUN_DESCRIPTORS } from './host-action-browser-run-descriptors'
 import { BROWSER_LOCALHOST_DESCRIPTION } from '../superone-tool-descriptions'
 
-export const HOST_ACTION_BROWSER_DESCRIPTORS: HostActionSuperoneToolDescriptor[] = [
+const HOST_ACTION_BROWSER_DESCRIPTORS_RAW: HostActionSuperoneToolDescriptor[] = [
   {
     "name": "browser_tools_list",
     "description": "List WebMCP tools registered by the current secure page. Use this to discover page-provided actions and their input schemas, then call browser_tools_call with a returned name.",
@@ -923,3 +924,5 @@ export const HOST_ACTION_BROWSER_DESCRIPTORS: HostActionSuperoneToolDescriptor[]
   },
   ...HOST_ACTION_BROWSER_RUN_DESCRIPTORS,
 ]
+
+export const HOST_ACTION_BROWSER_DESCRIPTORS = withMeshEnvironmentId(HOST_ACTION_BROWSER_DESCRIPTORS_RAW)

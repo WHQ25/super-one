@@ -1,4 +1,5 @@
 import type { AdvertisedHarnessId } from './harness-installation'
+import type { OfferedCapability } from './capability-registry'
 
 /**
  * What an environment can do, as it reports it — never inferred from version
@@ -55,6 +56,11 @@ export interface EnvironmentCapabilities {
    * hosts that predate it: a pause there only switches the bot's routines off.
    */
   botPause?: true
+  /**
+   * Capabilities this environment offers, with availability. Absent on peers
+   * that predate the field; clients treat absence as unknown, not as none.
+   */
+  offered?: OfferedCapability[]
 }
 
 /**

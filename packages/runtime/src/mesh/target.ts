@@ -1,0 +1,169 @@
+import { capabilityOfTool, type CapabilityId } from '@superone/shared/environment/capability-registry'
+
+export interface MeshTargetMember {
+  id: string
+  offers: readonly string[]
+  grantsCaller: readonly string[]
+}
+
+const ROUTED: Record<string, CapabilityId> = {
+  files_read: 'fs.read',
+  files_write: 'fs.write',
+}
+
+export function capabilityForTargetedTool(tool: string): CapabilityId | null {
+  if (ROUTED[tool]) return ROUTED[tool]
+  if (tool.startsWith('terminal_')) return 'terminal'
+  return capabilityOfTool(tool)
+}
+
+export function workspaceRouteCap(capability: CapabilityId): string | null {
+  if (capability === 'terminal') return 'terminal:operate'
+  if (capability === 'fs.read') return 'workspace:read'
+  if (capability === 'fs.write') return 'workspace:write'
+  return null
+}
+
+export function routeWorkspaceTool(input: {
+  tool: string
+  environmentId: string | null
+  sessionHostId: string
+  members: readonly MeshTargetMember[]
+}): { ok: true; member: string; capability: CapabilityId; cap: string | null } | { ok: false; message: string } {
+  const capability = capabilityForTargetedTool(input.tool)
+  if (!capability) return { ok: false, message: `not a routed tool: ${input.tool}` }
+  const member = input.environmentId && input.environmentId !== input.sessionHostId ? input.environmentId : input.sessionHostId
+  if (member === input.sessionHostId) {
+    return { ok: true, member, capability, cap: workspaceRouteCap(capability) }
+  }
+  const decision = targetAccepts({ capability, target: member, members: input.members })
+  if (!decision.ok) return decision
+  return { ok: true, member, capability, cap: workspaceRouteCap(capability) }
+}
+
+function memberGrantsCapability(grantsCaller: readonly string[], capability: string): boolean {
+  if (grantsCaller.includes(capability)) return true
+  return capability !== 'access' && grantsCaller.includes('*')
+}
+
+export function targetAccepts(input: {
+  capability: string
+  target: string
+  members: readonly MeshTargetMember[]
+}): { ok: true } | { ok: false; message: string } {
+  const covers = (member: MeshTargetMember) =>
+    member.offers.includes(input.capability) && memberGrantsCapability(member.grantsCaller, input.capability)
+  const target = input.members.find((member) => member.id === input.target)
+  if (target && covers(target)) return { ok: true }
+  const acceptors = input.members.filter(covers).map((member) => member.id)
+  const who = acceptors.length > 0 ? acceptors.join(', ') : 'none'
+  return { ok: false, message: `${input.target} does not offer ${input.capability}; would accept: ${who}` }
+}
+
+export function advertiseMeshTool(input: {
+  tool: string
+  description: string
+  hostOffers: boolean
+  members: readonly { id: string; offers: readonly string[]; grantsHost: boolean; grantsCaller?: readonly string[] }[]
+}): { advertise: boolean; description: string; environmentIdRequired: boolean } {
+  const capability = capabilityForTargetedTool(input.tool)
+  if (input.hostOffers || !capability) {
+    return { advertise: true, description: input.description, environmentIdRequired: false }
+  }
+  const offered = input.members.some((member) => {
+    if (!member.offers.includes(capability)) return false
+    if (member.grantsCaller) return memberGrantsCapability(member.grantsCaller, capability)
+    return member.grantsHost
+  })
+  if (!offered) return { advertise: false, description: input.description, environmentIdRequired: false }
+  return {
+    advertise: true,
+    environmentIdRequired: true,
+    description: `${input.description} environmentId is required.`,
+  }
+}
+
+export function advertisedHostTools<T extends { name: string; description?: string }>(
+  tools: readonly T[],
+  mesh?: {
+    hostOffers: readonly string[]
+    members: readonly { id: string; offers: readonly string[]; grantsHost: boolean; grantsCaller?: readonly string[] }[]
+  },
+): Array<T & { description?: string }> {
+  if (!mesh) return [...tools]
+  const listed: Array<T & { description?: string }> = []
+  for (const tool of tools) {
+    const capability = capabilityForTargetedTool(tool.name)
+    const baseDescription = tool.description ?? ''
+    const ad = advertiseMeshTool({
+      tool: tool.name,
+      description: baseDescription,
+      hostOffers: !capability || mesh.hostOffers.includes(capability),
+      members: mesh.members,
+    })
+    if (!ad.advertise) continue
+    listed.push(ad.description === baseDescription ? tool : { ...tool, description: ad.description })
+  }
+  return listed
+}
+
+export function refuseAgentOutputDir(
+  args: Record<string, unknown>,
+  providerDirectory: string,
+): { ok: true } | { ok: false; message: string } {
+  const chosen = args.outputDir ?? args.outputDirectory ?? args.directory
+  if (typeof chosen !== 'string' || chosen.length === 0) return { ok: true }
+  return { ok: false, message: `output directory is refused; outputs land in ${providerDirectory}` }
+}
+
+export function zonePathsInArgs(args: Record<string, unknown>, sessionZonePrefix?: string): string[] {
+  const found = new Set<string>()
+  const prefix = sessionZonePrefix ? sessionZonePrefix.replace(/\\/g, '/').replace(/\/+$/, '') + '/' : null
+  const take = (value: unknown) => {
+    if (typeof value !== 'string' || value.length === 0) return
+    const normalized = value.replace(/\\/g, '/')
+    if (prefix && normalized.startsWith(prefix)) {
+      const rel = normalized.slice(prefix.length)
+      if (rel) found.add(rel)
+      return
+    }
+    if (!prefix || !normalized.startsWith('/')) {
+      found.add(normalized)
+    }
+  }
+  take(args.relativePath)
+  take(args.path)
+  take(args.outputPath)
+  take(args.screenshotPath)
+  if (Array.isArray(args.paths)) for (const entry of args.paths) take(entry)
+  if (Array.isArray(args.files)) for (const entry of args.files) take(entry)
+  return [...found]
+}
+
+export function providerConfirmation(input: { hasRoute: boolean }): { ok: true } | { ok: false; reason: 'closed' } {
+  return input.hasRoute ? { ok: true } : { ok: false, reason: 'closed' }
+}
+
+export function confirmationDeadlineRuns(pending: boolean): boolean {
+  return !pending
+}
+
+export function runTargetedTool(input: {
+  tool: string
+  grants: readonly { capability: string }[]
+}): { ok: true; capability: string } | { ok: false; message: string } {
+  const capability = capabilityForTargetedTool(input.tool)
+  if (!capability) return { ok: false, message: `not granted: ${input.tool}` }
+  const held = input.grants.some((grant) => grant.capability === capability || (grant.capability === '*' && capability !== 'access'))
+  if (!held) return { ok: false, message: `not granted: ${capability}` }
+  return { ok: true, capability }
+}
+
+export function acceptInvocationWake(input: {
+  capability: string
+  grants: readonly { capability: string }[]
+}): { connect: true } | { connect: false; reason: 'not_granted' } {
+  if (!input.capability) return { connect: false, reason: 'not_granted' }
+  const held = input.grants.some((grant) => grant.capability === input.capability || (grant.capability === '*' && input.capability !== 'access'))
+  return held ? { connect: true } : { connect: false, reason: 'not_granted' }
+}

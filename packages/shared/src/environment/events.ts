@@ -200,9 +200,16 @@ export interface ControlLostEvent {
 }
 
 /** A private frontend result or control notice, bound to its authenticated connection. */
+/** A mesh grant this connection was using was removed. Open streams on it have closed. */
+export interface GrantRevokedEvent {
+  type: 'grant_revoked'
+  reason: string
+  subscriptionId?: string
+}
+
 export interface ClientStreamMessage {
   type: 'client'
-  event: import('../agent-types').ComposerSettledEvent | ControlLostEvent
+  event: import('../agent-types').ComposerSettledEvent | ControlLostEvent | GrantRevokedEvent
     | Extract<import('../agent-types').AgentEvent, { type: 'realtime_call_signal' }>
     | import('../mcp-app-tools').McpAppToolClientEvent
 }

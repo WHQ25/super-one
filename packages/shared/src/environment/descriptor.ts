@@ -1,4 +1,5 @@
 import type { EnvironmentCapabilities } from './capabilities'
+import type { MeshDescriptorMember } from './mesh-tool-schema'
 import type { HandshakeGenerations } from './protocol'
 
 export type EnvironmentOs = 'darwin' | 'linux' | 'windows'
@@ -49,6 +50,11 @@ export interface ExecutionEnvironmentDescriptor {
    * restart or upgrade). Older nodes omit it.
    */
   machine?: EnvironmentMachine
+  /**
+   * Other devices in this node's mesh, with the capabilities they offer and
+   * the subset this caller holds. Omitted when this node is not in a mesh.
+   */
+  members?: MeshDescriptorMember[]
 }
 
 /** Static facts an agent uses to pick a machine. Fields a host cannot read are omitted. */

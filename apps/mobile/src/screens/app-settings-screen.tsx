@@ -10,18 +10,15 @@ import { SettingsRow, SettingsSection } from '../ui/settings-section'
 import { useMobileTheme } from '../theme/context'
 import { useMobileLocale } from '../i18n/context'
 import { formatBuildLabel } from '../updates/update-format'
+import { useCallback, useEffect, useState } from 'react'
+import { meshDevicesEn, meshDevicesZh } from '@superone/shared/i18n/mesh-devices'
 import { useUpdateStatus } from '../updates/update-context'
+import { EXPERIMENTAL_MESH_STORAGE_KEY, experimentalMeshFromStored, experimentalMeshStoredValue } from '../mesh-setting'
+import { MeshDevicesScreen } from './mesh-devices-screen'
 
 const THEME_MODES: readonly ThemeMode[] = ['system', 'light', 'dark']
 const LOCALES: readonly Locale[] = ['en', 'zh']
 
-/**
- * What the About section needs from the updater.
- *
- * Optional so the three existing call sites -- the shell, the offline preview
- * and the component test -- keep compiling, and so `expo-application` is never
- * imported by the screen itself.
- */
 export type AppSettingsUpdateProps = {
   version: string | null
   buildCode: number | null
@@ -29,10 +26,15 @@ export type AppSettingsUpdateProps = {
   onCheckForUpdates?: () => void
 }
 
-/** Device-local preferences. Project and harness controls stay on the chat surface. */
-export function AppSettingsScreen({ update, ledger }: { update?: AppSettingsUpdateProps; ledger?: TransportLedger } = {}) {
+export function AppSettingsScreen({ update, ledger, meshEnabled = false, onMeshEnabledChange }: {
+  update?: AppSettingsUpdateProps
+  ledger?: TransportLedger
+  meshEnabled?: boolean
+  onMeshEnabledChange?: (enabled: boolean) => void
+} = {}) {
   const { tokens: { spacing }, mode, setMode } = useMobileTheme()
   const { locale, setLocale, t } = useMobileLocale()
+  const meshCopy = locale === 'zh' ? meshDevicesZh : meshDevicesEn
   return (
     <ScrollView contentContainerStyle={{ paddingHorizontal: spacing.md, paddingTop: spacing.lg, paddingBottom: spacing.xl, gap: 20 }}>
       <SettingsSection title={t('Appearance')}>
@@ -59,6 +61,23 @@ export function AppSettingsScreen({ update, ledger }: { update?: AppSettingsUpda
         </SettingsRow>
       </SettingsSection>
 
+      {onMeshEnabledChange ? (
+        <SettingsSection title={t('Experimental')}>
+          <SettingsRow label={t('Device Mesh')} description={t('Share sessions and tools across your devices.')}>
+            <SelectionField
+              label={t('Device Mesh')}
+              compact
+              value={meshEnabled ? 'on' : 'off'}
+              options={[
+                { value: 'off', label: t('Off') },
+                { value: 'on', label: t('On') },
+              ]}
+              onChange={(value) => onMeshEnabledChange(value === 'on')}
+            />
+          </SettingsRow>
+        </SettingsSection>
+      ) : null}
+
       {update ? (
         <SettingsSection title={t('About')}>
           <SettingsRow label={t('Version')} description={
@@ -75,23 +94,48 @@ export function AppSettingsScreen({ update, ledger }: { update?: AppSettingsUpda
           </SettingsRow>
         </SettingsSection>
       ) : null}
+      {meshEnabled ? (
+        <MeshDevicesScreen
+          copy={meshCopy}
+          roster={[]}
+          dictation={[{ id: 'local', name: meshCopy.dictation.thisDevice, kind: 'local', available: true }]}
+        />
+      ) : null}
       {ledger ? <NetworkLedgerPanel ledger={ledger} /> : null}
     </ScrollView>
   )
 }
 
-/**
- * The shell's mount, reading what the update gate publishes.
- *
- * Split from `AppSettingsScreen` so the screen itself stays a pure props
- * component -- the preview and the component tests hand it their own values
- * rather than standing up a provider.
- */
 export function ConnectedAppSettingsScreen() {
   const status = useUpdateStatus()
-  if (!status) return <AppSettingsScreen ledger={networkMetricsEnabled ? networkLedger : undefined} />
+  const [meshEnabled, setMeshEnabled] = useState(false)
+  useEffect(() => {
+    let live = true
+    void import('../storage').then(async ({ mobileKv }) => {
+      const value = await mobileKv.get(EXPERIMENTAL_MESH_STORAGE_KEY)
+      if (live) setMeshEnabled(experimentalMeshFromStored(value))
+    }).catch(() => {})
+    return () => { live = false }
+  }, [])
+  const handleMeshChange = useCallback((next: boolean) => {
+    setMeshEnabled(next)
+    void import('../storage').then(async ({ mobileKv }) => {
+      await mobileKv.set(EXPERIMENTAL_MESH_STORAGE_KEY, experimentalMeshStoredValue(next))
+    }).catch(() => {})
+  }, [])
+  if (!status) {
+    return (
+      <AppSettingsScreen
+        meshEnabled={meshEnabled}
+        onMeshEnabledChange={handleMeshChange}
+        ledger={networkMetricsEnabled ? networkLedger : undefined}
+      />
+    )
+  }
   return (
     <AppSettingsScreen
+      meshEnabled={meshEnabled}
+      onMeshEnabledChange={handleMeshChange}
       ledger={networkMetricsEnabled ? networkLedger : undefined}
       update={{
         version: status.state.currentVersion,

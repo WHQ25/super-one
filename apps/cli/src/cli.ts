@@ -38,6 +38,7 @@ function usage(): never {
 Commands:
   start [--foreground] [--home DIR] [--host HOST] [--port PORT] [--label NAME]
   pair-create [--home DIR]
+  mesh create|status|leave|admin add|admin remove|handover|join [--home DIR]
   status [--home DIR]
   identity [--home DIR]
   identity regenerate [--home DIR]
@@ -114,6 +115,12 @@ async function main(): Promise<void> {
     }
     // Keep process alive
     await new Promise(() => {})
+    return
+  }
+
+  if (cmd === 'mesh') {
+    const { runMeshCommand } = await import('./mesh-command')
+    await runMeshCommand(rest)
     return
   }
 

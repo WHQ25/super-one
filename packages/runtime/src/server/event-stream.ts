@@ -24,6 +24,8 @@ export interface EventStreamFilter {
   aggregateTypes?: ReadonlySet<EnvironmentAggregateType>
   /** Only events of these topics (a `*` instance covers its kind). */
   topics?: readonly TopicRef[]
+  /** Extra predicate. Dropped events still advance the cursor. */
+  allow?: (envelope: EnvironmentEventEnvelope) => boolean
 }
 
 /** Log rows a catch-up reads before the reader recovers its topics instead. */
@@ -46,6 +48,7 @@ export function streamFilterMatcher(filter: EventStreamFilter): (envelope: Envir
     (!filter.aggregateIds || filter.aggregateIds.has(envelope.aggregateId))
     && (!filter.aggregateTypes || filter.aggregateTypes.has(envelope.aggregateType))
     && (!inTopics || inTopics(envelope))
+    && (!filter.allow || filter.allow(envelope))
 }
 
 /** Sessions a retention gap must name. A filter with no session falls back to the wildcard. */

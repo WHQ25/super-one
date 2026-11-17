@@ -96,7 +96,7 @@ const CLI_CAPABILITY_FLAGS: HostCapabilityFlags = {
 }
 
 /** Every method only the CLI node serves (`dispatchCliRpc`). */
-const CLI_EXTENSION_METHODS: ReadonlySet<string> = new Set([
+export const CLI_EXTENSION_METHODS: ReadonlySet<string> = new Set([
   'workspace.mentionCatalog',
   ...SUGGESTED_TASK_RPC_METHODS,
   ...SESSION_ARCHIVE_RPC_METHODS,
@@ -139,7 +139,7 @@ function cliResourceHost(ctx: RpcContext): ResourceHost {
 }
 
 /** Method families only the CLI node serves; null hands the method to the shared families. */
-async function dispatchCliRpc(method: string, payload: unknown, ctx: RpcContext): Promise<RpcResult | null> {
+export async function dispatchCliRpc(method: string, payload: unknown, ctx: RpcContext): Promise<RpcResult | null> {
   if (method === 'workspace.mentionCatalog') {
     const denied = requireScopes(ctx.client, OPERATION_SCOPES.readWorkspace)
     if (denied) return denied

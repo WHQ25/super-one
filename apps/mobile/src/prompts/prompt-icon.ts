@@ -13,6 +13,7 @@ const kindIcons: Record<NonNullable<PermissionRequest['requestKind']>, LucideIco
   session_agents_confirm: Bot, computer_use_grant: Monitor, session_cleanup_confirm: Trash2,
   automation_confirm: CalendarClock, bot_confirm: Bot, webmcp_trust_confirm: Globe, device_control_confirm: Smartphone,
   terminal_command_confirm: Terminal,
+  mesh_confirmation: ShieldAlert,
 }
 
 export function permissionPromptIcon(request: PermissionRequest): LucideIcon {

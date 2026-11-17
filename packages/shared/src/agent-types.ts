@@ -1432,6 +1432,7 @@ export interface PermissionRequest {
     | 'webmcp_trust_confirm'
     | 'device_control_confirm'
     | 'terminal_command_confirm'
+    | 'mesh_confirmation'
     | 'input_request'
   serverName?: string
   message?: string
@@ -4921,6 +4922,12 @@ export const AgentIpcChannels = {
    * or a "Pair New Desktop" QR is open (see `remoteNodeAccessEnabled`).
    */
   NODE_HOST_STATUS: 'nodeHost:status',
+  /** Devices screen snapshot. Empty unless experimental mesh is on. */
+  MESH_DEVICES_VIEW: 'mesh:devicesView',
+  MESH_CREATE: 'mesh:create',
+  MESH_LEAVE: 'mesh:leave',
+  MESH_SET_GRANTS: 'mesh:setGrants',
+  MESH_REMOVE_MEMBER: 'mesh:removeMember',
   NODE_HOST_CONTROLLERS: 'nodeHost:controllers',
   NODE_HOST_REMOVE_CONTROLLER: 'nodeHost:removeController',
   NODE_HOST_SET_CONTROLLER_ENABLED: 'nodeHost:setControllerEnabled',
@@ -6082,6 +6089,11 @@ export interface AppSettings {
    */
   experimentalRemoteNodesEnabled: boolean
   /**
+   * Opt-in device mesh (roster, capability grants, version-2 channels).
+   * Default off. Legacy pairing and scope checks stay in force while this is off.
+   */
+  experimentalMeshEnabled: boolean
+  /**
    * Allow other devices to run tasks on this computer: serve the node surface
    * (projects, harness readiness, sessions) while the app runs. Default off.
    */
@@ -6378,6 +6390,7 @@ export interface AppSettingsPatch {
   defaultLaunchPreapprovalEnabled?: boolean
   experimentalBotsEnabled?: boolean
   experimentalRemoteNodesEnabled?: boolean
+  experimentalMeshEnabled?: boolean
   remoteNodeAccessEnabled?: boolean
   remoteNodeAccessPort?: number | null
   crispText?: boolean

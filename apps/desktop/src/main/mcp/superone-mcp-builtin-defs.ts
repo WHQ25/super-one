@@ -121,6 +121,7 @@ import {
   AUTOMATION_APPLY_DESCRIPTION,
   AUTOMATION_DELETE_DESCRIPTION,
 } from '@superone/shared/superone-tool-descriptions'
+import { withMeshEnvironmentId } from '@superone/shared/environment/mesh-tool-schema'
 import { HOST_ACTION_SPEECH_DESCRIPTORS } from '@superone/shared/environment/host-action-speech-descriptors'
 import { HOST_ACTION_TERMINAL_DESCRIPTORS } from '@superone/shared/environment/host-action-terminal-descriptors'
 import { HOST_ACTION_LAYOUT_DESCRIPTORS } from '@superone/shared/environment/host-action-layout-descriptors'
@@ -196,7 +197,7 @@ export const AUTOMATION_AGENT_CONFIG_INPUT_SCHEMA = {
   additionalProperties: false,
 } as const
 
-export const BUILT_IN_SUPERONE_TOOL_DEFS: SuperoneMcpToolDescriptor[] = [
+const BUILT_IN_SUPERONE_TOOL_DEFS_RAW: SuperoneMcpToolDescriptor[] = [
   { name: 'environment_get_info', description: ENVIRONMENT_GET_INFO_DESCRIPTION, inputSchema: ENVIRONMENT_GET_INFO_INPUT_SCHEMA },
   ...INTERACTION_MEMORY_TOOL_DEFS,
   {
@@ -896,3 +897,10 @@ export const BUILT_IN_SUPERONE_TOOL_DEFS: SuperoneMcpToolDescriptor[] = [
   ...HOST_ACTION_TERMINAL_DESCRIPTORS,
   ...HOST_ACTION_LAYOUT_DESCRIPTORS,
 ]
+
+const MESH_MEDIA_TOOLS = new Set(['media_list_providers', 'media_generate_image', 'media_generate_video', 'media_video_status'])
+
+/** Media tools share the host-action schema, including the mesh member target. */
+export const BUILT_IN_SUPERONE_TOOL_DEFS: SuperoneMcpToolDescriptor[] = BUILT_IN_SUPERONE_TOOL_DEFS_RAW.map((def) =>
+  MESH_MEDIA_TOOLS.has(def.name) ? withMeshEnvironmentId([def])[0]! : def,
+)

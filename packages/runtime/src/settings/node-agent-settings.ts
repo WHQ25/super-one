@@ -36,6 +36,7 @@ export const DEFAULT_NODE_AGENT_SETTINGS: NodeAgentSettings = {
   },
   experimentalClaudeOpenAiChatEnabled: false,
   defaultLaunchPreapprovalEnabled: false,
+  experimentalMeshEnabled: false,
   projectsDir: '',
 }
 
@@ -107,6 +108,7 @@ export function normalizeNodeAgentSettings(raw: unknown): NodeAgentSettings {
       agent.experimentalClaudeOpenAiChatEnabled,
       false,
     ),
+    experimentalMeshEnabled: agent.experimentalMeshEnabled === true,
     projectsDir: asString(agent.projectsDir, '').trim(),
   }
 }
@@ -120,6 +122,7 @@ export function mergeNodeAgentSettings(
     claude: { ...current.claude },
     codex: { ...current.codex },
     experimentalClaudeOpenAiChatEnabled: current.experimentalClaudeOpenAiChatEnabled,
+    experimentalMeshEnabled: current.experimentalMeshEnabled,
     projectsDir: current.projectsDir,
   }
 
@@ -167,6 +170,9 @@ export function mergeNodeAgentSettings(
   if (typeof patch.experimentalClaudeOpenAiChatEnabled === 'boolean') {
     next.experimentalClaudeOpenAiChatEnabled = patch.experimentalClaudeOpenAiChatEnabled
   }
+  if (typeof patch.experimentalMeshEnabled === 'boolean') {
+    next.experimentalMeshEnabled = patch.experimentalMeshEnabled
+  }
   if (typeof patch.projectsDir === 'string') next.projectsDir = patch.projectsDir
 
   return normalizeNodeAgentSettings(next)
@@ -196,6 +202,7 @@ export function loadNodeAgentSettings(configPath: string): NodeAgentSettings {
     || typeof file.experimentalClaudeOpenAiChatEnabled === 'boolean'
     || typeof file.defaultLaunchPreapprovalEnabled === 'boolean'
     || typeof file.experimentalAgentProfilesEnabled === 'boolean'
+    || typeof file.experimentalMeshEnabled === 'boolean'
   ) {
     return normalizeNodeAgentSettings(file)
   }

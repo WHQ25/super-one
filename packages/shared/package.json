@@ -23,6 +23,8 @@
     "./platform-registry/*": "./src/platform-registry/*.ts",
     "./environment": "./src/environment/index.ts",
     "./environment/*": "./src/environment/*.ts",
+    "./mesh": "./src/mesh/roster.ts",
+    "./mesh/*": "./src/mesh/*.ts",
     "./mcp-apps-host": "./src/mcp-apps-host/index.ts",
     "./mcp-apps-host/*": "./src/mcp-apps-host/*.ts",
     "./generative-ui/*": "./src/generative-ui/*.ts",

@@ -5,6 +5,7 @@ import WebSocket from 'ws'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { openLinkFrame } from '@superone/relay-client/phone-link'
 import { issueChannelCredential, startClientHandshake, type ChannelCredential } from '@superone/relay-client/secure-channel'
+import { nodeChannelCrypto } from '@superone/relay-client/node-crypto'
 import { RelayClient } from '@superone/relay-client'
 import { LanServer, type LanServerCallbacks } from './lan-server'
 import * as phoneLink from './remote/phone-link-host'
@@ -304,5 +305,54 @@ describe('LanServer', () => {
     await vi.waitFor(() => expect(again).toContainEqual({ type: 'kicked' }))
     await expect(retry.rpc('project.list', {}, { timeoutMs: 500 })).rejects.toThrow()
     retry.disconnect()
+  })
+
+  it('admits a version-2 mesh phone, refuses one while mesh is off, and still pairs version 1', async () => {
+    const opened: string[] = []
+    let enabled = true
+    const fingerprint = 'mesh-member'
+    const keys = nodeChannelCrypto().ed25519.keygen()
+    const clientKey = nodeChannelCrypto().ed25519.keygen()
+    const credential = {
+      v: 2 as const,
+      meshId: 'mesh-1',
+      to: 'desk',
+      serverPublicKey: keys.publicKey,
+      clientPrivateKey: clientKey.secretKey,
+      chain: [] as unknown[],
+    }
+    server = makeServer({
+      handshakeInfo: () => ({ hostName: 'test-host', host: { appVersion: '0.73.0-alpha.1', protocol: 3, environmentId: 'desk' } }),
+      openPhoneConnection: (link) => {
+        opened.push(link.keyId)
+        return { receive: () => {}, close: () => {} }
+      },
+      phoneMesh: () => ({
+        enabled: () => enabled,
+        serverPrivateKey: () => keys.secretKey,
+        decide: () => ({ status: 'ok' as const, fingerprint }),
+        admits: (id: string) => id === fingerprint,
+      }),
+    })
+    const { port } = await server.start({ host: '127.0.0.1' })
+    const link = { credential: credentialOf('key-dev-1'), roomId: ROOM }
+    const mesh = new RelayClient({})
+    mesh.useMeshChannel(credential)
+    await mesh.connectLan('127.0.0.1', port, link)
+    await vi.waitFor(() => expect(opened).toEqual([`mesh:${fingerprint}`]))
+    mesh.disconnect()
+
+    enabled = false
+    const statuses: boolean[] = []
+    const refused = new RelayClient({ onStatus: (up) => statuses.push(up) })
+    refused.useMeshChannel(credential)
+    await refused.connectLan('127.0.0.1', port, link)
+    await vi.waitFor(() => expect(statuses).toEqual([true, false]))
+    expect(opened).toEqual([`mesh:${fingerprint}`])
+    refused.disconnect()
+
+    const phone = track(await connectPhone(port))
+    expect(phone.handshake).toMatchObject({ t: 'handshake', hostName: 'test-host' })
+    phone.socket.close()
   })
 })

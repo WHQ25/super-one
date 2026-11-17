@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { decode } from '@toon-format/toon'
-import { createEnvironmentArchiveTools, setOtherMachinesPolicy } from './environment-archive-tools'
+import { createEnvironmentArchiveTools, environmentRow, setOtherMachinesPolicy } from './environment-archive-tools'
+import type { EnvironmentListItem } from '@superone/shared/environment'
 
 const mocks = vi.hoisted(() => ({ list: vi.fn(), connect: vi.fn(), archive: vi.fn(), owner: vi.fn(), liveStatus: vi.fn(), localContext: vi.fn(), usage: vi.fn(), localUsage: vi.fn() }))
 vi.mock('./artifact-registry', () => ({ currentCallOwner: mocks.owner }))
@@ -18,6 +19,28 @@ beforeEach(() => {
   mocks.localContext.mockResolvedValue({ machine: { os: 'macOS 26.0', cpuModel: 'Apple M3 Max', cpuCores: 16, memoryBytes: 64 * 2 ** 30, gpus: ['Apple M3 Max'] }, live: { freeMemoryBytes: 8 * 2 ** 30 } })
 })
 describe('environment archive tools', () => {
+  it('adds mesh members, offers, and caller grants when the environment lists them', () => {
+    const members = [{ environmentId: 'env-phone', name: 'Phone', kind: 'phone', key: 'phone-key', offered: ['browser', 'terminal'], callerGrants: ['browser'] }]
+    const row = environmentRow({
+      connectionId: 'local',
+      environmentId: 'desktop',
+      label: 'Desktop',
+      kind: 'local',
+      state: 'connected',
+      endpointProfiles: [],
+      meshMembers: members,
+    } as EnvironmentListItem, true)
+    expect(row.members).toEqual(members)
+    expect(environmentRow({
+      connectionId: 'local',
+      environmentId: 'desktop',
+      label: 'Desktop',
+      kind: 'local',
+      state: 'connected',
+      endpointProfiles: [],
+    } as EnvironmentListItem, true)).not.toHaveProperty('members')
+  })
+
   it('uses the Host Action caller as localhost, rather than the desktop executor', async () => {
     mocks.owner.mockReturnValue('connection')
     const tools = createEnvironmentArchiveTools('remote-session')
@@ -67,7 +90,7 @@ describe('environment archive tools', () => {
     const text = (await createEnvironmentArchiveTools('local-session').environmentGetInfo()).content[0].text
     expect(text).toMatch(/^environments\[4\]\{/)
     const rows = (decode(text) as { environments: Array<Record<string, unknown>> }).environments
-    expect(rows[0]).toEqual({ environmentId: 'desktop', label: 'Desktop', isLocal: true, state: 'connected', searchable: true, os: 'macOS 26.0', arch: 'arm64', cpu: 'Apple M3 Max, 16 cores', gpus: 'Apple M3 Max', memoryGb: 64, freeMemoryGb: 8 })
+    expect(rows[0]).toEqual({ environmentId: 'desktop', label: 'Desktop', isLocal: true, state: 'connected', searchable: true, os: 'macOS 26.0', arch: 'arm64', cpu: 'Apple M3 Max, 16 cores', gpus: 'Apple M3 Max', memoryGb: 64, freeMemoryGb: 8, offered: 'session,project,fs.read,fs.write,git,terminal,settings,provider,automation,access,browser,computer,miniapp,mcpApps,widget,machine,forward', members: '' })
     expect(rows[1]).toMatchObject({ environmentId: 'old', os: 'linux', cpu: null, memoryGb: null, freeMemoryGb: null })
     expect(rows[2]).toMatchObject({ environmentId: 'gpu', os: 'Ubuntu 24.04 LTS', cpu: '32 cores', gpus: 'NVIDIA GA102 [GeForce RTX 3090]', memoryGb: 128, freeMemoryGb: 100 })
     expect(rows[3]).toMatchObject({ environmentId: 'off', state: 'disconnected', os: null, freeMemoryGb: null })
@@ -94,7 +117,7 @@ describe('environment archive tools', () => {
   it('reads only the named environments, and only their identity when include is empty', async () => {
     const tools = createEnvironmentArchiveTools('local-session')
     const one = decode((await tools.environmentGetInfo({ environmentIds: ['node'], include: [] })).content[0].text) as { environments: Array<Record<string, unknown>> }
-    expect(one.environments).toEqual([{ environmentId: 'node', label: 'Node', isLocal: false, state: 'connected', searchable: true }])
+    expect(one.environments).toEqual([{ environmentId: 'node', label: 'Node', isLocal: false, state: 'connected', searchable: true, offered: '', members: '' }])
     expect(mocks.localContext).not.toHaveBeenCalled()
     expect(mocks.liveStatus).not.toHaveBeenCalled()
     const missing = await tools.environmentGetInfo({ environmentIds: ['nope'] })

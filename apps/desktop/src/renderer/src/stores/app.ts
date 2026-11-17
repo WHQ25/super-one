@@ -74,7 +74,7 @@ type UpdateStatus =
   | 'migration-downloading'
   | 'migration-downloaded'
   | 'migration-error'
-export type SettingsTab = 'providers' | 'agents' | 'skills' | 'mcp' | 'plugins' | 'hooks' | 'apps' | 'preferences' | 'remote' | 'usage' | 'automations' | 'app-settings' | 'appearance' | 'storage' | 'browser' | 'computer-use' | 'terminal' | 'editor' | 'harnesses' | 'bots'
+export type SettingsTab = 'providers' | 'agents' | 'skills' | 'mcp' | 'plugins' | 'hooks' | 'apps' | 'preferences' | 'remote' | 'usage' | 'automations' | 'app-settings' | 'appearance' | 'storage' | 'browser' | 'computer-use' | 'terminal' | 'editor' | 'harnesses' | 'bots' | 'devices'
 
 /** Nested config pages opened from Settings → Harnesses (reuse existing page components). */
 export type HarnessConfigSection =
@@ -289,6 +289,9 @@ interface AppState extends HarnessThemeState {
   /** Remote execution environments (Other Devices + sidebar host switcher). */
   experimentalRemoteNodesEnabled: boolean
   setExperimentalRemoteNodesEnabled: (enabled: boolean) => Promise<void>
+  /** Device mesh. Default off. */
+  experimentalMeshEnabled: boolean
+  setExperimentalMeshEnabled: (enabled: boolean) => Promise<void>
 
   // Terminal display settings
   terminalLightPalette: string | null
@@ -1307,6 +1310,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   enabledExperimentalAgents: [],
   experimentalClaudeOpenAiChatEnabled: false,
   experimentalRemoteNodesEnabled: false,
+  experimentalMeshEnabled: false,
   terminalLightPalette: null,
   terminalDarkPalette: null,
   terminalFontSize: 14,
@@ -1336,6 +1340,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         enabledExperimentalAgents: settings.enabledExperimentalAgents ?? [],
         experimentalClaudeOpenAiChatEnabled: settings.experimentalClaudeOpenAiChatEnabled ?? false,
         experimentalRemoteNodesEnabled: settings.experimentalRemoteNodesEnabled ?? false,
+        experimentalMeshEnabled: settings.experimentalMeshEnabled === true,
         terminalLightPalette: settings.terminalLightPalette,
         terminalDarkPalette: settings.terminalDarkPalette,
         terminalFontSize: settings.terminalFontSize,
@@ -1404,6 +1409,17 @@ export const useAppStore = create<AppState>((set, get) => ({
       set({ experimentalClaudeOpenAiChatEnabled: result.experimentalClaudeOpenAiChatEnabled })
     } catch (err) {
       console.error('[claude-openai-chat] persist enabled failed:', err)
+      throw err
+    }
+  },
+
+  setExperimentalMeshEnabled: async (enabled) => {
+    set({ experimentalMeshEnabled: enabled })
+    try {
+      const result = await window.app.saveAppSettings({ experimentalMeshEnabled: enabled })
+      set({ experimentalMeshEnabled: result.experimentalMeshEnabled })
+    } catch (err) {
+      console.error('[device-mesh] persist enabled failed:', err)
       throw err
     }
   },
@@ -1584,6 +1600,7 @@ if (typeof window !== 'undefined') {
       defaultLaunchPreapprovalEnabled: settings.defaultLaunchPreapprovalEnabled === true,
       experimentalBotsEnabled: settings.experimentalBotsEnabled === true,
       experimentalRemoteNodesEnabled: settings.experimentalRemoteNodesEnabled ?? false,
+      experimentalMeshEnabled: settings.experimentalMeshEnabled === true,
       terminalLightPalette: settings.terminalLightPalette,
       terminalDarkPalette: settings.terminalDarkPalette,
       terminalFontSize: settings.terminalFontSize,

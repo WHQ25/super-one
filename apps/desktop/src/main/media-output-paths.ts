@@ -67,8 +67,13 @@ export function sessionZoneDir(sessionId?: string | null): string {
   return join(syncZoneRoot(), zoneSessionId(sessionId))
 }
 
-export function producerDir(sessionId: string | null | undefined, producer: ArtifactProducer): string {
-  return join(sessionZoneDir(sessionId), producer)
+export function producerDir(sessionId: string | null | undefined, producer: ArtifactProducer, providerTag?: string): string {
+  const dir = join(sessionZoneDir(sessionId), producer)
+  if (!providerTag) return dir
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(providerTag)) {
+    throw new Error(`invalid provider tag: ${JSON.stringify(providerTag)}`)
+  }
+  return join(dir, providerTag)
 }
 
 function withinRoot(root: string, path: string): string | null {

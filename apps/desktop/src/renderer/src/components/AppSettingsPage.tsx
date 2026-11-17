@@ -72,6 +72,9 @@ export function AppSettingsPage() {
   const setPreapprovalEnabled = useAppStore((s) => s.setDefaultLaunchPreapprovalEnabled)
   const experimentalRemoteNodesEnabled = useAppStore((s) => s.experimentalRemoteNodesEnabled)
   const setExperimentalRemoteNodesEnabled = useAppStore((s) => s.setExperimentalRemoteNodesEnabled)
+  const experimentalMeshEnabled = useAppStore((s) => s.experimentalMeshEnabled)
+  const setExperimentalMeshEnabled = useAppStore((s) => s.setExperimentalMeshEnabled)
+  const [savingMesh, setSavingMesh] = useState(false)
 
   useEffect(() => {
     let mounted = true
@@ -335,6 +338,22 @@ export function AppSettingsPage() {
             checked={experimentalRemoteNodesEnabled}
             onCheckedChange={(v) => void handleRemoteNodesToggle(v)}
             disabled={loading}
+          />
+        </SettingsRow>
+        <SettingsRow
+          label={t('settings.general.experimentalMesh.label')}
+          description={t('settings.general.experimentalMesh.description')}
+        >
+          <Switch
+            aria-label={t('settings.general.experimentalMesh.label')}
+            checked={experimentalMeshEnabled}
+            onCheckedChange={(enabled) => {
+              setSavingMesh(true)
+              void setExperimentalMeshEnabled(enabled).then(() => {
+                toast.success(t(enabled ? 'settings.general.experimentalMesh.enabled' : 'settings.general.experimentalMesh.disabled'))
+              }).catch((error) => toast.error(String(error))).finally(() => setSavingMesh(false))
+            }}
+            disabled={loading || savingMesh}
           />
         </SettingsRow>
         <JevFastLoopSetting />

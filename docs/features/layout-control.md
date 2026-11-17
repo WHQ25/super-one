@@ -23,6 +23,10 @@ have no activity panel and are not controlled.
 
 ## Rules
 
+Layout stays on the desktop that shows the windows. It is not a mesh
+capability, and a mesh `environmentId` does not move `layout_snapshot` or
+`layout_act` onto another member.
+
 **Explicit UI targets.** Both agent tools accept `target`: `caller` (the default),
 `foreground`, or `{ environmentId, sessionId }`. IDs come from session list/search
 or collaboration results. `localhost` means the invoking session's environment,

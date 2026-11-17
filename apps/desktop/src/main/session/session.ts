@@ -89,6 +89,7 @@ import { resolveAutomationConfirm, rejectAutomationConfirm } from '../mcp/automa
 import { resolveBotConfirm, rejectBotConfirm } from '../mcp/bot-confirm'
 import { resolveDeviceControlConfirm, rejectDeviceControlConfirm } from '../device-agent/control-confirm'
 import { resolveComputerUseGrant, rejectComputerUseGrant } from '../computer-use/grant-request'
+import { rejectMeshConfirmation, resolveMeshConfirmation } from './mesh-confirmation'
 import { rejectTerminalCommandConfirm, resolveTerminalCommandConfirm } from '../mcp/terminal-command-confirm'
 import { cancelInputRequestsForSession, claimInputRequestForSend, isInputRequestId, respondToInputRequest } from './input-requests'
 import { forgetSessionTerminalCommandRules } from '@superone/runtime/terminal/session-rules'
@@ -1432,6 +1433,7 @@ export class Session implements SessionContract {
     // Claude/Codex backends also call these for history; second resolve is a no-op.
     if (isInputRequestId(requestId)) return respondToInputRequest(this.id, requestId, { allow, decision, formAnswers })
     if (decision === 'cancel') {
+      if (rejectMeshConfirmation(requestId)) return true
       if (rejectSessionAgentsConfirm(requestId, 'User cancelled')) return true
       if (rejectMiniappCallConfirm(requestId, reason ?? 'User cancelled')) return true
       if (rejectWebmcpTrustConfirm(requestId, reason ?? 'User cancelled')) return true
@@ -1443,6 +1445,8 @@ export class Session implements SessionContract {
       if (rejectDeviceControlConfirm(requestId, reason ?? 'User cancelled')) return true
       if (rejectTerminalCommandConfirm(requestId, reason ?? 'User cancelled')) return true
       if (rejectComputerUseGrant(requestId, reason ?? 'User cancelled')) return true
+    } else if (resolveMeshConfirmation(requestId, allow)) {
+      return true
     } else if (resolveComputerUseGrant(requestId, allow, alwaysAllow)) {
       return true
     } else if (resolveSessionAgentsConfirm(requestId, allow ? 'accept' : 'decline', formAnswers)) {

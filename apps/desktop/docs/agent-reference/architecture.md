@@ -259,7 +259,7 @@ mutations are fenced by the domain's single `ControlLeaseService`; `SessionLease
 and `TerminalLease` project the current writer for presentation and recheck
 admitted proofs after async work. Backends have no frontend ownership branches.
 
-`RoutedPhoneRpcRouter` forwards scoped RPCs to source environments. Its grant
+`createPhoneRpcRouter` forwards scoped RPCs to source environments. Its grant
 manager shares a pairing's proof across overlapping links, retires it only after
 the last link and forwards exact upstream loss notices. Renderer observation
 state derives from native `control_changed` events and a startup lease snapshot.

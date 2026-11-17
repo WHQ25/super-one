@@ -56,6 +56,11 @@ export interface CreateHostActionInput {
   replayPolicy: HostActionReplayPolicy
   deadlineMs?: number
   now?: number
+  /**
+   * When set, the stored controller id is this member's client session.
+   * Poll, claim, and the change log then admit only that member.
+   */
+  target?: { member: string; clientSessionId: string; zonePaths?: string[] }
 }
 
 export interface ClaimHostActionStoreResult {
@@ -130,6 +135,19 @@ export interface HostActionStore {
     toControllerClientSessionId: string
     now?: number
   }): { migrated: HostActionRow[]; cancelled: HostActionRow[] }
+  /** The member a targeted action runs on, or null when the session controller runs it. */
+  targetMember(actionId: string): { member: string; zonePaths: string[] } | null
+  /** Pause the deadline while a provider confirmation is waiting on the controller. */
+  pauseConfirmation(actionId: string, now?: number): void
+  /** Resume the deadline, giving back the time the confirmation was pending. */
+  resumeConfirmation(actionId: string, now?: number): HostActionRow | null
+  /**
+   * An unanswered targeted action fails as `unavailable` and names the member.
+   * A confirmation that is still pending does not fail it.
+   */
+  failUnanswered(actionId: string, now?: number): HostActionRow | null
+  /** No route back to the controller: the targeted tool fails closed. */
+  failClosed(actionId: string, now?: number): HostActionRow | null
   /**
    * Has this artifact-completion wake already been injected into the session?
    * The desktop retries a wake until the node acknowledges it, and the
@@ -269,6 +287,15 @@ export function ensureHostActionTables(db: SqliteDatabase): void {
      ON host_action_changes(controller_client_session_id, sequence)`,
   ).run()
   db.prepare(
+    `CREATE TABLE IF NOT EXISTS host_action_targets (
+      action_id TEXT PRIMARY KEY NOT NULL,
+      member TEXT NOT NULL,
+      zone_paths_json TEXT NOT NULL DEFAULT '[]',
+      confirmation_pending INTEGER NOT NULL DEFAULT 0,
+      paused_at INTEGER
+    )`,
+  ).run()
+  db.prepare(
     `CREATE TABLE IF NOT EXISTS artifact_notifications (
       session_id TEXT NOT NULL,
       notification_id TEXT NOT NULL,
@@ -385,11 +412,12 @@ export function createSqliteHostActionStore(db: SqliteDatabase): HostActionStore
     create(input) {
       const now = input.now ?? Date.now()
       const deadlineMs = input.deadlineMs ?? DEFAULT_HOST_ACTION_DEADLINE_MS
+      const executing = input.target?.clientSessionId
       const row: HostActionRow = {
         actionId: randomUUID(),
         sessionId: input.sessionId,
         turnId: input.turnId ?? null,
-        controllerClientSessionId: input.controllerClientSessionId,
+        controllerClientSessionId: executing || input.controllerClientSessionId,
         toolName: input.toolName,
         toolGroup: input.toolGroup,
         argsJson: JSON.stringify(input.args ?? null),
@@ -439,6 +467,12 @@ export function createSqliteHostActionStore(db: SqliteDatabase): HostActionStore
           null,
         )
         insertChange(row, now)
+        if (input.target) {
+          db.prepare(
+            `INSERT INTO host_action_targets (action_id, member, zone_paths_json, confirmation_pending, paused_at)
+             VALUES (?, ?, ?, 0, NULL)`,
+          ).run(row.actionId, input.target.member, JSON.stringify(input.target.zonePaths ?? []))
+        }
         db.prepare('COMMIT').run()
       } catch (err) {
         try {
@@ -523,6 +557,12 @@ export function createSqliteHostActionStore(db: SqliteDatabase): HostActionStore
         }
         if (row.controllerClientSessionId !== input.controllerClientSessionId) {
           throw Object.assign(new Error('not the session controller'), { code: 'forbidden' })
+        }
+        const confirm = db.prepare(
+          `SELECT confirmation_pending FROM host_action_targets WHERE action_id = ?`,
+        ).get(input.actionId) as { confirmation_pending: number } | undefined
+        if (confirm?.confirmation_pending) {
+          throw Object.assign(new Error('confirmation pending'), { code: 'failed_precondition' })
         }
         if (row.state !== 'pending') {
           throw Object.assign(new Error(`host action is ${row.state}, expected pending`), {
@@ -795,8 +835,19 @@ export function createSqliteHostActionStore(db: SqliteDatabase): HostActionStore
           )
           .all(input.sessionId) as Array<Parameters<typeof mapRow>[0]>
 
+        const targeted = new Set(
+          (
+            db.prepare(
+              `SELECT t.action_id
+               FROM host_action_targets t
+               JOIN host_actions a ON a.action_id = t.action_id
+               WHERE a.session_id = ?`,
+            ).all(input.sessionId) as Array<{ action_id: string }>
+          ).map((entry) => entry.action_id),
+        )
         for (const r of raw) {
           const row = mapRow(r)
+          if (targeted.has(row.actionId)) continue
           if (row.controllerClientSessionId === to) continue
 
           if (row.state === 'claimed' && row.replayPolicy !== 'safe') {
@@ -871,6 +922,29 @@ export function createSqliteHostActionStore(db: SqliteDatabase): HostActionStore
 
         for (const r of raw) {
           const row = mapRow(r)
+          const target = db.prepare(
+            `SELECT member, confirmation_pending FROM host_action_targets WHERE action_id = ?`,
+          ).get(row.actionId) as { member: string; confirmation_pending: number } | undefined
+          if (target?.confirmation_pending) continue
+          // An unanswered targeted action fails as unavailable and names the member.
+          if (target && row.state === 'pending' && row.deadline <= now) {
+            const nextVersion = row.version + 1
+            const errorJson = JSON.stringify({ code: 'unavailable', member: target.member })
+            const result = db
+              .prepare(
+                `UPDATE host_actions SET
+                   state = 'failed', version = ?, error_json = ?, finished_at = ?,
+                   claim_token_hash = NULL, claim_expires_at = NULL
+                 WHERE action_id = ? AND version = ? AND state = 'pending'`,
+              )
+              .run(nextVersion, errorJson, now, row.actionId, row.version)
+            if (result.changes === 1) {
+              const updated = load(row.actionId)!
+              insertChange(updated, now)
+              changed.push(updated)
+            }
+            continue
+          }
           // Deadline expiry cancels any non-terminal action.
           if (row.deadline <= now) {
             const nextVersion = row.version + 1
@@ -987,6 +1061,116 @@ export function createSqliteHostActionStore(db: SqliteDatabase): HostActionStore
         throw err
       }
       return cancelled
+    },
+
+    targetMember(actionId) {
+      const row = db.prepare(
+        `SELECT member, zone_paths_json FROM host_action_targets WHERE action_id = ?`,
+      ).get(actionId) as { member: string; zone_paths_json: string } | undefined
+      if (!row) return null
+      let zonePaths: string[] = []
+      try {
+        const parsed = JSON.parse(row.zone_paths_json) as unknown
+        if (Array.isArray(parsed)) zonePaths = parsed.filter((entry): entry is string => typeof entry === 'string')
+      } catch {
+        zonePaths = []
+      }
+      return { member: row.member, zonePaths }
+    },
+
+    pauseConfirmation(actionId, now = Date.now()) {
+      db.prepare(
+        `UPDATE host_action_targets SET confirmation_pending = 1, paused_at = ?
+         WHERE action_id = ? AND confirmation_pending = 0`,
+      ).run(now, actionId)
+    },
+
+    resumeConfirmation(actionId, now = Date.now()) {
+      const meta = db.prepare(
+        `SELECT paused_at FROM host_action_targets WHERE action_id = ? AND confirmation_pending = 1`,
+      ).get(actionId) as { paused_at: number | null } | undefined
+      if (!meta) return load(actionId)
+      const pausedAt = meta.paused_at ?? now
+      const extra = Math.max(0, now - pausedAt)
+      db.prepare('BEGIN IMMEDIATE').run()
+      try {
+        db.prepare(
+          `UPDATE host_action_targets SET confirmation_pending = 0, paused_at = NULL WHERE action_id = ?`,
+        ).run(actionId)
+        db.prepare(
+          `UPDATE host_actions
+           SET deadline = deadline + ?,
+               claim_expires_at = CASE WHEN claim_expires_at IS NOT NULL THEN claim_expires_at + ? ELSE NULL END
+           WHERE action_id = ? AND state IN ('pending', 'claimed')`,
+        ).run(extra, extra, actionId)
+        db.prepare('COMMIT').run()
+      } catch (err) {
+        try { db.prepare('ROLLBACK').run() } catch {}
+        throw err
+      }
+      return load(actionId)
+    },
+
+    failUnanswered(actionId, now = Date.now()) {
+      const meta = db.prepare(
+        `SELECT member, confirmation_pending FROM host_action_targets WHERE action_id = ?`,
+      ).get(actionId) as { member: string; confirmation_pending: number } | undefined
+      if (!meta || meta.confirmation_pending) return null
+      const row = load(actionId)
+      if (!row || row.state !== 'pending' || row.deadline > now) return null
+      const nextVersion = row.version + 1
+      const errorJson = JSON.stringify({ code: 'unavailable', member: meta.member })
+      db.prepare('BEGIN IMMEDIATE').run()
+      try {
+        const result = db.prepare(
+          `UPDATE host_actions SET
+             state = 'failed', version = ?, error_json = ?, finished_at = ?,
+             claim_token_hash = NULL, claim_expires_at = NULL
+           WHERE action_id = ? AND version = ? AND state = 'pending'`,
+        ).run(nextVersion, errorJson, now, actionId, row.version)
+        if (result.changes !== 1) {
+          db.prepare('COMMIT').run()
+          return null
+        }
+        const updated = load(actionId)!
+        insertChange(updated, now)
+        db.prepare('COMMIT').run()
+        return updated
+      } catch (err) {
+        try { db.prepare('ROLLBACK').run() } catch { /* ignore */ }
+        throw err
+      }
+    },
+
+    failClosed(actionId, now = Date.now()) {
+      const meta = db.prepare(
+        `SELECT action_id FROM host_action_targets WHERE action_id = ?`,
+      ).get(actionId) as { action_id: string } | undefined
+      if (!meta) return null
+      const row = load(actionId)
+      if (!row || (row.state !== 'pending' && row.state !== 'claimed')) return null
+      const nextVersion = row.version + 1
+      const errorJson = JSON.stringify({ code: 'closed', message: 'confirmation route is closed' })
+      db.prepare('BEGIN IMMEDIATE').run()
+      try {
+        const result = db.prepare(
+          `UPDATE host_actions SET
+             state = 'failed', version = ?, error_json = ?, finished_at = ?,
+             claim_token_hash = NULL, claim_expires_at = NULL
+           WHERE action_id = ? AND version = ? AND state IN ('pending', 'claimed')`,
+        ).run(nextVersion, errorJson, now, actionId, row.version)
+        if (result.changes !== 1) {
+          db.prepare('COMMIT').run()
+          return null
+        }
+        const updated = load(actionId)!
+        insertChange(updated, now)
+        db.prepare('COMMIT').run()
+        return updated
+      } catch (err) {
+        try { db.prepare('ROLLBACK').run() } catch { /* ignore */ }
+        throw err
+      }
     },
 
     subscribe(listener) {

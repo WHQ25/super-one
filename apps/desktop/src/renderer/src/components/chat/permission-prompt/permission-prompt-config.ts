@@ -40,7 +40,7 @@ export function getPermissionPromptConfig(
   }
   // An agent terminal command keeps the plain Allow / Deny row; "always allow in
   // this project" is a toggle under it, the way Claude's rule suggestions are.
-  if (requestKind === 'terminal_command_confirm') {
+  if (requestKind === 'terminal_command_confirm' || requestKind === 'mesh_confirmation') {
     return { buttonCount: 2, includesFeedbackOnDeny: true, enterSubmitsFeedback: true }
   }
   // Codex and ACP both persist a session grant via `alwaysAllow=true` on

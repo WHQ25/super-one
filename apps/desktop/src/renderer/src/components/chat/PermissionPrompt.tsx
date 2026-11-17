@@ -87,6 +87,7 @@ export function PermissionPrompt({ request }: { request?: PermissionRequest }) {
   // It only adds a third button.
   const isDeviceControlConfirm = pendingPermission?.requestKind === 'device_control_confirm'
   const isTerminalCommandConfirm = pendingPermission?.requestKind === 'terminal_command_confirm'
+  const isMeshConfirm = pendingPermission?.requestKind === 'mesh_confirmation'
   // Terminal keeps Allow / Deny and offers the command rule under them as two
   // mutually exclusive toggle rows — remember for this session, or for the project —
   // shaped like Claude's rule suggestions so both read the same.
@@ -298,11 +299,13 @@ export function PermissionPrompt({ request }: { request?: PermissionRequest }) {
     ? rememberPreview ? t('chat.permission.scoped.rememberTitle') : t(`chat.permission.scoped.titles.${scopedPresentation.kind}`, {
       target: ['externalDirectory', 'read', 'edit', 'list'].includes(scopedPresentation.kind) ? shortenPath(scopedPresentation.target, cwd, homedir) : scopedPresentation.target,
     })
-    : terminalAction
-    ? t(`chat.permission.terminal.${terminalAction}`)
-    : deviceLabelKey
-      ? t(`chat.toolBlock.device.${deviceLabelKey}`)
-      : getToolLabel(toolName ?? '')
+    : isMeshConfirm
+      ? t('chat.permission.meshConfirm')
+      : terminalAction
+      ? t(`chat.permission.terminal.${terminalAction}`)
+      : deviceLabelKey
+        ? t(`chat.toolBlock.device.${deviceLabelKey}`)
+        : getToolLabel(toolName ?? '')
   const isBash = toolName === 'Bash'
   const isSandboxNetwork = toolName === 'SandboxNetworkAccess'
   const hasSuggestionRow = !isCodexDecisionPrompt && !!suggestions && suggestions.length > 0

@@ -60,6 +60,7 @@ export {
   OutdatedDesktopPairingError,
   pairWsUrl,
   parsePairQr,
+  readPairQr,
   startPairingHandshake,
 } from './pair'
 export type { PairQr, PairResult } from './pair'
@@ -93,8 +94,17 @@ export {
   encryptBytesChunked,
   encryptPayload,
   hexToByteArray,
+  sha256Bytes,
+  sha256Hex,
 } from './crypto'
-export { setCryptoBackend } from './crypto-backend'
+export { ed25519Key, setCryptoBackend } from './crypto-backend'
+export {
+  acceptMeshClientHello,
+  handleChannelReady,
+  rosterExchange,
+  startMeshClientHandshake,
+  MESH_CHANNEL_LABEL,
+} from './mesh-channel'
 export { LINK_CHANNEL_FRAME, openLinkFrame, sealLinkFrame } from './phone-link'
 export type { LinkHandshakeInfo, LinkHeader, LinkKind } from './phone-link'
 export type { ChannelCredential } from './secure-channel'

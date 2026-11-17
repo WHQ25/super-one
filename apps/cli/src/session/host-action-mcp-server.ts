@@ -41,6 +41,7 @@ import {
   HOST_ACTION_MCP_NAME,
   type HostActionRequestFn,
   type NodeBotWorkHandler,
+  type MeshToolAdvertisement,
   type NodeCollabToolHandlers,
   type NodeTerminalToolHandlers,
 } from './host-action-mcp-core'
@@ -67,8 +68,10 @@ export interface HostActionMcpServerOptions {
   resolveActor?: (sessionId: string) => string | undefined
   /** The harness running a session, read per call; decides whether `widget_show` replies are shortened. */
   resolveHarnessId?: (sessionId: string) => string | undefined
-  /** Injectable for tests. */
   masterToken?: string
+  mesh?: () => MeshToolAdvertisement | undefined
+  nodeHome?: string
+  useLocalHostTools?: (sessionId: string) => boolean
 }
 
 interface HttpMcpSession {
@@ -224,6 +227,9 @@ export async function startHostActionMcpServer(
           resolveBotOwner: opts.resolveBotOwner,
           resolveActor: opts.resolveActor,
           resolveHarnessId: opts.resolveHarnessId,
+          mesh: opts.mesh,
+          nodeHome: opts.nodeHome,
+          useLocalHostTools: opts.useLocalHostTools,
         })
         let sessionRef: HttpMcpSession | undefined
         const transport = new StreamableHTTPServerTransport({
@@ -317,6 +323,9 @@ export async function startHostActionMcpServer(
         resolveBotOwner: opts.resolveBotOwner,
         resolveActor: opts.resolveActor,
         resolveHarnessId: opts.resolveHarnessId,
+        mesh: opts.mesh,
+        nodeHome: opts.nodeHome,
+        useLocalHostTools: opts.useLocalHostTools,
       })
       const entry = {
         type: 'sdk' as const,

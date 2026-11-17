@@ -572,6 +572,12 @@ interface AppAPI extends WindowLayoutAPI {
   saveAppSettings(patch: AppSettingsPatch): Promise<AppSettings>
   /** Node surface controller desktops run tasks through; it runs while one is paired. */
   getNodeHostStatus(): Promise<NodeHostStatus>
+  /** Roster, grants, and dictation choices. Empty while experimental mesh is off. */
+  getMeshDevicesView(): Promise<import('@superone/shared/mesh/devices-view').MeshDevicesSnapshot>
+  createMesh(): Promise<import('@superone/shared/mesh/devices-view').MeshDevicesSnapshot>
+  leaveMesh(): Promise<import('@superone/shared/mesh/devices-view').MeshDevicesSnapshot>
+  setMeshGrants(input: { memberFingerprint: string; grants: Array<{ capability: string; scope?: Record<string, unknown> | null }> }): Promise<import('@superone/shared/mesh/devices-view').MeshDevicesSnapshot>
+  removeMeshMember(memberFingerprint: string): Promise<import('@superone/shared/mesh/devices-view').MeshDevicesSnapshot>
   listNodeHostControllers(): Promise<NodeHostController[]>
   removeNodeHostController(id: string): Promise<void>
   /** Keep a paired desktop out (or let it back in) without unpairing it. */

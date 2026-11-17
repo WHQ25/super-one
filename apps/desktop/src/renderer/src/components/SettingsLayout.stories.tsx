@@ -51,12 +51,21 @@ mockIpc('app', 'listPlatforms', async () => [])
 mockIpc('app', 'listCredentials', async () => [])
 mockIpc('app', 'listBindings', async () => [])
 mockIpc('app', 'getMediaServerPort', async () => 18080)
+mockIpc('app', 'getMeshDevicesView', async () => ({
+  roster: [{ id: 'desk', name: 'Studio', kind: 'desktop', presence: 'online', entry: true }],
+  grants: [],
+  dictation: [
+    { id: 'local', name: 'Studio', kind: 'local', available: true },
+    { id: 'phone', name: 'Phone', kind: 'member', available: false, reason: 'grant removed' },
+  ],
+}))
 
 function seed(patch: Partial<ReturnType<typeof useAppStore.getState>>) {
   return (Story: () => ReactElement) => {
     useAppStore.setState({
       settingsTab: 'app-settings',
       defaultLaunchPreapprovalEnabled: false,
+      experimentalMeshEnabled: false,
       appVersion: '0.71.2',
       appVariant: 'stable',
       alphaDownloadUrl: 'https://example.com/alpha',
@@ -100,3 +109,7 @@ export const UpdateDownloading: Story = {
 export const Narrow: Story = {
   decorators: [seed({}), (Story) => <div className="flex w-[720px]"><Story /></div>],
 }
+
+/** Devices, including dictation, appears only after the mesh experiment is on. */
+export const Devices: Story = { decorators: [seed({ settingsTab: 'devices', experimentalMeshEnabled: true })] }
+export const DevicesChineseDark: Story = { ...Devices, globals: { locale: 'zh', theme: 'dark' } }

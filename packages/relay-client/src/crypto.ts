@@ -59,6 +59,14 @@ export function computeRoomId(channelKeyHex: string): string {
   return bytesToHex(sha256(hexToBytes(channelKeyHex))).slice(0, 32)
 }
 
+export function sha256Bytes(bytes: Uint8Array): Uint8Array {
+  return sha256(bytes)
+}
+
+export function sha256Hex(bytes: Uint8Array): string {
+  return bytesToHex(sha256(bytes))
+}
+
 function chunkAad(channelKeyHex: string, r2Key: string, chunkIndex: number): Uint8Array {
   return encoder.encode(`${channelKeyHex}:${r2Key}:${chunkIndex}`)
 }

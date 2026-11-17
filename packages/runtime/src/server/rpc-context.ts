@@ -439,6 +439,12 @@ export interface SessionHostPort {
   renewHostActionClaim(input: SessionRuntimeInput<'renewHostActionClaim'>): unknown
   respondHostAction(input: SessionRuntimeInput<'respondHostAction'>): RespondHostActionResult
   notifyArtifactsCompleted(input: SessionRuntimeInput<'notifyArtifactsCompleted'>): Promise<unknown>
+  /** Provider confirmation: a session interaction the controller answers. */
+  raiseHostActionConfirmation?(input: {
+    actionId: string
+    callerClientSessionId: string
+    question: string
+  }): Promise<{ approved: boolean }>
 }
 
 /**
@@ -449,6 +455,19 @@ export interface RpcHostHooks {
   isCodexBinaryOverrideRunnable(): boolean
   isClaudeBinaryOverrideRunnable(): boolean
   resolveReleaseVersion(): string
+  /** Display, Xcode, adb, and configured speech models. Omitted probes claim none of those. */
+  hostProbes?(): import('@superone/shared/environment/capability-registry').HostProbes
+  /** Capability ids this provider has switched off for everyone. */
+  disabledCapabilities?(): readonly string[]
+  /** Experimental device mesh. Off unless the host opts in. */
+  experimentalMeshEnabled?(): boolean
+  /** Transcribe audio for `speech.transcribe`. Absent means no speech model. */
+  transcribe?(audio: Uint8Array): Promise<string> | string
+  /**
+   * Open a connection for `invocation.wake`. Called only after the caller's
+   * grant for that capability is checked.
+   */
+  connectInvocation?(input: { capability: string; from: string }): Promise<void> | void
   listHarnessModels(
     store: ProvidersPort,
     harness: string,
@@ -599,6 +618,28 @@ export interface RpcContext {
   mcpApps?: McpAppsPort
   /** Composer drafts and their leases (`draft.*`). */
   drafts?: DraftsPort
+  /**
+   * Device-mesh roster for this node. Present on desktop and CLI hosts.
+   * `mesh.*` stays unserved until `hooks.experimentalMeshEnabled()` is true.
+   */
+  mesh?: {
+    readonly servedMethods?: ReadonlySet<string>
+    roster(): unknown
+    sync(records: unknown): unknown
+    deliverRemoval(records: unknown): unknown
+    listGrants(): unknown
+    setGrants(input: unknown, writerFingerprint?: string): unknown
+    grantsFor?(fingerprint: string): Array<{ capability: string; scope?: Record<string, unknown> | null }>
+    recordActivity?(entry: {
+      capability: string
+      directCaller: string
+      reported?: readonly string[]
+      originMember?: string
+      outcome: string
+    }): void
+    peers?: import('../mesh/peer-artifact').PeerArtifactPort
+    nodeHome?: string
+  }
   /** Host editor handover barrier, completed before draft.open acquires its lease. */
   beforeDraftOpen?(draftId: string): Promise<void>
   extensions?: RpcExtensionDispatch
@@ -635,6 +676,8 @@ export interface RpcContext {
   idempotencyKey?: string
 }
 
+export type HostRpcContext = RpcContext
+
 /** Push streams bound to one client connection; all close with the socket. */
 export interface RpcStreams {
   /** Registers a stream, replacing (and closing) one with the same id. */
@@ -645,6 +688,8 @@ export interface RpcStreams {
   push(message: SessionStreamMessage | SessionDetailMessage | TerminalStreamMessage | DraftStreamMessage | ClientStreamMessage | TopicNoticeMessage): void
   /** The connection's pace, for flow-controlled streams. */
   flow?: EventStreamFlow
+  /** End every open stream on this connection with an explicit reason. */
+  fail?(reason: string): void
   /** What this connection receives of a session under its delivery policy. */
   delivery?: ConnectionDelivery
 }

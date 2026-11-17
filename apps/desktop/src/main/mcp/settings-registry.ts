@@ -148,6 +148,14 @@ const ALL_SETTINGS_DOMAINS: SettingsDomainDef[] = [
         toPatch: (v) => ({ experimentalRemoteNodesEnabled: v as boolean }),
       },
       {
+        key: 'experimentalMeshEnabled',
+        label: 'Enable Device Mesh',
+        type: 'boolean',
+        note: 'Experimental: share capabilities with this person\'s other devices. Default off.',
+        read: (s) => s.experimentalMeshEnabled,
+        toPatch: (v) => ({ experimentalMeshEnabled: v as boolean }),
+      },
+      {
         key: 'jevFastLoopEnabled',
         label: 'Jev Fast Inner Loop',
         type: 'boolean',

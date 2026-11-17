@@ -147,7 +147,9 @@ export function nodePendingToPermissionRequest(
   const schemaForm = pending.schemaForm ?? (input.schemaForm && typeof input.schemaForm === 'object'
     ? input.schemaForm as PermissionRequest['schemaForm']
     : undefined)
-  const requestKind = pending.requestKind === 'mcp_elicitation' ? 'mcp_elicitation' as const : undefined
+  const requestKind = pending.requestKind === 'mcp_elicitation' || pending.requestKind === 'mesh_confirmation'
+    ? pending.requestKind
+    : undefined
   return {
     requestId: pending.interactionId,
     lifetime: 'session',

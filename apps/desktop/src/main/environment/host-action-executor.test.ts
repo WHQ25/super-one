@@ -359,6 +359,34 @@ describe('desktopHostActionExecutor', () => {
     })
   })
 
+  it('runs a granted browser tool and refuses an ungranted computer tool', async () => {
+    const browserOut = await desktopHostActionExecutor(
+      claimed({
+        toolName: 'browser_snapshot',
+        toolGroup: 'browser.read',
+        sessionId: 'node-session',
+        meshGrants: [{ capability: 'browser' }],
+      }),
+      new AbortController().signal,
+      'conn-1',
+    )
+    expect(browserOut.outcome).toBe('succeeded')
+    expect(browser.executeBrowserTool).toHaveBeenCalled()
+    browser.executeBrowserTool.mockClear()
+    const computer = await desktopHostActionExecutor(
+      claimed({
+        toolName: 'computer_click',
+        toolGroup: 'computer',
+        sessionId: 'node-session',
+        meshGrants: [{ capability: 'browser' }],
+      }),
+      new AbortController().signal,
+      'conn-1',
+    )
+    expect(computer).toEqual({ outcome: 'failed', error: { code: 'forbidden', message: 'not granted: computer' } })
+    expect(browser.executeBrowserTool).not.toHaveBeenCalled()
+  })
+
   it('dispatches browser_snapshot with the node sessionId (tab owner key)', async () => {
     const action = claimed({
       toolName: 'browser_snapshot',

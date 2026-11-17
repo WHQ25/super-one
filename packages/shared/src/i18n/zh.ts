@@ -2,10 +2,12 @@ import { layoutControlZh } from './layout-control'
 import { interactionMemoryZh } from './interaction-memory'
 import { mediaComposerZh } from './media-composer'
 import { harnessCliInstallZh } from './harness-cli-install'
+import { meshDevicesZh } from './mesh-devices'
 import type { Messages } from './en'
 
 export const zh: Messages = {
   mediaComposer: mediaComposerZh,
+  meshDevices: meshDevicesZh,
   grokAuth: {
     title: "Grok 账户",
     signedOut: "未登录",
@@ -1370,6 +1372,7 @@ export const zh: Messages = {
         providers: 'AI 服务商',
         harnesses: 'Harness',
         bots: 'Bots',
+        devices: '设备',
         agents: '子代理',
         skills: '技能',
         mcp: 'MCP 服务器',
@@ -2341,6 +2344,12 @@ export const zh: Messages = {
         description: '将 SuperOne 连接到远程执行环境（Linux 节点 / lab），在侧边栏切换节点并在该机器上运行 Agent 会话。实验功能——安装、配对与 harness 配置可能变化。',
         enabled: '已开启远程节点',
         disabled: '已关闭远程节点',
+      },
+      experimentalMesh: {
+        label: '设备网格',
+        description: '与自己的其他设备组成网格，并打开设备设置。默认关闭。行为可能变化。',
+        enabled: '已开启设备网格',
+        disabled: '已关闭设备网格',
       },
       experimentalJev: {
         label: 'Jev 快速内循环',
@@ -3515,6 +3524,7 @@ export const zh: Messages = {
       allowSandboxNetwork: '允许沙盒网络访问',
       sandboxOverride: '沙盒绕过',
       networkAccess: '网络访问',
+      meshConfirm: '为另一台设备确认操作？',
       blockedPath: '被阻止的路径：{{path}}',
       inputHeading: '输入',
       suggestionsHeading: '建议',

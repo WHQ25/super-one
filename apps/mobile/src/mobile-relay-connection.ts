@@ -1,5 +1,6 @@
 import { networkLedger, networkMetricsEnabled } from './network-ledger'
 import { DesktopUpgradeRequiredError, RelayClient, RestoreRejectedError, type HostLink, type MobileIdentity, type OpenSocket } from '@superone/relay-client'
+import type { MeshChannelCredential } from '@superone/relay-client/mesh-channel'
 import { ReconnectController, RECONNECT_DELAYS_MS, type ConnectionState } from './reconnect-controller'
 import type { ReconnectInfo } from './device-status'
 import type { LanAddress } from './device-discovery'
@@ -40,6 +41,11 @@ export type MobileRelayConnectionHooks = {
   resolveLan: () => Promise<LanAddress | null>
   suppressDisconnect: () => boolean
   openSocket?: OpenSocket
+  /**
+   * Version-2 credential for this dial. Absent leaves the pairing handshake.
+   * A null result clears a credential set on an earlier dial.
+   */
+  meshChannel?: () => Promise<MeshChannelCredential | null> | MeshChannelCredential | null
 }
 
 export function createMobileRelayConnection(hooks: MobileRelayConnectionHooks): {
@@ -71,9 +77,12 @@ export function createMobileRelayConnection(hooks: MobileRelayConnectionHooks): 
   let lastDelayMs = 0
   let attempt = 0
   const { relayUrl, link, identity } = hooks.endpoint
-  const dial = (lan: LanAddress | null) => lan
-    ? client.connectLan(lan.host, lan.port, link)
-    : client.connectRelay({ relayUrl, link, deviceId: identity.deviceId })
+  const dial = async (lan: LanAddress | null) => {
+    if (hooks.meshChannel) client.useMeshChannel(await hooks.meshChannel())
+    return lan
+      ? client.connectLan(lan.host, lan.port, link)
+      : client.connectRelay({ relayUrl, link, deviceId: identity.deviceId })
+  }
   const redial = async (signal: AbortSignal) => {
     if (stopped || signal.aborted) return
     client.startBuffering()

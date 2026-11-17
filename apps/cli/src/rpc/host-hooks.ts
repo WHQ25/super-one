@@ -9,10 +9,12 @@ import { disableHarness, enableHarness } from '../session/harness-enable'
 import { assertSessionHarnessRuntimeReady, probeHarnessReadiness } from '../session/harness-runtime-ready'
 import { listHarnessModels } from '../provider/resolve-service'
 import { resolveNodeOpenCodeProvider } from '../provider/opencode-provider'
+import { loadNodeAgentSettings } from '@superone/runtime/settings'
 
 /** CLI implementations of the host-specific RPC hooks. */
-export function createCliRpcHostHooks(): RpcHostHooks {
+export function createCliRpcHostHooks(configPath?: string): RpcHostHooks {
   return {
+    experimentalMeshEnabled: () => (configPath ? loadNodeAgentSettings(configPath).experimentalMeshEnabled === true : false),
     isCodexBinaryOverrideRunnable,
     isClaudeBinaryOverrideRunnable,
     resolveReleaseVersion: resolveCliReleaseVersion,

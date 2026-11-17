@@ -1,6 +1,10 @@
 import { hostname } from 'node:os'
-import { Notification } from 'electron'
+import { app, Notification } from 'electron'
 import { AgentIpcChannels } from '@superone/shared/agent-types'
+import { meshMemberKeepsListener } from '@superone/runtime/mesh/listener'
+import { meshStatus } from '@superone/runtime/mesh/store'
+import { loadOrCreateIdentity } from '@superone/runtime/server/identity'
+import { readAppSettings } from '../app-settings-service'
 import { t } from '../i18n'
 import { openPairRoomSocket } from '../remote/pair-room-socket'
 import type { EnvironmentHost } from '../environment/environment-host'
@@ -11,6 +15,7 @@ import {
   controllerPairingOpen,
   startControllerPairing,
 } from './controller-pairing'
+import { desktopNodeHostPaths } from './paths'
 
 /**
  * Desktop pairing through a phone, wired into main: the controller QR and
@@ -46,10 +51,29 @@ export function desktopName(): string {
   return hostname().replace(/\.local$/i, '')
 }
 
+/** Keep the listener up when this desktop or node member offers a capability. */
+function meshOffersCapability(): boolean {
+  try {
+    if (readAppSettings().experimentalMeshEnabled !== true) return false
+    const nodeHome = desktopNodeHostPaths(app.getPath('userData')).nodeHome
+    const status = meshStatus(nodeHome)
+    if (!status.inMesh) return false
+    const identity = loadOrCreateIdentity(nodeHome)
+    const self = status.members?.find((member) => member.key === identity.publicKeyFingerprint)
+    return meshMemberKeepsListener(status, self?.kind)
+  } catch {
+    return false
+  }
+}
+
 async function nodeHost(): Promise<typeof import('./node-host-controller')> {
   const d = required()
   const module = await import('./node-host-controller')
-  module.configureNodeHostLifecycle({ setEnabled: d.setNodeHostEnabled, pairingOpen: controllerPairingOpen })
+  module.configureNodeHostLifecycle({
+    setEnabled: d.setNodeHostEnabled,
+    pairingOpen: controllerPairingOpen,
+    offersCapability: meshOffersCapability,
+  })
   if (!changeBridge) {
     changeBridge = true
     module.onNodeHostChanged(() => d.send(AgentIpcChannels.NODE_HOST_CHANGED))

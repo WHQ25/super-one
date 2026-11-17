@@ -467,6 +467,26 @@ Boundary:
   `writableRoots`). The directory is created first, because some sandboxes
   drop a grant on a directory that does not exist yet.
 
+### 5.5 Peer providers
+
+While experimental mesh is on, a member that is not the session host can
+still put a file into that host's zone. The host keeps the zone. The
+provider writes only a new file under `<producer>/<tag>/`, with a plain file
+name (`packages/runtime/src/mesh/peer-artifact.ts`). `put` is create-only. A
+conflict says nothing was committed, and the transfer worker abandons that
+delivery instead of recording the commit unverified. `stat`, `get` and
+`list` stay in that directory or on a path the peer already committed.
+`delete`, another session, an attachment original the peer was not handed,
+`.owner`, `.parts`, and another provider's file are refused. A removed
+member is refused the next chunk. Two providers of one file name land in
+different `download/<tag>/` directories. A provider path that has not
+reached the host resolves as `held`.
+
+A viewer with the `session` grant may `artifact.stat`, `artifact.get` and
+`artifact.list` without being the controller. `artifact.put` stays forbidden
+for that viewer. A zone path is local only for the member that produced it.
+Takeover between two mesh principals names the holder.
+
 ## 6. What lives in the zone
 
 | Producer | Written by |
@@ -554,9 +574,11 @@ until the parent is deleted; then they are `missing`.
 producers (`ensureArtifactDir`, owner from the call scope), downloads and the
 simulator (`ensureZoneDir`, owner named explicitly), the mirror
 (`MirrorDeps.connectionId`, before the first `.part`), and the first tool call
-of a session. It only moves towards certainty: a node id is written as given,
-`local` only over an unmarked directory, and no call scope (`undefined`)
-writes nothing. The local MCP dispatchers open an explicit local call scope
+of a session. It only moves towards certainty. An unmarked directory takes the first id.
+`local` is written only where nothing was recorded. A marker that already
+names someone, `local` included, is not overwritten: the same id is left as
+it is, and a different id is refused with `forbidden`. No call scope
+(`undefined`) writes nothing. The local MCP dispatchers open an explicit local call scope
 (`runInLocalCallScope`, bound once per `McpServer` by `bindLocalCallScope`,
 which wraps `registerTool` / `tool` / `setRequestHandler`; a pass-through
 inside an existing Host Action scope), so a local session's zone is marked

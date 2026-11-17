@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events'
-import { createHmac, randomUUID } from 'node:crypto'
+import { createHash, createHmac, createPublicKey, randomUUID, sign } from 'node:crypto'
 import WebSocket from 'ws'
 import { createRelayHeartbeat } from '@superone/shared/relay-heartbeat'
 import { REMOTE_RESPONSE_CHUNK_CHARS } from '@superone/shared/remote-payload'
@@ -26,6 +26,24 @@ export function nodeRelayRoomId(channelRootHex: string): string {
     .update('superone-channel/v1|relay-room')
     .digest('hex')
     .slice(0, 32)
+}
+
+export function createMeshRelayOwner(identity: { publicKeyPem: string; privateKeyPem: string }): {
+  roomId: string
+  meshOwner: NonNullable<RelayNodeHostOptions['meshOwner']>
+} {
+  const spki = createPublicKey(identity.publicKeyPem).export({ format: 'der', type: 'spki' })
+  const rawPub = spki.subarray(spki.length - 32)
+  const roomId = createHash('sha256').update(rawPub).digest('hex')
+  const publicKeyHex = rawPub.toString('hex')
+  return {
+    roomId,
+    meshOwner: {
+      publicKeyHex,
+      signChallenge: (room, nonceHex) =>
+        sign(null, Buffer.from(`superone-mesh/v1|relay-owner|${room}|${nonceHex}`, 'utf8'), identity.privateKeyPem).toString('hex'),
+    },
+  }
 }
 
 export interface NodeRelayEnvelope {
@@ -209,11 +227,13 @@ export function createRelayNodeDialer(input: { relayUrl: string; roomId: string 
 export interface RelayNodeHostOptions {
   relayUrl: string
   roomId: string
-  /** A client opened a connection; the node serves its encrypted channel on it. */
+  meshOwner?: {
+    publicKeyHex: string
+    signChallenge(roomId: string, nonceHex: string): string
+  }
   onSocket: (socket: NodeSocket) => void
   onStatus?: (connected: boolean) => void
   log?: { info: (message: string) => void; warn: (message: string) => void }
-  /** Reconnect backoff; defaults 1 s doubling to 30 s. */
   minDelayMs?: number
   maxDelayMs?: number
 }
@@ -254,7 +274,12 @@ export class RelayNodeHost {
   }
 
   private connect(): void {
-    const ws = new WebSocket(relaySocketUrl(this.opts.relayUrl, { role: 'desktop', room: this.opts.roomId }))
+    const params: Record<string, string> = {
+      role: 'desktop',
+      room: this.opts.roomId,
+      ...(this.opts.meshOwner ? { mesh: '1' } : {}),
+    }
+    const ws = new WebSocket(relaySocketUrl(this.opts.relayUrl, params))
     this.ws = ws
     const heartbeat = createRelayHeartbeat({
       send: (text) => ws.send(text),
@@ -300,12 +325,19 @@ export class RelayNodeHost {
   private handle(frame: RelayInbound): void {
     const slotId = typeof frame.mobileDeviceId === 'string' ? frame.mobileDeviceId : null
     switch (frame.type) {
+      case 'mesh_challenge': {
+        const nonce = typeof (frame as { nonce?: unknown }).nonce === 'string' ? (frame as { nonce: string }).nonce : ''
+        if (!nonce || !this.opts.meshOwner || !this.ws || this.ws.readyState !== WebSocket.OPEN) return
+        const sig = this.opts.meshOwner.signChallenge(this.opts.roomId, nonce)
+        this.ws.send(JSON.stringify({ type: 'mesh_proof', publicKey: this.opts.meshOwner.publicKeyHex, sig }))
+        return
+      }
       case 'channel': {
         if (!slotId?.startsWith(NODE_RELAY_SLOT_PREFIX)) return
         let slot = this.slots.get(slotId)
         if (!slot) {
-          // Only a hello opens a connection; other frames belong to one already gone.
-          if ((frame.msg as { type?: unknown } | undefined)?.type !== 'channel_hello') return
+          const hello = frame.msg as { type?: unknown; v?: unknown; meshId?: unknown } | undefined
+          if (hello?.type !== 'channel_hello' && !(hello?.v === 2 && typeof hello?.meshId === 'string')) return
           slot = this.openSlot(slotId)
         }
         slot.receive(frame as NodeRelayEnvelope)

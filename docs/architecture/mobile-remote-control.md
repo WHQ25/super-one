@@ -120,10 +120,25 @@ open, history and detail. Bytes and frames must stay within that baseline.
 ## Sessions on a remote node
 
 The phone reaches another execution environment through its paired desktop.
-`RoutedPhoneRpcRouter` forwards scoped native methods and streams to that
+`createPhoneRpcRouter` (`apps/desktop/src/main/node-host/routed-phone-rpc.ts`)
+forwards scoped native methods and streams to that
 source; it does not translate application commands. Capabilities are exact
 served methods in the target descriptor. Local-only client methods remain on
 the paired desktop, while resource methods retain their target environment.
+
+A mesh credential changes only the channel handshake
+([relay-crypto.md](relay-crypto.md#mesh-channel)). Scanning a
+`superone://mesh` pairing QR runs `startPhoneMeshJoin`. When the room returns
+a roster that includes this phone's signed entry, `persistPhoneMeshJoin`
+writes `phoneMeshChannel` and sets the phone's experimental value to `'1'`,
+and the next dial sends a version-2 hello. A roster without that entry stores
+nothing. Without that record, or while the value is not `'1'`, the handshake
+stays version 1. The desktop admits the
+hello only while its mesh acceptor is enabled. A `removed` ready frame closes
+the phone socket only when the removal verifies. The roster, when the hashes
+differ, is inside that ready frame. The phone does not send a separate roster
+frame before the link handshake. The phone settings section mounts the
+devices screen, including dictation, only while the stored value is `'1'`.
 
 The shared node feed reference-counts interest across the desktop's own window,
 controllers and routed phones. Detail RPCs go to the source even when the

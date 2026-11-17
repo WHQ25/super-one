@@ -30,9 +30,11 @@ import { unsupportedMethodError } from '@superone/runtime/server'
 import {
   ArtifactWakes,
   HostActionChannel,
+  type HostActionChannelDeps,
   type HostActionStore,
   type NodeSessionSettings,
 } from '@superone/runtime/session'
+import { openMeshConfirmation } from '../session/mesh-confirmation'
 import type { McpAppResourceStore } from '@superone/shared/mcp-app-resource'
 import { messageText } from '@superone/shared/node-message-catalog'
 import { controllerLaunchTask, parseMessageDisplay } from '@superone/shared/message-display'
@@ -107,6 +109,12 @@ export interface DesktopSessionHostDeps extends DesktopSessionReadsDeps<DesktopS
   mcpAppResources?: () => McpAppResourceStore
   /** Continuing a session in a new one (session.create `continuesFrom`); loaded on first use. */
   continuations?: () => Promise<DesktopContinuations>
+  /**
+   * Members that can run a targeted tool. Absent leaves `environmentId` an
+   * ordinary argument. `enabled` false does the same while the object stays.
+   */
+  mesh?: HostActionChannelDeps['meshTargets']
+  peers?: HostActionChannelDeps['peers']
 }
 
 /**
@@ -221,6 +229,13 @@ export class DesktopSessionHost extends DesktopSessionReads<DesktopSessionRow> i
           closed: false,
           streaming: activity === 'streaming' || activity === 'background',
         }
+      },
+      ...(deps.mesh ? { meshTargets: deps.mesh } : {}),
+      ...(deps.peers ? { peers: deps.peers } : {}),
+      raiseSessionInteraction: (input) => {
+        const session = deps.sessions.getSession(input.sessionId)
+        if (!session) return Promise.resolve({ approved: false })
+        return openMeshConfirmation(session, input)
       },
     })
     this.hostActions.reconcileAfterRestart()
@@ -732,6 +747,14 @@ export class DesktopSessionHost extends DesktopSessionReads<DesktopSessionRow> i
     return this.hostActions.claim(input)
   }
 
+  raiseHostActionConfirmation(input: {
+    actionId: string
+    callerClientSessionId: string
+    question: string
+  }): Promise<{ approved: boolean }> {
+    return this.hostActions.raiseConfirmation(input)
+  }
+
   renewHostActionClaim(input: Parameters<SessionHostPort['renewHostActionClaim']>[0]): unknown {
     return this.hostActions.renew(input)
   }
@@ -749,7 +772,7 @@ export class DesktopSessionHost extends DesktopSessionReads<DesktopSessionRow> i
    * that starts a long turn does not hold the controller's call open.
    */
   async notifyArtifactsCompleted(input: Parameters<SessionHostPort['notifyArtifactsCompleted']>[0]): Promise<{ delivered: boolean }> {
-    if (this.requireRow(input.sessionId).controller?.clientSessionId !== input.controllerClientSessionId) {
+    if (!input.peerAdmitted && this.requireRow(input.sessionId).controller?.clientSessionId !== input.controllerClientSessionId) {
       throw Object.assign(new Error('not the session controller'), { code: 'forbidden' })
     }
     return this.notificationWakes.deliverOnce(input.sessionId, input.notificationId, () =>

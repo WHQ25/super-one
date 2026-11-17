@@ -828,6 +828,9 @@ export async function readRemoteProjectFile(
       return { path: filePath, content: '', language: 'text', error: code === 'ENOENT' ? 'missing' : (err as Error).message || 'io' }
     }
   }
+  if (resolution.kind === 'held') {
+    return { path: filePath, content: '', language: 'text', error: `held on ${resolution.provider}` }
+  }
   const ctx = await resolveRemoteProjectContext(host, folderPath)
   if (!ctx) return null
   const media = mediaLanguage(filePath)

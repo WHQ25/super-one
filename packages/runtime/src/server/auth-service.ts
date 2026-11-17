@@ -1,5 +1,5 @@
 import type { AuthScope } from '@superone/shared/environment'
-import { ADMIN_PAIRING_SCOPES, AUTH_CREDENTIAL_LIFETIMES } from '@superone/shared/environment'
+import { ADMIN_PAIRING_SCOPES, ALL_AUTH_SCOPES, AUTH_CREDENTIAL_LIFETIMES } from '@superone/shared/environment'
 import type { TransactionalSqliteDatabase } from '../sqlite'
 import type { NodeIdentity } from './identity'
 import {
@@ -46,6 +46,15 @@ export interface AuthenticatedClient {
   scopes: AuthScope[]
   devicePublicKeyFingerprint: string
   devicePublicKeyPem: string
+  /** Set on a mesh-key session. Legacy pairing sessions leave this unset, which means no grant filter. */
+  mesh?: boolean
+  meshFingerprint?: string
+  /** Harnesses a narrowed session grant still allows. Null means every harness. */
+  meshHarnessAllow?: string[] | null
+  /** Set when this client runs a Host Action consumer. Unset on a mesh session means it does not. */
+  hostActionConsumer?: boolean
+  /** Roster entry kind, when this connection is a mesh member. */
+  meshKind?: string
 }
 
 const SUSPENDED_REASON = 'client session suspended'
@@ -80,11 +89,110 @@ export class AuthService {
   }
 
   isRevoked(clientSessionId: string): boolean {
+    if (this.accessPaused) return true
     const row = this.db
       .prepare(`SELECT revoked_at FROM client_sessions WHERE client_session_id = ?`)
       .get(clientSessionId) as { revoked_at: number | null } | undefined
-    if (!row) return true
-    return row.revoked_at != null
+    if (row) return row.revoked_at != null
+    const mesh = this.db
+      .prepare(`SELECT suspended, paused FROM mesh_client_sessions WHERE client_session_id = ?`)
+      .get(clientSessionId) as { suspended: number; paused: number } | undefined
+    if (!mesh) return true
+    return mesh.suspended === 1 || mesh.paused === 1
+  }
+
+  upsertMeshSession(input: { fingerprint: string; publicKeyPem: string; kind: string }): { clientSessionId: string } {
+    const now = Date.now()
+    const existing = this.db
+      .prepare(`SELECT client_session_id FROM mesh_client_sessions WHERE member_fingerprint = ?`)
+      .get(input.fingerprint) as { client_session_id: string } | undefined
+    if (existing) {
+      this.db.prepare(
+        `UPDATE mesh_client_sessions SET last_used_at = ?, public_key_pem = ?, kind = ? WHERE member_fingerprint = ?`,
+      ).run(now, input.publicKeyPem, input.kind, input.fingerprint)
+      return { clientSessionId: existing.client_session_id }
+    }
+    const clientSessionId = crypto.randomUUID()
+    this.db.prepare(
+      `INSERT INTO mesh_client_sessions
+       (client_session_id, member_fingerprint, public_key_pem, kind, suspended, paused, created_at, last_used_at)
+       VALUES (?, ?, ?, ?, 0, 0, ?, ?)`,
+    ).run(clientSessionId, input.fingerprint, input.publicKeyPem, input.kind, now, now)
+    return { clientSessionId }
+  }
+
+  resolveMeshAuthenticatedClient(
+    fingerprint: string,
+    fallback?: { publicKeyPem?: string; kind?: string },
+  ): AuthenticatedClient | null {
+    if (this.accessPaused) return null
+    let row = this.db
+      .prepare(
+        `SELECT client_session_id, public_key_pem, kind, suspended, paused
+         FROM mesh_client_sessions WHERE member_fingerprint = ?`,
+      )
+      .get(fingerprint) as
+      | { client_session_id: string; public_key_pem: string; kind: string; suspended: number; paused: number }
+      | undefined
+    if (!row && fallback?.publicKeyPem && fallback?.kind) {
+      this.upsertMeshSession({ fingerprint, publicKeyPem: fallback.publicKeyPem, kind: fallback.kind })
+      row = this.db
+        .prepare(
+          `SELECT client_session_id, public_key_pem, kind, suspended, paused
+           FROM mesh_client_sessions WHERE member_fingerprint = ?`,
+        )
+        .get(fingerprint) as
+        | { client_session_id: string; public_key_pem: string; kind: string; suspended: number; paused: number }
+        | undefined
+    }
+    if (!row || row.suspended === 1 || row.paused === 1) return null
+    return {
+      clientSessionId: row.client_session_id,
+      scopes: [...ALL_AUTH_SCOPES],
+      devicePublicKeyFingerprint: fingerprint,
+      devicePublicKeyPem: row.public_key_pem,
+      mesh: true,
+      meshFingerprint: fingerprint,
+      meshKind: row.kind,
+      hostActionConsumer: row.kind === 'desktop',
+    }
+  }
+
+  meshKind(clientSessionId: string): string | null {
+    const row = this.db
+      .prepare(`SELECT kind FROM mesh_client_sessions WHERE client_session_id = ?`)
+      .get(clientSessionId) as { kind: string } | undefined
+    return row?.kind ?? null
+  }
+
+  meshSessionHold(fingerprint: string): { suspended: boolean; paused: boolean } | null {
+    const row = this.db
+      .prepare(`SELECT suspended, paused FROM mesh_client_sessions WHERE member_fingerprint = ?`)
+      .get(fingerprint) as { suspended: number; paused: number } | undefined
+    if (!row) return this.accessPaused ? { suspended: false, paused: true } : null
+    return { suspended: row.suspended === 1, paused: this.accessPaused || row.paused === 1 }
+  }
+
+  setMeshSessionHold(fingerprint: string, hold: { suspended?: boolean; paused?: boolean }): void {
+    const row = this.db
+      .prepare(`SELECT client_session_id, suspended, paused FROM mesh_client_sessions WHERE member_fingerprint = ?`)
+      .get(fingerprint) as { client_session_id: string; suspended: number; paused: number } | undefined
+    if (!row) {
+      if (!hold.suspended && !hold.paused) return
+      const now = Date.now()
+      this.db.prepare(
+        `INSERT INTO mesh_client_sessions
+         (client_session_id, member_fingerprint, public_key_pem, kind, suspended, paused, created_at, last_used_at)
+         VALUES (?, ?, '', 'node', ?, ?, ?, ?)`,
+      ).run(crypto.randomUUID(), fingerprint, hold.suspended ? 1 : 0, hold.paused ? 1 : 0, now, now)
+      return
+    }
+    const suspended = hold.suspended === undefined ? row.suspended : hold.suspended ? 1 : 0
+    const paused = hold.paused === undefined ? row.paused : hold.paused ? 1 : 0
+    this.db.prepare(`UPDATE mesh_client_sessions SET suspended = ?, paused = ? WHERE member_fingerprint = ?`).run(suspended, paused, fingerprint)
+    if (suspended === 1 || paused === 1) {
+      try { this.onRevoke?.(row.client_session_id) } catch {}
+    }
   }
 
   private hashSecret(secret: string): string {
@@ -615,9 +723,15 @@ export class AuthService {
       if (session.revokedAt !== null) continue
       try {
         this.onRevoke?.(session.clientSessionId)
-      } catch {
-        /* best-effort socket close */
-      }
+      } catch {}
+    }
+    const meshRows = this.db
+      .prepare(`SELECT client_session_id FROM mesh_client_sessions`)
+      .all() as Array<{ client_session_id: string }>
+    for (const row of meshRows) {
+      try {
+        this.onRevoke?.(row.client_session_id)
+      } catch {}
     }
   }
 

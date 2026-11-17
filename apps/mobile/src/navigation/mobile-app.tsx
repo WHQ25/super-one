@@ -73,7 +73,8 @@ import { WorkflowsPanel } from '../ui/workflows-panel'
 import { workflowRunRows } from '../workflow-runs'
 import { requestMcpServers, type McpServerRow } from '../mcp-status'
 import { mentionTokenFromItem } from '../mention-selection'
-import { isPairingQrInput, normalizePairingInput } from '../pairing-input'
+import { isPairingQrInput, isPhoneMeshJoinInput, normalizePairingInput } from '../pairing-input'
+import { parsePhoneMeshJoinQr, startPhoneMeshJoin } from '../mesh-join'
 import { desktopPairQrKind } from '@superone/relay-client/desktop-pair'
 import { usePairingDeepLink } from '../pairing-deep-link'
 import { shouldSubmitFromKeyboard } from '../composer-state'
@@ -97,6 +98,8 @@ import { suggestionHarnessKey } from '@superone/shared/suggestion-harness-order'
 import { fileBrowserHome, joinRemotePath, parentRemotePath, resolveRemoteFilePath, type FileBrowserMode } from '../shell-state'
 import { getMobileDeviceName } from '../mobile-device-name'
 import { loadOrCreateMobileId, mobileKv } from '../storage'
+import { EXPERIMENTAL_MESH_STORAGE_KEY, experimentalMeshFromStored } from '../mesh-setting'
+import { PHONE_MESH_CHANNEL_KEY, phoneMeshCredentialFromStored } from '../mesh-channel'
 import { registerFatalChatViewError } from '../chat-view-recovery'
 import { pickAndUploadProjectFile, pickChatImages, pickChatPdf, showAttachmentMenu } from '../attachments'
 import { ConnectedAppSettingsScreen } from '../screens/app-settings-screen'
@@ -1226,6 +1229,11 @@ export function MobileApp() {
         setStatus(t('This phone was removed from the desktop. Pair it again to reconnect.'))
       },
       suppressDisconnect: () => suppressReconnectRef.current,
+      meshChannel: async () => phoneMeshCredentialFromStored(
+        await mobileKv.get(PHONE_MESH_CHANNEL_KEY),
+        experimentalMeshFromStored(await mobileKv.get(EXPERIMENTAL_MESH_STORAGE_KEY)),
+        link.credential.keyId.startsWith('mesh:') ? link.roomId : desktopDeviceId,
+      ),
     }
     const connection = preparedConnection ?? createMobileRelayConnection(connectionHooks)
     if (preparedConnection) preparedConnection.adoptHooks(connectionHooks)
@@ -1383,6 +1391,42 @@ export function MobileApp() {
         pairingSocketRef.current = null
         setCode(null)
         await connectWithLink(paired.relayUrl || qr.relayUrl, { credential: paired.credential, roomId: paired.roomId }, undefined, paired.hostName, qr.desktopDeviceId)
+        return
+      }
+      if (isPhoneMeshJoinInput(raw)) {
+        const qr = parsePhoneMeshJoinQr(raw)
+        const activeDeviceId = deviceId || await loadOrCreateMobileId()
+        if (!deviceId) setDeviceId(activeDeviceId)
+        const legacyIds = (await loadPairings(kv))
+          .map((row) => row.keyId)
+          .filter((id): id is string => typeof id === 'string' && id.length > 0 && !id.startsWith('mesh:'))
+        pairingCancelledRef.current = false
+        const { code: c, done } = await startPhoneMeshJoin({
+          qr,
+          name: getMobileDeviceName(),
+          environmentId: activeDeviceId,
+          legacy: legacyIds,
+          openSocket: (url) => {
+            const socket = new WebSocket(url)
+            pairingSocketRef.current = socket
+            return socket as never
+          },
+        })
+        setCode(c)
+        setStatus('')
+        await done
+        pairingSocketRef.current = null
+        setCode(null)
+        const meshLink = { credential: { keyId: `mesh:${qr.to.slice(0, 16)}`, secretHex: '' }, roomId: qr.to }
+        await rememberPairing({
+          id: qr.to,
+          relayUrl: qr.relayUrl,
+          secret: '',
+          keyId: meshLink.credential.keyId,
+          roomId: qr.to,
+          desktopDeviceId: qr.to,
+        })
+        await connectWithLink(qr.relayUrl, meshLink, undefined, undefined, qr.to)
         return
       }
       const json = JSON.parse(raw) as { relayUrl?: string; url?: string; secret?: string; keyId?: string; roomId?: string }

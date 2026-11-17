@@ -56,6 +56,7 @@ describe('native relay sender against immutable step-0 budgets', () => {
     const all: ChatMessage[] = []
     for (const recording of scenarios as Array<{ recording: string; events: AgentEvent[] }>) {
       const wire = await nativePhoneWire(cleanup)
+      expect(wire.channelVersion).toBe(2)
       const sessionId = `recorded-${recording.recording}`
       wire.store.createRow({ sessionId, projectPath: wire.projectDir, cwd: wire.projectDir })
       const session = wire.sessions.createSession({ id: sessionId, projectPath: wire.projectDir })
@@ -110,6 +111,7 @@ describe('native relay sender against immutable step-0 budgets', () => {
       while (cleanup.length) cleanup.pop()!()
     }
     const wire = await nativePhoneWire(cleanup)
+    expect(wire.channelVersion).toBe(2)
     Object.defineProperty(wire.own, 'snapshot', { get: () => ({ messages: all, harnessId: 'claude' }) })
     const mark = wire.mark(); await wire.rpc('session.load', { sessionId: 'own', limit: 8 })
     const open = wire.measure(mark)

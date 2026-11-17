@@ -97,6 +97,8 @@ export function permissionPendingReason(permission: PermissionRequest, t: Pendin
         || t('sidebar.pending.allowTool', {
           tool: permission.serverLabel?.trim() || permission.serverName?.trim() || t('sidebar.pending.toolFallback'),
         })
+    case 'mesh_confirmation':
+      return permission.message?.trim() || t('sidebar.pending.waitingInput')
     default:
       return t('sidebar.pending.allowTool', {
         tool: permissionToolLabel(permission.toolName, t),

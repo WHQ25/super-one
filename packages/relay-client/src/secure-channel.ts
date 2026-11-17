@@ -225,24 +225,25 @@ export function sealChannelBytes(
   seq: number,
   body: Uint8Array,
   iv: Uint8Array = randomBytes(IV_BYTES),
+  aad: Uint8Array = AAD,
 ): Uint8Array {
   const plain = new Uint8Array(SEQ_BYTES + body.length)
   new DataView(plain.buffer).setBigUint64(0, BigInt(seq))
   plain.set(body, SEQ_BYTES)
-  const sealed = aesGcm().seal(key, iv, plain, AAD)
+  const sealed = aesGcm().seal(key, iv, plain, aad)
   const out = new Uint8Array(IV_BYTES + sealed.length)
   out.set(iv, 0)
   out.set(sealed, IV_BYTES)
   return out
 }
 
-export function openChannelBytes(key: Uint8Array, frame: Uint8Array): { seq: number; body: Uint8Array } {
+export function openChannelBytes(key: Uint8Array, frame: Uint8Array, aad: Uint8Array = AAD): { seq: number; body: Uint8Array } {
   if (frame.length < IV_BYTES + TAG_BYTES + SEQ_BYTES) {
     throw new SecureChannelError('channel_decrypt', 'channel frame too short')
   }
   let plain: Uint8Array
   try {
-    plain = aesGcm().open(key, frame.subarray(0, IV_BYTES), frame.subarray(IV_BYTES), AAD)
+    plain = aesGcm().open(key, frame.subarray(0, IV_BYTES), frame.subarray(IV_BYTES), aad)
   } catch {
     throw new SecureChannelError('channel_decrypt', 'channel frame failed authentication')
   }
@@ -278,11 +279,15 @@ function parseJsonBody(body: Uint8Array): unknown {
 export class SecureChannel {
   private sendSeq = 0
   private recvSeq = 0
+  private readonly aad: Uint8Array
 
   constructor(
     private readonly sendKey: Uint8Array,
     private readonly recvKey: Uint8Array,
-  ) {}
+    label = LABEL,
+  ) {
+    this.aad = encoder.encode(label)
+  }
 
   seal(payload: unknown): Uint8Array {
     return this.sealBytes(encoder.encode(JSON.stringify(payload)))
@@ -295,11 +300,11 @@ export class SecureChannel {
 
   sealBytes(body: Uint8Array): Uint8Array {
     this.sendSeq += 1
-    return sealChannelBytes(this.sendKey, this.sendSeq, body)
+    return sealChannelBytes(this.sendKey, this.sendSeq, body, randomBytes(IV_BYTES), this.aad)
   }
 
   openBytes(frame: Uint8Array): Uint8Array {
-    const { seq, body } = openChannelBytes(this.recvKey, frame)
+    const { seq, body } = openChannelBytes(this.recvKey, frame, this.aad)
     if (seq <= this.recvSeq) {
       throw new SecureChannelError('channel_replay', `channel sequence ${seq} after ${this.recvSeq}`)
     }

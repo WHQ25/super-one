@@ -1,4 +1,5 @@
 import { gcm } from '@noble/ciphers/aes.js'
+import { ed25519, x25519 } from '@noble/curves/ed25519.js'
 
 /**
  * The two primitives every relay frame goes through, and the only ones worth
@@ -20,9 +21,23 @@ export interface Base64Codec {
   decode(text: string): Uint8Array
 }
 
+export interface X25519 {
+  keygen(): { secretKey: Uint8Array; publicKey: Uint8Array }
+  getPublicKey(secretKey: Uint8Array): Uint8Array
+  sharedSecret(secretKey: Uint8Array, publicKey: Uint8Array): Uint8Array
+}
+
+export interface Ed25519 {
+  keygen(): { secretKey: Uint8Array; publicKey: Uint8Array }
+  sign(message: Uint8Array, secretKey: Uint8Array): Uint8Array
+  verify(signature: Uint8Array, message: Uint8Array, publicKey: Uint8Array): boolean
+}
+
 export interface CryptoBackend {
   aesGcm?: AesGcm
   base64?: Base64Codec
+  x25519?: X25519
+  ed25519?: Ed25519
 }
 
 export const nobleAesGcm: AesGcm = {
@@ -49,11 +64,33 @@ export const jsBase64: Base64Codec = {
   },
 }
 
-let backend: Required<CryptoBackend> = { aesGcm: nobleAesGcm, base64: jsBase64 }
+export const nobleX25519: X25519 = {
+  keygen: () => x25519.keygen(),
+  getPublicKey: (secretKey) => x25519.getPublicKey(secretKey),
+  sharedSecret: (secretKey, publicKey) => x25519.getSharedSecret(secretKey, publicKey),
+}
+
+export const nobleEd25519: Ed25519 = {
+  keygen: () => ed25519.keygen(),
+  sign: (message, secretKey) => ed25519.sign(message, secretKey),
+  verify: (signature, message, publicKey) => ed25519.verify(signature, message, publicKey),
+}
+
+let backend: Required<CryptoBackend> = {
+  aesGcm: nobleAesGcm,
+  base64: jsBase64,
+  x25519: nobleX25519,
+  ed25519: nobleEd25519,
+}
 
 /** Swap in native primitives; a missing field keeps the JS default. */
 export function setCryptoBackend(next: CryptoBackend | null): void {
-  backend = { aesGcm: next?.aesGcm ?? nobleAesGcm, base64: next?.base64 ?? jsBase64 }
+  backend = {
+    aesGcm: next?.aesGcm ?? nobleAesGcm,
+    base64: next?.base64 ?? jsBase64,
+    x25519: next?.x25519 ?? nobleX25519,
+    ed25519: next?.ed25519 ?? nobleEd25519,
+  }
 }
 
 export function aesGcm(): AesGcm {
@@ -62,4 +99,12 @@ export function aesGcm(): AesGcm {
 
 export function base64(): Base64Codec {
   return backend.base64
+}
+
+export function x25519Key(): X25519 {
+  return backend.x25519
+}
+
+export function ed25519Key(): Ed25519 {
+  return backend.ed25519
 }

@@ -1,0 +1,177 @@
+import WebSocket from 'ws'
+import { resolveNodeHome, nodePaths } from './config'
+import {
+  addMeshMember,
+  createMesh,
+  handoverMesh,
+  leaveMesh,
+  meshStatus,
+  removeMeshMember,
+  ROSTER_KEY_FILE_WARNING,
+  startMeshAdmit,
+  startMeshJoin,
+} from '@superone/runtime/mesh'
+
+function openPairSocket(url: string) {
+  const ws = new WebSocket(url)
+  const socket = {
+    send: (data: string) => ws.send(data),
+    close: () => ws.close(1000),
+    onopen: null as ((ev?: unknown) => void) | null,
+    onmessage: null as ((ev: { data: string }) => void) | null,
+    onclose: null as ((ev?: unknown) => void) | null,
+    onerror: null as ((ev?: unknown) => void) | null,
+  }
+  ws.on('open', () => socket.onopen?.())
+  ws.on('message', (raw) => socket.onmessage?.({ data: raw.toString() }))
+  ws.on('close', () => socket.onclose?.())
+  ws.on('error', () => socket.onerror?.())
+  return socket
+}
+
+function argValue(args: string[], name: string): string | undefined {
+  const index = args.indexOf(name)
+  if (index >= 0 && index + 1 < args.length) return args[index + 1]
+  return undefined
+}
+
+function print(value: unknown): void {
+  console.log(JSON.stringify(value, null, 2))
+}
+
+const VALUE_FLAGS = new Set([
+  '--home',
+  '--name',
+  '--kind',
+  '--key',
+  '--public-key',
+  '--environment-id',
+  '--roster-key',
+  '--epoch',
+  '--keep',
+  '--to',
+  '--to-roster-key',
+  '--number',
+  '--relay',
+  '--room',
+  '--temp-key',
+  '--code',
+  '--mesh-id',
+  '--legacy',
+])
+
+function positionalArgs(args: string[]): string[] {
+  const result: string[] = []
+  for (let i = 0; i < args.length; i += 1) {
+    const cur = args[i]!
+    if (VALUE_FLAGS.has(cur)) {
+      i += 1
+      continue
+    }
+    if (cur.startsWith('--')) continue
+    result.push(cur)
+  }
+  return result
+}
+
+export async function runMeshCommand(argv: string[]): Promise<void> {
+  const home = resolveNodeHome(argValue(argv, '--home'))
+  const positional = positionalArgs(argv)
+  const sub = positional[0]
+  const warning = { warning: ROSTER_KEY_FILE_WARNING, rosterKeyPath: nodePaths(home).rosterKey }
+  try {
+    if (sub === 'create') {
+      print({ ...createMesh(home, { name: argValue(argv, '--name'), kind: argValue(argv, '--kind') || 'node' }), ...warning })
+      return
+    }
+    if (sub === 'status') {
+      const status = meshStatus(home)
+      print(status.inMesh ? { ...status, ...warning } : status)
+      return
+    }
+    if (sub === 'leave') {
+      print(leaveMesh(home))
+      return
+    }
+    if (sub === 'admin' && positional[1] === 'add') {
+      const key = argValue(argv, '--key')
+      const publicKey = argValue(argv, '--public-key')
+      const environmentId = argValue(argv, '--environment-id')
+      const name = argValue(argv, '--name')
+      const admin = argv.includes('--admin')
+      const rosterKey = argValue(argv, '--roster-key')
+      if (!key || !publicKey || !environmentId || !name) throw new Error('admin add needs --key --public-key --environment-id --name')
+      if (admin && !rosterKey) throw new Error('admin add with --admin needs --roster-key')
+      print({
+        ...addMeshMember(home, {
+          key,
+          publicKey,
+          environmentId,
+          name,
+          kind: argValue(argv, '--kind'),
+          admin,
+          rosterKey,
+        }),
+        ...warning,
+      })
+      return
+    }
+    if (sub === 'admin' && positional[1] === 'remove') {
+      const key = argValue(argv, '--key')
+      const epoch = Number(argValue(argv, '--epoch') || '1')
+      if (!key) throw new Error('admin remove needs --key')
+      const keep = argValue(argv, '--keep')
+      print({ ...removeMeshMember(home, { key, epoch, ...(keep ? { keep: keep.split(',') } : {}) }), ...warning })
+      return
+    }
+    if (sub === 'handover') {
+      const to = argValue(argv, '--to')
+      const toRosterKey = argValue(argv, '--to-roster-key')
+      if (!to || !toRosterKey) throw new Error('handover needs --to and --to-roster-key')
+      const rawNum = argValue(argv, '--number')
+      print({
+        ...handoverMesh(home, { to, toRosterKey, ...(rawNum ? { number: Number(rawNum) } : {}) }),
+        ...warning,
+      })
+      return
+    }
+    if (sub === 'join') {
+      const relay = argValue(argv, '--relay')
+      const channelId = argValue(argv, '--room')
+      const tempKeyHex = argValue(argv, '--temp-key')
+      const code = argValue(argv, '--code')
+      const meshId = argValue(argv, '--mesh-id')
+      if (!relay || !channelId || !tempKeyHex || !code || !meshId) {
+        print({
+          inMesh: meshStatus(home).inMesh,
+          message: 'Join reuses the pairing room and a six-digit confirmation code.',
+          ...warning,
+        })
+        return
+      }
+      const room = {
+        relayUrl: relay,
+        channelId,
+        tempKeyHex,
+        code,
+        meshId,
+        openSocket: openPairSocket,
+        ...(argValue(argv, '--name') ? { name: argValue(argv, '--name') } : {}),
+        ...(argValue(argv, '--kind') ? { kind: argValue(argv, '--kind') } : {}),
+        ...(argValue(argv, '--legacy') ? { legacy: argValue(argv, '--legacy')!.split(',') } : {}),
+      }
+      if (argv.includes('--admit')) {
+        const admitted = await startMeshAdmit(home, room).done
+        print({ ...meshStatus(home), admitted: admitted.key, ...warning })
+        return
+      }
+      const joined = await startMeshJoin(home, room).done
+      print({ ...joined.status, adminFingerprint: joined.adminFingerprint, ...warning })
+      return
+    }
+    throw new Error('Usage: superone mesh <create|status|leave|admin add|admin remove|handover|join> [--home DIR]')
+  } catch (error) {
+    print({ ok: false, message: error instanceof Error ? error.message : String(error), ...warning })
+    process.exitCode = 1
+  }
+}

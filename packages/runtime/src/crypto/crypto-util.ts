@@ -93,6 +93,8 @@ export function verifyPayload(publicKeyPem: string, payload: string | Buffer, si
   }
 }
 
+const MESH_RECORD_TYPS = new Set(['entry', 'removal', 'handover', 'delegation'])
+
 /** Compact signed token: base64url(json).base64url(sig) */
 export function createSignedToken(privateKeyPem: string, claims: Record<string, unknown>): string {
   const body = Buffer.from(JSON.stringify(claims)).toString('base64url')
@@ -111,6 +113,7 @@ export function verifySignedToken(
   if (!verifyPayload(publicKeyPem, body, sig)) return { ok: false, reason: 'invalid signature' }
   try {
     const claims = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')) as Record<string, unknown>
+    if (claims && MESH_RECORD_TYPS.has(String(claims.typ))) return { ok: false, reason: 'mesh record' }
     return { ok: true, claims }
   } catch {
     return { ok: false, reason: 'invalid claims json' }

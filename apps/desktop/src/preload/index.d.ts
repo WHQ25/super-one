@@ -578,6 +578,14 @@ interface AppAPI extends WindowLayoutAPI {
   leaveMesh(): Promise<import('@superone/shared/mesh/devices-view').MeshDevicesSnapshot>
   setMeshGrants(input: { memberFingerprint: string; grants: Array<{ capability: string; scope?: Record<string, unknown> | null }> }): Promise<import('@superone/shared/mesh/devices-view').MeshDevicesSnapshot>
   removeMeshMember(memberFingerprint: string): Promise<import('@superone/shared/mesh/devices-view').MeshDevicesSnapshot>
+  setMeshMemberSuspended(memberFingerprint: string, suspended: boolean): Promise<import('@superone/shared/mesh/devices-view').MeshDevicesSnapshot>
+  setMeshDisabledCapabilities(disabled: string[]): Promise<import('@superone/shared/mesh/devices-view').MeshDevicesSnapshot>
+  startMeshAdmit(): Promise<import('@superone/shared/mesh/devices-view').MeshAdmitSession>
+  cancelMeshAdmit(): Promise<void>
+  onMeshAdmitEvent(callback: (event: import('@superone/shared/mesh/devices-view').MeshAdmitEvent) => void): () => void
+  joinMesh(input: import('@superone/shared/mesh/devices-view').MeshJoinInput): Promise<import('@superone/shared/mesh/devices-view').MeshDevicesSnapshot>
+  handoverMesh(toFingerprint: string): Promise<import('@superone/shared/mesh/devices-view').MeshDevicesSnapshot>
+  upgradeLegacyDeviceToMesh(input: import('@superone/shared/mesh/devices-view').MeshLegacyUpgradeInput): Promise<import('@superone/shared/mesh/devices-view').MeshLegacyUpgradeResult>
   listNodeHostControllers(): Promise<NodeHostController[]>
   removeNodeHostController(id: string): Promise<void>
   /** Keep a paired desktop out (or let it back in) without unpairing it. */

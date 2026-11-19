@@ -1,4 +1,5 @@
 export type MeshDevicePresence = 'online' | 'offline' | 'needs-upgrade' | 'suspended'
+export type MeshRoutePath = 'lan' | 'tailscale' | 'relay' | 'ssh' | 'direct'
 
 export interface MeshDevice {
   id: string
@@ -10,6 +11,13 @@ export interface MeshDevice {
   throughEntry?: boolean
   admin?: boolean
   owner?: boolean
+  epoch?: number
+  suspended?: boolean
+  rosterKey?: string
+  routePath?: MeshRoutePath | null
+  viaKey?: string
+  viaName?: string
+  offeredCapabilities?: string[]
 }
 
 export interface MeshGrantRow {
@@ -19,8 +27,39 @@ export interface MeshGrantRow {
   scope: string | null
   fullTrust?: boolean
   writtenBy: string
-  passedOn?: { origin: string; path: string }
+  passedOn?: { origin: string; originKey?: string; path: string }
 }
+
+export interface MeshAdmitSession {
+  qrUrl: string
+  code: string
+  cliCommand: string
+  channelId: string
+  relayUrl: string
+}
+
+export type MeshAdmitEvent =
+  | { type: 'admitted'; key: string }
+  | { type: 'failed'; reason: 'expired' | 'rejected' | 'error'; message?: string }
+
+export interface MeshJoinInput {
+  inviteUrl?: string
+  relayUrl?: string
+  channelId?: string
+  tempKeyHex?: string
+  meshId?: string
+  code?: string
+}
+
+export interface MeshLegacyUpgradeInput {
+  source: 'phone' | 'controller'
+  id: string
+  name: string
+}
+
+export type MeshLegacyUpgradeResult =
+  | { mode: 'converted'; snapshot: MeshDevicesSnapshot }
+  | { mode: 'admit-room'; admit: MeshAdmitSession; snapshot: MeshDevicesSnapshot }
 
 export interface MeshAdminRemoval {
   admin: string
@@ -80,6 +119,9 @@ export interface MeshDevicesSnapshot {
   selfKey?: string
   isOwner?: boolean
   isAdmin?: boolean
+  frozen?: boolean
+  warning?: string
+  disabledCapabilities?: string[]
   selectedDictationId?: string
   roster: MeshDevice[]
   grants: MeshGrantRow[]

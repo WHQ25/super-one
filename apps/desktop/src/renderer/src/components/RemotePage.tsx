@@ -24,6 +24,7 @@ import {
   settingsRowClassName,
 } from './settings/SettingsSection'
 import { SettingsSegmentedControl } from './settings/SettingsSegmentedControl'
+import { UnifiedMeshRemotePage } from './mesh/UnifiedMeshRemotePage'
 
 type PairingStep = 'idle' | 'waiting_scan' | 'waiting_code'
 type RemoteSettingsTab = 'this-device' | 'other-devices'
@@ -39,13 +40,13 @@ export function RemotePage() {
   const { t } = useTranslation()
   const platform = typeof window !== 'undefined' ? window.app.platform : 'unknown'
   const experimentalRemoteNodesEnabled = useAppStore((s) => s.experimentalRemoteNodesEnabled)
+  const experimentalMeshEnabled = useAppStore((s) => s.experimentalMeshEnabled)
   const thisDeviceLabel =
     platform === 'darwin'
       ? t('settings.remote.tabs.thisMac')
       : t('settings.remote.tabs.thisComputer')
   const [tab, setTab] = useState<RemoteSettingsTab>('this-device')
 
-  // Other Devices (remote node environments) is experimental — force this-host tab when off.
   const activeTab: RemoteSettingsTab =
     experimentalRemoteNodesEnabled && tab === 'other-devices' ? 'other-devices' : 'this-device'
 
@@ -54,6 +55,10 @@ export function RemotePage() {
       setTab('this-device')
     }
   }, [experimentalRemoteNodesEnabled, tab])
+
+  if (experimentalMeshEnabled) {
+    return <UnifiedMeshRemotePage />
+  }
 
   return (
     <SettingsPage

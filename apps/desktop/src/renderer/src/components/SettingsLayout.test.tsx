@@ -1,19 +1,18 @@
 /** @vitest-environment jsdom */
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/stores/app'
 import { SettingsLayout } from './SettingsLayout'
 
 vi.mock('@/lib/analytics', () => ({ shutdownAnalytics: vi.fn(), startAnalytics: vi.fn() }))
 vi.mock('./ProvidersPage', () => ({ ProvidersPage: () => null }))
-vi.mock('./RemotePage', () => ({ RemotePage: () => null }))
+vi.mock('./RemotePage', () => ({ RemotePage: () => <div>Remote Control Content</div> }))
 vi.mock('./AppsSettingsPage', () => ({ AppsSettingsPage: () => null }))
 vi.mock('./AppearancePage', () => ({ AppearancePage: () => null }))
 vi.mock('./BrowserSettingsPage', () => ({ BrowserSettingsPage: () => null }))
 vi.mock('./ComputerUseSettingsPage', () => ({ ComputerUseSettingsPage: () => null }))
 vi.mock('./HarnessesSettingsPage', () => ({ HarnessesSettingsPage: () => null }))
 vi.mock('./TerminalSettingsPage', () => ({ TerminalSettingsPage: () => null }))
-vi.mock('./mesh/MeshDevicesSettingsPage', () => ({ MeshDevicesSettingsPage: () => <div>Mesh Devices Content</div> }))
 vi.mock('./providers/DefaultProviderRow', () => ({ DefaultProviderRow: () => null }))
 vi.mock('./settings/NotificationSettingsSection', () => ({ NotificationSettingsSection: () => null }))
 vi.mock('./settings/JevFastLoopSetting', () => ({ JevFastLoopSetting: () => null }))
@@ -36,15 +35,12 @@ describe('default launch pre-approval setting', () => {
     expect(save).toHaveBeenCalledWith({ defaultLaunchPreapprovalEnabled: true })
   })
 
-  it('shows Devices only while experimental mesh is on', async () => {
-    useAppStore.setState({ settingsTab: 'devices', experimentalMeshEnabled: false })
+  it('routes stale devices tab into unified Remote Control', async () => {
+    useAppStore.setState({ settingsTab: 'devices' as never, experimentalMeshEnabled: true })
     render(<SettingsLayout />)
-    await screen.findByRole('switch', { name: 'Device Mesh' })
     expect(screen.queryByRole('button', { name: 'Devices' })).not.toBeInTheDocument()
-    expect(screen.queryByText('Mesh Devices Content')).not.toBeInTheDocument()
-    act(() => useAppStore.setState({ experimentalMeshEnabled: true, settingsTab: 'devices' }))
-    expect(screen.getByRole('button', { name: 'Devices' })).toBeInTheDocument()
-    await screen.findByText('Mesh Devices Content')
+    expect(screen.getByRole('button', { name: 'Remote Control' })).toBeInTheDocument()
+    await screen.findByText('Remote Control Content')
   })
 
   it('keeps the setting off when saving the switch fails', async () => {

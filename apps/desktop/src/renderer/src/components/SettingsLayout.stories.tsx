@@ -52,13 +52,24 @@ mockIpc('app', 'listCredentials', async () => [])
 mockIpc('app', 'listBindings', async () => [])
 mockIpc('app', 'getMediaServerPort', async () => 18080)
 mockIpc('app', 'getMeshDevicesView', async () => ({
-  roster: [{ id: 'desk', name: 'Studio', kind: 'desktop', presence: 'online', entry: true }],
+  inMesh: true,
+  meshId: 'mesh-owner-key-0001',
+  selfKey: 'self-key',
+  isOwner: true,
+  isAdmin: true,
+  disabledCapabilities: [],
+  roster: [{ id: 'desk', key: 'self-key', name: 'Studio', kind: 'desktop', presence: 'online', entry: true, owner: true, admin: true }],
   grants: [],
   dictation: [
     { id: 'local', name: 'Studio', kind: 'local', available: true },
     { id: 'phone', name: 'Phone', kind: 'member', available: false, reason: 'grant removed' },
   ],
 }))
+mockIpc('app', 'listPairedDevices', async () => [])
+mockIpc('app', 'listNodeHostControllers', async () => [])
+mockIpc('app', 'getHostname', async () => 'studio.local')
+mockIpc('app', 'getRelayStatus', async () => true)
+mockIpc('app', 'getLanStatus', async () => true)
 
 function seed(patch: Partial<ReturnType<typeof useAppStore.getState>>) {
   return (Story: () => ReactElement) => {
@@ -110,6 +121,5 @@ export const Narrow: Story = {
   decorators: [seed({}), (Story) => <div className="flex w-[720px]"><Story /></div>],
 }
 
-/** Devices, including dictation, appears only after the mesh experiment is on. */
-export const Devices: Story = { decorators: [seed({ settingsTab: 'devices', experimentalMeshEnabled: true })] }
+export const Devices: Story = { decorators: [seed({ settingsTab: 'remote', experimentalMeshEnabled: true })] }
 export const DevicesChineseDark: Story = { ...Devices, globals: { locale: 'zh', theme: 'dark' } }

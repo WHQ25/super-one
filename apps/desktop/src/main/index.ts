@@ -1535,6 +1535,12 @@ async function applyAppSettingsPatch(patch: AppSettingsPatch): Promise<AppSettin
   if (patch?.remoteNodeAccessEnabled !== undefined || patch?.remoteNodeAccessPort !== undefined) {
     await applyNodeHostSettings(result)
   }
+  if (patch?.experimentalMeshEnabled !== undefined) {
+    if (result.experimentalMeshEnabled) {
+      await (await import('./node-host/desktop-mesh-ipc')).ensureDesktopMesh().catch(() => {})
+    }
+    await applyNodeHostSettings(result)
+  }
   if (patch?.computerUseEnabled === false) {
     // Feature off → immediately drop any lingering control chrome.
     try {
@@ -5068,6 +5074,27 @@ function registerIpcHandlers(): void {
     (await import('./node-host/desktop-mesh-ipc')).setDesktopMeshGrants(input as never))
   ipcMain.handle(AgentIpcChannels.MESH_REMOVE_MEMBER, async (_e, fingerprint: unknown) =>
     (await import('./node-host/desktop-mesh-ipc')).removeDesktopMeshMember(String(fingerprint ?? '')))
+  ipcMain.handle(AgentIpcChannels.MESH_SET_MEMBER_SUSPENDED, async (_e, fingerprint: unknown, suspended: unknown) =>
+    (await import('./node-host/desktop-mesh-ipc')).setDesktopMeshMemberSuspended(String(fingerprint ?? ''), suspended === true))
+  ipcMain.handle(AgentIpcChannels.MESH_SET_DISABLED_CAPABILITIES, async (_e, disabled: unknown) =>
+    (await import('./node-host/desktop-mesh-ipc')).setDesktopMeshDisabledCapabilities(Array.isArray(disabled) ? disabled.map(String) : []))
+  ipcMain.handle(AgentIpcChannels.MESH_START_ADMIT, async () =>
+    (await import('./node-host/desktop-mesh-ipc')).startDesktopMeshAdmit({
+      relayUrl: readRemoteConfig()?.relayUrl || __CF_RELAY_URL__,
+      onEvent: (event) => safeSend(AgentIpcChannels.MESH_ADMIT_EVENT, event),
+    }))
+  ipcMain.handle(AgentIpcChannels.MESH_CANCEL_ADMIT, async () =>
+    (await import('./node-host/desktop-mesh-ipc')).cancelDesktopMeshAdmit())
+  ipcMain.handle(AgentIpcChannels.MESH_JOIN, async (_e, input: unknown) =>
+    (await import('./node-host/desktop-mesh-ipc')).joinDesktopMesh(input as never))
+  ipcMain.handle(AgentIpcChannels.MESH_HANDOVER, async (_e, toFingerprint: unknown) =>
+    (await import('./node-host/desktop-mesh-ipc')).handoverDesktopMesh(String(toFingerprint ?? '')))
+  ipcMain.handle(AgentIpcChannels.MESH_UPGRADE_LEGACY, async (_e, input: unknown) =>
+    (await import('./node-host/desktop-mesh-ipc')).upgradeLegacyDeviceToMesh({
+      input: input as never,
+      relayUrl: readRemoteConfig()?.relayUrl || __CF_RELAY_URL__,
+      onEvent: (event) => safeSend(AgentIpcChannels.MESH_ADMIT_EVENT, event),
+    }))
   ipcMain.handle(AgentIpcChannels.NODE_HOST_CONTROLLERS, async () => (await desktopPairing()).listControllers())
   ipcMain.handle(AgentIpcChannels.NODE_HOST_REMOVE_CONTROLLER, async (_e, id: unknown) => (await desktopPairing()).removeController(String(id)))
   ipcMain.handle(AgentIpcChannels.NODE_HOST_SET_CONTROLLER_ENABLED, async (_e, id: unknown, enabled: unknown) =>

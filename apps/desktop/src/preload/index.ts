@@ -1997,6 +1997,25 @@ const appAPI = {
     ipcRenderer.invoke(AgentIpcChannels.MESH_SET_GRANTS, input),
   removeMeshMember: (memberFingerprint: string) =>
     ipcRenderer.invoke(AgentIpcChannels.MESH_REMOVE_MEMBER, memberFingerprint),
+  setMeshMemberSuspended: (memberFingerprint: string, suspended: boolean) =>
+    ipcRenderer.invoke(AgentIpcChannels.MESH_SET_MEMBER_SUSPENDED, memberFingerprint, suspended),
+  setMeshDisabledCapabilities: (disabled: string[]) =>
+    ipcRenderer.invoke(AgentIpcChannels.MESH_SET_DISABLED_CAPABILITIES, disabled),
+  startMeshAdmit: () =>
+    ipcRenderer.invoke(AgentIpcChannels.MESH_START_ADMIT),
+  cancelMeshAdmit: () =>
+    ipcRenderer.invoke(AgentIpcChannels.MESH_CANCEL_ADMIT),
+  onMeshAdmitEvent: (callback: (event: unknown) => void) => {
+    const handler = (_e: unknown, event: unknown): void => callback(event)
+    ipcRenderer.on(AgentIpcChannels.MESH_ADMIT_EVENT, handler)
+    return () => ipcRenderer.removeListener(AgentIpcChannels.MESH_ADMIT_EVENT, handler)
+  },
+  joinMesh: (input: Record<string, unknown>) =>
+    ipcRenderer.invoke(AgentIpcChannels.MESH_JOIN, input),
+  handoverMesh: (toFingerprint: string) =>
+    ipcRenderer.invoke(AgentIpcChannels.MESH_HANDOVER, toFingerprint),
+  upgradeLegacyDeviceToMesh: (input: { source: 'phone' | 'controller'; id: string; name: string }) =>
+    ipcRenderer.invoke(AgentIpcChannels.MESH_UPGRADE_LEGACY, input),
   listNodeHostControllers: () =>
     ipcRenderer.invoke(AgentIpcChannels.NODE_HOST_CONTROLLERS),
   removeNodeHostController: (id: string) =>

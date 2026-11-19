@@ -20,6 +20,7 @@ import { meshRpcPort } from '@superone/runtime/mesh'
 import { openPeerArtifacts } from '@superone/runtime/mesh/peer-artifact'
 import { desktopMeshTargets } from './desktop-mesh-targets'
 import { setActiveMeshDomain } from './mesh-domain-ref'
+import { readMeshDisabledCapabilities } from './mesh-preferences'
 import { compactEnvironmentEvents, EVENT_LOG_RETAIN_WINDOW_MS, readNodeEventStats, type EventLogCompactResult, type NodeEventStats } from '@superone/runtime/session/event-log-compact'
 import { ControlLeaseService } from '@superone/runtime/lease'
 import type { DraftControl } from '@superone/runtime/drafts'
@@ -239,7 +240,7 @@ export class DesktopDomain {
         settingsConfigPath: paths.configJson,
         mesh: meshRpcPort(paths.nodeHome),
         ...(deps.agentSettings ? { agentSettings: deps.agentSettings } : {}),
-        hooks: desktopRpcHooks(deps),
+        hooks: desktopRpcHooks(deps, paths.nodeHome),
         capabilities: DESKTOP_NODE_CAPABILITIES,
         startedAt: Date.now(),
         projects: deps.projects,
@@ -433,17 +434,16 @@ function withProjectEdits(projects: ProjectsPort, edits: DesktopProjectEdits): P
   }
 }
 
-function desktopRpcHooks(deps: DesktopDomainDeps): RpcHostHooks {
+function desktopRpcHooks(deps: DesktopDomainDeps, nodeHome: string): RpcHostHooks {
   const unsupported = (method: string) => () => {
     throw unsupportedMethodError(method)
   }
   return {
-    // The desktop's harness catalog is the source of readiness; it has no
-    // CLI-style binary overrides that bypass it.
     isCodexBinaryOverrideRunnable: () => false,
     isClaudeBinaryOverrideRunnable: () => false,
     resolveReleaseVersion: () => deps.appVersion,
     experimentalMeshEnabled: () => deps.agentSettings?.().experimentalMeshEnabled === true,
+    disabledCapabilities: () => readMeshDisabledCapabilities(nodeHome),
     probeHarnessReadiness: deps.hooks.probeHarnessReadiness,
     assertSessionHarnessRuntimeReady: deps.hooks.assertSessionHarnessRuntimeReady,
     enableHarness: deps.hooks.enableHarness,

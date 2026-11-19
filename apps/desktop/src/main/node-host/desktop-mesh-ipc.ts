@@ -1,12 +1,28 @@
 import { hostname } from 'node:os'
 import { app } from 'electron'
+import { openNodeDatabase } from '@superone/runtime/db/database'
+import { resolveMeshDbPath } from '@superone/runtime/mesh/db-path'
 import { replaceCapabilityGrants } from '@superone/runtime/mesh/grants'
-import { createMesh, leaveMesh, meshStatus, removeMeshMember } from '@superone/runtime/mesh/store'
+import { createMesh, handoverMesh, leaveMesh, meshStatus, removeMeshMember } from '@superone/runtime/mesh/store'
 import { loadOrCreateIdentity } from '@superone/runtime/server/identity'
-import type { MeshDevicesSnapshot } from '@superone/shared/mesh/devices-view'
+import type {
+  MeshAdmitEvent,
+  MeshAdmitSession,
+  MeshDevicesSnapshot,
+  MeshJoinInput,
+  MeshLegacyUpgradeInput,
+  MeshLegacyUpgradeResult,
+} from '@superone/shared/mesh/devices-view'
 import { readAppSettings } from '../app-settings-service'
+import {
+  cancelActiveMeshAdmit,
+  convertLegacyControllerById,
+  openDesktopMeshAdmitRoom,
+  runDesktopMeshJoin,
+} from './desktop-mesh-admit'
 import { installDesktopMeshHooks } from './desktop-roster-keystore'
 import { readMeshDevicesView } from './mesh-devices-view'
+import { writeMeshDisabledCapabilities } from './mesh-preferences'
 import { currentDesktopDomain, ensureNodeHost, reconcileNodeHost } from './node-host-controller'
 import { desktopNodeHostPaths } from './paths'
 
@@ -32,6 +48,19 @@ export function getDesktopMeshDevicesView(): MeshDevicesSnapshot {
   return readMeshDevicesView(desktopMeshNodeHome(), localDesktopName())
 }
 
+export async function ensureDesktopMesh(): Promise<MeshDevicesSnapshot> {
+  if (readAppSettings().experimentalMeshEnabled !== true) {
+    return { inMesh: false, roster: [], grants: [], dictation: [] }
+  }
+  const nodeHome = desktopMeshNodeHome()
+  const name = localDesktopName()
+  if (!meshStatus(nodeHome).inMesh) {
+    createMesh(nodeHome, { name, kind: 'desktop' })
+  }
+  await ensureNodeHost().catch(() => {})
+  return readMeshDevicesView(nodeHome, name)
+}
+
 export async function createDesktopMesh(): Promise<MeshDevicesSnapshot> {
   assertMeshFeatureEnabled()
   const nodeHome = desktopMeshNodeHome()
@@ -43,6 +72,7 @@ export async function createDesktopMesh(): Promise<MeshDevicesSnapshot> {
 
 export async function leaveDesktopMesh(): Promise<MeshDevicesSnapshot> {
   assertMeshFeatureEnabled()
+  cancelActiveMeshAdmit()
   const nodeHome = desktopMeshNodeHome()
   const name = localDesktopName()
   leaveMesh(nodeHome)
@@ -76,4 +106,117 @@ export async function removeDesktopMeshMember(memberFingerprint: string): Promis
   currentDesktopDomain()?.auth.revokeClientSession(`mesh:${key}`)
   await reconcileNodeHost().catch(() => {})
   return readMeshDevicesView(nodeHome, localDesktopName())
+}
+
+export function setDesktopMeshMemberSuspended(memberFingerprint: string, suspended: boolean): MeshDevicesSnapshot {
+  assertMeshFeatureEnabled()
+  const nodeHome = desktopMeshNodeHome()
+  const key = String(memberFingerprint ?? '').toLowerCase()
+  const domain = currentDesktopDomain()
+  if (domain) {
+    domain.auth.setMeshSessionHold(key, { suspended })
+  } else {
+    const db = openNodeDatabase(resolveMeshDbPath(nodeHome))
+    try {
+      const existing = db.prepare(`SELECT client_session_id FROM mesh_client_sessions WHERE member_fingerprint = ?`).get(key)
+      if (existing) {
+        db.prepare(`UPDATE mesh_client_sessions SET suspended = ? WHERE member_fingerprint = ?`).run(suspended ? 1 : 0, key)
+      } else if (suspended) {
+        const now = Date.now()
+        db.prepare(
+          `INSERT INTO mesh_client_sessions (client_session_id, member_fingerprint, public_key_pem, kind, suspended, paused, created_at, last_used_at)
+           VALUES (?, ?, '', 'node', 1, 0, ?, ?)`,
+        ).run(crypto.randomUUID(), key, now, now)
+      }
+    } finally {
+      db.close()
+    }
+  }
+  return readMeshDevicesView(nodeHome, localDesktopName())
+}
+
+export function setDesktopMeshDisabledCapabilities(disabled: readonly string[]): MeshDevicesSnapshot {
+  assertMeshFeatureEnabled()
+  const nodeHome = desktopMeshNodeHome()
+  writeMeshDisabledCapabilities(nodeHome, disabled)
+  return readMeshDevicesView(nodeHome, localDesktopName())
+}
+
+export async function startDesktopMeshAdmit(opts: {
+  relayUrl: string
+  onEvent: (event: MeshAdmitEvent) => void
+}): Promise<MeshAdmitSession> {
+  assertMeshFeatureEnabled()
+  const nodeHome = desktopMeshNodeHome()
+  if (!meshStatus(nodeHome).inMesh) {
+    createMesh(nodeHome, { name: localDesktopName(), kind: 'desktop' })
+  }
+  await ensureNodeHost().catch(() => {})
+  return openDesktopMeshAdmitRoom({
+    nodeHome,
+    relayUrl: opts.relayUrl,
+    onEvent: opts.onEvent,
+    onAdmitted: () => {
+      void ensureNodeHost().catch(() => {})
+    },
+  })
+}
+
+export function cancelDesktopMeshAdmit(): void {
+  cancelActiveMeshAdmit()
+}
+
+export async function joinDesktopMesh(input: MeshJoinInput): Promise<MeshDevicesSnapshot> {
+  assertMeshFeatureEnabled()
+  cancelActiveMeshAdmit()
+  const nodeHome = desktopMeshNodeHome()
+  const name = localDesktopName()
+  if (meshStatus(nodeHome).inMesh) {
+    leaveMesh(nodeHome)
+  }
+  await runDesktopMeshJoin({ nodeHome, localName: name, input })
+  await ensureNodeHost().catch(() => {})
+  return readMeshDevicesView(nodeHome, name)
+}
+
+export function handoverDesktopMesh(toFingerprint: string): MeshDevicesSnapshot {
+  assertMeshFeatureEnabled()
+  const nodeHome = desktopMeshNodeHome()
+  const key = String(toFingerprint ?? '').toLowerCase()
+  const status = meshStatus(nodeHome)
+  const target = status.members?.find((member) => member.key === key)
+  if (!target) throw new Error('Member not found in mesh')
+  if (!target.rosterKey) throw new Error('Target member must be an admin with a roster key')
+  handoverMesh(nodeHome, { to: key, toRosterKey: target.rosterKey })
+  return readMeshDevicesView(nodeHome, localDesktopName())
+}
+
+export async function upgradeLegacyDeviceToMesh(opts: {
+  input: MeshLegacyUpgradeInput
+  relayUrl: string
+  onEvent: (event: MeshAdmitEvent) => void
+}): Promise<MeshLegacyUpgradeResult> {
+  assertMeshFeatureEnabled()
+  const nodeHome = desktopMeshNodeHome()
+  const name = localDesktopName()
+  if (!meshStatus(nodeHome).inMesh) {
+    createMesh(nodeHome, { name, kind: 'desktop' })
+  }
+  await ensureNodeHost().catch(() => {})
+  if (opts.input.source === 'controller') {
+    const converted = convertLegacyControllerById(nodeHome, opts.input.id, opts.input.name)
+    if (converted) {
+      await reconcileNodeHost().catch(() => {})
+      return { mode: 'converted', snapshot: readMeshDevicesView(nodeHome, name) }
+    }
+  }
+  const admit = openDesktopMeshAdmitRoom({
+    nodeHome,
+    relayUrl: opts.relayUrl,
+    onEvent: opts.onEvent,
+    onAdmitted: () => {
+      void ensureNodeHost().catch(() => {})
+    },
+  })
+  return { mode: 'admit-room', admit, snapshot: readMeshDevicesView(nodeHome, name) }
 }

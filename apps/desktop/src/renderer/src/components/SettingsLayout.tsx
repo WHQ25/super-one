@@ -1,7 +1,7 @@
 import { lazy, Suspense } from 'react'
 import { SlotList, useSlotList, useSlotVersion } from '@superone/ui-slots/react'
 import { PluginSlotErrorBoundary } from '@/lib/ui-slots'
-import { ArrowLeft, BarChart3, Bot, Brain, Code2, Cpu, Globe, HardDrive, LayoutGrid, Loader2, MonitorSmartphone, MousePointer2, Paintbrush, Settings, Smartphone, SquareTerminal } from 'lucide-react'
+import { ArrowLeft, BarChart3, Bot, Brain, Code2, Cpu, Globe, HardDrive, LayoutGrid, Loader2, MousePointer2, Paintbrush, Settings, Smartphone, SquareTerminal } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { SettingsTab } from '@/stores/app'
 import { useAppStore } from '@/stores/app'
@@ -20,7 +20,6 @@ import { SettingsNavGroup, SettingsNavItem } from './settings/SettingsNav'
 import { isComputerUseSupportedPlatform } from '@/lib/computer-use-platform'
 
 const BotsPage = lazy(() => import('./BotsPage').then((m) => ({ default: m.BotsPage })))
-const MeshDevicesSettingsPage = lazy(() => import('./mesh/MeshDevicesSettingsPage').then((m) => ({ default: m.MeshDevicesSettingsPage })))
 
 const UsagePage = lazy(() => import('./UsagePage').then((m) => ({ default: m.UsagePage })))
 
@@ -56,7 +55,6 @@ const tabGroups = [
     labelKey: 'settings.layout.groups.connections',
     tabs: [
       { id: 'remote' as const, labelKey: 'settings.layout.tabs.remote', icon: Smartphone },
-      { id: 'devices' as const, labelKey: 'settings.layout.tabs.devices', icon: MonitorSmartphone },
     ],
   },
 ]
@@ -65,7 +63,6 @@ export function SettingsLayout() {
   const { t } = useTranslation()
   const settingsTab = useAppStore((s) => s.settingsTab)
   const botsEnabled = useAppStore((s) => s.experimentalBotsEnabled)
-  const meshEnabled = useAppStore((s) => s.experimentalMeshEnabled)
   const setSettingsTab = useAppStore((s) => s.setSettingsTab)
   const navigateTo = useAppStore((s) => s.navigateTo)
   const computerUseSupported = isComputerUseSupportedPlatform(window.app.platform)
@@ -73,18 +70,16 @@ export function SettingsLayout() {
   const settingsSlotVersion = useSlotVersion('shell.settings.pages')
   const builtInTabs = new Set<string>(tabGroups.flatMap((g) => g.tabs.map((tab) => tab.id)))
   const resolvedSettingsTab =
-    (settingsTab as string) === 'environments' ? 'remote' : settingsTab
+    (settingsTab as string) === 'environments' || (settingsTab as string) === 'devices' ? 'remote' : settingsTab
   const activeSettingsTab =
     (!computerUseSupported && resolvedSettingsTab === 'computer-use')
       || (!botsEnabled && resolvedSettingsTab === 'bots')
       || (!builtInTabs.has(resolvedSettingsTab) && settingsPageEntries.length === 0)
-      || (!meshEnabled && resolvedSettingsTab === 'devices')
       ? 'app-settings'
       : resolvedSettingsTab
 
   return (
     <div className="flex flex-1 overflow-hidden">
-      {/* Sidebar */}
       <div className="flex w-64 shrink-0 flex-col overflow-y-auto border-r border-border px-2.5 pt-1 pb-3">
         <SettingsNavItem
           icon={<ArrowLeft className="size-4 shrink-0" />}
@@ -99,7 +94,6 @@ export function SettingsLayout() {
               {group.tabs
                 .filter((tab) => computerUseSupported || tab.id !== 'computer-use')
                 .filter((tab) => botsEnabled || tab.id !== 'bots')
-                .filter((tab) => meshEnabled || tab.id !== 'devices')
                 .map((tab) => (
                   <SettingsNavItem
                     key={tab.id}
@@ -118,7 +112,6 @@ export function SettingsLayout() {
         </nav>
       </div>
 
-      {/* Content */}
       <div className="min-w-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
         <PluginSlotErrorBoundary resetKey={`${activeSettingsTab}:${settingsSlotVersion}`} fallback={null}>
           <SlotList name="shell.settings.pages" props={{ area: 'content', activeTab: activeSettingsTab, onSelectTab: (tabId) => setSettingsTab(tabId as SettingsTab) }} />
@@ -135,11 +128,6 @@ export function SettingsLayout() {
         {activeSettingsTab === 'editor' && <EditorSettingsPage />}
         {activeSettingsTab === 'apps' && <AppsSettingsPage />}
         {activeSettingsTab === 'remote' && <RemotePage />}
-        {activeSettingsTab === 'devices' && (
-          <Suspense fallback={<div className="flex h-full items-center justify-center"><Loader2 className="size-5 animate-spin text-muted-foreground" /></div>}>
-            <MeshDevicesSettingsPage />
-          </Suspense>
-        )}
         {activeSettingsTab === 'usage' && (
           <Suspense fallback={<div className="flex h-full items-center justify-center"><Loader2 className="size-5 animate-spin text-muted-foreground" /></div>}>
             <UsagePage />

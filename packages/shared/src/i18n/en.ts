@@ -1715,6 +1715,171 @@ export type Messages = {
           refreshStatus: string
         }
       }
+      mesh: {
+        title: string
+        subtitle: string
+        treeTitle: string
+        treeHint: string
+        graph: {
+          zoomIn: string
+          zoomOut: string
+          resetView: string
+          switchToTopology: string
+          switchToRadial: string
+          filterAll: string
+          filterControlled: string
+          filterControllers: string
+          closeInspector: string
+          legendOnline: string
+          legendLegacy: string
+          legendOffline: string
+          mobileAppButton: string
+          clickToInspect: string
+        }
+        thisDevice: string
+        centerBadge: string
+        ownerBadge: string
+        adminBadge: string
+        memberBadge: string
+        legacyBadge: string
+        passedOnBadge: string
+        viaDevice: string
+        grantCount: string
+        noGrants: string
+        fullControlCount: string
+        suspendedStatus: string
+        needsUpgradeStatus: string
+        readyToUpgrade: string
+        upgradeNow: string
+        upgradeBannerTitle: string
+        upgradeBannerDescription: string
+        upgradeBannerAction: string
+        upgradeConverted: string
+        upgradeAdmitHint: string
+        emptyTree: string
+        addMenu: {
+          button: string
+          inviteMesh: string
+          joinMesh: string
+          pairLegacyPhone: string
+          pairLegacyDesktop: string
+          addSshNode: string
+        }
+        status: {
+          notInMesh: string
+          notInMeshHint: string
+          createMesh: string
+          joinMesh: string
+          leaveMesh: string
+          leaveConfirmTitle: string
+          leaveConfirmDescription: string
+          frozenWarning: string
+          meshIdLabel: string
+          deviceCount: string
+        }
+        inspector: {
+          selfTitle: string
+          memberTitle: string
+          legacyTitle: string
+          offeredTitle: string
+          offeredDescription: string
+          governanceTitle: string
+          activityTitle: string
+          activityEmpty: string
+          activityDirect: string
+          activityReported: string
+          suspendLabel: string
+          suspendDescription: string
+          handoverButton: string
+          handoverTitle: string
+          handoverDescription: string
+          handoverConfirm: string
+          removeButton: string
+          removeConfirmTitle: string
+          removeConfirmDescription: string
+          legacyUpgradeTitle: string
+          legacyUpgradeDescription: string
+        }
+        grants: {
+          title: string
+          description: string
+          presets: {
+            fullControl: string
+            sessionsOnly: string
+            toolsAndDictation: string
+            clearAll: string
+          }
+          copyFrom: string
+          fullTrustBadge: string
+          fullTrustHint: string
+          passedOnTitle: string
+          passedOnOrigin: string
+          passedOnPath: string
+          writtenBy: string
+          scopeAll: string
+          scopeHarnesses: string
+          scopeDeviceKinds: string
+          groups: {
+            control: string
+            gui: string
+            ai: string
+            app: string
+            system: string
+          }
+          capabilityNames: {
+            session: string
+            project: string
+            'fs.read': string
+            'fs.write': string
+            git: string
+            terminal: string
+            settings: string
+            provider: string
+            automation: string
+            access: string
+            browser: string
+            computer: string
+            device: string
+            'speech.transcribe': string
+            'speech.generate': string
+            'media.image': string
+            'media.video': string
+            'model.chat': string
+            miniapp: string
+            mcpApps: string
+            widget: string
+            machine: string
+            forward: string
+          }
+        }
+        admit: {
+          title: string
+          description: string
+          waiting: string
+          codeLabel: string
+          cliLabel: string
+          copyInvite: string
+          copyCli: string
+          copied: string
+          admittedSuccess: string
+          expired: string
+          rejected: string
+          failed: string
+          retry: string
+        }
+        join: {
+          title: string
+          description: string
+          inviteLabel: string
+          invitePlaceholder: string
+          codeLabel: string
+          codePlaceholder: string
+          replaceWarning: string
+          submit: string
+          joining: string
+          joinedSuccess: string
+        }
+      }
     }
     environments: {
       title: string
@@ -7925,6 +8090,171 @@ export const en: Messages = {
           connectSuccess: 'Connected to local lab',
           connectSuccessExisting: 'Reconnected to local lab',
           refreshStatus: 'Refresh',
+        },
+      },
+      mesh: {
+        title: 'Device Mesh & Remote Control',
+        subtitle: 'Manage every reachable device centered on this computer, its access grants, and cross-device capabilities.',
+        treeTitle: 'Reachable Devices',
+        treeHint: 'Click any node to inspect capabilities, grants, and connection settings.',
+        graph: {
+          zoomIn: 'Zoom In',
+          zoomOut: 'Zoom Out',
+          resetView: 'Center Graph',
+          switchToTopology: 'Topology Layout',
+          switchToRadial: 'Radial Layout',
+          filterAll: 'All',
+          filterControlled: 'Control Other Devices',
+          filterControllers: 'Control This Device',
+          closeInspector: 'Close Panel',
+          legendOnline: 'Mesh Online',
+          legendLegacy: 'Legacy Pairing',
+          legendOffline: 'Offline / Paused',
+          mobileAppButton: 'Mobile App',
+          clickToInspect: 'Click node to manage',
+        },
+        thisDevice: 'This Device',
+        centerBadge: 'Center',
+        ownerBadge: 'Owner',
+        adminBadge: 'Admin',
+        memberBadge: 'Member',
+        legacyBadge: 'Legacy Pairing',
+        passedOnBadge: 'Passed On',
+        viaDevice: 'via {{name}}',
+        grantCount: '{{count}} grants',
+        noGrants: 'No grants',
+        fullControlCount: 'Full Control',
+        suspendedStatus: 'Suspended',
+        needsUpgradeStatus: 'Needs Upgrade',
+        readyToUpgrade: 'Online · Ready to upgrade to Mesh',
+        upgradeNow: 'Upgrade to Mesh',
+        upgradeBannerTitle: 'Seamless Mesh Upgrade Ready',
+        upgradeBannerDescription: '{{names}} is online on a legacy pairing. Upgrade now to bring it into your Device Mesh without starting over.',
+        upgradeBannerAction: 'Upgrade Now',
+        upgradeConverted: '{{name}} upgraded to Device Mesh',
+        upgradeAdmitHint: 'Scan this code on {{name}} to finish upgrading into Device Mesh.',
+        emptyTree: 'Only this device is in your mesh right now. Invite a phone, desktop, or CLI node to get started.',
+        addMenu: {
+          button: 'Add Device',
+          inviteMesh: 'Invite to Mesh (QR / CLI)',
+          joinMesh: 'Join Another Mesh',
+          pairLegacyPhone: 'Pair Phone (Legacy)',
+          pairLegacyDesktop: 'Pair Desktop Controller',
+          addSshNode: 'Add SSH Node',
+        },
+        status: {
+          notInMesh: 'Not in a Device Mesh',
+          notInMeshHint: 'Create a mesh owned by this computer or join an existing mesh with an invite link.',
+          createMesh: 'Create Mesh',
+          joinMesh: 'Join Mesh',
+          leaveMesh: 'Leave Mesh',
+          leaveConfirmTitle: 'Leave Device Mesh',
+          leaveConfirmDescription: 'This device will drop its local roster and stop accepting mesh connections until it creates or joins a mesh again. Owner meshes have no recovery key.',
+          frozenWarning: 'Roster is frozen due to conflicting ownership handovers. Review devices before making changes.',
+          meshIdLabel: 'Mesh ID',
+          deviceCount: '{{count}} reachable devices',
+        },
+        inspector: {
+          selfTitle: 'This Device',
+          memberTitle: 'Mesh Member',
+          legacyTitle: 'Legacy Device',
+          offeredTitle: 'Offered Capabilities',
+          offeredDescription: 'Disable a capability here to stop offering it to every device in the mesh.',
+          governanceTitle: 'Mesh Governance',
+          activityTitle: 'Recent Activity',
+          activityEmpty: 'No cross-device capability calls recorded yet.',
+          activityDirect: 'Direct caller',
+          activityReported: 'Reported chain',
+          suspendLabel: 'Pause Access',
+          suspendDescription: 'Block this member from connecting without removing it from the mesh.',
+          handoverButton: 'Hand Over Ownership',
+          handoverTitle: 'Hand Over Ownership',
+          handoverDescription: 'Transfer mesh ownership to {{name}}. This cannot be undone from this device.',
+          handoverConfirm: 'Transfer Ownership',
+          removeButton: 'Remove from Mesh',
+          removeConfirmTitle: 'Remove {{name}}',
+          removeConfirmDescription: 'Close active sockets, revoke all local grants, and refuse legacy credentials from this device.',
+          legacyUpgradeTitle: 'Upgrade to Device Mesh',
+          legacyUpgradeDescription: 'Move {{name}} onto encrypted v2 mesh channels with granular capability grants and multi-device routing.',
+        },
+        grants: {
+          title: 'Capability Grants',
+          description: 'Choose which capabilities on this device {{name}} may use.',
+          presets: {
+            fullControl: 'Full Control',
+            sessionsOnly: 'Sessions Only',
+            toolsAndDictation: 'Tools & Dictation',
+            clearAll: 'Clear All',
+          },
+          copyFrom: 'Copy From',
+          fullTrustBadge: 'Full Trust',
+          fullTrustHint: 'Grants code execution or credential access as this device.',
+          passedOnTitle: 'Passed-On Capabilities',
+          passedOnOrigin: 'Origin',
+          passedOnPath: 'Path',
+          writtenBy: 'Written by {{name}}',
+          scopeAll: 'All',
+          scopeHarnesses: 'Harnesses',
+          scopeDeviceKinds: 'Device Kinds',
+          groups: {
+            control: 'Control & Workspace',
+            gui: 'GUI & Simulators',
+            ai: 'AI & Speech',
+            app: 'Apps & Widgets',
+            system: 'System & Routing',
+          },
+          capabilityNames: {
+            session: 'Agent Sessions',
+            project: 'Projects',
+            'fs.read': 'Read Files',
+            'fs.write': 'Write Files',
+            git: 'Git Operations',
+            terminal: 'Terminal',
+            settings: 'Settings',
+            provider: 'API Providers',
+            automation: 'Automations',
+            access: 'Manage Grants',
+            browser: 'Browser Control',
+            computer: 'Computer Use',
+            device: 'Simulators & Devices',
+            'speech.transcribe': 'Speech Transcription',
+            'speech.generate': 'Speech Generation',
+            'media.image': 'Image Generation',
+            'media.video': 'Video Generation',
+            'model.chat': 'Model Proxy',
+            miniapp: 'Mini-Apps',
+            mcpApps: 'MCP Apps',
+            widget: 'Widgets',
+            machine: 'Machine & Usage',
+            forward: 'Traffic Forwarding',
+          },
+        },
+        admit: {
+          title: 'Invite Device to Mesh',
+          description: 'Scan with SuperOne on your phone, or paste the invite link / CLI command on another computer.',
+          waiting: 'Waiting for the device to join…',
+          codeLabel: 'Confirmation Code',
+          cliLabel: 'CLI Node Command',
+          copyInvite: 'Copy Invite Link',
+          copyCli: 'Copy CLI Command',
+          copied: 'Copied to clipboard',
+          admittedSuccess: 'Device joined the mesh',
+          expired: 'This invite expired. Start a new invite to try again.',
+          rejected: 'The join request was rejected.',
+          failed: 'Could not admit the device: {{message}}',
+          retry: 'Generate New Code',
+        },
+        join: {
+          title: 'Join an Existing Mesh',
+          description: 'Paste a superone://mesh invite link from an owner or admin device.',
+          inviteLabel: 'Invite Link',
+          invitePlaceholder: 'superone://mesh?channel=…',
+          codeLabel: '6-Digit Code (optional if included in link)',
+          codePlaceholder: '123456',
+          replaceWarning: 'This device is currently in a mesh. Joining another mesh will leave the current one.',
+          submit: 'Join Mesh',
+          joining: 'Joining…',
+          joinedSuccess: 'Joined Device Mesh',
         },
       },
     },

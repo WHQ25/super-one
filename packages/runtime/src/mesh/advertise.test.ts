@@ -25,7 +25,7 @@ describe('mesh tool advertisements', () => {
     expect((release.inputSchema.properties as Record<string, unknown>).environmentId).toEqual(MESH_ENVIRONMENT_ID_SCHEMA)
 
     const listed = advertisedHostTools([browser, computer, terminal], {
-      hostOffers: ['terminal'],
+      hostOffers: ['agent'],
       members: [{ id: 'phone', offers: ['browser'], grantsHost: true }],
     })
     expect(listed.map((tool) => tool.name)).toEqual(['browser_snapshot', 'terminal_tabs'])

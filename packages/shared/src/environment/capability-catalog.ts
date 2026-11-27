@@ -1,11 +1,12 @@
 import type { AuthScope } from './auth'
 
 export const CAPABILITY_IDS = [
-  'session', 'project', 'fs.read', 'fs.write', 'git', 'terminal',
-  'settings', 'provider', 'automation', 'access',
-  'browser', 'computer', 'device',
-  'speech.transcribe', 'speech.generate', 'media.image', 'media.video', 'model.chat',
-  'miniapp', 'mcpApps', 'widget', 'machine', 'forward',
+  'agent',
+  'browser',
+  'computer',
+  'device',
+  'ai.provider',
+  'access',
 ] as const
 
 export type CapabilityId = (typeof CAPABILITY_IDS)[number]
@@ -49,126 +50,57 @@ export interface HostProbes {
   xcode: boolean
   adb: boolean
   speechModels: readonly string[]
+  aiProviders?: readonly string[]
 }
 
 const FULL_TRUST_REASON: Record<CapabilityId, { fullTrust: boolean; reason: string }> = {
-  session: { fullTrust: true, reason: 'Hosting an agent runs code as this member.' },
-  terminal: { fullTrust: true, reason: 'A shell is code execution as this member.' },
-  'fs.write': { fullTrust: true, reason: 'Writing files can replace credentials or code this member will run.' },
-  project: { fullTrust: true, reason: 'A project can be opened on any path, including outside a workspace.' },
-  git: { fullTrust: true, reason: 'Clone and write can place code this member runs.' },
-  automation: { fullTrust: true, reason: 'A scheduled automation executes as this member.' },
-  provider: { fullTrust: true, reason: 'Provider credentials can be read and their destination can be changed.' },
-  settings: { fullTrust: true, reason: 'Node configuration can retarget credentials and installed tools.' },
-  access: { fullTrust: true, reason: 'The holder can rewrite grants, including every full-trust capability.' },
-  computer: { fullTrust: true, reason: 'Computer use can drive a terminal and therefore run code.' },
-  miniapp: { fullTrust: true, reason: 'A mini-app brings its own code onto this member.' },
+  agent: {
+    fullTrust: true,
+    reason: 'Running an agent, opening projects, editing files, and using terminals or git execute code as this member.',
+  },
   browser: {
     fullTrust: false,
     reason: 'Browser tools are page and tab operations (snapshot, query, act, screenshot, network, evaluate). Their schema does not read provider key files. evaluate runs in the page origin.',
+  },
+  computer: {
+    fullTrust: true,
+    reason: 'Computer use can drive a terminal and therefore run code.',
   },
   device: {
     fullTrust: false,
     reason: 'Device tools boot, configure, and snapshot a simulator or device. The schema does not read this member\'s key files. A simulator is a separate OS.',
   },
-  'speech.transcribe': {
+  'ai.provider': {
     fullTrust: false,
-    reason: 'Transcribe accepts audio and returns text for a configured model. It does not grant a shell or the provider key files.',
+    reason: 'Shares configured AI provider capabilities (speech transcription/generation, image/video generation, and model chat) without granting a host shell or exposing key files.',
   },
-  'speech.generate': {
-    fullTrust: false,
-    reason: 'Speech generation sends text to a configured model and returns audio. It does not grant a shell.',
-  },
-  'media.image': {
-    fullTrust: false,
-    reason: 'Image generation calls a configured model. Tool schemas do not take a filesystem root.',
-  },
-  'media.video': {
-    fullTrust: false,
-    reason: 'Video generation calls a configured model. Tool schemas do not take a filesystem root.',
-  },
-  'model.chat': {
-    fullTrust: false,
-    reason: 'A local model proxy that forwards chat requests without granting a host shell.',
-  },
-  machine: {
-    fullTrust: false,
-    reason: 'Hardware, usage, and descriptor reads. They do not run code or read key files.',
-  },
-  'fs.read': {
-    fullTrust: false,
-    reason: 'workspace.readFile stays inside the project root; fs.listDir and host file reads refuse the node home and secret directories for mesh callers.',
-  },
-  forward: {
-    fullTrust: false,
-    reason: 'Forwarding carries sealed frames. The forwarder holds no keys and gains no grant.',
-  },
-  mcpApps: {
-    fullTrust: false,
-    reason: 'MCP app calls render and update an app view. They do not grant a host shell.',
-  },
-  widget: {
-    fullTrust: false,
-    reason: 'Widget templates are documents this member stores. They do not run code.',
+  access: {
+    fullTrust: true,
+    reason: 'The holder can change node settings, provider bindings, and rewrite grants including every full-trust capability.',
   },
 }
 
 export const CAPABILITY_SHAPES: Record<CapabilityId, CapabilityShape[]> = {
-  session: ['rpc', 'topic'],
-  project: ['rpc', 'topic'],
-  'fs.read': ['rpc', 'topic'],
-  'fs.write': ['rpc', 'topic'],
-  git: ['rpc', 'topic'],
-  terminal: ['rpc', 'topic'],
-  settings: ['rpc', 'topic'],
-  provider: ['rpc', 'topic'],
-  automation: ['rpc', 'topic'],
-  access: ['rpc'],
+  agent: ['rpc', 'topic', 'invocation'],
   browser: ['invocation', 'transfer'],
   computer: ['invocation', 'transfer'],
   device: ['invocation', 'transfer'],
-  'speech.transcribe': ['rpc', 'invocation', 'transfer'],
-  'speech.generate': ['rpc', 'invocation', 'transfer'],
-  'media.image': ['rpc', 'invocation', 'transfer'],
-  'media.video': ['rpc', 'invocation', 'transfer'],
-  'model.chat': ['rpc'],
-  miniapp: ['invocation', 'rpc'],
-  mcpApps: ['invocation', 'rpc'],
-  widget: ['invocation', 'rpc'],
-  machine: ['rpc'],
-  forward: ['rpc'],
+  'ai.provider': ['rpc', 'invocation', 'transfer'],
+  access: ['rpc'],
 }
 
 export const CAPABILITY_SCOPE_DIMENSIONS: Partial<Record<CapabilityId, readonly string[]>> = {
-  session: ['harness'],
+  agent: ['harness'],
   device: ['deviceKind'],
-  'model.chat': ['model'],
 }
 
 export const CAPABILITY_LEGACY_SCOPES: Record<CapabilityId, readonly AuthScope[]> = {
-  session: ['session:read', 'session:operate'],
-  project: ['project:read', 'project:manage'],
-  'fs.read': ['workspace:read'],
-  'fs.write': ['workspace:write'],
-  git: ['workspace:read', 'workspace:write', 'project:manage', 'node:admin', 'session:read'],
-  terminal: ['terminal:operate'],
-  settings: ['environment:read', 'node:admin', 'workspace:read', 'workspace:write'],
-  provider: ['environment:read', 'node:admin', 'workspace:read'],
-  automation: ['session:read', 'session:operate'],
-  access: ['access:manage'],
+  agent: ['session:read', 'session:operate', 'project:read', 'project:manage', 'workspace:read', 'workspace:write', 'terminal:operate', 'environment:read'],
   browser: [],
   computer: [],
   device: [],
-  'speech.transcribe': ['environment:read', 'session:read'],
-  'speech.generate': ['session:read'],
-  'media.image': ['session:read'],
-  'media.video': ['session:read'],
-  'model.chat': [],
-  miniapp: [],
-  mcpApps: ['session:read', 'session:operate', 'workspace:write'],
-  widget: ['workspace:write'],
-  machine: ['environment:read', 'session:read'],
-  forward: [],
+  'ai.provider': ['environment:read', 'session:read'],
+  access: ['access:manage', 'node:admin', 'environment:read', 'workspace:read', 'workspace:write'],
 }
 
 export const CAPABILITIES: readonly CapabilityDefinition[] = CAPABILITY_IDS.map((id) => ({
@@ -213,23 +145,18 @@ export function builtinToolClass(name: string): BuiltinToolClass | null {
 }
 
 export function capabilityOfTool(name: string): CapabilityId | null {
-  if (name.includes('_memory_') || name === 'read_manual' || name === 'environment_get_info') return 'machine'
   if (name.startsWith('browser_')) return 'browser'
   if (name.startsWith('computer_')) return 'computer'
   if (name.startsWith('device_')) return 'device'
-  if (name === 'speech_transcribe' || name === 'speech_list_providers') return 'speech.transcribe'
-  if (name === 'speech_generate') return 'speech.generate'
-  if (name === 'media_generate_image' || name === 'media_list_providers') return 'media.image'
-  if (name === 'media_generate_video' || name === 'media_video_status') return 'media.video'
-  if (name.startsWith('miniapp_')) return 'miniapp'
-  if (name.startsWith('mcp')) return 'mcpApps'
-  if (name.startsWith('widget_')) return 'widget'
-  if (name.startsWith('terminal_')) return 'terminal'
-  if (name.startsWith('layout_') || name.startsWith('session_') || name.startsWith('session')) return 'session'
-  if (name.startsWith('config_') || name.startsWith('agent_profile_')) return 'settings'
-  if (name.startsWith('automation_')) return 'automation'
-  if (name === 'project_list') return 'project'
-  if (name === 'files_read') return 'fs.read'
-  if (name === 'files_write') return 'fs.write'
+  if (name.startsWith('speech_') || name.startsWith('media_')) return 'ai.provider'
+  if (
+    name.includes('_memory_') || name === 'read_manual' || name === 'environment_get_info'
+    || name.startsWith('miniapp_') || name.startsWith('mcp') || name.startsWith('widget_')
+    || name.startsWith('terminal_') || name.startsWith('layout_') || name.startsWith('session_')
+    || name.startsWith('session') || name.startsWith('config_') || name.startsWith('agent_profile_')
+    || name.startsWith('automation_') || name === 'project_list' || name === 'files_read' || name === 'files_write'
+  ) {
+    return 'agent'
+  }
   return null
 }

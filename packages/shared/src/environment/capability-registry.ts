@@ -37,7 +37,7 @@ const SESSION_READ = new Set([
   'session.archive', 'session.linkMetadata', 'session.linkResolve', 'session.activity', 'session.voiceStatus', 'session.getGoal',
   'session.suggestedTaskLaunchOptions', 'composer.await',
   'session.scheduledSend.get', 'session.previewRewind', 'session.contextUsage', 'session.mcpStatus',
-  'session.inbox.list', 'session.connection.reconnect',
+  'session.inbox.list', 'session.connection.reconnect', 'session.catchUpPrompt', 'session.toolChunk',
   'sessionList.scheduledSends', 'sessionList.page', 'sessionList.pinned', 'sessionList.settled',
   'sessionList.search', 'sessionList.find',
   'draft.list', 'collaboration.listProfiles',
@@ -54,7 +54,8 @@ const EITHER_METHODS = new Set([
 
 const GIT_WRITE = new Set([
   'git.switchBranch', 'git.createBranch', 'git.worktreeActivate', 'git.worktreeAssignBranch',
-  'git.worktreeHandoff', 'git.fetch', 'git.init',
+  'git.worktreeHandoff', 'git.worktreeRollback', 'git.uploadBundle', 'git.applyIncomingBranch',
+  'git.fetch', 'git.init',
 ])
 
 const WORKSPACE_WRITE = new Set([
@@ -96,24 +97,38 @@ function rule(
 }
 
 function topicCase(kind: string, wildcardSession = false): MethodAuthorization {
-  if (kind === 'projects') return rule('topic.subscribe', 'project', 'grant', 'none', 'project:read', kind)
-  if (kind === 'terminal' || kind === 'terminalList') return rule('topic.subscribe', 'terminal', 'grant', 'none', 'terminal:operate', kind)
-  if (kind === 'environment') return rule('topic.subscribe', 'machine', 'grant', 'none', 'environment:read', kind)
-  if (kind === 'drafts') return rule('topic.subscribe', 'session', 'grant', 'unavailable', 'session:read', kind)
-  if (kind === 'sessionList') return rule('topic.subscribe', 'session', 'grant', 'filter', 'session:read', kind)
-  return rule('topic.subscribe', 'session', 'grant', wildcardSession ? 'filter' : 'input', 'session:read', kind === 'session' ? 'session' : kind)
+  if (kind === 'projects') return rule('topic.subscribe', 'agent', 'grant', 'filter', 'project:read', kind)
+  if (kind === 'terminal' || kind === 'terminalList') return rule('topic.subscribe', 'agent', 'grant', 'filter', 'terminal:operate', kind)
+  if (kind === 'environment') return rule('topic.subscribe', 'agent', 'grant', 'filter', 'environment:read', kind)
+  if (kind === 'drafts') return rule('topic.subscribe', 'agent', 'grant', 'unavailable', 'session:read', kind)
+  if (kind === 'sessionList') return rule('topic.subscribe', 'agent', 'grant', 'filter', 'session:read', kind)
+  return rule('topic.subscribe', 'agent', 'grant', wildcardSession ? 'filter' : 'input', 'session:read', kind === 'session' ? 'session' : kind)
 }
 
 function mcpAppsRequestCase(operation: string | undefined): MethodAuthorization {
-  if (operation === 'writeResource') return rule('mcpApps.request', 'mcpApps', 'grant', 'none', 'workspace:write', 'writeResource')
-  if (operation === 'load') return rule('mcpApps.request', 'mcpApps', 'grant', 'none', 'session:read', 'load')
-  return rule('mcpApps.request', 'mcpApps', 'grant', 'none', 'session:operate', operation ?? 'other')
+  if (operation === 'writeResource') return rule('mcpApps.request', 'agent', 'grant', 'filter', 'workspace:write', 'writeResource')
+  if (operation === 'load') return rule('mcpApps.request', 'agent', 'grant', 'filter', 'session:read', 'load')
+  return rule('mcpApps.request', 'agent', 'grant', 'filter', 'session:operate', operation ?? 'other')
 }
 
-function sessionScopeMode(method: string): ScopeMode {
+function isSessionScopedMethod(method: string): boolean {
+  return (
+    method.startsWith('session.')
+    || method.startsWith('sessionList.')
+    || method.startsWith('draft.')
+    || method.startsWith('collaboration.')
+    || method.startsWith('composer.')
+    || method.startsWith('artifact.')
+    || method === 'invocation.raiseInteraction'
+    || method === 'topic.unsubscribe'
+  )
+}
+
+function agentScopeMode(method: string): ScopeMode {
   if (SESSION_FILTER.has(method)) return 'filter'
   if (SESSION_UNAVAILABLE.has(method)) return 'unavailable'
-  return 'input'
+  if (isSessionScopedMethod(method)) return 'input'
+  return 'filter'
 }
 
 function legacyOf(method: string): AuthScope | null {
@@ -175,65 +190,83 @@ function legacyOf(method: string): AuthScope | null {
 }
 
 function capabilityOfName(method: string): CapabilityId | null {
-  if (method === 'speech.transcribe') return 'speech.transcribe'
-  if (method === 'speech.generate' || method === 'speech.listProviders') return method === 'speech.listProviders' ? 'speech.transcribe' : 'speech.generate'
-  if (method === 'media.listProviders' || method.startsWith('media.generateImage') || method === 'media.image') return 'media.image'
-  if (method.startsWith('media.')) return 'media.video'
-  if (method.startsWith('model.')) return 'model.chat'
-  if (method === 'client.mintNodeCode' || method === 'client.pairNode' || method.startsWith('access.')) return 'access'
-  if (method === 'client.markSeen' || method === 'client.markUnseen' || method === 'client.appendLog') return 'machine'
-  if (method.startsWith('environment.') || method === 'harness.systemInfo' || method === 'harness.usage') return 'machine'
-  if (method.startsWith('project.')) return 'project'
-  if (method.startsWith('fs.') || method.startsWith('files.') || method.startsWith('workspace.')) {
-    return WORKSPACE_WRITE.has(method) || method === 'files.mkdir' || method === 'files.upload' || method === 'files.uploadComplete'
-      ? 'fs.write'
-      : 'fs.read'
+  if (method.startsWith('speech.') || method.startsWith('media.') || method.startsWith('model.')) {
+    return 'ai.provider'
   }
-  if (method.startsWith('git.')) return 'git'
-  if (method.startsWith('terminal.')) return 'terminal'
-  if (method.startsWith('settings.') || method === 'sandbox.probe' || method.startsWith('harness.')
-    || /^(skills|plugins|mcp|agents|hooks)\./.test(method)) return 'settings'
-  if (method.startsWith('provider.') || method.startsWith('sessionProviders.') || method.startsWith('codex.') || method === 'claude.listAccounts') {
-    return 'provider'
-  }
-  if (method.startsWith('automation.')) return 'automation'
-  if (method.startsWith('mcpApps.')) return 'mcpApps'
-  if (method === 'widget.saveTemplate' || method.startsWith('widget.')) return 'widget'
-  if (method.startsWith('miniapp.') || method.startsWith('miniapp_')) return 'miniapp'
   if (
-    method.startsWith('session.') || method.startsWith('sessionList.')
-    || method.startsWith('draft.') || method.startsWith('collaboration.')
-    || method.startsWith('composer.') || method.startsWith('artifact.')
+    method === 'client.mintNodeCode'
+    || method === 'client.pairNode'
+    || method.startsWith('access.')
+    || method.startsWith('settings.')
+    || method === 'sandbox.probe'
+    || (method.startsWith('harness.') && method !== 'harness.systemInfo' && method !== 'harness.usage')
+    || /^(skills|plugins|mcp|agents|hooks)\./.test(method)
+    || method.startsWith('provider.')
+    || method.startsWith('sessionProviders.')
+    || method.startsWith('codex.')
+    || method === 'claude.listAccounts'
+  ) {
+    return 'access'
+  }
+  if (
+    method === 'client.markSeen'
+    || method === 'client.markUnseen'
+    || method === 'client.appendLog'
+    || method.startsWith('environment.')
+    || method === 'harness.systemInfo'
+    || method === 'harness.usage'
+    || method.startsWith('project.')
+    || method.startsWith('fs.')
+    || method.startsWith('files.')
+    || method.startsWith('workspace.')
+    || method.startsWith('git.')
+    || method.startsWith('terminal.')
+    || method.startsWith('automation.')
+    || method.startsWith('mcpApps.')
+    || method.startsWith('widget.')
+    || method.startsWith('miniapp.')
+    || method.startsWith('miniapp_')
+    || method.startsWith('session.')
+    || method.startsWith('sessionList.')
+    || method.startsWith('draft.')
+    || method.startsWith('collaboration.')
+    || method.startsWith('composer.')
+    || method.startsWith('artifact.')
     || method === 'invocation.raiseInteraction'
-  ) return 'session'
-  if (method === 'topic.unsubscribe' || method === 'session.unsubscribeDetail') return 'session'
-  if (method === 'invocation.wake') return null
-  if (method === 'mesh.roster' || method === 'mesh.sync' || method === 'mesh.deliverRemoval') return 'machine'
-  if (method.startsWith('forward.')) return 'forward'
+    || method === 'topic.unsubscribe'
+    || method === 'mesh.roster'
+    || method === 'mesh.sync'
+    || method === 'mesh.deliverRemoval'
+    || method.startsWith('forward.')
+  ) {
+    return 'agent'
+  }
   return null
 }
 
 function one(method: string): MethodAuthorization | null {
-  if (BINDING_METHODS.has(method)) return rule(method, 'session', 'binding', 'input', legacyOf(method))
-  if (EITHER_METHODS.has(method)) return rule(method, 'session', 'either', 'input', legacyOf(method))
+  if (BINDING_METHODS.has(method)) return rule(method, 'agent', 'binding', 'input', legacyOf(method))
+  if (EITHER_METHODS.has(method)) return rule(method, 'agent', 'either', 'input', legacyOf(method))
   const capability = capabilityOfName(method)
   if (!capability) return null
   const scoped = (CAPABILITY_BY_ID.get(capability)?.scopes.length ?? 0) > 0
-  const mode = scoped ? (capability === 'session' ? sessionScopeMode(method) : 'input') : 'none'
+  const mode = scoped ? (capability === 'agent' ? agentScopeMode(method) : 'input') : 'none'
   const row = rule(method, capability, 'grant', mode, legacyOf(method))
-  if (method === 'mesh.roster' || method === 'mesh.sync') row.rosterExchange = true
+  if (method === 'mesh.roster' || method === 'mesh.sync' || method === 'environment.descriptor' || method === 'environment.health') {
+    row.rosterExchange = true
+  }
   return row
 }
 
 function archiveCase(input?: unknown): MethodAuthorization | null {
   if (!input || typeof input !== 'object') return null
   const record = input as { tool?: unknown; args?: unknown }
-  if (record.tool === 'project_list') return rule('session.archive', 'project', 'grant', 'none', 'session:read', 'project_list')
+  if (record.tool === 'project_list') return rule('session.archive', 'agent', 'grant', 'filter', 'session:read', 'project_list')
   const args = record.args && typeof record.args === 'object' ? record.args as { sessionId?: unknown } : null
   if (typeof args?.sessionId === 'string' && args.sessionId.length > 0) {
-    return rule('session.archive', 'session', 'grant', 'input', 'session:read', 'session_read')
+    return rule('session.archive', 'agent', 'grant', 'input', 'session:read', 'session_read')
   }
-  return rule('session.archive', 'session', 'grant', 'filter', 'session:read', 'archive_filter')
+  return rule('session.archive', 'agent', 'grant', 'filter', 'session:read', 'archive_filter')
 }
 
 export function methodCases(method: string, input?: unknown): MethodAuthorization[] {
@@ -259,8 +292,8 @@ export function methodCases(method: string, input?: unknown): MethodAuthorizatio
   }
   if (method === 'session.modUi') {
     const op = input && typeof input === 'object' ? String((input as { op?: unknown }).op ?? '') : undefined
-    const read = rule(method, 'session', 'grant', 'input', 'session:read', 'read')
-    const mutate = rule(method, 'session', 'grant', 'input', 'session:operate', 'mutate')
+    const read = rule(method, 'agent', 'grant', 'input', 'session:read', 'read')
+    const mutate = rule(method, 'agent', 'grant', 'input', 'session:operate', 'mutate')
     if (op === undefined) return [read, mutate]
     return MOD_UI_MUTATING_OPS.has(op as never) ? [mutate] : [read]
   }
@@ -404,8 +437,12 @@ function decideCase(
   return { ok: true, capability: row.capability }
 }
 
+function grantMatchesCapability(grant: MeshGrantView, capability: string): boolean {
+  return grant.capability === capability || (grant.capability === '*' && capability !== 'access')
+}
+
 function grantsFor(grants: readonly MeshGrantView[], capability: string): MeshGrantView[] {
-  return grants.filter((grant) => grant.capability === capability || (grant.capability === '*' && capability !== 'access'))
+  return grants.filter((grant) => grantMatchesCapability(grant, capability))
 }
 
 function isNarrowed(grant: MeshGrantView, capability: string): boolean {
@@ -415,7 +452,7 @@ function isNarrowed(grant: MeshGrantView, capability: string): boolean {
 }
 
 export function grantCoversCapabilityScope(grant: MeshGrantView, capability: string, value: string): boolean {
-  return scopeCovers(grant, capability, value)
+  return grantMatchesCapability(grant, capability) && scopeCovers(grant, capability, value)
 }
 
 function scopeCovers(grant: MeshGrantView, capability: string, value: string): boolean {
@@ -463,11 +500,7 @@ function scopeValue(
     const kind = record.deviceKind ?? record.kind
     return typeof kind === 'string' ? kind : undefined
   }
-  if (row.capability === 'model.chat') {
-    const model = record.model ?? record.modelId
-    return typeof model === 'string' ? model : undefined
-  }
-  if (row.capability !== 'session') return undefined
+  if (row.capability !== 'agent') return undefined
   if (row.method === 'session.create') {
     const raw = typeof record.harnessId === 'string' ? record.harnessId : 'claude'
     return normalizeSessionHarnessId(raw) ?? raw
@@ -493,6 +526,6 @@ export function harnessForMeshCall(
   lookup: (sessionId: string) => string | null | undefined,
 ): string | null {
   const row = methodCases(method, payload)[0]
-  if (!row || row.capability !== 'session') return null
+  if (!row || row.capability !== 'agent') return null
   return scopeValue(row, payload, lookup) ?? null
 }

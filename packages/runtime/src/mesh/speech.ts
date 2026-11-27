@@ -19,7 +19,7 @@ export async function transcribeForMember(input: {
   granted: boolean
   transcribe?: (audio: Uint8Array) => Promise<string> | string
 }): Promise<{ ok: true; text: string } | { ok: false; code: 'forbidden' | 'unavailable' | 'invalid_argument'; message: string }> {
-  if (!input.granted) return { ok: false, code: 'forbidden', message: 'not granted: speech.transcribe' }
+  if (!input.granted) return { ok: false, code: 'forbidden', message: 'not granted: ai.provider' }
   if (input.audio.byteLength === 0) return { ok: false, code: 'invalid_argument', message: 'audio required' }
   if (!input.transcribe) return { ok: false, code: 'unavailable', message: 'no speech model' }
   const text = await input.transcribe(input.audio)

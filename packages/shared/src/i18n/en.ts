@@ -1781,6 +1781,32 @@ export type Messages = {
           selfTitle: string
           memberTitle: string
           legacyTitle: string
+          categoryDesktop: string
+          categorySelf: string
+          categoryNode: string
+          categoryPhone: string
+          meshHubTitle: string
+          meshHubDescription: string
+          inviteDevice: string
+          linkDesktopMesh: string
+          shareFilterTitle: string
+          shareFilterAll: string
+          shareFilterClientHint: string
+          shareFilterNoClients: string
+          incomingSummaryTitle: string
+          incomingSummaryDescription: string
+          incomingSummaryEmpty: string
+          controlledRoleTitle: string
+          controllerRoleTitle: string
+          tabControlled: string
+          tabSharing: string
+          nodeHarnessesTitle: string
+          nodeHarnessesEmpty: string
+          nodeHardwareTitle: string
+          nodeConnectionTitle: string
+          passedOnOnlyHint: string
+          phoneAccessTitle: string
+          dangerZone: string
           offeredTitle: string
           offeredDescription: string
           governanceTitle: string
@@ -1810,11 +1836,17 @@ export type Messages = {
             clearAll: string
           }
           copyFrom: string
+          customDetailsTitle: string
+          customDetailsSummary: string
           fullTrustBadge: string
           fullTrustHint: string
           passedOnTitle: string
           passedOnOrigin: string
           passedOnPath: string
+          forwardedTitle: string
+          forwardedDescription: string
+          originNode: string
+          originDesktop: string
           writtenBy: string
           scopeAll: string
           scopeHarnesses: string
@@ -1827,29 +1859,12 @@ export type Messages = {
             system: string
           }
           capabilityNames: {
-            session: string
-            project: string
-            'fs.read': string
-            'fs.write': string
-            git: string
-            terminal: string
-            settings: string
-            provider: string
-            automation: string
-            access: string
+            agent: string
             browser: string
             computer: string
             device: string
-            'speech.transcribe': string
-            'speech.generate': string
-            'media.image': string
-            'media.video': string
-            'model.chat': string
-            miniapp: string
-            mcpApps: string
-            widget: string
-            machine: string
-            forward: string
+            'ai.provider': string
+            access: string
           }
         }
         admit: {
@@ -8158,6 +8173,32 @@ export const en: Messages = {
           selfTitle: 'This Device',
           memberTitle: 'Mesh Member',
           legacyTitle: 'Legacy Device',
+          categoryDesktop: 'Full Client',
+          categorySelf: 'This Device · Full Client',
+          categoryNode: 'Remote Node',
+          categoryPhone: 'Phone',
+          meshHubTitle: 'Mesh & Connections',
+          meshHubDescription: 'Create a mesh or link with another desktop to merge networks, and connect nodes or phones.',
+          inviteDevice: 'Invite Device',
+          linkDesktopMesh: 'Link Desktop Mesh',
+          shareFilterTitle: 'Shared Capabilities',
+          shareFilterAll: 'Default (All Clients)',
+          shareFilterClientHint: 'Configure capabilities shared with {{name}}.',
+          shareFilterNoClients: 'No connected clients yet. Invite a desktop, node, or phone to customize per-client sharing.',
+          incomingSummaryTitle: 'Capabilities Shared With This Device',
+          incomingSummaryDescription: 'Summary of remote nodes and desktop capabilities available to this device.',
+          incomingSummaryEmpty: 'No remote devices are sharing capabilities with this device yet.',
+          controlledRoleTitle: 'Remote Capabilities (Controlled)',
+          controllerRoleTitle: 'Access to This Device (Controller)',
+          tabControlled: 'Controlled',
+          tabSharing: 'Grants',
+          nodeHarnessesTitle: 'Enabled Harnesses',
+          nodeHarnessesEmpty: 'Connect to this node to inspect its enabled harnesses.',
+          nodeHardwareTitle: 'Hardware Info',
+          nodeConnectionTitle: 'Node Connection',
+          passedOnOnlyHint: 'Reachable via {{name}}. Permissions are managed on the forwarding device.',
+          phoneAccessTitle: 'Phone Access',
+          dangerZone: 'Danger Zone',
           offeredTitle: 'Offered Capabilities',
           offeredDescription: 'Disable a capability here to stop offering it to every device in the mesh.',
           governanceTitle: 'Mesh Governance',
@@ -8183,15 +8224,21 @@ export const en: Messages = {
           presets: {
             fullControl: 'Full Control',
             sessionsOnly: 'Sessions Only',
-            toolsAndDictation: 'Tools & Dictation',
+            toolsAndDictation: 'Tools & AI',
             clearAll: 'Clear All',
           },
           copyFrom: 'Copy From',
+          customDetailsTitle: 'Custom Permissions & Downstream',
+          customDetailsSummary: '{{caps}} capabilities · {{downstream}} downstream',
           fullTrustBadge: 'Full Trust',
           fullTrustHint: 'Grants code execution or credential access as this device.',
           passedOnTitle: 'Passed-On Capabilities',
           passedOnOrigin: 'Origin',
           passedOnPath: 'Path',
+          forwardedTitle: 'Shared Downstream Devices',
+          forwardedDescription: 'Choose which remote nodes and desktops connected to this device {{name}} may also use.',
+          originNode: 'Remote Node',
+          originDesktop: 'Full Client',
           writtenBy: 'Written by {{name}}',
           scopeAll: 'All',
           scopeHarnesses: 'Harnesses',
@@ -8199,34 +8246,17 @@ export const en: Messages = {
           groups: {
             control: 'Control & Workspace',
             gui: 'GUI & Simulators',
-            ai: 'AI & Speech',
+            ai: 'AI',
             app: 'Apps & Widgets',
             system: 'System & Routing',
           },
           capabilityNames: {
-            session: 'Agent Sessions',
-            project: 'Projects',
-            'fs.read': 'Read Files',
-            'fs.write': 'Write Files',
-            git: 'Git Operations',
-            terminal: 'Terminal',
-            settings: 'Settings',
-            provider: 'API Providers',
-            automation: 'Automations',
-            access: 'Manage Grants',
+            agent: 'Agent & Workspace',
             browser: 'Browser Control',
             computer: 'Computer Use',
             device: 'Simulators & Devices',
-            'speech.transcribe': 'Speech Transcription',
-            'speech.generate': 'Speech Generation',
-            'media.image': 'Image Generation',
-            'media.video': 'Video Generation',
-            'model.chat': 'Model Proxy',
-            miniapp: 'Mini-Apps',
-            mcpApps: 'MCP Apps',
-            widget: 'Widgets',
-            machine: 'Machine & Usage',
-            forward: 'Traffic Forwarding',
+            'ai.provider': 'AI Provider',
+            access: 'Device & Access Admin',
           },
         },
         admit: {

@@ -37,9 +37,9 @@ const RICH_MESH: MeshDevicesSnapshot = {
     { id: 'env-gpu', key: GPU_KEY, name: 'RTX 5090 Node', kind: 'node', presence: 'online', throughEntry: true, viaKey: STUDIO_KEY, viaName: 'Mac Studio', routePath: 'tailscale', epoch: 1 },
   ],
   grants: [
-    { member: 'Mac Studio', memberFingerprint: STUDIO_KEY, capability: 'session', scope: JSON.stringify({ harness: ['codex', 'claude'] }), fullTrust: true, writtenBy: 'Hangqi MacBook Pro' },
+    { member: 'Mac Studio', memberFingerprint: STUDIO_KEY, capability: 'agent', scope: JSON.stringify({ harness: ['codex', 'claude'] }), fullTrust: true, writtenBy: 'Hangqi MacBook Pro' },
     { member: 'Mac Studio', memberFingerprint: STUDIO_KEY, capability: 'browser', scope: null, writtenBy: 'Hangqi MacBook Pro' },
-    { member: 'Mac Studio', memberFingerprint: STUDIO_KEY, capability: 'speech.transcribe', scope: null, writtenBy: 'Hangqi MacBook Pro', passedOn: { origin: 'Whisper Box', originKey: 'ff'.repeat(32), path: 'Whisper Box → Mac Studio → Hangqi MacBook Pro' } },
+    { member: 'Mac Studio', memberFingerprint: STUDIO_KEY, capability: 'ai.provider', scope: null, writtenBy: 'Hangqi MacBook Pro', passedOn: { origin: 'Whisper Box', originKey: 'ff'.repeat(32), path: 'Whisper Box → Mac Studio → Hangqi MacBook Pro' } },
     { member: 'iPhone 16 Pro', memberFingerprint: PHONE_KEY, capability: '*', scope: null, fullTrust: true, writtenBy: 'Hangqi MacBook Pro' },
   ],
   dictation: [
@@ -48,7 +48,7 @@ const RICH_MESH: MeshDevicesSnapshot = {
   ],
   activity: [
     { id: '1', directCaller: 'Mac Studio', reported: ['iPhone 16 Pro', 'Mac Studio'], capability: 'browser' },
-    { id: '2', directCaller: 'iPhone 16 Pro', reported: ['iPhone 16 Pro'], capability: 'session' },
+    { id: '2', directCaller: 'iPhone 16 Pro', reported: ['iPhone 16 Pro'], capability: 'agent' },
   ],
 }
 
@@ -84,18 +84,37 @@ const meta: Meta<typeof UnifiedMeshRemotePage> = {
       return currentMesh
     })
     mockIpc('app', 'setMeshGrants', async (raw: unknown) => {
-      const input = raw as { memberFingerprint: string; grants: Array<{ capability: string; scope?: Record<string, unknown> | null }> }
+      const input = raw as {
+        memberFingerprint: string
+        originMember?: string
+        grants: Array<{ capability: string; scope?: Record<string, unknown> | null }>
+      }
       const member = currentMesh.roster.find((m) => m.key === input.memberFingerprint)
+      const originKey = input.originMember ?? ''
+      const origin = originKey ? currentMesh.roster.find((m) => m.key === originKey) : null
       currentMesh = {
         ...currentMesh,
         grants: [
-          ...currentMesh.grants.filter((g) => g.memberFingerprint !== input.memberFingerprint || Boolean(g.passedOn)),
+          ...currentMesh.grants.filter((g) => {
+            if (g.memberFingerprint !== input.memberFingerprint) return true
+            if (!originKey) return Boolean(g.passedOn)
+            return g.passedOn?.originKey !== originKey
+          }),
           ...input.grants.map((g) => ({
             member: member?.name ?? input.memberFingerprint,
             memberFingerprint: input.memberFingerprint,
             capability: g.capability,
             scope: g.scope ? JSON.stringify(g.scope) : null,
             writtenBy: 'Hangqi MacBook Pro',
+            ...(originKey
+              ? {
+                  passedOn: {
+                    origin: origin?.name ?? originKey.slice(0, 8),
+                    originKey,
+                    path: `${origin?.name ?? originKey.slice(0, 8)} → Hangqi MacBook Pro`,
+                  },
+                }
+              : {}),
           })),
         ],
       }
@@ -359,7 +378,7 @@ function buildLargeMeshSnapshot(): MeshDevicesSnapshot {
     })
   }
   const grants: MeshDevicesSnapshot['grants'] = [
-    { member: roster[1]!.name, memberFingerprint: roster[1]!.key, capability: 'speech.transcribe', scope: null, writtenBy: 'Hangqi MacBook Pro', passedOn: { origin: 'Ubuntu Whisper Box', originKey: 'fa'.repeat(32), path: 'Ubuntu Whisper Box → Hub' } },
+    { member: roster[1]!.name, memberFingerprint: roster[1]!.key, capability: 'ai.provider', scope: null, writtenBy: 'Hangqi MacBook Pro', passedOn: { origin: 'Ubuntu Whisper Box', originKey: 'fa'.repeat(32), path: 'Ubuntu Whisper Box → Hub' } },
     { member: roster[2]!.name, memberFingerprint: roster[2]!.key, capability: 'browser', scope: null, writtenBy: 'Hangqi MacBook Pro', passedOn: { origin: 'Debian Scraper', originKey: 'fb'.repeat(32), path: 'Debian Scraper → Hub' } },
   ]
   return {
@@ -392,5 +411,43 @@ export const LargeMesh50Plus: Story = {
     mesh: buildLargeMeshSnapshot(),
     devices: LARGE_LEGACY_PHONES,
     controllers: LARGE_LEGACY_CONTROLLERS,
+  },
+}
+
+export const SelfDesktopHubInspector: Story = {
+  parameters: { withEnvironments: false },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(await canvas.findByText('Hangqi MacBook Pro'))
+    await expect(await canvas.findByText('Mesh & Connections')).toBeInTheDocument()
+    await expect(await canvas.findByText('Capabilities Shared With This Device')).toBeInTheDocument()
+  },
+}
+
+export const PeerDesktopWithDownstreamNodes: Story = {
+  parameters: { withEnvironments: false },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(await canvas.findByText('Mac Studio'))
+    await userEvent.click(await canvas.findByRole('button', { name: /Custom Permissions & Downstream/i }))
+    await expect(await canvas.findByText('Shared Downstream Devices')).toBeInTheDocument()
+  },
+}
+
+export const RemoteNodeInspector: Story = {
+  parameters: { withEnvironments: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(await canvas.findByText('RTX 5090 Node'))
+    await expect(await canvas.findByText('Remote Node')).toBeInTheDocument()
+  },
+}
+
+export const PhoneInspector: Story = {
+  parameters: { withEnvironments: false },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(await canvas.findByText('iPhone 16 Pro'))
+    await expect(await canvas.findByText('Phone')).toBeInTheDocument()
   },
 }

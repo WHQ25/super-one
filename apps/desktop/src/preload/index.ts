@@ -1993,7 +1993,7 @@ const appAPI = {
     ipcRenderer.invoke(AgentIpcChannels.MESH_CREATE),
   leaveMesh: () =>
     ipcRenderer.invoke(AgentIpcChannels.MESH_LEAVE),
-  setMeshGrants: (input: { memberFingerprint: string; grants: Array<{ capability: string; scope?: Record<string, unknown> | null }> }) =>
+  setMeshGrants: (input: { memberFingerprint: string; originMember?: string; grants: Array<{ capability: string; scope?: Record<string, unknown> | null }> }) =>
     ipcRenderer.invoke(AgentIpcChannels.MESH_SET_GRANTS, input),
   removeMeshMember: (memberFingerprint: string) =>
     ipcRenderer.invoke(AgentIpcChannels.MESH_REMOVE_MEMBER, memberFingerprint),

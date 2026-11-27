@@ -6,7 +6,7 @@ import {
   type OfferedCapability,
 } from './capability-catalog'
 
-const NOT_SERVED = new Set<CapabilityId>(['speech.generate', 'media.image', 'media.video', 'model.chat'])
+const NOT_SERVED = new Set<CapabilityId>()
 
 export function defaultHostProbes(): HostProbes {
   const proc = (globalThis as { process?: { platform?: string; env?: Record<string, string | undefined> } }).process
@@ -39,7 +39,7 @@ export function deriveOfferedWithCases(
         id,
         state: 'unavailable' as const,
         reason: probe,
-        ...(id === 'speech.transcribe' ? { attributes: { models: [] as string[] } } : {}),
+        ...(id === 'ai.provider' ? { attributes: { models: [] as string[] } } : {}),
       }
     }
     const own = inProcess
@@ -59,24 +59,33 @@ function hasServedMethod(
   return [...served].some((method) => lookupCases(method).some((row) => row.capability === id))
 }
 
+function hasAiProvider(probes: HostProbes): boolean {
+  return probes.speechModels.length > 0 || (probes.aiProviders?.length ?? 0) > 0
+}
+
 function invocationOffered(id: CapabilityId, inProcess: boolean, probes: HostProbes): boolean {
   if (!inProcess) return false
   if (id === 'browser' || id === 'computer') return probes.display
   if (id === 'device') return probes.xcode || probes.adb
-  if (id === 'speech.transcribe') return probes.speechModels.length > 0
-  if (id === 'miniapp' || id === 'widget' || id === 'mcpApps' || id === 'forward') return true
+  if (id === 'ai.provider') return hasAiProvider(probes)
+  if (id === 'agent') return true
   return false
 }
 
 function probeBlock(id: CapabilityId, probes: HostProbes): string | null {
   if ((id === 'browser' || id === 'computer') && !probes.display) return 'no display'
   if (id === 'device' && !probes.xcode && !probes.adb) return 'no device runtime'
-  if (id === 'speech.transcribe' && probes.speechModels.length === 0) return 'no speech model'
+  if (id === 'ai.provider' && !hasAiProvider(probes)) return 'no ai provider'
   return null
 }
 
 function attributesFor(id: CapabilityId, probes: HostProbes): Record<string, unknown> | undefined {
-  if (id === 'speech.transcribe' && probes.speechModels.length > 0) return { models: [...probes.speechModels] }
+  if (id === 'ai.provider' && hasAiProvider(probes)) {
+    return {
+      ...(probes.speechModels.length > 0 ? { models: [...probes.speechModels] } : {}),
+      ...(probes.aiProviders && probes.aiProviders.length > 0 ? { providers: [...probes.aiProviders] } : {}),
+    }
+  }
   if (id === 'device') {
     const kinds = [...(probes.xcode ? ['ios-simulator'] : []), ...(probes.adb ? ['android'] : [])]
     return kinds.length > 0 ? { deviceKinds: kinds } : undefined

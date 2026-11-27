@@ -11,7 +11,7 @@ import { IconButton } from '@superone/ui/components/ui/icon-button'
 import { cn } from '@superone/ui/lib/utils'
 import { MeshDeviceIcon } from './MeshDeviceIcon'
 import { MeshNodeInspector, type MeshNodeInspectorActions } from './MeshNodeInspector'
-import type { MeshTreeNode } from './mesh-tree-model'
+import { resolveDeviceCategory, type MeshTreeNode } from './mesh-tree-model'
 
 export function MeshNodeDrawer(props: {
   node: MeshTreeNode | null
@@ -35,13 +35,30 @@ export function MeshNodeDrawer(props: {
 
   if (!node) return null
 
+  const category = resolveDeviceCategory(node)
+  const roleSubtitle = node.nodeKind === 'self'
+    ? t('settings.remote.mesh.inspector.categorySelf')
+    : category === 'phone'
+      ? t('settings.remote.mesh.inspector.categoryPhone')
+      : category === 'node'
+        ? t('settings.remote.mesh.inspector.categoryNode')
+        : t('settings.remote.mesh.inspector.categoryDesktop')
+
+  const metaDetail = node.nodeKind === 'mesh-member' && node.fingerprint
+    ? `${node.fingerprint.slice(0, 10)}…`
+    : node.nodeKind === 'mesh-passed-on' && node.viaName
+      ? t('settings.remote.mesh.viaDevice', { name: node.viaName })
+      : node.nodeKind === 'legacy-environment' && node.channelLabel
+        ? node.channelLabel
+        : null
+
   return (
     <aside
       data-mesh-node-drawer={node.id}
       aria-label={node.name}
-      className="pointer-events-auto absolute top-16 right-4 bottom-16 z-30 flex w-[400px] max-w-[calc(100%-2rem)] flex-col overflow-hidden rounded-xl border border-border/80 bg-background/95 shadow-2xl backdrop-blur-md"
+      className="pointer-events-auto absolute top-16 right-4 bottom-16 z-30 flex w-[380px] max-w-[calc(100%-2rem)] flex-col overflow-hidden rounded-xl border border-border/80 bg-background/95 shadow-2xl backdrop-blur-md"
     >
-      <div className="flex shrink-0 items-center justify-between gap-2.5 border-b border-border/70 px-4 py-3">
+      <div className="flex shrink-0 items-center justify-between gap-2.5 border-b border-border/60 px-4 py-3">
         <div className="flex min-w-0 items-center gap-2.5">
           <div className="relative flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
             <MeshDeviceIcon node={node} className="size-4" />
@@ -73,13 +90,8 @@ export function MeshNodeDrawer(props: {
               )}
             </div>
             <p className="truncate text-[11px] text-muted-foreground">
-              {node.nodeKind === 'self'
-                ? t('settings.remote.mesh.inspector.selfTitle')
-                : node.nodeKind === 'mesh-member'
-                  ? t('settings.remote.mesh.inspector.memberTitle')
-                  : node.nodeKind === 'mesh-passed-on'
-                    ? t('settings.remote.mesh.passedOnBadge')
-                    : t('settings.remote.mesh.inspector.legacyTitle')}
+              {roleSubtitle}
+              {metaDetail && <span className="ml-1.5 font-mono text-[10px] opacity-80">· {metaDetail}</span>}
             </p>
           </div>
         </div>
@@ -92,7 +104,7 @@ export function MeshNodeDrawer(props: {
         </IconButton>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto p-4">
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3.5">
         <MeshNodeInspector
           node={node}
           mesh={props.mesh}

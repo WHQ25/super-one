@@ -377,6 +377,7 @@ export function UnifiedMeshRemotePage() {
         onClose={() => setSelectedNodeId(null)}
         actions={{
           onCreateMesh: () => void runMeshAction(() => window.app.createMesh()),
+          onInviteMesh: () => void openAdmitDialog(),
           onOpenJoinMesh: () => setJoinOpen(true),
           onRequestLeaveMesh: () => setConfirmAction({ type: 'leave' }),
           onToggleOfferedCapability: (capId, enabled) => {
@@ -385,8 +386,12 @@ export function UnifiedMeshRemotePage() {
             else next.add(capId)
             void runMeshAction(() => window.app.setMeshDisabledCapabilities([...next]))
           },
-          onSaveGrants: (memberFingerprint: string, grants: GrantDraftItem[]) => {
-            void runMeshAction(() => window.app.setMeshGrants({ memberFingerprint, grants }))
+          onSaveGrants: (memberFingerprint: string, grants: GrantDraftItem[], originMember?: string) => {
+            void runMeshAction(() => window.app.setMeshGrants({
+              memberFingerprint,
+              ...(originMember ? { originMember } : {}),
+              grants,
+            }))
           },
           onToggleSuspendMember: (memberFingerprint, suspended) => {
             void runMeshAction(() => window.app.setMeshMemberSuspended(memberFingerprint, suspended))

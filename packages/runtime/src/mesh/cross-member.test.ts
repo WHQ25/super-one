@@ -193,12 +193,12 @@ describe('cross-member mesh', () => {
       onMarkSeen: (input) => marks.push({ host: input.host, directCaller: input.directCaller, reported: input.reported }),
     })
     fabric.provide(provider.fingerprint, 'session')
-    fabric.provide(provider.fingerprint, 'speech.transcribe')
+    fabric.provide(provider.fingerprint, 'ai.provider')
     fabric.grant({ member: middle.fingerprint, origin: provider.fingerprint, capability: 'session', scope: { harness: ['codex', 'claude'] }, writtenBy: provider.fingerprint })
     fabric.grant({ member: desktop.fingerprint, origin: provider.fingerprint, capability: 'session', scope: { harness: ['codex', 'claude'] }, writtenBy: middle.fingerprint })
     fabric.grant({ member: desktop.fingerprint, origin: middle.fingerprint, capability: 'session', scope: { harness: ['codex', 'claude'] }, writtenBy: middle.fingerprint })
     fabric.grant({ member: phone.fingerprint, origin: provider.fingerprint, capability: 'session', scope: null, writtenBy: desktop.fingerprint })
-    fabric.grant({ member: phone.fingerprint, origin: provider.fingerprint, capability: 'speech.transcribe', scope: null, writtenBy: desktop.fingerprint })
+    fabric.grant({ member: phone.fingerprint, origin: provider.fingerprint, capability: 'ai.provider', scope: null, writtenBy: desktop.fingerprint })
 
     const wide = delegation(provider, middle.fingerprint, 'session', { harness: ['codex', 'claude'] })
     const narrow = delegation(middle, desktop.fingerprint, 'session', { harness: ['codex'] })
@@ -309,12 +309,12 @@ describe('cross-member mesh', () => {
     expect(delegationAllowed(['access'], 'access')).toBe(true)
     const accessChain = [delegation(desktop, phone.fingerprint, 'access', null)]
     expect(fabric.acceptOffer(phone.fingerprint, accessChain)).toMatchObject({ ok: false, reason: 'access_not_passed' })
-    fabric.grant({ member: desktop.fingerprint, origin: provider.fingerprint, capability: 'speech.transcribe', scope: null, writtenBy: provider.fingerprint })
-    expect(fabric.acceptOffer(desktop.fingerprint, [delegation(provider, desktop.fingerprint, 'speech.transcribe', null)]).ok).toBe(true)
+    fabric.grant({ member: desktop.fingerprint, origin: provider.fingerprint, capability: 'ai.provider', scope: null, writtenBy: provider.fingerprint })
+    expect(fabric.acceptOffer(desktop.fingerprint, [delegation(provider, desktop.fingerprint, 'ai.provider', null)]).ok).toBe(true)
     const passed = await fabric.call({
       on: desktop.fingerprint,
       caller: phone.fingerprint,
-      capability: 'speech.transcribe',
+      capability: 'ai.provider',
       method: 'speech.transcribe',
       payload: { audioBase64: Buffer.from('audio').toString('base64') },
     })
@@ -324,7 +324,7 @@ describe('cross-member mesh', () => {
     const refused = await fabric.call({
       on: desktop.fingerprint,
       caller: other.fingerprint,
-      capability: 'speech.transcribe',
+      capability: 'ai.provider',
       method: 'speech.transcribe',
       payload: { audioBase64: Buffer.from('audio').toString('base64') },
     })
@@ -367,11 +367,11 @@ describe('cross-member mesh', () => {
 
   it('transcribes for a granted member and does not serve the other AI methods', async () => {
     const audio = { audioBase64: Buffer.from('clip').toString('base64') }
-    const granted = await dispatchRpc('speech.transcribe', audio, host([{ capability: 'speech.transcribe', scope: null }], () => 'from the model'))
+    const granted = await dispatchRpc('speech.transcribe', audio, host([{ capability: 'ai.provider', scope: null }], () => 'from the model'))
     expect(granted.result).toEqual({ text: 'from the model' })
     const denied = await dispatchRpc('speech.transcribe', audio, host([] , () => 'should not run'))
-    expect(denied.error).toMatchObject({ code: 'forbidden', message: 'not granted: speech.transcribe' })
-    const missing = await dispatchRpc('speech.transcribe', audio, host([{ capability: 'speech.transcribe', scope: null }]))
+    expect(denied.error).toMatchObject({ code: 'forbidden', message: 'not granted: ai.provider' })
+    const missing = await dispatchRpc('speech.transcribe', audio, host([{ capability: 'ai.provider', scope: null }]))
     expect(missing.error).toMatchObject({ code: 'unavailable', message: 'no speech model' })
     for (const method of UNSERVED_AI_METHODS) {
       expect(SHARED_RPC_METHODS.has(method)).toBe(false)

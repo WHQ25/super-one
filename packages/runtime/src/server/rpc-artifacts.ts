@@ -28,7 +28,7 @@ type RpcContext = HostRpcContext & Required<Pick<HostRpcContext, 'artifacts' | '
 function meshSessionViewer(ctx: RpcContext, harnessId?: string | null): boolean {
   if (ctx.client.mesh !== true || !ctx.client.meshFingerprint || !ctx.mesh?.grantsFor) return false
   return ctx.mesh.grantsFor(ctx.client.meshFingerprint).some((grant) =>
-    grantCoversCapabilityScope(grant, 'session', harnessId ?? ''),
+    grantCoversCapabilityScope(grant, 'agent', harnessId ?? ''),
   )
 }
 

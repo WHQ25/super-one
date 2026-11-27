@@ -82,6 +82,7 @@ export async function leaveDesktopMesh(): Promise<MeshDevicesSnapshot> {
 
 export function setDesktopMeshGrants(input: {
   memberFingerprint: string
+  originMember?: string
   grants: Array<{ capability: string; scope?: Record<string, unknown> | null }>
 }): MeshDevicesSnapshot {
   assertMeshFeatureEnabled()
@@ -89,6 +90,7 @@ export function setDesktopMeshGrants(input: {
   const identity = loadOrCreateIdentity(nodeHome)
   const result = replaceCapabilityGrants(nodeHome, {
     memberFingerprint: String(input.memberFingerprint ?? ''),
+    ...(typeof input.originMember === 'string' && input.originMember ? { originMember: input.originMember } : {}),
     grants: Array.isArray(input.grants) ? input.grants : [],
   }, identity.publicKeyFingerprint)
   if (!result.ok) throw new Error(result.reason ?? 'Could not update grants')

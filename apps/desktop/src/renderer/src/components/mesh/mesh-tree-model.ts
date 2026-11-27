@@ -12,6 +12,25 @@ export type MeshTreeNodeKind =
   | 'legacy-controller'
   | 'legacy-environment'
 
+export type MeshDeviceCategory = 'desktop' | 'node' | 'phone'
+
+export function resolveDeviceCategory(node: MeshTreeNode): MeshDeviceCategory {
+  if (node.nodeKind === 'self') return 'desktop'
+  if (node.nodeKind === 'legacy-phone' || node.member?.kind === 'phone' || node.deviceKind === 'phone') {
+    return 'phone'
+  }
+  if (
+    node.nodeKind === 'mesh-passed-on'
+    || node.member?.kind === 'node'
+    || (node.nodeKind === 'legacy-environment' && node.channelLabel !== 'Desktop')
+    || node.deviceKind === 'node'
+    || node.deviceKind === 'server'
+  ) {
+    return 'node'
+  }
+  return 'desktop'
+}
+
 export interface MeshTreeNode {
   id: string
   nodeKind: MeshTreeNodeKind

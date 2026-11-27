@@ -1,6 +1,6 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Copy, ShieldAlert } from 'lucide-react'
+import { ChevronDown, ChevronRight, Copy, ShieldAlert } from 'lucide-react'
 import {
   CAPABILITIES,
   capabilitiesInEverything,
@@ -17,24 +17,18 @@ import {
 } from '@superone/ui/components/ui/dropdown-menu'
 import { Switch } from '@superone/ui/components/ui/switch'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@superone/ui/components/ui/tooltip'
-import { cn } from '@superone/ui/lib/utils'
 
 const CAPABILITY_GROUPS: ReadonlyArray<{
-  key: 'control' | 'gui' | 'ai' | 'app' | 'system'
+  key: 'control' | 'gui' | 'ai'
   ids: readonly CapabilityId[]
 }> = [
-  { key: 'control', ids: ['session', 'project', 'fs.read', 'fs.write', 'git', 'terminal', 'settings', 'provider', 'automation', 'access'] },
+  { key: 'control', ids: ['agent', 'access'] },
   { key: 'gui', ids: ['browser', 'computer', 'device'] },
-  { key: 'ai', ids: ['speech.transcribe', 'speech.generate', 'media.image', 'media.video', 'model.chat'] },
-  { key: 'app', ids: ['miniapp', 'mcpApps', 'widget'] },
-  { key: 'system', ids: ['machine', 'forward'] },
+  { key: 'ai', ids: ['ai.provider'] },
 ]
 
-const HARNESS_CHOICES = ['claude', 'codex', 'opencode', 'cursor', 'acp'] as const
-const DEVICE_KIND_CHOICES = ['ios', 'android'] as const
-
-const SESSIONS_ONLY_CAPS: CapabilityId[] = ['session', 'project', 'fs.read', 'machine']
-const TOOLS_AND_DICTATION_CAPS: CapabilityId[] = ['browser', 'device', 'speech.transcribe', 'speech.generate', 'media.image', 'machine']
+const SESSIONS_ONLY_CAPS: CapabilityId[] = ['agent']
+const TOOLS_AND_AI_CAPS: CapabilityId[] = ['browser', 'device', 'ai.provider']
 
 export interface GrantDraftItem {
   capability: string
@@ -59,9 +53,11 @@ export function MeshGrantsEditor(props: {
   otherMembers: MeshDevice[]
   allGrants: MeshGrantRow[]
   busy: boolean
-  onSaveGrants: (grants: GrantDraftItem[]) => void
+  onSaveGrants: (grants: GrantDraftItem[], originMember?: string) => void
 }) {
   const { t } = useTranslation()
+  const [detailsOpen, setDetailsOpen] = useState(false)
+  const [expandedOrigins, setExpandedOrigins] = useState<Record<string, boolean>>({})
 
   const activeMap = useMemo(() => {
     const map = new Map<string, { scope: Record<string, unknown> | null; writtenBy: string }>()
@@ -99,19 +95,6 @@ export function MeshGrantsEditor(props: {
     emitMap(next)
   }
 
-  const toggleScopeValue = (capability: CapabilityId, field: 'harness' | 'deviceKind', value: string) => {
-    const next = currentScopeMap()
-    const current = next.get(capability)
-    const existing = Array.isArray(current?.[field])
-      ? (current![field] as unknown[]).filter((x): x is string => typeof x === 'string')
-      : []
-    const updated = existing.includes(value)
-      ? existing.filter((x) => x !== value)
-      : [...existing, value]
-    next.set(capability, updated.length > 0 ? { ...(current ?? {}), [field]: updated } : null)
-    emitMap(next)
-  }
-
   const applyPreset = (caps: readonly CapabilityId[]) => {
     const next = new Map<string, Record<string, unknown> | null>()
     for (const cap of caps) next.set(cap, null)
@@ -138,99 +121,203 @@ export function MeshGrantsEditor(props: {
     (m) => m.key && m.key.toLowerCase() !== props.memberFingerprint.toLowerCase() && !m.entry,
   )
 
+  const forwardableOrigins = useMemo(() => {
+    const origins = new Map<string, {
+      key: string
+      name: string
+      kind: 'node' | 'desktop'
+      activeCaps: Map<string, Record<string, unknown> | null>
+    }>()
+    for (const member of props.otherMembers) {
+      if (!member.key || member.entry || member.kind === 'phone') continue
+      if (member.key.toLowerCase() === props.memberFingerprint.toLowerCase()) continue
+      origins.set(member.key.toLowerCase(), {
+        key: member.key,
+        name: member.name,
+        kind: member.kind === 'node' ? 'node' : 'desktop',
+        activeCaps: new Map(),
+      })
+    }
+    for (const row of props.passedOnGrants) {
+      if (!row.passedOn?.originKey) continue
+      const originKey = row.passedOn.originKey
+      const id = originKey.toLowerCase()
+      let entry = origins.get(id)
+      if (!entry) {
+        entry = {
+          key: originKey,
+          name: row.passedOn.origin,
+          kind: 'node',
+          activeCaps: new Map(),
+        }
+        origins.set(id, entry)
+      }
+      if (row.capability === '*') {
+        for (const cap of capabilitiesInEverything()) entry.activeCaps.set(cap, null)
+      } else {
+        entry.activeCaps.set(row.capability, parseScope(row.scope))
+      }
+    }
+    return [...origins.values()]
+  }, [props.otherMembers, props.memberFingerprint, props.passedOnGrants])
+
+  const emitOriginMap = (originKey: string, next: Map<string, Record<string, unknown> | null>) => {
+    const items: GrantDraftItem[] = [...next.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([capability, scope]) => ({ capability, scope }))
+    props.onSaveGrants(items, originKey)
+  }
+
+  const toggleOriginEnabled = (
+    origin: { key: string; kind: 'node' | 'desktop' },
+    enabled: boolean,
+  ) => {
+    if (!enabled) {
+      props.onSaveGrants([], origin.key)
+      return
+    }
+    const defaultCaps: CapabilityId[] = origin.kind === 'node'
+      ? ['agent', 'ai.provider']
+      : capabilitiesInEverything()
+    props.onSaveGrants(
+      defaultCaps.map((capability) => ({ capability, scope: null })),
+      origin.key,
+    )
+  }
+
+  const toggleOriginCapability = (
+    origin: { key: string; activeCaps: Map<string, Record<string, unknown> | null> },
+    capId: CapabilityId,
+    enabled: boolean,
+  ) => {
+    const next = new Map(origin.activeCaps)
+    if (enabled) next.set(capId, null)
+    else next.delete(capId)
+    emitOriginMap(origin.key, next)
+  }
+
+  const matchesPreset = (caps: readonly CapabilityId[]) => {
+    if (activeMap.size !== caps.length) return false
+    return caps.every((cap) => activeMap.has(cap))
+  }
+
+  const fullControlCaps = capabilitiesInEverything()
+  const activeDownstreamCount = forwardableOrigins.filter((o) => o.activeCaps.size > 0).length
+
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Button
-            size="sm"
-            variant="outline"
-            className="h-7 text-xs"
-            disabled={props.busy}
-            onClick={() => applyPreset(capabilitiesInEverything())}
-          >
-            {t('settings.remote.mesh.grants.presets.fullControl')}
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            className="h-7 text-xs"
-            disabled={props.busy}
-            onClick={() => applyPreset(SESSIONS_ONLY_CAPS)}
-          >
-            {t('settings.remote.mesh.grants.presets.sessionsOnly')}
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            className="h-7 text-xs"
-            disabled={props.busy}
-            onClick={() => applyPreset(TOOLS_AND_DICTATION_CAPS)}
-          >
-            {t('settings.remote.mesh.grants.presets.toolsAndDictation')}
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            className="h-7 text-xs text-muted-foreground"
-            disabled={props.busy || activeMap.size === 0}
-            onClick={() => applyPreset([])}
-          >
-            {t('settings.remote.mesh.grants.presets.clearAll')}
-          </Button>
-        </div>
-        {copyTargets.length > 0 && (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button size="sm" variant="outline" className="h-7 gap-1.5 text-xs" disabled={props.busy}>
-                <Copy className="size-3" />
-                {t('settings.remote.mesh.grants.copyFrom')}
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              {copyTargets.map((target) => (
-                <DropdownMenuItem key={target.key} onClick={() => copyFromMember(target.key!)}>
-                  {target.name}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
+    <div className="space-y-3">
+      <div className="grid grid-cols-2 gap-1.5" role="radiogroup" aria-label={t('settings.remote.mesh.grants.title')}>
+        <Button
+          size="sm"
+          variant={matchesPreset(fullControlCaps) ? 'default' : 'outline'}
+          className="h-8 justify-start px-2.5 text-xs"
+          disabled={props.busy}
+          onClick={() => applyPreset(fullControlCaps)}
+        >
+          {t('settings.remote.mesh.grants.presets.fullControl')}
+        </Button>
+        <Button
+          size="sm"
+          variant={matchesPreset(SESSIONS_ONLY_CAPS) ? 'default' : 'outline'}
+          className="h-8 justify-start px-2.5 text-xs"
+          disabled={props.busy}
+          onClick={() => applyPreset(SESSIONS_ONLY_CAPS)}
+        >
+          {t('settings.remote.mesh.grants.presets.sessionsOnly')}
+        </Button>
+        <Button
+          size="sm"
+          variant={matchesPreset(TOOLS_AND_AI_CAPS) ? 'default' : 'outline'}
+          className="h-8 justify-start px-2.5 text-xs"
+          disabled={props.busy}
+          onClick={() => applyPreset(TOOLS_AND_AI_CAPS)}
+        >
+          {t('settings.remote.mesh.grants.presets.toolsAndDictation')}
+        </Button>
+        <Button
+          size="sm"
+          variant={activeMap.size === 0 ? 'secondary' : 'outline'}
+          className="h-8 justify-start px-2.5 text-xs text-muted-foreground"
+          disabled={props.busy || activeMap.size === 0}
+          onClick={() => applyPreset([])}
+        >
+          {t('settings.remote.mesh.grants.presets.clearAll')}
+        </Button>
       </div>
 
-      <TooltipProvider delayDuration={200}>
-        <div className="space-y-3">
-          {CAPABILITY_GROUPS.map((group) => (
-            <div key={group.key} className="rounded-lg border border-border/60 bg-background/60">
-              <div className="border-b border-border/50 px-3 py-1.5 text-[11px] font-medium text-muted-foreground">
-                {t(`settings.remote.mesh.grants.groups.${group.key}`)}
-              </div>
-              <div className="divide-y divide-border/40">
-                {group.ids.map((capId) => {
-                  const def = capInfoMap.get(capId)
-                  const active = activeMap.get(capId)
-                  const enabled = Boolean(active)
-                  const scopeField = capId === 'session' ? 'harness' : capId === 'device' ? 'deviceKind' : null
-                  const scopeChoices = capId === 'session' ? HARNESS_CHOICES : capId === 'device' ? DEVICE_KIND_CHOICES : null
-                  const activeScopeValues = scopeField && active?.scope && Array.isArray(active.scope[scopeField])
-                    ? (active.scope[scopeField] as unknown[]).filter((v): v is string => typeof v === 'string')
-                    : []
-                  return (
-                    <div key={capId} className="px-3 py-2">
-                      <div className="flex items-center justify-between gap-3">
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="text-xs font-medium text-foreground">
-                              {t(`settings.remote.mesh.grants.capabilityNames.${capId}`)}
-                            </span>
-                            <span className="font-mono text-[10px] text-muted-foreground">{capId}</span>
+      <button
+        type="button"
+        aria-expanded={detailsOpen}
+        onClick={() => setDetailsOpen((prev) => !prev)}
+        className="flex w-full items-center justify-between gap-2 rounded-lg border border-border/50 bg-muted/20 px-3 py-2 text-left transition-colors hover:bg-muted/35"
+      >
+        <div className="min-w-0">
+          <div className="text-xs font-medium text-foreground">
+            {t('settings.remote.mesh.grants.customDetailsTitle')}
+          </div>
+          <div className="mt-0.5 text-[11px] text-muted-foreground">
+            {t('settings.remote.mesh.grants.customDetailsSummary', {
+              caps: activeMap.size,
+              downstream: activeDownstreamCount,
+            })}
+          </div>
+        </div>
+        {detailsOpen ? (
+          <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
+        ) : (
+          <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+        )}
+      </button>
+
+      {detailsOpen && (
+        <div className="space-y-3 pt-0.5">
+          {copyTargets.length > 0 && (
+            <div className="flex justify-end">
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button size="sm" variant="ghost" className="h-6 gap-1 px-2 text-[11px] text-muted-foreground" disabled={props.busy}>
+                    <Copy className="size-3" />
+                    {t('settings.remote.mesh.grants.copyFrom')}
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  {copyTargets.map((target) => (
+                    <DropdownMenuItem key={target.key} onClick={() => copyFromMember(target.key!)}>
+                      {target.name}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          )}
+
+          <TooltipProvider delayDuration={200}>
+            <div className="space-y-3">
+              {CAPABILITY_GROUPS.map((group) => (
+                <div key={group.key} className="space-y-1">
+                  <div className="px-0.5 text-[11px] font-medium text-muted-foreground">
+                    {t(`settings.remote.mesh.grants.groups.${group.key}`)}
+                  </div>
+                  <div className="divide-y divide-border/40 rounded-lg border border-border/50 bg-muted/20">
+                    {group.ids.map((capId) => {
+                      const def = capInfoMap.get(capId)
+                      const active = activeMap.get(capId)
+                      const enabled = Boolean(active)
+                      const label = t(`settings.remote.mesh.grants.capabilityNames.${capId}`)
+                      return (
+                        <div key={capId} className="flex items-center justify-between gap-3 px-3 py-2">
+                          <div className="flex min-w-0 items-center gap-1.5">
+                            <span className="truncate text-xs font-medium text-foreground">{label}</span>
                             {def?.fullTrust && (
                               <Tooltip>
                                 <TooltipTrigger asChild>
-                                  <Badge variant="outline" className="h-4 gap-0.5 border-warning/40 bg-warning/10 px-1.5 text-[10px] font-normal text-warning">
-                                    <ShieldAlert className="size-2.5" />
-                                    {t('settings.remote.mesh.grants.fullTrustBadge')}
-                                  </Badge>
+                                  <span
+                                    tabIndex={0}
+                                    aria-label={t('settings.remote.mesh.grants.fullTrustBadge')}
+                                    className="inline-flex shrink-0 items-center text-warning"
+                                  >
+                                    <ShieldAlert className="size-3.5" />
+                                  </span>
                                 </TooltipTrigger>
                                 <TooltipContent className="max-w-xs">
                                   {t('settings.remote.mesh.grants.fullTrustHint')} {def.reason}
@@ -238,60 +325,80 @@ export function MeshGrantsEditor(props: {
                               </Tooltip>
                             )}
                           </div>
-                          {active?.writtenBy && (
-                            <p className="mt-0.5 text-[11px] text-muted-foreground">
-                              {t('settings.remote.mesh.grants.writtenBy', { name: active.writtenBy })}
-                            </p>
-                          )}
+                          <Switch
+                            checked={enabled}
+                            disabled={props.busy}
+                            aria-label={label}
+                            onCheckedChange={(checked) => toggleCapability(capId, checked)}
+                          />
                         </div>
+                      )
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </TooltipProvider>
+
+          {forwardableOrigins.length > 0 && (
+            <div className="space-y-2 border-t border-border/40 pt-3" data-mesh-forwarded-grants="">
+              <div>
+                <div className="px-0.5 text-xs font-semibold text-foreground">
+                  {t('settings.remote.mesh.grants.forwardedTitle')}
+                </div>
+                <p className="mt-0.5 px-0.5 text-[11px] text-muted-foreground">
+                  {t('settings.remote.mesh.grants.forwardedDescription', { name: props.memberName })}
+                </p>
+              </div>
+              <div className="divide-y divide-border/40 rounded-lg border border-border/50 bg-muted/20">
+                {forwardableOrigins.map((origin) => {
+                  const enabled = origin.activeCaps.size > 0
+                  const expanded = expandedOrigins[origin.key] === true
+                  const capIds: readonly CapabilityId[] = origin.kind === 'node'
+                    ? ['agent', 'ai.provider']
+                    : capabilitiesInEverything()
+                  return (
+                    <div key={origin.key} className="px-3 py-2" data-forwarded-origin={origin.key}>
+                      <div className="flex items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          className="flex min-w-0 items-center gap-1.5 text-left"
+                          onClick={() => setExpandedOrigins((prev) => ({ ...prev, [origin.key]: !expanded }))}
+                        >
+                          {expanded ? (
+                            <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
+                          ) : (
+                            <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />
+                          )}
+                          <span className="truncate text-xs font-medium text-foreground">{origin.name}</span>
+                          <Badge variant="outline" className="h-4 shrink-0 px-1.5 text-[10px]">
+                            {origin.kind === 'node'
+                              ? t('settings.remote.mesh.grants.originNode')
+                              : t('settings.remote.mesh.grants.originDesktop')}
+                          </Badge>
+                        </button>
                         <Switch
                           checked={enabled}
                           disabled={props.busy}
-                          aria-label={t(`settings.remote.mesh.grants.capabilityNames.${capId}`)}
-                          onCheckedChange={(checked) => toggleCapability(capId, checked)}
+                          aria-label={origin.name}
+                          onCheckedChange={(checked) => toggleOriginEnabled(origin, checked)}
                         />
                       </div>
-                      {enabled && scopeField && scopeChoices && (
-                        <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                          <span className="text-[11px] text-muted-foreground">
-                            {scopeField === 'harness'
-                              ? t('settings.remote.mesh.grants.scopeHarnesses')
-                              : t('settings.remote.mesh.grants.scopeDeviceKinds')}:
-                          </span>
-                          <button
-                            type="button"
-                            disabled={props.busy}
-                            onClick={() => {
-                              const next = currentScopeMap()
-                              next.set(capId, null)
-                              emitMap(next)
-                            }}
-                            className={cn(
-                              'rounded-full border px-2 py-0.5 text-[11px] transition-colors',
-                              activeScopeValues.length === 0
-                                ? 'border-primary bg-primary/10 text-primary'
-                                : 'border-border text-muted-foreground hover:bg-muted',
-                            )}
-                          >
-                            {t('settings.remote.mesh.grants.scopeAll')}
-                          </button>
-                          {scopeChoices.map((choice) => {
-                            const selected = activeScopeValues.includes(choice)
+                      {expanded && (
+                        <div className="mt-2 space-y-1.5 border-t border-border/30 pt-2 pl-5">
+                          {capIds.map((capId) => {
+                            const capEnabled = origin.activeCaps.has(capId)
+                            const capLabel = t(`settings.remote.mesh.grants.capabilityNames.${capId}`)
                             return (
-                              <button
-                                key={choice}
-                                type="button"
-                                disabled={props.busy}
-                                onClick={() => toggleScopeValue(capId, scopeField, choice)}
-                                className={cn(
-                                  'rounded-full border px-2 py-0.5 font-mono text-[11px] transition-colors',
-                                  selected
-                                    ? 'border-primary bg-primary/10 text-primary'
-                                    : 'border-border text-muted-foreground hover:bg-muted',
-                                )}
-                              >
-                                {choice}
-                              </button>
+                              <div key={capId} className="flex items-center justify-between gap-2 py-0.5">
+                                <span className="truncate text-[11px] text-muted-foreground">{capLabel}</span>
+                                <Switch
+                                  checked={capEnabled}
+                                  disabled={props.busy}
+                                  aria-label={`${origin.name} ${capLabel}`}
+                                  onCheckedChange={(checked) => toggleOriginCapability(origin, capId, checked)}
+                                />
+                              </div>
                             )
                           })}
                         </div>
@@ -301,30 +408,7 @@ export function MeshGrantsEditor(props: {
                 })}
               </div>
             </div>
-          ))}
-        </div>
-      </TooltipProvider>
-
-      {props.passedOnGrants.length > 0 && (
-        <div className="rounded-lg border border-border/60 bg-muted/30 p-3">
-          <div className="mb-2 text-xs font-medium text-foreground">
-            {t('settings.remote.mesh.grants.passedOnTitle')}
-          </div>
-          <ul className="space-y-1.5">
-            {props.passedOnGrants.map((grant, idx) => (
-              <li
-                key={`${grant.capability}-${grant.passedOn?.origin ?? ''}-${idx}`}
-                className="flex flex-wrap items-center justify-between gap-2 text-xs"
-              >
-                <span className="font-mono text-foreground">{grant.capability}</span>
-                {grant.passedOn && (
-                  <span className="text-muted-foreground">
-                    {t('settings.remote.mesh.grants.passedOnPath')}: {grant.passedOn.path}
-                  </span>
-                )}
-              </li>
-            ))}
-          </ul>
+          )}
         </div>
       )}
     </div>

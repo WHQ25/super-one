@@ -7,20 +7,20 @@ export interface MeshTargetMember {
 }
 
 const ROUTED: Record<string, CapabilityId> = {
-  files_read: 'fs.read',
-  files_write: 'fs.write',
+  files_read: 'agent',
+  files_write: 'agent',
 }
 
 export function capabilityForTargetedTool(tool: string): CapabilityId | null {
   if (ROUTED[tool]) return ROUTED[tool]
-  if (tool.startsWith('terminal_')) return 'terminal'
+  if (tool.startsWith('terminal_')) return 'agent'
   return capabilityOfTool(tool)
 }
 
-export function workspaceRouteCap(capability: CapabilityId): string | null {
-  if (capability === 'terminal') return 'terminal:operate'
-  if (capability === 'fs.read') return 'workspace:read'
-  if (capability === 'fs.write') return 'workspace:write'
+export function workspaceRouteCap(toolOrCapability: string): string | null {
+  if (toolOrCapability.startsWith('terminal_') || toolOrCapability === 'terminal') return 'terminal:operate'
+  if (toolOrCapability === 'files_read' || toolOrCapability === 'fs.read') return 'workspace:read'
+  if (toolOrCapability === 'files_write' || toolOrCapability === 'fs.write') return 'workspace:write'
   return null
 }
 
@@ -34,11 +34,11 @@ export function routeWorkspaceTool(input: {
   if (!capability) return { ok: false, message: `not a routed tool: ${input.tool}` }
   const member = input.environmentId && input.environmentId !== input.sessionHostId ? input.environmentId : input.sessionHostId
   if (member === input.sessionHostId) {
-    return { ok: true, member, capability, cap: workspaceRouteCap(capability) }
+    return { ok: true, member, capability, cap: workspaceRouteCap(input.tool) }
   }
   const decision = targetAccepts({ capability, target: member, members: input.members })
   if (!decision.ok) return decision
-  return { ok: true, member, capability, cap: workspaceRouteCap(capability) }
+  return { ok: true, member, capability, cap: workspaceRouteCap(input.tool) }
 }
 
 function memberGrantsCapability(grantsCaller: readonly string[], capability: string): boolean {

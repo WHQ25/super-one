@@ -74,7 +74,7 @@ describe('desktop provider confirmation', () => {
         sessionHostId: ENV,
         enabled: () => true,
         resolve: () => ({ clientSessionId: EXEC, providerDirectory: `download/${MEMBER}`, tag: MEMBER }),
-        members: () => [{ id: MEMBER, offers: ['fs.read'], grantsCaller: ['fs.read'] }],
+        members: () => [{ id: MEMBER, offers: ['agent'], grantsCaller: ['agent'] }],
       },
     })
 

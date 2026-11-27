@@ -125,16 +125,16 @@ describe('targeted host actions', () => {
         resolve: (member) => member === 'node-b'
           ? { clientSessionId: 'exec-b', providerDirectory: 'browser/node-b', tag: 'node-b' }
           : null,
-        members: () => [{ id: 'node-b', offers: ['browser', 'terminal', 'fs.read', 'fs.write'], grantsCaller: ['browser', 'terminal', 'fs.read'] }],
+        members: () => [{ id: 'node-b', offers: ['browser', 'agent'], grantsCaller: ['browser', 'agent'] }],
       },
     })
     channels.push(channel)
-    const members = [{ id: 'node-b', offers: ['browser', 'terminal', 'fs.read', 'fs.write'], grantsCaller: ['browser', 'terminal', 'fs.read'] }]
+    const members = [{ id: 'node-b', offers: ['browser', 'agent'], grantsCaller: ['browser', 'agent'] }]
     expect(routeWorkspaceTool({ tool: 'terminal_exec', environmentId: 'node-b', sessionHostId: 'host-a', members })).toMatchObject({
-      ok: true, member: 'node-b', capability: 'terminal', cap: 'terminal:operate',
+      ok: true, member: 'node-b', capability: 'agent', cap: 'terminal:operate',
     })
     expect(routeWorkspaceTool({ tool: 'files_read', environmentId: null, sessionHostId: 'host-a', members })).toMatchObject({
-      ok: true, member: 'host-a', capability: 'fs.read', cap: 'workspace:read',
+      ok: true, member: 'host-a', capability: 'agent', cap: 'workspace:read',
     })
     expect(routeWorkspaceTool({ tool: 'files_write', environmentId: 'host-a', sessionHostId: 'host-a', members })).toMatchObject({
       ok: true, member: 'host-a', cap: 'workspace:write',
@@ -156,14 +156,14 @@ describe('targeted host actions', () => {
       deadlineMs: 60_000,
     })
     await expect(output).rejects.toThrow(/outputs land in browser\/node-b/)
-    const write = channel.request({
+    const computer = channel.request({
       sessionId: 's1',
-      toolName: 'files_write',
-      toolGroup: 'fs',
+      toolName: 'computer_click',
+      toolGroup: 'computer',
       args: { environmentId: 'node-b' },
       deadlineMs: 60_000,
     })
-    await expect(write).rejects.toThrow(/would accept: none/)
+    await expect(computer).rejects.toThrow(/would accept: none/)
     const read = channel.request({
       sessionId: 's1',
       toolName: 'files_read',
@@ -193,8 +193,7 @@ describe('targeted host actions', () => {
     expect(claimed.toolName).toBe('files_read')
     expect(claimed.meshGrants).toEqual([
       { capability: 'browser' },
-      { capability: 'terminal' },
-      { capability: 'fs.read' },
+      { capability: 'agent' },
     ])
     expect(() => channel.claim({
       actionId: claimed.actionId,

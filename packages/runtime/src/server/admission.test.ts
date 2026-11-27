@@ -330,7 +330,7 @@ describe('mesh admission', () => {
     if (!converted.committed) return
     const grants = listCapabilityGrants(homeA, device.fingerprint)
     expect(grants).toHaveLength(capabilitiesInEverything().length)
-    expect(grants.map((grant) => grant.capability)).toContain('session')
+    expect(grants.map((grant) => grant.capability)).toContain('agent')
     expect(grants.map((grant) => grant.capability)).not.toContain('access')
     const check = openNodeDatabase(join(homeA, 'state.sqlite'))
     const movedSession = check.prepare(`SELECT controller_client_session_id FROM sessions WHERE session_id = 's1'`).get() as { controller_client_session_id: string }
@@ -518,14 +518,14 @@ describe('mesh admission', () => {
       name: 'Phone',
       kind: 'phone',
     })
-    replaceCapabilityGrants(home, { memberFingerprint: owner.publicKeyFingerprint, grants: [{ capability: 'browser' }, { capability: 'machine' }] })
-    replaceCapabilityGrants(home, { memberFingerprint: other.fingerprint, grants: [{ capability: 'browser' }, { capability: 'terminal' }] })
+    replaceCapabilityGrants(home, { memberFingerprint: owner.publicKeyFingerprint, grants: [{ capability: 'browser' }, { capability: 'ai.provider' }] })
+    replaceCapabilityGrants(home, { memberFingerprint: other.fingerprint, grants: [{ capability: 'browser' }, { capability: 'agent' }] })
     const described = await dispatchRpc('environment.descriptor', {}, descriptorContext(home, owner.publicKeyFingerprint, owner.environmentId, owner.label))
     const members = (described.result as ExecutionEnvironmentDescriptor).members
     const phone = members?.find((member) => member.environmentId === 'env-other')
-    expect(phone?.offered).toEqual(['browser', 'terminal'])
+    expect(phone?.offered).toEqual(['agent', 'browser'])
     expect(phone?.callerGrants).toEqual(['browser'])
-    expect(members?.find((member) => member.key === owner.publicKeyFingerprint)?.callerGrants).toEqual(['browser', 'machine'])
+    expect(members?.find((member) => member.key === owner.publicKeyFingerprint)?.callerGrants).toEqual(['ai.provider', 'browser'])
     const hidden = await dispatchRpc('environment.descriptor', {}, {
       ...descriptorContext(home, owner.publicKeyFingerprint, owner.environmentId, owner.label),
       hooks: { experimentalMeshEnabled: () => false, resolveReleaseVersion: () => 'test' },
@@ -737,7 +737,7 @@ describe('mesh admission', () => {
     const nodeHome = tempHome('superone-admit-view-')
     const viewer = 'viewer-fp'
     const base = idempotent(hostContext(nodeHome, meshClient(viewer, { clientSessionId: 'viewer-session' })), 'seen-1')
-    base.mesh?.setGrants({ memberFingerprint: viewer, grants: [{ capability: 'session' }, { capability: 'machine' }] })
+    base.mesh?.setGrants({ memberFingerprint: viewer, grants: [{ capability: 'agent' }] })
     const putCalls: string[] = []
     const ctx = {
       ...base,

@@ -8,12 +8,13 @@ import {
   capabilitiesInEverything,
   capabilityOfTool,
   deriveOffered,
+  grantCoversCapabilityScope,
   harnessForMeshCall,
   methodCases,
 } from './capability-registry'
 
 const FULL_TRUST = new Set([
-  'session', 'terminal', 'fs.write', 'project', 'git', 'automation', 'provider', 'settings', 'access', 'computer', 'miniapp',
+  'agent', 'computer', 'access',
 ])
 
 describe('capability registry', () => {
@@ -24,7 +25,7 @@ describe('capability registry', () => {
       expect(row.fullTrust).toBe(FULL_TRUST.has(row.id))
     }
     expect(capabilitiesInEverything()).not.toContain('access')
-    expect(CAPABILITIES.find((row) => row.id === 'fs.read')?.reason).toContain('fs.listDir')
+    expect(CAPABILITIES.find((row) => row.id === 'ai.provider')?.reason).toContain('AI provider')
   })
 
   it('gives every method of a scoped capability one scope mode', () => {
@@ -53,53 +54,53 @@ describe('capability registry', () => {
     const narrowed = authorizeMeshCall({
       method: 'session.create',
       payload: {},
-      grants: [{ capability: 'session', scope: { harness: 'codex' } }],
+      grants: [{ capability: 'agent', scope: { harness: 'codex' } }],
     })
     expect(narrowed).toMatchObject({ ok: false, reason: 'not_granted' })
     const codex = authorizeMeshCall({
       method: 'session.create',
       payload: { harnessId: 'codex' },
-      grants: [{ capability: 'session', scope: { harness: 'codex' } }],
+      grants: [{ capability: 'agent', scope: { harness: 'codex' } }],
     })
     expect(codex.ok).toBe(true)
   })
 
-  it('refuses a terminal topic under a session grant and filters a narrowed session list', () => {
+  it('allows workspace and terminal topics under an agent grant and filters a narrowed session list', () => {
     const terminal = authorizeMeshCall({
       method: 'topic.subscribe',
       payload: { topics: [{ kind: 'terminal', environmentId: 'env', terminalId: 't' }] },
-      grants: [{ capability: 'session' }],
+      grants: [{ capability: 'agent' }],
     })
-    expect(terminal).toMatchObject({ ok: false, capability: 'terminal', reason: 'not_granted' })
+    expect(terminal).toMatchObject({ ok: true, capability: 'agent' })
     const list = authorizeMeshCall({
       method: 'session.list',
-      grants: [{ capability: 'session', scope: { harness: 'codex' } }],
+      grants: [{ capability: 'agent', scope: { harness: 'codex' } }],
     })
     expect(list).toMatchObject({ ok: true, filterHarnesses: ['codex'] })
     const harnessOf = (sessionId: string) => sessionId === 'claude-1' ? 'claude' : sessionId === 'codex-1' ? 'codex' : null
     const claudeTopic = authorizeMeshCall({
       method: 'topic.subscribe',
       payload: { topics: [{ kind: 'session', environmentId: 'env', sessionId: 'claude-1' }] },
-      grants: [{ capability: 'session', scope: { harness: ['codex'] } }],
+      grants: [{ capability: 'agent', scope: { harness: ['codex'] } }],
       lookupHarness: harnessOf,
     })
     expect(claudeTopic).toMatchObject({ ok: false, reason: 'not_granted' })
     const codexTopic = authorizeMeshCall({
       method: 'topic.subscribe',
       payload: { topics: [{ kind: 'session', environmentId: 'env', sessionId: 'codex-1' }] },
-      grants: [{ capability: 'session', scope: { harness: ['codex'] } }],
+      grants: [{ capability: 'agent', scope: { harness: ['codex'] } }],
       lookupHarness: harnessOf,
     })
     expect(codexTopic.ok).toBe(true)
     const mixed = authorizeMeshCall({
       method: 'topic.subscribe',
       payload: { topics: [{ kind: 'projects', environmentId: 'env' }, { kind: 'sessionList', environmentId: 'env' }] },
-      grants: [{ capability: 'session', scope: { harness: ['codex'] } }, { capability: 'project' }],
+      grants: [{ capability: 'agent', scope: { harness: ['codex'] } }],
     })
     expect(mixed).toMatchObject({ ok: true, filterHarnesses: ['codex'] })
     const cleanup = authorizeMeshCall({
       method: 'session.cleanup',
-      grants: [{ capability: 'session', scope: { harness: 'codex' } }],
+      grants: [{ capability: 'agent', scope: { harness: 'codex' } }],
     })
     expect(cleanup).toMatchObject({ ok: false, reason: 'unavailable' })
   })
@@ -140,24 +141,38 @@ describe('capability registry', () => {
       methods: ['session.list', 'environment.descriptor', 'speech.transcribe'],
       probes: { display: false, xcode: false, adb: false, speechModels: [] },
     })
-    expect(headless.find((row) => row.id === 'session')).toMatchObject({ state: 'available' })
+    expect(headless.find((row) => row.id === 'agent')).toMatchObject({ state: 'available' })
     expect(headless.find((row) => row.id === 'browser')).toMatchObject({ state: 'unavailable', reason: 'no display' })
     expect(headless.find((row) => row.id === 'device')).toMatchObject({ state: 'unavailable', reason: 'no device runtime' })
-    expect(headless.find((row) => row.id === 'speech.transcribe')).toMatchObject({ state: 'unavailable', reason: 'no speech model' })
-    expect(headless.find((row) => row.id === 'speech.generate')).toMatchObject({ state: 'unavailable', reason: 'not served' })
-    expect(headless.find((row) => row.id === 'model.chat')).toMatchObject({ state: 'unavailable', reason: 'not served' })
+    expect(headless.find((row) => row.id === 'ai.provider')).toMatchObject({ state: 'unavailable', reason: 'no ai provider' })
+    const providerOnly = deriveOffered({
+      methods: ['media.listProviders'],
+      probes: { display: false, xcode: false, adb: false, speechModels: [], aiProviders: ['openai'] },
+    })
+    expect(providerOnly.find((row) => row.id === 'ai.provider')).toMatchObject({
+      state: 'available',
+      attributes: { providers: ['openai'] },
+    })
     const desktop = deriveOffered({
       methods: [],
       inProcess: true,
       probes: { display: true, xcode: true, adb: false, speechModels: ['whisper'] },
     })
     expect(desktop.find((row) => row.id === 'browser')).toMatchObject({ state: 'available' })
-    expect(desktop.find((row) => row.id === 'speech.transcribe')?.attributes).toEqual({ models: ['whisper'] })
+    expect(desktop.find((row) => row.id === 'ai.provider')?.attributes).toEqual({ models: ['whisper'] })
     const disabled = deriveOffered({
       methods: ['session.list'],
-      disabled: ['session'],
+      disabled: ['agent'],
       probes: { display: true, xcode: false, adb: false, speechModels: [] },
     })
-    expect(disabled.find((row) => row.id === 'session')).toMatchObject({ state: 'unavailable', reason: 'disabled' })
+    expect(disabled.find((row) => row.id === 'agent')).toMatchObject({ state: 'unavailable', reason: 'disabled' })
+  })
+
+  it('requires a matching capability in grantCoversCapabilityScope', () => {
+    expect(grantCoversCapabilityScope({ capability: 'browser', scope: null }, 'agent', 'claude')).toBe(false)
+    expect(grantCoversCapabilityScope({ capability: '*', scope: null }, 'agent', 'claude')).toBe(true)
+    expect(grantCoversCapabilityScope({ capability: '*', scope: null }, 'access', '')).toBe(false)
+    expect(grantCoversCapabilityScope({ capability: 'agent', scope: { harness: ['codex'] } }, 'agent', 'claude')).toBe(false)
+    expect(grantCoversCapabilityScope({ capability: 'agent', scope: { harness: ['codex'] } }, 'agent', 'codex')).toBe(true)
   })
 })

@@ -47,14 +47,14 @@ describe('mesh grant gate', () => {
     const listed = await dispatchRpc('session.list', { limit: 10, offset: 0 }, ctx)
     expect(listed.error).toMatchObject({
       code: 'forbidden',
-      message: 'not granted: session',
+      message: 'not granted: agent',
       details: { reason: 'not_granted' },
     })
 
     const created = await dispatchRpc('session.create', { harnessId: 'claude' }, ctx)
     expect(created.error).toMatchObject({
       code: 'forbidden',
-      message: 'not granted: session',
+      message: 'not granted: agent',
       details: { reason: 'not_granted' },
     })
   })
@@ -65,13 +65,13 @@ describe('mesh grant gate', () => {
     const ctx = host(nodeHome)
     expect(ctx.mesh?.setGrants({
       memberFingerprint: 'member-a',
-      grants: [{ capability: 'session', scope: { harness: ['codex'] } }],
+      grants: [{ capability: 'agent', scope: { harness: ['codex'] } }],
     })).toEqual({ ok: true })
 
     const claude = await dispatchRpc('session.create', { harnessId: 'claude' }, ctx)
     expect(claude.error).toMatchObject({
       code: 'forbidden',
-      message: 'not granted: session',
+      message: 'not granted: agent',
       details: { reason: 'not_granted' },
     })
 
@@ -84,7 +84,7 @@ describe('mesh grant gate', () => {
     const omitted = await dispatchRpc('session.create', {}, ctx)
     expect(omitted.error).toMatchObject({
       code: 'forbidden',
-      message: 'not granted: session',
+      message: 'not granted: agent',
       details: { reason: 'not_granted' },
     })
 
@@ -141,7 +141,7 @@ describe('mesh grant gate', () => {
     } as unknown as HostRpcContext
     expect(ctx.mesh?.setGrants({
       memberFingerprint: 'member-a',
-      grants: [{ capability: 'session', scope: { harness: ['codex'] } }, { capability: 'project' }],
+      grants: [{ capability: 'agent', scope: { harness: ['codex'] } }],
     })).toEqual({ ok: true })
 
     const listed = await dispatchRpc('session.list', { limit: 10, offset: 0 }, ctx)
@@ -152,13 +152,13 @@ describe('mesh grant gate', () => {
     expect((pinned.result as Array<{ sessionId: string }>).map((row) => row.sessionId)).toEqual(['codex-1'])
 
     const claudeRead = await dispatchRpc('session.get', { sessionId: 'claude-1' }, ctx)
-    expect(claudeRead.error).toMatchObject({ code: 'forbidden', message: 'not granted: session', details: { reason: 'not_granted' } })
+    expect(claudeRead.error).toMatchObject({ code: 'forbidden', message: 'not granted: agent', details: { reason: 'not_granted' } })
     const codexRead = await dispatchRpc('session.get', { sessionId: 'codex-1' }, ctx)
     expect(codexRead.error).toBeUndefined()
     expect(codexRead.result).toMatchObject({ sessionId: 'codex-1', harnessId: 'codex' })
 
     const claudeSend = await dispatchRpc('session.send', { sessionId: 'claude-1' }, ctx)
-    expect(claudeSend.error).toMatchObject({ code: 'forbidden', message: 'not granted: session' })
+    expect(claudeSend.error).toMatchObject({ code: 'forbidden', message: 'not granted: agent' })
 
     const streamed = await dispatchRpc('session.events', { afterSequence: '0' }, ctx)
     expect((streamed.result as { events: Array<{ aggregateId: string }> }).events.map((event) => event.aggregateId)).toEqual([
@@ -181,11 +181,11 @@ describe('mesh grant gate', () => {
       afterSequence: '0',
       topics: [{ kind: 'session', environmentId: 'env-1', sessionId: 'claude-1' }],
     }, ctx)
-    expect(claudeTopic.error).toMatchObject({ code: 'forbidden', message: 'not granted: session' })
+    expect(claudeTopic.error).toMatchObject({ code: 'forbidden', message: 'not granted: agent' })
 
     expect(ctx.mesh?.setGrants({
       memberFingerprint: 'member-a',
-      grants: [{ capability: 'session' }, { capability: 'project' }],
+      grants: [{ capability: 'agent' }],
     })).toEqual({ ok: true })
     const everything = await dispatchRpc('session.list', { limit: 10, offset: 0 }, ctx)
     expect((everything.result as Array<{ sessionId: string }>).map((row) => row.sessionId)).toEqual(['claude-1', 'codex-1'])
@@ -212,7 +212,7 @@ describe('mesh grant gate', () => {
     } as unknown as HostRpcContext
     expect(ctx.mesh?.setGrants({
       memberFingerprint: 'member-a',
-      grants: [{ capability: 'project' }],
+      grants: [{ capability: 'agent' }],
     })).toEqual({ ok: true })
 
     const home = await dispatchRpc('project.open', { path: nodeHome }, ctx)
@@ -279,7 +279,7 @@ describe('mesh grant gate', () => {
     const base = host(nodeHome)
     expect(base.mesh?.setGrants({
       memberFingerprint: member.fingerprint,
-      grants: [{ capability: 'session' }, { capability: 'project' }],
+      grants: [{ capability: 'agent' }],
     })).toEqual({ ok: true })
 
     const pushed: Array<{ type?: string; event?: { type?: string; reason?: string; subscriptionId?: string } }> = []
@@ -342,7 +342,7 @@ describe('mesh grant gate', () => {
     admin.client = { ...client('admin'), mesh: false }
     const revoked = await dispatchRpc('access.setGrants', {
       memberFingerprint: member.fingerprint,
-      grants: [{ capability: 'project' }],
+      grants: [{ capability: 'browser' }],
     }, admin)
     expect(revoked.error).toBeUndefined()
     expect(pushed).toContainEqual({ type: 'client', event: { type: 'grant_revoked', reason: 'grant revoked', subscriptionId: 'sub' } })
@@ -361,6 +361,35 @@ describe('mesh grant gate', () => {
     })
     expect(meshStatus(nodeHome).members?.some((entry) => entry.key === member.fingerprint)).toBe(true)
     expect(base.mesh?.grantsFor?.(member.fingerprint)).toEqual([])
+  })
+
+  it('requires an agent grant matching the session harness to view session artifacts', async () => {
+    const nodeHome = mkdtempSync(join(tmpdir(), 'superone-mesh-grant-'))
+    dirs.push(nodeHome)
+    const claude = { ...sessionRow('claude-1', 'claude'), controllerClientSessionId: 'other-controller' }
+    const ctx = {
+      ...host(nodeHome),
+      sessions: {
+        list: () => [claude],
+        get: (sessionId: string) => (sessionId === 'claude-1' ? claude : null),
+      },
+      artifacts: {
+        list: async () => ({ entries: [] }),
+      },
+    } as unknown as HostRpcContext
+
+    ctx.mesh?.setGrants({ memberFingerprint: 'member-a', grants: [{ capability: 'browser' }] })
+    const browserOnly = await dispatchRpc('artifact.list', { sessionId: 'claude-1' }, ctx)
+    expect(browserOnly.error).toMatchObject({ code: 'forbidden' })
+
+    ctx.mesh?.setGrants({ memberFingerprint: 'member-a', grants: [{ capability: 'agent', scope: { harness: ['codex'] } }] })
+    const wrongHarness = await dispatchRpc('artifact.list', { sessionId: 'claude-1' }, ctx)
+    expect(wrongHarness.error).toMatchObject({ code: 'forbidden' })
+
+    ctx.mesh?.setGrants({ memberFingerprint: 'member-a', grants: [{ capability: 'agent' }] })
+    const allowed = await dispatchRpc('artifact.list', { sessionId: 'claude-1' }, ctx)
+    expect(allowed.error).toBeUndefined()
+    expect(allowed.result).toEqual({ entries: [] })
   })
 })
 

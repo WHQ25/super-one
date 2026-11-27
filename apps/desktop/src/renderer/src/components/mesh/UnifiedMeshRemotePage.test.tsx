@@ -16,6 +16,8 @@ vi.mock('@/lib/environment-list', () => ({
 
 const SELF_KEY = 'aa'.repeat(32)
 const STUDIO_KEY = 'bb'.repeat(32)
+const NODE_KEY = 'dd'.repeat(32)
+const PHONE_KEY = 'ee'.repeat(32)
 
 const BASE_MESH: MeshDevicesSnapshot = {
   inMesh: true,
@@ -27,6 +29,8 @@ const BASE_MESH: MeshDevicesSnapshot = {
   roster: [
     { id: 'env-self', key: SELF_KEY, name: 'My Mac', kind: 'desktop', presence: 'online', entry: true, owner: true, admin: true, epoch: 1 },
     { id: 'env-studio', key: STUDIO_KEY, name: 'Mac Studio', kind: 'desktop', presence: 'online', throughEntry: true, admin: true, rosterKey: 'cc'.repeat(32), epoch: 1 },
+    { id: 'env-node', key: NODE_KEY, name: 'GPU Node', kind: 'node', presence: 'online', throughEntry: true, epoch: 1 },
+    { id: 'env-phone', key: PHONE_KEY, name: 'Mesh iPhone', kind: 'phone', presence: 'online', throughEntry: true, epoch: 1 },
   ],
   grants: [
     { member: 'Mac Studio', memberFingerprint: STUDIO_KEY, capability: 'browser', scope: null, writtenBy: 'My Mac' },
@@ -89,10 +93,10 @@ describe('UnifiedMeshRemotePage', () => {
     await screen.findByText('My Mac')
     expect(screen.getByText('Mac Studio')).toBeInTheDocument()
     expect(document.querySelector('[data-graph-node="legacy-phone:phone-1"]')).toBeInTheDocument()
-    expect(screen.queryByText('Capability Grants')).not.toBeInTheDocument()
+    expect(screen.queryByRole('tab', { name: 'Grants' })).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByText('Mac Studio'))
-    await screen.findByText('Capability Grants')
+    await screen.findByRole('tab', { name: 'Grants' })
 
     const pauseSwitch = screen.getByRole('switch', { name: 'Pause Access' })
     fireEvent.click(pauseSwitch)
@@ -105,17 +109,14 @@ describe('UnifiedMeshRemotePage', () => {
       expect(window.app.setMeshGrants).toHaveBeenCalledWith({
         memberFingerprint: STUDIO_KEY,
         grants: [
-          { capability: 'fs.read', scope: null },
-          { capability: 'machine', scope: null },
-          { capability: 'project', scope: null },
-          { capability: 'session', scope: null },
+          { capability: 'agent', scope: null },
         ],
       })
     })
 
     fireEvent.keyDown(window, { key: 'Escape' })
     await waitFor(() => {
-      expect(screen.queryByText('Capability Grants')).not.toBeInTheDocument()
+      expect(screen.queryByRole('tab', { name: 'Grants' })).not.toBeInTheDocument()
     })
   })
 
@@ -128,6 +129,56 @@ describe('UnifiedMeshRemotePage', () => {
         source: 'phone',
         id: 'phone-1',
         name: 'Online iPhone',
+      })
+    })
+  })
+
+  it('centers self desktop view on mesh hub and incoming capability summary', async () => {
+    render(<UnifiedMeshRemotePage />)
+    fireEvent.click(await screen.findByText('My Mac'))
+
+    expect(await screen.findByText('Mesh & Connections')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Invite Device' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Link Desktop Mesh' })).toBeInTheDocument()
+    expect(screen.getByText('Capabilities Shared With This Device')).toBeInTheDocument()
+    expect(document.querySelector('[data-mesh-incoming-summary]')).toHaveTextContent('GPU Node')
+  })
+
+  it('renders unified category views for desktop, node, and phone with controlled vs sharing tabs', async () => {
+    render(<UnifiedMeshRemotePage />)
+    fireEvent.click(await screen.findByText('GPU Node'))
+    expect(document.querySelector('[data-mesh-category="node"]')).toBeInTheDocument()
+    expect(screen.getByText('Remote Node')).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Controlled' })).toHaveAttribute('data-state', 'active')
+    expect(screen.getByRole('tab', { name: 'Grants' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByText('Mesh iPhone'))
+    expect(document.querySelector('[data-mesh-category="phone"]')).toBeInTheDocument()
+    expect(screen.getByText('Phone')).toBeInTheDocument()
+    expect(screen.getByRole('switch', { name: 'Pause Access' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Hand Over Ownership' })).not.toBeInTheDocument()
+  })
+
+  it('allows sharing specific downstream nodes to a controlling desktop or phone', async () => {
+    render(<UnifiedMeshRemotePage />)
+    fireEvent.click(await screen.findByText('Mac Studio'))
+
+    const detailsToggle = await screen.findByRole('button', { name: /Custom Permissions & Downstream/i })
+    expect(detailsToggle).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(detailsToggle)
+
+    expect(await screen.findByText('Shared Downstream Devices')).toBeInTheDocument()
+    const nodeSwitch = screen.getByRole('switch', { name: 'GPU Node' })
+    fireEvent.click(nodeSwitch)
+
+    await waitFor(() => {
+      expect(window.app.setMeshGrants).toHaveBeenCalledWith({
+        memberFingerprint: STUDIO_KEY,
+        originMember: NODE_KEY,
+        grants: [
+          { capability: 'agent', scope: null },
+          { capability: 'ai.provider', scope: null },
+        ],
       })
     })
   })

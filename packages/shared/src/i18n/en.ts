@@ -4461,6 +4461,11 @@ export type Messages = {
       profileSwitch: string
       profileLockedHint: string
       profileManage: string
+      loopbackTarget: string
+      loopbackThisComputer: string
+      loopbackOffline: string
+      loopbackUnavailable: string
+      loopbackHint: string
       zoom: string
       zoomIn: string
       zoomOut: string
@@ -10175,6 +10180,11 @@ export const en: Messages = {
       profileSwitch: 'Switch Profile',
       profileLockedHint: 'Profiles can only be switched on a new tab before loading a page.',
       profileManage: 'Manage Profiles',
+      loopbackTarget: 'Open Localhost On',
+      loopbackThisComputer: 'This Computer',
+      loopbackOffline: 'Offline',
+      loopbackUnavailable: 'Unavailable',
+      loopbackHint: 'Localhost addresses in this tab open on the selected machine. Each machine keeps its own cookies and site data.',
       zoom: 'Zoom',
       zoomIn: 'Zoom In',
       zoomOut: 'Zoom Out',

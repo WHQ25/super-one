@@ -220,7 +220,7 @@ carries `environmentId`, `label`, `platform { os, arch }`, `nodeVersion`,
 Capabilities are reported, not inferred from version strings.
 `EnvironmentCapabilities` (`capabilities.ts`) lists `methods` — every RPC method
 the environment serves — plus `harnessIds` and the behaviour flags that no
-method names: `coldSessionResume`, `turnReattach`, `hostActionV1`. The runtime
+method names: `coldSessionResume`, `turnReattach`, `hostActionV1`, `loopbackTunnelV1`. The runtime
 derives `methods` from its handler table (`SHARED_RPC_METHODS`, filtered by the
 ports the host supplies) and the methods a host adds (`extensionMethods`, e.g.
 the CLI's drafts, artifacts, automations and archive), so the list cannot drift
@@ -503,12 +503,17 @@ lane and are encoded in send order, which the shared history relies on. A
 frame over 256 KiB is split into fragments (flag 2, u32 message id, u16
 index, u16 total); fragments of one message arrive in order but may
 interleave with other messages. Plain ticketed sockets carry JSON text.
+Flag 5 is not a message: it is a loopback tunnel frame, which a plain socket
+carries as a binary frame
+([browser-loopback-tunnel.md](../features/browser-loopback-tunnel.md#3-tunnel-protocol)).
 Compression is injected: Node uses zlib, Expo a pure-JS inflater.
 
 Each connection sends through an outbox (`connection-wire.ts`,
 `wire-outbox.ts` in `packages/runtime/src/server`): RPC replies and control
 go before stream frames, frames are sealed as they leave so channel sequence
-numbers follow socket order, and the socket buffer is kept under 1 MiB. While
+numbers follow socket order, and the socket buffer is kept under 1 MiB.
+Loopback tunnel frames take a third lane behind both, sent only while the
+socket holds less than 256 KiB and never counted as congestion. While
 the link is behind, `openEventStream` holds new events; past 4 MiB held, a
 session's streaming events are dropped and the session goes to `resnapshot`.
 Durable events are never dropped.

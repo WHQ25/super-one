@@ -16,6 +16,14 @@ export const browserTabField = {
   ),
 }
 
+/** Whose `localhost` a built-in browser tab means; resolved by `loopbackRouting` (browser-mcp-tools.ts). */
+export const browserLocalhostField = {
+  localhost: z
+    .enum(['session', 'desktop'])
+    .optional()
+    .describe("open/navigate, host=embedded: whose localhost the tab's loopback URLs reach. session = the machine this session runs on; desktop = the user's desktop. Omit for the default: a loopback URL opens on the session's machine. Only differs for a session on a remote node."),
+}
+
 export type BrowserToolHandler = (args: Record<string, unknown>) => Promise<BrowserToolReply>
 
 interface CapturingServer {

@@ -15,7 +15,8 @@ import type { NodeIdentity } from './identity'
 import { MAX_NODE_FRAME_BYTES, type NodeSocket } from './node-socket'
 import type { RpcContext } from './rpc-context'
 import { createConnectionWire, type ConnectionWire } from './connection-wire'
-import { createConnectionRpc, type ConnectionRpc, type NodeRpcDispatch, type NodeRpcRequestContext } from './connection-rpc'
+import { createConnectionRpc, type ConnectionRpc, type LoopbackTunnelPolicy, type NodeRpcDispatch, type NodeRpcRequestContext } from './connection-rpc'
+import { hasAllScopes, OPERATION_SCOPES } from '@superone/shared/environment/auth'
 import type { ConnectionRoute } from '../stream/delivery-policy'
 
 export type { NodeRpcDispatch, NodeRpcRequestContext } from './connection-rpc'
@@ -114,6 +115,11 @@ export interface NodeServerOptions<C extends NodeRpcRequestContext = RpcContext>
    * Checked on `connection`, before any HTTP parsing or auth work.
    */
   allowRemoteAddress?: (address: string | undefined) => boolean
+  /**
+   * Whether clients may tunnel to this host's loopback ports. Still requires
+   * `terminal:operate`, and never reaches this server's own port.
+   */
+  loopbackTunnel?: { enabled(): boolean }
 }
 
 export interface NodeSecureChannelOptions {
@@ -422,7 +428,20 @@ export async function startNodeServer<C extends NodeRpcRequestContext = RpcConte
       control: opts.control,
       isRevoked: (clientSessionId) => opts.auth.isRevoked(clientSessionId),
       close: closeSocket,
+      ...(opts.loopbackTunnel ? { loopbackTunnel: tunnelPolicy(opts.loopbackTunnel) } : {}),
     })
+
+  /**
+   * A client that may run terminals here can already reach every local port
+   * through one, so the tunnel asks for the same scope and no new one.
+   */
+  const tunnelPolicy = (host: { enabled(): boolean }): LoopbackTunnelPolicy => ({
+    allowed: (client) => host.enabled() && hasAllScopes(client.scopes, OPERATION_SCOPES.operateTerminal),
+    blockedPorts: () => {
+      const address = httpServer.address()
+      return typeof address === 'object' && address ? [address.port] : []
+    },
+  })
 
   await new Promise<void>((resolve, reject) => {
     httpServer.once('error', reject)

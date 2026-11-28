@@ -5,13 +5,16 @@ import { useBrowserProfilesStore } from '@/stores/browser-profiles'
 import { useDeviceInstanceStore } from '@/stores/device-instances'
 import { toolUiPreviewSlotKey } from '@/stores/miniapp-tool-preview'
 import { isBlankUrl, normalizeUrl } from '@/components/browser/browser-url'
+import { defaultLoopbackTarget } from '@/components/browser/browser-loopback-target'
+import { isLoopbackUrl } from '@superone/shared/environment/loopback-tunnel'
+import { getCachedEnvironmentItems, loadEnvironmentItems } from '@/lib/environment-list'
 import { normalizeFileLinkTarget } from '@/lib/file-link'
 import { LAYOUT } from '@/lib/layout-constants'
 import { disposeActivityTermInstance } from './activity-terminal'
 import { closeMcpAppTabs } from './mcp-app-tabs'
 import { recordDockOpener } from './dock-ownership'
 import { useMcpAppLayout } from '@/components/mcp-apps/layout-store'
-import { parseRemoteTerminalKey } from '@superone/shared/remote-resource-key'
+import { parseRemoteSessionKey, parseRemoteTerminalKey } from '@superone/shared/remote-resource-key'
 import { useTerminalStore } from '@/stores/terminal'
 import { bumpActivityDockRevision } from './activity-dock-revision'
 import { terminalLayoutOwner } from './session-terminals'
@@ -724,14 +727,28 @@ export function openBrowserTab(
   url = 'about:blank',
   reuseId?: string,
   owner?: string | null,
-  opts?: { background?: boolean; reveal?: boolean; profileId?: string },
+  /** `loopbackConnectionId`: the node whose `localhost` the tab means, `null` for this desktop; omit to decide from the URL and owner. */
+  opts?: { background?: boolean; reveal?: boolean; profileId?: string; loopbackConnectionId?: string | null },
 ) {
   const resolvedOwner = owner !== undefined ? owner : (currentSessionIdGetter?.() ?? null)
+  const normalizedUrl = normalizeUrl(url)
+  if (opts?.loopbackConnectionId === undefined && !useBrowserStore.getState().tabs[reuseId ?? '']) {
+    const environments = getCachedEnvironmentItems()
+    // Only a remote session's loopback link depends on the list; read it once when nobody holds it.
+    if (!environments && resolvedOwner && parseRemoteSessionKey(resolvedOwner) && isLoopbackUrl(normalizedUrl)) {
+      void loadEnvironmentItems().catch(() => []).then((items) => {
+        openBrowserTab(url, reuseId, resolvedOwner, { ...opts, loopbackConnectionId: defaultLoopbackTarget(normalizedUrl, resolvedOwner, items) })
+      })
+      return
+    }
+    opts = { ...opts, loopbackConnectionId: defaultLoopbackTarget(normalizedUrl, resolvedOwner, environments) }
+  }
   const profileState = useBrowserProfilesStore.getState()
   const profileId = opts?.profileId ?? (profileState.enabled ? profileState.userDefaultProfileId : 'default')
-  void window.app?.ensureBrowserProfileSession?.(profileId)
+  const loopbackConnectionId = opts?.loopbackConnectionId ?? null
+  void window.app?.ensureBrowserProfileSession?.(profileId, loopbackConnectionId)
   const browserId = reuseId ?? `browser-${crypto.randomUUID()}`
-  useBrowserStore.getState().ensure(browserId, normalizeUrl(url), resolvedOwner, profileId)
+  useBrowserStore.getState().ensure(browserId, normalizedUrl, resolvedOwner, profileId, loopbackConnectionId)
 
   // A tab opened for a session the user isn't currently viewing must NOT land in
   // the live dock — the single dockview reflects the current session, so adding

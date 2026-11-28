@@ -3987,6 +3987,22 @@ export class EnvironmentHost {
     return servesMethod(this.gatewayForConnection(connectionId)?.cachedDescriptor?.capabilities, 'session.scheduledSend.set')
   }
 
+  /** Whether a node lets this desktop's browser reach its loopback ports (`loopbackTunnelV1`). */
+  servesLoopbackTunnel(connectionId: string): boolean {
+    return this.gatewayForConnection(connectionId)?.cachedDescriptor?.capabilities.loopbackTunnelV1 === true
+  }
+
+  /**
+   * A TCP stream to a connected node's own loopback `port`, for the built-in
+   * browser. `null` while the node is offline, and for a node that does not
+   * advertise the tunnel: one that predates it would drop the connection on a
+   * frame it cannot read.
+   */
+  openLoopbackStream(connectionId: string, port: number, handlers: import('@superone/shared/environment/loopback-tunnel').TunnelStreamHandlers): import('@superone/shared/environment/loopback-tunnel').TunnelStream | null {
+    if (!this.servesLoopbackTunnel(connectionId) || !this.connections.isConnected(connectionId)) return null
+    return this.connections.getClient(connectionId)?.openTunnelStream(port, handlers) ?? null
+  }
+
   private gatewayForConnection(connectionId: string): RemoteEnvironmentGateway | null {
     const known = this.connections.listKnown().find((row) => row.connectionId === connectionId)
     if (!known) return null

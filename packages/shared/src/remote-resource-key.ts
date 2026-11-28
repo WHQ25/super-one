@@ -62,6 +62,12 @@ export function remoteSessionKey(connectionId: string, sessionId: string): strin
   return `remote-session:${connectionId}:${sessionId}`
 }
 
+/** The connection of a `remoteSessionKey`; `null` for a session of this desktop. */
+export function parseRemoteSessionKey(key: string): { connectionId: string; sessionId: string } | null {
+  const match = /^remote-session:([^:]+):(.+)$/.exec(key)
+  return match ? { connectionId: match[1]!, sessionId: match[2]! } : null
+}
+
 export function projectSessionKey(projectPath: string | null | undefined, sessionId: string): string {
   const remote = projectPath ? parseRemoteProjectKey(projectPath) : null
   return remote ? remoteSessionKey(remote.connectionId, sessionId) : sessionId

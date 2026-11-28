@@ -24,6 +24,12 @@ export interface BrowserTabState {
   audible: boolean
   muted: boolean
   profileId: string
+  /**
+   * The remote node whose `localhost` this tab means, by connection id; `null`
+   * for this desktop's own. Part of the tab's partition, so changing it
+   * remounts the webview (`browserPartitionForProfile`).
+   */
+  loopbackConnectionId: string | null
 }
 
 /**
@@ -74,9 +80,10 @@ interface BrowserStore {
   annotateQuick: AnnotateQuickMode | null
   insecureHosts: Record<string, string>
   markInsecure: (host: string, error: string) => void
-  ensure: (id: string, url: string, owner?: string | null, profileId?: string) => void
+  ensure: (id: string, url: string, owner?: string | null, profileId?: string, loopbackConnectionId?: string | null) => void
   patch: (id: string, partial: Partial<BrowserTabState>) => void
   setProfile: (id: string, profileId: string) => void
+  setLoopbackTarget: (id: string, loopbackConnectionId: string | null) => void
   remove: (id: string) => void
   startAnnotate: (id: string, quick?: AnnotateQuickMode | null) => void
   stopAnnotate: () => void
@@ -112,6 +119,7 @@ const DEFAULT_TAB: BrowserTabState = {
   audible: false,
   muted: false,
   profileId: DEFAULT_BROWSER_PROFILE_ID,
+  loopbackConnectionId: null,
 }
 
 function incrementRef(refs: Record<string, number>, id: string): Record<string, number> {
@@ -146,12 +154,14 @@ export const useBrowserStore = create<BrowserStore>((set) => ({
     set((s) => (s.insecureHosts[host] === error ? s : { insecureHosts: { ...s.insecureHosts, [host]: error } })),
   startAnnotate: (id, quick = null) => set({ annotatingId: id, annotateQuick: quick }),
   stopAnnotate: () => set({ annotatingId: null, annotateQuick: null }),
-  ensure: (id, url, owner = null, profileId = DEFAULT_BROWSER_PROFILE_ID) =>
-    set((s) => (s.tabs[id] ? s : { tabs: { ...s.tabs, [id]: { ...DEFAULT_TAB, url, owner, profileId } } })),
+  ensure: (id, url, owner = null, profileId = DEFAULT_BROWSER_PROFILE_ID, loopbackConnectionId = null) =>
+    set((s) => (s.tabs[id] ? s : { tabs: { ...s.tabs, [id]: { ...DEFAULT_TAB, url, owner, profileId, loopbackConnectionId } } })),
   patch: (id, partial) =>
     set((s) => (s.tabs[id] ? { tabs: { ...s.tabs, [id]: { ...s.tabs[id], ...partial } } } : s)),
   setProfile: (id, profileId) =>
     set((s) => (s.tabs[id] ? { tabs: { ...s.tabs, [id]: { ...s.tabs[id], profileId } } } : s)),
+  setLoopbackTarget: (id, loopbackConnectionId) =>
+    set((s) => (s.tabs[id] ? { tabs: { ...s.tabs, [id]: { ...s.tabs[id], loopbackConnectionId } } } : s)),
   remove: (id) =>
     set((s) => ({
       tabs: withoutKey(s.tabs, id),

@@ -1,10 +1,11 @@
-import { rm } from 'fs/promises'
+import { readdir, rm } from 'fs/promises'
 import { join } from 'path'
 import { app, session } from 'electron'
 import {
   BROWSER_DEFAULT_PARTITION,
   browserPartitionForProfile,
   DEFAULT_BROWSER_PROFILE_ID,
+  parseBrowserPartition,
 } from '@superone/shared/agent-types'
 import { readAppSettings } from '../app-settings-service'
 
@@ -31,10 +32,7 @@ function assertValidProfileId(profileId: string): string {
 }
 
 export function isBrowserPartition(partition: string): boolean {
-  return (
-    partition === BROWSER_DEFAULT_PARTITION
-    || (partition.startsWith('persist:browser-') && PROFILE_ID_RE.test(partition.slice('persist:browser-'.length)))
-  )
+  return parseBrowserPartition(partition) !== null
 }
 
 export function registerBrowserSessionHook(hook: SessionHook): void {
@@ -89,19 +87,34 @@ export function initAllBrowserProfileSessions(): void {
   }
 }
 
+/**
+ * Every partition of a profile: its own, and one per remote node whose
+ * `localhost` its tabs have targeted (`browserPartitionForProfile`). The node
+ * partitions are found on disk, so data from an earlier run is included.
+ */
+async function profilePartitions(id: string): Promise<string[]> {
+  const partitions = new Set([browserPartitionForProfile(id)])
+  const onDisk = await readdir(join(app.getPath('userData'), 'Partitions')).catch(() => [] as string[])
+  for (const partition of [...initializedPartitions, ...onDisk.map((name) => `persist:${name}`)]) {
+    if (parseBrowserPartition(partition)?.profileId === id) partitions.add(partition)
+  }
+  return [...partitions]
+}
+
 export async function clearBrowserProfileData(profileId: string, removeDirectory = false): Promise<void> {
   const id = assertValidProfileId(profileId)
-  const partition = browserPartitionForProfile(id)
-  if (session?.fromPartition) {
-    const ses = session.fromPartition(partition)
-    await ses.clearStorageData()
-    await ses.clearCache()
-    await ses.clearCodeCaches({})
-    await ses.clearAuthCache()
-  }
-  if (removeDirectory && id !== DEFAULT_BROWSER_PROFILE_ID) {
-    initializedPartitions.delete(partition)
-    const dir = join(app.getPath('userData'), 'Partitions', `browser-${id}`)
-    await rm(dir, { recursive: true, force: true }).catch(() => {})
+  for (const partition of await profilePartitions(id)) {
+    if (session?.fromPartition) {
+      const ses = session.fromPartition(partition)
+      await ses.clearStorageData()
+      await ses.clearCache()
+      await ses.clearCodeCaches({})
+      await ses.clearAuthCache()
+    }
+    if (removeDirectory && id !== DEFAULT_BROWSER_PROFILE_ID) {
+      initializedPartitions.delete(partition)
+      const dir = join(app.getPath('userData'), 'Partitions', partition.slice('persist:'.length))
+      await rm(dir, { recursive: true, force: true }).catch(() => {})
+    }
   }
 }

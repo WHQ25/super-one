@@ -21,7 +21,7 @@ import {
 } from './browser-webmcp-tool-defs'
 import { imageNote, recordingNote } from './show-your-work-notes'
 import { BROWSER_RUN_DESCRIPTION, browserRunInputShape, executeBrowserRun } from '../jev/browser-run-tool'
-import { BROWSER_DESCRIPTION_MAX_LENGTH, browserDescriptionField as descriptionField, browserTabField as tabField } from './browser-tool-registration'
+import { BROWSER_DESCRIPTION_MAX_LENGTH, browserDescriptionField as descriptionField, browserLocalhostField as localhostField, browserTabField as tabField } from './browser-tool-registration'
 
 const NETWORK_ACTIONS = [
   'start',
@@ -74,7 +74,7 @@ export const BROWSER_TABS_DESCRIPTION =
   + 'action=list (default) returns tab id / url / title / loading / profile. '
   + 'action=profiles lists shared built-in browser profiles and the agent default. '
   + 'action=open creates or reuses a tab (optional url, profile for host=embedded). host=chrome uses the SuperOne extension; set browser if multiple are connected (id: chrome:<browser>:<tabId>). '
-  + 'action=navigate|back|forward|reload changes that tab — pass url, or port (+ path) for localhost. '
+  + 'action=navigate|back|forward|reload changes that tab — pass url, or port (+ path) for localhost (this session\'s machine). '
   + 'action=close discards tabs you opened (one id or array); never close a tab the user is reading. '
   + 'Pass the returned tab id as `tab` to other tools. Not for clicking/typing (browser_act).'
 
@@ -220,6 +220,7 @@ export function registerCompactBrowserTools(
         host: z.enum(['embedded', 'chrome']).optional().describe('Where action=open creates a tab. chrome drives a browser that loaded the SuperOne extension. Default embedded.'),
         browser: z.enum(EXTENSION_BROWSER_IDS).optional().describe('Which connected browser action=open uses when more than one extension is connected. Omit when only one is connected.'),
         profile: z.string().optional().describe('action=open only: built-in browser profile id or name (host=embedded). Omit to use the agent default profile.'),
+        ...localhostField,
       },
     },
     async (args) => {
@@ -246,6 +247,7 @@ export function registerCompactBrowserTools(
           host: args.host,
           browser: args.browser,
           profile: args.profile,
+          localhost: args.localhost,
         })
       }
       return runPrimitive('browser_navigate', {
@@ -257,6 +259,7 @@ export function registerCompactBrowserTools(
         protocol: args.protocol,
         action: action === 'navigate' ? undefined : action,
         readiness: args.readiness,
+        localhost: args.localhost,
       })
     },
   )

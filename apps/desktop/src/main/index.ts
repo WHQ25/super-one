@@ -168,7 +168,7 @@ import type { ProxyUpstream } from './providers/llm-proxy-manager'
 import { shutdownAll as shutdownAllProxies } from './providers/llm-proxy-manager'
 import { getBinding } from './providers/credential-store'
 import type { SessionProvider } from './session/types'
-import { expandProviderModelEnv, REMOTE_CHANNEL_SCHEME } from '@superone/shared/agent-types'
+import { browserPartitionForProfile, expandProviderModelEnv, REMOTE_CHANNEL_SCHEME } from '@superone/shared/agent-types'
 import { randomBytes } from 'node:crypto'
 import { networkInterfaces } from 'node:os'
 import { claudeThirdPartyEnv, PROXY_TRANSFORMERS_ENV } from '@superone/shared/platform-registry'
@@ -6088,8 +6088,12 @@ app.whenReady().then(async () => {
   ipcMain.handle(AgentIpcChannels.BROWSER_PROFILE_CLEAR_DATA, (_e, profileId: string, removeDirectory?: boolean) =>
     clearBrowserProfileData(profileId, removeDirectory),
   )
-  ipcMain.handle(AgentIpcChannels.BROWSER_PROFILE_ENSURE_SESSION, (_e, profileId: string) => {
+  ipcMain.handle(AgentIpcChannels.BROWSER_PROFILE_ENSURE_SESSION, async (_e, profileId: string, loopbackConnectionId?: string | null) => {
     ensureBrowserProfileSession(profileId)
+    if (!loopbackConnectionId) return
+    const partition = browserPartitionForProfile(profileId, loopbackConnectionId)
+    if (!isBrowserPartition(partition)) throw new Error('Invalid loopback target')
+    await (await import('./browser/loopback-browser-route')).ensureLoopbackRoute(partition)
   })
 
   if (process.platform === 'darwin') {

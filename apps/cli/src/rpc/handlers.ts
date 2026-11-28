@@ -13,6 +13,7 @@ import type { AutomationService, AutomationStore } from '@superone/runtime/autom
 import type { DraftControl } from '@superone/runtime/drafts'
 import type { SessionProviderStore } from '@superone/runtime/session'
 import type { NodeTerminalManager } from '../terminal/manager'
+import { loopbackTunnelEnabled } from '../config'
 import type { ProjectRegistry } from '../workspace/project-registry'
 import type { WorkspaceFsService } from '@superone/runtime/workspace/fs-service'
 import type { WorkspaceGitService } from '@superone/runtime/workspace/git-service'
@@ -110,7 +111,7 @@ export function dispatchRpc(method: string, payload: unknown, ctx: RpcContext): 
   return dispatchNodeRpc(method, payload, {
     ...ctx,
     mcpApps: ctx.sessions,
-    capabilities: CLI_CAPABILITY_FLAGS,
+    capabilities: loopbackTunnelEnabled() ? { ...CLI_CAPABILITY_FLAGS, loopbackTunnelV1: true } : CLI_CAPABILITY_FLAGS,
     extensions: (extMethod, extPayload) => dispatchCliRpc(extMethod, extPayload, ctx),
     extensionMethods: CLI_EXTENSION_METHODS,
   })

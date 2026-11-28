@@ -59,6 +59,7 @@ const DESKTOP_NODE_CAPABILITIES: HostCapabilityFlags = {
   coldSessionResume: true,
   turnReattach: false,
   hostActionV1: true,
+  loopbackTunnelV1: true,
 }
 
 /**

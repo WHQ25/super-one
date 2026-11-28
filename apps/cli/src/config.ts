@@ -16,6 +16,16 @@ export interface NodeRuntimeConfig {
   label?: string
 }
 
+/**
+ * Whether paired controllers may tunnel to this node's loopback ports, so
+ * their browser can open a dev server that runs here. On unless
+ * `SUPERONE_NODE_LOOPBACK_TUNNEL` is `0` or `false`.
+ */
+export function loopbackTunnelEnabled(): boolean {
+  const value = process.env.SUPERONE_NODE_LOOPBACK_TUNNEL?.trim().toLowerCase()
+  return value !== '0' && value !== 'false'
+}
+
 export function resolveNodeHome(override?: string): string {
   return override || process.env.SUPERONE_NODE_HOME || join(resolveSuperoneHome(), 'node')
 }

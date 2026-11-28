@@ -84,6 +84,11 @@ export function isBrowserRegistered(id: string): boolean {
   return registry.has(id)
 }
 
+/** The webview element a tab is mounted on now; it is replaced when the tab's partition changes. */
+export function registeredBrowserWebview(id: string): Electron.WebviewTag | undefined {
+  return registry.get(id)
+}
+
 export function webContentsIdForBrowser(id: string): number | null {
   const el = registry.get(id)
   if (!el) return null

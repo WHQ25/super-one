@@ -317,7 +317,7 @@ export const HOST_ACTION_BROWSER_DESCRIPTORS: HostActionSuperoneToolDescriptor[]
   },
   {
     "name": "browser_tabs",
-    "description": "Discover and change browser tabs for this session. action=list (default) returns tab id / url / title / loading / profile. action=profiles lists shared built-in browser profiles and the agent default. action=open creates or reuses a tab (optional url, profile for host=embedded). host=chrome uses the SuperOne extension; set browser if multiple are connected (id: chrome:<browser>:<tabId>). action=navigate|back|forward|reload changes that tab — pass url, or port (+ path) for localhost. action=close discards tabs you opened (one id or array); never close a tab the user is reading. Pass the returned tab id as `tab` to other tools. Not for clicking/typing (browser_act).",
+    "description": "Discover and change browser tabs for this session. action=list (default) returns tab id / url / title / loading / profile. action=profiles lists shared built-in browser profiles and the agent default. action=open creates or reuses a tab (optional url, profile for host=embedded). host=chrome uses the SuperOne extension; set browser if multiple are connected (id: chrome:<browser>:<tabId>). action=navigate|back|forward|reload changes that tab — pass url, or port (+ path) for localhost (this session's machine). action=close discards tabs you opened (one id or array); never close a tab the user is reading. Pass the returned tab id as `tab` to other tools. Not for clicking/typing (browser_act).",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -410,6 +410,14 @@ export const HOST_ACTION_BROWSER_DESCRIPTORS: HostActionSuperoneToolDescriptor[]
         "profile": {
           "description": "action=open only: built-in browser profile id or name (host=embedded). Omit to use the agent default profile.",
           "type": "string"
+        },
+        "localhost": {
+          "description": "open/navigate, host=embedded: whose localhost the tab's loopback URLs reach. session = the machine this session runs on; desktop = the user's desktop. Omit for the default: a loopback URL opens on the session's machine. Only differs for a session on a remote node.",
+          "type": "string",
+          "enum": [
+            "session",
+            "desktop"
+          ]
         }
       },
       "additionalProperties": false,

@@ -4,7 +4,8 @@ import {
   negotiateHandshake,
 } from '@superone/shared/environment'
 import type { AuthenticatedClient } from './auth-service'
-import type { ConnectionWire } from './connection-wire'
+import { ReceivedTunnelFrame, type ConnectionWire } from './connection-wire'
+import { createLoopbackTunnelServer, type LoopbackTunnelServer } from './loopback-tunnel'
 import type { EventStreamHandle } from './event-stream'
 import type { NodeIdentity } from './identity'
 import type { RpcContext, RpcResult, RpcStreams } from './rpc-context'
@@ -46,6 +47,17 @@ export interface ConnectionRpcOptions<C extends NodeRpcRequestContext> {
   routeRpc?: (environmentId: string, method: string, payload: unknown, ctx: C) => Promise<RpcResult>
   isRevoked: (clientSessionId: string) => boolean
   close: (code: number, reason: string) => void
+  /**
+   * Serve the loopback tunnel on this connection. Absent on a host or link
+   * that does not offer it: a stream is then refused as `forbidden`.
+   */
+  loopbackTunnel?: LoopbackTunnelPolicy
+}
+
+/** What a host decides about loopback tunnel streams; read again for every stream. */
+export interface LoopbackTunnelPolicy {
+  allowed(client: AuthenticatedClient): boolean
+  blockedPorts?(): readonly number[]
 }
 
 /**
@@ -71,6 +83,7 @@ export function createConnectionRpc<C extends NodeRpcRequestContext>(opts: Conne
     }
   })
   let negotiatedGeneration: { protocol: number; databaseSchema: number } | undefined
+  let tunnel: LoopbackTunnelServer | null = null
   const openStreams = new Map<string, EventStreamHandle>()
   const streams: RpcStreams = {
     open(subscriptionId, stream) {
@@ -95,7 +108,20 @@ export function createConnectionRpc<C extends NodeRpcRequestContext>(opts: Conne
         return
       }
 
-      const msg = read() as {
+      const received = read()
+      if (received instanceof ReceivedTunnelFrame) {
+        // Tunnel frames are not RPC: no envelope, no reply. Before the
+        // generation handshake the peer's framing is not agreed yet.
+        if (!negotiatedGeneration) return
+        tunnel ??= createLoopbackTunnelServer({
+          send: wire.tunnel,
+          allowed: () => !opts.isRevoked(client.clientSessionId) && (opts.loopbackTunnel?.allowed(client) ?? false),
+          blockedPorts: opts.loopbackTunnel?.blockedPorts,
+        })
+        tunnel.receive(received.bytes)
+        return
+      }
+      const msg = received as {
         type?: string
         requestId?: string
         method?: string
@@ -244,6 +270,8 @@ export function createConnectionRpc<C extends NodeRpcRequestContext>(opts: Conne
       granted.clear()
       for (const stream of openStreams.values()) stream.close()
       openStreams.clear()
+      tunnel?.close()
+      tunnel = null
     },
   })
 }

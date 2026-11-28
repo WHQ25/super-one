@@ -703,7 +703,12 @@ interface AppAPI extends WindowLayoutAPI {
   deleteBrowserHistory(url: string | null): Promise<void>
   browserCertProceed(url: string): Promise<void>
   clearBrowserProfileData(profileId: string, removeDirectory?: boolean): Promise<void>
-  ensureBrowserProfileSession(profileId: string): Promise<void>
+  /**
+   * Prepare a profile's browser session. With `loopbackConnectionId`, resolves
+   * once the session routes loopback hosts to that node; await it before
+   * mounting a webview on that partition.
+   */
+  ensureBrowserProfileSession(profileId: string, loopbackConnectionId?: string | null): Promise<void>
   onBrowserCertError(callback: (payload: BrowserCertError) => void): () => void
   onBrowserAudioState(callback: (payload: BrowserAudioState) => void): () => void
   onBrowserOpenTab(callback: (payload: BrowserOpenTabRequest) => void): () => void

@@ -24,4 +24,31 @@ describe('WireOutbox', () => {
     expect(drained).toHaveBeenCalled()
     vi.useRealTimers()
   })
+
+  it('sends tunnel frames last, below their own mark, without counting them as congestion', () => {
+    vi.useFakeTimers()
+    let buffered = 0
+    const written: string[] = []
+    const outbox = new WireOutbox({
+      write: (frame) => { written.push(String(frame)); buffered += frame.length },
+      buffered: () => buffered,
+      highWaterBytes: 8,
+      tunnelHighWaterBytes: 2,
+    })
+    outbox.send(['t1', 't2', 't3'], 'tunnel')
+    // t1 fits under the tunnel mark, t2 lands on it, t3 waits.
+    expect(written).toEqual(['t1', 't2'])
+    expect(outbox.congested()).toBe(false)
+
+    // The socket is above the tunnel mark but below the main one: other lanes still go at once.
+    outbox.send(['s1'], 'stream')
+    outbox.send(['c1'], 'control')
+    expect(written).toEqual(['t1', 't2', 's1', 'c1'])
+
+    buffered = 0
+    vi.advanceTimersByTime(20)
+    expect(written).toEqual(['t1', 't2', 's1', 'c1', 't3'])
+    outbox.close()
+    vi.useRealTimers()
+  })
 })

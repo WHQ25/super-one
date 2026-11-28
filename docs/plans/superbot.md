@@ -1,7 +1,7 @@
 # SuperBot
 
 Status: planned · Updated: 2026-11-28
-Goal: Ship Bots — Agent Profiles with a home workspace, a Home Thread, host-owned memory, routines, structured notifications and tiered isolation — on the desktop first, then mobile, container and remote nodes.
+Goal: Ship Bots as SuperOne's one named agent — a definition, a home, a Home Thread, host-owned memory, routines, structured notifications and a computer with tiered isolation — and retire saved Agent Profiles.
 Proposal: [superbot.md](../proposals/superbot.md) (draft; phases 1 and later start once it is accepted, phase 0 can start now)
 Long-term docs affected: new `docs/features/bots.md`; [agent-profile-preapproval.md](../features/agent-profile-preapproval.md); [worktree-space.md](../features/worktree-space.md); [remote-node-service.md](../architecture/remote-node-service.md); `apps/desktop/docs/agent-reference/architecture.md`; `apps/cli/CLAUDE.md`
 
@@ -10,192 +10,276 @@ Paths are relative to the repository root and were checked against `main` at
 
 ## How to read this plan
 
-- Each phase is shippable behind `experimentalBotsEnabled`, which requires
-  `experimentalAgentProfilesEnabled`.
-- Phases 1 to 4 keep a bot inside `BOT_HOME`. User repositories become
-  reachable in phase 5.
+- Each phase ships behind `experimentalBotsEnabled`.
+- Phases 1 to 5 keep a bot inside `BOT_HOME`. User repositories become
+  reachable in phase 6.
 - Verification lists the smallest affected checks. Shared and desktop tests
-  run from `apps/desktop`; `packages/runtime` and `packages/chat-view` tests
-  run from their own package; CLI tests from `apps/cli`.
+  run from `apps/desktop`; `packages/runtime`, `packages/chat-view` and
+  `packages/codex` tests run from their own package; CLI tests from
+  `apps/cli`.
 - Every database change is additive and bumps `SCHEMA_VERSION` in
-  `apps/desktop/src/main/database-migrations.ts` (22 today). Read the
-  "Schema changes" section of `apps/desktop/docs/agent-reference/architecture.md`
-  before editing migrations.
+  `apps/desktop/src/main/database-migrations.ts` (22 today). Read "Schema
+  changes" in `apps/desktop/docs/agent-reference/architecture.md` first.
 
 ## Phase 0 — Spikes
 
-No product code. Each spike ends with a short finding recorded in this plan
-and, where it changes a decision, an edit to the proposal.
+No product code. Each spike records its finding here and, where it changes a
+decision, edits the proposal. They can run beside phases 1 to 5; S1, S2 and
+S5 gate phase 6, S6 gates phase 9.
 
-| # | Question | Method | Decides |
-|---|---|---|---|
-| S1 | Can each harness express the tier-1 sandbox: extra write roots, write denials inside a root, read denials? | Claude: check what the Agent SDK `sandbox` option accepts beyond `{ enabled, autoAllowBashIfSandboxed, failIfUnavailable }` (`apps/desktop/src/main/agent/claude-query.ts`). Codex and dsh: `packages/codex/src/sandbox-policy.ts` writable roots and `readOnlyAccess`. Cursor, ACP, OpenCode: capability only | The `bot.scopedSandbox` value per harness; proposal §10.1 and §10.3 |
-| S2 | Does `git add` / `commit` / `stash` / `rebase` work in a linked worktree under the §4.2 path table, on macOS Seatbelt and Linux bubblewrap? Which paths does git touch that the table misses (`packed-refs`, `ORIG_HEAD`, `gc`)? | Script the table with the sandbox runtime against a scratch repository; record every denied path | Worktree vs clone on tier 1 (§10.1) |
-| S3 | Which signal separates a full wake from a Dark Wake in Electron on macOS? | Log `powerMonitor` `suspend` / `resume`, poll-tick gaps and display state across lid-closed Power Nap cycles on a MacBook; compare with `pmset -g log` | The awake clock's inputs (phase 3) |
-| S4 | Does a parked permission prompt survive for hours on each harness without the turn failing (provider stream timeouts, SDK keep-alives)? | Park a prompt for 2 h per harness on a dev build | `bot.deferredPermissions` per harness; whether the TTL needs a per-harness lower bound |
-| S5 | Does host git run against a checkout the bot can write stay safe? | Review every host git call that takes a session cwd (`apps/desktop/src/main/git/`, `packages/runtime/src/git/run.ts`) for config-driven execution (`core.fsmonitor`, `core.hooksPath`, aliases) | Hardening list for phase 5 |
+| # | Question | What is already known | Method | Decides |
+|---|---|---|---|---|
+| S1 | Does the pinned Claude SDK (`@anthropic-ai/claude-agent-sdk` 0.3.330) accept `sandbox.filesystem.allowWrite` / `denyWrite`, `failIfUnavailable: true` and `allowUnsandboxedCommands: false`, and can read denials and a domain allowlist be set the same way? | nightly-labs OpenBot passes exactly those filesystem fields to the SDK. Codex writable roots exist in `packages/codex/src/sandbox-policy.ts` | Start a session with the policy from `apps/desktop/src/main/agent/claude-query.ts`; probe each rule from Bash and from the built-in file tools, which the Bash sandbox does not cover | `bot.scopedSandbox` for Claude, Codex, dsh, Cursor |
+| S2 | Does `git add` / `commit` / `stash` / `rebase` work in a linked worktree under the §6.2 path table on Seatbelt and bubblewrap? Which paths does git touch that the table misses (`packed-refs`, `ORIG_HEAD`, `gc`)? | `sandbox-runtime` denies `.git/hooks`, `.git/config` and a worktree's `.git` pointer by default | Script the table against a scratch repository with `sandbox-runtime`; record every denied path | Worktree or clone on this machine (§13.1) |
+| S3 | Can a whole harness process run inside `sandbox-runtime` (its config directory, its login, SuperOne's loopback MCP server, the model endpoint allowed)? | OpenBot wraps other CLIs with a hand-written Seatbelt profile, macOS only | Wrap one ACP agent and OpenCode on macOS and Linux dev builds | `scopedSandbox: 'wrapped'` or `'none'` for those harnesses (§13.3) |
+| S4 | Does a parked permission prompt survive for hours on each harness? | Orca and both OpenBots park without a deadline | Park a prompt for 2 h per harness on a dev build | `bot.deferredPermissions`; a per-harness lower bound for the TTL |
+| S5 | Are host git calls against a checkout the bot can write safe? | — | Review every host git call that takes a session cwd (`apps/desktop/src/main/git/`, `packages/runtime/src/git/run.ts`) for config-driven execution (`core.fsmonitor`, `core.hooksPath`, aliases) | Hardening list for phase 6 |
+| S6 | Can `sbx` host a SuperOne node: a custom kit running `@superone/cli` as a long-lived workload, a published port for pairing, SSH agent forwarding off, the credential proxy applying to harnesses the node spawns? Does a custom image with `Xvfb` and `noVNC` work in it? | `sbx` offers microVMs, `--publish`, `--json`, kits (experimental), a credential proxy and network presets; no GUI is documented | Build the kit on an Apple-silicon Mac; pair; run one Claude and one Codex turn; try the GUI image | `sbx` as the preferred backend (§13.2); whether the GUI variant targets `sbx` or the plain container |
+| S7 | Does `pmset -g systemstate` reporting the `Graphics` capability separate full wake from Dark Wake on current macOS under Electron? | Orca ships this check with a 2-minute settle | Log it with poll-tick gaps across lid-closed cycles; compare with `pmset -g log` | Confirms the awake clock inputs (phase 4) |
 
-Exit: S1 and S2 findings written down; §10.1 settled or explicitly deferred to
-phase 5 with a fallback.
+## Phase 1 — Bot core
 
-## Phase 1 — Contract, state, home, Home Thread
-
-A bot can be created through the confirm card, appears in a Bots group, and
-has a persistent Home Thread in `BOT_HOME/work`. No memory, no schedule.
+A bot can be created through a confirm card, appears in a Bots group, and has
+a persistent Home Thread in `BOT_HOME/work`. No memory, no schedule. Nothing
+in this phase imports an `agent-profile*` module.
 
 ### Shared contract
 
-- `packages/shared/src/agent-bot.ts` (new): `AgentBotSpec`, defaults
-  (`BOT_MEMORY_INJECT_BUDGET_DEFAULT = 8000`), `parseAgentBotSpec`,
-  `isBotProfile`, the tier permission cap (`capPermissionModeForTier`), and
-  `agentBotProtocolPrompt` (the silence / memory / notification rules block).
-- `packages/shared/src/agent-profile.ts`: `identity.avatar`, `bot`. Extend
-  `parseAgentProfileSpec` (allowed keys, avatar shape, delegate to
-  `parseAgentBotSpec`, reject `bypassPermissions` on tier `host`). Extend
-  `providerSystemPromptAppend` to accept extra host blocks so callers compose
-  profile → bot protocol → memory snapshot → collaboration protocol in one
-  place.
-- `packages/shared/src/harness/harness-capabilities.ts`: the `bot` entry
-  (`scopedSandbox`, `deferredPermissions`) with values from S1 and S4.
-- `packages/shared/src/environment/host-action-agent-profile-descriptors.ts`
-  and `packages/shared/src/superone-tool-descriptions.ts`: `avatar` and `bot`
-  inputs on `agent_profile_apply`; `agent_profile_list` returns them.
-- `packages/shared/src/agent-types.ts`: `experimentalBotsEnabled` on the
-  settings types; `AgentBotSummary` (id, name, avatar, state, homeSessionId)
-  and the `BOTS_*` IPC channel names in `AgentIpcChannels`.
+- `packages/shared/src/agent-launch-defaults.ts` (new): move the
+  harness-neutral launch machinery out of `agent-profile.ts` unchanged —
+  `AgentLaunchDefaults`, `AgentProfileCatalog` (renamed `AgentLaunchCatalog`),
+  `resolveAgentLaunchDefaults`, `validateAgentProfileRuntime` (renamed
+  `validateAgentRuntime`), `agentLaunchErrors`, `launchConfigFromDefaults`,
+  `launchDefaultsFromConfig`, `agentProfileModelSupport`,
+  `composeSystemPromptAppend`. `agent-profile.ts` re-exports them until
+  phase 2 so its importers keep compiling.
+- `packages/shared/src/agent-launch-options.ts`: same move for
+  `agent-profile-options.ts` (the harness option catalog).
+- `packages/shared/src/bot.ts` (new): `BotSpec`, limits, `parseBotSpec`
+  (structure, slug rules, `bypassPermissions` refused on `computer.kind:
+  'host'`), `botWidenings(before, after)`, `capPermissionModeForComputer`,
+  `botSystemPrompt` (identity and role block) and `botProtocolPrompt`
+  (silence, memory and notification rules).
+- `packages/shared/src/harness/harness-capabilities.ts`: the `bot` entry.
+- `packages/shared/src/environment/host-action-bot-descriptors.ts` (new),
+  registered in `host-actions.ts`; `packages/shared/src/superone-tool-descriptions.ts`:
+  `bot_list`, `bot_apply`, `bot_delete`.
+- `packages/shared/src/agent-types.ts`: `experimentalBotsEnabled`;
+  `BotSummary` (id, slug, name, avatar, state, homeSessionId); the `BOTS_*`
+  channels in `AgentIpcChannels`; `sessions` entry types gain `botId`.
 
 ### Runtime
 
-- `packages/runtime/src/fs/agent-home.ts` (new): `resolveAgentHome(profileId)`
-  on top of `resolveSuperoneHome`, `ensureAgentHome` (creates `work/`,
-  `memory/.history/`, `projects/`), `trashAgentHome`. Refuses a `profileId`
-  that is not a safe single path segment.
-- `packages/runtime/src/session/session-provider-store.ts`: nothing new in the
-  writer contract; the `profiles` writer already parses through
-  `parseAgentProfileSpec`. Add tests for bot rows.
+- `packages/runtime/src/fs/bot-home.ts` (new): `resolveBotHome(botId)` on
+  `resolveSuperoneHome`, `ensureBotHome` (creates `work/`, `memory/.history/`,
+  `projects/`), `trashBotHome`. Refuses an id that is not one safe path
+  segment.
 
 ### Desktop main
 
-- `apps/desktop/src/main/database-migrations.ts`: `agent_bots` table;
-  `projects.owner_profile_id`; `sessions.bot_profile_id`; bump
-  `SCHEMA_VERSION`.
-- `apps/desktop/src/main/db-bots.ts` (new): CRUD for `agent_bots`.
-- `apps/desktop/src/main/bots/bot-service.ts` (new): create / delete lifecycle
-  hooked to the profile writer (`session/agent-profile-store.ts`): on a bot
-  profile's first write ensure the home, the home `projects` row and the Home
-  Thread; on delete trash the home and settle its sessions. `rotateHomeThread`
-  for `/new`.
-- `apps/desktop/src/main/recent-folders.ts`, `db-sessions.ts`: filter
-  `owner_profile_id IS NULL` from project lists and `bot_profile_id IS NULL`
-  from project, cross-project and settled session lists; add
+- `apps/desktop/src/main/database-migrations.ts`: `bots` table;
+  `projects.owner_bot_id`; `sessions.bot_id`; bump `SCHEMA_VERSION`.
+- `apps/desktop/src/main/db-bots.ts` (new): CRUD, slug uniqueness, an
+  `updated_at` check so a write applies only while the row still matches the
+  one the card showed.
+- `apps/desktop/src/main/bots/bot-service.ts` (new): create (home, home
+  `projects` row, Home Thread), update (a harness change rotates the Home
+  Thread), delete (trash the home, settle its sessions), `rotateHomeThread`
+  for `/new` (move unsent queued messages), bot state for the sidebar.
+- `apps/desktop/src/main/recent-folders.ts`, `db-sessions.ts`: one shared
+  predicate that filters `owner_bot_id IS NULL` from project lists and
+  `bot_id IS NULL` from project, cross-project and settled session lists;
   `listSessionsForBot`.
-- `apps/desktop/src/main/session/session-manager.ts`: on create and resume of
-  a session with `bot_profile_id`, compose the bot protocol block and apply
-  the tier cap after `resolveAgentLaunchDefaults`. Default `sandboxMode:
-  'auto'` where `harnessSupportsSandbox` allows it.
-- `apps/desktop/src/main/mcp/agent-profile-tools.ts`,
-  `agent-profile-tool-registration.ts`, `agent-profile-confirm.ts`: bot fields
-  through validation, widening detection (tier, `environmentId`,
-  `projectPaths` additions) and the draft round-trip.
-- `apps/desktop/src/main/session/agent-profile-approval.ts`: include the bot
-  block in the fingerprint; approval scope covers the bot's own launches.
-- `apps/desktop/src/main/bots/bot-ipc.ts` (new) plus preload
-  (`apps/desktop/src/preload/index.ts`, `index.d.ts`): `bots.list`,
-  `bots.rotateHome`, `bots.setPaused`, change events.
-- `apps/desktop/src/main/app-settings-service.ts`,
-  `mcp/settings-registry.ts`: the experimental flag.
-- `apps/desktop/src/main/mcp/guides/product/bots.md` (new), routed from
-  `agent-profiles.md`: how an agent sets a bot up.
+- `apps/desktop/src/main/session/session-manager.ts`, `session/types.ts`:
+  `SessionCreateOptions.botId`. On create and resume of a bot session,
+  compose `botSystemPrompt` + `botProtocolPrompt` through
+  `composeSystemPromptAppend`, resolve launch defaults from the bot's runtime
+  on the harness base provider row, and apply `capPermissionModeForComputer`
+  last. Default `sandboxMode: 'auto'` where `harnessSupportsSandbox` allows.
+- `apps/desktop/src/main/mcp/bot-tools.ts`, `bot-tool-registration.ts`,
+  `bot-confirm.ts` (new), registered from `superone-mcp-builtins.ts`:
+  validation, the confirm request (`requestKind: 'bot'`), widening detection,
+  the draft round-trip from an edited card. A bot may call `bot_apply` on
+  itself only from its Home Thread.
+- `apps/desktop/src/main/bots/bot-ipc.ts` (new) and preload
+  (`apps/desktop/src/preload/index.ts`, `index.d.ts`): list, get, pause,
+  rotate, delete, change events. Human-only handlers for the Bots page; not
+  exposed as tools.
+- `apps/desktop/src/main/app-settings-service.ts`, `mcp/settings-registry.ts`:
+  the flag.
+- `apps/desktop/src/main/mcp/guides/product/bots.md` (new), served by
+  `read_manual`: how an agent sets a bot up.
 
 ### UI
 
 - `apps/desktop/src/renderer/src/components/sidebar/BotRow.tsx`,
   `BotsSection.tsx` (new), mounted in `AppSidebar.tsx`.
-- `apps/desktop/src/renderer/src/components/chat/AgentProfileConfirmPrompt.tsx`
-  and `packages/chat-view/src/presenters/AgentProfileToolBlock.tsx`: bot
-  section (avatar, tier and consequence, allowlist, memory toggle).
-- `apps/desktop/src/renderer/src/components/AgentProfilesPage.tsx`: a Bots
-  list with pause, new thread and delete.
-- `packages/shared/src/i18n/en.ts`, `zh.ts`: strings.
+- `apps/desktop/src/renderer/src/components/chat/BotConfirmPrompt.tsx` (new):
+  click-to-edit identity and role, the composer's launch controls (lift them
+  from `AgentProfileConfirmPrompt.tsx` and `agent-profiles/ProfileRuntimeEditor.tsx`
+  into a shared `LaunchRuntimeEditor`), the computer with its consequence
+  line, the allowlist, the memory switch, a widening banner.
+- `packages/chat-view/src/presenters/BotToolBlock.tsx` (new): tool rows on
+  desktop and phone.
+- `apps/desktop/src/renderer/src/components/BotsPage.tsx` (new), under
+  Settings → Agent.
+- `packages/shared/src/i18n/en.ts`, `zh.ts`.
 
 Stories: `BotRow.stories.tsx` (idle, working, waiting for approval, unread,
-paused, long name, narrow), `BotsSection.stories.tsx` (empty, one, many),
-`AgentProfileConfirmPrompt.stories.tsx` additions (bot create, widening diff
-for tier and allowlist, harness without scoped sandbox, long allowlist,
-rejected), light and dark, `zh` layout.
+paused, long name, narrow); `BotsSection.stories.tsx` (empty, one, many);
+`BotConfirmPrompt.stories.tsx` (create, update diff, widening of computer and
+allowlist, harness without a scoped sandbox, long role, long allowlist,
+rejected, narrow); `BotsPage.stories.tsx` (empty, list, delete confirm). Light
+and dark, `zh` layout.
 
 ### Verification
 
 ```bash
 # from apps/desktop
-bunx vitest run ../../packages/shared/src/agent-profile.test.ts ../../packages/shared/src/agent-bot.test.ts
+bunx vitest run ../../packages/shared/src/bot.test.ts ../../packages/shared/src/agent-launch-defaults.test.ts
+bunx vitest run ../../packages/shared/src/agent-profile.test.ts ../../packages/shared/src/agent-profile-options.test.ts
 bunx vitest run src/main/database-migration.test.ts src/main/database-migrations-policy.test.ts
-bunx vitest run src/main/db-bots.test.ts src/main/bots/bot-service.test.ts
-bunx vitest run src/main/mcp/agent-profile-tools.test.ts src/main/session/agent-profile-approval.test.ts
+bunx vitest run src/main/db-bots.test.ts src/main/bots/bot-service.test.ts src/main/mcp/bot-tools.test.ts
 bunx vitest run src/main/session/session-manager.test.ts src/main/db-sessions.test.ts
-bunx vitest run src/renderer/src/components/AppSidebar.test.tsx src/renderer/src/components/chat/AgentProfileConfirmPrompt.test.tsx
+bunx vitest run src/renderer/src/components/AppSidebar.test.tsx src/renderer/src/components/chat/BotConfirmPrompt.test.tsx
 # from packages/runtime
-bunx vitest run src/fs/agent-home.test.ts src/session/session-provider-store.test.ts
+bunx vitest run src/fs/bot-home.test.ts
 # from the root
 bun run typecheck:node && bun run typecheck:web
 ```
 
 Exit: with the flag on, asking an agent for a bot raises the card; accepting
-creates the home and a pinned Home Thread that resumes with the bot protocol;
-the home never shows as a project; an older schema opens the migrated
-database (policy test green).
+creates the home and a Home Thread that resumes with the bot's role; changing
+the bot's harness rotates the thread and keeps the home; the home never shows
+as a project; the migrated database still opens under the policy test.
 
-## Phase 2 — Memory
+## Phase 2 — Retire Agent Profile
 
-### Runtime
+Independent of phases 3 and later; it can slide, but two "named agent"
+surfaces should not ship side by side for long.
 
-- `packages/runtime/src/fs/agent-memory.ts` (new): entry model, per-target
-  caps, `readAgentMemory`, `applyAgentMemoryWrite` (pipeline §6.3: shape →
-  injection scan → redaction → duplicate → destructive-change guard → backup
-  → atomic write), `listMemoryHistory`, `restoreMemoryVersion`,
-  `buildMemorySnapshot` (scan at injection, budget, tagged block).
-- `packages/runtime/src/fs/memory-guard.ts` (new): the injection scanner and
-  the secret redactor as pure functions with their own corpus tests, reused by
-  digests in phase 3.
+### Convert
 
-### Shared
+- `apps/desktop/src/main/bots/profile-conversion.ts` (new), run once after
+  migrations: for each non-base `session_providers` row whose
+  `config.profile` parses, create a bot (name, description, instructions,
+  runtime; `computer: { kind: 'host' }`; no projects), rebind its stored and
+  live sessions to the harness base row (the path profile deletion uses in
+  `session/agent-profile-management.ts`), then delete the row. Idempotent;
+  logs each conversion.
 
-- `packages/shared/src/agent-memory.ts` (new): tool input and result types.
-- `packages/shared/src/superone-tool-descriptions.ts`: `AGENT_MEMORY_DESCRIPTION`.
-- `packages/shared/src/environment/host-action-agent-memory-descriptors.ts`
-  (new), registered in `host-actions.ts`, so a node session reaches the same
-  tool in phases 7 and 8.
+### Remove
 
-### Desktop
+- Shared: `agent-profile.ts` (`AgentProfileSpec`, `parseAgentProfileSpec`,
+  `readAgentProfile`, `agentProfilePrompt`, `providerSystemPromptAppend`,
+  `profileApprovalConfig`), `agent-profile-management.ts`,
+  `environment/host-action-agent-profile-descriptors.ts`, the
+  `AGENT_PROFILE_*` descriptions and `AgentProfileDraft` types.
+  `providerLaunchRuntime` keeps only its legacy branch (top-level `model` /
+  `effort` / `fastMode`) and moves to `agent-launch-defaults.ts`.
+- Runtime: the `profiles` writer and profile parsing in
+  `packages/runtime/src/session/session-provider-store.ts`; the profile
+  branches in `server/rpc-session-create.ts` and `rpc-session-providers.ts`.
+- Desktop main: `mcp/agent-profile-tools.ts`,
+  `agent-profile-tool-registration.ts`, `agent-profile-confirm.ts`;
+  `session/agent-profile-store.ts`, `agent-profile-management.ts`,
+  `agent-profile-management-ipc.ts`, `agent-profile-feature.ts`; the
+  saved-profile half of `session/agent-profile-approval.ts`; the guide
+  `mcp/guides/product/agent-profiles.md`; call sites in
+  `agent/agent-service.ts`, `mcp/manual-tools.ts`,
+  `mcp/superone-mcp-tool-surface.ts`, `node-host/desktop-config-methods.ts`,
+  `session/collaboration-start.ts`, `session/session-manager.ts`.
+- Renderer and presenters: `AgentProfilesPage.tsx`,
+  `agent-profiles/AgentProfileDialog.tsx`, `chat/AgentProfileConfirmPrompt.tsx`,
+  `chat/AgentProfileToolBlock.tsx`,
+  `packages/chat-view/src/presenters/AgentProfileToolBlock.tsx`, their
+  stories and tests; the profile branch in
+  `apps/mobile/src/permission-sheet-state.ts`.
+- CLI: profile reads in `apps/cli/src/session/collaboration-profiles.ts`,
+  `collaboration-request.ts`, `collaboration-start.ts`, and the
+  `experimentalAgentProfilesEnabled` handling in `runtime.ts`,
+  `rpc/handlers.ts`, `session/collaboration-context.ts`.
 
-- `apps/desktop/src/main/mcp/agent-memory-tools.ts` (new) and registration in
-  `superone-mcp-builtins.ts`, only for sessions with `bot_profile_id`. Target
-  resolved from the session, never from `cwd`. Add the tool to
-  `superone-host-owned-tools.ts` so it raises no permission prompt.
-  `replace` / `remove` refused outside the Home Thread (§4.5).
-- `apps/desktop/src/main/session/session-manager.ts`: append
-  `buildMemorySnapshot` on create and resume when `bot.memory.enabled`.
-- `apps/desktop/src/main/bots/bot-ipc.ts`: memory read, edit, history and
-  restore for Settings (human-only handlers, not exposed as tools).
+### Keep
 
-### UI
+- `SessionAgentProfile` and base-row derivation
+  (`session/agent-profiles.ts`), mention targets
+  (`packages/shared/src/agent-mention-tags.ts`).
+- Default-launch pre-approval: `packages/shared/src/agent-profile-launch.ts`
+  (rename to `default-launch-approval.ts`), the default-provider half of
+  `agent-profile-approval.ts`, `chat/ProfileLaunchReview.tsx`. It is gated by
+  `isAgentProfilesEnabled()` today; move it to a setting of its own name that
+  takes the old flag's value (§13.11), so no user's behavior changes.
+- The `agent_profile_approvals` table stays, unused. No drop.
+- `experimentalAgentProfilesEnabled` stays readable in stored settings and is
+  ignored.
 
-- `packages/chat-view/src/presenters/AgentMemoryToolBlock.tsx` (new): compact
-  audit row (added, replaced, removed, redacted, refused with reason).
-- `apps/desktop/src/renderer/src/components/agent-profiles/BotMemoryPanel.tsx`
-  (new): both files, edit, history list, restore.
+### Docs in this phase
 
-Stories: `AgentMemoryToolBlock.stories.tsx` (each action, redacted, refused,
-cap reached, long entry, narrow); `BotMemoryPanel.stories.tsx` (empty, filled,
-history, restore confirm, flagged entry excluded from the snapshot).
+- `docs/features/agent-profile-preapproval.md`: rewrite to the default-launch
+  behavior that remains; rename the file and fix the link in
+  `docs/README.md`.
+- `docs/proposals/agent-profile.md`: status `superseded`, pointing at the
+  SuperBot proposal; delete once nothing links to it.
 
 ### Verification
 
 ```bash
-# from packages/runtime
-bunx vitest run src/fs/agent-memory.test.ts src/fs/memory-guard.test.ts
 # from apps/desktop
-bunx vitest run src/main/mcp/agent-memory-tools.test.ts src/main/mcp/superone-host-owned-tools.test.ts
+bunx vitest run src/main/bots/profile-conversion.test.ts
+bunx vitest run src/main/session/session-collaboration.test.ts src/main/session/collaboration-lifecycle.test.ts
+bunx vitest run src/main/session/session-provider-repo.test.ts src/main/mcp/superone-host-owned-tools.test.ts
+bunx vitest run --changed HEAD
+# from packages/runtime
+bunx vitest run src/session/session-provider-store.test.ts
+# from apps/cli
+bunx vitest run src/session/collaboration.test.ts
+# from the root
+bun run typecheck:node && bun run typecheck:web
+grep -rIl "agent_profile_\|AgentProfileSpec\|readAgentProfile" apps packages --include=*.ts --include=*.tsx
+```
+
+The `grep` must list nothing but the pre-approval schema file. This phase
+deletes many test files with their subjects; state the coverage limit when
+proposing a full `bun run test` before merge.
+
+Exit: a database holding saved profiles opens with one bot per profile and
+its sessions on the base row; `@claude` collaboration and default-launch
+pre-approval behave as before; no profile surface remains.
+
+## Phase 3 — Memory
+
+- `packages/runtime/src/fs/bot-memory.ts` (new): entry model, per-target
+  caps, `readBotMemory`, `applyBotMemoryWrite` (shape → redaction → refusal of
+  hidden characters and forged tags → duplicate check → single-match rule →
+  backup → atomic write), source tag for a turn the owner did not start,
+  `listMemoryHistory`, `restoreMemoryVersion`, `buildMemorySnapshot` (same
+  checks, budget, labelled block).
+- `packages/runtime/src/fs/memory-guard.ts` (new): the redactor and the
+  character and tag checks as pure functions, reused by digests in phase 4.
+- `packages/shared/src/bot-memory.ts` (new): tool input and result types;
+  `AGENT_MEMORY_DESCRIPTION`; a descriptor in
+  `environment/host-action-bot-descriptors.ts` so a node session reaches the
+  tool in phases 9 and 10.
+- `apps/desktop/src/main/mcp/bot-memory-tools.ts` (new), registered only for
+  sessions with `bot_id`; target resolved from the session, never `cwd`;
+  listed in `superone-host-owned-tools.ts` so it raises no prompt;
+  `replace` / `remove` refused outside the Home Thread.
+- `session-manager.ts`: append `buildMemorySnapshot` on create and resume
+  when `memory.enabled`.
+- `bots/bot-ipc.ts`: memory read, edit, history, restore for the Bots page.
+- UI: `packages/chat-view/src/presenters/BotMemoryToolBlock.tsx` (new);
+  `apps/desktop/src/renderer/src/components/bots/BotMemoryPanel.tsx` (new).
+
+Stories: `BotMemoryToolBlock.stories.tsx` (each action, redacted, refused, cap
+reached, source-tagged, long entry, narrow); `BotMemoryPanel.stories.tsx`
+(empty, filled, history, restore confirm).
+
+```bash
+# from packages/runtime
+bunx vitest run src/fs/bot-memory.test.ts src/fs/memory-guard.test.ts
+# from apps/desktop
+bunx vitest run src/main/mcp/bot-memory-tools.test.ts src/main/mcp/superone-host-owned-tools.test.ts
 bunx vitest run src/main/session/session-manager.test.ts
 # from packages/chat-view
 bunx vitest run src/presenters
@@ -204,69 +288,70 @@ bun run typecheck:node && bun run typecheck:web
 ```
 
 Exit: a write in one session is in the next launch's snapshot and not in the
-current prompt; a seeded secret is redacted; a seeded injection is refused at
-write and excluded at injection; restore from `.history` works; no
-`CLAUDE.md` / `AGENTS.md` exists under `BOT_HOME`.
+current prompt; a seeded secret is redacted; restore works; no `CLAUDE.md` or
+`AGENTS.md` exists under `BOT_HOME`.
 
-## Phase 3 — Routines, heartbeat, results, awake clock
+## Phase 4 — Routines, heartbeat, results, awake clock
 
 ### Contracts and migration
 
-- `packages/shared/src/agent-types.ts`: `Automation.profileId?`,
-  `Automation.runTarget?: 'isolated' | 'home'`; `AutomationRunStatus` gains
-  `'skipped'`; the create and update request types.
-- `packages/shared/src/host-wake.ts` and `ChatMessageSource`: a bot host-turn
-  source for heartbeats, hidden like other model-only wakes.
+- `packages/shared/src/agent-types.ts`: `Automation.botId?`,
+  `runTarget?: 'isolated' | 'home'`, `missed?: 'run-once' | 'skip'`,
+  `wakeHome?: boolean`; `AutomationRunStatus` gains `'skipped'`.
+- `ChatMessageSource` and `packages/shared/src/host-wake.ts`: bot host-turn
+  sources for heartbeat and routine turns, hidden like other model-only wakes;
+  the initiator in message metadata.
 - `packages/shared/src/environment/host-action-automation-descriptors.ts`:
-  `profileId`, `runTarget` on `automation_apply`.
-- `apps/desktop/src/main/database-migrations.ts`: `automations.profile_id`,
-  `automations.run_target`, table `agent_bot_digests`; bump `SCHEMA_VERSION`.
-  Mirror the two columns in `packages/runtime/src/automations/store.ts`
-  (`ensureAutomationsTable`) so the node schema does not drift.
+  the new `automation_apply` inputs.
+- `apps/desktop/src/main/database-migrations.ts`: `automations.bot_id`,
+  `automations.run_target`, table `bot_digests`; bump `SCHEMA_VERSION`. Mirror
+  the two columns in `packages/runtime/src/automations/store.ts`
+  (`ensureAutomationsTable`).
 
 ### Desktop main
 
-- `apps/desktop/src/main/db-automations.ts`: the new columns;
-  `listAutomationsForBot`.
+- `apps/desktop/src/main/awake-clock.ts` (new): injected monotonic clock and
+  power probe; heartbeat gap over a minute counted as sleep;
+  `isFullyAwake()` (on macOS `pmset -g systemstate` must list `Graphics`;
+  unreadable = not awake, with back-off), `settled(ms)`,
+  `awakeElapsedSince(t)`, `onFullWake(cb)`. No Electron import. Constructed in
+  `index.ts` beside the `powerMonitor.on('resume')` handler.
 - `apps/desktop/src/main/automation-service.ts`:
-  - bot routines launch through a new `AgentService.runBotSession` instead of
-    `runAutomationSession`: profile provider row, resolved defaults,
-    `bot_profile_id`, **no** `unattended`;
-  - `run_target: 'home'`: apply the busy rule with the admission predicate
-    from `session/collaboration-wakes.ts` (extract it to a shared helper);
-    skipped runs record `'skipped'` and advance `next_run_at`;
-  - gate `checkDueAutomations` on the awake clock; heartbeats due during
-    sleep are dropped, isolated routines run once.
-- `apps/desktop/src/main/awake-clock.ts` (new): injected clock and power
-  signals (per S3), `isFullyAwake()`, `awakeElapsedSince(t)`,
-  `onFullWake(cb)`. Constructed in `index.ts` next to the existing
-  `powerMonitor.on('resume')` handler; no Electron import in the module, so it
-  is unit-testable like `NotificationService`.
-- `apps/desktop/src/main/bots/bot-results.ts` (new): on isolated run end,
-  append the Result Card as a `providerId: 'system'` transcript row (the
-  pattern in `session/plugin-notice-message.ts`) and insert the digest
-  (bounded, scanned with `memory-guard`).
+  - bot routines launch through a new `AgentService.runBotSession` (bot id,
+    initiator, **no** `unattended`) instead of `runAutomationSession`;
+  - `run_target: 'home'`: the busy rule, with the admission predicate from
+    `session/collaboration-wakes.ts` extracted to a shared helper; a skipped
+    run records `'skipped'` and advances `next_run_at`;
+  - `checkDueAutomations` gated on `isFullyAwake()` and a 2-minute settle;
+    `missed` applied on wake and at startup (today `refreshAllNextRunAt`
+    drops every missed run);
+  - 15-minute floor at validation; switch a routine off after ten consecutive
+    failures; a run cut short by sleep is retried, not counted;
+  - hold the existing power blocker (`power-management-service.ts`
+    `startPowerBlocker`) while a run is active.
+- `apps/desktop/src/main/bots/bot-results.ts` (new): on isolated run end
+  append the Result Card as a `providerId: 'system'` row (pattern:
+  `session/plugin-notice-message.ts`) and insert the digest (1,500 characters,
+  passed through `memory-guard`). `wakeHome` admits a turn instead.
 - `apps/desktop/src/main/session/session.ts` send path: a Home Thread turn
-  takes pending digests from `db-bots.ts` and prepends them as a tagged
-  block; mark delivered when the backend accepts the input.
+  takes pending digests (6,000 characters, remainder as a count) and prepends
+  them as a block marked as data; mark delivered when the backend accepts the
+  input.
 - `apps/desktop/src/main/mcp/automation-tools.ts`: bot routines only from the
-  Home Thread; `profileId` must be the calling bot.
+  Home Thread, and only for the calling bot.
 
 ### UI
 
-- `packages/chat-view/src/presenters/BotResultCard.tsx`,
-  `BotHeartbeatRow.tsx` (new): result card; folded quiet heartbeat and the
-  collapsed run of them.
-- `packages/chat-view/src/presenters/AutomationToolBlock.tsx` and
+- `packages/chat-view/src/presenters/BotResultCard.tsx`, `BotHeartbeatRow.tsx`
+  (new).
+- `packages/chat-view/src/presenters/AutomationToolBlock.tsx`,
   `apps/desktop/src/renderer/src/components/chat/AutomationConfirmPrompt.tsx`:
-  show the bot and the run target.
-- Bot page: routines list with last outcome, including `skipped`.
+  the bot and the run target.
+- Bots page: routines with last outcome, including `skipped` and switched-off.
 
 Stories: `BotResultCard.stories.tsx` (completed, error, expired approval, long
-summary, withheld digest, narrow); `BotHeartbeatRow.stories.tsx` (one quiet,
-collapsed run, heartbeat that notified, expanded).
-
-### Verification
+summary, narrow); `BotHeartbeatRow.stories.tsx` (one quiet, a collapsed run,
+one that notified, expanded).
 
 ```bash
 # from apps/desktop
@@ -282,63 +367,44 @@ bunx vitest run src/presenters
 bun run typecheck:node && bun run typecheck:web
 ```
 
-`automation-service.test.ts` is new: the service has no test today. Cover the
-busy rule (streaming, pending interaction, error → skipped, not queued), no
-self-overlap while parked, sleep gating with a fake awake clock, and one
-catch-up run after wake.
+`automation-service.test.ts` is new; the service has no test today. Cover the
+busy rule, no self-overlap while parked, sleep gating and settle with a fake
+clock, `missed` in both modes, and the failure switch-off.
 
-Exit: an isolated routine leaves a Result Card and a digest and does not
-start a Home Thread turn; the next Home Thread turn carries the digest once;
-a heartbeat due during a streaming turn is skipped; no routine starts in a
-simulated Dark Wake.
+Exit: an isolated routine leaves a Result Card and a digest and starts no Home
+Thread turn; the next turn carries the digest once; a heartbeat due during a
+streaming turn is skipped; nothing starts in a simulated Dark Wake.
 
-## Phase 4 — Silence, `notify_user`, attended-async approvals
-
-### Shared
+## Phase 5 — Silence, `notify_user`, attended-async approvals
 
 - `packages/shared/src/notifications.ts`: `'agent'` in `NotificationKind`,
-  `NOTIFICATION_KINDS`, `DEFAULT_NOTIFICATION_SETTINGS`. `NotificationIntent`
-  needs no new field: `sessionId` is the Home Thread.
-- `packages/shared/src/superone-tool-descriptions.ts`: `NOTIFY_USER_DESCRIPTION`;
-  descriptor file `host-action-bot-descriptors.ts` (new) in
-  `packages/shared/src/environment/`.
-
-### Desktop main
-
+  `NOTIFICATION_KINDS`, `DEFAULT_NOTIFICATION_SETTINGS`.
 - `apps/desktop/src/main/mcp/bot-notify-tools.ts` (new): `notify_user`, bot
-  sessions only, host-owned (no prompt).
+  sessions only, host-owned; descriptor in `host-action-bot-descriptors.ts`.
 - `apps/desktop/src/main/notifications/notification-service.ts`:
-  `notifyAgent(intent)` beside `notifyStalled`: per-bot rate limiter (injected
-  clock), and when the banner is suppressed (focused, phone online) mark the
-  bot unread instead of dropping the intent.
+  `notifyAgent(intent)` beside `notifyStalled`: `notify_level`, the per-bot
+  limiter (one `normal` push per hour, 24 per day, a separate `high`
+  allowance; injected clock), and "mark the bot unread" when the banner is
+  suppressed.
 - `apps/desktop/src/main/notifications/notification-intent.ts`: `'agent'`
-  bypasses `BODY_KEY` (host-capped model text, bot name as title);
-  `intentForEvent` returns no `completed` intent for a run the user did not
-  start in a session with `bot_profile_id`.
-- `apps/desktop/src/main/bots/bot-approval-deadline.ts` (new): per pending
-  interaction in a bot session, an awake-time 24 h deadline that settles
-  through the existing deny path (the session's permission response and
+  bypasses `BODY_KEY` (capped model text, bot name as title);
+  `intentForEvent` returns no `completed` intent for a bot turn the owner did
+  not start.
+- `apps/desktop/src/main/bots/bot-approval-deadline.ts` (new): for each
+  pending interaction in a bot session, a 24 h awake-time deadline that
+  settles through the existing deny path (the session's permission response,
   `session/host-confirm-registry.ts`), then raises the failure notice and a
-  digest. No polling: one timer per request, re-armed from the awake clock on
-  full wake.
-- `apps/desktop/src/main/bots/bot-service.ts`: bot state derivation (working,
-  waiting for approval, unread, paused) from session activity and pending
-  interactions, published on the bots change event.
-
-### UI
-
-- `apps/desktop/src/renderer/src/components/settings/NotificationSettingsSection.tsx`:
-  the `'agent'` switch.
-- `packages/chat-view/src/presenters/BotNotificationRow.tsx` (new): what was
-  sent, urgency, pushed or rate-limited.
-- Bot row and Home Thread: "waiting for approval" with a link to the asking
-  session; expiry notice.
+  digest. One timer per request, re-armed on full wake; no polling.
+- Approval cards show the initiator.
+- UI: the `'agent'` switch in
+  `apps/desktop/src/renderer/src/components/settings/NotificationSettingsSection.tsx`;
+  `packages/chat-view/src/presenters/BotNotificationRow.tsx` (new); the
+  notification level on the Bots page; "waiting for approval" and expiry on
+  the bot row and in the Home Thread.
 
 Stories: `BotNotificationRow.stories.tsx` (normal, high, rate-limited, long
-body, narrow); `NotificationSettingsSection` story with the new kind;
-`BotRow` waiting-for-approval and expired states.
-
-### Verification
+body, narrow); `NotificationSettingsSection` with the new kind; `BotRow`
+waiting and expired.
 
 ```bash
 # from apps/desktop
@@ -352,75 +418,81 @@ bun run typecheck:node && bun run typecheck:web
 ```
 
 Exit: a routine's prompt parks the run, rings `permission`, shows on the bot
-row and auto-denies after 24 h of awake time (fake clock) with a notice;
-sleeping does not advance the deadline; a quiet heartbeat rings nothing;
-`notify_user` over the limit is recorded and not pushed; older settings JSON
-normalizes with `'agent'` on.
+row and auto-denies after 24 h of awake time on a fake clock; sleep does not
+advance the deadline; a quiet heartbeat rings nothing; a second `notify_user`
+within the hour is recorded and not pushed; stored settings normalize with
+`'agent'` on.
 
-## Phase 5 — Tier 1 isolation
+## Phase 6 — This machine
 
-Depends on S1, S2, S5.
+Depends on S1, S2, S3, S5.
 
 ### Runtime
 
 - `packages/runtime/src/git/worktree-plan.ts`: `planNewWorktreePaths` takes
   `rootDir?` (default `~/.worktrees`) and `dirName?` (default the repository
   basename).
-- `packages/runtime/src/git/worktree-ops.ts`: `ActivateWorktreeInput.root?`
-  passed to the planner; unchanged behavior when absent.
-- `packages/runtime/src/fs/agent-home.ts`: `botCheckoutRoot(profileId,
-  projectPath)` using the `<slug>-<hash8>` key; move `deriveProjectMemoryKey`
-  out of `memory-target.ts` into a shared path-key helper that both import.
+- `packages/runtime/src/git/worktree-ops.ts`: `ActivateWorktreeInput.root?`;
+  unchanged when absent.
+- `packages/runtime/src/fs/bot-home.ts`: `botCheckoutRoot(botId,
+  projectPath)`. Move `deriveProjectMemoryKey` out of `memory-target.ts` into
+  a shared path-key helper both import.
 - `packages/runtime/src/sandbox/bot-policy.ts` (new): `buildBotSandboxPolicy`
-  → neutral `{ writeRoots, writeDeny, readDeny }` for a session, including the
-  git common-directory grants and denials from §4.2 (resolved with
-  `resolveMainDirFromCommonDir`), plus the credential read-deny list.
+  → neutral `{ writeRoots, readDeny, allowedDomains }`, with the
+  common-directory grants from §6.2 resolved through
+  `resolveMainDirFromCommonDir`.
+- `packages/runtime/src/sandbox/wrap.ts` (new, if S3 passes): launch a harness
+  command inside `sandbox-runtime` with that policy.
 
 ### Harness application
 
 - Claude: `apps/desktop/src/main/agent/claude-query.ts` and
-  `session/backends/claude-backend.ts` map the neutral policy onto the SDK
-  sandbox settings (per S1).
+  `session/backends/claude-backend.ts` map the policy onto the SDK sandbox
+  settings, with `failIfUnavailable: true` and
+  `allowUnsandboxedCommands: false` for bot sessions only.
 - Codex and dsh: `packages/codex/src/sandbox-policy.ts` writable roots and
-  read access from the neutral policy.
-- Harnesses with `scopedSandbox: 'none'`: no auto-allow; the session starts in
-  the capped mode and the UI shows the explicit state.
+  read access from the policy.
+- Wrapped harnesses: their launchers under `apps/desktop/src/main/acp/` and
+  `apps/desktop/src/main/opencode/` go through `wrap.ts`.
+- `scopedSandbox: 'none'`: no auto-allow; the UI shows the state.
 
 ### Desktop main
 
-- `apps/desktop/src/main/bots/bot-checkouts.ts` (new): allowlist check against
-  `bot.isolation.projectPaths` (canonical, realpath), create the checkout on
-  `bot/<slug>/<topic>` via `activateWorktree` with the bot root, set
-  `gc.auto=0`, record it, remove it. Refuses any target outside the allowlist
+- `apps/desktop/src/main/bots/bot-checkouts.ts` (new): allowlist check
+  against `spec.projects` (canonical, realpath), create the checkout on
+  `bot/<slug>/<topic>` through `activateWorktree` with the bot root, set
+  `gc.auto=0`, record, remove. A target outside the allowlist is refused
   before a session exists.
-- `apps/desktop/src/main/agent/agent-service.ts` (`runBotSession`): a routine
-  whose project is allowlisted runs in a bot checkout with the sandbox policy.
+- `apps/desktop/src/main/bots/bot-publish.ts` (new) and tool `bot_publish`:
+  the structured publish request (§6.5): a confirm card with repository,
+  branch, commits and destination; the host pushes and optionally opens the
+  pull request (`packages/runtime/src/git/gh-run.ts`). A second request kind
+  adds a domain to the bot's sandbox policy.
+- `AgentService.runBotSession`: a routine whose repository is allowlisted
+  runs in a bot checkout under the policy.
 - Host git hardening from S5 for calls whose cwd is a bot checkout.
 - `apps/desktop/src/main/storage-worktrees.ts`, `storage-ipc.ts`: count bot
-  checkouts in Storage under their bot; the `~/.worktrees` sweep does not
-  remove them.
-- Host tools in bot sessions keep their confirms: assert in
-  `mcp/superone-host-owned-tools.ts` tests that `terminal_*`, `computer_*`,
-  `browser_*` are not auto-allowed for `bot_profile_id` sessions.
+  checkouts under their bot; the `~/.worktrees` sweep leaves them.
+- Tests assert `terminal_*`, `computer_*`, `browser_*` are not auto-allowed
+  for sessions with `bot_id` (`mcp/superone-host-owned-tools.ts`).
 
 ### UI
 
-- Confirm card: repository allowlist editor state; per-harness sandbox line
-  ("writes auto-allowed inside the bot checkout" / "every write asks").
-- Bot page: checkouts list (repository, branch, size, remove).
+- Confirm card: allowlist editing; the per-harness sandbox line.
+- `BotPublishPrompt.tsx` (new) and its tool block in `packages/chat-view`.
+- Bots page: checkouts (repository, branch, size, remove).
 
-Stories: confirm card with allowlist add and remove diffs; bot page checkouts
+Stories: allowlist add and remove diffs; `BotPublishPrompt.stories.tsx` (push
+only, push and pull request, many commits, rejected, narrow); checkouts
 (empty, several, removal in progress, removal failed).
-
-### Verification
 
 ```bash
 # from packages/runtime
 bunx vitest run src/git/worktree-plan.test.ts src/git/worktree-ops.test.ts src/sandbox
 # from apps/desktop
-bunx vitest run src/main/bots/bot-checkouts.test.ts src/main/storage-worktrees.test.ts
-bunx vitest run src/main/mcp/superone-host-owned-tools.test.ts
-bunx vitest run ../../packages/shared/src/agent-bot.test.ts
+bunx vitest run src/main/bots/bot-checkouts.test.ts src/main/bots/bot-publish.test.ts
+bunx vitest run src/main/storage-worktrees.test.ts src/main/mcp/superone-host-owned-tools.test.ts
+bunx vitest run ../../packages/shared/src/bot.test.ts
 # from packages/codex
 bunx vitest run src
 # from the root
@@ -428,92 +500,121 @@ bun run typecheck:node && bun run typecheck:web
 ```
 
 Manual, on macOS and Linux dev builds, recorded here: in a bot checkout a
-sandboxed session can edit, test and commit on `bot/…`; it cannot write
+sandboxed session edits, tests and commits on `bot/…`; it cannot write
 `<main>/.git/hooks`, `<main>/.git/config`, another branch's ref, `~/.ssh` or
-`MEMORY.md`; `git push` raises a prompt; a path outside the allowlist is
-refused before launch.
+`MEMORY.md`; `git push` fails and `bot_publish` raises the card; with the
+sandbox made unavailable the session refuses to start; a path outside the
+allowlist is refused before launch.
 
-Exit: the manual matrix passes on Claude and Codex; other harnesses show the
-unsupported state; §10.1 is settled in the proposal.
+Exit: the matrix passes on Claude and Codex and on each wrapped harness S3
+cleared; the rest show the unsupported state; §13.1 and §13.3 are settled in
+the proposal.
 
-## Phase 6 — Mobile parity
+## Phase 7 — Delegation
 
-- Node RPC: `bots.list` and bot change events in
+- `packages/shared/src/agent-mention-tags.ts`: `AgentMentionRef` gains a bot
+  form (`bot:<id>`); `brandKeyForAgentRef` resolves it from the bot's harness.
+- `apps/desktop/src/main/session/agent-profiles.ts`: bots listed as
+  `SessionAgentProfile` entries (name, description, resolved defaults).
+- `apps/desktop/src/main/session/collaboration-start.ts`,
+  `session-collaboration.ts`: a launch whose agent is a bot becomes a bot
+  session (initiator `delegation`) in `BOT_HOME/work` or a bot checkout of the
+  requester's repository, optionally carrying uncommitted changes
+  (`carryLocalChanges`); inside the bot's scope it needs no launch
+  confirmation, outside it is refused with the reason.
+- `apps/desktop/src/main/mcp/guides/product/collaboration.md`, `bots.md`:
+  what delegating to a bot means.
+
+```bash
+# from apps/desktop
+bunx vitest run src/main/session/session-collaboration.test.ts src/main/session/collaboration-lifecycle.test.ts
+bunx vitest run ../../packages/shared/src/agent-mention-tags.test.ts
+bun run typecheck:node && bun run typecheck:web   # from the root
+```
+
+Exit: `@<bot>` from a project session runs the bot in its own checkout and
+returns the result over the collaboration channel; the requester's checkout
+is untouched.
+
+## Phase 8 — Mobile parity
+
+- Node RPC: `bots.list` and change events in
   `packages/runtime/src/server/rpc-dispatch.ts` and the desktop host ports;
   the phone gates the group on served methods.
 - `apps/mobile/src/navigation/workspace-list.tsx`: Bots group and row;
-  `apps/mobile/src/session-list-state.ts`: bot sessions out of project lists.
-- Chat rows come from the shared presenters. Run `bun run build:chat-view`.
-- Approvals reach the phone through the existing permission sheet while
-  connected. A push channel (`NotificationChannel` for APNs/FCM through the
-  relay) is tracked as its own piece of work (§10.5); this phase does not
-  claim "approve from anywhere".
+  `apps/mobile/src/session-list-state.ts`: bot sessions out of project lists;
+  `apps/mobile/src/permission-sheet-state.ts`: the bot and publish cards.
+- Chat rows come from the shared presenters; run `bun run build:chat-view`.
+- A push channel (`NotificationChannel` for APNs/FCM through the relay) is its
+  own piece of work (§13.4). This phase does not claim "approve from
+  anywhere".
 
-Verification: `bunx vitest run --config vitest.config.ts` for the touched
-files and `bunx jest <file>` for components, from `apps/mobile`; Storybook
-stories for the mobile bot row states.
+Verification: `bunx vitest run --config vitest.config.ts <files>` and
+`bunx jest <file>` from `apps/mobile`; stories for the mobile bot row states.
 
-## Phase 7 — Tier 2, local container node
+## Phase 9 — Local sandbox
 
-Prerequisites, each a change of its own:
+Prerequisites, each its own change:
 
 1. CLI turn runners read `systemPromptAppend` (`apps/cli/src/session/`,
-   `createProductionTurnRunner`); remote spawn children receive profile
-   instructions. Both are open gaps in agent-profile.md §0.
-2. `agent_memory` and `notify_user` reachable from a node session as host
-   actions (descriptors exist from phases 2 and 4; wire the desktop executor
-   through the environment gateway).
+   `createProductionTurnRunner`).
+2. `agent_memory`, `notify_user` and `bot_publish` reachable from a node
+   session as host actions, executed on the desktop through the environment
+   gateway.
 
 Then:
 
-- A production image built from the published CLI package
-  (`apps/cli/scripts/pack-npm.ts`), separate from the lab in
-  `apps/cli/docker/`: no source mount, no password login, node port published
-  to host loopback only.
-- `apps/desktop/src/main/environment/`: a managed-container environment kind
-  (create, start, stop, pair, health), mounts limited to `BOT_HOME/work` and
-  `BOT_HOME/projects`.
-- `apps/desktop/src/main/bots/bot-checkouts.ts`: clone mode
-  (`git clone --local`, `origin` re-pointed) for tier `container`; host
-  fetch-back of `bot/…` branches as an approved action.
-- Model credentials: expose the LLM relay to the container with a
-  per-environment ephemeral token (`packages/runtime/src/llm-proxy/`, desktop
-  `providers/llm-proxy-manager.ts`); the static placeholder key is not
-  acceptable across a container boundary.
-- Tier cap lifted for tier `container` in `capPermissionModeForTier`; the
-  confirm card states that autonomy applies inside the container only.
-- GUI variant, after the base works: image with `Xvfb`, Openbox, `tigervnc`,
-  `noVNC`; a Linux adapter beside
+- `apps/desktop/src/main/environment/sandbox/` (new): a managed-sandbox
+  environment kind with one interface (ensure, stop, reset, list) and two
+  backends, `sbx` (per S6) and a plain container. Nothing else in the app
+  talks to the container runtime.
+- An image built from the published CLI package
+  (`apps/cli/scripts/pack-npm.ts`), separate from `apps/cli/docker/`: no
+  source mount, no password login, node port on host loopback only, no SSH
+  agent, no Docker socket.
+- Mounts limited to `BOT_HOME/work` and `BOT_HOME/projects`.
+- `bots/bot-checkouts.ts`: clone mode (`git clone --local`, `origin`
+  re-pointed) for `computer.kind: 'sandbox'`; `bot_publish` fetches the
+  branch from the clone before pushing.
+- Model credentials: `sbx` uses its own proxy; the plain container gets the
+  LLM relay (`packages/runtime/src/llm-proxy/`, desktop
+  `providers/llm-proxy-manager.ts`) with a per-environment token derived from
+  a host secret. Egress closed until a policy is applied.
+- `capPermissionModeForComputer` lifts the cap for `sandbox`; the confirm
+  card says the autonomy applies inside the sandbox only.
+- GUI variant, after the base works, with its own plan: `Xvfb`, Openbox,
+  `tigervnc`, `noVNC`; a Linux adapter beside
   `apps/desktop/src/main/computer-use/platform/macos-adapter.ts`; node-local
-  execution for `browser_*` / `computer_*`; an embedded noVNC takeover view.
-  This gets its own plan when started.
+  `browser_*` / `computer_*`; an embedded take-over view; bot actions paused
+  while a human has control.
 
-Verification: targeted Vitest from `apps/cli` for the runner change; a
-container smoke modeled on `bun run dev:cli:docker:smoke`; a manual check that
-the container sees no host home, SSH agent or Docker socket.
+Verification: targeted Vitest from `apps/cli` for the runner change; a smoke
+modeled on `bun run dev:cli:docker:smoke`; a manual check that the sandbox
+sees no host home, SSH agent or Docker socket and has no egress before a
+policy is applied.
 
-## Phase 8 — Tier 3, remote host
+## Phase 10 — Remote host
 
-- Bind a bot to a paired node (`environmentId`); the desktop stays the control
-  plane (§4.6). `projectPaths` are validated on that host over RPC.
-- Node-resident bots: move scheduling to
-  `packages/runtime/src/automations/service.ts` (it has the columns from
-  phase 3), bot state and memory to the node store, profile authoring parity
-  on the node. Gets its own plan; update
+- Bind a bot to a paired node; the desktop stays the control plane (§6.8).
+  `projects` are validated on that host over RPC.
+- Node-resident bots, with their own plan: scheduling in
+  `packages/runtime/src/automations/service.ts` (columns from phase 4), bot
+  state and memory in the node store, `bot_*` tools on the node. Update
   [remote-node-service.md](../architecture/remote-node-service.md).
 
-## Phase 9 — Later
+## Phase 11 — Later
 
-Each starts with its own proposal: credential and MCP loopback relay, channel
-lanes, webhook triggers with JSON Pointer pre-filtering, policy and audit
-gateway.
+Each starts with its own proposal: MCP credential relay, channel side
+threads, webhook triggers, the approval rules layer and audit log, read-only
+patrol, templates and import.
 
 ## Migration summary
 
 | Phase | Change | Kind |
 |---|---|---|
-| 1 | `agent_bots`; `projects.owner_profile_id`; `sessions.bot_profile_id` | new table, two nullable columns |
-| 3 | `automations.profile_id`, `automations.run_target`; `agent_bot_digests` | two nullable columns, new table |
+| 1 | `bots`; `projects.owner_bot_id`; `sessions.bot_id` | new table, two nullable columns |
+| 2 | saved-profile rows converted and deleted; `agent_profile_approvals` left in place | data only |
+| 4 | `automations.bot_id`, `automations.run_target`; `bot_digests` | two nullable columns, new table |
 
 No drops, renames or rebuilds. `automations.project_id` stays `NOT NULL`: a
 routine with no repository uses the bot's home `projects` row.
@@ -522,13 +623,13 @@ routine with no repository uses the bot's home `projects` row.
 
 In the commit that completes each shipped phase:
 
-1. Write `docs/features/bots.md` (behavior and the decisions behind it:
-   tiers, the `.git` path table, the busy rule, frozen snapshot, awake time,
-   notification policy) and link it from `docs/README.md`.
-2. Update `agent-profile-preapproval.md` (bot fingerprint and scope),
-   `worktree-space.md` (bot checkout root), desktop `architecture.md` (new
-   tables), `apps/cli/CLAUDE.md` (permission deadline for bot sessions, which
-   changes its "no deadline" statement).
+1. Write `docs/features/bots.md` (behavior and the decisions behind it: the
+   computer kinds, the `.git` path table, structured boundary requests, the
+   busy rule, the frozen snapshot, awake time, notification policy) and link
+   it from `docs/README.md`.
+2. Update `worktree-space.md` (bot checkout root), desktop `architecture.md`
+   (new tables), `apps/cli/CLAUDE.md` (the permission deadline for bot
+   sessions changes its "no deadline" statement).
 3. Point code comments at those docs. Delete this plan and the accepted
    proposal once the last planned phase lands or is dropped.
 
@@ -536,9 +637,10 @@ In the commit that completes each shipped phase:
 
 | Risk | Mitigation |
 |---|---|
-| A harness cannot express the §4.2 path table | S1 / S2 first; fall back to clones on tier 1 |
-| Parked prompts fail the turn on some harness | S4; `deferredPermissions: false` runs that harness's routines with an explicit "denied when unanswered" state instead of pretending to wait |
-| Dark Wake is not distinguishable with Electron signals alone | S3; fall back to a tick-gap heuristic plus display state, or a small native probe beside the existing lid helper |
-| Bot sessions leak into project lists through an unfiltered query | One `bot_profile_id IS NULL` predicate helper in `db-sessions.ts`, with a test enumerating the list functions |
-| Memory scanner false positives block useful writes | Refusals name the reason; the user can always edit memory in Settings; corpus tests in `memory-guard.test.ts` |
-| Standing cost of heartbeats | Minimum interval and per-bot pause in phase 3; budget cap decided in §10.11 |
+| A sandbox route cannot express the §6.2 path table | S1 / S2 first; fall back to clones on this machine |
+| Wrapping a whole harness process breaks its login or MCP | S3; that harness ships as `scopedSandbox: 'none'` with the explicit "every write asks" state |
+| A parked prompt fails the turn on some harness | S4; `deferredPermissions: false` runs that harness's routines with an explicit "denied when unanswered" state |
+| `sbx` kits change or cannot host the node | S6; the plain container backend is built regardless |
+| Bot sessions leak into project lists | One predicate helper in `db-sessions.ts` with a test enumerating the list functions |
+| Removing profiles breaks collaboration | Phase 2 keeps the contract and runs the collaboration suites; conversion is idempotent and logged |
+| Standing cost of heartbeats | 15-minute floor, failure switch-off and pause in phase 4; a budget cap is §13.9 |

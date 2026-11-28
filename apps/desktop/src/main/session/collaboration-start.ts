@@ -31,6 +31,7 @@ import {
 import type { NodeSessionSettings } from '@superone/runtime/session'
 import { activateWorktree, getWorktreeInfo, rollbackUnusedDesktopWorktree } from '../git/worktree-ops'
 import { getDb } from '../database'
+import { localSessionEnvironmentId } from '../environment/session-identity'
 import { createSession as createSessionRecord, hideSession } from '../db-sessions'
 import log from '../logger'
 import { applyDesktopSessionSettings } from '../node-host/desktop-session-mutations'
@@ -547,10 +548,17 @@ async function startRemoteSpawn(grant: GrantRow, callerSessionId: string, host: 
     notifyCollaborationSessionsChanged()
   }
   if (grant.task_sent !== 1) {
+    const parentTitle = parentSessionInfo(grant).title
     try {
       await sendToRemoteChild(childSessionId, grant.task, {
         clientMessageId: `collaboration-task-${grant.grant_id.slice(0, 16)}`,
-        collaboration: { kind: 'initial_task' },
+        // Named and linked as this desktop's session: the child's host is not where it lives.
+        collaboration: {
+          kind: 'initial_task',
+          fromSessionId: grant.parent_session_id,
+          fromEnvironmentId: localSessionEnvironmentId(),
+          ...(parentTitle ? { fromSessionTitle: parentTitle } : {}),
+        },
       })
     } catch (error) {
       return errorResult(error)

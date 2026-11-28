@@ -11,6 +11,7 @@ export function PortableCollabTaskBubble({
   text,
   fromTitle,
   fromSessionId,
+  fromEnvironmentId,
   scheme,
   bubbleProps,
   menu,
@@ -19,6 +20,8 @@ export function PortableCollabTaskBubble({
   fromTitle?: string
   /** Launching session; rendered as a session chip the shell opens. */
   fromSessionId?: string
+  /** Machine the launching session lives on, when not the message's own host. */
+  fromEnvironmentId?: string
   scheme: 'light' | 'dark'
   bubbleProps?: HTMLAttributes<HTMLDivElement>
   menu?: ReactNode
@@ -27,6 +30,7 @@ export function PortableCollabTaskBubble({
     <CollabTaskBubblePresenter
       fromTitle={fromTitle}
       fromSessionId={fromSessionId}
+      fromEnvironmentId={fromEnvironmentId}
       bubbleProps={bubbleProps}
       menu={menu}
     >

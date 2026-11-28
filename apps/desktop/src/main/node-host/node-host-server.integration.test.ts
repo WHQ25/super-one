@@ -806,18 +806,23 @@ describe('DesktopNodeHost takeback', () => {
 })
 
 describe('DesktopNodeHost launch tasks', () => {
-  it("shows a controller agent's launch task as a task from that desktop, here and on the controller", async () => {
+  it.each([
+    ['its launching session, linked on the controller',
+      { fromSessionId: 'parent-1', fromEnvironmentId: 'desktop-a', fromSessionTitle: 'Upload fixes' },
+      { fromSessionId: 'parent-1', fromEnvironmentId: 'desktop-a', fromSessionTitle: 'Upload fixes' }],
+    ['that desktop when it names no session', {}, { fromSessionTitle: 'Desktop A' }],
+  ])("shows a controller agent's launch task as a task from %s, here and on the controller", async (_, from, named) => {
     const { sessions, client } = await pairedDesktops()
     const created = await client.rpc<{ sessionId: string }>('session.create', { projectId: 'p1', harnessId: 'claude' })
     const lease = await client.rpc<{ leaseId: string; generation: string }>('session.acquireControl', { sessionId: created.sessionId })
     const { snapshotSequence } = await client.rpc<{ snapshotSequence: string }>('session.snapshot')
     await client.rpc('session.send', {
       sessionId: created.sessionId, text: 'Fix the flaky upload test', clientMessageId: 'task-1', leaseId: lease.leaseId, generation: lease.generation,
-      options: { echoUserMessage: true, collaboration: { kind: 'initial_task' } },
+      options: { echoUserMessage: true, collaboration: { kind: 'initial_task', ...from } },
     })
     expect(sessions.live.get(created.sessionId)!.sent[0]).toMatchObject({
       source: 'collaboration',
-      collaboration: { kind: 'initial_task', direction: 'inbound', fromSessionTitle: 'Desktop A' },
+      collaboration: { kind: 'initial_task', direction: 'inbound', ...named },
     })
 
     const { events } = await client.rpc<{ events: EnvironmentEventEnvelope[] }>('session.events', { afterSequence: snapshotSequence })
@@ -825,7 +830,7 @@ describe('DesktopNodeHost launch tasks', () => {
     const task = mapped.find((e) => e.type === 'user_message_appended')
     expect(task && 'message' in task ? task.message.metadata : null).toEqual({
       source: 'collaboration',
-      collaboration: { kind: 'initial_task', direction: 'inbound', fromSessionTitle: 'Desktop A' },
+      collaboration: { kind: 'initial_task', direction: 'inbound', ...named },
     })
   })
 })

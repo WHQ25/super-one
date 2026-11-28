@@ -231,6 +231,7 @@ export const PortableMessage = memo(function PortableMessage({
                 text={initialTaskText}
                 fromTitle={message.metadata?.collaboration?.fromSessionTitle}
                 fromSessionId={message.metadata?.collaboration?.fromSessionId}
+                fromEnvironmentId={message.metadata?.collaboration?.fromEnvironmentId}
                 scheme={scheme}
                 bubbleProps={userMenu.bubbleProps}
                 menu={userMenu.menu}

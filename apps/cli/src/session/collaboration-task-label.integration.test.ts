@@ -35,7 +35,13 @@ async function taskMetadata(n: ReturnType<typeof node>, runtime: SessionRuntime,
 }
 
 describe('collaboration launch tasks on a node', () => {
-  it('names the controller device on a task its agent sent, whatever the controller claims', async () => {
+  it.each([
+    ['links the launching session on its own machine',
+      { fromSessionId: 'parent-1', fromEnvironmentId: 'desktop-a', fromSessionTitle: 'Upload fixes' },
+      { fromSessionId: 'parent-1', fromEnvironmentId: 'desktop-a', fromSessionTitle: 'Upload fixes' }],
+    ['never links a session ID without its machine', { fromSessionId: 'parent-1', fromSessionTitle: 'Upload fixes' }, { fromSessionTitle: 'Upload fixes' }],
+    ['names the controller device when no session is named', {}, { fromSessionTitle: 'Desktop A' }],
+  ])("%s on a task the controller's agent sent", async (_, from, named) => {
     const n = node()
     const runtime = n.start()
     try {
@@ -43,10 +49,10 @@ describe('collaboration launch tasks on a node', () => {
       const lease = n.leases.acquire({ resource: { environmentId: 'node', sessionId: session.sessionId }, holderClientId: 'client-a', ttlMs: 30_000 })
       await runtime.send({
         sessionId: session.sessionId, text: 'Fix the flaky upload test', echoUserMessage: true,
-        collaboration: { kind: 'initial_task', fromSessionId: 'forged-session', fromSessionTitle: 'Someone else' },
+        collaboration: { kind: 'initial_task', ...from },
         client: { clientSessionId: 'client-a' }, leaseId: lease.leaseId, generation: lease.generation,
       })
-      const expected = { source: 'collaboration', collaboration: { kind: 'initial_task', direction: 'inbound', fromSessionTitle: 'Desktop A' } }
+      const expected = { source: 'collaboration', collaboration: { kind: 'initial_task', direction: 'inbound', ...named } }
       expect(await taskMetadata(n, runtime, session.sessionId)).toEqual({ live: expected, history: expected })
     } finally { n.cleanup() }
   })

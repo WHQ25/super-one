@@ -12,7 +12,7 @@ import { LONG_PRESS_DELAY_MS } from './long-press'
  * to half the viewport with an expand toggle. Copy lives in the same long-press
  * menu as any other user bubble.
  */
-function taskMessage(text: string, fromSessionTitle: string | undefined = 'Mobile file preview review'): ChatMessage {
+function taskMessage(text: string, fromSessionTitle: string | undefined = 'Mobile file preview review', fromEnvironmentId?: string): ChatMessage {
   return {
     id: 'collab-task',
     role: 'user',
@@ -22,7 +22,7 @@ function taskMessage(text: string, fromSessionTitle: string | undefined = 'Mobil
     content: [{ type: 'text', text }],
     metadata: {
       source: 'collaboration',
-      collaboration: { kind: 'initial_task', direction: 'inbound', fromSessionId: 'parent-1', fromSessionTitle },
+      collaboration: { kind: 'initial_task', direction: 'inbound', fromSessionId: 'parent-1', fromSessionTitle, ...(fromEnvironmentId ? { fromEnvironmentId } : {}) },
     },
   } as ChatMessage
 }
@@ -120,6 +120,15 @@ export const LongTitle: Story = {
   args: {
     message: taskMessage(SHORT_TASK, 'Investigate why the Android file preview loses orientation state after the keyboard closes'),
     width: 320,
+  },
+}
+
+export const FromAnotherMachine: Story = {
+  name: 'From another machine · chip opens the parent where it lives',
+  args: { message: taskMessage(SHORT_TASK, 'Mobile file preview review', 'controller-desktop') },
+  play: async ({ canvas }) => {
+    const chip = await canvas.findByRole('link', { name: 'Mobile file preview review' })
+    if (chip.getAttribute('href') !== 'session://controller-desktop/parent-1') throw new Error(`Unexpected parent link ${chip.getAttribute('href')}`)
   },
 }
 

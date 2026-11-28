@@ -19,6 +19,7 @@ export function CollabTaskBubble({ text, from, actions }: {
     <DesktopSessionLinkScope><CollabTaskBubblePresenter
       fromTitle={from?.fromSessionTitle}
       fromSessionId={from?.fromSessionId}
+      fromEnvironmentId={from?.fromEnvironmentId}
       actions={actions}
     >
       <CopyableMarkdown text={text} isStreaming={false} components={fileLinkComponents} />

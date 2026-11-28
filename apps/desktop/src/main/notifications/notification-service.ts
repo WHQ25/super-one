@@ -8,7 +8,7 @@
 
 import type { AgentEvent } from '@superone/shared/agent-types'
 import type { NotificationIntent, NotificationSettings } from '@superone/shared/notifications'
-import { isNotificationKindEnabled } from '@superone/shared/notifications'
+import { isNotificationChannelEnabled, isNotificationKindEnabled } from '@superone/shared/notifications'
 import log from '../logger'
 import type { NotificationChannel } from './notification-channel'
 import {
@@ -41,7 +41,19 @@ export interface NotificationServiceDeps {
   describeSession(sessionId: string, projectPath?: string): NotificationSessionDescription | undefined | Promise<NotificationSessionDescription | undefined>
   t: IntentContext['t']
   now?: () => number
+  /**
+   * The bot a session belongs to (docs/features/bots.md §Reaching the user).
+   * A bot's turns raise no `completed` banner — its unread count is the
+   * signal — and its pending interactions reach the user like `notify_user`.
+   */
+  botForSession?(sessionId: string): { botId: string; name: string } | null
 }
+
+/** A looping bot cannot flood the user: at most this many `notify_user` messages per window. */
+export const BOT_NOTIFY_ALLOWANCE = 5
+export const BOT_NOTIFY_WINDOW_MS = 30 * 60_000
+
+export type BotNotifyOutcome = 'delivered' | 'limited' | 'disabled'
 
 export class NotificationService {
   private readonly channels: NotificationChannel[] = []
@@ -53,6 +65,7 @@ export class NotificationService {
   private readonly active = new Map<string, symbol>()
   private readonly runs = new RunTracker()
   private readonly now: () => number
+  private readonly botNotices = new Map<string, number[]>()
 
   constructor(private readonly deps: NotificationServiceDeps) {
     this.now = deps.now ?? Date.now
@@ -86,7 +99,45 @@ export class NotificationService {
     if (!settings.enabled) return
 
     const intent = intentForEvent(event, { ...this.intentContext(), runCompleted })
-    if (intent) this.raise(intent, settings)
+    if (!intent) return
+    const bot = this.deps.botForSession?.(intent.sessionId)
+    if (bot) {
+      // Nothing rings when a bot finishes; a bot that is waiting reaches the user wherever they are.
+      if (intent.kind === 'completed') return
+      this.raise({ ...intent, title: bot.name, urgent: true }, settings)
+      return
+    }
+    this.raise(intent, settings)
+  }
+
+  /**
+   * `notify_user`: the bot cannot continue without the user. The sender shown
+   * is the bot's name; the click opens its Home Thread.
+   */
+  notifyAgent(input: { botId: string; botName: string; sessionId: string; projectPath?: string; message: string }): BotNotifyOutcome {
+    const settings = this.deps.readSettings()
+    if (!isNotificationKindEnabled(settings, 'agent')) return 'disabled'
+    const now = this.now()
+    const recent = (this.botNotices.get(input.botId) ?? []).filter((at) => now - at < BOT_NOTIFY_WINDOW_MS)
+    if (recent.length >= BOT_NOTIFY_ALLOWANCE) {
+      this.botNotices.set(input.botId, recent)
+      log.warn('[notifications] bot %s is over its allowance; notify_user dropped', input.botId)
+      return 'limited'
+    }
+    this.botNotices.set(input.botId, [...recent, now])
+    const intent: NotificationIntent = {
+      id: `agent:${input.botId}:${now}`,
+      kind: 'agent',
+      sessionId: input.sessionId,
+      ...(input.projectPath ? { projectPath: input.projectPath } : {}),
+      title: input.botName,
+      body: input.message,
+      createdAt: now,
+      urgent: true,
+    }
+    this.active.set(intent.id, Symbol())
+    this.dispatch(intent, settings)
+    return 'delivered'
   }
 
   /** A collaboration child stuck mid-run; see `CollaborationChildMonitor`. */
@@ -115,6 +166,10 @@ export class NotificationService {
     this.active.set(intent.id, generation)
     // Logged, not silent: "why did I not get a notification" is the first
     // question this feature will ever be debugged for.
+    if (intent.urgent) {
+      this.dispatch(intent, settings)
+      return
+    }
     if (this.deps.isAppFocused()) {
       log.info('[notifications] suppressed (app focused) kind=%s id=%s', intent.kind, intent.id)
       return
@@ -130,7 +185,7 @@ export class NotificationService {
       if (this.active.get(intent.id) !== generation) return
       if (!isNotificationKindEnabled(this.deps.readSettings(), intent.kind)) return
       if (this.deps.isAppFocused() || this.deps.hasMobileOnline()) return
-      this.dispatch(withSessionDescription(intent, info, this.deps.t))
+      this.dispatch(withSessionDescription(intent, info, this.deps.t), this.deps.readSettings())
     }
     const failed = (err: unknown) => {
       log.warn('[notifications] session lookup failed id=%s: %s', intent.id, err instanceof Error ? err.message : String(err))
@@ -145,9 +200,9 @@ export class NotificationService {
     }
   }
 
-  private dispatch(intent: NotificationIntent): void {
+  private dispatch(intent: NotificationIntent, settings: NotificationSettings): void {
     for (const channel of this.channels) {
-      if (!channel.isAvailable()) continue
+      if (!isNotificationChannelEnabled(settings, channel.id) || !channel.isAvailable()) continue
       try {
         // A channel may deliver asynchronously (a push round-trip); a failure
         // in one channel must not stop the others.

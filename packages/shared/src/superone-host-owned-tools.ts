@@ -185,6 +185,7 @@ export const BUILT_IN_SUPERONE_TOOL_NAMES = [
   'bot_list',
   'bot_apply',
   'bot_delete',
+  'notify_user',
   ...BROWSER_TOOL_NAMES,
   ...DEVICE_AGENT_TOOL_NAMES,
   ...TERMINAL_TOOL_NAMES,

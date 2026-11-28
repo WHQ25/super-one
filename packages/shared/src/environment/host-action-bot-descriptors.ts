@@ -1,5 +1,5 @@
 import type { HostActionSuperoneToolDescriptor } from './host-action-superone-descriptors'
-import { BOT_APPLY_DESCRIPTION, BOT_DELETE_DESCRIPTION, BOT_LIST_DESCRIPTION } from '../superone-tool-descriptions'
+import { BOT_APPLY_DESCRIPTION, BOT_DELETE_DESCRIPTION, BOT_LIST_DESCRIPTION, NOTIFY_USER_DESCRIPTION } from '../superone-tool-descriptions'
 import { BOT_HARNESS_IDS } from '../bot'
 
 export const BOT_LIST_INPUT_SCHEMA = {
@@ -54,6 +54,22 @@ export const BOT_DELETE_INPUT_SCHEMA = {
   required: ['ids'],
   additionalProperties: false,
 }
+
+export const NOTIFY_USER_MESSAGE_MAX = 500
+
+export const NOTIFY_USER_INPUT_SCHEMA = {
+  type: 'object',
+  properties: {
+    message: { type: 'string', minLength: 1, maxLength: NOTIFY_USER_MESSAGE_MAX, description: 'What you need from the user, in one or two sentences in their language.' },
+  },
+  required: ['message'],
+  additionalProperties: false,
+}
+
+/** Every bot's own sessions (home, run, room); not work sessions or reviews. */
+export const HOST_ACTION_BOT_NOTIFY_DESCRIPTORS: HostActionSuperoneToolDescriptor[] = [
+  { name: 'notify_user', description: NOTIFY_USER_DESCRIPTION, inputSchema: NOTIFY_USER_INPUT_SCHEMA },
+]
 
 export const HOST_ACTION_BOT_DESCRIPTORS: HostActionSuperoneToolDescriptor[] = [
   { name: 'bot_list', description: BOT_LIST_DESCRIPTION, inputSchema: BOT_LIST_INPUT_SCHEMA },

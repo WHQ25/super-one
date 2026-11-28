@@ -1745,6 +1745,11 @@ export type Messages = {
       notifications: {
         section: string
         enabled: { label: string; description: string }
+        channels: {
+          label: string
+          desktop: string
+          hint: string
+        }
         kinds: {
           label: string
           summaryAll: string
@@ -1755,6 +1760,7 @@ export type Messages = {
           confirm: string
           completed: string
           stalled: string
+          agent: string
         }
       }
       storage: {
@@ -3002,6 +3008,10 @@ export type Messages = {
     }
     botNotice: {
       learned: string
+      notify: {
+        title: string
+        notSent: string
+      }
       result: {
         completed: string
         error: string
@@ -7649,6 +7659,11 @@ export const en: Messages = {
           label: 'Notify when a session needs you',
           description: 'Send a system notification when an agent finishes or is blocked on your input. Suppressed while SuperOne is focused.',
         },
+        channels: {
+          label: 'Channels',
+          desktop: 'Desktop banner',
+          hint: 'Phone push and chat accounts come later.',
+        },
         kinds: {
           label: 'Notify me about',
           summaryAll: 'Every kind of interruption',
@@ -7659,6 +7674,7 @@ export const en: Messages = {
           confirm: 'Host confirmations',
           completed: 'Finished runs',
           stalled: 'Stalled collaboration agents',
+          agent: 'A bot needs you',
         },
       },
       storage: {
@@ -8923,6 +8939,10 @@ export const en: Messages = {
     },
     botNotice: {
       learned: 'Saved what it learned:',
+      notify: {
+        title: 'Needs you',
+        notSent: 'Only shown here: notifications are off or the bot asked too often.',
+      },
       result: {
         completed: 'Done',
         error: 'Failed',

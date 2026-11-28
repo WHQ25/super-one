@@ -7,7 +7,7 @@
 
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronRight, CircleAlert, CircleCheck, HeartPulse, Sparkles } from 'lucide-react'
+import { BellRing, ChevronRight, CircleAlert, CircleCheck, HeartPulse, Sparkles } from 'lucide-react'
 import type { BotNoticeMeta } from '@superone/shared/bot'
 import { cn } from '@superone/ui/lib/utils'
 
@@ -97,6 +97,21 @@ export function BotHeartbeatRow({ meta }: { meta: Notice<'heartbeat'> }) {
   )
 }
 
+/** `notify_user`: the bot asked for the user. Marked so it stands out among replies. */
+export function BotNotificationRow({ meta }: { meta: Notice<'notify'> }) {
+  const { t } = useTranslation()
+  return (
+    <div className="my-1.5 flex min-w-0 items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-2.5 py-2 text-xs" role="note" data-bot-notice="notify">
+      <BellRing className="mt-0.5 size-3.5 shrink-0 text-amber-600 dark:text-amber-300" />
+      <div className="min-w-0 flex-1">
+        <p className="font-medium text-foreground">{t('chat.botNotice.notify.title')}</p>
+        <p className="mt-0.5 whitespace-pre-wrap break-words text-foreground/90">{meta.message}</p>
+        {!meta.delivered && <p className="mt-0.5 text-muted-foreground">{t('chat.botNotice.notify.notSent')}</p>}
+      </div>
+    </div>
+  )
+}
+
 export function BotNoticeRow({ meta, onOpenSession }: { meta: BotNoticeMeta; onOpenSession?: (sessionId: string) => void }) {
   switch (meta.kind) {
     case 'learned':
@@ -105,5 +120,7 @@ export function BotNoticeRow({ meta, onOpenSession }: { meta: BotNoticeMeta; onO
       return <BotResultCard meta={meta} onOpenSession={onOpenSession} />
     case 'heartbeat':
       return <BotHeartbeatRow meta={meta} />
+    case 'notify':
+      return <BotNotificationRow meta={meta} />
   }
 }

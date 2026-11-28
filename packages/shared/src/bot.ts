@@ -472,6 +472,8 @@ export type BotNoticeMeta =
    * what the row expands to.
    */
   | { kind: 'heartbeat'; botId: string; automationId: string; name: string; quiet: boolean; replyMessageIds: string[]; replyText?: string }
+  /** `notify_user`: the bot asked for the user; `delivered` is whether a channel took it. */
+  | { kind: 'notify'; botId: string; message: string; delivered: boolean }
 
 /** Replies a quiet heartbeat folded away; transcripts render the heartbeat row in their place. */
 export function botFoldedMessageIds(messages: ReadonlyArray<{ metadata?: { botNotice?: BotNoticeMeta } }>): Set<string> {

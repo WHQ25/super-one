@@ -41,6 +41,12 @@ export type NotificationKind =
    * does not wake the parent agent, so the human is the one told.
    */
   | 'stalled'
+  /**
+   * A bot cannot continue without the user (`notify_user`), or a bot session
+   * is waiting on an approval. Not dropped when the app is focused or a phone
+   * is connected: the bot asked for the user, wherever they are.
+   */
+  | 'agent'
 
 export const NOTIFICATION_KINDS: readonly NotificationKind[] = [
   'permission',
@@ -49,7 +55,12 @@ export const NOTIFICATION_KINDS: readonly NotificationKind[] = [
   'confirm',
   'completed',
   'stalled',
+  'agent',
 ]
+
+/** Channels a notification can go out on; the first release has the desktop banner only. */
+export type NotificationChannelId = 'desktop'
+export const NOTIFICATION_CHANNEL_IDS: readonly NotificationChannelId[] = ['desktop']
 
 /**
  * One "the user should look at this" event, already localized by the producer.
@@ -70,17 +81,26 @@ export interface NotificationIntent {
   title: string
   body: string
   createdAt: number
+  /** Delivered even while the app is focused or a phone is connected (a bot asking for the user). */
+  urgent?: boolean
 }
 
 /** Per-kind opt-out under one master switch. */
 export interface NotificationSettings {
   enabled: boolean
   kinds: Record<NotificationKind, boolean>
+  /** Per-channel switches; a missing channel is on. */
+  channels?: Partial<Record<NotificationChannelId, boolean>>
+}
+
+/** True when `settings` lets `channel` deliver. */
+export function isNotificationChannelEnabled(settings: NotificationSettings, channel: string): boolean {
+  return settings.channels?.[channel as NotificationChannelId] !== false
 }
 
 export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
   enabled: true,
-  kinds: { permission: true, question: true, plan: true, confirm: true, completed: true, stalled: true },
+  kinds: { permission: true, question: true, plan: true, confirm: true, completed: true, stalled: true, agent: true },
 }
 
 /** True when `settings` permits delivering `kind`. */
@@ -105,8 +125,14 @@ export function normalizeNotificationSettings(raw: unknown): NotificationSetting
       ? (rawKinds[kind] as boolean)
       : DEFAULT_NOTIFICATION_SETTINGS.kinds[kind]
   }
+  const rawChannels = (data.channels && typeof data.channels === 'object' ? data.channels : {}) as Record<string, unknown>
+  const channels: Partial<Record<NotificationChannelId, boolean>> = {}
+  for (const channel of NOTIFICATION_CHANNEL_IDS) {
+    if (typeof rawChannels[channel] === 'boolean') channels[channel] = rawChannels[channel] as boolean
+  }
   return {
     enabled: typeof data.enabled === 'boolean' ? data.enabled : DEFAULT_NOTIFICATION_SETTINGS.enabled,
     kinds,
+    ...(Object.keys(channels).length ? { channels } : {}),
   }
 }

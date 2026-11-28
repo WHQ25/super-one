@@ -9,7 +9,7 @@ import {
   AGENT_PROFILE_DELETE_INPUT_SCHEMA,
   AGENT_PROFILE_LIST_INPUT_SCHEMA,
 } from '@superone/shared/environment/host-action-agent-profile-descriptors'
-import { HOST_ACTION_BOT_DESCRIPTORS } from '@superone/shared/environment/host-action-bot-descriptors'
+import { HOST_ACTION_BOT_DESCRIPTORS, HOST_ACTION_BOT_NOTIFY_DESCRIPTORS } from '@superone/shared/environment/host-action-bot-descriptors'
 export { MEDIA_GUIDE_TOPICS, MINIAPP_GUIDE_TOPICS, MANUAL_DOMAINS, PRODUCT_GUIDE_TOPICS, READ_MANUAL_INPUT_SCHEMA, type ManualDomain } from './manual-tool-defs'
 
 // Browser tool name lists live in @superone/shared so registration and
@@ -54,6 +54,9 @@ export const BOT_TOOL_NAMES = [
   'bot_apply',
   'bot_delete',
 ] as const
+
+/** Every bot session of the bot itself (home, run, room). */
+export const BOT_SESSION_TOOL_NAMES = ['notify_user'] as const
 
 export const SESSION_COLLABORATION_TOOL_NAMES = [
   'session_collab_list_agents',
@@ -823,6 +826,7 @@ export const BUILT_IN_SUPERONE_TOOL_DEFS: SuperoneMcpToolDescriptor[] = [
   { name: 'agent_profile_apply', description: AGENT_PROFILE_APPLY_DESCRIPTION, inputSchema: AGENT_PROFILE_APPLY_INPUT_SCHEMA },
   { name: 'agent_profile_delete', description: AGENT_PROFILE_DELETE_DESCRIPTION, inputSchema: AGENT_PROFILE_DELETE_INPUT_SCHEMA },
   ...HOST_ACTION_BOT_DESCRIPTORS,
+  ...HOST_ACTION_BOT_NOTIFY_DESCRIPTORS,
   {
     name: 'media_list_providers',
     description: LIST_MEDIA_PROVIDERS_DESCRIPTION,

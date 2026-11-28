@@ -6402,7 +6402,7 @@ export interface NodeHostPairingToken {
 export interface AppSettingsPatch {
   analyticsEnabled?: boolean
   /** Partial patch: omitted kinds keep their current value. */
-  notifications?: { enabled?: boolean; kinds?: Partial<NotificationSettings['kinds']> }
+  notifications?: { enabled?: boolean; kinds?: Partial<NotificationSettings['kinds']>; channels?: NotificationSettings['channels'] }
   powerMode?: PowerMode
   experimentalAgentsEnabled?: boolean
   enabledExperimentalAgents?: string[]

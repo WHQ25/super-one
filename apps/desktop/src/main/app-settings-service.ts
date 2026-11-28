@@ -100,7 +100,8 @@ function mergeNotificationSettings(
     const next = patch.kinds?.[kind]
     if (typeof next === 'boolean') kinds[kind] = next
   }
-  return { enabled: patch.enabled ?? current.enabled, kinds }
+  const channels = { ...current.channels, ...Object.fromEntries(Object.entries(patch.channels ?? {}).filter(([, value]) => typeof value === 'boolean')) }
+  return { enabled: patch.enabled ?? current.enabled, kinds, ...(Object.keys(channels).length ? { channels } : {}) }
 }
 
 /** A TCP port the user may pick for the node surface; anything else means the default. */

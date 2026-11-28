@@ -118,6 +118,8 @@ import { configureBotService, getBotService } from './bots/bot-service'
 import { buildBotLaunch } from './bots/bot-launch'
 import { BotReviewer } from './bots/bot-review'
 import { BotRoutineRunner } from './bots/bot-routines'
+import { setHostConfirmWaitsForever } from './session/host-confirm-registry'
+import { setBotNotifier } from './mcp/bot-notify-tools'
 import { takeDigestContext } from './bots/bot-results'
 import { AwakeClock } from './awake-clock'
 import { getBotRow } from './db-bots'
@@ -655,6 +657,10 @@ const sessionManager = new SessionManagerImpl({
   },
 })
 let botReviewer: BotReviewer | null = null
+setHostConfirmWaitsForever((emitter) => {
+  const id = (emitter as { id?: unknown }).id
+  return typeof id === 'string' && isUnderBotsRoot((emitter as { projectPath?: string }).projectPath) && !!getBotService()?.sessionBot(id)
+})
 configureBotService({
   superoneHome,
   beforeRotate: (botId, homeSessionId) => {
@@ -1047,7 +1053,14 @@ const notificationService = new NotificationService({
     },
   }),
   t: (key, options) => t(key, options),
+  botForSession: (sessionId) => {
+    const session = sessionManager.getSession(sessionId)
+    if (session && !isUnderBotsRoot(session.projectPath)) return null
+    const owner = getBotService()?.isEnabled() ? getBotService()!.sessionBot(sessionId) : null
+    return owner && !owner.review ? { botId: owner.bot.id, name: owner.bot.name } : null
+  },
 })
+setBotNotifier((input) => notificationService.notifyAgent(input))
 const desktopNotificationChannel = new DesktopNotificationChannel({
   getIcon: () => getAppIcon(),
   onActivate: (intent) => {

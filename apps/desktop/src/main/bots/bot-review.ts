@@ -14,7 +14,8 @@ import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import type { AgentEvent, ChatMessage } from '@superone/shared/agent-types'
-import { botReviewPrompt, type BotNoteChange, type BotNoticeMeta } from '@superone/shared/bot'
+import { botReviewPrompt, type BotNoteChange } from '@superone/shared/bot'
+import { buildBotNoticeMessage } from './bot-notice'
 import { botMemoryDir, botUserFile } from '@superone/runtime/fs/bot-home'
 import type { BotRow } from '../db-bots'
 import log from '../logger'
@@ -94,17 +95,6 @@ export function diffBotFiles(before: FileState, after: FileState): Array<{ path:
   return changes.sort((a, b) => a.path.localeCompare(b.path))
 }
 
-export function buildBotNoticeMessage(meta: BotNoticeMeta, text: string): ChatMessage {
-  return {
-    id: `bot_notice_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
-    role: 'assistant',
-    status: 'complete',
-    content: [{ type: 'text', text }],
-    createdAt: new Date().toISOString(),
-    providerId: 'system',
-    metadata: { botNotice: meta },
-  }
-}
 
 function learnedText(notes: Array<{ path: string; change: BotNoteChange }>): string {
   return `Learned: ${notes.map((note) => `${note.path} (${note.change})`).join(', ')}`

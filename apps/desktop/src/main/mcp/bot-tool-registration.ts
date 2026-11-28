@@ -1,7 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
-import { BOT_APPLY_DESCRIPTION, BOT_DELETE_DESCRIPTION, BOT_LIST_DESCRIPTION } from '@superone/shared/superone-tool-descriptions'
-import { BOT_APPLY_INPUT_SCHEMA, BOT_DELETE_INPUT_SCHEMA, BOT_LIST_INPUT_SCHEMA } from '@superone/shared/environment/host-action-bot-descriptors'
+import { BOT_APPLY_DESCRIPTION, BOT_DELETE_DESCRIPTION, BOT_LIST_DESCRIPTION, NOTIFY_USER_DESCRIPTION } from '@superone/shared/superone-tool-descriptions'
+import { BOT_APPLY_INPUT_SCHEMA, BOT_DELETE_INPUT_SCHEMA, BOT_LIST_INPUT_SCHEMA, NOTIFY_USER_INPUT_SCHEMA, NOTIFY_USER_MESSAGE_MAX } from '@superone/shared/environment/host-action-bot-descriptors'
 import { BOT_HARNESS_IDS } from '@superone/shared/bot'
 import type { BuiltInSuperoneToolDeps } from './superone-mcp-builtins'
 import { getBotService } from '../bots/bot-service'
@@ -12,6 +12,27 @@ export function isMainBotHomeSession(sessionId: string): boolean {
   if (!service?.isEnabled()) return false
   const owner = service.sessionBot(sessionId)
   return owner?.bot.isMain === true && owner.role === 'home' && !owner.review
+}
+
+/** A session of the bot itself — its Home Thread, a routine run or a room seat — never a work session or a review. */
+export function isBotOwnSession(sessionId: string): boolean {
+  const service = getBotService()
+  if (!service?.isEnabled()) return false
+  const owner = service.sessionBot(sessionId)
+  return !!owner && !owner.review && owner.role !== 'work'
+}
+
+/** `notify_user` in every session of the bot itself. */
+export function registerBotSessionTools(server: McpServer, deps: BuiltInSuperoneToolDeps): void {
+  if (!isBotOwnSession(deps.sessionId)) return
+  server.registerTool(
+    'notify_user',
+    {
+      description: NOTIFY_USER_DESCRIPTION,
+      inputSchema: { message: z.string().min(1).max(NOTIFY_USER_MESSAGE_MAX).describe(field(NOTIFY_USER_INPUT_SCHEMA, 'message')) },
+    },
+    async (args) => (await import('./bot-notify-tools')).notifyUserHandler(args, deps),
+  )
 }
 
 function field(schema: { properties: Record<string, { description?: string }> }, name: string): string {

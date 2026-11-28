@@ -18,7 +18,8 @@ import { notifyBotList } from '../session-list-watch'
 import { runHostReaction } from '../session/control-context'
 import type { SessionManager } from '../session/types'
 import { postRunResult, runSummary } from './bot-results'
-import { buildBotNoticeMessage, turnEnded, type BotReviewer } from './bot-review'
+import { buildBotNoticeMessage } from './bot-notice'
+import { turnEnded, type BotReviewer } from './bot-review'
 import type { BotService } from './bot-service'
 
 /** A background run that used fewer tool calls than this skips its review (the S3 threshold). */

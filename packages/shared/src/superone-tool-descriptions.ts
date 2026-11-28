@@ -341,6 +341,10 @@ export const BOT_APPLY_DESCRIPTION =
 export const BOT_DELETE_DESCRIPTION =
   'Delete bots by id (from bot_list): their home folder moves to the trash and their sessions are removed. The main bot cannot be deleted. Always opens a confirmation card.'
 
+export const NOTIFY_USER_DESCRIPTION =
+  'Reach the user when you cannot continue without them: a decision only they can make, a login, something about to go wrong. ' +
+  'Not for finished work or progress: the user sees your replies and an unread count. The host routes it to the channels the user chose, shows your name as the sender and links to your Home Thread; a few per half hour at most.'
+
 export const TERMINAL_TABS_DESCRIPTION =
   'Only for commands that run until stopped (servers, watchers) or need keyboard input (REPLs, TUIs, ssh, wizards). ' +
   'Non-interactive commands that finish (build, test, install, git) use your shell tool, even if slow. ' +

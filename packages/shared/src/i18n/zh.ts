@@ -1815,6 +1815,11 @@ export const zh: Messages = {
           label: '会话需要你时发送通知',
           description: '当智能体完成任务或卡住等待你输入时发送系统通知。SuperOne 处于前台时不打扰。',
         },
+        channels: {
+          label: '渠道',
+          desktop: '桌面横幅',
+          hint: '手机推送和聊天账号会在之后支持。',
+        },
         kinds: {
           label: '通知这些情况',
           summaryAll: '所有中断类型',
@@ -1825,6 +1830,7 @@ export const zh: Messages = {
           confirm: '宿主确认请求',
           completed: '任务完成',
           stalled: '协作智能体卡住',
+          agent: 'Bot 需要你处理',
         },
       },
       storage: {
@@ -3087,6 +3093,10 @@ export const zh: Messages = {
     },
     botNotice: {
       learned: '记下了学到的内容：',
+      notify: {
+        title: '需要你处理',
+        notSent: '只显示在这里：通知已关闭，或 Bot 请求得太频繁。',
+      },
       result: {
         completed: '已完成',
         error: '失败',

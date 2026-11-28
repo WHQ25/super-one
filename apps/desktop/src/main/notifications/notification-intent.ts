@@ -113,6 +113,7 @@ const BODY_KEY: Record<NotificationKind, string> = {
   question: 'notifications.waitingInput',
   completed: 'notifications.completed',
   stalled: 'notifications.stalled',
+  agent: 'notifications.waitingApproval',
 }
 
 /**

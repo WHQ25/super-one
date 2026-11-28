@@ -45,6 +45,16 @@ export interface HostConfirmOpenOptions {
   abortError?: () => Error
 }
 
+/**
+ * Emitters whose prompts never time out: a bot's sessions wait for the user
+ * however long it takes (docs/features/bots.md §Approvals). Set once by main.
+ */
+let waitsForever: (emitter: HostConfirmEmitter) => boolean = () => false
+
+export function setHostConfirmWaitsForever(predicate: (emitter: HostConfirmEmitter) => boolean): void {
+  waitsForever = predicate
+}
+
 export class HostConfirmRegistry<T> {
   private readonly pending = new Map<string, PendingEntry<T>>()
 
@@ -65,7 +75,7 @@ export class HostConfirmRegistry<T> {
 
     const requestId = `${this.options.idPrefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
     return new Promise<T>((resolve, reject) => {
-      const { timeoutMs } = this.options
+      const timeoutMs = waitsForever(emitter) ? undefined : this.options.timeoutMs
       const timeoutError = options.timeoutError ?? this.options.timeoutError ?? (() => new Error('Request timed out'))
       const timer = timeoutMs === undefined ? undefined : setTimeout(() => this.fail(requestId, timeoutError(requestId)), timeoutMs)
 

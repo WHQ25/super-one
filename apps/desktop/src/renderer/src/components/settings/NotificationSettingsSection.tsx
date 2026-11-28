@@ -5,7 +5,7 @@ import { ChevronDown } from 'lucide-react'
 import { cn } from '@superone/ui/lib/utils'
 import { Switch } from '@superone/ui/components/ui/switch'
 import { SettingsRow, SettingsSection, settingsRowClassName } from './SettingsSection'
-import { NOTIFICATION_KINDS, type NotificationSettings } from '@superone/shared/notifications'
+import { NOTIFICATION_CHANNEL_IDS, NOTIFICATION_KINDS, type NotificationSettings } from '@superone/shared/notifications'
 
 /**
  * Notification preferences: one master switch, with the per-kind opt-out folded
@@ -34,7 +34,7 @@ export function NotificationSettingsSection() {
     }
   }, [])
 
-  async function save(patch: { enabled?: boolean; kinds?: Partial<NotificationSettings['kinds']> }) {
+  async function save(patch: { enabled?: boolean; kinds?: Partial<NotificationSettings['kinds']>; channels?: NotificationSettings['channels'] }) {
     const result = await window.app.saveAppSettings({ notifications: patch })
     setSettings(result.notifications)
   }
@@ -107,6 +107,18 @@ export function NotificationSettingsSection() {
                       />
                     </div>
                   ))}
+                  <p className="pt-1 text-xs font-medium text-muted-foreground">{t('settings.general.notifications.channels.label')}</p>
+                  {NOTIFICATION_CHANNEL_IDS.map((channel) => (
+                    <div key={channel} className="flex items-center justify-between gap-4">
+                      <p className="min-w-0 text-sm">{t(`settings.general.notifications.channels.${channel}`)}</p>
+                      <Switch
+                        aria-label={t(`settings.general.notifications.channels.${channel}`)}
+                        checked={settings?.channels?.[channel] !== false}
+                        onCheckedChange={(next) => void save({ channels: { [channel]: next } })}
+                      />
+                    </div>
+                  ))}
+                  <p className="text-xs text-muted-foreground">{t('settings.general.notifications.channels.hint')}</p>
                 </div>
               </motion.div>
             )}

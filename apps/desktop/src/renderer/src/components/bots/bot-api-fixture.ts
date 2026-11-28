@@ -7,6 +7,8 @@ export interface BotRoutinesFixture {
   tools?: import('@superone/shared/bot-management').BotToolsView
   rooms?: import('@superone/shared/bot-rooms').RoomSummary[]
   roomMessages?: Record<string, import('@superone/shared/bot-rooms').RoomMessage[]>
+  /** What `importPreview` reads from the picked archive. */
+  importSpec?: import('@superone/shared/bot').BotSpec
 }
 
 export interface BotFilesFixture extends BotRoutinesFixture {
@@ -90,5 +92,14 @@ export function botApiFixture(initial: BotSummary[], files: BotFilesFixture = {}
     stopRoom: async () => {},
     markRoomRead: async (roomId) => { rooms = rooms.map((room) => room.id === roomId ? { ...room, unread: 0 } : room) },
     onRoomsChanged: (listener) => { roomListeners.add(listener); return () => { roomListeners.delete(listener) } },
+    exportBot: async (botId) => `/Users/me/Downloads/${botId}.superone-bot.tar.gz`,
+    importPreview: async () => (files.importSpec ? { token: 'import-1', spec: files.importSpec } : null),
+    importBot: async ({ spec }) => {
+      const bot = { ...bots[0]!, id: `bot-${bots.length + 1}`, name: spec.name, description: spec.description, spec, isMain: false }
+      bots = [...bots, bot]
+      changed()
+      return bot
+    },
+    importCancel: async () => {},
   }
 }

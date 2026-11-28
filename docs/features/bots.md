@@ -201,9 +201,17 @@ own sessions. The sidebar lists rooms with unread counts, the room view draws
 the log (`chat-view` `RoomLog`) with `@` mentions, who is replying and stop,
 and the Bots page creates and edits rooms.
 
+## Moving a bot
+
+`BOT_HOME` is the bot. **Export** on the Bots page saves it as a gzipped tar
+without its checkouts (`packages/runtime/src/fs/bot-archive.ts`). **Import**
+reads `bot.json` from an archive and shows the definition in a confirm dialog
+that asks where each repository lives on this machine; confirming creates a new
+bot (a taken name gets a suffix) and copies the soul, memory, skills and tools
+into its home. `USER.md` stays with each machine.
+
 ## Not built yet
 
-There is no phone Bots group or push channel yet, a bot's computer is always
-this machine (`computer.kind` other than `host` is refused for work sessions),
-and a bot cannot yet be moved to another machine by its folder, though
-`bot.json` mirrors its definition for that.
+There is no phone Bots group or push channel yet, and a bot's computer is
+always this machine (`computer.kind` other than `host` is refused for work
+sessions).

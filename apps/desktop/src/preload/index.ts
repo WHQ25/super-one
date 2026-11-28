@@ -1729,6 +1729,10 @@ const appAPI = {
     postRoomMessage: (roomId, text) => ipcRenderer.invoke(BOT_CHANNELS.postRoomMessage, roomId, text),
     stopRoom: (roomId) => ipcRenderer.invoke(BOT_CHANNELS.stopRoom, roomId),
     markRoomRead: (roomId) => ipcRenderer.invoke(BOT_CHANNELS.markRoomRead, roomId),
+    exportBot: (botId) => ipcRenderer.invoke(BOT_CHANNELS.exportBot, botId),
+    importPreview: () => ipcRenderer.invoke(BOT_CHANNELS.importPreview),
+    importBot: (input) => ipcRenderer.invoke(BOT_CHANNELS.importBot, input),
+    importCancel: (token) => ipcRenderer.invoke(BOT_CHANNELS.importCancel, token),
     onRoomsChanged: (listener) => {
       const handler = (_event: unknown, roomId: string) => listener(roomId)
       ipcRenderer.on(BOT_CHANNELS.roomsChanged, handler)

@@ -69,6 +69,10 @@ export const mockBots = {
   postRoomMessage: vi.fn(),
   stopRoom: vi.fn(),
   markRoomRead: vi.fn(),
+  exportBot: vi.fn(),
+  importPreview: vi.fn(),
+  importBot: vi.fn(),
+  importCancel: vi.fn(),
   setRoutineEnabled: vi.fn(),
   onChanged: vi.fn(() => () => {}),
 }

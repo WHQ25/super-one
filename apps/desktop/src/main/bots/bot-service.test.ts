@@ -126,4 +126,18 @@ describe('BotService', () => {
     expect(notified).toHaveBeenCalled()
     await expect(bots.delete(main.id)).rejects.toThrow('main bot')
   })
+
+  it('imports a moved bot with its files, under a free name', async () => {
+    const bots = service()
+    const original = bots.create({ spec, soul: 'From the old machine.' })
+    const { mkdirSync, writeFileSync } = await import('node:fs')
+    mkdirSync(join(original.homePath!, 'memory'), { recursive: true })
+    writeFileSync(join(original.homePath!, 'memory', 'deploy.md'), 'x')
+    const imported = bots.importBot(spec, original.homePath!)
+    expect(imported.name).toBe('CI (2)')
+    expect(imported.id).not.toBe(original.id)
+    expect(readFileSync(join(imported.homePath!, 'SOUL.md'), 'utf8')).toBe('From the old machine.\n')
+    expect(readFileSync(join(imported.homePath!, 'memory', 'deploy.md'), 'utf8')).toBe('x')
+    expect(JSON.parse(readFileSync(join(imported.homePath!, 'bot.json'), 'utf8')).name).toBe('CI (2)')
+  })
 })

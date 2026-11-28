@@ -1036,6 +1036,17 @@ export type Messages = {
         deleteTitle: string
         deleteHint: string
       }
+      import: {
+        open: string
+        title: string
+        hint: string
+        invalid: string
+        repositories: string
+        confirm: string
+        done: string
+      }
+      export: string
+      exported: string
       learning: string
       reviewLabel: string
       reviewDescription: string
@@ -6853,6 +6864,17 @@ export const en: Messages = {
         deleteTitle: 'Delete {{name}}?',
         deleteHint: 'Its log and the bots\' seats in it are removed. The bots stay.',
       },
+      import: {
+        open: 'Import',
+        title: 'Import Bot',
+        hint: 'This bot comes from its folder: its soul, memory and tools come with it. Point each repository at its checkout on this machine.',
+        invalid: 'This archive cannot be imported: {{error}}',
+        repositories: 'Repositories on this machine',
+        confirm: 'Import',
+        done: '{{name}} imported',
+      },
+      export: 'Export',
+      exported: 'Saved to {{file}}',
       learning: 'Self-Learning',
       reviewLabel: 'Review After Work',
       reviewDescription: 'After every ten turns, before a new Home Thread and after background runs, the bot reviews what happened and saves what will help next time as notes.',

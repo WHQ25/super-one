@@ -20,6 +20,8 @@ import { BotFilesPanel } from './bots/BotFilesPanel'
 import { BotRoutinesPanel } from './bots/BotRoutinesPanel'
 import { BotToolsPanel } from './bots/BotToolsPanel'
 import { BotRoomsPanel } from './rooms/BotRoomsPanel'
+import { BotImportDialog } from './bots/BotImportDialog'
+import type { BotImportPreview } from '@superone/shared/bot-management'
 
 const P = 'settings.bots'
 const message = (error: unknown) => error instanceof Error ? error.message : String(error)
@@ -62,6 +64,7 @@ export function BotsPage({ api = window.app.bots, onOpenHome, onOpenRoom }: Bots
   const [busy, setBusy] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [editing, setEditing] = useState<{ name: string; description: string; emoji: string } | null>(null)
+  const [importing, setImporting] = useState<BotImportPreview | null>(null)
   const revision = useRef(0)
 
   const load = useCallback(async (quiet = false) => {
@@ -131,6 +134,7 @@ export function BotsPage({ api = window.app.bots, onOpenHome, onOpenRoom }: Bots
           <IconButton tooltip={t('common.refresh')} aria-label={t('common.refresh')} onClick={() => void load()} disabled={loading || busy}>
             <RefreshCw className="size-4" />
           </IconButton>
+          <Button size="sm" variant="outline" disabled={busy || loading} onClick={() => void run(async () => { const preview = await api.importPreview(); if (preview) setImporting(preview) })}>{t(`${P}.import.open`)}</Button>
           {main && <Button size="sm" disabled={busy} onClick={() => void open(main)}><MessageSquare className="size-4" />{t(`${P}.askMain`, { name: main.name })}</Button>}
         </>}
       >
@@ -171,6 +175,7 @@ export function BotsPage({ api = window.app.bots, onOpenHome, onOpenRoom }: Bots
                   <Button size="sm" variant="outline" disabled={busy} onClick={() => void run(() => api.setPaused(bot.id, bot.state !== 'paused'))}>
                     {bot.state === 'paused' ? <><Play className="size-4" />{t(`${P}.resume`)}</> : <><Pause className="size-4" />{t(`${P}.pause`)}</>}
                   </Button>
+                  <Button size="sm" variant="outline" disabled={busy} onClick={() => void run(async () => { const file = await api.exportBot(bot.id); if (file) toast.success(t(`${P}.exported`, { file })) })}>{t(`${P}.export`)}</Button>
                   {!bot.isMain && <Button size="sm" variant="outline" disabled={busy} onClick={() => setDeleting(true)}>{t('common.delete')}</Button>}
                 </div>
               </div>
@@ -214,6 +219,22 @@ export function BotsPage({ api = window.app.bots, onOpenHome, onOpenRoom }: Bots
           </SettingsSection>
         )}
       </SettingsPage>
+      {importing && (
+        <BotImportDialog
+          preview={importing}
+          onCancel={() => { void api.importCancel(importing.token); setImporting(null) }}
+          onImport={async (spec) => {
+            try {
+              const created = await api.importBot({ token: importing.token, spec })
+              setImporting(null)
+              setSelected(created.id)
+              toast.success(t(`${P}.import.done`, { name: created.name }))
+            } catch (err) {
+              toast.error(message(err))
+            }
+          }}
+        />
+      )}
       <Dialog open={!!editing} onOpenChange={(value) => { if (!value && !busy) setEditing(null) }}>
         <DialogContent showCloseButton={!busy}>
           <DialogHeader><DialogTitle>{t(`${P}.editTitle`)}</DialogTitle><DialogDescription>{t(`${P}.editHint`)}</DialogDescription></DialogHeader>

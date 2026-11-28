@@ -24,6 +24,10 @@ export const BOT_CHANNELS = {
   postRoomMessage: 'bots:post-room-message',
   stopRoom: 'bots:stop-room',
   markRoomRead: 'bots:mark-room-read',
+  exportBot: 'bots:export',
+  importPreview: 'bots:import-preview',
+  importBot: 'bots:import',
+  importCancel: 'bots:import-cancel',
   /** main → renderer: a room's log or state changed (payload: roomId). */
   roomsChanged: 'bots:rooms-changed',
   setRoutineEnabled: 'bots:set-routine-enabled',
@@ -110,4 +114,18 @@ export interface BotManagementAPI {
   stopRoom(roomId: string): Promise<void>
   markRoomRead(roomId: string): Promise<void>
   onRoomsChanged(listener: (roomId: string) => void): () => void
+  /** Save the bot's home, without its checkouts, as an archive the user picks a place for. Null when cancelled. */
+  exportBot(botId: string): Promise<string | null>
+  /** Pick an archive and read its definition; null when cancelled. Nothing is created yet. */
+  importPreview(): Promise<BotImportPreview | null>
+  /** Create the bot the user confirmed, with each repository pointed at its path on this machine. */
+  importBot(input: { token: string; spec: BotSpec }): Promise<BotSummary>
+  importCancel(token: string): Promise<void>
+}
+
+export interface BotImportPreview {
+  token: string
+  /** The archive's definition when it parses; otherwise `error` says why. */
+  spec?: BotSpec
+  error?: string
 }

@@ -39,9 +39,12 @@ the steps below:
   records Claude as `any-cwd`, dsh as `none`, the rest as `home-only` until S4.
 - Phase 9: `ROOM_TURN_CEILING` is six bot turns between two user messages.
 
+Phase 12 (moving a bot) is built too: export and import on the Bots page, the
+import dialog being the confirm card.
+
 Still open: S1–S5 (S2 needs macOS and S5 needs `sbx`, neither available on
 the machine this was built on; the awake clock ships the S2 check unverified),
-and phases 10–14. When those land, fold what stays true into `bots.md` and
+and phases 10, 11, 13 and 14. When those land, fold what stays true into `bots.md` and
 delete this plan and the proposal.
 
 ## Phase 0 — Spikes

@@ -1,4 +1,5 @@
 import type { IpcMain } from 'electron'
+import { randomUUID } from 'node:crypto'
 import { BOT_CHANNELS } from '@superone/shared/bot-management'
 import { parseBotSpec } from '@superone/shared/bot'
 import type { BotFileRef } from '@superone/shared/bot-management'
@@ -19,6 +20,7 @@ function service(): BotService {
 /** Registered through windowControlIpc: authenticated desktop UI only. */
 export function registerBotIpc(ipc: Pick<IpcMain, 'handle'>): void {
   registerRoomIpc(ipc)
+  registerMoveIpc(ipc)
   ipc.handle(BOT_CHANNELS.list, () => {
     const bots = getBotService()
     return bots?.isEnabled() ? bots.list() : []
@@ -128,6 +130,52 @@ function registerRoomIpc(ipc: Pick<IpcMain, 'handle'>): void {
   ipc.handle(BOT_CHANNELS.markRoomRead, (_event, roomId: string) => {
     const floor = roomFloor()
     if (markRoomRead(roomId)) floor.notify(roomId)
+  })
+}
+
+const pendingImports = new Map<string, string>()
+
+function registerMoveIpc(ipc: Pick<IpcMain, 'handle'>): void {
+  ipc.handle(BOT_CHANNELS.exportBot, async (_event, botId: string) => {
+    const bots = service()
+    const bot = bots.get(botId)
+    if (!bot) throw new Error(`Bot not found: ${botId}`)
+    const { dialog } = await import('electron')
+    const picked = await dialog.showSaveDialog({ defaultPath: `${bot.slug}.superone-bot.tar.gz`, filters: [{ name: 'SuperOne bot', extensions: ['gz'] }] })
+    if (picked.canceled || !picked.filePath) return null
+    const { exportBotHome } = await import('@superone/runtime/fs/bot-archive')
+    await exportBotHome(bot.homePath, picked.filePath)
+    return picked.filePath
+  })
+  ipc.handle(BOT_CHANNELS.importPreview, async () => {
+    service()
+    const { dialog } = await import('electron')
+    const picked = await dialog.showOpenDialog({ properties: ['openFile'], filters: [{ name: 'SuperOne bot', extensions: ['gz', 'tgz'] }] })
+    const file = picked.filePaths[0]
+    if (picked.canceled || !file) return null
+    const { extractBotArchive } = await import('@superone/runtime/fs/bot-archive')
+    const extracted = await extractBotArchive(file)
+    const token = randomUUID()
+    pendingImports.set(token, extracted.dir)
+    const parsed = parseBotSpec(extracted.definition)
+    return parsed.ok ? { token, spec: parsed.value } : { token, error: parsed.error }
+  })
+  ipc.handle(BOT_CHANNELS.importBot, async (_event, input: { token: string; spec: unknown }) => {
+    const bots = service()
+    const dir = pendingImports.get(input?.token)
+    if (!dir) throw new Error('This import was cancelled or already done. Pick the archive again.')
+    const parsed = parseBotSpec(input.spec)
+    if (!parsed.ok) throw new Error(parsed.error)
+    const row = bots.importBot(parsed.value, dir)
+    pendingImports.delete(input.token)
+    const { discardBotArchive } = await import('@superone/runtime/fs/bot-archive')
+    discardBotArchive(dir)
+    return bots.get(row.id)
+  })
+  ipc.handle(BOT_CHANNELS.importCancel, async (_event, token: string) => {
+    const dir = pendingImports.get(token)
+    pendingImports.delete(token)
+    if (dir) (await import('@superone/runtime/fs/bot-archive')).discardBotArchive(dir)
   })
 }
 

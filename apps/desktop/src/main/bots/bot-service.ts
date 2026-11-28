@@ -17,6 +17,7 @@ import {
 import type { HarnessId } from '@superone/shared/agent-types'
 import { baseSessionProviderId } from '@superone/shared/session-provider-definitions'
 import { botHomePath, createBotHome, trashBotHome, writeBotJson } from '@superone/runtime/fs/bot-home'
+import { installBotArchive } from '@superone/runtime/fs/bot-archive'
 import {
   botForSession,
   botIdForProjectPath,
@@ -209,6 +210,21 @@ export class BotService {
     const rotatedHome = harnessChanged ? this.rotateHome(id) : undefined
     notifyBotList()
     return { row, ...(rotatedHome ? { rotatedHome } : {}) }
+  }
+
+  /**
+   * A bot moved from another machine: a new bot from the definition the user
+   * confirmed, with the archive's soul, memory and tools copied into its home.
+   * A name already taken gets a suffix.
+   */
+  importBot(spec: BotSpec, unpackedHome: string): BotRow {
+    const taken = new Set(listBotRows().map((row) => row.name.toLowerCase()))
+    let name = spec.name
+    for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${spec.name} (${n})`
+    const row = this.create({ spec: { ...spec, name } })
+    installBotArchive(unpackedHome, row.homePath!)
+    notifyBotList()
+    return row
   }
 
   /** Never the main bot. Live sessions are closed, the home goes to the trash. */

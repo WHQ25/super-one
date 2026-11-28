@@ -58,3 +58,12 @@ export function useLoopbackTargetOptions(): LoopbackTargetOption[] {
   }, [])
   return options
 }
+
+/** Whether the loopback target icon should be shown in the address bar for this tab/URL. */
+export function shouldShowLoopbackTarget(
+  current: string | null,
+  options: readonly LoopbackTargetOption[],
+  url: string,
+): boolean {
+  return current != null || (options.length > 0 && isLoopbackUrl(url))
+}

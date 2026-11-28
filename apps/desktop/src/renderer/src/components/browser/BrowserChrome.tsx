@@ -15,7 +15,6 @@ import { BrowserOmnibox } from './BrowserOmnibox'
 import { BrowserDownloadsButton } from './BrowserDownloadsButton'
 import { BrowserMoreMenu } from './BrowserMoreMenu'
 import { BrowserProfileIndicator } from './BrowserProfileIndicator'
-import { BrowserLoopbackTarget } from './BrowserLoopbackTarget'
 
 const annotateShortcut = window.app.platform === 'darwin' ? '⌘.' : 'Ctrl+.'
 
@@ -75,7 +74,6 @@ export function BrowserChrome({ browserId, onNavigate, onBack, onForward, onRelo
         <RotateCw className="size-3.5" />
       </IconButton>
       <BrowserOmnibox browserId={browserId} url={url} isHome={isHome} onNavigate={onNavigate} />
-      <BrowserLoopbackTarget browserId={browserId} url={url} />
       {annotating ? (
           <TooltipProvider delayDuration={300}>
             <Tooltip>

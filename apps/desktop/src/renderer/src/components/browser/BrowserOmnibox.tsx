@@ -9,7 +9,9 @@ import { returnFocusToActivityPanel } from '@/components/activity/activity-focus
 import { claimNewTabOmniboxFocus } from '@/components/activity/activity-panel-api'
 import { useOmniboxSuggestions, type OmniboxKind } from './browser-suggest'
 import { hostOf, isSecureScheme } from './browser-url'
+import { shouldShowLoopbackTarget, useLoopbackTargetOptions } from './browser-loopback-target'
 import { BrowserFavicon } from './BrowserFavicon'
+import { BrowserLoopbackTarget } from './BrowserLoopbackTarget'
 
 interface BrowserOmniboxProps {
   browserId: string
@@ -49,6 +51,9 @@ export function BrowserOmnibox({ browserId, url, isHome, onNavigate }: BrowserOm
     return host != null ? (s.insecureHosts[host] ?? null) : null
   })
   const insecure = insecureReason != null
+  const loopbackTarget = useBrowserStore((s) => s.tabs[browserId]?.loopbackConnectionId ?? null)
+  const loopbackOptions = useLoopbackTargetOptions()
+  const showLoopback = shouldShowLoopbackTarget(loopbackTarget, loopbackOptions, url)
 
   // A tab the user just opened blank lands the caret here, Chrome-style, so a URL
   // can be typed without reaching for the mouse. The queue is set when the panel is
@@ -117,34 +122,39 @@ export function BrowserOmnibox({ browserId, url, isHome, onNavigate }: BrowserOm
                 showDropdown
                   ? 'rounded-b-none border border-b-0 border-border bg-popover/70 backdrop-blur-md backdrop-saturate-150 dark:bg-popover/85'
                   : 'bg-transparent hover:bg-muted',
-                insecure && 'px-6',
+                showLoopback && insecure ? 'px-12' : (showLoopback || insecure) && 'px-7',
                 editing ? 'text-left' : 'text-center',
               )}
             />
           </form>
         </PopoverAnchor>
-        {insecureReason != null && (
-          <Popover>
-            <PopoverTrigger asChild>
-              <button
-                type="button"
-                aria-label={t('chat.browser.insecureTitle')}
-                className="pointer-events-auto absolute left-1 top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded text-destructive outline-none transition-colors hover:bg-destructive/10 focus-visible:ring-[3px] focus-visible:ring-destructive/40"
-              >
-                <TriangleAlert className="size-3.5 shrink-0" />
-              </button>
-            </PopoverTrigger>
-            <PopoverContent align="start" side="bottom" sideOffset={8} className="w-72 p-3">
-              <div className="flex flex-col gap-1.5">
-                <div className="flex items-center gap-1.5 text-destructive">
-                  <TriangleAlert className="size-4 shrink-0" />
-                  <span className="text-sm font-medium">{t('chat.browser.insecureTitle')}</span>
-                </div>
-                <p className="text-xs leading-relaxed text-muted-foreground">{t(certReasonKey(insecureReason))}</p>
-                <code className="font-mono text-[11px] text-muted-foreground">{insecureReason}</code>
-              </div>
-            </PopoverContent>
-          </Popover>
+        {(showLoopback || insecureReason != null) && (
+          <div className="pointer-events-none absolute left-1 top-1/2 flex -translate-y-1/2 items-center gap-0.5 [&>*]:pointer-events-auto">
+            {showLoopback && <BrowserLoopbackTarget browserId={browserId} url={url} />}
+            {insecureReason != null && (
+              <Popover>
+                <PopoverTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label={t('chat.browser.insecureTitle')}
+                    className="flex size-5 items-center justify-center rounded text-destructive outline-none transition-colors hover:bg-destructive/10 focus-visible:ring-[3px] focus-visible:ring-destructive/40"
+                  >
+                    <TriangleAlert className="size-3.5 shrink-0" />
+                  </button>
+                </PopoverTrigger>
+                <PopoverContent align="start" side="bottom" sideOffset={8} className="w-72 p-3">
+                  <div className="flex flex-col gap-1.5">
+                    <div className="flex items-center gap-1.5 text-destructive">
+                      <TriangleAlert className="size-4 shrink-0" />
+                      <span className="text-sm font-medium">{t('chat.browser.insecureTitle')}</span>
+                    </div>
+                    <p className="text-xs leading-relaxed text-muted-foreground">{t(certReasonKey(insecureReason))}</p>
+                    <code className="font-mono text-[11px] text-muted-foreground">{insecureReason}</code>
+                  </div>
+                </PopoverContent>
+              </Popover>
+            )}
+          </div>
         )}
       </div>
       <PopoverContent

@@ -28,16 +28,15 @@ const node = (connectionId: string, label: string, state = 'connected'): Environ
   capabilities: { loopbackTunnelV1: true },
 } as unknown as EnvironmentListItem)
 
-async function renderChip(url: string) {
+async function renderIcon(url: string) {
   const view = render(<BrowserLoopbackTarget browserId="tab-1" url={url} />)
   // The option list settles after the first read.
   await act(async () => {})
   return view
 }
 
-/** Radix opens the menu from the keyboard without pointer capture, which jsdom lacks. */
-function openMenu() {
-  fireEvent.keyDown(screen.getByRole('button'), { key: 'Enter' })
+function triggerButton() {
+  return screen.getByRole('button', { name: /chat\.browser\.loopbackTarget/ })
 }
 
 describe('BrowserLoopbackTarget', () => {
@@ -50,41 +49,42 @@ describe('BrowserLoopbackTarget', () => {
   afterEach(cleanup)
 
   it('stays out of the address bar for a page that is not on localhost', async () => {
-    const { container } = await renderChip('https://example.com/')
+    const { container } = await renderIcon('https://example.com/')
     expect(container.firstChild).toBeNull()
   })
 
   it('stays out of the address bar when no node offers the tunnel', async () => {
     environments.items = []
-    const { container } = await renderChip('http://localhost:3000/')
+    const { container } = await renderIcon('http://localhost:3000/')
     expect(container.firstChild).toBeNull()
   })
 
-  it('shows this computer for a local loopback page and moves the tab to a node on select', async () => {
-    await renderChip('http://localhost:3000/')
-    expect(screen.getByRole('button').textContent).toContain('chat.browser.loopbackThisComputer')
+  it('shows this computer icon for a local loopback page and moves the tab to a node on select', async () => {
+    await renderIcon('http://localhost:3000/')
+    expect(triggerButton().getAttribute('aria-label')).toContain('chat.browser.loopbackThisComputer')
 
-    openMenu()
+    fireEvent.click(triggerButton())
+    expect(screen.getByText('chat.browser.loopbackHint')).toBeTruthy()
     expect(screen.getByText('Studio Mac').parentElement?.textContent).toContain('chat.browser.loopbackOffline')
-    fireEvent.click(screen.getByText('gcp-dev'))
+    fireEvent.click(screen.getByRole('button', { name: /gcp-dev/ }))
 
     expect(useBrowserStore.getState().tabs['tab-1']?.loopbackConnectionId).toBe('node-1')
-    expect(screen.getByRole('button').textContent).toContain('gcp-dev')
+    expect(triggerButton().getAttribute('aria-label')).toContain('gcp-dev')
   })
 
   it('keeps showing the node on a public page, and moves the tab back to this computer', async () => {
     useBrowserStore.getState().setLoopbackTarget('tab-1', 'node-1')
-    await renderChip('https://example.com/')
-    expect(screen.getByRole('button').textContent).toContain('gcp-dev')
+    await renderIcon('https://example.com/')
+    expect(triggerButton().getAttribute('aria-label')).toContain('gcp-dev')
 
-    openMenu()
-    fireEvent.click(screen.getByRole('menuitem', { name: /loopbackThisComputer/ }))
+    fireEvent.click(triggerButton())
+    fireEvent.click(screen.getByRole('button', { name: /loopbackThisComputer/ }))
     expect(useBrowserStore.getState().tabs['tab-1']?.loopbackConnectionId).toBeNull()
   })
 
   it('still shows a target that is no longer offered, so the tab can be moved', async () => {
     useBrowserStore.getState().setLoopbackTarget('tab-1', 'node-gone')
-    await renderChip('http://localhost:3000/')
-    expect(screen.getByRole('button').textContent).toContain('chat.browser.loopbackUnavailable')
+    await renderIcon('http://localhost:3000/')
+    expect(triggerButton().getAttribute('aria-label')).toContain('chat.browser.loopbackUnavailable')
   })
 })

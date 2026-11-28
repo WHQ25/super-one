@@ -52,6 +52,35 @@ export const GroupedFolders: Story = {
   },
 }
 
+const siteNote = { 'browser/github.com/login.md': note('Sign in with the passkey.') }
+const openSiteNote = async (canvasElement: HTMLElement) => {
+  const canvas = within(canvasElement)
+  await userEvent.click(await canvas.findByRole('button', { name: /browser\/github\.com\// }))
+  await userEvent.click(canvas.getByRole('button', { name: /login\.md/ }))
+  return canvas
+}
+
+/** A site note can be copied into the machine's store; a top-level or project note cannot. */
+export const CopySiteNoteToMachine: Story = {
+  args: { botId: 'bot-ci', api: botApiFixture([botFixture()], { notes: { ...siteNote, 'release-checklist.md': note('Steps to cut a release.') } }) },
+  play: async ({ canvasElement }) => {
+    const canvas = await openSiteNote(canvasElement)
+    const copy = await canvas.findByRole('button', { name: /Copy to This Machine/ })
+    await expect(copy).toBeEnabled()
+    await userEvent.click(copy)
+    await userEvent.click(canvas.getByRole('button', { name: /release-checklist\.md/ }))
+    await expect(canvas.queryByRole('button', { name: /Copy to This Machine/ })).toBeNull()
+  },
+}
+
+export const CopyToMachineFails: Story = {
+  args: { botId: 'bot-ci', api: botApiFixture([botFixture()], { notes: siteNote, copyError: 'The note needs a description in its frontmatter before it can be copied.' }) },
+  play: async ({ canvasElement }) => {
+    const canvas = await openSiteNote(canvasElement)
+    await userEvent.click(await canvas.findByRole('button', { name: /Copy to This Machine/ }))
+  },
+}
+
 export const NoteWithoutFrontmatter: Story = {
   args: {
     botId: 'bot-ci',

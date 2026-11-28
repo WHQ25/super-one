@@ -127,6 +127,27 @@ describe('BotReviewer', () => {
     expect(marks.map(([, review]) => review)).toEqual([true, false])
   })
 
+  it('saves memory once when the context is nearly full, and again after a compaction', async () => {
+    const { reviewer, fork, setMessages } = harness()
+    setMessages([user('1')])
+    const idle = { type: 'status_change', status: 'idle' } as AgentEvent
+    const usage = (contextTokens: number) => ({ type: 'message_usage', messageId: 'm', inputTokens: 0, outputTokens: 0, contextTokens, contextWindow: 1000 }) as AgentEvent
+    reviewer.observe('home', usage(500))
+    reviewer.observe('home', idle)
+    expect(startSideChat).not.toHaveBeenCalled()
+    reviewer.observe('home', usage(850))
+    reviewer.observe('home', idle)
+    await vi.waitFor(() => expect(closeSideChat).toHaveBeenCalledTimes(1))
+    expect((fork.send.mock.calls[0] as unknown as [{ content: string }])[0].content).toContain('nearly full')
+    reviewer.observe('home', usage(900))
+    reviewer.observe('home', idle)
+    expect(startSideChat).toHaveBeenCalledTimes(1)
+    reviewer.observe('home', { type: 'compact_boundary' } as AgentEvent)
+    reviewer.observe('home', usage(820))
+    reviewer.observe('home', idle)
+    await vi.waitFor(() => expect(closeSideChat).toHaveBeenCalledTimes(2))
+  })
+
   it('never reviews a busy thread, a bot with reviews off, or twice at once', async () => {
     expect(await harness({ streaming: true }).reviewer.review(bot, 'home', 'turns')).toBeNull()
     expect(await harness({ reviewEnabled: false }).reviewer.review(bot, 'home', 'turns')).toBeNull()

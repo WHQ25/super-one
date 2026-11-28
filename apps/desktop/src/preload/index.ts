@@ -1718,6 +1718,7 @@ const appAPI = {
     files: (botId) => ipcRenderer.invoke(BOT_CHANNELS.files, botId),
     readFile: (botId, file) => ipcRenderer.invoke(BOT_CHANNELS.readFile, botId, file),
     writeFile: (botId, file, text) => ipcRenderer.invoke(BOT_CHANNELS.writeFile, botId, file, text),
+    copyNoteToMachine: (botId, path) => ipcRenderer.invoke(BOT_CHANNELS.copyNoteToMachine, botId, path),
     routines: (botId) => ipcRenderer.invoke(BOT_CHANNELS.routines, botId),
     checkouts: (botId) => ipcRenderer.invoke(BOT_CHANNELS.checkouts, botId),
     tools: (botId) => ipcRenderer.invoke(BOT_CHANNELS.tools, botId),

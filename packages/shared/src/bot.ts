@@ -508,10 +508,12 @@ export function botDigestBlock(digests: ReadonlyArray<{ status: string; summary:
  * turn of an ephemeral fork of the thread, so the fork has the full context
  * and nothing it says reaches the thread.
  */
-export function botReviewPrompt(input: { memoryPath: string; userPath: string; reason: 'turns' | 'rotation' | 'run' }): string {
+export function botReviewPrompt(input: { memoryPath: string; userPath: string; reason: 'turns' | 'rotation' | 'run' | 'compaction' }): string {
   const when = input.reason === 'rotation'
     ? 'The user is about to start a new Home Thread; this conversation will no longer be in your context.'
-    : input.reason === 'run'
+    : input.reason === 'compaction'
+      ? 'Your context is nearly full and will soon be summarized; details not saved now will be lost.'
+      : input.reason === 'run'
       ? 'A background run just ended.'
       : 'Several turns have passed since your last review.'
   return [

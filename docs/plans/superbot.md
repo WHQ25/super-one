@@ -45,9 +45,14 @@ built over desktop extension methods (`bots.list`, `bots.openHome`) rather than
 the shared `rpc-dispatch.ts` family, since only the desktop has bots; the
 relay push channel is not.
 
+Of phase 14, the review before compaction (at 80% of the context window, since
+no harness announces an automatic compaction ahead of time) and copying a
+bot's site or app note into the machine store are built; more `notify_user`
+channels are not.
+
 Still open: S1–S5 (S2 needs macOS and S5 needs `sbx`, neither available on
 the machine this was built on; the awake clock ships the S2 check unverified),
-the phone push channel of phase 10, and phases 11, 13 and 14. When those land, fold what stays true into `bots.md` and
+the phone push channel of phase 10, phases 11 and 13, and the channels of phase 14. When those land, fold what stays true into `bots.md` and
 delete this plan and the proposal.
 
 ## Phase 0 — Spikes

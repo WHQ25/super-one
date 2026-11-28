@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronRight, FileText, Loader2, Save } from 'lucide-react'
+import { ChevronRight, Copy, FileText, Loader2, Save } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@superone/ui/components/ui/button'
 import { Badge } from '@superone/ui/components/ui/badge'
 import { Alert, AlertDescription } from '@superone/ui/components/ui/alert'
 import { cn } from '@superone/ui/lib/utils'
-import type { BotFileRef, BotFilesView, BotManagementAPI, BotMemoryNoteView } from '@superone/shared/bot-management'
+import { botNoteMachineTarget, type BotFileRef, type BotFilesView, type BotManagementAPI, type BotMemoryNoteView } from '@superone/shared/bot-management'
 
 const P = 'settings.bots.files'
 const message = (error: unknown) => error instanceof Error ? error.message : String(error)
@@ -50,6 +50,7 @@ export function BotFilesPanel({ botId, api }: { botId: string; api: BotManagemen
   const [saved, setSaved] = useState('')
   const [loadingFile, setLoadingFile] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [copying, setCopying] = useState(false)
   const [open, setOpen] = useState<Set<string>>(new Set())
 
   const reload = useCallback(async () => {
@@ -87,12 +88,25 @@ export function BotFilesPanel({ botId, api }: { botId: string; api: BotManagemen
     }
   }
 
+  const copyToMachine = async (notePath: string) => {
+    setCopying(true)
+    try {
+      await api.copyNoteToMachine(botId, notePath)
+      toast.success(t(`${P}.copiedToMachine`))
+    } catch (err) {
+      toast.error(message(err))
+    } finally {
+      setCopying(false)
+    }
+  }
+
   const select = (file: BotFileRef) => {
     if (text !== saved && !window.confirm(t(`${P}.discard`))) return
     setSelected(file)
   }
   const key = refKey(selected)
   const path = selected.kind === 'soul' ? files?.soulPath : selected.kind === 'user' ? files?.userPath : selected.path
+  const copyable = selected.kind === 'note' && botNoteMachineTarget(selected.path) !== null
 
   if (error && !files) {
     return <Alert variant="destructive"><AlertDescription>{error}<Button variant="link" onClick={() => void reload()}>{t('common.retry')}</Button></AlertDescription></Alert>
@@ -159,9 +173,22 @@ export function BotFilesPanel({ botId, api }: { botId: string; api: BotManagemen
       <div className="flex min-w-0 flex-col gap-2">
         <div className="flex min-w-0 items-center justify-between gap-2">
           <p className="min-w-0 truncate font-mono text-[11px] text-muted-foreground" title={path}>{path}</p>
-          <Button size="sm" variant="outline" disabled={saving || loadingFile || text === saved} onClick={() => void save()}>
-            {saving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}{t('common.save')}
-          </Button>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {copyable && (
+              <Button
+                size="sm"
+                variant="ghost"
+                title={t(`${P}.copyToMachineHint`)}
+                disabled={copying || loadingFile || text !== saved}
+                onClick={() => void copyToMachine((selected as { path: string }).path)}
+              >
+                {copying ? <Loader2 className="size-4 animate-spin" /> : <Copy className="size-4" />}{t(`${P}.copyToMachine`)}
+              </Button>
+            )}
+            <Button size="sm" variant="outline" disabled={saving || loadingFile || text === saved} onClick={() => void save()}>
+              {saving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}{t('common.save')}
+            </Button>
+          </div>
         </div>
         <textarea
           aria-label={path}

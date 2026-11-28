@@ -8,7 +8,7 @@ import { getRoomFloor } from './bot-rooms'
 import { createRoomRow, listRoomMessages, markRoomRead, updateRoomRow } from '../db-bot-rooms'
 import { getBotRow } from '../db-bots'
 import { ROOM_MEMBERS_MAX, ROOM_NAME_MAX } from '@superone/shared/bot-rooms'
-import { botFilePath, botFilesView, readBotFile, writeBotFile } from './bot-files'
+import { botFilePath, botFilesView, copyBotNoteToMachine, readBotFile, writeBotFile } from './bot-files'
 
 function service(): BotService {
   const bots = getBotService()
@@ -85,6 +85,11 @@ export function registerBotIpc(ipc: Pick<IpcMain, 'handle'>): void {
     const bots = service()
     if (typeof text !== 'string') throw new Error('text must be a string')
     writeBotFile(botFilePath(bots.homePath(botId), bots.superoneHome(), file), text)
+  })
+  ipc.handle(BOT_CHANNELS.copyNoteToMachine, (_event, botId: string, path: string) => {
+    const bots = service()
+    if (typeof path !== 'string') throw new Error('path must be a string')
+    return copyBotNoteToMachine(bots.homePath(botId), bots.superoneHome(), path)
   })
 }
 

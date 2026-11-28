@@ -87,13 +87,18 @@ layout keeps notes at `browser/<domain>`, `computer/<platform>/<app>` and
 `device/<platform>/<app>`, under `projects/<repository>/` when the cwd is a bot
 checkout; `BOT_HOME` itself is not a project. The repository key is the
 normalized remote (`botRepositoryKey`), so it still matches after a move. A
-read that finds nothing borrows the machine's store, read-only.
+read that finds nothing borrows the machine's store, read-only. The Bots page
+copies a bot's site or app note (not one under `projects/`, whose key the
+machine store does not know) into the machine's store as global experience
+(`copyBotNoteToMachine`), replacing a machine note of the same topic.
 
 ## Self-learning
 
 `bots/bot-review.ts` reviews a bot's work after every ten user turns in a Home
-Thread once it is idle, before a rotation, and after a background run that used
-tools. The review is an ephemeral fork made the way a side chat is
+Thread once it is idle, before a rotation, after a background run that used
+tools, and once before each compaction: when a turn's usage puts the Home
+Thread past 80% of its context window (`BOT_COMPACTION_RATIO`), the next idle
+moment saves memory before the harness summarizes the conversation. The review is an ephemeral fork made the way a side chat is
 (`startSideChat` with no instructions), with the same system prompt so the
 cache holds, run unattended and without bot-only tools; nothing it says reaches
 the thread. `botReviewPrompt` states the rules: save only what the work showed,

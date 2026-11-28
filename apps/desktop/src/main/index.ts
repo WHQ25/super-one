@@ -826,6 +826,11 @@ sessionEvents.subscribe({
   sources: ['session'],
   replay: false,
   deliver: ({ event, sessionId }) => {
+    // Context usage and compaction carry no project path; the reviewer checks the owner on idle.
+    if ((event.type === 'message_usage' || event.type === 'compact_boundary') && sessionId) {
+      botReviewer?.observe(sessionId, event)
+      return
+    }
     if (event.type !== 'status_change' && event.type !== 'permission_request' && event.type !== 'interaction_resolved') return
     if (!isUnderBotsRoot((event as { projectPath?: string }).projectPath)) return
     notifyBotList()

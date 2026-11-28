@@ -29,7 +29,10 @@ export const BOT_REVIEW_TURNS = 10
 /** A review that runs longer is stopped; it has the thread's context and only file tools to use. */
 export const BOT_REVIEW_TIMEOUT_MS = 15 * 60_000
 
-export type BotReviewReason = 'turns' | 'rotation' | 'run'
+/** Share of the context window past which an idle thread saves its memory before the harness compacts it. */
+export const BOT_COMPACTION_RATIO = 0.8
+
+export type BotReviewReason = 'turns' | 'rotation' | 'run' | 'compaction'
 
 export type ReviewSessions = Pick<SessionManager, 'getSession' | 'createSession' | 'disposeSession' | 'resumeSession' | 'onAny'>
 
@@ -128,16 +131,37 @@ export class BotReviewer {
   /** User turns counted at the last review (or when the thread was first seen), per Home Thread. */
   private readonly baseline = new Map<string, number>()
   private readonly running = new Set<string>()
+  /** Threads near a full context window, and those already reviewed for it since the last compaction. */
+  private readonly nearFull = new Set<string>()
+  private readonly savedForCompaction = new Set<string>()
 
   constructor(private readonly deps: BotReviewerDeps, private readonly options: { turns?: number; timeoutMs?: number } = {}) {}
 
-  /** Session events: an idle Home Thread with enough new user turns is reviewed. */
+  /**
+   * Session events: an idle Home Thread with enough new user turns is
+   * reviewed, and so is one near a full context window, once before each
+   * compaction, so what it learned is written down before it is summarized.
+   */
   observe(sessionId: string, event: AgentEvent): void {
+    if (event.type === 'compact_boundary') {
+      this.nearFull.delete(sessionId)
+      this.savedForCompaction.delete(sessionId)
+      return
+    }
+    if (event.type === 'message_usage') {
+      if (event.contextTokens && event.contextWindow && event.contextTokens / event.contextWindow >= BOT_COMPACTION_RATIO) this.nearFull.add(sessionId)
+      return
+    }
     if (event.type !== 'status_change' || event.status !== 'idle') return
     const owner = this.deps.bots.sessionBot(sessionId)
     if (!owner || owner.review || owner.role !== 'home') return
     const live = this.deps.sessions.getSession(sessionId)
     if (!live) return
+    if (this.nearFull.has(sessionId) && !this.savedForCompaction.has(sessionId)) {
+      this.savedForCompaction.add(sessionId)
+      void this.review(owner.bot, sessionId, 'compaction')
+      return
+    }
     const turns = userTurns(live.snapshot.messages)
     const base = this.baseline.get(sessionId)
     if (base === undefined) {

@@ -994,6 +994,9 @@ export type Messages = {
         discard: string
         placeholder: string
         userHint: string
+        copyToMachine: string
+        copyToMachineHint: string
+        copiedToMachine: string
       }
       filesTitle: string
       filesDescription: string
@@ -6822,6 +6825,9 @@ export const en: Messages = {
         discard: 'Discard unsaved changes?',
         placeholder: 'Empty file',
         userHint: 'Every bot reads this file on every turn. Keep it to short directives.',
+        copyToMachine: 'Copy to This Machine',
+        copyToMachineHint: 'Every session on this machine reads it as global experience; a machine note of the same topic is replaced.',
+        copiedToMachine: 'Copied to this machine\'s experience memory.',
       },
       filesTitle: 'Files',
       filesDescription: 'Plain Markdown in the bot\'s home. The bot edits them too.',

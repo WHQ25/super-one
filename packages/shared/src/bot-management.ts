@@ -13,6 +13,7 @@ export const BOT_CHANNELS = {
   files: 'bots:files',
   readFile: 'bots:read-file',
   writeFile: 'bots:write-file',
+  copyNoteToMachine: 'bots:copy-note-to-machine',
   routines: 'bots:routines',
   checkouts: 'bots:checkouts',
   tools: 'bots:tools',
@@ -39,6 +40,24 @@ export interface BotHomeThreadRef {
   botId: string
   sessionId: string
   projectPath: string
+}
+
+/**
+ * The machine-store target of a bot's experience note: `browser/<domain>/<topic>.md`
+ * or `computer|device/<platform>/<app>/<topic>.md` directly under `memory/`. A
+ * note under `projects/` is keyed by repository, which the machine store does
+ * not know, and stays with the bot; other notes have no machine equivalent.
+ */
+export function botNoteMachineTarget(path: string):
+  | { family: 'browser'; domain: string; topic: string }
+  | { family: 'computer' | 'device'; platform: string; appId: string; topic: string }
+  | null {
+  const parts = path.split('/')
+  const topic = parts.at(-1)?.replace(/\.md$/, '')
+  if (!topic || topic === 'index' || !parts.at(-1)!.endsWith('.md')) return null
+  if (parts[0] === 'browser' && parts.length === 3) return { family: 'browser', domain: parts[1]!, topic }
+  if ((parts[0] === 'computer' || parts[0] === 'device') && parts.length === 4) return { family: parts[0], platform: parts[1]!, appId: parts[2]!, topic }
+  return null
 }
 
 /** A file the Bots page reads or edits: the bot's soul, the shared user file, or one memory note. */
@@ -97,6 +116,8 @@ export interface BotManagementAPI {
   /** The file's text; '' when it does not exist yet. */
   readFile(botId: string, file: BotFileRef): Promise<string>
   writeFile(botId: string, file: BotFileRef, text: string): Promise<void>
+  /** Copy one of the bot's experience notes into this machine's store, where every session reads it. */
+  copyNoteToMachine(botId: string, path: string): Promise<{ created: boolean }>
   routines(botId: string): Promise<BotRoutineView[]>
   /** The bot's own checkouts under `BOT_HOME/projects`. */
   checkouts(botId: string): Promise<string[]>

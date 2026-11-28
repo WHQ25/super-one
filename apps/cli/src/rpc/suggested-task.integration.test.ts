@@ -15,6 +15,8 @@ vi.mock('../session/codex-model-catalog', () => ({ getNodeCodexModelCatalog: vi.
 
 vi.mock('../session/claude-model-catalog', () => ({ getNodeClaudeModelCatalog: vi.fn(async () => [{ id: 'opus', name: 'Opus', supportsFastMode: true }]) }))
 
+vi.mock('@superone/acp/model-catalog', () => ({ probeAcpModels: vi.fn(async () => []) }))
+
 const runtimes: NodeRuntime[] = [], dirs: string[] = [], clients: Client[] = []
 const worktrees: Array<{ root: string; path: string }> = []
 afterEach(async () => {

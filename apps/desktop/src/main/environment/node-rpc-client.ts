@@ -16,9 +16,15 @@ import {
 import { nodeWireCompression } from '@superone/runtime/server/wire-compression'
 import { RpcConnection, type RpcStreamHandlers } from '@superone/shared/environment/rpc-connection'
 import { WireDecoder, WireEncoder } from '@superone/shared/environment/wire'
+import { isTunnelFrame, TunnelMux, type TunnelStream, type TunnelStreamHandlers } from '@superone/shared/environment/loopback-tunnel'
 import type { DetailUpdate } from '@superone/shared/environment/detail'
 import type { TopicRef } from '@superone/shared/environment/topics'
 import { signWithDeviceKey } from './node-auth-client'
+
+/** A loopback tunnel frame as `decodeFrame` returns it: bytes, never a JSON message. */
+class ReceivedTunnelFrame {
+  constructor(readonly bytes: Uint8Array) {}
+}
 
 /** A socket's encrypted channel; wire framing starts once the generation handshake succeeds. */
 type ChannelState = {
@@ -185,6 +191,8 @@ export class NodeRpcClient extends EnvironmentRpcClient {
   private connectingWs: NodeSocket | null = null
   /** The promoted socket's protocol connection: its requests, streams and detail. */
   private conn: RpcConnection | null = null
+  /** Loopback tunnel streams of the promoted socket; they end with it. */
+  private tunnel: TunnelMux | null = null
   private closed = false
   private connectPromise: Promise<void> | null = null
   private connectGeneration = 0
@@ -420,10 +428,20 @@ export class NodeRpcClient extends EnvironmentRpcClient {
               onClientEvent: event => { for (const listener of this.clientEventListeners) listener(event) },
             })
             this.conn = conn
-            ws.on('message', (data) => {
+            const tunnel = new TunnelMux({
+              send: (frame) => {
+                // A dead socket ends every stream through `close` below.
+                try {
+                  const state = this.channels.get(ws)
+                  ws.send(state ? state.channel.sealBytes(frame) : frame)
+                } catch { /* ignore */ }
+              },
+            })
+            this.tunnel = tunnel
+            ws.on('message', (data, isBinary) => {
               let msg: unknown
               try {
-                msg = this.decodeFrame(ws, data)
+                msg = this.decodeFrame(ws, data, isBinary)
               } catch (err) {
                 // A frame that fails channel authentication means the stream is
                 // no longer trustworthy; a malformed plain frame is ignored.
@@ -432,7 +450,10 @@ export class NodeRpcClient extends EnvironmentRpcClient {
                 }
                 return
               }
-              if (msg !== undefined) this.onMessage(conn, msg)
+              if (msg instanceof ReceivedTunnelFrame) {
+                this.noteDelivery()
+                tunnel.receive(msg.bytes)
+              } else if (msg !== undefined) this.onMessage(conn, msg)
             })
             ws.on('close', () => {
               // Intentional drop/close remove listeners first — only unexpected
@@ -444,6 +465,8 @@ export class NodeRpcClient extends EnvironmentRpcClient {
                 this.conn = null
                 this.stopHeartbeat()
               }
+              tunnel.close()
+              if (this.tunnel === tunnel) this.tunnel = null
               // Only this socket's requests — never a replacement socket's.
               conn.close(transportError('websocket closed'))
               if (wasCurrent && !this.closed) {
@@ -554,6 +577,21 @@ export class NodeRpcClient extends EnvironmentRpcClient {
     throw lastError ?? transportError(`rpc failed: ${method}`)
   }
 
+  /**
+   * Open a TCP stream to the node's own loopback `port` on the current socket.
+   * `null` while disconnected or at the stream limit. The stream ends with the
+   * socket: a reconnect never resumes it.
+   */
+  openTunnelStream(port: number, handlers: TunnelStreamHandlers): TunnelStream | null {
+    return this.tunnel?.open({ port }, handlers) ?? null
+  }
+
+  private closeTunnel(): void {
+    const tunnel = this.tunnel
+    this.tunnel = null
+    tunnel?.close()
+  }
+
   private dropCurrentSocket(): void {
     const old = this.ws
     const oldConn = this.conn
@@ -561,6 +599,7 @@ export class NodeRpcClient extends EnvironmentRpcClient {
     this.wsSocketId = 0
     this.conn = null
     this.stopHeartbeat()
+    this.closeTunnel()
     oldConn?.close(transportError('websocket closed'))
     if (old) {
       try {
@@ -800,6 +839,7 @@ export class NodeRpcClient extends EnvironmentRpcClient {
     }
     this.conn?.close(transportError('client closed'))
     this.conn = null
+    this.closeTunnel()
     const connecting = this.connectingWs
     this.connectingWs = null
     if (connecting) {
@@ -912,16 +952,28 @@ export class NodeRpcClient extends EnvironmentRpcClient {
    * Throws on malformed JSON, and on channel tampering or replay. `undefined`
    * while a fragmented message is still arriving.
    */
-  private decodeFrame(ws: NodeSocket, data: WebSocket.RawData): unknown {
+  private decodeFrame(ws: NodeSocket, data: WebSocket.RawData, isBinary = false): unknown {
     const state = this.channels.get(ws)
-    return state ? state.decoder.decode(state.channel.openBytes(data as Buffer)) : JSON.parse(data.toString())
+    if (!state) {
+      // A plain socket carries messages as text, so a binary frame is a tunnel frame.
+      if (!isBinary) return JSON.parse(data.toString())
+      const bytes = data as Buffer
+      if (!isTunnelFrame(bytes)) throw new Error('unexpected binary frame')
+      return new ReceivedTunnelFrame(bytes)
+    }
+    const bytes = state.channel.openBytes(data as Buffer)
+    return isTunnelFrame(bytes) ? new ReceivedTunnelFrame(bytes) : state.decoder.decode(bytes)
   }
 
-  private onMessage(conn: RpcConnection, raw: unknown): void {
-    // Any decrypted frame proves the socket still delivers, not only a pong.
+  /** Any decrypted frame proves the socket still delivers, not only a pong. */
+  private noteDelivery(): void {
     this.pendingPingId = null
     this.missedPongs = 0
     this.clearLivenessProbe()
+  }
+
+  private onMessage(conn: RpcConnection, raw: unknown): void {
+    this.noteDelivery()
     if ((raw as { type?: unknown } | null)?.type === 'pong') return
     conn.receive(raw)
   }

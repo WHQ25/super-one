@@ -29,7 +29,8 @@ function buildEntries(t: TranslateFn, wv: Electron.WebviewTag, e: Electron.Conte
   const p = e.params
   const sections: ContextMenuAction[][] = []
   const tabProfileId = useBrowserStore.getState().tabs[browserId]?.profileId
-  const tabPartition = browserPartitionForProfile(tabProfileId)
+  const tabLoopback = useBrowserStore.getState().tabs[browserId]?.loopbackConnectionId ?? null
+  const tabPartition = browserPartitionForProfile(tabProfileId, tabLoopback)
 
   sections.push([
     { id: 'annotate', label: t('chat.browser.quickAnnotate'), icon: SquareDashedMousePointer, onSelect: () => useBrowserStore.getState().startAnnotate(browserId, 'plain') },
@@ -40,7 +41,7 @@ function buildEntries(t: TranslateFn, wv: Electron.WebviewTag, e: Electron.Conte
     const link = p.linkURL
     sections.push([
       { id: 'copyLink', label: t('chat.browser.copyLink'), icon: Link, onSelect: () => void window.app.clipboardWrite(link) },
-      { id: 'openLinkNewTab', label: t('chat.browser.openLinkNewTab'), icon: SquarePlus, onSelect: () => openBrowserTab(link, undefined, undefined, { profileId: tabProfileId }) },
+      { id: 'openLinkNewTab', label: t('chat.browser.openLinkNewTab'), icon: SquarePlus, onSelect: () => openBrowserTab(link, undefined, undefined, { profileId: tabProfileId, loopbackConnectionId: tabLoopback }) },
       { id: 'openLinkExternal', label: t('chat.browser.openLinkExternal'), icon: ExternalLink, onSelect: () => void window.app.openExternalLink(link) },
     ])
   }

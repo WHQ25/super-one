@@ -9,6 +9,7 @@ import {
   browserGoForward,
   browserReload,
   isBrowserRegistered,
+  registeredBrowserWebview,
   readBrowserConsole,
   webContentsIdForBrowser,
   focusBrowserWebview,
@@ -124,10 +125,11 @@ function waitForLoadStop(id: string, timeoutMs = 15_000): Promise<void> {
   })
 }
 
-async function waitForTabRegistered(id: string, timeoutMs = 8_000): Promise<void> {
+/** Resolves once the tab has a webview, and with `replaces`, once that is a different one. */
+async function waitForTabRegistered(id: string, timeoutMs = 8_000, replaces?: Electron.WebviewTag): Promise<void> {
   const deadline = Date.now() + timeoutMs
   while (Date.now() <= deadline) {
-    if (isBrowserRegistered(id)) return
+    if (isBrowserRegistered(id) && registeredBrowserWebview(id) !== replaces) return
     await new Promise((resolve) => setTimeout(resolve, 50))
   }
   throw new Error('Browser tab did not initialize in time')
@@ -180,8 +182,10 @@ export async function runBrowserOp(sessionId: string, op: string, rawInput: unkn
     }
     const targetId = input.tab ?? `browser-${crypto.randomUUID()}`
     const requestedProfileId = (rawInput as { profileId?: string } | null)?.profileId
+    // Main decides whose localhost an agent tab means; an absent field is this desktop.
+    const loopbackConnectionId = (rawInput as { loopbackConnectionId?: string | null } | null)?.loopbackConnectionId ?? null
     if (!input.tab) recordDockOpener(sessionId, targetId, 'agent')
-    openBrowserTab(url, targetId, sessionId, { reveal: false, profileId: requestedProfileId })
+    openBrowserTab(url, targetId, sessionId, { reveal: false, profileId: requestedProfileId, loopbackConnectionId })
     useAgentViewfinderStore.getState().activate(sessionId, 'browser', targetId)
     const store = useBrowserStore.getState()
     store.patch(targetId, { loading: true })
@@ -198,6 +202,7 @@ export async function runBrowserOp(sessionId: string, op: string, rawInput: unkn
         url: tab?.url ?? url,
         title: tab?.title ?? '',
         profileId: tab?.profileId ?? requestedProfileId,
+        loopbackConnectionId: tab?.loopbackConnectionId ?? null,
         presentation: openedTabPresentation(sessionId, true),
       }
     } finally {
@@ -256,6 +261,7 @@ export async function runBrowserOp(sessionId: string, op: string, rawInput: unkn
         title: state.tabs[id].title,
         loading: state.tabs[id].loading,
         profileId: state.tabs[id].profileId,
+        loopbackConnectionId: state.tabs[id].loopbackConnectionId,
       })),
       ...listMiniAppTargets(sessionId),
     ]
@@ -367,12 +373,30 @@ async function runViewOp(id: string, op: string, input: BaseInput, signal: Abort
         else if (input.action === 'forward') browserGoForward(id)
         else browserReload(id)
       } else {
-        browserNavigate(id, resolveNavigateUrl(input as Parameters<typeof resolveNavigateUrl>[0]))
+        const url = resolveNavigateUrl(input as Parameters<typeof resolveNavigateUrl>[0])
+        const wanted = (input as { loopbackConnectionId?: string | null }).loopbackConnectionId
+        const current = useBrowserStore.getState().tabs[id]?.loopbackConnectionId ?? null
+        if (wanted !== undefined && wanted !== current) {
+          // Another machine's localhost is another partition: the tab remounts there, at the new URL.
+          const previous = registeredBrowserWebview(id)
+          useBrowserStore.getState().patch(id, { url, loading: true })
+          useBrowserStore.getState().setLoopbackTarget(id, wanted)
+          await waitForTabRegistered(id, 8_000, previous)
+        } else {
+          browserNavigate(id, url)
+        }
       }
       if ((input.readiness ?? 'load') !== 'none') await waitForLoadStop(id)
       useBrowserStore.getState().markAutomationPreviewReady(id)
       const tab = useBrowserStore.getState().tabs[id]
-      return { ok: true, action: input.action ?? 'navigate', url: tab?.url ?? '', title: tab?.title ?? '', loading: tab?.loading ?? false }
+      return {
+        ok: true,
+        action: input.action ?? 'navigate',
+        url: tab?.url ?? '',
+        title: tab?.title ?? '',
+        loading: tab?.loading ?? false,
+        loopbackConnectionId: tab?.loopbackConnectionId ?? null,
+      }
     }
     case 'wait_for':
       return waitForCondition(id, input as Parameters<typeof waitForCondition>[1])

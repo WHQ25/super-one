@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useShallow } from 'zustand/react/shallow'
 import { browserPartitionForProfile, DEFAULT_BROWSER_PROFILE_ID } from '@superone/shared/agent-types'
@@ -56,7 +56,8 @@ export function BrowserHostLayer() {
       const sourceId = browserIdByWebContentsId(webContentsId)
       const sourceTab = sourceId ? useBrowserStore.getState().tabs[sourceId] : undefined
       const owner = sourceTab?.owner ?? null
-      openBrowserTab(url, undefined, owner, { background, profileId: sourceTab?.profileId })
+      // A page's own links and popups stay on the machine the page came from.
+      openBrowserTab(url, undefined, owner, { background, profileId: sourceTab?.profileId, loopbackConnectionId: sourceTab?.loopbackConnectionId ?? null })
     })
   }, [])
 
@@ -130,12 +131,31 @@ function PersistentBrowser({ browserId, resizing, baseZIndex }: { browserId: str
   const certErrored = useBrowserStore((s) => s.tabs[browserId]?.certError != null)
   const canvas = useBrowserStore((s) => s.tabs[browserId]?.canvas ?? BROWSER_LIGHT_CANVAS)
   const profileId = useBrowserStore((s) => s.tabs[browserId]?.profileId ?? DEFAULT_BROWSER_PROFILE_ID)
-  const partition = browserPartitionForProfile(profileId)
+  const loopbackConnectionId = useBrowserStore((s) => s.tabs[browserId]?.loopbackConnectionId ?? null)
+  const partition = browserPartitionForProfile(profileId, loopbackConnectionId)
+  // A node's partition loads nothing until its loopback route is in place:
+  // before that, `localhost` would still be this machine.
+  const [routedPartition, setRoutedPartition] = useState<string | null>(null)
+  const routeReady = !loopbackConnectionId || routedPartition === partition
+  useEffect(() => {
+    if (!loopbackConnectionId) return
+    let cancelled = false
+    void window.app.ensureBrowserProfileSession(profileId, loopbackConnectionId).then(
+      () => { if (!cancelled) setRoutedPartition(partition) },
+      // Never fall back to a direct load: the tab stays empty rather than show this machine's port.
+      (err) => console.warn('[browser] loopback route unavailable', err),
+    )
+    return () => { cancelled = true }
+  }, [profileId, loopbackConnectionId, partition])
   const webviewRef = useRef<Electron.WebviewTag>(null)
   const hostRef = useRef<HTMLDivElement>(null)
   const zoomLevelRef = useRef(0)
   const lastRecordedUrl = useRef<string | null>(null)
-  const initialSrcRef = useRef(useBrowserStore.getState().tabs[browserId]?.url || 'about:blank')
+  // Read once per partition: a tab moved to another machine reloads where it was.
+  const initialSrcRef = useRef({ partition, src: useBrowserStore.getState().tabs[browserId]?.url || 'about:blank' })
+  if (initialSrcRef.current.partition !== partition) {
+    initialSrcRef.current = { partition, src: useBrowserStore.getState().tabs[browserId]?.url || 'about:blank' }
+  }
   const { t } = useTranslation()
   const { handleContextMenu, menuNode } = useBrowserContextMenu(browserId)
   const contextMenuRef = useRef(handleContextMenu)
@@ -286,7 +306,7 @@ function PersistentBrowser({ browserId, resizing, baseZIndex }: { browserId: str
       wv.removeEventListener('did-navigate-in-page', onNavigate)
       wv.removeEventListener('did-fail-load', onFail)
     }
-  }, [browserId, partition])
+  }, [browserId, partition, routeReady])
 
   const pipVisible = !previewHidden && (automationPreview || previewPinned)
   const slot = activityShown
@@ -372,7 +392,7 @@ function PersistentBrowser({ browserId, resizing, baseZIndex }: { browserId: str
     }
     wv.addEventListener('focus', rejectFocus)
     return () => wv.removeEventListener('focus', rejectFocus)
-  }, [visible, browserId, partition])
+  }, [visible, browserId, partition, routeReady])
 
   return (
     <>
@@ -403,14 +423,16 @@ function PersistentBrowser({ browserId, resizing, baseZIndex }: { browserId: str
         borderBottomRightRadius: isFloatingDrag || slot?.mode === 'pip' || (slot?.mode === 'panel' && roundRight && activitySide === 'right' && panelCorners.bottomRight) ? 'var(--radius-xl)' : undefined,
       }}
     >
-      <webview
-        key={`${browserId}:${partition}`}
-        ref={webviewRef}
-        src={initialSrcRef.current}
-        partition={partition}
-        {...({ allowpopups: 'true' } as Record<string, string>)}
-        style={webviewStyle}
-      />
+      {routeReady && (
+        <webview
+          key={`${browserId}:${partition}`}
+          ref={webviewRef}
+          src={initialSrcRef.current.src}
+          partition={partition}
+          {...({ allowpopups: 'true' } as Record<string, string>)}
+          style={webviewStyle}
+        />
+      )}
     </div>
     {menuNode}
     </>

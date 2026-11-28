@@ -2139,8 +2139,8 @@ const appAPI = {
     ipcRenderer.invoke(AgentIpcChannels.BROWSER_CERT_PROCEED, url),
   clearBrowserProfileData: (profileId: string, removeDirectory?: boolean) =>
     ipcRenderer.invoke(AgentIpcChannels.BROWSER_PROFILE_CLEAR_DATA, profileId, removeDirectory) as Promise<void>,
-  ensureBrowserProfileSession: (profileId: string) =>
-    ipcRenderer.invoke(AgentIpcChannels.BROWSER_PROFILE_ENSURE_SESSION, profileId) as Promise<void>,
+  ensureBrowserProfileSession: (profileId: string, loopbackConnectionId?: string | null) =>
+    ipcRenderer.invoke(AgentIpcChannels.BROWSER_PROFILE_ENSURE_SESSION, profileId, loopbackConnectionId) as Promise<void>,
   browserDownloadList: () =>
     ipcRenderer.invoke(AgentIpcChannels.BROWSER_DOWNLOAD_LIST) as Promise<BrowserDownloadItem[]>,
   browserDownloadCancel: (id: string) =>

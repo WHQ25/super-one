@@ -28,6 +28,13 @@ export interface EnvironmentCapabilities {
    * are stamped on session.create separately.
    */
   hostActionV1: boolean
+  /**
+   * Loopback tunnel v1: the controller's built-in browser can open TCP streams
+   * to this environment's own loopback ports over the node connection
+   * (`loopback-tunnel.ts`). Absent when the host does not offer it or has it
+   * switched off.
+   */
+  loopbackTunnelV1?: true
 }
 
 /**

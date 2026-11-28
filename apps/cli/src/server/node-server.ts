@@ -1,4 +1,5 @@
 import { verifyPayload } from '../crypto-util'
+import { loopbackTunnelEnabled } from '../config'
 import { dispatchRpc, clearWatchBuffersForClient, type RpcContext } from '../rpc/handlers'
 import { cancelMcpAppsInvocationsForClient } from '@superone/runtime/server'
 import { cancelCodexAccountLoginForClient } from '@superone/runtime/server/rpc-codex'
@@ -73,6 +74,7 @@ export async function startNodeServer(opts: NodeServerOptions): Promise<NodeServ
     verifyDeviceProof: verifyPayload,
     dispatchRpc,
     control: opts.leases,
+    loopbackTunnel: { enabled: loopbackTunnelEnabled },
     onClientDisconnected: (clientSessionId) => {
       opts.workspaceWatch.cancelForClient?.(clientSessionId)
       opts.workspaceTailWatch.cancelForClient?.(clientSessionId)

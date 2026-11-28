@@ -1,6 +1,7 @@
 import { app, ipcMain } from 'electron'
 import { AgentIpcChannels } from '@superone/shared/agent-types'
 import { ensureBrowserPartition, isBrowserPartition, isBrowserSession } from './browser/browser-profiles'
+import { isLoopbackRouteReady } from './browser/loopback-browser-route'
 
 function isBrowserWebview(wc: Electron.WebContents): boolean {
   return wc.getType() === 'webview' && isBrowserSession(wc.session)
@@ -52,8 +53,13 @@ export function registerBrowserPopupRedirect(): void {
 
   app.on('web-contents-created', (_event, contents) => {
     if (contents.getType() === 'window') {
-      contents.on('will-attach-webview', (_attachEvent, _webPreferences, params) => {
+      contents.on('will-attach-webview', (attachEvent, _webPreferences, params) => {
         if (typeof params.partition === 'string' && isBrowserPartition(params.partition)) {
+          // A node's partition without its proxy would load this machine's localhost.
+          if (!isLoopbackRouteReady(params.partition)) {
+            attachEvent.preventDefault()
+            return
+          }
           ensureBrowserPartition(params.partition)
         }
       })

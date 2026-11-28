@@ -6048,10 +6048,28 @@ export interface BrowserProfile {
   shareWithAgent: boolean
 }
 
-export function browserPartitionForProfile(profileId?: string | null): string {
-  return !profileId || profileId === DEFAULT_BROWSER_PROFILE_ID
+/**
+ * The partition of a built-in browser tab. `loopbackConnectionId` names the
+ * remote node whose `localhost` the tab means; without it loopback hosts are
+ * this desktop's own. A node's tabs get their own partition per profile: the
+ * proxy that routes loopback to the node is a property of the Electron session,
+ * and it keeps the node's `http://localhost:3000` storage apart from the
+ * desktop's origin of the same name.
+ */
+export function browserPartitionForProfile(profileId?: string | null, loopbackConnectionId?: string | null): string {
+  const base = !profileId || profileId === DEFAULT_BROWSER_PROFILE_ID
     ? BROWSER_DEFAULT_PARTITION
     : `persist:browser-${profileId}`
+  return loopbackConnectionId ? `${base}@${loopbackConnectionId}` : base
+}
+
+const BROWSER_PARTITION_RE = /^persist:browser(?:-([a-zA-Z0-9_-]{1,64}))?(?:@([a-zA-Z0-9_-]{1,64}))?$/
+
+/** The profile and loopback target a browser partition was built from; `null` for any other partition. */
+export function parseBrowserPartition(partition: string): { profileId: string; loopbackConnectionId: string | null } | null {
+  const match = BROWSER_PARTITION_RE.exec(partition)
+  if (!match) return null
+  return { profileId: match[1] ?? DEFAULT_BROWSER_PROFILE_ID, loopbackConnectionId: match[2] ?? null }
 }
 
 export interface AppSettings {

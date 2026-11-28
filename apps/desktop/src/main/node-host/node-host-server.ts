@@ -89,6 +89,8 @@ export class DesktopNodeHost {
       verifyDeviceProof: verifyPayload,
       dispatchRpc: domain.dispatchRpc,
       control: domain.leases,
+      // A paired controller already runs terminals here; see DESKTOP_NODE_CAPABILITIES.
+      loopbackTunnel: { enabled: () => true },
       secureChannel: { resolveSecret: (keyId) => deriveIssuedChannelSecret(channelRoot, keyId) },
       ...(listen.allowRemoteAddress ? { allowRemoteAddress: listen.allowRemoteAddress } : {}),
       // Controllers coming and going change what the settings list shows.

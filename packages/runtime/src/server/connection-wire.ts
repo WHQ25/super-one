@@ -1,5 +1,6 @@
 import type { SecureChannel } from '@superone/relay-client/secure-channel'
 import { encodePlainMessage, WireDecoder, WireEncoder } from '@superone/shared/environment/wire'
+import { isTunnelFrame } from '@superone/shared/environment/loopback-tunnel'
 import type { EventStreamFlow } from './event-stream'
 import type { NodeSocket } from './node-socket'
 import { nodeWireCompression } from './wire-compression'
@@ -20,12 +21,22 @@ export interface ConnectionWire {
   reply(message: unknown): void
   /** Stream frames. */
   push(message: unknown): void
+  /** One loopback tunnel frame, behind every reply and stream frame. */
+  tunnel(frame: Uint8Array): void
   /** Generation 3 is agreed: later messages travel as wire frames. */
   startFraming(): void
-  /** The message a received frame completes; `undefined` while a message is still in fragments. */
+  /**
+   * The message a received frame completes; `undefined` while a message is
+   * still in fragments. A loopback tunnel frame comes back as a {@link ReceivedTunnelFrame}.
+   */
   read(data: Uint8Array, isBinary: boolean): unknown
   flow: EventStreamFlow
   close(): void
+}
+
+/** What `read` returns for a loopback tunnel frame: never a JSON message, which cannot hold bytes. */
+export class ReceivedTunnelFrame {
+  constructor(readonly bytes: Uint8Array) {}
 }
 
 export function createConnectionWire(ws: NodeSocket, channel: SecureChannel | null): ConnectionWire {
@@ -35,8 +46,14 @@ export function createConnectionWire(ws: NodeSocket, channel: SecureChannel | nu
     return {
       reply: (message) => outbox.send([JSON.stringify(message)], 'control'),
       push: (message) => outbox.send([JSON.stringify(message)], 'stream'),
+      // Messages are text frames here, so a binary frame can only be a tunnel frame.
+      tunnel: (frame) => outbox.send([frame], 'tunnel'),
       startFraming: () => {},
-      read: (data) => JSON.parse(Buffer.from(data).toString()),
+      read: (data, isBinary) => {
+        if (!isBinary) return JSON.parse(Buffer.from(data).toString())
+        if (!isTunnelFrame(data)) throw new Error('unexpected binary frame')
+        return new ReceivedTunnelFrame(data)
+      },
       flow: outboxFlow(outbox),
       close: () => outbox.close(),
     }
@@ -81,8 +98,9 @@ export function createFramedWire(transport: FrameTransport): ConnectionWire {
     reply: (message) => outbox.send(encode(message, false), 'control'),
     // The stream lane keeps its order, which the push history needs.
     push: (message) => outbox.send(encode(message, true), 'stream'),
+    tunnel: (frame) => outbox.send([frame], 'tunnel'),
     startFraming: () => { framing = true },
-    read: (data) => decoder.decode(data),
+    read: (data) => (isTunnelFrame(data) ? new ReceivedTunnelFrame(data) : decoder.decode(data)),
     flow: outboxFlow(outbox),
     close: () => outbox.close(),
   }

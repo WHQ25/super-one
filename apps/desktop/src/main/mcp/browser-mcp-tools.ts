@@ -55,7 +55,11 @@ import {
 import { readAppSettings, saveAppSettings } from '../app-settings-service'
 import { imageNote } from './show-your-work-notes'
 import { BROWSER_RUN_DESCRIPTION, browserRunInputShape, executeBrowserRun } from '../jev/browser-run-tool'
-import { browserDescriptionField as descriptionField, browserTabField as tabField, makeBrowserCapturingServer, type BrowserToolHandler } from './browser-tool-registration'
+import { browserDescriptionField as descriptionField, browserLocalhostField as localhostField, browserTabField as tabField, makeBrowserCapturingServer, type BrowserToolHandler } from './browser-tool-registration'
+import { currentHostActionConnection } from './artifact-registry'
+import { localhostOf, loopbackRouting, withLocalhost } from './browser-loopback-routing'
+import { resolveNavigateUrl } from '@superone/shared/browser-automation-scripts'
+import { isChromeTabId } from '@superone/shared/chrome-bridge-protocol'
 import { focusTabCall, openedTabNote, type OpenedTabPresentation } from '@superone/shared/layout-control'
 export { BROWSER_TOOL_NAMES, BROWSER_COMPACT_TOOL_NAMES, BROWSER_LEGACY_TOOL_NAMES }
 
@@ -991,6 +995,7 @@ function registerLegacyBrowserTools(server: McpServer, sessionId: string, webMcp
         protocol: z.enum(['http', 'https']).optional().describe("Protocol for the port form. Defaults to http."),
         action: z.enum(['back', 'forward', 'reload']).optional().describe('Move through history instead of loading a URL.'),
         readiness: z.enum(['load', 'none']).default('load').describe("'load' waits for loading to stop (default); 'none' returns immediately."),
+        ...localhostField,
       },
     },
     async (args) => {
@@ -998,8 +1003,18 @@ function registerLegacyBrowserTools(server: McpServer, sessionId: string, webMcp
       if (modes !== 1) {
         return errorReply('Provide exactly one of url, port, or action.')
       }
+      const { localhost, ...navigation } = args
+      if (localhost && args.action) return errorReply('localhost applies to a url or port navigation, not to back/forward/reload.')
+      if (localhost && isChromeTabId(args.tab ?? '')) return errorReply('localhost is only supported for the built-in browser (host=embedded).')
+      const routing = args.action ? {} : await loopbackRouting(localhost, resolveNavigateUrl(args))
+      if (routing.error) return errorReply(routing.error)
       await noteTabDriver(sessionId, args.tab)
-      return dataTool(sessionId, 'navigate', args)
+      return dataTool(
+        sessionId,
+        'navigate',
+        { ...navigation, ...('loopbackConnectionId' in routing ? { loopbackConnectionId: routing.loopbackConnectionId } : {}) },
+        (data) => textReply({ ...withLocalhost(data as { loopbackConnectionId?: string | null }), ...(routing.note ? { localhostNote: routing.note } : {}) }),
+      )
     },
   )
 
@@ -1158,6 +1173,7 @@ function registerLegacyBrowserTools(server: McpServer, sessionId: string, webMcp
         host: z.enum(['embedded', 'chrome']).optional().describe('chrome opens the tab in a browser that loaded the SuperOne extension. Default embedded.'),
         browser: z.enum(['chrome', 'chrome-beta', 'chrome-canary', 'chromium', 'edge', 'brave', 'arc']).optional().describe('Which connected browser to open in when more than one extension is connected.'),
         profile: z.string().optional().describe('Built-in browser profile id or name (only when host is embedded). Omit to use the agent default profile.'),
+        ...localhostField,
       },
     },
     async (args) => {
@@ -1169,14 +1185,29 @@ function registerLegacyBrowserTools(server: McpServer, sessionId: string, webMcp
         if (args.host === 'chrome' && args.profile) {
           return errorReply('profile is only supported for the built-in browser (host=embedded).')
         }
+        const chromeTarget = args.host === 'chrome' || isChromeTabId(args.tab ?? '')
+        if (chromeTarget && args.localhost) {
+          return errorReply('localhost is only supported for the built-in browser (host=embedded).')
+        }
+        if (args.tab && args.localhost && !args.url) {
+          return errorReply('localhost moves an existing tab only together with a url.')
+        }
+        // An extension-driven browser has no proxy of ours: its localhost is always its own machine.
+        const routing = chromeTarget ? {} : await loopbackRouting(args.localhost, args.url ? resolveNavigateUrl({ url: args.url }) : null)
+        if (routing.error) return errorReply(routing.error)
+        const loopbackField = 'loopbackConnectionId' in routing ? { loopbackConnectionId: routing.loopbackConnectionId } : {}
+        const localhostNote = routing.note ? { localhostNote: routing.note } : {}
         let profileId: string | undefined
         if (args.host !== 'chrome' && !args.tab) {
           const resolvedProfile = resolveProfileForAgent(args.profile)
           profileId = resolvedProfile.id
         }
-        const { presentation, ...opened } = (await browserAutomationCall(sessionId, 'open', {
-          ...args,
+        const { localhost: _localhost, ...openArgs } = args
+        const { presentation, ...openedRaw } = (await browserAutomationCall(sessionId, 'open', {
+          ...openArgs,
           ...(profileId ? { profileId } : {}),
+          // A new tab starts on the routed machine; a reused one moves with the navigation below.
+          ...(args.tab ? {} : loopbackField),
           url: undefined,
           readiness: 'none',
         })) as {
@@ -1184,12 +1215,14 @@ function registerLegacyBrowserTools(server: McpServer, sessionId: string, webMcp
           url?: string
           title?: string
           profileId?: string
+          loopbackConnectionId?: string | null
           presentation?: OpenedTabPresentation
         }
+        const opened = withLocalhost(openedRaw)
         const note = presentation && typeof opened.tab === 'string' ? openedTabNote(presentation, focusTabCall(opened.tab)) : null
         if (!args.url || typeof opened.tab !== 'string') {
           if (typeof opened.tab === 'string') await noteTabDriver(sessionId, opened.tab)
-          return textReply({ ...opened, ...note })
+          return textReply({ ...opened, ...note, ...localhostNote })
         }
         if (!(await requireTabDriver(sessionId, opened.tab))) {
           return errorReply(
@@ -1200,8 +1233,16 @@ function registerLegacyBrowserTools(server: McpServer, sessionId: string, webMcp
           tab: opened.tab,
           url: args.url,
           readiness: args.readiness,
-        })) as { url?: string; title?: string }
-        return textReply({ ...opened, url: navigated.url ?? args.url, title: navigated.title ?? opened.title, ...note })
+          ...loopbackField,
+        })) as { url?: string; title?: string; loopbackConnectionId?: string | null }
+        return textReply({
+          ...opened,
+          url: navigated.url ?? args.url,
+          title: navigated.title ?? opened.title,
+          ...localhostOf(navigated.loopbackConnectionId),
+          ...note,
+          ...localhostNote,
+        })
       } catch (err) {
         return errorReply(err)
       }
@@ -1261,13 +1302,18 @@ function registerLegacyBrowserTools(server: McpServer, sessionId: string, webMcp
     async () => {
       try {
         const res = (await browserAutomationCall(sessionId, 'tabs', {})) as {
-          tabs?: Array<{ tab: string; url: string; title: string; loading: boolean; profileId?: string }>
+          tabs?: Array<{ tab: string; url: string; title: string; loading: boolean; profileId?: string; loopbackConnectionId?: string | null }>
         }
         const multiProfile = isMultiProfileEnabled()
         const profiles = multiProfile
           ? new Map((readAppSettings().browserProfiles ?? []).map((p) => [p.id, p.name]))
           : null
-        const tabs = (res.tabs ?? []).map((t) => {
+        // One shape for every row, so the TOON table keeps its columns.
+        const remote = currentHostActionConnection() != null
+        const tabs = (res.tabs ?? []).map(({ loopbackConnectionId, ...row }) => ({
+          ...row,
+          ...(remote ? { localhost: localhostOf(loopbackConnectionId).localhost ?? 'desktop' } : {}),
+        })).map((t) => {
           if (!multiProfile) {
             const { profileId: _p, ...rest } = t
             return rest

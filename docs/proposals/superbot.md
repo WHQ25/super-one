@@ -85,13 +85,19 @@ On every session create and resume the host appends, in this order:
   to maintain the index, and a forgotten update cannot hide a note.
 - **The append is fixed for a launch.** A note written mid-session is on disk
   and known to the bot that wrote it. The prompt does not change, so the
-  provider's prompt cache survives a long-lived thread. The index and the two
-  full files are size-capped; past the cap the index ends with a count of
-  notes not listed.
+  provider's prompt cache survives a long-lived thread.
+- **Caps.** `SOUL.md` 20,000 characters, `USER.md` 4,000, the index 20,000.
+  A file over its cap keeps its head and tail around a marker, and the prompt
+  tells the bot to read the file itself; an index over its cap ends with a
+  count of notes not listed. These are OpenClaw's limits, which have held up
+  in use.
 - **`USER.md`** holds what every bot needs on every turn without deciding to
-  look it up, so the user says it once.
+  look it up, so the user says it once. It is written as short directives
+  ("Always…", "Never…", "Prefer…") that are replaced in place when a
+  preference changes; history belongs in a memory note.
 - **`SOUL.md`** is what makes bots differ. It is seeded when the bot is
-  created; after that the bot and the user both edit it freely.
+  created; after that the bot and the user both edit it freely. The one rule,
+  taken from OpenClaw's template: a bot that changes its soul says so.
 - Every bot session gets `BOT_HOME` and `bots/shared` as additional working
   directories, so a background session whose cwd is a project checkout can
   still write a note.
@@ -188,14 +194,18 @@ so runs while the desktop sleeps, is a further step.
 
 - **Home Thread.** One per bot, `cwd = BOT_HOME`. `/new` rotates it; the old
   one stays in the bot's history. Changing the bot's harness rotates it too,
-  and keeps everything else.
+  and keeps everything else. The Home Thread is not a stored pointer: it is
+  the bot's newest session marked as a home session, created on demand when
+  there is none, so a cleaned-up or deleted session cannot leave a bot
+  without one.
 - **Routines.** An automation that belongs to a bot. It runs either in a
   fresh background session or in the Home Thread. Minimum interval 15
   minutes; switched off after ten consecutive failures; a routine never
   overlaps itself.
-- **Heartbeat.** A routine in the Home Thread with a checklist prompt. If the
-  thread is busy, waiting on the user or in error when it is due, the
-  heartbeat is skipped, not queued.
+- **Heartbeat.** A routine in the Home Thread with a checklist prompt. It is
+  off until the user or the bot turns it on. If the thread is busy, waiting
+  on the user or in error when it is due, the heartbeat is skipped, not
+  queued.
 - **Results.** When a background run ends the host appends a result card to
   the Home Thread (visible to the user, not in the model's context) and
   queues a short digest. The next Home Thread turn carries pending digests as
@@ -214,16 +224,19 @@ shows how many turns and result cards the user has not seen, computed from
 the read receipts sessions already keep.
 
 **`notify_user`** is for the moment a bot cannot proceed without the user: a
-decision only they can make, a login, something about to go wrong.
+decision only they can make, a login, something about to go wrong. None of
+the five products in §11 has such a path: urgency there is a prompt
+convention on top of ordinary messages, or a badge.
 
 ```ts
 notify_user({ message: string })
 ```
 
 - The host routes it to the channels the user configured, not the agent:
-  desktop banner, phone push, an IM account, later SMS or a call. Channels
-  are `NotificationChannel` implementations, the interface the desktop banner
-  already uses.
+  desktop banner, phone push, an IM account, later SMS or a call. OpenClaw
+  ships each of these as a separate agent tool (chat message, device
+  notification with a priority, outbound call); here they are channels behind
+  one tool, `NotificationChannel` implementations like the desktop banner.
 - The sender shown is the bot's name, set by the host. The message links to
   the Home Thread.
 - A small per-bot allowance stops a looping bot from flooding a phone.
@@ -284,10 +297,10 @@ spec.
 
 | Table / column | Purpose |
 |---|---|
-| `bots (id, slug, name, is_main, spec_json, home_project_id, home_session_id, paused_at, created_at, updated_at)` | One row per bot |
+| `bots (id, slug, name, is_main, spec_json, home_project_id, paused_at, created_at, updated_at)` | One row per bot |
 | `bot_digests (id, bot_id, automation_id, run_session_id, status, summary, created_at, delivered_at)` | Results waiting for the next Home Thread turn |
 | `projects.owner_bot_id` | The bot's home as a project row no project list shows |
-| `sessions.bot_id` | A bot-owned session, listed under the bot instead of a project |
+| `sessions.bot_id`, `sessions.bot_role` | A bot-owned session, listed under the bot instead of a project. `bot_role` is `home` or `run` |
 | `automations.bot_id`, `automations.run_target` | Routines |
 
 All additive.
@@ -299,23 +312,52 @@ All additive.
    experimental parts and no documented GUI. Decide after a spike.
 3. **Default-harness launch pre-approval** sits behind the Agent Profile flag
    today. Proposed: keep it under a setting of its own name.
-4. **Bot files on a remote host.** They live where the bot runs, so the node,
+4. **Approval deadline.** 24 hours of awake time is proposed. OpenClaw
+   expires an approval after 30 minutes and Hermes after 5, both denying;
+   they can afford to because the user is reachable in a chat app. Shorten
+   it once phone push or an IM channel exists?
+5. **A first-conversation ritual.** OpenClaw's new agent opens by asking what
+   to call it and what its manner should be, then writes its own soul.
+   Should a new bot do that in its first Home Thread turn, or is the soul the
+   main bot drafts enough?
+6. **Bot files on a remote host.** They live where the bot runs, so the node,
    not the desktop, must build the prompt there. Settled when that phase is
    planned.
 
 ## 11. What existing bots showed
 
-Read from source: Orca, nightly-labs OpenBot and CopilotKit OpenBot (whose
-server is closed; its docs and API spec were read instead).
+Read from source: Orca, nightly-labs OpenBot, CopilotKit OpenBot (whose server
+is closed; its docs and API spec were read instead), OpenClaw and Hermes
+Agent.
 
-- All three have one named agent and no reusable profile beside it.
-- Local bots in Orca and OpenBot run unsandboxed as the user, by default with
-  full access. Orca gives each bot a `SOUL.md` and lets it edit its memory
-  with ordinary file tools; OpenBot lets a bot edit its own instructions.
-  CopilotKit instead gives every bot a container.
-- All three park an unattended approval with no deadline, which blocks the
-  lane until someone notices.
-- "Stay quiet" tokens (`NO_REPLY`, `[SILENT]`) depend on the model
-  remembering them. Needing no action to stay quiet avoids that.
-- Orca and OpenBot both hand a routine's result to the bot's next turn
-  instead of waking it. Orca's full-wake check is the one adopted in §6.
+- **One named agent.** All five have one, with no reusable profile beside it.
+  Hermes's desktop "Bot Mode" is the closest to this proposal: a bot is an
+  isolated home with its own soul, memory and schedule, and one permanent
+  chat.
+- **A main agent.** OpenClaw has a default `main` agent; another agent is
+  created on an agent's request only after the operator approves, which is
+  the main bot and confirm card of §1.
+- **Soul and user files.** OpenClaw and Hermes both inject `SOUL.md` in full.
+  OpenClaw's is "yours to evolve"; Hermes requires approval for every edit.
+  OpenClaw can share one `USER.md` across agents with its own small budget;
+  Hermes keeps one per profile.
+- **Memory.** OpenClaw's agents write plain Markdown with ordinary file tools
+  and search it on demand. Hermes puts only skill names and descriptions in
+  the prompt and loads the body on request, the pattern §3 uses for notes.
+  Both fix the prompt at session start to keep the prompt cache.
+- **Unsandboxed by default.** Orca, OpenBot, OpenClaw and Hermes all run a
+  local agent on the host as the user. A sandbox is an optional backend, and
+  OpenClaw gives it none of the host's credentials. CopilotKit alone puts
+  every bot in a container.
+- **Approvals.** Orca and both OpenBots park an unattended approval with no
+  deadline. OpenClaw and Hermes forward it to chat, expire it and deny.
+- **Quiet.** Every product that delivers scheduled output to a chat needs a
+  "stay quiet" token (`NO_REPLY`, `[SILENT]`, `HEARTBEAT_OK`) that depends on
+  the model remembering it. Delivering nothing and counting unread avoids
+  the token. OpenClaw ships its heartbeat switched off and runs it only when
+  the agent is idle.
+- **Results.** Orca and OpenBot hand a routine's result to the bot's next
+  turn instead of waking it. Orca's full-wake check is the one adopted in §6.
+- **A stored pointer to the permanent chat is fragile.** Hermes records five
+  regressions from one and now identifies the chat by a property of the
+  session, as §6 does.

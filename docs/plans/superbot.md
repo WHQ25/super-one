@@ -38,14 +38,17 @@ bot has a Home Thread and a sidebar row with an unread count.
   unchanged; the old modules re-export until phase 2.
   `packages/shared/src/environment/host-action-bot-descriptors.ts` (new) and
   `superone-tool-descriptions.ts`: `bot_list`, `bot_apply`, `bot_delete`.
-- **Storage.** Migration: `bots`, `projects.owner_bot_id`, `sessions.bot_id`.
+- **Storage.** Migration: `bots`, `projects.owner_bot_id`, `sessions.bot_id`,
+  `sessions.bot_role`.
   `apps/desktop/src/main/db-bots.ts` (new).
   `packages/runtime/src/fs/bot-home.ts` (new): resolve, create, trash.
 - **Service.** `apps/desktop/src/main/bots/bot-service.ts` (new): seed the
   main bot when the flag turns on; create, update (a harness change rotates
   the Home Thread), delete (never the main bot), `/new` rotation, bot state
   and unread count for the sidebar from the existing read receipts
-  (`db-sessions.ts`).
+  (`db-sessions.ts`). The Home Thread is looked up as the bot's newest
+  `bot_role = 'home'` session and created when missing; no pointer is
+  stored.
 - **Sessions.** `session/session-manager.ts`, `session/types.ts`:
   `SessionCreateOptions.botId`; a bot session runs on its harness base
   provider row with launch defaults resolved from the bot's runtime.
@@ -121,7 +124,8 @@ tools.
 - **Prompt.** `packages/shared/src/bot.ts`: `botSystemPrompt` composing
   `SOUL.md`, `bots/shared/USER.md`, the protocol (file locations, note
   format, when to reach the user, push rules) and the index, each
-  size-capped. `session-manager.ts` appends it on create and resume.
+  size-capped (20,000 / 4,000 / 20,000 characters, head and tail kept around
+  a marker). `session-manager.ts` appends it on create and resume.
 - **Reach.** Every bot session gets `BOT_HOME` and `bots/shared` as
   additional working directories, so a session whose cwd is a checkout can
   still write a note.
@@ -251,7 +255,9 @@ gets no checkout.
 9. **Remote host.** Bind a bot to a paired node; then bots that live on the
    node (`packages/runtime/src/automations/service.ts`).
 10. **More channels** for `notify_user` (IM, SMS, call); bots handing work
-    to each other.
+    to each other; a background memory review every few turns and a "write
+    memory now" turn before compaction (Hermes and OpenClaw do these); a
+    skills folder per bot.
 
 ## Risks
 

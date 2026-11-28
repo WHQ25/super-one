@@ -18,6 +18,8 @@ import {
   SESSION_SEND_CONTENT_DESCRIPTION,
   SESSION_RETRIEVE_DESCRIPTION,
   SESSION_RETRIEVE_FROM_DESCRIPTION,
+  SESSION_DETACH_DESCRIPTION,
+  SESSION_DETACH_SESSION_ID_DESCRIPTION,
   SESSION_SUGGEST_TASK_DESCRIPTION,
   SUGGEST_TASK_TITLE_DESCRIPTION,
   SUGGEST_TASK_TLDR_DESCRIPTION,
@@ -268,6 +270,24 @@ export const HOST_ACTION_COLLABORATION_DESCRIPTORS: HostActionSuperoneToolDescri
           "description": SESSION_RETRIEVE_FROM_DESCRIPTION
         }
       },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "session_collab_detach",
+    "description": SESSION_DETACH_DESCRIPTION,
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "minLength": 1,
+          "description": SESSION_DETACH_SESSION_ID_DESCRIPTION
+        }
+      },
+      "required": [
+        "sessionId"
+      ],
       "additionalProperties": false
     }
   },

@@ -1,6 +1,8 @@
 import {
   EMPTY_MAILBOX_HINT,
   NO_PEERS_HINT,
+  detachSpawnChild,
+  type DetachChildResult,
   mailboxWakeText,
   normalizeMailboxContent,
   readCallerMailbox,
@@ -103,4 +105,15 @@ export function retrieveCollaborationMessages(
   )
   if (messages.length > 0) return { status: 'messages', messages, peers }
   return { status: 'empty', messages: [], peers, hint: peers.length > 0 ? EMPTY_MAILBOX_HINT : NO_PEERS_HINT }
+}
+
+export interface CollaborationDetachInput {
+  /** Calling endpoint (the parent); the host authorizes by it. */
+  sessionId: string
+  /** The spawn child to stop supervising. */
+  childSessionId: string
+}
+
+export function detachCollaborationChild(ctx: CollaborationContext, input: CollaborationDetachInput): DetachChildResult {
+  return detachSpawnChild(ctx.store, ctx.wakes, input.sessionId, input.childSessionId, sessionTitle(ctx))
 }

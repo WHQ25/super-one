@@ -7,7 +7,7 @@ import { parseTagsJson } from '@superone/shared/session-tags'
 import { sessionTitleLikePatterns } from '@superone/shared/session-title-search'
 import log from './logger'
 import { notifySessionList, notifySessionsDeleted } from './session-list-watch'
-import { remoteControllerInfo } from './db-remote-controlled-sessions'
+import { REMOTE_CHILD_ENDPOINT_SQL, remoteControllerInfo } from './db-remote-controlled-sessions'
 
 interface DbSession {
   id: string
@@ -117,7 +117,7 @@ const RELATED_SESSIONS_CTE = `
       ON g.child_session_id = s.id
       AND COALESCE(g.kind, 'spawn') = 'spawn'
     WHERE s.project_id = ?
-      AND json_extract(g.config_json, '$.remote.environmentId') IS NULL`
+      AND NOT ${REMOTE_CHILD_ENDPOINT_SQL}`
 
 /** List sessions for a project id from DB (Environment API / local gateway path). */
 export function listSessionsForProjectId(

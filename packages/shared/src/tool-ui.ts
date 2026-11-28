@@ -375,6 +375,7 @@ const SESSION_COLLAB_TOOL_NAMES = new Set([
   'session_collab_send',
   'session_send',
   'session_collab_retrieve',
+  'session_collab_detach',
   'session_collab_wait',
   'session_wait',
 ])

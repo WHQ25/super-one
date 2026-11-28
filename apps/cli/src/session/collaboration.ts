@@ -20,8 +20,10 @@ import {
 } from '@superone/runtime/collaboration'
 import type { CollaborationContext, CollaborationDeps } from './collaboration-context'
 import {
+  detachCollaborationChild,
   retrieveCollaborationMessages,
   sendCollaborationMessage,
+  type CollaborationDetachInput,
   type CollaborationRetrieveInput,
   type CollaborationSendInput,
 } from './collaboration-messaging'
@@ -186,6 +188,10 @@ export class CollaborationService {
 
   retrieve(input: CollaborationRetrieveInput) {
     return retrieveCollaborationMessages(this.ctx, input)
+  }
+
+  detach(input: CollaborationDetachInput) {
+    return detachCollaborationChild(this.ctx, input)
   }
 
   /** The session `sessionId` was continued in; null when it was not. */

@@ -76,6 +76,24 @@ describe('remote-controlled sessions', () => {
     expect(getDesktopSessionRow('local')?.parentSessionId).toBeUndefined()
   })
 
+  it('un-nests a detached child but keeps a detached remote child\'s mailbox endpoint out', () => {
+    db.current!.prepare(`INSERT INTO sessions (id, project_id, title, created_at, last_user_message_at) VALUES
+      ('parent', 'p1', 'Parent', '2026-01-03T00:00:00.000Z', '2026-01-03T00:00:00.000Z'),
+      ('freed', 'p1', 'Freed', '2026-01-03T01:00:00.000Z', '2026-01-04T00:00:00.000Z'),
+      ('mailbox', 'p1', 'Mailbox', '2026-01-05T00:00:00.000Z', '2026-01-05T00:00:00.000Z')`).run()
+    db.current!.prepare(`INSERT INTO session_collaboration_grants (parent_session_id, child_session_id, kind, config_json) VALUES
+      ('parent', NULL, 'handoff', ?),
+      ('parent', NULL, 'handoff', ?)`).run(
+      JSON.stringify({ detachedAt: '2026-01-06T00:00:00.000Z', handoffSessionId: 'freed' }),
+      JSON.stringify({ detachedAt: '2026-01-06T00:00:00.000Z', handoffSessionId: 'mailbox', remote: { environmentId: 'other-machine' } }),
+    )
+
+    const listed = listDesktopSessionRows('p1').map((row) => row.sessionId)
+    expect(listed).toContain('freed')
+    expect(listed).not.toContain('mailbox')
+    expect(getDesktopSessionRow('freed')?.parentSessionId).toBeUndefined()
+  })
+
   it('carries the controller label into the restored session state', () => {
     setSessionRemoteController('remote', { clientSessionId: 'c1', label: 'Desktop A' })
     expect(loadSessionState('remote')?.remoteController).toEqual({ label: 'Desktop A' })

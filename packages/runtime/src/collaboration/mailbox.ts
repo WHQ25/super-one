@@ -7,7 +7,8 @@ import {
   parseGrantConfig,
 } from './launch'
 import type { CollaborationGrantRow, CollaborationStore, MailboxAck } from './store'
-import { HANDOFF_NO_MAILBOX, NO_PEERS_HINT } from './text'
+import type { CollaborationWakeQueue } from './wake-queue'
+import { DETACHED_FROM_PARENT, HANDOFF_NO_MAILBOX, NO_PEERS_HINT, detachedChildMessage } from './text'
 
 /**
  * The mailbox is addressed by session id. A session may message another one
@@ -146,8 +147,12 @@ export function resolveSendChannel(
   const peers = peersOf(channels)
   // A peer may have been continued in a new session since the caller learned its id.
   const target = to?.trim() ? store.currentSessionFor(to.trim()) : undefined
+  // A detached child reaches its former parent only through a later link.
+  const detachedFrom = store.detachedGrantFor(callerSessionId)?.parent_session_id
   if (!target) {
-    if (peers.length === 0) throw new CollaborationError(NO_PEERS_HINT, 'failed_precondition')
+    if (peers.length === 0) {
+      throw new CollaborationError(detachedFrom ? DETACHED_FROM_PARENT : NO_PEERS_HINT, 'failed_precondition')
+    }
     const parent = channels.find((channel) => channel.peer.relation === 'parent')
     if (parent) return parent
     if (peers.length > 1) {
@@ -160,6 +165,10 @@ export function resolveSendChannel(
   }
   const matches = channels.filter((channel) => channel.peer.sessionId === target)
   if (matches.length > 0) return matches[matches.length - 1]
+  if (target === detachedFrom) throw new CollaborationError(DETACHED_FROM_PARENT, 'failed_precondition')
+  if (store.detachedGrantFor(target)?.parent_session_id === callerSessionId) {
+    throw new CollaborationError(detachedChildMessage(target), 'failed_precondition')
+  }
   if (store.isHandoffPair(callerSessionId, target)) {
     throw new CollaborationError(HANDOFF_NO_MAILBOX, 'failed_precondition')
   }
@@ -168,6 +177,69 @@ export function resolveSendChannel(
     + (peers.length > 0 ? `Your peers: ${formatPeers(peers)}` : NO_PEERS_HINT),
     'forbidden',
   )
+}
+
+export interface DetachChildResult {
+  status: 'detached'
+  sessionId: string
+  title: string
+  /** The child was detached by an earlier call. */
+  alreadyDetached?: true
+  /** Unread messages from the child, received now: retrieve cannot read them later. */
+  messages?: MailboxMessage[]
+}
+
+/**
+ * The parent stops supervising its spawn child, which becomes an independent
+ * top-level session (the grant takes the shape of a handoff): the mailbox
+ * closes both ways, and wakes it carried (child stops, unread messages) are
+ * withdrawn. The child keeps running for the user; a link reconnects them.
+ */
+export function detachSpawnChild(
+  store: CollaborationStore,
+  wakes: Pick<CollaborationWakeQueue, 'cancelQueued'>,
+  callerSessionId: string,
+  childSessionId: string,
+  sessionTitle: SessionTitleLookup,
+): DetachChildResult {
+  const requested = childSessionId?.trim()
+  if (!requested) throw new CollaborationError('sessionId is required', 'invalid_argument')
+  const target = store.currentSessionFor(requested)
+  const grant = store.spawnGrantForChild(target)
+  if (!grant || grant.parent_session_id !== callerSessionId) {
+    const detached = store.detachedGrantFor(target)
+    if (detached?.parent_session_id === callerSessionId) {
+      return { status: 'detached', sessionId: target, title: describeLaunchedPeer(detached).title, alreadyDetached: true }
+    }
+    throw new CollaborationError(
+      `Session ${target} is not a spawn child of yours; session_collab_retrieve lists your peers.`,
+      'forbidden',
+    )
+  }
+  const { title } = describeLaunchedPeer(grant)
+  return store.transaction(() => {
+    const { messages } = readCallerMailbox(store, callerSessionId, { from: [target] }, sessionTitle)
+    // The child can no longer read the parent's unread mail: settle it as read.
+    const lastSequence = store.lastSequenceOf(grant.grant_id)
+    if (lastSequence > 0) store.ackMailbox(target, [{ grantId: grant.grant_id, lastSequence }])
+    const { pendingStopWake: _pending, ...config } = parseGrantConfig<{ pendingStopWake?: unknown }>(grant.config_json)
+    store.detachSpawnGrant(grant.grant_id, target, { ...config, detachedAt: new Date().toISOString() })
+    const ids = store.messageIdsOf(grant.grant_id).map((id) => `collab-message:${id}`)
+    // Stop wakes are named after the child session that stopped, including the ones it continues.
+    const prefixes = continuationChain(store, target).map((id) => `collab-stop:${id}:`)
+    wakes.cancelQueued(callerSessionId, { ids, prefixes })
+    wakes.cancelQueued(target, { ids })
+    return { status: 'detached', sessionId: target, title, ...(messages.length > 0 ? { messages } : {}) }
+  })
+}
+
+/** `sessionId` and every session it continues, newest first. */
+function continuationChain(store: CollaborationStore, sessionId: string): string[] {
+  const chain = [sessionId]
+  for (let previous = store.predecessorOf(sessionId); previous && !chain.includes(previous); previous = store.predecessorOf(previous)) {
+    chain.push(previous)
+  }
+  return chain
 }
 
 export function normalizeMailboxContent(raw: unknown): string {

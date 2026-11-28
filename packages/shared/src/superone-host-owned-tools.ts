@@ -163,6 +163,7 @@ export const BUILT_IN_SUPERONE_TOOL_NAMES = [
   'session_collab_start',
   'session_collab_send',
   'session_collab_retrieve',
+  'session_collab_detach',
   'session_suggest_task',
   'media_list_providers',
   'media_generate_image',
@@ -201,6 +202,7 @@ export const MAIN_THREAD_ONLY_SUPERONE_TOOL_NAMES = [
   'session_tag',
   'session_collab_send',
   'session_collab_retrieve',
+  'session_collab_detach',
   'session_suggest_task',
 ] as const
 

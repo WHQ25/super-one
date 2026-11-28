@@ -308,6 +308,8 @@ Your peers are your spawn parent or children and your started link peers — nev
 
 A child reports by messaging you, which wakes you. If a spawn child stops (idle or error, after its background work) without messaging you since its last input, the host wakes you once with a single line naming the child and its status; call `session_collab_retrieve` for details. Approval prompts and stalls (no activity for 10 minutes) notify the user, not you, and a run the user stopped wakes nobody.
 
+When the user takes a spawn child over, or no longer needs you to supervise it, call `session_collab_detach({ sessionId })`. Its stops and messages stop waking you, the mailbox closes both ways, and queued wakes are withdrawn; the result carries any unread messages from the child. The child becomes an independent top-level session the user directs: it leaves your tree in the sidebar, settling or deleting you no longer touches it, and it can no longer message you. To work with it again, request a `link` launch to that session.
+
 Only the main thread may call the mailbox tools; subagents are denied.
 
 Write `session_collab_send` content as structured Markdown. Use `clientMessageId` when a send may be retried. After sending, continue other work or end the turn. When a collaboration wake arrives, call `session_collab_retrieve`; an `empty` result is not a reason to sleep or poll.

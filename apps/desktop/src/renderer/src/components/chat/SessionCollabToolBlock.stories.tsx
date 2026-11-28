@@ -23,7 +23,7 @@ mockIpc("environment", "sessionLinkMetadata", async (refs) =>
 
 /**
  * SuperOne session_collab_* MCP tool UI
- * (`session_collab_request` / `session_collab_start` / `session_collab_send` / `session_collab_retrieve`).
+ * (`session_collab_request` / `session_collab_start` / `session_collab_send` / `session_collab_retrieve` / `session_collab_detach`).
  */
 
 const PREFIX = "mcp__superone__";
@@ -830,6 +830,65 @@ export const CollabRetrieve: Story = {
             peers: [CHILD_PEER, LINK_PEER],
             messages: [],
             hint: "No peer has replied yet.",
+          }),
+        },
+      )}
+    </StoryShell>
+  ),
+};
+
+/** Streaming, detached, detached with handed-over mail, already detached, and refused. */
+export const CollabDetach: Story = {
+  name: "session_collab_detach",
+  render: () => (
+    <StoryShell>
+      {block("session_collab_detach", { sessionId: CHILD_PEER.sessionId }, { status: "streaming" })}
+      {block(
+        "session_collab_detach",
+        { sessionId: CHILD_PEER.sessionId },
+        { result: JSON.stringify({ status: "detached", sessionId: CHILD_PEER.sessionId, title: CHILD_PEER.title }) },
+      )}
+      {block(
+        "session_collab_detach",
+        { sessionId: CHILD_PEER.sessionId },
+        {
+          result: JSON.stringify({
+            status: "detached",
+            sessionId: CHILD_PEER.sessionId,
+            title: CHILD_PEER.title,
+            messages: [
+              {
+                messageId: "msg-9",
+                sequence: 4,
+                fromSessionId: CHILD_PEER.sessionId,
+                from: CHILD_PEER,
+                content: "## Done\n- Fixed `session.ts:42`\n- Tests pass",
+                createdAt: "2026-09-23T09:00:00.000Z",
+              },
+            ],
+          }),
+        },
+      )}
+      {block(
+        "session_collab_detach",
+        { sessionId: CHILD_PEER.sessionId },
+        {
+          result: JSON.stringify({
+            status: "detached",
+            sessionId: CHILD_PEER.sessionId,
+            title: CHILD_PEER.title,
+            alreadyDetached: true,
+          }),
+        },
+      )}
+      {block(
+        "session_collab_detach",
+        { sessionId: LINK_PEER.sessionId },
+        {
+          isError: true,
+          result: JSON.stringify({
+            status: "error",
+            message: `Session ${LINK_PEER.sessionId} is not a spawn child of yours; session_collab_retrieve lists your peers.`,
           }),
         },
       )}

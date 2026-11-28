@@ -163,6 +163,17 @@ describe('CollaborationChildMonitor', () => {
     expect(state.wake).not.toHaveBeenCalled()
   })
 
+  it('does not wake the parent of a detached child, even after a user message', async () => {
+    const grant = state.store.spawnGrantForChild('child')!
+    state.store.detachSpawnGrant(grant.grant_id, 'child', { detachedAt: iso(500) })
+    child.lastUserMessageAt = 2_000
+    feed({ type: 'status_change', status: 'streaming' })
+    feed({ type: 'status_change', status: 'idle' })
+    await settle()
+    expect(state.wake).not.toHaveBeenCalled()
+    expect(pendingWake(grant.grant_id)).toBeUndefined()
+  })
+
   it('names a quota failure in the wake status', async () => {
     feed({ type: 'status_change', status: 'streaming' })
     feed({ type: 'message_error', messageId: 'm1', error: '429 Too Many Requests' })

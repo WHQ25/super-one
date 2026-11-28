@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronRight, Inbox, Send, Users } from 'lucide-react'
+import { ChevronRight, Inbox, Send, Unlink, Users } from 'lucide-react'
 import { cn } from '@superone/ui/lib/utils'
 import { localSessionLink } from '@superone/shared/session-link'
 import { SessionChip } from './SessionChip'
@@ -44,6 +44,11 @@ export function collabHeaderLabel(
       ? t('chat.toolBlock.collab.retrievingMessages')
       : t('chat.toolBlock.collab.messagesRetrieved')
   }
+  if (toolName === 'session_collab_detach') {
+    return isStreaming
+      ? t('chat.toolBlock.collab.detachingSession')
+      : t('chat.toolBlock.collab.sessionDetached')
+  }
   return toolName.replace(/_/g, ' ')
 }
 
@@ -52,6 +57,7 @@ export const COLLAB_TOOLS = new Set([
   'session_collab_start',
   'session_collab_send',
   'session_collab_retrieve',
+  'session_collab_detach',
   // Legacy names (in case older transcripts still reference them)
   'session_request_agents_collab',
   'session_start',
@@ -247,7 +253,7 @@ export function SessionCollabToolBlockPresenter({
     ? 'denied'
     : isError ? 'error' : 'default'
 
-  let Icon: typeof Users | typeof Send | typeof Inbox = Users
+  let Icon: typeof Users | typeof Send | typeof Inbox | typeof Unlink = Users
   let label = toolName
   /** Plain summary when no session link is available. */
   let summary = ''
@@ -400,6 +406,33 @@ export function SessionCollabToolBlockPresenter({
           from: peerTitleFromRecord(fromRec) || undefined,
           fromSessionId: peerSessionIdFromRecord(fromRec)
             ?? (typeof msg.fromSessionId === 'string' ? msg.fromSessionId : undefined),
+          content: typeof msg.content === 'string' ? msg.content : '',
+        }
+      })
+    }
+  } else if (toolName === 'session_collab_detach') {
+    Icon = Unlink
+    label = toolOutcomeLabel({
+      streaming: isStreaming,
+      interrupted: collabTone !== 'default',
+      streamingLabel: t('chat.toolBlock.collab.detachingSession'),
+      actionLabel: t('chat.toolBlock.collab.detachSession'),
+      doneLabel: t('chat.toolBlock.collab.sessionDetached'),
+    })
+    const title = typeof parsed?.title === 'string' ? parsed.title.trim() : ''
+    const sid = peerSessionIdFromRecord(parsed)
+      ?? (typeof params.sessionId === 'string' && params.sessionId.trim() ? params.sessionId.trim() : undefined)
+    if (title) summaryPeer = { title, sessionId: sid }
+    // Unread mail the detach handed over; retrieve can no longer read it.
+    const messages = Array.isArray(parsed?.messages) ? parsed.messages : []
+    if (messages.length > 0 && !isStreaming) {
+      summarySuffix = t('chat.toolBlock.collab.messageCount', { count: messages.length })
+      expandable = true
+      inboxMessages = messages.map((raw) => {
+        const msg = raw as Record<string, unknown>
+        return {
+          from: title || undefined,
+          fromSessionId: sid,
           content: typeof msg.content === 'string' ? msg.content : '',
         }
       })

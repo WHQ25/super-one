@@ -33,6 +33,8 @@ describe('collaboration labels', () => {
   it('collaborationSystemPrompt asks the child to report and ask through the mailbox', () => {
     const prompt = collaborationSystemPrompt('parent-1')
     expect(prompt).toMatch(/When you finish, report with session_collab_send/)
+    // After session_collab_detach the child answers to the user, not the parent.
+    expect(prompt).toMatch(/parent detached from you, stop messaging it/)
     expect(prompt).toMatch(/instead of using AskUserQuestion/)
   })
 })

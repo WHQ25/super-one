@@ -5,7 +5,7 @@
  * here is the fallback for a child that stopped without reporting: the parent
  * would otherwise wait forever. A child reports with session_collab_send, which
  * wakes the parent on its own. Stalls notify the human instead, and a run the
- * human stopped wakes nobody.
+ * human stopped, or a child its parent detached, wakes nobody.
  */
 
 import { randomUUID } from 'node:crypto'
@@ -271,6 +271,7 @@ export class CollaborationChildMonitor {
     this.clearStall(sessionId)
     if (!run || run.interrupted) return
     const grant = collaborationStore().spawnGrantForChild(sessionId)
+    // Not (or no longer, after session_collab_detach) a spawn child.
     if (!grant) return
     // The task never arrived: session_collab_start already told the parent why.
     if (grant.task_sent !== 1) return

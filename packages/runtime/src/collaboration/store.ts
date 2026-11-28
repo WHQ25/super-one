@@ -144,6 +144,40 @@ export class CollaborationStore {
     `).all(sessionId, sessionId) as CollaborationGrantRow[]
   }
 
+  /** Ids of every message sent through `grantId`, in either direction. */
+  messageIdsOf(grantId: string): string[] {
+    return (this.db.prepare('SELECT id FROM session_collaboration_messages WHERE credential_hash = ?')
+      .all(grantId) as Array<{ id: string }>).map((row) => row.id)
+  }
+
+  /** The grant of the spawn child `sessionId` was before its parent detached it; null otherwise. */
+  detachedGrantFor(sessionId: string): CollaborationGrantRow | null {
+    return (this.db.prepare(`
+      SELECT ${GRANT_COLUMNS} FROM session_collaboration_grants
+      WHERE kind = 'handoff' AND json_extract(config_json, '$.detachedAt') IS NOT NULL
+        AND json_extract(config_json, '$.handoffSessionId') = ?
+      ORDER BY created_at DESC, rowid DESC LIMIT 1
+    `).get(sessionId) as CollaborationGrantRow | undefined) ?? null
+  }
+
+  /**
+   * Turn a spawn grant into the shape of a handoff: `childSessionId` becomes an
+   * independent top-level session, outside every spawn hierarchy query, with
+   * no mailbox. Messages and cursors stay with the grant.
+   */
+  detachSpawnGrant(grantId: string, childSessionId: string, config: object): void {
+    const changes = this.db.prepare(`
+      UPDATE session_collaboration_grants SET kind = 'handoff', child_session_id = NULL, config_json = ?
+      WHERE credential_hash = ? AND child_session_id = ? AND COALESCE(kind, 'spawn') = 'spawn'
+    `).run(JSON.stringify({ ...config, handoffSessionId: childSessionId }), grantId, childSessionId).changes
+    if (changes !== 1) throw new CollaborationError(`${childSessionId} is no longer a spawn child`, 'failed_precondition')
+  }
+
+  /** Sequence of the newest message of `grantId`; 0 when it has none. */
+  lastSequenceOf(grantId: string): number {
+    return this.nextSequence(grantId) - 1
+  }
+
   /** True when one of the two sessions was created by a handoff from the other. */
   isHandoffPair(a: string, b: string): boolean {
     return Boolean(this.db.prepare(`

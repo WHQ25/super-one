@@ -26,7 +26,7 @@ this skill owns the descriptor, handler, executor confirm, and ToolBlock, while 
 the `superone` server is `superone-harness` → **Host SuperOne tools**.
 
 `session_rename`, `session_tag`, and the collaboration mailbox (`session_collab_send`,
-`session_collab_retrieve`) are **main-thread only** (`MAIN_THREAD_ONLY_SUPERONE_TOOL_NAMES`). A
+`session_collab_retrieve`, `session_collab_detach`) are **main-thread only** (`MAIN_THREAD_ONLY_SUPERONE_TOOL_NAMES`). A
 child / subagent must get a direct denial, even when it inherited the parent's MCP connection. Do
 not "fix" that by pre-allowing the child. A tool whose executor authorizes by the calling session
 (rather than by a value the agent holds) belongs on this list.

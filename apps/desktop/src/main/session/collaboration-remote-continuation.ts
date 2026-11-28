@@ -66,9 +66,12 @@ export async function continueRemoteChild<T extends { sessionId: string }>(
     hideSession(created.sessionId, true)
   }
   continueCollaboration(store, wakes(), from, created.sessionId, state)
-  const config = parseGrantConfig<SessionAgentLaunchConfig>(grant.config_json)
-  const { run: _run, ...rest } = remote
-  store.updateConfig(grant.grant_id, { ...config, remote: { ...rest, eventCursor } })
+  // Read the grant again: the parent may have detached the child while this awaited.
+  const current = store.grantById(grant.grant_id)
+  if (current?.child_session_id === created.sessionId) {
+    const { run: _run, ...rest } = remote
+    store.updateConfig(grant.grant_id, { ...parseGrantConfig<SessionAgentLaunchConfig>(current.config_json), remote: { ...rest, eventCursor } })
+  }
   notifyCollaborationSessionsChanged()
   notifyCollaborationMailboxChanged(from)
   notifyCollaborationMailboxChanged(created.sessionId)

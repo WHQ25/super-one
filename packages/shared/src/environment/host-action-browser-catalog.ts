@@ -67,6 +67,7 @@ export const NODE_LOCAL_SUPERONE_TOOL_NAMES = [
   'session_collab_start',
   'session_collab_send',
   'session_collab_retrieve',
+  'session_collab_detach',
   'session_suggest_task',
 ] as const
 

@@ -275,6 +275,14 @@ export const SESSION_RETRIEVE_DESCRIPTION =
 export const SESSION_RETRIEVE_FROM_DESCRIPTION =
   'Only read messages from these peer session ids. Omit to read from every peer.'
 
+export const SESSION_DETACH_DESCRIPTION =
+  'Stop supervising one of your spawn children, e.g. when the user takes it over or no longer needs your oversight. ' +
+  'Its stops and messages no longer wake you and neither side can message the other; the child keeps running for the user. ' +
+  'Returns any unread messages from it. To reconnect later, request a link launch (mode "link") with session_collab_request.'
+
+export const SESSION_DETACH_SESSION_ID_DESCRIPTION =
+  'Spawn child session id, from session_collab_start or session_collab_retrieve.'
+
 export const SESSION_SUGGEST_TASK_DESCRIPTION =
   'Suggest a side task the user can launch later as its own session. Use when you notice a real issue outside the current task ' +
   '(a bug, cleanup, or follow-up) that should not derail it. Returns a taskId at once, without an approval prompt; keep working. ' +

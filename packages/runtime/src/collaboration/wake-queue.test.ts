@@ -242,4 +242,23 @@ describe('durable collaboration notification delivery', () => {
       expect(rows()).toEqual([{ session_id: 'parent', notification_id: 'message:1', state: 'preparing' }])
     })
   })
+
+  it('never delivers or retries a wake withdrawn while it was being prepared', async () => {
+    let release!: () => void
+    const admit = vi.fn(async (_sessionId: unknown, _content: unknown, _id: unknown, _onAdmitted: unknown, beforeInput: () => void) => {
+      await new Promise<void>((resolve) => { release = resolve })
+      beforeInput()
+    })
+    const { queue } = makeQueue(admit as never)
+    queue.enqueue('parent', 'collab-stop:child:1', 'child stopped')
+    await settle()
+    expect(row().state).toBe('preparing')
+    queue.cancelQueued('parent', { prefixes: ['collab-stop:child:'] })
+    release()
+    await settle()
+    expect(row().state).toBe('cancelled')
+    await vi.runAllTimersAsync()
+    expect(admit).toHaveBeenCalledTimes(1)
+    expect(row().state).toBe('cancelled')
+  })
 })

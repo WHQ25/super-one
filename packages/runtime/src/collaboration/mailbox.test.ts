@@ -2,11 +2,13 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { openNodeDatabase, type NodeDatabase } from '../db/database'
 import {
   assertNotPeeredElsewhere,
+  detachSpawnChild,
   readCallerMailbox,
   resolveSendChannel,
 } from './mailbox'
 import { CollaborationStore } from './store'
-import { HANDOFF_NO_MAILBOX } from './text'
+import { DETACHED_FROM_PARENT, HANDOFF_NO_MAILBOX } from './text'
+import { CollaborationWakeQueue } from './wake-queue'
 
 let db: NodeDatabase
 let store: CollaborationStore
@@ -242,6 +244,88 @@ describe('readCallerMailbox', () => {
       store.ackMailbox('parent', older.acks)
       expect(read().messages).toEqual([])
     })
+  })
+})
+
+describe('detachSpawnChild', () => {
+  const wakeStates = () => Object.fromEntries((db.prepare('SELECT session_id, notification_id, state FROM collaboration_wakes').all() as
+    Array<{ session_id: string; notification_id: string; state: string }>).map((row) => [`${row.session_id}/${row.notification_id}`, row.state]))
+
+  function queue() {
+    // Never admits, so every enqueued wake stays queued.
+    const wakes = new CollaborationWakeQueue(db, { admit: async () => {}, canAdmit: () => false, warn: () => {} })
+    return wakes
+  }
+
+  it('closes the channel both ways, hands over unread mail, and withdraws its queued wakes', () => {
+    const wakes = queue()
+    spawn('parent', 'child')
+    spawn('parent', 'other', 'Bo')
+    send('child', undefined, 'final report')
+    send('parent', 'child', 'please also check X')
+    wakes.enqueue('parent', 'collab-stop:child:1', 'child stopped')
+    wakes.enqueue('parent', 'collab-stop:other:1', 'other stopped')
+    const messageIds = store.messageIdsOf(store.spawnGrantForChild('child')!.grant_id)
+    for (const id of messageIds) {
+      wakes.enqueue('parent', `collab-message:${id}`, 'mail')
+      wakes.enqueue('child', `collab-message:${id}`, 'mail')
+    }
+
+    const result = detachSpawnChild(store, wakes, 'parent', 'child', sessionTitle)
+
+    expect(result).toMatchObject({ status: 'detached', sessionId: 'child', title: 'Ada - Dev' })
+    expect(result.messages?.map((message) => message.content)).toEqual(['final report'])
+    expect(() => resolveSendChannel(store, 'child', undefined, sessionTitle)).toThrow(DETACHED_FROM_PARENT)
+    expect(() => resolveSendChannel(store, 'child', 'parent', sessionTitle)).toThrow(DETACHED_FROM_PARENT)
+    expect(() => resolveSendChannel(store, 'parent', 'child', sessionTitle)).toThrow(/detached session child.*mode: "link"/)
+    expect(readCallerMailbox(store, 'parent', {}, sessionTitle).peers.map((peer) => peer.sessionId)).toEqual(['other'])
+    // An independent top-level session now, outside the parent's hierarchy.
+    expect(store.spawnGrantForChild('child')).toBeNull()
+    expect(store.isSpawnChild('child')).toBe(false)
+    expect(store.detachedGrantFor('child')).toMatchObject({ parent_session_id: 'parent', kind: 'handoff' })
+    // The parent's unread mail to the child is settled, not left unreadable.
+    expect(store.peekMailbox('child', [store.detachedGrantFor('child')!.grant_id], 10)).toEqual([])
+    const states = wakeStates()
+    expect(states['parent/collab-stop:child:1']).toBe('cancelled')
+    expect(states['parent/collab-stop:other:1']).toBe('queued')
+    for (const id of messageIds) {
+      expect(states[`parent/collab-message:${id}`]).toBe('cancelled')
+      expect(states[`child/collab-message:${id}`]).toBe('cancelled')
+    }
+    wakes.dispose()
+  })
+
+  it('is idempotent and refuses sessions that are not the caller\'s spawn children', () => {
+    const wakes = queue()
+    spawn('parent', 'child')
+    link('parent', 'peer')
+    detachSpawnChild(store, wakes, 'parent', 'child', sessionTitle)
+    expect(detachSpawnChild(store, wakes, 'parent', 'child', sessionTitle)).toMatchObject({ alreadyDetached: true })
+    expect(() => detachSpawnChild(store, wakes, 'parent', 'peer', sessionTitle)).toThrow(/not a spawn child of yours/)
+    expect(() => detachSpawnChild(store, wakes, 'child', 'parent', sessionTitle)).toThrow(/not a spawn child of yours/)
+    wakes.dispose()
+  })
+
+  it('withdraws stop wakes named after the sessions the child continues', () => {
+    const wakes = queue()
+    spawn('parent', 'child')
+    wakes.enqueue('parent', 'collab-stop:child:1', 'child stopped')
+    store.continueSession('child', 'child-next')
+    detachSpawnChild(store, wakes, 'parent', 'child', sessionTitle)
+    expect(wakeStates()['parent/collab-stop:child:1']).toBe('cancelled')
+    expect(store.detachedGrantFor('child-next')).not.toBeNull()
+    wakes.dispose()
+  })
+
+  it('lets a later link reconnect the former parent and child', () => {
+    const wakes = queue()
+    spawn('parent', 'child')
+    detachSpawnChild(store, wakes, 'parent', 'child', sessionTitle)
+    expect(() => assertNotPeeredElsewhere(store, 'parent', 'child')).not.toThrow()
+    link('parent', 'child')
+    expect(send('child', undefined, 'back').peer).toMatchObject({ sessionId: 'parent', relation: 'link' })
+    expect(send('parent', 'child', 'hi').peer).toMatchObject({ sessionId: 'child', relation: 'link' })
+    wakes.dispose()
   })
 })
 

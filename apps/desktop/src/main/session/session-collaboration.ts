@@ -54,7 +54,14 @@ import { isDefaultSessionProvider } from '@superone/shared/session-provider-defi
 import { profileLaunchConfig } from '@superone/shared/agent-profile-launch'
 
 export { setSessionCollaborationCallbacks } from './collaboration-host'
-export { sendSessionMessage, retrieveSessionMessages, type SessionSendArgs, type SessionRetrieveArgs } from './collaboration-messaging'
+export {
+  sendSessionMessage,
+  retrieveSessionMessages,
+  detachSessionChild,
+  type SessionSendArgs,
+  type SessionRetrieveArgs,
+  type SessionDetachArgs,
+} from './collaboration-messaging'
 import {
   retrieveSessionMessages,
   sendSessionMessage,

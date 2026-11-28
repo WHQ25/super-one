@@ -42,7 +42,7 @@ describe('browser tool surface', () => {
 
   it('includes both WebMCP tools in both browser surfaces', () => {
     expect(advertisedBrowserToolNames('compact')).toHaveLength(12)
-    expect(advertisedBrowserToolNames('legacy')).toHaveLength(36)
+    expect(advertisedBrowserToolNames('legacy')).toHaveLength(37)
     expect(advertisedBrowserToolNames('compact')).toContain('browser_act')
     expect(advertisedBrowserToolNames('compact')).toContain('browser_tools_list')
     expect(advertisedBrowserToolNames('compact')).toContain('browser_tools_call')

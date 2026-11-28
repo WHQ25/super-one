@@ -46,7 +46,7 @@ describe('resolveGitMentionRefs scan cache', () => {
     await expect(resolveGitMentionCapabilities('/repo-gh')).resolves.toEqual({ repo: 'ready', github: false })
     expect(ghRun).toHaveBeenCalledTimes(1)
 
-    await expect(resolveGitMentionCapabilities('/repo-gh', { refresh: true })).resolves.toEqual({ repo: 'ready', github: true })
+    await expect(resolveGitMentionCapabilities('/repo-gh', { refresh: true })).resolves.toEqual({ repo: 'ready', github: true, githubRepo: 'WHQ25/super-one' })
     expect(ghRun).toHaveBeenCalledTimes(2)
     expect(ghRun.mock.calls[1]?.[1]).toEqual(['repo', 'view', '--json', 'nameWithOwner'])
   })

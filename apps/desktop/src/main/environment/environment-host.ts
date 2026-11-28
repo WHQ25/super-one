@@ -1334,7 +1334,21 @@ export class EnvironmentHost {
     const { resolveRemoteProjectContext } = await import('./remote-file-tree')
     const context = await resolveRemoteProjectContext(this, projectKey)
     if (!context) throw new Error('Mention project not found')
-    return this.asRemoteProviderGw(parseRemoteProjectKey(projectKey)!.connectionId).mentionCatalog(context.projectId)
+    const catalog = await this.asRemoteProviderGw(parseRemoteProjectKey(projectKey)!.connectionId).mentionCatalog(context.projectId)
+    if (!catalog?.controllerCapabilityIds?.length) return catalog
+    // Forwarded capabilities run here, so this desktop's settings decide them.
+    const [{ readAppSettings }, { availableMentionCapabilityIds }, { BUILTIN_CAPABILITY_IDS }] = await Promise.all([
+      import('../app-settings-service'),
+      import('@superone/shared/mention-capabilities'),
+      import('@superone/shared/capability-prompt-tags'),
+    ])
+    const local = availableMentionCapabilityIds(readAppSettings(), process.platform)
+    const forwarded = catalog.controllerCapabilityIds
+    return {
+      ...catalog,
+      capabilityIds: BUILTIN_CAPABILITY_IDS.filter((id) =>
+        catalog.capabilityIds.includes(id) || (forwarded.includes(id) && local.includes(id))),
+    }
   }
 
   async listRemoteCollabProfiles(connectionId: string, force = false): Promise<unknown> {

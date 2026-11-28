@@ -109,6 +109,8 @@ export interface StorageWorktree {
   inUse: boolean
   /** Has uncommitted changes that removal would discard. */
   dirty: boolean
+  /** A bot's own checkout (`BOT_HOME/projects/…`): counted under the bot, managed by the bot, never swept here. */
+  bot?: { id: string; name: string }
 }
 
 export interface StorageWorktreeRemoval {

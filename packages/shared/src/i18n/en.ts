@@ -493,6 +493,7 @@ export type Messages = {
       main: string
       unread: string
       openFailed: string
+      workSessions: string
     }
     state: {
       idle: string
@@ -963,7 +964,9 @@ export type Messages = {
         computer: string
         projects: string
         home: string
+        checkouts: string
       }
+      noCheckouts: string
       userDefault: string
       harnessDefault: string
       files: {
@@ -5704,6 +5707,9 @@ export type Messages = {
       inUse: string
       inUseDescription_one: string
       inUseDescription_other: string
+      botCheckouts: string
+      botCheckoutsDescription_one: string
+      botCheckoutsDescription_other: string
       detached: string
       uncommitted: string
       remove: string
@@ -6353,6 +6359,7 @@ export const en: Messages = {
       main: 'Main',
       unread: '{{count}} unread',
       openFailed: 'Could not open the bot: {{error}}',
+      workSessions: 'Work sessions of {{name}}',
     },
     state: {
       idle: 'Idle',
@@ -6819,7 +6826,9 @@ export const en: Messages = {
         computer: 'Computer',
         projects: 'Repositories',
         home: 'Home Folder',
+        checkouts: 'Checkouts',
       },
+      noCheckouts: 'None yet',
       userDefault: 'User default',
       harnessDefault: 'Harness default',
       files: {
@@ -11622,6 +11631,9 @@ export const en: Messages = {
       inUse: 'In Use',
       inUseDescription_one: '{{count}} worktree that a session still uses. Delete that session to free it.',
       inUseDescription_other: '{{count}} worktrees that sessions still use. Delete those sessions to free them.',
+      botCheckouts: 'Checkouts of {{name}}',
+      botCheckoutsDescription_one: '{{count}} checkout the bot manages in its home. Ask the bot to remove it.',
+      botCheckoutsDescription_other: '{{count}} checkouts the bot manages in its home. Ask the bot to remove them.',
       detached: 'Detached',
       uncommitted: 'uncommitted changes',
       remove: 'Remove',

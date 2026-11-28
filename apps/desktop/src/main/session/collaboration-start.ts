@@ -1,4 +1,5 @@
 import { isAcpProtocolHarness } from '@superone/shared/acp-brand'
+import { getBotRow, grantBotParent, markBotSession } from '../db-bots'
 import { assertAgentProfileLaunchEnabled, isAgentProfilesEnabled } from './agent-profile-feature'
 /**
  * session_collab_start: create (spawn/handoff) or bind (link) the approved
@@ -96,6 +97,9 @@ async function deliverInitialTask(grant: GrantRow, child: Session): Promise<void
   if (grant.task_sent === 1) return
   const config = parseConfig(grant.config_json)
   const parent = parentSessionInfo(grant)
+  const botId = grantBotParent(grant.grant_id)
+  const bot = botId ? getBotRow(botId) : null
+  const fromBot = bot ? { id: bot.id, name: bot.name, ...(bot.spec?.avatar?.emoji ? { emoji: bot.spec.avatar.emoji } : {}) } : undefined
 
   // Use a box so TS control-flow does not treat the cleanup as always-null
   // (assignment happens inside the Promise executor, which CFA does not track).
@@ -131,6 +135,7 @@ async function deliverInitialTask(grant: GrantRow, child: Session): Promise<void
       fromSessionId: grant.parent_session_id,
       fromSessionTitle: parent.title ?? undefined,
       fromProjectPath: parent.projectPath ?? undefined,
+      ...(fromBot ? { fromBot } : {}),
       direction: 'inbound',
     },
   })
@@ -347,13 +352,17 @@ async function startSessionAgentImpl(
   if (!parent) return toolResult({ status: 'error', message: 'Parent session is not available' }, true)
   let config: typeof approvedConfig = parseConfig(grant.config_json)
   let cwd = resolveCwd(config, parent)
-  const worktreeEnabled = !!config.worktree?.enabled
+  // A bot's work session lives in the bot's home project, whatever checkout it works in.
+  const parentBotId = grantBotParent(grant.grant_id)
+  const parentBot = parentBotId ? getBotRow(parentBotId) : null
+  if (parentBotId && !parentBot?.homePath) return toolResult({ status: 'error', message: 'The bot that approved this launch no longer exists.' }, true)
+  const worktreeEnabled = !parentBot && !!config.worktree?.enabled
   // Attribute before worktree activation so the child files under the source
   // project / main checkout, not under ~/.worktrees/<new-wt>.
-  let projectPath = await ensureChildProject(cwd, parent.projectPath)
+  let projectPath = parentBot ? parentBot.homePath! : await ensureChildProject(cwd, parent.projectPath)
   assertControl()
   // Defense in depth: never file a collab child under a managed worktree leaf.
-  if (isManagedWorktreePath(projectPath)) projectPath = parent.projectPath
+  if (!parentBot && isManagedWorktreePath(projectPath)) projectPath = parent.projectPath
   const sourceCwd = cwd
   let createdWorktree = false
   const rollbackWorktree = () => createdWorktree ? rollbackUnusedDesktopWorktree(sourceCwd, cwd, config.worktree!).catch(error => log.warn('[collaboration] worktree rollback failed:', error)) : Promise.resolve()
@@ -410,6 +419,7 @@ async function startSessionAgentImpl(
   const isWorktreeSession = worktreeEnabled || resolve(cwd) !== resolve(projectPath)
   const worktreePath = isWorktreeSession ? cwd : undefined
   createSessionRecord(projectPath, childSessionId, title, isWorktreeSession, gitBranch ?? undefined, worktreePath, providerRowId)
+  if (parentBot) markBotSession(childSessionId, { botId: parentBot.id, role: 'work' })
   let child: Session
   const previousActiveId = host.getActiveSession(projectPath)?.id ?? null
   try {
@@ -427,9 +437,10 @@ async function startSessionAgentImpl(
       permissionMode: config.permissionMode as PermissionMode | undefined,
       sandboxMode: config.sandboxMode as SandboxMode | undefined,
       acpAgentId: profile?.acpAgentId ?? null,
+      ...(parentBot ? { botId: parentBot.id } : {}),
       ...(isHandoff
         ? {}
-        : { systemPromptAppend: collaborationSystemPrompt(grant.parent_session_id) }),
+        : { systemPromptAppend: collaborationSystemPrompt(grant.parent_session_id, parentBot ? { name: parentBot.name } : undefined) }),
     })
     if (previousActiveId && previousActiveId !== childSessionId) {
       try {

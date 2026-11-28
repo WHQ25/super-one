@@ -77,8 +77,10 @@ export interface BotSummary {
   state: BotState
   /** Messages in the Home Thread the user has not seen. */
   unread: number
-  /** Self-learning reviews (phase 4); on unless switched off. */
+  /** Self-learning reviews; on unless switched off. */
   reviewEnabled: boolean
+  /** Work sessions the bot started that are not settled, newest first (nested under its row). */
+  workSessions?: Array<{ sessionId: string; title: string }>
   pausedAt?: string
   spec: BotSpec
 }

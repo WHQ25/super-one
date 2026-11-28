@@ -21,8 +21,11 @@ let enabled: boolean
 const live = new Map<string, { isStreaming: () => boolean; getPendingInteractions: () => unknown[]; projectPath?: string }>()
 const disposed: string[] = []
 
+const rotations: Array<[string, string]> = []
+
 function service(): BotService {
   return new BotService({
+    afterRotate: (_botId, from, to) => { rotations.push([from, to]) },
     superoneHome: () => home,
     isEnabled: () => enabled,
     defaultHarness: () => 'codex',
@@ -65,8 +68,11 @@ describe('BotService', () => {
     expect(bots.ensureHomeThread(row.id).sessionId).toBe(thread.sessionId)
     expect(db.prepare('SELECT provider_id, selected_model, bot_role FROM sessions WHERE id = ?').get(thread.sessionId))
       .toEqual({ provider_id: 'claude-base', selected_model: 'opus', bot_role: 'home' })
+    rotations.length = 0
     const rotated = bots.rotateHome(row.id)
     expect(rotated.sessionId).not.toBe(thread.sessionId)
+    // The old thread's work sessions, messages and read positions follow the new one.
+    expect(rotations).toEqual([[thread.sessionId, rotated.sessionId]])
     expect(bots.ensureHomeThread(row.id).sessionId).toBe(rotated.sessionId)
   })
 

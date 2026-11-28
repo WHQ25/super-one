@@ -39,6 +39,17 @@ describe('worktree ops', () => {
     return wt
   }
 
+  it('creates a checkout under a given root on its own branch, leaving the user\'s branch alone', async () => {
+    const root = join(dir, '..', `s1-wt-root-${Math.random().toString(36).slice(2)}`)
+    trash.push(root)
+    const result = await activateWorktree(worktreeGit(), dir, { baseBranch: 'HEAD', mode: 'branch', branchName: 'bot/ci/fix', root })
+    expect(result.path.startsWith(`${root}/`)).toBe(true)
+    expect(git(result.path, ['rev-parse', '--abbrev-ref', 'HEAD']).trim()).toBe('bot/ci/fix')
+    expect(git(dir, ['rev-parse', '--abbrev-ref', 'HEAD']).trim()).toBe('main')
+    await removeWorktree(worktreeGit(), result.path)
+    expect(existsSync(result.path)).toBe(false)
+  })
+
   it('snapshots the working tree for a preview with timed git only', async () => {
     const wt = addWorktree('a.txt')
     const calls: Array<{ args: string[]; opts?: GitRunOptions }> = []

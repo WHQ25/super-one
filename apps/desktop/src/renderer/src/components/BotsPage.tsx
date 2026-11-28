@@ -28,11 +28,22 @@ export interface BotsPageProps {
   onOpenHome?: (home: { projectPath: string; sessionId: string }) => void | Promise<void>
 }
 
+/** The bot's own checkouts under its home; it removes them itself. */
+function CheckoutsRow({ api, botId, label, empty }: { api: BotManagementAPI; botId: string; label: string; empty: string }) {
+  const [paths, setPaths] = useState<string[] | null>(null)
+  useEffect(() => {
+    let alive = true
+    void api.checkouts(botId).then((value) => { if (alive) setPaths(value) }).catch(() => { if (alive) setPaths([]) })
+    return () => { alive = false }
+  }, [api, botId])
+  return <DefinitionRow label={label} value={paths === null ? '…' : paths.length ? paths.join('\n') : empty} />
+}
+
 function DefinitionRow({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex min-w-0 items-baseline gap-3 px-3 py-2 text-sm">
       <span className="w-36 shrink-0 text-muted-foreground">{label}</span>
-      <span className="min-w-0 flex-1 break-words">{value}</span>
+      <span className="min-w-0 flex-1 whitespace-pre-line break-words">{value}</span>
     </div>
   )
 }
@@ -167,6 +178,7 @@ export function BotsPage({ api = window.app.bots, onOpenHome }: BotsPageProps) {
                   <DefinitionRow label={t(`${P}.fields.computer`)} value={t(`chat.permission.bot.computer.${bot.spec.computer.kind}`)} />
                   <DefinitionRow label={t(`${P}.fields.projects`)} value={bot.spec.projects?.map((project) => project.path).join('\n') || t('chat.permission.bot.noProjects')} />
                   <DefinitionRow label={t(`${P}.fields.home`)} value={bot.homePath} />
+                  <CheckoutsRow key={bot.id} api={api} botId={bot.id} label={t(`${P}.fields.checkouts`)} empty={t(`${P}.noCheckouts`)} />
                 </div>
               </SettingsSection>
               <SettingsSection title={t(`${P}.routines.title`)} description={t(`${P}.routines.description`)}>

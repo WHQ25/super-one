@@ -13,6 +13,7 @@ import { BOT_SOUL, botMemoryDir, botSharedDir, botUserFile } from '@superone/run
 import type { BotRow } from '../db-bots'
 import type { BotLaunch } from '../session/session-manager'
 import log from '../logger'
+import { BOT_WORK_PROTOCOL } from './bot-work'
 
 function readText(path: string): string | null {
   try {
@@ -62,7 +63,8 @@ export function buildBotLaunch(input: BotLaunchInput): BotLaunch | null {
         soul: readText(soulPath),
         user: readText(userPath),
         index,
-        protocolExtras: input.protocolExtras,
+        // Rules for repositories, work sessions, pushing and pull requests.
+        protocolExtras: [...BOT_WORK_PROTOCOL, ...(input.protocolExtras ?? [])],
       })
   const permissionMode = botPermissionMode(bot.spec.runtime)
   return {

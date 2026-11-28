@@ -3,6 +3,7 @@ import type { BotFileRef, BotFilesView, BotManagementAPI, BotMemoryNoteView } fr
 
 export interface BotRoutinesFixture {
   routines?: import('@superone/shared/bot-management').BotRoutineView[]
+  checkouts?: string[]
 }
 
 export interface BotFilesFixture extends BotRoutinesFixture {
@@ -55,6 +56,7 @@ export function botApiFixture(initial: BotSummary[], files: BotFilesFixture = {}
     readFile: async (_botId, file) => texts.get(key(file)) ?? '',
     writeFile: async (_botId, file, text) => { texts.set(key(file), text) },
     routines: async () => routines,
+    checkouts: async () => files.checkouts ?? [],
     setRoutineEnabled: async (id, enabled) => { routines = routines.map((routine) => routine.id === id ? { ...routine, enabled } : routine) },
     onChanged: (listener) => { listeners.add(listener); return () => { listeners.delete(listener) } },
   }

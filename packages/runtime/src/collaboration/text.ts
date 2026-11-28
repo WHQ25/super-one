@@ -43,10 +43,13 @@ export function detachedChildMessage(childSessionId: string): string {
 export const NESTED_COLLABORATION_UNSUPPORTED =
   'Nested collaboration is not supported. Only top-level (non-collaboration-child) sessions may request agents.'
 
-export function collaborationSystemPrompt(parentSessionId: string): string {
+export function collaborationSystemPrompt(parentSessionId: string, parentBot?: { name: string }): string {
   return (
     '<superone-session-collaboration>\n'
-    + `You are running as a user-approved child session of SuperOne session ${parentSessionId}.\n`
+    + (parentBot
+      ? `You are a work session of the bot "${parentBot.name}", started from its SuperOne session ${parentSessionId}. `
+        + 'The bot is your parent: it gave you this task, and you work in its environment (its home folder or one of its checkouts) with its permissions.\n'
+      : `You are running as a user-approved child session of SuperOne session ${parentSessionId}.\n`)
     + 'Your parent is your default collaboration peer: session_collab_send without `to` messages it, and '
     + 'session_collab_retrieve reads its messages. Sessions the user links to you later are peers too; reply to them '
     + 'with `to` set to their session id. Write session_collab_send content as Markdown (headings, lists, '

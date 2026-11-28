@@ -76,8 +76,14 @@ export function WorktreeStorageSection() {
   }
 
   const worktrees = state.status === 'ready' ? state.worktrees : []
-  const inUse = worktrees.filter((worktree) => worktree.inUse)
-  const unused = worktrees.filter((worktree) => !worktree.inUse)
+  const inUse = worktrees.filter((worktree) => worktree.inUse && !worktree.bot)
+  const unused = worktrees.filter((worktree) => !worktree.inUse && !worktree.bot)
+  // A bot's checkouts are counted under the bot and managed by it, never removed here.
+  const byBot = [...worktrees.filter((worktree) => worktree.bot).reduce((groups, worktree) => {
+    const group = groups.get(worktree.bot!.id) ?? { name: worktree.bot!.name, items: [] as StorageWorktree[] }
+    group.items.push(worktree)
+    return groups.set(worktree.bot!.id, group)
+  }, new Map<string, { name: string; items: StorageWorktree[] }>())]
   const clean = unused.filter((worktree) => !worktree.dirty)
 
   return (
@@ -138,6 +144,16 @@ export function WorktreeStorageSection() {
           <span className="text-xs tabular-nums text-muted-foreground">{formatBytes(sumBytes(inUse))}</span>
         </SettingsRow>
       )}
+      {byBot.map(([botId, group]) => (
+        <SettingsRow
+          key={botId}
+          data-testid="storage-bot-checkouts"
+          label={t('storageSettings.worktrees.botCheckouts', { name: group.name })}
+          description={t('storageSettings.worktrees.botCheckoutsDescription', { count: group.items.length })}
+        >
+          <span className="text-xs tabular-nums text-muted-foreground">{formatBytes(sumBytes(group.items))}</span>
+        </SettingsRow>
+      ))}
       {unused.map((worktree) => (
         <SettingsRow
           key={worktree.path}

@@ -29,12 +29,17 @@ export function planNewWorktreePaths(input: {
   shortHash: string
   nowMs?: number
   homeDir?: string
+  /**
+   * Directory the checkout goes in instead of `~/.worktrees/<repo>` — a bot's
+   * `BOT_HOME/projects/<repository>` (docs/features/bots.md §This machine).
+   */
+  root?: string
 }): { wtDir: string; wtPath: string } {
   const home = input.homeDir ?? homedir()
   const repoName = basename(input.mainDir)
   const epoch = Math.floor((input.nowMs ?? Date.now()) / 1000).toString(36)
   const short = input.shortHash.slice(0, 7)
-  const wtDir = join(home, '.worktrees', repoName)
+  const wtDir = input.root ?? join(home, '.worktrees', repoName)
   const wtPath = join(wtDir, `${epoch}-${short}`)
   return { wtDir, wtPath }
 }

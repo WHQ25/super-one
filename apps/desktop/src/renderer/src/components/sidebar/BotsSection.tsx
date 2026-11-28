@@ -7,6 +7,7 @@ import { SidebarCollapse } from './SidebarCollapse'
 import { SidebarSectionLabel } from './SidebarSectionLabel'
 import { sidebarSectionPanelId, useSidebarSectionCollapsed } from './sidebar-section-collapse'
 import { BotRow } from './BotRow'
+import { cn } from '@superone/ui/lib/utils'
 
 export interface BotsSectionProps {
   bots: BotSummary[]
@@ -51,13 +52,32 @@ export function BotsSection({ bots, activeFolder, activeSessionId, openHome, onS
       </SidebarSectionLabel>
       <SidebarCollapse id={sidebarSectionPanelId('bots')} open={!collapsed}>
         {bots.map((bot) => (
-          <BotRow
-            key={bot.id}
-            bot={bot}
-            isActive={activeFolder === bot.homePath && !!bot.homeSessionId && activeSessionId === bot.homeSessionId}
-            opening={opening === bot.id}
-            onOpen={(target) => void open(target)}
-          />
+          <div key={bot.id} className="min-w-0">
+            <BotRow
+              bot={bot}
+              isActive={activeFolder === bot.homePath && !!bot.homeSessionId && activeSessionId === bot.homeSessionId}
+              opening={opening === bot.id}
+              onOpen={(target) => void open(target)}
+            />
+            {bot.workSessions?.length ? (
+              <ul className="ml-5 border-l border-sidebar-border/70 pl-1.5" aria-label={t('bots.row.workSessions', { name: bot.name })}>
+                {bot.workSessions.map((work) => (
+                  <li key={work.sessionId}>
+                    <button
+                      type="button"
+                      onClick={() => void onSwitchSession(bot.homePath, work.sessionId)}
+                      className={cn(
+                        'flex w-full min-w-0 items-center gap-1.5 rounded-md px-2 py-1 text-left text-xs text-sidebar-foreground/80 hover:bg-sidebar-hover',
+                        activeFolder === bot.homePath && activeSessionId === work.sessionId && 'bg-sidebar-accent sidebar-selected',
+                      )}
+                    >
+                      <span className="min-w-0 truncate">{work.title}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
         ))}
       </SidebarCollapse>
     </div>

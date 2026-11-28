@@ -54,6 +54,12 @@ export const mockBots = {
   delete: vi.fn(),
   setPaused: vi.fn(),
   setReviewEnabled: vi.fn(),
+  files: vi.fn(),
+  readFile: vi.fn(),
+  writeFile: vi.fn(),
+  routines: vi.fn(async () => []),
+  checkouts: vi.fn(async () => []),
+  setRoutineEnabled: vi.fn(),
   onChanged: vi.fn(() => () => {}),
 }
 

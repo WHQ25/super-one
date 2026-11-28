@@ -86,6 +86,28 @@ export async function listManagedWorktrees(ctx: WorktreeStorageContext): Promise
   return worktrees
 }
 
+/**
+ * Each bot's checkouts under `BOT_HOME/projects/<repository>/<checkout>`,
+ * counted under the bot. They are not under the managed root, so
+ * `removeUnusedWorktrees` never sweeps them; the bot removes its own.
+ */
+export async function listBotCheckouts(git: WorktreeGit, bots: ReadonlyArray<{ id: string; name: string; root: string }>): Promise<StorageWorktree[]> {
+  const out: StorageWorktree[] = []
+  for (const bot of bots) {
+    for (const repoDir of await childDirectories(bot.root)) {
+      for (const path of await childDirectories(repoDir)) {
+        const [bytes, branch, status] = await Promise.all([
+          directoryBytes(path),
+          git.read(path, ['symbolic-ref', '--short', '-q', 'HEAD']).then((out) => out.trim() || null, () => null),
+          git.read(path, ['status', '--porcelain']).catch(() => ''),
+        ])
+        out.push({ path, repo: repoDir.slice(bot.root.length + 1), branch, bytes, inUse: true, dirty: status.trim().length > 0, bot: { id: bot.id, name: bot.name } })
+      }
+    }
+  }
+  return out
+}
+
 /** Remove worktrees that sit directly under a repo directory of the managed root and are still unreferenced. */
 export async function removeUnusedWorktrees(ctx: WorktreeStorageContext, paths: string[]): Promise<StorageWorktreeRemoval> {
   const root = canonical(ctx.root)

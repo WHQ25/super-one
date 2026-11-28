@@ -61,6 +61,8 @@ export interface ActivateWorktreeInput {
   ifExists?: 'fail' | 'recreate-clean' | 'reuse'
   /** Called inside the repo lock. True when a session's cwd is this checkout. */
   isOccupied?: (path: string) => boolean
+  /** Where the checkout goes instead of `~/.worktrees/<repo>` (a bot's own checkouts). */
+  root?: string
 }
 
 export interface ActivateWorktreeResult {
@@ -151,7 +153,7 @@ export async function activateWorktree(
   // second-resolution path stamp collides — queue per repo.
   return withRepoLock(mainDir, async () => {
     if (input.ifExists === 'recreate-clean' && mode === 'branch' && branchName?.trim()) {
-      return recreateCleanBranch(git, folderPath, mainDir, baseBranch, branchName.trim(), input.isOccupied)
+      return recreateCleanBranch(git, folderPath, mainDir, baseBranch, branchName.trim(), input.isOccupied, input.root)
     }
     if (input.ifExists === 'reuse' && mode === 'attach' && baseBranch.trim()) {
       const targetBranch = baseBranch.trim()
@@ -168,7 +170,7 @@ export async function activateWorktree(
       }
     }
     const commitHash = (await git.read(folderPath, ['rev-parse', baseBranch])).trim()
-    const planned = planNewWorktreePaths({ mainDir, shortHash: commitHash.slice(0, 7) })
+    const planned = planNewWorktreePaths({ mainDir, shortHash: commitHash.slice(0, 7), root: input.root })
     if (!existsSync(planned.wtDir)) mkdirSync(planned.wtDir, { recursive: true })
     const wtPath = allocateWorktreePath(planned.wtDir, basename(planned.wtPath))
     const config = readWorktreeConfig(mainDir)
@@ -206,6 +208,7 @@ async function recreateCleanBranch(
   baseBranch: string,
   branchName: string,
   isOccupied?: (path: string) => boolean,
+  root?: string,
 ): Promise<ActivateWorktreeResult> {
   const targetHash = (await git.read(folderPath, ['rev-parse', baseBranch])).trim()
   let branchExists = false
@@ -231,9 +234,9 @@ async function recreateCleanBranch(
     await removeCheckout(git, folderPath, checkout, mainDir)
   }
   await git.write(folderPath, ['worktree', 'prune'])
-  if (!branchExists) return addBranchWorktree(git, folderPath, mainDir, baseBranch, branchName, targetHash, true)
+  if (!branchExists) return addBranchWorktree(git, folderPath, mainDir, baseBranch, branchName, targetHash, true, root)
   await git.write(folderPath, ['branch', '-f', branchName, targetHash])
-  return addBranchWorktree(git, folderPath, mainDir, branchName, branchName, targetHash, false)
+  return addBranchWorktree(git, folderPath, mainDir, branchName, branchName, targetHash, false, root)
 }
 
 async function listWorktrees(git: WorktreeGit, folderPath: string): Promise<WorktreePorcelainEntry[]> {
@@ -392,8 +395,9 @@ async function addBranchWorktree(
   branchName: string,
   targetHash: string,
   createBranch: boolean,
+  root?: string,
 ): Promise<ActivateWorktreeResult> {
-  const planned = planNewWorktreePaths({ mainDir, shortHash: targetHash.slice(0, 7) })
+  const planned = planNewWorktreePaths({ mainDir, shortHash: targetHash.slice(0, 7), root })
   if (!existsSync(planned.wtDir)) mkdirSync(planned.wtDir, { recursive: true })
   const wtPath = allocateWorktreePath(planned.wtDir, basename(planned.wtPath))
   const args = createBranch

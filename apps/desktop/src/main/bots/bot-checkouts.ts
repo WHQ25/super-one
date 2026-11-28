@@ -1,0 +1,97 @@
+/**
+ * A bot's own checkouts (docs/features/bots.md §This machine). Project work
+ * runs in a worktree at `BOT_HOME/projects/<repository>/<epoch>-<hash>` on a
+ * branch `bot/<slug>/<topic>` — never in the user's checkout or
+ * `~/.worktrees`, and only for repositories listed on the bot's definition.
+ */
+
+import { existsSync, readdirSync, statSync } from 'node:fs'
+import { join, relative, resolve, sep } from 'node:path'
+import { botRepositoryKey, botSlug, type BotProject } from '@superone/shared/bot'
+import { normalizeGitRemoteUrl } from '@superone/shared/git-remote-url'
+import { botProjectsDir } from '@superone/runtime/fs/bot-home'
+import { removeWorktree, worktreeGit } from '@superone/runtime/git/worktree-ops'
+import type { BotRow } from '../db-bots'
+import { activateWorktree } from '../git/worktree-ops'
+
+export interface BotCheckout {
+  /** The repository on the bot's list. */
+  project: BotProject
+  /** `BOT_HOME/projects/<key>/<checkout>` */
+  path: string
+  branch: string
+}
+
+function isInside(root: string, path: string): boolean {
+  const rel = relative(resolve(root), resolve(path))
+  return !!rel && !rel.startsWith('..') && !rel.includes(`..${sep}`) && !rel.startsWith(sep)
+}
+
+/** The bot's repository that a path names: the user's checkout path, or the remote. */
+export function botProjectFor(bot: BotRow, target: string): BotProject | null {
+  const projects = bot.spec?.projects ?? []
+  const asPath = resolve(target)
+  const remote = normalizeGitRemoteUrl(target)
+  return projects.find((project) => resolve(project.path) === asPath || isInside(project.path, asPath))
+    ?? (remote ? projects.find((project) => normalizeGitRemoteUrl(project.remote) === remote) : undefined)
+    ?? null
+}
+
+/** Where a repository's checkouts of this bot live. */
+export function botCheckoutRoot(bot: BotRow, project: BotProject): string {
+  return join(botProjectsDir(bot.homePath!), botRepositoryKey(project.remote))
+}
+
+/** A branch name git accepts: `bot/<slug>/<topic>`. */
+export function botBranchName(bot: BotRow, topic: string): string {
+  const slug = botSlug(topic).slice(0, 40) || 'work'
+  return `bot/${bot.slug}/${slug}`
+}
+
+/**
+ * A new checkout of one of the bot's repositories on its own branch. Refused
+ * for a repository that is not on the bot's list.
+ */
+export async function createBotCheckout(bot: BotRow, input: { target: string; topic: string; baseBranch?: string }): Promise<BotCheckout> {
+  if (!bot.homePath) throw new Error(`Bot not found: ${bot.id}`)
+  const project = botProjectFor(bot, input.target)
+  if (!project) throw Object.assign(new Error(`${input.target} is not one of this bot's repositories. Ask the user to add it to the bot.`), { code: 'forbidden' })
+  if (!existsSync(project.path)) throw Object.assign(new Error(`The repository is not at ${project.path} on this machine.`), { code: 'failed_precondition' })
+  const branch = botBranchName(bot, input.topic)
+  const created = await activateWorktree(project.path, {
+    baseBranch: input.baseBranch?.trim() || 'HEAD',
+    mode: 'branch',
+    branchName: branch,
+    ifExists: 'recreate-clean',
+    root: botCheckoutRoot(bot, project),
+  })
+  return { project, path: created.path, branch: created.recordedBranch ?? branch }
+}
+
+/** True when `path` is inside one of the bot's checkouts (or its checkout root). */
+export function isBotCheckoutPath(bot: BotRow, path: string): boolean {
+  return !!bot.homePath && isInside(botProjectsDir(bot.homePath), path)
+}
+
+/** Remove one of the bot's checkouts; its branch is kept so pushed work is not lost. */
+export async function removeBotCheckout(bot: BotRow, path: string): Promise<void> {
+  if (!isBotCheckoutPath(bot, path)) throw Object.assign(new Error('Not one of this bot\'s checkouts.'), { code: 'forbidden' })
+  await removeWorktree(worktreeGit(), path)
+}
+
+/** Every checkout folder under `BOT_HOME/projects`, for the Bots page and storage. */
+export function listBotCheckoutPaths(bot: BotRow): string[] {
+  if (!bot.homePath) return []
+  const root = botProjectsDir(bot.homePath)
+  const out: string[] = []
+  for (const repo of safeDirs(root)) for (const checkout of safeDirs(join(root, repo))) out.push(join(root, repo, checkout))
+  return out
+}
+
+function safeDirs(path: string): string[] {
+  try {
+    return readdirSync(path).filter((name) => !name.startsWith('.') && statSync(join(path, name)).isDirectory()).sort()
+  } catch {
+    return []
+  }
+}

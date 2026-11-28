@@ -35,13 +35,18 @@ export function ensureBotsSchema(db: Database.Database): void {
   if (!sessionCols.some((c) => c.name === 'bot_id')) db.exec('ALTER TABLE sessions ADD COLUMN bot_id TEXT')
   if (!sessionCols.some((c) => c.name === 'bot_role')) db.exec('ALTER TABLE sessions ADD COLUMN bot_role TEXT')
   if (!sessionCols.some((c) => c.name === 'bot_unread')) db.exec('ALTER TABLE sessions ADD COLUMN bot_unread INTEGER NOT NULL DEFAULT 0')
-  db.exec('CREATE INDEX IF NOT EXISTS idx_sessions_bot ON sessions(bot_id, bot_role, created_at DESC)')
+  db.exec('CREATE INDEX IF NOT EXISTS idx_sessions_bot ON sessions(bot_id, bot_role)')
   // A bot's routines are automations in its home project (docs/features/bots.md §Working unattended).
   const automationCols = db.prepare('PRAGMA table_info(automations)').all() as Array<{ name: string }>
   if (automationCols.length) {
     if (!automationCols.some((c) => c.name === 'bot_id')) db.exec('ALTER TABLE automations ADD COLUMN bot_id TEXT')
     if (!automationCols.some((c) => c.name === 'run_target')) db.exec('ALTER TABLE automations ADD COLUMN run_target TEXT')
     if (!automationCols.some((c) => c.name === 'failure_count')) db.exec('ALTER TABLE automations ADD COLUMN failure_count INTEGER NOT NULL DEFAULT 0')
+  }
+  // A grant whose parent is a bot: the child shows the bot's chip and is held to its environment.
+  const grantCols = db.prepare('PRAGMA table_info(session_collaboration_grants)').all() as Array<{ name: string }>
+  if (grantCols.length && !grantCols.some((c) => c.name === 'parent_bot_id')) {
+    db.exec('ALTER TABLE session_collaboration_grants ADD COLUMN parent_bot_id TEXT')
   }
   // Results of background runs, waiting to ride the next Home Thread turn.
   db.exec(`
@@ -237,6 +242,32 @@ export function newestBotSessionId(botId: string, role: BotRole): string | null 
     ORDER BY created_at DESC, rowid DESC LIMIT 1
   `).get(botId, role) as { id: string } | undefined
   return row?.id ?? null
+}
+
+// ─── Work sessions ───
+
+/** Mark the grants a bot's session just made for these launches as the bot's. */
+export function markGrantsBotParent(parentSessionId: string, launchIds: readonly string[], botId: string): void {
+  if (!launchIds.length) return
+  getDb().prepare(`
+    UPDATE session_collaboration_grants SET parent_bot_id = ?
+    WHERE parent_session_id = ? AND json_extract(config_json, '$.launchId') IN (${launchIds.map(() => '?').join(',')})
+  `).run(botId, parentSessionId, ...launchIds)
+}
+
+export function grantBotParent(grantId: string): string | null {
+  const row = getDb().prepare('SELECT parent_bot_id FROM session_collaboration_grants WHERE credential_hash = ?').get(grantId) as { parent_bot_id: string | null } | undefined
+  return row?.parent_bot_id ?? null
+}
+
+/** The bot's recent work sessions, newest first, for its sidebar row. */
+export function listBotWorkSessions(botId: string, limit = 8): Array<{ sessionId: string; title: string; createdAt: string; settled: boolean }> {
+  const rows = getDb().prepare(`
+    SELECT id, title, created_at, COALESCE(is_settled, 0) AS is_settled FROM sessions
+    WHERE bot_id = ? AND bot_role = 'work' AND COALESCE(is_hidden, 0) = 0
+    ORDER BY COALESCE(last_user_message_at, created_at) DESC LIMIT ?
+  `).all(botId, limit) as Array<{ id: string; title: string | null; created_at: string; is_settled: number }>
+  return rows.map((row) => ({ sessionId: row.id, title: row.title ?? 'Untitled', createdAt: row.created_at, settled: row.is_settled === 1 }))
 }
 
 // ─── Digests ───

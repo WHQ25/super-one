@@ -26,6 +26,7 @@ import {
   homeThreadUnread,
   insertBotRow,
   listBotRows,
+  listBotWorkSessions,
   markBotSession,
   newestBotSessionId,
   seedBotSessionLaunch,
@@ -64,6 +65,8 @@ interface LiveSession {
 export interface BotServiceDeps {
   /** Before `/new` rotates a Home Thread: the self-learning review of the old one. */
   beforeRotate?: (botId: string, homeSessionId: string) => void
+  /** After a rotation: the old thread's work sessions, messages and read positions move to the new one. */
+  afterRotate?: (botId: string, from: string, to: string) => void
   superoneHome: () => string
   isEnabled: () => boolean
   /** The harness a new main bot runs on. */
@@ -147,9 +150,15 @@ export class BotService {
       state: this.state(row, home?.sessionId),
       unread: home?.unread ?? 0,
       reviewEnabled: row.reviewEnabled,
+      ...this.workSessions(row.id),
       ...(row.pausedAt ? { pausedAt: row.pausedAt } : {}),
       spec: row.spec,
     }
+  }
+
+  private workSessions(botId: string): { workSessions?: BotSummary['workSessions'] } {
+    const sessions = listBotWorkSessions(botId).filter((session) => !session.settled).map(({ sessionId, title }) => ({ sessionId, title }))
+    return sessions.length ? { workSessions: sessions } : {}
   }
 
   private state(row: BotRow, homeSessionId: string | undefined): BotState {
@@ -240,6 +249,9 @@ export class BotService {
       try { this.deps.beforeRotate?.(botId, previous) } catch (err) { log.warn('[bots] review before rotation failed: %s', String(err)) }
     }
     const sessionId = this.createBotSession(row, 'home')
+    if (previous) {
+      try { this.deps.afterRotate?.(botId, previous, sessionId) } catch (err) { log.warn('[bots] moving work sessions to the new Home Thread failed: %s', String(err)) }
+    }
     notifyBotList()
     return { botId, sessionId, projectPath: row.homePath! }
   }

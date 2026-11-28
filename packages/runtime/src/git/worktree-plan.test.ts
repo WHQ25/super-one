@@ -31,6 +31,12 @@ describe('planNewWorktreePaths', () => {
     expect(wtPath.startsWith('/home/u/.worktrees/proj/')).toBe(true)
     expect(wtPath.endsWith('-abcdef1')).toBe(true)
   })
+
+  it('places a bot checkout under the root it is given', () => {
+    const { wtDir, wtPath } = planNewWorktreePaths({ mainDir: '/Users/me/proj', shortHash: 'abcdef1', nowMs: 1_700_000_000_000, homeDir: '/home/u', root: '/home/u/.superone/bots/b1/projects/github.com-me-proj-1' })
+    expect(wtDir).toBe('/home/u/.superone/bots/b1/projects/github.com-me-proj-1')
+    expect(wtPath.startsWith(`${wtDir}/`)).toBe(true)
+  })
 })
 
 describe('worktreeAddArgs', () => {

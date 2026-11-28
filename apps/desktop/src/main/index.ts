@@ -119,6 +119,7 @@ import { buildBotLaunch } from './bots/bot-launch'
 import { BotReviewer } from './bots/bot-review'
 import { BotRoutineRunner } from './bots/bot-routines'
 import { setHostConfirmWaitsForever } from './session/host-confirm-registry'
+import { collaborationStore } from './session/collaboration-mailbox'
 import { setBotNotifier } from './mcp/bot-notify-tools'
 import { takeDigestContext } from './bots/bot-results'
 import { AwakeClock } from './awake-clock'
@@ -663,6 +664,7 @@ setHostConfirmWaitsForever((emitter) => {
 })
 configureBotService({
   superoneHome,
+  afterRotate: (_botId, from, to) => { collaborationStore().continueSession(from, to) },
   beforeRotate: (botId, homeSessionId) => {
     const bot = getBotRow(botId)
     if (bot) void botReviewer?.review(bot, homeSessionId, 'rotation')

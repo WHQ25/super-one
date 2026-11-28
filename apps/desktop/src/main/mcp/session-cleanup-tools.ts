@@ -1,4 +1,7 @@
 import { runningChildSettleMessage } from '@superone/runtime/session'
+import { getBotService } from '../bots/bot-service'
+import { isBotCheckoutPath, removeBotCheckout } from '../bots/bot-checkouts'
+import type { BotRow } from '../db-bots'
 import { getDb } from '../database'
 import { deleteSession, setSessionSeenReceipt, settleSession, settleSpawnChildren } from '../db-sessions'
 import { asChildTurnView, remoteSpawnChildRunning, runningSpawnChildIds } from '../session/settle-guard'
@@ -300,26 +303,30 @@ export async function sessionCleanupHandler(args: SessionCleanupArgs, deps: Buil
   const confirmLines = confirmSessions.map((s) => `${s.title} (${s.id.slice(0, 8)})`)
   const message = `Permanently delete ${finalIds.length} session(s)?\n${confirmLines.slice(0, 15).join('\n')}${confirmLines.length > 15 ? `\n…and ${confirmLines.length - 15} more` : ''}`
 
-  let outcome: CleanupConfirmOutcome
-  try {
-    outcome = await cleanupConfirms.open(session, (requestId) => ({
-      requestId,
-      toolName: 'mcp__superone__session_cleanup',
-      toolUseId: requestId,
-      input: { action: 'delete', sessionIds: finalIds },
-      allowAlwaysAllow: false,
-      serverName: 'superone',
-      message,
-      requestKind: 'session_cleanup_confirm',
-      sessionCleanupConfirm: { sessions: confirmSessions },
-    }), { signal: deps.signal, abortError: () => new Error('Session cleanup cancelled') })
-  } catch (err) {
-    // Match session collab: cancel/timeout are neutral outcomes (no isError), not tool failures.
-    const message = err instanceof Error ? err.message : String(err)
-    if (/timed out|cancelled/i.test(message)) {
-      return toolResult({ status: 'cancelled', action: 'delete', message })
+  // A bot's housekeeping: its own work sessions and their checkouts go without a confirm.
+  const ownWork = ownBotWorkSessions(deps.sessionId, finalIds)
+  let outcome: CleanupConfirmOutcome = { action: 'accept' }
+  if (!ownWork) {
+    try {
+      outcome = await cleanupConfirms.open(session, (requestId) => ({
+        requestId,
+        toolName: 'mcp__superone__session_cleanup',
+        toolUseId: requestId,
+        input: { action: 'delete', sessionIds: finalIds },
+        allowAlwaysAllow: false,
+        serverName: 'superone',
+        message,
+        requestKind: 'session_cleanup_confirm',
+        sessionCleanupConfirm: { sessions: confirmSessions },
+      }), { signal: deps.signal, abortError: () => new Error('Session cleanup cancelled') })
+    } catch (err) {
+      // Match session collab: cancel/timeout are neutral outcomes (no isError), not tool failures.
+      const message = err instanceof Error ? err.message : String(err)
+      if (/timed out|cancelled/i.test(message)) {
+        return toolResult({ status: 'cancelled', action: 'delete', message })
+      }
+      return toolResult({ status: 'error', message }, true)
     }
-    return toolResult({ status: 'error', message }, true)
   }
 
   if (outcome.action !== 'accept') {
@@ -336,8 +343,10 @@ export async function sessionCleanupHandler(args: SessionCleanupArgs, deps: Buil
     try {
       const host = deps.sessionHost
       if (!host?.disposeSession) throw new Error('Session shutdown is unavailable; deletion was not performed.')
+      const checkout = ownWork?.checkouts.get(id)
       await host.disposeSession(id)
       deleteSession(id)
+      if (checkout && ownWork) await removeBotCheckout(ownWork.bot, checkout).catch((err) => log.warn('[session_cleanup] checkout %s kept: %s', checkout, String(err)))
       deleted.push({ id, title: labelFor(id) })
     } catch (err) {
       const error = err instanceof Error ? err.message : String(err)
@@ -360,6 +369,25 @@ export async function sessionCleanupHandler(args: SessionCleanupArgs, deps: Buil
     ...(failed.length > 0 ? { failed } : {}),
     ...skipFields,
   }, status === 'error')
+}
+
+/**
+ * The caller is a bot's own session and every id is one of that bot's work
+ * sessions: the bot settles and removes its own helpers without asking. Each
+ * work session's checkout is returned so it can go too.
+ */
+function ownBotWorkSessions(callerSessionId: string, ids: readonly string[]): { bot: BotRow; checkouts: Map<string, string> } | null {
+  const bots = getBotService()
+  const caller = bots?.isEnabled() ? bots.sessionBot(callerSessionId) : null
+  if (!caller || caller.review || caller.role === 'work') return null
+  const checkouts = new Map<string, string>()
+  const db = getDb()
+  for (const id of ids) {
+    const row = db.prepare('SELECT bot_id, bot_role, worktree_path FROM sessions WHERE id = ?').get(id) as { bot_id: string | null; bot_role: string | null; worktree_path: string | null } | undefined
+    if (row?.bot_id !== caller.bot.id || row.bot_role !== 'work') return null
+    if (row.worktree_path && isBotCheckoutPath(caller.bot, row.worktree_path)) checkouts.set(id, row.worktree_path)
+  }
+  return { bot: caller.bot, checkouts }
 }
 
 // --- Test helpers ---

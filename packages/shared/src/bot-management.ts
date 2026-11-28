@@ -13,6 +13,7 @@ export const BOT_CHANNELS = {
   readFile: 'bots:read-file',
   writeFile: 'bots:write-file',
   routines: 'bots:routines',
+  checkouts: 'bots:checkouts',
   setRoutineEnabled: 'bots:set-routine-enabled',
   /** main → renderer: some bot's row changed; re-read the list. */
   changed: 'bots:changed',
@@ -74,6 +75,8 @@ export interface BotManagementAPI {
   readFile(botId: string, file: BotFileRef): Promise<string>
   writeFile(botId: string, file: BotFileRef, text: string): Promise<void>
   routines(botId: string): Promise<BotRoutineView[]>
+  /** The bot's own checkouts under `BOT_HOME/projects`. */
+  checkouts(botId: string): Promise<string[]>
   setRoutineEnabled(automationId: string, enabled: boolean): Promise<void>
   onChanged(listener: () => void): () => void
 }

@@ -1,4 +1,7 @@
 import { randomUUID } from 'crypto'
+import { getBotService } from '../bots/bot-service'
+import { botLaunchParent, prepareBotLaunches } from '../bots/bot-work'
+import { getBotRow, grantBotParent, markGrantsBotParent } from '../db-bots'
 import type {
   PermissionMode,
   SandboxMode,
@@ -529,6 +532,19 @@ export async function requestSessionAgents(
     ? await planRemoteLaunches(args, parent)
     : undefined
   const launches = normalizeLaunches(args, parent, remotes)
+  // A bot's own session: its work sessions run in its environment and need no confirmation.
+  const botParent = botLaunchParent(getBotService(), callerSessionId)
+  if (botParent) {
+    let prepared: SessionAgentLaunchProposal[]
+    try {
+      prepared = await prepareBotLaunches(botParent, launches)
+    } catch (error) {
+      return toolResult({ status: 'error', message: error instanceof Error ? error.message : String(error) }, true)
+    }
+    const approved = createGrants(callerSessionId, prepared)
+    markGrantsBotParent(callerSessionId, prepared.map((launch) => launch.launchId), botParent.id)
+    return toolResult({ status: 'approved', approval: 'bot', launches: approved, next: START_APPROVED_LAUNCHES_HINT })
+  }
   if (launches.some((launch, index) => needsExistingWorktreeResolution(launch, args.launches[index], parent))) {
     await resolveExistingWorktreeLaunches(launches, args.launches, parent)
   }
@@ -601,7 +617,10 @@ export async function runRemoteChildMailboxTool(
 /** Spawn children only — link peers must never get a collaboration system prompt. */
 export function getSessionCollaborationSystemPrompt(sessionId: string): string | undefined {
   const grant = store().spawnGrantForChild(sessionId)
-  return grant ? collaborationSystemPrompt(grant.parent_session_id) : undefined
+  if (!grant) return undefined
+  const botId = grantBotParent(grant.grant_id)
+  const bot = botId ? getBotRow(botId) : null
+  return collaborationSystemPrompt(grant.parent_session_id, bot ? { name: bot.name } : undefined)
 }
 
 /**

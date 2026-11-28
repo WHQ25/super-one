@@ -23,7 +23,7 @@ import { compactDesktopNodeEventLog, readDesktopNodeEventStats } from './node-ho
 import { readAppSettings } from './app-settings-service'
 import { applyStorageAction } from './storage-actions'
 import { measureStorageInventory, type StorageRoots } from './storage-inventory'
-import { listManagedWorktrees, removeUnusedWorktrees, type WorktreeStorageContext } from './storage-worktrees'
+import { listBotCheckouts, listManagedWorktrees, removeUnusedWorktrees, type WorktreeStorageContext } from './storage-worktrees'
 
 function storageRoots(): StorageRoots {
   return {
@@ -147,7 +147,11 @@ function worktreeStorageContext(): WorktreeStorageContext {
 
 export async function getDesktopStorageWorktrees(): Promise<StorageWorktree[]> {
   try {
-    return await listManagedWorktrees(worktreeStorageContext())
+    const ctx = worktreeStorageContext()
+    const { listBotRows } = await import('./db-bots')
+    const { botProjectsDir } = await import('@superone/runtime/fs/bot-home')
+    const bots = listBotRows().flatMap((bot) => (bot.homePath ? [{ id: bot.id, name: bot.name, root: botProjectsDir(bot.homePath) }] : []))
+    return [...await listManagedWorktrees(ctx), ...await listBotCheckouts(ctx.git, bots)]
   } catch (err) {
     log.error('[storage] worktree listing failed: %s', err instanceof Error ? err.stack ?? err.message : String(err))
     throw err

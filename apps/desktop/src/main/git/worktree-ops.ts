@@ -40,6 +40,8 @@ export interface ActivateWorktreeRequest {
   branchName?: string
   carryLocalChanges?: boolean
   ifExists?: 'fail' | 'recreate-clean' | 'reuse'
+  /** Where the checkout goes instead of `~/.worktrees/<repo>` (a bot's own checkouts). */
+  root?: string
 }
 
 export interface ActivateWorktreeResult {
@@ -104,7 +106,7 @@ export async function activateWorktree(
   folderPath: string,
   request: ActivateWorktreeRequest,
 ): Promise<ActivateWorktreeResult> {
-  const { baseBranch, mode, branchName, carryLocalChanges, ifExists } = request
+  const { baseBranch, mode, branchName, carryLocalChanges, ifExists, root } = request
 
   if (mode === 'branch' && (!branchName || !branchName.trim())) {
     throw new Error('Branch name is required for branch mode')
@@ -116,6 +118,7 @@ export async function activateWorktree(
     branchName: mode === 'branch' ? sanitizeGitRef(branchName!.trim()) : undefined,
     carryLocalChanges,
     ifExists,
+    ...(root ? { root } : {}),
   })
   invalidateLocalGitReads(folderPath)
   invalidateLocalGitReads(result.path)

@@ -20,6 +20,7 @@ export function CollabTaskBubble({ text, from, actions }: {
       fromTitle={from?.fromSessionTitle}
       fromSessionId={from?.fromSessionId}
       fromEnvironmentId={from?.fromEnvironmentId}
+      fromBot={from?.fromBot}
       actions={actions}
     >
       <CopyableMarkdown text={text} isStreaming={false} components={fileLinkComponents} />

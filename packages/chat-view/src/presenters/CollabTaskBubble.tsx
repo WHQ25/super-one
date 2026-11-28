@@ -17,6 +17,8 @@ export interface CollabTaskBubblePresenterProps {
   fromSessionId?: string
   /** Machine the launching session lives on, when not the message's own host. */
   fromEnvironmentId?: string
+  /** A bot started this work session: its chip (avatar and name) stands where the session chip would. */
+  fromBot?: { id: string; name: string; emoji?: string }
   /** Action row under the bubble — the desktop's hover timestamp and copy, as on user bubbles. */
   actions?: ReactNode
   /** Gesture handlers spread onto the bubble itself (phone long-press menu). */
@@ -36,6 +38,7 @@ export function CollabTaskBubblePresenter({
   fromTitle,
   fromSessionId,
   fromEnvironmentId,
+  fromBot,
   actions,
   bubbleProps,
   menu,
@@ -81,7 +84,22 @@ export function CollabTaskBubblePresenter({
               title instead of being clipped whole. `whitespace-pre` keeps the spaces
               around it that flex would otherwise collapse. */}
           <span className="flex min-w-0 items-center overflow-hidden whitespace-pre">
-            {fromTitle
+            {fromBot
+              ? (
+                <Trans
+                  i18nKey="chat.collaboration.taskFrom"
+                  values={{ title: fromBot.name }}
+                  components={{
+                    title: (
+                      <span data-bot-chip={fromBot.id} className="inline-flex min-w-0 items-center gap-1 rounded-md bg-muted px-1.5 py-px text-foreground">
+                        <span aria-hidden className="shrink-0">{fromBot.emoji ?? '🤖'}</span>
+                        <span className="min-w-0 truncate">{fromBot.name}</span>
+                      </span>
+                    ),
+                  }}
+                />
+              )
+              : fromTitle
               ? (
                 <Trans
                   i18nKey="chat.collaboration.taskFrom"

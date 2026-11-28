@@ -525,6 +525,7 @@ export const zh: Messages = {
       main: '主 Bot',
       unread: '{{count}} 条未读',
       openFailed: '无法打开 Bot：{{error}}',
+      workSessions: '{{name}} 的工作会话',
     },
     state: {
       idle: '空闲',
@@ -986,7 +987,9 @@ export const zh: Messages = {
         computer: '运行位置',
         projects: '代码仓库',
         home: '主目录',
+        checkouts: '检出',
       },
+      noCheckouts: '还没有',
       userDefault: '用户默认',
       harnessDefault: 'Harness 默认',
       files: {
@@ -5773,6 +5776,9 @@ export const zh: Messages = {
       inUse: '使用中',
       inUseDescription_one: '{{count}} 个工作树仍被会话使用。删除对应会话后才能清理。',
       inUseDescription_other: '{{count}} 个工作树仍被会话使用。删除对应会话后才能清理。',
+      botCheckouts: '{{name}} 的检出',
+      botCheckoutsDescription_one: 'Bot 在自己主目录中管理的 {{count}} 个检出。请让 Bot 自己清理。',
+      botCheckoutsDescription_other: 'Bot 在自己主目录中管理的 {{count}} 个检出。请让 Bot 自己清理。',
       detached: '分离',
       uncommitted: '有未提交的改动',
       remove: '移除',

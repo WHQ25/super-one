@@ -1,6 +1,7 @@
 import { registerProfileApprovalScenarios } from './agent-profile-approval.test-scenarios'
 import { registerDefaultProfileScenarios } from './default-agent-profile.test-scenarios'
 import { ensureAgentProfileApprovalSchema } from './agent-profile-approval'
+import { ensureBotsSchema } from '../db-bots'
 import { collaborationStore, listUnreadCollaborationMessages, onCollaborationMailboxChanged } from './collaboration-mailbox'
 import Database from 'better-sqlite3'
 import { execFileSync } from 'child_process'
@@ -337,6 +338,8 @@ beforeEach(() => {
   state.db = new Database(':memory:')
   createSchema(state.db)
   ensureAgentProfileApprovalSchema(state.db)
+  // Bot columns the collaboration paths read (parent_bot_id, sessions.bot_id); same DDL as the migration.
+  ensureBotsSchema(state.db)
   insertSessionRow('parent', TEST_CWD, 'Parent', { providerId: 'claude-base' })
   state.activateWorktree.mockReset()
   state.rollbackWorktree.mockClear()

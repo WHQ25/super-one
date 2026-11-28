@@ -1936,6 +1936,7 @@ export class SessionRuntime {
         permissionMode,
         sandboxMode,
         additionalDirectories: opts.additionalDirectories?.filter(Boolean),
+        systemPromptAppend: this.systemPromptAppends.get(session.sessionId),
         enabledSkills: opts.enabledSkills?.filter((s) => typeof s === 'string' && s.trim()),
         disabledSkills: opts.disabledSkills?.filter((s) => typeof s === 'string' && s.trim()),
         apiProviderId:

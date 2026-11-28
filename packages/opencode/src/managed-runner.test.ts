@@ -6,13 +6,14 @@ import type { OpenCodeV2Event } from './opencode-v2-types'
 import { createManagedOpenCodeTurnRunner } from './managed-runner'
 
 const fixture = vi.hoisted(() => ({ onEvent: null as null | ((event: OpenCodeRuntimeEvent) => void),
-  admission: null as null | (() => void), hanging: false, signal: null as AbortSignal | null,
+  admission: null as null | (() => void), hanging: false, systemPromptAppend: undefined as string | undefined, signal: null as AbortSignal | null,
   close: vi.fn(async () => {}), runtimeClose: vi.fn(async () => {}) }))
 vi.mock('./server', () => ({ isOpenCodeBinaryRunnable: () => true,
   startOpenCodeServer: async () => ({ url: 'http://native.invalid', protocol: 'v2', password: 'fixture', exited: null, close: fixture.close }) }))
 const native = (type: string, data: Record<string, unknown>) => fixture.onEvent!({ type: 'v2', event: { id: type, type, data: { sessionID: 'ses_native', ...data } } as OpenCodeV2Event })
 vi.mock('./native-runtime', () => ({ createOpenCodeV2Runtime: async (_server: unknown, opts: OpenCodeRuntimeOptions) => {
   fixture.onEvent = opts.onEvent
+  fixture.systemPromptAppend = opts.systemPromptAppend
   const started = (id: string, text: string, clientMessageId: string) => {
     native('session.inbox.enqueued', { inboxID: id, item: { type: 'user', payload: { metadata: { superoneClientMessageId: clientMessageId } } } })
     native('session.execution.started', {})
@@ -102,6 +103,15 @@ describe('managed native node lifecycle', () => {
     expect(consumed).not.toHaveBeenCalled()
     native('session.execution.succeeded', {})
     expect((await result).finalText).toBe('first ')
+  })
+  it('opens the native runtime with the session append as its instruction', async () => {
+    const runner = createManagedOpenCodeTurnRunner(() => '/tmp')
+    cleanup.push(async () => { await runner.disposeAll!() })
+    const result = runner({ session, text: 'first', messageId: 'assistant', clientMessageId: 'user-first', systemPromptAppend: 'Parent: desktop session d1.',
+      onAgentEvent: () => {}, onAmbientEvent: () => {}, onDelta: () => {}, signal: new AbortController().signal })
+    await vi.waitFor(() => expect(fixture.systemPromptAppend).toBe('Parent: desktop session d1.'))
+    native('session.execution.succeeded', {})
+    await result
   })
   it('does not start a server to read an unconnected inbox', async () => {
     const runner = createManagedOpenCodeTurnRunner(() => '/tmp')

@@ -17,6 +17,8 @@ export interface RunCursorSdkTurnOptions {
   /** Prior Cursor agent id for Agent.resume. */
   providerResume?: string | null
   config?: unknown
+  /** Host text appended to SuperOne's host context on the first prompt. */
+  systemPromptAppend?: string
   /** Stable assistant message id for AgentEvents. */
   messageId?: string
   prompt: string
@@ -57,6 +59,7 @@ export async function runCursorSdkTurn(
     cwd: opts.cwd,
     userDataRoot: opts.userDataRoot,
     providerSessionId: opts.providerResume ?? undefined,
+    ...(opts.systemPromptAppend ? { systemPromptAppend: opts.systemPromptAppend } : {}),
     permissionMode,
     model: opts.model,
     config: {

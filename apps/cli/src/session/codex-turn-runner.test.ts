@@ -164,6 +164,7 @@ describe('createNodeCodexTurnRunner', () => {
       text: 'ping',
       images: [PNG_ATTACHMENT, PDF_ATTACHMENT],
       additionalDirectories: [join(dir, 'shared')],
+      systemPromptAppend: 'Parent: desktop session d1.',
       onDelta: (d) => deltas.push(d),
       onAgentEvent: (event) => agentEvents.push(event),
       onAmbientEvent: (event) => ambientEvents.push(event),
@@ -178,6 +179,8 @@ describe('createNodeCodexTurnRunner', () => {
 
     await pump()
     const thr = JSON.parse(lines.find((l) => l.includes('thread/start'))!)
+    // SuperOne's instructions first, then the session's append.
+    expect(thr.params.config.developer_instructions).toMatch(/\n\nParent: desktop session d1\.$/)
     child.stdout.write(
       `${JSON.stringify({ jsonrpc: '2.0', id: thr.id, result: { thread: { id: 't-abc' } } })}\n`,
     )

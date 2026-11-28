@@ -19,4 +19,12 @@ describe('runCursorSdkTurn', () => {
     })).rejects.toThrow(/one-shot sessions cannot compact/)
     expect(runtime.createCursorRuntime).not.toHaveBeenCalled()
   })
+
+  it('opens the runtime with the session append for its host context', async () => {
+    runtime.createCursorRuntime.mockRejectedValueOnce(new Error('stop here'))
+    await expect(runCursorSdkTurn({
+      apiKey: 'k', cwd: '/work', userDataRoot: '/data', prompt: 'go', systemPromptAppend: 'Parent: desktop session d1.',
+    })).rejects.toThrow('stop here')
+    expect(runtime.createCursorRuntime).toHaveBeenCalledWith(expect.objectContaining({ systemPromptAppend: 'Parent: desktop session d1.' }))
+  })
 })

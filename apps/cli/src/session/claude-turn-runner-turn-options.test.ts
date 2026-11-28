@@ -179,3 +179,22 @@ describe('node Claude runner: SDK Fast Mode', () => {
     expect(optionsAt(0).settings).toMatchObject({ fastMode: true })
   })
 })
+
+describe('node Claude runner: system prompt append', () => {
+  it('launches with the session append after SuperOne\'s own, and relaunches only when it changes', async () => {
+    const { queryFn, optionsAt } = fakeQuery()
+    const { turn } = runnerWith(queryFn)
+
+    await turn('one', { systemPromptAppend: 'You are a work session of bot CI.' })
+    const prompt = optionsAt(0).systemPrompt as { type: string; append: string }
+    expect(prompt.type).toBe('preset')
+    expect(prompt.append).toMatch(/\n\nYou are a work session of bot CI\.$/)
+
+    await turn('two', { systemPromptAppend: 'You are a work session of bot CI.' })
+    expect(queryFn).toHaveBeenCalledTimes(1)
+
+    await turn('three', { systemPromptAppend: 'Parent: desktop session d1.' })
+    expect(queryFn).toHaveBeenCalledTimes(2)
+    expect((optionsAt(1).systemPrompt as { append: string }).append).toContain('Parent: desktop session d1.')
+  })
+})

@@ -200,6 +200,17 @@ describe('ACP production turn runner AgentEvents', () => {
     expect(mocks.notificationHandlers.size).toBe(XAI_EXT_NOTIFICATION_METHODS.length)
   })
 
+  it('carries the session append in the host context, after SuperOne\'s own', async () => {
+    mocks.active.nextUpdate.mockResolvedValue({ kind: 'stop', stopReason: 'end_turn' })
+    mocks.active.prompt.mockClear()
+    const runner = createAcpAgentTurnRunner({ launch: { command: '/fake/acp' }, resolveProjectPath: () => '/tmp' })
+    await runner({
+      session: session(), messageId: 'message-append', text: 'go', systemPromptAppend: 'Parent: desktop session d1.',
+      onAgentEvent: () => {}, onDelta: () => {}, signal: new AbortController().signal,
+    })
+    expect(mocks.active.prompt).toHaveBeenCalledWith(`${superoneHostContext('Parent: desktop session d1.')}\n\ngo`)
+  })
+
   it('publishes session/new models and applies the selected model before prompting', async () => {
     mocks.active.nextUpdate.mockResolvedValue({ kind: 'stop', stopReason: 'end_turn' })
     const response = {

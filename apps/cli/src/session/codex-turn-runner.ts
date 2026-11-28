@@ -343,7 +343,7 @@ export function createNodeCodexTurnRunner(opts: NodeCodexRunnerOptions): TurnRun
     return live
   }
 
-  const prepare = async (input: Pick<Parameters<TurnRunner>[0], 'session' | 'apiProviderId' | 'sessionDir'>) => {
+  const prepare = async (input: Pick<Parameters<TurnRunner>[0], 'session' | 'apiProviderId' | 'sessionDir' | 'systemPromptAppend'>) => {
     const projectRoot =
       opts.resolveProjectPath(input.session.projectId) ||
       process.env.SUPERONE_DEFAULT_CWD ||
@@ -384,9 +384,14 @@ export function createNodeCodexTurnRunner(opts: NodeCodexRunnerOptions): TurnRun
       homeDir: opts.homeDir,
       codexHome: opts.codexHome,
     })
+    // `ensureCodexThread` puts SuperOne's own instructions ahead of this append.
+    const developerInstructions = input.systemPromptAppend?.trim()
     const threadConfig =
-      Object.keys(merged.codexMcpServers).length > 0
-        ? { mcp_servers: merged.codexMcpServers }
+      Object.keys(merged.codexMcpServers).length > 0 || developerInstructions
+        ? {
+            ...(Object.keys(merged.codexMcpServers).length > 0 ? { mcp_servers: merged.codexMcpServers } : {}),
+            ...(developerInstructions ? { developer_instructions: developerInstructions } : {}),
+          }
         : undefined
 
     return {

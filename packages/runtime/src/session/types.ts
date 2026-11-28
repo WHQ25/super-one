@@ -283,6 +283,12 @@ export type TurnRunner = ((input: {
   /** Extra readable directories (Claude additionalDirectories). */
   additionalDirectories?: string[]
   /**
+   * Host text appended to the harness's system prompt for this session (a
+   * collaboration child's parent, `session.create` systemPromptAppend). Fixed
+   * for a session; a runner that holds a live process restarts it on a change.
+   */
+  systemPromptAppend?: string
+  /**
    * The session's sync zone directory (`<syncRoot>/<sessionId>`), exposed to
    * the harness process as `SUPERONE_SESSION_DIR`. Its `agent/` subdirectory
    * is the one place a remote agent can write deliverables the desktop and the

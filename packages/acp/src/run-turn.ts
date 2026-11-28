@@ -265,7 +265,7 @@ export function createAcpAgentTurnRunner(opts: RunAcpTurnOptions = {}): TurnRunn
       const mcpServers =
         opts.getMcpServers?.(input.session.sessionId) ?? opts.mcpServers ?? []
       const permissionMeta = grok
-        ? { ...grokNodePermissionMeta(input.permissionMode), rules: superoneHostContext() }
+        ? { ...grokNodePermissionMeta(input.permissionMode), rules: superoneHostContext(input.systemPromptAppend) }
         : null
       const active = await connection.agent
         .buildSession({
@@ -318,7 +318,7 @@ export function createAcpAgentTurnRunner(opts: RunAcpTurnOptions = {}): TurnRunn
       // stays intact: some agents replace the whole first block.
       const prompt = grok || input.text.trimStart().startsWith('/')
         ? input.text
-        : `${superoneHostContext()}\n\n${input.text}`
+        : `${superoneHostContext(input.systemPromptAppend)}\n\n${input.text}`
       // session/prompt goes out here: from now the agent may act on the input.
       // Grok's rewind index is this user message. Antigravity has no rewind.
       const checkpointId = input.clientMessageId

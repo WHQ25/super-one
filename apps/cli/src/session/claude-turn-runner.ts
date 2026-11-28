@@ -231,6 +231,8 @@ export function createNodeClaudeTurnRunner(opts: NodeClaudeRunnerOptions): TurnR
     mcpDiskKey: string
     /** Sorted directory set at open time — ACP-style: only changes on restart. */
     additionalDirsKey: string
+    /** System prompt append at open time; the SDK takes it only at launch. */
+    systemPromptAppend: string | undefined
     /** Ultracode the process runs with; a turn that names another switches it live. */
     ultracode: boolean
     claudeFastMode?: boolean
@@ -375,6 +377,7 @@ export function createNodeClaudeTurnRunner(opts: NodeClaudeRunnerOptions): TurnR
     effort?: string | null
     sandboxMode?: string | null
     additionalDirectories?: string[]
+    systemPromptAppend?: string
     enabledSkills?: string[]
     disabledSkills?: string[]
     apiProviderId?: string | null
@@ -448,6 +451,7 @@ export function createNodeClaudeTurnRunner(opts: NodeClaudeRunnerOptions): TurnR
       additionalDirectories: p.additionalDirectories?.filter(Boolean),
       enabledSkills: resolveEnabledSkills(p.cwd, p.enabledSkills, p.disabledSkills),
       env: p.authEnv,
+      ...(p.systemPromptAppend ? { systemPromptAppend: p.systemPromptAppend } : {}),
       queryFn: opts.queryFn,
       options: mcpOptions,
       toolApps,
@@ -459,6 +463,7 @@ export function createNodeClaudeTurnRunner(opts: NodeClaudeRunnerOptions): TurnR
       cwd: p.cwd,
       mcpDiskKey: mcpDiskKeyOf(merged.diskNames),
       additionalDirsKey: additionalDirsKeyOf(p.additionalDirectories?.filter(Boolean)),
+      systemPromptAppend: p.systemPromptAppend,
       ultracode: p.ultracode ?? false,
       claudeFastMode: p.claudeFastMode,
       model: trimmedOrUndefined(p.model),
@@ -556,14 +561,17 @@ export function createNodeClaudeTurnRunner(opts: NodeClaudeRunnerOptions): TurnR
       const claudeFastMode = input.claudeFastMode ?? input.session.claudeFastMode ?? entry?.claudeFastMode
       const model = trimmedOrUndefined(input.model)
       const effort = trimmedOrUndefined(input.effort)
+      const systemPromptAppend = trimmedOrUndefined(input.systemPromptAppend)
       // Restart live session if cwd changed (worktree switch), the MCP allowlist
-      // changed, the directory set changed, or the effort changed — an in-place
+      // changed, the directory set changed, the system prompt append changed
+      // (the SDK takes it only at launch), or the effort changed — an in-place
       // effort change would turn Ultracode off.
       if (
         entry
         && (entry.cwd !== cwd
           || entry.mcpDiskKey !== nextMcpDiskKey
           || entry.additionalDirsKey !== nextAdditionalDirsKey
+          || entry.systemPromptAppend !== systemPromptAppend
           || (effort !== undefined && effort !== entry.effort))
       ) {
         await disposeEntry(sessionKey)
@@ -581,6 +589,7 @@ export function createNodeClaudeTurnRunner(opts: NodeClaudeRunnerOptions): TurnR
         effort,
         sandboxMode: input.sandboxMode,
         additionalDirectories: input.additionalDirectories,
+        systemPromptAppend,
         enabledSkills: input.enabledSkills,
         disabledSkills: input.disabledSkills,
         apiProviderId: input.apiProviderId,

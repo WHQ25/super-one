@@ -97,6 +97,23 @@ describe('SessionRuntime question / plan', () => {
       expect(runtime.get(session.sessionId)?.status).toBe('interrupted')
     } finally { await runtime.dispose() }
   })
+  it('hands each turn the session\'s system prompt append', async () => {
+    const { store, events, leases } = memoryPorts()
+    const appends: Array<string | undefined> = []
+    const runtime = new SessionRuntime(store, events, leases, 'env-a', async input => {
+      appends.push(input.systemPromptAppend)
+      return { finalText: 'done', providerResume: null }
+    })
+    const session = runtime.create({ projectId: 'p', harnessId: 'claude', systemPromptAppend: 'Parent: desktop session d1.' })
+    try {
+      await runtime.send({ sessionId: session.sessionId, text: 'one', client, ...lease })
+      await waitIdle(runtime, session.sessionId)
+      runtime.setSystemPromptAppend(session.sessionId, null)
+      await runtime.send({ sessionId: session.sessionId, text: 'two', client, ...lease })
+      await waitIdle(runtime, session.sessionId)
+      expect(appends).toEqual(['Parent: desktop session d1.', undefined])
+    } finally { await runtime.dispose() }
+  })
   it('captures each queued OpenCode agent choice independently of later selections', async () => {
     const { store, events, leases } = memoryPorts()
     const agents: Array<string | null | undefined> = []

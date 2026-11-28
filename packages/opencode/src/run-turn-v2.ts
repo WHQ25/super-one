@@ -61,7 +61,7 @@ export async function runOpenCodeV2Turn(
       disabled: false,
       codemode: false,
     })
-  await client.putInstruction(nativeId, 'superone', superoneSystemPrompt())
+  await client.putInstruction(nativeId, 'superone', superoneSystemPrompt(input.systemPromptAppend))
   const resources = await client.resources()
   const parsed = parseOpenCodeModelSlug(input.model)
   if (input.model && !parsed) throw new Error(`Invalid OpenCode model id: ${input.model}`)

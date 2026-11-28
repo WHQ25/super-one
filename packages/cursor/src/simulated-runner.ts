@@ -83,6 +83,7 @@ export function createCursorTurnRunner(opts: CreateCursorTurnRunnerOptions = {})
         model: input.model ?? undefined,
         permissionMode: input.permissionMode ?? undefined,
         providerResume: input.session.providerResume,
+        ...(input.systemPromptAppend ? { systemPromptAppend: input.systemPromptAppend } : {}),
         prompt: input.text,
         messageId: input.messageId,
         onAgentEvent: input.onAgentEvent,

@@ -127,6 +127,7 @@ export function createManagedOpenCodeTurnRunner(
             ? input.session.providerResume.slice(9)
             : undefined,
           permissionMode: input.permissionMode === 'plan' ? 'plan' : 'default',
+          ...(input.systemPromptAppend ? { systemPromptAppend: input.systemPromptAppend } : {}),
           signal: input.signal,
           onEvent,
         },

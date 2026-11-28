@@ -42,3 +42,11 @@ describe('bot home', () => {
     expect(() => botHomePath(root, 'shared')).toThrow('Invalid bot id')
   })
 })
+
+describe('bot skills', () => {
+  it('links .claude/skills to .agents/skills so one folder serves every harness', () => {
+    const home = createBotHome(root, 'b2', { definition: {} })
+    writeFileSync(join(home, '.agents', 'skills', 'note.txt'), 'x')
+    expect(readFileSync(join(home, '.claude', 'skills', 'note.txt'), 'utf8')).toBe('x')
+  })
+})

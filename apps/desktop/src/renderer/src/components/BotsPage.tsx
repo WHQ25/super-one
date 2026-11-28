@@ -18,6 +18,7 @@ import { SettingsPage, SettingsRow, SettingsSection } from './settings/SettingsS
 import { BotAvatar } from './sidebar/BotRow'
 import { BotFilesPanel } from './bots/BotFilesPanel'
 import { BotRoutinesPanel } from './bots/BotRoutinesPanel'
+import { BotToolsPanel } from './bots/BotToolsPanel'
 
 const P = 'settings.bots'
 const message = (error: unknown) => error instanceof Error ? error.message : String(error)
@@ -183,6 +184,9 @@ export function BotsPage({ api = window.app.bots, onOpenHome }: BotsPageProps) {
               </SettingsSection>
               <SettingsSection title={t(`${P}.routines.title`)} description={t(`${P}.routines.description`)}>
                 <BotRoutinesPanel key={bot.id} botId={bot.id} api={api} />
+              </SettingsSection>
+              <SettingsSection title={t(`${P}.tools.title`)} description={t(`${P}.tools.description`)}>
+                <BotToolsPanel key={bot.id} botId={bot.id} api={api} />
               </SettingsSection>
               <SettingsSection title={t(`${P}.filesTitle`)} description={t(`${P}.filesDescription`)}>
                 <div className="p-3"><BotFilesPanel key={bot.id} botId={bot.id} api={api} /></div>

@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, within } from 'storybook/test'
-import { BotHeartbeatRow, BotNotificationRow, BotResultCard } from './BotNoticeRow'
+import { BotHeartbeatRow, BotNotificationRow, BotResultCard, BotToolsReloadedRow } from './BotNoticeRow'
 
 const LONG = 'Checked the nightly build on main and the two release branches. main is green; release/2.4 failed in the e2e shard because the login fixture timed out twice in a row, which matches the flaky-login playbook, so I re-ran it once and it passed; release/2.3 is still red on a real type error introduced in a1b2c3d that nobody has picked up yet.'
 
@@ -49,4 +49,14 @@ export const NotifyDelivered: StoryObj<typeof BotNotificationRow> = {
 }
 export const NotifyKeptHere: StoryObj<typeof BotNotificationRow> = {
   render: () => <div className="w-64"><BotNotificationRow meta={{ kind: 'notify', botId: 'bot-ci', message: 'Should I roll back 2.4.1? Error rate is at 4%.', delivered: false }} /></div>,
+}
+
+export const ToolsAdded: StoryObj<typeof BotToolsReloadedRow> = {
+  render: () => <div className="w-[28rem]"><BotToolsReloadedRow meta={{ kind: 'tools', botId: 'bot-ci', added: ['server:github', 'skill:release-notes'], removed: [] }} /></div>,
+}
+export const ToolsRemoved: StoryObj<typeof BotToolsReloadedRow> = {
+  render: () => <div className="w-[28rem]"><BotToolsReloadedRow meta={{ kind: 'tools', botId: 'bot-ci', added: [], removed: ['server:old-jira'] }} /></div>,
+}
+export const ToolsChangedNarrow: StoryObj<typeof BotToolsReloadedRow> = {
+  render: () => <div className="w-48"><BotToolsReloadedRow meta={{ kind: 'tools', botId: 'bot-ci', added: ['server:linear', 'app:dashboard'], removed: ['server:jira'] }} /></div>,
 }

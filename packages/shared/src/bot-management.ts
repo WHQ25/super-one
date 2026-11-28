@@ -14,6 +14,7 @@ export const BOT_CHANNELS = {
   writeFile: 'bots:write-file',
   routines: 'bots:routines',
   checkouts: 'bots:checkouts',
+  tools: 'bots:tools',
   setRoutineEnabled: 'bots:set-routine-enabled',
   /** main → renderer: some bot's row changed; re-read the list. */
   changed: 'bots:changed',
@@ -59,6 +60,13 @@ export interface BotRoutineView {
   failureCount?: number
 }
 
+export interface BotToolsView {
+  support: 'any-cwd' | 'home-only' | 'none'
+  servers: Array<{ name: string; type: 'stdio' | 'http' | 'sse'; disabled: boolean }>
+  skills: string[]
+  apps: string[]
+}
+
 export interface BotManagementAPI {
   list(): Promise<BotSummary[]>
   /** The bot's Home Thread, created when it has none. */
@@ -77,6 +85,8 @@ export interface BotManagementAPI {
   routines(botId: string): Promise<BotRoutineView[]>
   /** The bot's own checkouts under `BOT_HOME/projects`. */
   checkouts(botId: string): Promise<string[]>
+  /** The bot's own MCP servers, skills and mini-apps, and how far its harness carries them. */
+  tools(botId: string): Promise<BotToolsView>
   setRoutineEnabled(automationId: string, enabled: boolean): Promise<void>
   onChanged(listener: () => void): () => void
 }

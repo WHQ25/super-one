@@ -10,7 +10,7 @@
  * the cwd and its parents, and the host already puts these files in the prompt.
  */
 
-import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, renameSync, symlinkSync, writeFileSync } from 'node:fs'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 
 export const BOTS_DIRNAME = 'bots'
@@ -77,6 +77,7 @@ export function createBotHome(superoneHome: string, botId: string, input: { defi
   const home = botHomePath(superoneHome, botId)
   ensureBotShared(superoneHome)
   mkdirSync(botMemoryDir(home), { recursive: true })
+  ensureBotSkillsLink(home)
   writeBotJson(home, input.definition)
   const soul = join(home, BOT_SOUL)
   if (input.soul?.trim() && !existsSync(soul)) writeFileSync(soul, `${input.soul.trim()}\n`, { encoding: 'utf8', flag: 'wx' })
@@ -112,4 +113,31 @@ export function botCheckoutProjectKey(botHome: string, path: string): string | u
   if (!rel || rel.startsWith('..') || isAbsolute(rel)) return undefined
   const key = rel.split(sep)[0]
   return key && key !== '.' ? key : undefined
+}
+
+/** A bot's skills: `BOT_HOME/.agents/skills`, which Codex and most harnesses read. */
+export function botSkillsDir(botHome: string): string {
+  return join(botHome, '.agents', 'skills')
+}
+
+/**
+ * Claude reads `.claude/skills`; it is linked to `.agents/skills` so a bot keeps
+ * one skills folder whatever its harness. An existing `.claude/skills` is left alone.
+ */
+export function ensureBotSkillsLink(botHome: string): void {
+  const target = botSkillsDir(botHome)
+  mkdirSync(target, { recursive: true })
+  const link = join(botHome, '.claude', 'skills')
+  try {
+    lstatSync(link)
+    return
+  } catch {
+    // Missing: create it.
+  }
+  mkdirSync(join(botHome, '.claude'), { recursive: true })
+  try {
+    symlinkSync(join('..', '.agents', 'skills'), link, process.platform === 'win32' ? 'junction' : 'dir')
+  } catch {
+    // A filesystem without links: Claude simply has no bot skills there.
+  }
 }

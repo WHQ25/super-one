@@ -999,6 +999,16 @@ export type Messages = {
           idle: string
         }
       }
+      tools: {
+        title: string
+        description: string
+        empty: string
+        homeOnly: string
+        unsupported: string
+        disabled: string
+        skill: string
+        app: string
+      }
       learning: string
       reviewLabel: string
       reviewDescription: string
@@ -3011,6 +3021,10 @@ export type Messages = {
     }
     botNotice: {
       learned: string
+      tools: {
+        title: string
+        added: string
+      }
       notify: {
         title: string
         notSent: string
@@ -6861,6 +6875,16 @@ export const en: Messages = {
           idle: 'Not run yet',
         },
       },
+      tools: {
+        title: 'Tools',
+        description: 'MCP servers, skills and mini-apps the bot set up in its home. They are reloaded when its turn ends.',
+        empty: 'None yet. Ask the bot to add an MCP server or a skill to its home.',
+        homeOnly: 'This harness reads them only in the Home Thread and routines, not in work sessions.',
+        unsupported: 'This harness keeps MCP servers per user, so the bot cannot have servers of its own.',
+        disabled: 'Off',
+        skill: 'Skill',
+        app: 'Mini-app',
+      },
       learning: 'Self-Learning',
       reviewLabel: 'Review After Work',
       reviewDescription: 'After every ten turns, before a new Home Thread and after background runs, the bot reviews what happened and saves what will help next time as notes.',
@@ -8948,6 +8972,10 @@ export const en: Messages = {
     },
     botNotice: {
       learned: 'Saved what it learned:',
+      tools: {
+        title: 'Tools reloaded',
+        added: 'added {{names}}',
+      },
       notify: {
         title: 'Needs you',
         notSent: 'Only shown here: notifications are off or the bot asked too often.',

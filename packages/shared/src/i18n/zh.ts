@@ -1022,6 +1022,16 @@ export const zh: Messages = {
           idle: '尚未运行',
         },
       },
+      tools: {
+        title: '工具',
+        description: 'Bot 在自己主目录中配置的 MCP 服务器、技能和迷你应用。它的一轮结束后会重新加载。',
+        empty: '还没有。可以让 Bot 在自己的主目录里添加 MCP 服务器或技能。',
+        homeOnly: '这个 Harness 只在 Home Thread 和例行任务中读取它们，工作会话中不可用。',
+        unsupported: '这个 Harness 的 MCP 服务器按用户保存，Bot 无法拥有自己的服务器。',
+        disabled: '已关闭',
+        skill: '技能',
+        app: '迷你应用',
+      },
       learning: '自我学习',
       reviewLabel: '工作后复盘',
       reviewDescription: '每十轮对话后、开启新 Home Thread 前以及后台运行结束后，Bot 会复盘发生了什么，并把下次有用的内容记成笔记。',
@@ -3096,6 +3106,10 @@ export const zh: Messages = {
     },
     botNotice: {
       learned: '记下了学到的内容：',
+      tools: {
+        title: '工具已重新加载',
+        added: '新增 {{names}}',
+      },
       notify: {
         title: '需要你处理',
         notSent: '只显示在这里：通知已关闭，或 Bot 请求得太频繁。',

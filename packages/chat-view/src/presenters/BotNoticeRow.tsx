@@ -7,7 +7,7 @@
 
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { BellRing, ChevronRight, CircleAlert, CircleCheck, HeartPulse, Sparkles } from 'lucide-react'
+import { BellRing, ChevronRight, CircleAlert, CircleCheck, HeartPulse, Sparkles, Wrench } from 'lucide-react'
 import type { BotNoticeMeta } from '@superone/shared/bot'
 import { cn } from '@superone/ui/lib/utils'
 
@@ -112,6 +112,25 @@ export function BotNotificationRow({ meta }: { meta: Notice<'notify'> }) {
   )
 }
 
+function toolLabel(entry: string): string {
+  return entry.replace(/^(server|skill|app):/, '')
+}
+
+/** The bot's own tools changed and were reloaded: what came and what went. */
+export function BotToolsReloadedRow({ meta }: { meta: Notice<'tools'> }) {
+  const { t } = useTranslation()
+  return (
+    <div className="my-1 flex min-w-0 items-start gap-2 px-0.5 text-xs text-muted-foreground" role="note" data-bot-notice="tools">
+      <Wrench className="mt-0.5 size-3 shrink-0" />
+      <span className="min-w-0 break-words">
+        <span className="font-medium text-foreground">{t('chat.botNotice.tools.title')}</span>
+        {meta.added.length > 0 && <> · {t('chat.botNotice.tools.added', { names: meta.added.map(toolLabel).join(', ') })}</>}
+        {meta.removed.length > 0 && <> · <span className="line-through">{meta.removed.map(toolLabel).join(', ')}</span></>}
+      </span>
+    </div>
+  )
+}
+
 export function BotNoticeRow({ meta, onOpenSession }: { meta: BotNoticeMeta; onOpenSession?: (sessionId: string) => void }) {
   switch (meta.kind) {
     case 'learned':
@@ -122,5 +141,7 @@ export function BotNoticeRow({ meta, onOpenSession }: { meta: BotNoticeMeta; onO
       return <BotHeartbeatRow meta={meta} />
     case 'notify':
       return <BotNotificationRow meta={meta} />
+    case 'tools':
+      return <BotToolsReloadedRow meta={meta} />
   }
 }

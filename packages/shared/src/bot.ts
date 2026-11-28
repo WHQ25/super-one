@@ -476,6 +476,8 @@ export type BotNoticeMeta =
   | { kind: 'heartbeat'; botId: string; automationId: string; name: string; quiet: boolean; replyMessageIds: string[]; replyText?: string }
   /** `notify_user`: the bot asked for the user; `delivered` is whether a channel took it. */
   | { kind: 'notify'; botId: string; message: string; delivered: boolean }
+  /** The bot's own tools changed and were reloaded; entries are `server:<name>`, `skill:<name>`, `app:<name>`. */
+  | { kind: 'tools'; botId: string; added: string[]; removed: string[] }
 
 /** Replies a quiet heartbeat folded away; transcripts render the heartbeat row in their place. */
 export function botFoldedMessageIds(messages: ReadonlyArray<{ metadata?: { botNotice?: BotNoticeMeta } }>): Set<string> {

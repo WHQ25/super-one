@@ -7,6 +7,7 @@
 
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import type { HarnessId } from '@superone/shared/agent-types'
 import { botPermissionMode, botSystemPrompt, type BotRole } from '@superone/shared/bot'
 import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
 import { BOT_SOUL, botMemoryDir, botSharedDir, botUserFile } from '@superone/runtime/fs/bot-home'
@@ -33,6 +34,22 @@ export interface BotLaunchInput {
   memoryIndex?: (homePath: string) => string | null
   /** Extra protocol lines from later phases (checkouts, rooms). */
   protocolExtras?: readonly string[]
+}
+
+/** Where the bot keeps its own MCP servers, skills and mini-apps on its harness. */
+export function botToolsProtocol(home: string, harnessId: HarnessId): string[] {
+  const support = HARNESS_CAPABILITIES[harnessId]?.botToolServers ?? 'home-only'
+  const serversAt = harnessId === 'codex' ? join(home, '.codex', 'config.toml') : join(home, '.mcp.json')
+  return [
+    '',
+    'Your own tools (they are yours alone; the user\'s stay available too):',
+    support === 'none'
+      ? '- MCP servers: this harness keeps them per user, so you cannot add servers of your own.'
+      : `- MCP servers: add them to ${serversAt}${support === 'home-only' ? ' (they reach your Home Thread and routines, not work sessions)' : ''}.`,
+    `- Skills: ${join(home, '.agents', 'skills')}/<name>/SKILL.md.`,
+    '- Mini-apps: create them with the miniapp_dev_* tools in your home.',
+    '- When your turn ends the host reloads what changed and tells you what is available.',
+  ]
 }
 
 export function buildBotLaunch(input: BotLaunchInput): BotLaunch | null {
@@ -63,8 +80,8 @@ export function buildBotLaunch(input: BotLaunchInput): BotLaunch | null {
         soul: readText(soulPath),
         user: readText(userPath),
         index,
-        // Rules for repositories, work sessions, pushing and pull requests.
-        protocolExtras: [...BOT_WORK_PROTOCOL, ...(input.protocolExtras ?? [])],
+        // Rules for repositories, work sessions, pushing and pull requests; where its own tools go.
+        protocolExtras: [...BOT_WORK_PROTOCOL, ...botToolsProtocol(home, bot.spec.runtime.harnessId), ...(input.protocolExtras ?? [])],
       })
   const permissionMode = botPermissionMode(bot.spec.runtime)
   return {

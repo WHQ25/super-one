@@ -53,6 +53,13 @@ export function registerBotIpc(ipc: Pick<IpcMain, 'handle'>): void {
     updateAutomation(automationId, { enabled: enabled === true })
     notifyAutomationsListChanged(automation.projectPath)
   })
+  ipc.handle(BOT_CHANNELS.tools, async (_event, botId: string) => {
+    const bots = service()
+    const summary = bots.get(botId)
+    if (!summary) throw new Error(`Bot not found: ${botId}`)
+    const { botToolInventory } = await import('./bot-tools-scope')
+    return botToolInventory(summary.homePath, summary.harnessId)
+  })
   ipc.handle(BOT_CHANNELS.checkouts, async (_event, botId: string) => {
     service()
     const [{ getBotRow }, { listBotCheckoutPaths }] = await Promise.all([import('../db-bots'), import('./bot-checkouts')])

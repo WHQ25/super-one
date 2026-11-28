@@ -118,6 +118,8 @@ import { configureBotService, getBotService } from './bots/bot-service'
 import { buildBotLaunch } from './bots/bot-launch'
 import { BotReviewer } from './bots/bot-review'
 import { BotRoutineRunner } from './bots/bot-routines'
+import { BotToolsReloader } from './bots/bot-tools-reload'
+import { copyBotMcpServers, setBotToolScopeResolver } from './bots/bot-tools-scope'
 import { setHostConfirmWaitsForever } from './session/host-confirm-registry'
 import { collaborationStore } from './session/collaboration-mailbox'
 import { setBotNotifier } from './mcp/bot-notify-tools'
@@ -540,6 +542,7 @@ const sessionManager = new SessionManagerImpl({
     if (!bots || (!botId && !isUnderBotsRoot(projectPath))) return null
     const owner = bots.sessionBot(sessionId, projectPath)
     if (!owner || (botId && owner.bot.id !== botId)) return null
+    if (!owner.review && owner.bot.homePath && owner.bot.spec) botToolsReloader?.recordLaunch(sessionId, owner.bot.homePath, owner.bot.spec.runtime.harnessId)
     return buildBotLaunch({ bot: owner.bot, role: owner.role, review: owner.review, superoneHome: superoneHome(), memoryIndex: buildBotMemoryIndex })
   },
   onSessionStateChange: (snapshot) => {
@@ -658,12 +661,14 @@ const sessionManager = new SessionManagerImpl({
   },
 })
 let botReviewer: BotReviewer | null = null
+let botToolsReloader: BotToolsReloader | null = null
 setHostConfirmWaitsForever((emitter) => {
   const id = (emitter as { id?: unknown }).id
   return typeof id === 'string' && isUnderBotsRoot((emitter as { projectPath?: string }).projectPath) && !!getBotService()?.sessionBot(id)
 })
 configureBotService({
   superoneHome,
+  onHarnessChange: (homePath, from, to) => { copyBotMcpServers(homePath, from, to) },
   afterRotate: (_botId, from, to) => { collaborationStore().continueSession(from, to) },
   beforeRotate: (botId, homeSessionId) => {
     const bot = getBotRow(botId)
@@ -675,6 +680,11 @@ configureBotService({
   disposeSession: (sessionId) => sessionManager.disposeSession(sessionId),
 })
 botReviewer = new BotReviewer({ sessions: sessionManager, bots: getBotService()!, superoneHome })
+botToolsReloader = new BotToolsReloader({ bots: getBotService()!, sessions: sessionManager })
+setBotToolScopeResolver((sessionId) => {
+  const owner = getBotService()?.isEnabled() ? getBotService()!.sessionBot(sessionId) : null
+  return owner && !owner.review && owner.bot.homePath && owner.bot.spec ? { home: owner.bot.homePath, harnessId: owner.bot.spec.runtime.harnessId } : null
+})
 const mainPluginHost = getMainPluginHost()
 mainPluginHost.mount(createReviewMainPlugin({ sessionManager }))
 let nodeOwnsSchedules: (connectionId: string) => boolean = () => false
@@ -818,6 +828,7 @@ sessionEvents.subscribe({
     if (!isUnderBotsRoot((event as { projectPath?: string }).projectPath)) return
     notifyBotList()
     if (sessionId) botReviewer?.observe(sessionId, event)
+    if (sessionId) botToolsReloader?.observe(sessionId, event)
   },
 })
 sessionEvents.subscribe({

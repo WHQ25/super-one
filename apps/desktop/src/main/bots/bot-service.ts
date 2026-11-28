@@ -65,6 +65,8 @@ interface LiveSession {
 export interface BotServiceDeps {
   /** Before `/new` rotates a Home Thread: the self-learning review of the old one. */
   beforeRotate?: (botId: string, homeSessionId: string) => void
+  /** A harness change keeps the bot's own MCP servers: copied into the new harness's project config. */
+  onHarnessChange?: (homePath: string, from: HarnessId, to: HarnessId) => void
   /** After a rotation: the old thread's work sessions, messages and read positions move to the new one. */
   afterRotate?: (botId: string, from: string, to: string) => void
   superoneHome: () => string
@@ -201,6 +203,9 @@ export class BotService {
     if (row.homePath) writeBotJson(row.homePath, spec)
     const harnessChanged = before.spec.runtime.harnessId !== spec.runtime.harnessId
       || before.spec.runtime.acpAgentId !== spec.runtime.acpAgentId
+    if (harnessChanged && row.homePath && before.spec.runtime.harnessId !== spec.runtime.harnessId) {
+      try { this.deps.onHarnessChange?.(row.homePath, before.spec.runtime.harnessId, spec.runtime.harnessId) } catch (err) { log.warn('[bots] copying tools to the new harness failed: %s', String(err)) }
+    }
     const rotatedHome = harnessChanged ? this.rotateHome(id) : undefined
     notifyBotList()
     return { row, ...(rotatedHome ? { rotatedHome } : {}) }

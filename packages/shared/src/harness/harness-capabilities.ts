@@ -83,6 +83,14 @@ export interface HarnessCapabilities {
    */
   supportsAdditionalDirs: boolean
   /**
+   * Where a bot's own MCP servers (its `BOT_HOME` project config) reach a
+   * session (docs/features/bots.md §A bot's own tools). `any-cwd`: handed to
+   * the harness at launch, so a work session in a checkout gets them too.
+   * `home-only`: the harness reads its project config from the cwd, so only
+   * sessions whose cwd is `BOT_HOME` have them. `none`: no project layer (dsh).
+   */
+  botToolServers: 'any-cwd' | 'home-only' | 'none'
+  /**
    * Can clone a conversation into an independent one that keeps the provider's
    * own context (`Harness.forkTranscript`).
    *
@@ -165,6 +173,7 @@ const ACP_PROTOCOL_CAPABILITIES = {
   supportsStreamingToolInput: false,
   supportsQueuedSteer: true,
   supportsAdditionalDirs: true,
+  botToolServers: 'home-only' as const,
   supportsFork: true,
   supportsNativeFork: true,
   supportsContextUsage: true,
@@ -191,6 +200,7 @@ export const HARNESS_CAPABILITIES: Record<HarnessId, HarnessCapabilities> = {
     supportsQueuedSteer: true,
     // SDK `additionalDirectories`.
     supportsAdditionalDirs: true,
+    botToolServers: 'any-cwd',
     // SDK `forkSession()` copies + remaps the transcript jsonl.
     supportsFork: true,
     supportsNativeFork: true,
@@ -225,6 +235,7 @@ export const HARNESS_CAPABILITIES: Record<HarnessId, HarnessCapabilities> = {
     supportsQueuedSteer: true,
     // sandbox_workspace_write.writable_roots, re-sent every turn.
     supportsAdditionalDirs: true,
+    botToolServers: 'home-only',
     // app-server thread fork, truncatable at a turn id.
     supportsFork: true,
     supportsNativeFork: true,
@@ -279,6 +290,7 @@ export const HARNESS_CAPABILITIES: Record<HarnessId, HarnessCapabilities> = {
     supportsQueuedSteer: false,
     // Single `directory` only.
     supportsAdditionalDirs: false,
+    botToolServers: 'home-only',
     // Server-side `forkSession(id, anchor)` + `moveSession`.
     supportsFork: true,
     supportsNativeFork: true,
@@ -312,6 +324,7 @@ export const HARNESS_CAPABILITIES: Record<HarnessId, HarnessCapabilities> = {
     // Local `local.dirs` on create/resume. Cloud agents have no extra roots.
     // Node one-shot turns report this false.
     supportsAdditionalDirs: true,
+    botToolServers: 'home-only',
     supportsFork: true,
     supportsNativeFork: false,
     supportsContextUsage: true,
@@ -355,6 +368,7 @@ export const HARNESS_CAPABILITIES: Record<HarnessId, HarnessCapabilities> = {
     supportsQueuedSteer: true,
     // Single cwd.
     supportsAdditionalDirs: false,
+    botToolServers: 'none',
     // `runtime.forkSession` copies the log prefix up to an event seq.
     supportsFork: true,
     supportsNativeFork: true,

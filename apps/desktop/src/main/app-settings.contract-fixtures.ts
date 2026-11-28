@@ -39,6 +39,12 @@ const samples: Record<string, unknown> = {
   speechVoices: { 'cred-contract': 'alloy' },
   browserBookmarks: [{ id: 'bookmark', title: 'Contract', url: 'https://contract.test', favicon: null, groupId: null, createdAt: 123 }],
   browserBookmarkGroups: [{ id: 'group', name: 'Contract', createdAt: 123 }],
+  browserProfiles: [
+    { id: 'default', name: 'Default', shareWithAgent: true },
+    { id: 'contract', name: 'Contract', shareWithAgent: true },
+  ],
+  browserUserDefaultProfileId: 'contract',
+  browserAgentDefaultProfileId: 'contract',
   harnessOrder: ['claude', 'codex'], suggestionHarness: { provider: 'codex', acpAgentId: null },
   secondaryHarness: { provider: 'opencode', acpAgentId: null }, suggestionMenuHarness: { provider: 'codex', acpAgentId: null },
   dshSubagentModelSelection: { enabled: true, allowedModels: [{ provider: 'deepseek-official', model: 'deepseek-flash' }] },
@@ -93,7 +99,11 @@ export function appSettingCases(defaults: AppSettings): AppSettingCase[] {
       return
     }
     const next = sample(path, value)
-    out.push({ path, initial: value, value: next, patch: settingPatch(path, next) })
+    const patch = settingPatch(path, next)
+    if (path === 'browserUserDefaultProfileId' || path === 'browserAgentDefaultProfileId') {
+      patch.browserProfiles = samples.browserProfiles as AppSettingsPatch['browserProfiles']
+    }
+    out.push({ path, initial: value, value: next, patch })
   }
   for (const [key, value] of Object.entries(defaults)) walk(value, key)
   return out

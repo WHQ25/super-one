@@ -1457,7 +1457,7 @@ export function ImageAnnotationEditor({
               <span
                 aria-hidden="true"
                 data-testid={`image-editor-tool-shortcut-${item.id}`}
-                className="pointer-events-none absolute right-[3px] bottom-[2px] text-[9px] font-medium leading-none tabular-nums opacity-65"
+                className="pointer-events-none absolute right-[3px] bottom-[2px] text-[0.5625rem] font-medium leading-none tabular-nums opacity-65"
               >
                 {item.shortcut}
               </span>

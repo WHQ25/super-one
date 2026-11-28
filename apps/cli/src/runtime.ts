@@ -207,6 +207,11 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
           from: Array.isArray(a.from) ? a.from.filter((id): id is string => typeof id === 'string') : undefined,
         })
       },
+      detach: async (sessionId, args) => {
+        if (!collaborationRef) throw Object.assign(new Error('collab not ready'), { code: 'failed_precondition' })
+        const a = (args && typeof args === 'object' ? args : {}) as { sessionId?: unknown }
+        return collaborationRef.detach({ sessionId, childSessionId: typeof a.sessionId === 'string' ? a.sessionId : '' })
+      },
     },
   })
 

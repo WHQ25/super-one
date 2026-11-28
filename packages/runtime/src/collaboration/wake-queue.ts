@@ -114,6 +114,25 @@ export class CollaborationWakeQueue {
     }
   }
 
+  /**
+   * Withdraw `sessionId`'s wakes named in `ids` or starting with one of
+   * `prefixes`, before their input reaches the harness. A wake still being
+   * prepared is withdrawn too: its admission stops before input and is never
+   * retried. Rows stay for deduplication.
+   */
+  cancelQueued(sessionId: string, match: { ids?: readonly string[]; prefixes?: readonly string[] }): void {
+    this.db.prepare(`UPDATE collaboration_wakes SET state = 'cancelled'
+      WHERE session_id = ? AND state IN ('queued', 'preparing') AND (
+        notification_id IN (SELECT value FROM json_each(?))
+        OR EXISTS (SELECT 1 FROM json_each(?) p WHERE substr(notification_id, 1, length(p.value)) = p.value)
+      )`).run(sessionId, JSON.stringify(match.ids ?? []), JSON.stringify(match.prefixes ?? []))
+  }
+
+  private isCancelled(row: WakeRow): boolean {
+    return Boolean(this.db.prepare(`SELECT 1 FROM collaboration_wakes
+      WHERE session_id = ? AND notification_id = ? AND state = 'cancelled'`).get(row.session_id, row.notification_id))
+  }
+
   /** True while a wake for `sessionId` is being prepared or handed to its harness. */
   hasInFlight(sessionId: string): boolean {
     if (this.delivering.has(sessionId)) return true
@@ -204,6 +223,7 @@ export class CollaborationWakeQueue {
     try {
       await this.deps.admit(row.session_id, row.content, row.notification_id, confirm, () => {
         if (this.closed || this.paused.has(row.session_id)) throw new CollaborationWakeDeferredError('Notification recipient is paused or shutting down')
+        if (this.isCancelled(row)) throw new CollaborationWakeDeferredError('Notification was withdrawn')
       })
       // Remote admission already has a durable, idempotent node receipt.
       confirm()
@@ -212,8 +232,9 @@ export class CollaborationWakeQueue {
         const message = error instanceof Error ? error.message : String(error)
         deferred = this.closed || error instanceof CollaborationWakeDeferredError
         const attempts = row.attempts + (deferred ? 0 : 1)
+        // A withdrawn wake stays withdrawn.
         this.db.prepare(`UPDATE collaboration_wakes SET state = ?, attempts = ?, next_attempt_at = ?, last_error = ?
-          WHERE session_id = ? AND notification_id = ?`).run(
+          WHERE session_id = ? AND notification_id = ? AND state <> 'cancelled'`).run(
           attempts >= COLLABORATION_WAKE_MAX_ATTEMPTS ? 'failed' : 'queued', attempts,
           deferred ? 0 : this.now() + (RETRY_DELAYS_MS[attempts - 1] ?? 0), message, row.session_id, row.notification_id,
         )
@@ -224,7 +245,8 @@ export class CollaborationWakeQueue {
       }
     } finally {
       this.delivering.delete(row.session_id)
-      if (!this.closed && !deferred) this.start()
+      // A withdrawn wake must not hold back the recipient's other wakes.
+      if (!this.closed && (!deferred || this.isCancelled(row))) this.start()
     }
   }
 

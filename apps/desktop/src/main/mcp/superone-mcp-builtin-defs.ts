@@ -54,6 +54,7 @@ export const SESSION_COLLABORATION_TOOL_NAMES = [
   'session_collab_start',
   'session_collab_send',
   'session_collab_retrieve',
+  'session_collab_detach',
 ] as const
 
 import { CONFIG_SETTINGS_DOMAINS } from '@superone/shared/config-tool-schema'
@@ -109,6 +110,8 @@ import {
   SESSION_SEND_CONTENT_DESCRIPTION,
   SESSION_RETRIEVE_DESCRIPTION,
   SESSION_RETRIEVE_FROM_DESCRIPTION,
+  SESSION_DETACH_DESCRIPTION,
+  SESSION_DETACH_SESSION_ID_DESCRIPTION,
   SESSION_SUGGEST_TASK_DESCRIPTION,
   AUTOMATION_LIST_DESCRIPTION,
   AUTOMATION_APPLY_DESCRIPTION,
@@ -330,6 +333,18 @@ export const BUILT_IN_SUPERONE_TOOL_DEFS: SuperoneMcpToolDescriptor[] = [
       properties: {
         from: { type: 'array', maxItems: 32, items: { type: 'string' }, description: SESSION_RETRIEVE_FROM_DESCRIPTION },
       },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'session_collab_detach',
+    description: SESSION_DETACH_DESCRIPTION,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        sessionId: { type: 'string', minLength: 1, description: SESSION_DETACH_SESSION_ID_DESCRIPTION },
+      },
+      required: ['sessionId'],
       additionalProperties: false,
     },
   },

@@ -97,6 +97,8 @@ import {
   START_LAUNCH_ID_DESCRIPTION,
   SESSION_RETRIEVE_DESCRIPTION,
   SESSION_RETRIEVE_FROM_DESCRIPTION,
+  SESSION_DETACH_DESCRIPTION,
+  SESSION_DETACH_SESSION_ID_DESCRIPTION,
   type BuiltInSuperoneToolName,
 } from './superone-mcp-builtin-defs'
 import { configApplyHandler, configReadHandler, type ConfigApplyArgs } from './config-tools'
@@ -148,6 +150,7 @@ import type {
   RequestSessionAgentsArgs,
   SessionSendArgs,
   SessionRetrieveArgs,
+  SessionDetachArgs,
   SessionStartArgs,
 } from '../session/session-collaboration'
 import { SESSION_LIST_AGENTS_INPUT_SCHEMA } from '@superone/shared/environment/host-action-collaboration-descriptors'
@@ -413,6 +416,9 @@ export async function executeBuiltInSuperoneTool(
     case 'session_collab_retrieve':
       return import('../session/session-collaboration').then(({ retrieveSessionMessages }) =>
         retrieveSessionMessages(deps.sessionId, args as unknown as SessionRetrieveArgs, collaborationHost(deps), deps.signal))
+    case 'session_collab_detach':
+      return import('../session/session-collaboration').then(({ detachSessionChild }) =>
+        detachSessionChild(deps.sessionId, args as unknown as SessionDetachArgs, collaborationHost(deps)))
     case 'session_suggest_task':
       return sessionSuggestTaskHandler(args as unknown as SessionSuggestTaskArgs, deps)
     case 'config_read':
@@ -544,6 +550,19 @@ export function registerSuperoneTools(server: McpServer, deps: BuiltInSuperoneTo
     async (args, extra) => {
       const { retrieveSessionMessages } = await import('../session/session-collaboration')
       return retrieveSessionMessages(deps.sessionId, args, collaborationHost(deps), extra.signal)
+    },
+  )
+  server.registerTool(
+    'session_collab_detach',
+    {
+      description: SESSION_DETACH_DESCRIPTION,
+      inputSchema: {
+        sessionId: z.string().min(1).describe(SESSION_DETACH_SESSION_ID_DESCRIPTION),
+      },
+    },
+    async (args) => {
+      const { detachSessionChild } = await import('../session/session-collaboration')
+      return detachSessionChild(deps.sessionId, args, collaborationHost(deps))
     },
   )
 

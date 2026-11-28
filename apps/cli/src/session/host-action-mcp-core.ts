@@ -58,6 +58,7 @@ export interface NodeCollabToolHandlers {
   start: (sessionId: string, args: unknown) => Promise<unknown>
   send: (sessionId: string, args: unknown) => Promise<unknown>
   retrieve: (sessionId: string, args: unknown) => Promise<unknown>
+  detach?: (sessionId: string, args: unknown) => Promise<unknown>
 }
 
 export interface CreateHostActionMcpServerOptions {
@@ -230,6 +231,13 @@ function forwardExternalChildCollab(
     send: (id, args) => (hasExternalParent(id) ? forward('session_collab_send', id, args) : local.send(id, args)),
     retrieve: (id, args) =>
       hasExternalParent(id) ? forward('session_collab_retrieve', id, args) : local.retrieve(id, args),
+    // A child of another machine has no children of its own to detach.
+    ...(local.detach ? {
+      detach: (id: string, args: unknown) => {
+        if (!hasExternalParent(id)) return local.detach!(id, args)
+        throw Object.assign(new Error('You have no spawn children to detach.'), { code: 'failed_precondition' })
+      },
+    } : {}),
   }
 }
 
@@ -349,6 +357,18 @@ export function registerNodeCollabTools(
       }
     },
   )
+
+  if (collab.detach) {
+    const detachDesc = collabDescriptor('session_collab_detach')
+    server.registerTool(
+      'session_collab_detach',
+      { description: detachDesc.description, inputSchema: jsonSchemaToZodShape(detachDesc.inputSchema) },
+      async (args) => {
+        try { return toolResultJson(await collab.detach!(superoneSessionId, args ?? {})) }
+        catch (err) { return collabErrorResult(err) }
+      },
+    )
+  }
 
   const retrieveDesc = collabDescriptor('session_collab_retrieve')
   server.registerTool(

@@ -28,6 +28,18 @@ export const EMPTY_MAILBOX_HINT =
 export const NO_PEERS_HINT =
   'You have no collaboration peers. Launch or link one with session_collab_request, then session_collab_start.'
 
+/** Returned to a spawn child whose parent detached it (session_collab_detach). */
+export const DETACHED_FROM_PARENT =
+  'Your parent session detached from you: it no longer receives your messages or stop notices, and the user now '
+  + 'directs this session. Do not message the parent again; reply to the user in this chat instead.'
+
+export function detachedChildMessage(childSessionId: string): string {
+  return (
+    `You detached session ${childSessionId}, so you can no longer message it. `
+    + `To reconnect, request a link launch { mode: "link", sessionId: ${JSON.stringify(childSessionId)} } with session_collab_request.`
+  )
+}
+
 export const NESTED_COLLABORATION_UNSUPPORTED =
   'Nested collaboration is not supported. Only top-level (non-collaboration-child) sessions may request agents.'
 
@@ -44,6 +56,8 @@ export function collaborationSystemPrompt(parentSessionId: string): string {
     + 'turn: a summary of what you did, the branch and PR URL when you made them, and how you verified the result '
     + '(tests or self-test outcome). When you need a decision or more information, ask with session_collab_send and '
     + 'end your turn instead of using AskUserQuestion; the reply wakes you.\n'
+    + 'If session_collab_send reports that your parent detached from you, stop messaging it for the rest of this session: '
+    + 'the user directs you from then on, so report and ask in this chat instead.\n'
     + '</superone-session-collaboration>'
   )
 }

@@ -103,6 +103,14 @@ export class RemoteChildWatcher {
       children.push({ grant, sessionId: grant.child_session_id, remote })
       byEnvironment.set(remote.environmentId, children)
     }
+    // A child that is no longer one (detached, or continued in another session) stops being watched.
+    const current = new Set([...byEnvironment.values()].flat().map((child) => child.sessionId))
+    for (const [sessionId, unwatch] of this.watched) {
+      if (current.has(sessionId)) continue
+      unwatch()
+      this.watched.delete(sessionId)
+      this.resumed.delete(sessionId)
+    }
     if (byEnvironment.size === 0) return
     let environments: Awaited<ReturnType<Awaited<ReturnType<typeof remotePort>>['listEnvironments']>>
     try {

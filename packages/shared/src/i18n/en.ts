@@ -3420,6 +3420,9 @@ export type Messages = {
         /** Primary retrieve header: noun + past participle, with arrival count. */
         receivedMessageCount: string
         noMessages: string
+        detachingSession: string
+        detachSession: string
+        sessionDetached: string
         agentCount: string
         messageCount: string
         /** Only shown when remaining > 0 (omit the usual zero). */
@@ -9133,6 +9136,9 @@ export const en: Messages = {
         messageReceived: 'Message Received',
         receivedMessageCount: '{{count}} Messages Retrieved',
         noMessages: 'No Messages',
+        detachingSession: 'Detaching session',
+        detachSession: 'Detach Session',
+        sessionDetached: 'Session Detached',
         agentCount: '{{count}} agents',
         messageCount: '{{count}} messages',
         remainingCount: '{{count}} remaining',

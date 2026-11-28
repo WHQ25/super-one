@@ -218,6 +218,7 @@ import {
   sendSessionMessage,
   startSessionAgent,
   retrieveSessionMessages,
+  detachSessionChild,
 } from './session-collaboration'
 import { resolveSessionAgentsConfirm } from './session-collaboration-confirm'
 import {
@@ -1047,6 +1048,31 @@ describe('@agent mention targets', () => {
     expect(parentInbox.peers).toMatchObject([{ sessionId: childId, relation: 'child', state: 'idle' }])
     // Only child peers carry a state; the parent's own view of its parent does not.
     expect(childInbox.peers[0]).not.toHaveProperty('state')
+  })
+
+  it('detaches a spawn child: hands over unread mail and closes the mailbox both ways', async () => {
+    const parent = fakeSession('parent')
+    const { host } = fakeHost(parent)
+    const [grant] = await approveLaunches(parent, host)
+    const childId = resultJson(await startLaunch(grant, host)).sessionId as string
+    await sendSessionMessage(childId, { content: 'final report' }, host)
+    await sendSessionMessage('parent', { to: childId, content: 'please also check X' }, host)
+    expect(getSessionCollaborationSystemPrompt(childId)).toContain('parent')
+
+    const detached = resultJson(await detachSessionChild('parent', { sessionId: childId }, host))
+    expect(detached).toMatchObject({ status: 'detached', sessionId: childId, messages: [{ content: 'final report' }] })
+    expect(resultJson(await detachSessionChild('parent', { sessionId: childId }, host))).toMatchObject({ alreadyDetached: true })
+
+    const fromChild = await sendSessionMessage(childId, { content: 'still there?' }, host)
+    expect(fromChild.isError).toBe(true)
+    expect(resultJson(fromChild).message).toMatch(/parent session detached from you/)
+    const fromParent = await sendSessionMessage('parent', { to: childId, content: 'hi' }, host)
+    expect(resultJson(fromParent).message).toMatch(/mode: "link"/)
+    expect(resultJson(await retrieveSessionMessages('parent', {}, host))).toMatchObject({ status: 'empty', peers: [] })
+    // An independent top-level session now: no parent prompt or launch settings on resume, no unreadable mail.
+    expect(getSessionCollaborationSystemPrompt(childId)).toBeUndefined()
+    expect(getSessionCollaborationRunConfig(childId)).toBeNull()
+    expect(listUnreadCollaborationMessages(childId)).toEqual([])
   })
 
   it('hands a continued child\'s channel and launch to its successor, still reached by the old id', async () => {

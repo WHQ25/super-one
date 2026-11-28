@@ -99,6 +99,20 @@ const SESSION_COLUMNS = `
  * its mailbox (`config_json.remote.environmentId`); that grant is not a parent
  * the sidebar should nest.
  */
+/**
+ * True when session `s` is only the local mailbox row of a collaboration child
+ * that lives on another machine, including one its parent since detached
+ * (that grant takes the shape of a handoff).
+ */
+export const REMOTE_CHILD_ENDPOINT_SQL = `EXISTS (
+  SELECT 1 FROM session_collaboration_grants endpoint
+  WHERE json_extract(endpoint.config_json, '$.remote.environmentId') IS NOT NULL
+    AND (
+      (endpoint.child_session_id = s.id AND COALESCE(endpoint.kind, 'spawn') = 'spawn')
+      OR (endpoint.kind = 'handoff' AND json_extract(endpoint.config_json, '$.handoffSessionId') = s.id)
+    )
+)`
+
 const SPAWN_PARENT_JOIN = `
   LEFT JOIN session_collaboration_grants g
     ON g.child_session_id = s.id
@@ -192,12 +206,7 @@ export function listDesktopSessionRows(projectId?: string): DesktopSessionRow[] 
       FROM sessions s
       JOIN projects p ON p.id = s.project_id
       ${SPAWN_PARENT_JOIN}
-      WHERE NOT EXISTS (
-        SELECT 1 FROM session_collaboration_grants mailbox
-        WHERE mailbox.child_session_id = s.id
-          AND COALESCE(mailbox.kind, 'spawn') = 'spawn'
-          AND json_extract(mailbox.config_json, '$.remote.environmentId') IS NOT NULL
-      )
+      WHERE NOT ${REMOTE_CHILD_ENDPOINT_SQL}
       ${projectFilter}
     ),
     grouped_sessions AS (

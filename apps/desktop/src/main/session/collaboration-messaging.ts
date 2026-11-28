@@ -7,6 +7,7 @@
 import {
   EMPTY_MAILBOX_HINT,
   NO_PEERS_HINT,
+  detachSpawnChild,
   normalizeMailboxContent,
   readCallerMailbox,
   readOnlyTargetMessage as collaborationTargetReadOnlyMessage,
@@ -15,11 +16,13 @@ import {
 import type { CollaborationPeer } from '@superone/runtime/collaboration'
 import { denyMainThreadOnlyIfSubagent } from '../mcp/main-thread-session-guard'
 import { describeCollaborationChild } from './collaboration-lifecycle'
+import { collaborationWakeQueue } from './collaboration-wakes'
 import { forwardToExternalParent } from './collaboration-external-parent'
 import { collaborationStore as store, notifyCollaborationMailboxChanged } from './collaboration-mailbox'
 import {
   errorResult,
   isCollaborationTargetReadOnly,
+  notifyCollaborationSessionsChanged,
   sessionTitle,
   toolResult,
   wakeCollaborationPeer,
@@ -158,4 +161,31 @@ export async function retrieveSessionMessages(
     peers,
     hint: peers.length > 0 ? EMPTY_MAILBOX_HINT : NO_PEERS_HINT,
   })
+}
+
+export interface SessionDetachArgs {
+  /** The spawn child to stop supervising. */
+  sessionId: string
+}
+
+/**
+ * session_collab_detach: the parent stops supervising a spawn child the user
+ * took over. Its stops and messages no longer wake the parent; the child runs on.
+ */
+export async function detachSessionChild(callerSessionId: string, args: SessionDetachArgs, host: SessionManager) {
+  const denied = await denyMainThreadOnlyIfSubagent(callerSessionId, 'session_collab_detach')
+  if (denied) return toolResult(denied, true)
+  let result: ReturnType<typeof detachSpawnChild>
+  try {
+    result = detachSpawnChild(store(), collaborationWakeQueue(host), callerSessionId, args.sessionId, sessionTitle)
+  } catch (error) {
+    return errorResult(error)
+  }
+  if (!result.alreadyDetached) {
+    notifyCollaborationMailboxChanged(callerSessionId)
+    notifyCollaborationMailboxChanged(result.sessionId)
+    // The child leaves the parent's tree in the sidebar.
+    notifyCollaborationSessionsChanged()
+  }
+  return toolResult(result)
 }

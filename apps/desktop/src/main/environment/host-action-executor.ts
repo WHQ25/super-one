@@ -50,6 +50,7 @@ const NODE_LOCAL_COLLAB_TOOLS = new Set([
   'session_collab_list_agents',
   'session_collab_request',
   'session_collab_start',
+  'session_collab_detach',
 ])
 
 /**

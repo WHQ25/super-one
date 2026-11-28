@@ -23,7 +23,8 @@ No product code. They can run beside the early phases.
 | S1 | Does a parked permission prompt survive for days on each harness, with the provider stream idle? | Whether "never expires" holds per harness, or a harness must re-ask after a reconnect (phase 6) |
 | S2 | Does `pmset -g systemstate` reporting `Graphics` separate a full wake from a Dark Wake under Electron on current macOS? (Orca ships this check.) | The awake clock's input (phase 5) |
 | S3 | Can a review run in a transcript fork on each harness with `forkTranscript`, reuse the cached prompt, and leave the parent untouched? What does one review cost? | Fork or hidden turn per harness; the review threshold (phase 4) |
-| S4 | Can `sbx` host a SuperOne node (custom kit, published port, SSH agent off, its own model and forge login)? Does an `Xvfb` + `noVNC` image run in it? | Sandbox backend and GUI target (phase 9) |
+| S4 | Per harness: can a session whose cwd is a checkout be given another directory's project-scope MCP servers and skills? Does `reloadMcpServers` / `reloadPlugins` pick up a changed file, or is a restart needed? (Claude takes `mcpServers` at launch in `agent/claude-query.ts`.) | Tool support per harness; hot reload or restart (phase 8) |
+| S5 | Can `sbx` host a SuperOne node (custom kit, published port, SSH agent off, its own model and forge login)? Does an `Xvfb` + `noVNC` image run in it? | Sandbox backend and GUI target (phase 10) |
 
 ## Phase 1 — Bot core and the main bot
 
@@ -273,9 +274,15 @@ A local bot is not sandboxed. This phase gives it its own checkouts.
   `apps/desktop/src/main/bots/bot-checkouts.ts` (new): check the target
   against `spec.projects`, create the checkout under
   `BOT_HOME/projects/<project>/` on `bot/<slug>/<topic>`, remove it.
-- **Launch.** A routine or Home Thread request that names an authorized
-  repository starts a background bot session whose cwd is a bot checkout; an
-  unauthorized one is refused before a session exists.
+- **Work sessions.** `session/collaboration-start.ts`,
+  `session-collaboration.ts`: a collaboration launch from a bot session
+  becomes a bot session (`bot_id`, `bot_role = 'run'`). Model, effort,
+  options and harness come from the launch, else from the bot's runtime;
+  the permission mode is capped at the bot's; a repository on the bot's list
+  gets a bot checkout as cwd and one that is not is refused before a session
+  exists; inside those bounds no launch confirmation is raised. Depth one,
+  four at once. A routine that names a repository uses the same checkout
+  path.
 - **Rules.** The bot protocol prompt gains the push and pull-request rules.
 - **Storage.** `storage-worktrees.ts`: bot checkouts counted under their bot;
   the `~/.worktrees` sweep leaves them.
@@ -293,23 +300,62 @@ Exit: a bot commits on its own branch in its own checkout while the user's
 working tree and current branch are untouched; a repository not on the list
 gets no checkout.
 
+## Phase 8 — Own tools and reload
+
+Depends on S4.
+
+- **Scope.** `apps/desktop/src/main/bots/bot-tools-scope.ts` (new): for a
+  bot session, the project scope of MCP servers
+  (`packages/runtime/src/fs/mcp-config.ts`), skills (`skills-manage.ts`
+  `getSkillDirs`) and mini-apps (`miniapp/miniapp-service.ts`
+  `getProjectAppsDir`) resolves from `BOT_HOME`, whatever the session's cwd.
+- **Hand-over.** Claude: the bot's servers join `mcpServers` in
+  `agent/claude-query.ts`; the other harnesses per S4, with a capability
+  entry in `packages/shared/src/harness/harness-capabilities.ts` for those
+  that cannot.
+- **Reload.** `apps/desktop/src/main/bots/bot-tools-reload.ts` (new): on turn
+  end, hash the bot's tool files against what the session loaded; on a change
+  call `Session.reloadMcpServers` / `reloadPlugins` and the mini-app reload,
+  or restart and resume where S4 says so; then admit a host turn listing what
+  is available and what failed.
+- **Prompt.** The bot protocol names the tool locations for the bot's
+  harness.
+- **Harness change.** `bots/bot-service.ts`: copy MCP servers to the new
+  harness with `listMcpConfigs` / `saveMcpConfig`.
+- **UI.** A Tools tab on the Bots page: servers, skills and mini-apps with
+  their state; a compact "tools reloaded" row in the Home Thread.
+- **Stories.** Tools tab (none, several, a server that failed to start, an
+  unsupported harness); reload row (added, removed, failed).
+
+```bash
+bunx vitest run src/main/bots/bot-tools-scope.test.ts src/main/bots/bot-tools-reload.test.ts
+bunx vitest run src/main/miniapp/miniapp-service.test.ts
+# from packages/runtime
+bunx vitest run src/fs/mcp-config.test.ts src/fs/skills-manage.test.ts
+```
+
+Exit: a bot adds an MCP server to its home, the turn ends, the next turn can
+call it without the user doing anything; the same server is available in a
+work session whose cwd is a checkout; a session of another project does not
+see it.
+
 ## Later phases
 
-8. **Mobile.** `bots.list` over node RPC
+9. **Mobile.** `bots.list` over node RPC
    (`packages/runtime/src/server/rpc-dispatch.ts`); Bots group in
    `apps/mobile/src/navigation/workspace-list.tsx`; a phone push channel
    through the relay.
-9. **Sandbox.** First CLI turn runners must read `systemPromptAppend` and
+10. **Sandbox.** First CLI turn runners must read `systemPromptAppend` and
    `notify_user` must work as a host action from a node. Then a
    managed-sandbox environment under `apps/desktop/src/main/environment/`
    with `sbx` and plain-container backends, an image built from the published
    CLI package, `BOT_HOME` and `bots/shared` mounted, clone-mode checkouts,
    credentials configured inside the sandbox, and the GUI image.
-10. **Moving a bot.** Export `BOT_HOME` without its checkouts as an archive;
+11. **Moving a bot.** Export `BOT_HOME` without its checkouts as an archive;
     import creates the bot from `bot.json` through the confirm card.
-11. **Remote host.** Bind a bot to a paired node; then bots that live on the
+12. **Remote host.** Bind a bot to a paired node; then bots that live on the
     node (`packages/runtime/src/automations/service.ts`).
-12. **More channels** for `notify_user` (IM, SMS, call); bots handing work
+13. **More channels** for `notify_user` (IM, SMS, call); bots handing work
     to each other; a "write memory now" turn before compaction; copying a
     bot's note into the machine store.
 
@@ -324,4 +370,5 @@ gets no checkout.
 | Bot sessions leak into project lists | One predicate in `db-sessions.ts`, with a test over the list functions |
 | Removing profiles breaks collaboration | Phase 2 keeps the launch contract and runs the collaboration suites |
 | A bot forgets a note's frontmatter | The host lists it by file name; the index never depends on the bot |
+| A bot installs a server that will not start | The reload turn reports the error to the bot; the Tools tab shows it to the user |
 | A local bot strays outside its checkout | Its permission mode still applies; a bot that must be walled in runs on a sandbox |

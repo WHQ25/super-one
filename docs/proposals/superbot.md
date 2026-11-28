@@ -49,6 +49,8 @@ How it feels to use:
 | The user | `USER.md`, one file shared by all bots, full text in the system prompt |
 | Memory | One OKF folder per bot, holding everything it knows, including what it learns about sites, apps and repositories. The host builds its index into the system prompt; the bot reads and writes notes with its harness's own file tools |
 | Portability | `BOT_HOME` is the bot. It is plain Markdown and does not depend on SuperOne's own memory stores |
+| Own tools | A bot has its own MCP servers, skills and mini-apps, kept in its home. It sets them up itself, and the host reloads them when a turn ends |
+| Work sessions | Any session a bot starts is that bot: same soul, memory and tools. Model, effort and harness can differ per run; where it runs, which repositories and how much permission cannot exceed the bot's |
 | Self-learning | On by default. A review after work saves facts, procedures and the user's corrections as notes |
 | Approvals | Permissive mode by default. A request that is raised never expires |
 | Editing those files | Free. A bot edits its soul, the shared user file and its notes like any file |
@@ -142,6 +144,37 @@ outlive a machine, so what a bot learns is kept with the bot.
   recreates the bot: export is an archive of `BOT_HOME` without its
   checkouts, import creates the bot from it on another machine (through the
   same confirm card).
+
+### A bot's own tools
+
+SuperOne already scopes MCP servers, skills and mini-apps to a project, keyed
+by the project directory. A bot's home is a project, so that scope is the
+bot's own:
+
+| | Lives in | Managed with |
+|---|---|---|
+| MCP servers | The harness's project config in `BOT_HOME` (`.mcp.json`, Codex `config.toml`, the dsh profile layer) | File tools, or the harness's own commands |
+| Skills | `BOT_HOME/.claude/skills`, `BOT_HOME/.agents/skills` | File tools |
+| Mini-apps | `BOT_HOME/.superone/apps` | The existing `miniapp_dev_*` tools |
+
+- **On top of the user's.** A bot still sees the user-level servers, skills
+  and apps every session sees, and can switch one off for itself with the
+  project-scope toggles that exist today.
+- **They follow the bot.** A work session's cwd is a checkout, not the home,
+  so the host resolves these from `BOT_HOME` for every session of the bot and
+  hands them to the harness. Where a harness cannot take them for a session
+  whose cwd is elsewhere, that is an explicit unsupported state for it.
+- **Reload without being asked.** When a turn ends the host compares the
+  bot's tool files with what the session loaded. If they changed it reloads
+  (`reloadMcpServers`, `reloadPlugins`, the mini-app reload; a harness that
+  cannot hot-reload is restarted and the thread resumed), then sends the bot
+  a short host turn saying what is now available or what failed to start, so
+  it can carry on. No tool call is needed, and so none can be forgotten.
+- **Changing harness.** The host copies the bot's MCP servers into the new
+  harness's project config through the existing MCP facade; skills already
+  sit in both skill roots.
+- No new gate: whatever trust prompt a project-scope server or mini-app gets
+  today, it gets here.
 
 ### Self-learning
 
@@ -264,7 +297,24 @@ so runs while the desktop sleeps, is a further step.
   the bot's newest session marked as a home session, created on demand when
   there is none, so a cleaned-up or deleted session cannot leave a bot
   without one.
-- **Routines.** An automation that belongs to a bot. It runs either in a
+- **Work sessions.** The Home Thread hands heavier work to background
+  sessions, started with the existing collaboration launch
+  (`session_collab_*`). A session a bot starts is that bot: it carries
+  `bot_id` and gets the soul, the memory index and the bot's tools.
+  - Free per launch: model, effort, harness options, and the harness itself.
+    Unset, they are the bot's own; a background run never inherits what the
+    user last picked in a composer.
+  - Fixed by the bot: the computer it runs on; the repositories it may touch,
+    always from a checkout under `BOT_HOME/projects`; a permission mode no
+    higher than the bot's.
+  - Inside those bounds a launch needs no confirmation: the bot's confirm
+    card is the standing consent.
+  - A work session cannot start further work sessions, and a bot runs at most
+    four at once.
+  - Its result comes back over the collaboration channel and wakes the Home
+    Thread, since the bot asked for it. Scheduled runs use the digest below.
+- **Routines.** An automation that belongs to a bot. A routine may set its
+  own model and effort in the run configuration automations already have. It runs either in a
   fresh background session or in the Home Thread. Minimum interval 15
   minutes; switched off after ten consecutive failures; a routine never
   overlaps itself.
@@ -392,7 +442,10 @@ All additive.
 5. **Promoting what a bot learned.** A bot's site and app notes stay in its
    folder. Should the user be able to copy a good one into the machine's
    shared store for sessions to use?
-6. **Bot files on a remote host.** They live where the bot runs, so the node,
+6. **Tools in work sessions, per harness.** Claude takes extra MCP servers
+   as a launch option today. Which other harnesses can be handed a bot's
+   servers and skills when the cwd is a checkout is settled by a spike.
+7. **Bot files on a remote host.** They live where the bot runs, so the node,
    not the desktop, must build the prompt there. Settled when that phase is
    planned.
 

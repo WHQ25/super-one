@@ -1723,6 +1723,9 @@ const appAPI = {
     delete: (botId) => ipcRenderer.invoke(BOT_CHANNELS.delete, botId),
     setPaused: (botId, paused) => ipcRenderer.invoke(BOT_CHANNELS.setPaused, botId, paused),
     setReviewEnabled: (botId, enabled) => ipcRenderer.invoke(BOT_CHANNELS.setReviewEnabled, botId, enabled),
+    files: (botId) => ipcRenderer.invoke(BOT_CHANNELS.files, botId),
+    readFile: (botId, file) => ipcRenderer.invoke(BOT_CHANNELS.readFile, botId, file),
+    writeFile: (botId, file, text) => ipcRenderer.invoke(BOT_CHANNELS.writeFile, botId, file, text),
     onChanged: (listener) => {
       const handler = () => listener()
       ipcRenderer.on(BOT_CHANNELS.changed, handler)

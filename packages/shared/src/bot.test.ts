@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   BOT_SPEC_VERSION,
   botPermissionMode,
+  botRepositoryKey,
   botSystemPrompt,
   capPromptFile,
   botSlug,
@@ -163,5 +164,13 @@ describe('botSystemPrompt', () => {
     expect(capped.endsWith('b')).toBe(true)
     expect(capped).toContain('Read /x/SOUL.md')
     expect(capPromptFile('short', 120, '/x')).toBe('short')
+  })
+})
+
+describe('botRepositoryKey', () => {
+  it('keys a repository by its identity, not its URL form', () => {
+    expect(botRepositoryKey('git@github.com:Acme/App.git')).toBe(botRepositoryKey('https://github.com/acme/app'))
+    expect(botRepositoryKey('git@github.com:acme/app.git')).toMatch(/^github.com-acme-app-[0-9a-f]{8}$/)
+    expect(botRepositoryKey('git@github.com:acme/app.git')).not.toBe(botRepositoryKey('git@github.com:acme/api.git'))
   })
 })

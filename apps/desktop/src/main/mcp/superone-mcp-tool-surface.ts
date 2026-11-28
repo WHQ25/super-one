@@ -2,8 +2,6 @@ import { getConfigResourceServices } from './config-resource-services'
 import { createEnvironmentArchiveTools } from './environment-archive-tools'
 import { logToolFailure } from './tool-error-log'
 import { enrichEntryReplyWithMemory } from '@superone/runtime/fs/entry-memory-enrichment'
-import { InteractionMemoryStore } from '@superone/runtime/fs/interaction-memory'
-import { superoneHome } from '../superone-home'
 import {
   BUILT_IN_SUPERONE_TOOL_DEFS,
   BUILT_IN_SUPERONE_TOOL_NAMES,
@@ -63,6 +61,8 @@ import { randomUUID } from 'node:crypto'
 import { isAgentProfilesEnabled } from '../session/agent-profile-feature'
 import { AGENT_PROFILE_TOOL_NAMES, BOT_TOOL_NAMES } from './superone-mcp-builtin-defs'
 import { isMainBotHomeSession } from './bot-tool-registration'
+import { memoryStoreForSession } from '../bots/bot-memory-store'
+import { getBotService } from '../bots/bot-service'
 
 const WIDGET_LIST_TEMPLATES_NAME = 'widget_list_templates'
 const WIDGET_SHOW_NAME = 'widget_show'
@@ -182,13 +182,16 @@ export async function enrichDesktopEntryToolReply<T extends { content: Array<{ t
   fallbackProjectPath?: string,
 ): Promise<T> {
   if (connectionId && connectionId !== 'local') return reply
-  const projectPath = getSessionHost()?.getSession(sessionId)?.projectPath ?? fallbackProjectPath
+  const session = getSessionHost()?.getSession(sessionId)
+  const projectPath = session?.projectPath ?? fallbackProjectPath
+  // A bot's store keys its scope from the session's cwd (a checkout); the machine store from the project.
+  const isBot = !!getBotService()?.sessionBot(sessionId, projectPath)
   return enrichEntryReplyWithMemory(reply, {
     sessionId,
     toolName,
     args,
-    store: new InteractionMemoryStore(superoneHome()),
-    projectPath,
+    store: memoryStoreForSession({ sessionId, projectPath, cwd: session?.cwd }),
+    projectPath: isBot ? session?.cwd ?? projectPath : projectPath,
     fallbackPlatform: localMemoryPlatform(),
   })
 }

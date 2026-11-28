@@ -1,7 +1,7 @@
 import { registerAgentProfileTools } from './agent-profile-tool-registration'
 import { registerBotTools } from './bot-tool-registration'
+import { memoryStoreForSession } from '../bots/bot-memory-store'
 import { ENVIRONMENT_GET_INFO_DESCRIPTION, ARCHIVE_ENVIRONMENT_DESCRIPTION } from '@superone/shared/superone-tool-descriptions'
-import { superoneHome } from '../superone-home'
 import { INTERACTION_MEMORY_TOOL_DEFS, memoryActor } from '@superone/shared/interaction-memory'
 import { InteractionMemoryStore, executeInteractionMemoryTool } from '@superone/runtime/fs/interaction-memory'
 import { jsonSchemaToZodShape } from './json-schema-zod'
@@ -204,10 +204,7 @@ function sessionMemoryActor(deps: BuiltInSuperoneToolDeps): string {
 
 function sessionMemoryStore(deps: BuiltInSuperoneToolDeps): InteractionMemoryStore {
   const session = deps.sessionHost?.getSession(deps.sessionId)
-  return new InteractionMemoryStore(superoneHome()).withContext({
-    actor: sessionMemoryActor(deps),
-    projectPath: session?.projectPath,
-  })
+  return memoryStoreForSession({ sessionId: deps.sessionId, projectPath: session?.projectPath, cwd: session?.cwd, actor: sessionMemoryActor(deps) })
 }
 
 export interface BuiltInSuperoneToolDeps {

@@ -307,6 +307,35 @@ describe('SessionManager', () => {
     })
   })
 
+  describe('bot sessions', () => {
+    const mode = (session: unknown) => (session as { permissionMode: string }).permissionMode
+    const launch = { botId: 'b1', role: 'home' as const, systemPromptAppend: '<superone-bot>soul</superone-bot>', additionalDirectories: ['/bots/b1', '/bots/shared'], permissionMode: 'auto' as const }
+
+    it('starts a bot session with its prompt, folders and mode, and never unattended', async () => {
+      seedProvider('claude-base', 'claude')
+      const asked: unknown[] = []
+      const manager = new SessionManagerImpl({
+        resolveBotLaunch: (input) => { asked.push(input); return input.projectPath === '/bots/b1' ? launch : null },
+        loadSession: () => ({ projectPath: '/bots/b1', providerId: 'claude-base', providerSessionId: 'thread', messages: [], totalCostUsd: 0, contextTokens: 0 }),
+      })
+      const created = manager.createSession({ id: 'home', projectPath: '/bots/b1', providerId: 'claude-base', permissionMode: 'default', unattended: true, systemPromptAppend: 'protocol' })
+      expect(mode(created)).toBe('auto')
+      expect((created as unknown as { systemPromptAppend: string }).systemPromptAppend).toBe('<superone-bot>soul</superone-bot>\n\nprotocol')
+      expect((created as unknown as { unattended: boolean }).unattended).toBe(false)
+      expect(created.getAdditionalDirectoriesSnapshot()).toEqual(['/bots/b1', '/bots/shared'])
+      await manager.disposeSession('home')
+      const resumed = manager.resumeSession('home')
+      expect(mode(resumed)).toBe('auto')
+      expect((resumed as unknown as { systemPromptAppend: string }).systemPromptAppend).toBe('<superone-bot>soul</superone-bot>')
+      expect(asked).toContainEqual({ sessionId: 'home', projectPath: '/bots/b1', botId: undefined })
+
+      const plain = manager.createSession({ projectPath: '/project', providerId: 'claude-base', permissionMode: 'default' })
+      expect(mode(plain)).toBe('default')
+      expect((plain as unknown as { systemPromptAppend?: string }).systemPromptAppend).toBeUndefined()
+      await manager.disposeAllSessions()
+    })
+  })
+
   describe('Codex account binding', () => {
     it('preserves legacy auth resolution when restoring an unbound conversation', async () => {
       seedProvider('codex-base', 'codex')

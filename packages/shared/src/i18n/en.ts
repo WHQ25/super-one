@@ -966,6 +966,21 @@ export type Messages = {
       }
       userDefault: string
       harnessDefault: string
+      files: {
+        soul: string
+        user: string
+        notes: string
+        empty: string
+        deprecated: string
+        noFrontmatter: string
+        noDescription: string
+        saved: string
+        discard: string
+        placeholder: string
+        userHint: string
+      }
+      filesTitle: string
+      filesDescription: string
       learning: string
       reviewLabel: string
       reviewDescription: string
@@ -6758,6 +6773,21 @@ export const en: Messages = {
       },
       userDefault: 'User default',
       harnessDefault: 'Harness default',
+      files: {
+        soul: 'Soul (SOUL.md)',
+        user: 'About You (USER.md, shared)',
+        notes: 'Notes',
+        empty: 'No notes yet. The bot writes them as it learns.',
+        deprecated: 'Deprecated',
+        noFrontmatter: 'No frontmatter',
+        noDescription: 'No description',
+        saved: 'Saved',
+        discard: 'Discard unsaved changes?',
+        placeholder: 'Empty file',
+        userHint: 'Every bot reads this file on every turn. Keep it to short directives.',
+      },
+      filesTitle: 'Files',
+      filesDescription: 'Plain Markdown in the bot\'s home. The bot edits them too.',
       learning: 'Self-Learning',
       reviewLabel: 'Review After Work',
       reviewDescription: 'After every ten turns, before a new Home Thread and after background runs, the bot reviews what happened and saves what will help next time as notes.',

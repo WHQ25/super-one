@@ -1,7 +1,9 @@
 import type { IpcMain } from 'electron'
 import { BOT_CHANNELS } from '@superone/shared/bot-management'
 import { parseBotSpec } from '@superone/shared/bot'
+import type { BotFileRef } from '@superone/shared/bot-management'
 import { getBotService, type BotService } from './bot-service'
+import { botFilePath, botFilesView, readBotFile, writeBotFile } from './bot-files'
 
 function service(): BotService {
   const bots = getBotService()
@@ -28,6 +30,19 @@ export function registerBotIpc(ipc: Pick<IpcMain, 'handle'>): void {
   ipc.handle(BOT_CHANNELS.delete, (_event, botId: string) => service().delete(botId))
   ipc.handle(BOT_CHANNELS.setPaused, (_event, botId: string, paused: boolean) => service().setPaused(botId, paused === true))
   ipc.handle(BOT_CHANNELS.setReviewEnabled, (_event, botId: string, enabled: boolean) => service().setReviewEnabled(botId, enabled === true))
+  ipc.handle(BOT_CHANNELS.files, (_event, botId: string) => {
+    const bots = service()
+    return botFilesView(bots.homePath(botId), bots.superoneHome())
+  })
+  ipc.handle(BOT_CHANNELS.readFile, (_event, botId: string, file: BotFileRef) => {
+    const bots = service()
+    return readBotFile(botFilePath(bots.homePath(botId), bots.superoneHome(), file))
+  })
+  ipc.handle(BOT_CHANNELS.writeFile, (_event, botId: string, file: BotFileRef, text: string) => {
+    const bots = service()
+    if (typeof text !== 'string') throw new Error('text must be a string')
+    writeBotFile(botFilePath(bots.homePath(botId), bots.superoneHome(), file), text)
+  })
 }
 
 export function unregisterBotIpc(ipc: Pick<IpcMain, 'removeHandler'>): void {

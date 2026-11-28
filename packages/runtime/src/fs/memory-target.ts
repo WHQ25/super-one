@@ -12,7 +12,22 @@ export function deriveProjectMemoryKey(projectPath?: string): string | undefined
   return `${slug}-${hash}`
 }
 
+/**
+ * Where a store keeps notes. `machine` is SuperOne's own store
+ * (`<root>/browser/memory/<domain>`); `bot` is a bot's `memory/` folder, where
+ * notes sit directly under the family (`<root>/browser/<domain>`) so the bot
+ * reads them with its file tools (docs/features/bots.md).
+ */
+export type MemoryLayout = 'machine' | 'bot'
+
+/** The directories above one target's notes: optional project prefix, the family, and the machine layout's `memory`. */
+export function memoryFamilySegments(family: MemoryFamily, scope: MemoryScope, projectKey: string | undefined, layout: MemoryLayout = 'machine'): string[] {
+  const prefix = scope === 'project' && projectKey ? ['projects', projectKey] : []
+  return layout === 'bot' ? [...prefix, family] : [...prefix, family, 'memory']
+}
+
 export interface MemoryTarget {
+  family: MemoryFamily
   segments: string[]
   bundleDepth: number
   scope: MemoryScope
@@ -40,17 +55,19 @@ export function resolveMemoryTarget(
   args: MemoryReadArgs,
   scope: MemoryScope = 'global',
   projectKey?: string,
+  layout: MemoryLayout = 'machine',
 ): MemoryTarget {
   if (scope === 'project' && !projectKey) {
     throw new Error('Project memory scope requires an active project context.')
   }
-  const prefix = scope === 'project' && projectKey ? ['projects', projectKey] : []
+  const base = memoryFamilySegments(family, scope, projectKey, layout)
   const readTool = `${family}_memory_read`
   if (family === 'browser') {
     const domain = normalizeMemoryDomain('domain' in args ? args.domain : '')
     return {
-      segments: [...prefix, 'browser', 'memory', domain],
-      bundleDepth: prefix.length + 2,
+      family,
+      segments: [...base, domain],
+      bundleDepth: base.length,
       scope,
       identity: { domain },
       readTool,
@@ -69,8 +86,9 @@ export function resolveMemoryTarget(
     throw new Error('Invalid appId: use a stable bundle id, package name, application id or system; never a path, PID or snapshot ref.')
   }
   return {
-    segments: [...prefix, family, 'memory', args.platform, appId],
-    bundleDepth: prefix.length + 2,
+    family,
+    segments: [...base, args.platform, appId],
+    bundleDepth: base.length,
     scope,
     identity: { platform: args.platform, appId },
     readTool,

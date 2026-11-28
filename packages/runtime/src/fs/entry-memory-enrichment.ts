@@ -4,7 +4,7 @@ import {
   type MemorySummaryPayload,
 } from '@superone/shared/interaction-memory'
 import { InteractionMemoryStore } from './interaction-memory'
-import { deriveProjectMemoryKey, normalizeMemoryDomain } from './memory-target'
+import { normalizeMemoryDomain } from './memory-target'
 
 export interface EntryMemoryTarget {
   family: MemoryFamily
@@ -148,12 +148,13 @@ export async function enrichEntryReplyWithMemory<T extends { content: Array<{ ty
   const target = resolveEntryMemoryTarget(opts.toolName, opts.args, reply, opts.fallbackPlatform)
   if (!target) return reply
 
-  const projectKey = deriveProjectMemoryKey(opts.projectPath)
+  // The store derives its own project key: a bot's store keys repositories by identity.
+  const scopedStore = opts.projectPath !== undefined ? opts.store.withContext({ projectPath: opts.projectPath }) : opts.store
+  const projectKey = scopedStore.contextProjectKey
   const dedupeKey = `${projectKey ?? 'global'}:${target.family}:${target.targetKey}`
   if (tracker.hasSeen(opts.sessionId, dedupeKey)) return reply
 
-  const scopedStore = opts.store.withContext({ projectKey })
-  const topics = await scopedStore.summarizeForEntry(target.family, target.args)
+  const topics = await scopedStore.summarizeWithFallback(target.family, target.args)
   if (topics.length === 0) return reply
 
   tracker.markSeen(opts.sessionId, dedupeKey)

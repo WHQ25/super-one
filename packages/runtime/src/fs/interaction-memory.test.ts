@@ -78,3 +78,44 @@ describe('computer and device experience', () => {
     ])
   })
 })
+
+describe('a bot\'s memory folder', () => {
+  const browserNote = { domain: 'github.com', topic: 'login', description: 'Sign in with the passkey', content: 'Use the passkey button.' }
+
+  async function botFixture() {
+    const { home } = await fixture()
+    const machine = new InteractionMemoryStore(join(home, '.superone'))
+    const botMemory = join(home, '.superone/bots/b1/memory')
+    const keyFor = (path: string) => path.startsWith(join(home, '.superone/bots/b1/projects') + '/') ? path.split('/projects/')[1]!.split('/')[0] : undefined
+    const bot = new InteractionMemoryStore(botMemory, 'bot/test', undefined, { layout: 'bot', projectKeyFor: keyFor, fallback: machine })
+    return { home, machine, bot, botMemory }
+  }
+
+  it('writes under the bot folder in the bot layout and leaves the machine store unchanged', async () => {
+    const { home, bot, machine, botMemory } = await botFixture()
+    await bot.withContext({ projectPath: join(home, '.superone/bots/b1') }).write('browser', browserNote)
+    expect(await readFile(join(botMemory, 'browser/github.com/login.md'), 'utf8')).toContain('Use the passkey button.')
+    expect(await readFile(join(botMemory, 'browser/index.md'), 'utf8')).toContain('github.com')
+    expect(await machine.read('browser', { domain: 'github.com' })).toMatchObject({ count: 0 })
+  })
+
+  it('scopes a note to a repository only when the cwd is a bot checkout', async () => {
+    const { home, bot, botMemory } = await botFixture()
+    const checkout = bot.withContext({ projectPath: join(home, '.superone/bots/b1/projects/github.com-acme-app-1/c1') })
+    expect(checkout.contextProjectKey).toBe('github.com-acme-app-1')
+    await checkout.write('browser', browserNote)
+    expect(await readFile(join(botMemory, 'projects/github.com-acme-app-1/browser/github.com/login.md'), 'utf8')).toContain('passkey')
+    expect(bot.withContext({ projectPath: join(home, '.superone/bots/b1') }).contextProjectKey).toBeUndefined()
+  })
+
+  it('borrows the machine store read-only when it has nothing for a site', async () => {
+    const { bot, machine } = await botFixture()
+    await machine.write('browser', { ...browserNote, description: 'Machine note' })
+    expect(await bot.read('browser', { domain: 'github.com' })).toMatchObject({ count: 1, borrowed: true })
+    expect(await bot.read('browser', { domain: 'github.com', topic: 'login' })).toMatchObject({ description: 'Machine note', borrowed: true })
+    expect(await bot.summarizeWithFallback('browser', { domain: 'github.com' })).toEqual([expect.objectContaining({ topic: 'login' })])
+    await bot.write('browser', { ...browserNote, description: 'Bot note' })
+    expect(await bot.read('browser', { domain: 'github.com', topic: 'login' })).toMatchObject({ description: 'Bot note' })
+    expect(await machine.read('browser', { domain: 'github.com', topic: 'login' })).toMatchObject({ description: 'Machine note' })
+  })
+})

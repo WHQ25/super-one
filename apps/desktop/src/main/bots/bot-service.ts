@@ -151,7 +151,12 @@ export class BotService {
   }
 
   homePath(botId: string): string {
+    if (!getBotRow(botId)) throw new Error(`Bot not found: ${botId}`)
     return botHomePath(this.deps.superoneHome(), botId)
+  }
+
+  superoneHome(): string {
+    return this.deps.superoneHome()
   }
 
   create(input: { spec: BotSpec; soul?: string; isMain?: boolean }): BotRow {

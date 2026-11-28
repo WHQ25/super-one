@@ -11,7 +11,7 @@
  */
 
 import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 
 export const BOTS_DIRNAME = 'bots'
 export const BOT_SHARED_DIRNAME = 'shared'
@@ -92,4 +92,24 @@ export function trashBotHome(superoneHome: string, botId: string, now = Date.now
   const target = join(trash, `${botId}-${now}`)
   renameSync(home, target)
   return target
+}
+
+export const BOT_PROJECTS_DIRNAME = 'projects'
+
+/** `BOT_HOME/projects`: the bot's own checkouts, one folder per repository key. */
+export function botProjectsDir(botHome: string): string {
+  return join(botHome, BOT_PROJECTS_DIRNAME)
+}
+
+/**
+ * The repository key of a path inside one of the bot's checkouts
+ * (`BOT_HOME/projects/<key>/…`), or undefined anywhere else — `BOT_HOME`
+ * itself is not a project for the bot's memory.
+ */
+export function botCheckoutProjectKey(botHome: string, path: string): string | undefined {
+  const root = botProjectsDir(botHome)
+  const rel = relative(root, resolve(path))
+  if (!rel || rel.startsWith('..') || isAbsolute(rel)) return undefined
+  const key = rel.split(sep)[0]
+  return key && key !== '.' ? key : undefined
 }

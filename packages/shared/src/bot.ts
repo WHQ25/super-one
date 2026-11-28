@@ -8,6 +8,7 @@
 import type { AgentProfileConfirmEditor, HarnessId, PermissionMode, SandboxMode } from './agent-types'
 import { HARNESS_PROFILE_OPTIONS, optionShapeError, type AgentProfileOptionKey, type AgentProfileOptions } from './agent-launch-options'
 import { HARNESS_LAUNCH_OPTIONS } from './launch-options'
+import { normalizeGitRemoteUrl } from './git-remote-url'
 
 export const BOT_SPEC_VERSION = 1
 export const BOT_NAME_MAX = 60
@@ -232,6 +233,27 @@ export function readBotSpec(json: string | null | undefined): BotSpec | null {
   }
 }
 
+/** FNV-1a, enough to tell two slugs apart; not a security hash. */
+function shortHash(text: string): string {
+  let hash = 0x811c9dc5
+  for (let i = 0; i < text.length; i++) {
+    hash ^= text.charCodeAt(i)
+    hash = Math.imul(hash, 0x01000193) >>> 0
+  }
+  return hash.toString(16).padStart(8, '0')
+}
+
+/**
+ * A repository's folder name in a bot's home (`projects/<key>/`, for its
+ * checkouts and its notes). Keyed by the normalized remote, so it still matches
+ * after the bot moves to another machine.
+ */
+export function botRepositoryKey(remote: string): string {
+  const normalized = normalizeGitRemoteUrl(remote) ?? remote.trim().toLowerCase()
+  const slug = normalized.toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(-48) || 'repo'
+  return `${slug.replace(/^[-.]+/, '')}-${shortHash(normalized)}`
+}
+
 /** Lowercase ASCII words joined by `-`; used for branches and folder names. */
 export function botSlug(name: string): string {
   const slug = name.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32)
@@ -413,7 +435,7 @@ export function botSystemPrompt(input: BotPromptInput): string {
     `- Home: ${input.homePath}`,
     `- ${input.soulPath}: your personality and role. Edit it freely; when you change it, tell the user.`,
     `- ${input.userPath}: who the user is, shared by every bot. Keep it to short directives ("Always…", "Never…", "Prefer…"), replaced in place when a preference changes.`,
-    `- ${input.memoryPath}/: everything you know, as notes. One fact, procedure or playbook per file, named in kebab-case (release-checklist.md), with YAML frontmatter: name, description (one accurate line; it is what the index shows), type. Mark an outdated note \`deprecated: true\` instead of deleting it. Do not edit index.md: the host rebuilds it.`,
+    `- ${input.memoryPath}/: everything you know, as notes. One fact, procedure or playbook per file, named in kebab-case (release-checklist.md), starting with YAML frontmatter: \`type: Note\` or \`type: Playbook\`, \`title\`, and \`description\` (one accurate line; it is what the index shows). Mark an outdated note \`status: deprecated\` instead of deleting it. Do not edit index.md files: the host rebuilds them.`,
     `- What you learn about a site, a desktop app, a device app or a repository goes under ${input.memoryPath}/browser/<domain>/, computer/<platform>/<app>/, device/<platform>/<app>/ or projects/<repository>/.`,
     'Never create CLAUDE.md or AGENTS.md in your folders.',
     '',

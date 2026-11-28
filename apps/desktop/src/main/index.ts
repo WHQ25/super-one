@@ -117,6 +117,7 @@ import { SessionManagerImpl } from './session/session-manager'
 import { configureBotService, getBotService } from './bots/bot-service'
 import { buildBotLaunch } from './bots/bot-launch'
 import { botsRoot } from '@superone/runtime/fs/bot-home'
+import { buildBotMemoryIndex } from '@superone/runtime/fs/bot-memory'
 import { sep as pathSep } from 'node:path'
 import { registerTerminalIpc } from './terminal/terminal-ipc'
 import { TerminalManager } from './terminal/terminal-manager'
@@ -527,7 +528,7 @@ const sessionManager = new SessionManagerImpl({
     if (!bots || (!botId && !isUnderBotsRoot(projectPath))) return null
     const owner = bots.sessionBot(sessionId, projectPath)
     if (!owner || (botId && owner.bot.id !== botId)) return null
-    return buildBotLaunch({ bot: owner.bot, role: owner.role, superoneHome: superoneHome() })
+    return buildBotLaunch({ bot: owner.bot, role: owner.role, superoneHome: superoneHome(), memoryIndex: buildBotMemoryIndex })
   },
   onSessionStateChange: (snapshot) => {
     // Do not swallow errors: Session clears dirty ids only after a successful

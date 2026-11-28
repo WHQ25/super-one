@@ -9,6 +9,9 @@ export const BOT_CHANNELS = {
   delete: 'bots:delete',
   setPaused: 'bots:set-paused',
   setReviewEnabled: 'bots:set-review-enabled',
+  files: 'bots:files',
+  readFile: 'bots:read-file',
+  writeFile: 'bots:write-file',
   /** main → renderer: some bot's row changed; re-read the list. */
   changed: 'bots:changed',
 } as const
@@ -17,6 +20,28 @@ export interface BotHomeThreadRef {
   botId: string
   sessionId: string
   projectPath: string
+}
+
+/** A file the Bots page reads or edits: the bot's soul, the shared user file, or one memory note. */
+export type BotFileRef = { kind: 'soul' } | { kind: 'user' } | { kind: 'note'; path: string }
+
+export interface BotMemoryNoteView {
+  /** Under `memory/`, `/`-separated. */
+  path: string
+  title: string
+  description: string
+  deprecated: boolean
+  /** False when the note has no usable frontmatter; the index lists it by file name. */
+  parsed: boolean
+}
+
+export interface BotFilesView {
+  homePath: string
+  soulPath: string
+  userPath: string
+  notes: BotMemoryNoteView[]
+  /** Site, app and repository folders. */
+  groups: Array<{ path: string; notes: BotMemoryNoteView[] }>
 }
 
 export interface BotManagementAPI {
@@ -30,5 +55,9 @@ export interface BotManagementAPI {
   delete(botId: string): Promise<void>
   setPaused(botId: string, paused: boolean): Promise<void>
   setReviewEnabled(botId: string, enabled: boolean): Promise<void>
+  files(botId: string): Promise<BotFilesView>
+  /** The file's text; '' when it does not exist yet. */
+  readFile(botId: string, file: BotFileRef): Promise<string>
+  writeFile(botId: string, file: BotFileRef, text: string): Promise<void>
   onChanged(listener: () => void): () => void
 }

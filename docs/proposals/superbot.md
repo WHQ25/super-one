@@ -4,15 +4,15 @@ Status: draft · Updated: 2026-11-28
 Plan: [superbot.md](../plans/superbot.md) (drafted alongside; execution starts once this is accepted)
 
 A **Bot** is a persistent digital worker: an agent with a personality, a
-memory, a computer of its own and the means to act without being asked. Bots
-are the one kind of named agent in SuperOne and replace saved Agent Profiles
+memory, a home of its own and the means to act without being asked. Bots are
+the one kind of named agent in SuperOne and replace saved Agent Profiles
 ([agent-profile.md](agent-profile.md)).
 
 ## 1. What the user gets
 
 | | Session (today) | Bot |
 |---|---|---|
-| Bound to | One project | Its own home on its own computer |
+| Bound to | One project | Its own home |
 | Lifetime | One task | Open-ended: one Home Thread, restarted with `/new` |
 | Continuity | The transcript | Files: who the user is, who the bot is, what it has learned |
 | Starts work | The user sends a message | The user, a schedule or a heartbeat |
@@ -33,26 +33,22 @@ How it feels to use:
 5. **Approvals are asynchronous.** A bot that needs permission pauses and
    reaches the user; an unanswered request expires after 24 hours.
 
-The home, the files and the schedule are prompt engineering and small host
-tools. The hard part is **isolation**: a bot is only useful unattended if it
-rarely has to ask, and it can only be allowed to ask rarely if what it can
-damage is small (§5).
-
 ## 2. Decisions
 
 | Topic | Decision |
 |---|---|
 | Named agent | Bot only. Saved Agent Profiles are removed (§8) |
 | Main bot | Created with the feature, cannot be deleted. Same as any bot plus the management tools |
-| Tools | Every tool this feature adds is available in bot sessions only (§4) |
+| Tools | Four, all available in bot sessions only (§4) |
 | Managing bots | Only the main bot. Each create, change or delete raises a confirm card |
 | Personality | `SOUL.md`, one per bot, full text in the system prompt |
 | The user | `USER.md`, one file shared by all bots, full text in the system prompt |
-| Memory | One OKF folder per bot. Its index goes into the system prompt; notes are read on demand |
+| Memory | One OKF folder per bot. The host builds its index into the system prompt; the bot reads and writes notes with its harness's own file tools |
+| Editing those files | Free. A bot edits its soul, the shared user file and its notes like any file |
 | Finished work | No notification. The bot's row shows an unread count from the existing read receipts |
 | `notify_user` | For when the bot urgently needs the user. Routed to the channels the user configured |
-| Publishing | No tool. The system prompt states the rules; the existing permission prompt is the gate |
-| Isolation | A bot is assigned a computer. It never runs `bypassPermissions` on the user's own machine |
+| Publishing | No tool. The system prompt states the rules |
+| Where a bot runs | This machine by default, with no sandbox: most local bots do not need one. A sandbox or a remote host is a separate computer with its own credentials |
 
 Non-goals for the first release: team bots, templates, a task board, bots
 dispatching work to each other, external chat channels as an input.
@@ -61,13 +57,13 @@ dispatching work to each other, external chat channels as an input.
 
 ```
 $SUPERONE_HOME/bots/
-  USER.md                 who the user is: name, timezone, language, preferences, standing rules
-  <botId>/                BOT_HOME
+  shared/
+    USER.md               who the user is: name, timezone, language, preferences, standing rules
+  <botId>/                BOT_HOME, the Home Thread's cwd
     SOUL.md               this bot's personality and role
     memory/               OKF bundle
-      index.md            one line per note: name and description
-      <topic>.md          a note: frontmatter + Markdown
-    work/                 Home Thread cwd; scratch and artifacts
+      index.md            rebuilt by the host: one line per note
+      <topic>.md          a note: frontmatter (title, description) + Markdown
     projects/<project>/<checkout>/     the bot's own checkouts (§5)
 ```
 
@@ -75,28 +71,32 @@ On every session create and resume the host appends, in this order:
 
 1. `SOUL.md`, in full.
 2. `USER.md`, in full.
-3. The bot protocol: when to use memory, when to reach the user, the rules
-   for pushing and opening pull requests.
-4. `memory/index.md`, labelled as notes to consult, not instructions.
+3. The bot protocol: where its files are and how notes are written, when to
+   reach the user, the rules for pushing and opening pull requests.
+4. The memory index, labelled as notes to consult, not instructions.
 
-The append is fixed for that launch. A note written mid-session is on disk
-and known to the bot that wrote it; the prompt does not change, so the
-provider's prompt cache survives a thread meant to live for weeks.
-
-- `USER.md` exists because some facts must be in front of every bot on every
-  turn without the bot deciding to look them up, and the user should not have
-  to repeat them to each bot. It has a size cap.
-- `SOUL.md` is what makes bots differ. It is seeded when the bot is created.
-  The user can edit it, and so can the bot, from its Home Thread; each change
-  shows a row with undo. It is not a permission boundary: what a bot may
-  touch is enforced by its computer, whatever its soul says.
-- Memory reuses the store that already backs `browser_memory_*`
-  (`packages/runtime/src/fs/interaction-memory.ts`, `okf-note.ts`): topics,
-  descriptions, revisions, `index.md`. Only the root differs.
+- **No memory tools.** The bot uses the file tools every harness already has.
+  The protocol tells it the folder, the note format and to keep each note's
+  `description` accurate.
+- **The host owns the index.** At launch it scans `memory/*.md`, reads each
+  note's frontmatter with the existing OKF parser
+  (`packages/runtime/src/fs/okf-note.ts`), writes `index.md` and injects it. A
+  note with no usable frontmatter is listed by file name. The bot never has
+  to maintain the index, and a forgotten update cannot hide a note.
+- **The append is fixed for a launch.** A note written mid-session is on disk
+  and known to the bot that wrote it. The prompt does not change, so the
+  provider's prompt cache survives a long-lived thread. The index and the two
+  full files are size-capped; past the cap the index ends with a count of
+  notes not listed.
+- **`USER.md`** holds what every bot needs on every turn without deciding to
+  look it up, so the user says it once.
+- **`SOUL.md`** is what makes bots differ. It is seeded when the bot is
+  created; after that the bot and the user both edit it freely.
+- Every bot session gets `BOT_HOME` and `bots/shared` as additional working
+  directories, so a background session whose cwd is a project checkout can
+  still write a note.
 - No `CLAUDE.md` or `AGENTS.md` is written under `bots/`. Harnesses load those
   from `cwd` and its parents, which would inject text twice.
-- The bot's write roots are `work/` and its active checkout. `SOUL.md`,
-  `USER.md` and `memory/` sit outside them and change only through the tools.
 
 ## 4. Agent tools
 
@@ -106,91 +106,70 @@ All bot-only. `agent_profile_list`, `agent_profile_apply` and
 | Tool | Does | Who |
 |---|---|---|
 | `bot_list` | Lists bots with their state | Main bot |
-| `bot_apply` | Creates or changes a bot. Confirm card with the full definition or a field diff | Main bot |
+| `bot_apply` | Creates or changes a bot, including its initial soul. Confirm card with the full definition or a field diff | Main bot |
 | `bot_delete` | Deletes a bot. Confirm card | Main bot |
-| `bot_memory_read` | No topic: the index. A topic: its Markdown and revision. Also reads `soul` and `user` | Every bot |
-| `bot_memory_write` | Creates or updates a note (`topic`, `description`, `content`, `expectedRevision`, `status`). Writes `soul` and `user` from the Home Thread only | Every bot |
 | `notify_user` | Reaches the user when the bot cannot continue without them (§7) | Every bot |
 
 `automation_apply` gains two inputs for routines: the bot, and whether the
 run happens in the Home Thread or in a background session. A bot manages its
 own routines from its Home Thread.
 
-Background runs read untrusted material (web pages, mail, issue text). They
-may read memory and add notes; they cannot rewrite `SOUL.md` or `USER.md` or
-change the schedule.
+## 5. Where a bot runs
 
-## 5. The bot's computer
+A bot is assigned a computer when it is created.
 
-A bot is assigned a computer when it is created. The choice fixes where it
-runs, what it can reach and how much it may do without asking.
-
-| | This machine | Local sandbox | Remote host |
+| | This machine | Sandbox | Remote host |
 |---|---|---|---|
-| Runs in | An OS sandbox on the user's machine | A managed container or microVM on the user's machine | A paired CLI node |
-| Can write | Its `work/` and its active checkout | Its mounted `work/` and `projects/` | That host's bot home |
-| The user's files and credentials | Present; credential stores unreadable | Absent | Absent |
-| Highest permission mode | `acceptEdits` with sandbox auto-allow | `bypassPermissions` | `bypassPermissions` |
+| What it is | The user's machine, as the user | A managed local container or microVM | A paired CLI node |
+| Sandbox | None by default | The environment itself | The machine itself |
+| Credentials | The user's | Its own, configured in the sandbox | Its own |
+| Permissions | A normal session's: the mode chosen for the bot | Up to `bypassPermissions` | Up to `bypassPermissions` |
 | A display of its own | No | Optional | The machine's own |
 | Always on | While the desktop is awake | While the desktop is awake | Yes, once the bot lives on the node |
 | Release | First | Later | Later |
 
 ### This machine
 
-- **Allowlist.** Repositories are authorized on the confirm card. Work on any
-  other path is refused before a session starts.
+A local bot is a session with a home. It is not sandboxed, and it acts with
+the user's credentials.
+
+- **Authorized repositories.** Listed on the confirm card. The host creates
+  bot checkouts only for those; adding one is a change the user confirms.
 - **Own checkout.** Project work runs in a worktree at
   `BOT_HOME/projects/<project>/<epoch>-<shortHash>` on a branch
   `bot/<slug>/<topic>`, never in the user's checkout or `~/.worktrees`.
   `planNewWorktreePaths` gains a root input; the rest of the worktree
-  lifecycle is reused.
-- **Sandbox.** The session starts confined: writes only to the roots above;
-  no reads of `~/.ssh`, `~/.aws`, forge and cloud CLI config, browser
-  profiles, the SuperOne database or Keychain. Inside, edits and local
-  commands auto-allow. If the sandbox cannot start, the session does not
-  start; today a sandboxed Claude session falls back to running unconfined.
-- **Two routes to a sandbox.** A harness with its own (Claude, Codex, dsh) is
-  given explicit roots. A harness without one is launched inside an OS
-  sandbox by the host. A harness that supports neither is still allowed, with
-  no auto-allow: every write asks.
-- **Leaving the sandbox.** `git push` and `gh pr create` fail inside it,
-  because the credentials are unreadable. The harness then asks to run that
-  command outside the sandbox, which is an ordinary permission prompt showing
-  the exact command, answered asynchronously (§7). The system prompt carries
-  the rules: push only `bot/<slug>/…` branches, open a pull request instead of
-  merging, never force-push.
-- **Host tools.** `terminal_*`, `computer_*` and `browser_*` act on the user's
-  real machine outside the sandbox. They keep their confirmations.
+  lifecycle is reused. The user's working tree and branches stay as they
+  were.
+- **Permissions.** The bot's permission mode is chosen on the confirm card
+  from the modes its harness offers, like any session. The default is the
+  user's normal default, not `bypassPermissions`; choosing that on this
+  machine is allowed and shown as a warning. The harness's existing sandbox
+  toggle remains available as a bot setting; nothing new is built for it.
+- **Pushing.** With the user's credentials present, `git push` and
+  `gh pr create` simply work, subject to the permission mode. The system
+  prompt carries the rules: push only `bot/<slug>/…` branches, open a pull
+  request instead of merging, never force-push.
+- **What is and is not enforced.** The host decides where a bot session
+  starts and which repositories get a checkout. Staying inside that checkout
+  afterwards is the bot following its instructions and its permission mode,
+  not a wall. A bot that must be walled in belongs on a sandbox.
 
-A linked worktree shares the main repository's `.git`, which also holds
-`hooks/` and `config`. The write roots therefore name exact paths:
+### Sandbox
 
-| Path under `<main>/.git` | Bot access |
-|---|---|
-| `worktrees/<id>/` except `config.worktree` | write |
-| `objects/` | write |
-| `refs/heads/bot/<slug>/`, `logs/refs/heads/bot/<slug>/` | write |
-| `hooks/`, `config`, `info/`, `config.worktree`, other refs, `packed-refs` | never |
+For a bot that should run with few or no prompts, or that should not be able
+to reach the user's files at all. A managed sandbox is a node like any other:
+it runs `@superone/cli`, pairs with the desktop and is addressed by
+`environmentId`. Two backends: Docker Sandboxes (`sbx`: a microVM per
+sandbox) where it runs, and a plain container elsewhere.
 
-Writable `objects/` lets a hostile process delete loose objects: damage that
-is recoverable from the remote, not silent. An isolated clone avoids the
-shared `.git` altogether, at the cost of an explicit fetch-back; whether this
-machine should use one is open (§10).
-
-### Local sandbox
-
-A managed sandbox is a node like any other: it runs `@superone/cli`, pairs
-with the desktop and is addressed by `environmentId`. Two backends: Docker
-Sandboxes (`sbx`: a microVM per sandbox, a host-side credential proxy, network
-presets) where it runs, and a plain container elsewhere.
-
-- Mounts: `BOT_HOME/work` and `BOT_HOME/projects` only. Repositories are
-  isolated clones, since a worktree's `.git` pointer names a host path.
-- No host home, no SSH agent, no Docker socket. Egress is closed until a
-  policy is applied.
-- With the user's files and credentials absent, the user may allow
-  `bypassPermissions` inside it. A sandbox given its own forge credential can
-  push without asking.
+- Mounts: `BOT_HOME` and `bots/shared` only. Repositories are clones inside
+  the bot's home, since a worktree's `.git` pointer names a host path.
+- **Its own credentials.** The user signs in to the model provider and the
+  forge inside the sandbox, or gives it tokens made for it. Nothing is taken
+  from the host: no home directory, no SSH agent, no Docker socket.
+- With the user's files and credentials absent, `bypassPermissions` inside it
+  is a reasonable choice.
 - Optional GUI image (`Xvfb`, a light window manager, `noVNC`): the bot drives
   its own display instead of the user's pointer, and the user can take over
   from an embedded view for a login or CAPTCHA. This needs a Linux
@@ -198,19 +177,18 @@ presets) where it runs, and a plain container elsewhere.
 
 ### Remote host
 
-The bot is bound to a paired node. The machine is the boundary. Its
-`projects` are paths on that host.
+The bot is bound to a paired node and uses that machine's credentials. Its
+home and repositories are on that host.
 
-For both later kinds the desktop stays the control plane (definition, files,
-schedule, reaching the user) and the bot's computer only executes. A bot that
-lives entirely on a remote node, and so runs while the desktop sleeps, is a
-further step.
+For both later kinds the desktop schedules the bot and reaches the user, and
+the bot's computer executes. A bot that lives entirely on a remote node, and
+so runs while the desktop sleeps, is a further step.
 
 ## 6. Working unattended
 
-- **Home Thread.** One per bot, `cwd = BOT_HOME/work`. `/new` rotates it; the
-  old one stays in the bot's history. Changing the bot's harness rotates it
-  too, and keeps everything else.
+- **Home Thread.** One per bot, `cwd = BOT_HOME`. `/new` rotates it; the old
+  one stays in the bot's history. Changing the bot's harness rotates it too,
+  and keeps everything else.
 - **Routines.** An automation that belongs to a bot. It runs either in a
   fresh background session or in the Home Thread. Minimum interval 15
   minutes; switched off after ten consecutive failures; a routine never
@@ -288,19 +266,21 @@ export interface BotSpec {
     effort?: string
     options?: AgentProfileOptions
     permissionMode?: PermissionMode
+    sandboxMode?: SandboxMode
   }
   computer:
     | { kind: 'host' }
     | { kind: 'sandbox'; environmentId: string }
     | { kind: 'remote'; environmentId: string }
-  /** Repositories on that computer the bot may work in. */
+  /** Repositories on that computer the bot gets checkouts of. */
   projects?: string[]
 }
 ```
 
 Everything in `BotSpec` changes only through the confirm card; adding a
 repository, changing the computer or raising the permission mode is
-highlighted. `SOUL.md`, `USER.md` and memory are files, not part of the spec.
+highlighted. `SOUL.md`, `USER.md` and memory are plain files, not part of the
+spec.
 
 | Table / column | Purpose |
 |---|---|
@@ -314,19 +294,14 @@ All additive.
 
 ## 10. Open questions
 
-1. **Worktree or clone on this machine.** Decide after a spike shows whether
-   the `.git` path table holds under each sandbox route.
-2. **Push without asking on this machine** would mean letting the sandbox
-   read the user's git credentials, which gives an injected bot every
-   repository the user can reach. Proposed: not on this machine; a sandbox or
-   remote computer with its own credential is the way to get it.
-3. **Who may write `USER.md`.** Proposed: any bot from its Home Thread, with
-   undo. Or the main bot only?
-4. **Which channels first** after the desktop banner: phone push or an IM?
-5. **`sbx` as the preferred sandbox backend.** It is a third-party CLI with
+1. **Which channels first** after the desktop banner: phone push or an IM?
+2. **`sbx` as the preferred sandbox backend.** It is a third-party CLI with
    experimental parts and no documented GUI. Decide after a spike.
-6. **Default-harness launch pre-approval** sits behind the Agent Profile flag
+3. **Default-harness launch pre-approval** sits behind the Agent Profile flag
    today. Proposed: keep it under a setting of its own name.
+4. **Bot files on a remote host.** They live where the bot runs, so the node,
+   not the desktop, must build the prompt there. Settled when that phase is
+   planned.
 
 ## 11. What existing bots showed
 
@@ -334,13 +309,13 @@ Read from source: Orca, nightly-labs OpenBot and CopilotKit OpenBot (whose
 server is closed; its docs and API spec were read instead).
 
 - All three have one named agent and no reusable profile beside it.
-- None isolates a local bot by default: two run with full access in the
-  user's files, the third moves everything into a container.
+- Local bots in Orca and OpenBot run unsandboxed as the user, by default with
+  full access. Orca gives each bot a `SOUL.md` and lets it edit its memory
+  with ordinary file tools; OpenBot lets a bot edit its own instructions.
+  CopilotKit instead gives every bot a container.
 - All three park an unattended approval with no deadline, which blocks the
   lane until someone notices.
 - "Stay quiet" tokens (`NO_REPLY`, `[SILENT]`) depend on the model
   remembering them. Needing no action to stay quiet avoids that.
 - Orca and OpenBot both hand a routine's result to the bot's next turn
   instead of waking it. Orca's full-wake check is the one adopted in §6.
-- The Claude SDK sandbox accepts explicit write roots, and other CLIs can be
-  confined by wrapping the process. Both are in production in OpenBot.

@@ -16,7 +16,7 @@ the one kind of named agent in SuperOne and replace saved Agent Profiles
 | Lifetime | One task | Open-ended: one Home Thread, restarted with `/new` |
 | Continuity | The transcript | Files: who the user is, who the bot is, what it has learned |
 | Starts work | The user sends a message | The user, a schedule or a heartbeat |
-| Approvals | The user is present | The user is elsewhere: prompts wait, reach the user, expire |
+| Approvals | The user is present | Rare by default. One that is needed waits for the user, however long |
 | Where it writes | The user's checkout | Its home and its own checkouts of authorized repositories |
 
 How it feels to use:
@@ -30,8 +30,12 @@ How it feels to use:
    runs in background sessions that leave a result card in the Home Thread.
 4. **Nothing rings when a bot finishes.** The unread count is the signal, as
    it is for sessions. A bot reaches out only when it urgently needs the user.
-5. **Approvals are asynchronous.** A bot that needs permission pauses and
-   reaches the user; an unanswered request expires after 24 hours.
+5. **Approvals are rare and patient.** A bot runs in a permissive mode, so
+   most work needs none. One that is needed pauses the bot, reaches the user
+   and waits; it never expires.
+6. **A bot gets better at its job.** It reviews its own work and writes down
+   what will help next time. Everything it knows lives in its home folder, so
+   moving that folder to another machine moves the bot.
 
 ## 2. Decisions
 
@@ -43,7 +47,10 @@ How it feels to use:
 | Managing bots | Only the main bot. Each create, change or delete raises a confirm card |
 | Personality | `SOUL.md`, one per bot, full text in the system prompt |
 | The user | `USER.md`, one file shared by all bots, full text in the system prompt |
-| Memory | One OKF folder per bot. The host builds its index into the system prompt; the bot reads and writes notes with its harness's own file tools |
+| Memory | One OKF folder per bot, holding everything it knows, including what it learns about sites, apps and repositories. The host builds its index into the system prompt; the bot reads and writes notes with its harness's own file tools |
+| Portability | `BOT_HOME` is the bot. It is plain Markdown and does not depend on SuperOne's own memory stores |
+| Self-learning | On by default. A review after work saves facts, procedures and the user's corrections as notes |
+| Approvals | Permissive mode by default. A request that is raised never expires |
 | Editing those files | Free. A bot edits its soul, the shared user file and its notes like any file |
 | Finished work | No notification. The bot's row shows an unread count from the existing read receipts |
 | `notify_user` | For when the bot urgently needs the user. Routed to the channels the user configured |
@@ -60,10 +67,14 @@ $SUPERONE_HOME/bots/
   shared/
     USER.md               who the user is: name, timezone, language, preferences, standing rules
   <botId>/                BOT_HOME, the Home Thread's cwd
+    bot.json              mirror of the bot's definition
     SOUL.md               this bot's personality and role
-    memory/               OKF bundle
-      index.md            rebuilt by the host: one line per note
-      <topic>.md          a note: frontmatter (title, description) + Markdown
+    memory/               OKF bundle: everything the bot knows
+      index.md            rebuilt by the host
+      <topic>.md          a note or a playbook: frontmatter + Markdown
+      browser/<domain>/…          what it learned about a site
+      computer/<platform>/<app>/… what it learned about an app
+      projects/<repository>/…     what it learned about a repository
     projects/<project>/<checkout>/     the bot's own checkouts (§5)
 ```
 
@@ -103,6 +114,59 @@ On every session create and resume the host appends, in this order:
   still write a note.
 - No `CLAUDE.md` or `AGENTS.md` is written under `bots/`. Harnesses load those
   from `cwd` and its parents, which would inject text twice.
+
+### Memory travels with the bot
+
+SuperOne already keeps experience notes per site, per app and per project, in
+stores that belong to the machine. That suits sessions. A bot is meant to
+outlive a machine, so what a bot learns is kept with the bot.
+
+- **One place.** In a bot session the existing experience tools
+  (`browser_memory_*`, `computer_memory_*`, `device_memory_*`) and the
+  summaries that entry tools attach read and write the bot's own `memory/`
+  folder, under `browser/`, `computer/` and `device/`. The store already takes
+  its root as an argument; a bot session passes the bot's folder.
+- **Borrow, do not depend.** A read that finds nothing in the bot's folder
+  falls back to the machine's shared store, read-only. A bot benefits from
+  what sessions learned there; what the bot learns stays with the bot.
+- **Repositories by identity.** Project notes are keyed by the repository's
+  normalized remote URL, not by its local path, so they still match after the
+  bot moves. Today's project key hashes the path.
+- **No tool needed to use it.** The notes are plain OKF Markdown and the
+  index is in the prompt. Where SuperOne's memory tools are missing, the bot
+  reads the same files with its file tools.
+- **The index stays small.** Top-level notes are listed one per line. Each
+  site, app and repository folder is one line with a count and has its own
+  `index.md`.
+- **Moving a bot.** `bot.json` mirrors the definition, so the folder alone
+  recreates the bot: export is an archive of `BOT_HOME` without its
+  checkouts, import creates the bot from it on another machine (through the
+  same confirm card).
+
+### Self-learning
+
+After work, a bot reviews what happened and saves what will help next time.
+
+- **What it saves.** Facts about its job and environment as notes; a
+  procedure that worked, and the pitfalls the user corrected, as playbooks;
+  a stable preference of the user's as a directive in `USER.md`. Playbooks
+  are notes in the same folder, found through the same index. There is no
+  separate skills system, so what a bot learns works on any harness.
+- **When.** In the Home Thread after every ten user turns, once the thread
+  is idle; before `/new` rotates it; at the end of every background run. A
+  per-bot switch turns it off.
+- **How.** The host starts a review with a fixed prompt. Where the harness
+  can fork a transcript, the review runs in a fork: the thread's context and
+  transcript are untouched and the cached prompt is reused. Elsewhere it is a
+  hidden host turn in the thread. The review uses file tools on the bot's
+  home and nothing else.
+- **Rules in the prompt.** Save only what the work actually showed. Update an
+  existing note before adding one. Record the user's corrections. Never save
+  a secret, an unresolved failure, or a claim that a tool does not work. Mark
+  an outdated note deprecated instead of deleting it; deprecated notes leave
+  the index.
+- **What the user sees.** One compact row in the Home Thread naming the notes
+  that changed.
 
 ## 4. Agent tools
 
@@ -147,11 +211,13 @@ the user's credentials.
   `planNewWorktreePaths` gains a root input; the rest of the worktree
   lifecycle is reused. The user's working tree and branches stay as they
   were.
-- **Permissions.** The bot's permission mode is chosen on the confirm card
-  from the modes its harness offers, like any session. The default is the
-  user's normal default, not `bypassPermissions`; choosing that on this
-  machine is allowed and shown as a warning. The harness's existing sandbox
-  toggle remains available as a bot setting; nothing new is built for it.
+- **Permissions.** A bot should rarely have to ask. Its default mode is the
+  most permissive one its harness offers short of `bypassPermissions`: `auto`
+  where the harness has it, so routine work proceeds and only what the
+  harness judges risky is raised. The mode is shown on the confirm card and
+  can be changed there; `bypassPermissions` on this machine is allowed and
+  shown as a warning. The harness's existing sandbox toggle remains available
+  as a bot setting; nothing new is built for it.
 - **Pushing.** With the user's credentials present, `git push` and
   `gh pr create` simply work, subject to the permission mode. The system
   prompt carries the rules: push only `bot/<slug>/…` branches, open a pull
@@ -214,8 +280,8 @@ so runs while the desktop sleeps, is a further step.
   row.
 - **Sleep.** macOS wakes briefly with the lid closed. Scheduled work starts
   only in a full wake (`pmset -g systemstate` reports `Graphics`), waits two
-  minutes after waking, and all bot deadlines count awake time only. A run
-  cut short by sleep is retried, not reported as a failure.
+  minutes after waking, and turn limits and stall detection count awake
+  time only. A run cut short by sleep is retried, not reported as a failure.
 
 ## 7. Reaching the user
 
@@ -243,11 +309,19 @@ notify_user({ message: string })
 - The first release has the desktop banner and the phone while connected.
   Phone push needs the relay to hold device tokens; IM needs an integration.
 
-**Approvals.** Today a session is attended (prompts wait forever) or
-unattended (prompts are denied at once). A bot session is neither: the prompt
-parks the run in the existing permission waiter and goes out through the same
-channels as `notify_user`. After 24 hours of awake time the host denies it
-with a message the model can act on. The bot's row shows "waiting for you".
+**Approvals.** Today a session is attended (prompts wait) or unattended
+(prompts are denied at once, which is how automations run). A bot session is
+always attended, even when nobody is there:
+
+- The prompt parks the run in the existing permission waiter and goes out
+  through the same channels as `notify_user`. The bot's row shows "waiting
+  for you".
+- **It never expires.** The host does not deny on the user's behalf.
+- While it waits, that routine does not start again and the Home Thread's
+  heartbeat is skipped, so nothing piles up behind it.
+- Restarting the app or the machine ends a waiting turn as it does for any
+  session; a routine then runs again at its next slot and asks again if it
+  still needs to.
 
 ## 8. Agent Profile is retired
 
@@ -312,14 +386,12 @@ All additive.
    experimental parts and no documented GUI. Decide after a spike.
 3. **Default-harness launch pre-approval** sits behind the Agent Profile flag
    today. Proposed: keep it under a setting of its own name.
-4. **Approval deadline.** 24 hours of awake time is proposed. OpenClaw
-   expires an approval after 30 minutes and Hermes after 5, both denying;
-   they can afford to because the user is reachable in a chat app. Shorten
-   it once phone push or an IM channel exists?
-5. **A first-conversation ritual.** OpenClaw's new agent opens by asking what
-   to call it and what its manner should be, then writes its own soul.
-   Should a new bot do that in its first Home Thread turn, or is the soul the
-   main bot drafts enough?
+4. **Review cost.** Every ten turns and every background run is Hermes's
+   cadence. A run that did little could skip its review; what is the
+   threshold?
+5. **Promoting what a bot learned.** A bot's site and app notes stay in its
+   folder. Should the user be able to copy a good one into the machine's
+   shared store for sessions to use?
 6. **Bot files on a remote host.** They live where the bot runs, so the node,
    not the desktop, must build the prompt there. Settled when that phase is
    planned.
@@ -350,12 +422,17 @@ Agent.
   OpenClaw gives it none of the host's credentials. CopilotKit alone puts
   every bot in a container.
 - **Approvals.** Orca and both OpenBots park an unattended approval with no
-  deadline. OpenClaw and Hermes forward it to chat, expire it and deny.
+  deadline, as §7 does. OpenClaw and Hermes forward it to chat, expire it and
+  deny.
 - **Quiet.** Every product that delivers scheduled output to a chat needs a
   "stay quiet" token (`NO_REPLY`, `[SILENT]`, `HEARTBEAT_OK`) that depends on
   the model remembering it. Delivering nothing and counting unread avoids
   the token. OpenClaw ships its heartbeat switched off and runs it only when
   the agent is idle.
+- **Learning.** Hermes forks the agent in the background every ten turns to
+  write memory and skills without touching the main prompt cache; OpenClaw
+  runs a silent "write memory now" turn before compaction. §3 takes the
+  fork and writes to the bot's own notes.
 - **Results.** Orca and OpenBot hand a routine's result to the bot's next
   turn instead of waking it. Orca's full-wake check is the one adopted in §6.
 - **A stored pointer to the permanent chat is fragile.** Hermes records five

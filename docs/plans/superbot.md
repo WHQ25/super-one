@@ -1,7 +1,7 @@
 # SuperBot
 
 Status: planned · Updated: 2026-11-28
-Goal: Ship Bots as SuperOne's one named agent — a main bot that manages the others, files for personality and memory, routines, a way to reach the user, its own checkouts on this machine and, later, sandbox and remote computers — and retire saved Agent Profiles.
+Goal: Ship Bots as SuperOne's one named agent — a main bot that manages the others, files for personality and a memory that travels with the bot, self-learning, routines, a way to reach the user, its own checkouts on this machine and, later, sandbox and remote computers — and retire saved Agent Profiles.
 Proposal: [superbot.md](../proposals/superbot.md) (draft; phases 1 and later start once it is accepted)
 Long-term docs affected: new `docs/features/bots.md`; [agent-profile-preapproval.md](../features/agent-profile-preapproval.md); [worktree-space.md](../features/worktree-space.md); `apps/desktop/docs/agent-reference/architecture.md`; `apps/cli/CLAUDE.md`
 
@@ -20,9 +20,10 @@ No product code. They can run beside the early phases.
 
 | # | Question | Decides |
 |---|---|---|
-| S1 | Does a parked permission prompt survive for hours on each harness? | A per-harness lower bound for the approval deadline (phase 5) |
-| S2 | Does `pmset -g systemstate` reporting `Graphics` separate a full wake from a Dark Wake under Electron on current macOS? (Orca ships this check.) | The awake clock's input (phase 4) |
-| S3 | Can `sbx` host a SuperOne node (custom kit, published port, SSH agent off, its own model and forge login)? Does an `Xvfb` + `noVNC` image run in it? | Sandbox backend and GUI target (phase 8) |
+| S1 | Does a parked permission prompt survive for days on each harness, with the provider stream idle? | Whether "never expires" holds per harness, or a harness must re-ask after a reconnect (phase 6) |
+| S2 | Does `pmset -g systemstate` reporting `Graphics` separate a full wake from a Dark Wake under Electron on current macOS? (Orca ships this check.) | The awake clock's input (phase 5) |
+| S3 | Can a review run in a transcript fork on each harness with `forkTranscript`, reuse the cached prompt, and leave the parent untouched? What does one review cost? | Fork or hidden turn per harness; the review threshold (phase 4) |
+| S4 | Can `sbx` host a SuperOne node (custom kit, published port, SSH agent off, its own model and forge login)? Does an `Xvfb` + `noVNC` image run in it? | Sandbox backend and GUI target (phase 9) |
 
 ## Phase 1 — Bot core and the main bot
 
@@ -41,7 +42,8 @@ bot has a Home Thread and a sidebar row with an unread count.
 - **Storage.** Migration: `bots`, `projects.owner_bot_id`, `sessions.bot_id`,
   `sessions.bot_role`.
   `apps/desktop/src/main/db-bots.ts` (new).
-  `packages/runtime/src/fs/bot-home.ts` (new): resolve, create, trash.
+  `packages/runtime/src/fs/bot-home.ts` (new): resolve, create, trash, and
+  write `bot.json`, a mirror of the definition.
 - **Service.** `apps/desktop/src/main/bots/bot-service.ts` (new): seed the
   main bot when the flag turns on; create, update (a harness change rotates
   the Home Thread), delete (never the main bot), `/new` rotation, bot state
@@ -51,7 +53,8 @@ bot has a Home Thread and a sidebar row with an unread count.
   stored.
 - **Sessions.** `session/session-manager.ts`, `session/types.ts`:
   `SessionCreateOptions.botId`; a bot session runs on its harness base
-  provider row with launch defaults resolved from the bot's runtime.
+  provider row with launch defaults resolved from the bot's runtime. With no
+  mode set, a bot starts in `auto` where `HARNESS_LAUNCH_OPTIONS` offers it.
   `recent-folders.ts`, `db-sessions.ts`: one shared predicate
   keeps bot homes and bot sessions out of project lists.
 - **Tools.** `apps/desktop/src/main/mcp/bot-tools.ts`,
@@ -114,18 +117,28 @@ full `bun run test` before merge.
 ## Phase 3 — Files and memory
 
 No new tools: the bot reads and writes its files with the harness's own file
-tools.
+tools. Everything it knows is under `BOT_HOME/memory`.
 
 - **Index.** `packages/runtime/src/fs/bot-memory.ts` (new):
-  `buildBotMemoryIndex(botHome)` scans `memory/*.md`, parses frontmatter with
+  `buildBotMemoryIndex(botHome)` scans `memory/`, parses frontmatter with
   `parseNote` from `okf-note.ts` (a note that does not parse is listed by
-  file name), writes `memory/index.md` with `renderIndex` and returns the
-  capped text for the prompt.
+  file name), writes `index.md` at each level with `renderIndex`, and returns
+  the capped top-level text: one line per note, one line with a count per
+  site, app and repository folder; deprecated notes left out.
 - **Prompt.** `packages/shared/src/bot.ts`: `botSystemPrompt` composing
   `SOUL.md`, `bots/shared/USER.md`, the protocol (file locations, note
   format, when to reach the user, push rules) and the index, each
   size-capped (20,000 / 4,000 / 20,000 characters, head and tail kept around
   a marker). `session-manager.ts` appends it on create and resume.
+- **Experience tools.** `sessionMemoryStore` in
+  `apps/desktop/src/main/mcp/superone-mcp-builtins.ts`: for a bot session the
+  `InteractionMemoryStore` is rooted at the bot's `memory/` folder, with a
+  read-only fallback to the machine store when the bot has nothing for that
+  target. `packages/runtime/src/fs/memory-target.ts`: a bot layout
+  (`browser/<domain>`, `computer/<platform>/<app>`, `device/…`) and a project
+  key from the repository's normalized remote URL
+  (`packages/shared/src/git-remote-url.ts`) instead of the path hash. The
+  same store serves the summaries entry tools attach.
 - **Reach.** Every bot session gets `BOT_HOME` and `bots/shared` as
   additional working directories, so a session whose cwd is a checkout can
   still write a note.
@@ -133,22 +146,63 @@ tools.
   `memory/`; `bot_apply` takes an initial soul; the main bot gets a default
   one; converted profiles get their instructions.
 - **UI.** `components/bots/BotFilesPanel.tsx` on the Bots page: view and edit
-  the soul, the shared user file and the notes.
-- **Stories.** Files panel (empty, many notes, a note without frontmatter,
-  long soul, narrow).
+  the soul, the shared user file and the notes, grouped by site, app and
+  repository.
+- **Stories.** Files panel (empty, many notes, grouped folders, a note
+  without frontmatter, a deprecated note, long soul, narrow).
 
 ```bash
 # from packages/runtime
 bunx vitest run src/fs/bot-memory.test.ts src/fs/okf-note.test.ts src/fs/bot-home.test.ts
+bunx vitest run src/fs/interaction-memory.test.ts
 # from apps/desktop
 bunx vitest run ../../packages/shared/src/bot.test.ts src/main/session/session-manager.test.ts
 ```
 
 Exit: a note written with the file tools in one session appears in the next
-launch's index without the bot touching `index.md`; a soul edit takes effect
-at the next launch; no `CLAUDE.md` or `AGENTS.md` exists under `bots/`.
+launch's index without the bot touching `index.md`; `browser_memory_write` in
+a bot session lands under `BOT_HOME/memory/browser/` and leaves the machine
+store unchanged; a bot with an empty folder still reads the machine's note
+for a site; no `CLAUDE.md` or `AGENTS.md` exists under `bots/`.
 
-## Phase 4 — Routines, heartbeat, results, sleep
+## Phase 4 — Self-learning
+
+- **Trigger.** `apps/desktop/src/main/bots/bot-review.ts` (new): count user
+  turns per Home Thread and start a review after ten once the thread is
+  idle, before a `/new` rotation, and when a background run ends. A per-bot
+  switch (bot state, not the definition) turns it off. A run below the
+  threshold from S3 skips its review.
+- **Run.** Where `HARNESS_CAPABILITIES` says `forkTranscript`, the review
+  runs in a fork made through `session/session-fork.ts`: a hidden bot session
+  (`bot_role = 'review'`) that is discarded afterwards. Elsewhere it is a
+  hidden host turn in the same session, using a host-turn source added to
+  `ChatMessageSource` / `packages/shared/src/host-wake.ts`. Reviews never
+  overlap and never start while the thread is busy or waiting on the user.
+- **Prompt.** `packages/shared/src/bot.ts`: `botReviewPrompt` with the rules
+  from the proposal (§3): grounded in what happened, update before adding,
+  record corrections, no secrets or unresolved failures, deprecate instead
+  of delete; file tools on the bot's home only.
+- **Result.** Diff `memory/` and `USER.md` before and after; append one
+  `providerId: 'system'` row to the Home Thread naming the notes that
+  changed (pattern: `session/plugin-notice-message.ts`). No change, no row.
+- **UI.** `packages/chat-view/src/presenters/BotLearnedRow.tsx` (new); the
+  switch on the Bots page.
+- **Stories.** Learned row (one note, several, a playbook, a `USER.md`
+  directive, a deprecated note, narrow).
+
+```bash
+bunx vitest run src/main/bots/bot-review.test.ts src/main/session/session-fork.test.ts
+bunx vitest run ../../packages/shared/src/bot.test.ts ../../packages/shared/src/host-wake.test.ts
+# from packages/chat-view
+bunx vitest run src/presenters
+```
+
+Exit: after ten turns that included a correction from the user, a playbook
+note exists and is in the next launch's index; the Home Thread's transcript
+and context are unchanged on a harness that forks; a review never runs while
+the thread is busy.
+
+## Phase 5 — Routines, heartbeat, results, sleep
 
 - **Contract.** `Automation.botId`, `runTarget: 'isolated' | 'home'`;
   `AutomationRunStatus` gains `'skipped'`; a host-turn source for heartbeat
@@ -186,7 +240,7 @@ bunx vitest run src/automations
 
 `automation-service.test.ts` is new; the service has no test today.
 
-## Phase 5 — Reaching the user
+## Phase 6 — Reaching the user
 
 - **Tool.** `apps/desktop/src/main/mcp/bot-notify-tools.ts` (new):
   `notify_user`, bot sessions only.
@@ -197,21 +251,20 @@ bunx vitest run src/automations
   `notifications/notification-intent.ts`: no `completed` intent for bot
   turns. Channels stay behind `notifications/notification-channel.ts`; this
   phase ships the desktop banner and the connected phone.
-- **Approvals.** `apps/desktop/src/main/bots/bot-approval-deadline.ts` (new):
-  a 24 h awake-time deadline per pending interaction in a bot session,
-  settled through the existing deny path (`session/host-confirm-registry.ts`
-  for host confirms). Pending approvals use the same routing as
-  `notify_user`.
+- **Approvals.** Bot sessions are never `unattended`; a pending interaction
+  in one goes out through the same routing as `notify_user` and has no
+  deadline. `automation-service.ts`: a routine whose run is waiting keeps its
+  slot; the heartbeat is skipped while the Home Thread waits.
 - **UI.** Channel settings in
   `components/settings/NotificationSettingsSection.tsx`;
   `BotNotificationRow.tsx` in chat-view; "waiting for you" on the bot row.
 
 ```bash
 bunx vitest run src/main/notifications src/main/mcp/bot-notify-tools.test.ts
-bunx vitest run src/main/bots/bot-approval-deadline.test.ts src/main/session/host-confirm-registry.test.ts
+bunx vitest run src/main/automation-service.test.ts
 ```
 
-## Phase 6 — Repositories on this machine
+## Phase 7 — Repositories on this machine
 
 A local bot is not sandboxed. This phase gives it its own checkouts.
 
@@ -242,30 +295,33 @@ gets no checkout.
 
 ## Later phases
 
-7. **Mobile.** `bots.list` over node RPC
+8. **Mobile.** `bots.list` over node RPC
    (`packages/runtime/src/server/rpc-dispatch.ts`); Bots group in
    `apps/mobile/src/navigation/workspace-list.tsx`; a phone push channel
    through the relay.
-8. **Sandbox.** First CLI turn runners must read `systemPromptAppend` and
+9. **Sandbox.** First CLI turn runners must read `systemPromptAppend` and
    `notify_user` must work as a host action from a node. Then a
    managed-sandbox environment under `apps/desktop/src/main/environment/`
    with `sbx` and plain-container backends, an image built from the published
    CLI package, `BOT_HOME` and `bots/shared` mounted, clone-mode checkouts,
    credentials configured inside the sandbox, and the GUI image.
-9. **Remote host.** Bind a bot to a paired node; then bots that live on the
-   node (`packages/runtime/src/automations/service.ts`).
-10. **More channels** for `notify_user` (IM, SMS, call); bots handing work
-    to each other; a background memory review every few turns and a "write
-    memory now" turn before compaction (Hermes and OpenClaw do these); a
-    skills folder per bot.
+10. **Moving a bot.** Export `BOT_HOME` without its checkouts as an archive;
+    import creates the bot from `bot.json` through the confirm card.
+11. **Remote host.** Bind a bot to a paired node; then bots that live on the
+    node (`packages/runtime/src/automations/service.ts`).
+12. **More channels** for `notify_user` (IM, SMS, call); bots handing work
+    to each other; a "write memory now" turn before compaction; copying a
+    bot's note into the machine store.
 
 ## Risks
 
 | Risk | Mitigation |
 |---|---|
-| A parked prompt fails the turn on some harness | S1; that harness shows "denied when unanswered" |
+| A parked prompt does not survive on some harness | S1; that harness re-raises the request when the session resumes |
+| An unanswered approval stalls a bot for days | It is visible on the bot's row and went out through the user's channels; only that routine and the heartbeat pause |
+| Reviews cost more than they save | S3 sets the threshold; the per-bot switch turns them off |
+| A review writes something wrong | Rules in the prompt; the Home Thread row names every changed note; notes are plain Markdown on the Bots page |
 | Bot sessions leak into project lists | One predicate in `db-sessions.ts`, with a test over the list functions |
 | Removing profiles breaks collaboration | Phase 2 keeps the launch contract and runs the collaboration suites |
 | A bot forgets a note's frontmatter | The host lists it by file name; the index never depends on the bot |
-| A bot edits its soul or the shared user file badly | They are plain Markdown the user can read and fix on the Bots page |
 | A local bot strays outside its checkout | Its permission mode still applies; a bot that must be walled in runs on a sandbox |

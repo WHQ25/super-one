@@ -76,8 +76,9 @@ $SUPERONE_HOME/bots/
       index.md            rebuilt by the host
       <topic>.md          a note or a playbook: frontmatter + Markdown
       browser/<domain>/…          what it learned about a site
-      computer/<platform>/<app>/… what it learned about an app
-      projects/<repository>/…     what it learned about a repository
+      computer/<platform>/<app>/… what it learned about a desktop app
+      device/<platform>/<app>/…   what it learned about a device app
+      projects/<repository>/…     notes about one repository, in the same shape
     projects/<project>/<checkout>/     the bot's own checkouts (§5)
 ```
 
@@ -112,9 +113,12 @@ On every session create and resume the host appends, in this order:
 - **`SOUL.md`** is what makes bots differ. It is seeded when the bot is
   created; after that the bot and the user both edit it freely. The one rule,
   taken from OpenClaw's template: a bot that changes its soul says so.
-- Every bot session gets `BOT_HOME` and `bots/shared` as additional working
-  directories, so a background session whose cwd is a project checkout can
-  still write a note.
+- A session whose cwd is a checkout still reaches the bot's files: the host
+  adds `BOT_HOME` and `bots/shared` as additional working directories. Two
+  harnesses have no such option (OpenCode, dsh); there the bot uses the
+  absolute paths under its permission mode.
+- Notes are named in kebab-case (`release-checklist.md`), the form the
+  existing store reads.
 - No `CLAUDE.md` or `AGENTS.md` is written under `bots/`. Harnesses load those
   from `cwd` and its parents, which would inject text twice.
 
@@ -124,11 +128,17 @@ SuperOne already keeps experience notes per site, per app and per project, in
 stores that belong to the machine. That suits sessions. A bot is meant to
 outlive a machine, so what a bot learns is kept with the bot.
 
-- **One place.** In a bot session the existing experience tools
-  (`browser_memory_*`, `computer_memory_*`, `device_memory_*`) and the
-  summaries that entry tools attach read and write the bot's own `memory/`
-  folder, under `browser/`, `computer/` and `device/`. The store already takes
-  its root as an argument; a bot session passes the bot's folder.
+- **One place.** In every session of a bot, work sessions included, the
+  existing experience tools (`browser_memory_*`, `computer_memory_*`,
+  `device_memory_*`) and the summaries that entry tools attach read and write
+  the bot's own `memory/` folder. The store takes its root as an argument,
+  but its layout today is `<root>/browser/memory/<domain>` with a
+  `projects/<path-hash>/` prefix for project scope, and the summaries build
+  their own store. So this needs a bot layout in the target resolver and
+  every place a store is built to use it.
+- **Scope.** A note is bot-wide unless the session's cwd is a bot checkout,
+  in which case it goes under that repository. The bot's home is not a
+  project for this purpose.
 - **Borrow, do not depend.** A read that finds nothing in the bot's folder
   falls back to the machine's shared store, read-only. A bot benefits from
   what sessions learned there; what the bot learns stays with the bot.
@@ -154,8 +164,8 @@ bot's own:
 
 | | Lives in | Managed with |
 |---|---|---|
-| MCP servers | The harness's project config in `BOT_HOME` (`.mcp.json`, Codex `config.toml`, the dsh profile layer) | File tools, or the harness's own commands |
-| Skills | `BOT_HOME/.claude/skills`, `BOT_HOME/.agents/skills` | File tools |
+| MCP servers | The harness's project config in `BOT_HOME` (`.mcp.json` for Claude, `config.toml` for Codex) | File tools, or the harness's own commands |
+| Skills | `BOT_HOME/.agents/skills`, linked by the host as `BOT_HOME/.claude/skills` | File tools |
 | Mini-apps | `BOT_HOME/.superone/apps` | The existing `miniapp_dev_*` tools |
 
 - **On top of the user's.** A bot still sees the user-level servers, skills
@@ -163,19 +173,22 @@ bot's own:
   project-scope toggles that exist today.
 - **They follow the bot.** A work session's cwd is a checkout, not the home,
   so the host resolves these from `BOT_HOME` for every session of the bot and
-  hands them to the harness. Where a harness cannot take them for a session
-  whose cwd is elsewhere, that is an explicit unsupported state for it.
-- **Reload without being asked.** When a turn ends the host compares the
-  bot's tool files with what the session loaded. If they changed it reloads
-  (`reloadMcpServers`, `reloadPlugins`, the mini-app reload; a harness that
-  cannot hot-reload is restarted and the thread resumed), then sends the bot
-  a short host turn saying what is now available or what failed to start, so
-  it can carry on. No tool call is needed, and so none can be forgotten.
+  hands them to the harness at launch.
+- **The host authorizes and reloads them; the user does nothing.** When a
+  turn ends the host compares the bot's tool files with what the session
+  loaded. If they changed it records the authorization a harness wants for a
+  project server (Claude keeps one per directory, outside the project),
+  reloads, and sends the bot a short host turn saying what is now available
+  or what failed to start. A server a bot adds to its own home is treated
+  like a command it runs: its permission mode is the gate, not a second
+  prompt.
+- **Reload is per harness.** Codex re-reads its servers; Claude's reload is
+  a no-op for external servers today, so the host restarts the harness
+  process and resumes the thread. Mini-apps already have a reload.
+- **Not everywhere.** dsh keeps MCP servers per user, with no project layer,
+  so a dsh bot cannot have servers of its own. That is shown as unsupported.
 - **Changing harness.** The host copies the bot's MCP servers into the new
-  harness's project config through the existing MCP facade; skills already
-  sit in both skill roots.
-- No new gate: whatever trust prompt a project-scope server or mini-app gets
-  today, it gets here.
+  harness's project config through the existing MCP facade.
 
 ### Self-learning
 
@@ -189,11 +202,11 @@ After work, a bot reviews what happened and saves what will help next time.
 - **When.** In the Home Thread after every ten user turns, once the thread
   is idle; before `/new` rotates it; at the end of every background run. A
   per-bot switch turns it off.
-- **How.** The host starts a review with a fixed prompt. Where the harness
-  can fork a transcript, the review runs in a fork: the thread's context and
-  transcript are untouched and the cached prompt is reused. Elsewhere it is a
-  hidden host turn in the thread. The review uses file tools on the bot's
-  home and nothing else.
+- **How.** The host starts a review with a fixed prompt in an ephemeral fork
+  of the conversation, the mechanism side chats use: the fork has the full
+  context, is never stored, and nothing it says reaches the thread. Every
+  harness supports the fork. The review uses file tools on the bot's home and
+  the shared `USER.md`, and nothing else.
 - **Rules in the prompt.** Save only what the work actually showed. Update an
   existing note before adding one. Record the user's corrections. Never save
   a secret, an unresolved failure, or a claim that a tool does not work. Mark
@@ -213,11 +226,22 @@ All bot-only. `agent_profile_list`, `agent_profile_apply` and
 | `bot_apply` | Creates or changes a bot, including its initial soul. Confirm card with the full definition or a field diff | Main bot |
 | `bot_delete` | Deletes a bot. Confirm card | Main bot |
 | `notify_user` | Reaches the user when the bot cannot continue without them (§7) | Every bot |
-| `room_send` | Posts a message to a room the bot belongs to, from any of its sessions (§6) | Every bot |
+| `room_send` | Posts a message to a room the bot belongs to (§6) | Every bot |
 
 `automation_apply` gains two inputs for routines: the bot, and whether the
 run happens in the Home Thread or in a background session. A bot manages its
 own routines from its Home Thread.
+
+A bot has several kinds of session. "Bot-only" above means the first four;
+a work session is a helper, not the bot:
+
+| Session | What it is | Soul, `USER.md`, index | Bot's memory and tools | Bot-only tools | May start work sessions |
+|---|---|---|---|---|---|
+| Home | The Home Thread | yes | yes | yes | yes |
+| Run | A routine's background run | yes | yes | `notify_user`, `room_send` | yes |
+| Room | The bot's seat in one room | yes | yes | `notify_user`, `room_send` | yes |
+| Review | A self-learning fork, never stored | yes | notes only | none | no |
+| Work | A session the bot started for a task | no | yes | none | no |
 
 ## 5. Where a bot runs
 
@@ -228,7 +252,7 @@ A bot is assigned a computer when it is created.
 | What it is | The user's machine, as the user | A managed local container or microVM | A paired CLI node |
 | Sandbox | None by default | The environment itself | The machine itself |
 | Credentials | The user's | Its own, configured in the sandbox | Its own |
-| Permissions | A normal session's: the mode chosen for the bot | Up to `bypassPermissions` | Up to `bypassPermissions` |
+| Permissions | The mode chosen for the bot; `auto` by default | The mode chosen for the bot | The mode chosen for the bot |
 | A display of its own | No | Optional | The machine's own |
 | Always on | While the desktop is awake | While the desktop is awake | Yes, once the bot lives on the node |
 | Release | First | Later | Later |
@@ -248,8 +272,9 @@ the user's credentials.
   were.
 - **Permissions.** A bot should rarely have to ask. Its default mode is the
   most permissive one its harness offers short of `bypassPermissions`: `auto`
-  where the harness has it, so routine work proceeds and only what the
-  harness judges risky is raised. The mode is shown on the confirm card and
+  on Claude, Codex, Grok and Antigravity, so routine work proceeds and only
+  what the harness judges risky is raised. Cursor, dsh and OpenCode have no
+  such mode and start in their own default. The mode is shown on the confirm card and
   can be changed there; `bypassPermissions` on this machine is allowed and
   shown as a warning. The harness's existing sandbox toggle remains available
   as a bot setting; nothing new is built for it.
@@ -270,7 +295,8 @@ it runs `@superone/cli`, pairs with the desktop and is addressed by
 `environmentId`. Two backends: Docker Sandboxes (`sbx`: a microVM per
 sandbox) where it runs, and a plain container elsewhere.
 
-- Mounts: `BOT_HOME` and `bots/shared` only. Repositories are clones inside
+- Mounts: `BOT_HOME`, and `bots/shared` read-only, so a walled-in bot cannot
+  rewrite the `USER.md` every other bot reads. Repositories are clones inside
   the bot's home, since a worktree's `.git` pointer names a host path.
 - **Its own credentials.** The user signs in to the model provider and the
   forge inside the sandbox, or gives it tokens made for it. Nothing is taken
@@ -285,7 +311,8 @@ sandbox) where it runs, and a plain container elsewhere.
 ### Remote host
 
 The bot is bound to a paired node and uses that machine's credentials. Its
-home and repositories are on that host.
+home and repositories are on that host, which receives a read-only copy of
+`USER.md` at each launch.
 
 For both later kinds the desktop schedules the bot and reaches the user, and
 the bot's computer executes. A bot that lives entirely on a remote node, and
@@ -316,8 +343,8 @@ so runs while the desktop sleeps, is a further step.
   row.
 - **Sleep.** macOS wakes briefly with the lid closed. Scheduled work starts
   only in a full wake (`pmset -g systemstate` reports `Graphics`), waits two
-  minutes after waking, and turn limits and stall detection count awake
-  time only. A run cut short by sleep is retried, not reported as a failure.
+  minutes after waking. A run cut short by sleep is retried, not reported as
+  a failure.
 
 ### Work sessions
 
@@ -325,11 +352,11 @@ A bot hands work to sessions it starts with the existing collaboration tools
 (`session_collab_*`) and manages them as a parent session does: it briefs
 them, messages them, reads their results, and closes them.
 
-- **The bot is the parent, not one of its threads.** A work session belongs
-  to the bot, so it survives a `/new` of the Home Thread and can be reached
-  from any of the bot's sessions. Mail for the parent goes to the bot's
-  current Home Thread. Today a child is tied to its parent's session id and
-  is removed with it.
+- **The bot is the parent.** Today a child is tied to the session that
+  launched it and is removed with it. For a bot, when the Home Thread
+  rotates the host moves its children, their messages and read positions to
+  the new thread, with the operation session continuation already uses. A
+  Home Thread is never deleted while it has children; it is rotated first.
 - **It runs in the bot's environment, always.** On the bot's computer, with
   its cwd in `BOT_HOME` or a bot checkout under `BOT_HOME/projects`, with the
   bot's own tools, and a permission mode no higher than the bot's. A launch
@@ -339,8 +366,10 @@ them, messages them, reads their results, and closes them.
 - **Free per launch:** the agent (any harness), model and effort, as for any
   collaboration launch. Unset, they are the bot's.
 - **A worker, not the bot.** A work session is an ordinary session doing a
-  task for the bot. It does not get the soul or write the bot's memory; the
-  bot learns from what comes back.
+  task for the bot. It does not get the soul, the user file or the memory
+  index, and it cannot start sessions of its own. It does share the bot's
+  memory folder and tools, so what it learns about a site or an app stays
+  with the bot.
 - **What the user sees.** The session's opening bubble reads "Task from"
   followed by the bot's chip (avatar and name) where a session chip is shown
   today, and its system prompt names the bot as its parent. Work sessions
@@ -380,7 +409,8 @@ is shared.
   request from a colleague: it can ask, it cannot authorize. Each bot acts
   inside its own environment and permissions, whoever asked.
 - **Speaking first.** `room_send` lets a bot post into a room from its Home
-  Thread or a routine, for example to report something to the team. A room of
+  Thread, a routine's run or another room, for example to report something
+  to the team. A room of
   two bots is a direct line between them.
 - **Rooms in the UI.** Listed with the bots in the sidebar, with an unread
   count. The user creates a room and picks its members.
@@ -388,8 +418,9 @@ is shared.
 ## 7. Reaching the user
 
 **Unread count.** Bot turns raise no `completed` notification. The bot's row
-shows how many turns and result cards the user has not seen, computed from
-the read receipts sessions already keep.
+shows a count instead. The read receipt sessions keep today is one unread
+flag per session, so the count is the number of the bot's sessions with
+something unseen (the Home Thread, finished runs, work sessions, rooms).
 
 **`notify_user`** is for the moment a bot cannot proceed without the user: a
 decision only they can make, a login, something about to go wrong. None of
@@ -408,8 +439,10 @@ notify_user({ message: string })
 - The sender shown is the bot's name, set by the host. The message links to
   the Home Thread.
 - A small per-bot allowance stops a looping bot from flooding a phone.
-- The first release has the desktop banner and the phone while connected.
-  Phone push needs the relay to hold device tokens; IM needs an integration.
+- The first release has the desktop banner only; there is no phone channel
+  today. A connected phone already shows a pending approval in its
+  permission sheet. Phone push needs the relay to hold device tokens; IM
+  needs an integration.
 
 **Approvals.** Today a session is attended (prompts wait) or unattended
 (prompts are denied at once, which is how automations run). A bot session is
@@ -418,12 +451,15 @@ always attended, even when nobody is there:
 - The prompt parks the run in the existing permission waiter and goes out
   through the same channels as `notify_user`. The bot's row shows "waiting
   for you".
-- **It never expires.** The host does not deny on the user's behalf.
+- **It never expires.** The host does not deny on the user's behalf. That
+  includes the confirm cards tools raise (`bot_apply`, `automation_apply`,
+  mini-app and terminal confirmations): today they time out after two to ten
+  minutes, and in a bot's session they do not.
 - While it waits, that routine does not start again and the Home Thread's
   heartbeat is skipped, so nothing piles up behind it.
 - Restarting the app or the machine ends a waiting turn as it does for any
-  session; a routine then runs again at its next slot and asks again if it
-  still needs to.
+  session, and nothing is asked again automatically. A routine runs again at
+  its next slot; a Home Thread or work-session turn shows as interrupted.
 
 ## 8. Agent Profile is retired
 
@@ -461,23 +497,24 @@ export interface BotSpec {
     | { kind: 'host' }
     | { kind: 'sandbox'; environmentId: string }
     | { kind: 'remote'; environmentId: string }
-  /** Repositories on that computer the bot gets checkouts of. */
-  projects?: string[]
+  /** Repositories the bot gets checkouts of: identity plus where it is on that computer. */
+  projects?: Array<{ remote: string; path: string }>
 }
 ```
 
 Everything in `BotSpec` changes only through the confirm card; adding a
 repository, changing the computer or raising the permission mode is
 highlighted. `SOUL.md`, `USER.md` and memory are plain files, not part of the
-spec.
+spec. A repository is recorded by its remote URL as well as its path, so an
+imported bot asks only where each one lives on the new machine.
 
 | Table / column | Purpose |
 |---|---|
 | `bots (id, slug, name, is_main, spec_json, home_project_id, paused_at, created_at, updated_at)` | One row per bot |
 | `bot_digests (id, bot_id, automation_id, run_session_id, status, summary, created_at, delivered_at)` | Results waiting for the next Home Thread turn |
 | `projects.owner_bot_id` | The bot's home as a project row no project list shows |
-| `sessions.bot_id`, `sessions.bot_role`, `sessions.bot_room_id` | A bot-owned session, listed under the bot instead of a project. `bot_role` is `home`, `run`, `work` or `room` |
-| `session_collaboration_grants.parent_bot_id` | A work session's parent is a bot, not a session |
+| `sessions.bot_id`, `sessions.bot_role`, `sessions.bot_room_id` | A bot-owned session, listed under the bot instead of a project. `bot_role` is `home`, `run`, `room` or `work` (§4) |
+| `session_collaboration_grants.parent_bot_id` | Marks a grant whose parent is a bot: the child shows the bot's chip and is held to the bot's environment |
 | `bot_rooms`, `bot_room_members`, `bot_room_messages`, `bot_room_cursors` | Group chat |
 | `automations.bot_id`, `automations.run_target` | Routines |
 
@@ -504,7 +541,10 @@ All additive.
 8. **Tools in work sessions, per harness.** Claude takes extra MCP servers
    as a launch option today. Which other harnesses can be handed a bot's
    servers and skills when the cwd is a checkout is settled by a spike.
-9. **Bot files on a remote host.** They live where the bot runs, so the node,
+9. **A real message count.** The unread count is per session today. Counting
+   individual messages needs a counter the read receipt does not hold. Worth
+   adding?
+10. **Bot files on a remote host.** They live where the bot runs, so the node,
    not the desktop, must build the prompt there. Settled when that phase is
    planned.
 

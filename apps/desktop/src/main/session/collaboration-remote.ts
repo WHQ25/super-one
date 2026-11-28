@@ -463,7 +463,7 @@ export function remoteChildLabel(childSessionId: string): string | null {
   return grant && remote ? `${describeLaunchedPeer(grant).title} · ${remote.label}` : null
 }
 
-/** Start a turn in a remote child (its task or a wake) under this desktop's lease. */
+/** Start a turn in a remote child (its task or a wake) under this desktop's lease, on its live settings. */
 export async function sendToRemoteChild(
   childSessionId: string,
   text: string,
@@ -482,10 +482,8 @@ export async function sendToRemoteChild(
     ...(options.collaboration ? { collaboration: options.collaboration } : {}),
     projectPath: remoteProjectKey(env.connectionId, config.remote.projectPath ?? ''),
     providerId: grant.agent_id,
-    ...(config.permissionMode ? { permissionMode: config.permissionMode } : {}),
-    ...(config.model ? { model: config.model } : {}),
-    ...(config.effort ? { effort: config.effort } : {}),
-    ...(config.apiProviderId ? { apiProviderId: config.apiProviderId } : {}),
+    // No launch settings: createSession stored them, and the node falls back to
+    // the session's current ones, so a mode the user switched there stays.
   })
 }
 

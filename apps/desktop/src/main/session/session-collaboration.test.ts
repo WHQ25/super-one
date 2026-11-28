@@ -2463,7 +2463,8 @@ describe('spawning a child on another machine', () => {
     expect(calls.createSession).toEqual([expect.objectContaining({
       options: expect.objectContaining({ model: 'claude-opus', effort: 'medium', apiProviderId: 'cred-studio' }),
     })])
-    expect(calls.send).toEqual([expect.objectContaining({ model: 'claude-opus', effort: 'medium', apiProviderId: 'cred-studio' })])
+    // Turns run on the session's live settings, which the user may switch on the node.
+    for (const key of ['model', 'effort', 'apiProviderId', 'permissionMode']) expect(calls.send[0]).not.toHaveProperty(key)
   })
 
   it('refuses a key or model the target does not have, and a key on a machine that cannot list any', async () => {
@@ -2776,6 +2777,7 @@ describe('spawning a child on another machine', () => {
     expect(calls.send[1]).toMatchObject({
       sessionId: 'remote-child', text: expect.stringContaining('session_collab_retrieve'), source: 'task-notification',
     })
+    expect(calls.send[1]).not.toHaveProperty('permissionMode')
     const childRead = await runRemoteChildMailboxTool('env-b', 'remote-child', 'session_collab_retrieve', {})
     expect(resultJson(childRead.reply).messages.map((m: { content: string }) => m.content)).toEqual(['Also add tests'])
     // Read for the child only once its machine has the reply.

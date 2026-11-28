@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState, type ComponentProps } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentProps } from 'react'
 import { ScrollArea } from '@superone/ui/components/ui/scroll-area'
 import { environmentSections } from '@/lib/multi-host/group-projects'
 import type { EnvironmentBucket } from '@/lib/multi-host/types'
@@ -6,12 +6,16 @@ import {
   animateMultiHostHeightChanges,
   heightSections,
   measureMultiHostSections,
+  MULTI_HOST_REBALANCE_DELAY_MS,
   multiHostProjectListMaxHeights,
   snapshotMultiHostHeights,
   syncMultiHostHeightsToDom,
+  type MultiHostHeights,
   type MultiHostSectionMeasure,
 } from '@/components/sidebar/session-list-scroll'
 import { EnvironmentHeader, MultiHostListMountContext, MultiHostProjectList, OfflineEnvironmentGroup } from './MultiHostProjectList'
+
+const EMPTY_ID_SET = new Set<string>()
 
 type ListProps = ComponentProps<typeof MultiHostProjectList>
 
@@ -30,17 +34,41 @@ export function MultiHostEnvironmentScroll(props: ListProps) {
   const [obscuredIds, setObscuredIds] = useState<string[]>([])
   const [paneHeight, setPaneHeight] = useState(0)
   const [sectionSizes, setSectionSizes] = useState<ReadonlyMap<string, MultiHostSectionMeasure>>()
+  const [, setRebalanceTick] = useState(0)
   const paneHeightRef = useRef(0)
   const sectionSizesRef = useRef<ReadonlyMap<string, MultiHostSectionMeasure> | undefined>(undefined)
   const renderedHeightsRef = useRef(new Map<string, number>())
   const animationsRef = useRef(new Map<string, Animation>())
   const measureNowRef = useRef<((skipDomSync?: boolean) => ReadonlyMap<string, MultiHostSectionMeasure> | undefined) | null>(null)
-  const pendingOpenRef = useRef<{
-    prevHeights: Map<string, number>
-    newlyOpenedIds: Set<string>
-  } | null>(null)
+  const lastHeightsRef = useRef<MultiHostHeights | null>(null)
+  const frozenHeightsRef = useRef<MultiHostHeights | null>(null)
+  const rebalanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const latestPropsRef = useRef(props)
   latestPropsRef.current = props
+
+  const collapsedKey = props.collapsedEnvironmentIds.join('\0')
+  const expandedProjectKey = [...props.expandedProjectKeys].sort().join('\0')
+  const toggleKey = `${collapsedKey}\x01${expandedProjectKey}`
+  const prevToggleKeyRef = useRef(toggleKey)
+
+  const liveHeights = props.groupBy === 'environment' && !props.flat && sectionSizes
+    ? multiHostProjectListMaxHeights(
+        heightSections(props.environments, props.sort, new Set(props.collapsedEnvironmentIds), sectionSizes),
+        paneHeight,
+      )
+    : null
+
+  if (prevToggleKeyRef.current !== toggleKey && frozenHeightsRef.current === null && lastHeightsRef.current !== null) {
+    frozenHeightsRef.current = {
+      projects: new Map(lastHeightsRef.current.projects),
+      sessions: new Map(lastHeightsRef.current.sessions),
+    }
+  }
+
+  const displayedHeights = frozenHeightsRef.current ?? liveHeights
+  if (frozenHeightsRef.current === null && liveHeights !== null) {
+    lastHeightsRef.current = liveHeights
+  }
 
   const computeCurrentHeights = (
     sizes: ReadonlyMap<string, MultiHostSectionMeasure> | undefined,
@@ -103,9 +131,11 @@ export function MultiHostEnvironmentScroll(props: ListProps) {
       if (key === lastKey) return sectionSizesRef.current
       lastKey = key
       sectionSizesRef.current = next
+      if (frozenHeightsRef.current !== null) return next
       if (!skipDomSync) {
         const heights = computeCurrentHeights(next, paneHeightRef.current)
         if (heights) {
+          lastHeightsRef.current = heights
           syncMultiHostHeightsToDom(
             viewport,
             heights,
@@ -145,8 +175,14 @@ export function MultiHostEnvironmentScroll(props: ListProps) {
       const next = Math.max(0, viewportHeight - padding)
       if (next === paneHeightRef.current) return
       paneHeightRef.current = next
+      if (rebalanceTimerRef.current !== null) {
+        clearTimeout(rebalanceTimerRef.current)
+        rebalanceTimerRef.current = null
+      }
+      frozenHeightsRef.current = null
       const heights = computeCurrentHeights(sectionSizesRef.current, next)
       if (heights) {
+        lastHeightsRef.current = heights
         syncMultiHostHeightsToDom(
           viewport,
           heights,
@@ -163,82 +199,49 @@ export function MultiHostEnvironmentScroll(props: ListProps) {
     return () => observer.disconnect()
   }, [])
 
-  const collapsedKey = props.collapsedEnvironmentIds.join('\0')
-  const prevCollapsedKeyRef = useRef<string | null>(null)
-
-  const finishEnvironmentToggle = useCallback((
-    viewport: HTMLElement,
-    nextSet: ReadonlySet<string>,
-    newlyOpenedIds: ReadonlySet<string>,
-    prevHeights: ReadonlyMap<string, number>,
-  ) => {
-    if (newlyOpenedIds.size > 0) {
-      const nextSizes = measureNowRef.current?.(true)
-      const heights = computeCurrentHeights(nextSizes, paneHeightRef.current)
-      if (heights) {
-        syncMultiHostHeightsToDom(viewport, heights, nextSet, animationsRef.current)
-      }
+  useEffect(() => () => {
+    if (rebalanceTimerRef.current !== null) {
+      clearTimeout(rebalanceTimerRef.current)
+      rebalanceTimerRef.current = null
     }
-    animateMultiHostHeightChanges(
-      viewport,
-      nextSet,
-      newlyOpenedIds,
-      prevHeights,
-      renderedHeightsRef.current,
-      animationsRef.current,
-    )
   }, [])
 
-  const hasMountedLists = (viewport: HTMLElement, ids: ReadonlySet<string>) => {
-    if (ids.size === 0) return true
-    const mounted = new Set<string>()
-    for (const section of viewport.querySelectorAll<HTMLElement>('[data-environment-id]')) {
-      const id = section.getAttribute('data-environment-id')
-      if (id && section.querySelector('[data-environment-project-list]')) mounted.add(id)
-    }
-    return [...ids].every((id) => mounted.has(id))
-  }
-
   useLayoutEffect(() => {
-    const viewport = viewportRef.current
-    if (!viewport) return
-    if (prevCollapsedKeyRef.current === null) {
-      prevCollapsedKeyRef.current = collapsedKey
-      return
-    }
-    if (prevCollapsedKeyRef.current === collapsedKey) return
-    const prevSet = new Set(prevCollapsedKeyRef.current ? prevCollapsedKeyRef.current.split('\0') : [])
-    const nextSet = new Set(props.collapsedEnvironmentIds)
-    prevCollapsedKeyRef.current = collapsedKey
-    const onlineIds = new Set(
-      props.environments.filter((bucket) => bucket.connection !== 'offline').map((bucket) => bucket.environmentId),
-    )
-    const newlyOpenedIds = new Set([...prevSet].filter((id) => !nextSet.has(id) && onlineIds.has(id)))
-    const prevHeights = snapshotMultiHostHeights(viewport, renderedHeightsRef.current, animationsRef.current)
-    if (!hasMountedLists(viewport, newlyOpenedIds)) {
-      pendingOpenRef.current = { prevHeights, newlyOpenedIds }
-      return
-    }
-    finishEnvironmentToggle(viewport, nextSet, newlyOpenedIds, prevHeights)
-  }, [collapsedKey, finishEnvironmentToggle])
+    if (prevToggleKeyRef.current === toggleKey) return
+    prevToggleKeyRef.current = toggleKey
+    if (rebalanceTimerRef.current !== null) clearTimeout(rebalanceTimerRef.current)
+    rebalanceTimerRef.current = setTimeout(() => {
+      rebalanceTimerRef.current = null
+      const viewport = viewportRef.current
+      if (!viewport) {
+        frozenHeightsRef.current = null
+        return
+      }
+      const prevHeights = snapshotMultiHostHeights(viewport, renderedHeightsRef.current, animationsRef.current)
+      const nextSizes = measureNowRef.current?.(true) ?? sectionSizesRef.current
+      const collapsed = new Set(latestPropsRef.current.collapsedEnvironmentIds)
+      const nextHeights = computeCurrentHeights(nextSizes, paneHeightRef.current)
+      frozenHeightsRef.current = null
+      if (nextHeights) {
+        lastHeightsRef.current = nextHeights
+        syncMultiHostHeightsToDom(viewport, nextHeights, collapsed, animationsRef.current)
+        animateMultiHostHeightChanges(
+          viewport,
+          collapsed,
+          EMPTY_ID_SET,
+          prevHeights,
+          renderedHeightsRef.current,
+          animationsRef.current,
+        )
+      }
+      if (nextSizes) setSectionSizes(nextSizes)
+      setRebalanceTick((tick) => tick + 1)
+    }, MULTI_HOST_REBALANCE_DELAY_MS)
+  }, [toggleKey])
 
   const handleListMount = useCallback(() => {
-    const viewport = viewportRef.current
-    if (!viewport) return
-    const pending = pendingOpenRef.current
-    if (!pending) {
-      measureNowRef.current?.()
-      return
-    }
-    if (!hasMountedLists(viewport, pending.newlyOpenedIds)) return
-    pendingOpenRef.current = null
-    finishEnvironmentToggle(
-      viewport,
-      new Set(latestPropsRef.current.collapsedEnvironmentIds),
-      pending.newlyOpenedIds,
-      pending.prevHeights,
-    )
-  }, [finishEnvironmentToggle])
+    measureNowRef.current?.()
+  }, [])
 
   const layoutKey = [
     props.groupBy,
@@ -330,7 +333,13 @@ export function MultiHostEnvironmentScroll(props: ListProps) {
       {/* The viewport's child is `display: table`, whose border-spacing leaves a sliver of scroll at both ends. */}
       <ScrollArea type="scroll" edgeFade viewportRef={viewportRef} className="sidebar-scroll min-h-0 min-w-0 flex-1 [&_[data-slot=scroll-area-viewport]>div]:block!">
         <MultiHostListMountContext.Provider value={handleListMount}>
-          <MultiHostProjectList {...props} obscuredEnvironmentIds={obscuredIds} paneHeight={paneHeight} sectionSizes={sectionSizes} />
+          <MultiHostProjectList
+            {...props}
+            obscuredEnvironmentIds={obscuredIds}
+            paneHeight={paneHeight}
+            sectionSizes={sectionSizes}
+            environmentHeights={displayedHeights}
+          />
         </MultiHostListMountContext.Provider>
       </ScrollArea>
       {offlineSections.length > 0 && (

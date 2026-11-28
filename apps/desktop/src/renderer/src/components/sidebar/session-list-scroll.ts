@@ -197,6 +197,12 @@ export function measureMultiHostSections(
 }
 
 const HEIGHT_TRANSITION_MS = 120
+export const MULTI_HOST_REBALANCE_DELAY_MS = 400
+
+export interface MultiHostHeights {
+  projects: Map<string, ProjectFocusListMax>
+  sessions: Map<string, number>
+}
 
 export function heightSections(
   environments: readonly EnvironmentBucket[],
@@ -258,6 +264,22 @@ export function snapshotMultiHostHeights(
   animations: ReadonlyMap<string, Animation>,
 ): Map<string, number> {
   const snapshot = new Map(renderedHeights)
+  for (const section of viewport.querySelectorAll<HTMLElement>('[data-environment-id]')) {
+    const id = section.getAttribute('data-environment-id')
+    if (!id) continue
+    const list = section.querySelector<HTMLElement>('[data-environment-project-list]')
+    if (list) {
+      const height = list.getBoundingClientRect().height
+      if (height > 0) snapshot.set(`env:${id}`, height)
+    }
+    for (const project of section.querySelectorAll<HTMLElement>('[data-project-key]')) {
+      const pathKey = project.getAttribute('data-project-key')
+      const active = project.querySelector<HTMLElement>('[data-active-session-list]')
+      if (!pathKey || !active) continue
+      const height = active.getBoundingClientRect().height
+      if (height > 0) snapshot.set(`session:${pathKey}`, height)
+    }
+  }
   for (const [key, animation] of animations) {
     if (animation.playState !== 'running') continue
     if (key.startsWith('env:')) {

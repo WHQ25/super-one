@@ -33,7 +33,7 @@ import { SessionHoverCardTrigger, sidebarHoverCardRowClass } from '@/components/
 import { SidebarHoverChevron, sidebarRowActionsClass } from '@/components/sidebar/hover-disclosure'
 import { EnvironmentSectionHeader } from './EnvironmentSectionHeader'
 import { focusEnvironment } from '@/components/sidebar/sidebar-focus'
-import { chainSessionListWheel, heightSections, multiHostProjectListMaxHeights, SESSION_LIST_SCROLL_CLASS, type MultiHostSectionMeasure, type ProjectFocusListMax } from '@/components/sidebar/session-list-scroll'
+import { chainSessionListWheel, heightSections, multiHostProjectListMaxHeights, SESSION_LIST_SCROLL_CLASS, type MultiHostHeights, type MultiHostSectionMeasure, type ProjectFocusListMax } from '@/components/sidebar/session-list-scroll'
 
 export const MultiHostListMountContext = createContext<(() => void) | null>(null)
 
@@ -92,6 +92,7 @@ export interface MultiHostProjectListProps {
    */
   paneHeight?: number
   sectionSizes?: ReadonlyMap<string, MultiHostSectionMeasure>
+  environmentHeights?: MultiHostHeights | null
   /** Focus mode: one environment's projects, with no environment header of their own. */
   flat?: boolean
 }
@@ -140,12 +141,14 @@ export function MultiHostProjectList(props: MultiHostProjectListProps) {
   const inputPaths = useChatStore((state) => inputProjectPathKey(state.projectSessions))
   const inputPathSet = useMemo(() => new Set(inputPaths ? inputPaths.split('\n') : []), [inputPaths])
 
-  const environmentHeights = groupBy === 'environment' && !props.flat && props.sectionSizes
-    ? multiHostProjectListMaxHeights(
-        heightSections(environments, sort, collapsedIds, props.sectionSizes),
-        props.paneHeight ?? 0,
-      )
-    : null
+  const environmentHeights = props.environmentHeights !== undefined
+    ? props.environmentHeights
+    : groupBy === 'environment' && !props.flat && props.sectionSizes
+      ? multiHostProjectListMaxHeights(
+          heightSections(environments, sort, collapsedIds, props.sectionSizes),
+          props.paneHeight ?? 0,
+        )
+      : null
 
   const checkoutRow = (
     checkout: HostCheckout,

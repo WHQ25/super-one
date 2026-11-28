@@ -14,6 +14,7 @@ import type { EnvironmentConnection, EnvironmentKind, LoadStatus, SidebarSort } 
 import { environmentUnreachable } from '@/lib/multi-host/unreachable-error'
 import { HostConnectionToggle } from '@/components/sidebar/HostConnectionToggle'
 import { SidebarHoverChevron, sidebarRowActionsClass } from '@/components/sidebar/hover-disclosure'
+import { recordSidebarFocusClick, shouldAllowSidebarFocusDoubleClick } from '@/components/sidebar/sidebar-double-click'
 import { EnvironmentKindIcon, EnvironmentUpgradingIcon } from './EnvironmentKindIcon'
 import { EnvironmentHoverCard, type EnvironmentHoverDetails } from './EnvironmentHoverCard'
 import { sidebarHoverCardRowClass } from './SidebarHoverCard'
@@ -180,6 +181,7 @@ export function EnvironmentSectionHeader({
   const remote = kind !== 'local'
   const quiet = offline || unreachable
   const open = expanded && !quiet
+  const focusKey = `env:${connectionId ?? label}`
   const labelClass = 'flex min-w-0 flex-1 items-center gap-2 rounded-md py-1 text-left text-sm font-medium text-sidebar-foreground'
   const disclosure = (
     <>
@@ -231,6 +233,7 @@ export function EnvironmentSectionHeader({
         onDoubleClick={(event) => {
           if (!onEnterFocus) return
           event.stopPropagation()
+          if (!shouldAllowSidebarFocusDoubleClick(event, focusKey)) return
           onEnterFocus()
         }}
         className={cn(
@@ -242,7 +245,15 @@ export function EnvironmentSectionHeader({
         {quiet ? (
           <div className={labelClass}>{disclosure}</div>
         ) : (
-          <button type="button" className={labelClass} onClick={onToggle} aria-expanded={expanded}>
+          <button
+            type="button"
+            className={labelClass}
+            onClick={(event) => {
+              if (onEnterFocus) recordSidebarFocusClick(event, focusKey)
+              onToggle()
+            }}
+            aria-expanded={expanded}
+          >
             {disclosure}
           </button>
         )}

@@ -27,6 +27,7 @@ import { useSessionTitle } from '@/hooks/useSessionTitle'
 import { canSettleSession } from '@/lib/session-menu-items'
 import { useSessionSettlePending } from '@/lib/session-settle-pending'
 import { useSpawnChildTurnOpen } from '@/lib/spawn-child-turn'
+import { recordSidebarFocusClick, shouldAllowSidebarFocusDoubleClick } from './sidebar-double-click'
 import { focusSession } from './sidebar-focus'
 import { useSessionMenuItems, type SessionMenuCallbacks } from './useSessionMenuItems'
 import { commitPerSession } from '@/stores/chat-store/helpers/store-helpers'
@@ -490,13 +491,18 @@ function SessionRowFrame({
   loadingLabel: string
   offlineLabel: string
 }) {
+  const focusKey = `session:${folderPath}:${session.sessionId}`
   const rowInner = (
           <div
             ref={rowRef}
             {...dragHandlers}
-            onClick={() => onSwitchSession(folderPath, session.sessionId)}
+            onClick={(event) => {
+              if (onDrill) recordSidebarFocusClick(event, focusKey)
+              onSwitchSession(folderPath, session.sessionId)
+            }}
             onDoubleClick={onDrill ? (event) => {
               event.stopPropagation()
+              if (!shouldAllowSidebarFocusDoubleClick(event, focusKey)) return
               onDrill()
             } : undefined}
             className={cn(

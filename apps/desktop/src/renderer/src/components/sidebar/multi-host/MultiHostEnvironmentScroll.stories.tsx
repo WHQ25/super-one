@@ -6,7 +6,9 @@ import type { PinnedSessionEntry, SessionHistoryEntry } from '@superone/shared/a
 import type { EnvironmentBucket, HostCheckout, SidebarSort } from '@/lib/multi-host/types'
 import { PinnedSessionRow } from '@/components/sidebar/PinnedSessionRow'
 import { SidebarCollapse } from '@/components/sidebar/SidebarCollapse'
+import { SidebarFocusView } from '@/components/sidebar/SidebarFocusView'
 import { SidebarSectionLabel } from '@/components/sidebar/SidebarSectionLabel'
+import { applySidebarFocus, useSidebarFocusStore } from '@/components/sidebar/sidebar-focus'
 import { MultiHostEnvironmentScroll } from './MultiHostEnvironmentScroll'
 
 function makeCheckout(
@@ -173,9 +175,15 @@ function InteractiveSpaceHarness({
   const [pinnedCollapsed, setPinnedCollapsed] = useState(true)
   const [sort, setSort] = useState<SidebarSort>('recent')
   const [activeSession, setActiveSession] = useState<{ folderPath: string; sessionId: string } | null>(null)
+  const focusTarget = useSidebarFocusStore((state) => state.target)
 
   const initialExpandedKey = initialExpandedProjects.join('|')
   const initialCollapsedKey = initialCollapsedEnvironments.join('|')
+
+  useEffect(() => {
+    applySidebarFocus(null)
+    return () => applySidebarFocus(null)
+  }, [])
 
   useEffect(() => {
     setExpanded(new Set(initialExpandedProjects))
@@ -202,68 +210,83 @@ function InteractiveSpaceHarness({
     )
   }
 
+  const sharedProps = {
+    environments,
+    sort,
+    expandedProjectKeys: expanded,
+    folderSessions,
+    sessionsHasMore,
+    settledSessions,
+    settledCounts,
+    loadingFolders: {},
+    openingSession: activeSession,
+    onToggleProject: toggleProject,
+    onSwitchSession: (folderPath: string, sessionId: string) => setActiveSession({ folderPath, sessionId }),
+    onPinSession: () => {},
+    onSettleSession: () => {},
+    onRenameSession: () => {},
+    onDeleteSession: () => {},
+    onEditProject: () => {},
+    onRemoveProject: () => {},
+    onNewSession: () => {},
+    onRefreshEnvironment: () => {},
+    onToggleConnection: () => {},
+    onAddProject: () => {},
+    onSort: setSort,
+    connectionBusyId: null,
+    refreshingConnectionId: null,
+  }
+
   return (
     <div
       data-slot="sidebar-story-frame"
       style={{ height: sidebarHeight }}
       className="flex w-72 resize-y flex-col overflow-hidden rounded-md border border-border bg-sidebar text-sidebar-foreground shadow-sm"
     >
-      {withPinned && (
-        <div className="flex min-w-0 shrink-0 flex-col px-2 pt-1 pb-1">
-          <SidebarSectionLabel
-            section="pinned"
-            count={1}
-            collapsed={pinnedCollapsed}
-            onToggle={() => setPinnedCollapsed((value) => !value)}
-          >
-            Pinned
-          </SidebarSectionLabel>
-          <SidebarCollapse open={!pinnedCollapsed}>
-            <PinnedSessionRow
-              session={samplePin}
-              isActive={false}
-              status=""
-              isUnseen={false}
-              onSwitchSession={() => {}}
-              onPinSession={() => {}}
-              onSettleSession={() => {}}
-              onRenameSession={() => {}}
-              onDeleteSession={() => {}}
-            />
-          </SidebarCollapse>
-        </div>
-      )}
-      <div className="min-h-0 min-w-0 flex-1">
-        <MultiHostEnvironmentScroll
-          environments={environments}
-          groupBy="environment"
-          sort={sort}
-          expandedProjectKeys={expanded}
-          collapsedEnvironmentIds={collapsedEnvs}
-          folderSessions={folderSessions}
-          sessionsHasMore={sessionsHasMore}
-          settledSessions={settledSessions}
-          settledCounts={settledCounts}
-          loadingFolders={{}}
-          openingSession={activeSession}
-          onToggleProject={toggleProject}
-          onToggleEnvironment={toggleEnvironment}
-          onSwitchSession={(folderPath, sessionId) => setActiveSession({ folderPath, sessionId })}
-          onPinSession={() => {}}
-          onSettleSession={() => {}}
-          onRenameSession={() => {}}
-          onDeleteSession={() => {}}
-          onEditProject={() => {}}
-          onRemoveProject={() => {}}
-          onNewSession={() => {}}
-          onRefreshEnvironment={() => {}}
-          onToggleConnection={() => {}}
-          onAddProject={() => {}}
-          onSort={setSort}
-          connectionBusyId={null}
-          refreshingConnectionId={null}
+      {focusTarget ? (
+        <SidebarFocusView
+          {...sharedProps}
+          folders={[]}
+          localHostLabel={environments.find((bucket) => bucket.kind === 'local')?.label ?? 'This computer'}
+          onLoadFolderSessions={() => {}}
         />
-      </div>
+      ) : (
+        <>
+          {withPinned && (
+            <div className="flex min-w-0 shrink-0 flex-col px-2 pt-1 pb-1">
+              <SidebarSectionLabel
+                section="pinned"
+                count={1}
+                collapsed={pinnedCollapsed}
+                onToggle={() => setPinnedCollapsed((value) => !value)}
+              >
+                Pinned
+              </SidebarSectionLabel>
+              <SidebarCollapse open={!pinnedCollapsed}>
+                <PinnedSessionRow
+                  session={samplePin}
+                  isActive={false}
+                  status=""
+                  isUnseen={false}
+                  onSwitchSession={() => {}}
+                  onPinSession={() => {}}
+                  onSettleSession={() => {}}
+                  onRenameSession={() => {}}
+                  onDeleteSession={() => {}}
+                />
+              </SidebarCollapse>
+            </div>
+          )}
+          <div className="min-h-0 min-w-0 flex-1">
+            <MultiHostEnvironmentScroll
+              {...sharedProps}
+              groupBy="environment"
+              collapsedEnvironmentIds={collapsedEnvs}
+              onToggleEnvironment={toggleEnvironment}
+            />
+          </div>
+        </>
+      )}
     </div>
   )
 }
@@ -415,5 +438,33 @@ export const PinnedToggleKeepsLowerHostStill: Story = {
     for (const top of samples) {
       await expect(Math.abs(top - initialTop)).toBeLessThanOrEqual(1)
     }
+  },
+}
+
+export const DoubleClickFocusKeepsRowStill: Story = {
+  args: {
+    initialExpandedProjects: [macCheckouts[0]!.pathKey, vensenaSuperOne.pathKey],
+    initialCollapsedEnvironments: [],
+    sidebarHeight: 680,
+  },
+  play: async ({ canvasElement }) => {
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    const vensenaHeader = canvasElement.querySelector<HTMLElement>(
+      '[data-environment-id="vensena"] > [data-slot="environment-section-header"]',
+    )!
+    const vensenaButton = vensenaHeader.querySelector<HTMLButtonElement>('button')!
+    const initialTop = vensenaHeader.getBoundingClientRect().top
+
+    await userEvent.click(vensenaButton)
+    await new Promise((resolve) => setTimeout(resolve, 220))
+    const midWindowTop = vensenaHeader.getBoundingClientRect().top
+    await expect(Math.abs(midWindowTop - initialTop)).toBeLessThanOrEqual(1)
+
+    await new Promise((resolve) => setTimeout(resolve, 350))
+    const rebalancedTop = vensenaHeader.getBoundingClientRect().top
+    await expect(rebalancedTop).toBeGreaterThan(initialTop + 20)
+
+    await userEvent.dblClick(vensenaButton)
+    await expect(canvasElement.querySelector('[data-sidebar-focus-title]')).toHaveTextContent('VensenA')
   },
 }

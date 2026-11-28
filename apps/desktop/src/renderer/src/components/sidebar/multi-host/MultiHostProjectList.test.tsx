@@ -1,8 +1,9 @@
 /** @vitest-environment jsdom */
 import type { ComponentProps } from 'react'
-import { fireEvent, render, screen } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { projectRef } from '@superone/shared/environment'
+import { MULTI_HOST_REBALANCE_DELAY_MS } from '@/components/sidebar/session-list-scroll'
 import { createDefaultPerSessionState, createDefaultProjectState, useChatStore } from '@/stores/chat'
 import type { EnvironmentBucket, HostCheckout } from '@/lib/multi-host/types'
 import { MultiHostEnvironmentScroll } from './MultiHostEnvironmentScroll'
@@ -91,6 +92,11 @@ describe('environment sections', () => {
   beforeEach(() => {
     window.app.listAutomations = vi.fn(async () => [])
     useChatStore.setState({ activeProject: null, projectSessions: {}, agentTitles: {} })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
   })
 
   it.each(['environment', 'project'] as const)('opens a failed first send when the offline catalog loses its project (%s)', groupBy => {
@@ -394,5 +400,83 @@ describe('environment sections', () => {
     rerender(<MultiHostProjectList {...baseProps} collapsedEnvironmentIds={['desktop']} />)
 
     expect(list.style.maxHeight).toBe(`${640 - 36 * 2 - 36}px`)
+  })
+
+  it('defers sibling height rebalancing during the toggle double-click window and applies it after', () => {
+    vi.useFakeTimers()
+    const OriginalResizeObserver = globalThis.ResizeObserver
+    globalThis.ResizeObserver = class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver
+
+    try {
+      const desktopProjects = Array.from({ length: 14 }, (_, index) => checkout({
+        environmentId: 'desktop',
+        connectionId: 'local',
+        projectId: `desktop-${index}`,
+        name: `desktop-${index}`,
+        pathKey: `/desktop/${index}`,
+        hostPath: `/desktop/${index}`,
+      }))
+      const nodeProjects = Array.from({ length: 10 }, (_, index) => checkout({
+        environmentId: 'node-1',
+        connectionId: 'cli-1',
+        projectId: `node-${index}`,
+        name: `node-${index}`,
+        pathKey: `remote:cli-1:/node/${index}`,
+        hostPath: `/node/${index}`,
+      }))
+      const mockRect = (height: number): DOMRect => ({
+        x: 0, y: 0, width: 240, height, top: 0, right: 240, bottom: height, left: 0,
+        toJSON: () => ({}),
+      })
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+        if (this.getAttribute('data-slot') === 'scroll-area-viewport') {
+          if (this.parentElement?.hasAttribute('data-environment-project-list')) return mockRect(256)
+          return mockRect(640)
+        }
+        const envList = this.parentElement?.parentElement
+        if (envList?.hasAttribute('data-environment-project-list')) {
+          const envId = envList.closest('[data-environment-id]')?.getAttribute('data-environment-id')
+          return mockRect(envId === 'desktop' ? 14 * 36 : 10 * 36)
+        }
+        return mockRect(0)
+      })
+
+      const baseProps = {
+        environments: [
+          bucket({ environmentId: 'desktop', connectionId: 'local', label: 'This Mac', kind: 'local', checkouts: desktopProjects }),
+          bucket({ environmentId: 'node-1', connectionId: 'cli-1', label: 'build', checkouts: nodeProjects }),
+        ],
+        groupBy: 'environment' as const,
+        sort: 'recent' as const,
+        expandedProjectKeys: new Set<string>(),
+        folderSessions: {},
+        loadingFolders: {},
+        openingSession: null,
+        ...callbacks,
+      }
+
+      const { rerender } = render(<MultiHostEnvironmentScroll {...baseProps} collapsedEnvironmentIds={[]} />)
+      const desktopList = document.querySelector<HTMLElement>('[data-environment-id="desktop"] [data-environment-project-list]')!
+      expect(desktopList.style.maxHeight).toBe('284px')
+
+      rerender(<MultiHostEnvironmentScroll {...baseProps} collapsedEnvironmentIds={['node-1']} />)
+      expect(desktopList.style.maxHeight).toBe('284px')
+
+      act(() => {
+        vi.advanceTimersByTime(MULTI_HOST_REBALANCE_DELAY_MS - 50)
+      })
+      expect(desktopList.style.maxHeight).toBe('284px')
+
+      act(() => {
+        vi.advanceTimersByTime(50)
+      })
+      expect(desktopList.style.maxHeight).toBe(`${640 - 36 * 2}px`)
+    } finally {
+      globalThis.ResizeObserver = OriginalResizeObserver
+    }
   })
 })

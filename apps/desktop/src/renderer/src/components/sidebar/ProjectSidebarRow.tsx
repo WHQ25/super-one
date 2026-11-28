@@ -30,6 +30,7 @@ import { ProjectHistoryList } from './ProjectHistoryList'
 import { SettledSection } from './SettledSection'
 import { SidebarCollapse, SidebarHeightMorph } from './SidebarCollapse'
 import { foldProjectSettled } from './sidebar-section-collapse'
+import { recordSidebarFocusClick, shouldAllowSidebarFocusDoubleClick } from './sidebar-double-click'
 import { focusProject } from './sidebar-focus'
 
 const EMPTY_SETTLED_SESSIONS: PinnedSessionEntry[] = []
@@ -670,14 +671,16 @@ export const ProjectSidebarRow = memo(function ProjectSidebarRow({
         <AdaptiveContextMenu items={folderMenuItems} contentClassName="w-48">
           <SessionHoverCardTrigger>
           <div
-            onClick={() => {
+            onClick={(event) => {
               if (folder.missing || offline) return
+              recordSidebarFocusClick(event, `project:${focusEnvironmentId ?? ''}:${folder.path}`)
               if (historyMode) setHistoryMode(false)
               onToggleExpand(folder.path)
             }}
             onDoubleClick={(event) => {
               if (folder.missing || offline) return
               event.stopPropagation()
+              if (!shouldAllowSidebarFocusDoubleClick(event, `project:${focusEnvironmentId ?? ''}:${folder.path}`)) return
               focusProject(folder.path, focusEnvironmentId)
             }}
             className={cn(

@@ -2,7 +2,9 @@
 
 import { renderHook, act } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { useStallLevel } from './stall-utils'
+import { useChatStore } from '@/stores/chat'
+import { createDefaultPerSessionState, createDefaultProjectState } from '@/stores/chat-store/defaults'
+import { readSessionStallLastEventAt, useStallLevel } from './stall-utils'
 
 /**
  * A row that only needs a stall level must not *subscribe* to `lastEventAt` —
@@ -61,5 +63,95 @@ describe('useStallLevel with a lazy source', () => {
     read.mockClear()
     act(() => { vi.advanceTimersByTime(3000) })
     expect(read).not.toHaveBeenCalled()
+  })
+})
+
+describe('useStallLevel during active extended thinking (#227)', () => {
+  const PROJECT = '/test/project'
+  const SID = 'session-thinking'
+
+  function seedSession(
+    lastEventAt: number,
+    content: Array<Record<string, unknown>>,
+    status: 'streaming' | 'idle' = 'streaming',
+  ) {
+    const session = {
+      ...createDefaultPerSessionState(),
+      status,
+      lastEventAt,
+      messages: [
+        {
+          id: 'msg-1',
+          role: 'assistant' as const,
+          status: status === 'streaming' ? ('streaming' as const) : ('complete' as const),
+          content: content as never,
+          createdAt: new Date(lastEventAt).toISOString(),
+        },
+      ],
+    }
+    const project = {
+      ...createDefaultProjectState(),
+      _activeSessionId: SID,
+      _sessions: { [SID]: session },
+    }
+    useChatStore.setState({
+      activeProject: PROJECT,
+      projectSessions: { [PROJECT]: project },
+    })
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    useChatStore.setState({ activeProject: null, projectSessions: {} })
+  })
+
+  it('stays normal when the active streaming turn is in a thinking block past 120s', () => {
+    const now = Date.now()
+    vi.setSystemTime(now)
+    seedSession(now - 150_000, [
+      { type: 'thinking', thinking: 'Still working out the wordmark layout...' },
+    ])
+
+    const { result } = renderHook(() => useStallLevel(true))
+    expect(result.current).toBe('normal')
+    expect(readSessionStallLastEventAt(PROJECT, SID)).toBe(0)
+  })
+
+  it('stays normal when a subagent block interleaves after the main thinking block', () => {
+    const now = Date.now()
+    vi.setSystemTime(now)
+    seedSession(now - 150_000, [
+      { type: 'thinking', thinking: 'Reasoning deeply...' },
+      { type: 'text', text: 'Subagent progress', parentToolUseId: 'toolu_sub_1' },
+    ])
+
+    const { result } = renderHook(() => useStallLevel(true))
+    expect(result.current).toBe('normal')
+  })
+
+  it('still escalates to critical when text or tool output stalls after thinking', () => {
+    const now = Date.now()
+    vi.setSystemTime(now)
+    seedSession(now - 150_000, [
+      { type: 'thinking', thinking: 'Finished reasoning.' },
+      { type: 'text', text: 'Partial answer...' },
+    ])
+
+    const { result } = renderHook(() => useStallLevel(true))
+    expect(result.current).toBe('critical')
+    expect(readSessionStallLastEventAt(PROJECT, SID)).toBe(now - 150_000)
+  })
+
+  it('still escalates to critical when a turn hangs before any block arrives', () => {
+    const now = Date.now()
+    vi.setSystemTime(now)
+    seedSession(now - 150_000, [])
+
+    const { result } = renderHook(() => useStallLevel(true))
+    expect(result.current).toBe('critical')
   })
 })

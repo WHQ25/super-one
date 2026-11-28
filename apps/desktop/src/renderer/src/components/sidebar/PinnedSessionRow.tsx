@@ -9,7 +9,7 @@ import { PluginSlotErrorBoundary } from '@/lib/ui-slots'
 import { resolveSessionIcon } from '@/components/harness/resolve-session-icon'
 import { cn } from '@superone/ui/lib/utils'
 import { useChatStore } from '@/stores/chat'
-import { useStallLevel, getStallColor } from '@/lib/stall-utils'
+import { useStallLevel, getStallColor, readSessionStallLastEventAt } from '@/lib/stall-utils'
 import { useSessionSettlePending } from '@/lib/session-settle-pending'
 import { AdaptiveContextMenu } from '@/components/AdaptiveContextMenu'
 import { useSessionDragOut } from './useSessionDragOut'
@@ -81,7 +81,7 @@ export const PinnedSessionRow = memo(function PinnedSessionRow({
   const { t } = useTranslation()
   const isRunning = status === 'streaming'
   const readLastEventAt = useCallback(
-    () => useChatStore.getState().projectSessions[session.folderPath]?._sessions?.[session.sessionId]?.lastEventAt ?? 0,
+    () => readSessionStallLastEventAt(session.folderPath, session.sessionId),
     [session.folderPath, session.sessionId],
   )
   // Not stalled, just a long local slash command emitting nothing — see SessionRow.

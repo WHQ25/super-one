@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { useChatStore } from '@/stores/chat'
+import type { ChatMessage } from '@superone/shared/agent-types'
 import type { StallLevel } from '@superone/chat-view/presenters/stall-color'
 
 export { getStallColor, type StallLevel } from '@superone/chat-view/presenters/stall-color'
@@ -61,11 +62,58 @@ export function useEllipsisRepaintKey(colorClassName: string): string {
   return `${colorKey}|${settled}`
 }
 
+/**
+ * Whether a streaming assistant turn is currently in an active extended-thinking
+ * block. Extended thinking (especially summarized thinking on high-effort models)
+ * legitimately goes minutes between summary deltas, so the 60s/120s stall
+ * heuristic should not paint it amber/red until thinking ends.
+ *
+ * Scans backwards past interleaved subagent blocks (`parentToolUseId`) and stops
+ * at the latest top-level block: once text or a tool call opens after thinking,
+ * normal stall detection resumes immediately.
+ */
+export function isMessageStreamingThinking(
+  message: Pick<ChatMessage, 'role' | 'status' | 'content'> | null | undefined,
+): boolean {
+  if (!message || message.role !== 'assistant' || message.status !== 'streaming') return false
+  for (let i = message.content.length - 1; i >= 0; i--) {
+    const block = message.content[i]
+    if ('parentToolUseId' in block && block.parentToolUseId) continue
+    return block.type === 'thinking'
+  }
+  return false
+}
+
+/** Whether a session's active streaming assistant message is currently thinking. */
+export function isSessionStreamingThinking(
+  session: { status?: string; messages?: readonly Pick<ChatMessage, 'role' | 'status' | 'content'>[] } | null | undefined,
+): boolean {
+  if (!session || session.status !== 'streaming' || !session.messages?.length) return false
+  for (let i = session.messages.length - 1; i >= 0; i--) {
+    const msg = session.messages[i]
+    if (msg.role !== 'assistant') continue
+    return isMessageStreamingThinking(msg)
+  }
+  return false
+}
+
+/**
+ * 1 Hz stall-clock reader for a specific session (used by sidebar rows so they
+ * do not subscribe to `lastEventAt` or `messages` at stream frequency). Returns
+ * `0` (normal) while the session is actively in an extended-thinking block.
+ */
+export function readSessionStallLastEventAt(folderPath: string, sessionId: string): number {
+  const session = useChatStore.getState().projectSessions[folderPath]?._sessions?.[sessionId]
+  if (!session || isSessionStreamingThinking(session)) return 0
+  return session.lastEventAt ?? 0
+}
+
 function readActiveLastEventAt(): number {
   const state = useChatStore.getState()
-  const project = state.activeProject ? state.projectSessions[state.activeProject] : null
-  const session = project?._activeSessionId ? project._sessions[project._activeSessionId] : null
-  return session?.lastEventAt ?? 0
+  if (!state.activeProject) return 0
+  const project = state.projectSessions[state.activeProject]
+  if (!project?._activeSessionId) return 0
+  return readSessionStallLastEventAt(state.activeProject, project._activeSessionId)
 }
 
 /**

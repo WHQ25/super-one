@@ -13,7 +13,7 @@ import { useActiveSession, useChatStore } from '@/stores/chat'
 import { formatTokens } from './chat-shared'
 import { ForkButton } from './ForkButton'
 import { isRealtimeVoiceMessage } from './codex-realtime-messages'
-import { useStallLevel, getStallColor } from '@/lib/stall-utils'
+import { useStallLevel, getStallColor, isMessageStreamingThinking } from '@/lib/stall-utils'
 import { tryCopy } from '@/lib/clipboard'
 import { ApiRetryIndicator } from '@superone/chat-view/presenters/ChatMessageIndicators'
 import { MessageErrorBadge } from './MessageErrorBadge'
@@ -122,10 +122,12 @@ export function DurationFooter({
     frozenTokensRef.current = streamingTokens
   }
   // Stall means "should be streaming but isn't" — its 60s/120s thresholds are
-  // calibrated for a turn that produces output. A local slash command legitimately
-  // emits nothing for minutes, so leaving the heuristic on paints the footer amber
-  // then red and tells the user it broke, which is worse than showing nothing.
-  const stallLevel = useStallLevel(isStreaming && !runningSlashCommand && !apiRetry)
+  // calibrated for a turn that produces output. A local slash command or an
+  // active extended-thinking block legitimately goes minutes between visible
+  // deltas, so leaving the heuristic on paints the footer amber then red and
+  // tells the user it broke, which is worse than showing nothing.
+  const isThinking = isMessageStreamingThinking(message)
+  const stallLevel = useStallLevel(isStreaming && !runningSlashCommand && !apiRetry && !isThinking)
   const pausedMsRef = useRef(0)
   const pauseStartRef = useRef(0)
   const startTimeRef = useRef(() => {

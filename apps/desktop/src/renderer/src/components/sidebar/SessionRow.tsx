@@ -14,7 +14,7 @@ import { connectionIdForProjectKey } from '@/lib/session-list-ops'
 import { armedSendFor, useScheduledSendsStore } from '@/stores/scheduled-sends'
 import { formatSendWhen } from '@/components/chat/scheduled-send-time'
 import { remoteControllerBadgeText } from '@/components/chat/RemoteControllerBanner'
-import { useStallLevel, getStallColor, useEllipsisRepaintKey, type StallLevel } from '@/lib/stall-utils'
+import { useStallLevel, getStallColor, useEllipsisRepaintKey, readSessionStallLastEventAt, type StallLevel } from '@/lib/stall-utils'
 import type { AgentStatus, SessionHistoryEntry } from '@superone/shared/agent-types'
 import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
 import { SlotList, SlotScopeProvider } from '@superone/ui-slots/react'
@@ -45,7 +45,7 @@ const SESSION_ROW_HOVER_ACTION =
  *  stream frequency. Stall level only needs a 1 Hz sample. */
 function useSessionLastEventAt(folderPath: string, sessionId: string): () => number {
   return useCallback(
-    () => useChatStore.getState().projectSessions[folderPath]?._sessions?.[sessionId]?.lastEventAt ?? 0,
+    () => readSessionStallLastEventAt(folderPath, sessionId),
     [folderPath, sessionId],
   )
 }

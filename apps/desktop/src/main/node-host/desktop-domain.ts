@@ -33,6 +33,8 @@ import { createDesktopResourceMethods } from './desktop-resource-methods'
 import type { ResourceHost } from '@superone/runtime/server/rpc-resources'
 import { createDesktopCodexMethods, type DesktopCodexServices } from './desktop-codex-methods'
 import { createDesktopClaudeAccountMethods } from './desktop-claude-account-methods'
+import { createDesktopBotMethods } from './desktop-bot-methods'
+import { getBotService } from '../bots/bot-service'
 import { listAccounts as listClaudeAccounts } from '../agent/claude-account-service'
 import { reconcileRunsAfterRestart } from './reconcile-runs'
 import {
@@ -317,6 +319,7 @@ export class DesktopDomain {
       this.phonePorts.resources && createDesktopResourceMethods(this.phonePorts.resources),
       this.phonePorts.codex && createDesktopCodexMethods(this.phonePorts.codex),
       createDesktopClaudeAccountMethods(listClaudeAccounts),
+      createDesktopBotMethods(getBotService),
     ])
     return {
       ...this.context,

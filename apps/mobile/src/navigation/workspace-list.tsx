@@ -14,6 +14,7 @@ import { useMobileLocale } from '../i18n/context'
 import { WorkspaceProjectRow } from './workspace-project-row'
 import { readPinnedSessions } from './workspace-data'
 import { WorkspaceDrafts, type WorkspaceDraftsProps } from './workspace-drafts'
+import { WorkspaceBots } from './workspace-bots'
 
 export type WorkspaceListProps = Partial<WorkspaceDraftsProps> & {
   client: RelayClient | null
@@ -166,6 +167,13 @@ export function WorkspaceList(props: WorkspaceListProps) {
     </View>
 
     <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 8, paddingTop: 8, paddingBottom: 16 }}>
+      <WorkspaceBots
+        client={client}
+        visible={visible}
+        listRevision={props.listRevision}
+        activeSessionId={props.activeSessionId}
+        onOpen={(bot, home) => leave(() => void props.onOpenSession({ path: home.projectPath, name: bot.name }, { sessionId: home.sessionId, title: bot.name }))}
+      />
       {pinned.length ? <View style={{ paddingBottom: 6 }}>
         <WorkspaceSectionHeading section="pinned" title={t('Pinned')} count={pinned.length} collapsed={pinnedCollapsed} onToggle={togglePinned} />
         {/* The same swipe the project lists carry, so unpinning happens where

@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Pressable, View } from 'react-native'
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
-import { ChevronRight, NotebookPen, Pin } from 'lucide-react-native'
+import { Bot, ChevronRight, NotebookPen, Pin } from 'lucide-react-native'
 import { Text } from './text'
 import { useMobileTheme } from '../theme/context'
 import { useIconMotion } from './use-icon-motion'
 import { DRAFT_GROUP_EASING, DRAFT_GROUP_MS } from '../navigation/draft-motion'
 
-const SECTION_ICON = { pinned: Pin, drafts: NotebookPen } as const
+const SECTION_ICON = { pinned: Pin, drafts: NotebookPen, bots: Bot } as const
 
 /**
  * Heading for the cross-project Pinned and Drafts groups.

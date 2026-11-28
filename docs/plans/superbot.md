@@ -40,11 +40,14 @@ the steps below:
 - Phase 9: `ROOM_TURN_CEILING` is six bot turns between two user messages.
 
 Phase 12 (moving a bot) is built too: export and import on the Bots page, the
-import dialog being the confirm card.
+import dialog being the confirm card. Of phase 10, the phone's Bots group is
+built over desktop extension methods (`bots.list`, `bots.openHome`) rather than
+the shared `rpc-dispatch.ts` family, since only the desktop has bots; the
+relay push channel is not.
 
 Still open: S1–S5 (S2 needs macOS and S5 needs `sbx`, neither available on
 the machine this was built on; the awake clock ships the S2 check unverified),
-and phases 10, 11, 13 and 14. When those land, fold what stays true into `bots.md` and
+the phone push channel of phase 10, and phases 11, 13 and 14. When those land, fold what stays true into `bots.md` and
 delete this plan and the proposal.
 
 ## Phase 0 — Spikes

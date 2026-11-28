@@ -210,8 +210,15 @@ that asks where each repository lives on this machine; confirming creates a new
 bot (a taken name gets a suffix) and copies the soul, memory, skills and tools
 into its home. `USER.md` stays with each machine.
 
+## On the phone
+
+The desktop serves `bots.list` and `bots.openHome` to a paired phone
+(`node-host/desktop-bot-methods.ts`); the phone's workspace shows a Bots group
+with unread counts and opens a bot's Home Thread like any session. A CLI node
+serves neither, so the group does not appear there.
+
 ## Not built yet
 
-There is no phone Bots group or push channel yet, and a bot's computer is
+There is no phone push channel for `notify_user`, and a bot's computer is
 always this machine (`computer.kind` other than `host` is refused for work
 sessions).

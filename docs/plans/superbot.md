@@ -34,9 +34,33 @@ the steps below:
   turn (hidden prompt); a quiet heartbeat's reply is folded by a row appended
   after the turn rather than by a new message source.
 - Phase 6: the per-bot allowance is five messages per 30 minutes.
-- Phase 8: every harness rebuilds its runtime on a tool change (Codex has no
-  `reloadMcpServers` call yet); `botToolServers` in the harness capabilities
-  records Claude as `any-cwd`, dsh as `none`, the rest as `home-only` until S4.
+- Phase 8: every harness rebuilds its runtime on a tool change;
+  `botToolServers` records what the host does today (Claude `any-cwd`, dsh
+  `none`, the rest `home-only`). S4 (below) shows every harness but dsh can do
+  better, so both are follow-up code, not a harness limit.
+
+S4 result (2026-11-28; Claude SDK 0.3.330, Codex 0.171.0 measured over
+`app-server` `config/read` and `skills/list` from a git checkout inside a home,
+OpenCode SDK 1.18.26 and Cursor SDK 1.3.1 typings, ACP from the host code).
+No harness reads `BOT_HOME`'s project config from a checkout by itself: Codex
+resolves project layers only between the cwd and its repository root, which is
+the checkout. Every harness but dsh takes MCP servers from the host, so the
+host can hand over the bot's:
+
+| Harness | Servers from another folder at launch | Skills from another folder | Without a restart |
+|---|---|---|---|
+| Claude | `mcpServers` (done) | `additionalDirectories` already holds `BOT_HOME`; `--add-dir` sources load skills | `setMcpServers` (servers named in it can be removed later; pass the bot's there, not in `mcpServers`), `reloadSkills` |
+| Codex | thread `config.mcp_servers` on `thread/start` / `thread/resume` | `skills/extraRoots/set` (per app-server, which the desktop keys by project path, so a checkout's is the bot's own) | `config/mcpServer/reload` rereads config files only, process-wide; thread-config servers need a resume |
+| Grok | `session/new` / `session/load` `mcpServers` (host-built list) | not measured | `x.ai/session/update_mcp_servers` |
+| Antigravity | `session/new` / `session/resume` `mcpServers` | not measured (reads `~/.gemini`) | no; resume with the new list |
+| OpenCode | `experimental.mcp.add` per location | `skills.paths` in config | `experimental.mcp.add` / `connect` live |
+| Cursor | `mcpServers` on `Agent.create` | not measured | `SendOptions.mcpServers` on each send |
+| dsh | none | none | none |
+
+Follow-up: add the bot's servers where each backend builds its list
+(`buildThreadConfig`, `buildAcpSessionMcpServers`, OpenCode `syncMcpServers`,
+Cursor `buildMcpServers`), set those harnesses to `any-cwd`, and in
+`bot-tools-reload.ts` use the live call where one exists instead of a rebuild.
 - Phase 9: `ROOM_TURN_CEILING` is six bot turns between two user messages.
 
 Phase 12 (moving a bot) is built too: export and import on the Bots page, the
@@ -50,7 +74,7 @@ no harness announces an automatic compaction ahead of time) and copying a
 bot's site or app note into the machine store are built; more `notify_user`
 channels are not.
 
-Still open: S1–S5 (S2 needs macOS and S5 needs `sbx`, neither available on
+Still open: S1–S3 and S5 (S2 needs macOS and S5 needs `sbx`, neither available on
 the machine this was built on; the awake clock ships the S2 check unverified),
 the phone push channel of phase 10, phases 11 and 13, and the channels of phase 14. When those land, fold what stays true into `bots.md` and
 delete this plan and the proposal.

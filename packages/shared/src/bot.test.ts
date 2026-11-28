@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   BOT_SPEC_VERSION,
   botPermissionMode,
+  botDigestBlock,
+  botFoldedMessageIds,
   botRepositoryKey,
   botSystemPrompt,
   capPromptFile,
@@ -172,5 +174,22 @@ describe('botRepositoryKey', () => {
     expect(botRepositoryKey('git@github.com:Acme/App.git')).toBe(botRepositoryKey('https://github.com/acme/app'))
     expect(botRepositoryKey('git@github.com:acme/app.git')).toMatch(/^github.com-acme-app-[0-9a-f]{8}$/)
     expect(botRepositoryKey('git@github.com:acme/app.git')).not.toBe(botRepositoryKey('git@github.com:acme/api.git'))
+  })
+})
+
+describe('heartbeat folding and digests', () => {
+  it('folds only the replies of quiet heartbeats', () => {
+    const folded = botFoldedMessageIds([
+      { metadata: { botNotice: { kind: 'heartbeat', botId: 'b', automationId: 'a', name: 'HB', quiet: true, replyMessageIds: ['r1', 'r2'] } } },
+      { metadata: { botNotice: { kind: 'heartbeat', botId: 'b', automationId: 'a', name: 'HB', quiet: false, replyMessageIds: ['r3'] } } },
+      {},
+    ])
+    expect([...folded]).toEqual(['r1', 'r2'])
+  })
+
+  it('formats pending digests as data, or nothing', () => {
+    expect(botDigestBlock([])).toBeUndefined()
+    expect(botDigestBlock([{ status: 'completed', name: 'Nightly', runSessionId: 's1', summary: 'All green.' }]))
+      .toContain('- [completed] Nightly (session s1): All green.')
   })
 })

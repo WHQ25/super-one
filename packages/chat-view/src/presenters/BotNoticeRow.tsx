@@ -1,19 +1,23 @@
 /**
  * Rows the host writes into a bot's thread (`metadata.botNotice`): what a
- * self-learning review changed, and later a run's result. Compact, visible to
- * the user, never part of the model's context.
+ * self-learning review changed, a background run's result, and a routine turn
+ * in the Home Thread (a quiet one folds its reply in). Visible to the user,
+ * never part of the model's context.
  */
 
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Sparkles } from 'lucide-react'
+import { ChevronRight, CircleAlert, CircleCheck, HeartPulse, Sparkles } from 'lucide-react'
 import type { BotNoticeMeta } from '@superone/shared/bot'
 import { cn } from '@superone/ui/lib/utils'
+
+type Notice<K extends BotNoticeMeta['kind']> = Extract<BotNoticeMeta, { kind: K }>
 
 function fileLabel(path: string): string {
   return path === 'USER.md' ? 'USER.md' : path.split('/').pop()!.replace(/\.md$/, '')
 }
 
-export function BotLearnedRow({ meta }: { meta: Extract<BotNoticeMeta, { kind: 'learned' }> }) {
+export function BotLearnedRow({ meta }: { meta: Notice<'learned'> }) {
   const { t } = useTranslation()
   return (
     <div className="my-1 flex min-w-0 items-start gap-2 px-0.5 text-xs text-muted-foreground" role="note" data-bot-notice="learned">
@@ -35,9 +39,71 @@ export function BotLearnedRow({ meta }: { meta: Extract<BotNoticeMeta, { kind: '
   )
 }
 
-export function BotNoticeRow({ meta }: { meta: BotNoticeMeta }) {
+/** A background run's result: its name, how it ended, its last reply, and a way to open the run. */
+export function BotResultCard({ meta, onOpenSession }: { meta: Notice<'result'>; onOpenSession?: (sessionId: string) => void }) {
+  const { t } = useTranslation()
+  const [expanded, setExpanded] = useState(false)
+  const failed = meta.status === 'error'
+  const Icon = failed ? CircleAlert : CircleCheck
+  return (
+    <div className="my-1.5 min-w-0 rounded-md border border-border/70 bg-muted/20 px-2.5 py-2 text-xs" role="note" data-bot-notice="result">
+      <div className="flex min-w-0 items-center gap-1.5">
+        <Icon className={cn('size-3.5 shrink-0', failed ? 'text-error' : 'text-success')} />
+        <span className="min-w-0 flex-1 truncate font-medium text-foreground">{meta.name}</span>
+        <span className="shrink-0 text-muted-foreground">{t(failed ? 'chat.botNotice.result.error' : 'chat.botNotice.result.completed')}</span>
+        {onOpenSession && (
+          <button type="button" onClick={() => onOpenSession(meta.runSessionId)} className="shrink-0 text-primary hover:underline">
+            {t('chat.botNotice.result.open')}
+          </button>
+        )}
+      </div>
+      <button
+        type="button"
+        onClick={() => setExpanded((value) => !value)}
+        aria-expanded={expanded}
+        className={cn('mt-1 block w-full min-w-0 text-left text-muted-foreground', !expanded && 'line-clamp-2')}
+      >
+        {meta.summary}
+      </button>
+    </div>
+  )
+}
+
+/** A routine turn in the Home Thread. A quiet one shows its folded reply on demand. */
+export function BotHeartbeatRow({ meta }: { meta: Notice<'heartbeat'> }) {
+  const { t } = useTranslation()
+  const [expanded, setExpanded] = useState(false)
+  const foldable = meta.quiet && !!meta.replyText
+  return (
+    <div className="my-1 min-w-0 px-0.5 text-xs text-muted-foreground" role="note" data-bot-notice="heartbeat">
+      <button
+        type="button"
+        disabled={!foldable}
+        aria-expanded={foldable ? expanded : undefined}
+        onClick={() => setExpanded((value) => !value)}
+        className="flex min-w-0 max-w-full items-center gap-1.5 text-left disabled:cursor-default"
+      >
+        {foldable
+          ? <ChevronRight className={cn('size-3 shrink-0 transition-transform', expanded && 'rotate-90')} />
+          : <HeartPulse className="size-3 shrink-0" />}
+        <span className="min-w-0 truncate">
+          <span className="font-medium">{meta.name}</span>
+          {' · '}
+          {t(meta.quiet ? 'chat.botNotice.heartbeat.quiet' : 'chat.botNotice.heartbeat.ran')}
+        </span>
+      </button>
+      {foldable && expanded && <p className="mt-1 whitespace-pre-wrap break-words pl-4.5 text-foreground/80">{meta.replyText}</p>}
+    </div>
+  )
+}
+
+export function BotNoticeRow({ meta, onOpenSession }: { meta: BotNoticeMeta; onOpenSession?: (sessionId: string) => void }) {
   switch (meta.kind) {
     case 'learned':
       return <BotLearnedRow meta={meta} />
+    case 'result':
+      return <BotResultCard meta={meta} onOpenSession={onOpenSession} />
+    case 'heartbeat':
+      return <BotHeartbeatRow meta={meta} />
   }
 }

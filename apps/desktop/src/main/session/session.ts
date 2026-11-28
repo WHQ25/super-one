@@ -193,6 +193,12 @@ export interface SessionConstructorOptions {
   ephemeral?: boolean
   /** See `SessionCreateOptions.firstTurnPreamble`. */
   firstTurnPreamble?: string
+  /**
+   * Context the host hands the next turn once, ahead of the message and hidden
+   * from its bubble — a bot's pending run results. Called per send; returns
+   * nothing when there is none.
+   */
+  takeTurnContext?: () => string | undefined
   pendingForkPreamble?: string | null
   onForkPreambleConsumed?: (sessionId: string) => void
   readMentionedSession?: (sessionId: string) => Promise<MentionedSessionData | null>
@@ -252,6 +258,7 @@ export class Session implements SessionContract {
   /** Side chat: lives only in this process, never written to the SuperOne DB. */
   readonly ephemeral: boolean
   private readonly firstTurnPreamble: string | undefined
+  private readonly takeTurnContext?: () => string | undefined
   /** Chosen by `prepareFirstTurnPreamble`, delivered by `flushFirstTurnPreamble`. */
   private pendingPreamble: string | null = null
   private pendingForkPreamble: string | null = null
@@ -604,6 +611,7 @@ export class Session implements SessionContract {
     this.harnessId = opts.harnessId
     this.ephemeral = opts.ephemeral ?? false
     this.firstTurnPreamble = opts.firstTurnPreamble
+    this.takeTurnContext = opts.takeTurnContext
     this.pendingForkPreamble = opts.pendingForkPreamble?.trim() || null
     this.onForkPreambleConsumed = opts.onForkPreambleConsumed
     this.readMentionedSession = opts.readMentionedSession
@@ -834,6 +842,7 @@ export class Session implements SessionContract {
     admitTurnAttachments(request.content, request.images)
     this.touchRuntimeActivity()
     request = this.prepareFirstTurnPreamble(request)
+    request = this.prependTurnContext(request)
     const isQueued = (request.priority === 'next' || request.priority === 'later') && this.isStreaming()
     // Admission revision of a queued send. Promoted to the normal path, it runs
     // only after the current turn and may meet newer picks by then.
@@ -2933,18 +2942,17 @@ export class Session implements SessionContract {
       this.pendingPreamble = preamble
       return request
     }
-    return {
-      ...request,
-      content: `${preamble}\n\n${request.content}`,
-      userMessageContent: request.userMessageContent ?? [
-        ...(request.images ?? []).map((attachment) =>
-          attachment.mimeType === 'application/pdf'
-            ? ({ type: 'document', name: attachment.name } as const)
-            : ({ type: 'image', name: attachment.name } as const),
-        ),
-        { type: 'text', text: request.content },
-      ],
+    return withHiddenPrefix(request, preamble)
+  }
+
+  private prependTurnContext(request: SendMessageRequest): SendMessageRequest {
+    let context: string | undefined
+    try {
+      context = this.takeTurnContext?.()
+    } catch (err) {
+      log.warn('[Session] turn context failed sid=%s: %s', this.id, err instanceof Error ? err.message : String(err))
     }
+    return context ? withHiddenPrefix(request, context) : request
   }
 
   /**
@@ -3297,6 +3305,22 @@ export class Session implements SessionContract {
 
   private assertNotDisposed(): void {
     if (this._status === 'disposed') throw new Error(`Session ${this.id} is disposed`)
+  }
+}
+
+/** Text the model reads ahead of the message; the bubble keeps showing only what was sent. */
+function withHiddenPrefix(request: SendMessageRequest, prefix: string): SendMessageRequest {
+  return {
+    ...request,
+    content: `${prefix}\n\n${request.content}`,
+    userMessageContent: request.userMessageContent ?? [
+      ...(request.images ?? []).map((attachment) =>
+        attachment.mimeType === 'application/pdf'
+          ? ({ type: 'document', name: attachment.name } as const)
+          : ({ type: 'image', name: attachment.name } as const),
+      ),
+      { type: 'text', text: request.content },
+    ],
   }
 }
 

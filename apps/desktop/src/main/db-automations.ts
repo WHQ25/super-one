@@ -27,6 +27,9 @@ interface DbAutomation {
   next_run_at: string | null
   created_at: string
   updated_at: string
+  bot_id?: string | null
+  run_target?: string | null
+  failure_count?: number | null
 }
 
 function toAutomation(row: DbAutomation, projectPath: string): Automation {
@@ -42,6 +45,8 @@ function toAutomation(row: DbAutomation, projectPath: string): Automation {
     lastRunStatus: (row.last_run_status as AutomationRunStatus) ?? undefined,
     lastRunSessionId: row.last_run_session_id ?? undefined,
     nextRunAt: row.next_run_at ?? undefined,
+    ...(row.bot_id ? { botId: row.bot_id, runTarget: row.run_target === 'home' ? 'home' as const : 'isolated' as const } : {}),
+    ...(row.failure_count ? { failureCount: row.failure_count } : {}),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   }
@@ -78,8 +83,8 @@ export function createAutomation(projectPath: string, data: CreateAutomationRequ
   const nextRunAt = computeNextRunAt(data.schedule)
 
   db.prepare(`
-    INSERT INTO automations (id, project_id, name, prompt, agent_config_json, schedule_json, enabled, next_run_at, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
+    INSERT INTO automations (id, project_id, name, prompt, agent_config_json, schedule_json, enabled, next_run_at, created_at, updated_at, bot_id, run_target)
+    VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?)
   `).run(
     id,
     projectId,
@@ -90,6 +95,8 @@ export function createAutomation(projectPath: string, data: CreateAutomationRequ
     nextRunAt ?? null,
     now,
     now,
+    data.botId ?? null,
+    data.botId ? data.runTarget ?? 'isolated' : null,
   )
 
   return getAutomation(id)! as Automation
@@ -109,13 +116,15 @@ export function updateAutomation(id: string, data: UpdateAutomationRequest): Aut
   // Preserve enabled unless the caller sets it explicitly. Schedule edits must not
   // silently re-arm a paused automation (MCP toggle + UI both rely on that).
   const enabled = data.enabled ?? existing.enabled
+  const runTarget = existing.botId ? data.runTarget ?? existing.runTarget ?? 'isolated' : null
 
   const nextRunAt = data.schedule ? computeNextRunAt(schedule) : existing.nextRunAt
 
   db.prepare(`
     UPDATE automations SET
       name = ?, prompt = ?, agent_config_json = ?, schedule_json = ?,
-      enabled = ?, next_run_at = ?, updated_at = ?
+      enabled = ?, next_run_at = ?, updated_at = ?, run_target = ?,
+      failure_count = CASE WHEN ? = 1 AND enabled = 0 THEN 0 ELSE failure_count END
     WHERE id = ?
   `).run(
     name,
@@ -125,6 +134,8 @@ export function updateAutomation(id: string, data: UpdateAutomationRequest): Aut
     enabled ? 1 : 0,
     nextRunAt ?? null,
     now,
+    runTarget,
+    enabled ? 1 : 0,
     id,
   )
 
@@ -171,6 +182,26 @@ export function updateAutomationRunStatus(
       WHERE id = ?
     `).run(now, status, sessionId ?? null, nextRunAt ?? null, now, id)
   }
+}
+
+export function listAutomationsForBot(botId: string): Automation[] {
+  const rows = getDb().prepare(`
+    SELECT a.*, p.path as project_path FROM automations a JOIN projects p ON a.project_id = p.id
+    WHERE a.bot_id = ? ORDER BY a.created_at ASC
+  `).all(botId) as (DbAutomation & { project_path: string })[]
+  return rows.map((r) => toAutomation(r, r.project_path))
+}
+
+/** One more failed run in a row; returns the new count. */
+export function recordAutomationFailure(id: string): number {
+  const db = getDb()
+  db.prepare('UPDATE automations SET failure_count = COALESCE(failure_count, 0) + 1 WHERE id = ?').run(id)
+  const row = db.prepare('SELECT failure_count FROM automations WHERE id = ?').get(id) as { failure_count: number } | undefined
+  return row?.failure_count ?? 0
+}
+
+export function resetAutomationFailures(id: string): void {
+  getDb().prepare('UPDATE automations SET failure_count = 0 WHERE id = ? AND COALESCE(failure_count, 0) <> 0').run(id)
 }
 
 export function refreshAllNextRunAt(): void {

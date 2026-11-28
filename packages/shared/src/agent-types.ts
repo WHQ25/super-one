@@ -1519,11 +1519,14 @@ export interface AutomationConfirmItem {
   promptPreview?: string
   /** Full prompt body for Markdown expand in create/update confirm. */
   prompt?: string
+  /** A bot's routine: whose it is, and whether it runs in the Home Thread or in the background. */
+  bot?: { id: string; name: string; emoji?: string }
+  runTarget?: AutomationRunTarget
 }
 
 /** Field-level change for update confirms (human-readable from/to). */
 export interface AutomationConfirmChange {
-  field: 'name' | 'enabled' | 'schedule' | 'agent' | 'prompt'
+  field: 'name' | 'enabled' | 'schedule' | 'agent' | 'prompt' | 'runTarget'
   from?: string
   to?: string
   /** Structured agent sides when field === 'agent' (renderer uses familiar labels). */
@@ -3066,7 +3069,11 @@ export type AgentRunConfig = ClaudeRunConfig | CodexRunConfig | AcpRunConfig | O
 // ─── Automation ───
 
 export type AutomationScheduleType = 'one-time' | 'recurring'
-export type AutomationRunStatus = 'idle' | 'running' | 'completed' | 'error'
+/** `skipped`: a bot's Home Thread routine that was due while the thread was busy, waiting or in error. */
+export type AutomationRunStatus = 'idle' | 'running' | 'completed' | 'error' | 'skipped'
+
+/** Where a bot's routine runs: a fresh background session, or a turn in its Home Thread (a heartbeat). */
+export type AutomationRunTarget = 'isolated' | 'home'
 
 export interface AutomationSchedule {
   type: AutomationScheduleType
@@ -3096,6 +3103,11 @@ export interface Automation {
   lastRunStatus?: AutomationRunStatus
   lastRunSessionId?: string
   nextRunAt?: string
+  /** A bot's routine (docs/features/bots.md §Working unattended). */
+  botId?: string
+  runTarget?: AutomationRunTarget
+  /** Consecutive failed runs; a bot routine is switched off at ten. */
+  failureCount?: number
   createdAt: string
   updatedAt: string
 }
@@ -3105,6 +3117,8 @@ export interface CreateAutomationRequest {
   prompt: string
   agentConfig: AgentRunConfig
   schedule: AutomationSchedule
+  botId?: string
+  runTarget?: AutomationRunTarget
 }
 
 export interface UpdateAutomationRequest extends Partial<CreateAutomationRequest> {

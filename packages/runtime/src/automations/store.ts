@@ -30,6 +30,8 @@ export interface AutomationRecord {
   nextRunAt?: string
   createdAt: string
   updatedAt: string
+  botId?: string
+  runTarget?: 'isolated' | 'home'
 }
 
 interface DbAutomationRow {
@@ -46,6 +48,8 @@ interface DbAutomationRow {
   next_run_at: string | null
   created_at: string
   updated_at: string
+  bot_id?: string | null
+  run_target?: string | null
 }
 
 export function ensureAutomationsTable(db: SqliteDatabase & { exec?: (sql: string) => void }): void {
@@ -81,6 +85,11 @@ CREATE TABLE IF NOT EXISTS automations (
 CREATE INDEX IF NOT EXISTS idx_automations_project ON automations(project_id);
 CREATE INDEX IF NOT EXISTS idx_automations_next_run ON automations(enabled, next_run_at);
 `)
+  // Mirrors the desktop's bot routine columns (docs/features/bots.md); a node reads them, it does not run them.
+  const cols = db.prepare('PRAGMA table_info(automations)').all() as Array<{ name: string }>
+  if (!cols.some((c) => c.name === 'bot_id')) exec('ALTER TABLE automations ADD COLUMN bot_id TEXT')
+  if (!cols.some((c) => c.name === 'run_target')) exec('ALTER TABLE automations ADD COLUMN run_target TEXT')
+  if (!cols.some((c) => c.name === 'failure_count')) exec('ALTER TABLE automations ADD COLUMN failure_count INTEGER NOT NULL DEFAULT 0')
 }
 
 function toRecord(row: DbAutomationRow, projectPath: string): AutomationRecord {
@@ -97,6 +106,7 @@ function toRecord(row: DbAutomationRow, projectPath: string): AutomationRecord {
     lastRunStatus: (row.last_run_status as AutomationRunStatus) ?? undefined,
     lastRunSessionId: row.last_run_session_id ?? undefined,
     nextRunAt: row.next_run_at ?? undefined,
+    ...(row.bot_id ? { botId: row.bot_id, runTarget: row.run_target === 'home' ? 'home' as const : 'isolated' as const } : {}),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   }

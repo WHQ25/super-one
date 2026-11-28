@@ -1,3 +1,4 @@
+import { botFoldedMessageIds } from '@superone/shared/bot'
 import { BotNoticeRow } from '@superone/chat-view/presenters/BotNoticeRow'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { SlotChain, SlotHoc } from '@superone/ui-slots/react'
@@ -188,6 +189,16 @@ export function ChatTranscriptBody({
   const { t } = useTranslation()
   const sessionScope = useSessionScope()
   const { available: modUiAvailable, placed } = useModUiState()
+  // Replies a quiet bot heartbeat folded into its row.
+  const foldedBotReplies = useMemo(() => botFoldedMessageIds(displayMessages), [displayMessages])
+  const projectPath = sessionScope?.projectPath
+  const openBotRun = useCallback((sessionId: string) => {
+    if (!projectPath) return
+    void import('@/stores/chat-store/helpers/switch-to-session').then(async ({ switchToProjectSession }) => {
+      const { useChatStore } = await import('@/stores/chat')
+      await switchToProjectSession(() => useChatStore.getState(), projectPath, sessionId)
+    })
+  }, [projectPath])
   const { start: placedStart, after: anchoredPlacedAfter, tail: anchoredPlacedTail } = useMemo(() => {
     if (!modUiAvailable) return { start: [], after: new Map(), tail: [] }
     if (placed.length === 0) return { start: [], after: new Map(), tail: [] }
@@ -229,7 +240,7 @@ export function ChatTranscriptBody({
                   key={displayedSessionId ?? 'default'}
                   viewportRef={scrollViewportRef}
                   apiRef={transcriptRef}
-                  items={rows.map((row) => {
+                  items={rows.filter((row) => !foldedBotReplies.has(row.source.id)).map((row) => {
                     const msg = row.message
                     if (msg.metadata?.systemNotice) {
                       return (
@@ -250,7 +261,7 @@ export function ChatTranscriptBody({
                     if (botNotice) {
                       return (
                         <div key={msg.id} data-message-id={row.id} className="chat-message-wrapper">
-                          <BotNoticeRow meta={botNotice} />
+                          <BotNoticeRow meta={botNotice} onOpenSession={openBotRun} />
                         </div>
                       )
                     }

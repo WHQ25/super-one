@@ -12,6 +12,8 @@ export const BOT_CHANNELS = {
   files: 'bots:files',
   readFile: 'bots:read-file',
   writeFile: 'bots:write-file',
+  routines: 'bots:routines',
+  setRoutineEnabled: 'bots:set-routine-enabled',
   /** main → renderer: some bot's row changed; re-read the list. */
   changed: 'bots:changed',
 } as const
@@ -44,6 +46,18 @@ export interface BotFilesView {
   groups: Array<{ path: string; notes: BotMemoryNoteView[] }>
 }
 
+export interface BotRoutineView {
+  id: string
+  name: string
+  scheduleSummary: string
+  runTarget: 'isolated' | 'home'
+  enabled: boolean
+  lastRunStatus?: string
+  lastRunAt?: string
+  nextRunAt?: string
+  failureCount?: number
+}
+
 export interface BotManagementAPI {
   list(): Promise<BotSummary[]>
   /** The bot's Home Thread, created when it has none. */
@@ -59,5 +73,7 @@ export interface BotManagementAPI {
   /** The file's text; '' when it does not exist yet. */
   readFile(botId: string, file: BotFileRef): Promise<string>
   writeFile(botId: string, file: BotFileRef, text: string): Promise<void>
+  routines(botId: string): Promise<BotRoutineView[]>
+  setRoutineEnabled(automationId: string, enabled: boolean): Promise<void>
   onChanged(listener: () => void): () => void
 }

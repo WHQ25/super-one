@@ -69,6 +69,15 @@ export const HOST_ACTION_AUTOMATION_DESCRIPTORS: HostActionSuperoneToolDescripto
           "type": "boolean",
           "description": "Whether the scheduler will run this automation. Create defaults to true; use false to pause."
         },
+        "botId": {
+          "type": "string",
+          "description": "Bots only: whose routine this is. Defaults to the calling bot; only the main bot may name another bot."
+        },
+        "runTarget": {
+          "type": "string",
+          "enum": ["isolated", "home"],
+          "description": "Bots only: isolated (default) runs in a fresh background session and leaves a result card in the Home Thread; home runs as a turn in the Home Thread (a heartbeat) and is skipped when the thread is busy. At most every 15 minutes."
+        },
         "schedule": {
           "type": "object",
           "description": "When to run. one-time needs runAt (ISO); recurring needs cron. Always include summary. Preset fields and examples: read_manual({ domain: \"product\", topic: \"automation\" }).",

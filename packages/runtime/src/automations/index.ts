@@ -1,4 +1,4 @@
-export { computeNextRunAt } from './schedule'
+export { computeNextRunAt, minimumIntervalMinutes } from './schedule'
 export {
   createAutomationStore,
   ensureAutomationsTable,

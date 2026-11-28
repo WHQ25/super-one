@@ -147,7 +147,9 @@ export function AutomationToolBlockPresenter({
     disabled: t(`${a}.disabled`),
     prompt: t(`${a}.fields.prompt`),
     agent: t(`${a}.fields.agent`),
+    runTarget: t(`${a}.fields.runTarget`),
   }
+  const runTargetValue = (value: unknown) => t(value === 'home' ? `${a}.runTargetHome` : `${a}.runTargetIsolated`)
 
   // ---------- automation_list ----------
   if (toolName === 'automation_list') {
@@ -212,6 +214,7 @@ export function AutomationToolBlockPresenter({
             {asRecord(detail.agentConfig)?.type ? (
               <FieldRow label={fieldLabels.agent} value={String(asRecord(detail.agentConfig)!.type)} />
             ) : null}
+            {typeof detail.botId === 'string' ? <FieldRow label={fieldLabels.runTarget} value={runTargetValue(detail.runTarget)} /> : null}
             {typeof detail.prompt === 'string' ? (
               <FieldRow
                 label={fieldLabels.prompt}
@@ -303,6 +306,7 @@ export function AutomationToolBlockPresenter({
             {asRecord(auto.agentConfig)?.type ? (
               <FieldRow label={fieldLabels.agent} value={String(asRecord(auto.agentConfig)!.type)} />
             ) : null}
+            {typeof auto.botId === 'string' ? <FieldRow label={fieldLabels.runTarget} value={runTargetValue(auto.runTarget)} /> : null}
             {typeof auto.prompt === 'string' ? (
               <FieldRow
                 label={fieldLabels.prompt}

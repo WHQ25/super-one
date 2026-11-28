@@ -7,12 +7,20 @@ import {
   updateAutomation as dbUpdateAutomation,
   computeNextRunAt,
   refreshAllNextRunAt,
+  recordAutomationFailure,
+  resetAutomationFailures,
 } from './db-automations'
+import type { AwakeClock } from './awake-clock'
+import type { BotRoutineRunner } from './bots/bot-routines'
 import type { BrowserWindow } from 'electron'
 import type { Automation, AgentEvent, AutomationRunStatus } from '@superone/shared/agent-types'
 import { AgentIpcChannels } from '@superone/shared/agent-types'
 
 const POLL_INTERVAL_MS = 30_000
+/** A bot routine is switched off after this many failed runs in a row. */
+export const BOT_ROUTINE_MAX_FAILURES = 10
+/** A run cut short by sleep is tried again this long after the machine settles. */
+const SLEEP_RETRY_MS = 60_000
 
 export interface AutomationRunEvent {
   automationId: string
@@ -25,7 +33,7 @@ export interface AutomationRunEvent {
 
 /** How one run ended. */
 export interface AutomationRunResult {
-  status: Extract<AutomationRunStatus, 'completed' | 'error'>
+  status: Extract<AutomationRunStatus, 'completed' | 'error' | 'skipped'>
   sessionId?: string
 }
 
@@ -58,6 +66,14 @@ export class AutomationService {
   private runningAutomations = new Set<string>()
   private mainWindow: BrowserWindow | null = null
   private agentService: AgentService | null = null
+  private botRoutines: BotRoutineRunner | null = null
+  private awake: AwakeClock | null = null
+
+  /** Bot routines (docs/features/bots.md): run by the bot runner, gated on a full wake. */
+  setBotRoutines(runner: BotRoutineRunner, awake: AwakeClock): void {
+    this.botRoutines = runner
+    this.awake = awake
+  }
 
   setMainWindow(window: BrowserWindow): void {
     this.mainWindow = window
@@ -106,17 +122,26 @@ export class AutomationService {
   }
 
   private checkDueAutomations(): void {
-    try {
-      const now = new Date().toISOString()
-      const dueAutomations = listDueAutomations(now)
-      for (const automation of dueAutomations) {
-        if (this.runningAutomations.has(automation.id)) continue
-        this.executeAutomation(automation).catch((err) => {
-          log.error(`[AutomationService] execution failed for ${automation.id}:`, err)
-        })
+    void this.checkDue().catch((e) => log.error('[AutomationService] checkDueAutomations error:', e))
+  }
+
+  /** One poll. Exposed for tests. */
+  async checkDue(): Promise<void> {
+    const now = new Date().toISOString()
+    const dueAutomations = listDueAutomations(now)
+    let awake: boolean | undefined
+    for (const automation of dueAutomations) {
+      if (this.runningAutomations.has(automation.id)) continue
+      if (automation.botId) {
+        // Off, paused, or the bot is gone: the routine waits, it is not run.
+        if (!this.botRoutines?.mayStart(automation)) continue
+        // Scheduled bot work starts only in a full wake that has settled.
+        awake ??= (await this.awake?.isFullyAwake()) ?? true
+        if (!awake) continue
       }
-    } catch (e) {
-      log.error('[AutomationService] checkDueAutomations error:', e)
+      this.executeAutomation(automation).catch((err) => {
+        log.error(`[AutomationService] execution failed for ${automation.id}:`, err)
+      })
     }
   }
 
@@ -125,6 +150,8 @@ export class AutomationService {
       log.error('[AutomationService] agentService not set')
       return { status: 'error' }
     }
+
+    if (automation.botId) return this.executeBotRoutine(automation)
 
     return this.withLifecycle(automation, async () => {
       // Unified SessionManager path for all harnesses (claude / codex / acp / opencode).
@@ -217,6 +244,65 @@ export class AutomationService {
     } finally {
       this.runningAutomations.delete(automation.id)
     }
+  }
+
+  /**
+   * A bot's routine: never overlaps itself, waits for its turn to end on every
+   * harness, is skipped (not queued) when its Home Thread is not free, retried
+   * when sleep cut it short, and switched off after ten failures in a row.
+   */
+  private async executeBotRoutine(automation: Automation): Promise<AutomationRunResult> {
+    const runner = this.botRoutines
+    if (!runner) return { status: 'error' }
+    this.runningAutomations.add(automation.id)
+    updateAutomationRunStatus(automation.id, 'running')
+    this.broadcastEvent({ automationId: automation.id, status: 'running', projectPath: automation.projectPath })
+    const startedAt = Date.now()
+    const nextRunAt = () => computeNextRunAt(automation.schedule) ?? null
+    try {
+      const outcome = await runner.run(automation)
+      if (outcome.status === 'skipped') {
+        log.info('[AutomationService] skipped bot routine %s: %s', automation.name, outcome.reason)
+        updateAutomationRunStatus(automation.id, 'skipped', undefined, nextRunAt())
+        this.broadcastEvent({ automationId: automation.id, status: 'skipped', projectPath: automation.projectPath })
+        return { status: 'skipped' }
+      }
+      if (outcome.status === 'completed') {
+        resetAutomationFailures(automation.id)
+        updateAutomationRunStatus(automation.id, 'completed', outcome.sessionId, nextRunAt())
+        if (automation.schedule.type === 'one-time') {
+          dbUpdateAutomation(automation.id, { enabled: false })
+          this.notifyListChanged(automation.projectPath)
+        }
+        this.broadcastEvent({ automationId: automation.id, status: 'completed', sessionId: outcome.sessionId, projectPath: automation.projectPath })
+        this.notifySessionsChanged()
+        return { status: 'completed', sessionId: outcome.sessionId }
+      }
+      return this.botRoutineFailed(automation, startedAt, outcome.error ?? 'The run failed.', outcome.sessionId)
+    } catch (err) {
+      return this.botRoutineFailed(automation, startedAt, err instanceof Error ? err.message : String(err))
+    } finally {
+      this.runningAutomations.delete(automation.id)
+    }
+  }
+
+  private botRoutineFailed(automation: Automation, startedAt: number, error: string, sessionId?: string): AutomationRunResult {
+    if (this.awake?.sleptSince(startedAt)) {
+      // Cut short by sleep: tried again once the machine is fully awake, not counted.
+      log.info('[AutomationService] bot routine %s was cut by sleep; retrying', automation.name)
+      updateAutomationRunStatus(automation.id, 'error', sessionId, new Date(Date.now() + SLEEP_RETRY_MS).toISOString())
+      this.broadcastEvent({ automationId: automation.id, status: 'error', error, projectPath: automation.projectPath })
+      return { status: 'error', sessionId }
+    }
+    const failures = recordAutomationFailure(automation.id)
+    updateAutomationRunStatus(automation.id, 'error', sessionId, computeNextRunAt(automation.schedule) ?? null)
+    if (failures >= BOT_ROUTINE_MAX_FAILURES) {
+      log.warn('[AutomationService] switching off bot routine %s after %d failures', automation.name, failures)
+      dbUpdateAutomation(automation.id, { enabled: false })
+      this.notifyListChanged(automation.projectPath)
+    }
+    this.broadcastEvent({ automationId: automation.id, status: 'error', error, projectPath: automation.projectPath })
+    return { status: 'error', sessionId }
   }
 
   private broadcastEvent(event: AutomationRunEvent): void {

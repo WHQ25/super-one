@@ -306,7 +306,8 @@ export const AUTOMATION_LIST_DESCRIPTION =
 export const AUTOMATION_APPLY_DESCRIPTION =
   'Create or update a project automation. create needs name, prompt, schedule; update needs id plus any field (pause via enabled=false). ' +
   'Call automation_list first for ids; remove with automation_delete. Always opens a user confirmation dialog and applies nothing without approval. ' +
-  'For schedule and agentConfig shapes see read_manual({ domain: "product", topic: "automation" }).'
+  'For schedule and agentConfig shapes see read_manual({ domain: "product", topic: "automation" }). ' +
+  'In a bot\'s session it manages that bot\'s routines: runTarget picks a background run or a Home Thread turn.'
 
 export const AUTOMATION_DELETE_DESCRIPTION =
   'Permanently delete project automations by id (from automation_list). ' +

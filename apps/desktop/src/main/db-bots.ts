@@ -36,6 +36,27 @@ export function ensureBotsSchema(db: Database.Database): void {
   if (!sessionCols.some((c) => c.name === 'bot_role')) db.exec('ALTER TABLE sessions ADD COLUMN bot_role TEXT')
   if (!sessionCols.some((c) => c.name === 'bot_unread')) db.exec('ALTER TABLE sessions ADD COLUMN bot_unread INTEGER NOT NULL DEFAULT 0')
   db.exec('CREATE INDEX IF NOT EXISTS idx_sessions_bot ON sessions(bot_id, bot_role, created_at DESC)')
+  // A bot's routines are automations in its home project (docs/features/bots.md §Working unattended).
+  const automationCols = db.prepare('PRAGMA table_info(automations)').all() as Array<{ name: string }>
+  if (automationCols.length) {
+    if (!automationCols.some((c) => c.name === 'bot_id')) db.exec('ALTER TABLE automations ADD COLUMN bot_id TEXT')
+    if (!automationCols.some((c) => c.name === 'run_target')) db.exec('ALTER TABLE automations ADD COLUMN run_target TEXT')
+    if (!automationCols.some((c) => c.name === 'failure_count')) db.exec('ALTER TABLE automations ADD COLUMN failure_count INTEGER NOT NULL DEFAULT 0')
+  }
+  // Results of background runs, waiting to ride the next Home Thread turn.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS bot_digests (
+      id TEXT PRIMARY KEY,
+      bot_id TEXT NOT NULL REFERENCES bots(id) ON DELETE CASCADE,
+      automation_id TEXT,
+      run_session_id TEXT,
+      status TEXT NOT NULL,
+      summary TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      delivered_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_bot_digests_pending ON bot_digests(bot_id, delivered_at);
+  `)
 }
 
 /**
@@ -216,6 +237,50 @@ export function newestBotSessionId(botId: string, role: BotRole): string | null 
     ORDER BY created_at DESC, rowid DESC LIMIT 1
   `).get(botId, role) as { id: string } | undefined
   return row?.id ?? null
+}
+
+// ─── Digests ───
+
+export interface BotDigest {
+  id: string
+  botId: string
+  automationId: string | null
+  runSessionId: string | null
+  status: string
+  summary: string
+  createdAt: string
+}
+
+export function insertBotDigest(input: Omit<BotDigest, 'id' | 'createdAt'>): BotDigest {
+  const digest: BotDigest = { ...input, id: randomUUID(), createdAt: new Date().toISOString() }
+  getDb().prepare(`
+    INSERT INTO bot_digests (id, bot_id, automation_id, run_session_id, status, summary, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `).run(digest.id, digest.botId, digest.automationId, digest.runSessionId, digest.status, digest.summary, digest.createdAt)
+  return digest
+}
+
+/** Pending digests, oldest first, marked delivered in the same transaction. */
+export function takeBotDigests(botId: string): BotDigest[] {
+  const db = getDb()
+  return db.transaction(() => {
+    const rows = db.prepare(`
+      SELECT id, bot_id, automation_id, run_session_id, status, summary, created_at FROM bot_digests
+      WHERE bot_id = ? AND delivered_at IS NULL ORDER BY created_at ASC, rowid ASC
+    `).all(botId) as Array<{ id: string; bot_id: string; automation_id: string | null; run_session_id: string | null; status: string; summary: string; created_at: string }>
+    if (rows.length) {
+      const now = new Date().toISOString()
+      const mark = db.prepare('UPDATE bot_digests SET delivered_at = ? WHERE id = ?')
+      for (const row of rows) mark.run(now, row.id)
+    }
+    return rows.map((row) => ({ id: row.id, botId: row.bot_id, automationId: row.automation_id, runSessionId: row.run_session_id, status: row.status, summary: row.summary, createdAt: row.created_at }))
+  })()
+}
+
+/** One fewer unread message: a folded quiet heartbeat does not count. */
+export function decrementBotUnread(sessionId: string): boolean {
+  const result = getDb().prepare('UPDATE sessions SET bot_unread = bot_unread - 1 WHERE id = ? AND COALESCE(bot_unread, 0) > 0').run(sessionId)
+  return result.changes > 0
 }
 
 /** Unread counts of every bot's current Home Thread. */

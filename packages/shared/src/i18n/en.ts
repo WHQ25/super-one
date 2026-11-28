@@ -981,6 +981,21 @@ export type Messages = {
       }
       filesTitle: string
       filesDescription: string
+      routines: {
+        title: string
+        description: string
+        empty: string
+        home: string
+        isolated: string
+        failures: string
+        status: {
+          completed: string
+          error: string
+          running: string
+          skipped: string
+          idle: string
+        }
+      }
       learning: string
       reviewLabel: string
       reviewDescription: string
@@ -2987,6 +3002,15 @@ export type Messages = {
     }
     botNotice: {
       learned: string
+      result: {
+        completed: string
+        error: string
+        open: string
+      }
+      heartbeat: {
+        quiet: string
+        ran: string
+      }
       changes: {
         added: string
         updated: string
@@ -3117,6 +3141,9 @@ export type Messages = {
       automationEmpty: string
       automationFieldName: string
       automationFieldSchedule: string
+      automationFieldBot: string
+      automationRunTargetHome: string
+      automationRunTargetIsolated: string
       automationFieldAgent: string
       automationFieldEnabled: string
       automationFieldPrompt: string
@@ -3739,12 +3766,15 @@ export type Messages = {
         failedSection: string
         enabled: string
         disabled: string
+        runTargetHome: string
+        runTargetIsolated: string
         fields: {
           name: string
           schedule: string
           status: string
           prompt: string
           agent: string
+          runTarget: string
         }
       }
       /** agent_profile_list / agent_profile_apply / agent_profile_delete — casing mirrors automation. */
@@ -6797,6 +6827,21 @@ export const en: Messages = {
       },
       filesTitle: 'Files',
       filesDescription: 'Plain Markdown in the bot\'s home. The bot edits them too.',
+      routines: {
+        title: 'Routines',
+        description: 'What the bot does on its own. It creates and changes them from its Home Thread.',
+        empty: 'No routines yet. Ask the bot for one in its Home Thread.',
+        home: 'Home Thread',
+        isolated: 'Background',
+        failures: '{{count}} failed in a row',
+        status: {
+          completed: 'Last run done',
+          error: 'Last run failed',
+          running: 'Running',
+          skipped: 'Last run skipped',
+          idle: 'Not run yet',
+        },
+      },
       learning: 'Self-Learning',
       reviewLabel: 'Review After Work',
       reviewDescription: 'After every ten turns, before a new Home Thread and after background runs, the bot reviews what happened and saves what will help next time as notes.',
@@ -8878,6 +8923,15 @@ export const en: Messages = {
     },
     botNotice: {
       learned: 'Saved what it learned:',
+      result: {
+        completed: 'Done',
+        error: 'Failed',
+        open: 'Open run',
+      },
+      heartbeat: {
+        quiet: 'nothing to report',
+        ran: 'ran in this thread',
+      },
       changes: {
         added: 'new',
         updated: 'updated',
@@ -8996,6 +9050,9 @@ export const en: Messages = {
       automationEmpty: 'No automations selected.',
       automationFieldName: 'Name',
       automationFieldSchedule: 'Schedule',
+      automationFieldBot: 'Bot',
+      automationRunTargetHome: 'runs in its Home Thread',
+      automationRunTargetIsolated: 'runs in a background session',
       automationFieldAgent: 'Agent',
       automationFieldEnabled: 'Enabled',
       automationFieldPrompt: 'Prompt',
@@ -9604,12 +9661,15 @@ export const en: Messages = {
         failedSection: 'Failed',
         enabled: 'on',
         disabled: 'off',
+        runTargetHome: 'Home Thread',
+        runTargetIsolated: 'Background session',
         fields: {
           name: 'Name',
           schedule: 'Schedule',
           status: 'Status',
           prompt: 'Prompt',
           agent: 'Agent',
+          runTarget: 'Runs In',
         },
       },
       agentProfile: {

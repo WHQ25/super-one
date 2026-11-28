@@ -17,6 +17,7 @@ import { SettingsNavGroup, SettingsNavItem } from './settings/SettingsNav'
 import { SettingsPage, SettingsRow, SettingsSection } from './settings/SettingsSection'
 import { BotAvatar } from './sidebar/BotRow'
 import { BotFilesPanel } from './bots/BotFilesPanel'
+import { BotRoutinesPanel } from './bots/BotRoutinesPanel'
 
 const P = 'settings.bots'
 const message = (error: unknown) => error instanceof Error ? error.message : String(error)
@@ -167,6 +168,9 @@ export function BotsPage({ api = window.app.bots, onOpenHome }: BotsPageProps) {
                   <DefinitionRow label={t(`${P}.fields.projects`)} value={bot.spec.projects?.map((project) => project.path).join('\n') || t('chat.permission.bot.noProjects')} />
                   <DefinitionRow label={t(`${P}.fields.home`)} value={bot.homePath} />
                 </div>
+              </SettingsSection>
+              <SettingsSection title={t(`${P}.routines.title`)} description={t(`${P}.routines.description`)}>
+                <BotRoutinesPanel key={bot.id} botId={bot.id} api={api} />
               </SettingsSection>
               <SettingsSection title={t(`${P}.filesTitle`)} description={t(`${P}.filesDescription`)}>
                 <div className="p-3"><BotFilesPanel key={bot.id} botId={bot.id} api={api} /></div>

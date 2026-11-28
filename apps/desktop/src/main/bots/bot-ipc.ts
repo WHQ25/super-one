@@ -30,6 +30,29 @@ export function registerBotIpc(ipc: Pick<IpcMain, 'handle'>): void {
   ipc.handle(BOT_CHANNELS.delete, (_event, botId: string) => service().delete(botId))
   ipc.handle(BOT_CHANNELS.setPaused, (_event, botId: string, paused: boolean) => service().setPaused(botId, paused === true))
   ipc.handle(BOT_CHANNELS.setReviewEnabled, (_event, botId: string, enabled: boolean) => service().setReviewEnabled(botId, enabled === true))
+  ipc.handle(BOT_CHANNELS.routines, async (_event, botId: string) => {
+    service()
+    const [{ listAutomationsForBot }, { formatScheduleSummary }] = await Promise.all([import('../db-automations'), import('../mcp/automation-tools')])
+    return listAutomationsForBot(botId).map((automation) => ({
+      id: automation.id,
+      name: automation.name,
+      scheduleSummary: formatScheduleSummary(automation.schedule),
+      runTarget: automation.runTarget ?? 'isolated',
+      enabled: automation.enabled,
+      ...(automation.lastRunStatus ? { lastRunStatus: automation.lastRunStatus } : {}),
+      ...(automation.lastRunAt ? { lastRunAt: automation.lastRunAt } : {}),
+      ...(automation.nextRunAt ? { nextRunAt: automation.nextRunAt } : {}),
+      ...(automation.failureCount ? { failureCount: automation.failureCount } : {}),
+    }))
+  })
+  ipc.handle(BOT_CHANNELS.setRoutineEnabled, async (_event, automationId: string, enabled: boolean) => {
+    service()
+    const [{ getAutomation, updateAutomation }, { notifyAutomationsListChanged }] = await Promise.all([import('../db-automations'), import('../automation-service')])
+    const automation = getAutomation(automationId)
+    if (!automation?.botId) throw new Error(`Not a bot routine: ${automationId}`)
+    updateAutomation(automationId, { enabled: enabled === true })
+    notifyAutomationsListChanged(automation.projectPath)
+  })
   ipc.handle(BOT_CHANNELS.files, (_event, botId: string) => {
     const bots = service()
     return botFilesView(bots.homePath(botId), bots.superoneHome())

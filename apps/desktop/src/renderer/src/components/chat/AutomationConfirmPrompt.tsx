@@ -435,6 +435,15 @@ function ItemCard({
           <span className="text-foreground">{item.scheduleSummary}</span>
         </FieldRow>
       ) : null}
+      {item.bot ? (
+        <FieldRow label={t('chat.permission.automationFieldBot')}>
+          <span className="text-foreground">
+            {item.bot.emoji ? `${item.bot.emoji} ` : ''}{item.bot.name}
+            {' · '}
+            {t(item.runTarget === 'home' ? 'chat.permission.automationRunTargetHome' : 'chat.permission.automationRunTargetIsolated')}
+          </span>
+        </FieldRow>
+      ) : null}
       {!hideAgent && item.agent ? (
         <FieldRow label={t('chat.permission.automationFieldAgent')}>
           <AgentViewChips agent={item.agent} />

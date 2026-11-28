@@ -1726,6 +1726,8 @@ const appAPI = {
     files: (botId) => ipcRenderer.invoke(BOT_CHANNELS.files, botId),
     readFile: (botId, file) => ipcRenderer.invoke(BOT_CHANNELS.readFile, botId, file),
     writeFile: (botId, file, text) => ipcRenderer.invoke(BOT_CHANNELS.writeFile, botId, file, text),
+    routines: (botId) => ipcRenderer.invoke(BOT_CHANNELS.routines, botId),
+    setRoutineEnabled: (automationId, enabled) => ipcRenderer.invoke(BOT_CHANNELS.setRoutineEnabled, automationId, enabled),
     onChanged: (listener) => {
       const handler = () => listener()
       ipcRenderer.on(BOT_CHANNELS.changed, handler)

@@ -30,7 +30,7 @@ export const BOT_REVIEW_TIMEOUT_MS = 15 * 60_000
 
 export type BotReviewReason = 'turns' | 'rotation' | 'run'
 
-type ReviewSessions = Pick<SessionManager, 'getSession' | 'createSession' | 'disposeSession' | 'resumeSession' | 'onAny'>
+export type ReviewSessions = Pick<SessionManager, 'getSession' | 'createSession' | 'disposeSession' | 'resumeSession' | 'onAny'>
 
 export interface BotReviewerDeps {
   sessions: ReviewSessions
@@ -111,11 +111,13 @@ function learnedText(notes: Array<{ path: string; change: BotNoteChange }>): str
 }
 
 function userTurns(messages: readonly ChatMessage[]): number {
-  return messages.filter((message) => message.role === 'user' && message.providerId !== 'system').length
+  // Routine and other host turns are not the user's.
+  return messages.filter((message) => message.role === 'user' && message.providerId !== 'system'
+    && (!message.metadata?.source || message.metadata.source === 'user')).length
 }
 
 /** Waits for the fork's turn to end: idle after it was busy, or an error. */
-function turnEnded(sessions: ReviewSessions, sessionId: string, timeoutMs: number): { done: Promise<'idle' | 'error' | 'timeout'>; cancel: () => void } {
+export function turnEnded(sessions: ReviewSessions, sessionId: string, timeoutMs: number): { done: Promise<'idle' | 'error' | 'timeout'>; cancel: () => void } {
   let stop = () => {}
   let timer: ReturnType<typeof setTimeout> | undefined
   const done = new Promise<'idle' | 'error' | 'timeout'>((resolve) => {

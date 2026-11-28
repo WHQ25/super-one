@@ -1,7 +1,11 @@
 import type { BotSummary } from '@superone/shared/bot'
 import type { BotFileRef, BotFilesView, BotManagementAPI, BotMemoryNoteView } from '@superone/shared/bot-management'
 
-export interface BotFilesFixture {
+export interface BotRoutinesFixture {
+  routines?: import('@superone/shared/bot-management').BotRoutineView[]
+}
+
+export interface BotFilesFixture extends BotRoutinesFixture {
   soul?: string
   user?: string
   /** Note path under memory/ → its text. */
@@ -11,6 +15,7 @@ export interface BotFilesFixture {
 /** An in-memory `window.app.bots` for stories and tests: no IPC, no files. */
 export function botApiFixture(initial: BotSummary[], files: BotFilesFixture = {}): BotManagementAPI {
   let bots = [...initial]
+  let routines = [...(files.routines ?? [])]
   const texts = new Map<string, string>([['soul', files.soul ?? ''], ['user', files.user ?? '']])
   for (const [path, note] of Object.entries(files.notes ?? {})) texts.set(`note:${path}`, note.text)
   const listeners = new Set<() => void>()
@@ -49,6 +54,8 @@ export function botApiFixture(initial: BotSummary[], files: BotFilesFixture = {}
     files: async (botId) => view(botId),
     readFile: async (_botId, file) => texts.get(key(file)) ?? '',
     writeFile: async (_botId, file, text) => { texts.set(key(file), text) },
+    routines: async () => routines,
+    setRoutineEnabled: async (id, enabled) => { routines = routines.map((routine) => routine.id === id ? { ...routine, enabled } : routine) },
     onChanged: (listener) => { listeners.add(listener); return () => { listeners.delete(listener) } },
   }
 }

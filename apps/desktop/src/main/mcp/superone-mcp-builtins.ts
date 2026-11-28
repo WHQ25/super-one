@@ -942,6 +942,8 @@ export function registerSuperoneTools(server: McpServer, deps: BuiltInSuperoneTo
         name: z.string().optional().describe('Display name. Required for create; optional for update.'),
         prompt: z.string().optional().describe('Prompt sent to the agent when the automation runs. Required for create; optional for update.'),
         enabled: z.boolean().optional().describe('Whether the scheduler will run this automation. Create defaults to true; use false to pause.'),
+        botId: z.string().optional().describe('Bots only: whose routine this is. Defaults to the calling bot; only the main bot may name another bot.'),
+        runTarget: z.enum(['isolated', 'home']).optional().describe('Bots only: isolated (default) runs in a fresh background session and leaves a result card in the Home Thread; home runs as a turn in the Home Thread (a heartbeat) and is skipped when the thread is busy. At most every 15 minutes.'),
         schedule: scheduleSchema.optional(),
         agentConfig: agentConfigSchema.optional(),
       },

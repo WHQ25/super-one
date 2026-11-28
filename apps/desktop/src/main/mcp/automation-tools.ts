@@ -14,6 +14,7 @@ import type {
   AutomationConfirmChange,
   AutomationConfirmItem,
   AutomationConfirmPayload,
+  AutomationRunTarget,
   AutomationSchedule,
   ClaudeRunConfig,
   CodexRunConfig,
@@ -29,6 +30,8 @@ import {
   updateAutomation,
 } from '../db-automations'
 import { notifyAutomationsListChanged } from '../automation-service'
+import { minimumIntervalMinutes } from '@superone/runtime/automations'
+import { getBotService } from '../bots/bot-service'
 import log from '../logger'
 import { HostConfirmRegistry } from '../session/host-confirm-registry'
 import type { BuiltInSuperoneToolDeps, SessionTitleSetter } from './superone-mcp-builtins'
@@ -259,6 +262,7 @@ function detailPayload(a: Automation) {
     lastRunStatus: a.lastRunStatus ?? null,
     lastRunSessionId: a.lastRunSessionId ?? null,
     nextRunAt: a.nextRunAt ?? null,
+    ...(a.botId ? { botId: a.botId, runTarget: a.runTarget ?? 'isolated' } : {}),
     createdAt: a.createdAt,
     updatedAt: a.updatedAt,
   }
@@ -338,6 +342,45 @@ export interface AutomationApplyArgs {
   enabled?: boolean
   schedule?: AutomationSchedule
   agentConfig?: AgentRunConfig
+  /** A bot's routine; defaults to the calling bot in a bot's session. */
+  botId?: string
+  runTarget?: AutomationRunTarget
+}
+
+/** Bot routines run at most every 15 minutes (docs/features/bots.md §Working unattended). */
+export const BOT_ROUTINE_MIN_INTERVAL_MINUTES = 15
+
+interface RoutineOwner {
+  botId: string
+  name: string
+  emoji?: string
+  homePath: string
+  runTarget: AutomationRunTarget
+}
+
+/**
+ * Whose routine this is. In a bot's session it is that bot's (the main bot may
+ * name another bot); elsewhere botId is refused. Null: an ordinary automation.
+ */
+function resolveRoutineOwner(args: AutomationApplyArgs, deps: BuiltInSuperoneToolDeps, existing?: Automation): RoutineOwner | null | { error: string } {
+  const runTarget = args.runTarget ?? existing?.runTarget ?? 'isolated'
+  if (args.runTarget !== undefined && args.runTarget !== 'isolated' && args.runTarget !== 'home') return { error: 'runTarget must be "isolated" or "home".' }
+  const bots = getBotService()
+  const caller = bots?.isEnabled() ? bots.sessionBot(deps.sessionId) : null
+  const botId = existing?.botId ?? args.botId?.trim() ?? (caller && !caller.review && caller.role !== 'work' ? caller.bot.id : undefined)
+  if (!botId) return args.runTarget !== undefined ? { error: 'runTarget is for a bot\'s routines.' } : null
+  if (!caller || caller.review || caller.role === 'work') return { error: 'A bot\'s routines are managed from that bot\'s own sessions.' }
+  if (botId !== caller.bot.id && !caller.bot.isMain) return { error: 'A bot manages only its own routines.' }
+  const bot = bots!.get(botId)
+  if (!bot) return { error: `Bot not found: ${botId}.` }
+  return { botId, name: bot.name, ...(bot.avatar?.emoji ? { emoji: bot.avatar.emoji } : {}), homePath: bot.homePath, runTarget }
+}
+
+function routineFloorError(schedule: AutomationSchedule): string | null {
+  const interval = minimumIntervalMinutes(schedule)
+  return interval !== null && interval < BOT_ROUTINE_MIN_INTERVAL_MINUTES
+    ? `A bot's routine runs at most every ${BOT_ROUTINE_MIN_INTERVAL_MINUTES} minutes; this schedule runs every ${Math.round(interval)}.`
+    : null
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -693,9 +736,11 @@ function toConfirmItem(
     prompt?: string
     /** When true, omit full prompt body (e.g. delete list rows). */
     omitPromptBody?: boolean
+    owner?: RoutineOwner | null
   },
 ): AutomationConfirmItem {
   return {
+    ...(partial.owner ? { bot: { id: partial.owner.botId, name: partial.owner.name, ...(partial.owner.emoji ? { emoji: partial.owner.emoji } : {}) }, runTarget: partial.owner.runTarget } : {}),
     id: partial.id,
     name: partial.name,
     scheduleSummary: formatScheduleSummary(partial.schedule),
@@ -749,11 +794,13 @@ function confirmCatchResult(err: unknown): ReturnType<typeof toolResult> {
 function buildCreateConfirmPayload(
   data: CreateAutomationRequest,
   enabled: boolean,
+  owner?: RoutineOwner | null,
 ): AutomationConfirmPayload {
   return {
     operation: 'create',
     items: [
       toConfirmItem({
+        owner,
         name: data.name,
         schedule: data.schedule,
         agentConfig: data.agentConfig,
@@ -813,6 +860,9 @@ function buildUpdateConfirmPayload(
     })
   }
   const agentConfig = nextAgentConfig ?? existing.agentConfig
+  if (patch.runTarget !== undefined) {
+    changes.push({ field: 'runTarget', from: existing.runTarget ?? 'isolated', to: patch.runTarget })
+  }
   return {
     operation: 'update',
     items: [
@@ -893,7 +943,14 @@ export async function automationApplyHandler(args: AutomationApplyArgs, deps: Bu
       agentConfig = withAgentDefaults(parsed)
     }
 
-    const data: CreateAutomationRequest = { name, prompt, agentConfig, schedule }
+    const owner = resolveRoutineOwner(args, deps)
+    if (owner && 'error' in owner) return toolResult({ status: 'error', message: owner.error }, true)
+    if (owner) {
+      const floor = routineFloorError(schedule)
+      if (floor) return toolResult({ status: 'error', message: floor }, true)
+    }
+    const data: CreateAutomationRequest = { name, prompt, agentConfig, schedule, ...(owner ? { botId: owner.botId, runTarget: owner.runTarget } : {}) }
+    const routineProjectPath = owner?.homePath ?? project.projectPath
     const wantEnabled = args.enabled !== false
     const host = requireConfirmSession(deps)
     if ('error' in host) return host.error
@@ -902,7 +959,7 @@ export async function automationApplyHandler(args: AutomationApplyArgs, deps: Bu
     try {
       outcome = await awaitAutomationConfirm(host.session, {
         toolName: 'mcp__superone__automation_apply',
-        payload: buildCreateConfirmPayload(data, wantEnabled),
+        payload: buildCreateConfirmPayload(data, wantEnabled, owner),
         input: { action: 'create', name, enabled: wantEnabled },
         riskLevel: 'medium',
         abortErrorMessage: 'Automation create cancelled',
@@ -921,7 +978,7 @@ export async function automationApplyHandler(args: AutomationApplyArgs, deps: Bu
     const finalEnabled = outcome.enabled !== undefined ? outcome.enabled : wantEnabled
 
     try {
-      const created = createAutomation(project.projectPath, data)
+      const created = createAutomation(routineProjectPath, data)
       // create always inserts enabled=1; honor enabled:false via update
       if (!finalEnabled) {
         const disabled = updateAutomation(created.id, { enabled: false })
@@ -935,14 +992,14 @@ export async function automationApplyHandler(args: AutomationApplyArgs, deps: Bu
             true,
           )
         }
-        notifyAutomationsListChanged(project.projectPath)
+        notifyAutomationsListChanged(routineProjectPath)
         return toolResult({
           status: 'ok',
           action: 'create',
           automation: detailPayload(disabled),
         })
       }
-      notifyAutomationsListChanged(project.projectPath)
+      notifyAutomationsListChanged(routineProjectPath)
       return toolResult({
         status: 'ok',
         action: 'create',
@@ -967,7 +1024,9 @@ export async function automationApplyHandler(args: AutomationApplyArgs, deps: Bu
     )
   }
   const existing = getAutomation(id)
-  if (!existing || !sameProject(existing, project.projectPath)) {
+  const existingOwner = existing?.botId ? resolveRoutineOwner(args, deps, existing) : null
+  if (existingOwner && 'error' in existingOwner) return toolResult({ status: 'error', message: existingOwner.error }, true)
+  if (!existing || (!existingOwner && !sameProject(existing, project.projectPath))) {
     return toolResult(
       {
         status: 'error',
@@ -995,7 +1054,15 @@ export async function automationApplyHandler(args: AutomationApplyArgs, deps: Bu
     if ('error' in schedule) {
       return toolResult({ status: 'error', message: schedule.error }, true)
     }
+    if (existingOwner) {
+      const floor = routineFloorError(schedule)
+      if (floor) return toolResult({ status: 'error', message: floor }, true)
+    }
     patch.schedule = schedule
+  }
+  if (args.runTarget !== undefined) {
+    if (!existingOwner) return toolResult({ status: 'error', message: 'runTarget is for a bot\'s routines.' }, true)
+    if (args.runTarget !== (existing.runTarget ?? 'isolated')) patch.runTarget = args.runTarget
   }
   let nextAgentConfig: AgentRunConfig | undefined
   if (args.agentConfig !== undefined) {
@@ -1014,7 +1081,7 @@ export async function automationApplyHandler(args: AutomationApplyArgs, deps: Bu
     return toolResult(
       {
         status: 'error',
-        message: 'update requires at least one of: name, prompt, enabled, schedule, agentConfig.',
+        message: 'update requires at least one of: name, prompt, enabled, schedule, agentConfig, runTarget.',
       },
       true,
     )
@@ -1054,7 +1121,7 @@ export async function automationApplyHandler(args: AutomationApplyArgs, deps: Bu
     if (!updated) {
       return toolResult({ status: 'error', message: `Automation not found: ${id}` }, true)
     }
-    notifyAutomationsListChanged(project.projectPath)
+    notifyAutomationsListChanged(existing.projectPath)
     return toolResult({
       status: 'ok',
       action: 'update',

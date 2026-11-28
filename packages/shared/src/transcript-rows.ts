@@ -5,6 +5,19 @@ import {
   parseTurnMetaMarker,
   type TurnMetaMarker,
 } from './transcript-markers'
+import { botFoldedMessageIds } from './bot'
+
+/** Per transcript array: the replies quiet bot heartbeats folded into their row. */
+const foldedCache = new WeakMap<readonly ChatMessage[], Set<string>>()
+
+function foldedReplies(all: readonly ChatMessage[]): Set<string> {
+  let folded = foldedCache.get(all)
+  if (!folded) {
+    folded = botFoldedMessageIds(all)
+    foldedCache.set(all, folded)
+  }
+  return folded
+}
 
 export type TranscriptRow =
   | { kind: 'turn'; message: ChatMessage }
@@ -34,5 +47,7 @@ export function transcriptRow(message: ChatMessage, all: readonly ChatMessage[])
       ? { kind: 'hidden', message }
       : { kind: 'turn-meta', message, meta }
   }
+  // A quiet heartbeat's reply is shown by its row, folded.
+  if (message.role === 'assistant' && foldedReplies(all).has(message.id)) return { kind: 'hidden', message }
   return { kind: 'turn', message }
 }

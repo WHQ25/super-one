@@ -1004,6 +1004,21 @@ export const zh: Messages = {
       },
       filesTitle: '文件',
       filesDescription: 'Bot 主目录中的纯 Markdown 文件，Bot 自己也会编辑。',
+      routines: {
+        title: '例行任务',
+        description: 'Bot 自己会做的事。它会在 Home Thread 中创建和修改这些任务。',
+        empty: '还没有例行任务。可以在 Bot 的 Home Thread 中让它创建。',
+        home: 'Home Thread',
+        isolated: '后台',
+        failures: '连续失败 {{count}} 次',
+        status: {
+          completed: '上次已完成',
+          error: '上次失败',
+          running: '运行中',
+          skipped: '上次已跳过',
+          idle: '尚未运行',
+        },
+      },
       learning: '自我学习',
       reviewLabel: '工作后复盘',
       reviewDescription: '每十轮对话后、开启新 Home Thread 前以及后台运行结束后，Bot 会复盘发生了什么，并把下次有用的内容记成笔记。',
@@ -3072,6 +3087,15 @@ export const zh: Messages = {
     },
     botNotice: {
       learned: '记下了学到的内容：',
+      result: {
+        completed: '已完成',
+        error: '失败',
+        open: '打开运行',
+      },
+      heartbeat: {
+        quiet: '没有需要汇报的',
+        ran: '在此对话中运行',
+      },
       changes: {
         added: '新增',
         updated: '更新',
@@ -3190,6 +3214,9 @@ export const zh: Messages = {
       automationEmpty: '未选择自动化。',
       automationFieldName: '名称',
       automationFieldSchedule: '计划时间',
+      automationFieldBot: 'Bot',
+      automationRunTargetHome: '在 Home Thread 中运行',
+      automationRunTargetIsolated: '在后台会话中运行',
       automationFieldAgent: '智能体',
       automationFieldEnabled: '启用',
       automationFieldPrompt: '提示词',
@@ -3795,12 +3822,15 @@ export const zh: Messages = {
         failedSection: '失败',
         enabled: '开',
         disabled: '关',
+        runTargetHome: 'Home Thread',
+        runTargetIsolated: '后台会话',
         fields: {
           name: '名称',
           schedule: '计划时间',
           status: '状态',
           prompt: '提示词',
           agent: 'Agent',
+          runTarget: '运行位置',
         },
       },
       agentProfile: {

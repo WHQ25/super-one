@@ -97,6 +97,8 @@ export interface SessionManagerPersistence {
    * definition reaches the next launch. Null for any other session.
    */
   resolveBotLaunch?: (input: { sessionId: string; projectPath: string; botId?: string }) => BotLaunch | null
+  /** Context the session's next turn carries once (a bot's pending run results). */
+  takeTurnContext?: (sessionId: string) => string | undefined
 }
 
 export interface BotLaunch {
@@ -356,6 +358,7 @@ export class SessionManagerImpl implements SessionManagerContract {
       // A bot's prompt waits for the user, however long (docs/features/bots.md).
       unattended: bot ? bot.unattended === true : opts.unattended,
       firstTurnPreamble: opts.firstTurnPreamble,
+      takeTurnContext: this.turnContextFor(sessionId, opts.ephemeral === true),
       pendingForkPreamble,
       onForkPreambleConsumed: !opts.ephemeral ? this.persistence.onForkPreambleConsumed : undefined,
       readMentionedSession: (targetId) => this.readLiveMentionedSession(targetId),
@@ -485,6 +488,7 @@ export class SessionManagerImpl implements SessionManagerContract {
       ...(bot?.additionalDirectories ? { additionalDirectories: bot.additionalDirectories } : {}),
       systemPromptAppend: composeSystemPromptAppend(bot?.systemPromptAppend, providerSystemPromptAppend(provider.config, data.systemPromptAppend)),
       pendingForkPreamble: data.pendingForkPreamble ?? null,
+      takeTurnContext: this.turnContextFor(sessionId, false),
       onForkPreambleConsumed: this.persistence.onForkPreambleConsumed,
       readMentionedSession: (targetId) => this.readLiveMentionedSession(targetId),
       homedir: homedir(),
@@ -512,6 +516,11 @@ export class SessionManagerImpl implements SessionManagerContract {
       this.activeByProject.set(data.projectPath, sessionId)
     }
     return session
+  }
+
+  private turnContextFor(sessionId: string, ephemeral: boolean): (() => string | undefined) | undefined {
+    const take = this.persistence.takeTurnContext
+    return take && !ephemeral ? () => take(sessionId) : undefined
   }
 
   private resolveBotLaunch(input: { sessionId: string; projectPath: string; botId?: string }): BotLaunch | null {

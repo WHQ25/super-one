@@ -117,6 +117,9 @@ import { SessionManagerImpl } from './session/session-manager'
 import { configureBotService, getBotService } from './bots/bot-service'
 import { buildBotLaunch } from './bots/bot-launch'
 import { BotReviewer } from './bots/bot-review'
+import { BotRoutineRunner } from './bots/bot-routines'
+import { takeDigestContext } from './bots/bot-results'
+import { AwakeClock } from './awake-clock'
 import { getBotRow } from './db-bots'
 import { botsRoot } from '@superone/runtime/fs/bot-home'
 import { buildBotMemoryIndex } from '@superone/runtime/fs/bot-memory'
@@ -525,6 +528,10 @@ function isUnderBotsRoot(path: string | undefined): boolean {
 const sessionManager = new SessionManagerImpl({
   resolveProviderConfig: resolveBaseProviderConfig,
   getProjectExtraDirs,
+  takeTurnContext: (sessionId) => {
+    const owner = getBotService()?.sessionBot(sessionId)
+    return owner && !owner.review && owner.role === 'home' ? takeDigestContext(owner.bot.id) : undefined
+  },
   resolveBotLaunch: ({ sessionId, projectPath, botId }) => {
     const bots = getBotService()
     if (!bots || (!botId && !isUnderBotsRoot(projectPath))) return null
@@ -1640,6 +1647,9 @@ function createWindow(): void {
   registerMcpAppsProviderIpc(id => sessionManager.getSession(id), id => sessionManager.resumeSession(id, { passive: true }))
   automationService.setMainWindow(mainWindow)
   automationService.setAgentService(agentService)
+  const awakeClock = new AwakeClock()
+  awakeClock.start()
+  automationService.setBotRoutines(new BotRoutineRunner({ sessions: sessionManager, bots: getBotService()!, reviewer: botReviewer }), awakeClock)
   automationService.start()
   scheduledSendService.start()
   setBashOutputWindow(mainWindow)

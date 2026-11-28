@@ -39,6 +39,15 @@ vi.mock('../automation-service', () => ({
   notifyAutomationsListChanged: vi.fn(),
 }))
 
+const { botSessions } = vi.hoisted(() => ({ botSessions: new Map<string, { bot: { id: string; isMain: boolean }; role: string }>() }))
+vi.mock('../bots/bot-service', () => ({
+  getBotService: () => ({
+    isEnabled: () => true,
+    sessionBot: (sessionId: string) => botSessions.get(sessionId) ?? null,
+    get: (id: string) => (id === 'bot-1' || id === 'bot-2' ? { id, name: id === 'bot-1' ? 'CI' : 'Docs', avatar: { emoji: '🛠️' }, homePath: `/bots/${id}` } : null),
+  }),
+}))
+
 import {
   _resetAutomationConfirmsForTests,
   automationApplyHandler,
@@ -599,5 +608,38 @@ describe('automationDeleteHandler', () => {
     expect(isError).toBe(false)
     expect(parsed?.status).toBe('rejected')
     expect(deleteAutomationMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('bot routines through automation_apply', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    _resetAutomationConfirmsForTests()
+    botSessions.clear()
+  })
+
+  it('makes a routine of the calling bot in its home, with the run target on the card', async () => {
+    botSessions.set('sess-1', { bot: { id: 'bot-1', isMain: false }, role: 'home' })
+    createAutomationMock.mockReturnValue(makeAutomation({ id: 'r1', botId: 'bot-1', runTarget: 'home', projectPath: '/bots/bot-1' }))
+    const emitHostEvent = vi.fn()
+    const result = await applyWithConfirm({
+      action: 'create', name: 'Heartbeat', prompt: 'Check the checklist', runTarget: 'home',
+      schedule: { type: 'recurring', cron: '0 * * * *', summary: 'Hourly' },
+    }, 'accept', makeDeps({ projectPath: '/bots/bot-1', emitHostEvent }))
+    expect(result.isError).toBe(false)
+    expect(createAutomationMock).toHaveBeenCalledWith('/bots/bot-1', expect.objectContaining({ botId: 'bot-1', runTarget: 'home' }))
+    const request = (emitHostEvent.mock.calls[0]![0] as { request: { automationConfirm: { items: Array<{ bot?: unknown; runTarget?: string }> } } }).request
+    expect(request.automationConfirm.items[0]).toMatchObject({ bot: { id: 'bot-1', name: 'CI' }, runTarget: 'home' })
+  })
+
+  it('refuses a routine more often than every 15 minutes, another bot\'s routine, and runTarget outside bots', async () => {
+    botSessions.set('sess-1', { bot: { id: 'bot-1', isMain: false }, role: 'home' })
+    const often = parseResult(await automationApplyHandler({ action: 'create', name: 'x', prompt: 'p', schedule: { type: 'recurring', cron: '*/5 * * * *', summary: 'Every 5 minutes' } }, makeDeps()))
+    expect(often.parsed?.message).toMatch(/at most every 15 minutes/)
+    const other = parseResult(await automationApplyHandler({ action: 'create', name: 'x', prompt: 'p', botId: 'bot-2', schedule: { type: 'recurring', cron: '0 * * * *', summary: 'Hourly' } }, makeDeps()))
+    expect(other.parsed?.message).toMatch(/only its own routines/)
+    botSessions.clear()
+    const plain = parseResult(await automationApplyHandler({ action: 'create', name: 'x', prompt: 'p', runTarget: 'home', schedule: { type: 'recurring', cron: '0 * * * *', summary: 'Hourly' } }, makeDeps()))
+    expect(plain.parsed?.message).toMatch(/for a bot/)
   })
 })

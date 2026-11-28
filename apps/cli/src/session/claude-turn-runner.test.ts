@@ -379,6 +379,47 @@ describe('createNodeClaudeTurnRunner', () => {
     rmSync(dir, { recursive: true, force: true })
   })
 
+  it('routes a self-woken turn question to the ambient host and withdraws it on dispose', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cbr-claude-ambient-question-'))
+    const bin = join(dir, 'claude')
+    writeFileSync(bin, '#!/bin/sh\n')
+    chmodSync(bin, 0o755)
+    let ask: Promise<unknown> | undefined
+    const queryFn: ClaudeQueryFn = ({ prompt, options }) => (async function* () {
+      for await (const _user of prompt as AsyncIterable<SDKUserMessage>) {
+        yield* success('s', 'started') as SDKMessage[]
+        yield { type: 'stream_event', session_id: 's', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: 'woke up' } } } as SDKMessage
+        ask = options!.canUseTool!('AskUserQuestion', { questions: [] },
+          { signal: new AbortController().signal, toolUseID: 'q-ambient' } as Parameters<NonNullable<Options['canUseTool']>>[2])
+        await ask.catch(() => undefined)
+      }
+    })() as ReturnType<ClaudeQueryFn>
+    const runner = createNodeClaudeTurnRunner({ binaryPath: bin, resolveProjectPath: () => dir, queryFn, allowSimulatedFallback: false })
+    let questionSignal: AbortSignal | undefined
+    // Runtime-shaped waiter: no deadline, settled by its signal.
+    const onQuestion = vi.fn((_interaction: unknown, signal: AbortSignal) => {
+      questionSignal = signal
+      return new Promise<unknown>((resolve) => signal.addEventListener('abort', () => resolve({}), { once: true }))
+    })
+    const reject = () => Promise.reject(new Error('unused'))
+    await runner({
+      session: session(), text: 'Start work', onDelta: () => {}, signal: new AbortController().signal,
+      onQuestion: () => Promise.reject(new Error('settled turn must not answer')),
+      ambientInteractions: { onQuestion, onPermission: reject, onPlan: reject, onElicitation: reject },
+    })
+    await vi.waitFor(() => expect(onQuestion).toHaveBeenCalledTimes(1))
+    expect(onQuestion).toHaveBeenCalledWith(expect.objectContaining({ kind: 'question', toolUseId: 'q-ambient' }), expect.any(AbortSignal))
+    let settled = 0
+    void ask!.then(() => { settled++ }, () => { settled++ })
+    expect(questionSignal?.aborted).toBe(false)
+
+    await runner.disposeSession?.('s1')
+    expect(questionSignal?.aborted).toBe(true)
+    await vi.waitFor(() => expect(settled).toBe(1))
+    await expect(ask).resolves.toMatchObject({ behavior: 'allow' })
+    rmSync(dir, { recursive: true, force: true })
+  })
+
   it('parks an MCP URL elicitation on the runtime and answers with its decision', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'cbr-claude-elicit-'))
     const bin = join(dir, 'claude')

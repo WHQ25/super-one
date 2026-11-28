@@ -68,12 +68,19 @@ export interface ClaudeLiveTurnInput {
   signal?: AbortSignal
 }
 
+export type ClaudeInteractionHandlers = Pick<ClaudeLiveTurnInput, 'onPermission' | 'onQuestion' | 'onPlan' | 'onElicitation'>
+
 export interface ClaudeLiveSessionOptions {
   cwd: string
   /** Native identity learned from the SDK, before output or a turn result. */
   onSessionId?: (sessionId: string) => void
   /** Receives SDK turns started by background notifications between user turns. */
   onAmbientEvent?: (event: AgentEvent) => void
+  /**
+   * Answers prompts raised while no user turn is active (a self-woken turn,
+   * a background subagent). Read per request; absent keeps them fail-closed.
+   */
+  ambientInteractions?: () => ClaudeInteractionHandlers | undefined
   binaryPath?: string | null
   /** Initial resume id (prior claude-session). */
   sessionId?: string | null
@@ -374,11 +381,6 @@ export class ClaudeLiveSession {
   private disposal: Promise<void> | null = null
   private readonly iterationDone: Promise<void>
   private readonly processAbort = new AbortController()
-  /** Latest permission handler from the active turn (desktop swaps per send). */
-  private permissionHandler: ClaudePermissionHandler | undefined
-  private questionHandler: ClaudeQuestionHandler | undefined
-  private planHandler: ClaudePlanHandler | undefined
-  private elicitationHandler: ClaudeElicitationHandler | undefined
   private readonly timing = { pausedMs: 0 }
   /**
    * The live SDK query, for control requests outside a turn (MCP Apps
@@ -400,31 +402,31 @@ export class ClaudeLiveSession {
       if (this.steerTags.has(tag)) this.splitAssistantForSteer(tag)
     }
     this.sdkSessionId = opts.sessionId ?? null
-    // Permission is re-bound per turn; start with deny-closed until first send.
+    // Handlers are resolved per request: the active turn's, else the ambient host's.
     const options = buildLiveOptions(
       opts,
       (req) => {
-        if (!this.permissionHandler) {
-          return Promise.resolve('deny' as const)
-        }
-        return this.permissionHandler(req)
+        const handler = this.interactionHandlers()?.onPermission
+        return handler ? handler(req) : Promise.resolve('deny' as const)
       },
       (req) => {
-        if (!this.questionHandler) return Promise.reject(new Error('question handler unavailable'))
-        return this.questionHandler(req)
+        const handler = this.interactionHandlers()?.onQuestion
+        return handler ? handler(req) : Promise.reject(new Error('question handler unavailable'))
       },
       (req) => {
-        if (!this.planHandler) return Promise.reject(new Error('plan handler unavailable'))
-        return this.planHandler(req)
+        const handler = this.interactionHandlers()?.onPlan
+        return handler ? handler(req) : Promise.reject(new Error('plan handler unavailable'))
       },
-      // A request outside a turn (a backgrounded MCP call) has nobody to answer it.
-      (req, signal) => this.elicitationHandler ? this.elicitationHandler(req, signal) : Promise.resolve({ action: 'decline' }),
+      (req, signal) => {
+        const handler = this.interactionHandlers()?.onElicitation
+        return handler ? handler(req, signal) : Promise.resolve({ action: 'decline' })
+      },
       this.processAbort.signal,
       this.timing,
       {
         isClosing: () => this.closed,
-        emitAgentEvent: (e) => this.active?.input.onAgentEvent?.(e),
-        getMessageId: () => this.active?.messageId,
+        emitAgentEvent: (e) => (this.active ? this.active.input.onAgentEvent : this.opts.onAmbientEvent)?.(e),
+        getMessageId: () => this.active ? this.active.messageId : this.ambient?.messageId,
       },
       (crons) => this.sessionSchedules.report(crons),
     )
@@ -447,6 +449,11 @@ export class ClaudeLiveSession {
     }
     const queryFn = opts.queryFn ?? sdkQuery
     return new ClaudeLiveSession(opts, queryFn)
+  }
+
+  private interactionHandlers(): ClaudeInteractionHandlers | undefined {
+    if (this.closed) return undefined
+    return this.active ? this.active.input : this.opts.ambientInteractions?.()
   }
 
   get sessionId(): string | null {
@@ -609,10 +616,6 @@ export class ClaudeLiveSession {
       this.active = null
     }
     this.ambient = null
-    this.permissionHandler = undefined
-    this.questionHandler = undefined
-    this.planHandler = undefined
-    this.elicitationHandler = undefined
     this.backgroundTaskIds.clear()
     this.sessionSchedules.clear(true)
     try {
@@ -625,10 +628,6 @@ export class ClaudeLiveSession {
   private startTurn(item: PendingTurn): void {
     if (!item.submitted) item.input.beforeInput?.()
     const messageId = item.input.messageId || `assistant-${item.tag}`
-    this.permissionHandler = item.input.onPermission
-    this.questionHandler = item.input.onQuestion
-    this.planHandler = item.input.onPlan
-    this.elicitationHandler = item.input.onElicitation
     this.active = {
       tag: item.tag,
       userUuid: item.msg.uuid ?? item.tag,
@@ -663,10 +662,6 @@ export class ClaudeLiveSession {
     const cur = this.active
     if (!cur) return
     this.active = null
-    this.permissionHandler = undefined
-    this.questionHandler = undefined
-    this.planHandler = undefined
-    this.elicitationHandler = undefined
     if (!ok) {
       cur.reject(new Error(cur.resultError || 'Claude turn failed'))
     } else {
@@ -825,10 +820,6 @@ export class ClaudeLiveSession {
           }
           if (msg.type === 'result') {
             this.active = null
-            this.permissionHandler = undefined
-            this.questionHandler = undefined
-            this.planHandler = undefined
-            this.elicitationHandler = undefined
             this.flushPending()
           }
           continue

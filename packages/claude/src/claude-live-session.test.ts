@@ -569,6 +569,46 @@ describe('ClaudeLiveSession', () => {
     await live.dispose()
     rmSync(dir, { recursive: true, force: true })
   })
+  it('answers a question raised by a self-woken turn through the ambient host', async () => {
+    let canUseTool: Options['canUseTool']
+    let askResult: unknown
+    const queryFn: ClaudeQueryFn = ({ prompt, options }) => (async function* () {
+      canUseTool = options?.canUseTool
+      for await (const _user of prompt as AsyncIterable<SDKUserMessage>) {
+        yield* successTurn('s', 'started') as SDKMessage[]
+        // A background task notification wakes the agent with no user turn active.
+        yield { type: 'stream_event', session_id: 's', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: 'which one?' } } } as SDKMessage
+        askResult = await canUseTool!('AskUserQuestion', { questions: [{ question: 'Pick', header: 'Pick', options: [{ label: 'A' }, { label: 'B' }], multiSelect: false }] },
+          { signal: new AbortController().signal, toolUseID: 'q-ambient' } as Parameters<NonNullable<Options['canUseTool']>>[2])
+        yield { type: 'result', subtype: 'success', is_error: false, session_id: 's', result: 'done' } as SDKMessage
+      }
+    })() as ReturnType<ClaudeQueryFn>
+    const ambientEvents: AgentEvent[] = []
+    const asked: unknown[] = []
+    const live = ClaudeLiveSession.open({
+      cwd: tmpdir(),
+      queryFn,
+      onAmbientEvent: (event) => ambientEvents.push(event),
+      ambientInteractions: () => ({
+        onQuestion: async (request) => { asked.push(request); return { answers: { Pick: 'B' } } },
+      }),
+    })
+    await live.sendTurn({ content: 'start', onQuestion: () => Promise.reject(new Error('settled turn must not answer')) })
+    await vi.waitFor(() => expect(askResult).toBeDefined())
+
+    expect(asked).toEqual([expect.objectContaining({ kind: 'question', toolUseId: 'q-ambient' })])
+    expect(askResult).toMatchObject({ behavior: 'allow', updatedInput: { answers: { Pick: 'B' } } })
+    const start = ambientEvents.find((event) => event.type === 'message_start')
+    expect(start).toBeDefined()
+    // The answered card lands on the ambient bubble, not on the settled user turn.
+    expect(ambientEvents).toContainEqual(expect.objectContaining({
+      type: 'content_delta',
+      messageId: start?.type === 'message_start' ? start.message.id : '',
+      delta: expect.objectContaining({ type: 'tool_use', toolUseId: 'q-ambient' }),
+    }))
+    await live.dispose()
+  })
+
   it('answers MCP elicitations through the active turn and declines them between turns', async () => {
     let options: Options | undefined
     const answers: unknown[] = []

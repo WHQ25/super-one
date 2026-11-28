@@ -12,6 +12,7 @@ export { MessageBridge } from './message-bridge'
 export {
   ClaudeLiveSession,
   openClaudeLiveSessionForTests,
+  type ClaudeInteractionHandlers,
   type ClaudeLiveSessionOptions,
   type ClaudeLiveTurnInput,
 } from './claude-live-session'

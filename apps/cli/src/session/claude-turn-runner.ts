@@ -29,6 +29,7 @@ import {
   ClaudeLiveSession,
   applyRootPermissionGuard,
   resolveSdkClaudeBinary,
+  type ClaudeInteractionHandlers,
   type ClaudeQueryFn,
 } from '@superone/claude'
 import { ClaudeMcpAppsCatalog, ClaudeToolApps, createClaudeMcpAppsProvider } from '@superone/claude/mcp-apps'
@@ -39,7 +40,7 @@ import { McpAppsError } from '@superone/shared/mcp-apps'
 import { MOD_UI_MUTATING_OPS, MOD_UI_UNAVAILABLE } from '@superone/shared/mod-ui'
 import { sdkSlashCommands } from '@superone/shared/slash-commands'
 import { ModSurface, type ModSurfaceQuery } from '@superone/claude/mod-surface'
-import { createSimulatedCodexRunner, type NodeSessionRecord, type TurnRunner } from '@superone/runtime/session'
+import { createSimulatedCodexRunner, type AmbientInteractionHost, type NodeSessionRecord, type TurnRunner } from '@superone/runtime/session'
 import type { HarnessCatalogReader } from '@superone/runtime/harness'
 import type { ProviderStore } from '../provider/provider-store'
 import { buildHarnessEnvWithProxy, resolveHarnessService } from '../provider/resolve-service'
@@ -96,6 +97,40 @@ export interface NodeClaudeRunnerOptions {
   homeDir?: string
   /** Effective uid of this node process (tests). Defaults to `process.getuid`. */
   getuid?: () => number | undefined
+}
+
+/** Turn and ambient waiters share one shape; turn waiters ignore `signal` (they use the turn abort). */
+type NodeInteractionHost = { [K in keyof AmbientInteractionHost]?: AmbientInteractionHost[K] }
+
+/** Map SuperOne interaction waiters onto the Claude SDK bridge. */
+function claudeInteractionHandlers(host: NodeInteractionHost, signal: AbortSignal): ClaudeInteractionHandlers {
+  const { onPermission, onQuestion, onPlan, onElicitation } = host
+  const interaction = (kind: 'permission' | 'question' | 'plan', req: { interactionId: string; toolName?: string; toolUseId?: string; input?: Record<string, unknown> }) => ({
+    interactionId: req.interactionId,
+    kind,
+    toolName: req.toolName,
+    toolUseId: req.toolUseId,
+    input: req.input,
+    createdAt: Date.now(),
+  })
+  return {
+    onPermission: onPermission && (req => onPermission(interaction('permission', req), signal)),
+    onQuestion: onQuestion && (req => onQuestion(interaction('question', req), signal)),
+    onPlan: onPlan && (req => onPlan(interaction('plan', req), signal)),
+    onElicitation: onElicitation && (async (request, elicitSignal) => {
+      const permission = claudeElicitationRequest(`claude-elicitation-${randomUUID()}`, request)
+      if (!permission) return { action: 'decline' }
+      const decision = await onElicitation(
+        { ...permission, interactionId: permission.requestId, kind: 'permission', createdAt: Date.now() },
+        AbortSignal.any([signal, elicitSignal]),
+      )
+      return {
+        action: decision.action,
+        ...(decision.content ? { content: decision.content as NonNullable<ElicitationResult['content']> } : {}),
+        ...(decision._meta ? { _meta: decision._meta } : {}),
+      }
+    }),
+  }
 }
 
 export function resolveClaudeBinaryPath(opts: {
@@ -215,6 +250,10 @@ export function createNodeClaudeTurnRunner(opts: NodeClaudeRunnerOptions): TurnR
     refreshMcpAppsCatalog: (force?: boolean) => Promise<void>
     /** Latest turn's sink; a process opened for an MCP App action has none yet. */
     onAmbientEvent?: (event: AgentEvent) => void
+    /** Latest turn's waiters for prompts raised between user turns. */
+    ambientInteractions?: ClaudeInteractionHandlers
+    /** Withdraws ambient prompts when this process is torn down. */
+    ambientAbort: AbortController
     onProviderResume?: (resume: string) => void
     /** The process's mod surface (Claude Code mods drawn by remote views). */
     modSurface: ModSurface | null
@@ -234,6 +273,7 @@ export function createNodeClaudeTurnRunner(opts: NodeClaudeRunnerOptions): TurnR
     // While the entry is still live, so views hear `mod_ui_state: false`.
     entry.modSurface?.dispose()
     lives.delete(sessionKey)
+    entry.ambientAbort.abort()
     const disposal = (async () => {
       await entry.live.dispose().catch(() => undefined)
       await entry.hostActionDispose?.().catch(() => undefined)
@@ -394,6 +434,7 @@ export function createNodeClaudeTurnRunner(opts: NodeClaudeRunnerOptions): TurnR
         followReportedMode(current, event, current.onAmbientEvent)
         current.onAmbientEvent?.(event)
       },
+      ambientInteractions: () => eventEntry?.ambientInteractions,
       binaryPath: p.binary,
       sessionId: parseClaudeSessionResume(p.session.providerResume),
       model: trimmedOrUndefined(p.model),
@@ -428,6 +469,7 @@ export function createNodeClaudeTurnRunner(opts: NodeClaudeRunnerOptions): TurnR
       refreshMcpAppsCatalog: refreshCatalog,
       modSurface: null,
       modBacklog: [],
+      ambientAbort: new AbortController(),
       busyCount: 0,
       lastActivityAt: Date.now(),
     }
@@ -576,6 +618,7 @@ export function createNodeClaudeTurnRunner(opts: NodeClaudeRunnerOptions): TurnR
     if (entry.live.sessionId) input.onProviderResume?.(formatClaudeSessionResume(entry.live.sessionId)!)
     const cwd = entry.cwd
     entry.onAmbientEvent = input.onAmbientEvent
+    entry.ambientInteractions = input.ambientInteractions && claudeInteractionHandlers(input.ambientInteractions, entry.ambientAbort.signal)
     if (input.onAmbientEvent) for (const event of entry.modBacklog.splice(0)) input.onAmbientEvent(event)
 
     const prepared = prepareTurnPrompt(input.text, cwd, input.images)
@@ -607,56 +650,7 @@ export function createNodeClaudeTurnRunner(opts: NodeClaudeRunnerOptions): TurnR
               input.onAgentEvent!(event)
             }
           : undefined,
-        onPermission: input.onPermission
-          ? async (req) => {
-              const decision = await input.onPermission!({
-                interactionId: req.interactionId,
-                kind: 'permission',
-                toolName: req.toolName,
-                toolUseId: req.toolUseId,
-                input: req.input,
-                createdAt: Date.now(),
-              })
-              return decision
-            }
-          : undefined,
-        onQuestion: input.onQuestion
-          ? async (req) =>
-              input.onQuestion!({
-                interactionId: req.interactionId,
-                kind: 'question',
-                toolName: req.toolName,
-                toolUseId: req.toolUseId,
-                input: req.input,
-                createdAt: Date.now(),
-              })
-          : undefined,
-        onPlan: input.onPlan
-          ? async (req) =>
-              input.onPlan!({
-                interactionId: req.interactionId,
-                kind: 'plan',
-                toolName: req.toolName,
-                toolUseId: req.toolUseId,
-                input: req.input,
-                createdAt: Date.now(),
-              })
-          : undefined,
-        onElicitation: input.onElicitation
-          ? async (request, signal) => {
-              const permission = claudeElicitationRequest(`claude-elicitation-${randomUUID()}`, request)
-              if (!permission) return { action: 'decline' }
-              const decision = await input.onElicitation!(
-                { ...permission, interactionId: permission.requestId, kind: 'permission', createdAt: Date.now() },
-                AbortSignal.any([input.signal, signal]),
-              )
-              return {
-                action: decision.action,
-                ...(decision.content ? { content: decision.content as NonNullable<ElicitationResult['content']> } : {}),
-                ...(decision._meta ? { _meta: decision._meta } : {}),
-              }
-            }
-          : undefined,
+        ...claudeInteractionHandlers(input, input.signal),
         signal: input.signal,
       })
 

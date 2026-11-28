@@ -74,9 +74,16 @@ no harness announces an automatic compaction ahead of time) and copying a
 bot's site or app note into the machine store are built; more `notify_user`
 channels are not.
 
+Of phase 11, the first prerequisite is built: every CLI turn runner now
+receives the session's `systemPromptAppend` (Claude, Codex, ACP, OpenCode,
+Cursor). `notify_user` as a node host action and the sandbox itself are not.
+
 Still open: S1–S3 and S5 (S2 needs macOS and S5 needs `sbx`, neither available on
 the machine this was built on; the awake clock ships the S2 check unverified),
-the phone push channel of phase 10, phases 11 and 13, and the channels of phase 14. When those land, fold what stays true into `bots.md` and
+the phone push channel of phase 10, the rest of phase 11, phase 13, and the channels of phase 14. S1 and S3 need
+signed-in harnesses running for days; phase 10's push needs a native push
+module and APNs/FCM credentials; phase 13 needs a paired node; phase 14's
+channels need an IM, SMS or call provider chosen and its credentials. When those land, fold what stays true into `bots.md` and
 delete this plan and the proposal.
 
 ## Phase 0 — Spikes

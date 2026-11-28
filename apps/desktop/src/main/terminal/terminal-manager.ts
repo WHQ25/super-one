@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs'
 import type { TerminalEvent, TerminalListItem } from '@superone/shared/agent-types'
+import { terminalMatchesProject } from '@superone/runtime/terminal/agent-terminal'
 import type { PtySpawner } from './pty'
 import { TerminalLease, type TerminalLeaseAuthority } from './terminal-lease'
 import { TerminalSession } from './terminal-session'
@@ -13,11 +14,7 @@ export interface TerminalManagerOptions {
   leaseAuthority?: TerminalLeaseAuthority
 }
 
-export function terminalMatchesProject(cwd: string, projectPath: string, sessionCwd?: string): boolean {
-  if (cwd === projectPath || (sessionCwd !== undefined && cwd === sessionCwd)) return true
-  const root = projectPath.endsWith('/') ? projectPath : `${projectPath}/`
-  return cwd.startsWith(root)
-}
+export { terminalMatchesProject }
 
 export interface CreateTerminalOptions {
   cwd: string

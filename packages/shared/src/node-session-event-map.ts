@@ -610,6 +610,7 @@ export function createNodeSessionEventMapper(ctx: NodeSessionEventMapContext): N
           ...(asString(payload.decisionReason) ? { decisionReason: asString(payload.decisionReason)! } : {}),
           ...(asString(payload.blockedPath) ? { blockedPath: asString(payload.blockedPath)! } : {}),
           ...(payload.requiresHumanApproval === true ? { requiresHumanApproval: true } : {}),
+          ...(payload.defaultToNo === true ? { defaultToNo: true } : {}),
           allowAlwaysAllow:
             payload.requiresHumanApproval === true ? false :
             requestKind === 'session_agents_confirm' || requestKind === 'session_cleanup_confirm'

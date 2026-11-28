@@ -1,8 +1,10 @@
 # Terminal agent tools (`terminal_*`)
 
-SuperOne exposes interactive local PTY tabs through four host tools. Remote-node
-agent sessions receive an explicit unsupported result. The remote node's raw
-terminal RPC is a separate surface and does not imply agent-tool support.
+SuperOne exposes interactive PTY tabs through four host tools. The tabs live on
+the machine that runs the session: a desktop session drives the desktop's PTYs,
+a session on a remote node drives that node's PTYs through the same handlers.
+The node's raw `terminal.*` RPC is the transport its clients use to show and
+type into those tabs; it is not the agent-tool surface.
 
 ## 1. Product layering
 
@@ -18,24 +20,37 @@ when their work ends; keep a server the user asked to leave running.
 ## 2. Contract ownership
 
 `packages/shared/src/environment/host-action-terminal-descriptors.ts` owns the
-schemas. Desktop registrations derive from them, and descriptions live in
-`packages/shared/src/superone-tool-descriptions.ts`. Chat names are
+schemas. Desktop and node registrations derive from them, and descriptions live
+in `packages/shared/src/superone-tool-descriptions.ts`. Chat names are
 `mcp__superone__terminal_<verb>`.
 
 ## 3. Runtime components
 
-| Responsibility | Desktop source |
-|---|---|
-| PTY and rendered screen | `main/terminal/pty.ts`, `terminal-session.ts` |
-| Per-command control | `main/terminal/terminal-control.ts` |
-| Conditions and keys | `main/terminal/terminal-wait.ts`, `terminal-keys.ts` |
-| Tool handlers | `main/mcp/terminal-tools.ts` |
-| Permission gate | `main/mcp/terminal-command-gate.ts`, `terminal-tabs-harness-gate.ts` |
-| Confirmation and session rules | `main/mcp/terminal-command-confirm.ts`, `terminal-session-rules.ts` |
-| Project rules | `main/db-terminal-command-rules.ts`; shared `terminal-command-rules.ts` |
+The host-neutral core is `packages/runtime/src/terminal/`
+(`@superone/runtime/terminal`); each host supplies its PTYs, rule store and
+permission prompt.
 
-`TerminalManager` owns the tabs; `terminal_created`, `terminal_exited` and
-`terminal_control_changed` synchronize the visible UI.
+| Responsibility | Shared core | Desktop binding (`apps/desktop/src/main`) | Node binding (`apps/cli/src`) |
+|---|---|---|---|
+| Rendered screen | `terminal-screen.ts` | `terminal/terminal-session.ts`, `pty.ts` | `terminal/manager.ts` |
+| Tab as the tools see it | `agent-terminal.ts` (`AgentTerminal`, `TerminalToolHost`) | `TerminalSession`, `TerminalManager` | `NodeTerminalManager.toolHost()` |
+| Per-command control | `terminal-control.ts` | — | — |
+| Conditions and keys | `terminal-wait.ts`, `terminal-keys.ts` | — | — |
+| Tool handlers | `tools.ts` | `mcp/terminal-tools.ts` | `terminal/agent-tools.ts`, `session/host-action-mcp-core.ts` |
+| Permission gate and prompt payload | `command-gate.ts` | `mcp/terminal-command-gate.ts`, `terminal-tabs-harness-gate.ts`, `terminal-command-confirm.ts` | `SessionRuntime.requestTerminalCommandConfirm`, `terminalTabsGate` |
+| Session rules | `session-rules.ts` | — | — |
+| Project rules | shared `terminal-command-rules.ts` | `db-terminal-command-rules.ts` | `terminal_command_rules` table, `terminal/agent-tools.ts` |
+
+The host's terminal manager owns the tabs; `terminal_created`, `terminal_exited`
+and `terminal_control_changed` synchronize the visible UI.
+
+On a node the four tools are node-local (`NODE_LOCAL_SUPERONE_TOOL_NAMES`): the
+node's MCP server runs them in-process and they never become Host Actions on the
+controlling desktop. A controller shows the tab through the node's terminal
+topics; `TerminalListItem.agentSessionId` docks it in the owning session's
+activity panel and `agentControl` marks the controlling command. A desktop that
+receives a `terminal_*` Host Action from a node released before this answers
+`failed_precondition` and asks for the node to be upgraded.
 
 ## 4. Tool surface
 
@@ -75,8 +90,19 @@ terminal. Choices are once, matching commands for this session, or matching
 commands in this project. Rules are JavaScript regexes matched against the whole
 normalized command. A supplied rule must be valid and match; otherwise the gate
 derives one, keeping compound/quoted/delegated commands narrow. Session rules
-are in memory; project rules live in SuperOne's database, across harnesses.
-They are editable in terminal settings and never written to Claude settings.
+are in memory; project rules live in the database of the host that runs the
+session, across harnesses, and are never written to Claude settings. Desktop
+project rules are editable in terminal settings; a node's project rules are keyed
+by the project path on that node and have no settings page yet.
+
+On a node the prompt is a `terminal_command_confirm` permission on the session's
+own permission path (`SessionRuntime`): it is queued, durable and settled once
+like any other permission, and interrupt or close withdraws it. A harness
+request for `terminal_tabs` that carries the call's arguments is answered by the
+gate before the name-level "always allow"; without arguments (a harness that
+passes only the permission key) the generic prompt answers. The node's
+`acceptEdits`, `dontAsk` and `bypassPermissions` modes skip the prompt, as they
+do for every other tool there.
 
 Control lasts while the approved command is running. When it exits, act is
 rejected with `command_exited`; another command requires another `run`. A user
@@ -118,10 +144,13 @@ by the mobile event projection so their structured screen data remains usable.
 ## 8. Verification and limitations
 
 Colocated tests cover descriptor/admission consistency, command rules, rejected
-confirmations, control release, key encoding, waits and handler behavior.
+confirmations, control release, key encoding, waits and handler behavior on the
+desktop, and node-local execution, the node approval path and stale Host Action
+claims for a node (`apps/cli/src/terminal/agent-tools.test.ts`).
 Desktop terminal ToolBlock stories cover the visual states; the portable
 presenter has its own tests. These are the affected checks for contract changes.
 
-Remote-node agent execution, prompt markers, per-tab recordings and process
-resource metrics are outside the current tool contract. Add them only with their
-runtime behavior, permission boundary and presentation covered together.
+On a node, `run` does not return a layout hint for the new tab, and a tab's title
+does not follow the program's title sequence. Prompt markers, per-tab recordings
+and process resource metrics are outside the current tool contract. Add them only
+with their runtime behavior, permission boundary and presentation covered together.

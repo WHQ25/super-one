@@ -127,6 +127,15 @@ interface SessionAgentsConfirmInput {
   requestId?: string
 }
 
+/** Host gate for a `terminal_tabs` call a harness permission layer asked about. */
+export type TerminalTabsGate = (input: {
+  sessionId: string
+  args: Record<string, unknown>
+  signal: AbortSignal
+  defaultToNo?: boolean
+  decisionReason?: string
+}) => Promise<TerminalCommandAuthorization>
+
 interface PermissionResponse {
   decision: PermissionDecision
   reason: 'responded' | 'aborted'
@@ -176,6 +185,15 @@ interface AgentsConfirmWaiter {
 import type { TurnOpts } from './accepted-turn'
 import { operateNodeQueue } from './queued-controls'
 import { nodeUserMessage } from '@superone/shared/node-session-event-map'
+import {
+  isTerminalTabsToolName,
+  terminalCommandConfirmPayload,
+  terminalCommandRememberScope,
+  type TerminalCommandAuthorization,
+  type TerminalCommandConfirmRequest,
+  type TerminalCommandDecision,
+} from '../terminal/command-gate'
+import { forgetSessionTerminalCommandRules } from '../terminal/session-rules'
 
 /** A queued message whose turn never started because the node restarted. */
 const QUEUED_SEND_LOST_ON_RESTART = 'The node restarted before this queued message ran'
@@ -292,6 +310,7 @@ export class SessionRuntime {
    */
   private readonly systemPromptAppends = new Map<string, string>()
   private readonly controllerLabel?: (clientSessionId: string) => string | null
+  private readonly terminalTabsGate?: TerminalTabsGate
 
   constructor(
     private readonly store: SessionStore,
@@ -309,6 +328,8 @@ export class SessionRuntime {
       runtimeReaperIntervalMs?: number
       /** Pairing label of a controller, so its agent's launch tasks say which device sent them. */
       controllerLabel?: (clientSessionId: string) => string | null
+      /** Authorizes a `terminal_tabs` call a harness asked this host about (rules, then the terminal prompt). */
+      terminalTabsGate?: TerminalTabsGate
       /**
        * Builds the read model over this runtime's sessions, before restart
        * reconciliation appends anything; messages and snapshots come from it.
@@ -317,6 +338,7 @@ export class SessionRuntime {
     },
   ) {
     this.controllerLabel = opts?.controllerLabel
+    this.terminalTabsGate = opts?.terminalTabsGate
     this.defaultApiProviderId = opts?.defaultApiProviderId
     this.agentsConfirmTimeoutMs =
       opts?.agentsConfirmTimeoutMs ?? DEFAULT_AGENTS_CONFIRM_TIMEOUT_MS
@@ -2161,6 +2183,7 @@ export class SessionRuntime {
     session.closed = true
     session.status = 'ended'
     this.rejectPendingPermission(session)
+    forgetSessionTerminalCommandRules(sessionId)
     this.cancelHostActionsForSession(sessionId, 'session_closed')
     session.updatedAt = Date.now()
     this.persist(session)
@@ -2493,6 +2516,12 @@ export class SessionRuntime {
   private async requestProviderPermission(sessionId: string, interaction: PendingInteraction, signal: AbortSignal, requestId?: string) {
     const current = this.live.get(sessionId)
     if (!current || current.closed || signal.aborted || this.disposing) return { decision: 'deny' as const, cancel: true }
+    // Not awaited when this is another tool: an extra tick would reorder the interaction queue.
+    const terminal = this.gateTerminalTabs(sessionId, interaction, signal)
+    if (terminal) {
+      const auth = await terminal
+      return auth.status === 'allowed' ? { decision: 'allow' as const } : { decision: 'deny' as const, cancel: auth.status === 'cancelled' }
+    }
     const response = await this.waitForPermissionResponse(current, interaction, signal, requestId, false)
     return { decision: response.clientDecision ?? response.decision, cancel: response.cancel || response.reason === 'aborted' }
   }
@@ -2508,6 +2537,51 @@ export class SessionRuntime {
     if (!accepted.ok) return { action: 'cancel', content: null, _meta: null }
     return { action: 'accept', content: interaction.schemaForm ? accepted.content : null,
       _meta: !interaction.schemaForm && interaction.supportsAlwaysPersist && result.clientDecision === 'allow_always' ? { persist: 'always' } : null }
+  }
+
+  /**
+   * A `terminal_tabs` call a harness asked about goes to the terminal gate
+   * (docs/features/terminal-agent-tools.md §5). Null when this is another tool,
+   * no terminal host is wired, or the harness did not pass the call's arguments
+   * (the generic prompt then answers).
+   */
+  private gateTerminalTabs(sessionId: string, interaction: PendingInteraction, signal: AbortSignal): Promise<TerminalCommandAuthorization> | null {
+    if (!this.terminalTabsGate || !isTerminalTabsToolName(interaction.toolName)) return null
+    const args = interaction.input
+    if (!args || Object.keys(args).length === 0) return null
+    return this.terminalTabsGate({
+      sessionId,
+      args,
+      signal,
+      ...(interaction.defaultToNo ? { defaultToNo: true } : {}),
+      ...(interaction.decisionReason ? { decisionReason: interaction.decisionReason } : {}),
+    })
+  }
+
+  /**
+   * The terminal prompt (`terminal_command_confirm`) on this session's permission
+   * path: queued, durable and settled once like any permission. A remembered grant
+   * is the command rule the caller stores, so the tool name is never remembered here.
+   * Rejects when the prompt is withdrawn before an answer.
+   */
+  async requestTerminalCommandConfirm(sessionId: string, request: TerminalCommandConfirmRequest): Promise<TerminalCommandDecision> {
+    const cancelled = () => new Error('Terminal command approval cancelled')
+    const session = this.live.get(sessionId)
+    const signal = request.signal ?? new AbortController().signal
+    if (!session || session.closed || signal.aborted || this.disposing) throw cancelled()
+    const interaction: PendingInteraction = {
+      ...terminalCommandConfirmPayload(request),
+      interactionId: `terminalcmd_${Date.now()}_${randomUUID().slice(0, 8)}`,
+      kind: 'permission',
+      createdAt: Date.now(),
+    }
+    const response = await this.waitForPermissionResponse(session, interaction, signal, undefined, false)
+    if (response.reason === 'aborted' || response.cancel) throw cancelled()
+    if (response.decision === 'deny') return { action: 'decline' }
+    return {
+      action: 'accept',
+      remember: request.allowAlwaysAllow ? terminalCommandRememberScope(response.clientDecision === 'allow_always', response.formAnswers) : null,
+    }
   }
 
   /**
@@ -2929,6 +3003,9 @@ export class SessionRuntime {
     ) {
       return Promise.resolve('allow')
     }
+    // Before the name-level "always allow": a terminal command is granted by its rule, never by tool name.
+    const terminal = this.gateTerminalTabs(session.sessionId, interaction, signal)
+    if (terminal) return terminal.then((auth): PermissionDecision => (auth.status === 'allowed' ? 'allow' : 'deny'))
     const tool = interaction.toolName?.trim()
     if (!interaction.requiresHumanApproval && !interaction.permissionDetails && tool && session.alwaysAllowedTools?.includes(tool)) {
       return Promise.resolve('allow')

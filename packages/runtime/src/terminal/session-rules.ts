@@ -2,9 +2,9 @@ import { isTerminalCommandAllowed } from '@superone/shared/terminal-command-rule
 
 /**
  * "Allow for this session" rules for `terminal_tabs run` / `attach`: the same regex
- * grammar as the per-project rules in `db-terminal-command-rules.ts`, but held in
- * memory for one chat session and dropped when it is disposed. Like WebMCP's
- * session trust, this is host-owned so every harness shares one answer.
+ * grammar as the host's per-project rules, but held in memory for one chat session
+ * and dropped when it is disposed. Like WebMCP's session trust, this is host-owned
+ * so every harness shares one answer.
  */
 const sessionRules = new Map<string, Set<string>>()
 
@@ -22,7 +22,7 @@ export function isTerminalCommandAllowedForSession(sessionId: string, command: s
   return rules ? isTerminalCommandAllowed([...rules], command) : false
 }
 
-/** Called from `Session.dispose`; a session that is gone keeps no grants. */
+/** Called when a session is disposed or closed; a session that is gone keeps no grants. */
 export function forgetSessionTerminalCommandRules(sessionId: string): void {
   sessionRules.delete(sessionId)
 }

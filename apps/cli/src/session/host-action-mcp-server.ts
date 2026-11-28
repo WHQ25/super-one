@@ -41,16 +41,19 @@ import {
   HOST_ACTION_MCP_NAME,
   type HostActionRequestFn,
   type NodeCollabToolHandlers,
+  type NodeTerminalToolHandlers,
 } from './host-action-mcp-core'
 
 const MAX_HTTP_BODY_BYTES = 1024 * 1024
 
-export type { HostActionRequestFn, NodeCollabToolHandlers }
+export type { HostActionRequestFn, NodeCollabToolHandlers, NodeTerminalToolHandlers }
 
 export interface HostActionMcpServerOptions {
   requestHostAction: HostActionRequestFn
   /** Node-local session_collab_* (SessionRuntime collab service). */
   collab?: NodeCollabToolHandlers
+  /** Node-local terminal_* (this node's PTYs). */
+  terminal?: NodeTerminalToolHandlers
   /** Collaboration children of another machine's session forward their mailbox tools. */
   hasExternalParent?: (sessionId: string) => boolean
   /** OKF actor for interaction-memory notes (harness + model of the session). */
@@ -208,6 +211,7 @@ export async function startHostActionMcpServer(
       try {
         const server = createHostActionMcpServer(superoneSessionId, opts.requestHostAction, {
           collab: opts.collab,
+          terminal: opts.terminal,
           hasExternalParent: opts.hasExternalParent,
           resolveActor: opts.resolveActor,
           resolveHarnessId: opts.resolveHarnessId,
@@ -298,6 +302,7 @@ export async function startHostActionMcpServer(
     createClaudeSdkMcp(sessionId: string): ClaudeSdkMcpHandle {
       const server = createHostActionMcpServer(sessionId, opts.requestHostAction, {
         collab: opts.collab,
+        terminal: opts.terminal,
         hasExternalParent: opts.hasExternalParent,
         resolveActor: opts.resolveActor,
         resolveHarnessId: opts.resolveHarnessId,

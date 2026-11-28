@@ -5,6 +5,15 @@ import type { TerminalReadResult } from '@superone/shared/environment'
 import type { TerminalEvent, TerminalListItem, TerminalSnapshot } from '@superone/shared/agent-types'
 import { scriptedShellArgs } from '@superone/shared/shell-script-launch'
 import type { ControlLeaseService } from '@superone/runtime/lease'
+import {
+  processBaseName,
+  terminalMatchesProject,
+  type AgentTerminal,
+  type CreateAgentTerminalOptions,
+  type TerminalToolHost,
+} from '@superone/runtime/terminal/agent-terminal'
+import { TerminalControl, type TerminalControlOptions } from '@superone/runtime/terminal/terminal-control'
+import { TerminalScreen } from '@superone/runtime/terminal/terminal-screen'
 import type { NodeDatabase } from '../db/database'
 
 const nodeRequire = createRequire(import.meta.url)
@@ -31,6 +40,30 @@ interface LiveTerminal {
   listeners: Set<(chunk: string, sequence: number) => void>
   chunks: Array<{ data: string; sequence: number; bytes: number }>
   chunkBytes: number
+  /** Rendered screen the `terminal_*` agent tools read. */
+  screen: TerminalScreen
+  /** The agent's view of this tab: screen, foreground process and command-bounded control. */
+  agent: AgentTerminal
+  /** Session whose agent tool opened the tab; absent for a tab a client opened. */
+  agentSessionId: string | undefined
+  /** Last PTY output for idle detection; 0 until the process has printed anything. */
+  lastOutputAt: number
+}
+
+export interface NodeTerminalCreateOptions {
+  cwd: string
+  title?: string
+  cols?: number
+  rows?: number
+  shell?: string
+  bashScript?: string
+  agentSessionId?: string
+}
+
+export interface NodeTerminalManagerOptions {
+  /** Injectable PTY for tests; defaults to node-pty. */
+  spawn?: typeof spawn
+  control?: TerminalControlOptions
 }
 
 const SNAPSHOT_SOFT_LIMIT = 64 * 1024
@@ -51,7 +84,7 @@ export class NodeTerminalManager {
   private authority: { environmentId: string; leases: ControlLeaseService } | null = null
   private offLeases: (() => void) | null = null
 
-  constructor(private readonly db: NodeDatabase) {}
+  constructor(private readonly db: NodeDatabase, private readonly opts: NodeTerminalManagerOptions = {}) {}
 
   bindLeases(environmentId: string, leases: ControlLeaseService): void {
     this.offLeases?.()
@@ -82,7 +115,7 @@ export class NodeTerminalManager {
   }
   private emit(event: TerminalEvent): void { for (const listener of this.events) listener(event) }
 
-  create(opts: { cwd: string; title?: string; cols?: number; rows?: number; shell?: string; bashScript?: string }): NodeTerminalInfo {
+  create(opts: NodeTerminalCreateOptions): NodeTerminalInfo {
     if (!existsSync(opts.cwd)) {
       throw Object.assign(new Error(`cwd does not exist: ${opts.cwd}`), { code: 'invalid_argument' })
     }
@@ -105,7 +138,7 @@ export class NodeTerminalManager {
     const shell = opts.shell || defaultShell()
     // A child of the user's shell runs the script so `exit` cannot close the tab.
     const args = opts.bashScript !== undefined ? scriptedShellArgs(shell, opts.bashScript) : []
-    const proc = spawn(shell, args, {
+    const proc = (this.opts.spawn ?? spawn)(shell, args, {
       cwd: opts.cwd,
       env: { ...process.env, TERM: 'xterm-256color' },
       name: 'xterm-256color',
@@ -113,13 +146,19 @@ export class NodeTerminalManager {
       rows: info.rows,
     })
 
+    const screen = new TerminalScreen({ cols: info.cols, rows: info.rows })
     const live: LiveTerminal = {
       info,
       proc,
       listeners: new Set(),
       chunks: [],
       chunkBytes: 0,
+      screen,
+      agent: undefined as unknown as AgentTerminal,
+      agentSessionId: opts.agentSessionId,
+      lastOutputAt: 0,
     }
+    live.agent = this.agentView(live, processBaseName(shell))
     this.byId.set(terminalId, live)
 
     this.db
@@ -133,6 +172,8 @@ export class NodeTerminalManager {
       info.sequence += 1
       info.snapshot = (info.snapshot + chunk).slice(-SNAPSHOT_SOFT_LIMIT)
       info.updatedAt = Date.now()
+      live.lastOutputAt = info.updatedAt
+      screen.write(chunk)
       const bytes = Buffer.byteLength(chunk)
       live.chunks.push({ data: chunk, sequence: info.sequence, bytes })
       live.chunkBytes += bytes
@@ -148,6 +189,7 @@ export class NodeTerminalManager {
       info.exitCode = exitCode
       info.updatedAt = info.exitedAt
       live.proc = null
+      live.agent.control.dispose()
       // node-pty delivers this asynchronously, so for a terminal we killed it
       // arrives after `kill()` already dropped it from `byId` and recorded the
       // exit. On shutdown that is also after `db.close()` (runtime.stop runs
@@ -173,13 +215,70 @@ export class NodeTerminalManager {
   }
 
   list(): TerminalListItem[] {
-    return [...this.byId.values()].map(({ info }) => ({
+    return [...this.byId.values()].map(({ info, agent, agentSessionId }) => ({
       terminalId: info.terminalId,
       cwd: info.cwd,
       title: info.title,
       status: info.exitedAt === null ? 'running' : 'exited',
       ownerDeviceId: this.owner(info.terminalId),
+      ...(agent.agentControl ? { agentControl: agent.agentControl } : {}),
+      ...(agentSessionId ? { agentSessionId } : {}),
     }))
+  }
+
+  /** The tab as the `terminal_*` agent tools drive it; undefined once it is killed. */
+  agentTerminal(terminalId: string): AgentTerminal | undefined {
+    return this.byId.get(terminalId)?.agent
+  }
+
+  /** This node's PTYs as the host of the shared `terminal_*` handlers. */
+  toolHost(): TerminalToolHost {
+    return {
+      create: (opts: CreateAgentTerminalOptions) => this.byId.get(this.create(opts).terminalId)!.agent,
+      get: (terminalId) => this.agentTerminal(terminalId),
+      listForProject: (projectPath, sessionCwd) => this.list().filter((item) => terminalMatchesProject(item.cwd, projectPath, sessionCwd)),
+      kill: (terminalId) => this.kill(terminalId),
+    }
+  }
+
+  private agentView(live: LiveTerminal, shellName: string): AgentTerminal {
+    const { info, screen } = live
+    const status = () => (info.exitedAt === null && live.proc ? 'running' as const : 'exited' as const)
+    // node-pty reports the PTY's foreground process (`tcgetpgrp`): the shell at a prompt, else the command.
+    const foregroundProcess = () => (status() === 'running' ? processBaseName(live.proc!.process) : '')
+    const isAtShell = () => foregroundProcess() === shellName
+    const input = (data: string) => { if (status() === 'running') this.write(info.terminalId, data) }
+    const control = new TerminalControl(
+      { terminalId: info.terminalId, isAtShell, lastOutputAt: () => live.lastOutputAt, emit: (event) => this.emit(event) },
+      this.opts.control,
+    )
+    const view: AgentTerminal = {
+      terminalId: info.terminalId,
+      cwd: info.cwd,
+      get title() { return info.title },
+      get status() { return status() },
+      get cols() { return info.cols },
+      get rows() { return info.rows },
+      agentSessionId: live.agentSessionId,
+      control,
+      get agentControl() { return control.current },
+      get altScreen() { return screen.altScreen },
+      get applicationCursor() { return screen.applicationCursor },
+      get lastOutputAt() { return live.lastOutputAt },
+      foregroundProcess,
+      isAtShell,
+      screenLines: () => screen.screenLines(),
+      bufferTail: (tail) => screen.bufferTail(tail),
+      cursor: () => screen.cursor(),
+      input,
+      agentInput: (sessionId, data) => {
+        if (!control.heldBy(sessionId)) return false
+        input(data)
+        return true
+      },
+      resize: (cols, rows) => this.resize(info.terminalId, cols, rows),
+    }
+    return view
   }
 
   attach(terminalId: string, clientSessionId = ''): { snapshot: string; sequence: string; terminal: TerminalSnapshot } {
@@ -241,6 +340,7 @@ export class NodeTerminalManager {
     live.info.cols = cols
     live.info.rows = rows
     live.info.updatedAt = Date.now()
+    live.screen.resize(cols, rows)
     if (live.proc && live.info.exitedAt === null) live.proc.resize(cols, rows)
     this.db
       .prepare(`UPDATE terminals SET cols = ?, rows = ?, updated_at = ? WHERE terminal_id = ?`)
@@ -252,6 +352,8 @@ export class NodeTerminalManager {
     if (!live) return
     live.proc?.kill()
     live.proc = null
+    live.agent.control.dispose()
+    live.screen.dispose()
     this.byId.delete(terminalId)
     const now = Date.now()
     this.db

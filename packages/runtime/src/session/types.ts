@@ -176,7 +176,7 @@ export interface TranscriptBlock extends MessageDisplayFields {
   queuedInComposer?: boolean
 }
 
-export interface PendingInteraction extends Pick<PermissionRequest, 'decisionReason' | 'blockedPath' | 'schemaForm' | 'elicitationForm' | 'subtitle' | 'riskLevel' | 'supportsAlwaysPersist' | 'inputRequest' | 'permissionDetails' | 'serverLabel' | 'elicitationUrl' | 'elicitationId' | 'elicitationAcceptOnOpen'> {
+export interface PendingInteraction extends Pick<PermissionRequest, 'decisionReason' | 'defaultToNo' | 'blockedPath' | 'schemaForm' | 'elicitationForm' | 'subtitle' | 'riskLevel' | 'supportsAlwaysPersist' | 'inputRequest' | 'permissionDetails' | 'serverLabel' | 'elicitationUrl' | 'elicitationId' | 'elicitationAcceptOnOpen'> {
   interactionId: string
   kind: 'permission' | 'question' | 'plan' | 'session_agents_confirm' | 'session_cleanup_confirm'
   toolName?: string

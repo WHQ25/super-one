@@ -28,6 +28,7 @@ export {
   type LeaseGuard,
   type SessionEventLog,
   type SessionStore,
+  type TerminalTabsGate,
 } from './session-runtime'
 export {
   getRuntimeIdleTimeoutMs,

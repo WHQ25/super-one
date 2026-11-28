@@ -9,6 +9,7 @@ import { openNodeDatabase, type NodeDatabase } from './db/database'
 import { loadOrCreateIdentity, type NodeIdentity } from './identity'
 import { startNodeServer, type NodeServerHandle } from './server/node-server'
 import { NodeTerminalManager } from './terminal/manager'
+import { createNodeTerminalTools } from './terminal/agent-tools'
 import { ProjectRegistry } from './workspace/project-registry'
 import { WorkspaceFsService } from '@superone/runtime/workspace/fs-service'
 import { WorkspaceGitService } from '@superone/runtime/workspace/git-service'
@@ -128,6 +129,19 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
   let sessionsRef: SessionRuntime | null = null
   let collaborationRef: CollaborationService | null = null
 
+  // terminal_* run on this node's PTYs; the terminal prompt is a permission on the session.
+  const terminalTools = createNodeTerminalTools({
+    terminals,
+    db,
+    syncRoot: paths.syncRoot,
+    session: (sessionId) => sessionsRef?.get(sessionId) ?? null,
+    projectPath: (projectId) => projects.get(projectId)?.path ?? null,
+    confirm: (sessionId, request) => {
+      if (!sessionsRef) return Promise.reject(new Error('session runtime not ready'))
+      return sessionsRef.requestTerminalCommandConfirm(sessionId, request)
+    },
+  })
+
   const hostActionMcp = await startHostActionMcpServer({
     requestHostAction: (input) => {
       if (!sessionsRef) {
@@ -143,6 +157,7 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
     },
     resolveHarnessId: (sessionId) => sessionsRef?.get(sessionId)?.harnessId,
     hasExternalParent: (sessionId) => !!sessionsRef?.get(sessionId)?.externalParent,
+    terminal: terminalTools,
     collab: {
       suggestTask: (sessionId, args) => {
         if (!collaborationRef) throw Object.assign(new Error('collab not ready'), { code: 'failed_precondition' })
@@ -258,6 +273,7 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
         : null,
       controllerLabel: (clientSessionId) =>
         auth.listClientSessions().find((c) => c.clientSessionId === clientSessionId)?.label ?? null,
+      terminalTabsGate: terminalTools.gate,
     },
   )
   sessionsRef = sessions

@@ -91,7 +91,7 @@ import { resolveDeviceControlConfirm, rejectDeviceControlConfirm } from '../devi
 import { resolveComputerUseGrant, rejectComputerUseGrant } from '../computer-use/grant-request'
 import { rejectTerminalCommandConfirm, resolveTerminalCommandConfirm } from '../mcp/terminal-command-confirm'
 import { cancelInputRequestsForSession, claimInputRequestForSend, isInputRequestId, respondToInputRequest } from './input-requests'
-import { forgetSessionTerminalCommandRules } from '../mcp/terminal-session-rules'
+import { forgetSessionTerminalCommandRules } from '@superone/runtime/terminal/session-rules'
 import { nextEventSeq } from './event-seq'
 import { notifySessionRecapForeground, notifySessionRecapSessionRemoved } from '../acp/acp-recap-focus'
 import { asEffortLevel } from '../acp/acp-config'

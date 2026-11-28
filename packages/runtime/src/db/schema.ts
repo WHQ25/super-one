@@ -124,6 +124,15 @@ CREATE TABLE IF NOT EXISTS terminals (
   exit_code INTEGER
 );
 
+-- "Always allow in this project" rules for terminal_tabs run / attach, keyed by
+-- the project path on this host (docs/features/terminal-agent-tools.md §5).
+CREATE TABLE IF NOT EXISTS terminal_command_rules (
+  project_key TEXT NOT NULL,
+  pattern TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY(project_key, pattern)
+);
+
 CREATE TABLE IF NOT EXISTS projects (
   project_id TEXT PRIMARY KEY NOT NULL,
   path TEXT NOT NULL UNIQUE,

@@ -150,6 +150,8 @@ export function buildPublishPackageJson(version: string): Record<string, unknown
       '@cursor/sdk': CURSOR_SDK_VERSION,
       'better-sqlite3': '^13.0.1',
       'node-pty': '^1.0.0',
+      // Loaded with createRequire by the shared terminal screen, so esbuild does not bundle it.
+      '@xterm/headless': '^6.0.0',
     },
     optionalDependencies,
   }
@@ -209,6 +211,7 @@ export async function packNpm(options: {
   const externalList = [
     'better-sqlite3',
     'node-pty',
+    '@xterm/headless',
     '@anthropic-ai/claude-agent-sdk',
     ...OPTIONAL_CLAUDE_PLATFORMS,
     // Cursor SDK ships platform natives + prebundled chunks that esbuild cannot

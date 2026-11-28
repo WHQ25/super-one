@@ -1,4 +1,4 @@
-import type { TerminalSession } from './terminal-session'
+import type { AgentTerminal } from './agent-terminal'
 
 /** Conditions AND-combine; at least one must be set. */
 export interface TerminalWaitConditions {
@@ -34,7 +34,7 @@ export function hasWaitCondition(c: TerminalWaitConditions): boolean {
 }
 
 export async function evaluateWaitConditions(
-  session: TerminalSession,
+  session: AgentTerminal,
   c: TerminalWaitConditions,
   now: number,
 ): Promise<TerminalWaitResult['conditions']> {
@@ -75,7 +75,7 @@ function allMet(c: TerminalWaitConditions, r: TerminalWaitResult['conditions']):
  * — which are the *absence* of events — on the same code path as `text`.
  */
 export async function waitForTerminal(
-  session: TerminalSession,
+  session: AgentTerminal,
   conditions: TerminalWaitConditions,
   opts: TerminalWaitOptions,
 ): Promise<TerminalWaitResult> {

@@ -51,9 +51,10 @@ const BROWSER_ACT_PREFIX = 'browser_'
 const COMPUTER_PREFIX = 'computer_'
 
 /**
- * Node-local SuperOne tools (personal browser memory, session collaboration, input forms).
- * Never advertised as Host Actions — remote agents call them in-process on the node.
+ * Node-local SuperOne tools (personal browser memory, session collaboration, input forms,
+ * terminal tabs). Never advertised as Host Actions — remote agents call them in-process on the node.
  * session_suggest_task also runs on the source node; its card launches there through session RPC.
+ * terminal_* drive PTYs on the node that runs the session (docs/features/terminal-agent-tools.md).
  */
 export const NODE_LOCAL_SUPERONE_TOOL_NAMES = [
   'browser_memory_read',
@@ -69,6 +70,10 @@ export const NODE_LOCAL_SUPERONE_TOOL_NAMES = [
   'session_collab_retrieve',
   'session_collab_detach',
   'session_suggest_task',
+  'terminal_tabs',
+  'terminal_snapshot',
+  'terminal_act',
+  'terminal_wait_for',
 ] as const
 
 export type NodeLocalSuperoneToolName = (typeof NODE_LOCAL_SUPERONE_TOOL_NAMES)[number]

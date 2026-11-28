@@ -275,6 +275,47 @@ describe('Host Action MCP server', () => {
     apiProviders: [],
   }
 
+  it('runs terminal_* on the node instead of claiming a Host Action', async () => {
+    const haCalls: string[] = []
+    const terminalCalls: Array<{ sessionId: string; toolName: string; args: unknown }> = []
+    const h = await startHostActionMcpServer({
+      masterToken: 'test-master-token',
+      requestHostAction: async (input) => {
+        haCalls.push(input.toolName)
+        return { actionId: 'x', state: 'failed', error: { code: 'unexpected', message: 'should not HA-route terminal tools' } }
+      },
+      terminal: {
+        call: async (sessionId, toolName, args) => {
+          terminalCalls.push({ sessionId, toolName, args })
+          return { content: [{ type: 'text', text: JSON.stringify({ status: 'ok', tab: 't1' }) }] }
+        },
+      },
+    })
+    handles.push(h)
+
+    const { client } = await connectClient(h, 'sess-terminal')
+    const names = (await client.listTools()).tools.map((t) => t.name)
+    for (const name of ['terminal_tabs', 'terminal_snapshot', 'terminal_act', 'terminal_wait_for']) expect(names).toContain(name)
+
+    const result = (await client.callTool({
+      name: 'terminal_tabs',
+      arguments: { action: 'run', command: 'bun run dev', description: 'Start the dev server' },
+    })) as { content: Array<{ text: string }>; isError?: boolean }
+    expect(result.isError).toBeFalsy()
+    expect(JSON.parse(result.content[0]!.text)).toEqual({ status: 'ok', tab: 't1' })
+    expect(terminalCalls).toEqual([
+      { sessionId: 'sess-terminal', toolName: 'terminal_tabs', args: { action: 'run', command: 'bun run dev', description: 'Start the dev server' } },
+    ])
+    expect(haCalls).toEqual([])
+  })
+
+  it('does not offer terminal_* where the host has no PTY runtime', async () => {
+    const h = await boot(async () => ({ actionId: 'x', state: 'failed', error: { code: 'unexpected', message: 'unused' } }))
+    const { client } = await connectClient(h, 'sess-no-terminal')
+    const names = (await client.listTools()).tools.map((t) => t.name)
+    expect(names.some((name) => name.startsWith('terminal_'))).toBe(false)
+  })
+
   it('registers node-local session_collab tools without Host Action claim', async () => {
     const haCalls: string[] = []
     const listCalls: string[] = []

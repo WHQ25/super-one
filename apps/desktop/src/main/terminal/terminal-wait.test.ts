@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { TerminalSession } from './terminal-session'
 import { terminalLease } from './terminal-lease.test-fixtures'
 import type { PtyLike, PtySpawner } from './pty'
-import { hasWaitCondition, waitForTerminal } from './terminal-wait'
+import { hasWaitCondition, waitForTerminal } from '@superone/runtime/terminal/terminal-wait'
 
 function makeSession() {
   let dataCb: (d: string) => void = () => {}

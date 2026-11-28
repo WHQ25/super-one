@@ -82,7 +82,7 @@ describe.skipIf(!process.env.SUPERONE_REAL_PTY)('terminal tools against a real P
 
     // attach to a "user" tab running a command
     const user = manager.create({ cwd: process.cwd(), projectPath: process.cwd(), title: 'user' })
-    const { waitForTerminal } = await import('../terminal/terminal-wait')
+    const { waitForTerminal } = await import('@superone/runtime/terminal/terminal-wait')
     await waitForTerminal(user, { idleMs: 700 }, { timeoutMs: 8000 })
     user.input('sleep 30\r')
     for (let i = 0; i < 50 && user.isAtShell(); i++) await new Promise((r) => setTimeout(r, 100))

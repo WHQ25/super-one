@@ -23,6 +23,20 @@ describe('remote mention catalog', () => {
     expect(rpc).toHaveBeenCalledExactlyOnceWith('workspace.mentionCatalog', { projectId: 'b-project' })
   })
 
+  it('enables forwarded capabilities from this desktop settings only', async () => {
+    vi.doMock('../app-settings-service', () => ({ readAppSettings: () => ({ cdpEnabled: true, computerUseEnabled: false }) }))
+    const catalog = { capabilityIds: ['widget'], controllerCapabilityIds: ['computer', 'browser'], apps: [] }
+    const gateway = new RemoteEnvironmentGateway({ rpc: vi.fn(async () => catalog) } as unknown as NodeRpcClient)
+    const host = Object.create(EnvironmentHost.prototype) as EnvironmentHost
+    Object.assign(host, {
+      connections: { listKnown: () => [{ connectionId: 'node-b', environmentId: 'env-b' }], getGateway: () => gateway },
+      listProjects: vi.fn(async () => [{ projectId: 'b-project', path: '/repo' }]),
+      getGateway: () => gateway,
+    })
+    expect(await host.getMentionCatalog('remote:node-b:/repo')).toEqual({ ...catalog, capabilityIds: ['browser', 'widget'] })
+    vi.doUnmock('../app-settings-service')
+  })
+
   it('does not fall back to local discovery when the node is offline', async () => {
     const host = Object.create(EnvironmentHost.prototype) as EnvironmentHost
     Object.assign(host, {

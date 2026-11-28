@@ -68,15 +68,17 @@ function storeCatalog(projectPath: string, catalog: MentionCatalog): void {
   emit()
 }
 
-function refreshLocalCatalogs(): void {
-  const localProjects = new Set<string>()
-  for (const projectPath of catalogByProject.keys()) {
-    if (!parseRemoteProjectKey(projectPath)) localProjects.add(projectPath)
+/** Catalogs this desktop's settings shape: local ones, and remote ones forwarding capabilities here. */
+function dependsOnLocalSettings(projectPath: string): boolean {
+  return !parseRemoteProjectKey(projectPath) || !!catalogByProject.get(projectPath)?.controllerCapabilityIds?.length
+}
+
+function refreshSettingsDependentCatalogs(): void {
+  const projects = new Set<string>()
+  for (const projectPath of [...catalogByProject.keys(), ...mountedProjects.keys()]) {
+    if (dependsOnLocalSettings(projectPath)) projects.add(projectPath)
   }
-  for (const projectPath of mountedProjects.keys()) {
-    if (!parseRemoteProjectKey(projectPath)) localProjects.add(projectPath)
-  }
-  for (const projectPath of localProjects) {
+  for (const projectPath of projects) {
     void loadMentionCatalog(projectPath, { fresh: true })
   }
 }
@@ -86,7 +88,7 @@ function ensureHostSubscriptions(): void {
   const register = (fn: ((cb: () => void) => () => void) | undefined) => {
     if (typeof fn !== 'function' || subscribedHostFns.has(fn)) return
     subscribedHostFns.add(fn)
-    const unsub = fn(() => refreshLocalCatalogs())
+    const unsub = fn(() => refreshSettingsDependentCatalogs())
     if (typeof unsub === 'function') hostUnsubscribers.add(unsub)
   }
   register(window.app?.onAppSettingsChange as ((cb: () => void) => () => void) | undefined)

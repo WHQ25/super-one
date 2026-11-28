@@ -4,6 +4,11 @@ import type { EnvironmentMentionCandidate } from './environment-mention'
 /** Host-owned composer resources. Missing support never means controller resources. */
 export interface MentionCatalog {
   capabilityIds: BuiltinCapabilityId[]
+  /**
+   * Capabilities whose tools this host forwards to its controlling desktop as Host Actions.
+   * That desktop enables them from its own settings; other controllers ignore the field.
+   */
+  controllerCapabilityIds?: BuiltinCapabilityId[]
   apps: Array<{
     kind: 'miniapp' | 'desktop-app'
     path: string

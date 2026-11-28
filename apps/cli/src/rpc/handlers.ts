@@ -1,5 +1,6 @@
 import { OPERATION_SCOPES } from '@superone/shared/environment'
 import { requireScopes } from '@superone/runtime/server/rpc-helpers'
+import { availableMentionCapabilityIds } from '@superone/shared/mention-capabilities'
 import { dirname as configDirname } from 'node:path'
 import { SUGGESTED_TASK_RPC_METHODS, dispatchSuggestedTaskRpc } from './suggested-task-handlers'
 import {
@@ -142,7 +143,8 @@ async function dispatchCliRpc(method: string, payload: unknown, ctx: RpcContext)
     const projectId = (payload as { projectId?: string } | null)?.projectId
     if (!projectId || !ctx.projects.get(projectId)) return { error: { code: 'not_found', message: 'project not found' } }
     // A headless node has no native desktop app/browser catalog. Never borrow its controller's.
-    return { result: { capabilityIds: [], apps: [], environments: [{
+    // Its SuperOne tools run on the controller as Host Actions: widget always, the rest per controller settings.
+    return { result: { capabilityIds: availableMentionCapabilityIds({}, process.platform), controllerCapabilityIds: ['computer', 'browser'], apps: [], environments: [{
       role: 'local', id: ctx.identity.environmentId, label: ctx.identity.label, status: 'connected',
     }] } }
   }

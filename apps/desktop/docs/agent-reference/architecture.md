@@ -123,7 +123,9 @@ Composer mentions use `useMentionContext`: the pane's project owns the environme
 while its session cwd (including a worktree) owns file and Git reads. They never
 follow the globally focused project. `environment.getMentionCatalog` reads the
 host's `workspace.mentionCatalog` for capabilities, app metadata and `@env`
-targets; headless hosts return an explicit empty desktop app/capability catalog.
+targets; headless hosts return no desktop apps, the settings-free `widget`
+capability, and `controllerCapabilityIds` for tools they forward as Host Actions,
+which the desktop enables from its own settings.
 Collaborator profiles and session search likewise query that host. Missing or
 unreachable host resources never fall back to the controller's catalogs. App
 mention grants use the owning desktop host's leased `session.authorizeMentionApps`

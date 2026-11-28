@@ -7,9 +7,9 @@ describe('headless mention catalog', () => {
     projects: { get: (id: string) => id === 'p1' ? { projectId: id, path: '/repo' } : null },
   }) as unknown as RpcContext
 
-  it('advertises its own environment and no controller desktop apps or capabilities', async () => {
+  it('advertises its own environment and widget, but no controller desktop apps or gated capabilities', async () => {
     expect(await dispatchRpc('workspace.mentionCatalog', { projectId: 'p1' }, context(['workspace:read']))).toEqual({ result: {
-      capabilityIds: [], apps: [], environments: [{ role: 'local', id: 'node-b', label: 'Build node', status: 'connected' }],
+      capabilityIds: ['widget'], controllerCapabilityIds: ['computer', 'browser'], apps: [], environments: [{ role: 'local', id: 'node-b', label: 'Build node', status: 'connected' }],
     } })
   })
   it('requires workspace:read access', async () => {

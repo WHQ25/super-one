@@ -33,6 +33,11 @@ export function localSessionLink(sessionId: string): string {
   return `session://${LOCAL_SESSION_ENVIRONMENT}/${encodeId(sessionId)}`
 }
 
+/** A session on `environmentId`, or on the message's own host when absent; never throws, like `localSessionLink`. */
+export function sessionLinkOn(sessionId: string, environmentId?: string | null): string {
+  return environmentId ? `session://${encodeId(environmentId)}/${encodeId(sessionId)}` : localSessionLink(sessionId)
+}
+
 export function resolveSessionLink(ref: SessionRef, sourceEnvironmentId?: string | null): SessionRef | null {
   if (ref.environmentId !== LOCAL_SESSION_ENVIRONMENT) return ref
   return sourceEnvironmentId && sourceEnvironmentId !== LOCAL_SESSION_ENVIRONMENT

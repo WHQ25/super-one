@@ -1,7 +1,7 @@
 import { SessionInteractionQueue } from './interaction-queue'
 import { createMcpAppResourceGc } from '../mcp-apps/resource-gc'
 import type { McpAppResourceStore, McpAppResourceSnapshot } from '@superone/shared/mcp-app-resource'
-import { parseMessageDisplay, type MessageDisplayFields } from '@superone/shared/message-display'
+import { controllerLaunchTask, parseMessageDisplay, type MessageDisplayFields } from '@superone/shared/message-display'
 import { isSystemNoticeEvent } from '@superone/shared/system-notice'
 import { McpAppsError, type McpAppsBinding, type McpAppOrigin, type McpAppsProvider } from '@superone/shared/mcp-apps'
 import type { McpAppAttachmentUpdate } from '@superone/shared/mcp-apps'
@@ -1218,7 +1218,7 @@ export class SessionRuntime {
     userSelections?: MessageDisplayFields['userSelections']
     replyComments?: MessageDisplayFields['replyComments']
     contexts?: MessageDisplayFields['contexts']
-    /** A launch task from the controller's agent; named after the controller here, whatever it claims. */
+    /** A launch task from the controller's agent; see `controllerLaunchTask`. */
     collaboration?: MessageDisplayFields['collaboration']
     echoUserMessage?: boolean
     /** Who wrote the text. A host wake stays out of the human transcript. */
@@ -1304,7 +1304,6 @@ export class SessionRuntime {
 
     const turnKind = input.turnKind ?? null
 
-    const controller = input.collaboration ? this.controllerLabel?.(input.client.clientSessionId) : null
     const turnOpts: TurnOpts = {
       // Explicit queue priority must also be consumed if the live turn ended
       // while the request was in transit: the sender already staged its card.
@@ -1314,7 +1313,7 @@ export class SessionRuntime {
       clientMessageId: input.clientMessageId,
       ...parseMessageDisplay(input),
       ...(input.collaboration
-        ? { collaboration: { kind: 'initial_task' as const, ...(controller ? { fromSessionTitle: controller } : {}) } }
+        ? { collaboration: controllerLaunchTask(input.collaboration, this.controllerLabel?.(input.client.clientSessionId)) }
         : {}),
       echoUserMessage: input.echoUserMessage,
       source: input.source,

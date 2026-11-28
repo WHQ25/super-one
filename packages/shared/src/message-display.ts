@@ -9,11 +9,11 @@ export interface MessageDisplayFields {
   userSelections?: string[]
   replyComments?: ChatMessageReplyComment[]
   /**
-   * The message is a collaboration delivery (a parent's launch task). The host
-   * that runs the session names where it came from. A parent on the same host
-   * can be linked; a controller on another machine is named without a session ID.
+   * The message is a collaboration delivery (a parent's launch task), named
+   * after its launching session. A parent on another machine also carries that
+   * machine's environment ID so its link resolves there, not on this host.
    */
-  collaboration?: { kind: 'initial_task'; fromSessionId?: string; fromSessionTitle?: string }
+  collaboration?: { kind: 'initial_task'; fromSessionId?: string; fromSessionTitle?: string; fromEnvironmentId?: string }
 }
 
 /** Validate the remote boundary without allowing callers to author arbitrary tool blocks. */
@@ -62,10 +62,28 @@ export function parseMessageDisplay(value: unknown): MessageDisplayFields {
       kind: 'initial_task',
       ...(typeof collaboration.fromSessionId === 'string' && collaboration.fromSessionId ? { fromSessionId: collaboration.fromSessionId } : {}),
       ...(typeof collaboration.fromSessionTitle === 'string' && collaboration.fromSessionTitle ? { fromSessionTitle: collaboration.fromSessionTitle } : {}),
+      ...(typeof collaboration.fromEnvironmentId === 'string' && collaboration.fromEnvironmentId ? { fromEnvironmentId: collaboration.fromEnvironmentId } : {}),
     }
   }
   if (new TextEncoder().encode(JSON.stringify(result)).byteLength > 1024 * 1024) throw new Error('Message display exceeds the size limit')
   return result
+}
+
+/**
+ * A launch task a paired controller's agent sent to this node. A session ID is
+ * kept only with its environment, so the link never resolves on this host; an
+ * untitled task is named after the controller's pairing label.
+ */
+export function controllerLaunchTask(
+  sent: NonNullable<MessageDisplayFields['collaboration']>,
+  controllerLabel: string | null | undefined,
+): NonNullable<MessageDisplayFields['collaboration']> {
+  const title = sent.fromSessionTitle?.trim() || controllerLabel
+  return {
+    kind: 'initial_task',
+    ...(title ? { fromSessionTitle: title } : {}),
+    ...(sent.fromSessionId && sent.fromEnvironmentId ? { fromSessionId: sent.fromSessionId, fromEnvironmentId: sent.fromEnvironmentId } : {}),
+  }
 }
 
 /**

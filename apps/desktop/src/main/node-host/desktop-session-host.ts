@@ -35,6 +35,7 @@ import {
 } from '@superone/runtime/session'
 import type { McpAppResourceStore } from '@superone/shared/mcp-app-resource'
 import { messageText } from '@superone/shared/node-message-catalog'
+import { controllerLaunchTask, parseMessageDisplay } from '@superone/shared/message-display'
 import type { SessionListControl } from '@superone/shared/environment/session-operations'
 import { DESKTOP_HOST_ACTION_TOOL_GROUPS, DesktopSessionReads, type DesktopSessionReadsDeps } from './desktop-session-reads'
 import type { DesktopSessionRow, RemoteControllerRecord } from '../db-remote-controlled-sessions'
@@ -128,7 +129,7 @@ export function durableEventOf(event: AgentEvent): { eventType: string; payload:
         ...(message.userSelections?.length ? { userSelections: message.userSelections } : {}),
         ...(message.replyComments?.length ? { replyComments: message.replyComments } : {}),
         ...(message.metadata?.collaboration?.kind === 'initial_task'
-          ? { collaboration: { kind: 'initial_task', ...(message.metadata.collaboration.fromSessionTitle ? { fromSessionTitle: message.metadata.collaboration.fromSessionTitle } : {}) } }
+          ? { collaboration: parseMessageDisplay({ collaboration: message.metadata.collaboration }).collaboration }
           : {}),
       },
     }
@@ -581,13 +582,10 @@ export class DesktopSessionHost extends DesktopSessionReads<DesktopSessionRow> i
       else await applyDesktopSessionSettings(session, overrides)
       const request: SendMessageRequest = {
         ...sendRequest,
-        // A controller's agent hands its task over as a task from that desktop.
+        // A controller's agent hands its task over as a task from its launching session.
         ...(controller && input.collaboration ? {
           source: 'collaboration' as const,
-          collaboration: {
-            kind: 'initial_task' as const, direction: 'inbound' as const,
-            ...(controller.label ? { fromSessionTitle: controller.label } : {}),
-          },
+          collaboration: { ...controllerLaunchTask(input.collaboration, controller.label), direction: 'inbound' as const },
         } : {}),
       }
       // A hidden host wake has no transcript row to deduplicate a retried RPC.

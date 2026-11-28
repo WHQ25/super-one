@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState, type HTMLAttributes, type MouseEvent
 import { Trans, useTranslation } from 'react-i18next'
 import { Bot, ChevronDown } from 'lucide-react'
 import { cn } from '@superone/ui/lib/utils'
-import { localSessionLink } from '@superone/shared/session-link'
+import { sessionLinkOn } from '@superone/shared/session-link'
 import { SessionChip } from './SessionChip'
 
 /** Collapsed preview height, matching the `max-h-[50vh]` clamp below. */
@@ -15,6 +15,8 @@ export interface CollabTaskBubblePresenterProps {
   fromTitle?: string
   /** Launching session; the title becomes a session chip when present. */
   fromSessionId?: string
+  /** Machine the launching session lives on, when not the message's own host. */
+  fromEnvironmentId?: string
   /** Action row under the bubble — the desktop's hover timestamp and copy, as on user bubbles. */
   actions?: ReactNode
   /** Gesture handlers spread onto the bubble itself (phone long-press menu). */
@@ -33,6 +35,7 @@ export function CollabTaskBubblePresenter({
   children,
   fromTitle,
   fromSessionId,
+  fromEnvironmentId,
   actions,
   bubbleProps,
   menu,
@@ -85,7 +88,7 @@ export function CollabTaskBubblePresenter({
                   values={{ title: fromTitle }}
                   components={{
                     title: fromSessionId
-                      ? <SessionChip href={localSessionLink(fromSessionId)} label={fromTitle} className="min-w-0 translate-y-0" />
+                      ? <SessionChip href={sessionLinkOn(fromSessionId, fromEnvironmentId)} label={fromTitle} className="min-w-0 translate-y-0" />
                       : <span className="min-w-0 truncate text-foreground" />,
                   }}
                 />

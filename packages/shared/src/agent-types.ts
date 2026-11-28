@@ -681,6 +681,8 @@ export interface CollaborationMessageMeta {
   fromSessionTitle?: string
   /** Project the launching session lives in, so the title can open it across projects. */
   fromProjectPath?: string
+  /** Environment of a launching session on another machine; absent = the message's own host. */
+  fromEnvironmentId?: string
   /** inbound = received from peer; outbound = this session sent it. */
   direction?: 'inbound' | 'outbound'
   messageId?: string

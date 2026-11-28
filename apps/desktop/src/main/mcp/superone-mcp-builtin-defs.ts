@@ -47,6 +47,9 @@ export const BOT_TOOL_NAMES = [
 /** Every bot session of the bot itself (home, run, room). */
 export const BOT_SESSION_TOOL_NAMES = ['notify_user'] as const
 
+/** Bots live on this desktop only; a remote node's Host Action catalog does not offer their tools. */
+export const DESKTOP_ONLY_SUPERONE_TOOL_NAMES: readonly string[] = [...BOT_TOOL_NAMES, ...BOT_SESSION_TOOL_NAMES]
+
 export const SESSION_COLLABORATION_TOOL_NAMES = [
   'session_collab_list_agents',
   'session_collab_request',
@@ -782,6 +785,15 @@ export const BUILT_IN_SUPERONE_TOOL_DEFS: SuperoneMcpToolDescriptor[] = [
         enabled: {
           type: 'boolean',
           description: 'Whether the scheduler will run this automation. Create defaults to true; use false to pause.',
+        },
+        botId: {
+          type: 'string',
+          description: 'Bots only: whose routine this is. Defaults to the calling bot; only the main bot may name another bot.',
+        },
+        runTarget: {
+          type: 'string',
+          enum: ['isolated', 'home'],
+          description: 'Bots only: isolated (default) runs in a fresh background session and leaves a result card in the Home Thread; home runs as a turn in the Home Thread (a heartbeat) and is skipped when the thread is busy. At most every 15 minutes.',
         },
         schedule: AUTOMATION_SCHEDULE_INPUT_SCHEMA,
         agentConfig: AUTOMATION_AGENT_CONFIG_INPUT_SCHEMA,

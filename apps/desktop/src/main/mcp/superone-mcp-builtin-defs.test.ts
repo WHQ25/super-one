@@ -23,6 +23,7 @@ import {
   LAUNCH_PERMISSION_MODE_DESCRIPTION,
   LAUNCH_WORKTREE_DESCRIPTION,
   AUTOMATION_TOOL_NAMES,
+  DESKTOP_ONLY_SUPERONE_TOOL_NAMES,
   SESSION_ARCHIVE_TOOL_NAMES,
   SESSION_COLLABORATION_TOOL_NAMES,
   SESSION_REQUEST_AGENTS_DESCRIPTION,
@@ -90,7 +91,7 @@ describe('built-in superone tool registration surfaces', () => {
     ['mcp-app-tools', getMcpAppToolDescriptors],
     ['built-in', () => BUILT_IN_SUPERONE_TOOL_DEFS],
   ])('keeps %s descriptors aligned with the remote Host Action dump', (_group, source) => {
-    for (const desktop of source()) {
+    for (const desktop of source().filter((def) => !DESKTOP_ONLY_SUPERONE_TOOL_NAMES.includes(def.name))) {
       const hostAction = HOST_ACTION_SUPERONE_TOOL_DESCRIPTORS.find((def) => def.name === desktop.name)
       expect(hostAction?.description, `${desktop.name} description`).toBe(desktop.description)
       expect(hostAction?.inputSchema, `${desktop.name} input schema`).toEqual(desktop.inputSchema)

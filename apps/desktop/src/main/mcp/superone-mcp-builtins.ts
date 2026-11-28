@@ -1,4 +1,5 @@
 import { registerAgentProfileTools } from './agent-profile-tool-registration'
+import { registerBotTools } from './bot-tool-registration'
 import { ENVIRONMENT_GET_INFO_DESCRIPTION, ARCHIVE_ENVIRONMENT_DESCRIPTION } from '@superone/shared/superone-tool-descriptions'
 import { superoneHome } from '../superone-home'
 import { INTERACTION_MEMORY_TOOL_DEFS, memoryActor } from '@superone/shared/interaction-memory'
@@ -402,6 +403,12 @@ export async function executeBuiltInSuperoneTool(
     case 'agent_profile_delete':
       return import('./agent-profile-tools').then(({ agentProfileDeleteHandler }) =>
         agentProfileDeleteHandler(args as unknown as AgentProfileDeleteArgs, deps))
+    case 'bot_list':
+      return import('./bot-tools').then(({ botListHandler }) => botListHandler(args as { id?: string }, deps))
+    case 'bot_apply':
+      return import('./bot-tools').then(({ botApplyHandler }) => botApplyHandler(args as unknown as import('./bot-tools').BotApplyArgs, deps))
+    case 'bot_delete':
+      return import('./bot-tools').then(({ botDeleteHandler }) => botDeleteHandler(args as { ids: string[] }, deps))
     case 'session_collab_list_agents':
       return listAgentsResult(args as ListCollaborationAgentsArgs)
     case 'session_collab_request':
@@ -963,6 +970,7 @@ export function registerSuperoneTools(server: McpServer, deps: BuiltInSuperoneTo
   )
 
   registerAgentProfileTools(server, deps)
+  registerBotTools(server, deps)
 
   registerMediaTools(server, deps)
   registerSpeechTools(server, deps)

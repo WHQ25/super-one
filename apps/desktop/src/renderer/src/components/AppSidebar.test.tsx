@@ -2,7 +2,8 @@
 import { act, createEvent, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { settledPanelId } from '@/components/sidebar/sidebar-section-collapse'
-import { appState, chatState, mockEnvironment, sessionFixtures, toastWarning, toastSuccess, toastLoading } from './AppSidebar.test-setup'
+import { appState, chatState, mockBots, mockEnvironment, sessionFixtures, toastWarning, toastSuccess, toastLoading } from './AppSidebar.test-setup'
+import { botFixture, MAIN_BOT_FIXTURE } from '@/components/sidebar/bot-fixtures'
 import { ACTIVE_SESSION_PAGE_SIZE } from '@/lib/session-list-ops'
 
 describe('AppSidebar interactions', () => {
@@ -470,6 +471,24 @@ describe('AppSidebar interactions', () => {
     expect(header.querySelector('[data-slot="section-count"]')).toHaveTextContent('1')
     expect(document.getElementById('sidebar-section-pinned')).toHaveAttribute('inert')
     expect(screen.getByText('Pinned Session')).toBeInTheDocument()
+  })
+
+  it('shows the Bots group only while bots are on, and opens a bot\'s Home Thread', async () => {
+    mockBots.list.mockResolvedValue([MAIN_BOT_FIXTURE, botFixture({ unread: 3 })])
+    const { AppSidebar } = await import('./AppSidebar')
+    const view = render(<AppSidebar />)
+    await screen.findByText('Old Session')
+    expect(screen.queryByText('SuperBot')).not.toBeInTheDocument()
+    expect(mockBots.list).not.toHaveBeenCalled()
+    view.unmount()
+
+    appState.experimentalBotsEnabled = true
+    render(<AppSidebar />)
+    fireEvent.click(await screen.findByRole('button', { name: /CI Watcher/ }))
+    expect(screen.getByText('SuperBot')).toBeInTheDocument()
+    expect(screen.getByLabelText('3 unread')).toHaveTextContent('3')
+    await waitFor(() => expect(mockBots.openHome).toHaveBeenCalledWith('bot-ci'))
+    await waitFor(() => expect(appState.selectProject).toHaveBeenCalled())
   })
 
   it('asks the selected host for its own pinned sessions instead of the local ones', async () => {

@@ -1,4 +1,4 @@
-import { ProfileRuntimeEditor } from '../agent-profiles/ProfileRuntimeEditor'
+import { LaunchRuntimeEditor as ProfileRuntimeEditor } from '../launch-runtime/LaunchRuntimeEditor'
 /**
  * HITL prompt for agent_profile_apply / agent_profile_delete.
  *

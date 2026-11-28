@@ -1431,6 +1431,7 @@ export interface PermissionRequest {
     | 'session_cleanup_confirm'
     | 'automation_confirm'
     | 'agent_profile_confirm'
+    | 'bot_confirm'
     | 'webmcp_trust_confirm'
     | 'device_control_confirm'
     | 'terminal_command_confirm'
@@ -1471,6 +1472,8 @@ export interface PermissionRequest {
   automationConfirm?: AutomationConfirmPayload
   /** Present only when requestKind === 'agent_profile_confirm'. */
   agentProfileConfirm?: AgentProfileConfirmPayload
+  /** Present only when requestKind === 'bot_confirm'. */
+  botConfirm?: import('./bot').BotConfirmPayload
   /** Present only when requestKind === 'input_request'; the form itself is `schemaForm`. */
   inputRequest?: InputRequestMeta
 }
@@ -6093,6 +6096,8 @@ export interface AppSettings {
   experimentalClaudeOpenAiChatEnabled: boolean
   /** Opt-in Agent Profile management and preapproved collaboration launches. Default off. */
   experimentalAgentProfilesEnabled: boolean
+  /** Opt-in Bots: the main bot, the Bots group and page, and the bot tools. Default off. */
+  experimentalBotsEnabled: boolean
   /**
    * Opt-in remote execution environments (node / Other Devices + sidebar host
    * switcher). Default off — mobile remote-control of this host stays available.
@@ -6387,6 +6392,7 @@ export interface AppSettingsPatch {
   enabledExperimentalAgents?: string[]
   experimentalClaudeOpenAiChatEnabled?: boolean
   experimentalAgentProfilesEnabled?: boolean
+  experimentalBotsEnabled?: boolean
   experimentalRemoteNodesEnabled?: boolean
   remoteNodeAccessEnabled?: boolean
   remoteNodeAccessPort?: number | null

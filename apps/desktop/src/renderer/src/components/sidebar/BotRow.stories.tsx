@@ -1,0 +1,49 @@
+import type { Meta, StoryObj } from '@storybook/react-vite'
+import { expect, fn, userEvent, within } from 'storybook/test'
+import { BotRow } from './BotRow'
+import { botFixture, MAIN_BOT_FIXTURE } from './bot-fixtures'
+
+const meta = {
+  title: 'Sidebar/BotRow',
+  component: BotRow,
+  args: { bot: botFixture(), isActive: false, onOpen: fn() },
+  render: (args) => (
+    <div className="w-72 bg-sidebar p-2 text-sidebar-foreground">
+      <BotRow {...args} />
+    </div>
+  ),
+} satisfies Meta<typeof BotRow>
+
+export default meta
+type Story = StoryObj<typeof meta>
+
+export const Idle: Story = {
+  play: async ({ canvasElement, args }) => {
+    await userEvent.click(within(canvasElement).getByRole('button', { name: /CI Watcher/ }))
+    await expect(args.onOpen).toHaveBeenCalledWith(args.bot)
+  },
+}
+export const Working: Story = { args: { bot: botFixture({ state: 'working' }) } }
+export const WaitingForYou: Story = { args: { bot: botFixture({ state: 'waiting', unread: 1 }) } }
+export const UnreadOne: Story = { args: { bot: botFixture({ unread: 1 }) } }
+export const UnreadTwelve: Story = { args: { bot: botFixture({ unread: 12 }) } }
+export const UnreadOverflow: Story = {
+  args: { bot: botFixture({ unread: 150 }) },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText('99+')).toBeVisible()
+  },
+}
+export const Paused: Story = { args: { bot: botFixture({ state: 'paused' }) } }
+export const MainBot: Story = { args: { bot: MAIN_BOT_FIXTURE, isActive: true } }
+export const Opening: Story = { args: { opening: true } }
+export const LongName: Story = {
+  args: { bot: botFixture({ name: 'Release notes and changelog curator for the mobile and desktop apps', unread: 3, state: 'working' }) },
+}
+export const Narrow: Story = {
+  args: { bot: botFixture({ name: 'Nightly dependency upgrader', unread: 7, state: 'waiting' }) },
+  render: (args) => (
+    <div className="w-44 bg-sidebar p-1 text-sidebar-foreground">
+      <BotRow {...args} />
+    </div>
+  ),
+}

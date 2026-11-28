@@ -122,6 +122,7 @@ const defaults: AppSettings = {
   enabledExperimentalAgents: [],
   experimentalClaudeOpenAiChatEnabled: false,
   experimentalAgentProfilesEnabled: false,
+  experimentalBotsEnabled: false,
   experimentalRemoteNodesEnabled: false,
   remoteNodeAccessEnabled: false,
   remoteNodeAccessPort: null,
@@ -770,6 +771,7 @@ export function readAppSettings(): AppSettings {
         ? data.experimentalRemoteNodesEnabled
         : defaults.experimentalRemoteNodesEnabled,
       experimentalAgentProfilesEnabled: data.experimentalAgentProfilesEnabled === true,
+      experimentalBotsEnabled: data.experimentalBotsEnabled === true,
       remoteNodeAccessEnabled: typeof data.remoteNodeAccessEnabled === 'boolean'
         ? data.remoteNodeAccessEnabled
         : defaults.remoteNodeAccessEnabled,
@@ -906,6 +908,7 @@ export function readAppSettings(): AppSettings {
       enabledExperimentalAgents: [],
       experimentalClaudeOpenAiChatEnabled: defaults.experimentalClaudeOpenAiChatEnabled,
       experimentalAgentProfilesEnabled: defaults.experimentalAgentProfilesEnabled,
+      experimentalBotsEnabled: defaults.experimentalBotsEnabled,
       experimentalRemoteNodesEnabled: defaults.experimentalRemoteNodesEnabled,
       remoteNodeAccessEnabled: defaults.remoteNodeAccessEnabled,
       remoteNodeAccessPort: defaults.remoteNodeAccessPort,
@@ -1043,6 +1046,7 @@ export function saveAppSettings(patch: AppSettingsPatch): AppSettings {
       ?? current.experimentalClaudeOpenAiChatEnabled,
     experimentalAgentProfilesEnabled: patch.experimentalAgentProfilesEnabled
       ?? current.experimentalAgentProfilesEnabled,
+    experimentalBotsEnabled: patch.experimentalBotsEnabled ?? current.experimentalBotsEnabled,
     experimentalRemoteNodesEnabled: patch.experimentalRemoteNodesEnabled
       ?? current.experimentalRemoteNodesEnabled,
     remoteNodeAccessEnabled: patch.remoteNodeAccessEnabled ?? current.remoteNodeAccessEnabled,

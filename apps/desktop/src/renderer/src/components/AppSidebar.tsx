@@ -43,6 +43,8 @@ import { ProjectSidebarRow } from '@/components/sidebar/ProjectSidebarRow'
 import { CloningProjectRow } from '@/components/sidebar/CloningProjectRow'
 import { useBackgroundCloneStore } from '@/stores/background-clones'
 import { PinnedSessionRow } from '@/components/sidebar/PinnedSessionRow'
+import { BotsSection } from '@/components/sidebar/BotsSection'
+import { useBots } from '@/components/sidebar/use-bots'
 import { DraftsSection } from '@/components/sidebar/DraftsSection'
 import { useScheduledSendsSync } from '@/hooks/useScheduledSendsSync'
 import { useDraftsStore } from '@/stores/drafts'
@@ -107,6 +109,8 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
     (s) => (s.byConnection[selectedHostConnectionId]?.length ?? 0) > 0,
   )
   const experimentalRemoteNodesEnabled = useAppStore((s) => s.experimentalRemoteNodesEnabled)
+  const experimentalBotsEnabled = useAppStore((s) => s.experimentalBotsEnabled)
+  const bots = useBots(experimentalBotsEnabled)
   const isMac = window.app.platform === 'darwin'
   const localHostLabel = isMac ? t('sidebar.thisMac') : t('sidebar.thisPc')
   const switchSession = useChatStore((s) => s.switchSession)
@@ -734,8 +738,19 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
   const togglePinnedSection = focusContext ? focusCollapsed.togglePinned : togglePinnedCollapsed
   const showPinned = pinnedForList.length > 0 && sidebarTab === 'sessions' && (!showSessionFocus || focusContext)
   const showDrafts = sidebarTab === 'sessions' && (!showSessionFocus || focusContext)
-  const pinnedAndDrafts = (showPinned || showDrafts) ? (
+  // Bots belong to no project or host, so a focused view leaves them out.
+  const showBots = bots.length > 0 && sidebarTab === 'sessions' && !showSessionFocus && !focusContext
+  const pinnedAndDrafts = (showBots || showPinned || showDrafts) ? (
     <>
+      {showBots && (
+        <BotsSection
+          bots={bots}
+          activeFolder={currentFolder}
+          activeSessionId={currentActiveSid ?? null}
+          openHome={(botId) => window.app.bots.openHome(botId)}
+          onSwitchSession={handleSwitchSession}
+        />
+      )}
       {showPinned && (
         <div className="flex min-w-0 flex-col px-2 pt-1 pb-1">
           <SidebarSectionLabel

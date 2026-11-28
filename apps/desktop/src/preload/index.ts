@@ -2,6 +2,7 @@ import type { CodexVoicePreviews } from '@superone/shared/codex-voice-previews'
 import { windowLayoutAPI } from './window-layout-api'
 import { superonePluginAPI } from './superone-plugin-api'
 import { AGENT_PROFILE_CHANNELS, type AgentProfileManagementAPI } from '@superone/shared/agent-profile-management'
+import { BOT_CHANNELS, type BotManagementAPI } from '@superone/shared/bot-management'
 import { CodexAccountIpcChannels } from '@superone/shared/codex-accounts'
 import { collaborationMailbox } from './collaboration-mailbox'
 import { mediaComposerAPI } from './media-composer-api'
@@ -1713,6 +1714,21 @@ const appAPI = {
     save: (input) => ipcRenderer.invoke(AGENT_PROFILE_CHANNELS.save, input),
     delete: (input) => ipcRenderer.invoke(AGENT_PROFILE_CHANNELS.delete, input),
   } satisfies AgentProfileManagementAPI,
+
+  bots: {
+    list: () => ipcRenderer.invoke(BOT_CHANNELS.list),
+    openHome: (botId) => ipcRenderer.invoke(BOT_CHANNELS.openHome, botId),
+    rotateHome: (botId) => ipcRenderer.invoke(BOT_CHANNELS.rotateHome, botId),
+    update: (input) => ipcRenderer.invoke(BOT_CHANNELS.update, input),
+    delete: (botId) => ipcRenderer.invoke(BOT_CHANNELS.delete, botId),
+    setPaused: (botId, paused) => ipcRenderer.invoke(BOT_CHANNELS.setPaused, botId, paused),
+    setReviewEnabled: (botId, enabled) => ipcRenderer.invoke(BOT_CHANNELS.setReviewEnabled, botId, enabled),
+    onChanged: (listener) => {
+      const handler = () => listener()
+      ipcRenderer.on(BOT_CHANNELS.changed, handler)
+      return () => { ipcRenderer.removeListener(BOT_CHANNELS.changed, handler) }
+    },
+  } satisfies BotManagementAPI,
 
   // Session Providers (new session layer)
   sessionProviders: {

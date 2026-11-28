@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 export const SIDEBAR_SECTION_COLLAPSE_KEY = 'superone.sidebar.collapsedSections'
 
-export type SidebarSectionId = 'pinned' | 'drafts' | 'settled' | 'offline'
+export type SidebarSectionId = 'pinned' | 'drafts' | 'settled' | 'offline' | 'bots'
 
 /** Settled sessions and offline hosts stay folded until the person opens them. */
 function defaultCollapsed(section: SidebarSectionId): boolean {

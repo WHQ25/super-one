@@ -4,7 +4,7 @@ import {
   agentProfileOptionsForModel,
   setAgentProfileOptionRow,
   type AgentProfileOptionCatalog,
-} from './agent-profile-options'
+} from './agent-launch-options'
 
 const LABELS = { field: (key: string) => key, userDefault: 'Default', on: 'On', off: 'Off' }
 

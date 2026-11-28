@@ -114,6 +114,10 @@ import { ensureShellPath, refreshShellPath } from './shell-path'
 import { buildSafeEnv } from './spawn-env'
 import { AgentService } from './agent/agent-service'
 import { SessionManagerImpl } from './session/session-manager'
+import { configureBotService, getBotService } from './bots/bot-service'
+import { buildBotLaunch } from './bots/bot-launch'
+import { botsRoot } from '@superone/runtime/fs/bot-home'
+import { sep as pathSep } from 'node:path'
 import { registerTerminalIpc } from './terminal/terminal-ipc'
 import { TerminalManager } from './terminal/terminal-manager'
 import { addTerminalCommandRule, isTerminalCommandPreapproved, listAllTerminalCommandRules, removeTerminalCommandRule } from './db-terminal-command-rules'
@@ -136,7 +140,8 @@ import { CHILD_STALL_CHECK_INTERVAL_MS, CollaborationChildMonitor, childActivity
 import { collaborationWakeQueue, stopCollaborationWakes } from './session/collaboration-wakes'
 import { RemoteChildWatcher } from './session/collaboration-remote-watch'
 import { remoteChildLabel } from './session/collaboration-remote'
-import { watchProjectList, watchSessionDeletes } from './session-list-watch'
+import { notifyBotList, watchBotList, watchProjectList, watchSessionDeletes } from './session-list-watch'
+import { BOT_CHANNELS } from '@superone/shared/bot-management'
 import { bindSessionListNotifications } from './session-list-notifications'
 import { listFailedRemoteSends, localDraftStore, resolveFailedRemoteSend, saveFailedRemoteSend } from './db-drafts'
 import { withoutDraftAttachmentBytes } from '@superone/shared/environment/draft-content'
@@ -509,9 +514,21 @@ function resolveBaseProviderConfig(provider: SessionProvider, apiProviderId: str
   }
 }
 
+/** Cheap prefix check before a bot lookup: every bot home lives under it. */
+function isUnderBotsRoot(path: string | undefined): boolean {
+  return !!path && path.startsWith(`${botsRoot(superoneHome())}${pathSep}`)
+}
+
 const sessionManager = new SessionManagerImpl({
   resolveProviderConfig: resolveBaseProviderConfig,
   getProjectExtraDirs,
+  resolveBotLaunch: ({ sessionId, projectPath, botId }) => {
+    const bots = getBotService()
+    if (!bots || (!botId && !isUnderBotsRoot(projectPath))) return null
+    const owner = bots.sessionBot(sessionId, projectPath)
+    if (!owner || (botId && owner.bot.id !== botId)) return null
+    return buildBotLaunch({ bot: owner.bot, role: owner.role, superoneHome: superoneHome() })
+  },
   onSessionStateChange: (snapshot) => {
     // Do not swallow errors: Session clears dirty ids only after a successful
     // return from this hook. Rethrow so notifyStateChange retains dirty state.
@@ -534,6 +551,8 @@ const sessionManager = new SessionManagerImpl({
       providerSessionId: snapshot.providerSessionId,
       messagePersistMode: snapshot.messagePersistMode,
     })
+    // A session the user started in a bot's home is that bot's next Home Thread.
+    if (isUnderBotsRoot(snapshot.projectPath)) getBotService()?.claimSession(snapshot.sid, snapshot.projectPath)
   },
   onProviderSessionIdChange: (sid, providerSessionId) => {
     try {
@@ -624,6 +643,13 @@ const sessionManager = new SessionManagerImpl({
   onSessionDisposed: (sessionId) => {
     mainPluginHost.services.get(ReviewServiceToken)?.cleanupSession(sessionId)
   },
+})
+configureBotService({
+  superoneHome,
+  isEnabled: () => readAppSettings().experimentalBotsEnabled === true,
+  defaultHarness: () => readAppSettings().suggestionHarness?.provider ?? 'claude',
+  getSession: (sessionId) => sessionManager.getSession(sessionId),
+  disposeSession: (sessionId) => sessionManager.disposeSession(sessionId),
 })
 const mainPluginHost = getMainPluginHost()
 mainPluginHost.mount(createReviewMainPlugin({ sessionManager }))
@@ -757,6 +783,17 @@ sessionEvents.subscribe({
   deliver: ({ event }) => agentService.notifyEventSubscribers(
     event.type === 'draft_changed' && event.draft ? { ...event, draft: withoutDraftAttachmentBytes(event.draft) } : event,
   ),
+})
+sessionEvents.subscribe({
+  // A bot's row shows working / waiting for you; those follow its Home Thread's turn.
+  name: 'bots',
+  sources: ['session'],
+  replay: false,
+  deliver: ({ event }) => {
+    if (event.type !== 'status_change' && event.type !== 'permission_request' && event.type !== 'interaction_resolved') return
+    if (!isUnderBotsRoot((event as { projectPath?: string }).projectPath)) return
+    notifyBotList()
+  },
 })
 sessionEvents.subscribe({
   name: 'scheduled-send',
@@ -1313,7 +1350,15 @@ async function applyAppSettingsPatch(patch: AppSettingsPatch): Promise<AppSettin
       // helper offline or unsupported platform
     }
   }
-  if (patch?.computerUseEnabled !== undefined || patch?.jevFastLoopEnabled !== undefined || patch?.experimentalAgentProfilesEnabled !== undefined) {
+  if (patch?.experimentalBotsEnabled === true) {
+    try {
+      getBotService()?.ensureMainBot()
+    } catch (err) {
+      log.warn('[bots] seeding the main bot failed:', err)
+    }
+  }
+  if (patch?.experimentalBotsEnabled !== undefined) notifyBotList()
+  if (patch?.computerUseEnabled !== undefined || patch?.jevFastLoopEnabled !== undefined || patch?.experimentalAgentProfilesEnabled !== undefined || patch?.experimentalBotsEnabled !== undefined) {
     // These toggles change which tools are listed (computer_*, *_run, agent_profile_*),
     // so the change must reach every harness that injects SuperOne MCP:
     // - Claude / OpenCode: in-process createSuperoneMcpServer (+ registerComputerUseTools)
@@ -1325,7 +1370,7 @@ async function applyAppSettingsPatch(patch: AppSettingsPatch): Promise<AppSettin
     const { notifySessionToolsChanged, disposeSuperoneMcpServer } = await import('./mcp/superone-mcp-server')
     const { closeSuperoneMcpHttpSessions } = await import('./mcp/superone-mcp-http-state')
     const { harnessRecoveryForComputerUseToggle } = await import('./computer-use/harness-surface')
-    const profileToolsChanged = patch.experimentalAgentProfilesEnabled !== undefined
+    const profileToolsChanged = patch.experimentalAgentProfilesEnabled !== undefined || patch.experimentalBotsEnabled !== undefined
     sessionManager.forEachSession((session) => {
       const recovery = harnessRecoveryForComputerUseToggle(session.snapshot.harnessId)
       if (profileToolsChanged || recovery.closeHttpSessions) {
@@ -5124,6 +5169,12 @@ function registerIpcHandlers(): void {
   watchProjectList(() => {
     sessionEvents.publish({ event: { type: 'project_list_changed' }, source: 'list' })
   })
+  watchBotList(() => safeSend(BOT_CHANNELS.changed))
+  try {
+    getBotService()?.ensureMainBot()
+  } catch (err) {
+    log.warn('[bots] seeding the main bot failed:', err)
+  }
   // A deleted session takes its sync zone and transfer jobs with it
   // (docs/architecture/session-sync-zone.md §7) — off the db-layer signal, so the
   // single delete, "delete older" and session_cleanup all reclaim.

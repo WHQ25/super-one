@@ -26,6 +26,7 @@ const MIGRATION_SOURCES = [
   join(__dirname, 'db-session-deliveries-schema.ts'),
   join(__dirname, 'db-terminal-command-rules.ts'),
   join(__dirname, 'db-scheduled-sends.ts'),
+  join(__dirname, 'db-bots.ts'),
   join(__dirname, 'session/agent-profile-approval-schema.ts'),
   join(__dirname, '../../../../packages/runtime/src/collaboration/schema.ts'),
 ]

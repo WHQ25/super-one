@@ -77,3 +77,19 @@ export function watchSessionCloses(watcher: (ref: SessionRef) => void): () => vo
 export function notifySessionClosed(ref: SessionRef): void {
   for (const watcher of sessionCloseWatchers) watcher(ref)
 }
+
+/**
+ * "A bot's row changed" — its definition, its Home Thread, its unread count or
+ * its state. Unread is written where the read receipt is (`db-sessions`), so the
+ * signal sits here with the other list signals.
+ */
+const botListWatchers = new Set<() => void>()
+
+export function watchBotList(watcher: () => void): () => void {
+  botListWatchers.add(watcher)
+  return () => { botListWatchers.delete(watcher) }
+}
+
+export function notifyBotList(): void {
+  for (const watcher of botListWatchers) watcher()
+}

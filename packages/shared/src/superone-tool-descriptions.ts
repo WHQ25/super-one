@@ -327,6 +327,19 @@ export const AGENT_PROFILE_DELETE_DESCRIPTION =
   'Permanently delete agent profiles by id (from agent_profile_list). Sessions already started on one fall back to its built-in harness agent. ' +
   'Built-in <harness>-base rows cannot be deleted. Always opens a user confirmation dialog.'
 
+export const BOT_LIST_DESCRIPTION =
+  'List the user\'s bots with their state (idle, working, waiting for the user, paused) and unread count. ' +
+  'Pass id for one bot\'s full definition: runtime, computer and authorized repositories, plus the models, efforts and permission modes its harness accepts. Read this before bot_apply or bot_delete.'
+
+export const BOT_APPLY_DESCRIPTION =
+  'Create or change a bot. create needs name, description and harnessId; soul seeds the new bot\'s SOUL.md (its personality and role). update needs id and the fields that change; empty strings clear model, effort or permissionMode. ' +
+  'Unset permissionMode starts the bot in auto where its harness has it. projects lists the repositories it may check out ({ remote, path }). ' +
+  'Always opens a confirmation card with the full definition or a field diff; a new repository, a new computer or a higher permission mode is highlighted. Changing harnessId starts a new Home Thread. ' +
+  'If the user declines, do not retry on your own.'
+
+export const BOT_DELETE_DESCRIPTION =
+  'Delete bots by id (from bot_list): their home folder moves to the trash and their sessions are removed. The main bot cannot be deleted. Always opens a confirmation card.'
+
 export const TERMINAL_TABS_DESCRIPTION =
   'Only for commands that run until stopped (servers, watchers) or need keyboard input (REPLs, TUIs, ssh, wizards). ' +
   'Non-interactive commands that finish (build, test, install, git) use your shell tool, even if slow. ' +

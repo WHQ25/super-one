@@ -27,6 +27,7 @@ export const appState = {
   setSidebarTab: vi.fn((tab: 'sessions' | 'files') => { appState.sidebarTab = tab }),
   setSettingsTab: vi.fn(),
   experimentalRemoteNodesEnabled: false,
+  experimentalBotsEnabled: false,
 }
 
 let chatVersion = 0
@@ -45,7 +46,19 @@ export const chatState = {
   harnessResources: {} as Record<string, unknown>,
 }
 
+export const mockBots = {
+  list: vi.fn(async () => [] as import('@superone/shared/bot').BotSummary[]),
+  openHome: vi.fn(async (botId: string) => ({ botId, sessionId: `home-${botId}`, projectPath: `/bots/${botId}` })),
+  rotateHome: vi.fn(),
+  update: vi.fn(),
+  delete: vi.fn(),
+  setPaused: vi.fn(),
+  setReviewEnabled: vi.fn(),
+  onChanged: vi.fn(() => () => {}),
+}
+
 export const mockWindowApp = {
+  bots: mockBots,
   listSessionsForFolder: vi.fn(async (folderPath: string) => sessionFixtures.byFolder[folderPath] ?? []),
   listSessionsForFolderPage: vi.fn(async (folderPath: string, limit: number, offset: number) => (sessionFixtures.byFolder[folderPath] ?? []).slice(offset, offset + limit)),
   onSessionChanged: vi.fn((_callback: () => void) => () => {}),
@@ -310,6 +323,8 @@ beforeEach(() => {
   appState.recentFolders = [{ name: 'project-a', path: '/project-a', addedAt: '2026-03-02T00:00:00.000Z' }]
   appState.selectedHostConnectionId = 'local'
   appState.experimentalRemoteNodesEnabled = false
+  appState.experimentalBotsEnabled = false
+  mockBots.list.mockResolvedValue([])
   chatState.activeProject = '/project-a'
   sessionFixtures.byFolder = {
     '/project-a': [

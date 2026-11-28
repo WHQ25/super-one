@@ -65,6 +65,9 @@ export function AppSettingsPage() {
   const experimentalClaudeOpenAiChatEnabled = useAppStore((s) => s.experimentalClaudeOpenAiChatEnabled)
   const setExperimentalClaudeOpenAiChatEnabled = useAppStore((s) => s.setExperimentalClaudeOpenAiChatEnabled)
   const [savingAgentProfiles, setSavingAgentProfiles] = useState(false)
+  const [savingBots, setSavingBots] = useState(false)
+  const botsEnabled = useAppStore((s) => s.experimentalBotsEnabled)
+  const setBotsEnabled = useAppStore((s) => s.setExperimentalBotsEnabled)
   const agentProfilesEnabled = useAppStore((s) => s.experimentalAgentProfilesEnabled)
   const setAgentProfilesEnabled = useAppStore((s) => s.setExperimentalAgentProfilesEnabled)
   const experimentalRemoteNodesEnabled = useAppStore((s) => s.experimentalRemoteNodesEnabled)
@@ -296,6 +299,22 @@ export function AppSettingsPage() {
               }).catch((error) => toast.error(String(error))).finally(() => setSavingAgentProfiles(false))
             }}
             disabled={loading || savingAgentProfiles}
+          />
+        </SettingsRow>
+        <SettingsRow
+          label={t('settings.general.experimentalBots.label')}
+          description={t('settings.general.experimentalBots.description')}
+        >
+          <Switch
+            aria-label={t('settings.general.experimentalBots.label')}
+            checked={botsEnabled}
+            onCheckedChange={(enabled) => {
+              setSavingBots(true)
+              void setBotsEnabled(enabled).then(() => {
+                toast.success(t(enabled ? 'settings.general.experimentalBots.enabled' : 'settings.general.experimentalBots.disabled'))
+              }).catch((error) => toast.error(String(error))).finally(() => setSavingBots(false))
+            }}
+            disabled={loading || savingBots}
           />
         </SettingsRow>
         <SettingsRow

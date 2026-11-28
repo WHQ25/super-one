@@ -1,0 +1,123 @@
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type Database from 'better-sqlite3'
+import { CORE_TABLES_DDL, memorySqlite } from '../test-utils/memory-sqlite'
+
+const { getDbMock } = vi.hoisted(() => ({ getDbMock: vi.fn() }))
+vi.mock('../database', () => ({ getDb: getDbMock }))
+vi.mock('../logger', () => ({ default: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
+vi.mock('../usage-stats-service', () => ({ activityHarnessKind: vi.fn(), recordSessionStarted: vi.fn(), recordMessageCounts: vi.fn() }))
+
+import { ensureBotsSchema } from '../db-bots'
+import { watchBotList } from '../session-list-watch'
+import { BotService, MAIN_BOT_SOUL } from './bot-service'
+import type { BotSpec } from '@superone/shared/bot'
+
+let db: Database.Database
+let home: string
+let enabled: boolean
+const live = new Map<string, { isStreaming: () => boolean; getPendingInteractions: () => unknown[]; projectPath?: string }>()
+const disposed: string[] = []
+
+function service(): BotService {
+  return new BotService({
+    superoneHome: () => home,
+    isEnabled: () => enabled,
+    defaultHarness: () => 'codex',
+    getSession: (id) => live.get(id) ?? null,
+    disposeSession: async (id) => { disposed.push(id) },
+  })
+}
+
+const spec: BotSpec = { version: 1, name: 'CI', description: 'Watches CI.', runtime: { harnessId: 'claude', model: 'opus' }, computer: { kind: 'host' } }
+
+beforeEach(() => {
+  db = memorySqlite(CORE_TABLES_DDL)
+  ensureBotsSchema(db)
+  getDbMock.mockReturnValue(db)
+  home = mkdtempSync(join(tmpdir(), 'bots-'))
+  enabled = true
+  live.clear()
+  disposed.length = 0
+})
+
+afterEach(() => { rmSync(home, { recursive: true, force: true }) })
+
+describe('BotService', () => {
+  it('seeds the main bot once, only when enabled, with a soul', () => {
+    enabled = false
+    expect(service().ensureMainBot()).toBeNull()
+    enabled = true
+    const main = service().ensureMainBot()!
+    expect(service().ensureMainBot()!.id).toBe(main.id)
+    expect(main).toMatchObject({ isMain: true, spec: { runtime: { harnessId: 'codex' } } })
+    expect(readFileSync(join(main.homePath!, 'SOUL.md'), 'utf8')).toBe(`${MAIN_BOT_SOUL.trim()}\n`)
+    expect(JSON.parse(readFileSync(join(main.homePath!, 'bot.json'), 'utf8')).name).toBe('SuperBot')
+  })
+
+  it('creates the Home Thread on demand with the bot runtime and finds it again', () => {
+    const bots = service()
+    const row = bots.create({ spec })
+    const thread = bots.ensureHomeThread(row.id)
+    expect(thread.projectPath).toBe(row.homePath)
+    expect(bots.ensureHomeThread(row.id).sessionId).toBe(thread.sessionId)
+    expect(db.prepare('SELECT provider_id, selected_model, bot_role FROM sessions WHERE id = ?').get(thread.sessionId))
+      .toEqual({ provider_id: 'claude-base', selected_model: 'opus', bot_role: 'home' })
+    const rotated = bots.rotateHome(row.id)
+    expect(rotated.sessionId).not.toBe(thread.sessionId)
+    expect(bots.ensureHomeThread(row.id).sessionId).toBe(rotated.sessionId)
+  })
+
+  it('reports state and unread for the current Home Thread', () => {
+    const bots = service()
+    const row = bots.create({ spec })
+    const { sessionId } = bots.ensureHomeThread(row.id)
+    db.prepare('UPDATE sessions SET bot_unread = 3 WHERE id = ?').run(sessionId)
+    expect(bots.get(row.id)).toMatchObject({ state: 'idle', unread: 3, homeSessionId: sessionId })
+    live.set(sessionId, { isStreaming: () => true, getPendingInteractions: () => [] })
+    expect(bots.get(row.id)?.state).toBe('working')
+    live.set(sessionId, { isStreaming: () => true, getPendingInteractions: () => [{}] })
+    expect(bots.get(row.id)?.state).toBe('waiting')
+    bots.setPaused(row.id, true)
+    expect(bots.get(row.id)?.state).toBe('paused')
+  })
+
+  it('rotates the Home Thread when the harness changes, and only then', () => {
+    const bots = service()
+    const row = bots.create({ spec })
+    const first = bots.ensureHomeThread(row.id).sessionId
+    expect(bots.update(row.id, { ...spec, name: 'CI 2' }).rotatedHome).toBeUndefined()
+    const { rotatedHome } = bots.update(row.id, { ...spec, name: 'CI 2', runtime: { harnessId: 'codex' } })
+    expect(rotatedHome?.sessionId).toBeDefined()
+    expect(rotatedHome?.sessionId).not.toBe(first)
+    expect(JSON.parse(readFileSync(join(row.homePath!, 'bot.json'), 'utf8')).runtime.harnessId).toBe('codex')
+  })
+
+  it('claims a session the user started in a bot home as its next Home Thread', () => {
+    const bots = service()
+    const row = bots.create({ spec })
+    live.set('draft', { isStreaming: () => false, getPendingInteractions: () => [], projectPath: row.homePath! })
+    expect(bots.sessionBot('draft')).toMatchObject({ bot: { id: row.id }, role: 'home' })
+    db.prepare('INSERT INTO sessions (id, project_id, created_at) VALUES (?, ?, ?)').run('draft', row.homeProjectId, '2999-01-01T00:00:00.000Z')
+    bots.claimSession('draft', row.homePath!)
+    expect(bots.ensureHomeThread(row.id).sessionId).toBe('draft')
+  })
+
+  it('deletes a bot with its sessions and trashes its home, never the main bot', async () => {
+    const bots = service()
+    const main = bots.ensureMainBot()!
+    const row = bots.create({ spec })
+    const { sessionId } = bots.ensureHomeThread(row.id)
+    const notified = vi.fn()
+    const stop = watchBotList(notified)
+    await bots.delete(row.id)
+    stop()
+    expect(disposed).toEqual([sessionId])
+    expect(existsSync(row.homePath!)).toBe(false)
+    expect(bots.list().map((bot) => bot.id)).toEqual([main.id])
+    expect(notified).toHaveBeenCalled()
+    await expect(bots.delete(main.id)).rejects.toThrow('main bot')
+  })
+})

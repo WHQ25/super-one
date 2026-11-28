@@ -132,6 +132,14 @@ const ALL_SETTINGS_DOMAINS: SettingsDomainDef[] = [
         toPatch: (v) => ({ experimentalAgentProfilesEnabled: v as boolean }),
       },
       {
+        key: 'experimentalBotsEnabled',
+        label: 'Enable Bots',
+        type: 'boolean',
+        note: 'Experimental: a main bot that manages other bots, the Bots sidebar group and page, and the bot tools. Off pauses every routine; bots and their files are kept.',
+        read: (s) => s.experimentalBotsEnabled,
+        toPatch: (v) => ({ experimentalBotsEnabled: v as boolean }),
+      },
+      {
         key: 'experimentalRemoteNodesEnabled',
         label: 'Enable Remote Nodes',
         type: 'boolean',

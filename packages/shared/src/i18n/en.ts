@@ -488,7 +488,21 @@ export type Messages = {
     terminal: string
     edit: string
   }
+  bots: {
+    row: {
+      main: string
+      unread: string
+      openFailed: string
+    }
+    state: {
+      idle: string
+      working: string
+      waiting: string
+      paused: string
+    }
+  }
   sidebar: {
+    bots: string
     newSession: string
     tabs: {
       sessions: string
@@ -929,6 +943,38 @@ export type Messages = {
     stalled: string
   }
   settings: {
+    bots: {
+      title: string
+      subtitle: string
+      askMain: string
+      empty: string
+      list: string
+      mainBadge: string
+      openHome: string
+      pause: string
+      resume: string
+      definition: string
+      fields: {
+        name: string
+        emoji: string
+        description: string
+        model: string
+        permissionMode: string
+        computer: string
+        projects: string
+        home: string
+      }
+      userDefault: string
+      harnessDefault: string
+      learning: string
+      reviewLabel: string
+      reviewDescription: string
+      changeHint: string
+      editTitle: string
+      editHint: string
+      deleteTitle: string
+      deleteHint: string
+    }
     agentProfiles: {
       refreshReview: string
       title: string
@@ -976,6 +1022,7 @@ export type Messages = {
         providers: string
         harnesses: string
         agentProfiles: string
+        bots: string
         agents: string
         skills: string
         mcp: string
@@ -1833,6 +1880,12 @@ export type Messages = {
         disabled: string
       }
       experimentalAgentProfiles: {
+        label: string
+        description: string
+        enabled: string
+        disabled: string
+      }
+      experimentalBots: {
         label: string
         description: string
         enabled: string
@@ -2918,6 +2971,49 @@ export type Messages = {
       initOn: string
     }
     permission: {
+      bot: {
+        createTitle: string
+        updateTitle: string
+        deleteTitle: string
+        deleteNote: string
+        runtime: string
+        harnessDefault: string
+        bypassWarning: string
+        noProjects: string
+        computer: {
+          host: string
+          sandbox: string
+          remote: string
+        }
+        widening: {
+          projects: string
+          computer: string
+          permissionMode: string
+        }
+        fields: {
+          name: string
+          description: string
+          avatar: string
+          harnessId: string
+          model: string
+          effort: string
+          permissionMode: string
+          sandboxMode: string
+          options: string
+          computer: string
+          projects: string
+          soul: string
+        }
+        modes: {
+          default: string
+          acceptEdits: string
+          bypassPermissions: string
+          plan: string
+          dontAsk: string
+          auto: string
+          agent: string
+        }
+      }
       sandboxNetwork: string
       allowSandboxNetwork: string
       sandboxOverride: string
@@ -3288,6 +3384,30 @@ export type Messages = {
       tapToOpen: string
     }
     toolBlock: {
+      bot: {
+        listingBots: string
+        readingBot: string
+        listBots: string
+        readBot: string
+        botsListed: string
+        botRead: string
+        botCount: string
+        main: string
+        confirmingCreate: string
+        confirmingUpdate: string
+        createBot: string
+        updateBot: string
+        botCreated: string
+        botUpdated: string
+        confirmingDelete: string
+        deleteBots: string
+        botsDeleted: string
+        fields: {
+          harness: string
+          description: string
+          editedByUser: string
+        }
+      }
       runInBackground: string
       runInBackgroundShortcut: string
       backgroundTaskFailed: string
@@ -6164,7 +6284,21 @@ export const en: Messages = {
     terminal: 'Terminal',
     edit: 'Edit',
   },
+  bots: {
+    row: {
+      main: 'Main',
+      unread: '{{count}} unread',
+      openFailed: 'Could not open the bot: {{error}}',
+    },
+    state: {
+      idle: 'Idle',
+      working: 'Working',
+      waiting: 'Waiting for You',
+      paused: 'Paused',
+    },
+  },
   sidebar: {
+    bots: 'Bots',
     newSession: 'New Session',
     tabs: {
       sessions: 'Sessions',
@@ -6601,6 +6735,38 @@ export const en: Messages = {
     stalled: 'Stalled with no recent progress',
   },
   settings: {
+    bots: {
+      title: 'Bots',
+      subtitle: 'Persistent workers with a home folder, a memory and a soul of their own. Ask the main bot to create or change one.',
+      askMain: 'Ask {{name}}',
+      empty: 'No bots yet.',
+      list: 'Bots',
+      mainBadge: 'Main Bot',
+      openHome: 'Open Home Thread',
+      pause: 'Pause',
+      resume: 'Resume',
+      definition: 'Definition',
+      fields: {
+        name: 'Name',
+        emoji: 'Emoji',
+        description: 'Description',
+        model: 'Model',
+        permissionMode: 'Permission Mode',
+        computer: 'Computer',
+        projects: 'Repositories',
+        home: 'Home Folder',
+      },
+      userDefault: 'User default',
+      harnessDefault: 'Harness default',
+      learning: 'Self-Learning',
+      reviewLabel: 'Review After Work',
+      reviewDescription: 'After every ten turns, before a new Home Thread and after background runs, the bot reviews what happened and saves what will help next time as notes.',
+      changeHint: 'To change how a bot runs, its repositories or its computer, ask {{name}}: every such change goes through a confirmation card.',
+      editTitle: 'Edit Bot',
+      editHint: 'Name, emoji and description. The bot edits its own soul and notes.',
+      deleteTitle: 'Delete {{name}}?',
+      deleteHint: 'Its sessions are removed and its home folder moves to the trash under bots/.trash.',
+    },
     agentProfiles: {
       refreshReview: 'Refresh Configuration',
       title: "Agent Profiles",
@@ -6648,6 +6814,7 @@ export const en: Messages = {
         providers: 'AI Provider',
         harnesses: 'Harnesses',
         agentProfiles: 'Agent Profiles',
+        bots: 'Bots',
         agents: 'Subagents',
         skills: 'Skills',
         mcp: 'MCP Servers',
@@ -7576,6 +7743,12 @@ export const en: Messages = {
         description: 'Manage reusable agent configurations and use Profile tools. Matching local collaboration launches use the current default or saved Profile without asking again.',
         enabled: 'Agent Profiles enabled',
         disabled: 'Agent Profiles disabled',
+      },
+      experimentalBots: {
+        label: 'Bots',
+        description: 'A main bot that creates and manages other bots. Each bot has a home folder with its soul and memory, a Home Thread and an unread count in the sidebar. Turning this off hides them and pauses their routines; nothing is deleted.',
+        enabled: 'Bots enabled',
+        disabled: 'Bots disabled',
       },
       experimentalClaudeOpenAiChat: {
         label: 'Claude Chat Completions Bridge',
@@ -8665,6 +8838,49 @@ export const en: Messages = {
       initOn: 'Initialize Git on {{environment}}',
     },
     permission: {
+      bot: {
+        createTitle: 'Create Bot',
+        updateTitle: 'Update Bot',
+        deleteTitle: 'Delete {{count}} Bot(s)',
+        deleteNote: 'Their sessions are removed and their home folders move to the trash.',
+        runtime: 'How it runs',
+        harnessDefault: 'Harness default',
+        bypassWarning: '— no prompts on this machine, with your credentials',
+        noProjects: 'None',
+        computer: {
+          host: 'This machine',
+          sandbox: 'Sandbox',
+          remote: 'Remote host',
+        },
+        widening: {
+          projects: 'This bot gets checkouts of a repository it could not reach before.',
+          computer: 'This bot runs on a different computer.',
+          permissionMode: 'This bot asks for approval less often than before.',
+        },
+        fields: {
+          name: 'Name',
+          description: 'Description',
+          avatar: 'Avatar',
+          harnessId: 'Agent',
+          model: 'Model',
+          effort: 'Effort',
+          permissionMode: 'Permissions',
+          sandboxMode: 'Sandbox',
+          options: 'Options',
+          computer: 'Computer',
+          projects: 'Repositories',
+          soul: 'Soul',
+        },
+        modes: {
+          default: 'Ask before acting',
+          acceptEdits: 'Accept edits',
+          bypassPermissions: 'Bypass permissions',
+          plan: 'Plan only',
+          dontAsk: 'Don\'t ask',
+          auto: 'Auto',
+          agent: 'Agent',
+        },
+      },
       sandboxNetwork: 'Sandbox Network',
       allowSandboxNetwork: 'Allow Sandbox Network Access',
       sandboxOverride: 'Sandbox Override',
@@ -9010,6 +9226,30 @@ export const en: Messages = {
       tapToOpen: 'Tap to open',
     },
     toolBlock: {
+      bot: {
+        listingBots: 'Listing bots…',
+        readingBot: 'Reading bot…',
+        listBots: 'List Bots',
+        readBot: 'Read Bot',
+        botsListed: 'Bots Listed',
+        botRead: 'Bot Read',
+        botCount: '{{count}} bots',
+        main: 'main',
+        confirmingCreate: 'Waiting for approval to create a bot…',
+        confirmingUpdate: 'Waiting for approval to update a bot…',
+        createBot: 'Create Bot',
+        updateBot: 'Update Bot',
+        botCreated: 'Bot Created',
+        botUpdated: 'Bot Updated',
+        confirmingDelete: 'Waiting for approval to delete bots…',
+        deleteBots: 'Delete Bots',
+        botsDeleted: 'Bots Deleted',
+        fields: {
+          harness: 'Agent',
+          description: 'Description',
+          editedByUser: 'Edited by you',
+        },
+      },
       runInBackground: 'Run in Background',
       runInBackgroundShortcut: 'Run in Background (Ctrl+B)',
       backgroundTaskFailed: 'Failed to move task to background',

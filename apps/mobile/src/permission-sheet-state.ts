@@ -299,6 +299,40 @@ function permissionSheetDetails(request: PermissionRequest): PermissionSheetPres
             })),
       }
     }
+    case 'bot_confirm': {
+      const payload = request.botConfirm
+      const operation = payload?.operation ?? 'update'
+      const widenings = new Set(payload?.widenings ?? [])
+      const subject = payload?.bots[0]
+      return {
+        title: operation === 'delete' ? 'Delete bots?' : operation === 'create' ? 'Create bot?' : 'Update bot?',
+        description: operation === 'delete'
+          ? 'Their sessions are removed and their home folders move to the trash.'
+          : widenings.size
+            ? 'This change lets the bot reach more than before. Review the highlighted rows.'
+            : 'Review the bot before saving.',
+        approveLabel: operation === 'delete' ? 'Delete' : 'Save bot',
+        denyLabel: 'Cancel',
+        destructive: operation === 'delete',
+        items: operation === 'delete'
+          ? (payload?.bots ?? []).map((bot) => ({ title: bot.spec.name, subtitle: bot.spec.description }))
+          : operation === 'update'
+            ? (payload?.changes ?? []).map((change) => ({
+              title: change.field,
+              label: true,
+              subtitle: `${change.from || '—'} → ${change.to || '—'}`,
+              warning: (change.field === 'projects' && widenings.has('projects'))
+                || (change.field === 'computer' && widenings.has('computer'))
+                || (change.field === 'permissionMode' && widenings.has('permissionMode')),
+            }))
+            : subject
+              ? [
+                  { title: subject.spec.name, subtitle: [subject.spec.runtime.harnessId, subject.spec.description].join(' · ') },
+                  ...(subject.spec.projects ?? []).map((project) => ({ title: project.path, subtitle: project.remote, warning: widenings.has('projects') })),
+                ]
+              : [],
+      }
+    }
     case 'webmcp_trust_confirm': {
       const payload = request.webmcpTrustConfirm
       const origin = payload?.origin || String(request.input.origin || 'this site')

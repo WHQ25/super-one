@@ -1,0 +1,348 @@
+/**
+ * SuperOne MCP bot tools: bot_list / bot_apply / bot_delete. The main bot's
+ * Home Thread only (docs/features/bots.md §Agent tools). Every write is
+ * approved by the user through a confirm card with no deadline.
+ */
+
+import { encode as toonEncode } from '@toon-format/toon'
+import type { AgentProfileDraft, HarnessId, PermissionMode } from '@superone/shared/agent-types'
+import {
+  BOT_HARNESS_IDS,
+  BOT_SPEC_VERSION,
+  botPermissionMode,
+  botSpecWidenings,
+  diffBotSpecs,
+  parseBotSpec,
+  type BotConfirmPayload,
+  type BotProject,
+  type BotRuntime,
+  type BotSpec,
+  type BotSummary,
+} from '@superone/shared/bot'
+import { validateAgentProfileRuntime, type AgentProfileCatalog } from '@superone/shared/agent-launch-defaults'
+import { HARNESS_LAUNCH_OPTIONS } from '@superone/shared/launch-options'
+import type { AgentProfileOptions } from '@superone/shared/agent-launch-options'
+import { BOTS_DISABLED_MESSAGE, getBotService, type BotService } from '../bots/bot-service'
+import { harnessDisplayName, harnessLaunchCatalog, launchConfirmEditor } from '../session/launch-catalog'
+import { botConfirms, type BotConfirmOutcome } from './bot-confirm'
+import type { BuiltInSuperoneToolDeps, SessionTitleSetter } from './superone-mcp-builtins'
+import log from '../logger'
+
+function toolResult(value: unknown, isError = false) {
+  return {
+    content: [{ type: 'text' as const, text: typeof value === 'string' ? value : JSON.stringify(value) }],
+    ...(isError ? { isError: true as const } : {}),
+  }
+}
+
+function errorResult(message: string) {
+  return toolResult({ status: 'error', message }, true)
+}
+
+type ToolResult = ReturnType<typeof toolResult>
+
+/** The main bot's Home Thread, or why this session may not manage bots. */
+export function mainBotCaller(sessionId: string, service: BotService | null = getBotService()): { service: BotService } | { error: string } {
+  if (!service?.isEnabled()) return { error: BOTS_DISABLED_MESSAGE }
+  const owner = service.sessionBot(sessionId)
+  if (!owner?.bot.isMain || owner.role !== 'home') return { error: 'Only the main bot\'s Home Thread can manage bots.' }
+  return { service }
+}
+
+/** Shown in the bot tools' result and by the chat ToolBlock. */
+function botRow(bot: BotSummary) {
+  return {
+    id: bot.id,
+    name: bot.name,
+    description: bot.description,
+    harnessId: bot.harnessId,
+    ...(bot.isMain ? { isMain: true } : {}),
+    state: bot.state,
+    unread: bot.unread,
+    ...(bot.avatar ? { avatar: bot.avatar } : {}),
+  }
+}
+
+function availableView(harnessId: HarnessId, catalog: AgentProfileCatalog) {
+  return {
+    permissionModes: HARNESS_LAUNCH_OPTIONS[harnessId].permissionModes,
+    sandboxModes: HARNESS_LAUNCH_OPTIONS[harnessId].sandboxModes,
+    models: catalog.models.slice(0, 40).map((model) => ({
+      id: model.id,
+      efforts: model.supportedEffortLevels ?? model.supportedReasoningEfforts?.map((effort) => effort.value) ?? catalog.efforts ?? [],
+    })),
+  }
+}
+
+// ─── List ───
+
+export async function botListHandler(args: { id?: string }, deps: Pick<BuiltInSuperoneToolDeps, 'sessionId'>) {
+  const caller = mainBotCaller(deps.sessionId)
+  if ('error' in caller) return errorResult(caller.error)
+  const id = args.id?.trim()
+  if (!id) {
+    const bots = caller.service.list().map(botRow)
+    return toolResult(toonEncode({ status: 'ok', count: bots.length, bots }))
+  }
+  const bot = caller.service.get(id)
+  if (!bot) return errorResult(`Bot not found: ${id}. Call bot_list without id to discover ids.`)
+  const catalog = await harnessLaunchCatalog(bot.harnessId, bot.acpAgentId)
+  return toolResult({
+    status: 'ok',
+    bot: { ...botRow(bot), spec: bot.spec, homePath: bot.homePath, permissionMode: botPermissionMode(bot.spec.runtime) ?? null },
+    available: availableView(bot.harnessId, catalog),
+  })
+}
+
+// ─── Apply ───
+
+export interface BotApplyArgs {
+  action: 'create' | 'update'
+  id?: string
+  name?: string
+  description?: string
+  emoji?: string
+  soul?: string
+  harnessId?: string
+  model?: string
+  effort?: string
+  permissionMode?: string
+  projects?: BotProject[]
+}
+
+/** Lay the call's fields over `base`; an empty string clears model, effort or permission mode. */
+function mergeSpec(base: BotSpec | null, args: BotApplyArgs): unknown {
+  const harnessId = (args.harnessId?.trim() || base?.runtime.harnessId) as HarnessId | undefined
+  const runtime: Partial<BotRuntime> = { ...(base?.runtime ?? {}), ...(harnessId ? { harnessId } : {}) }
+  if (base && harnessId !== base.runtime.harnessId) {
+    // A model, effort or option of the old harness means nothing on the new one.
+    delete runtime.model
+    delete runtime.effort
+    delete runtime.options
+    delete runtime.permissionMode
+    delete runtime.sandboxMode
+    delete runtime.acpAgentId
+  }
+  for (const key of ['model', 'effort', 'permissionMode'] as const) {
+    const value = args[key]
+    if (typeof value !== 'string') continue
+    if (value.trim()) (runtime as Record<string, unknown>)[key] = value.trim()
+    else delete runtime[key]
+  }
+  const emoji = args.emoji?.trim()
+  return {
+    version: BOT_SPEC_VERSION,
+    name: args.name ?? base?.name,
+    description: args.description ?? base?.description,
+    ...(emoji ? { avatar: { emoji } } : base?.avatar ? { avatar: base.avatar } : {}),
+    runtime,
+    computer: base?.computer ?? { kind: 'host' },
+    ...(args.projects !== undefined ? { projects: args.projects } : base?.projects ? { projects: base.projects } : {}),
+  }
+}
+
+function catalogErrors(spec: BotSpec, catalog: AgentProfileCatalog): string[] {
+  const { model, effort, options } = spec.runtime
+  return validateAgentProfileRuntime(
+    { ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(options ? { options } : {}) },
+    catalog,
+    { id: spec.runtime.harnessId, name: harnessDisplayName(spec.runtime.harnessId) },
+  )
+}
+
+function draftOf(spec: BotSpec): AgentProfileDraft {
+  const { model, effort, permissionMode, options } = spec.runtime
+  return {
+    name: spec.name,
+    description: spec.description,
+    ...(model ? { model } : {}),
+    ...(effort ? { effort } : {}),
+    ...(permissionMode ? { permissionMode } : {}),
+    ...(options ? { options } : {}),
+  }
+}
+
+/** The card's edits laid over the proposal and parsed like an agent's call. */
+function applyDraft(spec: BotSpec, json: string | undefined): { spec: BotSpec } | { error: string } {
+  if (!json) return { spec }
+  let draft: Partial<AgentProfileDraft>
+  try {
+    draft = JSON.parse(json) as Partial<AgentProfileDraft>
+  } catch {
+    return { error: 'The confirmed bot is not valid JSON.' }
+  }
+  const runtime: BotRuntime = { ...spec.runtime }
+  for (const key of ['model', 'effort'] as const) {
+    if (key in draft) {
+      const value = draft[key]
+      if (typeof value === 'string' && value.trim()) runtime[key] = value.trim()
+      else delete runtime[key]
+    }
+  }
+  if ('permissionMode' in draft) {
+    if (draft.permissionMode) runtime.permissionMode = draft.permissionMode as PermissionMode
+    else delete runtime.permissionMode
+  }
+  if ('options' in draft) {
+    if (draft.options && Object.keys(draft.options).length) runtime.options = draft.options as AgentProfileOptions
+    else delete runtime.options
+  }
+  const parsed = parseBotSpec({
+    ...spec,
+    ...(typeof draft.name === 'string' ? { name: draft.name } : {}),
+    ...(typeof draft.description === 'string' ? { description: draft.description } : {}),
+    runtime,
+  })
+  return parsed.ok ? { spec: parsed.value } : { error: parsed.error }
+}
+
+function summarizeConfirm(payload: BotConfirmPayload): string {
+  const names = payload.bots.map((bot) => bot.spec.name).join(', ')
+  if (payload.operation === 'delete') return `Delete bot(s): ${names}?`
+  if (payload.operation === 'create') return `Create bot "${names}"?`
+  const lines = (payload.changes ?? []).map((change) => `${change.field}: ${change.from ?? '—'} → ${change.to ?? '—'}`)
+  return [`Update bot "${names}"?`, ...lines].join('\n')
+}
+
+/** Decline and cancel are neutral results: the model waits for the user rather than retrying. */
+async function confirm(
+  deps: BuiltInSuperoneToolDeps,
+  payload: BotConfirmPayload,
+  toolName: 'mcp__superone__bot_apply' | 'mcp__superone__bot_delete',
+  input: Record<string, unknown>,
+): Promise<{ refusal: ToolResult } | { accepted: BotConfirmOutcome }> {
+  const session = deps.sessionHost?.getSession(deps.sessionId) as SessionTitleSetter | null | undefined
+  if (!session?.emitHostEvent) return { refusal: errorResult('Cannot open confirmation: current session host is unavailable.') }
+  let outcome: BotConfirmOutcome
+  try {
+    outcome = await botConfirms.open(session, (requestId) => ({
+      requestId,
+      toolName,
+      toolUseId: requestId,
+      input,
+      allowAlwaysAllow: false,
+      requiresHumanApproval: true,
+      serverName: 'superone',
+      requestKind: 'bot_confirm',
+      botConfirm: payload,
+      message: summarizeConfirm(payload),
+      subtitle: payload.bots.map((bot) => bot.spec.name).slice(0, 8).join(', '),
+      riskLevel: payload.operation === 'delete' || payload.widenings?.length ? 'high' : 'medium',
+    }), { signal: deps.signal, abortError: () => new Error('Bot change cancelled') })
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err)
+    return { refusal: toolResult({ status: 'cancelled', message }) }
+  }
+  if (outcome.action === 'accept') {
+    return deps.signal?.aborted
+      ? { refusal: toolResult({ status: 'cancelled', message: 'The tool call was cancelled.' }) }
+      : { accepted: outcome }
+  }
+  return {
+    refusal: toolResult({
+      status: outcome.action === 'cancel' ? 'cancelled' : 'rejected',
+      message: 'The user did not approve this change. Do not retry on your own; wait for the user.',
+      ...(outcome.feedback ? { feedback: outcome.feedback } : {}),
+    }),
+  }
+}
+
+export async function botApplyHandler(args: BotApplyArgs, deps: BuiltInSuperoneToolDeps) {
+  const caller = mainBotCaller(deps.sessionId)
+  if ('error' in caller) return errorResult(caller.error)
+  const { service } = caller
+  if (args.action === 'create') {
+    if (!args.harnessId || !(BOT_HARNESS_IDS as readonly string[]).includes(args.harnessId)) {
+      return errorResult(`create requires harnessId, one of: ${BOT_HARNESS_IDS.join(', ')}.`)
+    }
+    if (!args.name?.trim() || !args.description?.trim()) return errorResult('create requires name and description (what this bot is for).')
+  } else if (!args.id?.trim()) {
+    return errorResult('update requires id (from bot_list).')
+  }
+  const current = args.action === 'update' ? service.get(args.id!.trim()) : null
+  if (args.action === 'update' && !current) return errorResult(`Bot not found: ${args.id}. Call bot_list to discover ids.`)
+  if (args.action === 'update' && args.soul !== undefined) {
+    return errorResult(`soul is set on create only. Afterwards the bot edits ${current!.homePath}/SOUL.md itself; ask it to.`)
+  }
+  const taken = service.list().find((bot) => bot.id !== current?.id && bot.name.toLowerCase() === (args.name ?? current?.name ?? '').trim().toLowerCase())
+  if (taken) return errorResult(`A bot named "${taken.name}" already exists (${taken.id}). Pick another name or update that one.`)
+
+  const parsed = parseBotSpec(mergeSpec(current?.spec ?? null, args))
+  if (!parsed.ok) return errorResult(parsed.error)
+  const proposed = parsed.value
+  const catalog = await harnessLaunchCatalog(proposed.runtime.harnessId, proposed.runtime.acpAgentId)
+  const invalid = catalogErrors(proposed, catalog)
+  if (invalid.length) return errorResult(invalid.join(' '))
+
+  const changes = current ? diffBotSpecs(current.spec, proposed) : undefined
+  if (current && !changes?.length) return toolResult({ status: 'ok', action: 'update', bot: botRow(current), note: 'Nothing changed.' })
+  const soul = args.action === 'create' ? args.soul?.trim() || undefined : undefined
+  const payload: BotConfirmPayload = {
+    operation: args.action,
+    bots: [{ ...(current ? { id: current.id, isMain: current.isMain } : {}), spec: proposed, ...(soul ? { soul } : {}) }],
+    ...(changes ? { changes } : {}),
+    widenings: botSpecWidenings(current?.spec ?? null, proposed),
+    editor: launchConfirmEditor(proposed.runtime.harnessId, draftOf(proposed), catalog),
+  }
+  const confirmed = await confirm(deps, payload, 'mcp__superone__bot_apply', { action: args.action, ...(current ? { id: current.id } : {}), name: proposed.name })
+  if ('refusal' in confirmed) return confirmed.refusal
+  if (!service.isEnabled()) return errorResult(BOTS_DISABLED_MESSAGE)
+
+  const edited = applyDraft(proposed, confirmed.accepted.draftJson)
+  if ('error' in edited) return errorResult(`The user's edits could not be saved: ${edited.error} Nothing was saved.`)
+  const spec = edited.spec
+  const editedByUser = diffBotSpecs(proposed, spec).map((change) => change.field)
+  const stillInvalid = catalogErrors(spec, catalog)
+  if (stillInvalid.length) return errorResult(`${stillInvalid.join(' ')} Nothing was saved.`)
+  try {
+    if (!current) {
+      const row = service.create({ spec, soul })
+      const created = service.get(row.id)!
+      return toolResult({
+        status: 'ok',
+        action: 'create',
+        bot: botRow(created),
+        homePath: created.homePath,
+        ...(editedByUser.length ? { editedByUser, note: 'The user changed these fields before approving; the bot was saved as shown.' } : {}),
+      })
+    }
+    const before = service.get(current.id)
+    if (!before || JSON.stringify(before.spec) !== JSON.stringify(current.spec)) {
+      return errorResult('The bot changed while it was under review. Nothing was saved; call bot_list for its current state.')
+    }
+    const { rotatedHome } = service.update(current.id, spec)
+    return toolResult({
+      status: 'ok',
+      action: 'update',
+      bot: botRow(service.get(current.id)!),
+      ...(rotatedHome ? { note: 'The harness changed, so the bot starts a new Home Thread.' } : {}),
+      ...(editedByUser.length ? { editedByUser } : {}),
+    })
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err)
+    log.warn('[bot_apply] %s failed: %s', args.action, message)
+    return errorResult(`${message} Nothing was saved.`)
+  }
+}
+
+// ─── Delete ───
+
+export async function botDeleteHandler(args: { ids: string[] }, deps: BuiltInSuperoneToolDeps) {
+  const caller = mainBotCaller(deps.sessionId)
+  if ('error' in caller) return errorResult(caller.error)
+  const { service } = caller
+  const ids = [...new Set((args.ids ?? []).map((id) => id.trim()).filter(Boolean))]
+  if (!ids.length) return errorResult('ids must list at least one bot id.')
+  const bots: BotSummary[] = []
+  for (const id of ids) {
+    const bot = service.get(id)
+    if (!bot) return errorResult(`Bot not found: ${id}. Nothing was deleted.`)
+    if (bot.isMain) return errorResult('The main bot cannot be deleted. Nothing was deleted.')
+    bots.push(bot)
+  }
+  const confirmed = await confirm(deps, { operation: 'delete', bots: bots.map((bot) => ({ id: bot.id, spec: bot.spec })) }, 'mcp__superone__bot_delete', { ids })
+  if ('refusal' in confirmed) return confirmed.refusal
+  if (!service.isEnabled()) return errorResult(BOTS_DISABLED_MESSAGE)
+  for (const bot of bots) await service.delete(bot.id)
+  return toolResult({ status: 'ok', action: 'delete', deleted: bots.map((bot) => ({ id: bot.id, name: bot.name })) })
+}

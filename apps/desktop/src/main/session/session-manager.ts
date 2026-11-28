@@ -17,7 +17,8 @@ import { discoverProjectAgents, discoverProjectCommands, discoverSkills } from '
 import { worktreeExists } from '../git/worktree-alive'
 import { harnessRegistry } from './harness-registry'
 import { getSessionProvider } from './session-provider-repo'
-import { providerSystemPromptAppend } from '@superone/shared/agent-profile'
+import { composeSystemPromptAppend, providerSystemPromptAppend } from '@superone/shared/agent-profile'
+import type { BotRole } from '@superone/shared/bot'
 import { ProjectResourceCache } from './project-resource-cache'
 import { cancelMcpReload } from '../mcp/mcp-reload-scheduler'
 import { closeSuperoneMcpHttpSessions } from '../mcp/superone-mcp-http-state'
@@ -90,6 +91,29 @@ export interface SessionManagerPersistence {
    * reach `createSession` with no renderer to compose the directory set.
    */
   getProjectExtraDirs?: (projectPath: string) => string[]
+  /**
+   * A bot's session (docs/features/bots.md): what it starts with on top of the
+   * launch. Asked on every create and resume, so an edit to the bot's files or
+   * definition reaches the next launch. Null for any other session.
+   */
+  resolveBotLaunch?: (input: { sessionId: string; projectPath: string; botId?: string }) => BotLaunch | null
+}
+
+export interface BotLaunch {
+  botId: string
+  role: BotRole
+  /** Soul, shared user file, protocol and memory index; composed ahead of any host protocol. */
+  systemPromptAppend?: string
+  /** The bot's home and shared folder, for a session whose cwd is elsewhere. */
+  additionalDirectories?: string[]
+  /** The bot's mode: a bot session starts in it whatever the global default is. */
+  permissionMode?: PermissionMode
+  sandboxMode?: SandboxMode
+}
+
+function mergeDirectories(...lists: Array<readonly string[] | undefined>): string[] | undefined {
+  const merged = [...new Set(lists.flatMap((list) => list ?? []))]
+  return merged.length ? merged : undefined
 }
 
 
@@ -289,6 +313,11 @@ export class SessionManagerImpl implements SessionManagerContract {
       }
     }
     if (!restoringExistingSession) assertAgentProfileLaunchEnabled(provider.config)
+    const bot = this.resolveBotLaunch({ sessionId, projectPath: opts.projectPath, botId: opts.botId })
+    if (bot) {
+      permissionMode = bot.permissionMode ?? permissionMode
+      sandboxMode = bot.sandboxMode ?? sandboxMode
+    }
     if ((provider.harnessId === 'codex' || provider.harnessId === 'claude' || provider.harnessId === 'dsh' || provider.harnessId === 'acp-antigravity') && apiProviderId === null && !restoredAccountSession && !resumedProviderSessionId) {
       apiProviderId = this.persistence.getActiveDefaultApiProviderId?.(provider.harnessId) ?? null
     }
@@ -316,13 +345,14 @@ export class SessionManagerImpl implements SessionManagerContract {
       // Caller scope only. `Session` owns the union with the project's folders
       // and recomputes it every turn; pre-mixing them here would bake project
       // folders into the caller half, so a later removal could never propagate.
-      additionalDirectories: opts.additionalDirectories,
+      additionalDirectories: mergeDirectories(opts.additionalDirectories, bot?.additionalDirectories),
       gitBranch,
       missingWorktreePath,
       apiProviderId,
       acpAgentId: opts.acpAgentId ?? null,
-      systemPromptAppend: providerSystemPromptAppend(provider.config, opts.systemPromptAppend),
-      unattended: opts.unattended,
+      systemPromptAppend: composeSystemPromptAppend(bot?.systemPromptAppend, providerSystemPromptAppend(provider.config, opts.systemPromptAppend)),
+      // A bot's prompt waits for the user, however long (docs/features/bots.md).
+      unattended: bot ? false : opts.unattended,
       firstTurnPreamble: opts.firstTurnPreamble,
       pendingForkPreamble,
       onForkPreambleConsumed: !opts.ephemeral ? this.persistence.onForkPreambleConsumed : undefined,
@@ -415,8 +445,9 @@ export class SessionManagerImpl implements SessionManagerContract {
       ? resolveProviderConfig(provider, apiProviderId)
       : provider.config
     const { cwd: resumedCwd, missingWorktreePath } = resolveResumedCwd(data)
-    const permissionMode = data.permissionMode ?? opts?.permissionMode
-    const sandboxMode = data.sandboxMode ?? opts?.sandboxMode
+    const bot = this.resolveBotLaunch({ sessionId, projectPath: data.projectPath })
+    const permissionMode = data.permissionMode ?? bot?.permissionMode ?? opts?.permissionMode
+    const sandboxMode = data.sandboxMode ?? bot?.sandboxMode ?? opts?.sandboxMode
     const sandboxInfo = sandboxMode !== undefined
       ? { enabled: sandboxMode !== 'off', autoAllowBash: sandboxMode === 'auto' }
       : undefined
@@ -449,7 +480,8 @@ export class SessionManagerImpl implements SessionManagerContract {
       model: data.selectedModel ?? undefined,
       codexServiceTier: data.codexServiceTier,
       codexPermissionPreset: data.codexPermissionPreset,
-      systemPromptAppend: providerSystemPromptAppend(provider.config, data.systemPromptAppend),
+      ...(bot?.additionalDirectories ? { additionalDirectories: bot.additionalDirectories } : {}),
+      systemPromptAppend: composeSystemPromptAppend(bot?.systemPromptAppend, providerSystemPromptAppend(provider.config, data.systemPromptAppend)),
       pendingForkPreamble: data.pendingForkPreamble ?? null,
       onForkPreambleConsumed: this.persistence.onForkPreambleConsumed,
       readMentionedSession: (targetId) => this.readLiveMentionedSession(targetId),
@@ -478,6 +510,16 @@ export class SessionManagerImpl implements SessionManagerContract {
       this.activeByProject.set(data.projectPath, sessionId)
     }
     return session
+  }
+
+  private resolveBotLaunch(input: { sessionId: string; projectPath: string; botId?: string }): BotLaunch | null {
+    if (!this.persistence.resolveBotLaunch) return null
+    try {
+      return this.persistence.resolveBotLaunch(input)
+    } catch (err) {
+      log.warn('[SessionManager] bot launch for sid=%s failed:', input.sessionId, err)
+      return null
+    }
   }
 
   setSessionRead(sessionId: string, read: boolean): void {

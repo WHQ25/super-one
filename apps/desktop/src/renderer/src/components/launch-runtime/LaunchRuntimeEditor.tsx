@@ -10,7 +10,7 @@ import { LaunchSettingsBar } from '../chat/launch-settings-bar'
 const P = 'chat.permission.agentProfile'
 
 /** The same runtime controls in the agent confirmation and human settings editor. */
-export function ProfileRuntimeEditor({ harnessId, acpAgentId, editor, draft, onChange, catalogMode = 'local', onRefreshModels, modelsLoading }: {
+export function LaunchRuntimeEditor({ harnessId, acpAgentId, editor, draft, onChange, catalogMode = 'local', onRefreshModels, modelsLoading }: {
   harnessId: HarnessId
   acpAgentId?: string
   editor: AgentProfileConfirmEditor

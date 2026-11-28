@@ -1,0 +1,62 @@
+import type { HostActionSuperoneToolDescriptor } from './host-action-superone-descriptors'
+import { BOT_APPLY_DESCRIPTION, BOT_DELETE_DESCRIPTION, BOT_LIST_DESCRIPTION } from '../superone-tool-descriptions'
+import { BOT_HARNESS_IDS } from '../bot'
+
+export const BOT_LIST_INPUT_SCHEMA = {
+  type: 'object',
+  properties: {
+    id: { type: 'string', description: 'Bot id. Returns its full definition and what its harness accepts.' },
+  },
+  additionalProperties: false,
+}
+
+export const BOT_APPLY_INPUT_SCHEMA = {
+  type: 'object',
+  properties: {
+    action: { type: 'string', enum: ['create', 'update'], description: 'create a new bot, or update an existing one.' },
+    id: { type: 'string', description: 'Required for update. Bot id from bot_list.' },
+    name: { type: 'string', description: 'Display name. Required for create.' },
+    description: { type: 'string', description: 'What this bot is for, in one or two sentences. Required for create.' },
+    emoji: { type: 'string', description: 'One emoji shown as the bot\'s avatar.' },
+    soul: { type: 'string', description: 'Create only: the initial SOUL.md, the bot\'s personality and role in Markdown. The bot edits it freely afterwards.' },
+    harnessId: {
+      type: 'string',
+      enum: [...BOT_HARNESS_IDS],
+      description: 'The agent the bot runs on. Required for create; changing it starts a new Home Thread.',
+    },
+    model: { type: 'string', description: 'Model id from the harness catalog. Omit to follow the user\'s default.' },
+    effort: { type: 'string', description: 'Effort level the model supports.' },
+    permissionMode: { type: 'string', description: 'Permission mode its sessions start in; one of the harness\'s modes (bot_list({ id }) lists them). Omit for auto where the harness has it.' },
+    projects: {
+      type: 'array',
+      maxItems: 20,
+      description: 'Repositories the bot may check out on this machine. Replaces the list on update.',
+      items: {
+        type: 'object',
+        properties: {
+          remote: { type: 'string', description: 'The repository\'s remote URL.' },
+          path: { type: 'string', description: 'Absolute path of the user\'s checkout on this machine.' },
+        },
+        required: ['remote', 'path'],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ['action'],
+  additionalProperties: false,
+}
+
+export const BOT_DELETE_INPUT_SCHEMA = {
+  type: 'object',
+  properties: {
+    ids: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 20, description: 'Bot ids from bot_list.' },
+  },
+  required: ['ids'],
+  additionalProperties: false,
+}
+
+export const HOST_ACTION_BOT_DESCRIPTORS: HostActionSuperoneToolDescriptor[] = [
+  { name: 'bot_list', description: BOT_LIST_DESCRIPTION, inputSchema: BOT_LIST_INPUT_SCHEMA },
+  { name: 'bot_apply', description: BOT_APPLY_DESCRIPTION, inputSchema: BOT_APPLY_INPUT_SCHEMA },
+  { name: 'bot_delete', description: BOT_DELETE_DESCRIPTION, inputSchema: BOT_DELETE_INPUT_SCHEMA },
+]

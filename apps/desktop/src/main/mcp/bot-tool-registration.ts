@@ -1,0 +1,60 @@
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { z } from 'zod'
+import { BOT_APPLY_DESCRIPTION, BOT_DELETE_DESCRIPTION, BOT_LIST_DESCRIPTION } from '@superone/shared/superone-tool-descriptions'
+import { BOT_APPLY_INPUT_SCHEMA, BOT_DELETE_INPUT_SCHEMA, BOT_LIST_INPUT_SCHEMA } from '@superone/shared/environment/host-action-bot-descriptors'
+import { BOT_HARNESS_IDS } from '@superone/shared/bot'
+import type { BuiltInSuperoneToolDeps } from './superone-mcp-builtins'
+import { getBotService } from '../bots/bot-service'
+
+/** Bot management belongs to the main bot's Home Thread; no other session sees these tools. */
+export function isMainBotHomeSession(sessionId: string): boolean {
+  const service = getBotService()
+  if (!service?.isEnabled()) return false
+  const owner = service.sessionBot(sessionId)
+  return owner?.bot.isMain === true && owner.role === 'home'
+}
+
+function field(schema: { properties: Record<string, { description?: string }> }, name: string): string {
+  return schema.properties[name]?.description ?? ''
+}
+
+export function registerBotTools(server: McpServer, deps: BuiltInSuperoneToolDeps): void {
+  if (!isMainBotHomeSession(deps.sessionId)) return
+  server.registerTool(
+    'bot_list',
+    {
+      description: BOT_LIST_DESCRIPTION,
+      inputSchema: { id: z.string().optional().describe(field(BOT_LIST_INPUT_SCHEMA, 'id')) },
+    },
+    async (args) => (await import('./bot-tools')).botListHandler(args, deps),
+  )
+  server.registerTool(
+    'bot_apply',
+    {
+      description: BOT_APPLY_DESCRIPTION,
+      inputSchema: {
+        action: z.enum(['create', 'update']).describe(field(BOT_APPLY_INPUT_SCHEMA, 'action')),
+        id: z.string().optional().describe(field(BOT_APPLY_INPUT_SCHEMA, 'id')),
+        name: z.string().optional().describe(field(BOT_APPLY_INPUT_SCHEMA, 'name')),
+        description: z.string().optional().describe(field(BOT_APPLY_INPUT_SCHEMA, 'description')),
+        emoji: z.string().optional().describe(field(BOT_APPLY_INPUT_SCHEMA, 'emoji')),
+        soul: z.string().optional().describe(field(BOT_APPLY_INPUT_SCHEMA, 'soul')),
+        harnessId: z.enum(BOT_HARNESS_IDS).optional().describe(field(BOT_APPLY_INPUT_SCHEMA, 'harnessId')),
+        model: z.string().optional().describe(field(BOT_APPLY_INPUT_SCHEMA, 'model')),
+        effort: z.string().optional().describe(field(BOT_APPLY_INPUT_SCHEMA, 'effort')),
+        permissionMode: z.string().optional().describe(field(BOT_APPLY_INPUT_SCHEMA, 'permissionMode')),
+        projects: z.array(z.object({ remote: z.string(), path: z.string() }).strict()).max(20).optional()
+          .describe(field(BOT_APPLY_INPUT_SCHEMA, 'projects')),
+      },
+    },
+    async (args, extra) => (await import('./bot-tools')).botApplyHandler(args, { ...deps, signal: extra?.signal ?? deps.signal }),
+  )
+  server.registerTool(
+    'bot_delete',
+    {
+      description: BOT_DELETE_DESCRIPTION,
+      inputSchema: { ids: z.array(z.string()).min(1).max(20).describe(field(BOT_DELETE_INPUT_SCHEMA, 'ids')) },
+    },
+    async (args, extra) => (await import('./bot-tools')).botDeleteHandler(args, { ...deps, signal: extra?.signal ?? deps.signal }),
+  )
+}

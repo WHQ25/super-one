@@ -87,6 +87,7 @@ import { resolveVideoConfirm, rejectVideoConfirm } from '../mcp/media-tools'
 import { resolveSessionCleanupConfirm, rejectSessionCleanupConfirm } from '../mcp/session-archive-tools'
 import { resolveAutomationConfirm, rejectAutomationConfirm } from '../mcp/automation-tools'
 import { resolveAgentProfileConfirm, rejectAgentProfileConfirm } from '../mcp/agent-profile-confirm'
+import { resolveBotConfirm, rejectBotConfirm } from '../mcp/bot-confirm'
 import { resolveDeviceControlConfirm, rejectDeviceControlConfirm } from '../device-agent/control-confirm'
 import { resolveComputerUseGrant, rejectComputerUseGrant } from '../computer-use/grant-request'
 import { rejectTerminalCommandConfirm, resolveTerminalCommandConfirm } from '../mcp/terminal-command-confirm'
@@ -1431,6 +1432,7 @@ export class Session implements SessionContract {
       if (rejectSessionCleanupConfirm(requestId, reason ?? 'User cancelled')) return true
       if (rejectAutomationConfirm(requestId, reason ?? 'User cancelled')) return true
       if (rejectAgentProfileConfirm(requestId, reason ?? 'User cancelled')) return true
+      if (rejectBotConfirm(requestId, reason ?? 'User cancelled')) return true
       if (rejectDeviceControlConfirm(requestId, reason ?? 'User cancelled')) return true
       if (rejectTerminalCommandConfirm(requestId, reason ?? 'User cancelled')) return true
       if (rejectComputerUseGrant(requestId, reason ?? 'User cancelled')) return true
@@ -1462,6 +1464,8 @@ export class Session implements SessionContract {
     } else if (resolveAutomationConfirm(requestId, allow ? 'accept' : 'decline', formAnswers)) {
       return true
     } else if (resolveAgentProfileConfirm(requestId, allow ? 'accept' : 'decline', formAnswers)) {
+      return true
+    } else if (resolveBotConfirm(requestId, allow ? 'accept' : 'decline', formAnswers)) {
       return true
     } else if (resolveDeviceControlConfirm(
       requestId,

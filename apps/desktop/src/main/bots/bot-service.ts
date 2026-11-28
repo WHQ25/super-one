@@ -1,0 +1,284 @@
+/**
+ * Bots on this desktop (docs/features/bots.md): the main bot, a bot's
+ * definition and home folder, its Home Thread and the state its sidebar row
+ * shows. Every spec write reaching here was confirmed by the user (the bot
+ * tools' card or the Bots page).
+ */
+
+import { randomUUID } from 'node:crypto'
+import {
+  BOT_SPEC_VERSION,
+  botSlug,
+  type BotRole,
+  type BotSpec,
+  type BotState,
+  type BotSummary,
+} from '@superone/shared/bot'
+import type { HarnessId } from '@superone/shared/agent-types'
+import { baseSessionProviderId } from '@superone/shared/session-provider-definitions'
+import { botHomePath, createBotHome, trashBotHome, writeBotJson } from '@superone/runtime/fs/bot-home'
+import {
+  botForSession,
+  botIdForProjectPath,
+  deleteBotRow,
+  getBotRow,
+  getMainBotRow,
+  homeThreadUnread,
+  insertBotRow,
+  listBotRows,
+  markBotSession,
+  newestBotSessionId,
+  seedBotSessionLaunch,
+  setBotPaused,
+  setBotReviewEnabled,
+  updateBotRow,
+  type BotRow,
+} from '../db-bots'
+import { createSession as insertSessionRow } from '../db-sessions'
+import { notifyBotList, notifySessionsDeleted } from '../session-list-watch'
+import log from '../logger'
+
+export const BOTS_DISABLED_MESSAGE = 'Bots are experimental. Enable them in Settings → General → Experimental to use them.'
+
+export const MAIN_BOT_SOUL = `# SuperBot
+
+You are the user's main bot in SuperOne. You help directly, and you are the
+one who creates, changes and removes the user's other bots (bot_list,
+bot_apply, bot_delete). Each of those raises a confirm card; when the user
+declines, do not retry on your own.
+
+When the user asks for a new bot, draft a focused one: a clear name, one
+sentence on what it is for, the harness that suits the job, the repositories
+it needs and nothing more, and a short soul that states its role and how it
+reports back.
+
+Keep replies short. Say when you change this file.
+`
+
+interface LiveSession {
+  isStreaming(): boolean
+  getPendingInteractions(): unknown[]
+  readonly projectPath?: string
+}
+
+export interface BotServiceDeps {
+  superoneHome: () => string
+  isEnabled: () => boolean
+  /** The harness a new main bot runs on. */
+  defaultHarness: () => HarnessId
+  getSession: (sessionId: string) => LiveSession | null
+  disposeSession: (sessionId: string) => Promise<void>
+}
+
+export interface BotHomeThread {
+  botId: string
+  sessionId: string
+  projectPath: string
+}
+
+export class BotService {
+  constructor(private readonly deps: BotServiceDeps) {}
+
+  isEnabled(): boolean {
+    return this.deps.isEnabled()
+  }
+
+  assertEnabled(): void {
+    if (!this.isEnabled()) throw Object.assign(new Error(BOTS_DISABLED_MESSAGE), { code: 'failed_precondition' })
+  }
+
+  /** Seeded the first time the feature is on; never deleted afterwards. */
+  ensureMainBot(): BotRow | null {
+    if (!this.isEnabled()) return null
+    const existing = getMainBotRow()
+    if (existing) return existing
+    const spec: BotSpec = {
+      version: BOT_SPEC_VERSION,
+      name: 'SuperBot',
+      description: 'Your main bot. Ask it to create and manage your other bots.',
+      avatar: { emoji: '🤖' },
+      runtime: { harnessId: this.deps.defaultHarness() },
+      computer: { kind: 'host' },
+    }
+    const row = this.create({ spec, soul: MAIN_BOT_SOUL, isMain: true })
+    log.info('[bots] seeded main bot id=%s harness=%s', row.id, spec.runtime.harnessId)
+    return row
+  }
+
+  list(): BotSummary[] {
+    const unread = homeThreadUnread()
+    return listBotRows().flatMap((row) => {
+      const summary = this.summarize(row, unread.get(row.id))
+      return summary ? [summary] : []
+    })
+  }
+
+  get(id: string): BotSummary | null {
+    const row = getBotRow(id)
+    return row ? this.summarize(row, homeThreadUnread().get(id)) : null
+  }
+
+  private summarize(row: BotRow, home: { sessionId: string; unread: number } | undefined): BotSummary | null {
+    if (!row.spec) {
+      log.warn('[bots] bot %s has an unreadable definition; hidden', row.id)
+      return null
+    }
+    return {
+      id: row.id,
+      slug: row.slug,
+      name: row.name,
+      description: row.spec.description,
+      ...(row.spec.avatar ? { avatar: row.spec.avatar } : {}),
+      isMain: row.isMain,
+      harnessId: row.spec.runtime.harnessId,
+      ...(row.spec.runtime.acpAgentId ? { acpAgentId: row.spec.runtime.acpAgentId } : {}),
+      homePath: row.homePath ?? this.homePath(row.id),
+      ...(home ? { homeSessionId: home.sessionId } : {}),
+      state: this.state(row, home?.sessionId),
+      unread: home?.unread ?? 0,
+      reviewEnabled: row.reviewEnabled,
+      ...(row.pausedAt ? { pausedAt: row.pausedAt } : {}),
+      spec: row.spec,
+    }
+  }
+
+  private state(row: BotRow, homeSessionId: string | undefined): BotState {
+    if (row.pausedAt) return 'paused'
+    const live = homeSessionId ? this.deps.getSession(homeSessionId) : null
+    if (!live) return 'idle'
+    if (live.getPendingInteractions().length > 0) return 'waiting'
+    return live.isStreaming() ? 'working' : 'idle'
+  }
+
+  homePath(botId: string): string {
+    return botHomePath(this.deps.superoneHome(), botId)
+  }
+
+  create(input: { spec: BotSpec; soul?: string; isMain?: boolean }): BotRow {
+    const id = randomUUID()
+    const homePath = createBotHome(this.deps.superoneHome(), id, { definition: input.spec, soul: input.soul })
+    const row = insertBotRow({ id, slug: botSlug(input.spec.name), name: input.spec.name, isMain: input.isMain === true, spec: input.spec, homePath })
+    notifyBotList()
+    return row
+  }
+
+  /**
+   * Write a confirmed definition. A harness change starts a new Home Thread;
+   * everything else is kept. Fails, writing nothing, when the row changed since
+   * the user reviewed it.
+   */
+  update(id: string, spec: BotSpec, expectedUpdatedAt?: string): { row: BotRow; rotatedHome?: BotHomeThread } {
+    const before = getBotRow(id)
+    if (!before?.spec) throw new Error(`Bot not found: ${id}`)
+    if (!updateBotRow(id, { name: spec.name, spec, expectedUpdatedAt })) {
+      throw Object.assign(new Error('The bot changed while it was under review.'), { code: 'aborted' })
+    }
+    const row = getBotRow(id)!
+    if (row.homePath) writeBotJson(row.homePath, spec)
+    const harnessChanged = before.spec.runtime.harnessId !== spec.runtime.harnessId
+      || before.spec.runtime.acpAgentId !== spec.runtime.acpAgentId
+    const rotatedHome = harnessChanged ? this.rotateHome(id) : undefined
+    notifyBotList()
+    return { row, ...(rotatedHome ? { rotatedHome } : {}) }
+  }
+
+  /** Never the main bot. Live sessions are closed, the home goes to the trash. */
+  async delete(id: string): Promise<void> {
+    const row = getBotRow(id)
+    if (!row) return
+    if (row.isMain) throw new Error('The main bot cannot be deleted.')
+    const sessionIds = deleteBotRow(id)
+    for (const sessionId of sessionIds) {
+      try { await this.deps.disposeSession(sessionId) } catch (err) { log.warn('[bots] dispose %s failed: %s', sessionId, String(err)) }
+    }
+    try {
+      trashBotHome(this.deps.superoneHome(), id)
+    } catch (err) {
+      log.warn('[bots] could not trash the home of %s: %s', id, String(err))
+    }
+    if (sessionIds.length) notifySessionsDeleted(sessionIds)
+    notifyBotList()
+  }
+
+  setPaused(id: string, paused: boolean): void {
+    setBotPaused(id, paused ? new Date().toISOString() : null)
+    notifyBotList()
+  }
+
+  setReviewEnabled(id: string, enabled: boolean): void {
+    setBotReviewEnabled(id, enabled)
+    notifyBotList()
+  }
+
+  /** The bot's newest home session, created when it has none. */
+  ensureHomeThread(botId: string): BotHomeThread {
+    const row = this.requireBot(botId)
+    const sessionId = newestBotSessionId(botId, 'home')
+    return sessionId ? { botId, sessionId, projectPath: row.homePath! } : this.rotateHome(botId)
+  }
+
+  /** `/new`: a fresh Home Thread. The old one stays in the bot's history. */
+  rotateHome(botId: string): BotHomeThread {
+    const row = this.requireBot(botId)
+    const sessionId = this.createBotSession(row, 'home')
+    notifyBotList()
+    return { botId, sessionId, projectPath: row.homePath! }
+  }
+
+  /** A session row of this bot, seeded with the bot's runtime so the composer opens on it. */
+  createBotSession(row: BotRow, role: BotRole, title?: string): string {
+    if (!row.spec || !row.homePath) throw new Error(`Bot not found: ${row.id}`)
+    const sessionId = randomUUID()
+    const { runtime } = row.spec
+    insertSessionRow(row.homePath, sessionId, title ?? row.name, false, undefined, undefined, baseSessionProviderId(runtime.harnessId, runtime.acpAgentId))
+    markBotSession(sessionId, { botId: row.id, role })
+    seedBotSessionLaunch(sessionId, runtime)
+    return sessionId
+  }
+
+  /**
+   * The bot a session belongs to. A session the renderer started in a bot's
+   * home (its "New session") has no row yet; it is that bot's next Home Thread.
+   */
+  sessionBot(sessionId: string, projectPath?: string): { bot: BotRow; role: BotRole } | null {
+    const ref = botForSession(sessionId)
+    if (ref) {
+      const bot = getBotRow(ref.botId)
+      return bot ? { bot, role: ref.role } : null
+    }
+    const path = projectPath ?? this.deps.getSession(sessionId)?.projectPath
+    const botId = path ? botIdForProjectPath(path) : null
+    const bot = botId ? getBotRow(botId) : null
+    return bot ? { bot, role: 'home' } : null
+  }
+
+  /** Mark a just-saved session in a bot's home as that bot's Home Thread. */
+  claimSession(sessionId: string, projectPath: string): void {
+    if (botForSession(sessionId)) return
+    const botId = botIdForProjectPath(projectPath)
+    if (!botId) return
+    markBotSession(sessionId, { botId, role: 'home' })
+    notifyBotList()
+  }
+
+  private requireBot(botId: string): BotRow {
+    const row = getBotRow(botId)
+    if (!row?.spec || !row.homePath) throw new Error(`Bot not found: ${botId}`)
+    return row
+  }
+}
+
+let service: BotService | null = null
+
+export function configureBotService(deps: BotServiceDeps): BotService {
+  service = new BotService(deps)
+  return service
+}
+
+export function getBotService(): BotService | null {
+  return service
+}
+
+export function _resetBotServiceForTests(): void {
+  service = null
+}

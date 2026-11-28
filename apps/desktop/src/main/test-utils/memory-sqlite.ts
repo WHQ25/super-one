@@ -1,0 +1,63 @@
+import { DatabaseSync } from 'node:sqlite'
+import type Database from 'better-sqlite3'
+
+/**
+ * An in-memory `node:sqlite` database with the slice of the better-sqlite3 API
+ * the desktop stores use (`exec`, `prepare`, `transaction`). Real SQL, so a
+ * store's queries are exercised rather than mocked.
+ */
+export function memorySqlite(schema = ''): Database.Database {
+  const db = new DatabaseSync(':memory:')
+  db.exec('PRAGMA foreign_keys = ON')
+  if (schema) db.exec(schema)
+  const transaction = <A extends unknown[], R>(fn: (...args: A) => R) => (...args: A): R => {
+    db.exec('BEGIN')
+    try {
+      const result = fn(...args)
+      db.exec('COMMIT')
+      return result
+    } catch (err) {
+      db.exec('ROLLBACK')
+      throw err
+    }
+  }
+  return Object.assign(db, { transaction }) as unknown as Database.Database
+}
+
+/** The `projects` / `sessions` columns bots, sessions and lists read. */
+export const CORE_TABLES_DDL = `
+  CREATE TABLE projects (
+    id TEXT PRIMARY KEY,
+    path TEXT UNIQUE NOT NULL,
+    name TEXT NOT NULL,
+    added_at TEXT NOT NULL,
+    extra_dirs_json TEXT NOT NULL DEFAULT '[]',
+    is_user_renamed INTEGER NOT NULL DEFAULT 0,
+    hidden_at TEXT
+  );
+  CREATE TABLE sessions (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    title TEXT,
+    created_at TEXT NOT NULL,
+    last_user_message_at TEXT,
+    provider TEXT,
+    provider_id TEXT,
+    is_hidden INTEGER DEFAULT 0,
+    is_settled INTEGER NOT NULL DEFAULT 0,
+    is_pinned INTEGER DEFAULT 0,
+    is_worktree INTEGER DEFAULT 0,
+    is_automation INTEGER DEFAULT 0,
+    automation_id TEXT,
+    git_branch TEXT,
+    worktree_path TEXT,
+    provider_session_id TEXT,
+    api_provider_id TEXT,
+    acp_agent_id TEXT,
+    selected_model TEXT,
+    selected_effort TEXT,
+    tags_json TEXT,
+    remote_controller_json TEXT,
+    seen_completed_message_id TEXT
+  );
+`

@@ -1,6 +1,7 @@
 import { isAgentProfilesEnabled } from '../session/agent-profile-feature'
 import { readAgentProfile } from '@superone/shared/agent-profile'
 import { registerAgentProfileManagementIpc, unregisterAgentProfileManagementIpc } from '../session/agent-profile-management-ipc'
+import { registerBotIpc, unregisterBotIpc } from '../bots/bot-ipc'
 import { readDefaultSessionPrefs } from '../session/session-preferences'
 import { preferredVoiceRequest, readyWindowVoice, windowVoiceEndpoint, windowVoiceSeat } from './realtime-voice-control'
 import { codexAccountStore } from '../codex/codex-account-store'
@@ -1159,6 +1160,7 @@ export class AgentService {
   setup(): void {
     const windowIpc = windowControlIpc(ipcMain)
     registerAgentProfileManagementIpc(windowIpc, () => this.sessionManager)
+    registerBotIpc(windowIpc)
 
     // --- Session-scoped handlers (projectPath as first arg) ---
 
@@ -2448,6 +2450,7 @@ export class AgentService {
     ipcMain.removeHandler(AgentIpcChannels.HOOKS_SAVE)
     ipcMain.removeHandler(AgentIpcChannels.HOOKS_DELETE)
     unregisterAgentProfileManagementIpc(ipcMain)
+    unregisterBotIpc(ipcMain)
     ipcMain.removeHandler(AgentIpcChannels.SESSION_PROVIDERS_LIST)
     ipcMain.removeHandler(AgentIpcChannels.SESSION_PROVIDERS_MENTION_TARGETS)
     ipcMain.removeHandler(AgentIpcChannels.SESSION_PROVIDERS_LIST_BY_HARNESS)

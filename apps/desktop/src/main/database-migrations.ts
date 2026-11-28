@@ -32,6 +32,7 @@ import { ensureSessionFileDeliveriesSchema } from './db-session-deliveries'
 import { ensureTerminalCommandRulesSchema } from './db-terminal-command-rules'
 import { ensureScheduledSendsSchema } from './db-scheduled-sends'
 import { ensureSessionTurnDiffsSchema } from './review/turn-diff-repo'
+import { ensureBotsSchema } from './db-bots'
 import { encryptSecretIfAvailable } from './crypto/secret-store'
 import log from './logger'
 
@@ -43,7 +44,7 @@ import log from './logger'
  * every launch); it decides when a pre-migration snapshot is taken and lets a
  * build recognise a database written by a newer build.
  */
-export const SCHEMA_VERSION = 22
+export const SCHEMA_VERSION = 23
 
 /**
  * The oldest schema revision that can still read this database.
@@ -748,6 +749,8 @@ function applyMigrations(db: Database.Database): void {
   // (docs/features/terminal-agent-tools.md §5); DDL owned by the module.
   ensureTerminalCommandRulesSchema(db)
   ensureSessionTurnDiffsSchema(db)
+  // Bots (docs/features/bots.md); DDL owned by the module.
+  ensureBotsSchema(db)
   ensureSettledSessions(db)
   settleRecentSessionsOnce(db)
 }

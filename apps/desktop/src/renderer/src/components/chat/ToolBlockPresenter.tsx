@@ -15,6 +15,7 @@ import {
 } from '@superone/chat-view/presenters/AskUserQuestionResult'
 import { AutomationToolBlock, isAutomationToolName } from './AutomationToolBlock'
 import { AgentProfileToolBlock, isAgentProfileToolName } from './AgentProfileToolBlock'
+import { BotToolBlock, isBotToolName } from './BotToolBlock'
 import { BrowserToolBlock } from './BrowserToolBlock'
 import { ComputerUseToolBlock } from './ComputerUseToolBlock'
 import { DeviceToolBlock } from './DeviceToolBlock'
@@ -618,6 +619,19 @@ export const ToolBlockPresenter = memo(function ToolBlockPresenter({
     if (isAgentProfileToolName(mcpInfo.mcpToolName)) {
       return (
         <AgentProfileToolBlock
+          toolName={mcpInfo.mcpToolName}
+          params={params}
+          result={cleanResult}
+          isStreaming={isStreaming}
+          isError={isError}
+          isDenied={isDenied}
+          allowExpand={allowExpand}
+        />
+      )
+    }
+    if (isBotToolName(mcpInfo.mcpToolName)) {
+      return (
+        <BotToolBlock
           toolName={mcpInfo.mcpToolName}
           params={params}
           result={cleanResult}

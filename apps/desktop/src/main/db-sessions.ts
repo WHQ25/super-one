@@ -6,7 +6,8 @@ import type { ChatMessage, EffortLevel, HarnessId, SessionHistoryEntry, PinnedSe
 import { parseTagsJson } from '@superone/shared/session-tags'
 import { sessionTitleLikePatterns } from '@superone/shared/session-title-search'
 import log from './logger'
-import { notifySessionList, notifySessionsDeleted } from './session-list-watch'
+import { notifyBotList, notifySessionList, notifySessionsDeleted } from './session-list-watch'
+import { incrementBotUnread, notBotOwnedSql, resetBotUnread } from './db-bots'
 import { REMOTE_CHILD_ENDPOINT_SQL, remoteControllerInfo } from './db-remote-controlled-sessions'
 
 interface DbSession {
@@ -203,7 +204,11 @@ export function seenReceiptForResume(stored: string | null | undefined): string 
 export function setSessionSeenReceipt(sessionId: string, receipt: string | null): void {
   const db = getDb()
   const row = db.prepare('SELECT seen_completed_message_id AS receipt FROM sessions WHERE id = ?').get(sessionId) as { receipt: string | null } | undefined
-  if (!row || row.receipt === receipt) return
+  if (!row) return
+  // A bot's Home Thread counts what the user has not seen: every reply that
+  // finishes off screen adds one (Session writes `''` for each), any read clears it.
+  if (receipt === '' ? incrementBotUnread(sessionId) : resetBotUnread(sessionId)) notifyBotList()
+  if (row.receipt === receipt) return
   const unreadChanged = (receipt === '') !== (row.receipt === '')
   db.prepare('UPDATE sessions SET seen_completed_message_id = ? WHERE id = ?').run(receipt, sessionId)
   if (unreadChanged) notifySessionList(projectPathOfSession(sessionId))
@@ -679,6 +684,9 @@ export function settleSpawnChildren(parentId: string, skipIds?: ReadonlySet<stri
 }
 
 /** Columns every cross-project session list needs, plus the project it lives in. */
+/** Cross-project lists leave out bot homes and bot sessions; they are listed under their bot. */
+const NOT_BOT_OWNED = notBotOwnedSql({ project: 'p', session: 's' })
+
 const CROSS_PROJECT_SESSION_SELECT = `
     SELECT s.id, s.title, s.created_at, s.is_worktree, s.is_pinned, s.is_settled, s.is_automation, s.automation_id,
            s.provider_session_id, s.provider_id, s.provider, s.acp_agent_id, s.seen_completed_message_id,
@@ -724,6 +732,7 @@ export function listPinnedSessions(): PinnedSessionEntry[] {
   const rows = getDb().prepare(`
     ${CROSS_PROJECT_SESSION_SELECT}
     WHERE s.is_pinned = 1 AND COALESCE(s.is_hidden, 0) = 0 AND COALESCE(s.is_settled, 0) = 0
+      AND ${NOT_BOT_OWNED}
     ORDER BY last_user_msg_at DESC
   `).all() as CrossProjectSessionRow[]
   return rows.map(mapCrossProjectSession)
@@ -740,7 +749,7 @@ export function listSettledSessions(options?: {
   limit?: number
   offset?: number
 }): SettledSessionPage {
-  const filters = ['COALESCE(s.is_settled, 0) = 1', 'COALESCE(s.is_hidden, 0) = 0']
+  const filters = ['COALESCE(s.is_settled, 0) = 1', 'COALESCE(s.is_hidden, 0) = 0', NOT_BOT_OWNED]
   const filterParams: Array<string | number> = []
   if (options?.projectPath) {
     filters.push('p.path = ?')
@@ -800,7 +809,7 @@ export function searchSessionsByTitle(
   if (!needle) {
     const rows = getDb().prepare(`
       ${CROSS_PROJECT_SESSION_SELECT}
-      WHERE COALESCE(s.is_hidden, 0) = 0${pathClause}
+      WHERE COALESCE(s.is_hidden, 0) = 0 AND ${NOT_BOT_OWNED}${pathClause}
       ORDER BY last_user_msg_at DESC
       LIMIT ?
     `).all(...paths, cap) as CrossProjectSessionRow[]
@@ -811,7 +820,7 @@ export function searchSessionsByTitle(
   const wordLike = patterns.wordPrefix.map(() => titleLike).join(' OR ')
   const rows = getDb().prepare(`
     ${CROSS_PROJECT_SESSION_SELECT}
-    WHERE COALESCE(s.is_hidden, 0) = 0
+    WHERE COALESCE(s.is_hidden, 0) = 0 AND ${NOT_BOT_OWNED}
       AND ${titleLike}${pathClause}
     ORDER BY CASE
       WHEN ${titleLike} THEN 0

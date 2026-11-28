@@ -569,7 +569,7 @@ describe('settleSpawnChildren', () => {
           if (sql.includes('JOIN projects')) return { path: '/tmp/project' }
           return undefined
         },
-        run: (...params: unknown[]) => { runs.push({ sql, params }) },
+        run: (...params: unknown[]) => { runs.push({ sql, params }); return { changes: 0 } },
       }),
     })
 
@@ -578,6 +578,7 @@ describe('settleSpawnChildren', () => {
     expect(clearSpeechCacheMock).not.toHaveBeenCalled()
     expect(runs).toEqual([
       { sql: 'UPDATE sessions SET is_settled = ? WHERE id = ?', params: [1, 'spawn-1'] },
+      { sql: 'UPDATE sessions SET bot_unread = 0 WHERE id = ? AND COALESCE(bot_unread, 0) <> 0', params: ['spawn-1'] },
       { sql: 'UPDATE sessions SET seen_completed_message_id = ? WHERE id = ?', params: [null, 'spawn-1'] },
     ])
   })

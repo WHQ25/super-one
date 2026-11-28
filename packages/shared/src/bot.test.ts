@@ -1,0 +1,167 @@
+import { describe, expect, it } from 'vitest'
+import {
+  BOT_SPEC_VERSION,
+  botPermissionMode,
+  botSystemPrompt,
+  capPromptFile,
+  botSlug,
+  botSpecWidenings,
+  diffBotSpecs,
+  formatUnreadCount,
+  parseBotSpec,
+  readBotSpec,
+  type BotSpec,
+} from './bot'
+
+const base: BotSpec = {
+  version: BOT_SPEC_VERSION,
+  name: 'CI Watcher',
+  description: 'Watches CI and reports failures.',
+  runtime: { harnessId: 'claude' },
+  computer: { kind: 'host' },
+}
+
+describe('parseBotSpec', () => {
+  it('accepts a minimal definition and defaults the computer to this machine', () => {
+    const { computer: _computer, ...raw } = base
+    const parsed = parseBotSpec(raw)
+    expect(parsed).toEqual({ ok: true, value: base })
+  })
+
+  it('trims text and keeps avatar, runtime and projects', () => {
+    const parsed = parseBotSpec({
+      ...base,
+      name: '  Release  ',
+      avatar: { emoji: '🚀', color: '#112233' },
+      runtime: { harnessId: 'codex', model: ' gpt-5 ', permissionMode: 'auto', options: { fastMode: true } },
+      projects: [{ remote: 'git@github.com:a/b.git', path: '/src/b' }, { remote: 'dup', path: '/src/b' }],
+    })
+    expect(parsed.ok && parsed.value).toEqual({
+      ...base,
+      name: 'Release',
+      avatar: { emoji: '🚀', color: '#112233' },
+      runtime: { harnessId: 'codex', model: 'gpt-5', permissionMode: 'auto', options: { fastMode: true } },
+      projects: [{ remote: 'git@github.com:a/b.git', path: '/src/b' }],
+    })
+  })
+
+  it.each([
+    [{ ...base, version: 2 }, 'bot.version must be 1.'],
+    [{ ...base, extra: 1 }, 'bot has unknown field(s): extra.'],
+    [{ ...base, name: '' }, 'name must be a non-empty string.'],
+    [{ ...base, description: ' ' }, 'description must be a non-empty string.'],
+    [{ ...base, runtime: { harnessId: 'nope' } }, 'runtime.harnessId must be one of'],
+    [{ ...base, runtime: { harnessId: 'opencode', permissionMode: 'auto' } }, 'not supported by opencode'],
+    [{ ...base, runtime: { harnessId: 'codex', permissionMode: 'plan' } }, 'is not a codex mode'],
+    [{ ...base, runtime: { harnessId: 'claude', options: { fastMode: true } } }, 'is not a claude setting'],
+    [{ ...base, computer: { kind: 'sandbox' } }, 'computer.environmentId is required'],
+    [{ ...base, projects: [{ remote: 'r', path: 'relative' }] }, 'must be absolute'],
+    [{ ...base, avatar: { emoji: 'not one emoji' } }, 'avatar.emoji must be one emoji.'],
+  ])('rejects %j', (raw, message) => {
+    const parsed = parseBotSpec(raw)
+    expect(parsed.ok).toBe(false)
+    expect(!parsed.ok && parsed.error).toContain(message)
+  })
+
+  it('reads a stored definition and returns null for a broken one', () => {
+    expect(readBotSpec(JSON.stringify(base))).toEqual(base)
+    expect(readBotSpec('{')).toBeNull()
+    expect(readBotSpec(null)).toBeNull()
+  })
+})
+
+describe('permission defaults', () => {
+  it('starts in auto where the harness offers it and in the harness default elsewhere', () => {
+    expect(botPermissionMode({ harnessId: 'claude' })).toBe('auto')
+    expect(botPermissionMode({ harnessId: 'codex' })).toBe('auto')
+    expect(botPermissionMode({ harnessId: 'acp-grok' })).toBe('auto')
+    expect(botPermissionMode({ harnessId: 'acp-antigravity' })).toBe('auto')
+    expect(botPermissionMode({ harnessId: 'cursor' })).toBeUndefined()
+    expect(botPermissionMode({ harnessId: 'dsh' })).toBeUndefined()
+    expect(botPermissionMode({ harnessId: 'opencode' })).toBeUndefined()
+    expect(botPermissionMode({ harnessId: 'claude', permissionMode: 'plan' })).toBe('plan')
+  })
+})
+
+describe('botSpecWidenings', () => {
+  it('flags a new repository, a different computer and a higher mode', () => {
+    const after: BotSpec = {
+      ...base,
+      runtime: { harnessId: 'claude', permissionMode: 'bypassPermissions' },
+      computer: { kind: 'remote', environmentId: 'env-1' },
+      projects: [{ remote: 'git@x:a/b.git', path: '/b' }],
+    }
+    expect(botSpecWidenings(base, after)).toEqual(['projects', 'computer', 'permissionMode'])
+  })
+
+  it('does not flag a narrower change', () => {
+    const before: BotSpec = { ...base, projects: [{ remote: 'R', path: '/b' }] }
+    const after: BotSpec = { ...base, runtime: { harnessId: 'claude', permissionMode: 'plan' }, projects: [{ remote: 'r', path: '/c' }] }
+    expect(botSpecWidenings(before, after)).toEqual([])
+  })
+
+  it('on create flags repositories, a non-host computer and bypassPermissions', () => {
+    expect(botSpecWidenings(null, base)).toEqual([])
+    expect(botSpecWidenings(null, { ...base, runtime: { harnessId: 'claude', permissionMode: 'bypassPermissions' }, projects: [{ remote: 'r', path: '/r' }] }))
+      .toEqual(['projects', 'permissionMode'])
+  })
+})
+
+describe('diffBotSpecs', () => {
+  it('lists changed fields with their values', () => {
+    expect(diffBotSpecs(base, { ...base, name: 'New', runtime: { harnessId: 'codex' } })).toEqual([
+      { field: 'name', from: 'CI Watcher', to: 'New' },
+      { field: 'harnessId', from: 'claude', to: 'codex' },
+    ])
+  })
+})
+
+describe('helpers', () => {
+  it('slugs names', () => {
+    expect(botSlug('CI Watcher!')).toBe('ci-watcher')
+    expect(botSlug('助手')).toBe('bot')
+  })
+
+  it('formats unread counts', () => {
+    expect(formatUnreadCount(1)).toBe('1')
+    expect(formatUnreadCount(12)).toBe('12')
+    expect(formatUnreadCount(100)).toBe('99+')
+  })
+})
+
+describe('botSystemPrompt', () => {
+  const input = {
+    spec: { name: 'Ops', description: 'Keeps CI green.' },
+    isMain: false,
+    role: 'home' as const,
+    homePath: '/b/1',
+    soulPath: '/b/1/SOUL.md',
+    userPath: '/b/shared/USER.md',
+    memoryPath: '/b/1/memory',
+  }
+
+  it('composes soul, user, protocol and index in order', () => {
+    const prompt = botSystemPrompt({ ...input, soul: 'I am calm.', user: 'Always reply in English.', index: '- a.md — A' })
+    expect(prompt.indexOf('You are "Ops"')).toBeLessThan(prompt.indexOf('<soul>'))
+    expect(prompt.indexOf('<soul>')).toBeLessThan(prompt.indexOf('<user>'))
+    expect(prompt.indexOf('<user>')).toBeLessThan(prompt.indexOf('<memory-index>'))
+    expect(prompt).toContain('Never create CLAUDE.md or AGENTS.md')
+    expect(prompt).not.toContain('main bot')
+  })
+
+  it('names the management tools for the main bot only and leaves out empty files', () => {
+    const prompt = botSystemPrompt({ ...input, isMain: true })
+    expect(prompt).toContain('bot_apply')
+    expect(prompt).not.toContain('<soul>')
+    expect(prompt).not.toContain('<memory-index>')
+  })
+
+  it('caps a long file around a marker that names it', () => {
+    const capped = capPromptFile('a'.repeat(100) + 'b'.repeat(100), 120, '/x/SOUL.md')
+    expect(capped.length).toBeLessThanOrEqual(120)
+    expect(capped.startsWith('a')).toBe(true)
+    expect(capped.endsWith('b')).toBe(true)
+    expect(capped).toContain('Read /x/SOUL.md')
+    expect(capPromptFile('short', 120, '/x')).toBe('short')
+  })
+})

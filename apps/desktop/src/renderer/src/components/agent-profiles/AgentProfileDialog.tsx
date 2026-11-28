@@ -14,7 +14,7 @@ import { parseManagedProfileDraft, type AgentProfileManagementAPI, type AgentPro
 import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
 import { SettingsRow, SettingsSection } from '../settings/SettingsSection'
 import { ProfileLaunchReview } from '../chat/ProfileLaunchReview'
-import { ProfileRuntimeEditor } from './ProfileRuntimeEditor'
+import { LaunchRuntimeEditor as ProfileRuntimeEditor } from '../launch-runtime/LaunchRuntimeEditor'
 
 const P = 'settings.agentProfiles'
 

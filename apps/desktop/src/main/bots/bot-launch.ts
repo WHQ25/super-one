@@ -1,0 +1,75 @@
+/**
+ * What a bot's session starts with (docs/features/bots.md §Files and prompt):
+ * the system prompt append built from its files, the bot's folders as extra
+ * working directories, and its permission mode. Read from disk on every create
+ * and resume, so an edit to SOUL.md or USER.md reaches the next launch.
+ */
+
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { botPermissionMode, botSystemPrompt, type BotRole } from '@superone/shared/bot'
+import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
+import { BOT_SOUL, botMemoryDir, botSharedDir, botUserFile } from '@superone/runtime/fs/bot-home'
+import type { BotRow } from '../db-bots'
+import type { BotLaunch } from '../session/session-manager'
+import log from '../logger'
+
+function readText(path: string): string | null {
+  try {
+    return readFileSync(path, 'utf8')
+  } catch {
+    return null
+  }
+}
+
+export interface BotLaunchInput {
+  bot: BotRow
+  role: BotRole
+  superoneHome: string
+  /** The host-built memory index (phase 3); omitted when there is none. */
+  memoryIndex?: (homePath: string) => string | null
+  /** Extra protocol lines from later phases (checkouts, rooms). */
+  protocolExtras?: readonly string[]
+}
+
+export function buildBotLaunch(input: BotLaunchInput): BotLaunch | null {
+  const { bot, role } = input
+  if (!bot.spec || !bot.homePath) return null
+  const home = bot.homePath
+  const soulPath = join(home, BOT_SOUL)
+  const userPath = botUserFile(input.superoneHome)
+  const memoryPath = botMemoryDir(home)
+  const harness = HARNESS_CAPABILITIES[bot.spec.runtime.harnessId]
+  let index: string | null = null
+  try {
+    index = input.memoryIndex?.(home) ?? null
+  } catch (err) {
+    log.warn('[bots] memory index for %s failed: %s', bot.id, String(err))
+  }
+  // A work session is a helper, not the bot: no soul, user file or index.
+  const systemPromptAppend = role === 'work'
+    ? undefined
+    : botSystemPrompt({
+        spec: bot.spec,
+        isMain: bot.isMain && role === 'home',
+        role,
+        homePath: home,
+        soulPath,
+        userPath,
+        memoryPath,
+        soul: readText(soulPath),
+        user: readText(userPath),
+        index,
+        protocolExtras: input.protocolExtras,
+      })
+  const permissionMode = botPermissionMode(bot.spec.runtime)
+  return {
+    botId: bot.id,
+    role,
+    ...(systemPromptAppend ? { systemPromptAppend } : {}),
+    // OpenCode and dsh have no such option; the bot uses absolute paths there.
+    ...(harness?.supportsAdditionalDirs ? { additionalDirectories: [home, botSharedDir(input.superoneHome)] } : {}),
+    ...(permissionMode ? { permissionMode } : {}),
+    ...(bot.spec.runtime.sandboxMode ? { sandboxMode: bot.spec.runtime.sandboxMode } : {}),
+  }
+}

@@ -74,7 +74,7 @@ type UpdateStatus =
   | 'migration-downloading'
   | 'migration-downloaded'
   | 'migration-error'
-export type SettingsTab = 'providers' | 'agents' | 'skills' | 'mcp' | 'plugins' | 'hooks' | 'apps' | 'preferences' | 'remote' | 'usage' | 'automations' | 'app-settings' | 'appearance' | 'storage' | 'browser' | 'computer-use' | 'terminal' | 'editor' | 'harnesses' | 'agent-profiles'
+export type SettingsTab = 'providers' | 'agents' | 'skills' | 'mcp' | 'plugins' | 'hooks' | 'apps' | 'preferences' | 'remote' | 'usage' | 'automations' | 'app-settings' | 'appearance' | 'storage' | 'browser' | 'computer-use' | 'terminal' | 'editor' | 'harnesses' | 'agent-profiles' | 'bots'
 
 /** Nested config pages opened from Settings → Harnesses (reuse existing page components). */
 export type HarnessConfigSection =
@@ -249,6 +249,9 @@ interface AppState extends HarnessThemeState {
   experimentalAgentsEnabled: boolean
   experimentalAgentProfilesEnabled: boolean
   setExperimentalAgentProfilesEnabled: (enabled: boolean) => Promise<void>
+  /** Bots: the Bots sidebar group, Settings → Agent → Bots and the bot tools. */
+  experimentalBotsEnabled: boolean
+  setExperimentalBotsEnabled: (enabled: boolean) => Promise<void>
   setExperimentalAgentsEnabled: (enabled: boolean) => Promise<void>
   /** Non-Grok ACP agent ids enabled from Settings → Harnesses. */
   enabledExperimentalAgents: string[]
@@ -1276,6 +1279,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
   experimentalAgentsEnabled: false,
   experimentalAgentProfilesEnabled: false,
+  experimentalBotsEnabled: false,
   enabledExperimentalAgents: [],
   experimentalClaudeOpenAiChatEnabled: false,
   experimentalRemoteNodesEnabled: false,
@@ -1304,6 +1308,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         ...readHarnessThemeSettings(settings),
         experimentalAgentsEnabled: settings.experimentalAgentsEnabled,
         experimentalAgentProfilesEnabled: settings.experimentalAgentProfilesEnabled === true,
+        experimentalBotsEnabled: settings.experimentalBotsEnabled === true,
         enabledExperimentalAgents: settings.enabledExperimentalAgents ?? [],
         experimentalClaudeOpenAiChatEnabled: settings.experimentalClaudeOpenAiChatEnabled ?? false,
         experimentalRemoteNodesEnabled: settings.experimentalRemoteNodesEnabled ?? false,
@@ -1344,6 +1349,11 @@ export const useAppStore = create<AppState>((set, get) => ({
   setExperimentalAgentProfilesEnabled: async (enabled) => {
     const result = await window.app.saveAppSettings({ experimentalAgentProfilesEnabled: enabled })
     set({ experimentalAgentProfilesEnabled: result.experimentalAgentProfilesEnabled === true })
+  },
+
+  setExperimentalBotsEnabled: async (enabled) => {
+    const result = await window.app.saveAppSettings({ experimentalBotsEnabled: enabled })
+    set({ experimentalBotsEnabled: result.experimentalBotsEnabled === true })
   },
 
   setEnabledExperimentalAgents: async (ids) => {
@@ -1548,6 +1558,7 @@ if (typeof window !== 'undefined') {
       enabledExperimentalAgents: settings.enabledExperimentalAgents ?? [],
       experimentalClaudeOpenAiChatEnabled: settings.experimentalClaudeOpenAiChatEnabled ?? false,
       experimentalAgentProfilesEnabled: settings.experimentalAgentProfilesEnabled === true,
+      experimentalBotsEnabled: settings.experimentalBotsEnabled === true,
       experimentalRemoteNodesEnabled: settings.experimentalRemoteNodesEnabled ?? false,
       terminalLightPalette: settings.terminalLightPalette,
       terminalDarkPalette: settings.terminalDarkPalette,

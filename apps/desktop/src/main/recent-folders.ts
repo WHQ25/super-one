@@ -8,6 +8,7 @@ import { PATH_EXISTS_LIST_TIMEOUT_MS, pathExistsBounded } from './path-exists-bo
 import { parseProjectExtraDirs, resolveProjectExtraDirs, type ProjectExtraDirsPatch } from '@superone/shared/project-extra-dirs'
 import { normalizeProjectExtraDirs } from '@superone/shared/project-extra-dirs-node'
 import { notifyProjectList } from './session-list-watch'
+import { notBotOwnedSql } from './db-bots'
 
 const removingProjectIds = new Set<string>()
 const removingPaths = new Set<string>()
@@ -71,7 +72,7 @@ export function getRecentFolders(): RecentFolder[] {
            COALESCE(MAX(COALESCE(s.last_user_message_at, s.created_at)), p.added_at) AS last_active
     FROM projects p
     LEFT JOIN sessions s ON s.project_id = p.id
-    WHERE p.hidden_at IS NULL
+    WHERE p.hidden_at IS NULL AND ${notBotOwnedSql({ project: 'p' })}
     GROUP BY p.id, p.path, p.name, p.added_at, p.extra_dirs_json
     ORDER BY last_active DESC
   `).all() as Array<{ id: string; path: string; name: string; added_at: string; extra_dirs_json: string | null; last_active: string }>

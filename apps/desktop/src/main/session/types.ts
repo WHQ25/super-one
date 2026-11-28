@@ -84,6 +84,8 @@ export interface SessionCreateOptions {
   acpAgentId?: string | null
   /** Harness-specific system/developer instructions appended by SuperOne. */
   systemPromptAppend?: string
+  /** The bot this session belongs to; resolved from the session row or its project when omitted. */
+  botId?: string
   /**
    * Nobody will answer a permission prompt for this session (automation runs).
    * Claude: the harness's mode, rules and auto-mode classifier still decide;

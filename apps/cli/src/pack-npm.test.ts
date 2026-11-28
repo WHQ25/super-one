@@ -89,6 +89,7 @@ describe('pack-npm', () => {
     expect(pkg.bin.superone).toMatch(/bin\/superone\.mjs$/)
     expect(pkg.dependencies['better-sqlite3']).toBeTruthy()
     expect(pkg.dependencies['node-pty']).toBeTruthy()
+    expect(pkg.dependencies['@xterm/headless']).toBeTruthy()
     expect(pkg.dependencies['@anthropic-ai/claude-agent-sdk']).toBeTruthy()
     expect(pkg.dependencies['@cursor/sdk']).toBeTruthy()
     // No monorepo workspace protocol in the publish manifest.

@@ -10,7 +10,7 @@ import {
  * `terminal_*` descriptors (docs/features/terminal-agent-tools.md). Defined once here:
  * the desktop built-in list spreads them and the Zod registration is derived from
  * the JSON Schema, so Claude, the stdio bridge, and remote nodes cannot drift.
- * Remote-node sessions receive an explicit unsupported result from the executor.
+ * A node registers them as node-local tools over its own PTYs, never as Host Actions.
  */
 
 /** Shared by `terminal_act.expect` and `terminal_wait_for`; conditions AND-combine. */

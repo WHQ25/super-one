@@ -8,6 +8,7 @@
  * - Node-local *_memory_* tools read/write the node user’s personal files.
  * - Node-local session_collab_* tools call CollaborationService in-process
  *   (no Host Action claim on the desktop).
+ * - Node-local terminal_* tools drive this node's PTYs in-process.
  */
 
 import { INTERACTION_MEMORY_TOOL_DEFS } from '@superone/shared/interaction-memory'
@@ -31,6 +32,7 @@ import { NESTED_COLLABORATION_UNSUPPORTED } from '@superone/runtime/collaboratio
 import type { SessionAgentProfile } from '@superone/shared/agent-types'
 import { collabAgentDetail, collabAgentSummary, unknownCollabAgentMessage } from '@superone/shared/collab-agent-catalog'
 import { SESSION_CLEANUP_HOST_ACTION_DEADLINE_MS } from '@superone/shared/session-cleanup'
+import { HOST_ACTION_TERMINAL_DESCRIPTORS } from '@superone/shared/environment/host-action-terminal-descriptors'
 import { jsonSchemaToZodShape } from './json-schema-to-zod'
 
 /** Public MCP server name harnesses attach as. */
@@ -61,6 +63,11 @@ export interface NodeCollabToolHandlers {
   detach?: (sessionId: string, args: unknown) => Promise<unknown>
 }
 
+/** Node-local terminal_* handlers (this node's PTYs). */
+export interface NodeTerminalToolHandlers {
+  call(sessionId: string, toolName: string, args: unknown, signal?: AbortSignal): Promise<HostActionToolReply>
+}
+
 export interface CreateHostActionMcpServerOptions {
   memory?: InteractionMemoryStore
   /** OKF actor for notes this session writes; resolved per call so a model switch is reflected. */
@@ -68,6 +75,8 @@ export interface CreateHostActionMcpServerOptions {
   /** Project directory this session is scoped to; isolates project-scoped memories. */
   resolveProjectPath?: (sessionId: string) => string | undefined
   collab?: NodeCollabToolHandlers
+  /** Terminal tabs on this node; absent where the host has no PTY runtime. */
+  terminal?: NodeTerminalToolHandlers
   /**
    * True for a collaboration child whose parent runs on another machine: its
    * mailbox tools go to the controller as Host Actions and it launches nothing.
@@ -127,6 +136,7 @@ export function createHostActionMcpServer(
     server.registerTool(def.name, { description: def.description, inputSchema: jsonSchemaToZodShape(def.inputSchema) },
       (args, extra) => executeInteractionMemoryTool(def.name, args, memoryFor(), extra.signal))
   }
+  if (opts?.terminal) registerNodeTerminalTools(server, superoneSessionId, opts.terminal)
   if (opts?.collab) {
     const external = opts.hasExternalParent
     registerNodeCollabTools(
@@ -238,6 +248,24 @@ function forwardExternalChildCollab(
         throw Object.assign(new Error('You have no spawn children to detach.'), { code: 'failed_precondition' })
       },
     } : {}),
+  }
+}
+
+/**
+ * Register terminal_* as in-process tools: the tabs are PTYs on this node, so
+ * the call never becomes a Host Action on the controlling desktop.
+ */
+export function registerNodeTerminalTools(
+  server: McpServer,
+  superoneSessionId: string,
+  terminal: NodeTerminalToolHandlers,
+): void {
+  for (const descriptor of HOST_ACTION_TERMINAL_DESCRIPTORS) {
+    server.registerTool(
+      descriptor.name,
+      { description: descriptor.description, inputSchema: jsonSchemaToZodShape(descriptor.inputSchema) },
+      (args, extra) => terminal.call(superoneSessionId, descriptor.name, args ?? {}, extra?.signal),
+    )
   }
 }
 

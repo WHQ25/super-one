@@ -1414,6 +1414,13 @@ again only after an explicit Take over; a lease that merely expired (the
 controller slept or went offline) leaves the tab free. Both sides name the
 writer on the tab.
 
+The `terminal_*` agent tools of a node Session run on the node, against these
+PTYs, and are never Host Actions
+([terminal-agent-tools.md](../features/terminal-agent-tools.md)). The agent's
+input is bounded by the approved command, not by a writer lease, so a client may
+type into the same tab. List rows and `terminal_control_changed` carry
+`agentSessionId` and `agentControl` to the controller.
+
 ### 14.2 Filesystem
 
 Remote paths are opaque node paths. Desktop code never calls `existsSync`,

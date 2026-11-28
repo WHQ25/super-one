@@ -1,0 +1,337 @@
+/**
+ * terminal_* on a node: the shared handlers over NodeTerminalManager, with the
+ * terminal prompt on the session's own permission path.
+ */
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { basename, join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { TerminalEvent } from '@superone/shared/agent-types'
+import type { TerminalCommandConfirmRequest, TerminalCommandDecision } from '@superone/runtime/terminal/command-gate'
+import { clearSessionTerminalCommandRulesForTests } from '@superone/runtime/terminal/session-rules'
+import { openNodeDatabase } from '../db/database'
+import { ControlLeaseService } from '../session/control-lease'
+import { EventLog } from '../session/event-log'
+import { SessionRuntime, type TurnRunner } from '../session/session-runtime'
+import { createNodeTerminalTools, type NodeTerminalTools } from './agent-tools'
+import { NodeTerminalManager, type NodeTerminalManagerOptions } from './manager'
+
+const SHELL = basename(process.env.SHELL || '/bin/bash')
+const dirs: string[] = []
+
+afterEach(() => {
+  clearSessionTerminalCommandRulesForTests()
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
+})
+
+/**
+ * A PTY whose "shell" launches whatever line is typed: the first word becomes
+ * the foreground process until the test sends it back to the prompt.
+ */
+function fakePtys() {
+  const ptys: Array<{ process: string; writes: string[]; emitData(d: string): void; backToShell(): void }> = []
+  const spawn = ((shell: string) => {
+    let dataCb: (d: string) => void = () => {}
+    const pty = {
+      process: basename(shell),
+      writes: [] as string[],
+      write(d: string) {
+        pty.writes.push(d)
+        // A real tty echoes typed input, which is what resets idle detection.
+        dataCb(d.replace(/\r$/, '\r\n'))
+        if (d.endsWith('\r') && pty.process === SHELL) {
+          const word = d.trim().split(' ')[0]
+          if (word) pty.process = word
+        }
+      },
+      resize() {},
+      onData(cb: (d: string) => void) { dataCb = cb },
+      onExit() {},
+      kill() {},
+      emitData(d: string) { dataCb(d) },
+      backToShell() { pty.process = SHELL },
+    }
+    ptys.push(pty)
+    // A login shell draws its prompt right after spawn.
+    setTimeout(() => dataCb('$ '), 0)
+    return pty
+  }) as unknown as NonNullable<NodeTerminalManagerOptions['spawn']>
+  return { ptys, spawn }
+}
+
+function parse(reply: { content: Array<{ text: string }> }): Record<string, any> {
+  return JSON.parse(reply.content[0]!.text)
+}
+
+function setup(opts: { harnessId?: string; confirm?: (request: TerminalCommandConfirmRequest) => Promise<TerminalCommandDecision> } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'sroe-agent-terminal-'))
+  dirs.push(dir)
+  const db = openNodeDatabase(join(dir, 'state.db'))
+  const { ptys, spawn } = fakePtys()
+  const terminals = new NodeTerminalManager(db, { spawn, control: { pollMs: 20, startGraceMs: 200, idleMs: 50 } })
+  const events: TerminalEvent[] = []
+  terminals.onEvent((event) => events.push(event))
+  const confirm = vi.fn(opts.confirm ?? (async () => ({ action: 'accept', remember: null }) as TerminalCommandDecision))
+  const tools = createNodeTerminalTools({
+    terminals,
+    db,
+    syncRoot: join(dir, 'sync'),
+    session: (sessionId) => (sessionId.startsWith('s') ? { projectId: 'p1', cwd: dir, harnessId: opts.harnessId ?? 'claude' } : null),
+    projectPath: () => dir,
+    confirm: (_sessionId, request) => confirm(request),
+  })
+  const run = (sessionId: string, command: string, extra: Record<string, unknown> = {}) =>
+    tools.call(sessionId, 'terminal_tabs', { action: 'run', command, yieldMs: 250, ...extra })
+  return { dir, db, ptys, terminals, events, confirm, tools, run }
+}
+
+describe('node terminal_* tools', () => {
+  it('runs a command in a node PTY and reports the rendered screen and control', async () => {
+    const { ptys, terminals, events, tools, run, db } = setup()
+    const result = parse(await run('s1', 'devserver --port 3000'))
+
+    expect(result.status).toBe('ok')
+    expect(result.control).toBe('me')
+    expect(result.foreground).toBe('devserver')
+    expect(result.screen.join('\n')).toContain('devserver --port 3000')
+    expect(ptys[0]!.writes).toEqual(['devserver --port 3000\r'])
+
+    // The tab reaches the controller's list as an agent tab of that session.
+    const item = terminals.list().find((t) => t.terminalId === result.tab)
+    expect(item?.agentSessionId).toBe('s1')
+    expect(item?.agentControl?.command).toBe('devserver --port 3000')
+    expect(events.some((e) => e.type === 'terminal_created' && e.item.agentSessionId === 's1')).toBe(true)
+    expect(events.some((e) => e.type === 'terminal_control_changed' && e.reason === 'granted')).toBe(true)
+
+    const list = (await tools.call('s1', 'terminal_tabs', { action: 'list' })).content[0]!.text
+    expect(list).toContain(result.tab)
+    expect(list).toContain('agent')
+    // Another session never sees this session's agent tab.
+    expect((await tools.call('s2', 'terminal_tabs', { action: 'list' })).content[0]!.text).not.toContain(result.tab)
+
+    terminals.killAll()
+    db.close()
+  })
+
+  it('rejects input once the approved command has returned to the shell', async () => {
+    const { ptys, terminals, events, tools, run, db } = setup()
+    const { tab } = parse(await run('s1', 'repl'))
+    ptys[0]!.backToShell()
+
+    const act = parse(await tools.call('s1', 'terminal_act', { tab, actions: [{ type: 'type', text: 'rm -rf /' }] }))
+    expect(act.status).toBe('rejected')
+    expect(act.reason).toBe('command_exited')
+    expect(ptys[0]!.writes).toEqual(['repl\r'])
+    expect(events.some((e) => e.type === 'terminal_control_changed' && e.control === null && e.reason === 'command_exited')).toBe(true)
+
+    terminals.killAll()
+    db.close()
+  })
+
+  it('types into the running command and waits for output on the rendered screen', async () => {
+    const { ptys, terminals, tools, run, db } = setup()
+    const { tab } = parse(await run('s1', 'repl'))
+
+    const act = parse(await tools.call('s1', 'terminal_act', { tab, actions: [{ type: 'type', text: 'print(1)' }, { type: 'key', key: 'enter' }] }))
+    expect(act.status).toBe('ok')
+    expect(act.stepsExecuted).toBe(2)
+    expect(ptys[0]!.writes.slice(1)).toEqual(['print(1)\r', '\r'])
+
+    setTimeout(() => ptys[0]!.emitData('\x1b[32mready on :3000\x1b[0m\r\n'), 50)
+    const waited = parse(await tools.call('s1', 'terminal_wait_for', { tab, text: 'ready on :3000', timeoutMs: 5_000 }))
+    expect(waited.status).toBe('ok')
+    expect(waited.met).toBe(true)
+    // Rendered text, not raw ANSI.
+    expect(waited.screen.join('\n')).toContain('ready on :3000')
+    expect(waited.screen.join('\n')).not.toContain('\x1b')
+
+    const timedOut = parse(await tools.call('s1', 'terminal_wait_for', { tab, text: 'never printed', timeoutMs: 150 }))
+    expect(timedOut.status).toBe('timeout')
+
+    const snapshot = parse(await tools.call('s1', 'terminal_snapshot', { tab, include: ['screen', 'meta'] }))
+    expect(snapshot.meta.openedBy).toBe('agent')
+    expect(snapshot.meta.control).toBe('me')
+
+    terminals.killAll()
+    db.close()
+  })
+
+  it('closes its own tab freely and asks before closing a user tab', async () => {
+    const decisions: TerminalCommandDecision[] = [{ action: 'decline', reason: 'keep it' }, { action: 'accept', remember: null }]
+    const { dir, terminals, confirm, tools, run, db } = setup({ confirm: async () => decisions.shift()! })
+    const mine = parse(await run('s1', 'devserver')).tab as string
+    const userTab = terminals.create({ cwd: dir, title: 'user shell' }).terminalId
+
+    // A user tab is listed but not readable without attach.
+    const read = await tools.call('s1', 'terminal_snapshot', { tab: userTab })
+    expect(read.isError).toBe(true)
+    expect(read.content[0]!.text).toContain('belongs to the user')
+
+    const closedMine = parse(await tools.call('s1', 'terminal_tabs', { action: 'close', tab: mine }))
+    expect(closedMine.closed).toEqual([mine])
+    expect(confirm).not.toHaveBeenCalled()
+
+    const declined = parse(await tools.call('s1', 'terminal_tabs', { action: 'close', tab: userTab }))
+    expect(declined.status).toBe('rejected')
+    expect(declined.skipped).toEqual([{ tab: userTab, reason: 'keep it' }])
+    expect(confirm.mock.calls[0]![0]).toMatchObject({ action: 'close', allowAlwaysAllow: false })
+    expect(terminals.get(userTab)).not.toBeNull()
+
+    const accepted = parse(await tools.call('s1', 'terminal_tabs', { action: 'close', tab: userTab }))
+    expect(accepted.closed).toEqual([userTab])
+    expect(terminals.get(userTab)).toBeNull()
+
+    terminals.killAll()
+    db.close()
+  })
+
+  it('asks in the executor for a harness without a permission hook, and remembers the project rule', async () => {
+    const decisions: TerminalCommandDecision[] = [{ action: 'decline', reason: 'not now' }, { action: 'accept', remember: 'project' }]
+    const { dir, ptys, terminals, confirm, tools, run, db } = setup({ harnessId: 'cursor', confirm: async () => decisions.shift()! })
+
+    const refused = parse(await run('s1', 'bun run dev'))
+    expect(refused.status).toBe('rejected')
+    expect(refused.reason).toBe('not now')
+    expect(ptys).toHaveLength(0)
+    expect(confirm.mock.calls[0]![0]).toMatchObject({ action: 'run', command: 'bun run dev', cwd: dir, allowAlwaysAllow: true })
+    expect(typeof confirm.mock.calls[0]![0].rule).toBe('string')
+
+    expect(parse(await run('s1', 'bun run dev')).status).toBe('ok')
+    expect(confirm).toHaveBeenCalledTimes(2)
+    const rows = db.prepare('SELECT project_key, pattern FROM terminal_command_rules').all() as Array<{ project_key: string; pattern: string }>
+    expect(rows).toHaveLength(1)
+    expect(rows[0]!.project_key).toBe(dir)
+
+    // The stored rule answers the next run, for any session of the project and through the harness gate.
+    expect(parse(await run('s2', 'bun run dev --host')).status).toBe('ok')
+    expect(await tools.gate({ sessionId: 's2', args: { action: 'run', command: 'bun run dev' }, signal: new AbortController().signal })).toEqual({ status: 'allowed' })
+    expect(confirm).toHaveBeenCalledTimes(2)
+
+    terminals.killAll()
+    db.close()
+  })
+
+  it('leaves the command to the harness layer when the harness reviews it', async () => {
+    const { confirm, terminals, run, db } = setup({ harnessId: 'claude' })
+    expect(parse(await run('s1', 'bun run dev')).status).toBe('ok')
+    expect(confirm).not.toHaveBeenCalled()
+    terminals.killAll()
+    db.close()
+  })
+
+  it('reports a session without a project instead of opening a tab', async () => {
+    const { tools, db } = setup()
+    const reply = await tools.call('unknown', 'terminal_tabs', { action: 'list' })
+    expect(reply.isError).toBe(true)
+    expect(reply.content[0]!.text).toContain('No project is open')
+    db.close()
+  })
+})
+
+describe('terminal command approval on the node permission path', () => {
+  /** A harness that asks the host about one `terminal_tabs` call per turn. */
+  function askingRunner(command: string, seen: string[]): TurnRunner {
+    return async ({ onInputAccepted, onPermission }) => {
+      onInputAccepted?.()
+      const decision = await onPermission!({
+        interactionId: `tool-${seen.length}`,
+        kind: 'permission',
+        toolName: 'mcp__superone__terminal_tabs',
+        input: { action: 'run', command },
+        createdAt: Date.now(),
+      })
+      seen.push(decision)
+      return { finalText: decision, providerResume: null }
+    }
+  }
+
+  function boot(runner: TurnRunner) {
+    const dir = mkdtempSync(join(tmpdir(), 'sroe-terminal-gate-'))
+    dirs.push(dir)
+    const db = openNodeDatabase(join(dir, 'state.db'))
+    const envId = 'env-terminal'
+    const events = new EventLog(db, envId)
+    const leases = new ControlLeaseService(db)
+    const terminals = new NodeTerminalManager(db, { spawn: fakePtys().spawn })
+    let runtime: SessionRuntime | null = null
+    const tools: NodeTerminalTools = createNodeTerminalTools({
+      terminals,
+      db,
+      syncRoot: join(dir, 'sync'),
+      session: (sessionId) => runtime?.get(sessionId) ?? null,
+      projectPath: () => dir,
+      confirm: (sessionId, request) => runtime!.requestTerminalCommandConfirm(sessionId, request),
+    })
+    runtime = new SessionRuntime(db, events, leases, envId, runner, { terminalTabsGate: tools.gate })
+    const session = runtime.create({ projectId: 'proj-1', harnessId: 'claude' })
+    const lease = leases.acquire({ resource: { environmentId: envId, sessionId: session.sessionId }, holderClientId: 'client-1', ttlMs: 60_000 })
+    const control = { client: { clientSessionId: 'client-1' }, leaseId: lease.leaseId, generation: lease.generation }
+    return { db, runtime, events, session, control }
+  }
+
+  async function pending(runtime: SessionRuntime, sessionId: string) {
+    return vi.waitFor(() => {
+      const interaction = runtime.get(sessionId)?.pendingInteraction
+      if (!interaction) throw new Error('no pending interaction')
+      return interaction
+    })
+  }
+
+  async function idle(runtime: SessionRuntime, sessionId: string) {
+    await vi.waitFor(() => expect(runtime.get(sessionId)?.status).not.toBe('streaming'))
+  }
+
+  it('answers a harness request with the terminal prompt and remembers the session rule', async () => {
+    const seen: string[] = []
+    const { db, runtime, events, session, control } = boot(askingRunner('bun run dev', seen))
+    const sessionId = session.sessionId
+
+    runtime.send({ sessionId, text: 'start the server', ...control })
+    const interaction = await pending(runtime, sessionId)
+    expect(interaction.requestKind).toBe('terminal_command_confirm')
+    expect(interaction.toolName).toBe('mcp__superone__terminal_tabs')
+    expect(interaction.input).toMatchObject({ action: 'run', command: 'bun run dev' })
+    expect(typeof interaction.input?.rule).toBe('string')
+    expect(interaction.allowAlwaysAllow).toBe(true)
+
+    runtime.respondPermission({ sessionId, interactionId: interaction.interactionId, decision: 'allow', formAnswers: { scope: 'session' }, ...control })
+    await idle(runtime, sessionId)
+    expect(seen).toEqual(['allow'])
+    // A terminal command is granted by its rule, never by remembering the tool name.
+    expect(runtime.get(sessionId)?.alwaysAllowedTools).toEqual([])
+    expect(db.prepare('SELECT COUNT(*) AS n FROM terminal_command_rules').get()).toEqual({ n: 0 })
+
+    // The session rule now answers the same command without a prompt.
+    runtime.send({ sessionId, text: 'again', ...control })
+    await vi.waitFor(() => expect(seen).toEqual(['allow', 'allow']))
+    await idle(runtime, sessionId)
+    const requested = events.listAfter('0').filter((e) => e.aggregateId === sessionId && e.eventType === 'session.permission_requested')
+    expect(requested).toHaveLength(1)
+
+    await runtime.dispose()
+    db.close()
+  })
+
+  it('denies when the user declines, and settles once when the turn is interrupted', async () => {
+    const seen: string[] = []
+    const { db, runtime, events, session, control } = boot(askingRunner('rm -rf build', seen))
+    const sessionId = session.sessionId
+
+    runtime.send({ sessionId, text: 'clean', ...control })
+    const first = await pending(runtime, sessionId)
+    runtime.respondPermission({ sessionId, interactionId: first.interactionId, decision: 'deny', ...control })
+    await idle(runtime, sessionId)
+    expect(seen).toEqual(['deny'])
+
+    runtime.send({ sessionId, text: 'clean again', ...control })
+    const second = await pending(runtime, sessionId)
+    await runtime.interrupt(sessionId, control.client, control.leaseId, control.generation)
+    await vi.waitFor(() => expect(runtime.get(sessionId)?.pendingInteraction).toBeNull())
+    expect(() => runtime.respondPermission({ sessionId, interactionId: second.interactionId, decision: 'allow', ...control })).toThrow()
+    const types = events.listAfter('0').filter((e) => e.aggregateId === sessionId).map((e) => e.eventType)
+    expect(types.filter((t) => t === 'session.permission_aborted')).toHaveLength(1)
+
+    await runtime.dispose()
+    db.close()
+  })
+})

@@ -54,6 +54,12 @@ const NODE_LOCAL_COLLAB_TOOLS = new Set([
 ])
 
 /**
+ * Terminal tabs are PTYs on the node that runs the session; a node that still
+ * sends them here predates that and has to be upgraded.
+ */
+const NODE_LOCAL_TERMINAL_TOOLS = new Set(['terminal_tabs', 'terminal_snapshot', 'terminal_act', 'terminal_wait_for'])
+
+/**
  * Mailbox tools of a collaboration child this desktop launched on the node:
  * the mailbox is here, so the child's send/retrieve run against it.
  */
@@ -107,6 +113,18 @@ export const desktopHostActionExecutor: HostActionExecutor = async (
               message:
                 `${claimed.toolName} is node-local (SessionRuntime collab). `
                 + 'It is not advertised as a Host Action; upgrade the remote node.',
+            },
+          }
+        }
+
+        if (NODE_LOCAL_TERMINAL_TOOLS.has(claimed.toolName)) {
+          return {
+            outcome: 'failed',
+            error: {
+              code: 'failed_precondition',
+              message:
+                `${claimed.toolName} runs on the node that hosts the session, not on this desktop. `
+                + 'Upgrade the remote node to use terminal tabs; until then run the command in your shell tool.',
             },
           }
         }

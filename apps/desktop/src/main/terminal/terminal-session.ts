@@ -1,7 +1,6 @@
 import { createRequire } from 'node:module'
 import type { Terminal as XTermHeadless } from '@xterm/headless'
 import type { SerializeAddon as SerializeAddonInstance } from '@xterm/addon-serialize'
-import { basename } from 'node:path'
 import type {
   TerminalAgentControl,
   TerminalEvent,
@@ -11,10 +10,11 @@ import type {
 } from '@superone/shared/agent-types'
 import { defaultShell, type PtyLike, type PtySpawner } from './pty'
 import { TerminalLease } from './terminal-lease'
-import { TerminalControl, type TerminalControlOptions } from './terminal-control'
+import { processBaseName, type AgentTerminal } from '@superone/runtime/terminal/agent-terminal'
+import { TerminalControl, type TerminalControlOptions } from '@superone/runtime/terminal/terminal-control'
+import { TerminalScreen, type TerminalScreenCursor } from '@superone/runtime/terminal/terminal-screen'
 
 const nodeRequire = createRequire(import.meta.url)
-const { Terminal } = nodeRequire('@xterm/headless') as typeof import('@xterm/headless')
 const { SerializeAddon } = nodeRequire('@xterm/addon-serialize') as typeof import('@xterm/addon-serialize')
 
 export interface TerminalSessionOptions {
@@ -40,20 +40,10 @@ export interface TerminalSessionOptions {
 
 const DEFAULT_COALESCE_MS = 24
 const DEFAULT_SNAPSHOT_SOFT_LIMIT = 256 * 1024
-/** Lines kept above the viewport — what `terminal_snapshot scrollback` can reach. */
-const SCROLLBACK_LINES = 5_000
 
-export interface TerminalScreenCursor {
-  row: number
-  col: number
-}
+export type { TerminalScreenCursor }
 
-/** Login shells report as `-zsh`; `pty.process` may give a path or a bare name. */
-function processBaseName(name: string): string {
-  return basename(name).replace(/^-/, '')
-}
-
-export class TerminalSession {
+export class TerminalSession implements AgentTerminal {
   readonly terminalId: string
   readonly cwd: string
   readonly projectPath: string
@@ -67,6 +57,7 @@ export class TerminalSession {
   lastOutputAt = 0
 
   private readonly pty: PtyLike
+  private readonly screen: TerminalScreen
   private readonly term: XTermHeadless
   private readonly serializer: SerializeAddonInstance
   private readonly onEvent: (event: TerminalEvent) => void
@@ -101,7 +92,8 @@ export class TerminalSession {
     this.openedInActivity = opts.openedInActivity ?? false
     this.shellName = processBaseName(opts.shell || defaultShell())
 
-    this.term = new Terminal({ cols: opts.cols, rows: opts.rows, allowProposedApi: true, scrollback: SCROLLBACK_LINES })
+    this.screen = new TerminalScreen({ cols: opts.cols, rows: opts.rows })
+    this.term = this.screen.term
     this.serializer = new SerializeAddon()
     this.term.loadAddon(this.serializer as unknown as Parameters<XTermHeadless['loadAddon']>[0])
     this.titleDisposable = this.term.onTitleChange((title) => this.applyTitle(title))
@@ -178,37 +170,26 @@ export class TerminalSession {
 
   /** True while a full-screen program (vim, htop) owns the terminal. */
   get altScreen(): boolean {
-    return this.term.buffer.active.type === 'alternate'
+    return this.screen.altScreen
   }
 
   /** DECCKM — full-screen programs expect `ESC O A` style cursor keys while set. */
   get applicationCursor(): boolean {
-    return this.term.modes.applicationCursorKeysMode
+    return this.screen.applicationCursor
   }
 
   cursor(): TerminalScreenCursor {
-    const buffer = this.term.buffer.active
-    return { row: buffer.cursorY, col: buffer.cursorX }
+    return this.screen.cursor()
   }
 
   /** The visible rows as plain text, trailing blank lines dropped. */
-  async screenLines(): Promise<string[]> {
-    await this.settle()
-    const buffer = this.term.buffer.active
-    return trimTrailingBlankLines(
-      Array.from({ length: this._rows }, (_, y) => buffer.getLine(buffer.baseY + y)?.translateToString(true) ?? ''),
-    )
+  screenLines(): Promise<string[]> {
+    return this.screen.screenLines()
   }
 
   /** The last `tail` lines of scrollback + viewport as plain text. */
-  async bufferTail(tail: number): Promise<{ lines: string[]; totalLines: number }> {
-    await this.settle()
-    const buffer = this.term.buffer.active
-    const totalLines = buffer.baseY + this._rows
-    const start = Math.max(0, totalLines - tail)
-    const lines: string[] = []
-    for (let y = start; y < totalLines; y++) lines.push(buffer.getLine(y)?.translateToString(true) ?? '')
-    return { lines: trimTrailingBlankLines(lines), totalLines }
+  bufferTail(tail: number): Promise<{ lines: string[]; totalLines: number }> {
+    return this.screen.bufferTail(tail)
   }
 
   /** Input from an agent session: only while it controls the tab's foreground command. */
@@ -223,11 +204,6 @@ export class TerminalSession {
     this.control.release('user_took_over')
   }
 
-  /** Flush pending writes into the headless terminal so reads see the latest bytes. */
-  private settle(): Promise<void> {
-    return new Promise<void>((resolve) => this.term.write('', resolve))
-  }
-
   input(data: string): void {
     if (this._status !== 'running') return
     this.pty.write(data)
@@ -237,7 +213,7 @@ export class TerminalSession {
     if (cols === this._cols && rows === this._rows) return
     this._cols = cols
     this._rows = rows
-    this.term.resize(cols, rows)
+    this.screen.resize(cols, rows)
     if (this._status === 'running') this.pty.resize(cols, rows)
   }
 
@@ -284,7 +260,7 @@ export class TerminalSession {
     this.flushBuffer(true)
     this.snapshotting = true
 
-    await new Promise<void>((resolve) => this.term.write('', resolve))
+    await this.screen.settle()
     const ansi = this.serializer.serialize()
     this.lastAnsi = ansi
 
@@ -307,7 +283,7 @@ export class TerminalSession {
   async attachState(requester: 'local' | string): Promise<{ snapshot: TerminalSnapshot; ansi: string }> {
     // Coalesced output goes out first, so output after the cut starts above it.
     this.flushBuffer(false)
-    await new Promise<void>((resolve) => this.term.write('', resolve))
+    await this.screen.settle()
     const cut = this.seq
     const ansi = this.serializer.serialize()
     this.lastAnsi = ansi
@@ -349,7 +325,7 @@ export class TerminalSession {
   private onPtyData(data: string): void {
     this.seq += 1
     this.lastOutputAt = Date.now()
-    this.term.write(data)
+    this.screen.write(data)
     if (this.buffer === '') this.bufferFromSeq = this.seq
     this.bufferToSeq = this.seq
     this.buffer += data
@@ -401,11 +377,7 @@ export class TerminalSession {
       /* already disposed */
     }
     this.titleDisposable = null
-    try {
-      this.term.dispose()
-    } catch {
-      /* already disposed */
-    }
+    this.screen.dispose()
   }
 
   private emit(event: TerminalEvent): void {
@@ -419,10 +391,4 @@ export class TerminalSession {
   private rawEmit(event: TerminalEvent): void {
     this.onEvent(event)
   }
-}
-
-function trimTrailingBlankLines(lines: string[]): string[] {
-  let end = lines.length
-  while (end > 0 && lines[end - 1].trim() === '') end -= 1
-  return lines.slice(0, end)
 }

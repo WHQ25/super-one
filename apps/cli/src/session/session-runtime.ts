@@ -18,7 +18,7 @@ import { NodeScheduledSends } from './scheduled-sends'
 import type { ScheduledSendPatch } from '@superone/shared/agent-types'
 import type { NodeDatabase } from '../db/database'
 import type { ControlLeaseService } from '@superone/runtime/lease'
-import type { EventLog } from '@superone/runtime/session'
+import type { EventLog, TerminalTabsGate } from '@superone/runtime/session'
 
 export {
   createSimulatedCodexRunner,
@@ -52,6 +52,7 @@ export class SessionRuntime extends CoreSessionRuntime {
     opts?: {
       defaultApiProviderId?: (harnessId: string) => string | null
       controllerLabel?: (clientSessionId: string) => string | null
+      terminalTabsGate?: TerminalTabsGate
     },
   ) {
     super(createSqliteSessionStore(db), events, leases, environmentId, turnRunner, {

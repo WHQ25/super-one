@@ -384,6 +384,16 @@ describe('desktopHostActionExecutor', () => {
     expect(envHost.renameSession).not.toHaveBeenCalled()
   })
 
+  it('tells an old node to upgrade when it still sends terminal_* here', async () => {
+    const out = await desktopHostActionExecutor(
+      claimed({ toolName: 'terminal_tabs', toolGroup: 'superone', sessionId: 'node-session-uuid-xyz', args: { action: 'run', command: 'bun run dev' } }),
+      new AbortController().signal,
+      'conn-1',
+    )
+    expect(out.outcome).toBe('failed')
+    expect(out.error).toMatchObject({ code: 'failed_precondition', message: expect.stringMatching(/Upgrade the remote node/) })
+  })
+
   it('runs a remote collaboration child\'s mailbox tools against this desktop\'s mailbox', async () => {
     const out = await desktopHostActionExecutor(
       claimed({ toolName: 'session_collab_send', toolGroup: 'superone', sessionId: 'remote-child', args: { content: 'done' } }),

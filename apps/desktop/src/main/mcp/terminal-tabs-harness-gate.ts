@@ -1,13 +1,13 @@
 import type { HarnessId } from '@superone/shared/session-types'
 import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { getSessionHost, getTerminalToolDeps } from './superone-mcp-server'
+import { gateTerminalTabsCall as gateWithContext } from '@superone/runtime/terminal/tools'
 import { TERMINAL_TABS_QUALIFIED } from './terminal-command-confirm'
 import {
-  authorizeTerminalCommand,
+  terminalCommandConfirmFor,
   type TerminalCommandAuthorization,
   type TerminalCommandGateOptions,
 } from './terminal-command-gate'
-import { resolveTerminalCommandSubject, type TerminalTabsArgs } from './terminal-tools'
 
 /**
  * Entry point for a harness permission layer that asked the host about a
@@ -35,16 +35,13 @@ export async function gateTerminalTabsCall(
   if (!terminals || !session?.projectPath || !session.emitHostEvent || parseRemoteProjectKey(session.projectPath)) {
     return { status: 'allowed' }
   }
-  const subject = resolveTerminalCommandSubject(
-    terminals,
-    { sessionId, cwd: session.cwd || session.projectPath },
-    input as TerminalTabsArgs,
-  )
-  if (!subject) return { status: 'allowed' }
-  return authorizeTerminalCommand(
-    terminals.rules,
-    { sessionId, projectPath: session.projectPath, emitHostEvent: session.emitHostEvent.bind(session) },
-    subject,
+  return gateWithContext(
+    {
+      terminals,
+      session: { sessionId, projectPath: session.projectPath, cwd: session.cwd || session.projectPath, harnessId: session.harnessId },
+      confirm: terminalCommandConfirmFor(session.emitHostEvent.bind(session)),
+    },
+    input,
     opts,
   )
 }

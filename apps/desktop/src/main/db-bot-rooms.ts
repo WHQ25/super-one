@@ -1,0 +1,223 @@
+import type Database from 'better-sqlite3'
+import { randomUUID } from 'node:crypto'
+import { readBotSpec } from '@superone/shared/bot'
+import type { RoomMember, RoomMessage, RoomSender } from '@superone/shared/bot-rooms'
+import { getDb } from './database'
+
+/**
+ * Rooms: group chat between the user and several bots (docs/features/bots.md
+ * §Group chat). Its own store, not the collaboration mailbox: one ordered log
+ * every member reads, the user as a participant, a read cursor per member, and
+ * the user's read position on the room. The DDL lives here so the migration and
+ * the tests build the same schema.
+ */
+export function ensureBotRoomsSchema(db: Database.Database): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS bot_rooms (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      last_seq INTEGER NOT NULL DEFAULT 0,
+      user_read_seq INTEGER NOT NULL DEFAULT 0,
+      bot_turns_since_user INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS bot_room_members (
+      room_id TEXT NOT NULL REFERENCES bot_rooms(id) ON DELETE CASCADE,
+      bot_id TEXT NOT NULL REFERENCES bots(id) ON DELETE CASCADE,
+      joined_at TEXT NOT NULL,
+      PRIMARY KEY (room_id, bot_id)
+    );
+    CREATE TABLE IF NOT EXISTS bot_room_messages (
+      id TEXT PRIMARY KEY,
+      room_id TEXT NOT NULL REFERENCES bot_rooms(id) ON DELETE CASCADE,
+      seq INTEGER NOT NULL,
+      sender_kind TEXT NOT NULL,
+      sender_bot_id TEXT,
+      content TEXT NOT NULL,
+      mentions_json TEXT NOT NULL DEFAULT '[]',
+      created_at TEXT NOT NULL,
+      UNIQUE (room_id, seq)
+    );
+    CREATE TABLE IF NOT EXISTS bot_room_cursors (
+      room_id TEXT NOT NULL REFERENCES bot_rooms(id) ON DELETE CASCADE,
+      bot_id TEXT NOT NULL,
+      seq INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (room_id, bot_id)
+    );
+  `)
+  const sessionCols = db.prepare('PRAGMA table_info(sessions)').all() as Array<{ name: string }>
+  if (sessionCols.length && !sessionCols.some((c) => c.name === 'bot_room_id')) db.exec('ALTER TABLE sessions ADD COLUMN bot_room_id TEXT')
+}
+
+export interface RoomRow {
+  id: string
+  name: string
+  lastSeq: number
+  userReadSeq: number
+  botTurnsSinceUser: number
+  createdAt: string
+  updatedAt: string
+  members: RoomMember[]
+}
+
+function membersOf(roomId: string): RoomMember[] {
+  const rows = getDb().prepare(`
+    SELECT b.id, b.name, b.slug, b.spec_json FROM bot_room_members m JOIN bots b ON b.id = m.bot_id
+    WHERE m.room_id = ? ORDER BY m.joined_at ASC, b.name ASC
+  `).all(roomId) as Array<{ id: string; name: string; slug: string; spec_json: string }>
+  return rows.map((row) => {
+    const avatar = readBotSpec(row.spec_json)?.avatar
+    return { botId: row.id, name: row.name, slug: row.slug, ...(avatar ? { avatar } : {}) }
+  })
+}
+
+type DbRoom = { id: string; name: string; last_seq: number; user_read_seq: number; bot_turns_since_user: number; created_at: string; updated_at: string }
+
+function mapRoom(row: DbRoom): RoomRow {
+  return {
+    id: row.id, name: row.name, lastSeq: row.last_seq, userReadSeq: row.user_read_seq, botTurnsSinceUser: row.bot_turns_since_user,
+    createdAt: row.created_at, updatedAt: row.updated_at, members: membersOf(row.id),
+  }
+}
+
+export function listRoomRows(): RoomRow[] {
+  return (getDb().prepare('SELECT * FROM bot_rooms ORDER BY updated_at DESC, id ASC').all() as DbRoom[]).map(mapRoom)
+}
+
+export function getRoomRow(roomId: string): RoomRow | null {
+  const row = getDb().prepare('SELECT * FROM bot_rooms WHERE id = ?').get(roomId) as DbRoom | undefined
+  return row ? mapRoom(row) : null
+}
+
+/** Rooms a bot is a member of. */
+export function roomIdsForBot(botId: string): string[] {
+  return (getDb().prepare('SELECT room_id FROM bot_room_members WHERE bot_id = ?').all(botId) as Array<{ room_id: string }>).map((row) => row.room_id)
+}
+
+function setMembers(db: Database.Database, roomId: string, botIds: readonly string[], now: string): void {
+  db.prepare('DELETE FROM bot_room_members WHERE room_id = ? AND bot_id NOT IN (SELECT value FROM json_each(?))').run(roomId, JSON.stringify(botIds))
+  const add = db.prepare('INSERT OR IGNORE INTO bot_room_members (room_id, bot_id, joined_at) VALUES (?, ?, ?)')
+  botIds.forEach((botId, index) => add.run(roomId, botId, `${now}#${String(index).padStart(3, '0')}`))
+}
+
+export function createRoomRow(input: { name: string; botIds: readonly string[] }): RoomRow {
+  const db = getDb()
+  const id = randomUUID()
+  const now = new Date().toISOString()
+  db.transaction(() => {
+    db.prepare('INSERT INTO bot_rooms (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run(id, input.name, now, now)
+    setMembers(db, id, input.botIds, now)
+  })()
+  return getRoomRow(id)!
+}
+
+export function updateRoomRow(roomId: string, input: { name: string; botIds: readonly string[] }): RoomRow | null {
+  const db = getDb()
+  const now = new Date().toISOString()
+  db.transaction(() => {
+    db.prepare('UPDATE bot_rooms SET name = ?, updated_at = ? WHERE id = ?').run(input.name, now, roomId)
+    setMembers(db, roomId, input.botIds, now)
+  })()
+  return getRoomRow(roomId)
+}
+
+/** The room and its log; its members' room sessions are returned so they can be closed. */
+export function deleteRoomRow(roomId: string): string[] {
+  const db = getDb()
+  return db.transaction(() => {
+    const sessions = (db.prepare('SELECT id FROM sessions WHERE bot_room_id = ?').all(roomId) as Array<{ id: string }>).map((row) => row.id)
+    db.prepare('DELETE FROM sessions WHERE bot_room_id = ?').run(roomId)
+    db.prepare('DELETE FROM bot_rooms WHERE id = ?').run(roomId)
+    return sessions
+  })()
+}
+
+type DbMessage = { id: string; room_id: string; seq: number; sender_kind: string; sender_bot_id: string | null; content: string; mentions_json: string; created_at: string }
+
+function mapMessage(row: DbMessage): RoomMessage {
+  let mentions: string[] = []
+  try { mentions = JSON.parse(row.mentions_json) as string[] } catch { /* an unreadable list mentions nobody */ }
+  return {
+    id: row.id, roomId: row.room_id, seq: row.seq,
+    sender: row.sender_kind === 'bot' && row.sender_bot_id ? { kind: 'bot', botId: row.sender_bot_id } : { kind: 'user' },
+    content: row.content, mentions, createdAt: row.created_at,
+  }
+}
+
+/**
+ * Append to the log. A user message resets the bots' turn count; a bot's adds
+ * one. The user's own message counts as read.
+ */
+export function appendRoomMessage(roomId: string, sender: RoomSender, content: string, mentions: readonly string[]): RoomMessage {
+  const db = getDb()
+  const now = new Date().toISOString()
+  return db.transaction(() => {
+    const room = db.prepare('SELECT last_seq FROM bot_rooms WHERE id = ?').get(roomId) as { last_seq: number } | undefined
+    if (!room) throw new Error(`Room not found: ${roomId}`)
+    const seq = room.last_seq + 1
+    const id = randomUUID()
+    db.prepare(`
+      INSERT INTO bot_room_messages (id, room_id, seq, sender_kind, sender_bot_id, content, mentions_json, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(id, roomId, seq, sender.kind, sender.kind === 'bot' ? sender.botId : null, content, JSON.stringify(mentions), now)
+    if (sender.kind === 'user') {
+      db.prepare('UPDATE bot_rooms SET last_seq = ?, user_read_seq = ?, bot_turns_since_user = 0, updated_at = ? WHERE id = ?').run(seq, seq, now, roomId)
+    } else {
+      db.prepare('UPDATE bot_rooms SET last_seq = ?, bot_turns_since_user = bot_turns_since_user + 1, updated_at = ? WHERE id = ?').run(seq, now, roomId)
+    }
+    return mapMessage(db.prepare('SELECT * FROM bot_room_messages WHERE id = ?').get(id) as DbMessage)
+  })()
+}
+
+export function listRoomMessages(roomId: string, options: { afterSeq?: number; limit?: number } = {}): RoomMessage[] {
+  const rows = getDb().prepare(`
+    SELECT * FROM (
+      SELECT * FROM bot_room_messages WHERE room_id = ? AND seq > ? ORDER BY seq DESC LIMIT ?
+    ) ORDER BY seq ASC
+  `).all(roomId, options.afterSeq ?? 0, options.limit ?? 500) as DbMessage[]
+  return rows.map(mapMessage)
+}
+
+/** Messages from bots past the user's read position. */
+export function roomUnread(roomId: string): number {
+  const row = getDb().prepare(`
+    SELECT COUNT(*) AS n FROM bot_room_messages m JOIN bot_rooms r ON r.id = m.room_id
+    WHERE m.room_id = ? AND m.sender_kind = 'bot' AND m.seq > r.user_read_seq
+  `).get(roomId) as { n: number }
+  return Number(row.n)
+}
+
+export function markRoomRead(roomId: string): boolean {
+  return getDb().prepare('UPDATE bot_rooms SET user_read_seq = last_seq WHERE id = ? AND user_read_seq <> last_seq').run(roomId).changes > 0
+}
+
+export function roomCursor(roomId: string, botId: string): number {
+  const row = getDb().prepare('SELECT seq FROM bot_room_cursors WHERE room_id = ? AND bot_id = ?').get(roomId, botId) as { seq: number } | undefined
+  return row?.seq ?? 0
+}
+
+export function setRoomCursor(roomId: string, botId: string, seq: number): void {
+  getDb().prepare(`
+    INSERT INTO bot_room_cursors (room_id, bot_id, seq) VALUES (?, ?, ?)
+    ON CONFLICT(room_id, bot_id) DO UPDATE SET seq = MAX(seq, excluded.seq)
+  `).run(roomId, botId, seq)
+}
+
+/** The bot's seat in this room: its newest `bot_role = 'room'` session for it. */
+export function newestRoomSessionId(botId: string, roomId: string): string | null {
+  const row = getDb().prepare(`
+    SELECT id FROM sessions WHERE bot_id = ? AND bot_role = 'room' AND bot_room_id = ?
+    ORDER BY created_at DESC, rowid DESC LIMIT 1
+  `).get(botId, roomId) as { id: string } | undefined
+  return row?.id ?? null
+}
+
+export function setSessionRoom(sessionId: string, roomId: string): void {
+  getDb().prepare('UPDATE sessions SET bot_room_id = ? WHERE id = ?').run(roomId, sessionId)
+}
+
+export function roomForSession(sessionId: string): string | null {
+  const row = getDb().prepare('SELECT bot_room_id FROM sessions WHERE id = ?').get(sessionId) as { bot_room_id: string | null } | undefined
+  return row?.bot_room_id ?? null
+}

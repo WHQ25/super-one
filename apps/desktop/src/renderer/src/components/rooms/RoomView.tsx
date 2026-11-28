@@ -1,0 +1,153 @@
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Loader2, Send, Square, X } from 'lucide-react'
+import { toast } from 'sonner'
+import { Button } from '@superone/ui/components/ui/button'
+import { IconButton } from '@superone/ui/components/ui/icon-button'
+import { cn } from '@superone/ui/lib/utils'
+import type { BotManagementAPI } from '@superone/shared/bot-management'
+import { ROOM_MESSAGE_MAX, type RoomMember } from '@superone/shared/bot-rooms'
+import { RoomLogPresenter, RoomMemberChip } from '@superone/chat-view/presenters/RoomLog'
+import { useRoom } from './use-rooms'
+
+/** The `@` word being typed at the caret, if any. */
+function mentionQuery(text: string, caret: number): { start: number; query: string } | null {
+  const before = text.slice(0, caret)
+  const match = /(^|\s)@([\w-]*)$/.exec(before)
+  return match ? { start: caret - match[2]!.length - 1, query: match[2]!.toLowerCase() } : null
+}
+
+export interface RoomViewProps {
+  roomId: string
+  api?: BotManagementAPI
+  onClose?: () => void
+  /** Renders a message body (the desktop markdown renderer); plain text when absent. */
+  renderMarkdown?: (text: string) => React.ReactNode
+}
+
+/** A room: the shared log with sender chips, who is replying, a composer with `@` mentions of members, and stop. */
+export function RoomView({ roomId, api = window.app.bots, onClose, renderMarkdown }: RoomViewProps) {
+  const { t } = useTranslation()
+  const { messages, summary } = useRoom(roomId, api)
+  const [draft, setDraft] = useState('')
+  const [caret, setCaret] = useState(0)
+  const [sending, setSending] = useState(false)
+  const [highlight, setHighlight] = useState(0)
+  const inputRef = useRef<HTMLTextAreaElement>(null)
+  const endRef = useRef<HTMLDivElement>(null)
+  const members = useMemo(() => summary?.members ?? [], [summary])
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView?.({ block: 'end' })
+    if (messages && summary?.unread) void api.markRoomRead(roomId)
+  }, [messages, summary?.unread, api, roomId])
+
+  const mention = mentionQuery(draft, caret)
+  const suggestions = mention ? members.filter((member) => member.slug.startsWith(mention.query) || member.name.toLowerCase().startsWith(mention.query)) : []
+
+  const pick = (member: RoomMember) => {
+    if (!mention) return
+    const next = `${draft.slice(0, mention.start)}@${member.slug} ${draft.slice(caret)}`
+    setDraft(next)
+    const position = mention.start + member.slug.length + 2
+    requestAnimationFrame(() => { inputRef.current?.setSelectionRange(position, position); setCaret(position) })
+  }
+
+  const send = async () => {
+    const text = draft.trim()
+    if (!text || sending) return
+    setSending(true)
+    try {
+      await api.postRoomMessage(roomId, text)
+      setDraft('')
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err))
+    } finally {
+      setSending(false)
+    }
+  }
+
+  const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (suggestions.length) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault()
+        setHighlight((index) => (index + (e.key === 'ArrowDown' ? 1 : suggestions.length - 1)) % suggestions.length)
+        return
+      }
+      if (e.key === 'Enter' || e.key === 'Tab') {
+        e.preventDefault()
+        pick(suggestions[Math.min(highlight, suggestions.length - 1)]!)
+        return
+      }
+    }
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+      e.preventDefault()
+      void send()
+    }
+  }
+
+  return (
+    <div className="flex h-full min-w-0 flex-col bg-card" data-room-view={roomId}>
+      <header className="flex min-w-0 shrink-0 items-center gap-2 border-b border-border px-4 py-2.5">
+        <div className="min-w-0 flex-1">
+          <h2 className="truncate text-sm font-semibold">{summary?.name ?? t('common.loading')}</h2>
+          <div className="mt-0.5 flex min-w-0 flex-wrap gap-x-2 gap-y-0.5">
+            {members.map((member) => <RoomMemberChip key={member.botId} member={member} className="font-normal text-muted-foreground" />)}
+          </div>
+        </div>
+        {onClose && <IconButton tooltip={t('rooms.close')} aria-label={t('rooms.close')} onClick={onClose}><X className="size-4" /></IconButton>}
+      </header>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto w-full max-w-3xl px-4 py-4">
+          {messages === null
+            ? <div className="flex justify-center py-12 text-muted-foreground"><Loader2 className="size-5 animate-spin" /></div>
+            : (
+              <RoomLogPresenter
+                messages={messages}
+                members={members}
+                replyingBotId={summary?.replyingBotId}
+                waitingForUser={summary?.waitingForUser}
+                renderBody={renderMarkdown ? (message) => renderMarkdown(message.content) : undefined}
+              />
+            )}
+          <div ref={endRef} />
+        </div>
+      </div>
+      <div className="relative shrink-0 border-t border-border px-4 py-3">
+        {suggestions.length > 0 && (
+          <ul role="listbox" aria-label={t('rooms.members')} className="absolute bottom-full left-4 mb-1 min-w-48 overflow-hidden rounded-md border border-border bg-popover py-1 shadow-md">
+            {suggestions.map((member, index) => (
+              <li key={member.botId} role="option" aria-selected={index === highlight}>
+                <button
+                  type="button"
+                  onMouseDown={(e) => { e.preventDefault(); pick(member) }}
+                  className={cn('flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-sm hover:bg-muted', index === highlight && 'bg-muted')}
+                >
+                  <RoomMemberChip member={member} />
+                  <span className="text-xs text-muted-foreground">@{member.slug}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="mx-auto flex w-full max-w-3xl items-end gap-2">
+          <textarea
+            ref={inputRef}
+            aria-label={t('rooms.composerPlaceholder')}
+            placeholder={t('rooms.composerPlaceholder')}
+            value={draft}
+            maxLength={ROOM_MESSAGE_MAX}
+            rows={2}
+            onChange={(e) => { setDraft(e.target.value); setCaret(e.target.selectionStart); setHighlight(0) }}
+            onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
+            onKeyDown={onKeyDown}
+            className="min-h-11 flex-1 resize-none rounded-md border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-ring"
+          />
+          {summary?.replyingBotId
+            ? <Button variant="outline" size="sm" onClick={() => void api.stopRoom(roomId)}><Square className="size-3.5" />{t('rooms.stop')}</Button>
+            : <Button size="sm" disabled={!draft.trim() || sending} onClick={() => void send()}>{sending ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}{t('rooms.send')}</Button>}
+        </div>
+      </div>
+    </div>
+  )
+}

@@ -45,6 +45,7 @@ import { useBackgroundCloneStore } from '@/stores/background-clones'
 import { PinnedSessionRow } from '@/components/sidebar/PinnedSessionRow'
 import { BotsSection } from '@/components/sidebar/BotsSection'
 import { useBots } from '@/components/sidebar/use-bots'
+import { useRooms } from '@/components/rooms/use-rooms'
 import { DraftsSection } from '@/components/sidebar/DraftsSection'
 import { useScheduledSendsSync } from '@/hooks/useScheduledSendsSync'
 import { useDraftsStore } from '@/stores/drafts'
@@ -111,6 +112,8 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
   const experimentalRemoteNodesEnabled = useAppStore((s) => s.experimentalRemoteNodesEnabled)
   const experimentalBotsEnabled = useAppStore((s) => s.experimentalBotsEnabled)
   const bots = useBots(experimentalBotsEnabled)
+  const rooms = useRooms(experimentalBotsEnabled)
+  const openRoomId = useAppStore((s) => s.openRoomId)
   const isMac = window.app.platform === 'darwin'
   const localHostLabel = isMac ? t('sidebar.thisMac') : t('sidebar.thisPc')
   const switchSession = useChatStore((s) => s.switchSession)
@@ -407,6 +410,8 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
     sessionId: string,
     options?: { revealProject?: boolean },
   ) => {
+    // Opening a session leaves any bot room that was drawn over the chat.
+    useAppStore.getState().setOpenRoomId?.(null)
     if (useMosaicStore.getState().focusOrReplaceFocused(folderPath, sessionId)) return
     const ps = useChatStore.getState().projectSessions[folderPath]
     const currentSid = ps?._activeSessionId
@@ -749,6 +754,9 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
           activeSessionId={currentActiveSid ?? null}
           openHome={(botId) => window.app.bots.openHome(botId)}
           onSwitchSession={handleSwitchSession}
+          rooms={rooms}
+          activeRoomId={openRoomId}
+          onOpenRoom={(roomId) => useAppStore.getState().setOpenRoomId(roomId)}
         />
       )}
       {showPinned && (

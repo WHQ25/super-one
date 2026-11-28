@@ -1,7 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
-import { BOT_APPLY_DESCRIPTION, BOT_DELETE_DESCRIPTION, BOT_LIST_DESCRIPTION, NOTIFY_USER_DESCRIPTION } from '@superone/shared/superone-tool-descriptions'
-import { BOT_APPLY_INPUT_SCHEMA, BOT_DELETE_INPUT_SCHEMA, BOT_LIST_INPUT_SCHEMA, NOTIFY_USER_INPUT_SCHEMA, NOTIFY_USER_MESSAGE_MAX } from '@superone/shared/environment/host-action-bot-descriptors'
+import { BOT_APPLY_DESCRIPTION, BOT_DELETE_DESCRIPTION, BOT_LIST_DESCRIPTION, NOTIFY_USER_DESCRIPTION, ROOM_SEND_DESCRIPTION } from '@superone/shared/superone-tool-descriptions'
+import { BOT_APPLY_INPUT_SCHEMA, BOT_DELETE_INPUT_SCHEMA, BOT_LIST_INPUT_SCHEMA, NOTIFY_USER_INPUT_SCHEMA, NOTIFY_USER_MESSAGE_MAX, ROOM_SEND_INPUT_SCHEMA } from '@superone/shared/environment/host-action-bot-descriptors'
 import { BOT_HARNESS_IDS } from '@superone/shared/bot'
 import type { BuiltInSuperoneToolDeps } from './superone-mcp-builtins'
 import { getBotService } from '../bots/bot-service'
@@ -32,6 +32,17 @@ export function registerBotSessionTools(server: McpServer, deps: BuiltInSuperone
       inputSchema: { message: z.string().min(1).max(NOTIFY_USER_MESSAGE_MAX).describe(field(NOTIFY_USER_INPUT_SCHEMA, 'message')) },
     },
     async (args) => (await import('./bot-notify-tools')).notifyUserHandler(args, deps),
+  )
+  server.registerTool(
+    'room_send',
+    {
+      description: ROOM_SEND_DESCRIPTION,
+      inputSchema: {
+        roomId: z.string().optional().describe(field(ROOM_SEND_INPUT_SCHEMA, 'roomId')),
+        message: z.string().min(1).max(8000).optional().describe(field(ROOM_SEND_INPUT_SCHEMA, 'message')),
+      },
+    },
+    async (args) => (await import('./bot-room-tools')).roomSendHandler(args, deps),
   )
 }
 

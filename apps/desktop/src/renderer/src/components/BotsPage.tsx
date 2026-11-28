@@ -19,6 +19,7 @@ import { BotAvatar } from './sidebar/BotRow'
 import { BotFilesPanel } from './bots/BotFilesPanel'
 import { BotRoutinesPanel } from './bots/BotRoutinesPanel'
 import { BotToolsPanel } from './bots/BotToolsPanel'
+import { BotRoomsPanel } from './rooms/BotRoomsPanel'
 
 const P = 'settings.bots'
 const message = (error: unknown) => error instanceof Error ? error.message : String(error)
@@ -27,6 +28,8 @@ export interface BotsPageProps {
   api?: BotManagementAPI
   /** Opens a bot's Home Thread in the main view. */
   onOpenHome?: (home: { projectPath: string; sessionId: string }) => void | Promise<void>
+  /** Opens a room over the main chat. */
+  onOpenRoom?: (roomId: string) => void
 }
 
 /** The bot's own checkouts under its home; it removes them itself. */
@@ -50,7 +53,7 @@ function DefinitionRow({ label, value }: { label: string; value: string }) {
 }
 
 /** Settings → Agent → Bots: every bot, its definition, and what the user does with it. New bots come from the main bot. */
-export function BotsPage({ api = window.app.bots, onOpenHome }: BotsPageProps) {
+export function BotsPage({ api = window.app.bots, onOpenHome, onOpenRoom }: BotsPageProps) {
   const { t } = useTranslation()
   const [bots, setBots] = useState<BotSummary[]>([])
   const [selected, setSelected] = useState('')
@@ -204,6 +207,11 @@ export function BotsPage({ api = window.app.bots, onOpenHome }: BotsPageProps) {
               <p className="text-xs leading-relaxed text-muted-foreground">{t(`${P}.changeHint`, { name: main?.name ?? 'SuperBot' })}</p>
             </div>
           </div>
+        )}
+        {!loading && !error && bots.length > 0 && (
+          <SettingsSection title={t(`${P}.rooms.title`)} description={t(`${P}.rooms.description`)}>
+            <BotRoomsPanel api={api} bots={bots} onOpenRoom={onOpenRoom} />
+          </SettingsSection>
         )}
       </SettingsPage>
       <Dialog open={!!editing} onOpenChange={(value) => { if (!value && !busy) setEditing(null) }}>

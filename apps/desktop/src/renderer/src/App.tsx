@@ -11,6 +11,7 @@ import { ActivityPanel } from '@/components/activity/ActivityPanel'
 import { ChatFloatDropOverlay } from '@/components/activity/ChatFloatDropOverlay'
 import { useActivityPanelOnScreen } from '@/hooks/useActivityPanelOnScreen'
 import { SideChatConfirmDialog } from '@/components/chat/SideChatConfirmDialog'
+import { RoomOverlay } from '@/components/rooms/RoomOverlay'
 import { IdentityMigrationDialog } from '@/components/IdentityMigrationDialog'
 import { openBrowserTab, beginMosaicRecording, replayMosaicOpenedPanels } from '@/components/activity/activity-panel-api'
 import { useMosaicStore } from '@/components/mosaic/mosaic-store'
@@ -748,6 +749,7 @@ function AppContent(): React.JSX.Element {
             : {}),
         }}>
         <ChatFloatDropOverlay />
+        <RoomOverlay />
         {/* Main header — drag region (hidden in mosaic; each tile carries its own) */}
         {compactMiniShell
           ? <div className="relative z-10"><MiniWindowHeader canRestore transparentBackground={liquidGlass} /></div>

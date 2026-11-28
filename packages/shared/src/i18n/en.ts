@@ -502,7 +502,20 @@ export type Messages = {
       paused: string
     }
   }
+  rooms: {
+    empty: string
+    replying: string
+    waitingForUser: string
+    formerMember: string
+    composerPlaceholder: string
+    send: string
+    stop: string
+    members: string
+    close: string
+    active: string
+  }
   sidebar: {
+    rooms: string
     bots: string
     newSession: string
     tabs: {
@@ -1008,6 +1021,20 @@ export type Messages = {
         disabled: string
         skill: string
         app: string
+      }
+      rooms: {
+        title: string
+        description: string
+        empty: string
+        create: string
+        createTitle: string
+        editTitle: string
+        open: string
+        hint: string
+        name: string
+        members: string
+        deleteTitle: string
+        deleteHint: string
       }
       learning: string
       reviewLabel: string
@@ -6296,7 +6323,20 @@ export const en: Messages = {
       paused: 'Paused',
     },
   },
+  rooms: {
+    empty: 'No messages yet. Say something; every member answers once, or @mention who should.',
+    replying: '{{name}} is replying…',
+    waitingForUser: 'The bots have had their turns. The room waits for you.',
+    formerMember: 'Former member',
+    composerPlaceholder: 'Message the room — @mention a bot to give it the floor',
+    send: 'Send',
+    stop: 'Stop',
+    members: 'Members',
+    close: 'Close Room',
+    active: 'A bot is replying',
+  },
   sidebar: {
+    rooms: 'Rooms',
     bots: 'Bots',
     newSession: 'New Session',
     tabs: {
@@ -6798,6 +6838,20 @@ export const en: Messages = {
         disabled: 'Off',
         skill: 'Skill',
         app: 'Mini-app',
+      },
+      rooms: {
+        title: 'Rooms',
+        description: 'Group chats between you and several bots. Each bot answers in a seat of its own, apart from its Home Thread.',
+        empty: 'No rooms yet.',
+        create: 'New Room',
+        createTitle: 'New Room',
+        editTitle: 'Edit Room',
+        open: 'Open',
+        hint: 'Pick up to {{max}} bots. A message that mentions nobody gives every bot one turn.',
+        name: 'Name',
+        members: 'Bots',
+        deleteTitle: 'Delete {{name}}?',
+        deleteHint: 'Its log and the bots\' seats in it are removed. The bots stay.',
       },
       learning: 'Self-Learning',
       reviewLabel: 'Review After Work',

@@ -1,0 +1,63 @@
+import type { Meta, StoryObj } from '@storybook/react-vite'
+import { expect, fn, userEvent, within } from 'storybook/test'
+import { RoomView } from './RoomView'
+import { botApiFixture } from '../bots/bot-api-fixture'
+import { ROOM_CONVERSATION, roomFixture, roomMessage } from './room-fixtures'
+
+const LONG = Array.from({ length: 12 }, (_, i) => `Step ${i + 1}: check the dashboard, compare the error rate against yesterday and note anything above two percent.`).join('\n')
+
+const meta = {
+  title: 'Bots/RoomView',
+  component: RoomView,
+  args: { onClose: fn() },
+  render: (args) => <div className="h-[560px] border border-border"><RoomView {...args} /></div>,
+} satisfies Meta<typeof RoomView>
+
+export default meta
+type Story = StoryObj<typeof meta>
+
+export const Empty: Story = { args: { roomId: 'room-release', api: botApiFixture([], { rooms: [roomFixture()] }) } }
+
+export const UserAndThreeBots: Story = {
+  args: { roomId: 'room-release', api: botApiFixture([], { rooms: [roomFixture()], roomMessages: { 'room-release': ROOM_CONVERSATION } }) },
+}
+
+export const BotReplying: Story = {
+  args: { roomId: 'room-release', api: botApiFixture([], { rooms: [roomFixture({ replyingBotId: 'bot-qa' })], roomMessages: { 'room-release': ROOM_CONVERSATION.slice(0, 1) } }) },
+}
+
+export const TurnCeilingReached: Story = {
+  args: { roomId: 'room-release', api: botApiFixture([], { rooms: [roomFixture({ waitingForUser: true })], roomMessages: { 'room-release': ROOM_CONVERSATION } }) },
+}
+
+export const MemberWaitingForApproval: Story = {
+  args: {
+    roomId: 'room-release',
+    api: botApiFixture([], {
+      rooms: [roomFixture({ replyingBotId: 'bot-ops' })],
+      roomMessages: { 'room-release': [...ROOM_CONVERSATION, roomMessage({ kind: 'user' }, '@ops run the migration on production.')] },
+    }),
+  },
+}
+
+export const LongMessages: Story = {
+  args: { roomId: 'room-release', api: botApiFixture([], { rooms: [roomFixture()], roomMessages: { 'room-release': [roomMessage({ kind: 'user' }, LONG), roomMessage({ kind: 'bot', botId: 'bot-ops' }, LONG)] } }) },
+}
+
+export const MentionAndSend: Story = {
+  args: { roomId: 'room-release', api: botApiFixture([], { rooms: [roomFixture()] }) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const input = canvas.getByRole('textbox')
+    await userEvent.type(input, '@do')
+    await userEvent.click(await canvas.findByRole('option', { name: /Docs Keeper/ }))
+    await userEvent.type(input, 'please update the notes')
+    await userEvent.click(canvas.getByRole('button', { name: 'Send' }))
+    await expect(await canvas.findByText('@docs-keeper please update the notes')).toBeVisible()
+  },
+}
+
+export const Narrow: Story = {
+  args: UserAndThreeBots.args,
+  render: (args) => <div className="h-[560px] w-80 border border-border"><RoomView {...args} /></div>,
+}

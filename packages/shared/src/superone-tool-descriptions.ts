@@ -330,6 +330,10 @@ export const NOTIFY_USER_DESCRIPTION =
   'Reach the user when you cannot continue without them: a decision only they can make, a login, something about to go wrong. ' +
   'Not for finished work or progress: the user sees your replies and an unread count. The host routes it to the channels the user chose, shows your name as the sender and links to your Home Thread; a few per half hour at most.'
 
+export const ROOM_SEND_DESCRIPTION =
+  'Post a message to a room (group chat) you belong to, from your Home Thread, a routine or another room — for example to report to the team. ' +
+  'Without roomId it lists your rooms. Mention a member with @name to hand them the floor; a message that mentions nobody starts no one\'s turn. In your own room seat you do not need this: your reply is posted.'
+
 export const TERMINAL_TABS_DESCRIPTION =
   'Only for commands that run until stopped (servers, watchers) or need keyboard input (REPLs, TUIs, ssh, wizards). ' +
   'Non-interactive commands that finish (build, test, install, git) use your shell tool, even if slow. ' +

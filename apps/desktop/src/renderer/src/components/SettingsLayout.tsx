@@ -123,7 +123,7 @@ export function SettingsLayout() {
         {activeSettingsTab === 'appearance' && <AppearancePage />}
         {activeSettingsTab === 'storage' && <StorageSettingsPage />}
         {activeSettingsTab === 'harnesses' && <HarnessesSettingsPage />}
-        {activeSettingsTab === 'bots' && <Suspense fallback={<div className="flex h-full items-center justify-center"><Loader2 className="size-5 animate-spin text-muted-foreground" /></div>}><BotsPage onOpenHome={(home) => import('@/lib/open-bot-home').then(({ openBotHomeThread }) => openBotHomeThread(home))} /></Suspense>}
+        {activeSettingsTab === 'bots' && <Suspense fallback={<div className="flex h-full items-center justify-center"><Loader2 className="size-5 animate-spin text-muted-foreground" /></div>}><BotsPage onOpenHome={(home) => import('@/lib/open-bot-home').then(({ openBotHomeThread }) => openBotHomeThread(home))} onOpenRoom={(roomId) => { useAppStore.getState().setOpenRoomId(roomId); navigateTo('main') }} /></Suspense>}
         {activeSettingsTab === 'browser' && <BrowserSettingsPage />}
         {activeSettingsTab === 'computer-use' && <ComputerUseSettingsPage />}
         {activeSettingsTab === 'terminal' && <TerminalSettingsPage />}

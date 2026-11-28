@@ -1,4 +1,5 @@
 import type { BotSpec, BotSummary } from './bot'
+import type { RoomMessage, RoomSummary } from './bot-rooms'
 
 /** Desktop UI only: these channels are not agent tools or node RPC. */
 export const BOT_CHANNELS = {
@@ -15,6 +16,16 @@ export const BOT_CHANNELS = {
   routines: 'bots:routines',
   checkouts: 'bots:checkouts',
   tools: 'bots:tools',
+  rooms: 'bots:rooms',
+  createRoom: 'bots:create-room',
+  updateRoom: 'bots:update-room',
+  deleteRoom: 'bots:delete-room',
+  roomMessages: 'bots:room-messages',
+  postRoomMessage: 'bots:post-room-message',
+  stopRoom: 'bots:stop-room',
+  markRoomRead: 'bots:mark-room-read',
+  /** main → renderer: a room's log or state changed (payload: roomId). */
+  roomsChanged: 'bots:rooms-changed',
   setRoutineEnabled: 'bots:set-routine-enabled',
   /** main → renderer: some bot's row changed; re-read the list. */
   changed: 'bots:changed',
@@ -89,4 +100,14 @@ export interface BotManagementAPI {
   tools(botId: string): Promise<BotToolsView>
   setRoutineEnabled(automationId: string, enabled: boolean): Promise<void>
   onChanged(listener: () => void): () => void
+  rooms(): Promise<RoomSummary[]>
+  createRoom(input: { name: string; botIds: string[] }): Promise<RoomSummary>
+  updateRoom(input: { id: string; name: string; botIds: string[] }): Promise<RoomSummary>
+  deleteRoom(roomId: string): Promise<void>
+  roomMessages(roomId: string): Promise<RoomMessage[]>
+  /** The user speaks; who answers is the floor's decision. */
+  postRoomMessage(roomId: string, text: string): Promise<RoomMessage>
+  stopRoom(roomId: string): Promise<void>
+  markRoomRead(roomId: string): Promise<void>
+  onRoomsChanged(listener: (roomId: string) => void): () => void
 }

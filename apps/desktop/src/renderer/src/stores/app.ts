@@ -252,6 +252,9 @@ interface AppState extends HarnessThemeState {
   /** Bots: the Bots sidebar group, Settings → Agent → Bots and the bot tools. */
   experimentalBotsEnabled: boolean
   setExperimentalBotsEnabled: (enabled: boolean) => Promise<void>
+  /** A bot room shown over the main chat area; null shows the chat. */
+  openRoomId: string | null
+  setOpenRoomId: (roomId: string | null) => void
   setExperimentalAgentsEnabled: (enabled: boolean) => Promise<void>
   /** Non-Grok ACP agent ids enabled from Settings → Harnesses. */
   enabledExperimentalAgents: string[]
@@ -1280,6 +1283,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   experimentalAgentsEnabled: false,
   defaultLaunchPreapprovalEnabled: false,
   experimentalBotsEnabled: false,
+  openRoomId: null,
+  setOpenRoomId: (roomId) => set({ openRoomId: roomId }),
   enabledExperimentalAgents: [],
   experimentalClaudeOpenAiChatEnabled: false,
   experimentalRemoteNodesEnabled: false,

@@ -1,5 +1,5 @@
 import type { HostActionSuperoneToolDescriptor } from './host-action-superone-descriptors'
-import { BOT_APPLY_DESCRIPTION, BOT_DELETE_DESCRIPTION, BOT_LIST_DESCRIPTION, NOTIFY_USER_DESCRIPTION } from '../superone-tool-descriptions'
+import { BOT_APPLY_DESCRIPTION, BOT_DELETE_DESCRIPTION, BOT_LIST_DESCRIPTION, NOTIFY_USER_DESCRIPTION, ROOM_SEND_DESCRIPTION } from '../superone-tool-descriptions'
 import { BOT_HARNESS_IDS } from '../bot'
 
 export const BOT_LIST_INPUT_SCHEMA = {
@@ -66,9 +66,19 @@ export const NOTIFY_USER_INPUT_SCHEMA = {
   additionalProperties: false,
 }
 
+export const ROOM_SEND_INPUT_SCHEMA = {
+  type: 'object',
+  properties: {
+    roomId: { type: 'string', description: 'A room you belong to. Omit to list your rooms.' },
+    message: { type: 'string', minLength: 1, maxLength: 8000, description: 'What to post. Mention members with @name to give them the floor.' },
+  },
+  additionalProperties: false,
+}
+
 /** Every bot's own sessions (home, run, room); not work sessions or reviews. */
 export const HOST_ACTION_BOT_NOTIFY_DESCRIPTORS: HostActionSuperoneToolDescriptor[] = [
   { name: 'notify_user', description: NOTIFY_USER_DESCRIPTION, inputSchema: NOTIFY_USER_INPUT_SCHEMA },
+  { name: 'room_send', description: ROOM_SEND_DESCRIPTION, inputSchema: ROOM_SEND_INPUT_SCHEMA },
 ]
 
 export const HOST_ACTION_BOT_DESCRIPTORS: HostActionSuperoneToolDescriptor[] = [

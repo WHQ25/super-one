@@ -3,6 +3,10 @@ import { BOT_CHANNELS } from '@superone/shared/bot-management'
 import { parseBotSpec } from '@superone/shared/bot'
 import type { BotFileRef } from '@superone/shared/bot-management'
 import { getBotService, type BotService } from './bot-service'
+import { getRoomFloor } from './bot-rooms'
+import { createRoomRow, listRoomMessages, markRoomRead, updateRoomRow } from '../db-bot-rooms'
+import { getBotRow } from '../db-bots'
+import { ROOM_MEMBERS_MAX, ROOM_NAME_MAX } from '@superone/shared/bot-rooms'
 import { botFilePath, botFilesView, readBotFile, writeBotFile } from './bot-files'
 
 function service(): BotService {
@@ -14,6 +18,7 @@ function service(): BotService {
 
 /** Registered through windowControlIpc: authenticated desktop UI only. */
 export function registerBotIpc(ipc: Pick<IpcMain, 'handle'>): void {
+  registerRoomIpc(ipc)
   ipc.handle(BOT_CHANNELS.list, () => {
     const bots = getBotService()
     return bots?.isEnabled() ? bots.list() : []
@@ -81,6 +86,51 @@ export function registerBotIpc(ipc: Pick<IpcMain, 'handle'>): void {
   })
 }
 
+function roomFloor() {
+  service()
+  const floor = getRoomFloor()
+  if (!floor) throw new Error('Rooms are not ready yet.')
+  return floor
+}
+
+function roomInput(input: { name?: unknown; botIds?: unknown }): { name: string; botIds: string[] } {
+  const name = typeof input?.name === 'string' ? input.name.trim() : ''
+  if (!name || name.length > ROOM_NAME_MAX) throw new Error(`A room needs a name of at most ${ROOM_NAME_MAX} characters.`)
+  const botIds = Array.isArray(input?.botIds) ? [...new Set(input.botIds.filter((id): id is string => typeof id === 'string'))] : []
+  if (botIds.length < 1 || botIds.length > ROOM_MEMBERS_MAX) throw new Error(`A room has 1 to ${ROOM_MEMBERS_MAX} bots.`)
+  for (const id of botIds) if (!getBotRow(id)) throw new Error(`Bot not found: ${id}`)
+  return { name, botIds }
+}
+
+function registerRoomIpc(ipc: Pick<IpcMain, 'handle'>): void {
+  ipc.handle(BOT_CHANNELS.rooms, () => (getBotService()?.isEnabled() ? getRoomFloor()?.summaries() ?? [] : []))
+  ipc.handle(BOT_CHANNELS.createRoom, (_event, input) => {
+    const floor = roomFloor()
+    const room = createRoomRow(roomInput(input))
+    floor.notify(room.id)
+    return floor.summary(room)
+  })
+  ipc.handle(BOT_CHANNELS.updateRoom, (_event, input: { id: string; name?: unknown; botIds?: unknown }) => {
+    const floor = roomFloor()
+    const room = updateRoomRow(input?.id, roomInput(input))
+    if (!room) throw new Error(`Room not found: ${input?.id}`)
+    floor.notify(room.id)
+    return floor.summary(room)
+  })
+  ipc.handle(BOT_CHANNELS.deleteRoom, async (_event, roomId: string) => {
+    const floor = roomFloor()
+    await floor.stop(roomId)
+    await floor.closeRoom(roomId)
+  })
+  ipc.handle(BOT_CHANNELS.roomMessages, (_event, roomId: string) => { roomFloor(); return listRoomMessages(roomId) })
+  ipc.handle(BOT_CHANNELS.postRoomMessage, (_event, roomId: string, text: string) => roomFloor().post(roomId, { kind: 'user' }, String(text ?? '')))
+  ipc.handle(BOT_CHANNELS.stopRoom, (_event, roomId: string) => roomFloor().stop(roomId))
+  ipc.handle(BOT_CHANNELS.markRoomRead, (_event, roomId: string) => {
+    const floor = roomFloor()
+    if (markRoomRead(roomId)) floor.notify(roomId)
+  })
+}
+
 export function unregisterBotIpc(ipc: Pick<IpcMain, 'removeHandler'>): void {
-  for (const [key, channel] of Object.entries(BOT_CHANNELS)) if (key !== 'changed') ipc.removeHandler(channel)
+  for (const [key, channel] of Object.entries(BOT_CHANNELS)) if (key !== 'changed' && key !== 'roomsChanged') ipc.removeHandler(channel)
 }

@@ -5,6 +5,8 @@ export interface BotRoutinesFixture {
   routines?: import('@superone/shared/bot-management').BotRoutineView[]
   checkouts?: string[]
   tools?: import('@superone/shared/bot-management').BotToolsView
+  rooms?: import('@superone/shared/bot-rooms').RoomSummary[]
+  roomMessages?: Record<string, import('@superone/shared/bot-rooms').RoomMessage[]>
 }
 
 export interface BotFilesFixture extends BotRoutinesFixture {
@@ -18,6 +20,9 @@ export interface BotFilesFixture extends BotRoutinesFixture {
 export function botApiFixture(initial: BotSummary[], files: BotFilesFixture = {}): BotManagementAPI {
   let bots = [...initial]
   let routines = [...(files.routines ?? [])]
+  let rooms = [...(files.rooms ?? [])]
+  const logs: Record<string, import('@superone/shared/bot-rooms').RoomMessage[]> = { ...files.roomMessages }
+  const roomListeners = new Set<(roomId: string) => void>()
   const texts = new Map<string, string>([['soul', files.soul ?? ''], ['user', files.user ?? '']])
   for (const [path, note] of Object.entries(files.notes ?? {})) texts.set(`note:${path}`, note.text)
   const listeners = new Set<() => void>()
@@ -61,5 +66,29 @@ export function botApiFixture(initial: BotSummary[], files: BotFilesFixture = {}
     tools: async () => files.tools ?? { support: 'any-cwd', servers: [], skills: [], apps: [] },
     setRoutineEnabled: async (id, enabled) => { routines = routines.map((routine) => routine.id === id ? { ...routine, enabled } : routine) },
     onChanged: (listener) => { listeners.add(listener); return () => { listeners.delete(listener) } },
+    rooms: async () => rooms,
+    createRoom: async ({ name, botIds }) => {
+      const room = { id: `room-${rooms.length + 1}`, name, members: bots.filter((bot) => botIds.includes(bot.id)).map((bot) => ({ botId: bot.id, name: bot.name, slug: bot.slug, ...(bot.avatar ? { avatar: bot.avatar } : {}) })), unread: 0, waitingForUser: false }
+      rooms = [...rooms, room]
+      roomListeners.forEach((listener) => listener(room.id))
+      return room
+    },
+    updateRoom: async ({ id, name, botIds }) => {
+      rooms = rooms.map((room) => room.id === id ? { ...room, name, members: bots.filter((bot) => botIds.includes(bot.id)).map((bot) => ({ botId: bot.id, name: bot.name, slug: bot.slug })) } : room)
+      roomListeners.forEach((listener) => listener(id))
+      return rooms.find((room) => room.id === id)!
+    },
+    deleteRoom: async (roomId) => { rooms = rooms.filter((room) => room.id !== roomId); roomListeners.forEach((listener) => listener(roomId)) },
+    roomMessages: async (roomId) => logs[roomId] ?? [],
+    postRoomMessage: async (roomId, text) => {
+      const log = logs[roomId] ?? []
+      const message = { id: `m${log.length + 1}`, roomId, seq: log.length + 1, sender: { kind: 'user' as const }, content: text, mentions: [], createdAt: new Date(0).toISOString() }
+      logs[roomId] = [...log, message]
+      roomListeners.forEach((listener) => listener(roomId))
+      return message
+    },
+    stopRoom: async () => {},
+    markRoomRead: async (roomId) => { rooms = rooms.map((room) => room.id === roomId ? { ...room, unread: 0 } : room) },
+    onRoomsChanged: (listener) => { roomListeners.add(listener); return () => { roomListeners.delete(listener) } },
   }
 }

@@ -1721,6 +1721,19 @@ const appAPI = {
     routines: (botId) => ipcRenderer.invoke(BOT_CHANNELS.routines, botId),
     checkouts: (botId) => ipcRenderer.invoke(BOT_CHANNELS.checkouts, botId),
     tools: (botId) => ipcRenderer.invoke(BOT_CHANNELS.tools, botId),
+    rooms: () => ipcRenderer.invoke(BOT_CHANNELS.rooms),
+    createRoom: (input) => ipcRenderer.invoke(BOT_CHANNELS.createRoom, input),
+    updateRoom: (input) => ipcRenderer.invoke(BOT_CHANNELS.updateRoom, input),
+    deleteRoom: (roomId) => ipcRenderer.invoke(BOT_CHANNELS.deleteRoom, roomId),
+    roomMessages: (roomId) => ipcRenderer.invoke(BOT_CHANNELS.roomMessages, roomId),
+    postRoomMessage: (roomId, text) => ipcRenderer.invoke(BOT_CHANNELS.postRoomMessage, roomId, text),
+    stopRoom: (roomId) => ipcRenderer.invoke(BOT_CHANNELS.stopRoom, roomId),
+    markRoomRead: (roomId) => ipcRenderer.invoke(BOT_CHANNELS.markRoomRead, roomId),
+    onRoomsChanged: (listener) => {
+      const handler = (_event: unknown, roomId: string) => listener(roomId)
+      ipcRenderer.on(BOT_CHANNELS.roomsChanged, handler)
+      return () => { ipcRenderer.removeListener(BOT_CHANNELS.roomsChanged, handler) }
+    },
     setRoutineEnabled: (automationId, enabled) => ipcRenderer.invoke(BOT_CHANNELS.setRoutineEnabled, automationId, enabled),
     onChanged: (listener) => {
       const handler = () => listener()

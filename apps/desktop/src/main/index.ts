@@ -119,6 +119,7 @@ import { buildBotLaunch } from './bots/bot-launch'
 import { BotReviewer } from './bots/bot-review'
 import { BotRoutineRunner } from './bots/bot-routines'
 import { BotToolsReloader } from './bots/bot-tools-reload'
+import { RoomFloor, setRoomFloor } from './bots/bot-rooms'
 import { copyBotMcpServers, setBotToolScopeResolver } from './bots/bot-tools-scope'
 import { setHostConfirmWaitsForever } from './session/host-confirm-registry'
 import { collaborationStore } from './session/collaboration-mailbox'
@@ -681,6 +682,7 @@ configureBotService({
 })
 botReviewer = new BotReviewer({ sessions: sessionManager, bots: getBotService()!, superoneHome })
 botToolsReloader = new BotToolsReloader({ bots: getBotService()!, sessions: sessionManager })
+setRoomFloor(new RoomFloor({ sessions: sessionManager, bots: getBotService()!, onChanged: (roomId) => safeSend(BOT_CHANNELS.roomsChanged, roomId) }))
 setBotToolScopeResolver((sessionId) => {
   const owner = getBotService()?.isEnabled() ? getBotService()!.sessionBot(sessionId) : null
   return owner && !owner.review && owner.bot.homePath && owner.bot.spec ? { home: owner.bot.homePath, harnessId: owner.bot.spec.runtime.harnessId } : null

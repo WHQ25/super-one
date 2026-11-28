@@ -107,7 +107,7 @@ function userTurns(messages: readonly ChatMessage[]): number {
 }
 
 /** Waits for the fork's turn to end: idle after it was busy, or an error. */
-export function turnEnded(sessions: ReviewSessions, sessionId: string, timeoutMs: number): { done: Promise<'idle' | 'error' | 'timeout'>; cancel: () => void } {
+export function turnEnded(sessions: Pick<SessionManager, 'onAny'>, sessionId: string, timeoutMs: number): { done: Promise<'idle' | 'error' | 'timeout'>; cancel: () => void } {
   let stop = () => {}
   let timer: ReturnType<typeof setTimeout> | undefined
   const done = new Promise<'idle' | 'error' | 'timeout'>((resolve) => {

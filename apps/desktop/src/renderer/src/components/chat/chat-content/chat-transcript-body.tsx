@@ -1,3 +1,4 @@
+import { BotNoticeRow } from '@superone/chat-view/presenters/BotNoticeRow'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { SlotChain, SlotHoc } from '@superone/ui-slots/react'
 import { PluginSlotErrorBoundary, type ChatMessageRowSlotProps } from '@/lib/ui-slots'
@@ -242,6 +243,14 @@ export function ChatTranscriptBody({
                       return (
                         <div key={msg.id} data-message-id={row.id} className="chat-message-wrapper">
                           <ModelFallbackRow meta={fallbackMeta} models={modelCatalog} />
+                        </div>
+                      )
+                    }
+                    const botNotice = msg.metadata?.botNotice
+                    if (botNotice) {
+                      return (
+                        <div key={msg.id} data-message-id={row.id} className="chat-message-wrapper">
+                          <BotNoticeRow meta={botNotice} />
                         </div>
                       )
                     }

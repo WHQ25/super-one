@@ -2985,6 +2985,15 @@ export type Messages = {
       uninitialized: string
       initOn: string
     }
+    botNotice: {
+      learned: string
+      changes: {
+        added: string
+        updated: string
+        deprecated: string
+        removed: string
+      }
+    }
     permission: {
       bot: {
         createTitle: string
@@ -8866,6 +8875,15 @@ export const en: Messages = {
       remoteRef: 'Remote',
       uninitialized: 'Git Not Initialized',
       initOn: 'Initialize Git on {{environment}}',
+    },
+    botNotice: {
+      learned: 'Saved what it learned:',
+      changes: {
+        added: 'new',
+        updated: 'updated',
+        deprecated: 'deprecated',
+        removed: 'removed',
+      },
     },
     permission: {
       bot: {

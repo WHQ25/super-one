@@ -911,6 +911,8 @@ export interface MessageMetadata {
    * `plugin_notice` log (see `buildPluginNoticeMessage`); never sent to the model.
    */
   pluginNotice?: PluginNoticeMeta
+  /** A row the host wrote into a bot's thread (what it learned, a run's result, …); never sent to the model. */
+  botNotice?: import('./bot').BotNoticeMeta
   /** A provider's plaintext notice, independent of the model's turn lifecycle. */
   systemNotice?: SystemNoticeMeta
   /**

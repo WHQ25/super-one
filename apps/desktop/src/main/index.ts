@@ -116,6 +116,8 @@ import { AgentService } from './agent/agent-service'
 import { SessionManagerImpl } from './session/session-manager'
 import { configureBotService, getBotService } from './bots/bot-service'
 import { buildBotLaunch } from './bots/bot-launch'
+import { BotReviewer } from './bots/bot-review'
+import { getBotRow } from './db-bots'
 import { botsRoot } from '@superone/runtime/fs/bot-home'
 import { buildBotMemoryIndex } from '@superone/runtime/fs/bot-memory'
 import { sep as pathSep } from 'node:path'
@@ -528,7 +530,7 @@ const sessionManager = new SessionManagerImpl({
     if (!bots || (!botId && !isUnderBotsRoot(projectPath))) return null
     const owner = bots.sessionBot(sessionId, projectPath)
     if (!owner || (botId && owner.bot.id !== botId)) return null
-    return buildBotLaunch({ bot: owner.bot, role: owner.role, superoneHome: superoneHome(), memoryIndex: buildBotMemoryIndex })
+    return buildBotLaunch({ bot: owner.bot, role: owner.role, review: owner.review, superoneHome: superoneHome(), memoryIndex: buildBotMemoryIndex })
   },
   onSessionStateChange: (snapshot) => {
     // Do not swallow errors: Session clears dirty ids only after a successful
@@ -645,13 +647,19 @@ const sessionManager = new SessionManagerImpl({
     mainPluginHost.services.get(ReviewServiceToken)?.cleanupSession(sessionId)
   },
 })
+let botReviewer: BotReviewer | null = null
 configureBotService({
   superoneHome,
+  beforeRotate: (botId, homeSessionId) => {
+    const bot = getBotRow(botId)
+    if (bot) void botReviewer?.review(bot, homeSessionId, 'rotation')
+  },
   isEnabled: () => readAppSettings().experimentalBotsEnabled === true,
   defaultHarness: () => readAppSettings().suggestionHarness?.provider ?? 'claude',
   getSession: (sessionId) => sessionManager.getSession(sessionId),
   disposeSession: (sessionId) => sessionManager.disposeSession(sessionId),
 })
+botReviewer = new BotReviewer({ sessions: sessionManager, bots: getBotService()!, superoneHome })
 const mainPluginHost = getMainPluginHost()
 mainPluginHost.mount(createReviewMainPlugin({ sessionManager }))
 let nodeOwnsSchedules: (connectionId: string) => boolean = () => false
@@ -790,10 +798,11 @@ sessionEvents.subscribe({
   name: 'bots',
   sources: ['session'],
   replay: false,
-  deliver: ({ event }) => {
+  deliver: ({ event, sessionId }) => {
     if (event.type !== 'status_change' && event.type !== 'permission_request' && event.type !== 'interaction_resolved') return
     if (!isUnderBotsRoot((event as { projectPath?: string }).projectPath)) return
     notifyBotList()
+    if (sessionId) botReviewer?.observe(sessionId, event)
   },
 })
 sessionEvents.subscribe({

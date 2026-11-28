@@ -25,6 +25,8 @@ function readText(path: string): string | null {
 export interface BotLaunchInput {
   bot: BotRow
   role: BotRole
+  /** A self-learning review fork: same prompt as its thread (so the cache holds), nobody answers prompts. */
+  review?: boolean
   superoneHome: string
   /** The host-built memory index (phase 3); omitted when there is none. */
   memoryIndex?: (homePath: string) => string | null
@@ -70,6 +72,7 @@ export function buildBotLaunch(input: BotLaunchInput): BotLaunch | null {
     // OpenCode and dsh have no such option; the bot uses absolute paths there.
     ...(harness?.supportsAdditionalDirs ? { additionalDirectories: [home, botSharedDir(input.superoneHome)] } : {}),
     ...(permissionMode ? { permissionMode } : {}),
+    ...(input.review ? { unattended: true } : {}),
     ...(bot.spec.runtime.sandboxMode ? { sandboxMode: bot.spec.runtime.sandboxMode } : {}),
   }
 }

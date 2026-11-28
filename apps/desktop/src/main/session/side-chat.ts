@@ -124,11 +124,20 @@ function resolveSource(mgr: SideChatSessions, parentSessionId: string) {
  * The returned session already exists in `SessionManager`, so the renderer's
  * normal send path finds it by id — no database row is ever created for it.
  */
+export interface EphemeralForkOptions {
+  /** The fork's session id; a host that must recognize the fork at create time picks it. */
+  sessionId?: string
+  /** First-turn instructions; default the side chat's. Empty sends the first message as is. */
+  instructions?: string
+}
+
 export async function startSideChat(
   mgr: SideChatSessions,
   input: SideChatStartRequest,
   assertControl: () => void = () => {},
+  options: EphemeralForkOptions = {},
 ): Promise<SideChatStartResult> {
+  const instructions = options.instructions ?? SIDE_CHAT_INSTRUCTIONS
   assertControl()
   const source = resolveSource(mgr, input.parentSessionId)
   if (!source) return { ok: false, error: 'Parent session not found' }
@@ -148,7 +157,7 @@ export async function startSideChat(
   // now, so an empty ForkContext (full copy) is the point, not a missing feature.
   const ctx: ForkContext = { messages: [] }
   let forkedProviderSessionId: string | null = null
-  let firstTurnPreamble = SIDE_CHAT_INSTRUCTIONS
+  let firstTurnPreamble = instructions
   if (harness.forkTranscript && source.providerSessionId) {
     try {
       forkedProviderSessionId = await harness.forkTranscript(
@@ -172,10 +181,10 @@ export async function startSideChat(
       sourceSessionId: input.parentSessionId,
       sourceTitle: source.title,
       mode: 'side-chat',
-    })}\n\n${SIDE_CHAT_INSTRUCTIONS}`
+    })}${instructions ? `\n\n${instructions}` : ''}`
   }
 
-  const sessionId = randomUUID()
+  const sessionId = options.sessionId ?? randomUUID()
   let session: Session
   try {
     assertControl()

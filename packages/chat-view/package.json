@@ -44,6 +44,7 @@
     "./presenters/AskUserQuestionResult": "./src/presenters/AskUserQuestionResult.tsx",
     "./presenters/AgentProfileToolBlock": "./src/presenters/AgentProfileToolBlock.tsx",
     "./presenters/BotToolBlock": "./src/presenters/BotToolBlock.tsx",
+    "./presenters/BotNoticeRow": "./src/presenters/BotNoticeRow.tsx",
     "./presenters/AutomationToolBlock": "./src/presenters/AutomationToolBlock.tsx",
     "./presenters/BashTerminalPresenter": "./src/presenters/BashTerminalPresenter.tsx",
     "./presenters/bash-tool-display": "./src/presenters/bash-tool-display.ts",

@@ -1,3 +1,4 @@
+import { BotNoticeRow } from './presenters/BotNoticeRow'
 import type { PendingTurnPhase, TurnRetryInfo } from './presenters/turn-footer-model'
 import { memo, useMemo } from 'react'
 import { isCodexAsyncAnswer, isDismissedCodexAsyncAnswer } from '@superone/shared/codex-async-question'
@@ -165,7 +166,10 @@ export const PortableMessage = memo(function PortableMessage({
   const fallback = message.metadata?.modelFallback
   const pluginNotice = message.metadata?.pluginNotice
   const systemNotice = message.metadata?.systemNotice
-  const body = systemNotice
+  const botNotice = message.metadata?.botNotice
+  const body = botNotice
+    ? <BotNoticeRow meta={botNotice} />
+    : systemNotice
     ? <SystemNoticeRow meta={systemNotice} text={message.content[0]?.type === 'text' ? message.content[0].text : ''} />
     : fallback
     ? (

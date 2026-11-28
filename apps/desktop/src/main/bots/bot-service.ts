@@ -62,6 +62,8 @@ interface LiveSession {
 }
 
 export interface BotServiceDeps {
+  /** Before `/new` rotates a Home Thread: the self-learning review of the old one. */
+  beforeRotate?: (botId: string, homeSessionId: string) => void
   superoneHome: () => string
   isEnabled: () => boolean
   /** The harness a new main bot runs on. */
@@ -77,7 +79,15 @@ export interface BotHomeThread {
 }
 
 export class BotService {
+  /** Ephemeral review forks: the bot's prompt, no bot-only tools, nobody to answer a prompt. */
+  private readonly reviewSessions = new Set<string>()
+
   constructor(private readonly deps: BotServiceDeps) {}
+
+  markReviewSession(sessionId: string, review: boolean): void {
+    if (review) this.reviewSessions.add(sessionId)
+    else this.reviewSessions.delete(sessionId)
+  }
 
   isEnabled(): boolean {
     return this.deps.isEnabled()
@@ -225,6 +235,10 @@ export class BotService {
   /** `/new`: a fresh Home Thread. The old one stays in the bot's history. */
   rotateHome(botId: string): BotHomeThread {
     const row = this.requireBot(botId)
+    const previous = newestBotSessionId(botId, 'home')
+    if (previous) {
+      try { this.deps.beforeRotate?.(botId, previous) } catch (err) { log.warn('[bots] review before rotation failed: %s', String(err)) }
+    }
     const sessionId = this.createBotSession(row, 'home')
     notifyBotList()
     return { botId, sessionId, projectPath: row.homePath! }
@@ -245,7 +259,13 @@ export class BotService {
    * The bot a session belongs to. A session the renderer started in a bot's
    * home (its "New session") has no row yet; it is that bot's next Home Thread.
    */
-  sessionBot(sessionId: string, projectPath?: string): { bot: BotRow; role: BotRole } | null {
+  sessionBot(sessionId: string, projectPath?: string): { bot: BotRow; role: BotRole; review?: true } | null {
+    if (this.reviewSessions.has(sessionId)) {
+      const path = projectPath ?? this.deps.getSession(sessionId)?.projectPath
+      const botId = path ? botIdForProjectPath(path) : null
+      const bot = botId ? getBotRow(botId) : null
+      return bot ? { bot, role: 'home', review: true } : null
+    }
     const ref = botForSession(sessionId)
     if (ref) {
       const bot = getBotRow(ref.botId)

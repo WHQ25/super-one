@@ -453,3 +453,48 @@ export function botSystemPrompt(input: BotPromptInput): string {
     '</superone-bot>',
   ].join('\n')
 }
+
+// ─── Host rows in the Home Thread ───
+
+export type BotNoteChange = 'added' | 'updated' | 'deprecated' | 'removed'
+
+/**
+ * A `providerId: 'system'` row the host appends to a bot's thread. Visible to
+ * the user, never part of the model's context.
+ */
+export type BotNoticeMeta =
+  | { kind: 'learned'; botId: string; notes: Array<{ path: string; change: BotNoteChange }> }
+
+// ─── Self-learning review ───
+
+/**
+ * The fixed prompt of a self-learning review (proposal §3). Sent as the one
+ * turn of an ephemeral fork of the thread, so the fork has the full context
+ * and nothing it says reaches the thread.
+ */
+export function botReviewPrompt(input: { memoryPath: string; userPath: string; reason: 'turns' | 'rotation' | 'run' }): string {
+  const when = input.reason === 'rotation'
+    ? 'The user is about to start a new Home Thread; this conversation will no longer be in your context.'
+    : input.reason === 'run'
+      ? 'A background run just ended.'
+      : 'Several turns have passed since your last review.'
+  return [
+    '<superone-bot-review>',
+    `Review this conversation and save what will help you next time. ${when}`,
+    '',
+    `Write only with your file tools, only under ${input.memoryPath}/ and in ${input.userPath}. Do nothing else: no other files, commands, tools or messages to anyone.`,
+    '',
+    'Rules:',
+    '- Save only what the work actually showed. Do not guess, generalize from one case, or restate what is obvious.',
+    '- Update an existing note before adding one; read the memory index and the note first.',
+    '- A procedure that worked, and every correction the user made, becomes or updates a playbook (type: Playbook) with the steps and the pitfalls.',
+    `- A stable preference of the user's becomes a short directive in ${input.userPath} ("Always…", "Never…", "Prefer…"), replacing the line it changes.`,
+    '- Never save a secret, a token, a password, an unresolved failure, or a claim that a tool does not work.',
+    '- An outdated note gets `status: deprecated` in its frontmatter; never delete a note.',
+    '- Keep each note\'s description one accurate line.',
+    '- If nothing is worth saving, change nothing.',
+    '',
+    'When you are done, reply with one line naming the files you changed, or "nothing".',
+    '</superone-bot-review>',
+  ].join('\n')
+}

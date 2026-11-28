@@ -108,6 +108,8 @@ export interface BotLaunch {
   additionalDirectories?: string[]
   /** The bot's mode: a bot session starts in it whatever the global default is. */
   permissionMode?: PermissionMode
+  /** Only a review fork: nobody is there to answer, so a prompt is denied at once. Otherwise bot sessions wait. */
+  unattended?: boolean
   sandboxMode?: SandboxMode
 }
 
@@ -352,7 +354,7 @@ export class SessionManagerImpl implements SessionManagerContract {
       acpAgentId: opts.acpAgentId ?? null,
       systemPromptAppend: composeSystemPromptAppend(bot?.systemPromptAppend, providerSystemPromptAppend(provider.config, opts.systemPromptAppend)),
       // A bot's prompt waits for the user, however long (docs/features/bots.md).
-      unattended: bot ? false : opts.unattended,
+      unattended: bot ? bot.unattended === true : opts.unattended,
       firstTurnPreamble: opts.firstTurnPreamble,
       pendingForkPreamble,
       onForkPreambleConsumed: !opts.ephemeral ? this.persistence.onForkPreambleConsumed : undefined,

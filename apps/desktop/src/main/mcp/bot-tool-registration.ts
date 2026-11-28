@@ -11,7 +11,7 @@ export function isMainBotHomeSession(sessionId: string): boolean {
   const service = getBotService()
   if (!service?.isEnabled()) return false
   const owner = service.sessionBot(sessionId)
-  return owner?.bot.isMain === true && owner.role === 'home'
+  return owner?.bot.isMain === true && owner.role === 'home' && !owner.review
 }
 
 function field(schema: { properties: Record<string, { description?: string }> }, name: string): string {

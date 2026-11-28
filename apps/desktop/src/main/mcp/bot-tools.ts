@@ -45,7 +45,7 @@ type ToolResult = ReturnType<typeof toolResult>
 export function mainBotCaller(sessionId: string, service: BotService | null = getBotService()): { service: BotService } | { error: string } {
   if (!service?.isEnabled()) return { error: BOTS_DISABLED_MESSAGE }
   const owner = service.sessionBot(sessionId)
-  if (!owner?.bot.isMain || owner.role !== 'home') return { error: 'Only the main bot\'s Home Thread can manage bots.' }
+  if (!owner?.bot.isMain || owner.role !== 'home' || owner.review) return { error: 'Only the main bot\'s Home Thread can manage bots.' }
   return { service }
 }
 

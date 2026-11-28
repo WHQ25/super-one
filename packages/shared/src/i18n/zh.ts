@@ -3070,6 +3070,15 @@ export const zh: Messages = {
       uninitialized: '未初始化 Git',
       initOn: '在 {{environment}} 上初始化 Git',
     },
+    botNotice: {
+      learned: '记下了学到的内容：',
+      changes: {
+        added: '新增',
+        updated: '更新',
+        deprecated: '已弃用',
+        removed: '已删除',
+      },
+    },
     permission: {
       bot: {
         createTitle: '创建 Bot',

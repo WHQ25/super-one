@@ -31,6 +31,8 @@ export function findLastAssistantMessageId(
       // A plugin's notice can land below a reply that is still streaming.
       && !message.metadata?.pluginNotice
       && !message.metadata?.systemNotice
+      // A bot's host rows (learned, results) land between turns, never as one.
+      && !message.metadata?.botNotice
       // A spoken reply is complete the moment it is transcribed. Letting one at the
       // tail claim this would take the spinner off the Codex turn actually running.
       && !isRealtimeVoiceMessage(message),

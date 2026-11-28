@@ -919,7 +919,7 @@ export function createProductionTurnRunner(opts: NodeProductionRunnerOptions): T
   ])
   runner.steer = acpOpenCode.steer
   runner.interruptSession = async sessionId => {
-    await Promise.all([codex.interruptSession?.(sessionId), acpOpenCode.interruptSession?.(sessionId)])
+    await Promise.all([claude.interruptSession?.(sessionId), codex.interruptSession?.(sessionId), acpOpenCode.interruptSession?.(sessionId)])
   }
   runner.disposeSession = async (sessionId) => {
     await Promise.all([

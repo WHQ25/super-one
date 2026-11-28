@@ -732,6 +732,12 @@ export function createNodeClaudeTurnRunner(opts: NodeClaudeRunnerOptions): TurnR
     })
   }
 
+  // Only reached with no user turn in flight: stops a turn Claude started on its own.
+  runner.interruptSession = async (sessionId: string) => {
+    const entry = lives.get(sessionId)
+    if (entry && !await entry.live.interruptAmbient()) await disposeEntry(sessionId)
+  }
+
   runner.disposeSession = async (sessionId: string) => {
     await disposeEntry(sessionId)
   }

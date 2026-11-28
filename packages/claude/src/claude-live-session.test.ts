@@ -609,6 +609,63 @@ describe('ClaudeLiveSession', () => {
     await live.dispose()
   })
 
+  /** A woken turn that waits for `interrupt()`; `settle: false` models a CLI that acks but never closes the turn. */
+  function ambientInterruptQuery(settle: boolean): { queryFn: ClaudeQueryFn; interrupt: ReturnType<typeof vi.fn> } {
+    let interrupted!: () => void
+    const gate = new Promise<void>((resolve) => { interrupted = resolve })
+    const interrupt = vi.fn(async () => { interrupted(); return {} })
+    const queryFn: ClaudeQueryFn = ({ prompt }) => Object.assign((async function* () {
+      for await (const _user of prompt as AsyncIterable<SDKUserMessage>) {
+        yield* successTurn('s', 'started') as SDKMessage[]
+        yield { type: 'stream_event', session_id: 's', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: 'woke up' } } } as SDKMessage
+        await gate
+        if (settle) yield { type: 'result', subtype: 'error_during_execution', is_error: true, session_id: 's' } as unknown as SDKMessage
+        else await new Promise(() => {})
+      }
+    })(), { mcpServerStatus: async () => [], interrupt }) as unknown as ReturnType<ClaudeQueryFn>
+    return { queryFn, interrupt }
+  }
+
+  it('interrupts a self-woken turn and closes its bubble as interrupted', async () => {
+    const { queryFn, interrupt } = ambientInterruptQuery(true)
+    const ambientEvents: AgentEvent[] = []
+    const live = ClaudeLiveSession.open({ cwd: tmpdir(), queryFn, onAmbientEvent: (event) => ambientEvents.push(event) })
+    await live.sendTurn({ content: 'start' })
+    await vi.waitFor(() => expect(live.isBusy).toBe(true))
+
+    await expect(live.interruptAmbient()).resolves.toBe(true)
+    expect(interrupt).toHaveBeenCalledTimes(1)
+    expect(live.isBusy).toBe(false)
+    const start = ambientEvents.find((event) => event.type === 'message_start')
+    const terminal = ambientEvents.filter((event) => ['message_interrupted', 'message_complete', 'message_error'].includes(event.type))
+    expect(terminal).toEqual([expect.objectContaining({ type: 'message_interrupted', messageId: start?.type === 'message_start' ? start.message.id : '' })])
+    await live.dispose()
+  })
+
+  it('closes a self-woken turn locally when the CLI never settles the interrupt', async () => {
+    const { queryFn } = ambientInterruptQuery(false)
+    const ambientEvents: AgentEvent[] = []
+    const live = ClaudeLiveSession.open({ cwd: tmpdir(), queryFn, onAmbientEvent: (event) => ambientEvents.push(event) })
+    await live.sendTurn({ content: 'start' })
+    await vi.waitFor(() => expect(live.isBusy).toBe(true))
+
+    await expect(live.interruptAmbient(20)).resolves.toBe(false)
+    expect(live.isBusy).toBe(false)
+    await live.dispose()
+    expect(ambientEvents.filter((event) => event.type === 'message_interrupted')).toHaveLength(1)
+  })
+
+  it('ends an in-flight self-woken turn when the process is disposed', async () => {
+    const { queryFn } = ambientInterruptQuery(false)
+    const ambientEvents: AgentEvent[] = []
+    const live = ClaudeLiveSession.open({ cwd: tmpdir(), queryFn, onAmbientEvent: (event) => ambientEvents.push(event) })
+    await live.sendTurn({ content: 'start' })
+    await vi.waitFor(() => expect(live.isBusy).toBe(true))
+
+    await live.dispose()
+    expect(ambientEvents.filter((event) => event.type === 'message_interrupted')).toHaveLength(1)
+  })
+
   it('answers MCP elicitations through the active turn and declines them between turns', async () => {
     let options: Options | undefined
     const answers: unknown[] = []

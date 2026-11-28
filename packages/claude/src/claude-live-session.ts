@@ -155,7 +155,15 @@ interface ActiveTurn {
 interface AmbientTurn {
   messageId: string
   mapper: ReturnType<typeof createClaudeAgentEventMapper>
+  /** Set by `interruptAmbient`, so the result maps to `message_interrupted`. */
+  interrupted?: boolean
+  /** Resolves when the turn leaves, by result, failure, or teardown. */
+  ended: Promise<void>
+  end: () => void
 }
+
+/** Interrupt ack plus the CLI's closing result; past it the process is presumed wedged. */
+const AMBIENT_INTERRUPT_TIMEOUT_MS = 10_000
 
 /**
  * Build SDK options shared with runClaudeSdkTurn (permissionMode, effort, skills, …).
@@ -597,6 +605,40 @@ export class ClaudeLiveSession {
     await this.query?.setPermissionMode(mode as NonNullable<Options['permissionMode']>)
   }
 
+  /**
+   * Stop a turn Claude started on its own (user turns stop through their
+   * signal). Resolves false when the CLI did not settle it in time: the turn
+   * is then closed locally and the caller must replace the process.
+   */
+  async interruptAmbient(timeoutMs = AMBIENT_INTERRUPT_TIMEOUT_MS): Promise<boolean> {
+    const ambient = this.ambient
+    if (this.closed || this.active || !ambient) return true
+    ambient.interrupted = true
+    const query = this.query
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const stopped = await Promise.race([
+      query
+        ? query.interrupt().then(() => ambient.ended).then(() => true, () => false)
+        : Promise.resolve(false),
+      new Promise<false>((resolve) => { timer = setTimeout(() => resolve(false), timeoutMs) }),
+    ]).finally(() => clearTimeout(timer))
+    if (!stopped) this.interruptAmbientLocally(ambient)
+    return stopped
+  }
+
+  /** Give a still-open ambient bubble its terminal event without waiting for the CLI. */
+  private interruptAmbientLocally(ambient: AmbientTurn): void {
+    if (this.ambient !== ambient) return
+    this.endAmbient()
+    this.opts.onAmbientEvent?.({ type: 'message_interrupted', messageId: ambient.messageId })
+  }
+
+  private endAmbient(): void {
+    const ambient = this.ambient
+    this.ambient = null
+    ambient?.end()
+  }
+
   dispose(): Promise<void> {
     if (this.disposal) return this.disposal
     this.disposal = this.disposeQuery()
@@ -615,7 +657,7 @@ export class ClaudeLiveSession {
       this.active.reject(new Error('Claude live session disposed'))
       this.active = null
     }
-    this.ambient = null
+    if (this.ambient) this.interruptAmbientLocally(this.ambient)
     this.backgroundTaskIds.clear()
     this.sessionSchedules.clear(true)
     try {
@@ -738,16 +780,21 @@ export class ClaudeLiveSession {
         message: { id: messageId, role: 'assistant', status: 'streaming', content: [], createdAt: new Date().toISOString(), providerId: 'claude' },
       })
       this.opts.onAmbientEvent?.({ type: 'status_change', status: 'streaming' })
-      this.ambient = {
+      let end!: () => void
+      const ended = new Promise<void>((resolve) => { end = resolve })
+      const ambient: AmbientTurn = {
         messageId,
-        mapper: createClaudeAgentEventMapper({ messageId, emit: (event) => this.opts.onAmbientEvent?.(event), toolApps: this.opts.toolApps, reportedPluginErrors: this.reportedPluginErrors, terminalSlashCommands: this.terminalNames, onSystem: this.opts.onSystem }),
+        ended,
+        end,
+        mapper: createClaudeAgentEventMapper({ messageId, emit: (event) => this.opts.onAmbientEvent?.(event), isInterrupted: () => ambient.interrupted === true, toolApps: this.opts.toolApps, reportedPluginErrors: this.reportedPluginErrors, terminalSlashCommands: this.terminalNames, onSystem: this.opts.onSystem }),
       }
+      this.ambient = ambient
     }
     if (!this.ambient) return
     const applied = this.ambient.mapper.apply(msg)
     if (applied.sessionId) this.sdkSessionId = applied.sessionId
     if (applied.isResult) {
-      this.ambient = null
+      this.endAmbient()
       this.flushPending()
     }
   }
@@ -755,7 +802,7 @@ export class ClaudeLiveSession {
   private failAmbient(error: string): void {
     const ambient = this.ambient
     if (!ambient) return
-    this.ambient = null
+    this.endAmbient()
     this.opts.onAmbientEvent?.({ type: 'message_error', messageId: ambient.messageId, error })
   }
 

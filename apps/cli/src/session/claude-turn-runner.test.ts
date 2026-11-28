@@ -1045,6 +1045,30 @@ describe('createNodeClaudeTurnRunner', () => {
 })
 
 describe('createProductionTurnRunner multi-dispatch', () => {
+  it('routes interruptSession to Claude and replaces a process that never settles a self-woken turn', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'prod-claude-interrupt-'))
+    const bin = join(dir, 'claude')
+    writeFileSync(bin, '#!/bin/sh\n')
+    chmodSync(bin, 0o755)
+    // A bare stream has no control channel, so the interrupt cannot be acked.
+    const claudeQueryFn: ClaudeQueryFn = ({ prompt }) => (async function* () {
+      for await (const _user of prompt as AsyncIterable<SDKUserMessage>) {
+        yield* success('s', 'started') as SDKMessage[]
+        yield { type: 'stream_event', session_id: 's', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: 'woke up' } } } as SDKMessage
+        await new Promise(() => {})
+      }
+    })() as ReturnType<ClaudeQueryFn>
+    const runner = createProductionTurnRunner({ resolveProjectPath: () => dir, claudeBinaryPath: bin, claudeQueryFn, allowSimulatedFallback: false })
+    const ambientEvents: AgentEvent[] = []
+    await runner({ session: session(), text: 'Start work', onDelta: () => {}, onAmbientEvent: (event) => ambientEvents.push(event), signal: new AbortController().signal })
+    await vi.waitFor(() => expect(runner.listActiveRuntimes?.()[0]?.busy).toBe(true))
+
+    await runner.interruptSession?.('s1')
+    expect(ambientEvents.filter((event) => event.type === 'message_interrupted')).toHaveLength(1)
+    expect(runner.listActiveRuntimes?.()).toEqual([])
+    rmSync(dir, { recursive: true, force: true })
+  })
+
   it('routes claude harness to Claude Agent SDK runner', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'prod-claude-'))
     const bin = join(dir, 'claude')

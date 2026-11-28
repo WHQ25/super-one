@@ -34,10 +34,15 @@ the steps below:
   turn (hidden prompt); a quiet heartbeat's reply is folded by a row appended
   after the turn rather than by a new message source.
 - Phase 6: the per-bot allowance is five messages per 30 minutes.
-- Phase 8: every harness rebuilds its runtime on a tool change;
-  `botToolServers` records what the host does today (Claude `any-cwd`, dsh
-  `none`, the rest `home-only`). S4 (below) shows every harness but dsh can do
-  better, so both are follow-up code, not a harness limit.
+- Phase 8: after S4, the host adds the bot's servers wherever it builds a
+  harness's server list, so every harness but dsh is `any-cwd`. A change to the
+  bot's servers alone is reloaded live on Grok, OpenCode and Cursor
+  (`mcpServersHotReload`); Claude, Codex and Antigravity, and any skill or app
+  change, still rebuild the runtime. Claude's `setMcpServers` would also
+  replace the in-process `superone` server and cannot remove servers passed at
+  launch, so it stays a rebuild; Codex skills from `BOT_HOME` in a checkout are
+  not wired (`skills/extraRoots/set`).
+- Phase 9: `ROOM_TURN_CEILING` is six bot turns between two user messages.
 
 S4 result (2026-11-28; Claude SDK 0.3.330, Codex 0.171.0 measured over
 `app-server` `config/read` and `skills/list` from a git checkout inside a home,
@@ -57,11 +62,6 @@ host can hand over the bot's:
 | Cursor | `mcpServers` on `Agent.create` | not measured | `SendOptions.mcpServers` on each send |
 | dsh | none | none | none |
 
-Follow-up: add the bot's servers where each backend builds its list
-(`buildThreadConfig`, `buildAcpSessionMcpServers`, OpenCode `syncMcpServers`,
-Cursor `buildMcpServers`), set those harnesses to `any-cwd`, and in
-`bot-tools-reload.ts` use the live call where one exists instead of a rebuild.
-- Phase 9: `ROOM_TURN_CEILING` is six bot turns between two user messages.
 
 Phase 12 (moving a bot) is built too: export and import on the Bots page, the
 import dialog being the confirm card. Of phase 10, the phone's Bots group is

@@ -1,6 +1,7 @@
 import type { McpServerConfig as CursorMcpServerConfig } from '@cursor/sdk'
 import { toCursorMcpConfig } from '@superone/cursor'
 import { listMcpConfigs } from '../mcp-config-service'
+import { withBotMcpServers } from '../bots/bot-tools-scope'
 import { getSuperoneMcpHttpConfig } from '../mcp/superone-mcp-stdio-state'
 import { getCompatSession } from '../mcp-apps/compat-registry'
 
@@ -19,7 +20,7 @@ export function buildCursorMcpServers(
 ): Record<string, CursorMcpServerConfig> {
   const servers: Record<string, CursorMcpServerConfig> = {}
 
-  for (const config of listMcpConfigs(cwd)) {
+  for (const config of withBotMcpServers(listMcpConfigs(cwd), superoneSessionId)) {
     if (config.disabled) continue
     if (config.name === SUPERONE_MCP_NAME || getCompatSession(superoneSessionId)?.omittedServers.has(config.name)) continue
     const mapped = toCursorMcpConfig(config)

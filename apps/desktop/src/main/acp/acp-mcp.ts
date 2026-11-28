@@ -1,6 +1,7 @@
 import type { McpServer } from '@agentclientprotocol/sdk'
 import type { McpServerConfig } from '@superone/shared/agent-types'
 import { listMcpConfigs } from '../mcp-config-service'
+import { withBotMcpServers } from '../bots/bot-tools-scope'
 import {
   getSuperoneMcpHttpConfig,
   getSuperoneMcpStdioConfig,
@@ -141,8 +142,9 @@ export function buildAcpSessionMcpServers(opts: {
 
   const list = opts.listConfigs ?? listMcpConfigs
   const includeProject = opts.includeProjectScope !== false
-  for (const cfg of list(opts.cwd)) {
-    if (!includeProject && cfg.scope === 'project') continue
+  // A bot's own servers ride its sessions in any cwd; the project gate is for the cwd's config.
+  const disk = list(opts.cwd).filter((cfg) => includeProject || cfg.scope !== 'project')
+  for (const cfg of withBotMcpServers(disk, opts.superoneSessionId)) {
     if (reserved.has(cfg.name)) continue
     const mapped = toAcpMcpServer(cfg, caps)
     if (!mapped) continue

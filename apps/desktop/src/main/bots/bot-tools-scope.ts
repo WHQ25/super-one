@@ -3,8 +3,9 @@
  * its harness's project config in `BOT_HOME`, skills in
  * `BOT_HOME/.agents/skills` (linked as `.claude/skills`), mini-apps in
  * `BOT_HOME/.superone/apps`. Sessions whose cwd is `BOT_HOME` read them the
- * way any project's are read; a harness that takes servers at launch also gets
- * them in a work session whose cwd is a checkout.
+ * way any project's are read; where the host builds the harness's server list
+ * (`botToolServers: 'any-cwd'`), a work session whose cwd is a checkout gets
+ * them too, through `withBotMcpServers` / `botMcpServersForSession`.
  */
 
 import { createHash } from 'node:crypto'
@@ -15,6 +16,7 @@ import type { ResourceProvider } from '@superone/shared/environment/resource-rpc
 import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
 import { botSkillsDir } from '@superone/runtime/fs/bot-home'
 import { listMcpConfigs, saveMcpConfig } from '@superone/runtime/fs/mcp-config'
+import { toClaudeSdkMcpEntry, type ClaudeSdkMcpEntry } from '@superone/runtime/fs/mcp-merge'
 import log from '../logger'
 import { projectSuperoneHome } from '../superone-home'
 
@@ -62,23 +64,39 @@ export function botToolInventory(botHome: string, harnessId: HarnessId): BotTool
   }
 }
 
-/** SDK `mcpServers` entries: what Claude is handed at launch so a work session in a checkout has the bot's servers. */
-export function botSdkMcpServers(botHome: string, harnessId: HarnessId): Record<string, Record<string, unknown>> {
-  if (HARNESS_CAPABILITIES[harnessId]?.botToolServers !== 'any-cwd') return {}
-  const out: Record<string, Record<string, unknown>> = {}
-  for (const server of botMcpServers(botHome, harnessId)) {
-    if (server.disabled || server.name === 'superone') continue
-    out[server.name] = server.type === 'stdio'
-      ? { type: 'stdio', command: server.command, ...(server.args ? { args: server.args } : {}), ...(server.env ? { env: server.env } : {}) }
-      : { type: server.type, url: server.url, ...(server.headers ? { headers: server.headers } : {}) }
+/**
+ * The bot's enabled servers a launch carries into any cwd: what a work session
+ * in a checkout gets on top of its own. Empty where the harness only reads its
+ * cwd's config.
+ */
+export function botCarriedMcpServers(botHome: string, harnessId: HarnessId): McpServerConfig[] {
+  if (HARNESS_CAPABILITIES[harnessId]?.botToolServers !== 'any-cwd') return []
+  return botMcpServers(botHome, harnessId).filter((server) => !server.disabled && server.name !== 'superone')
+}
+
+/** Servers keyed by name in one harness's own entry shape. */
+export function mcpServerEntries<T>(servers: readonly McpServerConfig[], toEntry: (server: McpServerConfig) => T | null): Record<string, T> {
+  const out: Record<string, T> = {}
+  for (const server of servers) {
+    const entry = toEntry(server)
+    if (entry) out[server.name] = entry
   }
   return out
 }
 
-/** What the session loaded, as one hash: servers, skill files and app folders. */
-export function botToolsFingerprint(botHome: string, harnessId: HarnessId): string {
+/** SDK `mcpServers` entries: what Claude is handed at launch so a work session in a checkout has the bot's servers. */
+export function botSdkMcpServers(botHome: string, harnessId: HarnessId): Record<string, ClaudeSdkMcpEntry> {
+  return mcpServerEntries(botCarriedMcpServers(botHome, harnessId), toClaudeSdkMcpEntry)
+}
+
+/**
+ * What the session loaded, hashed in two parts: its servers, and its skill
+ * files and app folders. A change to the servers alone can be reloaded live
+ * where the harness supports it.
+ */
+export function botToolsFingerprints(botHome: string, harnessId: HarnessId): { servers: string; other: string } {
+  const servers = createHash('sha1').update(JSON.stringify(botMcpServers(botHome, harnessId))).digest('hex')
   const hash = createHash('sha1')
-  hash.update(JSON.stringify(botMcpServers(botHome, harnessId)))
   for (const skill of dirNames(botSkillsDir(botHome))) {
     hash.update(skill)
     try { hash.update(readFileSync(join(botSkillsDir(botHome), skill, 'SKILL.md'))) } catch { /* a skill without SKILL.md */ }
@@ -87,7 +105,13 @@ export function botToolsFingerprint(botHome: string, harnessId: HarnessId): stri
     hash.update(app)
     try { hash.update(String(statSync(join(botAppsDir(botHome), app)).mtimeMs)) } catch { /* removed meanwhile */ }
   }
-  return hash.digest('hex')
+  return { servers, other: hash.digest('hex') }
+}
+
+/** Both parts as one hash. */
+export function botToolsFingerprint(botHome: string, harnessId: HarnessId): string {
+  const { servers, other } = botToolsFingerprints(botHome, harnessId)
+  return `${servers}:${other}`
 }
 
 /** A harness change keeps the bot's servers: they are copied into the new harness's project config. */
@@ -117,8 +141,23 @@ export function setBotToolScopeResolver(resolver: typeof sessionScope): void {
   sessionScope = resolver
 }
 
+/** The bot's carried servers for one session; empty for a session no bot owns. */
+export function botMcpConfigsForSession(sessionId: string | undefined): McpServerConfig[] {
+  const scope = sessionId ? sessionScope?.(sessionId) : null
+  return scope ? botCarriedMcpServers(scope.home, scope.harnessId) : []
+}
+
+/**
+ * A harness's server list read from the cwd, plus the session's bot servers it
+ * does not name yet: the cwd's own config wins on a shared name (in `BOT_HOME`
+ * they are the same entries).
+ */
+export function withBotMcpServers(configs: readonly McpServerConfig[], sessionId: string | undefined): McpServerConfig[] {
+  const names = new Set(configs.map((config) => config.name))
+  return [...configs, ...botMcpConfigsForSession(sessionId).filter((server) => !names.has(server.name))]
+}
+
 /** The bot's servers for a Claude launch; empty for any other session. */
-export function botMcpServersForSession(sessionId: string): Record<string, Record<string, unknown>> {
-  const scope = sessionScope?.(sessionId)
-  return scope ? botSdkMcpServers(scope.home, scope.harnessId) : {}
+export function botMcpServersForSession(sessionId: string): Record<string, ClaudeSdkMcpEntry> {
+  return mcpServerEntries(botMcpConfigsForSession(sessionId), toClaudeSdkMcpEntry)
 }

@@ -181,13 +181,19 @@ A bot's MCP servers live in its harness's project config in `BOT_HOME`
 (`.mcp.json`, Codex `.codex/config.toml`), its skills in `.agents/skills`, its
 mini-apps in its home's app folder (`bots/bot-tools-scope.ts`). Sessions whose
 cwd is `BOT_HOME` read them like any project's. `botToolServers` in the harness
-capabilities says how far a harness carries the servers: Claude is handed them
-at launch, so a work session in a checkout has them too (`any-cwd`); the
-others read them only from the cwd (`home-only`); dsh has no project layer
-(`none`). When a bot session's turn ends, `bots/bot-tools-reload.ts` compares
-the tool files with what the session launched with; on a change it rebuilds
-the runtime, appends a compact row and sends the bot a host turn naming what is
-available. A harness change copies the bot's servers to the new harness.
+capabilities says how far a harness carries the servers: wherever the host
+builds the harness's server list (Claude `mcpServers`, Codex thread
+`config.mcp_servers`, the ACP session list, OpenCode's registered servers,
+Cursor's), it adds the bot's through `withBotMcpServers`, so a work session in
+a checkout has them too (`any-cwd`); dsh has no project layer (`none`). Skills
+reach a checkout only where the harness reads `BOT_HOME` as an additional
+directory. When a bot session's turn ends, `bots/bot-tools-reload.ts` compares
+the tool files with what the session launched with. A change to the servers
+alone is reloaded live where the harness supports it (`mcpServersHotReload`:
+Grok, OpenCode, Cursor); any other change, another harness or a failed reload
+rebuilds the runtime. Either way it appends a compact row and sends the bot a
+host turn naming what is available. A harness change copies the bot's servers
+to the new harness.
 
 ## Rooms
 

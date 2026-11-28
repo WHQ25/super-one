@@ -8,6 +8,8 @@ import type { CodexSubagentActivity, CodexTurnProvenance, CodexRequestedTurnProv
 import { mapCodexCommandItem } from '@superone/codex/command-item'
 import { readCodexMcpAppFields } from '@superone/codex/mcp-apps'
 import log from '../logger'
+import { toCodexThreadMcpEntry } from '@superone/runtime/fs/mcp-merge'
+import { botMcpConfigsForSession, mcpServerEntries } from '../bots/bot-tools-scope'
 import { DEADLINE_EXCEEDED, INTERRUPT_CANCEL_TIMEOUT_MS, withDeadline } from '../promise-deadline'
 import { trace } from '../agent/event-trace'
 import { ensureCodexProxyUrl } from '../providers/llm-proxy-manager'
@@ -1231,9 +1233,11 @@ function buildThreadConfig(
       network_access: permissionProfile.networkAccessEnabled,
     }
   }
+  // A bot's own servers ride its sessions in any cwd; Codex reads only the cwd's project config.
+  const botServers = mcpServerEntries(botMcpConfigsForSession(superoneSessionId), toCodexThreadMcpEntry)
   const superoneMcpConfig = getCodexSuperoneMcpConfig(superoneSessionId)
-  if (superoneMcpConfig) {
-    config.mcp_servers = { superone: superoneMcpConfig }
+  if (superoneMcpConfig || Object.keys(botServers).length > 0) {
+    config.mcp_servers = { ...botServers, ...(superoneMcpConfig ? { superone: superoneMcpConfig } : {}) }
   }
   if (providerOverride) {
     config.model_providers = { [providerOverride.id]: providerOverride.info }

@@ -9,7 +9,7 @@ vi.mock('../superone-home', () => ({ projectSuperoneHome: (root: string) => join
 vi.mock('../session/control-context', () => ({ runHostReaction: (fn: () => unknown) => fn() }))
 
 import { ensureBotSkillsLink } from '@superone/runtime/fs/bot-home'
-import { botMcpServersForSession, botSdkMcpServers, botToolInventory, botToolsFingerprint, copyBotMcpServers, setBotToolScopeResolver } from './bot-tools-scope'
+import { botMcpConfigsForSession, botMcpServersForSession, botSdkMcpServers, botToolInventory, botToolsFingerprint, copyBotMcpServers, setBotToolScopeResolver, withBotMcpServers } from './bot-tools-scope'
 import { BotToolsReloader } from './bot-tools-reload'
 
 let root: string
@@ -50,11 +50,22 @@ describe('a bot\'s own tools', () => {
       github: { type: 'stdio', command: 'gh-mcp', args: ['--stdio'] },
       sentry: { type: 'http', url: 'https://mcp.sentry.dev' },
     })
-    expect(botSdkMcpServers(home, 'codex')).toEqual({})
+    expect(botSdkMcpServers(home, 'dsh')).toEqual({})
     expect(botToolInventory(home, 'dsh').support).toBe('none')
     setBotToolScopeResolver((sessionId) => (sessionId === 'work' ? { home, harnessId: 'claude' } : null))
     expect(Object.keys(botMcpServersForSession('work'))).toEqual(['github', 'sentry'])
     expect(botMcpServersForSession('other-project-session')).toEqual({})
+  })
+
+  it('adds the bot\'s servers to any harness list the host builds, the cwd\'s own entries winning', () => {
+    writeMcp({ github: { command: 'gh-mcp' }, off: { command: 'x', disabled: true }, superone: { command: 'y' } })
+    setBotToolScopeResolver((sessionId) => (sessionId === 'work' ? { home, harnessId: 'opencode' } : null))
+    expect(botMcpConfigsForSession('work').map((server) => server.name)).toEqual(['github'])
+    const own = { name: 'github', scope: 'project' as const, type: 'stdio' as const, command: 'checkout-gh' }
+    expect(withBotMcpServers([own], 'work')).toEqual([own])
+    expect(withBotMcpServers([], 'work').map((server) => server.command)).toEqual(['gh-mcp'])
+    expect(withBotMcpServers([], 'other')).toEqual([])
+    expect(withBotMcpServers([], undefined)).toEqual([])
   })
 
   it('changes its fingerprint when a server or skill is added', () => {
@@ -76,23 +87,52 @@ describe('a bot\'s own tools', () => {
 })
 
 describe('reload at turn end', () => {
-  it('rebuilds, leaves a row and tells the bot what changed — once', async () => {
+  const idle = { type: 'status_change', status: 'idle' } as AgentEvent
+  function setup(harnessId: 'claude' | 'opencode', reloadMcpServers = vi.fn(async () => {})) {
     const appended: ChatMessage[] = []
-    const session = { markNeedsRebuild: vi.fn(), appendTranscriptMessage: (message: ChatMessage) => appended.push(message), admitTaskNotification: vi.fn(async () => {}) }
+    const session = { id: 's', markNeedsRebuild: vi.fn(), reloadMcpServers, appendTranscriptMessage: (message: ChatMessage) => appended.push(message), admitTaskNotification: vi.fn(async () => {}) }
     const reloader = new BotToolsReloader({
-      bots: { sessionBot: () => ({ bot: { id: 'b1', homePath: home, spec: { runtime: { harnessId: 'claude' } } }, role: 'home' }) } as never,
+      bots: { sessionBot: () => ({ bot: { id: 'b1', homePath: home, spec: { runtime: { harnessId } } }, role: 'home' }) } as never,
       sessions: { getSession: () => session } as never,
     })
-    const idle = { type: 'status_change', status: 'idle' } as AgentEvent
-    reloader.recordLaunch('s', home, 'claude')
+    reloader.recordLaunch('s', home, harnessId)
+    return { session, reloader, appended }
+  }
+
+  it('rebuilds, leaves a row and tells the bot what changed — once', async () => {
+    const { session, reloader, appended } = setup('claude')
     reloader.observe('s', idle)
     expect(session.markNeedsRebuild).not.toHaveBeenCalled()
     writeMcp({ github: { command: 'gh-mcp' } })
     reloader.observe('s', idle)
+    await vi.waitFor(() => expect(session.admitTaskNotification).toHaveBeenCalledTimes(1))
     expect(session.markNeedsRebuild).toHaveBeenCalledTimes(1)
+    expect(session.reloadMcpServers).not.toHaveBeenCalled()
     expect(appended[0]?.metadata?.botNotice).toEqual({ kind: 'tools', botId: 'b1', added: ['server:github'], removed: [] })
     expect(String((session.admitTaskNotification.mock.calls[0] as unknown[])[0])).toContain('Added: server:github')
     reloader.observe('s', idle)
     expect(session.markNeedsRebuild).toHaveBeenCalledTimes(1)
+  })
+
+  it('reloads servers live where the harness can, and rebuilds for a skill or a failed reload', async () => {
+    const live = setup('opencode')
+    writeMcp({ github: { command: 'gh-mcp' } })
+    live.reloader.observe('s', idle)
+    await vi.waitFor(() => expect(live.session.admitTaskNotification).toHaveBeenCalledTimes(1))
+    expect(live.session.reloadMcpServers).toHaveBeenCalledTimes(1)
+    expect(live.session.markNeedsRebuild).not.toHaveBeenCalled()
+
+    mkdirSync(join(home, '.agents', 'skills', 'triage'))
+    writeFileSync(join(home, '.agents', 'skills', 'triage', 'SKILL.md'), '# triage')
+    live.reloader.observe('s', idle)
+    await vi.waitFor(() => expect(live.session.admitTaskNotification).toHaveBeenCalledTimes(2))
+    expect(live.session.reloadMcpServers).toHaveBeenCalledTimes(1)
+    expect(live.session.markNeedsRebuild).toHaveBeenCalledTimes(1)
+
+    const failing = setup('opencode', vi.fn(async () => { throw new Error('server gone') }))
+    writeMcp({ sentry: { type: 'http', url: 'https://mcp.sentry.dev' } })
+    failing.reloader.observe('s', idle)
+    await vi.waitFor(() => expect(failing.session.admitTaskNotification).toHaveBeenCalledTimes(1))
+    expect(failing.session.markNeedsRebuild).toHaveBeenCalledTimes(1)
   })
 })

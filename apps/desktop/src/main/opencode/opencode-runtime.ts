@@ -33,6 +33,7 @@ import { join } from 'node:path'
 import { nativeForkBoundary } from '@superone/opencode/native-history'
 import { assertExternalCliCompatible } from '../harness/resolve-runtime'
 import { listMcpConfigs } from '../mcp-config-service'
+import { withBotMcpServers } from '../bots/bot-tools-scope'
 import log from '../logger'
 import {
   getSuperoneMcpHttpConfig,
@@ -80,7 +81,7 @@ export async function syncMcpServers<T>(
   previousNames: Set<string>,
 ): Promise<Set<string>> {
   const configs = new Map(
-    listMcpConfigs(cwd).flatMap((config) => {
+    withBotMcpServers(listMcpConfigs(cwd), sessionId).flatMap((config) => {
       if (config.name === SUPERONE_MCP_NAME) return []
       const mapped = registrar.toConfig(config, false)
       return mapped ? [[config.name, mapped] as const] : []

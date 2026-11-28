@@ -61,6 +61,12 @@ describe('per-task background', () => {
 })
 
 describe('resolveGoalCapability', () => {
+  it('carries a bot\'s servers into any cwd wherever the host builds the list, and reloads them live only where the runtime can', () => {
+    const ids = Object.keys(HARNESS_CAPABILITIES) as Array<keyof typeof HARNESS_CAPABILITIES>
+    expect(ids.filter((id) => HARNESS_CAPABILITIES[id].botToolServers !== 'any-cwd')).toEqual(['dsh'])
+    expect(ids.filter((id) => HARNESS_CAPABILITIES[id].mcpServersHotReload).sort()).toEqual(['acp-grok', 'cursor', 'opencode'])
+  })
+
   it('returns the harness entry for non-ACP harnesses', () => {
     expect(resolveGoalCapability('claude')?.canPause).toBe(false)
     expect(resolveGoalCapability('codex')?.transport).toBe('rpc')

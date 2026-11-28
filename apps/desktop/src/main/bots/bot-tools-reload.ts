@@ -1,23 +1,26 @@
 /**
  * Reloading a bot's own tools (docs/features/bots.md §A bot's own tools). When
  * a turn of a bot's session ends, the host compares the bot's tool files with
- * what the session launched with. On a change it rebuilds the runtime (Claude
- * restarts and resumes — its `reloadMcpServers` is a no-op for external
- * servers; the others restart too), leaves a compact row in the thread, and
- * sends the bot a short host turn saying what is now available. A server the
- * bot adds to its own home is gated by its permission mode, not a prompt.
+ * what the session launched with. When only its servers changed and the
+ * harness reloads servers live (`mcpServersHotReload`), the live runtime
+ * reloads them; otherwise, or when that fails, the runtime is rebuilt (Claude
+ * and Codex restart and resume). Either way the host leaves a compact row in
+ * the thread and sends the bot a short host turn saying what is now
+ * available. A server the bot adds to its own home is gated by its permission
+ * mode, not a prompt.
  */
 
 import type { AgentEvent, HarnessId } from '@superone/shared/agent-types'
+import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
 import log from '../logger'
 import { runHostReaction } from '../session/control-context'
 import type { SessionManager } from '../session/types'
 import { buildBotNoticeMessage } from './bot-notice'
 import type { BotService } from './bot-service'
-import { botToolInventory, botToolsFingerprint, type BotToolInventory } from './bot-tools-scope'
+import { botToolInventory, botToolsFingerprints, type BotToolInventory } from './bot-tools-scope'
 
 interface Loaded {
-  fingerprint: string
+  fingerprint: { servers: string; other: string }
   entries: Set<string>
 }
 
@@ -44,9 +47,23 @@ export class BotToolsReloader {
 
   constructor(private readonly deps: { bots: BotService; sessions: Pick<SessionManager, 'getSession'> }) {}
 
+  /** Live reload where the harness has one and only servers changed; otherwise, or on failure, a rebuild. */
+  private async reload(session: NonNullable<ReturnType<SessionManager['getSession']>>, harnessId: HarnessId, serversOnly: boolean): Promise<'live' | 'rebuild'> {
+    if (serversOnly && HARNESS_CAPABILITIES[harnessId]?.mcpServersHotReload) {
+      try {
+        await runHostReaction(() => session.reloadMcpServers())
+        return 'live'
+      } catch (err) {
+        log.warn('[bots] live tool reload of %s failed; rebuilding: %s', session.id, String(err))
+      }
+    }
+    session.markNeedsRebuild()
+    return 'rebuild'
+  }
+
   /** At a bot session's create or resume: what it launches with. */
   recordLaunch(sessionId: string, home: string, harnessId: HarnessId): void {
-    this.loaded.set(sessionId, { fingerprint: botToolsFingerprint(home, harnessId), entries: entries(botToolInventory(home, harnessId)) })
+    this.loaded.set(sessionId, { fingerprint: botToolsFingerprints(home, harnessId), entries: entries(botToolInventory(home, harnessId)) })
   }
 
   forget(sessionId: string): void {
@@ -62,19 +79,20 @@ export class BotToolsReloader {
     if (!owner || owner.review || !owner.bot.spec || !owner.bot.homePath) return
     const home = owner.bot.homePath
     const harnessId = owner.bot.spec.runtime.harnessId
-    const fingerprint = botToolsFingerprint(home, harnessId)
-    if (fingerprint === before.fingerprint) return
+    const fingerprint = botToolsFingerprints(home, harnessId)
+    if (fingerprint.servers === before.fingerprint.servers && fingerprint.other === before.fingerprint.other) return
     const now = entries(botToolInventory(home, harnessId))
     const added = [...now].filter((entry) => !before.entries.has(entry))
     const removed = [...before.entries].filter((entry) => !now.has(entry))
     this.loaded.set(sessionId, { fingerprint, entries: now })
     const session = this.deps.sessions.getSession(sessionId)
     if (!session) return
-    log.info('[bots] tools of %s changed (+%d −%d); reloading %s', owner.bot.id, added.length, removed.length, sessionId)
-    session.markNeedsRebuild()
-    session.appendTranscriptMessage(buildBotNoticeMessage({ kind: 'tools', botId: owner.bot.id, added, removed }, 'Tools reloaded'))
-    // Tell the bot what it can use now; the turn starts on the rebuilt runtime.
-    void runHostReaction(() => session.admitTaskNotification(reloadTurnText(added, removed, now), { clientMessageId: `bot-tools-${sessionId}-${Date.now()}` }))
-      .catch((err) => log.warn('[bots] tools reload turn for %s failed: %s', sessionId, String(err)))
+    const serversOnly = fingerprint.other === before.fingerprint.other
+    void this.reload(session, harnessId, serversOnly).then((how) => {
+      log.info('[bots] tools of %s changed (+%d −%d); %s reload of %s', owner.bot.id, added.length, removed.length, how, sessionId)
+      session.appendTranscriptMessage(buildBotNoticeMessage({ kind: 'tools', botId: owner.bot.id, added, removed }, 'Tools reloaded'))
+      // Tell the bot what it can use now; a rebuilt runtime starts with this turn.
+      return runHostReaction(() => session.admitTaskNotification(reloadTurnText(added, removed, now), { clientMessageId: `bot-tools-${sessionId}-${Date.now()}` }))
+    }).catch((err) => log.warn('[bots] tools reload turn for %s failed: %s', sessionId, String(err)))
   }
 }

@@ -84,12 +84,19 @@ export interface HarnessCapabilities {
   supportsAdditionalDirs: boolean
   /**
    * Where a bot's own MCP servers (its `BOT_HOME` project config) reach a
-   * session (docs/features/bots.md §A bot's own tools). `any-cwd`: handed to
-   * the harness at launch, so a work session in a checkout gets them too.
-   * `home-only`: the harness reads its project config from the cwd, so only
-   * sessions whose cwd is `BOT_HOME` have them. `none`: no project layer (dsh).
+   * session (docs/features/bots.md §A bot's own tools). `any-cwd`: the host
+   * builds the harness's server list and adds them, so a work session in a
+   * checkout gets them too. `home-only`: the harness reads its project config
+   * from the cwd, so only sessions whose cwd is `BOT_HOME` have them. `none`:
+   * no project layer (dsh).
    */
   botToolServers: 'any-cwd' | 'home-only' | 'none'
+  /**
+   * The backend's `reloadMcpServers` reconnects external servers whose config
+   * changed, the cwd's and a bot's, without restarting the runtime. False: the
+   * runtime has to be rebuilt to pick them up.
+   */
+  mcpServersHotReload: boolean
   /**
    * Can clone a conversation into an independent one that keeps the provider's
    * own context (`Harness.forkTranscript`).
@@ -173,7 +180,8 @@ const ACP_PROTOCOL_CAPABILITIES = {
   supportsStreamingToolInput: false,
   supportsQueuedSteer: true,
   supportsAdditionalDirs: true,
-  botToolServers: 'home-only' as const,
+  botToolServers: 'any-cwd' as const,
+  mcpServersHotReload: false,
   supportsFork: true,
   supportsNativeFork: true,
   supportsContextUsage: true,
@@ -201,6 +209,8 @@ export const HARNESS_CAPABILITIES: Record<HarnessId, HarnessCapabilities> = {
     // SDK `additionalDirectories`.
     supportsAdditionalDirs: true,
     botToolServers: 'any-cwd',
+    // External servers ride `mcpServers` at launch; its reload only refreshes in-process tools.
+    mcpServersHotReload: false,
     // SDK `forkSession()` copies + remaps the transcript jsonl.
     supportsFork: true,
     supportsNativeFork: true,
@@ -235,7 +245,9 @@ export const HARNESS_CAPABILITIES: Record<HarnessId, HarnessCapabilities> = {
     supportsQueuedSteer: true,
     // sandbox_workspace_write.writable_roots, re-sent every turn.
     supportsAdditionalDirs: true,
-    botToolServers: 'home-only',
+    botToolServers: 'any-cwd',
+    // Thread `config.mcp_servers` is fixed at thread/start and thread/resume.
+    mcpServersHotReload: false,
     // app-server thread fork, truncatable at a turn id.
     supportsFork: true,
     supportsNativeFork: true,
@@ -256,6 +268,8 @@ export const HARNESS_CAPABILITIES: Record<HarnessId, HarnessCapabilities> = {
   },
   'acp-grok': {
     ...ACP_PROTOCOL_CAPABILITIES,
+    // `x.ai/session/update_mcp_servers` swaps the live list.
+    mcpServersHotReload: true,
     goal: {
       lifecycleArgs: ['status', 'pause', 'resume', 'clear'],
       canPause: true,
@@ -290,7 +304,9 @@ export const HARNESS_CAPABILITIES: Record<HarnessId, HarnessCapabilities> = {
     supportsQueuedSteer: false,
     // Single `directory` only.
     supportsAdditionalDirs: false,
-    botToolServers: 'home-only',
+    botToolServers: 'any-cwd',
+    // `experimental.mcp.add` on the running server.
+    mcpServersHotReload: true,
     // Server-side `forkSession(id, anchor)` + `moveSession`.
     supportsFork: true,
     supportsNativeFork: true,
@@ -324,7 +340,9 @@ export const HARNESS_CAPABILITIES: Record<HarnessId, HarnessCapabilities> = {
     // Local `local.dirs` on create/resume. Cloud agents have no extra roots.
     // Node one-shot turns report this false.
     supportsAdditionalDirs: true,
-    botToolServers: 'home-only',
+    botToolServers: 'any-cwd',
+    // `reload()` rebuilds the servers passed on the next send.
+    mcpServersHotReload: true,
     supportsFork: true,
     supportsNativeFork: false,
     supportsContextUsage: true,
@@ -369,6 +387,7 @@ export const HARNESS_CAPABILITIES: Record<HarnessId, HarnessCapabilities> = {
     // Single cwd.
     supportsAdditionalDirs: false,
     botToolServers: 'none',
+    mcpServersHotReload: false,
     // `runtime.forkSession` copies the log prefix up to an event seq.
     supportsFork: true,
     supportsNativeFork: true,

@@ -19,6 +19,13 @@ vi.mock('../mcp/superone-mcp-stdio-state', () => ({
     },
   }),
 }))
+const { botServers } = vi.hoisted(() => ({ botServers: new Map<string, McpServerConfig[]>() }))
+vi.mock('../bots/bot-tools-scope', () => ({
+  withBotMcpServers: (configs: McpServerConfig[], sessionId?: string) => {
+    const names = new Set(configs.map((config) => config.name))
+    return [...configs, ...(botServers.get(sessionId ?? '') ?? []).filter((server) => !names.has(server.name))]
+  },
+}))
 
 import {
   SUPERONE_ACP_MCP_NAME,
@@ -219,6 +226,18 @@ describe('buildAcpSessionMcpServers', () => {
       ],
     })
     expect(servers.map((s) => s.name)).toEqual(['superone', 'user-gh'])
+  })
+
+  it('adds a bot session\'s own servers past the project gate, the cwd\'s entry winning', () => {
+    botServers.set('bot-work', [stdio('bot-gh', { scope: 'project', command: 'bot' }), stdio('user-gh', { scope: 'project', command: 'bot' })])
+    const servers = buildAcpSessionMcpServers({
+      cwd: '/checkout',
+      superoneSessionId: 'bot-work',
+      includeProjectScope: false,
+      listConfigs: () => [stdio('user-gh'), stdio('repo-local', { scope: 'project' })],
+    })
+    botServers.clear()
+    expect(servers.map((s) => [s.name, 'command' in s ? s.command : undefined])).toEqual([['superone', '/node'], ['user-gh', 'npx'], ['bot-gh', 'bot']])
   })
 
   it('drops project-scope names from a refresh list', () => {

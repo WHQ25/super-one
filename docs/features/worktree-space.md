@@ -87,5 +87,10 @@ still be wanted. **Settings → Storage → Worktrees** lists the worktrees unde
 - Worktrees are left out of one-click Optimize, and measuring them runs
   separately from the rest of the page because it walks every file.
 
+A bot's own checkouts live under its home (`BOT_HOME/projects/<repository>/`,
+`docs/features/bots.md`), not under `~/.worktrees`. Storage shows them as one
+total per bot and never removes them; the bot removes its own.
+`planNewWorktreePaths` and `activateWorktree` take that `root`.
+
 Code: `apps/desktop/src/main/storage-worktrees.ts`,
 `apps/desktop/src/renderer/src/components/settings/WorktreeStorageSection.tsx`.

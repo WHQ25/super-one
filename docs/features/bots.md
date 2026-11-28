@@ -1,0 +1,209 @@
+# Bots
+
+A bot is SuperOne's one named agent: a persistent worker with a definition, a
+home folder that holds its personality and memory, its own sessions and the
+means to act without being asked. Bots are experimental and off by default
+behind `experimentalBotsEnabled` (Settings → General → Experimental). Turning
+the switch on seeds the main bot and shows the Bots sidebar group, the Bots
+page (Settings → Agent → Bots) and the bot tools. Turning it off hides them and
+keeps routines from starting; bots, their homes and their conversations are
+kept. Bots run on this desktop only; a remote node neither lists nor runs them.
+
+## Definition, home and Home Thread
+
+`BotSpec` (`packages/shared/src/bot.ts`) is the definition: name, description,
+avatar, runtime (harness, model, effort, harness options, permission mode,
+sandbox mode), computer and the repositories it may check out. It changes only
+through the main bot's confirm card or the Bots page; `parseBotSpec` checks it
+and `botSpecWidenings` names what a change lets the bot reach (a new
+repository, another computer, a higher permission mode) so the card highlights
+it. A bot with no permission mode starts in `auto` where its harness offers it
+(Claude, Codex, Grok, Antigravity) and in the harness default elsewhere.
+
+Storage is `apps/desktop/src/main/db-bots.ts`: the `bots` table; the bot's home
+as a `projects` row with `owner_bot_id`, which no project list shows; and
+`sessions.bot_id`, `bot_role` (`home`, `run`, `room`, `work`) and `bot_unread`.
+`notBotOwnedSql` is the one predicate that keeps bot homes and bot sessions out
+of the project list, pinned, settled and title search.
+
+The home is `<superoneHome>/bots/<botId>` (`packages/runtime/src/fs/bot-home.ts`):
+
+```
+bots/shared/USER.md          who the user is, shared by every bot
+bots/<botId>/bot.json        mirror of the definition
+bots/<botId>/SOUL.md         personality and role
+bots/<botId>/memory/         notes; index.md is rebuilt by the host
+bots/<botId>/projects/<repository>/<checkout>/   its own checkouts
+bots/<botId>/.agents/skills  its skills (linked as .claude/skills)
+```
+
+No `CLAUDE.md` or `AGENTS.md` is written there: harnesses load those from the
+cwd and its parents, and the host already puts these files in the prompt.
+
+The Home Thread is not a stored pointer. It is the bot's newest `home` session,
+created when there is none (`BotService.ensureHomeThread`), so a deleted or
+cleaned-up session cannot leave a bot without one. `/new`, or a new session in
+the bot's home, starts the next one; a harness change rotates it too.
+Rotation moves the old thread's work sessions, their messages and read
+positions to the new thread (`CollaborationStore.continueSession`) after a
+self-learning review of the old one.
+
+## What a bot session starts with
+
+`SessionManagerPersistence.resolveBotLaunch` is asked on every create and
+resume; `bots/bot-launch.ts` answers from the bot's files, so an edit to
+`SOUL.md` or `USER.md` reaches the next launch. It appends, in this order, the
+bot protocol (where its files are, the note format, when to reach the user,
+repositories, pushing and pull requests, where its own tools go, the room
+trust rule), `SOUL.md`, `USER.md` and the memory index, each capped (20,000 /
+4,000 / 20,000 characters, head and tail kept around a marker). The append is
+fixed for a launch so the prompt cache survives a long thread. The session gets
+`BOT_HOME` and `bots/shared` as additional directories where the harness
+supports them, the bot's permission mode, and is never `unattended`. A work
+session gets the folders and mode but no soul, user file or index.
+
+| Session | Soul, `USER.md`, index | Bot's memory and tools | Bot-only tools | May start work sessions |
+|---|---|---|---|---|
+| Home | yes | yes | `bot_*` (main bot), `notify_user`, `room_send` | yes |
+| Run (a routine) | yes | yes | `notify_user`, `room_send` | yes |
+| Room (a seat) | yes | yes | `notify_user`, `room_send` | yes |
+| Review (a fork, never stored) | yes | notes only | none | no |
+| Work | no | yes | none | no |
+
+## Memory
+
+The bot writes notes with its harness's own file tools; there are no memory
+tools for it. The host owns the index: `buildBotMemoryIndex`
+(`packages/runtime/src/fs/bot-memory.ts`) scans `memory/` at each launch,
+parses frontmatter with the OKF parser, lists a note without usable frontmatter
+by file name, leaves deprecated notes out, writes `index.md` at the top and in
+every site, app and repository folder, and returns one line per top-level note
+and one line with a count per folder.
+
+The experience tools (`browser_memory_*`, `computer_memory_*`,
+`device_memory_*`) and the summaries entry tools attach use the bot's folder in
+every session of the bot (`bots/bot-memory-store.ts`). The store's `bot`
+layout keeps notes at `browser/<domain>`, `computer/<platform>/<app>` and
+`device/<platform>/<app>`, under `projects/<repository>/` when the cwd is a bot
+checkout; `BOT_HOME` itself is not a project. The repository key is the
+normalized remote (`botRepositoryKey`), so it still matches after a move. A
+read that finds nothing borrows the machine's store, read-only.
+
+## Self-learning
+
+`bots/bot-review.ts` reviews a bot's work after every ten user turns in a Home
+Thread once it is idle, before a rotation, and after a background run that used
+tools. The review is an ephemeral fork made the way a side chat is
+(`startSideChat` with no instructions), with the same system prompt so the
+cache holds, run unattended and without bot-only tools; nothing it says reaches
+the thread. `botReviewPrompt` states the rules: save only what the work showed,
+update before adding, record corrections, never save a secret or an unresolved
+failure, deprecate instead of delete. The host diffs `memory/` and `USER.md`
+around it and appends one row naming what changed. Reviews never overlap per
+bot, never start while the thread is busy or waiting, and follow the per-bot
+switch on the Bots page.
+
+## Routines, heartbeats and results
+
+A routine is an automation with `bot_id` and `run_target`, made from the bot's
+own sessions through `automation_apply` (`botId` defaults to the calling bot;
+only the main bot may name another). `isolated` runs in a fresh `run` session
+of the bot and ends with a result card in the Home Thread (one unread message)
+and a digest the next Home Thread turn carries as data (`Session` takes it
+through `takeTurnContext`). `home` is a heartbeat: a host turn in the Home
+Thread, skipped — not queued — when the thread is busy, waiting on the user or
+in error; one that used no tools folds its reply into one row and does not
+count as unread.
+
+The scheduler (`automation-service.ts`, runner in `bots/bot-routines.ts`) runs
+bot routines only in a settled full wake (`awake-clock.ts`: heartbeat gaps
+counted as sleep, `pmset -g systemstate` reporting `Graphics` on macOS, two
+minutes after waking), at most every 15 minutes, never overlapping, waits for
+the turn to end on every harness, retries a run cut short by sleep without
+counting it, and switches a routine off after ten failures in a row. The Bots
+page lists a bot's routines with a switch.
+
+## Reaching the user
+
+Bot turns raise no completion banner; the bot's row shows an unread count, the
+number of its replies, result cards and `notify_user` messages the user has not
+seen. Every reply that finishes off screen adds one and any read clears it, on
+desktop and phone alike, because both happen where the read receipt is written
+(`setSessionSeenReceipt`).
+
+`notify_user` is for when the bot cannot continue without the user. The host
+routes it under the `agent` notification kind (`NotificationService.notifyAgent`)
+with the bot's name as the sender and a link to its Home Thread; it is not
+dropped when the app is focused or a phone is connected, a bot may send only a
+few per half hour, and the message stays in the Home Thread. Channels sit behind
+`NotificationChannel` with per-channel switches; the desktop banner is the only
+channel today. A bot's pending approval goes out the same way, and host confirm
+cards opened in a bot's session never time out
+(`setHostConfirmWaitsForever`). A restart ends a waiting turn as for any
+session.
+
+## The main bot and its tools
+
+The main bot is seeded with the feature and cannot be deleted. Its Home Thread
+alone has `bot_list`, `bot_apply` and `bot_delete` (`mcp/bot-tools.ts`). Every
+write raises a confirm card (`chat/BotConfirmPrompt.tsx`) with the full
+definition or a field diff, widenings highlighted and the launch controls for
+the runtime; the card has no deadline and a decline is never retried.
+
+## Repositories and work sessions
+
+A local bot is not sandboxed and acts with the user's credentials; its
+permission mode is the gate. It works on a repository only in a checkout of its
+own (`bots/bot-checkouts.ts`): `activateWorktree` with a `root` under
+`BOT_HOME/projects/<repository>` and a `bot/<slug>/<topic>` branch, made only
+for repositories on its definition. The user's working tree and branches stay
+as they were. Storage settings count a bot's checkouts under the bot and never
+sweep them.
+
+A collaboration launch from a bot's own session is held to its environment
+(`bots/bot-work.ts`): a cwd in `BOT_HOME` or a bot checkout (a repository path
+becomes a fresh checkout), the bot's computer, a permission mode no higher than
+the bot's; links, handoffs, remote launches and other paths are refused. Inside
+it no confirmation is asked. The grant records `parent_bot_id`; the child is the
+bot's `work` session in its home project, with its memory and tools, its system
+prompt naming the bot as parent, a "Task from" bubble with the bot's chip, and
+it nests under the bot's sidebar row. The bot settles and removes its own work
+sessions and their checkouts without a confirm.
+
+## The bot's own tools
+
+A bot's MCP servers live in its harness's project config in `BOT_HOME`
+(`.mcp.json`, Codex `.codex/config.toml`), its skills in `.agents/skills`, its
+mini-apps in its home's app folder (`bots/bot-tools-scope.ts`). Sessions whose
+cwd is `BOT_HOME` read them like any project's. `botToolServers` in the harness
+capabilities says how far a harness carries the servers: Claude is handed them
+at launch, so a work session in a checkout has them too (`any-cwd`); the
+others read them only from the cwd (`home-only`); dsh has no project layer
+(`none`). When a bot session's turn ends, `bots/bot-tools-reload.ts` compares
+the tool files with what the session launched with; on a change it rebuilds
+the runtime, appends a compact row and sends the bot a host turn naming what is
+available. A harness change copies the bot's servers to the new harness.
+
+## Rooms
+
+A room (`db-bot-rooms.ts`, `bots/bot-rooms.ts`) is group chat between the user
+and several bots, with its own store rather than the collaboration mailbox: one
+ordered log, a read cursor per member and the user's read position. A mentioned
+bot gets the floor; a user message that mentions nobody gives every member one
+turn; a bot message that mentions nobody gives nobody one; bots take at most
+`ROOM_TURN_CEILING` turns between two user messages. Each member answers from a
+room session of its own, which gets the messages past its cursor labelled by
+sender as one host turn once it is idle; its reply is posted to the room, and a
+reply of "(pass)" posts nothing. Members take turns one at a time per room. The
+user's messages are the user's; another bot's message can ask, it cannot
+authorize. `room_send` lets a bot post to a room it belongs to from any of its
+own sessions. The sidebar lists rooms with unread counts, the room view draws
+the log (`chat-view` `RoomLog`) with `@` mentions, who is replying and stop,
+and the Bots page creates and edits rooms.
+
+## Not built yet
+
+There is no phone Bots group or push channel yet, a bot's computer is always
+this machine (`computer.kind` other than `host` is refused for work sessions),
+and a bot cannot yet be moved to another machine by its folder, though
+`bot.json` mirrors its definition for that.

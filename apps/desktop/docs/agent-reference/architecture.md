@@ -87,6 +87,18 @@ hosts, and each host's history is paged independently. The project-wide search
 input stays above the scrolling environment list and filters results under
 each host heading. A host-specific search input sits directly below its heading.
 
+### Bots
+
+Bots (`docs/features/bots.md`) live in desktop main only. `bots/bot-service.ts`
+owns definitions, homes and Home Threads; `db-bots.ts` and `db-bot-rooms.ts`
+own the bot, digest and room tables (DDL with the module, called from the
+migration). Bot sessions are ordinary `SessionManager` sessions: what makes
+them a bot's is `sessions.bot_id` / `bot_role` and the
+`resolveBotLaunch` / `takeTurnContext` persistence hooks wired in `index.ts`.
+The renderer reaches bots through `window.app.bots` (`BOT_CHANNELS`, desktop UI
+only, never node RPC). Keep bot homes and bot sessions out of project lists
+with `notBotOwnedSql`.
+
 ### Renderer session client
 
 `lib/session-client.ts` owns session routing; `lib/session-list-ops.ts` owns

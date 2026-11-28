@@ -1,9 +1,9 @@
 # SuperBot
 
-Status: planned · Updated: 2026-11-28
+Status: phases 1–9 built; spikes and later phases open · Updated: 2026-11-28
 Goal: Ship Bots as SuperOne's one named agent — a main bot that manages the others, files for personality and a memory that travels with the bot, self-learning, routines, a way to reach the user, its own checkouts on this machine and, later, sandbox and remote computers — and retire saved Agent Profiles.
 Proposal: [superbot.md](../proposals/superbot.md) (draft; phases 1 and later start once it is accepted)
-Long-term docs affected: new `docs/features/bots.md`; [agent-profile-preapproval.md](../features/agent-profile-preapproval.md); [worktree-space.md](../features/worktree-space.md); `apps/desktop/docs/agent-reference/architecture.md`; `apps/cli/CLAUDE.md`
+Long-term docs affected: [bots.md](../features/bots.md); [agent-profile-preapproval.md](../features/agent-profile-preapproval.md); [worktree-space.md](../features/worktree-space.md); `apps/desktop/docs/agent-reference/architecture.md`; `apps/cli/CLAUDE.md`
 
 Paths were checked against `main` at `f7f726bb8`. § refers to the proposal.
 Every phase ships behind `experimentalBotsEnabled`; phase 2 removes code and
@@ -14,6 +14,35 @@ tests run from `apps/desktop`; `packages/runtime`, `packages/chat-view` and
 `packages/codex` from their own package; CLI tests from `apps/cli`. Each
 phase ends with `bun run typecheck:node && bun run typecheck:web` from the
 root.
+
+## Progress
+
+Phases 1–9 are on `feat/superbot`, each in its own commit, with the behavior
+now described in [bots.md](../features/bots.md). Where the build differs from
+the steps below:
+
+- Phase 1: the Home Thread is opened like any history session; a new session in
+  a bot's home is that bot's next Home Thread. The unread count is incremented
+  where `Session` writes the off-screen receipt, so it counts every finished
+  reply, result card and `notify_user` message.
+- Phase 2: done by deleting rather than keeping `ProfileLaunchReview.tsx`; the
+  pre-approval gate reads `defaultLaunchPreapprovalEnabled`, seeded from the old
+  flag. Saved-profile rows are removed once by `removeSavedAgentProfilesOnce`.
+- Phase 4: the review threshold for a background run is two tool calls
+  (`BOT_RUN_REVIEW_MIN_TOOL_CALLS`) until S3 measures cost.
+- Phase 5: heartbeat and routine turns use the existing task-notification host
+  turn (hidden prompt); a quiet heartbeat's reply is folded by a row appended
+  after the turn rather than by a new message source.
+- Phase 6: the per-bot allowance is five messages per 30 minutes.
+- Phase 8: every harness rebuilds its runtime on a tool change (Codex has no
+  `reloadMcpServers` call yet); `botToolServers` in the harness capabilities
+  records Claude as `any-cwd`, dsh as `none`, the rest as `home-only` until S4.
+- Phase 9: `ROOM_TURN_CEILING` is six bot turns between two user messages.
+
+Still open: S1–S5 (S2 needs macOS and S5 needs `sbx`, neither available on
+the machine this was built on; the awake clock ships the S2 check unverified),
+and phases 10–14. When those land, fold what stays true into `bots.md` and
+delete this plan and the proposal.
 
 ## Phase 0 — Spikes
 

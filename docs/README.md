@@ -42,6 +42,7 @@ the same commit.
 
 ### Features
 
+- [bots.md](features/bots.md) — bots: the main bot, homes and memory, self-learning, routines, reaching the user, checkouts and work sessions, own tools, rooms
 - [agent-profile-preapproval.md](features/agent-profile-preapproval.md) — default launch pre-approval and its collaboration launch boundaries
 
 - [subscription-usage.md](features/subscription-usage.md) — quota estimates and reset-aware warnings

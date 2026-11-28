@@ -1,15 +1,15 @@
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { AgentProfileConfirmEditor, AgentProfileDraft, HarnessId, PermissionMode } from '@superone/shared/agent-types'
-import { launchDefaultsFromConfig } from '@superone/shared/agent-profile'
-import { agentProfileOptionRows, agentProfileOptionsForModel, isModelBoundOption, setAgentProfileOptionRow, type AgentProfileOptionKey } from '@superone/shared/agent-profile-options'
+import { launchDefaultsFromConfig } from '@superone/shared/agent-launch-defaults'
+import { agentProfileOptionRows, agentProfileOptionsForModel, isModelBoundOption, setAgentProfileOptionRow, type AgentProfileOptionKey } from '@superone/shared/agent-launch-options'
 import { HARNESS_CONTROLS } from '@/harness-ui/controls'
 import type { LaunchModelPatch } from '@/harness-ui/launch-model'
 import { LaunchSettingsBar } from '../chat/launch-settings-bar'
 
-const P = 'chat.permission.agentProfile'
+const P = 'chat.permission.launchRuntime'
 
-/** The same runtime controls in the agent confirmation and human settings editor. */
+/** A launch runtime's model, effort, options and permission mode, as the bot confirm card edits them. */
 export function LaunchRuntimeEditor({ harnessId, acpAgentId, editor, draft, onChange, catalogMode = 'local', onRefreshModels, modelsLoading }: {
   harnessId: HarnessId
   acpAgentId?: string

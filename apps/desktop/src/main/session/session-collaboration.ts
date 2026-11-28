@@ -51,9 +51,7 @@ import { codexLaunchPinsSpeed, resolveCodexServiceTier, toolResult } from './col
 import type { Session, SessionManager } from './types'
 import { openSessionAgentsConfirm } from './session-collaboration-confirm'
 import { hasExternalParent } from './collaboration-external-parent'
-import { currentApprovalFingerprint, isPreapprovedProfileLaunch } from './agent-profile-approval'
-import { getSessionProvider } from './session-provider-repo'
-import { isDefaultSessionProvider } from '@superone/shared/session-provider-definitions'
+import { isPreapprovedProfileLaunch } from './agent-profile-approval'
 import { profileLaunchConfig } from '@superone/shared/agent-profile-launch'
 
 export { setSessionCollaborationCallbacks } from './collaboration-host'
@@ -491,20 +489,15 @@ export function createGrants(parentSessionId: string, launches: SessionAgentLaun
     if (launch.config.remote) {
       return recordApprovedLaunch(grants, parentSessionId, launch, launch.config).approved
     }
-    const row = getSessionProvider(resolveProviderRowId(profile.id))!
-    const defaults = isDefaultSessionProvider(row)
-    if (preapproved.has(launch.launchId) && defaults) launch = { ...launch, config: profileLaunchConfig(launch.config, profile.defaultConfig) }
+    // Pre-approval covers only a built-in agent, whose launch takes its current defaults.
+    if (preapproved.has(launch.launchId)) launch = { ...launch, config: profileLaunchConfig(launch.config, profile.defaultConfig) }
     assertKnownApiProviderId(launch.config, profile)
     if (preapproved.has(launch.launchId) && !isPreapprovedProfileLaunch(profile, launch, launch.config.cwd ?? '')) {
       throw new Error('Profile approval or configuration changed. Request this launch again for user review.')
     }
     const config = {
       ...launch.config,
-      ...(preapproved.has(launch.launchId) ? { profileApproval: {
-        ...(defaults ? { source: 'defaults' } : {}),
-        fingerprint: currentApprovalFingerprint(row, profile),
-        cwd: launch.config.cwd,
-      } } : {}),
+      ...(preapproved.has(launch.launchId) ? { profileApproval: { source: 'defaults', cwd: launch.config.cwd } } : {}),
       ...(codexLaunchPinsSpeed(launch.config)
         ? { codexServiceTier: resolveCodexServiceTier(launch.agentId, launch.config, profile) }
         : {}),
@@ -556,7 +549,7 @@ export async function requestSessionAgents(
   const needsReview = launches.filter((launch) => !preapproved.has(launch.launchId))
   if (signal?.aborted) return toolResult({ status: 'cancelled' })
   if (needsReview.length === 0) return toolResult({
-    status: 'approved', approval: launches.some((launch) => profiles.find((profile) => profile.id === launch.agentId)?.followsDefaults) ? 'profile_defaults' : 'saved_profile', launches: createGrants(callerSessionId, launches, preapproved), next: START_APPROVED_LAUNCHES_HINT,
+    status: 'approved', approval: 'profile_defaults', launches: createGrants(callerSessionId, launches, preapproved), next: START_APPROVED_LAUNCHES_HINT,
   })
   let outcome: Awaited<ReturnType<typeof openSessionAgentsConfirm>>
   try {

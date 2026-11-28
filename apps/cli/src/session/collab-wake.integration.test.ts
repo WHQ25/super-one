@@ -56,7 +56,7 @@ function boot() {
     providers,
     projects,
     workspaceGit,
-    experimentalAgentProfilesEnabled: () => true,
+    defaultLaunchPreapprovalEnabled: () => true,
   })
   return { sessions, collab, projects, turns, leases, environmentId }
 }

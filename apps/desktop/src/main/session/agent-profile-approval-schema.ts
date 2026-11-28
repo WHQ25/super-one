@@ -1,4 +1,7 @@
-/** Additive DDL only: database startup must not load Profile catalogs or harnesses. */
+/**
+ * Approvals of the retired saved Agent Profiles. Nothing reads or writes the
+ * table any more; it stays so existing databases keep their schema.
+ */
 import type Database from 'better-sqlite3'
 
 export function ensureAgentProfileApprovalSchema(db: Database.Database): void {

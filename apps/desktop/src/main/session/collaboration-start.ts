@@ -1,6 +1,4 @@
-import { isAcpProtocolHarness } from '@superone/shared/acp-brand'
 import { getBotRow, grantBotParent, markBotSession } from '../db-bots'
-import { assertAgentProfileLaunchEnabled, isAgentProfilesEnabled } from './agent-profile-feature'
 /**
  * session_collab_start: create (spawn/handoff) or bind (link) the approved
  * session and deliver its opening task.
@@ -51,9 +49,7 @@ import {
   wakeLinkPeer,
 } from './collaboration-host'
 import type { Session, SessionManager } from './types'
-import { currentApprovalFingerprint, isPreapprovedProfileLaunch } from './agent-profile-approval'
-import { getSessionProvider } from './session-provider-repo'
-import { isDefaultSessionProvider } from '@superone/shared/session-provider-definitions'
+import { isAgentProfileApproved } from './agent-profile-approval'
 import { profileLaunchConfig } from '@superone/shared/agent-profile-launch'
 
 /** Title (null while untitled) and project of the session that launched `grant`. */
@@ -207,25 +203,19 @@ async function startSessionAgentImpl(
   } catch (error) {
     return errorResult(error)
   }
-  // A saved-Profile approval is rechecked after request, before any worktree,
-  // runtime creation or undelivered task. A completed retry has no new effect.
+  // A pre-approved default launch is rechecked after request, before any
+  // worktree, runtime creation or undelivered task. A completed retry has no new effect.
   const approvedConfig = parseConfig(grant.config_json) as SessionAgentLaunchConfig & {
-    profileApproval?: { source?: 'defaults'; fingerprint: string; cwd: string }
+    profileApproval?: { source?: 'defaults'; cwd: string }
     launchId?: string; summary?: string; codexServiceTier?: unknown; handoffSessionId?: string
   }
   const originalAssertControl = assertControl
   assertControl = () => {
     originalAssertControl()
-    const rowId = resolveProviderRowId(grant.agent_id)
-    if (grant.task_sent !== 1) assertAgentProfileLaunchEnabled(getSessionProvider(rowId)?.config)
     if (approvedConfig.profileApproval && grant.task_sent !== 1) {
-      const { profileApproval, launchId: _id, summary: _summary, codexServiceTier: _tier, handoffSessionId: _handoff, ...config } = approvedConfig
+      // A grant from a retired saved Profile carries no `source`: it asks again.
       const profile = findSessionAgentProfile(listSessionAgentProfiles(), grant.agent_id)
-      const row = getSessionProvider(rowId)
-      if (isAgentProfilesEnabled() && profileApproval.source === 'defaults' && profile && row && isDefaultSessionProvider(row)
-        && (!isAcpProtocolHarness(profile.harnessId) || profile.acpAgentId)) return
-      if (!profile || !row || currentApprovalFingerprint(row, profile) !== profileApproval.fingerprint
-        || !isPreapprovedProfileLaunch(profile, { launchId: '', mode: grant.kind, agentId: profile.id, name: '', role: '', summary: '', config }, profileApproval.cwd)) {
+      if (approvedConfig.profileApproval.source !== 'defaults' || !profile || !isAgentProfileApproved(profile)) {
         throw new Error('Profile approval or configuration changed. Request this launch again for user review.')
       }
     }

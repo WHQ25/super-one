@@ -64,12 +64,12 @@ export function AppSettingsPage() {
 
   const experimentalClaudeOpenAiChatEnabled = useAppStore((s) => s.experimentalClaudeOpenAiChatEnabled)
   const setExperimentalClaudeOpenAiChatEnabled = useAppStore((s) => s.setExperimentalClaudeOpenAiChatEnabled)
-  const [savingAgentProfiles, setSavingAgentProfiles] = useState(false)
+  const [savingPreapproval, setSavingPreapproval] = useState(false)
   const [savingBots, setSavingBots] = useState(false)
   const botsEnabled = useAppStore((s) => s.experimentalBotsEnabled)
   const setBotsEnabled = useAppStore((s) => s.setExperimentalBotsEnabled)
-  const agentProfilesEnabled = useAppStore((s) => s.experimentalAgentProfilesEnabled)
-  const setAgentProfilesEnabled = useAppStore((s) => s.setExperimentalAgentProfilesEnabled)
+  const preapprovalEnabled = useAppStore((s) => s.defaultLaunchPreapprovalEnabled)
+  const setPreapprovalEnabled = useAppStore((s) => s.setDefaultLaunchPreapprovalEnabled)
   const experimentalRemoteNodesEnabled = useAppStore((s) => s.experimentalRemoteNodesEnabled)
   const setExperimentalRemoteNodesEnabled = useAppStore((s) => s.setExperimentalRemoteNodesEnabled)
 
@@ -286,19 +286,19 @@ export function AppSettingsPage() {
 
       <SettingsSection title={t('settings.general.experimental')}>
         <SettingsRow
-          label={t('settings.general.experimentalAgentProfiles.label')}
-          description={t('settings.general.experimentalAgentProfiles.description')}
+          label={t('settings.general.defaultLaunchPreapproval.label')}
+          description={t('settings.general.defaultLaunchPreapproval.description')}
         >
           <Switch
-            aria-label={t('settings.general.experimentalAgentProfiles.label')}
-            checked={agentProfilesEnabled}
+            aria-label={t('settings.general.defaultLaunchPreapproval.label')}
+            checked={preapprovalEnabled}
             onCheckedChange={(enabled) => {
-              setSavingAgentProfiles(true)
-              void setAgentProfilesEnabled(enabled).then(() => {
-                toast.success(t(enabled ? 'settings.general.experimentalAgentProfiles.enabled' : 'settings.general.experimentalAgentProfiles.disabled'))
-              }).catch((error) => toast.error(String(error))).finally(() => setSavingAgentProfiles(false))
+              setSavingPreapproval(true)
+              void setPreapprovalEnabled(enabled).then(() => {
+                toast.success(t(enabled ? 'settings.general.defaultLaunchPreapproval.enabled' : 'settings.general.defaultLaunchPreapproval.disabled'))
+              }).catch((error) => toast.error(String(error))).finally(() => setSavingPreapproval(false))
             }}
-            disabled={loading || savingAgentProfiles}
+            disabled={loading || savingPreapproval}
           />
         </SettingsRow>
         <SettingsRow

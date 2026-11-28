@@ -1,7 +1,5 @@
 # SuperOne agent collaboration (`session_collab_*`)
 
-Agent Profile management, tools, and preapproved launches require the **Agent Profiles** experiment in **Settings → General → Experimental**. When disabled, regular collaboration still requires user review.
-
 Read this before `session_collab_request`, especially when a child needs an isolated checkout or a different project.
 
 ## Three launch modes
@@ -48,7 +46,7 @@ A suggestion is a card the user may launch whenever they like. Launching it is a
 |------|--------|
 | 1 | **Spawn / handoff:** call `session_collab_list_agents` and choose an `agentId` by its `description`. Only when a launch needs `config` beyond the user's defaults, call it again with that `id` (see [Launch defaults](#launch-defaults-providers-and-accounts)). **Link:** take `sessionId` from `@session` / session tools. |
 | 2 | Call `session_collab_request` with one or more launches (`mode` optional, defaults to `spawn`). Spawn/handoff: invent `name`/`role` and pass a short `summary` for the user to approve. Link: pass `sessionId` + `summary`. Do not write the brief yet — a rejected request never costs it. |
-| 3 | Matching local Default Profile launches follow current user settings without confirmation. The host reuses saved Profile consent when it matches, and asks for other launches. Each approved launch returns its `launchId`. |
+| 3 | The host asks the user to confirm, except for launches [pre-approved](#pre-approved-launches) by the user's setting. Each approved launch returns its `launchId`. |
 | 4 | Call `session_collab_start({ launchId, task })` for every approved launch back-to-back. `task` is the full Markdown brief. Spawn: host creates the child and delivers `task`. Handoff: host creates the sibling and delivers `task`. Link: host binds the peer and wakes it; a `task` becomes the opening mailbox message. A retry with the same `launchId` is idempotent and keeps the first `task`. |
 | 5 | Spawn/link only: exchange durable Markdown handoffs with `session_collab_send({ to: sessionId })` and `session_collab_retrieve`. Delivery is push-based; never poll while waiting. Handoff has no step 5. |
 | 6 | Leave a spawn child running when its task is done. Settle it only when the user explicitly asks (see [Settle a finished child](#settle-a-finished-child)). |
@@ -101,8 +99,6 @@ A single request may mix spawn, handoff and link launches (one confirm card, mul
 
 `session_collab_list_agents({ id })` returns the agent's `defaultConfig`, its `models` with their efforts, and `apiProviders`. `defaultConfig` is the user's own launch setup for that agent: model, effort, permission and sandbox mode, and the `apiProviderId` (key or subscription account) their chats run on. Start from it. When it fits the task, leave those `config` fields out and the host applies it. Change a field when the user asks for something else, or when the task needs something the default lacks. Setting `config.model` re-picks the effort and options you leave out for that model; an explicit `effort` or `fastMode` that model cannot carry is rejected.
 
-Besides the built-in `<harness>-base` agents, the list includes agent profiles the user saved: named agents whose `description` says what they are for, whose own model, effort, permission mode and harness options (Codex Fast, Grok context window, OpenCode agent, …) are already in its `defaultConfig`, and whose instructions reach the child's system prompt ahead of the collaboration protocol. Pick one by its description the way you would pick a harness. To create or change one, use `agent_profile_list` / `agent_profile_apply` / `agent_profile_delete`; every write asks the user.
-
 What you can read to decide, when it matters. The user's instructions decide how to use it; there is no preferred policy:
 
 | Source | Tells you |
@@ -114,14 +110,13 @@ What you can read to decide, when it matters. The user's instructions decide how
 
 Usage and `apiProviderId` belong to the machine that reports them: a launch on another machine uses that machine's ids.
 
-## Saved Profiles and coordination
+## Pre-approved launches
 
-For Profile creation, explicit long-term collaboration approval, deletion
-revocation and the ordinary Coordinator Profile pattern, read
-`read_manual({ domain: "product", topic: "agent-profiles" })`.
-Exact local same-project spawn/handoff configurations use dynamic Default
-Profiles or matching saved consent; other launches retain normal confirmation.
-Children start on demand.
+When the user turns on **Pre-approve default launches** in **Settings →
+General → Experimental**, an exact local same-project spawn or handoff of a
+built-in `<harness>-base` agent at its current `defaultConfig` needs no
+confirmation. Any other launch, including one that changes a `config` field,
+asks as usual. Children start on demand.
 
 ## Choose `cwd` or `worktree`
 

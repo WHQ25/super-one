@@ -1,6 +1,5 @@
 import type { CodexVoicePreviews } from '@superone/shared/codex-voice-previews'
 import type { WindowLayoutAPI } from '@superone/shared/window-layout'
-import type { AgentProfileManagementAPI } from '@superone/shared/agent-profile-management'
 import type { DetailTarget, DetailUpdate } from '@superone/shared/environment/detail'
 import type { CodexAccount, CodexManagedLoginStart } from '@superone/shared/codex-accounts'
 import type { CollaborationMailboxAPI } from '@superone/shared/collaboration-mailbox'
@@ -75,7 +74,6 @@ interface AgentAPI {
 }
 
 interface AppAPI extends WindowLayoutAPI {
-  agentProfiles: AgentProfileManagementAPI
   bots: import('@superone/shared/bot-management').BotManagementAPI
   collaborationMailbox: CollaborationMailboxAPI
   platform: NodeJS.Platform

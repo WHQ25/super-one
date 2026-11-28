@@ -35,7 +35,7 @@ export const DEFAULT_NODE_AGENT_SETTINGS: NodeAgentSettings = {
     permissionPreset: '',
   },
   experimentalClaudeOpenAiChatEnabled: false,
-  experimentalAgentProfilesEnabled: false,
+  defaultLaunchPreapprovalEnabled: false,
   projectsDir: '',
 }
 
@@ -96,7 +96,11 @@ export function normalizeNodeAgentSettings(raw: unknown): NodeAgentSettings {
       ? (r.agent as Record<string, unknown>)
       : r
   return {
-    experimentalAgentProfilesEnabled: agent.experimentalAgentProfilesEnabled === true,
+    // A file written before the setting had its own name keeps the retired Agent Profiles flag's value.
+    defaultLaunchPreapprovalEnabled: asBoolean(
+      agent.defaultLaunchPreapprovalEnabled,
+      agent.experimentalAgentProfilesEnabled === true,
+    ),
     claude: normalizeClaude(agent.claude),
     codex: normalizeCodex(agent.codex),
     experimentalClaudeOpenAiChatEnabled: asBoolean(
@@ -112,7 +116,7 @@ export function mergeNodeAgentSettings(
   patch: NodeAgentSettingsPatch,
 ): NodeAgentSettings {
   const next: NodeAgentSettings = {
-    experimentalAgentProfilesEnabled: patch.experimentalAgentProfilesEnabled ?? current.experimentalAgentProfilesEnabled,
+    defaultLaunchPreapprovalEnabled: patch.defaultLaunchPreapprovalEnabled ?? current.defaultLaunchPreapprovalEnabled,
     claude: { ...current.claude },
     codex: { ...current.codex },
     experimentalClaudeOpenAiChatEnabled: current.experimentalClaudeOpenAiChatEnabled,
@@ -190,6 +194,7 @@ export function loadNodeAgentSettings(configPath: string): NodeAgentSettings {
     file.claude
     || file.codex
     || typeof file.experimentalClaudeOpenAiChatEnabled === 'boolean'
+    || typeof file.defaultLaunchPreapprovalEnabled === 'boolean'
     || typeof file.experimentalAgentProfilesEnabled === 'boolean'
   ) {
     return normalizeNodeAgentSettings(file)

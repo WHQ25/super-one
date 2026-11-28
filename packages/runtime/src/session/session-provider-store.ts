@@ -1,14 +1,14 @@
 /**
  * SQLite-backed session_providers table (node / CLI).
- * Aligns with desktop `session-provider-repo` schema for multi-profile models
- * and collaboration.listProfiles.
+ * Aligns with desktop `session-provider-repo` schema: one base row per harness
+ * plus custom run configurations, listed by collaboration.listProfiles.
  */
 
 import { randomUUID } from 'node:crypto'
 import type { HarnessId } from '@superone/shared/session-types'
 import { resolveLegacyHarnessId } from '@superone/shared/acp-brand'
 import { BASE_SESSION_PROVIDER_DEFINITIONS, baseSessionProviderId } from '@superone/shared/session-provider-definitions'
-import { parseAgentProfileSpec, providerLaunchRuntime } from '@superone/shared/agent-profile'
+import { providerLaunchRuntime } from '@superone/shared/agent-launch-defaults'
 import type { SqliteDatabase } from '../sqlite'
 
 export interface SessionProviderRecord {
@@ -42,28 +42,12 @@ function assertHarnessId(raw: string): HarnessId {
   return raw as HarnessId
 }
 
-function normalizeConfig(harnessId: HarnessId, config: unknown): unknown {
+function normalizeConfig(config: unknown): unknown {
   if (config === undefined || config === null) return {}
   if (typeof config !== 'object' || Array.isArray(config)) {
     throw Object.assign(new Error('config must be an object'), { code: 'invalid_argument' })
   }
-  const profile = (config as { profile?: unknown }).profile
-  if (profile === undefined) return config
-  // Harness-agnostic, so checked here for every host rather than in each harness schema.
-  const parsed = parseAgentProfileSpec(profile, harnessId)
-  if (!parsed.ok) throw Object.assign(new Error(parsed.error), { code: 'invalid_argument' })
-  return { ...config, profile: parsed.value }
-}
-
-function hasProfile(config: unknown): boolean {
-  return !!config && typeof config === 'object' && (config as { profile?: unknown }).profile !== undefined
-}
-
-function profileWriteRefused(): Error {
-  return Object.assign(
-    new Error('Agent profiles change only through reviewed Profile settings or agent_profile_apply / agent_profile_delete, which ask the user first.'),
-    { code: 'failed_precondition' },
-  )
+  return config
 }
 
 function configAgentId(config: unknown): string | null {
@@ -153,11 +137,7 @@ export interface UpdateSessionProviderInput {
   config?: unknown
 }
 
-/**
- * Provider rows as RPC and IPC clients see them. These writes refuse agent
- * profile rows (`config.profile`): a profile is a standing permission boundary
- * the user confirms change by change, see {@link AgentProfileWriter}.
- */
+/** Provider rows as RPC and IPC clients see them. */
 export interface SessionProviderStore {
   list(): SessionProviderRecord[]
   listByHarness(harnessId: string): SessionProviderRecord[]
@@ -166,17 +146,6 @@ export interface SessionProviderStore {
   create(input: CreateSessionProviderInput): SessionProviderRecord
   update(id: string, patch: UpdateSessionProviderInput): SessionProviderRecord
   delete(id: string): boolean
-}
-
-/**
- * Agent profile writes, for a host's own reviewed management flow only — never
- * served raw over provider RPC or IPC. `expected` is the row the user saw: a row changed since
- * fails with `aborted` instead of being overwritten with an unseen state.
- */
-export interface AgentProfileWriter {
-  create(input: CreateSessionProviderInput & { config: { profile: unknown } }): SessionProviderRecord
-  update(id: string, patch: UpdateSessionProviderInput & { config: { profile: unknown } }, expected: SessionProviderRecord): SessionProviderRecord
-  delete(id: string, expected: SessionProviderRecord): boolean
 }
 
 /**
@@ -207,17 +176,17 @@ export function settingsFromSessionProviderConfig(config: unknown): {
 }
 
 export interface SessionProviderStoreOptions {
-  /** The host's own check of a profile config (its harness schemas); returns the config to store. */
+  /** The host's own check of a row config (its harness schemas); returns the config to store. */
   validateConfig?(harnessId: HarnessId, config: unknown): unknown
 }
 
 export function createSessionProviderStore(
   db: SqliteDatabase,
   options: SessionProviderStoreOptions = {},
-): SessionProviderStore & { profiles: AgentProfileWriter } {
+): SessionProviderStore {
   ensureSessionProvidersTable(db)
   const validConfig = (harnessId: HarnessId, config: unknown): unknown => {
-    const normalized = normalizeConfig(harnessId, config)
+    const normalized = normalizeConfig(config)
     if (!options.validateConfig) return normalized
     try {
       return options.validateConfig(harnessId, normalized)
@@ -310,49 +279,13 @@ export function createSessionProviderStore(
     return get(existing.id)!
   }
 
-  const remove = (id: string): void => {
-    db.prepare('DELETE FROM session_providers WHERE id = ?').run(id)
-  }
-
-  /** The row still holds what the user confirmed against. */
-  const assertUnchanged = (current: SessionProviderRecord, expected: SessionProviderRecord): void => {
-    if (current.name === expected.name && JSON.stringify(current.config) === JSON.stringify(expected.config)) return
-    throw Object.assign(new Error(`Agent profile ${current.id} changed while waiting for confirmation.`), { code: 'aborted' })
-  }
-
-  const create = (input: CreateSessionProviderInput): SessionProviderRecord => {
-    if (hasProfile(input.config)) throw profileWriteRefused()
-    return insert(input)
-  }
-
-  const update = (id: string, patch: UpdateSessionProviderInput): SessionProviderRecord => {
-    const existing = existingCustom(id, 'update')!
-    if (hasProfile(existing.config) || hasProfile(patch.config)) throw profileWriteRefused()
-    return write(existing, patch)
-  }
+  const update = (id: string, patch: UpdateSessionProviderInput): SessionProviderRecord =>
+    write(existingCustom(id, 'update')!, patch)
 
   const del = (id: string): boolean => {
-    const existing = existingCustom(id, 'delete')
-    if (!existing) return false
-    if (hasProfile(existing.config)) throw profileWriteRefused()
-    remove(id)
+    if (!existingCustom(id, 'delete')) return false
+    db.prepare('DELETE FROM session_providers WHERE id = ?').run(id)
     return true
-  }
-
-  const profiles: AgentProfileWriter = {
-    create: insert,
-    update: (id, patch, expected) => {
-      const existing = existingCustom(id, 'update')!
-      assertUnchanged(existing, expected)
-      return write(existing, patch)
-    },
-    delete: (id, expected) => {
-      const existing = existingCustom(id, 'delete')
-      if (!existing) return false
-      assertUnchanged(existing, expected)
-      remove(id)
-      return true
-    },
   }
 
   return {
@@ -360,9 +293,8 @@ export function createSessionProviderStore(
     listByHarness,
     get,
     getBase,
-    create,
+    create: insert,
     update,
     delete: del,
-    profiles,
   }
 }

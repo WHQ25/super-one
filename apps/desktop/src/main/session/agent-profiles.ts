@@ -11,7 +11,7 @@
  * re-exports the public surface so existing importers keep working.
  */
 
-import { isAgentProfilesEnabled } from './agent-profile-feature'
+import { isDefaultLaunchPreapprovalEnabled } from './agent-profile-feature'
 import type {
   AgentMentionTarget,
   EffortLevel,
@@ -27,12 +27,11 @@ import {
   launchConfigFromDefaults,
   launchDefaultsFromConfig,
   providerLaunchRuntime,
-  readAgentProfile,
   resolveAgentLaunchDefaults,
   type AgentLaunchDefaults,
   type AgentProfileCatalog,
-} from '@superone/shared/agent-profile'
-import type { AgentProfileListChoice, AgentProfileListOptionKey } from '@superone/shared/agent-profile-options'
+} from '@superone/shared/agent-launch-defaults'
+import type { AgentProfileListChoice, AgentProfileListOptionKey } from '@superone/shared/agent-launch-options'
 import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
 import { isDefaultSessionProvider, sessionProviderDisplayName } from '@superone/shared/session-provider-definitions'
 import { acpAgentDisplayName, acpAgentIdForHarness, isAcpProtocolHarness, isAntigravityAcpAgent, resolveHarnessBrandKey } from '@superone/shared/acp-brand'
@@ -269,9 +268,8 @@ function profileDisplayName(
   provider: ReturnType<typeof listSessionProviders>[number],
   acpAgentId: string | null,
 ): string {
-  // A user-named agent keeps its name, a base row reads as its harness, and the
-  // built-in ACP row as its agent.
-  if (!isAcpProtocolHarness(provider.harnessId) || readAgentProfile(provider.config)) return sessionProviderDisplayName(provider)
+  // A base row reads as its harness, and an ACP row as its agent.
+  if (!isAcpProtocolHarness(provider.harnessId)) return sessionProviderDisplayName(provider)
   const cached = readAcpHarnessResources(provider.harnessId)
   const catalogName = acpAgentId
     ? cached?.agents?.find((agent) => agent.id === acpAgentId)?.name
@@ -340,14 +338,6 @@ function launchDefaultConfig(
   }
 }
 
-/** Virtual proposals and stored Profiles use the same default resolution. */
-export function agentProfileLaunchConfig(provider: ReturnType<typeof listSessionProviders>[number]): SessionAgentLaunchConfig {
-  const acpAgentId = isAcpProtocolHarness(provider.harnessId) ? resolveAcpAgentId(provider) : null
-  return launchDefaultConfig(provider.harnessId, profileResources(provider, {
-    acpAgentId,
-  }).defaultConfig, acpAgentId)
-}
-
 /**
  * Every launchable provider row, base rows first (that ordering is load-bearing
  * for `@` slug de-duplication: a user-defined "Codex" gets suffixed, the
@@ -362,9 +352,7 @@ function providerEntries(
   provider: ReturnType<typeof listSessionProviders>[number]
   acpAgentId: string | null
 }> {
-  const enabled = isAgentProfilesEnabled()
   return listSessionProviders()
-    .filter((provider) => enabled || !readAgentProfile(provider.config))
     .filter(accept)
     .map((provider) => ({
       provider,
@@ -445,13 +433,12 @@ export function sessionAgentProfile(
     id,
     name,
     harnessId: provider.harnessId,
-    ...(isDefaultSessionProvider(provider) && isAgentProfilesEnabled() ? { followsDefaults: true } : {}),
+    ...(isDefaultSessionProvider(provider) && isDefaultLaunchPreapprovalEnabled() ? { followsDefaults: true } : {}),
     ...(acpAgentId ? { acpAgentId } : {}),
     brandKey,
-    description: readAgentProfile(provider.config)?.identity.description
-      ?? (isAcpProtocolHarness(provider.harnessId)
-        ? `ACP agent ${acpAgentId ?? 'unknown'} (${brandKey})`
-        : `${provider.harnessId} harness with the built-in configuration`),
+    description: isAcpProtocolHarness(provider.harnessId)
+      ? `ACP agent ${acpAgentId ?? 'unknown'} (${brandKey})`
+      : `${provider.harnessId} harness with the built-in configuration`,
     defaultConfig: launchDefaultConfig(provider.harnessId, resources.defaultConfig, acpAgentId),
     models,
     efforts: resources.efforts,

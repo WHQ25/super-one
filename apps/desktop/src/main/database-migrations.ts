@@ -26,7 +26,7 @@ import {
   ensureCollaborationGrantUniqueness,
 } from '@superone/runtime/collaboration'
 import { DRAFTS_TABLE_DDL } from '@superone/runtime/drafts'
-import { BASE_SESSION_PROVIDER_DEFINITIONS } from '@superone/shared/session-provider-definitions'
+import { BASE_SESSION_PROVIDER_DEFINITIONS, baseSessionProviderId } from '@superone/shared/session-provider-definitions'
 import type Database from 'better-sqlite3'
 import { ensureSessionFileDeliveriesSchema } from './db-session-deliveries'
 import { ensureTerminalCommandRulesSchema } from './db-terminal-command-rules'
@@ -753,6 +753,7 @@ function applyMigrations(db: Database.Database): void {
   ensureBotsSchema(db)
   ensureSettledSessions(db)
   settleRecentSessionsOnce(db)
+  removeSavedAgentProfilesOnce(db)
 }
 
 /**
@@ -834,6 +835,46 @@ export function settleRecentSessionsOnce(db: Database.Database): void {
     SETTLED_RECENT_KEEP_META_KEY,
     String(SETTLED_RECENT_KEEP_PER_PROJECT),
   )
+}
+
+/**
+ * `app_meta` marker for {@link removeSavedAgentProfilesOnce}. Present means the
+ * saved Agent Profile rows were already removed.
+ */
+export const SAVED_AGENT_PROFILES_REMOVED_META_KEY = 'saved_agent_profiles_removed'
+
+/**
+ * One launch only: saved Agent Profiles are retired
+ * (docs/features/agent-profile-preapproval.md). Every non-base
+ * `session_providers` row carrying `config.profile` is deleted, and the
+ * sessions started on it move to their harness's base row, as deleting a
+ * profile did, so they still resume. Its approval row goes too; nothing is
+ * converted. Other custom rows are kept. The marker is written in the same
+ * migration transaction.
+ */
+export function removeSavedAgentProfilesOnce(db: Database.Database): void {
+  const applied = db.prepare('SELECT value FROM app_meta WHERE key = ?').get(SAVED_AGENT_PROFILES_REMOVED_META_KEY)
+  if (applied) return
+  const rows = db.prepare('SELECT id, harness_id, config_json FROM session_providers WHERE is_base = 0').all() as Array<{
+    id: string
+    harness_id: string
+    config_json: string
+  }>
+  const moveSessions = db.prepare('UPDATE sessions SET provider_id = ? WHERE provider_id = ?')
+  const deleteApproval = db.prepare('DELETE FROM agent_profile_approvals WHERE profile_id = ?')
+  const deleteRow = db.prepare('DELETE FROM session_providers WHERE id = ?')
+  let removed = 0
+  for (const row of rows) {
+    const config = safeParse<Record<string, unknown> | null>(row.config_json, null)
+    if (!config || typeof config !== 'object' || config.profile === undefined) continue
+    const agentId = typeof config.agentId === 'string' ? config.agentId : null
+    moveSessions.run(baseSessionProviderId(row.harness_id, agentId), row.id)
+    deleteApproval.run(row.id)
+    deleteRow.run(row.id)
+    removed += 1
+  }
+  if (removed) log.info(`[db] removed ${removed} saved Agent Profile row(s); their sessions moved to the harness base rows`)
+  db.prepare('INSERT INTO app_meta (key, value) VALUES (?, ?)').run(SAVED_AGENT_PROFILES_REMOVED_META_KEY, String(removed))
 }
 
 function seedBaseSessionProviders(db: Database.Database): void {

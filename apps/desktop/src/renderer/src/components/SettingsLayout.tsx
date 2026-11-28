@@ -19,7 +19,6 @@ import { EditorSettingsPage } from './EditorSettingsPage'
 import { SettingsNavGroup, SettingsNavItem } from './settings/SettingsNav'
 import { isComputerUseSupportedPlatform } from '@/lib/computer-use-platform'
 
-const AgentProfilesPage = lazy(() => import('./AgentProfilesPage').then((m) => ({ default: m.AgentProfilesPage })))
 const BotsPage = lazy(() => import('./BotsPage').then((m) => ({ default: m.BotsPage })))
 
 const UsagePage = lazy(() => import('./UsagePage').then((m) => ({ default: m.UsagePage })))
@@ -39,7 +38,6 @@ const tabGroups = [
     tabs: [
       { id: 'providers' as const, labelKey: 'settings.layout.tabs.providers', icon: Brain },
       { id: 'harnesses' as const, labelKey: 'settings.layout.tabs.harnesses', icon: Cpu },
-      { id: 'agent-profiles' as const, labelKey: 'settings.layout.tabs.agentProfiles', icon: Bot },
       { id: 'bots' as const, labelKey: 'settings.layout.tabs.bots', icon: Bot },
     ],
   },
@@ -64,7 +62,6 @@ const tabGroups = [
 export function SettingsLayout() {
   const { t } = useTranslation()
   const settingsTab = useAppStore((s) => s.settingsTab)
-  const agentProfilesEnabled = useAppStore((s) => s.experimentalAgentProfilesEnabled)
   const botsEnabled = useAppStore((s) => s.experimentalBotsEnabled)
   const setSettingsTab = useAppStore((s) => s.setSettingsTab)
   const navigateTo = useAppStore((s) => s.navigateTo)
@@ -76,7 +73,6 @@ export function SettingsLayout() {
     (settingsTab as string) === 'environments' ? 'remote' : settingsTab
   const activeSettingsTab =
     (!computerUseSupported && resolvedSettingsTab === 'computer-use')
-      || (!agentProfilesEnabled && resolvedSettingsTab === 'agent-profiles')
       || (!botsEnabled && resolvedSettingsTab === 'bots')
       || (!builtInTabs.has(resolvedSettingsTab) && settingsPageEntries.length === 0)
       ? 'app-settings'
@@ -98,7 +94,6 @@ export function SettingsLayout() {
             <SettingsNavGroup key={group.labelKey} label={t(group.labelKey)}>
               {group.tabs
                 .filter((tab) => computerUseSupported || tab.id !== 'computer-use')
-                .filter((tab) => agentProfilesEnabled || tab.id !== 'agent-profiles')
                 .filter((tab) => botsEnabled || tab.id !== 'bots')
                 .map((tab) => (
                   <SettingsNavItem
@@ -128,7 +123,6 @@ export function SettingsLayout() {
         {activeSettingsTab === 'appearance' && <AppearancePage />}
         {activeSettingsTab === 'storage' && <StorageSettingsPage />}
         {activeSettingsTab === 'harnesses' && <HarnessesSettingsPage />}
-        {activeSettingsTab === 'agent-profiles' && <Suspense fallback={<div className="flex h-full items-center justify-center"><Loader2 className="size-5 animate-spin text-muted-foreground" /></div>}><AgentProfilesPage /></Suspense>}
         {activeSettingsTab === 'bots' && <Suspense fallback={<div className="flex h-full items-center justify-center"><Loader2 className="size-5 animate-spin text-muted-foreground" /></div>}><BotsPage onOpenHome={(home) => import('@/lib/open-bot-home').then(({ openBotHomeThread }) => openBotHomeThread(home))} /></Suspense>}
         {activeSettingsTab === 'browser' && <BrowserSettingsPage />}
         {activeSettingsTab === 'computer-use' && <ComputerUseSettingsPage />}

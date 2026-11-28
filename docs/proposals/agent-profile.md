@@ -1,10 +1,12 @@
 # Agent Profile
 
-Status: v1 shipped (minimal cut, §0); later phases on hold · Updated: 2026-11-28
+Status: superseded · Updated: 2026-11-28
 
-Direction: [superbot.md](superbot.md) (draft) proposes replacing saved Agent
-Profiles with Bots. Do not start the later phases here until that is decided;
-once it is accepted this proposal becomes `superseded`.
+Superseded by [superbot.md](superbot.md): saved Agent Profiles were removed and
+Bots are SuperOne's named agents. What remains of v1, pre-approval of default
+launches, is described in
+[agent-profile-preapproval.md](../features/agent-profile-preapproval.md). The
+rest of this file records the retired design.
 
 Scope: turn a `session_providers` row ("run configuration") into a
 user-customizable **Agent Profile** — a named agent with its own identity,

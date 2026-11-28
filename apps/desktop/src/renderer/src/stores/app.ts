@@ -74,7 +74,7 @@ type UpdateStatus =
   | 'migration-downloading'
   | 'migration-downloaded'
   | 'migration-error'
-export type SettingsTab = 'providers' | 'agents' | 'skills' | 'mcp' | 'plugins' | 'hooks' | 'apps' | 'preferences' | 'remote' | 'usage' | 'automations' | 'app-settings' | 'appearance' | 'storage' | 'browser' | 'computer-use' | 'terminal' | 'editor' | 'harnesses' | 'agent-profiles' | 'bots'
+export type SettingsTab = 'providers' | 'agents' | 'skills' | 'mcp' | 'plugins' | 'hooks' | 'apps' | 'preferences' | 'remote' | 'usage' | 'automations' | 'app-settings' | 'appearance' | 'storage' | 'browser' | 'computer-use' | 'terminal' | 'editor' | 'harnesses' | 'bots'
 
 /** Nested config pages opened from Settings → Harnesses (reuse existing page components). */
 export type HarnessConfigSection =
@@ -247,8 +247,8 @@ interface AppState extends HarnessThemeState {
   loadBrandHues: () => Promise<void>
 
   experimentalAgentsEnabled: boolean
-  experimentalAgentProfilesEnabled: boolean
-  setExperimentalAgentProfilesEnabled: (enabled: boolean) => Promise<void>
+  defaultLaunchPreapprovalEnabled: boolean
+  setDefaultLaunchPreapprovalEnabled: (enabled: boolean) => Promise<void>
   /** Bots: the Bots sidebar group, Settings → Agent → Bots and the bot tools. */
   experimentalBotsEnabled: boolean
   setExperimentalBotsEnabled: (enabled: boolean) => Promise<void>
@@ -1278,7 +1278,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     set(patch)
   },
   experimentalAgentsEnabled: false,
-  experimentalAgentProfilesEnabled: false,
+  defaultLaunchPreapprovalEnabled: false,
   experimentalBotsEnabled: false,
   enabledExperimentalAgents: [],
   experimentalClaudeOpenAiChatEnabled: false,
@@ -1307,7 +1307,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       set({
         ...readHarnessThemeSettings(settings),
         experimentalAgentsEnabled: settings.experimentalAgentsEnabled,
-        experimentalAgentProfilesEnabled: settings.experimentalAgentProfilesEnabled === true,
+        defaultLaunchPreapprovalEnabled: settings.defaultLaunchPreapprovalEnabled === true,
         experimentalBotsEnabled: settings.experimentalBotsEnabled === true,
         enabledExperimentalAgents: settings.enabledExperimentalAgents ?? [],
         experimentalClaudeOpenAiChatEnabled: settings.experimentalClaudeOpenAiChatEnabled ?? false,
@@ -1346,9 +1346,9 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
 
-  setExperimentalAgentProfilesEnabled: async (enabled) => {
-    const result = await window.app.saveAppSettings({ experimentalAgentProfilesEnabled: enabled })
-    set({ experimentalAgentProfilesEnabled: result.experimentalAgentProfilesEnabled === true })
+  setDefaultLaunchPreapprovalEnabled: async (enabled) => {
+    const result = await window.app.saveAppSettings({ defaultLaunchPreapprovalEnabled: enabled })
+    set({ defaultLaunchPreapprovalEnabled: result.defaultLaunchPreapprovalEnabled === true })
   },
 
   setExperimentalBotsEnabled: async (enabled) => {
@@ -1557,7 +1557,7 @@ if (typeof window !== 'undefined') {
       experimentalAgentsEnabled: settings.experimentalAgentsEnabled,
       enabledExperimentalAgents: settings.enabledExperimentalAgents ?? [],
       experimentalClaudeOpenAiChatEnabled: settings.experimentalClaudeOpenAiChatEnabled ?? false,
-      experimentalAgentProfilesEnabled: settings.experimentalAgentProfilesEnabled === true,
+      defaultLaunchPreapprovalEnabled: settings.defaultLaunchPreapprovalEnabled === true,
       experimentalBotsEnabled: settings.experimentalBotsEnabled === true,
       experimentalRemoteNodesEnabled: settings.experimentalRemoteNodesEnabled ?? false,
       terminalLightPalette: settings.terminalLightPalette,

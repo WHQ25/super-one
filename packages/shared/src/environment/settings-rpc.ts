@@ -46,8 +46,8 @@ export interface NodeAgentSettings {
   claude: NodeClaudeAgentDefaults
   codex: NodeCodexAgentDefaults
   experimentalClaudeOpenAiChatEnabled: boolean
-  /** Opt-in Agent Profiles and their preapproved collaboration launches. */
-  experimentalAgentProfilesEnabled: boolean
+  /** Opt-in: local same-project launches of a built-in agent at current defaults skip the confirm card. */
+  defaultLaunchPreapprovalEnabled: boolean
   /**
    * Directory `git.clone` puts a repository in when the caller names none, as
    * when another machine launches an agent here for a repository this machine
@@ -77,7 +77,7 @@ export type NodeAgentSettingsPatch = {
     }
   >
   experimentalClaudeOpenAiChatEnabled?: boolean
-  experimentalAgentProfilesEnabled?: boolean
+  defaultLaunchPreapprovalEnabled?: boolean
   projectsDir?: string
 }
 

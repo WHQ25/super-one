@@ -197,7 +197,6 @@ export function loadAgentMentionTargets(
 
 export function useAgentMentionTargets(
   projectPath: string | null | undefined,
-  refreshKey?: unknown,
 ): AgentMentionTarget[] {
   const key = targetCacheKey(projectPath)
   const targets = useSyncExternalStore(
@@ -207,7 +206,7 @@ export function useAgentMentionTargets(
 
   useEffect(() => {
     void loadAgentMentionTargets(projectPath)
-  }, [projectPath, refreshKey])
+  }, [projectPath])
 
   return targets
 }

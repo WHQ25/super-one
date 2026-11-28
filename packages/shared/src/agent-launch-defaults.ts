@@ -54,10 +54,32 @@ export interface AgentProfileModelSupport {
   options: Partial<Record<AgentProfileOptionKey, AgentProfileOptionChoices | null>>
 }
 
-/** Profile instructions first, then any host protocol (collaboration), blank-line separated. */
+/** A bot's prompt first, then any host protocol (collaboration), blank-line separated. */
 export function composeSystemPromptAppend(...parts: Array<string | null | undefined>): string | undefined {
   const text = parts.map((part) => part?.trim()).filter(Boolean).join('\n\n')
   return text || undefined
+}
+
+function nonEmpty(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim() ? value.trim() : undefined
+}
+
+/**
+ * The runtime defaults a non-base provider row asks its launches for: the
+ * top-level `model` / `effort` (codex `reasoningEffort`) / `fastMode` a custom
+ * run configuration carries.
+ */
+export function providerLaunchRuntime(config: unknown): AgentProfileRuntime | undefined {
+  if (!config || typeof config !== 'object' || Array.isArray(config)) return undefined
+  const row = config as Record<string, unknown>
+  const model = nonEmpty(row.model)
+  const effort = nonEmpty(row.effort) ?? nonEmpty(row.reasoningEffort)
+  const runtime: AgentProfileRuntime = {
+    ...(model ? { model } : {}),
+    ...(effort ? { effort } : {}),
+    ...(typeof row.fastMode === 'boolean' ? { options: { fastMode: row.fastMode } } : {}),
+  }
+  return Object.keys(runtime).length ? runtime : undefined
 }
 
 function findModel(catalog: AgentProfileCatalog, id: string | undefined): CatalogModel | undefined {

@@ -58,8 +58,7 @@ import {
 import { abandonHeldDeliveries, collectArtifacts, takeArtifacts, takeHeldDeliveries, type ArtifactRef } from './artifact-registry'
 import type { DeliveryHandle } from '../db-session-deliveries'
 import { randomUUID } from 'node:crypto'
-import { isAgentProfilesEnabled } from '../session/agent-profile-feature'
-import { AGENT_PROFILE_TOOL_NAMES, BOT_SESSION_TOOL_NAMES, BOT_TOOL_NAMES } from './superone-mcp-builtin-defs'
+import { BOT_SESSION_TOOL_NAMES, BOT_TOOL_NAMES } from './superone-mcp-builtin-defs'
 import { isBotOwnSession, isMainBotHomeSession } from './bot-tool-registration'
 import { memoryStoreForSession } from '../bots/bot-memory-store'
 import { getBotService } from '../bots/bot-service'
@@ -70,13 +69,11 @@ const WIDGET_SAVE_NAME = 'widget_save'
 
 export function listSuperoneMcpTools(sessionId: string): SuperoneMcpToolDescriptor[] {
   const browserAndComputerUseDenied = isCodexBrowserAndComputerUseDenied(sessionId)
-  const agentProfilesEnabled = isAgentProfilesEnabled()
   const botTools = isMainBotHomeSession(sessionId)
   const botSessionTools = isBotOwnSession(sessionId)
   const tools = [
     ...BUILT_IN_SUPERONE_TOOL_DEFS.filter((tool) =>
-      (agentProfilesEnabled || !AGENT_PROFILE_TOOL_NAMES.some((name) => name === tool.name))
-      && (botTools || !BOT_TOOL_NAMES.some((name) => name === tool.name))
+      (botTools || !BOT_TOOL_NAMES.some((name) => name === tool.name))
       && (botSessionTools || !BOT_SESSION_TOOL_NAMES.some((name) => name === tool.name))),
     ...(browserAndComputerUseDenied ? [] : getBrowserToolDescriptors()),
     ...getMiniappFixedToolDescriptors() as SuperoneMcpToolDescriptor[],

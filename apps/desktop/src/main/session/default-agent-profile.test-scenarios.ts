@@ -21,11 +21,9 @@ export function registerDefaultProfileScenarios(fixture: {
   const proposal = (config?: SessionAgentLaunchConfig) => ({ launches: [{ agentId: 'claude-base', name: 'Worker', role: 'Implementer', summary: 'Implement the task', config }] })
 
   describe('dynamic default Profiles', () => {
-    it('requires review for built-in agents and hides saved Profiles while disabled', async () => {
-      fixture.providers().push({ id: 'saved-worker', harnessId: 'claude', name: 'Saved Worker', isBase: false, config: { profile: { version: 1, identity: { name: 'Saved Worker', description: 'Build' } } }, createdAt: 0, updatedAt: 0 })
+    it('requires review for built-in agents while pre-approval is off', async () => {
       fixture.setEnabled(false)
       expect(listSessionAgentProfiles().map((profile) => profile.id)).toContain('claude-base')
-      expect(listSessionAgentProfiles().map((profile) => profile.id)).not.toContain('saved-worker')
       const parent = fakeSession('parent')
       const { host } = fakeHost(parent)
       const pending = requestSessionAgents(parent.id, proposal(), host)

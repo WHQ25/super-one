@@ -1,16 +1,10 @@
-import { readAgentProfile } from '@superone/shared/agent-profile'
 import { readAppSettings } from '../app-settings-service'
 
-export const AGENT_PROFILES_DISABLED_MESSAGE = 'Agent Profiles is experimental. Enable it in Settings → General → Experimental to use it.'
-
-export function isAgentProfilesEnabled(): boolean {
-  return readAppSettings().experimentalAgentProfilesEnabled === true
-}
-
-export function assertAgentProfilesEnabled(): void {
-  if (!isAgentProfilesEnabled()) throw Object.assign(new Error(AGENT_PROFILES_DISABLED_MESSAGE), { code: 'failed_precondition' })
-}
-
-export function assertAgentProfileLaunchEnabled(config: unknown): void {
-  if (readAgentProfile(config)) assertAgentProfilesEnabled()
+/**
+ * Default launch pre-approval (docs/features/agent-profile-preapproval.md): a
+ * local same-project collaboration launch of a built-in agent at the user's
+ * current defaults starts without a confirm card.
+ */
+export function isDefaultLaunchPreapprovalEnabled(): boolean {
+  return readAppSettings().defaultLaunchPreapprovalEnabled === true
 }

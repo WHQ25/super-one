@@ -32,7 +32,7 @@ export interface CollaborationDeps {
   liveHarnessModels?: Partial<Record<string, import('../provider/resolve-service').ModelOptionWire[]>>
   sessionProviders?: SessionProviderStore
   experimentalClaudeOpenAiChatEnabled?: () => boolean
-  experimentalAgentProfilesEnabled?: () => boolean
+  defaultLaunchPreapprovalEnabled?: () => boolean
   /**
    * This node's harness defaults (`config.json` agent block). Claude's sandbox
    * is copied onto the catalog so a remote spawn can inherit it. Desktop nodes

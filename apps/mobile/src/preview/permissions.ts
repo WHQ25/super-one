@@ -91,12 +91,11 @@ export const permissionExamples = {
       { name: 'Daily review', scheduleSummary: 'Every weekday at 09:00', enabled: true, agent: { type: 'codex', model: 'Preview model', permissionMode: 'default' }, promptPreview: 'Review open changes and summarize actionable findings.' },
     ] },
   },
-  agent_profile_confirm: {
-    toolName: 'mcp__superone__agent_profile_apply', input: {},
-    agentProfileConfirm: {
-      operation: 'update',
-      profiles: [{ id: 'claude-reviewer', harnessId: 'claude', name: 'Reviewer', description: 'Reviews diffs without editing files.', model: 'opus', effort: 'max', options: { ultracode: 'on' } }],
-      changes: [{ field: 'effort', from: 'high', to: 'max' }, { field: 'ultracode', to: 'on' }],
+  bot_confirm: {
+    toolName: 'mcp__superone__bot_apply', input: {},
+    botConfirm: {
+      operation: 'create',
+      bots: [{ spec: { version: 1, name: 'Reviewer', description: 'Reviews diffs without editing files.', runtime: { harnessId: 'claude', permissionMode: 'auto' }, computer: { kind: 'host' } } }],
     },
   },
   webmcp_trust_confirm: {

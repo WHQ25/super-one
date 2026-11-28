@@ -122,7 +122,7 @@ const defaults: AppSettings = {
   experimentalAgentsEnabled: false,
   enabledExperimentalAgents: [],
   experimentalClaudeOpenAiChatEnabled: false,
-  experimentalAgentProfilesEnabled: false,
+  defaultLaunchPreapprovalEnabled: false,
   experimentalBotsEnabled: false,
   experimentalRemoteNodesEnabled: false,
   remoteNodeAccessEnabled: false,
@@ -771,7 +771,10 @@ export function readAppSettings(): AppSettings {
       experimentalRemoteNodesEnabled: typeof data.experimentalRemoteNodesEnabled === 'boolean'
         ? data.experimentalRemoteNodesEnabled
         : defaults.experimentalRemoteNodesEnabled,
-      experimentalAgentProfilesEnabled: data.experimentalAgentProfilesEnabled === true,
+      // Until the user sets it, the retired Agent Profiles flag carries their choice.
+      defaultLaunchPreapprovalEnabled: typeof data.defaultLaunchPreapprovalEnabled === 'boolean'
+        ? data.defaultLaunchPreapprovalEnabled
+        : data.experimentalAgentProfilesEnabled === true,
       experimentalBotsEnabled: data.experimentalBotsEnabled === true,
       remoteNodeAccessEnabled: typeof data.remoteNodeAccessEnabled === 'boolean'
         ? data.remoteNodeAccessEnabled
@@ -908,7 +911,7 @@ export function readAppSettings(): AppSettings {
       experimentalAgentsEnabled: defaults.experimentalAgentsEnabled,
       enabledExperimentalAgents: [],
       experimentalClaudeOpenAiChatEnabled: defaults.experimentalClaudeOpenAiChatEnabled,
-      experimentalAgentProfilesEnabled: defaults.experimentalAgentProfilesEnabled,
+      defaultLaunchPreapprovalEnabled: defaults.defaultLaunchPreapprovalEnabled,
       experimentalBotsEnabled: defaults.experimentalBotsEnabled,
       experimentalRemoteNodesEnabled: defaults.experimentalRemoteNodesEnabled,
       remoteNodeAccessEnabled: defaults.remoteNodeAccessEnabled,
@@ -1045,8 +1048,8 @@ export function saveAppSettings(patch: AppSettingsPatch): AppSettings {
       : current.enabledExperimentalAgents,
     experimentalClaudeOpenAiChatEnabled: patch.experimentalClaudeOpenAiChatEnabled
       ?? current.experimentalClaudeOpenAiChatEnabled,
-    experimentalAgentProfilesEnabled: patch.experimentalAgentProfilesEnabled
-      ?? current.experimentalAgentProfilesEnabled,
+    defaultLaunchPreapprovalEnabled: patch.defaultLaunchPreapprovalEnabled
+      ?? current.defaultLaunchPreapprovalEnabled,
     experimentalBotsEnabled: patch.experimentalBotsEnabled ?? current.experimentalBotsEnabled,
     experimentalRemoteNodesEnabled: patch.experimentalRemoteNodesEnabled
       ?? current.experimentalRemoteNodesEnabled,

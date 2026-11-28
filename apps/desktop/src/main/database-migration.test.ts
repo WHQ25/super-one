@@ -531,8 +531,8 @@ describe('migration atomicity and schema stamping', () => {
     expect(result).toEqual({ fromVersion: newerVersion, toVersion: newerVersion })
     const pragmas = dbMock.pragma.mock.calls.map((call) => call[0] as string)
     expect(pragmas.some((sql) => sql.startsWith('user_version ='))).toBe(false)
-    expect(metaRun.mock.calls.map((call) => call[0])).toEqual(['settled_recent_keep', 'last_app_version'])
-    expect(metaRun.mock.calls[1]?.[1]).toBe('0.1.0')
+    expect(metaRun.mock.calls.map((call) => call[0])).toEqual(['settled_recent_keep', 'saved_agent_profiles_removed', 'last_app_version'])
+    expect(metaRun.mock.calls[2]?.[1]).toBe('0.1.0')
   })
 
   it('keeps the compatibility floor at or below the current schema version', async () => {

@@ -75,7 +75,7 @@ describe('app-settings-service', () => {
     experimentalAgentsEnabled: false,
     enabledExperimentalAgents: [],
     experimentalClaudeOpenAiChatEnabled: false,
-    experimentalAgentProfilesEnabled: false,
+    defaultLaunchPreapprovalEnabled: false,
     experimentalBotsEnabled: false,
     experimentalRemoteNodesEnabled: false,
     remoteNodeAccessEnabled: false,
@@ -241,7 +241,7 @@ describe('app-settings-service', () => {
         experimentalAgentsEnabled: false,
         enabledExperimentalAgents: [],
         experimentalClaudeOpenAiChatEnabled: false,
-        experimentalAgentProfilesEnabled: false,
+        defaultLaunchPreapprovalEnabled: false,
         experimentalBotsEnabled: false,
         experimentalRemoteNodesEnabled: false,
         remoteNodeAccessEnabled: false,
@@ -379,6 +379,13 @@ describe('app-settings-service', () => {
       expect(readAppSettings().experimentalAgentsEnabled).toBe(false)
     })
 
+    it('takes default launch pre-approval from the retired Agent Profiles flag until it is set', () => {
+      mocks.readFileSync.mockReturnValue(JSON.stringify({ experimentalAgentProfilesEnabled: true }))
+      expect(readAppSettings().defaultLaunchPreapprovalEnabled).toBe(true)
+      mocks.readFileSync.mockReturnValue(JSON.stringify({ experimentalAgentProfilesEnabled: true, defaultLaunchPreapprovalEnabled: false }))
+      expect(readAppSettings().defaultLaunchPreapprovalEnabled).toBe(false)
+    })
+
     it('ignores invalid claude preference values and falls back to defaults', () => {
       mocks.readFileSync.mockReturnValue(JSON.stringify({
         analyticsEnabled: true,
@@ -422,7 +429,7 @@ describe('app-settings-service', () => {
         experimentalAgentsEnabled: false,
         enabledExperimentalAgents: [],
         experimentalClaudeOpenAiChatEnabled: false,
-        experimentalAgentProfilesEnabled: false,
+        defaultLaunchPreapprovalEnabled: false,
         experimentalBotsEnabled: false,
         experimentalRemoteNodesEnabled: false,
         remoteNodeAccessEnabled: false,

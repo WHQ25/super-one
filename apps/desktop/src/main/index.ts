@@ -1401,8 +1401,8 @@ async function applyAppSettingsPatch(patch: AppSettingsPatch): Promise<AppSettin
     }
   }
   if (patch?.experimentalBotsEnabled !== undefined) notifyBotList()
-  if (patch?.computerUseEnabled !== undefined || patch?.jevFastLoopEnabled !== undefined || patch?.experimentalAgentProfilesEnabled !== undefined || patch?.experimentalBotsEnabled !== undefined) {
-    // These toggles change which tools are listed (computer_*, *_run, agent_profile_*),
+  if (patch?.computerUseEnabled !== undefined || patch?.jevFastLoopEnabled !== undefined || patch?.experimentalBotsEnabled !== undefined) {
+    // These toggles change which tools are listed (computer_*, *_run, bot_*),
     // so the change must reach every harness that injects SuperOne MCP:
     // - Claude / OpenCode: in-process createSuperoneMcpServer (+ registerComputerUseTools)
     // - Codex: HTTP initialize → createSuperoneMcpServer; also snapshots once per thread
@@ -1413,10 +1413,10 @@ async function applyAppSettingsPatch(patch: AppSettingsPatch): Promise<AppSettin
     const { notifySessionToolsChanged, disposeSuperoneMcpServer } = await import('./mcp/superone-mcp-server')
     const { closeSuperoneMcpHttpSessions } = await import('./mcp/superone-mcp-http-state')
     const { harnessRecoveryForComputerUseToggle } = await import('./computer-use/harness-surface')
-    const profileToolsChanged = patch.experimentalAgentProfilesEnabled !== undefined || patch.experimentalBotsEnabled !== undefined
+    const botToolsChanged = patch.experimentalBotsEnabled !== undefined
     sessionManager.forEachSession((session) => {
       const recovery = harnessRecoveryForComputerUseToggle(session.snapshot.harnessId)
-      if (profileToolsChanged || recovery.closeHttpSessions) {
+      if (botToolsChanged || recovery.closeHttpSessions) {
         void closeSuperoneMcpHttpSessions(session.id)
       }
       // Drop in-process MCP instances so Claude rebuild picks up a fresh server.
@@ -1425,7 +1425,7 @@ async function applyAppSettingsPatch(patch: AppSettingsPatch): Promise<AppSettin
       } catch {
         // ignore
       }
-      if (profileToolsChanged || recovery.markNeedsRebuild) {
+      if (botToolsChanged || recovery.markNeedsRebuild) {
         session.markNeedsRebuild()
       }
       if (recovery.notifyToolsChanged) {

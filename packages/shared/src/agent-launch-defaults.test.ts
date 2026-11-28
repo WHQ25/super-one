@@ -2,19 +2,14 @@ import { describe, expect, it } from 'vitest'
 import {
   agentLaunchErrors,
   agentProfileModelSupport,
-  agentProfilePrompt,
   composeSystemPromptAppend,
   launchConfigFromDefaults,
   launchDefaultsFromConfig,
-  parseAgentProfileSpec,
   providerLaunchRuntime,
-  profileApprovalConfig,
-  providerSystemPromptAppend,
-  readAgentProfile,
   resolveAgentLaunchDefaults,
   validateAgentProfileRuntime,
   type AgentProfileCatalog,
-} from './agent-profile'
+} from './agent-launch-defaults'
 
 const CLAUDE: AgentProfileCatalog = {
   models: [
@@ -62,61 +57,6 @@ const OPENCODE: AgentProfileCatalog = {
 
 const claude = { id: 'claude' as const, name: 'Claude' }
 const codex = { id: 'codex' as const, name: 'Codex' }
-
-const spec = (extra: Record<string, unknown> = {}) => ({
-  version: 1,
-  identity: { name: 'Reviewer', description: 'Reviews diffs without editing.' },
-  ...extra,
-})
-
-describe('parseAgentProfileSpec', () => {
-  it('accepts a minimal spec and trims text', () => {
-    const parsed = parseAgentProfileSpec({
-      version: 1,
-      identity: { name: '  Reviewer ', description: ' Reviews diffs. ' },
-      instructions: '  Never edit files.  ',
-    })
-    expect(parsed).toEqual({
-      ok: true,
-      value: {
-        version: 1,
-        identity: { name: 'Reviewer', description: 'Reviews diffs.' },
-        instructions: 'Never edit files.',
-      },
-    })
-  })
-
-  it.each([
-    [{ ...spec(), version: 2 }, /version must be 1/],
-    [{ ...spec(), identity: { name: '', description: 'x' } }, /identity.name/],
-    [{ ...spec(), identity: { name: 'x' } }, /identity.description/],
-    [spec({ permissions: { mode: 'bypassPermissions' } }), /unknown field\(s\): permissions/],
-    [spec({ runtime: { model: 'opus', context: '1m' } }), /runtime has unknown field\(s\): context/],
-    [spec({ runtime: { options: { fastMode: 'yes' } } }), /options.fastMode must be a boolean/],
-    [spec({ runtime: { options: { colour: 'red' } } }), /options has unknown field: colour/],
-    [spec({ runtime: { options: { contextWindow: 1_000_000 } } }), /options.contextWindow requires profile.runtime.model/],
-    [spec({ runtime: { model: 'm', options: { modelParams: {} } } }), /modelParams must map parameter ids/],
-    [spec({ instructions: 'x'.repeat(20_001) }), /at most 20000/],
-  ])('rejects %j', (raw, error) => {
-    const parsed = parseAgentProfileSpec(raw)
-    expect(parsed.ok).toBe(false)
-    expect(parsed.ok ? '' : parsed.error).toMatch(error)
-  })
-
-  it('accepts only the options the harness has', () => {
-    const fast = spec({ runtime: { options: { fastMode: true } } })
-    expect(parseAgentProfileSpec(fast, 'codex').ok).toBe(true)
-    const onClaude = parseAgentProfileSpec(fast, 'claude')
-    expect(onClaude.ok ? '' : onClaude.error).toBe('profile.runtime.options.fastMode is not a claude setting (claude has: ultracode).')
-  })
-
-  it('reads the profile off a provider config and ignores base rows or bad specs', () => {
-    expect(readAgentProfile({ apiKey: 'x', profile: spec() })?.identity.name).toBe('Reviewer')
-    expect(readAgentProfile({})).toBeNull()
-    expect(readAgentProfile({ profile: { version: 9 } })).toBeNull()
-    expect(readAgentProfile(null)).toBeNull()
-  })
-})
 
 describe('prompt composition', () => {
   it('puts instructions before the collaboration protocol and skips blanks', () => {
@@ -284,33 +224,15 @@ describe('agentLaunchErrors', () => {
 })
 
 describe('providerLaunchRuntime', () => {
-  it('reads the legacy top-level fields of a row without a profile', () => {
+  it('reads the top-level runtime fields of a provider row', () => {
     expect(providerLaunchRuntime({ model: 'claude-sonnet-5-5', effort: 'low' })).toEqual({ model: 'claude-sonnet-5-5', effort: 'low' })
     expect(providerLaunchRuntime({ model: 'gpt-5.6', reasoningEffort: 'xhigh', fastMode: true }))
       .toEqual({ model: 'gpt-5.6', effort: 'xhigh', options: { fastMode: true } })
     expect(providerLaunchRuntime({ apiKey: 'k' })).toBeUndefined()
   })
-
-  it('lets a profile own the runtime whole, including fields it leaves unset', () => {
-    expect(providerLaunchRuntime({ model: 'legacy', effort: 'low', profile: spec({ runtime: { model: 'opus' } }) })).toEqual({ model: 'opus' })
-    expect(providerLaunchRuntime({ model: 'legacy', profile: spec() })).toBeUndefined()
-  })
 })
 
 describe('permission mode', () => {
-  it('accepts only a mode the harness offers, naming its modes otherwise', () => {
-    expect(parseAgentProfileSpec(spec({ runtime: { permissionMode: 'plan' } }), 'claude'))
-      .toMatchObject({ ok: true, value: { runtime: { permissionMode: 'plan' } } })
-    expect(parseAgentProfileSpec(spec({ runtime: { permissionMode: 'plan' } }), 'codex')).toEqual({
-      ok: false,
-      error: 'profile.runtime.permissionMode "plan" is not a codex mode (codex has: default, auto, bypassPermissions).',
-    })
-    expect(parseAgentProfileSpec(spec({ runtime: { permissionMode: 'default' } }), 'opencode')).toEqual({
-      ok: false,
-      error: 'profile.runtime.permissionMode is not supported by opencode: it runs its own permission configuration.',
-    })
-  })
-
   it('resolves launch > profile > global, skipping a mode the harness does not offer', () => {
     const resolve = (input: { base?: object; profile?: object; launch?: object }) =>
       resolveAgentLaunchDefaults({ harnessId: 'codex', catalog: { models: [] }, base: {}, ...input }).permissionMode
@@ -321,43 +243,3 @@ describe('permission mode', () => {
   })
 })
 
-describe('agent profile prompt', () => {
-  const reviewer = { version: 1 as const, identity: { name: 'Reviewer', description: 'Reviews diffs without editing.' } }
-
-  it('tells the agent who it is, what it is for, and the user\'s instructions', () => {
-    expect(agentProfilePrompt({ ...reviewer, instructions: '## Rules\nNever edit files.' })).toBe([
-      '<superone-agent-profile>',
-      'You are running as "Reviewer", an agent profile the user saved in SuperOne. What it is for: Reviews diffs without editing.',
-      'Follow the profile instructions below for this whole session.',
-      '<instructions>',
-      '## Rules\nNever edit files.',
-      '</instructions>',
-      '</superone-agent-profile>',
-    ].join('\n'))
-    expect(agentProfilePrompt(reviewer)).toBe([
-      '<superone-agent-profile>',
-      'You are running as "Reviewer", an agent profile the user saved in SuperOne. What it is for: Reviews diffs without editing.',
-      '</superone-agent-profile>',
-    ].join('\n'))
-  })
-
-  it('puts the profile block ahead of the host protocol, and adds nothing for a built-in row', () => {
-    expect(providerSystemPromptAppend({ profile: reviewer }, 'Protocol')).toBe(`${agentProfilePrompt(reviewer)}\n\nProtocol`)
-    expect(providerSystemPromptAppend({}, 'Protocol')).toBe('Protocol')
-    expect(providerSystemPromptAppend({})).toBeUndefined()
-  })
-})
-
-describe('reviewed Profile configuration', () => {
-  it('retains the neutral default permission for OpenCode', () => {
-    expect(profileApprovalConfig('opencode', { models: [{ id: 'model' }] }, { model: 'model', permissionMode: 'default' }, undefined)).toEqual({ model: 'model', permissionMode: 'default' })
-  })
-
-  it('replaces an inherited read-only Codex preset when the Profile selects its own permission mode', () => {
-    expect(profileApprovalConfig('codex', { models: [{ id: 'gpt' }] }, { model: 'gpt', permissionMode: 'default', codexPermissionPreset: 'read-only' }, { permissionMode: 'bypassPermissions' })).toEqual({ model: 'gpt', permissionMode: 'bypassPermissions', codexPermissionPreset: 'full-access' })
-  })
-
-  it('drops incompatible inherited runtime fields while retaining the reviewed account and sandbox', () => {
-    expect(profileApprovalConfig('claude', CLAUDE, { model: 'sonnet', effort: 'high', apiProviderId: 'account-work', sandboxMode: 'on', permissionMode: 'default' }, { model: 'haiku' })).toEqual({ model: 'haiku', apiProviderId: 'account-work', sandboxMode: 'on', permissionMode: 'default' })
-  })
-})

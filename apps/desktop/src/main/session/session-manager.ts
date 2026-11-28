@@ -1,4 +1,3 @@
-import { assertAgentProfileLaunchEnabled } from './agent-profile-feature'
 import { DoubaoVoiceHost } from './doubao-voice-host'
 import { GeminiVoiceHost } from './gemini-voice-host'
 import { RealtimeVoiceHost } from './realtime-voice-host'
@@ -17,7 +16,7 @@ import { discoverProjectAgents, discoverProjectCommands, discoverSkills } from '
 import { worktreeExists } from '../git/worktree-alive'
 import { harnessRegistry } from './harness-registry'
 import { getSessionProvider } from './session-provider-repo'
-import { composeSystemPromptAppend, providerSystemPromptAppend } from '@superone/shared/agent-profile'
+import { composeSystemPromptAppend } from '@superone/shared/agent-launch-defaults'
 import type { BotRole } from '@superone/shared/bot'
 import { ProjectResourceCache } from './project-resource-cache'
 import { cancelMcpReload } from '../mcp/mcp-reload-scheduler'
@@ -184,13 +183,6 @@ export class SessionManagerImpl implements SessionManagerContract {
     for (const { sid } of targets) disposeSuperoneMcpServer(sid)
   }
 
-  /** Move live sessions off a deleted provider row, so their next state save cannot write it back. */
-  rebindProviderSessions(fromProviderId: string, toProviderId: string): void {
-    for (const session of this.sessions.values()) {
-      if (session.providerId === fromProviderId) session.rebindProvider(toProviderId)
-    }
-  }
-
   forEachSession(fn: (session: SessionContract) => void): void {
     for (const session of this.sessions.values()) fn(session)
   }
@@ -316,7 +308,6 @@ export class SessionManagerImpl implements SessionManagerContract {
         log.debug('[SessionManager] createSession loadSession hydrate skipped:', err)
       }
     }
-    if (!restoringExistingSession) assertAgentProfileLaunchEnabled(provider.config)
     const bot = this.resolveBotLaunch({ sessionId, projectPath: opts.projectPath, botId: opts.botId })
     if (bot) {
       // A work session runs with the mode its launch was capped to; the bot's own sessions with the bot's.
@@ -355,7 +346,7 @@ export class SessionManagerImpl implements SessionManagerContract {
       missingWorktreePath,
       apiProviderId,
       acpAgentId: opts.acpAgentId ?? null,
-      systemPromptAppend: composeSystemPromptAppend(bot?.systemPromptAppend, providerSystemPromptAppend(provider.config, opts.systemPromptAppend)),
+      systemPromptAppend: composeSystemPromptAppend(bot?.systemPromptAppend, opts.systemPromptAppend),
       // A bot's prompt waits for the user, however long (docs/features/bots.md).
       unattended: bot ? bot.unattended === true : opts.unattended,
       firstTurnPreamble: opts.firstTurnPreamble,
@@ -487,7 +478,7 @@ export class SessionManagerImpl implements SessionManagerContract {
       codexServiceTier: data.codexServiceTier,
       codexPermissionPreset: data.codexPermissionPreset,
       ...(bot?.additionalDirectories ? { additionalDirectories: bot.additionalDirectories } : {}),
-      systemPromptAppend: composeSystemPromptAppend(bot?.systemPromptAppend, providerSystemPromptAppend(provider.config, data.systemPromptAppend)),
+      systemPromptAppend: composeSystemPromptAppend(bot?.systemPromptAppend, data.systemPromptAppend),
       pendingForkPreamble: data.pendingForkPreamble ?? null,
       takeTurnContext: this.turnContextFor(sessionId, false),
       onForkPreambleConsumed: this.persistence.onForkPreambleConsumed,

@@ -1,5 +1,4 @@
 import type { PermissionRequest } from '@superone/shared/agent-types'
-import { AgentProfileConfirmPromptContainer } from '../AgentProfileConfirmPrompt'
 import { AutomationConfirmPromptContainer } from '../AutomationConfirmPrompt'
 import { BotConfirmPromptContainer } from '../BotConfirmPrompt'
 import { ComputerUseGrantPrompt } from '../ComputerUseGrantPrompt'
@@ -20,7 +19,6 @@ export function isHostConfirmRequest(request: PermissionRequest | undefined): bo
     || kind === 'webmcp_trust_confirm'
     || kind === 'session_cleanup_confirm'
     || kind === 'automation_confirm'
-    || kind === 'agent_profile_confirm'
     || kind === 'bot_confirm'
 }
 
@@ -56,8 +54,6 @@ export function SelfManagedConfirmPrompt({
       return <SessionCleanupConfirmPromptContainer request={request} />
     case 'automation_confirm':
       return <AutomationConfirmPromptContainer request={request} />
-    case 'agent_profile_confirm':
-      return <AgentProfileConfirmPromptContainer request={request} />
     case 'bot_confirm':
       return <BotConfirmPromptContainer request={request} />
     case 'webmcp_trust_confirm':

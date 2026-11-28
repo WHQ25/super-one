@@ -17,7 +17,7 @@ const kindSet = {
   computer_use_grant: true,
   session_cleanup_confirm: true,
   automation_confirm: true,
-  agent_profile_confirm: true,
+  bot_confirm: true,
   webmcp_trust_confirm: true,
   device_control_confirm: true,
   terminal_command_confirm: true,
@@ -33,50 +33,6 @@ describe('permission sheet state', () => {
     const titles = kinds.map((kind) => permissionSheetPresentation(request(kind)).title)
     expect(new Set(titles).size).toBe(kinds.length)
     expect(titles.every(Boolean)).toBe(true)
-  })
-
-  it('lists agent profile changes and marks deletion destructive', () => {
-    const update = request('agent_profile_confirm')
-    update.agentProfileConfirm = {
-      operation: 'update',
-      profiles: [{ harnessId: 'claude', name: 'Reviewer', description: 'Reviews diffs.' }],
-      changes: [{ field: 'effort', from: 'high', to: 'max' }, { field: 'model', to: 'opus' }],
-    }
-    expect(permissionSheetPresentation(update)).toMatchObject({
-      title: 'Update agent?',
-      destructive: false,
-      items: [{ title: 'Effort', label: true, subtitle: 'high → max' }, { title: 'Model', label: true, subtitle: '— → opus' }],
-    })
-    const remove = request('agent_profile_confirm')
-    remove.agentProfileConfirm = { operation: 'delete', profiles: [{ harnessId: 'codex', name: 'Speedy', description: 'Fast fixes.' }] }
-    expect(permissionSheetPresentation(remove)).toMatchObject({
-      title: 'Delete agents?',
-      destructive: true,
-      items: [{ title: 'Speedy', subtitle: 'Codex · Fast fixes.' }],
-    })
-  })
-
-  it('shows everything a new agent profile is approved with: instructions and the harness\'s own options', () => {
-    const create = request('agent_profile_confirm')
-    create.agentProfileConfirm = {
-      operation: 'create',
-      profiles: [{
-        harnessId: 'acp-grok', acpAgentId: 'grok-build', name: 'Reviewer', description: 'Reviews diffs.', instructions: 'Never edit files.\nCite line numbers.',
-        model: 'grok-4', modelName: 'Grok 4', effort: 'max', permissionMode: 'plan', options: { contextWindow: '1M' }, unsupported: ['mode'],
-      }],
-    }
-    expect(permissionSheetPresentation(create).items).toEqual([
-      { title: 'Reviewer', subtitle: 'Grok · Grok · Reviews diffs.' },
-      { title: 'Instructions', label: true, subtitle: 'Never edit files.\nCite line numbers.' },
-      { title: 'Model', label: true, subtitle: 'Grok 4' },
-      { title: 'Effort', label: true, subtitle: 'Max' },
-      { title: 'Permission', label: true, subtitle: 'Plan' },
-      { title: 'Context window', label: true, subtitle: '1M' },
-      { title: 'Mode', label: true, subtitle: 'Not supported' },
-    ])
-    create.agentProfileConfirm!.profiles[0] = { harnessId: 'codex', name: 'Speedy', description: 'Fast fixes.', options: { fastMode: 'on' } }
-    expect(permissionSheetPresentation(create).items.slice(1).map((item) => [item.title, item.subtitle]))
-      .toEqual([['Instructions', 'None'], ['Model', 'User default'], ['Effort', 'User default'], ['Permission', 'User default'], ['Fast mode', 'On']])
   })
 
   it('uses device-scoped actions for device control approval', () => {
@@ -176,36 +132,6 @@ describe('permission sheet state', () => {
       directories: ['/shared'],
       destination: 'projectSettings',
     })).toBe('Allow access to /shared for this project')
-  })
-})
-
-describe('persistent Profile consent', () => {
-  it('shows the native Codex read-only permission and derives sandbox from the preset', () => {
-    const profile = request('agent_profile_confirm')
-    const config = { model: 'gpt', permissionMode: 'default' as const, codexPermissionPreset: 'read-only' as const }
-    profile.agentProfileConfirm = { operation: 'update', profiles: [{ harnessId: 'codex', name: 'Reviewer', description: 'Review.' }], collaborationApproval: { baseConfig: config, config } }
-    expect(permissionSheetPresentation(profile).items).toEqual(expect.arrayContaining([
-      { title: 'Permission', label: true, subtitle: 'Read-only' },
-      { title: 'Sandbox', label: true, subtitle: 'on' },
-    ]))
-  })
-
-  it('shows the actual legacy ACP agent identity covered by consent', () => {
-    const profile = request('agent_profile_confirm')
-    const config = { model: 'shared-model' }
-    profile.agentProfileConfirm = { operation: 'update', profiles: [{ harnessId: 'acp-grok', acpAgentId: 'agent-before', name: 'Worker', description: 'Implement.' }], collaborationApproval: { baseConfig: config, config } }
-    expect(permissionSheetPresentation(profile).items).toContainEqual({ title: 'ACP agent', label: true, subtitle: 'agent-before' })
-  })
-  it('explains long-term Profile consent and shows effective inherited account and sandbox', () => {
-    const profile = request('agent_profile_confirm')
-    const config = { model: 'gpt', sandboxMode: 'on' as const, apiProviderId: 'account-work' }
-    profile.agentProfileConfirm = { operation: 'update', profiles: [{ harnessId: 'codex', name: 'Implementer', description: 'Implement.', instructions: 'Preserve unrelated changes.' }], collaborationApproval: { baseConfig: config, config } }
-    const presentation = permissionSheetPresentation(profile)
-    expect(presentation.description).toMatch(/Delete the Profile to revoke approval/)
-    expect(presentation.items).toEqual(expect.arrayContaining([
-      { title: 'Sandbox', label: true, subtitle: 'on' },
-      { title: 'Provider / account', label: true, subtitle: 'account-work' },
-    ]))
   })
 })
 

@@ -4,13 +4,11 @@ import {
   launchConfigFromDefaults,
   launchDefaultsFromConfig,
   providerLaunchRuntime,
-  providerSystemPromptAppend,
-  readAgentProfile,
   resolveAgentLaunchDefaults,
   type AgentLaunchDefaults,
   type AgentProfileCatalog,
-} from '@superone/shared/agent-profile'
-import type { AgentProfileOptionKey } from '@superone/shared/agent-profile-options'
+} from '@superone/shared/agent-launch-defaults'
+import type { AgentProfileOptionKey } from '@superone/shared/agent-launch-options'
 import { normalizeSessionHarnessId } from '@superone/shared/environment'
 import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
 import { isDefaultSessionProvider, sessionProviderDisplayName } from '@superone/shared/session-provider-definitions'
@@ -116,7 +114,6 @@ export function listCollaborationProfiles(deps: CollaborationDeps): SessionAgent
     followsDefaults = false,
   ) => {
     if (seen.has(profileId)) return
-    if (readAgentProfile(profileConfig) && !deps.experimentalAgentProfilesEnabled?.()) return
     // Same gate as session.create: never offer an agent this node cannot
     // launch. Desktop applies the identical enabled+ready rule, so a
     // remote @codex mention means the same thing on both sides.
@@ -146,17 +143,16 @@ export function listCollaborationProfiles(deps: CollaborationDeps): SessionAgent
         : harnessId === 'acp-grok' || harnessId === 'acp-antigravity'
           ? (harnessId === 'acp-antigravity' ? 'antigravity' : 'grok-build')
           : null
-    const profile = readAgentProfile(profileConfig)
     const apiProviderId = resolveHarnessService(providers, harnessId, null, providerOptions(deps))?.credentialId
     const sandboxMode = nodeSandboxDefault(deps, harnessId)
     profiles.push({
       id: profileId,
-      name: profile ? name : acpAgentId ? acpAgentDisplayName(acpAgentId) : name,
+      name: acpAgentId ? acpAgentDisplayName(acpAgentId) : name,
       harnessId,
-      ...(followsDefaults && deps.experimentalAgentProfilesEnabled?.() ? { followsDefaults: true } : {}),
+      ...(followsDefaults && deps.defaultLaunchPreapprovalEnabled?.() ? { followsDefaults: true } : {}),
       ...(acpAgentId ? { acpAgentId } : {}),
       brandKey: resolveHarnessBrandKey(harnessId, acpAgentId),
-      description: profile?.identity.description ?? description,
+      description,
       defaultConfig: {
         ...launchConfigFromDefaults(defaults),
         ...(apiProviderId ? { apiProviderId } : {}),
@@ -203,29 +199,11 @@ export function listCollaborationProfiles(deps: CollaborationDeps): SessionAgent
 }
 
 /**
- * The system-prompt append for a session of `agentId`: its profile block
- * first, then the collaboration protocol (absent for a handoff).
- */
-export function collaborationAgentPromptAppend(
-  deps: Pick<CollaborationDeps, 'sessionProviders'>,
-  agentId: string,
-  protocol?: string,
-): string | undefined {
-  return providerSystemPromptAppend(deps.sessionProviders?.get(agentId)?.config, protocol)
-}
-
-/**
- * The append of a session a spawn or handoff grant launched, from the agent's
- * current row: a spawn child also gets the collaboration protocol, a handoff
- * (one-way by construction) only the profile's instructions.
+ * The append of a session a spawn or handoff grant launched: a spawn child
+ * gets the collaboration protocol, a handoff (one-way by construction) none.
  */
 export function launchedSessionPromptAppend(
-  deps: Pick<CollaborationDeps, 'sessionProviders'>,
-  grant: Pick<CollaborationGrantRow, 'agent_id' | 'kind' | 'parent_session_id'>,
+  grant: Pick<CollaborationGrantRow, 'kind' | 'parent_session_id'>,
 ): string | undefined {
-  return collaborationAgentPromptAppend(
-    deps,
-    grant.agent_id,
-    grant.kind === 'handoff' ? undefined : collaborationSystemPrompt(grant.parent_session_id),
-  )
+  return grant.kind === 'handoff' ? undefined : collaborationSystemPrompt(grant.parent_session_id)
 }

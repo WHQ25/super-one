@@ -1,11 +1,10 @@
-vi.mock('../app-settings-service', () => ({ readAppSettings: () => ({ experimentalAgentProfilesEnabled: hoisted.profilesEnabled }) }))
+vi.mock('../app-settings-service', () => ({ readAppSettings: () => ({}) }))
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentEvent, ChatMessage, SendMessageRequest } from '@superone/shared/agent-types'
 import type { BackendStartOptions, HarnessId, SessionBackend, SessionProvider } from './types'
 import { watchSessionCloses } from '../session-list-watch'
 
 const hoisted = vi.hoisted(() => ({
-  profilesEnabled: true,
   providers: new Map<string, SessionProvider>(),
   backendsCreated: [] as SessionBackend[],
   existsSyncMock: vi.fn<(path: string) => boolean>(() => true),
@@ -131,7 +130,6 @@ vi.mock('./harness-registry', () => ({
 }))
 
 import { SessionManagerImpl } from './session-manager'
-import { agentProfilePrompt } from '@superone/shared/agent-profile'
 import { getRuntimeIdleTimeoutMs } from './session-runtime-policy'
 
 function seedProvider(id: string, harnessId: HarnessId = 'claude'): SessionProvider {
@@ -152,7 +150,6 @@ describe('SessionManager', () => {
   let mgr: SessionManagerImpl
 
   beforeEach(() => {
-    hoisted.profilesEnabled = true
     hoisted.providers.clear()
     hoisted.backendsCreated.length = 0
     hoisted.existsSyncMock.mockReset()
@@ -902,61 +899,10 @@ describe('SessionManager', () => {
     })
   })
 
-  describe('agent profile instructions', () => {
+  describe('system prompt append', () => {
     const appendOf = (session: unknown) => (session as { systemPromptAppend?: string }).systemPromptAppend
-    const REVIEWER = { version: 1 as const, identity: { name: 'Reviewer', description: 'Reviews.' }, instructions: 'Never edit files.' }
-    const BLOCK = agentProfilePrompt(REVIEWER)
-    const seedProfile = () => {
-      hoisted.providers.set('claude-reviewer', {
-        ...seedProvider('claude-reviewer', 'claude'),
-        config: { apiKey: 'sk-x', profile: REVIEWER },
-      })
-    }
 
-    it('blocks new Profile sessions when disabled while allowing stored sessions to resume', () => {
-      seedProfile()
-      hoisted.profilesEnabled = false
-      expect(() => mgr.createSession({ projectPath: '/p', providerId: 'claude-reviewer' })).toThrow(/experimental/)
-      const stored = new SessionManagerImpl({ loadSession: () => ({ projectPath: '/p', providerId: 'claude-reviewer', providerSessionId: 'existing-thread', messages: [], totalCostUsd: 0, contextTokens: 0 }) })
-      expect(appendOf(stored.resumeSession('restored-profile'))).toBe(BLOCK)
-      expect(appendOf(stored.createSession({ id: 'cold-profile', projectPath: '/p', providerId: 'claude-reviewer' }))).toBe(BLOCK)
-    })
-
-    it('puts the profile block ahead of the collaboration protocol on create', () => {
-      seedProfile()
-      const session = mgr.createSession({ projectPath: '/p', providerId: 'claude-reviewer', systemPromptAppend: 'Collaboration protocol' })
-      expect(appendOf(session)).toBe(`${BLOCK}\n\nCollaboration protocol`)
-    })
-
-    it('applies the profile block alone to a launch with no host append (handoff)', () => {
-      seedProfile()
-      expect(appendOf(mgr.createSession({ projectPath: '/p', providerId: 'claude-reviewer' }))).toBe(BLOCK)
-    })
-
-    it('re-applies them on resume', () => {
-      seedProfile()
-      const mgr2 = new SessionManagerImpl({
-        loadSession: () => ({
-          projectPath: '/p',
-          providerId: 'claude-reviewer',
-          providerSessionId: null,
-          messages: [],
-          totalCostUsd: 0,
-          contextTokens: 0,
-          systemPromptAppend: 'Collaboration protocol',
-        }),
-      })
-      expect(appendOf(mgr2.resumeSession('sid-r'))).toBe(`${BLOCK}\n\nCollaboration protocol`)
-    })
-
-    it('moves live sessions off a deleted profile, so their next state save names the base row', () => {
-      seedProfile()
-      const onProfile = mgr.createSession({ projectPath: '/p', providerId: 'claude-reviewer' })
-      mgr.rebindProviderSessions('claude-reviewer', 'claude-base')
-      expect(onProfile.snapshot.providerId).toBe('claude-base')
-    })
-
-    it('leaves a base row launch untouched', () => {
+    it('passes the host append through unchanged', () => {
       expect(appendOf(mgr.createSession({ projectPath: '/p', providerId: 'claude-base', systemPromptAppend: 'Protocol' }))).toBe('Protocol')
       expect(appendOf(mgr.createSession({ projectPath: '/q', providerId: 'claude-base' }))).toBeUndefined()
     })

@@ -1,4 +1,3 @@
-import { registerAgentProfileTools } from './agent-profile-tool-registration'
 import { registerBotSessionTools, registerBotTools } from './bot-tool-registration'
 import { memoryStoreForSession } from '../bots/bot-memory-store'
 import { ENVIRONMENT_GET_INFO_DESCRIPTION, ARCHIVE_ENVIRONMENT_DESCRIPTION } from '@superone/shared/superone-tool-descriptions'
@@ -131,7 +130,6 @@ import {
   type AutomationDeleteArgs,
   type AutomationListArgs,
 } from './automation-tools'
-import type { AgentProfileApplyArgs, AgentProfileDeleteArgs, AgentProfileListArgs } from './agent-profile-tools'
 import type { SessionManager } from '../session/types'
 import { sessionSuggestTaskHandler, type SessionSuggestTaskArgs } from './suggested-task-tools'
 import {
@@ -188,7 +186,6 @@ export interface SessionTitleHost {
   getSession(sessionId: string): SessionTitleSetter | null
   /** A desktop view (pane, mosaic tile or mini window) is drawing this session. */
   isSessionForeground?(sessionId: string): boolean
-  rebindProviderSessions?(fromProviderId: string, toProviderId: string): void
 }
 
 function collaborationHost(deps: BuiltInSuperoneToolDeps): SessionManager {
@@ -391,15 +388,6 @@ export async function executeBuiltInSuperoneTool(
       return automationApplyHandler(args as unknown as AutomationApplyArgs, deps)
     case 'automation_delete':
       return automationDeleteHandler(args as unknown as AutomationDeleteArgs, deps)
-    case 'agent_profile_list':
-      return import('./agent-profile-tools').then(({ agentProfileListHandler }) =>
-        agentProfileListHandler(args as AgentProfileListArgs))
-    case 'agent_profile_apply':
-      return import('./agent-profile-tools').then(({ agentProfileApplyHandler }) =>
-        agentProfileApplyHandler(args as unknown as AgentProfileApplyArgs, deps))
-    case 'agent_profile_delete':
-      return import('./agent-profile-tools').then(({ agentProfileDeleteHandler }) =>
-        agentProfileDeleteHandler(args as unknown as AgentProfileDeleteArgs, deps))
     case 'bot_list':
       return import('./bot-tools').then(({ botListHandler }) => botListHandler(args as { id?: string }, deps))
     case 'bot_apply':
@@ -970,7 +958,6 @@ export function registerSuperoneTools(server: McpServer, deps: BuiltInSuperoneTo
     })) ?? { content: [{ type: 'text' as const, text: 'Automation deletion cancelled.' }], isError: true },
   )
 
-  registerAgentProfileTools(server, deps)
   registerBotTools(server, deps)
   registerBotSessionTools(server, deps)
 

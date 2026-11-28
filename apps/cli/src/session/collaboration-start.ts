@@ -1,4 +1,3 @@
-import { readAgentProfile } from '@superone/shared/agent-profile'
 import { rollbackUnusedWorktree, worktreeGit } from '@superone/runtime/git/worktree-ops'
 import { existsSync, statSync } from 'node:fs'
 import { resolve as pathResolve } from 'node:path'
@@ -181,10 +180,8 @@ export async function startCollaboration(
 
   const usedDefaultProfileApproval = parseGrantConfig<NodeLaunchConfig>(grant.config_json).followsDefaults
   const assertProfileEnabled = () => {
-    if (!ctx.deps.experimentalAgentProfilesEnabled?.()
-      && (usedDefaultProfileApproval
-        || readAgentProfile(ctx.deps.sessionProviders?.get(grant.agent_id)?.config))) {
-      throw new CollaborationError('Agent Profiles is experimental and disabled. Enable it before launching this Profile.', 'failed_precondition')
+    if (usedDefaultProfileApproval && !ctx.deps.defaultLaunchPreapprovalEnabled?.()) {
+      throw new CollaborationError('Default launch pre-approval is turned off. Request this launch again for user review.', 'failed_precondition')
     }
   }
   if (grant.kind !== 'link' && grant.task_sent !== 1) assertProfileEnabled()
@@ -210,7 +207,7 @@ export async function startCollaboration(
     if (isHandoff && !existing) {
       throw new CollaborationError(`The handoff session no longer exists: ${existingSessionId}`, 'not_found')
     }
-    if (existing) ctx.deps.sessions.setSystemPromptAppend(existing.sessionId, launchedSessionPromptAppend(ctx.deps, grant))
+    if (existing) ctx.deps.sessions.setSystemPromptAppend(existing.sessionId, launchedSessionPromptAppend(grant))
     if (existing) await deliverInitialTask(ctx, grant, existingSessionId)
     const peer = describeLaunchedPeer(grant)
     return {
@@ -293,7 +290,7 @@ export async function startCollaboration(
       // The one profile option this node's runtime takes (see NODE_APPLIABLE_OPTIONS).
       agent: config.options?.agent ?? null,
       controllerClientSessionId: input.controllerClientSessionId ?? parent.controllerClientSessionId,
-      systemPromptAppend: launchedSessionPromptAppend(ctx.deps, grant) ?? null,
+      systemPromptAppend: launchedSessionPromptAppend(grant) ?? null,
     })
     ctx.store.bindStartedSession(grant, child.sessionId, config)
   } catch (err) {

@@ -299,8 +299,8 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
     projects,
     workspaceGit,
     sessionProviders,
-    experimentalAgentProfilesEnabled: () =>
-      loadNodeAgentSettings(paths.configJson).experimentalAgentProfilesEnabled,
+    defaultLaunchPreapprovalEnabled: () =>
+      loadNodeAgentSettings(paths.configJson).defaultLaunchPreapprovalEnabled,
     experimentalClaudeOpenAiChatEnabled: () =>
       loadNodeAgentSettings(paths.configJson).experimentalClaudeOpenAiChatEnabled,
     agentSettings: () => loadNodeAgentSettings(paths.configJson),

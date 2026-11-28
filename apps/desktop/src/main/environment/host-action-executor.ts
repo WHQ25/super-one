@@ -21,7 +21,6 @@
 
 import type { ClaimHostActionResult } from '@superone/shared/environment'
 import { SESSION_CLEANUP_HOST_ACTION_DEADLINE_MS } from '@superone/shared/session-cleanup'
-import { isLocalSessionOnlySuperoneTool } from '@superone/shared/environment/host-action-browser-catalog'
 import { normalizeSessionTagList, planSessionTagUpdate, sessionTagUpdateBody, type SessionTagOp } from '@superone/shared/session-tags'
 import { denyMainThreadOnlyIfSubagent } from '../mcp/main-thread-session-guard'
 import type { HostActionExecutor } from './remote-host-action-consumer'
@@ -125,16 +124,6 @@ export const desktopHostActionExecutor: HostActionExecutor = async (
               message:
                 `${claimed.toolName} runs on the node that hosts the session, not on this desktop. `
                 + 'Upgrade the remote node to use terminal tabs; until then run the command in your shell tool.',
-            },
-          }
-        }
-
-        if (isLocalSessionOnlySuperoneTool(claimed.toolName)) {
-          return {
-            outcome: 'failed',
-            error: {
-              code: 'failed_precondition',
-              message: `${claimed.toolName} works only in a session on this desktop; it is not advertised as a Host Action.`,
             },
           }
         }

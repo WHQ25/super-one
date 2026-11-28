@@ -124,12 +124,12 @@ const ALL_SETTINGS_DOMAINS: SettingsDomainDef[] = [
         toPatch: (v) => ({ experimentalAgentsEnabled: v as boolean }),
       },
       {
-        key: 'experimentalAgentProfilesEnabled',
-        label: 'Enable Agent Profiles',
+        key: 'defaultLaunchPreapprovalEnabled',
+        label: 'Pre-approve default launches',
         type: 'boolean',
-        note: 'Experimental: enable Profile management, tools, and preapproved local collaboration launches.',
-        read: (s) => s.experimentalAgentProfilesEnabled,
-        toPatch: (v) => ({ experimentalAgentProfilesEnabled: v as boolean }),
+        note: 'Experimental: a local same-project collaboration launch of a built-in agent at the user\'s current defaults starts without a confirmation card. Other launches still ask.',
+        read: (s) => s.defaultLaunchPreapprovalEnabled,
+        toPatch: (v) => ({ defaultLaunchPreapprovalEnabled: v as boolean }),
       },
       {
         key: 'experimentalBotsEnabled',

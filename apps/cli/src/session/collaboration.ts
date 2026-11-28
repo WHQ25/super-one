@@ -212,7 +212,7 @@ export class CollaborationService {
     this.deps.sessions.moveExternalParent(from, to)
     const grant = this.ctx.store.spawnGrantForChild(to)
     if (grant) {
-      this.deps.sessions.setSystemPromptAppend(to, launchedSessionPromptAppend(this.deps, grant))
+      this.deps.sessions.setSystemPromptAppend(to, launchedSessionPromptAppend(grant))
       this.deps.sessions.setSystemPromptAppend(from, null)
     }
   }
@@ -233,7 +233,7 @@ export class CollaborationService {
     ]
     for (const { grant, sessionId } of launched) {
       if (!sessionId || !this.deps.sessions.get(sessionId)) continue
-      this.deps.sessions.setSystemPromptAppend(sessionId, launchedSessionPromptAppend(this.deps, grant))
+      this.deps.sessions.setSystemPromptAppend(sessionId, launchedSessionPromptAppend(grant))
     }
   }
 }

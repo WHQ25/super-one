@@ -1,6 +1,5 @@
-import { registerProfileApprovalScenarios } from './agent-profile-approval.test-scenarios'
 import { registerDefaultProfileScenarios } from './default-agent-profile.test-scenarios'
-import { ensureAgentProfileApprovalSchema } from './agent-profile-approval'
+import { ensureAgentProfileApprovalSchema } from './agent-profile-approval-schema'
 import { ensureBotsSchema } from '../db-bots'
 import { collaborationStore, listUnreadCollaborationMessages, onCollaborationMailboxChanged } from './collaboration-mailbox'
 import Database from 'better-sqlite3'
@@ -17,7 +16,7 @@ import type { Session, SessionCreateOptions, SessionManager } from './types'
 const TEST_CWD = process.cwd()
 
 const state = vi.hoisted(() => ({
-  agentProfilesEnabled: true,
+  preapprovalEnabled: true,
   db: null as Database.Database | null,
   activateWorktree: vi.fn(),
   rollbackWorktree: vi.fn(async () => {}),
@@ -88,7 +87,7 @@ vi.mock('../app-settings-service', () => ({
   readAppSettings: () => ({
     // Credential fixture uses openai-chat; Claude needs the bridge flag to list it.
     experimentalClaudeOpenAiChatEnabled: true,
-    experimentalAgentProfilesEnabled: state.agentProfilesEnabled,
+    defaultLaunchPreapprovalEnabled: state.preapprovalEnabled,
     agentPreference: state.agentPreference,
   }),
 }))
@@ -332,7 +331,7 @@ async function approveLaunches(
 }
 
 beforeEach(() => {
-  state.agentProfilesEnabled = true
+  state.preapprovalEnabled = true
   if (state.db) stopCollaborationWakes()
   state.db?.close()
   state.db = new Database(':memory:')
@@ -420,76 +419,6 @@ describe('session collaboration', () => {
     state.harnessStatuses.codex = { enabled: true, state: 'ready' }
     expect(listRunnableSessionAgentProfiles().map((profile) => profile.id)).toEqual(['codex-base'])
     expect(state.probeHarness).not.toHaveBeenCalled()
-  })
-})
-
-describe('agent profile defaults', () => {
-  const reviewer = (runtime: Record<string, unknown>) => ({
-    id: 'claude-reviewer',
-    harnessId: 'claude',
-    name: 'Reviewer',
-    isBase: false,
-    config: { profile: { version: 1, identity: { name: 'Reviewer', description: 'Reviews diffs without editing.' }, runtime } },
-    createdAt: 0,
-    updatedAt: 0,
-  })
-
-  beforeEach(() => {
-    state.resourceCache = {
-      claude: {
-        models: [
-          { id: 'test-model', name: 'Test Model', supportedEffortLevels: ['low', 'high'] },
-          { id: 'opus', name: 'Opus', supportedEffortLevels: ['low', 'high', 'xhigh', 'max'] },
-        ],
-      },
-    }
-  })
-
-  it('puts the profile runtime over the global preference and shows its description', () => {
-    state.providers = [state.providers[0]!, reviewer({ model: 'opus', effort: 'max', options: { ultracode: true } })]
-    const profile = listSessionAgentProfiles().find((item) => item.id === 'claude-reviewer')
-    expect(profile).toMatchObject({
-      name: 'Reviewer',
-      description: 'Reviews diffs without editing.',
-      defaultConfig: { model: 'opus', effort: 'max', options: { ultracode: true }, permissionMode: 'default' },
-    })
-    // The base row keeps the user's global defaults.
-    expect(listSessionAgentProfiles().find((item) => item.id === 'claude-base')?.defaultConfig)
-      .toMatchObject({ model: 'test-model', effort: 'high' })
-  })
-
-  it('keeps global fields the profile leaves out', () => {
-    state.providers = [state.providers[0]!, reviewer({ model: 'opus' })]
-    expect(listSessionAgentProfiles().find((item) => item.id === 'claude-reviewer')?.defaultConfig)
-      .toMatchObject({ model: 'opus', effort: 'high' })
-  })
-
-  it('starts a profile launch with its harness options in place before the first turn', async () => {
-    state.providers = [state.providers[0]!, reviewer({ model: 'opus', effort: 'max', options: { ultracode: true } })]
-    const parent = fakeSession('parent')
-    const { host, sessions, createSession } = fakeHost(parent)
-    const setSelectedSettings = vi.fn()
-    createSession.mockImplementation((options: SessionCreateOptions) => {
-      const child = { ...fakeSession(options.id!), lease: { assertMutation: vi.fn() }, setSelectedSettings } as unknown as Session
-      sessions.set(child.id, child)
-      return child
-    })
-    const request = requestSessionAgents(parent.id, {
-      launches: [{ launchId: 'launch-0', agentId: 'claude-reviewer', summary: 'Review', name: 'Rex', role: 'Reviewer', config: { cwd: TEST_CWD } }],
-    }, host)
-    const event = (parent.emitHostEvent as ReturnType<typeof vi.fn>).mock.calls[0][0] as AgentEvent
-    if (event.type !== 'permission_request') throw new Error('Expected permission request')
-    resolveSessionAgentsConfirm(event.request.requestId, 'accept', {
-      [SESSION_AGENT_LAUNCHES_FIELD]: JSON.stringify(event.request.sessionAgentsConfirm!.launches),
-    })
-    const [launch] = resultJson(await request).launches as ApprovedTestLaunch[]
-    await startLaunch(launch!, host)
-
-    const child = [...sessions.values()].find((session) => session.id !== parent.id)!
-    expect(createSession).toHaveBeenCalledWith(expect.objectContaining({ model: 'opus', effort: 'max' }))
-    expect(setSelectedSettings).toHaveBeenCalledWith(expect.objectContaining({ ultracode: true }))
-    const send = child.send as ReturnType<typeof vi.fn>
-    expect(setSelectedSettings.mock.invocationCallOrder[0]).toBeLessThan(send.mock.invocationCallOrder[0]!)
   })
 })
 
@@ -2840,22 +2769,8 @@ describe('a child whose parent runs on another machine', () => {
   })
 })
 
-registerProfileApprovalScenarios({
-  db: () => state.db!,
-  providers: () => state.providers as unknown as import('./types').SessionProvider[],
-  duringProjectResolution: (effect) => { state.resolveMainWorktreeDir.mockImplementationOnce(async (path) => { effect(); return path }) },
-  setAcpAgent: (id, source) => {
-    if (source === 'preference') state.agentPreference.acp.selectedAgentId = id
-    else state.resourceCache.acp = { ...(state.resourceCache.acp as object), selectedAgentId: id }
-  },
-  enableAntigravity: (enabled) => {
-    if (enabled) state.harnessStatuses['acp-antigravity'] = { enabled: true, state: 'ready' }
-    else delete state.harnessStatuses['acp-antigravity']
-  },
-})
-
 registerDefaultProfileScenarios({
-  setEnabled: (enabled) => { state.agentProfilesEnabled = enabled },
+  setEnabled: (enabled) => { state.preapprovalEnabled = enabled },
   providers: () => state.providers as unknown as SessionProvider[],
   setDefaults: ({ model, effort, permissionMode, sandboxMode, apiProviderId }) => {
     Object.assign(state.agentPreference.claude, { ...(model ? { defaultModel: model } : {}), ...(effort ? { defaultEffort: effort } : {}), ...(permissionMode ? { defaultPermissionMode: permissionMode } : {}), ...(sandboxMode ? { defaultSandboxMode: sandboxMode } : {}) })

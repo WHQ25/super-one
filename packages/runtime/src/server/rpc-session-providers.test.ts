@@ -50,15 +50,6 @@ function boot() {
 }
 
 describe('sessionProviders RPC', () => {
-  it('hides saved Profiles until the host experiment is enabled without deleting them', () => {
-    const { admin, sessionProviders } = boot()
-    const saved = sessionProviders.profiles.create({ harnessId: 'claude', name: 'Worker', config: { profile: { version: 1, identity: { name: 'Worker', description: 'Build' } } } })
-    const list = (agentProfilesEnabled?: () => boolean) => (dispatchSessionProviderRpc('sessionProviders.list', {}, { ...admin, agentProfilesEnabled })?.result as { providers: Array<{ id: string }> }).providers
-    expect(list().map((row) => row.id)).not.toContain(saved.id)
-    expect(list(() => true).map((row) => row.id)).toContain(saved.id)
-    expect(sessionProviders.get(saved.id)).not.toBeNull()
-  })
-
   it('list returns seeded base profiles', () => {
     const { admin } = boot()
     const res = dispatchSessionProviderRpc('sessionProviders.list', {}, admin)
@@ -101,22 +92,6 @@ describe('sessionProviders RPC', () => {
 
     const del = dispatchSessionProviderRpc('sessionProviders.delete', { id }, admin)
     expect(del?.result).toEqual({ ok: true })
-  })
-
-  it('never writes an agent profile, even for an admin client', () => {
-    const { admin, sessionProviders } = boot()
-    const profile = { version: 1, identity: { name: 'Probe', description: 'Probe only.' }, instructions: 'PRIVATE', runtime: { model: 'not-in-any-catalog', fastMode: true } }
-    const created = dispatchSessionProviderRpc('sessionProviders.create', { harnessId: 'claude', name: 'Probe', config: { profile } }, admin)
-    expect(created?.error?.code).toBe('failed_precondition')
-
-    const row = sessionProviders.profiles.create({ harnessId: 'claude', name: 'Reviewer', config: { profile: { ...profile, runtime: undefined } } })
-    for (const [method, payload] of [
-      ['sessionProviders.update', { id: row.id, config: {} }],
-      ['sessionProviders.delete', { id: row.id }],
-    ] as const) {
-      expect(dispatchSessionProviderRpc(method, payload, admin)?.error?.code, method).toBe('failed_precondition')
-    }
-    expect(sessionProviders.get(row.id)).not.toBeNull()
   })
 
   it('getBase returns claude-base', () => {

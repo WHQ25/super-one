@@ -1018,37 +1018,6 @@ export type Messages = {
       deleteTitle: string
       deleteHint: string
     }
-    agentProfiles: {
-      refreshReview: string
-      title: string
-      subtitle: string
-      create: string
-      edit: string
-      name: string
-      description: string
-      instructions: string
-      instructionsHint: string
-      runtime: string
-      resetRuntime: string
-      effectiveConfig: string
-      saveAndApprove: string
-      defaults: string
-      saved: string
-      noProfiles: string
-      noSaved: string
-      defaultBadge: string
-      approved: string
-      needsReview: string
-      unavailable: string
-      configureDefaults: string
-      defaultHint: string
-      noInstructions: string
-      defaultApproval: string
-      approvedHint: string
-      reviewHint: string
-      deleteTitle: string
-      deleteHint: string
-    }
     layout: {
       tabs: {
         general: string
@@ -1064,7 +1033,6 @@ export type Messages = {
         mediaGen: string
         providers: string
         harnesses: string
-        agentProfiles: string
         bots: string
         agents: string
         skills: string
@@ -1928,7 +1896,7 @@ export type Messages = {
         enabled: string
         disabled: string
       }
-      experimentalAgentProfiles: {
+      defaultLaunchPreapproval: {
         label: string
         description: string
         enabled: string
@@ -3177,36 +3145,12 @@ export type Messages = {
       automationEnabledOn: string
       automationEnabledOff: string
       automationChangeFromTo: string
-      /** agent_profile_apply / agent_profile_delete HITL */
-      agentProfile: {
-        approvalNote: string
-        defaultAccount: string
-        unresolvedAgent: string
-        createTitle: string
-        namePlaceholder: string
-        descriptionPlaceholder: string
-        instructionsPlaceholder: string
-        updateTitle: string
-        deleteTitle: string
-        deleteNote: string
+      /** The runtime editor's option rows (bot confirm card). */
+      launchRuntime: {
         userDefault: string
-        unsupported: string
-        none: string
         on: string
         off: string
-        before: string
-        after: string
         fields: {
-          harness: string
-          description: string
-          instructions: string
-          model: string
-          effort: string
-          permissionMode: string
-          sandboxMode: string
-          apiProviderId: string
-          acpAgentId: string
-          name: string
           ultracode: string
           fastMode: string
           contextWindow: string
@@ -3802,36 +3746,6 @@ export type Messages = {
           prompt: string
           agent: string
           runTarget: string
-        }
-      }
-      /** agent_profile_list / agent_profile_apply / agent_profile_delete — casing mirrors automation. */
-      agentProfile: {
-        listingAgents: string
-        agentsListed: string
-        listAgents: string
-        readingAgent: string
-        agentRead: string
-        readAgent: string
-        agentCount: string
-        confirmingCreate: string
-        agentCreated: string
-        createAgent: string
-        confirmingUpdate: string
-        agentUpdated: string
-        updateAgent: string
-        confirmingDelete: string
-        agentsDeleted: string
-        deleteAgents: string
-        nothingDeleted: string
-        partiallyDeleted: string
-        partialDeleteSummary: string
-        builtIn: string
-        fields: {
-          harness: string
-          description: string
-          model: string
-          effort: string
-          changed: string
         }
       }
       dismissed: string
@@ -6894,37 +6808,6 @@ export const en: Messages = {
       deleteTitle: 'Delete {{name}}?',
       deleteHint: 'Its sessions are removed and its home folder moves to the trash under bots/.trash.',
     },
-    agentProfiles: {
-      refreshReview: 'Refresh Configuration',
-      title: "Agent Profiles",
-      subtitle: "Manage default and saved agents on this device.",
-      create: "New Profile",
-      edit: "Edit Profile",
-      name: "Name",
-      description: "Description",
-      instructions: "Instructions",
-      instructionsHint: "Added to the agent’s system prompt whenever this Profile is used.",
-      runtime: "Runtime Settings",
-      resetRuntime: "Use Defaults",
-      effectiveConfig: "Effective Configuration",
-      saveAndApprove: "Save & Approve Collaboration",
-      defaults: "Default Profiles",
-      saved: "Saved Profiles",
-      noProfiles: "No Profiles available. Enable a harness to get started.",
-      noSaved: "Create a Profile for a recurring role or task.",
-      defaultBadge: "Follows Defaults",
-      approved: "Collaboration Approved",
-      needsReview: "Review Required",
-      unavailable: "Harness Unavailable",
-      configureDefaults: "Configure Defaults",
-      defaultHint: "This Profile always reflects the latest defaults for its harness. Change them in Harness settings.",
-      noInstructions: "No additional instructions.",
-      defaultApproval: "Local collaboration in the same project uses current defaults without another confirmation. Overrides, links and launches on other devices still ask.",
-      approvedHint: "Matching local collaboration uses this reviewed configuration without another confirmation. Changes to inherited defaults require a new review.",
-      reviewHint: "Save and review this Profile’s current configuration to approve matching future collaboration.",
-      deleteTitle: "Delete {{name}}?",
-      deleteHint: "This revokes the Profile’s collaboration approval. Existing sessions are kept and moved to the harness’s default Profile.",
-    },
     layout: {
       tabs: {
         general: 'General',
@@ -6940,7 +6823,6 @@ export const en: Messages = {
         mediaGen: 'Image Gen',
         providers: 'AI Provider',
         harnesses: 'Harnesses',
-        agentProfiles: 'Agent Profiles',
         bots: 'Bots',
         agents: 'Subagents',
         skills: 'Skills',
@@ -7871,11 +7753,11 @@ export const en: Messages = {
         enabled: 'Experimental agents enabled',
         disabled: 'Experimental agents disabled',
       },
-      experimentalAgentProfiles: {
-        label: 'Agent Profiles',
-        description: 'Manage reusable agent configurations and use Profile tools. Matching local collaboration launches use the current default or saved Profile without asking again.',
-        enabled: 'Agent Profiles enabled',
-        disabled: 'Agent Profiles disabled',
+      defaultLaunchPreapproval: {
+        label: 'Pre-approve default launches',
+        description: 'When an agent starts a built-in agent in this project with your current default settings, it starts without asking you. A launch that changes a setting, targets another project or runs on another machine still asks.',
+        enabled: 'Default launches are pre-approved',
+        disabled: 'Default launches ask again',
       },
       experimentalBots: {
         label: 'Bots',
@@ -9116,34 +8998,11 @@ export const en: Messages = {
       automationEnabledOn: 'on',
       automationEnabledOff: 'off',
       automationChangeFromTo: '{{from}} → {{to}}',
-      agentProfile: {
-        approvalNote: 'Allow future collaboration with this Profile and the configuration below, in the same project, including new branch or detached worktrees without copying local changes. Other configurations still ask. Delete the Profile to revoke approval.',
-        defaultAccount: 'Default Harness Account',
-        unresolvedAgent: 'Unresolved (Launch Approval Required)',
-        createTitle: 'Create Agent Profile',
-        namePlaceholder: 'Name',
-        descriptionPlaceholder: 'What this agent is for',
-        instructionsPlaceholder: 'Instructions added to its system prompt (optional)',
-        updateTitle: 'Update agent?',
-        deleteTitle: 'Permanently delete {{count}} agent(s)?',
-        deleteNote: 'Sessions already started on them continue on the built-in agent of their harness.',
+      launchRuntime: {
         userDefault: 'User default',
-        unsupported: 'Not supported',
-        none: 'None',
         on: 'On',
         off: 'Off',
-        before: 'Before',
-        after: 'After',
         fields: {
-          harness: 'Harness',
-          description: 'Description',
-          instructions: 'Instructions',
-          model: 'Model',
-          effort: 'Effort',
-          permissionMode: 'Permission',
-          sandboxMode: 'Sandbox',
-          apiProviderId: 'Provider / Account',
-          acpAgentId: 'ACP Agent',
           ultracode: 'Ultracode',
           fastMode: 'Fast Mode',
           contextWindow: 'Context Window',
@@ -9151,7 +9010,6 @@ export const en: Messages = {
           agent: 'Agent',
           agentPreset: 'Preset',
           modelParams: 'Model Options',
-          name: 'Name',
         },
       },
     },
@@ -9727,35 +9585,6 @@ export const en: Messages = {
           prompt: 'Prompt',
           agent: 'Agent',
           runTarget: 'Runs In',
-        },
-      },
-      agentProfile: {
-        listingAgents: 'Listing agents…',
-        agentsListed: 'Agents Listed',
-        listAgents: 'List Agents',
-        readingAgent: 'Reading agent…',
-        agentRead: 'Agent Read',
-        readAgent: 'Read Agent',
-        agentCount: '{{count}} agents',
-        confirmingCreate: 'Confirming create…',
-        agentCreated: 'Agent Created',
-        createAgent: 'Create Agent',
-        confirmingUpdate: 'Confirming update…',
-        agentUpdated: 'Agent Updated',
-        updateAgent: 'Update Agent',
-        confirmingDelete: 'Confirming delete…',
-        agentsDeleted: 'Agents Deleted',
-        deleteAgents: 'Delete Agents',
-        nothingDeleted: 'Nothing Deleted',
-        partiallyDeleted: 'Partially Deleted',
-        partialDeleteSummary: '{{deleted}} deleted · {{failed}} failed',
-        builtIn: 'Built-in',
-        fields: {
-          harness: 'Harness',
-          description: 'Description',
-          model: 'Model',
-          effort: 'Effort',
-          changed: 'Changed',
         },
       },
       dismissed: 'Dismissed',

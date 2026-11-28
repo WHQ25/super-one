@@ -329,7 +329,6 @@ function MentionAppIcon({ uri, desktop }: { uri?: string; desktop?: boolean }) {
 export const MentionPopup = forwardRef<MentionPopupHandle, MentionPopupProps>(
   function MentionPopup({ query, selectedIndex, onSelect, onSetSelectedIndex, onResultState, showAgents = true, mcpRoute = null }, ref) {
     const { t, i18n } = useTranslation()
-    const agentProfilesEnabled = useAppStore((s) => s.experimentalAgentProfilesEnabled)
     const { projectPath: activeProject, fileRoot } = useMentionContext()
     const recentFolders = useAppStore((s) => s.recentFolders)
     const agents = useActiveSession((s) => s.agents)
@@ -593,7 +592,7 @@ export const MentionPopup = forwardRef<MentionPopupHandle, MentionPopupProps>(
       return matches
     }, [miniApps, query, isBrowseMode])
 
-    const agentTargets = useAgentMentionTargets(activeProject, agentProfilesEnabled)
+    const agentTargets = useAgentMentionTargets(activeProject)
 
     const matchedAgentTargets = useMemo<FlatItem[]>(() => {
       if (isPortalMode) return []

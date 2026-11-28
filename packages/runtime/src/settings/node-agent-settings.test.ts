@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import {
@@ -39,6 +39,19 @@ describe('node-agent-settings', () => {
       }
       expect(file.agent.claude.defaultModel).toBe('claude-sonnet-4-5')
       expect(loadNodeAgentSettings(path).claude.defaultModel).toBe('claude-sonnet-4-5')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('takes default launch pre-approval from the retired Agent Profiles flag until it is set', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'nas-'))
+    const path = join(dir, 'config.json')
+    try {
+      writeFileSync(path, JSON.stringify({ agent: { experimentalAgentProfilesEnabled: true } }))
+      expect(loadNodeAgentSettings(path).defaultLaunchPreapprovalEnabled).toBe(true)
+      expect(patchNodeAgentSettings(path, { defaultLaunchPreapprovalEnabled: false }).defaultLaunchPreapprovalEnabled).toBe(false)
+      expect(loadNodeAgentSettings(path).defaultLaunchPreapprovalEnabled).toBe(false)
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }

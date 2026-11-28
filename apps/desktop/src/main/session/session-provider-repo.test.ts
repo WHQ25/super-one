@@ -55,7 +55,6 @@ import {
   listByHarness,
   sessionProviderStore,
   clientSessionProviderStore,
-  updateBaseProviderConfig,
 } from './session-provider-repo'
 import { dispatchSessionProviderRpc } from '@superone/runtime/server/rpc-session-providers'
 import type { AuthenticatedClient } from '@superone/runtime/server'
@@ -165,7 +164,7 @@ describe('session-provider-repo', () => {
       expect(getSessionProvider(p.id)).toBeNull()
     })
 
-    it('moves sessions started on the deleted profile to the harness base row so they still resume', () => {
+    it('moves sessions started on the deleted row to the harness base row so they still resume', () => {
       const p = createSessionProvider({ harnessId: 'codex', name: 'tmp', config: {} })
       const db = getDbMock() as Database.Database
       db.prepare('INSERT INTO sessions (id, provider_id) VALUES (?, ?), (?, ?)').run('s1', p.id, 's2', 'claude-base')
@@ -198,12 +197,5 @@ describe('session-provider-repo', () => {
     it('throws when deleting a base provider', () => {
       expect(() => deleteSessionProvider('claude-base')).toThrow(/base/)
     })
-  })
-
-  it('never lets a built-in row carry an agent profile', () => {
-    getDbMock.mockReturnValue(new Database(':memory:'))
-    expect(() => updateBaseProviderConfig('claude', { profile: { version: 1, identity: { name: 'x', description: 'y' } } }))
-      .toThrow(/cannot carry an agent profile/)
-    expect(getBaseProvider('claude').config).not.toHaveProperty('profile')
   })
 })

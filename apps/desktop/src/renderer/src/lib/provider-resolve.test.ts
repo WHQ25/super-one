@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { BUILTIN_PLATFORMS, type ConsumerBinding, type Credential, type Platform } from '@superone/shared/platform-registry'
-import { resolveEffectiveProviderId, selectedSpeechModel, speechModelGroups } from './provider-resolve'
+import {
+  consumerForHarness,
+  credentialsForConsumer,
+  resolveEffective,
+  resolveEffectiveProviderId,
+  selectedSpeechModel,
+  speechModelGroups,
+} from './provider-resolve'
 
 const platform: Platform = {
   id: 'custom-openai',
@@ -46,6 +53,28 @@ describe('resolveEffectiveProviderId', () => {
       'chat:codex',
       null,
     )).toBe(credential.id)
+  })
+
+  it('returns null and no credentials when consumer is null', () => {
+    const bindings: ConsumerBinding[] = [{
+      consumer: 'chat:claude',
+      credentialId: credential.id,
+    }]
+    expect(credentialsForConsumer([platform], [credential], null)).toEqual([])
+    expect(resolveEffective([platform], [credential], bindings, null, credential.id)).toBeNull()
+    expect(resolveEffectiveProviderId([platform], [credential], bindings, null, credential.id)).toBeNull()
+  })
+})
+
+describe('consumerForHarness', () => {
+  it('maps only third-party API-key harnesses and returns null for others', () => {
+    expect(consumerForHarness('claude')).toBe('chat:claude')
+    expect(consumerForHarness('codex')).toBe('chat:codex')
+    expect(consumerForHarness('dsh')).toBe('chat:dsh')
+    expect(consumerForHarness('acp-antigravity')).toBeNull()
+    expect(consumerForHarness('acp-grok')).toBeNull()
+    expect(consumerForHarness('opencode')).toBeNull()
+    expect(consumerForHarness('cursor')).toBeNull()
   })
 })
 

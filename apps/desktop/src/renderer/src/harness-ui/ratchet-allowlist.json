@@ -131,10 +131,6 @@
     "count": 1,
     "reason": "Codex realtime voice"
   },
-  "lib/provider-resolve.ts": {
-    "count": 1,
-    "reason": "API-key consumer per harness"
-  },
   "lib/remote-resource-ops.ts": {
     "count": 13,
     "reason": "settings/resource IPC per harness (separate track)"

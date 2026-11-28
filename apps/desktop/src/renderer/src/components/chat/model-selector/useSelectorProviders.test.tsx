@@ -49,7 +49,7 @@ vi.mock('@/stores/settings', () => {
   const state = {
     platforms: [fixtures.CUSTOM_PLATFORM],
     credentials: [fixtures.CREDENTIAL],
-    bindings: [],
+    bindings: [] as Array<{ consumer: string; credentialId: string }>,
     providerScope: 'local',
     fetchProviderData: vi.fn().mockResolvedValue(undefined),
     setProviderScope: vi.fn(),
@@ -84,13 +84,15 @@ vi.mock('@/stores/chat', () => {
   }
 })
 
-import { useSelectorProviders } from './useSelectorProviders'
+import { useResolvedProviderId, useSelectorProviders } from './useSelectorProviders'
+import { useSettingsStore } from '@/stores/settings'
 
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
   fixtures.session.apiProviderId = null
   fixtures.projectPath = '/project'
+  useSettingsStore.getState().bindings = []
 })
 
 describe('model-selector provider options for a custom platform', () => {
@@ -140,4 +142,51 @@ describe('Claude account provider choices', () => {
     await waitFor(() => expect(codex.result.current.providers[0]).toMatchObject({ id: 'codex-account:work', keyName: expect.stringContaining('gpt@remote.test') }))
     expect(codexListAccounts).toHaveBeenCalledWith('remote:desk:/work')
   })
+})
+
+describe('harnesses without third-party AI provider support', () => {
+  it('excludes chat:claude credentials and global bindings from acp-antigravity', async () => {
+    useSettingsStore.getState().bindings = [{ consumer: 'chat:claude', credentialId: CREDENTIAL.id }]
+    vi.stubGlobal('app', {
+      antigravityAuth: vi.fn(async () => ({
+        accounts: [
+          { id: 'cli', authMethod: 'oauth-personal', signedIn: true, isDefault: false, isCliDefault: true, hasApiKey: false },
+          { id: '11111111-1111-4111-8111-111111111111', authMethod: 'oauth-personal', signedIn: true, isDefault: true, isCliDefault: false, email: 'user@example.com', hasApiKey: false },
+        ],
+      })),
+    })
+
+    const { result, rerender } = renderHook(() => useSelectorProviders('acp-antigravity'))
+    expect(result.current.providers).toEqual([])
+    await waitFor(() => expect(result.current.providers).toHaveLength(2))
+    expect(result.current.providers.map((p) => p.id)).toEqual([
+      'antigravity-account:cli',
+      'antigravity-account:11111111-1111-4111-8111-111111111111',
+    ])
+    expect(result.current.selectedProviderId).toBe('antigravity-account:11111111-1111-4111-8111-111111111111')
+
+    fixtures.session.apiProviderId = CREDENTIAL.id
+    rerender()
+    expect(result.current.selectedProviderId).toBe('antigravity-account:11111111-1111-4111-8111-111111111111')
+
+    fixtures.session.apiProviderId = 'antigravity-account:cli'
+    rerender()
+    expect(result.current.selectedProviderId).toBe('antigravity-account:cli')
+  })
+
+  it.each(['acp-grok', 'cursor', 'opencode'] as const)(
+    'returns no providers or resolved binding for %s even when chat:claude is bound',
+    (harness) => {
+      useSettingsStore.getState().bindings = [{ consumer: 'chat:claude', credentialId: CREDENTIAL.id }]
+      fixtures.session.apiProviderId = CREDENTIAL.id
+
+      const selector = renderHook(() => useSelectorProviders(harness))
+      expect(selector.result.current.providers).toEqual([])
+      expect(selector.result.current.selectedProviderId).toBeNull()
+      selector.unmount()
+
+      const resolved = renderHook(() => useResolvedProviderId(harness))
+      expect(resolved.result.current).toBeNull()
+    },
+  )
 })

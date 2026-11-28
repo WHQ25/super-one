@@ -5,7 +5,7 @@ import { useActiveSession, useScopedSessionActions } from '@/stores/chat'
 import { useAppStore } from '@/stores/app'
 import { useSettingsStore } from '@/stores/settings'
 import { ProviderLabel } from '@/components/ProviderLabel'
-import { apiKeyDefaultFor } from '@/harness-ui/api-key-defaults'
+import { apiKeyDefault } from '@/harness-ui/api-key-defaults'
 import { consumerForHarness, credentialsForConsumer, providerDisplayForCredential } from '@/lib/provider-resolve'
 import { type Credential } from '@superone/shared/platform-registry'
 
@@ -41,7 +41,8 @@ export function ProviderSlashPopup({ onClose }: { onClose: () => void }) {
   )
 
   const items = useMemo<ProviderItem[]>(() => {
-    const builtIn = apiKeyDefaultFor(harness)
+    const builtIn = apiKeyDefault(harness)
+    if (!builtIn || !consumer) return []
     const list: ProviderItem[] = [{ id: null, brand: builtIn.brand, label: t(builtIn.labelKey) }]
     for (const c of filtered) {
       // Main label = platform name (shown beside the site favicon when the brand has no icon,
@@ -50,7 +51,7 @@ export function ProviderSlashPopup({ onClose }: { onClose: () => void }) {
       list.push({ id: c.id, brand, label: name, icon, keyName: c.name })
     }
     return list
-  }, [filtered, platforms, harness, t])
+  }, [filtered, platforms, harness, consumer, t])
 
   const [selectedIndex, setSelectedIndex] = useState(() => {
     const idx = items.findIndex((i) => i.id === apiProviderId)

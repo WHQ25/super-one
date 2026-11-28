@@ -2,6 +2,7 @@ import { useClaudeAccounts } from '@/hooks/useClaudeAccounts'
 import { codexAccountProviderId, type CodexAccount } from '@superone/shared/codex-accounts'
 import {
   antigravityAccountProviderId,
+  isAntigravityAccountProvider,
   type AntigravityAccountSummary,
 } from '@superone/shared/antigravity-auth'
 import { useChatStore } from '@/stores/chat'
@@ -17,7 +18,7 @@ import { useSettingsStore } from '@/stores/settings'
 import { consumerForHarness, credentialsForConsumer, harnessAutoSelectsFirstCredential, providerDisplayForCredential, resolveEffectiveProviderId } from '@/lib/provider-resolve'
 import { subscriptionHost } from '@/lib/provider-host'
 import { useProviderScopeSync } from '@/hooks/useProviderScopeSync'
-import { apiKeyDefaultFor } from '@/harness-ui/api-key-defaults'
+import { apiKeyDefault } from '@/harness-ui/api-key-defaults'
 import type { SelectorProviderOption } from './GroupedModelEffortSelector'
 
 function useChatProjectPath(): string | null {
@@ -83,8 +84,12 @@ export function useResolvedProviderId(harness: HarnessId): string | null {
     }),
     [apiProviderId, platforms, credentials, bindings, consumer, experimentalClaudeOpenAiChatEnabled],
   )
+  if (resolved) return resolved
+  if (HARNESS_CAPABILITIES[harness].supportsAntigravityAccounts && isAntigravityAccountProvider(apiProviderId)) {
+    return apiProviderId ?? null
+  }
   const defaultAccount = accounts.find((a) => a.isDefault)
-  return resolved ?? (harness === 'claude' && defaultAccount ? claudeAccountProviderId(defaultAccount.credentialDir) : null)
+  return harness === 'claude' && defaultAccount ? claudeAccountProviderId(defaultAccount.credentialDir) : null
 }
 
 export function useSelectorProviders(harness: HarnessId) {
@@ -109,9 +114,12 @@ export function useSelectorProviders(harness: HarnessId) {
   // when there is one and the sidebar host only before a project is chosen.
   useProviderScopeSync()
 
+  const consumer = consumerForHarness(harness)
+
   useEffect(() => {
+    if (!consumer) return
     void fetchProviderData()
-  }, [fetchProviderData, providerScope])
+  }, [consumer, fetchProviderData, providerScope])
 
   const claudeAccounts = useHostClaudeAccounts(accountHost, harness === 'claude')
   const [codexAccounts, setCodexAccounts] = useState<CodexAccount[]>([])
@@ -150,22 +158,21 @@ export function useSelectorProviders(harness: HarnessId) {
     }
   }, [supportsAntigravityAccounts])
 
-  const consumer = consumerForHarness(harness)
   const filtered = useMemo<Credential[]>(
     () => credentialsForConsumer(platforms, credentials, consumer, { experimentalClaudeOpenAiChatEnabled }),
     [platforms, credentials, consumer, experimentalClaudeOpenAiChatEnabled],
   )
 
   const providers = useMemo<SelectorProviderOption[]>(() => {
-    const builtIn = apiKeyDefaultFor(harness)
-    const defaultLabel = t(builtIn.labelKey)
+    const builtIn = apiKeyDefault(harness)
+    const defaultLabel = builtIn ? t(builtIn.labelKey) : ''
     const list: SelectorProviderOption[] =
       harness === 'codex' && codexAccounts.length > 0
         ? codexAccounts.filter((account) => account.signedIn || codexAccountProviderId(account.id) === resolvedProviderId).map((account) => ({
             id: codexAccountProviderId(account.id), brand: 'openai', name: defaultLabel,
             keyName: [account.email || account.id, account.signedIn ? account.planType : t('settings.harnesses.codexAccount.signedOut')].filter(Boolean).join(' · '),
           }))
-        : supportsAntigravityAccounts && antigravityAccounts.length > 0
+        : supportsAntigravityAccounts
         ? antigravityAccounts.map((account) => ({
             id: antigravityAccountProviderId(account.id),
             brand: 'acp-antigravity',
@@ -183,7 +190,7 @@ export function useSelectorProviders(harness: HarnessId) {
             name: defaultLabel,
             keyName: claudeAccountKeyName(account, claudeAccounts),
           }))
-        : harnessAutoSelectsFirstCredential(harness)
+        : harnessAutoSelectsFirstCredential(harness) || !builtIn
         ? []
         : [{ id: null, brand: builtIn.brand, name: defaultLabel }]
     for (const c of filtered) {
@@ -191,7 +198,7 @@ export function useSelectorProviders(harness: HarnessId) {
       list.push({ id: c.id, brand, name, icon, keyName: c.name })
     }
     return list
-  }, [filtered, platforms, harness, t, claudeAccounts, codexAccounts, antigravityAccounts, resolvedProviderId])
+  }, [filtered, platforms, harness, t, claudeAccounts, codexAccounts, antigravityAccounts, supportsAntigravityAccounts, resolvedProviderId])
 
   const defaultAntigravityProviderId =
     supportsAntigravityAccounts && antigravityAccounts.some((a) => a.isDefault)

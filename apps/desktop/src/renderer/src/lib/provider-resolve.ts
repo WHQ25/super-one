@@ -22,16 +22,18 @@ export interface ProviderResolveOptions {
   experimentalClaudeOpenAiChatEnabled?: boolean
 }
 
-const DSH_HARNESSES = new Set<HarnessId>(['dsh'])
+const HARNESS_CONSUMERS: Partial<Record<HarnessId, ConsumerId>> = {
+  claude: 'chat:claude',
+  codex: 'chat:codex',
+  dsh: 'chat:dsh',
+}
 
-export function consumerForHarness(harness: HarnessId): ConsumerId {
-  if (harness === 'codex') return 'chat:codex'
-  if (DSH_HARNESSES.has(harness)) return 'chat:dsh'
-  return 'chat:claude'
+export function consumerForHarness(harness: HarnessId): ConsumerId | null {
+  return HARNESS_CONSUMERS[harness] ?? null
 }
 
 export function harnessAutoSelectsFirstCredential(harness: HarnessId): boolean {
-  return DSH_HARNESSES.has(harness)
+  return consumerForHarness(harness) === 'chat:dsh'
 }
 
 export interface EffectiveService {
@@ -50,9 +52,10 @@ export interface EffectiveService {
 export function credentialsForConsumer(
   platforms: Platform[],
   credentials: Credential[],
-  consumer: ConsumerId,
+  consumer: ConsumerId | null,
   options?: ProviderResolveOptions,
 ): Credential[] {
+  if (!consumer) return []
   return credentials.filter((c) => {
     const platform = findPlatform(platforms, c.platformId)
     const plan = findPlan(platform, c.planId)
@@ -70,10 +73,11 @@ export function resolveEffective(
   platforms: Platform[],
   credentials: Credential[],
   bindings: ConsumerBinding[],
-  consumer: ConsumerId,
+  consumer: ConsumerId | null,
   sessionCredentialId?: string | null,
   options?: ProviderResolveOptions,
 ): EffectiveService | null {
+  if (!consumer) return null
   if (isCodexAccountProvider(sessionCredentialId) || isClaudeAccountProvider(sessionCredentialId) || isAntigravityAccountProvider(sessionCredentialId)) return null
   const binding = bindings.find((b) => b.consumer === consumer)
   const pick = (id: string | null | undefined): Credential | undefined =>
@@ -114,10 +118,11 @@ export function resolveEffectiveProviderId(
   platforms: Platform[],
   credentials: Credential[],
   bindings: ConsumerBinding[],
-  consumer: ConsumerId,
+  consumer: ConsumerId | null,
   sessionCredentialId?: string | null,
   options?: ProviderResolveOptions,
 ): string | null {
+  if (!consumer) return null
   // Preserve an explicit session choice while provider metadata is still loading.
   if (sessionCredentialId) return sessionCredentialId
   return resolveEffective(

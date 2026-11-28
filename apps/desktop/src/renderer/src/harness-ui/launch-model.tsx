@@ -168,6 +168,7 @@ export function useLaunchProviders(args: {
 }) {
   const { harnessId, profile, profileOnly } = args
   const { t } = useTranslation()
+  const consumer = consumerForHarness(harnessId)
   const builtIn = apiKeyDefaultFor(harnessId)
   const defaultBrand = builtIn.brand
   const defaultLabel = t(builtIn.labelKey)
@@ -185,15 +186,14 @@ export function useLaunchProviders(args: {
   useProviderScopeSync()
 
   useEffect(() => {
-    if (profileOnly || typeof fetchProviderData !== 'function') return
+    if (!consumer || profileOnly || typeof fetchProviderData !== 'function') return
     void fetchProviderData()
-  }, [profileOnly, fetchProviderData, providerScope])
+  }, [consumer, profileOnly, fetchProviderData, providerScope])
 
-  const consumer = consumerForHarness(harnessId)
   const options = useMemo(() => ({ experimentalClaudeOpenAiChatEnabled }), [experimentalClaudeOpenAiChatEnabled])
 
   const live = useMemo<SelectorProviderOption[]>(() => {
-    if (profileOnly) return []
+    if (profileOnly || !consumer) return []
     return credentialsForConsumer(platforms, credentials, consumer, options).map((credential) => {
       const { brand, name, icon } = providerDisplayForCredential(platforms, credential)
       return { id: credential.id, brand, name, icon, keyName: credential.name }
@@ -214,7 +214,7 @@ export function useLaunchProviders(args: {
 
   return {
     effective,
-    selector: args.hideApiProvider ? { selectedProviderId } : {
+    selector: args.hideApiProvider || !consumer ? { selectedProviderId } : {
       providers,
       selectedProviderId,
       onSelectProvider: (id: string | null) => onChangeRef.current({ apiProviderId: id }),

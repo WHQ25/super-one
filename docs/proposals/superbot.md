@@ -43,14 +43,15 @@ How it feels to use:
 |---|---|
 | Named agent | Bot only. Saved Agent Profiles are removed (§8) |
 | Main bot | Created with the feature, cannot be deleted. Same as any bot plus the management tools |
-| Tools | Four, all available in bot sessions only (§4) |
+| Tools | Five, all available in bot sessions only (§4) |
 | Managing bots | Only the main bot. Each create, change or delete raises a confirm card |
 | Personality | `SOUL.md`, one per bot, full text in the system prompt |
 | The user | `USER.md`, one file shared by all bots, full text in the system prompt |
 | Memory | One OKF folder per bot, holding everything it knows, including what it learns about sites, apps and repositories. The host builds its index into the system prompt; the bot reads and writes notes with its harness's own file tools |
 | Portability | `BOT_HOME` is the bot. It is plain Markdown and does not depend on SuperOne's own memory stores |
 | Own tools | A bot has its own MCP servers, skills and mini-apps, kept in its home. It sets them up itself, and the host reloads them when a turn ends |
-| Work sessions | Any session a bot starts is that bot: same soul, memory and tools. Model, effort and harness can differ per run; where it runs, which repositories and how much permission cannot exceed the bot's |
+| Work sessions | A bot starts and manages sessions the way a parent session does. They always run inside the bot's own environment, and they show "Task from" the bot |
+| Group chat | Rooms where the user and several bots talk. A new store, not the collaboration mailbox |
 | Self-learning | On by default. A review after work saves facts, procedures and the user's corrections as notes |
 | Approvals | Permissive mode by default. A request that is raised never expires |
 | Editing those files | Free. A bot edits its soul, the shared user file and its notes like any file |
@@ -59,8 +60,8 @@ How it feels to use:
 | Publishing | No tool. The system prompt states the rules |
 | Where a bot runs | This machine by default, with no sandbox: most local bots do not need one. A sandbox or a remote host is a separate computer with its own credentials |
 
-Non-goals for the first release: team bots, templates, a task board, bots
-dispatching work to each other, external chat channels as an input.
+Non-goals for the first release: team bots, templates, a task board,
+external chat channels as an input.
 
 ## 3. Files and prompt
 
@@ -212,6 +213,7 @@ All bot-only. `agent_profile_list`, `agent_profile_apply` and
 | `bot_apply` | Creates or changes a bot, including its initial soul. Confirm card with the full definition or a field diff | Main bot |
 | `bot_delete` | Deletes a bot. Confirm card | Main bot |
 | `notify_user` | Reaches the user when the bot cannot continue without them (§7) | Every bot |
+| `room_send` | Posts a message to a room the bot belongs to, from any of its sessions (§6) | Every bot |
 
 `automation_apply` gains two inputs for routines: the bot, and whether the
 run happens in the Home Thread or in a background session. A bot manages its
@@ -297,22 +299,6 @@ so runs while the desktop sleeps, is a further step.
   the bot's newest session marked as a home session, created on demand when
   there is none, so a cleaned-up or deleted session cannot leave a bot
   without one.
-- **Work sessions.** The Home Thread hands heavier work to background
-  sessions, started with the existing collaboration launch
-  (`session_collab_*`). A session a bot starts is that bot: it carries
-  `bot_id` and gets the soul, the memory index and the bot's tools.
-  - Free per launch: model, effort, harness options, and the harness itself.
-    Unset, they are the bot's own; a background run never inherits what the
-    user last picked in a composer.
-  - Fixed by the bot: the computer it runs on; the repositories it may touch,
-    always from a checkout under `BOT_HOME/projects`; a permission mode no
-    higher than the bot's.
-  - Inside those bounds a launch needs no confirmation: the bot's confirm
-    card is the standing consent.
-  - A work session cannot start further work sessions, and a bot runs at most
-    four at once.
-  - Its result comes back over the collaboration channel and wakes the Home
-    Thread, since the bot asked for it. Scheduled runs use the digest below.
 - **Routines.** An automation that belongs to a bot. A routine may set its
   own model and effort in the run configuration automations already have. It runs either in a
   fresh background session or in the Home Thread. Minimum interval 15
@@ -332,6 +318,72 @@ so runs while the desktop sleeps, is a further step.
   only in a full wake (`pmset -g systemstate` reports `Graphics`), waits two
   minutes after waking, and turn limits and stall detection count awake
   time only. A run cut short by sleep is retried, not reported as a failure.
+
+### Work sessions
+
+A bot hands work to sessions it starts with the existing collaboration tools
+(`session_collab_*`) and manages them as a parent session does: it briefs
+them, messages them, reads their results, and closes them.
+
+- **The bot is the parent, not one of its threads.** A work session belongs
+  to the bot, so it survives a `/new` of the Home Thread and can be reached
+  from any of the bot's sessions. Mail for the parent goes to the bot's
+  current Home Thread. Today a child is tied to its parent's session id and
+  is removed with it.
+- **It runs in the bot's environment, always.** On the bot's computer, with
+  its cwd in `BOT_HOME` or a bot checkout under `BOT_HOME/projects`, with the
+  bot's own tools, and a permission mode no higher than the bot's. A launch
+  that names the user's checkout, another machine or a repository not on the
+  bot's list is refused. Inside the environment a launch needs no
+  confirmation: the bot's confirm card is the standing consent.
+- **Free per launch:** the agent (any harness), model and effort, as for any
+  collaboration launch. Unset, they are the bot's.
+- **A worker, not the bot.** A work session is an ordinary session doing a
+  task for the bot. It does not get the soul or write the bot's memory; the
+  bot learns from what comes back.
+- **What the user sees.** The session's opening bubble reads "Task from"
+  followed by the bot's chip (avatar and name) where a session chip is shown
+  today, and its system prompt names the bot as its parent. Work sessions
+  nest under the bot's row in the sidebar.
+- **Housekeeping is the bot's.** It may settle and remove its own finished
+  work sessions and their checkouts without asking.
+
+### Group chat
+
+A room is a conversation between the user and several bots.
+
+**Why not the collaboration mailbox.** The mailbox is a private channel
+between two sessions that share a grant: every message has one sender and one
+recipient, each delivery wakes the recipient, and both ends are session ids.
+A room needs one ordered log that every member reads, the user as a
+participant, members that are bots (whose sessions rotate), and a rule for
+who speaks next, since waking every member on every message would never
+settle. So rooms get their own store; only the "deliver when idle" machinery
+is shared.
+
+- **Store.** A room, its members (bots), and one ordered message log whose
+  senders are the user or a bot. Each member has a read cursor.
+- **One room session per member.** A bot takes part in a room through a
+  session of its own for that room, with its soul, memory index and tools.
+  The room does not spill into its Home Thread.
+- **A turn is a reply.** When a bot is given the floor, the host delivers the
+  messages it has not seen, each labelled with its sender, and the bot's
+  reply is posted to the room. No tool is needed to answer.
+- **Who gets the floor.**
+  - A message that `@`-mentions bots gives each of them a turn.
+  - A message from the user that mentions nobody gives every member one turn.
+  - A message from a bot that mentions nobody gives nobody a turn.
+  - After the user speaks, bots may take at most a fixed number of turns
+    between them before the room waits for the user again, so two bots cannot
+    talk in circles.
+- **Trust.** The user's messages are the user's. Another bot's message is a
+  request from a colleague: it can ask, it cannot authorize. Each bot acts
+  inside its own environment and permissions, whoever asked.
+- **Speaking first.** `room_send` lets a bot post into a room from its Home
+  Thread or a routine, for example to report something to the team. A room of
+  two bots is a direct line between them.
+- **Rooms in the UI.** Listed with the bots in the sidebar, with an unread
+  count. The user creates a room and picks its members.
 
 ## 7. Reaching the user
 
@@ -424,7 +476,9 @@ spec.
 | `bots (id, slug, name, is_main, spec_json, home_project_id, paused_at, created_at, updated_at)` | One row per bot |
 | `bot_digests (id, bot_id, automation_id, run_session_id, status, summary, created_at, delivered_at)` | Results waiting for the next Home Thread turn |
 | `projects.owner_bot_id` | The bot's home as a project row no project list shows |
-| `sessions.bot_id`, `sessions.bot_role` | A bot-owned session, listed under the bot instead of a project. `bot_role` is `home` or `run` |
+| `sessions.bot_id`, `sessions.bot_role`, `sessions.bot_room_id` | A bot-owned session, listed under the bot instead of a project. `bot_role` is `home`, `run`, `work` or `room` |
+| `session_collaboration_grants.parent_bot_id` | A work session's parent is a bot, not a session |
+| `bot_rooms`, `bot_room_members`, `bot_room_messages`, `bot_room_cursors` | Group chat |
 | `automations.bot_id`, `automations.run_target` | Routines |
 
 All additive.
@@ -442,10 +496,15 @@ All additive.
 5. **Promoting what a bot learned.** A bot's site and app notes stay in its
    folder. Should the user be able to copy a good one into the machine's
    shared store for sessions to use?
-6. **Tools in work sessions, per harness.** Claude takes extra MCP servers
+6. **Rooms created by the main bot.** Should the main bot be able to open a
+   room and pick its members, behind a confirm card, or is that the user's
+   job only?
+7. **Room turn limit.** Hermes allows three rounds per message and four
+   hops between bots. What is the right ceiling here?
+8. **Tools in work sessions, per harness.** Claude takes extra MCP servers
    as a launch option today. Which other harnesses can be handed a bot's
    servers and skills when the cwd is a checkout is settled by a spike.
-7. **Bot files on a remote host.** They live where the bot runs, so the node,
+9. **Bot files on a remote host.** They live where the bot runs, so the node,
    not the desktop, must build the prompt there. Settled when that phase is
    planned.
 
@@ -486,6 +545,10 @@ Agent.
   write memory and skills without touching the main prompt cache; OpenClaw
   runs a silent "write memory now" turn before compaction. §3 takes the
   fork and writes to the bot's own notes.
+- **Group chat.** Orca has bot groups with threads, OpenBot has channels with
+  a lane per channel so they stay out of the main chat, and Hermes has rooms
+  of two to six bots capped at three rounds per message. All three keep a
+  room in its own thread per member and bound the back-and-forth.
 - **Results.** Orca and OpenBot hand a routine's result to the bot's next
   turn instead of waking it. Orca's full-wake check is the one adopted in §6.
 - **A stored pointer to the permanent chat is fragile.** Hermes records five

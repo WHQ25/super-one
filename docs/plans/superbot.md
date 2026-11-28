@@ -24,7 +24,7 @@ No product code. They can run beside the early phases.
 | S2 | Does `pmset -g systemstate` reporting `Graphics` separate a full wake from a Dark Wake under Electron on current macOS? (Orca ships this check.) | The awake clock's input (phase 5) |
 | S3 | Can a review run in a transcript fork on each harness with `forkTranscript`, reuse the cached prompt, and leave the parent untouched? What does one review cost? | Fork or hidden turn per harness; the review threshold (phase 4) |
 | S4 | Per harness: can a session whose cwd is a checkout be given another directory's project-scope MCP servers and skills? Does `reloadMcpServers` / `reloadPlugins` pick up a changed file, or is a restart needed? (Claude takes `mcpServers` at launch in `agent/claude-query.ts`.) | Tool support per harness; hot reload or restart (phase 8) |
-| S5 | Can `sbx` host a SuperOne node (custom kit, published port, SSH agent off, its own model and forge login)? Does an `Xvfb` + `noVNC` image run in it? | Sandbox backend and GUI target (phase 10) |
+| S5 | Can `sbx` host a SuperOne node (custom kit, published port, SSH agent off, its own model and forge login)? Does an `Xvfb` + `noVNC` image run in it? | Sandbox backend and GUI target (phase 11) |
 
 ## Phase 1 — Bot core and the main bot
 
@@ -274,15 +274,25 @@ A local bot is not sandboxed. This phase gives it its own checkouts.
   `apps/desktop/src/main/bots/bot-checkouts.ts` (new): check the target
   against `spec.projects`, create the checkout under
   `BOT_HOME/projects/<project>/` on `bot/<slug>/<topic>`, remove it.
-- **Work sessions.** `session/collaboration-start.ts`,
-  `session-collaboration.ts`: a collaboration launch from a bot session
-  becomes a bot session (`bot_id`, `bot_role = 'run'`). Model, effort,
-  options and harness come from the launch, else from the bot's runtime;
-  the permission mode is capped at the bot's; a repository on the bot's list
-  gets a bot checkout as cwd and one that is not is refused before a session
-  exists; inside those bounds no launch confirmation is raised. Depth one,
-  four at once. A routine that names a repository uses the same checkout
-  path.
+- **Work sessions.** The bot is the parent of the sessions it starts.
+  - Migration: `session_collaboration_grants.parent_bot_id`; `bot_role`
+    gains `'work'`. `packages/runtime/src/collaboration/store.ts`,
+    `mailbox.ts`: a grant whose parent is a bot resolves "the parent" to the
+    bot's current Home Thread, and is not removed when a Home Thread is.
+  - `session/collaboration-start.ts`, `session-collaboration.ts`: a launch
+    from any bot session is forced into the bot's environment (its computer;
+    cwd in `BOT_HOME` or a bot checkout; the bot's tools; permission mode
+    capped at the bot's) and refused if it names anything else. Inside it,
+    no launch confirmation. Agent, model and effort come from the launch,
+    else from the bot.
+  - `packages/runtime/src/collaboration/text.ts`: the child's system prompt
+    names the bot as its parent.
+  - The bot may settle and remove its own work sessions and their checkouts
+    without a confirm (`mcp/session-cleanup-tools.ts`).
+  - UI: "Task from" with a bot chip in
+    `packages/chat-view/src/PortableCollabTaskBubble.tsx` and the `taskFrom`
+    string; work sessions nested under the bot's row in `BotsSection.tsx`.
+  - A routine that names a repository uses the same checkout path.
 - **Rules.** The bot protocol prompt gains the push and pull-request rules.
 - **Storage.** `storage-worktrees.ts`: bot checkouts counted under their bot;
   the `~/.worktrees` sweep leaves them.
@@ -294,11 +304,16 @@ A local bot is not sandboxed. This phase gives it its own checkouts.
 bunx vitest run src/git/worktree-plan.test.ts src/git/worktree-ops.test.ts
 # from apps/desktop
 bunx vitest run src/main/bots/bot-checkouts.test.ts src/main/storage-worktrees.test.ts
+bunx vitest run src/main/session/session-collaboration.test.ts src/main/session/collaboration-lifecycle.test.ts
+# from packages/runtime
+bunx vitest run src/collaboration
 ```
 
 Exit: a bot commits on its own branch in its own checkout while the user's
 working tree and current branch are untouched; a repository not on the list
-gets no checkout.
+gets no checkout; a work session started by a bot opens with "Task from" the
+bot, runs under `BOT_HOME`, and is still reachable after the bot's Home
+Thread is rotated.
 
 ## Phase 8 — Own tools and reload
 
@@ -339,24 +354,64 @@ call it without the user doing anything; the same server is available in a
 work session whose cwd is a checkout; a session of another project does not
 see it.
 
+## Phase 9 — Group chat
+
+- **Store.** Migration: `bot_rooms`, `bot_room_members`,
+  `bot_room_messages` (room, sequence, sender = user or bot, content,
+  mentions), `bot_room_cursors`; `sessions.bot_room_id`; `bot_role` gains
+  `'room'`. `apps/desktop/src/main/db-bot-rooms.ts` (new).
+- **Floor.** `apps/desktop/src/main/bots/bot-rooms.ts` (new): on a new
+  message decide who gets a turn (mentioned bots; every member for an
+  unaddressed user message; nobody for an unaddressed bot message), enforce
+  the turn ceiling since the user last spoke, and deliver to each chosen
+  member's room session the messages past its cursor, labelled by sender,
+  as one host turn. Delivery waits for the session to be idle with the
+  admission predicate from `session/collaboration-wakes.ts`. The bot's reply
+  is posted as its room message.
+- **Sessions.** One room session per member and room, found as the bot's
+  newest `bot_role = 'room'` session for that room and created when missing,
+  in the bot's environment with its prompt.
+- **Tool.** `apps/desktop/src/main/mcp/bot-room-tools.ts` (new):
+  `room_send`, bot sessions only, members only; descriptor in
+  `host-action-bot-descriptors.ts`.
+- **Prompt.** The bot protocol states the trust rule: the user's messages
+  are the user's; another bot's are requests, not authorization.
+- **UI.** `components/bots/RoomView.tsx` (new): the shared log with sender
+  chips, a composer with `@` mentions of members, who is replying, stop.
+  Rooms in `BotsSection.tsx` with unread counts; create and edit members in
+  `BotsPage.tsx`. Presenter in `packages/chat-view` so the phone renders it.
+- **Stories.** Room view (empty, user and three bots, a bot replying, turn
+  ceiling reached, a member waiting for approval, long messages, narrow);
+  room row (unread, active).
+
+```bash
+bunx vitest run src/main/db-bot-rooms.test.ts src/main/bots/bot-rooms.test.ts src/main/mcp/bot-room-tools.test.ts
+bunx vitest run src/main/database-migrations-policy.test.ts
+# from packages/chat-view
+bunx vitest run src/presenters
+```
+
+Exit: the user posts in a room of three bots and each answers once; a bot
+that mentions another hands it the floor; two bots mentioning each other stop
+at the ceiling; nothing from the room appears in a member's Home Thread.
+
 ## Later phases
 
-9. **Mobile.** `bots.list` over node RPC
+10. **Mobile.** `bots.list` over node RPC
    (`packages/runtime/src/server/rpc-dispatch.ts`); Bots group in
    `apps/mobile/src/navigation/workspace-list.tsx`; a phone push channel
    through the relay.
-10. **Sandbox.** First CLI turn runners must read `systemPromptAppend` and
+11. **Sandbox.** First CLI turn runners must read `systemPromptAppend` and
    `notify_user` must work as a host action from a node. Then a
    managed-sandbox environment under `apps/desktop/src/main/environment/`
    with `sbx` and plain-container backends, an image built from the published
    CLI package, `BOT_HOME` and `bots/shared` mounted, clone-mode checkouts,
    credentials configured inside the sandbox, and the GUI image.
-11. **Moving a bot.** Export `BOT_HOME` without its checkouts as an archive;
+12. **Moving a bot.** Export `BOT_HOME` without its checkouts as an archive;
     import creates the bot from `bot.json` through the confirm card.
-12. **Remote host.** Bind a bot to a paired node; then bots that live on the
+13. **Remote host.** Bind a bot to a paired node; then bots that live on the
     node (`packages/runtime/src/automations/service.ts`).
-13. **More channels** for `notify_user` (IM, SMS, call); bots handing work
-    to each other; a "write memory now" turn before compaction; copying a
+14. **More channels** for `notify_user` (IM, SMS, call); a "write memory now" turn before compaction; copying a
     bot's note into the machine store.
 
 ## Risks
@@ -371,4 +426,5 @@ see it.
 | Removing profiles breaks collaboration | Phase 2 keeps the launch contract and runs the collaboration suites |
 | A bot forgets a note's frontmatter | The host lists it by file name; the index never depends on the bot |
 | A bot installs a server that will not start | The reload turn reports the error to the bot; the Tools tab shows it to the user |
+| Bots in a room talk in circles | The turn ceiling since the user last spoke; unaddressed bot messages give nobody the floor |
 | A local bot strays outside its checkout | Its permission mode still applies; a bot that must be walled in runs on a sandbox |

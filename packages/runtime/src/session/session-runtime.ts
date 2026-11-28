@@ -1956,22 +1956,8 @@ export class SessionRuntime {
           if (session.harnessId === 'opencode' && event.type === 'message_interrupted' && event.messageId === assistantId) abort.abort()
         },
         onAmbientEvent: (event) => this.handleAmbientEvent(session.sessionId, event),
-        onPermission: (interaction) => {
-          markStarted()
-          // Modes that skip interactive permission prompts (desktop parity).
-          if (
-            !interaction.requiresHumanApproval && session.harnessId !== 'opencode' && (permissionMode === 'bypassPermissions' ||
-            permissionMode === 'dontAsk' ||
-            permissionMode === 'acceptEdits')
-          ) {
-            return Promise.resolve('allow' as PermissionDecision)
-          }
-          const tool = interaction.toolName?.trim()
-          if (!interaction.requiresHumanApproval && !interaction.permissionDetails && tool && session.alwaysAllowedTools?.includes(tool)) {
-            return Promise.resolve('allow' as PermissionDecision)
-          }
-          return this.waitForPermissionDecision(session, interaction, abort.signal, requestId)
-        },
+        onPermission: (interaction) =>
+          (markStarted(), this.decidePermission(session, permissionMode, interaction, abort.signal, requestId)),
         onPermissionResponse: (interaction, signal) => this.requestProviderPermission(session.sessionId, interaction, signal, requestId),
         onElicitation: (interaction, signal) => (markStarted(), this.requestElicitation(session.sessionId, interaction,
           signal ? AbortSignal.any([abort.signal, signal]) : abort.signal, requestId)),
@@ -1979,6 +1965,13 @@ export class SessionRuntime {
           (markStarted(), this.waitForQuestionDecision(session, interaction, abort.signal, requestId)),
         onPlan: (interaction) =>
           (markStarted(), this.waitForPlanDecision(session, interaction, abort.signal, requestId)),
+        // Not bound to this turn's abort: interrupt and close settle them through the waiters.
+        ambientInteractions: {
+          onPermission: (interaction, signal) => this.decidePermission(session, permissionMode, interaction, signal),
+          onQuestion: (interaction, signal) => this.waitForQuestionDecision(session, interaction, signal),
+          onPlan: (interaction, signal) => this.waitForPlanDecision(session, interaction, signal),
+          onElicitation: (interaction, signal) => this.requestElicitation(session.sessionId, interaction, signal),
+        },
       })
 
       if (result.finalText) markStarted()
@@ -2926,6 +2919,22 @@ export class SessionRuntime {
     } else {
       session.pendingInteraction = null
     }
+  }
+
+  /** Permission prompt unless the mode or an always-allow skips it (desktop parity). */
+  private decidePermission(session: NodeSessionRecord, permissionMode: string | undefined, interaction: PendingInteraction, signal: AbortSignal, requestId?: string): Promise<PermissionDecision> {
+    if (
+      !interaction.requiresHumanApproval && session.harnessId !== 'opencode' && (permissionMode === 'bypassPermissions' ||
+      permissionMode === 'dontAsk' ||
+      permissionMode === 'acceptEdits')
+    ) {
+      return Promise.resolve('allow')
+    }
+    const tool = interaction.toolName?.trim()
+    if (!interaction.requiresHumanApproval && !interaction.permissionDetails && tool && session.alwaysAllowedTools?.includes(tool)) {
+      return Promise.resolve('allow')
+    }
+    return this.waitForPermissionDecision(session, interaction, signal, requestId)
   }
 
   private waitForQuestionDecision(session: NodeSessionRecord, interaction: PendingInteraction, signal: AbortSignal, requestId?: string): Promise<QuestionAnswers> {

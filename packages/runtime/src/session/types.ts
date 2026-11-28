@@ -354,6 +354,12 @@ export type TurnRunner = ((input: {
   onQuestion?: (interaction: PendingInteraction) => Promise<QuestionAnswers>
   /** Optional plan-approval waiter (lease-gated via SessionRuntime.respondPlan). */
   onPlan?: (interaction: PendingInteraction) => Promise<PlanDecisionResult>
+  /**
+   * Prompts raised after this user turn has settled (a harness that wakes
+   * itself, e.g. on a background task notification). Same waiters and mode
+   * policy as this turn's; interrupt and close settle them.
+   */
+  ambientInteractions?: AmbientInteractionHost
   signal: AbortSignal
 }) => Promise<{
   finalText: string
@@ -403,6 +409,14 @@ export interface CodexVoiceConnection {
   request(method: string, params?: Record<string, unknown>): Promise<Record<string, unknown>>
   subscribe(listener: (notification: { method: string; params: Record<string, unknown> }) => void): () => void
   setVoiceActive(active: boolean): void
+}
+
+/** Interaction waiters outside a user turn; `signal` withdraws the prompt. */
+export interface AmbientInteractionHost {
+  onPermission(interaction: PendingInteraction, signal: AbortSignal): Promise<PermissionDecision>
+  onQuestion(interaction: PendingInteraction, signal: AbortSignal): Promise<QuestionAnswers>
+  onPlan(interaction: PendingInteraction, signal: AbortSignal): Promise<PlanDecisionResult>
+  onElicitation(interaction: PendingInteraction, signal: AbortSignal): Promise<ElicitationDecision>
 }
 
 export interface HarnessOperationHost {

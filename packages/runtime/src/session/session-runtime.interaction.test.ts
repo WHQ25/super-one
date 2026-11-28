@@ -241,6 +241,59 @@ describe('SessionRuntime question / plan', () => {
     expect(eventTypes).toContain('session.question_responded')
   })
 
+  it('answers a prompt raised after the turn settled and settles a pending one once on interrupt', async () => {
+    const { store, events, leases, eventTypes } = memoryPorts()
+    let ambient: Parameters<TurnRunner>[0]['ambientInteractions']
+    const runner: TurnRunner = async (input) => {
+      ambient = input.ambientInteractions
+      input.onInputAccepted?.()
+      return { finalText: 'started' }
+    }
+    const runtime = new SessionRuntime(store, events, leases, 'env-ambient', runner)
+    const session = runtime.create({ projectId: 'p1', harnessId: 'claude' })
+    const question = (id: string) => ({ interactionId: id, kind: 'question' as const, toolName: 'AskUserQuestion', createdAt: Date.now() })
+    try {
+      runtime.send({ sessionId: session.sessionId, text: 'start', client, ...lease })
+      await waitIdle(runtime, session.sessionId)
+      expect(ambient).toBeDefined()
+
+      // The harness woke itself: no turn is active, the prompt still reaches the controller.
+      const answered = ambient!.onQuestion(question('q-1'), new AbortController().signal)
+      expect(await waitForPending(runtime, session.sessionId, 'question')).toBe('q-1')
+      runtime.respondQuestion({ sessionId: session.sessionId, interactionId: 'q-1', answers: { Pick: 'B' }, client, ...lease })
+      await expect(answered).resolves.toEqual({ Pick: 'B' })
+
+      let settled = 0
+      const pending = ambient!.onQuestion(question('q-2'), new AbortController().signal)
+      void pending.then(() => { settled++ })
+      await waitForPending(runtime, session.sessionId, 'question')
+      await runtime.interrupt(session.sessionId, client, lease.leaseId, lease.generation)
+      await expect(pending).resolves.toEqual({})
+      expect(settled).toBe(1)
+      expect(runtime.get(session.sessionId)?.pendingInteraction).toBeNull()
+      expect(eventTypes.filter((type) => type === 'session.question_aborted')).toHaveLength(1)
+    } finally { await runtime.dispose() }
+  })
+
+  it('applies the turn mode policy to permission requests raised after the turn settled', async () => {
+    const { store, events, leases } = memoryPorts()
+    let ambient: Parameters<TurnRunner>[0]['ambientInteractions']
+    const runner: TurnRunner = async (input) => {
+      ambient = input.ambientInteractions
+      input.onInputAccepted?.()
+      return { finalText: 'started' }
+    }
+    const runtime = new SessionRuntime(store, events, leases, 'env-ambient-perm', runner)
+    const session = runtime.create({ projectId: 'p1', harnessId: 'claude' })
+    try {
+      runtime.send({ sessionId: session.sessionId, text: 'start', permissionMode: 'bypassPermissions', client, ...lease })
+      await waitIdle(runtime, session.sessionId)
+      await expect(ambient!.onPermission({ interactionId: 'p-1', kind: 'permission', toolName: 'Bash', createdAt: Date.now() }, new AbortController().signal))
+        .resolves.toBe('allow')
+      expect(runtime.get(session.sessionId)?.pendingInteraction).toBeNull()
+    } finally { await runtime.dispose() }
+  })
+
   it('respondPlan reject ends turn with Plan rejected', async () => {
     const { store, events, leases } = memoryPorts()
     const runtime = new SessionRuntime(

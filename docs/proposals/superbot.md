@@ -41,7 +41,7 @@ How it feels to use:
 
 | Topic | Decision |
 |---|---|
-| Named agent | Bot only. Saved Agent Profiles are removed (§8) |
+| Named agent | Bot only. Saved Agent Profiles are deleted, not converted (§8) |
 | Main bot | Created with the feature, cannot be deleted. Same as any bot plus the management tools |
 | Tools | Five, all available in bot sessions only (§4) |
 | Managing bots | Only the main bot. Each create, change or delete raises a confirm card |
@@ -55,7 +55,8 @@ How it feels to use:
 | Self-learning | On by default. A review after work saves facts, procedures and the user's corrections as notes |
 | Approvals | Permissive mode by default. A request that is raised never expires |
 | Editing those files | Free. A bot edits its soul, the shared user file and its notes like any file |
-| Finished work | No notification. The bot's row shows an unread count from the existing read receipts |
+| Finished work | No notification. The bot's row shows how many messages are unread, as a chat app does |
+| Experimental | Off by default behind a switch in Settings → General → Experimental |
 | `notify_user` | For when the bot urgently needs the user. Routed to the channels the user configured |
 | Publishing | No tool. The system prompt states the rules |
 | Where a bot runs | This machine by default, with no sandbox: most local bots do not need one. A sandbox or a remote host is a separate computer with its own credentials |
@@ -418,9 +419,17 @@ is shared.
 ## 7. Reaching the user
 
 **Unread count.** Bot turns raise no `completed` notification. The bot's row
-shows a count instead. The read receipt sessions keep today is one unread
-flag per session, so the count is the number of the bot's sessions with
-something unseen (the Home Thread, finished runs, work sessions, rooms).
+shows a number, with the meaning it has in any chat app: how many messages
+the bot has sent that the user has not seen.
+
+- What counts as one: a finished reply, a result card, a `notify_user`
+  message. Tool activity inside a turn and folded quiet heartbeats do not.
+- Opening the Home Thread clears it, on the desktop and the phone alike.
+- A room has its own number: messages from its bots since the user last
+  read it. Work sessions keep the unread dot sessions have today; what they
+  produce reaches the user through the bot's reply.
+- The read receipt sessions keep today is a single flag, so this adds a
+  counter.
 
 **`notify_user`** is for the moment a bot cannot proceed without the user: a
 decision only they can make, a login, something about to go wrong. None of
@@ -467,12 +476,24 @@ always attended, even when nobody is there:
 
 | Piece | Decision |
 |---|---|
-| Saved Agent Profile: `config.profile`, the `agent_profile_*` tools, the confirm card, the Settings page, approval fingerprints, the experimental flag | Removed. Existing saved profiles become bots once: name and description carry over, instructions become `SOUL.md` |
+| Saved Agent Profile: `config.profile`, the `agent_profile_*` tools, the confirm card, the Settings page, approval fingerprints, the experimental flag | Deleted. Nothing is converted |
 | Collaboration launch targets (`SessionAgentProfile`): how `@claude` and `session_collab_*` name a harness | Kept |
 | Launch-defaults resolver and harness option catalog | Kept, moved to neutrally named modules, reused for a bot's runtime |
 
-A bot is not a provider row. `session_providers` goes back to one base row
-per harness; a bot session runs on that row and carries `sessions.bot_id`.
+- Saved profiles were experimental and off by default. Existing ones are
+  removed: their sessions move to the harness base row, as deleting a
+  profile does today, and the rows are deleted. A user who wants one back
+  asks the main bot for a bot.
+- A bot is not a provider row. `session_providers` goes back to one base row
+  per harness; a bot session runs on that row and carries `sessions.bot_id`.
+- The removal does not depend on bots and is not behind the bots switch.
+
+### The experimental switch
+
+Bots are off by default behind `experimentalBotsEnabled` (Settings → General
+→ Experimental). Turning it on creates the main bot and shows the Bots group
+and the Bots page. Turning it off hides them, removes the bot tools and
+pauses every routine; bots, their homes and their conversations are kept.
 
 ## 9. Data model
 
@@ -513,9 +534,10 @@ imported bot asks only where each one lives on the new machine.
 | `bots (id, slug, name, is_main, spec_json, home_project_id, paused_at, created_at, updated_at)` | One row per bot |
 | `bot_digests (id, bot_id, automation_id, run_session_id, status, summary, created_at, delivered_at)` | Results waiting for the next Home Thread turn |
 | `projects.owner_bot_id` | The bot's home as a project row no project list shows |
+| `sessions.bot_unread` | Messages in a bot's Home Thread the user has not seen |
 | `sessions.bot_id`, `sessions.bot_role`, `sessions.bot_room_id` | A bot-owned session, listed under the bot instead of a project. `bot_role` is `home`, `run`, `room` or `work` (§4) |
 | `session_collaboration_grants.parent_bot_id` | Marks a grant whose parent is a bot: the child shows the bot's chip and is held to the bot's environment |
-| `bot_rooms`, `bot_room_members`, `bot_room_messages`, `bot_room_cursors` | Group chat |
+| `bot_rooms`, `bot_room_members`, `bot_room_messages`, `bot_room_cursors` | Group chat. `bot_rooms` also holds the user's read position |
 | `automations.bot_id`, `automations.run_target` | Routines |
 
 All additive.
@@ -541,10 +563,7 @@ All additive.
 8. **Tools in work sessions, per harness.** Claude takes extra MCP servers
    as a launch option today. Which other harnesses can be handed a bot's
    servers and skills when the cwd is a checkout is settled by a spike.
-9. **A real message count.** The unread count is per session today. Counting
-   individual messages needs a counter the read receipt does not hold. Worth
-   adding?
-10. **Bot files on a remote host.** They live where the bot runs, so the node,
+9. **Bot files on a remote host.** They live where the bot runs, so the node,
    not the desktop, must build the prompt there. Settled when that phase is
    planned.
 

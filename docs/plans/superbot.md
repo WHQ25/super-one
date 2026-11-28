@@ -6,8 +6,8 @@ Proposal: [superbot.md](../proposals/superbot.md) (draft; phases 1 and later sta
 Long-term docs affected: new `docs/features/bots.md`; [agent-profile-preapproval.md](../features/agent-profile-preapproval.md); [worktree-space.md](../features/worktree-space.md); `apps/desktop/docs/agent-reference/architecture.md`; `apps/cli/CLAUDE.md`
 
 Paths were checked against `main` at `f7f726bb8`. § refers to the proposal.
-Every phase ships behind `experimentalBotsEnabled`, except the code removal
-in phase 2, which is stated there. Database changes are
+Every phase ships behind `experimentalBotsEnabled`; phase 2 removes code and
+is independent of it. Database changes are
 additive and bump `SCHEMA_VERSION` in
 `apps/desktop/src/main/database-migrations.ts` (22 today). Shared and desktop
 tests run from `apps/desktop`; `packages/runtime`, `packages/chat-view` and
@@ -43,16 +43,18 @@ bot has a Home Thread and a sidebar row with an unread count.
   `packages/shared/src/superone-tool-descriptions.ts`: `bot_list`,
   `bot_apply`, `bot_delete`.
 - **Storage.** Migration: `bots`, `projects.owner_bot_id`, `sessions.bot_id`,
-  `sessions.bot_role`.
+  `sessions.bot_role`, `sessions.bot_unread`.
   `apps/desktop/src/main/db-bots.ts` (new).
   `packages/runtime/src/fs/bot-home.ts` (new): resolve, create, trash, and
   write `bot.json`, a mirror of the definition.
 - **Service.** `apps/desktop/src/main/bots/bot-service.ts` (new): seed the
   main bot when the flag turns on; create, update (a harness change rotates
   the Home Thread), delete (never the main bot), `/new` rotation, bot state
-  and unread count for the sidebar: the number of the bot's sessions whose
-  read receipt (`sessions.seen_completed_message_id`, `db-sessions.ts`) marks
-  them unread. The Home Thread is looked up as the bot's newest
+  and the unread number. `sessions.bot_unread` is incremented when a Home
+  Thread reply finishes (later also for a result card and a `notify_user`
+  message; never for tool activity or a folded heartbeat) and reset where
+  the existing read receipt is written (`db-sessions.ts`), so desktop and
+  phone clear it the same way. The Home Thread is looked up as the bot's newest
   `bot_role = 'home'` session and created when missing; no pointer is
   stored.
 - **Sessions.** `session/session-manager.ts`, `session/types.ts`:
@@ -71,7 +73,11 @@ bot has a Home Thread and a sidebar row with an unread count.
   `agent-profiles/ProfileRuntimeEditor.tsx` (moved to a neutral path);
   `packages/chat-view/src/presenters/BotToolBlock.tsx`; `BotsPage.tsx` under
   Settings → Agent; strings in `packages/shared/src/i18n/en.ts`, `zh.ts`.
-- **Stories.** `BotRow` (idle, working, waiting for you, unread counts,
+- **Flag.** `experimentalBotsEnabled` in `app-settings-service.ts` and
+  `mcp/settings-registry.ts`, default off, under Settings → General →
+  Experimental. On: seed the main bot, show the Bots group and page,
+  register the bot tools. Off: hide them and pause routines; data is kept.
+- **Stories.** `BotRow` (idle, working, waiting for you, unread 1 / 12 / 99+,
   paused, main bot, long name, narrow); `BotConfirmPrompt` (create, update
   diff, widening, rejected, narrow); `BotsPage`
   (main bot only, several, delete confirm).
@@ -84,18 +90,15 @@ bunx vitest run src/main/session/session-manager.test.ts src/main/db-sessions.te
 bunx vitest run src/renderer/src/components/AppSidebar.test.tsx
 ```
 
-## Phase 2 — Retire Agent Profile
+## Phase 2 — Delete Agent Profile
 
-Two steps. Conversion is behind the bots flag. The code removal cannot be,
-so it lands in the release that turns `experimentalBotsEnabled` on by
-default.
+Nothing is converted. Independent of the bots flag and of the other phases.
 
-- **Convert** (with phase 1). `apps/desktop/src/main/bots/profile-conversion.ts`
-  (new), the first time the bots flag is on: each saved profile row becomes a
-  bot, its instructions are written to that bot's `SOUL.md`, its sessions
-  move to the harness base row (the path profile deletion uses in
-  `session/agent-profile-management.ts`), and the row is deleted.
-  Idempotent; logs each conversion.
+- **Clean up data.** In `database-migrations.ts`, once: for each non-base
+  `session_providers` row carrying `config.profile`, move its sessions to
+  the harness base row (what profile deletion does in
+  `session/agent-profile-management.ts`) and delete the row. Data only; no
+  schema change.
 - **Remove.**
   - Shared: the spec and parser in `agent-profile.ts` (`AgentProfileSpec`,
     `parseAgentProfileSpec`, `readAgentProfile`, `agentProfilePrompt`,
@@ -142,7 +145,7 @@ default.
   remains; mark `docs/proposals/agent-profile.md` superseded.
 
 ```bash
-bunx vitest run src/main/bots/profile-conversion.test.ts
+bunx vitest run src/main/database-migration.test.ts src/main/session/session-provider-repo.test.ts
 bunx vitest run src/main/session/session-collaboration.test.ts src/main/session/collaboration-lifecycle.test.ts
 bunx vitest run --changed HEAD
 # from apps/cli
@@ -188,7 +191,7 @@ tools. Everything it knows is under `BOT_HOME/memory`.
   `supportsAdditionalDirs` (not OpenCode or dsh, which use absolute paths).
 - **Seeding.** `bot-home.ts` creates `bots/shared/USER.md` once and an empty
   `memory/`; `bot_apply` takes an initial soul; the main bot gets a default
-  one; converted profiles get their instructions.
+  one.
 - **UI.** `components/bots/BotFilesPanel.tsx` on the Bots page: view and edit
   the soul, the shared user file and the notes, grouped by site, app and
   repository.
@@ -425,7 +428,8 @@ see it.
 
 - **Store.** Migration: `bot_rooms`, `bot_room_members`,
   `bot_room_messages` (room, sequence, sender = user or bot, content,
-  mentions), `bot_room_cursors`; `sessions.bot_room_id`; `bot_role` gains
+  mentions), `bot_room_cursors`, the user's read position on `bot_rooms`;
+  `sessions.bot_room_id`; `bot_role` gains
   `'room'`. `apps/desktop/src/main/db-bot-rooms.ts` (new).
 - **Floor.** `apps/desktop/src/main/bots/bot-rooms.ts` (new): on a new
   message decide who gets a turn (mentioned bots; every member for an
@@ -491,7 +495,7 @@ at the ceiling; nothing from the room appears in a member's Home Thread.
 | Reviews cost more than they save | S3 sets the threshold; the per-bot switch turns them off |
 | A review writes something wrong | Rules in the prompt; the Home Thread row names every changed note; notes are plain Markdown on the Bots page |
 | Bot sessions leak into project lists | One predicate in `db-sessions.ts`, with a test over the list functions |
-| Removing profiles breaks collaboration | Phase 2 keeps the launch contract and runs the collaboration suites |
+| Removing profiles breaks collaboration | Phase 2 keeps the launch contract and runs the collaboration suites; sessions of a removed profile are moved to the base row first |
 | A bot forgets a note's frontmatter | The host lists it by file name; the index never depends on the bot |
 | A bot installs a server that will not start | The reload turn reports the error to the bot; the Tools tab shows it to the user |
 | Bots in a room talk in circles | The turn ceiling since the user last spoke; unaddressed bot messages give nobody the floor |

@@ -120,6 +120,36 @@ describe('BotHomePanel', () => {
     expect(tasksToggle.getAttribute('aria-expanded')).toBe('false')
     expect(screen.queryByText('Inspect logs')).toBeNull()
   })
+
+  it('keeps tasks header collapsed when all todos are completed and allows expanding', async () => {
+    const bot = botFixture({ homeSessionId: 'home-bot-ci' })
+    const api = botApiFixture([MAIN_BOT_FIXTURE, bot])
+
+    const { rerender } = render(
+      <BotHomePanel
+        botId="bot-ci"
+        api={api}
+        todoItems={[{ id: '1', text: 'Done task', status: 'in_progress' }]}
+      />,
+    )
+
+    await screen.findByText('Done task')
+    rerender(
+      <BotHomePanel
+        botId="bot-ci"
+        api={api}
+        todoItems={[{ id: '1', text: 'Done task', status: 'completed' }]}
+      />,
+    )
+
+    const tasksToggle = screen.getByRole('button', { name: /bots\.home\.tasksTitle \(1\/1\)/ })
+    expect(tasksToggle.getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByText('Done task')).toBeNull()
+
+    fireEvent.click(tasksToggle)
+    expect(tasksToggle.getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getByText('Done task')).toBeTruthy()
+  })
 })
 
 describe('BotEmptyState and BotRow', () => {

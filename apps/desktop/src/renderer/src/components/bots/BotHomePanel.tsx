@@ -38,6 +38,8 @@ function CollapsibleListSection({
   trailing,
   dataAttr,
   defaultOpen = true,
+  open: controlledOpen,
+  onOpenChange,
   children,
 }: {
   icon: ReactNode
@@ -45,16 +47,24 @@ function CollapsibleListSection({
   trailing?: ReactNode
   dataAttr: Record<string, string | boolean>
   defaultOpen?: boolean
+  open?: boolean
+  onOpenChange?: (next: boolean) => void
   children: ReactNode
 }) {
-  const [open, setOpen] = useState(defaultOpen)
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(defaultOpen)
+  const open = controlledOpen ?? uncontrolledOpen
+  const toggle = () => {
+    const next = !open
+    if (controlledOpen === undefined) setUncontrolledOpen(next)
+    onOpenChange?.(next)
+  }
   return (
     <section className="space-y-1" {...dataAttr}>
       <div className="flex items-center gap-1">
         <button
           type="button"
           aria-expanded={open}
-          onClick={() => setOpen((current) => !current)}
+          onClick={toggle}
           className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground"
         >
           {icon}
@@ -139,6 +149,14 @@ export function BotHomePanel({
     () => todoItems.some((item) => item.status !== 'completed'),
     [todoItems],
   )
+  const [todosOpen, setTodosOpen] = useState(hasIncompleteTodos)
+  const prevHasIncompleteTodos = useRef(hasIncompleteTodos)
+  useEffect(() => {
+    if (prevHasIncompleteTodos.current !== hasIncompleteTodos) {
+      prevHasIncompleteTodos.current = hasIncompleteTodos
+      setTodosOpen(hasIncompleteTodos)
+    }
+  }, [hasIncompleteTodos])
   const projectSessions = useChatStore((s) => (
     bot ? s.projectSessions[bot.homePath]?.sessions : undefined
   ))
@@ -214,11 +232,13 @@ export function BotHomePanel({
               )}
             </header>
 
-            {hasIncompleteTodos && (
+            {todoItems.length > 0 && (
               <CollapsibleListSection
                 icon={<ListTodo className="size-3.5 shrink-0" />}
                 title={`${t('bots.home.tasksTitle')} (${completedTodos}/${todoItems.length})`}
                 dataAttr={{ 'data-bot-home-todos': '' }}
+                open={todosOpen}
+                onOpenChange={setTodosOpen}
               >
                 <TodoListPanel items={todoItems} expanded hideHeader listClassName="max-h-64 border-t-0 px-2" />
               </CollapsibleListSection>

@@ -5,7 +5,12 @@ import type { AgentStatus, ChatMessage, ContentBlock } from '@superone/shared/ag
 import type { BotSummary } from '@superone/shared/bot'
 import type { MiniAppEntry } from '@superone/shared/miniapp-types'
 import type { PromptKeyword } from '@superone/shared/prompt-keywords'
-import { BotChatMessageBubble, BotChatUserBubble } from '@superone/chat-view/presenters/BotChatTranscript'
+import {
+  BotChatBotBubble,
+  BotChatMessageBubble,
+  BotChatUserBubble,
+  splitMarkdownProseSegments,
+} from '@superone/chat-view/presenters/BotChatTranscript'
 import { MCP_APP_MCP_TOOL_NAMES } from '@superone/chat-view/presenters/McpAppToolsBlock'
 import { MessageErrorBadge } from '@superone/chat-view/presenters/MessageErrorBadge'
 import { UserMessageContentPresenter } from '@superone/chat-view/presenters/UserMessageContent'
@@ -179,17 +184,23 @@ export function BotDmMessageRow({
             />
           )
         })}
-        {textBlocks.map((text, index) => {
+        {textBlocks.map((text, blockIndex) => {
           const resolved = projectPath ? resolveMarkdownFileLinks(text, projectPath) : text
-          return (
-            <CopyableMarkdown
-              key={index}
-              projectPath={projectPath ?? undefined}
-              text={resolved}
-              isStreaming={isStreaming && index === textBlocks.length - 1}
-              components={fileLinkComponents}
-            />
-          )
+          const segments = splitMarkdownProseSegments(resolved)
+          return segments.map((segment, segIndex) => {
+            const isLast = blockIndex === textBlocks.length - 1 && segIndex === segments.length - 1
+            const markdown = (
+              <CopyableMarkdown
+                projectPath={projectPath ?? undefined}
+                text={segment.text}
+                isStreaming={isStreaming && isLast}
+                components={fileLinkComponents}
+              />
+            )
+            return segment.kind === 'prose'
+              ? <BotChatBotBubble key={`${blockIndex}-${segIndex}`}>{markdown}</BotChatBotBubble>
+              : <div key={`${blockIndex}-${segIndex}`} data-bot-standalone-block="" className="min-w-0 max-w-full">{markdown}</div>
+          })
         })}
         {generatedMedia.length > 0 && <GeneratedMediaGalleryBlock items={generatedMedia} />}
         {agentError && <MessageErrorBadge info={agentError} onCopy={tryCopy} />}

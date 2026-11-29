@@ -4,8 +4,15 @@ import { render } from '@testing-library/react'
 import type { ChatMessage } from '@superone/shared/agent-types'
 import { BOT_AVATAR_PRESETS } from '@superone/shared/bot'
 import { BotMascotAvatar, resolveBotAvatar } from '@superone/chat-view/presenters/BotMascotAvatar'
-import { BotChatMessageBubble, BotChatUserBubble, BotWorkingStatusBubble } from '@superone/chat-view/presenters/BotChatTranscript'
-import { botDmExecutionStatus, hasBotDmVisibleContent } from './BotDmMessageRow'
+import {
+  BotChatBotBubble,
+  BotChatMessageBubble,
+  BotChatUserBubble,
+  BotWorkingStatusBubble,
+  splitMarkdownProseSegments,
+} from '@superone/chat-view/presenters/BotChatTranscript'
+import { BotDmMessageRow, botDmExecutionStatus, hasBotDmVisibleContent } from './BotDmMessageRow'
+import { botFixture } from '@/components/sidebar/bot-fixtures'
 
 const t = ((key: string, opts?: Record<string, unknown>) =>
   opts?.activity ? `${key}:${String(opts.activity)}` : key) as never
@@ -98,5 +105,48 @@ describe('BotChatTranscript & BotDmMessageRow helpers', () => {
     expect(botRows[1]?.textContent).toBe('DM reply')
     expect(botRows[1]?.querySelector('[data-bot-avatar]')).toBeNull()
     expect(container.querySelector('[data-bot-working-status]')?.textContent).toContain('Thinking…')
+  })
+
+  it('splits prose from fenced code, mermaid, and markdown tables and wraps only prose in a bubble', () => {
+    const md = [
+      'Here is the summary:',
+      '',
+      '| File | Status |',
+      '| --- | --- |',
+      '| a.ts | ok |',
+      '',
+      '```mermaid',
+      'graph TD; A-->B;',
+      '```',
+      '',
+      'Done!',
+    ].join('\n')
+
+    const segments = splitMarkdownProseSegments(md)
+    expect(segments).toEqual([
+      { kind: 'prose', text: 'Here is the summary:' },
+      { kind: 'standalone', text: '| File | Status |\n| --- | --- |\n| a.ts | ok |' },
+      { kind: 'standalone', text: '```mermaid\ngraph TD; A-->B;\n```' },
+      { kind: 'prose', text: 'Done!' },
+    ])
+
+    const bot = botFixture({ name: 'SuperBot', isMain: true })
+    const message: ChatMessage = {
+      id: 'a-rich',
+      role: 'assistant',
+      status: 'complete',
+      providerId: 'claude',
+      content: [{ type: 'text', text: md }],
+      createdAt: '2026-01-01T00:00:00Z',
+    }
+    const { container } = render(<BotDmMessageRow bot={bot} message={message} isStreaming={false} />)
+    expect(container.querySelectorAll('[data-bot-prose-bubble]')).toHaveLength(2)
+    expect(container.querySelectorAll('[data-bot-standalone-block]')).toHaveLength(2)
+    expect(container.querySelector('[data-bot-avatar]')).toBeNull()
+  })
+
+  it('renders BotChatBotBubble cleanly', () => {
+    const { container } = render(<BotChatBotBubble>Hello</BotChatBotBubble>)
+    expect(container.querySelector('[data-bot-prose-bubble]')?.textContent).toBe('Hello')
   })
 })

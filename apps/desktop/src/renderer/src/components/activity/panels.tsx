@@ -10,13 +10,14 @@ import { useActivityDropStore } from '@/stores/activity-drop'
 import { BrowserView } from '@/components/browser/BrowserView'
 import { DeviceDockPanel } from '@/components/device/DeviceDockPanel'
 import { SideChatPanel } from '@/components/chat/SideChatPanel'
+import { SessionPane } from '@/components/chat/SessionPane'
 import { ActivityTerminalPanel } from './ActivityTerminalPanel'
 import { McpAppPanel } from '@/components/mcp-apps/McpAppPanel'
 import { BotHomePanel } from '@/components/bots/BotHomePanel'
 import { BotProfilePanel } from '@/components/bots/BotProfilePanel'
 import { useChatStore } from '@/stores/chat'
 import { switchToProjectSession } from '@/stores/chat-store/helpers/switch-to-session'
-import { openBotSettingsTab } from './activity-panel-api'
+import { openBotSessionTab, openBotSettingsTab } from './activity-panel-api'
 import { PluginDockPanel } from './PluginDockPanel'
 
 function FilePreviewPanel(props: IDockviewPanelProps<{ filePath: string; fileRoot?: string }>) {
@@ -76,12 +77,19 @@ function BotHomeDockPanel(props: IDockviewPanelProps<{ botId: string }>) {
     <BotHomePanel
       botId={props.params.botId}
       onOpenSettings={(bot) => openBotSettingsTab(bot.id, bot.name)}
-      onOpenSession={(projectPath, sessionId) => switchToProjectSession(() => useChatStore.getState(), projectPath, sessionId)}
+      onOpenSession={(projectPath, sessionId) => {
+        const session = useChatStore.getState().projectSessions[projectPath]?.sessions?.find((s) => s.sessionId === sessionId)
+        openBotSessionTab(projectPath, sessionId, session?.title || sessionId)
+      }}
       onTitleChange={(name) => {
         if (props.api.title !== name) props.api.setTitle(name)
       }}
     />
   )
+}
+
+function BotSessionDockPanel(props: IDockviewPanelProps<{ projectPath: string; sessionId: string }>) {
+  return <SessionPane scope={{ projectPath: props.params.projectPath, sessionId: props.params.sessionId }} className="h-full" />
 }
 
 function BotSettingsDockPanel(props: IDockviewPanelProps<{ botId: string }>) {
@@ -111,6 +119,7 @@ export const activityPanelComponents: Record<string, React.FunctionComponent<IDo
   'device': DeviceDockPanel as React.FunctionComponent<IDockviewPanelProps>,
   'side-chat': SideChatDockPanel as React.FunctionComponent<IDockviewPanelProps>,
   'bot-home': BotHomeDockPanel as React.FunctionComponent<IDockviewPanelProps>,
+  'bot-session': BotSessionDockPanel as React.FunctionComponent<IDockviewPanelProps>,
   'bot-settings': BotSettingsDockPanel as React.FunctionComponent<IDockviewPanelProps>,
   'plugin-panel': PluginDockPanel as React.FunctionComponent<IDockviewPanelProps>,
 }

@@ -2,7 +2,7 @@ import { mcpAppPresentationIcon } from '@superone/shared/mcp-apps-metadata'
 import { useEffect, useLayoutEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { IDockviewPanelHeaderProps } from 'dockview-core'
-import { Blocks, Bot, Bug, FileDiff, Globe, Hexagon, Maximize, MessageCirclePlus, RotateCw, Route, Settings, Shrink, Smartphone, Terminal as TerminalIcon, Volume2, VolumeOff, X } from 'lucide-react'
+import { Blocks, Bot, Bug, FileDiff, Globe, Hexagon, Maximize, MessageCirclePlus, MessageSquare, RotateCw, Route, Settings, Shrink, Smartphone, Terminal as TerminalIcon, Volume2, VolumeOff, X } from 'lucide-react'
 import { cn } from '@superone/ui/lib/utils'
 import { tabChipClass, TabTitle, TabActionButton } from './ActivityTabChrome'
 export { tabChipClass, TabTitle, TabActionButton } from './ActivityTabChrome'
@@ -431,6 +431,20 @@ export function BotSettingsTab(props: IDockviewPanelHeaderProps<{ botId: string 
   )
 }
 
+export function BotSessionTab(props: IDockviewPanelHeaderProps) {
+  const active = useIsActive(props.api)
+  const title = usePanelTitle(props.api)
+  return (
+    <div className={tabChipClass(active)}>
+      <HoverCloseSlot onClose={() => props.api.close()}>
+        <MessageSquare className="size-3.5 shrink-0" />
+      </HoverCloseSlot>
+      <TabTitle>{title}</TabTitle>
+      <MaximizeTabAction api={props.api} active={active} />
+    </div>
+  )
+}
+
 export function PluginDockTab(props: IDockviewPanelHeaderProps) {
   const active = useIsActive(props.api)
   const title = usePanelTitle(props.api)
@@ -459,6 +473,7 @@ export const activityTabComponents: Record<string, React.FunctionComponent<IDock
   'side-chat-tab': SideChatTab,
   'mod-pane-tab': ModPaneTab,
   'bot-home-tab': BotHomeTab as React.FunctionComponent<IDockviewPanelHeaderProps>,
+  'bot-session-tab': BotSessionTab,
   'bot-settings-tab': BotSettingsTab as React.FunctionComponent<IDockviewPanelHeaderProps>,
   'plugin-panel-tab': PluginDockTab,
 }

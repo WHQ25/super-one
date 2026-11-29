@@ -161,6 +161,7 @@ export function isDockReady(): boolean {
 
 export const BOT_HOME_PANEL_PREFIX = 'bot-home:'
 export const BOT_SETTINGS_PANEL_PREFIX = 'bot-settings:'
+export const BOT_SESSION_PANEL_PREFIX = 'bot-session:'
 
 export function botHomePanelId(botId: string): string {
   return `${BOT_HOME_PANEL_PREFIX}${botId}`
@@ -168,6 +169,10 @@ export function botHomePanelId(botId: string): string {
 
 export function botSettingsPanelId(botId: string): string {
   return `${BOT_SETTINGS_PANEL_PREFIX}${botId}`
+}
+
+export function botSessionPanelId(sessionId: string): string {
+  return `${BOT_SESSION_PANEL_PREFIX}${sessionId}`
 }
 
 function openBotDockTab(
@@ -226,6 +231,35 @@ export function closeBotSettingsTab(botId: string): void {
   const id = botSettingsPanelId(botId)
   removeMosaicOpen(id)
   dockApi?.panels.find((p) => p.id === id)?.api.close()
+}
+
+export function openBotSessionTab(
+  projectPath: string,
+  sessionId: string,
+  title: string,
+  opts?: { reveal?: boolean; activate?: boolean },
+): void {
+  if (opts?.reveal !== false) ensureVisible()
+  const id = botSessionPanelId(sessionId)
+  recordMosaicOpen(id, () => openBotSessionTab(projectPath, sessionId, title, opts))
+  execOrDefer(() => {
+    if (!dockApi) return
+    const existing = dockApi.panels.find((p) => p.id === id)
+    if (existing) {
+      if (existing.title !== title) existing.api.setTitle(title)
+      if (opts?.activate !== false) activateInMaximizedGroup(existing)
+      return
+    }
+    const position = positionInMaximizedGroup()
+    dockApi.addPanel({
+      id,
+      component: 'bot-session',
+      tabComponent: 'bot-session-tab',
+      title,
+      params: { projectPath, sessionId },
+      ...(position ? { position } : {}),
+    })
+  })
 }
 
 export const PLUGIN_PANEL_PREFIX = 'plugin:'

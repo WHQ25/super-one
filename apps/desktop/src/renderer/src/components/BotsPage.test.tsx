@@ -102,6 +102,8 @@ describe('BotHomePanel', () => {
     expect(introButton.getAttribute('aria-expanded')).toBe('false')
     fireEvent.click(introButton)
     expect(introButton.getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getByText('bots.home.tasksTitle (0/1)')).toBeTruthy()
+    expect(screen.queryByText(/Todos \(/)).toBeNull()
     expect(screen.getByText('Inspect logs')).toBeTruthy()
     expect(screen.getByText('Fix flaky CI')).toBeTruthy()
     expect(await screen.findByText('Daily Check')).toBeTruthy()
@@ -109,7 +111,7 @@ describe('BotHomePanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'bots.panel.settings' }))
     expect(onOpenSettings).toHaveBeenCalledWith(expect.objectContaining({ id: 'bot-ci' }))
 
-    fireEvent.click(screen.getByRole('button', { name: 'Fix flaky CI' }))
+    fireEvent.click(screen.getByText('Fix flaky CI'))
     expect(onOpenSession).toHaveBeenCalledWith(bot.homePath, 'work-1')
 
     const tasksToggle = screen.getByRole('button', { name: /bots\.home\.tasks/ })

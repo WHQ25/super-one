@@ -38,6 +38,15 @@ import { useBotSelectionStore } from './bot-selection-store'
 const STICKER_SHADOW =
   'drop-shadow(1px 0 0 #fff) drop-shadow(-1px 0 0 #fff) drop-shadow(0 1px 0 #fff) drop-shadow(0 -1px 0 #fff) drop-shadow(0 1.5px 3px rgba(0,0,0,0.28))'
 
+const RADIAL_FAN_OFFSETS: ReadonlyArray<{ x: number; y: number; rotate: number }> = [
+  { x: -38, y: -2, rotate: -10 },
+  { x: -30, y: -24, rotate: -6 },
+  { x: -8, y: -36, rotate: -2 },
+  { x: 18, y: -32, rotate: 4 },
+  { x: 34, y: -14, rotate: 8 },
+  { x: 32, y: 14, rotate: 12 },
+]
+
 const EMPTY_KEYWORDS: readonly PromptKeyword[] = []
 
 function EmptyUserBlock() {
@@ -243,41 +252,41 @@ export function BotDmMessageRow({
   const activeReaction = reactions[0] ?? null
   const stickerReactions = !isStreaming && !selectionMode ? (
     <div
-      className="pointer-events-auto absolute -top-2 -right-1 z-20 flex items-center"
+      className="pointer-events-auto absolute -top-2 -right-1 z-20 flex items-center justify-center"
       onMouseEnter={() => setPickerOpen(true)}
       onMouseLeave={() => setPickerOpen(false)}
     >
-      <AnimatePresence initial={false}>
+      {pickerOpen && <div aria-hidden className="absolute -inset-11 rounded-full" />}
+      <AnimatePresence>
         {pickerOpen && (
-          <motion.div
-            data-bot-reaction-picker=""
-            initial={{ width: 0, opacity: 0 }}
-            animate={{ width: 'auto', opacity: 1 }}
-            exit={{ width: 0, opacity: 0 }}
-            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-            className="mr-1 overflow-hidden whitespace-nowrap"
-          >
-            <div className="inline-flex items-center gap-0.5 rounded-full border border-border/70 bg-popover px-1.5 py-0.5 shadow-md">
-              {BOT_REACTION_EMOJIS.map((emoji) => (
+          <div data-bot-reaction-picker="" className="pointer-events-none absolute inset-0 flex items-center justify-center">
+            {BOT_REACTION_EMOJIS.map((emoji, index) => {
+              const offset = RADIAL_FAN_OFFSETS[index] ?? { x: -30, y: 0, rotate: 0 }
+              return (
                 <motion.button
                   key={emoji}
                   type="button"
-                  whileHover={{ scale: 1.25 }}
+                  initial={{ x: 0, y: 0, scale: 0.2, opacity: 0, rotate: 0 }}
+                  animate={{ x: offset.x, y: offset.y, scale: 1, opacity: 1, rotate: offset.rotate }}
+                  exit={{ x: 0, y: 0, scale: 0.2, opacity: 0, rotate: 0 }}
+                  transition={{ type: 'spring', stiffness: 520, damping: 24, delay: index * 0.02 }}
+                  whileHover={{ scale: 1.32, rotate: 0 }}
                   whileTap={{ scale: 0.9 }}
                   onClick={(e) => {
                     e.stopPropagation()
                     handleToggleReaction(emoji)
                   }}
+                  style={{ filter: STICKER_SHADOW }}
                   className={cn(
-                    'cursor-pointer rounded-full px-1 py-0.5 text-xs leading-none transition-colors hover:bg-muted',
-                    activeEmojis.has(emoji) && 'bg-primary/15',
+                    'pointer-events-auto absolute cursor-pointer select-none bg-transparent p-0 text-base leading-none',
+                    activeEmojis.has(emoji) && 'scale-115',
                   )}
                 >
                   {emoji}
                 </motion.button>
-              ))}
-            </div>
-          </motion.div>
+              )
+            })}
+          </div>
         )}
       </AnimatePresence>
       <AnimatePresence mode="wait" initial={false}>

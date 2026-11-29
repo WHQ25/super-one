@@ -1,4 +1,5 @@
 import { lazy, Suspense } from 'react'
+import { BotPanelSessionLinkProvider } from '@/lib/session-links'
 import { useAppStore } from '@/stores/app'
 import { CopyableMarkdown } from '../chat/CopyableMarkdown'
 import { fileLinkComponents } from '../chat/chat-markdown-components'
@@ -13,13 +14,15 @@ export function RoomOverlay() {
   if (!roomId || !enabled) return null
   return (
     <div className="absolute inset-0 z-30 bg-card">
-      <Suspense fallback={null}>
-        <RoomView
-          roomId={roomId}
-          onClose={() => close(null)}
-          renderMarkdown={(text) => <CopyableMarkdown text={text} isStreaming={false} components={fileLinkComponents} />}
-        />
-      </Suspense>
+      <BotPanelSessionLinkProvider>
+        <Suspense fallback={null}>
+          <RoomView
+            roomId={roomId}
+            onClose={() => close(null)}
+            renderMarkdown={(text) => <CopyableMarkdown text={text} isStreaming={false} components={fileLinkComponents} />}
+          />
+        </Suspense>
+      </BotPanelSessionLinkProvider>
     </div>
   )
 }

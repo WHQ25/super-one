@@ -39,6 +39,7 @@ import { ChatSuggestions } from '../ChatSuggestions'
 import { SideChatEmptyState } from '../SideChatEmptyState'
 import { BotEmptyState } from '@/components/bots/BotEmptyState'
 import { isBotDmSession, useBotForProject } from '@/components/bots/use-active-bot'
+import { BotPanelSessionLinkProvider } from '@/lib/session-links'
 import { SelectionContextMenuZone } from '../SelectionContextMenu'
 import { ChatScrollIndicator } from '../ChatScrollIndicator'
 import { VirtualTranscriptList, type VirtualTranscriptHandle } from '../VirtualTranscriptList'
@@ -221,7 +222,8 @@ export function ChatTranscriptBody({
   }, [modUiAvailable, placed, rows])
 
   return (
-    <TurnDetailStateProvider scope={displayedSessionId ?? 'default'}>
+    <BotPanelSessionLinkProvider enabled={isBotDm}>
+      <TurnDetailStateProvider scope={displayedSessionId ?? 'default'}>
       <div className="chat-transcript-layout relative z-0 min-w-0 flex-1 overflow-hidden">
         {displayMessages.length === 0 && !historyHydrated && !hasRealtimeTimeline ? (
           <p className="py-16 text-center text-sm text-muted-foreground">{t('common.loading')}</p>
@@ -431,6 +433,7 @@ export function ChatTranscriptBody({
           )}
         </AnimatePresence>
       </div>
-    </TurnDetailStateProvider>
+      </TurnDetailStateProvider>
+    </BotPanelSessionLinkProvider>
   )
 }

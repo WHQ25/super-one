@@ -58,9 +58,18 @@ export const NOTIFICATION_KINDS: readonly NotificationKind[] = [
   'agent',
 ]
 
-/** Channels a notification can go out on; the first release has the desktop banner only. */
-export type NotificationChannelId = 'desktop'
-export const NOTIFICATION_CHANNEL_IDS: readonly NotificationChannelId[] = ['desktop']
+/**
+ * Channels a notification can go out on. Besides the desktop banner, every
+ * channel reaches the user away from this machine and carries urgent intents
+ * only (a bot asking for the user): a phone push for every permission prompt,
+ * or a text message for it, would be noise. Configuration lives in
+ * `notification-channels.ts`.
+ */
+export type NotificationChannelId = 'desktop' | 'phone' | 'webhook' | 'sms' | 'call'
+export const NOTIFICATION_CHANNEL_IDS: readonly NotificationChannelId[] = ['desktop', 'phone', 'webhook', 'sms', 'call']
+
+/** A phone call is the loudest channel; it stays off until the user turns it on. */
+const CHANNELS_OFF_BY_DEFAULT: ReadonlySet<string> = new Set<NotificationChannelId>(['call'])
 
 /**
  * One "the user should look at this" event, already localized by the producer.
@@ -89,13 +98,13 @@ export interface NotificationIntent {
 export interface NotificationSettings {
   enabled: boolean
   kinds: Record<NotificationKind, boolean>
-  /** Per-channel switches; a missing channel is on. */
+  /** Per-channel switches; a missing channel follows its default (on, except `call`). */
   channels?: Partial<Record<NotificationChannelId, boolean>>
 }
 
-/** True when `settings` lets `channel` deliver. */
+/** True when `settings` lets `channel` deliver; a channel the user never switched follows its default. */
 export function isNotificationChannelEnabled(settings: NotificationSettings, channel: string): boolean {
-  return settings.channels?.[channel as NotificationChannelId] !== false
+  return settings.channels?.[channel as NotificationChannelId] ?? !CHANNELS_OFF_BY_DEFAULT.has(channel)
 }
 
 export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {

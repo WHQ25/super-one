@@ -37,6 +37,8 @@ import type { RelayFileKeys } from './relay-file-uploader'
 import { LanServer, listLanIpAddresses } from './lan-server'
 import { LanAdvertiser } from './lan-advertiser'
 import { createLanFileTokenSigner, deriveFileTokenKeyFromExtractable, type LanFileTokenSigner } from './lan-file-token'
+import type { PhonePushMessage } from '@superone/shared/notification-channels'
+import type { RelayPushTicket } from './relay-push'
 import { uploadFileToRelay, relayWsToHttp, computeRelayUploadKey, signRelayUploadUrl, downloadAndDecryptRelayFile, deleteRelayFile, type RelayUploadResult, type RelayFileUploadContext } from './relay-file-uploader'
 
 const PAIRING_TIMEOUT_MS = 3 * 60 * 1000
@@ -209,6 +211,18 @@ export class RemoteControlService {
       this.deviceFileKeys.set(cacheKey, keys)
     }
     return keys
+  }
+
+  /** True when this desktop can reach the relay's push endpoint: pairing keys and a relay URL exist. */
+  canPushToPhones(): boolean {
+    return Boolean(this.keys && this.relayUrl)
+  }
+
+  /** Pushes to paired phones through the relay (`relay-push.ts`); one ticket per message. */
+  async sendPhonePushes(messages: readonly PhonePushMessage[]): Promise<RelayPushTicket[]> {
+    const { roomKeyHex, relayHttpUrl } = this.relayFileContext()
+    const { sendRelayPushes } = await import('./relay-push')
+    return sendRelayPushes({ roomKeyHex, relayHttpUrl }, messages)
   }
 
   async computeRelayUploadKey(name: string): Promise<string> {

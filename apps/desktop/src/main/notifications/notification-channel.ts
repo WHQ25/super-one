@@ -5,10 +5,9 @@
  * service has already decided the user should be interrupted. A channel only
  * decides whether it can physically deliver (`isAvailable`) and how.
  *
- * Planned channels beyond the desktop one:
- * - mobile push (relay → APNs/FCM) — needs the relay to hold device push tokens,
- *   because the WebSocket is down exactly when a push matters most
- * - webhook / Slack for headless remote nodes
+ * Besides the desktop banner, `remote-notification-channels.ts` reaches the
+ * user away from this machine: phone push (relay → Expo → APNs/FCM), an IM
+ * webhook, and a Twilio text or call.
  */
 
 import type { NotificationIntent } from '@superone/shared/notifications'
@@ -16,6 +15,12 @@ import type { NotificationIntent } from '@superone/shared/notifications'
 export interface NotificationChannel {
   /** Stable id for logging and (later) per-channel settings. */
   readonly id: string
+
+  /**
+   * Delivers only urgent intents (a bot asking for the user). A channel that
+   * reaches the user away from this machine would be noise for every prompt.
+   */
+  readonly urgentOnly?: boolean
 
   /**
    * Whether this channel can deliver right now. Checked per intent, not once at

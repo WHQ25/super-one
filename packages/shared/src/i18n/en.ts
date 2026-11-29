@@ -950,6 +950,7 @@ export type Messages = {
   identityHandoff: { title: string; body: string; continue: string }
   notifications: {
     prime: { title: string; body: string }
+    push: { body: string; test: string }
     untitledSession: string
     waitingApproval: string
     waitingInput: string
@@ -1770,7 +1771,32 @@ export type Messages = {
         channels: {
           label: string
           desktop: string
+          phone: string
+          webhook: string
+          sms: string
+          call: string
           hint: string
+          desktopStatus: string
+          phoneStatus: string
+          phoneEmpty: string
+          notSetUp: string
+          needsTwilio: string
+          twilioStatus: string
+          setUp: string
+          edit: string
+          remove: string
+          test: string
+          testOn: string
+          testSent: string
+          saved: string
+          keepSecret: string
+          webhookFormat: string
+          webhookUrl: string
+          accountSid: string
+          authToken: string
+          fromNumber: string
+          toNumber: string
+          formats: { slack: string; discord: string; feishu: string; json: string }
         }
         kinds: {
           label: string
@@ -6781,6 +6807,10 @@ export const en: Messages = {
       title: 'Notifications are on',
       body: "SuperOne will let you know when an agent needs you and you're looking elsewhere.",
     },
+    push: {
+      body: 'Needs you. Open SuperOne to read the message.',
+      test: 'A test from SuperOne. This channel works.',
+    },
     untitledSession: 'Untitled session',
     waitingApproval: 'Waiting for approval',
     waitingInput: 'Waiting for your input',
@@ -7659,7 +7689,32 @@ export const en: Messages = {
         channels: {
           label: 'Channels',
           desktop: 'Desktop banner',
-          hint: 'Phone push and chat accounts come later.',
+          phone: 'Phone push',
+          webhook: 'Chat webhook',
+          sms: 'Text message',
+          call: 'Phone call',
+          hint: 'Channels other than the desktop banner only carry a bot that needs you. A phone push names the bot and nothing it wrote; a webhook, text or call carries the message.',
+          desktopStatus: 'On this computer, when you are not looking at SuperOne.',
+          phoneStatus: 'Registered: {{names}}',
+          phoneEmpty: 'No phone has registered. Open SuperOne on a paired phone and allow notifications.',
+          notSetUp: 'Not set up',
+          needsTwilio: 'Needs a Twilio account',
+          twilioStatus: 'Twilio, to {{to}}',
+          setUp: 'Set Up',
+          edit: 'Edit',
+          remove: 'Remove',
+          test: 'Test',
+          testOn: 'Send a test on {{channel}}',
+          testSent: 'Test sent.',
+          saved: 'Channel saved.',
+          keepSecret: 'Leave blank to keep the saved value',
+          webhookFormat: 'Webhook format',
+          webhookUrl: 'Incoming webhook URL',
+          accountSid: 'Account SID',
+          authToken: 'Auth Token',
+          fromNumber: 'From (your Twilio number)',
+          toNumber: 'To (your phone)',
+          formats: { slack: 'Slack', discord: 'Discord', feishu: 'Feishu', json: 'JSON' },
         },
         kinds: {
           label: 'Notify me about',

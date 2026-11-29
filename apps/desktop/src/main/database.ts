@@ -149,6 +149,9 @@ export interface PairedDeviceRow {
   channel_key_id: string | null
   /** 1 while this desktop keeps the phone out without unpairing it. */
   disabled: number
+  /** Expo push token the phone registered; removing the device drops it. */
+  push_token?: string | null
+  push_route?: string | null
 }
 
 /** Record a pairing. A new key id replaces the old one, which stops resolving. */
@@ -189,6 +192,26 @@ export function setPairedDeviceEnabled(id: string, enabled: boolean): void {
 
 export function deletePairedDevice(id: string): void {
   getDb().prepare('DELETE FROM paired_devices WHERE id = ?').run(id)
+}
+
+/** The phone's push registration; a null token stops pushes to it. */
+export function setPairedDevicePushToken(id: string, token: string | null, route: string | null): boolean {
+  return getDb().prepare('UPDATE paired_devices SET push_token = ?, push_route = ? WHERE id = ?').run(token, token ? route : null, id).changes > 0
+}
+
+/** Expo no longer knows this token (the app was removed or its permission revoked). */
+export function forgetPushToken(token: string): void {
+  getDb().prepare('UPDATE paired_devices SET push_token = NULL, push_route = NULL WHERE push_token = ?').run(token)
+}
+
+/** Phones that registered for pushes and that this desktop has not shut out. */
+export function listPushTargets(): Array<{ deviceId: string; deviceName: string; token: string; route: string | null }> {
+  const rows = getDb().prepare(`
+    SELECT id, name, push_token, push_route FROM paired_devices
+    WHERE push_token IS NOT NULL AND channel_key_id IS NOT NULL AND disabled = 0
+    ORDER BY paired_at DESC
+  `).all() as Array<{ id: string; name: string; push_token: string; push_route: string | null }>
+  return rows.map((row) => ({ deviceId: row.id, deviceName: row.name, token: row.push_token, route: row.push_route }))
 }
 
 /** A phone paired with a channel key, looked up by that key or by its device id. */

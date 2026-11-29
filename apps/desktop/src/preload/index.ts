@@ -2,6 +2,7 @@ import type { CodexVoicePreviews } from '@superone/shared/codex-voice-previews'
 import { windowLayoutAPI } from './window-layout-api'
 import { superonePluginAPI } from './superone-plugin-api'
 import { BOT_CHANNELS, type BotManagementAPI } from '@superone/shared/bot-management'
+import { NOTIFICATION_CHANNEL_IPC, type NotificationChannelsAPI } from '@superone/shared/notification-channels'
 import { CodexAccountIpcChannels } from '@superone/shared/codex-accounts'
 import { collaborationMailbox } from './collaboration-mailbox'
 import { mediaComposerAPI } from './media-composer-api'
@@ -1746,6 +1747,13 @@ const appAPI = {
       return () => { ipcRenderer.removeListener(BOT_CHANNELS.changed, handler) }
     },
   } satisfies BotManagementAPI,
+
+  notificationChannels: {
+    view: () => ipcRenderer.invoke(NOTIFICATION_CHANNEL_IPC.view),
+    setWebhook: (config) => ipcRenderer.invoke(NOTIFICATION_CHANNEL_IPC.setWebhook, config),
+    setTwilio: (config) => ipcRenderer.invoke(NOTIFICATION_CHANNEL_IPC.setTwilio, config),
+    test: (channel) => ipcRenderer.invoke(NOTIFICATION_CHANNEL_IPC.test, channel),
+  } satisfies NotificationChannelsAPI,
 
   // Session Providers (new session layer)
   sessionProviders: {

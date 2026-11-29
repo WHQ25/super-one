@@ -163,6 +163,10 @@ import { installComposerDraftMirror } from './composer-draft-mirror'
 import { NotificationService } from './notifications/notification-service'
 import { createNotificationSessionResolver } from './notifications/notification-session'
 import { DesktopNotificationChannel } from './notifications/desktop-notification-channel'
+import { CallChannel, PhonePushChannel, SmsChannel, WebhookChannel } from './notifications/remote-notification-channels'
+import { NotificationChannelStore } from './notifications/notification-channel-store'
+import { registerNotificationChannelIpc } from './notifications/notification-channel-ipc'
+import { decryptSecret, encryptSecret } from './crypto/secret-store'
 import { PresenceCoordinator } from './remote/presence-coordinator'
 import { setSessionSeenReceipt } from './db-sessions'
 import { clearSessionForkPreamble, getSessionRecord, listWorktreePaths, loadSessionStateBySid, resolveProviderSessionIdForResume, saveSessionStateBySid, updateProviderSessionId } from './session/session-repo'
@@ -278,7 +282,7 @@ import { disposeIosSimulatorManager } from './ios-simulator'
 import { disposeAndroidDeviceManager } from './device/android'
 import { disposeMirrorDeviceManager } from './device/ios-mirror'
 import { attachDeviceGestureEvents } from './device/gesture-events'
-import { getDb, closeDb, getCachedHarnessResources, upsertPairedDevice, recordPairedDeviceSeen, listPairedDevices, deletePairedDevice, setPairedDeviceEnabled, findPairedPhone } from './database'
+import { getDb, closeDb, getCachedHarnessResources, upsertPairedDevice, recordPairedDeviceSeen, listPairedDevices, deletePairedDevice, setPairedDeviceEnabled, findPairedPhone, listPushTargets, forgetPushToken, setPairedDevicePushToken } from './database'
 import { connectWithHarnessResourceCache } from './harness/resource-cache'
 import { backfillFromHistory, getBackfillStatus, queryCounts, queryHarnessSessionRanks, queryUsage } from './usage-stats-service'
 import { CodexExperimentService } from './codex/codex-experiment-service'
@@ -1097,6 +1101,23 @@ const desktopNotificationChannel = new DesktopNotificationChannel({
   },
 })
 notificationService.registerChannel(desktopNotificationChannel)
+// Channels away from this machine carry urgent intents only (a bot asking for the user).
+let notificationChannelStore: NotificationChannelStore | null = null
+const channelStore = () => (notificationChannelStore ??= new NotificationChannelStore(
+  join(app.getPath('userData'), 'notification-channels.json'),
+  { encrypt: encryptSecret, decrypt: decryptSecret },
+))
+const channelConfig = () => channelStore().read()
+notificationService.registerChannel(new PhonePushChannel({
+  targets: () => listPushTargets(),
+  canSend: () => remoteControlService.canPushToPhones(),
+  send: (messages) => remoteControlService.sendPhonePushes(messages),
+  forget: (token) => forgetPushToken(token),
+  body: () => t('notifications.push.body'),
+}))
+notificationService.registerChannel(new WebhookChannel(channelConfig))
+notificationService.registerChannel(new SmsChannel(channelConfig))
+notificationService.registerChannel(new CallChannel(channelConfig))
 
 /** Spawn-child stops wake the parent; stalls notify the human. See `CollaborationChildMonitor`. */
 collaborationWakeQueue(sessionManager).start()
@@ -1310,6 +1331,7 @@ async function applyNodeHostSettings(settings: AppSettings): Promise<void> {
         sessions: createPhoneSessionHost(sessionManager, openMiniAppForm),
         voice: { manager: sessionManager, preferredVoice: () => readAppSettings().agentPreference.codex.realtimeVoice },
         desktopPair: async (input) => (await desktopPairing()).handleDesktopPairCommand(input),
+        registerPush: (deviceId, token, route) => setPairedDevicePushToken(deviceId, token, route),
         mentionTargets: () => import('./remote/environment-mention-targets').then(({ readEnvironmentMentionTargets }) =>
           readEnvironmentMentionTargets()),
       }),
@@ -2083,6 +2105,12 @@ function registerIpcHandlers(): void {
   // so continueToMain's needsHarnessAlign invoke cannot race a dynamic import.
   registerHarnessIpcHandlers()
   registerIosSimulatorIpc(app.getPath('userData'))
+  registerNotificationChannelIpc(ipcMain, {
+    store: channelStore(),
+    phones: () => listPushTargets().map((target) => ({ id: target.deviceId, name: target.deviceName })),
+    test: (channelId, intent) => notificationService.testChannel(channelId, intent),
+    testText: () => ({ title: 'SuperOne', body: t('notifications.push.test') }),
+  })
   // The panel's own channels, one set for both platforms. Surfaces are rebuilt per
   // call rather than captured: the Android manager is constructed on first probe, so
   // a list taken at startup would be permanently iOS-only on a machine that has an

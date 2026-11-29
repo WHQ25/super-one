@@ -82,6 +82,7 @@ const NODE_MUTATING_METHODS: ReadonlySet<string> = new Set([
   'client.markSeen',
   'client.markUnseen',
   'client.appendLog',
+  'client.registerPush',
   'draft.upsert',
   'draft.open',
   'draft.close',

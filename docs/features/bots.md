@@ -142,12 +142,27 @@ desktop and phone alike, because both happen where the read receipt is written
 routes it under the `agent` notification kind (`NotificationService.notifyAgent`)
 with the bot's name as the sender and a link to its Home Thread; it is not
 dropped when the app is focused or a phone is connected, a bot may send only a
-few per half hour, and the message stays in the Home Thread. Channels sit behind
-`NotificationChannel` with per-channel switches; the desktop banner is the only
-channel today. A bot's pending approval goes out the same way, and host confirm
-cards opened in a bot's session never time out
-(`setHostConfirmWaitsForever`). A restart ends a waiting turn as for any
-session.
+few per half hour, and the message stays in the Home Thread. A bot's pending
+approval goes out the same way, and host confirm cards opened in a bot's
+session never time out (`setHostConfirmWaitsForever`). A restart ends a
+waiting turn as for any session.
+
+Channels sit behind `NotificationChannel`, one dispatch path with a switch per
+channel (Settings → General → Notifications). Besides the desktop banner,
+`notifications/remote-notification-channels.ts` reaches the user away from
+this machine; those channels carry urgent intents only (`urgentOnly`), so a
+plain permission prompt never leaves the desktop:
+
+| Channel | How | What it carries |
+|---|---|---|
+| Phone push | The phone registers its Expo push token with each paired desktop over their encrypted channel (`client.registerPush`, stored on `paired_devices`, gone when the phone is removed). The desktop signs a `/push/send` request with the host room key; the relay adds its `EXPO_ACCESS_TOKEN` secret and forwards to Expo, which uses APNs or FCM. The relay stores nothing. | The bot's name and a fixed line, since the relay, Expo and the phone platform see it in clear. The data names the session and the pairing, so a tap opens the Home Thread on the right desktop. |
+| Chat webhook | An incoming webhook in Slack, Discord, Feishu shape or plain JSON, HTTPS only. | The message. |
+| Text, call | Twilio's Messages and Calls APIs with the user's account; the call reads the message aloud with TwiML `<Say>`. The call is off until switched on. | The message. |
+
+Their configuration is encrypted with the OS key store in
+`notification-channels.json` in the app's data folder
+(`notification-channel-store.ts`); the settings page sees only whether each is
+set up, and can send a test on each (`NotificationService.testChannel`).
 
 ## The main bot and its tools
 
@@ -266,6 +281,5 @@ serves neither, so the group does not appear there.
 
 ## Not built yet
 
-There is no phone push channel for `notify_user`. A sandbox computer
-(`computer.kind: 'sandbox'`) is refused; a bot on a paired node is limited as
-§On a paired node lists.
+A sandbox computer (`computer.kind: 'sandbox'`) is refused; a bot on a paired
+node is limited as §On a paired node lists.

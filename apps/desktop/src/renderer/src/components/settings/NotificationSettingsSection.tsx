@@ -5,7 +5,9 @@ import { ChevronDown } from 'lucide-react'
 import { cn } from '@superone/ui/lib/utils'
 import { Switch } from '@superone/ui/components/ui/switch'
 import { SettingsRow, SettingsSection, settingsRowClassName } from './SettingsSection'
-import { NOTIFICATION_CHANNEL_IDS, NOTIFICATION_KINDS, type NotificationSettings } from '@superone/shared/notifications'
+import { NOTIFICATION_KINDS, type NotificationSettings } from '@superone/shared/notifications'
+import type { NotificationChannelsAPI } from '@superone/shared/notification-channels'
+import { NotificationChannelsPanel } from './NotificationChannelsPanel'
 
 /**
  * Notification preferences: one master switch, with the per-kind opt-out folded
@@ -19,7 +21,7 @@ import { NOTIFICATION_CHANNEL_IDS, NOTIFICATION_KINDS, type NotificationSettings
  * layout file. Patches send only the changed key -- `mergeNotificationSettings`
  * in the main process merges `kinds` per-key.
  */
-export function NotificationSettingsSection() {
+export function NotificationSettingsSection({ channelsApi = window.app.notificationChannels }: { channelsApi?: NotificationChannelsAPI } = {}) {
   const { t } = useTranslation()
   const [settings, setSettings] = useState<NotificationSettings | null>(null)
   const [expanded, setExpanded] = useState(false)
@@ -108,17 +110,9 @@ export function NotificationSettingsSection() {
                     </div>
                   ))}
                   <p className="pt-1 text-xs font-medium text-muted-foreground">{t('settings.general.notifications.channels.label')}</p>
-                  {NOTIFICATION_CHANNEL_IDS.map((channel) => (
-                    <div key={channel} className="flex items-center justify-between gap-4">
-                      <p className="min-w-0 text-sm">{t(`settings.general.notifications.channels.${channel}`)}</p>
-                      <Switch
-                        aria-label={t(`settings.general.notifications.channels.${channel}`)}
-                        checked={settings?.channels?.[channel] !== false}
-                        onCheckedChange={(next) => void save({ channels: { [channel]: next } })}
-                      />
-                    </div>
-                  ))}
-                  <p className="text-xs text-muted-foreground">{t('settings.general.notifications.channels.hint')}</p>
+                  {settings && channelsApi && (
+                    <NotificationChannelsPanel api={channelsApi} settings={settings} onToggle={(channel, next) => void save({ channels: { [channel]: next } })} />
+                  )}
                 </div>
               </motion.div>
             )}

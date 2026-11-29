@@ -5,14 +5,14 @@ import { BOT_NOTIFY_ALLOWANCE, BOT_NOTIFY_WINDOW_MS, NotificationService } from 
 
 vi.mock('../logger', () => ({ default: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 
-function setup(opts: { focused?: boolean; settings?: NotificationSettings } = {}) {
+function setup(opts: { focused?: boolean; mobileOnline?: boolean; settings?: NotificationSettings } = {}) {
   let now = 1_000
   const delivered: NotificationIntent[] = []
   const settings = opts.settings ?? structuredClone(DEFAULT_NOTIFICATION_SETTINGS)
   const service = new NotificationService({
     readSettings: () => settings,
     isAppFocused: () => opts.focused ?? true,
-    hasMobileOnline: () => true,
+    hasMobileOnline: () => opts.mobileOnline ?? true,
     describeSession: () => ({ title: 'Session' }),
     t: (key) => key,
     now: () => now,
@@ -61,5 +61,34 @@ describe('bots in the notification service', () => {
     expect(delivered).toEqual([expect.objectContaining({ kind: 'permission', title: 'CI Watcher', urgent: true })])
     service.handleEvent(event('permission_request', 'plain'))
     expect(delivered).toHaveLength(1)
+  })
+
+  it('sends only urgent intents on the channels away from this machine, call off until switched on', () => {
+    const { service, delivered, settings } = setup({ focused: false, mobileOnline: false })
+    const remote: Record<string, NotificationIntent[]> = { webhook: [], call: [] }
+    for (const id of ['webhook', 'call']) {
+      service.registerChannel({ id, urgentOnly: true, isAvailable: () => true, deliver: (intent) => { remote[id]!.push(intent) }, withdraw: vi.fn() })
+    }
+    service.handleEvent(event('permission_request', 'plain'))
+    expect(delivered).toHaveLength(1)
+    expect(remote.webhook).toEqual([])
+    service.notifyAgent({ botId: 'b1', botName: 'CI', sessionId: 'bot-home', message: 'x' })
+    expect(remote.webhook).toHaveLength(1)
+    expect(remote.call).toEqual([])
+    settings.channels = { call: true }
+    service.notifyAgent({ botId: 'b1', botName: 'CI', sessionId: 'bot-home', message: 'y' })
+    expect(remote.call).toHaveLength(1)
+  })
+
+  it('tests one channel regardless of its switch and reports its failure', async () => {
+    const { service, settings } = setup()
+    settings.channels = { sms: false }
+    const deliver = vi.fn(async () => { throw new Error('Twilio answered 401') })
+    service.registerChannel({ id: 'sms', urgentOnly: true, isAvailable: () => true, deliver, withdraw: vi.fn() })
+    service.registerChannel({ id: 'webhook', urgentOnly: true, isAvailable: () => false, deliver: vi.fn(), withdraw: vi.fn() })
+    const test = { id: 't', kind: 'agent', sessionId: '', title: 'SuperOne', body: 'test', createdAt: 0, urgent: true } as NotificationIntent
+    await expect(service.testChannel('sms', test)).rejects.toThrow('Twilio answered 401')
+    expect(deliver).toHaveBeenCalledWith(test)
+    await expect(service.testChannel('webhook', test)).rejects.toThrow('not set up')
   })
 })

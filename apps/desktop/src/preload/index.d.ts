@@ -75,6 +75,7 @@ interface AgentAPI {
 
 interface AppAPI extends WindowLayoutAPI {
   bots: import('@superone/shared/bot-management').BotManagementAPI
+  notificationChannels: import('@superone/shared/notification-channels').NotificationChannelsAPI
   collaborationMailbox: CollaborationMailboxAPI
   platform: NodeJS.Platform
   supportsLiquidGlass: boolean

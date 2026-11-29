@@ -66,13 +66,19 @@ host can hand over the bot's:
 Phase 12 (moving a bot) is built too: export and import on the Bots page, the
 import dialog being the confirm card. Of phase 10, the phone's Bots group is
 built over desktop extension methods (`bots.list`, `bots.openHome`) rather than
-the shared `rpc-dispatch.ts` family, since only the desktop has bots; the
-relay push channel is not.
+the shared `rpc-dispatch.ts` family, since only the desktop has bots. The push
+channel is built with Expo push tokens: the phone gives its token to the desktop
+(`client.registerPush`), the relay's stateless `/push/send` adds the Expo access
+token, so neither APNs nor FCM keys live in SuperOne. It needs a native mobile
+build with `expo-notifications`, an FCM configuration in the EAS project for
+Android, and `EXPO_ACCESS_TOKEN` set on the relay if the Expo project enforces
+push security; none of that was exercised on a device.
 
 Of phase 14, the review before compaction (at 80% of the context window, since
-no harness announces an automatic compaction ahead of time) and copying a
-bot's site or app note into the machine store are built; more `notify_user`
-channels are not.
+no harness announces an automatic compaction ahead of time), copying a bot's
+site or app note into the machine store, and the IM webhook, Twilio text and
+Twilio call channels are built; the channels were tested against mocked
+services only.
 
 Of phase 11, the prerequisites are built: every CLI turn runner now receives
 the session's `systemPromptAppend` (Claude, Codex, ACP, OpenCode, Cursor), and
@@ -87,12 +93,10 @@ replies stay local-only for now, and bots that live on the node are not built
 
 Still open: S1–S3 and S5 (S2 needs macOS and S5 needs `sbx`, neither available
 on the machine this was built on; the awake clock ships the S2 check
-unverified), the phone push channel of phase 10, the sandbox of phase 11, bots
-that live on the node (phase 13), and the channels of phase 14. S1 and S3 need
-signed-in harnesses running for days; phase 10's push needs a native push
-module and APNs/FCM credentials; the node binding of phase 13 was tested
-against a mocked gateway, not a real paired node; phase 14's channels need an
-IM, SMS or call provider chosen and its credentials. When those land, fold what
+unverified), the sandbox of phase 11, and bots that live on the node (phase
+13). S1 and S3 need signed-in harnesses running for days. The phone push, the
+phase 14 channels and the node binding were tested against mocked services
+only, not real devices, providers or a paired node. When those land, fold what
 stays true into `bots.md` and delete this plan and the proposal.
 
 ## Phase 0 — Spikes

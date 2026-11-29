@@ -11,6 +11,7 @@ import { MCP_APP_CONTROL_OPERATIONS } from '@superone/shared/environment/mcp-app
 import type { McpAppDeviceRequest } from '@superone/shared/agent-types'
 import { deviceMcpAppHostRequest, executeDeviceMcpAppRequest } from '../mcp-apps/mobile-request'
 import type { EnvironmentMentionCandidate } from '@superone/shared/environment-mention'
+import { isExpoPushToken } from '@superone/shared/notification-channels'
 
 /**
  * What the phone methods ask of the desktop: the projections its window and
@@ -28,6 +29,8 @@ export interface PhoneMethodHost {
   >
   /** Phone-assisted desktop pairing; absent when this desktop cannot pair. */
   desktopPair?: (input: { kind: 'mint'; controllerName: string } | { kind: 'pair'; nodeCode: string; nodeName: string }) => Promise<unknown>
+  /** Store the calling phone's Expo push token (null stops pushes); false when the phone is not paired. */
+  registerPush?: (deviceId: string, token: string | null, route: string | null) => boolean
   /** This machine, remote nodes, and other desktops for `@env`. Absent callers get an empty catalog. */
   mentionTargets?: () => Promise<EnvironmentMentionCandidate[]>
 }
@@ -331,6 +334,14 @@ function createHandlers(host: PhoneMethodHost): Record<string, Handler> {
     'client.appendLog': async (p, ctx) => {
       const { appendMobileLog } = await import('./mobile-log')
       return { written: appendMobileLog(deviceOf(ctx), p.entries) }
+    },
+    'client.registerPush': (p, ctx) => {
+      if (!host.registerPush) throw Object.assign(new Error('Pushes are unavailable on this desktop'), { code: 'failed_precondition' })
+      const token = p.token === null ? null : text(p, 'token')
+      if (token !== null && !isExpoPushToken(token)) throw new InvalidArgument('token must be an Expo push token')
+      const route = optionalText(p, 'route')
+      if (route && route.length > 200) throw new InvalidArgument('route is too long')
+      return { registered: host.registerPush(deviceOf(ctx), token, route ?? null) }
     },
     'client.mintNodeCode': async (p) => {
       if (!host.desktopPair) throw new Error('Desktop pairing is unavailable')

@@ -202,7 +202,7 @@ export class NotificationService {
 
   private dispatch(intent: NotificationIntent, settings: NotificationSettings): void {
     for (const channel of this.channels) {
-      if (!isNotificationChannelEnabled(settings, channel.id) || !channel.isAvailable()) continue
+      if ((channel.urgentOnly && !intent.urgent) || !isNotificationChannelEnabled(settings, channel.id) || !channel.isAvailable()) continue
       try {
         // A channel may deliver asynchronously (a push round-trip); a failure
         // in one channel must not stop the others.
@@ -213,6 +213,17 @@ export class NotificationService {
         log.warn('[notifications] channel %s threw: %s', channel.id, err instanceof Error ? err.message : String(err))
       }
     }
+  }
+
+  /**
+   * A test from the settings page: one channel, its switch ignored, its error
+   * returned so the page can show it.
+   */
+  async testChannel(channelId: string, intent: NotificationIntent): Promise<void> {
+    const channel = this.channels.find((item) => item.id === channelId)
+    if (!channel) throw new Error(`Unknown notification channel: ${channelId}`)
+    if (!channel.isAvailable()) throw Object.assign(new Error('This channel is not set up yet.'), { code: 'failed_precondition' })
+    await channel.deliver(intent)
   }
 
   private withdraw(id: string): void {

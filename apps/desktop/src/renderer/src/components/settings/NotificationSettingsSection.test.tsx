@@ -4,11 +4,13 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_NOTIFICATION_SETTINGS, NOTIFICATION_KINDS } from '@superone/shared/notifications'
 import { NotificationSettingsSection } from './NotificationSettingsSection'
+import { notificationChannelsFixture } from './notification-channels-fixture'
 
 function stubSettings(notifications: typeof DEFAULT_NOTIFICATION_SETTINGS): void {
   Object.assign(window.app, {
     getAppSettings: vi.fn().mockResolvedValue({ notifications }),
     saveAppSettings: vi.fn().mockResolvedValue({ notifications }),
+    notificationChannels: notificationChannelsFixture(),
   })
 }
 
@@ -29,6 +31,8 @@ describe('notification settings', () => {
     for (const label of ['Tool permission requests', 'Questions from the agent']) {
       expect(screen.getByText(label)).toBeInTheDocument()
     }
+    // Every channel is listed with its switch once the panel has read the setup.
+    expect(await screen.findByRole('switch', { name: 'Chat webhook' })).toBeInTheDocument()
   })
 
   it('summarises the selection so the folded row still says something', async () => {

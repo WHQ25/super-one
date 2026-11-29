@@ -36,9 +36,10 @@ function methodsDomain() {
     remoteUploadComplete: vi.fn(async () => ({ ok: true })),
   }
   const desktopPair = vi.fn(async () => ({ code: 'abc' }))
-  const host = { agent, desktopPair } as unknown as PhoneMethodHost
+  const registerPush = vi.fn(() => true)
+  const host = { agent, desktopPair, registerPush } as unknown as PhoneMethodHost
   const methods = createPhoneMethods(host)
-  return { ...phoneDomain(cleanup, { phoneMethods: methods }), agent, desktopPair, methods }
+  return { ...phoneDomain(cleanup, { phoneMethods: methods }), agent, desktopPair, registerPush, methods }
 }
 
 describe('phone endpoint: desktop methods', () => {
@@ -67,6 +68,18 @@ describe('phone endpoint: desktop methods', () => {
     await phone.rpc('client.markUnseen', { sessionId: 'own' })
     expect(agent.markRemoteUnseen).toHaveBeenCalledWith('own')
     await expect(phone.rpc('client.markSeen', { sessionId: 'missing' })).rejects.toMatchObject({ code: 'not_found' })
+  })
+
+  it('registers the asking phone for pushes and refuses anything but an Expo token', async () => {
+    const { domain, registerPush } = methodsDomain()
+    const phone = await connectPhone(domain)
+    const token = 'ExponentPushToken[abcdefghijklmnop]'
+    expect(await phone.rpc('client.registerPush', { token, route: 'pairing-1' })).toEqual({ registered: true })
+    expect(registerPush).toHaveBeenCalledWith(expect.any(String), token, 'pairing-1')
+    expect(registerPush.mock.calls[0]![0]).not.toMatch(/^phone:/)
+    await phone.rpc('client.registerPush', { token: null })
+    expect(registerPush).toHaveBeenLastCalledWith(expect.any(String), null, null)
+    await expect(phone.rpc('client.registerPush', { token: 'https://evil.example/' })).rejects.toMatchObject({ code: 'invalid_argument' })
   })
 
   it('answers client-scoped methods for the asking phone', async () => {

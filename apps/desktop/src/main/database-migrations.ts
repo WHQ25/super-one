@@ -45,7 +45,7 @@ import log from './logger'
  * every launch); it decides when a pre-migration snapshot is taken and lets a
  * build recognise a database written by a newer build.
  */
-export const SCHEMA_VERSION = 25
+export const SCHEMA_VERSION = 26
 
 /**
  * The oldest schema revision that can still read this database.
@@ -371,6 +371,13 @@ function applyMigrations(db: Database.Database): void {
   // Per-phone access switch; an older desktop ignores it.
   if (!pairedDeviceCols.some((column) => column.name === 'disabled')) {
     db.exec('ALTER TABLE paired_devices ADD COLUMN disabled INTEGER NOT NULL DEFAULT 0')
+  }
+  // The phone's Expo push token and the route it asked pushes to carry (docs/features/bots.md §Reaching the user).
+  if (!pairedDeviceCols.some((column) => column.name === 'push_token')) {
+    db.exec('ALTER TABLE paired_devices ADD COLUMN push_token TEXT')
+  }
+  if (!pairedDeviceCols.some((column) => column.name === 'push_route')) {
+    db.exec('ALTER TABLE paired_devices ADD COLUMN push_route TEXT')
   }
 
   db.exec(`

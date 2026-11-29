@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { AnimatePresence, motion } from 'motion/react'
@@ -152,6 +152,7 @@ export function BotDmMessageRow({
   const isSelected = selectionMode && selectedIds.includes(message.id)
   const { copied, copy } = useCopyText()
   const [pickerOpen, setPickerOpen] = useState(false)
+  const flyingOriginRef = useRef<{ x: number; y: number; emoji: string } | null>(null)
 
   const grouped = useMemo(
     () => (isUser ? null : groupContent(message.content, apps)),
@@ -248,8 +249,21 @@ export function BotDmMessageRow({
   const agentError = message.metadata?.errorInfo
   const replyTimestamp = message.metadata?.completedAt ?? message.createdAt
   const activeEmojis = new Set(reactions.map((r) => r.emoji))
-  const handleToggleReaction = (emoji: string) => {
+  const handleSelectReaction = (emoji: string, origin?: { x: number; y: number }) => {
     setPickerOpen(false)
+    if (activeEmojis.has(emoji)) return
+    flyingOriginRef.current = origin ? { x: origin.x, y: origin.y, emoji } : null
+    void toggleReaction({
+      botId: bot.id,
+      sessionId: effectiveSessionId,
+      messageId: message.id,
+      emoji,
+      messageExcerpt: copyText || undefined,
+    })
+  }
+  const handleClearReaction = (emoji: string) => {
+    setPickerOpen(false)
+    flyingOriginRef.current = null
     void toggleReaction({
       botId: bot.id,
       sessionId: effectiveSessionId,
@@ -284,7 +298,7 @@ export function BotDmMessageRow({
                   whileTap={{ scale: 0.9 }}
                   onClick={(e) => {
                     e.stopPropagation()
-                    handleToggleReaction(emoji)
+                    handleSelectReaction(emoji, offset)
                   }}
                   style={{ filter: STICKER_SHADOW }}
                   className={cn(
@@ -314,33 +328,56 @@ export function BotDmMessageRow({
             whileTap={{ scale: 0.9 }}
             onClick={(e) => {
               e.stopPropagation()
-              handleToggleReaction(activeReaction.emoji)
+              handleClearReaction(activeReaction.emoji)
             }}
             className="inline-flex size-6 cursor-pointer items-center justify-center rounded-full border border-border/60 bg-card/95 text-muted-foreground shadow-sm transition-colors hover:text-foreground"
           >
             <X className="size-3.5" />
           </motion.button>
         ) : activeReaction ? (
-          <motion.button
-            key={activeReaction.emoji}
-            type="button"
-            data-bot-reactions=""
-            aria-label={t('bots.chat.addReaction')}
-            initial={{ scale: 0.3, opacity: 0, rotate: -14 }}
-            animate={{ scale: 1, opacity: 1, rotate: -6 }}
-            exit={{ scale: 0.3, opacity: 0, rotate: 14 }}
-            transition={{ type: 'spring', stiffness: 520, damping: 20 }}
-            whileHover={{ scale: 1.18, rotate: 0 }}
-            whileTap={{ scale: 0.9 }}
-            onClick={(e) => {
-              e.stopPropagation()
-              handleToggleReaction(activeReaction.emoji)
-            }}
-            style={{ filter: STICKER_SHADOW }}
-            className="inline-flex size-6 cursor-pointer select-none items-center justify-center bg-transparent p-0 text-base leading-none"
-          >
-            <span>{activeReaction.emoji}</span>
-          </motion.button>
+          (() => {
+            const origin = flyingOriginRef.current?.emoji === activeReaction.emoji ? flyingOriginRef.current : null
+            return (
+              <motion.button
+                key={activeReaction.emoji}
+                type="button"
+                data-bot-reactions=""
+                aria-label={t('bots.chat.addReaction')}
+                initial={
+                  origin
+                    ? { x: origin.x, y: origin.y, scale: 1.45, opacity: 1, rotate: 0 }
+                    : { scale: 0.3, opacity: 0, rotate: -14 }
+                }
+                animate={
+                  origin
+                    ? {
+                        x: [origin.x, origin.x * 0.45, 0],
+                        y: [origin.y, origin.y * 0.45, 0],
+                        scale: [1.45, 1.65, 1],
+                        rotate: [0, -10, -6],
+                        opacity: 1,
+                      }
+                    : { x: 0, y: 0, scale: 1, opacity: 1, rotate: -6 }
+                }
+                exit={{ scale: 0.3, opacity: 0, rotate: 14 }}
+                transition={
+                  origin
+                    ? { duration: 0.38, times: [0, 0.28, 1], ease: [0.22, 1, 0.36, 1] }
+                    : { type: 'spring', stiffness: 520, damping: 20 }
+                }
+                whileHover={{ scale: 1.18, rotate: 0 }}
+                whileTap={{ scale: 0.9 }}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  handleClearReaction(activeReaction.emoji)
+                }}
+                style={{ filter: STICKER_SHADOW }}
+                className="inline-flex size-6 cursor-pointer select-none items-center justify-center bg-transparent p-0 text-base leading-none"
+              >
+                <span>{activeReaction.emoji}</span>
+              </motion.button>
+            )
+          })()
         ) : (
           <button
             key="trigger"

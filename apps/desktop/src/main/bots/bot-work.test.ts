@@ -72,4 +72,10 @@ describe('work sessions in the bot\'s environment', () => {
     expect(pushRule).toContain('when the user explicitly asks you to directly')
     expect(pushRule).toContain('Never force-push')
   })
+
+  it('instructs the bot to parallelize independent work sessions', () => {
+    const parallelRule = BOT_WORK_PROTOCOL.find((line) => line.includes('Parallelize independent work'))
+    expect(parallelRule).toBeDefined()
+    expect(parallelRule).toContain('session_collab_request')
+  })
 })

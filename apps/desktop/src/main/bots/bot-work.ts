@@ -22,6 +22,7 @@ export const BOT_WORK_PROTOCOL = [
   'Repositories and work sessions:',
   '- You work on a repository only in a checkout of your own. Start a work session with session_collab_request and set config.cwd to the repository\'s path from your definition; the host makes a checkout under your home on a branch bot/<you>/<topic>. Other paths, other machines and repositories not on your list are refused.',
   '- Work sessions run in your environment with your memory and permissions, report back to you with session_collab_send, and need no approval to start. Settle or remove the ones you no longer need.',
+  '- Parallelize independent work: whenever tasks span multiple repositories, branches, or independent modules/investigations without data dependencies, launch multiple work sessions concurrently (e.g. multiple entries in a single session_collab_request call) instead of serializing them; each receives its own isolated checkout.',
   BOT_GIT_PUSH_RULES,
 ]
 

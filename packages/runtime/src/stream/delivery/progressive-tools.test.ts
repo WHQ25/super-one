@@ -34,6 +34,19 @@ describe('remote dedicated tool headers', () => {
     expect(windowTool).toMatchObject({ input: '{"timeout":5000}', toolSummary: 'Inspect files' })
     expect(windowResult).toMatchObject({ type: 'bash_result', isError: true, isTimedOut: true, exitCode: 124 })
   })
+  it('keeps the background mark on a shell moved to the background after it started', () => {
+    // task_started stamps runInBackground on the block; the agent never passed run_in_background.
+    const source = assistant([
+      { type: 'tool_use', toolUseId: 'b', toolName: 'Bash', status: 'complete', input: JSON.stringify({ command: 'sleep 900', timeout: 600000 }), runInBackground: true },
+      { type: 'tool_result', toolUseId: 'b', summary: 'Command running in background with ID: x. Output is being written to: /tmp/x.output', outputPath: '/tmp/x.output' },
+      { type: 'tool_use', toolUseId: 'w', toolName: 'Monitor', status: 'complete', input: JSON.stringify({ command: 'tail -f log' }), runInBackground: true },
+    ])
+    for (const projected of [projectProgressiveMessage(source), projectWindowMessage(source)]) {
+      expect(projected.content.find(block => 'toolName' in block && block.toolUseId === 'b')).toMatchObject({ runInBackground: true })
+      expect(projected.content.find(block => 'toolName' in block && block.toolUseId === 'w')).toMatchObject({ runInBackground: true })
+    }
+    expect(projectTool({ type: 'tool_use', toolUseId: 'f', toolName: 'Bash', status: 'complete', input: '{"command":"ls"}' }, 'ref')).not.toHaveProperty('runInBackground')
+  })
   it('carries the visible row count and total from a TOON archive without any row body', () => {
     const result = 'count: 20\nsessions[1]{id,title}:\n  s,Private session'
     expect(JSON.parse(compactToolHeader('mcp__superone__session_list', result, '{}')!)).toEqual({ remoteRows: 1, count: 20 })

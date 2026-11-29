@@ -240,7 +240,10 @@ The desktop scripts `benchmark-remote-chat-open.ts`,
 `benchmark-mobile-payload.ts` and `benchmark-remote-tool-card.ts` exercise the
 open RPCs, cached windows and tool presenters respectively. The card script's
 `--browser` option measures when a production Chat View first displays the
-correct list count in a rendered frame.
+correct list count in a rendered frame. `apps/cli/scripts/benchmark-remote-first-paint.ts`
+serves a copy of a real node's database and reports, per RPC, the JSON and
+the socket bytes a controlling desktop receives to connect, paint a chat,
+fill its overscan and reopen it.
 
 ## Attachments (phone → host)
 

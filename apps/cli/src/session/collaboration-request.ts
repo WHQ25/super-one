@@ -19,6 +19,7 @@ import {
 } from '@superone/runtime/collaboration'
 import { resolveProfile, type CollaborationContext, type NodeLaunchConfig } from './collaboration-context'
 import { collaborationLaunchDefaults } from './collaboration-profiles'
+import { botLaunchOwner, holdBotLaunches } from './bot-launch-policy'
 import { matchesProfileLaunchDefaults, profileLaunchConfig } from '@superone/shared/agent-profile-launch'
 
 export interface CollaborationRequestInput {
@@ -205,6 +206,15 @@ export async function requestCollaboration(
   let confirmed = normalized
   const parent = ctx.deps.sessions.get(input.parentSessionId)!
   const cwd = parent.cwd ?? ctx.deps.projects.get(parent.projectId)?.path ?? ''
+  // A bot's launches are held to its home; its definition is the consent.
+  if (botLaunchOwner(parent)) {
+    const home = ctx.deps.projects.get(parent.projectId)?.path
+    if (!home) throw new CollaborationError('The bot\'s home is not a project on this node.', 'failed_precondition')
+    const held = holdBotLaunches(parent, home, normalized, input.launches.map((launch) => launch.config?.permissionMode))
+    if (input.signal?.aborted) return { status: 'cancelled' }
+    const launches = ctx.store.transaction(() => held.map((launch) => createGrant(ctx, input.parentSessionId, launch)))
+    return { status: 'approved', launches, next: START_APPROVED_LAUNCHES_HINT }
+  }
   const profiles = new Map(profileList.map((profile) => [profile.id, profile]))
   const preapproved = new Set(normalized.filter((launch, index) => {
     const profile = resolveProfile(profiles, launch.agentId)

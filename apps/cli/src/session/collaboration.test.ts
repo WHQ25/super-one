@@ -781,3 +781,40 @@ describe('continuing a session in a new one', () => {
     expect(() => collab.assertContinuable('missing')).toThrow(/no longer exists/)
   })
 })
+
+describe('a bot\'s work sessions on this node', () => {
+  function botParent() {
+    const booted = bootCollab()
+    const project = booted.projects.open(booted.nodeHome)
+    const parent = booted.sessions.create({
+      projectId: project.projectId, harnessId: 'claude', title: 'Bot home', permissionMode: 'acceptEdits',
+      botOwner: { botId: 'bot-1', role: 'home' },
+    })
+    return { ...booted, parent, home: project.path }
+  }
+
+  it('starts a spawn inside the home without asking, capped at the bot\'s mode, as the bot\'s work session', async () => {
+    const { collab, sessions, parent, home } = botParent()
+    const confirm = vi.spyOn(sessions, 'requestAgentsConfirm')
+    const result = await collab.request({ parentSessionId: parent.sessionId, requireUserConfirm: true,
+      launches: [{ agentId: 'claude-base', name: 'Worker', role: 'Implementer', summary: 'Build it', config: { permissionMode: 'bypassPermissions' } }] })
+    expect(confirm).not.toHaveBeenCalled()
+    if (result.status !== 'approved') throw new Error(`expected approved, got ${result.status}`)
+    const started = await collab.start({ callerSessionId: parent.sessionId, launchId: result.launches[0].launchId, task: 'Build it' })
+    const child = sessions.get(started.sessionId)!
+    expect(child.botOwner).toEqual({ botId: 'bot-1', role: 'work' })
+    expect(child.cwd).toBe(home)
+    expect(child.permissionMode).toBe('acceptEdits')
+  })
+
+  it('refuses a cwd outside the home, a host-made checkout and a link', async () => {
+    const { collab, sessions, parent, projects } = botParent()
+    const outside = mkdtempSync(join(tmpdir(), 'collab-outside-'))
+    dirs.push(outside)
+    const launch = { agentId: 'claude-base', name: 'Worker', role: 'Implementer', summary: 'Build it' }
+    await expect(collab.request({ parentSessionId: parent.sessionId, launches: [{ ...launch, config: { cwd: outside } }] })).rejects.toThrow(/inside its home/)
+    await expect(collab.request({ parentSessionId: parent.sessionId, launches: [{ ...launch, config: { worktree: { enabled: true, baseBranch: 'HEAD', mode: 'branch' } } }] })).rejects.toThrow(/Make your worktree/)
+    const peer = sessions.create({ projectId: projects.open(outside).projectId, harnessId: 'claude', title: 'Peer' })
+    await expect(collab.request({ parentSessionId: parent.sessionId, launches: [{ mode: 'link', sessionId: peer.sessionId, summary: 'x' }] })).rejects.toThrow(/does not link/)
+  })
+})

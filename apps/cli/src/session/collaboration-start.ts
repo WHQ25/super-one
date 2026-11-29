@@ -9,6 +9,7 @@ import {
 import { normalizeSessionHarnessId } from '@superone/shared/environment'
 import { codexPresetForPermissionMode } from '@superone/shared/harness/harness-sandbox'
 import { launchedSessionPromptAppend } from './collaboration-profiles'
+import { botLaunchOwner, isInsideDir } from './bot-launch-policy'
 import { profileLaunchConfig } from '@superone/shared/agent-profile-launch'
 import type { HarnessId } from '@superone/shared/session-types'
 import {
@@ -249,6 +250,15 @@ export async function startCollaboration(
     }
   }
   try { input.assertControl?.(); assertProfileEnabled() } catch (error) { await rollbackWorktree(); throw error }
+  // A bot's work session stays in its home and is the bot's (bot-launch-policy.ts).
+  const parentBot = botLaunchOwner(parent)
+  if (parentBot) {
+    const home = ctx.deps.projects.get(parent.projectId)?.path
+    if (!home || !isInsideDir(home, cwd)) {
+      await rollbackWorktree()
+      throw new CollaborationError('A bot\'s work sessions run inside its home.', 'failed_precondition')
+    }
+  }
 
   const profile = resolveProfile(new Map(ctx.listProfiles().map((p) => [p.id, p])), grant.agent_id)
   if (config.followsDefaults) {
@@ -291,6 +301,7 @@ export async function startCollaboration(
       agent: config.options?.agent ?? null,
       controllerClientSessionId: input.controllerClientSessionId ?? parent.controllerClientSessionId,
       systemPromptAppend: launchedSessionPromptAppend(grant) ?? null,
+      ...(parentBot ? { botOwner: { botId: parentBot.botId, role: 'work' as const } } : {}),
     })
     ctx.store.bindStartedSession(grant, child.sessionId, config)
   } catch (err) {

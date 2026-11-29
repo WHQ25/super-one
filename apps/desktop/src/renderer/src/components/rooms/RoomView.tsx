@@ -11,6 +11,7 @@ import type { BotManagementAPI } from '@superone/shared/bot-management'
 import { ROOM_MESSAGE_MAX, type RoomMember } from '@superone/shared/bot-rooms'
 import { RoomLogPresenter, RoomMemberChip } from '@superone/chat-view/presenters/RoomLog'
 import { BotForwardDialog, BotSelectionBar } from '../bots/BotForwardDialog'
+import { BotStickerReactions } from '../chat/chat-content/BotStickerReactions'
 import { useBotSelectionStore } from '../chat/chat-content/bot-selection-store'
 import { useBots } from '../sidebar/use-bots'
 import { RoomDeleteDialog, RoomEditorDialog, type RoomDraft } from './RoomDialogs'
@@ -162,6 +163,15 @@ export function RoomView({ roomId, api = window.app.bots, bots: providedBots, on
                 replyingBotId={summary?.replyingBotId}
                 waitingForUser={summary?.waitingForUser}
                 renderBody={renderMarkdown ? (message) => renderMarkdown(message.content) : undefined}
+                renderReactions={(message) => (
+                  <BotStickerReactions
+                    botId={message.sender.kind === 'bot' ? message.sender.botId : (members[0]?.botId ?? roomId)}
+                    sessionId={`room:${roomId}`}
+                    messageId={message.id}
+                    messageExcerpt={message.content}
+                    disabled={selectionMode}
+                  />
+                )}
                 selectionMode={selectionMode}
                 selectedIds={selectedSet}
                 onToggleSelect={(id) => toggleSelection(selectionScope, id)}

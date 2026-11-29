@@ -191,13 +191,16 @@ describe('BotChatTranscript & BotDmMessageRow helpers', () => {
 
     const picker = container.querySelector('[data-bot-reaction-picker]')
     expect(picker).not.toBeNull()
-    expect(Array.from(picker!.querySelectorAll('button')).map((b) => b.textContent)).toEqual([
+    expect(
+      Array.from(picker!.querySelectorAll('button')).map((b) => b.textContent || b.getAttribute('aria-label')),
+    ).toEqual([
       '👍',
       '❤️',
       '🎉',
       '😕',
       '👎',
       '❌',
+      'More emojis',
     ])
 
     const thumbsUp = Array.from(picker!.querySelectorAll('button')).find((b) => b.textContent === '👍')!
@@ -210,9 +213,92 @@ describe('BotChatTranscript & BotDmMessageRow helpers', () => {
         messageId: 'a-actions',
         emoji: '👍',
         messageExcerpt: 'Here is the answer.',
+        mode: 'set',
       })
     })
     expect(container.querySelector('[data-bot-reactions]')?.textContent).toContain('👍')
+  })
+
+  it('displays bot + user stickers together and opens More emojis picker', async () => {
+    useBotReactionsStore.getState().reset()
+    const toggleReaction = vi.fn(async ({ botId, sessionId, messageId, emoji }) => ({
+      added: true,
+      reactions: [
+        {
+          id: 'r-bot',
+          botId: 'b1',
+          sessionId,
+          messageId,
+          emoji: '🔥',
+          reactorKind: 'bot',
+          reactorId: 'b1',
+          reactorName: 'SuperBot',
+          createdAt: '2026-01-01T00:00:00Z',
+        },
+        {
+          id: 'r-user',
+          botId,
+          sessionId,
+          messageId,
+          emoji,
+          reactorKind: 'user',
+          reactorId: 'user',
+          createdAt: '2026-01-01T00:00:01Z',
+        },
+      ],
+    }))
+    ;(window as unknown as { app?: unknown }).app = {
+      bots: {
+        reactions: vi.fn(async () => [
+          {
+            id: 'r-bot',
+            botId: 'b1',
+            sessionId: 's-multi',
+            messageId: 'u-1',
+            emoji: '🔥',
+            reactorKind: 'bot',
+            reactorId: 'b1',
+            reactorName: 'SuperBot',
+            createdAt: '2026-01-01T00:00:00Z',
+          },
+        ]),
+        toggleReaction,
+      },
+    }
+
+    const bot = botFixture({ id: 'b1', name: 'SuperBot', isMain: true })
+    const userMessage: ChatMessage = {
+      id: 'u-1',
+      role: 'user',
+      status: 'complete',
+      providerId: 'claude',
+      content: [{ type: 'text', text: 'Ship it!' }],
+      createdAt: '2026-01-01T00:00:00Z',
+    }
+    const { container, getByRole } = render(
+      <BotDmMessageRow bot={bot} message={userMessage} sessionId="s-multi" isStreaming={false} />,
+    )
+
+    await waitFor(() => {
+      expect(container.querySelector('[data-bot-reactions]')?.textContent).toContain('🔥')
+    })
+
+    fireEvent.click(getByRole('button', { name: 'Add reaction' }))
+    fireEvent.click(getByRole('button', { name: 'More emojis' }))
+
+    const emojiPicker = container.querySelector('[data-bot-emoji-picker]')
+    expect(emojiPicker).not.toBeNull()
+    const rocket = Array.from(emojiPicker!.querySelectorAll('button')).find((b) => b.textContent === '🚀')!
+    fireEvent.click(rocket)
+
+    await waitFor(() => {
+      expect(toggleReaction).toHaveBeenCalledWith(
+        expect.objectContaining({ sessionId: 's-multi', messageId: 'u-1', emoji: '🚀', mode: 'set' }),
+      )
+    })
+    const stickerTexts = Array.from(container.querySelectorAll('[data-bot-reactions]')).map((el) => el.textContent)
+    expect(stickerTexts.join(' ')).toContain('🔥')
+    expect(stickerTexts.join(' ')).toContain('🚀')
   })
 
   it('enters multi-select mode from Select button with message pre-selected', () => {

@@ -555,6 +555,10 @@ export type Messages = {
       workingWith: string
       addReaction: string
       reactionHint: string
+      moreEmojis: string
+      searchEmojis: string
+      noEmojis: string
+      reactedYou: string
       reactionLabels: {
         good: string
         great: string
@@ -6552,6 +6556,10 @@ export const en: Messages = {
       workingWith: '{{activity}}…',
       addReaction: 'Add reaction',
       reactionHint: 'Pick feedback',
+      moreEmojis: 'More emojis',
+      searchEmojis: 'Search emojis…',
+      noEmojis: 'No matching emojis',
+      reactedYou: 'You',
       reactionLabels: {
         good: 'Good',
         great: 'Love it',

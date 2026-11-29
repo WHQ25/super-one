@@ -1740,6 +1740,11 @@ const appAPI = {
     searchMessages: (query, limit) => ipcRenderer.invoke(BOT_CHANNELS.searchMessages, query, limit),
     reactions: (sessionId) => ipcRenderer.invoke(BOT_CHANNELS.reactions, sessionId),
     toggleReaction: (input) => ipcRenderer.invoke(BOT_CHANNELS.toggleReaction, input),
+    onReactionsChanged: (listener) => {
+      const handler = (_event: unknown, sessionId: string) => listener(sessionId)
+      ipcRenderer.on(BOT_CHANNELS.reactionsChanged, handler)
+      return () => { ipcRenderer.removeListener(BOT_CHANNELS.reactionsChanged, handler) }
+    },
     forwardToBot: (botId, content) => ipcRenderer.invoke(BOT_CHANNELS.forwardToBot, botId, content),
     onRoomsChanged: (listener) => {
       const handler = (_event: unknown, roomId: string) => listener(roomId)

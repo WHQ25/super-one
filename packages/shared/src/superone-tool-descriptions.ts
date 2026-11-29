@@ -334,6 +334,10 @@ export const ROOM_SEND_DESCRIPTION =
   'Post a message to a room (group chat) you belong to, from your Home Thread, a routine or another room — for example to report to the team. ' +
   'Without roomId it lists your rooms. Mention a member with @name to hand them the floor; a message that mentions nobody starts no one\'s turn. In your own room seat you do not need this: your reply is posted.'
 
+export const MESSAGE_REACT_DESCRIPTION =
+  'React with a single emoji sticker to a message from the user or another bot, in your Home Thread or in a room you belong to. ' +
+  'Each bot keeps at most one emoji per message (calling again with another emoji replaces your previous reaction on that message). Omit messageId to react to the latest message from the other participant.'
+
 export const TERMINAL_TABS_DESCRIPTION =
   'Only for commands that run until stopped (servers, watchers) or need keyboard input (REPLs, TUIs, ssh, wizards). ' +
   'Non-interactive commands that finish (build, test, install, git) use your shell tool, even if slow. ' +

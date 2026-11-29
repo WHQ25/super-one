@@ -28,6 +28,7 @@ export interface RoomLogPresenterProps {
   replyingBotId?: string
   waitingForUser?: boolean
   renderBody?: (message: RoomMessage) => ReactNode
+  renderReactions?: (message: RoomMessage) => ReactNode
   selectionMode?: boolean
   selectedIds?: ReadonlySet<string>
   onToggleSelect?: (messageId: string) => void
@@ -40,6 +41,7 @@ export function RoomLogPresenter({
   replyingBotId,
   waitingForUser,
   renderBody,
+  renderReactions,
   selectionMode = false,
   selectedIds,
   onToggleSelect,
@@ -98,7 +100,10 @@ export function RoomLogPresenter({
             >
               {checkbox}
               <div className="flex min-w-0 flex-1 flex-col items-end gap-1">
-                <BotChatUserBubble>{body}</BotChatUserBubble>
+                <div className="relative w-fit max-w-[85%]">
+                  <BotChatUserBubble className="max-w-full">{body}</BotChatUserBubble>
+                  {renderReactions?.(message)}
+                </div>
                 {selectTrigger}
               </div>
             </div>
@@ -117,7 +122,10 @@ export function RoomLogPresenter({
           >
             {checkbox}
             <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
-              <BotChatMessageBubble bot={memberOf(message.sender.botId)}>{body}</BotChatMessageBubble>
+              <div className="relative w-fit max-w-full">
+                <BotChatMessageBubble bot={memberOf(message.sender.botId)}>{body}</BotChatMessageBubble>
+                {renderReactions?.(message)}
+              </div>
               {selectTrigger && <div className="pl-9">{selectTrigger}</div>}
             </div>
           </div>

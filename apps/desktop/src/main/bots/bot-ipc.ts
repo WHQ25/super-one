@@ -78,7 +78,7 @@ export function registerBotIpc(ipc: Pick<IpcMain, 'handle'>): void {
     BOT_CHANNELS.toggleReaction,
     async (
       _event,
-      input: { botId: string; sessionId: string; messageId: string; emoji: string; messageExcerpt?: string },
+      input: { botId: string; sessionId: string; messageId: string; emoji: string; messageExcerpt?: string; mode?: 'toggle' | 'set' },
     ) => {
       service()
       if (
@@ -91,7 +91,7 @@ export function registerBotIpc(ipc: Pick<IpcMain, 'handle'>): void {
         throw new Error('Invalid reaction payload')
       }
       const { toggleBotMessageReaction } = await import('../db-bot-reactions')
-      return toggleBotMessageReaction(input)
+      return toggleBotMessageReaction({ ...input, reactorKind: 'user', reactorId: 'user' })
     },
   )
   ipc.handle(BOT_CHANNELS.setPaused, (_event, botId: string, paused: boolean) => service().setPaused(botId, paused === true))
@@ -254,5 +254,7 @@ function registerMoveIpc(ipc: Pick<IpcMain, 'handle'>): void {
 }
 
 export function unregisterBotIpc(ipc: Pick<IpcMain, 'removeHandler'>): void {
-  for (const [key, channel] of Object.entries(BOT_CHANNELS)) if (key !== 'changed' && key !== 'roomsChanged') ipc.removeHandler(channel)
+  for (const [key, channel] of Object.entries(BOT_CHANNELS)) {
+    if (key !== 'changed' && key !== 'roomsChanged' && key !== 'reactionsChanged') ipc.removeHandler(channel)
+  }
 }

@@ -650,7 +650,11 @@ export function botDigestBlock(digests: ReadonlyArray<{ status: string; summary:
 
 export const BOT_REACTION_EMOJIS = ['👍', '❤️', '🎉', '😕', '👎', '❌'] as const
 
+export const DEFAULT_BOT_REACTION_EMOJIS = BOT_REACTION_EMOJIS
+
 export type BotReactionEmoji = (typeof BOT_REACTION_EMOJIS)[number]
+
+export type BotReactionActorKind = 'user' | 'bot'
 
 export const BOT_REACTION_SENTIMENTS: Record<BotReactionEmoji, { polarity: 'positive' | 'negative'; label: string }> = {
   '👍': { polarity: 'positive', label: 'positive: good' },
@@ -667,6 +671,9 @@ export interface BotMessageReaction {
   sessionId: string
   messageId: string
   emoji: string
+  reactorKind?: BotReactionActorKind
+  reactorId?: string
+  reactorName?: string
   messageExcerpt?: string | null
   createdAt: string
 }

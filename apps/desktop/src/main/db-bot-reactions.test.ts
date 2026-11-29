@@ -62,4 +62,40 @@ describe('db-bot-reactions', () => {
     expect(removed.reactions).toEqual([])
     expect(listSessionBotReactions('s1')).toEqual([])
   })
+
+  it('keeps at most one reaction per actor while allowing multiple actors per message', () => {
+    toggleBotMessageReaction({
+      botId: 'b1',
+      sessionId: 's1',
+      messageId: 'm1',
+      emoji: '👍',
+      reactorKind: 'user',
+      reactorId: 'user',
+      mode: 'set',
+    })
+    toggleBotMessageReaction({
+      botId: 'b1',
+      sessionId: 's1',
+      messageId: 'm1',
+      emoji: '❤️',
+      reactorKind: 'bot',
+      reactorId: 'b1',
+      reactorName: 'Main',
+      mode: 'set',
+    })
+    toggleBotMessageReaction({
+      botId: 'b1',
+      sessionId: 's1',
+      messageId: 'm1',
+      emoji: '🎉',
+      reactorKind: 'user',
+      reactorId: 'user',
+      mode: 'set',
+    })
+
+    const all = listSessionBotReactions('s1')
+    expect(all).toHaveLength(2)
+    expect(all.find((r) => r.reactorKind === 'user')?.emoji).toBe('🎉')
+    expect(all.find((r) => r.reactorKind === 'bot')?.emoji).toBe('❤️')
+  })
 })

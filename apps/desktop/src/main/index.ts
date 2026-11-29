@@ -127,6 +127,7 @@ import { BotReviewer } from './bots/bot-review'
 import { BotRoutineRunner } from './bots/bot-routines'
 import { BotToolsReloader } from './bots/bot-tools-reload'
 import { RoomFloor, setRoomFloor } from './bots/bot-rooms'
+import { setReactionsChangedListener } from './db-bot-reactions'
 import { copyBotMcpServers, setBotToolScopeResolver } from './bots/bot-tools-scope'
 import { setHostConfirmWaitsForever } from './session/host-confirm-registry'
 import { collaborationStore } from './session/collaboration-mailbox'
@@ -722,6 +723,7 @@ setRoomFloor(new RoomFloor({
   onChanged: (roomId) => safeSend(BOT_CHANNELS.roomsChanged, roomId),
   seats: botRoomSeats(localRoomSeats({ sessions: sessionManager, bots: getBotService()! }), superoneHome),
 }))
+setReactionsChangedListener((sessionId) => safeSend(BOT_CHANNELS.reactionsChanged, sessionId))
 setSandboxManager(createSandboxManager({
   superoneHome,
   cliVersion: () => app.getVersion(),

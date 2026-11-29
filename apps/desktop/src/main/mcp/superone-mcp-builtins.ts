@@ -394,6 +394,8 @@ export async function executeBuiltInSuperoneTool(
       return import('./bot-tools').then(({ botApplyHandler }) => botApplyHandler(args as unknown as import('./bot-tools').BotApplyArgs, deps))
     case 'room_send':
       return import('./bot-room-tools').then(({ roomSendHandler }) => roomSendHandler(args as { roomId?: string; message?: string }, deps))
+    case 'message_react':
+      return import('./bot-react-tools').then(({ messageReactHandler }) => messageReactHandler(args as { emoji?: string; messageId?: string; roomId?: string }, deps))
     case 'notify_user':
       return import('./bot-notify-tools').then(({ notifyUserHandler }) => notifyUserHandler(args as { message: string }, deps))
     case 'bot_delete':

@@ -587,6 +587,10 @@ export const zh: Messages = {
       workingWith: '{{activity}}…',
       addReaction: '添加表情反馈',
       reactionHint: '选择反馈',
+      moreEmojis: '更多表情',
+      searchEmojis: '搜索表情…',
+      noEmojis: '没有匹配的表情',
+      reactedYou: '你',
       reactionLabels: {
         good: '满意',
         great: '很喜欢',

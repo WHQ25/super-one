@@ -1,5 +1,5 @@
 import type { HostActionSuperoneToolDescriptor } from './host-action-superone-descriptors'
-import { BOT_APPLY_DESCRIPTION, BOT_DELETE_DESCRIPTION, BOT_LIST_DESCRIPTION, NOTIFY_USER_DESCRIPTION, ROOM_SEND_DESCRIPTION } from '../superone-tool-descriptions'
+import { BOT_APPLY_DESCRIPTION, BOT_DELETE_DESCRIPTION, BOT_LIST_DESCRIPTION, MESSAGE_REACT_DESCRIPTION, NOTIFY_USER_DESCRIPTION, ROOM_SEND_DESCRIPTION } from '../superone-tool-descriptions'
 import { BOT_HARNESS_IDS } from '../bot'
 
 export const BOT_LIST_INPUT_SCHEMA = {
@@ -76,10 +76,22 @@ export const ROOM_SEND_INPUT_SCHEMA = {
   additionalProperties: false,
 }
 
+export const MESSAGE_REACT_INPUT_SCHEMA = {
+  type: 'object',
+  properties: {
+    emoji: { type: 'string', minLength: 1, maxLength: 16, description: 'One emoji sticker to place on the message (e.g. 👍, ❤️, 🎉, 👀, 🔥).' },
+    messageId: { type: 'string', description: 'Target message id. Omit to react to the latest message from the user or another bot.' },
+    roomId: { type: 'string', description: 'Room id when reacting to a group chat message from outside that room. Omit in a room seat or DM.' },
+  },
+  required: ['emoji'],
+  additionalProperties: false,
+}
+
 /** Every bot's own sessions (home, run, room); not work sessions or reviews. */
 export const HOST_ACTION_BOT_NOTIFY_DESCRIPTORS: HostActionSuperoneToolDescriptor[] = [
   { name: 'notify_user', description: NOTIFY_USER_DESCRIPTION, inputSchema: NOTIFY_USER_INPUT_SCHEMA },
   { name: 'room_send', description: ROOM_SEND_DESCRIPTION, inputSchema: ROOM_SEND_INPUT_SCHEMA },
+  { name: 'message_react', description: MESSAGE_REACT_DESCRIPTION, inputSchema: MESSAGE_REACT_INPUT_SCHEMA },
 ]
 
 export const HOST_ACTION_BOT_DESCRIPTORS: HostActionSuperoneToolDescriptor[] = [

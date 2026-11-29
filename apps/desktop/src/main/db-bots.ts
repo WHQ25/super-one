@@ -99,13 +99,40 @@ export function ensureBotsSchema(db: Database.Database): void {
       session_id TEXT NOT NULL,
       message_id TEXT NOT NULL,
       emoji TEXT NOT NULL,
+      reactor_kind TEXT NOT NULL DEFAULT 'user',
+      reactor_id TEXT NOT NULL DEFAULT 'user',
+      reactor_name TEXT,
       message_excerpt TEXT,
       created_at TEXT NOT NULL,
-      UNIQUE(session_id, message_id, emoji)
+      UNIQUE(session_id, message_id, reactor_kind, reactor_id)
     );
     CREATE INDEX IF NOT EXISTS idx_bot_reactions_session ON bot_message_reactions(session_id, created_at);
     CREATE INDEX IF NOT EXISTS idx_bot_reactions_bot ON bot_message_reactions(bot_id, created_at);
   `)
+  const reactionCols = db.prepare('PRAGMA table_info(bot_message_reactions)').all() as Array<{ name: string }>
+  if (!reactionCols.some((c) => c.name === 'reactor_kind')) {
+    db.exec(`
+      ALTER TABLE bot_message_reactions RENAME TO bot_message_reactions_old;
+      CREATE TABLE bot_message_reactions (
+        id TEXT PRIMARY KEY,
+        bot_id TEXT NOT NULL REFERENCES bots(id) ON DELETE CASCADE,
+        session_id TEXT NOT NULL,
+        message_id TEXT NOT NULL,
+        emoji TEXT NOT NULL,
+        reactor_kind TEXT NOT NULL DEFAULT 'user',
+        reactor_id TEXT NOT NULL DEFAULT 'user',
+        reactor_name TEXT,
+        message_excerpt TEXT,
+        created_at TEXT NOT NULL,
+        UNIQUE(session_id, message_id, reactor_kind, reactor_id)
+      );
+      INSERT OR IGNORE INTO bot_message_reactions (id, bot_id, session_id, message_id, emoji, reactor_kind, reactor_id, message_excerpt, created_at)
+      SELECT id, bot_id, session_id, message_id, emoji, 'user', 'user', message_excerpt, created_at FROM bot_message_reactions_old;
+      DROP TABLE bot_message_reactions_old;
+      CREATE INDEX IF NOT EXISTS idx_bot_reactions_session ON bot_message_reactions(session_id, created_at);
+      CREATE INDEX IF NOT EXISTS idx_bot_reactions_bot ON bot_message_reactions(bot_id, created_at);
+    `)
+  }
 }
 
 export interface BotSandboxRow {

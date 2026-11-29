@@ -13,7 +13,8 @@ import { useActivityPanelOnScreen } from '@/hooks/useActivityPanelOnScreen'
 import { SideChatConfirmDialog } from '@/components/chat/SideChatConfirmDialog'
 import { RoomOverlay } from '@/components/rooms/RoomOverlay'
 import { IdentityMigrationDialog } from '@/components/IdentityMigrationDialog'
-import { openBrowserTab, beginMosaicRecording, replayMosaicOpenedPanels } from '@/components/activity/activity-panel-api'
+import { openBrowserTab, openBotHomeTab, getDockApi, beginMosaicRecording, replayMosaicOpenedPanels } from '@/components/activity/activity-panel-api'
+import { useActiveBot } from '@/components/bots/use-active-bot'
 import { useMosaicStore } from '@/components/mosaic/mosaic-store'
 import { MosaicDropZone } from '@/components/mosaic/MosaicDropZone'
 import { MosaicDropPreview } from '@/components/mosaic/MosaicDropPreview'
@@ -127,10 +128,17 @@ function AppContent(): React.JSX.Element {
   // Collapse/expand the activity panel while keeping browsers & mini-apps mounted
   // (showPanel just hides the host layers, same as mosaic mode). No-op in mosaic,
   // which force-hides the panel and owns the layout itself.
+  const activeBot = useActiveBot()
+  const isBotSession = Boolean(activeBot)
   const toggleActivityPanel = useCallback(() => {
     if (useMosaicStore.getState().mode === 'mosaic') return
-    setActivityPanelShown(!useActivityPanelStore.getState().showPanel)
-  }, [])
+    const next = !useActivityPanelStore.getState().showPanel
+    if (next && activeBot && !getDockApi()?.panels.length) {
+      openBotHomeTab(activeBot.id, activeBot.name)
+      return
+    }
+    setActivityPanelShown(next)
+  }, [activeBot])
 
   useEffect(() => {
     const unsub = window.app.onCodexSkillsChanged?.((event) => {
@@ -247,29 +255,24 @@ function AppContent(): React.JSX.Element {
         const { view, navigateTo } = useAppStore.getState()
         navigateTo(view === 'settings' ? 'main' : 'settings')
       } else if (e.key === 'j' && useMosaicStore.getState().mode === 'mosaic') {
-        // CodingLayout (which owns ⌘J in single mode) is unmounted while in
-        // mosaic, so handle it here — opening the terminal collapses to single.
+        if (isBotSession) return
         e.preventDefault()
         toggleTerminal()
       }
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
-  }, [toggleTerminal])
+  }, [toggleTerminal, isBotSession])
 
   // New browser tab (⌘T / Ctrl+T). The renderer keydown covers app focus; the
   // IPC path fires when a browser <webview> has focus (guest keys never bubble
   // to the host, so main forwards the shortcut — see browser-popup-redirect.ts).
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
+      if (isBotSession) return
       const mod = isMac ? e.metaKey : e.ctrlKey
       if (!mod || e.shiftKey || e.altKey || e.key.toLowerCase() !== 't') return
       if (useAppStore.getState().view !== 'main') return
-      // ⌘T opens a browser tab when focus is inside the activity panel (its dockview
-      // or a browser/mini-app host) — never from the chat panel. Guest browser webviews
-      // take the IPC path below (keys don't bubble to the host). The empty launcher has
-      // no tab to hold focus yet, so also honor ⌘T whenever it is showing (panel visible
-      // with no panels) — it advertises the shortcut regardless of where focus sits.
       const { showPanel, hasPanels } = useActivityPanelStore.getState()
       const inActivity = document.activeElement?.closest('[data-activity-inner],[data-browser-host],[data-miniapp-host]')
       if (!inActivity && !(showPanel && !hasPanels)) return
@@ -278,6 +281,7 @@ function AppContent(): React.JSX.Element {
     }
     window.addEventListener('keydown', handler)
     const offIpc = window.app.onBrowserNewTabShortcut(() => {
+      if (isBotSession) return
       const kernel = getAppClientKernel()
       if (!kernel.keybindings.dispatchShortcut('activity.newBrowserTab', createKeybindingContextFromEvent(null))) {
         openBrowserTab()
@@ -287,7 +291,7 @@ function AppContent(): React.JSX.Element {
       window.removeEventListener('keydown', handler)
       offIpc()
     }
-  }, [isMac])
+  }, [isMac, isBotSession])
 
   // ⌘B (Cmd/Ctrl+B) collapses/expands the activity panel; ⌘⌥B toggles the sidebar.
   // Uses e.code since Option remaps e.key to a symbol on macOS.
@@ -777,7 +781,7 @@ function AppContent(): React.JSX.Element {
             <MiniAppMediaIndicator />
             <CodexConversationViewToggle sessionId={sessionId} enabled={isCodexSession || hasVoiceTimeline} />
             {(() => {
-              const terminalButton = (
+              const terminalButton = isBotSession ? null : (
                 <TooltipProvider delayDuration={300}>
                   <Tooltip>
                     <TooltipTrigger asChild>
@@ -814,7 +818,7 @@ function AppContent(): React.JSX.Element {
                         <ActivityIcon className={cn('size-3.5', !showActivityPanel && hasActivityPanels && 'animate-pulse')} />
                       </button>
                     </TooltipTrigger>
-                    <TooltipContent side="top"><span>{t('tooltips.toggleActivityPanel')}</span> <CommandShortcut>{isMac ? '⌘B' : 'Ctrl+B'}</CommandShortcut></TooltipContent>
+                    <TooltipContent side="top"><span>{t(isBotSession ? 'tooltips.toggleBotPanel' : 'tooltips.toggleActivityPanel')}</span> <CommandShortcut>{isMac ? '⌘B' : 'Ctrl+B'}</CommandShortcut></TooltipContent>
                   </Tooltip>
                 </TooltipProvider>
               )

@@ -96,6 +96,8 @@ export type Messages = {
       browser: string
       terminal: string
       device: string
+      botHome: string
+      botSettings: string
     }
     tabs: {
       summary: string
@@ -503,6 +505,51 @@ export type Messages = {
       waiting: string
       paused: string
     }
+    actions: {
+      menuLabel: string
+      newRoom: string
+      importBot: string
+      askMain: string
+    }
+    sidebar: {
+      searchPlaceholder: string
+      clearSearch: string
+      searchContacts: string
+      searchMessages: string
+      searchEmpty: string
+      roomsSection: string
+      switchWorkspace: string
+      workspaceTitle: string
+    }
+    panel: {
+      notFound: string
+      sharedUserNote: string
+      settings: string
+      settingsTabTitle: string
+    }
+    empty: {
+      greeting: string
+      hint: string
+    }
+    home: {
+      intro: string
+      tasksTitle: string
+      tasksEmpty: string
+      sessionsTitle: string
+      sessionsEmpty: string
+      backToHome: string
+    }
+    slash: {
+      newDesc: string
+      homeDesc: string
+      settingsDesc: string
+      pauseDesc: string
+      resumeDesc: string
+      compactDesc: string
+      skillDesc: string
+      paused: string
+      resumed: string
+    }
   }
   rooms: {
     empty: string
@@ -515,6 +562,9 @@ export type Messages = {
     members: string
     close: string
     active: string
+    actions: string
+    edit: string
+    delete: string
   }
   sidebar: {
     rooms: string
@@ -975,6 +1025,7 @@ export type Messages = {
         name: string
         emoji: string
         description: string
+        harness: string
         model: string
         permissionMode: string
         computer: string
@@ -1079,6 +1130,12 @@ export type Messages = {
       editHint: string
       deleteTitle: string
       deleteHint: string
+      sharedProfileTitle: string
+      sharedProfileDescription: string
+      notificationsTitle: string
+      notificationsDescription: string
+      notificationsAction: string
+      perBotHint: string
     }
     layout: {
       tabs: {
@@ -2386,6 +2443,8 @@ export type Messages = {
       deepseekAsk: string
       acpPlan: string
       acpAsk: string
+      botPlan: string
+      botAsk: string
     }
     acpCommands: {
       clearDesc: string
@@ -4520,6 +4579,18 @@ export type Messages = {
       hintTypeTitle: string
       loadingSessions: string
       capabilityEnvironment: string
+      capabilityBot: string
+      capabilityMemory: string
+      capabilityProject: string
+      sectionBots: string
+      sectionMemory: string
+      sectionProjects: string
+      emptyBots: string
+      emptyMemory: string
+      emptyProjects: string
+      hintSelectBot: string
+      hintSelectMemory: string
+      hintSelectProject: string
       groupEnvironments: string
       noEnvironments: string
       noEnvironmentTargets: string
@@ -5589,6 +5660,7 @@ export type Messages = {
     moveChatLeft: string
     moveChatRight: string
     toggleActivityPanel: string
+    toggleBotPanel: string
     maximizeActivityPanel: string
     restoreActivityPanel: string
     muteTab: string
@@ -5929,6 +6001,8 @@ export const en: Messages = {
       browser: 'Browser',
       terminal: 'Terminal',
       device: 'Device',
+      botHome: 'Bot Home',
+      botSettings: 'Bot Settings',
     },
     tabs: {
       summary: 'Open Tabs',
@@ -6384,6 +6458,51 @@ export const en: Messages = {
       waiting: 'Waiting for You',
       paused: 'Paused',
     },
+    actions: {
+      menuLabel: 'Bot Actions',
+      newRoom: 'New Room',
+      importBot: 'Import Bot',
+      askMain: 'Create Bot with {{name}}',
+    },
+    sidebar: {
+      searchPlaceholder: 'Search bots & messages…',
+      clearSearch: 'Clear search',
+      searchContacts: 'Bots & Rooms',
+      searchMessages: 'Messages',
+      searchEmpty: 'No matching bots or messages.',
+      roomsSection: 'Rooms',
+      switchWorkspace: 'Switch Sessions / Bots',
+      workspaceTitle: "{{name}}'s workspace",
+    },
+    panel: {
+      notFound: 'This bot is no longer available.',
+      sharedUserNote: 'Shared user profile (USER.md) is managed in Settings → Bots.',
+      settings: 'Bot Settings',
+      settingsTabTitle: '{{name}} · Settings',
+    },
+    empty: {
+      greeting: 'Introducing itself…',
+      hint: 'Send a message to start chatting.',
+    },
+    home: {
+      intro: 'Intro',
+      tasksTitle: 'Tasks',
+      tasksEmpty: 'No active tasks.',
+      sessionsTitle: 'Work Sessions',
+      sessionsEmpty: 'No active work sessions.',
+      backToHome: 'Home Thread',
+    },
+    slash: {
+      newDesc: 'Start a fresh Home Thread',
+      homeDesc: 'Open Bot Home in the Bot Panel',
+      settingsDesc: 'Open Bot Settings in the Bot Panel',
+      pauseDesc: 'Pause this bot and its routines',
+      resumeDesc: 'Resume this bot and its routines',
+      compactDesc: 'Compact the current conversation context',
+      skillDesc: 'Bot skill',
+      paused: '{{name}} paused',
+      resumed: '{{name}} resumed',
+    },
   },
   rooms: {
     empty: 'No messages yet. Say something; every member answers once, or @mention who should.',
@@ -6396,6 +6515,9 @@ export const en: Messages = {
     members: 'Members',
     close: 'Close Room',
     active: 'A bot is replying',
+    actions: 'Room Actions',
+    edit: 'Edit Room',
+    delete: 'Delete Room',
   },
   sidebar: {
     rooms: 'Rooms',
@@ -6842,7 +6964,7 @@ export const en: Messages = {
   settings: {
     bots: {
       title: 'Bots',
-      subtitle: 'Persistent workers with a home folder, a memory and a soul of their own. Ask the main bot to create or change one.',
+      subtitle: 'Shared settings that apply to every bot.',
       askMain: 'Ask {{name}}',
       empty: 'No bots yet.',
       list: 'Bots',
@@ -6855,6 +6977,7 @@ export const en: Messages = {
         name: 'Name',
         emoji: 'Emoji',
         description: 'Description',
+        harness: 'Harness',
         model: 'Model',
         permissionMode: 'Permission Mode',
         computer: 'Computer',
@@ -6959,6 +7082,12 @@ export const en: Messages = {
       editHint: 'Name, emoji and description. The bot edits its own soul and notes.',
       deleteTitle: 'Delete {{name}}?',
       deleteHint: 'Its sessions are removed and its home folder moves to the trash under bots/.trash.',
+      sharedProfileTitle: 'About You (USER.md)',
+      sharedProfileDescription: 'Shared by every bot on every turn. Keep it to short directives and preferences.',
+      notificationsTitle: 'Notifications',
+      notificationsDescription: 'Configure how bots reach you through desktop alerts, phone pushes, webhooks, SMS or calls.',
+      notificationsAction: 'Notification Settings',
+      perBotHint: 'Individual bot tasks, routines, work sessions, settings, SOUL, memory, tools and sandboxes are managed in each bot\'s Bot Panel.',
     },
     layout: {
       tabs: {
@@ -8340,6 +8469,8 @@ export const en: Messages = {
       deepseekAsk: 'Ask DeepSeek anything, @ for files & mini-apps',
       acpPlan: "Let's make a plan with {{agent}}! What's in your mind?",
       acpAsk: 'Ask {{agent}} anything, @ for files & mini-apps, / for slash commands',
+      botPlan: 'Plan with {{name}}…',
+      botAsk: 'Message {{name}}…',
     },
     acpCommands: {
       clearDesc: 'Clear the conversation and start fresh',
@@ -10448,6 +10579,18 @@ export const en: Messages = {
       hintTypeTitle: 'type title to search',
       loadingSessions: 'Loading…',
       capabilityEnvironment: 'Environment',
+      capabilityBot: 'Bots',
+      capabilityMemory: 'Memory',
+      capabilityProject: 'Projects',
+      sectionBots: 'Bots',
+      sectionMemory: 'Memory Notes',
+      sectionProjects: 'Bound Repositories',
+      emptyBots: 'No other bots available.',
+      emptyMemory: 'No memory notes yet.',
+      emptyProjects: 'No matching projects.',
+      hintSelectBot: 'select bot',
+      hintSelectMemory: 'select note',
+      hintSelectProject: 'select project',
       groupEnvironments: 'Environments',
       noEnvironments: 'No matching environments',
       noEnvironmentTargets: 'No machines to mention',
@@ -11517,6 +11660,7 @@ export const en: Messages = {
     moveChatLeft: 'Move Chat to Left',
     moveChatRight: 'Move Chat to Right',
     toggleActivityPanel: 'Toggle Activity Panel',
+    toggleBotPanel: 'Toggle Bot Panel',
     maximizeActivityPanel: 'Maximize Activity Panel',
     restoreActivityPanel: 'Restore Activity Panel',
     muteTab: 'Mute Tab',

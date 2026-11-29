@@ -80,6 +80,19 @@ import {
 import { useMcpMentionSearch } from '@/components/mcp-apps/mention-search'
 import type { McpAppRoute } from '@/components/mcp-apps/desktop-executor'
 import { McpMentionRow, McpMentionStatus, mcpMentionFlatItems, type McpMentionFlatItem } from './McpMentionRows'
+import type { BotSummary } from '@superone/shared/bot'
+import {
+  BOT_MENTION_GROUP_ORDER,
+  botMentionGroupKey,
+  isBotMentionFlatItem,
+  matchBotMentionItems,
+  matchBotMentionPortals,
+  matchDirectBotMentions,
+  parseBotMentionQuery,
+  useBotMentionData,
+  type BotMentionFlatItem,
+} from '@/components/bots/bot-mentions'
+import { BotMentionEmpty, BotMentionFooter, BotMentionHeader, BotMentionRow } from '@/components/bots/BotMentionRows'
 
 export { SESSION_MENTION_NAV_PREFIX }
 
@@ -99,6 +112,7 @@ interface MentionPopupProps {
   showAgents?: boolean
   /** Session whose MCP servers are asked for `mentions/search` items; none without a session. */
   mcpRoute?: McpAppRoute | null
+  activeBot?: BotSummary | null
 }
 
 /** Built-in entry that opens session search (not a capability-prompt-tags id). */
@@ -184,6 +198,7 @@ type FlatItem =
     }
   | GitFlatItem
   | McpMentionFlatItem
+  | BotMentionFlatItem
 
 const DESKTOP_APP_MENTION_LIMIT = 12
 
@@ -237,7 +252,7 @@ function getSelectPath(item: FlatItem): string {
   return ''
 }
 
-export const MENTION_GROUP_ORDER = ['capability', 'agent-profile', 'session-project', 'session', 'environment', ...GIT_MENTION_GROUP_ORDER, 'desktop-app', 'agent', 'miniapp', 'file'] as const
+export const MENTION_GROUP_ORDER = ['capability', 'agent-profile', ...BOT_MENTION_GROUP_ORDER, 'session-project', 'session', 'environment', ...GIT_MENTION_GROUP_ORDER, 'desktop-app', 'agent', 'miniapp', 'file'] as const
 
 function directSearchGroupKeys(
   items: readonly FlatItem[],
@@ -265,6 +280,7 @@ function directSearchGroupKeys(
 }
 
 function mentionGroupKey(item: FlatItem): string {
+  if (isBotMentionFlatItem(item)) return botMentionGroupKey(item)
   if (isGitFlatItem(item)) return gitMentionGroupKey(item)
   if (item.kind === 'agent-profile') return 'agent-profile'
   if (item.kind === 'capability' || item.kind === 'session-portal' || item.kind === 'environment-portal') return 'capability'
@@ -327,7 +343,7 @@ function MentionAppIcon({ uri, desktop }: { uri?: string; desktop?: boolean }) {
 }
 
 export const MentionPopup = forwardRef<MentionPopupHandle, MentionPopupProps>(
-  function MentionPopup({ query, selectedIndex, onSelect, onSetSelectedIndex, onResultState, showAgents = true, mcpRoute = null }, ref) {
+  function MentionPopup({ query, selectedIndex, onSelect, onSetSelectedIndex, onResultState, showAgents = true, mcpRoute = null, activeBot = null }, ref) {
     const { t, i18n } = useTranslation()
     const { projectPath: activeProject, fileRoot } = useMentionContext()
     const recentFolders = useAppStore((s) => s.recentFolders)
@@ -366,16 +382,18 @@ export const MentionPopup = forwardRef<MentionPopupHandle, MentionPopupProps>(
     const isSessionMode = parsedSessionQuery !== null
     const parsedEnvironmentQuery = useMemo(() => parseEnvironmentMentionQuery(query), [query])
     const isEnvironmentMode = parsedEnvironmentQuery !== null
-    const git = useGitMention(query, fileRoot)
-    const isGitMode = git.isGitMode
-    // A portal grammar (`@session …`, `@env …`, `@git …`) owns the popup.
-    const isPortalMode = isSessionMode || isEnvironmentMode || isGitMode
-    const directSearch = !isPortalMode && shouldDirectSearch(query, git.portals)
+    const botData = useBotMentionData(activeBot)
+    const parsedBotQuery = useMemo(() => (activeBot ? parseBotMentionQuery(query) : null), [activeBot, query])
+    const isBotPortalMode = parsedBotQuery !== null
+    const git = useGitMention(activeBot ? '' : query, activeBot ? null : fileRoot)
+    const isGitMode = !activeBot && git.isGitMode
+    const isPortalMode = isSessionMode || isEnvironmentMode || isGitMode || isBotPortalMode
+    const directSearch = !isPortalMode && shouldDirectSearch(query, activeBot ? [] : git.portals)
 
     const [sessionRows, setSessionRows] = useState<PinnedSessionEntry[]>([])
     const [sessionLoading, setSessionLoading] = useState(false)
     const [sessionSettledFor, setSessionSettledFor] = useState<string | null>(null)
-    const directPending = directSearch && (sessionSettledFor !== query || !git.settled)
+    const directPending = directSearch && (sessionSettledFor !== query || (!activeBot && !git.settled))
 
     const isBrowseMode = !isPortalMode && (!query || query.endsWith('/'))
     // Server items sit beside capabilities: on `@` and plain queries, not inside a portal or a folder.
@@ -440,7 +458,7 @@ export const MentionPopup = forwardRef<MentionPopupHandle, MentionPopupProps>(
 
       // Portal modes (session / git) load via their own effects. Mark the file
       // search finished so the empty gate does not wait on a request we skipped.
-      if (isPortalMode) {
+      if (isPortalMode || activeBot) {
         setDirEntries([])
         setSearchResults([])
         finish(query, () => {})
@@ -535,7 +553,7 @@ export const MentionPopup = forwardRef<MentionPopupHandle, MentionPopupProps>(
           })
       }, MENTION_SEARCH_DEBOUNCE_MS)
       return () => { if (debounceRef.current) clearTimeout(debounceRef.current) }
-    }, [query, fileRoot, additionalDirs, agentEntries, isBrowseMode, scopeDir, isPortalMode])
+    }, [query, fileRoot, additionalDirs, agentEntries, isBrowseMode, scopeDir, isPortalMode, activeBot])
 
     useEffect(() => {
       if (selectedIndex >= 0) {
@@ -549,15 +567,15 @@ export const MentionPopup = forwardRef<MentionPopupHandle, MentionPopupProps>(
     const environmentLoading = !catalogReady
     const environmentSettled = catalogReady
 
-    // Reset selection when entering a portal or changing its phase.
-    // Typing an environment name stays on the same portal, so the highlight holds.
-    const portalId = isEnvironmentMode
-      ? 'environment'
-      : isSessionMode
-        ? `session:${parsedSessionQuery?.phase ?? ''}`
-        : isGitMode
-          ? `git:${git.parsed?.portal ?? ''}:${git.parsed?.phase ?? ''}`
-          : ''
+    const portalId = parsedBotQuery
+      ? `bot:${parsedBotQuery.portal}`
+      : isEnvironmentMode
+        ? 'environment'
+        : isSessionMode
+          ? `session:${parsedSessionQuery?.phase ?? ''}`
+          : isGitMode
+            ? `git:${git.parsed?.portal ?? ''}:${git.parsed?.phase ?? ''}`
+            : ''
     useEffect(() => {
       if (portalId) onSetSelectedIndex(0)
     }, [portalId, onSetSelectedIndex])
@@ -643,13 +661,11 @@ export const MentionPopup = forwardRef<MentionPopupHandle, MentionPopupProps>(
     )
 
     const matchedCapabilities = useMemo<FlatItem[]>(() => {
-      // Hide when browsing into a subdirectory (`@src/`), but keep on empty `@`.
       if (isPortalMode) return []
       if (isBrowseMode && query) return []
-      const matches: Array<Extract<FlatItem, { kind: 'capability' | 'session-portal' | 'environment-portal' | 'git-portal' }>> = []
+      const matches: Array<Extract<FlatItem, { kind: 'capability' | 'session-portal' | 'environment-portal' | 'git-portal' | 'bot-portal' }>> = []
       for (const cap of BUILTIN_CAPABILITIES) {
         const label = capabilityLabel(cap.id)
-        // Keyword (@id) outranks display name so `@se` hits session before "Computer Use".
         const scored = matchBuiltinMention(cap.id, [label, cap.displayName], query)
         if (!scored) continue
         matches.push({
@@ -663,7 +679,6 @@ export const MentionPopup = forwardRef<MentionPopupHandle, MentionPopupProps>(
           pending: !catalogReady,
         })
       }
-      // Built-in Session portal — always on; Tab/Enter opens session search page.
       {
         const label = sessionPortalLabel()
         const scored = matchBuiltinMention(
@@ -700,61 +715,62 @@ export const MentionPopup = forwardRef<MentionPopupHandle, MentionPopupProps>(
           })
         }
       }
-      // Built-in Git / GitHub portals — disabled (still listed) outside a
-      // repository, on an old node, or without a usable `gh`.
-      const ghDisabledReason =
-        git.availability === 'not-repo' || git.availability === 'unsupported'
-          ? git.availability
-          : git.availability === 'ready' && !git.githubAvailable ? ('gh-unavailable' as const) : undefined
-      const portals: Array<{ id: GitPortalEntryId; aliases: string[]; disabledReason?: 'not-repo' | 'unsupported' | 'gh-unavailable' }> = [
-        {
-          id: GIT_MENTION_KEYWORD,
-          aliases: ['Git'],
-          ...(git.availability === 'not-repo' || git.availability === 'unsupported'
-            ? { disabledReason: git.availability }
-            : {}),
-        },
-        {
-          id: GH_MENTION_KEYWORD,
-          aliases: ['GitHub'],
-          ...(ghDisabledReason ? { disabledReason: ghDisabledReason } : {}),
-        },
-        {
-          id: 'issue',
-          aliases: ['Issue', 'Issues'],
-          ...(ghDisabledReason ? { disabledReason: ghDisabledReason } : {}),
-        },
-        {
-          id: 'pr',
-          aliases: ['PR', 'Pull Request', 'Pull Requests'],
-          ...(ghDisabledReason ? { disabledReason: ghDisabledReason } : {}),
-        },
-      ]
-      for (const portal of portals) {
-        const label = t(gitPortalLabelKey(portal.id))
-        const scored = matchBuiltinMention(portal.id, [label, ...portal.aliases], query)
-        if (!scored) continue
-        matches.push({
-          kind: 'git-portal',
-          id: portal.id,
-          displayName: label,
-          matchIndices: scored.labelIndices,
-          keywordMatchIndices: scored.keywordIndices,
-          matchRank: scored.rank,
-          ...(portal.disabledReason ? { disabledReason: portal.disabledReason } : {}),
-        })
+      if (activeBot) {
+        matches.push(...matchBotMentionPortals(query, t))
+      } else {
+        const ghDisabledReason =
+          git.availability === 'not-repo' || git.availability === 'unsupported'
+            ? git.availability
+            : git.availability === 'ready' && !git.githubAvailable ? ('gh-unavailable' as const) : undefined
+        const portals: Array<{ id: GitPortalEntryId; aliases: string[]; disabledReason?: 'not-repo' | 'unsupported' | 'gh-unavailable' }> = [
+          {
+            id: GIT_MENTION_KEYWORD,
+            aliases: ['Git'],
+            ...(git.availability === 'not-repo' || git.availability === 'unsupported'
+              ? { disabledReason: git.availability }
+              : {}),
+          },
+          {
+            id: GH_MENTION_KEYWORD,
+            aliases: ['GitHub'],
+            ...(ghDisabledReason ? { disabledReason: ghDisabledReason } : {}),
+          },
+          {
+            id: 'issue',
+            aliases: ['Issue', 'Issues'],
+            ...(ghDisabledReason ? { disabledReason: ghDisabledReason } : {}),
+          },
+          {
+            id: 'pr',
+            aliases: ['PR', 'Pull Request', 'Pull Requests'],
+            ...(ghDisabledReason ? { disabledReason: ghDisabledReason } : {}),
+          },
+        ]
+        for (const portal of portals) {
+          const label = t(gitPortalLabelKey(portal.id))
+          const scored = matchBuiltinMention(portal.id, [label, ...portal.aliases], query)
+          if (!scored) continue
+          matches.push({
+            kind: 'git-portal',
+            id: portal.id,
+            displayName: label,
+            matchIndices: scored.labelIndices,
+            keywordMatchIndices: scored.keywordIndices,
+            matchRank: scored.rank,
+            ...(portal.disabledReason ? { disabledReason: portal.disabledReason } : {}),
+          })
+        }
       }
-      // Only re-rank when the user is filtering — empty `@` keeps catalog order.
       if (query.trim()) {
         matches.sort((a, b) =>
           compareBuiltinMentionMatches(
-            { rank: a.matchRank, keyword: a.id },
-            { rank: b.matchRank, keyword: b.id },
+            { rank: a.matchRank, keyword: a.kind === 'bot-portal' ? a.portal : a.id },
+            { rank: b.matchRank, keyword: b.kind === 'bot-portal' ? b.portal : b.id },
           ),
         )
       }
       return matches
-    }, [capabilityLabel, sessionPortalLabel, query, isBrowseMode, isPortalMode, capabilityEnabled, catalogReady, git.availability, git.githubAvailable, t])
+    }, [activeBot, capabilityLabel, sessionPortalLabel, query, isBrowseMode, isPortalMode, capabilityEnabled, catalogReady, git.availability, git.githubAvailable, t])
 
     const sessionFlatItems = useCallback((rows: PinnedSessionEntry[], titleQ: string, showProject: boolean): FlatItem[] => {
       return rows.map((row) => {
@@ -859,9 +875,19 @@ export const MentionPopup = forwardRef<MentionPopupHandle, MentionPopupProps>(
     }, [git.parsed, git.refs, gitPortalUnavailable, gitRefItems])
 
     const plainGitItems = useMemo<FlatItem[]>(() => {
-      if (!directSearch) return []
+      if (activeBot || !directSearch) return []
       return gitRefItems(git.refs, query.trim())
-    }, [directSearch, git.refs, query, gitRefItems])
+    }, [activeBot, directSearch, git.refs, query, gitRefItems])
+
+    const matchedBotPortalItems = useMemo<FlatItem[]>(() => {
+      if (!parsedBotQuery) return []
+      return matchBotMentionItems(parsedBotQuery.portal, parsedBotQuery.query, botData)
+    }, [parsedBotQuery, botData])
+
+    const directBotItems = useMemo<FlatItem[]>(() => {
+      if (!activeBot || isPortalMode) return []
+      return matchDirectBotMentions(query, botData)
+    }, [activeBot, isPortalMode, query, botData])
 
     const matchedDesktopApps = useMemo<FlatItem[]>(() => {
       // Computer Use lists every installed app. A connected browser extension
@@ -896,16 +922,15 @@ export const MentionPopup = forwardRef<MentionPopupHandle, MentionPopupProps>(
     }, [connectedBrowsers, desktopScope, installedDesktopApps, query, isBrowseMode, isPortalMode])
 
     const flatItems: FlatItem[] = useMemo(() => {
+      if (isBotPortalMode) return matchedBotPortalItems
       if (isEnvironmentMode) return matchedEnvironments
       if (isGitMode) return matchedGitItems
       if (isSessionMode) return [...matchedSessionProjects, ...matchedSessions]
-      // A real directory listing (or bare `@`) stays a listing. Sessions and
-      // git refs for a plain query sit with it. A missing folder has no
-      // entries, and its fallback files render on the search path below.
       if (isBrowseMode && (dirEntries.length > 0 || !query)) {
         const items: FlatItem[] = [
           ...matchedAgentTargets,
           ...matchedCapabilities,
+          ...directBotItems,
           ...plainEnvironments,
           ...(directSearch ? plainSessions : []),
           ...(directSearch ? plainGitItems : []),
@@ -922,13 +947,12 @@ export const MentionPopup = forwardRef<MentionPopupHandle, MentionPopupProps>(
         return items
       }
 
-      // Fell back from a missing directory or an empty scoped search: the
-      // hits are project-wide, so the typed directory is not a display prefix.
       const displayScope = fileFallback ? undefined : scopeDir
       const prefixLen = displayScope?.length ?? 0
       const items: FlatItem[] = [
         ...matchedAgentTargets,
         ...matchedCapabilities,
+        ...directBotItems,
         ...plainEnvironments,
         ...plainSessions,
         ...plainGitItems,
@@ -946,7 +970,7 @@ export const MentionPopup = forwardRef<MentionPopupHandle, MentionPopupProps>(
         }
       }
       return items
-    }, [isEnvironmentMode, matchedEnvironments, plainEnvironments, isGitMode, matchedGitItems, isSessionMode, matchedSessionProjects, matchedSessions, plainSessions, plainGitItems, isBrowseMode, browseDir, query, searchResults, dirEntries, agentEntries, scopeDir, fileFallback, directSearch, matchedCapabilities, matchedDesktopApps, matchedMiniApps, matchedAgentTargets, mcpItems])
+    }, [isBotPortalMode, matchedBotPortalItems, directBotItems, isEnvironmentMode, matchedEnvironments, plainEnvironments, isGitMode, matchedGitItems, isSessionMode, matchedSessionProjects, matchedSessions, plainSessions, plainGitItems, isBrowseMode, browseDir, query, searchResults, dirEntries, agentEntries, scopeDir, fileFallback, directSearch, matchedCapabilities, matchedDesktopApps, matchedMiniApps, matchedAgentTargets, mcpItems])
 
     // Server sections are dynamic; they go right before files, which can run long.
     const mcpGroupKeys = useMemo(() => mcp.sources.map(mcpMentionGroupKey), [mcp.sources])
@@ -980,20 +1004,32 @@ export const MentionPopup = forwardRef<MentionPopupHandle, MentionPopupProps>(
       if (directPending) return
       // A plain `@name` can match a machine that has not loaded yet. Reporting
       // empty now would lock the popup shut before the catalog arrives.
-      if (!isPortalMode && !(isBrowseMode && query) && query.trim() && !environmentSettled) return
-      // Async installed-app catalog must finish before we can say "no matches".
-      // Otherwise file-search empties first, ChatInput locks the @ prefix, and
-      // desktop apps that arrive a moment later never surface.
+      if (!isPortalMode && !(isBrowseMode && query) && query.trim() && (!environmentSettled || (activeBot && !botData.settled))) return
       if (!desktopAppsReady) return
-      // Same for server items, which can take seconds while a harness starts.
       if (mcp.loading) return
       onResultState?.(query, orderedItems.length === 0 && !mcpShowsStatus)
-    }, [searchCompleted, completedQuery, orderedItems.length, query, onResultState, desktopAppsReady, isPortalMode, isBrowseMode, environmentSettled, directPending, mcp.loading, mcpShowsStatus])
+    }, [searchCompleted, completedQuery, orderedItems.length, query, onResultState, desktopAppsReady, isPortalMode, isBrowseMode, environmentSettled, activeBot, botData.settled, directPending, mcp.loading, mcpShowsStatus])
 
     const handleItemClick = useCallback(
       (item: FlatItem, action: 'navigate' | 'select') => {
         if (item.kind === 'capability' && (item.disabled || item.pending)) return
         // Built-in Session → switch popup to session search page (both Tab and Enter).
+        if (item.kind === 'bot-portal') {
+          onSelect(`${item.portal} `, 'navigate')
+          return
+        }
+        if (item.kind === 'bot-ref') {
+          onSelect(item.slug, 'select', 'agent', item.name)
+          return
+        }
+        if (item.kind === 'bot-memory') {
+          onSelect(`memory/${item.path}`, 'select', 'file', item.path)
+          return
+        }
+        if (item.kind === 'bot-project') {
+          onSelect(`${item.path}/`, 'select', 'directory', item.name)
+          return
+        }
         if (item.kind === 'session-portal') {
           onSelect(SESSION_MENTION_NAV_PREFIX, 'navigate')
           return
@@ -1066,8 +1102,7 @@ export const MentionPopup = forwardRef<MentionPopupHandle, MentionPopupProps>(
         confirmTab: () => {
           const item = getSelectedItem()
           if (!item) return
-          // Portal / scope rows: Tab navigates (autocomplete).
-          if (item.kind === 'session-portal' || item.kind === 'session-project' || item.kind === 'environment-portal' || item.kind === 'git-portal' || item.kind === 'git-kind') {
+          if (item.kind === 'bot-portal' || item.kind === 'session-portal' || item.kind === 'session-project' || item.kind === 'environment-portal' || item.kind === 'git-portal' || item.kind === 'git-kind') {
             handleItemClick(item, 'navigate')
             return
           }
@@ -1076,8 +1111,7 @@ export const MentionPopup = forwardRef<MentionPopupHandle, MentionPopupProps>(
         confirmEnter: () => {
           const item = getSelectedItem()
           if (!item) return
-          // Portal / scope rows: Enter also completes scope (not insert).
-          if (item.kind === 'session-portal' || item.kind === 'session-project' || item.kind === 'environment-portal' || item.kind === 'git-portal' || item.kind === 'git-kind') {
+          if (item.kind === 'bot-portal' || item.kind === 'session-portal' || item.kind === 'session-project' || item.kind === 'environment-portal' || item.kind === 'git-portal' || item.kind === 'git-kind') {
             handleItemClick(item, 'navigate')
             return
           }
@@ -1095,6 +1129,9 @@ export const MentionPopup = forwardRef<MentionPopupHandle, MentionPopupProps>(
     const groupLabel = (key: string): string => {
       const gitKey = gitMentionGroupLabelKey(key)
       if (gitKey) return t(gitKey)
+      if (key === 'bot-ref') return t('chat.mentionPopup.sectionBots')
+      if (key === 'bot-memory') return t('chat.mentionPopup.sectionMemory')
+      if (key === 'bot-project') return t('chat.mentionPopup.sectionProjects')
       if (key === 'agent-profile') return t('chat.mentionPopup.groupCollaborators')
       if (key === 'capability') return t('chat.mentionPopup.groupCapabilities')
       if (key === 'session-project') return t('chat.mentionPopup.groupSessionProjects')
@@ -1119,6 +1156,25 @@ export const MentionPopup = forwardRef<MentionPopupHandle, MentionPopupProps>(
 
     const renderItem = (item: FlatItem, i: number) => {
       const rowClass = mentionRowClass(i === selectedIndex)
+      if (isBotMentionFlatItem(item)) {
+        const key = item.kind === 'bot-portal'
+          ? `c-bot-${item.portal}`
+          : item.kind === 'bot-ref'
+            ? `bot-${item.id}`
+            : item.kind === 'bot-memory'
+              ? `bmem-${item.path}`
+              : `bproj-${item.path}`
+        return (
+          <BotMentionRow
+            key={key}
+            item={item}
+            selected={i === selectedIndex}
+            setItemRef={setItemRef(i)}
+            onHover={() => onSetSelectedIndex(i)}
+            onSelect={() => handleItemClick(item, item.kind === 'bot-portal' ? 'navigate' : 'select')}
+          />
+        )
+      }
       if (item.kind === 'git-portal') {
         return (
           <GitPortalRow
@@ -1499,8 +1555,7 @@ export const MentionPopup = forwardRef<MentionPopupHandle, MentionPopupProps>(
       )
     }
 
-    // Session mode always stays open (empty state). Other modes hide when truly empty.
-    if (!isPortalMode && !directPending && searchCompleted && completedQuery === query && orderedItems.length === 0 && !mcpShowsStatus) {
+    if (!isPortalMode && !directPending && !(activeBot && !botData.settled) && searchCompleted && completedQuery === query && orderedItems.length === 0 && !mcpShowsStatus) {
       return null
     }
     // Status-only server sections take their place in the order, before files.
@@ -1524,7 +1579,9 @@ export const MentionPopup = forwardRef<MentionPopupHandle, MentionPopupProps>(
           // The container the stacked rows (`mention-row-layout`) measure.
           className="@container overflow-y-auto p-1 flex-1 min-h-0"
         >
-          {git.parsed ? (
+          {parsedBotQuery ? (
+            <BotMentionHeader parsed={parsedBotQuery} onNavigate={(prefix) => onSelect(prefix, 'navigate')} />
+          ) : git.parsed ? (
             <GitMentionHeader parsed={git.parsed} onNavigate={(prefix) => onSelect(prefix, 'navigate')} />
           ) : isEnvironmentMode ? (
             <div className="flex min-w-0 items-center gap-1.5 border-b border-border/50 px-2 py-1.5 text-xs">
@@ -1584,7 +1641,7 @@ export const MentionPopup = forwardRef<MentionPopupHandle, MentionPopupProps>(
                 ) : null}
               </div>
             </div>
-          ) : (breadcrumbs.length > 0 || (isBrowseMode && projectName)) ? (
+          ) : !activeBot && (breadcrumbs.length > 0 || (isBrowseMode && projectName)) ? (
             <div className="flex items-center gap-0.5 px-2 py-1 text-xs text-muted-foreground">
               <button
                 onMouseDown={(e) => e.preventDefault()}
@@ -1608,7 +1665,9 @@ export const MentionPopup = forwardRef<MentionPopupHandle, MentionPopupProps>(
             </div>
           ) : null}
 
-          {git.parsed && orderedItems.length === 0 ? (
+          {parsedBotQuery && orderedItems.length === 0 ? (
+            <BotMentionEmpty portal={parsedBotQuery.portal} />
+          ) : git.parsed && orderedItems.length === 0 ? (
             <GitMentionEmpty
               parsed={git.parsed}
               itemCount={orderedItems.length}
@@ -1663,7 +1722,9 @@ export const MentionPopup = forwardRef<MentionPopupHandle, MentionPopupProps>(
         </div>
 
         <div className="border-t border-border px-2 py-1 text-xs text-muted-foreground shrink-0">
-          {git.parsed ? (
+          {parsedBotQuery ? (
+            <BotMentionFooter parsed={parsedBotQuery} />
+          ) : git.parsed ? (
             <GitMentionFooter parsed={git.parsed} />
           ) : isEnvironmentMode && !parsedEnvironmentQuery?.nameQuery ? (
             <>

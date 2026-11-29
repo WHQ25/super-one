@@ -31,6 +31,7 @@ export const BOT_CHANNELS = {
   importCancel: 'bots:import-cancel',
   startSandbox: 'bots:start-sandbox',
   stopSandbox: 'bots:stop-sandbox',
+  searchMessages: 'bots:search-messages',
   /** main → renderer: a room's log or state changed (payload: roomId). */
   roomsChanged: 'bots:rooms-changed',
   setRoutineEnabled: 'bots:set-routine-enabled',
@@ -148,6 +149,20 @@ export interface BotManagementAPI {
   /** Start a sandbox bot's sandbox (building its image the first time) and pair with its node. */
   startSandbox(botId: string): Promise<void>
   stopSandbox(botId: string): Promise<void>
+  searchMessages?(query: string, limit?: number): Promise<BotMessageSearchHit[]>
+}
+
+export interface BotMessageSearchHit {
+  kind: 'bot' | 'room'
+  botId?: string
+  botName?: string
+  sessionId?: string
+  projectPath?: string
+  roomId?: string
+  roomName?: string
+  role?: 'user' | 'assistant'
+  snippet: string
+  createdAt: string
 }
 
 export interface BotImportPreview {

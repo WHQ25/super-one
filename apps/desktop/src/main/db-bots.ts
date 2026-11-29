@@ -1,6 +1,6 @@
 import type Database from 'better-sqlite3'
 import { randomUUID } from 'node:crypto'
-import { BOT_ROLES, readBotSpec, type BotRole, type BotRuntime, type BotSpec } from '@superone/shared/bot'
+import { BOT_ROLES, extractReplyPreviewText, readBotSpec, type BotRole, type BotRuntime, type BotSpec } from '@superone/shared/bot'
 import { getDb } from './database'
 
 /**
@@ -398,7 +398,6 @@ export function decrementBotUnread(sessionId: string): boolean {
   return result.changes > 0
 }
 
-/** Unread counts of every bot's current Home Thread. */
 export function homeThreadUnread(): Map<string, { sessionId: string; unread: number }> {
   const rows = getDb().prepare(`
     SELECT s.bot_id, s.id, s.bot_unread FROM sessions s
@@ -409,6 +408,33 @@ export function homeThreadUnread(): Map<string, { sessionId: string; unread: num
       )
   `).all() as Array<{ bot_id: string; id: string; bot_unread: number | null }>
   return new Map(rows.map((row) => [row.bot_id, { sessionId: row.id, unread: Number(row.bot_unread ?? 0) }]))
+}
+
+export function homeThreadLatestReplyPreviews(sessionIds: readonly string[]): Map<string, string> {
+  const unique = [...new Set(sessionIds.filter(Boolean))]
+  const previews = new Map<string, string>()
+  if (!unique.length) return previews
+  const db = getDb()
+  try {
+    const placeholders = unique.map(() => '?').join(',')
+    const rows = db.prepare(`
+      SELECT session_id, content_json FROM chat_messages
+      WHERE session_id IN (${placeholders})
+        AND role = 'assistant'
+        AND COALESCE(provider_id, '') <> 'system'
+      ORDER BY sort_order DESC, rowid DESC
+    `).all(...unique) as Array<{ session_id: string; content_json: string }>
+    for (const row of rows) {
+      if (previews.has(row.session_id)) continue
+      try {
+        const preview = extractReplyPreviewText(JSON.parse(row.content_json))
+        if (preview) previews.set(row.session_id, preview)
+      } catch {
+      }
+    }
+  } catch {
+  }
+  return previews
 }
 
 /** One more message the user has not seen in this Home Thread; false when the session is not one. */

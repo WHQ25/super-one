@@ -9,6 +9,7 @@ import { botNodeId, listNodeBotRoutines, setNodeBotRoutineEnabled } from './bot-
 import type { Automation } from '@superone/shared/agent-types'
 import { createRoomRow, listRoomMessages, markRoomRead, updateRoomRow } from '../db-bot-rooms'
 import { getBotRow } from '../db-bots'
+import { searchBotMessages } from './bot-message-search'
 import { ROOM_MEMBERS_MAX, ROOM_NAME_MAX } from '@superone/shared/bot-rooms'
 import { botFilePath, botFilesView, copyBotNoteToMachine, readBotFile, writeBotFile } from './bot-files'
 import { getSandboxManager, type SandboxManager } from '../environment/managed-sandbox/sandbox-manager'
@@ -56,6 +57,11 @@ export function registerBotIpc(ipc: Pick<IpcMain, 'handle'>): void {
     await sandboxes().ensureRunning(sandboxBot(botId))
   })
   ipc.handle(BOT_CHANNELS.stopSandbox, (_event, botId: string) => sandboxes().stop(sandboxBot(botId)))
+  ipc.handle(BOT_CHANNELS.searchMessages, (_event, query: string, limit?: number) => {
+    const bots = getBotService()
+    if (!bots?.isEnabled() || typeof query !== 'string') return []
+    return searchBotMessages(query, typeof limit === 'number' ? limit : undefined)
+  })
   ipc.handle(BOT_CHANNELS.setPaused, (_event, botId: string, paused: boolean) => service().setPaused(botId, paused === true))
   ipc.handle(BOT_CHANNELS.setReviewEnabled, (_event, botId: string, enabled: boolean) => service().setReviewEnabled(botId, enabled === true))
   ipc.handle(BOT_CHANNELS.routines, async (_event, botId: string) => {

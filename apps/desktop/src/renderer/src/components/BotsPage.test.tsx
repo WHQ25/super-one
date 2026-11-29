@@ -1,0 +1,143 @@
+/** @vitest-environment jsdom */
+
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { BotsPage } from './BotsPage'
+import { BotEmptyState } from './bots/BotEmptyState'
+import { BotHomePanel } from './bots/BotHomePanel'
+import { BotProfilePanel } from './bots/BotProfilePanel'
+import { botApiFixture } from './bots/bot-api-fixture'
+import { BotRow } from './sidebar/BotRow'
+import { botFixture, MAIN_BOT_FIXTURE } from './sidebar/bot-fixtures'
+
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: (key: string) => key }),
+}))
+
+vi.mock('sonner', () => ({
+  toast: { success: vi.fn(), error: vi.fn() },
+}))
+
+afterEach(() => {
+  cleanup()
+})
+
+describe('BotsPage', () => {
+  it('shows only shared settings and saves USER.md', async () => {
+    const api = botApiFixture([MAIN_BOT_FIXTURE, botFixture()], { user: 'Initial profile' })
+    const onOpenNotifications = vi.fn()
+    render(<BotsPage api={api} onOpenNotifications={onOpenNotifications} />)
+
+    const editor = await screen.findByRole('textbox')
+    expect((editor as HTMLTextAreaElement).value).toBe('Initial profile')
+    expect(screen.queryByText('settings.bots.askMain')).toBeNull()
+    expect(screen.queryByText('settings.bots.openHome')).toBeNull()
+    expect(screen.queryByText('settings.bots.rooms.create')).toBeNull()
+    expect(screen.queryByText('CI Watcher')).toBeNull()
+
+    fireEvent.change(editor, { target: { value: 'Updated profile' } })
+    fireEvent.click(screen.getByRole('button', { name: 'common.save' }))
+
+    await waitFor(async () => {
+      expect(await api.readFile(MAIN_BOT_FIXTURE.id, { kind: 'user' })).toBe('Updated profile')
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'settings.bots.notificationsAction' }))
+    expect(onOpenNotifications).toHaveBeenCalledOnce()
+  })
+})
+
+describe('BotProfilePanel', () => {
+  it('manages one bot settings without routines or shared USER.md', async () => {
+    const api = botApiFixture([MAIN_BOT_FIXTURE, botFixture()], { soul: '# Soul' })
+    const onClose = vi.fn()
+    render(<BotProfilePanel botId="bot-ci" api={api} onClose={onClose} />)
+
+    await screen.findByText('CI Watcher')
+    expect(screen.queryByText('settings.bots.routines.title')).toBeNull()
+
+    const reviewSwitch = screen.getByRole('switch', { name: 'settings.bots.reviewLabel' })
+    expect(reviewSwitch.getAttribute('aria-checked')).toBe('true')
+    fireEvent.click(reviewSwitch)
+    await waitFor(() => {
+      expect(screen.getByRole('switch', { name: 'settings.bots.reviewLabel' }).getAttribute('aria-checked')).toBe('false')
+    })
+
+    const filesToggle = screen.getByRole('button', { name: /settings\.bots\.filesTitle/ })
+    expect(filesToggle.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(filesToggle)
+    expect(await screen.findByText('settings.bots.files.soul')).toBeTruthy()
+    expect(screen.queryByText('settings.bots.files.user')).toBeNull()
+  })
+})
+
+describe('BotHomePanel', () => {
+  it('renders header with settings button, todos, work sessions and routines', async () => {
+    const bot = botFixture({
+      homeSessionId: 'home-bot-ci',
+      workSessions: [{ sessionId: 'work-1', title: 'Fix flaky CI' }],
+    })
+    const api = botApiFixture([MAIN_BOT_FIXTURE, bot], {
+      routines: [
+        { id: 'r1', name: 'Daily Check', scheduleSummary: '09:00', runTarget: 'isolated', enabled: true },
+      ],
+    })
+    const onOpenSettings = vi.fn()
+    const onOpenSession = vi.fn()
+
+    render(
+      <BotHomePanel
+        botId="bot-ci"
+        api={api}
+        todoItems={[{ id: '1', text: 'Inspect logs', status: 'in_progress' }]}
+        onOpenSettings={onOpenSettings}
+        onOpenSession={onOpenSession}
+      />,
+    )
+
+    await screen.findByText('CI Watcher')
+    expect(screen.queryByText('settings.bots.mainBadge')).toBeNull()
+    expect(screen.getByText('bots.home.intro')).toBeTruthy()
+    const introButton = screen.getByRole('button', { name: bot.description })
+    expect(introButton.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(introButton)
+    expect(introButton.getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getByText('Inspect logs')).toBeTruthy()
+    expect(screen.getByText('Fix flaky CI')).toBeTruthy()
+    expect(await screen.findByText('Daily Check')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'bots.panel.settings' }))
+    expect(onOpenSettings).toHaveBeenCalledWith(expect.objectContaining({ id: 'bot-ci' }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Fix flaky CI' }))
+    expect(onOpenSession).toHaveBeenCalledWith(bot.homePath, 'work-1')
+
+    const tasksToggle = screen.getByRole('button', { name: /bots\.home\.tasks/ })
+    expect(tasksToggle.getAttribute('aria-expanded')).toBe('true')
+    fireEvent.click(tasksToggle)
+    expect(tasksToggle.getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByText('Inspect logs')).toBeNull()
+  })
+})
+
+describe('BotEmptyState and BotRow', () => {
+  it('renders BotEmptyState with bot details', () => {
+    render(<BotEmptyState bot={botFixture({ state: 'working' })} />)
+    expect(screen.getByText('CI Watcher')).toBeTruthy()
+    expect(screen.getByText('bots.empty.greeting')).toBeTruthy()
+  })
+
+  it('shows latest reply preview and unread badge in two-line BotRow', () => {
+    const onOpen = vi.fn()
+    render(
+      <BotRow
+        bot={botFixture({ unread: 3, lastReplyPreview: 'Hello, I am ready to watch CI.' })}
+        isActive={false}
+        onOpen={onOpen}
+      />,
+    )
+    expect(screen.getByText('CI Watcher')).toBeTruthy()
+    expect(screen.getByText('Hello, I am ready to watch CI.')).toBeTruthy()
+    expect(screen.getByText('3')).toBeTruthy()
+  })
+})

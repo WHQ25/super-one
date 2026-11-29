@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ComponentType } from 'react'
-import { Globe, Puzzle, Smartphone, Terminal as TerminalIcon } from 'lucide-react'
+import { Bot, Globe, Puzzle, Settings, Smartphone, Terminal as TerminalIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useClientKernelOptional } from '@superone/client-kernel/react'
 import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
@@ -7,7 +7,8 @@ import { getAppClientKernel } from '@/lib/client-kernel'
 import { useAppStore } from '@/stores/app'
 import { useChatStore } from '@/stores/chat'
 import { resolveProvider } from '@/stores/chat-store/helpers/provider-routing'
-import { focusActivePanelContent, openBrowserTab, openDeviceTab, openTerminalTab } from './activity-panel-api'
+import { useActiveBot } from '@/components/bots/use-active-bot'
+import { focusActivePanelContent, openBotHomeTab, openBotSettingsTab, openBrowserTab, openDeviceTab, openTerminalTab } from './activity-panel-api'
 
 export interface ActivityLaunchType {
   id: string
@@ -23,6 +24,7 @@ const isMac = window.app.platform === 'darwin'
 export function useActivityLaunchTypes(): ActivityLaunchType[] {
   const { t } = useTranslation()
   const currentFolder = useAppStore((s) => s.currentFolder)
+  const activeBot = useActiveBot()
   const activeSessionId = useChatStore((s) => {
     const project = s.activeProject ? s.projectSessions[s.activeProject] : undefined
     return project?._activeSessionId ?? null
@@ -109,6 +111,23 @@ export function useActivityLaunchTypes(): ActivityLaunchType[] {
     void menuVersion
     return kernel.menus.getMenuItems('activity.launcher', launcherMenuCtx)
   }, [kernel, launcherMenuCtx, menuVersion])
+
+  if (activeBot) {
+    return [
+      {
+        id: 'bot-home',
+        icon: Bot,
+        label: t('activity.launcher.botHome'),
+        onOpen: () => { openBotHomeTab(activeBot.id, activeBot.name); focusActivePanelContent() },
+      },
+      {
+        id: 'bot-settings',
+        icon: Settings,
+        label: t('activity.launcher.botSettings'),
+        onOpen: () => { openBotSettingsTab(activeBot.id, activeBot.name); focusActivePanelContent() },
+      },
+    ]
+  }
 
   const orderedEntries: Array<{ order: number; item: ActivityLaunchType }> = [
     {

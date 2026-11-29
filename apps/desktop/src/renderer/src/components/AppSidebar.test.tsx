@@ -473,8 +473,20 @@ describe('AppSidebar interactions', () => {
     expect(screen.getByText('Pinned Session')).toBeInTheDocument()
   })
 
-  it('shows the Bots group only while bots are on, and opens a bot\'s Home Thread', async () => {
+  it('switches Sessions and Bots in the primary dropdown tab, allows switching to Files from Bots, and toggles with Cmd+1', async () => {
     mockBots.list.mockResolvedValue([MAIN_BOT_FIXTURE, botFixture({ unread: 3 })])
+    mockBots.searchMessages.mockResolvedValue([
+      {
+        kind: 'bot',
+        botId: 'bot-ci',
+        botName: 'CI Watcher',
+        sessionId: 'home-bot-ci',
+        projectPath: '/bots/bot-ci',
+        role: 'assistant',
+        snippet: 'Fixed the flaky deploy test',
+        createdAt: '2026-11-29T10:00:00.000Z',
+      },
+    ])
     const { AppSidebar } = await import('./AppSidebar')
     const view = render(<AppSidebar />)
     await screen.findByText('Old Session')
@@ -484,11 +496,46 @@ describe('AppSidebar interactions', () => {
 
     appState.experimentalBotsEnabled = true
     render(<AppSidebar />)
-    fireEvent.click(await screen.findByRole('button', { name: /CI Watcher/ }))
-    expect(screen.getByText('SuperBot')).toBeInTheDocument()
-    expect(screen.getByLabelText('3 unread')).toHaveTextContent('3')
+    await waitFor(() => expect(mockBots.list).toHaveBeenCalled())
+    expect(screen.queryByText('CI Watcher')).not.toBeInTheDocument()
+    expect(screen.getByText('Old Session')).toBeInTheDocument()
+
+    const primaryTab = screen.getByRole('tab', { name: /Sessions/ })
+    await waitFor(() => expect(primaryTab).toHaveAttribute('data-workspace-mode', 'sessions'))
+
+    fireEvent.mouseDown(primaryTab)
+    fireEvent.click(primaryTab, { detail: 1 })
+    expect(await screen.findByText('SuperBot')).toBeInTheDocument()
+    expect(screen.getByText('CI Watcher')).toBeInTheDocument()
+    expect(screen.queryByText('Old Session')).not.toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: /Bots/ })).toHaveAttribute('data-workspace-mode', 'bots')
+    await waitFor(() => expect(mockBots.openHome).toHaveBeenCalledWith(MAIN_BOT_FIXTURE.id))
+
+    const filesTab = screen.getByRole('tab', { name: /Files/ })
+    fireEvent.mouseDown(filesTab)
+    fireEvent.click(filesTab, { detail: 1 })
+    await waitFor(() => expect(appState.sidebarTab).toBe('files'))
+    expect(screen.queryByText('CI Watcher')).not.toBeInTheDocument()
+
+    const botsTab = screen.getByRole('tab', { name: /Bots/ })
+    fireEvent.mouseDown(botsTab)
+    fireEvent.click(botsTab, { detail: 1 })
+    expect(await screen.findByText('CI Watcher')).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: /Bots/ })).toHaveAttribute('data-workspace-mode', 'bots')
+
+    const search = screen.getByPlaceholderText('Search bots & messages…')
+    fireEvent.change(search, { target: { value: 'deploy' } })
+    expect(await screen.findByText('Fixed the flaky deploy test')).toBeInTheDocument()
+    fireEvent.change(search, { target: { value: '' } })
+
+    fireEvent.click(screen.getByRole('button', { name: /CI Watcher/ }))
     await waitFor(() => expect(mockBots.openHome).toHaveBeenCalledWith('bot-ci'))
     await waitFor(() => expect(appState.selectProject).toHaveBeenCalled())
+
+    fireEvent.keyDown(window, { key: '1', ctrlKey: true })
+    expect(await screen.findByText('Old Session')).toBeInTheDocument()
+    expect(screen.queryByText('CI Watcher')).not.toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: /Sessions/ })).toHaveAttribute('data-workspace-mode', 'sessions')
   })
 
   it('asks the selected host for its own pinned sessions instead of the local ones', async () => {

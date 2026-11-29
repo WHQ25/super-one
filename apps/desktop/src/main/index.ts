@@ -115,6 +115,7 @@ import { buildSafeEnv } from './spawn-env'
 import { AgentService } from './agent/agent-service'
 import { SessionManagerImpl } from './session/session-manager'
 import { configureBotService, getBotService } from './bots/bot-service'
+import { triggerBotBirthGreeting } from './bots/bot-greeting'
 import { nodeHomeTurnEnded, observeNodeBotActivity } from './bots/bot-node'
 import { botRoomSeats, nodeReviewThread } from './bots/bot-node-turns'
 import { localRoomSeats } from './bots/bot-room-seats'
@@ -677,6 +678,10 @@ setHostConfirmWaitsForever((emitter) => {
 })
 configureBotService({
   superoneHome,
+  onCreated: (row) => {
+    const bots = getBotService()
+    if (bots) void triggerBotBirthGreeting({ bots, sessions: sessionManager }, row)
+  },
   onHarnessChange: (homePath, from, to) => { copyBotMcpServers(homePath, from, to) },
   afterRotate: (_botId, from, to) => { collaborationStore().continueSession(from, to) },
   beforeRotate: (botId, homeSessionId) => {

@@ -44,6 +44,7 @@ import {
 import { useRealtimeCallStore } from '@/stores/realtime-call'
 import { useMcpAppConsents } from '@/components/mcp-apps/consent-store'
 import { ChatOverlayProviders, renderActiveChatOverlay, useChatOverlays } from './chat-content/chat-overlays'
+import { useBotForProject } from '@/components/bots/use-active-bot'
 import { ChatTranscriptBody, useTranscriptJump } from './chat-content/chat-transcript-body'
 import { useChatDensityScale } from './chat-content/use-chat-density-scale'
 import { useTranscriptFrameKey } from './chat-content/use-transcript-frame-key'
@@ -294,6 +295,7 @@ function ChatComposerSlot({
   showRealtimeComposer: boolean
   publishComposerOverhang: (px: number) => void
 }) {
+  const activeBot = useBotForProject(projectPath)
   const composerKind = resolveComposer({
     needsDecision,
     decisionAvailable,
@@ -325,7 +327,7 @@ function ChatComposerSlot({
       onOverhangChange={publishComposerOverhang}
       maxHeight={composerKind === 'text' || composerKind === 'voice' ? undefined : COMPOSER_CONTENT_MAX_HEIGHT}
       render={(kind) => renderComposer(kind, displayedSessionId ?? '', {
-        showTodoPopup: true,
+        showTodoPopup: !activeBot,
         autoFocusOnMount: composerFocus.autoFocusOnMount,
         onBaseComposerMounted: composerFocus.onBaseComposerMounted,
         microphoneShortcutEnabled: showRealtimeComposer && !appConsent,

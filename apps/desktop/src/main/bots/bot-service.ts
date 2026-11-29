@@ -8,13 +8,14 @@
 import { randomUUID } from 'node:crypto'
 import {
   BOT_SPEC_VERSION,
+  botReplyPreview,
   botSlug,
   type BotRole,
   type BotSpec,
   type BotState,
   type BotSummary,
 } from '@superone/shared/bot'
-import type { HarnessId } from '@superone/shared/agent-types'
+import type { ChatMessage, HarnessId } from '@superone/shared/agent-types'
 import { baseSessionProviderId } from '@superone/shared/session-provider-definitions'
 import { botHomePath, createBotHome, trashBotHome, writeBotJson } from '@superone/runtime/fs/bot-home'
 import { installBotArchive } from '@superone/runtime/fs/bot-archive'
@@ -24,6 +25,7 @@ import {
   deleteBotRow,
   getBotRow,
   getMainBotRow,
+  homeThreadLatestReplyPreviews,
   homeThreadUnread,
   insertBotRow,
   listBotRows,
@@ -65,10 +67,11 @@ interface LiveSession {
   isStreaming(): boolean
   getPendingInteractions(): unknown[]
   readonly projectPath?: string
+  readonly snapshot?: { messages: readonly ChatMessage[] }
 }
 
 export interface BotServiceDeps {
-  /** Before `/new` rotates a Home Thread: the self-learning review of the old one. */
+  onCreated?: (row: BotRow) => void
   beforeRotate?: (botId: string, homeSessionId: string) => void
   /** A harness change keeps the bot's own MCP servers: copied into the new harness's project config. */
   onHarnessChange?: (homePath: string, from: HarnessId, to: HarnessId) => void
@@ -126,27 +129,38 @@ export class BotService {
   }
 
   list(): BotSummary[] {
+    const rows = listBotRows()
     const unread = homeThreadUnread()
-    return listBotRows().flatMap((row) => {
-      const summary = this.summarize(row, unread.get(row.id))
+    const previews = homeThreadLatestReplyPreviews([...unread.values()].map((entry) => entry.sessionId))
+    return rows.flatMap((row) => {
+      const summary = this.summarize(row, unread.get(row.id), previews)
       return summary ? [summary] : []
     })
   }
 
   get(id: string): BotSummary | null {
     const row = getBotRow(id)
-    return row ? this.summarize(row, homeThreadUnread().get(id)) : null
+    if (!row) return null
+    const localHome = homeThreadUnread().get(id)
+    const previews = localHome ? homeThreadLatestReplyPreviews([localHome.sessionId]) : new Map<string, string>()
+    return this.summarize(row, localHome, previews)
   }
 
-  private summarize(row: BotRow, localHome: { sessionId: string; unread: number } | undefined): BotSummary | null {
+  private summarize(
+    row: BotRow,
+    localHome: { sessionId: string; unread: number } | undefined,
+    previews: Map<string, string>,
+  ): BotSummary | null {
     if (!row.spec) {
       log.warn('[bots] bot %s has an unreadable definition; hidden', row.id)
       return null
     }
     const nodeId = botNodeId(row)
     const nodeHome = nodeId ? newestBotNodeSession(row.id, 'home', nodeId, row.spec.runtime.harnessId) : null
-    // A bot on a node has its Home Thread there; this desktop does not follow its live state.
     const home = nodeId ? (nodeHome ? { sessionId: nodeHome.sessionId, unread: nodeHome.unread } : undefined) : localHome
+    const live = home?.sessionId ? this.deps.getSession(home.sessionId) : null
+    const livePreview = live?.snapshot ? botReplyPreview(live.snapshot.messages) : undefined
+    const lastReplyPreview = livePreview ?? (home?.sessionId ? previews.get(home.sessionId) : undefined)
     return {
       id: row.id,
       slug: row.slug,
@@ -160,6 +174,7 @@ export class BotService {
       ...(home ? { homeSessionId: home.sessionId } : {}),
       state: this.state(row, home?.sessionId),
       unread: home?.unread ?? 0,
+      ...(lastReplyPreview ? { lastReplyPreview } : {}),
       reviewEnabled: row.reviewEnabled,
       ...this.workSessions(row.id),
       ...this.sandbox(row),
@@ -195,11 +210,14 @@ export class BotService {
     return this.deps.superoneHome()
   }
 
-  create(input: { spec: BotSpec; soul?: string; isMain?: boolean }): BotRow {
+  create(input: { spec: BotSpec; soul?: string; isMain?: boolean; skipGreeting?: boolean }): BotRow {
     const id = randomUUID()
     const homePath = createBotHome(this.deps.superoneHome(), id, { definition: input.spec, soul: input.soul })
     const row = insertBotRow({ id, slug: botSlug(input.spec.name), name: input.spec.name, isMain: input.isMain === true, spec: input.spec, homePath })
     notifyBotList()
+    if (!input.skipGreeting) {
+      try { this.deps.onCreated?.(row) } catch (err) { log.warn('[bots] onCreated hook failed: %s', String(err)) }
+    }
     return row
   }
 
@@ -238,7 +256,7 @@ export class BotService {
     const taken = new Set(listBotRows().map((row) => row.name.toLowerCase()))
     let name = spec.name
     for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${spec.name} (${n})`
-    const row = this.create({ spec: { ...spec, name } })
+    const row = this.create({ spec: { ...spec, name }, skipGreeting: true })
     installBotArchive(unpackedHome, row.homePath!)
     notifyBotList()
     return row

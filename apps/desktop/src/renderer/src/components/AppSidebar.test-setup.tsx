@@ -12,11 +12,18 @@ import type { EnvironmentListItem } from '@superone/shared/environment'
 
 export const sessionFixtures = { byFolder: {} as Record<string, Array<{ sessionId: string; title: string; lastActiveAt: string; messageCount: number; isHidden?: boolean; isPinned?: boolean; isSettled?: boolean; parentSessionId?: string; provider?: string; childCount?: number; unread?: boolean }>> }
 
+let appVersion = 0
+const appListeners = new Set<() => void>()
+export function notifyApp() { appVersion++; appListeners.forEach((notify) => notify()) }
+
 export const appState = {
-  sidebarTab: 'sessions',
+  sidebarTab: 'sessions' as 'sessions' | 'files',
+  sidebarWorkspace: 'sessions' as 'sessions' | 'bots',
+  lastBotTarget: null as { kind: 'bot'; botId: string } | { kind: 'room'; roomId: string } | null,
+  lastSessionTarget: null as { projectPath: string; sessionId: string | null } | null,
+  openRoomId: null as string | null,
   currentFolder: '/project-a' as string | null,
   recentFolders: [{ name: 'project-a', path: '/project-a', addedAt: '2026-03-02T00:00:00.000Z' }],
-  // The sidebar lists local projects only while this host is selected.
   selectedHostConnectionId: 'local',
   setSelectedHostConnectionId: vi.fn(),
   fetchRecentFolders: vi.fn(async () => {}),
@@ -24,7 +31,11 @@ export const appState = {
   navigateTo: vi.fn(),
   selectProject: vi.fn(async () => {}),
   removeRecentFolder: vi.fn(async () => {}),
-  setSidebarTab: vi.fn((tab: 'sessions' | 'files') => { appState.sidebarTab = tab }),
+  setSidebarTab: vi.fn((tab: 'sessions' | 'files') => { appState.sidebarTab = tab; notifyApp() }),
+  setSidebarWorkspace: vi.fn((workspace: 'sessions' | 'bots') => { appState.sidebarWorkspace = workspace; notifyApp() }),
+  setLastBotTarget: vi.fn((target: { kind: 'bot'; botId: string } | { kind: 'room'; roomId: string } | null) => { appState.lastBotTarget = target; notifyApp() }),
+  setLastSessionTarget: vi.fn((target: { projectPath: string; sessionId: string | null } | null) => { appState.lastSessionTarget = target; notifyApp() }),
+  setOpenRoomId: vi.fn((roomId: string | null) => { appState.openRoomId = roomId; notifyApp() }),
   setSettingsTab: vi.fn(),
   experimentalRemoteNodesEnabled: false,
   experimentalBotsEnabled: false,
@@ -61,6 +72,7 @@ export const mockBots = {
   checkouts: vi.fn(async () => []),
   tools: vi.fn(),
   rooms: vi.fn(async () => [] as import('@superone/shared/bot-rooms').RoomSummary[]),
+  searchMessages: vi.fn(async () => [] as import('@superone/shared/bot-management').BotMessageSearchHit[]),
   onRoomsChanged: vi.fn(() => () => {}),
   createRoom: vi.fn(),
   updateRoom: vi.fn(),
@@ -206,7 +218,16 @@ vi.mock('motion/react', () => ({
 }))
 
 vi.mock('@/stores/app', () => ({
-  useAppStore: Object.assign((selector: (state: typeof appState) => unknown) => selector(appState), { setState: vi.fn(), getState: () => appState }),
+  useAppStore: Object.assign(
+    (selector: (state: typeof appState) => unknown) => {
+      useSyncExternalStore((notify) => {
+        appListeners.add(notify)
+        return () => { appListeners.delete(notify) }
+      }, () => appVersion)
+      return selector(appState)
+    },
+    { setState: vi.fn(), getState: () => appState },
+  ),
   useHasRealProject: () => true,
 }))
 
@@ -339,12 +360,17 @@ beforeEach(() => {
   chatState.switchSession.mockImplementation(async () => {})
   mockEnvironment.listPinnedSessions.mockResolvedValue([])
   appState.sidebarTab = 'sessions'
+  appState.sidebarWorkspace = 'sessions'
+  appState.lastBotTarget = null
+  appState.lastSessionTarget = null
+  appState.openRoomId = null
   appState.currentFolder = '/project-a'
   appState.recentFolders = [{ name: 'project-a', path: '/project-a', addedAt: '2026-03-02T00:00:00.000Z' }]
   appState.selectedHostConnectionId = 'local'
   appState.experimentalRemoteNodesEnabled = false
   appState.experimentalBotsEnabled = false
   mockBots.list.mockResolvedValue([])
+  mockBots.searchMessages.mockResolvedValue([])
   chatState.activeProject = '/project-a'
   sessionFixtures.byFolder = {
     '/project-a': [

@@ -1,0 +1,269 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Bot, CalendarClock, ChevronDown, GitBranch, ListTodo, MessageSquare, Settings } from 'lucide-react'
+import { Alert, AlertDescription } from '@superone/ui/components/ui/alert'
+import { Badge } from '@superone/ui/components/ui/badge'
+import { Button } from '@superone/ui/components/ui/button'
+import { IconButton } from '@superone/ui/components/ui/icon-button'
+import { Skeleton } from '@superone/ui/components/ui/skeleton'
+import { cn } from '@superone/ui/lib/utils'
+import type { BotSummary } from '@superone/shared/bot'
+import type { BotManagementAPI } from '@superone/shared/bot-management'
+import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
+import { useChatStore } from '@/stores/chat'
+import { TodoListPanel, type TodoListPanelItem } from '../chat/TodoListPanel'
+import { toTodoListPanelItems } from '../chat/todo-panel-items'
+import { BotAvatar } from '../sidebar/BotRow'
+import { BotHarnessIcon } from './BotHarnessSelect'
+import { BotRoutinesPanel } from './BotRoutinesPanel'
+
+const message = (error: unknown) => error instanceof Error ? error.message : String(error)
+
+export interface BotHomePanelProps {
+  botId: string
+  api?: BotManagementAPI
+  todoItems?: TodoListPanelItem[]
+  activeSessionId?: string | null
+  onOpenSettings?: (bot: BotSummary) => void
+  onOpenSession?: (projectPath: string, sessionId: string) => void | Promise<void>
+  onTitleChange?: (name: string) => void
+}
+
+function CollapsibleListSection({
+  icon,
+  title,
+  trailing,
+  dataAttr,
+  defaultOpen = true,
+  children,
+}: {
+  icon: ReactNode
+  title: string
+  trailing?: ReactNode
+  dataAttr: Record<string, string | boolean>
+  defaultOpen?: boolean
+  children: ReactNode
+}) {
+  const [open, setOpen] = useState(defaultOpen)
+  return (
+    <section className="space-y-1" {...dataAttr}>
+      <div className="flex items-center gap-1">
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen((current) => !current)}
+          className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground"
+        >
+          {icon}
+          <span className="min-w-0 flex-1 truncate">{title}</span>
+          <ChevronDown className={cn('size-3.5 shrink-0 text-muted-foreground/80 transition-transform', !open && '-rotate-90')} />
+        </button>
+        {trailing}
+      </div>
+      {open && children}
+    </section>
+  )
+}
+
+export function BotHomePanel({
+  botId,
+  api = window.app.bots,
+  todoItems: providedTodoItems,
+  activeSessionId: providedActiveSessionId,
+  onOpenSettings,
+  onOpenSession,
+  onTitleChange,
+}: BotHomePanelProps) {
+  const { t } = useTranslation()
+  const [bots, setBots] = useState<BotSummary[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [introExpanded, setIntroExpanded] = useState(false)
+  const revision = useRef(0)
+
+  const load = useCallback(async (quiet = false) => {
+    const current = ++revision.current
+    if (!quiet) setLoading(true)
+    setError('')
+    try {
+      const rows = await api.list()
+      if (revision.current !== current) return
+      setBots(rows)
+    } catch (err) {
+      if (revision.current === current) setError(message(err))
+    } finally {
+      if (revision.current === current) setLoading(false)
+    }
+  }, [api])
+
+  useEffect(() => {
+    void load()
+    const stop = api.onChanged(() => { void load(true) })
+    return () => { ++revision.current; stop() }
+  }, [api, load])
+
+  useEffect(() => {
+    setIntroExpanded(false)
+  }, [botId])
+
+  const bot = bots.find((row) => row.id === botId) ?? null
+
+  useEffect(() => {
+    if (bot?.name) onTitleChange?.(bot.name)
+  }, [bot?.name, onTitleChange])
+
+  const storeActiveSessionId = useChatStore((s) => (
+    bot ? s.projectSessions[bot.homePath]?._activeSessionId ?? null : null
+  ))
+  const resolvedActiveSessionId = providedActiveSessionId !== undefined
+    ? providedActiveSessionId
+    : storeActiveSessionId
+  const todosRecord = useChatStore((s) => {
+    if (!bot) return undefined
+    const project = s.projectSessions[bot.homePath]
+    const sid = resolvedActiveSessionId ?? bot.homeSessionId
+    return sid ? project?._sessions[sid]?.todos : undefined
+  })
+  const todoItems = useMemo(
+    () => providedTodoItems ?? (todosRecord ? toTodoListPanelItems(todosRecord) : []),
+    [providedTodoItems, todosRecord],
+  )
+
+  const viewingWorkSession = Boolean(
+    bot?.homeSessionId && resolvedActiveSessionId && resolvedActiveSessionId !== bot.homeSessionId,
+  )
+
+  return (
+    <div className="@container h-full overflow-y-auto" data-bot-home={botId}>
+      <div className="mx-auto max-w-2xl space-y-5 p-4">
+        {error ? (
+          <Alert variant="destructive">
+            <AlertDescription>
+              {error}
+              <Button variant="link" onClick={() => void load()}>{t('common.retry')}</Button>
+            </AlertDescription>
+          </Alert>
+        ) : loading ? (
+          <div className="space-y-3" aria-label={t('common.loading')}>
+            <Skeleton className="h-20 w-full" />
+            <Skeleton className="h-16 w-full" />
+            <Skeleton className="h-16 w-full" />
+          </div>
+        ) : !bot ? (
+          <div className="flex flex-col items-center gap-3 py-12 text-center text-sm text-muted-foreground">
+            <Bot className="size-8" />
+            <p>{t('bots.panel.notFound')}</p>
+          </div>
+        ) : (
+          <>
+            <header className="grid grid-cols-[2.75rem_minmax(0,1fr)] gap-x-3 gap-y-2.5 rounded-xl border border-border/60 bg-muted/20 p-3.5">
+              <BotAvatar bot={bot} className="size-11 rounded-xl text-2xl" />
+              <div className="flex min-w-0 items-start justify-between gap-2">
+                <div className="min-w-0 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="break-words text-base font-semibold leading-tight text-foreground">{bot.name}</h2>
+                    <Badge variant="outline" className="h-5 px-2 text-[11px] font-normal">{t(`bots.state.${bot.state}`)}</Badge>
+                  </div>
+                  <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <BotHarnessIcon harnessId={bot.harnessId} acpAgentId={bot.acpAgentId} size={14} />
+                    <span className="truncate">{HARNESS_CAPABILITIES[bot.harnessId]?.displayName ?? bot.harnessId}</span>
+                  </div>
+                </div>
+                {onOpenSettings && (
+                  <IconButton
+                    size="sm"
+                    tooltip={t('bots.panel.settings')}
+                    aria-label={t('bots.panel.settings')}
+                    onClick={() => onOpenSettings(bot)}
+                  >
+                    <Settings className="size-4" />
+                  </IconButton>
+                )}
+              </div>
+              {bot.description && (
+                <>
+                  <span className="pt-0.5 text-right text-xs leading-relaxed text-muted-foreground/70">
+                    {t('bots.home.intro')}
+                  </span>
+                  <button
+                    type="button"
+                    aria-expanded={introExpanded}
+                    onClick={() => setIntroExpanded((current) => !current)}
+                    className={cn(
+                      'min-w-0 cursor-pointer text-left text-xs leading-relaxed text-muted-foreground transition-colors hover:text-foreground',
+                      !introExpanded && 'line-clamp-2',
+                    )}
+                  >
+                    {bot.description}
+                  </button>
+                </>
+              )}
+            </header>
+
+            <CollapsibleListSection
+              icon={<ListTodo className="size-3.5 shrink-0" />}
+              title={t('bots.home.tasksTitle')}
+              dataAttr={{ 'data-bot-home-todos': '' }}
+            >
+              {todoItems.length > 0 ? (
+                <TodoListPanel items={todoItems} expanded listClassName="max-h-64 border-t-0 px-2" />
+              ) : (
+                <p className="px-2 py-1 text-xs text-muted-foreground/70">{t('bots.home.tasksEmpty')}</p>
+              )}
+            </CollapsibleListSection>
+
+            <CollapsibleListSection
+              icon={<GitBranch className="size-3.5 shrink-0" />}
+              title={t('bots.home.sessionsTitle')}
+              dataAttr={{ 'data-bot-home-sessions': '' }}
+              trailing={viewingWorkSession && bot.homeSessionId && onOpenSession ? (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-6 shrink-0 px-2 text-[11px]"
+                  onClick={() => void onOpenSession(bot.homePath, bot.homeSessionId!)}
+                >
+                  <MessageSquare className="size-3" />
+                  {t('bots.home.backToHome')}
+                </Button>
+              ) : undefined}
+            >
+              {bot.workSessions?.length ? (
+                <ul className="space-y-0.5">
+                  {bot.workSessions.map((work) => {
+                    const isActive = resolvedActiveSessionId === work.sessionId
+                    return (
+                      <li key={work.sessionId}>
+                        <button
+                          type="button"
+                          onClick={() => void onOpenSession?.(bot.homePath, work.sessionId)}
+                          className={cn(
+                            'flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs transition-colors hover:bg-muted/50',
+                            isActive && 'bg-muted font-medium text-foreground',
+                          )}
+                        >
+                          <GitBranch className="size-3.5 shrink-0 text-muted-foreground" />
+                          <span className="min-w-0 flex-1 truncate">{work.title}</span>
+                        </button>
+                      </li>
+                    )
+                  })}
+                </ul>
+              ) : (
+                <p className="px-2 py-1 text-xs text-muted-foreground/70">{t('bots.home.sessionsEmpty')}</p>
+              )}
+            </CollapsibleListSection>
+
+            <CollapsibleListSection
+              icon={<CalendarClock className="size-3.5 shrink-0" />}
+              title={t('settings.bots.routines.title')}
+              dataAttr={{ 'data-bot-home-routines': '' }}
+            >
+              <BotRoutinesPanel key={bot.id} botId={bot.id} api={api} flat />
+            </CollapsibleListSection>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}

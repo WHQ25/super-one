@@ -105,6 +105,10 @@ import { pastePartsFromHtml, type PastePart } from '@/lib/clipboard'
 import { resolveSlashCommandsForProvider } from './chat-input/resolveSlashCommandsForProvider'
 import { requestSideChat, useCanOpenSideChat } from '@/lib/side-chat-actions'
 import { resolveChatInputPlaceholder } from './chat-input/resolveChatInputPlaceholder'
+import { useBotForProject } from '@/components/bots/use-active-bot'
+import { executeBotSlashCommand, isLocalBotSlashCommand, useBotSlashCommands } from '@/components/bots/bot-slash-commands'
+import { botMentionAllowsSpaces, useBotMentionSpaceLabels } from '@/components/bots/bot-mentions'
+import { BotMentionDecoration } from '@/components/bots/bot-mention-decoration'
 import { ComposerVoiceEntry } from './ComposerVoiceEntry'
 import { useCodexRealtimeViewStore } from '@/stores/codex-realtime-view'
 import { GoalIndicator } from './GoalIndicator'
@@ -626,9 +630,17 @@ export function ChatInput({
     // Each harness owns an explicit catalog and can never inherit Claude entries.
     // `/add-dir` is the one exception: it is a host command over a harness-neutral
     // folder set, so it is offered from a single gate rather than copied into
-    // every catalog that happens to support extra roots.
+    const activeBot = useBotForProject(sessionProject)
+    const botMentionSpaceLabels = useBotMentionSpaceLabels(activeBot)
+    const activeBotRef = useRef(activeBot)
+    activeBotRef.current = activeBot
+    const botMentionSpaceLabelsRef = useRef(botMentionSpaceLabels)
+    botMentionSpaceLabelsRef.current = botMentionSpaceLabels
+    const effectiveGitPortals = useMemo(() => (activeBot ? [] : gitPortals), [activeBot, gitPortals])
+    const botSlashCommands = useBotSlashCommands(activeBot)
     const activeSlashCommands = useMemo(
       () => {
+        if (activeBot) return botSlashCommands
         const base = resolveSlashCommandsForProvider(activeProviderForResources, {
           claude: slashCommands,
           codex: codexSlashCommands,
@@ -668,7 +680,7 @@ export function ChatInput({
           isSkill: false,
         }]
       },
-      [t, supportsAdditionalDirs, canOpenSideChat, goalCapability, activeProviderForResources, slashCommands, codexSlashCommands, acpSlashCommands, openCodeSlashCommands, cursorSlashCommands, deepseekSlashCommands],
+      [t, activeBot, botSlashCommands, supportsAdditionalDirs, canOpenSideChat, goalCapability, activeProviderForResources, slashCommands, codexSlashCommands, acpSlashCommands, openCodeSlashCommands, cursorSlashCommands, deepseekSlashCommands],
     )
 
     const commandMatches = useMemo(
@@ -924,6 +936,12 @@ export function ChatInput({
     const selectSlashCommand = useCallback(
       (cmd: SlashCommandInfo | string) => {
         const name = typeof cmd === 'string' ? cmd : cmd.name.replace(/^\//, '').trim()
+        if (activeBot && isLocalBotSlashCommand(name)) {
+          clearFirstLine()
+          setSlashIndex(-1)
+          void executeBotSlashCommand(name, activeBot, t)
+          return
+        }
         if (name === 'provider') {
           clearFirstLine()
           setSlashIndex(-1)
@@ -999,11 +1017,11 @@ export function ChatInput({
         replaceFirstLineWith(`/${name} `)
         setSlashIndex(-1)
       },
-      [slashPolicy, acpAgentId, activeSlashCommands, clearAttachments, mentions, removeMention, setShowReviewPanel, clearFirstLine, replaceFirstLineWith, replaceEditorTextPreservingTrailingSpace, setText, sessionScope, goalCapability, enterGoalCompose]
+      [activeBot, t, slashPolicy, acpAgentId, activeSlashCommands, clearAttachments, mentions, removeMention, setShowReviewPanel, clearFirstLine, replaceFirstLineWith, replaceEditorTextPreservingTrailingSpace, setText, sessionScope, goalCapability, enterGoalCompose]
     )
 
     const addDirParse = useMemo(() => {
-      if (!supportsAdditionalDirs) return { active: false, argsText: '' }
+      if (activeBot || !supportsAdditionalDirs) return { active: false, argsText: '' }
       const firstLine = text.split('\n', 1)[0]
       const m = firstLine.match(/^\/add-dir(?:\s(.*))?$/)
       if (!m) return { active: false, argsText: '' }
@@ -1151,6 +1169,10 @@ export function ChatInput({
           // value is the encoded provider ref, never the typed slug.
           mentionValue = value
           displayName = displayNameHint || value
+        } else if (kindHint === 'agent' || kindHint === 'file' || kindHint === 'directory') {
+          kind = kindHint
+          mentionValue = kind === 'directory' && value && !value.endsWith('/') ? `${value}/` : value
+          displayName = displayNameHint || mentionValue.split('/').filter(Boolean).pop() || mentionValue
         } else if (kindHint && isBuiltinCapabilityId(kindHint)) {
           kind = kindHint
           mentionValue = kindHint
@@ -1329,6 +1351,14 @@ export function ChatInput({
       try { validateTurnAttachments(attachmentsRef.current, text) }
       catch (error) { toast.error(error instanceof Error ? error.message : 'Invalid attachment'); return }
       const trimmed = text.trim()
+      if (activeBot && trimmed.startsWith('/')) {
+        const cmdName = trimmed.slice(1).split(/\s+/, 1)[0] ?? ''
+        if (isLocalBotSlashCommand(cmdName) && trimmed === `/${cmdName}`) {
+          serializeAndClear()
+          void executeBotSlashCommand(cmdName, activeBot, t)
+          return
+        }
+      }
       if (goalCapability) {
         // In goal mode the whole draft is the objective; outside it, a typed
         // `/goal …` line is routed the same way the slash row would be.
@@ -1387,7 +1417,7 @@ export function ChatInput({
         },
         fromEnter,
       )
-    }, [clearFirstLine, goalCapability, goalComposing, goalActions, enterGoalCompose, t, canSend, canSteerQueue, sendMessage, steerQueuedMessage, serializeAndClear, sessionScope, sessionProject, text, displayedSessionId, activeProviderForResources, realtimeVoiceEngaged, doubleEnterSteer])
+    }, [activeBot, clearFirstLine, goalCapability, goalComposing, goalActions, enterGoalCompose, t, canSend, canSteerQueue, sendMessage, steerQueuedMessage, serializeAndClear, sessionScope, sessionProject, text, displayedSessionId, activeProviderForResources, realtimeVoiceEngaged, doubleEnterSteer])
 
     const handleKeyDownCore = useCallback(
       (e: KeyboardEvent | React.KeyboardEvent): boolean => {
@@ -1786,6 +1816,7 @@ export function ChatInput({
       provider: activeProviderForResources,
       planMode,
       acpAgentName: acpAgentName || t('chat.suggestions.acpLabel'),
+      botName: activeBot?.name,
     })
     const placeholderText = goalComposing && goalCapability
       ? t(`chat.goal.${goalCapability.semantics}.composePlaceholder`, { harness: goalHarnessName })
@@ -1829,7 +1860,8 @@ export function ChatInput({
         SlashDecoration.configure({ slashCommands: activeSlashCommands }),
         SessionMentionDecoration.configure({ context: sessionProjectOptions }),
         EnvironmentMentionDecoration.configure({ context: null }),
-        GitMentionDecoration.configure({ context: gitPortals }),
+        GitMentionDecoration.configure({ context: effectiveGitPortals }),
+        BotMentionDecoration.configure({ context: Boolean(activeBot) }),
         PromptKeywordDecoration.configure({ keywords: promptKeywords }),
         WebLinkDecoration,
         PromptSuggestion,
@@ -1992,7 +2024,7 @@ export function ChatInput({
           const spaceOk = mentionQueryAllowsSpaces(afterAt, {
             gitPortals: gitPortalsRef.current,
             environmentLabels: cachedEnvironmentMentionLabels(mentionProjectRef.current),
-          })
+          }) || (Boolean(activeBotRef.current) && botMentionAllowsSpaces(afterAt, botMentionSpaceLabelsRef.current))
           if ((!afterAt.includes(' ') || spaceOk) && !afterAt.includes('\0')) {
             const atPos = $pos.start() + lastAt
             // Drop dismiss markers for @ tokens that no longer exist (deleted or replaced).
@@ -2173,13 +2205,19 @@ export function ChatInput({
     }, [sessionProjectOptions, editor])
 
     useEffect(() => {
-      gitPortalsRef.current = gitPortals
+      gitPortalsRef.current = effectiveGitPortals
       if (editor && !editor.isDestroyed) {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        ;(editor.storage as any).gitMentionDecoration.context = gitPortals
+        ;(editor.storage as any).gitMentionDecoration.context = effectiveGitPortals
         editor.view.dispatch(editor.state.tr)
       }
-    }, [gitPortals, editor])
+    }, [effectiveGitPortals, editor])
+
+    useEffect(() => {
+      if (editor && !editor.isDestroyed && (editor.storage as any).botMentionDecoration) {
+        ;(editor.storage as any).botMentionDecoration.context = Boolean(activeBot)
+        editor.view.dispatch(editor.state.tr)
+      }
+    }, [activeBot, editor])
 
     // The first suggestion always takes the ghost slot (Tab accepts it), matching the
     // single-suggestion harnesses. Only the *alternatives* a multi-option harness offers
@@ -2377,6 +2415,7 @@ export function ChatInput({
           <MentionPopup
             key={`${mentionProject}:${fileRoot}`}
             ref={mentionRef}
+            activeBot={activeBot}
             query={mentionInfoRef.current.query}
             selectedIndex={mentionIndex}
             onSelect={handleMentionSelect}

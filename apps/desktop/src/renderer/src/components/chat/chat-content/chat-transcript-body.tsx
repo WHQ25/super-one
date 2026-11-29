@@ -35,6 +35,8 @@ import { ModelChangeSeparator } from '../ModelChangeSeparator'
 import { PluginNoticeRow } from '../PluginNotice'
 import { ChatSuggestions } from '../ChatSuggestions'
 import { SideChatEmptyState } from '../SideChatEmptyState'
+import { BotEmptyState } from '@/components/bots/BotEmptyState'
+import { useBotForProject } from '@/components/bots/use-active-bot'
 import { SelectionContextMenuZone } from '../SelectionContextMenu'
 import { ChatScrollIndicator } from '../ChatScrollIndicator'
 import { VirtualTranscriptList, type VirtualTranscriptHandle } from '../VirtualTranscriptList'
@@ -192,6 +194,7 @@ export function ChatTranscriptBody({
   // Replies a quiet bot heartbeat folded into its row.
   const foldedBotReplies = useMemo(() => botFoldedMessageIds(displayMessages), [displayMessages])
   const projectPath = sessionScope?.projectPath
+  const activeBot = useBotForProject(projectPath)
   const openBotRun = useCallback((sessionId: string) => {
     if (!projectPath) return
     void import('@/stores/chat-store/helpers/switch-to-session').then(async ({ switchToProjectSession }) => {
@@ -218,7 +221,9 @@ export function ChatTranscriptBody({
         ) : displayMessages.length === 0 && historyHydrated && sessionStatus !== 'streaming' && sessionStatus !== 'background' && !awaitingAssistantReply && !apiRetry ? (
           sideChatParentId
             ? <SideChatEmptyState />
-            : realtimeStarting
+            : activeBot
+              ? <BotEmptyState bot={activeBot} />
+              : realtimeStarting
               ? <div data-testid="realtime-connecting-blank" className="flex-1" />
               : awaitingRealtimeTimeline
                 ? <p className="py-16 text-center text-sm text-muted-foreground">{t('common.loading')}</p>

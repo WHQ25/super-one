@@ -32,10 +32,12 @@ const PLACEHOLDER_KEYS = {
   },
 } as const satisfies Record<ChatProvider, { ask: string; plan: string }>
 
-/** `planMode` is the harness's own plan mode (`inPlanMode`); ACP copy names its agent. */
 export function resolveChatInputPlaceholder(
   t: TFunction,
-  options: { provider: ChatProvider; planMode: boolean; acpAgentName: string },
+  options: { provider: ChatProvider; planMode: boolean; acpAgentName: string; botName?: string },
 ): string {
+  if (options.botName) {
+    return t(options.planMode ? 'chat.placeholder.botPlan' : 'chat.placeholder.botAsk', { name: options.botName })
+  }
   return t(PLACEHOLDER_KEYS[options.provider][options.planMode ? 'plan' : 'ask'], { agent: options.acpAgentName })
 }

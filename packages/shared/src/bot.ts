@@ -81,9 +81,8 @@ export interface BotSummary {
   /** The newest home session, when one exists. */
   homeSessionId?: string
   state: BotState
-  /** Messages in the Home Thread the user has not seen. */
   unread: number
-  /** Self-learning reviews; on unless switched off. */
+  lastReplyPreview?: string
   reviewEnabled: boolean
   /** Work sessions the bot started that are not settled, newest first (nested under its row). */
   workSessions?: Array<{ sessionId: string; title: string }>
@@ -533,8 +532,50 @@ export function parseLearnedNotes(value: unknown): Array<{ path: string; change:
 }
 
 export const BOT_RESULT_SUMMARY_MAX = 600
+export const BOT_REPLY_PREVIEW_MAX = 120
 
-/** A background run's last reply, as one paragraph, for its result card. */
+export function extractReplyPreviewText(raw: unknown, max = BOT_REPLY_PREVIEW_MAX): string | undefined {
+  const blocks = Array.isArray(raw)
+    ? raw
+    : raw && typeof raw === 'object' && Array.isArray((raw as { content?: unknown }).content)
+      ? (raw as { content: unknown[] }).content
+      : []
+  const text = blocks
+    .flatMap((block) => (
+      block && typeof block === 'object' && (block as { type?: unknown }).type === 'text' && typeof (block as { text?: unknown }).text === 'string'
+        ? [(block as { text: string }).text]
+        : []
+    ))
+    .join(' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  if (!text) return undefined
+  return text.length > max ? `${text.slice(0, max - 1)}…` : text
+}
+
+export function botReplyPreview(messages: readonly ChatMessage[], max = BOT_REPLY_PREVIEW_MAX): string | undefined {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const message = messages[i]!
+    if (message.role !== 'assistant' || message.providerId === 'system') continue
+    const preview = extractReplyPreviewText(message.content, max)
+    if (preview) return preview
+  }
+  return undefined
+}
+
+export function botGreetingPrompt(spec: Pick<BotSpec, 'name' | 'description'>, isMain: boolean): string {
+  const roleHint = isMain
+    ? 'Mention briefly that you are their main bot and can help directly or create and manage other bots for them.'
+    : `Mention briefly what you are here to help with based on your role (${spec.description}).`
+  return [
+    '<superone-bot-greeting>',
+    `You have just been created as "${spec.name}". Send your very first message to greet the user warmly and briefly introduce yourself.`,
+    roleHint,
+    'Keep it concise (2-4 short sentences), natural, and friendly. Match the language in USER.md if specified. Do not call any tools or modify any files.',
+    '</superone-bot-greeting>',
+  ].join('\n')
+}
+
 export function botRunSummary(messages: readonly ChatMessage[], max = BOT_RESULT_SUMMARY_MAX): string {
   const last = [...messages].reverse().find((message) => message.role === 'assistant' && message.providerId !== 'system')
   const text = (last?.content ?? []).flatMap((block) => (block.type === 'text' ? [block.text] : [])).join(' ').replace(/\s+/g, ' ').trim()

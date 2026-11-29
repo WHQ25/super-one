@@ -12,6 +12,11 @@ import { DeviceDockPanel } from '@/components/device/DeviceDockPanel'
 import { SideChatPanel } from '@/components/chat/SideChatPanel'
 import { ActivityTerminalPanel } from './ActivityTerminalPanel'
 import { McpAppPanel } from '@/components/mcp-apps/McpAppPanel'
+import { BotHomePanel } from '@/components/bots/BotHomePanel'
+import { BotProfilePanel } from '@/components/bots/BotProfilePanel'
+import { useChatStore } from '@/stores/chat'
+import { switchToProjectSession } from '@/stores/chat-store/helpers/switch-to-session'
+import { openBotSettingsTab } from './activity-panel-api'
 import { PluginDockPanel } from './PluginDockPanel'
 
 function FilePreviewPanel(props: IDockviewPanelProps<{ filePath: string; fileRoot?: string }>) {
@@ -66,6 +71,32 @@ function ReviewDockPanel(
   return <PluginDockPanel {...(props as any)} params={{ ...props.params, panelKey: 'review' }} />
 }
 
+function BotHomeDockPanel(props: IDockviewPanelProps<{ botId: string }>) {
+  return (
+    <BotHomePanel
+      botId={props.params.botId}
+      onOpenSettings={(bot) => openBotSettingsTab(bot.id, bot.name)}
+      onOpenSession={(projectPath, sessionId) => switchToProjectSession(() => useChatStore.getState(), projectPath, sessionId)}
+      onTitleChange={(name) => {
+        if (props.api.title !== name) props.api.setTitle(name)
+      }}
+    />
+  )
+}
+
+function BotSettingsDockPanel(props: IDockviewPanelProps<{ botId: string }>) {
+  return (
+    <BotProfilePanel
+      botId={props.params.botId}
+      onClose={() => props.api.close()}
+      onOpenSession={(projectPath, sessionId) => switchToProjectSession(() => useChatStore.getState(), projectPath, sessionId)}
+      onTitleChange={(name) => {
+        if (props.api.title !== name) props.api.setTitle(name)
+      }}
+    />
+  )
+}
+
 export const activityPanelComponents: Record<string, React.FunctionComponent<IDockviewPanelProps>> = {
   'mod-pane': ModPaneDockPanel as React.FunctionComponent<IDockviewPanelProps>,
   'mcp-app': McpAppPanel as React.FunctionComponent<IDockviewPanelProps>,
@@ -79,5 +110,7 @@ export const activityPanelComponents: Record<string, React.FunctionComponent<IDo
   'review': ReviewDockPanel as React.FunctionComponent<IDockviewPanelProps>,
   'device': DeviceDockPanel as React.FunctionComponent<IDockviewPanelProps>,
   'side-chat': SideChatDockPanel as React.FunctionComponent<IDockviewPanelProps>,
+  'bot-home': BotHomeDockPanel as React.FunctionComponent<IDockviewPanelProps>,
+  'bot-settings': BotSettingsDockPanel as React.FunctionComponent<IDockviewPanelProps>,
   'plugin-panel': PluginDockPanel as React.FunctionComponent<IDockviewPanelProps>,
 }

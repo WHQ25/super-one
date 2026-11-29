@@ -193,7 +193,8 @@
 }
 
 .dockview-theme-superone .dv-tabs-and-actions-container:not([data-chrome-tab-dragging="true"]):not([data-chrome-tab-overflow="true"]) .dv-tab.dv-active-tab + .dv-tab,
-.dockview-theme-superone .dv-tabs-and-actions-container:not([data-chrome-tab-dragging="true"]):not([data-chrome-tab-overflow="true"]) .dv-tabs-container:has(> .dv-tab.dv-active-tab:last-child) + .dv-left-actions-container,
+.dockview-theme-superone .dv-tabs-and-actions-container:not([data-chrome-tab-dragging="true"]):not([data-chrome-tab-overflow="true"]) .dv-tabs-container:has(> .dv-tab.dv-active-tab:last-child) + .dv-left-actions-container:not(:empty),
+.dockview-theme-superone .dv-tabs-and-actions-container:not([data-chrome-tab-dragging="true"]):not([data-chrome-tab-overflow="true"]) .dv-tabs-container:has(> .dv-tab.dv-active-tab:last-child) + .dv-left-actions-container:empty + .dv-void-container,
 .dockview-theme-superone .dv-tabs-and-actions-container:not([data-chrome-tab-dragging="true"]):not([data-chrome-tab-overflow="true"]) .dv-tabs-container:has(> .dv-tab.dv-active-tab:last-child) + .dv-void-container {
   border-bottom-left-radius: var(--dv-tab-radius);
 }

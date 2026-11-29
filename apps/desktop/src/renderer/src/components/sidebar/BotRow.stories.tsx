@@ -25,7 +25,14 @@ export const Idle: Story = {
 }
 export const Working: Story = { args: { bot: botFixture({ state: 'working' }) } }
 export const WaitingForYou: Story = { args: { bot: botFixture({ state: 'waiting', unread: 1 }) } }
-export const UnreadOne: Story = { args: { bot: botFixture({ unread: 1 }) } }
+export const UnreadOne: Story = {
+  args: {
+    bot: botFixture({
+      unread: 1,
+      lastReplyPreview: 'Hi! I am CI Watcher. I checked main and all 4 workflows are green.',
+    }),
+  },
+}
 export const UnreadTwelve: Story = { args: { bot: botFixture({ unread: 12 }) } }
 export const UnreadOverflow: Story = {
   args: { bot: botFixture({ unread: 150 }) },

@@ -40,8 +40,15 @@ function NoteButton({ note, selected, onSelect }: { note: BotMemoryNoteView; sel
   )
 }
 
-/** A bot's soul, the shared user file and its notes, grouped by site, app and repository. */
-export function BotFilesPanel({ botId, api }: { botId: string; api: BotManagementAPI }) {
+export function BotFilesPanel({
+  botId,
+  api,
+  includeUserFile = true,
+}: {
+  botId: string
+  api: BotManagementAPI
+  includeUserFile?: boolean
+}) {
   const { t } = useTranslation()
   const [files, setFiles] = useState<BotFilesView | null>(null)
   const [error, setError] = useState('')
@@ -116,7 +123,7 @@ export function BotFilesPanel({ botId, api }: { botId: string; api: BotManagemen
     <div className="grid min-h-0 min-w-0 gap-3 @2xl:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]" data-bot-files={botId}>
       <div className="min-w-0 space-y-2">
         <div className="space-y-0.5">
-          {(['soul', 'user'] as const).map((kind) => (
+          {(includeUserFile ? (['soul', 'user'] as const) : (['soul'] as const)).map((kind) => (
             <button
               key={kind}
               type="button"

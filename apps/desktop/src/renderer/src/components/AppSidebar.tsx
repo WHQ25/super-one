@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useCallback, useRef, memo } from 'react'
 import { SlotList, SlotSingle, useSlotList, useSlotVersion } from '@superone/ui-slots/react'
 import { PluginSlotErrorBoundary } from '@/lib/ui-slots'
-import { Plus, Settings, FolderClosed, ArrowDownUp, SquarePen, MessageSquare, Copy, Check, Smartphone, Wifi, Cloud, Monitor, RotateCw } from 'lucide-react'
+import { Plus, Settings, FolderClosed, ArrowDownUp, ArrowLeftRight, Bot, SquarePen, MessageSquare, Copy, Check, Smartphone, Wifi, Cloud, Monitor, RotateCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@superone/ui/components/ui/button'
@@ -23,7 +23,7 @@ import {
   DialogTitle,
 } from '@superone/ui/components/ui/dialog'
 import { useChatStore } from '@/stores/chat'
-import { useAppStore, type SidebarTab } from '@/stores/app'
+import { useAppStore, type SidebarWorkspace } from '@/stores/app'
 import { parseRemoteProjectKey, projectBelongsToHost, remoteProjectKey } from '@/lib/remote-project-key'
 import { nodeUpgradeVersions } from '@/lib/node-upgrade'
 import { useShallow } from 'zustand/react/shallow'
@@ -43,7 +43,7 @@ import { ProjectSidebarRow } from '@/components/sidebar/ProjectSidebarRow'
 import { CloningProjectRow } from '@/components/sidebar/CloningProjectRow'
 import { useBackgroundCloneStore } from '@/stores/background-clones'
 import { PinnedSessionRow } from '@/components/sidebar/PinnedSessionRow'
-import { BotsSection } from '@/components/sidebar/BotsSection'
+import { BotSidebarList, BotSidebarSearchBar } from '@/components/sidebar/BotSidebarView'
 import { useBots } from '@/components/sidebar/use-bots'
 import { useRooms } from '@/components/rooms/use-rooms'
 import { DraftsSection } from '@/components/sidebar/DraftsSection'
@@ -93,16 +93,33 @@ const EMPTY_SESSIONS: SessionHistoryEntry[] = []
 
 const DefaultAppSidebar = memo(function DefaultAppSidebar() {
   const { t } = useTranslation()
-  const { navigateTo, selectProject, removeRecentFolder, setSidebarTab, setSelectedHostConnectionId } = useAppStore(
+  const {
+    navigateTo,
+    selectProject,
+    removeRecentFolder,
+    setSidebarTab,
+    setSidebarWorkspace,
+    setLastBotTarget,
+    setLastSessionTarget,
+    setOpenRoomId,
+    setSelectedHostConnectionId,
+  } = useAppStore(
     useShallow((s) => ({
       navigateTo: s.navigateTo,
       selectProject: s.selectProject,
       removeRecentFolder: s.removeRecentFolder,
       setSidebarTab: s.setSidebarTab,
+      setSidebarWorkspace: s.setSidebarWorkspace,
+      setLastBotTarget: s.setLastBotTarget,
+      setLastSessionTarget: s.setLastSessionTarget,
+      setOpenRoomId: s.setOpenRoomId,
       setSelectedHostConnectionId: s.setSelectedHostConnectionId,
     })),
   )
   const sidebarTab = useAppStore((s) => s.sidebarTab)
+  const sidebarWorkspace = useAppStore((s) => s.sidebarWorkspace)
+  const lastBotTarget = useAppStore((s) => s.lastBotTarget)
+  const lastSessionTarget = useAppStore((s) => s.lastSessionTarget)
   const currentFolder = useAppStore((s) => s.currentFolder)
   const recentFolders = useAppStore((s) => s.recentFolders)
   const selectedHostConnectionId = useAppStore((s) => s.selectedHostConnectionId)
@@ -150,23 +167,6 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
   // row, the project rows to order them — so the subscription lives here rather
   // than in either one.
   useScheduledSendsSync()
-
-  const sidebarTabs: SidebarTab[] = ['sessions', 'files']
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      const mod = isMac ? e.metaKey : e.ctrlKey
-      if (e.shiftKey || e.altKey) return
-      const digit = e.key >= '0' && e.key <= '9' ? (e.key === '0' ? 10 : parseInt(e.key)) : -1
-      if (digit < 0) return
-      if (mod && digit >= 1 && digit <= sidebarTabs.length) {
-        e.preventDefault()
-        handleSelectSidebarTab(sidebarTabs[digit - 1])
-        return
-      }
-    }
-    window.addEventListener('keydown', handler)
-    return () => window.removeEventListener('keydown', handler)
-  }, [isMac, handleSelectSidebarTab])
 
   const [sortMode, setSortMode] = useState<SidebarSort>(() => useMultiHostSidebarStore.getState().settings.sort)
   const [frozenRecentOrder, setFrozenRecentOrder] = useState<string[] | null>(null)
@@ -727,7 +727,132 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
     expanded: expandedTraceState,
   })
 
-  const showSessionFocus = sidebarTab === 'sessions' && sidebarFocus != null
+  const hasBots = bots.length > 0
+  const isBotMode = hasBots && sidebarWorkspace === 'bots'
+  const showBotList = isBotMode && activeSidebarTab === 'sessions'
+  const [botSearchQuery, setBotSearchQuery] = useState('')
+  const togglePrimaryOnClickRef = useRef(false)
+
+  const prevNavRef = useRef<{ roomId: string | null; folder: string | null; botsReady: boolean }>({
+    roomId: openRoomId,
+    folder: currentFolder,
+    botsReady: bots.length > 0,
+  })
+  useEffect(() => {
+    const prev = prevNavRef.current
+    const navChanged = prev.roomId !== openRoomId || prev.folder !== currentFolder
+    const botsJustLoaded = !prev.botsReady && bots.length > 0
+    prevNavRef.current = { roomId: openRoomId, folder: currentFolder, botsReady: bots.length > 0 }
+
+    if (openRoomId) {
+      setLastBotTarget({ kind: 'room', roomId: openRoomId })
+      if (navChanged || botsJustLoaded) setSidebarWorkspace('bots')
+      return
+    }
+    if (!currentFolder) return
+    const matchedBot = bots.find((bot) => bot.homePath === currentFolder)
+    if (matchedBot) {
+      setLastBotTarget({ kind: 'bot', botId: matchedBot.id })
+      if (navChanged || botsJustLoaded) setSidebarWorkspace('bots')
+      return
+    }
+    if (experimentalBotsEnabled && bots.length === 0) return
+    setLastSessionTarget({ projectPath: currentFolder, sessionId: currentActiveSid ?? null })
+    if (navChanged) setSidebarWorkspace('sessions')
+  }, [
+    openRoomId,
+    currentFolder,
+    currentActiveSid,
+    bots,
+    experimentalBotsEnabled,
+    setLastBotTarget,
+    setLastSessionTarget,
+    setSidebarWorkspace,
+  ])
+
+  const switchWorkspace = useCallback(async (next: SidebarWorkspace) => {
+    if (next === 'bots') {
+      if (bots.length === 0) return
+      setCustomSidebarTab(null)
+      setSidebarTab('sessions')
+      setSidebarWorkspace('bots')
+      if (lastBotTarget?.kind === 'room' && rooms.some((room) => room.id === lastBotTarget.roomId)) {
+        setOpenRoomId(lastBotTarget.roomId)
+        return
+      }
+      const targetBot = (
+        lastBotTarget?.kind === 'bot' ? bots.find((bot) => bot.id === lastBotTarget.botId) : null
+      ) ?? bots.find((bot) => bot.isMain) ?? bots[0]
+      if (!targetBot) return
+      setOpenRoomId(null)
+      if (currentFolder === targetBot.homePath && currentActiveSid) return
+      try {
+        const home = await window.app.bots.openHome(targetBot.id)
+        await handleSwitchSession(home.projectPath, home.sessionId)
+      } catch (err) {
+        toast.error(t('bots.row.openFailed', { error: err instanceof Error ? err.message : String(err) }))
+      }
+      return
+    }
+
+    setBotSearchQuery('')
+    setSidebarWorkspace('sessions')
+    setCustomSidebarTab(null)
+    setSidebarTab('sessions')
+    setOpenRoomId(null)
+    if (lastSessionTarget) {
+      if (lastSessionTarget.sessionId) {
+        await handleSwitchSession(lastSessionTarget.projectPath, lastSessionTarget.sessionId)
+      } else {
+        await selectProject(lastSessionTarget.projectPath)
+      }
+      return
+    }
+    const onBotFolder = Boolean(currentFolder && bots.some((bot) => bot.homePath === currentFolder))
+    if (onBotFolder && sortedFolders[0]) {
+      await selectProject(sortedFolders[0].path)
+    }
+  }, [
+    bots,
+    rooms,
+    lastBotTarget,
+    lastSessionTarget,
+    currentFolder,
+    currentActiveSid,
+    sortedFolders,
+    setSidebarWorkspace,
+    setSidebarTab,
+    setOpenRoomId,
+    handleSwitchSession,
+    selectProject,
+    t,
+  ])
+
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      const mod = isMac ? e.metaKey : e.ctrlKey
+      if (!mod || e.shiftKey || e.altKey) return
+      if (e.key === '1') {
+        e.preventDefault()
+        if (activeSidebarTab !== 'sessions') {
+          handleSelectSidebarTab('sessions')
+          return
+        }
+        if (hasBots) {
+          void switchWorkspace(sidebarWorkspace === 'bots' ? 'sessions' : 'bots')
+        }
+        return
+      }
+      if (e.key === '2') {
+        e.preventDefault()
+        handleSelectSidebarTab(activeSidebarTab === 'files' ? 'sessions' : 'files')
+      }
+    }
+    window.addEventListener('keydown', handler)
+    return () => window.removeEventListener('keydown', handler)
+  }, [isMac, hasBots, sidebarWorkspace, activeSidebarTab, switchWorkspace, handleSelectSidebarTab])
+
+  const showSessionFocus = !showBotList && sidebarTab === 'sessions' && sidebarFocus != null
   const focusContext = sidebarFocus && sidebarFocus.kind !== 'session' ? sidebarFocus : null
   const focusPinned = useMemo(
     () => (focusContext ? pinnedSessionsForFocus(pinnedSessions, focusContext, environments) : pinnedSessions),
@@ -741,24 +866,10 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
   const pinnedForList = focusContext ? focusPinned : pinnedSessions
   const pinnedIsCollapsed = focusContext ? focusCollapsed.pinned : pinnedCollapsed
   const togglePinnedSection = focusContext ? focusCollapsed.togglePinned : togglePinnedCollapsed
-  const showPinned = pinnedForList.length > 0 && sidebarTab === 'sessions' && (!showSessionFocus || focusContext)
-  const showDrafts = sidebarTab === 'sessions' && (!showSessionFocus || focusContext)
-  // Bots belong to no project or host, so a focused view leaves them out.
-  const showBots = bots.length > 0 && sidebarTab === 'sessions' && !showSessionFocus && !focusContext
-  const pinnedAndDrafts = (showBots || showPinned || showDrafts) ? (
+  const showPinned = !showBotList && pinnedForList.length > 0 && sidebarTab === 'sessions' && (!showSessionFocus || focusContext)
+  const showDrafts = !showBotList && sidebarTab === 'sessions' && (!showSessionFocus || focusContext)
+  const pinnedAndDrafts = (showPinned || showDrafts) ? (
     <>
-      {showBots && (
-        <BotsSection
-          bots={bots}
-          activeFolder={currentFolder}
-          activeSessionId={currentActiveSid ?? null}
-          openHome={(botId) => window.app.bots.openHome(botId)}
-          onSwitchSession={handleSwitchSession}
-          rooms={rooms}
-          activeRoomId={openRoomId}
-          onOpenRoom={(roomId) => useAppStore.getState().setOpenRoomId(roomId)}
-        />
-      )}
       {showPinned && (
         <div className="flex min-w-0 flex-col px-2 pt-1 pb-1">
           <SidebarSectionLabel
@@ -811,23 +922,50 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
 
   return (
     <>
-      {/* New session button */}
       <div className={cn('mx-2 mb-1 shrink-0', !isMac && 'pt-2')}>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => void startNewSessionFromFocus()}
-          className="mb-1 w-full justify-center gap-1.5 border-sidebar-border bg-sidebar text-sidebar-foreground hover:bg-sidebar hover:border-sidebar-foreground/25"
-        >
-          <SquarePen className="size-3.5" />
-          {t('sidebar.newSession')}
-        </Button>
+        {isBotMode ? (
+          <BotSidebarSearchBar
+            query={botSearchQuery}
+            onQueryChange={setBotSearchQuery}
+            bots={bots}
+            openHome={(botId) => window.app.bots.openHome(botId)}
+            onSwitchSession={handleSwitchSession}
+            onOpenRoom={(roomId) => setOpenRoomId(roomId)}
+            onClearRoom={() => setOpenRoomId(null)}
+          />
+        ) : (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void startNewSessionFromFocus()}
+            className="mb-1 w-full justify-center gap-1.5 border-sidebar-border bg-sidebar text-sidebar-foreground hover:bg-sidebar hover:border-sidebar-foreground/25"
+          >
+            <SquarePen className="size-3.5" />
+            {t('sidebar.newSession')}
+          </Button>
+        )}
       </div>
       <Tabs value={activeSidebarTab} onValueChange={handleSelectSidebarTab} className="mx-1.5 mb-1 shrink-0">
         <TabsList className="sidebar-session-tabs">
-          <TabsTrigger value="sessions" className="py-2">
-            <MessageSquare className="size-3.5" />
-            {t('sidebar.tabs.sessions')}
+          <TabsTrigger
+            value="sessions"
+            className="py-2"
+            data-workspace-mode={isBotMode ? 'bots' : 'sessions'}
+            title={hasBots ? `${t('bots.sidebar.switchWorkspace')} (${isMac ? '⌘1' : 'Ctrl+1'})` : undefined}
+            onMouseDownCapture={() => {
+              togglePrimaryOnClickRef.current = activeSidebarTab === 'sessions'
+            }}
+            onClick={(e) => {
+              const shouldToggle = e.detail === 0 ? activeSidebarTab === 'sessions' : togglePrimaryOnClickRef.current
+              togglePrimaryOnClickRef.current = false
+              if (hasBots && shouldToggle) {
+                void switchWorkspace(sidebarWorkspace === 'bots' ? 'sessions' : 'bots')
+              }
+            }}
+          >
+            {isBotMode ? <Bot className="size-3.5 shrink-0" /> : <MessageSquare className="size-3.5 shrink-0" />}
+            <span>{isBotMode ? t('sidebar.bots') : t('sidebar.tabs.sessions')}</span>
+            {hasBots && <ArrowLeftRight className="size-3 shrink-0 opacity-50" />}
           </TabsTrigger>
           <TabsTrigger value="files" className="py-2">
             <FolderClosed className="size-3.5" />
@@ -846,6 +984,22 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
       <PluginSlotErrorBoundary fallback={null}>
         <SlotList name="sidebar.drawer" props={{ open: true }} />
       </PluginSlotErrorBoundary>
+
+      {showBotList ? (
+        <BotSidebarList
+          query={botSearchQuery}
+          bots={bots}
+          activeFolder={currentFolder}
+          activeSessionId={currentActiveSid ?? null}
+          openHome={(botId) => window.app.bots.openHome(botId)}
+          onSwitchSession={handleSwitchSession}
+          rooms={rooms}
+          activeRoomId={openRoomId}
+          onOpenRoom={(roomId) => setOpenRoomId(roomId)}
+          onClearRoom={() => setOpenRoomId(null)}
+        />
+      ) : (
+        <>
 
       {!showSessionFocus && !isCustomSidebarTab && pinnedAndDrafts}
 
@@ -1091,6 +1245,8 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
         )}
       </div>
       </div>
+      )}
+        </>
       )}
 
       <div className="flex items-center gap-1 px-3 py-2">

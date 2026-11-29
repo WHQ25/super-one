@@ -1,31 +1,33 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Bot } from 'lucide-react'
+import { Bot, Loader2, MessageSquare, MessagesSquare, Plus, Upload } from 'lucide-react'
 import { toast } from 'sonner'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@superone/ui/components/ui/dropdown-menu'
+import { IconButton } from '@superone/ui/components/ui/icon-button'
 import type { BotSummary } from '@superone/shared/bot'
 import { formatUnreadCount } from '@superone/shared/bot'
+import type { BotImportPreview, BotManagementAPI } from '@superone/shared/bot-management'
 import type { RoomSummary } from '@superone/shared/bot-rooms'
-import { Loader2, MessagesSquare } from 'lucide-react'
+import { cn } from '@superone/ui/lib/utils'
+import { BotImportDialog } from '../bots/BotImportDialog'
+import { RoomEditorDialog, type RoomDraft } from '../rooms/RoomDialogs'
 import { SidebarCollapse } from './SidebarCollapse'
 import { SidebarSectionLabel } from './SidebarSectionLabel'
 import { sidebarSectionPanelId, useSidebarSectionCollapsed } from './sidebar-section-collapse'
 import { BotRow } from './BotRow'
-import { cn } from '@superone/ui/lib/utils'
 
 export interface BotsSectionProps {
   bots: BotSummary[]
-  /** The chat on screen, to mark the bot whose Home Thread it is. */
   activeFolder: string | null
   activeSessionId: string | null
-  /** Resolves (creating when needed) the bot's Home Thread. */
   openHome: (botId: string) => Promise<{ sessionId: string; projectPath: string }>
   onSwitchSession: (folderPath: string, sessionId: string) => void | Promise<void>
   rooms?: RoomSummary[]
   activeRoomId?: string | null
   onOpenRoom?: (roomId: string) => void
+  api?: BotManagementAPI
 }
 
-/** One room: its name, its members' avatars, who is replying and how many bot messages are unread. */
 export function RoomRow({ room, isActive, onOpen }: { room: RoomSummary; isActive: boolean; onOpen: (roomId: string) => void }) {
   const { t } = useTranslation()
   return (
@@ -51,13 +53,25 @@ export function RoomRow({ room, isActive, onOpen }: { room: RoomSummary; isActiv
   )
 }
 
-/** The Bots group: one row per bot, the main bot first. */
-export function BotsSection({ bots, activeFolder, activeSessionId, openHome, onSwitchSession, rooms = [], activeRoomId = null, onOpenRoom }: BotsSectionProps) {
+export function BotsSection({
+  bots,
+  activeFolder,
+  activeSessionId,
+  openHome,
+  onSwitchSession,
+  rooms = [],
+  activeRoomId = null,
+  onOpenRoom,
+  api = window.app?.bots,
+}: BotsSectionProps) {
   const { t } = useTranslation()
   const [collapsed, toggle] = useSidebarSectionCollapsed('bots')
   const [opening, setOpening] = useState<string | null>(null)
+  const [creatingRoom, setCreatingRoom] = useState<RoomDraft | null>(null)
+  const [importing, setImporting] = useState<BotImportPreview | null>(null)
   if (bots.length === 0) return null
   const unreadTotal = bots.reduce((sum, bot) => sum + bot.unread, 0)
+  const main = bots.find((bot) => bot.isMain) ?? null
 
   const open = async (bot: BotSummary) => {
     setOpening(bot.id)
@@ -71,6 +85,42 @@ export function BotsSection({ bots, activeFolder, activeSessionId, openHome, onS
     }
   }
 
+  const startImport = async () => {
+    if (!api) return
+    try {
+      const preview = await api.importPreview()
+      if (preview) setImporting(preview)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err))
+    }
+  }
+
+  const actions = api ? (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <IconButton size="xs" variant="nested" aria-label={t('bots.actions.menuLabel')}>
+          <Plus />
+        </IconButton>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem onSelect={() => setCreatingRoom({ name: '', botIds: [] })}>
+          <MessagesSquare className="size-4" />
+          {t('bots.actions.newRoom')}
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => void startImport()}>
+          <Upload className="size-4" />
+          {t('bots.actions.importBot')}
+        </DropdownMenuItem>
+        {main && (
+          <DropdownMenuItem onSelect={() => void open(main)}>
+            <MessageSquare className="size-4" />
+            {t('bots.actions.askMain', { name: main.name })}
+          </DropdownMenuItem>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  ) : undefined
+
   return (
     <div className="flex min-w-0 flex-col px-2 pt-1 pb-1" data-sidebar-bots>
       <SidebarSectionLabel
@@ -79,44 +129,53 @@ export function BotsSection({ bots, activeFolder, activeSessionId, openHome, onS
         collapsed={collapsed}
         onToggle={toggle}
         icon={<Bot className="text-sidebar-foreground/45" />}
+        actions={actions}
       >
         {t('sidebar.bots')}
       </SidebarSectionLabel>
       <SidebarCollapse id={sidebarSectionPanelId('bots')} open={!collapsed}>
-        {bots.map((bot) => (
-          <div key={bot.id} className="min-w-0">
+        <div className="space-y-0.5">
+          {bots.map((bot) => (
             <BotRow
+              key={bot.id}
               bot={bot}
-              isActive={activeFolder === bot.homePath && !!bot.homeSessionId && activeSessionId === bot.homeSessionId}
+              isActive={activeFolder === bot.homePath && Boolean(activeSessionId)}
               opening={opening === bot.id}
               onOpen={(target) => void open(target)}
             />
-            {bot.workSessions?.length ? (
-              <ul className="ml-5 border-l border-sidebar-border/70 pl-1.5" aria-label={t('bots.row.workSessions', { name: bot.name })}>
-                {bot.workSessions.map((work) => (
-                  <li key={work.sessionId}>
-                    <button
-                      type="button"
-                      onClick={() => void onSwitchSession(bot.homePath, work.sessionId)}
-                      className={cn(
-                        'flex w-full min-w-0 items-center gap-1.5 rounded-md px-2 py-1 text-left text-xs text-sidebar-foreground/80 hover:bg-sidebar-hover',
-                        activeFolder === bot.homePath && activeSessionId === work.sessionId && 'bg-sidebar-accent sidebar-selected',
-                      )}
-                    >
-                      <span className="min-w-0 truncate">{work.title}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-          </div>
-        ))}
+          ))}
+        </div>
         {rooms.length > 0 && onOpenRoom && (
           <div className="mt-1" aria-label={t('sidebar.rooms')} role="group">
             {rooms.map((room) => <RoomRow key={room.id} room={room} isActive={activeRoomId === room.id} onOpen={onOpenRoom} />)}
           </div>
         )}
       </SidebarCollapse>
+      {api && (
+        <RoomEditorDialog
+          draft={creatingRoom}
+          bots={bots}
+          api={api}
+          onClose={() => setCreatingRoom(null)}
+          onSaved={(room) => onOpenRoom?.(room.id)}
+        />
+      )}
+      {api && importing && (
+        <BotImportDialog
+          preview={importing}
+          onCancel={() => { void api.importCancel(importing.token); setImporting(null) }}
+          onImport={async (spec) => {
+            try {
+              const created = await api.importBot({ token: importing.token, spec })
+              setImporting(null)
+              toast.success(t('settings.bots.import.done', { name: created.name }))
+              await open(created)
+            } catch (err) {
+              toast.error(err instanceof Error ? err.message : String(err))
+            }
+          }}
+        />
+      )}
     </div>
   )
 }

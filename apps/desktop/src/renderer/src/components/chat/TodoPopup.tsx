@@ -1,9 +1,10 @@
 import { useEffect, useCallback } from 'react'
-import { COMPLETED_TODO_CLEAR_MS, isTodoFinished, todosAllCompleted } from '@superone/chat-core'
+import { COMPLETED_TODO_CLEAR_MS, todosAllCompleted } from '@superone/chat-core'
 import { useChatStore, useActiveSession } from '@/stores/chat'
 import { useShallow } from 'zustand/react/shallow'
 import { Kbd } from '@superone/ui/components/ui/kbd'
 import { TodoListPanel } from './TodoListPanel'
+import { toTodoListPanelItems } from './todo-panel-items'
 
 export function TodoPopup() {
   // Narrow selectors only — never subscribe to full messages (stream hot path).
@@ -63,24 +64,7 @@ export function TodoPopup() {
 
   if (sessionTodoList.length === 0) return null
 
-  const inverseBlockers: Record<string, string[]> = {}
-  for (const t of sessionTodoList) {
-    for (const blockedId of t.blocks ?? []) {
-      if (!inverseBlockers[blockedId]) inverseBlockers[blockedId] = []
-      inverseBlockers[blockedId].push(t.id)
-    }
-  }
-
-  const panelItems = sessionTodoList.map((todo) => ({
-    id: todo.id,
-    text: todo.status === 'in_progress' && todo.activeForm ? todo.activeForm : todo.subject,
-    status: todo.status,
-    description: todo.description || undefined,
-    owner: todo.owner,
-    blockedBy: Array.from(new Set([...(todo.blockedBy ?? []), ...(inverseBlockers[todo.id] ?? [])]))
-      .filter((blockerId) => todos[blockerId] && !isTodoFinished(todos[blockerId].status))
-      .map((blockerId) => todos[blockerId].id),
-  }))
+  const panelItems = toTodoListPanelItems(todos)
 
   return (
     <TodoListPanel

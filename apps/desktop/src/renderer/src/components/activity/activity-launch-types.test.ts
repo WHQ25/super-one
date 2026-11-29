@@ -4,9 +4,15 @@ import { renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const hoisted = vi.hoisted(() => ({
+  openBotHomeTab: vi.fn(),
+  openBotSettingsTab: vi.fn(),
   openDeviceTab: vi.fn(),
   openTrajectoryTab: vi.fn(),
   focusActivePanelContent: vi.fn(),
+  appState: {
+    currentFolder: '/repo',
+    experimentalBotsEnabled: false,
+  },
   chatState: {
     activeProject: '/repo',
     projectSessions: {
@@ -20,6 +26,8 @@ const hoisted = vi.hoisted(() => ({
 
 vi.mock('./activity-panel-api', () => ({
   focusActivePanelContent: hoisted.focusActivePanelContent,
+  openBotHomeTab: hoisted.openBotHomeTab,
+  openBotSettingsTab: hoisted.openBotSettingsTab,
   openBrowserTab: vi.fn(),
   openDeviceTab: hoisted.openDeviceTab,
   openReviewTab: vi.fn(),
@@ -29,8 +37,8 @@ vi.mock('./activity-panel-api', () => ({
 
 vi.mock('@/stores/app', () => ({
   useAppStore: Object.assign(
-    (selector: (s: { currentFolder: string }) => unknown) => selector({ currentFolder: '/repo' }),
-    { getState: () => ({ currentFolder: '/repo' }) },
+    (selector: (s: typeof hoisted.appState) => unknown) => selector(hoisted.appState),
+    { getState: () => hoisted.appState },
   ),
 }))
 
@@ -68,6 +76,10 @@ beforeEach(() => {
     configurable: true,
     value: { platform: 'darwin' },
   })
+  hoisted.appState.currentFolder = '/repo'
+  hoisted.appState.experimentalBotsEnabled = false
+  hoisted.openBotHomeTab.mockReset()
+  hoisted.openBotSettingsTab.mockReset()
   hoisted.openDeviceTab.mockReset()
   hoisted.openTrajectoryTab.mockReset()
   activeHarness('dsh')
@@ -145,5 +157,34 @@ describe('activity launcher entries', () => {
     vi.resetModules()
 
     expect(await launchIds()).toEqual(['browser', 'terminal', 'review', 'device', 'trajectory'])
+  })
+
+  it('offers only Bot Home and Bot Settings tabs on a bot session', async () => {
+    const bot = { id: 'bot-ci', name: 'CI Watcher', homePath: '/bots/bot-ci' }
+    hoisted.appState.currentFolder = '/bots/bot-ci'
+    hoisted.appState.experimentalBotsEnabled = true
+    Object.defineProperty(window, 'app', {
+      configurable: true,
+      value: {
+        platform: 'darwin',
+        bots: {
+          list: async () => [bot],
+          onChanged: () => () => {},
+        },
+      },
+    })
+    const { waitFor } = await import('@testing-library/react')
+    const { useActivityLaunchTypes } = await import('./activity-launch-types')
+    const { result } = renderHook(() => useActivityLaunchTypes())
+
+    await waitFor(() => {
+      expect(result.current.map((type) => type.id)).toEqual(['bot-home', 'bot-settings'])
+    })
+
+    result.current.find((type) => type.id === 'bot-home')?.onOpen()
+    expect(hoisted.openBotHomeTab).toHaveBeenCalledWith('bot-ci', 'CI Watcher')
+
+    result.current.find((type) => type.id === 'bot-settings')?.onOpen()
+    expect(hoisted.openBotSettingsTab).toHaveBeenCalledWith('bot-ci', 'CI Watcher')
   })
 })

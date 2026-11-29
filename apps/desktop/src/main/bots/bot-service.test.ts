@@ -140,4 +140,38 @@ describe('BotService', () => {
     expect(readFileSync(join(imported.homePath!, 'memory', 'deploy.md'), 'utf8')).toBe('x')
     expect(JSON.parse(readFileSync(join(imported.homePath!, 'bot.json'), 'utf8')).name).toBe('CI (2)')
   })
+
+  it('invokes onCreated for new bots and skips it for imported bots', () => {
+    const created: string[] = []
+    const bots = new BotService({
+      onCreated: (row) => { created.push(row.id) },
+      superoneHome: () => home,
+      isEnabled: () => true,
+      defaultHarness: () => 'codex',
+      getSession: (id) => live.get(id) ?? null,
+      disposeSession: async (id) => { disposed.push(id) },
+    })
+    const row = bots.create({ spec })
+    expect(created).toEqual([row.id])
+    const imported = bots.importBot(spec, row.homePath!)
+    expect(created).toEqual([row.id])
+    expect(imported.id).not.toBe(row.id)
+  })
+
+  it('includes latest assistant reply preview from live or saved messages', () => {
+    db.exec('CREATE TABLE chat_messages (id TEXT, session_id TEXT, sort_order INTEGER, role TEXT, status TEXT, content_json TEXT, provider_id TEXT)')
+    const bots = service()
+    const row = bots.create({ spec })
+    const { sessionId } = bots.ensureHomeThread(row.id)
+    db.prepare('INSERT INTO chat_messages VALUES (?, ?, ?, ?, ?, ?, ?)').run(
+      'm1',
+      sessionId,
+      0,
+      'assistant',
+      'complete',
+      JSON.stringify([{ type: 'text', text: 'Hi!   I am CI Watcher.\nReady to help.' }]),
+      'claude',
+    )
+    expect(bots.get(row.id)?.lastReplyPreview).toBe('Hi! I am CI Watcher. Ready to help.')
+  })
 })

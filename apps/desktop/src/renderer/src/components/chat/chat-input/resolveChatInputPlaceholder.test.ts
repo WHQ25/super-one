@@ -4,11 +4,13 @@ import type { HarnessId } from '@superone/shared/agent-types'
 import { inPlanMode, type PlanModeFields } from '@/harness-ui/strategies'
 import { resolveChatInputPlaceholder } from './resolveChatInputPlaceholder'
 
-const t = ((key: string, options?: { agent?: string }) => options?.agent ? `${key}:${options.agent}` : key) as TFunction
+const t = ((key: string, options?: { agent?: string; name?: string }) => (
+  options?.name ? `${key}:${options.name}` : options?.agent ? `${key}:${options.agent}` : key
+)) as TFunction
 
-function placeholder(provider: HarnessId, fields: Partial<PlanModeFields>, acpAgentName = ''): string {
+function placeholder(provider: HarnessId, fields: Partial<PlanModeFields>, acpAgentName = '', botName?: string): string {
   const session = { permissionMode: 'default', selectedCodexCollaborationMode: 'default', openCodeAgentId: null, ...fields } as PlanModeFields
-  return resolveChatInputPlaceholder(t, { provider, planMode: inPlanMode(provider, session), acpAgentName })
+  return resolveChatInputPlaceholder(t, { provider, planMode: inPlanMode(provider, session), acpAgentName, botName })
 }
 
 describe('resolveChatInputPlaceholder', () => {
@@ -35,5 +37,10 @@ describe('resolveChatInputPlaceholder', () => {
     expect(placeholder('codex', { permissionMode: 'plan' })).toBe('chat.placeholder.codexAsk')
     expect(placeholder('acp-antigravity', {}, 'Gemini')).toBe('chat.placeholder.acpAsk:Gemini')
     expect(placeholder('acp-grok', { permissionMode: 'plan' }, 'Grok')).toBe('chat.placeholder.acpPlan:Grok')
+  })
+
+  it('uses bot-specific copy when talking to a bot', () => {
+    expect(placeholder('acp-antigravity', {}, 'Antigravity', 'SuperBot')).toBe('chat.placeholder.botAsk:SuperBot')
+    expect(placeholder('claude', { permissionMode: 'plan' }, '', 'CI Watcher')).toBe('chat.placeholder.botPlan:CI Watcher')
   })
 })

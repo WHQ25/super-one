@@ -4,19 +4,22 @@ A bot is SuperOne's one named agent: a persistent worker with a definition, a
 home folder that holds its personality and memory, its own sessions and the
 means to act without being asked. Bots are experimental and off by default
 behind `experimentalBotsEnabled` (Settings → General → Experimental). Turning
-the switch on seeds the main bot and shows the Bots sidebar group, the Bots
-page (Settings → Agent → Bots) and the bot tools. Turning it off hides them and
-keeps routines from starting; bots, their homes and their conversations are
-kept. Bots live on this desktop. A bot may be bound to a paired node, which then
-runs its sessions (§On a paired node), or given a sandbox of its own that this
-desktop starts (§In a sandbox); a node never lists or schedules bots itself.
+the switch on seeds the main bot and shows the Bots sidebar group, shared bot
+settings (Settings → Agent → Bots), each bot's Bot Panel (Bot Home and Bot
+Settings tabs) and the bot tools. Creating a new local bot also triggers an
+initial greeting turn so the bot introduces itself in its Home Thread. Turning
+the switch off hides them and keeps routines from starting; bots,
+their homes and their conversations are kept. Bots live on this desktop. A bot
+may be bound to a paired node, which then runs its sessions (§On a paired node),
+or given a sandbox of its own that this desktop starts (§In a sandbox); a node
+never lists or schedules bots itself.
 
 ## Definition, home and Home Thread
 
 `BotSpec` (`packages/shared/src/bot.ts`) is the definition: name, description,
 avatar, runtime (harness, model, effort, harness options, permission mode,
 sandbox mode), computer and the repositories it may check out. It changes only
-through the main bot's confirm card or the Bots page; `parseBotSpec` checks it
+through the main bot's confirm card or the bot's Activity Panel Bot Info tab; `parseBotSpec` checks it
 and `botSpecWidenings` names what a change lets the bot reach (a new
 repository, another computer, a higher permission mode) so the card highlights
 it. A bot with no permission mode starts in `auto` where its harness offers it
@@ -89,10 +92,11 @@ layout keeps notes at `browser/<domain>`, `computer/<platform>/<app>` and
 `device/<platform>/<app>`, under `projects/<repository>/` when the cwd is a bot
 checkout; `BOT_HOME` itself is not a project. The repository key is the
 normalized remote (`botRepositoryKey`), so it still matches after a move. A
-read that finds nothing borrows the machine's store, read-only. The Bots page
-copies a bot's site or app note (not one under `projects/`, whose key the
-machine store does not know) into the machine's store as global experience
-(`copyBotNoteToMachine`), replacing a machine note of the same topic.
+read that finds nothing borrows the machine's store, read-only. The bot's
+Activity Panel Bot Info tab copies a bot's site or app note (not one under
+`projects/`, whose key the machine store does not know) into the machine's store
+as global experience (`copyBotNoteToMachine`), replacing a machine note of the
+same topic.
 
 ## Self-learning
 
@@ -108,7 +112,7 @@ update before adding, record corrections, never save a secret or an unresolved
 failure, deprecate instead of delete. The host diffs `memory/` and `USER.md`
 around it and appends one row naming what changed. Reviews never overlap per
 bot, never start while the thread is busy or waiting, and follow the per-bot
-switch on the Bots page. The reviewer works on a `ReviewThread` (busy, turns,
+switch in its Activity Panel Bot Info tab. The reviewer works on a `ReviewThread` (busy, turns,
 snapshot, fork, row), so a bot on a node is reviewed by the same triggers,
 prompt and diff (§On a paired node).
 
@@ -231,13 +235,13 @@ user's messages are the user's; another bot's message can ask, it cannot
 authorize. `room_send` lets a bot post to a room it belongs to from any of its
 own sessions. The sidebar lists rooms with unread counts, the room view draws
 the log (`chat-view` `RoomLog`) with `@` mentions, who is replying and stop,
-and the Bots page creates and edits rooms.
+the sidebar Bots `+` menu creates rooms, and the room header edits or deletes them.
 
 ## Moving a bot
 
-`BOT_HOME` is the bot. **Export** on the Bots page saves it as a gzipped tar
+`BOT_HOME` is the bot. **Export** in the bot's Activity Panel Bot Info tab saves it as a gzipped tar
 without its checkouts (`packages/runtime/src/fs/bot-archive.ts`). **Import**
-reads `bot.json` from an archive and shows the definition in a confirm dialog
+(from the sidebar Bots `+` menu) reads `bot.json` from an archive and shows the definition in a confirm dialog
 that asks where each repository lives on this machine; confirming creates a new
 bot (a taken name gets a suffix) and copies the soul, memory, skills and tools
 into its home. `USER.md` stays with each machine.
@@ -254,8 +258,9 @@ credentials (`bots/bot-node.ts`):
   project when the bot's first session starts. Its notes live there and the bot
   writes them with its file tools; no host rebuilds an index for it. The
   definition, `SOUL.md` and `USER.md` stay on this desktop, and each new session
-  gets fresh copies of the two files in the node's home, so edits go through the
-  Bots page.
+  gets fresh copies of the two files in the node's home, so edits to `SOUL.md`
+  go through the bot's Activity Panel Bot Info tab and edits to shared `USER.md`
+  go through Settings → Agent → Bots.
 - **Home Thread.** Opening the bot (`BotService.openHome`) creates the session
   on the node through the environment gateway with the bot's launch prompt as
   `systemPromptAppend` and `bot: { botId, role }`. The node keeps both on the
@@ -279,7 +284,7 @@ credentials (`bots/bot-node.ts`):
   `isolated` routine runs in a fresh `run` session of the bot, bound to the
   Home Thread's controller, and ends with a result row in the Home Thread; a
   `home` heartbeat is a host turn there, skipped when the thread is busy or
-  waiting. Neither has a turn deadline. The Bots page lists the bot's routines
+  waiting. Neither has a turn deadline. The bot's Activity Panel Bot Info tab lists the bot's routines
   from the node and switches them there. A bot's own node session cannot call
   `automation_apply` (there is no confirm card for it on the node).
 - **`notify_user` while this desktop is away.** The call is a Host Action
@@ -329,7 +334,7 @@ exactly as a bot on a paired node (§On a paired node), with the same limits.
   `@super-one/cli` at this desktop's version and runs `superone start` on the
   sandbox's port; it is built from a Dockerfile on stdin the first time, with
   nothing from this machine in its context. The `-gui` variant adds Xvfb,
-  fluxbox and noVNC; the Bots page opens its display.
+  fluxbox and noVNC; the bot's Activity Panel Bot Info tab opens its display.
 - **What it gets from this machine.** The bot's home, mounted read-write at
   the node's `~/.superone/bots/<botId>`, and `bots/shared` read-only, so its
   notes, soul and skills are the desktop's own files and the host's memory index
@@ -340,14 +345,14 @@ exactly as a bot on a paired node (§On a paired node), with the same limits.
 - **Its own credentials.** The user signs in to the harness and the forge
   inside the sandbox, from a terminal on its node under Remote Control, and runs
   `superone harness enable <harness>` there; opening the bot before that says so.
-- **Lifecycle.** `SandboxManager.ensureRunning` (on opening the bot, or Start on
-  the Bots page) creates the sandbox on free loopback ports or starts it, waits
+- **Lifecycle.** `SandboxManager.ensureRunning` (on opening the bot, or Start in
+  its Activity Panel Bot Info tab) creates the sandbox on free loopback ports or starts it, waits
   for the node's `/health`, and pairs with a token minted inside it by
   `superone pair-create` (`direct-node-pairing.ts`, shared with the local lab).
   `bot_sandboxes` records the sandbox and the node paired in it. A sandbox is
   stopped after 30 minutes with no session opened and no event streamed from
   it; deleting the bot removes it and forgets the pairing. The bot's row and
-  the Bots page show starting, running, stopped, errors and a missing backend.
+  its Activity Panel Bot Info tab show starting, running, stopped, errors and a missing backend.
 
 ## On the phone
 

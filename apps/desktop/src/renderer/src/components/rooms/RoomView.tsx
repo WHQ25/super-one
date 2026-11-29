@@ -1,16 +1,19 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Loader2, Send, Square, X } from 'lucide-react'
+import { Loader2, MoreHorizontal, Pencil, Send, Square, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@superone/ui/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@superone/ui/components/ui/dropdown-menu'
 import { IconButton } from '@superone/ui/components/ui/icon-button'
 import { cn } from '@superone/ui/lib/utils'
+import type { BotSummary } from '@superone/shared/bot'
 import type { BotManagementAPI } from '@superone/shared/bot-management'
 import { ROOM_MESSAGE_MAX, type RoomMember } from '@superone/shared/bot-rooms'
 import { RoomLogPresenter, RoomMemberChip } from '@superone/chat-view/presenters/RoomLog'
+import { useBots } from '../sidebar/use-bots'
+import { RoomDeleteDialog, RoomEditorDialog, type RoomDraft } from './RoomDialogs'
 import { useRoom } from './use-rooms'
 
-/** The `@` word being typed at the caret, if any. */
 function mentionQuery(text: string, caret: number): { start: number; query: string } | null {
   const before = text.slice(0, caret)
   const match = /(^|\s)@([\w-]*)$/.exec(before)
@@ -20,19 +23,22 @@ function mentionQuery(text: string, caret: number): { start: number; query: stri
 export interface RoomViewProps {
   roomId: string
   api?: BotManagementAPI
+  bots?: BotSummary[]
   onClose?: () => void
-  /** Renders a message body (the desktop markdown renderer); plain text when absent. */
   renderMarkdown?: (text: string) => React.ReactNode
 }
 
-/** A room: the shared log with sender chips, who is replying, a composer with `@` mentions of members, and stop. */
-export function RoomView({ roomId, api = window.app.bots, onClose, renderMarkdown }: RoomViewProps) {
+export function RoomView({ roomId, api = window.app.bots, bots: providedBots, onClose, renderMarkdown }: RoomViewProps) {
   const { t } = useTranslation()
   const { messages, summary } = useRoom(roomId, api)
+  const loadedBots = useBots(providedBots === undefined, api)
+  const bots = providedBots ?? loadedBots
   const [draft, setDraft] = useState('')
   const [caret, setCaret] = useState(0)
   const [sending, setSending] = useState(false)
   const [highlight, setHighlight] = useState(0)
+  const [editingRoom, setEditingRoom] = useState<RoomDraft | null>(null)
+  const [deletingRoom, setDeletingRoom] = useState<boolean>(false)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const endRef = useRef<HTMLDivElement>(null)
   const members = useMemo(() => summary?.members ?? [], [summary])
@@ -95,6 +101,25 @@ export function RoomView({ roomId, api = window.app.bots, onClose, renderMarkdow
             {members.map((member) => <RoomMemberChip key={member.botId} member={member} className="font-normal text-muted-foreground" />)}
           </div>
         </div>
+        {summary && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <IconButton tooltip={t('rooms.actions')} aria-label={t('rooms.actions')}>
+                <MoreHorizontal className="size-4" />
+              </IconButton>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={() => setEditingRoom({ id: summary.id, name: summary.name, botIds: summary.members.map((member) => member.botId) })}>
+                <Pencil className="size-4" />
+                {t('rooms.edit')}
+              </DropdownMenuItem>
+              <DropdownMenuItem variant="destructive" onSelect={() => setDeletingRoom(true)}>
+                <Trash2 className="size-4" />
+                {t('rooms.delete')}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
         {onClose && <IconButton tooltip={t('rooms.close')} aria-label={t('rooms.close')} onClick={onClose}><X className="size-4" /></IconButton>}
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto">
@@ -148,6 +173,18 @@ export function RoomView({ roomId, api = window.app.bots, onClose, renderMarkdow
             : <Button size="sm" disabled={!draft.trim() || sending} onClick={() => void send()}>{sending ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}{t('rooms.send')}</Button>}
         </div>
       </div>
+      <RoomEditorDialog
+        draft={editingRoom}
+        bots={bots}
+        api={api}
+        onClose={() => setEditingRoom(null)}
+      />
+      <RoomDeleteDialog
+        room={deletingRoom && summary ? summary : null}
+        api={api}
+        onClose={() => setDeletingRoom(false)}
+        onDeleted={onClose}
+      />
     </div>
   )
 }

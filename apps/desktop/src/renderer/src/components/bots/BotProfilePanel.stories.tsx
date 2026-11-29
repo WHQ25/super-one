@@ -1,0 +1,93 @@
+import type { Meta, StoryObj } from '@storybook/react-vite'
+import { expect, fn, userEvent, within } from 'storybook/test'
+import { botApiFixture as api } from './bot-api-fixture'
+import { BotProfilePanel } from './BotProfilePanel'
+import { botFixture, MAIN_BOT_FIXTURE } from '../sidebar/bot-fixtures'
+
+const meta = {
+  title: 'Bots/BotProfilePanel',
+  component: BotProfilePanel,
+  args: { onClose: fn(), onTitleChange: fn() },
+  render: (args) => <div className="h-[680px] w-[420px] border border-border bg-card"><BotProfilePanel {...args} /></div>,
+} satisfies Meta<typeof BotProfilePanel>
+
+export default meta
+type Story = StoryObj<typeof meta>
+
+export const Default: Story = {
+  args: {
+    botId: 'bot-ci',
+    api: api([MAIN_BOT_FIXTURE, botFixture()], {
+      soul: '# CI Watcher\n\nKeep the main branch green.\n',
+      checkouts: ['/Users/me/.superone/bots/bot-ci/projects/acme-app/main'],
+      routines: [
+        { id: 'r1', name: 'Morning CI Check', scheduleSummary: 'Every day at 09:00', runTarget: 'isolated', enabled: true, lastRunStatus: 'completed' },
+      ],
+      tools: {
+        support: 'any-cwd',
+        servers: [{ name: 'github', type: 'http', disabled: false }],
+        skills: ['triage-ci'],
+        apps: [],
+      },
+    }),
+  },
+}
+
+export const MainBot: Story = {
+  args: {
+    botId: MAIN_BOT_FIXTURE.id,
+    api: api([MAIN_BOT_FIXTURE]),
+  },
+}
+
+export const PausedBot: Story = {
+  args: {
+    botId: 'bot-ci',
+    api: api([MAIN_BOT_FIXTURE, botFixture({ state: 'paused', reviewEnabled: false })]),
+  },
+}
+
+export const SandboxBot: Story = {
+  args: {
+    botId: 'bot-sandbox',
+    api: api([
+      MAIN_BOT_FIXTURE,
+      botFixture({
+        id: 'bot-sandbox',
+        name: 'Sandbox Runner',
+        avatar: { emoji: '📦' },
+        spec: {
+          ...botFixture().spec,
+          name: 'Sandbox Runner',
+          computer: { kind: 'sandbox', environmentId: 'env-sandbox-1' },
+        },
+        sandbox: { state: 'running', backend: 'docker', port: 49200 },
+      }),
+    ]),
+  },
+}
+
+export const DeleteConfirm: Story = {
+  args: {
+    botId: 'bot-ci',
+    api: api([MAIN_BOT_FIXTURE, botFixture()]),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(await canvas.findByRole('button', { name: 'Delete' }))
+    const body = within(canvasElement.ownerDocument.body)
+    await expect(await body.findByText('Delete CI Watcher?')).toBeVisible()
+  },
+}
+
+export const NotFound: Story = {
+  args: {
+    botId: 'missing-bot',
+    api: api([MAIN_BOT_FIXTURE]),
+  },
+}
+
+export const Wide: Story = {
+  args: Default.args,
+  render: (args) => <div className="h-[680px] w-[720px] border border-border bg-card"><BotProfilePanel {...args} /></div>,
+}

@@ -8,8 +8,7 @@ import type { BotManagementAPI, BotRoutineView } from '@superone/shared/bot-mana
 
 const P = 'settings.bots.routines'
 
-/** A bot's routines: when each runs, where, how the last run went, and a switch. The bot creates them from its Home Thread. */
-export function BotRoutinesPanel({ botId, api }: { botId: string; api: BotManagementAPI }) {
+export function BotRoutinesPanel({ botId, api, flat = false }: { botId: string; api: BotManagementAPI; flat?: boolean }) {
   const { t } = useTranslation()
   const [routines, setRoutines] = useState<BotRoutineView[] | null>(null)
   const load = useCallback(async () => {
@@ -22,14 +21,21 @@ export function BotRoutinesPanel({ botId, api }: { botId: string; api: BotManage
   }, [api, botId])
   useEffect(() => { void load() }, [load])
 
-  if (!routines) return <p className="px-3 py-2 text-xs text-muted-foreground">{t('common.loading')}</p>
-  if (!routines.length) return <p className="px-3 py-3 text-xs text-muted-foreground">{t(`${P}.empty`)}</p>
+  if (!routines) return <p className={cn('text-xs text-muted-foreground/70', flat ? 'px-2 py-1' : 'px-3 py-2')}>{t('common.loading')}</p>
+  if (!routines.length) return <p className={cn('text-xs text-muted-foreground/70', flat ? 'px-2 py-1' : 'px-3 py-3')}>{t(`${P}.empty`)}</p>
   return (
-    <ul className="divide-y divide-border/60" data-bot-routines={botId}>
+    <ul className={cn(flat ? 'space-y-0.5' : 'divide-y divide-border/60')} data-bot-routines={botId}>
       {routines.map((routine) => {
         const Icon = routine.runTarget === 'home' ? HeartPulse : CalendarClock
         return (
-          <li key={routine.id} className={cn('flex min-w-0 items-center gap-3 px-3 py-2', !routine.enabled && 'opacity-60')}>
+          <li
+            key={routine.id}
+            className={cn(
+              'flex min-w-0 items-center gap-3',
+              flat ? 'rounded-md px-2 py-1.5 hover:bg-muted/40' : 'px-3 py-2',
+              !routine.enabled && 'opacity-60',
+            )}
+          >
             <Icon className="size-4 shrink-0 text-muted-foreground" />
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-medium">{routine.name}</p>

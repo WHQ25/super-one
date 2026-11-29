@@ -7,6 +7,7 @@ import { useTerminalStore } from '@/stores/terminal'
 import { useChatKeyboardShortcuts } from '@/hooks/useChatKeyboardShortcuts'
 import { useTerminalPanel } from '@/hooks/useTerminalPanel'
 import { useTerminalSync } from '@/hooks/useTerminalSync'
+import { useActiveBot } from '@/components/bots/use-active-bot'
 import { closeActiveTerminal, createNewTerminal } from '@/components/coding/terminal-panel-api'
 import { getDockApi, closeBrowserTab, closeActivityTerminalTab } from '@/components/activity/activity-panel-api'
 import { useMiniAppStore } from '@/stores/miniapp'
@@ -45,12 +46,13 @@ export const CodingLayout = memo(function CodingLayout({ foreground = true, scop
   useChatKeyboardShortcuts()
 
   const { open: termOpen, toggle: toggleTerminal } = useTerminalPanel()
+  const isBotSession = Boolean(useActiveBot())
   useTerminalSync()
   const [termHeight, setTermHeight] = useState(300)
   const currentFolder = useAppStore((s) => s.currentFolder)
   const hasTerminals = useTerminalStore((s) => (currentFolder ? (s.byProject[currentFolder]?.tabs.length ?? 0) : 0) > 0)
   const [termEverActive, setTermEverActive] = useState(false)
-  useEffect(() => { if (termOpen || hasTerminals) setTermEverActive(true) }, [termOpen, hasTerminals])
+  useEffect(() => { if (!isBotSession && (termOpen || hasTerminals)) setTermEverActive(true) }, [isBotSession, termOpen, hasTerminals])
 
   useEffect(() => {
     const store = useChatStore.getState()
@@ -60,11 +62,13 @@ export const CodingLayout = memo(function CodingLayout({ foreground = true, scop
   useEffect(() => {
     const handler = (e: KeyboardEvent): void => {
       if (e.key === 'j' && (e.metaKey || e.ctrlKey)) {
+        if (isBotSession) return
         e.preventDefault()
         toggleTerminal()
       } else if (
         e.key === 't' &&
         (e.metaKey || e.ctrlKey) &&
+        !isBotSession &&
         document.activeElement?.closest('.xterm')
       ) {
         e.preventDefault()
@@ -73,7 +77,7 @@ export const CodingLayout = memo(function CodingLayout({ foreground = true, scop
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
-  }, [toggleTerminal])
+  }, [toggleTerminal, isBotSession])
 
   useEffect(() => {
     return window.app.onCloseTabShortcut(() => {
@@ -116,14 +120,14 @@ export const CodingLayout = memo(function CodingLayout({ foreground = true, scop
       <div
         ref={termSurfaceRef}
         className="relative shrink-0 overflow-hidden transition-[height] duration-300 ease-[cubic-bezier(0.4,0,0.2,1)]"
-        style={{ height: !compact && termOpen ? termHeight : 0 }}
+        style={{ height: !compact && !isBotSession && termOpen ? termHeight : 0 }}
       >
         <div
           className="coding-terminal-surface flex flex-col border-t border-border bg-card"
           style={{ height: termHeight }}
         >
           <div className="min-h-0 flex-1">
-            {termEverActive && (
+            {!isBotSession && termEverActive && (
               <Suspense fallback={null}>
                 <TerminalPanel />
               </Suspense>
@@ -132,7 +136,7 @@ export const CodingLayout = memo(function CodingLayout({ foreground = true, scop
         </div>
       </div>
 
-      {termOpen && !compact && (
+      {termOpen && !compact && !isBotSession && (
         <div
           onPointerDown={startResize}
           className="group absolute inset-x-0 z-10 h-2 cursor-row-resize"

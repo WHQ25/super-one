@@ -159,6 +159,75 @@ export function isDockReady(): boolean {
   return dockApi !== null
 }
 
+export const BOT_HOME_PANEL_PREFIX = 'bot-home:'
+export const BOT_SETTINGS_PANEL_PREFIX = 'bot-settings:'
+
+export function botHomePanelId(botId: string): string {
+  return `${BOT_HOME_PANEL_PREFIX}${botId}`
+}
+
+export function botSettingsPanelId(botId: string): string {
+  return `${BOT_SETTINGS_PANEL_PREFIX}${botId}`
+}
+
+function openBotDockTab(
+  id: string,
+  component: 'bot-home' | 'bot-settings',
+  tabComponent: 'bot-home-tab' | 'bot-settings-tab',
+  botId: string,
+  title: string,
+  opts?: { reveal?: boolean; activate?: boolean },
+): void {
+  if (opts?.reveal !== false) ensureVisible()
+  recordMosaicOpen(id, () => openBotDockTab(id, component, tabComponent, botId, title, opts))
+  execOrDefer(() => {
+    if (!dockApi) return
+    const existing = dockApi.panels.find((p) => p.id === id)
+    if (existing) {
+      if (existing.title !== title) existing.api.setTitle(title)
+      if (opts?.activate !== false) activateInMaximizedGroup(existing)
+      return
+    }
+    const position = positionInMaximizedGroup()
+    dockApi.addPanel({
+      id,
+      component,
+      tabComponent,
+      title,
+      params: { botId },
+      ...(position ? { position } : {}),
+    })
+  })
+}
+
+export function openBotHomeTab(
+  botId: string,
+  title: string,
+  opts?: { reveal?: boolean; activate?: boolean },
+): void {
+  openBotDockTab(botHomePanelId(botId), 'bot-home', 'bot-home-tab', botId, title, opts)
+}
+
+export function closeBotHomeTab(botId: string): void {
+  const id = botHomePanelId(botId)
+  removeMosaicOpen(id)
+  dockApi?.panels.find((p) => p.id === id)?.api.close()
+}
+
+export function openBotSettingsTab(
+  botId: string,
+  title: string,
+  opts?: { reveal?: boolean; activate?: boolean },
+): void {
+  openBotDockTab(botSettingsPanelId(botId), 'bot-settings', 'bot-settings-tab', botId, title, opts)
+}
+
+export function closeBotSettingsTab(botId: string): void {
+  const id = botSettingsPanelId(botId)
+  removeMosaicOpen(id)
+  dockApi?.panels.find((p) => p.id === id)?.api.close()
+}
+
 export const PLUGIN_PANEL_PREFIX = 'plugin:'
 
 export function pluginPanelId(panelKey: string): string {

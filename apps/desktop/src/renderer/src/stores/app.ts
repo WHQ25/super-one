@@ -101,6 +101,9 @@ function isHarnessConfigSection(tab: string): tab is HarnessConfigSection {
   )
 }
 export type SidebarTab = 'sessions' | 'files'
+export type SidebarWorkspace = 'sessions' | 'bots'
+export type LastBotTarget = { kind: 'bot'; botId: string } | { kind: 'room'; roomId: string }
+export type LastSessionTarget = { projectPath: string; sessionId: string | null }
 
 interface WorktreeState {
   pendingBaseBranch: string | null
@@ -199,6 +202,12 @@ interface AppState extends HarnessThemeState {
 
   sidebarTab: SidebarTab
   setSidebarTab: (tab: SidebarTab) => void
+  sidebarWorkspace: SidebarWorkspace
+  setSidebarWorkspace: (workspace: SidebarWorkspace) => void
+  lastBotTarget: LastBotTarget | null
+  setLastBotTarget: (target: LastBotTarget | null) => void
+  lastSessionTarget: LastSessionTarget | null
+  setLastSessionTarget: (target: LastSessionTarget | null) => void
   showSidebar: boolean
   setShowSidebar: (show: boolean) => void
   sidebarWidth: number
@@ -763,6 +772,12 @@ export const useAppStore = create<AppState>((set, get) => ({
   harnessConfigSection: null,
   sidebarTab: 'sessions',
   setSidebarTab: (tab) => set({ sidebarTab: tab }),
+  sidebarWorkspace: 'sessions',
+  setSidebarWorkspace: (workspace) => set({ sidebarWorkspace: workspace }),
+  lastBotTarget: null,
+  setLastBotTarget: (target) => set({ lastBotTarget: target }),
+  lastSessionTarget: null,
+  setLastSessionTarget: (target) => set({ lastSessionTarget: target }),
   showSidebar: true,
   setShowSidebar: (show) => set({ showSidebar: show }),
   sessionListNonce: 0,

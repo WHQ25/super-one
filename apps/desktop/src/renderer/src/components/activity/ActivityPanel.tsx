@@ -17,7 +17,11 @@ import { ACTIVITY_PANEL_TRANSITION, LAYOUT } from '@/lib/layout-constants'
 import { ActivityHeaderGroupProvider, ActivityHeaderPrefix } from './ActivityHeaderPrefix'
 import { ResizeHandleLine } from '@/components/ResizeHandleLine'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuShortcut, DropdownMenuTrigger } from '@superone/ui/components/ui/dropdown-menu'
-import { exitMaximizedDock, isLayoutSwapping, isModPanePanel, isPersonClosingModPane, launchInGroup, restorePanelWidthAfterSideChat, setDockApi, SIDE_CHAT_PANEL_ID, toggleMaximizedActivityGroup, type ModPaneTabParams } from './activity-panel-api'
+import { exitMaximizedDock, isLayoutSwapping, isModPanePanel, isPersonClosingModPane, launchInGroup, openBotSettingsTab, restorePanelWidthAfterSideChat, setDockApi, SIDE_CHAT_PANEL_ID, toggleMaximizedActivityGroup, type ModPaneTabParams } from './activity-panel-api'
+import { BotHomePanel } from '@/components/bots/BotHomePanel'
+import { useActiveBot } from '@/components/bots/use-active-bot'
+import { useChatStore } from '@/stores/chat'
+import { switchToProjectSession } from '@/stores/chat-store/helpers/switch-to-session'
 import { bumpActivityDockRevision } from './activity-dock-revision'
 import { connectMcpAppTabs } from './mcp-app-tabs'
 import { attachChromeTabDrag } from './chrome-tab-drag'
@@ -55,6 +59,18 @@ function ActivityPrefixActions({ group, panels }: IDockviewHeaderActionsProps) {
 }
 
 function ActivityWatermark({ group }: IWatermarkPanelProps) {
+  const activeBot = useActiveBot()
+  if (activeBot) {
+    return (
+      <div className="relative h-full">
+        <BotHomePanel
+          botId={activeBot.id}
+          onOpenSettings={(bot) => openBotSettingsTab(bot.id, bot.name)}
+          onOpenSession={(projectPath, sessionId) => switchToProjectSession(() => useChatStore.getState(), projectPath, sessionId)}
+        />
+      </div>
+    )
+  }
   return (
     <div className="relative h-full">
       <ActivityLauncher group={group} />
@@ -63,7 +79,9 @@ function ActivityWatermark({ group }: IWatermarkPanelProps) {
 }
 
 function ActivityNewTabAction({ group }: IDockviewHeaderActionsProps) {
+  const activeBot = useActiveBot()
   const types = useActivityLaunchTypes()
+  if (activeBot) return null
   return (
     <div className="flex h-full items-center px-1.5" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
       <DropdownMenu>

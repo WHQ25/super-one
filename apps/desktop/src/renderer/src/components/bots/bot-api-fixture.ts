@@ -57,7 +57,17 @@ export function botApiFixture(initial: BotSummary[], files: BotFilesFixture = {}
     openHome: async (botId) => ({ botId, sessionId: `home-${botId}`, projectPath: `/bots/${botId}` }),
     rotateHome: async (botId) => ({ botId, sessionId: `home-${botId}-2`, projectPath: `/bots/${botId}` }),
     update: async ({ id, spec }) => {
-      bots = bots.map((bot) => bot.id === id ? { ...bot, name: spec.name, description: spec.description, avatar: spec.avatar, spec } : bot)
+      bots = bots.map((bot) => bot.id === id
+        ? {
+            ...bot,
+            name: spec.name,
+            description: spec.description,
+            avatar: spec.avatar,
+            harnessId: spec.runtime.harnessId,
+            acpAgentId: spec.runtime.acpAgentId,
+            spec,
+          }
+        : bot)
       changed()
       return bots.find((bot) => bot.id === id)!
     },

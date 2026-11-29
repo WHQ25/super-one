@@ -2,7 +2,7 @@ import { mcpAppPresentationIcon } from '@superone/shared/mcp-apps-metadata'
 import { useEffect, useLayoutEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { IDockviewPanelHeaderProps } from 'dockview-core'
-import { Blocks, Bot, Bug, FileDiff, Globe, Hexagon, Maximize, MessageCirclePlus, RotateCw, Route, Shrink, Smartphone, Terminal as TerminalIcon, Volume2, VolumeOff, X } from 'lucide-react'
+import { Blocks, Bot, Bug, FileDiff, Globe, Hexagon, Maximize, MessageCirclePlus, RotateCw, Route, Settings, Shrink, Smartphone, Terminal as TerminalIcon, Volume2, VolumeOff, X } from 'lucide-react'
 import { cn } from '@superone/ui/lib/utils'
 import { tabChipClass, TabTitle, TabActionButton } from './ActivityTabChrome'
 export { tabChipClass, TabTitle, TabActionButton } from './ActivityTabChrome'
@@ -401,6 +401,36 @@ export function ReviewTab(props: IDockviewPanelHeaderProps) {
   )
 }
 
+export function BotHomeTab(props: IDockviewPanelHeaderProps<{ botId: string }>) {
+  const { t } = useTranslation()
+  const active = useIsActive(props.api)
+  const title = usePanelTitle(props.api)
+  return (
+    <div className={tabChipClass(active)}>
+      <HoverCloseSlot onClose={() => props.api.close()}>
+        <Bot className="size-3.5 shrink-0" />
+      </HoverCloseSlot>
+      <TabTitle>{title || t('activity.launcher.botHome')}</TabTitle>
+      <MaximizeTabAction api={props.api} active={active} />
+    </div>
+  )
+}
+
+export function BotSettingsTab(props: IDockviewPanelHeaderProps<{ botId: string }>) {
+  const { t } = useTranslation()
+  const active = useIsActive(props.api)
+  const title = usePanelTitle(props.api)
+  return (
+    <div className={tabChipClass(active)}>
+      <HoverCloseSlot onClose={() => props.api.close()}>
+        <Settings className="size-3.5 shrink-0" />
+      </HoverCloseSlot>
+      <TabTitle>{title ? t('bots.panel.settingsTabTitle', { name: title }) : t('activity.launcher.botSettings')}</TabTitle>
+      <MaximizeTabAction api={props.api} active={active} />
+    </div>
+  )
+}
+
 export function PluginDockTab(props: IDockviewPanelHeaderProps) {
   const active = useIsActive(props.api)
   const title = usePanelTitle(props.api)
@@ -428,5 +458,7 @@ export const activityTabComponents: Record<string, React.FunctionComponent<IDock
   'device-tab': DeviceTab as React.FunctionComponent<IDockviewPanelHeaderProps>,
   'side-chat-tab': SideChatTab,
   'mod-pane-tab': ModPaneTab,
+  'bot-home-tab': BotHomeTab as React.FunctionComponent<IDockviewPanelHeaderProps>,
+  'bot-settings-tab': BotSettingsTab as React.FunctionComponent<IDockviewPanelHeaderProps>,
   'plugin-panel-tab': PluginDockTab,
 }

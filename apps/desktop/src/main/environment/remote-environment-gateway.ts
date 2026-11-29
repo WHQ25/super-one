@@ -1751,6 +1751,11 @@ export class RemoteEnvironmentGateway implements EnvironmentGateway {
     return this.client.rpc('session.setUiFlags', { sessionId, ...flags })
   }
 
+  /** A desktop bot's self-learning row in its Home Thread on this node. */
+  async appendBotNotice(sessionId: string, notes: Array<{ path: string; change: string }>): Promise<void> {
+    await this.client.rpc('session.appendBotNotice', { sessionId, notes })
+  }
+
   /**
    * Settle, unsettle, or delete sessions on this node. Delete blocks until the
    * user answers the confirm card, so the RPC itself has no client deadline.

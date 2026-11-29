@@ -213,6 +213,11 @@ export function newestRoomSessionId(botId: string, roomId: string): string | nul
   return row?.id ?? null
 }
 
+/** Every local seat session of a room. */
+export function roomSessionIds(roomId: string): string[] {
+  return (getDb().prepare('SELECT id FROM sessions WHERE bot_room_id = ?').all(roomId) as Array<{ id: string }>).map((row) => row.id)
+}
+
 export function setSessionRoom(sessionId: string, roomId: string): void {
   getDb().prepare('UPDATE sessions SET bot_room_id = ? WHERE id = ?').run(roomId, sessionId)
 }

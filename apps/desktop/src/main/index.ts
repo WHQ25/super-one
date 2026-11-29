@@ -115,7 +115,9 @@ import { buildSafeEnv } from './spawn-env'
 import { AgentService } from './agent/agent-service'
 import { SessionManagerImpl } from './session/session-manager'
 import { configureBotService, getBotService } from './bots/bot-service'
-import { observeNodeBotActivity } from './bots/bot-node'
+import { nodeHomeTurnEnded, observeNodeBotActivity } from './bots/bot-node'
+import { botRoomSeats, nodeReviewThread } from './bots/bot-node-turns'
+import { localRoomSeats } from './bots/bot-room-seats'
 import { buildBotLaunch } from './bots/bot-launch'
 import { BotReviewer } from './bots/bot-review'
 import { BotRoutineRunner } from './bots/bot-routines'
@@ -686,9 +688,14 @@ configureBotService({
   getSession: (sessionId) => sessionManager.getSession(sessionId),
   disposeSession: (sessionId) => sessionManager.disposeSession(sessionId),
 })
-botReviewer = new BotReviewer({ sessions: sessionManager, bots: getBotService()!, superoneHome })
+botReviewer = new BotReviewer({ sessions: sessionManager, bots: getBotService()!, superoneHome, remoteThread: (bot, sessionId) => nodeReviewThread(bot, sessionId, superoneHome) })
 botToolsReloader = new BotToolsReloader({ bots: getBotService()!, sessions: sessionManager })
-setRoomFloor(new RoomFloor({ sessions: sessionManager, bots: getBotService()!, onChanged: (roomId) => safeSend(BOT_CHANNELS.roomsChanged, roomId) }))
+setRoomFloor(new RoomFloor({
+  sessions: sessionManager,
+  bots: getBotService()!,
+  onChanged: (roomId) => safeSend(BOT_CHANNELS.roomsChanged, roomId),
+  seats: botRoomSeats(localRoomSeats({ sessions: sessionManager, bots: getBotService()! }), superoneHome),
+}))
 setSandboxManager(createSandboxManager({
   superoneHome,
   cliVersion: () => app.getVersion(),
@@ -2086,7 +2093,12 @@ function attachEnvironmentStatusBridge(host: EnvironmentHost): void {
     rendererAgentEventTransport.push(event)
     // A node bot's Home Thread counts its unread replies like a local one.
     const remote = parseRemoteProjectKey(event.activity.projectPath)
-    if (remote && getBotService()?.isEnabled() && observeNodeBotActivity(host.environmentIdOf(remote.connectionId), event.activity, event.completed === true)) notifyBotList()
+    if (!remote || !getBotService()?.isEnabled()) return
+    const environmentId = host.environmentIdOf(remote.connectionId)
+    if (observeNodeBotActivity(environmentId, event.activity, event.completed === true)) notifyBotList()
+    // ...and is reviewed after enough user turns, like a local one.
+    const ended = event.completed === true ? nodeHomeTurnEnded(environmentId, event.activity.sessionId) : null
+    if (ended) void botReviewer?.observeRemoteTurn(ended.bot, ended.sessionId)
   })
   // A remote session whose missed events are gone: the chat reads its snapshot again.
   host.onRemoteSessionResync((target) => safeSend(AgentIpcChannels.ENVIRONMENT_SESSION_RESYNC_EVENT, target))

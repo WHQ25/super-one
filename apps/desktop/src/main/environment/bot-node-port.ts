@@ -49,5 +49,60 @@ export function environmentHostBotNodePort(): BotNodePort {
     async callAutomation(connectionId, method, input) {
       return (await gateway(connectionId)).callAutomation(method, input)
     },
+    async sessionState(connectionId, sessionId) {
+      const record = await host.getSession(connectionId, sessionId, { includeTranscript: true }) as {
+        status?: string; pendingInteraction?: unknown; transcript?: Array<{ role?: string; text?: string }>
+      } | null
+      if (!record) return null
+      return {
+        status: record.status ?? 'idle',
+        waiting: record.pendingInteraction != null,
+        transcript: (record.transcript ?? []).map((block) => ({ role: String(block.role ?? ''), text: String(block.text ?? '') })),
+      }
+    },
+    sendHostTurn(connectionId, input) {
+      return new Promise<void>((resolve, reject) => {
+        host.sendSessionMessage(connectionId, {
+          ...input,
+          source: 'task-notification',
+          // Nobody echoed this turn's text; the node's events carry it.
+          echoUserMessage: true,
+          onAccepted: resolve,
+        }).then(() => resolve(), reject)
+      })
+    },
+    watchSession: (connectionId, sessionId, onEvent) => host.watchRemoteSessionEvents(connectionId, sessionId, onEvent),
+    async interrupt(connectionId, sessionId) {
+      await host.interruptSession(connectionId, sessionId)
+    },
+    async forkHidden(connectionId, sessionId) {
+      const forked = await host.forkSession(connectionId, { sessionId, mode: 'local' })
+      if (!forked.ok) return null
+      await host.setSessionUiFlags(connectionId, forked.sessionId, { isHidden: true })
+      return forked.sessionId
+    },
+    async removeSession(connectionId, sessionId) {
+      await host.removeSession(connectionId, sessionId)
+    },
+    async listDir(connectionId, ref) {
+      try {
+        const entries = await (await gateway(connectionId)).workspace.listDir({
+          project: { environmentId: ref.environmentId, projectId: ref.projectId }, relativePath: ref.relativePath,
+        })
+        return entries.map((entry) => ({ name: entry.name, type: entry.type }))
+      } catch (err) {
+        if ((err as { code?: string }).code === 'not_found') return []
+        throw err
+      }
+    },
+    async readFile(connectionId, ref) {
+      const read = await (await gateway(connectionId)).workspace.readFile({
+        project: { environmentId: ref.environmentId, projectId: ref.projectId }, relativePath: ref.relativePath,
+      })
+      return typeof read.content === 'string' ? read.content : Buffer.from(read.content).toString('utf8')
+    },
+    async appendLearnedNotice(connectionId, sessionId, notes) {
+      await (await gateway(connectionId)).appendBotNotice(sessionId, notes)
+    },
   }
 }

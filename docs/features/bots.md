@@ -108,7 +108,9 @@ update before adding, record corrections, never save a secret or an unresolved
 failure, deprecate instead of delete. The host diffs `memory/` and `USER.md`
 around it and appends one row naming what changed. Reviews never overlap per
 bot, never start while the thread is busy or waiting, and follow the per-bot
-switch on the Bots page.
+switch on the Bots page. The reviewer works on a `ReviewThread` (busy, turns,
+snapshot, fork, row), so a bot on a node is reviewed by the same triggers,
+prompt and diff (§On a paired node).
 
 ## Routines, heartbeats and results
 
@@ -220,8 +222,10 @@ ordered log, a read cursor per member and the user's read position. A mentioned
 bot gets the floor; a user message that mentions nobody gives every member one
 turn; a bot message that mentions nobody gives nobody one; bots take at most
 `ROOM_TURN_CEILING` turns between two user messages. Each member answers from a
-room session of its own, which gets the messages past its cursor labelled by
-sender as one host turn once it is idle; its reply is posted to the room, and a
+seat of its own (`bots/bot-room-seats.ts`): a room session on this machine, or
+for a bot on a node or in a sandbox a `room` session there, one per room
+(`bot_node_sessions.scope`). The seat gets the messages past its cursor
+labelled by sender as one host turn once it is idle; its reply is posted to the room, and a
 reply of "(pass)" posts nothing. Members take turns one at a time per room. The
 user's messages are the user's; another bot's message can ask, it cannot
 authorize. `room_send` lets a bot post to a room it belongs to from any of its
@@ -291,11 +295,22 @@ credentials (`bots/bot-node.ts`):
   (`apps/cli/src/session/bot-launch-policy.ts`): spawns only, a cwd inside
   the home and no host-made worktree, the bot's permission mode as the
   ceiling, no confirmation; each is the bot's `work` session.
-- **Not yet.** No self-learning reviews: a review is an ephemeral side-chat
-  fork with a host-written row, and the node offers neither over RPC (a stored
-  fork would show up in its lists). No seats in rooms: the room floor drives
-  local `Session` objects (`admitTaskNotification`, the snapshot, end-of-turn
-  events), which a node session is not.
+- **Self-learning.** The same reviewer runs (`bots/bot-node-turns.ts`
+  `nodeReviewThread`): after ten user turns, counted from the node's session
+  activity when a Home Thread reply completes, and before `/new`. The desktop
+  forks the Home Thread on the node (`session.fork`, same folder), hides the
+  fork from the node's lists (`isHidden`), sends the review prompt as a host
+  turn, waits for it to end and removes the fork. The node's `memory/` is read
+  through the node's file RPC and diffed as here; an edit to the node's
+  `USER.md` copy is carried back to this machine when the file here did not
+  change meanwhile. The row is written by `session.appendBotNotice`, which the
+  node takes only for a bot's Home Thread. A compaction-time review needs usage
+  events the desktop does not get from a node, so it does not run there.
+- **Rooms.** A node bot holds a seat like any member: its seat is a `room`
+  session on the node, driven with the same host turn as a review (the reply
+  is the assistant text the turn added). Deleting the room removes the seat
+  there. The node does not offer `room_send`, so a node bot speaks in a room
+  only when it has the floor.
 
 ## In a sandbox
 
@@ -343,6 +358,7 @@ serves neither, so the group does not appear there.
 
 ## Not built yet
 
-A bot on a paired node or in a sandbox is limited as §On a paired node lists.
+A bot on a paired node or in a sandbox has no compaction-time review and no
+`room_send` (§On a paired node).
 The GUI image gives the bot a display, but no `computer_*` adapter drives it
 yet; the user takes it over from the noVNC page.

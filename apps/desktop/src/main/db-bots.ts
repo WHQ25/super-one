@@ -77,6 +77,9 @@ export function ensureBotsSchema(db: Database.Database): void {
     );
     CREATE INDEX IF NOT EXISTS idx_bot_node_sessions_bot ON bot_node_sessions(bot_id, role, environment_id);
   `)
+  // What a node session is for within its role: the room of a `room` seat; null otherwise.
+  const nodeSessionCols = db.prepare('PRAGMA table_info(bot_node_sessions)').all() as Array<{ name: string }>
+  if (!nodeSessionCols.some((c) => c.name === 'scope')) db.exec('ALTER TABLE bot_node_sessions ADD COLUMN scope TEXT')
   // A sandbox bot's managed sandbox, by the name its definition gives it, and the node paired in it.
   db.exec(`
     CREATE TABLE IF NOT EXISTS bot_sandboxes (
@@ -431,36 +434,59 @@ export interface BotNodeSessionRow {
   harnessId: string
   /** The bot's home on the node, as the node reports it. */
   homePath: string
+  /** The room of a `room` seat; null otherwise. */
+  scope: string | null
   unread: number
   createdAt: string
 }
 
-type DbNodeSession = { environment_id: string; session_id: string; bot_id: string; role: string; harness_id: string; home_path: string; unread: number; created_at: string }
+type DbNodeSession = { environment_id: string; session_id: string; bot_id: string; role: string; harness_id: string; home_path: string; scope: string | null; unread: number; created_at: string }
 
 function mapNodeSession(row: DbNodeSession): BotNodeSessionRow | null {
   const role = parseRole(row.role)
   return role ? {
     environmentId: row.environment_id, sessionId: row.session_id, botId: row.bot_id, role, harnessId: row.harness_id,
-    homePath: row.home_path, unread: Number(row.unread ?? 0), createdAt: row.created_at,
+    homePath: row.home_path, scope: row.scope ?? null, unread: Number(row.unread ?? 0), createdAt: row.created_at,
   } : null
 }
 
-export function insertBotNodeSession(input: { environmentId: string; sessionId: string; botId: string; role: BotRole; harnessId: string; homePath: string }): BotNodeSessionRow {
+export function insertBotNodeSession(input: { environmentId: string; sessionId: string; botId: string; role: BotRole; harnessId: string; homePath: string; scope?: string | null }): BotNodeSessionRow {
   const createdAt = new Date().toISOString()
+  const scope = input.scope ?? null
   getDb().prepare(`
-    INSERT OR IGNORE INTO bot_node_sessions (environment_id, session_id, bot_id, role, harness_id, home_path, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
-  `).run(input.environmentId, input.sessionId, input.botId, input.role, input.harnessId, input.homePath, createdAt)
-  return { ...input, unread: 0, createdAt }
+    INSERT OR IGNORE INTO bot_node_sessions (environment_id, session_id, bot_id, role, harness_id, home_path, scope, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(input.environmentId, input.sessionId, input.botId, input.role, input.harnessId, input.homePath, scope, createdAt)
+  return { ...input, scope, unread: 0, createdAt }
 }
 
-/** The bot's newest session in `role` on `environmentId` and `harnessId` (its Home Thread there for `home`). */
-export function newestBotNodeSession(botId: string, role: BotRole, environmentId: string, harnessId: string): BotNodeSessionRow | null {
+/**
+ * The bot's newest session in `role` (and `scope`, a room for a seat) on
+ * `environmentId` and `harnessId` (its Home Thread there for `home`).
+ */
+export function newestBotNodeSession(botId: string, role: BotRole, environmentId: string, harnessId: string, scope: string | null = null): BotNodeSessionRow | null {
   const row = getDb().prepare(`
-    SELECT * FROM bot_node_sessions WHERE bot_id = ? AND role = ? AND environment_id = ? AND harness_id = ?
+    SELECT * FROM bot_node_sessions WHERE bot_id = ? AND role = ? AND environment_id = ? AND harness_id = ? AND scope IS ?
     ORDER BY created_at DESC, rowid DESC LIMIT 1
-  `).get(botId, role, environmentId, harnessId) as DbNodeSession | undefined
+  `).get(botId, role, environmentId, harnessId, scope) as DbNodeSession | undefined
   return row ? mapNodeSession(row) : null
+}
+
+/** One of this bot's node sessions by id, wherever it runs. */
+export function botNodeSessionById(botId: string, sessionId: string): BotNodeSessionRow | null {
+  const row = getDb().prepare('SELECT * FROM bot_node_sessions WHERE bot_id = ? AND session_id = ? ORDER BY created_at DESC LIMIT 1').get(botId, sessionId) as DbNodeSession | undefined
+  return row ? mapNodeSession(row) : null
+}
+
+/** Forget a room's seats on nodes; returns them so their sessions can be removed there. */
+export function deleteRoomNodeSessions(roomId: string): BotNodeSessionRow[] {
+  const db = getDb()
+  return db.transaction(() => {
+    const rows = (db.prepare("SELECT * FROM bot_node_sessions WHERE role = 'room' AND scope = ?").all(roomId) as DbNodeSession[])
+      .map(mapNodeSession).filter((row): row is BotNodeSessionRow => row !== null)
+    db.prepare("DELETE FROM bot_node_sessions WHERE role = 'room' AND scope = ?").run(roomId)
+    return rows
+  })()
 }
 
 /** The bot a session on a node belongs to; null for any session this desktop did not start for a bot. */

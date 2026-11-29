@@ -20,7 +20,7 @@ import { baseSessionProviderId } from '@superone/shared/session-provider-definit
 import { BOT_SHARED_DIRNAME, BOT_SOUL, BOT_USER, botUserFile } from '@superone/runtime/fs/bot-home'
 import { buildBotMemoryIndex } from '@superone/runtime/fs/bot-memory'
 import type { BotRow } from '../db-bots'
-import { botForNodeSession, getBotSandboxRow, incrementBotNodeUnread, insertBotNodeSession, newestBotNodeSession, resetBotNodeUnread, type BotNodeSessionRow } from '../db-bots'
+import { botForNodeSession, getBotRow, getBotSandboxRow, incrementBotNodeUnread, insertBotNodeSession, newestBotNodeSession, resetBotNodeUnread, type BotNodeSessionRow } from '../db-bots'
 import { getSandboxManager } from '../environment/managed-sandbox/sandbox-manager'
 import type { SessionActivity } from '@superone/shared/session-activity'
 
@@ -56,6 +56,35 @@ export interface BotNodePort {
   projectKey(connectionId: string, path: string): string
   /** `automation.*` RPC on the node. */
   callAutomation<M extends AutomationCallMethod>(connectionId: string, method: M, input: AutomationCallMethods[M]['input']): Promise<AutomationCallMethods[M]['result']>
+  /** The session's status, whether it waits on the user, and its transcript; null when the node has no such session. */
+  sessionState(connectionId: string, sessionId: string): Promise<BotNodeSessionState | null>
+  /** A host turn (no user bubble) under this desktop's lease; resolves once the node accepts it. */
+  sendHostTurn(connectionId: string, input: { sessionId: string; text: string; clientMessageId: string; projectPath: string }): Promise<void>
+  /** Calls `onEvent` as the node pushes each event of the session; resolves to the unwatch. */
+  watchSession(connectionId: string, sessionId: string, onEvent: () => void): Promise<() => void>
+  interrupt(connectionId: string, sessionId: string): Promise<void>
+  /** A fork in the same folder, hidden from the node's lists; null when the node cannot fork it. */
+  forkHidden(connectionId: string, sessionId: string): Promise<string | null>
+  removeSession(connectionId: string, sessionId: string): Promise<void>
+  /** Entries of a folder in a node project; [] when it does not exist. */
+  listDir(connectionId: string, ref: BotNodeFileRef): Promise<Array<{ name: string; type: string }>>
+  readFile(connectionId: string, ref: BotNodeFileRef): Promise<string>
+  /** The self-learning row in a bot's Home Thread on the node (`session.appendBotNotice`). */
+  appendLearnedNotice(connectionId: string, sessionId: string, notes: Array<{ path: string; change: string }>): Promise<void>
+}
+
+export interface BotNodeFileRef {
+  environmentId: string
+  projectId: string
+  relativePath: string
+}
+
+export interface BotNodeSessionState {
+  status: string
+  /** A permission, question or plan waits on the user. */
+  waiting: boolean
+  /** Host wakes leave no user row, so every `user` block is the user's or a routine's. */
+  transcript: Array<{ role: string; text: string }>
 }
 
 let port: BotNodePort | null = null
@@ -191,13 +220,13 @@ async function prepareNodeLaunch(bot: BotRow, role: BotRole, superoneHome: strin
  * registered, the soul and user file copied there, and the session created
  * with the bot's prompt and owner so the node gives it `notify_user`.
  */
-export async function ensureBotNodeSession(bot: BotRow, role: BotRole, opts: { superoneHome: string; fresh?: boolean; title?: string }): Promise<BotNodeThread> {
+export async function ensureBotNodeSession(bot: BotRow, role: BotRole, opts: { superoneHome: string; fresh?: boolean; title?: string; scope?: string }): Promise<BotNodeThread> {
   if (!botNodeId(bot) || !bot.spec || !bot.homePath) throw failed(`${bot.name} runs on this machine.`)
   const sandboxed = bot.spec.computer.kind === 'sandbox'
   const environmentId = (await botEnvironmentId(bot))!
   const p = await nodePort()
   const env = await p.environment(environmentId)
-  const existing = opts.fresh ? null : newestBotNodeSession(bot.id, role, environmentId, bot.spec.runtime.harnessId)
+  const existing = opts.fresh ? null : newestBotNodeSession(bot.id, role, environmentId, bot.spec.runtime.harnessId, opts.scope ?? null)
   if (existing) return threadOf(p, env, existing)
   const { runtime } = bot.spec
   const providerId = baseSessionProviderId(runtime.harnessId, runtime.acpAgentId)
@@ -223,7 +252,7 @@ export async function ensureBotNodeSession(bot: BotRow, role: BotRole, opts: { s
       ...(runtime.sandboxMode ? { sandboxMode: runtime.sandboxMode } : {}),
     },
   })
-  const row = insertBotNodeSession({ sessionId, environmentId, botId: bot.id, role, harnessId: runtime.harnessId, homePath: launch.home.path })
+  const row = insertBotNodeSession({ sessionId, environmentId, botId: bot.id, role, harnessId: runtime.harnessId, homePath: launch.home.path, scope: opts.scope ?? null })
   return threadOf(p, env, row)
 }
 
@@ -248,12 +277,18 @@ export async function createNodeBotRoutine(bot: BotRow, data: CreateAutomationRe
 }
 
 async function nodeHomeProject(bot: BotRow): Promise<{ p: BotNodePort; connectionId: string; projectId: string }> {
+  const node = await resolveBotNode(bot)
+  return { p: node.p, connectionId: node.env.connectionId, projectId: node.home.projectId }
+}
+
+/** The bot's node, connected, with its home registered there. */
+export async function resolveBotNode(bot: BotRow, environmentId?: string): Promise<{ p: BotNodePort; env: BotNodeEnvironment; environmentId: string; home: { projectId: string; path: string } }> {
   if (!botNodeId(bot)) throw failed(`${bot.name} runs on this machine.`)
-  const environmentId = (await botEnvironmentId(bot))!
+  const id = environmentId ?? (await botEnvironmentId(bot))!
   const p = await nodePort()
-  const env = await p.environment(environmentId)
+  const env = await p.environment(id)
   const home = await p.openHome(env.connectionId, nodeBotHomePath(bot.id))
-  return { p, connectionId: env.connectionId, projectId: home.projectId }
+  return { p, env, environmentId: id, home }
 }
 
 /** The bot's routines on its node. */
@@ -280,6 +315,14 @@ function threadOf(p: BotNodePort, env: BotNodeEnvironment, row: BotNodeSessionRo
  * Home Thread adds one unread; the node recording it as seen, by this desktop
  * or a phone, clears the count. True when the count changed.
  */
+/** The bot whose Home Thread on `environmentId` just finished a reply, if `sessionId` is one. */
+export function nodeHomeTurnEnded(environmentId: string | null, sessionId: string): { bot: BotRow; sessionId: string } | null {
+  if (!environmentId) return null
+  const ref = botForNodeSession(environmentId, sessionId)
+  const bot = ref?.role === 'home' ? getBotRow(ref.botId) : null
+  return bot ? { bot, sessionId } : null
+}
+
 export function observeNodeBotActivity(environmentId: string | null, activity: SessionActivity, completed: boolean): boolean {
   if (!environmentId) return false
   const ref = botForNodeSession(environmentId, activity.sessionId)

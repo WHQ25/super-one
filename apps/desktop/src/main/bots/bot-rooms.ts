@@ -4,55 +4,41 @@
  * message that mentions nobody; nobody for a bot message that mentions nobody.
  * Bots may take at most `ROOM_TURN_CEILING` turns between two user messages.
  *
- * A turn is a reply: the member's room session gets the messages past its
- * cursor, labelled by sender, as one host turn once it is idle, and its reply
- * is posted as its room message. Members take turns one at a time per room,
- * so each sees what the one before it said.
+ * A turn is a reply: the member's seat (`bots/bot-room-seats.ts`, a room
+ * session here or on the bot's node) gets the messages past its cursor,
+ * labelled by sender, as one host turn once it is idle, and its reply is
+ * posted as its room message. Members take turns one at a time per room, so
+ * each sees what the one before it said.
  */
 
-import type { ChatMessage } from '@superone/shared/agent-types'
 import { isRoomPass, parseRoomMentions, ROOM_MESSAGE_MAX, ROOM_TURN_CEILING, roomFloor, roomTurnText, type RoomMessage, type RoomSender, type RoomSummary } from '@superone/shared/bot-rooms'
-import { baseSessionProviderId } from '@superone/shared/session-provider-definitions'
 import {
   appendRoomMessage,
   deleteRoomRow,
   getRoomRow,
   listRoomMessages,
   listRoomRows,
-  newestRoomSessionId,
   roomCursor,
   roomUnread,
   setRoomCursor,
-  setSessionRoom,
   type RoomRow,
 } from '../db-bot-rooms'
 import { getBotRow } from '../db-bots'
 import log from '../logger'
-import { runHostReaction } from '../session/control-context'
-import type { SessionManager } from '../session/types'
-import { turnEnded } from './bot-review'
+import { localRoomSeats, type RoomSeat, type RoomSeats, type RoomSessions } from './bot-room-seats'
 import type { BotService } from './bot-service'
-
-type RoomSessions = Pick<SessionManager, 'getSession' | 'createSession' | 'resumeSession' | 'onAny'> & Partial<Pick<SessionManager, 'disposeSession'>>
 
 export interface RoomFloorDeps {
   sessions: RoomSessions
   bots: BotService
   /** A room's log, members or state changed. */
   onChanged: (roomId: string) => void
+  /** Where members sit; default: room sessions on this machine. */
+  seats?: RoomSeats
 }
 
 /** How long a member's room session may stay busy before its turn is skipped. */
 const IDLE_WAIT_MS = 10 * 60_000
-const NO_DEADLINE_MS = 2 ** 31 - 1
-
-function replyText(messages: readonly ChatMessage[]): string {
-  return messages
-    .filter((message) => message.role === 'assistant' && message.providerId !== 'system')
-    .flatMap((message) => message.content.flatMap((block) => (block.type === 'text' ? [block.text] : [])))
-    .join('\n')
-    .trim()
-}
 
 let current: RoomFloor | null = null
 
@@ -69,8 +55,13 @@ export class RoomFloor {
   private readonly running = new Set<string>()
   private readonly replying = new Map<string, string>()
   private readonly stopped = new Set<string>()
+  /** The seat taking its turn now, per room, so stop can interrupt it. */
+  private readonly active = new Map<string, RoomSeat>()
+  private readonly seats: RoomSeats
 
-  constructor(private readonly deps: RoomFloorDeps) {}
+  constructor(private readonly deps: RoomFloorDeps) {
+    this.seats = deps.seats ?? localRoomSeats(deps)
+  }
 
   summaries(): RoomSummary[] {
     return listRoomRows().map((room) => this.summary(room))
@@ -115,10 +106,7 @@ export class RoomFloor {
   async stop(roomId: string): Promise<void> {
     this.stopped.add(roomId)
     this.queues.delete(roomId)
-    const botId = this.replying.get(roomId)
-    const sessionId = botId ? newestRoomSessionId(botId, roomId) : null
-    const session = sessionId ? this.deps.sessions.getSession(sessionId) : null
-    await session?.interrupt().catch(() => false)
+    await this.active.get(roomId)?.interrupt().catch(() => {})
     this.deps.onChanged(roomId)
   }
 
@@ -156,67 +144,41 @@ export class RoomFloor {
     }
   }
 
-  /** The member's seat in this room, created when it has none. */
-  roomSessionId(roomId: string, botId: string): string {
-    const existing = newestRoomSessionId(botId, roomId)
-    if (existing) return existing
-    const bot = getBotRow(botId)
-    if (!bot?.spec) throw new Error(`Bot not found: ${botId}`)
-    const room = getRoomRow(roomId)
-    const sessionId = this.deps.bots.createBotSession(bot, 'room', `${room?.name ?? 'Room'} · ${bot.name}`)
-    setSessionRoom(sessionId, roomId)
-    return sessionId
-  }
-
   private async takeTurn(room: RoomRow, botId: string): Promise<void> {
     const bot = getBotRow(botId)
     if (!bot?.spec || !bot.homePath || bot.pausedAt) return
     const member = room.members.find((item) => item.botId === botId)
     if (!member) return
     const cursor = roomCursor(room.id, botId)
-    const unseen = listRoomMessages(room.id, { afterSeq: cursor }).filter((message) => !(message.sender.kind === 'bot' && message.sender.botId === botId))
-    const lastSeq = listRoomMessages(room.id, { afterSeq: cursor }).at(-1)?.seq ?? cursor
+    const pending = listRoomMessages(room.id, { afterSeq: cursor })
+    const unseen = pending.filter((message) => !(message.sender.kind === 'bot' && message.sender.botId === botId))
+    const lastSeq = pending.at(-1)?.seq ?? cursor
     if (!unseen.length) return
-    const sessionId = this.roomSessionId(room.id, botId)
-    const runtime = bot.spec.runtime
-    const session = this.deps.sessions.getSession(sessionId)
-      ?? (() => {
-        try {
-          return this.deps.sessions.resumeSession(sessionId, { passive: true })
-        } catch {
-          return this.deps.sessions.createSession({
-            id: sessionId, projectPath: bot.homePath!, providerId: baseSessionProviderId(runtime.harnessId, runtime.acpAgentId), botId,
-            ...(runtime.model ? { model: runtime.model } : {}), apiProviderId: runtime.apiProviderId ?? null, acpAgentId: runtime.acpAgentId ?? null,
-          })
-        }
-      })()
+    const seat = await this.seats.seat(room, bot)
     // Delivery waits for the seat to be free, as a collaboration wake does.
     const deadline = Date.now() + IDLE_WAIT_MS
-    while (session.isStreaming() || session.getPendingInteractions().length > 0 || session.activityStatus() === 'error') {
+    while (await seat.busy()) {
       if (Date.now() > deadline || this.stopped.has(room.id)) return
       await new Promise((resolve) => setTimeout(resolve, 1_000))
     }
     this.replying.set(room.id, botId)
+    this.active.set(room.id, seat)
     this.deps.onChanged(room.id)
-    const before = session.snapshot.messages.length
-    const ended = turnEnded(this.deps.sessions, sessionId, NO_DEADLINE_MS)
     try {
-      await runHostReaction(() => session.admitTaskNotification(
+      const turn = await seat.deliver(
         roomTurnText({ roomName: room.name, you: member.name, members: room.members, messages: unseen }),
-        { clientMessageId: `room-${room.id}-${lastSeq}-${botId}` },
-      ))
-    } catch (err) {
-      ended.cancel()
-      throw err
+        `room-${room.id}-${lastSeq}-${botId}`,
+      )
+      setRoomCursor(room.id, botId, lastSeq)
+      const { outcome, reply } = await turn.done
+      this.replying.delete(room.id)
+      if (outcome !== 'idle' || this.stopped.has(room.id)) return
+      if (isRoomPass(reply)) return
+      const posted = this.post(room.id, { kind: 'bot', botId }, reply.slice(0, ROOM_MESSAGE_MAX))
+      setRoomCursor(room.id, botId, posted.seq)
+    } finally {
+      this.active.delete(room.id)
     }
-    setRoomCursor(room.id, botId, lastSeq)
-    const outcome = await ended.done
-    this.replying.delete(room.id)
-    if (outcome !== 'idle' || this.stopped.has(room.id)) return
-    const reply = replyText(session.snapshot.messages.slice(before))
-    if (isRoomPass(reply)) return
-    const posted = this.post(room.id, { kind: 'bot', botId }, reply.slice(0, ROOM_MESSAGE_MAX))
-    setRoomCursor(room.id, botId, posted.seq)
   }
 
   notify(roomId: string): void {
@@ -225,9 +187,8 @@ export class RoomFloor {
 
   /** Delete a room with its log and close its members' seats. */
   async closeRoom(roomId: string): Promise<void> {
-    for (const sessionId of deleteRoomRow(roomId)) {
-      await this.deps.sessions.disposeSession?.(sessionId).catch(() => {})
-    }
+    await this.seats.close(roomId).catch((err) => log.warn('[rooms] closing the seats of %s failed: %s', roomId, String(err)))
+    deleteRoomRow(roomId)
     this.queues.delete(roomId)
     this.stopped.delete(roomId)
     this.deps.onChanged(roomId)

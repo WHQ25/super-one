@@ -99,14 +99,16 @@ the node with copies of its soul and user file, its notes live in its home
 there, and the desktop reaches the user. Its routines live on the node and its
 scheduler runs them while the desktop sleeps; its work sessions are held to its
 home there; its Home Thread counts unread replies from the node's session
-activity. Self-learning reviews and room seats stay local-only: a review is an
-ephemeral side-chat fork the node cannot make over RPC, and the room floor
-drives local `Session` objects (see [bots.md](../features/bots.md) §On a paired
-node).
+activity. Its reviews fork the Home Thread on the node (`session.fork`, hidden,
+removed after the one turn) and write the row with `session.appendBotNotice`;
+it holds room seats in `room` sessions there, through the seat abstraction the
+room floor now uses (see [bots.md](../features/bots.md) §On a paired node).
+The compaction-time review stays local-only, since the desktop gets no usage
+events from a node.
 
 Still open: S1–S3 and S5 (S2 needs macOS and S5 needs `sbx`, neither available
 on the machine this was built on; the awake clock ships the S2 check
-unverified), and reviews and room seats for a bot on a node (phase 13). S1
+unverified). S1
 and S3 need signed-in harnesses running for days. The sandbox's `sbx` flags
 follow its documentation and are unchecked. The phone push, the phase 14
 channels, the node binding and the sandbox were tested against mocked services

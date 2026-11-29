@@ -290,7 +290,13 @@ export class BotService {
   /** `/new` from the Bots page: a fresh Home Thread wherever the bot runs. */
   async newHome(botId: string): Promise<BotHomeThread> {
     const row = this.requireBot(botId)
-    if (!botNodeId(row)) return this.rotateHome(botId)
+    const nodeId = botNodeId(row)
+    if (!nodeId) return this.rotateHome(botId)
+    // The old thread is reviewed before it leaves the bot's context, as on this machine.
+    const previous = row.spec ? newestBotNodeSession(row.id, 'home', nodeId, row.spec.runtime.harnessId)?.sessionId ?? null : null
+    if (previous) {
+      try { this.deps.beforeRotate?.(botId, previous) } catch (err) { log.warn('[bots] review before rotation failed: %s', String(err)) }
+    }
     const thread = await ensureBotNodeSession(row, 'home', { superoneHome: this.deps.superoneHome(), fresh: true })
     notifyBotList()
     return { botId, sessionId: thread.sessionId, projectPath: thread.projectPath }

@@ -136,8 +136,6 @@ function roomInput(input: { name?: unknown; botIds?: unknown }): { name: string;
   for (const id of botIds) {
     const bot = getBotRow(id)
     if (!bot) throw new Error(`Bot not found: ${id}`)
-    // A seat is a session on this desktop.
-    if (botNodeId(bot)) throw new Error(`${bot.name} runs on a paired machine and cannot join a room yet.`)
   }
   return { name, botIds }
 }

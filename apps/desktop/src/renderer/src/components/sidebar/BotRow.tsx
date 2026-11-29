@@ -2,19 +2,17 @@ import { memo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Loader2, Pause, TriangleAlert } from 'lucide-react'
 import { formatUnreadCount, type BotSummary } from '@superone/shared/bot'
+import { BotMascotAvatar, type BotMascotAvatarProps } from '@superone/chat-view/presenters/BotMascotAvatar'
 import { cn } from '@superone/ui/lib/utils'
 import { sidebarHoverCardRowClass } from './multi-host/SessionHoverCard'
 
-export function BotAvatar({ bot, className }: { bot: Pick<BotSummary, 'name' | 'avatar'>; className?: string }) {
-  return (
-    <span
-      aria-hidden
-      className={cn('flex size-5 shrink-0 items-center justify-center rounded-md bg-sidebar-accent text-[13px] leading-none', className)}
-      style={bot.avatar?.color ? { backgroundColor: bot.avatar.color } : undefined}
-    >
-      {bot.avatar?.emoji ?? bot.name.slice(0, 1).toUpperCase()}
-    </span>
-  )
+export function BotAvatar({ bot, className, size = 'sm', state }: {
+  bot: Pick<BotSummary, 'name' | 'avatar'> & { state?: BotSummary['state']; isMain?: boolean }
+  className?: string
+  size?: BotMascotAvatarProps['size']
+  state?: BotSummary['state']
+}) {
+  return <BotMascotAvatar bot={bot} size={size} state={state} className={className} />
 }
 
 export interface BotRowProps {
@@ -47,7 +45,7 @@ export const BotRow = memo(function BotRow({ bot, isActive, opening = false, onO
             <Loader2 aria-label={t('common.loading')} className="size-4 animate-spin text-sidebar-foreground/70" />
           </span>
         )
-        : <BotAvatar bot={bot} className="size-8 rounded-lg text-base" />}
+        : <BotMascotAvatar bot={bot} size="md" state={bot.state} className="rounded-lg" />}
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-1.5">
           <span className={cn('min-w-0 flex-1 truncate text-sm leading-tight', unread ? 'font-semibold' : 'font-medium')}>

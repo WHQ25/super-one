@@ -1,0 +1,87 @@
+// @vitest-environment jsdom
+import { describe, expect, it } from 'vitest'
+import { render } from '@testing-library/react'
+import type { ChatMessage } from '@superone/shared/agent-types'
+import { BOT_AVATAR_PRESETS } from '@superone/shared/bot'
+import { BotMascotAvatar, resolveBotAvatar } from '@superone/chat-view/presenters/BotMascotAvatar'
+import { BotChatMessageBubble, BotChatUserBubble, BotWorkingStatusBubble } from '@superone/chat-view/presenters/BotChatTranscript'
+import { botDmExecutionStatus, hasBotDmVisibleContent } from './BotDmMessageRow'
+
+const t = ((key: string, opts?: Record<string, unknown>) =>
+  opts?.activity ? `${key}:${String(opts.activity)}` : key) as never
+
+describe('BotMascotAvatar', () => {
+  it('renders all 6 SVG presets and reacts to states', () => {
+    for (const preset of BOT_AVATAR_PRESETS) {
+      const { container } = render(
+        <BotMascotAvatar
+          bot={{ name: 'TestBot', avatar: { preset, color: '#6366f1' } }}
+          state="working"
+        />,
+      )
+      const root = container.querySelector('[data-bot-avatar]')
+      expect(root?.getAttribute('data-bot-avatar')).toBe(preset)
+      expect(root?.getAttribute('data-bot-state')).toBe('working')
+      expect(container.querySelector('svg')).not.toBeNull()
+    }
+  })
+
+  it('defaults legacy emoji 🤖 or missing avatar to a mascot preset', () => {
+    const mainResolved = resolveBotAvatar({ name: 'SuperBot', isMain: true, avatar: { emoji: '🤖' } })
+    expect(mainResolved.preset).toBe('visor')
+    expect(mainResolved.customEmoji).toBeUndefined()
+
+    const customResolved = resolveBotAvatar({ name: 'Rocket', avatar: { emoji: '🚀' } })
+    expect(customResolved.customEmoji).toBe('🚀')
+  })
+})
+
+describe('BotChatTranscript & BotDmMessageRow helpers', () => {
+  it('shows ephemeral working status only while streaming/awaiting and disappears when complete', () => {
+    const toolTurn: ChatMessage[] = [
+      { id: 'u1', role: 'user', status: 'complete', providerId: 'claude', content: [{ type: 'text', text: 'Check tests' }], createdAt: '2026-01-01T00:00:00Z' },
+      {
+        id: 'a1',
+        role: 'assistant',
+        status: 'streaming',
+        providerId: 'claude',
+        content: [{ type: 'tool_use', toolUseId: 't1', toolName: 'Bash', input: JSON.stringify({ command: 'bun test' }) }],
+        createdAt: '2026-01-01T00:00:01Z',
+      },
+    ]
+
+    expect(botDmExecutionStatus(toolTurn, 'streaming', false, t)).toContain('bots.chat.workingWith:')
+    expect(hasBotDmVisibleContent(toolTurn[1]!)).toBe(false)
+
+    const completedReply: ChatMessage[] = [
+      toolTurn[0]!,
+      {
+        id: 'a1',
+        role: 'assistant',
+        status: 'complete',
+        providerId: 'claude',
+        content: [
+          { type: 'tool_use', toolUseId: 't1', toolName: 'Bash', input: JSON.stringify({ command: 'bun test' }) },
+          { type: 'text', text: 'All tests passed.' },
+        ],
+        createdAt: '2026-01-01T00:00:02Z',
+      },
+    ]
+
+    expect(botDmExecutionStatus(completedReply, 'idle', false, t)).toBeNull()
+    expect(hasBotDmVisibleContent(completedReply[1]!)).toBe(true)
+  })
+
+  it('renders user bubble, bot bubble, and working status bubble', () => {
+    const { container } = render(
+      <div>
+        <BotChatUserBubble>Hello</BotChatUserBubble>
+        <BotChatMessageBubble bot={{ name: 'SuperBot', isMain: true }}>Hi there!</BotChatMessageBubble>
+        <BotWorkingStatusBubble bot={{ name: 'SuperBot', isMain: true }} statusText="Thinking…" />
+      </div>,
+    )
+    expect(container.querySelector('[data-bot-chat-message="user"]')?.textContent).toBe('Hello')
+    expect(container.querySelector('[data-bot-chat-message="bot"]')?.textContent).toContain('SuperBot')
+    expect(container.querySelector('[data-bot-working-status]')?.textContent).toContain('Thinking…')
+  })
+})

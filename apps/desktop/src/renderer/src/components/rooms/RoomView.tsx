@@ -155,7 +155,7 @@ export function RoomView({ roomId, api = window.app.bots, bots: providedBots, on
             ))}
           </ul>
         )}
-        <div className="mx-auto flex w-full max-w-3xl items-end gap-2">
+        <div className="mx-auto flex w-full max-w-3xl items-end gap-2 rounded-2xl border border-border/80 bg-background/90 p-2 shadow-xs focus-within:border-ring">
           <textarea
             ref={inputRef}
             aria-label={t('rooms.composerPlaceholder')}
@@ -166,11 +166,11 @@ export function RoomView({ roomId, api = window.app.bots, bots: providedBots, on
             onChange={(e) => { setDraft(e.target.value); setCaret(e.target.selectionStart); setHighlight(0) }}
             onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
             onKeyDown={onKeyDown}
-            className="min-h-11 flex-1 resize-none rounded-md border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-ring"
+            className="min-h-10 flex-1 resize-none bg-transparent px-2 py-1.5 text-sm placeholder:text-muted-foreground/70 focus:outline-none"
           />
           {summary?.replyingBotId
-            ? <Button variant="outline" size="sm" onClick={() => void api.stopRoom(roomId)}><Square className="size-3.5" />{t('rooms.stop')}</Button>
-            : <Button size="sm" disabled={!draft.trim() || sending} onClick={() => void send()}>{sending ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}{t('rooms.send')}</Button>}
+            ? <Button variant="outline" size="sm" className="rounded-xl" onClick={() => void api.stopRoom(roomId)}><Square className="size-3.5" />{t('rooms.stop')}</Button>
+            : <Button size="sm" className="rounded-xl" disabled={!draft.trim() || sending} onClick={() => void send()}>{sending ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}{t('rooms.send')}</Button>}
         </div>
       </div>
       <RoomEditorDialog

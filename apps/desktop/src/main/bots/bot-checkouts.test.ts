@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -58,5 +58,50 @@ describe('bot checkouts', () => {
   it('finds the repository by its remote too', async () => {
     const checkout = await createBotCheckout(bot, { target: 'https://github.com/acme/app', topic: 'docs' })
     expect(checkout.project.path).toBe(repo)
+  })
+
+  it('allows the main bot to check out any valid git repository on this machine without listing it', async () => {
+    const extraRepo = join(root, 'extra-repo')
+    execFileSync('git', ['init', '-b', 'main', extraRepo])
+    git(extraRepo, ['config', 'user.email', 't@example.com'])
+    git(extraRepo, ['config', 'user.name', 't'])
+    git(extraRepo, ['remote', 'add', 'origin', 'git@github.com:acme/extra.git'])
+    mkdirSync(join(extraRepo, 'packages', 'ui'), { recursive: true })
+    writeFileSync(join(extraRepo, 'packages', 'ui', 'index.ts'), 'export {}\n')
+    git(extraRepo, ['add', '.'])
+    git(extraRepo, ['commit', '-m', 'init'])
+
+    const mainBot: BotRow = {
+      ...bot,
+      id: 'main-1',
+      slug: 'superbot',
+      name: 'SuperBot',
+      isMain: true,
+      homePath: join(root, 'bots', 'main-1'),
+      spec: { version: 1, name: 'SuperBot', description: 'main', runtime: { harnessId: 'claude' }, computer: { kind: 'host' } },
+    }
+
+    const checkout = await createBotCheckout(mainBot, { target: join(extraRepo, 'packages', 'ui'), topic: 'add-feature' })
+    expect(checkout.project.path).toBe(extraRepo)
+    expect(checkout.project.remote).toBe('git@github.com:acme/extra.git')
+    expect(checkout.branch).toBe('bot/superbot/add-feature')
+    expect(existsSync(checkout.path)).toBe(true)
+
+    const localOnlyRepo = join(root, 'local-only')
+    execFileSync('git', ['init', '-b', 'main', localOnlyRepo])
+    git(localOnlyRepo, ['config', 'user.email', 't@example.com'])
+    git(localOnlyRepo, ['config', 'user.name', 't'])
+    writeFileSync(join(localOnlyRepo, 'README.md'), 'local\n')
+    git(localOnlyRepo, ['add', '.'])
+    git(localOnlyRepo, ['commit', '-m', 'init'])
+
+    const localCheckout = await createBotCheckout(mainBot, { target: localOnlyRepo, topic: 'local-fix' })
+    expect(localCheckout.project.path).toBe(localOnlyRepo)
+    expect(localCheckout.project.remote).toBe(localOnlyRepo)
+
+    const notGit = join(root, 'not-git')
+    mkdirSync(notGit, { recursive: true })
+    await expect(createBotCheckout(mainBot, { target: notGit, topic: 'x' })).rejects.toThrow('not a git repository')
+    await expect(createBotCheckout(mainBot, { target: join(root, 'missing'), topic: 'x' })).rejects.toThrow('not a git repository')
   })
 })

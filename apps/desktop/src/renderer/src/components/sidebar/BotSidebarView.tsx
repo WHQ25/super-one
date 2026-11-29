@@ -11,7 +11,8 @@ import type { RoomSummary } from '@superone/shared/bot-rooms'
 import { formatCompactAge } from '@superone/shared/relative-time'
 import { BotImportDialog } from '../bots/BotImportDialog'
 import { RoomEditorDialog, type RoomDraft } from '../rooms/RoomDialogs'
-import { BotAvatar, BotRow } from './BotRow'
+import { BotMascotAvatar } from '@superone/chat-view/presenters/BotMascotAvatar'
+import { BotRow } from './BotRow'
 import { RoomRow } from './BotsSection'
 
 export interface BotSidebarSearchBarProps {
@@ -343,7 +344,7 @@ export function BotSidebarList({
                             <MessagesSquare className="size-3.5" />
                           </span>
                         ) : (
-                          <BotAvatar bot={{ name: title, avatar: bot?.avatar }} className="mt-0.5 size-7 rounded-md text-sm" />
+                          <BotMascotAvatar bot={{ name: title, avatar: bot?.avatar, isMain: bot?.isMain }} size="md" state={bot?.state} className="mt-0.5 size-7 rounded-md" />
                         )}
                         <span className="min-w-0 flex-1">
                           <span className="flex items-center justify-between gap-2">

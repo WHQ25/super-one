@@ -10,10 +10,16 @@ import { Input } from '@superone/ui/components/ui/input'
 import { Skeleton } from '@superone/ui/components/ui/skeleton'
 import { Switch } from '@superone/ui/components/ui/switch'
 import { cn } from '@superone/ui/lib/utils'
-import { botPermissionMode, type BotSummary } from '@superone/shared/bot'
+import {
+  BOT_AVATAR_COLORS,
+  BOT_AVATAR_PRESETS,
+  botPermissionMode,
+  type BotAvatarPreset,
+  type BotSummary,
+} from '@superone/shared/bot'
 import type { BotManagementAPI } from '@superone/shared/bot-management'
 import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
-import { BotAvatar } from '../sidebar/BotRow'
+import { BotMascotAvatar, resolveBotAvatar } from '@superone/chat-view/presenters/BotMascotAvatar'
 import { BotFilesPanel } from './BotFilesPanel'
 import { BotHarnessIcon, BotHarnessSelect } from './BotHarnessSelect'
 import { BotSandboxPanel } from './BotSandboxPanel'
@@ -100,7 +106,7 @@ export function BotProfilePanel({ botId, api = window.app.bots, onClose, onTitle
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [deleting, setDeleting] = useState(false)
-  const [editing, setEditing] = useState<{ name: string; description: string; emoji: string } | null>(null)
+  const [editing, setEditing] = useState<{ name: string; description: string; preset: BotAvatarPreset; color: string } | null>(null)
   const revision = useRef(0)
 
   const load = useCallback(async (quiet = false) => {
@@ -144,14 +150,13 @@ export function BotProfilePanel({ botId, api = window.app.bots, onClose, onTitle
   }
 
   const save = () => bot && editing && run(async () => {
-    const emoji = editing.emoji.trim()
     await api.update({
       id: bot.id,
       spec: {
         ...bot.spec,
         name: editing.name,
         description: editing.description,
-        ...(emoji ? { avatar: { ...bot.spec.avatar, emoji } } : { avatar: undefined }),
+        avatar: { preset: editing.preset, color: editing.color },
       },
     })
     setEditing(null)
@@ -206,7 +211,7 @@ export function BotProfilePanel({ botId, api = window.app.bots, onClose, onTitle
           <>
             <div className="space-y-3" data-bot-detail={bot.id}>
               <div className="flex items-start gap-2.5">
-                <BotAvatar bot={bot} className="mt-0.5 size-8 text-lg" />
+                <BotMascotAvatar bot={bot} size="md" state={bot.state} className="mt-0.5" />
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <h2 className="break-words text-base font-semibold leading-tight">{bot.name}</h2>
@@ -228,7 +233,10 @@ export function BotProfilePanel({ botId, api = window.app.bots, onClose, onTitle
                   size="sm"
                   variant="outline"
                   disabled={busy}
-                  onClick={() => setEditing({ name: bot.name, description: bot.description, emoji: bot.avatar?.emoji ?? '' })}
+                  onClick={() => {
+                    const resolved = resolveBotAvatar(bot)
+                    setEditing({ name: bot.name, description: bot.description, preset: resolved.preset, color: resolved.color })
+                  }}
                 >
                   <Pencil className="size-3.5" />
                   {t('common.edit')}
@@ -278,7 +286,10 @@ export function BotProfilePanel({ botId, api = window.app.bots, onClose, onTitle
                 <DefinitionRow label={t(`${P}.fields.model`)} value={bot.spec.runtime.model ?? t(`${P}.userDefault`)} />
                 <DefinitionRow label={t(`${P}.fields.permissionMode`)} value={botPermissionMode(bot.spec.runtime) ?? t(`${P}.harnessDefault`)} />
                 <DefinitionRow label={t(`${P}.fields.computer`)} value={t(`chat.permission.bot.computer.${bot.spec.computer.kind}`)} />
-                <DefinitionRow label={t(`${P}.fields.projects`)} value={bot.spec.projects?.map((project) => project.path).join('\n') || t('chat.permission.bot.noProjects')} />
+                <DefinitionRow
+                  label={t(`${P}.fields.projects`)}
+                  value={bot.spec.projects?.map((project) => project.path).join('\n') || (bot.isMain ? t(`${P}.allProjects`) : t('chat.permission.bot.noProjects'))}
+                />
                 <DefinitionRow label={t(`${P}.fields.home`)} value={bot.homePath} />
                 <CheckoutsRow key={bot.id} api={api} botId={bot.id} label={t(`${P}.fields.checkouts`)} empty={t(`${P}.noCheckouts`)} />
               </div>
@@ -335,10 +346,53 @@ export function BotProfilePanel({ botId, api = window.app.bots, onClose, onTitle
                 <span>{t(`${P}.fields.name`)}</span>
                 <Input value={editing.name} maxLength={60} onChange={(e) => setEditing({ ...editing, name: e.target.value })} />
               </label>
-              <label className="block space-y-1 text-sm">
-                <span>{t(`${P}.fields.emoji`)}</span>
-                <Input value={editing.emoji} maxLength={8} onChange={(e) => setEditing({ ...editing, emoji: e.target.value })} />
-              </label>
+              <div className="space-y-2 text-sm">
+                <span>{t(`${P}.fields.avatar`)}</span>
+                <div className="grid grid-cols-6 gap-2">
+                  {BOT_AVATAR_PRESETS.map((preset) => {
+                    const selected = editing.preset === preset
+                    return (
+                      <button
+                        key={preset}
+                        type="button"
+                        aria-label={t(`${P}.avatarPresets.${preset}`)}
+                        aria-pressed={selected}
+                        onClick={() => setEditing({ ...editing, preset })}
+                        className={cn(
+                          'flex flex-col items-center gap-1 rounded-lg border p-1.5 transition-colors',
+                          selected ? 'border-primary bg-primary/10' : 'border-border/60 hover:bg-muted/50',
+                        )}
+                      >
+                        <BotMascotAvatar
+                          bot={{ name: editing.name || 'Bot', avatar: { preset, color: editing.color } }}
+                          size="md"
+                          interactive={false}
+                        />
+                        <span className="text-[10px] text-muted-foreground">{t(`${P}.avatarPresets.${preset}`)}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  {BOT_AVATAR_COLORS.map((color) => {
+                    const selected = editing.color.toLowerCase() === color.toLowerCase()
+                    return (
+                      <button
+                        key={color}
+                        type="button"
+                        aria-label={color}
+                        aria-pressed={selected}
+                        onClick={() => setEditing({ ...editing, color })}
+                        className={cn(
+                          'size-6 rounded-full transition-transform hover:scale-110',
+                          selected && 'ring-2 ring-foreground ring-offset-2 ring-offset-background',
+                        )}
+                        style={{ backgroundColor: color }}
+                      />
+                    )
+                  })}
+                </div>
+              </div>
               <label className="block space-y-1 text-sm">
                 <span>{t(`${P}.fields.description`)}</span>
                 <Input value={editing.description} maxLength={500} onChange={(e) => setEditing({ ...editing, description: e.target.value })} />

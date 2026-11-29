@@ -167,7 +167,7 @@ export const ChatComposerShell = memo(function ChatComposerShell({
         .then(() => useChatStore.setState((s) => applyControlHolder(s, projectPath, sid, null))))} />
   }
   const statusBar = activeBot
-    ? <BotStatusBar bot={activeBot} />
+    ? null
     : (
       <PluginSlotErrorBoundary resetKey={scope?.sessionId ?? 'status-bar'} fallback={() => <ChatStatusBar />}>
         <SlotChain
@@ -186,7 +186,7 @@ export const ChatComposerShell = memo(function ChatComposerShell({
           .finally(() => setDisconnectingDraft(false))
       }} />
       <ChatInput />
-      <div inert className="opacity-60">{activeBot ? <BotStatusBar bot={activeBot} /> : <ChatStatusBar />}</div>
+      <div inert className="opacity-60">{activeBot ? null : <ChatStatusBar />}</div>
     </>
     return (
       <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 px-4 py-3 text-sm text-muted-foreground">

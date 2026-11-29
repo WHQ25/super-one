@@ -6,7 +6,7 @@
  */
 
 import { existsSync, readdirSync, statSync } from 'node:fs'
-import { join, relative, resolve, sep } from 'node:path'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 import { botRepositoryKey, botSlug, type BotProject } from '@superone/shared/bot'
 import { normalizeGitRemoteUrl } from '@superone/shared/git-remote-url'
 import { botProjectsDir } from '@superone/runtime/fs/bot-home'
@@ -52,10 +52,36 @@ export function botBranchName(bot: BotRow, topic: string): string {
  * A new checkout of one of the bot's repositories on its own branch. Refused
  * for a repository that is not on the bot's list.
  */
+async function resolveMainBotProject(target: string): Promise<BotProject | null> {
+  const asPath = resolve(target)
+  if (!existsSync(asPath)) return null
+  const cwd = statSync(asPath).isDirectory() ? asPath : dirname(asPath)
+  const git = worktreeGit()
+  let topLevel: string
+  try {
+    topLevel = (await git.read(cwd, ['rev-parse', '--show-toplevel'])).trim()
+  } catch {
+    return null
+  }
+  if (!topLevel) return null
+  const repoPath = resolve(topLevel)
+  let remote = repoPath
+  try {
+    const origin = (await git.read(repoPath, ['remote', 'get-url', 'origin'])).trim()
+    if (origin) remote = origin
+  } catch {}
+  return { remote, path: repoPath }
+}
+
 export async function createBotCheckout(bot: BotRow, input: { target: string; topic: string; baseBranch?: string }): Promise<BotCheckout> {
   if (!bot.homePath) throw new Error(`Bot not found: ${bot.id}`)
-  const project = botProjectFor(bot, input.target)
-  if (!project) throw Object.assign(new Error(`${input.target} is not one of this bot's repositories. Ask the user to add it to the bot.`), { code: 'forbidden' })
+  const listed = botProjectFor(bot, input.target)
+  const project = listed ?? (bot.isMain ? await resolveMainBotProject(input.target) : null)
+  if (!project) {
+    throw bot.isMain
+      ? Object.assign(new Error(`${input.target} is not a git repository on this machine.`), { code: 'failed_precondition' })
+      : Object.assign(new Error(`${input.target} is not one of this bot's repositories. Ask the user to add it to the bot.`), { code: 'forbidden' })
+  }
   if (!existsSync(project.path)) throw Object.assign(new Error(`The repository is not at ${project.path} on this machine.`), { code: 'failed_precondition' })
   const branch = botBranchName(bot, input.topic)
   const created = await activateWorktree(project.path, {

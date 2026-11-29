@@ -14,6 +14,7 @@ import { RoomEditorDialog, type RoomDraft } from '../rooms/RoomDialogs'
 import { SidebarCollapse } from './SidebarCollapse'
 import { SidebarSectionLabel } from './SidebarSectionLabel'
 import { sidebarSectionPanelId, useSidebarSectionCollapsed } from './sidebar-section-collapse'
+import { BotMascotAvatar } from '@superone/chat-view/presenters/BotMascotAvatar'
 import { BotRow } from './BotRow'
 
 export interface BotsSectionProps {
@@ -42,7 +43,17 @@ export function RoomRow({ room, isActive, onOpen }: { room: RoomSummary; isActiv
     >
       <MessagesSquare className="size-4 shrink-0 text-sidebar-foreground/60" />
       <span className={cn('min-w-0 flex-1 truncate text-sm', room.unread > 0 && 'font-medium')}>{room.name}</span>
-      <span aria-hidden className="shrink-0 text-[11px] tracking-tighter">{room.members.slice(0, 3).map((member) => member.avatar?.emoji ?? '🤖').join('')}</span>
+      <span aria-hidden className="flex shrink-0 items-center -space-x-1">
+        {room.members.slice(0, 3).map((member) => (
+          <BotMascotAvatar
+            key={member.botId}
+            bot={member}
+            size="xs"
+            interactive={false}
+            className="ring-1 ring-sidebar"
+          />
+        ))}
+      </span>
       {room.replyingBotId && <Loader2 aria-label={t('rooms.active')} className="size-3 shrink-0 animate-spin text-sidebar-foreground/60" />}
       {room.unread > 0 && (
         <span aria-label={t('bots.row.unread', { count: room.unread })} className="min-w-4 shrink-0 rounded-full bg-primary px-1.5 py-px text-center text-[10px] font-semibold leading-4 text-primary-foreground">

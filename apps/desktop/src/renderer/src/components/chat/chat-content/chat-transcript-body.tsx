@@ -1,5 +1,7 @@
 import { botFoldedMessageIds } from '@superone/shared/bot'
 import { BotNoticeRow } from '@superone/chat-view/presenters/BotNoticeRow'
+import { BotWorkingStatusBubble } from '@superone/chat-view/presenters/BotChatTranscript'
+import { BotDmMessageRow, botDmExecutionStatus, hasBotDmVisibleContent } from './BotDmMessageRow'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { SlotChain, SlotHoc } from '@superone/ui-slots/react'
 import { PluginSlotErrorBoundary, type ChatMessageRowSlotProps } from '@/lib/ui-slots'
@@ -195,6 +197,11 @@ export function ChatTranscriptBody({
   const foldedBotReplies = useMemo(() => botFoldedMessageIds(displayMessages), [displayMessages])
   const projectPath = sessionScope?.projectPath
   const activeBot = useBotForProject(projectPath)
+  const isBotDm = Boolean(activeBot && (!displayedSessionId || !activeBot.homeSessionId || displayedSessionId === activeBot.homeSessionId))
+  const botStatusText = useMemo(
+    () => (isBotDm ? botDmExecutionStatus(displayMessages, sessionStatus, awaitingAssistantReply, t) : null),
+    [isBotDm, displayMessages, sessionStatus, awaitingAssistantReply, t],
+  )
   const openBotRun = useCallback((sessionId: string) => {
     if (!projectPath) return
     void import('@/stores/chat-store/helpers/switch-to-session').then(async ({ switchToProjectSession }) => {
@@ -281,6 +288,7 @@ export function ChatTranscriptBody({
                     }
                     const compactInfo = parseCompactMarker(msg)
                     if (compactInfo) {
+                      if (isBotDm) return null
                       return (
                         <div key={row.id} data-message-id={row.id}>
                           <CompactIndicator
@@ -294,7 +302,7 @@ export function ChatTranscriptBody({
                     }
                     const turnMeta = parseTurnMetaMarker(msg)
                     if (turnMeta) {
-                      if (isRedundantTurnSummaryMarker(turnMeta, displayMessages)) return null
+                      if (isBotDm || isRedundantTurnSummaryMarker(turnMeta, displayMessages)) return null
                       return (
                         <div key={msg.id} data-message-id={row.id} className="chat-message-wrapper">
                           <TurnMetaIndicator meta={turnMeta} />
@@ -306,6 +314,21 @@ export function ChatTranscriptBody({
                     const placedAfterRow = row.final
                       ? (anchoredPlacedAfter.get(row.source.id) ?? anchoredPlacedAfter.get(msg.id))
                       : undefined
+                    if (isBotDm && activeBot) {
+                      if (!hasBotDmVisibleContent(msg)) return null
+                      const isRowStreaming = row.final && (msg.id === pendingMessageId || msg.id === displayLastAssistantMessageId) && sessionStatus === 'streaming'
+                      return (
+                        <div key={msg.id} data-message-id={row.id} className="chat-message-wrapper py-1">
+                          {separatorAt !== undefined && <MessageDateSeparator at={separatorAt} />}
+                          <BotDmMessageRow
+                            bot={activeBot}
+                            message={msg}
+                            projectPath={projectPath}
+                            isStreaming={isRowStreaming}
+                          />
+                        </div>
+                      )
+                    }
                     return (
                       <div key={msg.id} data-message-id={row.id} className="chat-message-wrapper">
                         {separatorAt !== undefined && <MessageDateSeparator at={separatorAt} />}
@@ -345,7 +368,12 @@ export function ChatTranscriptBody({
                     content,
                   })).filter((item) => item.content !== null)}
                 />
-                <SessionProviderState />
+                {!isBotDm && <SessionProviderState />}
+                {isBotDm && activeBot && botStatusText && (
+                  <div className="py-1">
+                    <BotWorkingStatusBubble bot={activeBot} statusText={botStatusText} />
+                  </div>
+                )}
                 {queuedMessages.map((msg, index) => (
                   <div key={msg.id} className="group/queued chat-message-wrapper relative hover:z-30 focus-within:z-30">
                     <div className="opacity-50">
@@ -382,7 +410,7 @@ export function ChatTranscriptBody({
             </RemoteTranscriptEdges>
           </ScrollArea>
         )}
-        {displayMessages.length > 0 && (
+        {displayMessages.length > 0 && !isBotDm && (
           <ChatScrollIndicator entries={outline} viewportRef={scrollViewportRef} getMessageTop={messageTop} onJump={jumpToMessage} />
         )}
         {!liquidGlass && <div data-mod-edge-fade="" className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-6 bg-linear-to-t from-card to-transparent" />}

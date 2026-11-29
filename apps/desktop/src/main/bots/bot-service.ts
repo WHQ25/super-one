@@ -119,7 +119,7 @@ export class BotService {
       version: BOT_SPEC_VERSION,
       name: 'SuperBot',
       description: 'Your main bot. Ask it to create and manage your other bots.',
-      avatar: { emoji: '🤖' },
+      avatar: { preset: 'visor', color: '#6366f1' },
       runtime: { harnessId: this.deps.defaultHarness() },
       computer: { kind: 'host' },
     }

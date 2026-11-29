@@ -550,6 +550,10 @@ export type Messages = {
       paused: string
       resumed: string
     }
+    chat: {
+      thinking: string
+      workingWith: string
+    }
   }
   rooms: {
     empty: string
@@ -1024,6 +1028,7 @@ export type Messages = {
       fields: {
         name: string
         emoji: string
+        avatar: string
         description: string
         harness: string
         model: string
@@ -1032,6 +1037,15 @@ export type Messages = {
         projects: string
         home: string
         checkouts: string
+      }
+      allProjects: string
+      avatarPresets: {
+        visor: string
+        antenna: string
+        cube: string
+        orb: string
+        spark: string
+        catbot: string
       }
       noCheckouts: string
       userDefault: string
@@ -6504,6 +6518,10 @@ export const en: Messages = {
       paused: '{{name}} paused',
       resumed: '{{name}} resumed',
     },
+    chat: {
+      thinking: 'Thinking…',
+      workingWith: '{{activity}}…',
+    },
   },
   rooms: {
     empty: 'No messages yet. Say something; every member answers once, or @mention who should.',
@@ -6977,6 +6995,7 @@ export const en: Messages = {
       fields: {
         name: 'Name',
         emoji: 'Emoji',
+        avatar: 'Avatar',
         description: 'Description',
         harness: 'Harness',
         model: 'Model',
@@ -6985,6 +7004,15 @@ export const en: Messages = {
         projects: 'Repositories',
         home: 'Home Folder',
         checkouts: 'Checkouts',
+      },
+      allProjects: 'All repositories on this machine',
+      avatarPresets: {
+        visor: 'Visor',
+        antenna: 'Antenna',
+        cube: 'Cube',
+        orb: 'Orb',
+        spark: 'Spark',
+        catbot: 'Catbot',
       },
       noCheckouts: 'None yet',
       userDefault: 'User default',

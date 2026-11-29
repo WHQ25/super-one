@@ -582,6 +582,10 @@ export const zh: Messages = {
       paused: '已暂停 {{name}}',
       resumed: '已恢复 {{name}}',
     },
+    chat: {
+      thinking: '正在思考…',
+      workingWith: '{{activity}}…',
+    },
   },
   rooms: {
     empty: '还没有消息。说点什么吧；每个成员都会回答一次，或者用 @ 指定谁来回答。',
@@ -1050,6 +1054,7 @@ export const zh: Messages = {
       fields: {
         name: '名称',
         emoji: '表情',
+        avatar: '头像',
         description: '描述',
         harness: 'Harness',
         model: '模型',
@@ -1058,6 +1063,15 @@ export const zh: Messages = {
         projects: '代码仓库',
         home: '主目录',
         checkouts: '检出',
+      },
+      allProjects: '本机所有仓库',
+      avatarPresets: {
+        visor: '护目镜',
+        antenna: '天线',
+        cube: '方块',
+        orb: '球形',
+        spark: '星火',
+        catbot: '猫耳',
       },
       noCheckouts: '还没有',
       userDefault: '用户默认',

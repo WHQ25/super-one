@@ -42,6 +42,8 @@
     "./presenters/AppToolBlock": "./src/presenters/AppToolBlock.tsx",
     "./presenters/AskUserQuestionForm": "./src/presenters/AskUserQuestionForm.tsx",
     "./presenters/AskUserQuestionResult": "./src/presenters/AskUserQuestionResult.tsx",
+    "./presenters/BotChatTranscript": "./src/presenters/BotChatTranscript.tsx",
+    "./presenters/BotMascotAvatar": "./src/presenters/BotMascotAvatar.tsx",
     "./presenters/BotToolBlock": "./src/presenters/BotToolBlock.tsx",
     "./presenters/BotNoticeRow": "./src/presenters/BotNoticeRow.tsx",
     "./presenters/RoomLog": "./src/presenters/RoomLog.tsx",

@@ -13,7 +13,7 @@ import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilit
 import { useChatStore } from '@/stores/chat'
 import { TodoListPanel, type TodoListPanelItem } from '../chat/TodoListPanel'
 import { toTodoListPanelItems } from '../chat/todo-panel-items'
-import { BotAvatar } from '../sidebar/BotRow'
+import { BotMascotAvatar } from '@superone/chat-view/presenters/BotMascotAvatar'
 import { BotHarnessIcon } from './BotHarnessSelect'
 import { BotRoutinesPanel } from './BotRoutinesPanel'
 
@@ -157,7 +157,7 @@ export function BotHomePanel({
         ) : (
           <>
             <header className="grid grid-cols-[2.75rem_minmax(0,1fr)] gap-x-3 gap-y-2.5 rounded-xl border border-border/60 bg-muted/20 p-3.5">
-              <BotAvatar bot={bot} className="size-11 rounded-xl text-2xl" />
+              <BotMascotAvatar bot={bot} size="lg" state={bot.state} />
               <div className="flex min-w-0 items-start justify-between gap-2">
                 <div className="min-w-0 space-y-1">
                   <div className="flex flex-wrap items-center gap-2">

@@ -48,6 +48,20 @@ describe('parseBotSpec', () => {
     })
   })
 
+  it('accepts preset and color avatar without emoji', () => {
+    const parsed = parseBotSpec({
+      ...base,
+      avatar: { preset: 'catbot', color: '#ec4899' },
+    })
+    expect(parsed).toEqual({
+      ok: true,
+      value: {
+        ...base,
+        avatar: { preset: 'catbot', color: '#ec4899' },
+      },
+    })
+  })
+
   it.each([
     [{ ...base, version: 2 }, 'bot.version must be 1.'],
     [{ ...base, extra: 1 }, 'bot has unknown field(s): extra.'],
@@ -60,6 +74,9 @@ describe('parseBotSpec', () => {
     [{ ...base, computer: { kind: 'sandbox' } }, 'computer.environmentId is required'],
     [{ ...base, projects: [{ remote: 'r', path: 'relative' }] }, 'must be absolute'],
     [{ ...base, avatar: { emoji: 'not one emoji' } }, 'avatar.emoji must be one emoji.'],
+    [{ ...base, avatar: { preset: 'invalid' } }, 'avatar.preset must be one of'],
+    [{ ...base, avatar: { color: 'red' } }, 'avatar.color must be a #rrggbb color.'],
+    [{ ...base, avatar: {} }, 'avatar must specify preset, emoji, or color.'],
   ])('rejects %j', (raw, message) => {
     const parsed = parseBotSpec(raw)
     expect(parsed.ok).toBe(false)
@@ -112,8 +129,9 @@ describe('botSpecWidenings', () => {
 
 describe('diffBotSpecs', () => {
   it('lists changed fields with their values', () => {
-    expect(diffBotSpecs(base, { ...base, name: 'New', runtime: { harnessId: 'codex' } })).toEqual([
+    expect(diffBotSpecs(base, { ...base, name: 'New', runtime: { harnessId: 'codex' }, avatar: { preset: 'orb', color: '#0ea5e9' } })).toEqual([
       { field: 'name', from: 'CI Watcher', to: 'New' },
+      { field: 'avatar', to: 'orb #0ea5e9' },
       { field: 'harnessId', from: 'claude', to: 'codex' },
     ])
   })

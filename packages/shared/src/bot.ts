@@ -45,8 +45,23 @@ export interface BotProject {
   path: string
 }
 
+export const BOT_AVATAR_PRESETS = ['visor', 'antenna', 'cube', 'orb', 'spark', 'catbot'] as const
+export type BotAvatarPreset = (typeof BOT_AVATAR_PRESETS)[number]
+
+export const BOT_AVATAR_COLORS = [
+  '#6366f1',
+  '#0ea5e9',
+  '#10b981',
+  '#f59e0b',
+  '#ec4899',
+  '#8b5cf6',
+  '#14b8a6',
+  '#f43f5e',
+] as const
+
 export interface BotAvatar {
-  emoji: string
+  preset?: BotAvatarPreset
+  emoji?: string
   color?: string
 }
 
@@ -211,11 +226,33 @@ export function parseBotSpec(raw: unknown): Parsed<BotSpec> {
   if (description.length > BOT_DESCRIPTION_MAX) return { ok: false, error: `description must be at most ${BOT_DESCRIPTION_MAX} characters.` }
   let avatar: BotAvatar | undefined
   if (raw.avatar !== undefined) {
-    const emoji = isRecord(raw.avatar) ? text(raw.avatar.emoji) : undefined
-    if (!emoji || [...emoji].length > 4) return { ok: false, error: 'avatar.emoji must be one emoji.' }
-    const color = isRecord(raw.avatar) ? text(raw.avatar.color) : undefined
-    if (color && !/^#[0-9a-fA-F]{6}$/.test(color)) return { ok: false, error: 'avatar.color must be a #rrggbb color.' }
-    avatar = { emoji, ...(color ? { color } : {}) }
+    if (!isRecord(raw.avatar)) return { ok: false, error: 'avatar must be an object.' }
+    let preset: BotAvatarPreset | undefined
+    if (raw.avatar.preset !== undefined) {
+      const value = text(raw.avatar.preset)
+      if (!value || !(BOT_AVATAR_PRESETS as readonly string[]).includes(value)) {
+        return { ok: false, error: `avatar.preset must be one of: ${BOT_AVATAR_PRESETS.join(', ')}.` }
+      }
+      preset = value as BotAvatarPreset
+    }
+    let emoji: string | undefined
+    if (raw.avatar.emoji !== undefined) {
+      const value = text(raw.avatar.emoji)
+      if (!value || [...value].length > 4) return { ok: false, error: 'avatar.emoji must be one emoji.' }
+      emoji = value
+    }
+    let color: string | undefined
+    if (raw.avatar.color !== undefined) {
+      const value = text(raw.avatar.color)
+      if (!value || !/^#[0-9a-fA-F]{6}$/.test(value)) return { ok: false, error: 'avatar.color must be a #rrggbb color.' }
+      color = value
+    }
+    if (!preset && !emoji && !color) return { ok: false, error: 'avatar must specify preset, emoji, or color.' }
+    avatar = {
+      ...(preset ? { preset } : {}),
+      ...(emoji ? { emoji } : {}),
+      ...(color ? { color } : {}),
+    }
   }
   const runtime = parseRuntime(raw.runtime)
   if (!runtime.ok) return runtime
@@ -324,7 +361,7 @@ function fieldValue(spec: BotSpec, field: BotSpecField): string {
   switch (field) {
     case 'name': return spec.name
     case 'description': return spec.description
-    case 'avatar': return spec.avatar?.emoji ?? ''
+    case 'avatar': return [spec.avatar?.preset, spec.avatar?.emoji, spec.avatar?.color].filter(Boolean).join(' ')
     case 'harnessId': return spec.runtime.harnessId
     case 'model': return spec.runtime.model ?? ''
     case 'effort': return spec.runtime.effort ?? ''

@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { HighlightedText } from '@superone/ui/components/ui/HighlightedText'
 import { Kbd } from '@superone/ui/components/ui/kbd'
 import { cn } from '@superone/ui/lib/utils'
-import { BotAvatar } from '@/components/sidebar/BotRow'
+import { BotMascotAvatar } from '@superone/chat-view/presenters/BotMascotAvatar'
 import { mentionRowClass, STACKED_BODY_CLASS, STACKED_DETAIL_CLASS, STACKED_ICON_CLASS, STACKED_ROW_CLASS } from '@/components/chat/mention-row-layout'
 import type { BotMentionFlatItem, BotMentionPortalId, ParsedBotMentionQuery } from './bot-mentions'
 
@@ -146,7 +146,7 @@ export function BotMentionRow({
         className={cn(rowClass, STACKED_ROW_CLASS)}
       >
         <span className={STACKED_ICON_CLASS}>
-          <BotAvatar bot={{ name: item.name, avatar: item.avatar }} className="size-4 text-[11px]" />
+          <BotMascotAvatar bot={{ name: item.name, avatar: item.avatar }} size="xs" interactive={false} />
         </span>
         <span className={STACKED_BODY_CLASS}>
           <span className="truncate font-medium">

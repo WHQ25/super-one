@@ -9,7 +9,7 @@ import {
   type TranscriptWindowRequest,
   type TranscriptWindowResult,
 } from '@superone/shared/environment/transcript-window'
-import { windowBudget } from '@superone/shared/transcript-window/select-window'
+import { viewportChars } from '@superone/shared/transcript-window/select-window'
 import { TranscriptWindowSync } from '@superone/shared/transcript-window/window-sync'
 import {
   applyWindowResult,
@@ -19,13 +19,28 @@ import {
 } from '@superone/shared/transcript-window/window-store'
 
 /**
- * A tall desktop transcript: about three wide screens, not the phone's one
- * short screen. Fold pages stay on DESKTOP_FOLD_BUDGET.
+ * The most one read of a desktop transcript carries: about three wide
+ * screens, not the phone's one short screen. Fold pages stay on DESKTOP_FOLD_BUDGET.
  */
 export const DESKTOP_WINDOW_BUDGET: TranscriptWindowBudget = {
   maxBytes: 512 * 1024,
   maxFragments: 160,
   targetChars: 18_000,
+}
+
+/** One wide screen, for a pane that is not mounted yet. */
+const UNMEASURED_SCREEN_CHARS = DESKTOP_WINDOW_BUDGET.targetChars / 3
+
+/**
+ * What one read asks for, sized to the pane. Opening a chat reads the screen
+ * it shows, so it paints after the least the link can carry; the chat pages
+ * the rows above in once its top edge is within a screen, which a one-screen
+ * tail always is. A page of history is the three screens kept around the
+ * scrollport, as on the phone.
+ */
+export function desktopWindowBudget(input: Pick<DesktopWindowOpen, 'anchor' | 'viewport'>): TranscriptWindowBudget {
+  const chars = input.anchor ? viewportChars(input.viewport) : viewportChars(input.viewport, 1) ?? UNMEASURED_SCREEN_CHARS
+  return { ...DESKTOP_WINDOW_BUDGET, targetChars: Math.min(DESKTOP_WINDOW_BUDGET.targetChars, chars ?? DESKTOP_WINDOW_BUDGET.targetChars) }
 }
 
 /**
@@ -62,10 +77,7 @@ export async function loadRemoteTranscriptWindow(
 ): Promise<{ snapshot: SessionLoadResult; held: TranscriptWindowSync }> {
   const placement = input.direction === 'before' ? 'older' : input.direction === 'after' ? 'newer' : 'replace'
   const auxiliary = !input.anchor && held ? auxiliaryByWindow.get(held) : undefined
-  const { viewport } = input
-  const budget = !input.anchor && viewport && viewport.width > 0 && viewport.height > 0
-    ? { ...DESKTOP_WINDOW_BUDGET, targetChars: Math.min(DESKTOP_WINDOW_BUDGET.targetChars, windowBudget({ viewport }).targetChars) }
-    : DESKTOP_WINDOW_BUDGET
+  const budget = desktopWindowBudget(input)
   const request = (have: boolean): TranscriptWindowRequest & { holder: string } => ({
     sessionId: input.sessionId,
     holder: desktopWindowHolder(input.sessionId),

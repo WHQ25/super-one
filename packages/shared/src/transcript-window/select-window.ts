@@ -25,16 +25,19 @@ const LINE_HEIGHT = 22
 /** Serialized cost of a fragment sent without its body. */
 const REF_BYTES = 48
 
+/** Visible characters that fill `screens` screens of a viewport; undefined when it has no area. */
+export function viewportChars(viewport: TranscriptWindowRequest['viewport'], screens = VIEWPORT_SCREENS): number | undefined {
+  if (!viewport || !(viewport.width > 0) || !(viewport.height > 0)) return undefined
+  return Math.round((viewport.width / CHAR_WIDTH) * (viewport.height / LINE_HEIGHT) * screens)
+}
+
 /** A request's budget, clamped to the host's limits. */
 export function windowBudget(request: Pick<TranscriptWindowRequest, 'budget' | 'viewport'>): TranscriptWindowBudget {
   const asked = request.budget ?? {}
-  const viewportChars = request.viewport && request.viewport.width > 0 && request.viewport.height > 0
-    ? Math.round((request.viewport.width / CHAR_WIDTH) * (request.viewport.height / LINE_HEIGHT) * VIEWPORT_SCREENS)
-    : undefined
   return {
     maxBytes: clamp(asked.maxBytes ?? DEFAULT_WINDOW_BUDGET.maxBytes, MIN_WINDOW_BYTES, MAX_WINDOW_BYTES),
     maxFragments: clamp(asked.maxFragments ?? DEFAULT_WINDOW_BUDGET.maxFragments, 1, MAX_WINDOW_FRAGMENTS),
-    targetChars: clamp(asked.targetChars ?? viewportChars ?? DEFAULT_WINDOW_BUDGET.targetChars, 1, MAX_TARGET_CHARS),
+    targetChars: clamp(asked.targetChars ?? viewportChars(request.viewport) ?? DEFAULT_WINDOW_BUDGET.targetChars, 1, MAX_TARGET_CHARS),
   }
 }
 

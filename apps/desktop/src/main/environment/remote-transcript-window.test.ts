@@ -15,6 +15,7 @@ import { conversation, processTurn, textMessage, windowSource } from '@superone/
 import {
   DESKTOP_FOLD_BUDGET,
   DESKTOP_WINDOW_BUDGET,
+  desktopWindowBudget,
   loadRemoteTranscriptWindow,
   presentDesktopWindowPatch,
   readDesktopSessionWindow,
@@ -76,6 +77,29 @@ describe('loadRemoteTranscriptWindow', () => {
     expect(narrow.snapshot.messages.at(-1)?.id).toBe(full.snapshot.messages.at(-1)?.id)
   })
 
+  it('opens on the one screen the pane shows and pages three at a time', async () => {
+    const messages = conversation(200)
+    const requests: TranscriptWindowRequest[] = []
+    const read = async (request: TranscriptWindowRequest & { holder: string }) => {
+      requests.push(request)
+      return windowResult(messages, request)
+    }
+    const viewport = { width: 880, height: 660 }
+    const screen = (880 / 8) * (660 / 22)
+    const opened = await loadRemoteTranscriptWindow(read, null, { sessionId: 's', viewport })
+    const older = opened.snapshot.transcriptWindow!.older!
+    const paged = await loadRemoteTranscriptWindow(read, opened.held, { sessionId: 's', anchor: older, direction: 'before', viewport })
+    expect(requests.map((request) => request.budget?.targetChars)).toEqual([screen, 3 * screen])
+    // The page joins the tail, so the chat ends up holding what one read used to carry.
+    expect(paged.snapshot.messages.length).toBeGreaterThan(opened.snapshot.messages.length)
+    expect(paged.snapshot.messages.at(-1)?.id).toBe(messages.at(-1)?.id)
+    // An unmounted pane opens on one wide screen; no pane is wider than the ceiling.
+    expect(desktopWindowBudget({}).targetChars).toBe(DESKTOP_WINDOW_BUDGET.targetChars / 3)
+    expect(desktopWindowBudget({ anchor: older })).toEqual(DESKTOP_WINDOW_BUDGET)
+    expect(desktopWindowBudget({ viewport: { width: 4000, height: 3000 } })).toEqual(DESKTOP_WINDOW_BUDGET)
+    expect(desktopWindowBudget({ viewport: { width: 0, height: 600 } })).toEqual(desktopWindowBudget({}))
+  })
+
   it('sends coverage on the way back to a held session', async () => {
     const messages = conversation(4)
     const requests: TranscriptWindowRequest[] = []
@@ -89,7 +113,7 @@ describe('loadRemoteTranscriptWindow', () => {
     expect(requests[0].folds).toBe(true)
     expect(requests[0].have).toBeUndefined()
     expect(requests[1].have?.length).toBeGreaterThan(0)
-    expect(requests[1].budget).toEqual(DESKTOP_WINDOW_BUDGET)
+    expect(requests[1].budget).toEqual(desktopWindowBudget({}))
     expect(second.snapshot.messages.map((message) => message.id)).toEqual(first.snapshot.messages.map((message) => message.id))
     expect(second.snapshot.messages[0]?.content[0]).toMatchObject({ type: 'text' })
   })

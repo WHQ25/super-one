@@ -144,9 +144,13 @@ A phone opens a bounded `session.transcriptWindow` at a host cursor. The host
 includes the history-navigation capability in that response. A recent cached
 window can paint while the authoritative window is in flight. A desktop
 controller can request its session header (title, provider, control and
-settings) in the same window read. A measured desktop pane requests enough
-text for its viewport plus overscan; an unmeasured pane uses the default
-desktop budget. Both the CLI and desktop host implement this contract.
+settings) in the same window read. A desktop chat opens on the one screen of
+text its pane shows (one wide screen when the pane is not mounted yet), so it
+paints after the least the link can carry. Its top edge is then within a
+screen of the scrollport, and the edge pager reads the rows above: three
+screens of the pane per history page, up to the desktop budget
+(`desktopWindowBudget`, `remote-transcript-window.ts`). Both the CLI and
+desktop host implement this contract.
 
 On a return to the chat, cached whole fragments that still match can be
 referenced by digest. Hosts advertise compact row support on every window,

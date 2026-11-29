@@ -79,6 +79,7 @@ import { applyCrispText } from '@/lib/font-smoothing'
 import { preloadFileHighlighter } from '@/lib/diff-utils'
 import { ACTIVITY_PANEL_TRANSITION, CARD_HEADER_CHROME, LAYOUT, maxPanelWidth, maxSidebarWidth } from '@/lib/layout-constants'
 import { cancelSidebarChatLock, setActivityPanelShown, toggleSidebar } from '@/lib/layout-actions'
+import { scheduleAllSlotBounds } from '@/hooks/useSlotBounds'
 import { projectSessionKey } from '@superone/shared/remote-resource-key'
 
 export { LAYOUT }
@@ -132,6 +133,15 @@ function AppContent(): React.JSX.Element {
   const sessionId = useActiveSession((s) => s._activeSessionId ?? s.session?.sessionId ?? '')
   const activeBot = useActiveBot()
   const isBotSession = isBotDmSession(activeBot, sessionId)
+  const openRoomId = useAppStore((s) => s.openRoomId)
+  const isBotPanelMode = isBotSession || Boolean(openRoomId)
+  useLayoutEffect(() => {
+    const prevSide = useActivityPanelStore.getState().side
+    useActivityPanelStore.getState().setSideMode(isBotPanelMode ? 'bot' : 'session')
+    if (useActivityPanelStore.getState().side !== prevSide) {
+      scheduleAllSlotBounds()
+    }
+  }, [isBotPanelMode])
   const maximizedBotReturn = useBotSessionMaximizeStore((s) => s.returnTarget)
   const showRestoreToBot = Boolean(maximizedBotReturn && maximizedBotReturn.workSessionId === sessionId)
   const toggleActivityPanel = useCallback(() => {

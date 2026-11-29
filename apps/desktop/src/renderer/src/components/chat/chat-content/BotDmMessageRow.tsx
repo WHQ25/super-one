@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { AnimatePresence, motion } from 'motion/react'
-import { Check, Copy, ListChecks, SmilePlus } from 'lucide-react'
+import { Check, Copy, ListChecks, Smile } from 'lucide-react'
 import type { AgentStatus, ChatMessage, ContentBlock } from '@superone/shared/agent-types'
 import { BOT_REACTION_EMOJIS, type BotSummary } from '@superone/shared/bot'
 import type { MiniAppEntry } from '@superone/shared/miniapp-types'
@@ -39,12 +39,12 @@ const STICKER_SHADOW =
   'drop-shadow(1px 0 0 #fff) drop-shadow(-1px 0 0 #fff) drop-shadow(0 1px 0 #fff) drop-shadow(0 -1px 0 #fff) drop-shadow(0 1.5px 3px rgba(0,0,0,0.28))'
 
 const RADIAL_FAN_OFFSETS: ReadonlyArray<{ x: number; y: number; rotate: number }> = [
-  { x: -38, y: -2, rotate: -10 },
-  { x: -30, y: -24, rotate: -6 },
-  { x: -8, y: -36, rotate: -2 },
-  { x: 18, y: -32, rotate: 4 },
-  { x: 34, y: -14, rotate: 8 },
-  { x: 32, y: 14, rotate: 12 },
+  { x: -33, y: -19, rotate: -10 },
+  { x: 0, y: -38, rotate: 0 },
+  { x: 33, y: -19, rotate: 10 },
+  { x: 33, y: 19, rotate: 10 },
+  { x: 0, y: 38, rotate: 0 },
+  { x: -33, y: 19, rotate: -10 },
 ]
 
 const EMPTY_KEYWORDS: readonly PromptKeyword[] = []
@@ -256,7 +256,7 @@ export function BotDmMessageRow({
       onMouseEnter={() => setPickerOpen(true)}
       onMouseLeave={() => setPickerOpen(false)}
     >
-      {pickerOpen && <div aria-hidden className="absolute -inset-11 rounded-full" />}
+      {pickerOpen && <div aria-hidden className="absolute -inset-12 rounded-full" />}
       <AnimatePresence>
         {pickerOpen && (
           <div data-bot-reaction-picker="" className="pointer-events-none absolute inset-0 flex items-center justify-center">
@@ -278,7 +278,7 @@ export function BotDmMessageRow({
                   }}
                   style={{ filter: STICKER_SHADOW }}
                   className={cn(
-                    'pointer-events-auto absolute cursor-pointer select-none bg-transparent p-0 text-base leading-none',
+                    'pointer-events-auto absolute cursor-pointer select-none bg-transparent p-0 text-lg leading-none',
                     activeEmojis.has(emoji) && 'scale-115',
                   )}
                 >
@@ -322,13 +322,13 @@ export function BotDmMessageRow({
               setPickerOpen((open) => !open)
             }}
             className={cn(
-              'inline-flex size-5 cursor-pointer items-center justify-center rounded-full border border-border/60 bg-background/90 text-muted-foreground shadow-sm transition-opacity hover:text-foreground',
+              'inline-flex size-6 cursor-pointer items-center justify-center rounded-full border border-border/50 bg-card/95 text-muted-foreground shadow-sm transition-all hover:scale-105 hover:text-foreground',
               pickerOpen
                 ? 'opacity-100'
                 : 'opacity-0 group-hover/bot-msg:opacity-100 group-focus-within/bot-msg:opacity-100',
             )}
           >
-            <SmilePlus className="size-3" />
+            <Smile className="size-3.5" />
           </button>
         )}
       </AnimatePresence>

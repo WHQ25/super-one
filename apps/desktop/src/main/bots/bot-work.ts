@@ -10,7 +10,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import type { PermissionMode, SessionAgentLaunchProposal } from '@superone/shared/agent-types'
-import { botPermissionMode, permissionModeRank } from '@superone/shared/bot'
+import { BOT_GIT_PUSH_RULES, botPermissionMode, permissionModeRank } from '@superone/shared/bot'
 import { listBotWorkSessionsToReattach, moveSessionToProject, type BotRow } from '../db-bots'
 import { addRecentFolder, getProjectId } from '../recent-folders'
 import { notifySessionList } from '../session-list-watch'
@@ -22,7 +22,7 @@ export const BOT_WORK_PROTOCOL = [
   'Repositories and work sessions:',
   '- You work on a repository only in a checkout of your own. Start a work session with session_collab_request and set config.cwd to the repository\'s path from your definition; the host makes a checkout under your home on a branch bot/<you>/<topic>. Other paths, other machines and repositories not on your list are refused.',
   '- Work sessions run in your environment with your memory and permissions, report back to you with session_collab_send, and need no approval to start. Settle or remove the ones you no longer need.',
-  '- Push only bot/… branches. Open a pull request instead of merging. Never force-push, never push to the default branch, never rewrite someone else\'s history.',
+  BOT_GIT_PUSH_RULES,
 ]
 
 /** A bot session that may start work sessions: home, run or room — not a work session or a review fork. */

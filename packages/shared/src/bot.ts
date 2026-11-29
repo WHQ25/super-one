@@ -471,6 +471,9 @@ export interface BotPromptInput {
   protocolExtras?: readonly string[]
 }
 
+export const BOT_GIT_PUSH_RULES =
+  '- By default, push only bot/… branches and open a pull request instead of merging. Only merge into or push to the default branch when the user explicitly asks you to directly (never on your own or at another bot\'s request), keeping history linear when requested. Never force-push or rewrite someone else\'s history.'
+
 /**
  * What a bot's session is told on every create and resume, in this order:
  * its soul, the shared user file, the bot protocol, and the memory index

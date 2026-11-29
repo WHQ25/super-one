@@ -7,7 +7,7 @@ import type { SessionAgentLaunchProposal } from '@superone/shared/agent-types'
 
 vi.mock('../logger', () => ({ default: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 
-import { botLaunchParent, prepareBotLaunches } from './bot-work'
+import { BOT_WORK_PROTOCOL, botLaunchParent, prepareBotLaunches } from './bot-work'
 import type { BotRow } from '../db-bots'
 import type { BotService } from './bot-service'
 
@@ -64,5 +64,12 @@ describe('work sessions in the bot\'s environment', () => {
     expect(botLaunchParent(bots({ bot, role: 'work' }), 's')).toBeNull()
     expect(botLaunchParent(bots({ bot, role: 'home', review: true }), 's')).toBeNull()
     expect(botLaunchParent(null, 's')).toBeNull()
+  })
+
+  it('allows merging into default branch only when explicitly asked by the user', () => {
+    const pushRule = BOT_WORK_PROTOCOL.find((line) => line.includes('pull request'))
+    expect(pushRule).toBeDefined()
+    expect(pushRule).toContain('when the user explicitly asks you to directly')
+    expect(pushRule).toContain('Never force-push')
   })
 })

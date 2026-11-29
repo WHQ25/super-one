@@ -7,6 +7,23 @@ import { BashTerminalPresenter } from './BashTerminalPresenter'
 const noopReadMore = vi.fn(async () => '')
 
 describe('BashTerminalPresenter', () => {
+  it('counts a running command from its startedAt so a remount does not restart the timer', () => {
+    const props = {
+      toolUseId: 'running-bash',
+      command: 'sleep 100',
+      isStreaming: true,
+      startedAt: Date.now() - 42_000,
+      readOutputFile: noopReadMore,
+      readOutputMore: noopReadMore,
+      renderAnsiText: (text: string) => text,
+    }
+    const first = render(<BashTerminalPresenter {...props} />)
+    expect(screen.getByText('42s')).toBeInTheDocument()
+    first.unmount()
+    render(<BashTerminalPresenter {...props} />)
+    expect(screen.getByText('42s')).toBeInTheDocument()
+  })
+
   it('shows the description in the header and the command only after expand', () => {
     const { container } = render(
       <BashTerminalPresenter

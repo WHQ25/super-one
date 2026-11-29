@@ -18,6 +18,7 @@ import { extractToolError } from './tool-block-utils'
 import { ToolIcon } from './ToolIcon'
 import { ToolName } from './ToolRow'
 import { ToolOperationDetails } from './ToolOperationDetails'
+import { useRunningSeconds } from '../use-working-duration'
 
 const BASH_LOAD_CHUNK = 50
 
@@ -34,6 +35,8 @@ export interface BashTaskSnapshot {
 
 export interface BashTerminalPresenterProps {
   toolUseId: string
+  /** When the call opened (`tool_use.startedAt`); anchors the running timer. */
+  startedAt?: number
   command: string
   description?: string
   fallbackResult?: string
@@ -81,6 +84,7 @@ function bashEditDiffNote(
 
 export function BashTerminalPresenter({
   toolUseId,
+  startedAt,
   command,
   description,
   fallbackResult,
@@ -192,24 +196,10 @@ export function BashTerminalPresenter({
   liveContentRef.current = liveContent
   const outputPath = bashOutput?.outputPath || (restoredContent ? resultOutputPath : undefined)
   const isLive = isLiveRunning
-  const timerActive = isRunning
   const content = extraContent ? `${extraContent}\n${liveContent}` : liveContent
   const fileExpired = outputExpired && restoredContent === ''
 
-  const [localElapsed, setLocalElapsed] = useState(0)
-  const startTimeRef = useRef(0)
-  useEffect(() => {
-    if (!timerActive) {
-      startTimeRef.current = 0
-      setLocalElapsed(0)
-      return
-    }
-    if (!startTimeRef.current) startTimeRef.current = Date.now()
-    const tick = (): void => setLocalElapsed(Math.floor((Date.now() - startTimeRef.current) / 1000))
-    tick()
-    const intervalId = setInterval(tick, 1000)
-    return () => clearInterval(intervalId)
-  }, [timerActive])
+  const localElapsed = useRunningSeconds(startedAt, Boolean(isRunning))
 
   useEffect(() => {
     if (isLive && !outputFull && scrollRef.current) {

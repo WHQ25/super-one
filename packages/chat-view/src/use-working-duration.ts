@@ -18,3 +18,15 @@ export function useWorkingDuration(since: string | number | undefined | null, pa
   const parsed = typeof since === 'string' ? new Date(since).getTime() : since
   return parsed !== undefined && parsed !== null && Number.isFinite(parsed) ? Math.max(0, now - parsed) : 0
 }
+
+/**
+ * Whole seconds a tool call has been running, counted from its block's
+ * `startedAt` — stamped once when the call opened and kept with the session —
+ * so remounting the row (switching sessions, a virtualized row scrolling back)
+ * does not restart the count. A call without a stamp counts from mount, offset
+ * by any duration the provider already recorded. Returns 0 while not running.
+ */
+export function useRunningSeconds(startedAt: number | undefined, running: boolean, recordedSeconds = 0): number {
+  const [mountStart] = useState(() => Date.now() - recordedSeconds * 1000)
+  return Math.floor(useWorkingDuration(running ? (startedAt ?? mountStart) : null) / 1000)
+}

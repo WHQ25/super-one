@@ -49,6 +49,12 @@
       ],
       "expo-secure-store",
       [
+        "expo-notifications",
+        {
+          "color": "#111111"
+        }
+      ],
+      [
         "expo-build-properties",
         {
           "android": {

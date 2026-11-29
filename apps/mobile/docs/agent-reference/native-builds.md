@@ -106,6 +106,15 @@ the same native surface the release build ships.
   previously installed build keeps the old id, so it has to be uninstalled once
   — after that the two coexist permanently.
 
+## Push notifications
+
+`expo-notifications` (config plugin in `app.json`) gives the phone an Expo push
+token for bots that need the user (`src/push/`, docs/features/bots.md §Reaching
+the user). Adding it needs a new binary; a JS update alone does nothing. iOS
+gets the push entitlement from the plugin and EAS-managed APNs credentials;
+Android needs FCM credentials uploaded to the EAS project. Simulators return no
+token, so registration reports `unavailable` there.
+
 ## Native-binary updates
 
 EAS Update swaps the JS bundle; anything touching the native runtime needs a new

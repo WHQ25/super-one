@@ -170,6 +170,8 @@ import { isFullBleedScreen } from '../layout-state'
 import { isReachable, type ReconnectInfo } from '../device-status'
 import { logConnection, logRelayEventTypes, logSidebar } from '../relay-debug'
 import { useDiagnosticUpload } from './use-diagnostic-upload'
+import { usePushRegistration } from './use-push-registration'
+import type { PushOpen } from '../push/push-registration'
 import { dynamicMentionArtworkRevision, dynamicMentionArtworkSnapshot } from '../ui/mention-dynamic-artwork'
 import { loadMcpIcons, mcpIconsRevision, mcpIconsSnapshot } from '../mcp-icons'
 import { useMobileLocale } from '../i18n/context'
@@ -213,6 +215,9 @@ export function MobileApp() {
   const [scannerOpen, setScannerOpen] = useState(false)
   const [cameraPermission, requestCameraPermission] = useCameraPermissions()
   const [pairings, setPairings] = useState<SavedPairing[]>([])
+  // A tapped push waits here until its desktop is connected.
+  const [pushOpen, setPushOpen] = useState<PushOpen | null>(null)
+  const pushConnectRef = useRef<string | null>(null)
   const desktopUpgrade = useDesktopUpgrade({
     reconnect: async pairingId => {
       const item = pairings.find(row => row.id === pairingId)
@@ -393,6 +398,7 @@ export function MobileApp() {
   const promptCollapse = usePromptCollapse()
   useOrientationLock({ filePreviewOpen: filePreview.state != null, hinge })
   useDiagnosticUpload(workspaceClientRef.current, connectionState === 'connected')
+  usePushRegistration(workspaceClientRef.current, connectionState === 'connected', activePairingId, setPushOpen)
   const workspaceActivity = useWorkspaceActivity(workspaceClientRef.current, connectionState === 'connected', !routedEnvironmentId && screen === 'chat' && !sessionSwitcherOpen ? sessionId : null)
   const directory = useRemoteDirectory(clientRef)
   const { load: loadDirectory, path: directoryPath, items: directoryItems } = directory
@@ -1766,6 +1772,29 @@ export function MobileApp() {
     // the new switch while the previous restore still held the buffer.
     await openSession(row, target)
   }
+
+  // A push names its desktop (the saved pairing) and the session to open.
+  useEffect(() => {
+    if (!pushOpen) return
+    if (pushOpen.route && pushOpen.route !== activePairingId) {
+      const target = pairings.find((item) => item.id === pushOpen.route)
+      if (!target) { setPushOpen(null); return }
+      if (pushConnectRef.current === target.id) return
+      pushConnectRef.current = target.id
+      void connectToPairing(target, true)
+      return
+    }
+    const client = workspaceClientRef.current
+    if (connectionState !== 'connected' || !client) return
+    pushConnectRef.current = null
+    const { sessionId: targetId } = pushOpen
+    setPushOpen(null)
+    void runUiAction(async () => {
+      const row = await findSession(client, targetId)
+      if (!row) throw new Error('that session is no longer on the host')
+      await openSessionAnywhere(row)
+    }, setStatus, 'failed to open session')
+  }, [pushOpen, activePairingId, connectionState, pairings])
 
   const openLinkedSession = (ref: SessionRef): Promise<void> => {
     const generation = ++sessionLinkGenerationRef.current

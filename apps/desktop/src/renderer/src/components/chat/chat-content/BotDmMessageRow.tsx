@@ -327,10 +327,7 @@ export function BotDmMessageRow({
                     handleSelectReaction(emoji, offset)
                   }}
                   style={{ filter: STICKER_SHADOW }}
-                  className={cn(
-                    'pointer-events-auto absolute cursor-pointer select-none bg-transparent p-0 text-lg leading-none',
-                    activeEmojis.has(emoji) && 'scale-115',
-                  )}
+                  className="pointer-events-auto absolute cursor-pointer select-none bg-transparent p-0 text-lg leading-none"
                 >
                   {emoji}
                 </motion.button>

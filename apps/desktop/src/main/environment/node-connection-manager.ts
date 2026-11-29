@@ -801,6 +801,7 @@ export class NodeConnectionManager {
         const current = (): boolean =>
           supervisor.isCurrent(generation) && this.lives.get(credential.connectionId)?.client === client
         let ok = false
+        const readAtStart = client.readProgress()
         try {
           if (credentialDirty) tryPersistCredential()
           // After sleep or a network change a live node answers within a round
@@ -812,7 +813,10 @@ export class NodeConnectionManager {
           )
           ok = h.ok === true
         } catch {
-          return false
+          // On a slow link the reply can sit behind a large frame past the
+          // deadline. A socket still reading bytes is live; the heartbeat keeps
+          // watching for one that goes silent.
+          return isStillReading(readAtStart, client.readProgress())
         }
         if (!ok) return false
         // Off the LAN: make before break. A better route must carry a full
@@ -871,6 +875,13 @@ export class NodeConnectionManager {
 
 /** Health deadline for app-resume / network wakes (the periodic check keeps the RPC default). */
 export const WAKE_HEALTH_PROBE_TIMEOUT_MS = 5_000
+
+type ReadProgress = { socketId: number; bytes: number } | null
+
+/** True when the same socket read more bytes between the two marks. */
+export function isStillReading(start: ReadProgress, end: ReadProgress): boolean {
+  return start !== null && end !== null && start.socketId === end.socketId && end.bytes > start.bytes
+}
 
 export function withDeadline<T>(work: Promise<T>, timeoutMs: number | undefined): Promise<T> {
   if (timeoutMs === undefined) return work

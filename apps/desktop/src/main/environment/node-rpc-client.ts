@@ -244,6 +244,16 @@ export class NodeRpcClient extends EnvironmentRpcClient {
   }
 
   /**
+   * Bytes read so far by the current socket, tagged with its id, so a caller can
+   * tell a slow link that is still delivering from a dead one. Null without a
+   * TCP socket (relay slot, not connected).
+   */
+  readProgress(): { socketId: number; bytes: number } | null {
+    const bytes = this.ws ? socketBytesRead(this.ws) : null
+    return bytes === null ? null : { socketId: this.wsSocketId, bytes }
+  }
+
+  /**
    * Drop a half-open promoted socket without permanently closing the client.
    * Used when a health probe fails while readyState is still OPEN so the next
    * supervisor dial is not stuck on a dead transport.

@@ -206,6 +206,7 @@ export function BotDmMessageRow({
                 sessionId={effectiveSessionId}
                 messageId={message.id}
                 messageExcerpt={copyText}
+                canUserReact={false}
                 disabled={selectionMode}
               />
             </div>

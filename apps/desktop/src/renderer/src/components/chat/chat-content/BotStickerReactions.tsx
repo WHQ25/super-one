@@ -34,6 +34,7 @@ export function BotStickerReactions({
   messageId,
   messageExcerpt,
   quickEmojis = DEFAULT_BOT_REACTION_EMOJIS,
+  canUserReact = true,
   disabled = false,
   className,
 }: {
@@ -42,6 +43,7 @@ export function BotStickerReactions({
   messageId: string
   messageExcerpt?: string
   quickEmojis?: readonly string[]
+  canUserReact?: boolean
   disabled?: boolean
   className?: string
 }) {
@@ -186,8 +188,9 @@ export function BotStickerReactions({
         </span>
       ))}
 
-      <div
-        className="relative flex size-6 items-center justify-center"
+      {canUserReact && (
+        <div
+          className="relative flex size-6 items-center justify-center"
         onMouseEnter={() => {
           if (!moreOpen && Date.now() >= suppressUntilRef.current) {
             setPickerOpen(true)
@@ -365,7 +368,8 @@ export function BotStickerReactions({
             </button>
           )}
         </AnimatePresence>
-      </div>
+        </div>
+      )}
     </div>
   )
 }

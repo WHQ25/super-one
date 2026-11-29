@@ -169,6 +169,7 @@ export function RoomView({ roomId, api = window.app.bots, bots: providedBots, on
                     sessionId={`room:${roomId}`}
                     messageId={message.id}
                     messageExcerpt={message.content}
+                    canUserReact={message.sender.kind !== 'user'}
                     disabled={selectionMode}
                   />
                 )}

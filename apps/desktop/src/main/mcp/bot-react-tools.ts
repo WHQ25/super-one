@@ -45,6 +45,9 @@ export async function messageReactHandler(
     if (!target) {
       return result({ status: 'error', message: 'No target message found in room.' }, true)
     }
+    if (target.sender.kind === 'bot' && target.sender.botId === bot.id) {
+      return result({ status: 'error', message: 'Cannot react to your own message.' }, true)
+    }
     const sessionKey = `room:${roomId}`
     toggleBotMessageReaction({
       botId: bot.id,
@@ -69,6 +72,9 @@ export async function messageReactHandler(
     : [...messages].reverse().find((m) => m.role === 'user')
   if (!target) {
     return result({ status: 'error', message: 'No target message found in Home Thread.' }, true)
+  }
+  if (target.role !== 'user') {
+    return result({ status: 'error', message: 'Cannot react to your own message.' }, true)
   }
   const excerpt = target.content
     .flatMap((block) => (block.type === 'text' ? [block.text] : []))

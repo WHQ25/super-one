@@ -96,4 +96,23 @@ describe('message_react', () => {
     expect(res.status).toBe('error')
     expect(toggleMock).not.toHaveBeenCalled()
   })
+
+  it('rejects reacting to the bot own message in DM or room', async () => {
+    owner.value = { bot: { id: 'b1', name: 'Ops' }, role: 'home' }
+    homeMessages.value = [
+      { id: 'u1', role: 'user', content: [{ type: 'text', text: 'Hi' }] },
+      { id: 'a1', role: 'assistant', content: [{ type: 'text', text: 'Hello' }] },
+    ]
+    const sessionHost = { getSession: () => ({ snapshot: { messages: homeMessages.value } }) }
+    const dmRes = parse(await messageReactHandler({ emoji: '👍', messageId: 'a1' }, { sessionId: 's1', sessionHost: sessionHost as never }))
+    expect(dmRes.status).toBe('error')
+
+    owner.value = { bot: { id: 'b1', name: 'Ops' }, role: 'room' }
+    roomForSessionMock.mockReturnValue('r1')
+    rooms.set('r1', { id: 'r1', name: 'Release', members: [{ botId: 'b1', name: 'Ops' }] })
+    roomMessages.set('r1', [{ id: 'rm3', sender: { kind: 'bot', botId: 'b1' }, content: 'Mine' }])
+    const roomRes = parse(await messageReactHandler({ emoji: '👍', messageId: 'rm3' }, { sessionId: 'seat-1', sessionHost: null }))
+    expect(roomRes.status).toBe('error')
+    expect(toggleMock).not.toHaveBeenCalled()
+  })
 })

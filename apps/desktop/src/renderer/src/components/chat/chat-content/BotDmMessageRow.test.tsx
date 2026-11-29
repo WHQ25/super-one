@@ -275,8 +275,25 @@ describe('BotChatTranscript & BotDmMessageRow helpers', () => {
       content: [{ type: 'text', text: 'Ship it!' }],
       createdAt: '2026-01-01T00:00:00Z',
     }
-    const { container, getByRole } = render(
+    const userView = render(
       <BotDmMessageRow bot={bot} message={userMessage} sessionId="s-multi" isStreaming={false} />,
+    )
+    await waitFor(() => {
+      expect(userView.container.querySelector('[data-bot-reactions]')?.textContent).toContain('🔥')
+    })
+    expect(userView.queryByRole('button', { name: 'Add reaction' })).toBeNull()
+    userView.unmount()
+
+    const botMessage: ChatMessage = {
+      id: 'u-1',
+      role: 'assistant',
+      status: 'complete',
+      providerId: 'claude',
+      content: [{ type: 'text', text: 'Shipped!' }],
+      createdAt: '2026-01-01T00:00:00Z',
+    }
+    const { container, getByRole } = render(
+      <BotDmMessageRow bot={bot} message={botMessage} sessionId="s-multi" isStreaming={false} />,
     )
 
     await waitFor(() => {

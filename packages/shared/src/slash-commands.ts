@@ -6,6 +6,19 @@ export function slashCommandKey(name: string): string {
 }
 
 /**
+ * The command a sent message runs, or `''` for an ordinary message.
+ *
+ * `slash_command_lifecycle` carries no command name, and `slash_command_output`
+ * only does when the harness wire names it (a forked `/code-review` never does),
+ * so the input the user actually sent is the fallback. Every surface that sends,
+ * and the node's own read model, has to record it or the output arrives
+ * unattributable and the turn collapses into `Command / executed.`
+ */
+export function pendingSlashCommandFrom(content: string): string {
+  return content.match(/^\/(\S+)/)?.[1] ?? ''
+}
+
+/**
  * The Claude SDK's command list (`supportedCommands()`, `commands_changed`, a
  * plugin reload) as popup entries. Only `system/init` names the terminal-bound
  * commands, so every later list is tagged with the names its process's init gave.

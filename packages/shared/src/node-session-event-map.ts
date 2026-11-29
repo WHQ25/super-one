@@ -25,6 +25,7 @@ import { buildAgentErrorInfo } from './agent-error'
 import { stampCompletedAt } from './message-completed-at'
 import type { EnvironmentEventEnvelope } from './environment/events'
 import { SESSION_DURABLE_EVENT } from './environment/session-events'
+import { pendingSlashCommandFrom } from './slash-commands'
 
 export type NodeSessionEventMapContext = {
   /** Desktop project key (`remote:<connectionId>:<hostPath>`) for chat routing. */
@@ -266,6 +267,8 @@ export function createNodeSessionEventMapper(ctx: NodeSessionEventMapContext): N
   let rawTerminalThisTurn = false
   /** Set by a voice user row so the next assistant inherits the voice card's turn. */
   let delegationTurnId: string | null = null
+  /** The command the running turn's message sent; names the output the wire leaves unnamed. */
+  let pendingSlashCommand = ''
   const nowIso = ctx.nowIso ?? (() => new Date().toISOString())
   const noteUser = (message: ChatMessage, queued: boolean): void => {
     const turnId = voiceDelegationTurnId(message)
@@ -345,6 +348,7 @@ export function createNodeSessionEventMapper(ctx: NodeSessionEventMapContext): N
         const message = withVoiceUserMetadata(carried, payload)
         noteUser(message, payload.queued === true)
         if (payload.queued === true) break
+        pendingSlashCommand = pendingSlashCommandFrom(text)
         if (ctx.skipUserMessage && payload.echoUserMessage !== true) break
         push({ type: 'user_message_appended', message })
         break
@@ -389,6 +393,10 @@ export function createNodeSessionEventMapper(ctx: NodeSessionEventMapContext): N
           outgoing = withDelegationStamp(event, delegationTurnId)
         } else if (rawMessageId) {
           ensureAssistant(push, rawMessageId)
+        }
+        if (event.type === 'slash_command_output') {
+          if (!event.command && pendingSlashCommand) outgoing = { ...event, command: pendingSlashCommand }
+          pendingSlashCommand = ''
         }
 
         push(outgoing)

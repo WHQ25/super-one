@@ -181,6 +181,24 @@ describe('mapNodeSessionEvents (text-only)', () => {
     expect(events[2]).toMatchObject({ sessionId: 'sid-1', seq: 1 })
   })
 
+  it('names a forked slash command output after the command its turn sent', () => {
+    const output = (text: string, command?: string) => mapNodeSessionEvents(
+      [
+        envelope({ eventType: 'session.user_message', payload: { blockId: 'u1', text } }),
+        envelope({ eventType: 'session.turn_started', payload: { status: 'streaming' } }),
+        envelope({
+          eventType: 'session.agent_event',
+          payload: { event: { type: 'slash_command_output', messageId: 'a1', content: 'report', ...(command ? { command } : {}) } },
+        }),
+      ],
+      ctx,
+    ).find((event) => event.type === 'slash_command_output')
+
+    expect(output('/code-review high')).toMatchObject({ command: 'code-review', content: 'report' })
+    expect(output('/code-review', 'doctor')).toMatchObject({ command: 'doctor' })
+    expect(output('review this')).not.toHaveProperty('command')
+  })
+
   it('maps a full text turn into user / stream / complete / idle events', () => {
     const events = mapNodeSessionEvents(
       [

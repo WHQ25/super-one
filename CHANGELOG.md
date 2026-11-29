@@ -15,6 +15,48 @@ Every alpha release keeps its own notes on its GitHub Release.
 
 ### Added
 
+- Browser: opt-in multi-profile isolation and agent sharing, plus opening remote node localhost targets in the built-in browser with an omnibox loopback indicator.
+- Terminal: run `terminal_*` agent tools on remote nodes.
+- Collaboration: `session_collab_detach` tool to release spawned child sessions.
+- Chat: unified GitHub issue/PR links and mention chips, message-fork handoff to a new session, and numeric tool badges with zoom shortcuts in the image editor.
+- Session: Antigravity goal tracking and status indicators.
+- Desktop: archive removed projects by default with asynchronous purging.
+
+### Fixed
+
+- Remote nodes: faster recovery after sleep or network changes, tolerance for slow SSH handshakes with shared one-shot connections, preserved host action results across reconnects, and large-frame socket stability.
+- Remote sessions: align remote harness defaults with desktop, adopt desktop top-ranked harness on mobile connect, enable built-in mention capabilities on headless nodes, preserve live child settings on wake, and link remote launch tasks to their parent.
+- Claude: handle interrupts and prompt responses for self-woken turns on remote nodes.
+- Chat & Session: preserve ACP model catalog in side chat, clear prewarmed provider sessions on unsent `cwd` switches, and keep the scroll-to-bottom button above hovered transcript blocks.
+- Providers & Sidebar: hide third-party providers on non-API-key harnesses, and defer sidebar height rebalancing during toggle double-clicks.
+
+## [0.87.0-alpha] - 2026-11-29
+
+### Added
+
+- Browser: add opt-in multi-profile isolation and agent sharing, open remote node localhost targets in the built-in browser, and move the loopback target indicator into the omnibox icon.
+- Terminal: support running `terminal_*` agent tools on remote nodes.
+- Collaboration: add `session_collab_detach` to release a spawned child session.
+- Chat: unify GitHub issue/PR links and mention chips, add a handoff-to-new-session action in the message fork menu, and add numeric tool badges and zoom shortcuts to the image editor.
+- Session: add Antigravity goal tracking and indicator support.
+- Desktop: archive removed projects by default and purge asynchronously.
+
+### Fixed
+
+- Remote nodes: tolerate slow SSH handshakes, share one-shot connections, recover faster after sleep or network changes, keep sockets open while receiving large frames, and preserve host action results across reconnects.
+- Remote sessions: align remote harness defaults with desktop, adopt the desktop top-ranked harness on mobile connect, enable built-in mention capabilities on headless nodes, keep remote child live settings on wake, and name/link remote launch tasks to their parent.
+- Claude: interrupt and answer prompts raised by self-woken turns on remote nodes.
+- Chat & Session: preserve the ACP model catalog in side chat, clear prewarmed provider sessions on unsent `cwd` switches, and raise the scroll-to-bottom button above hovered transcript blocks.
+- Providers & Sidebar: hide third-party providers on non-API-key harnesses, and defer sidebar height rebalancing during toggle double-clicks.
+
+### Tests
+
+- Desktop & CLI: add browser profile contract fixtures, update `mention-refs` and browser legacy tool count expectations, and mock the ACP model catalog in `suggested-task` integration tests.
+
+## [0.86.0] - 2026-11-27
+
+### Added
+
 - Swarm: Swarm Board activity panel with worker lifecycle, overview filtering, member detail view, and graph hive.
 - Harness: Antigravity multi-account support, external CLI minimum version gating (`agy`, `grok`, `opencode`), update checks, and inline terminal upgrade composer.
 - Antigravity: `run_workflow` UI tracking and `update_steps` todo UI with failed and skipped states.
@@ -26,26 +68,6 @@ Every alpha release keeps its own notes on its GitHub Release.
 - ACP / Antigravity: apply default model and effort to new Antigravity sessions, and disable the private quota API and `/usage` command.
 - Codex: filter `mcpServerStatus/list` to the target server before enforcing payload size limits. (#221)
 - Chat: cache the mention catalog to avoid grey flashes, watch `git HEAD` across local/worktree/remote checkouts, render sent reply comments as comment chips, and isolate `VirtualTranscriptContext` in fullscreen dialogs. (#220)
-
-### Performance
-
-- Settings: remove deleted worktrees from local state without rescanning.
-
-## [0.86.0-alpha] - 2026-11-27
-
-### Added
-
-- Swarm: add Swarm Board activity panel, tool UIs, worker lifecycle, overview filtering, member full view, and graph hive.
-- Harness: add Antigravity multi-account support, external CLI minimum version gating (`agy` >= 1.5.16, `grok` >= 1.0.92, `opencode` >= 2.0.0), update checks, and inline xterm upgrade composer.
-- Antigravity: integrate `run_workflow` UI and tracking, and map `update_steps` to the todo UI with failed and skipped states.
-- Memory: scope browser, computer, and device interaction memories by project and inject entry-tool summaries.
-- Desktop: add browser downloads popover and enlarge toolbar icons.
-
-### Fixed
-
-- ACP / Antigravity: use default model and effort for new Antigravity sessions, and disable the private quota API and `/usage` command.
-- Codex: filter `mcpServerStatus/list` to the target server before enforcing the payload size limit. (#221)
-- Chat: cache the mention catalog with stale-while-revalidate refresh to avoid grey flashes, watch `git HEAD` across local/worktree/remote checkouts, render sent reply comments as comment chips instead of quotes, and isolate `VirtualTranscriptContext` in fullscreen dialogs. (#220)
 
 ### Performance
 

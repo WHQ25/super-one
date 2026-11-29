@@ -1998,6 +1998,7 @@ export class EnvironmentHost {
           budget: request.budget,
           includeState: request.includeState,
           ...(request.haveRestore ? { haveRestore: request.haveRestore } : {}),
+          ...(request.haveState ? { haveState: request.haveState } : {}),
           ...(request.includeSessionRow ? { includeSessionRow: true } : {}),
           ...(request.folds ? { folds: true } : {}),
           ...(request.anchor ? { anchor: request.anchor, direction: request.direction } : {}),

@@ -61,6 +61,52 @@ export function restoreHeldData(window: TranscriptWindowResult, held: HeldRestor
   }
 }
 
+/** A state key lighter than this costs about as much to claim as to send. */
+const MIN_HELD_STATE_BYTES = 256
+/** Claims a host reads from one request. */
+const MAX_HELD_STATE_KEYS = 64
+
+/**
+ * Digests of the heavy top-level keys of a session's `state`, as a reader
+ * holds them. A session's task progress and harness facts outweigh its
+ * visible rows and rarely change between two reads of an idle session.
+ */
+export function heldStateDigests(state: Record<string, unknown> | undefined): Record<string, string> | undefined {
+  const digests: Record<string, string> = {}
+  let count = 0
+  for (const [key, value] of Object.entries(state ?? {})) {
+    if (value === undefined || count >= MAX_HELD_STATE_KEYS) continue
+    const json = JSON.stringify(value)
+    if (json.length < MIN_HELD_STATE_BYTES) continue
+    digests[key] = contentDigest(json)
+    count++
+  }
+  return count ? digests : undefined
+}
+
+/** Leave out the state keys the reader already holds. Apply after the final reader-specific projection on each hop. */
+export function omitHeldState(window: TranscriptWindowResult, have: unknown): TranscriptWindowResult {
+  if (!window.state || !have || typeof have !== 'object' || Array.isArray(have)) return window
+  const claims = Object.entries(have as Record<string, unknown>).slice(0, MAX_HELD_STATE_KEYS)
+  const reused = claims.flatMap(([key, digest]) => {
+    const value = Object.hasOwn(window.state!, key) ? window.state![key] : undefined
+    return value !== undefined && typeof digest === 'string' && contentDigest(JSON.stringify(value)) === digest ? [key] : []
+  })
+  if (!reused.length) return window
+  return { ...window, reusedState: reused, state: Object.fromEntries(Object.entries(window.state).filter(([key]) => !reused.includes(key))) }
+}
+
+/** The caller retains the state it claimed in this request until its reply arrives. */
+export function restoreHeldState(window: TranscriptWindowResult, held: Record<string, unknown> | undefined): TranscriptWindowResult {
+  if (!window.reusedState) return window
+  const { reusedState, ...full } = window
+  const kept = reusedState.map((key): [string, unknown] => {
+    if (!held || !Object.hasOwn(held, key)) throw new Error('Missing baseline for session state')
+    return [key, held[key]]
+  })
+  return { ...full, state: { ...full.state, ...Object.fromEntries(kept) } }
+}
+
 /** A small LRU per authenticated reader/environment route, with a fixed ceiling per entry. */
 export class WindowRestoreCache {
   private readonly sessions = new Map<string, HeldRestoreData>()

@@ -7,7 +7,7 @@ import type { TranscriptWindowRequest, TranscriptWindowResult } from '@superone/
 import type { FoldRange } from '@superone/shared/transcript-window/folds'
 import { foldMessageFragments, selectFoldPage } from '@superone/shared/transcript-window/folds'
 import { fragmentMessage } from '@superone/shared/transcript-window/fragment-message'
-import { omitHeldRestoreData } from '@superone/shared/transcript-window/restore-data'
+import { omitHeldRestoreData, omitHeldState } from '@superone/shared/transcript-window/restore-data'
 import { selectTranscriptWindow } from '@superone/shared/transcript-window/select-window'
 import { applyWindowResult, EMPTY_WINDOW_LOOKUP } from '@superone/shared/transcript-window/window-store'
 import { TranscriptWindowSync } from '@superone/shared/transcript-window/window-sync'
@@ -98,6 +98,38 @@ describe('loadRemoteTranscriptWindow', () => {
     expect(desktopWindowBudget({ anchor: older })).toEqual(DESKTOP_WINDOW_BUDGET)
     expect(desktopWindowBudget({ viewport: { width: 4000, height: 3000 } })).toEqual(DESKTOP_WINDOW_BUDGET)
     expect(desktopWindowBudget({ viewport: { width: 0, height: 600 } })).toEqual(desktopWindowBudget({}))
+  })
+
+  it('names the state it holds on the way back and keeps what the host left out', async () => {
+    const messages = conversation(4)
+    let tasks: Record<string, unknown> = { task: { description: 'Typecheck', summary: 'report '.repeat(200) } }
+    let status = 'idle'
+    const requests: TranscriptWindowRequest[] = []
+    const call = async (request: TranscriptWindowRequest & { holder: string }) => {
+      requests.push(request)
+      const result = windowResult(messages, request)
+      return omitHeldState({ ...result, state: { status, taskProgress: tasks } }, request.haveState)
+    }
+    const first = await loadRemoteTranscriptWindow(call, null, { sessionId: 's' })
+    expect(requests[0].haveState).toBeUndefined()
+
+    status = 'streaming'
+    const second = await loadRemoteTranscriptWindow(async (request) => {
+      const reply = await call(request)
+      expect(reply.reusedState).toEqual(['taskProgress'])
+      expect(reply.state).toEqual({ status: 'streaming' })
+      return reply
+    }, first.held, { sessionId: 's' })
+    expect(Object.keys(requests[1].haveState ?? {})).toEqual(['taskProgress'])
+    expect(second.snapshot.state).toEqual({ status: 'streaming', taskProgress: tasks })
+
+    tasks = {}
+    const third = await loadRemoteTranscriptWindow(call, second.held, { sessionId: 's' })
+    expect(third.snapshot.state).toEqual({ status: 'streaming', taskProgress: {} })
+    // A history page carries no state and claims none.
+    const fourth = await loadRemoteTranscriptWindow(call, third.held, { sessionId: 's', anchor: { messageId: messages[3].id }, direction: 'before' })
+    expect(requests.at(-1)?.haveState).toBeUndefined()
+    expect(fourth.snapshot.messages.length).toBeGreaterThan(0)
   })
 
   it('sends coverage on the way back to a held session', async () => {

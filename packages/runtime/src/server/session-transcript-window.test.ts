@@ -3,7 +3,7 @@ import type { AgentEvent, ChatMessage } from '@superone/shared/agent-types'
 import type { EnvironmentEventEnvelope, SessionLoadRequest, SessionLoadResult, SessionStreamFrame } from '@superone/shared/environment'
 import type { TranscriptWindowPatch, TranscriptWindowResult } from '@superone/shared/environment/transcript-window'
 import { utf8Length } from '@superone/shared/transcript-window/content-digest'
-import { WindowRestoreCache } from '@superone/shared/transcript-window/restore-data'
+import { heldStateDigests, restoreHeldState, WindowRestoreCache } from '@superone/shared/transcript-window/restore-data'
 import { applyWindowPatch, applyWindowResult, EMPTY_WINDOW_LOOKUP, materializeWindowMessage, windowCoverage, windowLookup } from '@superone/shared/transcript-window/window-store'
 import { longReplyText, textMessage } from '@superone/shared/transcript-window/window-fixtures'
 import { ConnectionDelivery } from '../stream/delivery/connection-delivery'
@@ -117,6 +117,35 @@ describe('session.transcriptWindow', () => {
     epoch = 'e2'
     expect((await window(ctx, { haveRestore: warm.revision })).reusedRestore).toBeUndefined()
     expect(() => warm.read({ ...hit, cursor: { ...hit.cursor, epoch } })).toThrow('Missing baseline')
+  })
+
+  it('leaves out the heavy state a reader still holds and sends what changed', async () => {
+    const h = host([textMessage('m', 'assistant', 'answer')])
+    const original = h.sessions.load.bind(h.sessions)
+    let tasks: Record<string, unknown> = { task: { description: 'Typecheck', summary: 'report '.repeat(200), completed: true } }
+    let status = 'idle'
+    h.sessions.load = async input => ({ ...await original(input), state: { status, taskProgress: tasks } })
+    const ctx = context(h.sessions, new ConnectionDelivery(deliveryPolicy('ssh', 'desktop')))
+    const cold = await window(ctx)
+    const haveState = heldStateDigests(cold.state)
+    // A short value costs as much to claim as to send.
+    expect(Object.keys(haveState!)).toEqual(['taskProgress'])
+
+    status = 'streaming'
+    const hit = await window(ctx, { haveState })
+    expect(hit.reusedState).toEqual(['taskProgress'])
+    expect(hit.state).toEqual({ status: 'streaming' })
+    expect(restoreHeldState(JSON.parse(JSON.stringify(hit)), cold.state).state).toEqual({ status: 'streaming', taskProgress: tasks })
+    expect(() => restoreHeldState(hit, {})).toThrow('Missing baseline')
+
+    tasks = { ...tasks, next: { description: 'Run tests', summary: 'x'.repeat(400), completed: false } }
+    const changed = await window(ctx, { haveState })
+    expect(changed.reusedState).toBeUndefined()
+    expect(changed.state?.taskProgress).toEqual(tasks)
+    // Claims a host cannot read are ignored, and a page without state has nothing to leave out.
+    expect((await window(ctx, { haveState: ['taskProgress'] })).reusedState).toBeUndefined()
+    expect((await window(ctx, { haveState: { taskProgress: 7, missing: 'x' } })).reusedState).toBeUndefined()
+    expect((await window(ctx, { haveState, includeState: false })).reusedState).toBeUndefined()
   })
 
   it('keeps absolute indexes when the host serves a bounded transcript', async () => {

@@ -363,6 +363,14 @@ export function BotDmMessageRow({
                 </button>
               )}
               {copyText && <SpeakReplyButton messageId={message.id} text={copyText} />}
+              <button
+                type="button"
+                aria-label={t('bots.forward.select')}
+                onClick={() => startSelection(effectiveSessionId, message.id)}
+                className="cursor-pointer transition-colors hover:text-foreground"
+              >
+                <ListChecks className="size-3" />
+              </button>
               {copyText && (
                 <button
                   type="button"
@@ -373,14 +381,6 @@ export function BotDmMessageRow({
                   <Forward className="size-3" />
                 </button>
               )}
-              <button
-                type="button"
-                aria-label={t('bots.forward.select')}
-                onClick={() => startSelection(effectiveSessionId, message.id)}
-                className="cursor-pointer transition-colors hover:text-foreground"
-              >
-                <ListChecks className="size-3" />
-              </button>
               {replyTimestamp && <MessageTimestamp iso={replyTimestamp} className="inline-flex h-4 items-center" />}
             </div>
           )}

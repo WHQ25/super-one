@@ -243,6 +243,7 @@ export function RoomView({ roomId, api = window.app.bots, bots: providedBots, on
         messages={forwardableMessages}
         api={api}
         bots={bots}
+        excludeRoomId={roomId}
         onOpenChange={(open) => {
           if (!open) {
             setForwardOpen(false)

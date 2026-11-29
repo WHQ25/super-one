@@ -69,6 +69,8 @@ export function BotForwardDialog({
   api = window.app?.bots,
   bots: providedBots,
   rooms: providedRooms,
+  excludeBotId,
+  excludeRoomId,
   onOpenChange,
   onForwarded,
 }: {
@@ -77,6 +79,8 @@ export function BotForwardDialog({
   api?: BotManagementAPI
   bots?: readonly BotSummary[]
   rooms?: readonly RoomSummary[]
+  excludeBotId?: string
+  excludeRoomId?: string
   onOpenChange: (open: boolean) => void
   onForwarded: () => void
 }) {
@@ -105,21 +109,23 @@ export function BotForwardDialog({
     () =>
       bots.filter(
         (bot) =>
-          !normalized ||
-          bot.name.toLowerCase().includes(normalized) ||
-          bot.description.toLowerCase().includes(normalized),
+          (!excludeBotId || bot.id !== excludeBotId) &&
+          (!normalized ||
+            bot.name.toLowerCase().includes(normalized) ||
+            bot.description.toLowerCase().includes(normalized)),
       ),
-    [bots, normalized],
+    [bots, excludeBotId, normalized],
   )
   const filteredRooms = useMemo(
     () =>
       rooms.filter(
         (room) =>
-          !normalized ||
-          room.name.toLowerCase().includes(normalized) ||
-          room.members.some((m) => m.name.toLowerCase().includes(normalized)),
+          (!excludeRoomId || room.id !== excludeRoomId) &&
+          (!normalized ||
+            room.name.toLowerCase().includes(normalized) ||
+            room.members.some((m) => m.name.toLowerCase().includes(normalized))),
       ),
-    [rooms, normalized],
+    [rooms, excludeRoomId, normalized],
   )
 
   const handleSend = async () => {

@@ -94,4 +94,34 @@ describe('BotSelectionBar & BotForwardDialog', () => {
       )
     })
   })
+
+  it('excludes current bot or room from forward targets', () => {
+    const bots = [
+      botFixture({ id: 'b1', name: 'SuperBot', isMain: true }),
+      botFixture({ id: 'b2', name: 'QA Bot' }),
+    ]
+    const rooms = [
+      { id: 'r1', name: 'Release Room', members: [], unread: 0, waitingForUser: false },
+      { id: 'r2', name: 'Design Room', members: [], unread: 0, waitingForUser: false },
+    ]
+    const api = botApiFixture(bots, { rooms })
+    const { queryByText, getByText } = render(
+      <BotForwardDialog
+        open
+        messages={[{ id: 'm1', senderName: 'SuperBot', content: 'Hi' }]}
+        api={api}
+        bots={bots}
+        rooms={rooms}
+        excludeBotId="b1"
+        excludeRoomId="r1"
+        onOpenChange={() => {}}
+        onForwarded={() => {}}
+      />,
+    )
+
+    expect(queryByText('SuperBot')).toBeNull()
+    expect(queryByText('Release Room')).toBeNull()
+    expect(getByText('QA Bot')).toBeTruthy()
+    expect(getByText('Design Room')).toBeTruthy()
+  })
 })

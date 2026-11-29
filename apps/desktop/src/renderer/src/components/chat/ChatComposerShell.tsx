@@ -254,6 +254,7 @@ export const ChatComposerShell = memo(function ChatComposerShell({
         <BotForwardDialog
           open={forwardOpen}
           messages={forwardableMessages}
+          excludeBotId={activeBot?.id}
           onOpenChange={setForwardOpen}
           onForwarded={clearSelection}
         />
@@ -270,6 +271,7 @@ export const ChatComposerShell = memo(function ChatComposerShell({
         <BotForwardDialog
           open
           messages={forwardableMessages}
+          excludeBotId={activeBot?.id}
           onOpenChange={(open) => { if (!open) closeSingleForward() }}
           onForwarded={closeSingleForward}
         />

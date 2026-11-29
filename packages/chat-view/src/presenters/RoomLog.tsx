@@ -93,16 +93,6 @@ export function RoomLogPresenter({
         )
         const actionRow = !selectionMode && (onStartSelect || onSingleForward) ? (
           <div className="flex h-5 items-center gap-1.5 text-muted-foreground opacity-0 transition-opacity group-hover/room-msg:opacity-100">
-            {onSingleForward && (
-              <button
-                type="button"
-                aria-label={t('bots.forward.forward')}
-                onClick={() => onSingleForward(message.id)}
-                className="cursor-pointer transition-colors hover:text-foreground"
-              >
-                <Forward className="size-3" />
-              </button>
-            )}
             {onStartSelect && (
               <button
                 type="button"
@@ -111,6 +101,16 @@ export function RoomLogPresenter({
                 className="cursor-pointer transition-colors hover:text-foreground"
               >
                 <ListChecks className="size-3" />
+              </button>
+            )}
+            {onSingleForward && (
+              <button
+                type="button"
+                aria-label={t('bots.forward.forward')}
+                onClick={() => onSingleForward(message.id)}
+                className="cursor-pointer transition-colors hover:text-foreground"
+              >
+                <Forward className="size-3" />
               </button>
             )}
           </div>

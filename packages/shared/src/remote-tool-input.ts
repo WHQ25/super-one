@@ -26,7 +26,9 @@ const REMOTE_TOOL_INPUT_SUFFIXES = [
 ] as const
 
 // A Codex image generation's status and paths live in its (hidden) input, which the gallery reads.
-const REMOTE_TOOL_INPUT_NAMES = new Set(['ReportFindings', CODEX_IMAGE_GENERATION_TOOL])
+// An answered AskUserQuestion card draws its questions, options and the back-filled
+// answers from the input; the pending request already sent the same text to every surface.
+const REMOTE_TOOL_INPUT_NAMES = new Set(['ReportFindings', 'AskUserQuestion', CODEX_IMAGE_GENERATION_TOOL])
 
 /** Full tool inputs required by a mobile presenter or native host action. */
 export function shouldKeepRemoteToolInput(toolName: string): boolean {
@@ -44,7 +46,7 @@ export function shouldKeepRemoteToolInput(toolName: string): boolean {
  * from re-deriving what it was written to read.
  *
  * Content-bearing fields stay stripped: `old_string` / `new_string` / `content` (rows draw
- * from `toolDiff`), `script`, question and option text, and every tool absent from this map.
+ * from `toolDiff`), `script`, and every tool absent from this map.
  */
 const BUILTIN_TOOL_INPUT_FIELDS: Record<string, readonly string[]> = {
   Bash: ['command', 'description', 'timeout', 'run_in_background', 'background', 'cwd', 'commandActions'],
@@ -107,31 +109,17 @@ const BUILTIN_TOOL_INPUT_FIELDS: Record<string, readonly string[]> = {
   ImageEdit: ['prompt'],
 }
 
-/**
- * `AskUserQuestion` headers count the questions and nothing else — the answered
- * pairs render from the tool result, which the phone already receives. Keeping the
- * array's length while emptying its entries gives the row its count with no text.
- */
-function sanitizeAskUserQuestionInput(source: Record<string, unknown>): Record<string, unknown> {
-  const safe: Record<string, unknown> = {}
-  if (Array.isArray(source.questions)) safe.questions = source.questions.map(() => ({}))
-  copyDefined(source, safe, ['previewFormat'])
-  return safe
-}
-
 function sanitizeBuiltinInput(toolName: string, input: string): string {
   const fields = BUILTIN_TOOL_INPUT_FIELDS[toolName]
-  if ((!fields && toolName !== 'AskUserQuestion') || !input) return ''
+  if (!fields || !input) return ''
   let parsed: unknown
   try { parsed = JSON.parse(input) } catch { return '' }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return ''
   const source = toolName === 'Patch'
     ? { files: patchToolFiles(parsed as Record<string, unknown>).map(({ diff: _diff, ...file }) => file) }
     : normalizeTranscriptTool(toolName, parsed as Record<string, unknown>).input
-  const safe = toolName === 'AskUserQuestion'
-    ? sanitizeAskUserQuestionInput(source)
-    : {}
-  if (fields) copyDefined(source, safe, fields)
+  const safe: Record<string, unknown> = {}
+  copyDefined(source, safe, fields)
   return Object.keys(safe).length > 0 ? JSON.stringify(safe) : ''
 }
 

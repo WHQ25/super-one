@@ -191,9 +191,7 @@ after — there is no in-app "update now".
 
 ## Native
 
-For the platforms **Decide** marked native: a build-code commit, then **one
-dispatch** of `release-mobile.yml` with `platform=` those platforms (`both` when
-both moved). The workflow carries a profile per platform (`android_profile`
+For the platforms **Decide** marked native: a build-code commit, then dispatch `release-mobile.yml`. **Prefer building Android locally** (`### Local Android APK`, `eas build --local`) whenever the local Android SDK is available, and dispatch iOS separately on EAS (`platform=ios`, no `apk_url`). Only dispatch Android on EAS (`platform=android` or `platform=both`) when local Android build tooling is unavailable. The workflow carries a profile per platform (`android_profile`
 and `ios_profile` both default to `alpha`), builds from one `ref`, and tags
 `mobile/<platform>-alpha/…` at that commit.
 
@@ -245,10 +243,8 @@ so a later single-platform re-dispatch still queues behind it.
 
 ### Local Android APK
 
-Use this instead of the Android half of Step 3 when the APK is built on this
-machine (`eas build --local`). iOS stays on EAS, as its own dispatch with no
-`apk_url`. The free EAS plan stops an Android build at 45 minutes; retrying
-does not raise that cap.
+**Default / preferred for Android native builds** when the local Android SDK is available (avoids EAS free-plan 45-minute caps and remote Gradle issues). iOS stays on EAS, as its own dispatch (`platform=ios`) with no
+`apk_url`.
 
 `expo run:android` is not this path. It signs with the debug keystore and, for
 the dev variant, a different application id. The workflow checks the package,

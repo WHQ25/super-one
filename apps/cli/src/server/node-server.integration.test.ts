@@ -44,6 +44,8 @@ describe('node server integration', () => {
     expect(healthBody.environmentId).toBe(runtime.identity.environmentId)
 
     const client = await connectAuthedRpc(runtime)
+    // A plain socket is JSON text: the node compresses it for any client that offers to.
+    expect(client.socket.extensions).toContain('permessage-deflate')
     const descriptor = (await client.rpc('environment.descriptor')) as {
       environmentId: string
       capabilities: { methods: string[] }

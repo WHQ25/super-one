@@ -129,6 +129,8 @@ export async function connectAuthedRpc(rt: NodeRuntime, label = 'test-client') {
   return {
     rpc,
     onMessage,
+    /** The raw socket, for callers that count the bytes a reply puts on the wire. */
+    socket: ws,
     close: () => ws.close(),
     device,
     clientSessionId: paired.clientSessionId,

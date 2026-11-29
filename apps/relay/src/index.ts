@@ -1,10 +1,11 @@
 import { computeHmacToken, computeRoomId, verifyTimestamp } from './auth'
 import { isR2Configured, signPresignedDeleteUrl, signPresignedGetUrl, signPresignedPutUrl, type R2PresignEnv } from './r2-presign'
+import { sendPushes, type PushEnv } from './push'
 
 export { RelaySession } from './relay-session'
 export { PairingSession } from './pairing-session'
 
-interface Env extends Partial<R2PresignEnv> {
+interface Env extends Partial<R2PresignEnv>, PushEnv {
   RELAY_SESSION: DurableObjectNamespace
   PAIRING_SESSION: DurableObjectNamespace
 }
@@ -20,6 +21,7 @@ export default {
     if (url.pathname === '/files/upload-url') return handleFileUploadUrl(request, env)
     if (url.pathname === '/files/download-url') return handleFileDownloadUrl(request, env)
     if (url.pathname === '/files/delete-url') return handleFileDeleteUrl(request, env)
+    if (url.pathname === '/push/send') return handlePushSend(request, env)
 
     return new Response('Not found', { status: 404 })
   },
@@ -62,7 +64,7 @@ async function handleStatus(url: URL, env: Env): Promise<Response> {
   return stub.fetch(statusUrl.toString())
 }
 
-interface FileUrlRequestBody {
+interface RoomRequestBody {
   channelKey?: string
   role?: 'desktop' | 'mobile'
   ts?: string
@@ -70,19 +72,21 @@ interface FileUrlRequestBody {
   key?: string
   contentType?: string
   contentLength?: number
+  messages?: unknown
 }
 
-async function readJsonBody(request: Request): Promise<FileUrlRequestBody | null> {
+async function readJsonBody(request: Request): Promise<RoomRequestBody | null> {
   if (request.method !== 'POST') return null
   try {
-    return (await request.json()) as FileUrlRequestBody
+    return (await request.json()) as RoomRequestBody
   } catch {
     return null
   }
 }
 
-async function authenticateFileRequest(
-  body: FileUrlRequestBody,
+/** A request signed with the host room's channel key, as file and push requests are. */
+async function authenticateRoomRequest(
+  body: RoomRequestBody,
   allowedRoles: ReadonlyArray<'desktop' | 'mobile'>,
 ): Promise<{ ok: true; channelKey: string; roomId: string } | { ok: false; status: number; message: string }> {
   if (!body.channelKey || !body.role || !body.ts || !body.sig) {
@@ -122,7 +126,7 @@ async function handleFileUploadUrl(request: Request, env: Env): Promise<Response
   }
   const body = await readJsonBody(request)
   if (!body) return new Response('Bad request', { status: 400 })
-  const auth = await authenticateFileRequest(body, ['desktop'])
+  const auth = await authenticateRoomRequest(body, ['desktop'])
   if (!auth.ok) return new Response(auth.message, { status: auth.status })
   const keyCheck = validateKeyForChannel(body.key, auth.roomId)
   if (!keyCheck.ok) return new Response(keyCheck.message, { status: keyCheck.status })
@@ -143,7 +147,7 @@ async function handleFileDownloadUrl(request: Request, env: Env): Promise<Respon
   }
   const body = await readJsonBody(request)
   if (!body) return new Response('Bad request', { status: 400 })
-  const auth = await authenticateFileRequest(body, ['desktop', 'mobile'])
+  const auth = await authenticateRoomRequest(body, ['desktop', 'mobile'])
   if (!auth.ok) return new Response(auth.message, { status: auth.status })
   const keyCheck = validateKeyForChannel(body.key, auth.roomId)
   if (!keyCheck.ok) return new Response(keyCheck.message, { status: keyCheck.status })
@@ -161,7 +165,7 @@ async function handleFileDeleteUrl(request: Request, env: Env): Promise<Response
   }
   const body = await readJsonBody(request)
   if (!body) return new Response('Bad request', { status: 400 })
-  const auth = await authenticateFileRequest(body, ['desktop'])
+  const auth = await authenticateRoomRequest(body, ['desktop'])
   if (!auth.ok) return new Response(auth.message, { status: auth.status })
   const keyCheck = validateKeyForChannel(body.key, auth.roomId)
   if (!keyCheck.ok) return new Response(keyCheck.message, { status: keyCheck.status })
@@ -171,6 +175,14 @@ async function handleFileDeleteUrl(request: Request, env: Env): Promise<Response
   } catch (err) {
     return new Response(`presign failed: ${(err as Error).message}`, { status: 500 })
   }
+}
+
+async function handlePushSend(request: Request, env: Env): Promise<Response> {
+  const body = await readJsonBody(request)
+  if (!body) return new Response('Bad request', { status: 400 })
+  const auth = await authenticateRoomRequest(body, ['desktop'])
+  if (!auth.ok) return new Response(auth.message, { status: auth.status })
+  return sendPushes(body.messages, env)
 }
 
 async function handlePairing(request: Request, url: URL, env: Env): Promise<Response> {

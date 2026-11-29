@@ -17,6 +17,12 @@ bytes, which the golden vectors pin.
   derived from the host root (`RemoteDeviceConfig.masterSecret`).
 - Relay file requests: HMAC-SHA-256 over `${role}:${timestamp}` with the host
   room's channel key; the relay checks it and the `files/<room>/` key prefix.
+- Push requests (`/push/send`) are signed the same way, desktop role only. They
+  carry the phone's Expo push token, which the phone gave the desktop over its
+  encrypted channel, and a title and body the relay, Expo and Apple or Google
+  read in clear: the desktop puts only the bot's name and a fixed line there
+  (docs/features/bots.md §Reaching the user). The relay adds `EXPO_ACCESS_TOKEN`
+  and forwards; it stores no token.
 - Files: chunked envelope, format `0x02`, sealed under `deriveKeys(phone secret)`
   of the phone that sends or receives it; each chunk's AAD is
   `${channelKeyHex}:${r2Key}:${index}` with that phone's channel key.

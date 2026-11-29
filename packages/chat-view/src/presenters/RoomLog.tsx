@@ -64,7 +64,7 @@ export function RoomLogPresenter({
             {selectionMode && (
               <motion.div
                 initial={{ width: 0, opacity: 0, scale: 0.7 }}
-                animate={{ width: 30, opacity: 1, scale: 1 }}
+                animate={{ width: 24, opacity: 1, scale: 1 }}
                 exit={{ width: 0, opacity: 0, scale: 0.7 }}
                 transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
                 className="flex shrink-0 items-center justify-start overflow-hidden"
@@ -79,13 +79,13 @@ export function RoomLogPresenter({
                     onToggleSelect?.(message.id)
                   }}
                   className={cn(
-                    'flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-full border-2 transition-colors',
+                    'flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-full border-[1.5px] transition-colors',
                     isSelected
                       ? 'border-primary bg-primary text-primary-foreground'
                       : 'border-muted-foreground/45 bg-transparent hover:border-primary/70',
                   )}
                 >
-                  {isSelected && <Check className="size-3 stroke-[2.5]" />}
+                  {isSelected && <Check className="size-2.5 stroke-[2.5]" />}
                 </button>
               </motion.div>
             )}
@@ -123,11 +123,11 @@ export function RoomLogPresenter({
               onClick={selectionMode ? () => onToggleSelect?.(message.id) : undefined}
               className={cn(
                 'group/room-msg flex items-center',
-                selectionMode && 'cursor-pointer',
+                selectionMode && '-mx-2 -my-1 cursor-pointer rounded-xl px-2 py-1 transition-colors hover:bg-muted/40',
               )}
             >
               {checkbox}
-              <div className="flex min-w-0 flex-1 flex-col items-end gap-1">
+              <div className={cn('flex min-w-0 flex-1 flex-col items-end gap-1', selectionMode && 'pointer-events-none select-none')}>
                 <div className="relative w-fit max-w-[85%]">
                   <BotChatUserBubble className="max-w-full">{body}</BotChatUserBubble>
                   {renderReactions?.(message)}
@@ -144,11 +144,11 @@ export function RoomLogPresenter({
             onClick={selectionMode ? () => onToggleSelect?.(message.id) : undefined}
             className={cn(
               'group/room-msg flex items-center',
-              selectionMode && 'cursor-pointer',
+              selectionMode && '-mx-2 -my-1 cursor-pointer rounded-xl px-2 py-1 transition-colors hover:bg-muted/40',
             )}
           >
             {checkbox}
-            <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
+            <div className={cn('flex min-w-0 flex-1 flex-col items-start gap-1', selectionMode && 'pointer-events-none select-none')}>
               <div className="relative w-fit max-w-full">
                 <BotChatMessageBubble bot={memberOf(message.sender.botId)}>{body}</BotChatMessageBubble>
                 {renderReactions?.(message)}

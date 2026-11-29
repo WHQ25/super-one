@@ -1,10 +1,14 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ChatMessage, HarnessId } from '@superone/shared/agent-types'
 import { useAppStore } from '@/stores/app'
 import { useChatStore } from '@/stores/chat'
+import { projectWindowMessage } from '@superone/runtime/stream/delivery/window-projection'
+import { DetailViews } from '@superone/runtime/stream/delivery/projection'
+import { createDetailClient, type DetailTransport } from '@superone/chat-core'
+import { DetailScopeProvider } from '@superone/chat-view/detail-scope'
 import { ChatStatusBar } from './ChatStatusBar'
 
 const PROJECT = '/tmp/superone-status'
@@ -57,7 +61,7 @@ function activityMessage(kind: Activity): ChatMessage {
   }
 }
 
-function seed(harness: HarnessId, kind: Activity): void {
+function seed(harness: HarnessId, kind: Activity, message = activityMessage(kind)): void {
   useChatStore.getState().ensureSession(PROJECT)
   useChatStore.setState({ activeProject: PROJECT })
   useChatStore.setState((state) => {
@@ -75,7 +79,7 @@ function seed(harness: HarnessId, kind: Activity): void {
               sessionProvider: harness,
               preferredProvider: harness,
               status: 'idle',
-              messages: [activityMessage(kind)],
+              messages: [message],
               taskProgress: {
                 [ACTIVITY[kind].id]: {
                   description: ACTIVITY[kind].body,
@@ -145,5 +149,35 @@ describe('background task stop control', () => {
     await waitFor(() => expect(screen.getByText(ACTIVITY[kind].panel)).toBeTruthy())
     expect(screen.getByText(ACTIVITY[kind].body)).toBeTruthy()
     expect(screen.queryByTitle('Stop task')).toBeNull()
+  })
+})
+
+describe('remote background shell rows', () => {
+  it.each(['bash', 'monitor'] as const)('keeps a projected %s header collapsed and loads it on open', async (kind) => {
+    const source = activityMessage(kind)
+    source.content.push({ type: 'tool_result', toolUseId: ACTIVITY[kind].id, summary: 'Command running in background with ID: task-1' })
+    seed('claude', kind, projectWindowMessage(source))
+    const views = new DetailViews()
+    views.open('session')
+    const subscribe = vi.fn<DetailTransport['subscribe']>(async (target, id) => views.subscribe('session', id, target.detailRef, source))
+    const client = createDetailClient({ subscribe, unsubscribe: () => {} }, { newId: () => crypto.randomUUID() })
+    const user = userEvent.setup()
+    const { container } = render(<DetailScopeProvider scope={{ client, environmentId: 'node', sessionId: 'session' }}>
+      <ChatStatusBar />
+    </DetailScopeProvider>)
+    await user.click(await waitFor(() => activityChip(ACTIVITY[kind].chip)))
+    await screen.findByText(ACTIVITY[kind].panel)
+
+    const header = container.querySelector<HTMLElement>('.activity-panel .tool-node > div')!
+    expect(header).toHaveTextContent(ACTIVITY[kind].input.description)
+    expect(container.querySelector('.activity-panel .bg-terminal-bg')).toBeNull()
+    expect(subscribe).not.toHaveBeenCalled()
+
+    await act(async () => { fireEvent.click(header) })
+    const panel = container.querySelector('.activity-panel')
+    await waitFor(() => expect(panel).toHaveTextContent('Command running in background with ID: task-1'))
+    // A Bash row's terminal echoes the full command; a generic Monitor row shows its output.
+    if (kind === 'bash') expect(panel).toHaveTextContent(ACTIVITY.bash.input.command)
+    expect(subscribe).toHaveBeenCalledTimes(1)
   })
 })

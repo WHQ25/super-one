@@ -252,7 +252,7 @@ export function BotDmMessageRow({
   const activeReaction = reactions[0] ?? null
   const stickerReactions = !isStreaming && !selectionMode ? (
     <div
-      className="pointer-events-auto absolute -top-2 -right-1 z-20 flex items-center justify-center"
+      className="pointer-events-auto absolute -top-2.5 -right-1.5 z-20 flex size-6 items-center justify-center"
       onMouseEnter={() => setPickerOpen(true)}
       onMouseLeave={() => setPickerOpen(false)}
     >
@@ -289,7 +289,7 @@ export function BotDmMessageRow({
           </div>
         )}
       </AnimatePresence>
-      <AnimatePresence mode="wait" initial={false}>
+      <AnimatePresence mode="popLayout" initial={false}>
         {activeReaction && pickerOpen ? (
           <motion.button
             key="clear-reaction"
@@ -327,7 +327,7 @@ export function BotDmMessageRow({
               handleToggleReaction(activeReaction.emoji)
             }}
             style={{ filter: STICKER_SHADOW }}
-            className="inline-flex cursor-pointer select-none items-center justify-center bg-transparent p-0 text-base leading-none"
+            className="inline-flex size-6 cursor-pointer select-none items-center justify-center bg-transparent p-0 text-base leading-none"
           >
             <span>{activeReaction.emoji}</span>
           </motion.button>

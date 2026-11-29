@@ -84,6 +84,10 @@ const disk: ToolBodyStorage = {
 type Address = Omit<ToolChunkRequest, 'offset'>
 type ReadChunk = (connectionId: string, request: ToolChunkRequest) => Promise<string>
 
+function addressOf(sessionId: string, ref: ToolBodyAddress): Address {
+  return { sessionId, messageId: ref.messageId, toolUseId: ref.toolUseId, type: ref.type, digest: ref.digest }
+}
+
 function cacheKey(connectionId: string, a: Address): string {
   return JSON.stringify([connectionId, a.sessionId, a.messageId, a.toolUseId, a.type, a.digest])
 }
@@ -167,8 +171,13 @@ export class ToolBodyCache {
     return content === row.content ? row : { ...row, content }
   }
 
+  /** A body already in memory, so a render can show it without waiting a frame. */
+  peek(connectionId: string, sessionId: string, ref: ToolBodyAddress): string | undefined {
+    return this.memory.get(cacheKey(connectionId, addressOf(sessionId, ref)))
+  }
+
   load(connectionId: string, sessionId: string, ref: ToolBodyAddress, subscriptionId?: string): Promise<string> {
-    const address = { sessionId, messageId: ref.messageId, toolUseId: ref.toolUseId, type: ref.type, digest: ref.digest }
+    const address = addressOf(sessionId, ref)
     const key = cacheKey(connectionId, address)
     const hit = this.memory.get(key)
     if (hit !== undefined) return Promise.resolve(hit)

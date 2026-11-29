@@ -2865,6 +2865,7 @@ export const zh: Messages = {
     transcriptWindow: {
       earlierPart: '这条消息的前面部分',
       omitted: '内容过大，无法在此显示',
+      loadingTool: '正在加载工具调用…',
       foldLoading_one: '正在加载其余 {{count}} 次工具调用…',
       foldLoading_other: '正在加载其余 {{count}} 次工具调用…',
       foldLoadingSteps: '正在加载其余步骤…',

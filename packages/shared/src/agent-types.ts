@@ -306,7 +306,7 @@ type ContentBlockData =
   /** Review mode entered or exited; `text` is the review target or the findings. */
   | { type: 'review'; id: string; phase: 'entered' | 'exited'; text: string; parentToolUseId?: string | null }
   /** A non-terminal turn notice: an error the turn continued past, or a compaction marker. */
-  | { type: 'notice'; id: string; level: 'error' | 'info'; /** `omitted`: a transcript window left out a block too large for it. `fold`: process it has not loaded. */ kind?: 'compaction' | 'omitted' | 'fold'; text: string; parentToolUseId?: string | null; fold?: ProcessFold; toolBody?: import('./transcript-window/tool-body').ToolBodyRef }
+  | { type: 'notice'; id: string; level: 'error' | 'info'; /** `omitted`: a transcript window left out a block too large for it. `fold`: process it has not loaded. */ kind?: 'compaction' | 'omitted' | 'fold'; text: string; parentToolUseId?: string | null; fold?: ProcessFold; toolBody?: import('./transcript-window/tool-body').ToolBodyRef; /** An `omitted` tool body the client is still loading. */ loading?: boolean }
   | { type: 'image'; name: string; id?: string }
   | { type: 'document'; name: string; id?: string }
 

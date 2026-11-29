@@ -12,7 +12,7 @@ import { ChatView } from './ChatView'
 import { collapsedHistoryTranscript } from './fixtures/collapsed-history'
 import type { TranscriptWindowPage } from './protocol'
 
-type Content = 'prose' | 'fence' | 'table' | 'omitted' | 'collapsed' | 'folded'
+type Content = 'prose' | 'fence' | 'table' | 'omitted' | 'omitted-loading' | 'collapsed' | 'folded'
 type Native = 'ready' | 'loading' | 'error' | 'copy-loading'
 
 const BUDGET = { ...DEFAULT_WINDOW_BUDGET, maxBytes: 48 * 1024, targetChars: 3000 }
@@ -26,7 +26,7 @@ function reply(content: Content): ChatMessage {
     const rows = Array.from({ length: 700 }, (_, i) => `| case ${i} | ${i % 3 ? 'pass' : 'fail'} | ${i * 7} ms |`).join('\n')
     return textMessage('reply', 'assistant', `Benchmark results:\n\n| Case | Result | Time |\n| --- | --- | --- |\n${rows}\n\nAll cases ran.`)
   }
-  if (content === 'omitted') {
+  if (content === 'omitted' || content === 'omitted-loading') {
     return { ...textMessage('reply', 'assistant', 'The command printed more than a phone can show:'), content: [
       { type: 'text', text: 'The command printed more than a phone can show:' },
       { type: 'tool_result', toolUseId: 'big', summary: 'x'.repeat(MAX_FRAGMENT_BYTES + 1) },
@@ -105,8 +105,11 @@ function TranscriptWindowPreview({ content = 'prose', native = 'ready', scheme =
     } }
     host.__applyHost?.({ type: 'setTheme', scheme })
     host.__applyHost?.({ type: 'setViewport', locale })
+    // The desktop marks an addressed body it is still reading; the phone never sets it.
+    const paint = (message: ChatMessage): ChatMessage => content !== 'omitted-loading' ? message : { ...message, content: message.content.map((block) =>
+      block.type === 'notice' && block.kind === 'omitted' ? { ...block, loading: true } : block) }
     host.__applyHost?.({ type: 'hydrate', transcriptWindow: true, hasMoreHistory: !folds && window.older !== null, sessionStatus: 'idle',
-      messages: folds ? folds.sync.messages() : window.messages.map(materializeWindowMessage) })
+      messages: folds ? folds.sync.messages() : window.messages.map(materializeWindowMessage).map(paint) })
     return () => { host.ReactNativeWebView = previous }
   }, [content, native, scheme, locale])
   return <div className="mx-auto" style={{ maxWidth: width }}><ChatView /></div>
@@ -130,6 +133,8 @@ export const ContinuedCodeFence: Story = { args: { content: 'fence' } }
 export const ContinuedTable: Story = { args: { content: 'table' } }
 /** A block too large for one fragment stands in as a notice. */
 export const OmittedBlock: Story = { args: { content: 'omitted' } }
+/** The desktop reading an omitted tool body it can address. */
+export const OmittedBlockLoading: Story = { args: { content: 'omitted-loading' } }
 export const EarlierPartLoading: Story = { args: { native: 'loading' } }
 export const EarlierPartRetry: Story = { args: { native: 'error' } }
 /** Copying a partial reply fetches the whole message first; this host never answers. */

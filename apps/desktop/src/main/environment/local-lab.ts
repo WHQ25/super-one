@@ -12,6 +12,7 @@ import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { EnvironmentHost } from './environment-host'
+import { isPairingRejectedError, pairNodeAt, probeNodeHealth } from './direct-node-pairing'
 
 export interface LocalLabDefaults {
   host: string
@@ -90,41 +91,7 @@ export function resolveMonorepoRoot(appPath = app.getAppPath()): string | null {
   return null
 }
 
-export async function probeLocalLabHealth(
-  baseUrl: string,
-  opts?: { timeoutMs?: number },
-): Promise<{
-  ok: boolean
-  environmentId?: string
-  nodePublicKeyFingerprint?: string
-  error?: string
-}> {
-  const url = `${baseUrl.replace(/\/$/, '')}/health`
-  try {
-    const ctrl = new AbortController()
-    const timer = setTimeout(() => ctrl.abort(), opts?.timeoutMs ?? 2_000)
-    const res = await fetch(url, { signal: ctrl.signal })
-    clearTimeout(timer)
-    if (!res.ok) {
-      return { ok: false, error: `health HTTP ${res.status}` }
-    }
-    const body = (await res.json()) as {
-      ok?: boolean
-      environmentId?: string
-      nodePublicKeyFingerprint?: string
-    }
-    if (!body.ok || !body.environmentId) {
-      return { ok: false, error: 'invalid health body' }
-    }
-    return {
-      ok: true,
-      environmentId: body.environmentId,
-      nodePublicKeyFingerprint: body.nodePublicKeyFingerprint,
-    }
-  } catch (err) {
-    return { ok: false, error: (err as Error).message }
-  }
-}
+export const probeLocalLabHealth = probeNodeHealth
 
 /**
  * Mint a one-time pairing token against the lab node home by running
@@ -235,23 +202,7 @@ export async function getLocalLabStatus(): Promise<LocalLabStatus> {
   }
 }
 
-/**
- * True when reconnect failed because the node rejected the stored refresh
- * credential (revoked session, reuse detection, expired/invalid token).
- * Local lab should forget + re-pair in these cases rather than surface a dead
- * "already paired" connection.
- */
-export function isLocalLabAuthReconnectError(err: unknown): boolean {
-  const code =
-    err && typeof err === 'object' && 'code' in err
-      ? String((err as { code?: unknown }).code ?? '')
-      : ''
-  if (code === 'unauthorized' || code === 'revoked') return true
-  const msg = err instanceof Error ? err.message : String(err ?? '')
-  return /client session revoked|refresh token reuse|invalid refresh token|refresh token expired|pairing token|unauthorized/i.test(
-    msg,
-  )
-}
+export const isLocalLabAuthReconnectError = isPairingRejectedError
 
 /**
  * One-click: health-check lab → reuse existing pairing or mint token + pairRemote.
@@ -270,39 +221,10 @@ export async function pairLocalLab(host: EnvironmentHost): Promise<PairLocalLabR
     )
   }
 
-  const normalized = defaults.baseUrl.replace(/\/$/, '')
-  const existing = host.connections
-    .listKnown()
-    .find((k) => (k.baseUrl ?? '').replace(/\/$/, '') === normalized)
-
-  if (existing) {
-    try {
-      await host.connect(existing.connectionId)
-      return {
-        connectionId: existing.connectionId,
-        alreadyPaired: true,
-        persisted: true,
-        baseUrl: defaults.baseUrl,
-        label: existing.label || defaults.label,
-      }
-    } catch (err) {
-      if (!isLocalLabAuthReconnectError(err)) throw err
-      // Stale credential on desktop while node session is gone — re-pair.
-      host.forget(existing.connectionId)
-    }
-  }
-
-  const { pairingToken } = await mintLocalLabPairingToken(defaults.nodeHome)
-  const paired = await host.pairRemote({
+  const paired = await pairNodeAt(host, {
     baseUrl: defaults.baseUrl,
-    pairingToken,
     label: defaults.label,
+    mintToken: async () => (await mintLocalLabPairingToken(defaults.nodeHome)).pairingToken,
   })
-  return {
-    connectionId: paired.connectionId,
-    alreadyPaired: false,
-    persisted: paired.persisted,
-    baseUrl: defaults.baseUrl,
-    label: defaults.label,
-  }
+  return { ...paired, baseUrl: defaults.baseUrl, label: paired.label || defaults.label }
 }

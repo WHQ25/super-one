@@ -162,8 +162,8 @@ export function BotDmMessageRow({
     [grouped, message.content],
   )
   const textBlocks = useMemo(
-    () => (isUser ? [] : extractTextBlocks(message.content)),
-    [isUser, message.content],
+    () => extractTextBlocks(message.content),
+    [message.content],
   )
   const toolBlocks = useMemo(() => {
     if (isUser || !grouped) return []
@@ -217,7 +217,17 @@ export function BotDmMessageRow({
               />
             </BotChatUserBubble>
             {!selectionMode && (
-              <div className="flex items-center gap-1.5 text-xs text-muted-foreground opacity-0 transition-opacity group-hover/bot-msg:opacity-100">
+              <div className="flex h-5 items-center gap-1.5 text-xs text-muted-foreground opacity-0 transition-opacity group-hover/bot-msg:opacity-100 group-focus-within/bot-msg:opacity-100">
+                {copyText && (
+                  <button
+                    type="button"
+                    aria-label={t('chat.messageMenu.copy')}
+                    onClick={() => void copy(copyText)}
+                    className="cursor-pointer transition-colors hover:text-foreground"
+                  >
+                    {copied ? <Check className="size-3 text-success" /> : <Copy className="size-3" />}
+                  </button>
+                )}
                 <button
                   type="button"
                   aria-label={t('bots.forward.select')}

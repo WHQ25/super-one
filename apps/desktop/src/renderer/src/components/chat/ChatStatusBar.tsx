@@ -94,6 +94,7 @@ function BackgroundToolRow({ item, autoExpand, trailingAction }: {
       remoteDetail={item.toolUse.remoteDetail}
       status={item.toolUse.status}
       elapsedSeconds={item.toolUse.elapsedSeconds}
+      startedAt={item.toolUse.startedAt}
       result={item.result?.summary}
       isTimedOut={item.result?.isTimedOut}
       resultOutputPath={item.result?.outputPath}

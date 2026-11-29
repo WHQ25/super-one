@@ -76,6 +76,7 @@ function noRemoteOutputFile(): Promise<string> {
  */
 function PortableBashTool({
   toolUseId,
+  startedAt,
   input,
   toolSummary,
   result,
@@ -88,6 +89,7 @@ function PortableBashTool({
   onDetailRetry,
 }: {
   toolUseId?: string
+  startedAt?: number
   input: string
   toolSummary?: string
   result?: string
@@ -115,6 +117,7 @@ function PortableBashTool({
   return (
     <BashTerminalPresenter
       toolUseId={toolUseId ?? ''}
+      startedAt={startedAt}
       {...bash}
       fallbackResult={isDenied ? undefined : output}
       bashOutput={status === 'streaming' && !isDenied && !isPendingPermission
@@ -262,6 +265,8 @@ const PORTABLE_TOOL_ROW_PORTS: GenericToolRowPorts = {
 
 export type PortableToolRowProps = Omit<GenericToolRowProps, 'ports' | 'allowExpand' | 'autoExpandFileDiffs'>
   & {
+    /** When the call opened (`tool_use.startedAt`); anchors a running row's timer. */
+    startedAt?: number
     allowExpand?: boolean
     /** A row inside a subagent's card, which stays a summary: a widget call keeps its tool row. */
     inSubagent?: boolean
@@ -359,6 +364,7 @@ export function PortableToolRow({ allowExpand = true, inSubagent = false, ...pro
     return (
       <PortableBashTool
         toolUseId={props.toolUseId}
+        startedAt={props.startedAt}
         input={props.input}
         toolSummary={props.toolSummary}
         result={props.result}

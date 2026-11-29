@@ -19,7 +19,6 @@ import {
 import {
   buildToolErrorMaps,
   buildToolResultMap,
-  computeSubagentElapsed,
   groupSubagentChildren,
   type ToolErrorMaps,
 } from './subagent-utils'
@@ -31,6 +30,7 @@ import {
   type SubagentMarkdownProps,
 } from './presenters/SubagentBlock'
 import { useSubagentCard } from './use-subagent-card'
+import { subagentRecordedSeconds } from '@superone/chat-view/presenters/subagent-run-state'
 
 const ZERO_TOKENS = { input: 0, output: 0 }
 
@@ -80,6 +80,7 @@ export function renderChildBlock(
           toolDiffTokens={block.toolDiffTokens}
           status={!isStreaming && block.status === 'streaming' ? undefined : block.status}
           elapsedSeconds={block.elapsedSeconds}
+          startedAt={block.startedAt}
           remoteDetail={block.remoteDetail}
           // An App call keeps its View, as at the root (docs/features/mcp-apps.md).
           app={block.app}
@@ -182,16 +183,6 @@ export function SubagentBlock({
     ),
     [childItems],
   )
-  const completionElapsed = useMemo(
-    () => childBlocks.reduce(
-      (maximum, block) => block.type === 'tool_use' && block.elapsedSeconds
-        ? Math.max(maximum, block.elapsedSeconds)
-        : maximum,
-      0,
-    ),
-    [childBlocks],
-  )
-
   const hasJsonlTools = useMemo(() => jsonlEntries.some((e) => e.type === 'tool'), [jsonlEntries])
   const hasJsonlActivity = useMemo(() => jsonlEntries.some((e) => e.type === 'activity'), [jsonlEntries])
   const progressSummary = !hasJsonlActivity ? (progress?.summary ?? taskBlock.taskSummary) : undefined
@@ -242,8 +233,8 @@ export function SubagentBlock({
       expanded={expanded}
       onExpandedChange={setExpanded}
       onOpenFullView={() => nav.open({ toolUseId: taskBlock.toolUseId })}
-      initialElapsed={computeSubagentElapsed(taskBlock, progress, isRunning)}
-      completionElapsed={completionElapsed}
+      startedAt={taskBlock.startedAt}
+      recordedElapsed={subagentRecordedSeconds(taskBlock, childBlocks, progress)}
       stats={usesProgressActivity && hasActivity
         ? { toolCalls: activityToolUses, totalTokens: activityTokens }
         : {

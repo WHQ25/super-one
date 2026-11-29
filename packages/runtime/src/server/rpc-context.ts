@@ -36,7 +36,7 @@ import type { CleanupConfirmOutcome, SessionCleanupConfirmInput } from '../sessi
 import type { HarnessInstallationStatus, SessionDetailMessage, SessionStreamMessage, TerminalStreamMessage, DraftStreamMessage, ClientStreamMessage, TopicNoticeMessage, TopicNoticeFrame } from '@superone/shared/environment'
 import type { TopicRef, TopicVersionCursor } from '@superone/shared/environment/topics'
 import type { SessionHistoryIndex } from '@superone/shared/session-history-index'
-import type { ChatMessage, TerminalEvent, TerminalListItem, QuestionAnnotations, SessionForkRequest, SessionForkResult } from '@superone/shared/agent-types'
+import type { AgentEvent, ChatMessage, TerminalEvent, TerminalListItem, QuestionAnnotations, SessionForkRequest, SessionForkResult } from '@superone/shared/agent-types'
 import type { ConnectionDelivery } from '../stream/delivery/connection-delivery'
 import type { DeliveryPolicy } from '../stream/delivery-policy'
 import type { DraftsPort } from './rpc-drafts'
@@ -355,6 +355,8 @@ export interface SessionHostPort {
   rename(sessionId: string, title: string, source?: 'user' | 'agent'): NodeSessionRecord
   setTags(sessionId: string, tags: string[]): NodeSessionRecord
   setUiFlags(sessionId: string, flags: { isPinned?: boolean; isHidden?: boolean; isSettled?: boolean }): NodeSessionRecord | Promise<NodeSessionRecord>
+  /** Publish a harness-shaped event on the session (a durable system row via `user_message_appended`). */
+  publishHarnessEvent?(sessionId: string, event: AgentEvent): void
   /** Live rows including hidden and settled sessions. Omitted by hosts that page through list(). */
   archiveEntries?(): Iterable<Readonly<NodeSessionRecord>>
   /** Projected transcript count; avoids materializing cold messages for metadata. */

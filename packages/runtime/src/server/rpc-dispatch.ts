@@ -6,6 +6,8 @@ import { isAllowedSessionCwd } from './session-cwd'
 import { existsSync, mkdirSync, readdirSync, statSync, watch, type FSWatcher } from 'node:fs'
 import { arch, cpus, freemem, homedir, hostname, platform, totalmem, uptime } from 'node:os'
 import { parseMessageDisplay } from '@superone/shared/message-display'
+import type { AgentEvent } from '@superone/shared/agent-types'
+import { botLearnedNotice, parseLearnedNotes } from '@superone/shared/bot'
 import { forwardedVoiceDelegation } from '@superone/shared/voice-delegation'
 import { MOD_UI_MUTATING_OPS, MOD_UI_UNAVAILABLE, type ModUiOp, type ModUiRequest } from '@superone/shared/mod-ui'
 import {
@@ -409,6 +411,7 @@ const HANDLERS: Readonly<Record<string, (payload: unknown, ctx: RpcContext, meth
   'session.rename': (payload, ctx) => handleSessionRename(payload, ctx),
   'session.setTags': (payload, ctx) => handleSessionSetTags(payload, ctx),
   'session.setUiFlags': (payload, ctx) => handleSessionSetUiFlags(payload, ctx),
+  'session.appendBotNotice': (payload, ctx) => handleSessionAppendBotNotice(payload, ctx),
   'session.cleanup': (payload, ctx) => handleSessionCleanup(payload, ctx),
   'collaboration.listProfiles': (payload, ctx) => handleCollaborationListProfiles(payload, ctx),
   'collaboration.request': (payload, ctx) => handleCollaborationRequest(payload, ctx),
@@ -2441,6 +2444,32 @@ async function handleSessionCleanup(payload: unknown, ctx: RpcContext): Promise<
   } catch (err) {
     return mapThrown(err)
   }
+}
+
+/**
+ * A desktop bot's self-learning row in its Home Thread on this node
+ * (docs/features/bots.md §On a paired node): the review ran in a fork the
+ * desktop drove, and names the notes it changed. Only the bot's own home
+ * sessions take one; the row is never sent to the model.
+ */
+function handleSessionAppendBotNotice(payload: unknown, ctx: RpcContext): RpcResult {
+  const denied = requireScopes(ctx.client, OPERATION_SCOPES.operateSession)
+  if (denied) return denied
+  const p = asRecord(payload)
+  const sessionId = String(p.sessionId ?? '')
+  const session = sessionId ? ctx.sessions.get(sessionId) : null
+  if (!session) return { error: { code: 'not_found', message: 'session not found' } }
+  if (!ctx.sessions.publishHarnessEvent) return unsupported('session.appendBotNotice')
+  const owner = session.botOwner
+  if (!owner || owner.role !== 'home') return { error: { code: 'failed_precondition', message: 'not a bot Home Thread' } }
+  const notes = parseLearnedNotes(p.notes)
+  if (!notes) return { error: { code: 'invalid_argument', message: 'notes must list changed note paths' } }
+  const notice = botLearnedNotice(owner.botId, notes)
+  ctx.sessions.publishHarnessEvent(sessionId, {
+    type: 'user_message_appended',
+    message: { ...notice, metadata: { ...notice.metadata, systemNotice: { source: 'bot-review', level: 'info' } } },
+  })
+  return { result: { ok: true } }
 }
 
 async function handleSessionSetUiFlags(payload: unknown, ctx: RpcContext): Promise<RpcResult> {

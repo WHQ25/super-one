@@ -778,3 +778,27 @@ describe('session interrupt receipt', () => {
     expect(await dispatchRpc('session.interrupt', { sessionId: 's' }, ctx)).toMatchObject({ error: { message: 'cancel failed' } })
   })
 })
+
+describe('session.appendBotNotice', () => {
+  it('writes the learned row into a bot Home Thread only, from a valid note list', async () => {
+    const publish = vi.fn()
+    const records: Record<string, NodeSessionRecord> = {
+      home: sessionRecord({ sessionId: 'home', botOwner: { botId: 'b1', role: 'home' } }),
+      run: sessionRecord({ sessionId: 'run', botOwner: { botId: 'b1', role: 'run' } }),
+      plain: sessionRecord({ sessionId: 'plain' }),
+    }
+    const sessions = { get: (id: string) => records[id] ?? null, publishHarnessEvent: publish } as unknown as SessionHostPort
+    const ctx = projectsOnlyHost({ sessions })
+    const notes = [{ path: 'deploy.md', change: 'added' }]
+    expect(await dispatchRpc('session.appendBotNotice', { sessionId: 'home', notes }, ctx)).toEqual({ result: { ok: true } })
+    expect(publish).toHaveBeenCalledWith('home', expect.objectContaining({
+      type: 'user_message_appended',
+      message: expect.objectContaining({ providerId: 'system', metadata: expect.objectContaining({ botNotice: { kind: 'learned', botId: 'b1', notes } }) }),
+    }))
+    expect(await dispatchRpc('session.appendBotNotice', { sessionId: 'run', notes }, ctx)).toMatchObject({ error: { code: 'failed_precondition' } })
+    expect(await dispatchRpc('session.appendBotNotice', { sessionId: 'plain', notes }, ctx)).toMatchObject({ error: { code: 'failed_precondition' } })
+    expect(await dispatchRpc('session.appendBotNotice', { sessionId: 'home', notes: [{ path: 'x.md', change: 'rewritten' }] }, ctx)).toMatchObject({ error: { code: 'invalid_argument' } })
+    expect(await dispatchRpc('session.appendBotNotice', { sessionId: 'gone', notes }, ctx)).toMatchObject({ error: { code: 'not_found' } })
+    expect(publish).toHaveBeenCalledTimes(1)
+  })
+})

@@ -511,6 +511,27 @@ export function buildBotNoticeMessage(meta: BotNoticeMeta, text: string): ChatMe
   }
 }
 
+/** The row a self-learning review leaves: the notes it changed, one line. */
+export function botLearnedNotice(botId: string, notes: Array<{ path: string; change: BotNoteChange }>): ChatMessage {
+  return buildBotNoticeMessage({ kind: 'learned', botId, notes }, `Learned: ${notes.map((note) => `${note.path} (${note.change})`).join(', ')}`)
+}
+
+const BOT_NOTE_CHANGES: readonly BotNoteChange[] = ['added', 'updated', 'deprecated', 'removed']
+const LEARNED_NOTES_MAX = 200
+
+/** A learned-row note list from the wire, or null when it is not one. */
+export function parseLearnedNotes(value: unknown): Array<{ path: string; change: BotNoteChange }> | null {
+  if (!Array.isArray(value) || value.length === 0 || value.length > LEARNED_NOTES_MAX) return null
+  const notes: Array<{ path: string; change: BotNoteChange }> = []
+  for (const item of value) {
+    const { path, change } = (item ?? {}) as { path?: unknown; change?: unknown }
+    if (typeof path !== 'string' || !path.trim() || path.length > 500) return null
+    if (!BOT_NOTE_CHANGES.includes(change as BotNoteChange)) return null
+    notes.push({ path, change: change as BotNoteChange })
+  }
+  return notes
+}
+
 export const BOT_RESULT_SUMMARY_MAX = 600
 
 /** A background run's last reply, as one paragraph, for its result card. */

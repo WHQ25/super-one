@@ -154,7 +154,6 @@ export function BotDmMessageRow({
   const [pickerOpen, setPickerOpen] = useState(false)
   const [hoveredEmoji, setHoveredEmoji] = useState<string | null>(null)
   const flyingOriginRef = useRef<{ x: number; y: number; emoji: string } | null>(null)
-  const suppressHoverRef = useRef(false)
   const suppressUntilRef = useRef(0)
 
   const grouped = useMemo(
@@ -264,7 +263,6 @@ export function BotDmMessageRow({
     }
   }
   const handleSelectReaction = (emoji: string, origin?: { x: number; y: number }) => {
-    suppressHoverRef.current = true
     suppressUntilRef.current = Date.now() + 450
     setHoveredEmoji(null)
     setPickerOpen(false)
@@ -279,7 +277,6 @@ export function BotDmMessageRow({
     })
   }
   const handleClearReaction = (emoji: string) => {
-    suppressHoverRef.current = true
     suppressUntilRef.current = Date.now() + 450
     setHoveredEmoji(null)
     setPickerOpen(false)
@@ -298,14 +295,11 @@ export function BotDmMessageRow({
     <div
       className="pointer-events-auto absolute -top-2.5 -right-1.5 z-20 flex size-6 items-center justify-center"
       onMouseEnter={() => {
-        if (!suppressHoverRef.current && Date.now() >= suppressUntilRef.current) {
+        if (Date.now() >= suppressUntilRef.current) {
           setPickerOpen(true)
         }
       }}
       onMouseLeave={() => {
-        if (Date.now() >= suppressUntilRef.current) {
-          suppressHoverRef.current = false
-        }
         setHoveredEmoji(null)
         setPickerOpen(false)
       }}

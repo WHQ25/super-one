@@ -15,20 +15,55 @@ Every alpha release keeps its own notes on its GitHub Release.
 
 ### Added
 
+- Bots: first-class persistent bots with homes, custom tools, dedicated work checkouts, scheduled routines/heartbeats, multi-bot rooms, self-learning reviews, managed sandboxes, portable home export/import, and remote node / mobile workspace integration.
+- Notifications & Relay: phone push notifications, webhook, text, and call delivery via `notify_user` with relay forwarding and deep-linking into pushed mobile sessions.
 - Browser: opt-in multi-profile isolation and agent sharing, plus opening remote node localhost targets in the built-in browser with an omnibox loopback indicator.
 - Terminal: run `terminal_*` agent tools on remote nodes.
 - Collaboration: `session_collab_detach` tool to release spawned child sessions.
 - Chat: unified GitHub issue/PR links and mention chips, message-fork handoff to a new session, and numeric tool badges with zoom shortcuts in the image editor.
 - Session: Antigravity goal tracking and status indicators.
-- Desktop: archive removed projects by default with asynchronous purging.
+- Desktop: archive removed projects by default with asynchronous purging, and share direct node pairing beyond the local lab.
+
+### Changed
+
+- Collaboration: remove saved agent profiles (`BREAKING CHANGE`).
 
 ### Fixed
 
-- Remote nodes: faster recovery after sleep or network changes, tolerance for slow SSH handshakes with shared one-shot connections, preserved host action results across reconnects, and large-frame socket stability.
+- Remote nodes & CLI: faster recovery after sleep or network changes, tolerance for slow SSH handshakes and health probes, preserved host action results across reconnects, large-frame socket stability, and `systemPromptAppend` on node sessions.
 - Remote sessions: align remote harness defaults with desktop, adopt desktop top-ranked harness on mobile connect, enable built-in mention capabilities on headless nodes, preserve live child settings on wake, and link remote launch tasks to their parent.
-- Claude: handle interrupts and prompt responses for self-woken turns on remote nodes.
-- Chat & Session: preserve ACP model catalog in side chat, clear prewarmed provider sessions on unsent `cwd` switches, and keep the scroll-to-bottom button above hovered transcript blocks.
+- Claude & Chat: handle interrupts and prompt responses for self-woken turns on remote nodes, forward `skip_transcript` on shared mapper `task_started`, name node slash output after the sent command, show remote background bash headers in the activity panel, preserve ACP model catalog in side chat, clear prewarmed provider sessions on unsent `cwd` switches, and keep the scroll-to-bottom button above hovered transcript blocks.
 - Providers & Sidebar: hide third-party providers on non-API-key harnesses, and defer sidebar height rebalancing during toggle double-clicks.
+
+### Performance
+
+- Chat & Runtime: open remote chats on the visible screen first, skip redundant session state fetches on return, and compress plain node WebSocket frames with `permessage-deflate`.
+
+## [0.87.0-alpha.1] - 2026-11-29
+
+### Added
+
+- Bots: add the main bot, bot homes, custom bot tools, checkouts/work sessions, routines/heartbeats with result cards, multi-bot rooms, fork-based self-learning reviews, pre-compaction memory saving, managed sandboxes, portable home export/import, and a redesigned desktop bot sidebar, panel, and composer UX.
+- Bots (Remote & Mobile): run bot home threads, routines, and work sessions on paired nodes, carry bot MCP servers across harnesses, show desktop bots in the phone workspace, and manage node bot routines and unread state from the desktop.
+- Notifications & Relay: add phone push notifications (`expo-notifications`), webhook, text, and call delivery via `notify_user`, forward desktop pushes to phones through the relay, and open pushed sessions directly on mobile.
+
+### Changed
+
+- Collaboration: remove saved agent profiles (`BREAKING CHANGE`).
+- Desktop: share direct node pairing beyond the local lab.
+
+### Fixed
+
+- Remote & CLI: keep slow SSH links alive through health probes, forward `systemPromptAppend` on node sessions, keep bot tool descriptors aligned with the host-action catalog, and forward `skip_transcript` on shared Claude mapper `task_started` events.
+- Chat: name node slash command output after the sent command and show remote background bash headers in the activity panel.
+
+### Performance
+
+- Chat & Runtime: open remote chats on the visible screen first, skip redundant session state fetches on return, and compress plain node WebSocket frames with `permessage-deflate`.
+
+### Tests
+
+- Desktop & CLI: add a first-paint payload benchmark for remote chats, and align bot, app settings, density, and environment management tests with current behavior.
 
 ## [0.87.0-alpha] - 2026-11-29
 

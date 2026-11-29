@@ -1,43 +1,47 @@
-/**
- * HITL card for bot_apply / bot_delete. Create shows the full definition and
- * lets the user change how the bot runs with the composer's launch controls;
- * update shows the fields that change; delete lists the bots. A change that
- * lets the bot reach more (a new repository, a new computer, a higher
- * permission mode) is highlighted. The card has no deadline.
- */
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, Bot, FolderGit2, Monitor, Pencil, Trash2 } from 'lucide-react'
-import type { AgentProfileDraft, PermissionRequest } from '@superone/shared/agent-types'
-import { BOT_DRAFT_FIELD, botPermissionMode, type BotConfirmPayload, type BotSpec, type BotSpecChange, type BotWidening } from '@superone/shared/bot'
-import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
+import { AlertTriangle, Bot, ChevronDown, Pencil, Trash2 } from 'lucide-react'
+import type { AgentProfileDraft, HarnessId, PermissionRequest } from '@superone/shared/agent-types'
+import {
+  BOT_DRAFT_FIELD,
+  BOT_HARNESS_IDS,
+  botSpecWidenings,
+  diffBotSpecs,
+  type BotComputer,
+  type BotConfirmDraft,
+  type BotConfirmEnvironmentOption,
+  type BotConfirmPayload,
+  type BotSpec,
+  type BotSpecChange,
+  type BotWidening,
+} from '@superone/shared/bot'
+import { acpAgentIdForHarness, isAcpProtocolHarness } from '@superone/shared/acp-brand'
+import { isEnvironment } from '@superone/shared/environment/client-view'
 import { cn } from '@superone/ui/lib/utils'
 import { useScopedSessionActions } from '@/stores/chat'
 import { hasOpenRadixOverlay } from '@/lib/radix-overlay'
-import { LaunchRuntimeEditor } from '../launch-runtime/LaunchRuntimeEditor'
+import { catalogFromHarnessIds, isCatalogHarnessEnabled, type HarnessCatalogStatus } from '@/lib/harness-visibility'
+import type { LaunchRuntimeDraft } from '../launch-runtime/LaunchRuntimeEditor'
 import { BotAvatar } from '../sidebar/BotRow'
-import { ExpandablePrompt } from './AutomationConfirmPrompt'
+import { BotHarnessSelect } from '../bots/BotHarnessSelect'
 import { ApproveRejectBar } from './PermissionActionBar'
 import { canAutofocusInChatRoot, isFocusInChat, useChatRootRef } from './is-focus-in-chat'
 import { shouldSuppressDecisionShortcut, wasChatInputFocusedRecently } from './composer-slot/decision-composer-policy'
+import { useRemoteAgentCatalogs } from './model-selector/useRemoteAgentCatalogs'
+import { BotConfirmIdentity } from './bot-confirm/BotConfirmIdentity'
+import { BotConfirmComputer } from './bot-confirm/BotConfirmComputer'
+import { BotConfirmProjects } from './bot-confirm/BotConfirmProjects'
+import { BotConfirmRuntime } from './bot-confirm/BotConfirmRuntime'
 
 const P = 'chat.permission.bot'
 
 function Row({ label, children, highlight }: { label: string; children: ReactNode; highlight?: boolean }) {
   return (
-    <div className={cn('flex min-w-0 items-start gap-2 rounded px-1.5 py-1 text-xs', highlight && 'bg-amber-500/10')}>
+    <div className={cn('flex min-w-0 items-center gap-2 rounded px-1.5 py-1 text-xs', highlight && 'bg-amber-500/10')}>
       <span className="w-24 shrink-0 text-muted-foreground">{label}</span>
-      <span className="min-w-0 flex-1 break-words text-foreground">{children}</span>
+      <div className="min-w-0 flex-1 text-foreground">{children}</div>
     </div>
   )
-}
-
-function harnessName(spec: BotSpec): string {
-  return HARNESS_CAPABILITIES[spec.runtime.harnessId]?.displayName ?? spec.runtime.harnessId
-}
-
-function computerLabel(spec: BotSpec, t: (key: string) => string): string {
-  return spec.computer.kind === 'host' ? t(`${P}.computer.host`) : `${t(`${P}.computer.${spec.computer.kind}`)} · ${spec.computer.environmentId}`
 }
 
 function Widenings({ widenings }: { widenings: readonly BotWidening[] }) {
@@ -49,45 +53,6 @@ function Widenings({ widenings }: { widenings: readonly BotWidening[] }) {
       <div className="space-y-0.5">
         {widenings.map((widening) => <p key={widening}>{t(`${P}.widening.${widening}`)}</p>)}
       </div>
-    </div>
-  )
-}
-
-function Definition({ spec, widenings, soul }: { spec: BotSpec; widenings: readonly BotWidening[]; soul?: string }) {
-  const { t } = useTranslation()
-  const mode = botPermissionMode(spec.runtime)
-  return (
-    <div className="space-y-0.5">
-      <Row label={t(`${P}.fields.description`)}>{spec.description}</Row>
-      <Row label={t(`${P}.fields.harnessId`)}>{harnessName(spec)}</Row>
-      <Row label={t(`${P}.fields.permissionMode`)} highlight={widenings.includes('permissionMode')}>
-        {mode ? t(`${P}.modes.${mode}`, { defaultValue: mode }) : t(`${P}.harnessDefault`)}
-        {mode === 'bypassPermissions' && spec.computer.kind === 'host' && (
-          <span className="ml-1 text-amber-700 dark:text-amber-300">{t(`${P}.bypassWarning`)}</span>
-        )}
-      </Row>
-      <Row label={t(`${P}.fields.computer`)} highlight={widenings.includes('computer')}>
-        <span className="inline-flex items-center gap-1"><Monitor className="size-3" />{computerLabel(spec, t)}</span>
-      </Row>
-      <Row label={t(`${P}.fields.projects`)} highlight={widenings.includes('projects')}>
-        {spec.projects?.length
-          ? (
-              <ul className="space-y-0.5">
-                {spec.projects.map((project) => (
-                  <li key={project.path} className="flex min-w-0 items-center gap-1">
-                    <FolderGit2 className="size-3 shrink-0" />
-                    <span className="truncate" title={`${project.remote}\n${project.path}`}>{project.path}</span>
-                  </li>
-                ))}
-              </ul>
-            )
-          : <span className="text-muted-foreground">{t(`${P}.noProjects`)}</span>}
-      </Row>
-      {soul && (
-        <Row label={t(`${P}.fields.soul`)}>
-          <ExpandablePrompt prompt={soul} expandTitle={t(`${P}.fields.soul`)} collapseTitle={t(`${P}.fields.soul`)} />
-        </Row>
-      )}
     </div>
   )
 }
@@ -122,9 +87,64 @@ export function BotConfirmPrompt({
   const [feedbackFocused, setFeedbackFocused] = useState(false)
   const { operation, bots, editor } = payload
   const subject = bots[0]
-  const [draft, setDraft] = useState(editor?.draft)
+
+  const [spec, setSpec] = useState<BotSpec>(() => subject?.spec ?? {
+    version: 1,
+    name: '',
+    description: '',
+    runtime: { harnessId: 'claude' },
+    computer: { kind: 'host' },
+  })
+  const [soul, setSoul] = useState(() => subject?.soul ?? '')
+  const [soulOpen, setSoulOpen] = useState(false)
   const [edited, setEdited] = useState(false)
-  const widenings = payload.widenings ?? []
+  const [localHarnesses, setLocalHarnesses] = useState<HarnessCatalogStatus[] | null>(null)
+  const [envItems, setEnvItems] = useState<Array<BotConfirmEnvironmentOption & { connectionId: string }>>([])
+
+  useEffect(() => {
+    let alive = true
+    window.app?.listHarnesses?.()
+      .then((list) => {
+        if (alive && Array.isArray(list)) {
+          setLocalHarnesses(list.map((row) => ({ id: row.id, enabled: row.enabled, state: row.state })))
+        }
+      })
+      .catch(() => {})
+    window.environment?.listItems?.()
+      .then((items) => {
+        if (!alive || !Array.isArray(items)) return
+        setEnvItems(
+          items
+            .filter((item) => item.kind === 'remote')
+            .map((item) => ({
+              connectionId: item.connectionId,
+              environmentId: item.environmentId,
+              label: item.label,
+              connected: item.state === 'connected',
+              harnessIds: item.capabilities?.harnessIds ?? [],
+            })),
+        )
+      })
+      .catch(() => {})
+    return () => { alive = false }
+  }, [])
+
+  const environments = useMemo<BotConfirmEnvironmentOption[]>(() => {
+    const map = new Map<string, BotConfirmEnvironmentOption>()
+    for (const env of payload.environments ?? []) map.set(env.environmentId, env)
+    for (const env of envItems) map.set(env.environmentId, env)
+    return [...map.values()]
+  }, [payload.environments, envItems])
+
+  const remoteEnvId = spec.computer.kind === 'remote' ? spec.computer.environmentId : undefined
+  const remoteEnvIds = useMemo(() => (remoteEnvId ? [remoteEnvId] : []), [remoteEnvId])
+  const { catalogs: remoteCatalogs, retry: retryRemoteCatalog, refresh: refreshRemoteCatalog, refreshing: remoteRefreshing } = useRemoteAgentCatalogs(remoteEnvIds)
+
+  const selectedConnectionId = useMemo(() => {
+    if (spec.computer.kind !== 'remote') return undefined
+    const targetId = spec.computer.environmentId
+    return envItems.find((item) => isEnvironment({ environmentId: item.environmentId }, targetId))?.connectionId
+  }, [envItems, spec.computer])
 
   useEffect(() => {
     requestAnimationFrame(() => {
@@ -133,7 +153,27 @@ export function BotConfirmPrompt({
     })
   }, [chatRootRef, operation])
 
-  const confirm = useCallback(() => onConfirm(edited ? draft : undefined), [draft, edited, onConfirm])
+  const runtimeDraft = useMemo<LaunchRuntimeDraft>(() => ({
+    name: spec.name,
+    description: spec.description,
+    ...(spec.runtime.model ? { model: spec.runtime.model } : {}),
+    ...(spec.runtime.effort ? { effort: spec.runtime.effort } : {}),
+    ...(spec.runtime.permissionMode ? { permissionMode: spec.runtime.permissionMode } : {}),
+    ...(spec.runtime.sandboxMode ? { sandboxMode: spec.runtime.sandboxMode } : {}),
+    ...(spec.runtime.options ? { options: spec.runtime.options } : {}),
+  }), [spec])
+
+  const buildConfirmDraft = useCallback((): BotConfirmDraft => ({
+    ...runtimeDraft,
+    avatar: spec.avatar ?? null,
+    harnessId: spec.runtime.harnessId,
+    acpAgentId: spec.runtime.acpAgentId ?? null,
+    computer: spec.computer,
+    projects: spec.projects ?? [],
+    ...(operation === 'create' ? { soul } : {}),
+  }), [operation, runtimeDraft, soul, spec])
+
+  const confirm = useCallback(() => onConfirm(edited ? buildConfirmDraft() : undefined), [buildConfirmDraft, edited, onConfirm])
   const reject = useCallback(() => onReject(feedback.trim() || undefined), [feedback, onReject])
 
   useEffect(() => {
@@ -141,10 +181,18 @@ export function BotConfirmPrompt({
       if (!isFocusInChat(document.activeElement, chatRootRef?.current)) return
       if (shouldSuppressDecisionShortcut(e, chatRootRef?.current)) return
       if (hasOpenRadixOverlay()) return
+      const target = e.target as HTMLElement | null
+      const inEditable = target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA' || target?.isContentEditable
+      if (inEditable) {
+        if (e.key === 'Enter' && feedbackFocused && !e.isComposing) {
+          e.preventDefault()
+          reject()
+        }
+        return
+      }
       if (e.key === 'Enter' && !e.isComposing) {
         e.preventDefault()
-        if (feedbackFocused) reject()
-        else confirm()
+        confirm()
       } else if (e.key === 'Escape') {
         e.preventDefault()
         reject()
@@ -153,6 +201,101 @@ export function BotConfirmPrompt({
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [chatRootRef, feedbackFocused, confirm, reject])
+
+  const updateSpec = (updater: (current: BotSpec) => BotSpec) => {
+    setEdited(true)
+    setSpec(updater)
+  }
+
+  const handleComputerChange = (nextComputer: BotComputer) => {
+    updateSpec((current) => {
+      let allowed: readonly HarnessId[] = BOT_HARNESS_IDS
+      if (nextComputer.kind === 'host' && localHarnesses) {
+        const enabled = BOT_HARNESS_IDS.filter((id) => isCatalogHarnessEnabled(localHarnesses, id))
+        if (enabled.length) allowed = enabled
+      } else if (nextComputer.kind === 'remote') {
+        const env = environments.find((item) => item.environmentId === nextComputer.environmentId)
+        if (env?.harnessIds.length) {
+          const remoteCatalog = catalogFromHarnessIds(env.harnessIds)
+          const enabled = BOT_HARNESS_IDS.filter((id) => isCatalogHarnessEnabled(remoteCatalog, id))
+          if (enabled.length) allowed = enabled
+        }
+      }
+      if (allowed.includes(current.runtime.harnessId)) {
+        return { ...current, computer: nextComputer }
+      }
+      const nextHarness = allowed[0] ?? 'claude'
+      const nextAcpId = isAcpProtocolHarness(nextHarness) ? acpAgentIdForHarness(nextHarness) : undefined
+      return {
+        ...current,
+        computer: nextComputer,
+        runtime: {
+          harnessId: nextHarness,
+          ...(nextAcpId ? { acpAgentId: nextAcpId } : {}),
+        },
+      }
+    })
+  }
+
+  const handleHarnessChange = (next: { harnessId: HarnessId; acpAgentId?: string }) => {
+    updateSpec((current) => ({
+      ...current,
+      runtime: {
+        harnessId: next.harnessId,
+        ...(next.acpAgentId ? { acpAgentId: next.acpAgentId } : {}),
+      },
+    }))
+  }
+
+  const handleRuntimePatch = (patch: Partial<LaunchRuntimeDraft>) => {
+    updateSpec((current) => {
+      const nextRuntime = { ...current.runtime }
+      if ('model' in patch) {
+        if (patch.model) nextRuntime.model = patch.model
+        else delete nextRuntime.model
+      }
+      if ('effort' in patch) {
+        if (patch.effort) nextRuntime.effort = patch.effort
+        else delete nextRuntime.effort
+      }
+      if ('permissionMode' in patch) {
+        if (patch.permissionMode) nextRuntime.permissionMode = patch.permissionMode
+        else delete nextRuntime.permissionMode
+      }
+      if ('sandboxMode' in patch) {
+        if (patch.sandboxMode) nextRuntime.sandboxMode = patch.sandboxMode
+        else delete nextRuntime.sandboxMode
+      }
+      if ('options' in patch) {
+        if (patch.options && Object.keys(patch.options).length) nextRuntime.options = patch.options
+        else delete nextRuntime.options
+      }
+      return { ...current, runtime: nextRuntime }
+    })
+  }
+
+  const widenings = useMemo<BotWidening[]>(() => {
+    if (!subject) return payload.widenings ?? []
+    if (operation === 'create') return botSpecWidenings(null, spec)
+    const base = new Set<BotWidening>(payload.widenings ?? [])
+    for (const item of botSpecWidenings(subject.spec, spec)) base.add(item)
+    return [...base]
+  }, [operation, payload.widenings, spec, subject])
+
+  const liveChanges = useMemo<BotSpecChange[]>(() => {
+    if (operation !== 'update' || !subject) return []
+    const base = new Map((payload.changes ?? []).map((change) => [change.field, change]))
+    for (const edit of diffBotSpecs(subject.spec, spec)) {
+      const prior = base.get(edit.field)
+      base.set(edit.field, { field: edit.field, ...(prior?.from ? { from: prior.from } : edit.from ? { from: edit.from } : {}), ...(edit.to ? { to: edit.to } : {}) })
+    }
+    return [...base.values()]
+  }, [operation, payload.changes, spec, subject])
+
+  const remoteCatalog = remoteEnvId ? remoteCatalogs[remoteEnvId] : undefined
+  const remoteMachineLabel = remoteEnvId
+    ? environments.find((env) => env.environmentId === remoteEnvId)?.label ?? payload.environmentLabel ?? remoteEnvId
+    : undefined
 
   const Icon = operation === 'delete' ? Trash2 : operation === 'update' ? Pencil : Bot
   const title = operation === 'delete'
@@ -166,7 +309,7 @@ export function BotConfirmPrompt({
           <Icon className={cn('size-3.5 shrink-0', operation === 'delete' ? 'text-destructive' : 'text-foreground')} />
           <span className="min-w-0 truncate font-medium text-foreground">{title}</span>
         </div>
-        <div className="-mx-3 min-h-0 max-h-[min(60vh,32rem)] overflow-y-auto px-3">
+        <div className="-mx-3 min-h-0 max-h-[min(65vh,36rem)] overflow-y-auto px-3">
           {operation === 'delete' ? (
             <div className="mb-3 space-y-1.5">
               <div className="max-h-48 space-y-0.5 overflow-y-auto rounded border border-border/50 bg-muted/20 p-1.5">
@@ -181,30 +324,90 @@ export function BotConfirmPrompt({
             </div>
           ) : subject ? (
             <div className="mb-2 space-y-2">
-              <div className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-foreground">
-                <BotAvatar bot={subject.spec} />
-                <span className="min-w-0 truncate">{subject.spec.name}</span>
-              </div>
               <Widenings widenings={widenings} />
-              {operation === 'update' && (
+              {operation === 'update' && liveChanges.length > 0 && (
                 <div className="space-y-1 rounded-md border border-border/50 bg-muted/20 px-2 py-1.5">
-                  {(payload.changes ?? []).map((change) => <ChangeRow key={change.field} change={change} />)}
+                  {liveChanges.map((change) => <ChangeRow key={change.field} change={change} />)}
                 </div>
               )}
-              <Definition spec={subject.spec} widenings={widenings} soul={subject.soul} />
-              {editor && draft && (
-                <div className="rounded-md border border-border/50 p-1.5">
-                  <p className="mb-1 px-0.5 text-2xs text-muted-foreground">{t(`${P}.runtime`)}</p>
-                  <LaunchRuntimeEditor
-                    harnessId={subject.spec.runtime.harnessId}
-                    acpAgentId={subject.spec.runtime.acpAgentId}
-                    editor={editor}
-                    draft={draft}
-                    onChange={(patch) => {
-                      setEdited(true)
-                      setDraft((current) => current && { ...current, ...patch })
-                    }}
+
+              <BotConfirmIdentity
+                name={spec.name}
+                description={spec.description}
+                avatar={spec.avatar}
+                onChangeName={(name) => updateSpec((current) => ({ ...current, name }))}
+                onChangeDescription={(description) => updateSpec((current) => ({ ...current, description }))}
+                onChangeAvatar={(avatar) => updateSpec((current) => ({ ...current, avatar }))}
+              />
+
+              <div className="space-y-0.5">
+                <BotConfirmComputer
+                  computer={spec.computer}
+                  environments={environments}
+                  isMain={subject.isMain}
+                  highlight={widenings.includes('computer')}
+                  onChange={handleComputerChange}
+                />
+
+                <Row label={t(`${P}.fields.harnessId`)}>
+                  <BotHarnessSelect
+                    harnessId={spec.runtime.harnessId}
+                    acpAgentId={spec.runtime.acpAgentId}
+                    computer={spec.computer}
+                    environments={environments}
+                    onSelect={handleHarnessChange}
                   />
+                </Row>
+
+                <BotConfirmProjects
+                  projects={spec.projects ?? []}
+                  computer={spec.computer}
+                  connectionId={selectedConnectionId}
+                  highlight={widenings.includes('projects')}
+                  onChange={(projects) => updateSpec((current) => ({ ...current, projects: projects.length ? projects : undefined }))}
+                />
+              </div>
+
+              <BotConfirmRuntime
+                spec={spec}
+                initialSpec={subject.spec}
+                initialEditor={editor}
+                edited={edited}
+                runtimeDraft={runtimeDraft}
+                remoteCatalog={remoteCatalog}
+                remoteMachineLabel={remoteMachineLabel}
+                remoteRefreshing={remoteEnvId ? remoteRefreshing[remoteEnvId] : undefined}
+                onRetryRemote={remoteEnvId ? () => retryRemoteCatalog(remoteEnvId) : undefined}
+                onRefreshRemote={remoteEnvId ? () => refreshRemoteCatalog(remoteEnvId) : undefined}
+                onChange={handleRuntimePatch}
+              />
+
+              {operation === 'create' && (
+                <div className="rounded-md border border-border/50">
+                  <button
+                    type="button"
+                    aria-expanded={soulOpen}
+                    onClick={() => setSoulOpen((open) => !open)}
+                    className="flex w-full items-center justify-between gap-2 px-2 py-1.5 text-left text-xs text-muted-foreground hover:bg-muted/30"
+                  >
+                    <span>{t(`${P}.fields.soul`)}</span>
+                    <ChevronDown className={cn('size-3 transition-transform', soulOpen && 'rotate-180')} />
+                  </button>
+                  {soulOpen && (
+                    <div className="border-t border-border/50 p-2">
+                      <textarea
+                        value={soul}
+                        rows={5}
+                        onChange={(e) => {
+                          setEdited(true)
+                          setSoul(e.target.value)
+                        }}
+                        placeholder={t(`${P}.soulPlaceholder`)}
+                        aria-label={t(`${P}.fields.soul`)}
+                        className="w-full resize-y rounded-md border border-border/70 bg-background/60 px-2 py-1.5 font-mono text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+                      />
+                    </div>
+                  )}
                 </div>
               )}
             </div>

@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { AgentProfileConfirmEditor, AgentProfileDraft, HarnessId, PermissionMode } from '@superone/shared/agent-types'
+import type { AgentProfileConfirmEditor, AgentProfileDraft, HarnessId, PermissionMode, SandboxMode } from '@superone/shared/agent-types'
 import { launchDefaultsFromConfig } from '@superone/shared/agent-launch-defaults'
 import { agentProfileOptionRows, agentProfileOptionsForModel, isModelBoundOption, setAgentProfileOptionRow, type AgentProfileOptionKey } from '@superone/shared/agent-launch-options'
 import { HARNESS_CONTROLS } from '@/harness-ui/controls'
@@ -10,14 +10,16 @@ import { LaunchSettingsBar } from '../chat/launch-settings-bar'
 const P = 'chat.permission.launchRuntime'
 
 /** A launch runtime's model, effort, options and permission mode, as the bot confirm card edits them. */
-export function LaunchRuntimeEditor({ harnessId, acpAgentId, editor, draft, onChange, catalogMode = 'local', onRefreshModels, modelsLoading }: {
+export type LaunchRuntimeDraft = AgentProfileDraft & { sandboxMode?: SandboxMode }
+
+export function LaunchRuntimeEditor({ harnessId, acpAgentId, editor, draft, onChange, catalogMode = 'local', offerSandbox = false, onRefreshModels, modelsLoading }: {
   harnessId: HarnessId
   acpAgentId?: string
   editor: AgentProfileConfirmEditor
-  draft: AgentProfileDraft
-  onChange: (patch: Partial<AgentProfileDraft>) => void
+  draft: LaunchRuntimeDraft
+  onChange: (patch: Partial<LaunchRuntimeDraft>) => void
   catalogMode?: 'local' | 'profile'
-  /** Re-probe the catalog this profile is checked against, then reload it. */
+  offerSandbox?: boolean
   onRefreshModels?: () => void
   modelsLoading?: boolean
 }) {
@@ -60,10 +62,11 @@ export function LaunchRuntimeEditor({ harnessId, acpAgentId, editor, draft, onCh
   return (
     <LaunchSettingsBar
       harnessId={harnessId}
-      settings={{ permissionMode: draft.permissionMode ?? defaults?.permissionMode }}
-      offerSandbox={false}
+      settings={{ permissionMode: draft.permissionMode ?? defaults?.permissionMode, ...(offerSandbox ? { sandboxMode: draft.sandboxMode } : {}) }}
+      offerSandbox={offerSandbox}
       onChange={(patch) => {
         if (patch.permissionMode) onChange({ permissionMode: patch.permissionMode as PermissionMode })
+        if (patch.sandboxMode) onChange({ sandboxMode: patch.sandboxMode as SandboxMode })
       }}
     >
       <LaunchModelControl

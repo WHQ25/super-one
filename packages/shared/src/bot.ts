@@ -5,7 +5,7 @@
  * See docs/features/bots.md.
  */
 
-import type { AgentProfileConfirmEditor, ChatMessage, HarnessId, PermissionMode, SandboxMode } from './agent-types'
+import type { AgentProfileConfirmEditor, AgentProfileDraft, ChatMessage, HarnessId, PermissionMode, SandboxMode } from './agent-types'
 import { HARNESS_PROFILE_OPTIONS, optionShapeError, type AgentProfileOptionKey, type AgentProfileOptions } from './agent-launch-options'
 import { HARNESS_LAUNCH_OPTIONS } from './launch-options'
 import { normalizeGitRemoteUrl } from './git-remote-url'
@@ -413,6 +413,23 @@ export interface BotConfirmView {
   soul?: string
 }
 
+export interface BotConfirmDraft extends AgentProfileDraft {
+  avatar?: BotAvatar | null
+  harnessId?: HarnessId
+  acpAgentId?: string | null
+  sandboxMode?: SandboxMode
+  computer?: BotComputer
+  projects?: BotProject[]
+  soul?: string
+}
+
+export interface BotConfirmEnvironmentOption {
+  environmentId: string
+  label: string
+  connected: boolean
+  harnessIds: string[]
+}
+
 export interface BotConfirmPayload {
   operation: BotConfirmOperation
   bots: BotConfirmView[]
@@ -422,6 +439,8 @@ export interface BotConfirmPayload {
   widenings?: BotWidening[]
   /** The runtime controls the card edits (create and update). */
   editor?: AgentProfileConfirmEditor
+  environmentLabel?: string
+  environments?: BotConfirmEnvironmentOption[]
 }
 
 // ─── Tool results shown in chat ───

@@ -4,9 +4,10 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { cn } from '@superone/ui/lib/utils'
 import { acpAgentIdForHarness, isAcpProtocolHarness } from '@superone/shared/acp-brand'
 import type { HarnessId } from '@superone/shared/agent-types'
-import { BOT_HARNESS_IDS } from '@superone/shared/bot'
+import { BOT_HARNESS_IDS, type BotComputer, type BotConfirmEnvironmentOption } from '@superone/shared/bot'
+import { isEnvironment } from '@superone/shared/environment/client-view'
 import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
-import { isCatalogHarnessEnabled, type HarnessCatalogStatus } from '@/lib/harness-visibility'
+import { catalogFromHarnessIds, isCatalogHarnessEnabled, type HarnessCatalogStatus } from '@/lib/harness-visibility'
 import { resolveSessionIcon } from '@/components/harness/resolve-session-icon'
 
 export function BotHarnessIcon({
@@ -32,18 +33,45 @@ export function BotHarnessIcon({
 export function BotHarnessSelect({
   harnessId,
   acpAgentId,
+  computer,
+  environments,
   disabled = false,
   onSelect,
 }: {
   harnessId: HarnessId
   acpAgentId?: string
+  computer?: BotComputer
+  environments?: readonly BotConfirmEnvironmentOption[]
   disabled?: boolean
   onSelect: (next: { harnessId: HarnessId; acpAgentId?: string }) => void
 }) {
   const [catalog, setCatalog] = useState<HarnessCatalogStatus[] | null>(null)
+  const computerKind = computer?.kind ?? 'host'
+  const remoteEnvId = computer?.kind === 'remote' ? computer.environmentId : undefined
 
   useEffect(() => {
     let alive = true
+    if (computerKind === 'sandbox') {
+      setCatalog(catalogFromHarnessIds(BOT_HARNESS_IDS))
+      return () => { alive = false }
+    }
+    if (computerKind === 'remote' && remoteEnvId) {
+      const fromProps = environments?.find((env) => env.environmentId === remoteEnvId)?.harnessIds
+      if (fromProps?.length) {
+        setCatalog(catalogFromHarnessIds(fromProps))
+      } else {
+        setCatalog(null)
+      }
+      window.environment?.listItems?.()
+        .then((items) => {
+          if (!alive || !Array.isArray(items)) return
+          const match = items.find((item) => isEnvironment(item, remoteEnvId))
+          const ids = match?.capabilities?.harnessIds
+          if (ids?.length) setCatalog(catalogFromHarnessIds(ids))
+        })
+        .catch(() => {})
+      return () => { alive = false }
+    }
     window.app?.listHarnesses?.()
       .then((list) => {
         if (!alive) return
@@ -53,7 +81,7 @@ export function BotHarnessSelect({
         if (alive) setCatalog(null)
       })
     return () => { alive = false }
-  }, [])
+  }, [computerKind, remoteEnvId, environments])
 
   const options = useMemo(() => (
     BOT_HARNESS_IDS.filter((id) => id === harnessId || isCatalogHarnessEnabled(catalog, id))

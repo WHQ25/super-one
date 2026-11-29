@@ -3221,8 +3221,24 @@ export type Messages = {
         computer: {
           host: string
           sandbox: string
+          sandboxGui: string
           remote: string
         }
+        emojiLabel: string
+        emojiPlaceholder: string
+        editAvatar: string
+        namePlaceholder: string
+        descriptionPlaceholder: string
+        computerLocked: string
+        computerOffline: string
+        computerConnected: string
+        addProject: string
+        removeProject: string
+        pickKnownProject: string
+        browseFolder: string
+        projectPathPlaceholder: string
+        projectRemotePlaceholder: string
+        soulPlaceholder: string
         widening: {
           projects: string
           computer: string
@@ -9297,8 +9313,24 @@ export const en: Messages = {
         computer: {
           host: 'This machine',
           sandbox: 'Sandbox',
+          sandboxGui: 'Sandbox (GUI)',
           remote: 'Remote host',
         },
+        emojiLabel: 'Emoji',
+        emojiPlaceholder: 'Emoji',
+        editAvatar: 'Edit avatar',
+        namePlaceholder: 'Bot name',
+        descriptionPlaceholder: 'What this bot is for',
+        computerLocked: 'The main bot always runs on this machine.',
+        computerOffline: 'Offline',
+        computerConnected: 'Connected',
+        addProject: 'Add repository',
+        removeProject: 'Remove repository',
+        pickKnownProject: 'Pick known project',
+        browseFolder: 'Browse…',
+        projectPathPlaceholder: '/path/to/repo',
+        projectRemotePlaceholder: 'git@github.com:org/repo.git',
+        soulPlaceholder: 'Instructions and personality for SOUL.md…',
         widening: {
           projects: 'This bot gets checkouts of a repository it could not reach before.',
           computer: 'This bot runs on a different computer.',

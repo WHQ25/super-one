@@ -7,7 +7,7 @@
 import { randomUUID } from 'node:crypto'
 import { encode as toonEncode } from '@toon-format/toon'
 import { newSandboxName } from '@superone/shared/bot-sandbox'
-import type { AgentProfileDraft, HarnessId, PermissionMode } from '@superone/shared/agent-types'
+import type { AgentProfileDraft, HarnessId, PermissionMode, SandboxMode } from '@superone/shared/agent-types'
 import {
   BOT_HARNESS_IDS,
   BOT_SPEC_VERSION,
@@ -15,6 +15,8 @@ import {
   botSpecWidenings,
   diffBotSpecs,
   parseBotSpec,
+  type BotConfirmDraft,
+  type BotConfirmEnvironmentOption,
   type BotConfirmPayload,
   type BotProject,
   type BotRuntime,
@@ -25,7 +27,8 @@ import { validateAgentProfileRuntime, type AgentProfileCatalog } from '@superone
 import { HARNESS_LAUNCH_OPTIONS } from '@superone/shared/launch-options'
 import type { AgentProfileOptions } from '@superone/shared/agent-launch-options'
 import { BOTS_DISABLED_MESSAGE, getBotService, type BotService } from '../bots/bot-service'
-import { harnessDisplayName, harnessLaunchCatalog, launchConfirmEditor } from '../session/launch-catalog'
+import { harnessDisplayName } from '../session/launch-catalog'
+import { listKnownEnvironments, resolveCatalogAndEditor } from './bot-tools-catalog'
 import { botConfirms, type BotConfirmOutcome } from './bot-confirm'
 import type { BuiltInSuperoneToolDeps, SessionTitleSetter } from './superone-mcp-builtins'
 import log from '../logger'
@@ -88,7 +91,8 @@ export async function botListHandler(args: { id?: string }, deps: Pick<BuiltInSu
   }
   const bot = caller.service.get(id)
   if (!bot) return errorResult(`Bot not found: ${id}. Call bot_list without id to discover ids.`)
-  const catalog = await harnessLaunchCatalog(bot.harnessId, bot.acpAgentId)
+  const resolved = await resolveCatalogAndEditor(bot.spec, draftOf(bot.spec))
+  const catalog = resolved.ok ? resolved.catalog : { models: [] }
   return toolResult({
     status: 'ok',
     bot: { ...botRow(bot), spec: bot.spec, homePath: bot.homePath, permissionMode: botPermissionMode(bot.spec.runtime) ?? null },
@@ -118,21 +122,10 @@ function computerOf(environment: string | undefined, base: BotSpec['computer'] |
   const id = environment?.trim()
   if (id === undefined) return base ?? { kind: 'host' }
   if (id === 'sandbox' || id === 'sandbox-gui') {
-    // The bot keeps its sandbox when only the display changes.
     const name = base?.kind === 'sandbox' ? base.environmentId : newSandboxName(randomUUID())
     return { kind: 'sandbox', environmentId: name, ...(id === 'sandbox-gui' ? { gui: true } : {}) }
   }
   return !id || id === 'local' ? { kind: 'host' } : { kind: 'remote', environmentId: id }
-}
-
-/** A paired machine a bot may be bound to; connection is checked when its Home Thread starts. */
-async function knownEnvironmentError(spec: BotSpec): Promise<string | null> {
-  if (spec.computer.kind !== 'remote') return null
-  const { remotePort } = await import('../session/collaboration-remote')
-  const { isEnvironment } = await import('@superone/shared/environment/client-view')
-  const environmentId = spec.computer.environmentId
-  const known = (await (await remotePort()).listEnvironments()).some((env) => isEnvironment(env, environmentId))
-  return known ? null : `Unknown environment ${environmentId}. Use an id from session_collab_list_agents → environments[], or local.`
 }
 
 /** Lay the call's fields over `base`; an empty string clears model, effort or permission mode. */
@@ -187,16 +180,27 @@ function draftOf(spec: BotSpec): AgentProfileDraft {
   }
 }
 
-/** The card's edits laid over the proposal and parsed like an agent's call. */
-function applyDraft(spec: BotSpec, json: string | undefined): { spec: BotSpec } | { error: string } {
-  if (!json) return { spec }
-  let draft: Partial<AgentProfileDraft>
+function applyDraft(
+  spec: BotSpec,
+  json: string | undefined,
+  initialSoul: string | undefined,
+  allowSoul: boolean,
+): { spec: BotSpec; soul?: string } | { error: string } {
+  if (!json) return { spec, ...(initialSoul !== undefined ? { soul: initialSoul } : {}) }
+  let draft: Partial<BotConfirmDraft>
   try {
-    draft = JSON.parse(json) as Partial<AgentProfileDraft>
+    draft = JSON.parse(json) as Partial<BotConfirmDraft>
   } catch {
     return { error: 'The confirmed bot is not valid JSON.' }
   }
   const runtime: BotRuntime = { ...spec.runtime }
+  if (typeof draft.harnessId === 'string' && draft.harnessId.trim()) {
+    runtime.harnessId = draft.harnessId.trim() as HarnessId
+  }
+  if ('acpAgentId' in draft) {
+    if (typeof draft.acpAgentId === 'string' && draft.acpAgentId.trim()) runtime.acpAgentId = draft.acpAgentId.trim()
+    else delete runtime.acpAgentId
+  }
   for (const key of ['model', 'effort'] as const) {
     if (key in draft) {
       const value = draft[key]
@@ -208,17 +212,31 @@ function applyDraft(spec: BotSpec, json: string | undefined): { spec: BotSpec } 
     if (draft.permissionMode) runtime.permissionMode = draft.permissionMode as PermissionMode
     else delete runtime.permissionMode
   }
+  if ('sandboxMode' in draft) {
+    if (draft.sandboxMode) runtime.sandboxMode = draft.sandboxMode as SandboxMode
+    else delete runtime.sandboxMode
+  }
   if ('options' in draft) {
     if (draft.options && Object.keys(draft.options).length) runtime.options = draft.options as AgentProfileOptions
     else delete runtime.options
   }
+  const nextAvatar = 'avatar' in draft ? (draft.avatar ?? undefined) : spec.avatar
+  const nextComputer = 'computer' in draft && draft.computer ? draft.computer : spec.computer
+  const nextProjects = 'projects' in draft ? (draft.projects?.length ? draft.projects : undefined) : spec.projects
   const parsed = parseBotSpec({
-    ...spec,
-    ...(typeof draft.name === 'string' ? { name: draft.name } : {}),
-    ...(typeof draft.description === 'string' ? { description: draft.description } : {}),
+    version: spec.version,
+    name: typeof draft.name === 'string' ? draft.name : spec.name,
+    description: typeof draft.description === 'string' ? draft.description : spec.description,
+    ...(nextAvatar ? { avatar: nextAvatar } : {}),
     runtime,
+    computer: nextComputer,
+    ...(nextProjects ? { projects: nextProjects } : {}),
   })
-  return parsed.ok ? { spec: parsed.value } : { error: parsed.error }
+  if (!parsed.ok) return { error: parsed.error }
+  const nextSoul = allowSoul && 'soul' in draft
+    ? (typeof draft.soul === 'string' && draft.soul.trim() ? draft.soul.trim() : undefined)
+    : initialSoul
+  return { spec: parsed.value, ...(nextSoul !== undefined ? { soul: nextSoul } : {}) }
 }
 
 function summarizeConfirm(payload: BotConfirmPayload): string {
@@ -296,37 +314,49 @@ export async function botApplyHandler(args: BotApplyArgs, deps: BuiltInSuperoneT
   if (!parsed.ok) return errorResult(parsed.error)
   const proposed = parsed.value
   if (current?.isMain && proposed.computer.kind !== 'host') return errorResult('The main bot runs on this machine.')
-  const unknownEnvironment = await knownEnvironmentError(proposed)
-  if (unknownEnvironment) return errorResult(unknownEnvironment)
-  const catalog = await harnessLaunchCatalog(proposed.runtime.harnessId, proposed.runtime.acpAgentId)
-  // This machine's catalog: a bot on a paired node is checked by that node when its session starts.
-  const onNode = proposed.computer.kind !== 'host'
-  const invalid = onNode ? [] : catalogErrors(proposed, catalog)
+  const envs = await listKnownEnvironments()
+  const resolved = await resolveCatalogAndEditor(proposed, draftOf(proposed), envs)
+  if (!resolved.ok) return errorResult(resolved.error)
+  const invalid = resolved.validateCatalog ? catalogErrors(proposed, resolved.catalog) : []
   if (invalid.length) return errorResult(invalid.join(' '))
 
   const changes = current ? diffBotSpecs(current.spec, proposed) : undefined
   if (current && !changes?.length) return toolResult({ status: 'ok', action: 'update', bot: botRow(current), note: 'Nothing changed.' })
   const soul = args.action === 'create' ? args.soul?.trim() || undefined : undefined
+  const environments: BotConfirmEnvironmentOption[] = envs.map(({ environmentId, label, connected, harnessIds }) => ({
+    environmentId,
+    label,
+    connected,
+    harnessIds,
+  }))
   const payload: BotConfirmPayload = {
     operation: args.action,
     bots: [{ ...(current ? { id: current.id, isMain: current.isMain } : {}), spec: proposed, ...(soul ? { soul } : {}) }],
     ...(changes ? { changes } : {}),
     widenings: botSpecWidenings(current?.spec ?? null, proposed),
-    editor: launchConfirmEditor(proposed.runtime.harnessId, draftOf(proposed), catalog),
+    editor: resolved.editor,
+    ...(resolved.environmentLabel ? { environmentLabel: resolved.environmentLabel } : {}),
+    ...(environments.length ? { environments } : {}),
   }
   const confirmed = await confirm(deps, payload, 'mcp__superone__bot_apply', { action: args.action, ...(current ? { id: current.id } : {}), name: proposed.name })
   if ('refusal' in confirmed) return confirmed.refusal
   if (!service.isEnabled()) return errorResult(BOTS_DISABLED_MESSAGE)
 
-  const edited = applyDraft(proposed, confirmed.accepted.draftJson)
+  const edited = applyDraft(proposed, confirmed.accepted.draftJson, soul, args.action === 'create')
   if ('error' in edited) return errorResult(`The user's edits could not be saved: ${edited.error} Nothing was saved.`)
-  const spec = edited.spec
-  const editedByUser = diffBotSpecs(proposed, spec).map((change) => change.field)
-  const stillInvalid = onNode ? [] : catalogErrors(spec, catalog)
+  const { spec, soul: finalSoul } = edited
+  if (current?.isMain && spec.computer.kind !== 'host') return errorResult('The main bot runs on this machine. Nothing was saved.')
+  const collision = service.list().find((bot) => bot.id !== current?.id && bot.name.toLowerCase() === spec.name.toLowerCase())
+  if (collision) return errorResult(`A bot named "${collision.name}" already exists (${collision.id}). Nothing was saved.`)
+  const finalResolved = await resolveCatalogAndEditor(spec, draftOf(spec))
+  if (!finalResolved.ok) return errorResult(`${finalResolved.error} Nothing was saved.`)
+  const stillInvalid = finalResolved.validateCatalog ? catalogErrors(spec, finalResolved.catalog) : []
   if (stillInvalid.length) return errorResult(`${stillInvalid.join(' ')} Nothing was saved.`)
+  const editedByUser: string[] = diffBotSpecs(proposed, spec).map((change) => change.field)
+  if (args.action === 'create' && (finalSoul ?? undefined) !== (soul ?? undefined)) editedByUser.push('soul')
   try {
     if (!current) {
-      const row = service.create({ spec, soul })
+      const row = service.create({ spec, soul: finalSoul })
       const created = service.get(row.id)!
       return toolResult({
         status: 'ok',

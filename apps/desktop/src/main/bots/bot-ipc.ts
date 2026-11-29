@@ -157,6 +157,16 @@ export function registerBotIpc(ipc: Pick<IpcMain, 'handle'>): void {
     if (typeof path !== 'string') throw new Error('path must be a string')
     return copyBotNoteToMachine(bots.homePath(botId), bots.superoneHome(), path)
   })
+  ipc.handle(BOT_CHANNELS.gitOrigin, async (_event, folderPath: string) => {
+    if (typeof folderPath !== 'string' || !folderPath.trim()) return null
+    try {
+      const { gitRun } = await import('../git-run')
+      const out = (await gitRun(folderPath.trim(), ['config', '--get', 'remote.origin.url'])).trim()
+      return out || null
+    } catch {
+      return null
+    }
+  })
 }
 
 function roomFloor() {

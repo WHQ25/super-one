@@ -1746,6 +1746,7 @@ const appAPI = {
       return () => { ipcRenderer.removeListener(BOT_CHANNELS.reactionsChanged, handler) }
     },
     forwardToBot: (botId, content) => ipcRenderer.invoke(BOT_CHANNELS.forwardToBot, botId, content),
+    gitOrigin: (path) => ipcRenderer.invoke(BOT_CHANNELS.gitOrigin, path),
     onRoomsChanged: (listener) => {
       const handler = (_event: unknown, roomId: string) => listener(roomId)
       ipcRenderer.on(BOT_CHANNELS.roomsChanged, handler)

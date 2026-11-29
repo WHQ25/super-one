@@ -11,15 +11,15 @@ import { Skeleton } from '@superone/ui/components/ui/skeleton'
 import { Switch } from '@superone/ui/components/ui/switch'
 import { cn } from '@superone/ui/lib/utils'
 import {
-  BOT_AVATAR_COLORS,
-  BOT_AVATAR_PRESETS,
   botPermissionMode,
-  type BotAvatarPreset,
+  type BotAvatar as BotAvatarValue,
   type BotSummary,
 } from '@superone/shared/bot'
+import { isEnvironment } from '@superone/shared/environment/client-view'
 import type { BotManagementAPI } from '@superone/shared/bot-management'
 import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
 import { BotMascotAvatar, resolveBotAvatar } from '@superone/chat-view/presenters/BotMascotAvatar'
+import { BotAvatarPicker } from './BotAvatarPicker'
 import { BotFilesPanel } from './BotFilesPanel'
 import { BotHarnessIcon, BotHarnessSelect } from './BotHarnessSelect'
 import { BotSandboxPanel } from './BotSandboxPanel'
@@ -106,7 +106,8 @@ export function BotProfilePanel({ botId, api = window.app.bots, onClose, onTitle
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [deleting, setDeleting] = useState(false)
-  const [editing, setEditing] = useState<{ name: string; description: string; preset: BotAvatarPreset; color: string } | null>(null)
+  const [editing, setEditing] = useState<{ name: string; description: string; avatar: BotAvatarValue } | null>(null)
+  const [remoteLabels, setRemoteLabels] = useState<Record<string, string>>({})
   const revision = useRef(0)
 
   const load = useCallback(async (quiet = false) => {
@@ -129,6 +130,23 @@ export function BotProfilePanel({ botId, api = window.app.bots, onClose, onTitle
     const stop = api.onChanged(() => { void load(true) })
     return () => { ++revision.current; stop() }
   }, [api, load])
+
+  const remoteEnvId = bots.find((row) => row.id === botId)?.spec.computer.kind === 'remote'
+    ? (bots.find((row) => row.id === botId)?.spec.computer as { kind: 'remote'; environmentId: string }).environmentId
+    : undefined
+
+  useEffect(() => {
+    if (!remoteEnvId) return
+    let alive = true
+    window.environment?.listItems?.()
+      .then((items) => {
+        if (!alive || !Array.isArray(items)) return
+        const match = items.find((item) => isEnvironment(item, remoteEnvId))
+        if (match?.label) setRemoteLabels((prev) => ({ ...prev, [remoteEnvId]: match.label }))
+      })
+      .catch(() => {})
+    return () => { alive = false }
+  }, [remoteEnvId])
 
   const bot = bots.find((row) => row.id === botId) ?? null
   const main = bots.find((row) => row.isMain) ?? null
@@ -156,7 +174,7 @@ export function BotProfilePanel({ botId, api = window.app.bots, onClose, onTitle
         ...bot.spec,
         name: editing.name,
         description: editing.description,
-        avatar: { preset: editing.preset, color: editing.color },
+        avatar: editing.avatar,
       },
     })
     setEditing(null)
@@ -235,7 +253,15 @@ export function BotProfilePanel({ botId, api = window.app.bots, onClose, onTitle
                   disabled={busy}
                   onClick={() => {
                     const resolved = resolveBotAvatar(bot)
-                    setEditing({ name: bot.name, description: bot.description, preset: resolved.preset, color: resolved.color })
+                    setEditing({
+                      name: bot.name,
+                      description: bot.description,
+                      avatar: {
+                        preset: resolved.preset,
+                        color: resolved.color,
+                        ...(bot.avatar?.emoji ? { emoji: bot.avatar.emoji } : {}),
+                      },
+                    })
                   }}
                 >
                   <Pencil className="size-3.5" />
@@ -278,6 +304,7 @@ export function BotProfilePanel({ botId, api = window.app.bots, onClose, onTitle
                     <BotHarnessSelect
                       harnessId={bot.harnessId}
                       acpAgentId={bot.acpAgentId}
+                      computer={bot.spec.computer}
                       disabled={busy}
                       onSelect={(next) => void switchHarness(next)}
                     />
@@ -285,7 +312,14 @@ export function BotProfilePanel({ botId, api = window.app.bots, onClose, onTitle
                 </div>
                 <DefinitionRow label={t(`${P}.fields.model`)} value={bot.spec.runtime.model ?? t(`${P}.userDefault`)} />
                 <DefinitionRow label={t(`${P}.fields.permissionMode`)} value={botPermissionMode(bot.spec.runtime) ?? t(`${P}.harnessDefault`)} />
-                <DefinitionRow label={t(`${P}.fields.computer`)} value={t(`chat.permission.bot.computer.${bot.spec.computer.kind}`)} />
+                <DefinitionRow
+                  label={t(`${P}.fields.computer`)}
+                  value={
+                    bot.spec.computer.kind === 'remote'
+                      ? `${t('chat.permission.bot.computer.remote')} · ${remoteLabels[bot.spec.computer.environmentId] ?? bot.spec.computer.environmentId}`
+                      : t(`chat.permission.bot.computer.${bot.spec.computer.kind}`)
+                  }
+                />
                 <DefinitionRow
                   label={t(`${P}.fields.projects`)}
                   value={bot.spec.projects?.map((project) => project.path).join('\n') || (bot.isMain ? t(`${P}.allProjects`) : t('chat.permission.bot.noProjects'))}
@@ -348,50 +382,11 @@ export function BotProfilePanel({ botId, api = window.app.bots, onClose, onTitle
               </label>
               <div className="space-y-2 text-sm">
                 <span>{t(`${P}.fields.avatar`)}</span>
-                <div className="grid grid-cols-6 gap-2">
-                  {BOT_AVATAR_PRESETS.map((preset) => {
-                    const selected = editing.preset === preset
-                    return (
-                      <button
-                        key={preset}
-                        type="button"
-                        aria-label={t(`${P}.avatarPresets.${preset}`)}
-                        aria-pressed={selected}
-                        onClick={() => setEditing({ ...editing, preset })}
-                        className={cn(
-                          'flex flex-col items-center gap-1 rounded-lg border p-1.5 transition-colors',
-                          selected ? 'border-primary bg-primary/10' : 'border-border/60 hover:bg-muted/50',
-                        )}
-                      >
-                        <BotMascotAvatar
-                          bot={{ name: editing.name || 'Bot', avatar: { preset, color: editing.color } }}
-                          size="md"
-                          interactive={false}
-                        />
-                        <span className="text-[10px] text-muted-foreground">{t(`${P}.avatarPresets.${preset}`)}</span>
-                      </button>
-                    )
-                  })}
-                </div>
-                <div className="flex flex-wrap items-center gap-2 pt-1">
-                  {BOT_AVATAR_COLORS.map((color) => {
-                    const selected = editing.color.toLowerCase() === color.toLowerCase()
-                    return (
-                      <button
-                        key={color}
-                        type="button"
-                        aria-label={color}
-                        aria-pressed={selected}
-                        onClick={() => setEditing({ ...editing, color })}
-                        className={cn(
-                          'size-6 rounded-full transition-transform hover:scale-110',
-                          selected && 'ring-2 ring-foreground ring-offset-2 ring-offset-background',
-                        )}
-                        style={{ backgroundColor: color }}
-                      />
-                    )
-                  })}
-                </div>
+                <BotAvatarPicker
+                  name={editing.name}
+                  value={editing.avatar}
+                  onChange={(avatar) => setEditing({ ...editing, avatar })}
+                />
               </div>
               <label className="block space-y-1 text-sm">
                 <span>{t(`${P}.fields.description`)}</span>

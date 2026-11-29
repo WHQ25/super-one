@@ -17,8 +17,14 @@ vi.mock('../session/launch-catalog', () => ({
   launchConfirmEditor: (_harnessId: string, draft: unknown) => ({ draft, catalog: { models: [] } }),
 }))
 
+const { listEnvironmentsMock, remoteAgentProfilesMock } = vi.hoisted(() => ({
+  listEnvironmentsMock: vi.fn(async () => [{ environmentId: 'env-node', connectionId: 'c1', label: 'Build box', connected: false, harnessIds: [] as string[] }]),
+  remoteAgentProfilesMock: vi.fn(async () => ({ supported: false as const })),
+}))
+
 vi.mock('../session/collaboration-remote', () => ({
-  remotePort: async () => ({ listEnvironments: async () => [{ environmentId: 'env-node', connectionId: 'c1', label: 'Build box', connected: false, harnessIds: [] }] }),
+  remotePort: async () => ({ listEnvironments: listEnvironmentsMock }),
+  remoteAgentProfiles: remoteAgentProfilesMock,
 }))
 
 import { ensureBotsSchema } from '../db-bots'
@@ -168,5 +174,81 @@ describe('bot tools', () => {
     await answer('accept')
     expect(parse(await pending)).toMatchObject({ status: 'ok', deleted: [{ id: row.id }] })
     expect(bots.get(row.id)).toBeNull()
+  })
+
+  it('validates connected remote node harness and model catalog on apply and list', async () => {
+    listEnvironmentsMock.mockResolvedValueOnce([
+      { environmentId: 'env-live', connectionId: 'c2', label: 'GPU Node', connected: true, harnessIds: ['codex'] },
+    ]).mockResolvedValue([
+      { environmentId: 'env-live', connectionId: 'c2', label: 'GPU Node', connected: true, harnessIds: ['codex'] },
+    ])
+    remoteAgentProfilesMock.mockResolvedValue({
+      supported: true,
+      profiles: [{
+        id: 'codex',
+        name: 'Codex',
+        harnessId: 'codex',
+        defaultConfig: { model: 'gpt-5', effort: 'medium' },
+        models: [{ id: 'gpt-5', name: 'GPT-5', supportedReasoningEfforts: [{ value: 'low' }, { value: 'medium' }, { value: 'high' }] }],
+        efforts: ['low', 'medium', 'high'],
+        apiProviders: [],
+      }],
+    } as never)
+
+    const badHarness = parse(await botApplyHandler({
+      action: 'create', name: 'R1', description: 'r', harnessId: 'claude', environment: 'env-live',
+    }, deps()))
+    expect(badHarness).toMatchObject({ status: 'error', message: expect.stringContaining('not available on GPU Node') })
+
+    const badModel = parse(await botApplyHandler({
+      action: 'create', name: 'R1', description: 'r', harnessId: 'codex', model: 'unknown-model', environment: 'env-live',
+    }, deps()))
+    expect(badModel).toMatchObject({ status: 'error', message: expect.stringContaining('not in the codex catalog') })
+
+    const pending = botApplyHandler({
+      action: 'create', name: 'R1', description: 'r', harnessId: 'codex', model: 'gpt-5', environment: 'env-live',
+    }, deps())
+    const request = await answer('accept')
+    expect(request.botConfirm?.editor?.agent?.id).toBe('codex')
+    expect(request.botConfirm?.editor?.catalog.models.map((m) => m.id)).toEqual(['gpt-5'])
+    expect(request.botConfirm?.environmentLabel).toBe('GPU Node')
+    const created = parse(await pending)
+    expect(created).toMatchObject({ status: 'ok', action: 'create' })
+
+    const listed = parse(await botListHandler({ id: created.bot.id }, deps()))
+    expect(listed.available.models.map((m: { id: string }) => m.id)).toEqual(['gpt-5'])
+
+    listEnvironmentsMock.mockResolvedValue([
+      { environmentId: 'env-node', connectionId: 'c1', label: 'Build box', connected: false, harnessIds: [] },
+    ])
+    remoteAgentProfilesMock.mockResolvedValue({ supported: false })
+  })
+
+  it('applies extended user draft edits and validates final spec before saving', async () => {
+    const pending = botApplyHandler({
+      action: 'create', name: 'DraftBot', description: 'Initial', harnessId: 'claude', model: 'opus', soul: 'Old soul',
+    }, deps())
+    await answer('accept', {
+      [BOT_DRAFT_FIELD]: JSON.stringify({
+        name: 'DraftBot Renamed',
+        description: 'Updated',
+        avatar: { preset: 'catbot', color: '#ec4899' },
+        harnessId: 'claude',
+        model: 'sonnet',
+        computer: { kind: 'remote', environmentId: 'env-node' },
+        projects: [{ remote: 'git@github.com:a/b.git', path: '/src/b' }],
+        soul: 'New soul',
+      }),
+    })
+    const result = parse(await pending)
+    expect(result).toMatchObject({
+      status: 'ok',
+      action: 'create',
+      editedByUser: expect.arrayContaining(['name', 'description', 'avatar', 'model', 'computer', 'projects', 'soul']),
+    })
+    const saved = bots.get(result.bot.id)!
+    expect(saved.spec.computer).toEqual({ kind: 'remote', environmentId: 'env-node' })
+    expect(saved.spec.avatar).toEqual({ preset: 'catbot', color: '#ec4899' })
+    expect(readFileSync(join(saved.homePath, 'SOUL.md'), 'utf8')).toBe('New soul\n')
   })
 })

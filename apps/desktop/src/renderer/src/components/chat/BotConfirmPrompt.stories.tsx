@@ -95,3 +95,25 @@ export const Narrow: Story = {
   args: Widening.args,
   render: (args) => <div className="w-80"><Harness {...args} /></div>,
 }
+
+export const RemoteEnvironment: Story = {
+  args: {
+    payload: {
+      operation: 'create',
+      bots: [{
+        spec: {
+          ...spec,
+          computer: { kind: 'remote', environmentId: 'env-build' },
+          runtime: { harnessId: 'codex', model: 'gpt-5' },
+        },
+        soul: SOUL,
+      }],
+      environmentLabel: 'Build Box',
+      environments: [
+        { environmentId: 'env-build', label: 'Build Box', connected: true, harnessIds: ['codex', 'claude'] },
+        { environmentId: 'env-gpu', label: 'GPU Node', connected: false, harnessIds: ['claude'] },
+      ],
+      widenings: ['computer', 'projects'],
+    },
+  },
+}

@@ -29,18 +29,7 @@ const REPORT_OUTPUT_COMMANDS = new Set(['code-review', 'security-review'])
  */
 const TURN_PRESERVING_COMMANDS = new Set(['goal'])
 
-/**
- * The command a sent message runs, or `''` for an ordinary message.
- *
- * `slash_command_lifecycle` carries no command name, and `slash_command_output`
- * only does when the harness wire names it, so the input the user actually sent
- * is the fallback. Every surface that sends has to record it or the output
- * arrives unattributable, which is how mobile ended up showing
- * `Command / executed.`
- */
-export function pendingSlashCommandFrom(content: string): string {
-  return content.match(/^\/(\S+)/)?.[1] ?? ''
-}
+export { pendingSlashCommandFrom } from '@superone/shared/slash-commands'
 
 export type TurnMetaPayload =
   | { kind: 'summary'; text: string; promptId?: string }

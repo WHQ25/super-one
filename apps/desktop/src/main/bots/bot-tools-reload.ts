@@ -15,7 +15,7 @@ import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilit
 import log from '../logger'
 import { runHostReaction } from '../session/control-context'
 import type { SessionManager } from '../session/types'
-import { buildBotNoticeMessage } from './bot-notice'
+import { buildBotNoticeMessage } from '@superone/shared/bot'
 import type { BotService } from './bot-service'
 import { botToolInventory, botToolsFingerprints, type BotToolInventory } from './bot-tools-scope'
 

@@ -7,7 +7,7 @@
 
 import { NOTIFY_USER_MESSAGE_MAX } from '@superone/shared/environment/host-action-bot-descriptors'
 import { BOTS_DISABLED_MESSAGE, getBotService } from '../bots/bot-service'
-import { buildBotNoticeMessage } from '../bots/bot-notice'
+import { buildBotNoticeMessage } from '@superone/shared/bot'
 import { remoteProjectKey } from '@superone/shared/remote-resource-key'
 import { botForNodeSession, getBotRow, incrementBotNodeUnread, incrementBotUnread, newestBotNodeSession } from '../db-bots'
 import { botNodeId } from '../bots/bot-node'
@@ -64,15 +64,30 @@ export async function notifyUserHandler(args: { message: string }, deps: BuiltIn
  * notification links to the bot's Home Thread on the node and counts as
  * unread on its row; the node's transcript is the node's.
  */
-export function notifyUserFromNode(input: { environmentId: string | null; connectionId: string; sessionId: string; args: { message?: unknown } }) {
+/**
+ * `notify_user` from a bot's session on its node. The session is one this
+ * desktop started there for the bot, or one the node's scheduler started for
+ * the bot's routine (`nodeOwner`, read from the node's session record); either
+ * way the bot must be bound to that node.
+ */
+export async function notifyUserFromNode(input: {
+  environmentId: string | null
+  connectionId: string
+  sessionId: string
+  args: { message?: unknown }
+  loadNodeOwner?: () => Promise<{ botId: string; role: string } | null>
+}) {
   const bots = getBotService()
   if (!bots?.isEnabled()) return result({ status: 'error', message: BOTS_DISABLED_MESSAGE }, true)
-  const ref = input.environmentId ? botForNodeSession(input.environmentId, input.sessionId) : null
-  const bot = ref ? getBotRow(ref.botId) : null
-  if (!ref || ref.role === 'work' || !bot?.spec || botNodeId(bot) !== ref.environmentId) return result({ status: 'error', message: NOT_OWN_SESSION }, true)
+  const environmentId = input.environmentId
+  const ref = environmentId ? botForNodeSession(environmentId, input.sessionId) : null
+  const owner = ref ? { botId: ref.botId, role: ref.role as string } : await input.loadNodeOwner?.() ?? null
+  const bot = owner ? getBotRow(owner.botId) : null
+  if (!environmentId || !owner || owner.role === 'work' || !bot?.spec || botNodeId(bot) !== environmentId) return result({ status: 'error', message: NOT_OWN_SESSION }, true)
   const read = readMessage(input.args)
   if ('error' in read) return read.error
-  const home = newestBotNodeSession(bot.id, 'home', ref.environmentId, bot.spec.runtime.harnessId) ?? ref
+  const home = newestBotNodeSession(bot.id, 'home', environmentId, bot.spec.runtime.harnessId) ?? ref
+  if (!home) return result({ status: 'error', message: 'Open the bot once on the desktop to start its Home Thread there.' }, true)
   const outcome = notifier?.({
     botId: bot.id, botName: bot.name, sessionId: home.sessionId, projectPath: remoteProjectKey(input.connectionId, home.homePath), message: read.message,
   }) ?? 'disabled'

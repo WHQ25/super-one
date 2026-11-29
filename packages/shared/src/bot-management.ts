@@ -125,7 +125,8 @@ export interface BotManagementAPI {
   checkouts(botId: string): Promise<string[]>
   /** The bot's own MCP servers, skills and mini-apps, and how far its harness carries them. */
   tools(botId: string): Promise<BotToolsView>
-  setRoutineEnabled(automationId: string, enabled: boolean): Promise<void>
+  /** `botId` routes a node-bound bot's routine to its node. */
+  setRoutineEnabled(automationId: string, enabled: boolean, botId?: string): Promise<void>
   onChanged(listener: () => void): () => void
   rooms(): Promise<RoomSummary[]>
   createRoom(input: { name: string; botIds: string[] }): Promise<RoomSummary>

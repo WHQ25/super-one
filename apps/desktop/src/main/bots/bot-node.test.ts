@@ -11,10 +11,10 @@ vi.mock('../logger', () => ({ default: { debug: vi.fn(), info: vi.fn(), warn: vi
 vi.mock('../usage-stats-service', () => ({ activityHarnessKind: vi.fn(), recordSessionStarted: vi.fn(), recordMessageCounts: vi.fn() }))
 
 import type { BotSpec } from '@superone/shared/bot'
-import { ensureBotsSchema, incrementBotNodeUnread } from '../db-bots'
+import { ensureBotsSchema, getBotRow, incrementBotNodeUnread } from '../db-bots'
 import { setBotNotifier, notifyUserFromNode } from '../mcp/bot-notify-tools'
 import { configureBotService, _resetBotServiceForTests, type BotService } from './bot-service'
-import { ensureBotNodeSession, setBotNodePort, type BotNodePort } from './bot-node'
+import { createNodeBotRoutine, ensureBotNodeSession, listNodeBotRoutines, observeNodeBotActivity, setBotNodePort, setNodeBotRoutineEnabled, type BotNodePort } from './bot-node'
 
 let db: Database.Database
 let home: string
@@ -46,8 +46,17 @@ function fakePort(): typeof port {
       return { sessionId: `node-session-${++next}` }
     },
     projectKey: (connectionId, path) => `remote:${connectionId}:${path}`,
+    callAutomation: (async (_connectionId: string, method: string, input: Record<string, unknown>) => {
+      automationCalls.push({ method, input })
+      if (method === 'automation.list') return { automations: nodeRoutines }
+      const automation = { id: 'routine-1', projectId: 'proj-home', name: String(input.name ?? 'Watch CI'), enabled: input.enabled !== false, botId: 'b', runTarget: 'isolated' }
+      return { automation }
+    }) as BotNodePort['callAutomation'],
   }
 }
+
+let automationCalls: Array<{ method: string; input: Record<string, unknown> }> = []
+let nodeRoutines: Array<Record<string, unknown>> = []
 
 beforeEach(() => {
   db = memorySqlite(CORE_TABLES_DDL)
@@ -124,7 +133,7 @@ describe('a bot on a paired node', () => {
     const thread = await bots.openHome(row.id)
     const sent: unknown[] = []
     setBotNotifier((input) => { sent.push(input); return 'delivered' })
-    const reply = notifyUserFromNode({ environmentId: 'env-node', connectionId: 'conn-1', sessionId: thread.sessionId, args: { message: 'Approve the release?' } })
+    const reply = await notifyUserFromNode({ environmentId: 'env-node', connectionId: 'conn-1', sessionId: thread.sessionId, args: { message: 'Approve the release?' } })
     expect(reply.isError).toBeUndefined()
     expect(sent).toEqual([{ botId: row.id, botName: 'Builder', sessionId: thread.sessionId, projectPath: thread.projectPath, message: 'Approve the release?' }])
     expect(bots.get(row.id)?.unread).toBe(1)
@@ -132,11 +141,61 @@ describe('a bot on a paired node', () => {
     await bots.openHome(row.id)
     expect(bots.get(row.id)?.unread).toBe(0)
 
-    expect(notifyUserFromNode({ environmentId: 'env-other', connectionId: 'conn-2', sessionId: thread.sessionId, args: { message: 'x' } }).isError).toBe(true)
-    expect(notifyUserFromNode({ environmentId: 'env-node', connectionId: 'conn-1', sessionId: 'someone-else', args: { message: 'x' } }).isError).toBe(true)
+    expect((await notifyUserFromNode({ environmentId: 'env-other', connectionId: 'conn-2', sessionId: thread.sessionId, args: { message: 'x' } })).isError).toBe(true)
+    expect((await notifyUserFromNode({ environmentId: 'env-node', connectionId: 'conn-1', sessionId: 'someone-else', args: { message: 'x' } })).isError).toBe(true)
     db.prepare("UPDATE bot_node_sessions SET role = 'work'").run()
-    expect(notifyUserFromNode({ environmentId: 'env-node', connectionId: 'conn-1', sessionId: thread.sessionId, args: { message: 'x' } }).isError).toBe(true)
+    expect((await notifyUserFromNode({ environmentId: 'env-node', connectionId: 'conn-1', sessionId: thread.sessionId, args: { message: 'x' } })).isError).toBe(true)
     expect(sent).toHaveLength(1)
     expect(incrementBotNodeUnread('env-node', 'nobody')).toBe(false)
+  })
+
+  it('takes notify_user from a routine run the node started for the bot, by the node\'s record', async () => {
+    const row = bots.create({ spec })
+    await bots.openHome(row.id)
+    const sent: unknown[] = []
+    setBotNotifier((input) => { sent.push(input); return 'delivered' })
+    const run = (owner: { botId: string; role: string } | null) => notifyUserFromNode({
+      environmentId: 'env-node', connectionId: 'conn-1', sessionId: 'node-run', args: { message: 'CI is red.' }, loadNodeOwner: async () => owner,
+    })
+    expect((await run({ botId: row.id, role: 'run' })).isError).toBeUndefined()
+    expect((await run({ botId: row.id, role: 'work' })).isError).toBe(true)
+    expect((await run({ botId: 'stranger', role: 'run' })).isError).toBe(true)
+    expect((await run(null)).isError).toBe(true)
+    expect(sent).toHaveLength(1)
+  })
+
+  it('creates its routines on the node with its run prompt, and lists and switches only its own', async () => {
+    automationCalls = []
+    const row = bots.create({ spec, soul: 'Ship carefully.' })
+    const bot = getBotRow(row.id)!
+    const schedule = { type: 'recurring' as const, cron: '0 9 * * *' }
+    await createNodeBotRoutine(bot, { name: 'Watch CI', prompt: 'Check CI', agentConfig: { type: 'claude' }, schedule, botId: row.id, runTarget: 'home' }, { superoneHome: home, enabled: false })
+    const create = automationCalls.find((call) => call.method === 'automation.create')!
+    expect(create.input).toMatchObject({ projectId: 'proj-home', name: 'Watch CI', bot: { botId: row.id, runTarget: 'home' } })
+    expect(create.input).not.toHaveProperty('botId')
+    expect(String((create.input.bot as { promptAppend: string }).promptAppend)).toContain('background run')
+    expect(automationCalls.find((call) => call.method === 'automation.update')?.input).toMatchObject({ automationId: 'routine-1', enabled: false })
+    nodeRoutines = [{ id: 'routine-1', botId: row.id }, { id: 'other', botId: 'someone-else' }]
+    expect((await listNodeBotRoutines(bot)).map((routine) => routine.id)).toEqual(['routine-1'])
+    await setNodeBotRoutineEnabled(bot, 'routine-1', true)
+    expect(automationCalls.at(-1)).toEqual({ method: 'automation.update', input: { automationId: 'routine-1', projectId: 'proj-home', enabled: true } })
+  })
+
+  it('counts a finished reply in its Home Thread unread until some client reads it', async () => {
+    const row = bots.create({ spec })
+    const thread = await bots.openHome(row.id)
+    const activity = (completedMessageId: string, seenCompletedMessageId?: string) => ({
+      sessionId: thread.sessionId, projectPath: thread.projectPath, status: 'idle', provider: 'claude' as const, completedMessageId,
+      ...(seenCompletedMessageId ? { seenCompletedMessageId } : {}),
+    })
+    expect(observeNodeBotActivity('env-node', activity('m1'), true)).toBe(true)
+    expect(observeNodeBotActivity('env-node', activity('m2', 'm1'), true)).toBe(true)
+    expect(bots.get(row.id)?.unread).toBe(2)
+    // Not a new completion, and not this bot's or this node's session.
+    expect(observeNodeBotActivity('env-node', activity('m2', 'm1'), false)).toBe(false)
+    expect(observeNodeBotActivity('env-other', activity('m3'), true)).toBe(false)
+    // Read on any client.
+    expect(observeNodeBotActivity('env-node', activity('m2', 'm2'), false)).toBe(true)
+    expect(bots.get(row.id)?.unread).toBe(0)
   })
 })

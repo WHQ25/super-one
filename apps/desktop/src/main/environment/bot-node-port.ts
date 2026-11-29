@@ -46,5 +46,8 @@ export function environmentHostBotNodePort(): BotNodePort {
       })
     },
     projectKey: (connectionId, path) => remoteProjectKey(connectionId, path),
+    async callAutomation(connectionId, method, input) {
+      return (await gateway(connectionId)).callAutomation(method, input)
+    },
   }
 }

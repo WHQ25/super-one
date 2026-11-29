@@ -1742,7 +1742,7 @@ const appAPI = {
       ipcRenderer.on(BOT_CHANNELS.roomsChanged, handler)
       return () => { ipcRenderer.removeListener(BOT_CHANNELS.roomsChanged, handler) }
     },
-    setRoutineEnabled: (automationId, enabled) => ipcRenderer.invoke(BOT_CHANNELS.setRoutineEnabled, automationId, enabled),
+    setRoutineEnabled: (automationId, enabled, botId) => ipcRenderer.invoke(BOT_CHANNELS.setRoutineEnabled, automationId, enabled, botId),
     onChanged: (listener) => {
       const handler = () => listener()
       ipcRenderer.on(BOT_CHANNELS.changed, handler)

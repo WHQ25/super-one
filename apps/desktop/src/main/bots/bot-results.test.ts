@@ -7,7 +7,8 @@ const { getDbMock } = vi.hoisted(() => ({ getDbMock: vi.fn() }))
 vi.mock('../database', () => ({ getDb: getDbMock }))
 
 import { ensureBotsSchema, homeThreadUnread, insertBotRow, markBotSession } from '../db-bots'
-import { postRunResult, runSummary, takeDigestContext } from './bot-results'
+import { botRunSummary as runSummary } from '@superone/shared/bot'
+import { postRunResult, takeDigestContext } from './bot-results'
 import type { BotService } from './bot-service'
 
 let db: Database.Database

@@ -405,7 +405,7 @@ describe('desktopHostActionExecutor', () => {
       'conn-1',
     )
     expect(out).toEqual({ outcome: 'succeeded', result: { content: [{ type: 'text', text: '{"status":"ok"}' }] } })
-    expect(botNotify.notifyUserFromNode).toHaveBeenCalledWith({ environmentId: 'env-1', connectionId: 'conn-1', sessionId: 'node-home', args: { message: 'Approve?' } })
+    expect(botNotify.notifyUserFromNode).toHaveBeenCalledWith({ environmentId: 'env-1', connectionId: 'conn-1', sessionId: 'node-home', args: { message: 'Approve?' }, loadNodeOwner: expect.any(Function) })
     expect(mcpSurface.executeSuperoneMcpTool).not.toHaveBeenCalledWith('node-home', 'notify_user', expect.anything())
   })
 

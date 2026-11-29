@@ -356,6 +356,8 @@ interface RoutineOwner {
   emoji?: string
   homePath: string
   runTarget: AutomationRunTarget
+  /** The bot runs on a paired node, and so do its routines. */
+  onNode: boolean
 }
 
 /**
@@ -373,7 +375,7 @@ function resolveRoutineOwner(args: AutomationApplyArgs, deps: BuiltInSuperoneToo
   if (botId !== caller.bot.id && !caller.bot.isMain) return { error: 'A bot manages only its own routines.' }
   const bot = bots!.get(botId)
   if (!bot) return { error: `Bot not found: ${botId}.` }
-  return { botId, name: bot.name, ...(bot.avatar?.emoji ? { emoji: bot.avatar.emoji } : {}), homePath: bot.homePath, runTarget }
+  return { botId, name: bot.name, ...(bot.avatar?.emoji ? { emoji: bot.avatar.emoji } : {}), homePath: bot.homePath, runTarget, onNode: bot.spec?.computer.kind === 'remote' }
 }
 
 function routineFloorError(schedule: AutomationSchedule): string | null {
@@ -976,6 +978,21 @@ export async function automationApplyHandler(args: AutomationApplyArgs, deps: Bu
       data.agentConfig = withAgentDefaults(outcome.agentConfig)
     }
     const finalEnabled = outcome.enabled !== undefined ? outcome.enabled : wantEnabled
+
+    if (owner?.onNode) {
+      // A node bot's routine lives on its node, which runs it while this desktop sleeps.
+      try {
+        const [{ getBotRow }, { botNodeId, createNodeBotRoutine }] = await Promise.all([import('../db-bots'), import('../bots/bot-node')])
+        const bot = getBotRow(owner.botId)
+        if (!bot) return toolResult({ status: 'error', message: `Bot not found: ${owner.botId}.` }, true)
+        const created = await createNodeBotRoutine(bot, { ...data, runTarget: owner.runTarget }, { superoneHome: getBotService()!.superoneHome(), enabled: finalEnabled })
+        return toolResult({ status: 'ok', action: 'create', automation: { ...detailPayload(created as unknown as Automation), environmentId: botNodeId(bot) } })
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err)
+        log.warn('[automation_apply] node routine create failed: %s', message)
+        return toolResult({ status: 'error', message }, true)
+      }
+    }
 
     try {
       const created = createAutomation(routineProjectPath, data)

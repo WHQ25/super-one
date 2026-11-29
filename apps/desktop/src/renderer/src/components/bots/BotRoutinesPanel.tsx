@@ -45,7 +45,7 @@ export function BotRoutinesPanel({ botId, api }: { botId: string; api: BotManage
               aria-label={routine.name}
               checked={routine.enabled}
               onCheckedChange={(enabled) => {
-                void api.setRoutineEnabled(routine.id, enabled).then(load).catch((err) => toast.error(err instanceof Error ? err.message : String(err)))
+                void api.setRoutineEnabled(routine.id, enabled, botId).then(load).catch((err) => toast.error(err instanceof Error ? err.message : String(err)))
               }}
             />
           </li>

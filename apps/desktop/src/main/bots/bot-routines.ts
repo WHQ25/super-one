@@ -17,8 +17,8 @@ import log from '../logger'
 import { notifyBotList } from '../session-list-watch'
 import { runHostReaction } from '../session/control-context'
 import type { SessionManager } from '../session/types'
-import { postRunResult, runSummary } from './bot-results'
-import { buildBotNoticeMessage } from './bot-notice'
+import { postRunResult } from './bot-results'
+import { botRoutineTurnText, botRunSummary, buildBotNoticeMessage } from '@superone/shared/bot'
 import { turnEnded, type BotReviewer } from './bot-review'
 import { botNodeId } from './bot-node'
 import type { BotService } from './bot-service'
@@ -67,7 +67,7 @@ export class BotRoutineRunner {
   mayStart(automation: Automation): boolean {
     if (!automation.botId || !this.deps.bots.isEnabled()) return false
     const bot = getBotRow(automation.botId)
-    // A bot on a paired machine has no sessions here to run them in yet.
+    // A bot on a paired machine has its routines on that machine (automations/service.ts there).
     return !!bot?.spec && !bot.pausedAt && !botNodeId(bot)
   }
 
@@ -75,7 +75,7 @@ export class BotRoutineRunner {
     const bot = automation.botId ? getBotRow(automation.botId) : null
     if (!bot?.spec || !bot.homePath) return { status: 'skipped', reason: 'bot not found' }
     if (bot.pausedAt || !this.deps.bots.isEnabled()) return { status: 'skipped', reason: 'paused' }
-    if (botNodeId(bot)) return { status: 'skipped', reason: 'routines of a bot on a paired machine do not run yet' }
+    if (botNodeId(bot)) return { status: 'skipped', reason: 'a bot on a paired machine runs its routines there' }
     return automation.runTarget === 'home' ? this.runInHome(bot, automation) : this.runIsolated(bot, automation)
   }
 
@@ -90,7 +90,7 @@ export class BotRoutineRunner {
     const ended = turnEnded(this.deps.sessions, sessionId, NO_DEADLINE_MS)
     try {
       await runHostReaction(() => session.admitTaskNotification(
-        `<superone-routine name="${automation.name.replace(/"/g, "'")}">\n${automation.prompt}\n</superone-routine>`,
+        botRoutineTurnText(automation.name, automation.prompt),
         { clientMessageId: `routine-${automation.id}-${Date.now()}` },
       ))
     } catch (err) {
@@ -135,7 +135,7 @@ export class BotRoutineRunner {
     const status = outcome === 'idle' ? 'completed' : 'error'
     const messages = session.snapshot.messages
     try {
-      postRunResult(this.deps, { bot, automationId: automation.id, name: automation.name, status, runSessionId: sessionId, summary: runSummary(messages) })
+      postRunResult(this.deps, { bot, automationId: automation.id, name: automation.name, status, runSessionId: sessionId, summary: botRunSummary(messages) })
     } catch (err) {
       log.warn('[bots] result card for %s failed: %s', automation.id, String(err))
     }

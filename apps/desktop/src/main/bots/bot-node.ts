@@ -1,7 +1,7 @@
 /**
  * Bots bound to a paired node (docs/features/bots.md §On a paired node). The
- * desktop keeps the definition, the soul and the user file, schedules nothing
- * there yet and reaches the user; the node runs the bot's sessions with its own
+ * desktop keeps the definition, the soul and the user file and reaches the
+ * user; the node runs the bot's sessions and routines with its own
  * credentials. Its home on the node is `~/.superone/bots/<botId>`: the bot's
  * notes live there, and the desktop writes copies of SOUL.md and USER.md into
  * it each time it starts a session there.
@@ -13,13 +13,16 @@
 
 import { readFileSync } from 'node:fs'
 import { join, posix } from 'node:path'
+import type { AutomationRunTarget, CreateAutomationRequest } from '@superone/shared/agent-types'
 import { botPermissionMode, botSystemPrompt, type BotRole } from '@superone/shared/bot'
+import type { AutomationCallMethod, AutomationCallMethods, NodeAutomation } from '@superone/shared/environment/automation-rpc'
 import { baseSessionProviderId } from '@superone/shared/session-provider-definitions'
 import { BOT_SHARED_DIRNAME, BOT_SOUL, BOT_USER, botUserFile } from '@superone/runtime/fs/bot-home'
 import { buildBotMemoryIndex } from '@superone/runtime/fs/bot-memory'
 import type { BotRow } from '../db-bots'
-import { getBotSandboxRow, insertBotNodeSession, newestBotNodeSession, type BotNodeSessionRow } from '../db-bots'
+import { botForNodeSession, getBotSandboxRow, incrementBotNodeUnread, insertBotNodeSession, newestBotNodeSession, resetBotNodeUnread, type BotNodeSessionRow } from '../db-bots'
 import { getSandboxManager } from '../environment/managed-sandbox/sandbox-manager'
+import type { SessionActivity } from '@superone/shared/session-activity'
 
 /** The bot's home on its node, as the node expands it. */
 export function nodeBotHomePath(botId: string): string {
@@ -51,6 +54,8 @@ export interface BotNodePort {
   }): Promise<{ sessionId: string }>
   /** The project key the renderer opens a session of this node's project by. */
   projectKey(connectionId: string, path: string): string
+  /** `automation.*` RPC on the node. */
+  callAutomation<M extends AutomationCallMethod>(connectionId: string, method: M, input: AutomationCallMethods[M]['input']): Promise<AutomationCallMethods[M]['result']>
 }
 
 let port: BotNodePort | null = null
@@ -136,6 +141,51 @@ export interface BotNodeThread {
   projectPath: string
 }
 
+interface NodeLaunch {
+  p: BotNodePort
+  env: BotNodeEnvironment
+  environmentId: string
+  home: { projectId: string; path: string }
+  systemPromptAppend: string
+}
+
+/**
+ * The bot's home registered on its node and its prompt for `role`. A paired
+ * machine gets copies of the soul and user file; a sandbox mounts the bot's
+ * home and the shared folder, so its files are the real ones and the host's
+ * memory index holds.
+ */
+async function prepareNodeLaunch(bot: BotRow, role: BotRole, superoneHome: string, known?: { p: BotNodePort; env: BotNodeEnvironment; environmentId: string }): Promise<NodeLaunch> {
+  if (!botNodeId(bot) || !bot.spec || !bot.homePath) throw failed(`${bot.name} runs on this machine.`)
+  const sandboxed = bot.spec.computer.kind === 'sandbox'
+  const environmentId = known?.environmentId ?? (await botEnvironmentId(bot))!
+  const p = known?.p ?? await nodePort()
+  const node = known?.env ?? await p.environment(environmentId)
+  const home = await p.openHome(node.connectionId, nodeBotHomePath(bot.id))
+  const soul = readText(join(bot.homePath, BOT_SOUL))
+  const user = readText(botUserFile(superoneHome))
+  const userPath = sandboxed ? posix.join(posix.dirname(home.path), BOT_SHARED_DIRNAME, BOT_USER) : join(home.path, 'USER.md')
+  if (!sandboxed) {
+    for (const [relativePath, content] of [[BOT_SOUL, soul], ['USER.md', user]] as const) {
+      await p.writeFile(node.connectionId, { environmentId, projectId: home.projectId, relativePath, content })
+    }
+  }
+  const systemPromptAppend = botSystemPrompt({
+    spec: bot.spec,
+    isMain: false,
+    role,
+    homePath: home.path,
+    soulPath: join(home.path, BOT_SOUL),
+    userPath,
+    memoryPath: join(home.path, 'memory'),
+    soul,
+    user,
+    index: sandboxed ? buildBotMemoryIndex(bot.homePath) || null : null,
+    protocolExtras: sandboxed ? sandboxProtocol(home.path, userPath) : nodeProtocol(node.label, home.path),
+  })
+  return { p, env: node, environmentId, home, systemPromptAppend }
+}
+
 /**
  * The bot's newest session in `role` on its node, or a new one: the home
  * registered, the soul and user file copied there, and the session created
@@ -156,38 +206,14 @@ export async function ensureBotNodeSession(bot: BotRow, role: BotRole, opts: { s
       ? `${runtime.harnessId} is not signed in inside ${env.label}. Open a terminal on ${env.label}, sign in to ${runtime.harnessId} there and run superone harness enable ${runtime.harnessId}, then try again.`
       : `${runtime.harnessId} is not set up on ${env.label}. Enable it there (superone harness enable ${runtime.harnessId}), then try again.`)
   }
-  const home = await p.openHome(env.connectionId, nodeBotHomePath(bot.id))
-  const soul = readText(join(bot.homePath, BOT_SOUL))
-  const user = readText(botUserFile(opts.superoneHome))
-  // A sandbox mounts the bot's home and the shared folder, so its files are the real ones;
-  // a paired machine gets copies.
-  const userPath = sandboxed ? posix.join(posix.dirname(home.path), BOT_SHARED_DIRNAME, BOT_USER) : join(home.path, 'USER.md')
-  if (!sandboxed) {
-    for (const [relativePath, content] of [[BOT_SOUL, soul], ['USER.md', user]] as const) {
-      await p.writeFile(env.connectionId, { environmentId, projectId: home.projectId, relativePath, content })
-    }
-  }
-  const systemPromptAppend = botSystemPrompt({
-    spec: bot.spec,
-    isMain: false,
-    role,
-    homePath: home.path,
-    soulPath: join(home.path, BOT_SOUL),
-    userPath,
-    memoryPath: join(home.path, 'memory'),
-    soul,
-    user,
-    // The sandbox's notes are this machine's folder, so the host's index holds.
-    index: sandboxed ? buildBotMemoryIndex(bot.homePath) || null : null,
-    protocolExtras: sandboxed ? sandboxProtocol(home.path, userPath) : nodeProtocol(env.label, home.path),
-  })
+  const launch = await prepareNodeLaunch(bot, role, opts.superoneHome, { p, env, environmentId })
   const permissionMode = botPermissionMode(runtime)
   const { sessionId } = await p.createSession(env.connectionId, {
     environmentId,
-    projectId: home.projectId,
+    projectId: launch.home.projectId,
     providerId,
     title: opts.title ?? bot.name,
-    systemPromptAppend,
+    systemPromptAppend: launch.systemPromptAppend,
     bot: { botId: bot.id, role },
     options: {
       harnessId: runtime.harnessId,
@@ -197,10 +223,67 @@ export async function ensureBotNodeSession(bot: BotRow, role: BotRole, opts: { s
       ...(runtime.sandboxMode ? { sandboxMode: runtime.sandboxMode } : {}),
     },
   })
-  const row = insertBotNodeSession({ sessionId, environmentId, botId: bot.id, role, harnessId: runtime.harnessId, homePath: home.path })
+  const row = insertBotNodeSession({ sessionId, environmentId, botId: bot.id, role, harnessId: runtime.harnessId, homePath: launch.home.path })
   return threadOf(p, env, row)
+}
+
+// --- Routines: a node bot's routines live and run on its node ---
+
+/**
+ * Create the routine on the bot's node, where its scheduler runs it while
+ * this desktop sleeps (`packages/runtime/src/automations/service.ts`). The
+ * routine carries the bot's run prompt as of now; saving it again refreshes it.
+ */
+export async function createNodeBotRoutine(bot: BotRow, data: CreateAutomationRequest & { runTarget: AutomationRunTarget }, opts: { superoneHome: string; enabled: boolean }): Promise<NodeAutomation> {
+  const launch = await prepareNodeLaunch(bot, 'run', opts.superoneHome)
+  const { botId: _botId, runTarget, ...rest } = data
+  const created = await launch.p.callAutomation(launch.env.connectionId, 'automation.create', {
+    ...rest,
+    projectId: launch.home.projectId,
+    bot: { botId: bot.id, runTarget, promptAppend: launch.systemPromptAppend },
+  })
+  if (opts.enabled) return created.automation
+  const disabled = await launch.p.callAutomation(launch.env.connectionId, 'automation.update', { automationId: created.automation.id, enabled: false })
+  return disabled.automation
+}
+
+async function nodeHomeProject(bot: BotRow): Promise<{ p: BotNodePort; connectionId: string; projectId: string }> {
+  if (!botNodeId(bot)) throw failed(`${bot.name} runs on this machine.`)
+  const environmentId = (await botEnvironmentId(bot))!
+  const p = await nodePort()
+  const env = await p.environment(environmentId)
+  const home = await p.openHome(env.connectionId, nodeBotHomePath(bot.id))
+  return { p, connectionId: env.connectionId, projectId: home.projectId }
+}
+
+/** The bot's routines on its node. */
+export async function listNodeBotRoutines(bot: BotRow): Promise<NodeAutomation[]> {
+  const { p, connectionId, projectId } = await nodeHomeProject(bot)
+  const listed = await p.callAutomation(connectionId, 'automation.list', { projectId })
+  return listed.automations.filter((automation) => automation.botId === bot.id)
+}
+
+export async function setNodeBotRoutineEnabled(bot: BotRow, automationId: string, enabled: boolean): Promise<void> {
+  const { p, connectionId, projectId } = await nodeHomeProject(bot)
+  await p.callAutomation(connectionId, 'automation.update', { automationId, projectId, enabled })
 }
 
 function threadOf(p: BotNodePort, env: BotNodeEnvironment, row: BotNodeSessionRow): BotNodeThread {
   return { botId: row.botId, environmentId: row.environmentId, sessionId: row.sessionId, projectPath: p.projectKey(env.connectionId, row.homePath) }
+}
+
+// --- Unread: a reply in a node bot's Home Thread is unread until some client reads it ---
+
+/**
+ * A node's sidebar activity for one of its sessions (`session_activity`,
+ * watched for every connected node). A reply that finishes in a node bot's
+ * Home Thread adds one unread; the node recording it as seen, by this desktop
+ * or a phone, clears the count. True when the count changed.
+ */
+export function observeNodeBotActivity(environmentId: string | null, activity: SessionActivity, completed: boolean): boolean {
+  if (!environmentId) return false
+  const ref = botForNodeSession(environmentId, activity.sessionId)
+  if (!ref || ref.role !== 'home' || !activity.completedMessageId) return false
+  if (activity.seenCompletedMessageId === activity.completedMessageId) return resetBotNodeUnread(environmentId, activity.sessionId)
+  return completed ? incrementBotNodeUnread(environmentId, activity.sessionId) : false
 }

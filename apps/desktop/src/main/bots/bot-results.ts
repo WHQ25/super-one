@@ -5,23 +5,11 @@
  * data. The bot is not woken just to read a result.
  */
 
-import type { ChatMessage } from '@superone/shared/agent-types'
-import { botDigestBlock } from '@superone/shared/bot'
+import { botDigestBlock, buildBotNoticeMessage } from '@superone/shared/bot'
 import { incrementBotUnread, insertBotDigest, takeBotDigests, type BotRow } from '../db-bots'
 import { notifyBotList } from '../session-list-watch'
 import type { SessionManager } from '../session/types'
-import { buildBotNoticeMessage } from './bot-notice'
 import type { BotService } from './bot-service'
-
-export const RESULT_SUMMARY_MAX = 600
-
-/** The run's last reply, as one paragraph. */
-export function runSummary(messages: readonly ChatMessage[], max = RESULT_SUMMARY_MAX): string {
-  const last = [...messages].reverse().find((message) => message.role === 'assistant' && message.providerId !== 'system')
-  const text = (last?.content ?? []).flatMap((block) => (block.type === 'text' ? [block.text] : [])).join(' ').replace(/\s+/g, ' ').trim()
-  if (!text) return 'The run ended without a reply.'
-  return text.length > max ? `${text.slice(0, max - 1)}…` : text
-}
 
 export interface RunResult {
   bot: BotRow

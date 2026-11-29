@@ -115,6 +115,7 @@ import { buildSafeEnv } from './spawn-env'
 import { AgentService } from './agent/agent-service'
 import { SessionManagerImpl } from './session/session-manager'
 import { configureBotService, getBotService } from './bots/bot-service'
+import { observeNodeBotActivity } from './bots/bot-node'
 import { buildBotLaunch } from './bots/bot-launch'
 import { BotReviewer } from './bots/bot-review'
 import { BotRoutineRunner } from './bots/bot-routines'
@@ -2081,7 +2082,12 @@ function attachEnvironmentStatusBridge(host: EnvironmentHost): void {
   })
   // A machine's sidebar summaries (running, read) of sessions this desktop does not follow.
   host.onRemoteScheduledSendChanged((connectionId, event) => safeSend(AgentIpcChannels.SCHEDULED_SEND_CHANGED, { ...event, connectionId }))
-  host.onRemoteSessionActivity((event) => rendererAgentEventTransport.push(event))
+  host.onRemoteSessionActivity((event) => {
+    rendererAgentEventTransport.push(event)
+    // A node bot's Home Thread counts its unread replies like a local one.
+    const remote = parseRemoteProjectKey(event.activity.projectPath)
+    if (remote && getBotService()?.isEnabled() && observeNodeBotActivity(host.environmentIdOf(remote.connectionId), event.activity, event.completed === true)) notifyBotList()
+  })
   // A remote session whose missed events are gone: the chat reads its snapshot again.
   host.onRemoteSessionResync((target) => safeSend(AgentIpcChannels.ENVIRONMENT_SESSION_RESYNC_EVENT, target))
   // Auto-connect desired remotes + network-online edge wake.

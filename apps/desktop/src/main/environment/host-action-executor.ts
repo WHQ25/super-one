@@ -365,8 +365,24 @@ async function runNodeBotNotify(
   const { getEnvironmentHost } = await import('./environment-host')
   const environmentId = getEnvironmentHost().environmentIdOf(connectionId)
   const { notifyUserFromNode } = await import('../mcp/bot-notify-tools')
-  const reply = notifyUserFromNode({ environmentId, connectionId, sessionId: claimed.sessionId, args })
+  const reply = await notifyUserFromNode({
+    environmentId, connectionId, sessionId: claimed.sessionId, args,
+    // A routine's run session was started by the node; its owner is on the node's record.
+    loadNodeOwner: () => (environmentId ? nodeSessionBotOwner(environmentId, claimed.sessionId) : Promise.resolve(null)),
+  })
   return reply.isError ? { outcome: 'failed', error: reply, result: reply } : { outcome: 'succeeded', result: reply }
+}
+
+async function nodeSessionBotOwner(environmentId: string, sessionId: string): Promise<{ botId: string; role: string } | null> {
+  try {
+    const { getEnvironmentHost } = await import('./environment-host')
+    const gateway = getEnvironmentHost().getGateway(environmentId)
+    const record = await gateway?.sessions.get({ environmentId, sessionId }, { includeTranscript: false }) as { botOwner?: { botId?: unknown; role?: unknown } } | null | undefined
+    const owner = record?.botOwner
+    return owner && typeof owner.botId === 'string' && typeof owner.role === 'string' ? { botId: owner.botId, role: owner.role } : null
+  } catch {
+    return null
+  }
 }
 
 /** Verbatim local renameSessionTool user_locked text — tool desc matches on this token. */

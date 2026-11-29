@@ -5,7 +5,8 @@ import { parseBotSpec } from '@superone/shared/bot'
 import type { BotFileRef } from '@superone/shared/bot-management'
 import { getBotService, type BotService } from './bot-service'
 import { getRoomFloor } from './bot-rooms'
-import { botNodeId } from './bot-node'
+import { botNodeId, listNodeBotRoutines, setNodeBotRoutineEnabled } from './bot-node'
+import type { Automation } from '@superone/shared/agent-types'
 import { createRoomRow, listRoomMessages, markRoomRead, updateRoomRow } from '../db-bot-rooms'
 import { getBotRow } from '../db-bots'
 import { ROOM_MEMBERS_MAX, ROOM_NAME_MAX } from '@superone/shared/bot-rooms'
@@ -60,7 +61,12 @@ export function registerBotIpc(ipc: Pick<IpcMain, 'handle'>): void {
   ipc.handle(BOT_CHANNELS.routines, async (_event, botId: string) => {
     service()
     const [{ listAutomationsForBot }, { formatScheduleSummary }] = await Promise.all([import('../db-automations'), import('../mcp/automation-tools')])
-    return listAutomationsForBot(botId).map((automation) => ({
+    const bot = getBotRow(botId)
+    // A node bot's routines live on its node.
+    const routines: Array<Pick<Automation, 'id' | 'name' | 'schedule' | 'runTarget' | 'enabled' | 'lastRunStatus' | 'lastRunAt' | 'nextRunAt' | 'failureCount'>> = bot && botNodeId(bot)
+      ? await listNodeBotRoutines(bot)
+      : listAutomationsForBot(botId)
+    return routines.map((automation) => ({
       id: automation.id,
       name: automation.name,
       scheduleSummary: formatScheduleSummary(automation.schedule),
@@ -72,8 +78,10 @@ export function registerBotIpc(ipc: Pick<IpcMain, 'handle'>): void {
       ...(automation.failureCount ? { failureCount: automation.failureCount } : {}),
     }))
   })
-  ipc.handle(BOT_CHANNELS.setRoutineEnabled, async (_event, automationId: string, enabled: boolean) => {
+  ipc.handle(BOT_CHANNELS.setRoutineEnabled, async (_event, automationId: string, enabled: boolean, botId?: string) => {
     service()
+    const bot = typeof botId === 'string' ? getBotRow(botId) : null
+    if (bot && botNodeId(bot)) return setNodeBotRoutineEnabled(bot, automationId, enabled === true)
     const [{ getAutomation, updateAutomation }, { notifyAutomationsListChanged }] = await Promise.all([import('../db-automations'), import('../automation-service')])
     const automation = getAutomation(automationId)
     if (!automation?.botId) throw new Error(`Not a bot routine: ${automationId}`)

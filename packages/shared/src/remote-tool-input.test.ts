@@ -121,16 +121,16 @@ describe('remote tool input exemptions', () => {
     ))).toEqual({ appId: 'notes', tool: 'create_note' })
   })
 
-  it('keeps the AskUserQuestion count without the question text', () => {
-    expect(JSON.parse(sanitizeRemoteToolInput(
-      'AskUserQuestion',
-      JSON.stringify({
-        questions: [
-          { question: 'Which database?', header: 'DB', options: [{ label: 'Postgres' }] },
-          { question: 'Which region?', header: 'Region', options: [{ label: 'us-east' }] },
-        ],
-      }),
-    ))).toEqual({ questions: [{}, {}] })
+  it('keeps the whole AskUserQuestion input so an answered card can draw its questions', () => {
+    const input = JSON.stringify({
+      questions: [
+        { question: 'Which database?', header: 'DB', options: [{ label: 'Postgres' }] },
+        { question: 'Which region?', header: 'Region', options: [{ label: 'us-east' }] },
+      ],
+      answers: { 'Which database?': 'Postgres', 'Which region?': 'us-east' },
+    })
+    expect(shouldKeepRemoteToolInput('AskUserQuestion')).toBe(true)
+    expect(sanitizeRemoteToolInput('AskUserQuestion', input)).toBe(input)
   })
 
   it('keeps only presenter-routing metadata for device and computer tools', () => {

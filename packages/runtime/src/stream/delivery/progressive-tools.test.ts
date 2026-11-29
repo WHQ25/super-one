@@ -7,7 +7,9 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { configureRemoteContent, remoteContentPorts, stripMessagesForRemote } from './remote-content'
 import { projectProgressiveMessage } from './projection'
 import { projectWindowMessage } from './window-projection'
-import type { ChatMessage, CodexThreadItem } from '@superone/shared/agent-types'
+import type { AgentEvent, ChatMessage, CodexThreadItem, ContentBlock } from '@superone/shared/agent-types'
+import { deliveryPolicy } from '../delivery-policy'
+import { EventProfile } from './profile'
 import { codexCommandPresentation } from '@superone/shared/codex-command-actions'
 import { codexToolDetail, projectCodexTool, projectTool, taskFileChanges, toolDetail } from './progressive-tools'
 import { compactToolHeader } from './tool-header'
@@ -130,6 +132,21 @@ describe('progressive file-edit projection', () => {
     expect(projected).not.toHaveProperty('remoteDetail')
     // The raw wire name would have been folded away as generic MCP detail.
     expect(projectTool({ ...block, toolName: 'mcp__custom-user-tools__superone_ask_user_question' }, 'ref')).toMatchObject({ remoteDetail: 'ref' })
+  })
+
+  it('keeps an answered question\'s input and result whole on both remote paths', () => {
+    const question = 'Which migration path should the node take? '.repeat(4).trim()
+    const input = JSON.stringify({ questions: [{ question, header: 'Path', multiSelect: false, options: [{ label: 'Staged' }] }], answers: { [question]: 'Staged' } })
+    const answered = `Your questions have been answered: "${question}"="Staged". You can now continue with these answers in mind.`
+    expect(answered.length).toBeGreaterThan(200)
+    const call = { type: 'tool_use' as const, toolName: 'AskUserQuestion', toolUseId: 'q', input, status: 'complete' as const }
+    const result = { type: 'tool_result' as const, toolUseId: 'q', summary: answered }
+    const source: ChatMessage = { id: 'm', role: 'assistant', status: 'complete', createdAt: '', providerId: 'claude', content: [call, result] }
+    expect(stripMessagesForRemote([projectProgressiveMessage(source)])[0].content).toMatchObject([{ input }, { summary: answered }])
+    const live = new EventProfile(deliveryPolicy('relay', 'phone'))
+    const apply = (delta: ContentBlock) => live.apply({ type: 'content_delta', sessionId: 's', messageId: 'm', delta } as AgentEvent)
+    expect(apply(call)).toMatchObject([{ delta: { input } }])
+    expect(apply(result)).toMatchObject([{ delta: { summary: answered } }])
   })
 
   it('puts Write line counts on the collapsed shell without the file contents', () => {

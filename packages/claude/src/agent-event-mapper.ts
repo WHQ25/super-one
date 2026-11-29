@@ -417,7 +417,11 @@ export function createClaudeAgentEventMapper(
           toolUseId: system.tool_use_id,
           description: system.description ?? '',
           taskType: system.task_type,
+          // A forked slash command (`/code-review`) is a skip_transcript task: its
+          // blocks belong to the turn itself, so it must not become a subagent card.
+          skipTranscript: system.skip_transcript === true,
           ...(typeof system.is_backgrounded === 'boolean' ? { isBackgrounded: system.is_backgrounded } : {}),
+          ...(typeof system.spawn_depth === 'number' ? { spawnDepth: system.spawn_depth } : {}),
         })
         break
       case 'task_updated': {

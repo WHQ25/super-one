@@ -231,6 +231,7 @@ export async function pageRemoteTranscript(
 ): Promise<Pick<PerSessionState, 'messages' | 'transcriptWindow'> | null> {
   const remote = parseRemoteProjectKey(projectKey)
   if (!remote) return null
+  const viewport = chatViewport(projectKey, sessionId)
   const loaded = await window.environment.openRemoteSession(remote.connectionId, {
     sessionId,
     projectPath: projectKey,
@@ -238,6 +239,7 @@ export async function pageRemoteTranscript(
     transcript: true,
     anchor: page.anchor,
     direction: page.direction,
+    ...(viewport ? { viewport } : {}),
   })
   return { messages: withCodexContents(loaded.messages), transcriptWindow: remoteTranscriptEdges(loaded) }
 }

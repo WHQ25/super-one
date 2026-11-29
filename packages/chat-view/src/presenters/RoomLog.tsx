@@ -159,7 +159,7 @@ export function RoomLogPresenter({
         )
       })}
       {replying && (
-        <BotWorkingStatusBubble bot={replying} statusText={t('rooms.replying', { name: replying.name })} />
+        <BotWorkingStatusBubble bot={replying} hideAvatar={false} statusText={t('rooms.replying', { name: replying.name })} />
       )}
       {!replying && waitingForUser && (
         <p className="rounded-md border border-border/60 bg-muted/30 px-2.5 py-1.5 text-xs text-muted-foreground" role="note">{t('rooms.waitingForUser')}</p>

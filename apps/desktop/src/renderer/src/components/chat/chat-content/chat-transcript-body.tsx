@@ -5,7 +5,7 @@ import { BotDmMessageRow, botDmExecutionStatus, hasBotDmVisibleContent } from '.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { SlotChain, SlotHoc } from '@superone/ui-slots/react'
 import { PluginSlotErrorBoundary, type ChatMessageRowSlotProps } from '@/lib/ui-slots'
-import { useSessionScope } from '@/stores/chat'
+import { useChatStore, useSessionScope } from '@/stores/chat'
 import { useTranslation } from 'react-i18next'
 import { AnimatePresence, motion } from 'motion/react'
 import { ArrowDown, PenLine, Play, ShipWheel, Trash2 } from 'lucide-react'
@@ -199,9 +199,15 @@ export function ChatTranscriptBody({
   const projectPath = sessionScope?.projectPath
   const activeBot = useBotForProject(projectPath)
   const isBotDm = isBotDmSession(activeBot, displayedSessionId, sessionScope)
+  const hasPendingDecision = useChatStore((s) => {
+    if (!isBotDm || !projectPath || !displayedSessionId) return false
+    const entry = s.projectSessions[projectPath]?._sessions?.[displayedSessionId]
+    if (!entry) return false
+    return (entry.pendingPermissions?.length ?? 0) > 0 || Boolean(entry.pendingQuestion) || Boolean(entry.pendingPlanApproval)
+  })
   const botStatusText = useMemo(
-    () => (isBotDm ? botDmExecutionStatus(displayMessages, sessionStatus, awaitingAssistantReply, t) : null),
-    [isBotDm, displayMessages, sessionStatus, awaitingAssistantReply, t],
+    () => (isBotDm ? botDmExecutionStatus(displayMessages, sessionStatus, awaitingAssistantReply, t, hasPendingDecision) : null),
+    [isBotDm, displayMessages, sessionStatus, awaitingAssistantReply, t, hasPendingDecision],
   )
   const openBotRun = useCallback((sessionId: string) => {
     if (!projectPath) return
@@ -318,7 +324,7 @@ export function ChatTranscriptBody({
                       : undefined
                     if (isBotDm && activeBot) {
                       const isRowStreaming = row.final && (msg.id === pendingMessageId || msg.id === displayLastAssistantMessageId) && sessionStatus === 'streaming'
-                      if (!hasBotDmVisibleContent(msg, isRowStreaming)) return null
+                      if (!hasBotDmVisibleContent(msg)) return null
                       return (
                         <div key={msg.id} data-message-id={row.id} className="chat-message-wrapper py-1">
                           {separatorAt !== undefined && <MessageDateSeparator at={separatorAt} />}
@@ -374,7 +380,7 @@ export function ChatTranscriptBody({
                 {!isBotDm && <SessionProviderState />}
                 {isBotDm && activeBot && botStatusText && (
                   <div className="py-1">
-                    <BotWorkingStatusBubble bot={activeBot} statusText={botStatusText} />
+                    <BotWorkingStatusBubble hideAvatar statusText={botStatusText} />
                   </div>
                 )}
                 {queuedMessages.map((msg, index) => (

@@ -1,4 +1,5 @@
 import type {
+  AgentStatus,
   AskUserQuestionRequest,
   ChatMessage,
   HarnessId,
@@ -6,8 +7,37 @@ import type {
   PlanApprovalRequest,
   SessionHistoryEntry,
 } from '@superone/shared/agent-types'
+import type { SessionIconProps } from '@superone/ui/components/harness/ClaudeSessionIcon'
+import type { ProjectState } from '@/stores/chat-store/types'
 import { hasFailedFirstSend } from '@/stores/chat-store/helpers/session-liveness'
 export { DEFAULT_SESSION_TITLE, getSessionTitle, resolveSessionTitle } from '@/lib/session-title'
+
+export function sessionRowStoreSlice(state: { projectSessions: Record<string, ProjectState> }, folderPath: string, sessionId: string) {
+  const proj = state.projectSessions[folderPath]
+  const entry = proj?._sessions?.[sessionId]
+  return {
+    activeSid: proj?._activeSessionId ?? null,
+    status: entry?.status as AgentStatus | undefined,
+    isUnseen: proj?.unseenCompletedSessions?.has(sessionId) ?? false,
+    pendingPermissions: entry?.pendingPermissions,
+    pendingQuestion: entry?.pendingQuestion,
+    pendingPlanApproval: entry?.pendingPlanApproval,
+    animateInitialTitle: entry?._animateInitialTitle ?? false,
+  }
+}
+
+export function harnessGlyphStatus(input: {
+  isRunning: boolean
+  isBackground: boolean
+  isUnseen: boolean
+  isAutomation: boolean | undefined
+}): SessionIconProps['status'] {
+  if (input.isRunning) return 'running'
+  if (input.isBackground) return 'background'
+  if (input.isUnseen) return 'unseen'
+  if (input.isAutomation) return 'automation'
+  return 'default'
+}
 
 // Pending-interaction copy moved to `@superone/shared/pending-interaction` so the
 // main process can build notification bodies from the same source. Re-exported

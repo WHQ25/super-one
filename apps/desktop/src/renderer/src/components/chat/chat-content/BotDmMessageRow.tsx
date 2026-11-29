@@ -73,7 +73,6 @@ function extractTextBlocks(content: readonly ContentBlock[]): string[] {
 
 export function hasBotDmVisibleContent(
   message: ChatMessage,
-  isStreamingTurn = false,
   apps: MiniAppEntry[] = [],
 ): boolean {
   if (message.role === 'user') return true
@@ -84,7 +83,6 @@ export function hasBotDmVisibleContent(
   for (const block of message.content) {
     if (block.type !== 'tool_use') continue
     if (isRichUiToolBlock(block, grouped.toolAppMap, apps)) return true
-    if (isStreamingTurn && (!block.toolUseId || !grouped.toolResultMap.has(block.toolUseId))) return true
   }
   return false
 }
@@ -94,21 +92,17 @@ export function botDmExecutionStatus(
   sessionStatus: AgentStatus,
   awaitingAssistantReply: boolean,
   t: TFunction,
+  hasPendingDecision = false,
 ): string | null {
+  if (hasPendingDecision) return null
   if (sessionStatus !== 'streaming' && !awaitingAssistantReply) return null
   const last = messages[messages.length - 1]
   if (!last || last.role !== 'assistant') return t('bots.chat.thinking')
-  const grouped = groupContent(last.content, [])
-  for (const block of last.content) {
-    if (block.type === 'tool_use' && (!block.toolUseId || !grouped.toolResultMap.has(block.toolUseId))) {
-      return null
-    }
-  }
   const content = last.content
   for (let i = content.length - 1; i >= 0; i--) {
     const block = content[i]!
-    if (block.type === 'thinking') return t('bots.chat.thinking')
     if (block.type === 'text' && block.text.trim()) return null
+    if (block.type === 'thinking' || block.type === 'tool_use') return t('bots.chat.thinking')
   }
   return t('bots.chat.thinking')
 }
@@ -153,12 +147,10 @@ export function BotDmMessageRow({
   )
   const toolBlocks = useMemo(() => {
     if (isUser || !grouped) return []
-    return message.content.filter((block): block is Extract<ContentBlock, { type: 'tool_use' }> => {
-      if (block.type !== 'tool_use') return false
-      if (isRichUiToolBlock(block, grouped.toolAppMap, apps)) return true
-      return isStreaming && (!block.toolUseId || !grouped.toolResultMap.has(block.toolUseId))
-    })
-  }, [isUser, grouped, message.content, apps, isStreaming])
+    return message.content.filter((block): block is Extract<ContentBlock, { type: 'tool_use' }> => (
+      block.type === 'tool_use' && isRichUiToolBlock(block, grouped.toolAppMap, apps)
+    ))
+  }, [isUser, grouped, message.content, apps])
 
   const copyText = useMemo(() => textBlocks.join('\n\n'), [textBlocks])
   const selectionCheckbox = (

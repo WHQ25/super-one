@@ -22,7 +22,7 @@ import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilit
 import { SlotList, SlotScopeProvider } from '@superone/ui-slots/react'
 import { PluginSlotErrorBoundary } from '@/lib/ui-slots'
 import { AdaptiveContextMenu } from '@/components/AdaptiveContextMenu'
-import { getPendingReason } from './session-state-utils'
+import { getPendingReason, harnessGlyphStatus, sessionRowStoreSlice } from './session-state-utils'
 import { useSessionDragOut } from './useSessionDragOut'
 import { SessionTitleAnimated } from './AnimatedSessionTitle'
 import { useSessionTitle } from '@/hooks/useSessionTitle'
@@ -81,20 +81,6 @@ function SessionStatusSpinner({ stallLevel }: { stallLevel: StallLevel }) {
   return <Loader2 className={cn('size-3 animate-spin', getStallColor(stallLevel, 'text-sidebar-foreground/70'))} />
 }
 
-function sessionRowStoreSlice(state: { projectSessions: Record<string, ProjectState> }, folderPath: string, sessionId: string) {
-  const proj = state.projectSessions[folderPath]
-  const entry = proj?._sessions?.[sessionId]
-  return {
-    activeSid: proj?._activeSessionId ?? null,
-    status: entry?.status,
-    isUnseen: proj?.unseenCompletedSessions?.has(sessionId) ?? false,
-    pendingPermissions: entry?.pendingPermissions,
-    pendingQuestion: entry?.pendingQuestion,
-    pendingPlanApproval: entry?.pendingPlanApproval,
-    animateInitialTitle: entry?._animateInitialTitle ?? false,
-  }
-}
-
 function sessionRowViewModel(input: {
   hasRealProject: boolean
   folderPath: string
@@ -139,19 +125,6 @@ function sessionRowViewModel(input: {
       childTurnOpen: input.childTurnOpen,
     }),
   }
-}
-
-function harnessGlyphStatus(input: {
-  isRunning: boolean
-  isBackground: boolean
-  isUnseen: boolean
-  isAutomation: boolean | undefined
-}): SessionIconProps['status'] {
-  if (input.isRunning) return 'running'
-  if (input.isBackground) return 'background'
-  if (input.isUnseen) return 'unseen'
-  if (input.isAutomation) return 'automation'
-  return 'default'
 }
 
 function sessionLeadingGlyph({

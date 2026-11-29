@@ -46,7 +46,8 @@ describe('BotMascotAvatar', () => {
 })
 
 describe('BotChatTranscript & BotDmMessageRow helpers', () => {
-  it('shows in-progress tool UI while streaming, keeps widget_show visible, and hides completed non-UI tools', () => {
+  it('hides ordinary tool_use and thinking in Bot DM even while streaming, keeps widget_show, and shows working status without trailing prose', () => {
+    const bot = botFixture({ name: 'SuperBot', isMain: true })
     const streamingToolTurn: ChatMessage[] = [
       { id: 'u1', role: 'user', status: 'complete', providerId: 'claude', content: [{ type: 'text', text: 'Check tests' }], createdAt: '2026-01-01T00:00:00Z' },
       {
@@ -54,14 +55,55 @@ describe('BotChatTranscript & BotDmMessageRow helpers', () => {
         role: 'assistant',
         status: 'streaming',
         providerId: 'claude',
-        content: [{ type: 'tool_use', toolUseId: 't1', toolName: 'Bash', input: JSON.stringify({ command: 'bun test' }) }],
+        content: [
+          { type: 'thinking', thinking: 'Let me check' },
+          { type: 'tool_use', toolUseId: 't1', toolName: 'Bash', input: JSON.stringify({ command: 'bun test' }) },
+        ],
         createdAt: '2026-01-01T00:00:01Z',
       },
     ]
 
-    expect(botDmExecutionStatus(streamingToolTurn, 'streaming', false, t)).toBeNull()
-    expect(hasBotDmVisibleContent(streamingToolTurn[1]!, true)).toBe(true)
-    expect(hasBotDmVisibleContent(streamingToolTurn[1]!, false)).toBe(false)
+    expect(botDmExecutionStatus(streamingToolTurn, 'streaming', false, t)).toBe('bots.chat.thinking')
+    expect(botDmExecutionStatus(streamingToolTurn, 'streaming', false, t, true)).toBeNull()
+    expect(hasBotDmVisibleContent(streamingToolTurn[1]!)).toBe(false)
+
+    const { container: streamingContainer } = render(
+      <BotDmMessageRow bot={bot} message={streamingToolTurn[1]!} isStreaming />,
+    )
+    expect(streamingContainer.textContent).not.toContain('Let me check')
+    expect(streamingContainer.textContent).not.toContain('Bash')
+
+    const streamingProseTurn: ChatMessage[] = [
+      streamingToolTurn[0]!,
+      {
+        id: 'a1-prose',
+        role: 'assistant',
+        status: 'streaming',
+        providerId: 'claude',
+        content: [
+          { type: 'tool_use', toolUseId: 't1', toolName: 'Bash', input: JSON.stringify({ command: 'bun test' }) },
+          { type: 'text', text: 'Running checks now.' },
+        ],
+        createdAt: '2026-01-01T00:00:01Z',
+      },
+    ]
+    expect(botDmExecutionStatus(streamingProseTurn, 'streaming', false, t)).toBeNull()
+
+    const trailingToolAfterProse: ChatMessage[] = [
+      streamingToolTurn[0]!,
+      {
+        id: 'a1-trailing-tool',
+        role: 'assistant',
+        status: 'streaming',
+        providerId: 'claude',
+        content: [
+          { type: 'text', text: 'First step done.' },
+          { type: 'tool_use', toolUseId: 't2', toolName: 'Read', input: '{}' },
+        ],
+        createdAt: '2026-01-01T00:00:01Z',
+      },
+    ]
+    expect(botDmExecutionStatus(trailingToolAfterProse, 'streaming', false, t)).toBe('bots.chat.thinking')
 
     const widgetTurn: ChatMessage = {
       id: 'a2',
@@ -71,7 +113,7 @@ describe('BotChatTranscript & BotDmMessageRow helpers', () => {
       content: [{ type: 'tool_use', toolUseId: 't2', toolName: 'mcp__superone__widget_show', input: '{}' }],
       createdAt: '2026-01-01T00:00:02Z',
     }
-    expect(hasBotDmVisibleContent(widgetTurn, false)).toBe(true)
+    expect(hasBotDmVisibleContent(widgetTurn)).toBe(true)
 
     const completedReply: ChatMessage[] = [
       streamingToolTurn[0]!,
@@ -89,16 +131,17 @@ describe('BotChatTranscript & BotDmMessageRow helpers', () => {
     ]
 
     expect(botDmExecutionStatus(completedReply, 'idle', false, t)).toBeNull()
-    expect(hasBotDmVisibleContent(completedReply[1]!, false)).toBe(true)
+    expect(hasBotDmVisibleContent(completedReply[1]!)).toBe(true)
   })
 
-  it('renders user bubble, bot bubble, hideAvatar mode, and working status bubble', () => {
+  it('renders user bubble, bot bubble, hideAvatar mode, and three-dot working status bubble', () => {
     const { container } = render(
       <div>
         <BotChatUserBubble>Hello</BotChatUserBubble>
         <BotChatMessageBubble bot={{ name: 'SuperBot', isMain: true }}>Hi there!</BotChatMessageBubble>
         <BotChatMessageBubble bot={{ name: 'SuperBot', isMain: true }} hideAvatar>DM reply</BotChatMessageBubble>
         <BotWorkingStatusBubble bot={{ name: 'SuperBot', isMain: true }} statusText="Thinking…" />
+        <BotWorkingStatusBubble hideAvatar statusText="Thinking…" />
       </div>,
     )
     expect(container.querySelector('[data-bot-chat-message="user"]')?.textContent).toBe('Hello')
@@ -106,7 +149,22 @@ describe('BotChatTranscript & BotDmMessageRow helpers', () => {
     expect(botRows[0]?.textContent).toContain('SuperBot')
     expect(botRows[1]?.textContent).toBe('DM reply')
     expect(botRows[1]?.querySelector('[data-bot-avatar]')).toBeNull()
-    expect(container.querySelector('[data-bot-working-status]')?.textContent).toContain('Thinking…')
+
+    const workingBubbles = container.querySelectorAll('[data-bot-working-status]')
+    expect(workingBubbles).toHaveLength(2)
+
+    const roomBubble = workingBubbles[0]!
+    expect(roomBubble.getAttribute('aria-label')).toBe('Thinking…')
+    expect(roomBubble.querySelector('[data-bot-avatar]')).not.toBeNull()
+    expect(roomBubble.textContent).toContain('SuperBot')
+    expect(roomBubble.textContent).not.toContain('Thinking…')
+    expect(roomBubble.querySelectorAll('.bot-working-dot')).toHaveLength(3)
+
+    const dmBubble = workingBubbles[1]!
+    expect(dmBubble.getAttribute('aria-label')).toBe('Thinking…')
+    expect(dmBubble.querySelector('[data-bot-avatar]')).toBeNull()
+    expect(dmBubble.textContent).toBe('')
+    expect(dmBubble.querySelectorAll('.bot-working-dot')).toHaveLength(3)
   })
 
   it('splits prose from fenced code, mermaid, and markdown tables and wraps only prose in a bubble', () => {

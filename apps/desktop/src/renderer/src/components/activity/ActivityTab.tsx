@@ -1,8 +1,9 @@
 import { mcpAppPresentationIcon } from '@superone/shared/mcp-apps-metadata'
 import { useEffect, useLayoutEffect, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { useTranslation } from 'react-i18next'
 import type { IDockviewPanelHeaderProps } from 'dockview-core'
-import { Blocks, Bot, Bug, FileDiff, Globe, Hexagon, Maximize, Maximize2, MessageCirclePlus, MessageSquare, RotateCw, Route, Settings, Shrink, Smartphone, Terminal as TerminalIcon, Volume2, VolumeOff, X } from 'lucide-react'
+import { Blocks, Bot, Bug, FileDiff, Globe, Hexagon, Maximize, MessageCirclePlus, MessageSquare, Mic, RotateCw, Route, Settings, Shrink, Smartphone, Terminal as TerminalIcon, Volume2, VolumeOff, X } from 'lucide-react'
 import { cn } from '@superone/ui/lib/utils'
 import { tabChipClass, TabTitle, TabActionButton } from './ActivityTabChrome'
 export { tabChipClass, TabTitle, TabActionButton } from './ActivityTabChrome'
@@ -23,6 +24,10 @@ import { closeActivityTerminalTab, closeBrowserTab, closeDeviceTab, closeReviewT
 import { useTerminalAgentControl } from './activity-terminal'
 import { requestCloseSideChat } from '@/lib/side-chat-actions'
 import { useBotForSession } from '@/components/bots/use-active-bot'
+import { resolveSessionIcon } from '@/components/harness/resolve-session-icon'
+import { harnessGlyphStatus, sessionRowStoreSlice } from '@/components/sidebar/session-state-utils'
+import { REALTIME_VOICE_GLYPH_SCALE } from '@/lib/realtime-voice-visuals'
+import { useRealtimeCallStore } from '@/stores/realtime-call'
 import { maximizeBotWorkSession } from '@/stores/bot-session-maximize'
 import { useChatStore } from '@/stores/chat'
 import { ToolBrandIcon } from '@/components/chat/ToolIcon'
@@ -439,17 +444,68 @@ export function BotSessionTab(props: IDockviewPanelHeaderProps<{ projectPath: st
   const projectPath = props.params?.projectPath
   const sessionId = props.params?.sessionId
   const bot = useBotForSession(projectPath, sessionId)
-  const liveTitle = useChatStore((s) => (
-    projectPath && sessionId
-      ? s.projectSessions[projectPath]?.sessions?.find((x) => x.sessionId === sessionId)?.title
+  const sessionMeta = useChatStore(useShallow((s) => {
+    const entry = projectPath && sessionId
+      ? s.projectSessions[projectPath]?.sessions?.find((x) => x.sessionId === sessionId)
       : undefined
-  ))
+    return {
+      title: entry?.title,
+      provider: entry?.provider,
+      acpAgentId: entry?.acpAgentId,
+      isAutomation: entry?.isAutomation,
+    }
+  }))
+  const { status, isUnseen } = useChatStore(useShallow((s) => (
+    projectPath && sessionId
+      ? sessionRowStoreSlice(s, projectPath, sessionId)
+      : { activeSid: null, status: undefined, isUnseen: false }
+  )))
+  const realtimeCall = useRealtimeCallStore(useShallow((s) => ({
+    sessionId: s.sessionId,
+    state: s.state,
+  })))
+  const provider = sessionMeta.provider ?? bot?.harnessId
+  const acpAgentId = sessionMeta.acpAgentId ?? bot?.acpAgentId
+  const HarnessIcon = resolveSessionIcon(provider, acpAgentId)
+  const isRealtimeVoiceSession = provider === 'codex'
+    && Boolean(sessionId)
+    && realtimeCall.sessionId === sessionId
+    && realtimeCall.state !== 'idle'
+  const harnessStatus = harnessGlyphStatus({
+    isRunning: status === 'streaming',
+    isBackground: status === 'background',
+    isUnseen,
+    isAutomation: sessionMeta.isAutomation,
+  })
+  const voiceGlyph = isRealtimeVoiceSession
+    ? (
+      <Mic
+        strokeWidth={2}
+        className="text-white"
+        style={{
+          width: `${REALTIME_VOICE_GLYPH_SCALE * 100}%`,
+          height: `${REALTIME_VOICE_GLYPH_SCALE * 100}%`,
+        }}
+        aria-hidden
+      />
+    )
+    : undefined
   const workTitle = bot?.workSessions?.find((w) => w.sessionId === sessionId)?.title
-  const displayTitle = liveTitle || workTitle || title
+  const displayTitle = sessionMeta.title || workTitle || title
   return (
     <div className={tabChipClass(active)}>
       <HoverCloseSlot onClose={() => props.api.close()}>
-        <MessageSquare className="size-3.5 shrink-0" />
+        {HarnessIcon ? (
+          <HarnessIcon
+            status={isRealtimeVoiceSession ? 'running' : harnessStatus}
+            active={active}
+            renderLevel="compact"
+            size={14}
+            runningGlyph={voiceGlyph}
+          />
+        ) : (
+          <MessageSquare className="size-3.5 shrink-0" />
+        )}
       </HoverCloseSlot>
       <TabTitle>{displayTitle}</TabTitle>
       {bot && projectPath && sessionId ? (
@@ -466,7 +522,7 @@ export function BotSessionTab(props: IDockviewPanelHeaderProps<{ projectPath: st
           active={active}
           title={t('bots.session.maximize')}
         >
-          <Maximize2 className="size-3" />
+          <Maximize className="size-3" />
         </TabActionButton>
       ) : (
         <MaximizeTabAction api={props.api} active={active} />

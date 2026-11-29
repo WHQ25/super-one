@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react'
-import { Loader2 } from 'lucide-react'
 import type { BotState } from '@superone/shared/bot'
 import { cn } from '@superone/ui/lib/utils'
 import { BotMascotAvatar, type BotMascotAvatarBot } from './BotMascotAvatar'
@@ -148,22 +147,53 @@ export function BotChatMessageBubble({
   )
 }
 
+function WorkingDotsPill() {
+  return (
+    <div className="inline-flex items-center gap-1 rounded-2xl rounded-bl-sm bg-muted/55 px-3 py-2.5">
+      {[0, 1, 2].map((index) => (
+        <span
+          key={index}
+          aria-hidden="true"
+          className="bot-working-dot size-1.5 rounded-full bg-muted-foreground/70"
+          style={{ animationDelay: `${index * 160}ms` }}
+        />
+      ))}
+    </div>
+  )
+}
+
 export function BotWorkingStatusBubble({
   bot,
+  hideAvatar = false,
   statusText,
 }: {
-  bot: BotMascotAvatarBot
-  statusText: string
+  bot?: BotMascotAvatarBot
+  hideAvatar?: boolean
+  statusText?: string
 }) {
+  if (hideAvatar || !bot) {
+    return (
+      <div
+        className="inline-flex"
+        role="status"
+        aria-label={statusText}
+        data-bot-working-status=""
+      >
+        <WorkingDotsPill />
+      </div>
+    )
+  }
   return (
-    <div className="flex min-w-0 items-start gap-2.5" role="status" data-bot-working-status>
+    <div
+      className="flex min-w-0 items-start gap-2.5"
+      role="status"
+      aria-label={statusText}
+      data-bot-working-status=""
+    >
       <BotMascotAvatar bot={bot} size="md" state="working" className="mt-0.5" />
       <div className="min-w-0 flex-1 space-y-1">
         <div className="text-xs font-medium text-foreground/80">{bot.name}</div>
-        <div className="inline-flex max-w-full items-center gap-1.5 rounded-xl bg-muted/60 px-3 py-1.5 text-xs text-muted-foreground">
-          <Loader2 className="size-3 shrink-0 animate-spin" />
-          <span className="truncate">{statusText}</span>
-        </div>
+        <WorkingDotsPill />
       </div>
     </div>
   )

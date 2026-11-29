@@ -101,3 +101,18 @@
   animation-fill-mode: both;
   animation-timeline: scroll(self block);
 }
+
+@keyframes bot-working-dot-bounce {
+  0%, 80%, 100% {
+    transform: translateY(0);
+    opacity: 0.45;
+  }
+  40% {
+    transform: translateY(-4px);
+    opacity: 1;
+  }
+}
+
+.bot-working-dot {
+  animation: bot-working-dot-bounce 1.2s ease-in-out infinite;
+}

@@ -37,8 +37,8 @@ describe('BotMascotAvatar', () => {
 })
 
 describe('BotChatTranscript & BotDmMessageRow helpers', () => {
-  it('shows ephemeral working status only while streaming/awaiting and disappears when complete', () => {
-    const toolTurn: ChatMessage[] = [
+  it('shows in-progress tool UI while streaming, keeps widget_show visible, and hides completed non-UI tools', () => {
+    const streamingToolTurn: ChatMessage[] = [
       { id: 'u1', role: 'user', status: 'complete', providerId: 'claude', content: [{ type: 'text', text: 'Check tests' }], createdAt: '2026-01-01T00:00:00Z' },
       {
         id: 'a1',
@@ -50,11 +50,22 @@ describe('BotChatTranscript & BotDmMessageRow helpers', () => {
       },
     ]
 
-    expect(botDmExecutionStatus(toolTurn, 'streaming', false, t)).toContain('bots.chat.workingWith:')
-    expect(hasBotDmVisibleContent(toolTurn[1]!)).toBe(false)
+    expect(botDmExecutionStatus(streamingToolTurn, 'streaming', false, t)).toBeNull()
+    expect(hasBotDmVisibleContent(streamingToolTurn[1]!, true)).toBe(true)
+    expect(hasBotDmVisibleContent(streamingToolTurn[1]!, false)).toBe(false)
+
+    const widgetTurn: ChatMessage = {
+      id: 'a2',
+      role: 'assistant',
+      status: 'complete',
+      providerId: 'claude',
+      content: [{ type: 'tool_use', toolUseId: 't2', toolName: 'mcp__superone__widget_show', input: '{}' }],
+      createdAt: '2026-01-01T00:00:02Z',
+    }
+    expect(hasBotDmVisibleContent(widgetTurn, false)).toBe(true)
 
     const completedReply: ChatMessage[] = [
-      toolTurn[0]!,
+      streamingToolTurn[0]!,
       {
         id: 'a1',
         role: 'assistant',
@@ -69,7 +80,7 @@ describe('BotChatTranscript & BotDmMessageRow helpers', () => {
     ]
 
     expect(botDmExecutionStatus(completedReply, 'idle', false, t)).toBeNull()
-    expect(hasBotDmVisibleContent(completedReply[1]!)).toBe(true)
+    expect(hasBotDmVisibleContent(completedReply[1]!, false)).toBe(true)
   })
 
   it('renders user bubble, bot bubble, and working status bubble', () => {

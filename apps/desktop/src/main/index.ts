@@ -1,3 +1,6 @@
+import { BOT_HARNESS_IDS } from '@superone/shared/bot'
+import type { HarnessId } from '@superone/shared/agent-types'
+import { getHarnessManager } from './harness/service'
 import { registerAppIconIpc, setAppIconFile } from './app-icon-settings'
 import { getMainPluginHost } from './kernel/main-plugin-host'
 import { createReviewMainPlugin, ReviewServiceToken } from './review/review-plugin'
@@ -689,7 +692,20 @@ configureBotService({
     if (bot) void botReviewer?.review(bot, homeSessionId, 'rotation')
   },
   isEnabled: () => readAppSettings().experimentalBotsEnabled === true,
-  defaultHarness: () => readAppSettings().suggestionHarness?.provider ?? 'claude',
+  isHarnessDisabled: (harnessId) => !getHarnessManager().get(harnessId).enabled,
+  defaultHarness: () => {
+    const settings = readAppSettings()
+    const harnesses = getHarnessManager()
+    const enabled = (id: string | undefined): id is HarnessId =>
+      Boolean(id && (BOT_HARNESS_IDS as readonly string[]).includes(id) && harnesses.get(id as HarnessId).enabled)
+    const suggested = settings.suggestionHarness?.provider
+    if (enabled(suggested)) return suggested
+    for (const key of settings.harnessOrder ?? []) {
+      const id = key.startsWith('acp:') ? `acp-${key.slice(4)}` : key
+      if (enabled(id)) return id
+    }
+    return BOT_HARNESS_IDS.find((id) => harnesses.get(id).enabled) ?? 'claude'
+  },
   getSession: (sessionId) => sessionManager.getSession(sessionId),
   disposeSession: (sessionId) => sessionManager.disposeSession(sessionId),
 })

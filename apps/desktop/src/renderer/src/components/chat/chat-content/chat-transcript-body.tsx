@@ -228,7 +228,7 @@ export function ChatTranscriptBody({
         ) : displayMessages.length === 0 && historyHydrated && sessionStatus !== 'streaming' && sessionStatus !== 'background' && !awaitingAssistantReply && !apiRetry ? (
           sideChatParentId
             ? <SideChatEmptyState />
-            : activeBot
+            : activeBot && !sessionScope?.plainSession
               ? <BotEmptyState bot={activeBot} />
               : realtimeStarting
               ? <div data-testid="realtime-connecting-blank" className="flex-1" />
@@ -315,8 +315,8 @@ export function ChatTranscriptBody({
                       ? (anchoredPlacedAfter.get(row.source.id) ?? anchoredPlacedAfter.get(msg.id))
                       : undefined
                     if (isBotDm && activeBot) {
-                      if (!hasBotDmVisibleContent(msg)) return null
                       const isRowStreaming = row.final && (msg.id === pendingMessageId || msg.id === displayLastAssistantMessageId) && sessionStatus === 'streaming'
+                      if (!hasBotDmVisibleContent(msg, isRowStreaming)) return null
                       return (
                         <div key={msg.id} data-message-id={row.id} className="chat-message-wrapper py-1">
                           {separatorAt !== undefined && <MessageDateSeparator at={separatorAt} />}

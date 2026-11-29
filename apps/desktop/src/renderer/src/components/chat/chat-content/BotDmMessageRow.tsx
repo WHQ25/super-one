@@ -3,24 +3,49 @@ import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import type { AgentStatus, ChatMessage, ContentBlock } from '@superone/shared/agent-types'
 import type { BotSummary } from '@superone/shared/bot'
+import type { MiniAppEntry } from '@superone/shared/miniapp-types'
 import type { PromptKeyword } from '@superone/shared/prompt-keywords'
 import { BotChatMessageBubble, BotChatUserBubble } from '@superone/chat-view/presenters/BotChatTranscript'
+import { MCP_APP_MCP_TOOL_NAMES } from '@superone/chat-view/presenters/McpAppToolsBlock'
 import { MessageErrorBadge } from '@superone/chat-view/presenters/MessageErrorBadge'
 import { UserMessageContentPresenter } from '@superone/chat-view/presenters/UserMessageContent'
+import { isWidgetShowTool } from '@superone/chat-view/presenters/media-generation'
 import { tryCopy } from '@/lib/clipboard'
+import { resolveMiniAppToolIdentity } from '@/lib/miniapp-tool-identity'
 import { useMiniAppStore } from '@/stores/miniapp'
 import { CopyableMarkdown } from '../CopyableMarkdown'
 import { GeneratedMediaGalleryBlock } from '../GeneratedMediaGalleryBlock'
+import { ToolBlock } from '../ToolBlock'
 import { fileLinkComponents } from '../chat-markdown-components'
 import { resolveMarkdownFileLinks } from '../chat-shared'
 import { groupContent } from '../chat-message/groupContent'
-import { collectGeneratedMedia, getToolDisplay, parseToolInput } from '../tool-display'
+import { collectGeneratedMedia, parseMcpToolName } from '../tool-display'
 import { DesktopUserBubblePorts } from '../user-bubble-ports'
 
 const EMPTY_KEYWORDS: readonly PromptKeyword[] = []
 
 function EmptyUserBlock() {
   return null
+}
+
+function isRichUiToolBlock(
+  block: Extract<ContentBlock, { type: 'tool_use' }>,
+  toolAppMap: ReadonlyMap<string, unknown>,
+  apps: MiniAppEntry[],
+): boolean {
+  if (isWidgetShowTool(block.toolName)) return true
+  if (block.app || (block.toolUseId && toolAppMap.has(block.toolUseId))) return true
+  const mcp = parseMcpToolName(block.toolName)
+  if (mcp && MCP_APP_MCP_TOOL_NAMES.has(mcp.mcpToolName)) return true
+  if (mcp && mcp.serverName === 'superone' && apps.length > 0) {
+    try {
+      const parsed = JSON.parse(block.input)
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        if (resolveMiniAppToolIdentity(mcp.mcpToolName, parsed as Record<string, unknown>, apps)) return true
+      }
+    } catch {}
+  }
+  return false
 }
 
 function extractTextBlocks(content: readonly ContentBlock[]): string[] {
@@ -33,19 +58,22 @@ function extractTextBlocks(content: readonly ContentBlock[]): string[] {
   return parts
 }
 
-export function hasBotDmVisibleContent(message: ChatMessage): boolean {
+export function hasBotDmVisibleContent(
+  message: ChatMessage,
+  isStreamingTurn = false,
+  apps: MiniAppEntry[] = [],
+): boolean {
   if (message.role === 'user') return true
   if (message.metadata?.errorInfo) return true
   if (extractTextBlocks(message.content).length > 0) return true
-  const grouped = groupContent(message.content, [])
-  return collectGeneratedMedia(message.content, grouped.toolResultMap).length > 0
-}
-
-function formatToolActivity(block: Extract<ContentBlock, { type: 'tool_use' }>, t: TFunction): string {
-  const params = typeof block.input === 'string' ? parseToolInput(block.input, block.toolName) : {}
-  const display = getToolDisplay(block.toolName, params)
-  const summary = display.summary || block.toolName
-  return t('bots.chat.workingWith', { activity: summary })
+  const grouped = groupContent(message.content, apps)
+  if (collectGeneratedMedia(message.content, grouped.toolResultMap).length > 0) return true
+  for (const block of message.content) {
+    if (block.type !== 'tool_use') continue
+    if (isRichUiToolBlock(block, grouped.toolAppMap, apps)) return true
+    if (isStreamingTurn && (!block.toolUseId || !grouped.toolResultMap.has(block.toolUseId))) return true
+  }
+  return false
 }
 
 export function botDmExecutionStatus(
@@ -57,18 +85,17 @@ export function botDmExecutionStatus(
   if (sessionStatus !== 'streaming' && !awaitingAssistantReply) return null
   const last = messages[messages.length - 1]
   if (!last || last.role !== 'assistant') return t('bots.chat.thinking')
+  const grouped = groupContent(last.content, [])
+  for (const block of last.content) {
+    if (block.type === 'tool_use' && (!block.toolUseId || !grouped.toolResultMap.has(block.toolUseId))) {
+      return null
+    }
+  }
   const content = last.content
   for (let i = content.length - 1; i >= 0; i--) {
     const block = content[i]!
-    if (block.type === 'tool_use') {
-      return formatToolActivity(block, t)
-    }
-    if (block.type === 'thinking') {
-      return t('bots.chat.thinking')
-    }
-    if (block.type === 'text' && block.text.trim()) {
-      return null
-    }
+    if (block.type === 'thinking') return t('bots.chat.thinking')
+    if (block.type === 'text' && block.text.trim()) return null
   }
   return t('bots.chat.thinking')
 }
@@ -99,6 +126,14 @@ export function BotDmMessageRow({
     () => (isUser ? [] : extractTextBlocks(message.content)),
     [isUser, message.content],
   )
+  const toolBlocks = useMemo(() => {
+    if (isUser || !grouped) return []
+    return message.content.filter((block): block is Extract<ContentBlock, { type: 'tool_use' }> => {
+      if (block.type !== 'tool_use') return false
+      if (isRichUiToolBlock(block, grouped.toolAppMap, apps)) return true
+      return isStreaming && (!block.toolUseId || !grouped.toolResultMap.has(block.toolUseId))
+    })
+  }, [isUser, grouped, message.content, apps, isStreaming])
 
   if (isUser) {
     return (
@@ -119,6 +154,31 @@ export function BotDmMessageRow({
   return (
     <BotChatMessageBubble bot={bot} state={isStreaming ? 'working' : 'idle'}>
       <div className="space-y-2">
+        {toolBlocks.map((block, index) => {
+          const id = block.toolUseId ?? `tool-${index}`
+          const result = block.toolUseId ? grouped?.toolResultMap.get(block.toolUseId) : undefined
+          const toolIsStreaming = isStreaming && result === undefined
+          return (
+            <ToolBlock
+              key={id}
+              toolName={block.toolName}
+              toolUseId={block.toolUseId}
+              input={block.input}
+              toolSummary={block.toolSummary}
+              status={toolIsStreaming ? 'streaming' : 'complete'}
+              elapsedSeconds={block.elapsedSeconds}
+              result={result}
+              isTimedOut={Boolean(block.toolUseId && grouped?.timedOutToolIds.has(block.toolUseId))}
+              isError={Boolean(block.toolUseId && grouped?.errorToolIds.has(block.toolUseId))}
+              resultOutputPath={block.toolUseId ? grouped?.outputPathMap.get(block.toolUseId) : undefined}
+              bashEditDiff={block.toolUseId ? grouped?.bashEditDiffMap.get(block.toolUseId) : undefined}
+              app={block.app ?? (block.toolUseId ? grouped?.toolAppMap.get(block.toolUseId) : undefined)}
+              exitCode={block.toolUseId ? grouped?.exitCodeMap.get(block.toolUseId) : undefined}
+              resultTitle={block.toolUseId ? grouped?.resultTitleMap.get(block.toolUseId) : undefined}
+              resourceLinks={block.toolUseId ? grouped?.resourceLinksMap.get(block.toolUseId) : undefined}
+            />
+          )
+        })}
         {textBlocks.map((text, index) => {
           const resolved = projectPath ? resolveMarkdownFileLinks(text, projectPath) : text
           return (

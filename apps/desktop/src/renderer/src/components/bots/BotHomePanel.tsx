@@ -135,6 +135,10 @@ export function BotHomePanel({
     () => todoItems.filter((item) => isTodoFinished(item.status)).length,
     [todoItems],
   )
+  const hasIncompleteTodos = useMemo(
+    () => todoItems.some((item) => item.status !== 'completed'),
+    [todoItems],
+  )
   const projectSessions = useChatStore((s) => (
     bot ? s.projectSessions[bot.homePath]?.sessions : undefined
   ))
@@ -210,17 +214,15 @@ export function BotHomePanel({
               )}
             </header>
 
-            <CollapsibleListSection
-              icon={<ListTodo className="size-3.5 shrink-0" />}
-              title={todoItems.length > 0 ? `${t('bots.home.tasksTitle')} (${completedTodos}/${todoItems.length})` : t('bots.home.tasksTitle')}
-              dataAttr={{ 'data-bot-home-todos': '' }}
-            >
-              {todoItems.length > 0 ? (
+            {hasIncompleteTodos && (
+              <CollapsibleListSection
+                icon={<ListTodo className="size-3.5 shrink-0" />}
+                title={`${t('bots.home.tasksTitle')} (${completedTodos}/${todoItems.length})`}
+                dataAttr={{ 'data-bot-home-todos': '' }}
+              >
                 <TodoListPanel items={todoItems} expanded hideHeader listClassName="max-h-64 border-t-0 px-2" />
-              ) : (
-                <p className="px-2 py-1 text-xs text-muted-foreground/70">{t('bots.home.tasksEmpty')}</p>
-              )}
-            </CollapsibleListSection>
+              </CollapsibleListSection>
+            )}
 
             <CollapsibleListSection
               icon={<MessageSquare className="size-3.5 shrink-0" />}

@@ -79,6 +79,7 @@ export interface BotServiceDeps {
   afterRotate?: (botId: string, from: string, to: string) => void
   superoneHome: () => string
   isEnabled: () => boolean
+  isHarnessDisabled?: (harnessId: HarnessId) => boolean
   /** The harness a new main bot runs on. */
   defaultHarness: () => HarnessId
   getSession: (sessionId: string) => LiveSession | null
@@ -114,7 +115,18 @@ export class BotService {
   ensureMainBot(): BotRow | null {
     if (!this.isEnabled()) return null
     const existing = getMainBotRow()
-    if (existing) return existing
+    if (existing) {
+      if (existing.spec && this.deps.isHarnessDisabled?.(existing.spec.runtime.harnessId)) {
+        const nextHarness = this.deps.defaultHarness()
+        if (nextHarness !== existing.spec.runtime.harnessId && !this.deps.isHarnessDisabled(nextHarness)) {
+          return this.update(existing.id, {
+            ...existing.spec,
+            runtime: { harnessId: nextHarness },
+          }).row
+        }
+      }
+      return existing
+    }
     const spec: BotSpec = {
       version: BOT_SPEC_VERSION,
       name: 'SuperBot',

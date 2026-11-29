@@ -24,6 +24,7 @@ import { useTerminalAgentControl } from './activity-terminal'
 import { requestCloseSideChat } from '@/lib/side-chat-actions'
 import { useBotForProject } from '@/components/bots/use-active-bot'
 import { maximizeBotWorkSession } from '@/stores/bot-session-maximize'
+import { useChatStore } from '@/stores/chat'
 import { ToolBrandIcon } from '@/components/chat/ToolIcon'
 import { useMcpServerIcon } from '@/components/chat/use-mcp-server-icon'
 import { getToolDisplay } from '@/components/chat/tool-display'
@@ -437,23 +438,32 @@ export function BotSessionTab(props: IDockviewPanelHeaderProps<{ projectPath: st
   const { t } = useTranslation()
   const active = useIsActive(props.api)
   const title = usePanelTitle(props.api)
-  const bot = useBotForProject(props.params?.projectPath)
+  const projectPath = props.params?.projectPath
+  const sessionId = props.params?.sessionId
+  const bot = useBotForProject(projectPath)
+  const liveTitle = useChatStore((s) => (
+    projectPath && sessionId
+      ? s.projectSessions[projectPath]?.sessions?.find((x) => x.sessionId === sessionId)?.title
+      : undefined
+  ))
+  const workTitle = bot?.workSessions?.find((w) => w.sessionId === sessionId)?.title
+  const displayTitle = liveTitle || workTitle || title
   return (
     <div className={tabChipClass(active)}>
       <HoverCloseSlot onClose={() => props.api.close()}>
         <MessageSquare className="size-3.5 shrink-0" />
       </HoverCloseSlot>
-      <TabTitle>{title}</TabTitle>
-      {bot && props.params?.projectPath && props.params?.sessionId ? (
+      <TabTitle>{displayTitle}</TabTitle>
+      {bot && projectPath && sessionId ? (
         <TabActionButton
           onClick={() => void maximizeBotWorkSession({
             botId: bot.id,
             botName: bot.name,
             homePath: bot.homePath,
             homeSessionId: bot.homeSessionId,
-            workProjectPath: props.params.projectPath,
-            workSessionId: props.params.sessionId,
-            workTitle: title || props.params.sessionId,
+            workProjectPath: projectPath,
+            workSessionId: sessionId,
+            workTitle: displayTitle || sessionId,
           })}
           active={active}
           title={t('bots.session.maximize')}

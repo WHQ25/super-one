@@ -1190,6 +1190,31 @@ export { selectOpenCodeAgents, selectOpenCodeCommands } from './opencode-selecto
 export { SessionScopeProvider, useSessionScope, markPaneTouched, lastTouchedPane, _resetLastTouchedPane, type SessionScope } from './session-scope'
 export { useScopedSessionActions } from './use-scoped-session-actions'
 
+export function hydrateScopedSession(projectPath: string, sessionId: string): void {
+  const state = useChatStore.getState()
+  const existingProj = state.projectSessions[projectPath]
+  const existingSess = existingProj?._sessions[sessionId]
+  if (existingSess?._historyHydrated) return
+  if (!existingSess) {
+    useChatStore.setState((s) => {
+      const proj = s.projectSessions[projectPath] ?? createDefaultProjectState()
+      if (proj._sessions[sessionId]) return {}
+      const stub = createDefaultPerSessionState()
+      stub.cwd = projectPath
+      return {
+        projectSessions: {
+          ...s.projectSessions,
+          [projectPath]: {
+            ...proj,
+            _sessions: { ...proj._sessions, [sessionId]: stub },
+          },
+        },
+      }
+    })
+  }
+  _hydrateSessionState(useChatStore.setState, projectPath, sessionId)
+}
+
 export {
   type CodexCommand,
   accumulateCodexFooterTokens,

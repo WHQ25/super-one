@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import type { IDockviewPanelProps } from 'dockview-core'
 import type { ReviewScope } from '@superone/shared/review-types'
 import { DesktopModUi } from '@/lib/mod-ui/DesktopModUi'
@@ -15,7 +16,8 @@ import { ActivityTerminalPanel } from './ActivityTerminalPanel'
 import { McpAppPanel } from '@/components/mcp-apps/McpAppPanel'
 import { BotHomePanel } from '@/components/bots/BotHomePanel'
 import { BotProfilePanel } from '@/components/bots/BotProfilePanel'
-import { useChatStore } from '@/stores/chat'
+import { hydrateScopedSession, useChatStore } from '@/stores/chat'
+import { useBotForProject } from '@/components/bots/use-active-bot'
 import { switchToProjectSession } from '@/stores/chat-store/helpers/switch-to-session'
 import { openBotSessionTab, openBotSettingsTab } from './activity-panel-api'
 import { PluginDockPanel } from './PluginDockPanel'
@@ -89,7 +91,24 @@ function BotHomeDockPanel(props: IDockviewPanelProps<{ botId: string }>) {
 }
 
 function BotSessionDockPanel(props: IDockviewPanelProps<{ projectPath: string; sessionId: string }>) {
-  return <SessionPane scope={{ projectPath: props.params.projectPath, sessionId: props.params.sessionId, plainSession: true }} className="h-full" />
+  const { projectPath, sessionId } = props.params
+  const liveTitle = useChatStore((s) => (
+    s.projectSessions[projectPath]?.sessions?.find((x) => x.sessionId === sessionId)?.title
+  ))
+  const workTitle = useBotForProject(projectPath)?.workSessions?.find((w) => w.sessionId === sessionId)?.title
+  const resolvedTitle = liveTitle || workTitle
+
+  useEffect(() => {
+    hydrateScopedSession(projectPath, sessionId)
+  }, [projectPath, sessionId])
+
+  useEffect(() => {
+    if (resolvedTitle && props.api.title !== resolvedTitle) {
+      props.api.setTitle(resolvedTitle)
+    }
+  }, [props.api, resolvedTitle])
+
+  return <SessionPane scope={{ projectPath, sessionId, plainSession: true }} className="h-full" />
 }
 
 function BotSettingsDockPanel(props: IDockviewPanelProps<{ botId: string }>) {

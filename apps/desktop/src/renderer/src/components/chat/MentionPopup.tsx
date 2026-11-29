@@ -976,8 +976,46 @@ export const MentionPopup = forwardRef<MentionPopupHandle, MentionPopupProps>(
     const mcpGroupKeys = useMemo(() => mcp.sources.map(mcpMentionGroupKey), [mcp.sources])
     const mentionGroups = useMemo(() => {
       const base = MENTION_GROUP_ORDER.flatMap((key) => key === 'file' ? [...mcpGroupKeys, key] : [key])
+      const trimmed = query.trim()
+      if (!trimmed) return groupItems(flatItems, mentionGroupKey, base)
+      const bestByGroup = new Map<string, MentionMatchKey>()
+      const consider = (group: string, match: MentionMatchKey | null) => {
+        if (!match) return
+        const prev = bestByGroup.get(group)
+        if (!prev || compareMentionMatchKeys(match, prev) < 0) bestByGroup.set(group, match)
+      }
+      for (const item of flatItems) {
+        const group = mentionGroupKey(item)
+        if (item.kind === 'dir-entry') consider(group, fileMentionMatchKey(item.prefix + item.entry.name, trimmed))
+        else if (item.kind === 'file') consider(group, fileMentionMatchKey(item.path, trimmed))
+        else if (item.kind === 'session') consider(group, mentionMatchKey(item.title, trimmed))
+        else if (item.kind === 'environment') consider(group, mentionMatchKey(item.label, trimmed))
+        else if (item.kind === 'git-ref') consider(group, gitMentionRefMatchKey(item.ref, trimmed))
+        else if (item.kind === 'capability' || item.kind === 'session-portal' || item.kind === 'environment-portal') {
+          consider(group, mentionMatchKey(item.displayName, trimmed))
+        } else if (item.kind === 'bot-ref' || item.kind === 'bot-project' || item.kind === 'agent') {
+          consider(group, mentionMatchKey(item.name, trimmed))
+        } else if (item.kind === 'miniapp' || item.kind === 'desktop-app') {
+          consider(group, mentionMatchKey(item.displayName, trimmed))
+        } else if (item.kind === 'mcp-resource') {
+          consider(group, mentionMatchKey(item.title, trimmed))
+        } else if (item.kind === 'bot-memory') {
+          consider(group, mentionMatchKey(item.path, trimmed))
+        } else if (item.kind === 'agent-profile') {
+          consider(group, mentionMatchKey(item.target.displayName, trimmed))
+        } else if (item.kind === 'bot-portal') {
+          consider(group, mentionMatchKey(item.displayName, trimmed))
+        } else if (item.kind === 'session-project') {
+          consider(group, mentionMatchKey(item.label, trimmed))
+        }
+      }
       const order = shouldDirectSearch(query) ? orderDirectSearchGroups(base, directSearchGroupKeys(flatItems, query)) : base
-      return groupItems(flatItems, mentionGroupKey, order)
+      const rankedOrder = [...order].sort((a, b) => {
+        const cmp = compareMentionMatchKeys(bestByGroup.get(a), bestByGroup.get(b))
+        if (cmp !== 0) return cmp
+        return order.indexOf(a) - order.indexOf(b)
+      })
+      return groupItems(flatItems, mentionGroupKey, rankedOrder)
     }, [flatItems, mcpGroupKeys, query])
     const orderedItems = useMemo(() => mentionGroups.flatMap((g) => g.items), [mentionGroups])
 

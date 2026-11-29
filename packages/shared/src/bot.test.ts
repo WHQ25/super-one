@@ -211,20 +211,20 @@ describe('heartbeat folding and digests', () => {
       .toContain('- [completed] Nightly (session s1): All green.')
   })
 
-  it('includes user emoji reactions in botReviewPrompt when provided', async () => {
+  it('includes user emoji reactions with sentiment tiers in botReviewPrompt when provided', async () => {
     const { botReviewPrompt } = await import('./bot')
     const prompt = botReviewPrompt({
       memoryPath: '/bots/main/memory',
       userPath: '/bots/shared/USER.md',
       reason: 'turns',
       reactions: [
-        { emoji: '👍', messageExcerpt: 'Concise bullet list', createdAt: '2026-01-01T00:00:00Z' },
-        { emoji: '👎', messageExcerpt: 'Long wall of text', createdAt: '2026-01-01T00:01:00Z' },
+        { emoji: '🎉', messageExcerpt: 'Concise bullet list', createdAt: '2026-01-01T00:00:00Z' },
+        { emoji: '❌', messageExcerpt: 'Wrong file path', createdAt: '2026-01-01T00:01:00Z' },
       ],
     })
     expect(prompt).toContain('<user-reactions>')
-    expect(prompt).toContain('- 👍 on: "Concise bullet list"')
-    expect(prompt).toContain('- 👎 on: "Long wall of text"')
+    expect(prompt).toContain('- 🎉 [positive: perfect] on: "Concise bullet list"')
+    expect(prompt).toContain('- ❌ [negative: completely wrong] on: "Wrong file path"')
     expect(prompt).toContain('</user-reactions>')
   })
 })

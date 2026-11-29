@@ -648,9 +648,18 @@ export function botDigestBlock(digests: ReadonlyArray<{ status: string; summary:
 
 // ─── Self-learning review ───
 
-export const BOT_REACTION_EMOJIS = ['👍', '❤️', '👎', '🎉', '🤔', '👀'] as const
+export const BOT_REACTION_EMOJIS = ['👍', '❤️', '🎉', '😕', '👎', '❌'] as const
 
 export type BotReactionEmoji = (typeof BOT_REACTION_EMOJIS)[number]
+
+export const BOT_REACTION_SENTIMENTS: Record<BotReactionEmoji, { polarity: 'positive' | 'negative'; label: string }> = {
+  '👍': { polarity: 'positive', label: 'positive: good' },
+  '❤️': { polarity: 'positive', label: 'positive: great' },
+  '🎉': { polarity: 'positive', label: 'positive: perfect' },
+  '😕': { polarity: 'negative', label: 'negative: slightly off' },
+  '👎': { polarity: 'negative', label: 'negative: unsatisfied' },
+  '❌': { polarity: 'negative', label: 'negative: completely wrong' },
+}
 
 export interface BotMessageReaction {
   id: string
@@ -681,8 +690,10 @@ export function botReviewPrompt(input: {
       ? 'A background run just ended.'
       : 'Several turns have passed since your last review.'
   const reactionLines = (input.reactions ?? []).map((reaction) => {
+    const sentiment = BOT_REACTION_SENTIMENTS[reaction.emoji as BotReactionEmoji]?.label
+    const tag = sentiment ? ` [${sentiment}]` : ''
     const excerpt = reaction.messageExcerpt?.trim()
-    return excerpt ? `- ${reaction.emoji} on: "${excerpt}"` : `- ${reaction.emoji}`
+    return excerpt ? `- ${reaction.emoji}${tag} on: "${excerpt}"` : `- ${reaction.emoji}${tag}`
   })
   return [
     '<superone-bot-review>',
@@ -703,7 +714,7 @@ export function botReviewPrompt(input: {
       ? [
           '',
           '<user-reactions>',
-          'The user left these emoji reactions on your replies in this session (treat positive reactions such as 👍, ❤️, 🎉 as signals of helpful style/approach, and 👎 or 🤔 as signals to adjust or avoid):',
+          'The user left these emoji reactions on your replies in this session. Weight them by sentiment tier (positive: 👍 good < ❤️ great < 🎉 perfect; negative: 😕 slightly off < 👎 unsatisfied < ❌ completely wrong):',
           ...reactionLines,
           '</user-reactions>',
         ]

@@ -190,6 +190,14 @@ describe('BotChatTranscript & BotDmMessageRow helpers', () => {
 
     const picker = container.querySelector('[data-bot-reaction-picker]')
     expect(picker).not.toBeNull()
+    expect(Array.from(picker!.querySelectorAll('button')).map((b) => b.textContent)).toEqual([
+      '👍',
+      '❤️',
+      '🎉',
+      '😕',
+      '👎',
+      '❌',
+    ])
 
     const thumbsUp = Array.from(picker!.querySelectorAll('button')).find((b) => b.textContent === '👍')!
     fireEvent.click(thumbsUp)

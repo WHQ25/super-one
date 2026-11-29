@@ -1,8 +1,9 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
+import { Check, Copy, SmilePlus } from 'lucide-react'
 import type { AgentStatus, ChatMessage, ContentBlock } from '@superone/shared/agent-types'
-import type { BotSummary } from '@superone/shared/bot'
+import { BOT_REACTION_EMOJIS, type BotSummary } from '@superone/shared/bot'
 import type { MiniAppEntry } from '@superone/shared/miniapp-types'
 import type { PromptKeyword } from '@superone/shared/prompt-keywords'
 import {
@@ -13,19 +14,24 @@ import {
 } from '@superone/chat-view/presenters/BotChatTranscript'
 import { MCP_APP_MCP_TOOL_NAMES } from '@superone/chat-view/presenters/McpAppToolsBlock'
 import { MessageErrorBadge } from '@superone/chat-view/presenters/MessageErrorBadge'
+import { MessageTimestamp } from '@superone/chat-view/presenters/MessageTime'
 import { UserMessageContentPresenter } from '@superone/chat-view/presenters/UserMessageContent'
 import { isWidgetShowTool } from '@superone/chat-view/presenters/media-generation'
+import { cn } from '@superone/ui/lib/utils'
 import { tryCopy } from '@/lib/clipboard'
 import { resolveMiniAppToolIdentity } from '@/lib/miniapp-tool-identity'
 import { useMiniAppStore } from '@/stores/miniapp'
 import { CopyableMarkdown } from '../CopyableMarkdown'
 import { GeneratedMediaGalleryBlock } from '../GeneratedMediaGalleryBlock'
+import { SpeakReplyButton } from '../SpeakReplyButton'
 import { ToolBlock } from '../ToolBlock'
 import { fileLinkComponents } from '../chat-markdown-components'
+import { useCopyText } from '../chat-message/copy-button'
 import { resolveMarkdownFileLinks } from '../chat-shared'
 import { groupContent } from '../chat-message/groupContent'
 import { collectGeneratedMedia, parseMcpToolName } from '../tool-display'
 import { DesktopUserBubblePorts } from '../user-bubble-ports'
+import { useBotMessageReactions, useBotReactionsStore } from './bot-reactions-store'
 
 const EMPTY_KEYWORDS: readonly PromptKeyword[] = []
 
@@ -108,16 +114,24 @@ export function botDmExecutionStatus(
 export function BotDmMessageRow({
   bot,
   message,
+  sessionId,
   projectPath,
   isStreaming,
 }: {
   bot: BotSummary
   message: ChatMessage
+  sessionId?: string | null
   projectPath?: string | null
   isStreaming: boolean
 }) {
+  const { t } = useTranslation()
   const apps = useMiniAppStore((s) => s.apps)
   const isUser = message.role === 'user'
+  const effectiveSessionId = sessionId ?? bot.id
+  const reactions = useBotMessageReactions(isUser ? null : effectiveSessionId, message.id)
+  const toggleReaction = useBotReactionsStore((s) => s.toggleReaction)
+  const { copied, copy } = useCopyText()
+  const [pickerOpen, setPickerOpen] = useState(false)
 
   const grouped = useMemo(
     () => (isUser ? null : groupContent(message.content, apps)),
@@ -140,71 +154,167 @@ export function BotDmMessageRow({
     })
   }, [isUser, grouped, message.content, apps, isStreaming])
 
+  const copyText = useMemo(() => textBlocks.join('\n\n'), [textBlocks])
+
   if (isUser) {
     return (
       <DesktopUserBubblePorts>
-        <BotChatUserBubble>
-          <UserMessageContentPresenter
-            message={message}
-            promptKeywords={EMPTY_KEYWORDS}
-            Block={EmptyUserBlock}
-          />
-        </BotChatUserBubble>
+        <div className="group/bot-msg flex flex-col items-end gap-1">
+          <BotChatUserBubble>
+            <UserMessageContentPresenter
+              message={message}
+              promptKeywords={EMPTY_KEYWORDS}
+              Block={EmptyUserBlock}
+            />
+          </BotChatUserBubble>
+          {message.createdAt && (
+            <MessageTimestamp
+              iso={message.createdAt}
+              className="text-xs opacity-0 transition-opacity group-hover/bot-msg:opacity-100"
+            />
+          )}
+        </div>
       </DesktopUserBubblePorts>
     )
   }
 
   const agentError = message.metadata?.errorInfo
+  const replyTimestamp = message.metadata?.completedAt ?? message.createdAt
+  const activeEmojis = new Set(reactions.map((r) => r.emoji))
+  const handleToggleReaction = (emoji: string) => {
+    setPickerOpen(false)
+    void toggleReaction({
+      botId: bot.id,
+      sessionId: effectiveSessionId,
+      messageId: message.id,
+      emoji,
+      messageExcerpt: copyText || undefined,
+    })
+  }
 
   return (
-    <BotChatMessageBubble bot={bot} state={isStreaming ? 'working' : 'idle'} hideAvatar>
-      <div className="space-y-2 [&>*:first-child]:mt-0 [&_.prose>*:first-child]:mt-0">
-        {toolBlocks.map((block, index) => {
-          const id = block.toolUseId ?? `tool-${index}`
-          const result = block.toolUseId ? grouped?.toolResultMap.get(block.toolUseId) : undefined
-          const toolIsStreaming = isStreaming && result === undefined
-          return (
-            <ToolBlock
-              key={id}
-              toolName={block.toolName}
-              toolUseId={block.toolUseId}
-              input={block.input}
-              toolSummary={block.toolSummary}
-              status={toolIsStreaming ? 'streaming' : 'complete'}
-              elapsedSeconds={block.elapsedSeconds}
-              result={result}
-              isTimedOut={Boolean(block.toolUseId && grouped?.timedOutToolIds.has(block.toolUseId))}
-              isError={Boolean(block.toolUseId && grouped?.errorToolIds.has(block.toolUseId))}
-              resultOutputPath={block.toolUseId ? grouped?.outputPathMap.get(block.toolUseId) : undefined}
-              bashEditDiff={block.toolUseId ? grouped?.bashEditDiffMap.get(block.toolUseId) : undefined}
-              app={block.app ?? (block.toolUseId ? grouped?.toolAppMap.get(block.toolUseId) : undefined)}
-              exitCode={block.toolUseId ? grouped?.exitCodeMap.get(block.toolUseId) : undefined}
-              resultTitle={block.toolUseId ? grouped?.resultTitleMap.get(block.toolUseId) : undefined}
-              resourceLinks={block.toolUseId ? grouped?.resourceLinksMap.get(block.toolUseId) : undefined}
-            />
-          )
-        })}
-        {textBlocks.map((text, blockIndex) => {
-          const resolved = projectPath ? resolveMarkdownFileLinks(text, projectPath) : text
-          const segments = splitMarkdownProseSegments(resolved)
-          return segments.map((segment, segIndex) => {
-            const isLast = blockIndex === textBlocks.length - 1 && segIndex === segments.length - 1
-            const markdown = (
-              <CopyableMarkdown
-                projectPath={projectPath ?? undefined}
-                text={segment.text}
-                isStreaming={isStreaming && isLast}
-                components={fileLinkComponents}
+    <div className="group/bot-msg">
+      <BotChatMessageBubble bot={bot} state={isStreaming ? 'working' : 'idle'} hideAvatar>
+        <div className="space-y-2 [&>*:first-child]:mt-0 [&_.prose>*:first-child]:mt-0">
+          {toolBlocks.map((block, index) => {
+            const id = block.toolUseId ?? `tool-${index}`
+            const result = block.toolUseId ? grouped?.toolResultMap.get(block.toolUseId) : undefined
+            const toolIsStreaming = isStreaming && result === undefined
+            return (
+              <ToolBlock
+                key={id}
+                toolName={block.toolName}
+                toolUseId={block.toolUseId}
+                input={block.input}
+                toolSummary={block.toolSummary}
+                status={toolIsStreaming ? 'streaming' : 'complete'}
+                elapsedSeconds={block.elapsedSeconds}
+                result={result}
+                isTimedOut={Boolean(block.toolUseId && grouped?.timedOutToolIds.has(block.toolUseId))}
+                isError={Boolean(block.toolUseId && grouped?.errorToolIds.has(block.toolUseId))}
+                resultOutputPath={block.toolUseId ? grouped?.outputPathMap.get(block.toolUseId) : undefined}
+                bashEditDiff={block.toolUseId ? grouped?.bashEditDiffMap.get(block.toolUseId) : undefined}
+                app={block.app ?? (block.toolUseId ? grouped?.toolAppMap.get(block.toolUseId) : undefined)}
+                exitCode={block.toolUseId ? grouped?.exitCodeMap.get(block.toolUseId) : undefined}
+                resultTitle={block.toolUseId ? grouped?.resultTitleMap.get(block.toolUseId) : undefined}
+                resourceLinks={block.toolUseId ? grouped?.resourceLinksMap.get(block.toolUseId) : undefined}
               />
             )
-            return segment.kind === 'prose'
-              ? <BotChatBotBubble key={`${blockIndex}-${segIndex}`}>{markdown}</BotChatBotBubble>
-              : <div key={`${blockIndex}-${segIndex}`} data-bot-standalone-block="" className="min-w-0 max-w-full">{markdown}</div>
-          })
-        })}
-        {generatedMedia.length > 0 && <GeneratedMediaGalleryBlock items={generatedMedia} />}
-        {agentError && <MessageErrorBadge info={agentError} onCopy={tryCopy} />}
-      </div>
-    </BotChatMessageBubble>
+          })}
+          {textBlocks.map((text, blockIndex) => {
+            const resolved = projectPath ? resolveMarkdownFileLinks(text, projectPath) : text
+            const segments = splitMarkdownProseSegments(resolved)
+            return segments.map((segment, segIndex) => {
+              const isLast = blockIndex === textBlocks.length - 1 && segIndex === segments.length - 1
+              const markdown = (
+                <CopyableMarkdown
+                  projectPath={projectPath ?? undefined}
+                  text={segment.text}
+                  isStreaming={isStreaming && isLast}
+                  components={fileLinkComponents}
+                />
+              )
+              return segment.kind === 'prose'
+                ? <BotChatBotBubble key={`${blockIndex}-${segIndex}`}>{markdown}</BotChatBotBubble>
+                : <div key={`${blockIndex}-${segIndex}`} data-bot-standalone-block="" className="min-w-0 max-w-full">{markdown}</div>
+            })
+          })}
+          {generatedMedia.length > 0 && <GeneratedMediaGalleryBlock items={generatedMedia} />}
+          {agentError && <MessageErrorBadge info={agentError} onCopy={tryCopy} />}
+          {reactions.length > 0 && (
+            <div data-bot-reactions="" className="flex flex-wrap items-center gap-1 pt-0.5">
+              {reactions.map((reaction) => (
+                <button
+                  key={reaction.emoji}
+                  type="button"
+                  onClick={() => handleToggleReaction(reaction.emoji)}
+                  className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-full border border-primary/30 bg-primary/10 px-2 text-xs leading-none transition-colors hover:bg-primary/20"
+                >
+                  <span>{reaction.emoji}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          {!isStreaming && (
+            <div
+              data-bot-message-actions=""
+              className={cn(
+                'flex min-h-5 flex-wrap items-center gap-1.5 text-xs text-muted-foreground transition-opacity',
+                pickerOpen
+                  ? 'opacity-100'
+                  : 'opacity-0 group-hover/bot-msg:opacity-100 group-focus-within/bot-msg:opacity-100',
+              )}
+            >
+              {copyText && (
+                <button
+                  type="button"
+                  aria-label={t('chat.messageMenu.copy')}
+                  onClick={() => void copy(copyText)}
+                  className="cursor-pointer transition-colors hover:text-foreground"
+                >
+                  {copied ? <Check className="size-3 text-success" /> : <Copy className="size-3" />}
+                </button>
+              )}
+              {copyText && <SpeakReplyButton messageId={message.id} text={copyText} />}
+              <button
+                type="button"
+                aria-label={t('bots.chat.addReaction')}
+                aria-expanded={pickerOpen}
+                onClick={() => setPickerOpen((open) => !open)}
+                className={cn(
+                  'cursor-pointer transition-colors hover:text-foreground',
+                  pickerOpen && 'text-foreground',
+                )}
+              >
+                <SmilePlus className="size-3" />
+              </button>
+              {pickerOpen && (
+                <div
+                  data-bot-reaction-picker=""
+                  className="inline-flex items-center gap-0.5 rounded-full border border-border/70 bg-popover px-1.5 py-0.5 shadow-sm"
+                >
+                  {BOT_REACTION_EMOJIS.map((emoji) => (
+                    <button
+                      key={emoji}
+                      type="button"
+                      onClick={() => handleToggleReaction(emoji)}
+                      className={cn(
+                        'cursor-pointer rounded-full px-1 py-0.5 text-xs leading-none transition-colors hover:bg-muted',
+                        activeEmojis.has(emoji) && 'bg-primary/15',
+                      )}
+                    >
+                      {emoji}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {replyTimestamp && (
+                <MessageTimestamp iso={replyTimestamp} className="inline-flex h-4 items-center" />
+              )}
+            </div>
+          )}
+        </div>
+      </BotChatMessageBubble>
+    </div>
   )
 }

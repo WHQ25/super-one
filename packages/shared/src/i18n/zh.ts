@@ -585,6 +585,7 @@ export const zh: Messages = {
     chat: {
       thinking: '正在思考…',
       workingWith: '{{activity}}…',
+      addReaction: '添加表情反馈',
     },
     session: {
       maximize: '以完整会话打开',

@@ -648,12 +648,31 @@ export function botDigestBlock(digests: ReadonlyArray<{ status: string; summary:
 
 // ─── Self-learning review ───
 
+export const BOT_REACTION_EMOJIS = ['👍', '❤️', '👎', '🎉', '🤔', '👀'] as const
+
+export type BotReactionEmoji = (typeof BOT_REACTION_EMOJIS)[number]
+
+export interface BotMessageReaction {
+  id: string
+  botId: string
+  sessionId: string
+  messageId: string
+  emoji: string
+  messageExcerpt?: string | null
+  createdAt: string
+}
+
 /**
  * The fixed prompt of a self-learning review (proposal §3). Sent as the one
  * turn of an ephemeral fork of the thread, so the fork has the full context
  * and nothing it says reaches the thread.
  */
-export function botReviewPrompt(input: { memoryPath: string; userPath: string; reason: 'turns' | 'rotation' | 'run' | 'compaction' }): string {
+export function botReviewPrompt(input: {
+  memoryPath: string
+  userPath: string
+  reason: 'turns' | 'rotation' | 'run' | 'compaction'
+  reactions?: ReadonlyArray<Pick<BotMessageReaction, 'emoji' | 'messageExcerpt' | 'createdAt'>>
+}): string {
   const when = input.reason === 'rotation'
     ? 'The user is about to start a new Home Thread; this conversation will no longer be in your context.'
     : input.reason === 'compaction'
@@ -661,6 +680,10 @@ export function botReviewPrompt(input: { memoryPath: string; userPath: string; r
       : input.reason === 'run'
       ? 'A background run just ended.'
       : 'Several turns have passed since your last review.'
+  const reactionLines = (input.reactions ?? []).map((reaction) => {
+    const excerpt = reaction.messageExcerpt?.trim()
+    return excerpt ? `- ${reaction.emoji} on: "${excerpt}"` : `- ${reaction.emoji}`
+  })
   return [
     '<superone-bot-review>',
     `Review this conversation and save what will help you next time. ${when}`,
@@ -676,6 +699,15 @@ export function botReviewPrompt(input: { memoryPath: string; userPath: string; r
     '- An outdated note gets `status: deprecated` in its frontmatter; never delete a note.',
     '- Keep each note\'s description one accurate line.',
     '- If nothing is worth saving, change nothing.',
+    ...(reactionLines.length > 0
+      ? [
+          '',
+          '<user-reactions>',
+          'The user left these emoji reactions on your replies in this session (treat positive reactions such as 👍, ❤️, 🎉 as signals of helpful style/approach, and 👎 or 🤔 as signals to adjust or avoid):',
+          ...reactionLines,
+          '</user-reactions>',
+        ]
+      : []),
     '',
     'When you are done, reply with one line naming the files you changed, or "nothing".',
     '</superone-bot-review>',

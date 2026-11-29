@@ -62,6 +62,32 @@ export function registerBotIpc(ipc: Pick<IpcMain, 'handle'>): void {
     if (!bots?.isEnabled() || typeof query !== 'string') return []
     return searchBotMessages(query, typeof limit === 'number' ? limit : undefined)
   })
+  ipc.handle(BOT_CHANNELS.reactions, async (_event, sessionId: string) => {
+    service()
+    if (typeof sessionId !== 'string' || !sessionId) return []
+    const { listSessionBotReactions } = await import('../db-bot-reactions')
+    return listSessionBotReactions(sessionId)
+  })
+  ipc.handle(
+    BOT_CHANNELS.toggleReaction,
+    async (
+      _event,
+      input: { botId: string; sessionId: string; messageId: string; emoji: string; messageExcerpt?: string },
+    ) => {
+      service()
+      if (
+        !input ||
+        typeof input.botId !== 'string' ||
+        typeof input.sessionId !== 'string' ||
+        typeof input.messageId !== 'string' ||
+        typeof input.emoji !== 'string'
+      ) {
+        throw new Error('Invalid reaction payload')
+      }
+      const { toggleBotMessageReaction } = await import('../db-bot-reactions')
+      return toggleBotMessageReaction(input)
+    },
+  )
   ipc.handle(BOT_CHANNELS.setPaused, (_event, botId: string, paused: boolean) => service().setPaused(botId, paused === true))
   ipc.handle(BOT_CHANNELS.setReviewEnabled, (_event, botId: string, enabled: boolean) => service().setReviewEnabled(botId, enabled === true))
   ipc.handle(BOT_CHANNELS.routines, async (_event, botId: string) => {

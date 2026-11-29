@@ -81,7 +81,7 @@ export function BotChatUserBubble({
     <div className="flex justify-end" data-bot-chat-message="user">
       <div
         className={cn(
-          'max-w-[85%] rounded-2xl rounded-br-sm bg-muted/80 px-3.5 py-2 text-sm text-foreground',
+          'max-w-[85%] rounded-2xl rounded-br-sm bg-muted/80 px-3 py-1.5 text-sm text-foreground [&>*:first-child]:mt-0 [&>*:last-child]:mb-0',
           className,
         )}
       >
@@ -102,7 +102,7 @@ export function BotChatBotBubble({
     <div
       data-bot-prose-bubble=""
       className={cn(
-        'w-fit max-w-[85%] rounded-2xl rounded-bl-sm bg-muted/55 px-3.5 py-2.5 text-sm text-foreground [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_.prose>*:first-child]:mt-0 [&_.prose>*:last-child]:mb-0',
+        'w-fit max-w-[85%] rounded-2xl rounded-bl-sm bg-muted/55 px-3 py-1.5 text-sm text-foreground [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_.prose>*:first-child]:mt-0 [&_.prose>*:last-child]:mb-0',
         className,
       )}
     >

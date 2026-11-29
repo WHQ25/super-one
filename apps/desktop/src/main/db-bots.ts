@@ -93,6 +93,18 @@ export function ensureBotsSchema(db: Database.Database): void {
       last_used_at TEXT NOT NULL,
       created_at TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS bot_message_reactions (
+      id TEXT PRIMARY KEY,
+      bot_id TEXT NOT NULL REFERENCES bots(id) ON DELETE CASCADE,
+      session_id TEXT NOT NULL,
+      message_id TEXT NOT NULL,
+      emoji TEXT NOT NULL,
+      message_excerpt TEXT,
+      created_at TEXT NOT NULL,
+      UNIQUE(session_id, message_id, emoji)
+    );
+    CREATE INDEX IF NOT EXISTS idx_bot_reactions_session ON bot_message_reactions(session_id, created_at);
+    CREATE INDEX IF NOT EXISTS idx_bot_reactions_bot ON bot_message_reactions(bot_id, created_at);
   `)
 }
 

@@ -1738,6 +1738,8 @@ const appAPI = {
     startSandbox: (botId) => ipcRenderer.invoke(BOT_CHANNELS.startSandbox, botId),
     stopSandbox: (botId) => ipcRenderer.invoke(BOT_CHANNELS.stopSandbox, botId),
     searchMessages: (query, limit) => ipcRenderer.invoke(BOT_CHANNELS.searchMessages, query, limit),
+    reactions: (sessionId) => ipcRenderer.invoke(BOT_CHANNELS.reactions, sessionId),
+    toggleReaction: (input) => ipcRenderer.invoke(BOT_CHANNELS.toggleReaction, input),
     onRoomsChanged: (listener) => {
       const handler = (_event: unknown, roomId: string) => listener(roomId)
       ipcRenderer.on(BOT_CHANNELS.roomsChanged, handler)

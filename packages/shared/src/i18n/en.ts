@@ -553,6 +553,7 @@ export type Messages = {
     chat: {
       thinking: string
       workingWith: string
+      addReaction: string
     }
     session: {
       maximize: string
@@ -6525,6 +6526,7 @@ export const en: Messages = {
     chat: {
       thinking: 'Thinking…',
       workingWith: '{{activity}}…',
+      addReaction: 'Add reaction',
     },
     session: {
       maximize: 'Open as full session',

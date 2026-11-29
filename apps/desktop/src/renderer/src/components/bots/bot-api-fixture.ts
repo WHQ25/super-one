@@ -32,6 +32,7 @@ export function botApiFixture(initial: BotSummary[], files: BotFilesFixture = {}
   const texts = new Map<string, string>([['soul', files.soul ?? ''], ['user', files.user ?? '']])
   for (const [path, note] of Object.entries(files.notes ?? {})) texts.set(`note:${path}`, note.text)
   const listeners = new Set<() => void>()
+  const reactionsBySession = new Map<string, import('@superone/shared/bot').BotMessageReaction[]>()
   const changed = () => listeners.forEach((listener) => listener())
   const key = (file: BotFileRef) => file.kind === 'note' ? `note:${file.path}` : file.kind
   const view = (botId: string): BotFilesView => {
@@ -133,6 +134,27 @@ export function botApiFixture(initial: BotSummary[], files: BotFilesFixture = {}
     stopSandbox: async (botId) => {
       bots = bots.map((bot) => bot.id === botId ? { ...bot, sandbox: { ...bot.sandbox, state: 'stopped', guiUrl: undefined } } : bot)
       changed()
+    },
+    reactions: async (sessionId) => reactionsBySession.get(sessionId) ?? [],
+    toggleReaction: async ({ botId, sessionId, messageId, emoji, messageExcerpt }) => {
+      const current = reactionsBySession.get(sessionId) ?? []
+      const exists = current.some((r) => r.messageId === messageId && r.emoji === emoji)
+      const next = exists
+        ? current.filter((r) => !(r.messageId === messageId && r.emoji === emoji))
+        : [
+            ...current,
+            {
+              id: `reaction-${current.length + 1}`,
+              botId,
+              sessionId,
+              messageId,
+              emoji,
+              ...(messageExcerpt ? { messageExcerpt } : {}),
+              createdAt: new Date().toISOString(),
+            },
+          ]
+      reactionsBySession.set(sessionId, next)
+      return { added: !exists, reactions: next }
     },
   }
 }

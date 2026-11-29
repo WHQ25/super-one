@@ -323,6 +323,7 @@ export function ChatTranscriptBody({
                           <BotDmMessageRow
                             bot={activeBot}
                             message={msg}
+                            sessionId={displayedSessionId}
                             projectPath={projectPath}
                             isStreaming={isRowStreaming}
                           />

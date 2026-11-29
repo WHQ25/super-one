@@ -16,8 +16,9 @@ import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import type { AgentEvent, ChatMessage } from '@superone/shared/agent-types'
-import { botLearnedNotice, botReviewPrompt, type BotNoteChange } from '@superone/shared/bot'
+import { botLearnedNotice, botReviewPrompt, type BotMessageReaction, type BotNoteChange } from '@superone/shared/bot'
 import { botMemoryDir, botUserFile } from '@superone/runtime/fs/bot-home'
+import { listRecentBotReactionsForReview } from '../db-bot-reactions'
 import type { BotRow } from '../db-bots'
 import log from '../logger'
 import { runHostReaction } from '../session/control-context'
@@ -234,7 +235,16 @@ export class BotReviewer {
       if (await thread.busy()) return null
       this.baseline.set(threadSessionId, await thread.userTurns())
       const before = await thread.snapshot()
-      const prompt = botReviewPrompt({ memoryPath: thread.memoryPath, userPath: thread.userPath, reason })
+      let reactions: BotMessageReaction[] = []
+      try {
+        reactions = listRecentBotReactionsForReview(bot.id, threadSessionId)
+      } catch {}
+      const prompt = botReviewPrompt({
+        memoryPath: thread.memoryPath,
+        userPath: thread.userPath,
+        reason,
+        reactions,
+      })
       if (!await thread.runFork(prompt, this.options.timeoutMs ?? BOT_REVIEW_TIMEOUT_MS)) return null
       const after = await thread.snapshot()
       await thread.settle?.(before, after)

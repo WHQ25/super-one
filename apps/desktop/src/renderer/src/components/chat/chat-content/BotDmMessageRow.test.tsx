@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest'
-import { render } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { fireEvent, render, waitFor } from '@testing-library/react'
 import type { ChatMessage } from '@superone/shared/agent-types'
 import { BOT_AVATAR_PRESETS } from '@superone/shared/bot'
 import { BotMascotAvatar, resolveBotAvatar } from '@superone/chat-view/presenters/BotMascotAvatar'
@@ -12,6 +12,7 @@ import {
   splitMarkdownProseSegments,
 } from '@superone/chat-view/presenters/BotChatTranscript'
 import { BotDmMessageRow, botDmExecutionStatus, hasBotDmVisibleContent } from './BotDmMessageRow'
+import { useBotReactionsStore } from './bot-reactions-store'
 import { botFixture } from '@/components/sidebar/bot-fixtures'
 
 const t = ((key: string, opts?: Record<string, unknown>) =>
@@ -145,8 +146,63 @@ describe('BotChatTranscript & BotDmMessageRow helpers', () => {
     expect(container.querySelector('[data-bot-avatar]')).toBeNull()
   })
 
-  it('renders BotChatBotBubble cleanly', () => {
+  it('renders BotChatBotBubble cleanly with compact padding', () => {
     const { container } = render(<BotChatBotBubble>Hello</BotChatBotBubble>)
-    expect(container.querySelector('[data-bot-prose-bubble]')?.textContent).toBe('Hello')
+    const bubble = container.querySelector('[data-bot-prose-bubble]')
+    expect(bubble?.textContent).toBe('Hello')
+    expect(bubble?.className).toContain('px-3 py-1.5')
+  })
+
+  it('renders hover actions, timestamp, and toggles emoji reactions', async () => {
+    useBotReactionsStore.getState().reset()
+    const toggleReaction = vi.fn(async ({ botId, sessionId, messageId, emoji }) => ({
+      added: true,
+      reactions: [
+        { id: 'r1', botId, sessionId, messageId, emoji, createdAt: '2026-01-01T00:00:00Z' },
+      ],
+    }))
+    ;(window as unknown as { app?: unknown }).app = {
+      bots: {
+        reactions: vi.fn(async () => []),
+        toggleReaction,
+      },
+    }
+
+    const bot = botFixture({ id: 'b1', name: 'SuperBot', isMain: true })
+    const message: ChatMessage = {
+      id: 'a-actions',
+      role: 'assistant',
+      status: 'complete',
+      providerId: 'claude',
+      content: [{ type: 'text', text: 'Here is the answer.' }],
+      createdAt: '2026-01-01T00:00:00Z',
+    }
+    const { container, getByRole } = render(
+      <BotDmMessageRow bot={bot} message={message} sessionId="s-react" isStreaming={false} />,
+    )
+
+    const actions = container.querySelector('[data-bot-message-actions]')
+    expect(actions).not.toBeNull()
+    expect(actions?.querySelector('time')).not.toBeNull()
+
+    const addReactionBtn = getByRole('button', { name: 'Add reaction' })
+    fireEvent.click(addReactionBtn)
+
+    const picker = container.querySelector('[data-bot-reaction-picker]')
+    expect(picker).not.toBeNull()
+
+    const thumbsUp = Array.from(picker!.querySelectorAll('button')).find((b) => b.textContent === '👍')!
+    fireEvent.click(thumbsUp)
+
+    await waitFor(() => {
+      expect(toggleReaction).toHaveBeenCalledWith({
+        botId: 'b1',
+        sessionId: 's-react',
+        messageId: 'a-actions',
+        emoji: '👍',
+        messageExcerpt: 'Here is the answer.',
+      })
+    })
+    expect(container.querySelector('[data-bot-reactions]')?.textContent).toContain('👍')
   })
 })

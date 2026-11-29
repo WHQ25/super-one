@@ -273,6 +273,20 @@ describe('createClaudeAgentEventMapper', () => {
     expect(statuses).not.toContain('background')
   })
 
+  it('marks a forked slash command task as skip_transcript, not a subagent card', () => {
+    const events: AgentEvent[] = []
+    const mapper = createClaudeAgentEventMapper({ messageId: 'm1', emit: (event) => events.push(event) })
+
+    // SDK 0.3.330 wire for `/code-review`: no launching tool_use, transcript skipped.
+    mapper.apply({ type: 'system', subtype: 'task_started', task_id: 'fork1', description: '/code-review', subagent_type: 'general-purpose', task_type: 'local_agent', skip_transcript: true, ambient: true, spawn_depth: 1, is_backgrounded: false })
+    mapper.apply({ type: 'system', subtype: 'task_started', task_id: 'a1', tool_use_id: 'tu1', description: 'helper', task_type: 'local_agent', spawn_depth: 1, parent_task_id: 'fork1' })
+
+    expect(events.filter((e) => e.type === 'task_started')).toEqual([
+      expect.objectContaining({ taskId: 'fork1', taskType: 'local_agent', skipTranscript: true, spawnDepth: 1 }),
+      expect.objectContaining({ taskId: 'a1', toolUseId: 'tu1', skipTranscript: false, spawnDepth: 1 }),
+    ])
+  })
+
   it('re-emits a backgrounded task_started event on task_updated patch.is_backgrounded', () => {
     const events: AgentEvent[] = []
     const mapper = createClaudeAgentEventMapper({ messageId: 'm1', emit: (event) => events.push(event) })

@@ -251,6 +251,9 @@ function settledPageFromRpc(raw: unknown): { sessions: unknown[]; total: number 
   return { sessions: [], total: 0 }
 }
 
+/** How long after a resume / network wake a reused tunnel counts as suspect. */
+const LIFECYCLE_WAKE_WINDOW_MS = 30_000
+
 export class EnvironmentHost {
   readonly registry: EnvironmentRegistryImpl
   readonly credentials: NodeCredentialStore
@@ -300,6 +303,8 @@ export class EnvironmentHost {
   private wakeAllInFlight: Promise<void> | null = null
   private pendingWakeReason: 'app-resume' | 'network-online' | 'network-offline' | null =
     null
+  /** When the last resume / network wake started; reused tunnels get a short check right after one. */
+  private lifecycleWakeAt = 0
   /** Per-connection connect single-flight (startup / wake / manual Connect). */
   private readonly connectInFlight = new Map<string, Promise<ExecutionEnvironmentDescriptor>>()
   /** Single-flight automated SSH re-pair per connectionId. */
@@ -3218,6 +3223,7 @@ export class EnvironmentHost {
   private async doWakeDesiredConnections(
     reason: 'app-resume' | 'network-online' | 'network-offline',
   ): Promise<void> {
+    if (reason !== 'network-offline') this.lifecycleWakeAt = Date.now()
     await this.connections.wakeLiveConnections(reason)
     if (reason === 'network-offline') return
 
@@ -3846,18 +3852,21 @@ export class EnvironmentHost {
     if (spec) {
       return this.tunnels.ensure(known.connectionId, spec, {
         // Process-alive alone is not enough: require HTTP health + identity.
-        // A reused tunnel can be an ssh process still bound to the previous
-        // network; a short check rebuilds it instead of waiting out the full
-        // deadline. A fresh tunnel keeps the full deadline.
+        // Right after a resume or network wake, a reused tunnel can be an ssh
+        // process still bound to the previous network; a short check rebuilds it
+        // instead of waiting out the full deadline. Otherwise a reused tunnel on
+        // a slow link may still be draining a large frame, and a short check
+        // would kill a live forward; it and a fresh tunnel keep the full deadline.
         readiness: async (localBaseUrl, { reused }) => {
           const { assertNodeIdentity, WAKE_HEALTH_PROBE_TIMEOUT_MS } = await import('./node-connection-manager')
+          const short = reused && Date.now() - this.lifecycleWakeAt < LIFECYCLE_WAKE_WINDOW_MS
           await assertNodeIdentity(
             localBaseUrl,
             {
               environmentId: known.environmentId,
               nodePublicKeyFingerprint: known.nodePublicKeyFingerprint,
             },
-            reused ? { timeoutMs: WAKE_HEALTH_PROBE_TIMEOUT_MS } : undefined,
+            short ? { timeoutMs: WAKE_HEALTH_PROBE_TIMEOUT_MS } : undefined,
           )
         },
       })

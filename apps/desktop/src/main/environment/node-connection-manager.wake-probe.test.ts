@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../logger', () => ({ default: { warn: () => {}, info: () => {}, error: () => {}, debug: () => {} } }))
 
-const { assertNodeIdentity, withDeadline } = await import('./node-connection-manager')
+const { assertNodeIdentity, isStillReading, withDeadline } = await import('./node-connection-manager')
 
 describe('wake probe deadlines', () => {
   let server: Server | null = null
@@ -19,6 +19,15 @@ describe('wake probe deadlines', () => {
 
   it('withDeadline leaves the periodic probe on its own deadline', async () => {
     await expect(withDeadline(Promise.resolve('ok'), undefined)).resolves.toBe('ok')
+  })
+
+  it('isStillReading keeps a slow socket that read bytes during a failed probe', () => {
+    expect(isStillReading({ socketId: 1, bytes: 100 }, { socketId: 1, bytes: 5_000 })).toBe(true)
+    // Silent socket, replaced socket, or no TCP socket: the failure stands.
+    expect(isStillReading({ socketId: 1, bytes: 100 }, { socketId: 1, bytes: 100 })).toBe(false)
+    expect(isStillReading({ socketId: 1, bytes: 100 }, { socketId: 2, bytes: 5_000 })).toBe(false)
+    expect(isStillReading(null, { socketId: 1, bytes: 5_000 })).toBe(false)
+    expect(isStillReading({ socketId: 1, bytes: 100 }, null)).toBe(false)
   })
 
   it('assertNodeIdentity honours a short timeout on a silent tunnel', async () => {

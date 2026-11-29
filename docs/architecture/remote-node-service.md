@@ -502,7 +502,10 @@ recorded turn costs about half what the phone link did. Pushes travel in one
 lane and are encoded in send order, which the shared history relies on. A
 frame over 256 KiB is split into fragments (flag 2, u32 message id, u16
 index, u16 total); fragments of one message arrive in order but may
-interleave with other messages. Plain ticketed sockets carry JSON text.
+interleave with other messages. Plain ticketed sockets carry JSON text, which
+the node compresses with WebSocket `permessage-deflate` for any client that
+offers it (`ws` clients do by default, so a controller of any version gets
+it); sealed channel frames are ciphertext and are never deflated again.
 Flag 5 is not a message: it is a loopback tunnel frame, which a plain socket
 carries as a binary frame
 ([browser-loopback-tunnel.md](../features/browser-loopback-tunnel.md#3-tunnel-protocol)).

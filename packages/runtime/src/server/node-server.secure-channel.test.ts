@@ -151,6 +151,8 @@ describe('node server encrypted channel', () => {
     const { device, ticket } = await pairOverChannel(setupResult)
 
     const { ws, channel } = await openChannel(wsUrl, credential)
+    // Sealed frames are ciphertext; deflating them again would only cost time.
+    expect(ws.extensions).toBe('')
     const ticketId = ticket.split('.')[0]!
     ws.send(channel.seal({ type: 'rpc', requestId: 'early', method: 'environment.health' }))
     expect(await nextSealed(ws, channel)).toMatchObject({ type: 'rpc_error', error: { code: 'unauthorized' } })

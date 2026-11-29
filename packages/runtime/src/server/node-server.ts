@@ -211,7 +211,11 @@ export async function startNodeServer<C extends NodeRpcRequestContext = RpcConte
     })
   }
 
-  const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_WS_PAYLOAD })
+  // A plain socket carries JSON text, which deflates to a fraction of its size:
+  // on a slow route that is most of the wait for a session to open. `ws`
+  // clients offer the extension already, so a controller older than this gets
+  // it too. Sealed channel frames are ciphertext, compressed before sealing.
+  const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_WS_PAYLOAD, perMessageDeflate: !opts.secureChannel })
 
   /** Peek, prove and consume a WS ticket; throws `unauthorized` on any failure. */
   const authorizeWsTicket = (

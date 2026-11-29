@@ -554,6 +554,15 @@ export type Messages = {
       thinking: string
       workingWith: string
       addReaction: string
+      reactionHint: string
+      reactionLabels: {
+        good: string
+        great: string
+        perfect: string
+        off: string
+        unsatisfied: string
+        wrong: string
+      }
     }
     forward: {
       select: string
@@ -6542,6 +6551,15 @@ export const en: Messages = {
       thinking: 'Thinking…',
       workingWith: '{{activity}}…',
       addReaction: 'Add reaction',
+      reactionHint: 'Pick feedback',
+      reactionLabels: {
+        good: 'Good',
+        great: 'Love it',
+        perfect: 'Perfect',
+        off: 'Slightly off',
+        unsatisfied: 'Unsatisfied',
+        wrong: 'Wrong',
+      },
     },
     forward: {
       select: 'Select',

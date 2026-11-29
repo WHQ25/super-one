@@ -586,6 +586,15 @@ export const zh: Messages = {
       thinking: '正在思考…',
       workingWith: '{{activity}}…',
       addReaction: '添加表情反馈',
+      reactionHint: '选择反馈',
+      reactionLabels: {
+        good: '满意',
+        great: '很喜欢',
+        perfect: '完美',
+        off: '略有偏差',
+        unsatisfied: '不满意',
+        wrong: '完全不对',
+      },
     },
     forward: {
       select: '多选',

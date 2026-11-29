@@ -152,7 +152,9 @@ export function BotDmMessageRow({
   const isSelected = selectionMode && selectedIds.includes(message.id)
   const { copied, copy } = useCopyText()
   const [pickerOpen, setPickerOpen] = useState(false)
+  const [hoveredEmoji, setHoveredEmoji] = useState<string | null>(null)
   const flyingOriginRef = useRef<{ x: number; y: number; emoji: string } | null>(null)
+  const suppressHoverRef = useRef(false)
 
   const grouped = useMemo(
     () => (isUser ? null : groupContent(message.content, apps)),
@@ -249,7 +251,20 @@ export function BotDmMessageRow({
   const agentError = message.metadata?.errorInfo
   const replyTimestamp = message.metadata?.completedAt ?? message.createdAt
   const activeEmojis = new Set(reactions.map((r) => r.emoji))
+  const reactionLabel = (emoji: string | null): string => {
+    switch (emoji) {
+      case '👍': return t('bots.chat.reactionLabels.good')
+      case '❤️': return t('bots.chat.reactionLabels.great')
+      case '🎉': return t('bots.chat.reactionLabels.perfect')
+      case '😕': return t('bots.chat.reactionLabels.off')
+      case '👎': return t('bots.chat.reactionLabels.unsatisfied')
+      case '❌': return t('bots.chat.reactionLabels.wrong')
+      default: return t('bots.chat.reactionHint')
+    }
+  }
   const handleSelectReaction = (emoji: string, origin?: { x: number; y: number }) => {
+    suppressHoverRef.current = true
+    setHoveredEmoji(null)
     setPickerOpen(false)
     if (activeEmojis.has(emoji)) return
     flyingOriginRef.current = origin ? { x: origin.x, y: origin.y, emoji } : null
@@ -262,6 +277,8 @@ export function BotDmMessageRow({
     })
   }
   const handleClearReaction = (emoji: string) => {
+    suppressHoverRef.current = true
+    setHoveredEmoji(null)
     setPickerOpen(false)
     flyingOriginRef.current = null
     void toggleReaction({
@@ -277,8 +294,14 @@ export function BotDmMessageRow({
   const stickerReactions = !isStreaming && !selectionMode ? (
     <div
       className="pointer-events-auto absolute -top-2.5 -right-1.5 z-20 flex size-6 items-center justify-center"
-      onMouseEnter={() => setPickerOpen(true)}
-      onMouseLeave={() => setPickerOpen(false)}
+      onMouseEnter={() => {
+        if (!suppressHoverRef.current) setPickerOpen(true)
+      }}
+      onMouseLeave={() => {
+        suppressHoverRef.current = false
+        setHoveredEmoji(null)
+        setPickerOpen(false)
+      }}
     >
       {pickerOpen && <div aria-hidden className="absolute -inset-12 rounded-full" />}
       <AnimatePresence>
@@ -296,6 +319,8 @@ export function BotDmMessageRow({
                   transition={{ type: 'spring', stiffness: 520, damping: 24, delay: index * 0.02 }}
                   whileHover={{ scale: 1.32, rotate: 0 }}
                   whileTap={{ scale: 0.9 }}
+                  onMouseEnter={() => setHoveredEmoji(emoji)}
+                  onMouseLeave={() => setHoveredEmoji((cur) => (cur === emoji ? null : cur))}
                   onClick={(e) => {
                     e.stopPropagation()
                     handleSelectReaction(emoji, offset)
@@ -310,6 +335,15 @@ export function BotDmMessageRow({
                 </motion.button>
               )
             })}
+            <motion.div
+              initial={{ opacity: 0, y: 50, scale: 0.9 }}
+              animate={{ opacity: 1, y: 58, scale: 1 }}
+              exit={{ opacity: 0, y: 50, scale: 0.9 }}
+              transition={{ duration: 0.16 }}
+              className="pointer-events-none absolute whitespace-nowrap rounded-full border border-border/60 bg-popover/95 px-2 py-0.5 text-[11px] font-medium text-foreground shadow-sm backdrop-blur-sm"
+            >
+              {reactionLabel(hoveredEmoji)}
+            </motion.div>
           </div>
         )}
       </AnimatePresence>

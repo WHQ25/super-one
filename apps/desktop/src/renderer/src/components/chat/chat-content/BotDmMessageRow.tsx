@@ -35,6 +35,9 @@ import { DesktopUserBubblePorts } from '../user-bubble-ports'
 import { useBotMessageReactions, useBotReactionsStore } from './bot-reactions-store'
 import { useBotSelectionStore } from './bot-selection-store'
 
+const STICKER_SHADOW =
+  'drop-shadow(1.5px 0 0 #fff) drop-shadow(-1.5px 0 0 #fff) drop-shadow(0 1.5px 0 #fff) drop-shadow(0 -1.5px 0 #fff) drop-shadow(1px 1px 0 #fff) drop-shadow(-1px -1px 0 #fff) drop-shadow(1px -1px 0 #fff) drop-shadow(-1px 1px 0 #fff) drop-shadow(0 2px 4px rgba(0,0,0,0.32))'
+
 const EMPTY_KEYWORDS: readonly PromptKeyword[] = []
 
 function EmptyUserBlock() {
@@ -242,21 +245,22 @@ export function BotDmMessageRow({
       {reactions.length > 0 && (
         <div
           data-bot-reactions=""
-          className="pointer-events-auto absolute -top-2.5 -right-2.5 z-10 flex items-center gap-0.5"
+          className="pointer-events-auto absolute -top-3 -right-2 z-10 flex items-center gap-0.5"
         >
           <AnimatePresence initial={false}>
             {reactions.map((reaction) => (
               <motion.button
                 key={reaction.emoji}
                 type="button"
-                initial={{ scale: 0.3, opacity: 0, rotate: -12 }}
-                animate={{ scale: 1, opacity: 1, rotate: 0 }}
-                exit={{ scale: 0.3, opacity: 0, rotate: 12 }}
-                transition={{ type: 'spring', stiffness: 520, damping: 22 }}
-                whileHover={{ scale: 1.15 }}
+                initial={{ scale: 0.3, opacity: 0, rotate: -14 }}
+                animate={{ scale: 1, opacity: 1, rotate: -6 }}
+                exit={{ scale: 0.3, opacity: 0, rotate: 14 }}
+                transition={{ type: 'spring', stiffness: 520, damping: 20 }}
+                whileHover={{ scale: 1.2, rotate: 0 }}
                 whileTap={{ scale: 0.9 }}
                 onClick={() => handleToggleReaction(reaction.emoji)}
-                className="inline-flex h-6 min-w-6 cursor-pointer items-center justify-center rounded-full border-2 border-white bg-popover px-1.5 text-xs leading-none shadow-md transition-colors hover:bg-muted dark:border-white/90"
+                style={{ filter: STICKER_SHADOW }}
+                className="inline-flex cursor-pointer select-none items-center justify-center bg-transparent p-0 text-lg leading-none"
               >
                 <span>{reaction.emoji}</span>
               </motion.button>
@@ -345,7 +349,7 @@ export function BotDmMessageRow({
             <div
               data-bot-message-actions=""
               className={cn(
-                'flex min-h-5 flex-wrap items-center gap-1.5 text-xs text-muted-foreground transition-opacity',
+                'flex h-7 flex-nowrap items-center gap-1.5 text-xs text-muted-foreground transition-opacity',
                 pickerOpen
                   ? 'opacity-100'
                   : 'opacity-0 group-hover/bot-msg:opacity-100 group-focus-within/bot-msg:opacity-100',

@@ -150,7 +150,12 @@ function atomicEntry(key: string, block: ContentBlock): FragmentEntry {
   const full = boundedEntry(key, { kind: 'block', block }, block.type)
   if (full.body.kind !== 'omitted' || !('toolUseId' in block)) return full
   const text = toolBodyText(block)
-  if ('input' in block && block.status !== 'complete' && !jsonObjectRecord(text)) return full
+  if ('input' in block && block.status !== 'complete' && !jsonObjectRecord(text)) {
+    // Streaming input has no stable version to address; the call itself still shows as running.
+    if (block.status !== 'streaming') return full
+    const running = boundedEntry(key, { kind: 'block', block: withToolBody(block, '') }, block.type)
+    return running.body.kind === 'block' ? running : full
+  }
   const ref = { head: withToolBody(block, ''), ...bodyVersion(text) }
   const address = entry(key, { ...full.body, toolBody: ref }, BLOCK_CHARS)
   if (address.bytes <= MAX_FRAGMENT_BYTES) return address

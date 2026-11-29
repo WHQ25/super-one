@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { renderHook, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-import type { AgentEvent, ChatMessage } from '@superone/shared/agent-types'
+import type { AgentEvent, ChatMessage, ContentBlock } from '@superone/shared/agent-types'
 import { fragmentMessage, MAX_FRAGMENT_BYTES } from '@superone/shared/transcript-window/fragment-message'
 import { textMessage } from '@superone/shared/transcript-window/window-fixtures'
 import { materializeWindowMessage } from '@superone/shared/transcript-window/window-store'
@@ -173,6 +173,14 @@ describe('large widgets in a remote session', () => {
       await waitFor(() => expect(result.current[0].content[0]).not.toHaveProperty('loading'))
       expect(result.current[0].content[0]).toMatchObject({ type: 'notice', kind: 'omitted' })
     } finally { Object.defineProperty(window, 'environment', { value: environment, configurable: true }) }
+  })
+
+  it('sends a call whose large input is still streaming as a running call without its input', () => {
+    const partial = source.slice(0, -10)
+    const row = snapshot({ ...message, content: [{ ...message.content[0], status: 'streaming', input: partial } as ContentBlock] })
+    expect(row.content[0]).toMatchObject({ type: 'tool_use', toolUseId: 'w', status: 'streaming', input: '' })
+    const settled = snapshot({ ...message, content: [{ ...message.content[0], input: partial } as ContentBlock] })
+    expect(settled.content[0]).toMatchObject({ type: 'notice', kind: 'omitted' })
   })
 
   it('addresses large template results and preserves an unrelated compact result', () => {

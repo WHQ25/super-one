@@ -74,6 +74,11 @@ before rendering. Later reads use memory or IndexedDB, scoped to the node,
 session, message, call and digest. On a miss it reads consecutive
 `session.toolChunk` pages and verifies the complete body before rendering.
 The node derives these references when reading history, including older stored turns.
+A restored body is held by its version, not by the row object, so the new row
+each live delta delivers renders it at once; until the first read settles the
+row shows a loading line, and only a failed read shows the omission notice.
+A call whose oversized input is still streaming has no stable version yet, and
+travels as its running header without the input.
 
 A drawn widget is framed like an MCP App View (`EmbeddedToolView`): a pinned
 header with the widget glyph before the title, the save actions, and a trailing

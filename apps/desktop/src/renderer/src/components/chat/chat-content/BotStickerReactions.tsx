@@ -181,7 +181,7 @@ export function BotStickerReactions({
         >
           <span>{group.emoji}</span>
           {group.count > 1 && (
-            <span className="absolute -right-1 -bottom-1 rounded-full bg-popover px-1 text-[9px] font-semibold leading-tight text-foreground shadow-sm ring-1 ring-border/70">
+            <span className="text-2xs absolute -right-1 -bottom-1 rounded-full bg-popover px-1 font-semibold leading-tight text-foreground shadow-sm ring-1 ring-border/70">
               {group.count}
             </span>
           )}
@@ -262,7 +262,7 @@ export function BotStickerReactions({
                 animate={{ opacity: 1, y: 68, scale: 1 }}
                 exit={{ opacity: 0, y: 58, scale: 0.9 }}
                 transition={{ duration: 0.16 }}
-                className="pointer-events-none absolute whitespace-nowrap rounded-full border border-border/60 bg-popover/95 px-2 py-0.5 text-[11px] font-medium text-foreground shadow-sm backdrop-blur-sm"
+                className="pointer-events-none absolute whitespace-nowrap rounded-full border border-border/60 bg-popover/95 px-2 py-0.5 text-xs font-medium text-foreground shadow-sm backdrop-blur-sm"
               >
                 {slotLabel(hoveredSlot)}
               </motion.div>
@@ -342,7 +342,7 @@ export function BotStickerReactions({
             >
               <span>{userReaction.emoji}</span>
               {userStickerGroup && userStickerGroup.count > 1 && (
-                <span className="absolute -right-1 -bottom-1 rounded-full bg-popover px-1 text-[9px] font-semibold leading-tight text-foreground shadow-sm ring-1 ring-border/70">
+                <span className="text-2xs absolute -right-1 -bottom-1 rounded-full bg-popover px-1 font-semibold leading-tight text-foreground shadow-sm ring-1 ring-border/70">
                   {userStickerGroup.count}
                 </span>
               )}

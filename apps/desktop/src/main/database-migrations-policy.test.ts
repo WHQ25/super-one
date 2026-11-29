@@ -63,6 +63,9 @@ const CONSTRAINT_ONLY_REBUILDS = [
   // session_id REFERENCES sessions(id) dropped so remote-node sessions can queue sends.
   'DROP TABLE scheduled_sends',
   'RENAME TO scheduled_sends',
+  // UNIQUE(session_id, message_id) widened to include reactor_kind and reactor_id.
+  'RENAME TO bot_message_reactions_old;',
+  'DROP TABLE bot_message_reactions_old;',
 ]
 
 const ALLOWED = [...GRANDFATHERED, ...CONSTRAINT_ONLY_REBUILDS]

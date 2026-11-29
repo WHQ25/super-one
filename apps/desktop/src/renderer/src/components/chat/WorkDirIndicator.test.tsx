@@ -832,7 +832,7 @@ describe('checkout sources', () => {
     expect(screen.queryByText(/Check Out Branch from/)).toBeNull()
   })
 
-  it('offers this computer as the source of a node checkout, without remotes or badges', async () => {
+  it('offers this computer and node remotes as sources of a node checkout, without local branch badges', async () => {
     const REMOTE = NODE.folderPath
     useChatStore.getState().ensureSession(REMOTE)
     useChatStore.setState({ activeProject: REMOTE })
@@ -847,7 +847,7 @@ describe('checkout sources', () => {
     await waitFor(() => expect(listCheckoutSourceBranches).toHaveBeenCalledWith(
       REMOTE, { kind: 'node', connectionId: 'local', folderPath: PROJECT }, undefined,
     ))
-    expect(window.app.getCheckoutSources).not.toHaveBeenCalled()
+    expect(window.app.getCheckoutSources).toHaveBeenCalledWith(REMOTE)
     expect(window.app.getLocalBranchSources).not.toHaveBeenCalled()
   })
 })

@@ -6,6 +6,7 @@ import {
   computeIsInWorktree,
 } from './ChatStatusBar'
 import type { ContentBlock } from '@superone/shared/agent-types'
+import { projectWindowMessage } from '@superone/runtime/stream/delivery/window-projection'
 
 function toolUse(id: string, toolName: string, input: Record<string, unknown>, status: 'streaming' | 'complete' = 'streaming'): ContentBlock & { type: 'tool_use' } {
   return { type: 'tool_use', toolName, toolUseId: id, input: JSON.stringify(input), status, parentToolUseId: null } as ContentBlock & { type: 'tool_use' }
@@ -110,6 +111,20 @@ describe('collectBackgroundActivities', () => {
       const { bashActivities } = collectBackgroundActivities(messages, progress, false)
       expect(bashActivities).toHaveLength(1)
       expect(bashActivities[0].title).toBe('bun install')
+    })
+
+    it('shows a remote bash moved to the background from its transcript window row', () => {
+      const [row] = [projectWindowMessage({
+        id: 'm', role: 'assistant', status: 'streaming', createdAt: '', providerId: 'claude',
+        content: [
+          { ...toolUse('t1', 'Bash', { command: 'sleep 900', timeout: 600000 }, 'complete'), runInBackground: true },
+          toolResult('t1', { summary: 'Command was moved to the background', outputPath: '/tmp/t1.output' }),
+        ],
+      })]
+      const progress = { t1: { description: 'running', completed: false } }
+      const { bashActivities } = collectBackgroundActivities([row], progress, false)
+      expect(bashActivities).toHaveLength(1)
+      expect(bashActivities[0].title).toBe('sleep 900')
     })
 
     it('shows bash with outputPath while taskProgress not completed', () => {

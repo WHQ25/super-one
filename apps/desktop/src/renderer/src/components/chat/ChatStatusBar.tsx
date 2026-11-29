@@ -191,7 +191,8 @@ export function collectBackgroundActivities(
         bashActivities.push({
           id: block.toolUseId,
           kind: 'bash',
-          title: command || 'Bash',
+          // A transcript window row carries the command only as its summary.
+          title: command || block.toolSummary?.trim() || 'Bash',
           toolUse: block,
           result,
         })

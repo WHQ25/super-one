@@ -173,6 +173,8 @@ export function projectTool(block: ContentBlock, ref: string, windowHeaders = fa
     ...(block.toolName === 'Workflow' ? workflowShell(block) : {}),
     // The card's collapsed badge (calls · tokens) and its run state; the children behind it are not sent.
     ...(isSubagentToolName(block.toolName) ? { taskUsage: block.taskUsage, taskStatus: block.taskStatus, runInBackground: block.runInBackground, taskThreadId: block.taskThreadId } : {}),
+    // task_started stamps a shell moved to the background (timeout, Ctrl+B); its input never says so.
+    ...((block.toolName === 'Bash' || block.toolName === 'Monitor') && block.runInBackground ? { runInBackground: true } : {}),
     ...(block.authRequired ? { authRequired: true } : {}),
     ...('suggestedTask' in block && block.suggestedTask ? { suggestedTask: block.suggestedTask } : {}),
     remoteDetail: ref } as ContentBlock

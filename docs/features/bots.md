@@ -266,11 +266,36 @@ credentials (`bots/bot-node.ts`):
   bot, from the node it is bound to; the allowance and channels are the same.
   It adds to the bot's unread count, and opening the Home Thread clears it. The
   message is not written into the node's transcript.
-- **Not yet.** A bot on a node has no routines, no seats in rooms, no
-  self-learning reviews and no unread count for its replies; its work sessions
-  are the node's own collaboration children, without this desktop's checkout
-  rules. A bot that lives on the node, scheduled there while the desktop
-  sleeps, is not built.
+- **Routines.** They live and run on the node
+  (`packages/runtime/src/automations/service.ts`), so they fire while this
+  desktop sleeps. The main bot creates one with `automation_apply` naming the
+  bot; the desktop registers the bot's home there and sends
+  `automation.create` with `bot: { botId, runTarget, promptAppend }`, the
+  bot's run prompt as of then (saving the routine again refreshes it). An
+  `isolated` routine runs in a fresh `run` session of the bot, bound to the
+  Home Thread's controller, and ends with a result row in the Home Thread; a
+  `home` heartbeat is a host turn there, skipped when the thread is busy or
+  waiting. Neither has a turn deadline. The Bots page lists the bot's routines
+  from the node and switches them there. A bot's own node session cannot call
+  `automation_apply` (there is no confirm card for it on the node).
+- **`notify_user` while this desktop is away.** The call is a Host Action
+  waiting for its controller, so it is delivered when the desktop claims it
+  within the action's deadline (two minutes) and fails after that; the
+  routine's result row stays in the Home Thread either way. The desktop
+  accepts it from a run session the node started when the node's record names
+  a bot bound to that node.
+- **Unread.** A reply that finishes in the Home Thread counts one unread from
+  the node's session activity, and the node recording it as seen, on this
+  desktop or a phone, clears it (`observeNodeBotActivity`).
+- **Work sessions.** The node holds them to the bot's home
+  (`apps/cli/src/session/bot-launch-policy.ts`): spawns only, a cwd inside
+  the home and no host-made worktree, the bot's permission mode as the
+  ceiling, no confirmation; each is the bot's `work` session.
+- **Not yet.** No self-learning reviews: a review is an ephemeral side-chat
+  fork with a host-written row, and the node offers neither over RPC (a stored
+  fork would show up in its lists). No seats in rooms: the room floor drives
+  local `Session` objects (`admitTaskNotification`, the snapshot, end-of-turn
+  events), which a node session is not.
 
 ## In a sandbox
 

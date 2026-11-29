@@ -30,8 +30,9 @@ control leases, sessions, and harness execution. Root repository rules apply.
   `session.create` with `bot: { botId, role }` marks them (`botOwner`, with the
   prompt kept for restarts), and those sessions, except `work`, get
   `notify_user` as a Host Action. The catalog otherwise leaves out the bot tools
-  (`DESKTOP_ONLY_SUPERONE_TOOL_NAMES`). The node's automations table carries the
-  bot routine columns for compatibility only.
+  (`DESKTOP_ONLY_SUPERONE_TOOL_NAMES`). The node runs a bound bot's routines
+  (`automation.create` with `bot`, run by `AutomationService`) and holds its
+  work sessions to its home (`src/session/bot-launch-policy.ts`).
 
 ## Find the relevant code
 

@@ -96,16 +96,22 @@ S5 still has to confirm them and whether the GUI image runs in a microVM.
 
 Of phase 13, binding a bot to a paired node is built: its Home Thread runs on
 the node with copies of its soul and user file, its notes live in its home
-there, and the desktop reaches the user. Routines, rooms, reviews and unread
-replies stay local-only for now, and bots that live on the node are not built
-(see [bots.md](../features/bots.md) §On a paired node).
+there, and the desktop reaches the user. Its routines live on the node and its
+scheduler runs them while the desktop sleeps; its work sessions are held to its
+home there; its Home Thread counts unread replies from the node's session
+activity. Self-learning reviews and room seats stay local-only: a review is an
+ephemeral side-chat fork the node cannot make over RPC, and the room floor
+drives local `Session` objects (see [bots.md](../features/bots.md) §On a paired
+node).
 
 Still open: S1–S3 and S5 (S2 needs macOS and S5 needs `sbx`, neither available
 on the machine this was built on; the awake clock ships the S2 check
-unverified), and bots that live on the node (phase 13). S1 and S3 need
-signed-in harnesses running for days. The phone push, the phase 14 channels,
-the node binding and the sandbox were tested against mocked services only, not
-real devices, providers, a paired node or a container backend. When those land, fold what
+unverified), and reviews and room seats for a bot on a node (phase 13). S1
+and S3 need signed-in harnesses running for days. The sandbox's `sbx` flags
+follow its documentation and are unchecked. The phone push, the phase 14
+channels, the node binding and the sandbox were tested against mocked services
+only, not real devices, providers, a paired node or a container backend. When
+those land, fold what
 stays true into `bots.md` and delete this plan and the proposal.
 
 ## Phase 0 — Spikes

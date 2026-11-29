@@ -218,6 +218,15 @@ export function BotDmMessageRow({
             </BotChatUserBubble>
             {!selectionMode && (
               <div className="flex h-5 items-center gap-1.5 text-xs text-muted-foreground opacity-0 transition-opacity group-hover/bot-msg:opacity-100 group-focus-within/bot-msg:opacity-100">
+                {message.createdAt && <MessageTimestamp iso={message.createdAt} />}
+                <button
+                  type="button"
+                  aria-label={t('bots.forward.select')}
+                  onClick={() => startSelection(effectiveSessionId, message.id)}
+                  className="cursor-pointer transition-colors hover:text-foreground"
+                >
+                  <ListChecks className="size-3" />
+                </button>
                 {copyText && (
                   <button
                     type="button"
@@ -228,15 +237,6 @@ export function BotDmMessageRow({
                     {copied ? <Check className="size-3 text-success" /> : <Copy className="size-3" />}
                   </button>
                 )}
-                <button
-                  type="button"
-                  aria-label={t('bots.forward.select')}
-                  onClick={() => startSelection(effectiveSessionId, message.id)}
-                  className="cursor-pointer transition-colors hover:text-foreground"
-                >
-                  <ListChecks className="size-3" />
-                </button>
-                {message.createdAt && <MessageTimestamp iso={message.createdAt} />}
               </div>
             )}
           </div>

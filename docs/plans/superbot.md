@@ -29,7 +29,7 @@ the steps below:
   pre-approval gate reads `defaultLaunchPreapprovalEnabled`, seeded from the old
   flag. Saved-profile rows are removed once by `removeSavedAgentProfilesOnce`.
 - Phase 4: the review threshold for a background run is two tool calls
-  (`BOT_RUN_REVIEW_MIN_TOOL_CALLS`) until S3 measures cost.
+  (`BOT_RUN_REVIEW_MIN_TOOL_CALLS`); S3 on Claude kept it (below).
 - Phase 5: heartbeat and routine turns use the existing task-notification host
   turn (hidden prompt); a quiet heartbeat's reply is folded by a row appended
   after the turn rather than by a new message source.
@@ -106,15 +106,34 @@ room floor now uses (see [bots.md](../features/bots.md) §On a paired node).
 The compaction-time review stays local-only, since the desktop gets no usage
 events from a node.
 
-Still open: S1–S3 and S5 (S2 needs macOS and S5 needs `sbx`, neither available
+S1 and S3 were measured on Claude only (Agent SDK 0.3.330, `claude-haiku-4-5`,
+2026-11-29):
+
+- S3: a fork made as the side chat does (`resume` + `forkSession`), run headless
+  with no tab, reused the parent's cached prompt: with a ~19k-token prefix
+  (preset prompt plus a ~5k-token append) the fork turn read 19,210 and 19,341
+  tokens from cache and wrote 131 and 0, against 10 uncached input tokens. One
+  one-line review cost about $0.004 on Haiku (the delta of
+  `total_cost_usd`, which the SDK reports for the whole lineage). On a larger
+  model and context the same turn scales with cache-read price, roughly
+  $0.01–0.08 per review at 20k–150k tokens on Opus; a review that writes notes
+  takes a few more turns. That keeps `BOT_REVIEW_TURNS` (10) and
+  `BOT_RUN_REVIEW_MIN_TOOL_CALLS` (2) as they are; the per-bot switch remains
+  the control for cost.
+- S1: a `Write` permission parked in `canUseTool` for 30 minutes with the stream
+  idle, then allowed, completed the turn normally (`success`, file written, no
+  SDK or CLI timeout). "Never expires" holds for Claude over that window; days
+  and the other harnesses are not measured.
+
+Still open: S1 beyond 30 minutes and on the other harnesses, S3 on the other
+harnesses, S2 and S5 (S2 needs macOS and S5 needs `sbx`, neither available
 on the machine this was built on; the awake clock ships the S2 check
-unverified). S1
-and S3 need signed-in harnesses running for days. The sandbox's `sbx` flags
-follow its documentation and are unchecked. The phone push, the phase 14
-channels, the node binding and the sandbox were tested against mocked services
-only, not real devices, providers, a paired node or a container backend. When
-those land, fold what
-stays true into `bots.md` and delete this plan and the proposal.
+unverified). Those need signed-in harnesses of each kind, and S1 days of
+runtime. The sandbox's `sbx` flags follow its documentation and are unchecked.
+The phone push, the phase 14 channels, the node binding and the sandbox were
+tested against mocked services only, not real devices, providers, a paired
+node or a container backend. When those land, fold what stays true into
+`bots.md` and delete this plan and the proposal.
 
 ## Phase 0 — Spikes
 

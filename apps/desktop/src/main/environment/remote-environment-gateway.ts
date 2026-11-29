@@ -1,5 +1,6 @@
 import { ARTIFACT_RPC_METHODS, harnessAdvertisementKey, servesMethod, TRANSCRIPT_FOLD_METHOD, type AdvertisedHarnessId } from '@superone/shared/environment'
 import { AsyncCoalescer } from '@superone/runtime/async-coalescer'
+import type { GitRemote, RemoteBranchTip } from '@superone/runtime/git'
 import { randomUUID } from 'node:crypto'
 import { TEMP_FILE_RPC_METHODS, type TempFileStatResult, type TempFileReadRequest, type TempFileReadResult } from '@superone/shared/environment'
 import type {
@@ -878,6 +879,14 @@ export class RemoteEnvironmentGateway implements EnvironmentGateway {
     return this.client.rpc('git.branchTips', { projectId })
   }
 
+  gitRemotes(projectId: string): Promise<{ remotes: GitRemote[] }> {
+    return this.client.rpc('git.remotes', { projectId })
+  }
+
+  gitRemoteBranches(projectId: string, remote: string): Promise<{ branches: RemoteBranchTip[]; fetchedAt?: number }> {
+    return this.client.rpc('git.remoteBranches', { projectId, remote })
+  }
+
   gitBundleHaves(projectId: string): Promise<{ haves: string[] }> {
     return this.client.rpc('git.bundleHaves', { projectId })
   }
@@ -909,6 +918,7 @@ export class RemoteEnvironmentGateway implements EnvironmentGateway {
     snapshot: string | null
     onDiverged?: 'stop' | 'overwrite'
     createOnly?: boolean
+    upstream?: { remote: string; ref: string }
   }): Promise<BranchImportResult> {
     return this.client.rpc('git.applyIncomingBranch', input)
   }

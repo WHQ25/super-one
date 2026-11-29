@@ -26,6 +26,8 @@ import {
   readBranchTipsWithChanges,
   readBundleHaves,
   readAncestryPage,
+  readGitRemotes,
+  readRemoteBranches,
   presentCommits as commitsPresent,
   uploadedBundlePath,
   writeBundleChunk,
@@ -36,6 +38,8 @@ import {
   type AssignBranchResult,
   type HandoffPreview,
   type HandoffResult,
+  type GitRemote,
+  type RemoteBranchTip,
   type WorktreeGit,
 } from '@superone/runtime/git'
 import type { WorkspaceProjects } from './workspace-projects'
@@ -490,6 +494,16 @@ export class WorkspaceGitService {
     return { branches: await readBranchTipsWithChanges(this.git, this.root(projectId)) }
   }
 
+  /** Remotes a controller may fetch and list branches from. */
+  async remotes(projectId: string): Promise<{ remotes: GitRemote[] }> {
+    return { remotes: await readGitRemotes(this.git, this.root(projectId)) }
+  }
+
+  /** `remote`'s remote-tracking branches as of the last fetch. */
+  async remoteBranches(projectId: string, remote: string): Promise<{ branches: RemoteBranchTip[]; fetchedAt?: number }> {
+    return readRemoteBranches(this.git, this.root(projectId), remote)
+  }
+
   /** Commits this repository already has, for a sender to bundle against. */
   async bundleHaves(projectId: string): Promise<{ haves: string[] }> {
     return { haves: await readBundleHaves(this.git, this.root(projectId)) }
@@ -532,6 +546,7 @@ export class WorkspaceGitService {
     snapshot: string | null
     onDiverged?: BranchImportConflictMode
     createOnly?: boolean
+    upstream?: { remote: string; ref: string }
   }): Promise<BranchImportResult> {
     const root = this.root(projectId)
     try {
@@ -543,6 +558,7 @@ export class WorkspaceGitService {
         snapshot: input.snapshot,
         ...(input.onDiverged ? { onDiverged: input.onDiverged } : {}),
         ...(input.createOnly ? { createOnly: true } : {}),
+        ...(input.upstream ? { upstream: input.upstream } : {}),
       })
       if (result.ok) this.projects.touch(projectId)
       return result

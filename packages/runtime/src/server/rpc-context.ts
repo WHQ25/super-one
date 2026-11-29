@@ -181,6 +181,8 @@ export interface WorkspaceGitPort {
     input: { absolutePath?: string | null; branch?: string; haves: string[]; includeWorkingTree: boolean },
   ): Promise<unknown>
   branchTips(projectId: string): Promise<unknown>
+  remotes(projectId: string): Promise<unknown>
+  remoteBranches(projectId: string, remote: string): Promise<unknown>
   bundleHaves(projectId: string): Promise<unknown>
   revList(projectId: string, branch: string, skip: number, maxCount: number): Promise<unknown>
   presentCommits(projectId: string, commits: string[]): Promise<unknown>
@@ -193,6 +195,7 @@ export interface WorkspaceGitPort {
     snapshot: string | null
     onDiverged?: 'stop' | 'overwrite'
     createOnly?: boolean
+    upstream?: { remote: string; ref: string }
   }): Promise<unknown>
   mentionRefs(
     projectId: string,

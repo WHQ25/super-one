@@ -1,6 +1,17 @@
 import { ghRun } from '../git-run'
 import { getEnvironmentHost } from '../environment'
-import { landOnRemote, remoteBranchRelations, remoteBranchTips, remoteBundleHaves, remotePresentCommits, remoteRevList, withRemoteBranchBundle } from '../environment/remote-worktree'
+import {
+  landOnRemote,
+  remoteBranchRelations,
+  remoteBranchTips,
+  remoteBundleHaves,
+  remoteFetch,
+  remoteGitRemotes,
+  remotePresentCommits,
+  remoteRemoteBranches,
+  remoteRevList,
+  withRemoteBranchBundle,
+} from '../environment/remote-worktree'
 import type { CheckoutSourceDeps } from './checkout-sources'
 import { resolveGitMentionCapabilities } from './mention-refs'
 import { localWorktreeGit } from './worktree-ops'
@@ -23,6 +34,9 @@ export function desktopCheckoutSourceDeps(): CheckoutSourceDeps {
       present: (folderPath, commits) => remotePresentCommits(host, folderPath, commits),
       relations: (folderPath, items) => remoteBranchRelations(host, folderPath, items),
       land: (folderPath, incoming, control) => landOnRemote(host, folderPath, incoming, control),
+      remotes: (folderPath) => remoteGitRemotes(host, folderPath),
+      remoteBranches: (folderPath, remote, fetch) => remoteRemoteBranches(host, folderPath, remote, fetch),
+      fetch: (folderPath, remote) => remoteFetch(host, folderPath, remote),
     },
   }
 }

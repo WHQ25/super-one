@@ -16,6 +16,7 @@ import type {
   CheckoutProgressPhase,
 } from '@superone/shared/agent-types'
 import { servesMethod, TEMP_FILE_CHUNK_BYTES } from '@superone/shared/environment'
+import type { GitRemote, RemoteBranchTip } from '@superone/runtime/git'
 import { parseRemoteProjectKey, remoteProjectKey } from '@superone/shared/remote-resource-key'
 import { sanitizeGitRef } from '../path-security'
 import type { EnvironmentHost } from './environment-host'
@@ -231,6 +232,31 @@ export async function remoteBranchTips(
   }
 }
 
+/** A node checkout's git remotes; none when the node cannot list them. */
+export async function remoteGitRemotes(host: EnvironmentHost, folderPath: string): Promise<GitRemote[]> {
+  const node = await nodeGit(host, folderPath, 'git.remotes')
+  if (!node.ok) return []
+  return (await node.gw.gitRemotes(node.projectId)).remotes
+}
+
+/** A node checkout's remote-tracking branches of `remote`, fetched first when `fetch` is set. */
+export async function remoteRemoteBranches(
+  host: EnvironmentHost,
+  folderPath: string,
+  remote: string,
+  fetch: boolean,
+): Promise<{ branches: RemoteBranchTip[]; fetchedAt?: number }> {
+  const node = await requireNodeGit(host, folderPath, 'git.remoteBranches')
+  if (fetch) await node.gw.gitFetch(node.projectId, remote)
+  return node.gw.gitRemoteBranches(node.projectId, remote)
+}
+
+/** Update a node checkout's remote-tracking refs of `remote`. */
+export async function remoteFetch(host: EnvironmentHost, folderPath: string, remote: string): Promise<void> {
+  const node = await requireNodeGit(host, folderPath, 'git.fetch')
+  await node.gw.gitFetch(node.projectId, remote)
+}
+
 export interface NodeBranchBundle {
   /** Local copy of the bundle; null when the receiver already had every commit. */
   bundlePath: string | null
@@ -358,6 +384,7 @@ export async function landOnRemote(
     snapshot: string | null
     onDiverged?: 'stop' | 'overwrite'
     createOnly?: boolean
+    upstream?: { remote: string; ref: string }
   },
   control: TransferControl = {},
 ): Promise<BranchImportResult> {
@@ -393,5 +420,6 @@ export async function landOnRemote(
     snapshot: incoming.snapshot,
     ...(incoming.onDiverged ? { onDiverged: incoming.onDiverged } : {}),
     ...(incoming.createOnly ? { createOnly: true } : {}),
+    ...(incoming.upstream ? { upstream: incoming.upstream } : {}),
   })
 }

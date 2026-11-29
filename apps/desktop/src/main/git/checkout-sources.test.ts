@@ -3,7 +3,19 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { execFileSync } from 'node:child_process'
-import { applyIncomingBranch, branchRelations, exportBranchBundle, gitRun, presentCommits, readAncestryPage, readBranchTips, readBundleHaves, worktreeGit } from '@superone/runtime/git'
+import {
+  applyIncomingBranch,
+  branchRelations,
+  exportBranchBundle,
+  gitRun,
+  presentCommits,
+  readAncestryPage,
+  readBranchTips,
+  readBundleHaves,
+  readGitRemotes,
+  readRemoteBranches,
+  worktreeGit,
+} from '@superone/runtime/git'
 import type { CheckoutProgressPhase, CheckoutSource } from '@superone/shared/agent-types'
 import {
   checkoutFromSource,
@@ -89,6 +101,13 @@ describe('checkout sources', () => {
         control?.onProgress?.('applying')
         return applyIncomingBranch(g, lab, incoming)
       },
+      remotes: async (folderPath) => { expect(folderPath).toBe(LAB); return readGitRemotes(g, lab) },
+      remoteBranches: async (folderPath, remote, fetch) => {
+        expect(folderPath).toBe(LAB)
+        if (fetch) git(lab, ['fetch', '-q', remote])
+        return readRemoteBranches(g, lab, remote)
+      },
+      fetch: async (folderPath, remote) => { expect(folderPath).toBe(LAB); git(lab, ['fetch', '-q', remote]) },
     },
   }
 
@@ -225,7 +244,37 @@ describe('checkout sources', () => {
     // A node target keeps no source record, and this computer is untouched.
     expect(() => git(lab, ['config', '--get-regexp', 'superonesource'])).toThrow()
     expect(git(local, ['status', '--porcelain'])).toBe('M l.txt')
-    expect(await listSourceBranches(deps, LAB, { kind: 'remote', remote: 'origin' })).toEqual({ ok: false, reason: 'unsupported' })
+    expect(await listSourceBranches(deps, LAB, { kind: 'pr' })).toEqual({ ok: false, reason: 'unsupported' })
+  })
+
+  it('checks a node checkout\'s remote branch out through the node, tracking upstream', async () => {
+    git(node, ['switch', '-qc', 'feat/pushed'])
+    const head = commit(node, 'p.txt', 'p\n')
+    git(node, ['push', '-q', 'origin', 'feat/pushed'])
+
+    expect(await checkoutSourcesInfo(deps, LAB)).toEqual({ remotes: [{ name: 'origin', url: origin }], github: false })
+    const cached = await listSourceBranches(deps, LAB, { kind: 'remote', remote: 'origin' })
+    expect(cached.ok && cached.branches.some((b) => b.ref === 'feat/pushed')).toBe(false)
+    const fetched = await listSourceBranches(deps, LAB, { kind: 'remote', remote: 'origin' }, { fetch: true })
+    expect(fetched.ok && fetched.branches.find((b) => b.ref === 'feat/pushed')).toMatchObject({ head, relation: 'new', title: 'origin/feat/pushed' })
+    expect(fetched.ok && fetched.fetchedAt).toBeGreaterThan(Date.now() - 60_000)
+
+    const result = await checkoutFromSource(deps, {
+      folderPath: LAB, source: { kind: 'remote', remote: 'origin' }, branch: { ref: 'feat/pushed', head }, localName: 'feat/pushed',
+    })
+    expect(result).toMatchObject({ ok: true, status: 'created', head })
+    expect(git(lab, ['rev-parse', '--abbrev-ref', 'feat/pushed@{upstream}'])).toBe('origin/feat/pushed')
+    expect(() => git(lab, ['config', '--get-regexp', 'superonesource'])).toThrow()
+
+    // A tip the node has not fetched yet is fetched there before it lands.
+    const next = commit(node, 'p.txt', 'p2\n')
+    git(node, ['push', '-q', 'origin', 'feat/pushed'])
+    const phases: CheckoutProgressPhase[] = []
+    const updated = await checkoutFromSource(deps, {
+      folderPath: LAB, source: { kind: 'remote', remote: 'origin' }, branch: { ref: 'feat/pushed', head: next }, localName: 'feat/pushed',
+    }, { onProgress: (phase) => phases.push(phase) })
+    expect(updated).toMatchObject({ ok: true, status: 'updated', head: next })
+    expect(phases).toEqual(['fetching', 'applying'])
   })
 
   it('relays a branch from one node to another', async () => {

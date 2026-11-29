@@ -12,6 +12,7 @@ import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import type { BranchImportConflictMode, BranchImportResult, BranchRelation, BranchTip, GitBundleExportResult } from '@superone/shared/agent-types'
 import { gitErrorMessage, sanitizeGitRef } from './sanitize-ref'
+import { isGitRemoteName } from './fetch'
 import { parseWorktreePorcelain } from './worktree-porcelain'
 import { parseShortstat } from './shortstat'
 import { withRepoLock } from './repo-lock'
@@ -274,6 +275,8 @@ export interface IncomingBranchInput {
   onDiverged?: BranchImportConflictMode
   /** "Save as": refuse a name that already exists. */
   createOnly?: boolean
+  /** A tip from a git remote: the landed branch tracks `<remote>/<ref>`. */
+  upstream?: { remote: string; ref: string }
 }
 
 /**
@@ -295,8 +298,22 @@ export async function applyIncomingBranch(
   if (!OBJECT_ID.test(input.head) || (input.snapshot !== null && !OBJECT_ID.test(input.snapshot))) {
     return { ok: false, reason: 'error', error: 'invalid commit id' }
   }
+  let upstream: string | null = null
+  if (input.upstream) {
+    if (!isGitRemoteName(input.upstream.remote)) return { ok: false, reason: 'error', error: 'invalid remote name' }
+    try {
+      upstream = `${input.upstream.remote}/${sanitizeGitRef(input.upstream.ref)}`
+    } catch (err) {
+      return { ok: false, reason: 'error', error: gitErrorMessage(err) }
+    }
+  }
   // Ref moves and `reset --keep` queue with this host's other repository mutations.
-  return withRepoLock(repoPath, () => landIncoming(git, repoPath, name, input))
+  return withRepoLock(repoPath, async () => {
+    const result = await landIncoming(git, repoPath, name, input)
+    // Best effort: the branch has landed either way.
+    if (result.ok && upstream) await git.write(repoPath, ['branch', `--set-upstream-to=${upstream}`, name]).catch(() => {})
+    return result
+  })
 }
 
 async function landIncoming(git: WorktreeGit, repoPath: string, name: string, input: IncomingBranchInput): Promise<BranchImportResult> {

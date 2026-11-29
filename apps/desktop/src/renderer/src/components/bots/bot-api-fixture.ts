@@ -156,5 +156,6 @@ export function botApiFixture(initial: BotSummary[], files: BotFilesFixture = {}
       reactionsBySession.set(sessionId, next)
       return { added: !exists, reactions: next }
     },
+    forwardToBot: async (botId) => ({ botId, sessionId: `home-${botId}`, projectPath: `/bots/${botId}` }),
   }
 }

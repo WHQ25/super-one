@@ -6,10 +6,12 @@ import { Button } from '@superone/ui/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@superone/ui/components/ui/dropdown-menu'
 import { IconButton } from '@superone/ui/components/ui/icon-button'
 import { cn } from '@superone/ui/lib/utils'
-import type { BotSummary } from '@superone/shared/bot'
+import type { BotSummary, ForwardableMessage } from '@superone/shared/bot'
 import type { BotManagementAPI } from '@superone/shared/bot-management'
 import { ROOM_MESSAGE_MAX, type RoomMember } from '@superone/shared/bot-rooms'
 import { RoomLogPresenter, RoomMemberChip } from '@superone/chat-view/presenters/RoomLog'
+import { BotForwardDialog, BotSelectionBar } from '../bots/BotForwardDialog'
+import { useBotSelectionStore } from '../chat/chat-content/bot-selection-store'
 import { useBots } from '../sidebar/use-bots'
 import { RoomDeleteDialog, RoomEditorDialog, type RoomDraft } from './RoomDialogs'
 import { useRoom } from './use-rooms'
@@ -39,9 +41,36 @@ export function RoomView({ roomId, api = window.app.bots, bots: providedBots, on
   const [highlight, setHighlight] = useState(0)
   const [editingRoom, setEditingRoom] = useState<RoomDraft | null>(null)
   const [deletingRoom, setDeletingRoom] = useState<boolean>(false)
+  const [forwardOpen, setForwardOpen] = useState(false)
+  const selectionScope = `room:${roomId}`
+  const activeScopeId = useBotSelectionStore((s) => s.activeScopeId)
+  const selectedIds = useBotSelectionStore((s) => s.selectedIds)
+  const startSelection = useBotSelectionStore((s) => s.startSelection)
+  const toggleSelection = useBotSelectionStore((s) => s.toggleSelection)
+  const clearSelection = useBotSelectionStore((s) => s.clearSelection)
+  const selectionMode = activeScopeId === selectionScope
+  const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds])
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const endRef = useRef<HTMLDivElement>(null)
   const members = useMemo(() => summary?.members ?? [], [summary])
+  const forwardableMessages = useMemo<ForwardableMessage[]>(() => {
+    if (!forwardOpen || !selectionMode || !messages) return []
+    return messages
+      .filter((message) => selectedSet.has(message.id))
+      .map((message) => {
+        const sender = message.sender
+        const senderName =
+          sender.kind === 'user'
+            ? t('bots.forward.you')
+            : (members.find((m) => m.botId === sender.botId)?.name ?? t('rooms.formerMember'))
+        return {
+          id: message.id,
+          senderName,
+          content: message.content,
+          createdAt: message.createdAt,
+        }
+      })
+  }, [forwardOpen, selectionMode, messages, selectedSet, members, t])
 
   useEffect(() => {
     endRef.current?.scrollIntoView?.({ block: 'end' })
@@ -133,46 +162,68 @@ export function RoomView({ roomId, api = window.app.bots, bots: providedBots, on
                 replyingBotId={summary?.replyingBotId}
                 waitingForUser={summary?.waitingForUser}
                 renderBody={renderMarkdown ? (message) => renderMarkdown(message.content) : undefined}
+                selectionMode={selectionMode}
+                selectedIds={selectedSet}
+                onToggleSelect={(id) => toggleSelection(selectionScope, id)}
+                onStartSelect={(id) => startSelection(selectionScope, id)}
               />
             )}
           <div ref={endRef} />
         </div>
       </div>
       <div className="relative shrink-0 border-t border-border px-4 py-3">
-        {suggestions.length > 0 && (
-          <ul role="listbox" aria-label={t('rooms.members')} className="absolute bottom-full left-4 mb-1 min-w-48 overflow-hidden rounded-md border border-border bg-popover py-1 shadow-md">
-            {suggestions.map((member, index) => (
-              <li key={member.botId} role="option" aria-selected={index === highlight}>
-                <button
-                  type="button"
-                  onMouseDown={(e) => { e.preventDefault(); pick(member) }}
-                  className={cn('flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-sm hover:bg-muted', index === highlight && 'bg-muted')}
-                >
-                  <RoomMemberChip member={member} />
-                  <span className="text-xs text-muted-foreground">@{member.slug}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-        <div className="mx-auto flex w-full max-w-3xl items-end gap-2 rounded-2xl border border-border/80 bg-background/90 p-2 shadow-xs focus-within:border-ring">
-          <textarea
-            ref={inputRef}
-            aria-label={t('rooms.composerPlaceholder')}
-            placeholder={t('rooms.composerPlaceholder')}
-            value={draft}
-            maxLength={ROOM_MESSAGE_MAX}
-            rows={2}
-            onChange={(e) => { setDraft(e.target.value); setCaret(e.target.selectionStart); setHighlight(0) }}
-            onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
-            onKeyDown={onKeyDown}
-            className="min-h-10 flex-1 resize-none bg-transparent px-2 py-1.5 text-sm placeholder:text-muted-foreground/70 focus:outline-none"
+        {selectionMode ? (
+          <BotSelectionBar
+            count={selectedIds.length}
+            onForward={() => setForwardOpen(true)}
+            onCancel={clearSelection}
           />
-          {summary?.replyingBotId
-            ? <Button variant="outline" size="sm" className="rounded-xl" onClick={() => void api.stopRoom(roomId)}><Square className="size-3.5" />{t('rooms.stop')}</Button>
-            : <Button size="sm" className="rounded-xl" disabled={!draft.trim() || sending} onClick={() => void send()}>{sending ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}{t('rooms.send')}</Button>}
-        </div>
+        ) : (
+          <>
+            {suggestions.length > 0 && (
+              <ul role="listbox" aria-label={t('rooms.members')} className="absolute bottom-full left-4 mb-1 min-w-48 overflow-hidden rounded-md border border-border bg-popover py-1 shadow-md">
+                {suggestions.map((member, index) => (
+                  <li key={member.botId} role="option" aria-selected={index === highlight}>
+                    <button
+                      type="button"
+                      onMouseDown={(e) => { e.preventDefault(); pick(member) }}
+                      className={cn('flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-sm hover:bg-muted', index === highlight && 'bg-muted')}
+                    >
+                      <RoomMemberChip member={member} />
+                      <span className="text-xs text-muted-foreground">@{member.slug}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div className="mx-auto flex w-full max-w-3xl items-end gap-2 rounded-2xl border border-border/80 bg-background/90 p-2 shadow-xs focus-within:border-ring">
+              <textarea
+                ref={inputRef}
+                aria-label={t('rooms.composerPlaceholder')}
+                placeholder={t('rooms.composerPlaceholder')}
+                value={draft}
+                maxLength={ROOM_MESSAGE_MAX}
+                rows={2}
+                onChange={(e) => { setDraft(e.target.value); setCaret(e.target.selectionStart); setHighlight(0) }}
+                onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
+                onKeyDown={onKeyDown}
+                className="min-h-10 flex-1 resize-none bg-transparent px-2 py-1.5 text-sm placeholder:text-muted-foreground/70 focus:outline-none"
+              />
+              {summary?.replyingBotId
+                ? <Button variant="outline" size="sm" className="rounded-xl" onClick={() => void api.stopRoom(roomId)}><Square className="size-3.5" />{t('rooms.stop')}</Button>
+                : <Button size="sm" className="rounded-xl" disabled={!draft.trim() || sending} onClick={() => void send()}>{sending ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}{t('rooms.send')}</Button>}
+            </div>
+          </>
+        )}
       </div>
+      <BotForwardDialog
+        open={forwardOpen}
+        messages={forwardableMessages}
+        api={api}
+        bots={bots}
+        onOpenChange={setForwardOpen}
+        onForwarded={clearSelection}
+      />
       <RoomEditorDialog
         draft={editingRoom}
         bots={bots}

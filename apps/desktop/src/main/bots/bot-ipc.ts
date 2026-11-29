@@ -44,6 +44,12 @@ export function registerBotIpc(ipc: Pick<IpcMain, 'handle'>): void {
     return bots?.isEnabled() ? bots.list() : []
   })
   ipc.handle(BOT_CHANNELS.openHome, (_event, botId: string) => service().openHome(botId))
+  ipc.handle(BOT_CHANNELS.forwardToBot, (_event, botId: string, content: string) => {
+    if (typeof botId !== 'string' || typeof content !== 'string' || !content.trim()) {
+      throw new Error('Invalid forward payload')
+    }
+    return service().forwardToBot(botId, content)
+  })
   ipc.handle(BOT_CHANNELS.rotateHome, (_event, botId: string) => service().newHome(botId))
   ipc.handle(BOT_CHANNELS.update, (_event, input: { id: string; spec: unknown }) => {
     const parsed = parseBotSpec(input?.spec)

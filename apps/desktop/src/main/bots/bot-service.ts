@@ -84,6 +84,7 @@ export interface BotServiceDeps {
   defaultHarness: () => HarnessId
   getSession: (sessionId: string) => LiveSession | null
   disposeSession: (sessionId: string) => Promise<void>
+  sendToSession?: (sessionId: string, content: string, clientMessageId: string) => Promise<void>
 }
 
 export interface BotHomeThread {
@@ -315,6 +316,26 @@ export class BotService {
     resetBotNodeUnread(thread.environmentId, thread.sessionId)
     notifyBotList()
     return { botId, sessionId: thread.sessionId, projectPath: thread.projectPath }
+  }
+
+  async forwardToBot(botId: string, content: string): Promise<BotHomeThread> {
+    const row = this.requireBot(botId)
+    const thread = await this.openHome(botId)
+    const nodeId = botNodeId(row)
+    if (nodeId) {
+      const { getEnvironmentHost } = await import('../environment/environment-host')
+      await getEnvironmentHost().sendSessionMessage(nodeId, {
+        sessionId: thread.sessionId,
+        text: content,
+        echoUserMessage: true,
+        clientMessageId: randomUUID(),
+        projectPath: thread.projectPath,
+      })
+    } else {
+      if (!this.deps.sendToSession) throw new Error('Session sender is not configured.')
+      await this.deps.sendToSession(thread.sessionId, content, randomUUID())
+    }
+    return thread
   }
 
   /** `/new` from the Bots page: a fresh Home Thread wherever the bot runs. */

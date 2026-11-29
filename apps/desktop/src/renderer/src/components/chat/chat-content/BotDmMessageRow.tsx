@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { AnimatePresence, motion } from 'motion/react'
-import { Check, Copy, SmilePlus } from 'lucide-react'
+import { Check, Copy, ListChecks, SmilePlus } from 'lucide-react'
 import type { AgentStatus, ChatMessage, ContentBlock } from '@superone/shared/agent-types'
 import { BOT_REACTION_EMOJIS, type BotSummary } from '@superone/shared/bot'
 import type { MiniAppEntry } from '@superone/shared/miniapp-types'
@@ -33,6 +33,7 @@ import { groupContent } from '../chat-message/groupContent'
 import { collectGeneratedMedia, parseMcpToolName } from '../tool-display'
 import { DesktopUserBubblePorts } from '../user-bubble-ports'
 import { useBotMessageReactions, useBotReactionsStore } from './bot-reactions-store'
+import { useBotSelectionStore } from './bot-selection-store'
 
 const EMPTY_KEYWORDS: readonly PromptKeyword[] = []
 
@@ -131,6 +132,12 @@ export function BotDmMessageRow({
   const effectiveSessionId = sessionId ?? bot.id
   const reactions = useBotMessageReactions(isUser ? null : effectiveSessionId, message.id)
   const toggleReaction = useBotReactionsStore((s) => s.toggleReaction)
+  const selectionScope = useBotSelectionStore((s) => s.activeScopeId)
+  const selectedIds = useBotSelectionStore((s) => s.selectedIds)
+  const startSelection = useBotSelectionStore((s) => s.startSelection)
+  const toggleSelection = useBotSelectionStore((s) => s.toggleSelection)
+  const selectionMode = selectionScope === effectiveSessionId
+  const isSelected = selectionMode && selectedIds.includes(message.id)
   const { copied, copy } = useCopyText()
   const [pickerOpen, setPickerOpen] = useState(false)
 
@@ -156,24 +163,61 @@ export function BotDmMessageRow({
   }, [isUser, grouped, message.content, apps, isStreaming])
 
   const copyText = useMemo(() => textBlocks.join('\n\n'), [textBlocks])
+  const selectionCheckbox = selectionMode ? (
+    <button
+      type="button"
+      data-bot-select-checkbox=""
+      aria-pressed={isSelected}
+      aria-label={t('bots.forward.select')}
+      onClick={(e) => {
+        e.stopPropagation()
+        toggleSelection(effectiveSessionId, message.id)
+      }}
+      className={cn(
+        'mt-1.5 flex size-4 shrink-0 cursor-pointer items-center justify-center rounded border transition-colors',
+        isSelected
+          ? 'border-primary bg-primary text-primary-foreground'
+          : 'border-border bg-background hover:border-primary/60',
+      )}
+    >
+      {isSelected && <Check className="size-3" />}
+    </button>
+  ) : null
 
   if (isUser) {
     return (
       <DesktopUserBubblePorts>
-        <div className="group/bot-msg flex flex-col items-end gap-1">
-          <BotChatUserBubble>
-            <UserMessageContentPresenter
-              message={message}
-              promptKeywords={EMPTY_KEYWORDS}
-              Block={EmptyUserBlock}
-            />
-          </BotChatUserBubble>
-          {message.createdAt && (
-            <MessageTimestamp
-              iso={message.createdAt}
-              className="text-xs opacity-0 transition-opacity group-hover/bot-msg:opacity-100"
-            />
+        <div
+          className={cn(
+            'group/bot-msg flex items-start gap-2.5 rounded-xl transition-colors',
+            selectionMode && 'cursor-pointer px-1.5 py-0.5 hover:bg-muted/35',
+            isSelected && 'bg-primary/5',
           )}
+          onClick={selectionMode ? () => toggleSelection(effectiveSessionId, message.id) : undefined}
+        >
+          {selectionCheckbox}
+          <div className="flex min-w-0 flex-1 flex-col items-end gap-1">
+            <BotChatUserBubble>
+              <UserMessageContentPresenter
+                message={message}
+                promptKeywords={EMPTY_KEYWORDS}
+                Block={EmptyUserBlock}
+              />
+            </BotChatUserBubble>
+            {!selectionMode && (
+              <div className="flex items-center gap-1.5 text-xs text-muted-foreground opacity-0 transition-opacity group-hover/bot-msg:opacity-100">
+                <button
+                  type="button"
+                  aria-label={t('bots.forward.select')}
+                  onClick={() => startSelection(effectiveSessionId, message.id)}
+                  className="cursor-pointer transition-colors hover:text-foreground"
+                >
+                  <ListChecks className="size-3" />
+                </button>
+                {message.createdAt && <MessageTimestamp iso={message.createdAt} />}
+              </div>
+            )}
+          </div>
         </div>
       </DesktopUserBubblePorts>
     )
@@ -194,8 +238,17 @@ export function BotDmMessageRow({
   }
 
   return (
-    <div className="group/bot-msg">
-      <BotChatMessageBubble bot={bot} state={isStreaming ? 'working' : 'idle'} hideAvatar>
+    <div
+      className={cn(
+        'group/bot-msg flex items-start gap-2.5 rounded-xl transition-colors',
+        selectionMode && 'cursor-pointer px-1.5 py-0.5 hover:bg-muted/35',
+        isSelected && 'bg-primary/5',
+      )}
+      onClick={selectionMode ? () => toggleSelection(effectiveSessionId, message.id) : undefined}
+    >
+      {selectionCheckbox}
+      <div className="min-w-0 flex-1">
+        <BotChatMessageBubble bot={bot} state={isStreaming ? 'working' : 'idle'} hideAvatar>
         <div className="space-y-2 [&>*:first-child]:mt-0 [&_.prose>*:first-child]:mt-0">
           {toolBlocks.map((block, index) => {
             const id = block.toolUseId ?? `tool-${index}`
@@ -266,7 +319,7 @@ export function BotDmMessageRow({
               </div>
             )}
           </AnimatePresence>
-          {!isStreaming && (
+          {!isStreaming && !selectionMode && (
             <div
               data-bot-message-actions=""
               className={cn(
@@ -287,6 +340,14 @@ export function BotDmMessageRow({
                 </button>
               )}
               {copyText && <SpeakReplyButton messageId={message.id} text={copyText} />}
+              <button
+                type="button"
+                aria-label={t('bots.forward.select')}
+                onClick={() => startSelection(effectiveSessionId, message.id)}
+                className="cursor-pointer transition-colors hover:text-foreground"
+              >
+                <ListChecks className="size-3" />
+              </button>
               <button
                 type="button"
                 aria-label={t('bots.chat.addReaction')}
@@ -334,6 +395,7 @@ export function BotDmMessageRow({
           )}
         </div>
       </BotChatMessageBubble>
+      </div>
     </div>
   )
 }

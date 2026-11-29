@@ -671,6 +671,29 @@ export interface BotMessageReaction {
   createdAt: string
 }
 
+export interface ForwardableMessage {
+  id: string
+  senderName: string
+  content: string
+  createdAt?: string
+}
+
+export function formatForwardedTranscript(
+  messages: readonly ForwardableMessage[],
+  note?: string,
+): string {
+  const blocks = messages
+    .map((message) => {
+      const body = message.content.trim()
+      if (!body) return ''
+      return `**${message.senderName}**:\n${body}`
+    })
+    .filter(Boolean)
+  const transcript = ['[Forwarded messages]', ...blocks].join('\n\n')
+  const trimmedNote = note?.trim()
+  return trimmedNote ? `${trimmedNote}\n\n${transcript}` : transcript
+}
+
 /**
  * The fixed prompt of a self-learning review (proposal §3). Sent as the one
  * turn of an ephemeral fork of the thread, so the fork has the full context

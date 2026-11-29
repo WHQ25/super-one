@@ -708,6 +708,11 @@ configureBotService({
   },
   getSession: (sessionId) => sessionManager.getSession(sessionId),
   disposeSession: (sessionId) => sessionManager.disposeSession(sessionId),
+  sendToSession: async (sessionId, content, clientMessageId) => {
+    const session = sessionManager.getSession(sessionId) ?? await sessionManager.resumeSession(sessionId, { passive: true })
+    if (!session) throw new Error(`Session not found: ${sessionId}`)
+    await session.send({ content, clientMessageId, priority: 'next' })
+  },
 })
 botReviewer = new BotReviewer({ sessions: sessionManager, bots: getBotService()!, superoneHome, remoteThread: (bot, sessionId) => nodeReviewThread(bot, sessionId, superoneHome) })
 botToolsReloader = new BotToolsReloader({ bots: getBotService()!, sessions: sessionManager })

@@ -555,6 +555,21 @@ export type Messages = {
       workingWith: string
       addReaction: string
     }
+    forward: {
+      select: string
+      selectedCount: string
+      forward: string
+      cancel: string
+      title: string
+      searchPlaceholder: string
+      botsSection: string
+      roomsSection: string
+      emptyTargets: string
+      notePlaceholder: string
+      send: string
+      sent: string
+      you: string
+    }
     session: {
       maximize: string
       restoreToBot: string
@@ -6527,6 +6542,21 @@ export const en: Messages = {
       thinking: 'Thinking…',
       workingWith: '{{activity}}…',
       addReaction: 'Add reaction',
+    },
+    forward: {
+      select: 'Select',
+      selectedCount: '{{count}} selected',
+      forward: 'Forward',
+      cancel: 'Cancel',
+      title: 'Forward messages',
+      searchPlaceholder: 'Search bots or rooms…',
+      botsSection: 'Bots',
+      roomsSection: 'Rooms',
+      emptyTargets: 'No matching bots or rooms.',
+      notePlaceholder: 'Add an optional note…',
+      send: 'Send',
+      sent: 'Forwarded to {{target}}',
+      you: 'You',
     },
     session: {
       maximize: 'Open as full session',

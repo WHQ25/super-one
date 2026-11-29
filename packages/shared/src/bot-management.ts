@@ -34,6 +34,7 @@ export const BOT_CHANNELS = {
   searchMessages: 'bots:search-messages',
   reactions: 'bots:reactions',
   toggleReaction: 'bots:toggle-reaction',
+  forwardToBot: 'bots:forward-to-bot',
   /** main → renderer: a room's log or state changed (payload: roomId). */
   roomsChanged: 'bots:rooms-changed',
   setRoutineEnabled: 'bots:set-routine-enabled',
@@ -160,6 +161,7 @@ export interface BotManagementAPI {
     emoji: string
     messageExcerpt?: string
   }): Promise<{ added: boolean; reactions: BotMessageReaction[] }>
+  forwardToBot?(botId: string, content: string): Promise<BotHomeThreadRef>
 }
 
 export interface BotMessageSearchHit {

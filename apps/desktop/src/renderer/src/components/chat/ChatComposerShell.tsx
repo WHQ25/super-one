@@ -1,10 +1,11 @@
-import { memo, useState } from 'react'
+import { memo, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { GitFork, Smartphone } from 'lucide-react'
 import { toast } from 'sonner'
+import type { ForwardableMessage } from '@superone/shared/bot'
 import { SlotChain } from '@superone/ui-slots/react'
 import { PluginSlotErrorBoundary } from '@/lib/ui-slots'
-import { useChatStore, useActiveSession, useIsRemoteLocked, useRemoteControlReleased, useSessionControlHolder, useSessionRemoteController } from '@/stores/chat'
+import { getActiveSessionView, useChatStore, useActiveSession, useIsRemoteLocked, useRemoteControlReleased, useSessionControlHolder, useSessionRemoteController } from '@/stores/chat'
 import { useSessionScope } from '@/stores/chat-store/session-scope'
 import { applyControlHolder, applyRemoteControlChange } from '@/stores/chat-store/helpers/remote-control'
 import { parseRemoteProjectKey } from '@/lib/remote-project-key'
@@ -22,7 +23,9 @@ import { resolveProvider } from '@/stores/chat-store/helpers/provider-routing'
 import { ChatInput } from './ChatInput'
 import { ChatStatusBar } from './ChatStatusBar'
 import { BotStatusBar } from '@/components/bots/BotStatusBar'
+import { BotForwardDialog, BotSelectionBar } from '@/components/bots/BotForwardDialog'
 import { isBotDmSession, useBotForProject } from '@/components/bots/use-active-bot'
+import { useBotSelectionStore } from './chat-content/bot-selection-store'
 import { HarnessUpgradeComposer } from './HarnessUpgradeComposer'
 import { RemoteComposerBanner } from './RemoteComposerBanner'
 import { RemoteControlBanner } from './RemoteControllerBanner'
@@ -70,6 +73,33 @@ export const ChatComposerShell = memo(function ChatComposerShell({
   const activeBot = useBotForProject(projectPath)
   const displayedSessionId = useActiveSession((s) => (activeBot ? (scope?.sessionId ?? s._activeSessionId) : null))
   const isBotDm = isBotDmSession(activeBot, displayedSessionId, scope)
+  const selectionScope = useBotSelectionStore((s) => s.activeScopeId)
+  const selectedIds = useBotSelectionStore((s) => s.selectedIds)
+  const clearSelection = useBotSelectionStore((s) => s.clearSelection)
+  const [forwardOpen, setForwardOpen] = useState(false)
+  const isBotSelectionActive = isBotDm && Boolean(displayedSessionId) && selectionScope === displayedSessionId
+  const forwardableMessages = useMemo<ForwardableMessage[]>(() => {
+    if (!forwardOpen || !isBotSelectionActive) return []
+    const view = getActiveSessionView(scope)
+    const selectedSet = new Set(selectedIds)
+    const result: ForwardableMessage[] = []
+    for (const msg of view.messages) {
+      if (!selectedSet.has(msg.id)) continue
+      const content = msg.content
+        .filter((b): b is { type: 'text'; text: string } => b.type === 'text')
+        .map((b) => b.text.trim())
+        .filter(Boolean)
+        .join('\n\n')
+      if (!content) continue
+      result.push({
+        id: msg.id,
+        senderName: msg.role === 'user' ? t('bots.forward.you') : (activeBot?.name ?? 'Bot'),
+        content,
+        createdAt: msg.createdAt,
+      })
+    }
+    return result
+  }, [forwardOpen, isBotSelectionActive, scope, selectedIds, activeBot?.name, t])
 
   const provider = resolveProvider({ sessionProvider, preferredProvider })
   const catalogId = catalogIdForSessionProvider(provider, acpAgentId)
@@ -201,6 +231,25 @@ export const ChatComposerShell = memo(function ChatComposerShell({
           Disconnect
         </button>
       </div>
+    )
+  }
+  if (isBotSelectionActive) {
+    return (
+      <>
+        <div className="px-4 py-2">
+          <BotSelectionBar
+            count={selectedIds.length}
+            onForward={() => setForwardOpen(true)}
+            onCancel={clearSelection}
+          />
+        </div>
+        <BotForwardDialog
+          open={forwardOpen}
+          messages={forwardableMessages}
+          onOpenChange={setForwardOpen}
+          onForwarded={clearSelection}
+        />
+      </>
     )
   }
   return (

@@ -13,6 +13,7 @@ import {
 } from '@superone/chat-view/presenters/BotChatTranscript'
 import { BotDmMessageRow, botDmExecutionStatus, hasBotDmVisibleContent } from './BotDmMessageRow'
 import { useBotReactionsStore } from './bot-reactions-store'
+import { useBotSelectionStore } from './bot-selection-store'
 import { botFixture } from '@/components/sidebar/bot-fixtures'
 
 const t = ((key: string, opts?: Record<string, unknown>) =>
@@ -212,5 +213,27 @@ describe('BotChatTranscript & BotDmMessageRow helpers', () => {
       })
     })
     expect(container.querySelector('[data-bot-reactions]')?.textContent).toContain('👍')
+  })
+
+  it('enters multi-select mode from Select button with message pre-selected', () => {
+    useBotSelectionStore.getState().clearSelection()
+    const bot = botFixture({ id: 'b1', name: 'SuperBot', isMain: true })
+    const message: ChatMessage = {
+      id: 'a-select',
+      role: 'assistant',
+      status: 'complete',
+      providerId: 'claude',
+      content: [{ type: 'text', text: 'Forward me' }],
+      createdAt: '2026-01-01T00:00:00Z',
+    }
+    const { container, getByRole } = render(
+      <BotDmMessageRow bot={bot} message={message} sessionId="s-sel" isStreaming={false} />,
+    )
+
+    fireEvent.click(getByRole('button', { name: 'Select' }))
+    const checkbox = container.querySelector('[data-bot-select-checkbox]')
+    expect(checkbox).not.toBeNull()
+    expect(checkbox?.getAttribute('aria-pressed')).toBe('true')
+    useBotSelectionStore.getState().clearSelection()
   })
 })

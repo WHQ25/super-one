@@ -227,4 +227,18 @@ describe('heartbeat folding and digests', () => {
     expect(prompt).toContain('- ❌ [negative: completely wrong] on: "Wrong file path"')
     expect(prompt).toContain('</user-reactions>')
   })
+
+  it('formats forwarded transcript chronologically with optional note', async () => {
+    const { formatForwardedTranscript } = await import('./bot')
+    const out = formatForwardedTranscript(
+      [
+        { id: '1', senderName: 'You', content: 'Check the build.' },
+        { id: '2', senderName: 'SuperBot', content: 'All green.' },
+      ],
+      'FYI',
+    )
+    expect(out).toBe('FYI\n\n[Forwarded messages]\n\n**You**:\nCheck the build.\n\n**SuperBot**:\nAll green.')
+    expect(formatForwardedTranscript([{ id: '1', senderName: 'You', content: 'Hi' }]))
+      .toBe('[Forwarded messages]\n\n**You**:\nHi')
+  })
 })

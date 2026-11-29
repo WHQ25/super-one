@@ -155,6 +155,7 @@ export function BotDmMessageRow({
   const [hoveredEmoji, setHoveredEmoji] = useState<string | null>(null)
   const flyingOriginRef = useRef<{ x: number; y: number; emoji: string } | null>(null)
   const suppressHoverRef = useRef(false)
+  const suppressUntilRef = useRef(0)
 
   const grouped = useMemo(
     () => (isUser ? null : groupContent(message.content, apps)),
@@ -264,6 +265,7 @@ export function BotDmMessageRow({
   }
   const handleSelectReaction = (emoji: string, origin?: { x: number; y: number }) => {
     suppressHoverRef.current = true
+    suppressUntilRef.current = Date.now() + 450
     setHoveredEmoji(null)
     setPickerOpen(false)
     if (activeEmojis.has(emoji)) return
@@ -278,6 +280,7 @@ export function BotDmMessageRow({
   }
   const handleClearReaction = (emoji: string) => {
     suppressHoverRef.current = true
+    suppressUntilRef.current = Date.now() + 450
     setHoveredEmoji(null)
     setPickerOpen(false)
     flyingOriginRef.current = null
@@ -295,10 +298,14 @@ export function BotDmMessageRow({
     <div
       className="pointer-events-auto absolute -top-2.5 -right-1.5 z-20 flex size-6 items-center justify-center"
       onMouseEnter={() => {
-        if (!suppressHoverRef.current) setPickerOpen(true)
+        if (!suppressHoverRef.current && Date.now() >= suppressUntilRef.current) {
+          setPickerOpen(true)
+        }
       }}
       onMouseLeave={() => {
-        suppressHoverRef.current = false
+        if (Date.now() >= suppressUntilRef.current) {
+          suppressHoverRef.current = false
+        }
         setHoveredEmoji(null)
         setPickerOpen(false)
       }}
@@ -336,9 +343,9 @@ export function BotDmMessageRow({
               )
             })}
             <motion.div
-              initial={{ opacity: 0, y: 50, scale: 0.9 }}
-              animate={{ opacity: 1, y: 58, scale: 1 }}
-              exit={{ opacity: 0, y: 50, scale: 0.9 }}
+              initial={{ opacity: 0, y: 58, scale: 0.9 }}
+              animate={{ opacity: 1, y: 68, scale: 1 }}
+              exit={{ opacity: 0, y: 58, scale: 0.9 }}
               transition={{ duration: 0.16 }}
               className="pointer-events-none absolute whitespace-nowrap rounded-full border border-border/60 bg-popover/95 px-2 py-0.5 text-[11px] font-medium text-foreground shadow-sm backdrop-blur-sm"
             >

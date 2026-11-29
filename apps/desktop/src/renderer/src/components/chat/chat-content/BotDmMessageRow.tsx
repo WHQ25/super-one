@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { AnimatePresence, motion } from 'motion/react'
-import { Check, Copy, ListChecks, Smile } from 'lucide-react'
+import { Check, Copy, ListChecks, Smile, X } from 'lucide-react'
 import type { AgentStatus, ChatMessage, ContentBlock } from '@superone/shared/agent-types'
 import { BOT_REACTION_EMOJIS, type BotSummary } from '@superone/shared/bot'
 import type { MiniAppEntry } from '@superone/shared/miniapp-types'
@@ -290,7 +290,27 @@ export function BotDmMessageRow({
         )}
       </AnimatePresence>
       <AnimatePresence mode="wait" initial={false}>
-        {activeReaction ? (
+        {activeReaction && pickerOpen ? (
+          <motion.button
+            key="clear-reaction"
+            type="button"
+            data-bot-reactions=""
+            aria-label={t('common.cancel')}
+            initial={{ scale: 0.5, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            exit={{ scale: 0.5, opacity: 0 }}
+            transition={{ type: 'spring', stiffness: 520, damping: 24 }}
+            whileHover={{ scale: 1.1 }}
+            whileTap={{ scale: 0.9 }}
+            onClick={(e) => {
+              e.stopPropagation()
+              handleToggleReaction(activeReaction.emoji)
+            }}
+            className="inline-flex size-6 cursor-pointer items-center justify-center rounded-full border border-border/60 bg-card/95 text-muted-foreground shadow-sm transition-colors hover:text-foreground"
+          >
+            <X className="size-3.5" />
+          </motion.button>
+        ) : activeReaction ? (
           <motion.button
             key={activeReaction.emoji}
             type="button"

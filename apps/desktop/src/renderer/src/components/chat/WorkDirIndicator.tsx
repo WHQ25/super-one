@@ -631,21 +631,16 @@ function WorkDirIndicatorExperiment({ compact = false, isGitRepo, onRepositoryRe
     }
   }, [currentFolder, isGitRepo])
 
-  // Git remotes and pull requests apply to this computer's checkouts. A node
-  // checkout takes branches from other environments only.
+  // Every checkout lists its own git remotes; pull requests stay on this computer's.
   const loadCheckoutSources = useCallback(async () => {
     if (!currentFolder || isGitRepo === false) return
-    if (isRemoteProject) {
-      setSourceInfo(null)
-      return
-    }
     try {
       const info = await window.app.getCheckoutSources(currentFolder).catch(() => null)
       setSourceInfo(info ?? null)
     } catch {
       // Sources are optional; the branch list works without them.
     }
-  }, [currentFolder, isGitRepo, isRemoteProject])
+  }, [currentFolder, isGitRepo])
 
   const openPopover = useCallback((open: boolean) => {
     if (!open && currentFolder && location.selection.kind === 'create'
@@ -964,7 +959,8 @@ function WorkDirIndicatorExperiment({ compact = false, isGitRepo, onRepositoryRe
     buckets: environmentMenu.buckets,
     currentConnectionId,
     repoIdentity: environmentMenu.repoIdentity,
-    info: isRemoteProject ? null : sourceInfo,
+    info: sourceInfo,
+    pullRequests: !isRemoteProject,
     pullRequestsLabel: t('chat.git.sourcePullRequests'),
   }), [isRemoteProject, currentConnectionId, environmentMenu.buckets, environmentMenu.repoIdentity, sourceInfo, t])
   const refreshAfterLanding = () => {

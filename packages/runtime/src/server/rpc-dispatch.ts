@@ -362,6 +362,8 @@ const HANDLERS: Readonly<Record<string, (payload: unknown, ctx: RpcContext, meth
   'git.worktreeHandoffPreview': (payload, ctx) => handleGitWorktreeHandoffPreview(payload, ctx),
   'git.exportBundle': (payload, ctx) => handleGitExportBundle(payload, ctx),
   'git.branchTips': (payload, ctx) => handleGitBranchTips(payload, ctx),
+  'git.remotes': (payload, ctx) => handleGitRemotes(payload, ctx),
+  'git.remoteBranches': (payload, ctx) => handleGitRemoteBranches(payload, ctx),
   'git.bundleHaves': (payload, ctx) => handleGitBundleHaves(payload, ctx),
   'git.revList': (payload, ctx) => handleGitRevList(payload, ctx),
   'git.presentCommits': (payload, ctx) => handleGitPresentCommits(payload, ctx),
@@ -1728,6 +1730,30 @@ async function handleGitBranchTips(payload: unknown, ctx: RpcContext): Promise<R
   }
 }
 
+async function handleGitRemotes(payload: unknown, ctx: RpcContext): Promise<RpcResult> {
+  const denied = requireScopes(ctx.client, OPERATION_SCOPES.readWorkspace)
+  if (denied) return denied
+  try {
+    return { result: await ctx.workspaceGit.remotes(String(asRecord(payload).projectId ?? '')) }
+  } catch (err) {
+    return mapThrown(err)
+  }
+}
+
+/** One remote's remote-tracking branches as of the last fetch; `git.fetch` refreshes them. */
+async function handleGitRemoteBranches(payload: unknown, ctx: RpcContext): Promise<RpcResult> {
+  const denied = requireScopes(ctx.client, OPERATION_SCOPES.readWorkspace)
+  if (denied) return denied
+  const p = asRecord(payload)
+  const remote = typeof p.remote === 'string' ? p.remote : ''
+  if (!isGitRemoteName(remote)) return { error: { code: 'invalid_argument', message: 'invalid remote name' } }
+  try {
+    return { result: await ctx.workspaceGit.remoteBranches(String(p.projectId ?? ''), remote) }
+  } catch (err) {
+    return mapThrown(err)
+  }
+}
+
 async function handleGitBundleHaves(payload: unknown, ctx: RpcContext): Promise<RpcResult> {
   const denied = requireScopes(ctx.client, OPERATION_SCOPES.readWorkspace)
   if (denied) return denied
@@ -1809,6 +1835,7 @@ async function handleGitApplyIncomingBranch(payload: unknown, ctx: RpcContext): 
   if (denied) return denied
   const p = asRecord(payload)
   const upload = p.upload ? asRecord(p.upload) : null
+  const upstream = p.upstream ? asRecord(p.upstream) : null
   try {
     return {
       result: await ctx.workspaceGit.applyIncomingBranch(String(p.projectId ?? ''), {
@@ -1818,6 +1845,9 @@ async function handleGitApplyIncomingBranch(payload: unknown, ctx: RpcContext): 
         snapshot: typeof p.snapshot === 'string' ? p.snapshot : null,
         ...(p.onDiverged === 'overwrite' ? { onDiverged: 'overwrite' as const } : {}),
         ...(p.createOnly === true ? { createOnly: true } : {}),
+        ...(upstream && typeof upstream.remote === 'string' && typeof upstream.ref === 'string'
+          ? { upstream: { remote: upstream.remote, ref: upstream.ref } }
+          : {}),
       }),
     }
   } catch (err) {

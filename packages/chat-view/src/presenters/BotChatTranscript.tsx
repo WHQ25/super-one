@@ -103,12 +103,12 @@ export function BotChatBotBubble({
       data-bot-prose-bubble=""
       className={cn(
         'w-fit max-w-[85%] rounded-2xl rounded-bl-sm bg-muted/55 px-3 py-1.5 text-sm text-foreground',
-        '[&>*:first-child]:mt-0 [&>*:last-child]:mb-0',
-        '[&_p:first-child]:mt-0 [&_p:last-child]:mb-0',
-        '[&_ul:first-child]:mt-0 [&_ul:last-child]:mb-0',
-        '[&_ol:first-child]:mt-0 [&_ol:last-child]:mb-0',
-        '[&_blockquote:first-child]:mt-0 [&_blockquote:last-child]:mb-0',
-        '[&_h1:first-child]:mt-0 [&_h2:first-child]:mt-0 [&_h3:first-child]:mt-0',
+        '[&>*:first-child]:!mt-0 [&>*:last-child]:!mb-0',
+        '[&_.chat-md>*:first-child]:!mt-0 [&_.chat-md>*:last-child]:!mb-0',
+        '[&_.chat-md_p:first-child]:!mt-0 [&_.chat-md_p:last-child]:!mb-0',
+        '[&_.chat-md_ul:first-child]:!mt-0 [&_.chat-md_ul:last-child]:!mb-0',
+        '[&_.chat-md_ol:first-child]:!mt-0 [&_.chat-md_ol:last-child]:!mb-0',
+        '[&_.chat-md_[data-streamdown]:first-child]:!mt-0 [&_.chat-md_[data-streamdown]:last-child]:!mb-0',
         className,
       )}
     >

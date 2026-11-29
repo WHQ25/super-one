@@ -36,7 +36,7 @@ import { useBotMessageReactions, useBotReactionsStore } from './bot-reactions-st
 import { useBotSelectionStore } from './bot-selection-store'
 
 const STICKER_SHADOW =
-  'drop-shadow(1.5px 0 0 #fff) drop-shadow(-1.5px 0 0 #fff) drop-shadow(0 1.5px 0 #fff) drop-shadow(0 -1.5px 0 #fff) drop-shadow(1px 1px 0 #fff) drop-shadow(-1px -1px 0 #fff) drop-shadow(1px -1px 0 #fff) drop-shadow(-1px 1px 0 #fff) drop-shadow(0 2px 4px rgba(0,0,0,0.32))'
+  'drop-shadow(1px 0 0 #fff) drop-shadow(-1px 0 0 #fff) drop-shadow(0 1px 0 #fff) drop-shadow(0 -1px 0 #fff) drop-shadow(0 1.5px 3px rgba(0,0,0,0.28))'
 
 const EMPTY_KEYWORDS: readonly PromptKeyword[] = []
 
@@ -240,36 +240,91 @@ export function BotDmMessageRow({
     })
   }
 
-  const stickerReactions = (
-    <AnimatePresence initial={false}>
-      {reactions.length > 0 && (
-        <div
-          data-bot-reactions=""
-          className="pointer-events-auto absolute -top-3 -right-2 z-10 flex items-center gap-0.5"
-        >
-          <AnimatePresence initial={false}>
-            {reactions.map((reaction) => (
-              <motion.button
-                key={reaction.emoji}
-                type="button"
-                initial={{ scale: 0.3, opacity: 0, rotate: -14 }}
-                animate={{ scale: 1, opacity: 1, rotate: -6 }}
-                exit={{ scale: 0.3, opacity: 0, rotate: 14 }}
-                transition={{ type: 'spring', stiffness: 520, damping: 20 }}
-                whileHover={{ scale: 1.2, rotate: 0 }}
-                whileTap={{ scale: 0.9 }}
-                onClick={() => handleToggleReaction(reaction.emoji)}
-                style={{ filter: STICKER_SHADOW }}
-                className="inline-flex cursor-pointer select-none items-center justify-center bg-transparent p-0 text-lg leading-none"
-              >
-                <span>{reaction.emoji}</span>
-              </motion.button>
-            ))}
-          </AnimatePresence>
-        </div>
-      )}
-    </AnimatePresence>
-  )
+  const activeReaction = reactions[0] ?? null
+  const stickerReactions = !isStreaming && !selectionMode ? (
+    <div
+      className="pointer-events-auto absolute -top-2 -right-1 z-20 flex items-center"
+      onMouseEnter={() => setPickerOpen(true)}
+      onMouseLeave={() => setPickerOpen(false)}
+    >
+      <AnimatePresence initial={false}>
+        {pickerOpen && (
+          <motion.div
+            data-bot-reaction-picker=""
+            initial={{ width: 0, opacity: 0 }}
+            animate={{ width: 'auto', opacity: 1 }}
+            exit={{ width: 0, opacity: 0 }}
+            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+            className="mr-1 overflow-hidden whitespace-nowrap"
+          >
+            <div className="inline-flex items-center gap-0.5 rounded-full border border-border/70 bg-popover px-1.5 py-0.5 shadow-md">
+              {BOT_REACTION_EMOJIS.map((emoji) => (
+                <motion.button
+                  key={emoji}
+                  type="button"
+                  whileHover={{ scale: 1.25 }}
+                  whileTap={{ scale: 0.9 }}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    handleToggleReaction(emoji)
+                  }}
+                  className={cn(
+                    'cursor-pointer rounded-full px-1 py-0.5 text-xs leading-none transition-colors hover:bg-muted',
+                    activeEmojis.has(emoji) && 'bg-primary/15',
+                  )}
+                >
+                  {emoji}
+                </motion.button>
+              ))}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+      <AnimatePresence mode="wait" initial={false}>
+        {activeReaction ? (
+          <motion.button
+            key={activeReaction.emoji}
+            type="button"
+            data-bot-reactions=""
+            aria-label={t('bots.chat.addReaction')}
+            initial={{ scale: 0.3, opacity: 0, rotate: -14 }}
+            animate={{ scale: 1, opacity: 1, rotate: -6 }}
+            exit={{ scale: 0.3, opacity: 0, rotate: 14 }}
+            transition={{ type: 'spring', stiffness: 520, damping: 20 }}
+            whileHover={{ scale: 1.18, rotate: 0 }}
+            whileTap={{ scale: 0.9 }}
+            onClick={(e) => {
+              e.stopPropagation()
+              handleToggleReaction(activeReaction.emoji)
+            }}
+            style={{ filter: STICKER_SHADOW }}
+            className="inline-flex cursor-pointer select-none items-center justify-center bg-transparent p-0 text-base leading-none"
+          >
+            <span>{activeReaction.emoji}</span>
+          </motion.button>
+        ) : (
+          <button
+            key="trigger"
+            type="button"
+            aria-label={t('bots.chat.addReaction')}
+            aria-expanded={pickerOpen}
+            onClick={(e) => {
+              e.stopPropagation()
+              setPickerOpen((open) => !open)
+            }}
+            className={cn(
+              'inline-flex size-5 cursor-pointer items-center justify-center rounded-full border border-border/60 bg-background/90 text-muted-foreground shadow-sm transition-opacity hover:text-foreground',
+              pickerOpen
+                ? 'opacity-100'
+                : 'opacity-0 group-hover/bot-msg:opacity-100 group-focus-within/bot-msg:opacity-100',
+            )}
+          >
+            <SmilePlus className="size-3" />
+          </button>
+        )}
+      </AnimatePresence>
+    </div>
+  ) : null
 
   const renderedBlocks = textBlocks.flatMap((text, blockIndex) => {
     const resolved = projectPath ? resolveMarkdownFileLinks(text, projectPath) : text
@@ -294,7 +349,7 @@ export function BotDmMessageRow({
       {selectionCheckbox}
       <div className="min-w-0 flex-1">
         <BotChatMessageBubble bot={bot} state={isStreaming ? 'working' : 'idle'} hideAvatar>
-        <div className="relative space-y-2 [&>*:first-child]:mt-0 [&_.prose>*:first-child]:mt-0">
+        <div className="relative space-y-1 [&>*:first-child]:!mt-0">
           {firstProseIndex === -1 && stickerReactions}
           {toolBlocks.map((block, index) => {
             const id = block.toolUseId ?? `tool-${index}`
@@ -348,12 +403,7 @@ export function BotDmMessageRow({
           {!isStreaming && !selectionMode && (
             <div
               data-bot-message-actions=""
-              className={cn(
-                'flex h-7 flex-nowrap items-center gap-1.5 text-xs text-muted-foreground transition-opacity',
-                pickerOpen
-                  ? 'opacity-100'
-                  : 'opacity-0 group-hover/bot-msg:opacity-100 group-focus-within/bot-msg:opacity-100',
-              )}
+              className="flex h-5 flex-nowrap items-center gap-1.5 text-xs text-muted-foreground opacity-0 transition-opacity group-hover/bot-msg:opacity-100 group-focus-within/bot-msg:opacity-100"
             >
               {copyText && (
                 <button
@@ -374,57 +424,7 @@ export function BotDmMessageRow({
               >
                 <ListChecks className="size-3" />
               </button>
-              <button
-                type="button"
-                aria-label={t('bots.chat.addReaction')}
-                aria-expanded={pickerOpen}
-                onClick={() => setPickerOpen((open) => !open)}
-                className={cn(
-                  'cursor-pointer transition-colors hover:text-foreground',
-                  pickerOpen && 'text-foreground',
-                )}
-              >
-                <SmilePlus className="size-3" />
-              </button>
-              <AnimatePresence initial={false}>
-                {pickerOpen && (
-                  <motion.div
-                    data-bot-reaction-picker=""
-                    initial={{ width: 0, opacity: 0 }}
-                    animate={{ width: 'auto', opacity: 1 }}
-                    exit={{ width: 0, opacity: 0 }}
-                    transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                    className="overflow-hidden whitespace-nowrap"
-                  >
-                    <div className="inline-flex items-center gap-0.5 rounded-full border border-border/70 bg-popover px-1.5 py-0.5 shadow-sm">
-                      {BOT_REACTION_EMOJIS.map((emoji) => (
-                        <motion.button
-                          key={emoji}
-                          type="button"
-                          whileHover={{ scale: 1.25 }}
-                          whileTap={{ scale: 0.9 }}
-                          onClick={() => handleToggleReaction(emoji)}
-                          className={cn(
-                            'cursor-pointer rounded-full px-1 py-0.5 text-xs leading-none transition-colors hover:bg-muted',
-                            activeEmojis.has(emoji) && 'bg-primary/15',
-                          )}
-                        >
-                          {emoji}
-                        </motion.button>
-                      ))}
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-              {replyTimestamp && (
-                <motion.span
-                  layout
-                  transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                  className="inline-flex h-4 items-center"
-                >
-                  <MessageTimestamp iso={replyTimestamp} className="inline-flex h-4 items-center" />
-                </motion.span>
-              )}
+              {replyTimestamp && <MessageTimestamp iso={replyTimestamp} className="inline-flex h-4 items-center" />}
             </div>
           )}
         </div>

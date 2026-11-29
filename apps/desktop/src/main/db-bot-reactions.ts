@@ -69,6 +69,10 @@ export function toggleBotMessageReaction(input: {
       db.prepare('DELETE FROM bot_message_reactions WHERE id = ?').run(existing.id)
       return false
     }
+    db.prepare('DELETE FROM bot_message_reactions WHERE session_id = ? AND message_id = ?').run(
+      input.sessionId,
+      input.messageId,
+    )
     db.prepare(
       `INSERT INTO bot_message_reactions (id, bot_id, session_id, message_id, emoji, message_excerpt, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?)`,

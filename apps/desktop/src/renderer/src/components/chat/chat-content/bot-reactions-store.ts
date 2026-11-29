@@ -53,7 +53,7 @@ export const useBotReactionsStore = create<BotReactionsState>((set, get) => ({
           (item) => !(item.messageId === input.messageId && item.emoji === input.emoji),
         )
       : [
-          ...current,
+          ...current.filter((item) => item.messageId !== input.messageId),
           {
             id: `local-${input.messageId}-${input.emoji}`,
             botId: input.botId,

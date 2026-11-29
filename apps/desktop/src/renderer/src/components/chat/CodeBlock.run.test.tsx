@@ -8,6 +8,7 @@ import { useChatStore } from '@/stores/chat'
 import { codePlugin } from './code-plugins'
 import { SessionScopeProvider } from '@/stores/chat-store/session-scope'
 import { useTerminalStore } from '@/stores/terminal'
+import { useAppStore } from '@/stores/app'
 import { projectSessionKey } from '@superone/shared/remote-resource-key'
 
 const Code = createStreamdownCodeComponent(codePlugin)
@@ -88,5 +89,23 @@ describe('running a markdown shell block', () => {
     render(<CodeBlockProjectScope value="/docs"><HighlightedCodeBlock code="pwd" language="bash" codePlugin={codePlugin} /></CodeBlockProjectScope>)
     fireEvent.click(screen.getByRole('button', { name: 'Run Shell' }))
     await waitFor(() => expect(create).toHaveBeenCalledWith({ projectPath: '/docs', title: 'Shell', bashScript: 'pwd' }))
+  })
+
+  it('passes cwd tilde when running a bash block inside a Bot DM session', async () => {
+    useAppStore.setState({ experimentalBotsEnabled: true })
+    window.app = {
+      ...(window.app ?? {}),
+      bots: {
+        list: vi.fn(async () => [{ id: 'b1', homePath: '/bots/b1', homeSessionId: 'home-1' }]),
+        onChanged: vi.fn(() => () => {}),
+      },
+    } as unknown as Window['app']
+    render(<SessionScopeProvider value={{ projectPath: '/bots/b1', sessionId: 'home-1' }}>
+      <Streamdown components={{ code: Code } as never}>{'```bash\npwd\n```'}</Streamdown>
+    </SessionScopeProvider>)
+    await waitFor(() => expect(window.app.bots.list).toHaveBeenCalled())
+    fireEvent.click(screen.getByRole('button', { name: 'Run Shell' }))
+    await waitFor(() => expect(create).toHaveBeenCalledWith({ projectPath: '/bots/b1', sessionId: 'home-1', title: 'Shell', bashScript: 'pwd\n', cwd: '~' }))
+    useAppStore.setState({ experimentalBotsEnabled: false })
   })
 })

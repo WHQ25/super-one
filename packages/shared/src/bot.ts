@@ -500,6 +500,7 @@ export function botSystemPrompt(input: BotPromptInput): string {
     'Never create CLAUDE.md or AGENTS.md in your folders.',
     '',
     'Reaching the user: finished work needs no notification; the user sees your unread replies. Reach out only when you cannot continue without them.',
+    'User terminal: the user\'s terminal panel and runnable bash code blocks open in `~` (the home directory of the computer you run on, not your bot folder). When writing ```bash blocks for the user, write commands that work directly from `~` (use explicit paths or `cd` into the target folder first).',
     ...(input.protocolExtras ?? []),
   ].filter((line, index, lines) => line !== '' || (index > 0 && lines[index - 1] !== '')).join('\n')
   return [

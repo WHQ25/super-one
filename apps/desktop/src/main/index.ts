@@ -140,6 +140,7 @@ import { botsRoot } from '@superone/runtime/fs/bot-home'
 import { buildBotMemoryIndex } from '@superone/runtime/fs/bot-memory'
 import { sep as pathSep } from 'node:path'
 import { registerTerminalIpc } from './terminal/terminal-ipc'
+import { resolveDesktopTerminalCwd } from './terminal/resolve-terminal-cwd'
 import { TerminalManager } from './terminal/terminal-manager'
 import { addTerminalCommandRule, isTerminalCommandPreapproved, listAllTerminalCommandRules, removeTerminalCommandRule } from './db-terminal-command-rules'
 import { addSessionTerminalCommandRule, isTerminalCommandAllowedForSession } from '@superone/runtime/terminal/session-rules'
@@ -1275,12 +1276,14 @@ setTerminalToolDeps({
 })
 let terminalSweepTimer: ReturnType<typeof setInterval> | null = null
 
-function resolveTerminalCwd(projectPath: string, sessionId?: string): string {
-  if (sessionId) {
-    const session = sessionManager.getSession(sessionId)
-    if (session) return session.cwd
-  }
-  return projectPath
+function resolveTerminalCwd(projectPath: string, sessionId?: string, cwd?: string): string {
+  return resolveDesktopTerminalCwd({
+    projectPath,
+    sessionId,
+    cwd,
+    getSession: (id) => sessionManager.getSession(id),
+    getBotOwner: (id, path) => getBotService()?.sessionBot(id, path) ?? null,
+  })
 }
 
 function isGlassEnabled(): boolean {

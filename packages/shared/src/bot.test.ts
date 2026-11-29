@@ -167,6 +167,8 @@ describe('botSystemPrompt', () => {
     expect(prompt.indexOf('<soul>')).toBeLessThan(prompt.indexOf('<user>'))
     expect(prompt.indexOf('<user>')).toBeLessThan(prompt.indexOf('<memory-index>'))
     expect(prompt).toContain('Never create CLAUDE.md or AGENTS.md')
+    expect(prompt).toContain('open in `~`')
+    expect(prompt).toContain('```bash')
     expect(prompt).not.toContain('main bot')
   })
 

@@ -92,13 +92,18 @@ export class RemoteTerminalController {
     return parseRemoteTerminalKey(terminalId) !== null
   }
 
-  async create(input: { projectPath: string; sessionId?: string; title?: string; cols?: number; rows?: number; bashScript?: string }): Promise<TerminalListItem> {
+  async create(input: { projectPath: string; sessionId?: string; cwd?: string; title?: string; cols?: number; rows?: number; bashScript?: string }): Promise<TerminalListItem> {
     const remote = parseRemoteProjectKey(input.projectPath)
     if (!remote) throw new Error('remote project path required')
     const [watch, projectId] = await Promise.all([this.watch(remote.connectionId), this.options.projectId(input.projectPath)])
     // The node resolves where the project or the session runs, as it does for its phones.
     const { terminalId, cwd, title, scriptStarted } = await watch.node.rpc<{ terminalId: string; cwd: string; title: string; scriptStarted?: boolean }>('terminal.create', {
-      projectId, ...(input.sessionId ? { sessionId: input.sessionId } : {}), title: input.title, cols: input.cols, rows: input.rows,
+      projectId,
+      ...(input.sessionId ? { sessionId: input.sessionId } : {}),
+      ...(input.cwd ? { cwd: input.cwd } : {}),
+      title: input.title,
+      cols: input.cols,
+      rows: input.rows,
       ...(input.bashScript !== undefined ? { bashScript: input.bashScript } : {}),
     })
     if (input.bashScript !== undefined && !scriptStarted) {

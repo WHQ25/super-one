@@ -269,14 +269,13 @@ function AppContent(): React.JSX.Element {
         const { view, navigateTo } = useAppStore.getState()
         navigateTo(view === 'settings' ? 'main' : 'settings')
       } else if (e.key === 'j' && useMosaicStore.getState().mode === 'mosaic') {
-        if (isBotSession) return
         e.preventDefault()
         toggleTerminal()
       }
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
-  }, [toggleTerminal, isBotSession])
+  }, [toggleTerminal])
 
   // New browser tab (⌘T / Ctrl+T). The renderer keydown covers app focus; the
   // IPC path fires when a browser <webview> has focus (guest keys never bubble
@@ -794,7 +793,7 @@ function AppContent(): React.JSX.Element {
             <MiniAppMediaIndicator />
             <CodexConversationViewToggle sessionId={sessionId} enabled={isCodexSession || hasVoiceTimeline} />
             {(() => {
-              const terminalButton = isBotSession ? null : (
+              const terminalButton = (
                 <TooltipProvider delayDuration={300}>
                   <Tooltip>
                     <TooltipTrigger asChild>

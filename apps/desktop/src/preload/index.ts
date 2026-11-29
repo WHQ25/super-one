@@ -970,7 +970,7 @@ const environmentAPI = {
 }
 
 const terminalAPI = {
-  create: (opts: { projectPath: string; sessionId?: string; title?: string; cols?: number; rows?: number; openedInActivity?: boolean }) =>
+  create: (opts: { projectPath: string; sessionId?: string; cwd?: string; title?: string; cols?: number; rows?: number; openedInActivity?: boolean; bashScript?: string }) =>
     ipcRenderer.invoke(AgentIpcChannels.TERMINAL_CREATE, opts) as Promise<TerminalListItem>,
 
   /** Every tab here and on the followed nodes; a remote project's key reads that node's tabs. */

@@ -9,7 +9,7 @@ export interface TerminalIpcDeps {
   ipc: Pick<IpcMain, 'handle'>
   manager: TerminalManager
   remote: RemoteTerminalController
-  resolveCwd(projectPath: string, sessionId?: string): string
+  resolveCwd(projectPath: string, sessionId?: string, cwd?: string): string
   ensureShellPath(): Promise<void>
   ensureControl(): Promise<void>
 }
@@ -18,12 +18,14 @@ export interface TerminalIpcDeps {
 export function registerTerminalIpc(deps: TerminalIpcDeps): void {
   deps.ipc.handle(
     AgentIpcChannels.TERMINAL_CREATE,
-    async (_e, opts: { projectPath: string; sessionId?: string; title?: string; cols?: number; rows?: number; openedInActivity?: boolean; bashScript?: string }) => {
+    async (_e, opts: { projectPath: string; sessionId?: string; cwd?: string; title?: string; cols?: number; rows?: number; openedInActivity?: boolean; bashScript?: string }) => {
       if (parseRemoteProjectKey(opts.projectPath)) {
         return deps.remote.create(opts)
       }
       await deps.ensureControl()
-      const cwd = deps.resolveCwd(opts.projectPath, opts.sessionId)
+      const cwd = opts.cwd !== undefined
+        ? deps.resolveCwd(opts.projectPath, opts.sessionId, opts.cwd)
+        : deps.resolveCwd(opts.projectPath, opts.sessionId)
       // PATH comes from the login shell. A code-fence script then runs in its own
       // login interactive child so rc files are read too.
       await deps.ensureShellPath()

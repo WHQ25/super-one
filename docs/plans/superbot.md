@@ -74,17 +74,26 @@ no harness announces an automatic compaction ahead of time) and copying a
 bot's site or app note into the machine store are built; more `notify_user`
 channels are not.
 
-Of phase 11, the first prerequisite is built: every CLI turn runner now
-receives the session's `systemPromptAppend` (Claude, Codex, ACP, OpenCode,
-Cursor). `notify_user` as a node host action and the sandbox itself are not.
+Of phase 11, the prerequisites are built: every CLI turn runner now receives
+the session's `systemPromptAppend` (Claude, Codex, ACP, OpenCode, Cursor), and
+a bot's own sessions on a node get `notify_user` as a Host Action answered by
+the desktop. The sandbox itself is not.
 
-Still open: S1–S3 and S5 (S2 needs macOS and S5 needs `sbx`, neither available on
-the machine this was built on; the awake clock ships the S2 check unverified),
-the phone push channel of phase 10, the rest of phase 11, phase 13, and the channels of phase 14. S1 and S3 need
+Of phase 13, binding a bot to a paired node is built: its Home Thread runs on
+the node with copies of its soul and user file, its notes live in its home
+there, and the desktop reaches the user. Routines, rooms, reviews and unread
+replies stay local-only for now, and bots that live on the node are not built
+(see [bots.md](../features/bots.md) §On a paired node).
+
+Still open: S1–S3 and S5 (S2 needs macOS and S5 needs `sbx`, neither available
+on the machine this was built on; the awake clock ships the S2 check
+unverified), the phone push channel of phase 10, the sandbox of phase 11, bots
+that live on the node (phase 13), and the channels of phase 14. S1 and S3 need
 signed-in harnesses running for days; phase 10's push needs a native push
-module and APNs/FCM credentials; phase 13 needs a paired node; phase 14's
-channels need an IM, SMS or call provider chosen and its credentials. When those land, fold what stays true into `bots.md` and
-delete this plan and the proposal.
+module and APNs/FCM credentials; the node binding of phase 13 was tested
+against a mocked gateway, not a real paired node; phase 14's channels need an
+IM, SMS or call provider chosen and its credentials. When those land, fold what
+stays true into `bots.md` and delete this plan and the proposal.
 
 ## Phase 0 — Spikes
 

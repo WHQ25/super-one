@@ -1567,6 +1567,7 @@ export class RemoteEnvironmentGateway implements EnvironmentGateway {
           ...(input.cwd ? { cwd: input.cwd } : {}),
           ...(input.systemPromptAppend ? { systemPromptAppend: input.systemPromptAppend } : {}),
           ...(input.externalParent ? { externalParent: input.externalParent } : {}),
+          ...(input.bot ? { bot: input.bot } : {}),
           ...(input.continuesFrom ? { continuesFrom: input.continuesFrom } : {}),
           ...(input.options ? { options: input.options } : {}),
         }, undefined, input.commandKey)

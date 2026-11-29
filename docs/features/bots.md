@@ -7,7 +7,9 @@ behind `experimentalBotsEnabled` (Settings → General → Experimental). Turnin
 the switch on seeds the main bot and shows the Bots sidebar group, the Bots
 page (Settings → Agent → Bots) and the bot tools. Turning it off hides them and
 keeps routines from starting; bots, their homes and their conversations are
-kept. Bots run on this desktop only; a remote node neither lists nor runs them.
+kept. Bots live on this desktop. A bot may be bound to a paired node, which then
+runs its sessions (§On a paired node); a node never lists or schedules bots
+itself.
 
 ## Definition, home and Home Thread
 
@@ -221,6 +223,40 @@ that asks where each repository lives on this machine; confirming creates a new
 bot (a taken name gets a suffix) and copies the soul, memory, skills and tools
 into its home. `USER.md` stays with each machine.
 
+## On a paired node
+
+`bot_apply` with `environment` (a paired machine's id, or `local`) binds a bot
+to a node: `computer` becomes `{ kind: 'remote', environmentId }`, a widening
+the confirm card highlights. The main bot stays on this machine, since its tools
+manage this desktop's bots. A bot on a node runs there with that machine's
+credentials (`bots/bot-node.ts`):
+
+- **Home.** `~/.superone/bots/<botId>` on the node, registered there as a
+  project when the bot's first session starts. Its notes live there and the bot
+  writes them with its file tools; no host rebuilds an index for it. The
+  definition, `SOUL.md` and `USER.md` stay on this desktop, and each new session
+  gets fresh copies of the two files in the node's home, so edits go through the
+  Bots page.
+- **Home Thread.** Opening the bot (`BotService.openHome`) creates the session
+  on the node through the environment gateway with the bot's launch prompt as
+  `systemPromptAppend` and `bot: { botId, role }`. The node keeps both on the
+  session (`NodeSessionRecord.botOwner`), so its prompt survives a node restart.
+  This desktop records the session in `bot_node_sessions`, keyed by node and
+  harness: a harness change or another node starts a new Home Thread when the
+  bot is next opened. The node must be connected and have the bot's harness
+  ready; otherwise opening it says which.
+- **Reaching the user.** The node offers `notify_user` to a bot's own sessions
+  and nothing else. The call comes back as a Host Action and is answered by
+  `notifyUserFromNode`, only for a session this desktop started there for that
+  bot, from the node it is bound to; the allowance and channels are the same.
+  It adds to the bot's unread count, and opening the Home Thread clears it. The
+  message is not written into the node's transcript.
+- **Not yet.** A bot on a node has no routines, no seats in rooms, no
+  self-learning reviews and no unread count for its replies; its work sessions
+  are the node's own collaboration children, without this desktop's checkout
+  rules. A bot that lives on the node, scheduled there while the desktop
+  sleeps, is not built.
+
 ## On the phone
 
 The desktop serves `bots.list` and `bots.openHome` to a paired phone
@@ -230,6 +266,6 @@ serves neither, so the group does not appear there.
 
 ## Not built yet
 
-There is no phone push channel for `notify_user`, and a bot's computer is
-always this machine (`computer.kind` other than `host` is refused for work
-sessions).
+There is no phone push channel for `notify_user`. A sandbox computer
+(`computer.kind: 'sandbox'`) is refused; a bot on a paired node is limited as
+§On a paired node lists.

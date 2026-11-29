@@ -20,6 +20,7 @@ import type { SessionManager } from '../session/types'
 import { postRunResult, runSummary } from './bot-results'
 import { buildBotNoticeMessage } from './bot-notice'
 import { turnEnded, type BotReviewer } from './bot-review'
+import { botNodeId } from './bot-node'
 import type { BotService } from './bot-service'
 
 /** A background run that used fewer tool calls than this skips its review (the S3 threshold). */
@@ -66,13 +67,15 @@ export class BotRoutineRunner {
   mayStart(automation: Automation): boolean {
     if (!automation.botId || !this.deps.bots.isEnabled()) return false
     const bot = getBotRow(automation.botId)
-    return !!bot?.spec && !bot.pausedAt
+    // A bot on a paired machine has no sessions here to run them in yet.
+    return !!bot?.spec && !bot.pausedAt && !botNodeId(bot)
   }
 
   async run(automation: Automation): Promise<RoutineOutcome> {
     const bot = automation.botId ? getBotRow(automation.botId) : null
     if (!bot?.spec || !bot.homePath) return { status: 'skipped', reason: 'bot not found' }
     if (bot.pausedAt || !this.deps.bots.isEnabled()) return { status: 'skipped', reason: 'paused' }
+    if (botNodeId(bot)) return { status: 'skipped', reason: 'routines of a bot on a paired machine do not run yet' }
     return automation.runTarget === 'home' ? this.runInHome(bot, automation) : this.runIsolated(bot, automation)
   }
 

@@ -1,0 +1,142 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type Database from 'better-sqlite3'
+import { CORE_TABLES_DDL, memorySqlite } from '../test-utils/memory-sqlite'
+
+const { getDbMock } = vi.hoisted(() => ({ getDbMock: vi.fn() }))
+vi.mock('../database', () => ({ getDb: getDbMock }))
+vi.mock('../logger', () => ({ default: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
+vi.mock('../usage-stats-service', () => ({ activityHarnessKind: vi.fn(), recordSessionStarted: vi.fn(), recordMessageCounts: vi.fn() }))
+
+import type { BotSpec } from '@superone/shared/bot'
+import { ensureBotsSchema, incrementBotNodeUnread } from '../db-bots'
+import { setBotNotifier, notifyUserFromNode } from '../mcp/bot-notify-tools'
+import { configureBotService, _resetBotServiceForTests, type BotService } from './bot-service'
+import { ensureBotNodeSession, setBotNodePort, type BotNodePort } from './bot-node'
+
+let db: Database.Database
+let home: string
+let bots: BotService
+let port: BotNodePort & { files: Map<string, string>; created: Array<Record<string, unknown>> }
+let ready: string[]
+let connected: boolean
+
+const spec: BotSpec = {
+  version: 1, name: 'Builder', description: 'Builds releases.', runtime: { harnessId: 'claude', model: 'opus' },
+  computer: { kind: 'remote', environmentId: 'env-node' },
+}
+
+function fakePort(): typeof port {
+  const files = new Map<string, string>()
+  const created: Array<Record<string, unknown>> = []
+  let next = 0
+  return {
+    files,
+    created,
+    environment: async (environmentId) => {
+      if (environmentId !== 'env-node' || !connected) throw Object.assign(new Error('Build box is not connected.'), { code: 'failed_precondition' })
+      return { connectionId: 'conn-1', label: 'Build box', harnessIds: ready }
+    },
+    openHome: async (_connectionId, path) => ({ projectId: 'proj-home', path: path.replace('~', '/home/node') }),
+    writeFile: async (_connectionId, input) => { files.set(input.relativePath, input.content) },
+    createSession: async (_connectionId, input) => {
+      created.push(input as unknown as Record<string, unknown>)
+      return { sessionId: `node-session-${++next}` }
+    },
+    projectKey: (connectionId, path) => `remote:${connectionId}:${path}`,
+  }
+}
+
+beforeEach(() => {
+  db = memorySqlite(CORE_TABLES_DDL)
+  ensureBotsSchema(db)
+  getDbMock.mockReturnValue(db)
+  home = mkdtempSync(join(tmpdir(), 'bot-node-'))
+  ready = ['claude', 'codex']
+  connected = true
+  port = fakePort()
+  setBotNodePort(port)
+  bots = configureBotService({
+    superoneHome: () => home,
+    isEnabled: () => true,
+    defaultHarness: () => 'claude',
+    getSession: () => null,
+    disposeSession: async () => {},
+  })
+})
+
+afterEach(() => {
+  setBotNodePort(null)
+  setBotNotifier(null)
+  _resetBotServiceForTests()
+  rmSync(home, { recursive: true, force: true })
+})
+
+describe('a bot on a paired node', () => {
+  it('starts its Home Thread there with copies of its files and its prompt, then finds it again', async () => {
+    const row = bots.create({ spec, soul: 'Ship carefully.' })
+    mkdirSync(join(home, 'bots', 'shared'), { recursive: true })
+    writeFileSync(join(home, 'bots', 'shared', 'USER.md'), '- Prefer short replies.\n')
+    const thread = await bots.openHome(row.id)
+    expect(thread).toEqual({ botId: row.id, sessionId: 'node-session-1', projectPath: `remote:conn-1:/home/node/.superone/bots/${row.id}` })
+    expect(port.files.get('SOUL.md')).toBe('Ship carefully.\n')
+    expect(port.files.get('USER.md')).toBe('- Prefer short replies.\n')
+    const created = port.created[0] as { bot: unknown; providerId: string; systemPromptAppend: string; options: Record<string, unknown> }
+    expect(created.bot).toEqual({ botId: row.id, role: 'home' })
+    expect(created.providerId).toBe('claude-base')
+    expect(created.options).toMatchObject({ harnessId: 'claude', model: 'opus', permissionMode: 'auto' })
+    expect(created.systemPromptAppend).toContain(`You run on Build box`)
+    expect(created.systemPromptAppend).toContain(`/home/node/.superone/bots/${row.id}/memory/`)
+    expect(created.systemPromptAppend).toContain('Ship carefully.')
+    expect((await bots.openHome(row.id)).sessionId).toBe('node-session-1')
+    expect((await bots.newHome(row.id)).sessionId).toBe('node-session-2')
+    expect(bots.get(row.id)).toMatchObject({ homeSessionId: 'node-session-2', state: 'idle' })
+  })
+
+  it('refuses cleanly when the node is offline or lacks the harness, and keeps local-only paths closed', async () => {
+    const row = bots.create({ spec })
+    connected = false
+    await expect(bots.openHome(row.id)).rejects.toThrow('Build box is not connected.')
+    connected = true
+    ready = ['codex']
+    await expect(bots.openHome(row.id)).rejects.toThrow('claude is not set up on Build box')
+    expect(() => bots.ensureHomeThread(row.id)).toThrow('runs on a paired machine')
+    expect(port.created).toEqual([])
+  })
+
+  it('starts a new Home Thread on the new harness after a harness change', async () => {
+    const row = bots.create({ spec })
+    expect((await ensureBotNodeSession(row, 'home', { superoneHome: home })).sessionId).toBe('node-session-1')
+    const { rotatedHome } = bots.update(row.id, { ...spec, runtime: { harnessId: 'codex' } })
+    expect(rotatedHome).toBeUndefined()
+    expect((await bots.openHome(row.id)).sessionId).toBe('node-session-2')
+  })
+
+  it('keeps the main bot on this machine', () => {
+    const main = bots.ensureMainBot()!
+    expect(() => bots.update(main.id, { ...main.spec!, computer: { kind: 'remote', environmentId: 'env-node' } })).toThrow('main bot runs on this machine')
+  })
+
+  it('takes notify_user from the bot\'s own sessions on its node only', async () => {
+    const row = bots.create({ spec })
+    const thread = await bots.openHome(row.id)
+    const sent: unknown[] = []
+    setBotNotifier((input) => { sent.push(input); return 'delivered' })
+    const reply = notifyUserFromNode({ environmentId: 'env-node', connectionId: 'conn-1', sessionId: thread.sessionId, args: { message: 'Approve the release?' } })
+    expect(reply.isError).toBeUndefined()
+    expect(sent).toEqual([{ botId: row.id, botName: 'Builder', sessionId: thread.sessionId, projectPath: thread.projectPath, message: 'Approve the release?' }])
+    expect(bots.get(row.id)?.unread).toBe(1)
+    // Opening the Home Thread is the read.
+    await bots.openHome(row.id)
+    expect(bots.get(row.id)?.unread).toBe(0)
+
+    expect(notifyUserFromNode({ environmentId: 'env-other', connectionId: 'conn-2', sessionId: thread.sessionId, args: { message: 'x' } }).isError).toBe(true)
+    expect(notifyUserFromNode({ environmentId: 'env-node', connectionId: 'conn-1', sessionId: 'someone-else', args: { message: 'x' } }).isError).toBe(true)
+    db.prepare("UPDATE bot_node_sessions SET role = 'work'").run()
+    expect(notifyUserFromNode({ environmentId: 'env-node', connectionId: 'conn-1', sessionId: thread.sessionId, args: { message: 'x' } }).isError).toBe(true)
+    expect(sent).toHaveLength(1)
+    expect(incrementBotNodeUnread('env-node', 'nobody')).toBe(false)
+  })
+})

@@ -8,7 +8,9 @@
 import { NOTIFY_USER_MESSAGE_MAX } from '@superone/shared/environment/host-action-bot-descriptors'
 import { BOTS_DISABLED_MESSAGE, getBotService } from '../bots/bot-service'
 import { buildBotNoticeMessage } from '../bots/bot-notice'
-import { incrementBotUnread } from '../db-bots'
+import { remoteProjectKey } from '@superone/shared/remote-resource-key'
+import { botForNodeSession, getBotRow, incrementBotNodeUnread, incrementBotUnread, newestBotNodeSession } from '../db-bots'
+import { botNodeId } from '../bots/bot-node'
 import { notifyBotList } from '../session-list-watch'
 import type { BotNotifyOutcome } from '../notifications/notification-service'
 import type { BuiltInSuperoneToolDeps } from './superone-mcp-builtins'
@@ -27,14 +29,24 @@ function result(value: unknown, isError = false) {
   return { content: [{ type: 'text' as const, text: JSON.stringify(value) }], ...(isError ? { isError: true as const } : {}) }
 }
 
+const NOT_OWN_SESSION = 'notify_user is for a bot\'s own sessions.'
+
+/** The trimmed message, or the error reply for a bad one. */
+function readMessage(args: { message?: unknown }): { message: string } | { error: ReturnType<typeof result> } {
+  const message = typeof args.message === 'string' ? args.message.trim() : ''
+  if (!message) return { error: result({ status: 'error', message: 'message must be a non-empty string.' }, true) }
+  if (message.length > NOTIFY_USER_MESSAGE_MAX) return { error: result({ status: 'error', message: `message must be at most ${NOTIFY_USER_MESSAGE_MAX} characters.` }, true) }
+  return { message }
+}
+
 export async function notifyUserHandler(args: { message: string }, deps: BuiltInSuperoneToolDeps) {
   const bots = getBotService()
   if (!bots?.isEnabled()) return result({ status: 'error', message: BOTS_DISABLED_MESSAGE }, true)
   const owner = bots.sessionBot(deps.sessionId)
-  if (!owner || owner.review || owner.role === 'work') return result({ status: 'error', message: 'notify_user is for a bot\'s own sessions.' }, true)
-  const message = typeof args.message === 'string' ? args.message.trim() : ''
-  if (!message) return result({ status: 'error', message: 'message must be a non-empty string.' }, true)
-  if (message.length > NOTIFY_USER_MESSAGE_MAX) return result({ status: 'error', message: `message must be at most ${NOTIFY_USER_MESSAGE_MAX} characters.` }, true)
+  if (!owner || owner.review || owner.role === 'work') return result({ status: 'error', message: NOT_OWN_SESSION }, true)
+  const read = readMessage(args)
+  if ('error' in read) return read.error
+  const { message } = read
   const home = bots.ensureHomeThread(owner.bot.id)
   const outcome = notifier?.({ botId: owner.bot.id, botName: owner.bot.name, sessionId: home.sessionId, projectPath: home.projectPath, message }) ?? 'disabled'
   // The message stays in the Home Thread whatever the channels did, so the user finds it there.
@@ -42,10 +54,38 @@ export async function notifyUserHandler(args: { message: string }, deps: BuiltIn
   const session = host?.getSession(home.sessionId) ?? host?.resumeSession?.(home.sessionId, { passive: true })
   session?.appendTranscriptMessage(buildBotNoticeMessage({ kind: 'notify', botId: owner.bot.id, message, delivered: outcome === 'delivered' }, message))
   if (incrementBotUnread(home.sessionId)) notifyBotList()
+  return outcomeReply(outcome)
+}
+
+/**
+ * `notify_user` from a bot's session on its paired node, arriving as a Host
+ * Action. Only a session this desktop started there for the bot (not a work
+ * session) may send it, and only from the node the bot is bound to. The
+ * notification links to the bot's Home Thread on the node and counts as
+ * unread on its row; the node's transcript is the node's.
+ */
+export function notifyUserFromNode(input: { environmentId: string | null; connectionId: string; sessionId: string; args: { message?: unknown } }) {
+  const bots = getBotService()
+  if (!bots?.isEnabled()) return result({ status: 'error', message: BOTS_DISABLED_MESSAGE }, true)
+  const ref = input.environmentId ? botForNodeSession(input.environmentId, input.sessionId) : null
+  const bot = ref ? getBotRow(ref.botId) : null
+  if (!ref || ref.role === 'work' || !bot?.spec || botNodeId(bot) !== ref.environmentId) return result({ status: 'error', message: NOT_OWN_SESSION }, true)
+  const read = readMessage(input.args)
+  if ('error' in read) return read.error
+  const home = newestBotNodeSession(bot.id, 'home', ref.environmentId, bot.spec.runtime.harnessId) ?? ref
+  const outcome = notifier?.({
+    botId: bot.id, botName: bot.name, sessionId: home.sessionId, projectPath: remoteProjectKey(input.connectionId, home.homePath), message: read.message,
+  }) ?? 'disabled'
+  if (incrementBotNodeUnread(home.environmentId, home.sessionId)) notifyBotList()
+  return outcomeReply(outcome, false)
+}
+
+/** `inThread`: the message was also appended to the Home Thread (a bot on this machine). */
+function outcomeReply(outcome: BotNotifyOutcome, inThread = true) {
   return result({
     status: 'ok',
     delivered: outcome === 'delivered',
-    ...(outcome === 'limited' ? { note: 'You have reached the user several times recently; this one was kept in your Home Thread only. Wait for the user.' } : {}),
-    ...(outcome === 'disabled' ? { note: 'The user turned these notifications off; the message is in your Home Thread.' } : {}),
+    ...(outcome === 'limited' ? { note: inThread ? 'You have reached the user several times recently; this one was kept in your Home Thread only. Wait for the user.' : 'You have reached the user several times recently; this one was not sent. Wait for the user.' } : {}),
+    ...(outcome === 'disabled' ? { note: inThread ? 'The user turned these notifications off; the message is in your Home Thread.' : 'The user turned these notifications off.' } : {}),
   })
 }

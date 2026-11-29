@@ -29,7 +29,9 @@ import {
   listBotRows,
   listBotWorkSessions,
   markBotSession,
+  newestBotNodeSession,
   newestBotSessionId,
+  resetBotNodeUnread,
   seedBotSessionLaunch,
   setBotPaused,
   setBotReviewEnabled,
@@ -37,6 +39,7 @@ import {
   type BotRow,
 } from '../db-bots'
 import { createSession as insertSessionRow } from '../db-sessions'
+import { botNodeId, ensureBotNodeSession } from './bot-node'
 import { notifyBotList, notifySessionsDeleted } from '../session-list-watch'
 import log from '../logger'
 
@@ -134,11 +137,15 @@ export class BotService {
     return row ? this.summarize(row, homeThreadUnread().get(id)) : null
   }
 
-  private summarize(row: BotRow, home: { sessionId: string; unread: number } | undefined): BotSummary | null {
+  private summarize(row: BotRow, localHome: { sessionId: string; unread: number } | undefined): BotSummary | null {
     if (!row.spec) {
       log.warn('[bots] bot %s has an unreadable definition; hidden', row.id)
       return null
     }
+    const nodeId = botNodeId(row)
+    const nodeHome = nodeId ? newestBotNodeSession(row.id, 'home', nodeId, row.spec.runtime.harnessId) : null
+    // A bot on a node has its Home Thread there; this desktop does not follow its live state.
+    const home = nodeId ? (nodeHome ? { sessionId: nodeHome.sessionId, unread: nodeHome.unread } : undefined) : localHome
     return {
       id: row.id,
       slug: row.slug,
@@ -197,6 +204,8 @@ export class BotService {
   update(id: string, spec: BotSpec, expectedUpdatedAt?: string): { row: BotRow; rotatedHome?: BotHomeThread } {
     const before = getBotRow(id)
     if (!before?.spec) throw new Error(`Bot not found: ${id}`)
+    // Its tools manage the other bots on this desktop.
+    if (before.isMain && spec.computer.kind !== 'host') throw Object.assign(new Error('The main bot runs on this machine.'), { code: 'invalid_argument' })
     if (!updateBotRow(id, { name: spec.name, spec, expectedUpdatedAt })) {
       throw Object.assign(new Error('The bot changed while it was under review.'), { code: 'aborted' })
     }
@@ -207,7 +216,8 @@ export class BotService {
     if (harnessChanged && row.homePath && before.spec.runtime.harnessId !== spec.runtime.harnessId) {
       try { this.deps.onHarnessChange?.(row.homePath, before.spec.runtime.harnessId, spec.runtime.harnessId) } catch (err) { log.warn('[bots] copying tools to the new harness failed: %s', String(err)) }
     }
-    const rotatedHome = harnessChanged ? this.rotateHome(id) : undefined
+    // A bot on a node starts its next Home Thread there on the new harness when it is opened.
+    const rotatedHome = harnessChanged && !botNodeId(row) ? this.rotateHome(id) : undefined
     notifyBotList()
     return { row, ...(rotatedHome ? { rotatedHome } : {}) }
   }
@@ -255,16 +265,35 @@ export class BotService {
     notifyBotList()
   }
 
-  /** The bot's newest home session, created when it has none. */
-  ensureHomeThread(botId: string): BotHomeThread {
+  /** The Home Thread the user opens: on this machine, or on the bot's node (created there when it has none). */
+  async openHome(botId: string): Promise<BotHomeThread> {
     const row = this.requireBot(botId)
+    if (!botNodeId(row)) return this.ensureHomeThread(botId)
+    const thread = await ensureBotNodeSession(row, 'home', { superoneHome: this.deps.superoneHome() })
+    resetBotNodeUnread(thread.environmentId, thread.sessionId)
+    notifyBotList()
+    return { botId, sessionId: thread.sessionId, projectPath: thread.projectPath }
+  }
+
+  /** `/new` from the Bots page: a fresh Home Thread wherever the bot runs. */
+  async newHome(botId: string): Promise<BotHomeThread> {
+    const row = this.requireBot(botId)
+    if (!botNodeId(row)) return this.rotateHome(botId)
+    const thread = await ensureBotNodeSession(row, 'home', { superoneHome: this.deps.superoneHome(), fresh: true })
+    notifyBotList()
+    return { botId, sessionId: thread.sessionId, projectPath: thread.projectPath }
+  }
+
+  /** The bot's newest home session on this machine, created when it has none. */
+  ensureHomeThread(botId: string): BotHomeThread {
+    const row = this.requireLocalBot(botId)
     const sessionId = newestBotSessionId(botId, 'home')
     return sessionId ? { botId, sessionId, projectPath: row.homePath! } : this.rotateHome(botId)
   }
 
   /** `/new`: a fresh Home Thread. The old one stays in the bot's history. */
   rotateHome(botId: string): BotHomeThread {
-    const row = this.requireBot(botId)
+    const row = this.requireLocalBot(botId)
     const previous = newestBotSessionId(botId, 'home')
     if (previous) {
       try { this.deps.beforeRotate?.(botId, previous) } catch (err) { log.warn('[bots] review before rotation failed: %s', String(err)) }
@@ -280,6 +309,7 @@ export class BotService {
   /** A session row of this bot, seeded with the bot's runtime so the composer opens on it. */
   createBotSession(row: BotRow, role: BotRole, title?: string): string {
     if (!row.spec || !row.homePath) throw new Error(`Bot not found: ${row.id}`)
+    if (botNodeId(row)) throw onNode(row)
     const sessionId = randomUUID()
     const { runtime } = row.spec
     insertSessionRow(row.homePath, sessionId, title ?? row.name, false, undefined, undefined, baseSessionProviderId(runtime.harnessId, runtime.acpAgentId))
@@ -319,11 +349,22 @@ export class BotService {
     notifyBotList()
   }
 
+  /** Sessions this desktop runs itself: a bot on a node has none here. */
+  private requireLocalBot(botId: string): BotRow {
+    const row = this.requireBot(botId)
+    if (botNodeId(row)) throw onNode(row)
+    return row
+  }
+
   private requireBot(botId: string): BotRow {
     const row = getBotRow(botId)
     if (!row?.spec || !row.homePath) throw new Error(`Bot not found: ${botId}`)
     return row
   }
+}
+
+function onNode(row: BotRow): Error {
+  return Object.assign(new Error(`${row.name} runs on a paired machine; this works only for bots on this machine.`), { code: 'failed_precondition' })
 }
 
 let service: BotService | null = null

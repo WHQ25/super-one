@@ -132,6 +132,11 @@ export const desktopHostActionExecutor: HostActionExecutor = async (
           return await runRemoteChildMailboxTool(claimed, args, connectionId)
         }
 
+        // A bot's own session on its node; the node offers it to no other session.
+        if (claimed.toolName === 'notify_user') {
+          return await runNodeBotNotify(claimed, args, connectionId)
+        }
+
         if (REMOTE_SESSION_SCOPED_TOOLS.has(claimed.toolName)) {
           return await executeRemoteSessionScopedTool(
             claimed,
@@ -350,6 +355,18 @@ async function runRemoteChildMailboxTool(
   return reply.isError
     ? { outcome: 'failed', error: reply, result: reply }
     : { outcome: 'succeeded', result: reply, ...(onResponded ? { onResponded } : {}) }
+}
+
+async function runNodeBotNotify(
+  claimed: ClaimHostActionResult,
+  args: Record<string, unknown>,
+  connectionId: string,
+): Promise<ExecutorResult> {
+  const { getEnvironmentHost } = await import('./environment-host')
+  const environmentId = getEnvironmentHost().environmentIdOf(connectionId)
+  const { notifyUserFromNode } = await import('../mcp/bot-notify-tools')
+  const reply = notifyUserFromNode({ environmentId, connectionId, sessionId: claimed.sessionId, args })
+  return reply.isError ? { outcome: 'failed', error: reply, result: reply } : { outcome: 'succeeded', result: reply }
 }
 
 /** Verbatim local renameSessionTool user_locked text — tool desc matches on this token. */

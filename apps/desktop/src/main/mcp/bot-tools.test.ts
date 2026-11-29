@@ -17,6 +17,10 @@ vi.mock('../session/launch-catalog', () => ({
   launchConfirmEditor: (_harnessId: string, draft: unknown) => ({ draft, catalog: { models: [] } }),
 }))
 
+vi.mock('../session/collaboration-remote', () => ({
+  remotePort: async () => ({ listEnvironments: async () => [{ environmentId: 'env-node', connectionId: 'c1', label: 'Build box', connected: false, harnessIds: [] }] }),
+}))
+
 import { ensureBotsSchema } from '../db-bots'
 import { _resetBotServiceForTests, configureBotService, type BotService } from '../bots/bot-service'
 import { _resetBotConfirmsForTests, resolveBotConfirm } from './bot-confirm'
@@ -120,6 +124,24 @@ describe('bot tools', () => {
     expect(parse(await accepted)).toMatchObject({ status: 'ok', action: 'update' })
     expect(bots.get(row.id)!.description).toBe('b')
     expect(parse(await botApplyHandler({ action: 'update', id: row.id, description: 'b' }, deps()))).toMatchObject({ note: 'Nothing changed.' })
+  })
+
+  it('binds a bot to a paired machine as a widening, and refuses an unknown one or the main bot', async () => {
+    const row = bots.create({ spec: { version: 1, name: 'A', description: 'a', runtime: { harnessId: 'claude' }, computer: { kind: 'host' } } })
+    expect(parse(await botApplyHandler({ action: 'update', id: row.id, environment: 'env-missing' }, deps()))).toMatchObject({ status: 'error', message: expect.stringContaining('Unknown environment env-missing') })
+    const main = bots.list().find((bot) => bot.isMain)!
+    expect(parse(await botApplyHandler({ action: 'update', id: main.id, environment: 'env-node' }, deps()))).toMatchObject({ message: expect.stringContaining('main bot runs on this machine') })
+    expect(requests).toEqual([])
+    // Known but offline is fine: the connection is checked when its Home Thread starts.
+    const pending = botApplyHandler({ action: 'update', id: row.id, environment: 'env-node' }, deps())
+    const request = await answer('accept')
+    expect(request.botConfirm).toMatchObject({ widenings: ['computer'], changes: [{ field: 'computer', from: 'host', to: 'remote:env-node' }] })
+    expect(parse(await pending)).toMatchObject({ status: 'ok' })
+    expect(bots.get(row.id)!.spec.computer).toEqual({ kind: 'remote', environmentId: 'env-node' })
+    const back = botApplyHandler({ action: 'update', id: row.id, environment: 'local' }, deps())
+    await answer('accept')
+    expect(parse(await back)).toMatchObject({ status: 'ok' })
+    expect(bots.get(row.id)!.spec.computer).toEqual({ kind: 'host' })
   })
 
   it('lists bots and deletes one after approval, never the main bot', async () => {

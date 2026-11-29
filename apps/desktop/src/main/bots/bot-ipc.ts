@@ -5,6 +5,7 @@ import { parseBotSpec } from '@superone/shared/bot'
 import type { BotFileRef } from '@superone/shared/bot-management'
 import { getBotService, type BotService } from './bot-service'
 import { getRoomFloor } from './bot-rooms'
+import { botNodeId } from './bot-node'
 import { createRoomRow, listRoomMessages, markRoomRead, updateRoomRow } from '../db-bot-rooms'
 import { getBotRow } from '../db-bots'
 import { ROOM_MEMBERS_MAX, ROOM_NAME_MAX } from '@superone/shared/bot-rooms'
@@ -25,8 +26,8 @@ export function registerBotIpc(ipc: Pick<IpcMain, 'handle'>): void {
     const bots = getBotService()
     return bots?.isEnabled() ? bots.list() : []
   })
-  ipc.handle(BOT_CHANNELS.openHome, (_event, botId: string) => service().ensureHomeThread(botId))
-  ipc.handle(BOT_CHANNELS.rotateHome, (_event, botId: string) => service().rotateHome(botId))
+  ipc.handle(BOT_CHANNELS.openHome, (_event, botId: string) => service().openHome(botId))
+  ipc.handle(BOT_CHANNELS.rotateHome, (_event, botId: string) => service().newHome(botId))
   ipc.handle(BOT_CHANNELS.update, (_event, input: { id: string; spec: unknown }) => {
     const parsed = parseBotSpec(input?.spec)
     if (!parsed.ok) throw new Error(parsed.error)
@@ -105,7 +106,12 @@ function roomInput(input: { name?: unknown; botIds?: unknown }): { name: string;
   if (!name || name.length > ROOM_NAME_MAX) throw new Error(`A room needs a name of at most ${ROOM_NAME_MAX} characters.`)
   const botIds = Array.isArray(input?.botIds) ? [...new Set(input.botIds.filter((id): id is string => typeof id === 'string'))] : []
   if (botIds.length < 1 || botIds.length > ROOM_MEMBERS_MAX) throw new Error(`A room has 1 to ${ROOM_MEMBERS_MAX} bots.`)
-  for (const id of botIds) if (!getBotRow(id)) throw new Error(`Bot not found: ${id}`)
+  for (const id of botIds) {
+    const bot = getBotRow(id)
+    if (!bot) throw new Error(`Bot not found: ${id}`)
+    // A seat is a session on this desktop.
+    if (botNodeId(bot)) throw new Error(`${bot.name} runs on a paired machine and cannot join a room yet.`)
+  }
   return { name, botIds }
 }
 

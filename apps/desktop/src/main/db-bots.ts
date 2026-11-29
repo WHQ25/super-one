@@ -62,6 +62,21 @@ export function ensureBotsSchema(db: Database.Database): void {
     );
     CREATE INDEX IF NOT EXISTS idx_bot_digests_pending ON bot_digests(bot_id, delivered_at);
   `)
+  // Sessions of a bot bound to a paired node: they live in that node's store.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS bot_node_sessions (
+      environment_id TEXT NOT NULL,
+      session_id TEXT NOT NULL,
+      bot_id TEXT NOT NULL REFERENCES bots(id) ON DELETE CASCADE,
+      role TEXT NOT NULL,
+      harness_id TEXT NOT NULL,
+      home_path TEXT NOT NULL,
+      unread INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (environment_id, session_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_bot_node_sessions_bot ON bot_node_sessions(bot_id, role, environment_id);
+  `)
 }
 
 /**
@@ -337,4 +352,61 @@ export function incrementBotUnread(sessionId: string, by = 1): boolean {
 export function resetBotUnread(sessionId: string): boolean {
   const result = getDb().prepare('UPDATE sessions SET bot_unread = 0 WHERE id = ? AND COALESCE(bot_unread, 0) <> 0').run(sessionId)
   return result.changes > 0
+}
+
+// ─── Sessions on a paired node ───
+
+export interface BotNodeSessionRow {
+  environmentId: string
+  sessionId: string
+  botId: string
+  role: BotRole
+  /** The harness it was created on; a harness change starts a new one. */
+  harnessId: string
+  /** The bot's home on the node, as the node reports it. */
+  homePath: string
+  unread: number
+  createdAt: string
+}
+
+type DbNodeSession = { environment_id: string; session_id: string; bot_id: string; role: string; harness_id: string; home_path: string; unread: number; created_at: string }
+
+function mapNodeSession(row: DbNodeSession): BotNodeSessionRow | null {
+  const role = parseRole(row.role)
+  return role ? {
+    environmentId: row.environment_id, sessionId: row.session_id, botId: row.bot_id, role, harnessId: row.harness_id,
+    homePath: row.home_path, unread: Number(row.unread ?? 0), createdAt: row.created_at,
+  } : null
+}
+
+export function insertBotNodeSession(input: { environmentId: string; sessionId: string; botId: string; role: BotRole; harnessId: string; homePath: string }): BotNodeSessionRow {
+  const createdAt = new Date().toISOString()
+  getDb().prepare(`
+    INSERT OR IGNORE INTO bot_node_sessions (environment_id, session_id, bot_id, role, harness_id, home_path, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `).run(input.environmentId, input.sessionId, input.botId, input.role, input.harnessId, input.homePath, createdAt)
+  return { ...input, unread: 0, createdAt }
+}
+
+/** The bot's newest session in `role` on `environmentId` and `harnessId` (its Home Thread there for `home`). */
+export function newestBotNodeSession(botId: string, role: BotRole, environmentId: string, harnessId: string): BotNodeSessionRow | null {
+  const row = getDb().prepare(`
+    SELECT * FROM bot_node_sessions WHERE bot_id = ? AND role = ? AND environment_id = ? AND harness_id = ?
+    ORDER BY created_at DESC, rowid DESC LIMIT 1
+  `).get(botId, role, environmentId, harnessId) as DbNodeSession | undefined
+  return row ? mapNodeSession(row) : null
+}
+
+/** The bot a session on a node belongs to; null for any session this desktop did not start for a bot. */
+export function botForNodeSession(environmentId: string, sessionId: string): BotNodeSessionRow | null {
+  const row = getDb().prepare('SELECT * FROM bot_node_sessions WHERE environment_id = ? AND session_id = ?').get(environmentId, sessionId) as DbNodeSession | undefined
+  return row ? mapNodeSession(row) : null
+}
+
+export function incrementBotNodeUnread(environmentId: string, sessionId: string): boolean {
+  return getDb().prepare('UPDATE bot_node_sessions SET unread = unread + 1 WHERE environment_id = ? AND session_id = ?').run(environmentId, sessionId).changes > 0
+}
+
+export function resetBotNodeUnread(environmentId: string, sessionId: string): boolean {
+  return getDb().prepare('UPDATE bot_node_sessions SET unread = 0 WHERE environment_id = ? AND session_id = ? AND unread <> 0').run(environmentId, sessionId).changes > 0
 }

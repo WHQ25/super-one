@@ -139,6 +139,10 @@ const collab = vi.hoisted(() => ({
   } as { reply: { content: Array<{ type: 'text'; text: string }>; isError?: boolean }; onResponded?: () => void })),
 }))
 vi.mock('../session/session-collaboration', () => collab)
+const botNotify = vi.hoisted(() => ({
+  notifyUserFromNode: vi.fn((..._args: unknown[]) => ({ content: [{ type: 'text', text: '{"status":"ok"}' }] }) as { content: Array<{ type: 'text'; text: string }>; isError?: boolean }),
+}))
+vi.mock('../mcp/bot-notify-tools', () => botNotify)
 
 import { desktopHostActionExecutor } from './host-action-executor'
 import { remoteListObserver } from './remote-list-observer'
@@ -392,6 +396,17 @@ describe('desktopHostActionExecutor', () => {
     )
     expect(out.outcome).toBe('failed')
     expect(out.error).toMatchObject({ code: 'failed_precondition', message: expect.stringMatching(/Upgrade the remote node/) })
+  })
+
+  it('answers notify_user from a bot\'s session on its node with the node it came from', async () => {
+    const out = await desktopHostActionExecutor(
+      claimed({ toolName: 'notify_user', toolGroup: 'superone', sessionId: 'node-home', args: { message: 'Approve?' } }),
+      new AbortController().signal,
+      'conn-1',
+    )
+    expect(out).toEqual({ outcome: 'succeeded', result: { content: [{ type: 'text', text: '{"status":"ok"}' }] } })
+    expect(botNotify.notifyUserFromNode).toHaveBeenCalledWith({ environmentId: 'env-1', connectionId: 'conn-1', sessionId: 'node-home', args: { message: 'Approve?' } })
+    expect(mcpSurface.executeSuperoneMcpTool).not.toHaveBeenCalledWith('node-home', 'notify_user', expect.anything())
   })
 
   it('runs a remote collaboration child\'s mailbox tools against this desktop\'s mailbox', async () => {

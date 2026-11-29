@@ -27,6 +27,7 @@ export const BOT_APPLY_INPUT_SCHEMA = {
     model: { type: 'string', description: 'Model id from the harness catalog. Omit to follow the user\'s default.' },
     effort: { type: 'string', description: 'Effort level the model supports.' },
     permissionMode: { type: 'string', description: 'Permission mode its sessions start in; one of the harness\'s modes (bot_list({ id }) lists them). Omit for auto where the harness has it.' },
+    environment: { type: 'string', description: 'Where the bot runs: local (this machine, the default) or a paired machine\'s id from session_collab_list_agents → environments[]. A bot there uses that machine\'s credentials; its Home Thread runs there.' },
     projects: {
       type: 'array',
       maxItems: 20,

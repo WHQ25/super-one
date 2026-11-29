@@ -39,7 +39,7 @@ export function createDesktopBotMethods(bots: () => BotService | null): DesktopE
         const service = bots()
         if (!service?.isEnabled()) throw Object.assign(new Error('Bots are off on this desktop.'), { code: 'failed_precondition' })
         const botId = typeof p.botId === 'string' ? p.botId : ''
-        return service.ensureHomeThread(botId)
+        return service.openHome(botId)
       },
     },
   }

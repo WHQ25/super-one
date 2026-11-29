@@ -107,7 +107,25 @@ export interface BotApplyArgs {
   model?: string
   effort?: string
   permissionMode?: string
+  /** `local` (this machine) or the environmentId of a paired node. */
+  environment?: string
   projects?: BotProject[]
+}
+
+function computerOf(environment: string | undefined, base: BotSpec['computer'] | undefined): BotSpec['computer'] {
+  const id = environment?.trim()
+  if (id === undefined) return base ?? { kind: 'host' }
+  return !id || id === 'local' ? { kind: 'host' } : { kind: 'remote', environmentId: id }
+}
+
+/** A paired machine a bot may be bound to; connection is checked when its Home Thread starts. */
+async function knownEnvironmentError(spec: BotSpec): Promise<string | null> {
+  if (spec.computer.kind !== 'remote') return null
+  const { remotePort } = await import('../session/collaboration-remote')
+  const { isEnvironment } = await import('@superone/shared/environment/client-view')
+  const environmentId = spec.computer.environmentId
+  const known = (await (await remotePort()).listEnvironments()).some((env) => isEnvironment(env, environmentId))
+  return known ? null : `Unknown environment ${environmentId}. Use an id from session_collab_list_agents → environments[], or local.`
 }
 
 /** Lay the call's fields over `base`; an empty string clears model, effort or permission mode. */
@@ -136,7 +154,7 @@ function mergeSpec(base: BotSpec | null, args: BotApplyArgs): unknown {
     description: args.description ?? base?.description,
     ...(emoji ? { avatar: { emoji } } : base?.avatar ? { avatar: base.avatar } : {}),
     runtime,
-    computer: base?.computer ?? { kind: 'host' },
+    computer: computerOf(args.environment, base?.computer),
     ...(args.projects !== undefined ? { projects: args.projects } : base?.projects ? { projects: base.projects } : {}),
   }
 }
@@ -270,8 +288,13 @@ export async function botApplyHandler(args: BotApplyArgs, deps: BuiltInSuperoneT
   const parsed = parseBotSpec(mergeSpec(current?.spec ?? null, args))
   if (!parsed.ok) return errorResult(parsed.error)
   const proposed = parsed.value
+  if (current?.isMain && proposed.computer.kind !== 'host') return errorResult('The main bot runs on this machine.')
+  const unknownEnvironment = await knownEnvironmentError(proposed)
+  if (unknownEnvironment) return errorResult(unknownEnvironment)
   const catalog = await harnessLaunchCatalog(proposed.runtime.harnessId, proposed.runtime.acpAgentId)
-  const invalid = catalogErrors(proposed, catalog)
+  // This machine's catalog: a bot on a paired node is checked by that node when its session starts.
+  const onNode = proposed.computer.kind !== 'host'
+  const invalid = onNode ? [] : catalogErrors(proposed, catalog)
   if (invalid.length) return errorResult(invalid.join(' '))
 
   const changes = current ? diffBotSpecs(current.spec, proposed) : undefined
@@ -292,7 +315,7 @@ export async function botApplyHandler(args: BotApplyArgs, deps: BuiltInSuperoneT
   if ('error' in edited) return errorResult(`The user's edits could not be saved: ${edited.error} Nothing was saved.`)
   const spec = edited.spec
   const editedByUser = diffBotSpecs(proposed, spec).map((change) => change.field)
-  const stillInvalid = catalogErrors(spec, catalog)
+  const stillInvalid = onNode ? [] : catalogErrors(spec, catalog)
   if (stillInvalid.length) return errorResult(`${stillInvalid.join(' ')} Nothing was saved.`)
   try {
     if (!current) {

@@ -360,36 +360,44 @@ export function BotDmMessageRow({
               >
                 <SmilePlus className="size-3" />
               </button>
-              <AnimatePresence>
+              <AnimatePresence initial={false}>
                 {pickerOpen && (
                   <motion.div
                     data-bot-reaction-picker=""
-                    initial={{ opacity: 0, scale: 0.85, y: 4 }}
-                    animate={{ opacity: 1, scale: 1, y: 0 }}
-                    exit={{ opacity: 0, scale: 0.85, y: 4 }}
-                    transition={{ type: 'spring', stiffness: 480, damping: 26 }}
-                    className="inline-flex items-center gap-0.5 rounded-full border border-border/70 bg-popover px-1.5 py-0.5 shadow-sm"
+                    initial={{ width: 0, opacity: 0 }}
+                    animate={{ width: 'auto', opacity: 1 }}
+                    exit={{ width: 0, opacity: 0 }}
+                    transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                    className="overflow-hidden whitespace-nowrap"
                   >
-                    {BOT_REACTION_EMOJIS.map((emoji) => (
-                      <motion.button
-                        key={emoji}
-                        type="button"
-                        whileHover={{ scale: 1.25 }}
-                        whileTap={{ scale: 0.9 }}
-                        onClick={() => handleToggleReaction(emoji)}
-                        className={cn(
-                          'cursor-pointer rounded-full px-1 py-0.5 text-xs leading-none transition-colors hover:bg-muted',
-                          activeEmojis.has(emoji) && 'bg-primary/15',
-                        )}
-                      >
-                        {emoji}
-                      </motion.button>
-                    ))}
+                    <div className="inline-flex items-center gap-0.5 rounded-full border border-border/70 bg-popover px-1.5 py-0.5 shadow-sm">
+                      {BOT_REACTION_EMOJIS.map((emoji) => (
+                        <motion.button
+                          key={emoji}
+                          type="button"
+                          whileHover={{ scale: 1.25 }}
+                          whileTap={{ scale: 0.9 }}
+                          onClick={() => handleToggleReaction(emoji)}
+                          className={cn(
+                            'cursor-pointer rounded-full px-1 py-0.5 text-xs leading-none transition-colors hover:bg-muted',
+                            activeEmojis.has(emoji) && 'bg-primary/15',
+                          )}
+                        >
+                          {emoji}
+                        </motion.button>
+                      ))}
+                    </div>
                   </motion.div>
                 )}
               </AnimatePresence>
               {replyTimestamp && (
-                <MessageTimestamp iso={replyTimestamp} className="inline-flex h-4 items-center" />
+                <motion.span
+                  layout
+                  transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                  className="inline-flex h-4 items-center"
+                >
+                  <MessageTimestamp iso={replyTimestamp} className="inline-flex h-4 items-center" />
+                </motion.span>
               )}
             </div>
           )}

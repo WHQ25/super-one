@@ -102,7 +102,13 @@ export function BotChatBotBubble({
     <div
       data-bot-prose-bubble=""
       className={cn(
-        'w-fit max-w-[85%] rounded-2xl rounded-bl-sm bg-muted/55 px-3 py-1.5 text-sm text-foreground [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_.prose>*:first-child]:mt-0 [&_.prose>*:last-child]:mb-0',
+        'w-fit max-w-[85%] rounded-2xl rounded-bl-sm bg-muted/55 px-3 py-1.5 text-sm text-foreground',
+        '[&>*:first-child]:mt-0 [&>*:last-child]:mb-0',
+        '[&_p:first-child]:mt-0 [&_p:last-child]:mb-0',
+        '[&_ul:first-child]:mt-0 [&_ul:last-child]:mb-0',
+        '[&_ol:first-child]:mt-0 [&_ol:last-child]:mb-0',
+        '[&_blockquote:first-child]:mt-0 [&_blockquote:last-child]:mb-0',
+        '[&_h1:first-child]:mt-0 [&_h2:first-child]:mt-0 [&_h3:first-child]:mt-0',
         className,
       )}
     >

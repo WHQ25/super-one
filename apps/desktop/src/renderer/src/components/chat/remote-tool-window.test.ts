@@ -145,6 +145,36 @@ describe('large widgets in a remote session', () => {
     } finally { Object.defineProperty(window, 'environment', { value: environment, configurable: true }) }
   })
 
+  it('keeps a restored call on the next row of a live turn instead of painting its notice again', async () => {
+    const get = vi.fn(read)
+    const environment = window.environment
+    Object.defineProperty(window, 'environment', { value: { ...environment, readToolChunk: get }, configurable: true })
+    try {
+      const { result, rerender } = renderHook(({ rows }) => useRemoteToolMessages(rows, 'node', 'live-turn'), { initialProps: { rows: [snapshot()] } })
+      expect(result.current[0].content[0]).toMatchObject({ type: 'notice', kind: 'omitted', loading: true })
+      await waitFor(() => expect(result.current[0].content[0]).toMatchObject({ type: 'tool_use', input: source }))
+      const restored = result.current[0].content[0]
+      get.mockClear()
+      // The turn keeps streaming: every delta delivers a new row object for the same message.
+      const next = snapshot({ ...message, content: [...message.content, { type: 'text', text: 'Rendered the chart.' }] })
+      rerender({ rows: [next] })
+      expect(result.current[0].content[0]).toBe(restored)
+      expect(result.current[0].content[2]).toMatchObject({ type: 'text', text: 'Rendered the chart.' })
+      expect(get).not.toHaveBeenCalled()
+    } finally { Object.defineProperty(window, 'environment', { value: environment, configurable: true }) }
+  })
+
+  it('shows a loading row while reading a body and the omission notice once the read fails', async () => {
+    const environment = window.environment
+    Object.defineProperty(window, 'environment', { value: { ...environment, readToolChunk: async () => { throw Error('offline') } }, configurable: true })
+    try {
+      const { result } = renderHook(() => useRemoteToolMessages([snapshot()], 'node', 'failing-read'))
+      expect(result.current[0].content[0]).toMatchObject({ type: 'notice', kind: 'omitted', loading: true })
+      await waitFor(() => expect(result.current[0].content[0]).not.toHaveProperty('loading'))
+      expect(result.current[0].content[0]).toMatchObject({ type: 'notice', kind: 'omitted' })
+    } finally { Object.defineProperty(window, 'environment', { value: environment, configurable: true }) }
+  })
+
   it('addresses large template results and preserves an unrelated compact result', () => {
     const [call, result] = message.content
     if (call.type !== 'tool_use' || result.type !== 'tool_result') throw Error()

@@ -1,4 +1,4 @@
-import { Check, ScanSearch, TriangleAlert } from 'lucide-react'
+import { Check, Loader2, ScanSearch, TriangleAlert } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { ContentBlock } from '@superone/shared/agent-types'
 
@@ -21,6 +21,14 @@ export function ReviewMarkerPresenter({ block }: { block: Extract<ContentBlock, 
 /** A notice the turn continued past: an error, or the context being compacted. */
 export function TurnNoticePresenter({ block }: { block: Extract<ContentBlock, { type: 'notice' }> }) {
   const { t } = useTranslation()
+  if (block.kind === 'omitted' && block.loading) {
+    return (
+      <div className="my-0.5 flex items-center gap-1.5 text-xs text-muted-foreground" data-testid="window-omitted-loading">
+        <Loader2 className="size-3.5 shrink-0 animate-spin" aria-hidden />
+        <span>{t('chat.transcriptWindow.loadingTool')}</span>
+      </div>
+    )
+  }
   if (block.kind === 'omitted') {
     return <div className="my-0.5 text-xs text-muted-foreground" data-testid="window-omitted">{t('chat.transcriptWindow.omitted')}</div>
   }

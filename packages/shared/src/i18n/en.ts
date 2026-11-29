@@ -2753,6 +2753,7 @@ export type Messages = {
     transcriptWindow: {
       earlierPart: string
       omitted: string
+      loadingTool: string
       foldLoading_one: string
       foldLoading_other: string
       foldLoadingSteps: string
@@ -8804,6 +8805,7 @@ export const en: Messages = {
     transcriptWindow: {
       earlierPart: 'Earlier part of this message',
       omitted: 'Too large to show here',
+      loadingTool: 'Loading tool call…',
       foldLoading_one: 'Loading {{count}} more tool call…',
       foldLoading_other: 'Loading {{count}} more tool calls…',
       foldLoadingSteps: 'Loading more steps…',

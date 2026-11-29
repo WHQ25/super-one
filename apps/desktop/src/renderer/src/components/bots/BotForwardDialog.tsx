@@ -37,19 +37,20 @@ export function BotSelectionBar({
     <div
       data-bot-selection-bar=""
       className={cn(
-        'mx-auto flex w-full max-w-3xl items-center justify-between gap-3 rounded-2xl border border-border/80 bg-background/95 px-4 py-2.5 shadow-xs',
+        'mx-auto flex w-fit max-w-md items-center justify-center gap-4 rounded-full border border-border/80 bg-background/95 px-4 py-1.5 shadow-sm backdrop-blur-sm',
         className,
       )}
     >
-      <span className="text-sm font-medium text-foreground">
+      <span className="whitespace-nowrap text-xs font-medium text-foreground">
         {t('bots.forward.selectedCount', { count })}
       </span>
-      <div className="flex items-center gap-2">
-        <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
+      <div className="h-3.5 w-px bg-border/70" />
+      <div className="flex items-center gap-1.5">
+        <Button type="button" variant="ghost" size="sm" className="h-7 rounded-full px-2.5 text-xs" onClick={onCancel}>
           <X className="size-3.5" />
           {t('bots.forward.cancel')}
         </Button>
-        <Button type="button" size="sm" disabled={count === 0} onClick={onForward}>
+        <Button type="button" size="sm" className="h-7 rounded-full px-3 text-xs" disabled={count === 0} onClick={onForward}>
           <Forward className="size-3.5" />
           {t('bots.forward.forward')}
         </Button>

@@ -166,7 +166,7 @@ export function BotDmMessageRow({
       {selectionMode && (
         <motion.div
           initial={{ width: 0, opacity: 0, scale: 0.7 }}
-          animate={{ width: 24, opacity: 1, scale: 1 }}
+          animate={{ width: 32, opacity: 1, scale: 1 }}
           exit={{ width: 0, opacity: 0, scale: 0.7 }}
           transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
           className="flex shrink-0 items-center justify-start overflow-hidden"

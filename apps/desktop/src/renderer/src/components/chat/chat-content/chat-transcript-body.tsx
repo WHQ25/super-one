@@ -38,7 +38,7 @@ import { PluginNoticeRow } from '../PluginNotice'
 import { ChatSuggestions } from '../ChatSuggestions'
 import { SideChatEmptyState } from '../SideChatEmptyState'
 import { BotEmptyState } from '@/components/bots/BotEmptyState'
-import { useBotForProject } from '@/components/bots/use-active-bot'
+import { isBotDmSession, useBotForProject } from '@/components/bots/use-active-bot'
 import { SelectionContextMenuZone } from '../SelectionContextMenu'
 import { ChatScrollIndicator } from '../ChatScrollIndicator'
 import { VirtualTranscriptList, type VirtualTranscriptHandle } from '../VirtualTranscriptList'
@@ -197,7 +197,7 @@ export function ChatTranscriptBody({
   const foldedBotReplies = useMemo(() => botFoldedMessageIds(displayMessages), [displayMessages])
   const projectPath = sessionScope?.projectPath
   const activeBot = useBotForProject(projectPath)
-  const isBotDm = Boolean(activeBot && (!displayedSessionId || !activeBot.homeSessionId || displayedSessionId === activeBot.homeSessionId))
+  const isBotDm = isBotDmSession(activeBot, displayedSessionId, sessionScope)
   const botStatusText = useMemo(
     () => (isBotDm ? botDmExecutionStatus(displayMessages, sessionStatus, awaitingAssistantReply, t) : null),
     [isBotDm, displayMessages, sessionStatus, awaitingAssistantReply, t],

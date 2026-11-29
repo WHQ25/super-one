@@ -22,7 +22,7 @@ import { resolveProvider } from '@/stores/chat-store/helpers/provider-routing'
 import { ChatInput } from './ChatInput'
 import { ChatStatusBar } from './ChatStatusBar'
 import { BotStatusBar } from '@/components/bots/BotStatusBar'
-import { useBotForProject } from '@/components/bots/use-active-bot'
+import { isBotDmSession, useBotForProject } from '@/components/bots/use-active-bot'
 import { HarnessUpgradeComposer } from './HarnessUpgradeComposer'
 import { RemoteComposerBanner } from './RemoteComposerBanner'
 import { RemoteControlBanner } from './RemoteControllerBanner'
@@ -68,6 +68,8 @@ export const ChatComposerShell = memo(function ChatComposerShell({
   const harnessCatalog = useProjectHarnessCatalog(useAppStore((s) => s.harnessCatalog))
   const openHarnessSettings = useAppStore((s) => s.openHarnessSettings)
   const activeBot = useBotForProject(projectPath)
+  const displayedSessionId = useActiveSession((s) => (activeBot ? (scope?.sessionId ?? s._activeSessionId) : null))
+  const isBotDm = isBotDmSession(activeBot, displayedSessionId, scope)
 
   const provider = resolveProvider({ sessionProvider, preferredProvider })
   const catalogId = catalogIdForSessionProvider(provider, acpAgentId)
@@ -166,7 +168,7 @@ export const ChatComposerShell = memo(function ChatComposerShell({
       onAction={() => changeControl('takeOver', (sid) => window.environment.reclaimSessionControl(remoteOn, sid)
         .then(() => useChatStore.setState((s) => applyControlHolder(s, projectPath, sid, null))))} />
   }
-  const statusBar = activeBot
+  const statusBar = isBotDm
     ? null
     : (
       <PluginSlotErrorBoundary resetKey={scope?.sessionId ?? 'status-bar'} fallback={() => <ChatStatusBar />}>
@@ -186,7 +188,7 @@ export const ChatComposerShell = memo(function ChatComposerShell({
           .finally(() => setDisconnectingDraft(false))
       }} />
       <ChatInput />
-      <div inert className="opacity-60">{activeBot ? null : <ChatStatusBar />}</div>
+      <div inert className="opacity-60">{isBotDm ? null : <ChatStatusBar />}</div>
     </>
     return (
       <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 px-4 py-3 text-sm text-muted-foreground">

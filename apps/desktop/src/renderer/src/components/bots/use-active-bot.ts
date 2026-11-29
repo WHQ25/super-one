@@ -1,7 +1,17 @@
 import { useMemo } from 'react'
 import type { BotSummary } from '@superone/shared/bot'
 import { useAppStore } from '@/stores/app'
+import type { SessionScope } from '@/stores/chat'
 import { useBots } from '../sidebar/use-bots'
+
+export function isBotDmSession(
+  bot: BotSummary | null | undefined,
+  sessionId: string | null | undefined,
+  scope?: Pick<SessionScope, 'plainSession'> | null,
+): boolean {
+  if (scope?.plainSession) return false
+  return Boolean(bot && (!sessionId || !bot.homeSessionId || sessionId === bot.homeSessionId))
+}
 
 export function useBotForProject(projectPath: string | null | undefined): BotSummary | null {
   const botsEnabled = useAppStore((s) => Boolean(s.experimentalBotsEnabled))

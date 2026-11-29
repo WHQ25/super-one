@@ -1,5 +1,5 @@
 import { useRef, useEffect, useState, useCallback, memo, lazy, Suspense } from 'react'
-import { useChatStore, type SessionScope } from '@/stores/chat'
+import { useActiveSession, useChatStore, type SessionScope } from '@/stores/chat'
 import { SessionPane } from '@/components/chat/SessionPane'
 import { SessionSwitcherPopup } from '@/components/chat/SessionSwitcherPopup'
 import { useAppStore } from '@/stores/app'
@@ -7,7 +7,7 @@ import { useTerminalStore } from '@/stores/terminal'
 import { useChatKeyboardShortcuts } from '@/hooks/useChatKeyboardShortcuts'
 import { useTerminalPanel } from '@/hooks/useTerminalPanel'
 import { useTerminalSync } from '@/hooks/useTerminalSync'
-import { useActiveBot } from '@/components/bots/use-active-bot'
+import { isBotDmSession, useBotForProject } from '@/components/bots/use-active-bot'
 import { closeActiveTerminal, createNewTerminal } from '@/components/coding/terminal-panel-api'
 import { getDockApi, closeBrowserTab, closeActivityTerminalTab } from '@/components/activity/activity-panel-api'
 import { useMiniAppStore } from '@/stores/miniapp'
@@ -46,10 +46,13 @@ export const CodingLayout = memo(function CodingLayout({ foreground = true, scop
   useChatKeyboardShortcuts()
 
   const { open: termOpen, toggle: toggleTerminal } = useTerminalPanel()
-  const isBotSession = Boolean(useActiveBot())
+  const currentFolder = useAppStore((s) => s.currentFolder)
+  const activeProject = scope?.projectPath ?? currentFolder
+  const activeSessionId = useActiveSession((s) => scope?.sessionId ?? s._activeSessionId)
+  const activeBot = useBotForProject(activeProject)
+  const isBotSession = isBotDmSession(activeBot, activeSessionId, scope)
   useTerminalSync()
   const [termHeight, setTermHeight] = useState(300)
-  const currentFolder = useAppStore((s) => s.currentFolder)
   const hasTerminals = useTerminalStore((s) => (currentFolder ? (s.byProject[currentFolder]?.tabs.length ?? 0) : 0) > 0)
   const [termEverActive, setTermEverActive] = useState(false)
   useEffect(() => { if (!isBotSession && (termOpen || hasTerminals)) setTermEverActive(true) }, [isBotSession, termOpen, hasTerminals])

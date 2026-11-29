@@ -554,6 +554,10 @@ export type Messages = {
       thinking: string
       workingWith: string
     }
+    session: {
+      maximize: string
+      restoreToBot: string
+    }
   }
   rooms: {
     empty: string
@@ -6521,6 +6525,10 @@ export const en: Messages = {
     chat: {
       thinking: 'Thinking…',
       workingWith: '{{activity}}…',
+    },
+    session: {
+      maximize: 'Open as full session',
+      restoreToBot: 'Restore to Bot view',
     },
   },
   rooms: {

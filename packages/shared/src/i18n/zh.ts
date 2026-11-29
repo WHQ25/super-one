@@ -586,6 +586,10 @@ export const zh: Messages = {
       thinking: '正在思考…',
       workingWith: '{{activity}}…',
     },
+    session: {
+      maximize: '以完整会话打开',
+      restoreToBot: '还原到 Bot 视图',
+    },
   },
   rooms: {
     empty: '还没有消息。说点什么吧；每个成员都会回答一次，或者用 @ 指定谁来回答。',

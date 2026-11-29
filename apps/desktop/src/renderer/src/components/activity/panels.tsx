@@ -89,7 +89,7 @@ function BotHomeDockPanel(props: IDockviewPanelProps<{ botId: string }>) {
 }
 
 function BotSessionDockPanel(props: IDockviewPanelProps<{ projectPath: string; sessionId: string }>) {
-  return <SessionPane scope={{ projectPath: props.params.projectPath, sessionId: props.params.sessionId }} className="h-full" />
+  return <SessionPane scope={{ projectPath: props.params.projectPath, sessionId: props.params.sessionId, plainSession: true }} className="h-full" />
 }
 
 function BotSettingsDockPanel(props: IDockviewPanelProps<{ botId: string }>) {

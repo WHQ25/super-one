@@ -3,6 +3,7 @@ import { createContext, useContext } from 'react'
 export interface SessionScope {
   projectPath: string
   sessionId: string
+  plainSession?: boolean
 }
 
 const SessionScopeContext = createContext<SessionScope | null>(null)

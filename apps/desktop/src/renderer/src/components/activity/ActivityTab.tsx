@@ -2,7 +2,7 @@ import { mcpAppPresentationIcon } from '@superone/shared/mcp-apps-metadata'
 import { useEffect, useLayoutEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { IDockviewPanelHeaderProps } from 'dockview-core'
-import { Blocks, Bot, Bug, FileDiff, Globe, Hexagon, Maximize, MessageCirclePlus, MessageSquare, RotateCw, Route, Settings, Shrink, Smartphone, Terminal as TerminalIcon, Volume2, VolumeOff, X } from 'lucide-react'
+import { Blocks, Bot, Bug, FileDiff, Globe, Hexagon, Maximize, Maximize2, MessageCirclePlus, MessageSquare, RotateCw, Route, Settings, Shrink, Smartphone, Terminal as TerminalIcon, Volume2, VolumeOff, X } from 'lucide-react'
 import { cn } from '@superone/ui/lib/utils'
 import { tabChipClass, TabTitle, TabActionButton } from './ActivityTabChrome'
 export { tabChipClass, TabTitle, TabActionButton } from './ActivityTabChrome'
@@ -22,6 +22,8 @@ import { deviceFamilyIcon } from '@/components/device/device-icons'
 import { closeActivityTerminalTab, closeBrowserTab, closeDeviceTab, closeReviewTab, closeSwarmBoardTab, closeToolUiPreviewTab, closeTrajectoryTab, toggleMaximizedActivityGroup } from './activity-panel-api'
 import { useTerminalAgentControl } from './activity-terminal'
 import { requestCloseSideChat } from '@/lib/side-chat-actions'
+import { useBotForProject } from '@/components/bots/use-active-bot'
+import { maximizeBotWorkSession } from '@/stores/bot-session-maximize'
 import { ToolBrandIcon } from '@/components/chat/ToolIcon'
 import { useMcpServerIcon } from '@/components/chat/use-mcp-server-icon'
 import { getToolDisplay } from '@/components/chat/tool-display'
@@ -431,16 +433,36 @@ export function BotSettingsTab(props: IDockviewPanelHeaderProps<{ botId: string 
   )
 }
 
-export function BotSessionTab(props: IDockviewPanelHeaderProps) {
+export function BotSessionTab(props: IDockviewPanelHeaderProps<{ projectPath: string; sessionId: string }>) {
+  const { t } = useTranslation()
   const active = useIsActive(props.api)
   const title = usePanelTitle(props.api)
+  const bot = useBotForProject(props.params?.projectPath)
   return (
     <div className={tabChipClass(active)}>
       <HoverCloseSlot onClose={() => props.api.close()}>
         <MessageSquare className="size-3.5 shrink-0" />
       </HoverCloseSlot>
       <TabTitle>{title}</TabTitle>
-      <MaximizeTabAction api={props.api} active={active} />
+      {bot && props.params?.projectPath && props.params?.sessionId ? (
+        <TabActionButton
+          onClick={() => void maximizeBotWorkSession({
+            botId: bot.id,
+            botName: bot.name,
+            homePath: bot.homePath,
+            homeSessionId: bot.homeSessionId,
+            workProjectPath: props.params.projectPath,
+            workSessionId: props.params.sessionId,
+            workTitle: title || props.params.sessionId,
+          })}
+          active={active}
+          title={t('bots.session.maximize')}
+        >
+          <Maximize2 className="size-3" />
+        </TabActionButton>
+      ) : (
+        <MaximizeTabAction api={props.api} active={active} />
+      )}
     </div>
   )
 }
@@ -473,7 +495,7 @@ export const activityTabComponents: Record<string, React.FunctionComponent<IDock
   'side-chat-tab': SideChatTab,
   'mod-pane-tab': ModPaneTab,
   'bot-home-tab': BotHomeTab as React.FunctionComponent<IDockviewPanelHeaderProps>,
-  'bot-session-tab': BotSessionTab,
+  'bot-session-tab': BotSessionTab as React.FunctionComponent<IDockviewPanelHeaderProps>,
   'bot-settings-tab': BotSettingsTab as React.FunctionComponent<IDockviewPanelHeaderProps>,
   'plugin-panel-tab': PluginDockTab,
 }

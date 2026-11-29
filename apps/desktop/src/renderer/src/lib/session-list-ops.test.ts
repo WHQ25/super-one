@@ -73,7 +73,7 @@ describe('session-list-ops', () => {
     expect(mapped.providerSessionId).toBe('prov-123')
   })
 
-  it('preserves tags from environment rows', async () => {
+  it('preserves tags and botSource from environment rows', async () => {
     const { mapEnvironmentSessionRow } = await import('./session-list-ops')
     const mapped = mapEnvironmentSessionRow({
       sessionId: 's1',
@@ -81,8 +81,10 @@ describe('session-list-ops', () => {
       lastActiveAt: '2026-01-01T00:00:00.000Z',
       messageCount: 1,
       tags: ['ui', 'sidebar'],
+      botSource: { botId: 'b1', name: 'CI Bot', avatar: { preset: 'visor', color: '#6366f1' } },
     })
     expect(mapped.tags).toEqual(['ui', 'sidebar'])
+    expect(mapped.botSource).toEqual({ botId: 'b1', name: 'CI Bot', avatar: { preset: 'visor', color: '#6366f1' } })
   })
 
   it('listSessionsPage for remote resolves projectId then lists', async () => {

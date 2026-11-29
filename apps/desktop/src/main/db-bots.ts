@@ -195,7 +195,7 @@ export function deleteBotSandboxRow(name: string): void {
 export function notBotOwnedSql(aliases: { project?: string; session?: string }): string {
   const parts: string[] = []
   if (aliases.project) parts.push(`${aliases.project}.owner_bot_id IS NULL`)
-  if (aliases.session) parts.push(`${aliases.session}.bot_id IS NULL`)
+  if (aliases.session) parts.push(`(${aliases.session}.bot_id IS NULL OR ${aliases.session}.bot_role = 'work')`)
   return parts.join(' AND ')
 }
 
@@ -384,13 +384,37 @@ export function grantBotParent(grantId: string): string | null {
 }
 
 /** The bot's recent work sessions, newest first, for its sidebar row. */
-export function listBotWorkSessions(botId: string, limit = 8): Array<{ sessionId: string; title: string; createdAt: string; settled: boolean }> {
+export function listBotWorkSessions(botId: string, limit = 8): Array<{ sessionId: string; title: string; createdAt: string; settled: boolean; projectPath?: string }> {
   const rows = getDb().prepare(`
-    SELECT id, title, created_at, COALESCE(is_settled, 0) AS is_settled FROM sessions
-    WHERE bot_id = ? AND bot_role = 'work' AND COALESCE(is_hidden, 0) = 0
-    ORDER BY COALESCE(last_user_message_at, created_at) DESC LIMIT ?
-  `).all(botId, limit) as Array<{ id: string; title: string | null; created_at: string; is_settled: number }>
-  return rows.map((row) => ({ sessionId: row.id, title: row.title ?? 'Untitled', createdAt: row.created_at, settled: row.is_settled === 1 }))
+    SELECT s.id, s.title, s.created_at, COALESCE(s.is_settled, 0) AS is_settled, p.path AS project_path
+    FROM sessions s
+    LEFT JOIN projects p ON p.id = s.project_id
+    WHERE s.bot_id = ? AND s.bot_role = 'work' AND COALESCE(s.is_hidden, 0) = 0
+    ORDER BY COALESCE(s.last_user_message_at, s.created_at) DESC LIMIT ?
+  `).all(botId, limit) as Array<{ id: string; title: string | null; created_at: string; is_settled: number; project_path: string | null }>
+  return rows.map((row) => ({
+    sessionId: row.id,
+    title: row.title ?? 'Untitled',
+    createdAt: row.created_at,
+    settled: row.is_settled === 1,
+    ...(row.project_path ? { projectPath: row.project_path } : {}),
+  }))
+}
+
+export function listBotWorkSessionsToReattach(): Array<{ sessionId: string; worktreePath: string; homePath: string }> {
+  return getDb().prepare(`
+    SELECT s.id AS sessionId, s.worktree_path AS worktreePath, hp.path AS homePath
+    FROM sessions s
+    JOIN bots b ON b.id = s.bot_id
+    JOIN projects hp ON hp.id = b.home_project_id
+    WHERE s.bot_role = 'work'
+      AND s.project_id = b.home_project_id
+      AND s.worktree_path IS NOT NULL
+  `).all() as Array<{ sessionId: string; worktreePath: string; homePath: string }>
+}
+
+export function moveSessionToProject(sessionId: string, projectId: string): void {
+  getDb().prepare('UPDATE sessions SET project_id = ? WHERE id = ?').run(projectId, sessionId)
 }
 
 // ─── Digests ───

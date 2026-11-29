@@ -15,6 +15,7 @@ import { AdaptiveContextMenu } from '@/components/AdaptiveContextMenu'
 import { useSessionDragOut } from './useSessionDragOut'
 import { SessionTitleAnimated } from './AnimatedSessionTitle'
 import { useSessionMenuItems, type SessionMenuCallbacks } from './useSessionMenuItems'
+import { SessionBotBadge } from './SessionRow'
 import { SessionHoverCard, SessionHoverCardTrigger, sidebarHoverCardRowClass } from './multi-host/SessionHoverCard'
 import type { SessionHoverModel } from '@/lib/multi-host/session-hover'
 
@@ -149,6 +150,7 @@ export const PinnedSessionRow = memo(function PinnedSessionRow({
         <Unplug className="size-3 shrink-0 text-sidebar-foreground/70" aria-label={t('sidebar.sessionOffline')} />
       )}
       <div className="ml-auto flex shrink-0 items-center">
+        {session.botSource && <SessionBotBadge botSource={session.botSource} />}
         <SlotScopeProvider
           active={HARNESS_CAPABILITIES[session.provider ?? 'claude']?.supportsUiPlugins === true}
           scope={{

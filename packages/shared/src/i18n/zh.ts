@@ -694,6 +694,7 @@ export const zh: Messages = {
       loadFailed: '无法加载项目，重试',
     },
     sessionOffline: '环境离线',
+    botSource: '由 {{name}} 创建',
     actionTarget: '{{environment}} · {{path}}',
     addProject: {
       title: '添加项目',

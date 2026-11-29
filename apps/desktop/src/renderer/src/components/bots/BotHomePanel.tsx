@@ -157,9 +157,7 @@ export function BotHomePanel({
       setTodosOpen(hasIncompleteTodos)
     }
   }, [hasIncompleteTodos])
-  const projectSessions = useChatStore((s) => (
-    bot ? s.projectSessions[bot.homePath]?.sessions : undefined
-  ))
+  const projectSessionsMap = useChatStore((s) => s.projectSessions)
 
   const viewingWorkSession = Boolean(
     bot?.homeSessionId && resolvedActiveSessionId && resolvedActiveSessionId !== bot.homeSessionId,
@@ -263,7 +261,8 @@ export function BotHomePanel({
               {bot.workSessions?.length ? (
                 <ul className="space-y-0.5">
                   {bot.workSessions.map((work) => {
-                    const existing = projectSessions?.find((s) => s.sessionId === work.sessionId)
+                    const workFolderPath = work.projectPath ?? bot.homePath
+                    const existing = projectSessionsMap[workFolderPath]?.sessions?.find((s) => s.sessionId === work.sessionId)
                     const session: SessionHistoryEntry = existing ?? {
                       sessionId: work.sessionId,
                       title: work.title,
@@ -276,9 +275,10 @@ export function BotHomePanel({
                       <li key={work.sessionId}>
                         <SessionRow
                           session={session}
-                          folderPath={bot.homePath}
+                          folderPath={workFolderPath}
                           animateTitle={false}
                           showHarnessIcon
+                          hideBotSource
                           onSwitchSession={(folderPath, sessionId) => {
                             void onOpenSession?.(folderPath, sessionId)
                           }}

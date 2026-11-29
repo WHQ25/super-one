@@ -65,19 +65,18 @@ export function isManagedWorktreePath(dir: string): boolean {
  * worktree lives outside every project root but belongs to the repo it was
  * cut from.
  */
-export async function ensureChildProject(cwd: string, parentProjectPath: string): Promise<string> {
+async function resolveMainRepoForWorktree(cwd: string): Promise<{ cwdCanon: string; mainDir: string | null }> {
   const cwdCanon = canonicalPath(cwd)
   let mainDir: string | null = null
   try {
     const resolved = canonicalPath(await resolveMainWorktreeDir(cwd))
-    // Only treat as a worktree-of-something when git points elsewhere.
     if (resolved !== cwdCanon) mainDir = resolved
   } catch {
-    // Not a git repo / unreadable — path-prefix ownership is enough.
   }
+  return { cwdCanon, mainDir }
+}
 
-  const candidates = mainDir ? [cwdCanon, mainDir] : [cwdCanon]
-
+function findMatchingProjectOwner(candidates: string[], parentProjectPath: string): string | null {
   let owner: string | null = null
   let ownerDepth = -1
   const consider = (projectPath: string, candidate: string) => {
@@ -95,6 +94,36 @@ export async function ensureChildProject(cwd: string, parentProjectPath: string)
       consider(project.path, candidate)
     }
   }
+  return owner
+}
+
+export async function resolveBotWorkProjectPath(cwd: string, botHomePath: string): Promise<string> {
+  const { cwdCanon, mainDir } = await resolveMainRepoForWorktree(cwd)
+  if (!mainDir || isWithin(botHomePath, mainDir)) return botHomePath
+  const owner = findMatchingProjectOwner([mainDir, cwdCanon], botHomePath)
+  if (owner && !isWithin(botHomePath, owner)) return owner
+  addRecentFolder(mainDir)
+  return mainDir
+}
+
+/**
+ * Decide which sidebar project a collab child should join.
+ *
+ * Product rules:
+ * 1. Agents MAY open a genuinely different directory as its own project
+ *    (another repo / scratch folder) — that is intentional cross-project work.
+ * 2. Different worktrees of the *same* git repo must share one project row.
+ *    Never promote `~/.worktrees/<repo>/<epoch>-<hash>` (or any git worktree
+ *    leaf) to a sidebar project; file under the main checkout instead.
+ *
+ * Call with the *requested* cwd, before worktree activation — a freshly cut
+ * worktree lives outside every project root but belongs to the repo it was
+ * cut from.
+ */
+export async function ensureChildProject(cwd: string, parentProjectPath: string): Promise<string> {
+  const { cwdCanon, mainDir } = await resolveMainRepoForWorktree(cwd)
+  const candidates = mainDir ? [cwdCanon, mainDir] : [cwdCanon]
+  const owner = findMatchingProjectOwner(candidates, parentProjectPath)
   if (owner) return owner
 
   // Cwd is a worktree leaf of a repo the user has not opened yet — open the

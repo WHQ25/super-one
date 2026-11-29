@@ -668,6 +668,7 @@ export type Messages = {
       loadFailed: string
     }
     sessionOffline: string
+    botSource: string
     actionTarget: string
     addProject: {
       title: string
@@ -6664,6 +6665,7 @@ export const en: Messages = {
       loadFailed: 'Could not load projects. Retry',
     },
     sessionOffline: 'Environment Offline',
+    botSource: 'Created by {{name}}',
     actionTarget: '{{environment}} · {{path}}',
     addProject: {
       title: 'Add Project',

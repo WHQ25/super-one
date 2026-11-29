@@ -7,11 +7,13 @@
  * standing consent, so no launch confirmation is asked.
  */
 
-import { existsSync } from 'node:fs'
-import { relative, resolve, sep } from 'node:path'
+import { existsSync, readFileSync } from 'node:fs'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 import type { PermissionMode, SessionAgentLaunchProposal } from '@superone/shared/agent-types'
 import { botPermissionMode, permissionModeRank } from '@superone/shared/bot'
-import type { BotRow } from '../db-bots'
+import { listBotWorkSessionsToReattach, moveSessionToProject, type BotRow } from '../db-bots'
+import { addRecentFolder, getProjectId } from '../recent-folders'
+import { notifySessionList } from '../session-list-watch'
 import { createBotCheckout, isBotCheckoutPath } from './bot-checkouts'
 import type { BotService } from './bot-service'
 
@@ -72,4 +74,39 @@ export async function prepareBotLaunches(bot: BotRow, launches: SessionAgentLaun
     prepared.push({ ...launch, mode: 'spawn', config: { ...config, cwd, ...(permissionMode ? { permissionMode } : {}) } })
   }
   return prepared
+}
+
+function resolveMainRepoFromDotGit(worktreePath: string): string | null {
+  try {
+    const dotGit = readFileSync(join(worktreePath, '.git'), 'utf8')
+    const match = /^gitdir:\s*(.+)$/m.exec(dotGit)
+    if (!match?.[1]) return null
+    const gitdir = resolve(worktreePath, match[1].trim())
+    const commondir = readFileSync(join(gitdir, 'commondir'), 'utf8').trim()
+    if (!commondir) return null
+    const repoPath = dirname(resolve(gitdir, commondir))
+    return existsSync(repoPath) ? repoPath : null
+  } catch {
+    return null
+  }
+}
+
+export function reattachBotWorkSessions(): number {
+  let moved = 0
+  const notified = new Set<string>()
+  for (const row of listBotWorkSessionsToReattach()) {
+    const repoPath = resolveMainRepoFromDotGit(row.worktreePath)
+    if (!repoPath || isInside(row.homePath, repoPath)) continue
+    let projectId = getProjectId(repoPath)
+    if (!projectId) {
+      addRecentFolder(repoPath)
+      projectId = getProjectId(repoPath)
+    }
+    if (!projectId) continue
+    moveSessionToProject(row.sessionId, projectId)
+    moved += 1
+    notified.add(repoPath)
+  }
+  for (const repoPath of notified) notifySessionList(repoPath)
+  return moved
 }

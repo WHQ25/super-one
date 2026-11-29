@@ -100,7 +100,7 @@ export interface BotSummary {
   lastReplyPreview?: string
   reviewEnabled: boolean
   /** Work sessions the bot started that are not settled, newest first (nested under its row). */
-  workSessions?: Array<{ sessionId: string; title: string }>
+  workSessions?: Array<{ sessionId: string; title: string; projectPath?: string }>
   /** A sandbox bot's sandbox: whether it runs and on which backend. */
   sandbox?: BotSandboxView
   pausedAt?: string

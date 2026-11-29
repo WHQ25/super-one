@@ -5323,6 +5323,11 @@ function registerIpcHandlers(): void {
   watchBotList(() => safeSend(BOT_CHANNELS.changed))
   try {
     getBotService()?.ensureMainBot()
+    void import('./bots/bot-work').then(({ reattachBotWorkSessions }) => {
+      reattachBotWorkSessions()
+    }).catch((err) => {
+      log.warn('[bots] reattaching bot work sessions failed:', err)
+    })
   } catch (err) {
     log.warn('[bots] seeding the main bot failed:', err)
   }

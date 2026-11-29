@@ -19,6 +19,7 @@ import type { SuperOneComposerOutcome } from './composer-api'
 import type { InputRequestMeta, InputRequestOutput, InputRequestSpec, InputRequestSubmission } from './input-request'
 import type { ModHostRequest, ModInstanceRef, ModPaneRoster, ModPlacedRow, ModScrollComponent, ModUiOp, ModUiRequest } from './mod-ui'
 import type { CodexRequestedTurnProvenance, CodexSubagentActivity, CodexSubagentConfiguration, CodexSubagentMetadata, CodexTurnProvenance } from './codex-metadata'
+import type { BotAvatar } from './bot'
 
 // --- Image attachments ---
 
@@ -3366,6 +3367,14 @@ export interface SessionHistoryEntry {
    * While it holds control this host only watches. Omitted for local sessions.
    */
   remoteController?: SessionRemoteControllerInfo
+  botSource?: SessionBotSource
+}
+
+export interface SessionBotSource {
+  botId: string
+  name: string
+  avatar?: BotAvatar
+  isMain?: boolean
 }
 
 /** Who controls a session started on this host by another device. */

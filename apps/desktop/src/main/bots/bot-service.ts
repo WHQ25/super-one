@@ -202,7 +202,13 @@ export class BotService {
   }
 
   private workSessions(botId: string): { workSessions?: BotSummary['workSessions'] } {
-    const sessions = listBotWorkSessions(botId).filter((session) => !session.settled).map(({ sessionId, title }) => ({ sessionId, title }))
+    const sessions = listBotWorkSessions(botId)
+      .filter((session) => !session.settled)
+      .map(({ sessionId, title, projectPath }) => ({
+        sessionId,
+        title,
+        ...(projectPath ? { projectPath } : {}),
+      }))
     return sessions.length ? { workSessions: sessions } : {}
   }
 

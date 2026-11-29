@@ -591,7 +591,7 @@ it('lists external-parent children through the local environment with project an
     is_hidden INTEGER DEFAULT 0, is_settled INTEGER DEFAULT 0, git_branch TEXT, worktree_path TEXT,
     is_automation INTEGER, automation_id TEXT, provider_session_id TEXT, provider_id TEXT, provider TEXT,
     acp_agent_id TEXT, selected_model TEXT, tags_json TEXT, remote_controller_json TEXT,
-    seen_completed_message_id TEXT, last_user_message_at TEXT
+    seen_completed_message_id TEXT, last_user_message_at TEXT, bot_id TEXT, bot_role TEXT
   ); CREATE TABLE session_collaboration_grants (child_session_id TEXT, parent_session_id TEXT, kind TEXT, config_json TEXT);`)
   const insert = db.prepare('INSERT INTO sessions (id, project_id, title, created_at, remote_controller_json, is_settled) VALUES (?, ?, ?, ?, ?, ?)')
   for (const [id, project, parent, settled] of [['child', 'p', 'external-parent', 0], ['other', 'p', 'other-parent', 0], ['elsewhere', 'other', 'external-parent', 0], ['settled', 'p', 'external-parent', 1]] as const) {

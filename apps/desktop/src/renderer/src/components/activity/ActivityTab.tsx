@@ -22,7 +22,7 @@ import { deviceFamilyIcon } from '@/components/device/device-icons'
 import { closeActivityTerminalTab, closeBrowserTab, closeDeviceTab, closeReviewTab, closeSwarmBoardTab, closeToolUiPreviewTab, closeTrajectoryTab, toggleMaximizedActivityGroup } from './activity-panel-api'
 import { useTerminalAgentControl } from './activity-terminal'
 import { requestCloseSideChat } from '@/lib/side-chat-actions'
-import { useBotForProject } from '@/components/bots/use-active-bot'
+import { useBotForSession } from '@/components/bots/use-active-bot'
 import { maximizeBotWorkSession } from '@/stores/bot-session-maximize'
 import { useChatStore } from '@/stores/chat'
 import { ToolBrandIcon } from '@/components/chat/ToolIcon'
@@ -438,7 +438,7 @@ export function BotSessionTab(props: IDockviewPanelHeaderProps<{ projectPath: st
   const title = usePanelTitle(props.api)
   const projectPath = props.params?.projectPath
   const sessionId = props.params?.sessionId
-  const bot = useBotForProject(projectPath)
+  const bot = useBotForSession(projectPath, sessionId)
   const liveTitle = useChatStore((s) => (
     projectPath && sessionId
       ? s.projectSessions[projectPath]?.sessions?.find((x) => x.sessionId === sessionId)?.title

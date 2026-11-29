@@ -22,6 +22,21 @@ export function useBotForProject(projectPath: string | null | undefined): BotSum
   )
 }
 
+export function useBotForSession(
+  projectPath: string | null | undefined,
+  sessionId: string | null | undefined,
+): BotSummary | null {
+  const botsEnabled = useAppStore((s) => Boolean(s.experimentalBotsEnabled))
+  const bots = useBots(botsEnabled && Boolean(projectPath || sessionId))
+  return useMemo(() => {
+    if (sessionId) {
+      const byWork = bots.find((bot) => bot.workSessions?.some((w) => w.sessionId === sessionId))
+      if (byWork) return byWork
+    }
+    return projectPath ? bots.find((bot) => bot.homePath === projectPath) ?? null : null
+  }, [bots, projectPath, sessionId])
+}
+
 export function useActiveBot(): BotSummary | null {
   const currentFolder = useAppStore((s) => s.currentFolder)
   return useBotForProject(currentFolder)

@@ -527,4 +527,21 @@ describe('SessionRow scheduled icon', () => {
       expect(row.querySelector('.lucide-message-square')).toBeNull()
     }
   })
+
+  it('shows bot source badge on work sessions unless hideBotSource is set', () => {
+    const botSession: SessionHistoryEntry = {
+      ...entry('work-1', 'Fix CI'),
+      botSource: { botId: 'b1', name: 'CI Bot', avatar: { preset: 'orb', color: '#10b981' } },
+    }
+    const { rerender } = render(
+      <SessionRow session={botSession} folderPath={FOLDER} animateTitle={false} {...noop} />,
+    )
+    expect(screen.getByText('CI Bot')).toBeInTheDocument()
+    expect(screen.getByLabelText('Created by CI Bot')).toBeInTheDocument()
+
+    rerender(
+      <SessionRow session={botSession} folderPath={FOLDER} animateTitle={false} hideBotSource {...noop} />,
+    )
+    expect(screen.queryByText('CI Bot')).toBeNull()
+  })
 })

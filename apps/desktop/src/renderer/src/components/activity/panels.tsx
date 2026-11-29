@@ -17,7 +17,7 @@ import { McpAppPanel } from '@/components/mcp-apps/McpAppPanel'
 import { BotHomePanel } from '@/components/bots/BotHomePanel'
 import { BotProfilePanel } from '@/components/bots/BotProfilePanel'
 import { hydrateScopedSession, useChatStore } from '@/stores/chat'
-import { useBotForProject } from '@/components/bots/use-active-bot'
+import { useBotForSession } from '@/components/bots/use-active-bot'
 import { switchToProjectSession } from '@/stores/chat-store/helpers/switch-to-session'
 import { openBotSessionTab, openBotSettingsTab } from './activity-panel-api'
 import { PluginDockPanel } from './PluginDockPanel'
@@ -95,7 +95,7 @@ function BotSessionDockPanel(props: IDockviewPanelProps<{ projectPath: string; s
   const liveTitle = useChatStore((s) => (
     s.projectSessions[projectPath]?.sessions?.find((x) => x.sessionId === sessionId)?.title
   ))
-  const workTitle = useBotForProject(projectPath)?.workSessions?.find((w) => w.sessionId === sessionId)?.title
+  const workTitle = useBotForSession(projectPath, sessionId)?.workSessions?.find((w) => w.sessionId === sessionId)?.title
   const resolvedTitle = liveTitle || workTitle
 
   useEffect(() => {

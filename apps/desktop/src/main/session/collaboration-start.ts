@@ -97,7 +97,14 @@ async function deliverInitialTask(grant: GrantRow, child: Session): Promise<void
   const parent = parentSessionInfo(grant)
   const botId = grantBotParent(grant.grant_id)
   const bot = botId ? getBotRow(botId) : null
-  const fromBot = bot ? { id: bot.id, name: bot.name, ...(bot.spec?.avatar?.emoji ? { emoji: bot.spec.avatar.emoji } : {}) } : undefined
+  const fromBot = bot
+    ? {
+        id: bot.id,
+        name: bot.name,
+        ...(bot.spec?.avatar?.emoji ? { emoji: bot.spec.avatar.emoji } : {}),
+        ...(bot.spec?.avatar ? { avatar: bot.spec.avatar } : {}),
+      }
+    : undefined
 
   // Use a box so TS control-flow does not treat the cleanup as always-null
   // (assignment happens inside the Promise executor, which CFA does not track).

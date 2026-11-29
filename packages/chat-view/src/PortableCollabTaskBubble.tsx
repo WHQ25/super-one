@@ -1,4 +1,5 @@
 import type { HTMLAttributes, ReactNode } from 'react'
+import type { BotAvatar } from '@superone/shared/bot'
 import { CollabTaskBubblePresenter } from './presenters/CollabTaskBubble'
 import { PortableMarkdown } from './PortableMarkdown'
 
@@ -23,7 +24,7 @@ export function PortableCollabTaskBubble({
   fromSessionId?: string
   /** Machine the launching session lives on, when not the message's own host. */
   fromEnvironmentId?: string
-  fromBot?: { id: string; name: string; emoji?: string }
+  fromBot?: { id: string; name: string; emoji?: string; avatar?: BotAvatar }
   scheme: 'light' | 'dark'
   bubbleProps?: HTMLAttributes<HTMLDivElement>
   menu?: ReactNode

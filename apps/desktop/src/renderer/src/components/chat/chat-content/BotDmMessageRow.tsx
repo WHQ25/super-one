@@ -198,8 +198,8 @@ export function BotDmMessageRow({
         >
           {selectionCheckbox}
           <div className={cn('flex min-w-0 flex-1 flex-col items-end gap-1', selectionMode && 'pointer-events-none select-none')}>
-            <div className="relative w-fit max-w-[85%]">
-              <BotChatUserBubble className="max-w-full">
+            <div className="relative w-fit min-w-0 max-w-[90%] @xl:max-w-[92%] @2xl:max-w-[94%]">
+              <BotChatUserBubble className="max-w-full @xl:max-w-full @2xl:max-w-full">
                 <UserMessageContentPresenter
                   message={message}
                   promptKeywords={EMPTY_KEYWORDS}
@@ -329,8 +329,8 @@ export function BotDmMessageRow({
             }
             if (index === firstProseIndex) {
               return (
-                <div key={key} className="relative w-fit max-w-[85%]">
-                  <BotChatBotBubble className="max-w-full">{markdown}</BotChatBotBubble>
+                <div key={key} className="relative w-fit min-w-0 max-w-[90%] @xl:max-w-[92%] @2xl:max-w-[94%]">
+                  <BotChatBotBubble className="max-w-full @xl:max-w-full @2xl:max-w-full">{markdown}</BotChatBotBubble>
                   {stickerReactions}
                 </div>
               )

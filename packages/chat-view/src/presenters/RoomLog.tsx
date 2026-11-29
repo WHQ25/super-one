@@ -128,8 +128,8 @@ export function RoomLogPresenter({
             >
               {checkbox}
               <div className={cn('flex min-w-0 flex-1 flex-col items-end gap-1', selectionMode && 'pointer-events-none select-none')}>
-                <div className="relative w-fit max-w-[85%]">
-                  <BotChatUserBubble className="max-w-full">{body}</BotChatUserBubble>
+                <div className="relative w-fit min-w-0 max-w-[90%] @xl:max-w-[92%] @2xl:max-w-[94%]">
+                  <BotChatUserBubble className="max-w-full @xl:max-w-full @2xl:max-w-full">{body}</BotChatUserBubble>
                   {renderReactions?.(message)}
                 </div>
                 {actionRow}

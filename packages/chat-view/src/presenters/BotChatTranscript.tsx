@@ -8,7 +8,8 @@ export interface MarkdownSegment {
   text: string
 }
 
-const FENCE_OPEN_RE = /^\s*(`{3,}|~{3,})/
+const FENCE_OPEN_RE = /^\s*(`{3,}|~{3,})(.*)$/
+const MERMAID_INFO_RE = /^mermaid(?:\s|$)/i
 const TABLE_SEP_RE = /^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$/
 
 function isTableRow(line: string): boolean {
@@ -33,9 +34,9 @@ export function splitMarkdownProseSegments(markdown: string): MarkdownSegment[] 
     const line = lines[i]!
     const fenceMatch = FENCE_OPEN_RE.exec(line)
     if (fenceMatch) {
-      flushProse()
       const fenceChar = fenceMatch[1]![0]!
       const fenceLen = fenceMatch[1]!.length
+      const isMermaid = MERMAID_INFO_RE.test(fenceMatch[2]!.trim())
       const fenceCloseRe = new RegExp(`^\\s*${fenceChar}{${fenceLen},}\\s*$`)
       const blockLines = [line]
       i += 1
@@ -45,7 +46,12 @@ export function splitMarkdownProseSegments(markdown: string): MarkdownSegment[] 
         i += 1
         if (fenceCloseRe.test(nextLine)) break
       }
-      segments.push({ kind: 'standalone', text: blockLines.join('\n') })
+      if (isMermaid) {
+        flushProse()
+        segments.push({ kind: 'standalone', text: blockLines.join('\n') })
+      } else {
+        proseLines.push(...blockLines)
+      }
       continue
     }
 
@@ -80,7 +86,7 @@ export function BotChatUserBubble({
     <div className="flex justify-end" data-bot-chat-message="user">
       <div
         className={cn(
-          'max-w-[85%] rounded-2xl rounded-br-sm bg-muted/80 px-3 py-1.5 text-sm text-foreground [&>*:first-child]:mt-0 [&>*:last-child]:mb-0',
+          'min-w-0 max-w-[90%] @xl:max-w-[92%] @2xl:max-w-[94%] rounded-2xl rounded-br-sm bg-muted/80 px-3 py-1.5 text-sm text-foreground [&>*:first-child]:mt-0 [&>*:last-child]:mb-0',
           className,
         )}
       >
@@ -101,7 +107,8 @@ export function BotChatBotBubble({
     <div
       data-bot-prose-bubble=""
       className={cn(
-        'w-fit max-w-[85%] rounded-2xl rounded-bl-sm bg-muted/55 px-3 py-1.5 text-sm text-foreground',
+        'w-fit min-w-0 max-w-[90%] @xl:max-w-[92%] @2xl:max-w-[94%] rounded-2xl rounded-bl-sm bg-muted/55 px-3 py-1.5 text-sm text-foreground',
+        '[&_pre]:max-w-full [&_pre]:overflow-x-auto',
         '[&>*:first-child]:!mt-0 [&>*:last-child]:!mb-0',
         '[&_.chat-md>*:first-child]:!mt-0 [&_.chat-md>*:last-child]:!mb-0',
         '[&_.chat-md_p:first-child]:!mt-0 [&_.chat-md_p:last-child]:!mb-0',

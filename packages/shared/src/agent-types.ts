@@ -693,7 +693,7 @@ export interface CollaborationMessageMeta {
   /** Environment of a launching session on another machine; absent = the message's own host. */
   fromEnvironmentId?: string
   /** A bot launched this work session; its chip replaces the session chip. */
-  fromBot?: { id: string; name: string; emoji?: string }
+  fromBot?: { id: string; name: string; emoji?: string; avatar?: BotAvatar }
   /** inbound = received from peer; outbound = this session sent it. */
   direction?: 'inbound' | 'outbound'
   messageId?: string

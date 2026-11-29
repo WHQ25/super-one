@@ -142,4 +142,31 @@ describe('PortableMessage collaboration initial task', () => {
       vi.useRealTimers()
     }
   })
+
+  it('renders BotMascotAvatar and no robot icon when fromBot is provided', () => {
+    const message: ChatMessage = {
+      id: 'task-bot-1',
+      role: 'user',
+      status: 'complete',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      providerId: 'claude',
+      content: [{ type: 'text', text: 'Check the build.' }],
+      metadata: {
+        source: 'collaboration',
+        collaboration: {
+          kind: 'initial_task',
+          direction: 'inbound',
+          fromBot: { id: 'bot-1', name: 'SuperBot', avatar: { preset: 'visor', color: '#6366f1' } },
+        },
+      },
+    } as ChatMessage
+
+    const { container } = renderTask(message)
+    const chip = container.querySelector('[data-bot-chip="bot-1"]')
+    expect(chip).not.toBeNull()
+    expect(chip?.textContent).toContain('SuperBot')
+    expect(chip?.querySelector('[data-bot-avatar="visor"]')).not.toBeNull()
+    expect(container.querySelector('svg.lucide-bot')).toBeNull()
+    expect(container.textContent).not.toContain('🤖')
+  })
 })

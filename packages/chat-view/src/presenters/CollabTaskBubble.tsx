@@ -1,12 +1,28 @@
 import { useLayoutEffect, useRef, useState, type HTMLAttributes, type MouseEvent, type ReactNode } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
-import { Bot, ChevronDown } from 'lucide-react'
+import { ChevronDown, ClipboardList } from 'lucide-react'
+import type { BotAvatar } from '@superone/shared/bot'
 import { cn } from '@superone/ui/lib/utils'
 import { sessionLinkOn } from '@superone/shared/session-link'
+import { BotMascotAvatar } from './BotMascotAvatar'
 import { SessionChip } from './SessionChip'
 
 /** Collapsed preview height, matching the `max-h-[50vh]` clamp below. */
 const PREVIEW_RATIO = 0.5
+
+function BotChip({ bot }: { bot: { id: string; name: string; emoji?: string; avatar?: BotAvatar } }) {
+  return (
+    <span data-bot-chip={bot.id} className="inline-flex min-w-0 items-center gap-1 rounded-md bg-muted px-1.5 py-px text-foreground">
+      <BotMascotAvatar
+        bot={{ name: bot.name, avatar: bot.avatar ?? (bot.emoji ? { emoji: bot.emoji } : undefined) }}
+        size="xs"
+        interactive={false}
+        className="size-3.5 rounded-sm"
+      />
+      <span className="min-w-0 truncate">{bot.name}</span>
+    </span>
+  )
+}
 
 export interface CollabTaskBubblePresenterProps {
   /** The rendered markdown body; each host brings its own renderer. */
@@ -18,7 +34,7 @@ export interface CollabTaskBubblePresenterProps {
   /** Machine the launching session lives on, when not the message's own host. */
   fromEnvironmentId?: string
   /** A bot started this work session: its chip (avatar and name) stands where the session chip would. */
-  fromBot?: { id: string; name: string; emoji?: string }
+  fromBot?: { id: string; name: string; emoji?: string; avatar?: BotAvatar }
   /** Action row under the bubble — the desktop's hover timestamp and copy, as on user bubbles. */
   actions?: ReactNode
   /** Gesture handlers spread onto the bubble itself (phone long-press menu). */
@@ -79,7 +95,7 @@ export function CollabTaskBubblePresenter({
     <div className="mb-0.5 flex w-0 min-w-full justify-end">
       <div className="group/copy relative flex min-w-0 max-w-[90%] flex-col items-end hover:z-30 focus-within:z-30">
         <div className="mb-1 flex max-w-full items-center gap-1.5 px-0.5 text-xs text-muted-foreground">
-          <Bot className="size-3 shrink-0 opacity-80" />
+          <ClipboardList className="size-3 shrink-0 opacity-80" />
           {/* A flex row, not inline truncation: the chip shrinks and ellipsizes its own
               title instead of being clipped whole. `whitespace-pre` keeps the spaces
               around it that flex would otherwise collapse. */}
@@ -90,12 +106,7 @@ export function CollabTaskBubblePresenter({
                   i18nKey="chat.collaboration.taskFrom"
                   values={{ title: fromBot.name }}
                   components={{
-                    title: (
-                      <span data-bot-chip={fromBot.id} className="inline-flex min-w-0 items-center gap-1 rounded-md bg-muted px-1.5 py-px text-foreground">
-                        <span aria-hidden className="shrink-0">{fromBot.emoji ?? '🤖'}</span>
-                        <span className="min-w-0 truncate">{fromBot.name}</span>
-                      </span>
-                    ),
+                    title: <BotChip bot={fromBot} />,
                   }}
                 />
               )

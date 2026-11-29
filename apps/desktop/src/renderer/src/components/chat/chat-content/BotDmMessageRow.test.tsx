@@ -167,9 +167,13 @@ describe('BotChatTranscript & BotDmMessageRow helpers', () => {
     expect(dmBubble.querySelectorAll('.bot-working-dot')).toHaveLength(3)
   })
 
-  it('splits prose from fenced code, mermaid, and markdown tables and wraps only prose in a bubble', () => {
+  it('keeps normal fenced code blocks inside prose while extracting mermaid and markdown tables as standalone', () => {
     const md = [
       'Here is the summary:',
+      '',
+      '```ts',
+      'const x = 1',
+      '```',
       '',
       '| File | Status |',
       '| --- | --- |',
@@ -179,14 +183,19 @@ describe('BotChatTranscript & BotDmMessageRow helpers', () => {
       'graph TD; A-->B;',
       '```',
       '',
+      '~~~MERMAID',
+      'sequenceDiagram',
+      '~~~',
+      '',
       'Done!',
     ].join('\n')
 
     const segments = splitMarkdownProseSegments(md)
     expect(segments).toEqual([
-      { kind: 'prose', text: 'Here is the summary:' },
+      { kind: 'prose', text: 'Here is the summary:\n\n```ts\nconst x = 1\n```' },
       { kind: 'standalone', text: '| File | Status |\n| --- | --- |\n| a.ts | ok |' },
       { kind: 'standalone', text: '```mermaid\ngraph TD; A-->B;\n```' },
+      { kind: 'standalone', text: '~~~MERMAID\nsequenceDiagram\n~~~' },
       { kind: 'prose', text: 'Done!' },
     ])
 
@@ -201,15 +210,30 @@ describe('BotChatTranscript & BotDmMessageRow helpers', () => {
     }
     const { container } = render(<BotDmMessageRow bot={bot} message={message} isStreaming={false} />)
     expect(container.querySelectorAll('[data-bot-prose-bubble]')).toHaveLength(2)
-    expect(container.querySelectorAll('[data-bot-standalone-block]')).toHaveLength(2)
+    expect(container.querySelectorAll('[data-bot-standalone-block]')).toHaveLength(3)
     expect(container.querySelector('[data-bot-avatar]')).toBeNull()
   })
 
-  it('renders BotChatBotBubble cleanly with compact padding', () => {
-    const { container } = render(<BotChatBotBubble>Hello</BotChatBotBubble>)
-    const bubble = container.querySelector('[data-bot-prose-bubble]')
-    expect(bubble?.textContent).toBe('Hello')
-    expect(bubble?.className).toContain('px-3 py-1.5')
+  it('renders BotChatBotBubble and BotChatUserBubble with wide responsive widths and overflow-safe pre styling', () => {
+    const { container } = render(
+      <div>
+        <BotChatUserBubble>Hello</BotChatUserBubble>
+        <BotChatBotBubble>World</BotChatBotBubble>
+      </div>,
+    )
+    const userBubble = container.querySelector('[data-bot-chat-message="user"] > div')
+    expect(userBubble?.className).toContain('max-w-[90%]')
+    expect(userBubble?.className).toContain('@xl:max-w-[92%]')
+    expect(userBubble?.className).toContain('@2xl:max-w-[94%]')
+
+    const botBubble = container.querySelector('[data-bot-prose-bubble]')
+    expect(botBubble?.textContent).toBe('World')
+    expect(botBubble?.className).toContain('px-3 py-1.5')
+    expect(botBubble?.className).toContain('max-w-[90%]')
+    expect(botBubble?.className).toContain('@xl:max-w-[92%]')
+    expect(botBubble?.className).toContain('@2xl:max-w-[94%]')
+    expect(botBubble?.className).toContain('[&_pre]:max-w-full')
+    expect(botBubble?.className).toContain('[&_pre]:overflow-x-auto')
   })
 
   it('renders hover actions, timestamp, and toggles emoji reactions', async () => {

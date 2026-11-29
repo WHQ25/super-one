@@ -7,7 +7,7 @@
 
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { BellRing, ChevronRight, CircleAlert, CircleCheck, HeartPulse, Sparkles, Wrench } from 'lucide-react'
+import { BellRing, ChevronRight, CircleAlert, CircleCheck, HeartPulse, NotebookPen, Wrench } from 'lucide-react'
 import type { BotNoticeMeta } from '@superone/shared/bot'
 import { cn } from '@superone/ui/lib/utils'
 
@@ -21,7 +21,7 @@ export function BotLearnedRow({ meta }: { meta: Notice<'learned'> }) {
   const { t } = useTranslation()
   return (
     <div className="my-1 flex min-w-0 items-start gap-2 px-0.5 text-xs text-muted-foreground" role="note" data-bot-notice="learned">
-      <Sparkles className="mt-0.5 size-3 shrink-0" />
+      <NotebookPen className="mt-0.5 size-3 shrink-0" />
       <span className="min-w-0 break-words">
         <span className="font-medium text-foreground">{t('chat.botNotice.learned', { count: meta.notes.length })}</span>
         {' '}

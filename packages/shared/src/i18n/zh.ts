@@ -3241,7 +3241,7 @@ export const zh: Messages = {
       initOn: '在 {{environment}} 上初始化 Git',
     },
     botNotice: {
-      learned: '记下了学到的内容：',
+      learned: '记忆已更新：',
       tools: {
         title: '工具已重新加载',
         added: '新增 {{names}}',

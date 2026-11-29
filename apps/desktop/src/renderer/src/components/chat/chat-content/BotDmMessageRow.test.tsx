@@ -83,16 +83,20 @@ describe('BotChatTranscript & BotDmMessageRow helpers', () => {
     expect(hasBotDmVisibleContent(completedReply[1]!, false)).toBe(true)
   })
 
-  it('renders user bubble, bot bubble, and working status bubble', () => {
+  it('renders user bubble, bot bubble, hideAvatar mode, and working status bubble', () => {
     const { container } = render(
       <div>
         <BotChatUserBubble>Hello</BotChatUserBubble>
         <BotChatMessageBubble bot={{ name: 'SuperBot', isMain: true }}>Hi there!</BotChatMessageBubble>
+        <BotChatMessageBubble bot={{ name: 'SuperBot', isMain: true }} hideAvatar>DM reply</BotChatMessageBubble>
         <BotWorkingStatusBubble bot={{ name: 'SuperBot', isMain: true }} statusText="Thinking…" />
       </div>,
     )
     expect(container.querySelector('[data-bot-chat-message="user"]')?.textContent).toBe('Hello')
-    expect(container.querySelector('[data-bot-chat-message="bot"]')?.textContent).toContain('SuperBot')
+    const botRows = container.querySelectorAll('[data-bot-chat-message="bot"]')
+    expect(botRows[0]?.textContent).toContain('SuperBot')
+    expect(botRows[1]?.textContent).toBe('DM reply')
+    expect(botRows[1]?.querySelector('[data-bot-avatar]')).toBeNull()
     expect(container.querySelector('[data-bot-working-status]')?.textContent).toContain('Thinking…')
   })
 })

@@ -152,8 +152,8 @@ export function BotDmMessageRow({
   const agentError = message.metadata?.errorInfo
 
   return (
-    <BotChatMessageBubble bot={bot} state={isStreaming ? 'working' : 'idle'}>
-      <div className="space-y-2">
+    <BotChatMessageBubble bot={bot} state={isStreaming ? 'working' : 'idle'} hideAvatar>
+      <div className="space-y-2 [&>*:first-child]:mt-0 [&_.prose>*:first-child]:mt-0">
         {toolBlocks.map((block, index) => {
           const id = block.toolUseId ?? `tool-${index}`
           const result = block.toolUseId ? grouped?.toolResultMap.get(block.toolUseId) : undefined

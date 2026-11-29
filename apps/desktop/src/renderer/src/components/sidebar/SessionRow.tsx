@@ -150,6 +150,7 @@ function sessionLeadingGlyph({
   harnessStatus,
   isRunning,
   stallLevel,
+  showHarnessIcon = false,
 }: {
   opening: boolean
   loadingLabel: string
@@ -162,6 +163,7 @@ function sessionLeadingGlyph({
   harnessStatus: SessionIconProps['status']
   isRunning: boolean
   stallLevel: StallLevel
+  showHarnessIcon?: boolean
 }) {
   if (opening) return <Loader2 aria-label={loadingLabel} className="size-3 animate-spin text-sidebar-foreground/70" />
   if (scheduledLabel) return <Clock className="size-3 text-warning" aria-label={scheduledLabel} />
@@ -169,7 +171,7 @@ function sessionLeadingGlyph({
     return <HarnessIcon status="running" active={isSessionActive} renderLevel="compact" runningGlyph={voiceGlyph} />
   }
   if (remote) return <Smartphone className="size-3 text-sidebar-foreground/70" />
-  if (HarnessIcon && harnessStatus !== 'default') {
+  if (HarnessIcon && (harnessStatus !== 'default' || showHarnessIcon)) {
     return <HarnessIcon status={harnessStatus} active={isSessionActive} renderLevel="compact" />
   }
   if (isRunning) return <SessionStatusSpinner stallLevel={stallLevel} />
@@ -289,6 +291,7 @@ interface SessionRowProps extends SessionRowCallbacks {
   environmentOffline?: boolean
   /** Passed through so focus can step back to this environment. Omitted inherits. */
   focusEnvironmentId?: string | null
+  showHarnessIcon?: boolean
 }
 
 export const SessionRow = memo(function SessionRow({
@@ -303,6 +306,7 @@ export const SessionRow = memo(function SessionRow({
   hover = null,
   environmentOffline = false,
   focusEnvironmentId,
+  showHarnessIcon = false,
   onSwitchSession,
   onPinSession,
   onSettleSession,
@@ -422,6 +426,7 @@ export const SessionRow = memo(function SessionRow({
       settlingLabel={t('sidebar.contextMenu.settling')}
       loadingLabel={t('common.loading')}
       offlineLabel={t('sidebar.sessionOffline')}
+      showHarnessIcon={showHarnessIcon}
     />
   )
 })
@@ -458,6 +463,7 @@ function SessionRowFrame({
   settlingLabel,
   loadingLabel,
   offlineLabel,
+  showHarnessIcon,
 }: {
   session: SessionHistoryEntry
   folderPath: string
@@ -490,6 +496,7 @@ function SessionRowFrame({
   settlingLabel: string
   loadingLabel: string
   offlineLabel: string
+  showHarnessIcon?: boolean
 }) {
   const focusKey = `session:${folderPath}:${session.sessionId}`
   const rowInner = (
@@ -547,6 +554,7 @@ function SessionRowFrame({
                   harnessStatus: view.harnessStatus,
                   isRunning: view.isRunning,
                   stallLevel,
+                  showHarnessIcon,
                 })}
               </span>
             </div>

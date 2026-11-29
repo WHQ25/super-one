@@ -9199,7 +9199,7 @@ export const en: Messages = {
       initOn: 'Initialize Git on {{environment}}',
     },
     botNotice: {
-      learned: 'Saved what it learned:',
+      learned: 'Memory Updated:',
       tools: {
         title: 'Tools reloaded',
         added: 'added {{names}}',

@@ -26,9 +26,12 @@ control leases, sessions, and harness execution. Root repository rules apply.
   events. Do not introduce busy polling or a second permission path.
 - Remote capabilities go through CLI RPC → environment gateway → renderer by
   `connectionId`. Remote project keys must not reach a local SessionManager path.
-- Bots are desktop-only: a node neither lists nor runs them, and its Host Action
-  catalog leaves out the bot tools (`DESKTOP_ONLY_SUPERONE_TOOL_NAMES`). The
-  node's automations table carries the bot routine columns for compatibility only.
+- Bots live on the desktop. A node runs the sessions of a bot bound to it:
+  `session.create` with `bot: { botId, role }` marks them (`botOwner`, with the
+  prompt kept for restarts), and those sessions, except `work`, get
+  `notify_user` as a Host Action. The catalog otherwise leaves out the bot tools
+  (`DESKTOP_ONLY_SUPERONE_TOOL_NAMES`). The node's automations table carries the
+  bot routine columns for compatibility only.
 
 ## Find the relevant code
 

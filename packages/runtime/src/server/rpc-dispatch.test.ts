@@ -328,6 +328,17 @@ describe('session.create', () => {
     expect(create).toHaveBeenCalledWith(expect.objectContaining({ externalParent: { sessionId: 'parent-a' } }))
   })
 
+  it('passes the owning bot of a desktop bot session and refuses a malformed one', async () => {
+    const { ctx, create } = sessionHost()
+    const res = await dispatchRpc('session.create', { projectId: 'p1', bot: { botId: 'bot-1', role: 'home', promptAppend: 'ignored' } }, ctx)
+    expect(res.error).toBeUndefined()
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ botOwner: { botId: 'bot-1', role: 'home' } }))
+    const bad = await dispatchRpc('session.create', { projectId: 'p1', bot: { botId: 'bot-1', role: 'boss' } }, ctx)
+    expect(bad.error?.code).toBe('invalid_argument')
+    const both = await dispatchRpc('session.create', { projectId: 'p1', bot: { botId: 'bot-1', role: 'home' }, externalParent: { sessionId: 'x' } }, ctx)
+    expect(both.error?.code).toBe('invalid_argument')
+  })
+
   it('returns the existing child of the same grant without creating another', async () => {
     const existing = sessionRecord({
       sessionId: 'child-1',

@@ -158,6 +158,7 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
     resolveHarnessId: (sessionId) => sessionsRef?.get(sessionId)?.harnessId,
     hasExternalParent: (sessionId) => !!sessionsRef?.get(sessionId)?.externalParent,
     terminal: terminalTools,
+    resolveBotOwner: (sessionId) => sessionsRef?.get(sessionId)?.botOwner,
     collab: {
       suggestTask: (sessionId, args) => {
         if (!collaborationRef) throw Object.assign(new Error('collab not ready'), { code: 'failed_precondition' })

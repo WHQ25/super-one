@@ -66,6 +66,7 @@ import {
   type ElicitationDecision,
   type NodeSessionRecord,
   type SessionExternalParent,
+  type SessionBotOwner,
   type NodeSessionSettings,
   type PendingInteraction,
   type PermissionDecision,
@@ -449,6 +450,8 @@ export class SessionRuntime {
       // session has no local grant to rebuild it from.
       if (session.externalParent) {
         this.systemPromptAppends.set(session.sessionId, collaborationSystemPrompt(session.externalParent.sessionId))
+      } else if (session.botOwner?.promptAppend) {
+        this.systemPromptAppends.set(session.sessionId, session.botOwner.promptAppend)
       }
     }
   }
@@ -612,6 +615,8 @@ export class SessionRuntime {
     automationId?: string | null
     /** Collaboration parent on another machine (see {@link NodeSessionRecord.externalParent}). */
     externalParent?: SessionExternalParent | null
+    /** The bot this session belongs to (see {@link NodeSessionRecord.botOwner}). */
+    botOwner?: Pick<SessionBotOwner, 'botId' | 'role'> | null
   }): NodeSessionRecord {
     const now = Date.now()
     const controller =
@@ -664,6 +669,16 @@ export class SessionRuntime {
             externalParent: {
               sessionId: input.externalParent.sessionId,
               ...(input.externalParent.grantId ? { grantId: input.externalParent.grantId } : {}),
+            },
+          }
+        : {}),
+      ...(input.botOwner?.botId
+        ? {
+            botOwner: {
+              botId: input.botOwner.botId,
+              role: input.botOwner.role,
+              // Durable for a bot: nothing else rebuilds its prompt after a restart.
+              ...(input.systemPromptAppend?.trim() ? { promptAppend: input.systemPromptAppend.trim() } : {}),
             },
           }
         : {}),
@@ -3272,6 +3287,8 @@ export class SessionRuntime {
       apiProviderId: s.apiProviderId ?? null,
       isAutomation: s.isAutomation === true,
       automationId: s.automationId ?? null,
+      // The bot's prompt stays on this node.
+      ...(s.botOwner ? { botOwner: { botId: s.botOwner.botId, role: s.botOwner.role } } : {}),
     }
   }
 }

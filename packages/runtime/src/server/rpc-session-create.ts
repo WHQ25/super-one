@@ -2,6 +2,7 @@ import { isAbsolute } from 'node:path'
 import { normalizeSessionHarnessId, OPERATION_SCOPES } from '@superone/shared/environment'
 import { loadNodeAgentSettings, resolveAgentTurnDefaults } from '../settings/index'
 import { settingsFromSessionProviderConfig, type NodeSessionSettings } from '../session/index'
+import { botOwnerOf } from '../session/sqlite-session-store'
 import type { RpcContext, RpcResult } from './rpc-context'
 import { asRecord, mapThrown, requireScopes } from './rpc-helpers'
 import { parseSessionSettings } from './session-settings'
@@ -90,6 +91,14 @@ export async function handleSessionCreate(payload: unknown, ctx: CreateRpcContex
   if (p.externalParent != null && !externalParentSessionId) {
     return { error: { code: 'invalid_argument', message: 'externalParent.sessionId is required' } }
   }
+  // A session of a bot that lives on the creating desktop.
+  const botOwner = p.bot != null ? botOwnerOf({ ...asRecord(p.bot), promptAppend: undefined }) : null
+  if (p.bot != null && !botOwner) {
+    return { error: { code: 'invalid_argument', message: 'bot needs botId and a role of home, run, room or work' } }
+  }
+  if (botOwner && externalParentSessionId) {
+    return { error: { code: 'invalid_argument', message: 'bot and externalParent are exclusive' } }
+  }
   // Continue that session: the new one takes over its collaboration channels.
   if (p.continuesFrom != null && typeof p.continuesFrom !== 'string') {
     return { error: { code: 'invalid_argument', message: 'continuesFrom must be a string' } }
@@ -157,6 +166,7 @@ export async function handleSessionCreate(payload: unknown, ctx: CreateRpcContex
       ...(externalParentSessionId
         ? { externalParent: { sessionId: externalParentSessionId, ...(externalParentGrantId ? { grantId: externalParentGrantId } : {}) } }
         : {}),
+      ...(botOwner ? { botOwner: { botId: botOwner.botId, role: botOwner.role } } : {}),
       // Initial HA controller = creating client. Token refresh keeps the same
       // clientSessionId; re-pair does not — acquireControl rebinds (see above).
       controllerClientSessionId: ctx.client.clientSessionId,

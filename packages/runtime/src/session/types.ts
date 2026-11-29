@@ -44,6 +44,21 @@ export interface SessionExternalParent {
   grantId?: string
 }
 
+/**
+ * A session a bot owns, created by the desktop the bot lives on
+ * (docs/features/bots.md §On a paired node). `notify_user` reaches that
+ * desktop as a Host Action for the bot's own sessions (not `work`).
+ * `promptAppend` is the bot's launch prompt, kept so a node restart restores
+ * it; outward copies of the record leave it out.
+ */
+export interface SessionBotOwner {
+  botId: string
+  role: 'home' | 'run' | 'room' | 'work'
+  promptAppend?: string
+}
+
+export const SESSION_BOT_ROLES: readonly SessionBotOwner['role'][] = ['home', 'run', 'room', 'work']
+
 export interface NodeSessionRecord {
   sessionId: string
   projectId: string
@@ -131,6 +146,8 @@ export interface NodeSessionRecord {
    * controller as Host Actions, and the child may not launch children itself.
    */
   externalParent?: SessionExternalParent | null
+  /** Set for a session of a bot that lives on the controlling desktop. */
+  botOwner?: SessionBotOwner | null
   /**
    * Spawn parent on this host (`session_collaboration_grants`). Absent for a
    * root session and for a mailbox row whose child lives on another machine.

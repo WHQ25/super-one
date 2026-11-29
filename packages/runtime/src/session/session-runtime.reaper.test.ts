@@ -229,6 +229,38 @@ describe('SessionRuntime settle', () => {
   })
 })
 
+describe('SessionRuntime bot sessions', () => {
+  it('keeps a bot session\'s owner and prompt across a reload, and leaves the prompt out of outward copies', async () => {
+    const db = openNodeDatabase(':memory:')
+    const open = () => new SessionRuntime(
+      createSqliteSessionStore(db),
+      new EventLog(db, 'env-bot'),
+      new ControlLeaseService(db),
+      'env-bot',
+      async () => ({ finalText: 'ok' }),
+      { runtimeReaperIntervalMs: 0 },
+    )
+    const runtime = open()
+    let restored: SessionRuntime | undefined
+    try {
+      const home = runtime.create({ projectId: 'p', harnessId: 'claude', systemPromptAppend: '<superone-bot>CI</superone-bot>', botOwner: { botId: 'bot-1', role: 'home' } })
+      const plain = runtime.create({ projectId: 'p', harnessId: 'claude', systemPromptAppend: 'one-off' })
+      expect(home.botOwner).toEqual({ botId: 'bot-1', role: 'home' })
+      await runtime.dispose()
+      restored = open()
+      expect(restored.get(home.sessionId)?.botOwner).toEqual({ botId: 'bot-1', role: 'home' })
+      expect(restored.getSystemPromptAppend(home.sessionId)).toBe('<superone-bot>CI</superone-bot>')
+      // Only a bot's prompt is durable; a plain session's append stays in memory.
+      expect(restored.get(plain.sessionId)?.botOwner).toBeUndefined()
+      expect(restored.getSystemPromptAppend(plain.sessionId)).toBeUndefined()
+    } finally {
+      await restored?.dispose()
+      await runtime.dispose()
+      db.close()
+    }
+  })
+})
+
 describe('SessionRuntime idle harness reaper', () => {
   it('releases only idle runtimes older than the adaptive timeout', async () => {
     const now = 2_000_000

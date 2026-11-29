@@ -33,6 +33,8 @@ import type { SessionAgentProfile } from '@superone/shared/agent-types'
 import { collabAgentDetail, collabAgentSummary, unknownCollabAgentMessage } from '@superone/shared/collab-agent-catalog'
 import { SESSION_CLEANUP_HOST_ACTION_DEADLINE_MS } from '@superone/shared/session-cleanup'
 import { HOST_ACTION_TERMINAL_DESCRIPTORS } from '@superone/shared/environment/host-action-terminal-descriptors'
+import { HOST_ACTION_BOT_NOTIFY_DESCRIPTORS } from '@superone/shared/environment/host-action-bot-descriptors'
+import type { SessionBotOwner } from '@superone/runtime/session'
 import { jsonSchemaToZodShape } from './json-schema-to-zod'
 
 /** Public MCP server name harnesses attach as. */
@@ -82,6 +84,12 @@ export interface CreateHostActionMcpServerOptions {
    * mailbox tools go to the controller as Host Actions and it launches nothing.
    */
   hasExternalParent?: (sessionId: string) => boolean
+  /**
+   * The bot a session belongs to (docs/features/bots.md §On a paired node).
+   * A bot's own sessions get `notify_user`, answered by the desktop the bot
+   * lives on; a work session and any other session do not.
+   */
+  resolveBotOwner?: (sessionId: string) => SessionBotOwner | null | undefined
   /** The harness running a session, read per call; decides whether `widget_show` replies are shortened. */
   resolveHarnessId?: (sessionId: string) => string | undefined
 }
@@ -137,6 +145,8 @@ export function createHostActionMcpServer(
       (args, extra) => executeInteractionMemoryTool(def.name, args, memoryFor(), extra.signal))
   }
   if (opts?.terminal) registerNodeTerminalTools(server, superoneSessionId, opts.terminal)
+  const owner = opts?.resolveBotOwner?.(superoneSessionId)
+  if (owner && owner.role !== 'work') registerBotNotifyTool(server, superoneSessionId, requestHostAction)
   if (opts?.collab) {
     const external = opts.hasExternalParent
     registerNodeCollabTools(
@@ -209,6 +219,24 @@ export function registerHostActionTools(
       },
     )
   }
+}
+
+/** `notify_user`: the desktop that owns the bot routes it to the user's channels. */
+function registerBotNotifyTool(server: McpServer, superoneSessionId: string, requestHostAction: HostActionRequestFn): void {
+  const tool = HOST_ACTION_BOT_NOTIFY_DESCRIPTORS.find((def) => def.name === 'notify_user')!
+  server.registerTool(
+    tool.name,
+    { description: tool.description, inputSchema: jsonSchemaToZodShape(tool.inputSchema) },
+    async (args, extra) => hostActionToolReply(await requestHostAction({
+      sessionId: superoneSessionId,
+      toolName: tool.name,
+      toolGroup: HOST_ACTION_TOOL_GROUPS.superone,
+      args: args ?? {},
+      // A replayed notification reaches the user twice.
+      replayPolicy: 'unsafe',
+      signal: extra?.signal,
+    })),
+  )
 }
 
 /**

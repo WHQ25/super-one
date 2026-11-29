@@ -1,4 +1,4 @@
-import type { NodeSessionRecord, SessionExternalParent } from './types'
+import { SESSION_BOT_ROLES, type NodeSessionRecord, type SessionBotOwner, type SessionExternalParent } from './types'
 import type { SessionStore } from './ports'
 import type { SqliteDatabase } from '../sqlite'
 
@@ -14,6 +14,7 @@ function parseSettingsJson(raw: string | null | undefined): {
   permissionPreset: string | null
   serviceTier?: string | null
   externalParent: SessionExternalParent | null
+  botOwner: SessionBotOwner | null
 } {
   const empty = {
     permissionMode: null as string | null,
@@ -25,6 +26,7 @@ function parseSettingsJson(raw: string | null | undefined): {
     apiProviderId: null as string | null,
     permissionPreset: null as string | null,
     externalParent: null as SessionExternalParent | null,
+    botOwner: null as SessionBotOwner | null,
   }
   if (!raw) return empty
   try {
@@ -46,6 +48,7 @@ function parseSettingsJson(raw: string | null | undefined): {
       permissionPreset: str('permissionPreset'),
       serviceTier: Object.hasOwn(obj, 'serviceTier') ? str('serviceTier') : undefined,
       externalParent: externalParentOf(obj.externalParent),
+      botOwner: botOwnerOf(obj.botOwner),
     }
   } catch {
     return empty
@@ -62,6 +65,15 @@ function externalParentOf(raw: unknown): SessionExternalParent | null {
   }
 }
 
+export function botOwnerOf(raw: unknown): SessionBotOwner | null {
+  const record = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : null
+  const botId = typeof record?.botId === 'string' ? record.botId.trim() : ''
+  const role = record?.role as SessionBotOwner['role']
+  if (!botId || botId.length > 200 || !SESSION_BOT_ROLES.includes(role)) return null
+  const promptAppend = typeof record?.promptAppend === 'string' && record.promptAppend.trim() ? record.promptAppend : undefined
+  return { botId, role, ...(promptAppend ? { promptAppend } : {}) }
+}
+
 function serializeSettingsJson(session: NodeSessionRecord): string {
   return JSON.stringify({
     permissionMode: session.permissionMode ?? null,
@@ -74,6 +86,7 @@ function serializeSettingsJson(session: NodeSessionRecord): string {
     ...(session.harnessId === 'codex' && session.permissionPreset ? { permissionPreset: session.permissionPreset } : {}),
     ...(session.harnessId === 'codex' ? { serviceTier: session.serviceTier } : {}),
     ...(session.externalParent ? { externalParent: session.externalParent } : {}),
+    ...(session.botOwner ? { botOwner: session.botOwner } : {}),
   })
 }
 
@@ -162,6 +175,7 @@ export function createSqliteSessionStore(db: SqliteDatabase): SessionStore {
           ...(r.harness_id === 'codex' && settings.serviceTier !== undefined ? { serviceTier: settings.serviceTier } : {}),
           ...(r.spawn_parent_session_id ? { parentSessionId: r.spawn_parent_session_id } : {}),
           ...(settings.externalParent ? { externalParent: settings.externalParent } : {}),
+          ...(settings.botOwner ? { botOwner: settings.botOwner } : {}),
           createdAt: r.created_at,
           updatedAt: r.updated_at,
           isPinned: r.is_pinned === 1,

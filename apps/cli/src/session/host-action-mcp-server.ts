@@ -46,6 +46,8 @@ import {
 
 const MAX_HTTP_BODY_BYTES = 1024 * 1024
 
+import type { SessionBotOwner } from '@superone/runtime/session'
+
 export type { HostActionRequestFn, NodeCollabToolHandlers, NodeTerminalToolHandlers }
 
 export interface HostActionMcpServerOptions {
@@ -56,6 +58,8 @@ export interface HostActionMcpServerOptions {
   terminal?: NodeTerminalToolHandlers
   /** Collaboration children of another machine's session forward their mailbox tools. */
   hasExternalParent?: (sessionId: string) => boolean
+  /** The bot a session belongs to; a bot's own sessions get `notify_user`. */
+  resolveBotOwner?: (sessionId: string) => SessionBotOwner | null | undefined
   /** OKF actor for interaction-memory notes (harness + model of the session). */
   resolveActor?: (sessionId: string) => string | undefined
   /** The harness running a session, read per call; decides whether `widget_show` replies are shortened. */
@@ -213,6 +217,7 @@ export async function startHostActionMcpServer(
           collab: opts.collab,
           terminal: opts.terminal,
           hasExternalParent: opts.hasExternalParent,
+          resolveBotOwner: opts.resolveBotOwner,
           resolveActor: opts.resolveActor,
           resolveHarnessId: opts.resolveHarnessId,
         })
@@ -304,6 +309,7 @@ export async function startHostActionMcpServer(
         collab: opts.collab,
         terminal: opts.terminal,
         hasExternalParent: opts.hasExternalParent,
+        resolveBotOwner: opts.resolveBotOwner,
         resolveActor: opts.resolveActor,
         resolveHarnessId: opts.resolveHarnessId,
       })

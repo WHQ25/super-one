@@ -3,6 +3,7 @@ import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { SCHEMA_GENERATION, SCHEMA_SQL } from './schema'
 import { ensureCollaborationGrantUniqueness } from '../collaboration/schema'
+import { ensureAutomationsTable } from '../automations/store'
 import { BASE_SESSION_PROVIDER_DEFINITIONS } from '@superone/shared/session-provider-definitions'
 import {
   CONSUMER_TASK,
@@ -444,25 +445,8 @@ function ensureAutomationsSupport(db: NodeDatabase): void {
     db.exec(`ALTER TABLE sessions ADD COLUMN automation_id TEXT`)
   }
 
-  db.exec(`
-CREATE TABLE IF NOT EXISTS automations (
-  id TEXT PRIMARY KEY NOT NULL,
-  project_id TEXT NOT NULL,
-  name TEXT NOT NULL,
-  prompt TEXT NOT NULL,
-  agent_config_json TEXT NOT NULL,
-  schedule_json TEXT NOT NULL,
-  enabled INTEGER NOT NULL DEFAULT 1,
-  last_run_at TEXT,
-  last_run_status TEXT,
-  last_run_session_id TEXT,
-  next_run_at TEXT,
-  created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_automations_project ON automations(project_id);
-CREATE INDEX IF NOT EXISTS idx_automations_next_run ON automations(enabled, next_run_at);
-`)
+  // The store owns the table and its later columns (bot routines).
+  ensureAutomationsTable(db)
 }
 
 /**

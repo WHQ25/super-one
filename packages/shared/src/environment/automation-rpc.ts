@@ -30,6 +30,19 @@ export interface NodeAutomation {
   nextRunAt?: string
   createdAt: string
   updatedAt: string
+  /** A bot's routine (docs/features/bots.md §On a paired node). */
+  botId?: string
+  runTarget?: 'isolated' | 'home'
+}
+
+/**
+ * Makes the routine a bot's: `promptAppend` is the bot's launch prompt for its
+ * run sessions. Sent by the desktop that owns a bot bound to this node.
+ */
+export interface AutomationBotRoutine {
+  botId: string
+  runTarget: 'isolated' | 'home'
+  promptAppend?: string
 }
 
 export interface AutomationListRequest {
@@ -40,16 +53,19 @@ export interface AutomationListResult {
   automations: NodeAutomation[]
 }
 
-export interface AutomationCreateRequest extends CreateAutomationRequest {
+export interface AutomationCreateRequest extends Omit<CreateAutomationRequest, 'botId' | 'runTarget'> {
   projectId: string
+  bot?: AutomationBotRoutine
 }
 
 export interface AutomationCreateResult {
   automation: NodeAutomation
 }
 
-export interface AutomationUpdateRequest extends UpdateAutomationRequest {
+export interface AutomationUpdateRequest extends Omit<UpdateAutomationRequest, 'botId' | 'runTarget'> {
   automationId: string
+  /** A bot routine's run target or refreshed launch prompt; the bot itself never changes. */
+  bot?: Partial<Omit<AutomationBotRoutine, 'botId'>>
   /** Optional scope check; when set must match the row's project. */
   projectId?: string
 }

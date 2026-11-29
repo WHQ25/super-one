@@ -90,6 +90,33 @@ describe('automation RPC + scheduler', () => {
     expect(after.automations.find((a) => a.id === created.automation.id)).toBeUndefined()
   })
 
+  it('creates a bot\'s routine and runs it as the bot\'s run session', async () => {
+    const { client, project, rt } = await boot()
+    const created = (await client.rpc(
+      'automation.create',
+      {
+        projectId: project.projectId,
+        name: 'Watch CI',
+        prompt: 'Check CI',
+        agentConfig: { type: 'claude', permissionMode: 'acceptEdits' },
+        schedule: { type: 'recurring', cron: '0 9 * * *', preset: 'daily' },
+        bot: { botId: 'bot-1', runTarget: 'isolated', promptAppend: '<superone-bot>run</superone-bot>' },
+      },
+      crypto.randomUUID(),
+    )) as { automation: { id: string; botId?: string; runTarget?: string } }
+    expect(created.automation).toMatchObject({ botId: 'bot-1', runTarget: 'isolated' })
+    await expect(client.rpc('automation.create', {
+      projectId: project.projectId, name: 'x', prompt: 'x', agentConfig: { type: 'claude' },
+      schedule: { type: 'recurring', cron: '0 9 * * *' }, bot: { runTarget: 'home' },
+    }, crypto.randomUUID())).rejects.toThrow(/bot.botId/)
+
+    const run = (await client.rpc('automation.runNow', { automationId: created.automation.id }, crypto.randomUUID())) as { sessionId?: string; status: string }
+    expect(run.status).toBe('completed')
+    const session = rt.sessions.get(run.sessionId!)
+    expect(session?.botOwner).toMatchObject({ botId: 'bot-1', role: 'run' })
+    expect(rt.sessions.getSystemPromptAppend(run.sessionId!)).toBe('<superone-bot>run</superone-bot>')
+  })
+
   it('mutating methods require idempotencyKey', async () => {
     const { client, project } = await boot()
     // Empty key is falsy — handler rejects before mutate (ws helper would otherwise auto-fill).

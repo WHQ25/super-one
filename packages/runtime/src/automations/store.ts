@@ -32,6 +32,15 @@ export interface AutomationRecord {
   updatedAt: string
   botId?: string
   runTarget?: 'isolated' | 'home'
+  /** A bot routine's launch prompt for its run sessions, set by the desktop that owns the bot. */
+  botPrompt?: string
+}
+
+/** A bot routine as the desktop creates it on the bot's node (docs/features/bots.md §On a paired node). */
+export interface AutomationBotFields {
+  botId: string
+  runTarget: 'isolated' | 'home'
+  botPrompt?: string
 }
 
 interface DbAutomationRow {
@@ -50,6 +59,7 @@ interface DbAutomationRow {
   updated_at: string
   bot_id?: string | null
   run_target?: string | null
+  bot_prompt?: string | null
 }
 
 export function ensureAutomationsTable(db: SqliteDatabase & { exec?: (sql: string) => void }): void {
@@ -85,11 +95,12 @@ CREATE TABLE IF NOT EXISTS automations (
 CREATE INDEX IF NOT EXISTS idx_automations_project ON automations(project_id);
 CREATE INDEX IF NOT EXISTS idx_automations_next_run ON automations(enabled, next_run_at);
 `)
-  // Mirrors the desktop's bot routine columns (docs/features/bots.md); a node reads them, it does not run them.
+  // Bot routine columns (docs/features/bots.md §On a paired node): a node runs the routines of a bot bound to it.
   const cols = db.prepare('PRAGMA table_info(automations)').all() as Array<{ name: string }>
   if (!cols.some((c) => c.name === 'bot_id')) exec('ALTER TABLE automations ADD COLUMN bot_id TEXT')
   if (!cols.some((c) => c.name === 'run_target')) exec('ALTER TABLE automations ADD COLUMN run_target TEXT')
   if (!cols.some((c) => c.name === 'failure_count')) exec('ALTER TABLE automations ADD COLUMN failure_count INTEGER NOT NULL DEFAULT 0')
+  if (!cols.some((c) => c.name === 'bot_prompt')) exec('ALTER TABLE automations ADD COLUMN bot_prompt TEXT')
 }
 
 function toRecord(row: DbAutomationRow, projectPath: string): AutomationRecord {
@@ -107,6 +118,7 @@ function toRecord(row: DbAutomationRow, projectPath: string): AutomationRecord {
     lastRunSessionId: row.last_run_session_id ?? undefined,
     nextRunAt: row.next_run_at ?? undefined,
     ...(row.bot_id ? { botId: row.bot_id, runTarget: row.run_target === 'home' ? 'home' as const : 'isolated' as const } : {}),
+    ...(row.bot_id && row.bot_prompt ? { botPrompt: row.bot_prompt } : {}),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   }
@@ -115,8 +127,8 @@ function toRecord(row: DbAutomationRow, projectPath: string): AutomationRecord {
 export interface AutomationStore {
   listForProject(projectId: string, projectPath: string): AutomationRecord[]
   get(id: string): (AutomationRecord & { projectId: string }) | undefined
-  create(projectId: string, projectPath: string, data: CreateAutomationRequest): AutomationRecord
-  update(id: string, data: UpdateAutomationRequest): AutomationRecord | undefined
+  create(projectId: string, projectPath: string, data: CreateAutomationRequest, bot?: AutomationBotFields): AutomationRecord
+  update(id: string, data: UpdateAutomationRequest, bot?: Partial<AutomationBotFields>): AutomationRecord | undefined
   delete(id: string): boolean
   listDue(nowIso: string): AutomationRecord[]
   updateRunStatus(
@@ -153,14 +165,14 @@ export function createAutomationStore(
       return { ...toRecord(row, path), projectId: row.project_id }
     },
 
-    create(projectId, projectPath, data) {
+    create(projectId, projectPath, data, bot) {
       const id = randomUUID()
       const now = new Date().toISOString()
       const nextRunAt = computeNextRunAt(data.schedule)
       db.prepare(
         `INSERT INTO automations
-         (id, project_id, name, prompt, agent_config_json, schedule_json, enabled, next_run_at, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`,
+         (id, project_id, name, prompt, agent_config_json, schedule_json, enabled, next_run_at, created_at, updated_at, bot_id, run_target, bot_prompt)
+         VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?)`,
       ).run(
         id,
         projectId,
@@ -171,13 +183,20 @@ export function createAutomationStore(
         nextRunAt ?? null,
         now,
         now,
+        bot?.botId ?? null,
+        bot ? bot.runTarget : null,
+        bot?.botPrompt ?? null,
       )
       return this.get(id)! as AutomationRecord
     },
 
-    update(id, data) {
+    update(id, data, bot) {
       const existing = this.get(id)
       if (!existing) return undefined
+      if (existing.botId && bot && (bot.runTarget !== undefined || bot.botPrompt !== undefined)) {
+        db.prepare('UPDATE automations SET run_target = COALESCE(?, run_target), bot_prompt = COALESCE(?, bot_prompt) WHERE id = ?')
+          .run(bot.runTarget ?? null, bot.botPrompt ?? null, id)
+      }
       const now = new Date().toISOString()
       const name = data.name ?? existing.name
       const prompt = data.prompt ?? existing.prompt

@@ -37,6 +37,8 @@ function toNodeAutomation(row: {
   nextRunAt?: string
   createdAt: string
   updatedAt: string
+  botId?: string
+  runTarget?: 'isolated' | 'home'
 }): NodeAutomation {
   return {
     id: row.id,
@@ -53,6 +55,23 @@ function toNodeAutomation(row: {
     nextRunAt: row.nextRunAt,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
+    ...(row.botId ? { botId: row.botId, runTarget: row.runTarget ?? 'isolated' } : {}),
+  }
+}
+
+/** The `bot` of a create (botId required) or update (run target / prompt only). */
+function parseBotRoutine(raw: unknown, requireBotId: boolean): { botId?: string; runTarget?: 'isolated' | 'home'; botPrompt?: string } | { error: string } | null {
+  if (raw === undefined || raw === null) return null
+  if (typeof raw !== 'object' || Array.isArray(raw)) return { error: 'bot must be an object' }
+  const b = raw as Record<string, unknown>
+  const botId = typeof b.botId === 'string' ? b.botId.trim() : ''
+  if (requireBotId && !botId) return { error: 'bot.botId is required' }
+  if (b.runTarget !== undefined && b.runTarget !== 'isolated' && b.runTarget !== 'home') return { error: 'bot.runTarget must be "isolated" or "home"' }
+  if (b.promptAppend !== undefined && typeof b.promptAppend !== 'string') return { error: 'bot.promptAppend must be a string' }
+  return {
+    ...(requireBotId ? { botId } : {}),
+    ...(b.runTarget ? { runTarget: b.runTarget as 'isolated' | 'home' } : {}),
+    ...(typeof b.promptAppend === 'string' && b.promptAppend.trim() ? { botPrompt: b.promptAppend.trim() } : {}),
   }
 }
 
@@ -187,9 +206,11 @@ export function handleAutomationCreate(payload: unknown, ctx: AutomationRpcConte
   if (!schedule) {
     return { error: { code: 'invalid_argument', message: 'schedule.type must be one-time or recurring' } }
   }
+  const bot = parseBotRoutine(p.bot, true)
+  if (bot && 'error' in bot) return { error: { code: 'invalid_argument', message: bot.error } }
   try {
     const data: CreateAutomationRequest = { name, prompt, agentConfig, schedule }
-    const row = ctx.automations.create(projectId, project.path, data)
+    const row = ctx.automations.create(projectId, project.path, data, bot ? { botId: bot.botId!, runTarget: bot.runTarget ?? 'isolated', ...(bot.botPrompt ? { botPrompt: bot.botPrompt } : {}) } : undefined)
     ctx.projects.touch?.(projectId)
     return { result: { automation: toNodeAutomation(row) } }
   } catch (err) {
@@ -233,8 +254,11 @@ export function handleAutomationUpdate(payload: unknown, ctx: AutomationRpcConte
     patch.schedule = schedule
   }
 
+  const bot = parseBotRoutine(p.bot, false)
+  if (bot && 'error' in bot) return { error: { code: 'invalid_argument', message: bot.error } }
+  if (bot && !existing.botId) return { error: { code: 'invalid_argument', message: 'bot is only for a bot\'s routine' } }
   try {
-    const row = ctx.automations.update(automationId, patch)
+    const row = ctx.automations.update(automationId, patch, bot ?? undefined)
     if (!row) {
       return { error: { code: 'not_found', message: `automation not found: ${automationId}` } }
     }

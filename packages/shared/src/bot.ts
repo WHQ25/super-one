@@ -5,7 +5,7 @@
  * See docs/features/bots.md.
  */
 
-import type { AgentProfileConfirmEditor, HarnessId, PermissionMode, SandboxMode } from './agent-types'
+import type { AgentProfileConfirmEditor, ChatMessage, HarnessId, PermissionMode, SandboxMode } from './agent-types'
 import { HARNESS_PROFILE_OPTIONS, optionShapeError, type AgentProfileOptionKey, type AgentProfileOptions } from './agent-launch-options'
 import { HARNESS_LAUNCH_OPTIONS } from './launch-options'
 import { normalizeGitRemoteUrl } from './git-remote-url'
@@ -497,6 +497,34 @@ export type BotNoticeMeta =
   | { kind: 'notify'; botId: string; message: string; delivered: boolean }
   /** The bot's own tools changed and were reloaded; entries are `server:<name>`, `skill:<name>`, `app:<name>`. */
   | { kind: 'tools'; botId: string; added: string[]; removed: string[] }
+
+/** A `providerId: 'system'` row in a bot's thread: shown to the user, never sent to the model. */
+export function buildBotNoticeMessage(meta: BotNoticeMeta, text: string): ChatMessage {
+  return {
+    id: `bot_notice_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
+    role: 'assistant',
+    status: 'complete',
+    content: [{ type: 'text', text }],
+    createdAt: new Date().toISOString(),
+    providerId: 'system',
+    metadata: { botNotice: meta },
+  }
+}
+
+export const BOT_RESULT_SUMMARY_MAX = 600
+
+/** A background run's last reply, as one paragraph, for its result card. */
+export function botRunSummary(messages: readonly ChatMessage[], max = BOT_RESULT_SUMMARY_MAX): string {
+  const last = [...messages].reverse().find((message) => message.role === 'assistant' && message.providerId !== 'system')
+  const text = (last?.content ?? []).flatMap((block) => (block.type === 'text' ? [block.text] : [])).join(' ').replace(/\s+/g, ' ').trim()
+  if (!text) return 'The run ended without a reply.'
+  return text.length > max ? `${text.slice(0, max - 1)}…` : text
+}
+
+/** The hidden host turn a heartbeat routine sends into the Home Thread. */
+export function botRoutineTurnText(name: string, prompt: string): string {
+  return `<superone-routine name="${name.replace(/"/g, "'")}">\n${prompt}\n</superone-routine>`
+}
 
 /** Replies a quiet heartbeat folded away; transcripts render the heartbeat row in their place. */
 export function botFoldedMessageIds(messages: ReadonlyArray<{ metadata?: { botNotice?: BotNoticeMeta } }>): Set<string> {

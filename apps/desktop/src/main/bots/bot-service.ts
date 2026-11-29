@@ -40,6 +40,7 @@ import {
 } from '../db-bots'
 import { createSession as insertSessionRow } from '../db-sessions'
 import { botNodeId, ensureBotNodeSession } from './bot-node'
+import { getSandboxManager } from '../environment/managed-sandbox/sandbox-manager'
 import { notifyBotList, notifySessionsDeleted } from '../session-list-watch'
 import log from '../logger'
 
@@ -161,9 +162,15 @@ export class BotService {
       unread: home?.unread ?? 0,
       reviewEnabled: row.reviewEnabled,
       ...this.workSessions(row.id),
+      ...this.sandbox(row),
       ...(row.pausedAt ? { pausedAt: row.pausedAt } : {}),
       spec: row.spec,
     }
+  }
+
+  private sandbox(row: BotRow): { sandbox?: BotSummary['sandbox'] } {
+    if (row.spec?.computer.kind !== 'sandbox') return {}
+    return { sandbox: getSandboxManager()?.view(row) ?? { state: 'stopped' } }
   }
 
   private workSessions(botId: string): { workSessions?: BotSummary['workSessions'] } {
@@ -242,6 +249,11 @@ export class BotService {
     const row = getBotRow(id)
     if (!row) return
     if (row.isMain) throw new Error('The main bot cannot be deleted.')
+    try {
+      await getSandboxManager()?.remove(row)
+    } catch (err) {
+      log.warn('[bots] could not remove the sandbox of %s: %s', id, String(err))
+    }
     const sessionIds = deleteBotRow(id)
     for (const sessionId of sessionIds) {
       try { await this.deps.disposeSession(sessionId) } catch (err) { log.warn('[bots] dispose %s failed: %s', sessionId, String(err)) }
@@ -364,7 +376,8 @@ export class BotService {
 }
 
 function onNode(row: BotRow): Error {
-  return Object.assign(new Error(`${row.name} runs on a paired machine; this works only for bots on this machine.`), { code: 'failed_precondition' })
+  const where = row.spec?.computer.kind === 'sandbox' ? 'in a sandbox' : 'on a paired machine'
+  return Object.assign(new Error(`${row.name} runs ${where}; this works only for bots on this machine.`), { code: 'failed_precondition' })
 }
 
 let service: BotService | null = null

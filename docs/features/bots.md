@@ -8,8 +8,8 @@ the switch on seeds the main bot and shows the Bots sidebar group, the Bots
 page (Settings → Agent → Bots) and the bot tools. Turning it off hides them and
 keeps routines from starting; bots, their homes and their conversations are
 kept. Bots live on this desktop. A bot may be bound to a paired node, which then
-runs its sessions (§On a paired node); a node never lists or schedules bots
-itself.
+runs its sessions (§On a paired node), or given a sandbox of its own that this
+desktop starts (§In a sandbox); a node never lists or schedules bots itself.
 
 ## Definition, home and Home Thread
 
@@ -272,6 +272,43 @@ credentials (`bots/bot-node.ts`):
   rules. A bot that lives on the node, scheduled there while the desktop
   sleeps, is not built.
 
+## In a sandbox
+
+`bot_apply` with `environment: 'sandbox'` (or `'sandbox-gui'` for a display)
+gives a bot a sandbox of its own on this machine: `computer` becomes
+`{ kind: 'sandbox', environmentId: 'superone-bot-…', gui? }`, the name of the
+sandbox, a widening the confirm card highlights. A sandbox is a node this
+desktop owns (`environment/managed-sandbox/`), and a sandbox bot otherwise runs
+exactly as a bot on a paired node (§On a paired node), with the same limits.
+
+- **Backends.** One `SandboxBackend` interface over Docker Sandboxes (`sbx`, a
+  microVM per sandbox), Docker and Podman, tried in that order; with none
+  installed the bot shows "No backend" and starting it says what to install.
+  The `sbx` flags follow its documentation and are not measured yet.
+- **Image.** `superone-bot-sandbox:<desktop version>` installs the published
+  `@super-one/cli` at this desktop's version and runs `superone start` on the
+  sandbox's port; it is built from a Dockerfile on stdin the first time, with
+  nothing from this machine in its context. The `-gui` variant adds Xvfb,
+  fluxbox and noVNC; the Bots page opens its display.
+- **What it gets from this machine.** The bot's home, mounted read-write at
+  the node's `~/.superone/bots/<botId>`, and `bots/shared` read-only, so its
+  notes, soul and skills are the desktop's own files and the host's memory index
+  holds. Ports are published on loopback only. No home folder, SSH agent or
+  Docker socket; Docker runs it as this machine's user and Podman maps the user
+  with `keep-id`. Repositories are clones inside its home, since a worktree's
+  `.git` names a host path.
+- **Its own credentials.** The user signs in to the harness and the forge
+  inside the sandbox, from a terminal on its node under Remote Control, and runs
+  `superone harness enable <harness>` there; opening the bot before that says so.
+- **Lifecycle.** `SandboxManager.ensureRunning` (on opening the bot, or Start on
+  the Bots page) creates the sandbox on free loopback ports or starts it, waits
+  for the node's `/health`, and pairs with a token minted inside it by
+  `superone pair-create` (`direct-node-pairing.ts`, shared with the local lab).
+  `bot_sandboxes` records the sandbox and the node paired in it. A sandbox is
+  stopped after 30 minutes with no session opened and no event streamed from
+  it; deleting the bot removes it and forgets the pairing. The bot's row and
+  the Bots page show starting, running, stopped, errors and a missing backend.
+
 ## On the phone
 
 The desktop serves `bots.list` and `bots.openHome` to a paired phone
@@ -281,5 +318,6 @@ serves neither, so the group does not appear there.
 
 ## Not built yet
 
-A sandbox computer (`computer.kind: 'sandbox'`) is refused; a bot on a paired
-node is limited as §On a paired node lists.
+A bot on a paired node or in a sandbox is limited as §On a paired node lists.
+The GUI image gives the bot a display, but no `computer_*` adapter drives it
+yet; the user takes it over from the noVNC page.

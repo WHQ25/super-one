@@ -1735,6 +1735,8 @@ const appAPI = {
     importPreview: () => ipcRenderer.invoke(BOT_CHANNELS.importPreview),
     importBot: (input) => ipcRenderer.invoke(BOT_CHANNELS.importBot, input),
     importCancel: (token) => ipcRenderer.invoke(BOT_CHANNELS.importCancel, token),
+    startSandbox: (botId) => ipcRenderer.invoke(BOT_CHANNELS.startSandbox, botId),
+    stopSandbox: (botId) => ipcRenderer.invoke(BOT_CHANNELS.stopSandbox, botId),
     onRoomsChanged: (listener) => {
       const handler = (_event: unknown, roomId: string) => listener(roomId)
       ipcRenderer.on(BOT_CHANNELS.roomsChanged, handler)

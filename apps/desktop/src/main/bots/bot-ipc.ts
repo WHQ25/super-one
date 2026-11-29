@@ -10,12 +10,27 @@ import { createRoomRow, listRoomMessages, markRoomRead, updateRoomRow } from '..
 import { getBotRow } from '../db-bots'
 import { ROOM_MEMBERS_MAX, ROOM_NAME_MAX } from '@superone/shared/bot-rooms'
 import { botFilePath, botFilesView, copyBotNoteToMachine, readBotFile, writeBotFile } from './bot-files'
+import { getSandboxManager, type SandboxManager } from '../environment/managed-sandbox/sandbox-manager'
 
 function service(): BotService {
   const bots = getBotService()
   if (!bots) throw new Error('Bots are not ready yet.')
   bots.assertEnabled()
   return bots
+}
+
+function sandboxes(): SandboxManager {
+  service()
+  const manager = getSandboxManager()
+  if (!manager) throw new Error('Sandboxes are not ready yet.')
+  return manager
+}
+
+function sandboxBot(botId: string) {
+  const bot = getBotRow(botId)
+  if (!bot?.spec) throw Object.assign(new Error(`Bot not found: ${botId}`), { code: 'not_found' })
+  if (bot.spec.computer.kind !== 'sandbox') throw new Error(`${bot.name} does not run in a sandbox.`)
+  return bot
 }
 
 /** Registered through windowControlIpc: authenticated desktop UI only. */
@@ -36,6 +51,10 @@ export function registerBotIpc(ipc: Pick<IpcMain, 'handle'>): void {
     return bots.get(input.id)
   })
   ipc.handle(BOT_CHANNELS.delete, (_event, botId: string) => service().delete(botId))
+  ipc.handle(BOT_CHANNELS.startSandbox, async (_event, botId: string) => {
+    await sandboxes().ensureRunning(sandboxBot(botId))
+  })
+  ipc.handle(BOT_CHANNELS.stopSandbox, (_event, botId: string) => sandboxes().stop(sandboxBot(botId)))
   ipc.handle(BOT_CHANNELS.setPaused, (_event, botId: string, paused: boolean) => service().setPaused(botId, paused === true))
   ipc.handle(BOT_CHANNELS.setReviewEnabled, (_event, botId: string, enabled: boolean) => service().setReviewEnabled(botId, enabled === true))
   ipc.handle(BOT_CHANNELS.routines, async (_event, botId: string) => {

@@ -29,6 +29,8 @@ export const BOT_CHANNELS = {
   importPreview: 'bots:import-preview',
   importBot: 'bots:import',
   importCancel: 'bots:import-cancel',
+  startSandbox: 'bots:start-sandbox',
+  stopSandbox: 'bots:stop-sandbox',
   /** main → renderer: a room's log or state changed (payload: roomId). */
   roomsChanged: 'bots:rooms-changed',
   setRoutineEnabled: 'bots:set-routine-enabled',
@@ -142,6 +144,9 @@ export interface BotManagementAPI {
   /** Create the bot the user confirmed, with each repository pointed at its path on this machine. */
   importBot(input: { token: string; spec: BotSpec }): Promise<BotSummary>
   importCancel(token: string): Promise<void>
+  /** Start a sandbox bot's sandbox (building its image the first time) and pair with its node. */
+  startSandbox(botId: string): Promise<void>
+  stopSandbox(botId: string): Promise<void>
 }
 
 export interface BotImportPreview {

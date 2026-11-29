@@ -18,6 +18,7 @@ import { SettingsPage, SettingsRow, SettingsSection } from './settings/SettingsS
 import { BotAvatar } from './sidebar/BotRow'
 import { BotFilesPanel } from './bots/BotFilesPanel'
 import { BotRoutinesPanel } from './bots/BotRoutinesPanel'
+import { BotSandboxPanel } from './bots/BotSandboxPanel'
 import { BotToolsPanel } from './bots/BotToolsPanel'
 import { BotRoomsPanel } from './rooms/BotRoomsPanel'
 import { BotImportDialog } from './bots/BotImportDialog'
@@ -190,6 +191,11 @@ export function BotsPage({ api = window.app.bots, onOpenHome, onOpenRoom }: Bots
                   <CheckoutsRow key={bot.id} api={api} botId={bot.id} label={t(`${P}.fields.checkouts`)} empty={t(`${P}.noCheckouts`)} />
                 </div>
               </SettingsSection>
+              {bot.spec.computer.kind === 'sandbox' && (
+                <SettingsSection title={t(`${P}.sandbox.title`)} description={t(`${P}.sandbox.description`)}>
+                  <BotSandboxPanel bot={bot} api={api} />
+                </SettingsSection>
+              )}
               <SettingsSection title={t(`${P}.routines.title`)} description={t(`${P}.routines.description`)}>
                 <BotRoutinesPanel key={bot.id} botId={bot.id} api={api} />
               </SettingsSection>

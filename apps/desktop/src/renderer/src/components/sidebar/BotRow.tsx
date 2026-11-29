@@ -1,6 +1,6 @@
 import { memo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Loader2, Pause } from 'lucide-react'
+import { Loader2, Pause, TriangleAlert } from 'lucide-react'
 import { formatUnreadCount, type BotSummary } from '@superone/shared/bot'
 import { cn } from '@superone/ui/lib/utils'
 import { sidebarHoverCardRowClass } from './multi-host/SessionHoverCard'
@@ -59,6 +59,14 @@ export const BotRow = memo(function BotRow({ bot, isActive, opening = false, onO
       )}
       {bot.state === 'paused' && (
         <Pause aria-label={t('bots.state.paused')} className="size-3 shrink-0 text-sidebar-foreground/50" />
+      )}
+      {bot.sandbox?.state === 'starting' && bot.state !== 'working' && (
+        <Loader2 aria-label={t('bots.row.sandboxStarting')} className="size-3 shrink-0 animate-spin text-sidebar-foreground/60" />
+      )}
+      {(bot.sandbox?.state === 'error' || bot.sandbox?.state === 'backend-missing') && (
+        <TriangleAlert aria-label={t('bots.row.sandboxProblem')} className="size-3 shrink-0 text-amber-600 dark:text-amber-400">
+          <title>{bot.sandbox.error ?? t('bots.row.sandboxProblem')}</title>
+        </TriangleAlert>
       )}
       {unread && (
         <span

@@ -9,6 +9,7 @@ import type { AgentProfileConfirmEditor, HarnessId, PermissionMode, SandboxMode 
 import { HARNESS_PROFILE_OPTIONS, optionShapeError, type AgentProfileOptionKey, type AgentProfileOptions } from './agent-launch-options'
 import { HARNESS_LAUNCH_OPTIONS } from './launch-options'
 import { normalizeGitRemoteUrl } from './git-remote-url'
+import type { BotSandboxView } from './bot-sandbox'
 
 export const BOT_SPEC_VERSION = 1
 export const BOT_NAME_MAX = 60
@@ -30,7 +31,12 @@ export interface BotRuntime {
 
 export type BotComputer =
   | { kind: 'host' }
-  | { kind: 'sandbox'; environmentId: string }
+  /**
+   * A managed sandbox this desktop starts (docs/features/bots.md §In a
+   * sandbox). `environmentId` names the sandbox (`superone-bot-…`); the node
+   * running in it gets its own id when it first pairs. `gui` adds a display.
+   */
+  | { kind: 'sandbox'; environmentId: string; gui?: boolean }
   | { kind: 'remote'; environmentId: string }
 
 /** A repository the bot gets checkouts of: its identity, and where it is on the bot's computer. */
@@ -81,6 +87,8 @@ export interface BotSummary {
   reviewEnabled: boolean
   /** Work sessions the bot started that are not settled, newest first (nested under its row). */
   workSessions?: Array<{ sessionId: string; title: string }>
+  /** A sandbox bot's sandbox: whether it runs and on which backend. */
+  sandbox?: BotSandboxView
   pausedAt?: string
   spec: BotSpec
 }
@@ -156,6 +164,9 @@ function parseRuntime(raw: unknown): Parsed<BotRuntime> {
   return { ok: true, value: runtime }
 }
 
+/** A sandbox's name is its container name too, so only what every backend accepts. */
+const SANDBOX_NAME = /^superone-bot-[a-z0-9]{4,32}$/
+
 function parseComputer(raw: unknown): Parsed<BotComputer> {
   if (raw === undefined) return { ok: true, value: { kind: 'host' } }
   if (!isRecord(raw)) return { ok: false, error: 'computer must be an object.' }
@@ -163,7 +174,10 @@ function parseComputer(raw: unknown): Parsed<BotComputer> {
   if (raw.kind === 'sandbox' || raw.kind === 'remote') {
     const environmentId = text(raw.environmentId)
     if (!environmentId) return { ok: false, error: `computer.environmentId is required for a ${raw.kind} computer.` }
-    return { ok: true, value: { kind: raw.kind, environmentId } }
+    if (raw.kind === 'remote') return { ok: true, value: { kind: 'remote', environmentId } }
+    if (!SANDBOX_NAME.test(environmentId)) return { ok: false, error: 'computer.environmentId of a sandbox must look like superone-bot-<lowercase letters and digits>.' }
+    if (raw.gui !== undefined && typeof raw.gui !== 'boolean') return { ok: false, error: 'computer.gui must be true or false.' }
+    return { ok: true, value: { kind: 'sandbox', environmentId, ...(raw.gui ? { gui: true } : {}) } }
   }
   return { ok: false, error: 'computer.kind must be host, sandbox or remote.' }
 }
@@ -317,7 +331,11 @@ function fieldValue(spec: BotSpec, field: BotSpecField): string {
     case 'effort': return spec.runtime.effort ?? ''
     case 'permissionMode': return botPermissionMode(spec.runtime) ?? ''
     case 'sandboxMode': return spec.runtime.sandboxMode ?? ''
-    case 'computer': return spec.computer.kind === 'host' ? 'host' : `${spec.computer.kind}:${spec.computer.environmentId}`
+    case 'computer': {
+      const { computer } = spec
+      if (computer.kind === 'host') return 'host'
+      return `${computer.kind}:${computer.environmentId}${computer.kind === 'sandbox' && computer.gui ? ' (display)' : ''}`
+    }
     case 'projects': return (spec.projects ?? []).map((project) => project.remote).join(', ')
     case 'options': return spec.runtime.options ? JSON.stringify(spec.runtime.options) : ''
   }

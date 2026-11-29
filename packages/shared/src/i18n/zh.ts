@@ -523,6 +523,8 @@ export const zh: Messages = {
   bots: {
     row: {
       main: '主 Bot',
+      sandboxStarting: '正在启动它的沙箱',
+      sandboxProblem: '它的沙箱无法启动',
       unread: '{{count}} 条未读',
       openFailed: '无法打开 Bot：{{error}}',
       workSessions: '{{name}} 的工作会话',
@@ -1009,6 +1011,24 @@ export const zh: Messages = {
       noCheckouts: '还没有',
       userDefault: '用户默认',
       harnessDefault: 'Harness 默认',
+      sandbox: {
+        title: '沙箱',
+        description: '这个 Bot 在自己的沙箱里运行：挂载了它的主目录，但没有用户的文件和凭据。打开 Bot 时启动，空闲 30 分钟后停止。',
+        state: {
+          'backend-missing': '缺少后端',
+          stopped: '已停止',
+          starting: '正在启动',
+          running: '运行中',
+          error: '出错',
+        },
+        backend: '后端',
+        port: '端口',
+        start: '启动',
+        stop: '停止',
+        openDisplay: '打开显示器',
+        backendMissing: '要运行沙箱 Bot，请先安装 Docker Sandboxes（sbx）、Docker 或 Podman。',
+        signInHint: '请在沙箱内登录：在“远程控制”里打开“{{name}} (sandbox)”的终端，登录这个 Bot 的 harness，然后运行 superone harness enable {{harness}}。首次启动需要构建镜像，可能要几分钟。',
+      },
       files: {
         soul: '人格（SOUL.md）',
         user: '关于你（USER.md，所有 Bot 共用）',

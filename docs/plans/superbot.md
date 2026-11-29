@@ -83,7 +83,16 @@ services only.
 Of phase 11, the prerequisites are built: every CLI turn runner now receives
 the session's `systemPromptAppend` (Claude, Codex, ACP, OpenCode, Cursor), and
 a bot's own sessions on a node get `notify_user` as a Host Action answered by
-the desktop. The sandbox itself is not.
+the desktop. The sandbox is built too (`environment/managed-sandbox/`): `sbx`,
+Docker and Podman backends behind one interface, an image from the published
+CLI with an optional Xvfb + noVNC variant, the bot's home mounted read-write
+and `bots/shared` read-only, pairing with a token minted inside it, clone-mode
+checkouts by instruction, start on demand and stop after 30 idle minutes. A
+sandbox bot then runs as a node-bound bot. Neither backend is installed on the
+machine this was built on, so it was tested with a mocked process runner only;
+the `sbx` flags (`create --template`, `--publish`, `--mount`, `--no-ssh-agent`,
+`exec --`, `inspect --format`) follow its documentation and are not measured —
+S5 still has to confirm them and whether the GUI image runs in a microVM.
 
 Of phase 13, binding a bot to a paired node is built: its Home Thread runs on
 the node with copies of its soul and user file, its notes live in its home
@@ -93,10 +102,10 @@ replies stay local-only for now, and bots that live on the node are not built
 
 Still open: S1–S3 and S5 (S2 needs macOS and S5 needs `sbx`, neither available
 on the machine this was built on; the awake clock ships the S2 check
-unverified), the sandbox of phase 11, and bots that live on the node (phase
-13). S1 and S3 need signed-in harnesses running for days. The phone push, the
-phase 14 channels and the node binding were tested against mocked services
-only, not real devices, providers or a paired node. When those land, fold what
+unverified), and bots that live on the node (phase 13). S1 and S3 need
+signed-in harnesses running for days. The phone push, the phase 14 channels,
+the node binding and the sandbox were tested against mocked services only, not
+real devices, providers, a paired node or a container backend. When those land, fold what
 stays true into `bots.md` and delete this plan and the proposal.
 
 ## Phase 0 — Spikes

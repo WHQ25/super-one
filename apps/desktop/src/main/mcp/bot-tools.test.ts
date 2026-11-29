@@ -144,6 +144,20 @@ describe('bot tools', () => {
     expect(bots.get(row.id)!.spec.computer).toEqual({ kind: 'host' })
   })
 
+  it('moves a bot into a sandbox of its own and keeps that sandbox when only the display changes', async () => {
+    const row = bots.create({ spec: { version: 1, name: 'A', description: 'a', runtime: { harnessId: 'claude' }, computer: { kind: 'host' } } })
+    const pending = botApplyHandler({ action: 'update', id: row.id, environment: 'sandbox' }, deps())
+    const request = await answer('accept')
+    expect(request.botConfirm).toMatchObject({ widenings: ['computer'] })
+    expect(parse(await pending)).toMatchObject({ status: 'ok' })
+    const computer = bots.get(row.id)!.spec.computer
+    expect(computer).toEqual({ kind: 'sandbox', environmentId: expect.stringMatching(/^superone-bot-[a-z0-9]{12}$/) })
+    const withDisplay = botApplyHandler({ action: 'update', id: row.id, environment: 'sandbox-gui' }, deps())
+    await answer('accept')
+    expect(parse(await withDisplay)).toMatchObject({ status: 'ok' })
+    expect(bots.get(row.id)!.spec.computer).toEqual({ ...computer, gui: true })
+  })
+
   it('lists bots and deletes one after approval, never the main bot', async () => {
     const row = bots.create({ spec: { version: 1, name: 'A', description: 'a', runtime: { harnessId: 'claude' }, computer: { kind: 'host' } } })
     expect((await botListHandler({}, deps())).content[0]!.text).toContain('SuperBot')

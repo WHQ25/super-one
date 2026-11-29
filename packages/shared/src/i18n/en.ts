@@ -491,6 +491,8 @@ export type Messages = {
   bots: {
     row: {
       main: string
+      sandboxStarting: string
+      sandboxProblem: string
       unread: string
       openFailed: string
       workSessions: string
@@ -983,6 +985,24 @@ export type Messages = {
       noCheckouts: string
       userDefault: string
       harnessDefault: string
+      sandbox: {
+        title: string
+        description: string
+        state: {
+          'backend-missing': string
+          stopped: string
+          starting: string
+          running: string
+          error: string
+        }
+        backend: string
+        port: string
+        start: string
+        stop: string
+        openDisplay: string
+        backendMissing: string
+        signInHint: string
+      }
       files: {
         soul: string
         user: string
@@ -6352,6 +6372,8 @@ export const en: Messages = {
   bots: {
     row: {
       main: 'Main',
+      sandboxStarting: 'Starting its sandbox',
+      sandboxProblem: 'Its sandbox cannot start',
       unread: '{{count}} unread',
       openFailed: 'Could not open the bot: {{error}}',
       workSessions: 'Work sessions of {{name}}',
@@ -6843,6 +6865,24 @@ export const en: Messages = {
       noCheckouts: 'None yet',
       userDefault: 'User default',
       harnessDefault: 'Harness default',
+      sandbox: {
+        title: 'Sandbox',
+        description: 'This bot runs in a sandbox of its own: its home folder is mounted, the user\'s files and credentials are not. It starts when the bot is opened and stops after 30 minutes with nothing to do.',
+        state: {
+          'backend-missing': 'No Backend',
+          stopped: 'Stopped',
+          starting: 'Starting',
+          running: 'Running',
+          error: 'Error',
+        },
+        backend: 'Backend',
+        port: 'Port',
+        start: 'Start',
+        stop: 'Stop',
+        openDisplay: 'Open Display',
+        backendMissing: 'Install Docker Sandboxes (sbx), Docker or Podman to run sandbox bots.',
+        signInHint: 'Sign in inside the sandbox: open a terminal on "{{name}} (sandbox)" under Remote Control, sign in to the bot\'s harness and run superone harness enable {{harness}}. The first start builds the image and can take a few minutes.',
+      },
       files: {
         soul: 'Soul (SOUL.md)',
         user: 'About You (USER.md, shared)',

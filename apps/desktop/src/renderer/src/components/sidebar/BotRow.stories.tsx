@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, within } from 'storybook/test'
 import { BotRow } from './BotRow'
-import { botFixture, MAIN_BOT_FIXTURE } from './bot-fixtures'
+import { botFixture, MAIN_BOT_FIXTURE, sandboxBotFixture } from './bot-fixtures'
 
 const meta = {
   title: 'Sidebar/BotRow',
@@ -34,6 +34,16 @@ export const UnreadOverflow: Story = {
   },
 }
 export const Paused: Story = { args: { bot: botFixture({ state: 'paused' }) } }
+export const SandboxStarting: Story = {
+  args: { bot: sandboxBotFixture({ state: 'starting', backend: 'docker' }) },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByLabelText('Starting its sandbox')).toBeVisible()
+  },
+}
+export const SandboxError: Story = {
+  args: { bot: sandboxBotFixture({ state: 'error', backend: 'docker', error: 'docker run failed (exit 125): port is already allocated' }) },
+}
+export const SandboxBackendMissing: Story = { args: { bot: sandboxBotFixture({ state: 'backend-missing' }) } }
 export const MainBot: Story = { args: { bot: MAIN_BOT_FIXTURE, isActive: true } }
 export const Opening: Story = { args: { opening: true } }
 export const LongName: Story = {

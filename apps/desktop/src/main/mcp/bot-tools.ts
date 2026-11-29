@@ -4,7 +4,9 @@
  * approved by the user through a confirm card with no deadline.
  */
 
+import { randomUUID } from 'node:crypto'
 import { encode as toonEncode } from '@toon-format/toon'
+import { newSandboxName } from '@superone/shared/bot-sandbox'
 import type { AgentProfileDraft, HarnessId, PermissionMode } from '@superone/shared/agent-types'
 import {
   BOT_HARNESS_IDS,
@@ -115,6 +117,11 @@ export interface BotApplyArgs {
 function computerOf(environment: string | undefined, base: BotSpec['computer'] | undefined): BotSpec['computer'] {
   const id = environment?.trim()
   if (id === undefined) return base ?? { kind: 'host' }
+  if (id === 'sandbox' || id === 'sandbox-gui') {
+    // The bot keeps its sandbox when only the display changes.
+    const name = base?.kind === 'sandbox' ? base.environmentId : newSandboxName(randomUUID())
+    return { kind: 'sandbox', environmentId: name, ...(id === 'sandbox-gui' ? { gui: true } : {}) }
+  }
   return !id || id === 'local' ? { kind: 'host' } : { kind: 'remote', environmentId: id }
 }
 

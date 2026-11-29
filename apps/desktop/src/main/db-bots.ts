@@ -77,6 +77,72 @@ export function ensureBotsSchema(db: Database.Database): void {
     );
     CREATE INDEX IF NOT EXISTS idx_bot_node_sessions_bot ON bot_node_sessions(bot_id, role, environment_id);
   `)
+  // A sandbox bot's managed sandbox, by the name its definition gives it, and the node paired in it.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS bot_sandboxes (
+      name TEXT PRIMARY KEY,
+      bot_id TEXT NOT NULL REFERENCES bots(id) ON DELETE CASCADE,
+      backend TEXT NOT NULL,
+      port INTEGER NOT NULL,
+      gui_port INTEGER,
+      environment_id TEXT,
+      connection_id TEXT,
+      last_used_at TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+  `)
+}
+
+export interface BotSandboxRow {
+  name: string
+  botId: string
+  backend: string
+  port: number
+  guiPort: number | null
+  environmentId: string | null
+  connectionId: string | null
+  lastUsedAt: string
+  createdAt: string
+}
+
+type DbSandbox = { name: string; bot_id: string; backend: string; port: number; gui_port: number | null; environment_id: string | null; connection_id: string | null; last_used_at: string; created_at: string }
+
+function mapSandbox(row: DbSandbox): BotSandboxRow {
+  return {
+    name: row.name, botId: row.bot_id, backend: row.backend, port: row.port, guiPort: row.gui_port,
+    environmentId: row.environment_id, connectionId: row.connection_id, lastUsedAt: row.last_used_at, createdAt: row.created_at,
+  }
+}
+
+export function getBotSandboxRow(name: string): BotSandboxRow | null {
+  const row = getDb().prepare('SELECT * FROM bot_sandboxes WHERE name = ?').get(name) as DbSandbox | undefined
+  return row ? mapSandbox(row) : null
+}
+
+export function listBotSandboxRows(): BotSandboxRow[] {
+  return (getDb().prepare('SELECT * FROM bot_sandboxes ORDER BY created_at ASC').all() as DbSandbox[]).map(mapSandbox)
+}
+
+export function insertBotSandboxRow(input: { name: string; botId: string; backend: string; port: number; guiPort: number | null }): BotSandboxRow {
+  const now = new Date().toISOString()
+  getDb().prepare(`
+    INSERT INTO bot_sandboxes (name, bot_id, backend, port, gui_port, last_used_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(name) DO UPDATE SET bot_id = excluded.bot_id, backend = excluded.backend, port = excluded.port, gui_port = excluded.gui_port,
+      environment_id = NULL, connection_id = NULL, last_used_at = excluded.last_used_at
+  `).run(input.name, input.botId, input.backend, input.port, input.guiPort, now, now)
+  return getBotSandboxRow(input.name)!
+}
+
+export function setBotSandboxNode(name: string, node: { environmentId: string; connectionId: string }): void {
+  getDb().prepare('UPDATE bot_sandboxes SET environment_id = ?, connection_id = ? WHERE name = ?').run(node.environmentId, node.connectionId, name)
+}
+
+export function touchBotSandbox(name: string, at = new Date().toISOString()): void {
+  getDb().prepare('UPDATE bot_sandboxes SET last_used_at = ? WHERE name = ?').run(at, name)
+}
+
+export function deleteBotSandboxRow(name: string): void {
+  getDb().prepare('DELETE FROM bot_sandboxes WHERE name = ?').run(name)
 }
 
 /**

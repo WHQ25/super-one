@@ -9,6 +9,8 @@ export interface BotRoutinesFixture {
   roomMessages?: Record<string, import('@superone/shared/bot-rooms').RoomMessage[]>
   /** What `importPreview` reads from the picked archive. */
   importSpec?: import('@superone/shared/bot').BotSpec
+  /** `startSandbox` fails with this message (the bot's sandbox shows the error). */
+  sandboxError?: string
 }
 
 export interface BotFilesFixture extends BotRoutinesFixture {
@@ -107,5 +109,20 @@ export function botApiFixture(initial: BotSummary[], files: BotFilesFixture = {}
       return bot
     },
     importCancel: async () => {},
+    startSandbox: async (botId) => {
+      const sandbox = (state: import('@superone/shared/bot-sandbox').BotSandboxView) => {
+        bots = bots.map((bot) => bot.id === botId ? { ...bot, sandbox: { ...bot.sandbox, ...state } } : bot)
+        changed()
+      }
+      if (files.sandboxError) {
+        sandbox({ state: 'error', error: files.sandboxError })
+        throw new Error(files.sandboxError)
+      }
+      sandbox({ state: 'running', backend: 'docker', port: 49_200 })
+    },
+    stopSandbox: async (botId) => {
+      bots = bots.map((bot) => bot.id === botId ? { ...bot, sandbox: { ...bot.sandbox, state: 'stopped', guiUrl: undefined } } : bot)
+      changed()
+    },
   }
 }

@@ -1,0 +1,229 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type Database from 'better-sqlite3'
+import { CORE_TABLES_DDL, memorySqlite } from '../../test-utils/memory-sqlite'
+
+const { getDbMock } = vi.hoisted(() => ({ getDbMock: vi.fn() }))
+vi.mock('../../database', () => ({ getDb: getDbMock }))
+vi.mock('../../logger', () => ({ default: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
+vi.mock('../../usage-stats-service', () => ({ activityHarnessKind: vi.fn(), recordSessionStarted: vi.fn(), recordMessageCounts: vi.fn() }))
+
+import type { BotSpec } from '@superone/shared/bot'
+import { parseBotSpec } from '@superone/shared/bot'
+import { ensureBotsSchema, getBotSandboxRow } from '../../db-bots'
+import { configureBotService, _resetBotServiceForTests, type BotService } from '../../bots/bot-service'
+import { botNodeId, setBotNodePort, type BotNodePort } from '../../bots/bot-node'
+import type { DirectPairingHost } from '../direct-node-pairing'
+import type { SandboxBackend, SandboxLaunch, SandboxRunState } from './sandbox-backends'
+import { SandboxManager, setSandboxManager, BACKEND_MISSING_MESSAGE } from './sandbox-manager'
+
+let db: Database.Database
+let home: string
+let bots: BotService
+let clock: number
+
+const spec: BotSpec = {
+  version: 1, name: 'Crawler', description: 'Reads sites.', runtime: { harnessId: 'claude' },
+  computer: { kind: 'sandbox', environmentId: 'superone-bot-4f2a9c1e', gui: true },
+}
+
+function fakeBackend(id: SandboxBackend['id'], installed = true) {
+  const calls: string[] = []
+  const states = new Map<string, SandboxRunState>()
+  const images = new Set<string>()
+  const launches: SandboxLaunch[] = []
+  const backend: SandboxBackend = {
+    id,
+    available: async () => installed,
+    imageExists: async (tag) => images.has(tag),
+    buildImage: async (tag, dockerfile) => { calls.push(`build ${tag}`); expect(dockerfile).toContain('FROM '); images.add(tag) },
+    state: async (name) => states.get(name) ?? 'missing',
+    create: async (launch) => { calls.push(`create ${launch.name}`); launches.push(launch); states.set(launch.name, 'running') },
+    start: async (name) => { calls.push(`start ${name}`); states.set(name, 'running') },
+    stop: async (name) => { calls.push(`stop ${name}`); states.set(name, 'stopped') },
+    remove: async (name) => { calls.push(`remove ${name}`); states.delete(name) },
+    exec: async (name, argv) => { calls.push(`exec ${name} ${argv.join(' ')}`); return '{"environmentId":"env-sbx","expiresAt":1,"pairingToken":"tok-1"}\n' },
+  }
+  return { backend, calls, states, launches }
+}
+
+function fakeHost() {
+  const known: Array<{ connectionId: string; baseUrl?: string; label?: string }> = []
+  const forgotten: string[] = []
+  const host = {
+    connections: { listKnown: () => known as never },
+    connect: vi.fn(async () => ({}) as never),
+    forget: (id: string) => { forgotten.push(id) },
+    pairRemote: vi.fn(async (input: { baseUrl?: string; pairingToken: string; label?: string }) => {
+      known.push({ connectionId: 'conn-sbx', baseUrl: input.baseUrl, label: input.label })
+      return { connectionId: 'conn-sbx', persisted: true } as never
+    }),
+  } as unknown as DirectPairingHost & { pairRemote: ReturnType<typeof vi.fn>; connect: ReturnType<typeof vi.fn> }
+  return { host, forgotten }
+}
+
+function manager(backends: SandboxBackend[], host: DirectPairingHost, opts: { healthy?: () => boolean } = {}) {
+  let port = 49_200
+  return new SandboxManager({
+    backends,
+    superoneHome: () => home,
+    cliVersion: () => '0.9.0-alpha.3',
+    host: async () => host,
+    probe: async () => (opts.healthy?.() ?? true) ? { ok: true, environmentId: 'env-sbx' } : { ok: false, error: 'connection refused' },
+    freePort: async () => ++port,
+    user: () => ({ uid: 501, gid: 20 }),
+    onChanged: vi.fn(),
+    now: () => clock,
+    sleep: async (ms) => { clock += ms },
+    healthTimeoutMs: 5_000,
+    idleMs: 30 * 60_000,
+  })
+}
+
+function nodePort(): BotNodePort & { created: Array<Record<string, unknown>>; written: string[] } {
+  const created: Array<Record<string, unknown>> = []
+  const written: string[] = []
+  return {
+    created,
+    written,
+    environment: async (environmentId) => {
+      if (environmentId !== 'env-sbx') throw new Error(`unknown ${environmentId}`)
+      return { connectionId: 'conn-sbx', label: 'Crawler (sandbox)', harnessIds: ['claude'] }
+    },
+    openHome: async (_c, path) => ({ projectId: 'proj', path: path.replace('~', '/home/superone') }),
+    writeFile: async (_c, input) => { written.push(input.relativePath) },
+    createSession: async (_c, input) => { created.push(input as unknown as Record<string, unknown>); return { sessionId: `sbx-session-${created.length}` } },
+    projectKey: (connectionId, path) => `remote:${connectionId}:${path}`,
+  }
+}
+
+beforeEach(() => {
+  db = memorySqlite(CORE_TABLES_DDL)
+  ensureBotsSchema(db)
+  getDbMock.mockReturnValue(db)
+  home = mkdtempSync(join(tmpdir(), 'bot-sandbox-'))
+  clock = Date.parse('2026-11-29T00:00:00.000Z')
+  bots = configureBotService({ superoneHome: () => home, isEnabled: () => true, defaultHarness: () => 'claude', getSession: () => null, disposeSession: async () => {} })
+})
+
+afterEach(() => {
+  setSandboxManager(null)
+  setBotNodePort(null)
+  _resetBotServiceForTests()
+  rmSync(home, { recursive: true, force: true })
+})
+
+describe('a sandbox in the definition', () => {
+  it('is named like a container and may ask for a display', () => {
+    expect(parseBotSpec(spec)).toMatchObject({ ok: true, value: { computer: { kind: 'sandbox', environmentId: 'superone-bot-4f2a9c1e', gui: true } } })
+    expect(parseBotSpec({ ...spec, computer: { kind: 'sandbox', environmentId: 'my sandbox; rm -rf /' } })).toMatchObject({ ok: false })
+  })
+})
+
+describe('SandboxManager', () => {
+  it('builds, creates, waits for and pairs the sandbox on the first start, mounting only the bot\'s home and the shared folder', async () => {
+    const sbx = fakeBackend('sbx', false)
+    const docker = fakeBackend('docker')
+    const { host } = fakeHost()
+    const sandboxes = manager([sbx.backend, docker.backend], host)
+    const row = bots.create({ spec })
+    let healthy = 0
+    const slow = manager([sbx.backend, docker.backend], host, { healthy: () => ++healthy > 2 })
+    expect(await slow.ensureRunning(row)).toEqual({ environmentId: 'env-sbx', connectionId: 'conn-sbx' })
+    expect(docker.calls).toEqual([
+      'build superone-bot-sandbox:0.9.0-alpha.3',
+      'build superone-bot-sandbox-gui:0.9.0-alpha.3',
+      'create superone-bot-4f2a9c1e',
+      'exec superone-bot-4f2a9c1e superone pair-create',
+    ])
+    const launch = docker.launches[0]!
+    expect(launch).toMatchObject({ image: 'superone-bot-sandbox-gui:0.9.0-alpha.3', port: 49_201, guiPort: 49_202, user: { uid: 501, gid: 20 }, nodeArgs: ['--label', 'Crawler (sandbox)'] })
+    expect(launch.mounts).toEqual([
+      { host: row.homePath, container: `/home/superone/.superone/bots/${row.id}` },
+      { host: join(home, 'bots', 'shared'), container: '/home/superone/.superone/bots/shared', readOnly: true },
+    ])
+    expect(host.pairRemote).toHaveBeenCalledWith({ baseUrl: 'http://127.0.0.1:49201', pairingToken: 'tok-1', label: 'Crawler (sandbox)' })
+    expect(getBotSandboxRow('superone-bot-4f2a9c1e')).toMatchObject({ backend: 'docker', environmentId: 'env-sbx', connectionId: 'conn-sbx' })
+    expect(slow.view(row)).toEqual({ state: 'running', backend: 'docker', port: 49_201, environmentId: 'env-sbx', guiUrl: 'http://127.0.0.1:49202/vnc.html?autoconnect=1&resize=scale' })
+
+    // Later starts reuse the sandbox and its pairing.
+    docker.calls.length = 0
+    docker.states.set('superone-bot-4f2a9c1e', 'stopped')
+    await sandboxes.ensureRunning(row)
+    expect(docker.calls).toEqual(['start superone-bot-4f2a9c1e'])
+    expect(host.pairRemote).toHaveBeenCalledTimes(1)
+    expect(host.connect).toHaveBeenCalledWith('conn-sbx')
+  })
+
+  it('reports a missing backend and an unhealthy node without leaving a half state', async () => {
+    const { host } = fakeHost()
+    const row = bots.create({ spec })
+    const none = manager([fakeBackend('sbx', false).backend, fakeBackend('docker', false).backend], host)
+    await expect(none.ensureRunning(row)).rejects.toThrow(BACKEND_MISSING_MESSAGE)
+    expect(none.view(row)).toMatchObject({ state: 'backend-missing' })
+
+    const docker = fakeBackend('docker')
+    const dead = manager([docker.backend], host, { healthy: () => false })
+    await expect(dead.ensureRunning(row)).rejects.toThrow('did not answer at http://127.0.0.1:49201')
+    expect(dead.view(row)).toMatchObject({ state: 'error', backend: 'docker', error: expect.stringContaining('did not answer') })
+  })
+
+  it('starts once for concurrent callers and stops after the idle period with nothing seen', async () => {
+    const docker = fakeBackend('docker')
+    const { host } = fakeHost()
+    const sandboxes = manager([docker.backend], host)
+    const row = bots.create({ spec })
+    const [a, b] = await Promise.all([sandboxes.ensureRunning(row), sandboxes.ensureRunning(row)])
+    expect(a).toEqual(b)
+    expect(docker.calls.filter((call) => call.startsWith('create'))).toHaveLength(1)
+    clock += 20 * 60_000
+    sandboxes.touch('conn-sbx')
+    clock += 20 * 60_000
+    expect(await sandboxes.sweepIdle()).toEqual([])
+    clock += 11 * 60_000
+    expect(await sandboxes.sweepIdle()).toEqual(['superone-bot-4f2a9c1e'])
+    expect(docker.states.get('superone-bot-4f2a9c1e')).toBe('stopped')
+    expect(sandboxes.view(row)).toMatchObject({ state: 'stopped' })
+  })
+
+  it('removes the sandbox and forgets its pairing when the bot is deleted', async () => {
+    const docker = fakeBackend('docker')
+    const { host, forgotten } = fakeHost()
+    const sandboxes = manager([docker.backend], host)
+    setSandboxManager(sandboxes)
+    const row = bots.create({ spec })
+    await sandboxes.ensureRunning(row)
+    await bots.delete(row.id)
+    expect(docker.calls).toContain('remove superone-bot-4f2a9c1e')
+    expect(forgotten).toEqual(['conn-sbx'])
+    expect(getBotSandboxRow('superone-bot-4f2a9c1e')).toBeNull()
+  })
+})
+
+describe('a sandbox bot\'s Home Thread', () => {
+  it('starts the sandbox, then opens the thread on its node with the real files, the index and the sandbox rules', async () => {
+    const docker = fakeBackend('docker')
+    const { host } = fakeHost()
+    setSandboxManager(manager([docker.backend], host))
+    const port = nodePort()
+    setBotNodePort(port)
+    const row = bots.create({ spec, soul: 'Read carefully.' })
+    mkdirSync(join(row.homePath!, 'memory'), { recursive: true })
+    writeFileSync(join(row.homePath!, 'memory', 'crawl.md'), '---\ntype: Playbook\ndescription: How to crawl politely\n---\nWait between requests.\n')
+    expect(botNodeId(row)).toBe('superone-bot-4f2a9c1e')
+    const thread = await bots.openHome(row.id)
+    expect(thread).toEqual({ botId: row.id, sessionId: 'sbx-session-1', projectPath: `remote:conn-sbx:/home/superone/.superone/bots/${row.id}` })
+    expect(botNodeId(row)).toBe('env-sbx')
+    // The home is mounted: nothing is copied into it.
+    expect(port.written).toEqual([])
+    const prompt = (port.created[0] as { systemPromptAppend: string }).systemPromptAppend
+    expect(prompt).toContain('You run in a sandbox of your own.')
+    expect(prompt).toContain('/home/superone/.superone/bots/shared/USER.md is read-only')
+    expect(prompt).toContain('git clone it into')
+    expect(prompt).toContain('How to crawl politely')
+    expect(prompt).toContain('Read carefully.')
+    expect(bots.get(row.id)?.sandbox).toMatchObject({ state: 'running', backend: 'docker' })
+  })
+})

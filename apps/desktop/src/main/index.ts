@@ -126,7 +126,8 @@ import { collaborationStore } from './session/collaboration-mailbox'
 import { setBotNotifier } from './mcp/bot-notify-tools'
 import { takeDigestContext } from './bots/bot-results'
 import { AwakeClock } from './awake-clock'
-import { getBotRow } from './db-bots'
+import { getBotRow, listBotRows } from './db-bots'
+import { createSandboxManager, getSandboxManager, setSandboxManager } from './environment/managed-sandbox/sandbox-manager'
 import { botsRoot } from '@superone/runtime/fs/bot-home'
 import { buildBotMemoryIndex } from '@superone/runtime/fs/bot-memory'
 import { sep as pathSep } from 'node:path'
@@ -687,6 +688,18 @@ configureBotService({
 botReviewer = new BotReviewer({ sessions: sessionManager, bots: getBotService()!, superoneHome })
 botToolsReloader = new BotToolsReloader({ bots: getBotService()!, sessions: sessionManager })
 setRoomFloor(new RoomFloor({ sessions: sessionManager, bots: getBotService()!, onChanged: (roomId) => safeSend(BOT_CHANNELS.roomsChanged, roomId) }))
+setSandboxManager(createSandboxManager({
+  superoneHome,
+  cliVersion: () => app.getVersion(),
+  host: async () => (await import('./environment')).getEnvironmentHost(),
+  onChanged: () => notifyBotList(),
+}))
+// Backends are probed only when a sandbox bot exists, and off the startup path.
+setTimeout(() => {
+  if (readAppSettings().experimentalBotsEnabled === true && listBotRows().some((bot) => bot.spec?.computer.kind === 'sandbox')) {
+    void getSandboxManager()?.startIdleTimer().catch((err) => log.warn('[bots] sandbox idle timer: %s', String(err)))
+  }
+}, 15_000).unref?.()
 setBotToolScopeResolver((sessionId) => {
   const owner = getBotService()?.isEnabled() ? getBotService()!.sessionBot(sessionId) : null
   return owner && !owner.review && owner.bot.homePath && owner.bot.spec ? { home: owner.bot.homePath, harnessId: owner.bot.spec.runtime.harnessId } : null
@@ -898,6 +911,17 @@ function publishTerminalEvent(event: TerminalEvent): void {
   if (topic) topics.publish(topic, { kind: 'terminal', event })
   else safeSend(AgentIpcChannels.TERMINAL_EVENT, event)
 }
+sessionEvents.subscribe({
+  // A sandbox stays up while its node's sessions stream to this desktop.
+  name: 'bot-sandboxes',
+  sources: ['remote-node'],
+  replay: false,
+  deliver: ({ event }) => {
+    const projectPath = (event as { projectPath?: string }).projectPath
+    const remote = projectPath ? parseRemoteProjectKey(projectPath) : null
+    if (remote) getSandboxManager()?.touch(remote.connectionId)
+  },
+})
 sessionEvents.subscribe({
   name: 'remote-mcp-apps',
   sources: ['remote-node'],

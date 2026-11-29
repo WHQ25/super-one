@@ -1,0 +1,335 @@
+/**
+ * Managed sandboxes for sandbox bots (docs/features/bots.md §In a sandbox).
+ * A sandbox is a node this desktop owns: started on demand when one of the
+ * bot's sessions is opened, paired like the local lab (a pairing token minted
+ * inside it), and stopped after a while with nothing seen from it.
+ */
+
+import { createServer } from 'node:net'
+import { join } from 'node:path'
+import type { BotSandboxBackendId, BotSandboxView } from '@superone/shared/bot-sandbox'
+import { botSharedDir } from '@superone/runtime/fs/bot-home'
+import {
+  deleteBotSandboxRow,
+  getBotSandboxRow,
+  insertBotSandboxRow,
+  listBotSandboxRows,
+  setBotSandboxNode,
+  touchBotSandbox,
+  type BotRow,
+  type BotSandboxRow,
+} from '../../db-bots'
+import type { NodeHealth, DirectPairingHost } from '../direct-node-pairing'
+import { pairNodeAt, probeNodeHealth } from '../direct-node-pairing'
+import { spawnProcess } from './process-runner'
+import { defaultSandboxBackends, type SandboxBackend, type SandboxLaunch } from './sandbox-backends'
+import { SANDBOX_HOME, sandboxDockerfile, sandboxGuiDockerfile, sandboxImageTag } from './sandbox-image'
+
+/** A sandbox with nothing seen from it for this long is stopped. */
+export const SANDBOX_IDLE_MS = 30 * 60_000
+const HEALTH_TIMEOUT_MS = 90_000
+const HEALTH_POLL_MS = 1_000
+const SWEEP_MS = 5 * 60_000
+const TOUCH_WRITE_MS = 60_000
+
+export interface SandboxManagerDeps {
+  /** In preference order; the first available one runs new sandboxes. */
+  backends: SandboxBackend[]
+  superoneHome: () => string
+  /** The CLI version the image installs: this desktop's. */
+  cliVersion: () => string
+  host: () => Promise<DirectPairingHost>
+  probe: (baseUrl: string) => Promise<NodeHealth>
+  freePort: () => Promise<number>
+  /** This machine's user, for the files the bot writes in its home. */
+  user?: () => { uid: number; gid: number } | null
+  /** A bot's sandbox view changed (no id: possibly every sandbox bot's). */
+  onChanged: (botId?: string) => void
+  now?: () => number
+  sleep?: (ms: number) => Promise<void>
+  healthTimeoutMs?: number
+  idleMs?: number
+}
+
+type Sandboxed = BotRow & { spec: NonNullable<BotRow['spec']> & { computer: { kind: 'sandbox'; environmentId: string; gui?: boolean } } }
+
+export function isSandboxBot(bot: BotRow): bot is Sandboxed {
+  return bot.spec?.computer.kind === 'sandbox'
+}
+
+function failed(message: string): Error {
+  return Object.assign(new Error(message), { code: 'failed_precondition' })
+}
+
+export const BACKEND_MISSING_MESSAGE = 'No sandbox backend on this machine. Install Docker Sandboxes (sbx), Docker or Podman, then try again.'
+
+export class SandboxManager {
+  private detected: SandboxBackend | null | undefined
+  private detecting: Promise<SandboxBackend | null> | null = null
+  private readonly starting = new Map<string, Promise<{ environmentId: string; connectionId: string }>>()
+  private readonly errors = new Map<string, string>()
+  private readonly running = new Set<string>()
+  /** Connection id → sandbox name, for the sandboxes paired since launch or seen running. */
+  private readonly byConnection = new Map<string, string>()
+  private readonly touchedAt = new Map<string, number>()
+  private timer: ReturnType<typeof setInterval> | null = null
+
+  constructor(private readonly deps: SandboxManagerDeps) {}
+
+  private now(): number {
+    return this.deps.now?.() ?? Date.now()
+  }
+
+  /** The backend new sandboxes run on, or null when none is installed. Checked once. */
+  async backend(): Promise<SandboxBackend | null> {
+    if (this.detected !== undefined) return this.detected
+    this.detecting ??= (async () => {
+      for (const backend of this.deps.backends) {
+        if (await backend.available().catch(() => false)) return backend
+      }
+      return null
+    })()
+    this.detected = await this.detecting
+    return this.detected
+  }
+
+  private backendFor(row: BotSandboxRow | null): Promise<SandboxBackend | null> {
+    const recorded = row ? this.deps.backends.find((backend) => backend.id === row.backend) : undefined
+    return recorded ? Promise.resolve(recorded) : this.backend()
+  }
+
+  /** What the bot's row and the Bots page show; never waits on a backend. */
+  view(bot: BotRow): BotSandboxView | undefined {
+    if (!isSandboxBot(bot)) return undefined
+    const name = bot.spec.computer.environmentId
+    const row = getBotSandboxRow(name)
+    const base = {
+      ...(row ? { backend: row.backend as BotSandboxBackendId, port: row.port } : {}),
+      ...(row?.environmentId ? { environmentId: row.environmentId } : {}),
+    }
+    if (this.starting.has(name)) return { state: 'starting', ...base }
+    const error = this.errors.get(name)
+    if (error) return { state: this.detected === null ? 'backend-missing' : 'error', ...base, error }
+    if (this.detected === null) return { state: 'backend-missing', ...base }
+    if (this.running.has(name)) {
+      return { state: 'running', ...base, ...(row?.guiPort && bot.spec.computer.gui ? { guiUrl: `http://127.0.0.1:${row.guiPort}/vnc.html?autoconnect=1&resize=scale` } : {}) }
+    }
+    return { state: 'stopped', ...base }
+  }
+
+  /** The node environment the bot's sessions run in, starting and pairing the sandbox as needed. */
+  ensureRunning(bot: BotRow): Promise<{ environmentId: string; connectionId: string }> {
+    if (!isSandboxBot(bot)) return Promise.reject(failed(`${bot.name} does not run in a sandbox.`))
+    const name = bot.spec.computer.environmentId
+    const inFlight = this.starting.get(name)
+    if (inFlight) return inFlight
+    const started = this.start(bot).then(
+      (node) => {
+        this.errors.delete(name)
+        this.running.add(name)
+        return node
+      },
+      (err: unknown) => {
+        this.errors.set(name, err instanceof Error ? err.message : String(err))
+        throw err
+      },
+    ).finally(() => {
+      this.starting.delete(name)
+      this.deps.onChanged(bot.id)
+    })
+    this.starting.set(name, started)
+    this.errors.delete(name)
+    this.deps.onChanged(bot.id)
+    return started
+  }
+
+  private async start(bot: Sandboxed): Promise<{ environmentId: string; connectionId: string }> {
+    const { environmentId: name, gui } = bot.spec.computer
+    if (!bot.homePath) throw failed(`${bot.name} has no home folder.`)
+    let row = getBotSandboxRow(name)
+    const backend = await this.backendFor(row)
+    if (!backend) throw failed(BACKEND_MISSING_MESSAGE)
+    const state = row ? await backend.state(name) : 'missing'
+    if (state === 'missing') {
+      // A sandbox removed outside SuperOne is made again, on fresh ports.
+      row = insertBotSandboxRow({ name, botId: bot.id, backend: backend.id, port: await this.deps.freePort(), guiPort: gui ? await this.deps.freePort() : null })
+      await backend.create(await this.launch(bot, backend, row))
+    } else if (state === 'stopped') {
+      await backend.start(name)
+    }
+    const baseUrl = `http://127.0.0.1:${row!.port}`
+    const health = await this.waitForHealth(baseUrl)
+    const paired = await pairNodeAt(await this.deps.host(), {
+      baseUrl,
+      label: `${bot.name} (sandbox)`,
+      mintToken: async () => {
+        const out = await backend.exec(name, ['superone', 'pair-create'])
+        const line = out.split('\n').map((item) => item.trim()).find((item) => item.startsWith('{'))
+        const token = line ? (JSON.parse(line) as { pairingToken?: string }).pairingToken : undefined
+        if (!token) throw new Error('The sandbox did not return a pairing token.')
+        return token
+      },
+    })
+    setBotSandboxNode(name, { environmentId: health.environmentId!, connectionId: paired.connectionId })
+    this.byConnection.set(paired.connectionId, name)
+    touchBotSandbox(name, new Date(this.now()).toISOString())
+    return { environmentId: health.environmentId!, connectionId: paired.connectionId }
+  }
+
+  private async launch(bot: Sandboxed, backend: SandboxBackend, row: BotSandboxRow): Promise<SandboxLaunch> {
+    const version = this.deps.cliVersion()
+    const baseTag = sandboxImageTag(version, false)
+    if (!(await backend.imageExists(baseTag))) await backend.buildImage(baseTag, sandboxDockerfile(version))
+    let image = baseTag
+    if (bot.spec.computer.gui) {
+      image = sandboxImageTag(version, true)
+      if (!(await backend.imageExists(image))) await backend.buildImage(image, sandboxGuiDockerfile(baseTag))
+    }
+    const bots = join(SANDBOX_HOME, '.superone', 'bots')
+    const user = this.deps.user?.() ?? null
+    return {
+      name: row.name,
+      image,
+      port: row.port,
+      ...(row.guiPort ? { guiPort: row.guiPort } : {}),
+      // The node's `~/.superone/bots/<botId>` is the bot's home on this machine (see nodeBotHomePath).
+      mounts: [
+        { host: bot.homePath!, container: `${bots}/${bot.id}` },
+        { host: botSharedDir(this.deps.superoneHome()), container: `${bots}/shared`, readOnly: true },
+      ],
+      nodeArgs: ['--label', `${bot.name} (sandbox)`],
+      ...(user ? { user } : {}),
+    }
+  }
+
+  private async waitForHealth(baseUrl: string): Promise<NodeHealth> {
+    const deadline = this.now() + (this.deps.healthTimeoutMs ?? HEALTH_TIMEOUT_MS)
+    const sleep = this.deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)))
+    let last: NodeHealth = { ok: false, error: 'not started' }
+    for (;;) {
+      last = await this.deps.probe(baseUrl)
+      if (last.ok && last.environmentId) return last
+      if (this.now() >= deadline) throw failed(`The sandbox's node did not answer at ${baseUrl} (${last.error ?? 'no answer'}).`)
+      await sleep(HEALTH_POLL_MS)
+    }
+  }
+
+  async stop(bot: BotRow): Promise<void> {
+    if (!isSandboxBot(bot)) return
+    const name = bot.spec.computer.environmentId
+    await this.starting.get(name)?.catch(() => {})
+    const row = getBotSandboxRow(name)
+    const backend = await this.backendFor(row)
+    if (row && backend && (await backend.state(name)) === 'running') await backend.stop(name)
+    this.running.delete(name)
+    this.errors.delete(name)
+    this.deps.onChanged(bot.id)
+  }
+
+  /** A deleted bot: its sandbox and the pairing with its node go too; its home was this machine's all along. */
+  async remove(bot: BotRow): Promise<void> {
+    if (!isSandboxBot(bot)) return
+    const name = bot.spec.computer.environmentId
+    await this.starting.get(name)?.catch(() => {})
+    const row = getBotSandboxRow(name)
+    const backend = await this.backendFor(row)
+    if (row && backend) await backend.remove(name)
+    if (row?.connectionId) {
+      (await this.deps.host()).forget(row.connectionId)
+      this.byConnection.delete(row.connectionId)
+    }
+    deleteBotSandboxRow(name)
+    this.running.delete(name)
+    this.errors.delete(name)
+  }
+
+  /**
+   * Something was seen from the node with this connection id. Called for
+   * every streamed event, so it only looks at running sandboxes and writes at
+   * most once a minute per sandbox.
+   */
+  touch(connectionId: string | undefined): void {
+    if (!connectionId || !this.running.size) return
+    const name = this.byConnection.get(connectionId)
+    if (!name || !this.running.has(name)) return
+    const now = this.now()
+    if (now - (this.touchedAt.get(name) ?? 0) < TOUCH_WRITE_MS) return
+    this.touchedAt.set(name, now)
+    touchBotSandbox(name, new Date(now).toISOString())
+  }
+
+  /** Stop the sandboxes nothing was seen from for the idle period. */
+  async sweepIdle(): Promise<string[]> {
+    const backend = await this.backend()
+    const stopped: string[] = []
+    for (const row of listBotSandboxRows()) {
+      if (!this.running.has(row.name) || this.starting.has(row.name)) continue
+      if (this.now() - Date.parse(row.lastUsedAt) < (this.deps.idleMs ?? SANDBOX_IDLE_MS)) continue
+      const own = this.deps.backends.find((item) => item.id === row.backend) ?? backend
+      try {
+        if (own && (await own.state(row.name)) === 'running') await own.stop(row.name)
+        this.running.delete(row.name)
+        stopped.push(row.name)
+        this.deps.onChanged(row.botId)
+      } catch (err) {
+        this.errors.set(row.name, err instanceof Error ? err.message : String(err))
+      }
+    }
+    return stopped
+  }
+
+  /** Learn which sandboxes already run (after a restart), then sweep every few minutes. */
+  async startIdleTimer(): Promise<void> {
+    if (this.timer) return
+    const backend = await this.backend()
+    for (const row of listBotSandboxRows()) {
+      const own = this.deps.backends.find((item) => item.id === row.backend) ?? backend
+      if (own && (await own.state(row.name).catch(() => 'missing')) === 'running') this.running.add(row.name)
+      if (row.connectionId) this.byConnection.set(row.connectionId, row.name)
+    }
+    // Rows were drawn before the backend was known; "backend missing" and "running" show now.
+    this.deps.onChanged()
+    this.timer = setInterval(() => { void this.sweepIdle() }, SWEEP_MS)
+    this.timer.unref?.()
+  }
+
+  dispose(): void {
+    if (this.timer) clearInterval(this.timer)
+    this.timer = null
+  }
+}
+
+/** A free port on this machine's loopback for a sandbox to publish on. */
+export function freeLoopbackPort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const server = createServer()
+    server.unref()
+    server.once('error', reject)
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address()
+      server.close(() => (address && typeof address === 'object' ? resolve(address.port) : reject(new Error('no port'))))
+    })
+  })
+}
+
+/** The production manager: real backends, health and ports. */
+export function createSandboxManager(deps: Pick<SandboxManagerDeps, 'superoneHome' | 'cliVersion' | 'host' | 'onChanged'>): SandboxManager {
+  return new SandboxManager({
+    ...deps,
+    backends: defaultSandboxBackends(spawnProcess),
+    probe: (baseUrl) => probeNodeHealth(baseUrl),
+    freePort: freeLoopbackPort,
+    user: () => (typeof process.getuid === 'function' && typeof process.getgid === 'function' ? { uid: process.getuid(), gid: process.getgid() } : null),
+  })
+}
+
+let current: SandboxManager | null = null
+
+export function setSandboxManager(manager: SandboxManager | null): void {
+  current?.dispose()
+  current = manager
+}
+
+export function getSandboxManager(): SandboxManager | null {
+  return current
+}

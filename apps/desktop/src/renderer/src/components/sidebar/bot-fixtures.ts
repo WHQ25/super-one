@@ -29,6 +29,16 @@ export function botFixture(overrides: Partial<BotSummary> = {}): BotSummary {
   }
 }
 
+/** A bot that runs in a sandbox, in the given sandbox state. */
+export function sandboxBotFixture(sandbox: NonNullable<BotSummary['sandbox']>, gui = false): BotSummary {
+  const base = botFixture({ id: 'bot-crawler', slug: 'crawler', name: 'Crawler', avatar: { emoji: '🕷️' }, homeSessionId: undefined })
+  return {
+    ...base,
+    sandbox,
+    spec: { ...base.spec, name: 'Crawler', avatar: { emoji: '🕷️' }, computer: { kind: 'sandbox', environmentId: 'superone-bot-4f2a9c1e', ...(gui ? { gui: true } : {}) } },
+  }
+}
+
 export const MAIN_BOT_FIXTURE = botFixture({
   id: 'bot-main',
   slug: 'superbot',

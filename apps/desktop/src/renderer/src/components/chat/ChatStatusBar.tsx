@@ -4,7 +4,7 @@ import '@/lib/ui-slots'
 import { useEnvironmentServes } from '@/hooks/use-environment-serves'
 import { StatusBarMailbox } from './chat-status-bar/StatusBarMailbox'
 import { StatusBarSchedules } from './chat-status-bar/StatusBarSchedules'
-import { useEffect, useState, useCallback, useRef, useMemo } from 'react'
+import { useEffect, useState, useCallback, useRef, useMemo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Activity, ChevronDown, Square, SquareTerminal, Bot, Workflow, TriangleAlert } from 'lucide-react'
@@ -74,6 +74,35 @@ export type BackgroundActivityItem =
       toolUse: ContentBlock & { type: 'tool_use' }
       result?: ContentBlock & { type: 'tool_result' }
     }
+
+/**
+ * A Bash or Monitor row in a background panel. A remote shell row arrives with its
+ * input stripped: `toolSummary` keeps the collapsed header, and `remoteDetail`
+ * makes the row stay shut and load the command and output when opened.
+ */
+function BackgroundToolRow({ item, autoExpand, trailingAction }: {
+  item: Extract<BackgroundActivityItem, { kind: 'bash' | 'monitor' }>
+  autoExpand: boolean
+  trailingAction?: ReactNode
+}) {
+  return (
+    <ToolBlock
+      toolName={item.kind === 'bash' ? 'Bash' : 'Monitor'}
+      toolUseId={item.toolUse.toolUseId}
+      input={item.toolUse.input}
+      toolSummary={item.toolUse.toolSummary}
+      remoteDetail={item.toolUse.remoteDetail}
+      status={item.toolUse.status}
+      elapsedSeconds={item.toolUse.elapsedSeconds}
+      result={item.result?.summary}
+      isTimedOut={item.result?.isTimedOut}
+      resultOutputPath={item.result?.outputPath}
+      autoExpand={autoExpand}
+      backgroundActivity
+      trailingAction={trailingAction}
+    />
+  )
+}
 
 type TaskProgress = Record<string, {
   description: string
@@ -443,17 +472,9 @@ export function ChatStatusBar() {
                     const taskId = taskProgress[item.id]?.taskId
                     return (
                       <div key={item.id}>
-                        <ToolBlock
-                          toolName="Bash"
-                          toolUseId={item.toolUse.toolUseId}
-                          input={item.toolUse.input}
-                          status={item.toolUse.status}
-                          elapsedSeconds={item.toolUse.elapsedSeconds}
-                          result={item.result?.summary}
-                          isTimedOut={item.result?.isTimedOut}
-                          resultOutputPath={item.result?.outputPath}
+                        <BackgroundToolRow
+                          item={item}
                           autoExpand={i === 0}
-                          backgroundActivity
                           trailingAction={taskId ? renderStopButton(taskId) : undefined}
                         />
                       </div>
@@ -530,17 +551,9 @@ export function ChatStatusBar() {
                     const taskId = taskProgress[item.id]?.taskId
                     return (
                       <div key={item.id}>
-                        <ToolBlock
-                          toolName="Monitor"
-                          toolUseId={item.toolUse.toolUseId}
-                          input={item.toolUse.input}
-                          status={item.toolUse.status}
-                          elapsedSeconds={item.toolUse.elapsedSeconds}
-                          result={item.result?.summary}
-                          isTimedOut={item.result?.isTimedOut}
-                          resultOutputPath={item.result?.outputPath}
+                        <BackgroundToolRow
+                          item={item}
                           autoExpand={i === 0}
-                          backgroundActivity
                           trailingAction={taskId ? renderStopButton(taskId) : undefined}
                         />
                       </div>

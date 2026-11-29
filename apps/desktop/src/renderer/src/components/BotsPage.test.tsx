@@ -159,17 +159,28 @@ describe('BotEmptyState and BotRow', () => {
     expect(screen.getByText('bots.empty.greeting')).toBeTruthy()
   })
 
-  it('shows latest reply preview and unread badge in two-line BotRow', () => {
+  it('places unread and working badges on the avatar corners and dims preview text', () => {
     const onOpen = vi.fn()
-    render(
+    const { container } = render(
       <BotRow
-        bot={botFixture({ unread: 3, lastReplyPreview: 'Hello, I am ready to watch CI.' })}
-        isActive={false}
+        bot={botFixture({ state: 'working', unread: 3, lastReplyPreview: 'Hello, I am ready to watch CI.' })}
+        isActive
         onOpen={onOpen}
       />,
     )
-    expect(screen.getByText('CI Watcher')).toBeTruthy()
-    expect(screen.getByText('Hello, I am ready to watch CI.')).toBeTruthy()
-    expect(screen.getByText('3')).toBeTruthy()
+    const avatarSlot = container.querySelector('[data-bot-avatar-slot]')!
+    expect(avatarSlot).not.toBeNull()
+    const unread = screen.getByLabelText('bots.row.unread')
+    const working = screen.getByLabelText('bots.state.working')
+    expect(avatarSlot.contains(unread)).toBe(true)
+    expect(avatarSlot.contains(working)).toBe(true)
+    expect(unread.className).toContain('-top-1')
+    expect(unread.className).toContain('-right-1')
+    expect(working.className).toContain('-bottom-0.5')
+    expect(working.className).toContain('-right-0.5')
+
+    const preview = container.querySelector('[data-bot-preview]')!
+    expect(preview.textContent).toBe('Hello, I am ready to watch CI.')
+    expect(preview.className).not.toContain('text-sidebar-foreground')
   })
 })

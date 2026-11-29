@@ -39,21 +39,44 @@ export const BotRow = memo(function BotRow({ bot, isActive, opening = false, onO
         bot.state === 'paused' && 'opacity-60',
       )}
     >
-      {opening
-        ? (
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-sidebar-accent">
-            <Loader2 aria-label={t('common.loading')} className="size-4 animate-spin text-sidebar-foreground/70" />
+      <div className="relative shrink-0" data-bot-avatar-slot>
+        {opening
+          ? (
+            <span className="flex size-8 items-center justify-center rounded-lg bg-sidebar-accent">
+              <Loader2 aria-label={t('common.loading')} className="size-4 animate-spin text-sidebar-foreground/70" />
+            </span>
+          )
+          : <BotMascotAvatar bot={bot} size="md" state={bot.state} className="rounded-lg" />}
+        {!opening && unread && (
+          <span
+            aria-label={t('bots.row.unread', { count: bot.unread })}
+            className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold leading-none text-primary-foreground ring-2 ring-sidebar"
+          >
+            {unread}
           </span>
-        )
-        : <BotMascotAvatar bot={bot} size="md" state={bot.state} className="rounded-lg" />}
+        )}
+        {!opening && bot.state === 'working' && (
+          <span
+            aria-label={t('bots.state.working')}
+            className="absolute -right-0.5 -bottom-0.5 flex size-3.5 items-center justify-center rounded-full bg-sidebar ring-1 ring-sidebar-border/80"
+          >
+            <Loader2 className="size-2.5 animate-spin text-sidebar-foreground/85" />
+          </span>
+        )}
+        {!opening && bot.sandbox?.state === 'starting' && bot.state !== 'working' && (
+          <span
+            aria-label={t('bots.row.sandboxStarting')}
+            className="absolute -right-0.5 -bottom-0.5 flex size-3.5 items-center justify-center rounded-full bg-sidebar ring-1 ring-sidebar-border/80"
+          >
+            <Loader2 className="size-2.5 animate-spin text-sidebar-foreground/75" />
+          </span>
+        )}
+      </div>
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-1.5">
           <span className={cn('min-w-0 flex-1 truncate text-sm leading-tight', unread ? 'font-semibold' : 'font-medium')}>
             {bot.name}
           </span>
-          {bot.state === 'working' && (
-            <Loader2 aria-label={t('bots.state.working')} className="size-3 shrink-0 animate-spin text-sidebar-foreground/60" />
-          )}
           {bot.state === 'waiting' && (
             <span className="shrink-0 truncate rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300">
               {t('bots.state.waiting')}
@@ -62,24 +85,19 @@ export const BotRow = memo(function BotRow({ bot, isActive, opening = false, onO
           {bot.state === 'paused' && (
             <Pause aria-label={t('bots.state.paused')} className="size-3 shrink-0 text-sidebar-foreground/50" />
           )}
-          {bot.sandbox?.state === 'starting' && bot.state !== 'working' && (
-            <Loader2 aria-label={t('bots.row.sandboxStarting')} className="size-3 shrink-0 animate-spin text-sidebar-foreground/60" />
-          )}
           {(bot.sandbox?.state === 'error' || bot.sandbox?.state === 'backend-missing') && (
             <TriangleAlert aria-label={t('bots.row.sandboxProblem')} className="size-3 shrink-0 text-amber-600 dark:text-amber-400">
               <title>{bot.sandbox.error ?? t('bots.row.sandboxProblem')}</title>
             </TriangleAlert>
           )}
-          {unread && (
-            <span
-              aria-label={t('bots.row.unread', { count: bot.unread })}
-              className="min-w-4 shrink-0 rounded-full bg-primary px-1.5 py-px text-center text-[10px] font-semibold leading-4 text-primary-foreground"
-            >
-              {unread}
-            </span>
-          )}
         </div>
-        <p className="mt-0.5 truncate text-xs leading-tight text-sidebar-foreground/60" data-bot-preview>
+        <p
+          className={cn(
+            'mt-0.5 truncate text-xs leading-tight',
+            isActive ? 'text-sidebar-accent-foreground/60' : 'text-sidebar-foreground/50',
+          )}
+          data-bot-preview
+        >
           {subtitle || '\u00A0'}
         </p>
       </div>

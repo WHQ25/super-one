@@ -237,6 +237,47 @@ export function BotDmMessageRow({
     })
   }
 
+  const stickerReactions = (
+    <AnimatePresence initial={false}>
+      {reactions.length > 0 && (
+        <div
+          data-bot-reactions=""
+          className="pointer-events-auto absolute -top-2.5 -right-2.5 z-10 flex items-center gap-0.5"
+        >
+          <AnimatePresence initial={false}>
+            {reactions.map((reaction) => (
+              <motion.button
+                key={reaction.emoji}
+                type="button"
+                initial={{ scale: 0.3, opacity: 0, rotate: -12 }}
+                animate={{ scale: 1, opacity: 1, rotate: 0 }}
+                exit={{ scale: 0.3, opacity: 0, rotate: 12 }}
+                transition={{ type: 'spring', stiffness: 520, damping: 22 }}
+                whileHover={{ scale: 1.15 }}
+                whileTap={{ scale: 0.9 }}
+                onClick={() => handleToggleReaction(reaction.emoji)}
+                className="inline-flex h-6 min-w-6 cursor-pointer items-center justify-center rounded-full border-2 border-white bg-popover px-1.5 text-xs leading-none shadow-md transition-colors hover:bg-muted dark:border-white/90"
+              >
+                <span>{reaction.emoji}</span>
+              </motion.button>
+            ))}
+          </AnimatePresence>
+        </div>
+      )}
+    </AnimatePresence>
+  )
+
+  const renderedBlocks = textBlocks.flatMap((text, blockIndex) => {
+    const resolved = projectPath ? resolveMarkdownFileLinks(text, projectPath) : text
+    const segments = splitMarkdownProseSegments(resolved)
+    return segments.map((segment, segIndex) => ({
+      key: `${blockIndex}-${segIndex}`,
+      segment,
+      isLast: blockIndex === textBlocks.length - 1 && segIndex === segments.length - 1,
+    }))
+  })
+  const firstProseIndex = renderedBlocks.findIndex((item) => item.segment.kind === 'prose')
+
   return (
     <div
       className={cn(
@@ -249,7 +290,8 @@ export function BotDmMessageRow({
       {selectionCheckbox}
       <div className="min-w-0 flex-1">
         <BotChatMessageBubble bot={bot} state={isStreaming ? 'working' : 'idle'} hideAvatar>
-        <div className="space-y-2 [&>*:first-child]:mt-0 [&_.prose>*:first-child]:mt-0">
+        <div className="relative space-y-2 [&>*:first-child]:mt-0 [&_.prose>*:first-child]:mt-0">
+          {firstProseIndex === -1 && stickerReactions}
           {toolBlocks.map((block, index) => {
             const id = block.toolUseId ?? `tool-${index}`
             const result = block.toolUseId ? grouped?.toolResultMap.get(block.toolUseId) : undefined
@@ -275,50 +317,30 @@ export function BotDmMessageRow({
               />
             )
           })}
-          {textBlocks.map((text, blockIndex) => {
-            const resolved = projectPath ? resolveMarkdownFileLinks(text, projectPath) : text
-            const segments = splitMarkdownProseSegments(resolved)
-            return segments.map((segment, segIndex) => {
-              const isLast = blockIndex === textBlocks.length - 1 && segIndex === segments.length - 1
-              const markdown = (
-                <CopyableMarkdown
-                  projectPath={projectPath ?? undefined}
-                  text={segment.text}
-                  isStreaming={isStreaming && isLast}
-                  components={fileLinkComponents}
-                />
+          {renderedBlocks.map(({ key, segment, isLast }, index) => {
+            const markdown = (
+              <CopyableMarkdown
+                projectPath={projectPath ?? undefined}
+                text={segment.text}
+                isStreaming={isStreaming && isLast}
+                components={fileLinkComponents}
+              />
+            )
+            if (segment.kind !== 'prose') {
+              return <div key={key} data-bot-standalone-block="" className="min-w-0 max-w-full">{markdown}</div>
+            }
+            if (index === firstProseIndex) {
+              return (
+                <div key={key} className="relative w-fit max-w-[85%]">
+                  <BotChatBotBubble className="max-w-full">{markdown}</BotChatBotBubble>
+                  {stickerReactions}
+                </div>
               )
-              return segment.kind === 'prose'
-                ? <BotChatBotBubble key={`${blockIndex}-${segIndex}`}>{markdown}</BotChatBotBubble>
-                : <div key={`${blockIndex}-${segIndex}`} data-bot-standalone-block="" className="min-w-0 max-w-full">{markdown}</div>
-            })
+            }
+            return <BotChatBotBubble key={key}>{markdown}</BotChatBotBubble>
           })}
           {generatedMedia.length > 0 && <GeneratedMediaGalleryBlock items={generatedMedia} />}
           {agentError && <MessageErrorBadge info={agentError} onCopy={tryCopy} />}
-          <AnimatePresence initial={false}>
-            {reactions.length > 0 && (
-              <div data-bot-reactions="" className="relative z-10 -mt-1.5 ml-2 flex flex-wrap items-center gap-1">
-                <AnimatePresence initial={false}>
-                  {reactions.map((reaction) => (
-                    <motion.button
-                      key={reaction.emoji}
-                      type="button"
-                      initial={{ scale: 0.3, opacity: 0 }}
-                      animate={{ scale: 1, opacity: 1 }}
-                      exit={{ scale: 0.3, opacity: 0 }}
-                      transition={{ type: 'spring', stiffness: 520, damping: 24 }}
-                      whileHover={{ scale: 1.12 }}
-                      whileTap={{ scale: 0.92 }}
-                      onClick={() => handleToggleReaction(reaction.emoji)}
-                      className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-full border border-primary/30 bg-background/95 px-2 text-xs leading-none shadow-sm transition-colors hover:bg-primary/15"
-                    >
-                      <span>{reaction.emoji}</span>
-                    </motion.button>
-                  ))}
-                </AnimatePresence>
-              </div>
-            )}
-          </AnimatePresence>
           {!isStreaming && !selectionMode && (
             <div
               data-bot-message-actions=""

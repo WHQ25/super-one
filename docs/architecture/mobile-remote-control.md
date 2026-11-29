@@ -166,7 +166,11 @@ The first authoritative window includes the current interactions, queue and
 restore facts. A returning reader with the same projection of the voice
 timeline and off-screen MCP App sources can reuse those arrays within the
 same session and host epoch. Interaction and control state are refreshed on
-each open. Older hosts use the existing descriptor and bounded
+each open. A returning desktop also names the heavy top-level `state` keys it
+holds by digest (`haveState`: task progress and harness facts often outweigh
+the visible rows); the host leaves out the ones that match and lists them in
+`reusedState`, and a host that predates the field sends the whole state.
+Older hosts use the existing descriptor and bounded
 `session.load` fallback with the newest eight projected messages.
 
 The phone explicitly acquires control, then subscribes to the session topic

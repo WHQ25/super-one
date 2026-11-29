@@ -53,6 +53,8 @@ export interface TranscriptWindowRequest {
   includeState?: boolean
   /** Digest of voice history and App contexts retained for this reader. */
   haveRestore?: string
+  /** Digest per top-level `state` key this reader retains from its last read of the session. */
+  haveState?: Record<string, string>
   /** Include the desktop chat header at the same cursor as its transcript. */
   includeSessionRow?: boolean
   /**
@@ -135,6 +137,8 @@ export interface TranscriptWindowResult {
   historyNavigation?: boolean
   /** Omitted auxiliary arrays match the exact haveRestore offered by this read. */
   reusedRestore?: string
+  /** `state` keys left out because the reader's `haveState` digest matched; the reader keeps its copy. */
+  reusedState?: string[]
   state?: Record<string, unknown>
   restore?: SessionRestoreFacts
   cursor: SessionLoadCursor

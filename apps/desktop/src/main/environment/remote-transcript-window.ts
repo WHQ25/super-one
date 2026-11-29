@@ -1,4 +1,4 @@
-import { holdRestoreData, restoreHeldData, type HeldRestoreData } from '@superone/shared/transcript-window/restore-data'
+import { heldStateDigests, holdRestoreData, restoreHeldData, restoreHeldState, type HeldRestoreData } from '@superone/shared/transcript-window/restore-data'
 import type { AgentEvent } from '@superone/shared/agent-types'
 import type { SessionLoadResult } from '@superone/shared/environment'
 import {
@@ -61,6 +61,8 @@ export interface DesktopWindowOpen {
 }
 
 const auxiliaryByWindow = new WeakMap<TranscriptWindowSync, HeldRestoreData>()
+/** The state of each held window's last tail read, so the next one names what it still holds. */
+const stateByWindow = new WeakMap<TranscriptWindowSync, Record<string, unknown>>()
 
 type WindowCall = (request: TranscriptWindowRequest & { holder: string }) => Promise<TranscriptWindowResult>
 
@@ -68,7 +70,8 @@ type WindowCall = (request: TranscriptWindowRequest & { holder: string }) => Pro
  * Read one remote session's window and fold it into the window main already
  * holds. A tail read keeps pages loaded earlier. Bodies the held window
  * already has are requested by coverage (`have`); a host that lost them is
- * read once more without that claim.
+ * read once more without that claim. A tail read also names the state it
+ * holds (`haveState`), so an unchanged session sends neither again.
  */
 export async function loadRemoteTranscriptWindow(
   call: WindowCall,
@@ -77,6 +80,8 @@ export async function loadRemoteTranscriptWindow(
 ): Promise<{ snapshot: SessionLoadResult; held: TranscriptWindowSync }> {
   const placement = input.direction === 'before' ? 'older' : input.direction === 'after' ? 'newer' : 'replace'
   const auxiliary = !input.anchor && held ? auxiliaryByWindow.get(held) : undefined
+  const heldState = !input.anchor && held ? stateByWindow.get(held) : undefined
+  const haveState = heldStateDigests(heldState)
   const budget = desktopWindowBudget(input)
   const request = (have: boolean): TranscriptWindowRequest & { holder: string } => ({
     sessionId: input.sessionId,
@@ -84,6 +89,7 @@ export async function loadRemoteTranscriptWindow(
     budget,
     includeState: !input.anchor,
     ...(auxiliary ? { haveRestore: auxiliary.revision } : {}),
+    ...(haveState ? { haveState } : {}),
     ...(!input.anchor ? { includeSessionRow: true } : {}),
     folds: true,
     ...(input.anchor ? { anchor: input.anchor, direction: input.direction } : {}),
@@ -100,10 +106,14 @@ export async function loadRemoteTranscriptWindow(
   const sync = held ?? new TranscriptWindowSync(applied.state)
   if (held) sync.replace(applied.state)
   if (!input.anchor) {
+    // State first: the restore data's digest covers `realtimeSegments`, which a state claim may have kept.
+    result = restoreHeldState(result, heldState)
     const next = result.reusedRestore ? auxiliary : holdRestoreData(result)
     result = restoreHeldData(result, auxiliary)
     if (next) auxiliaryByWindow.set(sync, next)
     else auxiliaryByWindow.delete(sync)
+    if (result.state) stateByWindow.set(sync, result.state)
+    else stateByWindow.delete(sync)
   }
   return {
     held: sync,

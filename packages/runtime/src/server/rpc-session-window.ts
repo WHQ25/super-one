@@ -1,4 +1,4 @@
-import { omitHeldRestoreData } from '@superone/shared/transcript-window/restore-data'
+import { omitHeldRestoreData, omitHeldState } from '@superone/shared/transcript-window/restore-data'
 import { OPERATION_SCOPES } from '@superone/shared/environment'
 import {
   DESKTOP_WINDOW_HOLDER_PREFIX,
@@ -40,7 +40,7 @@ export async function handleSessionTranscriptWindow(payload: unknown, ctx: RpcCo
   if ('error' in parsed) return parsed
   const { anchor, direction, viewport, budget, have, holder, folds } = parsed
   const includeState = parsed.includeState ?? !anchor
-  const request = { anchor, direction, have, folds, haveRestore: typeof p.haveRestore === 'string' ? p.haveRestore : undefined, includeSessionRow: p.includeSessionRow === true && includeState }
+  const request = { anchor, direction, have, folds, haveRestore: typeof p.haveRestore === 'string' ? p.haveRestore : undefined, haveState: p.haveState as TranscriptWindowRequest['haveState'], includeSessionRow: p.includeSessionRow === true && includeState }
   const limits = windowBudget({ budget, viewport })
   try {
     if (sessions.readTranscriptWindow) {
@@ -67,7 +67,7 @@ function windowResult(
   ctx: RpcContext,
   sessionId: string,
   holder: string,
-  request: Pick<TranscriptWindowRequest, 'anchor' | 'direction' | 'have' | 'folds' | 'includeSessionRow' | 'haveRestore'>,
+  request: Pick<TranscriptWindowRequest, 'anchor' | 'direction' | 'have' | 'folds' | 'includeSessionRow' | 'haveRestore' | 'haveState'>,
   budget: TranscriptWindowBudget,
   view: TranscriptWindowView,
   includeState: boolean,
@@ -109,7 +109,8 @@ function windowResult(
     ...(includeState && historyNavigation !== undefined ? { historyNavigation } : {}),
     ...(shaped.summarized || desktopWindow ? { summarized: true as const } : {}),
   }
-  return { result: omitHeldRestoreData(result, request.haveRestore) }
+  // The restore data goes first: it owns `realtimeSegments`, which the state claims then skip.
+  return { result: omitHeldState(omitHeldRestoreData(result, request.haveRestore), request.haveState) }
 }
 
 /** Only the metadata the desktop uses to adopt a remote row. */

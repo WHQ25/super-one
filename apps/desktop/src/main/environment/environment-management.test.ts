@@ -73,8 +73,7 @@ afterEach(async () => {
   // Connect fires project.list and does not wait for it. This file shares one
   // node, so the call can land after the sending test returns and be counted
   // by the next test's spy. Finish that socket turn before the next test.
-  await new Promise((resolve) => setImmediate(resolve))
-  await new Promise((resolve) => setImmediate(resolve))
+  await new Promise((resolve) => setTimeout(resolve, 25))
 })
 
 afterAll(async () => {

@@ -69,7 +69,7 @@ describe('app-settings-service', () => {
     analyticsEnabled: true,
     notifications: {
       enabled: true,
-      kinds: { permission: true, question: true, plan: true, confirm: true, completed: true, stalled: true },
+      kinds: { permission: true, question: true, plan: true, confirm: true, agent: true, completed: true, stalled: true },
     },
     powerMode: 'system',
     experimentalAgentsEnabled: false,

@@ -194,7 +194,7 @@ export function BotConfirmPrompt({
               <Definition spec={subject.spec} widenings={widenings} soul={subject.soul} />
               {editor && draft && (
                 <div className="rounded-md border border-border/50 p-1.5">
-                  <p className="mb-1 px-0.5 text-[11px] text-muted-foreground">{t(`${P}.runtime`)}</p>
+                  <p className="mb-1 px-0.5 text-2xs text-muted-foreground">{t(`${P}.runtime`)}</p>
                   <LaunchRuntimeEditor
                     harnessId={subject.spec.runtime.harnessId}
                     acpAgentId={subject.spec.runtime.acpAgentId}

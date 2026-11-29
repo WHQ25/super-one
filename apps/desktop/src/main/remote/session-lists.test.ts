@@ -21,18 +21,18 @@ const projectList = () => readRemoteSessionList({ kind: 'page', projectPath: '/r
 beforeEach(() => {
   db = new Database(':memory:')
   db.exec(`
-    CREATE TABLE projects (id TEXT PRIMARY KEY, path TEXT, name TEXT);
+    CREATE TABLE projects (id TEXT PRIMARY KEY, path TEXT, name TEXT, owner_bot_id TEXT);
     CREATE TABLE sessions (
       id TEXT PRIMARY KEY, project_id TEXT, title TEXT, created_at TEXT,
       last_user_message_at TEXT, is_worktree INTEGER, is_pinned INTEGER,
       is_hidden INTEGER, is_settled INTEGER, git_branch TEXT, worktree_path TEXT, is_automation INTEGER,
       automation_id TEXT, provider_session_id TEXT, provider_id TEXT, provider TEXT,
       acp_agent_id TEXT, selected_model TEXT, tags_json TEXT, remote_controller_json TEXT,
-      seen_completed_message_id TEXT
+      seen_completed_message_id TEXT, bot_id TEXT, bot_role TEXT, bot_unread INTEGER NOT NULL DEFAULT 0
     );
     CREATE TABLE session_collaboration_grants (child_session_id TEXT, parent_session_id TEXT, kind TEXT, config_json TEXT);
     CREATE TABLE chat_messages (session_id TEXT);
-    INSERT INTO projects VALUES ('project', '/repo', 'repo');
+    INSERT INTO projects (id, path, name) VALUES ('project', '/repo', 'repo');
     INSERT INTO sessions (id, project_id, title, created_at, is_pinned, provider_id)
       VALUES ('one', 'project', 'Review changes', '2026-09-14', 1, 'codex-base'),
              ('two', 'project', 'Other session', '2026-09-13', 0, 'claude-base');

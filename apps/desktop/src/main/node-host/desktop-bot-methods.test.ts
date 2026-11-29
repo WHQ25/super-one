@@ -8,7 +8,7 @@ describe('bots over node RPC', () => {
   const service = {
     isEnabled: () => true,
     list: () => [{ id: 'b1', name: 'CI', avatar: { emoji: '🛠️' }, isMain: false, state: 'idle', unread: 2 }],
-    ensureHomeThread: (botId: string) => ({ botId, sessionId: 'home-1', projectPath: '/bots/b1' }),
+    openHome: async (botId: string) => ({ botId, sessionId: 'home-1', projectPath: '/bots/b1' }),
   } as unknown as BotService
 
   it('lists bots and opens a Home Thread for a phone with the right scopes', async () => {

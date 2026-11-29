@@ -75,13 +75,21 @@ export const ChatComposerShell = memo(function ChatComposerShell({
   const isBotDm = isBotDmSession(activeBot, displayedSessionId, scope)
   const selectionScope = useBotSelectionStore((s) => s.activeScopeId)
   const selectedIds = useBotSelectionStore((s) => s.selectedIds)
+  const singleForward = useBotSelectionStore((s) => s.singleForward)
   const clearSelection = useBotSelectionStore((s) => s.clearSelection)
+  const closeSingleForward = useBotSelectionStore((s) => s.closeSingleForward)
   const [forwardOpen, setForwardOpen] = useState(false)
   const isBotSelectionActive = isBotDm && Boolean(displayedSessionId) && selectionScope === displayedSessionId
+  const isSingleForwardOpen = isBotDm && Boolean(displayedSessionId) && singleForward?.scopeId === displayedSessionId
   const forwardableMessages = useMemo<ForwardableMessage[]>(() => {
-    if (!forwardOpen || !isBotSelectionActive) return []
+    const activeIds = isSingleForwardOpen && singleForward
+      ? [singleForward.messageId]
+      : forwardOpen && isBotSelectionActive
+        ? selectedIds
+        : null
+    if (!activeIds?.length) return []
     const view = getActiveSessionView(scope)
-    const selectedSet = new Set(selectedIds)
+    const selectedSet = new Set(activeIds)
     const result: ForwardableMessage[] = []
     for (const msg of view.messages) {
       if (!selectedSet.has(msg.id)) continue
@@ -99,7 +107,7 @@ export const ChatComposerShell = memo(function ChatComposerShell({
       })
     }
     return result
-  }, [forwardOpen, isBotSelectionActive, scope, selectedIds, activeBot?.name, t])
+  }, [forwardOpen, isBotSelectionActive, isSingleForwardOpen, singleForward, scope, selectedIds, activeBot?.name, t])
 
   const provider = resolveProvider({ sessionProvider, preferredProvider })
   const catalogId = catalogIdForSessionProvider(provider, acpAgentId)
@@ -258,6 +266,14 @@ export const ChatComposerShell = memo(function ChatComposerShell({
       {showTodoPopup && <TodoPopup />}
       <ChatInput autoFocusOnMount={autoFocusOnMount} onMounted={onMounted} />
       {statusBar}
+      {isSingleForwardOpen && (
+        <BotForwardDialog
+          open
+          messages={forwardableMessages}
+          onOpenChange={(open) => { if (!open) closeSingleForward() }}
+          onForwarded={closeSingleForward}
+        />
+      )}
     </>
   )
 })

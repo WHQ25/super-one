@@ -318,8 +318,9 @@ describe('BotChatTranscript & BotDmMessageRow helpers', () => {
     expect(stickerTexts.join(' ')).toContain('🚀')
   })
 
-  it('enters multi-select mode from Select button with message pre-selected', () => {
+  it('enters multi-select mode with circular check and supports single-message forward', () => {
     useBotSelectionStore.getState().clearSelection()
+    useBotSelectionStore.getState().closeSingleForward()
     const bot = botFixture({ id: 'b1', name: 'SuperBot', isMain: true })
     const message: ChatMessage = {
       id: 'a-select',
@@ -333,9 +334,14 @@ describe('BotChatTranscript & BotDmMessageRow helpers', () => {
       <BotDmMessageRow bot={bot} message={message} sessionId="s-sel" isStreaming={false} />,
     )
 
+    fireEvent.click(getByRole('button', { name: 'Forward' }))
+    expect(useBotSelectionStore.getState().singleForward).toEqual({ scopeId: 's-sel', messageId: 'a-select' })
+    useBotSelectionStore.getState().closeSingleForward()
+
     fireEvent.click(getByRole('button', { name: 'Select' }))
     const checkbox = container.querySelector('[data-bot-select-checkbox]')
     expect(checkbox).not.toBeNull()
+    expect(checkbox?.className).toContain('rounded-full')
     expect(checkbox?.getAttribute('aria-pressed')).toBe('true')
     useBotSelectionStore.getState().clearSelection()
   })

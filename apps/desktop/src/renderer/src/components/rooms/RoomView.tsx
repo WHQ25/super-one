@@ -46,18 +46,28 @@ export function RoomView({ roomId, api = window.app.bots, bots: providedBots, on
   const selectionScope = `room:${roomId}`
   const activeScopeId = useBotSelectionStore((s) => s.activeScopeId)
   const selectedIds = useBotSelectionStore((s) => s.selectedIds)
+  const singleForward = useBotSelectionStore((s) => s.singleForward)
   const startSelection = useBotSelectionStore((s) => s.startSelection)
   const toggleSelection = useBotSelectionStore((s) => s.toggleSelection)
   const clearSelection = useBotSelectionStore((s) => s.clearSelection)
+  const openSingleForward = useBotSelectionStore((s) => s.openSingleForward)
+  const closeSingleForward = useBotSelectionStore((s) => s.closeSingleForward)
   const selectionMode = activeScopeId === selectionScope
+  const isSingleForwardOpen = singleForward?.scopeId === selectionScope
   const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds])
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const endRef = useRef<HTMLDivElement>(null)
   const members = useMemo(() => summary?.members ?? [], [summary])
   const forwardableMessages = useMemo<ForwardableMessage[]>(() => {
-    if (!forwardOpen || !selectionMode || !messages) return []
+    if (!messages) return []
+    const activeIds = isSingleForwardOpen && singleForward
+      ? new Set([singleForward.messageId])
+      : forwardOpen && selectionMode
+        ? selectedSet
+        : null
+    if (!activeIds) return []
     return messages
-      .filter((message) => selectedSet.has(message.id))
+      .filter((message) => activeIds.has(message.id))
       .map((message) => {
         const sender = message.sender
         const senderName =
@@ -71,7 +81,7 @@ export function RoomView({ roomId, api = window.app.bots, bots: providedBots, on
           createdAt: message.createdAt,
         }
       })
-  }, [forwardOpen, selectionMode, messages, selectedSet, members, t])
+  }, [forwardOpen, selectionMode, isSingleForwardOpen, singleForward, messages, selectedSet, members, t])
 
   useEffect(() => {
     endRef.current?.scrollIntoView?.({ block: 'end' })
@@ -177,6 +187,7 @@ export function RoomView({ roomId, api = window.app.bots, bots: providedBots, on
                 selectedIds={selectedSet}
                 onToggleSelect={(id) => toggleSelection(selectionScope, id)}
                 onStartSelect={(id) => startSelection(selectionScope, id)}
+                onSingleForward={(id) => openSingleForward(selectionScope, id)}
               />
             )}
           <div ref={endRef} />
@@ -228,12 +239,20 @@ export function RoomView({ roomId, api = window.app.bots, bots: providedBots, on
         )}
       </div>
       <BotForwardDialog
-        open={forwardOpen}
+        open={forwardOpen || isSingleForwardOpen}
         messages={forwardableMessages}
         api={api}
         bots={bots}
-        onOpenChange={setForwardOpen}
-        onForwarded={clearSelection}
+        onOpenChange={(open) => {
+          if (!open) {
+            setForwardOpen(false)
+            closeSingleForward()
+          }
+        }}
+        onForwarded={() => {
+          clearSelection()
+          closeSingleForward()
+        }}
       />
       <RoomEditorDialog
         draft={editingRoom}

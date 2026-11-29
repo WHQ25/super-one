@@ -7,7 +7,8 @@
 
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Check, ListChecks } from 'lucide-react'
+import { AnimatePresence, motion } from 'motion/react'
+import { Check, Forward, ListChecks } from 'lucide-react'
 import type { RoomMember, RoomMessage } from '@superone/shared/bot-rooms'
 import { cn } from '@superone/ui/lib/utils'
 import { BotChatMessageBubble, BotChatUserBubble, BotWorkingStatusBubble } from './BotChatTranscript'
@@ -33,6 +34,7 @@ export interface RoomLogPresenterProps {
   selectedIds?: ReadonlySet<string>
   onToggleSelect?: (messageId: string) => void
   onStartSelect?: (messageId: string) => void
+  onSingleForward?: (messageId: string) => void
 }
 
 export function RoomLogPresenter({
@@ -46,6 +48,7 @@ export function RoomLogPresenter({
   selectedIds,
   onToggleSelect,
   onStartSelect,
+  onSingleForward,
 }: RoomLogPresenterProps) {
   const { t } = useTranslation()
   const memberOf = (botId: string) => members.find((member) => member.botId === botId) ?? { botId, name: t('rooms.formerMember'), slug: '' }
@@ -56,35 +59,61 @@ export function RoomLogPresenter({
       {messages.map((message) => {
         const body = renderBody ? renderBody(message) : <p className="whitespace-pre-wrap break-words">{message.content}</p>
         const isSelected = selectionMode && Boolean(selectedIds?.has(message.id))
-        const checkbox = selectionMode ? (
-          <button
-            type="button"
-            data-bot-select-checkbox=""
-            aria-pressed={isSelected}
-            aria-label={t('bots.forward.select')}
-            onClick={(e) => {
-              e.stopPropagation()
-              onToggleSelect?.(message.id)
-            }}
-            className={cn(
-              'mt-1.5 flex size-4 shrink-0 cursor-pointer items-center justify-center rounded border transition-colors',
-              isSelected
-                ? 'border-primary bg-primary text-primary-foreground'
-                : 'border-border bg-background hover:border-primary/60',
+        const checkbox = (
+          <AnimatePresence initial={false}>
+            {selectionMode && (
+              <motion.div
+                initial={{ width: 0, opacity: 0, scale: 0.7 }}
+                animate={{ width: 30, opacity: 1, scale: 1 }}
+                exit={{ width: 0, opacity: 0, scale: 0.7 }}
+                transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                className="flex shrink-0 items-center justify-start overflow-hidden"
+              >
+                <button
+                  type="button"
+                  data-bot-select-checkbox=""
+                  aria-pressed={isSelected}
+                  aria-label={t('bots.forward.select')}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    onToggleSelect?.(message.id)
+                  }}
+                  className={cn(
+                    'flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-full border-2 transition-colors',
+                    isSelected
+                      ? 'border-primary bg-primary text-primary-foreground'
+                      : 'border-muted-foreground/45 bg-transparent hover:border-primary/70',
+                  )}
+                >
+                  {isSelected && <Check className="size-3 stroke-[2.5]" />}
+                </button>
+              </motion.div>
             )}
-          >
-            {isSelected && <Check className="size-3" />}
-          </button>
-        ) : null
-        const selectTrigger = !selectionMode && onStartSelect ? (
-          <button
-            type="button"
-            aria-label={t('bots.forward.select')}
-            onClick={() => onStartSelect(message.id)}
-            className="cursor-pointer text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover/room-msg:opacity-100"
-          >
-            <ListChecks className="size-3" />
-          </button>
+          </AnimatePresence>
+        )
+        const actionRow = !selectionMode && (onStartSelect || onSingleForward) ? (
+          <div className="flex h-5 items-center gap-1.5 text-muted-foreground opacity-0 transition-opacity group-hover/room-msg:opacity-100">
+            {onSingleForward && (
+              <button
+                type="button"
+                aria-label={t('bots.forward.forward')}
+                onClick={() => onSingleForward(message.id)}
+                className="cursor-pointer transition-colors hover:text-foreground"
+              >
+                <Forward className="size-3" />
+              </button>
+            )}
+            {onStartSelect && (
+              <button
+                type="button"
+                aria-label={t('bots.forward.select')}
+                onClick={() => onStartSelect(message.id)}
+                className="cursor-pointer transition-colors hover:text-foreground"
+              >
+                <ListChecks className="size-3" />
+              </button>
+            )}
+          </div>
         ) : null
         if (message.sender.kind === 'user') {
           return (
@@ -93,9 +122,8 @@ export function RoomLogPresenter({
               data-room-message="user"
               onClick={selectionMode ? () => onToggleSelect?.(message.id) : undefined}
               className={cn(
-                'group/room-msg flex items-start gap-2.5 rounded-xl transition-colors',
-                selectionMode && 'cursor-pointer px-1.5 py-0.5 hover:bg-muted/35',
-                isSelected && 'bg-primary/5',
+                'group/room-msg flex items-center',
+                selectionMode && 'cursor-pointer',
               )}
             >
               {checkbox}
@@ -104,7 +132,7 @@ export function RoomLogPresenter({
                   <BotChatUserBubble className="max-w-full">{body}</BotChatUserBubble>
                   {renderReactions?.(message)}
                 </div>
-                {selectTrigger}
+                {actionRow}
               </div>
             </div>
           )
@@ -115,9 +143,8 @@ export function RoomLogPresenter({
             data-room-message="bot"
             onClick={selectionMode ? () => onToggleSelect?.(message.id) : undefined}
             className={cn(
-              'group/room-msg flex items-start gap-2.5 rounded-xl transition-colors',
-              selectionMode && 'cursor-pointer px-1.5 py-0.5 hover:bg-muted/35',
-              isSelected && 'bg-primary/5',
+              'group/room-msg flex items-center',
+              selectionMode && 'cursor-pointer',
             )}
           >
             {checkbox}
@@ -126,7 +153,7 @@ export function RoomLogPresenter({
                 <BotChatMessageBubble bot={memberOf(message.sender.botId)}>{body}</BotChatMessageBubble>
                 {renderReactions?.(message)}
               </div>
-              {selectTrigger && <div className="pl-9">{selectTrigger}</div>}
+              {actionRow && <div className="pl-9">{actionRow}</div>}
             </div>
           </div>
         )

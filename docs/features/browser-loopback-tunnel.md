@@ -43,7 +43,7 @@ flowchart LR
 | Step | Source |
 |---|---|
 | Partition `persist:browser[-profile]@<connectionId>` | `browserPartitionForProfile` in `packages/shared/src/agent-types.ts` |
-| Session proxy, wildcard-address redirect, attach guard | `apps/desktop/src/main/browser/loopback-browser-route.ts`, `browser-popup-redirect.ts` |
+| Session proxy, loopback certificates, wildcard-address redirect, attach guard | `apps/desktop/src/main/browser/loopback-browser-route.ts`, `browser-popup-redirect.ts` |
 | SOCKS5 listener, one per node | `apps/desktop/src/main/browser/loopback-proxy.ts` |
 | Peer ownership check | `apps/desktop/src/main/browser/loopback-peer-owner.ts` |
 | Frames and stream multiplexing | `packages/shared/src/environment/loopback-tunnel.ts` |
@@ -58,6 +58,14 @@ unreachable the page fails, rather than loading the desktop's port of the same
 number. `0.0.0.0` and `[::]` are not loopback to Chromium; requests to them are
 redirected to `localhost`, and WebSocket handshakes to them, which cannot be
 redirected, are cancelled.
+
+A node partition also trusts any certificate for a loopback host
+(`loopbackCertificateVerdict`): such a host is reached only through the node
+connection, which already authenticates the node, so a dev server's
+self-signed certificate loads without a warning. That matters for speed: an
+HTTPS dev server is served over HTTP/2, one connection carrying every
+request, while plain HTTP/1.1 waits a round trip per request on each of a few
+connections (§5). Every other host keeps Chromium's check.
 
 The proxy is a property of the Electron session, so a node's tabs need their
 own partition. That also keeps the node's `http://localhost:3000` storage apart
@@ -108,6 +116,7 @@ retries the request.
 | `terminal:operate` scope; revoked clients are refused per stream | `node-server.ts` |
 | Loopback only: SOCKS requests for other hosts are refused, and the node dials `127.0.0.1` then `::1` and nothing else | `loopback-proxy.ts`, `loopback-tunnel.ts` |
 | The node's own RPC port is not reachable through the tunnel | `node-server.ts` |
+| Certificates are waived for loopback hosts in node partitions only; other hosts and the desktop's own partitions keep Chromium's check | `loopback-browser-route.ts` |
 | Node switch `SUPERONE_NODE_LOOPBACK_TUNNEL=0` | `apps/cli/src/config.ts` |
 | The SOCKS listener binds `127.0.0.1` and serves only sockets of this OS user | `loopback-peer-owner.ts` |
 
@@ -126,8 +135,13 @@ able to read one and would close the connection.
 - `host=chrome` tabs and the system browser are not routed.
 - Agent downloads by URL (`browser_network` download) use the profile's own
   partition and reach the desktop's loopback.
-- Over the relay every byte crosses the relay; an unbundled dev server with
-  hundreds of requests is noticeably slow there.
+- Plain HTTP is HTTP/1.1: each request costs a round trip to the node, on
+  at most six connections per host (Chromium uses about three for module
+  scripts). An unbundled dev server with hundreds of modules is slow on a
+  distant node; the same server over HTTPS uses HTTP/2 and loads in a few
+  round trips. On a ~320 ms link, 200 modules took 42 s over HTTP/1.1 and
+  2 s over HTTP/2.
+- Over the relay every byte crosses the relay as well.
 - The phone app does not route loopback.
 - A pairing made again gets a new connection id, and with it empty node
   partitions.

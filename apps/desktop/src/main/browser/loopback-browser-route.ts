@@ -1,4 +1,5 @@
 import { parseBrowserPartition } from '@superone/shared/agent-types'
+import { isLoopbackHost } from '@superone/shared/environment/loopback-tunnel'
 import { ensureBrowserPartition } from './browser-profiles'
 import { isOwnLoopbackPeer } from './loopback-peer-owner'
 import { startLoopbackProxy, type LoopbackProxy } from './loopback-proxy'
@@ -40,6 +41,22 @@ export function redirectUnspecifiedAddress(url: string): { cancel: true } | { re
   return { redirectURL: target.toString() }
 }
 
+/** Chromium's verdict codes for `setCertificateVerifyProc`. */
+const CERT_TRUSTED = 0
+const CERT_CHROMIUM_VERDICT = -3
+
+/**
+ * A node partition trusts any certificate for a loopback host. Such a host is
+ * only ever reached through the node connection (the proxy has no direct
+ * retry), which authenticates the node, so the certificate proves nothing a
+ * dev server's self-signed one could. Accepting it lets an HTTPS dev server
+ * load without a warning and over HTTP/2, which multiplexes every request on
+ * one connection instead of HTTP/1.1's few. Other hosts keep Chromium's check.
+ */
+export function loopbackCertificateVerdict(hostname: string): number {
+  return isLoopbackHost(hostname) ? CERT_TRUSTED : CERT_CHROMIUM_VERDICT
+}
+
 const proxies = new Map<string, Promise<LoopbackProxy>>()
 const routes = new Map<string, Promise<void>>()
 const ready = new Set<string>()
@@ -71,6 +88,7 @@ async function configure(partition: string, connectionId: string): Promise<void>
     proxyRules: `socks5://127.0.0.1:${proxy.port}`,
     proxyBypassRules: LOOPBACK_PROXY_BYPASS_RULES,
   })
+  ses.setCertificateVerifyProc((request, callback) => callback(loopbackCertificateVerdict(request.hostname)))
   ses.webRequest.onBeforeRequest({ urls: UNSPECIFIED_ADDRESS_URLS }, (details, callback) => callback(redirectUnspecifiedAddress(details.url)))
   await ses.closeAllConnections()
   ready.add(partition)

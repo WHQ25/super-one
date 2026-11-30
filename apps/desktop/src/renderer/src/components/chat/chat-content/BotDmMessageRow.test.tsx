@@ -266,7 +266,14 @@ describe('BotChatTranscript & BotDmMessageRow helpers', () => {
 
     const actions = container.querySelector('[data-bot-message-actions]')
     expect(actions).not.toBeNull()
+    expect(actions?.className).toContain('h-3.5')
+    expect(actions?.className).toContain('!mt-0.5')
+    expect(actions?.className).toContain('-mb-1.5')
+    expect(actions?.className).toContain('leading-none')
     expect(actions?.querySelector('time')).not.toBeNull()
+    const bubble = container.querySelector('[data-bot-prose-bubble]')
+    expect(bubble).not.toBeNull()
+    expect(bubble!.compareDocumentPosition(actions!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 
     const addReactionBtn = getByRole('button', { name: 'Add reaction' })
     fireEvent.click(addReactionBtn)

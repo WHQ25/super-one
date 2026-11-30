@@ -197,7 +197,7 @@ export function BotDmMessageRow({
           onClick={selectionMode ? () => toggleSelection(effectiveSessionId, message.id) : undefined}
         >
           {selectionCheckbox}
-          <div className={cn('flex min-w-0 flex-1 flex-col items-end gap-1', selectionMode && 'pointer-events-none select-none')}>
+          <div className={cn('flex min-w-0 flex-1 flex-col items-end gap-0.5', selectionMode && 'pointer-events-none select-none')}>
             <div className="relative w-fit min-w-0 max-w-[90%] @xl:max-w-[92%] @2xl:max-w-[94%]">
               <BotChatUserBubble className="max-w-full @xl:max-w-full @2xl:max-w-full">
                 <UserMessageContentPresenter
@@ -216,7 +216,7 @@ export function BotDmMessageRow({
               />
             </div>
             {!selectionMode && (
-              <div className="flex h-5 items-center gap-1.5 text-xs text-muted-foreground opacity-0 transition-opacity group-hover/bot-msg:opacity-100 group-focus-within/bot-msg:opacity-100">
+              <div className="-mb-1.5 flex h-3.5 items-center gap-1.5 text-xs leading-none text-muted-foreground opacity-0 transition-opacity group-hover/bot-msg:opacity-100 group-focus-within/bot-msg:opacity-100">
                 {message.createdAt && <MessageTimestamp iso={message.createdAt} />}
                 {copyText && (
                   <button
@@ -342,7 +342,7 @@ export function BotDmMessageRow({
           {!isStreaming && !selectionMode && (
             <div
               data-bot-message-actions=""
-              className="flex h-5 flex-nowrap items-center gap-1.5 text-xs text-muted-foreground opacity-0 transition-opacity group-hover/bot-msg:opacity-100 group-focus-within/bot-msg:opacity-100"
+              className="!mt-0.5 -mb-1.5 flex h-3.5 flex-nowrap items-center gap-1.5 text-xs leading-none text-muted-foreground opacity-0 transition-opacity group-hover/bot-msg:opacity-100 group-focus-within/bot-msg:opacity-100"
             >
               {copyText && (
                 <button
@@ -373,7 +373,7 @@ export function BotDmMessageRow({
                   <Forward className="size-3" />
                 </button>
               )}
-              {replyTimestamp && <MessageTimestamp iso={replyTimestamp} className="inline-flex h-4 items-center" />}
+              {replyTimestamp && <MessageTimestamp iso={replyTimestamp} className="inline-flex h-3.5 items-center" />}
             </div>
           )}
         </div>

@@ -94,6 +94,7 @@ describe('RoomView', () => {
     )
 
     expect(await screen.findByText('Can we ship 2.4 today?')).toBeTruthy()
+    expect(container.querySelector('[data-room-log]')?.className).toContain('gap-1.5')
     const botBubble = container.querySelector('[data-room-message="bot"] [data-bot-prose-bubble]')
     expect(botBubble).not.toBeNull()
     expect(botBubble?.className).toContain('bg-muted/55')

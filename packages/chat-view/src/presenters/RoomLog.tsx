@@ -62,7 +62,7 @@ export function RoomLogPresenter({
   const memberOf = (botId: string) => members.find((member) => member.botId === botId) ?? { botId, name: t('rooms.formerMember'), slug: '' }
   const replying = replyingBotId ? memberOf(replyingBotId) : null
   return (
-    <div className="flex min-w-0 flex-col gap-3.5" data-room-log>
+    <div className="flex min-w-0 flex-col gap-1.5" data-room-log>
       {messages.length === 0 && <p className="py-12 text-center text-sm text-muted-foreground">{t('rooms.empty')}</p>}
       {messages.map((message) => {
         const renderText = (text: string) =>
@@ -102,7 +102,7 @@ export function RoomLogPresenter({
           </AnimatePresence>
         )
         const actionRow = !selectionMode && (onStartSelect || onSingleForward) ? (
-          <div className="flex h-5 items-center gap-1.5 text-muted-foreground opacity-0 transition-opacity group-hover/room-msg:opacity-100">
+          <div className="-mb-1.5 flex h-3.5 items-center gap-1.5 leading-none text-muted-foreground opacity-0 transition-opacity group-hover/room-msg:opacity-100">
             {onStartSelect && (
               <button
                 type="button"
@@ -137,7 +137,7 @@ export function RoomLogPresenter({
               )}
             >
               {checkbox}
-              <div className={cn('flex min-w-0 flex-1 flex-col items-end gap-1', selectionMode && 'pointer-events-none select-none')}>
+              <div className={cn('flex min-w-0 flex-1 flex-col items-end gap-0.5', selectionMode && 'pointer-events-none select-none')}>
                 <div className="relative w-fit min-w-0 max-w-[90%] @xl:max-w-[92%] @2xl:max-w-[94%]">
                   <BotChatUserBubble className="max-w-full @xl:max-w-full @2xl:max-w-full">{userBody}</BotChatUserBubble>
                   {renderReactions?.(message)}
@@ -159,7 +159,7 @@ export function RoomLogPresenter({
             )}
           >
             {checkbox}
-            <div className={cn('flex min-w-0 flex-1 flex-col items-start gap-1', selectionMode && 'pointer-events-none select-none')}>
+            <div className={cn('flex min-w-0 flex-1 flex-col items-start gap-0.5', selectionMode && 'pointer-events-none select-none')}>
               <div className="relative w-fit max-w-full">
                 <BotChatMessageBubble bot={memberOf(message.sender.botId)}>
                   <div className="space-y-1 [&>*:first-child]:!mt-0">

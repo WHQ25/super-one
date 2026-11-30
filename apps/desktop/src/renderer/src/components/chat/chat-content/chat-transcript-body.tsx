@@ -326,7 +326,7 @@ export function ChatTranscriptBody({
                       const isRowStreaming = row.final && (msg.id === pendingMessageId || msg.id === displayLastAssistantMessageId) && sessionStatus === 'streaming'
                       if (!hasBotDmVisibleContent(msg)) return null
                       return (
-                        <div key={msg.id} data-message-id={row.id} className="chat-message-wrapper py-1">
+                        <div key={msg.id} data-message-id={row.id} className="chat-message-wrapper">
                           {separatorAt !== undefined && <MessageDateSeparator at={separatorAt} />}
                           <BotDmMessageRow
                             bot={activeBot}
@@ -379,9 +379,7 @@ export function ChatTranscriptBody({
                 />
                 {!isBotDm && <SessionProviderState />}
                 {isBotDm && activeBot && botStatusText && (
-                  <div className="py-1">
-                    <BotWorkingStatusBubble hideAvatar statusText={botStatusText} />
-                  </div>
+                  <BotWorkingStatusBubble hideAvatar statusText={botStatusText} />
                 )}
                 {queuedMessages.map((msg, index) => (
                   <div key={msg.id} className="group/queued chat-message-wrapper relative hover:z-30 focus-within:z-30">

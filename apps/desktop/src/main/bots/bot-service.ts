@@ -23,6 +23,7 @@ import { installBotArchive } from '@superone/runtime/fs/bot-archive'
 import {
   botForSession,
   botIdForProjectPath,
+  botWorkSessionIds,
   deleteBotRow,
   getBotRow,
   getMainBotRow,
@@ -43,10 +44,19 @@ import {
   type BotRow,
 } from '../db-bots'
 import { createSession as insertSessionRow } from '../db-sessions'
-import { botNodeId, ensureBotNodeSession } from './bot-node'
+import { botNodeId, deleteNodeBotRoutines, ensureBotNodeSession } from './bot-node'
 import { getSandboxManager } from '../environment/managed-sandbox/sandbox-manager'
-import { notifyBotList, notifySessionsDeleted } from '../session-list-watch'
+import { notifyBotList, notifySessionList, notifySessionsDeleted } from '../session-list-watch'
 import log from '../logger'
+
+/** How long deleting a bot waits for its node before leaving the node's routines to the user. */
+const NODE_CLEANUP_TIMEOUT_MS = 10_000
+
+function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<never>((_resolve, reject) => { timer = setTimeout(() => reject(new Error(`timed out after ${ms} ms`)), ms) })
+  return Promise.race([work, timeout]).finally(() => { if (timer) clearTimeout(timer) })
+}
 
 export const BOTS_DISABLED_MESSAGE = 'Bots are experimental. Enable them in Settings → General → Experimental to use them.'
 
@@ -78,6 +88,13 @@ export interface BotServiceDeps {
   beforeRotate?: (botId: string, homeSessionId: string) => void
   /** A harness change keeps the bot's own MCP servers: copied into the new harness's project config. */
   onHarnessChange?: (homePath: string, from: HarnessId, to: HarnessId) => void
+  /**
+   * A bot is being deleted: its work sessions leave its Home Thread (their
+   * spawn grants), so the kept ones list as sessions of their own.
+   */
+  detachWorkSessions?: (sessionIds: string[]) => Promise<void> | void
+  /** The home went to the trash with its checkouts: drop their worktree registrations from the bot's repositories. */
+  onHomeTrashed?: (row: BotRow) => void
   /** After a rotation: the old thread's work sessions, messages and read positions move to the new one. */
   afterRotate?: (botId: string, from: string, to: string) => void
   superoneHome: () => string
@@ -303,8 +320,13 @@ export class BotService {
     return row
   }
 
-  /** Never the main bot. Live sessions are closed, the home goes to the trash. */
-  async delete(id: string): Promise<void> {
+  /**
+   * Never the main bot. Its routines and live sessions stop. Like removing a
+   * project, its conversations and home folder are kept (the home becomes an
+   * archived project) unless `deleteData` asks for them to go too: then all
+   * its sessions are removed and the home moves to the trash.
+   */
+  async delete(id: string, options: { deleteData?: boolean } = {}): Promise<void> {
     const row = getBotRow(id)
     if (!row) return
     if (row.isMain) throw new Error('The main bot cannot be deleted.')
@@ -313,16 +335,33 @@ export class BotService {
     } catch (err) {
       log.warn('[bots] could not remove the sandbox of %s: %s', id, String(err))
     }
-    const sessionIds = deleteBotRow(id)
+    if (row.spec?.computer.kind === 'remote') {
+      // Its routines live on the node and would keep firing there.
+      try {
+        await withTimeout(deleteNodeBotRoutines(row), NODE_CLEANUP_TIMEOUT_MS)
+      } catch (err) {
+        log.warn('[bots] could not remove the routines of %s from its node: %s', id, String(err))
+      }
+    }
+    try {
+      await this.deps.detachWorkSessions?.(botWorkSessionIds(id))
+    } catch (err) {
+      log.warn('[bots] detaching the work sessions of %s failed: %s', id, String(err))
+    }
+    const { sessionIds, deletedSessionIds, keptProjectPaths } = deleteBotRow(id, options)
     for (const sessionId of sessionIds) {
       try { await this.deps.disposeSession(sessionId) } catch (err) { log.warn('[bots] dispose %s failed: %s', sessionId, String(err)) }
     }
-    try {
-      trashBotHome(this.deps.superoneHome(), id)
-    } catch (err) {
-      log.warn('[bots] could not trash the home of %s: %s', id, String(err))
+    if (options.deleteData) {
+      try {
+        trashBotHome(this.deps.superoneHome(), id)
+      } catch (err) {
+        log.warn('[bots] could not trash the home of %s: %s', id, String(err))
+      }
+      this.deps.onHomeTrashed?.(row)
     }
-    if (sessionIds.length) notifySessionsDeleted(sessionIds)
+    if (deletedSessionIds.length) notifySessionsDeleted(deletedSessionIds)
+    for (const projectPath of keptProjectPaths) notifySessionList(projectPath)
     notifyBotList()
   }
 

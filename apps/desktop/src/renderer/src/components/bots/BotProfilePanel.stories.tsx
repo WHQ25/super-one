@@ -80,6 +80,19 @@ export const DeleteConfirm: Story = {
   },
 }
 
+/** The checkbox switches the note and is what `api.delete` receives. */
+export const DeleteWithData: Story = {
+  args: DeleteConfirm.args,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(await canvas.findByRole('button', { name: 'Delete' }))
+    const body = within(canvasElement.ownerDocument.body)
+    await expect(await body.findByTestId('bot-delete-data-note')).toHaveTextContent('kept as an archived project')
+    await userEvent.click(body.getByTestId('bot-delete-data'))
+    await expect(body.getByTestId('bot-delete-data-note')).toHaveTextContent('permanently deleted')
+  },
+}
+
 export const NotFound: Story = {
   args: {
     botId: 'missing-bot',

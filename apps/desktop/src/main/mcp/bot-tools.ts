@@ -18,6 +18,7 @@ import {
   type BotConfirmDraft,
   type BotConfirmEnvironmentOption,
   type BotConfirmPayload,
+  type BotDeleteDraft,
   type BotProject,
   type BotRuntime,
   type BotSpec,
@@ -387,6 +388,16 @@ export async function botApplyHandler(args: BotApplyArgs, deps: BuiltInSuperoneT
 
 // ─── Delete ───
 
+/** The delete card's checkbox; anything else keeps the data. */
+function wantsDataDeleted(json: string | undefined): boolean {
+  if (!json) return false
+  try {
+    return (JSON.parse(json) as Partial<BotDeleteDraft>).deleteData === true
+  } catch {
+    return false
+  }
+}
+
 export async function botDeleteHandler(args: { ids: string[] }, deps: BuiltInSuperoneToolDeps) {
   const caller = mainBotCaller(deps.sessionId)
   if ('error' in caller) return errorResult(caller.error)
@@ -403,6 +414,15 @@ export async function botDeleteHandler(args: { ids: string[] }, deps: BuiltInSup
   const confirmed = await confirm(deps, { operation: 'delete', bots: bots.map((bot) => ({ id: bot.id, spec: bot.spec })) }, 'mcp__superone__bot_delete', { ids })
   if ('refusal' in confirmed) return confirmed.refusal
   if (!service.isEnabled()) return errorResult(BOTS_DISABLED_MESSAGE)
-  for (const bot of bots) await service.delete(bot.id)
-  return toolResult({ status: 'ok', action: 'delete', deleted: bots.map((bot) => ({ id: bot.id, name: bot.name })) })
+  const deleteData = wantsDataDeleted(confirmed.accepted.draftJson)
+  for (const bot of bots) await service.delete(bot.id, { deleteData })
+  return toolResult({
+    status: 'ok',
+    action: 'delete',
+    deleted: bots.map((bot) => ({ id: bot.id, name: bot.name })),
+    data: deleteData ? 'deleted' : 'kept',
+    note: deleteData
+      ? 'The user chose to delete their conversations and home folders too.'
+      : 'Their conversations and home folders are kept as archived projects (Settings → Storage).',
+  })
 }

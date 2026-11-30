@@ -20,6 +20,7 @@ import type { BotManagementAPI } from '@superone/shared/bot-management'
 import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
 import { BotMascotAvatar, resolveBotAvatar } from '@superone/chat-view/presenters/BotMascotAvatar'
 import { BotAvatarPicker } from './BotAvatarPicker'
+import { BotDeleteDataOption } from './BotDeleteDataOption'
 import { BotFilesPanel } from './BotFilesPanel'
 import { BotHarnessIcon, BotHarnessSelect } from './BotHarnessSelect'
 import { BotSandboxPanel } from './BotSandboxPanel'
@@ -106,6 +107,7 @@ export function BotProfilePanel({ botId, api = window.app.bots, onClose, onTitle
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const [deleteData, setDeleteData] = useState(false)
   const [editing, setEditing] = useState<{ name: string; description: string; avatar: BotAvatarValue } | null>(null)
   const [remoteLabels, setRemoteLabels] = useState<Record<string, string>>({})
   const revision = useRef(0)
@@ -181,7 +183,7 @@ export function BotProfilePanel({ botId, api = window.app.bots, onClose, onTitle
   })
 
   const remove = () => bot && run(async () => {
-    await api.delete(bot.id)
+    await api.delete(bot.id, { deleteData })
     setDeleting(false)
     onClose?.()
   })
@@ -288,7 +290,7 @@ export function BotProfilePanel({ botId, api = window.app.bots, onClose, onTitle
                   {t(`${P}.export`)}
                 </Button>
                 {!bot.isMain && (
-                  <Button size="sm" variant="outline" disabled={busy} onClick={() => setDeleting(true)}>
+                  <Button size="sm" variant="outline" disabled={busy} onClick={() => { setDeleteData(false); setDeleting(true) }}>
                     <Trash2 className="size-3.5" />
                     {t('common.delete')}
                   </Button>
@@ -408,8 +410,9 @@ export function BotProfilePanel({ botId, api = window.app.bots, onClose, onTitle
         <DialogContent showCloseButton={!busy}>
           <DialogHeader>
             <DialogTitle>{t(`${P}.deleteTitle`, { name: bot?.name })}</DialogTitle>
-            <DialogDescription>{t(`${P}.deleteHint`)}</DialogDescription>
+            <DialogDescription className="sr-only">{t(`${P}.deleteData.keep`, { count: 1 })}</DialogDescription>
           </DialogHeader>
+          {bot && <BotDeleteDataOption bots={[bot.spec]} deleteData={deleteData} onDeleteDataChange={setDeleteData} disabled={busy} />}
           <DialogFooter>
             <Button variant="outline" onClick={() => setDeleting(false)} disabled={busy}>{t('common.cancel')}</Button>
             <Button variant="destructive" onClick={() => void remove()} disabled={busy}>

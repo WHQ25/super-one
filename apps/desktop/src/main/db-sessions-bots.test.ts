@@ -8,7 +8,7 @@ vi.mock('./logger', () => ({ default: { debug: vi.fn(), info: vi.fn(), warn: vi.
 vi.mock('./usage-stats-service', () => ({ activityHarnessKind: vi.fn(), recordSessionStarted: vi.fn(), recordMessageCounts: vi.fn() }))
 vi.mock('./app-settings-service', () => ({ dropMiniAppOrderBucket: vi.fn() }))
 
-import { ensureBotsSchema, getBotSessionControl, homeThreadUnread, insertBotRow, markBotSession, setBotSessionControl } from './db-bots'
+import { deleteBotRow, ensureBotsSchema, getBotSessionControl, homeThreadUnread, insertBotRow, markBotSession, setBotSessionControl } from './db-bots'
 import { clearSessionUnread, listPinnedSessions, listSessionsForProjectId, listSettledSessions, searchSessionsByTitle, setSessionSeenReceipt } from './db-sessions'
 import { getRecentFolders } from './recent-folders'
 
@@ -71,6 +71,24 @@ describe('bots stay out of project lists', () => {
     expect(listPinnedSessions()[0]?.botControl).toBe('user')
     expect(listSettledSessions().sessions[0]?.botControl).toBe('bot')
     expect(searchSessionsByTitle('fix').find((row) => row.sessionId === 'work-repo')?.botControl).toBe('user')
+  })
+
+  it('lists a deleted bot\'s kept work session in its project as a session of its own', () => {
+    db.exec('CREATE TABLE IF NOT EXISTS session_collaboration_grants (child_session_id TEXT, parent_session_id TEXT, kind TEXT, config_json TEXT)')
+    db.prepare('INSERT INTO sessions (id, project_id, title, created_at, is_pinned, is_settled) VALUES (?, ?, ?, ?, ?, ?)').run('work-repo', 'p1', 'Fix repo tests', '2026-01-06', 0, 0)
+    markBotSession('work-repo', { botId: 'b1', role: 'work' })
+    db.prepare('INSERT INTO session_collaboration_grants (parent_session_id, child_session_id, kind) VALUES (?, ?, ?)').run('bot-pinned', 'work-repo', 'spawn')
+    // What `BotService.delete` does first (`detachBotWorkSession` → `detachSpawnGrant`): the grant
+    // stops naming the child, or the kept session would stay a child of a Home Thread in an archived project.
+    db.prepare("UPDATE session_collaboration_grants SET kind = 'handoff', child_session_id = NULL WHERE child_session_id = ?").run('work-repo')
+    expect(deleteBotRow('b1')).toMatchObject({ deletedSessionIds: [], keptProjectPaths: ['/work/app'] })
+    const kept = listSessionsForProjectId('p1', 20, 0, { rootsOnly: true }).find((row) => row.sessionId === 'work-repo')
+    expect(kept).toBeDefined()
+    expect(kept?.botSource).toBeUndefined()
+    expect(kept?.botControl).toBeUndefined()
+    // The home is an archived project now, holding the former Home Threads as ordinary sessions.
+    expect(db.prepare("SELECT hidden_at IS NOT NULL AS hidden, owner_bot_id FROM projects WHERE path = '/bots/b1'").get()).toMatchObject({ hidden: 1, owner_bot_id: null })
+    expect(getRecentFolders().map((folder) => folder.path)).toEqual(['/work/app'])
   })
 
   it('never marks a bot-controlled work session unread, and clears unread on handback', () => {

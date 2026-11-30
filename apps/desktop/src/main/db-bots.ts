@@ -322,15 +322,45 @@ export function setBotReviewEnabled(id: string, enabled: boolean): void {
   getDb().prepare('UPDATE bots SET review_enabled = ? WHERE id = ?').run(enabled ? 1 : 0, id)
 }
 
-/** Remove the bot, its home project and every session in it (cascade). Returns the removed session ids. */
-export function deleteBotRow(id: string): string[] {
+/** Other modules add these to the schema (`automations`, the rooms' `sessions.bot_room_id`); a narrow schema has neither. */
+function hasColumn(db: Database.Database, table: string, column: string): boolean {
+  return (db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>).some((c) => c.name === column)
+}
+
+export interface DeletedBotSessions {
+  /** Every session that was the bot's; none of them is a bot session any more. */
+  sessionIds: string[]
+  /** Those whose rows were removed too (`deleteData`). */
+  deletedSessionIds: string[]
+  /** Projects other than the bot's home that still list one of its former work sessions. */
+  keptProjectPaths: string[]
+}
+
+/**
+ * Remove the bot and its routines. Like removing a project, its sessions are
+ * kept by default: they become ordinary sessions, and its home becomes an
+ * archived project (Settings → Storage), restored by opening that folder. With
+ * `deleteData` its sessions and home project are removed instead: every one,
+ * since even a work session the user took over runs in a checkout in that home.
+ */
+export function deleteBotRow(id: string, options: { deleteData?: boolean } = {}): DeletedBotSessions {
   const db = getDb()
   return db.transaction(() => {
-    const sessions = (db.prepare('SELECT id FROM sessions WHERE bot_id = ?').all(id) as Array<{ id: string }>).map((row) => row.id)
-    db.prepare('DELETE FROM sessions WHERE bot_id = ?').run(id)
-    db.prepare('DELETE FROM projects WHERE owner_bot_id = ?').run(id)
+    const sessionIds = (db.prepare('SELECT id FROM sessions WHERE bot_id = ?').all(id) as Array<{ id: string }>).map((row) => row.id)
+    if (options.deleteData) db.prepare('DELETE FROM sessions WHERE bot_id = ?').run(id)
+    const keptProjectPaths = (db.prepare(`
+      SELECT DISTINCT p.path FROM sessions s JOIN projects p ON p.id = s.project_id
+      WHERE s.bot_id = ? AND p.owner_bot_id IS NULL
+    `).all(id) as Array<{ path: string }>).map((row) => row.path)
+    // A kept seat session leaves its room, so deleting the room later does not take it along.
+    if (hasColumn(db, 'sessions', 'bot_room_id')) db.prepare('UPDATE sessions SET bot_room_id = NULL WHERE bot_id = ?').run(id)
+    db.prepare('UPDATE sessions SET bot_id = NULL, bot_role = NULL, bot_control = NULL, bot_unread = 0 WHERE bot_id = ?').run(id)
+    if (hasColumn(db, 'automations', 'bot_id')) db.prepare('DELETE FROM automations WHERE bot_id = ?').run(id)
+    if (options.deleteData) db.prepare('DELETE FROM projects WHERE owner_bot_id = ?').run(id)
+    else db.prepare('UPDATE projects SET owner_bot_id = NULL, hidden_at = ? WHERE owner_bot_id = ?').run(new Date().toISOString(), id)
     db.prepare('DELETE FROM bots WHERE id = ?').run(id)
-    return sessions
+    const left = new Set((db.prepare('SELECT value FROM json_each(?) WHERE value IN (SELECT id FROM sessions)').all(JSON.stringify(sessionIds)) as Array<{ value: string }>).map((row) => row.value))
+    return { sessionIds, deletedSessionIds: sessionIds.filter((sessionId) => !left.has(sessionId)), keptProjectPaths }
   })()
 }
 
@@ -424,6 +454,11 @@ export function listBotWorkSessions(botId: string, limit = 8): Array<{ sessionId
     settled: row.is_settled === 1,
     ...(row.project_path ? { projectPath: row.project_path } : {}),
   }))
+}
+
+/** Every work session of the bot, hidden and settled ones included. */
+export function botWorkSessionIds(botId: string): string[] {
+  return (getDb().prepare("SELECT id FROM sessions WHERE bot_id = ? AND bot_role = 'work'").all(botId) as Array<{ id: string }>).map((row) => row.id)
 }
 
 export function listBotWorkSessionsToReattach(): Array<{ sessionId: string; worktreePath: string; homePath: string }> {

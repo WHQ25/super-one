@@ -119,6 +119,17 @@ export async function removeBotCheckout(bot: BotRow, path: string): Promise<void
   await removeWorktree(worktreeGit(), path)
 }
 
+/**
+ * The bot's home went to the trash with its checkouts: drop their worktree
+ * registrations from its repositories. Its branches are kept.
+ */
+export async function pruneBotCheckouts(bot: BotRow): Promise<void> {
+  for (const project of bot.spec?.projects ?? []) {
+    if (!existsSync(project.path)) continue
+    await worktreeGit().write(project.path, ['worktree', 'prune']).catch(() => {})
+  }
+}
+
 /** Every checkout folder under `BOT_HOME/projects`, for the Bots page and storage. */
 export function listBotCheckoutPaths(bot: BotRow): string[] {
   if (!bot.homePath) return []

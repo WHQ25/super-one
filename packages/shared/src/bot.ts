@@ -442,6 +442,11 @@ export interface BotConfirmDraft extends AgentProfileDraft {
   soul?: string
 }
 
+/** What a delete card returns: sessions and home folder are kept unless the user ticks the box. */
+export interface BotDeleteDraft {
+  deleteData: boolean
+}
+
 export interface BotConfirmEnvironmentOption {
   environmentId: string
   label: string

@@ -120,7 +120,8 @@ export interface BotManagementAPI {
   rotateHome(botId: string): Promise<BotHomeThreadRef>
   /** A definition the user edited on the Bots page; the page is the confirmation. */
   update(input: { id: string; spec: BotSpec }): Promise<BotSummary>
-  delete(botId: string): Promise<void>
+  /** Conversations and the home folder are kept (archived) unless `deleteData`. */
+  delete(botId: string, options?: { deleteData?: boolean }): Promise<void>
   setPaused(botId: string, paused: boolean): Promise<void>
   setReviewEnabled(botId: string, enabled: boolean): Promise<void>
   files(botId: string): Promise<BotFilesView>

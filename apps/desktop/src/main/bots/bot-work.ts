@@ -161,7 +161,11 @@ function requireWorkSessionOwner(bots: BotService, sessionId: string): BotRow {
   return owner.bot
 }
 
-function detachWorkGrantIfPresent(sessionId: string): void {
+/**
+ * Make a work session an independent top-level session: its spawn grant
+ * becomes a handoff, so it leaves its parent's children and mailbox.
+ */
+export function detachBotWorkSession(sessionId: string): void {
   const store = collaborationStore()
   const grant = store.spawnGrantForChild(sessionId)
   if (!grant) return
@@ -178,7 +182,7 @@ export async function takeOverBotWorkSession(bots: BotService, sessionId: string
   const bot = requireWorkSessionOwner(bots, sessionId)
   const previousControl = getBotSessionControl(sessionId)
   setBotSessionControl(sessionId, 'user')
-  detachWorkGrantIfPresent(sessionId)
+  detachBotWorkSession(sessionId)
   notifySessionList(projectPathOfSession(sessionId))
   notifyBotList()
   if (previousControl !== 'user') {
@@ -207,7 +211,7 @@ export async function handbackBotWorkSession(
   const store = collaborationStore()
   const existingGrant = store.spawnGrantForChild(sessionId)
   if (existingGrant && existingGrant.parent_session_id !== homeThread.sessionId) {
-    detachWorkGrantIfPresent(sessionId)
+    detachBotWorkSession(sessionId)
   }
   if (!existingGrant || existingGrant.parent_session_id !== homeThread.sessionId) {
     const launchId = `handback-${sessionId}-${Date.now()}`

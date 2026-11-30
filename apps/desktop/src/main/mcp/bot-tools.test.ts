@@ -172,7 +172,7 @@ describe('bot tools', () => {
     expect(parse(await botDeleteHandler({ ids: [main.id] }, deps())).message).toContain('cannot be deleted')
     const pending = botDeleteHandler({ ids: [row.id] }, deps())
     await answer('accept')
-    expect(parse(await pending)).toMatchObject({ status: 'ok', deleted: [{ id: row.id }] })
+    expect(parse(await pending)).toMatchObject({ status: 'ok', deleted: [{ id: row.id }], data: 'kept' })
     expect(bots.get(row.id)).toBeNull()
   })
 

@@ -7,7 +7,7 @@
 
 import { existsSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
-import { botRepositoryKey, botSlug, type BotProject } from '@superone/shared/bot'
+import { botRepositoryKey, botSlug, uniqueSlug, type BotProject } from '@superone/shared/bot'
 import { normalizeGitRemoteUrl } from '@superone/shared/git-remote-url'
 import { botProjectsDir } from '@superone/runtime/fs/bot-home'
 import { removeWorktree, worktreeGit } from '@superone/runtime/git/worktree-ops'
@@ -42,10 +42,25 @@ export function botCheckoutRoot(bot: BotRow, project: BotProject): string {
   return join(botProjectsDir(bot.homePath!), botRepositoryKey(project.remote))
 }
 
+const BRANCH_TOPIC_MAX = 40
+
 /** A branch name git accepts: `bot/<slug>/<topic>`. */
 export function botBranchName(bot: BotRow, topic: string): string {
-  const slug = botSlug(topic).slice(0, 40) || 'work'
-  return `bot/${bot.slug}/${slug}`
+  return `bot/${bot.slug}/${botSlug(topic, 'work').slice(0, BRANCH_TOPIC_MAX)}`
+}
+
+/**
+ * `botBranchName`, or the same with `-2`, `-3`, … when the repository already
+ * has that branch. Two tasks of the same name (or two titles with no ASCII
+ * words) each get a branch of their own, so a new checkout never replaces an
+ * existing one or moves its branch.
+ */
+async function freeBotBranchName(bot: BotRow, repoPath: string, topic: string): Promise<string> {
+  const refs = await worktreeGit().read(repoPath, ['for-each-ref', '--format=%(refname:short)', `refs/heads/bot/${bot.slug}/`])
+  const taken = new Set(refs.split('\n').map((line) => line.trim()).filter(Boolean))
+  const prefix = `bot/${bot.slug}/`
+  const topicSlug = uniqueSlug(botBranchName(bot, topic).slice(prefix.length), (candidate) => taken.has(`${prefix}${candidate}`), BRANCH_TOPIC_MAX)
+  return `${prefix}${topicSlug}`
 }
 
 /**
@@ -83,12 +98,11 @@ export async function createBotCheckout(bot: BotRow, input: { target: string; to
       : Object.assign(new Error(`${input.target} is not one of this bot's repositories. Ask the user to add it to the bot.`), { code: 'forbidden' })
   }
   if (!existsSync(project.path)) throw Object.assign(new Error(`The repository is not at ${project.path} on this machine.`), { code: 'failed_precondition' })
-  const branch = botBranchName(bot, input.topic)
+  const branch = await freeBotBranchName(bot, project.path, input.topic)
   const created = await activateWorktree(project.path, {
     baseBranch: input.baseBranch?.trim() || 'HEAD',
     mode: 'branch',
     branchName: branch,
-    ifExists: 'recreate-clean',
     root: botCheckoutRoot(bot, project),
   })
   return { project, path: created.path, branch: created.recordedBranch ?? branch }

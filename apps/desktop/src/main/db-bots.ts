@@ -310,6 +310,10 @@ export function updateBotRow(id: string, input: { name: string; spec: BotSpec; e
   return result
 }
 
+export function setBotSlug(id: string, slug: string): void {
+  getDb().prepare('UPDATE bots SET slug = ? WHERE id = ?').run(slug, id)
+}
+
 export function setBotPaused(id: string, pausedAt: string | null): void {
   getDb().prepare('UPDATE bots SET paused_at = ? WHERE id = ?').run(pausedAt, id)
 }

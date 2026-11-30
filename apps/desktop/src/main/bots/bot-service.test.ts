@@ -60,6 +60,15 @@ describe('BotService', () => {
     expect(JSON.parse(readFileSync(join(main.homePath!, 'bot.json'), 'utf8')).name).toBe('SuperBot')
   })
 
+  it('gives every bot a slug of its own, and repairs slugs that older bots share', () => {
+    const bots = service()
+    const slugs = ['测试', '文档', 'Docs', 'docs!'].map((name) => bots.create({ spec: { ...spec, name } }).slug)
+    expect(slugs).toEqual(['bot', 'bot-2', 'docs', 'docs-2'])
+    db.prepare("UPDATE bots SET slug = 'bot' WHERE slug = 'bot-2'").run()
+    bots.ensureMainBot()
+    expect(bots.list().filter((bot) => !bot.isMain).map((bot) => bot.slug).sort()).toEqual(['bot', 'bot-2', 'docs', 'docs-2'])
+  })
+
   it('creates the Home Thread on demand with the bot runtime and finds it again', () => {
     const bots = service()
     const row = bots.create({ spec })

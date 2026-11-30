@@ -1,6 +1,7 @@
 import type { TerminalEvent, TerminalListItem, TerminalSnapshot } from '@superone/shared/agent-types'
 import type { ControlLease, MutatingControlContext, TerminalGateway, TerminalRef, TopicSubscribeInput } from '@superone/shared/environment'
 import type { RpcStreamHandlers } from '@superone/shared/environment/rpc-connection'
+import type { TopicRef } from '@superone/shared/environment/topics'
 import {
   NODE_WINDOW_TERMINAL_OWNER,
   parseRemoteProjectKey,
@@ -17,6 +18,8 @@ export interface RemoteTerminalNode {
   environmentId: string
   terminals: TerminalGateway
   rpc<T>(method: string, payload: unknown): Promise<T>
+  /** The node's event log head now. */
+  head(): Promise<string>
   follow(input: Omit<TopicSubscribeInput, 'subscriptionId'>, handlers: RpcStreamHandlers): Promise<RemoteTopicStream>
 }
 
@@ -271,7 +274,7 @@ export class RemoteTerminalController {
       }
       if (before) this.announceChanges(connectionId, watch, before)
     }
-    watch.stream = await node.follow({ afterSequence: '0', topics: [{ kind: 'terminalList', environmentId: node.environmentId }] }, {
+    watch.stream = await this.followFromHead(node, [{ kind: 'terminalList', environmentId: node.environmentId }], {
       onFrame: (frame) => {
         if (frame.recover?.some((topic) => topic.kind === 'terminalList')) void relist().catch(() => {})
       },
@@ -298,6 +301,14 @@ export class RemoteTerminalController {
     return watch
   }
 
+  /**
+   * Terminal topics have no history in the event log, and their readers list or
+   * attach after subscribing: start at the head so the node replays nothing.
+   */
+  private async followFromHead(node: RemoteTerminalNode, topics: TopicRef[], handlers: RpcStreamHandlers): Promise<RemoteTopicStream> {
+    return node.follow({ afterSequence: await node.head(), topics }, handlers)
+  }
+
   /** What changed in a node's list while it was not followed (a recover, a reconnect), as the list events it missed. */
   private announceChanges(connectionId: string, watch: Watch, before: Map<string, TerminalListItem>): void {
     for (const terminalId of before.keys()) {
@@ -321,7 +332,7 @@ export class RemoteTerminalController {
     const node = watch.node
     const feed = new PhoneTerminalFeed(this.ref(watch, tab), {
       subscribe: async (input, handlers) => {
-        const stream = await node.follow(input, handlers)
+        const stream = await this.followFromHead(node, input.topics, handlers)
         return { close: async () => stream.close(), update: (topics) => stream.update(topics) }
       },
       attach: () => node.rpc('terminal.attach', { terminalId: tab.terminalId }),

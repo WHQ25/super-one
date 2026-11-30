@@ -21,6 +21,15 @@ function toolPairs(start: number, count: number): ContentBlock[] {
   }).flat()
 }
 
+/** Rows a window paints, checked against the same window after a JSON bridge (native → WebView, main → renderer). */
+function viewRows(state: TranscriptWindowState) {
+  const messages = state.messages.map(materializeWindowMessage)
+  const rows = transcriptView(messages).rows
+  const shape = (view: typeof rows) => view.map((row) => [row.id, row.message.content.map((block) => block.type === 'text' ? block.text : block.type)])
+  expect(shape(transcriptView(JSON.parse(JSON.stringify(messages)) as typeof messages).rows)).toEqual(shape(rows))
+  return rows
+}
+
 /** Pages a held window back to the start of the transcript, as a client does from its top edge. */
 function pageToStart(views: WindowViews, messages: ChatMessage[], state: TranscriptWindowState, request: { folds?: boolean; cutRows?: boolean }, pageBudget: TranscriptWindowBudget): TranscriptWindowState {
   for (let page = 0; state.older && page < 200; page++) {
@@ -55,7 +64,7 @@ describe('compaction boundary cursor', () => {
     expect(Object.keys(marker.metadata?.transcriptBoundary?.content ?? {}).length).toBeGreaterThan(300)
 
     const held = applyWindowResult(null, served, EMPTY_WINDOW_LOOKUP).state
-    const rows = transcriptView(held.messages.map(materializeWindowMessage)).rows
+    const rows = viewRows(held)
     expect(rows.map((row) => row.id)).toEqual(['turn', 'compact', 'turn:after:compact'])
     expect(rows[0].first).toBe(true)
     expect(rows.map((row) => row.message.content.flatMap((block) => block.type === 'text' ? [block.text] : []).join('')))
@@ -80,7 +89,7 @@ describe('compaction boundary cursor', () => {
 
     const opened = applyWindowResult(null, served, EMPTY_WINDOW_LOOKUP).state
     const next = applyWindowPatch(opened, patches[0].patch).state
-    const rows = transcriptView(next.messages.map(materializeWindowMessage)).rows
+    const rows = viewRows(next)
     expect(rows.map((row) => row.id)).toEqual(['turn', 'compact', 'turn:after:compact'])
     expect(rows.map((row) => row.message.content.flatMap((block) => block.type === 'text' ? [block.text] : []).join('')))
       .toEqual(['Before', '__compact__:auto:100::', 'After it continues.'])
@@ -108,10 +117,10 @@ describe('compaction boundary cursor', () => {
     expect(held.messages[2].omittedBefore).toBeGreaterThan(0)
     expect(held.older).toMatchObject({ messageId: 'turn' })
     // Both cuts are above the slice, so neither marker draws at its top.
-    expect(transcriptView(held.messages.map(materializeWindowMessage)).rows.map((row) => row.id)).toEqual(['turn'])
+    expect(viewRows(held).map((row) => row.id)).toEqual(['turn'])
 
     held = pageToStart(views, messages, held, { folds: true, cutRows: true }, budget)
-    const rows = transcriptView(held.messages.map(materializeWindowMessage)).rows
+    const rows = viewRows(held)
     expect(rows.map((row) => row.id)).toEqual(['user', 'turn', 'c1', 'turn:after:c1', 'c2', 'turn:after:c2'])
     expect(rows.find((row) => row.id === 'turn:after:c2')?.message.status).toBe('streaming')
     expect(rows.find((row) => row.id === 'turn')?.message.status).toBe('complete')
@@ -124,6 +133,44 @@ describe('compaction boundary cursor', () => {
     expect(textOf('turn:after:c2')).toBe(`After both. ${longReplyText(80 * 1024)}`)
   })
 
+  it('paints a cold open with both cuts above the slice the same after a JSON bridge, page by page', () => {
+    const event = { type: 'compact_boundary' as const, trigger: 'auto' as const, preTokens: 100 }
+    const before = textMessage('turn', 'assistant', 'Before the compaction.', 'streaming')
+    const first = buildCompactBoundaryMessage(event, 'c1', '', before)
+    const middle: ChatMessage = { ...before, content: [...before.content, { type: 'text', text: 'Between the compactions.' }] }
+    const second = buildCompactBoundaryMessage({ ...event, preTokens: 120 }, 'c2', '', middle, [first])
+    const turn: ChatMessage = { ...middle, content: [...middle.content, { type: 'text', text: longReplyText(40 * 1024) }] }
+    const messages = [textMessage('user', 'user', 'go'), first, second, turn]
+    const views = new WindowViews()
+    const small = { maxBytes: 48 * 1024, maxFragments: 24, targetChars: 2500 }
+    const serve = (request: { anchor?: TranscriptWindowState['older'] & {}; direction?: 'before' } = {}) =>
+      views.serve({ sessionId: 's', holder: 'phone', messages, request: { folds: true, cutRows: true, ...request }, budget: small })
+    let held = applyWindowResult(null, serve(), EMPTY_WINDOW_LOOKUP).state
+    expect(held.messages.map((row) => row.id)).toEqual(['c1', 'c2', 'turn'])
+    expect(viewRows(held).map((row) => row.id)).toEqual(['turn'])
+    for (let page = 0; held.older && page < 50; page++) {
+      held = applyWindowResult(held, serve({ anchor: held.older, direction: 'before' }), windowLookup(held), 'older').state
+      viewRows(held)
+    }
+    expect(viewRows(held).map((row) => row.id)).toEqual(['user', 'turn', 'c1', 'turn:after:c1', 'c2', 'turn:after:c2'])
+  })
+
+  it('places a cut inside the block a slice starts in the same after a JSON bridge', () => {
+    const head = longReplyText(40 * 1024)
+    const opened = textMessage('turn', 'assistant', head, 'streaming')
+    const cut = buildCompactBoundaryMessage({ type: 'compact_boundary', trigger: 'auto', preTokens: 100 }, 'c1', '', opened)
+    const turn: ChatMessage = { ...opened, content: [{ type: 'text', text: `${head}After the compaction.` }] }
+    const served = new WindowViews().serve({
+      sessionId: 's', holder: 'phone', messages: [textMessage('user', 'user', 'go'), cut, turn],
+      request: { folds: true, cutRows: true }, budget: { maxBytes: 64 * 1024, maxFragments: 24, targetChars: 3000 },
+    })
+    const rows = viewRows(applyWindowResult(null, served, EMPTY_WINDOW_LOOKUP).state)
+    expect(rows.map((row) => row.id)).toEqual(['turn', 'c1', 'turn:after:c1'])
+    const text = (id: string) => rows.find((row) => row.id === id)?.message.content.flatMap((block) => block.type === 'text' ? [block.text] : []).join('') ?? ''
+    expect(head.endsWith(text('turn'))).toBe(true)
+    expect(text('turn:after:c1')).toBe('After the compaction.')
+  })
+
   it('draws a marker whose cut is on screen when a streaming turn opens', () => {
     const opened = textMessage('turn', 'assistant', longReplyText(40 * 1024), 'streaming')
     const cut = buildCompactBoundaryMessage({ type: 'compact_boundary', trigger: 'auto', preTokens: 100 }, 'c1', '', opened)
@@ -134,7 +181,7 @@ describe('compaction boundary cursor', () => {
     })
     expect(served.messages.map((row) => row.id)).toEqual(['c1', 'turn'])
     expect(served.older).toMatchObject({ messageId: 'turn' })
-    const rows = transcriptView(applyWindowResult(null, served, EMPTY_WINDOW_LOOKUP).state.messages.map(materializeWindowMessage)).rows
+    const rows = viewRows(applyWindowResult(null, served, EMPTY_WINDOW_LOOKUP).state)
     expect(rows.map((row) => row.id)).toEqual(['turn', 'c1', 'turn:after:c1'])
   })
 
@@ -166,7 +213,7 @@ describe('compaction boundary cursor', () => {
     const patches = views.patches('s', messages)
     expect(patches).toHaveLength(1)
     const next = pageToStart(views, messages, applyWindowPatch(held, patches[0].patch).state, { folds: true, cutRows: true }, budget)
-    const rows = transcriptView(next.messages.map(materializeWindowMessage)).rows
+    const rows = viewRows(next)
     expect(rows.map((row) => row.id)).toEqual(['user', 'turn', 'c1', 'turn:after:c1', 'c2', 'turn:after:c2'])
     const fold = (id: string) => rows.find((row) => row.id === id)?.message.content.find((block) => block.type === 'notice' && block.kind === 'fold')
     expect(fold('turn')).toMatchObject({ type: 'notice', kind: 'fold' })
@@ -207,7 +254,7 @@ describe('compaction boundary cursor', () => {
     expect(applyWindowResult(null, reopened, windowLookup(cached)).state).toEqual(cached)
     expect(served.messages.map((row) => row.id)).toEqual(['c1', 'c2', 'turn'])
     expect(served.messages.find((row) => row.id === 'c1')?.meta?.metadata?.transcriptBoundary).toMatchObject({ cursor: true })
-    const rows = transcriptView(pageToStart(views, messages, cached, { folds: true, cutRows: true }, budget).messages.map(materializeWindowMessage)).rows
+    const rows = viewRows(pageToStart(views, messages, cached, { folds: true, cutRows: true }, budget))
     expect(rows.map((row) => row.id)).toEqual(['user', 'turn', 'c1', 'turn:after:c1', 'c2', 'turn:after:c2'])
     const fold = (id: string) => rows.find((row) => row.id === id)?.message.content.find((block) => block.type === 'notice' && block.kind === 'fold')
     expect(fold('turn')).toMatchObject({ type: 'notice', kind: 'fold' })

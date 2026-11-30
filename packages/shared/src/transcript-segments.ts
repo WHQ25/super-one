@@ -18,9 +18,11 @@ const cachedSegments = new WeakMap<ChatMessage, { cuts: ChatMessage[]; segments:
 
 function sliceBlock(block: ContentBlock, from: number, to: number): ContentBlock | null {
   if (from === 0 && to === blockText(block)?.length) return block
-  if (block.type === 'text') return to > from ? { ...block, text: block.text.slice(from, to) } : null
-  if (block.type === 'thinking') return to > from || ('remoteDetail' in block && block.remoteDetail)
-    ? { ...block, thinking: block.thinking.slice(from, to) } : null
+  // A slice is no longer the stamped block, as with an in-process stamp.
+  const { windowKey: _stamp, ...rest } = block
+  if (rest.type === 'text') return to > from ? { ...rest, text: rest.text.slice(from, to) } : null
+  if (rest.type === 'thinking') return to > from || rest.remoteDetail
+    ? { ...rest, thinking: rest.thinking.slice(from, to) } : null
   return block
 }
 

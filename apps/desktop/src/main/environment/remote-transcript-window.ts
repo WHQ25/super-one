@@ -12,6 +12,7 @@ import {
 import { viewportChars } from '@superone/shared/transcript-window/select-window'
 import { TranscriptWindowSync } from '@superone/shared/transcript-window/window-sync'
 import {
+  applyWindowPatch,
   applyWindowResult,
   windowCoverage,
   windowLookup,
@@ -147,32 +148,33 @@ export async function loadRemoteTranscriptWindow(
   cursorByWindow.set(sync, { cursor: result.cursor, ...(result.summarized ? { summarized: true as const } : {}) })
   return {
     held: sync,
-    snapshot: {
+    snapshot: windowSnapshot(sync, {
       sessionId: result.sessionId,
       state: result.state ?? {},
       ...(result.sessionRow ? { sessionRow: result.sessionRow } : {}),
-      messages: sync.messages(),
       before: null,
       cursor: result.cursor,
       ...(result.restore ? { restore: result.restore } : {}),
       ...(result.summarized ? { summarized: true as const } : {}),
-      transcriptWindow: { older: sync.current.older, newer: sync.current.newer, total: sync.current.total },
-    },
+    }),
   }
+}
+
+/** `snapshot` with the rows and edges `sync` holds now. */
+export function windowSnapshot(sync: TranscriptWindowSync, snapshot: Omit<SessionLoadResult, 'messages' | 'transcriptWindow'>): SessionLoadResult {
+  return { ...snapshot, messages: sync.messages(), transcriptWindow: { older: sync.current.older, newer: sync.current.newer, total: sync.current.total } }
 }
 
 /** The window main holds, as a page read returns it, for a page that had nothing to add. */
 function heldSnapshot(sync: TranscriptWindowSync, sessionId: string): SessionLoadResult {
   const read = cursorByWindow.get(sync)
-  return {
+  return windowSnapshot(sync, {
     sessionId,
     state: {},
-    messages: sync.messages(),
     before: null,
     cursor: read?.cursor ?? { sequence: '0', epoch: '', version: 0 },
     ...(read?.summarized ? { summarized: true as const } : {}),
-    transcriptWindow: { older: sync.current.older, newer: sync.current.newer, total: sync.current.total },
-  }
+  })
 }
 
 function fragmentCount(state: TranscriptWindowState): number {
@@ -211,6 +213,19 @@ export async function readDesktopSessionWindow(args: {
   }
 }
 
+export type DesktopWindowPatch = Extract<AgentEvent, { type: 'transcript_window' }>
+
+/** Apply a patch only when it matches the held window; one that does not leaves the window as it was. */
+export function applyDesktopWindowPatch(sync: TranscriptWindowSync, event: DesktopWindowPatch): boolean {
+  const previous = sync.current
+  const { state, stale } = applyWindowPatch(previous, event.patch, windowLookup(previous))
+  if (stale) return false
+  sync.replace(state)
+  rememberDropped(sync, previous, sync.current)
+  if (!sync.current.older) droppedByWindow.delete(sync)
+  return true
+}
+
 /**
  * Apply one desktop window patch and return the rows the chat should paint.
  * Null when the patch no longer matches the held window: the caller reads it again.
@@ -218,13 +233,10 @@ export async function readDesktopSessionWindow(args: {
  */
 export function presentDesktopWindowPatch(
   sync: TranscriptWindowSync,
-  event: Extract<AgentEvent, { type: 'transcript_window' }>,
-): Extract<AgentEvent, { type: 'transcript_window' }> | null {
+  event: DesktopWindowPatch,
+): DesktopWindowPatch | null {
   const changed = new Set(event.patch.messages.map((message) => message.id))
-  const previous = sync.current
-  if (!sync.applyPatch(event.patch)) return null
-  rememberDropped(sync, previous, sync.current)
-  if (!sync.current.older) droppedByWindow.delete(sync)
+  if (!applyDesktopWindowPatch(sync, event)) return null
   const edges = { older: sync.current.older, newer: sync.current.newer, total: sync.current.total }
   return {
     ...event,

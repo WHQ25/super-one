@@ -77,7 +77,7 @@ import { formatConnectionLog } from './connection-log'
 import { shouldAbortRemoteSessionDrain } from './session-drain-policy'
 import { RemoteSessionFeed, type RemoteSessionListener } from './remote-session-feed'
 import { mirrorWindowMessageAttachments } from '../attachment-originals'
-import { DESKTOP_FOLD_BUDGET, presentDesktopWindowPatch, readDesktopSessionWindow } from './remote-transcript-window'
+import { applyDesktopWindowPatch, DESKTOP_FOLD_BUDGET, presentDesktopWindowPatch, readDesktopSessionWindow, windowSnapshot, type DesktopWindowPatch } from './remote-transcript-window'
 import { desktopWindowHolder } from '@superone/shared/environment/transcript-window'
 import { desktopVoiceSignal } from './voice-signal-route'
 import type { TranscriptWindowSync } from '@superone/shared/transcript-window/window-sync'
@@ -1704,6 +1704,13 @@ export class EnvironmentHost {
    * coverage. Most recently opened last; bounded like a host connection's windows.
    */
   private readonly remoteWindows = new Map<string, TranscriptWindowSync>()
+  /**
+   * Window reads in flight per session, and the live patches waiting for them.
+   * The host holds a page from the moment it serves it, so a patch it sends
+   * next can be based on rows main has not joined yet: one that does not apply
+   * waits, with every later one, until the read is in.
+   */
+  private readonly windowReads = new Map<string, { reads: number; parked: DesktopWindowPatch[] }>()
   /** Connections whose host does not serve `session.transcriptWindow`. */
   private readonly transcriptWindowUnsupported = new Set<string>()
 
@@ -1994,6 +2001,16 @@ export class EnvironmentHost {
     const { gateway, environmentId } = this.resolveRemote(connectionId)
     const key = this.sessionCursorKey(connectionId, input.sessionId)
     const read = async (): Promise<SessionLoadResult> => {
+      const pending = this.windowReads.get(key) ?? { reads: 0, parked: [] }
+      pending.reads++
+      this.windowReads.set(key, pending)
+      try {
+        return await readWindow()
+      } finally {
+        this.endWindowRead(connectionId, key, pending)
+      }
+    }
+    const readWindow = async (): Promise<SessionLoadResult> => {
       const loaded = await readDesktopSessionWindow({
         held: this.remoteWindows.get(key) ?? null,
         input: { sessionId: input.sessionId, anchor: input.anchor, direction: input.direction, viewport: input.viewport },
@@ -2018,6 +2035,8 @@ export class EnvironmentHost {
       else if (loaded.held) {
         this.remoteWindows.set(key, loaded.held)
         if (this.remoteWindows.size > MAX_HELD) this.remoteWindows.delete(this.remoteWindows.keys().next().value!)
+        // The chat replaces its rows with this snapshot, so it carries the waiting patches.
+        if (this.replayParkedPatches(key)) return windowSnapshot(loaded.held, loaded.snapshot)
       }
       return loaded.snapshot
     }
@@ -2030,6 +2049,46 @@ export class EnvironmentHost {
       return loaded.cursor.version
     })
     return this.withMirroredAttachments(connectionId, input.sessionId, snapshot ?? await read())
+  }
+
+  /** Patches waiting for this session's window reads that apply now; true when any did. */
+  private replayParkedPatches(key: string): boolean {
+    const pending = this.windowReads.get(key)
+    const sync = this.remoteWindows.get(key)
+    if (!pending || !sync) return false
+    const applied = pending.parked.findIndex((event) => !applyDesktopWindowPatch(sync, event))
+    const count = applied < 0 ? pending.parked.length : applied
+    pending.parked.splice(0, count)
+    return count > 0
+  }
+
+  /** The last read in flight resyncs the session when patches still wait. */
+  private endWindowRead(connectionId: string, key: string, pending: { reads: number; parked: DesktopWindowPatch[] }): void {
+    if (--pending.reads > 0) return
+    if (this.windowReads.get(key) === pending) this.windowReads.delete(key)
+    if (pending.parked.length) this.resyncFollowed(connectionId, key)
+  }
+
+  /**
+   * Paint a live window patch. One that does not apply resyncs the session,
+   * unless a window read is in flight: then it waits for that read.
+   */
+  private presentWindowPatch(connectionId: string, input: RemoteSessionTarget, key: string, event: DesktopWindowPatch): void {
+    const pending = this.windowReads.get(key)
+    if (pending?.parked.length) {
+      pending.parked.push(event)
+      return
+    }
+    const sync = this.remoteWindows.get(key)
+    if (!sync) return
+    const presented = presentDesktopWindowPatch(sync, event)
+    if (presented) {
+      const zone = this.getSyncZone(connectionId)
+      this.agentEventSink?.(presented.rows
+        ? { ...presented, rows: presented.rows.map((message) => mirrorWindowMessageAttachments(message, zone, input.sessionId)) }
+        : presented)
+    } else if (pending) pending.parked.push(event)
+    else this.resync(connectionId, input)
   }
 
   /**
@@ -2125,15 +2184,7 @@ export class EnvironmentHost {
             if (agentEvent.type === 'transcript_window') {
               // Other holders on this connection belong to phones this desktop relays.
               if (agentEvent.holder !== holder) continue
-              const sync = this.remoteWindows.get(key)
-              const presented = sync && presentDesktopWindowPatch(sync, agentEvent)
-              if (sync && !presented) this.resync(connectionId, input)
-              else if (presented) {
-                const zone = this.getSyncZone(connectionId)
-                this.agentEventSink?.(presented.rows
-                  ? { ...presented, rows: presented.rows.map((message) => mirrorWindowMessageAttachments(message, zone, input.sessionId)) }
-                  : presented)
-              }
+              this.presentWindowPatch(connectionId, input, key, agentEvent)
               continue
             }
             this.agentEventSink?.(agentEvent)

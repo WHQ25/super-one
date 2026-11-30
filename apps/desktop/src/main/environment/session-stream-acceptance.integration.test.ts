@@ -13,6 +13,9 @@ import type { AgentEvent, ChatMessage } from '@superone/shared/agent-types'
 import type { EnvironmentGateway } from '@superone/shared/environment'
 import { createNodeSessionEventMapper } from '@superone/shared/node-session-event-map'
 import { RemoteSessionFeed } from './remote-session-feed'
+import { loadRemoteTranscriptWindow, presentDesktopWindowPatch } from './remote-transcript-window'
+import type { TranscriptWindowSync } from '@superone/shared/transcript-window/window-sync'
+import { desktopWindowHolder } from '@superone/shared/environment/transcript-window'
 
 const electron = vi.hoisted(() => ({ store: new Map<string, string>() }))
 vi.mock('electron', () => ({
@@ -24,7 +27,7 @@ vi.mock('electron', () => ({
 }))
 
 import { startNodeRuntime, type NodeRuntime } from '../../../../../apps/cli/src/runtime'
-import { createSimulatedTurnRunner } from '@superone/runtime/session'
+import { createSimulatedTurnRunner, type TurnRunner } from '@superone/runtime/session'
 import { NodeConnectionManager } from './node-connection-manager'
 import { NodeCredentialStore } from './node-credential-store'
 import { createPhoneRpcRouter } from '../node-host/routed-phone-rpc'
@@ -279,4 +282,66 @@ describe('pushed session stream against a node', () => {
     expect(await acquire(desktop.gateway, { yields: true })).toBe('failed_precondition')
     expect(await acquire(other.gateway, { yields: true })).toBe('failed_precondition')
   })
+
+  it('holds a desktop transcript window across a dropped connection mid-turn', async () => {
+    // Structured agent events, as the production harnesses stream: a held window carries them as patches.
+    const chunks = Array.from({ length: 12 }, (_, i) => `w${i} `)
+    // The turn streams half, then waits (bounded) for the window read after the drop.
+    let reread!: () => void
+    const rereadDone = new Promise<void>((resolve) => { reread = resolve })
+    const turnRunner: TurnRunner = async ({ messageId, onAgentEvent }) => {
+      onAgentEvent?.({ type: 'message_start', message: { id: messageId!, role: 'assistant', status: 'streaming', content: [], createdAt: new Date().toISOString(), providerId: 'claude' } })
+      for (const [i, text] of chunks.entries()) {
+        if (i === chunks.length / 2) await Promise.race([rereadDone, new Promise((r) => setTimeout(r, 10_000))])
+        await new Promise((r) => setTimeout(r, 40))
+        onAgentEvent?.({ type: 'content_delta', messageId: messageId!, delta: { type: 'text', text } })
+      }
+      onAgentEvent?.({ type: 'message_complete', messageId: messageId! })
+      return { finalText: chunks.join(''), providerResume: null }
+    }
+    const runtime = await startNodeRuntime({ nodeHome: tmp('stream-node-'), bindHost: '127.0.0.1', bindPort: 0, turnRunner, simulatedHarness: true })
+    runtimes.push(runtime)
+    const desktop = await pairDesktop(runtime, 'desktop')
+    const ref = await newSession(desktop.gateway, desktop.environmentId)
+    const feed = new RemoteSessionFeed({ head: () => desktop.gateway.eventHeadSequence(),
+      subscribe: (afterSequence, signal, handlers) => desktop.gateway.subscribeEvents({ environmentId: ref.environmentId,
+        afterSequence, signal, topics: handlers.interest.current(), ...handlers }) }, ref.environmentId)
+    cleanup.push(() => feed.close())
+    // What main holds of the chat's window, read and patched as the environment host does.
+    const holder = desktopWindowHolder(ref.sessionId)
+    let sync: TranscriptWindowSync | null = null
+    let resyncs = 0
+    let patchesAfterResync = 0
+    let mismatches = 0
+    const read = async () => {
+      const loaded = await loadRemoteTranscriptWindow((request) => desktop.gateway.sessions.transcriptWindow!({ session: ref, ...request }), sync, { sessionId: ref.sessionId })
+      sync = loaded.held
+      return loaded.snapshot.cursor.version
+    }
+    const mapper = createNodeSessionEventMapper({ sessionId: ref.sessionId, projectPath: 'p', providerId: 'claude', skipUserMessage: false })
+    const unfollow = await feed.follow(ref.sessionId, {
+      event: (envelope) => {
+        for (const event of mapper.map(envelope)) {
+          if (event.type !== 'transcript_window' || event.holder !== holder || !sync) continue
+          if (!presentDesktopWindowPatch(sync, event)) mismatches++
+          else if (resyncs > 0) patchesAfterResync++
+        }
+      },
+      end: () => {},
+      resync: () => { resyncs++; void read().then(reread) },
+    }, read)
+    cleanup.push(unfollow)
+
+    await send(desktop.gateway, ref, 'go')
+    await until(() => sync!.messages().some((m) => m.role === 'assistant' && view([m])[0][2] === chunks.slice(0, chunks.length / 2).join('')))
+    // The socket drops as on a network loss; the node forgets this socket's windows.
+    ;(desktop.manager.getClient(desktop.connectionId) as unknown as { ws: { terminate(): void } }).ws.terminate()
+
+    await until(async () => (await desktop.gateway.sessions.load!({ session: ref })).state.status === 'idle', 20_000)
+    await until(() => view(sync!.messages()).at(-1)?.[2] === chunks.join(''), 5_000).catch(() => {})
+    expect(resyncs).toBeGreaterThan(0)
+    expect(patchesAfterResync).toBeGreaterThan(0)
+    expect(mismatches).toBe(0)
+    expect(view(sync!.messages())).toEqual(view((await desktop.gateway.sessions.load!({ session: ref, limit: 200 })).messages))
+  }, 25_000)
 })

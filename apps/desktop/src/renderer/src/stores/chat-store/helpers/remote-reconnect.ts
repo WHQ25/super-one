@@ -2,9 +2,10 @@
  * Remote session resync.
  *
  * Main follows every open remote session through the node's pushed stream and
- * resumes it across dropped connections. When that is not enough — the events
- * missed were committed away, the node restarted, or following stopped with an
- * explicit disconnect — main asks for the session to be read again: its
+ * resumes it across dropped connections. A stream back on a new socket still
+ * needs a read: the node holds none of the old socket's transcript windows.
+ * So do missed events committed away, a node restart, and following stopped
+ * by an explicit disconnect. Main asks for the session to be read again: its
  * snapshot replaces what memory froze, and main follows it again from there.
  */
 import { hydrateRemoteSession, keepRendererOwnedState } from '@/lib/remote-session-ops'

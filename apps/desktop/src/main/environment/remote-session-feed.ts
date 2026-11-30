@@ -14,7 +14,7 @@ export interface RemoteSessionFeedSource {
       /** The topics the stream follows, as they change. */
       interest: TopicInterest
       onResnapshot: (sessionIds: string[]) => void
-      /** The stream came back on a link of another tier. */
+      /** The stream came back on another socket, or a link of another tier. */
       onRealign: () => void
       onFrame?: (frame: SessionStreamFrame) => void
       onTerminal?: RpcStreamHandlers['onTerminal']
@@ -30,7 +30,7 @@ export interface RemoteSessionListener {
   event(envelope: EnvironmentEventEnvelope): void
   /** The feed stopped for good (the connection will not come back). */
   end(err: Error): void
-  /** Read the session's snapshot again: some of its events are gone, or the link changed tier. */
+  /** Read the session's snapshot again: some of its events are gone, or the stream came back on another socket. */
   resync?(): void
 }
 

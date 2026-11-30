@@ -403,16 +403,18 @@ export class RemoteEnvironmentGateway implements EnvironmentGateway {
    * from the last frame's cursor once the connection is back — its durable
    * sequence, and the version reached in each session for streaming events —
    * so the caller sees one gapless sequence, or hears through `onResnapshot`
-   * which sessions to read again. Transport failures and a missed subscribe
-   * deadline retry until `shouldStop` says the connection will not come back;
-   * any other error ends the iteration.
+   * which sessions to read again. A stream that opens again is on another
+   * socket, whose node holds none of the old one's windows: `onRealign` asks
+   * for every followed session to be read again. Transport failures and a
+   * missed subscribe deadline retry until `shouldStop` says the connection
+   * will not come back; any other error ends the iteration.
    */
   async *subscribeEvents(input: SubscribeEventsInput): AsyncIterable<EnvironmentEventEnvelope> {
     const { signal } = input
     let after = input.afterSequence ?? '0'
     let epoch = input.epoch
     const versions: Record<string, number> = { ...input.versions }
-    let lastTier: string | null = null
+    let opened = false
     const topicsNow = () => input.interest?.current() ?? input.topics
     while (!signal?.aborted) {
       const frames: SessionStreamFrame[] = []
@@ -422,7 +424,6 @@ export class RemoteEnvironmentGateway implements EnvironmentGateway {
       let stream: TopicStream | null = null
       let stopWatch: (() => void) | undefined
       try {
-        const tier = this.client.tier
         const opening = this.client.subscribeEvents(
           {
             afterSequence: after,
@@ -451,8 +452,8 @@ export class RemoteEnvironmentGateway implements EnvironmentGateway {
           await pending
         })
         stream = await opening
-        if (lastTier !== null && tier !== lastTier) input.onRealign?.()
-        lastTier = tier
+        if (opened) input.onRealign?.()
+        opened = true
       } catch (err) {
         stopWatch?.()
         stream?.close()

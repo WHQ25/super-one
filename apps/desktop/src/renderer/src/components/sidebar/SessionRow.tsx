@@ -12,6 +12,7 @@ import { useAppStore, useHasRealProject } from '@/stores/app'
 import { useRealtimeCallStore } from '@/stores/realtime-call'
 import { REALTIME_VOICE_GLYPH_SCALE } from '@/lib/realtime-voice-visuals'
 import { connectionIdForProjectKey } from '@/lib/session-list-ops'
+import { parseRemoteProjectKey } from '@/lib/remote-project-key'
 import { armedSendFor, useScheduledSendsStore } from '@/stores/scheduled-sends'
 import { formatSendWhen } from '@/components/chat/scheduled-send-time'
 import { remoteControllerBadgeText } from '@/components/chat/RemoteControllerBanner'
@@ -60,6 +61,20 @@ function useSessionStallLevel(folderPath: string, sessionId: string, isRunning: 
     (s) => !!s.projectSessions[folderPath]?._sessions?.[sessionId]?.runningSlashCommand,
   )
   return useStallLevel(isRunning && !inSlashCommand, useSessionLastEventAt(folderPath, sessionId))
+}
+
+/**
+ * A sent turn a remote node has not started yet. Most harnesses stay idle until
+ * the host reports the turn, which takes a visible round trip over the relay;
+ * local sends start too fast for the glyph to matter.
+ */
+export function useRemoteSendPending(folderPath: string, sessionId: string): boolean {
+  const remote = parseRemoteProjectKey(folderPath) !== null
+  return useChatStore((s) => {
+    if (!remote) return false
+    const entry = s.projectSessions[folderPath]?._sessions?.[sessionId]
+    return !!entry?.awaitingAssistantReply && entry.status !== 'streaming'
+  })
 }
 
 function SessionStatusSpinner({ stallLevel }: { stallLevel: StallLevel }) {
@@ -150,6 +165,7 @@ function sessionLeadingGlyph({
   remote,
   harnessStatus,
   isRunning,
+  sendingLabel,
   stallLevel,
   showHarnessIcon = false,
 }: {
@@ -163,6 +179,8 @@ function sessionLeadingGlyph({
   remote: boolean
   harnessStatus: SessionIconProps['status']
   isRunning: boolean
+  /** Set while a sent turn waits for a remote node to start it. */
+  sendingLabel: string | null
   stallLevel: StallLevel
   showHarnessIcon?: boolean
 }) {
@@ -172,6 +190,7 @@ function sessionLeadingGlyph({
     return <HarnessIcon status="running" active={isSessionActive} renderLevel="compact" runningGlyph={voiceGlyph} />
   }
   if (remote) return <Smartphone className="size-3 text-sidebar-foreground/70" />
+  if (sendingLabel) return <Loader2 aria-label={sendingLabel} className="size-3 animate-spin text-sidebar-foreground/70" />
   if (HarnessIcon && (harnessStatus !== 'default' || showHarnessIcon)) {
     return <HarnessIcon status={harnessStatus} active={isSessionActive} renderLevel="compact" />
   }
@@ -363,6 +382,7 @@ export const SessionRow = memo(function SessionRow({
   const stallLevel = useSessionStallLevel(folderPath, session.sessionId, isRunning)
   const childTurnOpen = useSpawnChildTurnOpen(folderPath, session.sessionId)
   const settling = useSessionSettlePending(folderPath, session.sessionId)
+  const sendPending = useRemoteSendPending(folderPath, session.sessionId)
   const view = sessionRowViewModel({
     hasRealProject,
     folderPath,
@@ -437,6 +457,7 @@ export const SessionRow = memo(function SessionRow({
       view={view}
       HarnessIcon={HarnessIcon}
       scheduledLabel={scheduledLabel}
+      sendingLabel={sendPending ? t('chat.sending') : null}
       voiceGlyph={voiceGlyph}
       remote={remoteSessionIds.includes(session.sessionId)}
       stallLevel={stallLevel}
@@ -475,6 +496,7 @@ function SessionRowFrame({
   view,
   HarnessIcon,
   scheduledLabel,
+  sendingLabel,
   voiceGlyph,
   remote,
   stallLevel,
@@ -509,6 +531,7 @@ function SessionRowFrame({
   view: ReturnType<typeof sessionRowViewModel>
   HarnessIcon: ReturnType<typeof resolveSessionIcon>
   scheduledLabel: string | null
+  sendingLabel: string | null
   voiceGlyph: ReactNode
   remote: boolean
   stallLevel: StallLevel
@@ -577,6 +600,7 @@ function SessionRowFrame({
                   remote,
                   harnessStatus: view.harnessStatus,
                   isRunning: view.isRunning,
+                  sendingLabel,
                   stallLevel,
                   showHarnessIcon,
                 })}

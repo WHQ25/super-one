@@ -2,6 +2,7 @@ import { useLayoutEffect } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, within } from 'storybook/test'
 import { setSessionSettlePending } from '@/lib/session-settle-pending'
+import { createDefaultPerSessionState, createDefaultProjectState, useChatStore } from '@/stores/chat'
 import type { PinnedSessionEntry } from '@superone/shared/agent-types'
 import type { SessionHoverModel } from '@/lib/multi-host/session-hover'
 import { PinnedSessionRow } from './PinnedSessionRow'
@@ -94,6 +95,33 @@ export const Settling: Story = {
   render: () => <SettlingPreview />,
   play: async ({ canvasElement }) => {
     const spinner = await within(canvasElement).findByLabelText('Settling…')
+    await expect(spinner).toHaveClass('animate-spin')
+    await expect(canvasElement.querySelector('.session-icon-ground')).toBeNull()
+  },
+}
+
+function SendingPreview() {
+  useLayoutEffect(() => {
+    const prev = useChatStore.getState()
+    const project = createDefaultProjectState()
+    const live = createDefaultPerSessionState()
+    live.awaitingAssistantReply = true
+    project._sessions[session.sessionId] = live
+    useChatStore.setState({ projectSessions: { [session.folderPath]: project } })
+    return () => useChatStore.setState(prev)
+  }, [])
+  return (
+    <div className="w-72 bg-sidebar p-2 text-sidebar-foreground">
+      <PinnedSessionRow session={session} isActive={false} status="idle" isUnseen={false} hover={hover} {...callbacks} />
+    </div>
+  )
+}
+
+export const Sending: Story = {
+  name: 'Sending before a remote node starts the turn',
+  render: () => <SendingPreview />,
+  play: async ({ canvasElement }) => {
+    const spinner = await within(canvasElement).findByLabelText('Sending…')
     await expect(spinner).toHaveClass('animate-spin')
     await expect(canvasElement.querySelector('.session-icon-ground')).toBeNull()
   },

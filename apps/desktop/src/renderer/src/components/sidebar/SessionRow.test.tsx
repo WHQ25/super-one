@@ -131,6 +131,26 @@ describe('SessionRow opening icon', () => {
     expect(container.querySelectorAll('.group\\/session')).toHaveLength(1)
   })
 
+  it.each([
+    ['a remote node', 'remote:lab:/work', true],
+    ['this machine', FOLDER, false],
+  ])('shows a sending spinner before %s starts the turn: %s', (_where, folderPath, spins) => {
+    const project = createDefaultProjectState()
+    const live = createDefaultPerSessionState()
+    live.awaitingAssistantReply = true
+    project._sessions.send = live
+    useChatStore.setState({ activeProject: folderPath, projectSessions: { [folderPath]: project } })
+    const pinned = { ...entry('send', 'Pinned send'), folderPath, folderName: 'work' }
+    const { container } = render(
+      <div>
+        <SessionRow session={entry('send', 'Sending a turn')} folderPath={folderPath} animateTitle={false} {...noop} />
+        <PinnedSessionRow session={pinned} isActive={false} status="idle" isUnseen={false} {...noop} />
+      </div>,
+    )
+    expect(screen.queryAllByLabelText('Sending…')).toHaveLength(spins ? 2 : 0)
+    expect(container.querySelector('.group\\/session .lucide-message-square') === null).toBe(spins)
+  })
+
   it('keeps the opening spinner in front of the settle control', () => {
     render(
       <div>

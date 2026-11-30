@@ -171,6 +171,35 @@ describe('compaction boundary cursor', () => {
     expect(text('turn:after:c1')).toBe('After the compaction.')
   })
 
+  it('continues above the held compaction rows once a page completes the cut turn', () => {
+    const event = { type: 'compact_boundary' as const, trigger: 'auto' as const, preTokens: 100 }
+    const text = (value: string) => ({ type: 'text' as const, text: value })
+    const before = textMessage('turn', 'assistant', 'Before the compaction.', 'streaming')
+    const first = buildCompactBoundaryMessage(event, 'c1', '', before)
+    const middle: ChatMessage = { ...before, content: [...before.content, text('Between the compactions.')] }
+    const second = buildCompactBoundaryMessage({ ...event, preTokens: 120 }, 'c2', '', middle, [first])
+    const turn: ChatMessage = { ...middle, content: [...middle.content, ...Array.from({ length: 6 }, (_, i) => text(`After both, step ${i}.`))] }
+    const messages = [textMessage('user', 'user', 'go'), first, second, turn]
+    const views = new WindowViews()
+    const small = { maxBytes: 64 * 1024, maxFragments: 24, targetChars: 20 }
+    const serve = (request: { anchor?: TranscriptWindowState['older'] & {}; direction?: 'before' } = {}) =>
+      views.serve({ sessionId: 's', holder: 'phone', messages, request: { folds: true, cutRows: true, ...request }, budget: small })
+    let held = applyWindowResult(null, serve(), EMPTY_WINDOW_LOOKUP).state
+    expect(held.messages.map((row) => row.id)).toEqual(['c1', 'c2', 'turn'])
+    const pages: string[][] = []
+    while (held.older && pages.length < 20) {
+      const page = serve({ anchor: held.older, direction: 'before' })
+      pages.push(page.messages.map((row) => row.id))
+      held = applyWindowResult(held, page, windowLookup(held), 'older').state
+    }
+    // Every page grows the turn until it is whole; the next one reads above c1, not c2 and c1 again.
+    expect(pages.slice(0, -1).every((ids) => ids.join() === 'turn')).toBe(true)
+    expect(pages.at(-1)).toEqual(['user'])
+    expect(held.older).toBeNull()
+    expect(viewRows(held).map((row) => row.id))
+      .toEqual(['user', 'turn', 'c1', 'turn:after:c1', 'c2', 'turn:after:c2'])
+  })
+
   it('draws a marker whose cut is on screen when a streaming turn opens', () => {
     const opened = textMessage('turn', 'assistant', longReplyText(40 * 1024), 'streaming')
     const cut = buildCompactBoundaryMessage({ type: 'compact_boundary', trigger: 'auto', preTokens: 100 }, 'c1', '', opened)

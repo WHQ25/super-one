@@ -13,6 +13,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Run the full suite on any branch without opening a PR:
+  # `gh workflow run ci.yml --ref <branch>`.
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}

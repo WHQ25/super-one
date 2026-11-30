@@ -30,7 +30,7 @@ import { AGENT_EVENT_BATCH_MS } from '@superone/shared/agent-event-batcher'
 import { sandboxInfoFromMode } from '@superone/shared/harness/harness-sandbox'
 import type { CachedTranscript, CachedWindow, RelayClient } from '@superone/relay-client'
 import type { VoiceCapability } from '@superone/shared/realtime-voice'
-import { restoreSession, restoreWindowSession, TranscriptWindowUnsupportedError, type RestoredSession, type RestoredWindowSession, type WindowRestorePreview } from '@superone/relay-client'
+import { PHONE_WINDOW_FLAGS, restoreSession, restoreWindowSession, TranscriptWindowUnsupportedError, type RestoredSession, type RestoredWindowSession, type WindowRestorePreview } from '@superone/relay-client'
 import { TRANSCRIPT_FOLD_METHOD, TRANSCRIPT_WINDOW_METHOD, TRANSCRIPT_WINDOW_SCHEMA, type TranscriptFoldResult, type TranscriptWindowPatch, type TranscriptWindowResult } from '@superone/shared/environment/transcript-window'
 import { cacheableWindow, TranscriptWindowSync, WINDOW_CACHE_BYTES } from '@superone/shared/transcript-window/window-sync'
 import { utf8Length } from '@superone/shared/transcript-window/content-digest'
@@ -377,7 +377,7 @@ export class ChatRuntime {
         ...(around ? { anchor: { messageId: around }, direction: 'around' } : {}),
         ...(viewport ? { viewport } : {}),
         includeState: false,
-        folds: true,
+        ...PHONE_WINDOW_FLAGS,
       }).finally(() => { if (this.pagePatches === patches) this.pagePatches = null })
       if (generation !== this.restoreGeneration || this.window !== sync) throw new Error('Session changed')
       if (result.schema !== TRANSCRIPT_WINDOW_SCHEMA) throw new Error('Transcript window format changed')

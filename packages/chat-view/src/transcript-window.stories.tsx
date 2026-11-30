@@ -10,9 +10,10 @@ import { TranscriptWindowSync } from '@superone/shared/transcript-window/window-
 import { planProcessFolds } from '@superone/chat-core/turn-process/process-folds'
 import { ChatView } from './ChatView'
 import { collapsedHistoryTranscript } from './fixtures/collapsed-history'
+import { compactedStreamingTurn, cutWindow } from './fixtures/cut-window'
 import type { TranscriptWindowPage } from './protocol'
 
-type Content = 'prose' | 'fence' | 'table' | 'omitted' | 'omitted-loading' | 'collapsed' | 'folded'
+type Content = 'prose' | 'fence' | 'table' | 'omitted' | 'omitted-loading' | 'collapsed' | 'folded' | 'compacted'
 type Native = 'ready' | 'loading' | 'error' | 'copy-loading'
 
 const BUDGET = { ...DEFAULT_WINDOW_BUDGET, maxBytes: 48 * 1024, targetChars: 3000 }
@@ -70,6 +71,7 @@ function TranscriptWindowPreview({ content = 'prose', native = 'ready', scheme =
     const host = globalThis as typeof globalThis & { ReactNativeWebView?: { postMessage(raw: string): void }; __applyHost?: (value: unknown) => void }
     const previous = host.ReactNativeWebView
     const folds = content === 'folded' ? foldingHost(240) : null
+    const compacted = content === 'compacted' ? cutWindow(compactedStreamingTurn([longReplyText(40 * 1024)]), BUDGET) : null
     const transcript = content === 'collapsed' ? collapsedHistoryTranscript()
       : [textMessage('ask', 'user', 'Show me everything.'), reply(content)]
     const source = windowSource(transcript)
@@ -87,6 +89,7 @@ function TranscriptWindowPreview({ content = 'prose', native = 'ready', scheme =
       if (request.action === 'loadEarlier') {
         if (native === 'loading') return
         if (native === 'error' && !failed) { failed = true; answer({ error: 'Temporary history failure' }); return }
+        if (compacted) { answer({ result: compacted.pages.shift() ?? { messages: [], messageOrder: [], replace: false, hasMoreHistory: false, hasNewerHistory: false } }); return }
         window = applyWindowResult(window, { ...selectTranscriptWindow(source, { anchor: window.older!, direction: 'before' }, BUDGET), total: transcript.length }, EMPTY_WINDOW_LOOKUP, 'older').state
         answer({ result: page() })
       } else if (request.action === 'loadTranscriptFold' && folds) {
@@ -108,8 +111,9 @@ function TranscriptWindowPreview({ content = 'prose', native = 'ready', scheme =
     // The desktop marks an addressed body it is still reading; the phone never sets it.
     const paint = (message: ChatMessage): ChatMessage => content !== 'omitted-loading' ? message : { ...message, content: message.content.map((block) =>
       block.type === 'notice' && block.kind === 'omitted' ? { ...block, loading: true } : block) }
-    host.__applyHost?.({ type: 'hydrate', transcriptWindow: true, hasMoreHistory: !folds && window.older !== null, sessionStatus: 'idle',
-      messages: folds ? folds.sync.messages() : window.messages.map(materializeWindowMessage).map(paint) })
+    host.__applyHost?.({ type: 'hydrate', transcriptWindow: true, hasMoreHistory: compacted ? true : !folds && window.older !== null,
+      sessionStatus: compacted ? 'streaming' : 'idle',
+      messages: compacted ? compacted.tail : folds ? folds.sync.messages() : window.messages.map(materializeWindowMessage).map(paint) })
     return () => { host.ReactNativeWebView = previous }
   }, [content, native, scheme, locale])
   return <div className="mx-auto" style={{ maxWidth: width }}><ChatView /></div>
@@ -151,3 +155,11 @@ export const FoldedProcessLoading: Story = { args: { content: 'folded', native: 
 /** The first page fails; Retry reads it again. */
 export const FoldedProcessRetry: Story = { args: { content: 'folded', native: 'error' } }
 export const FoldedProcessNarrow: Story = { args: { content: 'folded', width: 320 } }
+/**
+ * A streaming turn cut by two compactions, opened on its tail as a `cutRows`
+ * host serves it. Scrolling up pages the turn back in; each marker draws in
+ * place once its cut is on screen.
+ */
+export const CompactedStreamingTurn: Story = { args: { content: 'compacted' } }
+export const CompactedStreamingTurnLoading: Story = { args: { content: 'compacted', native: 'loading' } }
+export const CompactedStreamingTurnNarrow: Story = { args: { content: 'compacted', width: 320 } }

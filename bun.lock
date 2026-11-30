@@ -570,6 +570,7 @@
       },
       "devDependencies": {
         "@playwright/test": "^1.59.1",
+        "@superone/runtime": "workspace:*",
         "@tailwindcss/vite": "^4.1.18",
         "@types/mdast": "^4.0.4",
         "@types/react": "^19.2.13",

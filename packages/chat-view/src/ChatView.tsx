@@ -2,7 +2,7 @@ import { invalidateSessionLinkMetadata } from './portable-session-links'
 import { contiguousHistoryRange, needsHistoryPage, globalHistoryRange } from './history-navigation'
 import { extendHistoryIndex, mergeIndexedHistory, type SessionHistoryIndex } from '@superone/shared/session-history-index'
 import { EdgeLoader } from './EdgeLoader'
-import { historyEdgeKey, useHistoryEdges } from './use-history-edges'
+import { historyEdgeKey, olderEdgeIndex, useHistoryEdges } from './use-history-edges'
 import { deliverDetail, documentDetailClient } from './document-detail'
 import { DetailScopeProvider, type DetailScope } from './detail-scope'
 import { applyDocumentTheme, initialDocumentScheme } from './document-theme'
@@ -764,10 +764,11 @@ export function ChatView() {
     || (state.session.transcriptWindow ? state.session.hasNewerHistory
       : !!state.navigation && needsHistoryPage(state.messages, state.navigation, state.range, 'after'))
   const moreAfter = bottomBusy || hasLater
+  const olderEdge = olderEdgeIndex(state.messages, state.range.start)
   const edges = useHistoryEdges({
     epoch: state.transcriptEpoch,
     older: state.range.start > 0 || state.hasMoreHistory || needsEarlierPage(state)
-      ? historyEdgeKey(state.messages[state.range.start], state.range.start, 'older') : null,
+      ? historyEdgeKey(state.messages[olderEdge], olderEdge, 'older') : null,
     newer: hasLater ? historyEdgeKey(state.messages[state.range.end - 1], state.range.end, 'newer') : null,
     busy: historyLoading || navigationLoading || visible.length === 0 || !!state.scrollTarget,
     notBefore: () => navigatingUntilRef.current,

@@ -4,6 +4,10 @@ import { resolve } from 'node:path'
 import { compactProcessHistory } from '../src/fixtures/transcript-segmentation'
 import type { ChatMessage, CodexThreadItem } from '@superone/shared/agent-types'
 import { buildCompactBoundaryMessage } from '@superone/shared/compact-boundary'
+import { longReplyText, textMessage } from '@superone/shared/transcript-window/window-fixtures'
+import { cutWindow } from '../src/fixtures/cut-window'
+import { openCutWindow } from './fixtures/cut-window'
+import { scrollToEdge } from './fixtures/scroll-to-edge'
 
 test.beforeEach(async ({ page }) => {
   await page.context().setOffline(true)
@@ -131,4 +135,32 @@ test('each stretch of a legacy Codex turn split by multiple compactions has its 
   await detail.nth(1).click()
   await expect(page.getByText('echo between-compacts', { exact: true })).toHaveCount(0)
   await expect(page.getByText('echo after-compacts', { exact: true })).toBeVisible()
+})
+
+test('draws a marker whose cut is on screen when a streaming compacted turn opens partway', async ({ page }) => {
+  const opened = textMessage('turn', 'assistant', longReplyText(40 * 1024), 'streaming')
+  const boundary = buildCompactBoundaryMessage({ type: 'compact_boundary', trigger: 'auto', preTokens: 100 }, 'c1', '', opened)
+  const turn: ChatMessage = { ...opened, content: [...opened.content, { type: 'text', text: 'After the compaction.' }] }
+  const cut = cutWindow([textMessage('user', 'user', 'go'), boundary, turn], { maxBytes: 64 * 1024, maxFragments: 24, targetChars: 3000 })
+  expect(cut.tail.map((row) => row.id)).toEqual(['c1', 'turn'])
+  await openCutWindow(page, cut, true)
+  // In place before any page arrives.
+  const marker = page.locator('[data-turn-id="c1"]')
+  await expect(marker).toBeVisible()
+  await expect(page.getByText('After the compaction.')).toBeVisible()
+  const order = () => page.locator('article[data-turn-id], [data-turn-id="c1"]')
+    .evaluateAll((elements) => elements.map((element) => element.getAttribute('data-turn-id')))
+  expect(await order()).toEqual(['turn', 'c1', 'turn:after:c1'])
+
+  await scrollToEdge(page)
+  await expect.poll(() => page.evaluate(() => (globalThis as any).calls.includes('loadEarlier'))).toBe(true)
+  const top = () => marker.evaluate((element) => element.getBoundingClientRect().top)
+  const shown = await top()
+  const head = page.locator('article[data-turn-id="turn"]')
+  const length = await head.evaluate((element) => element.textContent!.length)
+  await page.evaluate(() => (globalThis as any).finishEarlier())
+  await expect.poll(() => head.evaluate((element) => element.textContent!.length)).toBeGreaterThan(length)
+  await page.evaluate(() => new Promise(requestAnimationFrame))
+  expect(Math.abs(await top() - shown)).toBeLessThan(4)
+  expect(await order()).toEqual(['turn', 'c1', 'turn:after:c1'])
 })

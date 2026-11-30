@@ -177,7 +177,14 @@ them. A desktop also asks for `keepHeld`: fragments it holds by digest do not
 count toward a tail's screen, so a return to a chat reaches back across what
 main holds (coverage carries up to 512 fragments) and the host records it.
 A `cutRows` holder takes a new message whole when it fits the live bytes,
-without the phone's fragment cap. When a tail or a patch still starts inside a
+without the phone's fragment cap. Its runs that are not whole settled rows
+are named by one manifest (coverage `prefix`, all but a streaming reply's
+growing last fragment, up to 4,096 fragments per read), and the host answers
+with `reusePrefix` instead of a reference per fragment. Its live patches name
+a held message's unchanged leading fragments the same way, so a token on a
+long reply costs a few hundred bytes rather than a reference per held
+fragment. A manifest the client cannot match makes the read retry without
+coverage, or the patch stale. When a tail or a patch still starts inside a
 message, main keeps the window it let go of and names those bodies on the
 older pages that read them back; a page always continues from main's own
 window start.

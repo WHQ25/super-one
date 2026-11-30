@@ -115,7 +115,7 @@ export async function loadRemoteTranscriptWindow(
     cutRows: true,
     keepHeld: true,
     ...(input.anchor ? { anchor: input.anchor, direction: input.direction } : {}),
-    ...(have && held && covered ? { have: windowCoverage(covered, held.current.compactRows) } : {}),
+    ...(have && held && covered ? { have: windowCoverage(covered, held.current.compactRows, held.current.cutRows) } : {}),
   })
   const startedAt = held?.current.older
   let result = await call(request(true))

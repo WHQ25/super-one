@@ -13,7 +13,7 @@ import { boundaryCursor } from '@superone/shared/transcript-boundary'
 import { contentDigest, utf8Length } from '@superone/shared/transcript-window/content-digest'
 import { FOLD_KEY_PREFIX, foldMessageFragments, foldRevision, selectFoldPage, type FoldedFragments } from '@superone/shared/transcript-window/folds'
 import { fragmentDigest, MessageFragmenter, textBody, type MessageFragments } from '@superone/shared/transcript-window/fragment-message'
-import { coverageMap, matchWindowCoverage, olderWindowAnchor, selectTranscriptWindow, wireWindowFragment, type SelectedWindow, type WindowCoverageMap, type WindowSource } from '@superone/shared/transcript-window/select-window'
+import { coverageMap, matchWindowCoverage, olderWindowAnchor, selectTranscriptWindow, wireWindowFragment, withReusedPrefix, type SelectedWindow, type WindowCoverageMap, type WindowSource } from '@superone/shared/transcript-window/select-window'
 import { planProcessFolds, type ProcessFoldPlan } from '@superone/chat-core/turn-process/process-folds'
 import { projectWindowMessage } from './window-projection'
 import { arrayTranscript, type TranscriptAccess } from './transcript-access'
@@ -245,6 +245,8 @@ export class WindowViews {
         delete message.metaDigest
         message.reuseRow = have.row[1]
         message.fragments = []
+      } else if (have?.prefix && have.prefixAt !== undefined && have.prefixAt >= 0 && message.omittedBefore === have.prefixAt) {
+        Object.assign(message, withReusedPrefix(message, have.prefix[0]))
       }
     }
     const ids = selected.messages.map((message) => message.id)
@@ -474,6 +476,7 @@ function diffHeld(held: HeldWindow, messages: readonly ChatMessage[], fragments:
       // A message entering with its newest fragments moves the window start past
       // everything above it. A desktop paints whole rows, so only bytes bound it.
       maxFragments: held.cutRows ? Number.MAX_SAFE_INTEGER : LIVE_MESSAGE_BUDGET.maxFragments,
+      reusePrefix: held.cutRows,
     })
     const bytes = message ? patchBytes(message) : 0
     if (bytes > remaining && changed.length) { start = r + 1; break }
@@ -536,18 +539,20 @@ function diffMessage(previous: HeldMessage | undefined, current: MessageFragment
     omittedAfter,
   }
   if (unchanged) return { message: null, record }
-  return {
-    record,
-    message: {
-      id: current.id,
-      index,
-      metaDigest: current.metaDigest,
-      ...(metaHeld ? {} : { meta: current.meta }),
-      fragments: sent,
-      omittedBefore,
-      omittedAfter,
-    },
+  const message: TranscriptWindowMessage = {
+    id: current.id,
+    index,
+    metaDigest: current.metaDigest,
+    ...(metaHeld ? {} : { meta: current.meta }),
+    fragments: sent,
+    omittedBefore,
+    omittedAfter,
   }
+  if (!limit.reusePrefix || !previous) return { record, message }
+  // The fragments the client holds in place and unchanged go as one manifest.
+  let kept = 0
+  while (kept < sent.length && previous.keys[kept] === sent[kept].key && !sent[kept].body && sent[kept].append === undefined) kept++
+  return { record, message: withReusedPrefix(message, kept) }
 }
 
 /**
@@ -649,8 +654,8 @@ function patchBytes(message: TranscriptWindowMessage): number {
   return utf8Length(JSON.stringify(message)) + 1
 }
 
-/** What one message may add to a patch. */
-interface LiveLimit { maxBytes: number; maxFragments: number }
+/** What one message may add to a patch, and whether its unchanged leading fragments go as one manifest. */
+interface LiveLimit { maxBytes: number; maxFragments: number; reusePrefix?: boolean }
 
 /** First fragment a message enters with: as many newest ones as `limit` allows, and at least one. */
 function tailStart(current: MessageFragments, limit: LiveLimit): number {

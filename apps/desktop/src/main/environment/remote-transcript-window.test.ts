@@ -475,6 +475,26 @@ describe('remote window reach after a tail read', () => {
     return { held, results, fragments: results.flatMap((result) => result.messages.flatMap((message) => message.fragments)) }
   }
 
+  it('names a long reply by one manifest when the chat is opened again', async () => {
+    for (const status of ['streaming', 'complete'] as const) {
+      const transcript = [...conversation(6), { ...reply(300), status }]
+      const { call } = host(() => transcript)
+      let held = await pageToStart(call, (await loadRemoteTranscriptWindow(call, null, { sessionId: 's', viewport })).held)
+      const results: TranscriptWindowResult[] = []
+      held = (await loadRemoteTranscriptWindow(async (request) => {
+        const result = await call(request)
+        results.push(result)
+        return result
+      }, held, { sessionId: 's', viewport })).held
+      expect(fragmentsOf(held)).toBe(900)
+      expect(held.current.older).toBeNull()
+      const [read] = results
+      expect(read.messages.find((message) => message.id === 'a')?.reusePrefix?.[0]).toBe(899)
+      expect(read.messages.flatMap((message) => message.fragments).every((fragment) => !fragment.body)).toBe(true)
+      expect(JSON.stringify(read.messages).length).toBeLessThan(2 * 1024)
+    }
+  })
+
   it('pages back the fragments main held of a reply that outgrew them while it was not patched', async () => {
     let transcript = [...conversation(6), reply(100)]
     const { call } = host(() => transcript)
@@ -488,30 +508,20 @@ describe('remote window reach after a tail read', () => {
     expect(paged.fragments.filter((fragment) => fragment.body).length).toBe(1200 - 300 - tail)
   })
 
-  it('pages a reply longer than the coverage limit back in from the bodies main let go of', async () => {
-    const transcript = [...conversation(6), reply(300)]
+  it('pages a reply longer than coverage names back in from the bodies main let go of', async () => {
+    const transcript = [...conversation(6), reply(1400)]
     const { call, requests } = host(() => transcript)
     let held = await pageToStart(call, (await loadRemoteTranscriptWindow(call, null, { sessionId: 's', viewport })).held)
-    expect(fragmentsOf(held)).toBe(900)
+    expect(fragmentsOf(held)).toBe(4200)
     held = (await loadRemoteTranscriptWindow(call, held, { sessionId: 's', viewport })).held
     expect(ids(held)).toEqual(['a'])
+    expect(held.current.older?.messageId).toBe('a')
     const sent = requests.length
     const paged = await pageRecorded(call, held)
-    expect(fragmentsOf(paged.held)).toBe(900)
+    expect(fragmentsOf(paged.held)).toBe(4200)
     expect(ids(paged.held)).toEqual([...conversation(6).map((message) => message.id), 'a'])
     // Every older page named the bodies main had dropped; none came back.
     expect(requests.slice(sent).every((request) => request.have?.length)).toBe(true)
-    expect(paged.fragments.every((fragment) => !fragment.body)).toBe(true)
-  })
-
-  it('pages a settled reply longer than the coverage limit back in without its bodies', async () => {
-    const transcript = [...conversation(6), { ...reply(300), status: 'complete' as const }]
-    const { call } = host(() => transcript)
-    let held = await pageToStart(call, (await loadRemoteTranscriptWindow(call, null, { sessionId: 's', viewport })).held)
-    held = (await loadRemoteTranscriptWindow(call, held, { sessionId: 's', viewport })).held
-    expect(held.current.older?.messageId).toBe('a')
-    const paged = await pageRecorded(call, held)
-    expect(fragmentsOf(paged.held)).toBe(900)
     expect(paged.fragments.every((fragment) => !fragment.body)).toBe(true)
   })
 

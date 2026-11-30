@@ -11,7 +11,7 @@ import type {
 import { contentKeyStamp, stampContentKey } from '../transcript-boundary'
 import { utf8Length } from './content-digest'
 import { fragmentDigest } from './fragment-message'
-import { MAX_COVERAGE_PAIRS, olderWindowAnchor, windowRowDigest } from './select-window'
+import { MAX_COVERAGE_PAIRS, MAX_PREFIX_FRAGMENTS, MIN_PREFIX_FRAGMENTS, olderWindowAnchor, windowRowDigest, windowRunDigest } from './select-window'
 import { textContextPrefix } from './text-cuts'
 
 export interface WindowStoreFragment {
@@ -49,6 +49,8 @@ export interface TranscriptWindowState {
 /** Bodies a client kept from earlier windows (its cache), addressed by digest. */
 export interface WindowBodyLookup {
   message?(id: string): WindowStoreMessage | undefined
+  /** `count` held fragments of a message from key `first`, matching manifest `digest`. */
+  run?(messageId: string, first: string, count: number, digest: string): WindowStoreFragment[] | undefined
   body(messageId: string, key: string, digest: string): TranscriptFragmentBody | undefined
   meta(messageId: string, digest: string): TranscriptWindowMeta | undefined
 }
@@ -60,6 +62,7 @@ export function windowLookup(state: TranscriptWindowState | null, fallback: Wind
   const byId = new Map(state?.messages.map((message) => [message.id, message]))
   return {
     message: (id) => byId.get(id) ?? fallback.message?.(id),
+    run: (messageId, first, count, digest) => heldRun(byId.get(messageId), first, count, digest) ?? fallback.run?.(messageId, first, count, digest),
     body: (messageId, key, digest) => byId.get(messageId)?.fragments.find((f) => f.key === key && f.digest === digest)?.body
       ?? fallback.body(messageId, key, digest),
     meta: (messageId, digest) => {
@@ -167,6 +170,12 @@ export function applyWindowPatch(state: TranscriptWindowState, patch: Transcript
   return { state: { ...state, messages, older, total: patch.total }, stale }
 }
 
+function heldRun(message: WindowStoreMessage | undefined, first: string, count: number, digest: string): WindowStoreFragment[] | undefined {
+  const at = message ? message.fragments.findIndex((fragment) => fragment.key === first) : -1
+  const run = at < 0 ? [] : message!.fragments.slice(at, at + count)
+  return run.length === count && windowRunDigest(run) === digest ? run : undefined
+}
+
 function resolveMessage(message: TranscriptWindowMessage, existing: WindowStoreMessage | undefined, lookup: WindowBodyLookup): WindowStoreMessage | null {
   if (message.reuseRow !== undefined) {
     if (!existing || existing.omittedBefore || existing.omittedAfter
@@ -177,6 +186,13 @@ function resolveMessage(message: TranscriptWindowMessage, existing: WindowStoreM
   const meta = message.meta ?? (existing?.metaDigest === message.metaDigest ? existing.meta : lookup.meta(message.id, message.metaDigest))
   if (!meta) return null
   const fragments: WindowStoreFragment[] = []
+  if (message.reusePrefix) {
+    const [count, digest, first] = message.reusePrefix
+    // A page back can name a run the held window let go of; the lookup still has it.
+    const run = heldRun(existing, first, count, digest) ?? lookup.run?.(message.id, first, count, digest)
+    if (!run) return null
+    fragments.push(...run)
+  }
   for (const fragment of message.fragments) {
     const held = existing?.fragments.find((candidate) => candidate.key === fragment.key)
     let body = fragment.body
@@ -278,10 +294,16 @@ export function materializeWindowMessage(message: WindowStoreMessage): ChatMessa
   return result
 }
 
-/** Coverage of the held window, newest first, bounded to what a host reads. */
-export function windowCoverage(messages: readonly WindowStoreMessage[], compactRows = false): TranscriptWindowCoverage[] {
+/**
+ * Coverage of the held window, newest first, bounded to what a host reads.
+ * With `prefixes` (a host that serves `cutRows`), a run that is not a whole
+ * settled row is named by one manifest, all but its last fragment, which a
+ * streaming reply is still growing.
+ */
+export function windowCoverage(messages: readonly WindowStoreMessage[], compactRows = false, prefixes = false): TranscriptWindowCoverage[] {
   const coverage: TranscriptWindowCoverage[] = []
   let pairs = 0
+  let prefixed = 0
   for (let i = messages.length - 1; i >= 0 && pairs < MAX_COVERAGE_PAIRS; i--) {
     const message = messages[i]
     const count = message.fragments.length
@@ -289,6 +311,16 @@ export function windowCoverage(messages: readonly WindowStoreMessage[], compactR
       && count > 0 && count <= MAX_COVERAGE_PAIRS - pairs) {
       coverage.push({ id: message.id, meta: message.metaDigest, f: [], row: [count, windowRowDigest(message)] })
       pairs += count
+      continue
+    }
+    const run = Math.min(count - 1, MAX_PREFIX_FRAGMENTS - prefixed)
+    if (prefixes && run >= MIN_PREFIX_FRAGMENTS && pairs + 2 <= MAX_COVERAGE_PAIRS) {
+      // The newest part of a run longer than what is left; the rest pages back in.
+      const named = message.fragments.slice(count - 1 - run, count - 1)
+      const last = message.fragments[count - 1]
+      coverage.push({ id: message.id, meta: message.metaDigest, f: [[last.key, last.digest]], prefix: [run, windowRunDigest(named), named[0].key] })
+      prefixed += run
+      pairs += 2
       continue
     }
     const f: Array<[string, string]> = []

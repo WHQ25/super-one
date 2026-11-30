@@ -183,12 +183,19 @@ export function windowAnchor(message: { id: string; fragments: ReadonlyArray<{ k
 
 /** Coverage a host reads; a client sends its held window, which never needs more. */
 export const MAX_COVERAGE_PAIRS = 2 * MAX_WINDOW_FRAGMENTS
+/** Fragments all coverage `prefix` runs of one read may name together. */
+export const MAX_PREFIX_FRAGMENTS = 16 * MAX_WINDOW_FRAGMENTS
+/** Shortest run worth a manifest instead of its references. */
+export const MIN_PREFIX_FRAGMENTS = 8
 
 export type WindowCoverageMap = Map<string, {
   meta?: string
   f: Map<string, string>
   row?: [number, string]
   matchesFragments?: boolean
+  prefix?: [number, string, string]
+  /** Fragment index the prefix starts at once checked; -1 when it did not match. */
+  prefixAt?: number
 }>
 
 type RowManifest = { metaDigest: string; fragments: ReadonlyArray<Pick<TranscriptWindowFragment, 'key' | 'digest' | 'contentKey'>> }
@@ -198,8 +205,32 @@ export function windowRowDigest(row: RowManifest, metaDigest = row.metaDigest): 
   return contentDigest(JSON.stringify([metaDigest, row.fragments.map((f) => [f.key, f.digest, f.contentKey])]))
 }
 
+/** Manifest of a run of fragments: identical digests imply the same keys, bodies and content-key stamps in order. */
+export function windowRunDigest(fragments: RowManifest['fragments']): string {
+  return contentDigest(JSON.stringify(fragments.map((f) => [f.key, f.digest, f.contentKey])))
+}
+
+/**
+ * `message` with its first `count` fragments, references the client holds,
+ * named by their manifest instead. Unchanged when the run is too short or
+ * carries a body.
+ */
+export function withReusedPrefix(message: TranscriptWindowMessage, count: number): TranscriptWindowMessage {
+  if (count < MIN_PREFIX_FRAGMENTS || count > message.fragments.length) return message
+  const run = message.fragments.slice(0, count)
+  if (run.some((fragment) => fragment.body || fragment.append !== undefined)) return message
+  return { ...message, reusePrefix: [count, windowRunDigest(run), run[0].key], fragments: message.fragments.slice(count) }
+}
+
 export function matchWindowCoverage(have: WindowCoverageMap, message: MessageFragments) {
   const held = have.get(message.id)
+  if (held?.prefix && held.prefixAt === undefined) {
+    const [count, digest, first] = held.prefix
+    const at = message.fragments.findIndex((fragment) => fragment.key === first)
+    const run = at < 0 ? [] : message.fragments.slice(at, at + count)
+    held.prefixAt = run.length === count && windowRunDigest(run) === digest ? at : -1
+    if (held.prefixAt >= 0) for (const fragment of run) held.f.set(fragment.key, fragment.digest)
+  }
   if (held?.row && held.matchesFragments === undefined) {
     // Rebuild the client's manifest using its cached metadata and the host's current fragments.
     // Older readers supplied only the combined digest, so they need an exact whole-row match.
@@ -225,6 +256,7 @@ export function wireWindowFragment(fragment: FragmentEntry, heldDigest?: string)
 export function coverageMap(have: TranscriptWindowCoverage[] | undefined): WindowCoverageMap {
   const map: WindowCoverageMap = new Map()
   let pairs = 0
+  let prefixed = 0
   for (const entry of Array.isArray(have) ? have : []) {
     if (pairs >= MAX_COVERAGE_PAIRS) break
     if (!entry || typeof entry.id !== 'string' || !Array.isArray(entry.f)) continue
@@ -236,11 +268,16 @@ export function coverageMap(have: TranscriptWindowCoverage[] | undefined): Windo
     }
     const meta = typeof entry.meta === 'string' ? entry.meta : undefined
     const row = entry.row
+    const prefix = entry.prefix
+    const named = Array.isArray(prefix) && Number.isSafeInteger(prefix[0]) && prefix[0] > 0 && prefix[0] <= MAX_PREFIX_FRAGMENTS - prefixed
+      && typeof prefix[1] === 'string' && typeof prefix[2] === 'string'
+      ? { prefix: [prefix[0], prefix[1], prefix[2]] as [number, string, string] } : {}
+    if (named.prefix) { prefixed += named.prefix[0]; pairs++ }
     if (Array.isArray(row) && Number.isSafeInteger(row[0]) && row[0] > 0 && row[0] <= MAX_COVERAGE_PAIRS - pairs
       && typeof row[1] === 'string') {
       pairs += row[0]
-      map.set(entry.id, { f, meta, row })
-    } else map.set(entry.id, { f, meta })
+      map.set(entry.id, { f, meta, row, ...named })
+    } else map.set(entry.id, { f, meta, ...named })
   }
   return map
 }

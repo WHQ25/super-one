@@ -16,6 +16,8 @@ import { useAppStore } from '../../app'
 import type { ChatProvider, ChatStore, PerSessionState, ProjectState } from '../types'
 import { useChatStore } from '../index'
 import { isUnsentSession } from './session-liveness'
+import { applyCachedCodexPermissionPreset } from './prefs-cache'
+import { createDefaultPerSessionState } from '../defaults'
 import { logWorktreeWrite } from '@superone/shared/session-worktree-log'
 
 export function hasDraftContent(session: PerSessionState | undefined): boolean {
@@ -378,42 +380,12 @@ export function computeCarriedDraftSessions(
     return { projectSessions: nextSessions, toSessionId: activeSid }
   }
 
+  // A fresh session, not a copy of the destination's started one: its title,
+  // lineage and transcript state would otherwise make the composer look like
+  // that conversation. The carried settings supply the picks.
   const newSid = crypto.randomUUID()
-  const template = active ?? Object.values(dest._sessions)[0]
-  const base = template
-    ? {
-        ...template,
-        _historyHydrated: true,
-        hostSessionOwned: false,
-        _providerSessionId: null,
-        contextTokens: 0,
-        contextWindow: null,
-        detailedUsage: null,
-        totalCostUsd: 0,
-        rateLimitInfo: null,
-        apiRetry: null,
-        queuedMessages: [],
-        messages: [],
-        status: 'idle' as const,
-        awaitingAssistantReply: false,
-        pendingPermissions: [],
-        pendingQuestion: null,
-        pendingPlanApproval: null,
-        session: null,
-        ...emptyDraftFields(),
-        cwd: toProject,
-      }
-    : ({
-        _historyHydrated: true,
-        cwd: toProject,
-        messages: [],
-        status: 'idle',
-        awaitingAssistantReply: false,
-        pendingPermissions: [],
-        pendingQuestion: null,
-        pendingPlanApproval: null,
-        ...emptyDraftFields(),
-      } as unknown as PerSessionState)
+  const base = applyCachedCodexPermissionPreset(createDefaultPerSessionState())
+  base.cwd = toProject
 
   nextSessions[toProject] = {
     ...destWithSandbox,

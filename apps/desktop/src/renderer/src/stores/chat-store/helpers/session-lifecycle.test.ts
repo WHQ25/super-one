@@ -360,6 +360,35 @@ describe('focusProjectImpl', () => {
     expect(saveDraft).not.toHaveBeenCalled()
   })
 
+  it('carries onto a fresh session instead of copying the destination\'s started conversation', async () => {
+    setupProject('/from')
+    patchSession({ draftText: 'new work' }, '/from')
+    useChatStore.getState().ensureSession('/to')
+    const startedSid = activeProjectState('/to')._activeSessionId!
+    patchSession({
+      messages: [userMsg('u-existing')],
+      status: 'streaming',
+      _title: 'Review the bot feature',
+      _parentSessionId: 'parent',
+      _gitBranch: 'feature',
+    }, '/to')
+
+    await useChatStore.getState().focusProject('/to', { carryOpenDraft: true })
+
+    const dest = useChatStore.getState().projectSessions['/to']
+    const carriedSid = dest._activeSessionId!
+    expect(carriedSid).not.toBe(startedSid)
+    expect(dest._sessions[carriedSid]).toMatchObject({
+      draftText: 'new work',
+      messages: [],
+      status: 'idle',
+      _title: null,
+      _gitBranch: null,
+    })
+    expect(dest._sessions[carriedSid]._parentSessionId).toBeFalsy()
+    expect(dest._sessions[startedSid]._title).toBe('Review the bot feature')
+  })
+
   it('marks harnessUserChosen and clears rateLimitInfo when manually switching ACP agents on an empty draft', () => {
     setupProject()
     patchSession({

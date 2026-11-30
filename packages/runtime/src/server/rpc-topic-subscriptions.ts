@@ -88,6 +88,9 @@ export function handleTopicSubscribe(payload: unknown, ctx: RpcContext, servesMe
   }
 }
 
+/** Log rows one catch-up reads before it answers `recover` instead. */
+export const CATCH_UP_MAX_ROWS = 20_000
+
 /** A bounded cursor read for consumers joining an already shared upstream stream. */
 export function handleTopicCatchUp(payload: unknown, ctx: RpcContext): RpcResult {
   const p = asRecord(payload)
@@ -99,12 +102,20 @@ export function handleTopicCatchUp(payload: unknown, ctx: RpcContext): RpcResult
   if (denied) return denied
   const frame: SessionStreamFrame = { sequence: afterSequence, epoch: ctx.sessions.streamEpoch(), events: [] }
   let bytes = 0
+  let rows = 0
   let overflow = false
   const recovery = new Set<string>()
   // The read and cut are synchronous; no second live subscription is opened.
   const source = ctx.sessions
   const stream = openEventStream({
-    source: { ...source, listEventsAfter: (after, reader) => source.listEventsAfter(after, reader),
+    source: { ...source, listEventsAfter: (after, reader) => {
+      // Far behind, the reader recovers its topics: the replay would hold the node for every page.
+      if (overflow) return []
+      if (rows >= CATCH_UP_MAX_ROWS) { overflow = true; frame.events = []; return [] }
+      const page = source.listEventsAfter(after, reader)
+      rows += page.length
+      return page
+    },
       streamEpoch: () => source.streamEpoch(), streamingAfter: (id, version) => source.streamingAfter(id, version),
       streamingEvents: () => source.streamingEvents(), viewEvent: (event, reader) => source.viewEvent(event, reader),
       onEventsAppended: () => () => {} },

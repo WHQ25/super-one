@@ -1,5 +1,5 @@
 import type { EnvironmentAggregateType, EnvironmentEventEnvelope, SessionStreamFrame } from '@superone/shared/environment'
-import { topicKey, topicsOfEnvelope, topicWildcardKey, type TopicRef } from '@superone/shared/environment/topics'
+import { topicHasLoggedEvents, topicKey, topicsOfEnvelope, topicWildcardKey, type TopicRef } from '@superone/shared/environment/topics'
 import { cursorTooOldDetails } from '../session/event-log'
 
 /** What a stream reads from: the host's session log as one reader sees it. */
@@ -206,6 +206,8 @@ export function openEventStream(input: {
   for (const sessionId of resnapshot) versions.delete(sessionId)
 
   const catchUp = (): void => {
+    // No logged event can match: reading the log would only scan it.
+    if (filter.topics && !filter.topics.some(topicHasLoggedEvents)) return
     let first = true
     while (!closed) {
       let page: EnvironmentEventEnvelope[]

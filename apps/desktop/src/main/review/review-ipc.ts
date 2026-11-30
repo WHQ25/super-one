@@ -37,7 +37,8 @@ async function getRemoteWorkspaceFullDiff(folderPath: string): Promise<ReviewWor
     const isUntracked = item.status === '?'
     if (isUntracked) {
       const read = await readRemoteProjectFile(host, folderPath, filePath)
-      const isBinary = read?.language === 'binary' || read?.language === 'too-large' || read?.language === 'image'
+      // Media reads answer with a URL, not text to diff.
+      const isBinary = !!read && ['binary', 'too-large', 'image', 'pdf', 'video', 'audio', 'model', 'office'].includes(read.language)
       const patch = !isBinary && read?.content !== undefined
         ? synthesizeAddedFilePatch(filePath, read.content)
         : ''

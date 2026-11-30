@@ -32,8 +32,8 @@ function mediaUrl(file: PreviewerFile): string {
 /**
  * A node-session media file has no desktop file:// path; resolve it through
  * the same remote-media path the markdown images use — readProjectFile ->
- * resolveSessionFile -> a data URI, or the mirror's local-file URL for
- * session-zone media (inline-files-previewer.md §4.3).
+ * resolveSessionFile -> the local-file URL of its desktop copy
+ * (inline-files-previewer.md §4.3).
  */
 function isRemoteMedia(root: string, file: PreviewerFile): boolean {
   return !!parseRemoteProjectKey(root) && !file.absolutePath.startsWith('data:')

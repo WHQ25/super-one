@@ -78,7 +78,7 @@ export function FilePreview({ filePath, fileRoot: root, hideHeader = false }: Fi
   const [retrying, setRetrying] = useState(false)
   const [modelViewState, setModelViewState] = useState<ModelPreviewViewState | null>(null)
   const liveContentRef = useRef<string | null>(null)
-  const { diff: fileDiff, content: fileContent, tab: activeTab, setTab: setActiveTab } = useOwnFileData(filePath, refreshKey, root)
+  const { diff: fileDiff, content: fileContent, stale, tab: activeTab, setTab: setActiveTab } = useOwnFileData(filePath, refreshKey, root)
   const scrollToLine = useSourceControlStore((s) => s.scrollToLine)
   const selectedSourceFile = useSourceControlStore((s) => s.selectedFile)
   const selectedFile = filePath
@@ -279,7 +279,8 @@ export function FilePreview({ filePath, fileRoot: root, hideHeader = false }: Fi
         </div>
       )}
 
-      <div className="min-h-0 flex-1 overflow-auto" style={zoom !== 1 ? { zoom } : undefined}>
+      {/* Text shown from memory is not editable until the node confirms it: saving it would overwrite newer content. */}
+      <div className="min-h-0 flex-1 overflow-auto" style={zoom !== 1 ? { zoom } : undefined} inert={stale && !isBinaryPreview}>
         {loadError ? (
           <div className="flex h-full flex-col items-center justify-center gap-2 text-muted-foreground">
             <FileX2 className="size-8 opacity-30" />

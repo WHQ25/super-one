@@ -12,8 +12,8 @@ function localFileToMediaUrl(src: string | undefined, port: number): string | un
 /**
  * Resolve markdown media src for display.
  * - local-file → media-server / local-file URL (sync)
- * - remote-media → async readProjectFile → data URI, or a local-file URL for
- *   session-zone media, which then streams like a local file
+ * - remote-media → async readProjectFile → the local-file URL of the desktop
+ *   copy, which then streams like a local file
  * - http/data → passthrough
  */
 export function useResolvedMediaSrc(src: string | undefined): {

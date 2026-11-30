@@ -54,7 +54,8 @@ import { localBranchList, type LocalBranchList } from '@superone/runtime/git'
 import { createKeyedGitReadCache } from '../git/keyed-git-read-cache'
 import type { EnvironmentHost } from './environment-host'
 import { RemoteEnvironmentGateway } from './remote-environment-gateway'
-import { materializeRemoteProjectFile, resolveSessionFile, resolverDepsFor } from './session-file-resolver'
+import { localRepoTwins, type LocalBlobSource } from './local-repo-twins'
+import { materializeRemoteProjectFile, resolveSessionFile, resolverDepsFor, type RemoteProjectFileSource } from './session-file-resolver'
 import { parseNodeZonePath } from './sync-zone-paths'
 import { toLocalFileUrl } from '@superone/shared/path-display'
 import { mediaFileGrants } from '../media-file-grants'
@@ -114,6 +115,8 @@ export function invalidateRemoteGitReadsForConnection(connectionId: string): voi
 const SKIP_NAMES = new Set(['.git', '.DS_Store'])
 /** Match node workspace.writeFile / readFile payload cap. */
 export const MAX_TRANSFER_BYTES = 10 * 1024 * 1024
+/** Largest project media file copied to this desktop for preview; past the payload cap it arrives in windows. */
+export const MAX_MEDIA_TRANSFER_BYTES = 256 * 1024 * 1024
 
 const REMOTE_IMAGE_EXTS = BINARY_IMAGE_EXTENSIONS
 const REMOTE_PDF_EXTS = PDF_EXTENSIONS
@@ -776,9 +779,10 @@ export function fileContentFromBuffer(filePath: string, buf: Buffer): GitFileCon
 
 /**
  * Read a file for FilePreview / source control under a remote root.
- * Project images return the `local-file://` URL of a validated local cache
- * copy, so galleries can preview, download and edit a real file. Other project
- * media returns data URIs; session-zone media streams from its desktop mirror.
+ * A project file is read from a local cache copy that one conditional round
+ * trip revalidates. Media returns that copy's `local-file://` URL, so it
+ * streams, and galleries can preview, download and edit a real file;
+ * session-zone media streams from its desktop mirror.
  *
  * The path goes through `resolveSessionFile` first (session-sync-zone.md §4.2):
  * a node-zone artifact is served from the desktop mirror, a desktop-zone path
@@ -826,34 +830,27 @@ export async function readRemoteProjectFile(
   }
   const ctx = await resolveRemoteProjectContext(host, folderPath)
   if (!ctx) return null
-  const rel = resolution.relativePath
+  const media = mediaLanguage(filePath)
+  const started = performance.now()
   try {
-    if (mediaLanguage(filePath) === 'image') {
-      const project = projectRef(ctx)
-      const local = await materializeRemoteProjectFile(ctx.connectionId, folderPath, rel, {
-        stat: async relativePath => {
-          const parent = relativePath.includes('/') ? relativePath.slice(0, relativePath.lastIndexOf('/')) : '.'
-          const entries = await host.workspace().listDir({ project, relativePath: parent })
-          const entry = entries.find(file => file.name === relativePath.slice(relativePath.lastIndexOf('/') + 1))
-          if (!entry || entry.type === 'directory') return null
-          if ((entry.size ?? 0) > MAX_TRANSFER_BYTES) throw Object.assign(new Error('project image too large'), { code: 'image_too_large' })
-          return { size: entry.size ?? NaN, mtimeMs: entry.mtimeMs ?? NaN }
-        },
-        read: async relativePath => bufferFromWorkspaceContent((await host.workspace().readFile({ project, relativePath })).content),
-      })
-      if (!local) return { path: filePath, content: '', language: 'text', error: 'missing' }
+    const local = await materializeRemoteProjectFile(
+      ctx.connectionId,
+      folderPath,
+      resolution.relativePath,
+      await remoteProjectFileSource(host, ctx),
+      media === 'office' ? OFFICE_PREVIEW_MAX_BYTES : media ? MAX_MEDIA_TRANSFER_BYTES : MAX_TRANSFER_BYTES,
+    )
+    logProjectRead({ ext: extname(filePath).toLowerCase(), origin: local?.origin ?? 'missing', bytes: local?.size ?? 0, ms: Math.round(performance.now() - started) })
+    if (!local) return { path: filePath, content: '', language: 'text', error: 'missing' }
+    if (media) {
       // Grant the completed copy, never its containing directory or partials.
-      mediaFileGrants().add(local)
-      return { path: filePath, content: toLocalFileUrl(local), language: 'image' }
+      mediaFileGrants().add(local.path)
+      return { path: filePath, content: toLocalFileUrl(local.path), language: media }
     }
-    const raw = await host.workspace().readFile({
-      project: projectRef(ctx),
-      relativePath: rel,
-    })
-    return fileContentFromBuffer(filePath, bufferFromWorkspaceContent(raw.content))
+    return fileContentFromBuffer(filePath, readFileSync(local.path))
   } catch (err) {
     const code = (err as { code?: string }).code
-    if (code === 'image_too_large') return { path: filePath, content: '', language: 'too-large' }
+    if (code === 'too_large') return { path: filePath, content: '', language: 'too-large' }
     // An unreadable remote file used to fall through as empty text, which the
     // preview renders as a blank editor — indistinguishable from an empty file.
     console.warn(`[remote-file] read failed: ${folderPath} :: ${filePath}`, err)
@@ -863,6 +860,43 @@ export async function readRemoteProjectFile(
       language: 'text',
       error: code === 'not_found' ? 'missing' : (err as Error).message || 'remote read failed',
     }
+  }
+}
+
+/**
+ * One line per project file read in the main log: where the bytes came from
+ * (`cache`, `twin`, `node`), how many, and how long the read took. No path.
+ */
+function logProjectRead(entry: { ext: string; origin: string; bytes: number; ms: number }): void {
+  void import('../logger').then(({ default: log }) => log.info('[remote-file.diagnostic]', JSON.stringify(entry))).catch(() => {})
+}
+
+/** What `materializeRemoteProjectFile` needs of one node project: its reads, its listing, and local clones of its repository. */
+export async function remoteProjectFileSource(host: EnvironmentHost, ctx: RemoteProjectContext): Promise<RemoteProjectFileSource> {
+  const project = projectRef(ctx)
+  return {
+    read: async (relativePath, opts) => {
+      const raw = await host.workspace().readFile({ project, relativePath, ...opts })
+      return { ...raw, content: bufferFromWorkspaceContent(raw.content) }
+    },
+    stat: async (relativePath) => {
+      const slash = relativePath.lastIndexOf('/')
+      const entries = await host.workspace().listDir({ project, relativePath: slash > 0 ? relativePath.slice(0, slash) : '.' })
+      const entry = entries.find((file) => file.name === relativePath.slice(slash + 1))
+      return entry && entry.type !== 'directory' ? { size: entry.size ?? NaN, mtimeMs: entry.mtimeMs ?? NaN } : null
+    },
+    twins: await localTwinsOf(host, ctx),
+  }
+}
+
+/** Local clones of the node project's repository, matched by origin. */
+async function localTwinsOf(host: EnvironmentHost, ctx: RemoteProjectContext): Promise<LocalBlobSource | null> {
+  try {
+    const [remote, local] = await Promise.all([host.listProjects(ctx.connectionId), host.listProjects('local')])
+    const identity = remote.find((project) => project.projectId === ctx.projectId)?.repoIdentity
+    return await localRepoTwins(identity, local.map((project) => project.path))
+  } catch {
+    return null
   }
 }
 

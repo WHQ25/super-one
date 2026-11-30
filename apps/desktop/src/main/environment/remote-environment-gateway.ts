@@ -54,6 +54,7 @@ import type {
   WorkspaceMkdirInput,
   WorkspaceMoveInput,
   WorkspaceReadInput,
+  WorkspaceReadResult,
   WorkspaceRenameInput,
   WorkspaceSearchInput,
   WorkspaceWatchInput,
@@ -1951,24 +1952,17 @@ export class RemoteEnvironmentGateway implements EnvironmentGateway {
       },
       readFile: async (input: WorkspaceReadInput) => {
         this.assertEnv(input.project.environmentId)
-        const raw = await this.client.rpc<{
-          content: string
-          hash?: string
-          encoding?: string
-        }>('workspace.readFile', {
+        const { encoding, content, ...meta } = await this.client.rpc<
+          Omit<WorkspaceReadResult, 'content'> & { content: string; encoding?: string }
+        >('workspace.readFile', {
           projectId: input.project.projectId,
           ...(input.project.cwd ? { cwd: input.project.cwd } : {}),
           relativePath: input.relativePath,
           offset: input.offset,
           limit: input.limit,
+          ...(input.ifNoneMatch ? { ifNoneMatch: input.ifNoneMatch } : {}),
         })
-        if (raw.encoding === 'base64') {
-          return {
-            content: Buffer.from(raw.content, 'base64'),
-            hash: raw.hash,
-          }
-        }
-        return { content: raw.content, hash: raw.hash }
+        return { ...meta, content: encoding === 'base64' ? Buffer.from(content, 'base64') : content }
       },
       writeFile: async (input: WorkspaceWriteInput) => {
         this.assertEnv(input.project.environmentId)

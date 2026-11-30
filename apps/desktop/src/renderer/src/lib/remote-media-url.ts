@@ -96,8 +96,8 @@ export type DisplayMediaResult = { url: string } | { failure: 'too-large' | 'una
 
 /**
  * Turn a remote-media ref (or already-resolved src) into a browser-displayable URL.
- * Uses readProjectFile, which returns a data: URI for media on the node and a
- * local-file: URL for media mirrored into the session zone.
+ * Uses readProjectFile, which answers media with the local-file: URL of its
+ * desktop copy: the cache copy of a project file, or the session-zone mirror.
  * `too-large` stays distinct from a missing file so a preview can say why.
  */
 export async function resolveDisplayMedia(src: string): Promise<DisplayMediaResult> {
@@ -112,8 +112,8 @@ export async function resolveDisplayMedia(src: string): Promise<DisplayMediaResu
     const file = await window.app.readProjectFile(remote.projectPath, remote.relativePath)
     if (file.language === 'too-large') return { failure: 'too-large' }
     if (file.language === 'binary') return { failure: 'unavailable' }
-    // Node media arrives as a data URI; session-zone media as the URL of its
-    // desktop mirror, which the local-file protocol streams at any size.
+    // Media arrives as the URL of its desktop copy, which the local-file
+    // protocol streams at any size.
     if (file.content.startsWith('data:') || file.content.startsWith('local-file:')) return { url: file.content }
     if (file.language === 'svg' && file.content) {
       return { url: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(file.content)}` }

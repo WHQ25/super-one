@@ -482,8 +482,9 @@ exactly as a bot on a paired node (§On a paired node), with the same limits.
 
 The desktop serves `bots.list` and `bots.openHome` to a paired phone
 (`node-host/desktop-bot-methods.ts`); the phone's workspace shows a Bots group
-with unread counts and opens a bot's Home Thread like any session. A CLI node
-serves neither, so the group does not appear there.
+with unread counts and opens a bot's Home Thread like any session; a row shows
+its bot opening and, under it, why an open failed. A CLI node serves neither,
+so the group does not appear there.
 
 ## Not built yet
 

@@ -55,6 +55,7 @@ export const mobileChinese: Record<string, string> = {
   'Pinned': '已置顶',
   'Bots': 'Bots',
   'Main': '主 Bot',
+  'Could not open the bot': '无法打开这个 Bot',
   'Projects': '项目',
   'No projects yet. Add one to start a session.': '还没有项目。添加项目后即可开始会话。',
   'Disconnect': '断开连接',

@@ -56,6 +56,7 @@ export const mobileEnglish: Record<string, string> = {
   'Pinned': 'Pinned',
   'Bots': 'Bots',
   'Main': 'Main',
+  'Could not open the bot': 'Could not open the bot',
   'Projects': 'Projects',
   'No projects yet. Add one to start a session.': 'No projects yet. Add one to start a session.',
   'Disconnect': 'Disconnect',

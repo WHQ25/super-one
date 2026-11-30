@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from 'react'
-import { Pressable, View } from 'react-native'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { ActivityIndicator, Pressable, View } from 'react-native'
 import type { RelayClient } from '@superone/relay-client'
 import { Text } from '../ui/text'
 import { useMobileTheme } from '../theme/context'
 import { useMobileLocale } from '../i18n/context'
 import { CollapsiblePanel, WorkspaceSectionHeading } from '../ui/workspace-section-heading'
+import { runUiAction } from '../ui-action'
 
 /** A bot as the desktop's `bots.list` reports it. */
 export interface PhoneBotRow {
@@ -42,6 +43,27 @@ export function WorkspaceBots({ client, visible, listRevision, activeSessionId, 
   const [bots, setBots] = useState<PhoneBotRow[]>([])
   const [collapsed, setCollapsed] = useState(false)
   const [homes, setHomes] = useState<Record<string, string>>({})
+  // Opening can take a while (a node to reach, a sandbox to start): the row shows it, and says why it failed.
+  const [openingId, setOpeningId] = useState<string | null>(null)
+  const [failed, setFailed] = useState<{ botId: string; message: string } | null>(null)
+  const latest = useRef(0)
+  const open = (bot: PhoneBotRow) => {
+    if (!client) return
+    const request = ++latest.current
+    setOpeningId(bot.id)
+    setFailed(null)
+    runUiAction(async () => {
+      try {
+        const home = await openBotHome(client, bot.id)
+        // A newer tap owns the screen.
+        if (latest.current !== request) return
+        setHomes((current) => ({ ...current, [bot.id]: home.sessionId }))
+        await onOpen(bot, home)
+      } finally {
+        if (latest.current === request) setOpeningId(null)
+      }
+    }, (message) => { if (latest.current === request) setFailed({ botId: bot.id, message }) }, t('Could not open the bot'))
+  }
   const refresh = useCallback(() => {
     if (!client) return
     readBots(client).then(setBots).catch(() => setBots([]))
@@ -53,27 +75,25 @@ export function WorkspaceBots({ client, visible, listRevision, activeSessionId, 
     <WorkspaceSectionHeading section="bots" title={t('Bots')} count={unread || bots.length} collapsed={collapsed} onToggle={() => setCollapsed((value) => !value)} />
     <CollapsiblePanel open={!collapsed} testID="workspace-bots-panel">
       {bots.map((bot) => (
+        <View key={bot.id}>
         <Pressable
-          key={bot.id}
           accessibilityRole="button"
           accessibilityLabel={bot.name}
-          onPress={() => {
-            if (!client) return
-            void openBotHome(client, bot.id).then((home) => {
-              setHomes((current) => ({ ...current, [bot.id]: home.sessionId }))
-              return onOpen(bot, home)
-            }).catch(() => {})
-          }}
+          accessibilityState={{ busy: openingId === bot.id }}
+          onPress={() => open(bot)}
           style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 40, paddingHorizontal: 12, borderRadius: radius.md,
             backgroundColor: homes[bot.id] && homes[bot.id] === activeSessionId ? colors.muted : 'transparent', opacity: pressed ? 0.7 : 1 })}
         >
           <Text style={{ fontSize: 16 }}>{bot.emoji ?? '🤖'}</Text>
           <Text numberOfLines={1} style={{ flex: 1, color: colors.foreground, fontSize: 14, fontWeight: bot.unread ? '600' : '400' }}>{bot.name}</Text>
           {bot.isMain ? <Text style={{ color: colors.mutedForeground, fontSize: 11 }}>{t('Main')}</Text> : null}
-          {bot.unread ? <View style={{ minWidth: 18, paddingHorizontal: 6, borderRadius: 9, backgroundColor: colors.primary }}>
-            <Text style={{ color: colors.primaryForeground, fontSize: 11, fontWeight: '600', textAlign: 'center' }}>{bot.unread > 99 ? '99+' : String(bot.unread)}</Text>
-          </View> : null}
+          {openingId === bot.id ? <ActivityIndicator size="small" color={colors.mutedForeground} testID="workspace-bot-opening" />
+            : bot.unread ? <View style={{ minWidth: 18, paddingHorizontal: 6, borderRadius: 9, backgroundColor: colors.primary }}>
+              <Text style={{ color: colors.primaryForeground, fontSize: 11, fontWeight: '600', textAlign: 'center' }}>{bot.unread > 99 ? '99+' : String(bot.unread)}</Text>
+            </View> : null}
         </Pressable>
+        {failed?.botId === bot.id ? <Text accessibilityRole="alert" style={{ color: colors.destructive, fontSize: 12, paddingHorizontal: 12, paddingBottom: 6 }}>{failed.message}</Text> : null}
+        </View>
       ))}
     </CollapsiblePanel>
   </View>

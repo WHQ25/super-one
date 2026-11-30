@@ -33,6 +33,7 @@ import {
 import { desktopNetFetch } from '../desktop-net-fetch'
 import log from '../logger'
 import { scriptedHarnessEnabled } from '../session/scripted-harness-gate'
+import { notifyBotList } from '../session-list-watch'
 import { refreshAntigravityInstallation } from './antigravity-installation'
 import { refreshGrokInstallation } from './grok-installation'
 import { refreshOpencodeInstallation } from './opencode-installation'
@@ -163,6 +164,8 @@ export async function enableDesktopHarness(
   beginInstall(input.harnessId)
   const run = enableDesktopHarnessOnce(input).finally(() => {
     endInstall(input.harnessId)
+    // A bot on this harness is disabled while it is off (`BotSummary.harnessDisabled`).
+    notifyBotList()
     if (enableInflight.get(key) === run) {
       enableInflight.delete(key)
     }
@@ -220,7 +223,9 @@ async function enableDesktopHarnessOnce(
 }
 
 export function disableDesktopHarness(id: NodeHarnessId): HarnessInstallationStatus {
-  return kernelDisableHarness(getHarnessManager(), id)
+  const status = kernelDisableHarness(getHarnessManager(), id)
+  notifyBotList()
+  return status
 }
 
 export function probeDesktopHarness(id: NodeHarnessId) {

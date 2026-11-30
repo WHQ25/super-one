@@ -97,6 +97,7 @@ describe('BotReviewer', () => {
     const marks: Array<[string, boolean]> = []
     const bots = {
       isEnabled: () => true,
+      canRun: (row: BotRow) => !row.pausedAt,
       sessionBot: (id: string) => (id === 'home' ? { bot, role: 'home' } : null),
       markReviewSession: (id: string, review: boolean) => { marks.push([id, review]) },
       ensureHomeThread: () => ({ botId: 'b1', sessionId: 'home', projectPath: botHome }),

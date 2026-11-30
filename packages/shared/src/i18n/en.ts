@@ -505,6 +505,7 @@ export type Messages = {
       working: string
       waiting: string
       paused: string
+      harnessDisabled: string
     }
     actions: {
       menuLabel: string
@@ -1189,6 +1190,7 @@ export type Messages = {
       changeHint: string
       editTitle: string
       editHint: string
+      harnessDisabledHint: string
       deleteTitle: string
       deleteData: {
         keep_one: string
@@ -6550,6 +6552,7 @@ export const en: Messages = {
       working: 'Working',
       waiting: 'Waiting for You',
       paused: 'Paused',
+      harnessDisabled: 'Harness Disabled',
     },
     actions: {
       menuLabel: 'Bot Actions',
@@ -7233,6 +7236,7 @@ export const en: Messages = {
       changeHint: 'To change how a bot runs, its repositories or its computer, ask {{name}}: every such change goes through a confirmation card.',
       editTitle: 'Edit Bot',
       editHint: 'Name, emoji and description. The bot edits its own soul and notes.',
+      harnessDisabledHint: '{{harness}} is switched off on this computer, so this bot is disabled: it starts no routine, group turn or review. Enable {{harness}} in Settings → Harnesses, or switch the bot to another harness below.',
       deleteTitle: 'Delete {{name}}?',
       deleteData: {
         keep_one: 'Its routines stop and it leaves the bot list. Its conversations and home folder are kept as an archived project (Settings → Storage).',

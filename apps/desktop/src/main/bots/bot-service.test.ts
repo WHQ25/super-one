@@ -13,7 +13,7 @@ vi.mock('../usage-stats-service', () => ({ activityHarnessKind: vi.fn(), recordS
 import { ensureBotsSchema } from '../db-bots'
 import { watchBotList } from '../session-list-watch'
 import { BotService, MAIN_BOT_SOUL, type BotServiceDeps } from './bot-service'
-import type { BotSpec } from '@superone/shared/bot'
+import { botRuntimeOnHarness, type BotSpec } from '@superone/shared/bot'
 
 let db: Database.Database
 let home: string
@@ -25,13 +25,13 @@ const rotations: Array<[string, string]> = []
 
 function service(overrides: Partial<BotServiceDeps> = {}): BotService {
   return new BotService({
-    ...overrides,
     afterRotate: (_botId, from, to) => { rotations.push([from, to]) },
     superoneHome: () => home,
     isEnabled: () => enabled,
     defaultHarness: () => 'codex',
     getSession: (id) => live.get(id) ?? null,
     disposeSession: async (id) => { disposed.push(id) },
+    ...overrides,
   })
 }
 
@@ -68,6 +68,45 @@ describe('BotService', () => {
     db.prepare("UPDATE bots SET slug = 'bot' WHERE slug = 'bot-2'").run()
     bots.ensureMainBot()
     expect(bots.list().filter((bot) => !bot.isMain).map((bot) => bot.slug).sort()).toEqual(['bot', 'bot-2', 'docs', 'docs-2'])
+  })
+
+  it('disables a bot whose harness is switched off, until it is enabled or the bot moves to another harness', async () => {
+    const off = new Set<string>(['claude'])
+    const sent: string[] = []
+    const bots = service({ isHarnessDisabled: (id) => off.has(id), sendToSession: async (_id, content) => { sent.push(content) } })
+    const main = bots.ensureMainBot()!
+    const row = bots.create({ spec: { ...spec, runtime: { harnessId: 'claude', permissionMode: 'default' } } })
+    expect(bots.get(row.id)).toMatchObject({ harnessDisabled: true })
+    expect(bots.canRun(row)).toBe(false)
+    await expect(bots.forwardToBot(row.id, 'hello')).rejects.toThrow('its harness (claude) is switched off')
+    // A bot on a node or in a sandbox runs on that computer's harness.
+    expect(bots.harnessDisabled({ ...row, spec: { ...row.spec!, computer: { kind: 'remote', environmentId: 'env' } } })).toBe(false)
+
+    // A main bot in use is not moved to another harness behind the user's back.
+    bots.update(main.id, { ...main.spec!, runtime: { harnessId: 'codex', permissionMode: 'default' } })
+    off.add('codex')
+    expect(bots.ensureMainBot()).toMatchObject({ id: main.id, spec: { runtime: { harnessId: 'codex', permissionMode: 'default' } } })
+    expect(bots.get(main.id)).toMatchObject({ harnessDisabled: true })
+
+    off.delete('claude')
+    expect(bots.get(row.id)!.harnessDisabled).toBeUndefined()
+    await bots.forwardToBot(row.id, 'hello')
+    expect(sent).toEqual(['hello'])
+    off.add('claude')
+    const moved = bots.update(row.id, { ...row.spec!, runtime: botRuntimeOnHarness(row.spec!.runtime, { harnessId: 'acp-grok', acpAgentId: 'grok' }) }).row
+    expect(bots.canRun(moved)).toBe(true)
+    expect(moved.spec!.runtime).toEqual({ harnessId: 'acp-grok', acpAgentId: 'grok', permissionMode: 'default' })
+  })
+
+  it('moves a main bot seeded on a disabled harness and never opened to the default harness', () => {
+    const off = new Set<string>(['claude'])
+    let fallback: 'claude' | 'codex' = 'claude'
+    const greeted: string[] = []
+    const bots = service({ isHarnessDisabled: (id) => off.has(id), defaultHarness: () => fallback, onCreated: (row) => { greeted.push(row.spec!.runtime.harnessId) } })
+    expect(bots.ensureMainBot()).toMatchObject({ spec: { runtime: { harnessId: 'claude' } } })
+    fallback = 'codex'
+    expect(bots.ensureMainBot()).toMatchObject({ spec: { runtime: { harnessId: 'codex' } } })
+    expect(greeted).toEqual(['claude', 'codex'])
   })
 
   it('creates the Home Thread on demand with the bot runtime and finds it again', () => {

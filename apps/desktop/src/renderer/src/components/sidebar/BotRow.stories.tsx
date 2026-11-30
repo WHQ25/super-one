@@ -41,6 +41,13 @@ export const UnreadOverflow: Story = {
   },
 }
 export const Paused: Story = { args: { bot: botFixture({ state: 'paused' }) } }
+/** Its harness is switched off in Settings → Harnesses: dimmed, with the reason on the icon. */
+export const HarnessDisabled: Story = {
+  args: { bot: botFixture({ harnessDisabled: true }) },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByTestId('bot-harness-disabled')).toHaveAccessibleName('Harness Disabled')
+  },
+}
 export const SandboxStarting: Story = {
   args: { bot: sandboxBotFixture({ state: 'starting', backend: 'docker' }) },
   play: async ({ canvasElement }) => {

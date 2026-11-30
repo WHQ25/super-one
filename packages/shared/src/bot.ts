@@ -104,6 +104,12 @@ export interface BotSummary {
   /** A sandbox bot's sandbox: whether it runs and on which backend. */
   sandbox?: BotSandboxView
   pausedAt?: string
+  /**
+   * Its harness is switched off on this machine: the bot starts no turn (no
+   * routine, room seat, review or forwarded message) until the harness is
+   * enabled again or the bot moves to another one.
+   */
+  harnessDisabled?: true
   spec: BotSpec
 }
 
@@ -354,6 +360,31 @@ export function defaultBotPermissionMode(harnessId: HarnessId): PermissionMode |
 /** The mode a bot's sessions start in. */
 export function botPermissionMode(runtime: BotRuntime): PermissionMode | undefined {
   return runtime.permissionMode ?? defaultBotPermissionMode(runtime.harnessId)
+}
+
+/**
+ * The runtime a bot keeps when it moves to another harness. Model, effort and
+ * options belong to the old harness and are dropped. The permission mode is
+ * carried when the new harness offers it, and otherwise replaced by the new
+ * harness's most permissive mode that allows no more than the old one, so a
+ * move never widens what the bot may do; the sandbox mode is carried when
+ * offered.
+ */
+export function botRuntimeOnHarness(runtime: BotRuntime, next: { harnessId: HarnessId; acpAgentId?: string }): BotRuntime {
+  const moved: BotRuntime = { harnessId: next.harnessId, ...(next.acpAgentId ? { acpAgentId: next.acpAgentId } : {}) }
+  if (next.harnessId === runtime.harnessId) return { ...runtime, ...moved }
+  const offered = HARNESS_LAUNCH_OPTIONS[next.harnessId]
+  const before = botPermissionMode(runtime)
+  if (before) {
+    const ceiling = permissionModeRank(before)
+    const mode = offered.permissionModes.includes(before)
+      ? before
+      : [...offered.permissionModes].filter((candidate) => permissionModeRank(candidate) <= ceiling)
+          .sort((a, b) => permissionModeRank(b) - permissionModeRank(a))[0]
+    if (mode && mode !== defaultBotPermissionMode(next.harnessId)) moved.permissionMode = mode
+  }
+  if (runtime.sandboxMode && offered.sandboxModes.includes(runtime.sandboxMode)) moved.sandboxMode = runtime.sandboxMode
+  return moved
 }
 
 /** A change the confirm card highlights: the bot can reach more than before. */

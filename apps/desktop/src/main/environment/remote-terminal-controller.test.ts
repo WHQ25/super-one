@@ -8,7 +8,7 @@ import { RemoteTerminalController, type RemoteTerminalNode } from './remote-term
 
 /** A node with one tab a phone holds; `streams` are the topic readers opened on it. */
 function fakeNode() {
-  const streams: Array<{ topics: TopicRef[]; handlers: RpcStreamHandlers; closed: boolean }> = []
+  const streams: Array<{ afterSequence: string; topics: TopicRef[]; handlers: RpcStreamHandlers; closed: boolean }> = []
   let terminals: TerminalListItem[] = [{ terminalId: 't1', cwd: '/srv/p/sub', projectPath: '/srv/p', title: 'zsh', status: 'running', ownerDeviceId: 'phone-1' }]
   const node: RemoteTerminalNode = {
     environmentId: 'env-b',
@@ -19,8 +19,9 @@ function fakeNode() {
       const ownerDeviceId = terminals[0]?.ownerDeviceId ?? null
       return { snapshot: 'screen', sequence: '3', terminal: { terminalId: 't1', cwd: '/srv/p/sub', title: 'zsh', status: 'running', cols: 80, rows: 24, lastSeq: 3, ownerDeviceId, writableByMe: false, subscriberCount: 0 } } as never
     }),
+    head: vi.fn(async () => '42'),
     follow: vi.fn(async (input, handlers) => {
-      const stream = { topics: input.topics, handlers, closed: false }
+      const stream = { afterSequence: input.afterSequence, topics: input.topics, handlers, closed: false }
       streams.push(stream)
       return { close: () => { stream.closed = true }, update: async () => {} }
     }),
@@ -198,7 +199,7 @@ describe('RemoteTerminalController', () => {
     controller.dispose()
   })
 
-  it('follows a shown tab again once its node is back', async () => {
+  it('follows a shown tab again once its node is back, from its head', async () => {
     const { node, streams } = fakeNode()
     const controller = new RemoteTerminalController({ node: () => node, projectId, onEvent: () => {} })
     const key = remoteTerminalKey('c', 't1')
@@ -209,6 +210,8 @@ describe('RemoteTerminalController', () => {
     controller.resume('c')
     await vi.waitFor(() => expect(streams.filter((stream) => stream.topics[0].kind === 'terminal')).toHaveLength(2))
     expect(streams.filter((stream) => stream.topics[0].kind === 'terminalList')).toHaveLength(2)
+    // Terminal topics have no logged history: a cursor of 0 would only make the node scan its log.
+    expect(streams.map((stream) => stream.afterSequence)).toEqual(['42', '42', '42', '42'])
     controller.dispose()
   })
 })

@@ -431,6 +431,7 @@ export class EnvironmentHost {
       environmentId,
       terminals: gateway.terminals,
       rpc: (method, payload) => client.rpc(method, payload, environmentId),
+      head: () => gateway.eventHeadSequence(),
       follow: this.topicFollower(connectionId, client, environmentId),
     }
   }

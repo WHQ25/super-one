@@ -184,6 +184,28 @@ write raises a confirm card (`chat/BotConfirmPrompt.tsx`) with the full
 definition or a field diff, widenings highlighted and the launch controls for
 the runtime; the card has no deadline and a decline is never retried.
 
+## Deleting a bot
+
+Deleting a bot (`BotService.delete`, from Bot Settings or `bot_delete`) works
+like removing a project. Its routines are deleted, its live sessions are closed
+and it leaves the bot list, but its conversations and home folder are kept: the
+sessions become ordinary sessions, and the home turns into an archived project
+(Settings → Storage → Archived Projects) that opens again as a plain folder. A
+work session filed under one of the user's projects stays in that project as a
+session of its own: its spawn grant is detached, as on a takeover.
+
+Both delete surfaces share one checkbox (`bots/BotDeleteDataOption.tsx`), off
+by default, to delete the data too: the sessions are removed, the home moves to
+`bots/.trash/<botId>-<time>` and the worktree registrations of its checkouts
+are pruned from its repositories (their branches stay). That takes every
+session of the bot, a work session the user took over included, since it runs
+in a checkout in that home. The `bot_delete` card returns the choice as
+`BotDeleteDraft`; the agent cannot set it.
+
+A sandbox is removed with the bot, and the conversations inside it go with the
+container. For a bot on a paired node the desktop deletes the bot's routines on
+the node (best effort, ten seconds); its sessions and home on that node stay.
+
 ## Repositories and work sessions
 
 A local bot is not sandboxed and acts with the user's credentials; its

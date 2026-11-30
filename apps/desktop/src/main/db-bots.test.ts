@@ -85,7 +85,7 @@ describe('db-bots', () => {
     const bot = insertBotRow({ id: 'b1', slug: 'a', name: 'A', isMain: false, spec, homePath: '/b1' })
     addSession('s1', bot.homeProjectId!, '2026-01-01T00:00:00.000Z')
     markBotSession('s1', { botId: 'b1', role: 'home' })
-    expect(deleteBotRow('b1')).toEqual(['s1'])
+    expect(deleteBotRow('b1', { deleteData: true })).toEqual({ sessionIds: ['s1'], deletedSessionIds: ['s1'], keptProjectPaths: [] })
     expect(listBotRows()).toEqual([])
     expect(db.prepare('SELECT COUNT(*) AS n FROM projects').get()).toEqual({ n: 0 })
     expect(db.prepare('SELECT COUNT(*) AS n FROM sessions').get()).toEqual({ n: 0 })

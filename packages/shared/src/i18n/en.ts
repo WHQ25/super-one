@@ -1190,7 +1190,15 @@ export type Messages = {
       editTitle: string
       editHint: string
       deleteTitle: string
-      deleteHint: string
+      deleteData: {
+        keep_one: string
+        keep_other: string
+        purge_one: string
+        purge_other: string
+        label_one: string
+        label_other: string
+        elsewhere: string
+      }
       sharedProfileTitle: string
       sharedProfileDescription: string
       machineProfileTitle: string
@@ -3233,7 +3241,6 @@ export type Messages = {
         createTitle: string
         updateTitle: string
         deleteTitle: string
-        deleteNote: string
         runtime: string
         harnessDefault: string
         bypassWarning: string
@@ -7227,7 +7234,15 @@ export const en: Messages = {
       editTitle: 'Edit Bot',
       editHint: 'Name, emoji and description. The bot edits its own soul and notes.',
       deleteTitle: 'Delete {{name}}?',
-      deleteHint: 'Its sessions are removed and its home folder moves to the trash under bots/.trash.',
+      deleteData: {
+        keep_one: 'Its routines stop and it leaves the bot list. Its conversations and home folder are kept as an archived project (Settings → Storage).',
+        keep_other: 'Their routines stop and they leave the bot list. Their conversations and home folders are kept as archived projects (Settings → Storage).',
+        purge_one: 'Its routines stop, its conversations are permanently deleted and its home folder moves to the trash under bots/.trash.',
+        purge_other: 'Their routines stop, their conversations are permanently deleted and their home folders move to the trash under bots/.trash.',
+        label_one: 'Also permanently delete its conversations and home folder',
+        label_other: 'Also permanently delete their conversations and home folders',
+        elsewhere: 'A sandbox is removed with the conversations in it. Conversations on a paired machine stay on that machine.',
+      },
       sharedProfileTitle: 'About You (USER.md)',
       sharedProfileDescription: 'Shared by every bot on every turn. Keep it to short directives and preferences.',
       machineProfileTitle: 'This Machine (MACHINE.md)',
@@ -9345,7 +9360,6 @@ export const en: Messages = {
         createTitle: 'Create Bot',
         updateTitle: 'Update Bot',
         deleteTitle: 'Delete {{count}} Bot(s)',
-        deleteNote: 'Their sessions are removed and their home folders move to the trash.',
         runtime: 'How it runs',
         harnessDefault: 'Harness default',
         bypassWarning: '— no prompts on this machine, with your credentials',

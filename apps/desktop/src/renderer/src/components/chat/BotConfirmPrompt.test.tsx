@@ -139,4 +139,20 @@ describe('BotConfirmPrompt', () => {
       expect(editor.getAttribute('data-agent-id')).toBe('codex')
     })
   })
+
+  it('keeps the bots\' data on delete unless the box is ticked', () => {
+    const onConfirm = vi.fn()
+    const payload: BotConfirmPayload = { operation: 'delete', bots: [{ id: 'bot-ci', spec: baseSpec }] }
+    const { unmount } = render(<BotConfirmPrompt payload={payload} onConfirm={onConfirm} onReject={vi.fn()} />)
+    expect(screen.getByTestId('bot-delete-data-note').textContent).toBe('settings.bots.deleteData.keep')
+    fireEvent.click(screen.getByRole('button', { name: /chat\.permission\.allow/ }))
+    expect(onConfirm).toHaveBeenLastCalledWith(undefined)
+    unmount()
+
+    render(<BotConfirmPrompt payload={payload} onConfirm={onConfirm} onReject={vi.fn()} />)
+    fireEvent.click(screen.getByTestId('bot-delete-data'))
+    expect(screen.getByTestId('bot-delete-data-note').textContent).toBe('settings.bots.deleteData.purge')
+    fireEvent.click(screen.getByRole('button', { name: /chat\.permission\.allow/ }))
+    expect(onConfirm).toHaveBeenLastCalledWith({ deleteData: true })
+  })
 })

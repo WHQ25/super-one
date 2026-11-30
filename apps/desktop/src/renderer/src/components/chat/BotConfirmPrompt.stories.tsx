@@ -91,6 +91,24 @@ export const Delete: Story = {
   args: { payload: { operation: 'delete', bots: [{ id: 'bot-ci', spec }, { id: 'bot-docs', spec: { ...spec, name: 'Docs Keeper', avatar: { emoji: '📚' } } }] } },
 }
 
+/** Ticking the box is the only way the card deletes conversations and home folders. */
+export const DeleteWithData: Story = {
+  args: Delete.args,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByTestId('bot-delete-data-note')).toHaveTextContent('kept as archived projects')
+    await userEvent.click(canvas.getByTestId('bot-delete-data'))
+    await expect(canvas.getByTestId('bot-delete-data-note')).toHaveTextContent('permanently deleted')
+    await userEvent.click(canvas.getByRole('button', { name: /allow/i }))
+    await expect(canvas.getByTestId('outcome')).toHaveTextContent('approved with {"deleteData":true}')
+  },
+}
+
+/** A sandbox or node bot: what is kept here does not include conversations held there. */
+export const DeleteSandboxBot: Story = {
+  args: { payload: { operation: 'delete', bots: [{ id: 'bot-box', spec: { ...spec, name: 'Sandbox Runner', computer: { kind: 'sandbox', environmentId: 'superone-bot-ab12cd34' } } }] } },
+}
+
 export const Narrow: Story = {
   args: Widening.args,
   render: (args) => <div className="w-80"><Harness {...args} /></div>,

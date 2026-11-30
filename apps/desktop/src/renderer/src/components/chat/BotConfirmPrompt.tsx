@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, Bot, ChevronDown, Pencil, Trash2 } from 'lucide-react'
-import type { AgentProfileDraft, HarnessId, PermissionRequest } from '@superone/shared/agent-types'
+import type { HarnessId, PermissionRequest } from '@superone/shared/agent-types'
 import {
   BOT_DRAFT_FIELD,
   BOT_HARNESS_IDS,
@@ -11,6 +11,7 @@ import {
   type BotConfirmDraft,
   type BotConfirmEnvironmentOption,
   type BotConfirmPayload,
+  type BotDeleteDraft,
   type BotSpec,
   type BotSpecChange,
   type BotWidening,
@@ -23,6 +24,7 @@ import { hasOpenRadixOverlay } from '@/lib/radix-overlay'
 import { catalogFromHarnessIds, isCatalogHarnessEnabled, type HarnessCatalogStatus } from '@/lib/harness-visibility'
 import type { LaunchRuntimeDraft } from '../launch-runtime/LaunchRuntimeEditor'
 import { BotAvatar } from '../sidebar/BotRow'
+import { BotDeleteDataOption } from '../bots/BotDeleteDataOption'
 import { BotHarnessSelect } from '../bots/BotHarnessSelect'
 import { ApproveRejectBar } from './PermissionActionBar'
 import { canAutofocusInChatRoot, isFocusInChat, useChatRootRef } from './is-focus-in-chat'
@@ -75,7 +77,7 @@ export function BotConfirmPrompt({
   onReject,
 }: {
   payload: BotConfirmPayload
-  onConfirm: (draft?: AgentProfileDraft) => void
+  onConfirm: (draft?: BotConfirmDraft | BotDeleteDraft) => void
   onReject: (feedback?: string) => void
 }) {
   const { t } = useTranslation()
@@ -98,6 +100,7 @@ export function BotConfirmPrompt({
   const [soul, setSoul] = useState(() => subject?.soul ?? '')
   const [soulOpen, setSoulOpen] = useState(false)
   const [edited, setEdited] = useState(false)
+  const [deleteData, setDeleteData] = useState(false)
   const [localHarnesses, setLocalHarnesses] = useState<HarnessCatalogStatus[] | null>(null)
   const [envItems, setEnvItems] = useState<Array<BotConfirmEnvironmentOption & { connectionId: string }>>([])
 
@@ -173,7 +176,10 @@ export function BotConfirmPrompt({
     ...(operation === 'create' ? { soul } : {}),
   }), [operation, runtimeDraft, soul, spec])
 
-  const confirm = useCallback(() => onConfirm(edited ? buildConfirmDraft() : undefined), [buildConfirmDraft, edited, onConfirm])
+  const confirm = useCallback(() => {
+    if (operation === 'delete') onConfirm(deleteData ? { deleteData: true } : undefined)
+    else onConfirm(edited ? buildConfirmDraft() : undefined)
+  }, [buildConfirmDraft, deleteData, edited, onConfirm, operation])
   const reject = useCallback(() => onReject(feedback.trim() || undefined), [feedback, onReject])
 
   useEffect(() => {
@@ -320,7 +326,7 @@ export function BotConfirmPrompt({
                   </div>
                 ))}
               </div>
-              <p className="text-xs text-muted-foreground">{t(`${P}.deleteNote`)}</p>
+              <BotDeleteDataOption bots={bots.map((bot) => bot.spec)} deleteData={deleteData} onDeleteDataChange={setDeleteData} />
             </div>
           ) : subject ? (
             <div className="mb-2 space-y-2">
@@ -433,7 +439,7 @@ export function BotConfirmPrompt({
 export function BotConfirmPromptContainer({ request }: { request: PermissionRequest }) {
   const { respondToPermission } = useScopedSessionActions()
   const payload = request.botConfirm
-  const handleConfirm = useCallback((draft?: AgentProfileDraft) => {
+  const handleConfirm = useCallback((draft?: BotConfirmDraft | BotDeleteDraft) => {
     const content = draft ? { [BOT_DRAFT_FIELD]: JSON.stringify(draft) } : {}
     void respondToPermission(request.requestId, true, undefined, undefined, undefined, undefined, content)
   }, [request.requestId, respondToPermission])

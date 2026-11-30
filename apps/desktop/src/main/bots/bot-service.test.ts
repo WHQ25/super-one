@@ -12,7 +12,7 @@ vi.mock('../usage-stats-service', () => ({ activityHarnessKind: vi.fn(), recordS
 
 import { ensureBotsSchema } from '../db-bots'
 import { watchBotList } from '../session-list-watch'
-import { BotService, MAIN_BOT_SOUL } from './bot-service'
+import { BotService, MAIN_BOT_SOUL, type BotServiceDeps } from './bot-service'
 import type { BotSpec } from '@superone/shared/bot'
 
 let db: Database.Database
@@ -23,8 +23,9 @@ const disposed: string[] = []
 
 const rotations: Array<[string, string]> = []
 
-function service(): BotService {
+function service(overrides: Partial<BotServiceDeps> = {}): BotService {
   return new BotService({
+    ...overrides,
     afterRotate: (_botId, from, to) => { rotations.push([from, to]) },
     superoneHome: () => home,
     isEnabled: () => enabled,
@@ -120,20 +121,48 @@ describe('BotService', () => {
     expect(bots.ensureHomeThread(row.id).sessionId).toBe('draft')
   })
 
-  it('deletes a bot with its sessions and trashes its home, never the main bot', async () => {
+  it('deletes a bot like a project: its sessions and home are kept as an archived project, never the main bot', async () => {
     const bots = service()
     const main = bots.ensureMainBot()!
     const row = bots.create({ spec })
     const { sessionId } = bots.ensureHomeThread(row.id)
+    db.prepare("INSERT INTO projects (id, path, name, added_at) VALUES ('repo', '/src/app', 'app', '2026-01-01')").run()
+    db.prepare("INSERT INTO sessions (id, project_id, created_at, bot_id, bot_role, bot_control) VALUES ('work', 'repo', '2026-01-01', ?, 'work', 'bot')").run(row.id)
     const notified = vi.fn()
     const stop = watchBotList(notified)
-    await bots.delete(row.id)
+    // Its work sessions leave the Home Thread while they are still the bot's.
+    const detached: Array<{ ids: string[]; stillBots: boolean }> = []
+    await service({ detachWorkSessions: (ids) => { detached.push({ ids, stillBots: !!bots.sessionBot('work') }) } }).delete(row.id)
     stop()
-    expect(disposed).toEqual([sessionId])
-    expect(existsSync(row.homePath!)).toBe(false)
+    expect(detached).toEqual([{ ids: ['work'], stillBots: true }])
+    expect(disposed.sort()).toEqual([sessionId, 'work'].sort())
+    expect(existsSync(row.homePath!)).toBe(true)
+    expect(db.prepare('SELECT id, bot_id, bot_role, bot_control FROM sessions ORDER BY id').all().map((r) => ({ ...(r as object) })))
+      .toEqual([{ id: sessionId, bot_id: null, bot_role: null, bot_control: null }, { id: 'work', bot_id: null, bot_role: null, bot_control: null }].sort((a, b) => a.id.localeCompare(b.id)))
+    const homeProject = db.prepare('SELECT owner_bot_id, hidden_at FROM projects WHERE path = ?').get(row.homePath) as { owner_bot_id: string | null; hidden_at: string | null }
+    expect(homeProject.owner_bot_id).toBeNull()
+    expect(homeProject.hidden_at).toBeTruthy()
+    expect(bots.sessionBot(sessionId, row.homePath!)).toBeNull()
     expect(bots.list().map((bot) => bot.id)).toEqual([main.id])
     expect(notified).toHaveBeenCalled()
     await expect(bots.delete(main.id)).rejects.toThrow('main bot')
+  })
+
+  it('deletes a bot\'s data too when asked, every session of it', async () => {
+    const bots = service()
+    const row = bots.create({ spec })
+    const { sessionId } = bots.ensureHomeThread(row.id)
+    db.prepare("INSERT INTO projects (id, path, name, added_at) VALUES ('repo', '/src/app', 'app', '2026-01-01')").run()
+    const work = db.prepare("INSERT INTO sessions (id, project_id, created_at, bot_id, bot_role, bot_control) VALUES (?, 'repo', '2026-01-01', ?, 'work', ?)")
+    work.run('bots-work', row.id, 'bot')
+    work.run('users-work', row.id, 'user')
+    const trashed = vi.fn()
+    await service({ onHomeTrashed: trashed }).delete(row.id, { deleteData: true })
+    expect(existsSync(row.homePath!)).toBe(false)
+    expect(trashed).toHaveBeenCalledWith(expect.objectContaining({ id: row.id }))
+    expect(db.prepare('SELECT COUNT(*) AS n FROM sessions').get()).toMatchObject({ n: 0 })
+    expect(db.prepare('SELECT COUNT(*) AS n FROM projects WHERE path = ?').get(row.homePath)).toMatchObject({ n: 0 })
+    expect(disposed.sort()).toEqual([sessionId, 'bots-work', 'users-work'].sort())
   })
 
   it('imports a moved bot with its files, under a free name', async () => {

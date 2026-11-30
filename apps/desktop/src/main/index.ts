@@ -712,6 +712,14 @@ configureBotService({
     if (bots) void triggerBotBirthGreeting({ bots, sessions: sessionManager }, row)
   },
   onHarnessChange: (homePath, from, to) => { copyBotMcpServers(homePath, from, to) },
+  detachWorkSessions: async (sessionIds) => {
+    const { detachBotWorkSession } = await import('./bots/bot-work')
+    for (const sessionId of sessionIds) detachBotWorkSession(sessionId)
+  },
+  onHomeTrashed: (row) => {
+    void import('./bots/bot-checkouts').then(({ pruneBotCheckouts }) => pruneBotCheckouts(row))
+      .catch((err) => log.warn('[bots] pruning the checkouts of %s failed: %s', row.id, String(err)))
+  },
   afterRotate: (_botId, from, to) => { collaborationStore().continueSession(from, to) },
   beforeRotate: (botId, homeSessionId) => {
     const bot = getBotRow(botId)

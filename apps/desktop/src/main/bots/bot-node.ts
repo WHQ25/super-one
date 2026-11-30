@@ -303,6 +303,15 @@ export async function setNodeBotRoutineEnabled(bot: BotRow, automationId: string
   await p.callAutomation(connectionId, 'automation.update', { automationId, projectId, enabled })
 }
 
+/** A node bot is being deleted: remove its routines from the node so they stop firing there. */
+export async function deleteNodeBotRoutines(bot: BotRow): Promise<number> {
+  const { p, connectionId, projectId } = await nodeHomeProject(bot)
+  const listed = await p.callAutomation(connectionId, 'automation.list', { projectId })
+  const routines = listed.automations.filter((automation) => automation.botId === bot.id)
+  for (const routine of routines) await p.callAutomation(connectionId, 'automation.delete', { automationId: routine.id, projectId })
+  return routines.length
+}
+
 function threadOf(p: BotNodePort, env: BotNodeEnvironment, row: BotNodeSessionRow): BotNodeThread {
   return { botId: row.botId, environmentId: row.environmentId, sessionId: row.sessionId, projectPath: p.projectKey(env.connectionId, row.homePath) }
 }

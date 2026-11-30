@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -12,7 +12,11 @@ import {
   DEFAULT_MACHINE_MD,
   DEFAULT_USER_MD,
   ensureBotMachine,
+  isBotPathLinked,
+  readBotText,
   trashBotHome,
+  writeBotJson,
+  writeBotText,
 } from './bot-home'
 
 let root: string
@@ -56,6 +60,33 @@ describe('bot home', () => {
     writeFileSync(file, 'custom', 'utf8')
     expect(ensureBotMachine(root, remote)).toBe(file)
     expect(readFileSync(file, 'utf8')).toBe('custom')
+  })
+
+  it('never reads or writes a bot file through a link', () => {
+    const home = createBotHome(root, 'a', { definition: { name: 'A' }, soul: 'Soul.' })
+    const outside = join(root, 'outside')
+    mkdirSync(outside)
+    writeFileSync(join(outside, 'secret.md'), 'host secret')
+    expect(readBotText(home, join(home, 'SOUL.md'))).toBe('Soul.\n')
+    expect(readBotText(home, join(home, 'missing.md'))).toBeNull()
+
+    symlinkSync(join(outside, 'secret.md'), join(home, 'linked.md'))
+    symlinkSync(outside, join(home, 'dir'))
+    expect(isBotPathLinked(home, join(home, 'linked.md'))).toBe(true)
+    expect(isBotPathLinked(home, join(home, 'dir', 'secret.md'))).toBe(true)
+    expect(isBotPathLinked(home, join(home, 'dir', 'not', 'there.md'))).toBe(true)
+    expect(readBotText(home, join(home, 'linked.md'))).toBeNull()
+    expect(readBotText(home, join(home, 'dir', 'secret.md'))).toBeNull()
+    expect(() => writeBotText(home, join(home, 'linked.md'), 'x')).toThrow('link')
+
+    // The definition mirror is refused too, and the linked file keeps its content.
+    rmSync(join(home, 'bot.json'))
+    symlinkSync(join(outside, 'secret.md'), join(home, 'bot.json'))
+    expect(() => writeBotJson(home, { name: 'B' })).toThrow('link')
+    expect(readFileSync(join(outside, 'secret.md'), 'utf8')).toBe('host secret')
+    // Links above the root are the user's own layout and are not the bot's doing.
+    symlinkSync(root, join(outside, 'alias'))
+    expect(isBotPathLinked(join(outside, 'alias', 'bots', 'a'), join(outside, 'alias', 'bots', 'a', 'SOUL.md'))).toBe(false)
   })
 
   it('moves a home to the trash', () => {

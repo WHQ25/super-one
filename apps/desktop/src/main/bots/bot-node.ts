@@ -11,13 +11,12 @@
  * copies are written and the host's memory index holds.
  */
 
-import { readFileSync } from 'node:fs'
 import { join, posix } from 'node:path'
 import type { AutomationRunTarget, CreateAutomationRequest } from '@superone/shared/agent-types'
 import { botPermissionMode, botSystemPrompt, type BotRole } from '@superone/shared/bot'
 import type { AutomationCallMethod, AutomationCallMethods, NodeAutomation } from '@superone/shared/environment/automation-rpc'
 import { baseSessionProviderId } from '@superone/shared/session-provider-definitions'
-import { BOT_MACHINE, BOT_SHARED_DIRNAME, BOT_SOUL, BOT_USER, botUserFile, ensureBotMachine } from '@superone/runtime/fs/bot-home'
+import { BOT_MACHINE, BOT_SHARED_DIRNAME, BOT_SOUL, BOT_USER, botsRoot, botUserFile, ensureBotMachine, readBotText } from '@superone/runtime/fs/bot-home'
 import { buildBotMemoryIndex } from '@superone/runtime/fs/bot-memory'
 import type { BotRow } from '../db-bots'
 import { botForNodeSession, getBotRow, getBotSandboxRow, incrementBotNodeUnread, insertBotNodeSession, newestBotNodeSession, resetBotNodeUnread, type BotNodeSessionRow } from '../db-bots'
@@ -106,13 +105,6 @@ function failed(message: string): Error {
   return Object.assign(new Error(message), { code: 'failed_precondition' })
 }
 
-function readText(path: string): string {
-  try {
-    return readFileSync(path, 'utf8')
-  } catch {
-    return ''
-  }
-}
 
 /**
  * The node this bot runs on, or null for a bot on this machine: a paired
@@ -187,9 +179,11 @@ async function prepareNodeLaunch(bot: BotRow, role: BotRole, superoneHome: strin
   const p = known?.p ?? await nodePort()
   const node = known?.env ?? await p.environment(environmentId)
   const home = await p.openHome(node.connectionId, nodeBotHomePath(bot.id))
-  const soul = readText(join(bot.homePath, BOT_SOUL))
-  const user = readText(botUserFile(superoneHome))
-  const machine = readText(ensureBotMachine(superoneHome, bot.spec.computer))
+  // A sandbox mounts these folders: a link planted there is never followed into the prompt.
+  const shared = botsRoot(superoneHome)
+  const soul = readBotText(bot.homePath, join(bot.homePath, BOT_SOUL)) ?? ''
+  const user = readBotText(shared, botUserFile(superoneHome)) ?? ''
+  const machine = readBotText(shared, ensureBotMachine(superoneHome, bot.spec.computer)) ?? ''
   const userPath = sandboxed ? posix.join(posix.dirname(home.path), BOT_SHARED_DIRNAME, BOT_USER) : join(home.path, BOT_USER)
   const machinePath = sandboxed ? posix.join(posix.dirname(home.path), 'machine', BOT_MACHINE) : join(home.path, BOT_MACHINE)
   if (!sandboxed) {

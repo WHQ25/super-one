@@ -58,6 +58,13 @@ bots/<botId>/projects/<repository>/<checkout>/   its own checkouts
 bots/<botId>/.agents/skills  its skills (linked as .claude/skills)
 ```
 
+A bot writes its own home, and a sandbox bot's home is mounted into its
+container, so the host never follows a link there: `readBotText` and
+`writeBotText` refuse a path with a symlink anywhere between it and the bots
+root, a linked `memory/` reads as empty, and the Bot Info editor refuses linked
+notes. A linked `SOUL.md` or note therefore cannot pull another file of this
+machine into a prompt, and a write cannot land outside the home.
+
 No `CLAUDE.md` or `AGENTS.md` is written there: harnesses load those from the
 cwd and its parents, and the host already puts these files in the prompt.
 

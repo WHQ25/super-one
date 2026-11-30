@@ -5,24 +5,16 @@
  * and resume, so an edit to SOUL.md or USER.md reaches the next launch.
  */
 
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import type { HarnessId } from '@superone/shared/agent-types'
 import { botPermissionMode, botSystemPrompt, type BotRole } from '@superone/shared/bot'
 import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
-import { BOT_SOUL, botMachineDir, botMemoryDir, botSharedDir, botUserFile, ensureBotMachine } from '@superone/runtime/fs/bot-home'
+import { BOT_SOUL, botMachineDir, botMemoryDir, botSharedDir, botsRoot, botUserFile, ensureBotMachine, readBotText } from '@superone/runtime/fs/bot-home'
 import type { BotRow } from '../db-bots'
 import type { BotLaunch } from '../session/session-manager'
 import log from '../logger'
 import { botWorkProtocol } from './bot-work'
-
-function readText(path: string): string | null {
-  try {
-    return readFileSync(path, 'utf8')
-  } catch {
-    return null
-  }
-}
 
 export interface BotLaunchInput {
   bot: BotRow
@@ -104,6 +96,8 @@ export function buildBotLaunch(input: BotLaunchInput): BotLaunch | null {
   const soulPath = join(home, BOT_SOUL)
   const userPath = botUserFile(input.superoneHome)
   const machinePath = ensureBotMachine(input.superoneHome, bot.spec.computer)
+  // The user and machine files sit beside the homes, under the same root.
+  const shared = botsRoot(input.superoneHome)
   const memoryPath = botMemoryDir(home)
   const harness = HARNESS_CAPABILITIES[bot.spec.runtime.harnessId]
   let index: string | null = null
@@ -124,9 +118,9 @@ export function buildBotLaunch(input: BotLaunchInput): BotLaunch | null {
         userPath,
         machinePath,
         memoryPath,
-        soul: readText(soulPath),
-        user: readText(userPath),
-        machine: readText(machinePath),
+        soul: readBotText(home, soulPath),
+        user: readBotText(shared, userPath),
+        machine: readBotText(shared, machinePath),
         index,
         protocolExtras: [
           ...botWorkProtocol({ isMain: bot.isMain, role, projectPaths }),

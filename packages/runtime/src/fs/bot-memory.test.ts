@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -19,6 +19,33 @@ beforeEach(() => {
 afterEach(() => { rmSync(home, { recursive: true, force: true }) })
 
 describe('buildBotMemoryIndex', () => {
+  it('follows no link: not a linked memory folder, a linked note, a linked group, nor a linked index', () => {
+    const outside = mkdtempSync(join(tmpdir(), 'bot-memory-outside-'))
+    try {
+      writeFileSync(join(outside, 'secret.md'), '---\ntype: Note\ndescription: Host secret.\n---\nBody.\n')
+      writeFileSync(join(outside, 'target.md'), 'keep me')
+      note('real.md', 'type: Note\ndescription: A real note.')
+      symlinkSync(join(outside, 'secret.md'), join(home, 'memory', 'linked.md'))
+      symlinkSync(outside, join(home, 'memory', 'group'))
+      symlinkSync(join(outside, 'target.md'), join(home, 'memory', 'index.md'))
+      const index = buildBotMemoryIndex(home)
+      expect(index).toContain('A real note.')
+      expect(index).not.toContain('Host secret.')
+      expect(scanBotMemory(home).groups).toEqual([])
+      expect(readFileSync(join(outside, 'target.md'), 'utf8')).toBe('keep me')
+      expect(existsSync(join(outside, 'index.md'))).toBe(false)
+
+      // The memory folder itself swapped for a link: nothing is read from it or written into it.
+      rmSync(join(home, 'memory'), { recursive: true })
+      symlinkSync(outside, join(home, 'memory'))
+      expect(buildBotMemoryIndex(home)).toBe('')
+      expect(scanBotMemory(home)).toEqual({ notes: [], groups: [] })
+      expect(existsSync(join(outside, 'index.md'))).toBe(false)
+    } finally {
+      rmSync(outside, { recursive: true, force: true })
+    }
+  })
+
   it('is empty for a bot that knows nothing yet', () => {
     expect(buildBotMemoryIndex(home)).toBe('')
     rmSync(join(home, 'memory'), { recursive: true })

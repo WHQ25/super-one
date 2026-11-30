@@ -5,9 +5,8 @@
  * transcript, so the room floor and the reviewer stay the same for every bot.
  */
 
-import { readFileSync, writeFileSync } from 'node:fs'
 import { posix } from 'node:path'
-import { BOT_MACHINE, BOT_SHARED_DIRNAME, BOT_USER, botMachineFile, botUserFile } from '@superone/runtime/fs/bot-home'
+import { BOT_MACHINE, BOT_SHARED_DIRNAME, BOT_USER, botMachineFile, botsRoot, botUserFile, readBotText, writeBotText } from '@superone/runtime/fs/bot-home'
 import type { RoomRow } from '../db-bot-rooms'
 import { botNodeSessionById, deleteRoomNodeSessions, getBotRow, newestBotNodeSession, type BotRow } from '../db-bots'
 import log from '../logger'
@@ -160,14 +159,6 @@ async function nodeMemorySnapshot(p: BotNodePort, connectionId: string, ref: { e
   return { state }
 }
 
-function readText(path: string): string {
-  try {
-    return readFileSync(path, 'utf8')
-  } catch {
-    return ''
-  }
-}
-
 /**
  * The review of a node bot's thread. It forks on the node (`session.fork`,
  * hidden from its lists) and is removed after its one turn. A sandbox mounts
@@ -180,6 +171,8 @@ export function nodeReviewThread(bot: BotRow, threadSessionId: string, superoneH
   const row = botNodeSessionById(bot.id, threadSessionId)
   if (!row) return null
   const sandboxed = bot.spec.computer.kind === 'sandbox'
+  const shared = botsRoot(superoneHome())
+  const readText = (path: string) => readBotText(shared, path) ?? ''
   const localUser = botUserFile(superoneHome())
   const localMachine = botMachineFile(superoneHome(), bot.spec.computer)
   let resolved: ReturnType<typeof resolveBotNode> | null = null
@@ -253,7 +246,7 @@ export function nodeReviewThread(bot: BotRow, threadSessionId: string, superoneH
           log.info('[bots] %s edit from %s not carried back: its copy is empty or unreadable', key, bot.id)
           continue
         }
-        writeFileSync(localPath, copy, 'utf8')
+        writeBotText(shared, localPath, copy)
       }
     },
     async appendNotice(notes) {

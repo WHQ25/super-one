@@ -6,11 +6,11 @@
  * repository folder, and returns the top-level text for the system prompt.
  */
 
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { BOT_INDEX_CAP } from '@superone/shared/bot'
 import { parseNote, RESERVED_NAMES, renderIndex, type IndexItem } from './okf-note'
-import { botMemoryDir } from './bot-home'
+import { botMemoryDir, isBotPathLinked } from './bot-home'
 
 const MAX_NOTE_BYTES = 256 * 1024
 
@@ -94,7 +94,8 @@ function groupPaths(memory: string): string[] {
 
 export function scanBotMemory(botHome: string): BotMemoryScan {
   const memory = botMemoryDir(botHome)
-  if (!existsSync(memory)) return { notes: [], groups: [] }
+  // Entries below are read as plain files and folders; the folder itself must be one too.
+  if (!existsSync(memory) || isBotPathLinked(botHome, memory)) return { notes: [], groups: [] }
   return {
     notes: notesIn(memory, memory, false),
     groups: groupPaths(memory).map((path) => ({ path, notes: notesIn(memory, join(memory, ...path.split('/')), true) })),
@@ -109,6 +110,7 @@ function indexItem(note: BotMemoryNote, base: string): IndexItem {
 function writeIndex(dir: string, text: string): void {
   try {
     const path = join(dir, 'index.md')
+    if (lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) return
     if (existsSync(path) && readFileSync(path, 'utf8') === text) return
     writeFileSync(path, text, 'utf8')
   } catch {
@@ -124,7 +126,7 @@ function writeIndex(dir: string, text: string): void {
 export function buildBotMemoryIndex(botHome: string, cap = BOT_INDEX_CAP): string {
   const scan = scanBotMemory(botHome)
   const memory = botMemoryDir(botHome)
-  if (!existsSync(memory)) return ''
+  if (!existsSync(memory) || isBotPathLinked(botHome, memory)) return ''
   for (const group of scan.groups) {
     writeIndex(join(memory, ...group.path.split('/')), renderIndex(group.path, group.notes.map((note) => indexItem(note, group.path))))
   }

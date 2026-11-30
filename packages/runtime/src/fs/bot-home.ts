@@ -10,8 +10,8 @@
  * the cwd and its parents, and the host already puts these files in the prompt.
  */
 
-import { existsSync, lstatSync, mkdirSync, renameSync, symlinkSync, writeFileSync } from 'node:fs'
-import { isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from 'node:fs'
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 
 export const BOTS_DIRNAME = 'bots'
 export const BOT_SHARED_DIRNAME = 'shared'
@@ -89,8 +89,42 @@ export function botMemoryDir(botHome: string): string {
   return join(botHome, BOT_MEMORY_DIRNAME)
 }
 
+/**
+ * `path` or a folder between it and `root` is a symbolic link. A sandboxed bot
+ * has its home and the shared folder mounted into its container and can plant
+ * a link there; the host reads and writes these files only where there is
+ * none, so a link never makes it read or overwrite something of the user's.
+ */
+export function isBotPathLinked(root: string, path: string): boolean {
+  const stop = resolve(root)
+  for (let current = resolve(path); current.startsWith(stop + sep); current = dirname(current)) {
+    try {
+      if (lstatSync(current).isSymbolicLink()) return true
+    } catch {
+      // Not there yet: nothing to follow.
+    }
+  }
+  return false
+}
+
+/** A bot file's text; null when it is missing, unreadable or reached through a link. */
+export function readBotText(root: string, path: string): string | null {
+  if (isBotPathLinked(root, path)) return null
+  try {
+    return readFileSync(path, 'utf8')
+  } catch {
+    return null
+  }
+}
+
+/** Write a bot file; refused when the path goes through a link. */
+export function writeBotText(root: string, path: string, text: string): void {
+  if (isBotPathLinked(root, path)) throw new Error(`Refusing to write through a link: ${path}`)
+  writeFileSync(path, text, 'utf8')
+}
+
 export function writeBotJson(botHome: string, definition: unknown): void {
-  writeFileSync(join(botHome, BOT_JSON), `${JSON.stringify(definition, null, 2)}\n`, 'utf8')
+  writeBotText(botHome, join(botHome, BOT_JSON), `${JSON.stringify(definition, null, 2)}\n`)
 }
 
 /** `bots/shared/USER.md` once; an existing file is the user's and is never rewritten. */

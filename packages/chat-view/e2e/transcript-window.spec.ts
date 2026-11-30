@@ -139,8 +139,7 @@ test('keeps a tall compacted tail in place while an earlier part pages in above 
   const cut = cutWindow(compactedStreamingTurn([longReplyText(40 * 1024)]), budget)
   // Both cuts are above the slice: their rows lead the window but draw nothing yet.
   expect(cut.tail.map((row) => row.id)).toEqual(['c1', 'c2', 'turn'])
-  // The turn still streams; the session is idle so the scroll anchor is the only thing under test.
-  await openCutWindow(page, cut, true, 'idle')
+  await openCutWindow(page, cut, true)
   await expect(page.locator('[data-turn-id="c1"], [data-turn-id="c2"]')).toHaveCount(0)
   await scrollToEdge(page)
   await expect.poll(() => page.evaluate(() => (window as any).calls.includes('loadEarlier'))).toBe(true)

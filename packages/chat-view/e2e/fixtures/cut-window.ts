@@ -5,7 +5,7 @@ import type { cutWindow } from '../../src/fixtures/cut-window'
  * Open the chat view on a window's tail. Each `loadEarlier` answers with the
  * next page, or waits for `window.finishEarlier()` when `hold` is set.
  */
-export async function openCutWindow(page: Page, window: ReturnType<typeof cutWindow>, hold = false, sessionStatus: 'streaming' | 'idle' = 'streaming') {
+export async function openCutWindow(page: Page, window: ReturnType<typeof cutWindow>, hold = false) {
   await page.context().setOffline(true)
   await page.addInitScript(({ pages, hold }) => {
     const host = window as any
@@ -24,7 +24,7 @@ export async function openCutWindow(page: Page, window: ReturnType<typeof cutWin
   await page.goto(new URL('../../dist/index.html', import.meta.url).href)
   await page.locator('html[data-chat-view-ready="true"]').waitFor({ state: 'attached' })
   await page.evaluate(() => (globalThis as any).__applyHost({ type: 'channelToken', token: 'playwright-cut-window' }))
-  await page.evaluate(({ tail, sessionStatus }) => (globalThis as any).__applyHost({
-    type: 'hydrate', transcriptWindow: true, hasMoreHistory: true, sessionStatus, messages: tail,
-  }), { tail: window.tail, sessionStatus })
+  await page.evaluate((tail) => (globalThis as any).__applyHost({
+    type: 'hydrate', transcriptWindow: true, hasMoreHistory: true, sessionStatus: 'streaming', messages: tail,
+  }), window.tail)
 }

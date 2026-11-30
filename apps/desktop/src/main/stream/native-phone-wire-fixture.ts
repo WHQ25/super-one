@@ -2,6 +2,8 @@ import { PhoneProtocol } from '@superone/relay-client/phone-protocol'
 import { PROTOCOL_GENERATION, type SessionLoadResult } from '@superone/shared/environment'
 import { WireDecoder } from '@superone/shared/environment/wire'
 import { nodeWireCompression } from '@superone/runtime/server/wire-compression'
+import { DEFAULT_NODE_AGENT_SETTINGS } from '@superone/runtime/settings/node-agent-settings'
+import { replaceCapabilityGrants } from '@superone/runtime/mesh/grants'
 import { setCryptoBackend } from '@superone/relay-client'
 import { nodeChannelCrypto } from '@superone/relay-client/node-crypto'
 import { acceptMeshClientHello, startMeshClientHandshake } from '@superone/relay-client/mesh-channel'
@@ -24,8 +26,11 @@ export async function nativePhoneWire(cleanup: Array<() => void>, extra: Partial
     recovery ??= new LocalTopicRecovery(domain.identity.environmentId, () => null)
     notices ??= createDesktopTopicNotices(hub, recovery, domain.identity.environmentId)
     return notices.open(input)
-  } }, ...extra })
+  } },
+  // The phone below holds a mesh credential; with the experiment off its endpoint treats it as revoked.
+  agentSettings: () => ({ ...DEFAULT_NODE_AGENT_SETTINGS, experimentalMeshEnabled: true }), ...extra })
   domain = fixture.domain
+  replaceCapabilityGrants(domain.nodeHome, { memberFingerprint: 'phone', grants: [{ capability: 'agent' }] })
   // Desktop side of a version-2 mesh channel. Frames after the handshake stay the v1 AES-GCM shape.
   setCryptoBackend(nodeChannelCrypto())
   const keys = nodeChannelCrypto()

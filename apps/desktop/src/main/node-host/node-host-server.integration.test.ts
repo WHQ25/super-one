@@ -449,6 +449,7 @@ describe('DesktopNodeHost configuration', () => {
           codex: { defaultModel: 'gpt-5', defaultEffort: 'medium', permissionPreset: '' },
           experimentalClaudeOpenAiChatEnabled: true,
           defaultLaunchPreapprovalEnabled: false,
+          experimentalMeshEnabled: false,
           projectsDir: '~/Code',
           // The phone's continuation hint follows this desktop's setting.
           sessionContinuationHint: { enabled: false, minContextTokens: 500_000 },

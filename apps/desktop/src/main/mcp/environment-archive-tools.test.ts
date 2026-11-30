@@ -19,6 +19,7 @@ beforeEach(() => {
   mocks.localContext.mockResolvedValue({ machine: { os: 'macOS 26.0', cpuModel: 'Apple M3 Max', cpuCores: 16, memoryBytes: 64 * 2 ** 30, gpus: ['Apple M3 Max'] }, live: { freeMemoryBytes: 8 * 2 ** 30 } })
 })
 describe('environment archive tools', () => {
+  afterEach(() => { vi.unstubAllEnvs() })
   it('adds mesh members, offers, and caller grants when the environment lists them', () => {
     const members = [{ environmentId: 'env-phone', name: 'Phone', kind: 'phone', key: 'phone-key', offered: ['browser', 'terminal'], callerGrants: ['browser'] }]
     const row = environmentRow({
@@ -79,6 +80,8 @@ describe('environment archive tools', () => {
     expect(value.sessions[0].isSelf).toBe(false)
   })
   it('lists hardware and free memory as flat rows, null where a node cannot say', async () => {
+    // Browser and computer use are offered only with a display; pin one so a headless CI host matches a desktop.
+    vi.stubEnv('DISPLAY', ':0')
     mocks.list.mockResolvedValue([
       { connectionId: 'local', environmentId: 'desktop', kind: 'local', label: 'Desktop', state: 'connected', platform: { os: 'darwin', arch: 'arm64' } },
       { connectionId: 'old', environmentId: 'old', kind: 'remote', label: 'Old node', state: 'connected', platform: { os: 'linux', arch: 'x64' }, capabilities: { harnessIds: ['codex'] } },
@@ -90,7 +93,7 @@ describe('environment archive tools', () => {
     const text = (await createEnvironmentArchiveTools('local-session').environmentGetInfo()).content[0].text
     expect(text).toMatch(/^environments\[4\]\{/)
     const rows = (decode(text) as { environments: Array<Record<string, unknown>> }).environments
-    expect(rows[0]).toEqual({ environmentId: 'desktop', label: 'Desktop', isLocal: true, state: 'connected', searchable: true, os: 'macOS 26.0', arch: 'arm64', cpu: 'Apple M3 Max, 16 cores', gpus: 'Apple M3 Max', memoryGb: 64, freeMemoryGb: 8, offered: 'session,project,fs.read,fs.write,git,terminal,settings,provider,automation,access,browser,computer,miniapp,mcpApps,widget,machine,forward', members: '' })
+    expect(rows[0]).toEqual({ environmentId: 'desktop', label: 'Desktop', isLocal: true, state: 'connected', searchable: true, os: 'macOS 26.0', arch: 'arm64', cpu: 'Apple M3 Max, 16 cores', gpus: 'Apple M3 Max', memoryGb: 64, freeMemoryGb: 8, offered: 'agent,browser,computer,access', members: '' })
     expect(rows[1]).toMatchObject({ environmentId: 'old', os: 'linux', cpu: null, memoryGb: null, freeMemoryGb: null })
     expect(rows[2]).toMatchObject({ environmentId: 'gpu', os: 'Ubuntu 24.04 LTS', cpu: '32 cores', gpus: 'NVIDIA GA102 [GeForce RTX 3090]', memoryGb: 128, freeMemoryGb: 100 })
     expect(rows[3]).toMatchObject({ environmentId: 'off', state: 'disconnected', os: null, freeMemoryGb: null })

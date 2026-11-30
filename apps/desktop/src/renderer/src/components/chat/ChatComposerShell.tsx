@@ -10,6 +10,7 @@ import { useSessionScope } from '@/stores/chat-store/session-scope'
 import { applyControlHolder, applyRemoteControlChange } from '@/stores/chat-store/helpers/remote-control'
 import { parseRemoteProjectKey } from '@/lib/remote-project-key'
 import { withSessionBotControl } from '@/lib/session-list-ops'
+import { openBotInWorkspace } from '@/lib/open-bot-home'
 import { useAppStore } from '@/stores/app'
 import { useEnvironmentLabel } from '@/hooks/use-environment-label'
 import { isExternalCliHarnessId } from '@superone/shared/environment/external-cli-install'
@@ -214,10 +215,12 @@ export const ChatComposerShell = memo(function ChatComposerShell({
         .then(() => useChatStore.setState((s) => applyControlHolder(s, projectPath, sid, null))))} />
   }
   if (sessionEntry?.botSource && sessionEntry.botControl === 'bot' && !isBotDm) {
+    const botSource = sessionEntry.botSource
     return (
       <BotControlBanner
-        botSource={sessionEntry.botSource}
+        botSource={botSource}
         busy={controlBusy}
+        onOpenBot={() => void openBotInWorkspace(botSource.botId)}
         onTakeOver={() => {
           const sid = sessionId()
           if (!sid || !projectPath) return

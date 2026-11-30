@@ -18,6 +18,7 @@ export function notifyApp() { appVersion++; appListeners.forEach((notify) => not
 
 export const appState = {
   sidebarTab: 'sessions' as 'sessions' | 'files',
+  customSidebarTab: null as string | null,
   sidebarWorkspace: 'sessions' as 'sessions' | 'bots',
   lastBotTarget: null as { kind: 'bot'; botId: string } | { kind: 'room'; roomId: string } | null,
   lastSessionTarget: null as { projectPath: string; sessionId: string | null } | null,
@@ -32,6 +33,7 @@ export const appState = {
   selectProject: vi.fn(async () => {}),
   removeRecentFolder: vi.fn(async () => {}),
   setSidebarTab: vi.fn((tab: 'sessions' | 'files') => { appState.sidebarTab = tab; notifyApp() }),
+  setCustomSidebarTab: vi.fn((tab: string | null) => { appState.customSidebarTab = tab; notifyApp() }),
   setSidebarWorkspace: vi.fn((workspace: 'sessions' | 'bots') => { appState.sidebarWorkspace = workspace; notifyApp() }),
   setLastBotTarget: vi.fn((target: { kind: 'bot'; botId: string } | { kind: 'room'; roomId: string } | null) => { appState.lastBotTarget = target; notifyApp() }),
   setLastSessionTarget: vi.fn((target: { projectPath: string; sessionId: string | null } | null) => { appState.lastSessionTarget = target; notifyApp() }),

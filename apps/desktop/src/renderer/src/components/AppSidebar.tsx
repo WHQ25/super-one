@@ -98,6 +98,7 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
     selectProject,
     removeRecentFolder,
     setSidebarTab,
+    setCustomSidebarTab,
     setSidebarWorkspace,
     setLastBotTarget,
     setLastSessionTarget,
@@ -109,6 +110,7 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
       selectProject: s.selectProject,
       removeRecentFolder: s.removeRecentFolder,
       setSidebarTab: s.setSidebarTab,
+      setCustomSidebarTab: s.setCustomSidebarTab,
       setSidebarWorkspace: s.setSidebarWorkspace,
       setLastBotTarget: s.setLastBotTarget,
       setLastSessionTarget: s.setLastSessionTarget,
@@ -117,6 +119,7 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
     })),
   )
   const sidebarTab = useAppStore((s) => s.sidebarTab)
+  const customSidebarTab = useAppStore((s) => s.customSidebarTab)
   const sidebarWorkspace = useAppStore((s) => s.sidebarWorkspace)
   const lastBotTarget = useAppStore((s) => s.lastBotTarget)
   const lastSessionTarget = useAppStore((s) => s.lastSessionTarget)
@@ -139,12 +142,11 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
   if (sidebarTab === 'files' && !filesMounted) setExplorerMounted(true)
 
   const registeredSidebarTabs = useSlotList('sidebar.tabs')
-  const [customSidebarTab, setCustomSidebarTab] = useState<string | null>(null)
   useEffect(() => {
     if (registeredSidebarTabs.length === 0 && customSidebarTab !== null) {
       setCustomSidebarTab(null)
     }
-  }, [registeredSidebarTabs.length, customSidebarTab])
+  }, [registeredSidebarTabs.length, customSidebarTab, setCustomSidebarTab])
   const activeSidebarTab =
     customSidebarTab && registeredSidebarTabs.length > 0 ? customSidebarTab : sidebarTab
   const isCustomSidebarTab = activeSidebarTab !== 'sessions' && activeSidebarTab !== 'files'
@@ -157,7 +159,7 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
       }
       setCustomSidebarTab(tabId)
     },
-    [setSidebarTab],
+    [setSidebarTab, setCustomSidebarTab],
   )
 
   const fetchApps = useMiniAppStore((s) => s.fetchApps)
@@ -822,6 +824,7 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
     sortedFolders,
     setSidebarWorkspace,
     setSidebarTab,
+    setCustomSidebarTab,
     setOpenRoomId,
     handleSwitchSession,
     selectProject,

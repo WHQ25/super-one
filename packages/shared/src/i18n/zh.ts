@@ -2517,7 +2517,7 @@ export const zh: Messages = {
       takeOverFailed: '无法接管：{{message}}',
     },
     botControl: {
-      controlling: '{{name}} 正在使用此会话。',
+      controlling: '<bot>{{name}}</bot> 正在使用此会话。',
       takeOver: '接管',
       takeOverFailed: '无法接管：{{message}}',
     },

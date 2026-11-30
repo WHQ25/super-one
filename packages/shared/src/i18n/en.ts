@@ -8528,7 +8528,7 @@ export const en: Messages = {
       takeOverFailed: 'Could not take over: {{message}}',
     },
     botControl: {
-      controlling: '{{name}} is currently using this session.',
+      controlling: '<bot>{{name}}</bot> is currently using this session.',
       takeOver: 'Take over',
       takeOverFailed: 'Could not take over: {{message}}',
     },

@@ -202,6 +202,8 @@ interface AppState extends HarnessThemeState {
 
   sidebarTab: SidebarTab
   setSidebarTab: (tab: SidebarTab) => void
+  customSidebarTab: string | null
+  setCustomSidebarTab: (tab: string | null) => void
   sidebarWorkspace: SidebarWorkspace
   setSidebarWorkspace: (workspace: SidebarWorkspace) => void
   lastBotTarget: LastBotTarget | null
@@ -772,6 +774,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   harnessConfigSection: null,
   sidebarTab: 'sessions',
   setSidebarTab: (tab) => set({ sidebarTab: tab }),
+  customSidebarTab: null,
+  setCustomSidebarTab: (tab) => set({ customSidebarTab: tab }),
   sidebarWorkspace: 'sessions',
   setSidebarWorkspace: (workspace) => set({ sidebarWorkspace: workspace }),
   lastBotTarget: null,

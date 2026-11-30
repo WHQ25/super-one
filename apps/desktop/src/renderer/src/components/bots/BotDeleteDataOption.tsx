@@ -5,9 +5,9 @@ import type { BotSpec } from '@superone/shared/bot'
 const P = 'settings.bots.deleteData'
 
 /**
- * What deleting bots does to their data, with the choice to delete it too.
- * Shared by the Bot Settings dialog and the `bot_delete` confirm card. Like
- * removing a project, conversations and the home folder are kept unless ticked.
+ * What deleting bots does to their data, with the choice to delete it for
+ * good. Shared by the Bot Settings dialog and the `bot_delete` confirm card.
+ * Unticked, the home folder is archived and the bot can be restored.
  */
 export function BotDeleteDataOption({
   bots,

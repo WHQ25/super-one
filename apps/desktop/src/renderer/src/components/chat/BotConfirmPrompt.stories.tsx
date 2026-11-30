@@ -91,12 +91,12 @@ export const Delete: Story = {
   args: { payload: { operation: 'delete', bots: [{ id: 'bot-ci', spec }, { id: 'bot-docs', spec: { ...spec, name: 'Docs Keeper', avatar: { emoji: '📚' } } }] } },
 }
 
-/** Ticking the box is the only way the card deletes conversations and home folders. */
+/** Ticking the box is the only way the card deletes the bots for good; otherwise they are archived. */
 export const DeleteWithData: Story = {
   args: Delete.args,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByTestId('bot-delete-data-note')).toHaveTextContent('kept as archived projects')
+    await expect(canvas.getByTestId('bot-delete-data-note')).toHaveTextContent('are archived, so you can restore them')
     await userEvent.click(canvas.getByTestId('bot-delete-data'))
     await expect(canvas.getByTestId('bot-delete-data-note')).toHaveTextContent('permanently deleted')
     await userEvent.click(canvas.getByRole('button', { name: /allow/i }))

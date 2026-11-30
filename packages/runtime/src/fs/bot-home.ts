@@ -10,7 +10,7 @@
  * the cwd and its parents, and the host already puts these files in the prompt.
  */
 
-import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 
 export const BOTS_DIRNAME = 'bots'
@@ -21,7 +21,6 @@ export const BOT_SOUL = 'SOUL.md'
 export const BOT_USER = 'USER.md'
 export const BOT_MACHINE = 'MACHINE.md'
 export const BOT_MEMORY_DIRNAME = 'memory'
-const TRASH_DIRNAME = '.trash'
 
 export type BotMachineTarget = { kind: 'host' } | { kind: 'remote' | 'sandbox'; environmentId: string }
 
@@ -123,8 +122,15 @@ export function writeBotText(root: string, path: string, text: string): void {
   writeFileSync(path, text, 'utf8')
 }
 
+/**
+ * Mirror the definition into the home. `bot.json` is the host's file: a link
+ * planted in its place is removed, not followed, so saving a bot never fails
+ * on it.
+ */
 export function writeBotJson(botHome: string, definition: unknown): void {
-  writeBotText(botHome, join(botHome, BOT_JSON), `${JSON.stringify(definition, null, 2)}\n`)
+  const path = join(botHome, BOT_JSON)
+  if (lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) rmSync(path)
+  writeBotText(botHome, path, `${JSON.stringify(definition, null, 2)}\n`)
 }
 
 /** `bots/shared/USER.md` once; an existing file is the user's and is never rewritten. */
@@ -157,15 +163,15 @@ export function createBotHome(superoneHome: string, botId: string, input: { defi
   return home
 }
 
-/** Move a deleted bot's home to `bots/.trash/<botId>-<time>`; returns where it went, or null when there was none. */
-export function trashBotHome(superoneHome: string, botId: string, now = Date.now()): string | null {
+/**
+ * Delete a bot's home for good: soul, memory, tools and checkouts. False when
+ * there was none. A home that is a link is unlinked, never followed.
+ */
+export function removeBotHome(superoneHome: string, botId: string): boolean {
   const home = botHomePath(superoneHome, botId)
-  if (!existsSync(home)) return null
-  const trash = join(botsRoot(superoneHome), TRASH_DIRNAME)
-  mkdirSync(trash, { recursive: true })
-  const target = join(trash, `${botId}-${now}`)
-  renameSync(home, target)
-  return target
+  if (!lstatSync(home, { throwIfNoEntry: false })) return false
+  rmSync(home, { recursive: true, force: true })
+  return true
 }
 
 export const BOT_PROJECTS_DIRNAME = 'projects'

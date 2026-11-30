@@ -1212,6 +1212,20 @@ export type Messages = {
       notificationsDescription: string
       notificationsAction: string
       perBotHint: string
+      deleted: {
+        title: string
+        description: string
+        deletedOn: string
+        homeMissing: string
+        restore: string
+        restored: string
+        purge: string
+        purgeTitle: string
+        purgeDescription: string
+        purgeElsewhere: string
+        purged: string
+        loadFailed: string
+      }
     }
     layout: {
       tabs: {
@@ -7248,13 +7262,13 @@ export const en: Messages = {
       harnessDisabledHint: '{{harness}} is switched off on this computer, so this bot is disabled: it starts no routine, group turn or review. Enable {{harness}} in Settings → Harnesses, or switch the bot to another harness below.',
       deleteTitle: 'Delete {{name}}?',
       deleteData: {
-        keep_one: 'Its routines stop and it leaves the bot list. Its conversations and home folder are kept as an archived project (Settings → Storage).',
-        keep_other: 'Their routines stop and they leave the bot list. Their conversations and home folders are kept as archived projects (Settings → Storage).',
-        purge_one: 'Its routines stop, its conversations are permanently deleted and its home folder moves to the trash under bots/.trash.',
-        purge_other: 'Their routines stop, their conversations are permanently deleted and their home folders move to the trash under bots/.trash.',
-        label_one: 'Also permanently delete its conversations and home folder',
-        label_other: 'Also permanently delete their conversations and home folders',
-        elsewhere: 'A sandbox is removed with the conversations in it. Conversations on a paired machine stay on that machine.',
+        keep_one: 'It leaves the bot list and its routines are deleted. Its home folder (soul, memory, tools) is archived, so you can restore it from Settings → Bots → Deleted Bots.',
+        keep_other: 'They leave the bot list and their routines are deleted. Their home folders (soul, memory, tools) are archived, so you can restore them from Settings → Bots → Deleted Bots.',
+        purge_one: 'It leaves the bot list and its routines are deleted. Its home folder and the conversations that ran in it are permanently deleted. It cannot be restored.',
+        purge_other: 'They leave the bot list and their routines are deleted. Their home folders and the conversations that ran in them are permanently deleted. They cannot be restored.',
+        label_one: 'Delete permanently: remove its home folder, with no way to restore it',
+        label_other: 'Delete permanently: remove their home folders, with no way to restore them',
+        elsewhere: 'A sandbox is removed either way, and the bot is not deleted if that fails. Files on a paired machine stay on that machine.',
       },
       sharedProfileTitle: 'About You (USER.md)',
       sharedProfileDescription: 'Shared by every bot on every turn. Keep it to short directives and preferences.',
@@ -7264,6 +7278,20 @@ export const en: Messages = {
       notificationsDescription: 'Configure how bots reach you through desktop alerts, phone pushes, webhooks, SMS or calls.',
       notificationsAction: 'Notification Settings',
       perBotHint: 'Individual bot tasks, routines, work sessions, settings, SOUL, memory, tools and sandboxes are managed in each bot\'s Bot Panel.',
+      deleted: {
+        title: 'Deleted Bots',
+        description: 'A deleted bot keeps its home folder: soul, memory and tools. Restore it, or delete that data for good.',
+        deletedOn: 'Deleted {{date}}',
+        homeMissing: 'Its home folder is gone, so it cannot be restored.',
+        restore: 'Restore',
+        restored: '{{name}} is back in your bots.',
+        purge: 'Delete Permanently',
+        purgeTitle: 'Permanently delete {{name}}?',
+        purgeDescription: 'Its home folder (soul, memory, tools and checkouts) and the conversations that ran in it are deleted. This cannot be undone.',
+        purgeElsewhere: 'Its memory and sessions on its paired machine stay on that machine.',
+        purged: '{{name}} was permanently deleted.',
+        loadFailed: 'Deleted bots could not be loaded.',
+      },
     },
     layout: {
       tabs: {

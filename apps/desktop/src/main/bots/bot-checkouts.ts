@@ -7,7 +7,7 @@
 
 import { existsSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
-import { botRepositoryKey, botSlug, uniqueSlug, type BotProject } from '@superone/shared/bot'
+import { botRepositoryKey, botSlug, uniqueSlug, type BotProject, type BotSpec } from '@superone/shared/bot'
 import { normalizeGitRemoteUrl } from '@superone/shared/git-remote-url'
 import { botProjectsDir } from '@superone/runtime/fs/bot-home'
 import { removeWorktree, worktreeGit } from '@superone/runtime/git/worktree-ops'
@@ -120,11 +120,11 @@ export async function removeBotCheckout(bot: BotRow, path: string): Promise<void
 }
 
 /**
- * The bot's home went to the trash with its checkouts: drop their worktree
+ * A bot's home was deleted with its checkouts: drop their worktree
  * registrations from its repositories. Its branches are kept.
  */
-export async function pruneBotCheckouts(bot: BotRow): Promise<void> {
-  for (const project of bot.spec?.projects ?? []) {
+export async function pruneBotCheckouts(spec: Pick<BotSpec, 'projects'>): Promise<void> {
+  for (const project of spec.projects ?? []) {
     if (!existsSync(project.path)) continue
     await worktreeGit().write(project.path, ['worktree', 'prune']).catch(() => {})
   }

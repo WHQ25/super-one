@@ -6,6 +6,7 @@
  */
 
 import { randomUUID } from 'node:crypto'
+import { existsSync } from 'node:fs'
 import {
   BOT_SPEC_VERSION,
   botReplyPreview,
@@ -15,27 +16,33 @@ import {
   type BotSpec,
   type BotState,
   type BotSummary,
+  type DeletedBotSummary,
 } from '@superone/shared/bot'
 import type { ChatMessage, HarnessId } from '@superone/shared/agent-types'
 import { baseSessionProviderId } from '@superone/shared/session-provider-definitions'
-import { botHomePath, createBotHome, trashBotHome, writeBotJson } from '@superone/runtime/fs/bot-home'
+import { botHomePath, createBotHome, removeBotHome, writeBotJson } from '@superone/runtime/fs/bot-home'
 import { installBotArchive } from '@superone/runtime/fs/bot-archive'
 import {
   botForSession,
   botIdForProjectPath,
+  archiveBotRow,
   botWorkSessionIds,
-  deleteBotRow,
+  deletedBotSessionIds,
   getBotRow,
+  getDeletedBotRow,
   getMainBotRow,
   homeThreadLatestReplyPreviews,
   homeThreadUnread,
   insertBotRow,
   listBotRows,
+  listDeletedBotRows,
   listBotWorkSessions,
   markBotSession,
   newestBotNodeSession,
   newestBotSessionId,
+  purgeDeletedBotRow,
   resetBotNodeUnread,
+  restoreBotRow,
   seedBotSessionLaunch,
   setBotPaused,
   setBotReviewEnabled,
@@ -44,7 +51,7 @@ import {
   type BotRow,
 } from '../db-bots'
 import { createSession as insertSessionRow } from '../db-sessions'
-import { botNodeId, deleteNodeBotRoutines, ensureBotNodeSession } from './bot-node'
+import { botNodeId, deleteNodeBotRoutines, ensureBotNodeSession, isBotNodePaired } from './bot-node'
 import { getSandboxManager } from '../environment/managed-sandbox/sandbox-manager'
 import { notifyBotList, notifySessionList, notifySessionsDeleted } from '../session-list-watch'
 import log from '../logger'
@@ -93,8 +100,8 @@ export interface BotServiceDeps {
    * spawn grants), so the kept ones list as sessions of their own.
    */
   detachWorkSessions?: (sessionIds: string[]) => Promise<void> | void
-  /** The home went to the trash with its checkouts: drop their worktree registrations from the bot's repositories. */
-  onHomeTrashed?: (row: BotRow) => void
+  /** The home was deleted with its checkouts: drop their worktree registrations from the bot's repositories. */
+  onHomeRemoved?: (spec: BotSpec) => void
   /** After a rotation: the old thread's work sessions, messages and read positions move to the new one. */
   afterRotate?: (botId: string, from: string, to: string) => void
   superoneHome: () => string
@@ -337,10 +344,13 @@ export class BotService {
   }
 
   /**
-   * Never the main bot. Its routines and live sessions stop. Like removing a
-   * project, its conversations and home folder are kept (the home becomes an
-   * archived project) unless `deleteData` asks for them to go too: then all
-   * its sessions are removed and the home moves to the trash.
+   * Never the main bot. The bot leaves the list, its routines and live
+   * sessions stop, and its home is archived with its definition so it can be
+   * restored (`restore`); with `deleteData` it is purged at once (`purge`).
+   *
+   * What lives outside this desktop goes first, and the bot stays, untouched,
+   * when that fails: a sandbox left running or routines left firing on a node
+   * would be orphans nothing lists any more.
    */
   async delete(id: string, options: { deleteData?: boolean } = {}): Promise<void> {
     const row = getBotRow(id)
@@ -349,14 +359,14 @@ export class BotService {
     try {
       await getSandboxManager()?.remove(row)
     } catch (err) {
-      log.warn('[bots] could not remove the sandbox of %s: %s', id, String(err))
+      throw notDeleted(row, `its sandbox could not be removed (${errorText(err)})`)
     }
-    if (row.spec?.computer.kind === 'remote') {
-      // Its routines live on the node and would keep firing there.
+    // Its routines live on the node and would keep firing there. A machine that was unpaired has nothing left to reach.
+    if (row.spec?.computer.kind === 'remote' && await isBotNodePaired(row)) {
       try {
         await withTimeout(deleteNodeBotRoutines(row), NODE_CLEANUP_TIMEOUT_MS)
       } catch (err) {
-        log.warn('[bots] could not remove the routines of %s from its node: %s', id, String(err))
+        throw notDeleted(row, `its routines on its machine could not be removed (${errorText(err)}). Connect that machine and try again`)
       }
     }
     try {
@@ -364,20 +374,78 @@ export class BotService {
     } catch (err) {
       log.warn('[bots] detaching the work sessions of %s failed: %s', id, String(err))
     }
-    const { sessionIds, deletedSessionIds, keptProjectPaths } = deleteBotRow(id, options)
+    const { sessionIds, keptProjectPaths } = archiveBotRow(id)
     for (const sessionId of sessionIds) {
       try { await this.deps.disposeSession(sessionId) } catch (err) { log.warn('[bots] dispose %s failed: %s', sessionId, String(err)) }
     }
-    if (options.deleteData) {
-      try {
-        trashBotHome(this.deps.superoneHome(), id)
-      } catch (err) {
-        log.warn('[bots] could not trash the home of %s: %s', id, String(err))
-      }
-      this.deps.onHomeTrashed?.(row)
-    }
-    if (deletedSessionIds.length) notifySessionsDeleted(deletedSessionIds)
     for (const projectPath of keptProjectPaths) notifySessionList(projectPath)
+    notifyBotList()
+    if (options.deleteData) await this.purge(id)
+  }
+
+  /** Deleted bots that can still be restored or purged, newest deletion first. */
+  listDeleted(): DeletedBotSummary[] {
+    // A definition that no longer parses still lists, so its data can be deleted.
+    return listDeletedBotRows().map((row) => ({
+      id: row.id,
+      name: row.name,
+      description: row.spec?.description ?? '',
+      ...(row.spec?.avatar ? { avatar: row.spec.avatar } : {}),
+      computer: row.spec?.computer.kind ?? 'host',
+      deletedAt: row.deletedAt,
+      restorable: !!row.spec && !!row.homePath && existsSync(row.homePath),
+    }))
+  }
+
+  /**
+   * Bring a deleted bot back: the definition kept at deletion (not the
+   * `bot.json` in its home, which the bot could have written), its soul,
+   * memory and tools as they were, and a new Home Thread. Its routines and
+   * its seats in Bot Groups are not restored; a sandbox is made again the
+   * first time the bot is opened.
+   */
+  restore(id: string): BotRow {
+    this.assertEnabled()
+    const deleted = getDeletedBotRow(id)
+    if (!deleted?.spec) throw Object.assign(new Error(`Deleted bot not found: ${id}`), { code: 'not_found' })
+    if (!deleted.homePath || !existsSync(deleted.homePath)) {
+      throw Object.assign(new Error(`${deleted.name} cannot be restored: its home folder is gone.`), { code: 'failed_precondition' })
+    }
+    const rows = listBotRows()
+    const names = new Set(rows.map((row) => row.name.toLowerCase()))
+    let name = deleted.spec.name
+    for (let n = 2; names.has(name.toLowerCase()); n++) name = `${deleted.spec.name} (${n})`
+    const slugs = new Set(rows.map((row) => row.slug.toLowerCase()))
+    const spec = { ...deleted.spec, name }
+    // The file first: once the row is back the bot is restored, whatever else happens.
+    writeBotJson(deleted.homePath, spec)
+    const row = restoreBotRow(id, { slug: uniqueSlug(botSlug(name), (candidate) => slugs.has(candidate)), spec })
+    if (!row?.homePath) throw Object.assign(new Error(`Deleted bot not found: ${id}`), { code: 'not_found' })
+    // A bot on a node gets its new thread there when it is opened.
+    if (!botNodeId(row)) this.createBotSession(row, 'home')
+    log.info('[bots] restored %s (%s)', row.id, row.name)
+    notifyBotList()
+    return row
+  }
+
+  /**
+   * Delete a deleted bot's data for good: its home folder with the checkouts
+   * in it, and every session that ran there. The folder goes first, so a
+   * removal that fails leaves the bot listed to try again.
+   */
+  async purge(id: string): Promise<void> {
+    const deleted = getDeletedBotRow(id)
+    if (!deleted) return
+    // A work session the user kept may still run in a checkout in that home.
+    for (const sessionId of deletedBotSessionIds(id)) {
+      try { await this.deps.disposeSession(sessionId) } catch (err) { log.warn('[bots] dispose %s failed: %s', sessionId, String(err)) }
+    }
+    removeBotHome(this.deps.superoneHome(), id)
+    if (deleted.spec) this.deps.onHomeRemoved?.(deleted.spec)
+    const { deletedSessionIds, projectPaths } = purgeDeletedBotRow(id)
+    if (deletedSessionIds.length) notifySessionsDeleted(deletedSessionIds)
+    for (const projectPath of projectPaths) notifySessionList(projectPath)
+    log.info('[bots] purged %s (%s)', id, deleted.name)
     notifyBotList()
   }
 
@@ -520,6 +588,14 @@ export class BotService {
     if (!row?.spec || !row.homePath) throw new Error(`Bot not found: ${botId}`)
     return row
   }
+}
+
+function errorText(err: unknown): string {
+  return err instanceof Error ? err.message : String(err)
+}
+
+function notDeleted(row: BotRow, why: string): Error {
+  return Object.assign(new Error(`${row.name} was not deleted: ${why}.`), { code: 'failed_precondition' })
 }
 
 function onNode(row: BotRow): Error {

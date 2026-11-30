@@ -327,7 +327,7 @@ export const BOT_APPLY_DESCRIPTION =
   'If the user declines, do not retry on your own.'
 
 export const BOT_DELETE_DESCRIPTION =
-  'Delete bots by id (from bot_list): their routines stop and they leave the bot list. Their conversations and home folders are kept as archived projects unless the user chooses in the card to delete that data too; the result says which. The main bot cannot be deleted. Always opens a confirmation card.'
+  'Delete bots by id (from bot_list): their routines are deleted and they leave the bot list. Their home folders (soul, memory, tools) are archived so the user can restore them in Settings, unless the user chooses in the card to delete them for good; the result says which. A bot whose sandbox or routines on its machine cannot be removed is not deleted: the result lists it under failed with the reason, and the others are still deleted. The main bot cannot be deleted. Always opens a confirmation card.'
 
 export const NOTIFY_USER_DESCRIPTION =
   'Reach the user when you cannot continue without them: a decision only they can make, a login, something about to go wrong. ' +

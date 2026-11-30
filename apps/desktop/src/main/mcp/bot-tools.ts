@@ -388,7 +388,7 @@ export async function botApplyHandler(args: BotApplyArgs, deps: BuiltInSuperoneT
 
 // ─── Delete ───
 
-/** The delete card's checkbox; anything else keeps the data. */
+/** The delete card's checkbox; anything else archives the bot so it can be restored. */
 function wantsDataDeleted(json: string | undefined): boolean {
   if (!json) return false
   try {
@@ -415,14 +415,27 @@ export async function botDeleteHandler(args: { ids: string[] }, deps: BuiltInSup
   if ('refusal' in confirmed) return confirmed.refusal
   if (!service.isEnabled()) return errorResult(BOTS_DISABLED_MESSAGE)
   const deleteData = wantsDataDeleted(confirmed.accepted.draftJson)
-  for (const bot of bots) await service.delete(bot.id, { deleteData })
+  // A bot whose sandbox or node routines cannot be removed stays; the others are still deleted.
+  const deleted: Array<{ id: string; name: string }> = []
+  const failed: Array<{ id: string; name: string; reason: string }> = []
+  for (const bot of bots) {
+    try {
+      await service.delete(bot.id, { deleteData })
+      deleted.push({ id: bot.id, name: bot.name })
+    } catch (err) {
+      failed.push({ id: bot.id, name: bot.name, reason: err instanceof Error ? err.message : String(err) })
+    }
+  }
   return toolResult({
-    status: 'ok',
+    status: failed.length ? (deleted.length ? 'partial' : 'error') : 'ok',
     action: 'delete',
-    deleted: bots.map((bot) => ({ id: bot.id, name: bot.name })),
-    data: deleteData ? 'deleted' : 'kept',
-    note: deleteData
-      ? 'The user chose to delete their conversations and home folders too.'
-      : 'Their conversations and home folders are kept as archived projects (Settings → Storage).',
-  })
+    deleted,
+    ...(failed.length ? { failed } : {}),
+    ...(deleted.length ? {
+      data: deleteData ? 'deleted' : 'archived',
+      note: deleteData
+        ? 'The user chose to delete their home folders for good: they cannot be restored.'
+        : 'Their home folders (soul, memory, tools) are archived. The user can restore them from Settings → Bots → Deleted Bots; you cannot.',
+    } : {}),
+  }, deleted.length === 0)
 }

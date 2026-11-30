@@ -490,7 +490,19 @@ export interface BotConfirmDraft extends Omit<AgentProfileDraft, 'model' | 'effo
   soul?: string
 }
 
-/** What a delete card returns: sessions and home folder are kept unless the user ticks the box. */
+/** A deleted bot whose home is still archived (Settings → Bots → Deleted bots). */
+export interface DeletedBotSummary {
+  id: string
+  name: string
+  description: string
+  avatar?: BotAvatar
+  computer: BotComputer['kind']
+  deletedAt: string
+  /** False when its home folder is gone: it can only be deleted for good. */
+  restorable: boolean
+}
+
+/** What a delete card returns: the bot is archived and can be restored unless the user ticks the box. */
 export interface BotDeleteDraft {
   deleteData: boolean
 }

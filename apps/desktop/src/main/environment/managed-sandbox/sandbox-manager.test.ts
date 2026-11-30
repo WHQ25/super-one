@@ -94,6 +94,7 @@ function nodePort(): BotNodePort & { created: Array<Record<string, unknown>>; wr
   return {
     created,
     written,
+    paired: async () => true,
     environment: async (environmentId) => {
       if (environmentId !== 'env-sbx') throw new Error(`unknown ${environmentId}`)
       return { connectionId: 'conn-sbx', label: 'Crawler (sandbox)', harnessIds: ['claude'] }
@@ -239,6 +240,40 @@ describe('SandboxManager', () => {
     expect(docker.calls).toContain('remove superone-bot-4f2a9c1e')
     expect(forgotten).toEqual(['conn-sbx'])
     expect(getBotSandboxRow('superone-bot-4f2a9c1e')).toBeNull()
+  })
+
+  it('refuses to delete the bot while its sandbox cannot be removed, and deletes it once it can', async () => {
+    const docker = fakeBackend('docker')
+    const { host } = fakeHost()
+    const sandboxes = manager([docker.backend], host)
+    setSandboxManager(sandboxes)
+    const row = bots.create({ spec })
+    await sandboxes.ensureRunning(row)
+
+    docker.power.up = false
+    await expect(bots.delete(row.id)).rejects.toThrow(/was not deleted: its sandbox could not be removed \(docker is not running/)
+    expect(bots.get(row.id)).not.toBeNull()
+    expect(bots.listDeleted()).toEqual([])
+    expect(getBotSandboxRow('superone-bot-4f2a9c1e')).not.toBeNull()
+
+    docker.power.up = true
+    await bots.delete(row.id)
+    expect(docker.calls).toContain('remove superone-bot-4f2a9c1e')
+    expect(bots.listDeleted().map((bot) => bot.id)).toEqual([row.id])
+  })
+
+  it('deletes a bot whose sandbox was already removed outside SuperOne', async () => {
+    const docker = fakeBackend('docker')
+    const { host } = fakeHost()
+    const sandboxes = manager([docker.backend], host)
+    setSandboxManager(sandboxes)
+    const row = bots.create({ spec })
+    await sandboxes.ensureRunning(row)
+    docker.states.delete('superone-bot-4f2a9c1e')
+    await bots.delete(row.id)
+    expect(docker.calls).not.toContain('remove superone-bot-4f2a9c1e')
+    expect(getBotSandboxRow('superone-bot-4f2a9c1e')).toBeNull()
+    expect(bots.get(row.id)).toBeNull()
   })
 })
 

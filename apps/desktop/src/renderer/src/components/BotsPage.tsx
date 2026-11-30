@@ -6,6 +6,7 @@ import { Alert, AlertDescription } from '@superone/ui/components/ui/alert'
 import { Button } from '@superone/ui/components/ui/button'
 import { Skeleton } from '@superone/ui/components/ui/skeleton'
 import type { BotManagementAPI } from '@superone/shared/bot-management'
+import { DeletedBotsSection } from './bots/DeletedBotsSection'
 import { SettingsFootnote } from './settings/SettingsFootnote'
 import { SettingsPage, SettingsRow, SettingsSection } from './settings/SettingsSection'
 
@@ -187,6 +188,8 @@ export function BotsPage({ api = window.app.bots, onOpenNotifications }: BotsPag
           />
         </>
       )}
+
+      <DeletedBotsSection api={api} />
 
       {onOpenNotifications && (
         <SettingsSection title={t(`${P}.notificationsTitle`)}>

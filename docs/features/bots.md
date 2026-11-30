@@ -62,7 +62,8 @@ A bot writes its own home, and a sandbox bot's home is mounted into its
 container, so the host never follows a link there: `readBotText` and
 `writeBotText` refuse a path with a symlink anywhere between it and the bots
 root, a linked `memory/` reads as empty, and the Bot Info editor refuses linked
-notes. A linked `SOUL.md` or note therefore cannot pull another file of this
+notes. `bot.json` is the host's mirror of the definition, so a link planted in
+its place is replaced, not followed. A linked `SOUL.md` or note therefore cannot pull another file of this
 machine into a prompt, and a write cannot land outside the home.
 
 No `CLAUDE.md` or `AGENTS.md` is written there: harnesses load those from the
@@ -210,27 +211,60 @@ runtime key, null when unset), and on another harness only what the card sent
 is saved, so a mode the card stopped showing after a harness switch is not kept
 from the proposal.
 
-## Deleting a bot
+## Deleting and restoring a bot
 
-Deleting a bot (`BotService.delete`, from Bot Settings or `bot_delete`) works
-like removing a project. Its routines are deleted, its live sessions are closed
-and it leaves the bot list, but its conversations and home folder are kept: the
-sessions become ordinary sessions, and the home turns into an archived project
-(Settings → Storage → Archived Projects) that opens again as a plain folder. A
-work session filed under one of the user's projects stays in that project as a
-session of its own: its spawn grant is detached, as on a takeover.
+What makes a bot is its home folder (soul, memory, tools) and its definition;
+its conversations are not kept for its sake. Deleting a bot
+(`BotService.delete`, from Bot Settings or `bot_delete`) therefore archives the
+bot instead of taking it apart:
 
-Both delete surfaces share one checkbox (`bots/BotDeleteDataOption.tsx`), off
-by default, to delete the data too: the sessions are removed, the home moves to
-`bots/.trash/<botId>-<time>` and the worktree registrations of its checkouts
-are pruned from its repositories (their branches stay). That takes every
-session of the bot, a work session the user took over included, since it runs
-in a checkout in that home. The `bot_delete` card returns the choice as
+- It leaves the bot list: its row moves from `bots` to `deleted_bots` with the
+  definition, so nothing that reads bots (lists, mentions, Bot Groups, routines,
+  the phone) sees it and its name and slug are free again.
+- Its local routines are deleted and its live sessions are closed.
+- Its home folder stays where it is. The home project stays the bot's, so no
+  project list and no Archived Projects entry shows it, and the sessions in it
+  are left as they are: they belong to a bot that is not there, so nothing
+  lists or drives them.
+- A work session is filed under one of the user's projects and stays there as
+  a session of its own: its spawn grant is detached, as on a takeover. Its id is
+  kept (`bot_detached_work_sessions`), across a restore too, because it runs in
+  a checkout in that home.
+
+What lives outside this desktop is removed first, and the bot is **not**
+deleted when that fails, since nothing would list the leftovers any more:
+
+- A sandbox is removed with the conversations in it
+  (`SandboxManager.remove`). A backend that is missing or not running fails the
+  deletion; a container already removed outside SuperOne counts as removed.
+- For a bot on a paired node the desktop deletes the bot's routines there (ten
+  seconds). An offline node fails the deletion; a node that was unpaired holds
+  nothing back. The bot's sessions and home on that node stay, after a purge
+  too: no node RPC removes a folder.
+
+`bot_delete` with several ids deletes the ones it can and lists the others
+under `failed` with the reason.
+
+**Restore** (Settings → Agent → Bots → Deleted Bots, `BotService.restore`; not
+an agent tool) brings the bot back under the id it had, with the definition
+kept in `deleted_bots` and a slug and name no other bot has. `bot.json` in the
+home is rewritten from that definition and never read: a sandbox bot could have
+written it. The soul, memory and tools are the files that were left in place,
+and the bot gets a new Home Thread; its earlier sessions are its history again.
+Routines and seats in Bot Groups are not restored, and a sandbox is made again
+(with a new sign-in) the first time the bot is opened. A deleted bot whose
+folder is gone can only be purged.
+
+**Purge** (the same list, or the checkbox both delete surfaces share,
+`bots/BotDeleteDataOption.tsx`, off by default) deletes the data for good
+(`BotService.purge`): the sessions that ran in the home are closed, the home
+folder is deleted (not moved to a trash), the worktree registrations of its
+checkouts are pruned from its repositories (their branches stay), and the home
+project, the row and those sessions are removed: the bot's own, any filed in
+its home project, and the work sessions detached at deletion, one the user took
+over included. The folder goes before the rows, so a removal that fails leaves
+the bot listed to try again. The `bot_delete` card returns the checkbox as
 `BotDeleteDraft`; the agent cannot set it.
-
-A sandbox is removed with the bot, and the conversations inside it go with the
-container. For a bot on a paired node the desktop deletes the bot's routines on
-the node (best effort, ten seconds); its sessions and home on that node stay.
 
 ## Repositories and work sessions
 

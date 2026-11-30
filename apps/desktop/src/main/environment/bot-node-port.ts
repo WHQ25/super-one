@@ -3,6 +3,7 @@
  * (docs/features/bots.md §On a paired node).
  */
 
+import { isEnvironment } from '@superone/shared/environment/client-view'
 import { remoteProjectKey } from '@superone/shared/remote-resource-key'
 import type { BotNodePort } from '../bots/bot-node'
 import { connectedEnvironment } from '../session/collaboration-remote'
@@ -23,6 +24,9 @@ export function environmentHostBotNodePort(): BotNodePort {
     async environment(environmentId) {
       const env = await connectedEnvironment(environmentId)
       return { connectionId: env.connectionId, label: env.label, harnessIds: env.harnessIds }
+    },
+    async paired(environmentId) {
+      return (await host.listEnvironments({ includeDescriptors: false })).some((item) => isEnvironment(item, environmentId))
     },
     async openHome(connectionId, path) {
       const project = await (await gateway(connectionId)).openProject(path, undefined, true)

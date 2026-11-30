@@ -26,6 +26,24 @@ export function ensureBotsSchema(db: Database.Database): void {
       updated_at TEXT NOT NULL
     );
     CREATE UNIQUE INDEX IF NOT EXISTS idx_bots_single_main ON bots(is_main) WHERE is_main = 1;
+    -- A deleted bot until it is restored or purged. Kept out of \`bots\` so nothing that reads
+    -- bots sees it; the definition stays here, not in a file its sandbox could have written.
+    CREATE TABLE IF NOT EXISTS deleted_bots (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      spec_json TEXT NOT NULL,
+      home_project_id TEXT REFERENCES projects(id) ON DELETE SET NULL,
+      review_enabled INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL,
+      deleted_at TEXT NOT NULL
+    );
+    -- Work sessions detached when their bot was deleted. They are the user's now, but run in
+    -- checkouts in the bot's home, so they go with it on a purge, even after a restore in between.
+    CREATE TABLE IF NOT EXISTS bot_detached_work_sessions (
+      bot_id TEXT NOT NULL,
+      session_id TEXT NOT NULL,
+      PRIMARY KEY (bot_id, session_id)
+    );
   `)
   const projectCols = db.prepare('PRAGMA table_info(projects)').all() as Array<{ name: string }>
   if (!projectCols.some((c) => c.name === 'owner_bot_id')) {
@@ -327,40 +345,163 @@ function hasColumn(db: Database.Database, table: string, column: string): boolea
   return (db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>).some((c) => c.name === column)
 }
 
-export interface DeletedBotSessions {
-  /** Every session that was the bot's; none of them is a bot session any more. */
+/** Tables keyed to a bot's row (`REFERENCES bots(id) ON DELETE CASCADE`); its sandbox row is the sandbox manager's to remove. */
+const BOT_OWNED_TABLES = ['bot_digests', 'bot_node_sessions', 'bot_message_reactions', 'bot_room_members'] as const
+
+export interface ArchivedBotSessions {
+  /** Every session that was the bot's, to close the live ones. */
   sessionIds: string[]
-  /** Those whose rows were removed too (`deleteData`). */
-  deletedSessionIds: string[]
-  /** Projects other than the bot's home that still list one of its former work sessions. */
+  /** Projects other than the bot's home that list one of its former work sessions. */
   keptProjectPaths: string[]
 }
 
 /**
- * Remove the bot and its routines. Like removing a project, its sessions are
- * kept by default: they become ordinary sessions, and its home becomes an
- * archived project (Settings → Storage), restored by opening that folder. With
- * `deleteData` its sessions and home project are removed instead: every one,
- * since even a work session the user took over runs in a checkout in that home.
+ * Delete a bot: its row moves to `deleted_bots` with its definition, so it can
+ * be restored or purged later, and its routines are removed. Its home project
+ * stays the bot's (no project list shows it) and the sessions in it are left
+ * as they are: they belong to a bot that is not there, so nothing lists or
+ * drives them. Work sessions are filed under the user's projects and become
+ * sessions of their own; their ids are kept (`bot_detached_work_sessions`),
+ * since they run in checkouts in the home and go with it on a purge.
  */
-export function deleteBotRow(id: string, options: { deleteData?: boolean } = {}): DeletedBotSessions {
+export function archiveBotRow(id: string): ArchivedBotSessions {
   const db = getDb()
   return db.transaction(() => {
-    const sessionIds = (db.prepare('SELECT id FROM sessions WHERE bot_id = ?').all(id) as Array<{ id: string }>).map((row) => row.id)
-    if (options.deleteData) db.prepare('DELETE FROM sessions WHERE bot_id = ?').run(id)
+    const sessions = db.prepare('SELECT id, bot_role FROM sessions WHERE bot_id = ?').all(id) as Array<{ id: string; bot_role: string | null }>
+    const workIds = sessions.filter((row) => row.bot_role === 'work').map((row) => row.id)
     const keptProjectPaths = (db.prepare(`
       SELECT DISTINCT p.path FROM sessions s JOIN projects p ON p.id = s.project_id
-      WHERE s.bot_id = ? AND p.owner_bot_id IS NULL
+      WHERE s.bot_id = ? AND s.bot_role = 'work' AND p.owner_bot_id IS NULL
     `).all(id) as Array<{ path: string }>).map((row) => row.path)
-    // A kept seat session leaves its room, so deleting the room later does not take it along.
-    if (hasColumn(db, 'sessions', 'bot_room_id')) db.prepare('UPDATE sessions SET bot_room_id = NULL WHERE bot_id = ?').run(id)
-    db.prepare('UPDATE sessions SET bot_id = NULL, bot_role = NULL, bot_control = NULL, bot_unread = 0 WHERE bot_id = ?').run(id)
+    const detach = db.prepare('INSERT OR IGNORE INTO bot_detached_work_sessions (bot_id, session_id) VALUES (?, ?)')
+    for (const sessionId of workIds) detach.run(id, sessionId)
+    db.prepare("UPDATE sessions SET bot_id = NULL, bot_role = NULL, bot_control = NULL WHERE bot_id = ? AND bot_role = 'work'").run(id)
+    db.prepare('UPDATE sessions SET bot_unread = 0 WHERE bot_id = ?').run(id)
     if (hasColumn(db, 'automations', 'bot_id')) db.prepare('DELETE FROM automations WHERE bot_id = ?').run(id)
-    if (options.deleteData) db.prepare('DELETE FROM projects WHERE owner_bot_id = ?').run(id)
-    else db.prepare('UPDATE projects SET owner_bot_id = NULL, hidden_at = ? WHERE owner_bot_id = ?').run(new Date().toISOString(), id)
+    db.prepare(`
+      INSERT OR REPLACE INTO deleted_bots (id, name, spec_json, home_project_id, review_enabled, created_at, deleted_at)
+      SELECT id, name, spec_json, home_project_id, review_enabled, created_at, ? FROM bots WHERE id = ?
+    `).run(new Date().toISOString(), id)
+    // What hangs on the bot's row goes with it whether or not foreign keys cascade: a restored
+    // bot starts without its node threads, its seats in Bot Groups or its pending digests.
+    for (const table of BOT_OWNED_TABLES) {
+      if (hasColumn(db, table, 'bot_id')) db.prepare(`DELETE FROM ${table} WHERE bot_id = ?`).run(id)
+    }
     db.prepare('DELETE FROM bots WHERE id = ?').run(id)
-    const left = new Set((db.prepare('SELECT value FROM json_each(?) WHERE value IN (SELECT id FROM sessions)').all(JSON.stringify(sessionIds)) as Array<{ value: string }>).map((row) => row.value))
-    return { sessionIds, deletedSessionIds: sessionIds.filter((sessionId) => !left.has(sessionId)), keptProjectPaths }
+    return { sessionIds: sessions.map((row) => row.id), keptProjectPaths }
+  })()
+}
+
+export interface DeletedBotRow {
+  id: string
+  name: string
+  spec: BotSpec | null
+  homePath: string | null
+  reviewEnabled: boolean
+  createdAt: string
+  deletedAt: string
+}
+
+interface DbDeletedBot {
+  id: string
+  name: string
+  spec_json: string
+  home_path: string | null
+  review_enabled: number
+  created_at: string
+  deleted_at: string
+}
+
+const SELECT_DELETED_BOT = `
+  SELECT d.*, p.path AS home_path
+  FROM deleted_bots d
+  LEFT JOIN projects p ON p.id = d.home_project_id`
+
+function mapDeletedBot(row: DbDeletedBot): DeletedBotRow {
+  return {
+    id: row.id,
+    name: row.name,
+    spec: readBotSpec(row.spec_json),
+    homePath: row.home_path,
+    reviewEnabled: row.review_enabled !== 0,
+    createdAt: row.created_at,
+    deletedAt: row.deleted_at,
+  }
+}
+
+/** Newest deletion first. */
+export function listDeletedBotRows(): DeletedBotRow[] {
+  return (getDb().prepare(`${SELECT_DELETED_BOT} ORDER BY d.deleted_at DESC, d.id ASC`).all() as DbDeletedBot[]).map(mapDeletedBot)
+}
+
+export function getDeletedBotRow(id: string): DeletedBotRow | null {
+  const row = getDb().prepare(`${SELECT_DELETED_BOT} WHERE d.id = ?`).get(id) as DbDeletedBot | undefined
+  return row ? mapDeletedBot(row) : null
+}
+
+/**
+ * Bring a deleted bot back under the id it had, with the definition kept at
+ * deletion (renamed when its name was taken meanwhile) and a slug no other bot
+ * has. Null when it is not a deleted bot.
+ */
+export function restoreBotRow(id: string, input: { slug: string; spec: BotSpec }): BotRow | null {
+  const db = getDb()
+  const now = new Date().toISOString()
+  const restored = db.transaction(() => {
+    const row = db.prepare('SELECT home_project_id, review_enabled, created_at FROM deleted_bots WHERE id = ?').get(id) as
+      | { home_project_id: string | null; review_enabled: number; created_at: string }
+      | undefined
+    if (!row) return false
+    db.prepare(`
+      INSERT INTO bots (id, slug, name, is_main, spec_json, home_project_id, review_enabled, created_at, updated_at)
+      VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?)
+    `).run(id, input.slug, input.spec.name, JSON.stringify(input.spec), row.home_project_id, row.review_enabled, row.created_at, now)
+    db.prepare('UPDATE projects SET name = ?, hidden_at = NULL WHERE owner_bot_id = ?').run(input.spec.name, id)
+    db.prepare('DELETE FROM deleted_bots WHERE id = ?').run(id)
+    return true
+  })()
+  return restored ? getBotRow(id) : null
+}
+
+/** Every session that ran in a deleted bot's home: the bot's own, those filed in its home project, and its detached work sessions. */
+function deletedBotSessions(id: string): Array<{ id: string; path: string | null; owner_bot_id: string | null }> {
+  return getDb().prepare(`
+    SELECT s.id, p.path, p.owner_bot_id FROM sessions s LEFT JOIN projects p ON p.id = s.project_id
+    WHERE s.bot_id = ?1 OR p.owner_bot_id = ?1
+      OR s.id IN (SELECT session_id FROM bot_detached_work_sessions WHERE bot_id = ?1)
+  `).all(id) as Array<{ id: string; path: string | null; owner_bot_id: string | null }>
+}
+
+export function deletedBotSessionIds(id: string): string[] {
+  return deletedBotSessions(id).map((session) => session.id)
+}
+
+export interface PurgedBotSessions {
+  /** Session rows removed with the bot's data. */
+  deletedSessionIds: string[]
+  /** Projects other than the bot's home that listed one of them. */
+  projectPaths: string[]
+}
+
+/**
+ * Forget a deleted bot for good: every session that ran in its home goes
+ * (those of the bot, those filed in its home project, and the work sessions
+ * that were detached when it was deleted), with the home project and the row.
+ */
+export function purgeDeletedBotRow(id: string): PurgedBotSessions {
+  const db = getDb()
+  return db.transaction(() => {
+    if (!db.prepare('SELECT 1 FROM deleted_bots WHERE id = ?').get(id)) return { deletedSessionIds: [], projectPaths: [] }
+    const sessions = deletedBotSessions(id)
+    const remove = db.prepare('DELETE FROM sessions WHERE id = ?')
+    for (const session of sessions) remove.run(session.id)
+    db.prepare('DELETE FROM projects WHERE owner_bot_id = ?').run(id)
+    db.prepare('DELETE FROM bot_detached_work_sessions WHERE bot_id = ?').run(id)
+    db.prepare('DELETE FROM deleted_bots WHERE id = ?').run(id)
+    return {
+      deletedSessionIds: sessions.map((session) => session.id),
+      projectPaths: [...new Set(sessions.filter((session) => session.path && !session.owner_bot_id).map((session) => session.path!))],
+    }
   })()
 }
 

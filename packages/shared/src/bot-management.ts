@@ -1,4 +1,4 @@
-import type { BotMessageReaction, BotSpec, BotSummary } from './bot'
+import type { BotMessageReaction, BotSpec, BotSummary, DeletedBotSummary } from './bot'
 import type { RoomMessage, RoomPostOptions, RoomSummary } from './bot-rooms'
 
 /** Desktop UI only: these channels are not agent tools or node RPC. */
@@ -8,6 +8,9 @@ export const BOT_CHANNELS = {
   rotateHome: 'bots:rotate-home',
   update: 'bots:update',
   delete: 'bots:delete',
+  deleted: 'bots:deleted',
+  restore: 'bots:restore',
+  purge: 'bots:purge',
   setPaused: 'bots:set-paused',
   setReviewEnabled: 'bots:set-review-enabled',
   files: 'bots:files',
@@ -120,8 +123,14 @@ export interface BotManagementAPI {
   rotateHome(botId: string): Promise<BotHomeThreadRef>
   /** A definition the user edited on the Bots page; the page is the confirmation. */
   update(input: { id: string; spec: BotSpec }): Promise<BotSummary>
-  /** Conversations and the home folder are kept (archived) unless `deleteData`. */
+  /** The bot's home is archived, to restore it later, unless `deleteData` deletes it for good. */
   delete(botId: string, options?: { deleteData?: boolean }): Promise<void>
+  /** Deleted bots that can still be restored or deleted for good, newest deletion first. */
+  deleted(): Promise<DeletedBotSummary[]>
+  /** Back in the bot list with its soul, memory and tools, and a new Home Thread. */
+  restore(botId: string): Promise<BotSummary>
+  /** Delete a deleted bot's home folder and the sessions that ran in it. Cannot be undone. */
+  purge(botId: string): Promise<void>
   setPaused(botId: string, paused: boolean): Promise<void>
   setReviewEnabled(botId: string, enabled: boolean): Promise<void>
   files(botId: string): Promise<BotFilesView>

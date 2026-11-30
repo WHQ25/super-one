@@ -230,14 +230,23 @@ export class SandboxManager {
     this.deps.onChanged(bot.id)
   }
 
-  /** A deleted bot: its sandbox and the pairing with its node go too; its home was this machine's all along. */
+  /**
+   * A deleted bot: its sandbox and the pairing with its node go too; its home was this machine's all along.
+   * Throws, removing nothing, when the backend cannot be asked to remove the container.
+   */
   async remove(bot: BotRow): Promise<void> {
     if (!isSandboxBot(bot)) return
     const name = bot.spec.computer.environmentId
     await this.starting.get(name)?.catch(() => {})
     const row = getBotSandboxRow(name)
-    const backend = await this.backendFor(row)
-    if (row && backend) await backend.remove(name)
+    if (row) {
+      // Leaving a container behind is worse than refusing: it keeps running with the bot's sign-ins.
+      const backend = await this.backendFor(row)
+      if (!backend) throw failed(`${row.backend}, which made the sandbox, is not installed, so the sandbox cannot be removed. Install ${row.backend} again, then try again.`)
+      if (!(await backend.available())) throw failed(`${backend.id} is not running, so the sandbox cannot be removed. Start it, then try again.`)
+      // One removed outside SuperOne is already gone.
+      if ((await backend.state(name)) !== 'missing') await backend.remove(name)
+    }
     if (row?.connectionId) {
       (await this.deps.host()).forget(row.connectionId)
       this.byConnection.delete(row.connectionId)

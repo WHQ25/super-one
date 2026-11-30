@@ -188,8 +188,38 @@ describe('bot tools', () => {
     expect(parse(await botDeleteHandler({ ids: [main.id] }, deps())).message).toContain('cannot be deleted')
     const pending = botDeleteHandler({ ids: [row.id] }, deps())
     await answer('accept')
-    expect(parse(await pending)).toMatchObject({ status: 'ok', deleted: [{ id: row.id }], data: 'kept' })
+    expect(parse(await pending)).toMatchObject({ status: 'ok', deleted: [{ id: row.id }], data: 'archived' })
     expect(bots.get(row.id)).toBeNull()
+  })
+
+  it('reports a bot that could not be deleted beside the ones that were', async () => {
+    const hostSpec = { version: 1 as const, description: 'a', runtime: { harnessId: 'claude' as const }, computer: { kind: 'host' as const } }
+    const kept = bots.create({ spec: { ...hostSpec, name: 'Stuck' } })
+    const gone = bots.create({ spec: { ...hostSpec, name: 'Gone' } })
+    const remove = bots.delete.bind(bots)
+    const spy = vi.spyOn(bots, 'delete').mockImplementation(async (id, options) => {
+      if (id === kept.id) throw new Error('Stuck was not deleted: its sandbox could not be removed (docker is not running).')
+      return remove(id, options)
+    })
+    const pending = botDeleteHandler({ ids: [kept.id, gone.id] }, deps())
+    await answer('accept')
+    const result = await pending
+    expect(result.isError).toBeUndefined()
+    expect(parse(result)).toMatchObject({
+      status: 'partial',
+      deleted: [{ id: gone.id, name: 'Gone' }],
+      failed: [{ id: kept.id, name: 'Stuck', reason: expect.stringContaining('sandbox could not be removed') }],
+      data: 'archived',
+    })
+    expect(bots.get(kept.id)).not.toBeNull()
+
+    const alone = botDeleteHandler({ ids: [kept.id] }, deps())
+    await answer('accept')
+    const failed = await alone
+    expect(failed.isError).toBe(true)
+    expect(parse(failed)).toMatchObject({ status: 'error', deleted: [], failed: [{ id: kept.id }] })
+    expect(parse(failed)).not.toHaveProperty('note')
+    spy.mockRestore()
   })
 
   it('validates connected remote node harness and model catalog on apply and list', async () => {

@@ -8,18 +8,23 @@ vi.mock('./database', () => ({ getDb: getDbMock }))
 
 import {
   botForSession,
+  archiveBotRow,
   botIdForProjectPath,
-  deleteBotRow,
+  deletedBotSessionIds,
   ensureBotsSchema,
+  getDeletedBotRow,
   getMainBotRow,
   homeThreadUnread,
   incrementBotUnread,
   insertBotRow,
   listBotRows,
+  listDeletedBotRows,
   markBotSession,
   newestBotSessionId,
   notBotOwnedSql,
+  purgeDeletedBotRow,
   resetBotUnread,
+  restoreBotRow,
   updateBotRow,
 } from './db-bots'
 
@@ -81,13 +86,53 @@ describe('db-bots', () => {
     expect(homeThreadUnread().get('b1')?.unread).toBe(0)
   })
 
-  it('deletes the bot with its project and sessions', () => {
+  function botWithSessions() {
     const bot = insertBotRow({ id: 'b1', slug: 'a', name: 'A', isMain: false, spec, homePath: '/b1' })
-    addSession('s1', bot.homeProjectId!, '2026-01-01T00:00:00.000Z')
-    markBotSession('s1', { botId: 'b1', role: 'home' })
-    expect(deleteBotRow('b1', { deleteData: true })).toEqual({ sessionIds: ['s1'], deletedSessionIds: ['s1'], keptProjectPaths: [] })
+    db.prepare("INSERT INTO projects (id, path, name, added_at) VALUES ('repo', '/src/app', 'app', '2026-01-01')").run()
+    addSession('home', bot.homeProjectId!, '2026-01-01T00:00:00.000Z')
+    addSession('work', 'repo', '2026-01-02T00:00:00.000Z')
+    addSession('users', 'repo', '2026-01-03T00:00:00.000Z')
+    markBotSession('home', { botId: 'b1', role: 'home' })
+    markBotSession('work', { botId: 'b1', role: 'work' })
+    return bot
+  }
+
+  it('archives a deleted bot: out of every bot list, its definition kept, its home project still unlisted', () => {
+    const bot = botWithSessions()
+    expect(archiveBotRow('b1')).toEqual({ sessionIds: ['home', 'work'], keptProjectPaths: ['/src/app'] })
     expect(listBotRows()).toEqual([])
-    expect(db.prepare('SELECT COUNT(*) AS n FROM projects').get()).toEqual({ n: 0 })
-    expect(db.prepare('SELECT COUNT(*) AS n FROM sessions').get()).toEqual({ n: 0 })
+    expect(listDeletedBotRows()).toMatchObject([{ id: 'b1', name: 'A', spec, homePath: '/b1' }])
+    expect(getDeletedBotRow('b1')?.deletedAt).toBeTruthy()
+    // The home is nobody's project and not an archived project either; the work session is the user's now.
+    expect(db.prepare(`SELECT id FROM projects p WHERE ${notBotOwnedSql({ project: 'p' })}`).all()).toEqual([{ id: 'repo' }])
+    expect(db.prepare('SELECT hidden_at FROM projects WHERE id = ?').get(bot.homeProjectId)).toEqual({ hidden_at: null })
+    expect(botForSession('work')).toBeNull()
+    expect(botForSession('home')).toEqual({ botId: 'b1', role: 'home' })
+  })
+
+  it('restores a deleted bot under its id, with the name and slug it is given', () => {
+    botWithSessions()
+    archiveBotRow('b1')
+    insertBotRow({ id: 'b2', slug: 'a', name: 'A', isMain: false, spec, homePath: '/b2' })
+    const restored = restoreBotRow('b1', { slug: 'a-2', spec: { ...spec, name: 'A (2)' } })
+    expect(restored).toMatchObject({ id: 'b1', slug: 'a-2', name: 'A (2)', isMain: false, homePath: '/b1', spec: { name: 'A (2)' } })
+    expect(listDeletedBotRows()).toEqual([])
+    expect(db.prepare("SELECT name FROM projects WHERE path = '/b1'").get()).toEqual({ name: 'A (2)' })
+    expect(restoreBotRow('b1', { slug: 'x', spec })).toBeNull()
+  })
+
+  it('purges a deleted bot with every session that ran in its home, and nothing else', () => {
+    const bot = botWithSessions()
+    archiveBotRow('b1')
+    // A session someone filed in the home after the bot was deleted goes with the folder too.
+    addSession('stray', bot.homeProjectId!, '2026-01-04T00:00:00.000Z')
+    expect(deletedBotSessionIds('b1').sort()).toEqual(['home', 'stray', 'work'])
+    const purged = purgeDeletedBotRow('b1')
+    expect(purged.deletedSessionIds.sort()).toEqual(['home', 'stray', 'work'])
+    expect(purged.projectPaths).toEqual(['/src/app'])
+    expect(db.prepare('SELECT id FROM sessions').all()).toEqual([{ id: 'users' }])
+    expect(db.prepare('SELECT id FROM projects').all()).toEqual([{ id: 'repo' }])
+    expect(listDeletedBotRows()).toEqual([])
+    expect(purgeDeletedBotRow('b1')).toEqual({ deletedSessionIds: [], projectPaths: [] })
   })
 })

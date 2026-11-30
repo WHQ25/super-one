@@ -39,6 +39,8 @@ export interface BotNodeEnvironment {
 export interface BotNodePort {
   /** The connected node; throws a readable error when it is unknown or offline. */
   environment(environmentId: string): Promise<BotNodeEnvironment>
+  /** Whether this desktop still knows the node, connected or not. */
+  paired(environmentId: string): Promise<boolean>
   /** Register (creating when missing) the bot's home on the node as a project. */
   openHome(connectionId: string, path: string): Promise<{ projectId: string; path: string }>
   writeFile(connectionId: string, input: { environmentId: string; projectId: string; relativePath: string; content: string }): Promise<void>
@@ -295,6 +297,12 @@ export async function listNodeBotRoutines(bot: BotRow): Promise<NodeAutomation[]
 export async function setNodeBotRoutineEnabled(bot: BotRow, automationId: string, enabled: boolean): Promise<void> {
   const { p, connectionId, projectId } = await nodeHomeProject(bot)
   await p.callAutomation(connectionId, 'automation.update', { automationId, projectId, enabled })
+}
+
+/** False once the bot's machine was unpaired: nothing of the bot can be reached there any more. */
+export async function isBotNodePaired(bot: BotRow): Promise<boolean> {
+  const environmentId = botNodeId(bot)
+  return environmentId ? (await nodePort()).paired(environmentId) : false
 }
 
 /** A node bot is being deleted: remove its routines from the node so they stop firing there. */

@@ -14,7 +14,7 @@ import {
   ensureBotMachine,
   isBotPathLinked,
   readBotText,
-  trashBotHome,
+  removeBotHome,
   writeBotJson,
   writeBotText,
 } from './bot-home'
@@ -79,22 +79,30 @@ describe('bot home', () => {
     expect(readBotText(home, join(home, 'dir', 'secret.md'))).toBeNull()
     expect(() => writeBotText(home, join(home, 'linked.md'), 'x')).toThrow('link')
 
-    // The definition mirror is refused too, and the linked file keeps its content.
+    // The definition mirror is the host's file: a link planted there is replaced, and the linked file keeps its content.
     rmSync(join(home, 'bot.json'))
     symlinkSync(join(outside, 'secret.md'), join(home, 'bot.json'))
-    expect(() => writeBotJson(home, { name: 'B' })).toThrow('link')
+    writeBotJson(home, { name: 'B' })
+    expect(JSON.parse(readFileSync(join(home, 'bot.json'), 'utf8'))).toEqual({ name: 'B' })
     expect(readFileSync(join(outside, 'secret.md'), 'utf8')).toBe('host secret')
     // Links above the root are the user's own layout and are not the bot's doing.
     symlinkSync(root, join(outside, 'alias'))
     expect(isBotPathLinked(join(outside, 'alias', 'bots', 'a'), join(outside, 'alias', 'bots', 'a', 'SOUL.md'))).toBe(false)
   })
 
-  it('moves a home to the trash', () => {
+  it('removes a home for good, and unlinks a linked one without following it', () => {
     createBotHome(root, 'b1', { definition: {} })
-    const target = trashBotHome(root, 'b1', 42)
-    expect(target).toBe(join(root, 'bots', '.trash', 'b1-42'))
+    expect(removeBotHome(root, 'b1')).toBe(true)
     expect(existsSync(join(root, 'bots', 'b1'))).toBe(false)
-    expect(trashBotHome(root, 'b1')).toBeNull()
+    expect(existsSync(join(root, 'bots', '.trash'))).toBe(false)
+    expect(removeBotHome(root, 'b1')).toBe(false)
+
+    const outside = mkdtempSync(join(tmpdir(), 'bot-home-outside-'))
+    writeFileSync(join(outside, 'keep.md'), 'not the bot\'s')
+    symlinkSync(outside, join(root, 'bots', 'b2'))
+    expect(removeBotHome(root, 'b2')).toBe(true)
+    expect(readFileSync(join(outside, 'keep.md'), 'utf8')).toBe('not the bot\'s')
+    rmSync(outside, { recursive: true, force: true })
   })
 
   it('refuses ids that escape the bots folder', () => {

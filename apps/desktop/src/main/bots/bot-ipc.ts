@@ -75,6 +75,12 @@ export function registerBotIpc(ipc: Pick<IpcMain, 'handle'>): void {
   })
   ipc.handle(BOT_CHANNELS.delete, (_event, botId: string, options?: { deleteData?: boolean }) =>
     service().delete(botId, { deleteData: options?.deleteData === true }))
+  ipc.handle(BOT_CHANNELS.deleted, () => service().listDeleted())
+  ipc.handle(BOT_CHANNELS.restore, (_event, botId: string) => {
+    const bots = service()
+    return bots.get(bots.restore(botId).id)
+  })
+  ipc.handle(BOT_CHANNELS.purge, (_event, botId: string) => service().purge(botId))
   ipc.handle(BOT_CHANNELS.startSandbox, async (_event, botId: string) => {
     await sandboxes().ensureRunning(sandboxBot(botId))
   })

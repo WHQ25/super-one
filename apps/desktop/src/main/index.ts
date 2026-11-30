@@ -717,9 +717,9 @@ configureBotService({
     const { detachBotWorkSession } = await import('./bots/bot-work')
     for (const sessionId of sessionIds) detachBotWorkSession(sessionId)
   },
-  onHomeTrashed: (row) => {
-    void import('./bots/bot-checkouts').then(({ pruneBotCheckouts }) => pruneBotCheckouts(row))
-      .catch((err) => log.warn('[bots] pruning the checkouts of %s failed: %s', row.id, String(err)))
+  onHomeRemoved: (spec) => {
+    void import('./bots/bot-checkouts').then(({ pruneBotCheckouts }) => pruneBotCheckouts(spec))
+      .catch((err) => log.warn('[bots] pruning the checkouts of %s failed: %s', spec.name, String(err)))
   },
   afterRotate: (_botId, from, to) => { collaborationStore().continueSession(from, to) },
   beforeRotate: (botId, homeSessionId) => {

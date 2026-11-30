@@ -100,7 +100,7 @@ export const DeleteWithData: Story = {
     const canvas = within(canvasElement)
     await userEvent.click(await canvas.findByRole('button', { name: 'Delete' }))
     const body = within(canvasElement.ownerDocument.body)
-    await expect(await body.findByTestId('bot-delete-data-note')).toHaveTextContent('kept as an archived project')
+    await expect(await body.findByTestId('bot-delete-data-note')).toHaveTextContent('is archived, so you can restore it')
     await userEvent.click(body.getByTestId('bot-delete-data'))
     await expect(body.getByTestId('bot-delete-data-note')).toHaveTextContent('permanently deleted')
   },

@@ -35,6 +35,7 @@ function fakePort(): typeof port {
   return {
     files,
     created,
+    paired: async (environmentId) => environmentId === 'env-node',
     environment: async (environmentId) => {
       if (environmentId !== 'env-node' || !connected) throw Object.assign(new Error('Build box is not connected.'), { code: 'failed_precondition' })
       return { connectionId: 'conn-1', label: 'Build box', harnessIds: ready }
@@ -187,6 +188,37 @@ describe('a bot on a paired node', () => {
     expect((await listNodeBotRoutines(bot)).map((routine) => routine.id)).toEqual(['routine-1'])
     await setNodeBotRoutineEnabled(bot, 'routine-1', true)
     expect(automationCalls.at(-1)).toEqual({ method: 'automation.update', input: { automationId: 'routine-1', projectId: 'proj-home', enabled: true } })
+  })
+
+  it('deletes only once its routines are gone from the node; an unpaired node holds nothing back', async () => {
+    automationCalls = []
+    const row = bots.create({ spec })
+    nodeRoutines = [{ id: 'routine-1', botId: row.id }, { id: 'other', botId: 'someone-else' }]
+
+    connected = false
+    await expect(bots.delete(row.id)).rejects.toThrow(/was not deleted: its routines on its machine could not be removed \(Build box is not connected/)
+    expect(bots.get(row.id)).not.toBeNull()
+    expect(bots.listDeleted()).toEqual([])
+
+    connected = true
+    await bots.delete(row.id)
+    expect(automationCalls.filter((call) => call.method === 'automation.delete').map((call) => call.input.automationId)).toEqual(['routine-1'])
+    expect(bots.listDeleted().map((bot) => bot.id)).toEqual([row.id])
+
+    // Restored, it starts a new Home Thread on the node instead of picking the old one up.
+    const first = bots.create({ spec: { ...spec, name: 'Again' } })
+    nodeRoutines = []
+    const before = (await bots.openHome(first.id)).sessionId
+    await bots.delete(first.id)
+    const after = (await bots.openHome(bots.restore(first.id).id)).sessionId
+    expect(after).not.toBe(before)
+
+    // Its machine was unpaired meanwhile: there is nothing to reach, so the next bot deletes anyway.
+    const other = bots.create({ spec: { ...spec, name: 'Gone', computer: { kind: 'remote', environmentId: 'env-unpaired' } } })
+    automationCalls = []
+    await bots.delete(other.id)
+    expect(automationCalls).toEqual([])
+    expect(bots.get(other.id)).toBeNull()
   })
 
   it('counts a finished reply in its Home Thread unread until some client reads it', async () => {

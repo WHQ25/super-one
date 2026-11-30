@@ -1,6 +1,7 @@
 import type { BotSummary } from '@superone/shared/bot'
 import type { BotFileRef, BotFilesView, BotManagementAPI, BotMemoryNoteView } from '@superone/shared/bot-management'
 import { parseRoomMentions, type RoomMessage, type RoomSummary } from '@superone/shared/bot-rooms'
+import { botFixture } from '../sidebar/bot-fixtures'
 
 export interface BotRoutinesFixture {
   routines?: import('@superone/shared/bot-management').BotRoutineView[]
@@ -12,6 +13,10 @@ export interface BotRoutinesFixture {
   importSpec?: import('@superone/shared/bot').BotSpec
   /** `startSandbox` fails with this message (the bot's sandbox shows the error). */
   sandboxError?: string
+  /** Bots deleted earlier, for the Deleted bots list. */
+  deleted?: import('@superone/shared/bot').DeletedBotSummary[]
+  /** `deleted`, `restore` and `purge` fail with this message. */
+  deletedError?: string
 }
 
 export interface BotFilesFixture extends BotRoutinesFixture {
@@ -27,6 +32,7 @@ export interface BotFilesFixture extends BotRoutinesFixture {
 /** An in-memory `window.app.bots` for stories and tests: no IPC, no files. */
 export function botApiFixture(initial: BotSummary[], files: BotFilesFixture = {}): BotManagementAPI {
   let bots = [...initial]
+  let deleted = [...(files.deleted ?? [])]
   let routines = [...(files.routines ?? [])]
   let rooms = [...(files.rooms ?? [])]
   const logs: Record<string, import('@superone/shared/bot-rooms').RoomMessage[]> = { ...files.roomMessages }
@@ -75,7 +81,33 @@ export function botApiFixture(initial: BotSummary[], files: BotFilesFixture = {}
       changed()
       return bots.find((bot) => bot.id === id)!
     },
-    delete: async (botId) => { bots = bots.filter((bot) => bot.id !== botId); changed() },
+    delete: async (botId, options) => {
+      const bot = bots.find((item) => item.id === botId)
+      bots = bots.filter((item) => item.id !== botId)
+      if (bot && !options?.deleteData) {
+        deleted = [{ id: bot.id, name: bot.name, description: bot.description, ...(bot.avatar ? { avatar: bot.avatar } : {}), computer: bot.spec.computer.kind, deletedAt: new Date().toISOString(), restorable: true }, ...deleted]
+      }
+      changed()
+    },
+    deleted: async () => {
+      if (files.deletedError) throw new Error(files.deletedError)
+      return deleted
+    },
+    restore: async (botId) => {
+      if (files.deletedError) throw new Error(files.deletedError)
+      const gone = deleted.find((item) => item.id === botId)
+      if (!gone) throw new Error(`Deleted bot not found: ${botId}`)
+      deleted = deleted.filter((item) => item.id !== botId)
+      const restored = botFixture({ id: gone.id, slug: gone.name.toLowerCase(), name: gone.name, description: gone.description, ...(gone.avatar ? { avatar: gone.avatar } : {}), homeSessionId: `home-${gone.id}` })
+      bots = [...bots, restored]
+      changed()
+      return restored
+    },
+    purge: async (botId) => {
+      if (files.deletedError) throw new Error(files.deletedError)
+      deleted = deleted.filter((item) => item.id !== botId)
+      changed()
+    },
     setPaused: async (botId, paused) => { bots = bots.map((bot) => bot.id === botId ? { ...bot, state: paused ? 'paused' : 'idle' } : bot); changed() },
     setReviewEnabled: async (botId, enabled) => { bots = bots.map((bot) => bot.id === botId ? { ...bot, reviewEnabled: enabled } : bot); changed() },
     files: async (botId) => view(botId),

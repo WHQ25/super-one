@@ -8,7 +8,7 @@ vi.mock('./logger', () => ({ default: { debug: vi.fn(), info: vi.fn(), warn: vi.
 vi.mock('./usage-stats-service', () => ({ activityHarnessKind: vi.fn(), recordSessionStarted: vi.fn(), recordMessageCounts: vi.fn() }))
 vi.mock('./app-settings-service', () => ({ dropMiniAppOrderBucket: vi.fn() }))
 
-import { deleteBotRow, ensureBotsSchema, getBotSessionControl, homeThreadUnread, insertBotRow, markBotSession, setBotSessionControl } from './db-bots'
+import { archiveBotRow, ensureBotsSchema, getBotSessionControl, homeThreadUnread, insertBotRow, markBotSession, setBotSessionControl } from './db-bots'
 import { clearSessionUnread, listPinnedSessions, listSessionsForProjectId, listSettledSessions, searchSessionsByTitle, setSessionSeenReceipt } from './db-sessions'
 import { getRecentFolders } from './recent-folders'
 
@@ -79,15 +79,15 @@ describe('bots stay out of project lists', () => {
     markBotSession('work-repo', { botId: 'b1', role: 'work' })
     db.prepare('INSERT INTO session_collaboration_grants (parent_session_id, child_session_id, kind) VALUES (?, ?, ?)').run('bot-pinned', 'work-repo', 'spawn')
     // What `BotService.delete` does first (`detachBotWorkSession` → `detachSpawnGrant`): the grant
-    // stops naming the child, or the kept session would stay a child of a Home Thread in an archived project.
+    // stops naming the child, or the kept session would stay a child of a Home Thread in a deleted bot's home.
     db.prepare("UPDATE session_collaboration_grants SET kind = 'handoff', child_session_id = NULL WHERE child_session_id = ?").run('work-repo')
-    expect(deleteBotRow('b1')).toMatchObject({ deletedSessionIds: [], keptProjectPaths: ['/work/app'] })
+    expect(archiveBotRow('b1')).toMatchObject({ keptProjectPaths: ['/work/app'] })
     const kept = listSessionsForProjectId('p1', 20, 0, { rootsOnly: true }).find((row) => row.sessionId === 'work-repo')
     expect(kept).toBeDefined()
     expect(kept?.botSource).toBeUndefined()
     expect(kept?.botControl).toBeUndefined()
-    // The home is an archived project now, holding the former Home Threads as ordinary sessions.
-    expect(db.prepare("SELECT hidden_at IS NOT NULL AS hidden, owner_bot_id FROM projects WHERE path = '/bots/b1'").get()).toMatchObject({ hidden: 1, owner_bot_id: null })
+    // The home stays the deleted bot's: no project list shows it, and it is not an archived project either.
+    expect(db.prepare("SELECT hidden_at IS NOT NULL AS hidden, owner_bot_id FROM projects WHERE path = '/bots/b1'").get()).toMatchObject({ hidden: 0, owner_bot_id: 'b1' })
     expect(getRecentFolders().map((folder) => folder.path)).toEqual(['/work/app'])
   })
 

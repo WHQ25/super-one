@@ -37,6 +37,7 @@ function fakeNode(reply: (sessionId: string, text: string) => { text: string; fi
   let next = 0
   const fire = (id: string) => watchers.get(id)?.forEach((listener) => listener())
   const port: BotNodePort = {
+    paired: async () => true,
     environment: async () => ({ connectionId: 'conn-1', label: 'Build box', harnessIds: ['claude'] }),
     openHome: async (_c, path) => ({ projectId: 'proj-home', path: path.replace('~', '/home/node') }),
     writeFile: async (_c, input) => { files.set(input.relativePath, input.content) },

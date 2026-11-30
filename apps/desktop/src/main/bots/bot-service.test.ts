@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -160,48 +160,121 @@ describe('BotService', () => {
     expect(bots.ensureHomeThread(row.id).sessionId).toBe('draft')
   })
 
-  it('deletes a bot like a project: its sessions and home are kept as an archived project, never the main bot', async () => {
+  function withWorkSessions(botId: string): void {
+    db.prepare("INSERT INTO projects (id, path, name, added_at) VALUES ('repo', '/src/app', 'app', '2026-01-01')").run()
+    const work = db.prepare("INSERT INTO sessions (id, project_id, created_at, bot_id, bot_role, bot_control) VALUES (?, 'repo', '2026-01-01', ?, 'work', ?)")
+    work.run('bots-work', botId, 'bot')
+    work.run('users-work', botId, 'user')
+  }
+
+  it('deletes a bot by archiving its home: it leaves the list and can be restored, never the main bot', async () => {
     const bots = service()
     const main = bots.ensureMainBot()!
     const row = bots.create({ spec })
     const { sessionId } = bots.ensureHomeThread(row.id)
-    db.prepare("INSERT INTO projects (id, path, name, added_at) VALUES ('repo', '/src/app', 'app', '2026-01-01')").run()
-    db.prepare("INSERT INTO sessions (id, project_id, created_at, bot_id, bot_role, bot_control) VALUES ('work', 'repo', '2026-01-01', ?, 'work', 'bot')").run(row.id)
+    withWorkSessions(row.id)
     const notified = vi.fn()
     const stop = watchBotList(notified)
     // Its work sessions leave the Home Thread while they are still the bot's.
     const detached: Array<{ ids: string[]; stillBots: boolean }> = []
-    await service({ detachWorkSessions: (ids) => { detached.push({ ids, stillBots: !!bots.sessionBot('work') }) } }).delete(row.id)
+    await service({ detachWorkSessions: (ids) => { detached.push({ ids: [...ids].sort(), stillBots: !!bots.sessionBot('bots-work') }) } }).delete(row.id)
     stop()
-    expect(detached).toEqual([{ ids: ['work'], stillBots: true }])
-    expect(disposed.sort()).toEqual([sessionId, 'work'].sort())
+    expect(detached).toEqual([{ ids: ['bots-work', 'users-work'], stillBots: true }])
+    expect(disposed.sort()).toEqual([sessionId, 'bots-work', 'users-work'].sort())
     expect(existsSync(row.homePath!)).toBe(true)
-    expect(db.prepare('SELECT id, bot_id, bot_role, bot_control FROM sessions ORDER BY id').all().map((r) => ({ ...(r as object) })))
-      .toEqual([{ id: sessionId, bot_id: null, bot_role: null, bot_control: null }, { id: 'work', bot_id: null, bot_role: null, bot_control: null }].sort((a, b) => a.id.localeCompare(b.id)))
-    const homeProject = db.prepare('SELECT owner_bot_id, hidden_at FROM projects WHERE path = ?').get(row.homePath) as { owner_bot_id: string | null; hidden_at: string | null }
-    expect(homeProject.owner_bot_id).toBeNull()
-    expect(homeProject.hidden_at).toBeTruthy()
+    // Work sessions are the user's now; nothing treats the home's sessions as a bot's while it is deleted.
+    expect(db.prepare("SELECT bot_id, bot_role, bot_control FROM sessions WHERE id = 'bots-work'").get()).toEqual({ bot_id: null, bot_role: null, bot_control: null })
     expect(bots.sessionBot(sessionId, row.homePath!)).toBeNull()
     expect(bots.list().map((bot) => bot.id)).toEqual([main.id])
+    expect(bots.listDeleted()).toMatchObject([{ id: row.id, name: 'CI', description: 'Watches CI.', computer: 'host', restorable: true }])
     expect(notified).toHaveBeenCalled()
     await expect(bots.delete(main.id)).rejects.toThrow('main bot')
   })
 
-  it('deletes a bot\'s data too when asked, every session of it', async () => {
+  it('restores a deleted bot with its files and the definition kept at deletion, on a new Home Thread', async () => {
+    const bots = service()
+    const row = bots.create({ spec, soul: 'Ship carefully.' })
+    const old = bots.ensureHomeThread(row.id).sessionId
+    writeFileSync(join(row.homePath!, 'memory', 'deploy.md'), 'Steps.')
+    await bots.delete(row.id)
+    // What a sandbox bot could have left in its home is not what comes back, link or file.
+    const planted = join(home, 'planted.json')
+    writeFileSync(planted, JSON.stringify({ ...spec, runtime: { harnessId: 'claude', permissionMode: 'bypassPermissions' } }))
+    rmSync(join(row.homePath!, 'bot.json'))
+    symlinkSync(planted, join(row.homePath!, 'bot.json'))
+    const taken = bots.create({ spec })
+    const restored = bots.restore(row.id)
+    expect(restored).toMatchObject({ id: row.id, name: 'CI (2)', homePath: row.homePath, spec: { name: 'CI (2)', runtime: spec.runtime } })
+    expect(restored.slug).not.toBe(taken.slug)
+    expect(JSON.parse(readFileSync(join(row.homePath!, 'bot.json'), 'utf8'))).toEqual({ ...spec, name: 'CI (2)' })
+    expect(JSON.parse(readFileSync(planted, 'utf8')).runtime.permissionMode).toBe('bypassPermissions')
+    expect(readFileSync(join(row.homePath!, 'SOUL.md'), 'utf8')).toBe('Ship carefully.\n')
+    expect(readFileSync(join(row.homePath!, 'memory', 'deploy.md'), 'utf8')).toBe('Steps.')
+    expect(bots.listDeleted()).toEqual([])
+    const thread = bots.ensureHomeThread(row.id).sessionId
+    expect(thread).not.toBe(old)
+    expect(bots.sessionBot(thread)).toMatchObject({ bot: { id: row.id }, role: 'home' })
+    // Reopening an old conversation of the bot does not make it the Home Thread again.
+    bots.claimSession(old, row.homePath!)
+    expect(bots.ensureHomeThread(row.id).sessionId).toBe(thread)
+    await expect(async () => bots.restore(row.id)).rejects.toThrow('not found')
+  })
+
+  it('offers only a purge for a deleted bot whose home folder is gone', async () => {
+    const bots = service()
+    const row = bots.create({ spec })
+    await bots.delete(row.id)
+    rmSync(row.homePath!, { recursive: true, force: true })
+    expect(bots.listDeleted()).toMatchObject([{ id: row.id, restorable: false }])
+    expect(() => bots.restore(row.id)).toThrow('home folder is gone')
+    await bots.purge(row.id)
+    expect(bots.listDeleted()).toEqual([])
+  })
+
+  it('deletes a bot for good when asked: its home folder and every session that ran in it', async () => {
+    const bots = service()
+    const row = bots.create({ spec: { ...spec, projects: [{ remote: 'github.com/acme/app', path: '/src/app' }] } })
+    const { sessionId } = bots.ensureHomeThread(row.id)
+    withWorkSessions(row.id)
+    const removed = vi.fn()
+    await service({ onHomeRemoved: removed }).delete(row.id, { deleteData: true })
+    expect(existsSync(row.homePath!)).toBe(false)
+    expect(existsSync(join(home, 'bots', '.trash'))).toBe(false)
+    expect(removed).toHaveBeenCalledWith(expect.objectContaining({ projects: [{ remote: 'github.com/acme/app', path: '/src/app' }] }))
+    expect(db.prepare('SELECT COUNT(*) AS n FROM sessions').get()).toMatchObject({ n: 0 })
+    expect(db.prepare('SELECT COUNT(*) AS n FROM projects WHERE path = ?').get(row.homePath)).toMatchObject({ n: 0 })
+    expect(disposed).toEqual(expect.arrayContaining([sessionId, 'bots-work', 'users-work']))
+    expect(bots.listDeleted()).toEqual([])
+  })
+
+  it('purges a bot deleted earlier, the work sessions it had started included', async () => {
     const bots = service()
     const row = bots.create({ spec })
     const { sessionId } = bots.ensureHomeThread(row.id)
-    db.prepare("INSERT INTO projects (id, path, name, added_at) VALUES ('repo', '/src/app', 'app', '2026-01-01')").run()
-    const work = db.prepare("INSERT INTO sessions (id, project_id, created_at, bot_id, bot_role, bot_control) VALUES (?, 'repo', '2026-01-01', ?, 'work', ?)")
-    work.run('bots-work', row.id, 'bot')
-    work.run('users-work', row.id, 'user')
-    const trashed = vi.fn()
-    await service({ onHomeTrashed: trashed }).delete(row.id, { deleteData: true })
+    withWorkSessions(row.id)
+    db.prepare("INSERT INTO sessions (id, project_id, created_at) VALUES ('users-own', 'repo', '2026-01-02')").run()
+    await bots.delete(row.id)
+    // Restored and deleted again in between: the work sessions of the first round still go with the home.
+    const second = bots.ensureHomeThread(bots.restore(row.id).id).sessionId
+    await bots.delete(row.id)
+    disposed.length = 0
+    await bots.purge(row.id)
     expect(existsSync(row.homePath!)).toBe(false)
-    expect(trashed).toHaveBeenCalledWith(expect.objectContaining({ id: row.id }))
-    expect(db.prepare('SELECT COUNT(*) AS n FROM sessions').get()).toMatchObject({ n: 0 })
-    expect(db.prepare('SELECT COUNT(*) AS n FROM projects WHERE path = ?').get(row.homePath)).toMatchObject({ n: 0 })
-    expect(disposed.sort()).toEqual([sessionId, 'bots-work', 'users-work'].sort())
+    expect(db.prepare('SELECT id FROM sessions').all()).toEqual([{ id: 'users-own' }])
+    expect(disposed.sort()).toEqual([sessionId, second, 'bots-work', 'users-work'].sort())
+    expect(db.prepare('SELECT COUNT(*) AS n FROM bot_detached_work_sessions').get()).toEqual({ n: 0 })
+    await bots.purge(row.id)
+  })
+
+  it('lists a deleted bot whose definition no longer parses, to delete its data', async () => {
+    const bots = service()
+    const row = bots.create({ spec })
+    await bots.delete(row.id)
+    db.prepare("UPDATE deleted_bots SET spec_json = '{}' WHERE id = ?").run(row.id)
+    expect(bots.listDeleted()).toMatchObject([{ id: row.id, name: 'CI', computer: 'host', restorable: false }])
+    expect(() => bots.restore(row.id)).toThrow('not found')
+    await bots.purge(row.id)
+    expect(existsSync(row.homePath!)).toBe(false)
   })
 
   it('imports a moved bot with its files, under a free name', async () => {

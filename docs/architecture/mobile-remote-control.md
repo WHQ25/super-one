@@ -162,6 +162,26 @@ full, then live updates continue from the snapshot cursor. Missing coverage
 causes a retry with full bodies. The paired desktop keeps its own projection
 separate from that of a phone it routes.
 
+A held window is one contiguous run of fragments, and only its first message
+may miss its head: older pages continue from that message's first held
+fragment. Live patches keep this, so a message that enters or re-enters
+with only its newest fragments becomes the window's start
+(`window-views.ts`). A streaming turn that a compaction cut is tailed like
+any other reply; the intervals the compaction closed fold in place. A desktop
+asks for `cutRows`: the compaction rows stored right ahead of the window's
+first turn come with it, the client anchors older pages at the partial turn
+behind them and joins pages by message id. A marker whose cut is on screen
+draws in place, and the others appear as the reader pages up. Without
+`cutRows` (current phones), those rows arrive with the page that reaches
+them. A desktop also asks for `keepHeld`: fragments it holds by digest do not
+count toward a tail's screen, so a return to a chat reaches back across what
+main holds (coverage carries up to 512 fragments) and the host records it.
+A `cutRows` holder takes a new message whole when it fits the live bytes,
+without the phone's fragment cap. When a tail or a patch still starts inside a
+message, main keeps the window it let go of and names those bodies on the
+older pages that read them back; a page always continues from main's own
+window start.
+
 The first authoritative window includes the current interactions, queue and
 restore facts. A returning reader with the same projection of the voice
 timeline and off-screen MCP App sources can reuse those arrays within the

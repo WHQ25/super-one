@@ -11,9 +11,9 @@ import type {
 } from '@superone/shared/environment/transcript-window'
 import { boundaryCursor } from '@superone/shared/transcript-boundary'
 import { contentDigest, utf8Length } from '@superone/shared/transcript-window/content-digest'
-import { foldMessageFragments, foldRevision, selectFoldPage, type FoldedFragments } from '@superone/shared/transcript-window/folds'
-import { fragmentDigest, MessageFragmenter, textBody, type FragmentEntry, type MessageFragments } from '@superone/shared/transcript-window/fragment-message'
-import { coverageMap, matchWindowCoverage, selectTranscriptWindow, windowAnchor, wireWindowFragment, type SelectedWindow, type WindowCoverageMap, type WindowSource } from '@superone/shared/transcript-window/select-window'
+import { FOLD_KEY_PREFIX, foldMessageFragments, foldRevision, selectFoldPage, type FoldedFragments } from '@superone/shared/transcript-window/folds'
+import { fragmentDigest, MessageFragmenter, textBody, type MessageFragments } from '@superone/shared/transcript-window/fragment-message'
+import { coverageMap, matchWindowCoverage, olderWindowAnchor, selectTranscriptWindow, wireWindowFragment, type SelectedWindow, type WindowCoverageMap, type WindowSource } from '@superone/shared/transcript-window/select-window'
 import { planProcessFolds, type ProcessFoldPlan } from '@superone/chat-core/turn-process/process-folds'
 import { projectWindowMessage } from './window-projection'
 import { arrayTranscript, type TranscriptAccess } from './transcript-access'
@@ -55,6 +55,8 @@ interface HeldWindow {
   seen: Map<string, ChatMessage>
   /** The holder takes folds, so its window and patches cut settled process down to them. */
   folds: boolean
+  /** The holder takes the compaction rows of its first turn ahead of it (request `cutRows`). */
+  cutRows: boolean
 }
 
 interface FoldedView { fragments: FoldedFragments; plan: ProcessFoldPlan }
@@ -127,10 +129,6 @@ class SessionFragments {
     const planning = content === projected.content ? projected : { ...projected, content: [...content] }
     const plan = planProcessFolds(planning, cuts?.length ? { cuts } : undefined)
     const folded = foldMessageFragments(fragments, plan.ranges)
-    if (plan.liveFrom !== undefined && plan.liveFrom > 0) {
-      const at = folded.blocks.findIndex((block) => block >= plan.liveFrom!)
-      folded.livePin = at < 0 ? folded.fragments.length : at
-    }
     const view = { fragments: folded, plan }
     this.bySignature.set(message.id, { contentKey, cutKey, view })
     this.foldedCache.set(message, { cutKey, view })
@@ -211,12 +209,13 @@ export class WindowViews {
     messages?: readonly ChatMessage[]
     /** Absolute-index transcript. `count` is the real length even when only a tail was parsed. */
     transcript?: TranscriptAccess
-    request: Pick<TranscriptWindowRequest, 'anchor' | 'direction' | 'have' | 'folds'>
+    request: Pick<TranscriptWindowRequest, 'anchor' | 'direction' | 'have' | 'folds' | 'cutRows' | 'keepHeld'>
     budget: TranscriptWindowBudget
-  }): SelectedWindow & { total: number } {
+  }): SelectedWindow & { total: number; cutRows?: true } {
     const transcript = input.transcript ?? (input.messages ? arrayTranscript(input.messages) : null)
     if (!transcript) throw new Error('transcript window needs messages')
     const folds = input.request.folds === true
+    const cutRows = input.request.cutRows === true
     const session = this.session(input.sessionId)
     session.fragments.bind(transcript)
     const cuts = boundaryCuts(input.messages ?? transcript.boundaryMessages?.() ?? [])
@@ -225,23 +224,15 @@ export class WindowViews {
     const selected = selectTranscriptWindow(source, input.request, input.budget, coverage)
     const extend = input.request.anchor && input.request.direction !== 'around' ? input.request.direction ?? 'before' : null
     const previous = session.holders.get(input.holder)
-    const held: HeldWindow = extend && previous?.folds === folds ? previous
-      : { messages: new Map(), order: [], atTail: false, total: 0, seen: new Map(), folds }
-    // A fresh tail keeps each streaming turn's closed intervals. A page the
-    // user asked for stays the contiguous range they anchored. The newest-first
-    // walk can fill the budget with the reply before it reaches the compact
-    // rows stored ahead of it; those rows are put back so a cold open matches
-    // the live patch.
-    const liveBudget = Math.min(input.budget.maxBytes, LIVE_MESSAGE_BUDGET.maxBytes)
-    if (!extend) {
-      selected.messages = selected.messages.map((message) => clipWindowMessage(message, source.at(message.index), liveBudget, coverage))
-      selected.messages = withCuttingRows(selected.messages, source, cuts, coverage)
-      const first = selected.messages[0]
-      const last = selected.messages[selected.messages.length - 1]
-      if (first && last) {
-        selected.older = first.index === 0 && first.omittedBefore === 0 ? null : windowAnchor(first, 'first')
-        selected.newer = last.index === transcript.count - 1 && last.omittedAfter === 0 ? null : windowAnchor(last, 'last')
-      }
+    const held: HeldWindow = extend && previous?.folds === folds && previous.cutRows === cutRows ? previous
+      : { messages: new Map(), order: [], atTail: false, total: 0, seen: new Map(), folds, cutRows }
+    // The newest-first walk stops inside a long turn before it reaches the
+    // compaction rows stored right ahead of it. A holder that places them
+    // gets them back, so the markers whose cut is on screen draw in place and
+    // a cold open matches the live patch. A page stays the range it anchored.
+    if (!extend && cutRows) {
+      selected.messages = withCutRun(selected.messages, source, cuts, coverage)
+      selected.older = olderWindowAnchor(selected.messages, true)
     }
     for (const message of selected.messages) {
       const fragments = source.at(message.index)
@@ -257,8 +248,11 @@ export class WindowViews {
       }
     }
     const ids = selected.messages.map((message) => message.id)
-    held.order = extend === 'before' ? [...ids, ...held.order.filter((id) => !ids.includes(id))]
-      : extend === 'after' ? [...held.order.filter((id) => !ids.includes(id)), ...ids] : ids
+    // A message the window already holds keeps its place, as the client joins
+    // it: a page completing a partial turn also returns the rows held ahead of it.
+    const kept = new Set(held.order)
+    const added = ids.filter((id) => !kept.has(id))
+    held.order = extend === 'before' ? [...added, ...held.order] : extend === 'after' ? [...held.order, ...added] : ids
     if (!extend || extend === 'after') held.atTail = selected.newer === null
     held.total = transcript.count
     session.holders.delete(input.holder)
@@ -272,7 +266,7 @@ export class WindowViews {
     this.touch(input.sessionId)
     this.evict()
     session.fragments.retain(this.heldIds(input.sessionId))
-    return { ...selected, total: transcript.count }
+    return { ...selected, total: transcript.count, ...(cutRows ? { cutRows: true as const } : {}) }
   }
 
   /** Patches for every holder of a session whose window `messages` changed. */
@@ -461,6 +455,11 @@ function diffHeld(held: HeldWindow, messages: readonly ChatMessage[], fragments:
   } else {
     range = present.map((id) => index.get(id)!).sort((a, b) => a - b)
   }
+  // A compaction lands right ahead of the turn it cuts, outside the held range.
+  if (held.cutRows && range.length) {
+    const runStart = cutRunStart(range[0], (i) => messages[i].id, range.map((i) => messages[i].id), cuts)
+    if (runStart < range[0]) range = [...Array.from({ length: range[0] - runStart }, (_, i) => runStart + i), ...range]
+  }
   const changed: TranscriptWindowMessage[] = []
   // Newest first: once the patch is full, the window starts after the last message that fit,
   // and the client pages back for the rest.
@@ -470,7 +469,12 @@ function diffHeld(held: HeldWindow, messages: readonly ChatMessage[], fragments:
     const source = messages[range[r]]
     // The compact row keeps its object while the turn it cuts keeps growing, so its edge is read again.
     if (held.seen.get(source.id) === source && held.messages.has(source.id) && !source.metadata?.transcriptBoundary) continue
-    const { message, record } = diffMessage(held.messages.get(source.id), fragments.of(source, held.folds, cuts.get(source.id)), range[r], Math.max(0, Math.min(LIVE_MESSAGE_BUDGET.maxBytes, remaining)))
+    const { message, record } = diffMessage(held.messages.get(source.id), fragments.of(source, held.folds, cuts.get(source.id)), range[r], {
+      maxBytes: Math.max(0, Math.min(LIVE_MESSAGE_BUDGET.maxBytes, remaining)),
+      // A message entering with its newest fragments moves the window start past
+      // everything above it. A desktop paints whole rows, so only bytes bound it.
+      maxFragments: held.cutRows ? Number.MAX_SAFE_INTEGER : LIVE_MESSAGE_BUDGET.maxFragments,
+    })
     const bytes = message ? patchBytes(message) : 0
     if (bytes > remaining && changed.length) { start = r + 1; break }
     remaining -= bytes
@@ -478,8 +482,10 @@ function diffHeld(held: HeldWindow, messages: readonly ChatMessage[], fragments:
     held.seen.set(source.id, source)
     if (message) changed.unshift(message)
   }
+  start = partialStart(held, messages, range, start, cuts)
   for (const i of range.slice(0, start)) { held.messages.delete(messages[i].id); held.seen.delete(messages[i].id) }
   const order = range.slice(start).map((i) => messages[i].id)
+  const kept = new Set(order)
   for (const id of removed) { held.messages.delete(id); held.seen.delete(id) }
   const reordered = order.length !== held.order.length || order.some((id, i) => id !== held.order[i])
   const totalChanged = held.total !== messages.length
@@ -487,26 +493,23 @@ function diffHeld(held: HeldWindow, messages: readonly ChatMessage[], fragments:
   held.order = order
   held.total = messages.length
   return {
-    messages: changed,
+    messages: changed.filter((message) => kept.has(message.id)),
     ...(removed.length ? { removed } : {}),
     ...(reordered ? { order } : {}),
     total: messages.length,
   }
 }
 
-function diffMessage(previous: HeldMessage | undefined, current: MessageFragments, index: number, maxBytes: number): { message: TranscriptWindowMessage | null; record: HeldMessage } {
-  // A streaming turn with compactions keeps its closed prefix. A paged window
-  // (something still follows the held range) stays on the contiguous path.
-  const pin = livePin(current)
-  if (pin > 0 && !(previous && previous.omittedAfter > 0)) return diffClipped(previous, current, index, maxBytes, pin)
+function diffMessage(previous: HeldMessage | undefined, current: MessageFragments, index: number, limit: LiveLimit): { message: TranscriptWindowMessage | null; record: HeldMessage } {
+  const { maxBytes } = limit
   const all = current.fragments
   let start: number
   let end = all.length
   if (!previous) {
-    start = tailStart(current, maxBytes)
+    start = tailStart(current, limit)
   } else {
-    const first = previous.omittedBefore > 0 ? all.findIndex((fragment) => fragment.key === previous.keys[0]) : 0
-    start = first < 0 ? tailStart(current, maxBytes) : first
+    const first = previous.omittedBefore > 0 ? heldStart(current, previous.keys[0]) : 0
+    start = first < 0 ? tailStart(current, limit) : first
     if (previous.omittedAfter > 0) {
       const last = all.findIndex((fragment) => fragment.key === previous.keys[previous.keys.length - 1])
       if (last >= start) end = last + 1
@@ -515,7 +518,7 @@ function diffMessage(previous: HeldMessage | undefined, current: MessageFragment
   let sent = diffFragments(previous, all.slice(start, end))
   // A rewrite larger than the budget re-enters as the newest fragments rather than resending the whole held range.
   if (sent.reduce((bytes, fragment) => bytes + fragmentPatchBytes(fragment), 0) > maxBytes) {
-    start = Math.max(start, tailStart(current, maxBytes))
+    start = Math.max(start, tailStart(current, limit))
     end = all.length
     sent = diffFragments(previous, all.slice(start, end))
   }
@@ -547,132 +550,79 @@ function diffMessage(previous: HeldMessage | undefined, current: MessageFragment
   }
 }
 
-/** Fragment index of a streaming suffix. `0` when this message is not a closed-prefix view. */
-function livePin(fragments: MessageFragments): number {
-  const pin = (fragments as FoldedFragments).livePin ?? 0
-  if (pin <= 0) return 0
-  return Math.min(pin, fragments.fragments.length)
+/**
+ * Where a held window's first fragment is now. A compaction folds the closed
+ * interval it starts in, so the window starts at that fold instead of
+ * dropping to the newest fragments. -1 when the content is gone.
+ */
+function heldStart(current: MessageFragments, key: string | undefined): number {
+  if (key === undefined) return -1
+  const inner = key.startsWith(FOLD_KEY_PREFIX) ? key.slice(FOLD_KEY_PREFIX.length) : key
+  const at = current.fragments.findIndex((fragment) => fragment.key === key || fragment.key === inner)
+  if (at >= 0) return at
+  for (const [fold, entries] of (current as Partial<FoldedFragments>).folds ?? []) {
+    if (entries.entries.some((entry) => entry.key === inner)) return current.fragments.findIndex((fragment) => fragment.key === fold)
+  }
+  return -1
 }
 
 /**
- * Closed prefix plus the newest suffix fragments that fit. The prefix is the
- * detail before and between compactions; the suffix is what is still streaming.
- * A gap in the suffix is not a contiguous index, so `omittedBefore` only marks
- * the message partial (copy still fetches the whole turn).
+ * Index of the first row of the compaction run stored right before `first`
+ * that cuts one of `turns`. A compaction row is inserted just ahead of the
+ * turn it cuts, so the run is contiguous; `first` when there is none.
  */
-function clipLive(current: MessageFragments, pin: number, maxBytes: number): { entries: FragmentEntry[]; omittedBefore: number } {
-  const all = current.fragments
-  const closedEnd = Math.min(pin, all.length)
-  const room = Math.max(0, maxBytes - current.metaBytes)
-  const suffix = all.slice(closedEnd)
-  const reserve = suffix.length ? Math.min(suffix[suffix.length - 1].bytes, room) : 0
-  const closedBudget = Math.max(0, room - reserve)
-  let closedStart = closedEnd
-  let closedBytes = 0
-  while (closedStart > 0) {
-    const next = all[closedStart - 1]
-    if (closedBytes + next.bytes > closedBudget && closedEnd - closedStart > 0) break
-    closedBytes += next.bytes
-    closedStart--
-  }
-  const suffixBudget = Math.max(0, room - closedBytes)
-  let suffixStart = suffix.length
-  let suffixBytes = 0
-  let suffixCount = 0
-  while (suffixStart > 0) {
-    const next = suffix[suffixStart - 1]
-    if (suffixCount > 0 && (suffixCount >= LIVE_MESSAGE_BUDGET.maxFragments || suffixBytes + next.bytes > suffixBudget)) break
-    suffixBytes += next.bytes
-    suffixCount++
-    suffixStart--
-  }
-  const gapped = suffixStart > 0
-  return {
-    entries: [...all.slice(closedStart, closedEnd), ...suffix.slice(suffixStart)],
-    omittedBefore: gapped ? Math.max(closedStart, 1) : closedStart,
-  }
+function cutRunStart(first: number, idAt: (index: number) => string, turns: Iterable<string>, cuts: ReadonlyMap<string, readonly ChatMessage[]>): number {
+  const ids = new Set<string>()
+  for (const turn of turns) for (const cut of cuts.get(turn) ?? []) ids.add(cut.id)
+  let start = first
+  while (start > 0 && ids.has(idAt(start - 1))) start--
+  return start
 }
 
-/**
- * Compact rows of a live-pinned reply that the budget walk never reached.
- * They are one fragment each and name the cuts. A settled tail does not pull
- * them back: chips above an omitted head stay hidden until the user pages up.
- */
-function withCuttingRows(
+/** A fresh tail with the compaction run of its turns ahead of it. Each row is one fragment. */
+function withCutRun(
   messages: TranscriptWindowMessage[],
   source: WindowSource,
   cuts: ReadonlyMap<string, readonly ChatMessage[]>,
   coverage: WindowCoverageMap,
 ): TranscriptWindowMessage[] {
-  const held = new Set(messages.map((message) => message.id))
+  const first = messages[0]
+  if (!first) return messages
+  const start = cutRunStart(first.index, (index) => source.at(index).id, messages.map((message) => message.id), cuts)
   const added: TranscriptWindowMessage[] = []
-  for (const message of messages) {
-    if (!livePin(source.at(message.index))) continue
-    for (const cut of cuts.get(message.id) ?? []) {
-      if (held.has(cut.id)) continue
-      const index = source.indexOf(cut.id)
-      if (index < 0) continue
-      const view = source.at(index)
-      const have = matchWindowCoverage(coverage, view)
-      added.push({
-        id: view.id,
-        index,
-        metaDigest: view.metaDigest,
-        ...(have?.meta === view.metaDigest ? {} : { meta: view.meta }),
-        fragments: view.fragments.map((entry) => wireWindowFragment(entry, have?.f.get(entry.key))),
-        omittedBefore: 0,
-        omittedAfter: 0,
-      })
-      held.add(cut.id)
-    }
-  }
-  if (!added.length) return messages
-  return [...messages, ...added].sort((a, b) => a.index - b.index)
-}
-
-/** A fresh tail replaces a streaming turn's selected slice with its closed prefix and live suffix. */
-function clipWindowMessage(message: TranscriptWindowMessage, fragments: MessageFragments, maxBytes: number, coverage: WindowCoverageMap): TranscriptWindowMessage {
-  const pin = livePin(fragments)
-  if (!pin) return message
-  const clip = clipLive(fragments, pin, maxBytes)
-  const have = coverage.get(message.id)
-  return { ...message, fragments: clip.entries.map((entry) => wireWindowFragment(entry, have?.f.get(entry.key))), omittedBefore: clip.omittedBefore, omittedAfter: 0 }
-}
-
-function diffClipped(
-  previous: HeldMessage | undefined,
-  current: MessageFragments,
-  index: number,
-  maxBytes: number,
-  pin: number,
-): { message: TranscriptWindowMessage | null; record: HeldMessage } {
-  const clip = clipLive(current, pin, maxBytes)
-  const sent = diffFragments(previous, clip.entries)
-  const metaHeld = previous?.metaDigest === current.metaDigest
-  const omittedBefore = clip.omittedBefore
-  const unchanged = previous && metaHeld && previous.omittedBefore === omittedBefore && previous.omittedAfter === 0
-    && previous.keys.length === sent.length
-    && sent.every((fragment, i) => !fragment.body && fragment.append === undefined && previous.keys[i] === fragment.key)
-  const record: HeldMessage = {
-    metaDigest: current.metaDigest,
-    keys: sent.map((fragment) => fragment.key),
-    fragments: new Map(clip.entries.map((fragment) => [fragment.key, heldFragment(fragment.digest, fragment.body)])),
-    omittedBefore,
-    omittedAfter: 0,
-  }
-  if (unchanged) return { message: null, record }
-  return {
-    record,
-    message: {
-      id: current.id,
+  for (let index = start; index < first.index; index++) {
+    const view = source.at(index)
+    const have = matchWindowCoverage(coverage, view)
+    added.push({
+      id: view.id,
       index,
-      metaDigest: current.metaDigest,
-      ...(metaHeld ? {} : { meta: current.meta }),
-      fragments: sent,
-      omittedBefore,
+      metaDigest: view.metaDigest,
+      ...(have?.meta === view.metaDigest ? {} : { meta: view.meta }),
+      fragments: view.fragments.map((entry) => wireWindowFragment(entry, have?.f.get(entry.key))),
+      omittedBefore: 0,
       omittedAfter: 0,
-    },
+    })
   }
+  return added.length ? [...added, ...messages] : messages
+}
+
+/**
+ * Where a patched window starts so only its first turn is partial: older
+ * pages continue from that turn, and anything it held before a later partial
+ * message (one that entered or re-entered with its newest fragments) would be
+ * cut off from them. The rows that cut the partial turn stay ahead of it.
+ */
+function partialStart(held: HeldWindow, messages: readonly ChatMessage[], range: readonly number[], start: number, cuts: ReadonlyMap<string, readonly ChatMessage[]>): number {
+  for (let r = range.length - 1; r > start; r--) {
+    const id = messages[range[r]].id
+    if (!held.messages.get(id)?.omittedBefore) continue
+    if (!held.cutRows) return r
+    const runStart = cutRunStart(range[r], (i) => messages[i].id, [id], cuts)
+    let from = r
+    while (from > start && range[from - 1] >= runStart) from--
+    return from
+  }
+  return start
 }
 
 /** Each fragment as a reference, an appended tail, or a new body, against what the client holds. */
@@ -699,13 +649,16 @@ function patchBytes(message: TranscriptWindowMessage): number {
   return utf8Length(JSON.stringify(message)) + 1
 }
 
-/** First fragment a message enters with: as many newest ones as `maxBytes` allows, and at least one. */
-function tailStart(current: MessageFragments, maxBytes: number): number {
+/** What one message may add to a patch. */
+interface LiveLimit { maxBytes: number; maxFragments: number }
+
+/** First fragment a message enters with: as many newest ones as `limit` allows, and at least one. */
+function tailStart(current: MessageFragments, limit: LiveLimit): number {
   let bytes = current.metaBytes
   let start = current.fragments.length
   while (start > 0) {
     const next = current.fragments[start - 1]
-    if (current.fragments.length - start >= LIVE_MESSAGE_BUDGET.maxFragments || bytes + next.bytes > maxBytes) break
+    if (current.fragments.length - start >= limit.maxFragments || bytes + next.bytes > limit.maxBytes) break
     bytes += next.bytes
     start--
   }

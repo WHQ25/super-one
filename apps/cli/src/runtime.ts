@@ -2,6 +2,7 @@ import { installNodeRemoteContent } from './session/remote-content'
 import { nodeCodexAccountStore } from './session/codex-accounts'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { watchHarnessCatalogStamp } from './session/harness-catalog-watch'
+import { compactEnvironmentEvents, EVENT_LOG_RETAIN_WINDOW_MS, readNodeEventStats, scheduleEventLogCompact } from '@superone/runtime/session/event-log-compact'
 import { createNodeSessionListNotices } from './session/session-list-notices'
 import { AuthService } from './auth/auth-service'
 import { resolveRuntimeConfig, nodePaths, type NodeRuntimeConfig } from './config'
@@ -355,6 +356,18 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
 
   sessions.scheduledSends.start(sessionListNotices.scheduledSendChanged, simulatedHarness ? 200 : undefined)
 
+  const stopEventCompact = scheduleEventLogCompact({
+    filePath: paths.stateDb,
+    stats: () => readNodeEventStats(db),
+    compact: () => {
+      const result = compactEnvironmentEvents(db, { retainWindowMs: EVENT_LOG_RETAIN_WINDOW_MS })
+      events.syncAfterCompact()
+      return result
+    },
+    onCompacted: (result) => console.log(`[node] compacted event log removed=${result.removedRows} freed=${result.freedBytes} floor=${result.floor}`),
+    onError: (err) => console.warn(`[node] event log compact failed: ${err instanceof Error ? err.message : String(err)}`),
+  })
+
   const catalogWatch = watchHarnessCatalogStamp({
     nodeHome: config.nodeHome,
     environmentId: identity.environmentId,
@@ -412,6 +425,7 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
       stopSessionListNotices()
       sessionListNotices.close()
       catalogWatch.close()
+      stopEventCompact()
       // 1) Refuse new turns immediately (even while sockets still open).
       // 2) Stop accepting new RPC connections.
       // 3) Drain in-flight turns (Codex SIGTERM→SIGKILL) before closing DB.

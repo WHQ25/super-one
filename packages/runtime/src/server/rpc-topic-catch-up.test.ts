@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SessionStreamFrame } from '@superone/shared/environment'
 import { openNodeDatabase, type NodeDatabase } from '../db'
 import { EventLog } from '../session/event-log'
-import { CATCH_UP_MAX_ROWS, handleTopicCatchUp } from './rpc-topic-subscriptions'
+import { CATCH_UP_MAX_ROWS } from './event-stream'
+import { handleTopicCatchUp } from './rpc-topic-subscriptions'
 import type { RpcContext, SessionHostPort } from './rpc-context'
 
 const dbs: NodeDatabase[] = []

@@ -1,6 +1,6 @@
 import { OPERATION_SCOPES, type SessionStreamFrame } from '@superone/shared/environment'
 import { AGENT_EVENT_BATCH_MS } from '@superone/shared/agent-event-batcher'
-import { readTopicRef, type TopicRef, type TopicVersionCursor } from '@superone/shared/environment/topics'
+import { readTopicRef, topicKey, type TopicRef, type TopicVersionCursor } from '@superone/shared/environment/topics'
 import { withoutDraftAttachmentBytes } from '@superone/shared/environment/draft-content'
 import { openEventStream } from './event-stream'
 import { deliverFrame } from './session-delivery'
@@ -88,9 +88,6 @@ export function handleTopicSubscribe(payload: unknown, ctx: RpcContext, servesMe
   }
 }
 
-/** Log rows one catch-up reads before it answers `recover` instead. */
-export const CATCH_UP_MAX_ROWS = 20_000
-
 /** A bounded cursor read for consumers joining an already shared upstream stream. */
 export function handleTopicCatchUp(payload: unknown, ctx: RpcContext): RpcResult {
   const p = asRecord(payload)
@@ -102,20 +99,14 @@ export function handleTopicCatchUp(payload: unknown, ctx: RpcContext): RpcResult
   if (denied) return denied
   const frame: SessionStreamFrame = { sequence: afterSequence, epoch: ctx.sessions.streamEpoch(), events: [] }
   let bytes = 0
-  let rows = 0
   let overflow = false
   const recovery = new Set<string>()
+  const recoverKeys = new Set<string>()
   // The read and cut are synchronous; no second live subscription is opened.
   const source = ctx.sessions
   const stream = openEventStream({
-    source: { ...source, listEventsAfter: (after, reader) => {
-      // Far behind, the reader recovers its topics: the replay would hold the node for every page.
-      if (overflow) return []
-      if (rows >= CATCH_UP_MAX_ROWS) { overflow = true; frame.events = []; return [] }
-      const page = source.listEventsAfter(after, reader)
-      rows += page.length
-      return page
-    },
+    source: { ...source, listEventsAfter: (after, reader) => overflow ? [] : source.listEventsAfter(after, reader),
+      snapshotSequence: () => source.snapshotSequence(),
       streamEpoch: () => source.streamEpoch(), streamingAfter: (id, version) => source.streamingAfter(id, version),
       streamingEvents: () => source.streamingEvents(), viewEvent: (event, reader) => source.viewEvent(event, reader),
       onEventsAppended: () => () => {} },
@@ -124,6 +115,7 @@ export function handleTopicCatchUp(payload: unknown, ctx: RpcContext): RpcResult
     filter: { topics }, push: next => {
       frame.sequence = next.sequence
       for (const id of next.resnapshot ?? []) recovery.add(id)
+      for (const topic of next.recover ?? []) recoverKeys.add(topicKey(topic))
       if (overflow) return
       bytes += Buffer.byteLength(JSON.stringify(next))
       if (bytes > 4 * 1024 * 1024) { overflow = true; frame.events = []; return }
@@ -133,7 +125,9 @@ export function handleTopicCatchUp(payload: unknown, ctx: RpcContext): RpcResult
   stream.close()
   // Filtered pages still advance the cut; no event needs to be emitted for them.
   frame.sequence = ctx.sessions.snapshotSequence()
+  const recovered = topics.filter(topic => recoverKeys.has(topicKey(topic)))
   if (overflow) frame.recover = topics
+  else if (recovered.length) frame.recover = recovered
   if (recovery.size) { frame.resnapshot = [...recovery]; frame.recover ??= topics.filter(topic => topic.kind === 'session' && recovery.has(topic.sessionId)) }
   return { result: ctx.streams?.delivery ? deliverFrame(frame, ctx.streams.delivery, ctx.sessions).frame : frame }
 }

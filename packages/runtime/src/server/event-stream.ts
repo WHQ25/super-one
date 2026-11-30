@@ -11,6 +11,8 @@ export interface EventStreamSource {
   streamingAfter(sessionId: string, version: number): EnvironmentEventEnvelope[] | null
   /** Every streaming event held now, oldest first. */
   streamingEvents(): EnvironmentEventEnvelope[]
+  /** The durable head now. */
+  snapshotSequence(): string
   /** Each committed event, durable or streaming. */
   onEventsAppended(listener: (envelope: EnvironmentEventEnvelope) => void): () => void
   /** A live event as `reader` sees it. */
@@ -23,6 +25,9 @@ export interface EventStreamFilter {
   /** Only events of these topics (a `*` instance covers its kind). */
   topics?: readonly TopicRef[]
 }
+
+/** Log rows a catch-up reads before the reader recovers its topics instead. */
+export const CATCH_UP_MAX_ROWS = 20_000
 
 /** Whether an envelope belongs to one of `topics`. */
 function topicMatcher(topics: readonly TopicRef[] | undefined): ((envelope: EnvironmentEventEnvelope) => boolean) | null {
@@ -173,7 +178,7 @@ export function openEventStream(input: {
     return matches(envelope)
   }
 
-  const send = (events: EnvironmentEventEnvelope[], gone: string[] = []): void => {
+  const send = (events: EnvironmentEventEnvelope[], gone: string[] = [], recover?: readonly TopicRef[]): void => {
     if (events.length === 0 && gone.length === 0) return
     push({
       sequence,
@@ -181,7 +186,7 @@ export function openEventStream(input: {
       events,
       ...(gone.length ? {
         resnapshot: gone,
-        recover: gone.map((sessionId): TopicRef => ({ kind: 'session', environmentId: environmentId, sessionId })),
+        recover: recover ? [...recover] : gone.map((sessionId): TopicRef => ({ kind: 'session', environmentId: environmentId, sessionId })),
       } : {}),
     })
   }
@@ -205,11 +210,26 @@ export function openEventStream(input: {
   held.sort(byPosition)
   for (const sessionId of resnapshot) versions.delete(sessionId)
 
+  /** Stop catching up at `head`: the reader reads the named sessions (and `recover` topics) again. */
+  const skipTo = (head: string, recover?: readonly TopicRef[]): void => {
+    const ids = retentionResnapshotIds(filter, gone)
+    if (ids.includes('*')) versions.clear()
+    else for (const id of ids) versions.delete(id)
+    sequence = head
+    send([], ids, recover)
+  }
+
   const catchUp = (): void => {
     // No logged event can match: reading the log would only scan it.
     if (filter.topics && !filter.topics.some(topicHasLoggedEvents)) return
     let first = true
+    let rows = 0
     while (!closed) {
+      // Far behind, a replay would hold the host for every page: the reader recovers its topics instead.
+      if (rows >= CATCH_UP_MAX_ROWS) {
+        skipTo(source.snapshotSequence(), filter.topics)
+        return
+      }
       let page: EnvironmentEventEnvelope[]
       try {
         page = source.listEventsAfter(sequence, reader)
@@ -217,13 +237,10 @@ export function openEventStream(input: {
         const gap = cursorTooOldDetails(err)
         if (!gap) throw err
         // The log has holes below this sequence. Name the sessions and stop; replaying would skip events.
-        const ids = retentionResnapshotIds(filter, gone)
-        if (ids.includes('*')) versions.clear()
-        else for (const id of ids) versions.delete(id)
-        sequence = gap.head
-        send([], ids)
+        skipTo(gap.head)
         return
       }
+      rows += page.length
       const pageEnd = page.at(-1)?.sequence
       // Streaming events that happened before this page's last durable event go with it.
       const ring: EnvironmentEventEnvelope[] = []

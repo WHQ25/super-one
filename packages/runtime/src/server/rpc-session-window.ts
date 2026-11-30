@@ -38,9 +38,9 @@ export async function handleSessionTranscriptWindow(payload: unknown, ctx: RpcCo
   if ('error' in target) return target
   const parsed = parseWindowRequest(p)
   if ('error' in parsed) return parsed
-  const { anchor, direction, viewport, budget, have, holder, folds } = parsed
+  const { anchor, direction, viewport, budget, have, holder, folds, cutRows, keepHeld } = parsed
   const includeState = parsed.includeState ?? !anchor
-  const request = { anchor, direction, have, folds, haveRestore: typeof p.haveRestore === 'string' ? p.haveRestore : undefined, haveState: p.haveState as TranscriptWindowRequest['haveState'], includeSessionRow: p.includeSessionRow === true && includeState }
+  const request = { anchor, direction, have, folds, cutRows, keepHeld, haveRestore: typeof p.haveRestore === 'string' ? p.haveRestore : undefined, haveState: p.haveState as TranscriptWindowRequest['haveState'], includeSessionRow: p.includeSessionRow === true && includeState }
   const limits = windowBudget({ budget, viewport })
   try {
     if (sessions.readTranscriptWindow) {
@@ -67,7 +67,7 @@ function windowResult(
   ctx: RpcContext,
   sessionId: string,
   holder: string,
-  request: Pick<TranscriptWindowRequest, 'anchor' | 'direction' | 'have' | 'folds' | 'includeSessionRow' | 'haveRestore' | 'haveState'>,
+  request: Pick<TranscriptWindowRequest, 'anchor' | 'direction' | 'have' | 'folds' | 'cutRows' | 'keepHeld' | 'includeSessionRow' | 'haveRestore' | 'haveState'>,
   budget: TranscriptWindowBudget,
   view: TranscriptWindowView,
   includeState: boolean,
@@ -100,6 +100,7 @@ function windowResult(
     sessionId,
     schema: TRANSCRIPT_WINDOW_SCHEMA,
     compactRows: true,
+    ...(selected.cutRows ? { cutRows: true as const } : {}),
     messages: selected.messages,
     older: selected.older,
     newer: selected.newer,
@@ -156,7 +157,7 @@ export async function handleSessionTranscriptFold(payload: unknown, ctx: RpcCont
   }
 }
 
-type ParsedWindowRequest = Pick<TranscriptWindowRequest, 'anchor' | 'direction' | 'viewport' | 'have' | 'includeState' | 'folds'> & {
+type ParsedWindowRequest = Pick<TranscriptWindowRequest, 'anchor' | 'direction' | 'viewport' | 'have' | 'includeState' | 'folds' | 'cutRows' | 'keepHeld'> & {
   budget?: Partial<TranscriptWindowBudget>
   holder: string
 }
@@ -197,6 +198,8 @@ function parseWindowRequest(p: Record<string, unknown>): ParsedWindowRequest | R
   if (p.have !== undefined && !Array.isArray(p.have)) return invalid('have must be a list')
   if (p.includeState !== undefined && typeof p.includeState !== 'boolean') return invalid('includeState must be boolean')
   if (p.folds !== undefined && typeof p.folds !== 'boolean') return invalid('folds must be boolean')
+  if (p.cutRows !== undefined && typeof p.cutRows !== 'boolean') return invalid('cutRows must be boolean')
+  if (p.keepHeld !== undefined && typeof p.keepHeld !== 'boolean') return invalid('keepHeld must be boolean')
   if (p.holder !== undefined && (typeof p.holder !== 'string' || p.holder.length > MAX_HOLDER_LENGTH)) return invalid('holder must be a short string')
   return {
     anchor,
@@ -205,6 +208,8 @@ function parseWindowRequest(p: Record<string, unknown>): ParsedWindowRequest | R
     have: p.have as TranscriptWindowRequest['have'],
     includeState: p.includeState as boolean | undefined,
     folds: p.folds === true,
+    cutRows: p.cutRows === true,
+    keepHeld: p.keepHeld === true,
     holder: typeof p.holder === 'string' ? p.holder : '',
   }
 }

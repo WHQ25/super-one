@@ -63,6 +63,18 @@ export interface TranscriptWindowRequest {
    * expand through `session.transcriptFold`.
    */
   folds?: boolean
+  /**
+   * The client anchors older pages at the window's partial message and joins
+   * pages by message id, so the host may put the compaction rows that cut the
+   * window's first turn ahead of it.
+   */
+  cutRows?: boolean
+  /**
+   * Fragments the client holds (`have`) neither end the walk nor count toward
+   * `maxFragments`: a tail read reaches back across the held range instead of
+   * cutting it to one screen.
+   */
+  keepHeld?: boolean
 }
 
 /** Rendering context a slice needs to start mid-block. */
@@ -123,6 +135,8 @@ export interface TranscriptWindowMessage {
 export interface TranscriptWindowResult {
   /** This host recognizes a row manifest in coverage. */
   compactRows?: true
+  /** The window is contiguous and may start with the compaction rows of its first turn (request `cutRows`). */
+  cutRows?: true
   sessionRow?: Record<string, unknown>
   sessionId: string
   schema: number

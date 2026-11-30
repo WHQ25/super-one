@@ -314,7 +314,9 @@ describe('transcript window live delivery', () => {
     expect(patch.messages[0].omittedBefore).toBeGreaterThan(0)
     const applied = applyWindowPatch(held, patch)
     expect(applied.stale).toBe(false)
-    expect(applied.state.messages.map((m) => m.id)).toEqual(['u', 'a'])
+    // Only the first message may be partial: older pages continue inside `a`, then reach `u`.
+    expect(applied.state.messages.map((m) => m.id)).toEqual(['a'])
+    expect(applied.state.older).toMatchObject({ messageId: 'a' })
   })
 
   it('patches a rewrite of held content and a removal', async () => {
@@ -347,8 +349,9 @@ describe('transcript window live delivery', () => {
     expect(patch.removed).toContain('removed')
     const applied = applyWindowPatch(held, patch, windowLookup(held))
     expect(applied.stale).toBe(false)
-    expect(applied.state.messages.map(m => m.id)).toEqual(['u', 'a'])
-    expect(materializeWindowMessage(applied.state.messages[1]).content.length).toBeGreaterThan(0)
+    expect(applied.state.messages.map(m => m.id)).toEqual(['a'])
+    expect(applied.state.older).toMatchObject({ messageId: 'a' })
+    expect(materializeWindowMessage(applied.state.messages[0]).content.length).toBeGreaterThan(0)
     expect(replacement.messages).toBe(restored)
     expect(replacement.messages[1].content[0]).toMatchObject({ text: longReplyText(512 * 1024) })
     h.set([])

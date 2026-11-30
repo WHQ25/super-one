@@ -11,7 +11,7 @@ import type {
 import { contentKeyStamp, stampContentKey } from '../transcript-boundary'
 import { utf8Length } from './content-digest'
 import { fragmentDigest } from './fragment-message'
-import { MAX_COVERAGE_PAIRS, windowAnchor, windowRowDigest } from './select-window'
+import { MAX_COVERAGE_PAIRS, olderWindowAnchor, windowRowDigest } from './select-window'
 import { textContextPrefix } from './text-cuts'
 
 export interface WindowStoreFragment {
@@ -38,6 +38,8 @@ export interface WindowStoreMessage {
 /** The contiguous window a client holds. */
 export interface TranscriptWindowState {
   compactRows?: true
+  /** The host serves contiguous windows that may start with a turn's compaction rows. */
+  cutRows?: true
   messages: WindowStoreMessage[]
   older: TranscriptWindowAnchor | null
   newer: TranscriptWindowAnchor | null
@@ -80,7 +82,7 @@ export interface WindowApplyResult {
  */
 export function applyWindowResult(
   state: TranscriptWindowState | null,
-  result: Pick<TranscriptWindowResult, 'messages' | 'older' | 'newer' | 'total' | 'compactRows'>,
+  result: Pick<TranscriptWindowResult, 'messages' | 'older' | 'newer' | 'total' | 'compactRows' | 'cutRows'>,
   lookup: WindowBodyLookup,
   placement: 'replace' | 'older' | 'newer' = 'replace',
 ): WindowApplyResult {
@@ -90,7 +92,7 @@ export function applyWindowResult(
     if (!held) missing.push(message.id)
     return held ? [held] : []
   })
-  const capability = result.compactRows ? { compactRows: true as const } : {}
+  const capability = { ...(result.compactRows ? { compactRows: true as const } : {}), ...(result.cutRows ? { cutRows: true as const } : {}) }
   if (missing.length || !state || placement === 'replace') {
     return { state: { ...capability, messages: resolved, older: result.older, newer: result.newer, total: result.total }, missing }
   }
@@ -101,24 +103,33 @@ export function applyWindowResult(
 }
 
 /**
- * Two adjacent runs; a message they share keeps the held run's meta, as the
- * host records it, and gains the page's fragments.
+ * Two adjacent runs. Each message they share stays where the held run has
+ * it, keeps the held meta, as the host records it, and gains the page's
+ * fragments; the page's other rows go on the far side of the held run. A
+ * shared message need not sit at the seam: compaction rows held ahead of a
+ * partial turn come back with the page that completes it. Positions, not
+ * held indexes, order the result: an insertion moves indexes without a patch.
  */
 function joinMessages(before: WindowStoreMessage[], after: WindowStoreMessage[], held: 'before' | 'after'): WindowStoreMessage[] {
-  const last = before[before.length - 1]
-  const first = after[0]
-  if (!last || !first || last.id !== first.id) return [...before, ...after.filter((message) => !before.some((b) => b.id === message.id))]
-  const lastKeys = new Set(last.fragments.map((fragment) => fragment.key))
-  const firstKeys = new Set(first.fragments.map((fragment) => fragment.key))
-  const shared: WindowStoreMessage = {
-    ...(held === 'before' ? last : first),
-    fragments: held === 'before'
-      ? [...last.fragments, ...first.fragments.filter((fragment) => !lastKeys.has(fragment.key))]
-      : [...last.fragments.filter((fragment) => !firstKeys.has(fragment.key)), ...first.fragments],
-    omittedBefore: last.omittedBefore,
-    omittedAfter: first.omittedAfter,
-  }
-  return [...before.slice(0, -1), shared, ...after.slice(1)]
+  const [heldRun, page] = held === 'before' ? [before, after] : [after, before]
+  const paged = new Map(page.map((message) => [message.id, message]))
+  const merged = heldRun.map((kept) => {
+    const other = paged.get(kept.id)
+    if (!other) return kept
+    const [earlier, later] = held === 'before' ? [kept, other] : [other, kept]
+    const keys = new Set(kept.fragments.map((fragment) => fragment.key))
+    const added = other.fragments.filter((fragment) => !keys.has(fragment.key))
+    if (!added.length && earlier.omittedBefore === kept.omittedBefore && later.omittedAfter === kept.omittedAfter) return kept
+    return {
+      ...kept,
+      fragments: held === 'before' ? [...kept.fragments, ...added] : [...added, ...kept.fragments],
+      omittedBefore: earlier.omittedBefore,
+      omittedAfter: later.omittedAfter,
+    }
+  })
+  const heldIds = new Set(heldRun.map((message) => message.id))
+  const rest = page.filter((message) => !heldIds.has(message.id))
+  return held === 'before' ? [...merged, ...rest] : [...rest, ...merged]
 }
 
 export interface WindowPatchResult {
@@ -152,8 +163,7 @@ export function applyWindowPatch(state: TranscriptWindowState, patch: Transcript
     messages.push(...added.sort((a, b) => a.index - b.index))
   }
   // A message that entered with only its newest fragments, or a removed first message, moves where older pages start.
-  const first = messages[0]
-  const older = !first ? state.older : first.index === 0 && first.omittedBefore === 0 ? null : windowAnchor(first, 'first')
+  const older = messages.length ? olderWindowAnchor(messages, state.cutRows) : state.older
   return { state: { ...state, messages, older, total: patch.total }, stale }
 }
 
@@ -312,7 +322,7 @@ export function trimWindowState(state: TranscriptWindowState, maxBytes: number):
       kept.unshift({ ...message, fragments: message.fragments.slice(start), omittedBefore: message.omittedBefore + start })
     }
     const first = kept[0]
-    return { ...state, messages: kept, older: first ? windowAnchor(first, 'first') : state.older }
+    return { ...state, messages: kept, older: first ? olderWindowAnchor(kept, state.cutRows) : state.older }
   }
   return state
 }

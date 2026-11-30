@@ -8,7 +8,7 @@ import type { FoldRange } from '@superone/shared/transcript-window/folds'
 import { foldMessageFragments, selectFoldPage } from '@superone/shared/transcript-window/folds'
 import { fragmentMessage } from '@superone/shared/transcript-window/fragment-message'
 import { omitHeldRestoreData, omitHeldState } from '@superone/shared/transcript-window/restore-data'
-import { selectTranscriptWindow } from '@superone/shared/transcript-window/select-window'
+import { selectTranscriptWindow, windowBudget } from '@superone/shared/transcript-window/select-window'
 import { applyWindowResult, EMPTY_WINDOW_LOOKUP } from '@superone/shared/transcript-window/window-store'
 import { TranscriptWindowSync } from '@superone/shared/transcript-window/window-sync'
 import { conversation, processTurn, textMessage, windowSource } from '@superone/shared/transcript-window/window-fixtures'
@@ -101,7 +101,7 @@ describe('loadRemoteTranscriptWindow', () => {
   })
 
   it('names the state it holds on the way back and keeps what the host left out', async () => {
-    const messages = conversation(4)
+    const messages = conversation(40)
     let tasks: Record<string, unknown> = { task: { description: 'Typecheck', summary: 'report '.repeat(200) } }
     let status = 'idle'
     const requests: TranscriptWindowRequest[] = []
@@ -127,7 +127,9 @@ describe('loadRemoteTranscriptWindow', () => {
     const third = await loadRemoteTranscriptWindow(call, second.held, { sessionId: 's' })
     expect(third.snapshot.state).toEqual({ status: 'streaming', taskProgress: {} })
     // A history page carries no state and claims none.
-    const fourth = await loadRemoteTranscriptWindow(call, third.held, { sessionId: 's', anchor: { messageId: messages[3].id }, direction: 'before' })
+    const sent = requests.length
+    const fourth = await loadRemoteTranscriptWindow(call, third.held, { sessionId: 's', anchor: third.held.current.older!, direction: 'before' })
+    expect(requests.length).toBe(sent + 1)
     expect(requests.at(-1)?.haveState).toBeUndefined()
     expect(fourth.snapshot.messages.length).toBeGreaterThan(0)
   })
@@ -383,5 +385,180 @@ describe('remote suggested-task state', () => {
     expect(event?.rows?.[0].content[0]).toMatchObject({ suggestedTask: { status: 'launched', sessionId: 'child' } })
     const reopened = await loadRemoteTranscriptWindow(call, first.held, { sessionId: 's' })
     expect(reopened.snapshot.messages[0].content[0]).toMatchObject({ suggestedTask: { status: 'launched', sessionId: 'child' } })
+  })
+})
+
+describe('remote window reach after a tail read', () => {
+  const viewport = { width: 900, height: 900 }
+  const steps = (count: number): ContentBlock[] => Array.from({ length: count }, (_, i) => [
+    { type: 'text' as const, text: `Step ${i}: ${'reasoning words '.repeat(20)}` },
+    { type: 'tool_use' as const, toolName: 'Bash', toolUseId: `t${i}`, input: JSON.stringify({ command: `echo ${i}` }), status: 'complete' as const },
+    { type: 'tool_result' as const, toolUseId: `t${i}`, summary: `ok ${i}` },
+  ]).flat()
+  const reply = (count: number) => ({ id: 'a', role: 'assistant' as const, status: 'streaming' as const, createdAt: '', providerId: 'claude', content: steps(count) })
+
+  /** A host as production wires it: the shared window views, budgets clamped as the RPC clamps them. */
+  function host(read: () => ReturnType<typeof conversation>) {
+    const views = new WindowViews()
+    const requests: TranscriptWindowRequest[] = []
+    const call = async (request: TranscriptWindowRequest & { holder: string }): Promise<TranscriptWindowResult> => {
+      requests.push(request)
+      const selected = views.serve({ sessionId: 's', holder: request.holder, messages: read(), request, budget: windowBudget(request) })
+      return { sessionId: 's', schema: 1, compactRows: true, cursor, ...selected }
+    }
+    return { views, call, requests }
+  }
+
+  async function pageToStart(call: ReturnType<typeof host>['call'], held: TranscriptWindowSync) {
+    for (let page = 0; held.current.older && page < 60; page++) {
+      held = (await loadRemoteTranscriptWindow(call, held, { sessionId: 's', viewport, anchor: held.current.older, direction: 'before' })).held
+    }
+    expect(held.current.older).toBeNull()
+    return held
+  }
+
+  const ids = (held: TranscriptWindowSync) => held.current.messages.map((message) => message.id)
+  const fragmentsOf = (held: TranscriptWindowSync, id = 'a') => held.current.messages.find((message) => message.id === id)?.fragments.length
+
+  it('keeps a long streaming reply and the history above it when the chat is opened again', async () => {
+    let transcript = [...conversation(6), reply(3)]
+    const { views, call, requests } = host(() => transcript)
+    let held = await pageToStart(call, (await loadRemoteTranscriptWindow(call, null, { sessionId: 's', viewport })).held)
+    for (let k = 4; k <= 80; k++) {
+      transcript = [...transcript.slice(0, -1), reply(k)]
+      for (const { patch } of views.patches('s', transcript)) expect(held.applyPatch(patch)).toBe(true)
+    }
+    expect(fragmentsOf(held)).toBe(240)
+    held = (await loadRemoteTranscriptWindow(call, held, { sessionId: 's', viewport })).held
+    expect(ids(held)).toEqual([...conversation(6).map((message) => message.id), 'a'])
+    expect(fragmentsOf(held)).toBe(240)
+    expect(held.current.older).toBeNull()
+    expect(requests.at(-1)).toMatchObject({ cutRows: true, keepHeld: true })
+    // The host now holds what main does: the next frame patches the whole reply.
+    transcript = [...transcript.slice(0, -1), reply(81)]
+    for (const { patch } of views.patches('s', transcript)) expect(held.applyPatch(patch)).toBe(true)
+    expect(fragmentsOf(held)).toBe(243)
+  })
+
+  it('keeps a settled long reply whole when the chat is opened again', async () => {
+    const transcript = [...conversation(6), textMessage('a', 'assistant', Array.from({ length: 200 }, (_, i) => `Paragraph ${i}: ${'final answer words '.repeat(12)}`).join('\n\n'))]
+    const { call } = host(() => transcript)
+    let held = await pageToStart(call, (await loadRemoteTranscriptWindow(call, null, { sessionId: 's', viewport })).held)
+    const whole = fragmentsOf(held)
+    held = (await loadRemoteTranscriptWindow(call, held, { sessionId: 's', viewport })).held
+    expect(fragmentsOf(held)).toBe(whole)
+    expect(held.current.older).toBeNull()
+  })
+
+  it('pages back the head of a reply that arrived while main was not patched', async () => {
+    let transcript = conversation(6)
+    const { call } = host(() => transcript)
+    let held = await pageToStart(call, (await loadRemoteTranscriptWindow(call, null, { sessionId: 's', viewport })).held)
+    transcript = [...transcript, reply(80)]
+    held = (await loadRemoteTranscriptWindow(call, held, { sessionId: 's', viewport })).held
+    expect(ids(held)).toEqual(['a'])
+    expect(held.current.older?.messageId).toBe('a')
+    held = await pageToStart(call, held)
+    expect(ids(held)).toEqual([...conversation(6).map((message) => message.id), 'a'])
+    expect(fragmentsOf(held)).toBe(240)
+  })
+
+  /** Pages back to the start and returns every fragment the pages carried. */
+  async function pageRecorded(call: ReturnType<typeof host>['call'], held: TranscriptWindowSync) {
+    const results: TranscriptWindowResult[] = []
+    const recording = async (request: TranscriptWindowRequest & { holder: string }) => {
+      const result = await call(request)
+      results.push(result)
+      return result
+    }
+    held = await pageToStart(recording, held)
+    return { held, results, fragments: results.flatMap((result) => result.messages.flatMap((message) => message.fragments)) }
+  }
+
+  it('pages back the fragments main held of a reply that outgrew them while it was not patched', async () => {
+    let transcript = [...conversation(6), reply(100)]
+    const { call } = host(() => transcript)
+    let held = await pageToStart(call, (await loadRemoteTranscriptWindow(call, null, { sessionId: 's', viewport })).held)
+    transcript = [...transcript.slice(0, -1), reply(400)]
+    held = (await loadRemoteTranscriptWindow(call, held, { sessionId: 's', viewport })).held
+    const tail = fragmentsOf(held)!
+    const paged = await pageRecorded(call, held)
+    expect(fragmentsOf(paged.held)).toBe(1200)
+    // Only the steps main never held come with bodies; the 300 it held come back as references.
+    expect(paged.fragments.filter((fragment) => fragment.body).length).toBe(1200 - 300 - tail)
+  })
+
+  it('pages a reply longer than the coverage limit back in from the bodies main let go of', async () => {
+    const transcript = [...conversation(6), reply(300)]
+    const { call, requests } = host(() => transcript)
+    let held = await pageToStart(call, (await loadRemoteTranscriptWindow(call, null, { sessionId: 's', viewport })).held)
+    expect(fragmentsOf(held)).toBe(900)
+    held = (await loadRemoteTranscriptWindow(call, held, { sessionId: 's', viewport })).held
+    expect(ids(held)).toEqual(['a'])
+    const sent = requests.length
+    const paged = await pageRecorded(call, held)
+    expect(fragmentsOf(paged.held)).toBe(900)
+    expect(ids(paged.held)).toEqual([...conversation(6).map((message) => message.id), 'a'])
+    // Every older page named the bodies main had dropped; none came back.
+    expect(requests.slice(sent).every((request) => request.have?.length)).toBe(true)
+    expect(paged.fragments.every((fragment) => !fragment.body)).toBe(true)
+  })
+
+  it('pages a settled reply longer than the coverage limit back in without its bodies', async () => {
+    const transcript = [...conversation(6), { ...reply(300), status: 'complete' as const }]
+    const { call } = host(() => transcript)
+    let held = await pageToStart(call, (await loadRemoteTranscriptWindow(call, null, { sessionId: 's', viewport })).held)
+    held = (await loadRemoteTranscriptWindow(call, held, { sessionId: 's', viewport })).held
+    expect(held.current.older?.messageId).toBe('a')
+    const paged = await pageRecorded(call, held)
+    expect(fragmentsOf(paged.held)).toBe(900)
+    expect(paged.fragments.every((fragment) => !fragment.body)).toBe(true)
+  })
+
+  it('pages from where main holds the window, not from an edge a patch has moved', async () => {
+    const transcript = [...conversation(6), reply(80)]
+    const { call, requests } = host(() => transcript)
+    const held = (await loadRemoteTranscriptWindow(call, null, { sessionId: 's', viewport })).held
+    const edge = held.current.older!
+    await loadRemoteTranscriptWindow(call, held, { sessionId: 's', viewport, anchor: { messageId: 'm0' }, direction: 'before' })
+    expect(requests.at(-1)?.anchor).toEqual(edge)
+  })
+
+  it('leaves the window as it is when a patch moves its start while a page is read', async () => {
+    let transcript = [...conversation(6), reply(80)]
+    const { views, call } = host(() => transcript)
+    const held = (await loadRemoteTranscriptWindow(call, null, { sessionId: 's', viewport })).held
+    const racing = async (request: TranscriptWindowRequest & { holder: string }) => {
+      const result = await call(request)
+      // A reply larger than one patch arrives before the page result does.
+      transcript = [...transcript, { ...reply(1), id: 'b', content: [{ type: 'text' as const, text: 'x'.repeat(200 * 1024) }] }]
+      for (const { patch } of views.patches('s', transcript)) held.applyPatch(patch)
+      return result
+    }
+    const before = held.current
+    const paged = await loadRemoteTranscriptWindow(racing, held, { sessionId: 's', viewport, anchor: held.current.older!, direction: 'before' })
+    expect(before).not.toBe(held.current)
+    expect(paged.snapshot.transcriptWindow?.older).toEqual(held.current.older)
+    expect(held.current.messages.filter((message) => message.omittedBefore > 0).length).toBeLessThanOrEqual(1)
+  })
+
+  it('pages history a patch dropped back in from the bodies main let go of', async () => {
+    let transcript = conversation(6)
+    const { views, call } = host(() => transcript)
+    const held = await pageToStart(call, (await loadRemoteTranscriptWindow(call, null, { sessionId: 's', viewport })).held)
+    transcript = [...transcript, { ...reply(1), content: [{ type: 'text' as const, text: Array.from({ length: 400 }, (_, i) => `Line ${i}: ${'words '.repeat(40)}`).join('\n\n') }] }]
+    for (const { patch } of views.patches('s', transcript)) {
+      const presented = presentDesktopWindowPatch(held, { type: 'transcript_window', holder: 'desktop:s', patch })
+      expect(presented).not.toBeNull()
+    }
+    expect(ids(held)).toEqual(['a'])
+    const paged = await pageRecorded(call, held)
+    expect(ids(paged.held)).toEqual([...conversation(6).map((message) => message.id), 'a'])
+    // The history main had painted comes back as references, not bodies.
+    const history = new Set(conversation(6).map((message) => message.id))
+    const resent = paged.results.flatMap((result) => result.messages.filter((message) => history.has(message.id)))
+    expect(resent.length).toBeGreaterThan(0)
+    expect(resent.flatMap((message) => message.fragments).every((fragment) => !fragment.body)).toBe(true)
+    expect(resent.every((message) => !message.meta)).toBe(true)
   })
 })

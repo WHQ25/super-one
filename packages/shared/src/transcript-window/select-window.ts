@@ -64,27 +64,35 @@ interface Position { message: number; fragment: number }
  * window walks back from its anchor, `after` walks forward, and `around` starts
  * at the anchor's message and fills forward, then back. Fragments the client
  * holds with the same digest cost a reference instead of a body, and count
- * toward the visible-text target like any other.
+ * toward the visible-text target like any other. With `keepHeld` they never
+ * end the walk: it stops before the first unheld fragment past the target.
  */
 export function selectTranscriptWindow(
   source: WindowSource,
-  request: Pick<TranscriptWindowRequest, 'anchor' | 'direction' | 'have'>,
+  request: Pick<TranscriptWindowRequest, 'anchor' | 'direction' | 'have' | 'keepHeld'>,
   budget: TranscriptWindowBudget,
   have = coverageMap(request.have),
 ): SelectedWindow {
   if (source.count === 0) return { messages: [], older: null, newer: null }
   const units = (index: number) => Math.max(1, source.at(index).fragments.length)
   const selected = new Map<number, { first: number; last: number }>()
+  const keepHeld = request.keepHeld === true
   let bytes = 0
   let chars = 0
   let count = 0
+  /** Fragments sent with a body, or every fragment without `keepHeld`. */
+  let fresh = 0
   const take = (position: Position): boolean => {
     const message = source.at(position.message)
     const held = matchWindowCoverage(have, message)
     const fragment = message.fragments[position.fragment]
-    let cost = fragment ? (held?.f.get(fragment.key) === fragment.digest ? REF_BYTES : fragment.bytes + REF_BYTES) : 0
+    // A message without fragments is held when its meta is.
+    const covered = fragment ? held?.f.get(fragment.key) === fragment.digest : held?.meta === message.metaDigest
+    let cost = fragment ? (covered ? REF_BYTES : fragment.bytes + REF_BYTES) : 0
     if (!selected.has(position.message)) cost += held?.meta === message.metaDigest ? REF_BYTES : message.metaBytes + REF_BYTES
-    if (count > 0 && (count >= budget.maxFragments || bytes + cost > budget.maxBytes)) return false
+    const kept = keepHeld && covered
+    if (count > 0 && (bytes + cost > budget.maxBytes
+      || (!kept && (fresh >= budget.maxFragments || (keepHeld && chars >= budget.targetChars))))) return false
     const range = selected.get(position.message)
     selected.set(position.message, range
       ? { first: Math.min(range.first, position.fragment), last: Math.max(range.last, position.fragment) }
@@ -92,7 +100,8 @@ export function selectTranscriptWindow(
     bytes += cost
     chars += fragment?.chars ?? 0
     count++
-    return chars < budget.targetChars
+    if (!kept) fresh++
+    return keepHeld || chars < budget.targetChars
   }
   const walk = (from: Position | null, step: (position: Position) => Position | null): boolean => {
     for (let position = from; position; position = step(position)) if (!take(position)) return false
@@ -140,16 +149,30 @@ export function selectTranscriptWindow(
       omittedAfter: total ? total - range.last - 1 : 0,
     }
   })
-  const first = messages[0]
   const last = messages[messages.length - 1]
-  if (!first || !last) return { messages: [], older: null, newer: null }
-  const startsAtTop = first.index === 0 && first.omittedBefore === 0
+  if (!last) return { messages: [], older: null, newer: null }
   const endsAtTail = last.index === source.count - 1 && last.omittedAfter === 0
   return {
     messages,
-    older: startsAtTop ? null : windowAnchor(first, 'first'),
+    older: olderWindowAnchor(messages, false),
     newer: endsAtTail ? null : windowAnchor(last, 'last'),
   }
+}
+
+/**
+ * Where an older page continues a contiguous window: the start of its first
+ * message, or with `cutRows` of its partial message, which only the
+ * compaction rows of that turn may precede. Null at the transcript start.
+ */
+export function olderWindowAnchor(
+  messages: ReadonlyArray<{ id: string; index: number; omittedBefore: number; fragments: ReadonlyArray<{ key: string }> }>,
+  cutRows: boolean | undefined,
+): TranscriptWindowAnchor | null {
+  const first = messages[0]
+  if (!first) return null
+  const partial = cutRows ? messages.find((message) => message.omittedBefore > 0) : undefined
+  if (!partial && first.index === 0 && first.omittedBefore === 0) return null
+  return windowAnchor(partial ?? first, 'first')
 }
 
 /** Where a window continues from at one edge of `message`: its first or last held fragment. */

@@ -25,12 +25,6 @@ export interface ProcessFoldPlan {
   ranges: FoldRange[]
   /** What the foldable blocks of `start`..`end` (content indexes, inclusive) add to the Detail header. */
   summarize(start: number, end: number): Omit<ProcessFoldSummary, 'fragments'>
-  /**
-   * Content index where a streaming turn's open suffix starts. Fragments
-   * before it are the closed intervals (before and between compactions) and
-   * stay in the live window; the suffix keeps the streaming render.
-   */
-  liveFrom?: number
 }
 
 const NO_FOLDS: ProcessFoldPlan = { ranges: [], summarize: () => ({ segments: 0, toolCalls: 0, files: [], added: 0, removed: 0, contentKey: '' }) }
@@ -83,10 +77,7 @@ export function planProcessFolds(message: FoldMessage, context?: ProcessFoldCont
 /** Plans for one closed prefix. The tail text grows every token; the prefix does not. */
 const streamingPlans = new Map<string, ProcessFoldPlan>()
 
-/**
- * Fold only what a compaction has closed. `liveFrom` is the first block of
- * the open suffix, so a live window can keep the closed prefix and tail the rest.
- */
+/** Fold only what a compaction has closed; the open suffix after the latest cut keeps streaming. */
 function planStreamingCuts(message: FoldMessage, cuts: readonly ChatMessage[]): ProcessFoldPlan {
   const liveFrom = openSuffixStart(message, cuts)
   if (liveFrom <= 0) return NO_FOLDS
@@ -102,7 +93,7 @@ function planStreamingCuts(message: FoldMessage, cuts: readonly ChatMessage[]): 
     if (end - range.start + 1 < MIN_FOLD_BLOCKS) continue
     ranges.push(end === range.end ? range : { ...range, end, summary: planned.summarize(range.start, end) })
   }
-  const plan: ProcessFoldPlan = { ranges, summarize: planned.summarize, liveFrom }
+  const plan: ProcessFoldPlan = { ranges, summarize: planned.summarize }
   streamingPlans.set(cacheKey, plan)
   if (streamingPlans.size > 32) streamingPlans.delete(streamingPlans.keys().next().value!)
   return plan

@@ -2006,6 +2006,8 @@ export class EnvironmentHost {
           ...(request.haveState ? { haveState: request.haveState } : {}),
           ...(request.includeSessionRow ? { includeSessionRow: true } : {}),
           ...(request.folds ? { folds: true } : {}),
+          ...(request.cutRows ? { cutRows: true } : {}),
+          ...(request.keepHeld ? { keepHeld: true } : {}),
           ...(request.anchor ? { anchor: request.anchor, direction: request.direction } : {}),
           ...(request.have ? { have: request.have } : {}),
         }),

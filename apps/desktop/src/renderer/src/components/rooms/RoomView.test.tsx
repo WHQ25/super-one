@@ -10,7 +10,7 @@ import { ROOM_CONVERSATION, roomFixture } from './room-fixtures'
 import { RoomView } from './RoomView'
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({ t: (key: string) => key, i18n: { resolvedLanguage: 'en', language: 'en' } }),
 }))
 
 describe('RoomView', () => {
@@ -129,5 +129,73 @@ describe('RoomView', () => {
     expect(zh.rooms.composerPlaceholder).toContain('Bot Group')
     expect(zh.rooms.home.title).toBe('Bot Group 主页')
     expect(zh.settings.bots.rooms.title).toBe('Bot Group')
+  })
+
+  it('anchors reactions inside prose bubble and matches Bot DM action order and date separators', async () => {
+    const api = botApiFixture([], {
+      rooms: [roomFixture()],
+      roomMessages: {
+        'room-release': [
+          {
+            id: 'msg-day-1-user',
+            roomId: 'room-release',
+            seq: 1,
+            sender: { kind: 'user' },
+            content: 'Yesterday question',
+            mentions: [],
+            createdAt: '2026-04-01T10:00:00.000Z',
+          },
+          {
+            id: 'msg-day-2-bot',
+            roomId: 'room-release',
+            seq: 2,
+            sender: { kind: 'bot', botId: 'bot-qa' },
+            content: 'Next day answer',
+            mentions: [],
+            createdAt: '2026-04-02T10:05:00.000Z',
+          },
+        ],
+      },
+    })
+    const { container } = render(<RoomView roomId="room-release" api={api} bots={[]} />)
+
+    expect(await screen.findByText('Next day answer')).toBeTruthy()
+
+    const separators = container.querySelectorAll('[role="separator"]')
+    expect(separators.length).toBe(2)
+
+    const botRow = container.querySelector('[data-room-message="bot"]')!
+    const botBubbleWrapper = botRow.querySelector('[data-bot-chat-message="bot"]')!
+    const proseBubble = botRow.querySelector('[data-bot-prose-bubble]')!
+    const reactionAddBtn = botRow.querySelector('button[aria-label="bots.chat.addReaction"]')
+    expect(reactionAddBtn).not.toBeNull()
+    expect(botBubbleWrapper.contains(reactionAddBtn)).toBe(true)
+    expect(proseBubble.parentElement?.contains(reactionAddBtn)).toBe(true)
+
+    const botActions = botRow.querySelector('[data-room-message-actions="bot"]')!
+    expect(botBubbleWrapper.contains(botActions)).toBe(true)
+    expect(botActions.className).toContain('h-3.5')
+    expect(botActions.className).toContain('leading-none')
+    expect(botActions.className).toContain('!mt-0.5')
+    expect(botActions.className).not.toContain('-mb-1.5')
+    expect(Array.from(botActions.children).map((el) => el.getAttribute('aria-label') ?? el.tagName.toLowerCase())).toEqual([
+      'chat.messageMenu.copy',
+      'chat.messageMenu.speak',
+      'bots.forward.select',
+      'bots.forward.forward',
+      'time',
+    ])
+
+    const userRow = container.querySelector('[data-room-message="user"]')!
+    const userActions = userRow.querySelector('[data-room-message-actions="user"]')!
+    expect(userActions.className).toContain('h-3.5')
+    expect(userActions.className).toContain('leading-none')
+    expect(userActions.className).not.toContain('-mb-1.5')
+    expect(Array.from(userActions.children).map((el) => el.getAttribute('aria-label') ?? el.tagName.toLowerCase())).toEqual([
+      'time',
+      'bots.forward.forward',
+      'bots.forward.select',
+      'chat.messageMenu.copy',
+    ])
   })
 })

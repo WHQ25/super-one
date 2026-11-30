@@ -16,7 +16,10 @@ function startOfDay(ms: number): number {
  * once the session is old enough, then the first message of each later calendar day.
  * System rows (compaction, model fallback, plugin notices) never open one.
  */
-export function dateSeparators(messages: readonly ChatMessage[], now: number): Map<string, number> {
+export function dateSeparators(
+  messages: readonly (Pick<ChatMessage, 'id' | 'createdAt'> & { providerId?: string })[],
+  now: number,
+): Map<string, number> {
   const out = new Map<string, number>()
   let prevDay: number | null = null
   for (const message of messages) {

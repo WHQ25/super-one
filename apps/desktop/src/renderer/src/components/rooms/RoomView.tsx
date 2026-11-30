@@ -8,7 +8,9 @@ import type { BotSummary, ForwardableMessage } from '@superone/shared/bot'
 import type { BotManagementAPI } from '@superone/shared/bot-management'
 import { ROOM_MESSAGE_MAX, type RoomMember } from '@superone/shared/bot-rooms'
 import { RoomLogPresenter, RoomMemberChip } from '@superone/chat-view/presenters/RoomLog'
+import { tryCopy } from '@/lib/clipboard'
 import { BotForwardDialog, BotSelectionBar } from '../bots/BotForwardDialog'
+import { SpeakReplyButton } from '../chat/SpeakReplyButton'
 import { BotStickerReactions } from '../chat/chat-content/BotStickerReactions'
 import { useBotSelectionStore } from '../chat/chat-content/bot-selection-store'
 import { useBots } from '../sidebar/use-bots'
@@ -156,6 +158,8 @@ export function RoomView({ roomId, api = window.app.bots, bots: providedBots, re
                     disabled={selectionMode}
                   />
                 )}
+                renderSpeakButton={(message) => <SpeakReplyButton messageId={message.id} text={message.content} />}
+                onCopy={tryCopy}
                 selectionMode={selectionMode}
                 selectedIds={selectedSet}
                 onToggleSelect={(id) => toggleSelection(selectionScope, id)}

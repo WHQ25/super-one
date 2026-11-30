@@ -267,7 +267,15 @@ interface ToolUseBase {
   authRequired?: boolean
 }
 
-export type ContentBlock = ContentBlockData & { remoteDetail?: string }
+export type ContentBlock = ContentBlockData & {
+  remoteDetail?: string
+  /**
+   * Where a block of a partial window row sits in the whole message
+   * (`stampContentKey`). Carried on the block so it survives the JSON and IPC
+   * bridges between the window and the view that splits rows at compactions.
+   */
+  windowKey?: { key: string; start: number; prefix: number }
+}
 
 /**
  * How a retracted SDK frame names the blocks it produced in our flat content

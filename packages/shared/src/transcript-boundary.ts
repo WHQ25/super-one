@@ -27,7 +27,7 @@ export interface TranscriptBoundary {
 const capturedOrders = new Map<string, number>()
 
 /** Where a window slice's block sits in the whole message. `start` is the original text offset of the first held character. */
-export interface ContentKeyStamp { key: string; start: number; prefix: number }
+export type ContentKeyStamp = NonNullable<ContentBlock['windowKey']>
 
 const contentKeyStamps = new WeakMap<ContentBlock, ContentKeyStamp>()
 
@@ -37,7 +37,7 @@ export function stampContentKey(block: ContentBlock, key: string, start = 0, pre
 }
 
 export function contentKeyStamp(block: ContentBlock): ContentKeyStamp | undefined {
-  return contentKeyStamps.get(block)
+  return contentKeyStamps.get(block) ?? block.windowKey
 }
 
 export function contentKeys(content: readonly ContentBlock[]): string[] {
@@ -48,7 +48,7 @@ export function contentKeys(content: readonly ContentBlock[]): string[] {
       for (const [kind, count] of Object.entries(block.fold.keyCounts ?? {})) counts.set(kind, (counts.get(kind) ?? 0) + count)
       return block.fold.contentKey
     }
-    const stamped = contentKeyStamps.get(block)
+    const stamped = contentKeyStamp(block)
     if (stamped) {
       const ordinal = /^(.*):(\d+)$/.exec(stamped.key)
       if (ordinal) counts.set(ordinal[1], Math.max(counts.get(ordinal[1]) ?? 0, Number(ordinal[2]) + 1))

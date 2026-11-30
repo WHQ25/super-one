@@ -277,6 +277,13 @@ export function materializeWindowMessage(message: WindowStoreMessage): ChatMessa
       textBlock = block
     }
   }
+  // Without its head, a row's blocks no longer sit where their keys say: the stamps travel with them.
+  if (message.omittedBefore > 0) {
+    for (const block of content) {
+      const stamp = contentKeyStamp(block)
+      if (stamp) block.windowKey = stamp
+    }
+  }
   const partial = message.omittedBefore > 0 || message.omittedAfter > 0
   const metadata = message.meta.metadata && partial
     ? (({ transcriptBoundary: _boundary, ...rest }) => rest)(message.meta.metadata)

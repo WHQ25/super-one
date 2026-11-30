@@ -1806,15 +1806,15 @@ export const MentionPopup = forwardRef<MentionPopupHandle, MentionPopupProps>(
               <span className="mx-1.5">&middot;</span>
               {t('chat.mentionPopup.hintTypeEnvironment')}
               <span className="mx-1.5">&middot;</span>
-              <Kbd>esc</Kbd> close
+              <Kbd>esc</Kbd> {t('chat.mentionPopup.hintClose')}
             </>
           ) : isEnvironmentMode ? (
             <>
               <Kbd>↵</Kbd> {t('chat.mentionPopup.hintSelectEnvironment')}
               <span className="mx-1.5">&middot;</span>
-              <Kbd>↑↓</Kbd> navigate
+              <Kbd>↑↓</Kbd> {t('chat.mentionPopup.hintNavigate')}
               <span className="mx-1.5">&middot;</span>
-              <Kbd>esc</Kbd> close
+              <Kbd>esc</Kbd> {t('chat.mentionPopup.hintClose')}
             </>
           ) : isSessionMode && parsedSessionQuery?.projectToken ? (
             <>
@@ -1822,7 +1822,7 @@ export const MentionPopup = forwardRef<MentionPopupHandle, MentionPopupProps>(
               <span className="mx-1.5">&middot;</span>
               <Kbd>↵</Kbd> {t('chat.mentionPopup.hintSelectSession')}
               <span className="mx-1.5">&middot;</span>
-              <Kbd>esc</Kbd> close
+              <Kbd>esc</Kbd> {t('chat.mentionPopup.hintClose')}
             </>
           ) : isSessionMode && sessionPhase === 'recent' ? (
             <>
@@ -1830,15 +1830,15 @@ export const MentionPopup = forwardRef<MentionPopupHandle, MentionPopupProps>(
               <span className="mx-1.5">&middot;</span>
               {t('chat.mentionPopup.hintTypeTitle')}
               <span className="mx-1.5">&middot;</span>
-              <Kbd>esc</Kbd> close
+              <Kbd>esc</Kbd> {t('chat.mentionPopup.hintClose')}
             </>
           ) : isSessionMode ? (
             <>
               <Kbd>↵</Kbd> {t('chat.mentionPopup.hintSelectSession')}
               <span className="mx-1.5">&middot;</span>
-              <Kbd>↑↓</Kbd> navigate
+              <Kbd>↑↓</Kbd> {t('chat.mentionPopup.hintNavigate')}
               <span className="mx-1.5">&middot;</span>
-              <Kbd>esc</Kbd> close
+              <Kbd>esc</Kbd> {t('chat.mentionPopup.hintClose')}
             </>
           ) : (
             <>
@@ -1846,9 +1846,9 @@ export const MentionPopup = forwardRef<MentionPopupHandle, MentionPopupProps>(
               <span className="mx-1.5">&middot;</span>
               <Kbd>↵</Kbd> select
               <span className="mx-1.5">&middot;</span>
-              <Kbd>↑↓</Kbd> navigate
+              <Kbd>↑↓</Kbd> {t('chat.mentionPopup.hintNavigate')}
               <span className="mx-1.5">&middot;</span>
-              <Kbd>esc</Kbd> close
+              <Kbd>esc</Kbd> {t('chat.mentionPopup.hintClose')}
             </>
           )}
         </div>

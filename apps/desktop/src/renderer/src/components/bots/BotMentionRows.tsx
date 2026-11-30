@@ -39,13 +39,13 @@ export function BotMentionFooter({ parsed }: { parsed: ParsedBotMentionQuery }) 
       <span className="mx-1.5">&middot;</span>
       {parsed.query ? (
         <>
-          <Kbd>↑↓</Kbd> navigate
+          <Kbd>↑↓</Kbd> {t('chat.mentionPopup.hintNavigate')}
         </>
       ) : (
         t('chat.mentionPopup.hintTypeEnvironment')
       )}
       <span className="mx-1.5">&middot;</span>
-      <Kbd>esc</Kbd> close
+      <Kbd>esc</Kbd> {t('chat.mentionPopup.hintClose')}
     </>
   )
 }

@@ -4752,6 +4752,8 @@ export const zh: Messages = {
       noEnvironmentTargets: '没有可提及的机器',
       hintSelectEnvironment: '选择环境',
       hintTypeEnvironment: '输入名称',
+      hintNavigate: '切换',
+      hintClose: '关闭',
       loadingEnvironments: '加载中…',
       environmentCliNode: '远程节点',
       environmentRemoteDesktop: '远程桌面',

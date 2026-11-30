@@ -4694,6 +4694,8 @@ export type Messages = {
       noEnvironmentTargets: string
       hintSelectEnvironment: string
       hintTypeEnvironment: string
+      hintNavigate: string
+      hintClose: string
       loadingEnvironments: string
       environmentCliNode: string
       environmentRemoteDesktop: string
@@ -10792,6 +10794,8 @@ export const en: Messages = {
       noEnvironmentTargets: 'No machines to mention',
       hintSelectEnvironment: 'select environment',
       hintTypeEnvironment: 'type a name',
+      hintNavigate: 'navigate',
+      hintClose: 'close',
       loadingEnvironments: 'Loading…',
       environmentCliNode: 'Remote node',
       environmentRemoteDesktop: 'Remote desktop',

@@ -10,6 +10,10 @@ const mockGateTerminalTabsCall = vi.fn()
 vi.mock('../../mcp/terminal-tabs-harness-gate', () => ({
   gateTerminalTabsCall: (...args: unknown[]) => mockGateTerminalTabsCall(...args),
 }))
+const mockGateAutomationCall = vi.fn()
+vi.mock('../../mcp/automation-harness-gate', () => ({
+  gateAutomationCall: (...args: unknown[]) => mockGateAutomationCall(...args),
+}))
 
 import { OpenCodeBackend, setOpenCodeRuntimeFactory } from './opencode-backend'
 import type { BackendStartOptions } from '../types'
@@ -124,6 +128,24 @@ describe('OpenCodeBackend with OpenCode 2', () => {
     await vi.waitFor(() => expect(permissionReply).toHaveBeenCalledWith('per_t', 'once'))
     expect(events.some((event) => event.type === 'permission_request'
       && event.request.requestId === 'per_t')).toBe(false)
+
+    route(v2('session.tool.called', { assistantMessageID: 'msg_a', id: 'call_a', input: { ids: ['a1'] } }))
+    mockGateAutomationCall.mockReset()
+    mockGateAutomationCall.mockResolvedValueOnce({ status: 'rejected', reason: 'no' })
+    route(v2('permission.asked', {
+      id: 'per_a',
+      action: 'superone_automation_delete',
+      resources: ['*'],
+      save: ['*'],
+      source: { type: 'tool', messageID: 'msg_a', id: 'call_a' },
+    }))
+    expect(mockGateAutomationCall).toHaveBeenCalledWith(
+      'superone-session',
+      'mcp__superone__automation_delete',
+      { ids: ['a1'] },
+      { signal: expect.any(AbortSignal) },
+    )
+    await vi.waitFor(() => expect(permissionReply).toHaveBeenCalledWith('per_a', 'reject'))
 
     route(v2('session.execution.succeeded', {}))
     await send

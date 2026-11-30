@@ -10,6 +10,10 @@ const mockGateTerminalTabsCall = vi.fn()
 vi.mock('../../mcp/terminal-tabs-harness-gate', () => ({
   gateTerminalTabsCall: (...args: unknown[]) => mockGateTerminalTabsCall(...args),
 }))
+const mockGateAutomationCall = vi.fn()
+vi.mock('../../mcp/automation-harness-gate', () => ({
+  gateAutomationCall: (...args: unknown[]) => mockGateAutomationCall(...args),
+}))
 
 import { OpenCodeBackend, setOpenCodeRuntimeFactory } from './opencode-backend'
 import { parseSessionSettings } from '@superone/runtime/server/session-settings'
@@ -540,6 +544,40 @@ describe('OpenCodeBackend', () => {
       },
     } as OpenCodeRuntimeEvent)
     await vi.waitFor(() => expect(permissionReply).toHaveBeenCalledWith('permission-t2', 'reject'))
+
+    route({
+      type: 'message.part.updated',
+      properties: {
+        part: {
+          id: 'part-auto', sessionID: 'oc-session', messageID: 'assistant-message', type: 'tool',
+          callID: 'auto-call', tool: 'superone_automation_apply',
+          state: { status: 'running', input: { action: 'update', id: 'a1', enabled: false }, time: { start: 1 } },
+        },
+      },
+    } as OpenCodeRuntimeEvent)
+    mockGateAutomationCall.mockReset()
+    mockGateAutomationCall.mockResolvedValueOnce({ status: 'allowed' })
+    route({
+      id: 'permission-auto-1',
+      type: 'permission.asked',
+      properties: {
+        id: 'permission-a1',
+        sessionID: 'oc-session',
+        permission: 'superone_automation_apply',
+        patterns: ['*'],
+        metadata: {},
+        always: ['*'],
+        tool: { callID: 'auto-call', messageID: 'assistant-message' },
+      },
+    } as OpenCodeRuntimeEvent)
+    expect(mockGateAutomationCall).toHaveBeenCalledWith(
+      'superone-session',
+      'mcp__superone__automation_apply',
+      { action: 'update', id: 'a1', enabled: false },
+      { signal: expect.any(AbortSignal) },
+    )
+    await vi.waitFor(() => expect(permissionReply).toHaveBeenCalledWith('permission-a1', 'once'))
+
     await backend.interrupt()
     await send
     await backend.close()

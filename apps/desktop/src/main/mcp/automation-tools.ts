@@ -36,6 +36,8 @@ import log from '../logger'
 import { HostConfirmRegistry } from '../session/host-confirm-registry'
 import type { BuiltInSuperoneToolDeps, SessionTitleSetter } from './superone-mcp-builtins'
 
+export type AutomationToolDeps = Pick<BuiltInSuperoneToolDeps, 'sessionId' | 'sessionHost' | 'signal'>
+
 export const AUTOMATION_LIST_DEFAULT_LIMIT = 50
 export const AUTOMATION_LIST_MAX_LIMIT = 100
 export const AUTOMATION_DELETE_MAX = 20
@@ -45,10 +47,52 @@ const CONFIRM_TIMEOUT_MS = 10 * 60_000
 
 type ConfirmOutcome = {
   action: 'accept' | 'decline' | 'cancel'
-  /** User-retuned agent config from AutomationConfirmPrompt (collab-style editors). */
   agentConfig?: AgentRunConfig
-  /** User-retuned enabled flag from the title-row Switch. */
   enabled?: boolean
+}
+
+type PendingConfirmOverride = {
+  action: 'create' | 'update'
+  id?: string
+  name?: string
+  agentConfig?: AgentRunConfig
+  enabled?: boolean
+  expiresAt: number
+}
+
+const CONFIRM_OVERRIDE_TTL_MS = 60_000
+const pendingConfirmOverrides = new Map<string, PendingConfirmOverride[]>()
+
+export function storeAutomationConfirmOverride(
+  sessionId: string,
+  override: Omit<PendingConfirmOverride, 'expiresAt'>,
+): void {
+  const now = Date.now()
+  const active = (pendingConfirmOverrides.get(sessionId) ?? []).filter((item) => item.expiresAt > now)
+  active.push({ ...override, expiresAt: now + CONFIRM_OVERRIDE_TTL_MS })
+  pendingConfirmOverrides.set(sessionId, active)
+}
+
+export function consumeAutomationConfirmOverride(
+  sessionId: string,
+  match: { action: 'create'; name: string } | { action: 'update'; id: string },
+): { agentConfig?: AgentRunConfig; enabled?: boolean } | null {
+  const list = pendingConfirmOverrides.get(sessionId)
+  if (!list || list.length === 0) return null
+  const now = Date.now()
+  const active = list.filter((item) => item.expiresAt > now)
+  const idx = active.findIndex((item) =>
+    item.action === match.action && (match.action === 'update' ? item.id === match.id : item.name === match.name),
+  )
+  if (idx === -1) {
+    if (active.length === 0) pendingConfirmOverrides.delete(sessionId)
+    else pendingConfirmOverrides.set(sessionId, active)
+    return null
+  }
+  const [matched] = active.splice(idx, 1)
+  if (active.length === 0) pendingConfirmOverrides.delete(sessionId)
+  else pendingConfirmOverrides.set(sessionId, active)
+  return { agentConfig: matched.agentConfig, enabled: matched.enabled }
 }
 
 /** Shared HITL registry for apply + delete (one pending prompt at a time per requestId). */
@@ -83,12 +127,13 @@ export const rejectAutomationDeleteConfirm = rejectAutomationConfirm
 
 export function _resetAutomationConfirmsForTests(): void {
   automationConfirms.clearForTests()
+  pendingConfirmOverrides.clear()
 }
 
 /** @deprecated Prefer _resetAutomationConfirmsForTests */
 export const _resetAutomationDeleteConfirmsForTests = _resetAutomationConfirmsForTests
 
-async function awaitAutomationConfirm(
+export async function openAutomationConfirm(
   session: SessionTitleSetter,
   opts: {
     toolName: 'mcp__superone__automation_apply' | 'mcp__superone__automation_delete'
@@ -97,6 +142,8 @@ async function awaitAutomationConfirm(
     riskLevel: 'low' | 'medium' | 'high'
     abortErrorMessage: string
     signal?: AbortSignal
+    defaultToNo?: boolean
+    decisionReason?: string
   },
 ): Promise<ConfirmOutcome> {
   const subtitle = opts.payload.items
@@ -116,10 +163,11 @@ async function awaitAutomationConfirm(
       serverName: 'superone',
       requestKind: 'automation_confirm',
       automationConfirm: opts.payload,
-      // Fallback for clients that only render message
       message: summarizeAutomationConfirm(opts.payload),
       ...(subtitle ? { subtitle: subtitle + more } : {}),
       riskLevel: opts.riskLevel,
+      ...(opts.defaultToNo !== undefined ? { defaultToNo: opts.defaultToNo } : {}),
+      ...(opts.decisionReason ? { decisionReason: opts.decisionReason } : {}),
     }),
     {
       signal: opts.signal,
@@ -174,11 +222,11 @@ function clampLimit(raw: unknown, fallback: number, max: number): number {
   return Math.max(1, Math.min(max, Math.floor(raw)))
 }
 
-function currentProjectPath(deps: BuiltInSuperoneToolDeps): string | null {
+function currentProjectPath(deps: AutomationToolDeps): string | null {
   return deps.sessionHost?.getSession(deps.sessionId)?.projectPath ?? null
 }
 
-function requireProject(deps: BuiltInSuperoneToolDeps):
+function requireProject(deps: AutomationToolDeps):
   | { projectPath: string }
   | { error: ReturnType<typeof toolResult> } {
   const projectPath = currentProjectPath(deps)
@@ -285,7 +333,7 @@ export interface AutomationListArgs {
   offset?: number
 }
 
-export function automationListHandler(args: AutomationListArgs, deps: BuiltInSuperoneToolDeps) {
+export function automationListHandler(args: AutomationListArgs, deps: AutomationToolDeps) {
   const project = requireProject(deps)
   if ('error' in project) return project.error
 
@@ -350,21 +398,17 @@ export interface AutomationApplyArgs {
 /** Bot routines run at most every 15 minutes (docs/features/bots.md §Working unattended). */
 export const BOT_ROUTINE_MIN_INTERVAL_MINUTES = 15
 
-interface RoutineOwner {
+export interface RoutineOwner {
   botId: string
   name: string
   emoji?: string
   homePath: string
   runTarget: AutomationRunTarget
-  /** The bot runs on a paired node, and so do its routines. */
   onNode: boolean
+  callerBotId?: string
 }
 
-/**
- * Whose routine this is. In a bot's session it is that bot's (the main bot may
- * name another bot); elsewhere botId is refused. Null: an ordinary automation.
- */
-function resolveRoutineOwner(args: AutomationApplyArgs, deps: BuiltInSuperoneToolDeps, existing?: Automation): RoutineOwner | null | { error: string } {
+function resolveRoutineOwner(args: AutomationApplyArgs, deps: AutomationToolDeps, existing?: Automation): RoutineOwner | null | { error: string } {
   const runTarget = args.runTarget ?? existing?.runTarget ?? 'isolated'
   if (args.runTarget !== undefined && args.runTarget !== 'isolated' && args.runTarget !== 'home') return { error: 'runTarget must be "isolated" or "home".' }
   const bots = getBotService()
@@ -375,7 +419,7 @@ function resolveRoutineOwner(args: AutomationApplyArgs, deps: BuiltInSuperoneToo
   if (botId !== caller.bot.id && !caller.bot.isMain) return { error: 'A bot manages only its own routines.' }
   const bot = bots!.get(botId)
   if (!bot) return { error: `Bot not found: ${botId}.` }
-  return { botId, name: bot.name, ...(bot.avatar?.emoji ? { emoji: bot.avatar.emoji } : {}), homePath: bot.homePath, runTarget, onNode: bot.spec?.computer.kind === 'remote' }
+  return { botId, name: bot.name, ...(bot.avatar?.emoji ? { emoji: bot.avatar.emoji } : {}), homePath: bot.homePath, runTarget, onNode: bot.spec?.computer.kind === 'remote', callerBotId: caller.bot.id }
 }
 
 function routineFloorError(schedule: AutomationSchedule): string | null {
@@ -758,41 +802,6 @@ function toConfirmItem(
   }
 }
 
-function requireConfirmSession(deps: BuiltInSuperoneToolDeps) {
-  const session = deps.sessionHost?.getSession(deps.sessionId)
-  if (!session?.emitHostEvent) {
-    return {
-      error: toolResult(
-        {
-          status: 'error',
-          message: 'Cannot open confirmation: current session host is unavailable.',
-        },
-        true,
-      ),
-    }
-  }
-  return { session }
-}
-
-function confirmOutcomeResult(
-  outcome: ConfirmOutcome,
-  rejectedMessage: string,
-): ReturnType<typeof toolResult> | null {
-  if (outcome.action === 'accept') return null
-  return toolResult({
-    status: outcome.action === 'cancel' ? 'cancelled' : 'rejected',
-    message: rejectedMessage,
-  })
-}
-
-function confirmCatchResult(err: unknown): ReturnType<typeof toolResult> {
-  const msg = err instanceof Error ? err.message : String(err)
-  if (/timed out|cancelled/i.test(msg)) {
-    return toolResult({ status: 'cancelled', message: msg })
-  }
-  return toolResult({ status: 'error', message: msg }, true)
-}
-
 function buildCreateConfirmPayload(
   data: CreateAutomationRequest,
   enabled: boolean,
@@ -898,89 +907,202 @@ function buildDeleteConfirmPayload(items: Automation[]): AutomationConfirmPayloa
   }
 }
 
-export async function automationApplyHandler(args: AutomationApplyArgs, deps: BuiltInSuperoneToolDeps) {
+export type PreparedAutomationApply =
+  | { error: ReturnType<typeof toolResult> }
+  | {
+      kind: 'create'
+      data: CreateAutomationRequest
+      routineProjectPath: string
+      wantEnabled: boolean
+      owner: RoutineOwner | null
+      payload: AutomationConfirmPayload
+      confirmInput: Record<string, unknown>
+    }
+  | {
+      kind: 'update'
+      id: string
+      existing: Automation
+      existingOwner: RoutineOwner | null
+      patch: UpdateAutomationRequest
+      payload: AutomationConfirmPayload
+      confirmInput: Record<string, unknown>
+    }
+
+export function prepareAutomationApply(
+  args: AutomationApplyArgs,
+  deps: AutomationToolDeps,
+): PreparedAutomationApply {
   const project = requireProject(deps)
-  if ('error' in project) return project.error
+  if ('error' in project) return { error: project.error }
 
   const action = args.action
   if (action !== 'create' && action !== 'update') {
-    return toolResult(
-      {
-        status: 'error',
-        message: 'action must be "create" or "update". Use automation_delete to remove automations.',
-      },
-      true,
-    )
+    return {
+      error: toolResult(
+        {
+          status: 'error',
+          message: 'action must be "create" or "update". Use automation_delete to remove automations.',
+        },
+        true,
+      ),
+    }
   }
 
   if (action === 'create') {
     const name = typeof args.name === 'string' ? args.name.trim() : ''
     const prompt = typeof args.prompt === 'string' ? args.prompt : ''
     if (!name) {
-      return toolResult({ status: 'error', message: 'create requires name (non-empty string).' }, true)
+      return { error: toolResult({ status: 'error', message: 'create requires name (non-empty string).' }, true) }
     }
     if (!prompt.trim()) {
-      return toolResult({ status: 'error', message: 'create requires prompt (non-empty string).' }, true)
+      return { error: toolResult({ status: 'error', message: 'create requires prompt (non-empty string).' }, true) }
     }
     if (args.schedule === undefined) {
-      return toolResult(
-        {
-          status: 'error',
-          message:
-            'create requires schedule. Example: { type: "recurring", cron: "0 9 * * *", preset: "daily", timeOfDay: "09:00" } or { type: "one-time", runAt: "2026-05-01T09:00:00.000Z" }.',
-        },
-        true,
-      )
+      return {
+        error: toolResult(
+          {
+            status: 'error',
+            message:
+              'create requires schedule. Example: { type: "recurring", cron: "0 9 * * *", preset: "daily", timeOfDay: "09:00" } or { type: "one-time", runAt: "2026-05-01T09:00:00.000Z" }.',
+          },
+          true,
+        ),
+      }
     }
     const schedule = parseSchedule(args.schedule)
     if ('error' in schedule) {
-      return toolResult({ status: 'error', message: schedule.error }, true)
+      return { error: toolResult({ status: 'error', message: schedule.error }, true) }
     }
     let agentConfig: AgentRunConfig = DEFAULT_CLAUDE_CONFIG
     if (args.agentConfig !== undefined) {
       const parsed = parseAgentConfig(args.agentConfig)
       if ('error' in parsed) {
-        return toolResult({ status: 'error', message: parsed.error }, true)
+        return { error: toolResult({ status: 'error', message: parsed.error }, true) }
       }
       agentConfig = withAgentDefaults(parsed)
     }
 
     const owner = resolveRoutineOwner(args, deps)
-    if (owner && 'error' in owner) return toolResult({ status: 'error', message: owner.error }, true)
+    if (owner && 'error' in owner) return { error: toolResult({ status: 'error', message: owner.error }, true) }
     if (owner) {
       const floor = routineFloorError(schedule)
-      if (floor) return toolResult({ status: 'error', message: floor }, true)
+      if (floor) return { error: toolResult({ status: 'error', message: floor }, true) }
     }
     const data: CreateAutomationRequest = { name, prompt, agentConfig, schedule, ...(owner ? { botId: owner.botId, runTarget: owner.runTarget } : {}) }
     const routineProjectPath = owner?.homePath ?? project.projectPath
     const wantEnabled = args.enabled !== false
-    const host = requireConfirmSession(deps)
-    if ('error' in host) return host.error
-
-    let outcome: ConfirmOutcome
-    try {
-      outcome = await awaitAutomationConfirm(host.session, {
-        toolName: 'mcp__superone__automation_apply',
-        payload: buildCreateConfirmPayload(data, wantEnabled, owner),
-        input: { action: 'create', name, enabled: wantEnabled },
-        riskLevel: 'medium',
-        abortErrorMessage: 'Automation create cancelled',
-        signal: deps.signal,
-      })
-    } catch (err) {
-      return confirmCatchResult(err)
+    return {
+      kind: 'create',
+      data,
+      routineProjectPath,
+      wantEnabled,
+      owner,
+      payload: buildCreateConfirmPayload(data, wantEnabled, owner),
+      confirmInput: { action: 'create', name, enabled: wantEnabled },
     }
-    const denied = confirmOutcomeResult(outcome, 'User did not approve automation create.')
-    if (denied) return denied
+  }
 
-    // User may retune model / permission / sandbox / enabled in the confirm UI.
-    if (outcome.agentConfig) {
-      data.agentConfig = withAgentDefaults(outcome.agentConfig)
+  const id = typeof args.id === 'string' ? args.id.trim() : ''
+  if (!id) {
+    return {
+      error: toolResult(
+        {
+          status: 'error',
+          message: 'update requires id. Call automation_list first to discover automation ids.',
+        },
+        true,
+      ),
     }
-    const finalEnabled = outcome.enabled !== undefined ? outcome.enabled : wantEnabled
+  }
+  const existing = getAutomation(id)
+  const existingOwner = existing?.botId ? resolveRoutineOwner(args, deps, existing) : null
+  if (existingOwner && 'error' in existingOwner) return { error: toolResult({ status: 'error', message: existingOwner.error }, true) }
+  if (!existing || (!existingOwner && !sameProject(existing, project.projectPath))) {
+    return {
+      error: toolResult(
+        {
+          status: 'error',
+          message: `Automation not found in current project: ${id}. Call automation_list without id to discover ids.`,
+        },
+        true,
+      ),
+    }
+  }
+
+  const patch: UpdateAutomationRequest = {}
+  if (typeof args.name === 'string') {
+    const name = args.name.trim()
+    if (!name) return { error: toolResult({ status: 'error', message: 'name must be non-empty when provided.' }, true) }
+    patch.name = name
+  }
+  if (typeof args.prompt === 'string') {
+    if (!args.prompt.trim()) {
+      return { error: toolResult({ status: 'error', message: 'prompt must be non-empty when provided.' }, true) }
+    }
+    patch.prompt = args.prompt
+  }
+  if (typeof args.enabled === 'boolean') patch.enabled = args.enabled
+  if (args.schedule !== undefined) {
+    const schedule = parseSchedule(args.schedule)
+    if ('error' in schedule) {
+      return { error: toolResult({ status: 'error', message: schedule.error }, true) }
+    }
+    if (existingOwner) {
+      const floor = routineFloorError(schedule)
+      if (floor) return { error: toolResult({ status: 'error', message: floor }, true) }
+    }
+    patch.schedule = schedule
+  }
+  if (args.runTarget !== undefined) {
+    if (!existingOwner) return { error: toolResult({ status: 'error', message: 'runTarget is for a bot\'s routines.' }, true) }
+    if (args.runTarget !== (existing.runTarget ?? 'isolated')) patch.runTarget = args.runTarget
+  }
+  let nextAgentConfig: AgentRunConfig | undefined
+  if (args.agentConfig !== undefined) {
+    const agentConfig = parseAgentConfig(args.agentConfig)
+    if ('error' in agentConfig) {
+      return { error: toolResult({ status: 'error', message: agentConfig.error }, true) }
+    }
+    nextAgentConfig = withAgentDefaults(mergeAgentConfig(existing.agentConfig, agentConfig))
+    patch.agentConfig = nextAgentConfig
+  }
+
+  if (Object.keys(patch).length === 0) {
+    return {
+      error: toolResult(
+        {
+          status: 'error',
+          message: 'update requires at least one of: name, prompt, enabled, schedule, agentConfig, runTarget.',
+        },
+        true,
+      ),
+    }
+  }
+
+  return {
+    kind: 'update',
+    id,
+    existing,
+    existingOwner,
+    patch,
+    payload: buildUpdateConfirmPayload(existing, patch, nextAgentConfig),
+    confirmInput: { action: 'update', id, ...patch },
+  }
+}
+
+export async function automationApplyHandler(args: AutomationApplyArgs, deps: AutomationToolDeps) {
+  const prepared = prepareAutomationApply(args, deps)
+  if ('error' in prepared) return prepared.error
+
+  if (prepared.kind === 'create') {
+    const { data, routineProjectPath, wantEnabled, owner } = prepared
+    const override = consumeAutomationConfirmOverride(deps.sessionId, { action: 'create', name: data.name })
+    if (override?.agentConfig) {
+      data.agentConfig = withAgentDefaults(override.agentConfig)
+    }
+    const finalEnabled = override?.enabled !== undefined ? override.enabled : wantEnabled
 
     if (owner?.onNode) {
-      // A node bot's routine lives on its node, which runs it while this desktop sleeps.
       try {
         const [{ getBotRow }, { botNodeId, createNodeBotRoutine }] = await Promise.all([import('../db-bots'), import('../bots/bot-node')])
         const bot = getBotRow(owner.botId)
@@ -996,7 +1118,6 @@ export async function automationApplyHandler(args: AutomationApplyArgs, deps: Bu
 
     try {
       const created = createAutomation(routineProjectPath, data)
-      // create always inserts enabled=1; honor enabled:false via update
       if (!finalEnabled) {
         const disabled = updateAutomation(created.id, { enabled: false })
         if (!disabled || disabled.enabled !== false) {
@@ -1029,108 +1150,15 @@ export async function automationApplyHandler(args: AutomationApplyArgs, deps: Bu
     }
   }
 
-  // update
-  const id = typeof args.id === 'string' ? args.id.trim() : ''
-  if (!id) {
-    return toolResult(
-      {
-        status: 'error',
-        message: 'update requires id. Call automation_list first to discover automation ids.',
-      },
-      true,
-    )
-  }
-  const existing = getAutomation(id)
-  const existingOwner = existing?.botId ? resolveRoutineOwner(args, deps, existing) : null
-  if (existingOwner && 'error' in existingOwner) return toolResult({ status: 'error', message: existingOwner.error }, true)
-  if (!existing || (!existingOwner && !sameProject(existing, project.projectPath))) {
-    return toolResult(
-      {
-        status: 'error',
-        message: `Automation not found in current project: ${id}. Call automation_list without id to discover ids.`,
-      },
-      true,
-    )
-  }
-
-  const patch: UpdateAutomationRequest = {}
-  if (typeof args.name === 'string') {
-    const name = args.name.trim()
-    if (!name) return toolResult({ status: 'error', message: 'name must be non-empty when provided.' }, true)
-    patch.name = name
-  }
-  if (typeof args.prompt === 'string') {
-    if (!args.prompt.trim()) {
-      return toolResult({ status: 'error', message: 'prompt must be non-empty when provided.' }, true)
-    }
-    patch.prompt = args.prompt
-  }
-  if (typeof args.enabled === 'boolean') patch.enabled = args.enabled
-  if (args.schedule !== undefined) {
-    const schedule = parseSchedule(args.schedule)
-    if ('error' in schedule) {
-      return toolResult({ status: 'error', message: schedule.error }, true)
-    }
-    if (existingOwner) {
-      const floor = routineFloorError(schedule)
-      if (floor) return toolResult({ status: 'error', message: floor }, true)
-    }
-    patch.schedule = schedule
-  }
-  if (args.runTarget !== undefined) {
-    if (!existingOwner) return toolResult({ status: 'error', message: 'runTarget is for a bot\'s routines.' }, true)
-    if (args.runTarget !== (existing.runTarget ?? 'isolated')) patch.runTarget = args.runTarget
-  }
-  let nextAgentConfig: AgentRunConfig | undefined
-  if (args.agentConfig !== undefined) {
-    const agentConfig = parseAgentConfig(args.agentConfig)
-    if ('error' in agentConfig) {
-      return toolResult({ status: 'error', message: agentConfig.error }, true)
-    }
-    // Patch semantics: sparse agentConfig merges into existing so model/effort/sandbox
-    // are not wiped when the model only sends permissionMode. Type switch still gets
-    // harness defaults (e.g. codex full-access) for honest confirm UI.
-    nextAgentConfig = withAgentDefaults(mergeAgentConfig(existing.agentConfig, agentConfig))
-    patch.agentConfig = nextAgentConfig
-  }
-
-  if (Object.keys(patch).length === 0) {
-    return toolResult(
-      {
-        status: 'error',
-        message: 'update requires at least one of: name, prompt, enabled, schedule, agentConfig, runTarget.',
-      },
-      true,
-    )
-  }
-
-  const host = requireConfirmSession(deps)
-  if ('error' in host) return host.error
-
-  let outcome: ConfirmOutcome
-  try {
-    outcome = await awaitAutomationConfirm(host.session, {
-      toolName: 'mcp__superone__automation_apply',
-      payload: buildUpdateConfirmPayload(existing, patch, nextAgentConfig),
-      input: { action: 'update', id, ...patch },
-      riskLevel: 'medium',
-      abortErrorMessage: 'Automation update cancelled',
-      signal: deps.signal,
-    })
-  } catch (err) {
-    return confirmCatchResult(err)
-  }
-  const denied = confirmOutcomeResult(outcome, 'User did not approve automation update.')
-  if (denied) return denied
-
-  // Confirm UI can retune agent / enabled even when the MCP call omitted them.
-  if (outcome.agentConfig) {
+  const { id, existing, patch } = prepared
+  const override = consumeAutomationConfirmOverride(deps.sessionId, { action: 'update', id })
+  if (override?.agentConfig) {
     patch.agentConfig = withAgentDefaults(
-      mergeAgentConfig(existing.agentConfig, outcome.agentConfig),
+      mergeAgentConfig(existing.agentConfig, override.agentConfig),
     )
   }
-  if (outcome.enabled !== undefined) {
-    patch.enabled = outcome.enabled
+  if (override?.enabled !== undefined) {
+    patch.enabled = override.enabled
   }
 
   try {
@@ -1151,38 +1179,50 @@ export async function automationApplyHandler(args: AutomationApplyArgs, deps: Bu
   }
 }
 
-// ─── Delete (HITL confirm) ───
-
 export interface AutomationDeleteArgs {
   /** Automation ids from automation_list (current project only). */
   ids: string[]
 }
 
-export async function automationDeleteHandler(
+export type PreparedAutomationDelete =
+  | { error: ReturnType<typeof toolResult> }
+  | { notFoundResult: ReturnType<typeof toolResult> }
+  | {
+      projectPath: string
+      found: Automation[]
+      notFound: string[]
+      wrongProject: string[]
+      isSelfBotRoutine: boolean
+      payload: AutomationConfirmPayload
+      confirmInput: Record<string, unknown>
+    }
+
+export function prepareAutomationDelete(
   args: AutomationDeleteArgs,
-  deps: BuiltInSuperoneToolDeps,
-) {
+  deps: AutomationToolDeps,
+): PreparedAutomationDelete {
   const project = requireProject(deps)
-  if ('error' in project) return project.error
+  if ('error' in project) return { error: project.error }
 
   if (!(Array.isArray(args.ids) && args.ids.length > 0)) {
-    return toolResult(
-      {
-        status: 'error',
-        message: 'ids is required. Call automation_list to find ids, then pass them here.',
-      },
-      true,
-    )
+    return {
+      error: toolResult(
+        {
+          status: 'error',
+          message: 'ids is required. Call automation_list to find ids, then pass them here.',
+        },
+        true,
+      ),
+    }
   }
 
   const rawIds = args.ids
     .filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
     .map((id) => id.trim())
   if (rawIds.length === 0) {
-    return toolResult({ status: 'error', message: 'ids must contain at least one non-empty string.' }, true)
+    return { error: toolResult({ status: 'error', message: 'ids must contain at least one non-empty string.' }, true) }
   }
 
-  // Dedupe while preserving order
   const seen = new Set<string>()
   const uniqueIds: string[] = []
   for (const id of rawIds) {
@@ -1191,13 +1231,15 @@ export async function automationDeleteHandler(
     uniqueIds.push(id)
   }
   if (uniqueIds.length > AUTOMATION_DELETE_MAX) {
-    return toolResult(
-      {
-        status: 'error',
-        message: `At most ${AUTOMATION_DELETE_MAX} automations per delete call. Split into multiple calls.`,
-      },
-      true,
-    )
+    return {
+      error: toolResult(
+        {
+          status: 'error',
+          message: `At most ${AUTOMATION_DELETE_MAX} automations per delete call. Split into multiple calls.`,
+        },
+        true,
+      ),
+    }
   }
 
   const found: Automation[] = []
@@ -1217,34 +1259,46 @@ export async function automationDeleteHandler(
   }
 
   if (found.length === 0) {
-    return toolResult({
-      status: 'not_found',
-      deleted: [],
-      notFound,
-      wrongProject,
-      message:
-        'No matching automations in the current project to delete. Call automation_list to refresh ids.',
-    })
+    return {
+      notFoundResult: toolResult({
+        status: 'not_found',
+        deleted: [],
+        notFound,
+        wrongProject,
+        message:
+          'No matching automations in the current project to delete. Call automation_list to refresh ids.',
+      }),
+    }
   }
 
-  const host = requireConfirmSession(deps)
-  if ('error' in host) return host.error
+  const bots = getBotService()
+  const caller = bots?.isEnabled() ? bots.sessionBot(deps.sessionId) : null
+  const isSelfBotRoutine =
+    !!caller &&
+    !caller.review &&
+    caller.role !== 'work' &&
+    found.every((a) => a.botId === caller.bot.id)
 
-  let outcome: ConfirmOutcome
-  try {
-    outcome = await awaitAutomationConfirm(host.session, {
-      toolName: 'mcp__superone__automation_delete',
-      payload: buildDeleteConfirmPayload(found),
-      input: { ids: found.map((a) => a.id) },
-      riskLevel: 'high',
-      abortErrorMessage: 'Automation delete cancelled',
-      signal: deps.signal,
-    })
-  } catch (err) {
-    return confirmCatchResult(err)
+  return {
+    projectPath: project.projectPath,
+    found,
+    notFound,
+    wrongProject,
+    isSelfBotRoutine,
+    payload: buildDeleteConfirmPayload(found),
+    confirmInput: { ids: found.map((a) => a.id) },
   }
-  const denied = confirmOutcomeResult(outcome, 'User did not approve automation deletion.')
-  if (denied) return denied
+}
+
+export async function automationDeleteHandler(
+  args: AutomationDeleteArgs,
+  deps: AutomationToolDeps,
+) {
+  const prepared = prepareAutomationDelete(args, deps)
+  if ('error' in prepared) return prepared.error
+  if ('notFoundResult' in prepared) return prepared.notFoundResult
+
+  const { projectPath, found, notFound, wrongProject } = prepared
 
   const deleted: Array<{ id: string; name: string }> = []
   const failed: Array<{ id: string; name: string; error: string }> = []
@@ -1261,7 +1315,7 @@ export async function automationDeleteHandler(
   }
 
   if (deleted.length > 0) {
-    notifyAutomationsListChanged(project.projectPath)
+    notifyAutomationsListChanged(projectPath)
   }
 
   const status =

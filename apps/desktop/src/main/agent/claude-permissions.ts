@@ -4,6 +4,7 @@ import { homedir } from 'os'
 import log from '../logger'
 import { isToolPreapproved, isBuiltInSuperoneTool } from '../mcp/superone-mcp-server'
 import { gateTerminalTabsCall, isTerminalTabsTool } from '../mcp/terminal-tabs-harness-gate'
+import { gateAutomationCall, isAutomationTool } from '../mcp/automation-harness-gate'
 import { isMainThreadOnlySuperoneTool, superoneBareToolName } from '@superone/shared/superone-host-owned-tools'
 import { readAppSettings } from '../app-settings-service'
 import type { ElicitationRequest, ElicitationResult, PermissionUpdate } from '@anthropic-ai/claude-agent-sdk'
@@ -195,6 +196,16 @@ export function createCanUseTool(
         decisionReason: context.decisionReason,
       })
       trace('permission.flow', 'terminal_gate', { toolUseId: context.toolUseID, status: auth.status })
+      if (auth.status === 'allowed') return { behavior: 'allow' as const, updatedInput: input, toolUseID: context.toolUseID }
+      return { behavior: 'deny' as const, message: `[denied] ${auth.reason}`, toolUseID: context.toolUseID }
+    }
+    if (sessionId && isAutomationTool(toolName)) {
+      const auth = await gateAutomationCall(sessionId, toolName, input, {
+        signal: context.signal,
+        defaultToNo: context.defaultToNo,
+        decisionReason: context.decisionReason,
+      })
+      trace('permission.flow', 'automation_gate', { toolUseId: context.toolUseID, status: auth.status })
       if (auth.status === 'allowed') return { behavior: 'allow' as const, updatedInput: input, toolUseID: context.toolUseID }
       return { behavior: 'deny' as const, message: `[denied] ${auth.reason}`, toolUseID: context.toolUseID }
     }

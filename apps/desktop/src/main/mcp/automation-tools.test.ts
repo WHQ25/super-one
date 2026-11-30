@@ -56,7 +56,7 @@ import {
   formatAgentSummary,
   formatScheduleSummary,
   mergeAgentConfig,
-  resolveAutomationConfirm,
+  storeAutomationConfirmOverride,
 } from './automation-tools'
 
 const PROJECT = '/tmp/proj-a'
@@ -285,21 +285,11 @@ describe('automationListHandler', () => {
   })
 })
 
-/** Start apply, settle the HITL confirm, return the tool result. */
-async function applyWithConfirm(
+async function applyDirect(
   args: Parameters<typeof automationApplyHandler>[0],
-  decision: 'accept' | 'decline' = 'accept',
   deps = makeDeps(),
 ) {
-  const emitHostEvent = deps.sessionHost?.getSession(deps.sessionId)?.emitHostEvent as ReturnType<typeof vi.fn>
-  const promise = automationApplyHandler(args, deps)
-  await new Promise((r) => setTimeout(r, 0))
-  const req = emitHostEvent.mock.calls.find(
-    (c) => (c[0] as { type?: string })?.type === 'permission_request',
-  )?.[0] as { request: { requestId: string } } | undefined
-  expect(req, 'expected permission_request for automation_apply').toBeTruthy()
-  resolveAutomationConfirm(req!.request.requestId, decision)
-  return parseResult(await promise)
+  return parseResult(await automationApplyHandler(args, deps))
 }
 
 describe('automationApplyHandler', () => {
@@ -308,7 +298,7 @@ describe('automationApplyHandler', () => {
     _resetAutomationConfirmsForTests()
   })
 
-  it('creates with defaults after user accept', async () => {
+  it('creates with defaults without opening an in-tool confirm', async () => {
     const created = makeAutomation({ id: 'new-1' })
     createAutomationMock.mockReturnValue(created)
     const schedule: AutomationSchedule = {
@@ -317,14 +307,19 @@ describe('automationApplyHandler', () => {
       preset: 'daily',
       timeOfDay: '09:00',
     }
-    const { parsed, isError } = await applyWithConfirm({
-      action: 'create',
-      name: 'Daily Review',
-      prompt: 'Review recent commits',
-      schedule,
-    })
+    const emitHostEvent = vi.fn()
+    const { parsed, isError } = await applyDirect(
+      {
+        action: 'create',
+        name: 'Daily Review',
+        prompt: 'Review recent commits',
+        schedule,
+      },
+      makeDeps({ emitHostEvent }),
+    )
     expect(isError).toBe(false)
     expect(parsed?.action).toBe('create')
+    expect(emitHostEvent).not.toHaveBeenCalled()
     expect(createAutomationMock).toHaveBeenCalledWith(
       PROJECT,
       expect.objectContaining({
@@ -336,19 +331,47 @@ describe('automationApplyHandler', () => {
     )
   })
 
-  it('does not create when user declines confirm', async () => {
-    const { parsed, isError } = await applyWithConfirm(
-      {
-        action: 'create',
-        name: 'Daily Review',
-        prompt: 'Review recent commits',
-        schedule: { type: 'recurring', cron: '0 9 * * *' },
-      },
-      'decline',
+  it('consumes one-shot confirm override on create and update', async () => {
+    createAutomationMock.mockReturnValue(makeAutomation({ id: 'new-1', enabled: false }))
+    updateAutomationMock.mockReturnValue(makeAutomation({ id: 'new-1', enabled: false }))
+    storeAutomationConfirmOverride('sess-1', {
+      action: 'create',
+      name: 'Daily Review',
+      enabled: false,
+      agentConfig: { type: 'claude', permissionMode: 'default', sandboxMode: 'on' },
+    })
+    const created = await applyDirect({
+      action: 'create',
+      name: 'Daily Review',
+      prompt: 'Review recent commits',
+      schedule: { type: 'recurring', cron: '0 9 * * *' },
+    })
+    expect(created.isError).toBe(false)
+    expect(createAutomationMock).toHaveBeenCalledWith(
+      PROJECT,
+      expect.objectContaining({
+        agentConfig: expect.objectContaining({ permissionMode: 'default', sandboxMode: 'on' }),
+      }),
     )
-    expect(isError).toBe(false)
-    expect(parsed?.status).toBe('rejected')
-    expect(createAutomationMock).not.toHaveBeenCalled()
+    expect(updateAutomationMock).toHaveBeenCalledWith('new-1', { enabled: false })
+
+    getAutomationMock.mockReturnValue(makeAutomation())
+    storeAutomationConfirmOverride('sess-1', {
+      action: 'update',
+      id: 'auto-1',
+      enabled: false,
+      agentConfig: { type: 'claude', permissionMode: 'acceptEdits' },
+    })
+    const updated = await applyDirect({ action: 'update', id: 'auto-1', name: 'Renamed' })
+    expect(updated.isError).toBe(false)
+    expect(updateAutomationMock).toHaveBeenLastCalledWith(
+      'auto-1',
+      expect.objectContaining({
+        name: 'Renamed',
+        enabled: false,
+        agentConfig: expect.objectContaining({ permissionMode: 'acceptEdits' }),
+      }),
+    )
   })
 
   it('requires schedule on create', async () => {
@@ -408,10 +431,10 @@ describe('automationApplyHandler', () => {
     expect(createAutomationMock).not.toHaveBeenCalled()
   })
 
-  it('updates enabled (toggle) after user accept', async () => {
+  it('updates enabled (toggle) directly', async () => {
     getAutomationMock.mockReturnValue(makeAutomation())
     updateAutomationMock.mockReturnValue(makeAutomation({ enabled: false }))
-    const { parsed, isError } = await applyWithConfirm({
+    const { parsed, isError } = await applyDirect({
       action: 'update',
       id: 'auto-1',
       enabled: false,
@@ -443,7 +466,7 @@ describe('automationApplyHandler', () => {
     getAutomationMock.mockReturnValue(makeAutomation({ enabled: false }))
     updateAutomationMock.mockReturnValue(makeAutomation({ enabled: false }))
     const schedule = { type: 'recurring' as const, cron: '0 10 * * *', preset: 'daily' as const, timeOfDay: '10:00' }
-    const { isError } = await applyWithConfirm({ action: 'update', id: 'auto-1', schedule })
+    const { isError } = await applyDirect({ action: 'update', id: 'auto-1', schedule })
     expect(isError).toBe(false)
     expect(updateAutomationMock).toHaveBeenCalledWith(
       'auto-1',
@@ -459,7 +482,7 @@ describe('automationApplyHandler', () => {
     createAutomationMock.mockReturnValue(created)
     updateAutomationMock.mockReturnValue(undefined)
     deleteAutomationMock.mockReturnValue(true)
-    const { isError } = await applyWithConfirm({
+    const { isError } = await applyDirect({
       action: 'create',
       name: 'Paused',
       prompt: 'x',
@@ -483,35 +506,11 @@ describe('automationApplyHandler', () => {
       }),
     )
     updateAutomationMock.mockReturnValue(makeAutomation())
-    const emitHostEvent = vi.fn()
-    const deps = makeDeps({ emitHostEvent })
-    const promise = automationApplyHandler(
-      {
-        action: 'update',
-        id: 'auto-1',
-        agentConfig: { type: 'claude', permissionMode: 'bypassPermissions' },
-      },
-      deps,
-    )
-    await new Promise((r) => setTimeout(r, 0))
-    const req = emitHostEvent.mock.calls.find(
-      (c) => (c[0] as { type?: string })?.type === 'permission_request',
-    )?.[0] as {
-      request: {
-        requestId: string
-        automationConfirm?: {
-          changes?: Array<{ field: string; from?: string; to?: string }>
-          items?: Array<{ agentSummary?: string }>
-        }
-      }
-    }
-    expect(req?.request.automationConfirm?.changes?.some((c) => c.field === 'agent')).toBe(true)
-    const agentChange = req!.request.automationConfirm!.changes!.find((c) => c.field === 'agent')
-    expect(agentChange?.from).toMatch(/default/)
-    expect(agentChange?.to).toMatch(/bypassPermissions/)
-    expect(agentChange?.to).toMatch(/sandbox on/)
-    resolveAutomationConfirm(req!.request.requestId, 'accept')
-    await promise
+    await applyDirect({
+      action: 'update',
+      id: 'auto-1',
+      agentConfig: { type: 'claude', permissionMode: 'bypassPermissions' },
+    })
     expect(updateAutomationMock).toHaveBeenCalledWith(
       'auto-1',
       expect.objectContaining({
@@ -524,33 +523,6 @@ describe('automationApplyHandler', () => {
         },
       }),
     )
-  })
-
-  it('create confirm surfaces default bypassPermissions', async () => {
-    createAutomationMock.mockReturnValue(makeAutomation({ id: 'new-1' }))
-    const emitHostEvent = vi.fn()
-    const deps = makeDeps({ emitHostEvent })
-    const promise = automationApplyHandler(
-      {
-        action: 'create',
-        name: 'Daily Review',
-        prompt: 'x',
-        schedule: { type: 'recurring', cron: '0 9 * * *' },
-      },
-      deps,
-    )
-    await new Promise((r) => setTimeout(r, 0))
-    const req = emitHostEvent.mock.calls.find(
-      (c) => (c[0] as { type?: string })?.type === 'permission_request',
-    )?.[0] as {
-      request: {
-        requestId: string
-        automationConfirm?: { items?: Array<{ agentSummary?: string }> }
-      }
-    }
-    expect(req?.request.automationConfirm?.items?.[0]?.agentSummary).toMatch(/bypassPermissions/)
-    resolveAutomationConfirm(req!.request.requestId, 'accept')
-    await promise
   })
 })
 
@@ -576,38 +548,18 @@ describe('automationDeleteHandler', () => {
     expect(parsed?.notFound).toEqual(['missing'])
   })
 
-  it('deletes after user accept', async () => {
+  it('deletes directly without opening an in-tool confirm', async () => {
     getAutomationMock.mockReturnValue(makeAutomation())
     deleteAutomationMock.mockReturnValue(true)
     const emitHostEvent = vi.fn()
     const deps = makeDeps({ emitHostEvent })
-    const deletePromise = automationDeleteHandler({ ids: ['auto-1'] }, deps)
-    await new Promise((r) => setTimeout(r, 0))
-    expect(emitHostEvent).toHaveBeenCalled()
-    const req = emitHostEvent.mock.calls[0]![0] as { type: string; request: { requestId: string } }
-    expect(req.type).toBe('permission_request')
-    resolveAutomationConfirm(req.request.requestId, 'accept')
-    const result = await deletePromise
+    const result = await automationDeleteHandler({ ids: ['auto-1'] }, deps)
     const { parsed, isError } = parseResult(result)
+    expect(emitHostEvent).not.toHaveBeenCalled()
     expect(isError).toBe(false)
     expect(parsed?.status).toBe('ok')
     expect(parsed?.deleted).toEqual([{ id: 'auto-1', name: 'Daily Review' }])
     expect(deleteAutomationMock).toHaveBeenCalledWith('auto-1')
-  })
-
-  it('returns rejected when user declines', async () => {
-    getAutomationMock.mockReturnValue(makeAutomation())
-    const emitHostEvent = vi.fn()
-    const deps = makeDeps({ emitHostEvent })
-    const deletePromise = automationDeleteHandler({ ids: ['auto-1'] }, deps)
-    await new Promise((r) => setTimeout(r, 0))
-    const req = emitHostEvent.mock.calls[0]![0] as { type: string; request: { requestId: string } }
-    resolveAutomationConfirm(req.request.requestId, 'decline')
-    const result = await deletePromise
-    const { parsed, isError } = parseResult(result)
-    expect(isError).toBe(false)
-    expect(parsed?.status).toBe('rejected')
-    expect(deleteAutomationMock).not.toHaveBeenCalled()
   })
 })
 
@@ -618,18 +570,18 @@ describe('bot routines through automation_apply', () => {
     botSessions.clear()
   })
 
-  it('makes a routine of the calling bot in its home, with the run target on the card', async () => {
+  it('makes a routine of the calling bot in its home', async () => {
     botSessions.set('sess-1', { bot: { id: 'bot-1', isMain: false }, role: 'home' })
     createAutomationMock.mockReturnValue(makeAutomation({ id: 'r1', botId: 'bot-1', runTarget: 'home', projectPath: '/bots/bot-1' }))
-    const emitHostEvent = vi.fn()
-    const result = await applyWithConfirm({
-      action: 'create', name: 'Heartbeat', prompt: 'Check the checklist', runTarget: 'home',
-      schedule: { type: 'recurring', cron: '0 * * * *', summary: 'Hourly' },
-    }, 'accept', makeDeps({ projectPath: '/bots/bot-1', emitHostEvent }))
+    const result = await applyDirect(
+      {
+        action: 'create', name: 'Heartbeat', prompt: 'Check the checklist', runTarget: 'home',
+        schedule: { type: 'recurring', cron: '0 * * * *', summary: 'Hourly' },
+      },
+      makeDeps({ projectPath: '/bots/bot-1' }),
+    )
     expect(result.isError).toBe(false)
     expect(createAutomationMock).toHaveBeenCalledWith('/bots/bot-1', expect.objectContaining({ botId: 'bot-1', runTarget: 'home' }))
-    const request = (emitHostEvent.mock.calls[0]![0] as { request: { automationConfirm: { items: Array<{ bot?: unknown; runTarget?: string }> } } }).request
-    expect(request.automationConfirm.items[0]).toMatchObject({ bot: { id: 'bot-1', name: 'CI' }, runTarget: 'home' })
   })
 
   it('refuses a routine more often than every 15 minutes, another bot\'s routine, and runTarget outside bots', async () => {

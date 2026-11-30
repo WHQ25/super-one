@@ -27,6 +27,12 @@ vi.mock('../mcp/terminal-tabs-harness-gate', () => ({
   isTerminalTabsTool: (name: string) => name === 'mcp__superone__terminal_tabs',
   gateTerminalTabsCall: (...args: unknown[]) => mockGateTerminalTabsCall(...args),
 }))
+const mockGateAutomationCall = vi.fn()
+vi.mock('../mcp/automation-harness-gate', () => ({
+  isAutomationTool: (name: string) =>
+    name === 'mcp__superone__automation_apply' || name === 'mcp__superone__automation_delete',
+  gateAutomationCall: (...args: unknown[]) => mockGateAutomationCall(...args),
+}))
 
 import {
   respondToPermission,
@@ -265,6 +271,27 @@ describe('createCanUseTool', () => {
     mockGateTerminalTabsCall.mockResolvedValueOnce({ status: 'rejected', reason: 'not now' })
     const denied = await canUseTool('mcp__superone__terminal_tabs', input, makeContext())
     expect(denied).toMatchObject({ behavior: 'deny', message: '[denied] not now' })
+  })
+
+  it('routes automation_apply and automation_delete through the automation gate instead of the generic prompt', async () => {
+    mockGateAutomationCall.mockReset()
+    mockGateAutomationCall.mockResolvedValueOnce({ status: 'allowed' })
+    const { canUseTool } = createCanUseTool(perms, questions, plans, emit, undefined, undefined, () => 'sess-1')
+    const input = { action: 'create', name: 'Daily', prompt: 'Run', schedule: { type: 'recurring', cron: '0 9 * * *' } }
+    const ctx = makeContext({ defaultToNo: true, decisionReason: 'classifier flagged it' })
+    const allowed = await canUseTool('mcp__superone__automation_apply', input, ctx)
+    expect(allowed).toMatchObject({ behavior: 'allow', updatedInput: input })
+    expect(mockGateAutomationCall).toHaveBeenCalledWith('sess-1', 'mcp__superone__automation_apply', input, {
+      signal: ctx.signal,
+      defaultToNo: true,
+      decisionReason: 'classifier flagged it',
+    })
+    expect(events).toHaveLength(0)
+    expect(perms.size).toBe(0)
+
+    mockGateAutomationCall.mockResolvedValueOnce({ status: 'rejected', reason: 'user declined' })
+    const denied = await canUseTool('mcp__superone__automation_delete', { ids: ['a1'] }, makeContext())
+    expect(denied).toMatchObject({ behavior: 'deny', message: '[denied] user declined' })
   })
 
   it('should auto-approve mcp__superone__widget_show without permission prompt', async () => {

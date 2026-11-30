@@ -3,6 +3,7 @@ import { isMainThreadOnlySuperoneTool } from '@superone/shared/superone-host-own
 import { claudeMcpToolRuleName, parseMcpToolName } from '@superone/shared/tool-ui'
 import { isBuiltInSuperoneTool, isToolPreapproved } from '../mcp/superone-mcp-server'
 import { isTerminalTabsTool } from '../mcp/terminal-tabs-harness-gate'
+import { isAutomationTool } from '../mcp/automation-harness-gate'
 import {
   extractAntigravityToolNameFromTitle,
   isAntigravityUserInputRequest,
@@ -132,6 +133,7 @@ export type AcpPermissionDecision =
   | { kind: 'auto-allow'; toolName: string; reason: AcpPreapproveReason; alwaysAllow: boolean }
   /** A `terminal_tabs` call: the host terminal gate answers, not the generic prompt. */
   | { kind: 'terminal-gate'; input: Record<string, unknown> }
+  | { kind: 'automation-gate'; toolName: string; input: Record<string, unknown> }
   | { kind: 'prompt' }
 
 /**
@@ -155,9 +157,14 @@ export function decideAcpPermission(
   }
   const pre = shouldAutoAllowAcpPermission(params)
   if (!pre.allow) {
-    return names.some(isTerminalTabsTool)
-      ? { kind: 'terminal-gate', input: collectToolInput(params) }
-      : { kind: 'prompt' }
+    if (names.some(isTerminalTabsTool)) {
+      return { kind: 'terminal-gate', input: collectToolInput(params) }
+    }
+    const automationTool = names.find(isAutomationTool)
+    if (automationTool) {
+      return { kind: 'automation-gate', toolName: automationTool, input: collectToolInput(params) }
+    }
+    return { kind: 'prompt' }
   }
   return {
     kind: 'auto-allow',

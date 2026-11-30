@@ -52,6 +52,12 @@ vi.mock('../mcp/terminal-tabs-harness-gate', () => ({
   isTerminalTabsTool: (name: string) => name === 'mcp__superone__terminal_tabs',
   gateTerminalTabsCall: (...args: unknown[]) => mockGateTerminalTabsCall(...args),
 }))
+const mockGateAutomationCall = vi.fn()
+vi.mock('../mcp/automation-harness-gate', () => ({
+  isAutomationTool: (name: string) =>
+    name === 'mcp__superone__automation_apply' || name === 'mcp__superone__automation_delete',
+  gateAutomationCall: (...args: unknown[]) => mockGateAutomationCall(...args),
+}))
 
 const appServerConnection = await import('./app-server-connection')
 const {
@@ -1308,6 +1314,53 @@ describe('processServerRequest', () => {
     await processServerRequest({ ...notification, requestIdRaw: 43, requestId: '43' }, connection as never, makeSession() as never, { onPermissionRequest })
     expect(respond).toHaveBeenLastCalledWith(43, { action: 'decline', content: null, _meta: null })
     // The generic prompt never opened: the gate owns the UI.
+    expect(onPermissionRequest).not.toHaveBeenCalled()
+  })
+
+  it('answers automation_apply and automation_delete approvals from the host automation gate', async () => {
+    mockGateAutomationCall.mockReset()
+    const respond = vi.fn(async () => {})
+    const connection = { request: vi.fn(), respond, respondError: vi.fn(), notify: vi.fn(), nextNotification: vi.fn() }
+    const notification = {
+      requestIdRaw: 44,
+      requestId: '44',
+      method: 'mcpServer/elicitation/request',
+      params: {
+        serverName: 'superone',
+        message: 'Allow the superone MCP server to run tool "automation_apply"?',
+        requestedSchema: { type: 'object', properties: {} },
+        _meta: { tool_params: { action: 'update', id: 'a1', enabled: false } },
+      },
+    }
+    const onPermissionRequest = vi.fn()
+
+    mockGateAutomationCall.mockResolvedValueOnce({ status: 'allowed' })
+    await processServerRequest(notification, connection as never, makeSession() as never, { onPermissionRequest })
+    expect(mockGateAutomationCall).toHaveBeenCalledWith(
+      'test-session',
+      'mcp__superone__automation_apply',
+      { action: 'update', id: 'a1', enabled: false },
+      { signal: expect.any(AbortSignal) },
+    )
+    expect(respond).toHaveBeenLastCalledWith(44, { action: 'accept', content: null, _meta: null })
+
+    mockGateAutomationCall.mockResolvedValueOnce({ status: 'rejected', reason: 'no' })
+    await processServerRequest(
+      {
+        ...notification,
+        requestIdRaw: 45,
+        requestId: '45',
+        params: {
+          ...notification.params,
+          message: 'Allow the superone MCP server to run tool "automation_delete"?',
+          _meta: { tool_params: { ids: ['a1'] } },
+        },
+      },
+      connection as never,
+      makeSession() as never,
+      { onPermissionRequest },
+    )
+    expect(respond).toHaveBeenLastCalledWith(45, { action: 'decline', content: null, _meta: null })
     expect(onPermissionRequest).not.toHaveBeenCalled()
   })
 

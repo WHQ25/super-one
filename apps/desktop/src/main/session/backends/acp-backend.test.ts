@@ -26,6 +26,12 @@ vi.mock('../../mcp/terminal-tabs-harness-gate', () => ({
   isTerminalTabsTool: (name: string) => name === 'mcp__superone__terminal_tabs',
   gateTerminalTabsCall: (...args: unknown[]) => mockTerminalGate(...args),
 }))
+const mockAutomationGate = vi.fn()
+vi.mock('../../mcp/automation-harness-gate', () => ({
+  isAutomationTool: (name: string) =>
+    name === 'mcp__superone__automation_apply' || name === 'mcp__superone__automation_delete',
+  gateAutomationCall: (...args: unknown[]) => mockAutomationGate(...args),
+}))
 
 import { AcpBackend, setAcpRuntimeFactory } from './acp-backend'
 import type { AcpRuntimeOptions } from '../../acp/acp-runtime'
@@ -61,6 +67,31 @@ describe('AcpBackend', () => {
     await backend[action]()
     expect(signal?.aborted).toBe(true)
     expect(await approval).toEqual({ outcome: { outcome: 'cancelled' } })
+    await backend.close()
+  })
+
+  it('routes automation_apply through the host automation gate', async () => {
+    let captured: AcpRuntimeOptions | undefined
+    mockAutomationGate.mockReset()
+    mockAutomationGate.mockResolvedValueOnce({ status: 'allowed' })
+    setAcpRuntimeFactory(async (opts) => { captured = opts; return mockRuntime() })
+    const backend = new AcpBackend()
+    await backend.start(startOpts({ agentId: 'grok-build' }))
+    const approval = await captured!.permission.request({
+      sessionId: 'acp-sess-1',
+      toolCall: { toolCallId: 'auto-call', title: 'mcp__superone__automation_apply', rawInput: { action: 'update', id: 'a1', enabled: false } },
+      options: [
+        { optionId: 'allow', name: 'Allow', kind: 'allow_once' },
+        { optionId: 'reject', name: 'Reject', kind: 'reject_once' },
+      ],
+    })
+    expect(mockAutomationGate).toHaveBeenCalledWith(
+      'sess-1',
+      'mcp__superone__automation_apply',
+      { action: 'update', id: 'a1', enabled: false },
+      { signal: expect.any(AbortSignal) },
+    )
+    expect(approval).toEqual({ outcome: { outcome: 'selected', optionId: 'allow' } })
     await backend.close()
   })
 

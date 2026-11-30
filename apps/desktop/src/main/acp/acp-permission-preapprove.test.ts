@@ -233,6 +233,26 @@ describe('decideAcpPermission', () => {
     expect(decideAcpPermission(perm({ rawInput: { tool_name: 'other__thing' } }), 'acp-main')).toEqual({ kind: 'prompt' })
   })
 
+  it('hands automation_apply and automation_delete to the host automation gate with call arguments', () => {
+    const applyParams = perm({
+      rawInput: { tool_name: 'superone__automation_apply', tool_input: { action: 'update', id: 'a1', enabled: false } },
+    })
+    expect(decideAcpPermission({ ...applyParams, sessionId: 'acp-main' }, 'acp-main')).toEqual({
+      kind: 'automation-gate',
+      toolName: 'mcp__superone__automation_apply',
+      input: { action: 'update', id: 'a1', enabled: false },
+    })
+
+    const deleteParams = perm({
+      rawInput: { tool_name: 'superone__automation_delete', tool_input: { ids: ['a1'] } },
+    })
+    expect(decideAcpPermission({ ...deleteParams, sessionId: 'acp-main' }, 'acp-main')).toEqual({
+      kind: 'automation-gate',
+      toolName: 'mcp__superone__automation_delete',
+      input: { ids: ['a1'] },
+    })
+  })
+
   it('denies session_tag when x.ai meta carries a subagent_id', () => {
     const params = perm({
       rawInput: { tool_name: 'superone__session_tag', tool_input: { add: ['x'] } },

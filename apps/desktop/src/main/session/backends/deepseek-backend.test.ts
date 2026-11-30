@@ -29,6 +29,12 @@ vi.mock('../../mcp/terminal-tabs-harness-gate', () => ({
   isTerminalTabsTool: (name: string) => name === 'mcp__superone__terminal_tabs',
   gateTerminalTabsCall: (...args: unknown[]) => mockGateTerminalTabsCall(...args),
 }))
+const mockGateAutomationCall = vi.fn()
+vi.mock('../../mcp/automation-harness-gate', () => ({
+  isAutomationTool: (name: string) =>
+    name === 'mcp__superone__automation_apply' || name === 'mcp__superone__automation_delete',
+  gateAutomationCall: (...args: unknown[]) => mockGateAutomationCall(...args),
+}))
 
 import { DeepseekBackend } from './deepseek-backend'
 
@@ -149,6 +155,25 @@ describe('DeepseekBackend', () => {
     await expect(router({ toolName: 'mcp__superone__terminal_tabs', input })).resolves.toBe('rejected')
     mockGateTerminalTabsCall.mockResolvedValueOnce({ status: 'cancelled', reason: 'aborted' })
     await expect(router({ toolName: 'mcp__superone__terminal_tabs', input })).resolves.toBe('cancelled')
+  })
+
+  it('answers automation_apply and automation_delete calls from the host automation gate', async () => {
+    mockGateAutomationCall.mockReset()
+    installFakeAgent()
+    const backend = new DeepseekBackend()
+    const events: AgentEvent[] = []
+    backend.onEvent((event) => events.push(event))
+    await backend.start(makeOpts())
+    const router = [...approvalRouters.values()][0]!
+    const input = { action: 'update', id: 'a1', enabled: false }
+
+    mockGateAutomationCall.mockResolvedValueOnce({ status: 'allowed' })
+    await expect(router({ toolName: 'mcp__superone__automation_apply', input, callId: 'call-a' })).resolves.toBe('allowed-once')
+    expect(mockGateAutomationCall).toHaveBeenCalledWith('s1', 'mcp__superone__automation_apply', input, { signal: undefined })
+    expect(events.some((event) => event.type === 'permission_request')).toBe(false)
+
+    mockGateAutomationCall.mockResolvedValueOnce({ status: 'rejected', reason: 'no' })
+    await expect(router({ toolName: 'mcp__superone__automation_delete', input: { ids: ['a1'] } })).resolves.toBe('rejected')
   })
 
   it('denies the tool when the user rejects, and auto-allows under bypass mode', async () => {

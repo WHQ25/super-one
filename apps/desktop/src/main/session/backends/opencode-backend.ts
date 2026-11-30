@@ -19,6 +19,7 @@ import log from '../../logger'
 import { DEADLINE_EXCEEDED, INTERRUPT_CANCEL_TIMEOUT_MS, withDeadline } from '../../promise-deadline'
 import { resolveComputerUseGrant, rejectComputerUseGrant } from '../../computer-use/grant-request'
 import { gateTerminalTabsCall } from '../../mcp/terminal-tabs-harness-gate'
+import { gateAutomationCall } from '../../mcp/automation-harness-gate'
 import { dispatchOpenCodeRequest } from '../../opencode/opencode-command'
 import { openCodeSteerWasRejected } from '../../opencode/opencode-steer'
 import {
@@ -32,6 +33,7 @@ import {
   readOpenCodeConfig,
   routeOpenCodeTodoEvent,
   isOpenCodeTerminalTabsPermission,
+  openCodeAutomationToolName,
   textFromOpenCodePart,
 } from '../../opencode/opencode-event-map'
 import {
@@ -683,12 +685,15 @@ export class OpenCodeBackend implements SessionBackend {
    * there and answered by the host terminal gate. Allow-once only: OpenCode's
    * `always` is name-level.
    */
-  private gateTerminalPermission(requestId: string, permission: string, input: Record<string, unknown> | null): boolean {
-    if (!isOpenCodeTerminalTabsPermission(permission) || !input || !this.opts) return false
+  private gateHostPermission(
+    requestId: string,
+    runGate: (sessionId: string, signal: AbortSignal) => Promise<{ status: string }>,
+  ): boolean {
+    if (!this.opts) return false
     const runtime = this.runtime
     const messageId = this.currentMessageId
     const signal = this.terminalPermissionAbort.signal
-    void gateTerminalTabsCall(this.opts.sessionId, input, { signal }).then((auth) => {
+    void runGate(this.opts.sessionId, signal).then((auth) => {
       if (signal.aborted || this.runtime !== runtime) return
       const reply = auth.status === 'allowed' ? 'once' : 'reject'
       return runtime?.permissionReply(requestId, reply)
@@ -698,6 +703,21 @@ export class OpenCodeBackend implements SessionBackend {
       }
     })
     return true
+  }
+
+  private gateTerminalPermission(requestId: string, permission: string, input: Record<string, unknown> | null): boolean {
+    if (!isOpenCodeTerminalTabsPermission(permission) || !input) return false
+    return this.gateHostPermission(requestId, (sessionId, signal) =>
+      gateTerminalTabsCall(sessionId, input, { signal }),
+    )
+  }
+
+  private gateAutomationPermission(requestId: string, permission: string, input: Record<string, unknown> | null): boolean {
+    const toolName = openCodeAutomationToolName(permission)
+    if (!toolName || !input) return false
+    return this.gateHostPermission(requestId, (sessionId, signal) =>
+      gateAutomationCall(sessionId, toolName, input, { signal }),
+    )
   }
 
   /** 1.x: the tool part for `callID` carries the call's arguments. */
@@ -711,6 +731,7 @@ export class OpenCodeBackend implements SessionBackend {
 
   private addPermission(request: PermissionRequest, permission: string, toolInput: Record<string, unknown> | null): void {
     if (this.gateTerminalPermission(request.requestId, permission, toolInput)) return
+    if (this.gateAutomationPermission(request.requestId, permission, toolInput)) return
     if (this.pendingPermissions.has(request.requestId)) return
     const item = { type: 'permission_request', request } as AgentEvent
     this.pendingPermissions.set(request.requestId, { request, event: item })

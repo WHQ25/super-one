@@ -28,6 +28,8 @@ const expectedCodexToolApprovals = {
   ),
   // The command inside must reach Codex's approval policy and then the host terminal gate.
   terminal_tabs: { approval_mode: 'prompt' },
+  automation_apply: { approval_mode: 'prompt' },
+  automation_delete: { approval_mode: 'prompt' },
 }
 
 describe('getCodexSuperoneMcpConfig', () => {
@@ -87,6 +89,8 @@ describe('getCodexSuperoneMcpConfig', () => {
       config_apply: { approval_mode: 'approve' },
       miniapp_call: { approval_mode: 'approve' },
       terminal_tabs: { approval_mode: 'prompt' },
+      automation_apply: { approval_mode: 'prompt' },
+      automation_delete: { approval_mode: 'prompt' },
       terminal_act: { approval_mode: 'approve' },
     })
     // Personal memory is static; live computer control stays feature-gated.

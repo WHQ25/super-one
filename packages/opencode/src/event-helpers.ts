@@ -25,6 +25,14 @@ export function isOpenCodeTerminalTabsPermission(permission: string): boolean {
   return permission === 'superone_terminal_tabs'
 }
 
+export function openCodeAutomationToolName(
+  permission: string,
+): 'mcp__superone__automation_apply' | 'mcp__superone__automation_delete' | null {
+  if (permission === 'superone_automation_apply') return 'mcp__superone__automation_apply'
+  if (permission === 'superone_automation_delete') return 'mcp__superone__automation_delete'
+  return null
+}
+
 export function mapOpenCodePermissionRequest(input: {
   id: string
   permission: string

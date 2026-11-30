@@ -56,6 +56,7 @@ import { notifySessionRecapReceived } from '../../acp/acp-recap-focus'
 import { mapPermissionDecision, mapPermissionRequest, type PendingPermissionOptions } from '../../acp/acp-permission-map'
 import { decideAcpPermission } from '../../acp/acp-permission-preapprove'
 import { gateTerminalTabsCall } from '../../mcp/terminal-tabs-harness-gate'
+import { gateAutomationCall } from '../../mcp/automation-harness-gate'
 import { noteParentMainThreadCall } from '../../mcp/main-thread-session-guard'
 import {
   buildAskUserQuestionRequest,
@@ -1099,6 +1100,12 @@ export class AcpBackend implements SessionBackend {
       // agent's name-level allow_always, which would cover every future command.
       const signal = this.terminalPermissionAbort.signal
       return gateTerminalTabsCall(this.startOpts.sessionId, decision.input, { signal })
+        .then((auth) => mapPermissionDecision(options, auth.status === 'allowed', false,
+          signal.aborted || auth.status === 'cancelled' ? 'cancel' : undefined))
+    }
+    if (decision.kind === 'automation-gate' && this.startOpts?.sessionId) {
+      const signal = this.terminalPermissionAbort.signal
+      return gateAutomationCall(this.startOpts.sessionId, decision.toolName, decision.input, { signal })
         .then((auth) => mapPermissionDecision(options, auth.status === 'allowed', false,
           signal.aborted || auth.status === 'cancelled' ? 'cancel' : undefined))
     }

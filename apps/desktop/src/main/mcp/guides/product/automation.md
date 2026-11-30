@@ -6,8 +6,8 @@ cron or one-time trigger. It belongs to one project.
 | Tool | Use |
 |---|---|
 | `automation_list` | Read existing automations. Call it first — `update` and `delete` need an `id` from here. |
-| `automation_apply` | Create or update one. Always opens a confirmation dialog; nothing is applied without the user's approval. |
-| `automation_delete` | Remove one by `id`. |
+| `automation_apply` | Create or update one. Subject to the session permission layer (prompts for confirmation when required; auto-allowed for a bot's own routines). |
+| `automation_delete` | Remove one by `id`. Subject to the session permission layer (prompts for confirmation when required; auto-allowed for a bot's own routines). |
 
 ## Create vs update
 
@@ -61,7 +61,9 @@ Two legacy Codex aliases still parse, but write the unified field instead:
 
 ## Approval
 
-`automation_apply` never writes on its own. The confirmation dialog is where the
+`automation_apply` and `automation_delete` go through the session permission layer
+(auto-mode / policy / bypass modes, or the confirmation dialog when prompted;
+auto-allowed for a bot's own routines). When the confirmation dialog opens, the
 user reviews the prompt, the schedule and the harness, and it is also where they
 downgrade permission or sandbox settings. Requesting an autonomous configuration
 is therefore safe by construction — propose what the task actually needs.

@@ -285,7 +285,12 @@ export function isStaticHostOwnedSuperoneToolQualified(qualifiedName: string): b
  * (`terminal-command-gate.ts`) instead of the generic tool-name prompt, because a
  * name-level "always allow" would cover every future command.
  */
-export const NEVER_AUTO_ALLOW_SUPERONE_BARE_NAMES: readonly string[] = ['browser_tools_call', 'terminal_tabs']
+export const NEVER_AUTO_ALLOW_SUPERONE_BARE_NAMES: readonly string[] = [
+  'browser_tools_call',
+  'terminal_tabs',
+  'automation_apply',
+  'automation_delete',
+]
 
 export function isNeverAutoAllowSuperoneBareName(bare: string): boolean {
   return NEVER_AUTO_ALLOW_SUPERONE_BARE_NAMES.includes(bare)

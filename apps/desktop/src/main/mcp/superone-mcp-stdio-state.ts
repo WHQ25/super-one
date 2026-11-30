@@ -64,6 +64,8 @@ const CODEX_STATIC_HOST_OWNED_TOOL_APPROVALS: Record<string, { approval_mode: Co
     ]),
   ),
   terminal_tabs: { approval_mode: 'prompt' },
+  automation_apply: { approval_mode: 'prompt' },
+  automation_delete: { approval_mode: 'prompt' },
 }
 
 let bridgeRuntime: SuperoneMcpBridgeRuntime | null = null

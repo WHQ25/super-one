@@ -69,6 +69,7 @@ import { prepareCodexFormResources, codexFormWithPickedResources } from './codex
 import { getCodexSuperoneMcpConfig } from '../mcp/superone-mcp-stdio-state'
 import { isToolPreapproved, isBuiltInSuperoneTool } from '../mcp/superone-mcp-server'
 import { gateTerminalTabsCall, isTerminalTabsTool } from '../mcp/terminal-tabs-harness-gate'
+import { gateAutomationCall, isAutomationTool } from '../mcp/automation-harness-gate'
 import {
   isHostOwnedSuperoneBareName,
   MCP_SUPERONE_TOOL_PREFIX,
@@ -824,6 +825,21 @@ async function processServerRequestImpl(
       if (typeof requestToolName === 'string' && isTerminalTabsTool(requestToolName)) {
         const auth = await gateTerminalTabsCall(
           session.superoneSessionId,
+          (parsedApprovalRequest.request.input ?? {}) as Record<string, unknown>,
+          { signal: abortSignal },
+        )
+        await respondToServer(
+          notification.requestIdRaw,
+          auth.status === 'allowed'
+            ? { action: 'accept', content: null, _meta: null }
+            : { action: 'decline', content: null, _meta: null },
+        )
+        return true
+      }
+      if (typeof requestToolName === 'string' && isAutomationTool(requestToolName)) {
+        const auth = await gateAutomationCall(
+          session.superoneSessionId,
+          requestToolName,
           (parsedApprovalRequest.request.input ?? {}) as Record<string, unknown>,
           { signal: abortSignal },
         )

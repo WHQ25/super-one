@@ -1,6 +1,7 @@
 import {
   readOpenCodeConfig,
   isOpenCodeTerminalTabsPermission,
+  openCodeAutomationToolName,
   mapOpenCodePermissionRequest,
   mapOpenCodeQuestionRequest,
   mapOpenCodeTodos,
@@ -15,6 +16,7 @@ import {
 export {
   readOpenCodeConfig,
   isOpenCodeTerminalTabsPermission,
+  openCodeAutomationToolName,
   mapOpenCodePermissionRequest,
   mapOpenCodeQuestionRequest,
   mapOpenCodeTodos,

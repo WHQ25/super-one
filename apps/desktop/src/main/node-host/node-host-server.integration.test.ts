@@ -978,6 +978,7 @@ describe('DesktopNodeHost control takeover', () => {
     const events: TerminalEvent[] = []
     const remote = new RemoteTerminalController({
       node: () => ({ environmentId, terminals: gateway.terminals, rpc: (method, payload) => client.rpc(method, payload, environmentId),
+        head: () => gateway.eventHeadSequence(),
         follow: (input, handlers) => feed.followTopics(input, handlers, () => client.rpc('topic.catchUp', input, environmentId)) }),
       projectId: async () => 'p1',
       onEvent: (event) => events.push(event),

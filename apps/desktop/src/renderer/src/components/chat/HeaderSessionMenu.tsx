@@ -28,7 +28,9 @@ import { parseRemoteProjectKey } from '@/lib/remote-project-key'
 import { closeSessionBoundTabs } from '@/lib/session-bound-tabs'
 import { isRunningChildSettleError } from '@/lib/session-client'
 import { withSessionSettlePending } from '@/lib/session-settle-pending'
-import { buildChatFormItems, buildSessionMenuItems, canSettleSession } from '@/lib/session-menu-items'
+import { buildBotDmMenuItems, buildChatFormItems, buildSessionMenuItems, canSettleSession } from '@/lib/session-menu-items'
+import { openBotSettingsTab } from '@/components/activity/activity-panel-api'
+import { isBotDmSession, useActiveBot } from '@/components/bots/use-active-bot'
 import { useSpawnChildTurnOpen } from '@/lib/spawn-child-turn'
 import { setUnseenCompleted } from '@/stores/chat-store/helpers/unseen-completed'
 import { requestSideChat, useCanOpenSideChat } from '@/lib/side-chat-actions'
@@ -127,20 +129,21 @@ export function HeaderSessionMenu({ sessionId, folderPath }: { sessionId: string
   const sideChatAvailable = useCanOpenSideChat(sessionId)
   const chatFloating = useActivityPanelStore(selectPanelFillsWindow)
   const activitySide = useActivityPanelStore((s) => s.side)
-  // Listed rows omit a settled session. The host read fills that in, and a
-  // click in this menu wins over a read that was already in flight.
+  const activeBot = useActiveBot()
+  const isBotDm = isBotDmSession(activeBot, sessionId)
   const localChoice = useRef<boolean | null>(null)
   const [fetchedSettled, setFetchedSettled] = useState<boolean | null>(null)
   useEffect(() => {
     localChoice.current = null
     setFetchedSettled(null)
+    if (isBotDm && activeBot) return
     let cancelled = false
     void readSessionSettled(folderPath, sessionId).then((value) => {
       if (cancelled || localChoice.current != null || value == null) return
       setFetchedSettled(value)
     })
     return () => { cancelled = true }
-  }, [folderPath, sessionId])
+  }, [activeBot, folderPath, isBotDm, sessionId])
 
   const afterMutate = useCallback(async () => {
     await useChatStore.getState().fetchSessions()
@@ -194,8 +197,24 @@ export function HeaderSessionMenu({ sessionId, folderPath }: { sessionId: string
   // settled session, matching the row. A new session with no message yet has
   // nothing to rename, pin, settle or fork, so it only offers the entries that
   // change how the chat is shown.
-  const itemsFor = (settled: boolean) => entry
-    ? buildSessionMenuItems(
+  const itemsFor = (settled: boolean) => {
+    if (isBotDm && activeBot) {
+      return buildBotDmMenuItems(
+        {
+          sessionId,
+          title: entry?.title ?? activeBot.name,
+          folderPath,
+          homePath: activeBot.homePath,
+        },
+        t,
+        {
+          onOpenBotSettings: () => openBotSettingsTab(activeBot.id, activeBot.name),
+          chatView,
+        },
+      )
+    }
+    return entry
+      ? buildSessionMenuItems(
         { ...entry, isSettled: settled || undefined },
         folderPath,
         t,
@@ -242,7 +261,8 @@ export function HeaderSessionMenu({ sessionId, folderPath }: { sessionId: string
         },
         { miniWindow: 'convert', allowSettle: canSettleSession(status, { realtimeVoice, isSettled: settled, childTurnOpen }), menuContributions },
       )
-    : buildChatFormItems({ sessionId, title: '' }, folderPath, t, chatView, { miniWindow: 'convert' })
+      : buildChatFormItems({ sessionId, title: '' }, folderPath, t, chatView, { miniWindow: 'convert' })
+  }
   const items = itemsFor(isSettled)
 
   const dialog = (
@@ -259,6 +279,10 @@ export function HeaderSessionMenu({ sessionId, folderPath }: { sessionId: string
           style={NO_DRAG}
           className="shrink-0 opacity-0 transition-opacity group-hover/htitle:opacity-100"
           onClick={() => {
+            if (isBotDm && activeBot) {
+              void showNativeContextMenu(toNativeMenu(items))
+              return
+            }
             void (async () => {
               const value = await readSessionSettled(folderPath, sessionId)
               const settledNow = value ?? entry?.isSettled === true
@@ -281,7 +305,7 @@ export function HeaderSessionMenu({ sessionId, folderPath }: { sessionId: string
     <>
       <DropdownMenu open={open} onOpenChange={(next) => {
         setOpen(next)
-        if (!next) return
+        if (!next || (isBotDm && activeBot)) return
         void readSessionSettled(folderPath, sessionId).then((value) => {
           if (value == null) return
           localChoice.current = null

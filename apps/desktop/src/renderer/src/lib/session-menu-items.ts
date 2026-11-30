@@ -1,4 +1,4 @@
-import { AppWindow, CircleCheck, Copy, FolderOpen, GitFork, Mail, MailOpen, MessageCirclePlus, MessageSquarePlus, PanelLeft, PanelRight, Pencil, PictureInPicture2, Pin, Tag, Trash2, Undo2 } from 'lucide-react'
+import { AppWindow, CircleCheck, Copy, FolderOpen, GitFork, Mail, MailOpen, MessageCirclePlus, MessageSquarePlus, PanelLeft, PanelRight, Pencil, PictureInPicture2, Pin, Settings, Tag, Trash2, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
 import type { TFunction } from 'i18next'
 import type { AgentStatus, SessionForkMode, SessionHistoryEntry } from '@superone/shared/agent-types'
@@ -191,6 +191,53 @@ export function buildChatFormItems(
         }
       },
     },
+  ]
+}
+
+export function buildBotDmMenuItems(
+  input: {
+    sessionId: string
+    title: string
+    folderPath: string
+    homePath?: string
+  },
+  t: TFunction,
+  handlers: {
+    onOpenBotSettings: () => void
+    chatView: SessionMenuHandlers['chatView']
+  },
+): AdaptiveMenuEntry[] {
+  const targetFolder = input.homePath || input.folderPath
+  return [
+    {
+      kind: 'item',
+      id: 'botSettings',
+      label: t('activity.launcher.botSettings'),
+      icon: Settings,
+      onSelect: handlers.onOpenBotSettings,
+    },
+    { kind: 'separator' },
+    ...buildChatFormItems(
+      { sessionId: input.sessionId, title: input.title },
+      input.folderPath,
+      t,
+      handlers.chatView,
+      { miniWindow: 'convert' },
+    ),
+    ...(targetFolder
+      ? [
+          { kind: 'separator' as const },
+          {
+            kind: 'item' as const,
+            id: 'openFolder',
+            label: t('sidebar.contextMenu.openFolder'),
+            icon: FolderOpen,
+            onSelect: () => {
+              void window.app.openFolder(targetFolder)
+            },
+          },
+        ]
+      : []),
   ]
 }
 

@@ -2,11 +2,33 @@
 
 import { render, act, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { useActivityPanelStore } from '@/stores/activity-panel'
 import { HeaderSessionMenu } from './HeaderSessionMenu'
 import { createDefaultPerSessionState, createDefaultProjectState, useChatStore } from '@/stores/chat'
 import type { ChatMessage, SessionHistoryEntry } from '@superone/shared/agent-types'
+import type { BotSummary } from '@superone/shared/bot'
+
+const mockState = vi.hoisted(() => ({
+  activeBot: null as BotSummary | null,
+  openBotSettingsTab: vi.fn(),
+}))
+
+vi.mock('@/components/bots/use-active-bot', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/components/bots/use-active-bot')>()
+  return {
+    ...actual,
+    useActiveBot: () => mockState.activeBot,
+  }
+})
+
+vi.mock('@/components/activity/activity-panel-api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/components/activity/activity-panel-api')>()
+  return {
+    ...actual,
+    openBotSettingsTab: mockState.openBotSettingsTab,
+  }
+})
 
 const FOLDER = '/project'
 
@@ -189,5 +211,110 @@ describe('HeaderSessionMenu item set', () => {
     await user.click(trigger(container) as HTMLElement)
     await user.click(await screen.findByRole('menuitem', { name: 'Dock Chat' }))
     expect(useActivityPanelStore.getState().chatFloating).toBe(false)
+  })
+})
+
+describe('HeaderSessionMenu Bot DM mode', () => {
+  const bot: BotSummary = {
+    id: 'bot-1',
+    slug: 'superbot',
+    name: 'SuperBot',
+    description: '',
+    isMain: true,
+    harnessId: 'claude',
+    homePath: '/bots/superbot',
+    homeSessionId: 'bot-home-1',
+    state: 'idle',
+    unread: 0,
+    reviewEnabled: false,
+    spec: {
+      version: 1,
+      name: 'SuperBot',
+      description: '',
+      runtime: { harnessId: 'claude' },
+      computer: { kind: 'host' },
+    },
+  }
+
+  beforeEach(() => {
+    mockState.activeBot = null
+    mockState.openBotSettingsTab.mockReset()
+    useChatStore.setState({ projectSessions: {}, activeProject: null })
+    act(() => {
+      useActivityPanelStore.setState({ showPanel: false, maximized: false, chatFloating: false })
+    })
+  })
+
+  it('renders only Bot Settings, Float/Dock Chat, Convert to Mini Window, and Open Folder for a Bot DM session', async () => {
+    mockState.activeBot = bot
+    const persisted: SessionHistoryEntry = {
+      sessionId: 'bot-home-1',
+      title: 'SuperBot',
+      lastActiveAt: '2026-01-01',
+      messageCount: 3,
+    }
+    seedProject({ active: 'bot-home-1', sessions: [persisted] })
+    const user = userEvent.setup()
+    const { container } = render(<HeaderSessionMenu sessionId="bot-home-1" folderPath={FOLDER} />)
+
+    await user.click(trigger(container) as HTMLElement)
+
+    const items = (await screen.findAllByRole('menuitem')).map((item) => item.textContent)
+    expect(items).toEqual(['Bot Settings', 'Float Chat', 'Convert to Mini Window', 'Open Folder'])
+    for (const forbidden of [
+      'Rename Session',
+      'Pin Session',
+      'Settle',
+      'Tags',
+      'Fork to New Worktree',
+      'Fork to Same Worktree',
+      'Copy Session ID',
+      'New Side Chat',
+    ]) {
+      expect(screen.queryByRole('menuitem', { name: forbidden })).toBeNull()
+    }
+  })
+
+  it('calls openBotSettingsTab and window.app.openFolder from the Bot DM menu', async () => {
+    mockState.activeBot = bot
+    const openFolder = vi.fn().mockResolvedValue(true)
+    const win = window as unknown as { app?: Record<string, unknown> }
+    const prevApp = win.app
+    win.app = { ...(prevApp ?? {}), openFolder }
+    try {
+      seedProject({ active: 'bot-home-1' })
+      const user = userEvent.setup()
+      const { container } = render(<HeaderSessionMenu sessionId="bot-home-1" folderPath={FOLDER} />)
+
+      await user.click(trigger(container) as HTMLElement)
+      await user.click(await screen.findByRole('menuitem', { name: 'Bot Settings' }))
+      expect(mockState.openBotSettingsTab).toHaveBeenCalledWith('bot-1', 'SuperBot')
+
+      await user.click(trigger(container) as HTMLElement)
+      await user.click(await screen.findByRole('menuitem', { name: 'Open Folder' }))
+      expect(openFolder).toHaveBeenCalledWith('/bots/superbot')
+    } finally {
+      win.app = prevApp
+    }
+  })
+
+  it('keeps the normal session menu for non-DM bot work sessions', async () => {
+    mockState.activeBot = bot
+    const persisted: SessionHistoryEntry = {
+      sessionId: 'work-1',
+      title: 'Work Task',
+      lastActiveAt: '2026-01-01',
+      messageCount: 2,
+    }
+    seedProject({ active: 'work-1', sessions: [persisted] })
+    const user = userEvent.setup()
+    const { container } = render(<HeaderSessionMenu sessionId="work-1" folderPath={FOLDER} />)
+
+    await user.click(trigger(container) as HTMLElement)
+
+    expect(await screen.findByRole('menuitem', { name: 'Rename Session' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'Pin Session' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'Settle' })).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Bot Settings' })).toBeNull()
   })
 })

@@ -231,6 +231,7 @@ export function BotSidebarList({
     return rooms.filter((room) => (
       room.name.toLowerCase().includes(needle)
       || room.members.some((member) => member.name.toLowerCase().includes(needle))
+      || (room.lastMessagePreview ?? '').toLowerCase().includes(needle)
     ))
   }, [rooms, trimmedQuery])
 

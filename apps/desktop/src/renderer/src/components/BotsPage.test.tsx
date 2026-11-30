@@ -7,7 +7,9 @@ import { BotEmptyState } from './bots/BotEmptyState'
 import { BotHomePanel } from './bots/BotHomePanel'
 import { BotProfilePanel } from './bots/BotProfilePanel'
 import { botApiFixture } from './bots/bot-api-fixture'
+import type { RoomMember, RoomSummary } from '@superone/shared/bot-rooms'
 import { BotRow } from './sidebar/BotRow'
+import { RoomRow } from './sidebar/BotsSection'
 import { botFixture, MAIN_BOT_FIXTURE } from './sidebar/bot-fixtures'
 
 vi.mock('react-i18next', () => ({
@@ -180,6 +182,8 @@ describe('BotEmptyState and BotRow', () => {
     expect(avatarSlot.contains(working)).toBe(true)
     expect(unread.className).toContain('-top-1')
     expect(unread.className).toContain('-right-1')
+    expect(unread.className).toContain('bg-red-500')
+    expect(unread.className).toContain('text-white')
     expect(working.className).toContain('-bottom-0.5')
     expect(working.className).toContain('-right-0.5')
 
@@ -206,5 +210,83 @@ describe('BotEmptyState and BotRow', () => {
     expect(screen.getByLabelText('bots.row.unread')).toBeTruthy()
     const waitingBadge = screen.getByText('bots.state.waiting')
     expect(waitingBadge.className).toContain('leading-none')
+  })
+})
+
+function roomMembers(count: number): RoomMember[] {
+  return Array.from({ length: count }, (_, idx) => ({
+    botId: `bot-${idx + 1}`,
+    name: `Bot ${idx + 1}`,
+    slug: `bot-${idx + 1}`,
+  }))
+}
+
+function roomFixture(overrides: Partial<RoomSummary> = {}): RoomSummary {
+  return {
+    id: 'room-1',
+    name: 'Release Room',
+    members: roomMembers(3),
+    unread: 0,
+    waitingForUser: false,
+    ...overrides,
+  }
+}
+
+describe('RoomRow', () => {
+  it('renders 2x2 grid for 2-4 members, corner badges, and two-line preview', () => {
+    const onOpen = vi.fn()
+    const { container } = render(
+      <RoomRow
+        room={roomFixture({
+          members: roomMembers(3),
+          unread: 4,
+          replyingBotId: 'bot-1',
+          lastMessagePreview: 'Bot 1: All checks passed.',
+        })}
+        isActive
+        onOpen={onOpen}
+      />,
+    )
+
+    const avatarSlot = container.querySelector('[data-room-avatar-slot]')!
+    expect(avatarSlot).not.toBeNull()
+    const grid = avatarSlot.querySelector('[data-room-group-avatar="2x2"]')!
+    expect(grid).not.toBeNull()
+    expect(grid.className).toContain('grid-cols-2')
+    expect(grid.querySelectorAll('[data-bot-avatar]')).toHaveLength(3)
+
+    const unread = screen.getByLabelText('bots.row.unread')
+    const working = screen.getByLabelText('rooms.active')
+    expect(avatarSlot.contains(unread)).toBe(true)
+    expect(avatarSlot.contains(working)).toBe(true)
+    expect(unread.className).toContain('-top-1')
+    expect(unread.className).toContain('-right-1')
+    expect(unread.className).toContain('bg-red-500')
+    expect(unread.className).toContain('text-white')
+    expect(working.className).toContain('-bottom-0.5')
+    expect(working.className).toContain('-right-0.5')
+
+    const preview = container.querySelector('[data-room-preview]')!
+    expect(preview.textContent).toBe('Bot 1: All checks passed.')
+    expect(preview.parentElement?.className).toContain('flex-col')
+    expect(preview.parentElement?.className).toContain('justify-center')
+  })
+
+  it('renders 3x3 grid capped at 9 members and falls back to member names when no preview', () => {
+    const { container } = render(
+      <RoomRow
+        room={roomFixture({ members: roomMembers(10) })}
+        isActive={false}
+        onOpen={vi.fn()}
+      />,
+    )
+
+    const grid = container.querySelector('[data-room-group-avatar="3x3"]')!
+    expect(grid).not.toBeNull()
+    expect(grid.className).toContain('grid-cols-3')
+    expect(grid.querySelectorAll('[data-bot-avatar]')).toHaveLength(9)
+
+    const preview = container.querySelector('[data-room-preview]')!
+    expect(preview.textContent).toContain('Bot 1, Bot 2')
   })
 })

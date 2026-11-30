@@ -11,7 +11,7 @@
  * each sees what the one before it said.
  */
 
-import { isRoomPass, parseRoomMentions, ROOM_MESSAGE_MAX, ROOM_TURN_CEILING, roomFloor, roomTurnText, type RoomMessage, type RoomSender, type RoomSummary } from '@superone/shared/bot-rooms'
+import { isRoomPass, parseRoomMentions, ROOM_MESSAGE_MAX, ROOM_TURN_CEILING, roomFloor, roomMessagePreview, roomTurnText, type RoomMessage, type RoomSender, type RoomSummary } from '@superone/shared/bot-rooms'
 import {
   appendRoomMessage,
   deleteRoomRow,
@@ -69,6 +69,7 @@ export class RoomFloor {
 
   summary(room: RoomRow): RoomSummary {
     const last = listRoomMessages(room.id, { afterSeq: room.lastSeq - 1, limit: 1 })[0]
+    const lastMessagePreview = last ? roomMessagePreview(last, room.members) : undefined
     const replyingBotId = this.replying.get(room.id)
     return {
       id: room.id,
@@ -76,6 +77,7 @@ export class RoomFloor {
       members: room.members,
       unread: roomUnread(room.id),
       ...(last ? { lastMessageAt: last.createdAt } : {}),
+      ...(lastMessagePreview ? { lastMessagePreview } : {}),
       ...(replyingBotId ? { replyingBotId } : {}),
       waitingForUser: room.botTurnsSinceUser >= ROOM_TURN_CEILING,
     }

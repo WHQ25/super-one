@@ -1,10 +1,74 @@
 import { memo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Loader2, Pause, TriangleAlert } from 'lucide-react'
+import { Loader2, MessagesSquare, Pause, TriangleAlert } from 'lucide-react'
 import { formatUnreadCount, type BotSummary } from '@superone/shared/bot'
+import type { RoomMember } from '@superone/shared/bot-rooms'
 import { BotMascotAvatar, type BotMascotAvatarProps } from '@superone/chat-view/presenters/BotMascotAvatar'
 import { cn } from '@superone/ui/lib/utils'
 import { sidebarHoverCardRowClass } from './multi-host/SessionHoverCard'
+
+export function UnreadCountBadge({ count, label }: { count: number; label: string }) {
+  return (
+    <span
+      aria-label={label}
+      className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-semibold leading-none text-white ring-2 ring-sidebar"
+    >
+      {formatUnreadCount(count)}
+    </span>
+  )
+}
+
+export function WorkingCornerBadge({ label, iconClassName }: { label: string; iconClassName?: string }) {
+  return (
+    <span
+      aria-label={label}
+      className="absolute -right-0.5 -bottom-0.5 flex size-3.5 items-center justify-center rounded-full bg-sidebar ring-1 ring-sidebar-border/80"
+    >
+      <Loader2 className={cn('size-2.5 animate-spin text-sidebar-foreground/85', iconClassName)} />
+    </span>
+  )
+}
+
+export function RoomGroupAvatar({ members }: { members: RoomMember[] }) {
+  if (members.length === 0) {
+    return (
+      <span
+        data-room-group-avatar="empty"
+        className="flex size-8 items-center justify-center rounded-lg bg-sidebar-accent/70 text-sidebar-foreground/70"
+      >
+        <MessagesSquare className="size-4" />
+      </span>
+    )
+  }
+  if (members.length === 1) {
+    return (
+      <div data-room-group-avatar="single" className="flex size-8 items-center justify-center overflow-hidden rounded-lg">
+        <BotMascotAvatar bot={members[0]!} size="md" interactive={false} className="rounded-lg" />
+      </div>
+    )
+  }
+  const isThreeGrid = members.length >= 5
+  const visible = members.slice(0, isThreeGrid ? 9 : 4)
+  return (
+    <div
+      data-room-group-avatar={isThreeGrid ? '3x3' : '2x2'}
+      className={cn(
+        'grid size-8 overflow-hidden rounded-lg bg-sidebar-accent/50 p-0.5',
+        isThreeGrid ? 'grid-cols-3 grid-rows-3 gap-px' : 'grid-cols-2 grid-rows-2 gap-0.5',
+      )}
+    >
+      {visible.map((member) => (
+        <BotMascotAvatar
+          key={member.botId}
+          bot={member}
+          size="xs"
+          interactive={false}
+          className={cn('size-full', isThreeGrid ? 'rounded-[2px]' : 'rounded-[3px]')}
+        />
+      ))}
+    </div>
+  )
+}
 
 export function BotAvatar({ bot, className, size = 'sm', state }: {
   bot: Pick<BotSummary, 'name' | 'avatar'> & { state?: BotSummary['state']; isMain?: boolean }
@@ -24,7 +88,7 @@ export interface BotRowProps {
 
 export const BotRow = memo(function BotRow({ bot, isActive, onOpen }: BotRowProps) {
   const { t } = useTranslation()
-  const unread = bot.unread > 0 ? formatUnreadCount(bot.unread) : null
+  const hasUnread = bot.unread > 0
   const subtitle = bot.lastReplyPreview ?? bot.description
   return (
     <button
@@ -41,34 +105,15 @@ export const BotRow = memo(function BotRow({ bot, isActive, onOpen }: BotRowProp
     >
       <div className="relative flex size-8 shrink-0 items-center justify-center" data-bot-avatar-slot>
         <BotMascotAvatar bot={bot} size="md" state={bot.state} className="rounded-lg" />
-        {unread && (
-          <span
-            aria-label={t('bots.row.unread', { count: bot.unread })}
-            className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold leading-none text-primary-foreground ring-2 ring-sidebar"
-          >
-            {unread}
-          </span>
-        )}
-        {bot.state === 'working' && (
-          <span
-            aria-label={t('bots.state.working')}
-            className="absolute -right-0.5 -bottom-0.5 flex size-3.5 items-center justify-center rounded-full bg-sidebar ring-1 ring-sidebar-border/80"
-          >
-            <Loader2 className="size-2.5 animate-spin text-sidebar-foreground/85" />
-          </span>
-        )}
+        {hasUnread && <UnreadCountBadge count={bot.unread} label={t('bots.row.unread', { count: bot.unread })} />}
+        {bot.state === 'working' && <WorkingCornerBadge label={t('bots.state.working')} />}
         {bot.sandbox?.state === 'starting' && bot.state !== 'working' && (
-          <span
-            aria-label={t('bots.row.sandboxStarting')}
-            className="absolute -right-0.5 -bottom-0.5 flex size-3.5 items-center justify-center rounded-full bg-sidebar ring-1 ring-sidebar-border/80"
-          >
-            <Loader2 className="size-2.5 animate-spin text-sidebar-foreground/75" />
-          </span>
+          <WorkingCornerBadge label={t('bots.row.sandboxStarting')} iconClassName="text-sidebar-foreground/75" />
         )}
       </div>
       <div className="flex min-w-0 flex-1 flex-col justify-center">
         <div className="flex min-w-0 items-center gap-1.5">
-          <span className={cn('min-w-0 flex-1 truncate text-sm leading-tight', unread ? 'font-semibold' : 'font-medium')}>
+          <span className={cn('min-w-0 flex-1 truncate text-sm leading-tight', hasUnread ? 'font-semibold' : 'font-medium')}>
             {bot.name}
           </span>
           {bot.state === 'waiting' && (

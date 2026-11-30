@@ -4,7 +4,7 @@
  * rule for who speaks next so the room settles.
  */
 
-import type { BotAvatar } from './bot'
+import { BOT_REPLY_PREVIEW_MAX, type BotAvatar } from './bot'
 
 /** Bot turns allowed between two messages of the user, so two bots cannot talk in circles. */
 export const ROOM_TURN_CEILING = 6
@@ -39,6 +39,7 @@ export interface RoomSummary {
   /** Messages from bots the user has not read. */
   unread: number
   lastMessageAt?: string
+  lastMessagePreview?: string
   /** The member taking its turn now, if any. */
   replyingBotId?: string
   /** Bots spent the turns they had since the user last spoke; the room waits for the user. */
@@ -93,4 +94,19 @@ export function roomTurnText(input: { roomName: string; you: string; members: re
 /** A reply that passes the floor without saying anything. */
 export function isRoomPass(text: string): boolean {
   return !text.trim() || /^\(?pass\)?\.?$/i.test(text.trim())
+}
+
+export function roomMessagePreview(
+  message: Pick<RoomMessage, 'sender' | 'content'>,
+  members: readonly Pick<RoomMember, 'botId' | 'name'>[],
+  max = BOT_REPLY_PREVIEW_MAX,
+): string | undefined {
+  const body = message.content.replace(/\s+/g, ' ').trim()
+  if (!body) return undefined
+  const sender = message.sender
+  const senderName = sender.kind === 'bot'
+    ? members.find((member) => member.botId === sender.botId)?.name
+    : undefined
+  const text = senderName ? `${senderName}: ${body}` : body
+  return text.length > max ? `${text.slice(0, max - 1)}…` : text
 }

@@ -1,11 +1,10 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Bot, Loader2, MessageSquare, MessagesSquare, Plus, Upload } from 'lucide-react'
+import { Bot, MessageSquare, MessagesSquare, Plus, Upload } from 'lucide-react'
 import { toast } from 'sonner'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@superone/ui/components/ui/dropdown-menu'
 import { IconButton } from '@superone/ui/components/ui/icon-button'
 import type { BotSummary } from '@superone/shared/bot'
-import { formatUnreadCount } from '@superone/shared/bot'
 import type { BotImportPreview, BotManagementAPI } from '@superone/shared/bot-management'
 import type { RoomSummary } from '@superone/shared/bot-rooms'
 import { cn } from '@superone/ui/lib/utils'
@@ -14,8 +13,8 @@ import { RoomEditorDialog, type RoomDraft } from '../rooms/RoomDialogs'
 import { SidebarCollapse } from './SidebarCollapse'
 import { SidebarSectionLabel } from './SidebarSectionLabel'
 import { sidebarSectionPanelId, useSidebarSectionCollapsed } from './sidebar-section-collapse'
-import { BotMascotAvatar } from '@superone/chat-view/presenters/BotMascotAvatar'
-import { BotRow } from './BotRow'
+import { BotRow, RoomGroupAvatar, UnreadCountBadge, WorkingCornerBadge } from './BotRow'
+import { sidebarHoverCardRowClass } from './multi-host/SessionHoverCard'
 
 export interface BotsSectionProps {
   bots: BotSummary[]
@@ -31,35 +30,40 @@ export interface BotsSectionProps {
 
 export function RoomRow({ room, isActive, onOpen }: { room: RoomSummary; isActive: boolean; onOpen: (roomId: string) => void }) {
   const { t } = useTranslation()
+  const hasUnread = room.unread > 0
+  const subtitle = room.lastMessagePreview || room.members.map((member) => member.name).join(', ')
   return (
     <button
       type="button"
       data-room-id={room.id}
       onClick={() => onOpen(room.id)}
       className={cn(
-        'flex w-full min-w-0 items-center gap-2 rounded-md py-1.5 pl-2.5 pr-2 text-left transition-colors hover:bg-sidebar-hover',
-        isActive && 'bg-sidebar-accent sidebar-selected',
+        'group/bot flex w-full min-w-0 cursor-pointer items-center gap-2.5 overflow-hidden rounded-lg py-1.5 pl-2 pr-2 text-left transition-colors',
+        'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-sidebar-ring',
+        isActive ? 'bg-sidebar-accent sidebar-selected' : sidebarHoverCardRowClass,
       )}
     >
-      <MessagesSquare className="size-4 shrink-0 text-sidebar-foreground/60" />
-      <span className={cn('min-w-0 flex-1 truncate text-sm', room.unread > 0 && 'font-medium')}>{room.name}</span>
-      <span aria-hidden className="flex shrink-0 items-center -space-x-1">
-        {room.members.slice(0, 3).map((member) => (
-          <BotMascotAvatar
-            key={member.botId}
-            bot={member}
-            size="xs"
-            interactive={false}
-            className="ring-1 ring-sidebar"
-          />
-        ))}
-      </span>
-      {room.replyingBotId && <Loader2 aria-label={t('rooms.active')} className="size-3 shrink-0 animate-spin text-sidebar-foreground/60" />}
-      {room.unread > 0 && (
-        <span aria-label={t('bots.row.unread', { count: room.unread })} className="min-w-4 shrink-0 rounded-full bg-primary px-1.5 py-px text-center text-[10px] font-semibold leading-4 text-primary-foreground">
-          {formatUnreadCount(room.unread)}
-        </span>
-      )}
+      <div className="relative flex size-8 shrink-0 items-center justify-center" data-room-avatar-slot>
+        <RoomGroupAvatar members={room.members} />
+        {hasUnread && <UnreadCountBadge count={room.unread} label={t('bots.row.unread', { count: room.unread })} />}
+        {room.replyingBotId && <WorkingCornerBadge label={t('rooms.active')} />}
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col justify-center">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <span className={cn('min-w-0 flex-1 truncate text-sm leading-tight', hasUnread ? 'font-semibold' : 'font-medium')}>
+            {room.name}
+          </span>
+        </div>
+        <p
+          className={cn(
+            'mt-0.5 truncate text-xs leading-tight',
+            isActive ? 'text-sidebar-accent-foreground/60' : 'text-sidebar-foreground/50',
+          )}
+          data-room-preview
+        >
+          {subtitle || '\u00A0'}
+        </p>
+      </div>
     </button>
   )
 }

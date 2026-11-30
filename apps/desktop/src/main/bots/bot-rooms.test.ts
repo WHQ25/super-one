@@ -4,7 +4,8 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type Database from 'better-sqlite3'
 import type { AgentEvent, ChatMessage } from '@superone/shared/agent-types'
-import { ROOM_TURN_CEILING } from '@superone/shared/bot-rooms'
+import { BOT_REPLY_PREVIEW_MAX } from '@superone/shared/bot'
+import { ROOM_TURN_CEILING, roomMessagePreview } from '@superone/shared/bot-rooms'
 import { CORE_TABLES_DDL, memorySqlite } from '../test-utils/memory-sqlite'
 
 const { getDbMock } = vi.hoisted(() => ({ getDbMock: vi.fn() }))
@@ -123,5 +124,25 @@ describe('the room floor', () => {
     const room = createRoomRow({ name: 'R', botIds: [member] })
     expect(() => floor.post(room.id, { kind: 'bot', botId: outsider }, 'hi')).toThrow('Only a member')
     expect(() => floor.post(room.id, { kind: 'user' }, '   ')).toThrow('cannot be empty')
+  })
+
+  it('populates collapsed lastMessagePreview on room summary', () => {
+    const { floor, bots } = harness({ Ops: () => 'Build   is\ngreen   now.' })
+    const opsId = bots.create({ spec: spec('Ops') }).id
+    const room = createRoomRow({ name: 'Release', botIds: [opsId] })
+    expect(floor.summary(getRoomRow(room.id)!).lastMessagePreview).toBeUndefined()
+
+    floor.post(room.id, { kind: 'user' }, '  Ship   status?\nPlease check  ')
+    expect(floor.summary(getRoomRow(room.id)!).lastMessagePreview).toBe('Ship status? Please check')
+
+    floor.post(room.id, { kind: 'bot', botId: opsId }, 'Build   is\ngreen   now.')
+    expect(floor.summary(getRoomRow(room.id)!).lastMessagePreview).toBe('Ops: Build is green now.')
+
+    const longPreview = roomMessagePreview(
+      { sender: { kind: 'bot', botId: opsId }, content: 'x'.repeat(BOT_REPLY_PREVIEW_MAX + 20) },
+      [{ botId: opsId, name: 'Ops' }],
+    )
+    expect(longPreview).toHaveLength(BOT_REPLY_PREVIEW_MAX)
+    expect(longPreview?.endsWith('…')).toBe(true)
   })
 })

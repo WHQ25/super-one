@@ -7,7 +7,6 @@ const CHAT_SCALABLE_REM_TOKENS = {
   '--text-sm': 0.875,
   '--text-base': 1,
   '--container-3xl': 48,
-  '--container-4xl': 56,
 } as const
 
 function createChatDensityStyle(scale: number): CSSProperties {

@@ -237,7 +237,8 @@ describe('RoomView', () => {
       const root = container.querySelector('[data-room-view="room-release"]') as HTMLElement
       expect(root.style.getPropertyValue('--spacing')).toBe('0.2875rem')
       expect(root.style.getPropertyValue('--text-sm')).toBe('1.00625rem')
-      expect(root.style.getPropertyValue('--container-4xl')).toBe('64.4rem')
+      expect(root.style.getPropertyValue('--container-3xl')).toBe('55.2rem')
+      expect(root.style.getPropertyValue('--container-4xl')).toBe('')
 
       const matchesSpy = vi.spyOn(root, 'matches').mockReturnValue(true)
       try {

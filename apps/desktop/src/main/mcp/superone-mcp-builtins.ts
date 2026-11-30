@@ -85,6 +85,7 @@ import {
   LAUNCH_SESSION_ID_DESCRIPTION,
   LAUNCH_ENVIRONMENT_DESCRIPTION,
   LAUNCH_SUMMARY_DESCRIPTION,
+  LAUNCH_TITLE_DESCRIPTION,
   LAUNCH_TASK_DESCRIPTION,
   SESSION_LIST_AGENTS_DESCRIPTION,
   SESSION_REQUEST_AGENTS_DESCRIPTION,
@@ -478,8 +479,7 @@ export function registerSuperoneTools(server: McpServer, deps: BuiltInSuperoneTo
           environment: z.string().min(1).optional().describe(LAUNCH_ENVIRONMENT_DESCRIPTION),
           agentId: z.string().optional(),
           summary: z.string().trim().min(1).describe(LAUNCH_SUMMARY_DESCRIPTION),
-          name: z.string().trim().min(1).max(64).optional(),
-          role: z.string().trim().min(1).max(64).optional(),
+          title: z.string().trim().min(1).max(64).optional().describe(LAUNCH_TITLE_DESCRIPTION),
           config: z.object({
             model: z.string().optional(),
             effort: z.string().optional(),

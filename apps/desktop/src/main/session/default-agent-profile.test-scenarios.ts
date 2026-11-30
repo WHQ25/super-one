@@ -18,7 +18,7 @@ export function registerDefaultProfileScenarios(fixture: {
   duringProjectResolution(effect: () => void): void
   grantCount(): number
 }) {
-  const proposal = (config?: SessionAgentLaunchConfig) => ({ launches: [{ agentId: 'claude-base', name: 'Worker', role: 'Implementer', summary: 'Implement the task', config }] })
+  const proposal = (config?: SessionAgentLaunchConfig) => ({ launches: [{ agentId: 'claude-base', title: 'Worker - Implementer', summary: 'Implement the task', config }] })
 
   describe('dynamic default Profiles', () => {
     it('requires review for built-in agents while pre-approval is off', async () => {
@@ -154,7 +154,7 @@ export function registerDefaultProfileScenarios(fixture: {
         const parent = fakeSession('parent')
         const { host, createSession } = fakeHost(parent)
         const requested = parsed(await requestSessionAgents(parent.id, {
-          launches: [{ agentId: 'acp-antigravity', name: 'Agy', role: 'Reviewer', summary: 'Review code' }],
+          launches: [{ agentId: 'acp-antigravity', title: 'Agy - Reviewer', summary: 'Review code' }],
         }, host))
         expect(requested.status).toBe('approved')
         const started = parsed(await startSessionAgent(parent.id, {

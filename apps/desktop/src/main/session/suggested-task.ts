@@ -129,23 +129,20 @@ async function launch(
     const cwd = resolveCwd({ cwd: input.cwd }, parent)
     const worktree = await defaultWorktree(cwd, input.title, taskId)
     assertControl()
-    const name = input.title
-    const role = 'Task'
+    const title = input.title
     const settings = suggestedTaskRunSettings(profile, choice.settings ?? {})
     createGrants(parentSessionId, [{
       launchId,
       mode: 'handoff',
       agentId: profile.id,
       summary: input.tldr || input.title,
-      name,
-      role,
+      title,
       config: {
         ...sessionAgentLaunchDefaults(profile, settings),
         ...settings,
         cwd,
         ...(worktree ? { worktree } : {}),
-        name,
-        role,
+        title,
       },
     }])
   }

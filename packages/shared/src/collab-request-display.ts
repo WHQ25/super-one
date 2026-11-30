@@ -53,15 +53,12 @@ export function buildLaunchTabLabels(launches: SessionAgentLaunchProposal[], pro
   })
 }
 
-/** Agent-chosen display name + role for the content header (`Name - Role`). Spawn only. */
 export function launchNameRoleLine(launch: SessionAgentLaunchProposal): string {
-  const name = (launch.name ?? launch.config.name)?.trim() || 'Agent'
-  const role = (launch.role ?? launch.config.role)?.trim()
-  return role ? `${name} - ${role}` : name
+  return (launch.title ?? launch.config.title ?? launch.name ?? launch.config.name)?.trim() || 'Agent'
 }
 
 export function peerSessionTitle(launch: SessionAgentLaunchProposal): string {
-  return (launch.peerTitle || launch.name || launch.sessionId || 'session').trim()
+  return (launch.peerTitle || launch.title || launch.name || launch.sessionId || 'session').trim()
 }
 
 /** Compact peer session id for a meta chip; the full id goes in the tooltip. */

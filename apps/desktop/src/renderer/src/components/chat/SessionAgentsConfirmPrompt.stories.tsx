@@ -52,8 +52,7 @@ function codexPayload(overrides?: {
         launchId: 'classify-typecheck',
         agentId: 'codex-base',
         summary: overrides?.summary ?? 'Classify typecheck errors',
-        name: 'TypeBot',
-        role: 'Analyst',
+        title: 'TypeBot - Analyst',
         config: {
           cwd: '/Users/me/projects/super-one',
           model: overrides?.model ?? 'gpt-5.4-codex',
@@ -172,8 +171,7 @@ export const MixedHarnesses: Story = {
           launchId: 'review-tests',
           agentId: 'claude-base',
           summary: 'Review failing tests',
-          name: 'DiffBot',
-          role: 'Reviewer',
+          title: 'DiffBot - Reviewer',
           config: {
             cwd: '/Users/me/projects/super-one',
             model: 'claude-sonnet',
@@ -199,8 +197,7 @@ function remotePayload(
         launchId: 'remote-impl',
         agentId: 'claude-base',
         summary: 'Implement the export command on the build machine and push a branch',
-        name: 'Builder',
-        role: 'Implementer',
+        title: 'Builder - Implementer',
         config: {
           ...(model ? { model } : {}),
           permissionMode: 'bypassPermissions',

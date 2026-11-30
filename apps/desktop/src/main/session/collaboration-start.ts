@@ -21,7 +21,6 @@ import {
   collaborationSessionTitle,
   collaborationSystemPrompt,
   deriveCollaborationName,
-  deriveCollaborationRole,
   describeLaunchedPeer,
   handoffTaskContent,
   parseGrantConfig as parseConfig,
@@ -271,8 +270,6 @@ async function startSessionAgentImpl(
       sessionId: peerSessionId,
       peerSessionId,
       reused: alreadyStarted,
-      name: peer.name,
-      role: peer.role,
       title: peer.title,
       config: peer.config,
     })
@@ -314,8 +311,6 @@ async function startSessionAgentImpl(
       sessionId: existingHandoffSessionId,
       reused: true,
       note: HANDOFF_NOTE,
-      name: peer.name,
-      role: peer.role,
       title: peer.title,
       config: peer.config,
     })
@@ -340,8 +335,6 @@ async function startSessionAgentImpl(
       sessionId: grant.child_session_id,
       reused: true,
       ...(isHandoff ? { note: HANDOFF_NOTE } : {}),
-      name: peer.name,
-      role: peer.role,
       title: peer.title,
       config: peer.config,
     })
@@ -411,12 +404,7 @@ async function startSessionAgentImpl(
   const providerRowId = resolveProviderRowId(agentId)
   const profile = findSessionAgentProfile(listSessionAgentProfiles(), agentId)
   const codexServiceTier = resolveCodexServiceTier(agentId, config)
-  const displayName = deriveCollaborationName({ name: config.name })
-  const role = deriveCollaborationRole({
-    role: config.role,
-    task: grant.task,
-  })
-  const title = collaborationSessionTitle(displayName, role)
+  const title = collaborationSessionTitle(deriveCollaborationName({ title: config.title, name: config.name }))
   const isWorktreeSession = worktreeEnabled || resolve(cwd) !== resolve(projectPath)
   const worktreePath = isWorktreeSession ? cwd : undefined
   createSessionRecord(projectPath, childSessionId, title, isWorktreeSession, gitBranch ?? undefined, worktreePath, providerRowId)
@@ -495,8 +483,6 @@ async function startSessionAgentImpl(
     sessionId: childSessionId,
     reused: false,
     ...(isHandoff ? { note: HANDOFF_NOTE } : {}),
-    name: displayName,
-    role,
     title,
     config: {
       model: config.model,
@@ -506,8 +492,7 @@ async function startSessionAgentImpl(
       sandboxMode: config.sandboxMode,
       cwd,
       apiProviderId: config.apiProviderId ?? null,
-      name: displayName,
-      role,
+      title,
       ...(config.worktree ? { worktree: config.worktree } : {}),
     },
   })
@@ -588,8 +573,6 @@ async function startRemoteSpawn(grant: GrantRow, callerSessionId: string, host: 
     environmentId: config.remote.environmentId,
     machine: config.remote.label,
     reused,
-    name: peer.name,
-    role: peer.role,
     title: peer.title,
     config: {
       model: config.model,
@@ -598,8 +581,7 @@ async function startRemoteSpawn(grant: GrantRow, callerSessionId: string, host: 
       sandboxMode: config.sandboxMode,
       ...(cwd ? { cwd } : {}),
       ...(branch ? { branch } : {}),
-      name: peer.name,
-      role: peer.role,
+      title: peer.title,
     },
   })
 }

@@ -966,7 +966,7 @@ describe('@agent mention targets', () => {
 
     const childInbox = resultJson(await retrieveSessionMessages(childId, {}, host))
     expect(childInbox.messages).toMatchObject([{ content: 'from parent', from: { sessionId: 'parent', relation: 'parent' } }])
-    expect(childInbox.peers).toMatchObject([{ name: 'Parent', sessionId: 'parent', relation: 'parent' }])
+    expect(childInbox.peers).toMatchObject([{ sessionId: 'parent', relation: 'parent' }])
     const drained = resultJson(await retrieveSessionMessages(childId, {}, host))
     expect(drained).toMatchObject({ status: 'empty', messages: [] })
     // An empty mailbox must talk the agent out of re-polling, not just report nothing.
@@ -1052,17 +1052,17 @@ describe('@agent mention targets', () => {
     ]))
   })
 
-  it('requires non-empty names and roles before requesting approval', async () => {
+  it('requires non-empty titles before requesting approval', async () => {
     const parent = fakeSession('parent')
     const { host } = fakeHost(parent)
     const base = { agentId: 'claude-base', summary: 'Review the change' }
 
     await expect(requestSessionAgents(parent.id, {
-      launches: [{ ...base, name: '', role: 'Reviewer' }],
-    }, host)).rejects.toThrow(/non-empty name/)
+      launches: [{ ...base, title: '' }],
+    }, host)).rejects.toThrow(/non-empty title/)
     await expect(requestSessionAgents(parent.id, {
-      launches: [{ ...base, name: 'Alice', role: '   ' }],
-    }, host)).rejects.toThrow(/non-empty role/)
+      launches: [{ ...base, title: '   ' }],
+    }, host)).rejects.toThrow(/non-empty title/)
     expect(parent.emitHostEvent).not.toHaveBeenCalled()
   })
 
@@ -1327,7 +1327,7 @@ describe('@agent mention targets', () => {
     expect(String(nested.message)).toMatch(/nested/i)
   })
 
-  it('titles child sessions as Name - Role using agent-chosen name', async () => {
+  it('titles child sessions directly using the requested title without role concatenation', async () => {
     const parent = fakeSession('parent')
     const { host, createSession } = fakeHost(parent)
     const promise = requestSessionAgents(parent.id, {
@@ -1335,8 +1335,7 @@ describe('@agent mention targets', () => {
         launchId: 'reviewer',
         agentId: 'claude-base',
         summary: 'Review the diff carefully',
-        name: 'Alice',
-        role: 'Reviewer',
+        title: 'Alice - Reviewer',
         config: { cwd: TEST_CWD, model: 'test-model', effort: 'low' },
       }],
     }, host)
@@ -1346,8 +1345,8 @@ describe('@agent mention targets', () => {
     resolveSessionAgentsConfirm(event.request.requestId, 'accept', {
       [SESSION_AGENT_LAUNCHES_FIELD]: JSON.stringify(launches),
     })
-    const grants = resultJson(await promise).launches as Array<ApprovedTestLaunch & { name: string; role: string }>
-    expect(grants[0]).toMatchObject({ name: 'Alice', role: 'Reviewer' })
+    const grants = resultJson(await promise).launches as Array<ApprovedTestLaunch & { title: string }>
+    expect(grants[0]).toMatchObject({ title: 'Alice - Reviewer' })
     await startLaunch(grants[0], host)
     const child = createSession.mock.results[0]?.value as Session
     expect(child.setTitle).toHaveBeenCalledWith('Alice - Reviewer', 'agent')
@@ -2283,7 +2282,7 @@ describe('spawning a child on another machine', () => {
     options: { config?: Record<string, unknown>; confirm?: Record<string, unknown> } = {},
   ) {
     const promise = requestSessionAgents(parent.id, {
-      launches: [{ launchId: 'remote', agentId: 'claude-base', environment, summary: 'Build it', name: 'Builder', role: 'Implementer', ...(options.config ? { config: options.config } : {}) }],
+      launches: [{ launchId: 'remote', agentId: 'claude-base', environment, summary: 'Build it', title: 'Builder', ...(options.config ? { config: options.config } : {}) }],
     }, host)
     await vi.waitFor(() => expect(parent.emitHostEvent).toHaveBeenCalled())
     const event = (parent.emitHostEvent as ReturnType<typeof vi.fn>).mock.calls[0][0] as AgentEvent
@@ -2695,7 +2694,7 @@ describe('spawning a child on another machine', () => {
     // Child → parent arrives as a Host Action from the child's machine and wakes the parent.
     const sent = await runRemoteChildMailboxTool('env-b', 'remote-child', 'session_collab_send', { content: 'Pushed superone/builder' })
     expect(resultJson(sent.reply).status).toBe('sent')
-    expect(parent.admitTaskNotification).toHaveBeenCalledWith(expect.stringContaining('Builder - Implementer'), {
+    expect(parent.admitTaskNotification).toHaveBeenCalledWith(expect.stringContaining('Builder'), {
       clientMessageId: expect.stringContaining('collab-message:'), onInputAccepted: expect.any(Function),
       beforeInput: expect.any(Function),
     })

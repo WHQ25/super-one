@@ -9,14 +9,23 @@ export function profileLaunchSandboxMode(config: SessionAgentLaunchConfig, harne
 
 /** Apply current runtime defaults while preserving only the invocation's labels and workspace. */
 export function profileLaunchConfig(config: SessionAgentLaunchConfig, defaults: SessionAgentLaunchConfig): SessionAgentLaunchConfig {
-  const { name, role, cwd, worktree } = config
-  return { permissionMode: 'default', sandboxMode: 'off', ...defaults, name, role, cwd, ...(worktree ? { worktree } : {}) }
+  const { title, name, role, cwd, worktree } = config
+  return {
+    permissionMode: 'default',
+    sandboxMode: 'off',
+    ...defaults,
+    ...(title !== undefined ? { title } : {}),
+    ...(name !== undefined ? { name } : {}),
+    ...(role !== undefined ? { role } : {}),
+    cwd,
+    ...(worktree ? { worktree } : {}),
+  }
 }
 
 /** Scope reusable consent to exact local defaults and same-project worktrees. */
 export function matchesProfileLaunchDefaults(launch: SessionAgentLaunchProposal, defaults: SessionAgentLaunchConfig, cwd: string): boolean {
   if (launch.mode === 'link' || launch.config.remote || launch.config.cwd !== cwd) return false
-  const { name: _name, role: _role, cwd: _cwd, worktree, ...runtime } = launch.config
+  const { title: _title, name: _name, role: _role, cwd: _cwd, worktree, ...runtime } = launch.config
   if (worktree?.enabled && (worktree.carryLocalChanges || !['branch', 'detach'].includes(worktree.mode ?? '')
     || (worktree.mode === 'branch' && !worktree.branchName?.trim()))) return false
   return JSON.stringify(canonicalJson(runtime)) === JSON.stringify(canonicalJson({ permissionMode: 'default', sandboxMode: 'off', ...defaults }))

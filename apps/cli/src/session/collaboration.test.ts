@@ -123,7 +123,7 @@ describe('collaboration grants + mailbox', () => {
     const parent = sessions.create({ projectId: projects.open(nodeHome).projectId, harnessId: 'claude', title: 'Parent' })
     const confirm = vi.spyOn(sessions, 'requestAgentsConfirm').mockResolvedValue({ action: 'decline' })
     const result = await collab.request({ parentSessionId: parent.sessionId, requireUserConfirm: true,
-      launches: [{ agentId: 'claude-base', name: 'Worker', role: 'Implementer', summary: 'Build it' }] })
+      launches: [{ agentId: 'claude-base', title: 'Worker - Implementer', summary: 'Build it' }] })
     expect(result.status).toBe('rejected')
     expect(confirm).toHaveBeenCalledOnce()
     expect(collab.listProfiles().find((profile) => profile.id === 'claude-base')?.followsDefaults).toBeUndefined()
@@ -134,7 +134,7 @@ describe('collaboration grants + mailbox', () => {
     const { collab, sessions, projects, nodeHome } = bootCollab({ defaultLaunchPreapprovalEnabled: () => enabled })
     const parent = sessions.create({ projectId: projects.open(nodeHome).projectId, harnessId: 'claude', title: 'Parent' })
     const result = await collab.request({ parentSessionId: parent.sessionId, requireUserConfirm: true,
-      launches: [{ agentId: 'claude-base', name: 'Worker', role: 'Implementer', summary: 'Build it' }] })
+      launches: [{ agentId: 'claude-base', title: 'Worker - Implementer', summary: 'Build it' }] })
     if (result.status !== 'approved') throw new Error('Expected approved')
     enabled = false
     await expect(collab.start({ callerSessionId: parent.sessionId, launchId: result.launches[0].launchId, task: 'Build it', ...(withFormEdits ? { formAnswers: { [SESSION_AGENT_LAUNCHES_FIELD]: JSON.stringify([{ config: { model: 'changed' } }]) } } : {}) })).rejects.toThrow(/pre-approval is turned off/)
@@ -145,7 +145,7 @@ describe('collaboration grants + mailbox', () => {
     const parent = sessions.create({ projectId: projects.open(nodeHome).projectId, harnessId: 'claude', title: 'Parent' })
     const confirm = vi.spyOn(sessions, 'requestAgentsConfirm').mockResolvedValue({ action: 'decline' })
     const result = await collab.request({ parentSessionId: parent.sessionId, requireUserConfirm: true,
-      launches: [{ agentId: 'claude-base', name: 'Worker', role: 'Implementer', summary: 'Build it' }] })
+      launches: [{ agentId: 'claude-base', title: 'Worker - Implementer', summary: 'Build it' }] })
     expect(result.status).toBe('approved')
     expect(confirm).not.toHaveBeenCalled()
     expect(collab.listProfiles().find((profile) => profile.id === 'claude-base')?.followsDefaults).toBe(true)
@@ -161,7 +161,7 @@ describe('collaboration grants + mailbox', () => {
     const parent = sessions.create({ projectId: projects.open(nodeHome).projectId, harnessId: 'claude', title: 'Parent' })
     const confirm = vi.spyOn(sessions, 'requestAgentsConfirm').mockResolvedValue({ action: 'decline' })
     const result = await collab.request({ parentSessionId: parent.sessionId, requireUserConfirm: true,
-      launches: [{ agentId: 'claude-base', name: 'Worker', role: 'Implementer', summary: 'Build it', config: { permissionMode: 'bypassPermissions' } }] })
+      launches: [{ agentId: 'claude-base', title: 'Worker - Implementer', summary: 'Build it', config: { permissionMode: 'bypassPermissions' } }] })
     expect(result.status).toBe('rejected')
     expect(confirm).toHaveBeenCalledOnce()
   })
@@ -172,7 +172,7 @@ describe('collaboration grants + mailbox', () => {
     const controller = new AbortController()
     controller.abort()
     expect(await collab.request({ parentSessionId: parent.sessionId, requireUserConfirm: true, signal: controller.signal,
-      launches: [{ agentId: 'claude-base', name: 'Worker', role: 'Implementer', summary: 'Build it' }] })).toEqual({ status: 'cancelled' })
+      launches: [{ agentId: 'claude-base', title: 'Worker - Implementer', summary: 'Build it' }] })).toEqual({ status: 'cancelled' })
     expect(db.prepare('SELECT COUNT(*) AS count FROM session_collaboration_grants').get()).toEqual({ count: 0 })
   })
 
@@ -268,7 +268,7 @@ describe('collaboration grants + mailbox', () => {
     const parent = sessions.create({ projectId: projects.open(projectDir).projectId, harnessId: 'claude', title: 'parent' })
     await expect(collab.request({
       parentSessionId: parent.sessionId,
-      launches: [{ agentId: 'claude-base', name: 'Rex', role: 'Reviewer', summary: 'Review.', config: { model: 'claude-sonnet-5-5', effort: 'ultra' } }],
+      launches: [{ agentId: 'claude-base', title: 'Rex - Reviewer', summary: 'Review.', config: { model: 'claude-sonnet-5-5', effort: 'ultra' } }],
     })).rejects.toThrow(/config\.effort "ultra" is not supported by Claude model "claude-sonnet-5-5"/)
   })
 
@@ -289,8 +289,7 @@ describe('collaboration grants + mailbox', () => {
       launches: [
         {
           agentId: 'claude',
-          name: 'Worker',
-          role: 'Implementer',
+          title: 'Worker - Implementer',
           summary: 'Do the work.',
           config: { cwd: projectDir },
         },
@@ -338,8 +337,7 @@ describe('collaboration grants + mailbox', () => {
       launches: [
         {
           agentId: 'claude',
-          name: 'E',
-          role: 'R',
+          title: 'E - R',
           summary: 'Summary.',
           config: {
             cwd: projectDir,
@@ -417,8 +415,7 @@ describe('collaboration grants + mailbox', () => {
       parentSessionId: parent.sessionId,
       launches: [{
         agentId: 'codex-base',
-        name: 'Worker',
-        role: 'Implementer',
+        title: 'Worker - Implementer',
         summary: 'Do the work.',
         config: { cwd: projectDir, permissionMode: 'bypassPermissions' },
       }],
@@ -438,7 +435,7 @@ describe('collaboration grants + mailbox', () => {
 
     const handoff = await collab.request({
       parentSessionId: parent.sessionId,
-      launches: [{ mode: 'handoff', agentId: 'codex-base', name: 'Handoff', role: 'Implementer', summary: 'Take it.', config: { cwd: projectDir } }],
+      launches: [{ mode: 'handoff', agentId: 'codex-base', title: 'Handoff - Implementer', summary: 'Take it.', config: { cwd: projectDir } }],
     })
     if (handoff.status !== 'approved') throw new Error('expected approved')
     const handed = await collab.start({
@@ -561,8 +558,7 @@ describe('collaboration grants + mailbox', () => {
       launches: [
         {
           agentId: 'claude',
-          name: 'A',
-          role: 'R',
+          title: 'A - R',
           summary: 'Summary.',
           config: { cwd: projectDir },
         },
@@ -679,8 +675,7 @@ describe('collaboration grants + mailbox', () => {
         {
           mode: 'handoff',
           agentId: 'claude',
-          name: 'Dana',
-          role: 'Implementer',
+          title: 'Dana - Implementer',
           summary: 'Summary.',
           config: { cwd: projectDir },
         },
@@ -735,7 +730,7 @@ describe('continuing a session in a new one', () => {
     const parent = booted.sessions.create({ projectId: project.projectId, harnessId: 'claude', title: 'parent' })
     const req = await booted.collab.request({
       parentSessionId: parent.sessionId,
-      launches: [{ agentId: 'claude', name: 'Worker', role: 'Implementer', summary: 'Do it.', config: { cwd: projectDir } }],
+      launches: [{ agentId: 'claude', title: 'Worker - Implementer', summary: 'Do it.', config: { cwd: projectDir } }],
     })
     if (req.status !== 'approved') throw new Error('expected approved')
     const child = await booted.collab.start({ callerSessionId: parent.sessionId, launchId: req.launches[0].launchId, task: 'Do it' })
@@ -797,7 +792,7 @@ describe('a bot\'s work sessions on this node', () => {
     const { collab, sessions, parent, home } = botParent()
     const confirm = vi.spyOn(sessions, 'requestAgentsConfirm')
     const result = await collab.request({ parentSessionId: parent.sessionId, requireUserConfirm: true,
-      launches: [{ agentId: 'claude-base', name: 'Worker', role: 'Implementer', summary: 'Build it', config: { permissionMode: 'bypassPermissions' } }] })
+      launches: [{ agentId: 'claude-base', title: 'Worker - Implementer', summary: 'Build it', config: { permissionMode: 'bypassPermissions' } }] })
     expect(confirm).not.toHaveBeenCalled()
     if (result.status !== 'approved') throw new Error(`expected approved, got ${result.status}`)
     const started = await collab.start({ callerSessionId: parent.sessionId, launchId: result.launches[0].launchId, task: 'Build it' })
@@ -811,7 +806,7 @@ describe('a bot\'s work sessions on this node', () => {
     const { collab, sessions, parent, projects } = botParent()
     const outside = mkdtempSync(join(tmpdir(), 'collab-outside-'))
     dirs.push(outside)
-    const launch = { agentId: 'claude-base', name: 'Worker', role: 'Implementer', summary: 'Build it' }
+    const launch = { agentId: 'claude-base', title: 'Worker - Implementer', summary: 'Build it' }
     await expect(collab.request({ parentSessionId: parent.sessionId, launches: [{ ...launch, config: { cwd: outside } }] })).rejects.toThrow(/inside its home/)
     await expect(collab.request({ parentSessionId: parent.sessionId, launches: [{ ...launch, config: { worktree: { enabled: true, baseBranch: 'HEAD', mode: 'branch' } } }] })).rejects.toThrow(/Make your worktree/)
     const peer = sessions.create({ projectId: projects.open(outside).projectId, harnessId: 'claude', title: 'Peer' })

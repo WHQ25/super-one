@@ -145,13 +145,12 @@ describe('getPendingReason', () => {
           launchId: 'l1',
           agentId: 'claude-base',
           summary: 'review',
-          name: 'DiffBot',
-          role: 'Reviewer',
+          title: 'DiffBot - Reviewer',
           config: { cwd: '/tmp' },
         }],
       },
     }]
-    expect(getPendingReason(perms, null, null, tEn)).toBe('Launch DiffBot · Reviewer?')
+    expect(getPendingReason(perms, null, null, tEn)).toBe('Launch DiffBot - Reviewer?')
   })
 
   it('summarizes two collab launches with names', () => {
@@ -168,16 +167,14 @@ describe('getPendingReason', () => {
             launchId: 'l1',
             agentId: 'claude-base',
             summary: 'a',
-            name: 'DiffBot',
-            role: 'Reviewer',
+            title: 'DiffBot',
             config: { cwd: '/tmp' },
           },
           {
             launchId: 'l2',
             agentId: 'codex-base',
             summary: 'b',
-            name: 'TypeBot',
-            role: 'Analyst',
+            title: 'TypeBot',
             config: { cwd: '/tmp' },
           },
         ],
@@ -191,8 +188,7 @@ describe('getPendingReason', () => {
       launchId: `l${n}`,
       agentId: 'claude-base',
       summary: 't',
-      name: `Agent${n}`,
-      role: 'Worker',
+      title: `Agent${n}`,
       config: { cwd: '/tmp' },
     }))
     const perms: PermissionRequest[] = [{
@@ -219,13 +215,12 @@ describe('getPendingReason', () => {
           launchId: 'l1',
           agentId: 'claude-base',
           summary: 'review',
-          name: 'DiffBot',
-          role: 'Reviewer',
+          title: 'DiffBot - Reviewer',
           config: { cwd: '/tmp' },
         }],
       },
     }]
-    expect(getPendingReason(perms, null, null, tZh)).toBe('启动 DiffBot · Reviewer？')
+    expect(getPendingReason(perms, null, null, tZh)).toBe('启动 DiffBot - Reviewer？')
     expect(getPendingReason(
       [{
         requestId: '2',

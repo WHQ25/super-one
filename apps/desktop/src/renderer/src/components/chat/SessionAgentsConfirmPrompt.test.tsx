@@ -86,8 +86,7 @@ function payload(): SessionAgentRequestPayload {
         launchId: 'review-tests',
         agentId: 'claude-base',
         summary: 'Review failing tests',
-        name: 'DiffBot',
-        role: 'Reviewer',
+        title: 'DiffBot - Reviewer',
         config: {
           cwd: '/Users/me/projects/super-one',
           model: 'claude-sonnet',
@@ -100,8 +99,7 @@ function payload(): SessionAgentRequestPayload {
         launchId: 'inspect-types',
         agentId: 'codex-base',
         summary: 'Classify typecheck errors',
-        name: 'TypeBot',
-        role: 'Analyst',
+        title: 'TypeBot - Analyst',
         config: {
           cwd: '/Users/me/projects/super-one',
           model: 'gpt-5.4',
@@ -404,9 +402,8 @@ describe('session agents confirm prompt', () => {
         peerHarnessName: 'Claude',
         peerBrandKey: 'claude',
         summary: 'Sync on API types',
-        name: 'API review session',
-        role: 'Peer',
-        config: { name: 'API review session', role: 'Peer' },
+        title: 'API review session',
+        config: { title: 'API review session' },
       }],
     }
 

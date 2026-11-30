@@ -3,7 +3,6 @@ import { SESSION_AGENT_LAUNCHES_FIELD, type SessionAgentLaunchProposal } from '@
 import { CollaborationError } from './errors'
 import {
   deriveCollaborationName,
-  deriveCollaborationRole,
   mergeConfirmedLaunches,
   normalizeLaunchLabels,
   normalizeStartTask,
@@ -12,13 +11,8 @@ import {
 import { collaborationSystemPrompt } from './text'
 
 describe('collaboration labels', () => {
-  it('deriveCollaborationRole prefers explicit role then launchId', () => {
-    expect(deriveCollaborationRole({ role: 'Reviewer', task: 'x' })).toBe('Reviewer')
-    expect(deriveCollaborationRole({ launchId: 'diff-bot', task: 'x' })).toBe('diff-bot')
-    expect(deriveCollaborationRole({ task: 'You are a tester' })).toBe('a tester')
-  })
-
-  it('deriveCollaborationName prefers explicit name', () => {
+  it('deriveCollaborationName prefers explicit title then name then launchId', () => {
+    expect(deriveCollaborationName({ title: 'Fix CI', name: 'Alice' })).toBe('Fix CI')
     expect(deriveCollaborationName({ name: 'Alice' })).toBe('Alice')
     expect(deriveCollaborationName({ launchId: 'bot-1' })).toBe('bot-1')
   })
@@ -40,18 +34,29 @@ describe('collaboration labels', () => {
 })
 
 describe('normalizeLaunchLabels', () => {
-  it('requires a summary and, for spawn and handoff, a name and role', () => {
-    expect(() => normalizeLaunchLabels('spawn', { summary: 'Do it', role: 'Dev' })).toThrow(/non-empty name/)
-    expect(() => normalizeLaunchLabels('handoff', { summary: 'Do it', name: 'Ada' })).toThrow(/non-empty role/)
-    expect(() => normalizeLaunchLabels('spawn', { name: 'Ada', role: 'Dev' })).toThrow(CollaborationError)
+  it('requires a summary and, for spawn and handoff, a title', () => {
+    expect(() => normalizeLaunchLabels('spawn', { summary: 'Do it' })).toThrow(/non-empty title/)
+    expect(() => normalizeLaunchLabels('handoff', { summary: 'Do it', title: '   ' })).toThrow(/non-empty title/)
+    expect(() => normalizeLaunchLabels('spawn', { title: 'Ada' })).toThrow(CollaborationError)
     expect(() => normalizeLaunchLabels('link', {}, 'Peer title')).toThrow(/non-empty summary/)
+    expect(() => normalizeLaunchLabels('spawn', { summary: 'Do it', title: 'x'.repeat(65) })).toThrow(/at most 64 characters/)
+  })
+
+  it('accepts title without role and falls back to legacy name', () => {
+    expect(normalizeLaunchLabels('spawn', { summary: 'Do it', title: 'Fix CI' })).toEqual({
+      summary: 'Do it',
+      title: 'Fix CI',
+    })
+    expect(normalizeLaunchLabels('handoff', { summary: 'Do it', name: 'Ada' })).toEqual({
+      summary: 'Do it',
+      title: 'Ada',
+    })
   })
 
   it('defaults link labels from the existing peer', () => {
     expect(normalizeLaunchLabels('link', { summary: 'Sync' }, 'Peer title')).toEqual({
       summary: 'Sync',
-      name: 'Peer title',
-      role: 'Peer',
+      title: 'Peer title',
     })
   })
 })
@@ -77,9 +82,8 @@ describe('confirmed launch merge', () => {
     mode: 'spawn',
     agentId: 'claude-base',
     summary: 's',
-    name: 'Ada',
-    role: 'Dev',
-    config: { permissionMode: 'default', sandboxMode: 'off', cwd: '/repo', name: 'Ada', role: 'Dev' },
+    title: 'Ada - Dev',
+    config: { permissionMode: 'default', sandboxMode: 'off', cwd: '/repo', title: 'Ada - Dev' },
   }]
 
   it('applies only editable fields and rejects unknown modes', () => {

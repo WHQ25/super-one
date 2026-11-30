@@ -86,22 +86,20 @@ function launch(
   agentId: string,
   summary: string,
   config: SessionAgentLaunchProposal["config"],
-  opts: { name: string; role: string },
+  opts: { title: string },
 ): SessionAgentLaunchProposal {
-  const { name, role } = opts;
+  const { title } = opts;
   return {
     launchId,
     mode: "spawn",
     agentId,
     summary,
-    name,
-    role,
+    title,
     config: {
       cwd: PARENT_CWD,
       sandboxMode: "off",
       permissionMode: "default",
-      name,
-      role,
+      title,
       ...config,
     },
   };
@@ -118,12 +116,10 @@ function linkLaunch(
     peerHarnessName: string;
     peerBrandKey?: string;
     peerAcpAgentId?: string;
-    name?: string;
-    role?: string;
+    title?: string;
   },
 ): SessionAgentLaunchProposal {
-  const name = opts.name ?? opts.peerTitle;
-  const role = opts.role ?? "Peer";
+  const title = opts.title ?? opts.peerTitle;
   return {
     launchId,
     mode: "link",
@@ -136,9 +132,8 @@ function linkLaunch(
     ...(opts.peerBrandKey ? { peerBrandKey: opts.peerBrandKey } : {}),
     ...(opts.peerAcpAgentId ? { peerAcpAgentId: opts.peerAcpAgentId } : {}),
     summary: opts.summary,
-    name,
-    role,
-    config: { name, role },
+    title,
+    config: { title },
   };
 }
 
@@ -150,7 +145,7 @@ const permissionPayload: SessionAgentRequestPayload = {
       "claude-base",
       "Review focused test failures",
       { model: "claude-sonnet", effort: "medium", sandboxMode: "on" },
-      { name: "DiffBot", role: "Reviewer" },
+      { title: "DiffBot - Reviewer" },
     ),
     launch(
       "inspect-types",
@@ -167,7 +162,7 @@ const permissionPayload: SessionAgentRequestPayload = {
           branchName: "agent/typecheck-review",
         },
       },
-      { name: "TypeBot", role: "Analyst" },
+      { title: "TypeBot - Analyst" },
     ),
   ],
 };
@@ -243,8 +238,7 @@ const LAUNCHES_ONE = {
     {
       launchId: "reviewer",
       agentId: "acp-base",
-      name: "DiffBot",
-      role: "Reviewer",
+      title: "DiffBot - Reviewer",
       summary: "Review the diff (read-only)",
     },
   ],
@@ -255,15 +249,13 @@ const LAUNCHES_TWO = {
     {
       launchId: "alpha",
       agentId: "claude-base",
-      name: "Alice",
-      role: "Reviewer",
+      title: "Alice - Reviewer",
       summary: "Review focused test failures",
     },
     {
       launchId: "beta",
       agentId: "codex-base",
-      name: "Bob",
-      role: "Implementer",
+      title: "Bob - Implementer",
       summary: "Implement the approved fix",
     },
   ],
@@ -284,8 +276,6 @@ const START_RESULT = {
   status: "started",
   sessionId: "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
   reused: false,
-  name: "DiffBot",
-  role: "Reviewer",
   title: "DiffBot - Reviewer",
   config: {
     model: "grok-4.5",
@@ -293,8 +283,7 @@ const START_RESULT = {
     permissionMode: "default",
     sandboxMode: "off",
     cwd: "/Users/me/projects/super-one",
-    name: "DiffBot",
-    role: "Reviewer",
+    title: "DiffBot - Reviewer",
   },
 };
 
@@ -399,7 +388,7 @@ export const NarrowManyAgents: Story = {
           index % 2 ? "codex-base" : "claude-base",
           `Task ${index + 1}`,
           { model: index % 2 ? "gpt-5.4" : "claude-sonnet" },
-          { name: `Agent ${index + 1}`, role: "Worker" },
+          { title: `Agent ${index + 1} - Worker` },
         ),
       ),
     },
@@ -427,28 +416,28 @@ export const EveryHarness: Story = {
           "claude-base",
           "Claude permission modes",
           { model: "claude-sonnet", permissionMode: "plan" },
-          { name: "PlannerBot", role: "Planner" },
+          { title: "PlannerBot - Planner" },
         ),
         launch(
           "h-codex",
           "codex-base",
           "Codex sandbox presets",
           { model: "gpt-5.4", permissionMode: "bypassPermissions" },
-          { name: "CoderBot", role: "Coder" },
+          { title: "CoderBot - Coder" },
         ),
         launch(
           "h-grok",
           "acp-base",
           "Grok ACP baselines",
           { model: "grok-4.5", permissionMode: "auto" },
-          { name: "DiffBot", role: "Reviewer" },
+          { title: "DiffBot - Reviewer" },
         ),
         launch(
           "h-opencode",
           "opencode-base",
           "OpenCode mode subset",
           { model: "kimi-k2", permissionMode: "dontAsk" },
-          { name: "Scout", role: "Explorer" },
+          { title: "Scout - Explorer" },
         ),
       ],
     },
@@ -466,14 +455,14 @@ export const GrokRoles: Story = {
           "acp-base",
           "Review the diff (read-only)",
           { model: "grok-4.5" },
-          { name: "DiffBot", role: "Reviewer" },
+          { title: "DiffBot - Reviewer" },
         ),
         launch(
           "beta",
           "acp-base",
           "Apply the approved fix",
           { model: "grok-4.5" },
-          { name: "FixBot", role: "Implementer" },
+          { title: "FixBot - Implementer" },
         ),
       ],
     },
@@ -500,7 +489,7 @@ export const WorkingLocations: Story = {
               "claude-base",
               "Parent working directory",
               { model: "claude-sonnet" },
-              { name: "ParentBot", role: "Worker" },
+              { title: "ParentBot - Worker" },
             ),
             launch(
               "loc-branch",
@@ -516,7 +505,7 @@ export const WorkingLocations: Story = {
                   carryLocalChanges: true,
                 },
               },
-              { name: "BranchBot", role: "Worker" },
+              { title: "BranchBot - Worker" },
             ),
             launch(
               "loc-detach",
@@ -526,7 +515,7 @@ export const WorkingLocations: Story = {
                 model: "claude-sonnet",
                 worktree: { enabled: true, baseBranch: "main", mode: "detach" },
               },
-              { name: "DetachBot", role: "Worker" },
+              { title: "DetachBot - Worker" },
             ),
             launch(
               "loc-attach",
@@ -541,7 +530,7 @@ export const WorkingLocations: Story = {
                   branchName: "feat/multi-agents-collab",
                 },
               },
-              { name: "AttachBot", role: "Worker" },
+              { title: "AttachBot - Worker" },
             ),
             launch(
               "loc-existing",
@@ -557,7 +546,7 @@ export const WorkingLocations: Story = {
                   worktreePath: "/Users/me/.worktrees/super-one/abc123",
                 },
               },
-              { name: "ExistingBot", role: "Worker" },
+              { title: "ExistingBot - Worker" },
             ),
             launch(
               "loc-existing-detached",
@@ -574,7 +563,7 @@ export const WorkingLocations: Story = {
                   worktreePath: "/Users/me/.worktrees/super-one/def456",
                 },
               },
-              { name: "DetachedExistingBot", role: "Worker" },
+              { title: "DetachedExistingBot - Worker" },
             ),
             launch(
               "loc-nested",
@@ -584,7 +573,7 @@ export const WorkingLocations: Story = {
                 model: "gpt-5.4",
                 cwd: "/Users/me/projects/super-one/apps/desktop",
               },
-              { name: "NestedBot", role: "Worker" },
+              { title: "NestedBot - Worker" },
             ),
           ],
         }}
@@ -604,7 +593,7 @@ export const ManyAgents: Story = {
           index % 2 ? "codex-base" : "claude-base",
           `${permissionPayload.launches[index % 2].summary} (#${index + 1})`,
           { model: index % 2 ? "gpt-5.4" : "claude-sonnet" },
-          { name: `Agent ${index + 1}`, role: "Worker" },
+          { title: `Agent ${index + 1} - Worker` },
         ),
       ),
     },
@@ -672,7 +661,7 @@ export const MixedSpawnAndLink: Story = {
               branchName: "feat/api-change",
             },
           },
-          { name: "Alice", role: "Implementer" },
+          { title: "Alice - Implementer" },
         ),
         linkLaunch("link-peer", {
           sessionId: "cccccccc-cccc-cccc-cccc-cccccccccccc",
@@ -733,16 +722,12 @@ export const CollabStart: Story = {
 
 const CHILD_PEER = {
   sessionId: START_RESULT.sessionId,
-  name: "DiffBot",
-  role: "Reviewer",
   title: "DiffBot - Reviewer",
   relation: "child",
 };
 
 const LINK_PEER = {
   sessionId: "f0e1d2c3-b4a5-6789-0123-456789abcdef",
-  name: "API review",
-  role: "Peer",
   title: "API review",
   relation: "link",
 };

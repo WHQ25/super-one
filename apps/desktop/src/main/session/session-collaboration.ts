@@ -140,10 +140,7 @@ export interface RequestSessionAgentsArgs {
     environment?: string
     /** What the launch is for; the user approves this. The brief goes to session_collab_start. */
     summary?: string
-    /** Agent-chosen human label (not harness name). Used in `Name - Role`. */
-    name?: string
-    /** Temporary role for child title: `Name - Role`. */
-    role?: string
+    title?: string
     config?: SessionAgentLaunchConfig
   }>
 }
@@ -222,7 +219,7 @@ function normalizeLaunches(
       if (!peerRow) throw new Error(`Unknown sessionId for link: ${peerSessionId}`)
       assertNotPeeredElsewhere(store(), parent.id, peerSessionId)
       const peerTitle = peerRow.title?.trim() || peerSessionId.slice(0, 8)
-      const { summary, name, role } = normalizeLaunchLabels('link', launch, peerTitle)
+      const { summary, title } = normalizeLaunchLabels('link', launch, peerTitle)
       const rawPeerHarness = (peerRow.provider?.trim()
         || peerRow.provider_id?.replace(/-base$/, '')
         || 'claude').toLowerCase()
@@ -256,9 +253,8 @@ function normalizeLaunches(
         peerHarnessName,
         peerBrandKey,
         summary,
-        name,
-        role,
-        config: { name, role, summary },
+        title,
+        config: { title, summary },
       }
     }
 
@@ -267,25 +263,23 @@ function normalizeLaunches(
     const profile = findSessionAgentProfile(profileList, rawAgentId)
     if (!profile) throw new Error(`Unknown agent profile: ${rawAgentId}`)
     const agentId = profile.id
-    const { summary, name, role } = normalizeLaunchLabels(mode, launch)
+    const { summary, title } = normalizeLaunchLabels(mode, launch)
     const planned = remotes.get(index)
-    if (planned) return remoteLaunchProposal(launch, { launchId, profile, summary, name, role, ...planned })
+    if (planned) return remoteLaunchProposal(launch, { launchId, profile, summary, title, ...planned })
     assertKnownApiProviderId(launch.config, profile)
     return {
       launchId,
       mode,
       agentId,
       summary,
-      name,
-      role,
+      title,
       config: {
         permissionMode: 'default',
         sandboxMode: 'off',
         ...sessionAgentLaunchDefaults(profile, launch.config),
         cwd: defaultLaunchCwd(parent),
         ...launch.config,
-        name,
-        role,
+        title,
       },
     }
   })
@@ -431,8 +425,7 @@ function remoteLaunchProposal(
     launchId: string
     profile: SessionAgentProfile
     summary: string
-    name: string
-    role: string
+    title: string
     remote: SessionAgentRemoteLaunch
     defaults?: PlannedRemoteLaunch['defaults']
   },
@@ -453,14 +446,12 @@ function remoteLaunchProposal(
     mode: 'spawn',
     agentId: profile.id,
     summary: input.summary,
-    name: input.name,
-    role: input.role,
+    title: input.title,
     config: {
       ...config,
       // The host names the branch from the grant. A caller branch would let one
       // launch claim a branch the user already has.
-      name: input.name,
-      role: input.role,
+      title: input.title,
       remote,
     },
   }

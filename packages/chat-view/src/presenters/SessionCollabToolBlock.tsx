@@ -78,18 +78,11 @@ function parseCollabResult(result: string | null | undefined): Record<string, un
   }
 }
 
-function nameRoleLabel(name: string, role: string): string {
-  const n = name.trim() || 'Agent'
-  const r = role.trim()
-  return r ? `${n} - ${r}` : n
-}
-
 function peerTitleFromRecord(rec: Record<string, unknown> | null | undefined): string {
   if (!rec) return ''
   if (typeof rec.title === 'string' && rec.title.trim()) return rec.title.trim()
-  const name = typeof rec.name === 'string' ? rec.name : ''
-  const role = typeof rec.role === 'string' ? rec.role : ''
-  return nameRoleLabel(name, role)
+  if (typeof rec.name === 'string' && rec.name.trim()) return rec.name.trim()
+  return 'Agent'
 }
 
 function peerSessionIdFromRecord(rec: Record<string, unknown> | null | undefined): string | undefined {
@@ -114,24 +107,16 @@ function PeerTitle({
     : <span className={cn('min-w-0 truncate', className)}>{title}</span>
 }
 
-/** Prefer agent-chosen `name` (never harness brand). */
 function launchNameRole(launch: Record<string, unknown>): string {
   const config = launch.config && typeof launch.config === 'object'
     ? launch.config as Record<string, unknown>
     : null
-  const name = typeof launch.name === 'string' && launch.name.trim()
-    ? launch.name.trim()
-    : typeof config?.name === 'string' && config.name.trim()
-      ? config.name.trim()
-      : typeof launch.launchId === 'string' && launch.launchId.length <= 32
-        ? launch.launchId
-        : 'Agent'
-  const role = typeof launch.role === 'string'
-    ? launch.role.trim()
-    : typeof config?.role === 'string'
-      ? String(config.role).trim()
-      : 'Agent'
-  return nameRoleLabel(name, role)
+  const candidates = [launch.title, config?.title, launch.name, config?.name]
+  for (const candidate of candidates) {
+    if (typeof candidate === 'string' && candidate.trim()) return candidate.trim()
+  }
+  if (typeof launch.launchId === 'string' && launch.launchId.length <= 32) return launch.launchId
+  return 'Agent'
 }
 
 function requestSummary(
@@ -293,11 +278,11 @@ export function SessionCollabToolBlockPresenter({
     })
   } else if (isStart) {
     Icon = Users
-    const name = typeof parsed?.name === 'string' ? parsed.name : ''
-    const role = typeof parsed?.role === 'string' ? parsed.role : ''
     const title = typeof parsed?.title === 'string' && parsed.title.trim()
       ? parsed.title.trim()
-      : nameRoleLabel(name, role)
+      : typeof parsed?.name === 'string' && parsed.name.trim()
+        ? parsed.name.trim()
+        : ''
     const sid = typeof parsed?.sessionId === 'string' ? parsed.sessionId : undefined
     if (title) {
       summaryPeer = { title, sessionId: sid }

@@ -21,8 +21,7 @@ const spawnLaunch: SessionAgentLaunchProposal = {
   mode: 'spawn',
   agentId: 'claude-base',
   summary: 'Review the diff.',
-  name: 'Ada',
-  role: 'Reviewer',
+  title: 'Ada - Reviewer',
   config: { cwd: '/repo' },
 }
 
@@ -32,8 +31,7 @@ const linkLaunch: SessionAgentLaunchProposal = {
   agentId: '',
   sessionId: 'peer',
   summary: 'Agree on the API.',
-  name: 'Peer',
-  role: 'Peer',
+  title: 'Peer',
   config: {},
 }
 

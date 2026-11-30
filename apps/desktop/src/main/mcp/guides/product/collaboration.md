@@ -6,15 +6,15 @@ Read this before `session_collab_request`, especially when a child needs an isol
 
 | `mode` | Purpose | Request fields | Start `task` | Injection |
 |--------|---------|----------------|--------------|-----------|
-| `spawn` (default) | Create a **new** child session you keep talking to | `agentId`, `name`, `role`, `summary` | Required | Child gets a collaboration **system prompt** naming you as its parent |
-| `handoff` | Create a **new top-level sibling** that takes the task over | `agentId`, `name`, `role`, `summary` | Required | **None.** No mailbox. The task is delivered as the opening turn with a provenance line naming you. |
+| `spawn` (default) | Create a **new** child session you keep talking to | `agentId`, `title`, `summary` | Required | Child gets a collaboration **system prompt** naming you as its parent |
+| `handoff` | Create a **new top-level sibling** that takes the task over | `agentId`, `title`, `summary` | Required | **None.** No mailbox. The task is delivered as the opening turn with a provenance line naming you. |
 | `link` | Mailbox with an **existing** session | `sessionId`, `summary` | Optional opening body; omit for wake-only | Peer is woken via **turn injection** only — never system prompt. Link peers stay top-level in the sidebar (not nested under the initiator). |
 
 `sessionId` for `link` must be a real SuperOne session id (from `@session` mentions or `session_list` / `session_search`). Never invent ids. Do not use `spawn` or `handoff` when the target already exists.
 
 ### `spawn` or `handoff`?
 
-Both take the same launch shape (`agentId`, `name`, `role`, `summary`, `config`) and a `task` at start. Pick by whether you stay responsible for the work.
+Both take the same launch shape (`agentId`, `title`, `summary`, `config`) and a `task` at start. Pick by whether you stay responsible for the work.
 
 | Ask | Use |
 |-----|-----|
@@ -45,7 +45,7 @@ A suggestion is a card the user may launch whenever they like. Launching it is a
 | Step | Action |
 |------|--------|
 | 1 | **Spawn / handoff:** call `session_collab_list_agents` and choose an `agentId` by its `description`. Only when a launch needs `config` beyond the user's defaults, call it again with that `id` (see [Launch defaults](#launch-defaults-providers-and-accounts)). **Link:** take `sessionId` from `@session` / session tools. |
-| 2 | Call `session_collab_request` with one or more launches (`mode` optional, defaults to `spawn`). Spawn/handoff: invent `name`/`role` and pass a short `summary` for the user to approve. Link: pass `sessionId` + `summary`. Do not write the brief yet — a rejected request never costs it. |
+| 2 | Call `session_collab_request` with one or more launches (`mode` optional, defaults to `spawn`). Spawn/handoff: pass a concise `title` (e.g. a short task title, or `"Name - Role"` when distinguishing multiple agents) and a short `summary` for the user to approve. Link: pass `sessionId` + `summary`. Do not write the brief yet — a rejected request never costs it. |
 | 3 | The host asks the user to confirm, except for launches [pre-approved](#pre-approved-launches) by the user's setting. Each approved launch returns its `launchId`. |
 | 4 | Call `session_collab_start({ launchId, task })` for every approved launch back-to-back. `task` is the full Markdown brief. Spawn: host creates the child and delivers `task`. Handoff: host creates the sibling and delivers `task`. Link: host binds the peer and wakes it; a `task` becomes the opening mailbox message. A retry with the same `launchId` is idempotent and keeps the first `task`. |
 | 5 | Spawn/link only: exchange durable Markdown handoffs with `session_collab_send({ to: sessionId })` and `session_collab_retrieve`. Delivery is push-based; never poll while waiting. Handoff has no step 5. |
@@ -79,8 +79,7 @@ Then start it with the opening message:
     {
       "mode": "handoff",
       "agentId": "claude-base",
-      "name": "Dana",
-      "role": "Implementer",
+      "title": "Migrate Phase 2",
       "summary": "Continue the migration with phase 2"
     }
   ]
@@ -174,8 +173,7 @@ Default for “review my local changes” / “code review this session’s diff
   "launches": [
     {
       "agentId": "codex-base",
-      "name": "Casey",
-      "role": "Reviewer",
+      "title": "Casey - Reviewer",
       "summary": "Review uncommitted WIP (read-only); report bugs with file:line, no fixes"
     }
   ]
@@ -191,8 +189,7 @@ Omit `cwd`. Give each implementer a unique branch.
   "launches": [
     {
       "agentId": "claude-base",
-      "name": "Alice",
-      "role": "Implementer",
+      "title": "Alice - API",
       "summary": "Implement API change + tests",
       "config": {
         "worktree": {
@@ -205,8 +202,7 @@ Omit `cwd`. Give each implementer a unique branch.
     },
     {
       "agentId": "codex-base",
-      "name": "Blake",
-      "role": "Implementer",
+      "title": "Blake - UI",
       "summary": "Implement UI change + tests",
       "config": {
         "worktree": {
@@ -230,8 +226,7 @@ Only when an implementer already has `feat/api-change` checked out in another wo
   "launches": [
     {
       "agentId": "codex-base",
-      "name": "Casey",
-      "role": "Reviewer",
+      "title": "Review feat/api-change",
       "summary": "Review feat/api-change for correctness risks",
       "config": {
         "worktree": {
@@ -254,8 +249,7 @@ Set `cwd` only because this launch targets a genuinely different project root. T
   "launches": [
     {
       "agentId": "claude-base",
-      "name": "Dana",
-      "role": "Implementer",
+      "title": "OtherApp client change",
       "summary": "Implement the matching client change in OtherApp",
       "config": {
         "cwd": "/Users/you/Code/OtherApp",

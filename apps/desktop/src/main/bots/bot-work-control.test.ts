@@ -120,7 +120,7 @@ describe('bot work session takeover and handback', () => {
       parentSessionId: homeThread.sessionId,
       childSessionId: 'work-1',
       agentId: 'claude',
-      config: { launchId: 'launch-1', name: 'Fix CI', role: 'work' },
+      config: { launchId: 'launch-1', title: 'Fix CI' },
     })
     store.markStarted(grantId)
     markGrantsBotParent(homeThread.sessionId, ['launch-1'], bot.id)
@@ -157,6 +157,9 @@ describe('bot work session takeover and handback', () => {
     const grant = store.spawnGrantForChild('work-1')
     expect(grant).not.toBeNull()
     expect(grant?.parent_session_id).toBe(homeThread.sessionId)
+    const parsedConfig = JSON.parse(grant!.config_json) as Record<string, unknown>
+    expect(parsedConfig.title).toBe('Fix CI')
+    expect(parsedConfig.role).toBeUndefined()
     expect(sent).toHaveLength(1)
     expect(sent[0]?.sessionId).toBe(homeThread.sessionId)
     expect(sent[0]?.content).toContain('handed control of work session "Fix CI" (work-1) back to you')

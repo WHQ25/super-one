@@ -358,7 +358,7 @@ export async function startRemoteChild(input: RemoteChildInput & {
     rememberRemote(input, { eventCursor })
   }
   // The full grant id, not a caller branch and not an 8-character prefix.
-  const branchName = `superone/${branchSlug(input.config.name ?? 'agent')}-${grantId}`
+  const branchName = `superone/${branchSlug(input.config.title ?? input.config.name ?? 'agent')}-${grantId}`
   let cwd = remote.cwd
   let branch: string | null = remote.branch ?? null
   if (!cwd) {
@@ -456,7 +456,6 @@ export function remoteChildTarget(childSessionId: string): SessionAgentRemoteLau
   return grant ? parseGrantConfig(grant.config_json).remote ?? null : null
 }
 
-/** `Name - Role · Machine` of a child on another machine; null for any other session. */
 export function remoteChildLabel(childSessionId: string): string | null {
   const grant = collaborationStore().spawnGrantForChild(childSessionId)
   const remote = grant ? parseGrantConfig(grant.config_json).remote : undefined

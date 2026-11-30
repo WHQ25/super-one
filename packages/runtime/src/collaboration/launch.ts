@@ -32,31 +32,14 @@ function humanLaunchId(launchId: string | undefined): string | undefined {
   return id && id.length <= 32 && !UUID_RE.test(id) ? id : undefined
 }
 
-/** Prefer explicit role, then human launchId, then a short task-derived label. */
-export function deriveCollaborationRole(input: {
-  role?: string
-  launchId?: string
-  task: string
-}): string {
-  const explicit = input.role?.trim()
-  if (explicit) return explicit.slice(0, LABEL_MAX)
-  const fromId = humanLaunchId(input.launchId)
-  if (fromId) return fromId
-  const firstLine = input.task.split(/\n/, 1)[0]?.trim() ?? ''
-  const youAre = firstLine.match(/^(?:you are|role)\s*[:\-]?\s*(.+)$/i)
-  if (youAre?.[1]) return youAre[1].replace(/[.\s]+$/g, '').slice(0, 40)
-  return 'Agent'
-}
-
-/** Agent-chosen display name — never the harness brand. */
-export function deriveCollaborationName(input: { name?: string; launchId?: string }): string {
-  const explicit = input.name?.trim()
+export function deriveCollaborationName(input: { title?: string; name?: string; launchId?: string }): string {
+  const explicit = input.title?.trim() || input.name?.trim()
   if (explicit) return explicit.slice(0, LABEL_MAX)
   return humanLaunchId(input.launchId) ?? 'Agent'
 }
 
-export function collaborationSessionTitle(name: string, role: string): string {
-  return `${name.trim() || 'Agent'} - ${role.trim() || 'Agent'}`
+export function collaborationSessionTitle(title: string): string {
+  return title.trim() || 'Agent'
 }
 
 export function parseGrantConfig<T extends object = SessionAgentLaunchConfig>(raw: string): T {
@@ -71,8 +54,8 @@ function invalid(message: string): never {
   throw new CollaborationError(message, 'invalid_argument')
 }
 
-function assertLabel(kind: 'name' | 'role', value: string): string {
-  if (value.length > LABEL_MAX) invalid(`A launch ${kind} may contain at most ${LABEL_MAX} characters`)
+function assertTitle(value: string): string {
+  if (value.length > LABEL_MAX) invalid(`A launch title may contain at most ${LABEL_MAX} characters`)
   return value
 }
 
@@ -85,33 +68,25 @@ export function assertLaunchCount(count: number): void {
 
 export interface LaunchLabels {
   summary: string
-  name: string
-  role: string
+  title: string
 }
 
-/**
- * Validate what the user approves for one launch. Link launches default their
- * labels from the existing peer; spawn and handoff must name the new session.
- */
 export function normalizeLaunchLabels(
   mode: SessionCollabLaunchMode,
-  launch: { summary?: string; name?: string; role?: string },
+  launch: { summary?: string; title?: string; name?: string },
   linkPeerTitle?: string,
 ): LaunchLabels {
   const summary = launch.summary?.trim()
   if (!summary) invalid('Every launch must include a non-empty summary')
+  const rawTitle = launch.title?.trim() || launch.name?.trim()
   if (mode === 'link') {
     return {
       summary,
-      name: assertLabel('name', launch.name?.trim() || linkPeerTitle || ''),
-      role: assertLabel('role', launch.role?.trim() || 'Peer'),
+      title: assertTitle(rawTitle || linkPeerTitle || ''),
     }
   }
-  const name = launch.name?.trim()
-  if (!name) invalid(`Every ${mode} launch must include a non-empty name`)
-  const role = launch.role?.trim()
-  if (!role) invalid(`Every ${mode} launch must include a non-empty role`)
-  return { summary, name: assertLabel('name', name), role: assertLabel('role', role) }
+  if (!rawTitle) invalid(`Every ${mode} launch must include a non-empty title`)
+  return { summary, title: assertTitle(rawTitle) }
 }
 
 /**

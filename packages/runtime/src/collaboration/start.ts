@@ -15,8 +15,6 @@ export interface ApprovedLaunch {
   /** Link only: the existing peer session. */
   sessionId?: string
   summary: string
-  name: string
-  role: string
   title: string
   config: SessionAgentLaunchConfig
   reused: boolean
@@ -38,8 +36,8 @@ export function recordApprovedLaunch(
   config: SessionAgentLaunchConfig,
 ): { grantId: string; approved: ApprovedLaunch } {
   const mode = resolveLaunchMode(launch.mode)
-  const { launchId, summary, name, role } = launch
-  const title = collaborationSessionTitle(name, role)
+  const { launchId, summary } = launch
+  const title = collaborationSessionTitle(launch.title || launch.name || '')
   if (mode === 'link') {
     const peerSessionId = launch.sessionId?.trim()
     if (!peerSessionId) throw new CollaborationError('Link launches require sessionId', 'invalid_argument')
@@ -50,15 +48,14 @@ export function recordApprovedLaunch(
       return {
         grantId: existing.grant_id,
         approved: {
-          launchId, mode, agentId: existing.agent_id, sessionId: peerSessionId, summary, name, role, title,
+          launchId, mode, agentId: existing.agent_id, sessionId: peerSessionId, summary, title,
           config: existingConfig, reused: true,
         },
       }
     }
     const linkConfig = {
       launchId,
-      name,
-      role,
+      title,
       summary,
       peerSessionId,
       peerTitle: launch.peerTitle,
@@ -70,17 +67,17 @@ export function recordApprovedLaunch(
     return {
       grantId,
       approved: {
-        launchId, mode, agentId: '', sessionId: peerSessionId, summary, name, role, title,
+        launchId, mode, agentId: '', sessionId: peerSessionId, summary, title,
         config: linkConfig, reused: false,
       },
     }
   }
-  const grantConfig = { ...config, launchId, name, role, summary }
+  const grantConfig = { ...config, launchId, title, summary }
   const grantId = store.createGrant({ kind: mode, parentSessionId, agentId: launch.agentId, config: grantConfig })
   return {
     grantId,
     approved: {
-      launchId, mode, agentId: launch.agentId, summary, name, role, title, config: grantConfig, reused: false,
+      launchId, mode, agentId: launch.agentId, summary, title, config: grantConfig, reused: false,
     },
   }
 }

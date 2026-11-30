@@ -16,7 +16,6 @@ import {
   CollaborationError,
   collaborationSessionTitle,
   deriveCollaborationName,
-  deriveCollaborationRole,
   describeLaunchedPeer,
   handoffTaskContent,
   linkActivationWakeText,
@@ -50,8 +49,6 @@ export interface CollaborationStartResult {
   sessionId: string
   peerSessionId?: string
   reused: boolean
-  name: string
-  role: string
   title: string
   config: SessionAgentLaunchConfig
 }
@@ -165,8 +162,6 @@ async function startLink(ctx: CollaborationContext, grant: GrantRow): Promise<Co
     sessionId: peerSessionId,
     peerSessionId,
     reused: alreadyStarted,
-    name: peer.name,
-    role: peer.role,
     title: peer.title,
     config: peer.config,
   }
@@ -216,8 +211,6 @@ export async function startCollaboration(
       mode: grant.kind,
       sessionId: existingSessionId,
       reused: true,
-      name: peer.name,
-      role: peer.role,
       title: peer.title,
       config: peer.config,
     }
@@ -274,9 +267,7 @@ export async function startCollaboration(
   const harnessId = (profile?.harnessId
     ?? normalizeSessionHarnessId(grant.agent_id)
     ?? 'claude') as HarnessId
-  const displayName = deriveCollaborationName({ name: config.name })
-  const role = deriveCollaborationRole({ role: config.role, task: grant.task })
-  const title = collaborationSessionTitle(displayName, role)
+  const title = collaborationSessionTitle(deriveCollaborationName({ title: config.title, name: config.name }))
 
   let child
   try {
@@ -331,8 +322,6 @@ export async function startCollaboration(
     mode: grant.kind,
     sessionId: child.sessionId,
     reused: false,
-    name: displayName,
-    role,
     title,
     config: {
       model: config.model,
@@ -343,8 +332,7 @@ export async function startCollaboration(
       claudeFastMode: config.claudeFastMode,
       cwd,
       apiProviderId: config.apiProviderId ?? null,
-      name: displayName,
-      role,
+      title,
       ...(config.worktree ? { worktree: config.worktree } : {}),
       ...(config.worktreePath ? { worktreePath: config.worktreePath } as never : {}),
     },

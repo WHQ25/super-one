@@ -358,8 +358,9 @@ describe('built-in superone tool registration surfaces', () => {
     const properties = item.properties as Record<string, Record<string, unknown>>
     expect(properties.mode).toMatchObject({ enum: ['spawn', 'handoff', 'link'] })
     expect(properties.sessionId).toMatchObject({ minLength: 1 })
-    expect(properties.name).toMatchObject({ minLength: 1, maxLength: 64 })
-    expect(properties.role).toMatchObject({ minLength: 1, maxLength: 64 })
+    expect(properties.title).toMatchObject({ minLength: 1, maxLength: 64 })
+    expect(properties.name).toBeUndefined()
+    expect(properties.role).toBeUndefined()
     expect(properties.summary).toMatchObject({ minLength: 1 })
     expect(properties.summary).not.toHaveProperty('maxLength')
     // The brief is passed to session_collab_start, so a rejected request never costs it.

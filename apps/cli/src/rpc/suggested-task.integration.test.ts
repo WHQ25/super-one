@@ -169,7 +169,7 @@ describe('suggested tasks stay on their source execution environment', () => {
 
   it('keeps suggestions restricted to the main session on a node', async () => {
     const { rt, sessionId } = await boot()
-    const request = await rt.collaboration.request({ parentSessionId: sessionId, launches: [{ launchId: 'spawn', mode: 'spawn', agentId: 'claude-base', name: 'Child', role: 'Reviewer', summary: 'Review' }] })
+    const request = await rt.collaboration.request({ parentSessionId: sessionId, launches: [{ launchId: 'spawn', mode: 'spawn', agentId: 'claude-base', title: 'Child - Reviewer', summary: 'Review' }] })
     if (request.status !== 'approved') throw new Error('Expected approved')
     const child = await rt.collaboration.start({ callerSessionId: sessionId, launchId: request.launches[0].launchId, task: 'Review the code' })
     expect(() => rt.collaboration.suggestTask(child.sessionId, INPUT)).toThrow(/main session/)

@@ -1253,15 +1253,8 @@ export interface SessionAgentLaunchConfig {
    * (Codex Fast travels as {@link fastMode}). Not agent- or user-editable.
    */
   options?: Omit<AgentProfileOptions, 'fastMode'>
-  /**
-   * Agent-chosen human display name (not harness brand). Combined with role for
-   * titles: `Name - Role`. Not user-editable in the confirm UI.
-   */
+  title?: string
   name?: string
-  /**
-   * Temporary collaboration role for sidebar title (`Name - Role`).
-   * Set by the requesting agent; not user-editable in the confirm UI.
-   */
   role?: string
   /** Host-resolved target when the child runs on another machine. Not agent- or user-editable. */
   remote?: SessionAgentRemoteLaunch
@@ -1367,17 +1360,9 @@ export interface SessionAgentLaunchProposal {
    * session_collab_start after approval, so a rejected request is cheap to redo.
    */
   summary: string
-  /**
-   * Agent-chosen human label (e.g. "Alice", "Diff Reviewer") — not the harness
-   * name. Used for session title and tool summaries: `Name - Role`.
-   * For `link`, defaults to the peer session title when omitted.
-   */
-  name: string
-  /**
-   * Temporary role label used for child session title: `Name - Role`.
-   * For `link`, defaults to `"Peer"` when omitted.
-   */
-  role: string
+  title: string
+  name?: string
+  role?: string
   config: SessionAgentLaunchConfig
 }
 

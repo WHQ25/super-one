@@ -38,10 +38,10 @@ function permissionToolLabel(toolName: string, t: PendingReasonT): string {
 
 function launchChipName(launch: SessionAgentLaunchProposal): string {
   if (launch.mode === 'link') {
-    return (launch.peerTitle || launch.name || launch.sessionId || 'session').trim()
+    return (launch.peerTitle || launch.title || launch.name || launch.sessionId || 'session').trim()
   }
-  const name = launch.name?.trim()
-  if (name) return name
+  const title = (launch.title ?? launch.config.title ?? launch.name ?? launch.config.name)?.trim()
+  if (title) return title
   return launch.agentId
 }
 
@@ -56,12 +56,7 @@ export function collabPendingReason(
   const launches = payload?.launches ?? []
   if (launches.length === 0) return t('sidebar.pending.collabFallback')
   if (launches.length === 1) {
-    const launch = launches[0]!
-    const name = launchChipName(launch)
-    const role = launch.role?.trim()
-    return role
-      ? t('sidebar.pending.collabOneWithRole', { name, role })
-      : t('sidebar.pending.collabOne', { name })
+    return t('sidebar.pending.collabOne', { name: launchChipName(launches[0]!) })
   }
   if (launches.length === 2) {
     return t('sidebar.pending.collabTwo', {

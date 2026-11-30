@@ -104,8 +104,8 @@ export async function launchNodeSuggestedTask(ctx: CollaborationContext, session
     const location = await taskLocation(ctx, parent.projectId, cwd, input, taskId, assertControl)
     assertControl()
     const settings = suggestedTaskRunSettings(profile, selected.settings, false)
-    const config = { ...collaborationLaunchDefaults(ctx.deps, profile, settings), ...settings, ...location, name: input.title, role: 'Task' }
-    recordApprovedLaunch(ctx.store, sessionId, { launchId, mode: 'handoff', agentId: profile.id, summary: input.tldr || input.title, name: input.title, role: 'Task', config }, config)
+    const config = { ...collaborationLaunchDefaults(ctx.deps, profile, settings), ...settings, ...location, title: input.title }
+    recordApprovedLaunch(ctx.store, sessionId, { launchId, mode: 'handoff', agentId: profile.id, summary: input.tldr || input.title, title: input.title, config }, config)
   }
   assertControl()
   const started = await startCollaboration(ctx, { callerSessionId: sessionId, launchId, task: input.prompt, controllerClientSessionId, assertControl })

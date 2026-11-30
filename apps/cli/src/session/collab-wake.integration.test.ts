@@ -78,8 +78,7 @@ describe('collab wake + agents confirm', () => {
       launches: [
         {
           agentId: 'claude',
-          name: 'W',
-          role: 'R',
+          title: 'W - R',
           summary: 'Work.',
           config: { cwd: projectDir },
         },
@@ -132,8 +131,7 @@ describe('collab wake + agents confirm', () => {
       launches: [
         {
           agentId: 'claude',
-          name: 'Rev',
-          role: 'Reviewer',
+          title: 'Rev - Reviewer',
           summary: 'Review.',
           config: { cwd: projectDir, effort: 'low' },
         },

@@ -16,7 +16,7 @@ let repo: string
 let bot: BotRow
 
 const launch = (config: SessionAgentLaunchProposal['config'], extra: Partial<SessionAgentLaunchProposal> = {}): SessionAgentLaunchProposal => ({
-  launchId: 'l1', agentId: 'claude-base', name: 'Fixer', role: 'fix the flaky test', summary: 'fix', config, ...extra,
+  launchId: 'l1', agentId: 'claude-base', title: 'Fixer', summary: 'fix', config, ...extra,
 } as SessionAgentLaunchProposal)
 
 beforeEach(() => {

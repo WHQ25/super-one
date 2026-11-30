@@ -29,10 +29,8 @@ export interface CollaborationRequestInput {
     mode?: SessionCollabLaunchMode
     agentId?: string
     sessionId?: string
-    /** Short confirm-UI description; the task itself is passed to start. */
     summary?: string
-    name?: string
-    role?: string
+    title?: string
     config?: NodeLaunchConfig
   }>
   requireUserConfirm?: boolean
@@ -90,7 +88,7 @@ async function normalizeLaunches(
       if (!peer) throw new CollaborationError(`Unknown sessionId for link: ${peerSessionId}`, 'not_found')
       assertNotPeeredElsewhere(ctx.store, input.parentSessionId, peerSessionId)
       const peerTitle = peer.title?.trim() || peerSessionId.slice(0, 8)
-      const { summary, name, role } = normalizeLaunchLabels('link', launch, peerTitle)
+      const { summary, title } = normalizeLaunchLabels('link', launch, peerTitle)
       return {
         launchId,
         mode: 'link',
@@ -99,9 +97,8 @@ async function normalizeLaunches(
         peerTitle,
         peerProjectPath: ctx.deps.projects.get(peer.projectId)?.path,
         summary,
-        name,
-        role,
-        config: { name, role, summary },
+        title,
+        config: { title, summary },
       }
     }
 
@@ -113,7 +110,7 @@ async function normalizeLaunches(
     }
     const profile = resolveProfile(profiles, agentId)
     if (!profile) throw new CollaborationError(`Unknown agent profile: ${agentId}`, 'invalid_argument')
-    const { summary, name, role } = normalizeLaunchLabels(mode, launch)
+    const { summary, title } = normalizeLaunchLabels(mode, launch)
     const safe = safeLaunchConfig(launch.config)
     const defaultCwd = parent.cwd ?? ctx.deps.projects.get(parent.projectId)?.path
     const baseCwd = safe.cwd ?? defaultCwd
@@ -141,8 +138,7 @@ async function normalizeLaunches(
       mode,
       agentId,
       summary,
-      name,
-      role,
+      title,
       config: {
         ...collaborationLaunchDefaults(ctx.deps, profile, safe),
         ...safe,
@@ -150,8 +146,7 @@ async function normalizeLaunches(
         sandboxMode: 'off',
         cwd: existingResolution.cwd ?? baseCwd,
         ...(existingResolution.worktree ? { worktree: existingResolution.worktree } : {}),
-        name,
-        role,
+        title,
       },
     }
   }))

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { openNodeDatabase, type NodeDatabase } from '../db/database'
 import {
   assertNotPeeredElsewhere,
+  describeLaunchedPeer,
   detachSpawnChild,
   readCallerMailbox,
   resolveSendChannel,
@@ -24,18 +25,18 @@ afterEach(() => {
   db.close()
 })
 
-function spawn(parent: string, child: string, name = 'Ada', role = 'Dev') {
+function spawn(parent: string, child: string, title = 'Ada') {
   const grantId = store.createGrant({
-    kind: 'spawn', parentSessionId: parent, agentId: 'claude-base', config: { launchId: `${parent}-${child}`, name, role },
+    kind: 'spawn', parentSessionId: parent, agentId: 'claude-base', config: { launchId: `${parent}-${child}`, title },
   })
-  store.bindStartedSession(store.grantById(grantId)!, child, { name, role })
+  store.bindStartedSession(store.grantById(grantId)!, child, { title })
   return grantId
 }
 
 function link(initiator: string, peer: string, started = true) {
   const grantId = store.createGrant({
     kind: 'link', parentSessionId: initiator, childSessionId: peer, agentId: '',
-    config: { launchId: `${initiator}-${peer}`, name: 'Peer', role: 'Peer' },
+    config: { launchId: `${initiator}-${peer}`, title: 'Peer' },
   })
   if (started) store.markStarted(grantId)
   return grantId
@@ -64,7 +65,19 @@ describe('resolveSendChannel', () => {
     spawn('parent', 'child-b', 'Bo')
     expect(() => resolveSendChannel(store, 'parent', undefined, sessionTitle))
       .toThrow(/child-a .*child-b/)
-    expect(send('parent', 'child-b', 'hi').peer).toMatchObject({ sessionId: 'child-b', name: 'Bo', relation: 'child' })
+    expect(send('parent', 'child-b', 'hi').peer).toMatchObject({ sessionId: 'child-b', title: 'Bo', relation: 'child' })
+  })
+
+  it('resolves legacy grant config without concatenating role', () => {
+    const grantId = store.createGrant({
+      kind: 'spawn',
+      parentSessionId: 'parent',
+      agentId: 'claude-base',
+      config: { launchId: 'legacy-1', name: 'Ada', role: 'Dev' },
+    })
+    store.bindStartedSession(store.grantById(grantId)!, 'legacy-child', { name: 'Ada', role: 'Dev' })
+    const grant = store.grantById(grantId)!
+    expect(describeLaunchedPeer(grant).title).toBe('Ada')
   })
 
   it('opens a link channel only once the link is started, for both sides', () => {
@@ -273,7 +286,7 @@ describe('detachSpawnChild', () => {
 
     const result = detachSpawnChild(store, wakes, 'parent', 'child', sessionTitle)
 
-    expect(result).toMatchObject({ status: 'detached', sessionId: 'child', title: 'Ada - Dev' })
+    expect(result).toMatchObject({ status: 'detached', sessionId: 'child', title: 'Ada' })
     expect(result.messages?.map((message) => message.content)).toEqual(['final report'])
     expect(() => resolveSendChannel(store, 'child', undefined, sessionTitle)).toThrow(DETACHED_FROM_PARENT)
     expect(() => resolveSendChannel(store, 'child', 'parent', sessionTitle)).toThrow(DETACHED_FROM_PARENT)

@@ -1,9 +1,7 @@
 import type { SessionAgentLaunchConfig } from '@superone/shared/agent-types'
 import { CollaborationError } from './errors'
 import {
-  collaborationSessionTitle,
   deriveCollaborationName,
-  deriveCollaborationRole,
   parseGrantConfig,
 } from './launch'
 import type { CollaborationGrantRow, CollaborationStore, MailboxAck } from './store'
@@ -23,8 +21,6 @@ export type CollaborationPeerRelation = 'parent' | 'child' | 'link'
 
 export interface CollaborationPeer {
   sessionId: string
-  name: string
-  role: string
   title: string
   relation: CollaborationPeerRelation
 }
@@ -46,18 +42,14 @@ export interface MailboxMessage {
 /** Resolves a session's display title; null while untitled or unknown. */
 export type SessionTitleLookup = (sessionId: string) => string | null
 
-/** Human-facing identity of the launched side of a grant (agent-chosen, not the harness). */
 export function describeLaunchedPeer(grant: CollaborationGrantRow): {
-  name: string
-  role: string
   title: string
   agentId: string
   config: SessionAgentLaunchConfig
 } {
   const config = parseGrantConfig(grant.config_json)
-  const name = deriveCollaborationName({ name: config.name })
-  const role = deriveCollaborationRole({ role: config.role, task: grant.task })
-  return { name, role, title: collaborationSessionTitle(name, role), agentId: grant.agent_id, config }
+  const title = deriveCollaborationName({ title: config.title, name: config.name })
+  return { title, agentId: grant.agent_id, config }
 }
 
 /** The other endpoint of a channel grant, as seen by `callerSessionId`. */
@@ -73,8 +65,6 @@ export function describePeerForCaller(
     const title = sessionTitle(grant.parent_session_id)?.trim() || grant.parent_session_id.slice(0, 8)
     return {
       sessionId: grant.parent_session_id,
-      name: relation === 'parent' ? 'Parent' : title,
-      role: relation === 'parent' ? '' : 'Peer',
       title,
       relation,
     }
@@ -82,8 +72,6 @@ export function describePeerForCaller(
   const child = describeLaunchedPeer(grant)
   return {
     sessionId: grant.child_session_id ?? '',
-    name: child.name,
-    role: child.role,
     title: child.title,
     relation,
   }

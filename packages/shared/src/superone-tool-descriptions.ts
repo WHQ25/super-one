@@ -189,9 +189,12 @@ export const SESSION_LIST_AGENTS_DESCRIPTION =
 
 export const SESSION_REQUEST_AGENTS_DESCRIPTION =
   'Request user approval for collaboration launches. See the mode field for spawn vs handoff vs link. ' +
-  'Spawn/handoff: pick an agentId from session_collab_list_agents; require name, role, summary. Link: require sessionId + summary. ' +
+  'Spawn/handoff: pick an agentId from session_collab_list_agents; require title, summary. Link: require sessionId + summary. ' +
   'Read read_manual({ domain: "product", topic: "collaboration" }) before the first launch in a session. ' +
   'When the user has turned on default launch pre-approval, an exact local same-project launch of a built-in agent at current user settings needs no confirmation. Otherwise launches ask. Returns launchIds; pass tasks to session_collab_start.'
+
+export const LAUNCH_TITLE_DESCRIPTION =
+  'Spawn/handoff: concise session title (e.g. a short task title, or "Name - Role" when distinguishing multiple agents). Link: optional; defaults to peer session title.'
 
 export const LAUNCH_SUMMARY_DESCRIPTION =
   'Short 2–3 sentence summary the user approves in the confirm dialog. The full brief goes to session_collab_start.'

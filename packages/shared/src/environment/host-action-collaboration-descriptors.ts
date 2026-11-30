@@ -3,6 +3,7 @@ import {
   SESSION_LIST_AGENTS_DESCRIPTION,
   SESSION_REQUEST_AGENTS_DESCRIPTION,
   LAUNCH_SUMMARY_DESCRIPTION,
+  LAUNCH_TITLE_DESCRIPTION,
   LAUNCH_TASK_DESCRIPTION,
   LAUNCH_MODE_DESCRIPTION,
   LAUNCH_SESSION_ID_DESCRIPTION,
@@ -101,17 +102,11 @@ export const HOST_ACTION_COLLABORATION_DESCRIPTORS: HostActionSuperoneToolDescri
                 "minLength": 1,
                 "description": LAUNCH_SUMMARY_DESCRIPTION
               },
-              "name": {
+              "title": {
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 64,
-                "description": "Spawn/handoff: human-friendly session label (e.g. \"Alice\"). Link: optional; defaults to peer session title."
-              },
-              "role": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 64,
-                "description": "Spawn/handoff: role for title \"Name - Role\". Link: optional; defaults to \"Peer\"."
+                "description": LAUNCH_TITLE_DESCRIPTION
               },
               "config": {
                 "type": "object",

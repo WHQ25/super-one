@@ -194,10 +194,10 @@ function applyDraft(
   } catch {
     return { error: 'The confirmed bot is not valid JSON.' }
   }
-  const runtime: BotRuntime = { ...spec.runtime }
-  if (typeof draft.harnessId === 'string' && draft.harnessId.trim()) {
-    runtime.harnessId = draft.harnessId.trim() as HarnessId
-  }
+  const draftHarness = typeof draft.harnessId === 'string' && draft.harnessId.trim() ? draft.harnessId.trim() as HarnessId : spec.runtime.harnessId
+  // On another harness nothing of the proposed runtime applies: only what the card sent is saved,
+  // so a mode the card stopped showing after the switch cannot ride along.
+  const runtime: BotRuntime = draftHarness === spec.runtime.harnessId ? { ...spec.runtime } : { harnessId: draftHarness }
   if ('acpAgentId' in draft) {
     if (typeof draft.acpAgentId === 'string' && draft.acpAgentId.trim()) runtime.acpAgentId = draft.acpAgentId.trim()
     else delete runtime.acpAgentId

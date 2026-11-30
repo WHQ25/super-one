@@ -167,14 +167,21 @@ export function BotConfirmPrompt({
   }), [spec])
 
   const buildConfirmDraft = useCallback((): BotConfirmDraft => ({
-    ...runtimeDraft,
+    name: spec.name,
+    description: spec.description,
+    // Every runtime key, null when unset: main keeps nothing the card no longer shows.
+    model: spec.runtime.model ?? null,
+    effort: spec.runtime.effort ?? null,
+    permissionMode: spec.runtime.permissionMode ?? null,
+    sandboxMode: spec.runtime.sandboxMode ?? null,
+    options: spec.runtime.options ?? null,
     avatar: spec.avatar ?? null,
     harnessId: spec.runtime.harnessId,
     acpAgentId: spec.runtime.acpAgentId ?? null,
     computer: spec.computer,
     projects: spec.projects ?? [],
     ...(operation === 'create' ? { soul } : {}),
-  }), [operation, runtimeDraft, soul, spec])
+  }), [operation, soul, spec])
 
   const confirm = useCallback(() => {
     if (operation === 'delete') onConfirm(deleteData ? { deleteData: true } : undefined)

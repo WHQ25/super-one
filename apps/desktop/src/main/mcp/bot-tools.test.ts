@@ -111,6 +111,22 @@ describe('bot tools', () => {
     expect(readFileSync(join(created.homePath, 'SOUL.md'), 'utf8')).toBe('# CI\nCalm.\n')
   })
 
+  it('saves no permission mode of the proposed harness after the user switches harness in the card', async () => {
+    const propose = (name: string) => botApplyHandler({ action: 'create', name, description: 'Watches CI.', harnessId: 'claude', permissionMode: 'bypassPermissions' }, deps())
+    // The card as it is now: every runtime key, null for what it shows as unset.
+    const full = propose('Full')
+    await answer('accept', { [BOT_DRAFT_FIELD]: JSON.stringify({ name: 'Full', description: 'Watches CI.', harnessId: 'codex', model: null, effort: null, permissionMode: null, sandboxMode: null, options: null }) })
+    expect(bots.get(parse(await full).bot.id)!.spec.runtime).toEqual({ harnessId: 'codex' })
+    // A card that leaves the keys out (an older client) must not keep the hidden mode either.
+    const sparse = propose('Sparse')
+    await answer('accept', { [BOT_DRAFT_FIELD]: JSON.stringify({ name: 'Sparse', description: 'Watches CI.', harnessId: 'codex' }) })
+    expect(bots.get(parse(await sparse).bot.id)!.spec.runtime).toEqual({ harnessId: 'codex' })
+    // On the same harness an absent key still means "as proposed".
+    const same = propose('Same')
+    await answer('accept', { [BOT_DRAFT_FIELD]: JSON.stringify({ name: 'Same', description: 'Edited.' }) })
+    expect(bots.get(parse(await same).bot.id)!.spec.runtime).toEqual({ harnessId: 'claude', permissionMode: 'bypassPermissions' })
+  })
+
   it('rejects a model outside the catalog before asking', async () => {
     const result = parse(await botApplyHandler({ action: 'create', name: 'X', description: 'x', harnessId: 'claude', model: 'gpt' }, deps()))
     expect(result.message).toContain('not in the claude catalog')

@@ -1,19 +1,19 @@
 import { create } from 'zustand'
-import type { GitStatusFile, GitFileDiff, GitFileContent } from '@superone/shared/agent-types'
+import type { GitStatusFile } from '@superone/shared/agent-types'
 import { parseFileLinkTarget } from '@/lib/file-link'
 
+/**
+ * Git status list plus the file selected for highlight / jump-to-line.
+ * File content and diff are loaded by the opened file tab (`useOwnFileData`),
+ * not here, so one open issues one read and one diff.
+ */
 interface SourceControlState {
   files: GitStatusFile[]
   loading: boolean
   selectedFile: string | null
-  fileDiff: GitFileDiff | null
-  fileContent: GitFileContent | null
-  activeTab: 'file' | 'preview'
   scrollToLine: { line: number; seq: number } | null
-  setActiveTab: (tab: 'file' | 'preview') => void
   fetchFiles: (projectPath: string) => Promise<void>
-  selectFile: (projectPath: string, path: string, lineNumber?: number) => Promise<void>
-  clearSelection: () => void
+  selectFile: (path: string, lineNumber?: number) => void
   refresh: (projectPath: string) => Promise<void>
   reset: () => void
 }
@@ -22,12 +22,7 @@ export const useSourceControlStore = create<SourceControlState>((set, get) => ({
   files: [],
   loading: false,
   selectedFile: null,
-  fileDiff: null,
-  fileContent: null,
-  activeTab: 'file',
   scrollToLine: null,
-
-  setActiveTab: (tab) => set({ activeTab: tab }),
 
   fetchFiles: async (projectPath) => {
     set({ loading: true })
@@ -39,11 +34,10 @@ export const useSourceControlStore = create<SourceControlState>((set, get) => ({
     }
   },
 
-  selectFile: async (projectPath, path, lineNumber) => {
+  selectFile: (path, lineNumber) => {
     const parsed = parseFileLinkTarget(path)
     const targetPath = parsed.filePath
     const targetLineNumber = lineNumber ?? parsed.lineNumber
-    const file = get().files.find((f) => f.path === targetPath)
     const isSameFile = get().selectedFile === targetPath
     set({
       selectedFile: targetPath,
@@ -53,46 +47,14 @@ export const useSourceControlStore = create<SourceControlState>((set, get) => ({
           ? {}
           : { scrollToLine: null }),
     })
-    try {
-      const [diff, content] = await Promise.all([
-        window.app.getGitDiffFile(projectPath, targetPath, file?.staged ?? false),
-        window.app.readProjectFile(projectPath, targetPath),
-      ])
-      if (get().selectedFile !== targetPath) return
-      const isMd = /\.(?:md|mdx|markdown)$/i.test(targetPath)
-      const isBinaryPreview =
-        content.language === 'image' ||
-        content.language === 'pdf' ||
-        content.language === 'video' ||
-        content.language === 'audio' ||
-        content.language === 'model' ||
-        content.language === 'office'
-      const isSvg = content.language === 'svg'
-      const autoTab = targetLineNumber ? 'file' : isBinaryPreview || isMd || isSvg ? 'preview' : 'file'
-      set({ fileDiff: diff, fileContent: content, ...(isSameFile && !targetLineNumber ? {} : { activeTab: autoTab }) })
-    } catch {
-      if (get().selectedFile !== targetPath) return
-      set({ fileDiff: null, fileContent: null })
-    }
   },
 
-  clearSelection: () => set({ selectedFile: null, fileDiff: null, fileContent: null, scrollToLine: null }),
-
-  refresh: async (projectPath) => {
-    await get().fetchFiles(projectPath)
-    const selected = get().selectedFile
-    if (selected) {
-      await get().selectFile(projectPath, selected)
-    }
-  },
+  refresh: (projectPath) => get().fetchFiles(projectPath),
 
   reset: () => set({
     files: [],
     loading: false,
     selectedFile: null,
-    fileDiff: null,
-    fileContent: null,
-    activeTab: 'file',
     scrollToLine: null,
   }),
 }))

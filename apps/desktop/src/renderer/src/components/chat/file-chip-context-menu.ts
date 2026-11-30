@@ -91,9 +91,9 @@ export function useFileChipActions(filePath: string | undefined, lineNumber?: nu
   const open = (): void => {
     if (!filePath) return
     const openPath = toProjectRelativePath(filePath, projectRoot)
-    // selectFile needs a project root for git/diff IPC; absolute external paths
-    // still read via readProjectFile when the path is absolute.
-    if (projectRoot) void useSourceControlStore.getState().selectFile(projectRoot, openPath, lineNumber)
+    // Only project files take part in source-control selection; external
+    // absolute paths open without highlight or jump-to-line.
+    if (projectRoot) useSourceControlStore.getState().selectFile(openPath, lineNumber)
     if (root) openNewFileTab(absoluteFilePath(filePath, root), { fileRoot: root })
     else openFileTab(openPath)
   }

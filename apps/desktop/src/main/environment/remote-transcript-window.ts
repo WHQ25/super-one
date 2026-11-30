@@ -120,7 +120,7 @@ export async function loadRemoteTranscriptWindow(
   const startedAt = held?.current.older
   let result = await call(request(true))
   // A patch moved the start while the page was read: joining it would leave a gap.
-  if (placement === 'older' && held && held.current.older !== startedAt) return { held, snapshot: heldSnapshot(held, input.sessionId) }
+  if (placement === 'older' && held && !sameAnchor(held.current.older, startedAt)) return { held, snapshot: heldSnapshot(held, input.sessionId) }
   let applied = mergeDesktopWindow(held?.current ?? null, result, placement, dropped)
   if (applied.missing.length) {
     result = await call(request(false))
@@ -237,6 +237,11 @@ export function presentDesktopWindowPatch(
     rows: sync.messages().filter((message) => changed.has(message.id)),
     edges,
   }
+}
+
+/** Patches rebuild the window state, so its start is compared by value. */
+function sameAnchor(a: TranscriptWindowAnchor | null | undefined, b: TranscriptWindowAnchor | null | undefined): boolean {
+  return a === b || (!!a && !!b && a.messageId === b.messageId && a.key === b.key)
 }
 
 /**

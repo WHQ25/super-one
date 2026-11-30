@@ -552,6 +552,22 @@ describe('remote window reach after a tail read', () => {
     expect(held.current.messages.filter((message) => message.omittedBefore > 0).length).toBeLessThanOrEqual(1)
   })
 
+  it('joins a page when a patch during the read leaves the window start in place', async () => {
+    let transcript = [...conversation(6), reply(80)]
+    const { views, call } = host(() => transcript)
+    const held = (await loadRemoteTranscriptWindow(call, null, { sessionId: 's', viewport })).held
+    const start = held.current.older!
+    const racing = async (request: TranscriptWindowRequest & { holder: string }) => {
+      const result = await call(request)
+      transcript = [...transcript, { ...reply(1), id: 'b', content: [{ type: 'text' as const, text: 'New' }] }]
+      for (const { patch } of views.patches('s', transcript)) expect(held.applyPatch(patch)).toBe(true)
+      return result
+    }
+    const paged = await loadRemoteTranscriptWindow(racing, held, { sessionId: 's', viewport, anchor: start, direction: 'before' })
+    expect(held.current.messages.at(-1)?.id).toBe('b')
+    expect(paged.snapshot.transcriptWindow?.older).not.toEqual(start)
+  })
+
   it('pages history a patch dropped back in from the bodies main let go of', async () => {
     let transcript = conversation(6)
     const { views, call } = host(() => transcript)

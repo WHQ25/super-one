@@ -50,6 +50,20 @@ export function registerBotIpc(ipc: Pick<IpcMain, 'handle'>): void {
     }
     return service().forwardToBot(botId, content)
   })
+  ipc.handle(BOT_CHANNELS.takeOverWorkSession, async (_event, sessionId: string) => {
+    if (typeof sessionId !== 'string' || !sessionId.trim()) {
+      throw new Error('Invalid sessionId')
+    }
+    const { takeOverBotWorkSession } = await import('./bot-work')
+    return takeOverBotWorkSession(service(), sessionId.trim())
+  })
+  ipc.handle(BOT_CHANNELS.handbackWorkSession, async (_event, sessionId: string, messageId?: string) => {
+    if (typeof sessionId !== 'string' || !sessionId.trim()) {
+      throw new Error('Invalid sessionId')
+    }
+    const { handbackBotWorkSession } = await import('./bot-work')
+    return handbackBotWorkSession(service(), sessionId.trim(), typeof messageId === 'string' && messageId.trim() ? messageId.trim() : undefined)
+  })
   ipc.handle(BOT_CHANNELS.rotateHome, (_event, botId: string) => service().newHome(botId))
   ipc.handle(BOT_CHANNELS.update, (_event, input: { id: string; spec: unknown }) => {
     const parsed = parseBotSpec(input?.spec)

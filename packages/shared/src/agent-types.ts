@@ -3376,6 +3376,7 @@ export interface SessionHistoryEntry {
    */
   remoteController?: SessionRemoteControllerInfo
   botSource?: SessionBotSource
+  botControl?: 'bot' | 'user'
 }
 
 export interface SessionBotSource {

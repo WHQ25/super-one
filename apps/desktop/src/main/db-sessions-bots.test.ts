@@ -8,7 +8,7 @@ vi.mock('./logger', () => ({ default: { debug: vi.fn(), info: vi.fn(), warn: vi.
 vi.mock('./usage-stats-service', () => ({ activityHarnessKind: vi.fn(), recordSessionStarted: vi.fn(), recordMessageCounts: vi.fn() }))
 vi.mock('./app-settings-service', () => ({ dropMiniAppOrderBucket: vi.fn() }))
 
-import { ensureBotsSchema, homeThreadUnread, insertBotRow, markBotSession } from './db-bots'
+import { ensureBotsSchema, getBotSessionControl, homeThreadUnread, insertBotRow, markBotSession, setBotSessionControl } from './db-bots'
 import { listPinnedSessions, listSessionsForProjectId, listSettledSessions, searchSessionsByTitle, setSessionSeenReceipt } from './db-sessions'
 import { getRecentFolders } from './recent-folders'
 
@@ -59,10 +59,18 @@ describe('bots stay out of project lists', () => {
     const active = listSessionsForProjectId('p1', 20, 0, { rootsOnly: true })
     expect(active.map((row) => row.sessionId)).toEqual(['work-repo', 'user-pinned'])
     expect(active[0]?.botSource).toEqual({ botId: 'b2', name: 'Helper', avatar: { preset: 'orb', color: '#10b981' } })
-    expect(listPinnedSessions().map((row) => row.sessionId)).toEqual(['work-repo', 'user-pinned'])
-    expect(listSettledSessions().sessions.map((row) => row.sessionId)).toEqual(['work-settled', 'user-settled'])
-    expect(searchSessionsByTitle('fix').map((row) => row.sessionId)).toContain('work-repo')
-    expect(searchSessionsByTitle('fix').map((row) => row.sessionId)).not.toContain('work-home')
+    expect(active[0]?.botControl).toBe('bot')
+    expect(active[1]?.botControl).toBeUndefined()
+    expect(getBotSessionControl('work-repo')).toBe('bot')
+    expect(getBotSessionControl('user-pinned')).toBeNull()
+    expect(getBotSessionControl('run-repo')).toBeNull()
+
+    setBotSessionControl('work-repo', 'user')
+    expect(getBotSessionControl('work-repo')).toBe('user')
+    expect(listSessionsForProjectId('p1', 20, 0, { rootsOnly: true })[0]?.botControl).toBe('user')
+    expect(listPinnedSessions()[0]?.botControl).toBe('user')
+    expect(listSettledSessions().sessions[0]?.botControl).toBe('bot')
+    expect(searchSessionsByTitle('fix').find((row) => row.sessionId === 'work-repo')?.botControl).toBe('user')
   })
 })
 

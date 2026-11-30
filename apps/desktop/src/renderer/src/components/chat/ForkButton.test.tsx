@@ -6,13 +6,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ChatMessage } from '@superone/shared/agent-types'
 import { ForkButton } from './ForkButton'
 
-const { handoffMock, mockState } = vi.hoisted(() => ({
+const { handoffMock, handbackMock, mockState } = vi.hoisted(() => ({
   handoffMock: vi.fn(),
+  handbackMock: vi.fn(),
   mockState: {
     activeProject: '/repo',
     projectSessions: {
       '/repo': {
         _activeSessionId: 's-1',
+        sessions: [] as Array<{ sessionId: string; botSource?: { botId: string; name: string }; botControl?: 'bot' | 'user' }>,
         _sessions: {
           's-1': {
             messages: [
@@ -29,7 +31,10 @@ const { handoffMock, mockState } = vi.hoisted(() => ({
 }))
 
 vi.mock('@/stores/chat', () => ({
-  useChatStore: { getState: () => mockState },
+  useChatStore: Object.assign(
+    (selector: (s: typeof mockState) => unknown) => selector(mockState),
+    { getState: () => mockState },
+  ),
 }))
 
 vi.mock('@/lib/session-continuation', () => ({
@@ -42,6 +47,7 @@ vi.mock('react-i18next', () => ({
 
 afterEach(() => {
   vi.clearAllMocks()
+  mockState.projectSessions['/repo'].sessions = []
 })
 
 function msg(id: string): ChatMessage {
@@ -74,5 +80,36 @@ describe('ForkButton', () => {
     await user.click(await screen.findByText('sidebar.contextMenu.handOffToNewSession'))
 
     expect(handoffMock).toHaveBeenCalledWith('/repo', 's-1', 'a1')
+  })
+
+  it('hides handback option for non-bot sessions and bot-controlled sessions', async () => {
+    const user = userEvent.setup()
+    const { rerender } = render(<ForkButton message={msg('a2')} />)
+    await user.click(screen.getByTitle('tooltips.fork'))
+    expect(screen.queryByText('sidebar.contextMenu.handbackToBot')).toBeNull()
+
+    mockState.projectSessions['/repo'].sessions = [
+      { sessionId: 's-1', botSource: { botId: 'b1', name: 'CI Bot' }, botControl: 'bot' },
+    ]
+    rerender(<ForkButton message={msg('a2')} />)
+    expect(screen.queryByText('sidebar.contextMenu.handbackToBot')).toBeNull()
+  })
+
+  it('shows handback option for taken-over bot sessions and calls handbackWorkSession', async () => {
+    const user = userEvent.setup()
+    mockState.projectSessions['/repo'].sessions = [
+      { sessionId: 's-1', botSource: { botId: 'b1', name: 'CI Bot' }, botControl: 'user' },
+    ]
+    handbackMock.mockResolvedValue({ botControl: 'bot' })
+    const previousBots = window.app?.bots
+    Object.assign(window, { app: { ...window.app, bots: { ...previousBots, handbackWorkSession: handbackMock } } })
+    try {
+      render(<ForkButton message={msg('a2')} />)
+      await user.click(screen.getByTitle('tooltips.fork'))
+      await user.click(await screen.findByText('sidebar.contextMenu.handbackToBot'))
+      expect(handbackMock).toHaveBeenCalledWith('s-1', 'a2')
+    } finally {
+      Object.assign(window, { app: { ...window.app, bots: previousBots } })
+    }
   })
 })

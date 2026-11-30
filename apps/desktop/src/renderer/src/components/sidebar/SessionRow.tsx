@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next'
 import { Bot, ChevronDown, ChevronRight, CircleCheck, Clock, CornerDownRight, Laptop, Loader2, MessageSquare, Mic, Pin, Smartphone, Undo2, Unplug } from 'lucide-react'
 import type { SessionIconProps } from '@superone/ui/components/harness/ClaudeSessionIcon'
 import { resolveSessionIcon } from '@/components/harness/resolve-session-icon'
-import { BotMascotAvatar } from '@superone/chat-view/presenters/BotMascotAvatar'
 import { MarqueeText } from '@superone/ui/components/ui/marquee-text'
 import { cn } from '@superone/ui/lib/utils'
 import { useChatStore } from '@/stores/chat'
@@ -181,21 +180,6 @@ function PlainSessionTitle({ projectPath, sessionId, fallback, className }: { pr
   )
 }
 
-export function SessionBotBadge({ botSource }: { botSource: NonNullable<SessionHistoryEntry['botSource']> }) {
-  const { t } = useTranslation()
-  const label = t('sidebar.botSource', { name: botSource.name })
-  return (
-    <span
-      className="mr-1 inline-flex max-w-20 min-w-0 items-center gap-1 rounded bg-sidebar-foreground/10 px-1 py-px text-[10px] text-sidebar-foreground/75"
-      title={label}
-      aria-label={label}
-    >
-      <BotMascotAvatar bot={botSource} size="xs" interactive={false} className="size-3.5 rounded-sm" />
-      <span className="truncate">{botSource.name}</span>
-    </span>
-  )
-}
-
 function SessionRowTrailing({
   settled,
   settling,
@@ -203,7 +187,6 @@ function SessionRowTrailing({
   hasChildren,
   childrenCollapsed,
   remoteLabel,
-  botSource,
   trailingSlot,
   onToggleChildren,
   onPin,
@@ -215,7 +198,6 @@ function SessionRowTrailing({
   hasChildren: boolean
   childrenCollapsed: boolean
   remoteLabel?: string
-  botSource?: SessionHistoryEntry['botSource']
   trailingSlot?: ReactNode
   onToggleChildren?: () => void
   onPin: () => void
@@ -224,11 +206,6 @@ function SessionRowTrailing({
   const { t } = useTranslation()
   return (
     <div className="ml-auto flex shrink-0 items-center" onDoubleClick={(event) => event.stopPropagation()}>
-      {/* Why this row is at the top of the list. Always visible — the
-          hover-revealed pin, unsettle, and expand buttons beside it are
-          actions, this is a state, and a state the user cannot see
-          explains nothing. */}
-      {botSource && <SessionBotBadge botSource={botSource} />}
       {remoteLabel !== undefined && (
         <span
           className="mr-1 inline-flex max-w-24 min-w-0 items-center gap-1 rounded bg-sidebar-foreground/10 px-1 py-px text-[10px] text-sidebar-foreground/70"
@@ -303,7 +280,6 @@ interface SessionRowProps extends SessionRowCallbacks {
   /** Passed through so focus can step back to this environment. Omitted inherits. */
   focusEnvironmentId?: string | null
   showHarnessIcon?: boolean
-  hideBotSource?: boolean
 }
 
 export const SessionRow = memo(function SessionRow({
@@ -319,7 +295,6 @@ export const SessionRow = memo(function SessionRow({
   environmentOffline = false,
   focusEnvironmentId,
   showHarnessIcon = false,
-  hideBotSource = false,
   onSwitchSession,
   onPinSession,
   onSettleSession,
@@ -442,7 +417,6 @@ export const SessionRow = memo(function SessionRow({
       loadingLabel={t('common.loading')}
       offlineLabel={t('sidebar.sessionOffline')}
       showHarnessIcon={showHarnessIcon}
-      hideBotSource={hideBotSource}
     />
   )
 })
@@ -481,7 +455,6 @@ function SessionRowFrame({
   loadingLabel,
   offlineLabel,
   showHarnessIcon,
-  hideBotSource,
 }: {
   session: SessionHistoryEntry
   folderPath: string
@@ -516,7 +489,6 @@ function SessionRowFrame({
   loadingLabel: string
   offlineLabel: string
   showHarnessIcon?: boolean
-  hideBotSource?: boolean
 }) {
   const focusKey = `session:${folderPath}:${session.sessionId}`
   const rowInner = (
@@ -593,7 +565,6 @@ function SessionRowFrame({
               hasChildren={hasChildren}
               childrenCollapsed={childrenCollapsed}
               remoteLabel={session.remoteController ? (session.remoteController.label ?? '') : undefined}
-              botSource={hideBotSource ? undefined : session.botSource}
               trailingSlot={
                 <SlotScopeProvider
                   active={HARNESS_CAPABILITIES[session.provider ?? 'claude']?.supportsUiPlugins === true}

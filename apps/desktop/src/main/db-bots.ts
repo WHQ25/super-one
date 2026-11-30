@@ -35,6 +35,7 @@ export function ensureBotsSchema(db: Database.Database): void {
   if (!sessionCols.some((c) => c.name === 'bot_id')) db.exec('ALTER TABLE sessions ADD COLUMN bot_id TEXT')
   if (!sessionCols.some((c) => c.name === 'bot_role')) db.exec('ALTER TABLE sessions ADD COLUMN bot_role TEXT')
   if (!sessionCols.some((c) => c.name === 'bot_unread')) db.exec('ALTER TABLE sessions ADD COLUMN bot_unread INTEGER NOT NULL DEFAULT 0')
+  if (!sessionCols.some((c) => c.name === 'bot_control')) db.exec('ALTER TABLE sessions ADD COLUMN bot_control TEXT')
   db.exec('CREATE INDEX IF NOT EXISTS idx_sessions_bot ON sessions(bot_id, bot_role)')
   // A bot's routines are automations in its home project (docs/features/bots.md §Working unattended).
   const automationCols = db.prepare('PRAGMA table_info(automations)').all() as Array<{ name: string }>
@@ -347,7 +348,19 @@ export function botForSession(sessionId: string): BotSessionRef | null {
 }
 
 export function markBotSession(sessionId: string, ref: BotSessionRef): void {
-  getDb().prepare('UPDATE sessions SET bot_id = ?, bot_role = ? WHERE id = ?').run(ref.botId, ref.role, sessionId)
+  getDb().prepare('UPDATE sessions SET bot_id = ?, bot_role = ?, bot_control = ? WHERE id = ?')
+    .run(ref.botId, ref.role, ref.role === 'work' ? 'bot' : null, sessionId)
+}
+
+export function getBotSessionControl(sessionId: string): 'bot' | 'user' | null {
+  const row = getDb().prepare('SELECT bot_id, bot_role, bot_control FROM sessions WHERE id = ?')
+    .get(sessionId) as { bot_id: string | null; bot_role: string | null; bot_control: string | null } | undefined
+  if (!row?.bot_id || row.bot_role !== 'work') return null
+  return row.bot_control === 'user' ? 'user' : 'bot'
+}
+
+export function setBotSessionControl(sessionId: string, control: 'bot' | 'user'): void {
+  getDb().prepare("UPDATE sessions SET bot_control = ? WHERE id = ? AND bot_role = 'work'").run(control, sessionId)
 }
 
 /** A new bot session opens on the bot's model, effort, account and ACP agent. */

@@ -43,11 +43,20 @@ type EnvironmentSessionRow = {
   providerSessionId?: string
   tags?: string[]
   botSource?: SessionHistoryEntry['botSource']
+  botControl?: SessionHistoryEntry['botControl']
 }
 
 /** Active sidebar rows. Hidden system rows and settled sessions stay out of a project list. */
 export function isListedSession(session: { isHidden?: boolean; isSettled?: boolean }): boolean {
   return session.isHidden !== true && session.isSettled !== true
+}
+
+export function withSessionBotControl(
+  sessions: SessionHistoryEntry[],
+  sessionId: string,
+  botControl: 'bot' | 'user',
+): SessionHistoryEntry[] {
+  return sessions.map((entry) => (entry.sessionId === sessionId ? { ...entry, botControl } : entry))
 }
 
 /** Normalize environment listSessions rows to SessionHistoryEntry. */
@@ -71,6 +80,7 @@ export function mapEnvironmentSessionRow(row: EnvironmentSessionRow): SessionHis
     ...(row.acpAgentId ? { acpAgentId: row.acpAgentId } : {}),
     ...(row.providerSessionId ? { providerSessionId: row.providerSessionId } : {}),
     ...(row.botSource ? { botSource: row.botSource } : {}),
+    ...(row.botControl ? { botControl: row.botControl } : {}),
     ...(Array.isArray(row.tags) && row.tags.length
       ? { tags: row.tags.filter((t): t is string => typeof t === 'string') }
       : {}),

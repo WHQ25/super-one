@@ -548,20 +548,27 @@ describe('SessionRow scheduled icon', () => {
     }
   })
 
-  it('shows bot source badge on work sessions unless hideBotSource is set', () => {
+  it('does not render bot source badge on work sessions or pinned sessions', () => {
     const botSession: SessionHistoryEntry = {
       ...entry('work-1', 'Fix CI'),
       botSource: { botId: 'b1', name: 'CI Bot', avatar: { preset: 'orb', color: '#10b981' } },
+      botControl: 'bot',
     }
-    const { rerender } = render(
-      <SessionRow session={botSession} folderPath={FOLDER} animateTitle={false} {...noop} />,
+    render(
+      <div>
+        <SessionRow session={botSession} folderPath={FOLDER} animateTitle={false} {...noop} />
+        <PinnedSessionRow
+          session={{ ...botSession, sessionId: 'work-pinned', title: 'Fix CI Pinned', folderPath: FOLDER, folderName: 'proj' }}
+          isActive={false}
+          status="idle"
+          isUnseen={false}
+          {...noop}
+        />
+      </div>,
     )
-    expect(screen.getByText('CI Bot')).toBeInTheDocument()
-    expect(screen.getByLabelText('Created by CI Bot')).toBeInTheDocument()
-
-    rerender(
-      <SessionRow session={botSession} folderPath={FOLDER} animateTitle={false} hideBotSource {...noop} />,
-    )
+    expect(screen.getByText('Fix CI')).toBeInTheDocument()
+    expect(screen.getByText('Fix CI Pinned')).toBeInTheDocument()
     expect(screen.queryByText('CI Bot')).toBeNull()
+    expect(screen.queryByLabelText('Created by CI Bot')).toBeNull()
   })
 })

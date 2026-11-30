@@ -11,9 +11,22 @@ import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import type { PermissionMode, SessionAgentLaunchProposal } from '@superone/shared/agent-types'
 import { BOT_GIT_PUSH_RULES, botPermissionMode, permissionModeRank } from '@superone/shared/bot'
-import { listBotWorkSessionsToReattach, moveSessionToProject, type BotRow } from '../db-bots'
+import { detachSpawnChild } from '@superone/runtime/collaboration'
+import {
+  getBotSessionControl,
+  listBotWorkSessionsToReattach,
+  markGrantsBotParent,
+  moveSessionToProject,
+  setBotSessionControl,
+  type BotRow,
+} from '../db-bots'
+import { projectPathOfSession } from '../db-sessions'
 import { addRecentFolder, getProjectId } from '../recent-folders'
-import { notifySessionList } from '../session-list-watch'
+import { notifyBotList, notifySessionList } from '../session-list-watch'
+import { notifyCollaborationSessionsChanged, sessionTitle } from '../session/collaboration-host'
+import { collaborationStore, notifyCollaborationMailboxChanged } from '../session/collaboration-mailbox'
+import { startedCollaborationWakeQueue } from '../session/collaboration-wakes'
+import log from '../logger'
 import { createBotCheckout, isBotCheckoutPath } from './bot-checkouts'
 import type { BotService } from './bot-service'
 
@@ -110,4 +123,85 @@ export function reattachBotWorkSessions(): number {
   }
   for (const repoPath of notified) notifySessionList(repoPath)
   return moved
+}
+
+function requireWorkSessionOwner(bots: BotService, sessionId: string): BotRow {
+  const owner = bots.sessionBot(sessionId)
+  if (!owner || owner.role !== 'work') {
+    throw new Error(`Not a bot work session: ${sessionId}`)
+  }
+  return owner.bot
+}
+
+function detachWorkGrantIfPresent(sessionId: string): void {
+  const store = collaborationStore()
+  const grant = store.spawnGrantForChild(sessionId)
+  if (!grant) return
+  const wakes = startedCollaborationWakeQueue() ?? { cancelQueued: () => {} }
+  const result = detachSpawnChild(store, wakes, grant.parent_session_id, sessionId, sessionTitle)
+  if (!result.alreadyDetached) {
+    notifyCollaborationMailboxChanged(grant.parent_session_id)
+    notifyCollaborationMailboxChanged(result.sessionId)
+    notifyCollaborationSessionsChanged()
+  }
+}
+
+export async function takeOverBotWorkSession(bots: BotService, sessionId: string): Promise<{ botControl: 'user' }> {
+  const bot = requireWorkSessionOwner(bots, sessionId)
+  const previousControl = getBotSessionControl(sessionId)
+  setBotSessionControl(sessionId, 'user')
+  detachWorkGrantIfPresent(sessionId)
+  notifySessionList(projectPathOfSession(sessionId))
+  notifyBotList()
+  if (previousControl !== 'user') {
+    const title = sessionTitle(sessionId)?.trim() || sessionId.slice(0, 8)
+    const notice = `The user took over work session "${title}" (${sessionId}). You no longer control or need to manage this session.`
+    try {
+      await bots.forwardToBot(bot.id, notice)
+    } catch (err) {
+      log.warn('[bots] failed to notify bot %s of work session takeover %s: %s', bot.id, sessionId, String(err))
+    }
+  }
+  return { botControl: 'user' }
+}
+
+export async function handbackBotWorkSession(
+  bots: BotService,
+  sessionId: string,
+  messageId?: string,
+): Promise<{ botControl: 'bot' }> {
+  const bot = requireWorkSessionOwner(bots, sessionId)
+  setBotSessionControl(sessionId, 'bot')
+  const homeThread = await bots.openHome(bot.id)
+  const title = sessionTitle(sessionId)?.trim() || sessionId.slice(0, 8)
+  const store = collaborationStore()
+  const existingGrant = store.spawnGrantForChild(sessionId)
+  if (existingGrant && existingGrant.parent_session_id !== homeThread.sessionId) {
+    detachWorkGrantIfPresent(sessionId)
+  }
+  if (!existingGrant || existingGrant.parent_session_id !== homeThread.sessionId) {
+    const launchId = `handback-${sessionId}-${Date.now()}`
+    const grantId = store.createGrant({
+      kind: 'spawn',
+      parentSessionId: homeThread.sessionId,
+      childSessionId: sessionId,
+      agentId: bot.spec?.runtime.harnessId ?? 'claude',
+      config: { launchId, name: title, role: 'work' },
+    })
+    store.markStarted(grantId)
+    markGrantsBotParent(homeThread.sessionId, [launchId], bot.id)
+    notifyCollaborationMailboxChanged(homeThread.sessionId)
+    notifyCollaborationMailboxChanged(sessionId)
+    notifyCollaborationSessionsChanged()
+  }
+  notifySessionList(projectPathOfSession(sessionId))
+  notifyBotList()
+  const contextNote = messageId ? ` (starting from reply ${messageId})` : ''
+  const notice = `The user handed control of work session "${title}" (${sessionId}) back to you${contextNote}. Resume managing this session.`
+  try {
+    await bots.forwardToBot(bot.id, notice)
+  } catch (err) {
+    log.warn('[bots] failed to notify bot %s of work session handback %s: %s', bot.id, sessionId, String(err))
+  }
+  return { botControl: 'bot' }
 }

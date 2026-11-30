@@ -9,6 +9,7 @@ import { getActiveSessionView, useChatStore, useActiveSession, useIsRemoteLocked
 import { useSessionScope } from '@/stores/chat-store/session-scope'
 import { applyControlHolder, applyRemoteControlChange } from '@/stores/chat-store/helpers/remote-control'
 import { parseRemoteProjectKey } from '@/lib/remote-project-key'
+import { withSessionBotControl } from '@/lib/session-list-ops'
 import { useAppStore } from '@/stores/app'
 import { useEnvironmentLabel } from '@/hooks/use-environment-label'
 import { isExternalCliHarnessId } from '@superone/shared/environment/external-cli-install'
@@ -29,6 +30,7 @@ import { useBotSelectionStore } from './chat-content/bot-selection-store'
 import { HarnessUpgradeComposer } from './HarnessUpgradeComposer'
 import { RemoteComposerBanner } from './RemoteComposerBanner'
 import { RemoteControlBanner } from './RemoteControllerBanner'
+import { BotControlBanner } from './BotControlBanner'
 import { CursorApiKeyDialog } from './CursorApiKeyDialog'
 import { TodoPopup } from './TodoPopup'
 
@@ -71,8 +73,13 @@ export const ChatComposerShell = memo(function ChatComposerShell({
   const harnessCatalog = useProjectHarnessCatalog(useAppStore((s) => s.harnessCatalog))
   const openHarnessSettings = useAppStore((s) => s.openHarnessSettings)
   const activeBot = useBotForProject(projectPath)
-  const displayedSessionId = useActiveSession((s) => (activeBot ? (scope?.sessionId ?? s._activeSessionId) : null))
+  const currentSessionId = useActiveSession((s) => scope?.sessionId ?? s._activeSessionId)
+  const displayedSessionId = activeBot ? currentSessionId : null
   const isBotDm = isBotDmSession(activeBot, displayedSessionId, scope)
+  const sessionEntry = useChatStore((s) => {
+    if (!projectPath || !currentSessionId) return undefined
+    return s.projectSessions[projectPath]?.sessions.find((entry) => entry.sessionId === currentSessionId)
+  })
   const selectionScope = useBotSelectionStore((s) => s.activeScopeId)
   const selectedIds = useBotSelectionStore((s) => s.selectedIds)
   const singleForward = useBotSelectionStore((s) => s.singleForward)
@@ -205,6 +212,37 @@ export const ChatComposerShell = memo(function ChatComposerShell({
       action={byWindow ? 'takeOver' : undefined} busy={controlBusy}
       onAction={() => changeControl('takeOver', (sid) => window.environment.reclaimSessionControl(remoteOn, sid)
         .then(() => useChatStore.setState((s) => applyControlHolder(s, projectPath, sid, null))))} />
+  }
+  if (sessionEntry?.botSource && sessionEntry.botControl === 'bot' && !isBotDm) {
+    return (
+      <BotControlBanner
+        botSource={sessionEntry.botSource}
+        busy={controlBusy}
+        onTakeOver={() => {
+          const sid = sessionId()
+          if (!sid || !projectPath) return
+          setControlBusy(true)
+          void (window.app.bots?.takeOverWorkSession?.(sid) ?? Promise.resolve({ botControl: 'user' as const }))
+            .then(() => {
+              useChatStore.setState((s) => {
+                const proj = s.projectSessions[projectPath]
+                if (!proj) return s
+                return {
+                  projectSessions: {
+                    ...s.projectSessions,
+                    [projectPath]: {
+                      ...proj,
+                      sessions: withSessionBotControl(proj.sessions, sid, 'user'),
+                    },
+                  },
+                }
+              })
+            })
+            .catch((error) => toast.error(t('chat.botControl.takeOverFailed', { message: error instanceof Error ? error.message : String(error) })))
+            .finally(() => setControlBusy(false))
+        }}
+      />
+    )
   }
   const statusBar = isBotDm
     ? null

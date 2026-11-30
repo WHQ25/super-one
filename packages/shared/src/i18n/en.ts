@@ -913,6 +913,9 @@ export type Messages = {
       /** Same directory / no new worktree (local + remote). */
       forkToSameWorktree: string
       handOffToNewSession: string
+      handbackToBot: string
+      handbackToBotFailed: string
+      handedBackToBotToast: string
       forkingToast: string
       forkedToast: string
       forkedLocalToast: string
@@ -2420,6 +2423,11 @@ export type Messages = {
       disconnectFailed: string
       reconnect: string
       reconnectFailed: string
+      takeOver: string
+      takeOverFailed: string
+    }
+    botControl: {
+      controlling: string
       takeOver: string
       takeOverFailed: string
     }
@@ -6909,6 +6917,9 @@ export const en: Messages = {
       forkToLocal: 'Fork to Same Worktree',
       forkToSameWorktree: 'Fork to Same Worktree',
       handOffToNewSession: 'Hand Off to New Session',
+      handbackToBot: 'Handback to {{name}}',
+      handbackToBotFailed: 'Could not hand back to {{name}}: {{message}}',
+      handedBackToBotToast: 'Handed back to {{name}}',
       forkingToast: 'Forking session…',
       forkedToast: 'Forked to a new worktree',
       forkedLocalToast: 'Forked in the same worktree',
@@ -8514,6 +8525,11 @@ export const en: Messages = {
       reconnect: 'Reconnect',
       reconnectFailed: 'Could not reconnect: {{message}}',
       takeOver: 'Take Over',
+      takeOverFailed: 'Could not take over: {{message}}',
+    },
+    botControl: {
+      controlling: '{{name}} is currently using this session.',
+      takeOver: 'Take over',
       takeOverFailed: 'Could not take over: {{message}}',
     },
     mods: {

@@ -36,6 +36,8 @@ export const BOT_CHANNELS = {
   toggleReaction: 'bots:toggle-reaction',
   reactionsChanged: 'bots:reactions-changed',
   forwardToBot: 'bots:forward-to-bot',
+  takeOverWorkSession: 'bots:take-over-work-session',
+  handbackWorkSession: 'bots:handback-work-session',
   gitOrigin: 'bots:git-origin',
   /** main → renderer: a room's log or state changed (payload: roomId). */
   roomsChanged: 'bots:rooms-changed',
@@ -166,6 +168,8 @@ export interface BotManagementAPI {
   }): Promise<{ added: boolean; reactions: BotMessageReaction[] }>
   onReactionsChanged?(listener: (sessionId: string) => void): () => void
   forwardToBot?(botId: string, content: string): Promise<BotHomeThreadRef>
+  takeOverWorkSession?(sessionId: string): Promise<{ botControl: 'user' }>
+  handbackWorkSession?(sessionId: string, messageId?: string): Promise<{ botControl: 'bot' }>
   gitOrigin?(path: string): Promise<string | null>
 }
 

@@ -70,6 +70,7 @@ type ListedSessionRow = {
   child_count?: number | null
   bot_id?: string | null
   bot_role?: string | null
+  bot_control?: string | null
 }
 
 function loadBotSourcesMap(
@@ -109,6 +110,13 @@ function resolveRowBotSource(
   return botSources.get(r.bot_id)
 }
 
+function resolveRowBotControl(
+  r: { bot_id?: string | null; bot_role?: string | null; bot_control?: string | null },
+): 'bot' | 'user' | undefined {
+  if (r.bot_role !== 'work' || !r.bot_id) return undefined
+  return r.bot_control === 'user' ? 'user' : 'bot'
+}
+
 function mapListedSession(r: ListedSessionRow, botSources: ReadonlyMap<string, SessionBotSource>): SessionHistoryEntry {
   const tags = parseTagsJson(r.tags_json)
   const harnessId = deriveHarnessId(r)
@@ -117,6 +125,7 @@ function mapListedSession(r: ListedSessionRow, botSources: ReadonlyMap<string, S
   const remoteController = remoteControllerInfo(r.remote_controller_json)
   const childCount = typeof r.child_count === 'number' ? r.child_count : 0
   const botSource = resolveRowBotSource(r, botSources)
+  const botControl = resolveRowBotControl(r)
   return {
     sessionId: r.id,
     title: r.title ?? 'Untitled',
@@ -139,6 +148,7 @@ function mapListedSession(r: ListedSessionRow, botSources: ReadonlyMap<string, S
     ...(tags.length ? { tags } : {}),
     ...(remoteController ? { remoteController } : {}),
     ...(botSource ? { botSource } : {}),
+    ...(botControl ? { botControl } : {}),
     ...listedUnread(r.seen_completed_message_id),
   }
 }
@@ -152,7 +162,7 @@ const RELATED_SESSIONS_CTE = `
     SELECT s.id, s.title, s.created_at, s.is_worktree, s.is_pinned, s.is_hidden, s.is_settled, s.git_branch, s.worktree_path,
            s.is_automation, s.automation_id, s.provider_session_id, s.provider_id, s.provider, s.acp_agent_id,
            s.selected_model, s.tags_json, s.remote_controller_json, s.seen_completed_message_id,
-           s.bot_id, s.bot_role,
+           s.bot_id, s.bot_role, s.bot_control,
            CASE WHEN s.bot_role = 'work' THEN NULL ELSE g.parent_session_id END AS parent_session_id,
            CASE WHEN s.bot_role = 'work' THEN s.id ELSE COALESCE(g.parent_session_id, s.id) END AS root_session_id,
            COALESCE(s.last_user_message_at, s.created_at) AS last_user_msg_at
@@ -736,17 +746,18 @@ const NOT_BOT_OWNED = notBotOwnedSql({ project: 'p', session: 's' })
 const CROSS_PROJECT_SESSION_SELECT = `
     SELECT s.id, s.title, s.created_at, s.is_worktree, s.is_pinned, s.is_settled, s.is_automation, s.automation_id,
            s.provider_session_id, s.provider_id, s.provider, s.acp_agent_id, s.seen_completed_message_id,
-           s.bot_id, s.bot_role,
+           s.bot_id, s.bot_role, s.bot_control,
            p.path AS folder_path, p.name AS folder_name,
            COALESCE(s.last_user_message_at, s.created_at) AS last_user_msg_at
     FROM sessions s
     JOIN projects p ON p.id = s.project_id`
 
-type CrossProjectSessionRow = { id: string; title: string | null; created_at: string; last_user_msg_at: string; is_worktree: number | null; is_pinned: number | null; is_settled: number | null; is_automation: number | null; automation_id: string | null; provider_session_id: string | null; provider_id: string | null; provider: string | null; acp_agent_id: string | null; seen_completed_message_id: string | null; bot_id?: string | null; bot_role?: string | null; folder_path: string; folder_name: string }
+type CrossProjectSessionRow = { id: string; title: string | null; created_at: string; last_user_msg_at: string; is_worktree: number | null; is_pinned: number | null; is_settled: number | null; is_automation: number | null; automation_id: string | null; provider_session_id: string | null; provider_id: string | null; provider: string | null; acp_agent_id: string | null; seen_completed_message_id: string | null; bot_id?: string | null; bot_role?: string | null; bot_control?: string | null; folder_path: string; folder_name: string }
 
 function mapCrossProjectSession(r: CrossProjectSessionRow, botSources: ReadonlyMap<string, SessionBotSource>): PinnedSessionEntry {
   const acpAgentId = deriveAcpAgentId(r)
   const botSource = resolveRowBotSource(r, botSources)
+  const botControl = resolveRowBotControl(r)
   return {
     sessionId: r.id,
     title: r.title ?? 'Untitled',
@@ -761,6 +772,8 @@ function mapCrossProjectSession(r: CrossProjectSessionRow, botSources: ReadonlyM
     ...(r.provider_session_id ? { providerSessionId: r.provider_session_id } : {}),
     ...(acpAgentId ? { acpAgentId } : {}),
     ...(botSource ? { botSource } : {}),
+    ...(botControl ? { botControl } : {}),
+    ...(botControl ? { botControl } : {}),
     ...listedUnread(r.seen_completed_message_id),
     folderPath: r.folder_path,
     folderName: r.folder_name,

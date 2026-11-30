@@ -11,7 +11,9 @@ import {
   DropdownMenuTrigger,
 } from '@superone/ui/components/ui/dropdown-menu'
 import type { ChatMessage, SessionForkMode } from '@superone/shared/agent-types'
+import { BotMascotAvatar } from '@superone/chat-view/presenters/BotMascotAvatar'
 import { useChatStore } from '@/stores/chat'
+import { withSessionBotControl } from '@/lib/session-list-ops'
 import { handoffToNewSession } from '@/lib/session-continuation'
 
 interface ForkButtonProps {
@@ -28,6 +30,14 @@ interface ForkButtonProps {
 export function ForkButton({ message, className }: ForkButtonProps) {
   const { t } = useTranslation()
   const [busy, setBusy] = useState(false)
+  const botHandbackTarget = useChatStore((s) => {
+    const projectPath = s.activeProject
+    const project = projectPath ? s.projectSessions[projectPath] : undefined
+    const sessionId = project?._activeSessionId
+    if (!sessionId) return undefined
+    const entry = project?.sessions?.find((e) => e.sessionId === sessionId)
+    return entry?.botSource && entry.botControl === 'user' ? entry.botSource : undefined
+  })
 
   const handleFork = async (mode: SessionForkMode) => {
     if (busy) return
@@ -69,6 +79,40 @@ export function ForkButton({ message, className }: ForkButtonProps) {
     handoffToNewSession(projectPath, sessionId, upToMessageId)
   }
 
+  const handleHandback = async () => {
+    if (busy || !botHandbackTarget) return
+    const state = useChatStore.getState()
+    const projectPath = state.activeProject
+    const sessionId = projectPath ? state.projectSessions[projectPath]?._activeSessionId : null
+    if (!projectPath || !sessionId) return
+    setBusy(true)
+    try {
+      await window.app.bots?.handbackWorkSession?.(sessionId, message.id)
+      if (typeof useChatStore.setState === 'function') {
+        useChatStore.setState((s) => {
+          const proj = s.projectSessions[projectPath]
+          if (!proj) return s
+          return {
+            projectSessions: {
+              ...s.projectSessions,
+              [projectPath]: {
+                ...proj,
+                sessions: withSessionBotControl(proj.sessions, sessionId, 'bot'),
+              },
+            },
+          }
+        })
+      }
+      toast.success(t('sidebar.contextMenu.handedBackToBotToast', { name: botHandbackTarget.name }))
+    } catch (err) {
+      toast.error(t('sidebar.contextMenu.handbackToBotFailed', {
+        name: botHandbackTarget.name,
+        message: err instanceof Error ? err.message : String(err),
+      }))
+    }
+    setBusy(false)
+  }
+
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -82,6 +126,15 @@ export function ForkButton({ message, className }: ForkButtonProps) {
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-48">
+        {botHandbackTarget && (
+          <>
+            <DropdownMenuItem className="text-xs" onClick={handleHandback}>
+              <BotMascotAvatar bot={botHandbackTarget} size="xs" interactive={false} className="size-3.5 rounded-sm" />
+              {t('sidebar.contextMenu.handbackToBot', { name: botHandbackTarget.name })}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+          </>
+        )}
         <DropdownMenuItem className="text-xs" onClick={handleHandoff}>
           <Forward className="size-3.5" />
           {t('sidebar.contextMenu.handOffToNewSession')}

@@ -278,7 +278,6 @@ export function BotHomePanel({
                           folderPath={workFolderPath}
                           animateTitle={false}
                           showHarnessIcon
-                          hideBotSource
                           onSwitchSession={(folderPath, sessionId) => {
                             void onOpenSession?.(folderPath, sessionId)
                           }}

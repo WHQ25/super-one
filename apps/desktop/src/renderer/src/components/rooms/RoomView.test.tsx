@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { en } from '@superone/shared/i18n/en'
@@ -100,9 +100,11 @@ describe('RoomView', () => {
     expect(botBubble?.className).toContain('bg-muted/55')
     expect(container.querySelector('[data-room-message="bot"] [data-bot-standalone-block]')).not.toBeNull()
 
-    const userBubble = container.querySelector('[data-room-message="user"] [data-bot-chat-message="user"] > div')
+    const userBubble = container.querySelector('[data-room-message="user"] [data-bot-user-bubble]')
+    expect(userBubble).not.toBeNull()
     expect(userBubble?.className).toContain('px-3')
     expect(userBubble?.className).toContain('py-1.5')
+    expect(userBubble?.className).toContain('[&_.chat-md]:!my-0')
     expect(userBubble?.className).toContain('[&_.chat-md_p:first-child]:!mt-0')
 
     const composer = container.querySelector('[data-room-composer]')
@@ -201,5 +203,54 @@ describe('RoomView', () => {
       'bots.forward.select',
       'chat.messageMenu.copy',
     ])
+  })
+
+  it('scales typography and container tokens on wide panes and responds to content zoom', async () => {
+    let zoomCallback: ((action: 'in' | 'out' | 'reset') => void) | null = null
+    const prevApp = window.app
+    ;(window as unknown as { app?: unknown }).app = {
+      onContentZoom: vi.fn((cb: (action: 'in' | 'out' | 'reset') => void) => {
+        zoomCallback = cb
+        return () => {
+          zoomCallback = null
+        }
+      }),
+    }
+    const rectSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      width: 800,
+      height: 600,
+      top: 0,
+      right: 800,
+      bottom: 600,
+      left: 0,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    })
+    try {
+      const api = botApiFixture([], {
+        rooms: [roomFixture()],
+        roomMessages: { 'room-release': ROOM_CONVERSATION },
+      })
+      const { container } = render(<RoomView roomId="room-release" api={api} bots={[]} />)
+      expect(await screen.findByText('Can we ship 2.4 today?')).toBeTruthy()
+      const root = container.querySelector('[data-room-view="room-release"]') as HTMLElement
+      expect(root.style.getPropertyValue('--spacing')).toBe('0.2875rem')
+      expect(root.style.getPropertyValue('--text-sm')).toBe('1.00625rem')
+      expect(root.style.getPropertyValue('--container-4xl')).toBe('64.4rem')
+
+      const matchesSpy = vi.spyOn(root, 'matches').mockReturnValue(true)
+      try {
+        act(() => zoomCallback?.('out'))
+        expect(root.style.getPropertyValue('--spacing')).toBe('0.275rem')
+        act(() => zoomCallback?.('reset'))
+        expect(root.style.getPropertyValue('--spacing')).toBe('0.2875rem')
+      } finally {
+        matchesSpy.mockRestore()
+      }
+    } finally {
+      rectSpy.mockRestore()
+      ;(window as unknown as { app?: unknown }).app = prevApp
+    }
   })
 })

@@ -7,6 +7,7 @@ const CHAT_SCALABLE_REM_TOKENS = {
   '--text-sm': 0.875,
   '--text-base': 1,
   '--container-3xl': 48,
+  '--container-4xl': 56,
 } as const
 
 function createChatDensityStyle(scale: number): CSSProperties {
@@ -45,7 +46,7 @@ export function useChatDensityScale(containerRef: RefObject<HTMLDivElement | nul
   }, [computeAutoScale, containerRef])
 
   useEffect(() => {
-    return window.app.onContentZoom((action) => {
+    return window.app?.onContentZoom?.((action) => {
       if (!containerRef.current?.matches(':hover')) return
       if (action === 'reset') setManualScaleOffset(0)
       else if (action === 'in') setManualScaleOffset((v) => Math.min(v + 0.05, 0.5))

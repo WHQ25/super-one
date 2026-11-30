@@ -77,6 +77,7 @@ export function splitMarkdownProseSegments(markdown: string): MarkdownSegment[] 
 
 const COMPACT_PROSE_SPACING_CLASSES = [
   '[&>*:first-child]:!mt-0 [&>*:last-child]:!mb-0',
+  '[&_.chat-md]:!my-0',
   '[&_.chat-md>*:first-child]:!mt-0 [&_.chat-md>*:last-child]:!mb-0',
   '[&_.chat-md_p:first-child]:!mt-0 [&_.chat-md_p:last-child]:!mb-0',
   '[&_.chat-md_ul:first-child]:!mt-0 [&_.chat-md_ul:last-child]:!mb-0',
@@ -94,6 +95,7 @@ export function BotChatUserBubble({
   return (
     <div className="flex justify-end" data-bot-chat-message="user">
       <div
+        data-bot-user-bubble=""
         className={cn(
           'min-w-0 max-w-[90%] @xl:max-w-[92%] @2xl:max-w-[94%] rounded-2xl rounded-br-sm bg-muted/80 px-3 py-1.5 text-sm text-foreground',
           ...COMPACT_PROSE_SPACING_CLASSES,

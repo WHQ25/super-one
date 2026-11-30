@@ -13,6 +13,7 @@ import { BotForwardDialog, BotSelectionBar } from '../bots/BotForwardDialog'
 import { SpeakReplyButton } from '../chat/SpeakReplyButton'
 import { BotStickerReactions } from '../chat/chat-content/BotStickerReactions'
 import { useBotSelectionStore } from '../chat/chat-content/bot-selection-store'
+import { useChatDensityScale } from '../chat/chat-content/use-chat-density-scale'
 import { useBots } from '../sidebar/use-bots'
 import { useRoom } from './use-rooms'
 
@@ -51,6 +52,8 @@ export function RoomView({ roomId, api = window.app.bots, bots: providedBots, re
   const selectionMode = activeScopeId === selectionScope
   const isSingleForwardOpen = singleForward?.scopeId === selectionScope
   const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds])
+  const containerRef = useRef<HTMLDivElement>(null)
+  const densityStyle = useChatDensityScale(containerRef)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const endRef = useRef<HTMLDivElement>(null)
   const members = useMemo(() => summary?.members ?? [], [summary])
@@ -136,7 +139,7 @@ export function RoomView({ roomId, api = window.app.bots, bots: providedBots, re
   }
 
   return (
-    <div className="@container flex h-full min-w-0 flex-col" data-room-view={roomId}>
+    <div ref={containerRef} className="@container flex h-full min-w-0 flex-col" style={densityStyle} data-room-view={roomId}>
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-4xl px-4 py-4">
           {messages === null

@@ -41,6 +41,8 @@ interface RowSpec {
   status?: 'streaming' | 'background'
   unseen?: boolean
   pendingPlan?: boolean
+  /** A sent turn the host has not started yet. */
+  sending?: boolean
 }
 
 function Preview({
@@ -59,7 +61,7 @@ function Preview({
   width?: number
 }) {
   const scheduledKey = scheduledIds.join(',')
-  const liveKey = rows.map((row) => `${row.session.sessionId}:${row.status ?? ''}:${row.unseen ? 1 : 0}:${row.pendingPlan ? 1 : 0}`).join('|')
+  const liveKey = rows.map((row) => `${row.session.sessionId}:${row.status ?? ''}:${row.unseen ? 1 : 0}:${row.pendingPlan ? 1 : 0}:${row.sending ? 1 : 0}`).join('|')
   useLayoutEffect(() => {
     const prevApp = useAppStore.getState()
     const prevChat = useChatStore.getState()
@@ -68,9 +70,10 @@ function Preview({
     const project = createDefaultProjectState()
     project._activeSessionId = activeId ?? null
     for (const row of rows) {
-      if (!row.status && !row.unseen && !row.pendingPlan) continue
+      if (!row.status && !row.unseen && !row.pendingPlan && !row.sending) continue
       const session = createDefaultPerSessionState()
       if (row.status) session.status = row.status
+      if (row.sending) session.awaitingAssistantReply = true
       if (row.pendingPlan) {
         session.pendingPlanApproval = {
           requestId: 'plan-1',
@@ -300,6 +303,25 @@ export const Running: Story = {
     const row = canvasElement.querySelector('.group\\/session')
     await expect(row?.querySelector('.lucide-circle-check')).toBeNull()
     await expect(row?.querySelector('.relative > span')?.className ?? '').not.toContain('group-hover/session:opacity-0')
+  },
+}
+
+export const Sending: Story = {
+  name: 'Sending before a remote node starts the turn',
+  render: () => (
+    <Preview
+      folderPath="remote:lab:/work"
+      activeId="send"
+      rows={[
+        { session: entry('send', 'Waiting for the remote node to start'), sending: true },
+        { session: entry('idle', 'Idle session') },
+      ]}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByLabelText('Sending…')).toHaveClass('animate-spin')
+    await expect(canvasElement.querySelectorAll('.lucide-message-square')).toHaveLength(1)
   },
 }
 

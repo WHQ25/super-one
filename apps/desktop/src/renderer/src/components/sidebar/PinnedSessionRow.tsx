@@ -15,7 +15,7 @@ import { AdaptiveContextMenu } from '@/components/AdaptiveContextMenu'
 import { useSessionDragOut } from './useSessionDragOut'
 import { SessionTitleAnimated } from './AnimatedSessionTitle'
 import { useSessionMenuItems, type SessionMenuCallbacks } from './useSessionMenuItems'
-import { SessionBotBadge } from './SessionRow'
+import { SessionBotBadge, useRemoteSendPending } from './SessionRow'
 import { SessionHoverCard, SessionHoverCardTrigger, sidebarHoverCardRowClass } from './multi-host/SessionHoverCard'
 import type { SessionHoverModel } from '@/lib/multi-host/session-hover'
 
@@ -30,6 +30,7 @@ function PinnedLeadingGlyph({
   opening,
   settlingLabel,
   loadingLabel,
+  sendingLabel,
   HarnessIcon,
   harnessStatus,
   isActive,
@@ -38,6 +39,8 @@ function PinnedLeadingGlyph({
   opening: boolean
   settlingLabel: string
   loadingLabel: string
+  /** Set while a sent turn waits for a remote node to start it. */
+  sendingLabel: string | null
   HarnessIcon: ReturnType<typeof resolveSessionIcon>
   harnessStatus: SessionIconProps['status']
   isActive: boolean
@@ -47,6 +50,9 @@ function PinnedLeadingGlyph({
   }
   if (opening) {
     return <Loader2 aria-label={loadingLabel} className="size-3.5 animate-spin text-sidebar-foreground/70" />
+  }
+  if (sendingLabel) {
+    return <Loader2 aria-label={sendingLabel} className="size-3.5 animate-spin text-sidebar-foreground/70" />
   }
   if (HarnessIcon) {
     return <HarnessIcon status={harnessStatus} active={isActive} size={PINNED_ICON_SIZE} renderLevel="compact" />
@@ -90,6 +96,7 @@ export const PinnedSessionRow = memo(function PinnedSessionRow({
     (s) => !!s.projectSessions[session.folderPath]?._sessions?.[session.sessionId]?.runningSlashCommand,
   )
   const settling = useSessionSettlePending(session.folderPath, session.sessionId)
+  const sendPending = useRemoteSendPending(session.folderPath, session.sessionId)
   const stallLevel = useStallLevel(isRunning && !inSlashCommand, readLastEventAt)
   const titleClassName = cn(
     'min-w-0 flex-1 text-sm',
@@ -137,6 +144,7 @@ export const PinnedSessionRow = memo(function PinnedSessionRow({
           opening={opening}
           settlingLabel={t('sidebar.contextMenu.settling')}
           loadingLabel={t('common.loading')}
+          sendingLabel={sendPending ? t('chat.sending') : null}
           HarnessIcon={HarnessIcon}
           harnessStatus={harnessStatus}
           isActive={isActive}

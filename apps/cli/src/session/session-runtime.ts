@@ -53,6 +53,7 @@ export class SessionRuntime extends CoreSessionRuntime {
       defaultApiProviderId?: (harnessId: string) => string | null
       controllerLabel?: (clientSessionId: string) => string | null
       terminalTabsGate?: TerminalTabsGate
+      projectPath?: (projectId: string) => string | null
     },
   ) {
     super(createSqliteSessionStore(db), events, leases, environmentId, turnRunner, {

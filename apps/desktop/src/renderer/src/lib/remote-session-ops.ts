@@ -109,6 +109,7 @@ const SNAPSHOT_STATE_KEYS = [
   'runtimeCapabilities',
   'pendingPermissions', 'pendingQuestion', 'pendingAsyncQuestions', 'pendingPlanApproval',
   'todos', 'showTodos', 'taskProgress', 'totalCostUsd', 'contextTokens', 'contextWindow',
+  '_worktreeRemoved',
 ] as const satisfies readonly (keyof PerSessionState)[]
 
 /**
@@ -208,6 +209,8 @@ export async function hydrateRemoteSession(
       ...hydrated,
       ...derived,
       ...catalog,
+      // A deleted worktree runs nothing: the chat reads the project root, as a local session does.
+      ...(derived._worktreeRemoved ? { cwd: remote.path } : {}),
       messages,
       queuedMessages: state.queuedMessages?.map(message => localQueue.get(message.id) ?? message) ?? hydrated.queuedMessages,
       _historyHydrated: true,

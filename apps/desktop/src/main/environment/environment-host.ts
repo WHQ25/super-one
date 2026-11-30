@@ -77,7 +77,7 @@ import { formatConnectionLog } from './connection-log'
 import { shouldAbortRemoteSessionDrain } from './session-drain-policy'
 import { RemoteSessionFeed, type RemoteSessionListener } from './remote-session-feed'
 import { mirrorWindowMessageAttachments } from '../attachment-originals'
-import { applyDesktopWindowPatch, DESKTOP_FOLD_BUDGET, presentDesktopWindowPatch, readDesktopSessionWindow, windowSnapshot, type DesktopWindowPatch } from './remote-transcript-window'
+import { afterStreamedEvents, applyDesktopWindowPatch, DESKTOP_FOLD_BUDGET, presentDesktopWindowPatch, readDesktopSessionWindow, windowSnapshot, type DesktopWindowPatch } from './remote-transcript-window'
 import { desktopWindowHolder } from '@superone/shared/environment/transcript-window'
 import { desktopVoiceSignal } from './voice-signal-route'
 import type { TranscriptWindowSync } from '@superone/shared/transcript-window/window-sync'
@@ -2014,7 +2014,7 @@ export class EnvironmentHost {
       const loaded = await readDesktopSessionWindow({
         held: this.remoteWindows.get(key) ?? null,
         input: { sessionId: input.sessionId, anchor: input.anchor, direction: input.direction, viewport: input.viewport },
-        window: (request) => gateway.sessions.transcriptWindow!({
+        window: (request) => afterStreamedEvents(gateway.sessions.transcriptWindow!({
           session: { environmentId, sessionId: input.sessionId },
           holder: request.holder,
           budget: request.budget,
@@ -2027,7 +2027,7 @@ export class EnvironmentHost {
           ...(request.keepHeld ? { keepHeld: true } : {}),
           ...(request.anchor ? { anchor: request.anchor, direction: request.direction } : {}),
           ...(request.have ? { have: request.have } : {}),
-        }),
+        })),
         load: () => gateway.sessions.load!({ session: { environmentId, sessionId: input.sessionId }, limit: input.limit ?? 200, ...(input.full ? { full: true } : {}) }),
       })
       this.remoteWindows.delete(key)

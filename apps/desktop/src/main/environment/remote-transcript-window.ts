@@ -197,6 +197,20 @@ function rememberDropped(sync: TranscriptWindowSync, previous: TranscriptWindowS
   droppedByWindow.set(sync, previous)
 }
 
+/**
+ * A window page, once the session stream has handed on what arrived before it.
+ * The node sends a page behind the live patches it diffed against the window
+ * before the page, and both can arrive in one socket read. The reply settles
+ * in a few microtasks while the stream hands each event on through its own,
+ * all microtasks, so one macrotask lets those patches apply to the window they
+ * were diffed against before the page joins it.
+ */
+export async function afterStreamedEvents<T>(reply: Promise<T>): Promise<T> {
+  const result = await reply
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  return result
+}
+
 /** Window read, or `session.load` when this host does not serve the method. */
 export async function readDesktopSessionWindow(args: {
   held: TranscriptWindowSync | null

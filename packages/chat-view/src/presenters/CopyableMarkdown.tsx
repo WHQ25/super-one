@@ -139,6 +139,10 @@ function useThrottledStreamingText(text: string, isStreaming: boolean): string {
   const lastCommitRef = useRef(0)
   const latestTextRef = useRef(text)
   latestTextRef.current = text
+  // Only an append is a stream delta. Any other change (an earlier part paged
+  // into a windowed reply) commits with the render that brought it, so the
+  // transcript's scroll anchor measures the text it is anchoring around.
+  if (isStreaming && throttled !== text && !text.startsWith(throttled)) setThrottled(text)
 
   useEffect(() => {
     if (!isStreaming) {

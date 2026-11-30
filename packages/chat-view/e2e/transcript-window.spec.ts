@@ -16,8 +16,9 @@ const replies = {
 }
 
 /** A partial reply as native would hold it, and the page its earlier part arrives as. */
-function fixture(kind: keyof typeof replies = 'prose') {
-  const transcript = [textMessage('ask', 'user', 'Explain everything'), textMessage('reply', 'assistant', replies[kind]())]
+function fixture(kind: keyof typeof replies, status: 'idle' | 'streaming') {
+  const transcript = [textMessage('ask', 'user', 'Explain everything'),
+    textMessage('reply', 'assistant', replies[kind](), status === 'streaming' ? 'streaming' : 'complete')]
   const source = windowSource(transcript)
   const tail = applyWindowResult(null, { ...selectTranscriptWindow(source, {}, budget), total: 2 }, EMPTY_WINDOW_LOOKUP).state
   const grown = applyWindowResult(tail, { ...selectTranscriptWindow(source, { anchor: tail.older!, direction: 'before' }, budget), total: 2 }, EMPTY_WINDOW_LOOKUP, 'older').state
@@ -29,8 +30,8 @@ function fixture(kind: keyof typeof replies = 'prose') {
   }
 }
 
-async function open(page: Page, kind: keyof typeof replies = 'prose', holdEarlier = false) {
-  const data = fixture(kind)
+async function open(page: Page, kind: keyof typeof replies = 'prose', holdEarlier = false, sessionStatus: 'idle' | 'streaming' = 'idle') {
+  const data = fixture(kind, sessionStatus)
   await page.context().setOffline(true)
   await page.addInitScript(({ data, holdEarlier }) => {
     const host = window as any
@@ -53,7 +54,8 @@ async function open(page: Page, kind: keyof typeof replies = 'prose', holdEarlie
   await page.goto(url)
   await expect(page.locator('html')).toHaveAttribute('data-chat-view-ready', 'true')
   await page.evaluate(() => (window as any).__applyHost({ type: 'channelToken', token: 'playwright-window' }))
-  await page.evaluate((tail) => (window as any).__applyHost({ type: 'hydrate', transcriptWindow: true, hasMoreHistory: true, sessionStatus: 'idle', messages: tail }), data.tail)
+  await page.evaluate(({ tail, sessionStatus }) => (window as any).__applyHost({ type: 'hydrate', transcriptWindow: true, hasMoreHistory: true, sessionStatus, messages: tail }),
+    { tail: data.tail, sessionStatus })
   return data
 }
 
@@ -67,19 +69,25 @@ test('shows the tail of a partial reply without an earlier-part notice', async (
   await page.screenshot({ path: test.info().outputPath('partial-reply.png') })
 })
 
-test('loads the earlier part into the same message without moving what is on screen', async ({ page }) => {
-  await open(page, 'prose', true)
-  const marker = page.locator('[data-turn-id="reply"] p', { hasText: 'Paragraph 399' })
-  await scrollToEdge(page)
-  await expect.poll(() => page.evaluate(() => (window as any).calls.includes('loadEarlier'))).toBe(true)
-  await expect(page.getByTestId('edge-loader-top')).toHaveText('Loading...')
-  const before = await marker.evaluate((element) => element.getBoundingClientRect().top)
-  await page.evaluate(() => (window as any).finishEarlier())
-  await expect(page.getByTestId('edge-loader-top')).toHaveCount(0)
-  await expect(page.locator('[data-turn-id="reply"]')).toHaveCount(1)
-  const after = await marker.evaluate((element) => element.getBoundingClientRect().top)
-  expect(Math.abs(after - before)).toBeLessThan(4)
-})
+for (const sessionStatus of ['idle', 'streaming'] as const) {
+  test(`loads the earlier part into the same message without moving what is on screen (${sessionStatus})`, async ({ page }) => {
+    const data = await open(page, 'prose', true, sessionStatus)
+    const reply = data.page.messages.find((message) => message.id === 'reply')!.content[0] as { text: string }
+    const earliest = reply.text.match(/Paragraph \d+:/)![0]
+    const marker = page.locator('[data-turn-id="reply"] p', { hasText: 'Paragraph 399' })
+    await scrollToEdge(page)
+    await expect.poll(() => page.evaluate(() => (window as any).calls.includes('loadEarlier'))).toBe(true)
+    await expect(page.getByTestId('edge-loader-top')).toHaveText('Loading...')
+    const before = await marker.evaluate((element) => element.getBoundingClientRect().top)
+    await page.evaluate(() => (window as any).finishEarlier())
+    await expect(page.getByTestId('edge-loader-top')).toHaveCount(0)
+    await expect(page.locator('[data-turn-id="reply"]')).toHaveCount(1)
+    // Measure once the earlier part is on screen, so a deferred streaming commit cannot hide a jump.
+    await expect(page.locator('[data-turn-id="reply"]')).toContainText(earliest)
+    const after = await marker.evaluate((element) => element.getBoundingClientRect().top)
+    expect(Math.abs(after - before)).toBeLessThan(4)
+  })
+}
 
 test('copies the whole reply, not the part on screen', async ({ page }) => {
   const data = await open(page)

@@ -433,6 +433,7 @@ export const mobileEnglish: Record<string, string> = {
   'Delete session?': 'Delete Session?',
   'Untitled': 'Untitled',
   'Scheduled send': 'Scheduled Send',
+  'Sending': 'Sending',
   'Stop': 'Stop',
   'Send': 'Send',
   'Browse project root': 'Browse Project Root',

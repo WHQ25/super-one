@@ -431,6 +431,7 @@ export const mobileChinese: Record<string, string> = {
   'Delete session?': '删除会话？',
   'Untitled': '未命名',
   'Scheduled send': '定时发送',
+  'Sending': '发送中',
   'Stop': '停止',
   'Send': '发送',
   'Browse project root': '浏览项目根目录',

@@ -1,7 +1,7 @@
 import { expect, test, jest } from '@jest/globals'
 import { act, screen, fireEvent } from '@testing-library/react-native'
 import { renderWithTheme } from '../test-render'
-import { SessionActivityContext } from '../navigation/use-session-activity'
+import { SendingSessionContext, SessionActivityContext } from '../navigation/use-session-activity'
 import { WorkspaceButton } from './workspace-button'
 import { SessionRowContent } from './session-row-content'
 import type { SessionActivity } from '@superone/shared/session-activity'
@@ -88,4 +88,21 @@ test('the cross-project pinned section keeps the harness mark while idle', async
   expect(icon).toBeTruthy()
   expect(icon).toHaveStyle({ width: 22, height: 22 })
   expect(screen.queryByTestId('session-list-icon')).toBeNull()
+})
+
+test('spins while this phone waits for the host to start a sent turn', async () => {
+  const sendingRow = (status: string, sendingId: string | null = 'one') => <SessionActivityContext.Provider value={{ one: { ...activity, status, pendingCount: 0 } }}>
+    <SendingSessionContext.Provider value={sendingId}>
+      <SessionRowContent item={{ session: { sessionId: 'one', title: 'Sending', provider: 'codex' }, child: false, hasChildren: false, collapsed: false }} />
+      <SessionRowContent item={{ session: { sessionId: 'two', title: 'Other', provider: 'codex' }, child: false, hasChildren: false, collapsed: false }} />
+    </SendingSessionContext.Provider>
+  </SessionActivityContext.Provider>
+  const result = await renderWithTheme(sendingRow('idle'), 'light', 'zh')
+  expect(screen.getAllByTestId('session-sending')).toHaveLength(1)
+  expect(screen.getByLabelText('发送中')).toBeTruthy()
+  await result.rerender(sendingRow('running'))
+  expect(screen.queryByTestId('session-sending')).toBeNull()
+  expect(screen.getByTestId('harness-icon-running')).toBeTruthy()
+  await result.rerender(sendingRow('idle', null))
+  expect(screen.queryByTestId('session-sending')).toBeNull()
 })

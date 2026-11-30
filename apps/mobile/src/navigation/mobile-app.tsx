@@ -35,7 +35,7 @@ import { useSessionContinuationHint } from './use-session-continuation-hint'
 import { continuationComposer } from '../session-continuation'
 import { SessionHandoffComposer } from '../prompts/SessionHandoffComposer'
 import { useKeyboardVisible } from '../ui/use-keyboard-visible'
-import { SessionActivityContext, useWorkspaceActivity } from './use-session-activity'
+import { SendingSessionContext, SessionActivityContext, useWorkspaceActivity } from './use-session-activity'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { StatusBar } from 'expo-status-bar'
 import * as Clipboard from 'expo-clipboard'
@@ -283,6 +283,7 @@ export function MobileApp() {
   const sessionDrafts = useRef(new SessionComposerDrafts()).current
   const [terminalUi, setTerminalUi] = useState<TerminalUi>({ writable: false, title: 'Terminal', tabs: [], activeId: '' })
   const [streaming, setStreaming] = useState(false)
+  const [sendingSessionId, setSendingSessionId] = useState<string | null>(null)
   const [sessionLoading, setSessionLoading] = useState(false)
   const [hasTranscript, setHasTranscript] = useState(false)
   const [connectionState, setConnectionState] = useState<'connected' | 'reconnecting' | 'offline'>('offline')
@@ -671,6 +672,8 @@ export function MobileApp() {
     if (includeMcpIcons) mcpIconsRevisionRef.current = iconsRevision
     setHasTranscript(runtime.session.messages.length > 0)
     setStreaming(runtime.streaming)
+    // `streaming` also covers an awaited reply; the row only spins until the host starts the turn.
+    setSendingSessionId(runtime.pendingTurn && runtime.session.status !== 'streaming' ? runtime.sessionId || null : null)
     setContextAttachments(runtime.contextAttachments)
     setTodos(runtime.session.todos)
     setPromptSuggestions(runtime.session.promptSuggestions)
@@ -1661,6 +1664,7 @@ export function MobileApp() {
     setPlan(null)
     promptCollapse.reset()
     setStreaming(false)
+    setSendingSessionId(null)
     setHasTranscript(false)
     setTodos({})
     setPromptSuggestions([])
@@ -2790,6 +2794,7 @@ export function MobileApp() {
 
   return (
     <SessionActivityContext.Provider value={workspaceActivity.sessions}>
+    <SendingSessionContext.Provider value={sendingSessionId}>
     <SafeAreaView edges={foldChrome ? ['left', 'right'] : undefined} style={styles.root}>
       <StatusBar style={tokens.scheme === 'dark' ? 'light' : 'dark'} />
       <MobileKeyboardFrame documentKeyboard={documentInputFocused}>
@@ -3269,6 +3274,7 @@ export function MobileApp() {
         onDismiss={() => setFolderPrompt(null)}
       /> : null}
     </SafeAreaView>
+    </SendingSessionContext.Provider>
     </SessionActivityContext.Provider>
   )
 }

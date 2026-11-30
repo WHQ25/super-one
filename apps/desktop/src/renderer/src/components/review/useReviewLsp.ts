@@ -279,7 +279,7 @@ export function useReviewLsp({
       props.lineCharStart,
     ).then((target) => {
       if (!target) return
-      void useSourceControlStore.getState().selectFile(root, target.relativePath, target.line)
+      useSourceControlStore.getState().selectFile(target.relativePath, target.line)
       openNewFileTab(target.relativePath, { fileRoot: root })
     })
   }, [lspReady, clearHover, clearUnderline])

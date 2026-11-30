@@ -3,6 +3,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/stores/app'
+import { useSourceControlStore } from '@/stores/source-control'
 import { FilePreview, imageActionPath } from './FilePreview'
 import { prefetchFilePreview, resetFilePreviewSnapshots } from './use-file-preview-data'
 
@@ -257,6 +258,28 @@ describe('FilePreview media controls', () => {
     fireEvent.loadedMetadata(media)
     fireEvent.change(screen.getByRole('slider', { name: 'Seek' }), { target: { value: '45' } })
     expect(media.currentTime).toBe(45)
+  })
+})
+
+describe('FilePreview opened from the file tree', () => {
+  beforeEach(() => {
+    useAppStore.setState({ currentFolder: '/proj' })
+    useSourceControlStore.setState({ selectedFile: null, scrollToLine: null })
+  })
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('reads the file and its diff once when selection and preview open together', async () => {
+    stubFile({ language: 'typescript', content: 'const a = 1', diff: '' })
+    const read = vi.spyOn(window.app, 'readProjectFile')
+    const diff = vi.spyOn(window.app, 'getGitDiffFile')
+    useSourceControlStore.getState().selectFile('src/app.ts')
+    render(<FilePreview filePath="src/app.ts" />)
+    await screen.findByTestId('code-file-editor')
+    expect(read).toHaveBeenCalledTimes(1)
+    expect(diff).toHaveBeenCalledTimes(1)
+    expect(useSourceControlStore.getState().selectedFile).toBe('src/app.ts')
   })
 })
 

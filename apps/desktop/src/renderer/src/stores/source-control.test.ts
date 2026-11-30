@@ -1,11 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
-let resolveDiff: (v: { diff: string }) => void
-let resolveContent: (v: { content: string }) => void
-
 const mockGetGitStatusFiles = vi.fn().mockResolvedValue([])
-const mockGetGitDiffFile = vi.fn(() => new Promise<{ diff: string }>((r) => { resolveDiff = r }))
-const mockReadProjectFile = vi.fn(() => new Promise<{ content: string }>((r) => { resolveContent = r }))
+const mockGetGitDiffFile = vi.fn()
+const mockReadProjectFile = vi.fn()
 
 vi.stubGlobal('window', {
   app: {
@@ -18,125 +15,58 @@ vi.stubGlobal('window', {
 const { useSourceControlStore } = await import('./source-control')
 const store = useSourceControlStore
 
-function resetStore(overrides: Record<string, unknown> = {}) {
-  store.setState({
-    files: [],
-    loading: false,
-    selectedFile: null,
-    fileDiff: null,
-    fileContent: null,
-    activeTab: 'file',
-    ...overrides,
-  })
-}
-
 beforeEach(() => {
-  resetStore()
+  store.getState().reset()
   vi.clearAllMocks()
-  mockGetGitDiffFile.mockImplementation(() => new Promise<{ diff: string }>((r) => { resolveDiff = r }))
-  mockReadProjectFile.mockImplementation(() => new Promise<{ content: string }>((r) => { resolveContent = r }))
 })
 
 describe('selectFile', () => {
-  it('should select file and load content', async () => {
-    const promise = store.getState().selectFile('/project', 'src/index.ts')
+  it('selects the file without loading its content or diff', () => {
+    store.getState().selectFile('src/index.ts')
+
     expect(store.getState().selectedFile).toBe('src/index.ts')
-
-    resolveDiff({ diff: '' })
-    resolveContent({ content: 'code' })
-    await promise
-
-    expect(store.getState().fileContent).toEqual({ content: 'code' })
+    expect(store.getState().scrollToLine).toBeNull()
+    expect(mockReadProjectFile).not.toHaveBeenCalled()
+    expect(mockGetGitDiffFile).not.toHaveBeenCalled()
   })
 
-  it('should keep old content visible until new file loads', async () => {
-    resetStore({
-      selectedFile: 'src/old.ts',
-      fileDiff: { diff: 'old-diff' },
-      fileContent: { content: 'old-content' },
-    })
+  it('strips a colon line suffix into scrollToLine', () => {
+    store.getState().selectFile('README.md:12')
 
-    const promise = store.getState().selectFile('/project', 'src/new.ts')
-    expect(store.getState().selectedFile).toBe('src/new.ts')
-    expect(store.getState().fileContent).toEqual({ content: 'old-content' })
-
-    resolveDiff({ diff: 'new-diff' })
-    resolveContent({ content: 'new-content' })
-    await promise
-
-    expect(store.getState().fileContent).toEqual({ content: 'new-content' })
-    expect(store.getState().fileDiff).toEqual({ diff: 'new-diff' })
-  })
-
-  it('should discard stale response when selectedFile changed during fetch', async () => {
-    const promiseA = store.getState().selectFile('/project', 'a.ts')
-    const resolveDiffA = resolveDiff
-    const resolveContentA = resolveContent
-
-    const promiseB = store.getState().selectFile('/project', 'b.ts')
-    expect(store.getState().selectedFile).toBe('b.ts')
-
-    resolveDiff({ diff: '' })
-    resolveContent({ content: 'content-b' })
-    await promiseB
-
-    expect(store.getState().fileContent).toEqual({ content: 'content-b' })
-
-    resolveDiffA({ diff: 'stale-diff' })
-    resolveContentA({ content: 'stale-content' })
-    await promiseA
-
-    expect(store.getState().selectedFile).toBe('b.ts')
-    expect(store.getState().fileContent).toEqual({ content: 'content-b' })
-  })
-
-  it('should default to preview tab for markdown files', async () => {
-    const promise = store.getState().selectFile('/project', 'README.md')
-    resolveDiff({ diff: '' })
-    resolveContent({ content: '# Hello' })
-    await promise
-
-    expect(store.getState().activeTab).toBe('preview')
-  })
-
-  it('should default to preview tab for .mdx files', async () => {
-    const promise = store.getState().selectFile('/project', 'doc.mdx')
-    resolveDiff({ diff: '' })
-    resolveContent({ content: '# Hello' })
-    await promise
-
-    expect(store.getState().activeTab).toBe('preview')
-  })
-
-  it('should keep preview tab for markdown even when diff exists', async () => {
-    const promise = store.getState().selectFile('/project', 'README.md')
-    resolveDiff({ diff: '+ added line' })
-    resolveContent({ content: '# Hello' })
-    await promise
-
-    expect(store.getState().activeTab).toBe('preview')
-  })
-
-  it('should default to file tab for non-markdown even when diff exists', async () => {
-    const promise = store.getState().selectFile('/project', 'src/app.ts')
-    resolveDiff({ diff: '@@ -1 +1 @@\n-old\n+code' })
-    resolveContent({ content: 'code' })
-    await promise
-
-    expect(store.getState().activeTab).toBe('file')
-  })
-
-  it('should strip a colon line suffix before loading the file', async () => {
-    const promise = store.getState().selectFile('/project', 'README.md:12')
     expect(store.getState().selectedFile).toBe('README.md')
     expect(store.getState().scrollToLine?.line).toBe(12)
+  })
 
-    resolveDiff({ diff: '' })
-    resolveContent({ content: '# Hello' })
-    await promise
+  it('prefers an explicit line number over the path suffix', () => {
+    store.getState().selectFile('README.md:12', 30)
 
-    expect(mockGetGitDiffFile).toHaveBeenCalledWith('/project', 'README.md', false)
-    expect(mockReadProjectFile).toHaveBeenCalledWith('/project', 'README.md')
-    expect(store.getState().activeTab).toBe('file')
+    expect(store.getState().scrollToLine?.line).toBe(30)
+  })
+
+  it('keeps the pending line jump when the same file is reselected without a line', () => {
+    store.getState().selectFile('a.ts', 5)
+    const jump = store.getState().scrollToLine
+    store.getState().selectFile('a.ts')
+
+    expect(store.getState().scrollToLine).toBe(jump)
+  })
+
+  it('clears the line jump when another file is selected without a line', () => {
+    store.getState().selectFile('a.ts', 5)
+    store.getState().selectFile('b.ts')
+
+    expect(store.getState().selectedFile).toBe('b.ts')
+    expect(store.getState().scrollToLine).toBeNull()
+  })
+})
+
+describe('refresh', () => {
+  it('reloads the status list without reading the selected file', async () => {
+    store.getState().selectFile('a.ts')
+    await store.getState().refresh('/project')
+
+    expect(mockGetGitStatusFiles).toHaveBeenCalledWith('/project')
+    expect(mockReadProjectFile).not.toHaveBeenCalled()
+    expect(mockGetGitDiffFile).not.toHaveBeenCalled()
   })
 })

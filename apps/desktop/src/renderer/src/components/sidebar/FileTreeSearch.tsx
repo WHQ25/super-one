@@ -77,7 +77,7 @@ export function FileTreeSearch({
       if (node.isDirectory) {
         useFileTreeStore.getState().revealPath(projectRoot, path)
       } else {
-        useSourceControlStore.getState().selectFile(projectRoot, path)
+        useSourceControlStore.getState().selectFile(path)
         openFileTab(path)
       }
       onClose()

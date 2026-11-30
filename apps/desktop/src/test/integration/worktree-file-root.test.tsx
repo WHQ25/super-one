@@ -48,9 +48,6 @@ describe('worktree file-root routing', () => {
       files: [],
       loading: false,
       selectedFile: null,
-      fileDiff: null,
-      fileContent: null,
-      activeTab: 'file',
       scrollToLine: null,
     })
   })

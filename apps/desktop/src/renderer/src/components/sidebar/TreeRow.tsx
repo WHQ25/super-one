@@ -134,7 +134,7 @@ export function DraftEntryRow({ item, currentFolder }: { item: VisibleItem; curr
       if (!result.ok) {
         toast.error(t('sidebar.createFailed', { name, error: result.error }))
       } else if (!item.isDirectory) {
-        useSourceControlStore.getState().selectFile(currentFolder, result.path)
+        useSourceControlStore.getState().selectFile(result.path)
         openFileTab(result.path)
       }
     } finally {
@@ -249,7 +249,7 @@ export const TreeRow = memo(function TreeRow({
     }
     clearTimeout(clickTimer.current)
     clickTimer.current = setTimeout(() => {
-      useSourceControlStore.getState().selectFile(currentFolder, item.path)
+      useSourceControlStore.getState().selectFile(item.path)
       openFileTab(item.path)
     }, FILE_OPEN_DELAY_MS)
   }, [item.path, item.isDirectory, currentFolder, toggleDir, isRenaming, cancelFolderOpen])
@@ -404,7 +404,7 @@ export const TreeRow = memo(function TreeRow({
 
   const openWith = useOpenWithMenu(item.isDirectory ? undefined : absoluteFilePath(item.path, currentFolder), {
     scope: lastTouchedPane(),
-    openInSuperOne: () => { useSourceControlStore.getState().selectFile(currentFolder, item.path); openFileTab(item.path) },
+    openInSuperOne: () => { useSourceControlStore.getState().selectFile(item.path); openFileTab(item.path) },
   })
 
   const menuItems: AdaptiveMenuEntry[] = [

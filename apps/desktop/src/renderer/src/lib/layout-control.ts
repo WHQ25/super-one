@@ -526,7 +526,7 @@ export async function layoutAct(caller: LayoutControlCaller, request: LayoutActR
       const openPath = hostRoot ? toProjectRelativePath(request.path, hostRoot) : request.path
       const tab = `file:${normalizeFileLinkTarget(openPath)}`
       return openTab(caller, tab, { kind: 'file', title: openPath.split('/').pop() ?? openPath }, () => {
-        if (root) void useSourceControlStore.getState().selectFile(root, openPath, request.line)
+        if (root) useSourceControlStore.getState().selectFile(openPath, request.line)
         openNewFileTab(openPath, root ? { fileRoot: root } : undefined)
       }, sid)
     }

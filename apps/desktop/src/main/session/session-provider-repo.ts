@@ -8,6 +8,7 @@ import {
 import { baseSessionProviderId } from '@superone/shared/session-provider-definitions'
 import { getDb } from '../database'
 import { harnessRegistry } from './harness-registry'
+import { getBaseProvider } from './session-provider-read'
 import type { HarnessId, SessionProvider } from './types'
 
 function validateConfig(harnessId: HarnessId, config: unknown): unknown {
@@ -45,9 +46,7 @@ export function getSessionProvider(id: string): SessionProvider | null {
   return sessionProviderStore().get(id)
 }
 
-export function getBaseProvider(harnessId: HarnessId): SessionProvider {
-  return sessionProviderStore().getBase(harnessId)
-}
+export { getBaseProvider }
 
 export function createSessionProvider(input: CreateSessionProviderInput): SessionProvider {
   return sessionProviderStore().create(input)

@@ -4,6 +4,23 @@ import { currentHostActionConnection } from './artifact-registry'
 export type LocalhostChoice = 'session' | 'desktop'
 
 /**
+ * Plain HTTP/1.1 through the tunnel waits a round trip per request on a few
+ * connections; HTTPS gets HTTP/2, which multiplexes them, and a node partition
+ * accepts any loopback certificate (`loopback-browser-route.ts`). Measured on a
+ * ~320 ms link: 200 modules in 42 s over HTTP/1.1, 2 s over HTTP/2.
+ */
+const PLAIN_HTTP_TUNNEL_NOTE =
+  'This loopback page comes through the tunnel over plain http, which pays a network round trip per request. If it loads slowly (an unbundled dev server), serve it over https instead: a self-signed certificate is accepted for localhost here, and the page then loads over HTTP/2, many times faster.'
+
+function isPlainHttp(url: string): boolean {
+  try {
+    return new URL(url).protocol === 'http:'
+  } catch {
+    return false
+  }
+}
+
+/**
  * Whose `localhost` an agent's tab means. Only a session on a remote node has
  * a choice: its own machine, reached through the loopback tunnel, or this
  * desktop. Left to the default, a loopback URL goes to the session's machine —
@@ -23,7 +40,9 @@ export async function loopbackRouting(
   const loopbackUrl = url != null && isLoopbackUrl(url)
   if (localhost !== 'session' && !loopbackUrl) return {}
   const { getEnvironmentHost } = await import('../environment/environment-host')
-  if (getEnvironmentHost().servesLoopbackTunnel(connectionId)) return { loopbackConnectionId: connectionId }
+  if (getEnvironmentHost().servesLoopbackTunnel(connectionId)) {
+    return { loopbackConnectionId: connectionId, ...(loopbackUrl && isPlainHttp(url) ? { note: PLAIN_HTTP_TUNNEL_NOTE } : {}) }
+  }
   const unavailable = 'This session\'s machine does not offer the loopback tunnel (SuperOne on it is too old, or the tunnel is switched off there)'
   if (localhost === 'session') return { error: `${unavailable}. Its localhost cannot be opened in the browser.` }
   return { note: `${unavailable}, so localhost in this tab is the user's desktop, not the machine you run on.` }

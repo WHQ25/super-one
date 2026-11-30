@@ -23,9 +23,21 @@ describe('loopbackRouting', () => {
 
   it('sends a remote session\'s loopback URL to its own machine by default', async () => {
     host.connection = 'node-1'
-    for (const url of ['http://localhost:3000/', 'http://127.0.0.1:8080/x', 'http://[::1]:5173/', 'http://0.0.0.0:3000/', 'http://app.localhost/']) {
+    for (const url of ['https://localhost:3000/', 'https://127.0.0.1:8080/x', 'https://[::1]:5173/', 'https://0.0.0.0:3000/', 'https://app.localhost/']) {
       expect(await loopbackRouting(undefined, url)).toEqual({ loopbackConnectionId: 'node-1' })
     }
+  })
+
+  it('suggests https for a plain-http loopback page on the node, which HTTP/2 loads far faster', async () => {
+    host.connection = 'node-1'
+    for (const url of ['http://localhost:3000/', 'http://127.0.0.1:8080/x', 'http://[::1]:5173/', 'http://0.0.0.0:3000/']) {
+      const routing = await loopbackRouting(undefined, url)
+      expect(routing.loopbackConnectionId).toBe('node-1')
+      expect(routing.note).toMatch(/serve it over https/)
+    }
+    // Only where the tunnel carries the page: not for the desktop, nor for a non-loopback URL.
+    expect((await loopbackRouting('desktop', 'http://localhost:3000/')).note).toBeUndefined()
+    expect((await loopbackRouting('session', 'http://192.168.1.10:3000/')).note).toBeUndefined()
   })
 
   it('keeps the tab where it is for any other URL, so the profile\'s sign-ins are not left behind', async () => {

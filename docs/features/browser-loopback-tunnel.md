@@ -27,7 +27,9 @@ Agents choose with `localhost` on `browser_tabs` `open` and `navigate`:
 Left out, a loopback URL goes to the session's machine and any other URL leaves
 the tab where it is. Results report `localhost` for remote sessions. A node
 without the tunnel gets a `localhostNote` instead of a silent load of the
-desktop's port. The choice has no meaning for a desktop session, and it is
+desktop's port, and a plain-`http` loopback page on the node gets one that
+suggests serving it over HTTPS, which loads over HTTP/2 (§5); the `localhost`
+field says the same. The choice has no meaning for a desktop session, and it is
 refused for `host=chrome`: an extension-driven browser is not routed by SuperOne.
 
 ## 2. Path of a request

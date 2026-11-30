@@ -1,5 +1,6 @@
 import type { HostActionSuperoneToolDescriptor } from './host-action-superone-descriptors'
 import { HOST_ACTION_BROWSER_RUN_DESCRIPTORS } from './host-action-browser-run-descriptors'
+import { BROWSER_LOCALHOST_DESCRIPTION } from '../superone-tool-descriptions'
 
 export const HOST_ACTION_BROWSER_DESCRIPTORS: HostActionSuperoneToolDescriptor[] = [
   {
@@ -412,7 +413,7 @@ export const HOST_ACTION_BROWSER_DESCRIPTORS: HostActionSuperoneToolDescriptor[]
           "type": "string"
         },
         "localhost": {
-          "description": "open/navigate, host=embedded: whose localhost the tab's loopback URLs reach. session = the machine this session runs on; desktop = the user's desktop. Omit for the default: a loopback URL opens on the session's machine. Only differs for a session on a remote node.",
+          "description": BROWSER_LOCALHOST_DESCRIPTION,
           "type": "string",
           "enum": [
             "session",

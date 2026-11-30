@@ -527,6 +527,7 @@ export const zh: Messages = {
     row: {
       main: '主 Bot',
       sandboxStarting: '正在启动它的沙箱',
+      opening: '正在打开…',
       sandboxProblem: '它的沙箱无法启动',
       unread: '{{count}} 条未读',
       openFailed: '无法打开 Bot：{{error}}',

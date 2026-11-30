@@ -495,6 +495,7 @@ export type Messages = {
     row: {
       main: string
       sandboxStarting: string
+      opening: string
       sandboxProblem: string
       unread: string
       openFailed: string
@@ -6545,6 +6546,7 @@ export const en: Messages = {
     row: {
       main: 'Main',
       sandboxStarting: 'Starting its sandbox',
+      opening: 'Opening…',
       sandboxProblem: 'Its sandbox cannot start',
       unread: '{{count}} unread',
       openFailed: 'Could not open the bot: {{error}}',

@@ -96,7 +96,7 @@ export interface BotRowProps {
   onOpen: (bot: BotSummary) => void
 }
 
-export const BotRow = memo(function BotRow({ bot, isActive, onOpen }: BotRowProps) {
+export const BotRow = memo(function BotRow({ bot, isActive, opening = false, onOpen }: BotRowProps) {
   const { t } = useTranslation()
   const hasUnread = bot.unread > 0
   const subtitle = bot.lastReplyPreview ?? bot.description
@@ -106,6 +106,7 @@ export const BotRow = memo(function BotRow({ bot, isActive, onOpen }: BotRowProp
       data-bot-id={bot.id}
       onClick={() => onOpen(bot)}
       title={bot.description}
+      aria-busy={opening || undefined}
       className={cn(
         'group/bot flex w-full min-w-0 cursor-pointer items-center gap-2.5 overflow-hidden rounded-lg py-1.5 pl-2 pr-2 text-left transition-colors',
         'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-sidebar-ring',
@@ -119,6 +120,9 @@ export const BotRow = memo(function BotRow({ bot, isActive, onOpen }: BotRowProp
         {bot.state === 'working' && <WorkingCornerBadge label={t('bots.state.working')} />}
         {bot.sandbox?.state === 'starting' && bot.state !== 'working' && (
           <WorkingCornerBadge label={t('bots.row.sandboxStarting')} iconClassName="text-sidebar-foreground/75" />
+        )}
+        {opening && bot.state !== 'working' && bot.sandbox?.state !== 'starting' && (
+          <WorkingCornerBadge label={t('bots.row.opening')} iconClassName="text-sidebar-foreground/75" />
         )}
       </div>
       <div className="flex min-w-0 flex-1 flex-col justify-center">

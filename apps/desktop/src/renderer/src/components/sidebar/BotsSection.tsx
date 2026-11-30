@@ -14,6 +14,7 @@ import { SidebarCollapse } from './SidebarCollapse'
 import { SidebarSectionLabel } from './SidebarSectionLabel'
 import { sidebarSectionPanelId, useSidebarSectionCollapsed } from './sidebar-section-collapse'
 import { BotRow, RoomGroupAvatar, UnreadCountBadge, WorkingCornerBadge } from './BotRow'
+import { botViewLocation, useOpenBot } from './use-open-bot'
 import { sidebarHoverCardRowClass } from './multi-host/SessionHoverCard'
 
 export interface BotsSectionProps {
@@ -83,18 +84,10 @@ export function BotsSection({
   const [collapsed, toggle] = useSidebarSectionCollapsed('bots')
   const [creatingRoom, setCreatingRoom] = useState<RoomDraft | null>(null)
   const [importing, setImporting] = useState<BotImportPreview | null>(null)
+  const { open, openingId } = useOpenBot({ openHome, onSwitchSession, location: botViewLocation(activeRoomId, activeSessionId) })
   if (bots.length === 0) return null
   const unreadTotal = bots.reduce((sum, bot) => sum + bot.unread, 0)
   const main = bots.find((bot) => bot.isMain) ?? null
-
-  const open = async (bot: BotSummary) => {
-    try {
-      const home = await openHome(bot.id)
-      await onSwitchSession(home.projectPath, home.sessionId)
-    } catch (err) {
-      toast.error(t('bots.row.openFailed', { error: err instanceof Error ? err.message : String(err) }))
-    }
-  }
 
   const startImport = async () => {
     if (!api) return
@@ -151,6 +144,7 @@ export function BotsSection({
               key={bot.id}
               bot={bot}
               isActive={activeFolder === bot.homePath && Boolean(activeSessionId)}
+              opening={openingId === bot.id}
               onOpen={(target) => void open(target)}
             />
           ))}

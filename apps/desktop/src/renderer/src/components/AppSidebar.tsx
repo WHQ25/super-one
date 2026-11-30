@@ -44,6 +44,7 @@ import { CloningProjectRow } from '@/components/sidebar/CloningProjectRow'
 import { useBackgroundCloneStore } from '@/stores/background-clones'
 import { PinnedSessionRow } from '@/components/sidebar/PinnedSessionRow'
 import { BotSidebarList, BotSidebarSearchBar } from '@/components/sidebar/BotSidebarView'
+import { botViewLocation } from '@/components/sidebar/use-open-bot'
 import { useBots } from '@/components/sidebar/use-bots'
 import { useRooms } from '@/components/rooms/use-rooms'
 import { DraftsSection } from '@/components/sidebar/DraftsSection'
@@ -935,6 +936,7 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
             onSwitchSession={handleSwitchSession}
             onOpenRoom={(roomId) => setOpenRoomId(roomId)}
             onClearRoom={() => setOpenRoomId(null)}
+            location={botViewLocation(openRoomId, currentActiveSid)}
           />
         ) : (
           <Button

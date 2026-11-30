@@ -48,6 +48,13 @@ export const HarnessDisabled: Story = {
     await expect(within(canvasElement).getByTestId('bot-harness-disabled')).toHaveAccessibleName('Harness Disabled')
   },
 }
+/** Opening a bot on a node or in a sandbox can take a while; the row says so. */
+export const Opening: Story = {
+  args: { bot: botFixture(), opening: true },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole('button')).toHaveAttribute('aria-busy', 'true')
+  },
+}
 export const SandboxStarting: Story = {
   args: { bot: sandboxBotFixture({ state: 'starting', backend: 'docker' }) },
   play: async ({ canvasElement }) => {

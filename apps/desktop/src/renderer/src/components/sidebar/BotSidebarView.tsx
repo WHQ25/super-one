@@ -13,6 +13,7 @@ import { BotImportDialog } from '../bots/BotImportDialog'
 import { RoomEditorDialog, type RoomDraft } from '../rooms/RoomDialogs'
 import { BotMascotAvatar } from '@superone/chat-view/presenters/BotMascotAvatar'
 import { BotRow } from './BotRow'
+import { botViewLocation, useOpenBot } from './use-open-bot'
 import { RoomRow } from './BotsSection'
 
 export interface BotSidebarSearchBarProps {
@@ -23,6 +24,8 @@ export interface BotSidebarSearchBarProps {
   onSwitchSession: (folderPath: string, sessionId: string) => void | Promise<void>
   onOpenRoom?: (roomId: string) => void
   onClearRoom?: () => void
+  /** Where the user is (`botViewLocation`), so a slow open does not pull them back. */
+  location?: string | null
   api?: BotManagementAPI
   className?: string
 }
@@ -35,6 +38,7 @@ export function BotSidebarSearchBar({
   onSwitchSession,
   onOpenRoom,
   onClearRoom,
+  location,
   api = window.app?.bots,
   className,
 }: BotSidebarSearchBarProps) {
@@ -43,15 +47,7 @@ export function BotSidebarSearchBar({
   const [importing, setImporting] = useState<BotImportPreview | null>(null)
   const main = useMemo(() => bots.find((bot) => bot.isMain) ?? null, [bots])
 
-  const openBot = async (bot: BotSummary) => {
-    try {
-      onClearRoom?.()
-      const home = await openHome(bot.id)
-      await onSwitchSession(home.projectPath, home.sessionId)
-    } catch (err) {
-      toast.error(t('bots.row.openFailed', { error: err instanceof Error ? err.message : String(err) }))
-    }
-  }
+  const { open: openBot } = useOpenBot({ openHome, onSwitchSession, onClearRoom, location })
 
   const startImport = async () => {
     if (!api) return
@@ -235,15 +231,8 @@ export function BotSidebarList({
     ))
   }, [rooms, trimmedQuery])
 
-  const openBot = async (bot: BotSummary) => {
-    try {
-      onClearRoom?.()
-      const home = await openHome(bot.id)
-      await onSwitchSession(home.projectPath, home.sessionId)
-    } catch (err) {
-      toast.error(t('bots.row.openFailed', { error: err instanceof Error ? err.message : String(err) }))
-    }
-  }
+  const { open: openBot, openingId } = useOpenBot({ openHome, onSwitchSession, onClearRoom, location: botViewLocation(activeRoomId, activeSessionId) })
+  const openRoom = (roomId: string) => onOpenRoom?.(roomId)
 
   const openHit = async (hit: BotMessageSearchHit) => {
     if (hit.kind === 'room' && hit.roomId) {
@@ -269,6 +258,7 @@ export function BotSidebarList({
                   key={bot.id}
                   bot={bot}
                   isActive={!activeRoomId && activeFolder === bot.homePath && Boolean(activeSessionId)}
+                  opening={openingId === bot.id}
                   onOpen={(target) => void openBot(target)}
                 />
               ))}
@@ -283,7 +273,7 @@ export function BotSidebarList({
                     key={room.id}
                     room={room}
                     isActive={activeRoomId === room.id}
-                    onOpen={(roomId) => onOpenRoom?.(roomId)}
+                    onOpen={openRoom}
                   />
                 ))}
               </div>
@@ -301,6 +291,7 @@ export function BotSidebarList({
                     key={bot.id}
                     bot={bot}
                     isActive={!activeRoomId && activeFolder === bot.homePath && Boolean(activeSessionId)}
+                    opening={openingId === bot.id}
                     onOpen={(target) => void openBot(target)}
                   />
                 ))}
@@ -309,7 +300,7 @@ export function BotSidebarList({
                     key={room.id}
                     room={room}
                     isActive={activeRoomId === room.id}
-                    onOpen={(roomId) => onOpenRoom?.(roomId)}
+                    onOpen={openRoom}
                   />
                 ))}
               </div>
@@ -384,6 +375,7 @@ export function BotSidebarView(props: BotSidebarViewProps) {
           onSwitchSession={props.onSwitchSession}
           onOpenRoom={props.onOpenRoom}
           onClearRoom={props.onClearRoom}
+          location={botViewLocation(props.activeRoomId, props.activeSessionId)}
           api={props.api}
         />
       </div>

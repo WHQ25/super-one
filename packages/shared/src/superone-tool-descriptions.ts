@@ -368,6 +368,9 @@ export const TERMINAL_WAIT_FOR_DESCRIPTION =
 export const ENVIRONMENT_GET_INFO_DESCRIPTION = 'Read SuperOne environments (this machine and paired nodes): stable IDs, label and connection state, plus the detail groups in include. hardware (default): OS, arch, CPU, GPUs, total and free memory. usage: a separate table with one row per quota window of each signed-in Claude, Codex, Grok, OpenCode Go and Cursor subscription (plan, used percent, reset time, and the apiProviderId that launches on it); error explains a missing reading. Use it to choose where to launch work or to find an unknown remote ID; reuse known IDs. Null means unknown (offline or older node). Archive queries default to the calling session host; pass an ID to session_search/list/read or project_list for remote queries.'
 export const ENVIRONMENT_GET_INFO_IDS_DESCRIPTION = 'Environments to read; omit for all.'
 export const ENVIRONMENT_GET_INFO_INCLUDE_DESCRIPTION = 'Detail groups to add. Default ["hardware"]; [] returns IDs, labels and state only.'
+/** `localhost` on browser_tabs open/navigate; the speed hint matters only to a session on a remote node. */
+export const BROWSER_LOCALHOST_DESCRIPTION = "open/navigate, host=embedded: whose localhost the tab's loopback URLs reach. session = the machine this session runs on; desktop = the user's desktop. Omit for the default: a loopback URL opens on the session's machine. Only differs for a session on a remote node. There plain http pays a network round trip per request; serve a dev server over https (self-signed is accepted) so it loads over HTTP/2, many times faster."
+
 export const ARCHIVE_ENVIRONMENT_DESCRIPTION = 'Target environment ID from environment_get_info. Omit or use localhost for the calling session host.'
 
 export const LAYOUT_SNAPSHOT_DESCRIPTION =

@@ -1,4 +1,5 @@
 import { z, toJSONSchema, type ZodTypeAny } from 'zod'
+import { BROWSER_LOCALHOST_DESCRIPTION } from '@superone/shared/superone-tool-descriptions'
 import type { SuperoneMcpToolDescriptor } from './superone-mcp-types'
 import { browserErrorReply, type BrowserToolReply } from './browser-mcp-replies'
 
@@ -21,7 +22,7 @@ export const browserLocalhostField = {
   localhost: z
     .enum(['session', 'desktop'])
     .optional()
-    .describe("open/navigate, host=embedded: whose localhost the tab's loopback URLs reach. session = the machine this session runs on; desktop = the user's desktop. Omit for the default: a loopback URL opens on the session's machine. Only differs for a session on a remote node."),
+    .describe(BROWSER_LOCALHOST_DESCRIPTION),
 }
 
 export type BrowserToolHandler = (args: Record<string, unknown>) => Promise<BrowserToolReply>

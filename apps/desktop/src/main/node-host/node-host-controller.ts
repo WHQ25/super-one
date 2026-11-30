@@ -1,4 +1,4 @@
-import { existsSync, statSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { hostname, networkInterfaces } from 'node:os'
 import { app } from 'electron'
@@ -9,7 +9,7 @@ import { assertSessionHarnessRuntimeReady } from '@superone/runtime/harness'
 import { getMachineInfo } from '@superone/runtime/machine'
 import { openNodeDatabase } from '@superone/runtime/db'
 import { runningChildSettleError } from '@superone/runtime/session'
-import { compactEnvironmentEvents, readNodeEventStats, type EventLogCompactResult, type NodeEventStats } from '@superone/runtime/session/event-log-compact'
+import { compactEnvironmentEvents, readNodeEventStats, scheduleEventLogCompact, type EventLogCompactResult, type NodeEventStats } from '@superone/runtime/session/event-log-compact'
 import { isPrivateNetworkAddress, networkAddressScope } from '@superone/shared/private-network-address'
 import log from '../logger'
 import { LanAdvertiser } from '../lan-advertiser'
@@ -217,60 +217,22 @@ export function openDesktopDomain(sessions: NodeHostSessionManager, phonePorts: 
   return domain
 }
 
-const DESKTOP_EVENT_COMPACT_MIN_BYTES = 32 * 1024 * 1024
-const DESKTOP_EVENT_COMPACT_INTERVAL_MS = 6 * 60 * 60 * 1000
-
-let compactGeneration = 0
-let compactStartupTimer: ReturnType<typeof setTimeout> | null = null
-let compactIntervalTimer: ReturnType<typeof setInterval> | null = null
+let stopCompact: (() => void) | null = null
 
 function clearCompactTimers(): void {
-  if (compactStartupTimer) {
-    clearTimeout(compactStartupTimer)
-    compactStartupTimer = null
-  }
-  if (compactIntervalTimer) {
-    clearInterval(compactIntervalTimer)
-    compactIntervalTimer = null
-  }
-}
-
-function fileBytes(path: string): number {
-  try {
-    return statSync(path).size
-  } catch {
-    return 0
-  }
-}
-
-function runScheduledEventCompact(target: DesktopDomain, generation: number): void {
-  if (generation !== compactGeneration || domain !== target) return
-  try {
-    const stats = target.eventLogStats()
-    if (stats.rows === 0) return
-    const dbPath = join(target.nodeHome, 'node.db')
-    const dueBySize = fileBytes(dbPath) + fileBytes(`${dbPath}-wal`) >= DESKTOP_EVENT_COMPACT_MIN_BYTES
-    const dueByAge = stats.lastCompactAt === null || Date.now() - stats.lastCompactAt >= DESKTOP_EVENT_RETENTION_MS
-    if (!dueBySize && !dueByAge) return
-    const result = target.compactEventLog({ vacuum: false })
-    log.info('[node-host] compacted event log removed=%d freed=%d floor=%s', result.removedRows, result.freedBytes, result.floor)
-  } catch (err) {
-    log.warn('[node-host] event log compact failed: %s', err instanceof Error ? err.message : String(err))
-  }
+  stopCompact?.()
+  stopCompact = null
 }
 
 export function scheduleNodeEventCompact(target: DesktopDomain): void {
   clearCompactTimers()
-  const generation = ++compactGeneration
-  compactStartupTimer = setTimeout(() => {
-    compactStartupTimer = null
-    runScheduledEventCompact(target, generation)
-  }, 10_000)
-  compactStartupTimer.unref?.()
-  compactIntervalTimer = setInterval(() => {
-    runScheduledEventCompact(target, generation)
-  }, DESKTOP_EVENT_COMPACT_INTERVAL_MS)
-  compactIntervalTimer.unref?.()
+  stopCompact = scheduleEventLogCompact({
+    filePath: join(target.nodeHome, 'node.db'),
+    stats: () => target.eventLogStats(),
+    compact: () => target.compactEventLog({ vacuum: false }),
+    onCompacted: (result) => log.info('[node-host] compacted event log removed=%d freed=%d floor=%s', result.removedRows, result.freedBytes, result.floor),
+    onError: (err) => log.warn('[node-host] event log compact failed: %s', err instanceof Error ? err.message : String(err)),
+  })
 }
 
 export function readDesktopNodeEventStats(): NodeEventStats | null {

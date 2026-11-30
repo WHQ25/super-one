@@ -15,13 +15,18 @@ import { statfsSync, statSync } from 'node:fs'
 import { dirname } from 'node:path'
 import type { NodeDatabase } from '../db/database'
 import { getMeta, setMeta } from '../db/database'
+import { SESSION_DURABLE_EVENT } from '@superone/shared/environment'
 import { EVENT_RETENTION_FLOOR_KEY } from './event-log'
 
 export { EVENT_RETENTION_FLOOR_KEY }
 export const EVENT_COMPACT_AT_KEY = 'event_compact_at'
 export const EVENT_COMPACT_FREED_KEY = 'event_compact_freed_bytes'
-/** Automatic compaction waits until the node database (plus its WAL) is at least this large. */
-export const EVENT_LOG_COMPACT_MIN_BYTES = 512 * 1024 * 1024
+/** A scheduled pass runs once the node database (plus its WAL) is at least this large... */
+export const EVENT_LOG_COMPACT_MIN_BYTES = 32 * 1024 * 1024
+/** ...or the last pass is this old. Checkpointed rows older than this go too; a reader further behind resnapshots. */
+export const EVENT_LOG_RETAIN_WINDOW_MS = 24 * 60 * 60 * 1000
+const EVENT_LOG_COMPACT_INTERVAL_MS = 6 * 60 * 60 * 1000
+const EVENT_LOG_COMPACT_STARTUP_DELAY_MS = 10_000
 
 const SPACE_HEADROOM = 1.1
 
@@ -82,6 +87,48 @@ export function readNodeEventStats(db: NodeDatabase): NodeEventStats {
   }
 }
 
+export interface EventLogCompactSchedule {
+  /** The node database file. */
+  filePath: string
+  stats(): NodeEventStats
+  compact(): EventLogCompactResult
+  onCompacted?(result: EventLogCompactResult): void
+  onError?(error: unknown): void
+}
+
+/** Compact shortly after start, then periodically, whenever a pass is due. Returns the stop. */
+export function scheduleEventLogCompact(schedule: EventLogCompactSchedule): () => void {
+  const run = (): void => {
+    try {
+      const stats = schedule.stats()
+      if (stats.rows === 0) return
+      const dueBySize = fileBytes(schedule.filePath) + fileBytes(`${schedule.filePath}-wal`) >= EVENT_LOG_COMPACT_MIN_BYTES
+      const dueByAge = stats.lastCompactAt === null || Date.now() - stats.lastCompactAt >= EVENT_LOG_RETAIN_WINDOW_MS
+      if (!dueBySize && !dueByAge) return
+      const result = schedule.compact()
+      schedule.onCompacted?.(result)
+    } catch (error) {
+      schedule.onError?.(error)
+    }
+  }
+  const startup = setTimeout(run, EVENT_LOG_COMPACT_STARTUP_DELAY_MS)
+  const interval = setInterval(run, EVENT_LOG_COMPACT_INTERVAL_MS)
+  startup.unref?.()
+  interval.unref?.()
+  return () => {
+    clearTimeout(startup)
+    clearInterval(interval)
+  }
+}
+
+function fileBytes(path: string): number {
+  try {
+    return statSync(path).size
+  } catch {
+    return 0
+  }
+}
+
 export function compactEnvironmentEvents(db: NodeDatabase, options: EventLogCompactOptions = {}): EventLogCompactResult {
   db.exec(`
     CREATE TEMP TABLE IF NOT EXISTS compact_busy (session_id TEXT PRIMARY KEY);
@@ -122,7 +169,7 @@ export function compactEnvironmentEvents(db: NodeDatabase, options: EventLogComp
       }
       compactExternalSessionEvents(db, nowMs, options.retainWindowMs)
     } else {
-      compactNodeSessionEvents(db)
+      compactNodeSessionEvents(db, nowMs, options.retainWindowMs)
     }
 
     const counted = summarySql.get() as { n: number; bytes: number; maxSeq: number | null }
@@ -146,7 +193,7 @@ export function compactEnvironmentEvents(db: NodeDatabase, options: EventLogComp
   return { ...summary, vacuum: vacuumIfRequested(db, options) }
 }
 
-function compactNodeSessionEvents(db: NodeDatabase): void {
+function compactNodeSessionEvents(db: NodeDatabase, nowMs: number, retainWindowMs?: number): void {
   db.prepare(
     `INSERT OR IGNORE INTO compact_doomed (sequence, bytes)
      SELECT e.sequence, LENGTH(e.payload_json)
@@ -154,13 +201,11 @@ function compactNodeSessionEvents(db: NodeDatabase): void {
      WHERE e.aggregate_type = 'session'
        AND e.aggregate_id NOT IN (SELECT session_id FROM sessions)
        AND e.aggregate_id NOT IN (SELECT session_id FROM compact_busy)
-       AND EXISTS (
-         SELECT 1 FROM environment_events r
-         WHERE r.aggregate_type = 'session'
-           AND r.aggregate_id = e.aggregate_id
-           AND r.event_type = 'session.removed'
+       AND e.aggregate_id IN (
+         SELECT aggregate_id FROM environment_events
+         WHERE aggregate_type = 'session' AND event_type = ?
        )`,
-  ).run()
+  ).run(SESSION_DURABLE_EVENT.removed)
 
   db.prepare(
     `INSERT OR IGNORE INTO compact_doomed (sequence, bytes)
@@ -210,6 +255,31 @@ function compactNodeSessionEvents(db: NodeDatabase): void {
          AND COALESCE(e.session_version, e.sequence) <= m.applied_version
      ) WHERE rn > 1`,
   ).run()
+
+  if (retainWindowMs !== undefined) {
+    // The checkpoint holds these sessions' messages; their old rows only served replay.
+    db.prepare(
+      `INSERT OR IGNORE INTO compact_doomed (sequence, bytes)
+       SELECT e.sequence, LENGTH(e.payload_json)
+       FROM environment_events e
+       JOIN session_read_models m ON m.session_id = e.aggregate_id
+       WHERE e.aggregate_type = 'session'
+         AND e.aggregate_id NOT IN (SELECT session_id FROM compact_busy)
+         AND COALESCE(e.session_version, e.sequence) <= m.applied_version
+         AND e.timestamp < ?`,
+    ).run(nowMs - Math.max(0, retainWindowMs))
+  }
+
+  // Whatever went, a kept session keeps its newest row (its version) and newest interruption (its reason).
+  db.prepare(
+    `INSERT OR IGNORE INTO compact_keep (sequence)
+     SELECT MAX(e.sequence)
+     FROM environment_events e
+     JOIN session_read_models m ON m.session_id = e.aggregate_id
+     WHERE e.aggregate_type = 'session'
+     GROUP BY e.aggregate_id, e.event_type = ?`,
+  ).run(SESSION_DURABLE_EVENT.turnInterrupted)
+  db.prepare('DELETE FROM compact_doomed WHERE sequence IN (SELECT sequence FROM compact_keep)').run()
 }
 
 function compactExternalSessionEvents(db: NodeDatabase, nowMs: number, retainWindowMs?: number): void {

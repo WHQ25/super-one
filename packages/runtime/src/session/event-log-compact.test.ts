@@ -1,10 +1,10 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { openNodeDatabase, type NodeDatabase } from '../db/database'
 import { EventLog, cursorTooOldDetails } from './event-log'
-import { compactEnvironmentEvents, readNodeEventStats } from './event-log-compact'
+import { compactEnvironmentEvents, EVENT_LOG_RETAIN_WINDOW_MS, readNodeEventStats, scheduleEventLogCompact, type NodeEventStats } from './event-log-compact'
 
 const dbs: NodeDatabase[] = []
 const dirs: string[] = []
@@ -33,12 +33,12 @@ function checkpoint(db: NodeDatabase, id: string, applied: number): void {
   ).run(id, applied)
 }
 
-function add(db: NodeDatabase, sequence: number, sessionId: string, eventType: string, payload: unknown, version = sequence): void {
+function add(db: NodeDatabase, sequence: number, sessionId: string, eventType: string, payload: unknown, version = sequence, timestamp = 1): void {
   db.prepare(
     `INSERT INTO environment_events (
       sequence, event_id, timestamp, aggregate_type, aggregate_id, event_type, event_version, payload_json, environment_id, session_version
-    ) VALUES (?, ?, 1, 'session', ?, ?, 1, ?, 'env', ?)`,
-  ).run(sequence, `e${sequence}`, sessionId, eventType, JSON.stringify(payload), version)
+    ) VALUES (?, ?, ?, 'session', ?, ?, 1, ?, 'env', ?)`,
+  ).run(sequence, `e${sequence}`, timestamp, sessionId, eventType, JSON.stringify(payload), version)
 }
 
 function agent(type: string, extra: Record<string, unknown> = {}): unknown {
@@ -50,6 +50,50 @@ function sequences(db: NodeDatabase): number[] {
 }
 
 describe('compactEnvironmentEvents', () => {
+  it('keeps the newest row of a session, so its next event still numbers above the checkpoint', () => {
+    const db = open()
+    session(db, 's')
+    add(db, 1, 's', 'session.user_message', { text: 'hi' }, 1)
+    add(db, 2, 's', 'session.agent_event', agent('content_delta', { messageId: 'm', delta: { type: 'text', text: 'a' } }), 2)
+    checkpoint(db, 's', 2)
+
+    compactEnvironmentEvents(db, { now: 1000, retainWindowMs: 0 })
+
+    expect(sequences(db)).toEqual([2])
+    const next = new EventLog(db, 'env').appendSession({ sessionId: 's', eventType: 'session.user_message', payload: { text: 'next' } })
+    expect(next.sessionVersion).toBe(3)
+  })
+
+  it('drops checkpointed rows older than the retain window, keeping what a session still reads', () => {
+    const db = open()
+    session(db, 'a')
+    add(db, 1, 'a', 'session.user_message', { text: 'hi' })
+    add(db, 2, 'a', 'session.turn_interrupted', { reason: 'node_restart' })
+    add(db, 3, 'a', 'session.agent_event', agent('message_complete', { messageId: 'm' }))
+    add(db, 4, 'a', 'session.turn_completed', {})
+    add(db, 5, 'a', 'session.user_message', { text: 'above the checkpoint' })
+    checkpoint(db, 'a', 4)
+    // No checkpoint: its load rebuilds from the whole log.
+    session(db, 'b')
+    add(db, 6, 'b', 'session.user_message', { text: 'old' })
+    add(db, 7, 'b', 'session.turn_completed', {})
+    session(db, 'c', 'streaming')
+    add(db, 8, 'c', 'session.user_message', { text: 'busy' })
+    add(db, 9, 'c', 'session.turn_completed', {})
+    checkpoint(db, 'c', 9)
+    session(db, 'd')
+    add(db, 10, 'd', 'session.user_message', { text: 'old' })
+    add(db, 11, 'd', 'session.turn_completed', {}, 11, 900)
+    add(db, 12, 'd', 'session.user_message', { text: 'recent' }, 12, 900)
+    checkpoint(db, 'd', 12)
+
+    const result = compactEnvironmentEvents(db, { now: 1000, retainWindowMs: 500 })
+
+    // a keeps its newest interruption and newest row; d its recent rows.
+    expect(sequences(db)).toEqual([2, 5, 6, 7, 8, 9, 11, 12])
+    expect(result).toMatchObject({ removedRows: 4, floor: '10' })
+  })
+
   it('drops streaming rows at or below the checkpoint and keeps the turn record', () => {
     const db = open()
     session(db, 's')
@@ -248,5 +292,31 @@ describe('compactEnvironmentEvents', () => {
     const log = new EventLog(db, 'env')
     expect(log.sessionVersion('old-idle')).toBe(4)
     expect(log.sessionVersion('recent-idle')).toBe(3)
+  })
+})
+
+describe('scheduleEventLogCompact', () => {
+  it('compacts after start and on its interval only while a pass is due, until stopped', () => {
+    vi.useFakeTimers()
+    try {
+      let stats: NodeEventStats = { rows: 10, retentionFloor: '0', lastCompactAt: null, lastFreedBytes: null }
+      const compact = vi.fn(() => {
+        stats = { ...stats, lastCompactAt: Date.now() }
+        return { removedRows: 1, freedBytes: 1, floor: '1', vacuum: 'not-requested' as const }
+      })
+      const stop = scheduleEventLogCompact({ filePath: '/nonexistent/node.db', stats: () => stats, compact })
+      vi.advanceTimersByTime(10_000)
+      expect(compact).toHaveBeenCalledTimes(1)
+      // A small database compacted recently is not due.
+      vi.advanceTimersByTime(6 * 60 * 60 * 1000)
+      expect(compact).toHaveBeenCalledTimes(1)
+      vi.advanceTimersByTime(EVENT_LOG_RETAIN_WINDOW_MS)
+      expect(compact).toHaveBeenCalledTimes(2)
+      stop()
+      vi.advanceTimersByTime(2 * EVENT_LOG_RETAIN_WINDOW_MS)
+      expect(compact).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

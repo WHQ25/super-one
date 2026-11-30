@@ -12,7 +12,12 @@ import {
   type ReactNode,
 } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Antigravity, Codex, Cursor, DeepSeek, Grok, OpenCode } from '@lobehub/icons'
+import AntigravityText from '@lobehub/icons/es/Antigravity/components/Text'
+import CodexText from '@lobehub/icons/es/Codex/components/Text'
+import CursorText from '@lobehub/icons/es/Cursor/components/Text'
+import DeepSeekText from '@lobehub/icons/es/DeepSeek/components/Text'
+import GrokText from '@lobehub/icons/es/Grok/components/Text'
+import OpenCodeText from '@lobehub/icons/es/OpenCode/components/Text'
 import { toast } from 'sonner'
 import {
   PointerSensor,
@@ -106,21 +111,21 @@ function HarnessBrandTitle({
     return wrap(<ClaudeCodeTextInline size={size} />)
   }
   if (provider === 'codex') {
-    return wrap(<Codex.Text size={size} />)
+    return wrap(<CodexText size={size} />)
   }
   if (provider === 'opencode') {
-    return wrap(<OpenCode.Text size={size} />)
+    return wrap(<OpenCodeText size={size} />)
   }
   if (provider === 'cursor') {
-    return wrap(<Cursor.Text size={size} />)
+    return wrap(<CursorText size={size} />)
   }
   if (provider === 'dsh') {
-    return wrap(<DeepSeek.Text size={size} />)
+    return wrap(<DeepSeekText size={size} />)
   }
   if (isAcpProtocolHarness(provider)) {
     const agentId = acpAgentId ?? acpAgentIdForHarness(provider)
-    if (isGrokAcpAgent(agentId)) return wrap(<Grok.Text size={size} />)
-    if (isAntigravityAcpAgent(agentId)) return wrap(<Antigravity.Text size={size} />)
+    if (isGrokAcpAgent(agentId)) return wrap(<GrokText size={size} />)
+    if (isAntigravityAcpAgent(agentId)) return wrap(<AntigravityText size={size} />)
   }
   return (
     <span

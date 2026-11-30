@@ -1203,6 +1203,7 @@ export function hydrateScopedSession(projectPath: string, sessionId: string): vo
       if (proj._sessions[sessionId]) return {}
       const stub = createDefaultPerSessionState()
       stub.cwd = projectPath
+      stub._historyHydrated = false
       return {
         projectSessions: {
           ...s.projectSessions,

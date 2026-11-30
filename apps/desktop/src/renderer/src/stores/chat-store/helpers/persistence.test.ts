@@ -22,7 +22,7 @@ vi.stubGlobal('window', {
   },
 })
 
-await import('../index')
+const { hydrateScopedSession, useChatStore } = await import('../index')
 const { createDefaultPerSessionState, createDefaultProjectState } = await import('../defaults')
 const {
   _ensureSessionHydrated,
@@ -427,5 +427,33 @@ describe('_hydrateSessionState', () => {
     const merged = captured[0].projectSessions?.['/p1']?._sessions['sid-1']
     expect(merged?._title).toBe('t')
     expect(merged?._historyHydrated).toBe(true)
+  })
+
+  it('hydrateScopedSession creates stub with _historyHydrated false and merges loaded messages', async () => {
+    useChatStore.setState({ projectSessions: {} })
+    loadStoredSession.mockResolvedValueOnce({
+      messages: [makeMessage('u1', 'user'), makeMessage('a1', 'assistant')],
+      totalCostUsd: 0,
+      contextTokens: 0,
+      isWorktree: false,
+      gitBranch: null,
+      worktreePath: null,
+      provider: 'claude',
+      title: 'Scoped work',
+    })
+
+    hydrateScopedSession('/p-scoped', 'sid-scoped')
+
+    const stub = useChatStore.getState().projectSessions['/p-scoped']?._sessions['sid-scoped']
+    expect(stub?._historyHydrated).toBe(false)
+    expect(stub?.cwd).toBe('/p-scoped')
+
+    await flushMicrotasks()
+
+    expect(loadStoredSession).toHaveBeenCalledWith('/p-scoped', 'sid-scoped')
+    const hydrated = useChatStore.getState().projectSessions['/p-scoped']?._sessions['sid-scoped']
+    expect(hydrated?._historyHydrated).toBe(true)
+    expect(hydrated?._title).toBe('Scoped work')
+    expect(hydrated?.messages.map((m) => m.id)).toEqual(['u1', 'a1'])
   })
 })

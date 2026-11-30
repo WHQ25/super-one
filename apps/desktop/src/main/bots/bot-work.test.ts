@@ -66,11 +66,13 @@ describe('work sessions in the bot\'s environment', () => {
     expect(botLaunchParent(null, 's')).toBeNull()
   })
 
-  it('allows merging into default branch only when explicitly asked by the user', () => {
-    const pushRule = BOT_WORK_PROTOCOL.find((line) => line.includes('pull request'))
-    expect(pushRule).toBeDefined()
-    expect(pushRule).toContain('when the user explicitly asks you to directly')
-    expect(pushRule).toContain('Never force-push')
+  it('preserves the checkout workflow without restrictive push or merge rules', () => {
+    const joined = BOT_WORK_PROTOCOL.join('\n')
+    expect(joined).toContain('bot/<you>/<topic>')
+    expect(joined).toContain('session_collab_request')
+    expect(joined).not.toContain('pull request')
+    expect(joined).not.toContain('push only bot/')
+    expect(joined).not.toContain('Never force-push')
   })
 
   it('instructs the bot to parallelize independent work sessions', () => {

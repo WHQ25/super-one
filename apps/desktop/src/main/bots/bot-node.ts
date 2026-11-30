@@ -14,7 +14,7 @@
 import { readFileSync } from 'node:fs'
 import { join, posix } from 'node:path'
 import type { AutomationRunTarget, CreateAutomationRequest } from '@superone/shared/agent-types'
-import { BOT_GIT_PUSH_RULES, botPermissionMode, botSystemPrompt, type BotRole } from '@superone/shared/bot'
+import { botPermissionMode, botSystemPrompt, type BotRole } from '@superone/shared/bot'
 import type { AutomationCallMethod, AutomationCallMethods, NodeAutomation } from '@superone/shared/environment/automation-rpc'
 import { baseSessionProviderId } from '@superone/shared/session-provider-definitions'
 import { BOT_SHARED_DIRNAME, BOT_SOUL, BOT_USER, botUserFile } from '@superone/runtime/fs/bot-home'
@@ -126,8 +126,6 @@ export function botNodeId(bot: BotRow): string | null {
   return null
 }
 
-const PUSH_RULES = BOT_GIT_PUSH_RULES
-
 /** Protocol lines for a bot on a node, in place of this machine's checkout and tool rules. */
 function nodeProtocol(label: string, home: string): string[] {
   return [
@@ -137,7 +135,6 @@ function nodeProtocol(label: string, home: string): string[] {
     `- ${join(home, BOT_SOUL)} and ${join(home, 'USER.md')} are copies the desktop writes each time it starts one of your sessions; edits to them do not last. Tell the user what to change and they edit it on the Bots page.`,
     '- No host rebuilds your memory index here: read the notes in your memory folder with your file tools.',
     '- Work on a repository in a worktree of your own on a branch bot/<you>/<topic>, never in a checkout someone else is using.',
-    PUSH_RULES,
   ]
 }
 
@@ -150,7 +147,6 @@ function sandboxProtocol(home: string, userPath: string): string[] {
     `- Your home ${home} is the same folder the desktop keeps: your notes, ${BOT_SOUL} and skills there last. ${userPath} is read-only.`,
     `- Work on a repository in a clone of your own: git clone it into ${home}/projects/<repository>/ (never a git worktree), on a branch bot/<you>/<topic>.`,
     '- A tool you need is installed inside the sandbox; it does not reach this machine.',
-    PUSH_RULES,
   ]
 }
 

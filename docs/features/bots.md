@@ -59,7 +59,7 @@ self-learning review of the old one.
 resume; `bots/bot-launch.ts` answers from the bot's files, so an edit to
 `SOUL.md` or `USER.md` reaches the next launch. It appends, in this order, the
 bot protocol (where its files are, the note format, when to reach the user,
-repositories, pushing and pull requests, where its own tools go, the room
+repositories, where its own tools go, the room
 trust rule), `SOUL.md`, `USER.md` and the memory index, each capped (20,000 /
 4,000 / 20,000 characters, head and tail kept around a marker). The append is
 fixed for a launch so the prompt cache survives a long thread. The session gets

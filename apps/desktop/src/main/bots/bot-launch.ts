@@ -80,7 +80,6 @@ export function buildBotLaunch(input: BotLaunchInput): BotLaunch | null {
         soul: readText(soulPath),
         user: readText(userPath),
         index,
-        // Rules for repositories, work sessions, pushing and pull requests; where its own tools go.
         protocolExtras: [...BOT_WORK_PROTOCOL, ...botToolsProtocol(home, bot.spec.runtime.harnessId), ...(input.protocolExtras ?? [])],
       })
   const permissionMode = botPermissionMode(bot.spec.runtime)

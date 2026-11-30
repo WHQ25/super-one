@@ -3,7 +3,8 @@ import { AcpPermissionModeList, acpPermissionModeOption } from '@/components/cha
 import { AcpPermissionSelector } from '@/components/chat/AcpPermissionSelector'
 import { AcpModelSelector } from '@/components/chat/model-selector/AcpModelSelector'
 import { AcpDefaultModelRows } from '@/components/AcpPreferencesPage'
-import { Antigravity, Grok } from '@lobehub/icons'
+import AntigravityColor from '@lobehub/icons/es/Antigravity/components/Color'
+import Grok from '@lobehub/icons/es/Grok/components/Mono'
 import { acpAgentIdForHarness, isAntigravityAcpAgent, isGrokAcpAgent } from '@superone/shared/acp-brand'
 import { AcpSessionIcon } from '@superone/ui/components/harness/AcpSessionIcon'
 import type { HarnessControls } from '../controls'
@@ -34,7 +35,7 @@ function createAcpControls(harnessId: AcpHarnessId): HarnessControls {
         return <Grok size={size} className="text-foreground" />
       }
       if (isAntigravityAcpAgent(agentId)) {
-        return <Antigravity.Color size={size} />
+        return <AntigravityColor size={size} />
       }
       return <AcpSessionIcon status="default" size={size} />
     },

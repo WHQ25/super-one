@@ -15,6 +15,7 @@ changes do not need invented behavior tests. The root test-scope policy applies.
 - **Framework**: Vitest with globals enabled
 - **Environment**: `node` by default. Component tests opt into `jsdom` with a `/** @vitest-environment jsdom */` docblock on the file's first line (required — vitest 4 removed `environmentMatchGlobs`, so it is not auto-matched by extension)
 - **Setup file**: `apps/desktop/vitest.setup.ts` (imports `@testing-library/jest-dom/vitest`, polyfills ResizeObserver, sets up mocked `window.app`/`window.agent` proxies)
+- **`@lobehub/icons` imports**: import one mark at a time, `@lobehub/icons/es/<Brand>/components/<Mono|Color|Text>`. The package entry, `@lobehub/ui` and each brand's own index import each other, about 3,400 modules that every test file reaching them has to transform. `src/renderer/src/lobehub-entry-imports.test.ts` enforces this and lists the exceptions.
 - **Cross-workspace include**: `apps/desktop/vitest.config.ts` adds `../../packages/{shared,ui}/src/**/*.{test,spec}.*` so shared/ui tests run in the same suite
 - **Directory layout**:
   - Unit + component-level integration: co-located as `*.test.ts` / `*.test.tsx` next to source (in any workspace)

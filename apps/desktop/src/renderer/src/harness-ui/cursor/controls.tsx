@@ -2,7 +2,7 @@ import { CursorPermissionModeList, cursorPermissionModeOption } from '@/componen
 import { CursorPermissionSelector } from '@/components/chat/CursorPermissionSelector'
 import { CURSOR_PERMISSION_MODES, resolveCursorPermissionMode } from '@/components/chat/cursorPermissionModes'
 import { CursorModelSelector } from '@/components/chat/model-selector/CursorModelSelector'
-import { Cursor } from '@lobehub/icons'
+import Cursor from '@lobehub/icons/es/Cursor/components/Mono'
 import type { HarnessControls } from '../controls'
 import { CursorLaunchModel } from './launch-model'
 

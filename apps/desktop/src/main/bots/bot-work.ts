@@ -28,13 +28,17 @@ import { collaborationStore, notifyCollaborationMailboxChanged } from '../sessio
 import { startedCollaborationWakeQueue } from '../session/collaboration-wakes'
 import log from '../logger'
 import { createBotCheckout, isBotCheckoutPath } from './bot-checkouts'
+import { getBotWorkRequests } from './bot-work-requests'
 import type { BotService } from './bot-service'
+
+const WORK_REQUEST_RULE = '- When a work session waits on a permission prompt, a question or a plan, the host gives you a turn with the request and you decide it with work_session_answer. You answer for what you allow; a request that needs the user stays with the user.'
 
 export const BOT_WORK_PROTOCOL = [
   '',
   'Repositories and work sessions:',
   '- You work on a repository only in a checkout of your own. Start a work session with session_collab_request (pass a concise task title and summary) and set config.cwd to the repository\'s path from your definition; the host makes a checkout under your home on a branch bot/<you>/<topic>. Other paths, other machines and repositories not on your list are refused.',
   '- Work sessions run in your environment with your memory and permissions, report back to you with session_collab_send, and need no approval to start. Settle or remove the ones you no longer need.',
+  WORK_REQUEST_RULE,
   '- Parallelize independent work: whenever tasks span multiple repositories, branches, or independent modules/investigations without data dependencies, launch multiple work sessions concurrently (e.g. multiple entries in a single session_collab_request call) instead of serializing them; each receives its own isolated checkout.',
 ]
 
@@ -50,6 +54,7 @@ export function botWorkProtocol(input: {
       '- In your Home Thread, you may directly inspect and edit added project main worktrees on this machine for small, focused edits without launching a work session.',
       '- Worker sessions started via session_collab_request still cannot edit the main worktree directly: always set config.cwd to the repository path so the host creates an isolated checkout under your home on a branch bot/<you>/<topic>.',
       '- Work sessions run in your environment with your memory and permissions, report back to you with session_collab_send, and need no approval to start. Settle or remove the ones you no longer need.',
+      WORK_REQUEST_RULE,
       '- Parallelize independent work: whenever tasks span multiple repositories, branches, or independent modules/investigations without data dependencies, launch multiple work sessions concurrently (e.g. multiple entries in a single session_collab_request call) instead of serializing them; each receives its own isolated checkout.',
     ]
   }
@@ -61,6 +66,7 @@ export function botWorkProtocol(input: {
       `- In your Home Thread, your added project main worktrees (${projectPaths.join(', ')}) are available for direct small, focused edits without starting a work session.`,
       '- Worker sessions started via session_collab_request still cannot edit the main worktree directly: always set config.cwd to the repository path so the host creates an isolated checkout under your home on a branch bot/<you>/<topic>. Other paths, other machines and repositories not on your list are refused.',
       '- Work sessions run in your environment with your memory and permissions, report back to you with session_collab_send, and need no approval to start. Settle or remove the ones you no longer need.',
+      WORK_REQUEST_RULE,
       '- Parallelize independent work: whenever tasks span multiple repositories, branches, or independent modules/investigations without data dependencies, launch multiple work sessions concurrently (e.g. multiple entries in a single session_collab_request call) instead of serializing them; each receives its own isolated checkout.',
     ]
   }
@@ -182,6 +188,8 @@ export async function takeOverBotWorkSession(bots: BotService, sessionId: string
   const bot = requireWorkSessionOwner(bots, sessionId)
   const previousControl = getBotSessionControl(sessionId)
   setBotSessionControl(sessionId, 'user')
+  // What the session waits for is the user's from here on.
+  getBotWorkRequests()?.release(sessionId)
   detachBotWorkSession(sessionId)
   notifySessionList(projectPathOfSession(sessionId))
   notifyBotList()
@@ -230,6 +238,7 @@ export async function handbackBotWorkSession(
   }
   notifySessionList(projectPathOfSession(sessionId))
   notifyBotList()
+  getBotWorkRequests()?.rescan(sessionId)
   const contextNote = messageId ? ` (starting from reply ${messageId})` : ''
   const notice = `The user handed control of work session "${title}" (${sessionId}) back to you${contextNote}. Resume managing this session.`
   try {

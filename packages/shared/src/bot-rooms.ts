@@ -231,7 +231,13 @@ const BOT_TEXT_MARKUP = /<(?=\/?\s*(?:message|system-reminder|task-notification|
  * `superone-*` tag at all; the user's keeps the tags its composer wrote.
  */
 export function roomMessageText(message: Pick<RoomMessage, 'sender' | 'content'>): string {
-  return expandPathRefTagsForAgent(message.content).replace(message.sender.kind === 'user' ? USER_TEXT_MARKUP : BOT_TEXT_MARKUP, '&lt;')
+  const text = expandPathRefTagsForAgent(message.content)
+  return message.sender.kind === 'user' ? text.replace(USER_TEXT_MARKUP, '&lt;') : neutralizeAgentMarkup(text)
+}
+
+/** Text an agent wrote, quoted inside a host block: it keeps no tag the host or a composer writes. */
+export function neutralizeAgentMarkup(text: string): string {
+  return text.replace(BOT_TEXT_MARKUP, '&lt;')
 }
 
 function attribute(value: string): string {

@@ -90,9 +90,9 @@ with no soul, user file or index.
 
 | Session | Soul, `USER.md`, index | Bot's memory and tools | Bot-only tools | May start work sessions |
 |---|---|---|---|---|
-| Home | yes | yes | `bot_*` (main bot), `notify_user`, `room_send`, `room_read` | yes |
-| Run (a routine) | yes | yes | `notify_user`, `room_send`, `room_read` | yes |
-| Room (a seat) | yes | yes | `notify_user`, `room_send`, `room_read` | yes |
+| Home | yes | yes | `bot_*` (main bot), `notify_user`, `room_send`, `room_read`, `work_session_answer` | yes |
+| Run (a routine) | yes | yes | `notify_user`, `room_send`, `room_read`, `work_session_answer` | yes |
+| Room (a seat) | yes | yes | `notify_user`, `room_send`, `room_read`, `work_session_answer` | yes |
 | Review (a fork, never stored) | yes | notes only | none | no |
 | Work | no | yes | none | no |
 
@@ -227,8 +227,9 @@ the node (best effort, ten seconds); its sessions and home on that node stay.
 
 ## Repositories and work sessions
 
-A local bot is not sandboxed and acts with the user's credentials; its
-permission mode is the gate. On the host, a bot's Home Thread may directly edit
+A local bot is not sandboxed and acts with the user's credentials. Its
+permission mode is the gate for its own sessions; for the work sessions it
+starts, the bot is the gate (§A work session's requests below). On the host, a bot's Home Thread may directly edit
 its added project main worktrees for small, focused changes, while worker
 sessions (`work`) and background/room sessions (`run`, `room`) work on a
 repository only in a checkout of the bot's own (`bots/bot-checkouts.ts`):
@@ -250,6 +251,42 @@ bot's `work` session in its home project, with its memory and tools, its system
 prompt naming the bot as parent, a "Task from" bubble with the bot's chip, and
 it nests under the bot's sidebar row. The bot settles and removes its own work
 sessions and their checkouts without a confirm.
+
+### A work session's requests
+
+A work session is run by its bot, not by the user, so what it waits for goes
+to the bot (`bots/bot-work-requests.ts`). While the bot controls the session, a
+tool permission prompt, a question or a plan it raises is queued as a host turn
+(`<superone-bot-work-request>`, through the collaboration wake queue) for the
+session that started it: the session and its working directory, the tool, the
+harness's reason, the path and whether it lies outside the working directory
+and `BOT_HOME`, then the session's own text, capped and unable to pose as the
+host. The bot decides with `work_session_answer`: allow or deny with a reason,
+or answer the question; without arguments it lists what its work sessions wait
+for. Nothing is saved by an answer: no "always allow", no suggested rule.
+
+The request stays open in the work session throughout, so the user can answer
+it first; the bot's queued turn is then withdrawn and its answer reports
+`already_answered`. These stay with the user, and the tool refuses them:
+
+- a prompt the host or an MCP server raised (it names its server: a bot,
+  config, automation, terminal-command or mini-app call confirm, a
+  computer-use or device grant, an elicitation…) or one that needs a fresh
+  human decision;
+- every request of a session the user took over; a handback offers the bot
+  what still waits;
+- every request while the bot is paused or its harness is off. Resuming the
+  bot does not offer them again; `work_session_answer` lists them.
+
+Only the session that started the work session may answer, whichever of the
+bot's own sessions that is, and no other session of the same bot; within it,
+only the main agent, not a subagent. The tool judges the pending request
+itself and never forwards an id, since a session resolves the host's confirms
+through the same call.
+
+This moves the gate: a bot whose mode asks the user before a command can allow
+that command in a work session. The checkout keeps the user's branches apart
+from the bot's work; it does not confine what an allowed command touches.
 
 ## The bot's own tools
 
@@ -442,6 +479,8 @@ serves neither, so the group does not appear there.
 
 A bot on a paired node or in a sandbox has no compaction-time review, no
 `room_send` and no `room_read` (§On a paired node). A room has no way to
-address every member at once: each bot is mentioned by name.
+address every member at once: each bot is mentioned by name. A bot on a node
+or in a sandbox does not decide its work sessions' requests: they wait for the
+user there.
 The GUI image gives the bot a display, but no `computer_*` adapter drives it
 yet; the user takes it over from the noVNC page.

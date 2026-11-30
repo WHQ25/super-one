@@ -1,9 +1,10 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
-import { BOT_APPLY_DESCRIPTION, BOT_DELETE_DESCRIPTION, BOT_LIST_DESCRIPTION, MESSAGE_REACT_DESCRIPTION, NOTIFY_USER_DESCRIPTION, ROOM_READ_DESCRIPTION, ROOM_SEND_DESCRIPTION } from '@superone/shared/superone-tool-descriptions'
-import { BOT_APPLY_INPUT_SCHEMA, BOT_DELETE_INPUT_SCHEMA, BOT_LIST_INPUT_SCHEMA, MESSAGE_REACT_INPUT_SCHEMA, NOTIFY_USER_INPUT_SCHEMA, NOTIFY_USER_MESSAGE_MAX, ROOM_READ_INPUT_SCHEMA, ROOM_SEND_INPUT_SCHEMA } from '@superone/shared/environment/host-action-bot-descriptors'
+import { BOT_APPLY_DESCRIPTION, BOT_DELETE_DESCRIPTION, BOT_LIST_DESCRIPTION, MESSAGE_REACT_DESCRIPTION, NOTIFY_USER_DESCRIPTION, ROOM_READ_DESCRIPTION, ROOM_SEND_DESCRIPTION, WORK_SESSION_ANSWER_DESCRIPTION } from '@superone/shared/superone-tool-descriptions'
+import { BOT_APPLY_INPUT_SCHEMA, BOT_DELETE_INPUT_SCHEMA, BOT_LIST_INPUT_SCHEMA, MESSAGE_REACT_INPUT_SCHEMA, NOTIFY_USER_INPUT_SCHEMA, NOTIFY_USER_MESSAGE_MAX, ROOM_READ_INPUT_SCHEMA, ROOM_SEND_INPUT_SCHEMA, WORK_SESSION_ANSWER_INPUT_SCHEMA } from '@superone/shared/environment/host-action-bot-descriptors'
 import { BOT_HARNESS_IDS } from '@superone/shared/bot'
 import { ROOM_MESSAGE_MAX, ROOM_READ_LIMIT_MAX } from '@superone/shared/bot-rooms'
+import { WORK_REQUEST_ANSWER_MAX, WORK_REQUEST_ANSWERS_MAX, WORK_REQUEST_REASON_MAX } from '@superone/shared/bot-work-requests'
 import type { BuiltInSuperoneToolDeps } from './superone-mcp-builtins'
 import { getBotService } from '../bots/bot-service'
 
@@ -23,7 +24,7 @@ export function isBotOwnSession(sessionId: string): boolean {
   return !!owner && !owner.review && owner.role !== 'work'
 }
 
-/** `notify_user`, the room tools and `message_react` in every session of the bot itself. */
+/** `notify_user`, the room tools, `work_session_answer` and `message_react` in every session of the bot itself. */
 export function registerBotSessionTools(server: McpServer, deps: BuiltInSuperoneToolDeps): void {
   if (!isBotOwnSession(deps.sessionId)) return
   server.registerTool(
@@ -57,6 +58,20 @@ export function registerBotSessionTools(server: McpServer, deps: BuiltInSuperone
       },
     },
     async (args) => (await import('./bot-room-tools')).roomReadHandler(args, deps),
+  )
+  server.registerTool(
+    'work_session_answer',
+    {
+      description: WORK_SESSION_ANSWER_DESCRIPTION,
+      inputSchema: {
+        sessionId: z.string().optional().describe(field(WORK_SESSION_ANSWER_INPUT_SCHEMA, 'sessionId')),
+        requestId: z.string().optional().describe(field(WORK_SESSION_ANSWER_INPUT_SCHEMA, 'requestId')),
+        decision: z.enum(['allow', 'deny']).optional().describe(field(WORK_SESSION_ANSWER_INPUT_SCHEMA, 'decision')),
+        reason: z.string().max(WORK_REQUEST_REASON_MAX).optional().describe(field(WORK_SESSION_ANSWER_INPUT_SCHEMA, 'reason')),
+        answers: z.array(z.string().min(1).max(WORK_REQUEST_ANSWER_MAX)).max(WORK_REQUEST_ANSWERS_MAX).optional().describe(field(WORK_SESSION_ANSWER_INPUT_SCHEMA, 'answers')),
+      },
+    },
+    async (args) => (await import('./bot-work-tools')).workSessionAnswerHandler(args, deps),
   )
   server.registerTool(
     'message_react',

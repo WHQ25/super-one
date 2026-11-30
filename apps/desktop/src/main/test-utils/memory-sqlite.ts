@@ -25,6 +25,46 @@ export function memorySqlite(schema = ''): Database.Database {
 }
 
 /** The `projects` / `sessions` columns bots, sessions and lists read. */
+/** The collaboration grant, mailbox and continuation tables, for tests that go through `CollaborationStore`. */
+export const COLLABORATION_TABLES_DDL = `
+  CREATE TABLE session_collaboration_grants (
+    credential_hash TEXT PRIMARY KEY,
+    credential_secret TEXT,
+    credential_hint TEXT NOT NULL DEFAULT '',
+    parent_session_id TEXT NOT NULL,
+    child_session_id TEXT,
+    agent_id TEXT NOT NULL,
+    task TEXT NOT NULL DEFAULT '',
+    config_json TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL,
+    task_sent INTEGER NOT NULL DEFAULT 0,
+    kind TEXT NOT NULL DEFAULT 'spawn',
+    started_at TEXT
+  );
+  CREATE TABLE session_collaboration_messages (
+    id TEXT PRIMARY KEY,
+    credential_hash TEXT NOT NULL,
+    sender_session_id TEXT NOT NULL,
+    recipient_session_id TEXT NOT NULL,
+    sequence INTEGER NOT NULL,
+    content TEXT NOT NULL,
+    client_message_id TEXT,
+    created_at TEXT NOT NULL
+  );
+  CREATE TABLE session_collaboration_cursors (
+    credential_hash TEXT NOT NULL,
+    session_id TEXT NOT NULL,
+    last_sequence INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (credential_hash, session_id)
+  );
+  CREATE TABLE session_continuations (
+    from_session_id TEXT PRIMARY KEY,
+    to_session_id TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  );
+`
+
 export const CORE_TABLES_DDL = `
   CREATE TABLE projects (
     id TEXT PRIMARY KEY,

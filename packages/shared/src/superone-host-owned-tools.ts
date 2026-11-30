@@ -185,6 +185,7 @@ export const BUILT_IN_SUPERONE_TOOL_NAMES = [
   'notify_user',
   'room_send',
   'room_read',
+  'work_session_answer',
   'message_react',
   ...BROWSER_TOOL_NAMES,
   ...DEVICE_AGENT_TOOL_NAMES,
@@ -199,7 +200,8 @@ export type BuiltInSuperoneToolName = (typeof BUILT_IN_SUPERONE_TOOL_NAMES)[numb
  * Tools only the top-level (user-facing) agent may call — not Task/subagent
  * workers. The collaboration mailbox is authorized by session, so a subagent
  * sharing the session's MCP connection must not send as it or drain its inbox.
- * Suggested-task cards belong to the session's own transcript the same way.
+ * Suggested-task cards belong to the session's own transcript the same way,
+ * and a bot's decision for its work session is the bot's own.
  */
 export const MAIN_THREAD_ONLY_SUPERONE_TOOL_NAMES = [
   'session_rename',
@@ -208,6 +210,7 @@ export const MAIN_THREAD_ONLY_SUPERONE_TOOL_NAMES = [
   'session_collab_retrieve',
   'session_collab_detach',
   'session_suggest_task',
+  'work_session_answer',
 ] as const
 
 export function superoneBareToolName(name: string): string {

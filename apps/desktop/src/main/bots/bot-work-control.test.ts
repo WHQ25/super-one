@@ -5,46 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type Database from 'better-sqlite3'
 import { CollaborationStore, ensureCollaborationGrantUniqueness } from '@superone/runtime/collaboration'
 import type { BotSpec } from '@superone/shared/bot'
-import { CORE_TABLES_DDL, memorySqlite } from '../test-utils/memory-sqlite'
-
-const COLLAB_DDL = `
-  CREATE TABLE session_collaboration_grants (
-    credential_hash TEXT PRIMARY KEY,
-    credential_secret TEXT,
-    credential_hint TEXT NOT NULL DEFAULT '',
-    parent_session_id TEXT NOT NULL,
-    child_session_id TEXT,
-    agent_id TEXT NOT NULL,
-    task TEXT NOT NULL DEFAULT '',
-    config_json TEXT NOT NULL DEFAULT '{}',
-    created_at TEXT NOT NULL,
-    task_sent INTEGER NOT NULL DEFAULT 0,
-    kind TEXT NOT NULL DEFAULT 'spawn',
-    started_at TEXT
-  );
-  CREATE TABLE session_collaboration_messages (
-    id TEXT PRIMARY KEY,
-    credential_hash TEXT NOT NULL,
-    sender_session_id TEXT NOT NULL,
-    recipient_session_id TEXT NOT NULL,
-    sequence INTEGER NOT NULL,
-    content TEXT NOT NULL,
-    client_message_id TEXT,
-    created_at TEXT NOT NULL
-  );
-  CREATE TABLE session_collaboration_cursors (
-    credential_hash TEXT NOT NULL,
-    session_id TEXT NOT NULL,
-    last_sequence INTEGER NOT NULL DEFAULT 0,
-    updated_at TEXT NOT NULL,
-    PRIMARY KEY (credential_hash, session_id)
-  );
-  CREATE TABLE session_continuations (
-    from_session_id TEXT PRIMARY KEY,
-    to_session_id TEXT NOT NULL,
-    created_at TEXT NOT NULL
-  );
-`
+import { COLLABORATION_TABLES_DDL, CORE_TABLES_DDL, memorySqlite } from '../test-utils/memory-sqlite'
 
 const { getDbMock } = vi.hoisted(() => ({ getDbMock: vi.fn() }))
 vi.mock('../database', () => ({ getDb: getDbMock }))
@@ -81,7 +42,7 @@ function makeService(): BotService {
 }
 
 beforeEach(() => {
-  db = memorySqlite(`${CORE_TABLES_DDL}\n${COLLAB_DDL}`)
+  db = memorySqlite(`${CORE_TABLES_DDL}\n${COLLABORATION_TABLES_DDL}`)
   const outerTx = db.transaction.bind(db)
   let txDepth = 0
   db.transaction = (<A extends unknown[], R>(fn: (...args: A) => R) => (...args: A): R => {

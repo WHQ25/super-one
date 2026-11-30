@@ -1,7 +1,8 @@
 import type { HostActionSuperoneToolDescriptor } from './host-action-superone-descriptors'
-import { BOT_APPLY_DESCRIPTION, BOT_DELETE_DESCRIPTION, BOT_LIST_DESCRIPTION, MESSAGE_REACT_DESCRIPTION, NOTIFY_USER_DESCRIPTION, ROOM_READ_DESCRIPTION, ROOM_SEND_DESCRIPTION } from '../superone-tool-descriptions'
+import { BOT_APPLY_DESCRIPTION, BOT_DELETE_DESCRIPTION, BOT_LIST_DESCRIPTION, MESSAGE_REACT_DESCRIPTION, NOTIFY_USER_DESCRIPTION, ROOM_READ_DESCRIPTION, ROOM_SEND_DESCRIPTION, WORK_SESSION_ANSWER_DESCRIPTION } from '../superone-tool-descriptions'
 import { BOT_HARNESS_IDS } from '../bot'
 import { ROOM_MESSAGE_MAX, ROOM_READ_LIMIT_DEFAULT, ROOM_READ_LIMIT_MAX } from '../bot-rooms'
+import { WORK_REQUEST_ANSWER_MAX, WORK_REQUEST_ANSWERS_MAX, WORK_REQUEST_REASON_MAX } from '../bot-work-requests'
 
 export const BOT_LIST_INPUT_SCHEMA = {
   type: 'object',
@@ -88,6 +89,23 @@ export const ROOM_READ_INPUT_SCHEMA = {
   additionalProperties: false,
 }
 
+export const WORK_SESSION_ANSWER_INPUT_SCHEMA = {
+  type: 'object',
+  properties: {
+    sessionId: { type: 'string', description: 'The work session that is waiting. Omit with requestId to list what your work sessions wait for.' },
+    requestId: { type: 'string', description: 'The request to decide, from the turn that reported it or from the list.' },
+    decision: { type: 'string', enum: ['allow', 'deny'], description: 'For a permission prompt or a plan.' },
+    reason: { type: 'string', maxLength: WORK_REQUEST_REASON_MAX, description: 'With "deny": what the work session should do instead. It reads this.' },
+    answers: {
+      type: 'array',
+      maxItems: WORK_REQUEST_ANSWERS_MAX,
+      items: { type: 'string', minLength: 1, maxLength: WORK_REQUEST_ANSWER_MAX },
+      description: 'For a question: one string per question, in order — an option\'s label, several labels joined by ", ", or your own text.',
+    },
+  },
+  additionalProperties: false,
+}
+
 export const MESSAGE_REACT_INPUT_SCHEMA = {
   type: 'object',
   properties: {
@@ -104,6 +122,7 @@ export const HOST_ACTION_BOT_NOTIFY_DESCRIPTORS: HostActionSuperoneToolDescripto
   { name: 'notify_user', description: NOTIFY_USER_DESCRIPTION, inputSchema: NOTIFY_USER_INPUT_SCHEMA },
   { name: 'room_send', description: ROOM_SEND_DESCRIPTION, inputSchema: ROOM_SEND_INPUT_SCHEMA },
   { name: 'room_read', description: ROOM_READ_DESCRIPTION, inputSchema: ROOM_READ_INPUT_SCHEMA },
+  { name: 'work_session_answer', description: WORK_SESSION_ANSWER_DESCRIPTION, inputSchema: WORK_SESSION_ANSWER_INPUT_SCHEMA },
   { name: 'message_react', description: MESSAGE_REACT_DESCRIPTION, inputSchema: MESSAGE_REACT_INPUT_SCHEMA },
 ]
 

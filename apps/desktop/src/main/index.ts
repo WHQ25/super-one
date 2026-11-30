@@ -128,6 +128,7 @@ import { BotReviewer } from './bots/bot-review'
 import { BotRoutineRunner } from './bots/bot-routines'
 import { BotToolsReloader } from './bots/bot-tools-reload'
 import { RoomFloor, setRoomFloor } from './bots/bot-rooms'
+import { BotWorkRequests, setBotWorkRequests } from './bots/bot-work-requests'
 import { setReactionsChangedListener } from './db-bot-reactions'
 import { copyBotMcpServers, setBotToolScopeResolver } from './bots/bot-tools-scope'
 import { setHostConfirmWaitsForever } from './session/host-confirm-registry'
@@ -756,6 +757,14 @@ setRoomFloor(new RoomFloor({
   onChanged: (roomId) => safeSend(BOT_CHANNELS.roomsChanged, roomId),
   seats: botRoomSeats(localRoomSeats({ sessions: sessionManager, bots: getBotService()! }), superoneHome),
 }))
+const botWorkRequests = new BotWorkRequests({
+  sessions: sessionManager,
+  bots: getBotService()!,
+  wake: (sessionId, notificationId, text) => collaborationWakeQueue(sessionManager).enqueue(sessionId, notificationId, text),
+  cancelWakes: (sessionId, prefix) => collaborationWakeQueue(sessionManager).cancelQueued(sessionId, { prefixes: [prefix] }),
+})
+botWorkRequests.start()
+setBotWorkRequests(botWorkRequests)
 setReactionsChangedListener((sessionId) => safeSend(BOT_CHANNELS.reactionsChanged, sessionId))
 setSandboxManager(createSandboxManager({
   superoneHome,

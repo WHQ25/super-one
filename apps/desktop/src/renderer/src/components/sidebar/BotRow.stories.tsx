@@ -48,13 +48,6 @@ export const HarnessDisabled: Story = {
     await expect(within(canvasElement).getByTestId('bot-harness-disabled')).toHaveAccessibleName('Harness Disabled')
   },
 }
-/** Opening a bot on a node or in a sandbox can take a while; the row says so. */
-export const Opening: Story = {
-  args: { bot: botFixture(), opening: true },
-  play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByRole('button')).toHaveAttribute('aria-busy', 'true')
-  },
-}
 export const SandboxStarting: Story = {
   args: { bot: sandboxBotFixture({ state: 'starting', backend: 'docker' }) },
   play: async ({ canvasElement }) => {
@@ -66,7 +59,13 @@ export const SandboxError: Story = {
 }
 export const SandboxBackendMissing: Story = { args: { bot: sandboxBotFixture({ state: 'backend-missing' }) } }
 export const MainBot: Story = { args: { bot: MAIN_BOT_FIXTURE, isActive: true } }
-export const Opening: Story = { args: { opening: true } }
+/** Opening a bot on a node or in a sandbox can take a while; the row says so. */
+export const Opening: Story = {
+  args: { bot: botFixture(), opening: true },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole('button')).toHaveAttribute('aria-busy', 'true')
+  },
+}
 export const LongName: Story = {
   args: { bot: botFixture({ name: 'Release notes and changelog curator for the mobile and desktop apps', unread: 3, state: 'working' }) },
 }

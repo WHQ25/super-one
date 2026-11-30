@@ -2,7 +2,7 @@ import { expect, jest, test } from '@jest/globals'
 import { act, fireEvent, waitFor } from '@testing-library/react-native'
 import type { RelayClient } from '@superone/relay-client'
 import { renderWithTheme } from '../test-render'
-import { WorkspaceBots } from './workspace-bots'
+import { WorkspaceBots, type PhoneBotRow } from './workspace-bots'
 
 const BOTS = [
   { id: 'ops', name: 'Ops', isMain: true, state: 'idle', unread: 0 },
@@ -16,7 +16,7 @@ function fakeClient(openHome: (botId: string) => Promise<{ sessionId: string; pr
 }
 
 test('says why a bot could not be opened instead of doing nothing', async () => {
-  const onOpen = jest.fn()
+  const onOpen = jest.fn<(bot: PhoneBotRow, home: { sessionId: string; projectPath: string }) => void>()
   const client = fakeClient(async () => { throw new Error('Its sandbox cannot start') })
   const view = await renderWithTheme(<WorkspaceBots client={client} visible listRevision={0} activeSessionId={null} onOpen={onOpen} />)
   await waitFor(() => expect(view.getByText('QA')).toBeTruthy())
@@ -28,7 +28,7 @@ test('says why a bot could not be opened instead of doing nothing', async () => 
 
 test('shows a bot opening, and only the newest tap opens a thread', async () => {
   const pending = new Map<string, (home: { sessionId: string; projectPath: string }) => void>()
-  const onOpen = jest.fn()
+  const onOpen = jest.fn<(bot: PhoneBotRow, home: { sessionId: string; projectPath: string }) => void>()
   const client = fakeClient((botId) => new Promise((resolve) => pending.set(botId, resolve)))
   const view = await renderWithTheme(<WorkspaceBots client={client} visible listRevision={0} activeSessionId={null} onOpen={onOpen} />)
   await waitFor(() => expect(view.getByText('QA')).toBeTruthy())

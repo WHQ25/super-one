@@ -1,11 +1,12 @@
 import { execFileSync } from 'node:child_process'
-import { chmodSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   parseProbeOutput,
   preflightBlocker,
+  pruneForeignLibcPackagesInvocation,
   registryNpmInstallInvocation,
   remoteProbeScript,
   withRemoteNodePath,
@@ -193,6 +194,36 @@ describe('preflight', () => {
     expect(registryNpmInstallInvocation('/home/u/.superone/npm', '@super-one/cli@0.75.5')).toContain(
       '--engine-strict',
     )
+  })
+
+  const hostHeader = process.platform === 'linux'
+    ? (process.report?.getReport() as { header?: { glibcVersionRuntime?: string } } | undefined)?.header
+    : undefined
+  it.runIf(Boolean(hostHeader))('prunes only packages whose libc field excludes the host libc', () => {
+    const hostLibc = hostHeader?.glibcVersionRuntime ? 'glibc' : 'musl'
+    const otherLibc = hostLibc === 'glibc' ? 'musl' : 'glibc'
+    const root = mkdtempSync(join(tmpdir(), 'superone-libc-'))
+    const pkg = (name: string, libc?: unknown) => {
+      mkdirSync(join(root, name), { recursive: true })
+      writeFileSync(join(root, name, 'package.json'), JSON.stringify({ name, ...(libc ? { libc } : {}) }))
+    }
+    try {
+      pkg('@anthropic-ai/sdk-host', [hostLibc])
+      pkg('@anthropic-ai/sdk-other', [otherLibc])
+      pkg('unscoped-other', [otherLibc])
+      pkg('no-libc')
+      pkg('negated', [`!${hostLibc}`])
+      execFileSync('sh', ['-c', pruneForeignLibcPackagesInvocation(root)], { stdio: 'pipe' })
+      expect(readdirSync(join(root, '@anthropic-ai'))).toEqual(['sdk-host'])
+      expect(readdirSync(root).sort()).toEqual(['@anthropic-ai', 'negated', 'no-libc'])
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('never fails the install chain when the libc prune cannot run', () => {
+    expect(() => execFileSync('sh', ['-c', `${pruneForeignLibcPackagesInvocation('/nonexistent/node_modules')} && echo ok`]))
+      .not.toThrow()
   })
 
   it('blocks an unsupported architecture', () => {

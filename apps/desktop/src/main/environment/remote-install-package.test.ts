@@ -49,6 +49,10 @@ it('installs an uploaded dev package into the dev prefix only after its checksum
   const install = command.indexOf(`npm install -g --engine-strict --prefix /home/u/.superone/dev/npm ${uploadPath}`)
   expect(checksum).toBeGreaterThanOrEqual(0)
   expect(install).toBeGreaterThan(checksum)
+  // Old npm ignores `libc`; prune the other libc's binaries before proving the launcher.
+  const prune = command.indexOf('/home/u/.superone/dev/npm/lib/node_modules/@super-one/cli/node_modules || true)')
+  expect(prune).toBeGreaterThan(install)
+  expect(command.indexOf(' identity --home ')).toBeGreaterThan(prune)
   expect(command).toContain('/home/u/.local/bin/superone-dev')
   // Removed after the chain, whether or not npm succeeded, keeping its status.
   expect(command).toContain(`; rc=$?; rm -f ${uploadPath}; exit $rc`)

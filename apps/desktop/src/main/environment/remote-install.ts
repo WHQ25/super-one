@@ -29,6 +29,40 @@ export function registryNpmInstallInvocation(prefix: string, spec: string): stri
   return `npm install -g --engine-strict --prefix ${shellQuote(prefix)} ${shellQuote(spec)}`
 }
 
+/**
+ * Node script that deletes packages whose `libc` field excludes the host libc.
+ * npm only honors `libc` from npm-install-checks 6.2 (npm ~9.9/10); older
+ * distro npm installs both Claude Agent SDK Linux binaries (~350 MB each).
+ * Mirrors `resolve-sdk-binary.ts` detection and does nothing when unsure.
+ */
+const PRUNE_FOREIGN_LIBC_SCRIPT = `
+const fs = require('fs'), path = require('path');
+try {
+  const header = process.platform === 'linux' ? process.report?.getReport()?.header : undefined;
+  if (header) {
+    const libc = header.glibcVersionRuntime ? 'glibc' : 'musl';
+    const root = process.argv[1];
+    const dirs = fs.readdirSync(root).flatMap((name) => name.startsWith('@')
+      ? fs.readdirSync(path.join(root, name)).map((sub) => path.join(root, name, sub))
+      : [path.join(root, name)]);
+    for (const dir of dirs) {
+      try {
+        const allowed = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')).libc;
+        if (!Array.isArray(allowed) || allowed.length === 0 || allowed.includes(libc)) continue;
+        if (allowed.some((entry) => typeof entry !== 'string' || entry.startsWith('!'))) continue;
+        fs.rmSync(dir, { recursive: true, force: true });
+        console.error('pruned ' + dir);
+      } catch {}
+    }
+  }
+} catch {}
+`.trim()
+
+/** Remove wrong-libc packages from an installed tree; never fails the install chain. */
+export function pruneForeignLibcPackagesInvocation(nodeModulesDir: string): string {
+  return `(node -e ${shellQuote(PRUNE_FOREIGN_LIBC_SCRIPT)} ${shellQuote(nodeModulesDir)} || true)`
+}
+
 export { PUBLIC_CLI_BIN, PUBLIC_CLI_PACKAGE }
 export type { RemoteInstallSource }
 
@@ -328,6 +362,7 @@ async function npmInstallOnRemote(
     ...(steps.before ?? []),
     `mkdir -p ${shellQuote(prefix)} ${shellQuote(localBin)}`,
     registryNpmInstallInvocation(prefix, spec),
+    pruneForeignLibcPackagesInvocation(`${prefix}/lib/node_modules/${PUBLIC_CLI_PACKAGE}/node_modules`),
     `ln -sfn ${shellQuote(remoteExec)} ${shellQuote(commandLink)}`,
     // Prove the launcher is executable; identity is cheap and fails closed.
     `${shellQuote(remoteExec)} identity --home ${shellQuote(`${root}/node`)} >/dev/null`,

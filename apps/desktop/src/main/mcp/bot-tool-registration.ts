@@ -116,6 +116,7 @@ export function registerBotTools(server: McpServer, deps: BuiltInSuperoneToolDep
         model: z.string().optional().describe(field(BOT_APPLY_INPUT_SCHEMA, 'model')),
         effort: z.string().optional().describe(field(BOT_APPLY_INPUT_SCHEMA, 'effort')),
         permissionMode: z.string().optional().describe(field(BOT_APPLY_INPUT_SCHEMA, 'permissionMode')),
+        environment: z.string().optional().describe(field(BOT_APPLY_INPUT_SCHEMA, 'environment')),
         projects: z.array(z.object({ remote: z.string(), path: z.string() }).strict()).max(20).optional()
           .describe(field(BOT_APPLY_INPUT_SCHEMA, 'projects')),
       },

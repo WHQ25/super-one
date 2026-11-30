@@ -537,6 +537,7 @@ export const zh: Messages = {
       working: '工作中',
       waiting: '等你处理',
       paused: '已暂停',
+      harnessDisabled: 'Harness 已禁用',
     },
     actions: {
       menuLabel: 'Bot 操作',
@@ -1215,6 +1216,7 @@ export const zh: Messages = {
       changeHint: '要修改 Bot 的运行方式、代码仓库或运行位置，请让 {{name}} 来做：这类修改都需要经过确认卡片。',
       editTitle: '编辑 Bot',
       editHint: '名称、表情和描述。Bot 会自己编辑它的人格和笔记。',
+      harnessDisabledHint: '{{harness}} 已在这台电脑上禁用，所以这个 Bot 也被禁用：它不会启动例行任务、群聊回合和复盘。请在“设置 → Harness”中启用 {{harness}}，或在下方把 Bot 切换到其他 harness。',
       deleteTitle: '删除 {{name}}？',
       deleteData: {
         keep_one: '它的例行任务会停止，并从 Bot 列表中移除。对话记录和主目录会作为已归档项目保留（设置 → 存储）。',

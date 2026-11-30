@@ -1,6 +1,6 @@
 import { memo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Loader2, MessagesSquare, Pause, TriangleAlert } from 'lucide-react'
+import { Loader2, MessagesSquare, Pause, PowerOff, TriangleAlert } from 'lucide-react'
 import { formatUnreadCount, type BotSummary } from '@superone/shared/bot'
 import type { RoomMember } from '@superone/shared/bot-rooms'
 import { BotMascotAvatar, type BotMascotAvatarProps } from '@superone/chat-view/presenters/BotMascotAvatar'
@@ -110,7 +110,7 @@ export const BotRow = memo(function BotRow({ bot, isActive, onOpen }: BotRowProp
         'group/bot flex w-full min-w-0 cursor-pointer items-center gap-2.5 overflow-hidden rounded-lg py-1.5 pl-2 pr-2 text-left transition-colors',
         'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-sidebar-ring',
         isActive ? 'bg-sidebar-accent sidebar-selected' : sidebarHoverCardRowClass,
-        bot.state === 'paused' && 'opacity-60',
+        (bot.state === 'paused' || bot.harnessDisabled) && 'opacity-60',
       )}
     >
       <div className="relative flex size-8 shrink-0 items-center justify-center" data-bot-avatar-slot>
@@ -133,6 +133,11 @@ export const BotRow = memo(function BotRow({ bot, isActive, onOpen }: BotRowProp
           )}
           {bot.state === 'paused' && (
             <Pause aria-label={t('bots.state.paused')} className="size-3 shrink-0 text-sidebar-foreground/50" />
+          )}
+          {bot.harnessDisabled && (
+            <PowerOff aria-label={t('bots.state.harnessDisabled')} className="size-3 shrink-0 text-sidebar-foreground/50" data-testid="bot-harness-disabled">
+              <title>{t('bots.state.harnessDisabled')}</title>
+            </PowerOff>
           )}
           {(bot.sandbox?.state === 'error' || bot.sandbox?.state === 'backend-missing') && (
             <TriangleAlert aria-label={t('bots.row.sandboxProblem')} className="size-3 shrink-0 text-amber-600 dark:text-amber-400">

@@ -192,7 +192,7 @@ export function BotHomePanel({
                 <div className="min-w-0 space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <h2 className="break-words text-base font-semibold leading-tight text-foreground">{bot.name}</h2>
-                    <Badge variant="outline" className="h-5 px-2 text-[11px] font-normal">{t(`bots.state.${bot.state}`)}</Badge>
+                    <Badge variant="outline" className="h-5 px-2 text-[11px] font-normal">{t(`bots.state.${bot.harnessDisabled ? 'harnessDisabled' : bot.state}`)}</Badge>
                   </div>
                   <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                     <BotHarnessIcon harnessId={bot.harnessId} acpAgentId={bot.acpAgentId} size={14} />

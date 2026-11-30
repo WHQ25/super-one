@@ -232,7 +232,7 @@ export class BotReviewer {
    * one already running, the thread busy or waiting, nothing to fork).
    */
   async review(bot: BotRow, threadSessionId: string, reason: BotReviewReason): Promise<{ changes: BotNoteChanges } | null> {
-    if (!this.deps.bots.isEnabled() || !bot.reviewEnabled || bot.pausedAt || !bot.homePath) return null
+    if (!this.deps.bots.isEnabled() || !bot.reviewEnabled || !this.deps.bots.canRun(bot) || !bot.homePath) return null
     if (this.running.has(bot.id)) return null
     const thread = this.deps.remoteThread?.(bot, threadSessionId) ?? this.localThread(bot, threadSessionId)
     this.running.add(bot.id)

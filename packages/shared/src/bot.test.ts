@@ -7,12 +7,14 @@ import {
   botRepositoryKey,
   botSystemPrompt,
   capPromptFile,
+  botRuntimeOnHarness,
   botSlug,
   botSpecWidenings,
   diffBotSpecs,
   formatUnreadCount,
   parseBotSpec,
   readBotSpec,
+  uniqueSlug,
   type BotSpec,
 } from './bot'
 
@@ -141,6 +143,30 @@ describe('helpers', () => {
   it('slugs names', () => {
     expect(botSlug('CI Watcher!')).toBe('ci-watcher')
     expect(botSlug('助手')).toBe('bot')
+  })
+
+  it('keeps slugs unique within their length', () => {
+    const taken = new Set(['bot', 'bot-2', 'x'.repeat(32)])
+    const isTaken = (slug: string) => taken.has(slug)
+    expect(uniqueSlug('docs', isTaken)).toBe('docs')
+    expect(uniqueSlug('bot', isTaken)).toBe('bot-3')
+    expect(uniqueSlug('x'.repeat(32), isTaken)).toBe(`${'x'.repeat(30)}-2`)
+    expect(botSlug('修复登录', 'work')).toBe('work')
+  })
+
+  it('never widens the permission mode when a bot moves to another harness', () => {
+    // Carried when the new harness offers it.
+    expect(botRuntimeOnHarness({ harnessId: 'claude', model: 'opus', effort: 'high', permissionMode: 'default', sandboxMode: 'on' }, { harnessId: 'codex' }))
+      .toEqual({ harnessId: 'codex', permissionMode: 'default' })
+    // Not offered: the most permissive mode that allows no more (acceptEdits → default), not the new default (auto).
+    expect(botRuntimeOnHarness({ harnessId: 'claude', permissionMode: 'acceptEdits' }, { harnessId: 'codex' })).toEqual({ harnessId: 'codex', permissionMode: 'default' })
+    expect(botRuntimeOnHarness({ harnessId: 'claude', permissionMode: 'plan' }, { harnessId: 'cursor' })).toEqual({ harnessId: 'cursor', permissionMode: 'plan', })
+    // The implicit default (auto) stays implicit where the new harness has it too.
+    expect(botRuntimeOnHarness({ harnessId: 'claude' }, { harnessId: 'acp-grok', acpAgentId: 'grok' })).toEqual({ harnessId: 'acp-grok', acpAgentId: 'grok' })
+    expect(botRuntimeOnHarness({ harnessId: 'claude', permissionMode: 'bypassPermissions', sandboxMode: 'on' }, { harnessId: 'cursor' }))
+      .toEqual({ harnessId: 'cursor', permissionMode: 'bypassPermissions', sandboxMode: 'on' })
+    // The same harness keeps everything.
+    expect(botRuntimeOnHarness({ harnessId: 'claude', model: 'opus' }, { harnessId: 'claude' })).toEqual({ harnessId: 'claude', model: 'opus' })
   })
 
   it('formats unread counts', () => {

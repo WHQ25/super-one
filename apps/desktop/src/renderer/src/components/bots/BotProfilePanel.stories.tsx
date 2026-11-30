@@ -47,6 +47,19 @@ export const PausedBot: Story = {
   },
 }
 
+/** Disabled with its harness: the panel says why and still offers the harness switch that lifts it. */
+export const HarnessDisabledBot: Story = {
+  args: {
+    botId: 'bot-ci',
+    api: api([MAIN_BOT_FIXTURE, botFixture({ harnessDisabled: true })]),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(await canvas.findByTestId('bot-harness-disabled-hint')).toHaveTextContent('switch the bot to another harness')
+    await expect(canvas.getByText('Harness Disabled')).toBeVisible()
+  },
+}
+
 export const SandboxBot: Story = {
   args: {
     botId: 'bot-sandbox',

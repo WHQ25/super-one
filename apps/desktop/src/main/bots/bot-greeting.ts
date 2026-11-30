@@ -8,12 +8,12 @@ import type { BotService } from './bot-service'
 
 export async function triggerBotBirthGreeting(
   deps: {
-    bots: Pick<BotService, 'isEnabled' | 'ensureHomeThread'>
+    bots: Pick<BotService, 'isEnabled' | 'ensureHomeThread' | 'canRun'>
     sessions: Pick<SessionManager, 'getSession' | 'resumeSession'>
   },
   row: BotRow,
 ): Promise<void> {
-  if (!deps.bots.isEnabled() || !row.spec || row.pausedAt || botNodeId(row)) return
+  if (!deps.bots.isEnabled() || !row.spec || !deps.bots.canRun(row) || botNodeId(row)) return
   try {
     const { sessionId } = deps.bots.ensureHomeThread(row.id)
     const session = deps.sessions.getSession(sessionId) ?? deps.sessions.resumeSession(sessionId, { passive: true })

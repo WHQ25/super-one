@@ -25,6 +25,21 @@ repository, another computer, a higher permission mode) so the card highlights
 it. A bot with no permission mode starts in `auto` where its harness offers it
 (Claude, Codex, Grok, Antigravity) and in the harness default elsewhere.
 
+Switching a bot's harness in Bot Settings keeps what still applies
+(`botRuntimeOnHarness`): the permission mode when the new harness offers it,
+otherwise that harness's most permissive mode that allows no more, never a
+wider one; the sandbox mode when offered; model, effort and options are dropped.
+
+A bot on this machine is disabled while its harness is switched off in
+Settings → Harnesses (`BotSummary.harnessDisabled`, derived on every read, never
+stored): it starts no routine, room turn, greeting or review and takes no
+forwarded message (`BotService.canRun`), its row is dimmed and Bot Settings says
+why. Its Home Thread still opens, read-only like any session of that harness.
+Enabling the harness or switching the bot to another one lifts it; nothing moves
+a bot to another harness by itself; the one exception is a main bot seeded
+before any harness was enabled and never opened, which follows the default
+harness at the next start.
+
 Storage is `apps/desktop/src/main/db-bots.ts`: the `bots` table; the bot's home
 as a `projects` row with `owner_bot_id`, which no project list shows; and
 `sessions.bot_id`, `bot_role` (`home`, `run`, `room`, `work`) and `bot_unread`.

@@ -12,6 +12,7 @@ import { Switch } from '@superone/ui/components/ui/switch'
 import { cn } from '@superone/ui/lib/utils'
 import {
   botPermissionMode,
+  botRuntimeOnHarness,
   type BotAvatar as BotAvatarValue,
   type BotSummary,
 } from '@superone/shared/bot'
@@ -192,15 +193,7 @@ export function BotProfilePanel({ botId, api = window.app.bots, onClose, onTitle
     const previousHome = bot.homeSessionId
     const updated = await api.update({
       id: bot.id,
-      spec: {
-        ...bot.spec,
-        runtime: {
-          harnessId: next.harnessId,
-          ...(next.acpAgentId ? { acpAgentId: next.acpAgentId } : {}),
-          ...(bot.spec.runtime.permissionMode ? { permissionMode: bot.spec.runtime.permissionMode } : {}),
-          ...(bot.spec.runtime.sandboxMode ? { sandboxMode: bot.spec.runtime.sandboxMode } : {}),
-        },
-      },
+      spec: { ...bot.spec, runtime: botRuntimeOnHarness(bot.spec.runtime, next) },
     })
     if (updated?.homeSessionId && updated.homeSessionId !== previousHome) {
       await onOpenSession?.(updated.homePath, updated.homeSessionId)
@@ -235,7 +228,7 @@ export function BotProfilePanel({ botId, api = window.app.bots, onClose, onTitle
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <h2 className="break-words text-base font-semibold leading-tight">{bot.name}</h2>
-                    <Badge variant="outline">{t(`bots.state.${bot.state}`)}</Badge>
+                    <Badge variant="outline">{t(`bots.state.${bot.harnessDisabled ? 'harnessDisabled' : bot.state}`)}</Badge>
                   </div>
                   <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                     <BotHarnessIcon harnessId={bot.harnessId} acpAgentId={bot.acpAgentId} size={14} />
@@ -247,6 +240,13 @@ export function BotProfilePanel({ botId, api = window.app.bots, onClose, onTitle
                 <p className="whitespace-pre-wrap break-words text-xs leading-relaxed text-muted-foreground">
                   {bot.description}
                 </p>
+              )}
+              {bot.harnessDisabled && (
+                <Alert data-testid="bot-harness-disabled-hint">
+                  <AlertDescription className="text-xs">
+                    {t(`${P}.harnessDisabledHint`, { harness: HARNESS_CAPABILITIES[bot.harnessId]?.displayName ?? bot.harnessId })}
+                  </AlertDescription>
+                </Alert>
               )}
               <div className="flex flex-wrap gap-1.5">
                 <Button

@@ -138,13 +138,15 @@ export class BotService {
     this.repairDuplicateSlugs()
     const existing = getMainBotRow()
     if (existing) {
-      if (existing.spec && this.deps.isHarnessDisabled?.(existing.spec.runtime.harnessId)) {
-        const nextHarness = this.deps.defaultHarness()
-        if (nextHarness !== existing.spec.runtime.harnessId && !this.deps.isHarnessDisabled(nextHarness)) {
-          return this.update(existing.id, {
-            ...existing.spec,
-            runtime: { harnessId: nextHarness },
-          }).row
+      // Seeded before any harness was enabled and never opened: nothing of the user's to keep, so it
+      // follows the default. Any other main bot stays as it is, disabled with its harness (`harnessDisabled`).
+      const seededUnused = existing.spec && Object.keys(existing.spec.runtime).length === 1 && !newestBotSessionId(existing.id, 'home')
+      if (seededUnused && this.harnessDisabled(existing)) {
+        const harnessId = this.deps.defaultHarness()
+        if (harnessId !== existing.spec!.runtime.harnessId && !this.deps.isHarnessDisabled?.(harnessId)) {
+          const { row } = this.update(existing.id, { ...existing.spec!, runtime: { harnessId } })
+          try { this.deps.onCreated?.(row) } catch (err) { log.warn('[bots] onCreated hook failed: %s', String(err)) }
+          return row
         }
       }
       return existing
@@ -228,6 +230,7 @@ export class BotService {
       ...this.workSessions(row.id),
       ...this.sandbox(row),
       ...(row.pausedAt ? { pausedAt: row.pausedAt } : {}),
+      ...(this.harnessDisabled(row) ? { harnessDisabled: true as const } : {}),
       spec: row.spec,
     }
   }
@@ -254,6 +257,19 @@ export class BotService {
     if (!live) return 'idle'
     if (live.getPendingInteractions().length > 0) return 'waiting'
     return live.isStreaming() ? 'working' : 'idle'
+  }
+
+  /**
+   * The bot's harness is switched off on this machine. A bot on a node or in
+   * a sandbox runs on that computer's harness, which the node answers for.
+   */
+  harnessDisabled(row: BotRow): boolean {
+    return row.spec?.computer.kind === 'host' && this.deps.isHarnessDisabled?.(row.spec.runtime.harnessId) === true
+  }
+
+  /** May start a turn of its own: not paused and its harness switched on. */
+  canRun(row: BotRow): boolean {
+    return !row.pausedAt && !this.harnessDisabled(row)
   }
 
   homePath(botId: string): string {
@@ -387,6 +403,9 @@ export class BotService {
 
   async forwardToBot(botId: string, content: string): Promise<BotHomeThread> {
     const row = this.requireBot(botId)
+    if (this.harnessDisabled(row)) {
+      throw Object.assign(new Error(`${row.name} is disabled: its harness (${row.spec!.runtime.harnessId}) is switched off. Enable it in Settings → Harnesses or switch the bot to another harness.`), { code: 'failed_precondition' })
+    }
     const thread = await this.openHome(botId)
     const nodeId = botNodeId(row)
     if (nodeId) {

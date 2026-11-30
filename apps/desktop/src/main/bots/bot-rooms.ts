@@ -151,7 +151,7 @@ export class RoomFloor {
 
   private async takeTurn(room: RoomRow, botId: string): Promise<void> {
     const bot = getBotRow(botId)
-    if (!bot?.spec || !bot.homePath || bot.pausedAt) return
+    if (!bot?.spec || !bot.homePath || !this.deps.bots.canRun(bot)) return
     const member = room.members.find((item) => item.botId === botId)
     if (!member) return
     const cursor = roomCursor(room.id, botId)

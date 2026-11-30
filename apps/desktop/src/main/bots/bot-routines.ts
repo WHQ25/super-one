@@ -68,13 +68,13 @@ export class BotRoutineRunner {
     if (!automation.botId || !this.deps.bots.isEnabled()) return false
     const bot = getBotRow(automation.botId)
     // A bot on a paired machine has its routines on that machine (automations/service.ts there).
-    return !!bot?.spec && !bot.pausedAt && !botNodeId(bot)
+    return !!bot?.spec && this.deps.bots.canRun(bot) && !botNodeId(bot)
   }
 
   async run(automation: Automation): Promise<RoutineOutcome> {
     const bot = automation.botId ? getBotRow(automation.botId) : null
     if (!bot?.spec || !bot.homePath) return { status: 'skipped', reason: 'bot not found' }
-    if (bot.pausedAt || !this.deps.bots.isEnabled()) return { status: 'skipped', reason: 'paused' }
+    if (!this.deps.bots.isEnabled() || !this.deps.bots.canRun(bot)) return { status: 'skipped', reason: bot.pausedAt ? 'paused' : 'its harness is switched off' }
     if (botNodeId(bot)) return { status: 'skipped', reason: 'a bot on a paired machine runs its routines there' }
     return automation.runTarget === 'home' ? this.runInHome(bot, automation) : this.runIsolated(bot, automation)
   }

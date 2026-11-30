@@ -22,7 +22,7 @@ export interface BotRowProps {
   onOpen: (bot: BotSummary) => void
 }
 
-export const BotRow = memo(function BotRow({ bot, isActive, opening = false, onOpen }: BotRowProps) {
+export const BotRow = memo(function BotRow({ bot, isActive, onOpen }: BotRowProps) {
   const { t } = useTranslation()
   const unread = bot.unread > 0 ? formatUnreadCount(bot.unread) : null
   const subtitle = bot.lastReplyPreview ?? bot.description
@@ -39,15 +39,9 @@ export const BotRow = memo(function BotRow({ bot, isActive, opening = false, onO
         bot.state === 'paused' && 'opacity-60',
       )}
     >
-      <div className="relative shrink-0" data-bot-avatar-slot>
-        {opening
-          ? (
-            <span className="flex size-8 items-center justify-center rounded-lg bg-sidebar-accent">
-              <Loader2 aria-label={t('common.loading')} className="size-4 animate-spin text-sidebar-foreground/70" />
-            </span>
-          )
-          : <BotMascotAvatar bot={bot} size="md" state={bot.state} className="rounded-lg" />}
-        {!opening && unread && (
+      <div className="relative flex size-8 shrink-0 items-center justify-center" data-bot-avatar-slot>
+        <BotMascotAvatar bot={bot} size="md" state={bot.state} className="rounded-lg" />
+        {unread && (
           <span
             aria-label={t('bots.row.unread', { count: bot.unread })}
             className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold leading-none text-primary-foreground ring-2 ring-sidebar"
@@ -55,7 +49,7 @@ export const BotRow = memo(function BotRow({ bot, isActive, opening = false, onO
             {unread}
           </span>
         )}
-        {!opening && bot.state === 'working' && (
+        {bot.state === 'working' && (
           <span
             aria-label={t('bots.state.working')}
             className="absolute -right-0.5 -bottom-0.5 flex size-3.5 items-center justify-center rounded-full bg-sidebar ring-1 ring-sidebar-border/80"
@@ -63,7 +57,7 @@ export const BotRow = memo(function BotRow({ bot, isActive, opening = false, onO
             <Loader2 className="size-2.5 animate-spin text-sidebar-foreground/85" />
           </span>
         )}
-        {!opening && bot.sandbox?.state === 'starting' && bot.state !== 'working' && (
+        {bot.sandbox?.state === 'starting' && bot.state !== 'working' && (
           <span
             aria-label={t('bots.row.sandboxStarting')}
             className="absolute -right-0.5 -bottom-0.5 flex size-3.5 items-center justify-center rounded-full bg-sidebar ring-1 ring-sidebar-border/80"
@@ -72,13 +66,13 @@ export const BotRow = memo(function BotRow({ bot, isActive, opening = false, onO
           </span>
         )}
       </div>
-      <div className="min-w-0 flex-1">
+      <div className="flex min-w-0 flex-1 flex-col justify-center">
         <div className="flex min-w-0 items-center gap-1.5">
           <span className={cn('min-w-0 flex-1 truncate text-sm leading-tight', unread ? 'font-semibold' : 'font-medium')}>
             {bot.name}
           </span>
           {bot.state === 'waiting' && (
-            <span className="shrink-0 truncate rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300">
+            <span className="shrink-0 truncate rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium leading-none text-amber-700 dark:text-amber-300">
               {t('bots.state.waiting')}
             </span>
           )}

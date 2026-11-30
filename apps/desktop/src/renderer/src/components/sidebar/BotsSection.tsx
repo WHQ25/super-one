@@ -77,7 +77,6 @@ export function BotsSection({
 }: BotsSectionProps) {
   const { t } = useTranslation()
   const [collapsed, toggle] = useSidebarSectionCollapsed('bots')
-  const [opening, setOpening] = useState<string | null>(null)
   const [creatingRoom, setCreatingRoom] = useState<RoomDraft | null>(null)
   const [importing, setImporting] = useState<BotImportPreview | null>(null)
   if (bots.length === 0) return null
@@ -85,14 +84,11 @@ export function BotsSection({
   const main = bots.find((bot) => bot.isMain) ?? null
 
   const open = async (bot: BotSummary) => {
-    setOpening(bot.id)
     try {
       const home = await openHome(bot.id)
       await onSwitchSession(home.projectPath, home.sessionId)
     } catch (err) {
       toast.error(t('bots.row.openFailed', { error: err instanceof Error ? err.message : String(err) }))
-    } finally {
-      setOpening(null)
     }
   }
 
@@ -151,7 +147,6 @@ export function BotsSection({
               key={bot.id}
               bot={bot}
               isActive={activeFolder === bot.homePath && Boolean(activeSessionId)}
-              opening={opening === bot.id}
               onOpen={(target) => void open(target)}
             />
           ))}

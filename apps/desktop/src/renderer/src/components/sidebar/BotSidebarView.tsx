@@ -185,7 +185,6 @@ export function BotSidebarList({
   const { t, i18n } = useTranslation()
   const [messageHits, setMessageHits] = useState<BotMessageSearchHit[]>([])
   const [searching, setSearching] = useState(false)
-  const [opening, setOpening] = useState<string | null>(null)
   const searchGenRef = useRef(0)
 
   const trimmedQuery = query.trim()
@@ -236,15 +235,12 @@ export function BotSidebarList({
   }, [rooms, trimmedQuery])
 
   const openBot = async (bot: BotSummary) => {
-    setOpening(bot.id)
     try {
       onClearRoom?.()
       const home = await openHome(bot.id)
       await onSwitchSession(home.projectPath, home.sessionId)
     } catch (err) {
       toast.error(t('bots.row.openFailed', { error: err instanceof Error ? err.message : String(err) }))
-    } finally {
-      setOpening(null)
     }
   }
 
@@ -272,7 +268,6 @@ export function BotSidebarList({
                   key={bot.id}
                   bot={bot}
                   isActive={!activeRoomId && activeFolder === bot.homePath && Boolean(activeSessionId)}
-                  opening={opening === bot.id}
                   onOpen={(target) => void openBot(target)}
                 />
               ))}
@@ -305,7 +300,6 @@ export function BotSidebarList({
                     key={bot.id}
                     bot={bot}
                     isActive={!activeRoomId && activeFolder === bot.homePath && Boolean(activeSessionId)}
-                    opening={opening === bot.id}
                     onOpen={(target) => void openBot(target)}
                   />
                 ))}

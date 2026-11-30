@@ -528,7 +528,14 @@ describe('AppSidebar interactions', () => {
     expect(await screen.findByText('Fixed the flaky deploy test')).toBeInTheDocument()
     fireEvent.change(search, { target: { value: '' } })
 
-    fireEvent.click(screen.getByRole('button', { name: /CI Watcher/ }))
+    const ciRow = screen.getByRole('button', { name: /CI Watcher/ })
+    const avatarSlot = ciRow.querySelector('[data-bot-avatar-slot]')!
+    expect(avatarSlot.className).toContain('flex')
+    expect(avatarSlot.className).toContain('size-8')
+    expect(avatarSlot.className).toContain('items-center')
+    expect(avatarSlot.className).toContain('justify-center')
+    fireEvent.click(ciRow)
+    expect(avatarSlot.querySelector('[data-bot-avatar]')).not.toBeNull()
     await waitFor(() => expect(mockBots.openHome).toHaveBeenCalledWith('bot-ci'))
     await waitFor(() => expect(appState.selectProject).toHaveBeenCalled())
 

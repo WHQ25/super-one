@@ -170,6 +170,10 @@ describe('BotEmptyState and BotRow', () => {
     )
     const avatarSlot = container.querySelector('[data-bot-avatar-slot]')!
     expect(avatarSlot).not.toBeNull()
+    expect(avatarSlot.className).toContain('flex')
+    expect(avatarSlot.className).toContain('size-8')
+    expect(avatarSlot.className).toContain('items-center')
+    expect(avatarSlot.className).toContain('justify-center')
     const unread = screen.getByLabelText('bots.row.unread')
     const working = screen.getByLabelText('bots.state.working')
     expect(avatarSlot.contains(unread)).toBe(true)
@@ -182,5 +186,25 @@ describe('BotEmptyState and BotRow', () => {
     const preview = container.querySelector('[data-bot-preview]')!
     expect(preview.textContent).toBe('Hello, I am ready to watch CI.')
     expect(preview.className).not.toContain('text-sidebar-foreground')
+    expect(preview.parentElement?.className).toContain('flex-col')
+    expect(preview.parentElement?.className).toContain('justify-center')
+  })
+
+  it('keeps BotMascotAvatar and badges stable while opening and aligns waiting badge', () => {
+    const onOpen = vi.fn()
+    const { container } = render(
+      <BotRow
+        bot={botFixture({ state: 'waiting', unread: 2 })}
+        isActive={false}
+        opening
+        onOpen={onOpen}
+      />,
+    )
+    const avatarSlot = container.querySelector('[data-bot-avatar-slot]')!
+    expect(avatarSlot.querySelector('[data-bot-avatar]')).not.toBeNull()
+    expect(screen.queryByLabelText('common.loading')).toBeNull()
+    expect(screen.getByLabelText('bots.row.unread')).toBeTruthy()
+    const waitingBadge = screen.getByText('bots.state.waiting')
+    expect(waitingBadge.className).toContain('leading-none')
   })
 })

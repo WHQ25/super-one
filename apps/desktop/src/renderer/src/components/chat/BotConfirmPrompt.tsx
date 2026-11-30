@@ -205,7 +205,9 @@ export function BotConfirmPrompt({
       }
       if (e.key === 'Enter' && !e.isComposing) {
         e.preventDefault()
-        confirm()
+        // Enter on the focused Deny button denies: the card's shortcut must not turn it into an approval.
+        if (target && rejectRef.current?.contains(target)) reject()
+        else confirm()
       } else if (e.key === 'Escape') {
         e.preventDefault()
         reject()

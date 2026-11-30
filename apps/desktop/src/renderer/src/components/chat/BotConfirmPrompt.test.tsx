@@ -75,6 +75,24 @@ describe('BotConfirmPrompt', () => {
     vi.clearAllMocks()
   })
 
+  it('denies on Enter when the Deny button has focus, and approves on Enter elsewhere in the card', () => {
+    const onConfirm = vi.fn()
+    const onReject = vi.fn()
+    render(
+      <div data-chat-root=""><BotConfirmPrompt payload={{ operation: 'create', bots: [{ spec: baseSpec }] }} onConfirm={onConfirm} onReject={onReject} /></div>,
+    )
+    const deny = screen.getByRole('button', { name: /chat\.permission\.deny/ })
+    deny.focus()
+    fireEvent.keyDown(deny, { key: 'Enter' })
+    expect(onReject).toHaveBeenCalledTimes(1)
+    expect(onConfirm).not.toHaveBeenCalled()
+
+    const allow = screen.getByRole('button', { name: /chat\.permission\.allow/ })
+    allow.focus()
+    fireEvent.keyDown(allow, { key: 'Enter' })
+    expect(onConfirm).toHaveBeenCalledTimes(1)
+  })
+
   it('allows editing identity, projects, and soul on create and submits BotConfirmDraft', async () => {
     const onConfirm = vi.fn()
     const payload: BotConfirmPayload = {

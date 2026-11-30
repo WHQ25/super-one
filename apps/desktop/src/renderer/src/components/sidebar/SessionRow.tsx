@@ -341,7 +341,7 @@ export const SessionRow = memo(function SessionRow({
     sessionId: session.sessionId,
     activeSid,
     status,
-    isUnseen,
+    isUnseen: session.botControl === 'bot' ? false : isUnseen,
     isAutomation: session.isAutomation,
     stallLevel,
     isSettled: session.isSettled,

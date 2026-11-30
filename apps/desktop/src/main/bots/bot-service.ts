@@ -66,6 +66,7 @@ Keep replies short. Say when you change this file.
 interface LiveSession {
   isStreaming(): boolean
   getPendingInteractions(): unknown[]
+  markSeen?(): void
   readonly projectPath?: string
   readonly snapshot?: { messages: readonly ChatMessage[] }
 }
@@ -357,6 +358,10 @@ export class BotService {
     const thread = await ensureBotNodeSession(row, 'home', { superoneHome: this.deps.superoneHome(), fresh: true })
     notifyBotList()
     return { botId, sessionId: thread.sessionId, projectPath: thread.projectPath }
+  }
+
+  markSessionSeen(sessionId: string): void {
+    this.deps.getSession(sessionId)?.markSeen?.()
   }
 
   /** The bot's newest home session on this machine, created when it has none. */

@@ -32,7 +32,8 @@ export function useSessionMenuItems(
   callbacks: SessionMenuCallbacks,
 ) {
   const { t } = useTranslation()
-  const unread = useChatStore((s) => s.projectSessions[folderPath]?.unseenCompletedSessions.has(session.sessionId) ?? false)
+  const storedUnread = useChatStore((s) => s.projectSessions[folderPath]?.unseenCompletedSessions.has(session.sessionId) ?? false)
+  const unread = session.botControl !== 'bot' && storedUnread
   const status = useChatStore((s) => s.projectSessions[folderPath]?._sessions?.[session.sessionId]?.status)
   // realtime-call only holds the Codex voice session, so the session id is enough.
   const realtimeVoice = useRealtimeCallStore((s) => (
@@ -89,7 +90,7 @@ export function useSessionMenuItems(
   return buildSessionMenuItems(session, folderPath, t, {
     onRename: () => callbacks.onRenameSession({ sessionId: session.sessionId, title: session.title, folderPath }),
     onPin: () => callbacks.onPinSession(session.sessionId, !session.isPinned, folderPath),
-    onMarkRead: handleMarkRead,
+    onMarkRead: session.botControl === 'bot' ? undefined : handleMarkRead,
     onSettle: () => callbacks.onSettleSession(session.sessionId, !session.isSettled, folderPath),
     onFork: handleForkSession,
     onDelete: () => callbacks.onDeleteSession({

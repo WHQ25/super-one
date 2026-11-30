@@ -92,12 +92,18 @@ export function ForkButton({ message, className }: ForkButtonProps) {
         useChatStore.setState((s) => {
           const proj = s.projectSessions[projectPath]
           if (!proj) return s
+          let unseenCompletedSessions = proj.unseenCompletedSessions
+          if (unseenCompletedSessions.has(sessionId)) {
+            unseenCompletedSessions = new Set(unseenCompletedSessions)
+            unseenCompletedSessions.delete(sessionId)
+          }
           return {
             projectSessions: {
               ...s.projectSessions,
               [projectPath]: {
                 ...proj,
                 sessions: withSessionBotControl(proj.sessions, sessionId, 'bot'),
+                unseenCompletedSessions,
               },
             },
           }

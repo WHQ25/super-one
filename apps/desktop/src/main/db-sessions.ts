@@ -8,7 +8,7 @@ import { parseTagsJson } from '@superone/shared/session-tags'
 import { sessionTitleLikePatterns } from '@superone/shared/session-title-search'
 import log from './logger'
 import { notifyBotList, notifySessionList, notifySessionsDeleted } from './session-list-watch'
-import { incrementBotUnread, notBotOwnedSql, resetBotUnread } from './db-bots'
+import { incrementBotUnread, isBotControlledSession, notBotOwnedSql, resetBotUnread } from './db-bots'
 import { REMOTE_CHILD_ENDPOINT_SQL, remoteControllerInfo } from './db-remote-controlled-sessions'
 
 interface DbSession {
@@ -149,7 +149,7 @@ function mapListedSession(r: ListedSessionRow, botSources: ReadonlyMap<string, S
     ...(remoteController ? { remoteController } : {}),
     ...(botSource ? { botSource } : {}),
     ...(botControl ? { botControl } : {}),
-    ...listedUnread(r.seen_completed_message_id),
+    ...listedUnread(r),
   }
 }
 
@@ -261,6 +261,7 @@ export function setSessionSeenReceipt(sessionId: string, receipt: string | null)
   const db = getDb()
   const row = db.prepare('SELECT seen_completed_message_id AS receipt FROM sessions WHERE id = ?').get(sessionId) as { receipt: string | null } | undefined
   if (!row) return
+  if (receipt === '' && isBotControlledSession(sessionId)) return
   // A bot's Home Thread counts what the user has not seen: every reply that
   // finishes off screen adds one (Session writes `''` for each), any read clears it.
   if (receipt === '' ? incrementBotUnread(sessionId) : resetBotUnread(sessionId)) notifyBotList()
@@ -270,8 +271,20 @@ export function setSessionSeenReceipt(sessionId: string, receipt: string | null)
   if (unreadChanged) notifySessionList(projectPathOfSession(sessionId))
 }
 
-function listedUnread(receipt: string | null | undefined): { unread: true } | Record<string, never> {
-  return receipt === '' ? { unread: true } : {}
+export function clearSessionUnread(sessionId: string): void {
+  const db = getDb()
+  const row = db.prepare('SELECT seen_completed_message_id AS receipt FROM sessions WHERE id = ?').get(sessionId) as { receipt: string | null } | undefined
+  if (row?.receipt === '') setSessionSeenReceipt(sessionId, null)
+}
+
+function listedUnread(r: {
+  seen_completed_message_id: string | null | undefined
+  bot_id?: string | null
+  bot_role?: string | null
+  bot_control?: string | null
+}): { unread: true } | Record<string, never> {
+  if (resolveRowBotControl(r) === 'bot') return {}
+  return r.seen_completed_message_id === '' ? { unread: true } : {}
 }
 
 /** List sessions for a project folder from DB (no external sync). */
@@ -773,8 +786,7 @@ function mapCrossProjectSession(r: CrossProjectSessionRow, botSources: ReadonlyM
     ...(acpAgentId ? { acpAgentId } : {}),
     ...(botSource ? { botSource } : {}),
     ...(botControl ? { botControl } : {}),
-    ...(botControl ? { botControl } : {}),
-    ...listedUnread(r.seen_completed_message_id),
+    ...listedUnread(r),
     folderPath: r.folder_path,
     folderName: r.folder_name,
   }

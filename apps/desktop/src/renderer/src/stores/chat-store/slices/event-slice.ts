@@ -227,7 +227,11 @@ export const createEventSlice: StateCreator<ChatStore, [], [], EventSlice> = (se
     if (event.type === 'session_unseen') {
       if (event.projectPath && event.sessionId) {
         const { projectPath, sessionId } = event
-        set((s) => setUnseenCompleted(s, projectPath, sessionId, true))
+        set((s) => {
+          const entry = s.projectSessions[projectPath]?.sessions.find((item) => item.sessionId === sessionId)
+          if (entry?.botControl === 'bot') return {}
+          return setUnseenCompleted(s, projectPath, sessionId, true)
+        })
       }
       return
     }
@@ -573,7 +577,18 @@ export const createEventSlice: StateCreator<ChatStore, [], [], EventSlice> = (se
         }
       }
 
-      if (event.type === 'status_change' && event.status === 'idle' && targetSid !== updatedProject._activeSessionId) {
+      const isIdle = event.type === 'status_change' && event.status === 'idle'
+      const isBotControlled = isIdle && (
+        event.botControlled === true
+        || (!!effectiveSid && updatedProject.sessions.find((entry) => entry.sessionId === effectiveSid)?.botControl === 'bot')
+      )
+      if (isBotControlled && effectiveSid && updatedProject.unseenCompletedSessions.has(effectiveSid)) {
+        const nextUnseen = new Set(updatedProject.unseenCompletedSessions)
+        nextUnseen.delete(effectiveSid)
+        updatedProject.unseenCompletedSessions = nextUnseen
+      }
+
+      if (isIdle && targetSid !== updatedProject._activeSessionId) {
         if (!_isLiveSession(updatedSession)) {
           // Protect:
           // - mobile remote-control subscriptions (isRemoteSession)
@@ -587,7 +602,9 @@ export const createEventSlice: StateCreator<ChatStore, [], [], EventSlice> = (se
             isMountedSession(s, projectPath, targetSid) ||
             isRemoteNodeProject
           if (!isProtected && effectiveSid) {
-            updatedProject.unseenCompletedSessions = new Set([...updatedProject.unseenCompletedSessions, effectiveSid])
+            if (!isBotControlled) {
+              updatedProject.unseenCompletedSessions = new Set([...updatedProject.unseenCompletedSessions, effectiveSid])
+            }
             if (updatedSession.sessionProvider === 'codex') {
               const snapshot = updatedSession
               const evictSid = targetSid
@@ -622,7 +639,7 @@ export const createEventSlice: StateCreator<ChatStore, [], [], EventSlice> = (se
 
       const isBackground = projectPath !== s.activeProject
 
-      if (event.type === 'status_change' && event.status === 'idle' && targetSid === updatedProject._activeSessionId && isBackground && effectiveSid) {
+      if (isIdle && targetSid === updatedProject._activeSessionId && isBackground && effectiveSid && !isBotControlled) {
         updatedProject.unseenCompletedSessions = new Set([...updatedProject.unseenCompletedSessions, effectiveSid])
       }
 

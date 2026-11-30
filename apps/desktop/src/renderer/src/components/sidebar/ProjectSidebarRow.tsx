@@ -420,7 +420,7 @@ export const ProjectSidebarRow = memo(function ProjectSidebarRow({
       const live = projectSession?._sessions[session.sessionId]
       const realtime = useCodexRealtimeViewStore.getState().sessions[session.sessionId]
       return !!live?.messages.length || !!live?._title || !!realtime?.hasTimeline
-        || isLiveSession(live, projectSession?.unseenCompletedSessions.has(session.sessionId), !!realtime?.realtimeSessionId)
+        || isLiveSession(live, session.botControl !== 'bot' && projectSession?.unseenCompletedSessions.has(session.sessionId), !!realtime?.realtimeSessionId)
     })
     const dbSessionById = new Map(listedSessions.map((session) => [session.sessionId, session]))
     const settledIds = new Set<string>()
@@ -480,7 +480,7 @@ export const ProjectSidebarRow = memo(function ProjectSidebarRow({
     // user already is. The foreground session is pinned visible instead (see
     // `isPinnedGroup`), so switching to an idle session never reorders the list.
     const isUnseen = (session: SessionHistoryEntry) =>
-      !!projectSession?.unseenCompletedSessions?.has(session.sessionId)
+      session.botControl !== 'bot' && !!projectSession?.unseenCompletedSessions?.has(session.sessionId)
     const isAttention = (session: SessionHistoryEntry) => {
       const entry = projectSession?._sessions?.[session.sessionId]
       const realtimeSessionId = useCodexRealtimeViewStore

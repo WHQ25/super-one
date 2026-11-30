@@ -99,6 +99,7 @@ export interface SessionManagerPersistence {
   resolveBotAdditionalDirs?: (input: { sessionId: string; projectPath: string; botId?: string }) => string[] | undefined
   /** Context the session's next turn carries once (a bot's pending run results). */
   takeTurnContext?: (sessionId: string) => string | undefined
+  isBotControlledSession?: (sessionId: string) => boolean
 }
 
 export interface BotLaunch {
@@ -366,6 +367,9 @@ export class SessionManagerImpl implements SessionManagerContract {
       onSeenReceipt: !opts.ephemeral && this.persistence.onSeenReceipt
         ? (sid, receipt) => this.persistence.onSeenReceipt!(sid, receipt)
         : undefined,
+      isBotControlled: !opts.ephemeral && this.persistence.isBotControlledSession
+        ? () => this.persistence.isBotControlledSession!(sessionId)
+        : undefined,
       getActiveProvider: this.persistence.getActiveProvider,
       // Re-read provider from DB so credential/config updates after create are visible.
       resolveProviderConfigForApiProvider: resolveProviderConfig
@@ -460,6 +464,9 @@ export class SessionManagerImpl implements SessionManagerContract {
       onSeenReceipt: this.persistence.onSeenReceipt
         ? (sid, receipt) => this.persistence.onSeenReceipt!(sid, receipt)
         : undefined,
+      isBotControlled: this.persistence.isBotControlledSession
+        ? () => this.persistence.isBotControlledSession!(sessionId)
+        : undefined,
       initialTotalCostUsd: data.totalCostUsd,
       initialContextTokens: data.contextTokens,
       title: data.title ?? null,
@@ -542,6 +549,7 @@ export class SessionManagerImpl implements SessionManagerContract {
   }
 
   setSessionRead(sessionId: string, read: boolean): void {
+    if (!read && this.persistence.isBotControlledSession?.(sessionId)) return
     const session = this.sessions.get(sessionId)
     if (session) {
       if (read) session.markSeen()

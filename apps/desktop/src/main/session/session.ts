@@ -180,6 +180,7 @@ export interface SessionConstructorOptions {
   onProviderSessionIdChange?: (sid: string, providerSessionId: string) => void
   /** Persist the read receipt. `''` is unread; a message id has been seen. */
   onSeenReceipt?: (sessionId: string, receipt: string | null) => void
+  isBotControlled?: () => boolean
   getActiveProvider?: (harnessId: HarnessId, apiProviderId: string | null) => RemoteActiveProvider | null
   resolveProviderConfigForApiProvider?: (apiProviderId: string | null) => unknown
   getActiveDefaultApiProviderId?: (harnessId: HarnessId) => string | null
@@ -429,6 +430,7 @@ export class Session implements SessionContract {
   /** Read receipt shared by every client; see `markSeen`. */
   private _seenCompletedMessageId: string | null = null
   private readonly onSeenReceipt?: (sessionId: string, receipt: string | null) => void
+  private readonly isBotControlled?: () => boolean
 
   get seenCompletedMessageId(): string | null {
     return this._seenCompletedMessageId
@@ -447,6 +449,7 @@ export class Session implements SessionContract {
   }
 
   markUnseen(): void {
+    if (this.isBotControlled?.()) return
     const completed = lastCompletedMessageId(this._messages)
     if (!completed || this._seenCompletedMessageId !== completed) return
     this._seenCompletedMessageId = null
@@ -644,7 +647,9 @@ export class Session implements SessionContract {
     // every old completion as new. Null is an explicit unread (a dispose in this
     // process, or `''` stored on the session). An id has been seen through it.
     this.onSeenReceipt = opts.onSeenReceipt
+    this.isBotControlled = opts.isBotControlled
     this._seenCompletedMessageId = opts.seenCompletedMessageId !== undefined
+      && !(opts.seenCompletedMessageId === null && opts.isBotControlled?.())
       ? opts.seenCompletedMessageId
       : lastCompletedMessageId(this._messages)
     if (opts.title) this._title = opts.title
@@ -2564,10 +2569,11 @@ export class Session implements SessionContract {
     // it lands. Recorded before fan-out so the idle-triggered activity summary
     // already carries the receipt; the `session_seen` itself follows the idle.
     const idle = sequenced.type === 'status_change' && sequenced.status === 'idle'
-    const seenOnIdle = idle && this._foregroundRefCount > 0 && this.recordSeen()
+    const botControlled = idle && this.isBotControlled?.() === true
+    const seenOnIdle = idle && (this._foregroundRefCount > 0 || botControlled) && this.recordSeen()
     // A completion that finishes off screen stays unread. An older stored id
     // would otherwise keep the sidebar treating that row as read.
-    if (idle && this._foregroundRefCount === 0) {
+    if (idle && this._foregroundRefCount === 0 && !botControlled) {
       const completed = lastCompletedMessageId(this._messages)
       if (completed && completed !== this._seenCompletedMessageId) this.persistSeenReceipt('')
     }
@@ -2684,6 +2690,9 @@ export class Session implements SessionContract {
   }
 
   private enrichOutboundEvent(event: AgentEvent): AgentEvent {
+    if (event.type === 'status_change' && event.status === 'idle' && this.isBotControlled?.()) {
+      return { ...event, botControlled: true }
+    }
     if (this.harnessId !== 'codex' || event.type !== 'message_complete') return event
     const completedMessage = this._messages.find((message) => message.id === event.messageId)
     const consumedTokens = completedMessage?.metadata?.consumedTokens

@@ -571,4 +571,49 @@ describe('SessionRow scheduled icon', () => {
     expect(screen.queryByText('CI Bot')).toBeNull()
     expect(screen.queryByLabelText('Created by CI Bot')).toBeNull()
   })
+
+  it('suppresses unseen glyph for bot-controlled sessions and restores it after user takeover', () => {
+    useChatStore.setState({
+      projectSessions: {
+        [FOLDER]: {
+          ...createDefaultProjectState(),
+          unseenCompletedSessions: new Set(['work-1', 'work-pinned']),
+        },
+      },
+    })
+    const botSession: SessionHistoryEntry = {
+      ...entry('work-1', 'Fix CI'),
+      provider: 'claude',
+      botSource: { botId: 'b1', name: 'CI Bot' },
+      botControl: 'bot',
+    }
+    const { container, rerender } = render(
+      <div>
+        <SessionRow session={botSession} folderPath={FOLDER} animateTitle={false} {...noop} />
+        <PinnedSessionRow
+          session={{ ...botSession, sessionId: 'work-pinned', title: 'Fix CI Pinned', folderPath: FOLDER, folderName: 'proj' }}
+          isActive={false}
+          status="idle"
+          isUnseen
+          {...noop}
+        />
+      </div>,
+    )
+    expect(container.querySelector('.claude-session-bob-motion')).toBeNull()
+
+    const userSession: SessionHistoryEntry = { ...botSession, botControl: 'user' }
+    rerender(
+      <div>
+        <SessionRow session={userSession} folderPath={FOLDER} animateTitle={false} {...noop} />
+        <PinnedSessionRow
+          session={{ ...userSession, sessionId: 'work-pinned', title: 'Fix CI Pinned', folderPath: FOLDER, folderName: 'proj' }}
+          isActive={false}
+          status="idle"
+          isUnseen
+          {...noop}
+        />
+      </div>,
+    )
+    expect(container.querySelectorAll('.claude-session-bob-motion')).toHaveLength(2)
+  })
 })

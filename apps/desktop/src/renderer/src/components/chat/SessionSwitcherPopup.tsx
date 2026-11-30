@@ -103,7 +103,7 @@ export function collectAllActiveRows(input: CollectActiveRowsInput): ActiveRow[]
       // Ahead of the current/previous pins: those bypass every liveness check, so
       // a side chat that was focused once would otherwise be pinned permanently.
       if (isEphemeralSession(data)) continue
-      const isUnseen = project.unseenCompletedSessions.has(sid)
+      const isUnseen = dbById.get(sid)?.botControl !== 'bot' && project.unseenCompletedSessions.has(sid)
       const isCurrent = isActiveProject && sid === activeSid
       const isPrevious = !!prevKey && prevKey.projectPath === projectPath && prevKey.sessionId === sid && !isCurrent
       // Current + previous are pinned regardless of activity / hydration state — Ctrl+Tab needs a stable home/back row.
@@ -123,7 +123,7 @@ export function collectAllActiveRows(input: CollectActiveRowsInput): ActiveRow[]
     if (project && data && !isEphemeralSession(data) && (data.messages.length > 0 || data._historyHydrated)) {
       const dbById = new Map(project.sessions.map((entry) => [entry.sessionId, entry]))
       const remoteSet = new Set(remoteSessions[prevKey.projectPath] ?? [])
-      const isUnseen = project.unseenCompletedSessions.has(prevKey.sessionId)
+      const isUnseen = dbById.get(prevKey.sessionId)?.botControl !== 'bot' && project.unseenCompletedSessions.has(prevKey.sessionId)
       rows.push(buildRow({
         projectPath: prevKey.projectPath,
         sid: prevKey.sessionId,

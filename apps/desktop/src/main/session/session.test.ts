@@ -2156,6 +2156,34 @@ describe('Session read receipt', () => {
     session.markUnseen()
     expect(received).toHaveLength(1)
   })
+
+  it('marks off-screen completions seen and ignores markUnseen while bot-controlled', () => {
+    const receipts: Array<string | null> = []
+    let botControlled = true
+    const { session, backend } = makeSession({
+      onSeenReceipt: (_sessionId, receipt) => { receipts.push(receipt) },
+      isBotControlled: () => botControlled,
+    })
+    const received: AgentEvent[] = []
+    session.on((e) => received.push(e))
+
+    finishRun(backend)
+    expect(receipts).toEqual(['reply-1'])
+    expect(session.seenCompletedMessageId).toBe('reply-1')
+    expect(received.map((e) => e.type)).toEqual(['message_start', 'message_complete', 'status_change', 'session_seen'])
+    expect(received.find((e) => e.type === 'status_change')).toMatchObject({ status: 'idle', botControlled: true })
+
+    session.markUnseen()
+    expect(session.seenCompletedMessageId).toBe('reply-1')
+    expect(received.some((e) => e.type === 'session_unseen')).toBe(false)
+
+    botControlled = false
+    backend.emit({ type: 'message_start', message: { ...reply, id: 'reply-2', status: 'streaming' } })
+    backend.emit({ type: 'message_complete', messageId: 'reply-2', metadata: {} })
+    backend.emit({ type: 'status_change', status: 'idle' })
+    expect(receipts).toEqual(['reply-1', ''])
+    expect(session.seenCompletedMessageId).toBe('reply-1')
+  })
 })
 
 describe('Session activity status', () => {

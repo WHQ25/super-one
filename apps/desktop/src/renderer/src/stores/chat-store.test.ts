@@ -981,6 +981,29 @@ describe('idle eviction', () => {
     expect(useChatStore.getState().projectSessions).toBe(after)
   })
 
+  it('never marks bot-controlled sessions unseen on idle or session_unseen', () => {
+    setupProject('/test')
+    const proj = useChatStore.getState().projectSessions['/test']
+    useChatStore.setState({
+      projectSessions: {
+        '/test': {
+          ...proj,
+          _activeSessionId: 'a',
+          _sessions: { a: createDefaultPerSessionState() },
+          sessions: [{ sessionId: 'work-1', title: 'Work', lastActiveAt: '0', messageCount: 1, botControl: 'bot' }],
+        },
+      },
+    })
+
+    useChatStore.getState().handleAgentEvent(makeEvent({ type: 'status_change', sessionId: 'work-2', status: 'idle', botControlled: true }))
+    useChatStore.getState().handleAgentEvent(makeEvent({ type: 'status_change', sessionId: 'work-1', status: 'idle' }))
+    useChatStore.getState().handleAgentEvent(makeEvent({ type: 'session_unseen', sessionId: 'work-1' }))
+
+    const after = useChatStore.getState().projectSessions['/test']
+    expect(after.unseenCompletedSessions.has('work-2')).toBe(false)
+    expect(after.unseenCompletedSessions.has('work-1')).toBe(false)
+  })
+
   it("shows a paired machine's session as running from its sidebar summary, without a project path on the event", () => {
     const projectPath = 'remote:conn-b:/work/app'
     useChatStore.getState().handleAgentEvent({ type: 'session_activity', activity: {

@@ -2222,7 +2222,7 @@ export type AgentEventBase =
   | { type: 'message_complete'; messageId: string; metadata?: MessageMetadata }
   | { type: 'message_interrupted'; messageId: string; reason?: string; metadata?: MessageMetadata }
   | { type: 'message_error'; messageId: string; error: string; errorInfo?: AgentErrorInfo; metadata?: MessageMetadata }
-  | { type: 'status_change'; status: AgentStatus }
+  | { type: 'status_change'; status: AgentStatus; botControlled?: boolean }
   | { type: 'permission_request'; request: PermissionRequest }
   | { type: 'permission_mode_change'; mode: PermissionMode }
   | { type: 'agent_setting_change'; selectedModel?: string | null; selectedEffort?: EffortLevel | null; patch?: SessionSettingsPatch }

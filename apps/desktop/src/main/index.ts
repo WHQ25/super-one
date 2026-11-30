@@ -135,7 +135,7 @@ import { collaborationStore } from './session/collaboration-mailbox'
 import { setBotNotifier } from './mcp/bot-notify-tools'
 import { takeDigestContext } from './bots/bot-results'
 import { AwakeClock } from './awake-clock'
-import { getBotRow, listBotRows } from './db-bots'
+import { getBotRow, isBotControlledSession, listBotRows } from './db-bots'
 import { createSandboxManager, getSandboxManager, setSandboxManager } from './environment/managed-sandbox/sandbox-manager'
 import { botsRoot } from '@superone/runtime/fs/bot-home'
 import { buildBotMemoryIndex } from '@superone/runtime/fs/bot-memory'
@@ -677,6 +677,7 @@ const sessionManager = new SessionManagerImpl({
       log.warn('[sessionManager] setSessionSeenReceipt failed:', err)
     }
   },
+  isBotControlledSession: (sessionId) => isBotControlledSession(sessionId),
   getActiveProvider: (harnessId, apiProviderId) => {
     if (isAcpProtocolHarness(harnessId) || harnessId === 'opencode' || harnessId === 'cursor') return null
     return buildRemoteActiveService(resolveChatService(harnessId, apiProviderId ?? null, {

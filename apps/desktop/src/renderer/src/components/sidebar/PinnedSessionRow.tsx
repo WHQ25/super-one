@@ -108,7 +108,7 @@ export const PinnedSessionRow = memo(function PinnedSessionRow({
     ? 'running'
     : status === 'background'
       ? 'background'
-      : isUnseen
+      : isUnseen && session.botControl !== 'bot'
         ? 'unseen'
         : session.isAutomation
           ? 'automation'

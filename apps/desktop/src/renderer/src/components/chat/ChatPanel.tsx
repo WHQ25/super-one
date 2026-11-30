@@ -103,7 +103,8 @@ export const ChatPanel = memo(function ChatPanel({ anchorBoundaryRef }: { anchor
     const proj = s.activeProject ? s.projectSessions[s.activeProject] : null
     if (!proj) return false
     const sid = proj._activeSessionId
-    return sid ? proj.unseenCompletedSessions.has(sid) : false
+    if (!sid || !proj.unseenCompletedSessions.has(sid)) return false
+    return proj.sessions.find((entry) => entry.sessionId === sid)?.botControl !== 'bot'
   })
   const isRunning = sessionStatus === 'streaming' || sessionStatus === 'background'
   const pendingReason = getPendingReason(pendingPermissions, pendingQuestion, pendingPlanApproval, t)

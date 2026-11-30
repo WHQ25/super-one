@@ -20,7 +20,7 @@ import {
   setBotSessionControl,
   type BotRow,
 } from '../db-bots'
-import { projectPathOfSession } from '../db-sessions'
+import { clearSessionUnread, projectPathOfSession } from '../db-sessions'
 import { addRecentFolder, getProjectId } from '../recent-folders'
 import { notifyBotList, notifySessionList } from '../session-list-watch'
 import { notifyCollaborationSessionsChanged, sessionTitle } from '../session/collaboration-host'
@@ -200,6 +200,8 @@ export async function handbackBotWorkSession(
 ): Promise<{ botControl: 'bot' }> {
   const bot = requireWorkSessionOwner(bots, sessionId)
   setBotSessionControl(sessionId, 'bot')
+  bots.markSessionSeen(sessionId)
+  clearSessionUnread(sessionId)
   const homeThread = await bots.openHome(bot.id)
   const title = sessionTitle(sessionId)?.trim() || sessionId.slice(0, 8)
   const store = collaborationStore()

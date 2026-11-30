@@ -147,11 +147,14 @@ describe('bot work session takeover and handback', () => {
     markBotSession('work-1', { botId: bot.id, role: 'work' })
 
     await takeOverBotWorkSession(bots, 'work-1')
+    db.prepare("UPDATE sessions SET seen_completed_message_id = '' WHERE id = 'work-1'").run()
     sent.length = 0
 
     const res = await handbackBotWorkSession(bots, 'work-1', 'msg-42')
     expect(res).toEqual({ botControl: 'bot' })
     expect(getBotSessionControl('work-1')).toBe('bot')
+    const receiptRow = db.prepare('SELECT seen_completed_message_id FROM sessions WHERE id = ?').get('work-1') as { seen_completed_message_id: string | null }
+    expect(receiptRow.seen_completed_message_id).toBeNull()
 
     const store = new CollaborationStore(db)
     const grant = store.spawnGrantForChild('work-1')

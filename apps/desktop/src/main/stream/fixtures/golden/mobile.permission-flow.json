@@ -2834,7 +2834,7 @@
      "type": "tool_use",
      "toolName": "AskUserQuestion",
      "toolUseId": "toolu_01CZNKnVHsk8SA6tKmZUiD9o",
-     "input": "{\"questions\":[{}]}",
+     "input": "{\"questions\":[{\"question\":\"你还想测试哪些权限请求 UI？\",\"header\":\"测试范围\",\"options\":[{\"label\":\"Agent 工具\",\"description\":\"触发 Agent 子代理的权限请求\"},{\"label\":\"MCP 工具\",\"description\":\"触发 MCP 服务器工具（如 widget、context7）的权限请求\"},{\"label\":\"WebFetch/WebSearch\",\"description\":\"触发网络访问类工具的权限请求\"},{\"label\":\"全部都要\",\"description\":\"依次测试以上所有类型\"}],\"multiSelect\":true}]}",
      "parentToolUseId": null,
      "toolSummary": "1 question"
     }

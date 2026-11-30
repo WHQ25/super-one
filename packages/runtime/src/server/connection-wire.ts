@@ -9,6 +9,17 @@ import { WireOutbox } from './wire-outbox'
 /** Held stream bytes per connection before a session's streaming events give way to `resnapshot`. */
 export const STREAM_BUDGET_BYTES = 4 * 1024 * 1024
 
+export interface ReplyOptions {
+  /**
+   * The reply changed state the queued stream frames were computed against
+   * (a transcript window page and its holder's patches), so it must not
+   * overtake them.
+   */
+  afterStream?: boolean
+}
+
+const replyLane = (opts: ReplyOptions | undefined) => (opts?.afterStream ? 'stream' : 'control')
+
 /**
  * How one connection's messages become socket frames, either way. A plain
  * socket carries JSON text. A channel carries sealed frames: plain JSON until
@@ -17,8 +28,11 @@ export const STREAM_BUDGET_BYTES = 4 * 1024 * 1024
  * numbers follow the socket order.
  */
 export interface ConnectionWire {
-  /** RPC replies and control: ahead of stream frames. */
-  reply(message: unknown): void
+  /**
+   * RPC replies and control: ahead of stream frames, unless `afterStream`
+   * keeps the reply behind the stream frames already queued.
+   */
+  reply(message: unknown, opts?: ReplyOptions): void
   /** Stream frames. */
   push(message: unknown): void
   /** One loopback tunnel frame, behind every reply and stream frame. */
@@ -44,7 +58,7 @@ export function createConnectionWire(ws: NodeSocket, channel: SecureChannel | nu
     // A plain socket: JSON text both ways, never framed.
     const outbox = new WireOutbox({ write: (frame) => ws.send(frame), buffered: () => ws.bufferedAmount })
     return {
-      reply: (message) => outbox.send([JSON.stringify(message)], 'control'),
+      reply: (message, opts) => outbox.send([JSON.stringify(message)], replyLane(opts)),
       push: (message) => outbox.send([JSON.stringify(message)], 'stream'),
       // Messages are text frames here, so a binary frame can only be a tunnel frame.
       tunnel: (frame) => outbox.send([frame], 'tunnel'),
@@ -95,7 +109,8 @@ export function createFramedWire(transport: FrameTransport): ConnectionWire {
   const encode = (message: unknown, push: boolean): Uint8Array[] =>
     framing ? encoder.encode(message, { push }) : [encodePlainMessage(message)]
   return {
-    reply: (message) => outbox.send(encode(message, false), 'control'),
+    // A reply keeps its control encoding in either lane: the push history is never its dictionary.
+    reply: (message, opts) => outbox.send(encode(message, false), replyLane(opts)),
     // The stream lane keeps its order, which the push history needs.
     push: (message) => outbox.send(encode(message, true), 'stream'),
     tunnel: (frame) => outbox.send([frame], 'tunnel'),

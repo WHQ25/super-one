@@ -493,7 +493,9 @@ u32 size) with the JSON raw (flag 0), or DEFLATE-compressed when it is over
 512 bytes. Small RPC receipts also compress when the dictionary saves bytes.
 Control replies use a frozen generation-3 schema dictionary (flag
 4, `wire-dictionary.ts`); it cannot depend on queued pushes because replies
-may overtake them. Dictionary-free DEFLATE (flag 1) remains readable. Changing
+may overtake them. A `session.transcriptWindow` page does not: it keeps that
+encoding but waits behind the queued pushes, whose window patches were diffed
+against the held window before the page. Dictionary-free DEFLATE (flag 1) remains readable. Changing
 the dictionary bytes requires a new protocol generation.
 Pushed messages (`stream` and `detail`) instead always deflate against the
 last 32 KiB of the pushes before them (flag 3, the same header), which both

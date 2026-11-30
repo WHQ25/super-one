@@ -13,6 +13,7 @@ import { ConnectionDelivery } from '../stream/delivery/connection-delivery'
 import { deliveryPolicy, type ClientSurface, type ConnectionRoute } from '../stream/delivery-policy'
 import type { ControlLeaseService } from '../lease/control-lease'
 import type { ControlLease } from '@superone/shared/environment'
+import { TRANSCRIPT_WINDOW_METHOD } from '@superone/shared/environment/transcript-window'
 
 /** Per-request fields the transport adds to the host's context. */
 export interface NodeRpcRequestContext {
@@ -253,7 +254,9 @@ export function createConnectionRpc<C extends NodeRpcRequestContext>(opts: Conne
       if (result.error) {
         send({ type: 'rpc_error', requestId, error: result.error })
       } else {
-        send({ type: 'rpc_result', requestId, result: result.result })
+        // A window page moves the holder's held window. Patches already queued
+        // were diffed against the window before it, so the page must not overtake them.
+        send({ type: 'rpc_result', requestId, result: result.result }, { afterStream: method === TRANSCRIPT_WINDOW_METHOD })
       }
     } catch (err) {
       const e = err as { message?: string; code?: string }

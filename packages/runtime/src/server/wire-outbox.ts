@@ -1,7 +1,8 @@
 /**
  * Outgoing frames of one connection. Control (RPC replies, pongs) goes before
  * stream frames, a frame at a time, so a reply never waits behind a backlog of
- * events; the socket's own buffer is kept under {@link WireOutboxOptions.highWaterBytes}.
+ * events (a reply that must keep its place behind them is sent in the stream
+ * lane, `ConnectionWire.reply`); the socket's own buffer is kept under {@link WireOutboxOptions.highWaterBytes}.
  * A stream source reads `congested()` and holds its events while the link is
  * slow (`openEventStream` flow control).
  *

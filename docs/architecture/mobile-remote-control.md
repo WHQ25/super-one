@@ -56,7 +56,9 @@ application command types. LAN and relay use identical application framing.
   malformed flags, corrupt data and oversized input. Expo uses a pure-JS
   inflater, with no Node transport dependency.
 - `WireOutbox` serves the control lane before queued stream frames, including
-  between fragments of a large result. A connection has a 4 MiB stream budget;
+  between fragments of a large result. A `session.transcriptWindow` page is
+  the exception: it waits behind the queued stream frames, whose window
+  patches were diffed against the held window before the page. A connection has a 4 MiB stream budget;
   congestion degrades the affected topic to `resnapshot` rather than retaining
   an unbounded stream. A new channel gets fresh compression and stream state.
 - `RpcConnection` / `RpcInbox` own pending receipts and timeouts. An opening or

@@ -223,4 +223,4 @@ export function openPhoneFrame(channel: SecureChannel, data: string): PhoneFrame
 }
 
 /** Envelope type of a host's protocol frames: forwarded by the relay to its `targets` as sealed. */
-export { PHONE_RPC_ENVELOPE } from '@superone/relay-client/phone-link'
+export { isMeshChannelHello, PHONE_RPC_ENVELOPE } from '@superone/relay-client/phone-link'

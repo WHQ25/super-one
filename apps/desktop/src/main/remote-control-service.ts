@@ -1,7 +1,7 @@
 import type { ChannelEnvelope, PhoneHandshake, PhoneKey, PhoneLinkHost, PhoneMeshAccept } from './remote/phone-link-host'
 import type { SecureChannel } from '@superone/relay-client/secure-channel'
 import type { PhoneConnection, PhoneLink } from './node-host/phone-endpoint'
-import { isMeshChannelHello, type LinkHandshakeInfo, type LinkHostInfo } from '@superone/relay-client/phone-link'
+import type { LinkHandshakeInfo, LinkHostInfo } from '@superone/relay-client/phone-link'
 import { webcrypto } from 'node:crypto'
 import { hostname } from 'node:os'
 import WebSocket from 'ws'
@@ -655,7 +655,7 @@ export class RemoteControlService {
     if (!deviceId || !ws || ws.readyState !== WebSocket.OPEN) return
     let link = this.relayLinks.get(deviceId)
     const hello = frame.msg as { type?: unknown; v?: unknown } | undefined
-    if (hello?.type === 'channel_hello' || isMeshChannelHello(hello) || !link) {
+    if (hello?.type === 'channel_hello' || this.link().isMeshChannelHello(hello) || !link) {
       // A hello starts over: whatever channel this phone had is abandoned.
       link?.rpc?.close()
       link = { handshake: new (this.link().PhoneHandshake)((keyId) => this.resolvePhoneKey(keyId), deviceId, this.callbacks.phoneMesh?.()), channel: null, device: null }

@@ -15,11 +15,11 @@ Every alpha release keeps its own notes on its GitHub Release.
 
 ### Added
 
-- Bots: first-class persistent bots with homes, custom tools, dedicated work checkouts, scheduled routines/heartbeats, multi-bot rooms, self-learning reviews, managed sandboxes, portable home export/import, bubble chat UI with multi-select forwarding and per-actor sticker reactions (`message_react`), and remote node / mobile workspace integration.
+- Bots: first-class persistent bots with homes, custom tools, dedicated work checkouts, host main-worktree editing, per-machine `MACHINE.md` directives, scheduled routines/heartbeats, multi-bot groups with home panels and structured mentions, work session takeover and handback, self-learning reviews, managed sandboxes, portable home export/import, bubble chat UI with multi-select forwarding and per-actor sticker reactions (`message_react`), and remote node / mobile workspace integration.
 - Notifications & Relay: phone push notifications, webhook, text, and call delivery via `notify_user` with relay forwarding and deep-linking into pushed mobile sessions.
 - Browser: opt-in multi-profile isolation and agent sharing, plus opening remote node localhost targets in the built-in browser with an omnibox loopback indicator.
 - Terminal: run `terminal_*` agent tools on remote nodes.
-- Collaboration: `session_collab_detach` tool to release spawned child sessions.
+- Collaboration & MCP: `session_collab_detach` tool to release spawned child sessions, single `title` for collaboration launches, and harness permission gating for automation tools.
 - Chat: unified GitHub issue/PR links and mention chips, message-fork handoff to a new session, and numeric tool badges with zoom shortcuts in the image editor.
 - Session: Antigravity goal tracking and status indicators.
 - Desktop: archive removed projects by default with asynchronous purging, share direct node pairing beyond the local lab, store activity panel side separately for bot and session modes, and offer remote node checkouts' git remotes as checkout sources.
@@ -30,14 +30,33 @@ Every alpha release keeps its own notes on its GitHub Release.
 
 ### Fixed
 
-- Remote nodes & CLI: faster recovery after sleep or network changes, tolerance for slow SSH handshakes and health probes, preserved host action results across reconnects, large-frame socket stability, and `systemPromptAppend` on node sessions.
+- Remote nodes & CLI: faster recovery after sleep or network changes, tolerance for slow SSH handshakes and health probes, preserved host action results across reconnects, large-frame socket stability, scheduled node event log compaction, wrong-libc pruning on remote node install, deleted-worktree read-only handling, and `systemPromptAppend` on node sessions.
 - Remote sessions: align remote harness defaults with desktop, adopt desktop top-ranked harness on mobile connect, enable built-in mention capabilities on headless nodes, preserve live child settings on wake, and link remote launch tasks to their parent.
-- Claude & Chat: handle interrupts and prompt responses for self-woken turns on remote nodes, forward `skip_transcript` on shared mapper `task_started`, name node slash output after the sent command, show remote background bash headers and signals in remote transcript projection, send streaming oversized tool calls as running headers, preserve restored remote tool bodies across live row updates, preserve ACP model catalog in side chat, clear prewarmed provider sessions on unsent `cwd` switches, and keep the scroll-to-bottom button above hovered transcript blocks.
-- Providers & Sidebar: hide third-party providers on non-API-key harnesses, and defer sidebar height rebalancing during toggle double-clicks.
+- Claude & Chat: handle interrupts and prompt responses for self-woken turns on remote nodes, forward `skip_transcript` on shared mapper `task_started`, name node slash output after the sent command, show remote background bash headers and signals in remote transcript projection, send streaming oversized tool calls as running headers, preserve restored remote tool bodies and paged window tails across live updates, keep long remote replies and answered `AskUserQuestion` cards whole, anchor running tool timers on `startedAt`, preserve ACP model catalog in side chat and automation prompts, clear prewarmed provider sessions on unsent `cwd` switches, and keep the scroll-to-bottom button above hovered transcript blocks.
+- Providers & Sidebar: hide third-party providers on non-API-key harnesses, spin session rows while remote sends are pending, suppress unseen state for bot-controlled sessions, and defer sidebar height rebalancing during toggle double-clicks.
 
 ### Performance
 
-- Chat & Runtime: open remote chats on the visible screen first, skip redundant session state fetches on return, and compress plain node WebSocket frames with `permessage-deflate`.
+- Chat & Runtime: open remote chats on the visible screen first, skip redundant session state fetches on return, cache conditional remote file reads, deduplicate held transcript run manifests, and compress plain node WebSocket frames with `permessage-deflate`.
+
+## [0.87.0-alpha.3] - 2026-12-01
+
+### Added
+
+- Bots: redesign Bot Group chat view (renamed from Room) with group home panel, unified composer, structured mentions, message actions, reactions, and date separators; add minimal header menu for bot DM sessions, per-machine `MACHINE.md` directives, main-worktree editing for host home sessions, work session takeover and handback, live harness icons in session tabs and working bubbles, remote catalogs and full editing in bot confirmation, updated panel tab controls, and unified sidebar group rows with unread badges.
+- MCP & Collaboration: route automation tools through the harness permission gate, and replace collaboration launch `name` and `role` with a single `title`.
+- Runtime & CLI: schedule node event log compaction with bounded window retention, and answer `workspace.readFile` conditionally on git blob IDs.
+- Sidebar & Mobile: spin open or remote session rows while a send is pending, and request `cutRows` on every phone transcript window read.
+
+### Fixed
+
+- Bots & Chat: suppress unseen state for bot-controlled sessions, anchor bot emoji reactions cleanly, preserve group avatar contrast, align Bot DM font scaling and bubble spacing, keep code blocks inside bot bubbles, resolve ACP harness controls in automation prompts, mark unhydrated scoped session stubs before loading transcripts, and stop scaling `--container-4xl` on wide transcripts.
+- Chat & Runtime: hold streaming replies and compacted tails in place across paged and out-of-order window updates, keep long remote replies and answered `AskUserQuestion` cards whole, anchor running tool timers on `startedAt`, follow remote terminal topics from the node head, bound every topic catch-up read, treat deleted node worktrees as read-only, prune wrong-libc packages after remote node install, and stop the source-control store from reloading opened files.
+- Tests & CI: shard desktop tests across four runners, and fix stale collaboration/bot test expectations and scoped session leaks.
+
+### Performance
+
+- Desktop & Chat: cache conditional remote project file reads and name held transcript runs by a single manifest.
 
 ## [0.87.0-alpha.2] - 2026-11-30
 

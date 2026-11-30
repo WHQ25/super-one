@@ -1,10 +1,12 @@
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Plug, Sparkles, Trash2, Unplug } from 'lucide-react'
+import type { TFunction } from 'i18next'
+import { Loader2, Plug, RefreshCw, Sparkles, Unplug, type LucideIcon } from 'lucide-react'
+import type { EnvironmentListItem } from '@superone/shared/environment'
 import { CAPABILITY_IDS, type CapabilityId } from '@superone/shared/environment/capability-catalog'
 import type { MeshDevicesSnapshot, MeshGrantRow } from '@superone/shared/mesh/devices-view'
+import { Badge } from '@superone/ui/components/ui/badge'
 import { Button } from '@superone/ui/components/ui/button'
-import { Switch } from '@superone/ui/components/ui/switch'
 import { MeshGrantsEditor, type GrantDraftItem } from './MeshGrantsEditor'
 import type { MeshTreeNode } from './mesh-tree-model'
 
@@ -79,63 +81,80 @@ export function LegacyUpgradeCard(props: {
   )
 }
 
-export function EnvironmentToggleButton(props: {
-  online: boolean
-  connectionId: string
+/**
+ * What this desktop can use on the device: one action for the connection's
+ * current state, then what the device offers. Rarer actions live in the menu.
+ */
+export function ControlledPanel(props: {
+  node: MeshTreeNode
   busy: boolean
-  onConnect: (connectionId: string) => void
-  onDisconnect: (connectionId: string) => void
+  actions: MeshNodeInspectorActions
 }) {
   const { t } = useTranslation()
-  return props.online ? (
-    <Button
-      size="sm"
-      variant="outline"
-      className="h-7 gap-1 text-xs"
-      disabled={props.busy}
-      onClick={() => props.onDisconnect(props.connectionId)}
-    >
-      <Unplug className="size-3" />
-      {t('settings.environments.disconnect')}
-    </Button>
-  ) : (
-    <Button
-      size="sm"
-      variant="outline"
-      className="h-7 gap-1 text-xs"
-      disabled={props.busy}
-      onClick={() => props.onConnect(props.connectionId)}
-    >
-      <Plug className="size-3" />
-      {t('settings.environments.connect')}
-    </Button>
+  const { node, busy, actions } = props
+  const env = node.environment
+  const offered = node.member?.offeredCapabilities ?? []
+  const harnesses = env?.capabilities?.harnessIds ?? []
+  const machine = env?.machine
+  const primary = env ? connectionAction(env.state, env.connectionId, actions, t) : null
+
+  return (
+    <div className="space-y-3" data-mesh-controlled-panel="">
+      {primary && (
+        <Button
+          size="sm"
+          variant={primary.emphasis ? 'default' : 'outline'}
+          className="h-8 w-full gap-1.5 text-xs"
+          disabled={busy || primary.pending}
+          onClick={primary.run}
+        >
+          <primary.icon className={primary.pending ? 'size-3.5 animate-spin' : 'size-3.5'} />
+          {primary.label}
+        </Button>
+      )}
+      <div className="space-y-1.5">
+        <div className="text-[11px] text-muted-foreground">{t('settings.remote.mesh.inspector.offersToMe')}</div>
+        {offered.length > 0 || harnesses.length > 0 ? (
+          <div className="flex flex-wrap gap-1.5">
+            {offered.map((cap) => (
+              <Badge key={cap} variant="secondary" className="h-5 px-2 text-[10px]">
+                {t(`settings.remote.mesh.grants.capabilityNames.${cap}`, { defaultValue: cap })}
+              </Badge>
+            ))}
+            {harnesses.map((h) => (
+              <Badge key={h} variant="outline" className="h-5 px-2 font-mono text-[10px]">{h}</Badge>
+            ))}
+          </div>
+        ) : (
+          <p className="text-xs text-muted-foreground">{t('settings.remote.mesh.inspector.offersToMeEmpty')}</p>
+        )}
+      </div>
+      {machine && (
+        <p className="text-[11px] text-muted-foreground">
+          {machine.os} · {machine.cpuCores}c · {Math.round(machine.memoryBytes / (1024 ** 3))} GB
+          {machine.gpus?.length ? ` · ${machine.gpus.join(', ')}` : ''}
+        </p>
+      )}
+    </div>
   )
 }
 
-export function SuspendMemberRow(props: {
-  suspended: boolean
-  busy: boolean
-  onToggle: (suspended: boolean) => void
-}) {
-  const { t } = useTranslation()
-  return (
-    <div className="flex items-center justify-between gap-3 rounded-lg border border-border/50 bg-muted/20 px-3 py-2.5">
-      <div className="min-w-0">
-        <div className="text-xs font-medium text-foreground">
-          {t('settings.remote.mesh.inspector.suspendLabel')}
-        </div>
-        <p className="mt-0.5 text-[11px] text-muted-foreground">
-          {t('settings.remote.mesh.inspector.suspendDescription')}
-        </p>
-      </div>
-      <Switch
-        checked={props.suspended}
-        disabled={props.busy}
-        aria-label={t('settings.remote.mesh.inspector.suspendLabel')}
-        onCheckedChange={props.onToggle}
-      />
-    </div>
-  )
+function connectionAction(
+  state: EnvironmentListItem['state'],
+  connectionId: string,
+  actions: MeshNodeInspectorActions,
+  t: TFunction,
+): { label: string; icon: LucideIcon; emphasis: boolean; pending: boolean; run: () => void } {
+  if (state === 'connected') {
+    return { label: t('settings.environments.disconnect'), icon: Unplug, emphasis: false, pending: false, run: () => actions.onDisconnectEnv(connectionId) }
+  }
+  if (state === 'connecting' || state === 'synchronizing') {
+    return { label: t(`settings.environments.state.${state}`), icon: Loader2, emphasis: false, pending: true, run: () => {} }
+  }
+  if (state === 'backoff' || state === 'blocked') {
+    return { label: t('settings.environments.retryNow'), icon: RefreshCw, emphasis: true, pending: false, run: () => actions.onRetryEnv(connectionId) }
+  }
+  return { label: t('settings.environments.connect'), icon: Plug, emphasis: true, pending: false, run: () => actions.onConnectEnv(connectionId) }
 }
 
 export function PassedOnGrantsList(props: { grants: MeshGrantRow[] }) {
@@ -165,49 +184,29 @@ export function DangerFooter(props: { children: ReactNode }) {
   )
 }
 
-export function RemoveActionButton(props: {
-  label: string
-  busy: boolean
-  onClick: () => void
-}) {
-  return (
-    <Button
-      size="sm"
-      variant="ghost"
-      className="h-7 gap-1 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
-      disabled={props.busy}
-      onClick={props.onClick}
-    >
-      <Trash2 className="size-3" />
-      {props.label}
-    </Button>
-  )
-}
-
 export function MemberSharingPanel(props: {
   node: MeshTreeNode
   mesh: MeshDevicesSnapshot
+  localHarnessIds?: readonly string[]
   busy: boolean
   actions: MeshNodeInspectorActions
 }) {
   const { node, mesh, busy, actions } = props
   if (!node.fingerprint) return null
+  const fingerprint = node.fingerprint
   return (
-    <div className="space-y-3" data-mesh-sharing-panel="">
-      <SuspendMemberRow
-        suspended={node.suspended === true}
-        busy={busy}
-        onToggle={(checked) => actions.onToggleSuspendMember(node.fingerprint!, checked)}
-      />
+    <div data-mesh-sharing-panel="">
       <MeshGrantsEditor
+        key={fingerprint}
         memberName={node.name}
-        memberFingerprint={node.fingerprint}
+        memberFingerprint={fingerprint}
         grants={node.grants}
         passedOnGrants={node.passedOnGrants}
         otherMembers={mesh.roster}
         allGrants={mesh.grants}
+        harnessIds={props.localHarnessIds}
         busy={busy}
-        onSaveGrants={(grants, originMember) => actions.onSaveGrants(node.fingerprint!, grants, originMember)}
+        onSaveGrants={(grants, originMember) => actions.onSaveGrants(fingerprint, grants, originMember)}
       />
     </div>
   )

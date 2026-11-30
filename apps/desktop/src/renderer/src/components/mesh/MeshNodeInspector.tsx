@@ -11,6 +11,7 @@ export function MeshNodeInspector(props: {
   node: MeshTreeNode
   mesh: MeshDevicesSnapshot
   controlAllowed: boolean
+  localHarnessIds?: readonly string[]
   busy: boolean
   actions: MeshNodeInspectorActions
 }) {
@@ -21,6 +22,7 @@ export function MeshNodeInspector(props: {
       <MeshPhoneInspector
         node={props.node}
         mesh={props.mesh}
+        localHarnessIds={props.localHarnessIds}
         controlAllowed={props.controlAllowed}
         busy={props.busy}
         actions={props.actions}
@@ -33,6 +35,7 @@ export function MeshNodeInspector(props: {
       <MeshRemoteNodeInspector
         node={props.node}
         mesh={props.mesh}
+        localHarnessIds={props.localHarnessIds}
         busy={props.busy}
         actions={props.actions}
       />
@@ -43,6 +46,7 @@ export function MeshNodeInspector(props: {
     <MeshDesktopInspector
       node={props.node}
       mesh={props.mesh}
+      localHarnessIds={props.localHarnessIds}
       controlAllowed={props.controlAllowed}
       busy={props.busy}
       actions={props.actions}

@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import {
   Crown,
   Shield,
@@ -10,6 +11,7 @@ import { Badge } from '@superone/ui/components/ui/badge'
 import { IconButton } from '@superone/ui/components/ui/icon-button'
 import { cn } from '@superone/ui/lib/utils'
 import { MeshDeviceIcon } from './MeshDeviceIcon'
+import { MeshNodeActionsMenu } from './MeshNodeActionsMenu'
 import { MeshNodeInspector, type MeshNodeInspectorActions } from './MeshNodeInspector'
 import { resolveDeviceCategory, type MeshTreeNode } from './mesh-tree-model'
 
@@ -17,6 +19,8 @@ export function MeshNodeDrawer(props: {
   node: MeshTreeNode | null
   mesh: MeshDevicesSnapshot
   controlAllowed: boolean
+  /** Harnesses on this desktop, offered when a grant narrows Agent. */
+  localHarnessIds?: readonly string[]
   busy: boolean
   actions: MeshNodeInspectorActions
   onClose: () => void
@@ -27,7 +31,7 @@ export function MeshNodeDrawer(props: {
   useEffect(() => {
     if (!node) return
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
+      if (e.key === 'Escape' && !e.defaultPrevented) onClose()
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
@@ -44,13 +48,9 @@ export function MeshNodeDrawer(props: {
         ? t('settings.remote.mesh.inspector.categoryNode')
         : t('settings.remote.mesh.inspector.categoryDesktop')
 
-  const metaDetail = node.nodeKind === 'mesh-member' && node.fingerprint
-    ? `${node.fingerprint.slice(0, 10)}…`
-    : node.nodeKind === 'mesh-passed-on' && node.viaName
-      ? t('settings.remote.mesh.viaDevice', { name: node.viaName })
-      : node.nodeKind === 'legacy-environment' && node.channelLabel
-        ? node.channelLabel
-        : null
+  const status = node.nodeKind === 'self' ? null : nodeStatusLabel(node, t)
+  const route = node.nodeKind === 'self' || !node.routePath ? null : t(`settings.environments.path.${node.routePath}`)
+  const via = node.nodeKind === 'mesh-passed-on' && node.viaName ? t('settings.remote.mesh.viaDevice', { name: node.viaName }) : null
 
   return (
     <aside
@@ -89,24 +89,28 @@ export function MeshNodeDrawer(props: {
                 </Badge>
               )}
             </div>
-            <p className="truncate text-[11px] text-muted-foreground">
-              {roleSubtitle}
-              {metaDetail && <span className="ml-1.5 font-mono text-[10px] opacity-80">· {metaDetail}</span>}
+            <p className="truncate text-[11px] text-muted-foreground" data-mesh-node-status="">
+              {[roleSubtitle, status, route, via].filter(Boolean).join(' · ')}
             </p>
           </div>
         </div>
-        <IconButton
-          size="sm"
-          tooltip={t('settings.remote.mesh.graph.closeInspector')}
-          onClick={onClose}
-        >
-          <X />
-        </IconButton>
+        <div className="flex shrink-0 items-center gap-0.5">
+          <MeshNodeActionsMenu node={node} mesh={props.mesh} busy={props.busy} actions={props.actions} />
+          <IconButton
+            size="sm"
+            tooltip={t('settings.remote.mesh.graph.closeInspector')}
+            onClick={onClose}
+          >
+            <X />
+          </IconButton>
+        </div>
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3.5">
         <MeshNodeInspector
+          key={node.id}
           node={node}
+          localHarnessIds={props.localHarnessIds}
           mesh={props.mesh}
           controlAllowed={props.controlAllowed}
           busy={props.busy}
@@ -115,4 +119,12 @@ export function MeshNodeDrawer(props: {
       </div>
     </aside>
   )
+}
+
+function nodeStatusLabel(node: MeshTreeNode, t: TFunction): string {
+  if (node.suspended) return t('settings.remote.mesh.suspendedStatus')
+  if (node.needsUpgrade) return t('settings.remote.mesh.needsUpgradeStatus')
+  const state = node.environment?.state
+  if (state && state !== 'offline') return t(`settings.environments.state.${state}`)
+  return node.online ? t('settings.environments.state.connected') : t('settings.environments.offline')
 }

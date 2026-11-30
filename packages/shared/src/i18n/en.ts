@@ -1800,9 +1800,6 @@ export type Messages = {
           controllerRoleTitle: string
           tabControlled: string
           tabSharing: string
-          nodeHarnessesTitle: string
-          nodeHarnessesEmpty: string
-          nodeHardwareTitle: string
           nodeConnectionTitle: string
           passedOnOnlyHint: string
           phoneAccessTitle: string
@@ -1815,7 +1812,12 @@ export type Messages = {
           activityDirect: string
           activityReported: string
           suspendLabel: string
-          suspendDescription: string
+          resumeLabel: string
+          offersToMe: string
+          offersToMeEmpty: string
+          moreActions: string
+          copyFingerprint: string
+          fingerprintCopied: string
           handoverButton: string
           handoverTitle: string
           handoverDescription: string
@@ -1829,17 +1831,20 @@ export type Messages = {
         grants: {
           title: string
           description: string
-          presets: {
-            fullControl: string
-            sessionsOnly: string
-            toolsAndDictation: string
-            clearAll: string
-          }
           copyFrom: string
-          customDetailsTitle: string
-          customDetailsSummary: string
           fullTrustBadge: string
           fullTrustHint: string
+          fullControl: string
+          fullControlDescription: string
+          advancedTitle: string
+          capabilityDescriptions: {
+            agent: string
+            browser: string
+            computer: string
+            device: string
+            'ai.provider': string
+            access: string
+          }
           passedOnTitle: string
           passedOnOrigin: string
           passedOnPath: string
@@ -1851,13 +1856,6 @@ export type Messages = {
           scopeAll: string
           scopeHarnesses: string
           scopeDeviceKinds: string
-          groups: {
-            control: string
-            gui: string
-            ai: string
-            app: string
-            system: string
-          }
           capabilityNames: {
             agent: string
             browser: string
@@ -8190,11 +8188,8 @@ export const en: Messages = {
           incomingSummaryEmpty: 'No remote devices are sharing capabilities with this device yet.',
           controlledRoleTitle: 'Remote Capabilities (Controlled)',
           controllerRoleTitle: 'Access to This Device (Controller)',
-          tabControlled: 'Controlled',
-          tabSharing: 'Grants',
-          nodeHarnessesTitle: 'Enabled Harnesses',
-          nodeHarnessesEmpty: 'Connect to this node to inspect its enabled harnesses.',
-          nodeHardwareTitle: 'Hardware Info',
+          tabControlled: 'I Control It',
+          tabSharing: 'It Controls Me',
           nodeConnectionTitle: 'Node Connection',
           passedOnOnlyHint: 'Reachable via {{name}}. Permissions are managed on the forwarding device.',
           phoneAccessTitle: 'Phone Access',
@@ -8207,7 +8202,12 @@ export const en: Messages = {
           activityDirect: 'Direct caller',
           activityReported: 'Reported chain',
           suspendLabel: 'Pause Access',
-          suspendDescription: 'Block this member from connecting without removing it from the mesh.',
+          resumeLabel: 'Resume Access',
+          offersToMe: 'Available to Me',
+          offersToMeEmpty: 'This device has not offered anything to you yet.',
+          moreActions: 'More Actions',
+          copyFingerprint: 'Copy Fingerprint',
+          fingerprintCopied: 'Fingerprint copied',
           handoverButton: 'Hand Over Ownership',
           handoverTitle: 'Hand Over Ownership',
           handoverDescription: 'Transfer mesh ownership to {{name}}. This cannot be undone from this device.',
@@ -8221,17 +8221,20 @@ export const en: Messages = {
         grants: {
           title: 'Capability Grants',
           description: 'Choose which capabilities on this device {{name}} may use.',
-          presets: {
-            fullControl: 'Full Control',
-            sessionsOnly: 'Sessions Only',
-            toolsAndDictation: 'Tools & AI',
-            clearAll: 'Clear All',
-          },
           copyFrom: 'Copy From',
-          customDetailsTitle: 'Custom Permissions & Downstream',
-          customDetailsSummary: '{{caps}} capabilities · {{downstream}} downstream',
           fullTrustBadge: 'Full Trust',
           fullTrustHint: 'Grants code execution or credential access as this device.',
+          fullControl: 'Full Control',
+          fullControlDescription: 'Use every capability on this device except admin, including running code and reading credentials.',
+          advancedTitle: 'Advanced',
+          capabilityDescriptions: {
+            agent: 'Open sessions, edit files, and use terminals and git',
+            browser: 'Read and operate browser tabs',
+            computer: 'Screen, mouse, and keyboard control',
+            device: 'Boot, configure, and capture simulators and devices',
+            'ai.provider': 'Speech, image, and model calls without exposing keys',
+            access: 'Change settings and grants, the same as an admin',
+          },
           passedOnTitle: 'Passed-On Capabilities',
           passedOnOrigin: 'Origin',
           passedOnPath: 'Path',
@@ -8243,13 +8246,6 @@ export const en: Messages = {
           scopeAll: 'All',
           scopeHarnesses: 'Harnesses',
           scopeDeviceKinds: 'Device Kinds',
-          groups: {
-            control: 'Control & Workspace',
-            gui: 'GUI & Simulators',
-            ai: 'AI',
-            app: 'Apps & Widgets',
-            system: 'System & Routing',
-          },
           capabilityNames: {
             agent: 'Agent & Workspace',
             browser: 'Browser Control',

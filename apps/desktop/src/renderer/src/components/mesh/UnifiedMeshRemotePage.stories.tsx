@@ -16,6 +16,8 @@ type Params = {
   relay?: boolean
   lan?: boolean
   withEnvironments?: boolean
+  /** Harnesses this desktop runs, offered as Agent scope. */
+  localHarnessIds?: string[]
 }
 
 const SELF_KEY = 'aa'.repeat(32)
@@ -32,7 +34,7 @@ const RICH_MESH: MeshDevicesSnapshot = {
   disabledCapabilities: ['computer'],
   roster: [
     { id: 'env-local', key: SELF_KEY, name: 'Hangqi MacBook Pro', kind: 'desktop', presence: 'online', entry: true, owner: true, admin: true, epoch: 1 },
-    { id: 'env-studio', key: STUDIO_KEY, name: 'Mac Studio', kind: 'desktop', presence: 'online', throughEntry: true, admin: true, rosterKey: 'ee'.repeat(32), routePath: 'lan', epoch: 1 },
+    { id: 'env-studio', key: STUDIO_KEY, name: 'Mac Studio', kind: 'desktop', presence: 'online', throughEntry: true, admin: true, rosterKey: 'ee'.repeat(32), routePath: 'lan', offeredCapabilities: ['agent', 'browser', 'computer'], epoch: 1 },
     { id: 'env-phone', key: PHONE_KEY, name: 'iPhone 16 Pro', kind: 'phone', presence: 'online', throughEntry: true, routePath: 'relay', epoch: 1 },
     { id: 'env-gpu', key: GPU_KEY, name: 'RTX 5090 Node', kind: 'node', presence: 'online', throughEntry: true, viaKey: STUDIO_KEY, viaName: 'Mac Studio', routePath: 'tailscale', epoch: 1 },
   ],
@@ -191,7 +193,11 @@ const meta: Meta<typeof UnifiedMeshRemotePage> = {
       remoteConfig: { enabled: p.enabled ?? true, masterSecret: 'secret', deviceId: 'dev-1', relayUrl: 'wss://relay.superone.dev' },
       experimentalMeshEnabled: true,
     })
-    const restoreEnv = mockEnvironmentApi(p.withEnvironments === false ? [] : ENVIRONMENT_ITEMS)
+    const environments = p.withEnvironments === false ? [] : ENVIRONMENT_ITEMS
+    const local = p.localHarnessIds
+      ? [{ connectionId: 'local', environmentId: 'env-local', kind: 'local', label: 'Hangqi MacBook Pro', state: 'connected', capabilities: { harnessIds: p.localHarnessIds } } as unknown as (typeof ENVIRONMENT_ITEMS)[number]]
+      : []
+    const restoreEnv = mockEnvironmentApi([...local, ...environments])
     return () => {
       restoreEnv()
       useAppStore.setState({ remoteConfig: prev.remoteConfig, experimentalMeshEnabled: prev.experimentalMeshEnabled })
@@ -222,12 +228,107 @@ export const CenterNodeDrawerOpen: Story = {
   },
 }
 
+/** The Studio is matched to its environment, so the graph shows the environment's label. */
+async function openStudio(canvasElement: HTMLElement, name = 'Hangqis-Studio') {
+  const canvas = within(canvasElement)
+  await userEvent.click(await canvas.findByText(name))
+  return canvas
+}
+
+async function openGrants(canvasElement: HTMLElement, name?: string) {
+  const canvas = await openStudio(canvasElement, name)
+  await userEvent.click(await canvas.findByRole('tab', { name: 'It Controls Me' }))
+  return canvas
+}
+
+/** I Control It: one action for the connection, then what the Studio offers. */
+export const MemberControlTab: Story = {
+  parameters: { devices: LEGACY_PHONES },
+  play: async ({ canvasElement }) => {
+    const canvas = await openStudio(canvasElement)
+    await expect(await canvas.findByRole('button', { name: 'Disconnect' })).toBeInTheDocument()
+  },
+}
+
+/** It Controls Me with Full Control off: six switches, Agent narrowed to two harnesses. */
 export const MemberGrantsDrawerOpen: Story = {
   parameters: { devices: LEGACY_PHONES },
   play: async ({ canvasElement }) => {
+    const canvas = await openGrants(canvasElement)
+    await expect(await canvas.findByRole('switch', { name: 'Full Control' })).not.toBeChecked()
+    await expect(canvas.getByRole('switch', { name: 'Browser Control' })).toBeChecked()
+  },
+}
+
+export const MemberGrantsChineseDark: Story = {
+  ...MemberGrantsDrawerOpen,
+  globals: { locale: 'zh', theme: 'dark' },
+  play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await userEvent.click(await canvas.findByText('Mac Studio'))
-    await expect(await canvas.findByText('Capability Grants')).toBeInTheDocument()
+    await userEvent.click(await canvas.findByText('Hangqis-Studio'))
+    await userEvent.click(await canvas.findByRole('tab', { name: '它控制我' }))
+    await expect(await canvas.findByRole('switch', { name: '完全控制' })).toBeInTheDocument()
+  },
+}
+
+/** Full Control on: only the separate admin switch stays visible. */
+export const MemberFullControl: Story = {
+  parameters: {
+    mesh: {
+      ...RICH_MESH,
+      grants: [{ member: 'Mac Studio', memberFingerprint: STUDIO_KEY, capability: '*', scope: null, writtenBy: 'Hangqi MacBook Pro' }],
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = await openGrants(canvasElement)
+    await expect(await canvas.findByRole('switch', { name: 'Full Control' })).toBeChecked()
+    await expect(canvas.queryByRole('switch', { name: 'Browser Control' })).not.toBeInTheDocument()
+  },
+}
+
+/** Agent narrowed to this desktop's harnesses; the picker is open. */
+export const MemberHarnessScope: Story = {
+  parameters: { localHarnessIds: ['claude', 'codex', 'opencode', 'acp-grok'] },
+  play: async ({ canvasElement }) => {
+    const canvas = await openGrants(canvasElement)
+    await userEvent.click(await canvas.findByRole('button', { name: /Harnesses:/ }))
+    await expect(await canvas.findByRole('button', { name: 'opencode' })).toHaveAttribute('aria-pressed', 'false')
+  },
+}
+
+/** Pause, hand over, copy fingerprint and remove live in the drawer's menu. */
+export const MemberActionsMenu: Story = {
+  parameters: { devices: LEGACY_PHONES },
+  play: async ({ canvasElement }) => {
+    const canvas = await openStudio(canvasElement)
+    await userEvent.click(await canvas.findByRole('button', { name: 'More Actions' }))
+    const body = within(canvasElement.ownerDocument.body)
+    await expect(await body.findByRole('menuitem', { name: 'Remove from Mesh' })).toBeInTheDocument()
+  },
+}
+
+/** A paused phone reads as paused in the header, and the menu offers Resume. */
+export const SuspendedPhoneDrawer: Story = {
+  parameters: {
+    withEnvironments: false,
+    mesh: {
+      ...RICH_MESH,
+      roster: RICH_MESH.roster.map((m) => m.key === PHONE_KEY ? { ...m, presence: 'suspended', suspended: true } : m),
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = await openStudio(canvasElement, 'iPhone 16 Pro')
+    await userEvent.click(await canvas.findByRole('button', { name: 'More Actions' }))
+    const body = within(canvasElement.ownerDocument.body)
+    await expect(await body.findByRole('menuitem', { name: 'Resume Access' })).toBeInTheDocument()
+  },
+}
+
+export const NarrowDrawer: Story = {
+  parameters: { devices: LEGACY_PHONES },
+  decorators: [(Story) => <div className="h-[820px] w-[420px]"><Story /></div>],
+  play: async ({ canvasElement }) => {
+    await openGrants(canvasElement)
   },
 }
 
@@ -427,9 +528,8 @@ export const SelfDesktopHubInspector: Story = {
 export const PeerDesktopWithDownstreamNodes: Story = {
   parameters: { withEnvironments: false },
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    await userEvent.click(await canvas.findByText('Mac Studio'))
-    await userEvent.click(await canvas.findByRole('button', { name: /Custom Permissions & Downstream/i }))
+    const canvas = await openGrants(canvasElement, 'Mac Studio')
+    await userEvent.click(await canvas.findByRole('button', { name: 'Advanced' }))
     await expect(await canvas.findByText('Shared Downstream Devices')).toBeInTheDocument()
   },
 }
@@ -437,17 +537,15 @@ export const PeerDesktopWithDownstreamNodes: Story = {
 export const RemoteNodeInspector: Story = {
   parameters: { withEnvironments: true },
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    await userEvent.click(await canvas.findByText('RTX 5090 Node'))
-    await expect(await canvas.findByText('Remote Node')).toBeInTheDocument()
+    const canvas = await openStudio(canvasElement, 'gpu-workstation')
+    await expect(await canvas.findByRole('tab', { name: 'I Control It' })).toBeInTheDocument()
   },
 }
 
 export const PhoneInspector: Story = {
   parameters: { withEnvironments: false },
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    await userEvent.click(await canvas.findByText('iPhone 16 Pro'))
-    await expect(await canvas.findByText('Phone')).toBeInTheDocument()
+    const canvas = await openStudio(canvasElement, 'iPhone 16 Pro')
+    await expect(await canvas.findByRole('switch', { name: 'Full Control' })).toBeChecked()
   },
 }

@@ -4,10 +4,8 @@ import {
   Activity,
   AlertTriangle,
   ArrowDownLeft,
-  ArrowUpRight,
   ChevronDown,
   ChevronRight,
-  Crown,
   Link2,
   LogOut,
   QrCode,
@@ -16,17 +14,15 @@ import type { MeshDevicesSnapshot } from '@superone/shared/mesh/devices-view'
 import { Badge } from '@superone/ui/components/ui/badge'
 import { Button } from '@superone/ui/components/ui/button'
 import { Switch } from '@superone/ui/components/ui/switch'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@superone/ui/components/ui/tabs'
 import {
+  ControlledPanel,
   DangerFooter,
   DrawerSection,
-  EnvironmentToggleButton,
   LegacyUpgradeCard,
-  MemberSharingPanel,
   OFFERABLE_CAPABILITIES,
-  RemoveActionButton,
   type MeshNodeInspectorActions,
 } from './MeshInspectorShared'
+import { MemberTabs } from './MeshMemberTabs'
 import type { MeshTreeNode } from './mesh-tree-model'
 
 function SelfDesktopView(props: {
@@ -289,104 +285,21 @@ export function MeshDesktopInspector(props: {
   node: MeshTreeNode
   mesh: MeshDevicesSnapshot
   controlAllowed: boolean
+  localHarnessIds?: readonly string[]
   busy: boolean
   actions: MeshNodeInspectorActions
 }) {
   const { t } = useTranslation()
   const { node, mesh, busy, actions } = props
-  const [peerTab, setPeerTab] = useState<'sharing' | 'controlled'>('sharing')
 
   if (node.nodeKind === 'self') {
     return <SelfDesktopView mesh={mesh} busy={busy} actions={actions} />
   }
 
   if (node.nodeKind === 'mesh-member' && node.fingerprint) {
-    const canManageRoster = mesh.isOwner === true || mesh.isAdmin === true
-    const canHandover = mesh.isOwner === true && Boolean(node.rosterKey)
-    const canRemove = canManageRoster && !node.owner
-    const offered = node.member?.offeredCapabilities ?? []
-    const harnesses = node.environment?.capabilities?.harnessIds ?? []
-
     return (
-      <div className="space-y-4" data-mesh-inspector="member" data-mesh-category="desktop">
-        <Tabs value={peerTab} onValueChange={(v) => setPeerTab(v as 'sharing' | 'controlled')}>
-          <TabsList className="grid h-auto w-full grid-cols-2 p-1">
-            <TabsTrigger value="sharing" className="gap-1.5 py-2 text-xs">
-              <ArrowUpRight className="size-3.5" />
-              {t('settings.remote.mesh.inspector.tabSharing')}
-            </TabsTrigger>
-            <TabsTrigger value="controlled" className="gap-1.5 py-2 text-xs">
-              <ArrowDownLeft className="size-3.5" />
-              {t('settings.remote.mesh.inspector.tabControlled')}
-            </TabsTrigger>
-          </TabsList>
-
-          <TabsContent value="sharing" className="mt-3">
-            <MemberSharingPanel node={node} mesh={mesh} busy={busy} actions={actions} />
-          </TabsContent>
-
-          <TabsContent value="controlled" className="mt-3">
-            <div className="space-y-2.5 rounded-lg border border-border/50 bg-muted/20 p-3">
-              {node.environment && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <EnvironmentToggleButton
-                    online={node.online}
-                    connectionId={node.environment.connectionId}
-                    busy={busy}
-                    onConnect={actions.onConnectEnv}
-                    onDisconnect={actions.onDisconnectEnv}
-                  />
-                </div>
-              )}
-              {(offered.length > 0 || harnesses.length > 0) ? (
-                <div className="flex flex-wrap gap-1.5">
-                  {offered.map((cap) => (
-                    <Badge key={cap} variant="secondary" className="h-5 px-2 text-[10px]">
-                      {t(`settings.remote.mesh.grants.capabilityNames.${cap}`, { defaultValue: cap })}
-                    </Badge>
-                  ))}
-                  {harnesses.map((h) => (
-                    <Badge key={h} variant="outline" className="h-5 px-2 font-mono text-[10px]">
-                      {h}
-                    </Badge>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-xs text-muted-foreground">
-                  {t('settings.remote.mesh.inspector.incomingSummaryEmpty')}
-                </p>
-              )}
-            </div>
-          </TabsContent>
-        </Tabs>
-
-        {(canHandover || canRemove) && (
-          <DangerFooter>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {canHandover && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="h-7 gap-1 text-xs"
-                  disabled={busy}
-                  onClick={() => actions.onRequestHandover(node)}
-                >
-                  <Crown className="size-3" />
-                  {t('settings.remote.mesh.inspector.handoverButton')}
-                </Button>
-              )}
-              {canRemove && (
-                <div className="ml-auto">
-                  <RemoveActionButton
-                    label={t('settings.remote.mesh.inspector.removeButton')}
-                    busy={busy}
-                    onClick={() => actions.onRequestRemoveMember(node)}
-                  />
-                </div>
-              )}
-            </div>
-          </DangerFooter>
-        )}
+      <div data-mesh-inspector="member" data-mesh-category="desktop">
+        <MemberTabs node={node} mesh={mesh} localHarnessIds={props.localHarnessIds} busy={busy} actions={actions} />
       </div>
     )
   }
@@ -410,39 +323,11 @@ export function MeshDesktopInspector(props: {
               onCheckedChange={(enabled) => actions.onSetLegacyControllerEnabled(node.controller!.id, enabled)}
             />
           </div>
-          <DangerFooter>
-            <div className="flex justify-end">
-              <RemoveActionButton
-                label={t('resources.remote.remove')}
-                busy={busy}
-                onClick={() => actions.onRemoveLegacyController(node.controller!.id)}
-              />
-            </div>
-          </DangerFooter>
         </>
       )}
 
       {node.nodeKind === 'legacy-environment' && node.environment && (
-        <>
-          <div className="flex flex-wrap items-center gap-2">
-            <EnvironmentToggleButton
-              online={node.online}
-              connectionId={node.environment.connectionId}
-              busy={busy}
-              onConnect={actions.onConnectEnv}
-              onDisconnect={actions.onDisconnectEnv}
-            />
-          </div>
-          <DangerFooter>
-            <div className="flex justify-end">
-              <RemoveActionButton
-                label={t('settings.environments.forget')}
-                busy={busy}
-                onClick={() => actions.onForgetEnv(node.environment!.connectionId, node.name)}
-              />
-            </div>
-          </DangerFooter>
-        </>
+        <ControlledPanel node={node} busy={busy} actions={actions} />
       )}
     </div>
   )

@@ -133,6 +133,7 @@ export function UnifiedMeshRemotePage() {
   )
 
   const selectedNode = selectedNodeId ? (tree.allNodes.get(selectedNodeId) ?? null) : null
+  const localHarnessIds = environments.find((item) => item.kind === 'local')?.capabilities?.harnessIds
   const viewMode = viewModeOverride ?? 'graph'
 
   useEffect(() => {
@@ -373,6 +374,7 @@ export function UnifiedMeshRemotePage() {
         node={selectedNode}
         mesh={mesh}
         controlAllowed={controlAllowed}
+        localHarnessIds={localHarnessIds}
         busy={busy}
         onClose={() => setSelectedNodeId(null)}
         actions={{

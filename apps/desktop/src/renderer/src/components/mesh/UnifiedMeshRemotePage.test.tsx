@@ -1,7 +1,9 @@
 /** @vitest-environment jsdom */
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MeshDevicesSnapshot } from '@superone/shared/mesh/devices-view'
+import { loadEnvironmentItems } from '@/lib/environment-list'
 import { useAppStore } from '@/stores/app'
 import { UnifiedMeshRemotePage } from './UnifiedMeshRemotePage'
 
@@ -89,35 +91,91 @@ afterEach(() => {
 
 describe('UnifiedMeshRemotePage', () => {
   it('starts as a pure radial graph and opens the floating drawer when a node is clicked', async () => {
+    const user = userEvent.setup()
     render(<UnifiedMeshRemotePage />)
     await screen.findByText('My Mac')
     expect(screen.getByText('Mac Studio')).toBeInTheDocument()
     expect(document.querySelector('[data-graph-node="legacy-phone:phone-1"]')).toBeInTheDocument()
-    expect(screen.queryByRole('tab', { name: 'Grants' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('tab', { name: 'It Controls Me' })).not.toBeInTheDocument()
 
-    fireEvent.click(screen.getByText('Mac Studio'))
-    await screen.findByRole('tab', { name: 'Grants' })
+    await user.click(screen.getByText('Mac Studio'))
+    expect(await screen.findByRole('tab', { name: 'I Control It' })).toHaveAttribute('data-state', 'active')
 
-    const pauseSwitch = screen.getByRole('switch', { name: 'Pause Access' })
-    fireEvent.click(pauseSwitch)
+    await user.click(screen.getByRole('button', { name: 'More Actions' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Pause Access' }))
     await waitFor(() => {
       expect(window.app.setMeshMemberSuspended).toHaveBeenCalledWith(STUDIO_KEY, true)
     })
 
-    fireEvent.click(screen.getByRole('button', { name: 'Sessions Only' }))
+    await user.click(screen.getByRole('tab', { name: 'It Controls Me' }))
+    expect(screen.getByRole('switch', { name: 'Full Control' })).not.toBeChecked()
+    await user.click(screen.getByRole('switch', { name: 'Agent & Workspace' }))
     await waitFor(() => {
       expect(window.app.setMeshGrants).toHaveBeenCalledWith({
         memberFingerprint: STUDIO_KEY,
         grants: [
           { capability: 'agent', scope: null },
+          { capability: 'browser', scope: null },
         ],
       })
     })
 
     fireEvent.keyDown(window, { key: 'Escape' })
     await waitFor(() => {
-      expect(screen.queryByRole('tab', { name: 'Grants' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('tab', { name: 'It Controls Me' })).not.toBeInTheDocument()
     })
+  })
+
+  it('grants everything but admin with Full Control and hides the capability rows', async () => {
+    const user = userEvent.setup()
+    vi.mocked(window.app.getMeshDevicesView).mockResolvedValue({
+      ...BASE_MESH,
+      grants: [{ member: 'Mac Studio', memberFingerprint: STUDIO_KEY, capability: '*', scope: null, writtenBy: 'My Mac' }],
+    })
+    render(<UnifiedMeshRemotePage />)
+    await user.click(await screen.findByText('Mac Studio'))
+    await user.click(await screen.findByRole('tab', { name: 'It Controls Me' }))
+
+    const full = screen.getByRole('switch', { name: 'Full Control' })
+    expect(full).toBeChecked()
+    expect(screen.queryByRole('switch', { name: 'Browser Control' })).not.toBeInTheDocument()
+    expect(screen.getByRole('switch', { name: 'Device & Access Admin' })).not.toBeChecked()
+
+    // Switching off reveals the rows without changing what is granted.
+    await user.click(full)
+    expect(screen.getByRole('switch', { name: 'Browser Control' })).toBeChecked()
+    expect(window.app.setMeshGrants).not.toHaveBeenCalled()
+
+    await user.click(screen.getByRole('switch', { name: 'Full Control' }))
+    await waitFor(() => {
+      expect(window.app.setMeshGrants).toHaveBeenCalledWith({
+        memberFingerprint: STUDIO_KEY,
+        grants: ['agent', 'ai.provider', 'browser', 'computer', 'device'].map((capability) => ({ capability, scope: null })),
+      })
+    })
+  })
+
+  it('narrows Agent to the harnesses picked on this desktop', async () => {
+    const user = userEvent.setup()
+    vi.mocked(loadEnvironmentItems).mockResolvedValue([
+      { connectionId: 'local', environmentId: 'env-self', kind: 'local', label: 'My Mac', state: 'connected', capabilities: { harnessIds: ['claude', 'codex'] } },
+    ] as never)
+    vi.mocked(window.app.getMeshDevicesView).mockResolvedValue({
+      ...BASE_MESH,
+      grants: [{ member: 'Mac Studio', memberFingerprint: STUDIO_KEY, capability: 'agent', scope: null, writtenBy: 'My Mac' }],
+    })
+    render(<UnifiedMeshRemotePage />)
+    await user.click(await screen.findByText('Mac Studio'))
+    await user.click(await screen.findByRole('tab', { name: 'It Controls Me' }))
+    await user.click(screen.getByRole('button', { name: /Harnesses: All/ }))
+    await user.click(screen.getByRole('button', { name: 'codex' }))
+    await waitFor(() => {
+      expect(window.app.setMeshGrants).toHaveBeenCalledWith({
+        memberFingerprint: STUDIO_KEY,
+        grants: [{ capability: 'agent', scope: { harness: ['codex'] } }],
+      })
+    })
+    vi.mocked(loadEnvironmentItems).mockResolvedValue([])
   })
 
   it('triggers seamless legacy upgrade from the floating banner', async () => {
@@ -144,32 +202,36 @@ describe('UnifiedMeshRemotePage', () => {
     expect(document.querySelector('[data-mesh-incoming-summary]')).toHaveTextContent('GPU Node')
   })
 
-  it('renders unified category views for desktop, node, and phone with controlled vs sharing tabs', async () => {
+  it('renders unified category views for desktop, node, and phone', async () => {
+    const user = userEvent.setup()
     render(<UnifiedMeshRemotePage />)
-    fireEvent.click(await screen.findByText('GPU Node'))
+    await user.click(await screen.findByText('GPU Node'))
     expect(document.querySelector('[data-mesh-category="node"]')).toBeInTheDocument()
-    expect(screen.getByText('Remote Node')).toBeInTheDocument()
-    expect(screen.getByRole('tab', { name: 'Controlled' })).toHaveAttribute('data-state', 'active')
-    expect(screen.getByRole('tab', { name: 'Grants' })).toBeInTheDocument()
+    expect(document.querySelector('[data-mesh-node-status]')).toHaveTextContent('Remote Node')
+    expect(screen.getByRole('tab', { name: 'I Control It' })).toHaveAttribute('data-state', 'active')
+    expect(screen.getByRole('tab', { name: 'It Controls Me' })).toBeInTheDocument()
 
-    fireEvent.click(screen.getByText('Mesh iPhone'))
+    await user.click(screen.getByText('Mesh iPhone'))
     expect(document.querySelector('[data-mesh-category="phone"]')).toBeInTheDocument()
-    expect(screen.getByText('Phone')).toBeInTheDocument()
-    expect(screen.getByRole('switch', { name: 'Pause Access' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Hand Over Ownership' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('tab', { name: 'I Control It' })).not.toBeInTheDocument()
+    expect(screen.getByRole('switch', { name: 'Full Control' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'More Actions' }))
+    expect(await screen.findByRole('menuitem', { name: 'Pause Access' })).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Hand Over Ownership' })).not.toBeInTheDocument()
   })
 
   it('allows sharing specific downstream nodes to a controlling desktop or phone', async () => {
+    const user = userEvent.setup()
     render(<UnifiedMeshRemotePage />)
-    fireEvent.click(await screen.findByText('Mac Studio'))
+    await user.click(await screen.findByText('Mac Studio'))
+    await user.click(await screen.findByRole('tab', { name: 'It Controls Me' }))
 
-    const detailsToggle = await screen.findByRole('button', { name: /Custom Permissions & Downstream/i })
-    expect(detailsToggle).toHaveAttribute('aria-expanded', 'false')
-    fireEvent.click(detailsToggle)
+    const advanced = screen.getByRole('button', { name: 'Advanced' })
+    expect(advanced).toHaveAttribute('aria-expanded', 'false')
+    await user.click(advanced)
 
     expect(await screen.findByText('Shared Downstream Devices')).toBeInTheDocument()
-    const nodeSwitch = screen.getByRole('switch', { name: 'GPU Node' })
-    fireEvent.click(nodeSwitch)
+    await user.click(screen.getByRole('switch', { name: 'GPU Node' }))
 
     await waitFor(() => {
       expect(window.app.setMeshGrants).toHaveBeenCalledWith({

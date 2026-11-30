@@ -1,6 +1,17 @@
 import { useEffect, useRef } from 'react'
 import type { ChatMessage } from '@superone/shared/agent-types'
 
+/**
+ * The row older pages continue from. At the window start that is its partial
+ * turn, which only the compaction rows that cut it may precede: a page that
+ * grows only that turn changes no row ahead of it.
+ */
+export function olderEdgeIndex(messages: readonly ChatMessage[], start: number): number {
+  if (start > 0) return start
+  const partial = messages.findIndex(message => (message.metadata?.window?.omittedBefore ?? 0) > 0)
+  return partial >= 0 ? partial : start
+}
+
 /** Coverage changes even when another page only adds collapsed process. */
 export function historyEdgeKey(message: ChatMessage | undefined, index: number, edge: 'older' | 'newer'): string | null {
   if (!message) return null

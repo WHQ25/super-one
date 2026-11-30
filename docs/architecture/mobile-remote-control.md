@@ -166,30 +166,33 @@ separate from that of a phone it routes.
 
 A held window is one contiguous run of fragments, and only its first message
 may miss its head: older pages continue from that message's first held
-fragment. Live patches keep this, so a message that enters or re-enters
-with only its newest fragments becomes the window's start
-(`window-views.ts`). A streaming turn that a compaction cut is tailed like
-any other reply; the intervals the compaction closed fold in place. A desktop
-asks for `cutRows`: the compaction rows stored right ahead of the window's
-first turn come with it, the client anchors older pages at the partial turn
-behind them and joins pages by message id. A marker whose cut is on screen
-draws in place, and the others appear as the reader pages up. Without
-`cutRows` (current phones), those rows arrive with the page that reaches
+fragment. Live patches keep this, so a message that enters or re-enters with
+only its newest fragments becomes the window's start (`window-views.ts`). A
+streaming turn that a compaction cut is tailed like any other reply; the
+intervals the compaction closed fold in place. Desktops and phones ask for
+`cutRows` on every read: the compaction rows stored right ahead of the
+window's first turn come with it, the client anchors older pages at the
+partial turn behind them and joins pages by message id. Once a page completes
+that turn, the next one continues above the rows already held. A marker whose
+cut is on screen draws in place, and the others appear as the reader pages up.
+Without `cutRows` (older phones), those rows arrive with the page that reaches
 them. A desktop also asks for `keepHeld`: fragments it holds by digest do not
 count toward a tail's screen, so a return to a chat reaches back across what
-main holds (coverage carries up to 512 fragments) and the host records it.
-A `cutRows` holder takes a new message whole when it fits the live bytes,
-without the phone's fragment cap. Its runs that are not whole settled rows
-are named by one manifest (coverage `prefix`, all but a streaming reply's
-growing last fragment, up to 4,096 fragments per read), and the host answers
-with `reusePrefix` instead of a reference per fragment. Its live patches name
-a held message's unchanged leading fragments the same way, so a token on a
-long reply costs a few hundred bytes rather than a reference per held
-fragment. A manifest the client cannot match makes the read retry without
-coverage, or the patch stale. When a tail or a patch still starts inside a
-message, main keeps the window it let go of and names those bodies on the
-older pages that read them back; a page always continues from main's own
-window start.
+main holds (coverage carries up to 512 fragments) and the host records it. A
+phone does not: it keeps the restore response to about one screen (no
+reference for every cached fragment) and reads the rest again as the reader
+pages up. A `cutRows` holder takes a new message whole when it fits the live
+bytes, without the fragment cap older phones keep. A desktop names its runs
+that are not whole settled rows by one manifest (coverage `prefix`, all but a
+streaming reply's growing last fragment, up to 4,096 fragments per read), and
+the host answers with `reusePrefix` instead of a reference per fragment. Live
+patches to any `cutRows` holder name a held message's unchanged leading
+fragments the same way, so a token on a long reply costs a few hundred bytes
+rather than a reference per held fragment. A manifest the client cannot match
+makes the read retry without coverage, or the patch stale. When a tail or a
+patch still starts inside a message, main keeps the window it let go of and
+names those bodies on the older pages that read them back; a page always
+continues from main's own window start.
 
 The first authoritative window includes the current interactions, queue and
 restore facts. A returning reader with the same projection of the voice

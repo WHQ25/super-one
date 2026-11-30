@@ -4,7 +4,9 @@ import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { DEFAULT_WINDOW_BUDGET, selectTranscriptWindow } from '@superone/shared/transcript-window/select-window'
 import { applyWindowResult, EMPTY_WINDOW_LOOKUP, materializeWindowMessage } from '@superone/shared/transcript-window/window-store'
-import { textMessage, windowSource } from '@superone/shared/transcript-window/window-fixtures'
+import { longReplyText, textMessage, windowSource } from '@superone/shared/transcript-window/window-fixtures'
+import { compactedStreamingTurn, cutWindow } from '../src/fixtures/cut-window'
+import { openCutWindow } from './fixtures/cut-window'
 
 const url = pathToFileURL(resolve(import.meta.dirname, '../dist/index.html')).href
 const budget = { ...DEFAULT_WINDOW_BUDGET, maxBytes: 48 * 1024, targetChars: 2500 }
@@ -111,4 +113,46 @@ test('repeats the header rows of a table a slice starts inside', async ({ page }
   const table = page.locator('[data-turn-id="reply"] table').first()
   await expect(table.locator('th').first()).toHaveText('Case')
   await expect(table).toContainText('case 899')
+})
+
+test('pages a streaming compacted turn to its start while only that turn grows', async ({ page }) => {
+  // One short fragment a page: the top edge stays in reach while each page grows only the turn.
+  const steps = Array.from({ length: 12 }, (_, i) => `After both, step ${i}.`)
+  const cut = cutWindow(compactedStreamingTurn(steps), { maxBytes: 64 * 1024, maxFragments: 24, targetChars: 20 })
+  expect(cut.cutRows).toBe(true)
+  expect(cut.tail.map((row) => row.id)).toEqual(['c1', 'c2', 'turn'])
+  expect(cut.pages.slice(0, -1).every((page) => page.messages.map((row) => row.id).join() === 'turn')).toBe(true)
+  expect(cut.pages.at(-1)?.messages.map((row) => row.id)).toEqual(['user'])
+  await openCutWindow(page, cut)
+  await expect(page.locator('[data-turn-id="user"]')).toBeVisible()
+  await expect.poll(() => page.evaluate(() => (window as any).calls.filter((call: string) => call === 'loadEarlier').length))
+    .toBe(cut.pages.length)
+  const order = await page.locator('article[data-turn-id], [data-turn-id="c1"], [data-turn-id="c2"]')
+    .evaluateAll((elements) => elements.map((element) => element.getAttribute('data-turn-id')))
+  expect(order).toEqual(['user', 'turn', 'c1', 'turn:after:c1', 'c2', 'turn:after:c2'])
+  await expect(page.locator('[data-turn-id="turn"]')).toContainText('Before the compaction.')
+  await expect(page.locator('[data-turn-id="turn:after:c1"]')).toContainText('Between the compactions.')
+  await expect(page.locator('[data-turn-id="turn:after:c2"]')).toContainText('After both, step 11.')
+})
+
+test('keeps a tall compacted tail in place while an earlier part pages in above it', async ({ page }) => {
+  const cut = cutWindow(compactedStreamingTurn([longReplyText(40 * 1024)]), budget)
+  // Both cuts are above the slice: their rows lead the window but draw nothing yet.
+  expect(cut.tail.map((row) => row.id)).toEqual(['c1', 'c2', 'turn'])
+  // The turn still streams; the session is idle so the scroll anchor is the only thing under test.
+  await openCutWindow(page, cut, true, 'idle')
+  await expect(page.locator('[data-turn-id="c1"], [data-turn-id="c2"]')).toHaveCount(0)
+  await scrollToEdge(page)
+  await expect.poll(() => page.evaluate(() => (window as any).calls.includes('loadEarlier'))).toBe(true)
+  const visible = page.locator('[data-turn-id="turn"] p').first()
+  const text = await visible.textContent()
+  const marker = page.locator('[data-turn-id="turn"] p', { hasText: text! }).first()
+  const top = () => marker.evaluate((element) => element.getBoundingClientRect().top)
+  const shown = await top()
+  const turn = page.locator('[data-turn-id="turn"]')
+  const length = await turn.evaluate((element) => element.textContent!.length)
+  await page.evaluate(() => (window as any).finishEarlier())
+  await expect.poll(() => turn.evaluate((element) => element.textContent!.length)).toBeGreaterThan(length)
+  await page.evaluate(() => new Promise(requestAnimationFrame))
+  expect(Math.abs(await top() - shown)).toBeLessThan(4)
 })

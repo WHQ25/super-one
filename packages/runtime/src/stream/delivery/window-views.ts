@@ -474,7 +474,7 @@ function diffHeld(held: HeldWindow, messages: readonly ChatMessage[], fragments:
     const { message, record } = diffMessage(held.messages.get(source.id), fragments.of(source, held.folds, cuts.get(source.id)), range[r], {
       maxBytes: Math.max(0, Math.min(LIVE_MESSAGE_BUDGET.maxBytes, remaining)),
       // A message entering with its newest fragments moves the window start past
-      // everything above it. A desktop paints whole rows, so only bytes bound it.
+      // everything above it. A `cutRows` holder (a desktop, a current phone) takes it whole when it fits, so only bytes bound it.
       maxFragments: held.cutRows ? Number.MAX_SAFE_INTEGER : LIVE_MESSAGE_BUDGET.maxFragments,
       reusePrefix: held.cutRows,
     })

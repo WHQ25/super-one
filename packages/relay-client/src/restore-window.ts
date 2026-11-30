@@ -71,6 +71,12 @@ export class TranscriptWindowUnsupportedError extends Error {
   override name = 'TranscriptWindowUnsupportedError'
 }
 
+/**
+ * Flags of every phone window read. A page without `cutRows` resets the
+ * host's held window and the client's anchoring, so restore and pages share them.
+ */
+export const PHONE_WINDOW_FLAGS = { folds: true, cutRows: true } as const satisfies Pick<TranscriptWindowRequest, 'folds' | 'cutRows'>
+
 const restoreCaches = new WeakMap<RelayClient, WindowRestoreCache>()
 
 const HOST_REFUSALS = new Set(['not_found', 'forbidden', 'failed_precondition', 'lease_stale', 'lease_required', 'identity_conflict'])
@@ -115,7 +121,7 @@ export async function restoreWindowSession(
     restoreCaches.set(client, cache)
     const auxiliary = cache.view(project.environmentId, sessionId)
     const request = (have: boolean): TranscriptWindowRequest & { projectId: string } => ({
-      sessionId, projectId: project.projectId, folds: true,
+      sessionId, projectId: project.projectId, ...PHONE_WINDOW_FLAGS,
       ...(auxiliary.revision ? { haveRestore: auxiliary.revision } : {}),
       ...(options.viewport ? { viewport: options.viewport } : {}),
       ...(options.budget ? { budget: options.budget } : {}),

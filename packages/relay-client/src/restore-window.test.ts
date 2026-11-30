@@ -19,7 +19,7 @@ function host(messages: ChatMessage[]) {
     const request = payload as TranscriptWindowRequest
     requests.push(request)
     const selected = selectTranscriptWindow(windowSource(messages), request, { ...DEFAULT_WINDOW_BUDGET, targetChars: 1e6 })
-    return { sessionId: 's', schema: 1, ...selected, total: messages.length, state: { status: 'streaming', sessionProvider: 'claude' }, cursor } satisfies TranscriptWindowResult
+    return { sessionId: 's', schema: 1, ...selected, ...(request.cutRows ? { cutRows: true as const } : {}), total: messages.length, state: { status: 'streaming', sessionProvider: 'claude' }, cursor } satisfies TranscriptWindowResult
   })
   return {
     order, requests, rpc,
@@ -44,7 +44,9 @@ describe('restoreWindowSession', () => {
     const remote = host(conversation(6))
     const restored = await restoreWindowSession(remote as never, '/p', 's', null, { viewport: { width: 390, height: 844 } })
     expect(remote.order).toEqual(['buffer', 'stop', 'acquire', 'session.transcriptWindow', 'environment.descriptor', 'subscribe'])
-    expect(remote.requests[0]).toMatchObject({ sessionId: 's', projectId: 'p', viewport: { width: 390, height: 844 } })
+    expect(remote.requests[0]).toMatchObject({ sessionId: 's', projectId: 'p', viewport: { width: 390, height: 844 }, folds: true, cutRows: true })
+    expect(remote.requests[0].keepHeld).toBeUndefined()
+    expect(restored.window.cutRows).toBe(true)
     expect(remote.followSession).toHaveBeenCalledWith({ session: { environmentId: 'desk', sessionId: 's' }, projectPath: '/p', provider: 'claude', cursor })
     expect(restored.window.messages.map((m) => m.id)).toEqual(['m0', 'm1', 'm2', 'm3', 'm4', 'm5'])
     expect(restored).toMatchObject({ epoch: 3, navigationAvailable: true, state: { status: 'streaming' }, metrics: { reusedFragments: 0, sentFragments: 6 } })
@@ -104,6 +106,7 @@ describe('restoreWindowSession', () => {
     const restored = await restoreWindowSession(remote as never, '/p', 's', damaged)
     expect(remote.order.filter((method) => method === 'session.transcriptWindow')).toHaveLength(2)
     expect(remote.requests.at(-1)?.have).toBeUndefined()
+    expect(remote.requests.at(-1)).toMatchObject({ folds: true, cutRows: true })
     expect(restored.window.messages).toHaveLength(2)
   })
 

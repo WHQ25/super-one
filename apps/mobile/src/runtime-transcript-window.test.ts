@@ -229,7 +229,7 @@ describe('ChatRuntime transcript windows', () => {
     const runtime = new ChatRuntime(client as never, () => {}, hooks)
     await runtime.open('/p', 's')
     expect(runtime.windowMode).toBe(true)
-    expect(windows[0]).toMatchObject({ viewport: { width: 390, height: 844 }, folds: true })
+    expect(windows[0]).toMatchObject({ viewport: { width: 390, height: 844 }, folds: true, cutRows: true })
     expect(runtime.messages.map((m) => m.id)).toEqual(['u', 'a'])
     runtime.ingest([event({ type: 'transcript_window', patch: appendPatch('a', 'Hello', 'Hello world', 2) })])
     runtime.flush()
@@ -324,7 +324,7 @@ describe('ChatRuntime transcript windows', () => {
     expect(partial.metadata?.window?.omittedBefore).toBeGreaterThan(0)
     expect(runtime.hasMoreHistory).toBe(true)
     const page = await runtime.loadWindowPage('older')
-    expect(windows.at(-1)).toMatchObject({ direction: 'before', includeState: false, anchor: { messageId: 'a' } })
+    expect(windows.at(-1)).toMatchObject({ direction: 'before', includeState: false, anchor: { messageId: 'a' }, folds: true, cutRows: true })
     expect(page.replace).toBe(false)
     expect(page.messageOrder).toEqual(['a'])
     const grown = page.messages[0]

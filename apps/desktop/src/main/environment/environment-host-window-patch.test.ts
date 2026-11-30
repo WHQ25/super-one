@@ -120,6 +120,28 @@ describe('live window patches while a page is read', () => {
     host.dispose()
   })
 
+  it('keeps the held tail when a page is read again for bodies main lacks', async () => {
+    let reads = 0
+    const { host, held, livePatch, pageOlder, resyncs, painted } = await hostWithWindow(async (page) => {
+      reads += 1
+      if (reads > 1) return page
+      // The first reply claims main holds the first row's bodies.
+      const [first, ...rest] = page.messages
+      return { ...page, messages: [{ ...first, fragments: first.fragments.map(({ body: _body, ...fragment }) => fragment) }, ...rest] }
+    })
+    const tail = held.current.messages.map((message) => message.id)
+    const page = await pageOlder()
+    expect(reads).toBe(2)
+    expect(page.messages.slice(-tail.length).map((message) => message.id)).toEqual(tail)
+    expect(page.messages.length).toBeGreaterThan(tail.length)
+
+    livePatch(textMessage('m200', 'user', 'New'))
+    expect(resyncs).toEqual([])
+    expect(painted).toHaveLength(1)
+    expect(painted[0]).toMatchObject({ type: 'transcript_window', rows: [{ id: 'm200' }] })
+    host.dispose()
+  })
+
   it('resyncs when the read fails with patches waiting', async () => {
     const reply = deferred<TranscriptWindowResult>()
     let served = false

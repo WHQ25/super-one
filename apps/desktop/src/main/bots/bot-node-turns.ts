@@ -247,7 +247,13 @@ export function nodeReviewThread(bot: BotRow, threadSessionId: string, superoneH
           log.info('[bots] %s edit from %s not carried back: the file here changed', key, bot.id)
           continue
         }
-        writeFileSync(localPath, await readCopy(key), 'utf8')
+        // A copy the node could not return reads as empty: never carry that back over the shared file.
+        const copy = await readCopy(key)
+        if (!copy.trim()) {
+          log.info('[bots] %s edit from %s not carried back: its copy is empty or unreadable', key, bot.id)
+          continue
+        }
+        writeFileSync(localPath, copy, 'utf8')
       }
     },
     async appendNotice(notes) {

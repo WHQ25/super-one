@@ -421,7 +421,8 @@ credentials (`bots/bot-node.ts`):
   turn, waits for it to end and removes the fork. The node's `memory/` is read
   through the node's file RPC and diffed as here; an edit to the node's
   `USER.md` copy is carried back to this machine when the file here did not
-  change meanwhile. The row is written by `session.appendBotNotice`, which the
+  change meanwhile; a copy that reads empty or cannot be read is left out, so
+  an unreachable node never empties the shared file. The row is written by `session.appendBotNotice`, which the
   node takes only for a bot's Home Thread. A compaction-time review needs usage
   events the desktop does not get from a node, so it does not run there.
 - **Rooms.** A node bot holds a seat like any member: its seat is a `room`

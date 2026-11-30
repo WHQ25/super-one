@@ -241,6 +241,27 @@ describe('a node bot\'s self-learning review', () => {
     expect(readFileSync(machineFile, 'utf8')).toBe('- Harnesses: edited-on-desktop\n')
   })
 
+  it('keeps the shared USER.md when the node\'s copy reads empty after a review', async () => {
+    const userFile = join(home, 'bots', 'shared', 'USER.md')
+    const node = fakeNode((sessionId) => {
+      // The copy vanishes mid-review (emptied, or the node stopped answering for it).
+      if (sessionId.startsWith('fork')) node.files.delete('USER.md')
+      return { text: 'ok' }
+    })
+    setBotNodePort(node.port)
+    mkdirSync(join(home, 'bots', 'shared'), { recursive: true })
+    writeFileSync(userFile, '- Prefer short replies.\n')
+    const row = bots.create({ spec: nodeSpec })
+    const thread = await bots.openHome(row.id)
+    node.files.set('USER.md', '- Prefer short replies.\n')
+    const reviewer = new BotReviewer(
+      { sessions: {} as never, bots, superoneHome: () => home, remoteThread: (bot, id) => nodeReviewThread(bot, id, () => home) },
+      { timeoutMs: 5000 },
+    )
+    await reviewer.review(getBotRow(row.id)!, thread.sessionId, 'turns')
+    expect(readFileSync(userFile, 'utf8')).toBe('- Prefer short replies.\n')
+  })
+
   it('is no thread for a bot on this machine or a session the desktop did not start for it', () => {
     const near = bots.create({ spec: localSpec('Near') })
     expect(nodeReviewThread(getBotRow(near.id)!, 'any', () => home)).toBeNull()

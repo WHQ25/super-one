@@ -30,8 +30,8 @@ export function checkoutSourceId(source: CheckoutSource): string {
 
 /**
  * Where a checkout can take a branch from: every other environment (this
- * computer included) with a checkout of the same origin, plus, for this
- * computer's checkouts (`info` given), the git remotes and pull requests.
+ * computer included) with a checkout of the same origin, the checkout's own
+ * git remotes (`info`), and, when `pullRequests` is set, its pull requests.
  */
 export function checkoutSourceOptions(input: {
   buckets: BucketSource[]
@@ -39,6 +39,8 @@ export function checkoutSourceOptions(input: {
   currentConnectionId: string
   repoIdentity: string | null
   info: CheckoutSourcesInfo | null
+  /** Pull requests are checked out on this computer only. */
+  pullRequests: boolean
   pullRequestsLabel: string
 }): CheckoutSourceOption[] {
   const options: CheckoutSourceOption[] = []
@@ -71,7 +73,7 @@ export function checkoutSourceOptions(input: {
       detail: normalizeGitRemoteUrl(remote.url) ?? remote.url,
     })
   }
-  if (input.info?.remotes.length) {
+  if (input.pullRequests && input.info?.remotes.length) {
     options.push({
       id: 'pr',
       group: 'pr',

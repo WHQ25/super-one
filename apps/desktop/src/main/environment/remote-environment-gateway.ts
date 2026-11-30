@@ -1,5 +1,6 @@
 import { ARTIFACT_RPC_METHODS, harnessAdvertisementKey, servesMethod, TRANSCRIPT_FOLD_METHOD, type AdvertisedHarnessId } from '@superone/shared/environment'
 import { AsyncCoalescer } from '@superone/runtime/async-coalescer'
+import type { GitRemote, RemoteBranchTip } from '@superone/runtime/git'
 import { randomUUID } from 'node:crypto'
 import { TEMP_FILE_RPC_METHODS, type TempFileStatResult, type TempFileReadRequest, type TempFileReadResult } from '@superone/shared/environment'
 import type {
@@ -54,6 +55,7 @@ import type {
   WorkspaceMkdirInput,
   WorkspaceMoveInput,
   WorkspaceReadInput,
+  WorkspaceReadResult,
   WorkspaceRenameInput,
   WorkspaceSearchInput,
   WorkspaceWatchInput,
@@ -401,16 +403,18 @@ export class RemoteEnvironmentGateway implements EnvironmentGateway {
    * from the last frame's cursor once the connection is back — its durable
    * sequence, and the version reached in each session for streaming events —
    * so the caller sees one gapless sequence, or hears through `onResnapshot`
-   * which sessions to read again. Transport failures and a missed subscribe
-   * deadline retry until `shouldStop` says the connection will not come back;
-   * any other error ends the iteration.
+   * which sessions to read again. A stream that opens again is on another
+   * socket, whose node holds none of the old one's windows: `onRealign` asks
+   * for every followed session to be read again. Transport failures and a
+   * missed subscribe deadline retry until `shouldStop` says the connection
+   * will not come back; any other error ends the iteration.
    */
   async *subscribeEvents(input: SubscribeEventsInput): AsyncIterable<EnvironmentEventEnvelope> {
     const { signal } = input
     let after = input.afterSequence ?? '0'
     let epoch = input.epoch
     const versions: Record<string, number> = { ...input.versions }
-    let lastTier: string | null = null
+    let opened = false
     const topicsNow = () => input.interest?.current() ?? input.topics
     while (!signal?.aborted) {
       const frames: SessionStreamFrame[] = []
@@ -420,7 +424,6 @@ export class RemoteEnvironmentGateway implements EnvironmentGateway {
       let stream: TopicStream | null = null
       let stopWatch: (() => void) | undefined
       try {
-        const tier = this.client.tier
         const opening = this.client.subscribeEvents(
           {
             afterSequence: after,
@@ -449,8 +452,8 @@ export class RemoteEnvironmentGateway implements EnvironmentGateway {
           await pending
         })
         stream = await opening
-        if (lastTier !== null && tier !== lastTier) input.onRealign?.()
-        lastTier = tier
+        if (opened) input.onRealign?.()
+        opened = true
       } catch (err) {
         stopWatch?.()
         stream?.close()
@@ -878,6 +881,14 @@ export class RemoteEnvironmentGateway implements EnvironmentGateway {
     return this.client.rpc('git.branchTips', { projectId })
   }
 
+  gitRemotes(projectId: string): Promise<{ remotes: GitRemote[] }> {
+    return this.client.rpc('git.remotes', { projectId })
+  }
+
+  gitRemoteBranches(projectId: string, remote: string): Promise<{ branches: RemoteBranchTip[]; fetchedAt?: number }> {
+    return this.client.rpc('git.remoteBranches', { projectId, remote })
+  }
+
   gitBundleHaves(projectId: string): Promise<{ haves: string[] }> {
     return this.client.rpc('git.bundleHaves', { projectId })
   }
@@ -909,6 +920,7 @@ export class RemoteEnvironmentGateway implements EnvironmentGateway {
     snapshot: string | null
     onDiverged?: 'stop' | 'overwrite'
     createOnly?: boolean
+    upstream?: { remote: string; ref: string }
   }): Promise<BranchImportResult> {
     return this.client.rpc('git.applyIncomingBranch', input)
   }
@@ -1951,24 +1963,17 @@ export class RemoteEnvironmentGateway implements EnvironmentGateway {
       },
       readFile: async (input: WorkspaceReadInput) => {
         this.assertEnv(input.project.environmentId)
-        const raw = await this.client.rpc<{
-          content: string
-          hash?: string
-          encoding?: string
-        }>('workspace.readFile', {
+        const { encoding, content, ...meta } = await this.client.rpc<
+          Omit<WorkspaceReadResult, 'content'> & { content: string; encoding?: string }
+        >('workspace.readFile', {
           projectId: input.project.projectId,
           ...(input.project.cwd ? { cwd: input.project.cwd } : {}),
           relativePath: input.relativePath,
           offset: input.offset,
           limit: input.limit,
+          ...(input.ifNoneMatch ? { ifNoneMatch: input.ifNoneMatch } : {}),
         })
-        if (raw.encoding === 'base64') {
-          return {
-            content: Buffer.from(raw.content, 'base64'),
-            hash: raw.hash,
-          }
-        }
-        return { content: raw.content, hash: raw.hash }
+        return { ...meta, content: encoding === 'base64' ? Buffer.from(content, 'base64') : content }
       },
       writeFile: async (input: WorkspaceWriteInput) => {
         this.assertEnv(input.project.environmentId)

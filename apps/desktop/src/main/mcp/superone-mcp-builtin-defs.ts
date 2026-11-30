@@ -45,7 +45,7 @@ export const BOT_TOOL_NAMES = [
 ] as const
 
 /** Every bot session of the bot itself (home, run, room). */
-export const BOT_SESSION_TOOL_NAMES = ['notify_user', 'room_send'] as const
+export const BOT_SESSION_TOOL_NAMES = ['notify_user', 'room_send', 'message_react'] as const
 
 /** Bots live on this desktop only; a remote node's Host Action catalog does not offer their tools. */
 export const DESKTOP_ONLY_SUPERONE_TOOL_NAMES: readonly string[] = [...BOT_TOOL_NAMES, ...BOT_SESSION_TOOL_NAMES]

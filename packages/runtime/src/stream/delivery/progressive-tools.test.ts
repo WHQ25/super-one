@@ -7,7 +7,9 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { configureRemoteContent, remoteContentPorts, stripMessagesForRemote } from './remote-content'
 import { projectProgressiveMessage } from './projection'
 import { projectWindowMessage } from './window-projection'
-import type { ChatMessage, CodexThreadItem } from '@superone/shared/agent-types'
+import type { AgentEvent, ChatMessage, CodexThreadItem, ContentBlock } from '@superone/shared/agent-types'
+import { deliveryPolicy } from '../delivery-policy'
+import { EventProfile } from './profile'
 import { codexCommandPresentation } from '@superone/shared/codex-command-actions'
 import { codexToolDetail, projectCodexTool, projectTool, taskFileChanges, toolDetail } from './progressive-tools'
 import { compactToolHeader } from './tool-header'
@@ -33,6 +35,19 @@ describe('remote dedicated tool headers', () => {
     const [windowTool, windowResult] = projectWindowMessage(source).content
     expect(windowTool).toMatchObject({ input: '{"timeout":5000}', toolSummary: 'Inspect files' })
     expect(windowResult).toMatchObject({ type: 'bash_result', isError: true, isTimedOut: true, exitCode: 124 })
+  })
+  it('keeps the background mark on a shell moved to the background after it started', () => {
+    // task_started stamps runInBackground on the block; the agent never passed run_in_background.
+    const source = assistant([
+      { type: 'tool_use', toolUseId: 'b', toolName: 'Bash', status: 'complete', input: JSON.stringify({ command: 'sleep 900', timeout: 600000 }), runInBackground: true },
+      { type: 'tool_result', toolUseId: 'b', summary: 'Command running in background with ID: x. Output is being written to: /tmp/x.output', outputPath: '/tmp/x.output' },
+      { type: 'tool_use', toolUseId: 'w', toolName: 'Monitor', status: 'complete', input: JSON.stringify({ command: 'tail -f log' }), runInBackground: true },
+    ])
+    for (const projected of [projectProgressiveMessage(source), projectWindowMessage(source)]) {
+      expect(projected.content.find(block => 'toolName' in block && block.toolUseId === 'b')).toMatchObject({ runInBackground: true })
+      expect(projected.content.find(block => 'toolName' in block && block.toolUseId === 'w')).toMatchObject({ runInBackground: true })
+    }
+    expect(projectTool({ type: 'tool_use', toolUseId: 'f', toolName: 'Bash', status: 'complete', input: '{"command":"ls"}' }, 'ref')).not.toHaveProperty('runInBackground')
   })
   it('carries the visible row count and total from a TOON archive without any row body', () => {
     const result = 'count: 20\nsessions[1]{id,title}:\n  s,Private session'
@@ -117,6 +132,21 @@ describe('progressive file-edit projection', () => {
     expect(projected).not.toHaveProperty('remoteDetail')
     // The raw wire name would have been folded away as generic MCP detail.
     expect(projectTool({ ...block, toolName: 'mcp__custom-user-tools__superone_ask_user_question' }, 'ref')).toMatchObject({ remoteDetail: 'ref' })
+  })
+
+  it('keeps an answered question\'s input and result whole on both remote paths', () => {
+    const question = 'Which migration path should the node take? '.repeat(4).trim()
+    const input = JSON.stringify({ questions: [{ question, header: 'Path', multiSelect: false, options: [{ label: 'Staged' }] }], answers: { [question]: 'Staged' } })
+    const answered = `Your questions have been answered: "${question}"="Staged". You can now continue with these answers in mind.`
+    expect(answered.length).toBeGreaterThan(200)
+    const call = { type: 'tool_use' as const, toolName: 'AskUserQuestion', toolUseId: 'q', input, status: 'complete' as const }
+    const result = { type: 'tool_result' as const, toolUseId: 'q', summary: answered }
+    const source: ChatMessage = { id: 'm', role: 'assistant', status: 'complete', createdAt: '', providerId: 'claude', content: [call, result] }
+    expect(stripMessagesForRemote([projectProgressiveMessage(source)])[0].content).toMatchObject([{ input }, { summary: answered }])
+    const live = new EventProfile(deliveryPolicy('relay', 'phone'))
+    const apply = (delta: ContentBlock) => live.apply({ type: 'content_delta', sessionId: 's', messageId: 'm', delta } as AgentEvent)
+    expect(apply(call)).toMatchObject([{ delta: { input } }])
+    expect(apply(result)).toMatchObject([{ delta: { summary: answered } }])
   })
 
   it('puts Write line counts on the collapsed shell without the file contents', () => {

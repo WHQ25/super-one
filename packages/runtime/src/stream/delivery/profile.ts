@@ -3,6 +3,7 @@ import { isSubagentToolName } from '@superone/shared/tool-ui'
 import type { DeliveryPolicy } from '../delivery-policy'
 import {
   TODO_TOOLS,
+  keepsWholeToolResult,
   parseWorkflowTranscriptDir,
   remoteBashResult,
   remoteContentPorts,
@@ -44,7 +45,7 @@ const THROTTLE_INTERVAL_MS = 2_000
 interface LiveToolState {
   bashCommands: Map<string, string>
   todoInputs: Map<string, { toolName: string; input: string }>
-  widgetIds: Set<string>
+  wholeResultIds: Set<string>
   agentIds: Set<string>
   agentOutputFiles: Map<string, string>
   workflowIds: Set<string>
@@ -55,7 +56,7 @@ function emptyLiveToolState(): LiveToolState {
   return {
     bashCommands: new Map(),
     todoInputs: new Map(),
-    widgetIds: new Set(),
+    wholeResultIds: new Set(),
     agentIds: new Set(),
     agentOutputFiles: new Map(),
     workflowIds: new Set(),
@@ -149,8 +150,8 @@ export class EventProfile {
       if (event.delta.type === 'tool_use' && event.delta.toolName === 'Bash') {
         try { const p = JSON.parse(event.delta.input); tools.bashCommands.set(event.delta.toolUseId, String(p.command ?? '')) } catch {}
       }
-      if (event.delta.type === 'tool_use' && event.delta.toolName.endsWith('__widget_show')) {
-        tools.widgetIds.add(event.delta.toolUseId)
+      if (event.delta.type === 'tool_use' && keepsWholeToolResult(event.delta.toolName)) {
+        tools.wholeResultIds.add(event.delta.toolUseId)
       }
       if (event.delta.type === 'tool_use' && isSubagentToolName(event.delta.toolName)) {
         tools.agentIds.add(event.delta.toolUseId)
@@ -166,7 +167,7 @@ export class EventProfile {
         const entry = tools.todoInputs.get(event.delta.toolUseId)!
         return { ...event, delta: todoResultForCall(entry.toolName, entry.input, event.delta) }
       }
-      if (event.delta.type === 'tool_result' && tools.widgetIds.has(event.delta.toolUseId)) {
+      if (event.delta.type === 'tool_result' && tools.wholeResultIds.has(event.delta.toolUseId)) {
         return { ...event, delta: event.delta }
       }
       if (event.delta.type === 'tool_result' && tools.bashCommands.has(event.delta.toolUseId)) {

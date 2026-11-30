@@ -480,24 +480,3 @@ export function buildToolErrorMaps(blocks: ContentBlock[]): ToolErrorMaps {
   return { errorIds, timedOutIds, bashEditDiffs }
 }
 
-/**
- * Whole-second run duration for a subagent. Prefers backend-recorded values
- * (`elapsedSeconds`, `taskUsage.durationMs`, live `progress.durationMs`) so the
- * number stays correct after a session is reloaded from history. The live
- * wall-clock (`now - startedAt`) is only meaningful while the agent is still
- * running — a persisted `startedAt` is stale once the session is reopened.
- */
-export function computeSubagentElapsed(
-  taskBlock: ContentBlock & { type: 'tool_use' },
-  progress: { durationMs?: number } | undefined,
-  isRunning: boolean,
-  now: number = Date.now(),
-): number {
-  const recorded =
-    (taskBlock.elapsedSeconds ? Math.round(taskBlock.elapsedSeconds) : 0)
-    || (taskBlock.taskUsage?.durationMs ? Math.round(taskBlock.taskUsage.durationMs / 1000) : 0)
-    || (progress?.durationMs ? Math.round(progress.durationMs / 1000) : 0)
-  if (recorded > 0) return recorded
-  if (isRunning && taskBlock.startedAt) return Math.floor((now - taskBlock.startedAt) / 1000)
-  return 0
-}

@@ -59,6 +59,18 @@ jobs:
       - run: bun run lint
 
   test-desktop:
+    # The suite keeps three forks busy for its whole run, so one runner is the
+    # limit. Vitest assigns each file to one shard by a hash of its path: the
+    # shards are disjoint and together run the full suite.
+    strategy:
+      # A red shard must not hide the failures of the others.
+      fail-fast: false
+      matrix:
+        # The divisor below is strategy.job-total, so this list is the only
+        # place the shard count lives. A divisor that disagrees with the list
+        # would leave part of the suite unrun with every job green.
+        shard: [1, 2, 3, 4]
+    name: test-desktop (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -75,7 +87,7 @@ jobs:
       # (release tooling) through vitest.config.ts `include`.
       # ubuntu-latest has 4 vCPUs. Pin 3 forks and leave one for the Vitest
       # parent. `test:quiet` (--maxWorkers=50%) stays the laptop cap.
-      - run: bun run test -- --maxWorkers=3
+      - run: bun run test -- --maxWorkers=3 --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
   test-node:
     runs-on: ubuntu-latest

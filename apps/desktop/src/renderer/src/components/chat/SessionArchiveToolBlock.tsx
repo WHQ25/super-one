@@ -1,5 +1,11 @@
 import { resolveSessionLink } from '@superone/shared/session-link'
-import { desktopSessionLinkPorts, openSessionLink, sessionLinkSource } from '@/lib/session-links'
+import {
+  desktopSessionLinkPorts,
+  openSessionLink,
+  openSessionLinkInBotPanel,
+  sessionLinkSource,
+  usePreferBotPanelSessionLink,
+} from '@/lib/session-links'
 import { useSessionScope } from '@/stores/chat-store/session-scope'
 import {
   SessionArchiveToolBlockPresenter,
@@ -7,6 +13,7 @@ import {
   type SessionArchiveToolBlockPresenterProps,
   type SessionArchiveToolName,
 } from '@superone/chat-view/presenters/SessionArchiveToolBlock'
+import { openBotSessionTab } from '@/components/activity/activity-panel-api'
 import { resolveSessionIcon } from '@/components/harness/resolve-session-icon'
 import { useMosaicStore } from '@/components/mosaic/mosaic-store'
 import { resolveProjectPathForOpen } from '@/lib/resolve-project-path'
@@ -20,10 +27,15 @@ export type SessionArchiveToolBlockProps = Omit<
   'onOpenProject' | 'onOpenSession' | 'renderHarnessIcon'
 >
 
-async function openArchiveSession(sessionId: string, projectId?: string | null) {
+async function openArchiveSession(sessionId: string, projectId?: string | null, preferBotPanel = false) {
   if (!sessionId) return
   const target = await resolveProjectPathForOpen(projectId, useChatStore.getState().activeProject)
   if (!target) return
+  if (preferBotPanel) {
+    const title = useChatStore.getState().projectSessions[target]?.sessions?.find((s) => s.sessionId === sessionId)?.title
+    openBotSessionTab(target, sessionId, title?.trim() || sessionId)
+    return
+  }
   if (useMosaicStore.getState().focusOrReplaceFocused(target, sessionId)) return
   await useChatStore.getState().switchToSession(target, sessionId)
 }
@@ -31,14 +43,15 @@ async function openArchiveSession(sessionId: string, projectId?: string | null) 
 /** Desktop adapter for project/session navigation and harness branding. */
 export function SessionArchiveToolBlock(props: SessionArchiveToolBlockProps) {
   const scope = useSessionScope()
+  const preferBotPanel = usePreferBotPanelSessionLink()
   const sourceProject = scope?.projectPath
   const open = async (sessionId: string, projectId?: string | null, environmentId?: string) => {
     try {
-    if (!environmentId) return openArchiveSession(sessionId, projectId)
+    if (!environmentId) return openArchiveSession(sessionId, projectId, preferBotPanel)
     const source = sourceProject ? await sessionLinkSource(sourceProject) : null
     const ref = resolveSessionLink({ sessionId, environmentId }, source)
     if (!ref) throw new Error('Session source environment unavailable')
-    await openSessionLink(ref)
+    await (preferBotPanel ? openSessionLinkInBotPanel(ref) : openSessionLink(ref))
     } catch (error) { desktopSessionLinkPorts.onError(error) }
   }
   return (

@@ -7,20 +7,17 @@
 
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Loader2 } from 'lucide-react'
+import { AnimatePresence, motion } from 'motion/react'
+import { Check, Forward, ListChecks } from 'lucide-react'
 import type { RoomMember, RoomMessage } from '@superone/shared/bot-rooms'
 import { cn } from '@superone/ui/lib/utils'
+import { BotChatMessageBubble, BotChatUserBubble, BotWorkingStatusBubble } from './BotChatTranscript'
+import { BotMascotAvatar } from './BotMascotAvatar'
 
 export function RoomMemberChip({ member, className }: { member: Pick<RoomMember, 'name' | 'avatar'>; className?: string }) {
   return (
-    <span className={cn('inline-flex min-w-0 items-center gap-1 text-xs font-medium text-foreground', className)}>
-      <span
-        aria-hidden
-        className="flex size-4 shrink-0 items-center justify-center rounded bg-muted text-[11px] leading-none"
-        style={member.avatar?.color ? { backgroundColor: member.avatar.color } : undefined}
-      >
-        {member.avatar?.emoji ?? member.name.slice(0, 1).toUpperCase()}
-      </span>
+    <span className={cn('inline-flex min-w-0 items-center gap-1.5 text-xs font-medium text-foreground', className)}>
+      <BotMascotAvatar bot={member} size="xs" interactive={false} />
       <span className="min-w-0 truncate">{member.name}</span>
     </span>
   )
@@ -31,38 +28,138 @@ export interface RoomLogPresenterProps {
   members: readonly RoomMember[]
   replyingBotId?: string
   waitingForUser?: boolean
-  /** Renders a message body; defaults to plain text. */
   renderBody?: (message: RoomMessage) => ReactNode
+  renderReactions?: (message: RoomMessage) => ReactNode
+  selectionMode?: boolean
+  selectedIds?: ReadonlySet<string>
+  onToggleSelect?: (messageId: string) => void
+  onStartSelect?: (messageId: string) => void
+  onSingleForward?: (messageId: string) => void
 }
 
-export function RoomLogPresenter({ messages, members, replyingBotId, waitingForUser, renderBody }: RoomLogPresenterProps) {
+export function RoomLogPresenter({
+  messages,
+  members,
+  replyingBotId,
+  waitingForUser,
+  renderBody,
+  renderReactions,
+  selectionMode = false,
+  selectedIds,
+  onToggleSelect,
+  onStartSelect,
+  onSingleForward,
+}: RoomLogPresenterProps) {
   const { t } = useTranslation()
   const memberOf = (botId: string) => members.find((member) => member.botId === botId) ?? { botId, name: t('rooms.formerMember'), slug: '' }
   const replying = replyingBotId ? memberOf(replyingBotId) : null
   return (
-    <div className="flex min-w-0 flex-col gap-3" data-room-log>
+    <div className="flex min-w-0 flex-col gap-3.5" data-room-log>
       {messages.length === 0 && <p className="py-12 text-center text-sm text-muted-foreground">{t('rooms.empty')}</p>}
       {messages.map((message) => {
         const body = renderBody ? renderBody(message) : <p className="whitespace-pre-wrap break-words">{message.content}</p>
+        const isSelected = selectionMode && Boolean(selectedIds?.has(message.id))
+        const checkbox = (
+          <AnimatePresence initial={false}>
+            {selectionMode && (
+              <motion.div
+                initial={{ width: 0, opacity: 0, scale: 0.7 }}
+                animate={{ width: 32, opacity: 1, scale: 1 }}
+                exit={{ width: 0, opacity: 0, scale: 0.7 }}
+                transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                className="flex shrink-0 items-center justify-start overflow-hidden"
+              >
+                <button
+                  type="button"
+                  data-bot-select-checkbox=""
+                  aria-pressed={isSelected}
+                  aria-label={t('bots.forward.select')}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    onToggleSelect?.(message.id)
+                  }}
+                  className={cn(
+                    'flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-full border-[1.5px] transition-colors',
+                    isSelected
+                      ? 'border-primary bg-primary text-primary-foreground'
+                      : 'border-muted-foreground/45 bg-transparent hover:border-primary/70',
+                  )}
+                >
+                  {isSelected && <Check className="size-2.5 stroke-[2.5]" />}
+                </button>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        )
+        const actionRow = !selectionMode && (onStartSelect || onSingleForward) ? (
+          <div className="flex h-5 items-center gap-1.5 text-muted-foreground opacity-0 transition-opacity group-hover/room-msg:opacity-100">
+            {onStartSelect && (
+              <button
+                type="button"
+                aria-label={t('bots.forward.select')}
+                onClick={() => onStartSelect(message.id)}
+                className="cursor-pointer transition-colors hover:text-foreground"
+              >
+                <ListChecks className="size-3" />
+              </button>
+            )}
+            {onSingleForward && (
+              <button
+                type="button"
+                aria-label={t('bots.forward.forward')}
+                onClick={() => onSingleForward(message.id)}
+                className="cursor-pointer transition-colors hover:text-foreground"
+              >
+                <Forward className="size-3" />
+              </button>
+            )}
+          </div>
+        ) : null
         if (message.sender.kind === 'user') {
           return (
-            <div key={message.id} className="flex justify-end" data-room-message="user">
-              <div className="max-w-[85%] rounded-xl bg-muted/80 px-3 py-2 text-sm text-foreground">{body}</div>
+            <div
+              key={message.id}
+              data-room-message="user"
+              onClick={selectionMode ? () => onToggleSelect?.(message.id) : undefined}
+              className={cn(
+                'group/room-msg flex items-center',
+                selectionMode && '-mx-2 -my-1 cursor-pointer rounded-xl px-2 py-1 transition-colors hover:bg-muted/40',
+              )}
+            >
+              {checkbox}
+              <div className={cn('flex min-w-0 flex-1 flex-col items-end gap-1', selectionMode && 'pointer-events-none select-none')}>
+                <div className="relative w-fit max-w-[85%]">
+                  <BotChatUserBubble className="max-w-full">{body}</BotChatUserBubble>
+                  {renderReactions?.(message)}
+                </div>
+                {actionRow}
+              </div>
             </div>
           )
         }
         return (
-          <div key={message.id} className="flex min-w-0 flex-col gap-1" data-room-message="bot">
-            <RoomMemberChip member={memberOf(message.sender.botId)} />
-            <div className="min-w-0 max-w-full pl-5 text-sm text-foreground">{body}</div>
+          <div
+            key={message.id}
+            data-room-message="bot"
+            onClick={selectionMode ? () => onToggleSelect?.(message.id) : undefined}
+            className={cn(
+              'group/room-msg flex items-center',
+              selectionMode && '-mx-2 -my-1 cursor-pointer rounded-xl px-2 py-1 transition-colors hover:bg-muted/40',
+            )}
+          >
+            {checkbox}
+            <div className={cn('flex min-w-0 flex-1 flex-col items-start gap-1', selectionMode && 'pointer-events-none select-none')}>
+              <div className="relative w-fit max-w-full">
+                <BotChatMessageBubble bot={memberOf(message.sender.botId)}>{body}</BotChatMessageBubble>
+                {renderReactions?.(message)}
+              </div>
+              {actionRow && <div className="pl-9">{actionRow}</div>}
+            </div>
           </div>
         )
       })}
       {replying && (
-        <div className="flex items-center gap-1.5 pl-0.5 text-xs text-muted-foreground" role="status">
-          <Loader2 className="size-3 animate-spin" />
-          {t('rooms.replying', { name: replying.name })}
-        </div>
+        <BotWorkingStatusBubble bot={replying} statusText={t('rooms.replying', { name: replying.name })} />
       )}
       {!replying && waitingForUser && (
         <p className="rounded-md border border-border/60 bg-muted/30 px-2.5 py-1.5 text-xs text-muted-foreground" role="note">{t('rooms.waitingForUser')}</p>

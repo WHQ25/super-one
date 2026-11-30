@@ -2,12 +2,13 @@
  * Checkout sources: land a branch from somewhere else into a repository. The
  * origin is an environment's checkout (this computer or a node), a git
  * remote, or a GitHub pull request; the target is this computer's checkout or
- * a node's. Between environments there is no shared remote: the origin
- * bundles what the target lacks and this desktop relays the bundle. Every
+ * a node's (a pull request lands on this computer only). Between environments
+ * there is no shared remote: the origin bundles what the target lacks and
+ * this desktop relays the bundle. Every
  * target lands through `applyIncomingBranch`. See `docs/features/checkout-sources.md`.
  */
-import { rmSync, statSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
+import { rmSync } from 'node:fs'
+import { dirname } from 'node:path'
 import {
   applyIncomingBranch,
   branchRelations,
@@ -22,6 +23,10 @@ import {
   readAncestryPage,
   readBranchTipsWithChanges,
   readBundleHaves,
+  readGitRemotes,
+  readRemoteBranches,
+  type GitRemote,
+  type RemoteBranchTip,
   type WorktreeGit,
 } from '@superone/runtime/git'
 import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
@@ -44,7 +49,10 @@ type Incoming = Pick<NodeBranchBundle, 'bundlePath' | 'head' | 'snapshot'> & {
   localName: string
   onDiverged?: BranchImportConflictMode
   createOnly?: boolean
+  upstream?: { remote: string; ref: string }
 }
+
+type RemoteBranches = { branches: RemoteBranchTip[]; fetchedAt?: number }
 
 export interface CheckoutSourceDeps {
   git: WorktreeGit
@@ -66,6 +74,11 @@ export interface CheckoutSourceDeps {
     present(folderPath: string, commits: string[]): Promise<string[] | null>
     relations(folderPath: string, items: Array<{ localName: string; head: string }>): Promise<Relation[]>
     land(folderPath: string, incoming: Incoming, control?: TransferControl): Promise<BranchImportResult>
+    /** The checkout's git remotes; none when the node cannot list them. */
+    remotes(folderPath: string): Promise<GitRemote[]>
+    /** Remote-tracking branches of `remote`, fetched first when `fetch` is set. */
+    remoteBranches(folderPath: string, remote: string, fetch: boolean): Promise<RemoteBranches>
+    fetch(folderPath: string, remote: string): Promise<void>
   }
 }
 
@@ -81,11 +94,16 @@ interface BranchOrigin {
 
 /** Where a branch lands. */
 interface BranchTarget {
-  /** This computer's checkout: git remotes and pull requests can feed it, and it records sources. */
+  /** This computer's checkout: pull requests can feed it, and it records sources. */
   local: boolean
   haves(): Promise<string[]>
   relations(items: Array<{ localName: string; head: string }>): Promise<Relation[]>
   land(incoming: Incoming, control: TransferControl): Promise<BranchImportResult>
+  /** The target's own git remotes, which feed it remote-tracking branches. */
+  remotes(): Promise<GitRemote[]>
+  remoteBranches(remote: string, fetch: boolean): Promise<RemoteBranches>
+  hasCommit(head: string): Promise<boolean>
+  fetch(remote: string): Promise<void>
 }
 
 function failure(reason: 'unsupported' | 'unavailable' | 'error', error?: string): Error {
@@ -127,8 +145,14 @@ function targetFor(deps: CheckoutSourceDeps, folderPath: string): BranchTarget {
       haves: () => deps.node.haves(folderPath),
       relations: (items) => deps.node.relations(folderPath, items),
       land: (incoming, control) => deps.node.land(folderPath, incoming, control),
+      remotes: () => deps.node.remotes(folderPath),
+      remoteBranches: (remote, fetch) => deps.node.remoteBranches(folderPath, remote, fetch),
+      // A node too old to check commits fetches every time.
+      hasCommit: async (head) => (await deps.node.present(folderPath, [head]))?.includes(head) ?? false,
+      fetch: (remote) => deps.node.fetch(folderPath, remote),
     }
   }
+  const fetch = (remote: string) => deps.git.write(folderPath, fetchRemoteCommands(remote).fetch).then(() => {})
   return {
     local: true,
     haves: () => readBundleHaves(deps.git, folderPath),
@@ -137,49 +161,27 @@ function targetFor(deps: CheckoutSourceDeps, folderPath: string): BranchTarget {
       control.onProgress?.('applying')
       return applyIncomingBranch(deps.git, folderPath, incoming)
     },
+    remotes: () => readGitRemotes(deps.git, folderPath),
+    remoteBranches: async (remote, shouldFetch) => {
+      if (shouldFetch) await fetch(remote)
+      return readRemoteBranches(deps.git, folderPath, remote)
+    },
+    hasCommit: (head) => hasCommit(deps.git, folderPath, head),
+    fetch,
   }
 }
 
-/** Rows a source lists; the newest first. */
-const MAX_SOURCE_BRANCHES = 100
 /** `branch.<name>.<key>`: the node or pull request a branch was checked out from. */
 const SOURCE_CONFIG_KEY = 'superoneSource'
 
 type SourceItem = Omit<CheckoutSourceBranch, 'relation' | 'behind'>
 
+/** The checkout's git remotes. GitHub pull requests are offered on this computer only. */
 export async function checkoutSourcesInfo(deps: CheckoutSourceDeps, folderPath: string): Promise<CheckoutSourcesInfo> {
-  const out = await deps.git.read(folderPath, ['config', '--get-regexp', '^remote\\..*\\.url$']).catch(() => '')
-  const remotes = out.split('\n').filter(Boolean).map((line) => {
-    const space = line.indexOf(' ')
-    const key = line.slice(0, space)
-    return { name: key.slice('remote.'.length, -'.url'.length), url: line.slice(space + 1) }
-  }).filter((remote) => isGitRemoteName(remote.name))
-  const github = remotes.length > 0 && await deps.github(folderPath).catch(() => false)
+  const target = targetFor(deps, folderPath)
+  const remotes = await target.remotes().catch(() => [])
+  const github = target.local && remotes.length > 0 && await deps.github(folderPath).catch(() => false)
   return { remotes, github }
-}
-
-/** When `remote` was last fetched: the mtime of FETCH_HEAD, which every fetch rewrites. */
-async function lastFetchedAt(git: WorktreeGit, folderPath: string): Promise<number | undefined> {
-  try {
-    const path = (await git.read(folderPath, ['rev-parse', '--git-path', 'FETCH_HEAD'])).trim()
-    return statSync(resolve(folderPath, path)).mtimeMs
-  } catch {
-    return undefined
-  }
-}
-
-async function remoteItems(deps: CheckoutSourceDeps, folderPath: string, remote: string, fetch: boolean): Promise<SourceItem[]> {
-  if (fetch) await deps.git.write(folderPath, fetchRemoteCommands(remote).fetch)
-  const prefix = `refs/remotes/${remote}/`
-  const out = await deps.git.read(folderPath, [
-    'for-each-ref', '--sort=-committerdate', `--count=${MAX_SOURCE_BRANCHES + 1}`,
-    '--format=%(refname)%00%(objectname)%00%(committerdate:unix)', prefix,
-  ])
-  return out.split('\n').filter(Boolean).map((line) => line.split('\0')).flatMap(([ref = '', head = '', at = '']) => {
-    const name = ref.slice(prefix.length)
-    if (!name || name === 'HEAD') return []
-    return [{ ref: name, title: `${remote}/${name}`, head, localName: name, updatedAt: Number(at) * 1000 }]
-  }).slice(0, MAX_SOURCE_BRANCHES)
 }
 
 interface GhPull {
@@ -231,7 +233,7 @@ export async function listSourceBranches(
 ): Promise<CheckoutSourceBranchesResult> {
   const target = targetFor(deps, folderPath)
   if (sameCheckout(source, folderPath)) return { ok: false, reason: 'error', error: 'source and target are the same checkout' }
-  if (source.kind !== 'node' && !target.local) return { ok: false, reason: 'unsupported' }
+  if (source.kind === 'pr' && !target.local) return { ok: false, reason: 'unsupported' }
   try {
     let items: SourceItem[]
     let fetchedAt: number | undefined
@@ -243,8 +245,11 @@ export async function listSourceBranches(
       }))
     } else if (source.kind === 'remote') {
       if (!isGitRemoteName(source.remote)) return { ok: false, reason: 'error', error: 'invalid remote name' }
-      items = await remoteItems(deps, folderPath, source.remote, options.fetch === true)
-      fetchedAt = await lastFetchedAt(deps.git, folderPath)
+      const listed = await target.remoteBranches(source.remote, options.fetch === true)
+      items = listed.branches.map((tip) => ({
+        ref: tip.name, title: `${source.remote}/${tip.name}`, head: tip.head, localName: tip.name, updatedAt: tip.updatedAt,
+      }))
+      fetchedAt = listed.fetchedAt
     } else {
       items = await pullItems(deps, folderPath)
     }
@@ -266,15 +271,14 @@ async function hasCommit(git: WorktreeGit, folderPath: string, head: string): Pr
 
 /** The remote pull requests are fetched from: origin, else the only remote. */
 async function pullRemote(deps: CheckoutSourceDeps, folderPath: string): Promise<string | null> {
-  const { remotes } = await checkoutSourcesInfo({ ...deps, github: async () => false }, folderPath)
+  const remotes = await readGitRemotes(deps.git, folderPath)
   return remotes.find((remote) => remote.name === 'origin')?.name ?? (remotes.length === 1 ? remotes[0]!.name : null)
 }
 
 async function recordSource(git: WorktreeGit, folderPath: string, branch: string, source: CheckoutSource, ref: string): Promise<void> {
   const key = `branch.${branch}.${SOURCE_CONFIG_KEY}`
+  // A remote branch tracks its upstream instead, set when it landed.
   if (source.kind === 'remote') {
-    // A remote branch tracks the ordinary way.
-    await git.write(folderPath, ['branch', `--set-upstream-to=${source.remote}/${ref}`, branch]).catch(() => {})
     await git.write(folderPath, ['config', '--unset', key]).catch(() => {})
     return
   }
@@ -337,8 +341,11 @@ export async function checkoutFromSource(
   const { folderPath, source, branch } = request
   const target = targetFor(deps, folderPath)
   if (sameCheckout(source, folderPath)) return { ok: false, reason: 'error', error: 'source and target are the same checkout' }
-  if (source.kind !== 'node' && !target.local) return { ok: false, reason: 'unsupported' }
-  const landing = (incoming: Pick<NodeBranchBundle, 'bundlePath' | 'head' | 'snapshot'>): Promise<BranchImportResult> => {
+  if (source.kind === 'pr' && !target.local) return { ok: false, reason: 'unsupported' }
+  const landing = (
+    incoming: Pick<NodeBranchBundle, 'bundlePath' | 'head' | 'snapshot'>,
+    upstream?: Incoming['upstream'],
+  ): Promise<BranchImportResult> => {
     if (control.signal?.aborted) return Promise.resolve(CANCELLED)
     return target.land({
       bundlePath: incoming.bundlePath,
@@ -347,6 +354,7 @@ export async function checkoutFromSource(
       localName: request.localName,
       ...(request.onDiverged ? { onDiverged: request.onDiverged } : {}),
       ...(request.createOnly ? { createOnly: true } : {}),
+      ...(upstream ? { upstream } : {}),
     }, control)
   }
   try {
@@ -357,19 +365,20 @@ export async function checkoutFromSource(
         haves: await havesAgainstBranch(deps, source, folderPath, branch.ref),
         includeWorkingTree: request.includeWorkingTree === true,
       }, landing, control)
-    } else {
-      let fetch: string[]
-      if (source.kind === 'remote') {
-        if (!isGitRemoteName(source.remote)) return { ok: false, reason: 'error', error: 'invalid remote name' }
-        fetch = fetchRemoteCommands(source.remote).fetch
-      } else {
-        const remote = await pullRemote(deps, folderPath)
-        if (!remote || !/^\d+$/.test(branch.ref)) return { ok: false, reason: 'error', error: 'no remote to fetch the pull request from' }
-        fetch = ['fetch', '--quiet', remote, `refs/pull/${branch.ref}/head`]
-      }
-      if (!(await hasCommit(deps.git, folderPath, branch.head))) {
+    } else if (source.kind === 'remote') {
+      if (!isGitRemoteName(source.remote)) return { ok: false, reason: 'error', error: 'invalid remote name' }
+      if (!(await target.hasCommit(branch.head))) {
         control.onProgress?.('fetching')
-        await deps.git.write(folderPath, fetch)
+        await target.fetch(source.remote)
+      }
+      // A remote branch tracks the ordinary way, on any target.
+      result = await landing({ bundlePath: null, head: branch.head, snapshot: null }, { remote: source.remote, ref: branch.ref })
+    } else {
+      const remote = await pullRemote(deps, folderPath)
+      if (!remote || !/^\d+$/.test(branch.ref)) return { ok: false, reason: 'error', error: 'no remote to fetch the pull request from' }
+      if (!(await target.hasCommit(branch.head))) {
+        control.onProgress?.('fetching')
+        await deps.git.write(folderPath, ['fetch', '--quiet', remote, `refs/pull/${branch.ref}/head`])
       }
       result = await landing({ bundlePath: null, head: branch.head, snapshot: null })
     }

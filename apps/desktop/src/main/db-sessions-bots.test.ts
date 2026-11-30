@@ -9,7 +9,7 @@ vi.mock('./usage-stats-service', () => ({ activityHarnessKind: vi.fn(), recordSe
 vi.mock('./app-settings-service', () => ({ dropMiniAppOrderBucket: vi.fn() }))
 
 import { ensureBotsSchema, homeThreadUnread, insertBotRow, markBotSession } from './db-bots'
-import { listPinnedSessions, listSettledSessions, searchSessionsByTitle, setSessionSeenReceipt } from './db-sessions'
+import { listPinnedSessions, listSessionsForProjectId, listSettledSessions, searchSessionsByTitle, setSessionSeenReceipt } from './db-sessions'
 import { getRecentFolders } from './recent-folders'
 
 let db: Database.Database
@@ -40,6 +40,29 @@ describe('bots stay out of project lists', () => {
     expect(listSettledSessions().total).toBe(1)
     expect(searchSessionsByTitle('fix').map((row) => row.sessionId).sort()).toEqual(['user-pinned', 'user-settled'])
     expect(searchSessionsByTitle('').map((row) => row.sessionId).sort()).toEqual(['user-pinned', 'user-settled'])
+  })
+
+  it('lists bot work sessions under their target project with botSource while keeping home/run/unattached out', () => {
+    db.exec('CREATE TABLE IF NOT EXISTS session_collaboration_grants (child_session_id TEXT, parent_session_id TEXT, kind TEXT, config_json TEXT)')
+    const bot = insertBotRow({ id: 'b2', slug: 'helper', name: 'Helper', isMain: false, homePath: '/bots/b2', spec: { version: 1, name: 'Helper', description: 'h', avatar: { preset: 'orb', color: '#10b981' }, runtime: { harnessId: 'claude' }, computer: { kind: 'host' } } })
+    const add = db.prepare('INSERT INTO sessions (id, project_id, title, created_at, is_pinned, is_settled) VALUES (?, ?, ?, ?, ?, ?)')
+    add.run('work-repo', 'p1', 'Fix repo tests', '2026-01-06', 1, 0)
+    add.run('work-settled', 'p1', 'Fix repo old', '2026-01-07', 0, 1)
+    add.run('run-repo', 'p1', 'Routine run', '2026-01-08', 0, 0)
+    add.run('work-home', bot.homeProjectId, 'Fix bot memory', '2026-01-09', 0, 0)
+    markBotSession('work-repo', { botId: 'b2', role: 'work' })
+    markBotSession('work-settled', { botId: 'b2', role: 'work' })
+    markBotSession('run-repo', { botId: 'b2', role: 'run' })
+    markBotSession('work-home', { botId: 'b2', role: 'work' })
+    db.prepare('INSERT INTO session_collaboration_grants (parent_session_id, child_session_id, kind) VALUES (?, ?, ?)').run('bot-pinned', 'work-repo', 'spawn')
+
+    const active = listSessionsForProjectId('p1', 20, 0, { rootsOnly: true })
+    expect(active.map((row) => row.sessionId)).toEqual(['work-repo', 'user-pinned'])
+    expect(active[0]?.botSource).toEqual({ botId: 'b2', name: 'Helper', avatar: { preset: 'orb', color: '#10b981' } })
+    expect(listPinnedSessions().map((row) => row.sessionId)).toEqual(['work-repo', 'user-pinned'])
+    expect(listSettledSessions().sessions.map((row) => row.sessionId)).toEqual(['work-settled', 'user-settled'])
+    expect(searchSessionsByTitle('fix').map((row) => row.sessionId)).toContain('work-repo')
+    expect(searchSessionsByTitle('fix').map((row) => row.sessionId)).not.toContain('work-home')
   })
 })
 

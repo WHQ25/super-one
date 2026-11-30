@@ -44,8 +44,12 @@ function ScopedSessionPaneBody({ className, foreground, scope }: { className?: s
 
 export function SessionPane({ scope, className, foreground = true }: SessionPaneProps) {
   const value = useMemo(
-    () => (scope ? { projectPath: scope.projectPath, sessionId: scope.sessionId } : null),
-    [scope?.projectPath, scope?.sessionId],
+    () => (scope ? {
+      projectPath: scope.projectPath,
+      sessionId: scope.sessionId,
+      ...(scope.plainSession ? { plainSession: true } : {}),
+    } : null),
+    [scope?.projectPath, scope?.sessionId, scope?.plainSession],
   )
   return (
     <SessionPaneForeground.Provider value={foreground}>

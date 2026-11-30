@@ -1,4 +1,6 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -9,8 +11,10 @@ vi.mock('../database', async () => (await import('../../test/fixtures/delivery-d
 vi.mock('electron', () => ({ app: { getPath: () => state.userData } }))
 vi.mock('../logger', () => ({ default: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 
-import { materializeRemoteProjectFile, resolveSessionFile, type SessionFileResolverDeps } from './session-file-resolver'
+import { materializeRemoteProjectFile, resetRemoteProjectFileCache, resolveSessionFile, type RemoteProjectFileSource, type RemoteProjectRead, type SessionFileResolverDeps } from './session-file-resolver'
 import { nodeZonePath } from './sync-zone-paths'
+import { localRepoTwins } from './local-repo-twins'
+import { WorkspaceFsService } from '@superone/runtime/workspace'
 import { decodeRemoteMediaUrl, encodeRemoteMediaUrl } from '@/lib/remote-media-url'
 
 let root: string
@@ -94,57 +98,221 @@ describe('resolveSessionFile', () => {
   })
 })
 
+/** One node project file, served by `workspace.readFile` as a current node does or as one that predates conditional reads. */
+function nodeFile(initial: Buffer, node: { conditional?: boolean; readCap?: number } = {}) {
+  let bytes = initial
+  let mtimeMs = 1_600_000_000_000
+  const conditional = node.conditional ?? true
+  const readCap = node.readCap ?? Number.MAX_SAFE_INTEGER
+  const reads: Array<{ ifNoneMatch?: string[]; offset?: number; limit?: number; sent: number }> = []
+  const oid = () => createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex')
+  const stat = vi.fn(async () => ({ size: bytes.length, mtimeMs }))
+  const source: RemoteProjectFileSource = {
+    stat,
+    read: async (_relativePath, opts) => {
+      const stamp = conditional ? { size: bytes.length, mtimeMs } : {}
+      const answer = (read: RemoteProjectRead) => { reads.push({ ...opts, sent: read.content.length }); return read }
+      if (opts.limit !== undefined) return answer({ content: bytes.subarray(opts.offset ?? 0, (opts.offset ?? 0) + opts.limit), ...stamp })
+      if (conditional && opts.ifNoneMatch) {
+        if (opts.ifNoneMatch.includes(oid())) return answer({ content: Buffer.alloc(0), ...stamp, oid: oid(), notModified: true })
+        if (bytes.length > readCap) return answer({ content: Buffer.alloc(0), ...stamp, oid: oid(), tooLarge: true })
+        return answer({ content: bytes, ...stamp, oid: oid() })
+      }
+      if (bytes.length > readCap) throw Object.assign(new Error(`file too large (${bytes.length} bytes)`), { code: 'invalid_argument' })
+      return answer({ content: bytes })
+    },
+  }
+  return {
+    source,
+    reads,
+    stat,
+    oid,
+    sent: () => reads.reduce((total, read) => total + read.sent, 0),
+    write: (next: Buffer) => { bytes = next; mtimeMs += 1000 },
+  }
+}
+
 describe('materializeRemoteProjectFile', () => {
-  it('stages a node project file locally and reuses it while size and mtime match', async () => {
-    let reads = 0
-    let mtimeMs = 1_600_000_000_000
-    const source = {
-      stat: async () => ({ size: 5, mtimeMs }),
-      read: async () => { reads++; return Buffer.from('hello') },
-    }
-    const a = await materializeRemoteProjectFile('c1', 'remote:c1:/proj', 'docs/a.md', source)
-    expect(a).toBeTruthy()
-    expect(readFileSync(a!, 'utf8')).toBe('hello')
-    expect(Math.floor(statSync(a!).mtimeMs)).toBe(mtimeMs)
-    await materializeRemoteProjectFile('c1', 'remote:c1:/proj', 'docs/a.md', source)
-    expect(reads).toBe(1)
-    mtimeMs += 1000
-    await materializeRemoteProjectFile('c1', 'remote:c1:/proj', 'docs/a.md', source)
-    expect(reads).toBe(2)
-    rmSync(join(a!, '..', '..'), { recursive: true, force: true })
+  let connection = 0
+  let connectionId: string
+  beforeEach(() => {
+    resetRemoteProjectFileCache()
+    connectionId = `conn-${++connection}`
+  })
+  const materialize = (source: RemoteProjectFileSource, relativePath = 'docs/a.md', maxBytes?: number) =>
+    materializeRemoteProjectFile(connectionId, `remote:${connectionId}:/proj`, relativePath, source, maxBytes)
+
+  it('sends a file once, then nothing while the node confirms the cached copy', async () => {
+    const file = nodeFile(Buffer.from('hello'))
+    const first = await materialize(file.source)
+    expect(first).toMatchObject({ origin: 'node', size: 5 })
+    expect(readFileSync(first!.path, 'utf8')).toBe('hello')
+
+    const again = await materialize(file.source)
+    expect(again).toMatchObject({ origin: 'cache', path: first!.path })
+    expect(file.reads[1]).toMatchObject({ ifNoneMatch: [file.oid()], sent: 0 })
+    expect(file.sent()).toBe(5)
+
+    file.write(Buffer.from('changed'))
+    const changed = await materialize(file.source)
+    expect(changed).toMatchObject({ origin: 'node', path: first!.path })
+    expect(readFileSync(first!.path, 'utf8')).toBe('changed')
+    expect(file.stat).not.toHaveBeenCalled()
+  })
+
+  it('fetches again when the cached copy was edited in place', async () => {
+    const file = nodeFile(Buffer.from('hello'))
+    const first = await materialize(file.source)
+    // Same size, so only the mtime tells: an image editor saving over the copy it was handed.
+    writeFileSync(first!.path, 'HELLO')
+    utimesSync(first!.path, new Date(), new Date())
+    expect(await materialize(file.source)).toMatchObject({ origin: 'node' })
+    expect(readFileSync(first!.path, 'utf8')).toBe('hello')
+  })
+
+  it('takes the bytes from a local clone when the node confirms a blob it tracks', async () => {
+    const file = nodeFile(Buffer.from('tracked content'))
+    const write = vi.fn(async (_oid: string, dest: string) => { writeFileSync(dest, 'tracked content'); return true })
+    const local = await materialize({ ...file.source, twins: { candidates: async () => [file.oid()], write } })
+    expect(local).toMatchObject({ origin: 'twin', size: 15 })
+    expect(readFileSync(local!.path, 'utf8')).toBe('tracked content')
+    expect(write).toHaveBeenCalledWith(file.oid(), expect.any(String))
+    expect(file.sent()).toBe(0)
+  })
+
+  it('reads from the node when the local clone cannot hand over the confirmed blob', async () => {
+    const file = nodeFile(Buffer.from('tracked content'))
+    const local = await materialize({ ...file.source, twins: { candidates: async () => [file.oid()], write: async () => false } })
+    expect(local).toMatchObject({ origin: 'node' })
+    expect(readFileSync(local!.path, 'utf8')).toBe('tracked content')
+    expect(file.reads.map((read) => read.ifNoneMatch)).toEqual([[file.oid()], []])
+  })
+
+  it('fetches a file past the node read cap in windows, and reuses it afterwards', async () => {
+    const bytes = Buffer.alloc(9 * 1024 * 1024, 7)
+    const file = nodeFile(bytes, { readCap: 1024 })
+    const local = await materialize(file.source, 'media/clip.mp4')
+    expect(local).toMatchObject({ origin: 'node', size: bytes.length })
+    expect(readFileSync(local!.path).equals(bytes)).toBe(true)
+    expect(file.reads.filter((read) => read.limit !== undefined)).toHaveLength(3)
+
+    expect(await materialize(file.source, 'media/clip.mp4')).toMatchObject({ origin: 'cache' })
+    expect(file.sent()).toBe(bytes.length)
+  })
+
+  it('takes a file past the node read cap from a local clone that holds its blob', async () => {
+    const bytes = Buffer.alloc(2048, 3)
+    const file = nodeFile(bytes, { readCap: 1024 })
+    const local = await materialize({
+      ...file.source,
+      // Not what the clone's index holds for this path, but an object it has.
+      twins: { candidates: async () => [], write: async (_oid, dest) => { writeFileSync(dest, bytes); return true } },
+    })
+    expect(local).toMatchObject({ origin: 'twin' })
+    expect(file.sent()).toBe(0)
+  })
+
+  it('refuses a file past the caller budget without fetching it', async () => {
+    const file = nodeFile(Buffer.alloc(4096), { readCap: 1024 })
+    await expect(materialize(file.source, 'big.txt', 1024)).rejects.toMatchObject({ code: 'too_large' })
+    expect(file.sent()).toBe(0)
   })
 
   it('returns null for a file the node does not have', async () => {
-    expect(await materializeRemoteProjectFile('c1', 'remote:c1:/proj', 'nope.md', { stat: async () => null, read: async () => Buffer.alloc(0) })).toBeNull()
+    const missing = Object.assign(new Error('file not found'), { code: 'not_found' })
+    expect(await materialize({ stat: async () => null, read: async () => { throw missing } })).toBeNull()
   })
 
-  it('shares concurrent downloads of the same project image', async () => {
-    const read = vi.fn(async () => { await new Promise(resolve => setTimeout(resolve, 5)); return Buffer.from('image') })
-    const results = await Promise.allSettled(Array.from({ length: 3 }, () => materializeRemoteProjectFile('parallel', 'remote:parallel:/proj', 'shot.png', {
-      stat: async () => ({ size: 5, mtimeMs: 1_700_000_000_000 }), read,
-    })))
-    const paths = results.flatMap(result => result.status === 'fulfilled' && result.value ? [result.value] : [])
-    try {
-      expect(results.every(result => result.status === 'fulfilled')).toBe(true)
-      expect(new Set(paths).size).toBe(1)
-      expect(read).toHaveBeenCalledTimes(1)
-    } finally {
-      for (const path of paths) rmSync(join(path, '..', '..'), { recursive: true, force: true })
-    }
+  it('shares concurrent reads of the same file', async () => {
+    const file = nodeFile(Buffer.from('image'))
+    const results = await Promise.all(Array.from({ length: 3 }, () => materialize(file.source, 'shot.png')))
+    expect(new Set(results.map((result) => result?.path)).size).toBe(1)
+    expect(file.reads).toHaveLength(1)
   })
 
-  it('rejects a truncated project image instead of committing a partial cache file', async () => {
-    await expect(materializeRemoteProjectFile('truncated', 'remote:truncated:/proj', 'shot.png', {
+  it('rejects a truncated answer instead of committing a partial cache file', async () => {
+    const source: RemoteProjectFileSource = {
       stat: async () => ({ size: 100, mtimeMs: 1_700_000_000_000 }),
-      read: async () => Buffer.from('short'),
-    })).rejects.toThrow(/changed|truncated/)
+      read: async () => ({ content: Buffer.from('short'), size: 100, mtimeMs: 1_700_000_000_000 }),
+    }
+    await expect(materialize(source, 'shot.png')).rejects.toThrow(/changed|truncated/)
   })
 
-  it('rejects an image changed during transfer even when its size stays the same', async () => {
-    const stat = vi.fn().mockResolvedValueOnce({ size: 5, mtimeMs: 1_700_000_000_000 })
-      .mockResolvedValue({ size: 5, mtimeMs: 1_700_000_000_001 })
-    await expect(materializeRemoteProjectFile('changed', 'remote:changed:/proj', 'shot.png', {
-      stat, read: async () => Buffer.from('image'),
-    })).rejects.toThrow(/changed/)
+  it('serves a file from a local clone of the same repository when a real node holds the same content', async () => {
+    const clone = join(root, 'clone')
+    const git = (...args: string[]) => execFileSync('git', ['-C', clone, ...args], { stdio: 'ignore' })
+    execFileSync('git', ['init', '-q', clone])
+    git('remote', 'add', 'origin', 'git@github.com:owner/repo.git')
+    writeFileSync(join(clone, 'same.txt'), 'identical on both machines\n')
+    writeFileSync(join(clone, 'differs.txt'), 'local version\n')
+    git('add', '.')
+
+    const nodeDir = join(root, 'node')
+    mkdirSync(nodeDir)
+    writeFileSync(join(nodeDir, 'same.txt'), 'identical on both machines\n')
+    writeFileSync(join(nodeDir, 'differs.txt'), 'node version\n')
+    const node = new WorkspaceFsService({ get: () => ({ projectId: 'p', path: nodeDir, name: 'node' }), touch: () => {} })
+    let sent = 0
+    const source: RemoteProjectFileSource = {
+      stat: async () => null,
+      read: async (relativePath, opts) => {
+        const read = node.readFile('p', relativePath, opts)
+        const content = Buffer.from(read.content, 'base64')
+        sent += content.length
+        return { ...read, content }
+      },
+      twins: await localRepoTwins('git:https://github.com/owner/repo', [clone]),
+    }
+
+    const same = await materialize(source, 'same.txt')
+    expect(same).toMatchObject({ origin: 'twin' })
+    expect(readFileSync(same!.path, 'utf8')).toBe('identical on both machines\n')
+    expect(sent).toBe(0)
+
+    const differs = await materialize(source, 'differs.txt')
+    expect(differs).toMatchObject({ origin: 'node' })
+    expect(readFileSync(differs!.path, 'utf8')).toBe('node version\n')
+  })
+
+  describe('on a node without conditional reads', () => {
+    it('validates the cached copy by size and mtime instead', async () => {
+      const file = nodeFile(Buffer.from('hello'), { conditional: false })
+      const first = await materialize(file.source)
+      expect(first).toMatchObject({ origin: 'node' })
+      expect(readFileSync(first!.path, 'utf8')).toBe('hello')
+      const reads = file.reads.length
+
+      expect(await materialize(file.source)).toMatchObject({ origin: 'cache' })
+      expect(file.reads).toHaveLength(reads)
+
+      file.write(Buffer.from('changed'))
+      expect(await materialize(file.source)).toMatchObject({ origin: 'node' })
+      expect(readFileSync(first!.path, 'utf8')).toBe('changed')
+    })
+
+    it('fetches a file past the read cap in windows', async () => {
+      const bytes = Buffer.alloc(5 * 1024 * 1024, 9)
+      const file = nodeFile(bytes, { conditional: false, readCap: 1024 })
+      const local = await materialize(file.source, 'media/clip.mp4')
+      expect(readFileSync(local!.path).equals(bytes)).toBe(true)
+    })
+
+    it('rejects a file changed during transfer even when its size stays the same', async () => {
+      const file = nodeFile(Buffer.from('image'), { conditional: false })
+      file.stat.mockResolvedValueOnce({ size: 5, mtimeMs: 1_700_000_000_000 }).mockResolvedValue({ size: 5, mtimeMs: 1_700_000_000_001 })
+      await expect(materialize(file.source, 'shot.png')).rejects.toThrow(/changed/)
+    })
+
+    it('asks conditionally again once the node answers with a stamp', async () => {
+      const old = nodeFile(Buffer.from('hello'), { conditional: false })
+      await materialize(old.source)
+      // Same connection, upgraded node: the windowed read now carries a stamp.
+      const upgraded = nodeFile(Buffer.from('fresh'))
+      await materialize(upgraded.source, 'docs/b.md')
+      // The copy made through windows has no blob id yet; the next read learns it.
+      await materialize(upgraded.source, 'docs/b.md')
+      await materialize(upgraded.source, 'docs/b.md')
+      expect(upgraded.reads.at(-1)).toMatchObject({ ifNoneMatch: [upgraded.oid()], sent: 0 })
+    })
   })
 })

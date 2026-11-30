@@ -283,17 +283,28 @@
 /* A markdown user bubble (the parent-handed task) hugs its padding: no reply
    spacing from the wide-panel rules below, and no first/last block margins —
    the root's reset is a utility, so the element margins above outrank it. */
-.portable-user-message .chat-md {
+.portable-user-message .chat-md,
+[data-bot-prose-bubble] .chat-md {
   margin-block: 0;
 }
 
 .portable-user-message .chat-md > :first-child,
-.portable-user-message .chat-md > [data-virtual-markdown-block]:first-child > :first-child {
+.portable-user-message .chat-md > [data-virtual-markdown-block]:first-child > :first-child,
+[data-bot-prose-bubble] .chat-md > :first-child,
+[data-bot-prose-bubble] .chat-md > [data-virtual-markdown-block]:first-child > :first-child,
+[data-bot-prose-bubble] .chat-md p:first-child,
+[data-bot-prose-bubble] .chat-md ul:first-child,
+[data-bot-prose-bubble] .chat-md ol:first-child {
   margin-top: 0;
 }
 
 .portable-user-message .chat-md > :last-child,
-.portable-user-message .chat-md > [data-virtual-markdown-block]:last-child > :last-child {
+.portable-user-message .chat-md > [data-virtual-markdown-block]:last-child > :last-child,
+[data-bot-prose-bubble] .chat-md > :last-child,
+[data-bot-prose-bubble] .chat-md > [data-virtual-markdown-block]:last-child > :last-child,
+[data-bot-prose-bubble] .chat-md p:last-child,
+[data-bot-prose-bubble] .chat-md ul:last-child,
+[data-bot-prose-bubble] .chat-md ol:last-child {
   margin-bottom: 0;
 }
 

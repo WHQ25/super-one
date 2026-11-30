@@ -3,7 +3,7 @@ import { diffLines } from 'diff'
 import { computeLineDelta, countContentLines as countLines, countEditDelta, ensureTrailingNewline, splitContentLines } from '@superone/chat-core/turn-process/line-delta'
 import { humanizePageToolName } from '@superone/shared/page-tool-name'
 import type { AgentEvent, ContentBlock, ChatMessage, TodoToolItem } from '@superone/shared/agent-types'
-import { isSubagentToolName, normalizeTranscriptTool } from '@superone/shared/tool-ui'
+import { isAskUserQuestionToolName, isSubagentToolName, normalizeTranscriptTool } from '@superone/shared/tool-ui'
 import { coordinationToolSummary } from '@superone/shared/coordination-tool-summary'
 import { isPatchToolCall, patchToolLineDelta } from '@superone/shared/patch-tool'
 import { remoteToolBlockType, sanitizeRemoteToolInput } from '@superone/shared/remote-tool-input'
@@ -530,6 +530,15 @@ export function extractCodeBlockTokens(text: string): Array<{ language: string; 
 import { splitTextIntoBlocks } from './split-text-blocks'
 export type { TextSegment, SplitResult } from './split-text-blocks'
 
+/**
+ * Calls whose result a remote presenter parses whole, so the result skips the
+ * `TOOL_RESULT_MAX_LEN` cut: a widget's payload, and an answered question's
+ * `"question"="answer"` pairs, the only answers a reloaded transcript still holds.
+ */
+export function keepsWholeToolResult(toolName: string): boolean {
+  return toolName.endsWith('__widget_show') || isAskUserQuestionToolName(toolName)
+}
+
 function stripContentBlock(block: ContentBlock, bashCmds?: Map<string, string>, agentIds?: Set<string>, projectPath?: string): ContentBlock {
   if ('app' in block && block.app) return block
   if (block.type === 'text') {
@@ -745,7 +754,7 @@ export function stripMessagesForRemote(messages: ChatMessage[], projectPath?: st
     if (isLegacyCodexMessage(msg)) return msg
     const bashCmds = new Map<string, string>()
     const todoInputs = new Map<string, { toolName: string; input: string }>()
-    const widgetIds = new Set<string>()
+    const wholeResultIds = new Set<string>()
     const detailIds = new Set<string>()
     const agentIds = new Set<string>()
     const workflowIds = new Set<string>()
@@ -758,8 +767,8 @@ export function stripMessagesForRemote(messages: ChatMessage[], projectPath?: st
       if (block.type === 'tool_use' && TODO_TOOLS.has(block.toolName)) {
         todoInputs.set(block.toolUseId, { toolName: block.toolName, input: block.input })
       }
-      if (block.type === 'tool_use' && block.toolName.endsWith('__widget_show')) {
-        widgetIds.add(block.toolUseId)
+      if (block.type === 'tool_use' && keepsWholeToolResult(block.toolName)) {
+        wholeResultIds.add(block.toolUseId)
       }
       if (block.type === 'tool_use' && isSubagentToolName(block.toolName)) {
         agentIds.add(block.toolUseId)
@@ -787,7 +796,7 @@ export function stripMessagesForRemote(messages: ChatMessage[], projectPath?: st
             const entry = todoInputs.get(b.toolUseId)!
             return todoResultForCall(entry.toolName, entry.input, b)
           }
-          if (b.type === 'tool_result' && widgetIds.has(b.toolUseId)) return b
+          if (b.type === 'tool_result' && wholeResultIds.has(b.toolUseId)) return b
           if (b.type === 'text') {
             if (!splitText) return b
             const { segments } = splitTextIntoBlocks(b.text)

@@ -970,7 +970,7 @@ const environmentAPI = {
 }
 
 const terminalAPI = {
-  create: (opts: { projectPath: string; sessionId?: string; title?: string; cols?: number; rows?: number; openedInActivity?: boolean }) =>
+  create: (opts: { projectPath: string; sessionId?: string; cwd?: string; title?: string; cols?: number; rows?: number; openedInActivity?: boolean; bashScript?: string }) =>
     ipcRenderer.invoke(AgentIpcChannels.TERMINAL_CREATE, opts) as Promise<TerminalListItem>,
 
   /** Every tab here and on the followed nodes; a remote project's key reads that node's tabs. */
@@ -1738,6 +1738,14 @@ const appAPI = {
     startSandbox: (botId) => ipcRenderer.invoke(BOT_CHANNELS.startSandbox, botId),
     stopSandbox: (botId) => ipcRenderer.invoke(BOT_CHANNELS.stopSandbox, botId),
     searchMessages: (query, limit) => ipcRenderer.invoke(BOT_CHANNELS.searchMessages, query, limit),
+    reactions: (sessionId) => ipcRenderer.invoke(BOT_CHANNELS.reactions, sessionId),
+    toggleReaction: (input) => ipcRenderer.invoke(BOT_CHANNELS.toggleReaction, input),
+    onReactionsChanged: (listener) => {
+      const handler = (_event: unknown, sessionId: string) => listener(sessionId)
+      ipcRenderer.on(BOT_CHANNELS.reactionsChanged, handler)
+      return () => { ipcRenderer.removeListener(BOT_CHANNELS.reactionsChanged, handler) }
+    },
+    forwardToBot: (botId, content) => ipcRenderer.invoke(BOT_CHANNELS.forwardToBot, botId, content),
     onRoomsChanged: (listener) => {
       const handler = (_event: unknown, roomId: string) => listener(roomId)
       ipcRenderer.on(BOT_CHANNELS.roomsChanged, handler)

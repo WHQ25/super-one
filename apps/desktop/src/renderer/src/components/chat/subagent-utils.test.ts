@@ -4,7 +4,6 @@ import {
   parseJsonlOutput,
   entriesFromRecords,
   normalizeTranscriptTool,
-  computeSubagentElapsed,
   groupSubagentChildren,
   collectSubagentSubtree,
   parseSubagentIdFromText,
@@ -337,39 +336,6 @@ describe('collectSubagentSubtree', () => {
   it('scopes to the requested nested root', () => {
     const content: ContentBlock[] = [agent('A', null), agent('B', 'A'), tool('rB', 'B'), result('B', 'A')]
     expect(collectSubagentSubtree(content, 'B')).toEqual([tool('rB', 'B')])
-  })
-})
-
-describe('computeSubagentElapsed', () => {
-  const NOW = 2_000_000_000_000
-
-  function task(extra: Record<string, unknown>): ContentBlock & { type: 'tool_use' } {
-    return { type: 'tool_use', toolName: 'Agent', toolUseId: 't', input: '{}', ...extra } as ContentBlock & { type: 'tool_use' }
-  }
-
-  it('uses recorded taskUsage.durationMs for a completed agent instead of wall-clock since startedAt', () => {
-    const block = task({ startedAt: NOW - 3 * 24 * 3600_000, taskUsage: { totalTokens: 1, toolUses: 1, durationMs: 7139 } })
-    expect(computeSubagentElapsed(block, undefined, false, NOW)).toBe(7)
-  })
-
-  it('does not use a stale startedAt for a completed agent with no recorded duration', () => {
-    const block = task({ startedAt: NOW - 5 * 3600_000 })
-    expect(computeSubagentElapsed(block, undefined, false, NOW)).toBe(0)
-  })
-
-  it('falls back to live wall-clock while the agent is still running', () => {
-    const block = task({ startedAt: NOW - 12_000 })
-    expect(computeSubagentElapsed(block, undefined, true, NOW)).toBe(12)
-  })
-
-  it('prefers elapsedSeconds over taskUsage and progress', () => {
-    const block = task({ elapsedSeconds: 42, taskUsage: { totalTokens: 1, toolUses: 1, durationMs: 99_000 } })
-    expect(computeSubagentElapsed(block, { durationMs: 5000 }, false, NOW)).toBe(42)
-  })
-
-  it('uses live progress.durationMs when the block carries no recorded duration', () => {
-    const block = task({ startedAt: NOW - 999_999 })
-    expect(computeSubagentElapsed(block, { durationMs: 8000 }, true, NOW)).toBe(8)
   })
 })
 

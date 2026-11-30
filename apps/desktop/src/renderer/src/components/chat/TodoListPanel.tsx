@@ -16,6 +16,7 @@ export interface TodoListPanelItem {
 interface TodoListPanelProps {
   items: TodoListPanelItem[]
   expanded?: boolean
+  hideHeader?: boolean
   onToggle?: () => void
   trailing?: ReactNode
   className?: string
@@ -25,6 +26,7 @@ interface TodoListPanelProps {
 export function TodoListPanel({
   items,
   expanded = true,
+  hideHeader = false,
   onToggle,
   trailing,
   className,
@@ -55,19 +57,21 @@ export function TodoListPanel({
 
   return (
     <div className={cn('flex shrink-0 flex-col overflow-hidden', className)}>
-      <div
-        className={cn(
-          'flex shrink-0 items-center gap-1.5 px-3 py-1.5',
-          onToggle && 'cursor-pointer hover:bg-muted/30',
-        )}
-        onClick={onToggle}
-      >
-        <ListTodo className="size-3.5 shrink-0 text-muted-foreground" />
-        <span className={cn('text-xs font-medium text-muted-foreground', !expanded && items.some((item) => item.status === 'in_progress') && 'animate-pulse')}>
-          Todos ({completed}/{items.length})
-        </span>
-        {trailing}
-      </div>
+      {!hideHeader && (
+        <div
+          className={cn(
+            'flex shrink-0 items-center gap-1.5 px-3 py-1.5',
+            onToggle && 'cursor-pointer hover:bg-muted/30',
+          )}
+          onClick={onToggle}
+        >
+          <ListTodo className="size-3.5 shrink-0 text-muted-foreground" />
+          <span className={cn('text-xs font-medium text-muted-foreground', !expanded && items.some((item) => item.status === 'in_progress') && 'animate-pulse')}>
+            Todos ({completed}/{items.length})
+          </span>
+          {trailing}
+        </div>
+      )}
 
       {expanded && (
         <div className={cn('max-h-35 overflow-y-auto border-t border-border p-1', listClassName)}>

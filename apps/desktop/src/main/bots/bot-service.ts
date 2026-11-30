@@ -79,10 +79,12 @@ export interface BotServiceDeps {
   afterRotate?: (botId: string, from: string, to: string) => void
   superoneHome: () => string
   isEnabled: () => boolean
+  isHarnessDisabled?: (harnessId: HarnessId) => boolean
   /** The harness a new main bot runs on. */
   defaultHarness: () => HarnessId
   getSession: (sessionId: string) => LiveSession | null
   disposeSession: (sessionId: string) => Promise<void>
+  sendToSession?: (sessionId: string, content: string, clientMessageId: string) => Promise<void>
 }
 
 export interface BotHomeThread {
@@ -114,12 +116,23 @@ export class BotService {
   ensureMainBot(): BotRow | null {
     if (!this.isEnabled()) return null
     const existing = getMainBotRow()
-    if (existing) return existing
+    if (existing) {
+      if (existing.spec && this.deps.isHarnessDisabled?.(existing.spec.runtime.harnessId)) {
+        const nextHarness = this.deps.defaultHarness()
+        if (nextHarness !== existing.spec.runtime.harnessId && !this.deps.isHarnessDisabled(nextHarness)) {
+          return this.update(existing.id, {
+            ...existing.spec,
+            runtime: { harnessId: nextHarness },
+          }).row
+        }
+      }
+      return existing
+    }
     const spec: BotSpec = {
       version: BOT_SPEC_VERSION,
       name: 'SuperBot',
       description: 'Your main bot. Ask it to create and manage your other bots.',
-      avatar: { emoji: '🤖' },
+      avatar: { preset: 'visor', color: '#6366f1' },
       runtime: { harnessId: this.deps.defaultHarness() },
       computer: { kind: 'host' },
     }
@@ -189,7 +202,13 @@ export class BotService {
   }
 
   private workSessions(botId: string): { workSessions?: BotSummary['workSessions'] } {
-    const sessions = listBotWorkSessions(botId).filter((session) => !session.settled).map(({ sessionId, title }) => ({ sessionId, title }))
+    const sessions = listBotWorkSessions(botId)
+      .filter((session) => !session.settled)
+      .map(({ sessionId, title, projectPath }) => ({
+        sessionId,
+        title,
+        ...(projectPath ? { projectPath } : {}),
+      }))
     return sessions.length ? { workSessions: sessions } : {}
   }
 
@@ -303,6 +322,26 @@ export class BotService {
     resetBotNodeUnread(thread.environmentId, thread.sessionId)
     notifyBotList()
     return { botId, sessionId: thread.sessionId, projectPath: thread.projectPath }
+  }
+
+  async forwardToBot(botId: string, content: string): Promise<BotHomeThread> {
+    const row = this.requireBot(botId)
+    const thread = await this.openHome(botId)
+    const nodeId = botNodeId(row)
+    if (nodeId) {
+      const { getEnvironmentHost } = await import('../environment/environment-host')
+      await getEnvironmentHost().sendSessionMessage(nodeId, {
+        sessionId: thread.sessionId,
+        text: content,
+        echoUserMessage: true,
+        clientMessageId: randomUUID(),
+        projectPath: thread.projectPath,
+      })
+    } else {
+      if (!this.deps.sendToSession) throw new Error('Session sender is not configured.')
+      await this.deps.sendToSession(thread.sessionId, content, randomUUID())
+    }
+    return thread
   }
 
   /** `/new` from the Bots page: a fresh Home Thread wherever the bot runs. */

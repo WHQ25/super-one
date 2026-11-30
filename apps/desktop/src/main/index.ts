@@ -1,3 +1,6 @@
+import { BOT_HARNESS_IDS } from '@superone/shared/bot'
+import type { HarnessId } from '@superone/shared/agent-types'
+import { getHarnessManager } from './harness/service'
 import { registerAppIconIpc, setAppIconFile } from './app-icon-settings'
 import { getMainPluginHost } from './kernel/main-plugin-host'
 import { createReviewMainPlugin, ReviewServiceToken } from './review/review-plugin'
@@ -124,6 +127,7 @@ import { BotReviewer } from './bots/bot-review'
 import { BotRoutineRunner } from './bots/bot-routines'
 import { BotToolsReloader } from './bots/bot-tools-reload'
 import { RoomFloor, setRoomFloor } from './bots/bot-rooms'
+import { setReactionsChangedListener } from './db-bot-reactions'
 import { copyBotMcpServers, setBotToolScopeResolver } from './bots/bot-tools-scope'
 import { setHostConfirmWaitsForever } from './session/host-confirm-registry'
 import { collaborationStore } from './session/collaboration-mailbox'
@@ -136,6 +140,7 @@ import { botsRoot } from '@superone/runtime/fs/bot-home'
 import { buildBotMemoryIndex } from '@superone/runtime/fs/bot-memory'
 import { sep as pathSep } from 'node:path'
 import { registerTerminalIpc } from './terminal/terminal-ipc'
+import { resolveDesktopTerminalCwd } from './terminal/resolve-terminal-cwd'
 import { TerminalManager } from './terminal/terminal-manager'
 import { addTerminalCommandRule, isTerminalCommandPreapproved, listAllTerminalCommandRules, removeTerminalCommandRule } from './db-terminal-command-rules'
 import { addSessionTerminalCommandRule, isTerminalCommandAllowedForSession } from '@superone/runtime/terminal/session-rules'
@@ -689,9 +694,27 @@ configureBotService({
     if (bot) void botReviewer?.review(bot, homeSessionId, 'rotation')
   },
   isEnabled: () => readAppSettings().experimentalBotsEnabled === true,
-  defaultHarness: () => readAppSettings().suggestionHarness?.provider ?? 'claude',
+  isHarnessDisabled: (harnessId) => !getHarnessManager().get(harnessId).enabled,
+  defaultHarness: () => {
+    const settings = readAppSettings()
+    const harnesses = getHarnessManager()
+    const enabled = (id: string | undefined): id is HarnessId =>
+      Boolean(id && (BOT_HARNESS_IDS as readonly string[]).includes(id) && harnesses.get(id as HarnessId).enabled)
+    const suggested = settings.suggestionHarness?.provider
+    if (enabled(suggested)) return suggested
+    for (const key of settings.harnessOrder ?? []) {
+      const id = key.startsWith('acp:') ? `acp-${key.slice(4)}` : key
+      if (enabled(id)) return id
+    }
+    return BOT_HARNESS_IDS.find((id) => harnesses.get(id).enabled) ?? 'claude'
+  },
   getSession: (sessionId) => sessionManager.getSession(sessionId),
   disposeSession: (sessionId) => sessionManager.disposeSession(sessionId),
+  sendToSession: async (sessionId, content, clientMessageId) => {
+    const session = sessionManager.getSession(sessionId) ?? await sessionManager.resumeSession(sessionId, { passive: true })
+    if (!session) throw new Error(`Session not found: ${sessionId}`)
+    await session.send({ content, clientMessageId, priority: 'next' })
+  },
 })
 botReviewer = new BotReviewer({ sessions: sessionManager, bots: getBotService()!, superoneHome, remoteThread: (bot, sessionId) => nodeReviewThread(bot, sessionId, superoneHome) })
 botToolsReloader = new BotToolsReloader({ bots: getBotService()!, sessions: sessionManager })
@@ -701,6 +724,7 @@ setRoomFloor(new RoomFloor({
   onChanged: (roomId) => safeSend(BOT_CHANNELS.roomsChanged, roomId),
   seats: botRoomSeats(localRoomSeats({ sessions: sessionManager, bots: getBotService()! }), superoneHome),
 }))
+setReactionsChangedListener((sessionId) => safeSend(BOT_CHANNELS.reactionsChanged, sessionId))
 setSandboxManager(createSandboxManager({
   superoneHome,
   cliVersion: () => app.getVersion(),
@@ -1252,12 +1276,14 @@ setTerminalToolDeps({
 })
 let terminalSweepTimer: ReturnType<typeof setInterval> | null = null
 
-function resolveTerminalCwd(projectPath: string, sessionId?: string): string {
-  if (sessionId) {
-    const session = sessionManager.getSession(sessionId)
-    if (session) return session.cwd
-  }
-  return projectPath
+function resolveTerminalCwd(projectPath: string, sessionId?: string, cwd?: string): string {
+  return resolveDesktopTerminalCwd({
+    projectPath,
+    sessionId,
+    cwd,
+    getSession: (id) => sessionManager.getSession(id),
+    getBotOwner: (id, path) => getBotService()?.sessionBot(id, path) ?? null,
+  })
 }
 
 function isGlassEnabled(): boolean {
@@ -5300,6 +5326,11 @@ function registerIpcHandlers(): void {
   watchBotList(() => safeSend(BOT_CHANNELS.changed))
   try {
     getBotService()?.ensureMainBot()
+    void import('./bots/bot-work').then(({ reattachBotWorkSessions }) => {
+      reattachBotWorkSessions()
+    }).catch((err) => {
+      log.warn('[bots] reattaching bot work sessions failed:', err)
+    })
   } catch (err) {
     log.warn('[bots] seeding the main bot failed:', err)
   }

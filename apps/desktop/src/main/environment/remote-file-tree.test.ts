@@ -1,5 +1,6 @@
 import { OFFICE_PREVIEW_MAX_BYTES } from '@superone/shared/file-preview'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createHash } from 'node:crypto'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -20,6 +21,7 @@ import {
   deleteRemoteFile,
   copyLocalPathsIntoRemote,
   movePathsIntoRemote,
+  MAX_MEDIA_TRANSFER_BYTES,
   readRemoteProjectFile,
   saveRemoteProjectFile,
   getRemoteGitInfo,
@@ -37,6 +39,7 @@ import type { EnvironmentHost } from './environment-host'
 import { parseGitStatusOutput } from '../git-status-utils'
 import { localFileUrlToPath } from '@superone/shared/path-display'
 import { mediaFileGrants } from '../media-file-grants'
+import { resetRemoteProjectFileCache } from './session-file-resolver'
 
 describe('normalizeHostPath / hostPathsEqual', () => {
   it('strips trailing slashes and unifies separators', () => {
@@ -541,53 +544,165 @@ describe('getRemoteGitMentionCapabilities', () => {
   })
 })
 
+/** `workspace.readFile` of a current node over an in-memory project: conditional on blob ids, capped at 10 MiB a read. */
+function nodeWorkspace(files: Record<string, Buffer>) {
+  let mtimeMs = 1_700_000_000_000
+  const blobOid = (bytes: Buffer) => createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex')
+  let sent = 0
+  const readFile = vi.fn(async (input: { relativePath: string; ifNoneMatch?: string[]; offset?: number; limit?: number }) => {
+    const bytes = files[input.relativePath]
+    if (!bytes) throw Object.assign(new Error('file not found'), { code: 'not_found' })
+    const stamp = { size: bytes.length, mtimeMs }
+    const answer = (content: Buffer, extra: object = {}) => { sent += content.length; return { content, ...stamp, ...extra } }
+    if (input.limit !== undefined) return answer(bytes.subarray(input.offset ?? 0, (input.offset ?? 0) + input.limit))
+    const oid = blobOid(bytes)
+    if (input.ifNoneMatch?.includes(oid)) return answer(Buffer.alloc(0), { oid, notModified: true })
+    if (bytes.length > 10 * 1024 * 1024) return answer(Buffer.alloc(0), { oid, tooLarge: true })
+    return answer(bytes, { oid })
+  })
+  return {
+    readFile,
+    host: mockHost({ workspace: () => ({ readFile }) }),
+    sent: () => sent,
+    oid: (relativePath: string) => blobOid(files[relativePath]!),
+    write: (relativePath: string, bytes: Buffer) => { files[relativePath] = bytes; mtimeMs += 0.25 },
+    remove: (relativePath: string) => { delete files[relativePath] },
+  }
+}
+
 describe('readRemoteProjectFile / saveRemoteProjectFile', () => {
-  it('reads text via workspace.readFile', async () => {
-    const readFile = vi.fn().mockResolvedValue({
-      content: Buffer.from('export const x = 1\n'),
-    })
-    const host = mockHost({
-      workspace: () => ({ readFile }),
-    })
-    const result = await readRemoteProjectFile(host, 'remote:conn-1:/work/app', 'src/a.ts')
+  const copies = new Set<string>()
+  const project = { environmentId: 'env-1', projectId: 'proj-1' }
+  beforeEach(() => resetRemoteProjectFileCache())
+  afterEach(() => {
+    for (const path of copies) rmSync(path, { force: true })
+    copies.clear()
+  })
+
+  /** Read a project file, and the local copy a media answer points at. */
+  async function read(host: EnvironmentHost, filePath: string) {
+    const result = await readRemoteProjectFile(host, 'remote:conn-1:/work/app', filePath)
+    const local = localFileUrlToPath(result?.content)
+    if (local) copies.add(local)
+    return { result, local }
+  }
+
+  it('reads text with one conditional workspace.readFile', async () => {
+    const node = nodeWorkspace({ 'src/a.ts': Buffer.from('export const x = 1\n') })
+    const { result } = await read(node.host, 'src/a.ts')
     expect(result).toMatchObject({
       path: 'src/a.ts',
       content: 'export const x = 1\n',
       language: 'typescript',
     })
-    expect(readFile).toHaveBeenCalledWith({
-      project: { environmentId: 'env-1', projectId: 'proj-1' },
-      relativePath: 'src/a.ts',
-    })
+    expect(node.readFile).toHaveBeenCalledTimes(1)
+    expect(node.readFile).toHaveBeenCalledWith({ project, relativePath: 'src/a.ts', ifNoneMatch: [] })
   })
 
-  it('surfaces a read failure instead of returning it as empty text', async () => {
-    const readFile = vi.fn().mockRejectedValue(new Error('node unreachable'))
-    const host = mockHost({ workspace: () => ({ readFile }) })
+  it('reads an unchanged file again without its content crossing the network', async () => {
+    const node = nodeWorkspace({ 'src/a.ts': Buffer.from('export const x = 1\n') })
+    await read(node.host, 'src/a.ts')
+    const sent = node.sent()
+    const { result } = await read(node.host, 'src/a.ts')
+    expect(result).toMatchObject({ content: 'export const x = 1\n' })
+    expect(node.readFile).toHaveBeenLastCalledWith({ project, relativePath: 'src/a.ts', ifNoneMatch: [node.oid('src/a.ts')] })
+    expect(node.sent()).toBe(sent)
+
+    node.write('src/a.ts', Buffer.from('export const x = 2\n'))
+    expect((await read(node.host, 'src/a.ts')).result).toMatchObject({ content: 'export const x = 2\n' })
+  })
+
+  it('surfaces a read failure instead of returning it as empty text, even with a cached copy', async () => {
+    const node = nodeWorkspace({ 'src/a.ts': Buffer.from('x') })
+    await read(node.host, 'src/a.ts')
+    node.readFile.mockRejectedValue(new Error('node unreachable'))
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const result = await readRemoteProjectFile(host, 'remote:conn-1:/work/app', 'src/a.ts')
+    const { result } = await read(node.host, 'src/a.ts')
     expect(result).toMatchObject({ content: '', error: 'node unreachable' })
     expect(warn).toHaveBeenCalled()
   })
 
-  it('inlines a project docx as an office data URI instead of calling the zip binary', async () => {
-    const bytes = Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x00])
-    const readFile = vi.fn().mockResolvedValue({ content: bytes })
-    const host = mockHost({ workspace: () => ({ readFile }) })
-    const result = await readRemoteProjectFile(host, 'remote:conn-1:/work/app', 'docs/report.docx')
-    expect(result?.language).toBe('office')
-    expect(result?.content.startsWith('data:application/vnd.openxmlformats-officedocument.wordprocessingml.document;base64,')).toBe(true)
+  it('reports a file the node deleted as missing, not as its cached copy', async () => {
+    const node = nodeWorkspace({ 'src/a.ts': Buffer.from('x') })
+    await read(node.host, 'src/a.ts')
+    node.remove('src/a.ts')
+    expect((await read(node.host, 'src/a.ts')).result).toMatchObject({ content: '', error: 'missing' })
+  })
+
+  it('refuses text past the transfer cap without fetching it', async () => {
+    const node = nodeWorkspace({ 'logs/huge.log': Buffer.alloc(10 * 1024 * 1024 + 1, 0x61) })
+    expect((await read(node.host, 'logs/huge.log')).result).toMatchObject({ content: '', language: 'too-large' })
+    expect(node.sent()).toBe(0)
   })
 
   it('relativizes a host-absolute path against the project root', async () => {
     // Chat file chips cite the agent's absolute path; it must not be resolved
     // against the project root a second time.
-    const readFile = vi.fn().mockResolvedValue({ content: Buffer.from('# hi\n') })
-    const host = mockHost({ workspace: () => ({ readFile }) })
-    await readRemoteProjectFile(host, 'remote:conn-1:/work/app', '/work/app/docs/a.md')
-    expect(readFile).toHaveBeenCalledWith({
-      project: { environmentId: 'env-1', projectId: 'proj-1' },
-      relativePath: 'docs/a.md',
+    const node = nodeWorkspace({ 'docs/a.md': Buffer.from('# hi\n') })
+    await read(node.host, '/work/app/docs/a.md')
+    expect(node.readFile).toHaveBeenCalledWith({ project, relativePath: 'docs/a.md', ifNoneMatch: [] })
+  })
+
+  describe('project media', () => {
+    // File grants resolve against the app's data directory.
+    beforeEach(() => { zoneState.userData = mkdtempSync(join(tmpdir(), 'rft-media-')) })
+    afterEach(() => rmSync(zoneState.userData, { recursive: true, force: true }))
+
+    it('answers with a granted local copy for preview and file actions, not a data URI', async () => {
+      const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 0])
+      const docx = Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x00])
+      const node = nodeWorkspace({ 'output/pic.png': png, 'docs/report.docx': docx })
+      const image = await read(node.host, '/work/app/output/pic.png')
+      expect(image.result?.language).toBe('image')
+      expect(readFileSync(image.local!)).toEqual(png)
+      expect(mediaFileGrants().has(image.local!)).toBe(true)
+
+      const office = await read(node.host, 'docs/report.docx')
+      expect(office.result?.language).toBe('office')
+      expect(readFileSync(office.local!)).toEqual(docx)
+    })
+
+    it('reuses an unchanged image and refreshes a same-size edit within one millisecond', async () => {
+      const node = nodeWorkspace({ 'output/pic.png': Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 0]) })
+      const first = await read(node.host, 'output/pic.png')
+      const again = await read(node.host, 'output/pic.png')
+      expect(again.local).toBe(first.local)
+      expect(node.sent()).toBe(8)
+
+      const edited = Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 1, 1, 1])
+      node.write('output/pic.png', edited)
+      const changed = await read(node.host, 'output/pic.png')
+      expect(changed.local).toBe(first.local)
+      expect(readFileSync(changed.local!)).toEqual(edited)
+    })
+
+    it('fetches a video past the single-read cap in windows', async () => {
+      const video = Buffer.alloc(11 * 1024 * 1024, 7)
+      const node = nodeWorkspace({ 'media/run.mp4': video })
+      const { result, local } = await read(node.host, 'media/run.mp4')
+      expect(result?.language).toBe('video')
+      expect(readFileSync(local!).equals(video)).toBe(true)
+      expect(node.readFile.mock.calls.filter(([input]) => input.limit !== undefined)).toHaveLength(3)
+    })
+
+    it('refuses media past the transfer budget without fetching it', async () => {
+      const readFile = vi.fn(async () => ({ content: Buffer.alloc(0), size: MAX_MEDIA_TRANSFER_BYTES + 1, mtimeMs: 1, tooLarge: true }))
+      const { result, local } = await read(mockHost({ workspace: () => ({ readFile }) }), 'media/film.mp4')
+      expect(result).toMatchObject({ content: '', language: 'too-large' })
+      expect(local).toBeNull()
+      expect(readFile).toHaveBeenCalledTimes(1)
+    })
+
+    it('does not fall back to a cached image when the node is offline or deleted it', async () => {
+      const node = nodeWorkspace({ 'output/pic.png': Buffer.from([0x89, 0x50, 0x4e, 0x47]) })
+      await read(node.host, 'output/pic.png')
+      node.readFile.mockRejectedValueOnce(new Error('node offline'))
+      const offline = await read(node.host, 'output/pic.png')
+      expect(offline.result).toMatchObject({ content: '', error: 'node offline' })
+      expect(offline.local).toBeNull()
+
+      node.remove('output/pic.png')
+      expect((await read(node.host, 'output/pic.png')).result).toMatchObject({ content: '', error: 'missing' })
     })
   })
 
@@ -666,83 +781,6 @@ describe('readRemoteProjectFile / saveRemoteProjectFile', () => {
       })
       const result = await readRemoteProjectFile(host, 'remote:conn-1:/work/app', '/home/node/.superone/node/sync/s1/agent/none.md')
       expect(result).toMatchObject({ content: '', error: 'missing' })
-    })
-  })
-
-  describe('project image cache', () => {
-    const copies = new Set<string>()
-    beforeEach(() => { zoneState.userData = mkdtempSync(join(tmpdir(), 'rft-image-')) })
-    afterEach(() => {
-      for (const path of copies) rmSync(path, { force: true })
-      copies.clear()
-      rmSync(zoneState.userData, { recursive: true, force: true })
-    })
-
-    function imageHost() {
-      let bytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 0])
-      let mtimeMs = 1_700_000_000_000
-      const readFile = vi.fn(async () => ({ content: bytes }))
-      const listDir = vi.fn(async () => [{ name: 'pic.png', type: 'file', size: bytes.length, mtimeMs }])
-      const host = mockHost({ workspace: () => ({ readFile, listDir }) })
-      return { host, readFile, listDir, bytes: () => bytes, replace: () => { bytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 1, 1, 1]); mtimeMs += 0.25 } }
-    }
-
-    async function readImage(host: EnvironmentHost) {
-      const result = await readRemoteProjectFile(host, 'remote:conn-1:/work/app', '/work/app/output/pic.png')
-      const local = localFileUrlToPath(result?.content)
-      if (local) copies.add(local)
-      return { result, local }
-    }
-
-    it('returns a readable local file for native gallery preview and file actions', async () => {
-      const source = imageHost()
-      const { result, local } = await readImage(source.host)
-      expect(result?.language).toBe('image')
-      expect(local).toBeTruthy()
-      expect(readFileSync(local!)).toEqual(source.bytes())
-      expect(mediaFileGrants().has(local!)).toBe(true)
-      expect(source.readFile).toHaveBeenCalledWith({ project: { environmentId: 'env-1', projectId: 'proj-1' }, relativePath: 'output/pic.png' })
-    })
-
-    it('reuses unchanged images and refreshes a same-size edit within one millisecond', async () => {
-      const source = imageHost()
-      const first = await readImage(source.host)
-      const again = await readImage(source.host)
-      expect(first.local).toBeTruthy()
-      expect(again.local).toBe(first.local)
-      expect(source.readFile).toHaveBeenCalledTimes(1)
-      source.replace()
-      const changed = await readImage(source.host)
-      expect(changed.local).toBe(first.local)
-      expect(readFileSync(changed.local!)).toEqual(source.bytes())
-      expect(source.readFile).toHaveBeenCalledTimes(2)
-    })
-
-    it('does not return a stale cached image after the node deletes it', async () => {
-      const source = imageHost()
-      await readImage(source.host)
-      source.listDir.mockResolvedValue([])
-      const { result, local } = await readImage(source.host)
-      expect(result).toMatchObject({ content: '', error: 'missing' })
-      expect(local).toBeNull()
-    })
-
-    it('keeps the project transfer limit and skips downloading an oversized image', async () => {
-      const source = imageHost()
-      source.listDir.mockResolvedValue([{ name: 'pic.png', type: 'file', size: 11 * 1024 * 1024, mtimeMs: 1_700_000_000_000 }])
-      const { result, local } = await readImage(source.host)
-      expect(result).toMatchObject({ content: '', language: 'too-large' })
-      expect(local).toBeNull()
-      expect(source.readFile).not.toHaveBeenCalled()
-    })
-
-    it('surfaces an offline node instead of falling back to a cached image', async () => {
-      const source = imageHost()
-      await readImage(source.host)
-      source.listDir.mockRejectedValue(new Error('node offline'))
-      const { result, local } = await readImage(source.host)
-      expect(result).toMatchObject({ content: '', error: 'node offline' })
-      expect(local).toBeNull()
     })
   })
 

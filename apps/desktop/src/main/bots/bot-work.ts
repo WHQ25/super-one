@@ -7,11 +7,13 @@
  * standing consent, so no launch confirmation is asked.
  */
 
-import { existsSync } from 'node:fs'
-import { relative, resolve, sep } from 'node:path'
+import { existsSync, readFileSync } from 'node:fs'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 import type { PermissionMode, SessionAgentLaunchProposal } from '@superone/shared/agent-types'
-import { botPermissionMode, permissionModeRank } from '@superone/shared/bot'
-import type { BotRow } from '../db-bots'
+import { BOT_GIT_PUSH_RULES, botPermissionMode, permissionModeRank } from '@superone/shared/bot'
+import { listBotWorkSessionsToReattach, moveSessionToProject, type BotRow } from '../db-bots'
+import { addRecentFolder, getProjectId } from '../recent-folders'
+import { notifySessionList } from '../session-list-watch'
 import { createBotCheckout, isBotCheckoutPath } from './bot-checkouts'
 import type { BotService } from './bot-service'
 
@@ -20,7 +22,8 @@ export const BOT_WORK_PROTOCOL = [
   'Repositories and work sessions:',
   '- You work on a repository only in a checkout of your own. Start a work session with session_collab_request and set config.cwd to the repository\'s path from your definition; the host makes a checkout under your home on a branch bot/<you>/<topic>. Other paths, other machines and repositories not on your list are refused.',
   '- Work sessions run in your environment with your memory and permissions, report back to you with session_collab_send, and need no approval to start. Settle or remove the ones you no longer need.',
-  '- Push only bot/… branches. Open a pull request instead of merging. Never force-push, never push to the default branch, never rewrite someone else\'s history.',
+  '- Parallelize independent work: whenever tasks span multiple repositories, branches, or independent modules/investigations without data dependencies, launch multiple work sessions concurrently (e.g. multiple entries in a single session_collab_request call) instead of serializing them; each receives its own isolated checkout.',
+  BOT_GIT_PUSH_RULES,
 ]
 
 /** A bot session that may start work sessions: home, run or room — not a work session or a review fork. */
@@ -72,4 +75,39 @@ export async function prepareBotLaunches(bot: BotRow, launches: SessionAgentLaun
     prepared.push({ ...launch, mode: 'spawn', config: { ...config, cwd, ...(permissionMode ? { permissionMode } : {}) } })
   }
   return prepared
+}
+
+function resolveMainRepoFromDotGit(worktreePath: string): string | null {
+  try {
+    const dotGit = readFileSync(join(worktreePath, '.git'), 'utf8')
+    const match = /^gitdir:\s*(.+)$/m.exec(dotGit)
+    if (!match?.[1]) return null
+    const gitdir = resolve(worktreePath, match[1].trim())
+    const commondir = readFileSync(join(gitdir, 'commondir'), 'utf8').trim()
+    if (!commondir) return null
+    const repoPath = dirname(resolve(gitdir, commondir))
+    return existsSync(repoPath) ? repoPath : null
+  } catch {
+    return null
+  }
+}
+
+export function reattachBotWorkSessions(): number {
+  let moved = 0
+  const notified = new Set<string>()
+  for (const row of listBotWorkSessionsToReattach()) {
+    const repoPath = resolveMainRepoFromDotGit(row.worktreePath)
+    if (!repoPath || isInside(row.homePath, repoPath)) continue
+    let projectId = getProjectId(repoPath)
+    if (!projectId) {
+      addRecentFolder(repoPath)
+      projectId = getProjectId(repoPath)
+    }
+    if (!projectId) continue
+    moveSessionToProject(row.sessionId, projectId)
+    moved += 1
+    notified.add(repoPath)
+  }
+  for (const repoPath of notified) notifySessionList(repoPath)
+  return moved
 }

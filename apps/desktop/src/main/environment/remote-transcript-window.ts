@@ -16,6 +16,7 @@ import {
   windowCoverage,
   windowLookup,
   type TranscriptWindowState,
+  type WindowStoreMessage,
 } from '@superone/shared/transcript-window/window-store'
 
 /**
@@ -63,6 +64,14 @@ export interface DesktopWindowOpen {
 const auxiliaryByWindow = new WeakMap<TranscriptWindowSync, HeldRestoreData>()
 /** The state of each held window's last tail read, so the next one names what it still holds. */
 const stateByWindow = new WeakMap<TranscriptWindowSync, Record<string, unknown>>()
+/**
+ * The window a tail read let go of when it stopped inside a message (coverage
+ * holds at most `MAX_COVERAGE_PAIRS` fragments). Older pages name what it
+ * held before their anchor and take the bodies back from it.
+ */
+const droppedByWindow = new WeakMap<TranscriptWindowSync, TranscriptWindowState>()
+/** The cursor of each held window's last read, for a page answered from what main holds. */
+const cursorByWindow = new WeakMap<TranscriptWindowSync, Pick<SessionLoadResult, 'cursor' | 'summarized'>>()
 
 type WindowCall = (request: TranscriptWindowRequest & { holder: string }) => Promise<TranscriptWindowResult>
 
@@ -79,9 +88,20 @@ export async function loadRemoteTranscriptWindow(
   input: DesktopWindowOpen,
 ): Promise<{ snapshot: SessionLoadResult; held: TranscriptWindowSync }> {
   const placement = input.direction === 'before' ? 'older' : input.direction === 'after' ? 'newer' : 'replace'
+  // A patch can move the window start after the chat read its edge: an older
+  // page continues from where main's window starts now.
+  if (placement === 'older' && held) {
+    if (!held.current.older) return { held, snapshot: heldSnapshot(held, input.sessionId) }
+    input = { ...input, anchor: held.current.older }
+  }
   const auxiliary = !input.anchor && held ? auxiliaryByWindow.get(held) : undefined
   const heldState = !input.anchor && held ? stateByWindow.get(held) : undefined
   const haveState = heldStateDigests(heldState)
+  const dropped = held ? droppedByWindow.get(held) : undefined
+  const anchorIndex = input.anchor && held?.current.messages.find((message) => message.id === input.anchor!.messageId)?.index
+  const covered = held && held.current.messages.length
+    ? (placement === 'older' && dropped && input.anchor && heldBefore(dropped.messages, input.anchor, anchorIndex)) || held.current.messages
+    : null
   const budget = desktopWindowBudget(input)
   const request = (have: boolean): TranscriptWindowRequest & { holder: string } => ({
     sessionId: input.sessionId,
@@ -92,19 +112,28 @@ export async function loadRemoteTranscriptWindow(
     ...(haveState ? { haveState } : {}),
     ...(!input.anchor ? { includeSessionRow: true } : {}),
     folds: true,
+    cutRows: true,
+    keepHeld: true,
     ...(input.anchor ? { anchor: input.anchor, direction: input.direction } : {}),
-    ...(have && held && held.current.messages.length ? { have: windowCoverage(held.current.messages, held.current.compactRows) } : {}),
+    ...(have && held && covered ? { have: windowCoverage(covered, held.current.compactRows, held.current.cutRows) } : {}),
   })
+  const startedAt = held?.current.older
   let result = await call(request(true))
-  let applied = mergeDesktopWindow(held?.current ?? null, result, placement)
+  // A patch moved the start while the page was read: joining it would leave a gap.
+  if (placement === 'older' && held && held.current.older !== startedAt) return { held, snapshot: heldSnapshot(held, input.sessionId) }
+  let applied = mergeDesktopWindow(held?.current ?? null, result, placement, dropped)
   if (applied.missing.length) {
     result = await call(request(false))
-    applied = mergeDesktopWindow(null, result, 'replace')
+    applied = mergeDesktopWindow(placement === 'replace' ? null : held?.current ?? null, result, placement)
   }
   if (applied.missing.length) throw new Error('Transcript window is missing bodies')
   // Keep the sync the fold pages were loaded into. A new one would drop them.
   const sync = held ?? new TranscriptWindowSync(applied.state)
-  if (held) sync.replace(applied.state)
+  if (held) {
+    if (!input.anchor) rememberDropped(sync, held.current, applied.state)
+    sync.replace(applied.state)
+  }
+  if (!sync.current.older) droppedByWindow.delete(sync)
   if (!input.anchor) {
     // State first: the restore data's digest covers `realtimeSegments`, which a state claim may have kept.
     result = restoreHeldState(result, heldState)
@@ -115,6 +144,7 @@ export async function loadRemoteTranscriptWindow(
     if (result.state) stateByWindow.set(sync, result.state)
     else stateByWindow.delete(sync)
   }
+  cursorByWindow.set(sync, { cursor: result.cursor, ...(result.summarized ? { summarized: true as const } : {}) })
   return {
     held: sync,
     snapshot: {
@@ -129,6 +159,40 @@ export async function loadRemoteTranscriptWindow(
       transcriptWindow: { older: sync.current.older, newer: sync.current.newer, total: sync.current.total },
     },
   }
+}
+
+/** The window main holds, as a page read returns it, for a page that had nothing to add. */
+function heldSnapshot(sync: TranscriptWindowSync, sessionId: string): SessionLoadResult {
+  const read = cursorByWindow.get(sync)
+  return {
+    sessionId,
+    state: {},
+    messages: sync.messages(),
+    before: null,
+    cursor: read?.cursor ?? { sequence: '0', epoch: '', version: 0 },
+    ...(read?.summarized ? { summarized: true as const } : {}),
+    transcriptWindow: { older: sync.current.older, newer: sync.current.newer, total: sync.current.total },
+  }
+}
+
+function fragmentCount(state: TranscriptWindowState): number {
+  return state.messages.reduce((count, message) => count + message.fragments.length, 0)
+}
+
+/**
+ * Keep the window a tail read or a patch let go of: rows above its new start,
+ * or the head of its first message. A smaller window does not replace a
+ * larger one still being paged back in.
+ */
+function rememberDropped(sync: TranscriptWindowSync, previous: TranscriptWindowState, next: TranscriptWindowState): void {
+  const first = previous.messages[0]
+  if (!first || !next.older) return
+  const kept = next.messages.find((message) => message.id === first.id)
+  const firstKey = first.fragments[0]?.key
+  if (kept && (firstKey === undefined || kept.fragments.some((fragment) => fragment.key === firstKey))) return
+  const stashed = droppedByWindow.get(sync)
+  if (stashed && fragmentCount(stashed) > fragmentCount(previous)) return
+  droppedByWindow.set(sync, previous)
 }
 
 /** Window read, or `session.load` when this host does not serve the method. */
@@ -157,7 +221,10 @@ export function presentDesktopWindowPatch(
   event: Extract<AgentEvent, { type: 'transcript_window' }>,
 ): Extract<AgentEvent, { type: 'transcript_window' }> | null {
   const changed = new Set(event.patch.messages.map((message) => message.id))
+  const previous = sync.current
   if (!sync.applyPatch(event.patch)) return null
+  rememberDropped(sync, previous, sync.current)
+  if (!sync.current.older) droppedByWindow.delete(sync)
   const edges = { older: sync.current.older, newer: sync.current.newer, total: sync.current.total }
   return {
     ...event,
@@ -172,17 +239,41 @@ export function presentDesktopWindowPatch(
   }
 }
 
+/**
+ * The run of `messages` before `anchor`, ending inside its message. Without
+ * the anchor's message, the rows before its index; null when none are.
+ */
+function heldBefore(messages: readonly WindowStoreMessage[], anchor: TranscriptWindowAnchor, anchorIndex?: number): WindowStoreMessage[] | null {
+  const at = messages.findIndex((message) => message.id === anchor.messageId)
+  if (at < 0) {
+    const run = anchorIndex === undefined ? [] : messages.filter((message) => message.index < anchorIndex)
+    return run.length ? run : null
+  }
+  const message = messages[at]
+  // A key main never held is newer than all of it: the reply grew while main was not patched.
+  const found = anchor.key === undefined ? 0 : message.fragments.findIndex((fragment) => fragment.key === anchor.key)
+  const cut = found < 0 ? message.fragments.length : found
+  // A slice is partial, so its coverage lists fragments rather than a whole-row manifest.
+  const head = cut > 0 ? [{ ...message, fragments: message.fragments.slice(0, cut), omittedAfter: message.omittedAfter + message.fragments.length - cut }] : []
+  const run = [...messages.slice(0, at), ...head]
+  return run.length ? run : null
+}
+
 function mergeDesktopWindow(
   held: TranscriptWindowState | null,
-  result: Pick<TranscriptWindowResult, 'messages' | 'older' | 'newer' | 'total' | 'compactRows'>,
+  result: Pick<TranscriptWindowResult, 'messages' | 'older' | 'newer' | 'total' | 'compactRows' | 'cutRows'>,
   placement: 'replace' | 'older' | 'newer',
+  dropped?: TranscriptWindowState,
 ): { state: TranscriptWindowState; missing: string[] } {
-  const lookup = windowLookup(held)
+  const lookup = windowLookup(held, dropped ? windowLookup(dropped) : undefined)
   if (placement !== 'replace' || !held || held.newer !== null) return applyWindowResult(held, result, lookup, placement)
   const tail = applyWindowResult(null, result, lookup, 'replace')
   if (tail.missing.length) return tail
   const first = tail.state.messages[0]
-  if (!first) return tail
+  // The tail reaches back across what main holds. One that stops inside a
+  // message has a head only its own `older` pages back in: rows held above
+  // it would hide that edge.
+  if (!first || tail.state.messages.some((message) => message.omittedBefore > 0)) return tail
   const cut = held.messages.findIndex((message) => message.id === first.id)
   if (cut > 0) {
     return { missing: [], state: { ...tail.state, messages: [...held.messages.slice(0, cut), ...tail.state.messages], older: held.older } }

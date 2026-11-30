@@ -82,7 +82,7 @@ import {
   SubagentScrollArea,
 } from './presenters/SubagentBlock'
 import { getSubagentColorClasses, portableSubagentColorIndex } from './presenters/subagent-colors'
-import { subagentRunState } from './presenters/subagent-run-state'
+import { subagentRecordedSeconds, subagentRunState } from './presenters/subagent-run-state'
 import { summarizeClaudeProcess } from './presenters/turn-process-stats'
 import { SetupMiniAppDevBlockPresenter } from './presenters/SetupMiniAppDevBlock'
 import { SuperoneCompactToolRowPresenter } from './presenters/SuperoneCompactToolRow'
@@ -632,6 +632,7 @@ function PortableToolGroup({ blocks, sealed }: TurnToolGroupPresenterProps) {
             toolSummary={block.toolSummary}
             status={block.status}
             elapsedSeconds={block.elapsedSeconds}
+            startedAt={block.startedAt}
             result={result?.result}
             isError={result?.isError}
             toolDiff={block.toolDiff}
@@ -731,11 +732,6 @@ function PortableSubagent({
       )]
     })
   }, [childBlocks])
-  const completionElapsed = childBlocks.reduce((maximum, block) => (
-    block.type === 'tool_use' && block.elapsedSeconds
-      ? Math.max(maximum, block.elapsedSeconds)
-      : maximum
-  ), 0)
   return (
     <SubagentBlockPresenter
       toolUseId={taskBlock.toolUseId}
@@ -750,8 +746,8 @@ function PortableSubagent({
       onExpandedChange={setExpanded}
       canOpenFullView={false}
       onOpenFullView={() => undefined}
-      initialElapsed={0}
-      completionElapsed={completionElapsed}
+      startedAt={taskBlock.startedAt}
+      recordedElapsed={subagentRecordedSeconds(taskBlock, childBlocks)}
       stats={{
         // Collapsed, the shell has no children: the badge reads the task's own usage, like the desktop.
         toolCalls: children.length > 0 ? children.length : taskBlock.taskUsage?.toolUses ?? 0,

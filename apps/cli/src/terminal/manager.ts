@@ -46,12 +46,14 @@ interface LiveTerminal {
   agent: AgentTerminal
   /** Session whose agent tool opened the tab; absent for a tab a client opened. */
   agentSessionId: string | undefined
+  projectPath?: string
   /** Last PTY output for idle detection; 0 until the process has printed anything. */
   lastOutputAt: number
 }
 
 export interface NodeTerminalCreateOptions {
   cwd: string
+  projectPath?: string
   title?: string
   cols?: number
   rows?: number
@@ -156,6 +158,7 @@ export class NodeTerminalManager {
       screen,
       agent: undefined as unknown as AgentTerminal,
       agentSessionId: opts.agentSessionId,
+      projectPath: opts.projectPath,
       lastOutputAt: 0,
     }
     live.agent = this.agentView(live, processBaseName(shell))
@@ -215,9 +218,10 @@ export class NodeTerminalManager {
   }
 
   list(): TerminalListItem[] {
-    return [...this.byId.values()].map(({ info, agent, agentSessionId }) => ({
+    return [...this.byId.values()].map(({ info, agent, agentSessionId, projectPath }) => ({
       terminalId: info.terminalId,
       cwd: info.cwd,
+      ...(projectPath ? { projectPath } : {}),
       title: info.title,
       status: info.exitedAt === null ? 'running' : 'exited',
       ownerDeviceId: this.owner(info.terminalId),

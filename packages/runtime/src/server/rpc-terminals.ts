@@ -1,3 +1,4 @@
+import { homedir } from 'node:os'
 import { OPERATION_SCOPES } from '@superone/shared/environment'
 import { asRecord, mapThrown, requireScopes, type RpcHandlerTable } from './rpc-helpers'
 import type { RpcContext as HostRpcContext, RpcResult } from './rpc-context'
@@ -23,7 +24,7 @@ function handleTerminalCreate(payload: unknown, ctx: RpcContext): RpcResult {
   const p = asRecord(payload)
   try {
     const target = terminalWorkspace(p, ctx)
-    const cwd = target?.cwd ?? (typeof p.cwd === 'string' ? p.cwd : process.cwd())
+    const cwd = target?.cwd ?? (typeof p.cwd === 'string' ? (p.cwd === '~' ? homedir() : p.cwd) : process.cwd())
     const info = ctx.terminals.create({
       cwd,
       ...(target ? { projectPath: target.projectPath } : {}),
@@ -53,15 +54,17 @@ function terminalWorkspace(payload: Record<string, unknown>, ctx: RpcContext): {
   if (typeof payload.projectId !== 'string' || !payload.projectId) throw Object.assign(new Error('projectId required'), { code: 'invalid_argument' })
   const project = ctx.projects?.get(payload.projectId)
   if (!project) throw Object.assign(new Error('project not found'), { code: 'not_found' })
-  if (payload.sessionId === undefined) return { projectPath: project.path, cwd: project.path }
+  const wantHome = payload.cwd === '~'
+  if (payload.sessionId === undefined) return { projectPath: project.path, cwd: wantHome ? homedir() : project.path }
   if (typeof payload.sessionId !== 'string' || !payload.sessionId) throw Object.assign(new Error('sessionId must be a nonempty string'), { code: 'invalid_argument' })
   const session = ctx.sessions?.get(payload.sessionId)
   // A composer draft id is not a session here yet. Open at the project, as a
   // local terminal does when that session is not running. A session that
   // belongs to another project is still refused.
-  if (!session) return { projectPath: project.path, cwd: project.path }
+  if (!session) return { projectPath: project.path, cwd: wantHome ? homedir() : project.path }
   if (session.projectId !== project.projectId) throw Object.assign(new Error('session not found in project'), { code: 'not_found' })
-  return { projectPath: project.path, cwd: session.cwd ?? project.path }
+  const isBotNonWork = Boolean(session.botOwner && session.botOwner.role !== 'work')
+  return { projectPath: project.path, cwd: wantHome || isBotNonWork ? homedir() : (session.cwd ?? project.path) }
 }
 
 function handleTerminalList(payload: unknown, ctx: RpcContext): RpcResult {
@@ -70,6 +73,7 @@ function handleTerminalList(payload: unknown, ctx: RpcContext): RpcResult {
   try {
     const target = terminalWorkspace(asRecord(payload), ctx)
     const terminals = ctx.terminals.list().filter(item => !target
+      || item.projectPath === target.projectPath
       || item.cwd === target.cwd || item.cwd === target.projectPath
       || item.cwd.startsWith(target.projectPath.endsWith('/') ? target.projectPath : `${target.projectPath}/`))
     return { result: { terminals } }

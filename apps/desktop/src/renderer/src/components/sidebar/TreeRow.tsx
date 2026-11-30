@@ -10,6 +10,7 @@ import { chatInputAPI } from '@/components/chat/chat-input-api'
 import { useFileTreeStore, type VisibleItem } from '@/stores/file-tree'
 import { useSourceControlStore } from '@/stores/source-control'
 import { openFileTab, openNewFileTab, openBrowserTab } from '@/components/activity/activity-panel-api'
+import { prefetchFilePreview } from '@/components/coding/use-file-preview-data'
 import { toLocalFileUrl } from '@/lib/path-utils'
 import { isHtmlFilePath } from '@/lib/file-link'
 import type { GitFileStatus } from '@superone/shared/agent-types'
@@ -160,6 +161,8 @@ const DOUBLE_CLICK_MS = 400
 const FOLDER_OPEN_DELAY_MS = 100
 /** File click waits out a second click so double-click can open a new tab. */
 const FILE_OPEN_DELAY_MS = 200
+/** How long the pointer rests on a file before its preview is read ahead. */
+const PREFETCH_DWELL_MS = 80
 export const autoExpandedDirs = new Set<string>()
 
 import { getDropAction, getTargetDir, isChildPath, isWithinFolder, toAbsolutePath, internalDragSource } from './drag-drop-utils'
@@ -200,14 +203,23 @@ export const TreeRow = memo(function TreeRow({
   const dragIconRef = useRef<HTMLImageElement | null>(null)
   const clickTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const openTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const prefetchTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
 
   useEffect(() => {
     return () => {
       if (expandTimerRef.current) clearTimeout(expandTimerRef.current)
       clearTimeout(clickTimer.current)
       clearTimeout(openTimer.current)
+      clearTimeout(prefetchTimer.current)
     }
   }, [])
+
+  // A pointer resting on a file usually opens it; a pointer crossing the tree does not.
+  const handlePointerEnter = useCallback(() => {
+    if (item.isDirectory) return
+    prefetchTimer.current = setTimeout(() => prefetchFilePreview(currentFolder, item.path), PREFETCH_DWELL_MS)
+  }, [item.isDirectory, item.path, currentFolder])
+  const handlePointerLeave = useCallback(() => clearTimeout(prefetchTimer.current), [])
 
   const cancelFolderOpen = useCallback(() => {
     clearTimeout(openTimer.current)
@@ -359,6 +371,8 @@ export const TreeRow = memo(function TreeRow({
       onClick={handleClick}
       onDoubleClick={handleDoubleClick}
       onMouseDown={handleMouseDown}
+      onPointerEnter={handlePointerEnter}
+      onPointerLeave={handlePointerLeave}
       onDragStart={handleDragStart}
       onDragEnter={handleDragEnter}
       onDragLeave={handleDragLeave}

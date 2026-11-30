@@ -93,7 +93,46 @@ export function ensureBotsSchema(db: Database.Database): void {
       last_used_at TEXT NOT NULL,
       created_at TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS bot_message_reactions (
+      id TEXT PRIMARY KEY,
+      bot_id TEXT NOT NULL REFERENCES bots(id) ON DELETE CASCADE,
+      session_id TEXT NOT NULL,
+      message_id TEXT NOT NULL,
+      emoji TEXT NOT NULL,
+      reactor_kind TEXT NOT NULL DEFAULT 'user',
+      reactor_id TEXT NOT NULL DEFAULT 'user',
+      reactor_name TEXT,
+      message_excerpt TEXT,
+      created_at TEXT NOT NULL,
+      UNIQUE(session_id, message_id, reactor_kind, reactor_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_bot_reactions_session ON bot_message_reactions(session_id, created_at);
+    CREATE INDEX IF NOT EXISTS idx_bot_reactions_bot ON bot_message_reactions(bot_id, created_at);
   `)
+  const reactionCols = db.prepare('PRAGMA table_info(bot_message_reactions)').all() as Array<{ name: string }>
+  if (!reactionCols.some((c) => c.name === 'reactor_kind')) {
+    db.exec(`
+      ALTER TABLE bot_message_reactions RENAME TO bot_message_reactions_old;
+      CREATE TABLE bot_message_reactions (
+        id TEXT PRIMARY KEY,
+        bot_id TEXT NOT NULL REFERENCES bots(id) ON DELETE CASCADE,
+        session_id TEXT NOT NULL,
+        message_id TEXT NOT NULL,
+        emoji TEXT NOT NULL,
+        reactor_kind TEXT NOT NULL DEFAULT 'user',
+        reactor_id TEXT NOT NULL DEFAULT 'user',
+        reactor_name TEXT,
+        message_excerpt TEXT,
+        created_at TEXT NOT NULL,
+        UNIQUE(session_id, message_id, reactor_kind, reactor_id)
+      );
+      INSERT OR IGNORE INTO bot_message_reactions (id, bot_id, session_id, message_id, emoji, reactor_kind, reactor_id, message_excerpt, created_at)
+      SELECT id, bot_id, session_id, message_id, emoji, 'user', 'user', message_excerpt, created_at FROM bot_message_reactions_old;
+      DROP TABLE bot_message_reactions_old;
+      CREATE INDEX IF NOT EXISTS idx_bot_reactions_session ON bot_message_reactions(session_id, created_at);
+      CREATE INDEX IF NOT EXISTS idx_bot_reactions_bot ON bot_message_reactions(bot_id, created_at);
+    `)
+  }
 }
 
 export interface BotSandboxRow {
@@ -156,7 +195,7 @@ export function deleteBotSandboxRow(name: string): void {
 export function notBotOwnedSql(aliases: { project?: string; session?: string }): string {
   const parts: string[] = []
   if (aliases.project) parts.push(`${aliases.project}.owner_bot_id IS NULL`)
-  if (aliases.session) parts.push(`${aliases.session}.bot_id IS NULL`)
+  if (aliases.session) parts.push(`(${aliases.session}.bot_id IS NULL OR ${aliases.session}.bot_role = 'work')`)
   return parts.join(' AND ')
 }
 
@@ -345,13 +384,37 @@ export function grantBotParent(grantId: string): string | null {
 }
 
 /** The bot's recent work sessions, newest first, for its sidebar row. */
-export function listBotWorkSessions(botId: string, limit = 8): Array<{ sessionId: string; title: string; createdAt: string; settled: boolean }> {
+export function listBotWorkSessions(botId: string, limit = 8): Array<{ sessionId: string; title: string; createdAt: string; settled: boolean; projectPath?: string }> {
   const rows = getDb().prepare(`
-    SELECT id, title, created_at, COALESCE(is_settled, 0) AS is_settled FROM sessions
-    WHERE bot_id = ? AND bot_role = 'work' AND COALESCE(is_hidden, 0) = 0
-    ORDER BY COALESCE(last_user_message_at, created_at) DESC LIMIT ?
-  `).all(botId, limit) as Array<{ id: string; title: string | null; created_at: string; is_settled: number }>
-  return rows.map((row) => ({ sessionId: row.id, title: row.title ?? 'Untitled', createdAt: row.created_at, settled: row.is_settled === 1 }))
+    SELECT s.id, s.title, s.created_at, COALESCE(s.is_settled, 0) AS is_settled, p.path AS project_path
+    FROM sessions s
+    LEFT JOIN projects p ON p.id = s.project_id
+    WHERE s.bot_id = ? AND s.bot_role = 'work' AND COALESCE(s.is_hidden, 0) = 0
+    ORDER BY COALESCE(s.last_user_message_at, s.created_at) DESC LIMIT ?
+  `).all(botId, limit) as Array<{ id: string; title: string | null; created_at: string; is_settled: number; project_path: string | null }>
+  return rows.map((row) => ({
+    sessionId: row.id,
+    title: row.title ?? 'Untitled',
+    createdAt: row.created_at,
+    settled: row.is_settled === 1,
+    ...(row.project_path ? { projectPath: row.project_path } : {}),
+  }))
+}
+
+export function listBotWorkSessionsToReattach(): Array<{ sessionId: string; worktreePath: string; homePath: string }> {
+  return getDb().prepare(`
+    SELECT s.id AS sessionId, s.worktree_path AS worktreePath, hp.path AS homePath
+    FROM sessions s
+    JOIN bots b ON b.id = s.bot_id
+    JOIN projects hp ON hp.id = b.home_project_id
+    WHERE s.bot_role = 'work'
+      AND s.project_id = b.home_project_id
+      AND s.worktree_path IS NOT NULL
+  `).all() as Array<{ sessionId: string; worktreePath: string; homePath: string }>
+}
+
+export function moveSessionToProject(sessionId: string, projectId: string): void {
+  getDb().prepare('UPDATE sessions SET project_id = ? WHERE id = ?').run(projectId, sessionId)
 }
 
 // ─── Digests ───

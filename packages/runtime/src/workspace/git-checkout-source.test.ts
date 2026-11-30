@@ -55,6 +55,29 @@ describe('WorkspaceGitService checkout-source methods', () => {
     expect(await svc.presentCommits('p1', [head, 'a'.repeat(40)])).toEqual({ present: [head] })
   })
 
+  it('lists its remotes and their branches, and lands one tracking its upstream', async () => {
+    const bare = mkdtempSync(join(tmpdir(), 's1-svc-source-bare-'))
+    trash.push(bare)
+    git(bare, ['clone', '-q', '--bare', root, '.'])
+    git(root, ['remote', 'add', 'origin', bare])
+    expect(await svc.remotes('p1')).toEqual({ remotes: [{ name: 'origin', url: bare }] })
+
+    await svc.fetch('p1', 'origin')
+    const { branches, fetchedAt } = await svc.remoteBranches('p1', 'origin')
+    expect(branches.map((tip) => tip.name).sort()).toEqual(['feat/x', 'main'])
+    expect(fetchedAt).toBeGreaterThan(Date.now() - 60_000)
+
+    const head = branches.find((tip) => tip.name === 'feat/x')!.head
+    expect(await svc.applyIncomingBranch('p1', {
+      localName: 'tracked', head, snapshot: null, upstream: { remote: 'origin', ref: 'feat/x' },
+    })).toMatchObject({ ok: true, status: 'created' })
+    expect(git(root, ['rev-parse', '--abbrev-ref', 'tracked@{upstream}'])).toBe('origin/feat/x')
+    expect(await svc.applyIncomingBranch('p1', {
+      localName: 'other', head, snapshot: null, upstream: { remote: '--upload-pack=x', ref: 'feat/x' },
+    })).toMatchObject({ ok: false, reason: 'error' })
+    await expect(svc.remoteBranches('p1', '--upload-pack=x')).rejects.toThrow()
+  })
+
   it('bundles a named branch from the worktree that has it, carrying its WIP', async () => {
     const result = await svc.exportBundle('p1', { branch: 'feat/x', haves: [], includeWorkingTree: true })
     expect(result).toMatchObject({ ok: true, branch: 'feat/x' })

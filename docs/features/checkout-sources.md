@@ -27,12 +27,13 @@ stays where it is.
 | Source | Offered to | Branches come from | Lands by |
 |---|---|---|---|
 | Environment: this computer or a node with a checkout of the same normalized origin (`repoIdentity`) | Every checkout, except the environment it is on | `git.branchTips` on a node; local git for this computer | Incremental git bundle relayed by this desktop |
-| Git remote | This computer's checkouts | Remote-tracking refs as of the last fetch; fetched in the background when stale | Remote-tracking ref |
+| Git remote | Every checkout, from its own remotes | Remote-tracking refs as of the last fetch; fetched in the background when stale (`git.remotes`, `git.remoteBranches` and `git.fetch` on a node) | Remote-tracking ref, fetched on the target when it lacks the tip |
 | Pull requests | This computer's checkouts with a remote; disabled until `gh` can read the repository | `gh pr list` | `git fetch <origin> refs/pull/<n>/head` |
 
 Offline and upgrade-needed environments stay in the sync section, with the
 reason, and their branches are not mixed into the branch list. A node that does not serve the
-`git.*` methods below reports that it is too old.
+`git.*` methods below reports that it is too old. A node that does not serve
+`git.remotes` lists no git remotes.
 
 ## Moving a branch between environments
 
@@ -78,13 +79,15 @@ Every target lands through `applyIncomingBranch`
 Switching the checkout to the branch is a separate step through the ordinary
 branch switch, so its failure dialog applies.
 
-## Tracking (this computer's checkouts)
+## Tracking
 
-A branch from a git remote gets an ordinary upstream. A branch from an
-environment or a pull request records `branch.<name>.superoneSource` (JSON
-with the source and its ref). The branch list does not show that record.
+A branch from a git remote gets an ordinary upstream on any target:
+`applyIncomingBranch` sets it when it lands. On this computer's checkouts, a
+branch from an environment or a pull request records
+`branch.<name>.superoneSource` (JSON with the source and its ref). The branch
+list does not show that record.
 
-A node checkout keeps no record. A recorded source names an environment
+A node checkout keeps no source record. A recorded source names an environment
 by this controller's connection id, so it would mean nothing to another
 controller.
 

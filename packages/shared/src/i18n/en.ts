@@ -550,6 +550,43 @@ export type Messages = {
       paused: string
       resumed: string
     }
+    chat: {
+      thinking: string
+      workingWith: string
+      addReaction: string
+      reactionHint: string
+      moreEmojis: string
+      searchEmojis: string
+      noEmojis: string
+      reactedYou: string
+      reactionLabels: {
+        good: string
+        great: string
+        perfect: string
+        off: string
+        unsatisfied: string
+        wrong: string
+      }
+    }
+    forward: {
+      select: string
+      selectedCount: string
+      forward: string
+      cancel: string
+      title: string
+      searchPlaceholder: string
+      botsSection: string
+      roomsSection: string
+      emptyTargets: string
+      notePlaceholder: string
+      send: string
+      sent: string
+      you: string
+    }
+    session: {
+      maximize: string
+      restoreToBot: string
+    }
   }
   rooms: {
     empty: string
@@ -631,6 +668,7 @@ export type Messages = {
       loadFailed: string
     }
     sessionOffline: string
+    botSource: string
     actionTarget: string
     addProject: {
       title: string
@@ -1024,6 +1062,7 @@ export type Messages = {
       fields: {
         name: string
         emoji: string
+        avatar: string
         description: string
         harness: string
         model: string
@@ -1032,6 +1071,15 @@ export type Messages = {
         projects: string
         home: string
         checkouts: string
+      }
+      allProjects: string
+      avatarPresets: {
+        visor: string
+        antenna: string
+        cube: string
+        orb: string
+        spark: string
+        catbot: string
       }
       noCheckouts: string
       userDefault: string
@@ -2753,6 +2801,7 @@ export type Messages = {
     transcriptWindow: {
       earlierPart: string
       omitted: string
+      loadingTool: string
       foldLoading_one: string
       foldLoading_other: string
       foldLoadingSteps: string
@@ -6503,6 +6552,43 @@ export const en: Messages = {
       paused: '{{name}} paused',
       resumed: '{{name}} resumed',
     },
+    chat: {
+      thinking: 'Thinking…',
+      workingWith: '{{activity}}…',
+      addReaction: 'Add reaction',
+      reactionHint: 'Pick feedback',
+      moreEmojis: 'More emojis',
+      searchEmojis: 'Search emojis…',
+      noEmojis: 'No matching emojis',
+      reactedYou: 'You',
+      reactionLabels: {
+        good: 'Good',
+        great: 'Love it',
+        perfect: 'Perfect',
+        off: 'Slightly off',
+        unsatisfied: 'Unsatisfied',
+        wrong: 'Wrong',
+      },
+    },
+    forward: {
+      select: 'Select',
+      selectedCount: '{{count}} selected',
+      forward: 'Forward',
+      cancel: 'Cancel',
+      title: 'Forward messages',
+      searchPlaceholder: 'Search bots or rooms…',
+      botsSection: 'Bots',
+      roomsSection: 'Rooms',
+      emptyTargets: 'No matching bots or rooms.',
+      notePlaceholder: 'Add an optional note…',
+      send: 'Send',
+      sent: 'Forwarded to {{target}}',
+      you: 'You',
+    },
+    session: {
+      maximize: 'Open as full session',
+      restoreToBot: 'Restore to Bot view',
+    },
   },
   rooms: {
     empty: 'No messages yet. Say something; every member answers once, or @mention who should.',
@@ -6579,6 +6665,7 @@ export const en: Messages = {
       loadFailed: 'Could not load projects. Retry',
     },
     sessionOffline: 'Environment Offline',
+    botSource: 'Created by {{name}}',
     actionTarget: '{{environment}} · {{path}}',
     addProject: {
       title: 'Add Project',
@@ -6976,6 +7063,7 @@ export const en: Messages = {
       fields: {
         name: 'Name',
         emoji: 'Emoji',
+        avatar: 'Avatar',
         description: 'Description',
         harness: 'Harness',
         model: 'Model',
@@ -6984,6 +7072,15 @@ export const en: Messages = {
         projects: 'Repositories',
         home: 'Home Folder',
         checkouts: 'Checkouts',
+      },
+      allProjects: 'All repositories on this machine',
+      avatarPresets: {
+        visor: 'Visor',
+        antenna: 'Antenna',
+        cube: 'Cube',
+        orb: 'Orb',
+        spark: 'Spark',
+        catbot: 'Catbot',
       },
       noCheckouts: 'None yet',
       userDefault: 'User default',
@@ -8804,6 +8901,7 @@ export const en: Messages = {
     transcriptWindow: {
       earlierPart: 'Earlier part of this message',
       omitted: 'Too large to show here',
+      loadingTool: 'Loading tool call…',
       foldLoading_one: 'Loading {{count}} more tool call…',
       foldLoading_other: 'Loading {{count}} more tool calls…',
       foldLoadingSteps: 'Loading more steps…',
@@ -9161,7 +9259,7 @@ export const en: Messages = {
       initOn: 'Initialize Git on {{environment}}',
     },
     botNotice: {
-      learned: 'Saved what it learned:',
+      learned: 'Memory Updated:',
       tools: {
         title: 'Tools reloaded',
         added: 'added {{names}}',

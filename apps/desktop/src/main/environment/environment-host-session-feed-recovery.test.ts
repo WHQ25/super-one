@@ -137,6 +137,8 @@ describe('remote session feed after the node returns', () => {
     try {
       await vi.waitFor(() => expect(read).toHaveBeenCalledOnce())
       expect(row).toHaveBeenCalledWith({ environmentId: ENV, sessionId: 's' }, { includeTranscript: false })
+      // The node only keeps a long reply reachable when the desktop asks for it.
+      expect(read.mock.calls[0][0]).toMatchObject({ folds: true, cutRows: true, keepHeld: true })
     } finally { release() }
     await expect(opening).resolves.toMatchObject({ sessionRow: { sessionId: 's', status: 'idle' } })
   })

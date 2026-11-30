@@ -597,9 +597,11 @@ bytes (`node-host-protocol.integration.test.ts`).
 `session.subscribeDetail { sessionId, detailRef, subscriptionId }` answers a
 row's revision-0 detail, and `detail` messages carry its later packets on the
 same connection until `session.unsubscribeDetail` or the socket ends. The
-event log and persisted transcripts stay complete. When the desktop's stream
-comes back on a link of another tier, every follower reads its snapshot again
-(`onRealign`), so rows are never half summarized.
+event log and persisted transcripts stay complete. Transcript windows and
+expanded rows belong to the socket too. When the desktop's stream comes back on
+another socket, every follower reads its snapshot again (`onRealign`): the node
+holds none of the old socket's windows, and a link of another tier would leave
+rows half summarized.
 
 Client acknowledgement is a delivery cursor, not a shared `read` flag.
 

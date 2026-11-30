@@ -19,6 +19,7 @@ import type { SuperOneComposerOutcome } from './composer-api'
 import type { InputRequestMeta, InputRequestOutput, InputRequestSpec, InputRequestSubmission } from './input-request'
 import type { ModHostRequest, ModInstanceRef, ModPaneRoster, ModPlacedRow, ModScrollComponent, ModUiOp, ModUiRequest } from './mod-ui'
 import type { CodexRequestedTurnProvenance, CodexSubagentActivity, CodexSubagentConfiguration, CodexSubagentMetadata, CodexTurnProvenance } from './codex-metadata'
+import type { BotAvatar } from './bot'
 
 // --- Image attachments ---
 
@@ -306,7 +307,7 @@ type ContentBlockData =
   /** Review mode entered or exited; `text` is the review target or the findings. */
   | { type: 'review'; id: string; phase: 'entered' | 'exited'; text: string; parentToolUseId?: string | null }
   /** A non-terminal turn notice: an error the turn continued past, or a compaction marker. */
-  | { type: 'notice'; id: string; level: 'error' | 'info'; /** `omitted`: a transcript window left out a block too large for it. `fold`: process it has not loaded. */ kind?: 'compaction' | 'omitted' | 'fold'; text: string; parentToolUseId?: string | null; fold?: ProcessFold; toolBody?: import('./transcript-window/tool-body').ToolBodyRef }
+  | { type: 'notice'; id: string; level: 'error' | 'info'; /** `omitted`: a transcript window left out a block too large for it. `fold`: process it has not loaded. */ kind?: 'compaction' | 'omitted' | 'fold'; text: string; parentToolUseId?: string | null; fold?: ProcessFold; toolBody?: import('./transcript-window/tool-body').ToolBodyRef; /** An `omitted` tool body the client is still loading. */ loading?: boolean }
   | { type: 'image'; name: string; id?: string }
   | { type: 'document'; name: string; id?: string }
 
@@ -3366,6 +3367,14 @@ export interface SessionHistoryEntry {
    * While it holds control this host only watches. Omitted for local sessions.
    */
   remoteController?: SessionRemoteControllerInfo
+  botSource?: SessionBotSource
+}
+
+export interface SessionBotSource {
+  botId: string
+  name: string
+  avatar?: BotAvatar
+  isMain?: boolean
 }
 
 /** Who controls a session started on this host by another device. */

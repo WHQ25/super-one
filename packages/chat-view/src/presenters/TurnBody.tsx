@@ -59,6 +59,8 @@ export interface TurnToolPresenterProps {
   filePath?: string
   status?: 'streaming' | 'complete'
   elapsedSeconds?: number
+  /** When the call opened (`tool_use.startedAt`); anchors a running row's timer. */
+  startedAt?: number
   result?: string
   isTimedOut?: boolean
   isError?: boolean
@@ -314,6 +316,7 @@ export function TurnBlockPresenter({
           filePath={block.toolFilePath}
           status={!isStreaming && block.status === 'streaming' ? undefined : block.status}
           elapsedSeconds={block.elapsedSeconds}
+          startedAt={block.startedAt}
           result={toolResultMap?.get(block.toolUseId)}
           isTimedOut={timedOutToolIds?.has(block.toolUseId)}
           isError={errorToolIds?.has(block.toolUseId)}

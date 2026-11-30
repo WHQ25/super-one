@@ -14,7 +14,7 @@
 import { readFileSync } from 'node:fs'
 import { join, posix } from 'node:path'
 import type { AutomationRunTarget, CreateAutomationRequest } from '@superone/shared/agent-types'
-import { botPermissionMode, botSystemPrompt, type BotRole } from '@superone/shared/bot'
+import { BOT_GIT_PUSH_RULES, botPermissionMode, botSystemPrompt, type BotRole } from '@superone/shared/bot'
 import type { AutomationCallMethod, AutomationCallMethods, NodeAutomation } from '@superone/shared/environment/automation-rpc'
 import { baseSessionProviderId } from '@superone/shared/session-provider-definitions'
 import { BOT_SHARED_DIRNAME, BOT_SOUL, BOT_USER, botUserFile } from '@superone/runtime/fs/bot-home'
@@ -126,7 +126,7 @@ export function botNodeId(bot: BotRow): string | null {
   return null
 }
 
-const PUSH_RULES = '- Push only bot/… branches. Open a pull request instead of merging. Never force-push, never push to the default branch, never rewrite someone else\'s history.'
+const PUSH_RULES = BOT_GIT_PUSH_RULES
 
 /** Protocol lines for a bot on a node, in place of this machine's checkout and tool rules. */
 function nodeProtocol(label: string, home: string): string[] {

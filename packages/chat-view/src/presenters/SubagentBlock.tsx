@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { cn } from '@superone/ui/lib/utils'
 import { BeeIcon, getBeeColor } from './BeeIcon'
+import { useRunningSeconds } from '../use-working-duration'
 
 export { BeeIcon, getBeeColor } from './BeeIcon'
 
@@ -98,8 +99,10 @@ export interface SubagentBlockPresenterProps {
   onExpandedChange: (expanded: boolean) => void
   canOpenFullView?: boolean
   onOpenFullView: () => void
-  initialElapsed: number
-  completionElapsed?: number
+  /** When the task call opened (`tool_use.startedAt`); anchors the running timer. */
+  startedAt?: number
+  /** Seconds the provider recorded for the run (`subagentRecordedSeconds`); shown once it stops. */
+  recordedElapsed?: number
   stats: SubagentStats
   retryBadge?: ReactNode
   activityContent?: ReactNode
@@ -263,8 +266,8 @@ export function SubagentBlockPresenter({
   onExpandedChange,
   canOpenFullView = true,
   onOpenFullView,
-  initialElapsed,
-  completionElapsed,
+  startedAt,
+  recordedElapsed = 0,
   stats,
   retryBadge,
   activityContent,
@@ -280,23 +283,8 @@ export function SubagentBlockPresenter({
   const showSpawningPlaceholder = !taskInput.subagentType && !displayDescription
   const isExpandable = !showSpawningPlaceholder
   const isExpanded = expanded && isExpandable
-  const startTimeRef = useRef(Date.now() - initialElapsed * 1000)
-  const [elapsed, setElapsed] = useState(initialElapsed)
-
-  useEffect(() => {
-    if (!isRunning) return
-    startTimeRef.current = Date.now() - elapsed * 1000
-    const timer = setInterval(() => {
-      setElapsed(Math.floor((Date.now() - startTimeRef.current) / 1000))
-    }, 1000)
-    return () => clearInterval(timer)
-  }, [isRunning])
-
-  useEffect(() => {
-    if (isComplete && elapsed === 0 && completionElapsed && completionElapsed > 0) {
-      setElapsed(Math.round(completionElapsed))
-    }
-  }, [completionElapsed, elapsed, isComplete])
+  const liveElapsed = useRunningSeconds(startedAt, isRunning, recordedElapsed)
+  const elapsed = isRunning ? liveElapsed : recordedElapsed
 
   const statsContent = (
     <>

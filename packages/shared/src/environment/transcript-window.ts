@@ -36,6 +36,12 @@ export interface TranscriptWindowCoverage {
   f: Array<[string, string]>
   /** A complete, settled row held at this fragment count and manifest digest. */
   row?: [count: number, digest: string]
+  /**
+   * A run of held fragments named by one manifest digest (`windowRunDigest`)
+   * instead of a pair each: `count` fragments from key `first`. A host that
+   * matches it answers with `reusePrefix`. Sent to hosts that serve `cutRows`.
+   */
+  prefix?: [count: number, digest: string, first: string]
 }
 
 export interface TranscriptWindowRequest {
@@ -63,6 +69,18 @@ export interface TranscriptWindowRequest {
    * expand through `session.transcriptFold`.
    */
   folds?: boolean
+  /**
+   * The client anchors older pages at the window's partial message and joins
+   * pages by message id, so the host may put the compaction rows that cut the
+   * window's first turn ahead of it.
+   */
+  cutRows?: boolean
+  /**
+   * Fragments the client holds (`have`) neither end the walk nor count toward
+   * `maxFragments`: a tail read reaches back across the held range instead of
+   * cutting it to one screen.
+   */
+  keepHeld?: boolean
 }
 
 /** Rendering context a slice needs to start mid-block. */
@@ -113,6 +131,13 @@ export interface TranscriptWindowMessage {
   metaDigest?: string
   /** Absent when the client holds `metaDigest`. */
   meta?: TranscriptWindowMeta
+  /**
+   * The listed run starts with `count` fragments the client holds from key
+   * `first`, matching manifest `digest`; `fragments` lists only the ones after
+   * them. A window read sends it for a coverage `prefix`, a patch for a
+   * `cutRows` holder's unchanged leading fragments.
+   */
+  reusePrefix?: [count: number, digest: string, first: string]
   /** Contiguous, in content order. */
   fragments: TranscriptWindowFragment[]
   /** Fragments of this message before / after the listed ones. */
@@ -123,6 +148,8 @@ export interface TranscriptWindowMessage {
 export interface TranscriptWindowResult {
   /** This host recognizes a row manifest in coverage. */
   compactRows?: true
+  /** The window is contiguous and may start with the compaction rows of its first turn (request `cutRows`). */
+  cutRows?: true
   sessionRow?: Record<string, unknown>
   sessionId: string
   schema: number

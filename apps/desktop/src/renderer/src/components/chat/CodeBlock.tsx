@@ -6,6 +6,7 @@ import { useSessionScope } from '@/stores/chat-store/session-scope'
 import { useActiveSession, useChatStore } from '@/stores/chat'
 import { useTerminalStore } from '@/stores/terminal'
 import { terminalCreateSessionId } from '@/hooks/useTerminalSync'
+import { isBotDmSession, useBotForProject } from '@/components/bots/use-active-bot'
 import type { CodeHighlighterPlugin } from '@streamdown/code'
 import { tryCopy } from '@/lib/clipboard'
 import { useIsDark } from '@/hooks/use-is-dark'
@@ -51,6 +52,8 @@ export function HighlightedCodeBlock(props: HighlightedCodeBlockProps) {
   const activeSessionId = useActiveSession(s => s._activeSessionId)
   const projectPath = scope?.projectPath ?? markdownProject ?? activeProject
   const sessionId = scope?.sessionId ?? activeSessionId
+  const activeBot = useBotForProject(projectPath)
+  const isBotDm = isBotDmSession(activeBot, sessionId, scope)
   const runBash = useCallback(async (bashScript: string) => {
     if (!projectPath) return
     // Chat passes the session so the pty cwd is that session's workspace.
@@ -65,11 +68,12 @@ export function HighlightedCodeBlock(props: HighlightedCodeBlockProps) {
       title: 'Shell',
       bashScript,
       ...(terminalSessionId ? { sessionId: terminalSessionId } : {}),
+      ...(isBotDm ? { cwd: '~' } : {}),
     })
     const terminal = useTerminalStore.getState()
     terminal.upsertTab(projectPath, item, true)
     terminal.setOpen(sessionId ? projectSessionKey(projectPath, sessionId) : null, true)
-  }, [projectPath, scope?.sessionId, sessionId])
+  }, [projectPath, scope?.sessionId, sessionId, isBotDm])
   const ports = useMemo<HighlightedCodeBlockPresenterPorts>(() => ({
     isDark,
     lightCodePlugin: codePluginLight,

@@ -94,6 +94,7 @@ function BackgroundToolRow({ item, autoExpand, trailingAction }: {
       remoteDetail={item.toolUse.remoteDetail}
       status={item.toolUse.status}
       elapsedSeconds={item.toolUse.elapsedSeconds}
+      startedAt={item.toolUse.startedAt}
       result={item.result?.summary}
       isTimedOut={item.result?.isTimedOut}
       resultOutputPath={item.result?.outputPath}
@@ -191,7 +192,8 @@ export function collectBackgroundActivities(
         bashActivities.push({
           id: block.toolUseId,
           kind: 'bash',
-          title: command || 'Bash',
+          // A transcript window row carries the command only as its summary.
+          title: command || block.toolSummary?.trim() || 'Bash',
           toolUse: block,
           result,
         })

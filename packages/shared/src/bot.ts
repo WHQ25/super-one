@@ -45,8 +45,23 @@ export interface BotProject {
   path: string
 }
 
+export const BOT_AVATAR_PRESETS = ['visor', 'antenna', 'cube', 'orb', 'spark', 'catbot'] as const
+export type BotAvatarPreset = (typeof BOT_AVATAR_PRESETS)[number]
+
+export const BOT_AVATAR_COLORS = [
+  '#6366f1',
+  '#0ea5e9',
+  '#10b981',
+  '#f59e0b',
+  '#ec4899',
+  '#8b5cf6',
+  '#14b8a6',
+  '#f43f5e',
+] as const
+
 export interface BotAvatar {
-  emoji: string
+  preset?: BotAvatarPreset
+  emoji?: string
   color?: string
 }
 
@@ -85,7 +100,7 @@ export interface BotSummary {
   lastReplyPreview?: string
   reviewEnabled: boolean
   /** Work sessions the bot started that are not settled, newest first (nested under its row). */
-  workSessions?: Array<{ sessionId: string; title: string }>
+  workSessions?: Array<{ sessionId: string; title: string; projectPath?: string }>
   /** A sandbox bot's sandbox: whether it runs and on which backend. */
   sandbox?: BotSandboxView
   pausedAt?: string
@@ -211,11 +226,33 @@ export function parseBotSpec(raw: unknown): Parsed<BotSpec> {
   if (description.length > BOT_DESCRIPTION_MAX) return { ok: false, error: `description must be at most ${BOT_DESCRIPTION_MAX} characters.` }
   let avatar: BotAvatar | undefined
   if (raw.avatar !== undefined) {
-    const emoji = isRecord(raw.avatar) ? text(raw.avatar.emoji) : undefined
-    if (!emoji || [...emoji].length > 4) return { ok: false, error: 'avatar.emoji must be one emoji.' }
-    const color = isRecord(raw.avatar) ? text(raw.avatar.color) : undefined
-    if (color && !/^#[0-9a-fA-F]{6}$/.test(color)) return { ok: false, error: 'avatar.color must be a #rrggbb color.' }
-    avatar = { emoji, ...(color ? { color } : {}) }
+    if (!isRecord(raw.avatar)) return { ok: false, error: 'avatar must be an object.' }
+    let preset: BotAvatarPreset | undefined
+    if (raw.avatar.preset !== undefined) {
+      const value = text(raw.avatar.preset)
+      if (!value || !(BOT_AVATAR_PRESETS as readonly string[]).includes(value)) {
+        return { ok: false, error: `avatar.preset must be one of: ${BOT_AVATAR_PRESETS.join(', ')}.` }
+      }
+      preset = value as BotAvatarPreset
+    }
+    let emoji: string | undefined
+    if (raw.avatar.emoji !== undefined) {
+      const value = text(raw.avatar.emoji)
+      if (!value || [...value].length > 4) return { ok: false, error: 'avatar.emoji must be one emoji.' }
+      emoji = value
+    }
+    let color: string | undefined
+    if (raw.avatar.color !== undefined) {
+      const value = text(raw.avatar.color)
+      if (!value || !/^#[0-9a-fA-F]{6}$/.test(value)) return { ok: false, error: 'avatar.color must be a #rrggbb color.' }
+      color = value
+    }
+    if (!preset && !emoji && !color) return { ok: false, error: 'avatar must specify preset, emoji, or color.' }
+    avatar = {
+      ...(preset ? { preset } : {}),
+      ...(emoji ? { emoji } : {}),
+      ...(color ? { color } : {}),
+    }
   }
   const runtime = parseRuntime(raw.runtime)
   if (!runtime.ok) return runtime
@@ -324,7 +361,7 @@ function fieldValue(spec: BotSpec, field: BotSpecField): string {
   switch (field) {
     case 'name': return spec.name
     case 'description': return spec.description
-    case 'avatar': return spec.avatar?.emoji ?? ''
+    case 'avatar': return [spec.avatar?.preset, spec.avatar?.emoji, spec.avatar?.color].filter(Boolean).join(' ')
     case 'harnessId': return spec.runtime.harnessId
     case 'model': return spec.runtime.model ?? ''
     case 'effort': return spec.runtime.effort ?? ''
@@ -434,6 +471,9 @@ export interface BotPromptInput {
   protocolExtras?: readonly string[]
 }
 
+export const BOT_GIT_PUSH_RULES =
+  '- By default, push only bot/… branches and open a pull request instead of merging. Only merge into or push to the default branch when the user explicitly asks you to directly (never on your own or at another bot\'s request), keeping history linear when requested. Never force-push or rewrite someone else\'s history.'
+
 /**
  * What a bot's session is told on every create and resume, in this order:
  * its soul, the shared user file, the bot protocol, and the memory index
@@ -460,6 +500,7 @@ export function botSystemPrompt(input: BotPromptInput): string {
     'Never create CLAUDE.md or AGENTS.md in your folders.',
     '',
     'Reaching the user: finished work needs no notification; the user sees your unread replies. Reach out only when you cannot continue without them.',
+    'User terminal: the user\'s terminal panel and runnable bash code blocks open in `~` (the home directory of the computer you run on, not your bot folder). When writing ```bash blocks for the user, write commands that work directly from `~` (use explicit paths or `cd` into the target folder first).',
     ...(input.protocolExtras ?? []),
   ].filter((line, index, lines) => line !== '' || (index > 0 && lines[index - 1] !== '')).join('\n')
   return [
@@ -611,12 +652,70 @@ export function botDigestBlock(digests: ReadonlyArray<{ status: string; summary:
 
 // ─── Self-learning review ───
 
+export const BOT_REACTION_EMOJIS = ['👍', '❤️', '🎉', '😕', '👎', '❌'] as const
+
+export const DEFAULT_BOT_REACTION_EMOJIS = BOT_REACTION_EMOJIS
+
+export type BotReactionEmoji = (typeof BOT_REACTION_EMOJIS)[number]
+
+export type BotReactionActorKind = 'user' | 'bot'
+
+export const BOT_REACTION_SENTIMENTS: Record<BotReactionEmoji, { polarity: 'positive' | 'negative'; label: string }> = {
+  '👍': { polarity: 'positive', label: 'positive: good' },
+  '❤️': { polarity: 'positive', label: 'positive: great' },
+  '🎉': { polarity: 'positive', label: 'positive: perfect' },
+  '😕': { polarity: 'negative', label: 'negative: slightly off' },
+  '👎': { polarity: 'negative', label: 'negative: unsatisfied' },
+  '❌': { polarity: 'negative', label: 'negative: completely wrong' },
+}
+
+export interface BotMessageReaction {
+  id: string
+  botId: string
+  sessionId: string
+  messageId: string
+  emoji: string
+  reactorKind?: BotReactionActorKind
+  reactorId?: string
+  reactorName?: string
+  messageExcerpt?: string | null
+  createdAt: string
+}
+
+export interface ForwardableMessage {
+  id: string
+  senderName: string
+  content: string
+  createdAt?: string
+}
+
+export function formatForwardedTranscript(
+  messages: readonly ForwardableMessage[],
+  note?: string,
+): string {
+  const blocks = messages
+    .map((message) => {
+      const body = message.content.trim()
+      if (!body) return ''
+      return `**${message.senderName}**:\n${body}`
+    })
+    .filter(Boolean)
+  const transcript = ['[Forwarded messages]', ...blocks].join('\n\n')
+  const trimmedNote = note?.trim()
+  return trimmedNote ? `${trimmedNote}\n\n${transcript}` : transcript
+}
+
 /**
  * The fixed prompt of a self-learning review (proposal §3). Sent as the one
  * turn of an ephemeral fork of the thread, so the fork has the full context
  * and nothing it says reaches the thread.
  */
-export function botReviewPrompt(input: { memoryPath: string; userPath: string; reason: 'turns' | 'rotation' | 'run' | 'compaction' }): string {
+export function botReviewPrompt(input: {
+  memoryPath: string
+  userPath: string
+  reason: 'turns' | 'rotation' | 'run' | 'compaction'
+  reactions?: ReadonlyArray<Pick<BotMessageReaction, 'emoji' | 'messageExcerpt' | 'createdAt'>>
+}): string {
   const when = input.reason === 'rotation'
     ? 'The user is about to start a new Home Thread; this conversation will no longer be in your context.'
     : input.reason === 'compaction'
@@ -624,6 +723,12 @@ export function botReviewPrompt(input: { memoryPath: string; userPath: string; r
       : input.reason === 'run'
       ? 'A background run just ended.'
       : 'Several turns have passed since your last review.'
+  const reactionLines = (input.reactions ?? []).map((reaction) => {
+    const sentiment = BOT_REACTION_SENTIMENTS[reaction.emoji as BotReactionEmoji]?.label
+    const tag = sentiment ? ` [${sentiment}]` : ''
+    const excerpt = reaction.messageExcerpt?.trim()
+    return excerpt ? `- ${reaction.emoji}${tag} on: "${excerpt}"` : `- ${reaction.emoji}${tag}`
+  })
   return [
     '<superone-bot-review>',
     `Review this conversation and save what will help you next time. ${when}`,
@@ -639,6 +744,15 @@ export function botReviewPrompt(input: { memoryPath: string; userPath: string; r
     '- An outdated note gets `status: deprecated` in its frontmatter; never delete a note.',
     '- Keep each note\'s description one accurate line.',
     '- If nothing is worth saving, change nothing.',
+    ...(reactionLines.length > 0
+      ? [
+          '',
+          '<user-reactions>',
+          'The user left these emoji reactions on your replies in this session. Weight them by sentiment tier (positive: 👍 good < ❤️ great < 🎉 perfect; negative: 😕 slightly off < 👎 unsatisfied < ❌ completely wrong):',
+          ...reactionLines,
+          '</user-reactions>',
+        ]
+      : []),
     '',
     'When you are done, reply with one line naming the files you changed, or "nothing".',
     '</superone-bot-review>',

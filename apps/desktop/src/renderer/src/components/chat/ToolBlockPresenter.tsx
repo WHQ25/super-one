@@ -118,6 +118,8 @@ export interface ToolBlockProps extends Pick<GenericToolRowProps, 'filePath' | '
   toolSummary?: string
   status?: 'streaming' | 'complete'
   elapsedSeconds?: number
+  /** When the call opened (`tool_use.startedAt`); anchors a running row's timer. */
+  startedAt?: number
   result?: string
   isTimedOut?: boolean
   isError?: boolean
@@ -185,6 +187,7 @@ export function hasDedicatedToolRow(toolName: string): boolean {
 
 export interface BashToolPresenterProps {
   toolUseId: string
+  startedAt?: number
   command: string
   description?: string
   fallbackResult?: string
@@ -267,6 +270,7 @@ export const ToolBlockPresenter = memo(function ToolBlockPresenter({
   toolDiffTokens,
   status,
   elapsedSeconds,
+  startedAt,
   result,
   isTimedOut,
   isError,
@@ -337,6 +341,7 @@ export const ToolBlockPresenter = memo(function ToolBlockPresenter({
     const bashDisplay = bashToolDisplay(params, toolSummary)
     return ports.renderBash({
       toolUseId: toolUseId ?? '',
+      startedAt,
       ...bashDisplay,
       runInBackground: bashDisplay.runInBackground || runInBackground,
       fallbackResult: isDenied ? undefined : (result ?? liveOutput ?? undefined),

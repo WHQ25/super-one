@@ -17,10 +17,13 @@ import { TERMINAL_HEADER_ITEM as HEADER_ITEM, TerminalTabStrip } from './Termina
 import { terminalHolder } from './terminal-holder'
 import { SelectionMenu } from '@/components/chat/SelectionContextMenu'
 import { useEnvironmentLabel } from '@/hooks/use-environment-label'
+import { isBotDmSession, useBotForProject } from '@/components/bots/use-active-bot'
 
 export function TerminalPanel() {
   const projectPath = useAppStore((s) => s.currentFolder)
   const { sessionId, open, setOpen } = useTerminalPanel()
+  const activeBot = useBotForProject(projectPath)
+  const isBotDm = isBotDmSession(activeBot, sessionId)
 
   const addUserSelection = useChatStore((s) => s.addUserSelection)
   const instances = useTerminalStore((s) => s.instances)
@@ -145,6 +148,7 @@ export function TerminalPanel() {
       const item = await window.terminal.create({
         projectPath,
         sessionId: terminalCreateSessionId(projectPath, sessionId, owned),
+        ...(isBotDm ? { cwd: '~' } : {}),
       })
       upsertTab(projectPath, item, true)
       creatingRef.current = false
@@ -152,7 +156,7 @@ export function TerminalPanel() {
       creatingRef.current = false
       throw e
     }
-  }, [projectPath, sessionId, upsertTab])
+  }, [projectPath, sessionId, isBotDm, upsertTab])
 
   const closeTab = useCallback(
     (terminalId: string) => {

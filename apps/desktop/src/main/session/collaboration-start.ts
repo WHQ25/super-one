@@ -1,4 +1,6 @@
 import { getBotRow, grantBotParent, markBotSession } from '../db-bots'
+import { isBotCheckoutPath } from '../bots/bot-checkouts'
+import { notifyBotList, notifySessionList } from '../session-list-watch'
 /**
  * session_collab_start: create (spawn/handoff) or bind (link) the approved
  * session and deliver its opening task.
@@ -36,7 +38,7 @@ import log from '../logger'
 import { applyDesktopSessionSettings } from '../node-host/desktop-session-mutations'
 import { findSessionAgentProfile, listSessionAgentProfiles, resolveProviderRowId } from './agent-profiles'
 import { collaborationStore as store, notifyCollaborationMailboxChanged } from './collaboration-mailbox'
-import { ensureChildProject, isManagedWorktreePath, resolveCwd } from './collaboration-child-project'
+import { ensureChildProject, isManagedWorktreePath, resolveBotWorkProjectPath, resolveCwd } from './collaboration-child-project'
 import { sendToRemoteChild, startRemoteChild, type StartedRemoteChild } from './collaboration-remote'
 import {
   codexLaunchPinsSpeed,
@@ -349,7 +351,9 @@ async function startSessionAgentImpl(
   const worktreeEnabled = !parentBot && !!config.worktree?.enabled
   // Attribute before worktree activation so the child files under the source
   // project / main checkout, not under ~/.worktrees/<new-wt>.
-  let projectPath = parentBot ? parentBot.homePath! : await ensureChildProject(cwd, parent.projectPath)
+  let projectPath = parentBot
+    ? (isBotCheckoutPath(parentBot, cwd) ? await resolveBotWorkProjectPath(cwd, parentBot.homePath!) : parentBot.homePath!)
+    : await ensureChildProject(cwd, parent.projectPath)
   assertControl()
   // Defense in depth: never file a collab child under a managed worktree leaf.
   if (!parentBot && isManagedWorktreePath(projectPath)) projectPath = parent.projectPath
@@ -475,6 +479,8 @@ async function startSessionAgentImpl(
 
   grant = isHandoff ? grant : { ...grant, child_session_id: childSessionId }
   notifyCollaborationSessionsChanged()
+  notifySessionList(projectPath)
+  if (parentBot) notifyBotList()
   await deliverInitialTask(grant, child)
   return toolResult({
     status: 'started',

@@ -3,6 +3,7 @@ import { persist } from 'zustand/middleware'
 import { LAYOUT } from '@/lib/layout-constants'
 
 export type ActivityPanelSide = 'left' | 'right'
+export type ActivityPanelSideMode = 'session' | 'bot'
 
 /** Viewport-space bounds, in the same frame as the host-layer slot rects. */
 export interface ActivityPanelBounds {
@@ -15,6 +16,9 @@ export interface ActivityPanelBounds {
 interface ActivityPanelState {
   showPanel: boolean
   side: ActivityPanelSide
+  sideMode: ActivityPanelSideMode
+  sessionSide: ActivityPanelSide
+  botSide: ActivityPanelSide
   panelWidth: number
   hasPanels: boolean
   userResized: boolean
@@ -42,6 +46,7 @@ interface ActivityPanelState {
 
   setShowPanel: (show: boolean, opts?: { forTab?: boolean }) => void
   setSide: (side: ActivityPanelSide) => void
+  setSideMode: (mode: ActivityPanelSideMode) => void
   setPanelWidth: (w: number) => void
   setPanelWidthByUser: (w: number) => void
   resetUserResized: () => void
@@ -56,9 +61,12 @@ interface ActivityPanelState {
 
 export const useActivityPanelStore = create<ActivityPanelState>()(
   persist(
-    (set, get) => ({
+    (set) => ({
       showPanel: false,
       side: 'left',
+      sideMode: 'session',
+      sessionSide: 'left',
+      botSide: 'left',
       panelWidth: 560,
       hasPanels: false,
       userResized: false,
@@ -79,11 +87,27 @@ export const useActivityPanelStore = create<ActivityPanelState>()(
         floatDropPreview: show ? state.floatDropPreview : null,
         lockedChatWidth: show ? state.lockedChatWidth : null,
       })),
-      setSide: (side) => set({ side }),
+      setSide: (side) => set((state) => ({
+        side,
+        ...(state.sideMode === 'bot' ? { botSide: side } : { sessionSide: side }),
+      })),
+      setSideMode: (sideMode) => set((state) => {
+        if (state.sideMode === sideMode) return state
+        return {
+          sideMode,
+          side: sideMode === 'bot' ? state.botSide : state.sessionSide,
+        }
+      }),
       setPanelWidth: (w) => set({ panelWidth: w }),
       setPanelWidthByUser: (w) => set({ panelWidth: w, userResized: true }),
       resetUserResized: () => set({ userResized: false }),
-      toggleSide: () => set({ side: get().side === 'left' ? 'right' : 'left' }),
+      toggleSide: () => set((state) => {
+        const side = state.side === 'left' ? 'right' : 'left'
+        return {
+          side,
+          ...(state.sideMode === 'bot' ? { botSide: side } : { sessionSide: side }),
+        }
+      }),
       setHasPanels: (has) => set((state) => ({
         hasPanels: has,
         maximized: has ? state.maximized : false,
@@ -118,12 +142,17 @@ export const useActivityPanelStore = create<ActivityPanelState>()(
     }),
     {
       name: 'activity-panel',
-      partialize: ({ side, panelWidth }) => ({ side, panelWidth }),
+      partialize: ({ side, sessionSide, botSide, panelWidth }) => ({ side, sessionSide, botSide, panelWidth }),
       merge: (persisted, current) => {
         const saved = (persisted ?? {}) as Partial<ActivityPanelState>
+        const sessionSide = saved.sessionSide ?? saved.side ?? current.sessionSide
+        const botSide = saved.botSide ?? saved.side ?? current.botSide
         return {
           ...current,
           ...saved,
+          sessionSide,
+          botSide,
+          side: current.sideMode === 'bot' ? botSide : sessionSide,
           panelWidth: Math.max(LAYOUT.MIN_AP, saved.panelWidth ?? current.panelWidth),
         }
       },

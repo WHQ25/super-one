@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useCallback, useRef, useState, useSyncExternalStore, lazy, Suspense } from 'react'
 import { flushSync } from 'react-dom'
-import { SquareTerminal, LayoutGrid, PanelLeft, PanelRight, PanelLeftDashed, PanelRightDashed } from 'lucide-react'
+import { SquareTerminal, LayoutGrid, Minimize2, PanelLeft, PanelRight, PanelLeftDashed, PanelRightDashed } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { WindowLayoutControls, useLayoutControlsWidth } from '@/components/coding/LayoutToggle'
 import { ChatPanel } from '@/components/chat/ChatPanel'
@@ -14,7 +14,8 @@ import { SideChatConfirmDialog } from '@/components/chat/SideChatConfirmDialog'
 import { RoomOverlay } from '@/components/rooms/RoomOverlay'
 import { IdentityMigrationDialog } from '@/components/IdentityMigrationDialog'
 import { openBrowserTab, openBotHomeTab, getDockApi, beginMosaicRecording, replayMosaicOpenedPanels } from '@/components/activity/activity-panel-api'
-import { useActiveBot } from '@/components/bots/use-active-bot'
+import { isBotDmSession, useActiveBot } from '@/components/bots/use-active-bot'
+import { restoreFromMaximizedBotSession, useBotSessionMaximizeStore } from '@/stores/bot-session-maximize'
 import { useMosaicStore } from '@/components/mosaic/mosaic-store'
 import { MosaicDropZone } from '@/components/mosaic/MosaicDropZone'
 import { MosaicDropPreview } from '@/components/mosaic/MosaicDropPreview'
@@ -78,6 +79,7 @@ import { applyCrispText } from '@/lib/font-smoothing'
 import { preloadFileHighlighter } from '@/lib/diff-utils'
 import { ACTIVITY_PANEL_TRANSITION, CARD_HEADER_CHROME, LAYOUT, maxPanelWidth, maxSidebarWidth } from '@/lib/layout-constants'
 import { cancelSidebarChatLock, setActivityPanelShown, toggleSidebar } from '@/lib/layout-actions'
+import { scheduleAllSlotBounds } from '@/hooks/useSlotBounds'
 import { projectSessionKey } from '@superone/shared/remote-resource-key'
 
 export { LAYOUT }
@@ -128,8 +130,20 @@ function AppContent(): React.JSX.Element {
   // Collapse/expand the activity panel while keeping browsers & mini-apps mounted
   // (showPanel just hides the host layers, same as mosaic mode). No-op in mosaic,
   // which force-hides the panel and owns the layout itself.
+  const sessionId = useActiveSession((s) => s._activeSessionId ?? s.session?.sessionId ?? '')
   const activeBot = useActiveBot()
-  const isBotSession = Boolean(activeBot)
+  const isBotSession = isBotDmSession(activeBot, sessionId)
+  const openRoomId = useAppStore((s) => s.openRoomId)
+  const isBotPanelMode = isBotSession || Boolean(openRoomId)
+  useLayoutEffect(() => {
+    const prevSide = useActivityPanelStore.getState().side
+    useActivityPanelStore.getState().setSideMode(isBotPanelMode ? 'bot' : 'session')
+    if (useActivityPanelStore.getState().side !== prevSide) {
+      scheduleAllSlotBounds()
+    }
+  }, [isBotPanelMode])
+  const maximizedBotReturn = useBotSessionMaximizeStore((s) => s.returnTarget)
+  const showRestoreToBot = Boolean(maximizedBotReturn && maximizedBotReturn.workSessionId === sessionId)
   const toggleActivityPanel = useCallback(() => {
     if (useMosaicStore.getState().mode === 'mosaic') return
     const next = !useActivityPanelStore.getState().showPanel
@@ -255,14 +269,13 @@ function AppContent(): React.JSX.Element {
         const { view, navigateTo } = useAppStore.getState()
         navigateTo(view === 'settings' ? 'main' : 'settings')
       } else if (e.key === 'j' && useMosaicStore.getState().mode === 'mosaic') {
-        if (isBotSession) return
         e.preventDefault()
         toggleTerminal()
       }
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
-  }, [toggleTerminal, isBotSession])
+  }, [toggleTerminal])
 
   // New browser tab (⌘T / Ctrl+T). The renderer keydown covers app focus; the
   // IPC path fires when a browser <webview> has focus (guest keys never bubble
@@ -568,7 +581,6 @@ function AppContent(): React.JSX.Element {
     return maxPanelWidth(window.innerWidth, sb.showSidebar ? sb.sidebarWidth : 0)
   }, [])
 
-  const sessionId = useActiveSession((s) => s._activeSessionId ?? s.session?.sessionId ?? '')
   const modChromeTint = useSyncExternalStore(
     subscribeModChromeTint,
     () => getModChromeTint(sessionId),
@@ -781,7 +793,7 @@ function AppContent(): React.JSX.Element {
             <MiniAppMediaIndicator />
             <CodexConversationViewToggle sessionId={sessionId} enabled={isCodexSession || hasVoiceTimeline} />
             {(() => {
-              const terminalButton = isBotSession ? null : (
+              const terminalButton = (
                 <TooltipProvider delayDuration={300}>
                   <Tooltip>
                     <TooltipTrigger asChild>
@@ -822,9 +834,26 @@ function AppContent(): React.JSX.Element {
                   </Tooltip>
                 </TooltipProvider>
               )
+              const restoreButton = showRestoreToBot ? (
+                <TooltipProvider delayDuration={300}>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <button
+                        type="button"
+                        onClick={() => void restoreFromMaximizedBotSession()}
+                        aria-label={t('bots.session.restoreToBot')}
+                        className="rounded-md p-1.5 text-muted-foreground/60 transition-colors hover:bg-muted hover:text-foreground"
+                      >
+                        <Minimize2 className="size-3.5" />
+                      </button>
+                    </TooltipTrigger>
+                    <TooltipContent side="top"><span>{t('bots.session.restoreToBot')}</span></TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
+              ) : null
               return activitySide === 'left'
-                ? <>{activityButton}{terminalButton}</>
-                : <>{terminalButton}{activityButton}</>
+                ? <>{restoreButton}{activityButton}{terminalButton}</>
+                : <>{restoreButton}{terminalButton}{activityButton}</>
             })()}
             {canRestoreMosaic && (
               <TooltipProvider delayDuration={300}>

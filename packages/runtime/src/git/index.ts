@@ -49,6 +49,7 @@ export {
 } from './branch-bundle'
 export { discardUpload, uploadedBundlePath, writeBundleChunk, MAX_BUNDLE_UPLOAD_BYTES } from './bundle-upload'
 export { fetchRemoteCommands, isGitRemoteName } from './fetch'
+export { MAX_REMOTE_BRANCHES, readGitRemotes, readRemoteBranches, type GitRemote, type RemoteBranchTip } from './remote-branches'
 export { checkoutExistingBranch, localBranchList, localBranchNames, readLocalBranchNames } from './branch-refs'
 export type { LocalBranchList } from './branch-refs'
 export {

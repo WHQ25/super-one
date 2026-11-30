@@ -36,22 +36,16 @@ async function resolvePhoneFile(root: string, path: string): Promise<string | nu
   const resolution = await resolveSessionFile(root, path, resolverDepsFor(host))
   if (resolution.kind === 'local') return resolution.path
   if (resolution.kind === 'missing') return null
-  const { resolveRemoteProjectContext } = await import('../environment/remote-file-tree')
+  const { resolveRemoteProjectContext, remoteProjectFileSource, MAX_MEDIA_TRANSFER_BYTES } = await import('../environment/remote-file-tree')
   const ctx = await resolveRemoteProjectContext(host, resolution.folderPath)
   if (!ctx) return null
-  const ref = { environmentId: ctx.environmentId, projectId: ctx.projectId, ...(ctx.cwd ? { cwd: ctx.cwd } : {}) }
-  return materializeRemoteProjectFile(resolution.connectionId, resolution.folderPath, resolution.relativePath, {
-    stat: async rel => {
-      const parent = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : '.'
-      const entries = await host.workspace().listDir({ project: ref, relativePath: parent || '.' })
-      const file = entries.find(entry => entry.name === rel.slice(rel.lastIndexOf('/') + 1))
-      return file?.type === 'file' ? { size: file.size ?? 0, mtimeMs: file.mtimeMs ?? 0 } : null
-    },
-    read: async rel => {
-      const raw = await host.workspace().readFile({ project: ref, relativePath: rel })
-      return typeof raw.content === 'string' ? Buffer.from(raw.content, 'utf8') : Buffer.from(raw.content)
-    },
-  })
+  try {
+    const local = await materializeRemoteProjectFile(resolution.connectionId, resolution.folderPath, resolution.relativePath, await remoteProjectFileSource(host, ctx), MAX_MEDIA_TRANSFER_BYTES)
+    return local?.path ?? null
+  } catch (error) {
+    if ((error as { code?: string }).code === 'too_large') throw new FileBridgeError('too_large', (error as Error).message)
+    throw error
+  }
 }
 
 export async function readPhoneVideoPoster(input: PhoneFileInput): Promise<unknown> {

@@ -82,8 +82,9 @@ export interface SubscribeEventsInput {
   /** Local only: a topic set that changes while the stream runs; replaces `topics`. */
   interest?: TopicInterest
   /**
-   * Local only: the stream came back on a link of another tier, which delivers
-   * transcripts differently (summarized or full); read every followed session again.
+   * Local only: the stream came back on another socket. The node's state for
+   * the old one is gone (held transcript windows, expanded rows), and a link of
+   * another tier delivers transcripts differently; read every followed session again.
    */
   onRealign?: () => void
   /**

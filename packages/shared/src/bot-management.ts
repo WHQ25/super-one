@@ -1,4 +1,4 @@
-import type { BotSpec, BotSummary } from './bot'
+import type { BotMessageReaction, BotSpec, BotSummary } from './bot'
 import type { RoomMessage, RoomSummary } from './bot-rooms'
 
 /** Desktop UI only: these channels are not agent tools or node RPC. */
@@ -32,6 +32,10 @@ export const BOT_CHANNELS = {
   startSandbox: 'bots:start-sandbox',
   stopSandbox: 'bots:stop-sandbox',
   searchMessages: 'bots:search-messages',
+  reactions: 'bots:reactions',
+  toggleReaction: 'bots:toggle-reaction',
+  reactionsChanged: 'bots:reactions-changed',
+  forwardToBot: 'bots:forward-to-bot',
   /** main → renderer: a room's log or state changed (payload: roomId). */
   roomsChanged: 'bots:rooms-changed',
   setRoutineEnabled: 'bots:set-routine-enabled',
@@ -150,6 +154,17 @@ export interface BotManagementAPI {
   startSandbox(botId: string): Promise<void>
   stopSandbox(botId: string): Promise<void>
   searchMessages?(query: string, limit?: number): Promise<BotMessageSearchHit[]>
+  reactions?(sessionId: string): Promise<BotMessageReaction[]>
+  toggleReaction?(input: {
+    botId: string
+    sessionId: string
+    messageId: string
+    emoji: string
+    messageExcerpt?: string
+    mode?: 'toggle' | 'set'
+  }): Promise<{ added: boolean; reactions: BotMessageReaction[] }>
+  onReactionsChanged?(listener: (sessionId: string) => void): () => void
+  forwardToBot?(botId: string, content: string): Promise<BotHomeThreadRef>
 }
 
 export interface BotMessageSearchHit {

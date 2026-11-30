@@ -2,7 +2,8 @@ import { getDb } from './database'
 import { getProjectId } from './recent-folders'
 import { serializeMessageContent, rowToChatMessage, deriveHarnessId, deriveAcpAgentId, storedSelectedModel, harnessIdFromProviderId } from './session/session-repo'
 import { activityHarnessKind, recordSessionStarted, recordMessageCounts } from './usage-stats-service'
-import type { ChatMessage, EffortLevel, HarnessId, SessionHistoryEntry, PinnedSessionEntry, SettledSessionPage, SessionRemoteControllerInfo } from '@superone/shared/agent-types'
+import type { ChatMessage, EffortLevel, HarnessId, SessionBotSource, SessionHistoryEntry, PinnedSessionEntry, SettledSessionPage, SessionRemoteControllerInfo } from '@superone/shared/agent-types'
+import { readBotSpec } from '@superone/shared/bot'
 import { parseTagsJson } from '@superone/shared/session-tags'
 import { sessionTitleLikePatterns } from '@superone/shared/session-title-search'
 import log from './logger'
@@ -67,15 +68,55 @@ type ListedSessionRow = {
   remote_controller_json: string | null
   seen_completed_message_id: string | null
   child_count?: number | null
+  bot_id?: string | null
+  bot_role?: string | null
 }
 
-function mapListedSession(r: ListedSessionRow): SessionHistoryEntry {
+function loadBotSourcesMap(
+  db: ReturnType<typeof getDb>,
+  rows: ReadonlyArray<{ bot_id?: string | null; bot_role?: string | null }>,
+): Map<string, SessionBotSource> {
+  const botIds = [...new Set(
+    rows
+      .filter((r) => r.bot_role === 'work' && typeof r.bot_id === 'string' && r.bot_id.length > 0)
+      .map((r) => r.bot_id as string),
+  )]
+  const map = new Map<string, SessionBotSource>()
+  if (botIds.length === 0) return map
+  try {
+    const botRows = db.prepare(
+      `SELECT id, name, is_main, spec_json FROM bots WHERE id IN (${botIds.map(() => '?').join(',')})`,
+    ).all(...botIds) as Array<{ id: string; name: string; is_main: number; spec_json: string }>
+    for (const bot of botRows) {
+      const spec = readBotSpec(bot.spec_json)
+      map.set(bot.id, {
+        botId: bot.id,
+        name: bot.name,
+        ...(spec?.avatar ? { avatar: spec.avatar } : {}),
+        ...(bot.is_main === 1 ? { isMain: true } : {}),
+      })
+    }
+  } catch {
+  }
+  return map
+}
+
+function resolveRowBotSource(
+  r: { bot_id?: string | null; bot_role?: string | null },
+  botSources: ReadonlyMap<string, SessionBotSource>,
+): SessionBotSource | undefined {
+  if (r.bot_role !== 'work' || !r.bot_id) return undefined
+  return botSources.get(r.bot_id)
+}
+
+function mapListedSession(r: ListedSessionRow, botSources: ReadonlyMap<string, SessionBotSource>): SessionHistoryEntry {
   const tags = parseTagsJson(r.tags_json)
   const harnessId = deriveHarnessId(r)
   const acpAgentId = deriveAcpAgentId(r)
   const selectedModel = storedSelectedModel(harnessId, r.selected_model)
   const remoteController = remoteControllerInfo(r.remote_controller_json)
   const childCount = typeof r.child_count === 'number' ? r.child_count : 0
+  const botSource = resolveRowBotSource(r, botSources)
   return {
     sessionId: r.id,
     title: r.title ?? 'Untitled',
@@ -97,6 +138,7 @@ function mapListedSession(r: ListedSessionRow): SessionHistoryEntry {
     ...(childCount > 0 ? { childCount } : {}),
     ...(tags.length ? { tags } : {}),
     ...(remoteController ? { remoteController } : {}),
+    ...(botSource ? { botSource } : {}),
     ...listedUnread(r.seen_completed_message_id),
   }
 }
@@ -110,14 +152,16 @@ const RELATED_SESSIONS_CTE = `
     SELECT s.id, s.title, s.created_at, s.is_worktree, s.is_pinned, s.is_hidden, s.is_settled, s.git_branch, s.worktree_path,
            s.is_automation, s.automation_id, s.provider_session_id, s.provider_id, s.provider, s.acp_agent_id,
            s.selected_model, s.tags_json, s.remote_controller_json, s.seen_completed_message_id,
-           g.parent_session_id,
-           COALESCE(g.parent_session_id, s.id) AS root_session_id,
+           s.bot_id, s.bot_role,
+           CASE WHEN s.bot_role = 'work' THEN NULL ELSE g.parent_session_id END AS parent_session_id,
+           CASE WHEN s.bot_role = 'work' THEN s.id ELSE COALESCE(g.parent_session_id, s.id) END AS root_session_id,
            COALESCE(s.last_user_message_at, s.created_at) AS last_user_msg_at
     FROM sessions s
     LEFT JOIN session_collaboration_grants g
       ON g.child_session_id = s.id
       AND COALESCE(g.kind, 'spawn') = 'spawn'
     WHERE s.project_id = ?
+      AND (s.bot_id IS NULL OR s.bot_role = 'work')
       AND NOT ${REMOTE_CHILD_ENDPOINT_SQL}`
 
 /** List sessions for a project id from DB (Environment API / local gateway path). */
@@ -142,6 +186,7 @@ export function listSessionsForProjectId(
         AND COALESCE(g.parent_session_id,
           CASE WHEN json_valid(s.remote_controller_json)
             THEN json_extract(s.remote_controller_json, '$.externalParent.sessionId') END) = ?
+        AND COALESCE(s.bot_role, '') != 'work'
         AND COALESCE(s.is_hidden, 0) = 0
     )
     SELECT * FROM related_sessions
@@ -180,7 +225,8 @@ export function listSessionsForProjectId(
       : db.prepare(baseSql).all(...binds)
   ) as ListedSessionRow[]
 
-  return rows.map((row) => mapListedSession(parentSessionId ? { ...row, parent_session_id: parentSessionId } : row))
+  const botSources = loadBotSourcesMap(db, rows)
+  return rows.map((row) => mapListedSession(parentSessionId ? { ...row, parent_session_id: parentSessionId } : row, botSources))
 }
 
 /**
@@ -690,15 +736,17 @@ const NOT_BOT_OWNED = notBotOwnedSql({ project: 'p', session: 's' })
 const CROSS_PROJECT_SESSION_SELECT = `
     SELECT s.id, s.title, s.created_at, s.is_worktree, s.is_pinned, s.is_settled, s.is_automation, s.automation_id,
            s.provider_session_id, s.provider_id, s.provider, s.acp_agent_id, s.seen_completed_message_id,
+           s.bot_id, s.bot_role,
            p.path AS folder_path, p.name AS folder_name,
            COALESCE(s.last_user_message_at, s.created_at) AS last_user_msg_at
     FROM sessions s
     JOIN projects p ON p.id = s.project_id`
 
-type CrossProjectSessionRow = { id: string; title: string | null; created_at: string; last_user_msg_at: string; is_worktree: number | null; is_pinned: number | null; is_settled: number | null; is_automation: number | null; automation_id: string | null; provider_session_id: string | null; provider_id: string | null; provider: string | null; acp_agent_id: string | null; seen_completed_message_id: string | null; folder_path: string; folder_name: string }
+type CrossProjectSessionRow = { id: string; title: string | null; created_at: string; last_user_msg_at: string; is_worktree: number | null; is_pinned: number | null; is_settled: number | null; is_automation: number | null; automation_id: string | null; provider_session_id: string | null; provider_id: string | null; provider: string | null; acp_agent_id: string | null; seen_completed_message_id: string | null; bot_id?: string | null; bot_role?: string | null; folder_path: string; folder_name: string }
 
-function mapCrossProjectSession(r: CrossProjectSessionRow): PinnedSessionEntry {
+function mapCrossProjectSession(r: CrossProjectSessionRow, botSources: ReadonlyMap<string, SessionBotSource>): PinnedSessionEntry {
   const acpAgentId = deriveAcpAgentId(r)
+  const botSource = resolveRowBotSource(r, botSources)
   return {
     sessionId: r.id,
     title: r.title ?? 'Untitled',
@@ -712,6 +760,7 @@ function mapCrossProjectSession(r: CrossProjectSessionRow): PinnedSessionEntry {
     ...(r.automation_id ? { automationId: r.automation_id } : {}),
     ...(r.provider_session_id ? { providerSessionId: r.provider_session_id } : {}),
     ...(acpAgentId ? { acpAgentId } : {}),
+    ...(botSource ? { botSource } : {}),
     ...listedUnread(r.seen_completed_message_id),
     folderPath: r.folder_path,
     folderName: r.folder_name,
@@ -720,22 +769,26 @@ function mapCrossProjectSession(r: CrossProjectSessionRow): PinnedSessionEntry {
 
 /** One session by id with the project it lives in; null when unknown or hidden. */
 export function findSessionAcrossProjects(sessionId: string): PinnedSessionEntry | null {
-  const row = getDb().prepare(`
+  const db = getDb()
+  const row = db.prepare(`
     ${CROSS_PROJECT_SESSION_SELECT}
     WHERE s.id = ? AND COALESCE(s.is_hidden, 0) = 0
   `).get(sessionId) as CrossProjectSessionRow | undefined
-  return row ? mapCrossProjectSession(row) : null
+  if (!row) return null
+  return mapCrossProjectSession(row, loadBotSourcesMap(db, [row]))
 }
 
 /** List all pinned sessions across all projects. */
 export function listPinnedSessions(): PinnedSessionEntry[] {
-  const rows = getDb().prepare(`
+  const db = getDb()
+  const rows = db.prepare(`
     ${CROSS_PROJECT_SESSION_SELECT}
     WHERE s.is_pinned = 1 AND COALESCE(s.is_hidden, 0) = 0 AND COALESCE(s.is_settled, 0) = 0
       AND ${NOT_BOT_OWNED}
     ORDER BY last_user_msg_at DESC
   `).all() as CrossProjectSessionRow[]
-  return rows.map(mapCrossProjectSession)
+  const botSources = loadBotSourcesMap(db, rows)
+  return rows.map((row) => mapCrossProjectSession(row, botSources))
 }
 
 /**
@@ -775,8 +828,9 @@ export function listSettledSessions(options?: {
     JOIN projects p ON p.id = s.project_id
     WHERE ${where}
   `).get(...filterParams) as { total: number } | undefined
+  const botSources = loadBotSourcesMap(db, rows)
   return {
-    sessions: rows.map(mapCrossProjectSession),
+    sessions: rows.map((row) => mapCrossProjectSession(row, botSources)),
     total: Number(totalRow?.total ?? 0),
   }
 }
@@ -807,18 +861,21 @@ export function searchSessionsByTitle(
   const pathClause = paths.length > 0 ? ` AND p.path IN (${paths.map(() => '?').join(',')})` : ''
   const needle = query.trim()
   if (!needle) {
-    const rows = getDb().prepare(`
+    const db = getDb()
+    const rows = db.prepare(`
       ${CROSS_PROJECT_SESSION_SELECT}
       WHERE COALESCE(s.is_hidden, 0) = 0 AND ${NOT_BOT_OWNED}${pathClause}
       ORDER BY last_user_msg_at DESC
       LIMIT ?
     `).all(...paths, cap) as CrossProjectSessionRow[]
-    return rows.map(mapCrossProjectSession)
+    const botSources = loadBotSourcesMap(db, rows)
+    return rows.map((row) => mapCrossProjectSession(row, botSources))
   }
   const patterns = sessionTitleLikePatterns(needle)
   const titleLike = `LOWER(COALESCE(s.title, '')) LIKE ? ESCAPE '\\'`
   const wordLike = patterns.wordPrefix.map(() => titleLike).join(' OR ')
-  const rows = getDb().prepare(`
+  const db = getDb()
+  const rows = db.prepare(`
     ${CROSS_PROJECT_SESSION_SELECT}
     WHERE COALESCE(s.is_hidden, 0) = 0 AND ${NOT_BOT_OWNED}
       AND ${titleLike}${pathClause}
@@ -837,5 +894,6 @@ export function searchSessionsByTitle(
     patterns.contains,
     cap,
   ) as CrossProjectSessionRow[]
-  return rows.map(mapCrossProjectSession)
+  const botSources = loadBotSourcesMap(db, rows)
+  return rows.map((row) => mapCrossProjectSession(row, botSources))
 }

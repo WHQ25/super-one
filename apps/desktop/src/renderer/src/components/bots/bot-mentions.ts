@@ -329,14 +329,13 @@ export function matchBotMentionItems(
   const out: BotMentionFlatItem[] = []
   for (const project of data.projects) {
     const nameIdx = fuzzyIndices(project.name, query)
-    const pathIdx = query ? fuzzyIndices(project.path, query) : []
-    if (nameIdx === null && pathIdx === null) continue
+    if (nameIdx === null) continue
     out.push({
       kind: 'bot-project',
       name: project.name,
       path: project.path,
       remote: project.remote,
-      matchIndices: nameIdx ?? [],
+      matchIndices: nameIdx,
     })
   }
   return out

@@ -1,10 +1,11 @@
-import { memo, useState } from 'react'
+import { memo, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { GitFork, Smartphone } from 'lucide-react'
 import { toast } from 'sonner'
+import type { ForwardableMessage } from '@superone/shared/bot'
 import { SlotChain } from '@superone/ui-slots/react'
 import { PluginSlotErrorBoundary } from '@/lib/ui-slots'
-import { useChatStore, useActiveSession, useIsRemoteLocked, useRemoteControlReleased, useSessionControlHolder, useSessionRemoteController } from '@/stores/chat'
+import { getActiveSessionView, useChatStore, useActiveSession, useIsRemoteLocked, useRemoteControlReleased, useSessionControlHolder, useSessionRemoteController } from '@/stores/chat'
 import { useSessionScope } from '@/stores/chat-store/session-scope'
 import { applyControlHolder, applyRemoteControlChange } from '@/stores/chat-store/helpers/remote-control'
 import { parseRemoteProjectKey } from '@/lib/remote-project-key'
@@ -22,7 +23,9 @@ import { resolveProvider } from '@/stores/chat-store/helpers/provider-routing'
 import { ChatInput } from './ChatInput'
 import { ChatStatusBar } from './ChatStatusBar'
 import { BotStatusBar } from '@/components/bots/BotStatusBar'
-import { useBotForProject } from '@/components/bots/use-active-bot'
+import { BotForwardDialog, BotSelectionBar } from '@/components/bots/BotForwardDialog'
+import { isBotDmSession, useBotForProject } from '@/components/bots/use-active-bot'
+import { useBotSelectionStore } from './chat-content/bot-selection-store'
 import { HarnessUpgradeComposer } from './HarnessUpgradeComposer'
 import { RemoteComposerBanner } from './RemoteComposerBanner'
 import { RemoteControlBanner } from './RemoteControllerBanner'
@@ -68,6 +71,43 @@ export const ChatComposerShell = memo(function ChatComposerShell({
   const harnessCatalog = useProjectHarnessCatalog(useAppStore((s) => s.harnessCatalog))
   const openHarnessSettings = useAppStore((s) => s.openHarnessSettings)
   const activeBot = useBotForProject(projectPath)
+  const displayedSessionId = useActiveSession((s) => (activeBot ? (scope?.sessionId ?? s._activeSessionId) : null))
+  const isBotDm = isBotDmSession(activeBot, displayedSessionId, scope)
+  const selectionScope = useBotSelectionStore((s) => s.activeScopeId)
+  const selectedIds = useBotSelectionStore((s) => s.selectedIds)
+  const singleForward = useBotSelectionStore((s) => s.singleForward)
+  const clearSelection = useBotSelectionStore((s) => s.clearSelection)
+  const closeSingleForward = useBotSelectionStore((s) => s.closeSingleForward)
+  const [forwardOpen, setForwardOpen] = useState(false)
+  const isBotSelectionActive = isBotDm && Boolean(displayedSessionId) && selectionScope === displayedSessionId
+  const isSingleForwardOpen = isBotDm && Boolean(displayedSessionId) && singleForward?.scopeId === displayedSessionId
+  const forwardableMessages = useMemo<ForwardableMessage[]>(() => {
+    const activeIds = isSingleForwardOpen && singleForward
+      ? [singleForward.messageId]
+      : forwardOpen && isBotSelectionActive
+        ? selectedIds
+        : null
+    if (!activeIds?.length) return []
+    const view = getActiveSessionView(scope)
+    const selectedSet = new Set(activeIds)
+    const result: ForwardableMessage[] = []
+    for (const msg of view.messages) {
+      if (!selectedSet.has(msg.id)) continue
+      const content = msg.content
+        .filter((b): b is { type: 'text'; text: string } => b.type === 'text')
+        .map((b) => b.text.trim())
+        .filter(Boolean)
+        .join('\n\n')
+      if (!content) continue
+      result.push({
+        id: msg.id,
+        senderName: msg.role === 'user' ? t('bots.forward.you') : (activeBot?.name ?? 'Bot'),
+        content,
+        createdAt: msg.createdAt,
+      })
+    }
+    return result
+  }, [forwardOpen, isBotSelectionActive, isSingleForwardOpen, singleForward, scope, selectedIds, activeBot?.name, t])
 
   const provider = resolveProvider({ sessionProvider, preferredProvider })
   const catalogId = catalogIdForSessionProvider(provider, acpAgentId)
@@ -166,8 +206,8 @@ export const ChatComposerShell = memo(function ChatComposerShell({
       onAction={() => changeControl('takeOver', (sid) => window.environment.reclaimSessionControl(remoteOn, sid)
         .then(() => useChatStore.setState((s) => applyControlHolder(s, projectPath, sid, null))))} />
   }
-  const statusBar = activeBot
-    ? <BotStatusBar bot={activeBot} />
+  const statusBar = isBotDm
+    ? null
     : (
       <PluginSlotErrorBoundary resetKey={scope?.sessionId ?? 'status-bar'} fallback={() => <ChatStatusBar />}>
         <SlotChain
@@ -186,7 +226,7 @@ export const ChatComposerShell = memo(function ChatComposerShell({
           .finally(() => setDisconnectingDraft(false))
       }} />
       <ChatInput />
-      <div inert className="opacity-60">{activeBot ? <BotStatusBar bot={activeBot} /> : <ChatStatusBar />}</div>
+      <div inert className="opacity-60">{isBotDm ? null : <ChatStatusBar />}</div>
     </>
     return (
       <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 px-4 py-3 text-sm text-muted-foreground">
@@ -201,12 +241,41 @@ export const ChatComposerShell = memo(function ChatComposerShell({
       </div>
     )
   }
+  if (isBotSelectionActive) {
+    return (
+      <>
+        <div className="px-4 py-2">
+          <BotSelectionBar
+            count={selectedIds.length}
+            onForward={() => setForwardOpen(true)}
+            onCancel={clearSelection}
+          />
+        </div>
+        <BotForwardDialog
+          open={forwardOpen}
+          messages={forwardableMessages}
+          excludeBotId={activeBot?.id}
+          onOpenChange={setForwardOpen}
+          onForwarded={clearSelection}
+        />
+      </>
+    )
+  }
   return (
     <>
       <CursorApiKeyDialog />
       {showTodoPopup && <TodoPopup />}
       <ChatInput autoFocusOnMount={autoFocusOnMount} onMounted={onMounted} />
       {statusBar}
+      {isSingleForwardOpen && (
+        <BotForwardDialog
+          open
+          messages={forwardableMessages}
+          excludeBotId={activeBot?.id}
+          onOpenChange={(open) => { if (!open) closeSingleForward() }}
+          onForwarded={closeSingleForward}
+        />
+      )}
     </>
   )
 })

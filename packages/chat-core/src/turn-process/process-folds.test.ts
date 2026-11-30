@@ -116,9 +116,8 @@ describe('planProcessFolds', () => {
     const cut2 = buildCompactBoundaryMessage({ type: 'compact_boundary', trigger: 'auto', preTokens: 20 }, 'c2', '', mid, [cut1])
     const streaming = turn([...first, ...second, ...third, { type: 'text', text: 'still going' }], 'streaming')
     const plan = planProcessFolds(streaming, { cuts: [cut1, cut2] })
-    expect(plan.liveFrom).toBe(first.length + second.length)
     expect(plan.ranges.map(({ start, end }) => [start, end])).toEqual([[0, 7], [8, 15]])
-    expect(plan.ranges.every((range) => range.end < plan.liveFrom!)).toBe(true)
+    expect(plan.ranges.every((range) => range.end < first.length + second.length)).toBe(true)
   })
 
   it('does not let a rewritten tool result pull a fold across the compaction', () => {

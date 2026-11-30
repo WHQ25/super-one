@@ -1,19 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Bot, CalendarClock, ChevronDown, GitBranch, ListTodo, MessageSquare, Settings } from 'lucide-react'
+import { Bot, CalendarClock, ChevronDown, ListTodo, MessageSquare, Settings } from 'lucide-react'
+import { isTodoFinished } from '@superone/chat-core'
 import { Alert, AlertDescription } from '@superone/ui/components/ui/alert'
 import { Badge } from '@superone/ui/components/ui/badge'
 import { Button } from '@superone/ui/components/ui/button'
 import { IconButton } from '@superone/ui/components/ui/icon-button'
 import { Skeleton } from '@superone/ui/components/ui/skeleton'
 import { cn } from '@superone/ui/lib/utils'
+import type { SessionHistoryEntry } from '@superone/shared/agent-types'
 import type { BotSummary } from '@superone/shared/bot'
 import type { BotManagementAPI } from '@superone/shared/bot-management'
 import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
 import { useChatStore } from '@/stores/chat'
 import { TodoListPanel, type TodoListPanelItem } from '../chat/TodoListPanel'
 import { toTodoListPanelItems } from '../chat/todo-panel-items'
-import { BotAvatar } from '../sidebar/BotRow'
+import { SessionRow } from '../sidebar/SessionRow'
+import { BotMascotAvatar } from '@superone/chat-view/presenters/BotMascotAvatar'
 import { BotHarnessIcon } from './BotHarnessSelect'
 import { BotRoutinesPanel } from './BotRoutinesPanel'
 
@@ -35,6 +38,8 @@ function CollapsibleListSection({
   trailing,
   dataAttr,
   defaultOpen = true,
+  open: controlledOpen,
+  onOpenChange,
   children,
 }: {
   icon: ReactNode
@@ -42,16 +47,24 @@ function CollapsibleListSection({
   trailing?: ReactNode
   dataAttr: Record<string, string | boolean>
   defaultOpen?: boolean
+  open?: boolean
+  onOpenChange?: (next: boolean) => void
   children: ReactNode
 }) {
-  const [open, setOpen] = useState(defaultOpen)
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(defaultOpen)
+  const open = controlledOpen ?? uncontrolledOpen
+  const toggle = () => {
+    const next = !open
+    if (controlledOpen === undefined) setUncontrolledOpen(next)
+    onOpenChange?.(next)
+  }
   return (
     <section className="space-y-1" {...dataAttr}>
       <div className="flex items-center gap-1">
         <button
           type="button"
           aria-expanded={open}
-          onClick={() => setOpen((current) => !current)}
+          onClick={toggle}
           className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground"
         >
           {icon}
@@ -128,6 +141,23 @@ export function BotHomePanel({
     () => providedTodoItems ?? (todosRecord ? toTodoListPanelItems(todosRecord) : []),
     [providedTodoItems, todosRecord],
   )
+  const completedTodos = useMemo(
+    () => todoItems.filter((item) => isTodoFinished(item.status)).length,
+    [todoItems],
+  )
+  const hasIncompleteTodos = useMemo(
+    () => todoItems.some((item) => item.status !== 'completed'),
+    [todoItems],
+  )
+  const [todosOpen, setTodosOpen] = useState(hasIncompleteTodos)
+  const prevHasIncompleteTodos = useRef(hasIncompleteTodos)
+  useEffect(() => {
+    if (prevHasIncompleteTodos.current !== hasIncompleteTodos) {
+      prevHasIncompleteTodos.current = hasIncompleteTodos
+      setTodosOpen(hasIncompleteTodos)
+    }
+  }, [hasIncompleteTodos])
+  const projectSessionsMap = useChatStore((s) => s.projectSessions)
 
   const viewingWorkSession = Boolean(
     bot?.homeSessionId && resolvedActiveSessionId && resolvedActiveSessionId !== bot.homeSessionId,
@@ -157,7 +187,7 @@ export function BotHomePanel({
         ) : (
           <>
             <header className="grid grid-cols-[2.75rem_minmax(0,1fr)] gap-x-3 gap-y-2.5 rounded-xl border border-border/60 bg-muted/20 p-3.5">
-              <BotAvatar bot={bot} className="size-11 rounded-xl text-2xl" />
+              <BotMascotAvatar bot={bot} size="lg" state={bot.state} />
               <div className="flex min-w-0 items-start justify-between gap-2">
                 <div className="min-w-0 space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
@@ -200,20 +230,20 @@ export function BotHomePanel({
               )}
             </header>
 
-            <CollapsibleListSection
-              icon={<ListTodo className="size-3.5 shrink-0" />}
-              title={t('bots.home.tasksTitle')}
-              dataAttr={{ 'data-bot-home-todos': '' }}
-            >
-              {todoItems.length > 0 ? (
-                <TodoListPanel items={todoItems} expanded listClassName="max-h-64 border-t-0 px-2" />
-              ) : (
-                <p className="px-2 py-1 text-xs text-muted-foreground/70">{t('bots.home.tasksEmpty')}</p>
-              )}
-            </CollapsibleListSection>
+            {todoItems.length > 0 && (
+              <CollapsibleListSection
+                icon={<ListTodo className="size-3.5 shrink-0" />}
+                title={`${t('bots.home.tasksTitle')} (${completedTodos}/${todoItems.length})`}
+                dataAttr={{ 'data-bot-home-todos': '' }}
+                open={todosOpen}
+                onOpenChange={setTodosOpen}
+              >
+                <TodoListPanel items={todoItems} expanded hideHeader listClassName="max-h-64 border-t-0 px-2" />
+              </CollapsibleListSection>
+            )}
 
             <CollapsibleListSection
-              icon={<GitBranch className="size-3.5 shrink-0" />}
+              icon={<MessageSquare className="size-3.5 shrink-0" />}
               title={t('bots.home.sessionsTitle')}
               dataAttr={{ 'data-bot-home-sessions': '' }}
               trailing={viewingWorkSession && bot.homeSessionId && onOpenSession ? (
@@ -231,20 +261,32 @@ export function BotHomePanel({
               {bot.workSessions?.length ? (
                 <ul className="space-y-0.5">
                   {bot.workSessions.map((work) => {
-                    const isActive = resolvedActiveSessionId === work.sessionId
+                    const workFolderPath = work.projectPath ?? bot.homePath
+                    const existing = projectSessionsMap[workFolderPath]?.sessions?.find((s) => s.sessionId === work.sessionId)
+                    const session: SessionHistoryEntry = existing ?? {
+                      sessionId: work.sessionId,
+                      title: work.title,
+                      provider: bot.harnessId,
+                      acpAgentId: bot.acpAgentId,
+                      lastActiveAt: '',
+                      messageCount: 0,
+                    }
                     return (
                       <li key={work.sessionId}>
-                        <button
-                          type="button"
-                          onClick={() => void onOpenSession?.(bot.homePath, work.sessionId)}
-                          className={cn(
-                            'flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs transition-colors hover:bg-muted/50',
-                            isActive && 'bg-muted font-medium text-foreground',
-                          )}
-                        >
-                          <GitBranch className="size-3.5 shrink-0 text-muted-foreground" />
-                          <span className="min-w-0 flex-1 truncate">{work.title}</span>
-                        </button>
+                        <SessionRow
+                          session={session}
+                          folderPath={workFolderPath}
+                          animateTitle={false}
+                          showHarnessIcon
+                          hideBotSource
+                          onSwitchSession={(folderPath, sessionId) => {
+                            void onOpenSession?.(folderPath, sessionId)
+                          }}
+                          onPinSession={() => {}}
+                          onSettleSession={() => {}}
+                          onRenameSession={() => {}}
+                          onDeleteSession={() => {}}
+                        />
                       </li>
                     )
                   })}

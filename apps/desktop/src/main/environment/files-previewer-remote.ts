@@ -134,11 +134,7 @@ export async function resolveRemotePreviewerFile(
     if (!self || self.type === 'directory') return { ...base, kind: 'missing' }
     // Project files are trusted by extension: reading head bytes over RPC to sniff
     // a mislabelled .txt is not worth a round trip; the reader returns binary if wrong.
-    const file = classifyPreviewerFile(base, self.size ?? 0)
-    if (file.kind === 'office' && (self.size ?? 0) > MAX_TRANSFER_BYTES) {
-      return { ...file, kind: 'unpreviewable', reason: 'too_large' }
-    }
-    return file
+    return classifyPreviewerFile(base, self.size ?? 0)
   } catch {
     return { ...base, kind: 'missing' }
   }

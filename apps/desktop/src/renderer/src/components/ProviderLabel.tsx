@@ -1,6 +1,73 @@
 import type { ReactNode } from 'react'
 import { Globe } from 'lucide-react'
-import { Anthropic, Antigravity, Claude, Cursor, OpenRouter, Zhipu, ZAI, Kimi, Moonshot, Minimax, Volcengine, Bailian, Bedrock, Google, Gemini, VertexAI, DeepSeek, KwaiKAT, LongCat, ModelScope, Nvidia, SiliconCloud, XiaomiMiMo, OpenAI, Grok, ElevenLabs } from '@lobehub/icons'
+import AnthropicMono from '@lobehub/icons/es/Anthropic/components/Mono'
+import AnthropicText from '@lobehub/icons/es/Anthropic/components/Text'
+import AntigravityColor from '@lobehub/icons/es/Antigravity/components/Color'
+import AntigravityMono from '@lobehub/icons/es/Antigravity/components/Mono'
+import AntigravityText from '@lobehub/icons/es/Antigravity/components/Text'
+import ClaudeColor from '@lobehub/icons/es/Claude/components/Color'
+import ClaudeMono from '@lobehub/icons/es/Claude/components/Mono'
+import ClaudeText from '@lobehub/icons/es/Claude/components/Text'
+import CursorMono from '@lobehub/icons/es/Cursor/components/Mono'
+import CursorText from '@lobehub/icons/es/Cursor/components/Text'
+import OpenRouterMono from '@lobehub/icons/es/OpenRouter/components/Mono'
+import OpenRouterText from '@lobehub/icons/es/OpenRouter/components/Text'
+import ZhipuColor from '@lobehub/icons/es/Zhipu/components/Color'
+import ZhipuMono from '@lobehub/icons/es/Zhipu/components/Mono'
+import ZhipuText from '@lobehub/icons/es/Zhipu/components/Text'
+import ZAIMono from '@lobehub/icons/es/ZAI/components/Mono'
+import ZAIText from '@lobehub/icons/es/ZAI/components/Text'
+import KimiColor from '@lobehub/icons/es/Kimi/components/Color'
+import KimiMono from '@lobehub/icons/es/Kimi/components/Mono'
+import KimiText from '@lobehub/icons/es/Kimi/components/Text'
+import MoonshotMono from '@lobehub/icons/es/Moonshot/components/Mono'
+import MoonshotText from '@lobehub/icons/es/Moonshot/components/Text'
+import MinimaxColor from '@lobehub/icons/es/Minimax/components/Color'
+import MinimaxMono from '@lobehub/icons/es/Minimax/components/Mono'
+import MinimaxText from '@lobehub/icons/es/Minimax/components/Text'
+import VolcengineColor from '@lobehub/icons/es/Volcengine/components/Color'
+import VolcengineMono from '@lobehub/icons/es/Volcengine/components/Mono'
+import VolcengineText from '@lobehub/icons/es/Volcengine/components/Text'
+import BailianColor from '@lobehub/icons/es/Bailian/components/Color'
+import BailianMono from '@lobehub/icons/es/Bailian/components/Mono'
+import BailianText from '@lobehub/icons/es/Bailian/components/Text'
+import BedrockColor from '@lobehub/icons/es/Bedrock/components/Color'
+import BedrockMono from '@lobehub/icons/es/Bedrock/components/Mono'
+import BedrockText from '@lobehub/icons/es/Bedrock/components/Text'
+import GoogleBrand from '@lobehub/icons/es/Google/components/BrandMono'
+import GoogleColor from '@lobehub/icons/es/Google/components/Color'
+import GoogleMono from '@lobehub/icons/es/Google/components/Mono'
+import GeminiColor from '@lobehub/icons/es/Gemini/components/Color'
+import GeminiMono from '@lobehub/icons/es/Gemini/components/Mono'
+import GeminiText from '@lobehub/icons/es/Gemini/components/Text'
+import VertexAIColor from '@lobehub/icons/es/VertexAI/components/Color'
+import VertexAIMono from '@lobehub/icons/es/VertexAI/components/Mono'
+import VertexAIText from '@lobehub/icons/es/VertexAI/components/Text'
+import DeepSeekColor from '@lobehub/icons/es/DeepSeek/components/Color'
+import DeepSeekMono from '@lobehub/icons/es/DeepSeek/components/Mono'
+import DeepSeekText from '@lobehub/icons/es/DeepSeek/components/Text'
+import KwaiKATMono from '@lobehub/icons/es/KwaiKAT/components/Mono'
+import KwaiKATText from '@lobehub/icons/es/KwaiKAT/components/Text'
+import LongCatColor from '@lobehub/icons/es/LongCat/components/Color'
+import LongCatMono from '@lobehub/icons/es/LongCat/components/Mono'
+import LongCatText from '@lobehub/icons/es/LongCat/components/Text'
+import ModelScopeColor from '@lobehub/icons/es/ModelScope/components/Color'
+import ModelScopeMono from '@lobehub/icons/es/ModelScope/components/Mono'
+import ModelScopeText from '@lobehub/icons/es/ModelScope/components/Text'
+import NvidiaColor from '@lobehub/icons/es/Nvidia/components/Color'
+import NvidiaMono from '@lobehub/icons/es/Nvidia/components/Mono'
+import NvidiaText from '@lobehub/icons/es/Nvidia/components/Text'
+import SiliconCloudColor from '@lobehub/icons/es/SiliconCloud/components/Color'
+import SiliconCloudMono from '@lobehub/icons/es/SiliconCloud/components/Mono'
+import SiliconCloudText from '@lobehub/icons/es/SiliconCloud/components/Text'
+import XiaomiMiMoMono from '@lobehub/icons/es/XiaomiMiMo/components/Mono'
+import XiaomiMiMoText from '@lobehub/icons/es/XiaomiMiMo/components/Text'
+import OpenAIMono from '@lobehub/icons/es/OpenAI/components/Mono'
+import OpenAIText from '@lobehub/icons/es/OpenAI/components/Text'
+import GrokMono from '@lobehub/icons/es/Grok/components/Mono'
+import GrokText from '@lobehub/icons/es/Grok/components/Text'
+import ElevenLabsMono from '@lobehub/icons/es/ElevenLabs/components/Mono'
+import ElevenLabsText from '@lobehub/icons/es/ElevenLabs/components/Text'
 import type { IconType } from '@lobehub/icons'
 import { TightCombine } from './TightCombine'
 
@@ -14,34 +81,34 @@ interface BrandEntry {
 }
 
 const BRANDS: Record<string, BrandEntry> = {
-  anthropic: { Mono: Anthropic, Text: Anthropic.Text },
-  claude: { Mono: Claude, Color: Claude.Color, Text: Claude.Text },
-  openrouter: { Mono: OpenRouter, Text: OpenRouter.Text },
-  zhipu: { Mono: Zhipu, Color: Zhipu.Color, Text: Zhipu.Text },
-  zai: { Mono: ZAI, Text: ZAI.Text },
-  kimi: { Mono: Kimi, Color: Kimi.Color, Text: Kimi.Text, combineMono: true },
-  moonshot: { Mono: Moonshot, Text: Moonshot.Text },
-  minimax: { Mono: Minimax, Color: Minimax.Color, Text: Minimax.Text },
-  volcengine: { Mono: Volcengine, Color: Volcengine.Color, Text: Volcengine.Text },
-  bailian: { Mono: Bailian, Color: Bailian.Color, Text: Bailian.Text },
-  bedrock: { Mono: Bedrock, Color: Bedrock.Color, Text: Bedrock.Text },
-  google: { Mono: Google, Color: Google.Color, Text: Google.Brand },
-  gemini: { Mono: Gemini, Color: Gemini.Color, Text: Gemini.Text },
-  vertexai: { Mono: VertexAI, Color: VertexAI.Color, Text: VertexAI.Text },
-  deepseek: { Mono: DeepSeek, Color: DeepSeek.Color, Text: DeepSeek.Text },
-  kwaikat: { Mono: KwaiKAT, Text: KwaiKAT.Text },
-  longcat: { Mono: LongCat, Color: LongCat.Color, Text: LongCat.Text },
-  modelscope: { Mono: ModelScope, Color: ModelScope.Color, Text: ModelScope.Text },
-  nvidia: { Mono: Nvidia, Color: Nvidia.Color, Text: Nvidia.Text },
-  siliconcloud: { Mono: SiliconCloud, Color: SiliconCloud.Color, Text: SiliconCloud.Text },
-  xiaomimimo: { Mono: XiaomiMiMo, Text: XiaomiMiMo.Text },
-  openai: { Mono: OpenAI, Text: OpenAI.Text },
-  chatgpt: { Mono: OpenAI, extraLabel: 'ChatGPT' },
-  cursor: { Mono: Cursor, Text: Cursor.Text },
-  grok: { Mono: Grok, Text: Grok.Text },
-  antigravity: { Mono: Antigravity, Color: Antigravity.Color, Text: Antigravity.Text },
+  anthropic: { Mono: AnthropicMono, Text: AnthropicText },
+  claude: { Mono: ClaudeMono, Color: ClaudeColor, Text: ClaudeText },
+  openrouter: { Mono: OpenRouterMono, Text: OpenRouterText },
+  zhipu: { Mono: ZhipuMono, Color: ZhipuColor, Text: ZhipuText },
+  zai: { Mono: ZAIMono, Text: ZAIText },
+  kimi: { Mono: KimiMono, Color: KimiColor, Text: KimiText, combineMono: true },
+  moonshot: { Mono: MoonshotMono, Text: MoonshotText },
+  minimax: { Mono: MinimaxMono, Color: MinimaxColor, Text: MinimaxText },
+  volcengine: { Mono: VolcengineMono, Color: VolcengineColor, Text: VolcengineText },
+  bailian: { Mono: BailianMono, Color: BailianColor, Text: BailianText },
+  bedrock: { Mono: BedrockMono, Color: BedrockColor, Text: BedrockText },
+  google: { Mono: GoogleMono, Color: GoogleColor, Text: GoogleBrand },
+  gemini: { Mono: GeminiMono, Color: GeminiColor, Text: GeminiText },
+  vertexai: { Mono: VertexAIMono, Color: VertexAIColor, Text: VertexAIText },
+  deepseek: { Mono: DeepSeekMono, Color: DeepSeekColor, Text: DeepSeekText },
+  kwaikat: { Mono: KwaiKATMono, Text: KwaiKATText },
+  longcat: { Mono: LongCatMono, Color: LongCatColor, Text: LongCatText },
+  modelscope: { Mono: ModelScopeMono, Color: ModelScopeColor, Text: ModelScopeText },
+  nvidia: { Mono: NvidiaMono, Color: NvidiaColor, Text: NvidiaText },
+  siliconcloud: { Mono: SiliconCloudMono, Color: SiliconCloudColor, Text: SiliconCloudText },
+  xiaomimimo: { Mono: XiaomiMiMoMono, Text: XiaomiMiMoText },
+  openai: { Mono: OpenAIMono, Text: OpenAIText },
+  chatgpt: { Mono: OpenAIMono, extraLabel: 'ChatGPT' },
+  cursor: { Mono: CursorMono, Text: CursorText },
+  grok: { Mono: GrokMono, Text: GrokText },
+  antigravity: { Mono: AntigravityMono, Color: AntigravityColor, Text: AntigravityText },
   // No Color mark. Mono is the two bars and follows the theme.
-  elevenlabs: { Mono: ElevenLabs, Text: ElevenLabs.Text },
+  elevenlabs: { Mono: ElevenLabsMono, Text: ElevenLabsText },
 }
 
 /** Every brand this component can draw. Consumed by the native brand generator. */

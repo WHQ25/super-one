@@ -15,14 +15,14 @@ Every alpha release keeps its own notes on its GitHub Release.
 
 ### Added
 
-- Bots: first-class persistent bots with homes, custom tools, dedicated work checkouts, scheduled routines/heartbeats, multi-bot rooms, self-learning reviews, managed sandboxes, portable home export/import, and remote node / mobile workspace integration.
+- Bots: first-class persistent bots with homes, custom tools, dedicated work checkouts, scheduled routines/heartbeats, multi-bot rooms, self-learning reviews, managed sandboxes, portable home export/import, bubble chat UI with multi-select forwarding and per-actor sticker reactions (`message_react`), and remote node / mobile workspace integration.
 - Notifications & Relay: phone push notifications, webhook, text, and call delivery via `notify_user` with relay forwarding and deep-linking into pushed mobile sessions.
 - Browser: opt-in multi-profile isolation and agent sharing, plus opening remote node localhost targets in the built-in browser with an omnibox loopback indicator.
 - Terminal: run `terminal_*` agent tools on remote nodes.
 - Collaboration: `session_collab_detach` tool to release spawned child sessions.
 - Chat: unified GitHub issue/PR links and mention chips, message-fork handoff to a new session, and numeric tool badges with zoom shortcuts in the image editor.
 - Session: Antigravity goal tracking and status indicators.
-- Desktop: archive removed projects by default with asynchronous purging, and share direct node pairing beyond the local lab.
+- Desktop: archive removed projects by default with asynchronous purging, share direct node pairing beyond the local lab, store activity panel side separately for bot and session modes, and offer remote node checkouts' git remotes as checkout sources.
 
 ### Changed
 
@@ -32,12 +32,27 @@ Every alpha release keeps its own notes on its GitHub Release.
 
 - Remote nodes & CLI: faster recovery after sleep or network changes, tolerance for slow SSH handshakes and health probes, preserved host action results across reconnects, large-frame socket stability, and `systemPromptAppend` on node sessions.
 - Remote sessions: align remote harness defaults with desktop, adopt desktop top-ranked harness on mobile connect, enable built-in mention capabilities on headless nodes, preserve live child settings on wake, and link remote launch tasks to their parent.
-- Claude & Chat: handle interrupts and prompt responses for self-woken turns on remote nodes, forward `skip_transcript` on shared mapper `task_started`, name node slash output after the sent command, show remote background bash headers in the activity panel, preserve ACP model catalog in side chat, clear prewarmed provider sessions on unsent `cwd` switches, and keep the scroll-to-bottom button above hovered transcript blocks.
+- Claude & Chat: handle interrupts and prompt responses for self-woken turns on remote nodes, forward `skip_transcript` on shared mapper `task_started`, name node slash output after the sent command, show remote background bash headers and signals in remote transcript projection, send streaming oversized tool calls as running headers, preserve restored remote tool bodies across live row updates, preserve ACP model catalog in side chat, clear prewarmed provider sessions on unsent `cwd` switches, and keep the scroll-to-bottom button above hovered transcript blocks.
 - Providers & Sidebar: hide third-party providers on non-API-key harnesses, and defer sidebar height rebalancing during toggle double-clicks.
 
 ### Performance
 
 - Chat & Runtime: open remote chats on the visible screen first, skip redundant session state fetches on return, and compress plain node WebSocket frames with `permessage-deflate`.
+
+## [0.87.0-alpha.2] - 2026-11-30
+
+### Added
+
+- Bots: add bubble chat layout, multi-select and message forwarding to bots or rooms, per-actor sticker emoji reactions with radial ring picker, `More emojis` picker, and `message_react` tool.
+- Bots: authorize main bot projects, add SVG avatars, render full work sessions in bot panel tabs with maximize/restore, list bot work sessions under target projects in the sidebar, open session chips inside bot panel tabs, and encourage parallel work sessions.
+- Layout: store activity panel side separately for bot and session modes, and restore the terminal panel defaulting to `~`.
+- Runtime: offer a remote node checkout's git remotes as checkout sources.
+
+### Fixed
+
+- Bots: refine bubble spacing, reaction ring hover/cooldown behavior, avatar corner status/unread badges, non-closable home tab, collapsed tasks header, enabled harness filtering, and disallow reacting to own messages.
+- Remote & Chat: keep background bash signals in remote transcript projection, send streaming oversized tool calls as running headers, and preserve restored remote tool bodies across live row updates.
+- Tests: update `database-migrations-policy` allowlist for `bot_message_reactions` constraint rebuild and align `WorkDirIndicator` test with remote checkout sources.
 
 ## [0.87.0-alpha.1] - 2026-11-29
 

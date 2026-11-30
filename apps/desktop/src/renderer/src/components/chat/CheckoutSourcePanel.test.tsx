@@ -151,6 +151,7 @@ describe('checkoutSourceOptions', () => {
       ],
       repoIdentity: origin,
       info: { remotes: [{ name: 'origin', url: 'git@github.com:acme/app.git' }], github: false },
+      pullRequests: true,
       pullRequestsLabel: 'Pull Requests',
     })
     expect(options.map((option) => [option.id, option.disabled ?? null])).toEqual([
@@ -159,15 +160,16 @@ describe('checkoutSourceOptions', () => {
     expect(options[2]!.detail).toBe('github.com/acme/app')
   })
 
-  it('offers this computer and the other environments to a node checkout, without remotes', () => {
+  it('offers a node checkout the other environments and its own remotes, without pull requests', () => {
     const options = checkoutSourceOptions({
       currentConnectionId: 'office',
       buckets: [bucket('local', 'This PC', 'connected', origin), bucket('office', 'Office', 'connected', origin), bucket('lab', 'Lab', 'connected', origin)],
       repoIdentity: origin,
-      info: null,
+      info: { remotes: [{ name: 'origin', url: 'git@github.com:acme/app.git' }], github: false },
+      pullRequests: false,
       pullRequestsLabel: 'Pull Requests',
     })
-    expect(options.map((option) => option.id)).toEqual(['node:local', 'node:lab'])
+    expect(options.map((option) => option.id)).toEqual(['node:local', 'node:lab', 'remote:origin'])
     expect(options[0]!.source).toEqual({ kind: 'node', connectionId: 'local', folderPath: 'remote:local:/srv/app' })
   })
 })

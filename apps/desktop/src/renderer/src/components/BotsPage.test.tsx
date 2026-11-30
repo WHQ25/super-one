@@ -102,6 +102,8 @@ describe('BotHomePanel', () => {
     expect(introButton.getAttribute('aria-expanded')).toBe('false')
     fireEvent.click(introButton)
     expect(introButton.getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getByText('bots.home.tasksTitle (0/1)')).toBeTruthy()
+    expect(screen.queryByText(/Todos \(/)).toBeNull()
     expect(screen.getByText('Inspect logs')).toBeTruthy()
     expect(screen.getByText('Fix flaky CI')).toBeTruthy()
     expect(await screen.findByText('Daily Check')).toBeTruthy()
@@ -109,7 +111,7 @@ describe('BotHomePanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'bots.panel.settings' }))
     expect(onOpenSettings).toHaveBeenCalledWith(expect.objectContaining({ id: 'bot-ci' }))
 
-    fireEvent.click(screen.getByRole('button', { name: 'Fix flaky CI' }))
+    fireEvent.click(screen.getByText('Fix flaky CI'))
     expect(onOpenSession).toHaveBeenCalledWith(bot.homePath, 'work-1')
 
     const tasksToggle = screen.getByRole('button', { name: /bots\.home\.tasks/ })
@@ -117,6 +119,36 @@ describe('BotHomePanel', () => {
     fireEvent.click(tasksToggle)
     expect(tasksToggle.getAttribute('aria-expanded')).toBe('false')
     expect(screen.queryByText('Inspect logs')).toBeNull()
+  })
+
+  it('keeps tasks header collapsed when all todos are completed and allows expanding', async () => {
+    const bot = botFixture({ homeSessionId: 'home-bot-ci' })
+    const api = botApiFixture([MAIN_BOT_FIXTURE, bot])
+
+    const { rerender } = render(
+      <BotHomePanel
+        botId="bot-ci"
+        api={api}
+        todoItems={[{ id: '1', text: 'Done task', status: 'in_progress' }]}
+      />,
+    )
+
+    await screen.findByText('Done task')
+    rerender(
+      <BotHomePanel
+        botId="bot-ci"
+        api={api}
+        todoItems={[{ id: '1', text: 'Done task', status: 'completed' }]}
+      />,
+    )
+
+    const tasksToggle = screen.getByRole('button', { name: /bots\.home\.tasksTitle \(1\/1\)/ })
+    expect(tasksToggle.getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByText('Done task')).toBeNull()
+
+    fireEvent.click(tasksToggle)
+    expect(tasksToggle.getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getByText('Done task')).toBeTruthy()
   })
 })
 
@@ -127,17 +159,28 @@ describe('BotEmptyState and BotRow', () => {
     expect(screen.getByText('bots.empty.greeting')).toBeTruthy()
   })
 
-  it('shows latest reply preview and unread badge in two-line BotRow', () => {
+  it('places unread and working badges on the avatar corners and dims preview text', () => {
     const onOpen = vi.fn()
-    render(
+    const { container } = render(
       <BotRow
-        bot={botFixture({ unread: 3, lastReplyPreview: 'Hello, I am ready to watch CI.' })}
-        isActive={false}
+        bot={botFixture({ state: 'working', unread: 3, lastReplyPreview: 'Hello, I am ready to watch CI.' })}
+        isActive
         onOpen={onOpen}
       />,
     )
-    expect(screen.getByText('CI Watcher')).toBeTruthy()
-    expect(screen.getByText('Hello, I am ready to watch CI.')).toBeTruthy()
-    expect(screen.getByText('3')).toBeTruthy()
+    const avatarSlot = container.querySelector('[data-bot-avatar-slot]')!
+    expect(avatarSlot).not.toBeNull()
+    const unread = screen.getByLabelText('bots.row.unread')
+    const working = screen.getByLabelText('bots.state.working')
+    expect(avatarSlot.contains(unread)).toBe(true)
+    expect(avatarSlot.contains(working)).toBe(true)
+    expect(unread.className).toContain('-top-1')
+    expect(unread.className).toContain('-right-1')
+    expect(working.className).toContain('-bottom-0.5')
+    expect(working.className).toContain('-right-0.5')
+
+    const preview = container.querySelector('[data-bot-preview]')!
+    expect(preview.textContent).toBe('Hello, I am ready to watch CI.')
+    expect(preview.className).not.toContain('text-sidebar-foreground')
   })
 })

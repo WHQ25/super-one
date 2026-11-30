@@ -24,6 +24,7 @@ function renderDesktopTool(block: ToolGroupToolUse, index: number): ReactElement
       toolSummary={block.toolSummary}
       status={block.status}
       elapsedSeconds={block.elapsedSeconds}
+      startedAt={block.startedAt}
       remoteDetail={block.remoteDetail}
     />
   )

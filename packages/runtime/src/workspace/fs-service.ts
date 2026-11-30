@@ -60,6 +60,11 @@ function isStrictPrefix(parent: string, child: string): boolean {
 }
 
 const MAX_READ_BYTES = 10 * 1024 * 1024
+/** Largest file hashed for a conditional read. */
+const MAX_OID_BYTES = 64 * 1024 * 1024
+const MAX_REMEMBERED_OIDS = 256
+/** Blob ids of large files by path, size and mtime; shared by every request-scoped service. */
+const largeBlobOids = new Map<string, string>()
 const MAX_SEARCH_HITS = 100
 const MAX_SEARCH_FILE_BYTES = 256 * 1024
 
@@ -69,6 +74,22 @@ export interface WorkspaceSkillInfo {
   argumentHint: string
   isSkill: boolean
   scope: 'user' | 'project'
+}
+
+/** Result of `workspace.readFile`. `content` is base64 of the window read. */
+export interface WorkspaceFileRead {
+  content: string
+  /** SHA-256 of the window in `content`; empty when no content is returned. */
+  hash: string
+  encoding: 'base64'
+  size: number
+  mtimeMs: number
+  /** Git blob id of the whole file, on conditional reads. */
+  oid?: string
+  /** The file's blob id was listed in `ifNoneMatch`; `content` is empty. */
+  notModified?: true
+  /** A conditional read of a file past the read cap; fetch it in windows. */
+  tooLarge?: true
 }
 
 export class WorkspaceFsService {
@@ -128,11 +149,20 @@ export class WorkspaceFsService {
     })
   }
 
+  /**
+   * Read a file, or the `offset`/`limit` window of one. Every answer carries the
+   * file's `size` and `mtimeMs`.
+   *
+   * `ifNoneMatch` makes a whole-file read conditional: it lists the git blob ids
+   * the caller can already produce bytes for. A file whose id is listed answers
+   * `notModified` with no content, and a file past the read cap answers
+   * `tooLarge` instead of throwing, so the caller can fetch it in windows.
+   */
   readFile(
     projectId: string,
     relativePath: string,
-    opts?: { offset?: number; limit?: number },
-  ): { content: string; hash: string; encoding: 'base64' } {
+    opts?: { offset?: number; limit?: number; ifNoneMatch?: string[] },
+  ): WorkspaceFileRead {
     const root = this.projectRoot(projectId)
     const resolved = resolveProjectPath(root, relativePath)
     if (!resolved.ok) {
@@ -145,11 +175,13 @@ export class WorkspaceFsService {
     if (!st.isFile()) {
       throw Object.assign(new Error('not a file'), { code: 'invalid_argument' })
     }
-    if (st.size > MAX_READ_BYTES && opts?.limit === undefined) {
-      throw Object.assign(new Error(`file too large (${st.size} bytes)`), { code: 'invalid_argument' })
-    }
     const offset = opts?.offset ?? 0
     const limit = opts?.limit ?? MAX_READ_BYTES
+    const whole = offset === 0 && opts?.limit === undefined
+    const known = whole ? opts?.ifNoneMatch : undefined
+    if (st.size > MAX_READ_BYTES && opts?.limit === undefined && !known) {
+      throw Object.assign(new Error(`file too large (${st.size} bytes)`), { code: 'invalid_argument' })
+    }
     if (!Number.isSafeInteger(offset) || offset < 0) {
       throw Object.assign(new Error('offset must be a non-negative integer'), { code: 'invalid_argument' })
     }
@@ -160,18 +192,54 @@ export class WorkspaceFsService {
     // Bounded read: only load the requested window (hash of that window).
     const fd = openSync(resolved.absolutePath, 'r')
     try {
-      const size = fstatSync(fd).size
+      const { size, mtimeMs } = fstatSync(fd)
+      const empty = { content: '', hash: '', encoding: 'base64' as const, size, mtimeMs }
+      if (known && size > MAX_READ_BYTES) {
+        const oid = this.largeBlobOid(resolved.absolutePath, fd, size, mtimeMs)
+        this.projects.touch(projectId)
+        if (oid && known.includes(oid)) return { ...empty, oid, notModified: true }
+        return { ...empty, ...(oid ? { oid } : {}), tooLarge: true }
+      }
       const toRead = Math.min(cappedLimit, Math.max(0, size - offset))
       const slice = Buffer.alloc(toRead)
       if (toRead > 0) readSync(fd, slice, 0, toRead, offset)
+      this.projects.touch(projectId)
+      const oid = known && toRead === size
+        ? createHash('sha1').update(`blob ${size}\0`).update(slice).digest('hex')
+        : undefined
+      if (oid && known?.includes(oid)) return { ...empty, oid, notModified: true }
       // Always return base64 so binary is not corrupted; clients may decode.
       const content = slice.toString('base64')
       const hash = createHash('sha256').update(slice).digest('hex')
-      this.projects.touch(projectId)
-      return { content, hash, encoding: 'base64' as const }
+      return { content, hash, encoding: 'base64' as const, size, mtimeMs, ...(oid ? { oid } : {}) }
     } finally {
       closeSync(fd)
     }
+  }
+
+  /**
+   * Git blob id of a file past the read cap, hashed in blocks and remembered
+   * while its size and mtime hold. Undefined past `MAX_OID_BYTES`: hashing is
+   * synchronous, and such a file is told apart by its stamp instead.
+   */
+  private largeBlobOid(absolutePath: string, fd: number, size: number, mtimeMs: number): string | undefined {
+    if (size > MAX_OID_BYTES) return undefined
+    const key = `${absolutePath}\0${size}\0${mtimeMs}`
+    const remembered = largeBlobOids.get(key)
+    if (remembered) return remembered
+    const hash = createHash('sha1').update(`blob ${size}\0`)
+    const block = Buffer.allocUnsafe(1024 * 1024)
+    let offset = 0
+    while (offset < size) {
+      const read = readSync(fd, block, 0, Math.min(block.length, size - offset), offset)
+      if (read <= 0) return undefined
+      hash.update(block.subarray(0, read))
+      offset += read
+    }
+    const oid = hash.digest('hex')
+    if (largeBlobOids.size >= MAX_REMEMBERED_OIDS) largeBlobOids.delete(largeBlobOids.keys().next().value!)
+    largeBlobOids.set(key, oid)
+    return oid
   }
 
   writeFile(

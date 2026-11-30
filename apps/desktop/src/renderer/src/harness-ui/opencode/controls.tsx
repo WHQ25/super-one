@@ -1,6 +1,6 @@
 import { OpenCodeModelSelector } from '@/components/chat/model-selector/OpenCodeModelSelector'
 import { OpenCodeAgentSelector } from '@/components/chat/OpenCodeAgentSelector'
-import { OpenCode } from '@lobehub/icons'
+import OpenCode from '@lobehub/icons/es/OpenCode/components/Mono'
 import type { HarnessControls } from '../controls'
 import { OpenCodeLaunchModel } from './launch-model'
 

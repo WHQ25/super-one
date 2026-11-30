@@ -48,6 +48,20 @@ describe('parseBotSpec', () => {
     })
   })
 
+  it('accepts preset and color avatar without emoji', () => {
+    const parsed = parseBotSpec({
+      ...base,
+      avatar: { preset: 'catbot', color: '#ec4899' },
+    })
+    expect(parsed).toEqual({
+      ok: true,
+      value: {
+        ...base,
+        avatar: { preset: 'catbot', color: '#ec4899' },
+      },
+    })
+  })
+
   it.each([
     [{ ...base, version: 2 }, 'bot.version must be 1.'],
     [{ ...base, extra: 1 }, 'bot has unknown field(s): extra.'],
@@ -60,6 +74,9 @@ describe('parseBotSpec', () => {
     [{ ...base, computer: { kind: 'sandbox' } }, 'computer.environmentId is required'],
     [{ ...base, projects: [{ remote: 'r', path: 'relative' }] }, 'must be absolute'],
     [{ ...base, avatar: { emoji: 'not one emoji' } }, 'avatar.emoji must be one emoji.'],
+    [{ ...base, avatar: { preset: 'invalid' } }, 'avatar.preset must be one of'],
+    [{ ...base, avatar: { color: 'red' } }, 'avatar.color must be a #rrggbb color.'],
+    [{ ...base, avatar: {} }, 'avatar must specify preset, emoji, or color.'],
   ])('rejects %j', (raw, message) => {
     const parsed = parseBotSpec(raw)
     expect(parsed.ok).toBe(false)
@@ -112,8 +129,9 @@ describe('botSpecWidenings', () => {
 
 describe('diffBotSpecs', () => {
   it('lists changed fields with their values', () => {
-    expect(diffBotSpecs(base, { ...base, name: 'New', runtime: { harnessId: 'codex' } })).toEqual([
+    expect(diffBotSpecs(base, { ...base, name: 'New', runtime: { harnessId: 'codex' }, avatar: { preset: 'orb', color: '#0ea5e9' } })).toEqual([
       { field: 'name', from: 'CI Watcher', to: 'New' },
+      { field: 'avatar', to: 'orb #0ea5e9' },
       { field: 'harnessId', from: 'claude', to: 'codex' },
     ])
   })
@@ -149,6 +167,8 @@ describe('botSystemPrompt', () => {
     expect(prompt.indexOf('<soul>')).toBeLessThan(prompt.indexOf('<user>'))
     expect(prompt.indexOf('<user>')).toBeLessThan(prompt.indexOf('<memory-index>'))
     expect(prompt).toContain('Never create CLAUDE.md or AGENTS.md')
+    expect(prompt).toContain('open in `~`')
+    expect(prompt).toContain('```bash')
     expect(prompt).not.toContain('main bot')
   })
 
@@ -191,5 +211,36 @@ describe('heartbeat folding and digests', () => {
     expect(botDigestBlock([])).toBeUndefined()
     expect(botDigestBlock([{ status: 'completed', name: 'Nightly', runSessionId: 's1', summary: 'All green.' }]))
       .toContain('- [completed] Nightly (session s1): All green.')
+  })
+
+  it('includes user emoji reactions with sentiment tiers in botReviewPrompt when provided', async () => {
+    const { botReviewPrompt } = await import('./bot')
+    const prompt = botReviewPrompt({
+      memoryPath: '/bots/main/memory',
+      userPath: '/bots/shared/USER.md',
+      reason: 'turns',
+      reactions: [
+        { emoji: '🎉', messageExcerpt: 'Concise bullet list', createdAt: '2026-01-01T00:00:00Z' },
+        { emoji: '❌', messageExcerpt: 'Wrong file path', createdAt: '2026-01-01T00:01:00Z' },
+      ],
+    })
+    expect(prompt).toContain('<user-reactions>')
+    expect(prompt).toContain('- 🎉 [positive: perfect] on: "Concise bullet list"')
+    expect(prompt).toContain('- ❌ [negative: completely wrong] on: "Wrong file path"')
+    expect(prompt).toContain('</user-reactions>')
+  })
+
+  it('formats forwarded transcript chronologically with optional note', async () => {
+    const { formatForwardedTranscript } = await import('./bot')
+    const out = formatForwardedTranscript(
+      [
+        { id: '1', senderName: 'You', content: 'Check the build.' },
+        { id: '2', senderName: 'SuperBot', content: 'All green.' },
+      ],
+      'FYI',
+    )
+    expect(out).toBe('FYI\n\n[Forwarded messages]\n\n**You**:\nCheck the build.\n\n**SuperBot**:\nAll green.')
+    expect(formatForwardedTranscript([{ id: '1', senderName: 'You', content: 'Hi' }]))
+      .toBe('[Forwarded messages]\n\n**You**:\nHi')
   })
 })

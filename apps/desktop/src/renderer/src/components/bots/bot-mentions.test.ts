@@ -104,6 +104,12 @@ describe('bot-mentions', () => {
     const projects = matchBotMentionItems('project', 'super', sampleData)
     expect(projects).toHaveLength(1)
     expect(projects[0]).toMatchObject({ kind: 'bot-project', name: 'super-one', path: '/Users/me/work/super-one' })
+
+    const falsePositive = matchBotMentionItems('project', 'issue', {
+      ...sampleData,
+      projects: [{ name: 'super-one', path: '/Users/me/Projects/super-one', remote: 'origin' }],
+    })
+    expect(falsePositive).toEqual([])
   })
 
   it('returns direct matches across bots, memory notes and projects for non-empty queries', () => {

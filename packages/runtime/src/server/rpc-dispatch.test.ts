@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { ExecutionEnvironmentDescriptor } from '@superone/shared/environment'
@@ -227,6 +227,32 @@ describe('terminal control delegates', () => {
     const payload = { projectId: 'p1', sessionId: 'draft' }
     expect(await dispatchRpc('terminal.create', payload, ctx)).toMatchObject({ result: { cwd: '/tmp/p1' } })
     expect(create).toHaveBeenCalledWith(expect.objectContaining({ cwd: '/tmp/p1', projectPath: '/tmp/p1' }))
+  })
+
+  it('opens Bot DM terminals in host homedir and lists them by projectPath, while keeping work sessions in checkout', async () => {
+    const create = vi.fn(input => ({ terminalId: 'new', ...input }))
+    const ctx = projectsOnlyHost({
+      terminals: {
+        create,
+        list: () => [
+          { terminalId: 'bot-home', cwd: homedir(), projectPath: '/tmp/p1' },
+          { terminalId: 'other-home', cwd: homedir(), projectPath: '/tmp/other' },
+        ],
+      } as unknown as RpcContext['terminals'],
+      sessions: {
+        get: (id: string) => id === 'home'
+          ? { projectId: 'p1', cwd: '/tmp/p1', botOwner: { botId: 'b1', role: 'home' } }
+          : id === 'work'
+            ? { projectId: 'p1', cwd: '/tmp/worktree', botOwner: { botId: 'b1', role: 'work' } }
+            : null,
+      } as unknown as SessionHostPort,
+    })
+    expect(await dispatchRpc('terminal.create', { projectId: 'p1', sessionId: 'home' }, ctx)).toMatchObject({ result: { cwd: homedir() } })
+    expect(await dispatchRpc('terminal.create', { projectId: 'p1', cwd: '~' }, ctx)).toMatchObject({ result: { cwd: homedir() } })
+    expect(await dispatchRpc('terminal.create', { projectId: 'p1', sessionId: 'work' }, ctx)).toMatchObject({ result: { cwd: '/tmp/worktree' } })
+    expect(await dispatchRpc('terminal.list', { projectId: 'p1' }, ctx)).toMatchObject({
+      result: { terminals: [{ terminalId: 'bot-home' }] },
+    })
   })
 
   it('passes delegate through acquire and yields only to the caller\'s own delegates, as session control does', async () => {

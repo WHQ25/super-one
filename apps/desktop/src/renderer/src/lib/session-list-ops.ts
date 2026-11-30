@@ -42,6 +42,7 @@ type EnvironmentSessionRow = {
   acpAgentId?: string
   providerSessionId?: string
   tags?: string[]
+  botSource?: SessionHistoryEntry['botSource']
 }
 
 /** Active sidebar rows. Hidden system rows and settled sessions stay out of a project list. */
@@ -69,6 +70,7 @@ export function mapEnvironmentSessionRow(row: EnvironmentSessionRow): SessionHis
     ...(row.automationId ? { automationId: row.automationId } : {}),
     ...(row.acpAgentId ? { acpAgentId: row.acpAgentId } : {}),
     ...(row.providerSessionId ? { providerSessionId: row.providerSessionId } : {}),
+    ...(row.botSource ? { botSource: row.botSource } : {}),
     ...(Array.isArray(row.tags) && row.tags.length
       ? { tags: row.tags.filter((t): t is string => typeof t === 'string') }
       : {}),

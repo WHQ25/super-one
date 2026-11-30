@@ -44,8 +44,22 @@ vi.mock('../bots/bot-service', () => ({
   getBotService: () => ({
     isEnabled: () => true,
     sessionBot: (sessionId: string) => botSessions.get(sessionId) ?? null,
-    get: (id: string) => (id === 'bot-1' || id === 'bot-2' ? { id, name: id === 'bot-1' ? 'CI' : 'Docs', avatar: { emoji: '🛠️' }, homePath: `/bots/${id}` } : null),
+    get: (id: string) => (id === 'bot-1' || id === 'bot-2' ? { id, name: id === 'bot-1' ? 'CI' : 'Docs', avatar: { emoji: '🛠️' }, homePath: `/bots/${id}` } : nodeBots[id] ?? null),
+    superoneHome: () => '/superone',
   }),
+}))
+
+const { nodeBots, createNodeBotRoutineMock } = vi.hoisted(() => ({
+  nodeBots: {
+    'bot-remote': { id: 'bot-remote', name: 'Remote', homePath: '/bots/bot-remote', spec: { computer: { kind: 'remote', environmentId: 'env-1' } } },
+    'bot-sandbox': { id: 'bot-sandbox', name: 'Boxed', homePath: '/bots/bot-sandbox', spec: { computer: { kind: 'sandbox', environmentId: 'superone-bot-1' } } },
+  } as Record<string, { id: string; name: string; homePath: string; spec: { computer: { kind: string; environmentId: string } } }>,
+  createNodeBotRoutineMock: vi.fn(),
+}))
+vi.mock('../db-bots', () => ({ getBotRow: (id: string) => nodeBots[id] ?? null }))
+vi.mock('../bots/bot-node', () => ({
+  botNodeId: (bot: { spec: { computer: { environmentId: string } } }) => bot.spec.computer.environmentId,
+  createNodeBotRoutine: createNodeBotRoutineMock,
 }))
 
 import {
@@ -582,6 +596,19 @@ describe('bot routines through automation_apply', () => {
     )
     expect(result.isError).toBe(false)
     expect(createAutomationMock).toHaveBeenCalledWith('/bots/bot-1', expect.objectContaining({ botId: 'bot-1', runTarget: 'home' }))
+  })
+
+  it.each(['bot-remote', 'bot-sandbox'])('creates the routine of %s on the node the bot runs on, not here', async (botId) => {
+    botSessions.set('sess-1', { bot: { id: botId, isMain: false }, role: 'home' })
+    createNodeBotRoutineMock.mockResolvedValue(makeAutomation({ id: 'r-node', botId, runTarget: 'home' }))
+    const result = await applyDirect(
+      { action: 'create', name: 'Heartbeat', prompt: 'Check the checklist', runTarget: 'home', schedule: { type: 'recurring', cron: '0 * * * *', summary: 'Hourly' } },
+      makeDeps({ projectPath: `/bots/${botId}` }),
+    )
+    expect(result.isError).toBe(false)
+    expect(createNodeBotRoutineMock).toHaveBeenCalledWith(nodeBots[botId], expect.objectContaining({ botId, runTarget: 'home' }), expect.objectContaining({ superoneHome: '/superone' }))
+    expect(createAutomationMock).not.toHaveBeenCalled()
+    expect(result.parsed?.automation).toMatchObject({ environmentId: nodeBots[botId]!.spec.computer.environmentId })
   })
 
   it('refuses a routine more often than every 15 minutes, another bot\'s routine, and runTarget outside bots', async () => {

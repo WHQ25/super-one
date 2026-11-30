@@ -419,7 +419,7 @@ function resolveRoutineOwner(args: AutomationApplyArgs, deps: AutomationToolDeps
   if (botId !== caller.bot.id && !caller.bot.isMain) return { error: 'A bot manages only its own routines.' }
   const bot = bots!.get(botId)
   if (!bot) return { error: `Bot not found: ${botId}.` }
-  return { botId, name: bot.name, ...(bot.avatar?.emoji ? { emoji: bot.avatar.emoji } : {}), homePath: bot.homePath, runTarget, onNode: bot.spec?.computer.kind === 'remote', callerBotId: caller.bot.id }
+  return { botId, name: bot.name, ...(bot.avatar?.emoji ? { emoji: bot.avatar.emoji } : {}), homePath: bot.homePath, runTarget, onNode: !!bot.spec && bot.spec.computer.kind !== 'host', callerBotId: caller.bot.id }
 }
 
 function routineFloorError(schedule: AutomationSchedule): string | null {

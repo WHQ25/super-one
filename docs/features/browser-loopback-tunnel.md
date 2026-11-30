@@ -17,10 +17,12 @@ in both cases.
 | A loopback URL from a remote session (chat link, agent `browser_tabs`) | That session's node, when it offers the tunnel |
 | Any other URL, or any URL from a desktop session | This desktop |
 | A link or popup from a page | The machine of the page it came from |
-| The address-bar chip (`BrowserLoopbackTarget.tsx`) | What the user picks; the page reloads there |
+| The address bar's site-info icon (`BrowserSiteInfo.tsx`) | What the user picks; the page reloads there |
 
-The chip is shown while the tab targets a node, or shows a loopback address and
-some node offers the tunnel. A desktop without remote nodes never sees it.
+The target is part of the site-info card, shown while the tab targets a node,
+or shows a loopback address and some node offers the tunnel. A desktop without
+remote nodes never sees it. The same icon carries a certificate warning; the
+warning takes the icon when both apply, and the card shows both.
 
 Agents choose with `localhost` on `browser_tabs` `open` and `navigate`:
 `session` is the machine the session runs on, `desktop` the user's desktop.

@@ -16,7 +16,12 @@ vi.mock('@/lib/environment-list', () => ({
   subscribeEnvironmentList: () => () => {},
 }))
 
-import { BrowserLoopbackTarget } from './BrowserLoopbackTarget'
+import { SiteInfoMenu, useSiteInfo } from './BrowserSiteInfo'
+
+function SiteInfo({ url }: { url: string }) {
+  const info = useSiteInfo('tab-1', url, false)
+  return info ? <SiteInfoMenu {...info} /> : null
+}
 
 const node = (connectionId: string, label: string, state = 'connected'): EnvironmentListItem => ({
   connectionId,
@@ -29,7 +34,7 @@ const node = (connectionId: string, label: string, state = 'connected'): Environ
 } as unknown as EnvironmentListItem)
 
 async function renderIcon(url: string) {
-  const view = render(<BrowserLoopbackTarget browserId="tab-1" url={url} />)
+  const view = render(<SiteInfo url={url} />)
   // The option list settles after the first read.
   await act(async () => {})
   return view
@@ -39,10 +44,10 @@ function triggerButton() {
   return screen.getByRole('button', { name: /chat\.browser\.loopbackTarget/ })
 }
 
-describe('BrowserLoopbackTarget', () => {
+describe('site-info icon', () => {
   beforeEach(() => {
     environments.items = [node('node-1', 'gcp-dev'), node('node-2', 'Studio Mac', 'disconnected')]
-    useBrowserStore.setState({ tabs: {} })
+    useBrowserStore.setState({ tabs: {}, insecureHosts: {} })
     useBrowserStore.getState().ensure('tab-1', 'http://localhost:3000', null)
   })
 
@@ -86,5 +91,30 @@ describe('BrowserLoopbackTarget', () => {
     useBrowserStore.getState().setLoopbackTarget('tab-1', 'node-gone')
     await renderIcon('http://localhost:3000/')
     expect(triggerButton().getAttribute('aria-label')).toContain('chat.browser.loopbackUnavailable')
+  })
+
+  it('puts a certificate warning and the localhost target behind the one icon', async () => {
+    useBrowserStore.setState({ insecureHosts: { 'localhost:5898': 'net::ERR_CERT_AUTHORITY_INVALID' } })
+    await renderIcon('https://localhost:5898/')
+    expect(screen.getAllByRole('button')).toHaveLength(1)
+    const label = triggerButton().getAttribute('aria-label')
+    expect(label).toContain('chat.browser.insecureTitle')
+    expect(label).toContain('chat.browser.loopbackThisComputer')
+
+    fireEvent.click(triggerButton())
+    expect(screen.getByText('chat.browser.insecureReasonAuthority')).toBeTruthy()
+    expect(screen.getByText('chat.browser.loopbackHint')).toBeTruthy()
+  })
+
+  it('shows a certificate warning alone where there is no localhost target', async () => {
+    environments.items = []
+    useBrowserStore.setState({ insecureHosts: { 'example.com': 'net::ERR_CERT_DATE_INVALID' } })
+    await renderIcon('https://example.com/')
+    const trigger = screen.getByRole('button', { name: /chat\.browser\.insecureTitle/ })
+    expect(trigger.getAttribute('aria-label')).not.toContain('loopbackTarget')
+
+    fireEvent.click(trigger)
+    expect(screen.getByText('chat.browser.insecureReasonExpired')).toBeTruthy()
+    expect(screen.queryByText('chat.browser.loopbackHint')).toBeNull()
   })
 })

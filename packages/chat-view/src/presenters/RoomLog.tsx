@@ -99,7 +99,8 @@ export function RoomLogPresenter({
   return (
     <div className="flex min-w-0 flex-col gap-1.5" data-room-log>
       {messages.length === 0 && <p className="py-12 text-center text-sm text-muted-foreground">{t('rooms.empty')}</p>}
-      {messages.map((message) => {
+      {messages.map((message, index) => {
+        const prev = index > 0 ? messages[index - 1] : undefined
         const separatorAt = dateSeparatorAt.get(message.id)
         const renderText = (text: string) =>
           renderMarkdown ? renderMarkdown(text) : <p className="whitespace-pre-wrap break-words">{text}</p>
@@ -214,6 +215,7 @@ export function RoomLogPresenter({
               onClick={selectionMode ? () => onToggleSelect?.(message.id) : undefined}
               className={cn(
                 'group/room-msg flex items-center',
+                prev?.sender.kind === 'bot' && message.sender.kind === 'bot' && separatorAt === undefined && 'mt-2',
                 selectionMode && '-mx-2 -my-1 cursor-pointer rounded-xl px-2 py-1 transition-colors hover:bg-muted/40',
               )}
             >

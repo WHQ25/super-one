@@ -286,4 +286,58 @@ describe('RoomView', () => {
     expect(reactionWrapper?.contains(proseBubbles[1]!)).toBe(true)
     expect(proseBubbles[1]!.parentElement).toBe(reactionWrapper)
   })
+
+  it('adds mt-2 spacing between consecutive same-day bot messages but not after user messages or date separators', async () => {
+    const api = botApiFixture([], {
+      rooms: [roomFixture()],
+      roomMessages: {
+        'room-release': [
+          {
+            id: 'msg-u1',
+            roomId: 'room-release',
+            seq: 1,
+            sender: { kind: 'user' },
+            content: 'Status?',
+            mentions: [],
+            createdAt: '2026-04-02T10:00:00.000Z',
+          },
+          {
+            id: 'msg-b1',
+            roomId: 'room-release',
+            seq: 2,
+            sender: { kind: 'bot', botId: 'bot-qa' },
+            content: 'First bot reply',
+            mentions: [],
+            createdAt: '2026-04-02T10:01:00.000Z',
+          },
+          {
+            id: 'msg-b2',
+            roomId: 'room-release',
+            seq: 3,
+            sender: { kind: 'bot', botId: 'bot-docs' },
+            content: 'Second bot reply',
+            mentions: [],
+            createdAt: '2026-04-02T10:02:00.000Z',
+          },
+          {
+            id: 'msg-b3',
+            roomId: 'room-release',
+            seq: 4,
+            sender: { kind: 'bot', botId: 'bot-qa' },
+            content: 'Next day bot reply',
+            mentions: [],
+            createdAt: '2026-04-03T10:02:00.000Z',
+          },
+        ],
+      },
+    })
+    const { container } = render(<RoomView roomId="room-release" api={api} bots={[]} />)
+
+    expect(await screen.findByText('Next day bot reply')).toBeTruthy()
+    const botRows = container.querySelectorAll('[data-room-message="bot"]')
+    expect(botRows).toHaveLength(3)
+    expect(botRows[0]!.className).not.toContain('mt-2')
+    expect(botRows[1]!.className).toContain('mt-2')
+    expect(botRows[2]!.className).not.toContain('mt-2')
+  })
 })

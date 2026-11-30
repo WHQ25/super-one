@@ -1105,6 +1105,9 @@ async function handleWorkspaceListSkills(payload: unknown, ctx: RpcContext): Pro
   }
 }
 
+/** Blob ids one conditional `workspace.readFile` may list. */
+const MAX_IF_NONE_MATCH = 16
+
 async function handleWorkspaceReadFile(payload: unknown, ctx: RpcContext): Promise<RpcResult> {
   const denied = requireScopes(ctx.client, OPERATION_SCOPES.readWorkspace)
   if (denied) return denied
@@ -1115,6 +1118,9 @@ async function handleWorkspaceReadFile(payload: unknown, ctx: RpcContext): Promi
       result: fs.readFile(String(p.projectId ?? ''), String(p.relativePath ?? ''), {
         offset: typeof p.offset === 'number' ? p.offset : undefined,
         limit: typeof p.limit === 'number' ? p.limit : undefined,
+        ifNoneMatch: Array.isArray(p.ifNoneMatch)
+          ? p.ifNoneMatch.filter((oid): oid is string => typeof oid === 'string').slice(0, MAX_IF_NONE_MATCH)
+          : undefined,
       }),
     }
   } catch (err) {

@@ -37,6 +37,31 @@ async function boot(): Promise<NodeRuntime> {
 }
 
 describe('Phase 2 workspace integration', () => {
+  it('answers a conditional workspace.readFile with the git blob id, and with no content once that id is listed', async () => {
+    const rt = await boot()
+    const projectDir = mkdtempSync(join(tmpdir(), 'ws-proj-'))
+    dirs.push(projectDir)
+    writeFileSync(join(projectDir, 'readme.md'), 'hello workspace')
+    const oid = execFileSync('git', ['hash-object', join(projectDir, 'readme.md')], { encoding: 'utf8' }).trim()
+
+    const { rpc, close } = await connectAuthedRpc(rt)
+    const { projectId } = (await rpc('project.open', { path: projectDir, name: 'demo' })) as { projectId: string }
+    type Read = { content: string; size: number; mtimeMs: number; oid?: string; notModified?: boolean }
+
+    const first = (await rpc('workspace.readFile', { projectId, relativePath: 'readme.md', ifNoneMatch: [] })) as Read
+    expect(first).toMatchObject({ oid, size: 15 })
+    expect(Buffer.from(first.content, 'base64').toString('utf8')).toBe('hello workspace')
+
+    const again = (await rpc('workspace.readFile', { projectId, relativePath: 'readme.md', ifNoneMatch: [oid, 42, 'not-an-id'] })) as Read
+    expect(again).toMatchObject({ notModified: true, oid, content: '', size: 15, mtimeMs: first.mtimeMs })
+
+    // An unconditional read is what it always was, plus the stamp.
+    const plain = (await rpc('workspace.readFile', { projectId, relativePath: 'readme.md' })) as Read
+    expect(plain.oid).toBeUndefined()
+    expect(Buffer.from(plain.content, 'base64').toString('utf8')).toBe('hello workspace')
+    close()
+  })
+
   it('opens project, list/read/write/search, git status, and rejects traversal/symlink escape', async () => {
     const rt = await boot()
     const projectDir = mkdtempSync(join(tmpdir(), 'ws-proj-'))

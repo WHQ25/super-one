@@ -109,7 +109,7 @@ export interface WorkspaceFsPort {
   readFile(
     projectId: string,
     relativePath: string,
-    opts?: { offset?: number; limit?: number },
+    opts?: { offset?: number; limit?: number; ifNoneMatch?: string[] },
   ): unknown
   writeFile(
     projectId: string,

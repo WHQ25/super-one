@@ -7,9 +7,12 @@ const hoisted = vi.hoisted(() => ({
   openBotHomeTab: vi.fn(),
   openBotSettingsTab: vi.fn(),
   openRoomHomeTab: vi.fn(),
+  openBrowserTab: vi.fn(),
   openDeviceTab: vi.fn(),
+  openTerminalTab: vi.fn(),
   openTrajectoryTab: vi.fn(),
   focusActivePanelContent: vi.fn(),
+  dockPanels: [] as Array<{ id: string }>,
   appState: {
     currentFolder: '/repo',
     experimentalBotsEnabled: false,
@@ -27,14 +30,16 @@ const hoisted = vi.hoisted(() => ({
 }))
 
 vi.mock('./activity-panel-api', () => ({
+  botHomePanelId: (botId: string) => `bot-home:${botId}`,
   focusActivePanelContent: hoisted.focusActivePanelContent,
+  getDockApi: () => ({ panels: hoisted.dockPanels }),
   openBotHomeTab: hoisted.openBotHomeTab,
   openBotSettingsTab: hoisted.openBotSettingsTab,
   openRoomHomeTab: hoisted.openRoomHomeTab,
-  openBrowserTab: vi.fn(),
+  openBrowserTab: hoisted.openBrowserTab,
   openDeviceTab: hoisted.openDeviceTab,
   openReviewTab: vi.fn(),
-  openTerminalTab: vi.fn(),
+  openTerminalTab: hoisted.openTerminalTab,
   openTrajectoryTab: hoisted.openTrajectoryTab,
 }))
 
@@ -82,10 +87,13 @@ beforeEach(() => {
   hoisted.appState.currentFolder = '/repo'
   hoisted.appState.experimentalBotsEnabled = false
   hoisted.appState.openRoomId = null
+  hoisted.dockPanels = []
   hoisted.openBotHomeTab.mockReset()
   hoisted.openBotSettingsTab.mockReset()
   hoisted.openRoomHomeTab.mockReset()
+  hoisted.openBrowserTab.mockReset()
   hoisted.openDeviceTab.mockReset()
+  hoisted.openTerminalTab.mockReset()
   hoisted.openTrajectoryTab.mockReset()
   activeHarness('dsh')
 })
@@ -164,7 +172,7 @@ describe('activity launcher entries', () => {
     expect(await launchIds()).toEqual(['browser', 'terminal', 'review', 'device', 'trajectory'])
   })
 
-  it('offers only Bot Home and Bot Settings tabs on a bot session', async () => {
+  it('offers only Bot Home, Browser, Device, and Terminal tabs on a bot session and disables Bot Home when open', async () => {
     const bot = { id: 'bot-ci', name: 'CI Watcher', homePath: '/bots/bot-ci' }
     hoisted.appState.currentFolder = '/bots/bot-ci'
     hoisted.appState.experimentalBotsEnabled = true
@@ -178,19 +186,42 @@ describe('activity launcher entries', () => {
         },
       },
     })
-    const { waitFor } = await import('@testing-library/react')
+    vi.resetModules()
+    const { act, waitFor } = await import('@testing-library/react')
+    const { bumpActivityDockRevision } = await import('./activity-dock-revision')
     const { useActivityLaunchTypes } = await import('./activity-launch-types')
     const { result } = renderHook(() => useActivityLaunchTypes())
 
     await waitFor(() => {
-      expect(result.current.map((type) => type.id)).toEqual(['bot-home', 'bot-settings'])
+      expect(result.current.map((type) => type.id)).toEqual(['bot-home', 'browser', 'device', 'terminal'])
     })
+
+    expect(result.current.find((type) => type.id === 'bot-home')?.disabled).toBe(false)
+    expect(result.current.find((type) => type.id === 'browser')?.shortcut).toBe('⌘T')
+
+    act(() => {
+      hoisted.dockPanels = [{ id: 'bot-home:bot-ci' }]
+      bumpActivityDockRevision()
+    })
+    expect(result.current.find((type) => type.id === 'bot-home')?.disabled).toBe(true)
+
+    act(() => {
+      hoisted.dockPanels = []
+      bumpActivityDockRevision()
+    })
+    expect(result.current.find((type) => type.id === 'bot-home')?.disabled).toBe(false)
 
     result.current.find((type) => type.id === 'bot-home')?.onOpen()
     expect(hoisted.openBotHomeTab).toHaveBeenCalledWith('bot-ci', 'CI Watcher')
 
-    result.current.find((type) => type.id === 'bot-settings')?.onOpen()
-    expect(hoisted.openBotSettingsTab).toHaveBeenCalledWith('bot-ci', 'CI Watcher')
+    result.current.find((type) => type.id === 'browser')?.onOpen()
+    expect(hoisted.openBrowserTab).toHaveBeenCalledOnce()
+
+    result.current.find((type) => type.id === 'device')?.onOpen()
+    expect(hoisted.openDeviceTab).toHaveBeenCalledWith('s1', 'activity.device.title')
+
+    result.current.find((type) => type.id === 'terminal')?.onOpen()
+    expect(hoisted.openTerminalTab).toHaveBeenCalledWith('/bots/bot-ci', 's1')
   })
 
   it('offers Group Home tab when a room is open', async () => {
@@ -214,9 +245,9 @@ describe('activity launcher entries', () => {
 
     await waitFor(() => {
       expect(result.current.map((type) => type.id)).toEqual(['room-home'])
+      hoisted.openRoomHomeTab.mockClear()
+      result.current.find((type) => type.id === 'room-home')?.onOpen()
+      expect(hoisted.openRoomHomeTab).toHaveBeenCalledWith('room-release', 'Release 2.4')
     })
-
-    result.current.find((type) => type.id === 'room-home')?.onOpen()
-    expect(hoisted.openRoomHomeTab).toHaveBeenCalledWith('room-release', 'Release 2.4')
   })
 })

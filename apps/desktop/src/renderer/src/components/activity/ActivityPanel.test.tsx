@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 
-import { act, cleanup, fireEvent, render, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/stores/app'
 import { useActivityPanelStore } from '@/stores/activity-panel'
@@ -358,5 +358,47 @@ describe('activity split header controls', () => {
       fireEvent.pointerUp(window, { clientX: 110, clientY: 18, pointerId: 1 })
     })
     expect(group.panels.map((p) => p.id)).toEqual(['file:CLAUDE.md', 'file:README.md'])
+  })
+})
+
+describe('bot panel tabs and empty state', () => {
+  it('opens BotHomeTab by default, shows the + button, and hides on last-tab close without reopening', async () => {
+    const bot = { id: 'bot-1', name: 'SuperBot', homePath: '/bots/bot-1' }
+    Object.assign(window.app, {
+      bots: {
+        list: async () => [bot],
+        onChanged: () => () => {},
+        getHome: async () => ({}),
+        files: async () => [],
+        sessions: async () => [],
+      },
+    })
+    useAppStore.setState({ experimentalBotsEnabled: true, currentFolder: '/bots/bot-1', openRoomId: null })
+
+    const view = render(<ActivityPanel getMaxWidth={() => 1000} transitionMs={0} />)
+    await act(async () => {
+      getDockApi()!.layout(1000, 600)
+    })
+
+    await waitFor(() => {
+      expect(getDockApi()!.getPanel('bot-home:bot-1')).toBeDefined()
+    })
+    expect(view.container.querySelector('button[title="New tab"]')).not.toBeNull()
+    expect(view.container.querySelector('button[aria-label="Close"]')).not.toBeNull()
+
+    await act(async () => {
+      getDockApi()!.getPanel('bot-home:bot-1')!.api.close()
+    })
+
+    expect(getDockApi()!.panels).toHaveLength(0)
+    expect(useActivityPanelStore.getState().showPanel).toBe(false)
+    expect(getDockApi()!.getPanel('bot-home:bot-1')).toBeUndefined()
+
+    await act(async () => {
+      useActivityPanelStore.getState().setShowPanel(true)
+    })
+    await waitFor(() => {
+      expect(getDockApi()!.getPanel('bot-home:bot-1')).toBeDefined()
+    })
   })
 })

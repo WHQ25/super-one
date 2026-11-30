@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useChatStore } from '@/stores/chat'
 import { useRealtimeCallStore } from '@/stores/realtime-call'
 import { botFixture } from '@/components/sidebar/bot-fixtures'
-import { BotSessionTab } from './ActivityTab'
+import { BotHomeTab, BotSessionTab } from './ActivityTab'
 
 const mocks = vi.hoisted(() => ({
   bot: null as ReturnType<typeof botFixture> | null,
@@ -109,5 +109,32 @@ describe('BotSessionTab', () => {
     mocks.bot = null
     rerender(<BotSessionTab {...createHeaderProps('/bots/work', 'ws-unknown')} />)
     expect(container.querySelector('svg.lucide-message-square')).not.toBeNull()
+  })
+})
+
+describe('BotHomeTab', () => {
+  afterEach(cleanup)
+
+  it('closes the panel when its hover close button is clicked', () => {
+    const close = vi.fn()
+    const props: IDockviewPanelHeaderProps<{ botId: string }> = {
+      api: {
+        id: 'bot-home:bot-1',
+        title: 'SuperBot',
+        isActive: true,
+        group: { id: 'group-1', element: document.createElement('div') } as never,
+        onDidActiveChange: () => ({ dispose: () => {} }),
+        onDidTitleChange: () => ({ dispose: () => {} }),
+        close,
+      } as never,
+      containerApi: {} as never,
+      params: { botId: 'bot-1' },
+      tabLocation: 'header',
+    }
+    const { container } = render(<BotHomeTab {...props} />)
+    const closeBtn = container.querySelector('button[aria-label="Close"]')
+    expect(closeBtn).not.toBeNull()
+    fireEvent.click(closeBtn!)
+    expect(close).toHaveBeenCalledOnce()
   })
 })

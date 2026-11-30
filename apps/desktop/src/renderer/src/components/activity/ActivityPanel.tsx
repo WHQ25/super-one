@@ -18,7 +18,7 @@ import { ActivityHeaderGroupProvider, ActivityHeaderPrefix } from './ActivityHea
 import { ResizeHandleLine } from '@/components/ResizeHandleLine'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuShortcut, DropdownMenuTrigger } from '@superone/ui/components/ui/dropdown-menu'
 import { toast } from 'sonner'
-import { exitMaximizedDock, isLayoutSwapping, isModPanePanel, isPersonClosingModPane, launchInGroup, closeRoomHomeTab, openBotSettingsTab, restorePanelWidthAfterSideChat, setDockApi, SIDE_CHAT_PANEL_ID, toggleMaximizedActivityGroup, type ModPaneTabParams } from './activity-panel-api'
+import { exitMaximizedDock, isLayoutSwapping, isModPanePanel, isPersonClosingModPane, launchInGroup, closeRoomHomeTab, openBotHomeTab, openBotSettingsTab, restorePanelWidthAfterSideChat, setDockApi, SIDE_CHAT_PANEL_ID, toggleMaximizedActivityGroup, type ModPaneTabParams } from './activity-panel-api'
 import { BotHomePanel } from '@/components/bots/BotHomePanel'
 import { RoomHomePanel } from '@/components/rooms/RoomHomePanel'
 import { useActiveBot } from '@/components/bots/use-active-bot'
@@ -110,9 +110,8 @@ function ActivityWatermark({ group }: IWatermarkPanelProps) {
 function ActivityNewTabAction({ group }: IDockviewHeaderActionsProps) {
   const openRoomId = useAppStore((s) => s.openRoomId)
   const experimentalBotsEnabled = useAppStore((s) => Boolean(s.experimentalBotsEnabled))
-  const activeBot = useActiveBot()
   const types = useActivityLaunchTypes()
-  if (activeBot || (openRoomId && experimentalBotsEnabled)) return null
+  if (openRoomId && experimentalBotsEnabled) return null
   return (
     <div className="flex h-full items-center px-1.5" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
       <DropdownMenu>
@@ -142,6 +141,11 @@ export function ActivityPanel({ getMaxWidth, floatChatOnResizeOverflow, transiti
   const { side, panelWidth, setPanelWidthByUser, maximized, setFloatDropPreview, lockedChatWidth } = useActivityPanelStore()
   const fillsWindow = useActivityPanelStore(selectPanelFillsWindow)
   const visible = useActivityPanelOnScreen()
+  const activeBot = useActiveBot()
+  const showPanel = useActivityPanelStore((s) => s.showPanel)
+  const hasPanels = useActivityPanelStore((s) => s.hasPanels)
+  const openRoomId = useAppStore((s) => s.openRoomId)
+  const experimentalBotsEnabled = useAppStore((s) => Boolean(s.experimentalBotsEnabled))
   const flexFill = visible && !fillsWindow && lockedChatWidth !== null
   const outerRef = useRef<HTMLDivElement>(null)
   const innerRef = useRef<HTMLDivElement>(null)
@@ -368,6 +372,13 @@ export function ActivityPanel({ getMaxWidth, floatChatOnResizeOverflow, transiti
     const api = apiRef.current
     if (!visible && api?.hasMaximizedGroup()) exitMaximizedDock()
   }, [visible])
+
+  useEffect(() => {
+    if (!showPanel || !activeBot || !headerApi || hasPanels || isLayoutSwapping()) return
+    if (openRoomId && experimentalBotsEnabled) return
+    if (headerApi.panels.length > 0) return
+    openBotHomeTab(activeBot.id, activeBot.name, { reveal: false })
+  }, [showPanel, activeBot?.id, activeBot?.name, headerApi, hasPanels, openRoomId, experimentalBotsEnabled])
 
   useEffect(() => {
     const vs = useActivityViewStateStore.getState()

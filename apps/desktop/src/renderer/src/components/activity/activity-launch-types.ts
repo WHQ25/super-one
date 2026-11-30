@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ComponentType } from 'react'
-import { Bot, Globe, Puzzle, Settings, Smartphone, Terminal as TerminalIcon, Users } from 'lucide-react'
+import { Bot, Globe, Puzzle, Smartphone, Terminal as TerminalIcon, Users } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useClientKernelOptional } from '@superone/client-kernel/react'
 import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
@@ -9,7 +9,8 @@ import { useChatStore } from '@/stores/chat'
 import { resolveProvider } from '@/stores/chat-store/helpers/provider-routing'
 import { useActiveBot } from '@/components/bots/use-active-bot'
 import { useRooms } from '@/components/rooms/use-rooms'
-import { focusActivePanelContent, openBotHomeTab, openBotSettingsTab, openBrowserTab, openDeviceTab, openRoomHomeTab, openTerminalTab } from './activity-panel-api'
+import { activityDockRevision, subscribeActivityDockRevision } from './activity-dock-revision'
+import { botHomePanelId, focusActivePanelContent, getDockApi, openBotHomeTab, openBrowserTab, openDeviceTab, openRoomHomeTab, openTerminalTab } from './activity-panel-api'
 
 export interface ActivityLaunchType {
   id: string
@@ -31,6 +32,7 @@ export function useActivityLaunchTypes(): ActivityLaunchType[] {
   const rooms = useRooms(isRoomActive)
   const activeRoom = isRoomActive ? rooms.find((room) => room.id === openRoomId) ?? null : null
   const activeBot = useActiveBot()
+  useSyncExternalStore(subscribeActivityDockRevision, activityDockRevision, () => 0)
   const activeSessionId = useChatStore((s) => {
     const project = s.activeProject ? s.projectSessions[s.activeProject] : undefined
     return project?._activeSessionId ?? null
@@ -133,18 +135,42 @@ export function useActivityLaunchTypes(): ActivityLaunchType[] {
   }
 
   if (activeBot) {
+    const botHomeOpen = Boolean(getDockApi()?.panels.some((panel) => panel.id === botHomePanelId(activeBot.id)))
     return [
       {
         id: 'bot-home',
         icon: Bot,
         label: t('activity.launcher.botHome'),
+        disabled: botHomeOpen,
         onOpen: () => { openBotHomeTab(activeBot.id, activeBot.name); focusActivePanelContent() },
       },
       {
-        id: 'bot-settings',
-        icon: Settings,
-        label: t('activity.launcher.botSettings'),
-        onOpen: () => { openBotSettingsTab(activeBot.id, activeBot.name); focusActivePanelContent() },
+        id: 'browser',
+        icon: Globe,
+        label: t('activity.launcher.browser'),
+        shortcut: isMac ? '⌘T' : 'Ctrl+T',
+        onOpen: () => { openBrowserTab(); focusActivePanelContent() },
+      },
+      {
+        id: 'device',
+        icon: Smartphone,
+        label: t('activity.launcher.device'),
+        onOpen: () => { openDeviceTab(activeSessionId ?? activeBot.homeSessionId ?? activeBot.id, t('activity.device.title')); focusActivePanelContent() },
+      },
+      {
+        id: 'terminal',
+        icon: TerminalIcon,
+        label: t('activity.launcher.terminal'),
+        disabled: !(currentFolder ?? activeBot.homePath),
+        onOpen: () => {
+          const projectPath = useAppStore.getState().currentFolder ?? activeBot.homePath
+          if (!projectPath) return
+          const cs = useChatStore.getState()
+          const proj = cs.activeProject
+          const sessionId = proj ? cs.projectSessions[proj]?._activeSessionId ?? undefined : undefined
+          void openTerminalTab(projectPath, sessionId)
+          focusActivePanelContent()
+        },
       },
     ]
   }

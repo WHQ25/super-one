@@ -3,6 +3,10 @@ import { useChatStore, useActiveSession, lastTouchedPane, type SessionScope } fr
 import { triggerBackgroundTasksShortcut } from '@/components/chat/background-task-action'
 import { useClientKernelOptional } from '@superone/client-kernel/react'
 import { getAppClientKernel, createKeybindingContextFromEvent } from '@/lib/client-kernel'
+import { useAppStore } from '@/stores/app'
+import { useActivityPanelStore } from '@/stores/activity-panel'
+import { isBotDmSession, useActiveBot } from '@/components/bots/use-active-bot'
+import { openBrowserTab } from '@/components/activity/activity-panel-api'
 
 /**
  * The pane an event happened in.
@@ -58,7 +62,10 @@ export function useKernelKeybindings(enabled = true) {
 export function useChatKeyboardShortcuts(enabled = true) {
   useKernelKeybindings(enabled)
   const togglePlanModeShortcut = useChatStore((s) => s.togglePlanModeShortcut)
-  const pendingPlanApproval = useActiveSession((s) => s.pendingPlanApproval)
+  const pendingPlanApproval = useActiveSession((s) => s?.pendingPlanApproval)
+  const activeBot = useActiveBot()
+  const activeSessionId = useActiveSession((s) => s?._activeSessionId ?? s?.session?.sessionId ?? '')
+  const isBotSession = isBotDmSession(activeBot, activeSessionId)
   useEffect(() => {
     if (!enabled) return
     const handler = (e: KeyboardEvent): void => {
@@ -111,6 +118,33 @@ export function useChatKeyboardShortcuts(enabled = true) {
     window.addEventListener('keydown', handler, { capture: true })
     return () => window.removeEventListener('keydown', handler, { capture: true })
   }, [enabled])
+
+  useEffect(() => {
+    if (!enabled || !isBotSession) return
+    const isMac = window.app?.platform === 'darwin'
+    const handler = (e: KeyboardEvent): void => {
+      if (e.defaultPrevented) return
+      const mod = isMac ? e.metaKey : e.ctrlKey
+      if (!mod || e.shiftKey || e.altKey || e.key.toLowerCase() !== 't') return
+      if (useAppStore.getState().view !== 'main') return
+      const { showPanel, hasPanels } = useActivityPanelStore.getState()
+      const inActivity = document.activeElement?.closest('[data-activity-inner],[data-browser-host],[data-miniapp-host]')
+      if (!inActivity && !(showPanel && !hasPanels)) return
+      e.preventDefault()
+      openBrowserTab()
+    }
+    window.addEventListener('keydown', handler)
+    const offIpc = window.app?.onBrowserNewTabShortcut?.(() => {
+      const kernel = getAppClientKernel()
+      if (!kernel.keybindings.dispatchShortcut('activity.newBrowserTab', createKeybindingContextFromEvent(null))) {
+        openBrowserTab()
+      }
+    })
+    return () => {
+      window.removeEventListener('keydown', handler)
+      offIpc?.()
+    }
+  }, [enabled, isBotSession])
 
   // Seed the per-project session list so the Ctrl+Tab session switcher has data.
   const activeProject = useChatStore((s) => s.activeProject)

@@ -415,7 +415,9 @@ export function BotHomeTab(props: IDockviewPanelHeaderProps<{ botId: string }>) 
   const title = usePanelTitle(props.api)
   return (
     <div className={tabChipClass(active)}>
-      <Bot className="size-3.5 shrink-0" />
+      <HoverCloseSlot onClose={() => props.api.close()}>
+        <Bot className="size-3.5 shrink-0" />
+      </HoverCloseSlot>
       <TabTitle>{title || t('activity.launcher.botHome')}</TabTitle>
       <MaximizeTabAction api={props.api} active={active} />
     </div>

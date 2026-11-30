@@ -786,6 +786,8 @@ export const useChatStore = create<ChatStore>((set, get, store) => ({
       // Pass the node snapshot: a turn (or pending permission) that started while
       // this tab was closed is only visible there, not in the merged state.
       followRemoteSessionEvents(activeProject, sessionId, applied, snap)
+      // Same as Case A: the read-only composer hides the turn's pending prompts, so the node stops it.
+      if (applied._worktreeRemoved && _isBusyStatus(applied.status)) void callSession(activeProject, sessionId, 'session.reportWorktreeRemoved', {}).catch((err) => console.warn('[switchSession] reportWorktreeRemoved failed:', err))
       return
     }
 

@@ -105,6 +105,21 @@ describe('hydrateRemoteSession: adopting a node session', () => {
     expect(createSession).not.toHaveBeenCalled()
   })
 
+  it('reads a session whose node worktree was deleted as removed, at the project root', async () => {
+    getSession.mockResolvedValueOnce({ sessionId: 'gone', harnessId: 'claude', status: 'idle', transcript: [], cwd: '/work/app/worktree' })
+    openRemoteSession.mockResolvedValueOnce({ sessionId: 'gone', state: { _worktreeRemoved: true, cwd: '/work/app' }, messages: [], before: null, cursor: { sequence: '0', epoch: 'e', version: 0 } })
+    const { hydrated } = await hydrateRemoteSession('remote:env-1:/work/app', 'gone', null, { adoptSession: true })
+    expect(hydrated).toMatchObject({ _worktreeRemoved: true, cwd: '/work/app', _worktreePath: '/work/app/worktree' })
+  })
+
+  it('clears a stale removed flag when the node reports the worktree present', async () => {
+    getSession.mockResolvedValueOnce({ sessionId: 'back', harnessId: 'claude', status: 'idle', transcript: [], cwd: '/work/app/worktree' })
+    openRemoteSession.mockResolvedValueOnce({ sessionId: 'back', state: { _worktreeRemoved: false }, messages: [], before: null, cursor: { sequence: '0', epoch: 'e', version: 0 } })
+    const previous = { _worktreeRemoved: true, hostSessionOwned: true, sessionProvider: 'claude' } as never
+    const { hydrated } = await hydrateRemoteSession('remote:env-1:/work/app', 'back', previous, { adoptSession: true })
+    expect(hydrated).toMatchObject({ _worktreeRemoved: false, cwd: '/work/app/worktree' })
+  })
+
   it('treats a project-root cwd as the project and keeps the spawn parent', async () => {
     getSession.mockResolvedValueOnce({
       sessionId: 'child', harnessId: 'claude', status: 'idle', transcript: [],

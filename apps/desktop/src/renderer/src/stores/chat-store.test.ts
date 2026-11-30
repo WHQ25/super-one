@@ -1913,6 +1913,26 @@ describe('remote switchSession hydrate race (agent reply loss)', () => {
     expect(sess.awaitingAssistantReply).toBe(false)
   })
 
+  it('asks the node to stop a running turn whose worktree it reports removed', async () => {
+    seedRemoteTwoSessions('Hello')
+    mockWindowEnvironment.callSession.mockClear()
+    mockWindowEnvironment.getSession.mockResolvedValue({ sessionId: sidA, harnessId: 'claude', status: 'streaming', cwd: '/work/app/wt' })
+    const open = (state: Record<string, unknown>) => mockWindowEnvironment.openRemoteSession.mockResolvedValueOnce({
+      messages: [], state, before: null, cursor: { sequence: '1', epoch: 'e', version: 1 },
+    })
+    open({ status: 'idle', _worktreeRemoved: true })
+    await useChatStore.getState().switchSession(sidA)
+    expect(mockWindowEnvironment.callSession).not.toHaveBeenCalledWith(expect.anything(), sidA, 'session.reportWorktreeRemoved', {})
+
+    open({ status: 'idle' })
+    await useChatStore.getState().switchSession(sidB)
+    open({ status: 'streaming', _worktreeRemoved: true })
+    await useChatStore.getState().switchSession(sidA)
+    const sess = useChatStore.getState().projectSessions[projectKey]!._sessions[sidA]
+    expect(sess).toMatchObject({ _worktreeRemoved: true, cwd: '/work/app' })
+    expect(mockWindowEnvironment.callSession).toHaveBeenCalledWith(expect.anything(), sidA, 'session.reportWorktreeRemoved', {})
+  })
+
   it("drops the unread dot of a paired machine's session opened here", async () => {
     seedRemoteTwoSessions('Hello')
     useChatStore.getState().handleAgentEvent({ type: 'session_activity', completed: true, activity: {

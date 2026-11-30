@@ -52,6 +52,7 @@ import type { HostActionStore } from './host-action-store'
 import { HostActionChannel } from './host-action-channel'
 import { collaborationSystemPrompt } from '../collaboration/text'
 import { ghRun } from '../git/gh-run'
+import { missingWorktreeState } from './missing-worktree'
 import {
   MENTION_CONTEXT_GH_TIMEOUT_MS,
   buildMentionForkPreamble,
@@ -312,6 +313,9 @@ export class SessionRuntime {
   private readonly systemPromptAppends = new Map<string, string>()
   private readonly controllerLabel?: (clientSessionId: string) => string | null
   private readonly terminalTabsGate?: TerminalTabsGate
+  private readonly projectPath?: (projectId: string) => string | null
+  /** Sessions whose deleted worktree was already recorded in their log. */
+  private readonly worktreeMissingReported = new Set<string>()
 
   constructor(
     private readonly store: SessionStore,
@@ -331,6 +335,8 @@ export class SessionRuntime {
       controllerLabel?: (clientSessionId: string) => string | null
       /** Authorizes a `terminal_tabs` call a harness asked this host about (rules, then the terminal prompt). */
       terminalTabsGate?: TerminalTabsGate
+      /** Project root on this host, to tell a session's deleted worktree from its project. */
+      projectPath?: (projectId: string) => string | null
       /**
        * Builds the read model over this runtime's sessions, before restart
        * reconciliation appends anything; messages and snapshots come from it.
@@ -340,6 +346,7 @@ export class SessionRuntime {
   ) {
     this.controllerLabel = opts?.controllerLabel
     this.terminalTabsGate = opts?.terminalTabsGate
+    this.projectPath = opts?.projectPath
     this.defaultApiProviderId = opts?.defaultApiProviderId
     this.agentsConfirmTimeoutMs =
       opts?.agentsConfirmTimeoutMs ?? DEFAULT_AGENTS_CONFIRM_TIMEOUT_MS
@@ -1106,9 +1113,28 @@ export class SessionRuntime {
   /** `session.load`: the session's reduced state and a page of its messages, at its current version. */
   load(input: import('@superone/shared/environment').SessionLoadRequest): SessionLoadResult {
     const sessionId = this.requireSessionId(input.sessionId)
-    const snapshot = this.requireReadModel().snapshot(sessionId, input)
+    const read = this.requireReadModel().snapshot(sessionId, input)
+    const snapshot = input.includeState === false ? read : { ...read, state: this.withWorktreeFacts(sessionId, read.state) }
     // The newest page ends with the session's last message.
     return snapshot.after == null ? { ...snapshot, messages: this.withProviderResume(sessionId, snapshot.messages) } : snapshot
+  }
+
+  /** A deleted worktree reads as removed, the way the desktop host reports it. */
+  private withWorktreeFacts(sessionId: string, state: Record<string, unknown>): Record<string, unknown> {
+    const session = this.live.get(sessionId)
+    const missing = session && this.missingWorktree(session)
+    return missing ? { ...state, ...missing } : state
+  }
+
+  private missingWorktree(session: Pick<NodeSessionRecord, 'cwd' | 'projectId'>) {
+    return missingWorktreeState(session.cwd, this.projectPath?.(session.projectId) ?? null)
+  }
+
+  /** A session whose worktree was deleted is read-only: no client, peer or wake starts a turn in it. */
+  private assertWorktreePresent(session: NodeSessionRecord): void {
+    if (!this.missingWorktree(session)) return
+    throw Object.assign(new Error(`Session ${session.sessionId} is read-only because its worktree was removed: ${session.cwd}`),
+      { code: 'failed_precondition' })
   }
 
   /**
@@ -1136,7 +1162,8 @@ export class SessionRuntime {
         return { ...message, resumePointId: resume }
       },
     }
-    return Promise.resolve(input.read({ transcript, state: opened.state, cursor: opened.cursor }))
+    const state = input.includeState ? this.withWorktreeFacts(sessionId, opened.state) : opened.state
+    return Promise.resolve(input.read({ transcript, state, cursor: opened.cursor }))
   }
 
   /** The session's reduced transcript now; a host without a read model keeps none. */
@@ -1309,6 +1336,7 @@ export class SessionRuntime {
     if (session.closed || session.status === 'ended') {
       throw Object.assign(new Error('session is closed'), { code: 'failed_precondition' })
     }
+    this.assertWorktreePresent(session)
     const queuePriority = input.priority === 'next' || input.priority === 'later'
     if (SESSION_SEND_SELECTION_KEYS.some(key => input[key] !== undefined
       && !(key === 'priority' && queuePriority)
@@ -1451,6 +1479,7 @@ export class SessionRuntime {
     if (session.closed || session.status === 'ended') {
       throw Object.assign(new Error('session is closed'), { code: 'failed_precondition' })
     }
+    this.assertWorktreePresent(session)
 
     const taken = this.userRow(session, input.clientMessageId)
     if (taken && !taken.metadata?.sendFailure) return this.clone(session)
@@ -1625,6 +1654,7 @@ export class SessionRuntime {
     if (method === 'session.answerAsyncQuestion') {
       assertControl()
       if (this.disposing || session.status === 'ended') throw Object.assign(new Error('session is closed'), { code: 'failed_precondition' })
+      this.assertWorktreePresent(session)
       return answerNodeAsyncQuestion(session, this.messages(sessionId), input, async (message, text) => {
         const admission = new InputAdmission({
           beforeInput: assertControl,
@@ -1675,6 +1705,11 @@ export class SessionRuntime {
         this.persist(session); this.publishComposerQueue(session)
       },
     })
+    if (method === 'session.reportWorktreeRemoved') {
+      assertControl()
+      await this.markWorktreeRemoved(session)
+      return null
+    }
     if (!this.turnRunner.callOperation) throw Object.assign(new Error(`Unsupported session operation: ${method}`), { code: 'unsupported' })
     return this.turnRunner.callOperation(this.clone(session), method, input, {
       messages: this.messages(sessionId),
@@ -1685,7 +1720,24 @@ export class SessionRuntime {
       onPermission: (interaction, signal) => this.waitForPermissionDecision(session, interaction, signal),
     })
   }
-  get servedOperations(): ReadonlySet<string> { return new Set(['session.answerAsyncQuestion', 'session.dequeue', 'session.steer', ...(this.turnRunner.servedOperations ?? [])]) }
+  get servedOperations(): ReadonlySet<string> { return new Set(['session.answerAsyncQuestion', 'session.dequeue', 'session.steer', 'session.reportWorktreeRemoved', ...(this.turnRunner.servedOperations ?? [])]) }
+
+  /**
+   * A client saw the worktree is gone. Record it for every reader and stop the
+   * turn: the withdrawn composer no longer shows its pending prompts, which
+   * would otherwise wait forever. Desktop host parity (`markWorktreeRemoved`).
+   */
+  private async markWorktreeRemoved(session: NodeSessionRecord): Promise<void> {
+    const missing = this.missingWorktree(session)
+    if (!missing) return
+    if (!this.worktreeMissingReported.has(session.sessionId)) {
+      this.worktreeMissingReported.add(session.sessionId)
+      this.events.appendSession({ sessionId: session.sessionId, eventType: SESSION_DURABLE_EVENT.agentEvent, payload: {
+        event: { type: 'worktree_missing', worktreePath: session.cwd!, fallbackCwd: missing.cwd } satisfies AgentEvent,
+      } })
+    }
+    if (session.status === 'streaming' || this.sessionTurns.get(session.sessionId)?.size) await this.stopTurns(session)
+  }
 
   /** Live Codex app-server for a voice call on this node. */
   codexVoice(): TurnRunner['codexVoice'] {
@@ -2365,6 +2417,11 @@ export class SessionRuntime {
       generation,
       holderClientId: client.clientSessionId,
     })
+    return this.stopTurns(session)
+  }
+
+  private stopTurns(session: NodeSessionRecord): Promise<void> {
+    const { sessionId } = session
     const pending = this.interrupts.get(sessionId)
     if (pending) return pending
     // A repeated Stop joins the captured work; no later send may sneak into

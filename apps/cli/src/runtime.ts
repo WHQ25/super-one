@@ -275,6 +275,7 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
       controllerLabel: (clientSessionId) =>
         auth.listClientSessions().find((c) => c.clientSessionId === clientSessionId)?.label ?? null,
       terminalTabsGate: terminalTools.gate,
+      projectPath: (projectId) => projects.get(projectId)?.path ?? null,
     },
   )
   sessionsRef = sessions

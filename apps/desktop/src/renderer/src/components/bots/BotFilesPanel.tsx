@@ -56,6 +56,8 @@ export function BotFilesPanel({
   const [text, setText] = useState('')
   const [saved, setSaved] = useState('')
   const [loadingFile, setLoadingFile] = useState(false)
+  /** The editor holds the selected file's text. False while it loads and after a failed read: nothing may be saved over it then. */
+  const [loaded, setLoaded] = useState(false)
   const [saving, setSaving] = useState(false)
   const [copying, setCopying] = useState(false)
   const [open, setOpen] = useState<Set<string>>(new Set())
@@ -73,10 +75,15 @@ export function BotFilesPanel({
   useEffect(() => {
     let alive = true
     setLoadingFile(true)
+    // The previous file's text must not stay in the editor of this one.
+    setLoaded(false)
+    setText('')
+    setSaved('')
     void api.readFile(botId, selected).then((value) => {
       if (!alive) return
       setText(value)
       setSaved(value)
+      setLoaded(true)
     }).catch((err) => { if (alive) setError(message(err)) }).finally(() => { if (alive) setLoadingFile(false) })
     return () => { alive = false }
   }, [api, botId, selected])
@@ -192,13 +199,13 @@ export function BotFilesPanel({
                 size="sm"
                 variant="ghost"
                 title={t(`${P}.copyToMachineHint`)}
-                disabled={copying || loadingFile || text !== saved}
+                disabled={copying || !loaded || text !== saved}
                 onClick={() => void copyToMachine((selected as { path: string }).path)}
               >
                 {copying ? <Loader2 className="size-4 animate-spin" /> : <Copy className="size-4" />}{t(`${P}.copyToMachine`)}
               </Button>
             )}
-            <Button size="sm" variant="outline" disabled={saving || loadingFile || text === saved} onClick={() => void save()}>
+            <Button size="sm" variant="outline" disabled={saving || !loaded || text === saved} onClick={() => void save()}>
               {saving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}{t('common.save')}
             </Button>
           </div>
@@ -206,7 +213,7 @@ export function BotFilesPanel({
         <textarea
           aria-label={path}
           value={text}
-          disabled={loadingFile}
+          disabled={!loaded}
           onChange={(e) => setText(e.target.value)}
           spellCheck={false}
           placeholder={t(`${P}.placeholder`)}

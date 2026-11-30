@@ -81,6 +81,25 @@ export const CopyToMachineFails: Story = {
   },
 }
 
+/** A note that cannot be read leaves an empty, locked editor: the previous file's text is never saved over it. */
+export const NoteReadFails: Story = {
+  args: {
+    botId: 'bot-ci',
+    api: (() => {
+      const api = botApiFixture([botFixture()], { soul: SOUL, notes: { 'release-checklist.md': note('Steps to cut a release.') } })
+      return { ...api, readFile: async (botId, file) => { if (file.kind === 'note') throw new Error('The note could not be read.'); return api.readFile(botId, file) } }
+    })(),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(await canvas.findByRole('button', { name: /release-checklist\.md/ }))
+    const editor = await canvas.findByRole('textbox')
+    await expect(editor).toBeDisabled()
+    await expect(editor).toHaveValue('')
+    await expect(canvas.getByRole('button', { name: /Save/ })).toBeDisabled()
+  },
+}
+
 export const NoteWithoutFrontmatter: Story = {
   args: {
     botId: 'bot-ci',

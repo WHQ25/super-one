@@ -49,6 +49,22 @@ describe('bot checkouts', () => {
     expect(existsSync(checkout.path)).toBe(false)
   })
 
+  it('gives every task a branch and checkout of its own, keeping the earlier one\'s work', async () => {
+    const first = await createBotCheckout(bot, { target: repo, topic: '修复登录' })
+    expect(first.branch).toBe('bot/ci/work')
+    writeFileSync(join(first.path, 'wip.txt'), 'uncommitted\n')
+    writeFileSync(join(first.path, 'done.txt'), 'committed\n')
+    git(first.path, ['add', 'done.txt'])
+    git(first.path, ['commit', '-m', 'unpushed'])
+    const second = await createBotCheckout(bot, { target: repo, topic: '更新文档' })
+    expect(second.branch).toBe('bot/ci/work-2')
+    expect(second.path).not.toBe(first.path)
+    expect(existsSync(join(first.path, 'wip.txt'))).toBe(true)
+    expect(git(repo, ['log', '--format=%s', 'bot/ci/work', '-1'])).toBe('unpushed')
+    const third = await createBotCheckout(bot, { target: repo, topic: 'Work' })
+    expect(third.branch).toBe('bot/ci/work-3')
+  })
+
   it('gives no checkout of a repository that is not on the bot\'s list', async () => {
     await expect(createBotCheckout(bot, { target: join(root, 'other'), topic: 'x' })).rejects.toThrow('not one of this bot\'s repositories')
     await expect(createBotCheckout(bot, { target: 'git@github.com:acme/other.git', topic: 'x' })).rejects.toThrow('not one of')

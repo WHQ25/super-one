@@ -306,10 +306,29 @@ export function botRepositoryKey(remote: string): string {
   return `${slug.replace(/^[-.]+/, '')}-${shortHash(normalized)}`
 }
 
-/** Lowercase ASCII words joined by `-`; used for branches and folder names. */
-export function botSlug(name: string): string {
-  const slug = name.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32)
-  return slug || 'bot'
+export const BOT_SLUG_MAX = 32
+
+/**
+ * Lowercase ASCII words joined by `-`; used for branches and folder names. A
+ * name with no ASCII letters or digits (a Chinese name) gives `fallback`.
+ */
+export function botSlug(name: string, fallback = 'bot'): string {
+  const slug = name.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, BOT_SLUG_MAX)
+  return slug || fallback
+}
+
+/**
+ * `base`, or `base-2`, `base-3`, … for the first one `isTaken` does not
+ * report, kept within `max` characters. Bot slugs and a bot's branch names
+ * are made unique with it.
+ */
+export function uniqueSlug(base: string, isTaken: (candidate: string) => boolean, max = BOT_SLUG_MAX): string {
+  if (!isTaken(base)) return base
+  for (let n = 2; ; n++) {
+    const suffix = `-${n}`
+    const candidate = `${base.slice(0, Math.max(1, max - suffix.length)).replace(/-+$/, '')}${suffix}`
+    if (!isTaken(candidate)) return candidate
+  }
 }
 
 /**

@@ -10,6 +10,7 @@ import {
   BOT_SPEC_VERSION,
   botReplyPreview,
   botSlug,
+  uniqueSlug,
   type BotRole,
   type BotSpec,
   type BotState,
@@ -37,6 +38,7 @@ import {
   seedBotSessionLaunch,
   setBotPaused,
   setBotReviewEnabled,
+  setBotSlug,
   updateBotRow,
   type BotRow,
 } from '../db-bots'
@@ -116,6 +118,7 @@ export class BotService {
   /** Seeded the first time the feature is on; never deleted afterwards. */
   ensureMainBot(): BotRow | null {
     if (!this.isEnabled()) return null
+    this.repairDuplicateSlugs()
     const existing = getMainBotRow()
     if (existing) {
       if (existing.spec && this.deps.isHarnessDisabled?.(existing.spec.runtime.harnessId)) {
@@ -140,6 +143,21 @@ export class BotService {
     const row = this.create({ spec, soul: MAIN_BOT_SOUL, isMain: true })
     log.info('[bots] seeded main bot id=%s harness=%s', row.id, spec.runtime.harnessId)
     return row
+  }
+
+  /**
+   * Bots made before slugs were kept unique may share one (every name without
+   * ASCII words was `bot`). The main bot, then the oldest, keeps its slug.
+   */
+  private repairDuplicateSlugs(): void {
+    const taken = new Set<string>()
+    for (const row of listBotRows()) {
+      const slug = uniqueSlug(row.slug.toLowerCase(), (candidate) => taken.has(candidate))
+      taken.add(slug)
+      if (slug === row.slug.toLowerCase()) continue
+      setBotSlug(row.id, slug)
+      log.info('[bots] slug of %s changed from %s to %s: another bot had it', row.id, row.slug, slug)
+    }
   }
 
   list(): BotSummary[] {
@@ -233,7 +251,10 @@ export class BotService {
   create(input: { spec: BotSpec; soul?: string; isMain?: boolean; skipGreeting?: boolean }): BotRow {
     const id = randomUUID()
     const homePath = createBotHome(this.deps.superoneHome(), id, { definition: input.spec, soul: input.soul })
-    const row = insertBotRow({ id, slug: botSlug(input.spec.name), name: input.spec.name, isMain: input.isMain === true, spec: input.spec, homePath })
+    // A slug names the bot's branches and its `@` mention: no two bots share one.
+    const taken = new Set(listBotRows().map((row) => row.slug.toLowerCase()))
+    const slug = uniqueSlug(botSlug(input.spec.name), (candidate) => taken.has(candidate))
+    const row = insertBotRow({ id, slug, name: input.spec.name, isMain: input.isMain === true, spec: input.spec, homePath })
     notifyBotList()
     if (!input.skipGreeting) {
       try { this.deps.onCreated?.(row) } catch (err) { log.warn('[bots] onCreated hook failed: %s', String(err)) }

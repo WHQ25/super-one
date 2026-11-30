@@ -192,7 +192,11 @@ its added project main worktrees for small, focused changes, while worker
 sessions (`work`) and background/room sessions (`run`, `room`) work on a
 repository only in a checkout of the bot's own (`bots/bot-checkouts.ts`):
 `activateWorktree` with a `root` under `BOT_HOME/projects/<repository>` and a
-`bot/<slug>/<topic>` branch, made only for repositories on its definition. The
+`bot/<slug>/<topic>` branch, made only for repositories on its definition.
+Slugs are unique among bots (`uniqueSlug`: a taken one, or the `bot` every name
+without ASCII words gives, gets `-2`, `-3`, …), and so are a bot's branches
+(`work`, `work-2`, … for such a task title), so a new checkout never replaces
+an existing one. The
 user's working tree and branches stay isolated from worker sessions. Storage
 settings count a bot's checkouts under the bot and never sweep them.
 

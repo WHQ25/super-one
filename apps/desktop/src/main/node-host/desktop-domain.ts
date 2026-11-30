@@ -16,7 +16,7 @@ import {
   type RpcExtensionDispatch,
 } from '@superone/runtime/server'
 import { openNodeDatabase, type NodeDatabase } from '@superone/runtime/db'
-import { compactEnvironmentEvents, readNodeEventStats, type EventLogCompactResult, type NodeEventStats } from '@superone/runtime/session/event-log-compact'
+import { compactEnvironmentEvents, EVENT_LOG_RETAIN_WINDOW_MS, readNodeEventStats, type EventLogCompactResult, type NodeEventStats } from '@superone/runtime/session/event-log-compact'
 import { ControlLeaseService } from '@superone/runtime/lease'
 import type { DraftControl } from '@superone/runtime/drafts'
 import { EventLog, createSqliteHostActionStore } from '@superone/runtime/session'
@@ -153,7 +153,7 @@ export type DesktopRpcContext = Omit<RpcContext, 'client' | 'streams' | 'request
  * controller desktop through the node listener, and phones — is served from
  * it; turning node access off closes the listener, not this.
  */
-export const DESKTOP_EVENT_RETENTION_MS = 24 * 60 * 60 * 1000
+export const DESKTOP_EVENT_RETENTION_MS = EVENT_LOG_RETAIN_WINDOW_MS
 
 export class DesktopDomain {
   private constructor(

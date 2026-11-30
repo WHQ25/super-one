@@ -23,7 +23,7 @@ import type {
   SessionAgentRemoteLaunch,
 } from '@superone/shared/agent-types'
 import { DesktopSessionLinkScope } from '@/lib/session-links'
-import { HARNESS_CONTROLS } from '@/harness-ui/controls'
+import { resolveHarnessControls } from '@/harness-ui/controls'
 import { LaunchSettingsBar } from './launch-settings-bar'
 import { WorkDirLabel, workDirTitle, type WorkDirState } from './work-dir-label'
 import { type RemoteAgentCatalog } from './model-selector/useRemoteAgentCatalogs'
@@ -168,10 +168,13 @@ export function SessionAgentsLaunchPanel({
   const { config } = launch
   const link = isLinkLaunch(launch)
   const handoff = isHandoffLaunch(launch)
-  const harnessId = profile?.harnessId ?? 'claude'
+  const resolved = resolveHarnessControls(profile?.harnessId ?? 'claude', {
+    acpAgentId: profile?.acpAgentId,
+  })
+  const harnessId = resolved?.harnessId ?? 'claude'
   const remoteProfile = config.remote ? remoteProfileOf(launch, remoteCatalog) : undefined
   const catalogProfile = config.remote ? remoteProfile : profile
-  const { LaunchModelControl } = HARNESS_CONTROLS[harnessId]
+  const LaunchModelControl = resolved?.controls.LaunchModelControl
   const remoteNodesEnabled = useAppStore((s) => s.experimentalRemoteNodesEnabled)
   const workDirState: WorkDirState = launchWorkDir(config.worktree)
   const remotePicker = !!remoteProfile && remoteProfile.models.length > 0
@@ -278,7 +281,7 @@ export function SessionAgentsLaunchPanel({
                 model={config.model}
                 onRetry={onRetryRemoteCatalog}
               />
-            ) : (
+            ) : LaunchModelControl ? (
               <LaunchModelControl
                 profile={catalogProfile}
                 catalog={config.remote ? 'profile' : 'local'}
@@ -293,7 +296,7 @@ export function SessionAgentsLaunchPanel({
                 modelsLoading={config.remote ? remoteModelsLoading : undefined}
                 onChange={onChange}
               />
-            )}
+            ) : null}
           </LaunchSettingsBar>
           {config.remote && requestedModelMissing && (
             <p className="mt-1 flex shrink-0 items-start gap-1 text-xs leading-snug text-warning">

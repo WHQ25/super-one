@@ -5,7 +5,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@superone/ui/components
 import { cn } from '@superone/ui/lib/utils'
 import type { HarnessId, PermissionMode } from '@superone/shared/agent-types'
 import { HARNESS_LAUNCH_OPTIONS } from '@superone/shared/launch-options'
-import { HARNESS_CONTROLS } from '@/harness-ui/controls'
+import { resolveHarnessControls } from '@/harness-ui/controls'
 import { PERMISSION_POPOVER_CLASS } from './permissionPopoverStyles'
 
 /**
@@ -27,8 +27,9 @@ export function HarnessPermissionPopover({
 }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
-  const view = HARNESS_CONTROLS[harnessId].launchPermission?.(
-    value ?? HARNESS_LAUNCH_OPTIONS[harnessId].defaultPermissionMode,
+  const resolved = resolveHarnessControls(harnessId)
+  const view = resolved?.controls.launchPermission?.(
+    value ?? HARNESS_LAUNCH_OPTIONS[resolved.harnessId].defaultPermissionMode,
     (mode) => {
       onChange(mode)
       setOpen(false)

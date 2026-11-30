@@ -6,7 +6,7 @@ import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
 import { DefaultProviderRow, ProviderOptionLabel } from '@/components/providers/DefaultProviderRow'
 import { CodexPreferencesPage } from '@/components/CodexPreferencesPage'
-import { HARNESS_CONTROLS } from '@/harness-ui/controls'
+import { resolveHarnessControls } from '@/harness-ui/controls'
 import { useAppStore } from '@/stores/app'
 import {
   ResourceScopeToolbar,
@@ -437,7 +437,7 @@ export function PreferencesPage({
       </HarnessPreferencesPage>
     )
   }
-  const Extra = HARNESS_CONTROLS[settingsProvider].PreferencesExtra
+  const Extra = resolveHarnessControls(settingsProvider, { acpAgentId })?.controls.PreferencesExtra
   return (
     <HarnessPreferencesPage harnessId={settingsProvider} acpAgentId={acpAgentId}>
       {Extra ? <Extra acpAgentId={acpAgentId} /> : null}

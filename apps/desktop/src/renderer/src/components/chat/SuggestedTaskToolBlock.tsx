@@ -14,7 +14,7 @@ import {
   type SuggestedTaskActions,
   type SuggestedTaskCardProps,
 } from '@superone/chat-view/presenters/SuggestedTaskCard'
-import { HARNESS_CONTROLS } from '@/harness-ui/controls'
+import { resolveHarnessControls } from '@/harness-ui/controls'
 import { useProjectHarnessCatalog } from '@/hooks/use-project-harness-catalog'
 import { catalogEntryOn, catalogIdForSessionProvider, type HarnessCatalogStatus } from '@/lib/harness-visibility'
 import { useChatStore } from '@/stores/chat'
@@ -128,8 +128,9 @@ function LaunchControls({
   modelsLoading?: boolean
 }) {
   const profile = options.profiles.find((item) => item.id === choice.agentId)
-  const harnessId = profile?.harnessId ?? 'claude'
-  const { LaunchModelControl } = HARNESS_CONTROLS[harnessId]
+  const resolved = resolveHarnessControls(profile?.harnessId ?? 'claude', { acpAgentId: profile?.acpAgentId })
+  const harnessId = resolved?.harnessId ?? 'claude'
+  const LaunchModelControl = resolved?.controls.LaunchModelControl
   const config = { ...profile?.defaultConfig, ...choice.settings }
   const patch = (settings: SessionAgentLaunchSettings) => onChange({ ...choice, settings: { ...choice.settings, ...settings } })
   return (
@@ -142,21 +143,25 @@ function LaunchControls({
           settings: agentId === options.initial.agentId ? options.initial.settings : {},
         })}
       />
-      <LaunchBarDivider />
-      <LaunchModelControl
-        profile={profile}
-        catalog={catalog}
-        apiProviderId={config.apiProviderId}
-        model={config.model}
-        effort={config.effort}
-        offerFastMode
-        fastMode={config.fastMode}
-        serviceTier={config.serviceTier}
-        claudeFastMode={config.claudeFastMode}
-        onRefreshModels={onRefreshModels}
-        modelsLoading={modelsLoading}
-        onChange={patch}
-      />
+      {LaunchModelControl && (
+        <>
+          <LaunchBarDivider />
+          <LaunchModelControl
+            profile={profile}
+            catalog={catalog}
+            apiProviderId={config.apiProviderId}
+            model={config.model}
+            effort={config.effort}
+            offerFastMode
+            fastMode={config.fastMode}
+            serviceTier={config.serviceTier}
+            claudeFastMode={config.claudeFastMode}
+            onRefreshModels={onRefreshModels}
+            modelsLoading={modelsLoading}
+            onChange={patch}
+          />
+        </>
+      )}
     </LaunchSettingsBar>
   )
 }

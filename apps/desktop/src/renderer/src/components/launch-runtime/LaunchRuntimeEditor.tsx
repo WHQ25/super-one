@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import type { AgentProfileConfirmEditor, AgentProfileDraft, HarnessId, PermissionMode, SandboxMode } from '@superone/shared/agent-types'
 import { launchDefaultsFromConfig } from '@superone/shared/agent-launch-defaults'
 import { agentProfileOptionRows, agentProfileOptionsForModel, isModelBoundOption, setAgentProfileOptionRow, type AgentProfileOptionKey } from '@superone/shared/agent-launch-options'
-import { HARNESS_CONTROLS } from '@/harness-ui/controls'
+import { resolveHarnessControls } from '@/harness-ui/controls'
 import type { LaunchModelPatch } from '@/harness-ui/launch-model'
 import { LaunchSettingsBar } from '../chat/launch-settings-bar'
 
@@ -26,7 +26,9 @@ export function LaunchRuntimeEditor({ harnessId, acpAgentId, editor, draft, onCh
   const { t } = useTranslation()
   const { agent, catalog } = editor
   const defaults = agent?.defaultConfig
-  const { LaunchModelControl } = HARNESS_CONTROLS[harnessId]
+  const resolved = resolveHarnessControls(harnessId, { acpAgentId })
+  const resolvedHarnessId = resolved?.harnessId ?? harnessId
+  const LaunchModelControl = resolved?.controls.LaunchModelControl
   // An unset field shows what a launch would start with; it stays unset until the user picks.
   const model = draft.model ?? defaults?.model
   const optionDefaults = useMemo(() => launchDefaultsFromConfig(defaults).options, [defaults])
@@ -61,7 +63,7 @@ export function LaunchRuntimeEditor({ harnessId, acpAgentId, editor, draft, onCh
 
   return (
     <LaunchSettingsBar
-      harnessId={harnessId}
+      harnessId={resolvedHarnessId}
       settings={{ permissionMode: draft.permissionMode ?? defaults?.permissionMode, ...(offerSandbox ? { sandboxMode: draft.sandboxMode } : {}) }}
       offerSandbox={offerSandbox}
       onChange={(patch) => {
@@ -69,20 +71,22 @@ export function LaunchRuntimeEditor({ harnessId, acpAgentId, editor, draft, onCh
         if (patch.sandboxMode) onChange({ sandboxMode: patch.sandboxMode as SandboxMode })
       }}
     >
-      <LaunchModelControl
-        profile={agent}
-        catalog={catalogMode}
-        acpAgentId={acpAgentId ?? null}
-        apiProviderId={defaults?.apiProviderId}
-        hideApiProvider
-        model={model}
-        effort={draft.effort ?? defaults?.effort}
-        optionParams={optionParams}
-        onOptionParamChange={changeOption}
-        onRefreshModels={onRefreshModels}
-        modelsLoading={modelsLoading}
-        onChange={changeModel}
-      />
+      {LaunchModelControl ? (
+        <LaunchModelControl
+          profile={agent}
+          catalog={catalogMode}
+          acpAgentId={acpAgentId ?? null}
+          apiProviderId={defaults?.apiProviderId}
+          hideApiProvider
+          model={model}
+          effort={draft.effort ?? defaults?.effort}
+          optionParams={optionParams}
+          onOptionParamChange={changeOption}
+          onRefreshModels={onRefreshModels}
+          modelsLoading={modelsLoading}
+          onChange={changeModel}
+        />
+      ) : null}
     </LaunchSettingsBar>
   )
 }

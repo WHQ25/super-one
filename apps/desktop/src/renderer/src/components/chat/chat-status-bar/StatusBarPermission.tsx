@@ -1,5 +1,5 @@
 import type { ChatProvider } from '@/stores/chat'
-import { HARNESS_CONTROLS } from '@/harness-ui/controls'
+import { resolveHarnessControls } from '@/harness-ui/controls'
 
 export function StatusBarPermission({
   activeProvider,
@@ -8,6 +8,8 @@ export function StatusBarPermission({
   activeProvider: ChatProvider
   compactIndicators: boolean
 }) {
-  const { PermissionControl } = HARNESS_CONTROLS[activeProvider]
+  const resolved = resolveHarnessControls(activeProvider)
+  if (!resolved) return null
+  const { PermissionControl } = resolved.controls
   return <PermissionControl compact={compactIndicators} />
 }

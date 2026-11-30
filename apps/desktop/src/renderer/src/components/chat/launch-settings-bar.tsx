@@ -17,7 +17,7 @@ import type {
   SessionAgentProfile,
 } from '@superone/shared/agent-types'
 import { resolveSessionIcon, resolveSessionIconFromBrandKey } from '@/components/harness/resolve-session-icon'
-import { HARNESS_CONTROLS } from '@/harness-ui/controls'
+import { resolveHarnessControls } from '@/harness-ui/controls'
 import { useAppStore } from '@/stores/app'
 import { HarnessPermissionPopover } from './HarnessPermissionPopover'
 import { harnessSupportsSandbox, harnessSandboxModes, harnessSandboxSupportLevel, coerceSandboxModeForHarness, SandboxModePopover } from './SandboxModeSelector'
@@ -75,28 +75,30 @@ export function LaunchSettingsBar({
   children: ReactNode
 }) {
   const sandboxCapability = useAppStore((state) => state.sandboxCapability)
+  const resolved = resolveHarnessControls(harnessId)
+  const resolvedHarnessId = resolved?.harnessId ?? harnessId
   return (
     <div className={cn('@container/launch flex min-w-0 shrink-0 flex-wrap items-center gap-1 rounded-md border border-border bg-muted/20 px-1 py-0.5', className)}>
       {children}
-      {HARNESS_CONTROLS[harnessId].launchPermission && (
+      {resolved?.controls.launchPermission && (
         <>
           <LaunchBarDivider />
           <HarnessPermissionPopover
-            harnessId={harnessId}
+            harnessId={resolvedHarnessId}
             value={settings.permissionMode}
             onChange={(permissionMode: PermissionMode) => onChange({ permissionMode })}
             labelClassName={ICON_ONLY}
           />
         </>
       )}
-      {offerSandbox && harnessSupportsSandbox(harnessId) && (
+      {offerSandbox && harnessSupportsSandbox(resolvedHarnessId) && (
         <>
           <LaunchBarDivider />
           <SandboxModePopover
-            value={coerceSandboxModeForHarness(harnessId, settings.sandboxMode ?? 'off')}
+            value={coerceSandboxModeForHarness(resolvedHarnessId, settings.sandboxMode ?? 'off')}
             onValueChange={(sandboxMode: SandboxMode) => onChange({ sandboxMode })}
-            supportLevel={harnessSandboxSupportLevel(harnessId, sandboxCapability?.supportLevel ?? 'always')}
-            availableModes={harnessSandboxModes(harnessId)}
+            supportLevel={harnessSandboxSupportLevel(resolvedHarnessId, sandboxCapability?.supportLevel ?? 'always')}
+            availableModes={harnessSandboxModes(resolvedHarnessId)}
             labelClassName={ICON_ONLY}
           />
         </>

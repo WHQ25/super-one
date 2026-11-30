@@ -1,4 +1,5 @@
 import type { ComponentType, ReactNode } from 'react'
+import { resolveLegacyHarnessId, type LegacyHarnessHint } from '@superone/shared/acp-brand'
 import type { HarnessId, PermissionMode } from '@superone/shared/agent-types'
 import { acpAntigravityControls, acpGrokControls } from './acp/controls'
 import { claudeControls } from './claude/controls'
@@ -48,4 +49,15 @@ export const HARNESS_CONTROLS: { [H in HarnessId]: HarnessControls } = {
   opencode: opencodeControls,
   cursor: cursorControls,
   dsh: dshControls,
+}
+
+export function resolveHarnessControls(
+  harnessId: string | null | undefined,
+  hint?: LegacyHarnessHint,
+): { harnessId: HarnessId; controls: HarnessControls } | null {
+  const resolved = resolveLegacyHarnessId(harnessId, hint)
+  if (!resolved) return null
+  const controls = HARNESS_CONTROLS[resolved]
+  if (!controls) return null
+  return { harnessId: resolved, controls }
 }

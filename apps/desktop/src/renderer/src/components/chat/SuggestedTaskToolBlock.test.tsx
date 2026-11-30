@@ -6,13 +6,15 @@ import { resetEnvironmentListCache } from '@/lib/environment-list'
 import { SessionScopeProvider } from '@/stores/chat-store/session-scope'
 import { SuggestedTaskToolBlock } from './SuggestedTaskToolBlock'
 
-vi.mock('@/harness-ui/controls', () => ({
-  HARNESS_CONTROLS: new Proxy({}, {
-    get: () => ({
-      LaunchModelControl: ({ catalog, profile, onChange, onRefreshModels }: { catalog: string; profile?: { name: string }; onChange: (value: { model: string }) => void; onRefreshModels?: () => void }) => <><span>{catalog} · {profile?.name}</span><button onClick={() => onChange({ model: profile?.name ?? '' })}>Pick model</button>{onRefreshModels ? <button onClick={() => onRefreshModels()}>Refresh models</button> : null}</>,
-    }),
-  }),
-}))
+vi.mock('@/harness-ui/controls', () => {
+  const controls = {
+    LaunchModelControl: ({ catalog, profile, onChange, onRefreshModels }: { catalog: string; profile?: { name: string }; onChange: (value: { model: string }) => void; onRefreshModels?: () => void }) => <><span>{catalog} · {profile?.name}</span><button onClick={() => onChange({ model: profile?.name ?? '' })}>Pick model</button>{onRefreshModels ? <button onClick={() => onRefreshModels()}>Refresh models</button> : null}</>,
+  }
+  return {
+    HARNESS_CONTROLS: new Proxy({}, { get: () => controls }),
+    resolveHarnessControls: (harnessId: string) => (harnessId ? { harnessId, controls } : null),
+  }
+})
 afterEach(() => {
   resetEnvironmentListCache()
   vi.restoreAllMocks()

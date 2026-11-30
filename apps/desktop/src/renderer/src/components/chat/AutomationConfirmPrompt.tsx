@@ -16,14 +16,13 @@ import type {
   AutomationConfirmItem,
   AutomationConfirmPayload,
   EffortLevel,
-  HarnessId,
   PermissionMode,
   PermissionRequest,
   SandboxMode,
 } from '@superone/shared/agent-types'
 import { Switch } from '@superone/ui/components/ui/switch'
 import { cn } from '@superone/ui/lib/utils'
-import { HARNESS_CONTROLS } from '@/harness-ui/controls'
+import { resolveHarnessControls } from '@/harness-ui/controls'
 import { useAppStore } from '@/stores/app'
 import { useChatStore, useScopedSessionActions } from '@/stores/chat'
 import { hasOpenRadixOverlay } from '@/lib/radix-overlay'
@@ -182,26 +181,42 @@ function AgentConfigStrip({
   onChange: (patch: EditableAgent) => void
 }) {
   const sandboxCapability = useAppStore((s) => s.sandboxCapability)
-  const harnessId = agentType as HarnessId
-  const { LaunchModelControl } = HARNESS_CONTROLS[harnessId]
+  const resolvedAcpAgentId = acpAgentId ?? value.acpAgentId
+  const resolved = resolveHarnessControls(agentType, { acpAgentId: resolvedAcpAgentId })
+  if (!resolved) {
+    return (
+      <div className="flex min-w-0 flex-wrap items-center gap-1 rounded-md border border-border bg-muted/20 px-2 py-1 text-xs text-muted-foreground">
+        <span>
+          {harnessLabel(agentType)}
+          {resolvedAcpAgentId ? ` · ${resolvedAcpAgentId}` : ''}
+        </span>
+      </div>
+    )
+  }
+  const { harnessId, controls } = resolved
+  const { LaunchModelControl } = controls
 
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-1 rounded-md border border-border bg-muted/20 px-1 py-0.5">
       <LaunchModelControl
         profile={undefined}
         catalog="local"
-        acpAgentId={acpAgentId ?? value.acpAgentId}
+        acpAgentId={resolvedAcpAgentId}
         apiProviderId={value.apiProviderId}
         model={value.model}
         effort={value.effort}
         onChange={onChange}
       />
-      <span aria-hidden="true" className="h-3.5 w-px shrink-0 bg-border" />
-      <HarnessPermissionPopover
-        harnessId={harnessId}
-        value={value.permissionMode}
-        onChange={(permissionMode: PermissionMode) => onChange({ permissionMode })}
-      />
+      {controls.launchPermission && (
+        <>
+          <span aria-hidden="true" className="h-3.5 w-px shrink-0 bg-border" />
+          <HarnessPermissionPopover
+            harnessId={harnessId}
+            value={value.permissionMode}
+            onChange={(permissionMode: PermissionMode) => onChange({ permissionMode })}
+          />
+        </>
+      )}
       {harnessSupportsSandbox(harnessId) && (
         <>
           <span aria-hidden="true" className="h-3.5 w-px shrink-0 bg-border" />

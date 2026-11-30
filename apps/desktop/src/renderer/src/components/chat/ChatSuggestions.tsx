@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { useAppStore } from '@/stores/app'
 import { useActiveSession, useChatStore, useSessionScope, type ChatProvider } from '@/stores/chat'
 import { useProjectHarnessCatalog } from '@/hooks/use-project-harness-catalog'
-import { HARNESS_CONTROLS } from '@/harness-ui/controls'
+import { resolveHarnessControls } from '@/harness-ui/controls'
 import { apiKeyDefault } from '@/harness-ui/api-key-defaults'
 import {
   orderSuggestionHarnesses,
@@ -317,7 +317,9 @@ export function ProviderSelector({
     ? (isAcpProtocolHarness(autoTarget.provider) ? autoTarget.acpAgentId : null)
     : effectiveAcpAgentId
   const shownKey = autoTarget?.key ?? activeKey
-  const { PickerIcon } = HARNESS_CONTROLS[shownProvider]
+  const PickerIcon = resolveHarnessControls(shownProvider, {
+    acpAgentId: shownAcpAgentId ?? effectiveAcpAgentId,
+  })?.controls.PickerIcon
   const fixedActive = fixedHarness != null && shownKey === fixedHarness.key
   const menuTabOption = useMemo(
     () => resolveMenuTabOption({
@@ -400,7 +402,7 @@ export function ProviderSelector({
               exit={{ opacity: 0, y: -12, scale: 0.85 }}
               transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
             >
-              <PickerIcon size={72} acpAgentId={shownAcpAgentId ?? effectiveAcpAgentId} />
+              {PickerIcon ? <PickerIcon size={72} acpAgentId={shownAcpAgentId ?? effectiveAcpAgentId} /> : null}
             </motion.div>
           </AnimatePresence>
           {apiKeyDefault(shownProvider) && <ActiveProviderHint provider={shownProvider} />}

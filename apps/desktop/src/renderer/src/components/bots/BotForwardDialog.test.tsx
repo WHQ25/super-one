@@ -95,6 +95,27 @@ describe('BotSelectionBar & BotForwardDialog', () => {
     })
   })
 
+  it('keeps the search, note and picked target when the bots list refreshes while open', () => {
+    const bots = [botFixture({ id: 'b1', name: 'SuperBot', isMain: true }), botFixture({ id: 'b2', name: 'QA Bot' })]
+    const api = botApiFixture(bots)
+    const dialog = (list: typeof bots) => (
+      <BotForwardDialog open messages={[{ id: 'm1', senderName: 'SuperBot', content: 'Deploy ready.' }]} api={api} bots={list} rooms={[]} onOpenChange={() => {}} onForwarded={() => {}} />
+    )
+    const { getByPlaceholderText, getByRole, getByText, rerender } = render(dialog(bots))
+    const search = getByPlaceholderText('Search bots or Bot Groups…') as HTMLInputElement
+    const note = getByPlaceholderText('Add an optional note…') as HTMLTextAreaElement
+    fireEvent.change(search, { target: { value: 'QA' } })
+    fireEvent.click(getByText('QA Bot'))
+    fireEvent.change(note, { target: { value: 'Please review' } })
+    expect((getByRole('button', { name: 'Send' }) as HTMLButtonElement).disabled).toBe(false)
+
+    // Main re-sends the list (a status change): a new array with the same bots.
+    rerender(dialog(bots.map((bot) => ({ ...bot }))))
+    expect(search.value).toBe('QA')
+    expect(note.value).toBe('Please review')
+    expect((getByRole('button', { name: 'Send' }) as HTMLButtonElement).disabled).toBe(false)
+  })
+
   it('excludes current bot or room from forward targets', () => {
     const bots = [
       botFixture({ id: 'b1', name: 'SuperBot', isMain: true }),

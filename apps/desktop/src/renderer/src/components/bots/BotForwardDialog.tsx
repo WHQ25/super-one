@@ -92,11 +92,16 @@ export function BotForwardDialog({
   const [selected, setSelected] = useState<ForwardTarget | null>(null)
   const [sending, setSending] = useState(false)
 
+  // What the user typed and picked is cleared when the dialog opens, never when the lists refresh under it.
   useEffect(() => {
     if (!open) return
     setQuery('')
     setNote('')
     setSelected(null)
+  }, [open])
+
+  useEffect(() => {
+    if (!open) return
     if (providedBots) setBots(providedBots)
     if (providedRooms) setRooms(providedRooms)
     if (!api) return

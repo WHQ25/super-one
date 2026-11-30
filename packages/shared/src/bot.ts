@@ -432,11 +432,21 @@ export interface BotConfirmView {
   soul?: string
 }
 
-export interface BotConfirmDraft extends AgentProfileDraft {
+/**
+ * The definition as the card shows it when the user approves an edited card.
+ * The card sends every runtime key, null for one it shows as unset, so nothing
+ * the card no longer shows (a mode of the harness the user switched away from)
+ * is kept from the proposal.
+ */
+export interface BotConfirmDraft extends Omit<AgentProfileDraft, 'model' | 'effort' | 'permissionMode' | 'options'> {
+  model?: string | null
+  effort?: string | null
+  permissionMode?: PermissionMode | null
+  options?: AgentProfileOptions | null
   avatar?: BotAvatar | null
   harnessId?: HarnessId
   acpAgentId?: string | null
-  sandboxMode?: SandboxMode
+  sandboxMode?: SandboxMode | null
   computer?: BotComputer
   projects?: BotProject[]
   soul?: string

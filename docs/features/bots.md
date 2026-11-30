@@ -62,10 +62,15 @@ bot protocol (where its files are, the note format, when to reach the user,
 repositories, where its own tools go, the room
 trust rule), `SOUL.md`, `USER.md` and the memory index, each capped (20,000 /
 4,000 / 20,000 characters, head and tail kept around a marker). The append is
-fixed for a launch so the prompt cache survives a long thread. The session gets
-`BOT_HOME` and `bots/shared` as additional directories where the harness
-supports them, the bot's permission mode, and is never `unattended`. A work
-session gets the folders and mode but no soul, user file or index.
+fixed for a launch so the prompt cache survives a long thread. The session gets `BOT_HOME` and `bots/shared` as additional directories where the harness
+supports them, the bot's permission mode, and is never `unattended`. On the host,
+a `home` session (not a review fork) also receives existing paths from the bot's
+added projects (and recent folders for the main bot) so it can make small,
+focused edits directly in main worktrees without launching a work session;
+`run`, `room`, `review`, and `work` sessions receive only `BOT_HOME` and
+`bots/shared`. A work session gets the folders, mode, and a `<superone-bot-work>`
+boundary prompt keeping it inside its assigned working directory and bot home,
+with no soul, user file or index.
 
 | Session | Soul, `USER.md`, index | Bot's memory and tools | Bot-only tools | May start work sessions |
 |---|---|---|---|---|
@@ -181,12 +186,14 @@ the runtime; the card has no deadline and a decline is never retried.
 ## Repositories and work sessions
 
 A local bot is not sandboxed and acts with the user's credentials; its
-permission mode is the gate. It works on a repository only in a checkout of its
-own (`bots/bot-checkouts.ts`): `activateWorktree` with a `root` under
-`BOT_HOME/projects/<repository>` and a `bot/<slug>/<topic>` branch, made only
-for repositories on its definition. The user's working tree and branches stay
-as they were. Storage settings count a bot's checkouts under the bot and never
-sweep them.
+permission mode is the gate. On the host, a bot's Home Thread may directly edit
+its added project main worktrees for small, focused changes, while worker
+sessions (`work`) and background/room sessions (`run`, `room`) work on a
+repository only in a checkout of the bot's own (`bots/bot-checkouts.ts`):
+`activateWorktree` with a `root` under `BOT_HOME/projects/<repository>` and a
+`bot/<slug>/<topic>` branch, made only for repositories on its definition. The
+user's working tree and branches stay isolated from worker sessions. Storage
+settings count a bot's checkouts under the bot and never sweep them.
 
 A collaboration launch from a bot's own session is held to its environment
 (`bots/bot-work.ts`): a cwd in `BOT_HOME` or a bot checkout (a repository path

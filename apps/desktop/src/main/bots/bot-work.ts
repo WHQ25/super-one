@@ -10,7 +10,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import type { PermissionMode, SessionAgentLaunchProposal } from '@superone/shared/agent-types'
-import { botPermissionMode, permissionModeRank } from '@superone/shared/bot'
+import { botPermissionMode, permissionModeRank, type BotRole } from '@superone/shared/bot'
 import { detachSpawnChild } from '@superone/runtime/collaboration'
 import {
   getBotSessionControl,
@@ -37,6 +37,35 @@ export const BOT_WORK_PROTOCOL = [
   '- Work sessions run in your environment with your memory and permissions, report back to you with session_collab_send, and need no approval to start. Settle or remove the ones you no longer need.',
   '- Parallelize independent work: whenever tasks span multiple repositories, branches, or independent modules/investigations without data dependencies, launch multiple work sessions concurrently (e.g. multiple entries in a single session_collab_request call) instead of serializing them; each receives its own isolated checkout.',
 ]
+
+export function botWorkProtocol(input: {
+  isMain: boolean
+  role: BotRole
+  projectPaths?: readonly string[]
+}): string[] {
+  if (input.role === 'home' && input.isMain) {
+    return [
+      '',
+      'Repositories and work sessions:',
+      '- In your Home Thread, you may directly inspect and edit added project main worktrees on this machine for small, focused edits without launching a work session.',
+      '- Worker sessions started via session_collab_request still cannot edit the main worktree directly: always set config.cwd to the repository path so the host creates an isolated checkout under your home on a branch bot/<you>/<topic>.',
+      '- Work sessions run in your environment with your memory and permissions, report back to you with session_collab_send, and need no approval to start. Settle or remove the ones you no longer need.',
+      '- Parallelize independent work: whenever tasks span multiple repositories, branches, or independent modules/investigations without data dependencies, launch multiple work sessions concurrently (e.g. multiple entries in a single session_collab_request call) instead of serializing them; each receives its own isolated checkout.',
+    ]
+  }
+  const projectPaths = input.projectPaths ?? []
+  if (input.role === 'home' && !input.isMain && projectPaths.length > 0) {
+    return [
+      '',
+      'Repositories and work sessions:',
+      `- In your Home Thread, your added project main worktrees (${projectPaths.join(', ')}) are available for direct small, focused edits without starting a work session.`,
+      '- Worker sessions started via session_collab_request still cannot edit the main worktree directly: always set config.cwd to the repository path so the host creates an isolated checkout under your home on a branch bot/<you>/<topic>. Other paths, other machines and repositories not on your list are refused.',
+      '- Work sessions run in your environment with your memory and permissions, report back to you with session_collab_send, and need no approval to start. Settle or remove the ones you no longer need.',
+      '- Parallelize independent work: whenever tasks span multiple repositories, branches, or independent modules/investigations without data dependencies, launch multiple work sessions concurrently (e.g. multiple entries in a single session_collab_request call) instead of serializing them; each receives its own isolated checkout.',
+    ]
+  }
+  return BOT_WORK_PROTOCOL
+}
 
 /** A bot session that may start work sessions: home, run or room — not a work session or a review fork. */
 export function botLaunchParent(bots: BotService | null, sessionId: string): BotRow | null {
@@ -83,7 +112,7 @@ export async function prepareBotLaunches(bot: BotRow, launches: SessionAgentLaun
       cwd = checkout.path
     }
     const permissionMode = cappedMode(bot, launch.config.permissionMode as PermissionMode | undefined)
-    const { worktree: _worktree, ...config } = launch.config
+    const { worktree: _worktree, additionalDirectories: _additionalDirectories, ...config } = launch.config as SessionAgentLaunchProposal['config'] & { additionalDirectories?: unknown }
     prepared.push({ ...launch, mode: 'spawn', config: { ...config, cwd, ...(permissionMode ? { permissionMode } : {}) } })
   }
   return prepared

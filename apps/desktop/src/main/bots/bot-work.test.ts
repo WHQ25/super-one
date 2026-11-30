@@ -7,7 +7,7 @@ import type { SessionAgentLaunchProposal } from '@superone/shared/agent-types'
 
 vi.mock('../logger', () => ({ default: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 
-import { BOT_WORK_PROTOCOL, botLaunchParent, prepareBotLaunches } from './bot-work'
+import { BOT_WORK_PROTOCOL, botLaunchParent, botWorkProtocol, prepareBotLaunches } from './bot-work'
 import type { BotRow } from '../db-bots'
 import type { BotService } from './bot-service'
 
@@ -79,5 +79,27 @@ describe('work sessions in the bot\'s environment', () => {
     const parallelRule = BOT_WORK_PROTOCOL.find((line) => line.includes('Parallelize independent work'))
     expect(parallelRule).toBeDefined()
     expect(parallelRule).toContain('session_collab_request')
+  })
+
+  it('strips additionalDirectories from worker launch configs', async () => {
+    const [prepared] = await prepareBotLaunches(bot, [launch({ cwd: repo, additionalDirectories: ['/etc', repo] } as never)])
+    expect('additionalDirectories' in prepared!.config).toBe(false)
+    expect(prepared!.config.cwd!.startsWith(join(bot.homePath!, 'projects'))).toBe(true)
+  })
+
+  it('builds role-aware work protocols for home, run and room sessions', () => {
+    const mainHome = botWorkProtocol({ isMain: true, role: 'home' }).join('\n')
+    expect(mainHome).toContain('directly inspect and edit added project main worktrees')
+    expect(mainHome).toContain('Worker sessions started via session_collab_request still cannot edit the main worktree directly')
+    expect(mainHome).toContain('Parallelize independent work')
+
+    const botHomeWithProjects = botWorkProtocol({ isMain: false, role: 'home', projectPaths: ['/repos/a', '/repos/b'] }).join('\n')
+    expect(botHomeWithProjects).toContain('/repos/a, /repos/b')
+    expect(botHomeWithProjects).toContain('direct small, focused edits without starting a work session')
+    expect(botHomeWithProjects).toContain('Parallelize independent work')
+
+    expect(botWorkProtocol({ isMain: false, role: 'home', projectPaths: [] })).toEqual(BOT_WORK_PROTOCOL)
+    expect(botWorkProtocol({ isMain: true, role: 'run', projectPaths: ['/repos/a'] })).toEqual(BOT_WORK_PROTOCOL)
+    expect(botWorkProtocol({ isMain: false, role: 'room', projectPaths: ['/repos/a'] })).toEqual(BOT_WORK_PROTOCOL)
   })
 })

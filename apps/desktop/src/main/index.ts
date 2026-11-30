@@ -122,7 +122,8 @@ import { triggerBotBirthGreeting } from './bots/bot-greeting'
 import { nodeHomeTurnEnded, observeNodeBotActivity } from './bots/bot-node'
 import { botRoomSeats, nodeReviewThread } from './bots/bot-node-turns'
 import { localRoomSeats } from './bots/bot-room-seats'
-import { buildBotLaunch } from './bots/bot-launch'
+import { botAdditionalDirectories, buildBotLaunch } from './bots/bot-launch'
+import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
 import { BotReviewer } from './bots/bot-review'
 import { BotRoutineRunner } from './bots/bot-routines'
 import { BotToolsReloader } from './bots/bot-tools-reload'
@@ -558,7 +559,29 @@ const sessionManager = new SessionManagerImpl({
     const owner = bots.sessionBot(sessionId, projectPath)
     if (!owner || (botId && owner.bot.id !== botId)) return null
     if (!owner.review && owner.bot.homePath && owner.bot.spec) botToolsReloader?.recordLaunch(sessionId, owner.bot.homePath, owner.bot.spec.runtime.harnessId)
-    return buildBotLaunch({ bot: owner.bot, role: owner.role, review: owner.review, superoneHome: superoneHome(), memoryIndex: buildBotMemoryIndex })
+    return buildBotLaunch({
+      bot: owner.bot,
+      role: owner.role,
+      review: owner.review,
+      superoneHome: superoneHome(),
+      memoryIndex: buildBotMemoryIndex,
+      mainProjectPaths: owner.bot.isMain ? getRecentFolders().map((f) => f.path) : undefined,
+    })
+  },
+  resolveBotAdditionalDirs: ({ sessionId, projectPath, botId }) => {
+    const bots = getBotService()
+    if (!bots || (!botId && !isUnderBotsRoot(projectPath))) return undefined
+    const owner = bots.sessionBot(sessionId, projectPath)
+    if (!owner || (botId && owner.bot.id !== botId)) return undefined
+    if (!owner.bot.spec || !owner.bot.homePath) return undefined
+    if (!HARNESS_CAPABILITIES[owner.bot.spec.runtime.harnessId]?.supportsAdditionalDirs) return undefined
+    return botAdditionalDirectories({
+      bot: owner.bot,
+      role: owner.role,
+      review: owner.review,
+      superoneHome: superoneHome(),
+      mainProjectPaths: owner.bot.isMain ? getRecentFolders().map((f) => f.path) : undefined,
+    })
   },
   onSessionStateChange: (snapshot) => {
     // Do not swallow errors: Session clears dirty ids only after a successful

@@ -96,6 +96,7 @@ export interface SessionManagerPersistence {
    * definition reaches the next launch. Null for any other session.
    */
   resolveBotLaunch?: (input: { sessionId: string; projectPath: string; botId?: string }) => BotLaunch | null
+  resolveBotAdditionalDirs?: (input: { sessionId: string; projectPath: string; botId?: string }) => string[] | undefined
   /** Context the session's next turn carries once (a bot's pending run results). */
   takeTurnContext?: (sessionId: string) => string | undefined
 }
@@ -112,11 +113,6 @@ export interface BotLaunch {
   /** Only a review fork: nobody is there to answer, so a prompt is denied at once. Otherwise bot sessions wait. */
   unattended?: boolean
   sandboxMode?: SandboxMode
-}
-
-function mergeDirectories(...lists: Array<readonly string[] | undefined>): string[] | undefined {
-  const merged = [...new Set(lists.flatMap((list) => list ?? []))]
-  return merged.length ? merged : undefined
 }
 
 
@@ -338,10 +334,8 @@ export class SessionManagerImpl implements SessionManagerContract {
       model: selectedModel,
       codexServiceTier: opts.codexServiceTier,
       codexPermissionPreset,
-      // Caller scope only. `Session` owns the union with the project's folders
-      // and recomputes it every turn; pre-mixing them here would bake project
-      // folders into the caller half, so a later removal could never propagate.
-      additionalDirectories: mergeDirectories(opts.additionalDirectories, bot?.additionalDirectories),
+      additionalDirectories: opts.additionalDirectories,
+      getBotAdditionalDirs: this.botAdditionalDirsFor({ sessionId, projectPath: opts.projectPath, botId: opts.botId }, bot?.additionalDirectories),
       gitBranch,
       missingWorktreePath,
       apiProviderId,
@@ -477,7 +471,7 @@ export class SessionManagerImpl implements SessionManagerContract {
       model: data.selectedModel ?? undefined,
       codexServiceTier: data.codexServiceTier,
       codexPermissionPreset: data.codexPermissionPreset,
-      ...(bot?.additionalDirectories ? { additionalDirectories: bot.additionalDirectories } : {}),
+      getBotAdditionalDirs: this.botAdditionalDirsFor({ sessionId, projectPath: data.projectPath }, bot?.additionalDirectories),
       systemPromptAppend: composeSystemPromptAppend(bot?.systemPromptAppend, data.systemPromptAppend),
       pendingForkPreamble: data.pendingForkPreamble ?? null,
       takeTurnContext: this.turnContextFor(sessionId, false),
@@ -513,6 +507,28 @@ export class SessionManagerImpl implements SessionManagerContract {
   private turnContextFor(sessionId: string, ephemeral: boolean): (() => string | undefined) | undefined {
     const take = this.persistence.takeTurnContext
     return take && !ephemeral ? () => take(sessionId) : undefined
+  }
+
+  private botAdditionalDirsFor(
+    input: { sessionId: string; projectPath: string; botId?: string },
+    fallback?: readonly string[],
+  ): (() => string[]) | undefined {
+    const resolve = this.persistence.resolveBotAdditionalDirs
+    if (resolve) {
+      return () => {
+        try {
+          return resolve(input) ?? []
+        } catch (err) {
+          log.warn('[SessionManager] bot additional dirs for sid=%s failed:', input.sessionId, err)
+          return []
+        }
+      }
+    }
+    if (fallback?.length) {
+      const fixed = [...fallback]
+      return () => fixed
+    }
+    return undefined
   }
 
   private resolveBotLaunch(input: { sessionId: string; projectPath: string; botId?: string }): BotLaunch | null {

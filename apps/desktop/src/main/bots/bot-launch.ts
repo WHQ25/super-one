@@ -5,8 +5,8 @@
  * and resume, so an edit to SOUL.md or USER.md reaches the next launch.
  */
 
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import type { HarnessId } from '@superone/shared/agent-types'
 import { botPermissionMode, botSystemPrompt, type BotRole } from '@superone/shared/bot'
 import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
@@ -14,7 +14,7 @@ import { BOT_SOUL, botMemoryDir, botSharedDir, botUserFile } from '@superone/run
 import type { BotRow } from '../db-bots'
 import type { BotLaunch } from '../session/session-manager'
 import log from '../logger'
-import { BOT_WORK_PROTOCOL } from './bot-work'
+import { botWorkProtocol } from './bot-work'
 
 function readText(path: string): string | null {
   try {
@@ -34,6 +34,51 @@ export interface BotLaunchInput {
   memoryIndex?: (homePath: string) => string | null
   /** Extra protocol lines from later phases (checkouts, rooms). */
   protocolExtras?: readonly string[]
+  mainProjectPaths?: readonly string[]
+}
+
+const BOT_WORK_BOUNDARY = [
+  '<superone-bot-work>',
+  'This is a worker session. Work strictly inside your assigned working directory and bot home, and never edit or commit directly inside the user\'s main repository worktree.',
+  '</superone-bot-work>',
+].join('\n')
+
+function hostHomeProjectPaths(
+  bot: BotRow,
+  mainProjectPaths: readonly string[] | undefined,
+  excluded: readonly string[] = [],
+): string[] {
+  if (!bot.spec || bot.spec.computer.kind !== 'host') return []
+  const seen = new Set(excluded.map((p) => resolve(p)))
+  const out: string[] = []
+  const candidates = [
+    ...(bot.spec.projects?.map((project) => project.path) ?? []),
+    ...(bot.isMain ? mainProjectPaths ?? [] : []),
+  ]
+  for (const candidate of candidates) {
+    const resolved = resolve(candidate)
+    if (existsSync(resolved) && !seen.has(resolved)) {
+      seen.add(resolved)
+      out.push(resolved)
+    }
+  }
+  return out
+}
+
+export function botAdditionalDirectories(input: {
+  bot: BotRow
+  role: BotRole
+  review?: boolean
+  superoneHome: string
+  mainProjectPaths?: readonly string[]
+}): string[] {
+  const home = input.bot.homePath
+  if (!home || !input.bot.spec) return []
+  const base = [home, botSharedDir(input.superoneHome)]
+  if (input.role !== 'home' || input.review || input.bot.spec.computer.kind !== 'host') {
+    return base
+  }
+  return [...base, ...hostHomeProjectPaths(input.bot, input.mainProjectPaths, base)]
 }
 
 /** Where the bot keeps its own MCP servers, skills and mini-apps on its harness. */
@@ -66,9 +111,9 @@ export function buildBotLaunch(input: BotLaunchInput): BotLaunch | null {
   } catch (err) {
     log.warn('[bots] memory index for %s failed: %s', bot.id, String(err))
   }
-  // A work session is a helper, not the bot: no soul, user file or index.
+  const projectPaths = role === 'home' ? hostHomeProjectPaths(bot, input.mainProjectPaths) : []
   const systemPromptAppend = role === 'work'
-    ? undefined
+    ? BOT_WORK_BOUNDARY
     : botSystemPrompt({
         spec: bot.spec,
         isMain: bot.isMain && role === 'home',
@@ -80,15 +125,28 @@ export function buildBotLaunch(input: BotLaunchInput): BotLaunch | null {
         soul: readText(soulPath),
         user: readText(userPath),
         index,
-        protocolExtras: [...BOT_WORK_PROTOCOL, ...botToolsProtocol(home, bot.spec.runtime.harnessId), ...(input.protocolExtras ?? [])],
+        protocolExtras: [
+          ...botWorkProtocol({ isMain: bot.isMain, role, projectPaths }),
+          ...botToolsProtocol(home, bot.spec.runtime.harnessId),
+          ...(input.protocolExtras ?? []),
+        ],
       })
   const permissionMode = botPermissionMode(bot.spec.runtime)
   return {
     botId: bot.id,
     role,
     ...(systemPromptAppend ? { systemPromptAppend } : {}),
-    // OpenCode and dsh have no such option; the bot uses absolute paths there.
-    ...(harness?.supportsAdditionalDirs ? { additionalDirectories: [home, botSharedDir(input.superoneHome)] } : {}),
+    ...(harness?.supportsAdditionalDirs
+      ? {
+          additionalDirectories: botAdditionalDirectories({
+            bot,
+            role,
+            review: input.review,
+            superoneHome: input.superoneHome,
+            mainProjectPaths: input.mainProjectPaths,
+          }),
+        }
+      : {}),
     ...(permissionMode ? { permissionMode } : {}),
     ...(input.review ? { unattended: true } : {}),
     ...(bot.spec.runtime.sandboxMode ? { sandboxMode: bot.spec.runtime.sandboxMode } : {}),

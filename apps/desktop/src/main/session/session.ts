@@ -174,6 +174,7 @@ export interface SessionConstructorOptions {
    * cwd-keyed `ProjectResources`.
    */
   getProjectExtraDirs?: (projectPath: string) => string[]
+  getBotAdditionalDirs?: () => string[]
   invalidateProjectResources?: (cwd: string) => void
   onStateChange?: (snapshot: SessionStateChange) => void
   onProviderSessionIdChange?: (sid: string, providerSessionId: string) => void
@@ -235,9 +236,10 @@ function coerceSandboxInfo(info: SandboxInfo): SandboxInfo {
 function withProjectExtraDirs(
   projectExtraDirs: string[] | undefined,
   requested: readonly string[],
+  botDirs?: readonly string[],
 ): string[] {
-  if (!projectExtraDirs?.length) return [...requested]
-  return [...new Set([...projectExtraDirs, ...requested])]
+  if (!projectExtraDirs?.length && !botDirs?.length) return [...requested]
+  return [...new Set([...(projectExtraDirs ?? []), ...(botDirs ?? []), ...requested])]
 }
 
 function sameStringArray(a: readonly string[], b: readonly string[]): boolean {
@@ -333,6 +335,7 @@ export class Session implements SessionContract {
    * or resend — folders it never managed.
    */
   private callerScopedDirs: string[]
+  private readonly getBotAdditionalDirs?: () => string[]
   private _apiProviderId: string | null = null
   private _acpAgentId: string | null = null
   private systemPromptAppend: string | undefined
@@ -632,6 +635,7 @@ export class Session implements SessionContract {
     this.callerScopedDirs = [...(opts.additionalDirectories ?? [])]
     // Assigned before the seed below, which reads it.
     this.getProjectExtraDirs = opts.getProjectExtraDirs
+    this.getBotAdditionalDirs = opts.getBotAdditionalDirs
     this.additionalDirectories = this.resolveEffectiveDirs()
     this.createdAt = opts.createdAt ?? Date.now()
     this._providerSessionId = opts.resumedProviderSessionId ?? null
@@ -1721,7 +1725,7 @@ export class Session implements SessionContract {
     // not hydrated warms a slot whose key can never match the real turn.
     const dirs = hint?.additionalDirs === undefined
       ? this.additionalDirectories
-      : withProjectExtraDirs(this.getProjectExtraDirs?.(this.projectPath), hint.additionalDirs)
+      : withProjectExtraDirs(this.getProjectExtraDirs?.(this.projectPath), hint.additionalDirs, this.getBotAdditionalDirs?.())
     // Record the composer model before the runtime can advertise its own default.
     if (hint?.model) {
       this.model = hint.model
@@ -2246,7 +2250,7 @@ export class Session implements SessionContract {
    * set at all.
    */
   private resolveEffectiveDirs(): string[] {
-    return withProjectExtraDirs(this.getProjectExtraDirs?.(this.projectPath), this.callerScopedDirs)
+    return withProjectExtraDirs(this.getProjectExtraDirs?.(this.projectPath), this.callerScopedDirs, this.getBotAdditionalDirs?.())
   }
 
   /**

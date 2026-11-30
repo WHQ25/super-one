@@ -331,6 +331,25 @@ describe('SessionManager', () => {
       expect((plain as unknown as { systemPromptAppend?: string }).systemPromptAppend).toBeUndefined()
       await manager.disposeAllSessions()
     })
+
+    it('preserves dynamic bot additional dirs across empty caller dir updates', async () => {
+      seedProvider('claude-base', 'claude')
+      let dynamicDirs = ['/bots/b1', '/bots/shared', '/repos/one']
+      const manager = new SessionManagerImpl({
+        resolveBotLaunch: (input) => (input.projectPath === '/bots/b1' ? launch : null),
+        resolveBotAdditionalDirs: (input) => (input.projectPath === '/bots/b1' ? dynamicDirs : undefined),
+      })
+      const session = manager.createSession({ id: 'home-dyn', projectPath: '/bots/b1', providerId: 'claude-base' })
+      expect(session.getAdditionalDirectoriesSnapshot()).toEqual(['/bots/b1', '/bots/shared', '/repos/one'])
+
+      await session.dispatchBackendCommand({ kind: 'session.set_additional_dirs', dirs: ['/caller-only'] })
+      expect(session.getAdditionalDirectoriesSnapshot()).toEqual(['/bots/b1', '/bots/shared', '/repos/one', '/caller-only'])
+
+      dynamicDirs = ['/bots/b1', '/bots/shared', '/repos/one', '/repos/two']
+      await session.dispatchBackendCommand({ kind: 'session.set_additional_dirs', dirs: [] })
+      expect(session.getAdditionalDirectoriesSnapshot()).toEqual(['/bots/b1', '/bots/shared', '/repos/one', '/repos/two'])
+      await manager.disposeAllSessions()
+    })
   })
 
   describe('Codex account binding', () => {

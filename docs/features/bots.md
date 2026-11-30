@@ -21,8 +21,8 @@ avatar, runtime (harness, model, effort, harness options, permission mode,
 sandbox mode), computer and the repositories it may check out. It changes only
 through the main bot's confirm card or the bot's Activity Panel Bot Info tab; `parseBotSpec` checks it
 and `botSpecWidenings` names what a change lets the bot reach (a new
-repository, another computer, a higher permission mode) so the card highlights
-it. A bot with no permission mode starts in `auto` where its harness offers it
+repository or the same one at another path, another computer, a higher
+permission mode, the harness sandbox turned off) so the card highlights it. A bot with no permission mode starts in `auto` where its harness offers it
 (Claude, Codex, Grok, Antigravity) and in the harness default elsewhere.
 
 Switching a bot's harness in Bot Settings keeps what still applies

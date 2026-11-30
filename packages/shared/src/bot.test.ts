@@ -117,9 +117,19 @@ describe('botSpecWidenings', () => {
   })
 
   it('does not flag a narrower change', () => {
-    const before: BotSpec = { ...base, projects: [{ remote: 'R', path: '/b' }] }
-    const after: BotSpec = { ...base, runtime: { harnessId: 'claude', permissionMode: 'plan' }, projects: [{ remote: 'r', path: '/c' }] }
+    const before: BotSpec = { ...base, runtime: { harnessId: 'claude', sandboxMode: 'off' }, projects: [{ remote: 'R', path: '/b' }, { remote: 'x', path: '/x' }] }
+    const after: BotSpec = { ...base, runtime: { harnessId: 'claude', permissionMode: 'plan', sandboxMode: 'on' }, projects: [{ remote: 'r', path: '/b' }] }
     expect(botSpecWidenings(before, after)).toEqual([])
+  })
+
+  it('flags the same repository at another path, and a sandbox that is switched off', () => {
+    const before: BotSpec = { ...base, runtime: { harnessId: 'claude', sandboxMode: 'on' }, projects: [{ remote: 'r', path: '/src/app' }] }
+    // The path is what the bot is given: the same remote pointed at `/` is a new grant.
+    expect(botSpecWidenings(before, { ...before, projects: [{ remote: 'r', path: '/' }] })).toEqual(['projects'])
+    expect(botSpecWidenings(before, { ...before, runtime: { harnessId: 'claude', sandboxMode: 'off' } })).toEqual(['sandboxMode'])
+    expect(botSpecWidenings(before, { ...before, runtime: { harnessId: 'claude' } })).toEqual(['sandboxMode'])
+    // A path change is a change: the update is not "nothing changed".
+    expect(diffBotSpecs(before, { ...before, projects: [{ remote: 'r', path: '/' }] })).toEqual([{ field: 'projects', from: 'r (/src/app)', to: 'r (/)' }])
   })
 
   it('on create flags repositories, a non-host computer and bypassPermissions', () => {

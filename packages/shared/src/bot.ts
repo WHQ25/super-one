@@ -388,12 +388,17 @@ export function botRuntimeOnHarness(runtime: BotRuntime, next: { harnessId: Harn
 }
 
 /** A change the confirm card highlights: the bot can reach more than before. */
-export type BotWidening = 'projects' | 'computer' | 'permissionMode'
+export type BotWidening = 'projects' | 'computer' | 'permissionMode' | 'sandboxMode'
+
+/** A project grant is the checkout path as much as the remote: the same remote at another path is another grant. */
+function projectGrant(project: { remote: string; path: string }): string {
+  return `${project.remote.toLowerCase()}\n${project.path}`
+}
 
 export function botSpecWidenings(before: BotSpec | null, after: BotSpec): BotWidening[] {
   const widenings: BotWidening[] = []
-  const known = new Set((before?.projects ?? []).map((project) => project.remote.toLowerCase()))
-  if ((after.projects ?? []).some((project) => !known.has(project.remote.toLowerCase()))) widenings.push('projects')
+  const known = new Set((before?.projects ?? []).map(projectGrant))
+  if ((after.projects ?? []).some((project) => !known.has(projectGrant(project)))) widenings.push('projects')
   const sameComputer = before
     ? JSON.stringify(before.computer) === JSON.stringify(after.computer)
     : after.computer.kind === 'host'
@@ -402,6 +407,8 @@ export function botSpecWidenings(before: BotSpec | null, after: BotSpec): BotWid
   if (before
     ? permissionModeRank(afterMode) > permissionModeRank(botPermissionMode(before.runtime))
     : afterMode === 'bypassPermissions') widenings.push('permissionMode')
+  const sandboxed = (spec: BotSpec) => !!spec.runtime.sandboxMode && spec.runtime.sandboxMode !== 'off'
+  if (before && sandboxed(before) && !sandboxed(after)) widenings.push('sandboxMode')
   return widenings
 }
 
@@ -422,7 +429,7 @@ function fieldValue(spec: BotSpec, field: BotSpecField): string {
       if (computer.kind === 'host') return 'host'
       return `${computer.kind}:${computer.environmentId}${computer.kind === 'sandbox' && computer.gui ? ' (display)' : ''}`
     }
-    case 'projects': return (spec.projects ?? []).map((project) => project.remote).join(', ')
+    case 'projects': return (spec.projects ?? []).map((project) => `${project.remote} (${project.path})`).join(', ')
     case 'options': return spec.runtime.options ? JSON.stringify(spec.runtime.options) : ''
   }
 }

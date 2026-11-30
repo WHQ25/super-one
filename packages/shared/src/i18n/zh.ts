@@ -3361,6 +3361,7 @@ export const zh: Messages = {
           projects: '这个 Bot 将可以检出一个它之前无法访问的仓库。',
           computer: '这个 Bot 将在另一台计算机上运行。',
           permissionMode: '这个 Bot 请求批准的频率会比之前更低。',
+          sandboxMode: '这个 Bot 的命令将不再在沙盒中运行。',
         },
         fields: {
           name: '名称',

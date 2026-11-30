@@ -3273,6 +3273,7 @@ export type Messages = {
           projects: string
           computer: string
           permissionMode: string
+          sandboxMode: string
         }
         fields: {
           name: string
@@ -9395,6 +9396,7 @@ export const en: Messages = {
           projects: 'This bot gets checkouts of a repository it could not reach before.',
           computer: 'This bot runs on a different computer.',
           permissionMode: 'This bot asks for approval less often than before.',
+          sandboxMode: 'This bot no longer runs its commands in a sandbox.',
         },
         fields: {
           name: 'Name',

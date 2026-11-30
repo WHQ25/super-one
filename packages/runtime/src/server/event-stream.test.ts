@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { EnvironmentEventEnvelope, SessionStreamFrame } from '@superone/shared/environment'
 import { openNodeDatabase, setMeta, type NodeDatabase } from '../db'
 import { EventLog } from '../session/event-log'
-import { openEventStream, type EventStreamCursor } from './event-stream'
+import { CATCH_UP_MAX_ROWS, openEventStream, type EventStreamCursor } from './event-stream'
 
 const dbs: NodeDatabase[] = []
 afterEach(() => { for (const db of dbs.splice(0)) db.close() })
@@ -20,6 +20,7 @@ function source(events: EventLog) {
     streamEpoch: () => events.epoch,
     streamingAfter: (sessionId: string, version: number) => events.streamingAfter(sessionId, version),
     streamingEvents: () => events.streaming(),
+    snapshotSequence: () => events.headSequence(),
     onEventsAppended: (fn: (envelope: EnvironmentEventEnvelope) => void) => events.onAppend(fn),
     viewEvent: (envelope: EnvironmentEventEnvelope) => envelope,
   }
@@ -44,6 +45,18 @@ function open(events: EventLog, cursor: EventStreamCursor, filter = {}, batchMs?
 }
 
 describe('openEventStream', () => {
+  it('stops a replay far behind at the head and has the reader recover its topics', () => {
+    const events = log()
+    durable(events, 's1', 1)
+    const other = durable(events, 'other', 2)
+    // An endless log of another session's events: only the row budget ends the read.
+    const read = vi.spyOn(events, 'listAfter').mockImplementation(() => Array.from({ length: 1000 }, () => other))
+    const topics = [{ kind: 'session' as const, environmentId: 'env', sessionId: 's1' }, { kind: 'terminal' as const, environmentId: 'env', terminalId: 't1' }]
+    const { frames } = open(events, { afterSequence: '0' }, { topics })
+    expect(read).toHaveBeenCalledTimes(CATCH_UP_MAX_ROWS / 1000)
+    expect(frames).toEqual([{ sequence: events.headSequence(), epoch: events.epoch, events: [], resnapshot: ['s1'], recover: topics }])
+  })
+
   it('does not read the log for topics no logged event belongs to', () => {
     const events = log()
     durable(events, 's1', 1)

@@ -424,6 +424,10 @@ Durability rules:
   (`packages/shared/src/environment/rpc.ts`) when the cursor is below that floor.
   A cursor equal to the floor is still readable, because listing is exclusive.
   An event stream answers with `resnapshot` and resumes at the durable head.
+  It does the same, adding `recover` for all its topics, once a catch-up has
+  read `CATCH_UP_MAX_ROWS` without reaching the head, so a far-behind cursor
+  never holds the node for a whole-log replay. Topics with no logged events
+  (`terminalList`, `drafts`) skip the log read entirely.
   The collaboration watcher advances each child cursor to that head instead of
   retrying the gap. Desktop and CLI nodes compact on their own
   (`scheduleEventLogCompact`): 10 s after start, then every 6 hours, when the

@@ -118,6 +118,14 @@ export function topicsOfEnvelope(envelope: EnvironmentEventEnvelope): TopicRef[]
   }
 }
 
+/** Kinds `topicsOfEnvelope` never returns: their events are live only, never in the event log. */
+const LIVE_ONLY_TOPIC_KINDS: ReadonlySet<TopicRef['kind']> = new Set(['terminalList', 'drafts'])
+
+/** Whether an event log entry can belong to `topic`. */
+export function topicHasLoggedEvents(topic: TopicRef): boolean {
+  return !LIVE_ONLY_TOPIC_KINDS.has(topic.kind)
+}
+
 /**
  * Where a reader stands on a versioned topic (session list, projects, drafts):
  * change events carry increasing versions within an epoch.

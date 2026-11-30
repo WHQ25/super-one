@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SessionStreamFrame } from '@superone/shared/environment'
 import { openNodeDatabase, type NodeDatabase } from '../db'
 import { EventLog } from '../session/event-log'
-import { handleTopicCatchUp } from './rpc-topic-subscriptions'
+import { CATCH_UP_MAX_ROWS, handleTopicCatchUp } from './rpc-topic-subscriptions'
 import type { RpcContext, SessionHostPort } from './rpc-context'
 
 const dbs: NodeDatabase[] = []
@@ -61,6 +61,17 @@ describe('native cursor cut for a shared stream follower', () => {
     const frame = handleTopicCatchUp({ afterSequence: '0', topics: f.topics }, f.ctx).result as SessionStreamFrame
     expect(frame.events).toEqual([])
     expect(frame.recover).toEqual(f.topics)
+  })
+  it('recovers instead of reading a log far behind the cursor to its end', () => {
+    const f = fixture()
+    const unrelated = f.append({ type: 'status_change', status: 'idle' }, 'other')
+    // An endless log of other sessions' events: only the row budget ends the read.
+    const read = vi.spyOn(f.ctx.sessions, 'listEventsAfter').mockImplementation(() => Array.from({ length: 1000 }, () => unrelated))
+    const frame = handleTopicCatchUp({ afterSequence: '0', topics: f.topics }, f.ctx).result as SessionStreamFrame
+    expect(read).toHaveBeenCalledTimes(CATCH_UP_MAX_ROWS / 1000)
+    expect(frame.events).toEqual([])
+    expect(frame.recover).toEqual(f.topics)
+    expect(frame.sequence).toBe(f.log.headSequence())
   })
   it('refuses invalid cursors, cross-environment topics and missing scopes before reading', () => {
     const f = fixture()

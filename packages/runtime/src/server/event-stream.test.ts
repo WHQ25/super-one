@@ -44,6 +44,17 @@ function open(events: EventLog, cursor: EventStreamCursor, filter = {}, batchMs?
 }
 
 describe('openEventStream', () => {
+  it('does not read the log for topics no logged event belongs to', () => {
+    const events = log()
+    durable(events, 's1', 1)
+    const read = vi.spyOn(events, 'listAfter')
+    const { frames } = open(events, { afterSequence: '0' }, {
+      topics: [{ kind: 'terminalList', environmentId: 'env' }, { kind: 'drafts', environmentId: 'env' }],
+    })
+    expect(read).not.toHaveBeenCalled()
+    expect(frames).toEqual([])
+  })
+
   it('resnapshots when the cursor is older than retained history', () => {
     const db = openNodeDatabase(':memory:')
     dbs.push(db)

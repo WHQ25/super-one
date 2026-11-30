@@ -438,4 +438,38 @@ describe('BotChatTranscript & BotDmMessageRow helpers', () => {
     expect(checkbox?.getAttribute('aria-pressed')).toBe('true')
     useBotSelectionStore.getState().clearSelection()
   })
+
+  it('anchors emoji reactions to the last prose bubble in multi-bubble replies', () => {
+    const bot = botFixture({ id: 'b1', name: 'SuperBot', isMain: true })
+    const message: ChatMessage = {
+      id: 'a-multi-prose',
+      role: 'assistant',
+      status: 'complete',
+      providerId: 'claude',
+      content: [
+        {
+          type: 'text',
+          text: 'First part\n\n| File | Status |\n| --- | --- |\n| a.ts | ok |\n\nFinal part',
+        },
+        {
+          type: 'text',
+          text: 'Trailing summary',
+        },
+      ],
+      createdAt: '2026-01-01T00:00:00Z',
+    }
+    const { container, getByRole } = render(
+      <BotDmMessageRow bot={bot} message={message} sessionId="s-multi-prose" isStreaming={false} />,
+    )
+
+    const proseBubbles = container.querySelectorAll('[data-bot-prose-bubble]')
+    expect(proseBubbles).toHaveLength(3)
+    const addReactionBtn = getByRole('button', { name: 'Add reaction' })
+    const reactionWrapper = addReactionBtn.parentElement?.parentElement?.parentElement
+    expect(reactionWrapper).not.toBeNull()
+    expect(reactionWrapper?.contains(proseBubbles[0]!)).toBe(false)
+    expect(reactionWrapper?.contains(proseBubbles[1]!)).toBe(false)
+    expect(reactionWrapper?.contains(proseBubbles[2]!)).toBe(true)
+    expect(proseBubbles[2]!.parentElement).toBe(reactionWrapper)
+  })
 })

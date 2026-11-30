@@ -199,7 +199,7 @@ export function RoomLogPresenter({
           )
         }
         const segments = renderBody && !renderMarkdown ? null : splitMarkdownProseSegments(message.content)
-        const firstProseIndex = segments ? segments.findIndex((segment) => segment.kind === 'prose') : 0
+        const lastProseIndex = segments ? segments.findLastIndex((segment) => segment.kind === 'prose') : 0
         const proseWithReactions = (content: ReactNode, key?: number) => (
           <div key={key} className="relative w-fit min-w-0 max-w-[90%] @xl:max-w-[92%] @2xl:max-w-[94%]">
             <BotChatBotBubble className="max-w-full @xl:max-w-full @2xl:max-w-full">{content}</BotChatBotBubble>
@@ -221,7 +221,7 @@ export function RoomLogPresenter({
               <div className={cn('min-w-0 flex-1', selectionMode && 'pointer-events-none select-none')}>
                 <BotChatMessageBubble bot={memberOf(message.sender.botId)}>
                   <div className="relative space-y-1 [&>*:first-child]:!mt-0">
-                    {segments !== null && segments.length > 0 && firstProseIndex === -1 && reactions}
+                    {segments !== null && segments.length > 0 && lastProseIndex === -1 && reactions}
                     {segments === null ? (
                       proseWithReactions(renderBody!(message))
                     ) : segments.length > 0 ? (
@@ -233,7 +233,7 @@ export function RoomLogPresenter({
                             </div>
                           )
                         }
-                        if (index === firstProseIndex) {
+                        if (index === lastProseIndex) {
                           return proseWithReactions(renderText(segment.text), index)
                         }
                         return <BotChatBotBubble key={index}>{renderText(segment.text)}</BotChatBotBubble>

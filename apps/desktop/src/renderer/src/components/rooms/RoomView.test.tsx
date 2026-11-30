@@ -254,4 +254,36 @@ describe('RoomView', () => {
       ;(window as unknown as { app?: unknown }).app = prevApp
     }
   })
+
+  it('anchors emoji reactions to the last prose bubble when a bot reply has multiple prose segments', async () => {
+    const api = botApiFixture([], {
+      rooms: [roomFixture()],
+      roomMessages: {
+        'room-release': [
+          {
+            id: 'msg-multi-prose-bot',
+            roomId: 'room-release',
+            seq: 1,
+            sender: { kind: 'bot', botId: 'bot-qa' },
+            content: 'First paragraph\n\n| Check | Status |\n| --- | --- |\n| Tests | Pass |\n\nLast paragraph',
+            mentions: [],
+            createdAt: '2026-04-02T10:05:00.000Z',
+          },
+        ],
+      },
+    })
+    const { container } = render(<RoomView roomId="room-release" api={api} bots={[]} />)
+
+    expect(await screen.findByText('Last paragraph')).toBeTruthy()
+    const botRow = container.querySelector('[data-room-message="bot"]')!
+    const proseBubbles = botRow.querySelectorAll('[data-bot-prose-bubble]')
+    expect(proseBubbles).toHaveLength(2)
+    const reactionAddBtn = botRow.querySelector('button[aria-label="bots.chat.addReaction"]')
+    expect(reactionAddBtn).not.toBeNull()
+    const reactionWrapper = reactionAddBtn!.parentElement?.parentElement?.parentElement
+    expect(reactionWrapper).not.toBeNull()
+    expect(reactionWrapper?.contains(proseBubbles[0]!)).toBe(false)
+    expect(reactionWrapper?.contains(proseBubbles[1]!)).toBe(true)
+    expect(proseBubbles[1]!.parentElement).toBe(reactionWrapper)
+  })
 })

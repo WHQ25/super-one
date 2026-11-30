@@ -276,7 +276,7 @@ export function BotDmMessageRow({
       isLast: blockIndex === textBlocks.length - 1 && segIndex === segments.length - 1,
     }))
   })
-  const firstProseIndex = renderedBlocks.findIndex((item) => item.segment.kind === 'prose')
+  const lastProseIndex = renderedBlocks.findLastIndex((item) => item.segment.kind === 'prose')
 
   return (
     <div
@@ -290,7 +290,7 @@ export function BotDmMessageRow({
       <div className={cn('min-w-0 flex-1', selectionMode && 'pointer-events-none select-none')}>
         <BotChatMessageBubble bot={bot} state={isStreaming ? 'working' : 'idle'} hideAvatar>
         <div className="relative space-y-1 [&>*:first-child]:!mt-0">
-          {firstProseIndex === -1 && stickerReactions}
+          {lastProseIndex === -1 && stickerReactions}
           {toolBlocks.map((block, index) => {
             const id = block.toolUseId ?? `tool-${index}`
             const result = block.toolUseId ? grouped?.toolResultMap.get(block.toolUseId) : undefined
@@ -328,7 +328,7 @@ export function BotDmMessageRow({
             if (segment.kind !== 'prose') {
               return <div key={key} data-bot-standalone-block="" className="min-w-0 max-w-full">{markdown}</div>
             }
-            if (index === firstProseIndex) {
+            if (index === lastProseIndex) {
               return (
                 <div key={key} className="relative w-fit min-w-0 max-w-[90%] @xl:max-w-[92%] @2xl:max-w-[94%]">
                   <BotChatBotBubble className="max-w-full @xl:max-w-full @2xl:max-w-full">{markdown}</BotChatBotBubble>

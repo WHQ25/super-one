@@ -75,6 +75,15 @@ export function splitMarkdownProseSegments(markdown: string): MarkdownSegment[] 
   return segments
 }
 
+const COMPACT_PROSE_SPACING_CLASSES = [
+  '[&>*:first-child]:!mt-0 [&>*:last-child]:!mb-0',
+  '[&_.chat-md>*:first-child]:!mt-0 [&_.chat-md>*:last-child]:!mb-0',
+  '[&_.chat-md_p:first-child]:!mt-0 [&_.chat-md_p:last-child]:!mb-0',
+  '[&_.chat-md_ul:first-child]:!mt-0 [&_.chat-md_ul:last-child]:!mb-0',
+  '[&_.chat-md_ol:first-child]:!mt-0 [&_.chat-md_ol:last-child]:!mb-0',
+  '[&_.chat-md_[data-streamdown]:first-child]:!mt-0 [&_.chat-md_[data-streamdown]:last-child]:!mb-0',
+]
+
 export function BotChatUserBubble({
   children,
   className,
@@ -86,7 +95,8 @@ export function BotChatUserBubble({
     <div className="flex justify-end" data-bot-chat-message="user">
       <div
         className={cn(
-          'min-w-0 max-w-[90%] @xl:max-w-[92%] @2xl:max-w-[94%] rounded-2xl rounded-br-sm bg-muted/80 px-3 py-1.5 text-sm text-foreground [&>*:first-child]:mt-0 [&>*:last-child]:mb-0',
+          'min-w-0 max-w-[90%] @xl:max-w-[92%] @2xl:max-w-[94%] rounded-2xl rounded-br-sm bg-muted/80 px-3 py-1.5 text-sm text-foreground',
+          ...COMPACT_PROSE_SPACING_CLASSES,
           className,
         )}
       >
@@ -109,12 +119,7 @@ export function BotChatBotBubble({
       className={cn(
         'w-fit min-w-0 max-w-[90%] @xl:max-w-[92%] @2xl:max-w-[94%] rounded-2xl rounded-bl-sm bg-muted/55 px-3 py-1.5 text-sm text-foreground',
         '[&_pre]:max-w-full [&_pre]:overflow-x-auto',
-        '[&>*:first-child]:!mt-0 [&>*:last-child]:!mb-0',
-        '[&_.chat-md>*:first-child]:!mt-0 [&_.chat-md>*:last-child]:!mb-0',
-        '[&_.chat-md_p:first-child]:!mt-0 [&_.chat-md_p:last-child]:!mb-0',
-        '[&_.chat-md_ul:first-child]:!mt-0 [&_.chat-md_ul:last-child]:!mb-0',
-        '[&_.chat-md_ol:first-child]:!mt-0 [&_.chat-md_ol:last-child]:!mb-0',
-        '[&_.chat-md_[data-streamdown]:first-child]:!mt-0 [&_.chat-md_[data-streamdown]:last-child]:!mb-0',
+        ...COMPACT_PROSE_SPACING_CLASSES,
         className,
       )}
     >

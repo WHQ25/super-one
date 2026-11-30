@@ -82,6 +82,13 @@ export function RoomView({ roomId, api = window.app.bots, bots: providedBots, re
     if (messages && summary?.unread) void api.markRoomRead(roomId)
   }, [messages, summary?.unread, api, roomId])
 
+  useEffect(() => {
+    const el = inputRef.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${Math.min(el.scrollHeight, 120)}px`
+  }, [draft])
+
   const mention = mentionQuery(draft, caret)
   const suggestions = mention ? members.filter((member) => member.slug.startsWith(mention.query) || member.name.toLowerCase().startsWith(mention.query)) : []
 
@@ -138,7 +145,7 @@ export function RoomView({ roomId, api = window.app.bots, bots: providedBots, re
                 members={members}
                 replyingBotId={summary?.replyingBotId}
                 waitingForUser={summary?.waitingForUser}
-                renderBody={renderMarkdown ? (message) => renderMarkdown(message.content) : undefined}
+                renderMarkdown={renderMarkdown}
                 renderReactions={(message) => (
                   <BotStickerReactions
                     botId={message.sender.kind === 'bot' ? message.sender.botId : (members[0]?.botId ?? roomId)}
@@ -168,9 +175,9 @@ export function RoomView({ roomId, api = window.app.bots, bots: providedBots, re
               onCancel={clearSelection}
             />
           ) : (
-            <div className="relative">
+            <div className="relative rounded-xl border border-border px-3 py-2" data-room-composer="">
               {suggestions.length > 0 && (
-                <ul role="listbox" aria-label={t('rooms.members')} className="absolute bottom-full left-0 z-10 mb-1.5 min-w-52 overflow-hidden rounded-xl border border-border bg-popover p-1 shadow-md">
+                <ul role="listbox" aria-label={t('rooms.members')} className="absolute bottom-full left-0 z-10 mb-1 min-w-52 overflow-hidden rounded-xl border border-border bg-popover p-1">
                   {suggestions.map((member, index) => (
                     <li key={member.botId} role="none">
                       <button
@@ -187,45 +194,43 @@ export function RoomView({ roomId, api = window.app.bots, bots: providedBots, re
                   ))}
                 </ul>
               )}
-              <div className="flex flex-col rounded-2xl border border-border bg-background/90 px-3 py-2 shadow-xs focus-within:border-ring">
-                <textarea
-                  ref={inputRef}
-                  aria-label={t('rooms.composerPlaceholder')}
-                  placeholder={t('rooms.composerPlaceholder')}
-                  value={draft}
-                  maxLength={ROOM_MESSAGE_MAX}
-                  rows={2}
-                  onChange={(e) => { setDraft(e.target.value); setCaret(e.target.selectionStart); setHighlight(0) }}
-                  onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
-                  onKeyDown={onKeyDown}
-                  className="min-h-10 w-full resize-none bg-transparent px-1 py-1 text-sm placeholder:text-muted-foreground/70 focus:outline-none"
-                />
-                <div className="mt-1.5 flex items-center justify-end gap-1.5">
-                  {summary?.replyingBotId ? (
-                    <IconButton
-                      variant="ghost"
-                      size="sm"
-                      aria-label={t('rooms.stop')}
-                      tooltip={t('rooms.stop')}
-                      className="size-7 rounded-full border border-border"
-                      onClick={() => void api.stopRoom(roomId)}
-                    >
-                      <Square className="size-3" />
-                    </IconButton>
-                  ) : (
-                    <IconButton
-                      variant="ghost"
-                      size="sm"
-                      aria-label={t('rooms.send')}
-                      tooltip={t('rooms.send')}
-                      disabled={!draft.trim() || sending}
-                      className="size-7 rounded-full border border-foreground bg-foreground text-background hover:bg-foreground/90 hover:text-background disabled:border-border disabled:bg-transparent disabled:text-muted-foreground disabled:opacity-30"
-                      onClick={() => void send()}
-                    >
-                      {sending ? <Loader2 className="size-3.5 animate-spin" /> : <ArrowUp className="size-3.5" />}
-                    </IconButton>
-                  )}
-                </div>
+              <textarea
+                ref={inputRef}
+                aria-label={t('rooms.composerPlaceholder')}
+                placeholder={t('rooms.composerPlaceholder')}
+                value={draft}
+                maxLength={ROOM_MESSAGE_MAX}
+                rows={1}
+                onChange={(e) => { setDraft(e.target.value); setCaret(e.target.selectionStart); setHighlight(0) }}
+                onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
+                onKeyDown={onKeyDown}
+                className="min-h-9 max-h-30 w-full resize-none overflow-y-auto bg-transparent text-sm leading-6 text-foreground placeholder:text-muted-foreground/70 outline-none"
+              />
+              <div className="mt-1.5 flex items-center justify-end gap-1.5">
+                {summary?.replyingBotId ? (
+                  <IconButton
+                    variant="ghost"
+                    size="sm"
+                    aria-label={t('rooms.stop')}
+                    tooltip={t('rooms.stop')}
+                    className="size-7 rounded-full border border-border"
+                    onClick={() => void api.stopRoom(roomId)}
+                  >
+                    <Square className="size-3" />
+                  </IconButton>
+                ) : (
+                  <IconButton
+                    variant="ghost"
+                    size="sm"
+                    aria-label={t('rooms.send')}
+                    tooltip={t('rooms.send')}
+                    disabled={!draft.trim() || sending}
+                    className="size-7 rounded-full border border-foreground bg-foreground text-background hover:bg-foreground/90 hover:text-background disabled:border-border disabled:bg-transparent disabled:text-muted-foreground disabled:opacity-30"
+                    onClick={() => void send()}
+                  >
+                    {sending ? <Loader2 className="size-3.5 animate-spin" /> : <ArrowUp className="size-3.5" />}
+                  </IconButton>
+                )}
               </div>
             </div>
           )}

@@ -11,7 +11,13 @@ import { AnimatePresence, motion } from 'motion/react'
 import { Check, Forward, ListChecks } from 'lucide-react'
 import type { RoomMember, RoomMessage } from '@superone/shared/bot-rooms'
 import { cn } from '@superone/ui/lib/utils'
-import { BotChatMessageBubble, BotChatUserBubble, BotWorkingStatusBubble } from './BotChatTranscript'
+import {
+  BotChatBotBubble,
+  BotChatMessageBubble,
+  BotChatUserBubble,
+  BotWorkingStatusBubble,
+  splitMarkdownProseSegments,
+} from './BotChatTranscript'
 import { BotMascotAvatar } from './BotMascotAvatar'
 
 export function RoomMemberChip({ member, className }: { member: Pick<RoomMember, 'name' | 'avatar'>; className?: string }) {
@@ -29,6 +35,7 @@ export interface RoomLogPresenterProps {
   replyingBotId?: string
   waitingForUser?: boolean
   renderBody?: (message: RoomMessage) => ReactNode
+  renderMarkdown?: (text: string) => ReactNode
   renderReactions?: (message: RoomMessage) => ReactNode
   selectionMode?: boolean
   selectedIds?: ReadonlySet<string>
@@ -43,6 +50,7 @@ export function RoomLogPresenter({
   replyingBotId,
   waitingForUser,
   renderBody,
+  renderMarkdown,
   renderReactions,
   selectionMode = false,
   selectedIds,
@@ -57,7 +65,9 @@ export function RoomLogPresenter({
     <div className="flex min-w-0 flex-col gap-3.5" data-room-log>
       {messages.length === 0 && <p className="py-12 text-center text-sm text-muted-foreground">{t('rooms.empty')}</p>}
       {messages.map((message) => {
-        const body = renderBody ? renderBody(message) : <p className="whitespace-pre-wrap break-words">{message.content}</p>
+        const renderText = (text: string) =>
+          renderMarkdown ? renderMarkdown(text) : <p className="whitespace-pre-wrap break-words">{text}</p>
+        const userBody = renderBody && !renderMarkdown ? renderBody(message) : renderText(message.content)
         const isSelected = selectionMode && Boolean(selectedIds?.has(message.id))
         const checkbox = (
           <AnimatePresence initial={false}>
@@ -129,7 +139,7 @@ export function RoomLogPresenter({
               {checkbox}
               <div className={cn('flex min-w-0 flex-1 flex-col items-end gap-1', selectionMode && 'pointer-events-none select-none')}>
                 <div className="relative w-fit min-w-0 max-w-[90%] @xl:max-w-[92%] @2xl:max-w-[94%]">
-                  <BotChatUserBubble className="max-w-full @xl:max-w-full @2xl:max-w-full">{body}</BotChatUserBubble>
+                  <BotChatUserBubble className="max-w-full @xl:max-w-full @2xl:max-w-full">{userBody}</BotChatUserBubble>
                   {renderReactions?.(message)}
                 </div>
                 {actionRow}
@@ -137,6 +147,7 @@ export function RoomLogPresenter({
             </div>
           )
         }
+        const segments = renderBody && !renderMarkdown ? null : splitMarkdownProseSegments(message.content)
         return (
           <div
             key={message.id}
@@ -150,7 +161,25 @@ export function RoomLogPresenter({
             {checkbox}
             <div className={cn('flex min-w-0 flex-1 flex-col items-start gap-1', selectionMode && 'pointer-events-none select-none')}>
               <div className="relative w-fit max-w-full">
-                <BotChatMessageBubble bot={memberOf(message.sender.botId)}>{body}</BotChatMessageBubble>
+                <BotChatMessageBubble bot={memberOf(message.sender.botId)}>
+                  <div className="space-y-1 [&>*:first-child]:!mt-0">
+                    {segments === null ? (
+                      <BotChatBotBubble>{renderBody!(message)}</BotChatBotBubble>
+                    ) : segments.length > 0 ? (
+                      segments.map((segment, index) =>
+                        segment.kind === 'prose' ? (
+                          <BotChatBotBubble key={index}>{renderText(segment.text)}</BotChatBotBubble>
+                        ) : (
+                          <div key={index} data-bot-standalone-block="" className="min-w-0 max-w-full">
+                            {renderText(segment.text)}
+                          </div>
+                        ),
+                      )
+                    ) : (
+                      <BotChatBotBubble>{renderText(message.content)}</BotChatBotBubble>
+                    )}
+                  </div>
+                </BotChatMessageBubble>
                 {renderReactions?.(message)}
               </div>
               {actionRow && <div className="pl-9">{actionRow}</div>}

@@ -100,7 +100,11 @@ export function applyWindowResult(
     return { state: { ...capability, messages: resolved, older: result.older, newer: result.newer, total: result.total }, missing }
   }
   if (placement === 'older') {
-    return { state: { ...capability, messages: joinMessages(resolved, state.messages, 'after'), older: result.older, newer: state.newer, total: result.total }, missing }
+    const messages = joinMessages(resolved, state.messages, 'after')
+    // The page's anchor is its own first row. Once it completes a cut turn, the
+    // compaction rows held ahead of that turn are already here: continue above them.
+    const older = capability.cutRows && result.older ? olderWindowAnchor(messages, true) : result.older
+    return { state: { ...capability, messages, older, newer: state.newer, total: result.total }, missing }
   }
   return { state: { ...capability, messages: joinMessages(state.messages, resolved, 'before'), older: state.older, newer: result.newer, total: result.total }, missing }
 }

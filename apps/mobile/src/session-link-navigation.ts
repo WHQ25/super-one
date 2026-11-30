@@ -1,4 +1,4 @@
-import { hostLinkOf, restoreSession, restoreWindowSession, TranscriptWindowUnsupportedError, type RestoredWindowSession, type CachedWindow, type RelayClient, type SavedPairing, type RestoredSession } from '@superone/relay-client'
+import { hostLinkOf, restoreSession, restoreWindowSession, TranscriptWindowUnsupportedError, type RestoredWindowSession, type CachedWindow, type RelayClient, type SavedPairing, type RestoredSession, type Kv } from '@superone/relay-client'
 import type { LanAddress } from './device-discovery'
 import type { SessionRef } from '@superone/shared/environment/refs'
 import type { SessionLinkTarget, SessionLinkMetadataResult } from '@superone/shared/session-link'
@@ -49,6 +49,8 @@ type SessionLinkOptions = {
   pairings: SavedPairing[]
   identity: { deviceId: string; deviceName: string }
   resolveLan(pairingId: string): Promise<LanAddress | null>
+  /** Where this phone keeps its mesh credential, for a side connection to another desktop. */
+  meshKv?: Kv
   onCandidate(preparation: Pick<SessionLinkPreparation, 'ingest'> | null): void
   isCurrent?(): boolean
 }
@@ -89,6 +91,7 @@ export async function resolveSessionLink(options: SessionLinkOptions): Promise<R
       identity: options.identity,
       resolveLan: options.resolveLan,
       onEvents: () => {},
+      ...(options.meshKv ? { meshKv: options.meshKv } : {}),
     })
     base = connection.client
   }

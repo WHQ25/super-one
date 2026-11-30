@@ -536,7 +536,8 @@ describe('mobile relay connection lifecycle', () => {
       endpoint: ENDPOINT,
       resolveLan: async () => null,
       openSocket: () => {
-        const socket = new MockSocket()
+        // The redial's handshake lands only when the test says so.
+        const socket = new MockSocket(sockets.length === 0)
         sockets.push(socket)
         queueMicrotask(() => socket.onopen?.())
         return socket

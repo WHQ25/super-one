@@ -1,7 +1,7 @@
-import { ed25519Key, sha256Bytes, type Kv } from '@superone/relay-client'
+import { ed25519Key, sha256Bytes, type HostLink, type Kv } from '@superone/relay-client'
 import type { MeshChannelCredential } from '@superone/relay-client/mesh-channel'
 import { mergeRoster, type MeshVerifier } from '@superone/shared/mesh/roster'
-import { EXPERIMENTAL_MESH_STORAGE_KEY, experimentalMeshStoredValue } from './mesh-setting'
+import { EXPERIMENTAL_MESH_STORAGE_KEY, experimentalMeshFromStored, experimentalMeshStoredValue } from './mesh-setting'
 
 function hexToBytes(hex: string): Uint8Array {
   if (hex.length % 2 !== 0 || /[^0-9a-f]/i.test(hex)) throw new Error('bad hex')
@@ -24,6 +24,18 @@ export function mobileMeshVerifier(): MeshVerifier {
 }
 
 export const PHONE_MESH_CHANNEL_KEY = 'phoneMeshChannel'
+
+/**
+ * The mesh credential to dial `link` with, or null to stay on its pairing key.
+ * A mesh link names its desktop by room; a pairing link by `pairingTargetId`.
+ */
+export async function storedPhoneMeshCredential(kv: Kv, link: HostLink, pairingTargetId?: string): Promise<MeshChannelCredential | null> {
+  return phoneMeshCredentialFromStored(
+    await kv.get(PHONE_MESH_CHANNEL_KEY),
+    experimentalMeshFromStored(await kv.get(EXPERIMENTAL_MESH_STORAGE_KEY)),
+    link.credential.keyId.startsWith('mesh:') ? link.roomId : pairingTargetId,
+  )
+}
 
 export function phoneMeshCredentialFromStored(
   raw: string | null | undefined,

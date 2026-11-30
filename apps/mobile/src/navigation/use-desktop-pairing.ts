@@ -8,6 +8,7 @@ import {
   startControllerPairing,
   startNodePairing,
   type DesktopPairQr,
+  type Kv,
   type MobileIdentity,
   type NodePairing,
   type RelayClient,
@@ -37,6 +38,7 @@ export function useDesktopPairing(opts: {
   identity: () => Promise<MobileIdentity>
   resolveLan: (pairingId: string) => Promise<LanAddress | null>
   active: () => { pairingId: string | null; client: RelayClient | null }
+  meshKv?: Kv
 }) {
   const [state, setState] = useState<DesktopPairingState | null>(null)
   /** Bumped by every start and cancel, so a stale flow cannot write state. */
@@ -54,11 +56,12 @@ export function useDesktopPairing(opts: {
   }, [])
 
   const request = useCallback(async (other: SavedPairing, method: string, payload: Record<string, unknown>, timeoutMs: number) => {
-    const { identity, resolveLan, active } = latest.current
+    const { identity, resolveLan, active, meshKv } = latest.current
     const result = await requestSavedDesktop({
       pairing: other,
       identity: await identity(),
       resolveLan,
+      ...(meshKv ? { meshKv } : {}),
       active: active(),
       method, payload,
       timeoutMs,

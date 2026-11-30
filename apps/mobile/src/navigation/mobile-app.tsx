@@ -98,8 +98,7 @@ import { suggestionHarnessKey } from '@superone/shared/suggestion-harness-order'
 import { fileBrowserHome, joinRemotePath, parentRemotePath, resolveRemoteFilePath, type FileBrowserMode } from '../shell-state'
 import { getMobileDeviceName } from '../mobile-device-name'
 import { loadOrCreateMobileId, mobileKv } from '../storage'
-import { EXPERIMENTAL_MESH_STORAGE_KEY, experimentalMeshFromStored } from '../mesh-setting'
-import { PHONE_MESH_CHANNEL_KEY, phoneMeshCredentialFromStored } from '../mesh-channel'
+import { storedPhoneMeshCredential } from '../mesh-channel'
 import { registerFatalChatViewError } from '../chat-view-recovery'
 import { pickAndUploadProjectFile, pickChatImages, pickChatPdf, showAttachmentMenu } from '../attachments'
 import { ConnectedAppSettingsScreen } from '../screens/app-settings-screen'
@@ -567,6 +566,7 @@ export function MobileApp() {
     identity: async () => ({ deviceId: deviceId || await loadOrCreateMobileId(), deviceName: getMobileDeviceName() }),
     resolveLan: (pairingId) => discovery.resolveLan(pairingId),
     active: () => ({ pairingId: activePairingIdRef.current, client: clientRef.current }),
+    meshKv: mobileKv,
   })
   useEffect(() => {
     void loadPairings(kv).then(setPairings).catch((error) => {
@@ -1229,11 +1229,7 @@ export function MobileApp() {
         setStatus(t('This phone was removed from the desktop. Pair it again to reconnect.'))
       },
       suppressDisconnect: () => suppressReconnectRef.current,
-      meshChannel: async () => phoneMeshCredentialFromStored(
-        await mobileKv.get(PHONE_MESH_CHANNEL_KEY),
-        experimentalMeshFromStored(await mobileKv.get(EXPERIMENTAL_MESH_STORAGE_KEY)),
-        link.credential.keyId.startsWith('mesh:') ? link.roomId : desktopDeviceId,
-      ),
+      meshChannel: () => storedPhoneMeshCredential(mobileKv, link, desktopDeviceId),
     }
     const connection = preparedConnection ?? createMobileRelayConnection(connectionHooks)
     if (preparedConnection) preparedConnection.adoptHooks(connectionHooks)
@@ -1865,6 +1861,7 @@ export function MobileApp() {
           cachedWindow: (pairingId, target) => sessionTranscriptCache.getWindow!(pairingId,
             target.connectionId ? JSON.stringify([target.ref.environmentId, target.projectPath]) : target.projectPath, target.ref.sessionId),
           resolveLan: pairingId => discovery.resolveLan(pairingId),
+          meshKv: mobileKv,
           onCandidate: candidate => { sessionLinkCandidateRef.current = candidate },
           isCurrent,
         })

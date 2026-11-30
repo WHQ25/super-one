@@ -269,7 +269,15 @@ describe('RoomRow', () => {
     const grid = avatarSlot.querySelector('[data-room-group-avatar="2x2"]')!
     expect(grid).not.toBeNull()
     expect(grid.className).toContain('grid-cols-2')
-    expect(grid.querySelectorAll('[data-bot-avatar]')).toHaveLength(3)
+    expect(grid.className).toContain('content-center')
+    expect(grid.className).not.toContain('grid-rows-2')
+    expect(grid.className).toContain('bg-sidebar-accent-foreground/[0.12]')
+    expect(grid.className).not.toContain('bg-sidebar-accent/50')
+    const tiles = grid.querySelectorAll('[data-bot-avatar]')
+    expect(tiles).toHaveLength(3)
+    for (const tile of tiles) {
+      expect(tile.className).toContain('aspect-square')
+    }
 
     const unread = screen.getByLabelText('bots.row.unread')
     const working = screen.getByLabelText('rooms.active')
@@ -300,7 +308,15 @@ describe('RoomRow', () => {
     const grid = container.querySelector('[data-room-group-avatar="3x3"]')!
     expect(grid).not.toBeNull()
     expect(grid.className).toContain('grid-cols-3')
-    expect(grid.querySelectorAll('[data-bot-avatar]')).toHaveLength(9)
+    expect(grid.className).toContain('content-center')
+    expect(grid.className).not.toContain('grid-rows-3')
+    expect(grid.className).toContain('bg-sidebar-foreground/[0.08]')
+    expect(grid.className).not.toContain('bg-sidebar-accent/50')
+    const tiles = grid.querySelectorAll('[data-bot-avatar]')
+    expect(tiles).toHaveLength(9)
+    for (const tile of tiles) {
+      expect(tile.className).toContain('aspect-square')
+    }
 
     const preview = container.querySelector('[data-room-preview]')!
     expect(preview.textContent).toContain('Bot 1, Bot 2')

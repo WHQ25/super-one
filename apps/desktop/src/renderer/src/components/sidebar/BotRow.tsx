@@ -29,12 +29,21 @@ export function WorkingCornerBadge({ label, iconClassName }: { label: string; ic
   )
 }
 
-export function RoomGroupAvatar({ members }: { members: RoomMember[] }) {
+function roomGroupAvatarSurfaceClass(isActive?: boolean) {
+  return isActive
+    ? 'bg-sidebar-accent-foreground/[0.12] ring-1 ring-inset ring-sidebar-accent-foreground/[0.12]'
+    : 'bg-sidebar-foreground/[0.08] ring-1 ring-inset ring-sidebar-foreground/[0.08]'
+}
+
+export function RoomGroupAvatar({ members, isActive }: { members: RoomMember[]; isActive?: boolean }) {
   if (members.length === 0) {
     return (
       <span
         data-room-group-avatar="empty"
-        className="flex size-8 items-center justify-center rounded-lg bg-sidebar-accent/70 text-sidebar-foreground/70"
+        className={cn(
+          'flex size-8 items-center justify-center rounded-lg text-sidebar-foreground/70',
+          roomGroupAvatarSurfaceClass(isActive),
+        )}
       >
         <MessagesSquare className="size-4" />
       </span>
@@ -53,8 +62,9 @@ export function RoomGroupAvatar({ members }: { members: RoomMember[] }) {
     <div
       data-room-group-avatar={isThreeGrid ? '3x3' : '2x2'}
       className={cn(
-        'grid size-8 overflow-hidden rounded-lg bg-sidebar-accent/50 p-0.5',
-        isThreeGrid ? 'grid-cols-3 grid-rows-3 gap-px' : 'grid-cols-2 grid-rows-2 gap-0.5',
+        'grid size-8 content-center overflow-hidden rounded-lg p-0.5',
+        roomGroupAvatarSurfaceClass(isActive),
+        isThreeGrid ? 'grid-cols-3 gap-px' : 'grid-cols-2 gap-0.5',
       )}
     >
       {visible.map((member) => (
@@ -63,7 +73,7 @@ export function RoomGroupAvatar({ members }: { members: RoomMember[] }) {
           bot={member}
           size="xs"
           interactive={false}
-          className={cn('size-full', isThreeGrid ? 'rounded-[2px]' : 'rounded-[3px]')}
+          className={cn('aspect-square h-auto w-full', isThreeGrid ? 'rounded-[2px]' : 'rounded-[3px]')}
         />
       ))}
     </div>

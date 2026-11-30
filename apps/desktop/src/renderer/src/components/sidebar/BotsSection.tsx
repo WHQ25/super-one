@@ -44,7 +44,7 @@ export function RoomRow({ room, isActive, onOpen }: { room: RoomSummary; isActiv
       )}
     >
       <div className="relative flex size-8 shrink-0 items-center justify-center" data-room-avatar-slot>
-        <RoomGroupAvatar members={room.members} />
+        <RoomGroupAvatar members={room.members} isActive={isActive} />
         {hasUnread && <UnreadCountBadge count={room.unread} label={t('bots.row.unread', { count: room.unread })} />}
         {room.replyingBotId && <WorkingCornerBadge label={t('rooms.active')} />}
       </div>

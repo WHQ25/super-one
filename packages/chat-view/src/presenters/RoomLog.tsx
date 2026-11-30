@@ -102,7 +102,7 @@ export function RoomLogPresenter({
           </AnimatePresence>
         )
         const actionRow = !selectionMode && (onStartSelect || onSingleForward) ? (
-          <div className="-mb-1.5 flex h-3.5 items-center gap-1.5 leading-none text-muted-foreground opacity-0 transition-opacity group-hover/room-msg:opacity-100">
+          <div className="flex h-3.5 items-center gap-1.5 leading-none text-muted-foreground opacity-0 transition-opacity group-hover/room-msg:opacity-100">
             {onStartSelect && (
               <button
                 type="button"

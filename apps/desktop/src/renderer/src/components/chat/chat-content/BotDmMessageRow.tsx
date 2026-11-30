@@ -216,7 +216,7 @@ export function BotDmMessageRow({
               />
             </div>
             {!selectionMode && (
-              <div className="-mb-1.5 flex h-3.5 items-center gap-1.5 text-xs leading-none text-muted-foreground opacity-0 transition-opacity group-hover/bot-msg:opacity-100 group-focus-within/bot-msg:opacity-100">
+              <div className="flex h-3.5 items-center gap-1.5 text-xs leading-none text-muted-foreground opacity-0 transition-opacity group-hover/bot-msg:opacity-100 group-focus-within/bot-msg:opacity-100">
                 {message.createdAt && <MessageTimestamp iso={message.createdAt} />}
                 {copyText && (
                   <button
@@ -342,7 +342,7 @@ export function BotDmMessageRow({
           {!isStreaming && !selectionMode && (
             <div
               data-bot-message-actions=""
-              className="!mt-0.5 -mb-1.5 flex h-3.5 flex-nowrap items-center gap-1.5 text-xs leading-none text-muted-foreground opacity-0 transition-opacity group-hover/bot-msg:opacity-100 group-focus-within/bot-msg:opacity-100"
+              className="!mt-0.5 flex h-3.5 flex-nowrap items-center gap-1.5 text-xs leading-none text-muted-foreground opacity-0 transition-opacity group-hover/bot-msg:opacity-100 group-focus-within/bot-msg:opacity-100"
             >
               {copyText && (
                 <button

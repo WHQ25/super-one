@@ -1,42 +1,125 @@
 /**
- * `room_send` (docs/features/bots.md §Group chat): a bot posts to a room it
- * belongs to from any of its own sessions. Without a room it lists its rooms.
+ * The room tools of a bot's own sessions (docs/features/bots.md §Group chat).
+ * `room_send` posts to a room the bot belongs to; `room_read` reads that
+ * room's log. Without a room both list the bot's rooms.
  */
 
+import { ROOM_READ_CHARS_MAX, ROOM_READ_LIMIT_DEFAULT, ROOM_READ_LIMIT_MAX, roomMemberHandle, roomMessageText } from '@superone/shared/bot-rooms'
 import { BOTS_DISABLED_MESSAGE, getBotService } from '../bots/bot-service'
 import { getRoomFloor } from '../bots/bot-rooms'
-import { getRoomRow, roomIdsForBot } from '../db-bot-rooms'
+import { getRoomRow, listRoomMessages, roomForSession, roomIdsForBot, type RoomRow } from '../db-bot-rooms'
 import type { BuiltInSuperoneToolDeps } from './superone-mcp-builtins'
+
+type Deps = Pick<BuiltInSuperoneToolDeps, 'sessionId'>
+
+export interface RoomReadArgs {
+  roomId?: string
+  afterSeq?: number
+  beforeSeq?: number
+  limit?: number
+}
 
 function result(value: unknown, isError = false) {
   return { content: [{ type: 'text' as const, text: JSON.stringify(value) }], ...(isError ? { isError: true as const } : {}) }
 }
 
-export async function roomSendHandler(args: { roomId?: string; message?: string }, deps: Pick<BuiltInSuperoneToolDeps, 'sessionId'>) {
+function failure(message: string) {
+  return result({ status: 'error', message }, true)
+}
+
+/** The bot calling from one of its own sessions, or why it may not. */
+function caller(tool: string, deps: Deps): { botId: string } | { error: ReturnType<typeof result> } {
   const bots = getBotService()
-  if (!bots?.isEnabled()) return result({ status: 'error', message: BOTS_DISABLED_MESSAGE }, true)
+  if (!bots?.isEnabled()) return { error: failure(BOTS_DISABLED_MESSAGE) }
   const owner = bots.sessionBot(deps.sessionId)
-  if (!owner || owner.review || owner.role === 'work') return result({ status: 'error', message: 'room_send is for a bot\'s own sessions.' }, true)
-  const botId = owner.bot.id
-  const roomId = args.roomId?.trim()
-  if (!roomId) {
-    const rooms = roomIdsForBot(botId).flatMap((id) => {
-      const room = getRoomRow(id)
-      return room ? [{ id: room.id, name: room.name, members: room.members.map((member) => member.name) }] : []
-    })
-    return result({ status: 'ok', rooms })
-  }
+  if (!owner || owner.review || owner.role === 'work') return { error: failure(`${tool} is for a bot's own sessions.`) }
+  return { botId: owner.bot.id }
+}
+
+function roomList(botId: string) {
+  const rooms = roomIdsForBot(botId).flatMap((id) => {
+    const room = getRoomRow(id)
+    return room ? [{ id: room.id, name: room.name, members: room.members.map((member) => ({ name: member.name, handle: roomMemberHandle(member) })), lastSeq: room.lastSeq }] : []
+  })
+  return result({ status: 'ok', rooms })
+}
+
+function memberRoom(tool: string, roomId: string, botId: string): RoomRow | { error: ReturnType<typeof result> } {
   const room = getRoomRow(roomId)
-  if (!room || !room.members.some((member) => member.botId === botId)) {
-    return result({ status: 'error', message: `You are not a member of room ${roomId}. Call room_send without roomId to list your rooms.` }, true)
-  }
-  if (!args.message?.trim()) return result({ status: 'error', message: 'message is required.' }, true)
+  if (room?.members.some((member) => member.botId === botId)) return room
+  return { error: failure(`You are not a member of room ${roomId}. Call ${tool} without roomId to list your rooms.`) }
+}
+
+export async function roomSendHandler(args: { roomId?: string; message?: string }, deps: Deps) {
+  const from = caller('room_send', deps)
+  if ('error' in from) return from.error
+  const roomId = args.roomId?.trim()
+  if (!roomId) return roomList(from.botId)
+  const room = memberRoom('room_send', roomId, from.botId)
+  if ('error' in room) return room.error
+  if (!args.message?.trim()) return failure('message is required.')
   const floor = getRoomFloor()
-  if (!floor) return result({ status: 'error', message: 'Rooms are not ready yet.' }, true)
+  if (!floor) return failure('Rooms are not ready yet.')
   try {
-    const posted = floor.post(roomId, { kind: 'bot', botId }, args.message)
-    return result({ status: 'ok', roomId, seq: posted.seq, mentioned: posted.mentions.length })
+    const posted = floor.post(roomId, { kind: 'bot', botId: from.botId }, args.message)
+    return result({
+      status: 'ok', roomId, seq: posted.seq, mentioned: posted.mentions.length,
+      ...(posted.mentions.length ? {} : { note: 'Recorded. It mentions no member, so nobody gets a turn from it.' }),
+    })
   } catch (err) {
-    return result({ status: 'error', message: err instanceof Error ? err.message : String(err) }, true)
+    return failure(err instanceof Error ? err.message : String(err))
   }
+}
+
+/** Read-only: the bot's delivery cursor and the floor stay as they are. */
+export async function roomReadHandler(args: RoomReadArgs, deps: Deps) {
+  const from = caller('room_read', deps)
+  if ('error' in from) return from.error
+  const roomId = args.roomId?.trim() || roomForSession(deps.sessionId)
+  if (!roomId) return roomList(from.botId)
+  const room = memberRoom('room_read', roomId, from.botId)
+  if ('error' in room) return room.error
+  const limit = Math.min(Math.max(1, Math.trunc(args.limit ?? ROOM_READ_LIMIT_DEFAULT)), ROOM_READ_LIMIT_MAX)
+  const forward = args.afterSeq !== undefined
+  // One past the page tells whether the log goes on in the reading direction.
+  const rows = listRoomMessages(roomId, {
+    ...(args.afterSeq !== undefined ? { afterSeq: args.afterSeq } : {}),
+    ...(args.beforeSeq !== undefined ? { beforeSeq: args.beforeSeq } : {}),
+    limit: limit + 1,
+    oldestFirst: forward,
+  })
+  // Reading forward keeps the oldest; reading back keeps the newest. The size cap drops from the far end.
+  const ordered = forward ? rows : [...rows].reverse()
+  const page: typeof rows = []
+  let chars = 0
+  for (const message of ordered) {
+    if (page.length >= limit || (page.length > 0 && chars + message.content.length > ROOM_READ_CHARS_MAX)) break
+    page.push(message)
+    chars += message.content.length
+  }
+  if (!forward) page.reverse()
+  const more = page.length < rows.length && page.length > 0
+    ? forward ? { afterSeq: page.at(-1)!.seq } : { beforeSeq: page[0]!.seq }
+    : undefined
+  return result({
+    status: 'ok',
+    roomId,
+    name: room.name,
+    lastSeq: room.lastSeq,
+    messages: page.map((message) => {
+      const sender = message.sender
+      const bot = sender.kind === 'bot' ? room.members.find((member) => member.botId === sender.botId) : undefined
+      const handle = roomMemberHandle(bot)
+      return {
+        seq: message.seq,
+        from: sender.kind,
+        ...(sender.kind === 'bot' ? { name: bot?.name ?? 'a former member', ...(handle ? { handle } : {}) } : {}),
+        ...(sender.kind === 'bot' && sender.botId === from.botId ? { you: true } : {}),
+        ...(message.mentions.includes(from.botId) ? { mentionsYou: true } : {}),
+        at: message.createdAt,
+        text: roomMessageText(message),
+      }
+    }),
+    ...(more ? { more } : {}),
+  })
 }

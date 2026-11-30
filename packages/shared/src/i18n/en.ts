@@ -594,6 +594,7 @@ export type Messages = {
     empty: string
     replying: string
     waitingForUser: string
+    noMention: string
     formerMember: string
     composerPlaceholder: string
     send: string
@@ -6638,11 +6639,12 @@ export const en: Messages = {
     },
   },
   rooms: {
-    empty: 'No messages yet. Say something; every member answers once, or @mention who should.',
+    empty: 'No messages yet. @mention a bot to give it the floor; a message that mentions nobody is only recorded.',
     replying: '{{name}} is replying…',
     waitingForUser: 'The bots have had their turns. The Bot Group waits for you.',
+    noMention: 'No bot was mentioned, so none will reply. @mention a bot to give it the floor.',
     formerMember: 'Former member',
-    composerPlaceholder: 'Message the Bot Group — @mention a bot to give it the floor',
+    composerPlaceholder: 'Message the Bot Group — a bot replies only when you @mention it',
     send: 'Send',
     stop: 'Stop',
     members: 'Members',

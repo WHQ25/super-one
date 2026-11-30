@@ -7,6 +7,7 @@ import { en } from '@superone/shared/i18n/en'
 import { zh } from '@superone/shared/i18n/zh'
 import { botApiFixture } from '../bots/bot-api-fixture'
 import { ROOM_CONVERSATION, roomFixture } from './room-fixtures'
+import type { RoomMessage } from '@superone/shared/bot-rooms'
 import { RoomView } from './RoomView'
 
 vi.mock('react-i18next', () => ({
@@ -27,6 +28,24 @@ describe('RoomView', () => {
     }
   })
 
+  it('says so when the user\'s last message mentioned no bot, and only then', async () => {
+    const quiet: RoomMessage = { id: 'quiet', roomId: 'room-release', seq: 99, sender: { kind: 'user' }, content: 'Thanks all.', mentions: [], createdAt: new Date(0).toISOString() }
+    const view = (messages: RoomMessage[]) => render(<RoomView roomId="room-release" api={botApiFixture([], { rooms: [roomFixture()], roomMessages: { 'room-release': messages } })} bots={[]} />)
+
+    const silent = view([...ROOM_CONVERSATION, quiet])
+    expect(await screen.findByText('rooms.noMention')).toBeTruthy()
+    silent.unmount()
+
+    // A bot spoke last, or the user mentioned someone: nothing to explain.
+    const answered = view(ROOM_CONVERSATION)
+    await screen.findByText('@qa @docs-keeper can we ship 2.4 today?')
+    expect(screen.queryByText('rooms.noMention')).toBeNull()
+    answered.unmount()
+    view([{ ...quiet, content: '@ops thanks', mentions: ['bot-ops'] }])
+    await screen.findByText('@ops thanks')
+    expect(screen.queryByText('rooms.noMention')).toBeNull()
+  })
+
   it('renders transcript without overlay header or card background', async () => {
     const api = botApiFixture([], {
       rooms: [roomFixture()],
@@ -34,7 +53,7 @@ describe('RoomView', () => {
     })
     const { container } = render(<RoomView roomId="room-release" api={api} bots={[]} />)
 
-    expect(await screen.findByText('Can we ship 2.4 today?')).toBeTruthy()
+    expect(await screen.findByText('@qa @docs-keeper can we ship 2.4 today?')).toBeTruthy()
     const root = container.querySelector('[data-room-view="room-release"]')
     expect(root?.className).not.toContain('bg-card')
     expect(container.querySelector('header')).toBeNull()
@@ -125,7 +144,7 @@ describe('RoomView', () => {
       />,
     )
 
-    expect(await screen.findByText('Can we ship 2.4 today?')).toBeTruthy()
+    expect(await screen.findByText('@qa @docs-keeper can we ship 2.4 today?')).toBeTruthy()
     expect(container.querySelector('[data-room-log]')?.className).toContain('gap-1.5')
     const botBubble = container.querySelector('[data-room-message="bot"] [data-bot-prose-bubble]')
     expect(botBubble).not.toBeNull()
@@ -266,7 +285,7 @@ describe('RoomView', () => {
         roomMessages: { 'room-release': ROOM_CONVERSATION },
       })
       const { container } = render(<RoomView roomId="room-release" api={api} bots={[]} />)
-      expect(await screen.findByText('Can we ship 2.4 today?')).toBeTruthy()
+      expect(await screen.findByText('@qa @docs-keeper can we ship 2.4 today?')).toBeTruthy()
       const root = container.querySelector('[data-room-view="room-release"]') as HTMLElement
       expect(root.style.getPropertyValue('--spacing')).toBe('0.2875rem')
       expect(root.style.getPropertyValue('--text-sm')).toBe('1.00625rem')

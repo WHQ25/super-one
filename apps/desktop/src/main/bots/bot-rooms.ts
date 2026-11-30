@@ -1,17 +1,18 @@
 /**
- * The floor of a room (docs/features/bots.md §Group chat). On a new message
- * the host decides who gets a turn: mentioned bots; every member for a user
- * message that mentions nobody; nobody for a bot message that mentions nobody.
- * Bots may take at most `ROOM_TURN_CEILING` turns between two user messages.
+ * The floor of a room (docs/features/bots.md §Group chat). A room is a forum:
+ * the log is the record, and a message gives a turn to the members it
+ * mentions and to nobody else. Bots may take at most `ROOM_TURN_CEILING`
+ * turns between two user messages.
  *
  * A turn is a reply: the member's seat (`bots/bot-room-seats.ts`, a room
- * session here or on the bot's node) gets the messages past its cursor,
- * labelled by sender, as one host turn once it is idle, and its reply is
- * posted as its room message. Members take turns one at a time per room, so
- * each sees what the one before it said.
+ * session here or on the bot's node) gets the newest messages past its cursor
+ * and every one that mentions it, each with the seq and sender the log holds,
+ * as one host turn once it is idle; its reply is posted as its room message.
+ * What a turn leaves out the bot reads with `room_read`. Members take turns
+ * one at a time per room, so each sees what the one before it said.
  */
 
-import { isRoomPass, parseRoomMentions, ROOM_MESSAGE_MAX, ROOM_TURN_CEILING, roomFloor, roomMessagePreview, roomTurnText, type RoomMessage, type RoomPostOptions, type RoomSender, type RoomSummary } from '@superone/shared/bot-rooms'
+import { isRoomPass, parseRoomMentions, ROOM_MESSAGE_MAX, ROOM_TURN_CEILING, ROOM_TURN_MESSAGES_MAX, roomFloor, roomMessagePreview, roomTurnText, selectRoomTurnMessages, type RoomMessage, type RoomPostOptions, type RoomSender, type RoomSummary } from '@superone/shared/bot-rooms'
 import {
   appendRoomMessage,
   deleteRoomRow,
@@ -19,6 +20,7 @@ import {
   listRoomMessages,
   listRoomRows,
   roomCursor,
+  roomMessageSpan,
   roomUnread,
   setRoomCursor,
   type RoomRow,
@@ -152,13 +154,17 @@ export class RoomFloor {
   private async takeTurn(room: RoomRow, botId: string): Promise<void> {
     const bot = getBotRow(botId)
     if (!bot?.spec || !bot.homePath || !this.deps.bots.canRun(bot)) return
-    const member = room.members.find((item) => item.botId === botId)
-    if (!member) return
+    if (!room.members.some((member) => member.botId === botId)) return
     const cursor = roomCursor(room.id, botId)
-    const pending = listRoomMessages(room.id, { afterSeq: cursor })
-    const unseen = pending.filter((message) => !(message.sender.kind === 'bot' && message.sender.botId === botId))
-    const lastSeq = pending.at(-1)?.seq ?? cursor
-    if (!unseen.length) return
+    // The bot's own messages (a `room_send` from another session) are not news to it.
+    const unseen = { afterSeq: cursor, notFromBot: botId }
+    const unread = roomMessageSpan(room.id, unseen)
+    if (!unread.count) return
+    const lastSeq = roomMessageSpan(room.id, { afterSeq: cursor }).toSeq
+    const messages = selectRoomTurnMessages(
+      listRoomMessages(room.id, { ...unseen, limit: ROOM_TURN_MESSAGES_MAX }),
+      listRoomMessages(room.id, { ...unseen, mentioning: botId, limit: ROOM_TURN_MESSAGES_MAX }),
+    )
     const seat = await this.seats.seat(room, bot)
     // Delivery waits for the seat to be free, as a collaboration wake does.
     const deadline = Date.now() + IDLE_WAIT_MS
@@ -172,10 +178,13 @@ export class RoomFloor {
     try {
       const turn = await seat.deliver(
         roomTurnText({
+          roomId: room.id,
           roomName: room.name,
-          you: member.name,
+          youId: botId,
           members: room.members,
-          messages: unseen,
+          messages,
+          unread,
+          canRead: seat.canRead === true,
           harness: bot.spec.runtime.harnessId === 'codex' ? 'codex' : 'claude',
         }),
         `room-${room.id}-${lastSeq}-${botId}`,
@@ -185,8 +194,8 @@ export class RoomFloor {
       this.replying.delete(room.id)
       if (outcome !== 'idle' || this.stopped.has(room.id)) return
       if (isRoomPass(reply)) return
-      const posted = this.post(room.id, { kind: 'bot', botId }, reply.slice(0, ROOM_MESSAGE_MAX))
-      setRoomCursor(room.id, botId, posted.seq)
+      // The cursor stays at what the turn read: a message that arrived while it ran is still unread.
+      this.post(room.id, { kind: 'bot', botId }, reply.slice(0, ROOM_MESSAGE_MAX))
     } finally {
       this.active.delete(room.id)
     }

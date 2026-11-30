@@ -29,18 +29,29 @@ export const TurnCeilingReached: Story = {
   args: { roomId: 'room-release', api: botApiFixture([], { rooms: [roomFixture({ waitingForUser: true })], roomMessages: { 'room-release': ROOM_CONVERSATION } }) },
 }
 
+/** A message that mentions nobody is recorded and starts no turn; the log says so. */
+export const NobodyMentioned: Story = {
+  args: {
+    roomId: 'room-release',
+    api: botApiFixture([], { rooms: [roomFixture()], roomMessages: { 'room-release': [...ROOM_CONVERSATION, roomMessage({ kind: 'user' }, 'Thanks all, shipping after lunch.')] } }),
+  },
+  play: async ({ canvasElement }) => {
+    await expect(await within(canvasElement).findByText(/No bot was mentioned/)).toBeVisible()
+  },
+}
+
 export const MemberWaitingForApproval: Story = {
   args: {
     roomId: 'room-release',
     api: botApiFixture([], {
       rooms: [roomFixture({ replyingBotId: 'bot-ops' })],
-      roomMessages: { 'room-release': [...ROOM_CONVERSATION, roomMessage({ kind: 'user' }, '@ops run the migration on production.')] },
+      roomMessages: { 'room-release': [...ROOM_CONVERSATION, roomMessage({ kind: 'user' }, '@ops run the migration on production.', ['bot-ops'])] },
     }),
   },
 }
 
 export const LongMessages: Story = {
-  args: { roomId: 'room-release', api: botApiFixture([], { rooms: [roomFixture()], roomMessages: { 'room-release': [roomMessage({ kind: 'user' }, LONG), roomMessage({ kind: 'bot', botId: 'bot-ops' }, LONG)] } }) },
+  args: { roomId: 'room-release', api: botApiFixture([], { rooms: [roomFixture()], roomMessages: { 'room-release': [roomMessage({ kind: 'user' }, `@ops ${LONG}`, ['bot-ops']), roomMessage({ kind: 'bot', botId: 'bot-ops' }, LONG)] } }) },
 }
 
 export const MentionAndSend: Story = {

@@ -1,7 +1,7 @@
 import type Database from 'better-sqlite3'
 import { randomUUID } from 'node:crypto'
 import { readBotSpec } from '@superone/shared/bot'
-import { extractRoomStructuredMentions, type RoomMember, type RoomMessage, type RoomSender } from '@superone/shared/bot-rooms'
+import { extractRoomStructuredMentions, type RoomMember, type RoomMessage, type RoomSender, type RoomUnread } from '@superone/shared/bot-rooms'
 import { getDb } from './database'
 
 /**
@@ -173,13 +173,52 @@ export function appendRoomMessage(roomId: string, sender: RoomSender, content: s
   })()
 }
 
-export function listRoomMessages(roomId: string, options: { afterSeq?: number; limit?: number } = {}): RoomMessage[] {
+export interface RoomMessageQuery {
+  afterSeq?: number
+  beforeSeq?: number
+  limit?: number
+  /** The oldest matches instead of the newest. */
+  oldestFirst?: boolean
+  /** Leave out what this bot wrote. */
+  notFromBot?: string
+  /** Only messages that mention this bot. */
+  mentioning?: string
+}
+
+function roomMessageFilter(roomId: string, query: RoomMessageQuery): { where: string; params: Array<string | number> } {
+  const where = ['room_id = ?', 'seq > ?']
+  const params: Array<string | number> = [roomId, query.afterSeq ?? 0]
+  if (query.beforeSeq !== undefined) {
+    where.push('seq < ?')
+    params.push(query.beforeSeq)
+  }
+  if (query.notFromBot) {
+    where.push('(sender_bot_id IS NULL OR sender_bot_id <> ?)')
+    params.push(query.notFromBot)
+  }
+  if (query.mentioning) {
+    where.push('EXISTS (SELECT 1 FROM json_each(mentions_json) WHERE value = ?)')
+    params.push(query.mentioning)
+  }
+  return { where: where.join(' AND '), params }
+}
+
+/** Matching messages in seq order: the newest `limit` of them, or the oldest with `oldestFirst`. */
+export function listRoomMessages(roomId: string, options: RoomMessageQuery = {}): RoomMessage[] {
+  const { where, params } = roomMessageFilter(roomId, options)
   const rows = getDb().prepare(`
     SELECT * FROM (
-      SELECT * FROM bot_room_messages WHERE room_id = ? AND seq > ? ORDER BY seq DESC LIMIT ?
+      SELECT * FROM bot_room_messages WHERE ${where} ORDER BY seq ${options.oldestFirst ? 'ASC' : 'DESC'} LIMIT ?
     ) ORDER BY seq ASC
-  `).all(roomId, options.afterSeq ?? 0, options.limit ?? 500) as DbMessage[]
+  `).all(...params, options.limit ?? 500) as DbMessage[]
   return rows.map(mapMessage)
+}
+
+/** How many messages match, and the span of their seq. */
+export function roomMessageSpan(roomId: string, options: Omit<RoomMessageQuery, 'limit' | 'oldestFirst'> = {}): RoomUnread {
+  const { where, params } = roomMessageFilter(roomId, options)
+  const row = getDb().prepare(`SELECT COUNT(*) AS n, MIN(seq) AS first, MAX(seq) AS last FROM bot_room_messages WHERE ${where}`).get(...params) as { n: number; first: number | null; last: number | null }
+  return { count: Number(row.n), fromSeq: row.first ?? 0, toSeq: row.last ?? 0 }
 }
 
 /** Messages from bots past the user's read position. */

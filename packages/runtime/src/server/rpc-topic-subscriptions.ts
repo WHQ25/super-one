@@ -201,16 +201,29 @@ function topicCursors(value: unknown): Record<string, TopicVersionCursor> | null
   return Object.fromEntries(entries)
 }
 
+/**
+ * How long a stream reuses its grant decision. Grants live in SQLite and the
+ * filter runs per event, so reading them each time opened the database for
+ * every streamed delta. A revocation made in this process closes the
+ * connection at once (`watchMeshGrants`); one written by another process lands
+ * within this window.
+ */
+const MESH_GRANT_RECHECK_MS = 1_000
+
 function meshTopicAllow(ctx: RpcContext): { allow?: (event: EnvironmentEventEnvelope) => boolean } {
   if (ctx.client.mesh !== true) return {}
+  const fingerprint = ctx.client.meshFingerprint
+  const grantsFor = ctx.mesh?.grantsFor
+  let cached: { at: number; decision: ReturnType<typeof authorizeMeshCall> } | null = null
   return {
     allow: (event) => {
       let filterHarnesses = ctx.client.meshHarnessAllow
-      if (ctx.client.meshFingerprint && ctx.mesh?.grantsFor) {
-        const decision = authorizeMeshCall({
-          method: 'session.events',
-          grants: ctx.mesh.grantsFor(ctx.client.meshFingerprint),
-        })
+      if (fingerprint && grantsFor) {
+        const now = Date.now()
+        if (!cached || now - cached.at >= MESH_GRANT_RECHECK_MS) {
+          cached = { at: now, decision: authorizeMeshCall({ method: 'session.events', grants: grantsFor(fingerprint) }) }
+        }
+        const decision = cached.decision
         if (!decision.ok) return event.aggregateType !== 'session' && event.aggregateType !== 'interaction'
         filterHarnesses = decision.filterHarnesses
       }

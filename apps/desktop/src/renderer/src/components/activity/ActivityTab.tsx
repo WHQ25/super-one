@@ -1,3 +1,4 @@
+import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
 import { mcpAppPresentationIcon } from '@superone/shared/mcp-apps-metadata'
 import { useEffect, useLayoutEffect, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
@@ -469,7 +470,7 @@ export function BotSessionTab(props: IDockviewPanelHeaderProps<{ projectPath: st
   const provider = sessionMeta.provider ?? bot?.harnessId
   const acpAgentId = sessionMeta.acpAgentId ?? bot?.acpAgentId
   const HarnessIcon = resolveSessionIcon(provider, acpAgentId)
-  const isRealtimeVoiceSession = provider === 'codex'
+  const isRealtimeVoiceSession = Boolean(provider && HARNESS_CAPABILITIES[provider]?.supportsRealtimeVoice)
     && Boolean(sessionId)
     && realtimeCall.sessionId === sessionId
     && realtimeCall.state !== 'idle'

@@ -211,4 +211,39 @@ describe('transcript window reach', () => {
     expectReachable(opened)
   })
 
+  it('names the unchanged fragments of a held reply by one manifest in each patch', () => {
+    const history = conversation(4)
+    for (const request of [desktop, { folds: true }]) {
+      const views = new WindowViews()
+      let turn = streaming(steps(0, 300))
+      let state = pageToStart(views, [...history, turn], serveTail(views, [...history, turn], request), request)
+      turn = { ...turn, content: [...turn.content, { type: 'text', text: 'The next step.' }] }
+      const [{ patch }] = views.patches('s', [...history, turn])
+      const reply = patch.messages.find((message) => message.id === 'a')!
+      if (request.cutRows) {
+        expect(reply.reusePrefix?.[0]).toBe(900)
+        expect(JSON.stringify(patch).length).toBeLessThan(1024)
+      } else {
+        expect(reply.reusePrefix).toBeUndefined()
+      }
+      const applied = applyWindowPatch(state, patch, windowLookup(state))
+      expect(applied.stale).toBe(false)
+      state = applied.state
+      expect(state.messages.find((message) => message.id === 'a')?.fragments.length).toBe(901)
+      expect(JSON.stringify(state.messages.at(-1)?.fragments.at(-1)?.body)).toContain('The next step.')
+    }
+  })
+
+  it('reads a patch whose manifest the client does not hold as stale', () => {
+    const views = new WindowViews()
+    let turn = streaming(steps(0, 20))
+    let state = pageToStart(views, [turn], serveTail(views, [turn]))
+    // The client's copy diverged from what the host recorded.
+    const [held] = state.messages
+    state = { ...state, messages: [{ ...held, fragments: [{ ...held.fragments[0], digest: 'other' }, ...held.fragments.slice(1)] }] }
+    turn = { ...turn, content: [...turn.content, { type: 'text', text: 'next' }] }
+    const [{ patch }] = views.patches('s', [turn])
+    expect(patch.messages[0].reusePrefix).toBeDefined()
+    expect(applyWindowPatch(state, patch, windowLookup(state)).stale).toBe(true)
+  })
 })

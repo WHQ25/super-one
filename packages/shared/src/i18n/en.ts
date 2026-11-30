@@ -595,6 +595,7 @@ export type Messages = {
     replying: string
     waitingForUser: string
     noMention: string
+    loadFailed: string
     formerMember: string
     composerPlaceholder: string
     send: string
@@ -6644,6 +6645,7 @@ export const en: Messages = {
     replying: '{{name}} is replying…',
     waitingForUser: 'The bots have had their turns. The Bot Group waits for you.',
     noMention: 'No bot was mentioned, so none will reply. @mention a bot to give it the floor.',
+    loadFailed: 'This Bot Group could not be loaded.',
     formerMember: 'Former member',
     composerPlaceholder: 'Message the Bot Group — a bot replies only when you @mention it',
     send: 'Send',

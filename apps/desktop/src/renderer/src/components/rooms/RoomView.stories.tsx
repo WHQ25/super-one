@@ -40,6 +40,30 @@ export const NobodyMentioned: Story = {
   },
 }
 
+/** The log could not be read: the reason and a retry, not an endless spinner. Retry loads it. */
+export const LoadFailed: Story = {
+  args: {
+    roomId: 'room-release',
+    api: (() => {
+      const api = botApiFixture([], { rooms: [roomFixture()], roomMessages: { 'room-release': ROOM_CONVERSATION } })
+      return {
+        ...api,
+        // Fails until the failure is on screen, so Retry is what loads the log.
+        roomMessages: async (roomId: string) => {
+          if (!document.querySelector('[data-room-load-error]')) throw new Error('The node that keeps this group is offline.')
+          return api.roomMessages(roomId)
+        },
+      }
+    })(),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(await canvas.findByRole('alert')).toBeVisible()
+    await userEvent.click(canvas.getByRole('button', { name: /retry/i }))
+    await expect(await canvas.findByText(/can we ship 2.4 today/)).toBeVisible()
+  },
+}
+
 export const MemberWaitingForApproval: Story = {
   args: {
     roomId: 'room-release',

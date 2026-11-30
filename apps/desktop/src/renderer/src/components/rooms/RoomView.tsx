@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Loader2 } from 'lucide-react'
+import { Button } from '@superone/ui/components/ui/button'
 import type { BotSummary, ForwardableMessage } from '@superone/shared/bot'
 import type { BotManagementAPI } from '@superone/shared/bot-management'
 import { RoomLogPresenter } from '@superone/chat-view/presenters/RoomLog'
@@ -24,7 +25,7 @@ export interface RoomViewProps {
 
 export function RoomView({ roomId, api = window.app.bots, bots: providedBots, renderMarkdown }: RoomViewProps) {
   const { t } = useTranslation()
-  const { messages, summary } = useRoom(roomId, api)
+  const { messages, summary, error, reload } = useRoom(roomId, api)
   const loadedBots = useBots(providedBots === undefined, api)
   const bots = providedBots ?? loadedBots
   const [forwardOpen, setForwardOpen] = useState(false)
@@ -78,7 +79,15 @@ export function RoomView({ roomId, api = window.app.bots, bots: providedBots, re
     <div ref={containerRef} className="@container flex h-full min-w-0 flex-col" style={densityStyle} data-room-view={roomId}>
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-4xl px-4 py-4">
-          {messages === null
+          {messages === null && error
+            ? (
+              <div className="flex flex-col items-center gap-2 py-12 text-sm text-muted-foreground" role="alert" data-room-load-error>
+                <p>{t('rooms.loadFailed')}</p>
+                <p className="max-w-full break-words text-xs">{error}</p>
+                <Button size="sm" variant="outline" onClick={() => void reload()}>{t('common.retry')}</Button>
+              </div>
+            )
+            : messages === null
             ? <div className="flex justify-center py-12 text-muted-foreground"><Loader2 className="size-5 animate-spin" /></div>
             : (
               <DesktopUserBubblePorts>

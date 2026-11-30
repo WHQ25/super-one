@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { RoomMessage, RoomSummary } from '@superone/shared/bot-rooms'
 import type { BotManagementAPI } from '@superone/shared/bot-management'
 
@@ -20,19 +20,30 @@ export function useRooms(enabled: boolean, api: BotManagementAPI | undefined = w
   return rooms
 }
 
-/** One room's log and state, live. */
+/** One room's log and state, live. A load that fails is reported; one that returns after the room changed is dropped. */
 export function useRoom(roomId: string, api: BotManagementAPI) {
   const [messages, setMessages] = useState<RoomMessage[] | null>(null)
   const [summary, setSummary] = useState<RoomSummary | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const shown = useRef(roomId)
+  shown.current = roomId
   const load = useCallback(async () => {
-    const [log, rooms] = await Promise.all([api.roomMessages(roomId), api.rooms()])
-    setMessages(log)
-    setSummary(rooms.find((room) => room.id === roomId) ?? null)
+    try {
+      const [log, rooms] = await Promise.all([api.roomMessages(roomId), api.rooms()])
+      if (shown.current !== roomId) return
+      setMessages(log)
+      setSummary(rooms.find((room) => room.id === roomId) ?? null)
+      setError(null)
+    } catch (err) {
+      if (shown.current === roomId) setError(err instanceof Error ? err.message : String(err))
+    }
   }, [api, roomId])
   useEffect(() => {
     setMessages(null)
+    setSummary(null)
+    setError(null)
     void load()
     return api.onRoomsChanged((changed) => { if (changed === roomId) void load() })
   }, [api, roomId, load])
-  return { messages, summary, reload: load }
+  return { messages, summary, error, reload: load }
 }

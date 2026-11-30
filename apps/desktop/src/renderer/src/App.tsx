@@ -897,6 +897,7 @@ function AppContent(): React.JSX.Element {
             <BotPanelSessionLinkProvider>
               <Suspense fallback={null}>
                 <RoomView
+                  key={openRoomId}
                   roomId={openRoomId}
                   renderMarkdown={(text) => <CopyableMarkdown text={text} isStreaming={false} components={fileLinkComponents} />}
                 />

@@ -46,6 +46,18 @@ describe('RoomView', () => {
     expect(screen.queryByText('rooms.noMention')).toBeNull()
   })
 
+  it('shows a failed load with a way to retry instead of spinning forever', async () => {
+    const fixture = botApiFixture([], { rooms: [roomFixture()], roomMessages: { 'room-release': ROOM_CONVERSATION } })
+    const roomMessages = vi.fn(fixture.roomMessages).mockRejectedValueOnce(new Error('node offline'))
+    render(<RoomView roomId="room-release" api={{ ...fixture, roomMessages }} bots={[]} />)
+
+    expect(await screen.findByText('rooms.loadFailed')).toBeTruthy()
+    expect(screen.getByText('node offline')).toBeTruthy()
+    await userEvent.click(screen.getByRole('button', { name: 'common.retry' }))
+    expect(await screen.findByText('@qa @docs-keeper can we ship 2.4 today?')).toBeTruthy()
+    expect(screen.queryByText('rooms.loadFailed')).toBeNull()
+  })
+
   it('renders transcript without overlay header or card background', async () => {
     const api = botApiFixture([], {
       rooms: [roomFixture()],

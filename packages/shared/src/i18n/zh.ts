@@ -627,6 +627,7 @@ export const zh: Messages = {
     replying: '{{name}} 正在回复…',
     waitingForUser: 'Bot 们都已轮过发言，Bot Group 在等你。',
     noMention: '这条消息没有 @ 任何 Bot，所以不会有 Bot 回复。用 @ 提及某个 Bot 让它接话。',
+    loadFailed: '无法加载这个 Bot Group。',
     formerMember: '已离开的成员',
     composerPlaceholder: '在 Bot Group 中发言——只有被 @ 的 Bot 才会回复',
     send: '发送',

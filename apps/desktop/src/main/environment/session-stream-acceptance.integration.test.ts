@@ -14,8 +14,9 @@ import type { EnvironmentGateway } from '@superone/shared/environment'
 import { createNodeSessionEventMapper } from '@superone/shared/node-session-event-map'
 import { RemoteSessionFeed } from './remote-session-feed'
 import { loadRemoteTranscriptWindow, presentDesktopWindowPatch } from './remote-transcript-window'
-import type { TranscriptWindowSync } from '@superone/shared/transcript-window/window-sync'
-import { desktopWindowHolder } from '@superone/shared/environment/transcript-window'
+import { TranscriptWindowSync } from '@superone/shared/transcript-window/window-sync'
+import { desktopWindowHolder, TRANSCRIPT_WINDOW_METHOD, type TranscriptWindowResult } from '@superone/shared/environment/transcript-window'
+import { applyWindowResult, windowLookup } from '@superone/shared/transcript-window/window-store'
 
 const electron = vi.hoisted(() => ({ store: new Map<string, string>() }))
 vi.mock('electron', () => ({
@@ -125,6 +126,22 @@ async function send(gateway: EnvironmentGateway, ref: { environmentId: string; s
   const control = lease ?? await gateway.sessions.acquireControl({ resource: ref, ttlMs: 60_000 })
   await gateway.sessions.send({ session: ref, leaseId: control.leaseId, generation: control.generation, text, clientMessageId: `u-${text}` })
   return control
+}
+
+/**
+ * Structured agent events, as the production harnesses stream: a held window
+ * carries them as patches. The turn streams half of `chunks`, then waits
+ * (bounded) for `resume`.
+ */
+const structuredTurn = (chunks: string[], resume: Promise<void>): TurnRunner => async ({ messageId, onAgentEvent }) => {
+  onAgentEvent?.({ type: 'message_start', message: { id: messageId!, role: 'assistant', status: 'streaming', content: [], createdAt: new Date().toISOString(), providerId: 'claude' } })
+  for (const [i, text] of chunks.entries()) {
+    if (i === chunks.length / 2) await Promise.race([resume, new Promise((r) => setTimeout(r, 10_000))])
+    await new Promise((r) => setTimeout(r, 40))
+    onAgentEvent?.({ type: 'content_delta', messageId: messageId!, delta: { type: 'text', text } })
+  }
+  onAgentEvent?.({ type: 'message_complete', messageId: messageId! })
+  return { finalText: chunks.join(''), providerResume: null }
 }
 
 describe('pushed session stream against a node', () => {
@@ -289,17 +306,7 @@ describe('pushed session stream against a node', () => {
     // The turn streams half, then waits (bounded) for the window read after the drop.
     let reread!: () => void
     const rereadDone = new Promise<void>((resolve) => { reread = resolve })
-    const turnRunner: TurnRunner = async ({ messageId, onAgentEvent }) => {
-      onAgentEvent?.({ type: 'message_start', message: { id: messageId!, role: 'assistant', status: 'streaming', content: [], createdAt: new Date().toISOString(), providerId: 'claude' } })
-      for (const [i, text] of chunks.entries()) {
-        if (i === chunks.length / 2) await Promise.race([rereadDone, new Promise((r) => setTimeout(r, 10_000))])
-        await new Promise((r) => setTimeout(r, 40))
-        onAgentEvent?.({ type: 'content_delta', messageId: messageId!, delta: { type: 'text', text } })
-      }
-      onAgentEvent?.({ type: 'message_complete', messageId: messageId! })
-      return { finalText: chunks.join(''), providerResume: null }
-    }
-    const runtime = await startNodeRuntime({ nodeHome: tmp('stream-node-'), bindHost: '127.0.0.1', bindPort: 0, turnRunner, simulatedHarness: true })
+    const runtime = await startNodeRuntime({ nodeHome: tmp('stream-node-'), bindHost: '127.0.0.1', bindPort: 0, turnRunner: structuredTurn(chunks, rereadDone), simulatedHarness: true })
     runtimes.push(runtime)
     const desktop = await pairDesktop(runtime, 'desktop')
     const ref = await newSession(desktop.gateway, desktop.environmentId)
@@ -343,5 +350,71 @@ describe('pushed session stream against a node', () => {
     expect(patchesAfterResync).toBeGreaterThan(0)
     expect(mismatches).toBe(0)
     expect(view(sync!.messages())).toEqual(view((await desktop.gateway.sessions.load!({ session: ref, limit: 200 })).messages))
+  }, 25_000)
+
+  it('holds a routed phone transcript window across a dropped upstream mid-turn', async () => {
+    const chunks = Array.from({ length: 12 }, (_, i) => `r${i} `)
+    // The turn streams half, then waits (bounded) for the phone's window read after the drop.
+    let reread!: () => void
+    const rereadDone = new Promise<void>((resolve) => { reread = resolve })
+    const runtime = await startNodeRuntime({ nodeHome: tmp('stream-node-'), bindHost: '127.0.0.1', bindPort: 0, turnRunner: structuredTurn(chunks, rereadDone), simulatedHarness: true })
+    runtimes.push(runtime)
+    const desktop = await pairDesktop(runtime, 'desktop')
+    const ref = await newSession(desktop.gateway, desktop.environmentId)
+    const client = desktop.manager.getClient(desktop.connectionId)!
+    const feed = new RemoteSessionFeed({ head: () => desktop.gateway.eventHeadSequence(),
+      subscribe: (afterSequence, signal, handlers) => desktop.gateway.subscribeEvents({ environmentId: ref.environmentId,
+        afterSequence, signal, topics: handlers.interest.current(), ...handlers }) }, ref.environmentId)
+    cleanup.push(() => feed.close())
+    const router = createPhoneRpcRouter(() => ({ environmentId: ref.environmentId, client,
+      follow: (input, handlers) => feed.followTopics(input, handlers, () => client.rpc<SessionStreamFrame>('topic.catchUp', input, ref.environmentId)) }))
+    const root = phoneDomain(cleanup, { rpcRouter: router })
+    // What the phone holds of its window, read and patched as the phone chat does.
+    let sync: TranscriptWindowSync | null = null
+    let recoveries = 0
+    let patchesAfterRecovery = 0
+    let mismatches = 0
+    let recovery: Promise<void> | undefined
+    let a!: Awaited<ReturnType<typeof encryptedPhone>>
+    const read = async () => {
+      const loaded = await a.rpc<TranscriptWindowResult>(TRANSCRIPT_WINDOW_METHOD, { sessionId: ref.sessionId, folds: true }, { environmentId: ref.environmentId })
+      const applied = applyWindowResult(null, loaded, windowLookup(sync?.current ?? null), 'replace')
+      if (applied.missing.length) throw new Error('window missing bodies')
+      if (sync) sync.replace(applied.state)
+      else sync = new TranscriptWindowSync(applied.state)
+      await a.followSession({ session: ref, projectPath: ref.path, provider: 'claude', cursor: loaded.cursor })
+    }
+    a = await encryptedPhone(cleanup, root.domain, 'relay', 'phone-a', [], {
+      onEvents: batch => {
+        for (const value of batch) {
+          const event = value as AgentEvent
+          if (event.type !== 'transcript_window' || !sync) continue
+          if (!sync.applyPatch(event.patch)) mismatches++
+          else if (recoveries > 0) patchesAfterRecovery++
+        }
+      },
+      // A recover frame: the phone reads its window again, as its restore does.
+      onSessionRecovery: () => {
+        if (recovery) return
+        recoveries++
+        recovery = read().then(reread).finally(() => { recovery = undefined })
+        void recovery.catch(() => {})
+      },
+    })
+    await read()
+    await a.acquireControl(ref)
+    await a.controlledRpc(ref, 'session.send', { text: 'go', clientMessageId: 'u-go' })
+    const half = chunks.slice(0, chunks.length / 2).join('')
+    await until(() => sync!.messages().some((m) => m.role === 'assistant' && view([m])[0][2] === half))
+    // The upstream drops as on a network loss; the node forgets the phone's window on that socket.
+    ;(client as unknown as { ws: { terminate(): void } }).ws.terminate()
+
+    await until(async () => (await desktop.gateway.sessions.load!({ session: ref })).state.status === 'idle', 20_000)
+    await until(() => view(sync!.messages()).at(-1)?.[2] === chunks.join(''), 5_000).catch(() => {})
+    expect(recoveries).toBeGreaterThan(0)
+    expect(patchesAfterRecovery).toBeGreaterThan(0)
+    expect(mismatches).toBe(0)
+    expect(view(sync!.messages())).toEqual(view((await desktop.gateway.sessions.load!({ session: ref, limit: 200 })).messages))
+    await a.stopSession()
   }, 25_000)
 })

@@ -156,6 +156,7 @@ export function RoomView({ roomId, api = window.app.bots, bots: providedBots, re
                     messageExcerpt={message.content}
                     canUserReact={message.sender.kind !== 'user'}
                     disabled={selectionMode}
+                    placement={message.sender.kind === 'user' ? 'top-right' : 'bottom-right'}
                   />
                 )}
                 renderSpeakButton={(message) => <SpeakReplyButton messageId={message.id} text={message.content} />}

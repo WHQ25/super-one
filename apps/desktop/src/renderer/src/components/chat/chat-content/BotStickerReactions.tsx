@@ -36,6 +36,7 @@ export function BotStickerReactions({
   quickEmojis = DEFAULT_BOT_REACTION_EMOJIS,
   canUserReact = true,
   disabled = false,
+  placement = 'bottom-right',
   className,
 }: {
   botId: string
@@ -45,6 +46,7 @@ export function BotStickerReactions({
   quickEmojis?: readonly string[]
   canUserReact?: boolean
   disabled?: boolean
+  placement?: 'top-right' | 'bottom-right'
   className?: string
 }) {
   const { t } = useTranslation()
@@ -167,7 +169,8 @@ export function BotStickerReactions({
     <div
       ref={containerRef}
       className={cn(
-        'pointer-events-auto absolute -top-2.5 -right-1.5 z-20 flex items-center gap-1',
+        'pointer-events-auto absolute z-20 flex items-center gap-1',
+        placement === 'top-right' ? '-top-2.5 -right-1.5' : '-bottom-2.5 -right-1.5',
         className,
       )}
     >

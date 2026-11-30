@@ -213,6 +213,7 @@ export function BotDmMessageRow({
                 messageExcerpt={copyText}
                 canUserReact={false}
                 disabled={selectionMode}
+                placement="top-right"
               />
             </div>
             {!selectionMode && (

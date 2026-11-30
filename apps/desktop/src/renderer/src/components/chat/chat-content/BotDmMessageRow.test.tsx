@@ -276,6 +276,10 @@ describe('BotChatTranscript & BotDmMessageRow helpers', () => {
     expect(bubble!.compareDocumentPosition(actions!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 
     const addReactionBtn = getByRole('button', { name: 'Add reaction' })
+    const reactionContainer = addReactionBtn.parentElement?.parentElement
+    expect(reactionContainer?.className).toContain('-bottom-2.5')
+    expect(reactionContainer?.className).toContain('-right-1.5')
+    expect(reactionContainer?.className).not.toContain('-top-2.5')
     fireEvent.click(addReactionBtn)
 
     const picker = container.querySelector('[data-bot-reaction-picker]')

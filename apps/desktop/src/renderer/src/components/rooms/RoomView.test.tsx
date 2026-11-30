@@ -171,6 +171,10 @@ describe('RoomView', () => {
     expect(reactionAddBtn).not.toBeNull()
     expect(botBubbleWrapper.contains(reactionAddBtn)).toBe(true)
     expect(proseBubble.parentElement?.contains(reactionAddBtn)).toBe(true)
+    const reactionContainer = reactionAddBtn!.parentElement?.parentElement
+    expect(reactionContainer?.className).toContain('-bottom-2.5')
+    expect(reactionContainer?.className).toContain('-right-1.5')
+    expect(reactionContainer?.className).not.toContain('-top-2.5')
 
     const botActions = botRow.querySelector('[data-room-message-actions="bot"]')!
     expect(botBubbleWrapper.contains(botActions)).toBe(true)

@@ -1,5 +1,6 @@
 import type { IpcMain } from 'electron'
 import { randomUUID } from 'node:crypto'
+import type { RoomPostOptions } from '@superone/shared/bot-rooms'
 import { BOT_CHANNELS } from '@superone/shared/bot-management'
 import { parseBotSpec } from '@superone/shared/bot'
 import type { BotFileRef } from '@superone/shared/bot-management'
@@ -223,7 +224,7 @@ function registerRoomIpc(ipc: Pick<IpcMain, 'handle'>): void {
     await floor.closeRoom(roomId)
   })
   ipc.handle(BOT_CHANNELS.roomMessages, (_event, roomId: string) => { roomFloor(); return listRoomMessages(roomId) })
-  ipc.handle(BOT_CHANNELS.postRoomMessage, (_event, roomId: string, text: string) => roomFloor().post(roomId, { kind: 'user' }, String(text ?? '')))
+  ipc.handle(BOT_CHANNELS.postRoomMessage, (_event, roomId: string, text: string, options?: RoomPostOptions) => roomFloor().post(roomId, { kind: 'user' }, String(text ?? ''), options))
   ipc.handle(BOT_CHANNELS.stopRoom, (_event, roomId: string) => roomFloor().stop(roomId))
   ipc.handle(BOT_CHANNELS.markRoomRead, (_event, roomId: string) => {
     const floor = roomFloor()

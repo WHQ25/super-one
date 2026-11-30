@@ -87,7 +87,7 @@ export function botMentionAllowsSpaces(queryAfterAt: string, labels: readonly st
   return labels.some((label) => label.toLowerCase().startsWith(typed))
 }
 
-function fuzzyIndices(target: string, query: string): number[] | null {
+export function fuzzyIndices(target: string, query: string): number[] | null {
   if (!query) return []
   const lower = target.toLowerCase()
   const needle = query.toLowerCase()

@@ -52,7 +52,8 @@ export const MentionAndSend: Story = {
     await userEvent.click(await canvas.findByRole('option', { name: /Docs Keeper/ }))
     await userEvent.type(input, 'please update the notes')
     await userEvent.click(canvas.getByRole('button', { name: 'Send' }))
-    await expect(await canvas.findByText('@docs-keeper please update the notes')).toBeVisible()
+    await expect(await canvas.findByText('Docs Keeper')).toBeVisible()
+    await expect(await canvas.findByText(/please update the notes/)).toBeVisible()
   },
 }
 

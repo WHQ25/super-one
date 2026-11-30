@@ -54,7 +54,7 @@ export const ChipSelection = Extension.create({
         },
         view(view) {
           const doc = view.dom.ownerDocument
-          void doc.fonts.ready.then(() => {
+          void doc.fonts?.ready?.then(() => {
             if (view.isDestroyed) return
             view.dispatch(view.state.tr.setMeta(chipSelectionKey, { textHeight: measureInlineTextHeight(view.dom) }))
           })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isRoomPass, parseRoomMentions, roomFloor, roomTurnText, type RoomMessage } from './bot-rooms'
+import { isRoomPass, parseRoomMentions, roomFloor, roomMessagePreview, roomTurnText, type RoomMessage } from './bot-rooms'
 
 const members = [
   { botId: 'a', name: 'Ops', slug: 'ops' },
@@ -32,5 +32,28 @@ describe('room mentions and floor', () => {
     expect(isRoomPass('(pass)')).toBe(true)
     expect(isRoomPass('Pass.')).toBe(true)
     expect(isRoomPass('I pass the baton to QA')).toBe(false)
+  })
+
+  it('parses structured agent mentions, appends reminders in room turns, and formats previews', () => {
+    const content = '<superone-ref><kind>agent</kind><name>QA</name><value>qa</value></superone-ref> check <superone-capability><name>Browser</name><id>browser</id></superone-capability>'
+    const mentions = parseRoomMentions(
+      content,
+      members,
+      undefined,
+      [{ kind: 'agent', value: 'qa', displayName: 'QA' }],
+    )
+    expect(mentions).toEqual(['c'])
+
+    const message: RoomMessage = { id: '1', roomId: 'r', seq: 1, sender: { kind: 'user' }, content, mentions, createdAt: '' }
+    const text = roomTurnText({
+      roomName: 'Release',
+      you: 'QA',
+      members,
+      messages: [message],
+    })
+    expect(text).toContain('[User] @qa check <superone-capability><name>Browser</name><id>browser</id></superone-capability>')
+    expect(text).toContain('<superone-capability-reminder>')
+    expect(text).toContain('mcp__superone__browser_')
+    expect(roomMessagePreview(message, members)).toBe('@QA check @Browser')
   })
 })

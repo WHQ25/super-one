@@ -1,5 +1,5 @@
 import type { BotMessageReaction, BotSpec, BotSummary } from './bot'
-import type { RoomMessage, RoomSummary } from './bot-rooms'
+import type { RoomMessage, RoomPostOptions, RoomSummary } from './bot-rooms'
 
 /** Desktop UI only: these channels are not agent tools or node RPC. */
 export const BOT_CHANNELS = {
@@ -143,7 +143,7 @@ export interface BotManagementAPI {
   deleteRoom(roomId: string): Promise<void>
   roomMessages(roomId: string): Promise<RoomMessage[]>
   /** The user speaks; who answers is the floor's decision. */
-  postRoomMessage(roomId: string, text: string): Promise<RoomMessage>
+  postRoomMessage(roomId: string, text: string, options?: RoomPostOptions): Promise<RoomMessage>
   stopRoom(roomId: string): Promise<void>
   markRoomRead(roomId: string): Promise<void>
   onRoomsChanged(listener: (roomId: string) => void): () => void

@@ -1,4 +1,6 @@
 import { useRuntimeSlashCommands } from '@/harness-ui/use-runtime-slash-commands'
+import { ComposerBox } from './ComposerBox'
+import { RoomChatInput, type RoomComposerProps } from './RoomChatInput'
 import { SlotList } from '@superone/ui-slots/react'
 import '@/lib/ui-slots'
 import { commitPerSession } from '@/stores/chat-store/helpers/store-helpers'
@@ -18,10 +20,10 @@ import { MentionPopup, type MentionPopupHandle } from './MentionPopup'
 import { useShallow } from 'zustand/react/shallow'
 import { useEditor, EditorContent, type JSONContent } from '@tiptap/react'
 import { useComposerDraftSync } from './chat-input/useComposerDraftSync'
+import { COMPOSER_EDITOR_ATTRIBUTES, createComposerBaseExtensions } from './chat-input/composerEditorConfig'
+import { resolveComposerMentionAttrs } from './chat-input/resolveComposerMention'
 import { serializeComposerDocument } from './chat-input/serializeComposerDocument'
 import { ComposerActionsButton } from './media-composer/ComposerActionsButton'
-import StarterKit from '@tiptap/starter-kit'
-import Placeholder from '@tiptap/extension-placeholder'
 import { MentionNode } from './mention-node'
 import { findMiniAppMentionMarkers } from '@superone/shared/miniapp-mention-marker'
 import { useMiniAppStore } from '@/stores/miniapp'
@@ -143,7 +145,18 @@ function attachmentsKey(attachments: readonly ImageAttachment[]): string {
 export function ChatInput({
   autoFocusOnMount = true,
   onMounted,
-}: { autoFocusOnMount?: boolean; onMounted?: () => void } = {}) {
+  room,
+}: { autoFocusOnMount?: boolean; onMounted?: () => void; room?: RoomComposerProps } = {}) {
+  if (room) {
+    return <RoomChatInput {...room} autoFocusOnMount={autoFocusOnMount} onMounted={onMounted} />
+  }
+  return <SessionChatInput autoFocusOnMount={autoFocusOnMount} onMounted={onMounted} />
+}
+
+function SessionChatInput({
+  autoFocusOnMount = true,
+  onMounted,
+}: { autoFocusOnMount?: boolean; onMounted?: () => void }) {
     const initialAutoFocusOnMount = useRef(autoFocusOnMount)
     const { t } = useTranslation()
     const activeProject = useChatStore((s) => s.activeProject)
@@ -1150,41 +1163,12 @@ export function ChatInput({
           return
         }
 
-        let kind: MentionKind
-        let displayName: string
-        let mentionValue = value
-        if (kindHint === 'miniapp') {
-          kind = 'miniapp'
-          displayName = displayNameHint || value
-        } else if (kindHint === 'desktop-app') {
-          kind = 'desktop-app'
-          mentionValue = value
-          displayName = displayNameHint || value
-        } else if (kindHint === 'session' || kindHint === 'git' || kindHint === 'mcp-resource' || kindHint === 'environment') {
-          kind = kindHint
-          mentionValue = value
-          displayName = displayNameHint || value
-        } else if (kindHint === 'agent-profile') {
-          kind = 'agent-profile'
-          // value is the encoded provider ref, never the typed slug.
-          mentionValue = value
-          displayName = displayNameHint || value
-        } else if (kindHint === 'agent' || kindHint === 'file' || kindHint === 'directory') {
-          kind = kindHint
-          mentionValue = kind === 'directory' && value && !value.endsWith('/') ? `${value}/` : value
-          displayName = displayNameHint || mentionValue.split('/').filter(Boolean).pop() || mentionValue
-        } else if (kindHint && isBuiltinCapabilityId(kindHint)) {
-          kind = kindHint
-          mentionValue = kindHint
-          displayName = displayNameHint || kindHint
-        } else {
-          const isAgent = showAgentMentions && agents.some((a) => a.name === value)
-          kind = isAgent ? 'agent' : value.endsWith('/') ? 'directory' : 'file'
-          // Defensive: directory values must keep the trailing slash so message
-          // re-parse (parseUserMentions) recovers kind:directory after send.
-          if (kind === 'directory' && mentionValue && !mentionValue.endsWith('/')) mentionValue += '/'
-          displayName = mentionValue.split('/').filter(Boolean).pop() || mentionValue
-        }
+        const { kind, value: mentionValue, displayName } = resolveComposerMentionAttrs(
+          value,
+          kindHint,
+          displayNameHint,
+          (name) => showAgentMentions && agents.some((a) => a.name === name),
+        )
 
         addMention({ kind, value: mentionValue, displayName })
 
@@ -1835,24 +1819,7 @@ export function ChatInput({
 
     const editor = useEditor({
       extensions: [
-        StarterKit.configure({
-          heading: false,
-          blockquote: false,
-          bulletList: false,
-          orderedList: false,
-          codeBlock: false,
-          horizontalRule: false,
-          listItem: false,
-          code: false,
-          bold: false,
-          italic: false,
-          strike: false,
-          // Links are drawn by WebLinkDecoration and open only from their preview card.
-          link: false,
-          underline: false,
-          dropcursor: false,
-        }),
-        Placeholder.configure({ placeholder: () => placeholderTextRef.current }),
+        ...createComposerBaseExtensions(() => placeholderTextRef.current),
         MentionNode,
         AttachmentNode,
         PasteChipNode,
@@ -1870,10 +1837,7 @@ export function ChatInput({
       content: '',
       editable: !isRemoteLocked,
       editorProps: {
-        attributes: {
-          class: 'w-full min-h-9 max-h-30 overflow-y-auto text-sm leading-6 outline-none text-foreground',
-          'data-chat-input-editor': 'true',
-        },
+        attributes: { ...COMPOSER_EDITOR_ATTRIBUTES },
         handleKeyDown: (_view, event) => {
           lastKeyRef.current = clientKeyEvent(event)
           return handleKeyDownRef.current(event)
@@ -2306,14 +2270,10 @@ export function ChatInput({
         <ModAbovePrompt isWorking={status === 'streaming'} sessionId={displayedSessionId ?? null} isComposerEmpty={isComposerEmpty} />
         <SessionContinuationBanner />
         <PluginStatusLines statuses={pluginStatus} />
-        <div
+        <ComposerBox
           className={cn(
-            'relative mx-3 mb-1 rounded-xl border border-border px-3 py-2',
-            // ComposerModeBorder draws the border instead, and its halo sits
-            // at z-index -1 in this box's own stacking context. z-10 is what
-            // the slash popups already carried, so they still stack as before.
             borderMode && 'z-10 border-transparent',
-            isDragging && 'ring-2 ring-inset ring-primary/50'
+            isDragging && 'ring-2 ring-inset ring-primary/50',
           )}
           onDragEnter={handleDragEnter}
           onDragLeave={handleDragLeave}
@@ -2529,7 +2489,7 @@ export function ChatInput({
             <span className="text-xs font-medium text-primary">{t('chat.dropToAttach')}</span>
           </div>
         )}
-        </div>
+        </ComposerBox>
       </div>
       </DesktopUserBubblePorts>
     )

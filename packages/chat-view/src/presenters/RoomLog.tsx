@@ -21,6 +21,7 @@ import {
 import { BotMascotAvatar } from './BotMascotAvatar'
 import { dateSeparators } from './message-time'
 import { MessageDateSeparator, MessageTimestamp } from './MessageTime'
+import { UserTextPresenter } from './UserText'
 
 function RoomCopyButton({
   text,
@@ -104,7 +105,9 @@ export function RoomLogPresenter({
         const separatorAt = dateSeparatorAt.get(message.id)
         const renderText = (text: string) =>
           renderMarkdown ? renderMarkdown(text) : <p className="whitespace-pre-wrap break-words">{text}</p>
-        const userBody = renderBody && !renderMarkdown ? renderBody(message) : renderText(message.content)
+        const userBody = renderBody
+          ? renderBody(message)
+          : <UserTextPresenter text={message.content} promptKeywords={[]} />
         const isSelected = selectionMode && Boolean(selectedIds?.has(message.id))
         const checkbox = (
           <AnimatePresence initial={false}>
@@ -179,8 +182,8 @@ export function RoomLogPresenter({
               >
                 {checkbox}
                 <div className={cn('flex min-w-0 flex-1 flex-col items-end gap-0.5', selectionMode && 'pointer-events-none select-none')}>
-                  <div className="relative w-fit min-w-0 max-w-[90%] @xl:max-w-[92%] @2xl:max-w-[94%]">
-                    <BotChatUserBubble className="max-w-full @xl:max-w-full @2xl:max-w-full">{userBody}</BotChatUserBubble>
+                  <div className="relative w-fit min-w-0 max-w-[90%]">
+                    <BotChatUserBubble className="max-w-full">{userBody}</BotChatUserBubble>
                     {reactions}
                   </div>
                   {!selectionMode && (
@@ -202,8 +205,8 @@ export function RoomLogPresenter({
         const segments = renderBody && !renderMarkdown ? null : splitMarkdownProseSegments(message.content)
         const lastProseIndex = segments ? segments.findLastIndex((segment) => segment.kind === 'prose') : 0
         const proseWithReactions = (content: ReactNode, key?: number) => (
-          <div key={key} className="relative w-fit min-w-0 max-w-[90%] @xl:max-w-[92%] @2xl:max-w-[94%]">
-            <BotChatBotBubble className="max-w-full @xl:max-w-full @2xl:max-w-full">{content}</BotChatBotBubble>
+          <div key={key} className="relative w-fit min-w-0 max-w-[90%]">
+            <BotChatBotBubble className="max-w-full">{content}</BotChatBotBubble>
             {reactions}
           </div>
         )

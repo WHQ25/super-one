@@ -16,6 +16,15 @@ vi.mock('react-i18next', () => ({
 describe('RoomView', () => {
   beforeEach(() => {
     Element.prototype.scrollIntoView = vi.fn()
+    if (!Range.prototype.getClientRects) {
+      Range.prototype.getClientRects = () => ({ length: 0, item: () => null, [Symbol.iterator]: function* () {} } as DOMRectList)
+    }
+    if (!Range.prototype.getBoundingClientRect) {
+      Range.prototype.getBoundingClientRect = () => new DOMRect(0, 0, 0, 0)
+    }
+    if (!document.elementFromPoint) {
+      document.elementFromPoint = () => null
+    }
   })
 
   it('renders transcript without overlay header or card background', async () => {
@@ -45,11 +54,34 @@ describe('RoomView', () => {
     const input = await screen.findByRole('textbox')
     await user.type(input, '@do')
     await user.click(await screen.findByRole('option', { name: /Docs Keeper/ }))
-    await user.type(input, 'check notes{Enter}')
+    await user.keyboard('check notes{Enter}')
 
     await waitFor(() => {
-      expect(postSpy).toHaveBeenCalledWith('room-release', '@docs-keeper check notes')
+      expect(postSpy).toHaveBeenCalledWith(
+        'room-release',
+        '<superone-ref><kind>agent</kind><name>Docs Keeper</name><value>docs-keeper</value></superone-ref> check notes',
+        { mentions: [{ kind: 'agent', value: 'docs-keeper', displayName: 'Docs Keeper' }] },
+      )
     })
+  })
+
+  it('shows built-in capabilities alongside room members in @mention popup and hides single-bot portals', async () => {
+    const user = userEvent.setup()
+    const api = botApiFixture([], {
+      rooms: [roomFixture()],
+      roomMessages: { 'room-release': [] },
+    })
+    render(<RoomView roomId="room-release" api={api} bots={[]} />)
+
+    const input = await screen.findByRole('textbox')
+    await user.type(input, '@')
+
+    expect(await screen.findByRole('option', { name: /Docs Keeper/ })).toBeTruthy()
+    expect(screen.getByText('chat.mentionPopup.capabilityBrowser')).toBeTruthy()
+    expect(screen.getByText('chat.mentionPopup.capabilitySession')).toBeTruthy()
+    expect(screen.getByText('chat.mentionPopup.capabilityEnvironment')).toBeTruthy()
+    expect(screen.queryByText('chat.mentionPopup.capabilityMemory')).toBeNull()
+    expect(screen.queryByText('chat.mentionPopup.capabilityProject')).toBeNull()
   })
 
   it('shows stop button when a bot is replying', async () => {
@@ -113,10 +145,11 @@ describe('RoomView', () => {
     expect(composer?.className).toContain('px-3')
     expect(composer?.className).toContain('py-2')
 
-    const textarea = screen.getByRole('textbox')
-    expect(textarea.getAttribute('rows')).toBe('1')
-    expect(textarea.className).toContain('min-h-9')
-    expect(textarea.className).toContain('leading-6')
+    const editor = screen.getByRole('textbox')
+    expect(editor.getAttribute('contenteditable')).toBe('true')
+    expect(editor.className).toContain('tiptap')
+    expect(editor.className).toContain('min-h-9')
+    expect(editor.className).toContain('leading-6')
   })
 
   it('uses Bot Group terminology across English and Chinese locales', () => {

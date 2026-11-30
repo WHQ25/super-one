@@ -11,7 +11,7 @@
  * each sees what the one before it said.
  */
 
-import { isRoomPass, parseRoomMentions, ROOM_MESSAGE_MAX, ROOM_TURN_CEILING, roomFloor, roomMessagePreview, roomTurnText, type RoomMessage, type RoomSender, type RoomSummary } from '@superone/shared/bot-rooms'
+import { isRoomPass, parseRoomMentions, ROOM_MESSAGE_MAX, ROOM_TURN_CEILING, roomFloor, roomMessagePreview, roomTurnText, type RoomMessage, type RoomPostOptions, type RoomSender, type RoomSummary } from '@superone/shared/bot-rooms'
 import {
   appendRoomMessage,
   deleteRoomRow,
@@ -87,7 +87,7 @@ export class RoomFloor {
    * A message from the user (the room view) or a bot (its reply, or
    * `room_send`). Hands the floor on and returns the stored message.
    */
-  post(roomId: string, sender: RoomSender, content: string): RoomMessage {
+  post(roomId: string, sender: RoomSender, content: string, options?: RoomPostOptions): RoomMessage {
     const room = getRoomRow(roomId)
     if (!room) throw Object.assign(new Error(`Room not found: ${roomId}`), { code: 'not_found' })
     const text = content.trim()
@@ -96,8 +96,11 @@ export class RoomFloor {
     if (sender.kind === 'bot' && !room.members.some((member) => member.botId === sender.botId)) {
       throw Object.assign(new Error('Only a member of the room can post to it.'), { code: 'forbidden' })
     }
-    const mentions = parseRoomMentions(text, room.members, sender.kind === 'bot' ? sender.botId : undefined)
-    const message = appendRoomMessage(roomId, sender, text, mentions)
+    const mentions = parseRoomMentions(text, room.members, sender.kind === 'bot' ? sender.botId : undefined, options?.mentions)
+    const appended = appendRoomMessage(roomId, sender, text, mentions)
+    const message: RoomMessage = !appended.structuredMentions?.length && options?.mentions?.length
+      ? { ...appended, structuredMentions: [...options.mentions] }
+      : appended
     if (sender.kind === 'user') this.stopped.delete(roomId)
     this.handOn(roomId, message)
     this.deps.onChanged(roomId)
@@ -168,7 +171,13 @@ export class RoomFloor {
     this.deps.onChanged(room.id)
     try {
       const turn = await seat.deliver(
-        roomTurnText({ roomName: room.name, you: member.name, members: room.members, messages: unseen }),
+        roomTurnText({
+          roomName: room.name,
+          you: member.name,
+          members: room.members,
+          messages: unseen,
+          harness: bot.spec.runtime.harnessId === 'codex' ? 'codex' : 'claude',
+        }),
         `room-${room.id}-${lastSeq}-${botId}`,
       )
       setRoomCursor(room.id, botId, lastSeq)

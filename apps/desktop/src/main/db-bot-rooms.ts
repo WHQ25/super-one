@@ -1,7 +1,7 @@
 import type Database from 'better-sqlite3'
 import { randomUUID } from 'node:crypto'
 import { readBotSpec } from '@superone/shared/bot'
-import type { RoomMember, RoomMessage, RoomSender } from '@superone/shared/bot-rooms'
+import { extractRoomStructuredMentions, type RoomMember, type RoomMessage, type RoomSender } from '@superone/shared/bot-rooms'
 import { getDb } from './database'
 
 /**
@@ -138,10 +138,13 @@ type DbMessage = { id: string; room_id: string; seq: number; sender_kind: string
 function mapMessage(row: DbMessage): RoomMessage {
   let mentions: string[] = []
   try { mentions = JSON.parse(row.mentions_json) as string[] } catch { /* an unreadable list mentions nobody */ }
+  const structuredMentions = extractRoomStructuredMentions(row.content)
   return {
     id: row.id, roomId: row.room_id, seq: row.seq,
     sender: row.sender_kind === 'bot' && row.sender_bot_id ? { kind: 'bot', botId: row.sender_bot_id } : { kind: 'user' },
-    content: row.content, mentions, createdAt: row.created_at,
+    content: row.content, mentions,
+    ...(structuredMentions.length > 0 ? { structuredMentions } : {}),
+    createdAt: row.created_at,
   }
 }
 

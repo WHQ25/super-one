@@ -1,5 +1,6 @@
 import type { BotSummary } from '@superone/shared/bot'
 import type { BotFileRef, BotFilesView, BotManagementAPI, BotMemoryNoteView } from '@superone/shared/bot-management'
+import { parseRoomMentions, type RoomMessage, type RoomSummary } from '@superone/shared/bot-rooms'
 
 export interface BotRoutinesFixture {
   routines?: import('@superone/shared/bot-management').BotRoutineView[]
@@ -103,9 +104,20 @@ export function botApiFixture(initial: BotSummary[], files: BotFilesFixture = {}
     },
     deleteRoom: async (roomId) => { rooms = rooms.filter((room) => room.id !== roomId); roomListeners.forEach((listener) => listener(roomId)) },
     roomMessages: async (roomId) => logs[roomId] ?? [],
-    postRoomMessage: async (roomId, text) => {
+    postRoomMessage: async (roomId, text, options) => {
       const log = logs[roomId] ?? []
-      const message = { id: `m${log.length + 1}`, roomId, seq: log.length + 1, sender: { kind: 'user' as const }, content: text, mentions: [], createdAt: new Date(0).toISOString() }
+      const room = rooms.find((item) => item.id === roomId)
+      const mentions = room ? parseRoomMentions(text, room.members, undefined, options?.mentions) : []
+      const message: RoomMessage = {
+        id: `m${log.length + 1}`,
+        roomId,
+        seq: log.length + 1,
+        sender: { kind: 'user' as const },
+        content: text,
+        mentions,
+        ...(options?.mentions?.length ? { structuredMentions: [...options.mentions] } : {}),
+        createdAt: new Date(0).toISOString(),
+      }
       logs[roomId] = [...log, message]
       roomListeners.forEach((listener) => listener(roomId))
       return message

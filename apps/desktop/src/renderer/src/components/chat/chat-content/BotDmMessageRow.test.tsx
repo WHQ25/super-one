@@ -214,7 +214,7 @@ describe('BotChatTranscript & BotDmMessageRow helpers', () => {
     expect(container.querySelector('[data-bot-avatar]')).toBeNull()
   })
 
-  it('renders BotChatBotBubble and BotChatUserBubble with wide responsive widths and overflow-safe pre styling', () => {
+  it('renders BotChatBotBubble and BotChatUserBubble with unified 90% max width and overflow-safe pre styling', () => {
     const { container } = render(
       <div>
         <BotChatUserBubble>Hello</BotChatUserBubble>
@@ -223,15 +223,15 @@ describe('BotChatTranscript & BotDmMessageRow helpers', () => {
     )
     const userBubble = container.querySelector('[data-bot-chat-message="user"] > div')
     expect(userBubble?.className).toContain('max-w-[90%]')
-    expect(userBubble?.className).toContain('@xl:max-w-[92%]')
-    expect(userBubble?.className).toContain('@2xl:max-w-[94%]')
+    expect(userBubble?.className).not.toContain('@xl:max-w-[92%]')
+    expect(userBubble?.className).not.toContain('@2xl:max-w-[94%]')
 
     const botBubble = container.querySelector('[data-bot-prose-bubble]')
     expect(botBubble?.textContent).toBe('World')
     expect(botBubble?.className).toContain('px-3 py-1.5')
     expect(botBubble?.className).toContain('max-w-[90%]')
-    expect(botBubble?.className).toContain('@xl:max-w-[92%]')
-    expect(botBubble?.className).toContain('@2xl:max-w-[94%]')
+    expect(botBubble?.className).not.toContain('@xl:max-w-[92%]')
+    expect(botBubble?.className).not.toContain('@2xl:max-w-[94%]')
     expect(botBubble?.className).toContain('[&_pre]:max-w-full')
     expect(botBubble?.className).toContain('[&_pre]:overflow-x-auto')
   })

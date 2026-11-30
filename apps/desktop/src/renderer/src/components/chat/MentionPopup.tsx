@@ -81,9 +81,11 @@ import { useMcpMentionSearch } from '@/components/mcp-apps/mention-search'
 import type { McpAppRoute } from '@/components/mcp-apps/desktop-executor'
 import { McpMentionRow, McpMentionStatus, mcpMentionFlatItems, type McpMentionFlatItem } from './McpMentionRows'
 import type { BotSummary } from '@superone/shared/bot'
+import type { RoomMember } from '@superone/shared/bot-rooms'
 import {
   BOT_MENTION_GROUP_ORDER,
   botMentionGroupKey,
+  fuzzyIndices,
   isBotMentionFlatItem,
   matchBotMentionItems,
   matchBotMentionPortals,
@@ -113,6 +115,8 @@ interface MentionPopupProps {
   /** Session whose MCP servers are asked for `mentions/search` items; none without a session. */
   mcpRoute?: McpAppRoute | null
   activeBot?: BotSummary | null
+  roomMembers?: readonly RoomMember[]
+  roomBots?: readonly BotSummary[]
 }
 
 /** Built-in entry that opens session search (not a capability-prompt-tags id). */
@@ -343,9 +347,11 @@ function MentionAppIcon({ uri, desktop }: { uri?: string; desktop?: boolean }) {
 }
 
 export const MentionPopup = forwardRef<MentionPopupHandle, MentionPopupProps>(
-  function MentionPopup({ query, selectedIndex, onSelect, onSetSelectedIndex, onResultState, showAgents = true, mcpRoute = null, activeBot = null }, ref) {
+  function MentionPopup({ query, selectedIndex, onSelect, onSetSelectedIndex, onResultState, showAgents = true, mcpRoute = null, activeBot = null, roomMembers, roomBots }, ref) {
     const { t, i18n } = useTranslation()
-    const { projectPath: activeProject, fileRoot } = useMentionContext()
+    const { projectPath: contextProject, fileRoot } = useMentionContext()
+    const isRoomMode = roomMembers !== undefined
+    const activeProject = isRoomMode ? (contextProject ?? roomBots?.[0]?.homePath ?? '~') : contextProject
     const recentFolders = useAppStore((s) => s.recentFolders)
     const agents = useActiveSession((s) => s.agents)
     const additionalDirs = useActiveSession((s) => s.additionalDirs)
@@ -385,15 +391,15 @@ export const MentionPopup = forwardRef<MentionPopupHandle, MentionPopupProps>(
     const botData = useBotMentionData(activeBot)
     const parsedBotQuery = useMemo(() => (activeBot ? parseBotMentionQuery(query) : null), [activeBot, query])
     const isBotPortalMode = parsedBotQuery !== null
-    const git = useGitMention(activeBot ? '' : query, activeBot ? null : fileRoot)
-    const isGitMode = !activeBot && git.isGitMode
+    const git = useGitMention((activeBot || isRoomMode) ? '' : query, (activeBot || isRoomMode) ? null : fileRoot)
+    const isGitMode = !activeBot && !isRoomMode && git.isGitMode
     const isPortalMode = isSessionMode || isEnvironmentMode || isGitMode || isBotPortalMode
-    const directSearch = !isPortalMode && shouldDirectSearch(query, activeBot ? [] : git.portals)
+    const directSearch = !isPortalMode && shouldDirectSearch(query, (activeBot || isRoomMode) ? [] : git.portals)
 
     const [sessionRows, setSessionRows] = useState<PinnedSessionEntry[]>([])
     const [sessionLoading, setSessionLoading] = useState(false)
     const [sessionSettledFor, setSessionSettledFor] = useState<string | null>(null)
-    const directPending = directSearch && (sessionSettledFor !== query || (!activeBot && !git.settled))
+    const directPending = directSearch && (sessionSettledFor !== query || (!activeBot && !isRoomMode && !git.settled))
 
     const isBrowseMode = !isPortalMode && (!query || query.endsWith('/'))
     // Server items sit beside capabilities: on `@` and plain queries, not inside a portal or a folder.
@@ -458,7 +464,7 @@ export const MentionPopup = forwardRef<MentionPopupHandle, MentionPopupProps>(
 
       // Portal modes (session / git) load via their own effects. Mark the file
       // search finished so the empty gate does not wait on a request we skipped.
-      if (isPortalMode || activeBot) {
+      if (isPortalMode || activeBot || isRoomMode) {
         setDirEntries([])
         setSearchResults([])
         finish(query, () => {})
@@ -553,7 +559,7 @@ export const MentionPopup = forwardRef<MentionPopupHandle, MentionPopupProps>(
           })
       }, MENTION_SEARCH_DEBOUNCE_MS)
       return () => { if (debounceRef.current) clearTimeout(debounceRef.current) }
-    }, [query, fileRoot, additionalDirs, agentEntries, isBrowseMode, scopeDir, isPortalMode, activeBot])
+    }, [query, fileRoot, additionalDirs, agentEntries, isBrowseMode, scopeDir, isPortalMode, activeBot, isRoomMode])
 
     useEffect(() => {
       if (selectedIndex >= 0) {
@@ -717,7 +723,7 @@ export const MentionPopup = forwardRef<MentionPopupHandle, MentionPopupProps>(
       }
       if (activeBot) {
         matches.push(...matchBotMentionPortals(query, t))
-      } else {
+      } else if (!isRoomMode) {
         const ghDisabledReason =
           git.availability === 'not-repo' || git.availability === 'unsupported'
             ? git.availability
@@ -770,7 +776,7 @@ export const MentionPopup = forwardRef<MentionPopupHandle, MentionPopupProps>(
         )
       }
       return matches
-    }, [activeBot, capabilityLabel, sessionPortalLabel, query, isBrowseMode, isPortalMode, capabilityEnabled, catalogReady, git.availability, git.githubAvailable, t])
+    }, [activeBot, isRoomMode, capabilityLabel, sessionPortalLabel, query, isBrowseMode, isPortalMode, capabilityEnabled, catalogReady, git.availability, git.githubAvailable, t])
 
     const sessionFlatItems = useCallback((rows: PinnedSessionEntry[], titleQ: string, showProject: boolean): FlatItem[] => {
       return rows.map((row) => {
@@ -885,9 +891,33 @@ export const MentionPopup = forwardRef<MentionPopupHandle, MentionPopupProps>(
     }, [parsedBotQuery, botData])
 
     const directBotItems = useMemo<FlatItem[]>(() => {
-      if (!activeBot || isPortalMode) return []
-      return matchDirectBotMentions(query, botData)
-    }, [activeBot, isPortalMode, query, botData])
+      if (isPortalMode) return []
+      if (activeBot) return matchDirectBotMentions(query, botData)
+      if (!isRoomMode || !roomMembers) return []
+      const descriptions = new Map<string, string>()
+      for (const bot of roomBots ?? []) {
+        if (bot.description) descriptions.set(bot.id, bot.description)
+      }
+      const trimmed = query.trim()
+      const out: FlatItem[] = []
+      for (const member of roomMembers) {
+        const nameIdx = fuzzyIndices(member.name, trimmed)
+        const slugIdx = fuzzyIndices(member.slug, trimmed)
+        const description = descriptions.get(member.botId) ?? `@${member.slug}`
+        const descIdx = trimmed ? fuzzyIndices(description, trimmed) : []
+        if (nameIdx === null && slugIdx === null && descIdx === null) continue
+        out.push({
+          kind: 'bot-ref',
+          id: member.botId,
+          slug: member.slug,
+          name: member.name,
+          description,
+          avatar: member.avatar,
+          matchIndices: nameIdx ?? [],
+        })
+      }
+      return out
+    }, [activeBot, isRoomMode, roomMembers, roomBots, isPortalMode, query, botData])
 
     const matchedDesktopApps = useMemo<FlatItem[]>(() => {
       // Computer Use lists every installed app. A connected browser extension
@@ -975,7 +1005,10 @@ export const MentionPopup = forwardRef<MentionPopupHandle, MentionPopupProps>(
     // Server sections are dynamic; they go right before files, which can run long.
     const mcpGroupKeys = useMemo(() => mcp.sources.map(mcpMentionGroupKey), [mcp.sources])
     const mentionGroups = useMemo(() => {
-      const base = MENTION_GROUP_ORDER.flatMap((key) => key === 'file' ? [...mcpGroupKeys, key] : [key])
+      const orderSeed = isRoomMode
+        ? ['bot-ref', ...MENTION_GROUP_ORDER.filter((key) => key !== 'bot-ref')]
+        : MENTION_GROUP_ORDER
+      const base = orderSeed.flatMap((key) => key === 'file' ? [...mcpGroupKeys, key] : [key])
       const trimmed = query.trim()
       if (!trimmed) return groupItems(flatItems, mentionGroupKey, base)
       const bestByGroup = new Map<string, MentionMatchKey>()
@@ -1016,7 +1049,7 @@ export const MentionPopup = forwardRef<MentionPopupHandle, MentionPopupProps>(
         return order.indexOf(a) - order.indexOf(b)
       })
       return groupItems(flatItems, mentionGroupKey, rankedOrder)
-    }, [flatItems, mcpGroupKeys, query])
+    }, [flatItems, isRoomMode, mcpGroupKeys, query])
     const orderedItems = useMemo(() => mentionGroups.flatMap((g) => g.items), [mentionGroups])
 
     // Clamp selected index when a portal list grows/shrinks
@@ -1210,6 +1243,7 @@ export const MentionPopup = forwardRef<MentionPopupHandle, MentionPopupProps>(
             setItemRef={setItemRef(i)}
             onHover={() => onSetSelectedIndex(i)}
             onSelect={() => handleItemClick(item, item.kind === 'bot-portal' ? 'navigate' : 'select')}
+            optionRole={isRoomMode}
           />
         )
       }
@@ -1614,6 +1648,8 @@ export const MentionPopup = forwardRef<MentionPopupHandle, MentionPopupProps>(
       >
         <div
           ref={listScrollRef}
+          role={isRoomMode ? 'listbox' : undefined}
+          aria-label={isRoomMode ? t('rooms.members') : undefined}
           // The container the stacked rows (`mention-row-layout`) measure.
           className="@container overflow-y-auto p-1 flex-1 min-h-0"
         >
@@ -1679,7 +1715,7 @@ export const MentionPopup = forwardRef<MentionPopupHandle, MentionPopupProps>(
                 ) : null}
               </div>
             </div>
-          ) : !activeBot && (breadcrumbs.length > 0 || (isBrowseMode && projectName)) ? (
+          ) : !activeBot && !isRoomMode && (breadcrumbs.length > 0 || (isBrowseMode && projectName)) ? (
             <div className="flex items-center gap-0.5 px-2 py-1 text-xs text-muted-foreground">
               <button
                 onMouseDown={(e) => e.preventDefault()}

@@ -100,20 +100,24 @@ export function BotMentionRow({
   setItemRef,
   onHover,
   onSelect,
+  optionRole = false,
 }: {
   item: BotMentionFlatItem
   selected: boolean
   setItemRef: (el: HTMLButtonElement | null) => void
   onHover: () => void
   onSelect: () => void
+  optionRole?: boolean
 }) {
   const rowClass = mentionRowClass(selected)
+  const roleProps = optionRole ? { role: 'option' as const, 'aria-selected': selected } : {}
 
   if (item.kind === 'bot-portal') {
     return (
       <button
         ref={setItemRef}
         type="button"
+        {...roleProps}
         onMouseDown={(e) => e.preventDefault()}
         onClick={onSelect}
         onMouseEnter={onHover}
@@ -140,14 +144,13 @@ export function BotMentionRow({
       <button
         ref={setItemRef}
         type="button"
+        {...roleProps}
         onMouseDown={(e) => e.preventDefault()}
         onClick={onSelect}
         onMouseEnter={onHover}
         className={cn(rowClass, STACKED_ROW_CLASS)}
       >
-        <span className={STACKED_ICON_CLASS}>
-          <BotMascotAvatar bot={{ name: item.name, avatar: item.avatar }} size="xs" interactive={false} />
-        </span>
+        <BotMascotAvatar bot={{ name: item.name, avatar: item.avatar }} size="xs" interactive={false} className={STACKED_ICON_CLASS} />
         <span className={STACKED_BODY_CLASS}>
           <span className="truncate font-medium">
             <HighlightedText text={item.name} indices={item.matchIndices} />
@@ -165,14 +168,13 @@ export function BotMentionRow({
       <button
         ref={setItemRef}
         type="button"
+        {...roleProps}
         onMouseDown={(e) => e.preventDefault()}
         onClick={onSelect}
         onMouseEnter={onHover}
         className={cn(rowClass, STACKED_ROW_CLASS)}
       >
-        <span className={STACKED_ICON_CLASS}>
-          <BookOpen className="size-3.5 text-muted-foreground" />
-        </span>
+        <BookOpen className={cn('size-3.5 shrink-0 text-muted-foreground', STACKED_ICON_CLASS)} />
         <span className={STACKED_BODY_CLASS}>
           <span className="truncate font-medium">
             <HighlightedText text={item.path} indices={item.matchIndices} />
@@ -189,14 +191,13 @@ export function BotMentionRow({
     <button
       ref={setItemRef}
       type="button"
+      {...roleProps}
       onMouseDown={(e) => e.preventDefault()}
       onClick={onSelect}
       onMouseEnter={onHover}
       className={cn(rowClass, STACKED_ROW_CLASS)}
     >
-      <span className={STACKED_ICON_CLASS}>
-        <FolderGit2 className="size-3.5 text-muted-foreground" />
-      </span>
+      <FolderGit2 className={cn('size-3.5 shrink-0 text-muted-foreground', STACKED_ICON_CLASS)} />
       <span className={STACKED_BODY_CLASS}>
         <span className="truncate font-medium">
           <HighlightedText text={item.name} indices={item.matchIndices} />

@@ -99,7 +99,7 @@ export function BotConfirmProjects({
                 <FolderGit2 className="size-3 shrink-0 text-muted-foreground" />
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-xs text-foreground" title={project.path}>{project.path}</div>
-                  <div className="truncate text-[10px] text-muted-foreground" title={project.remote}>{project.remote}</div>
+                  <div className="truncate text-2xs text-muted-foreground" title={project.remote}>{project.remote}</div>
                 </div>
                 <button
                   type="button"
@@ -120,7 +120,7 @@ export function BotConfirmProjects({
           {availableKnown.length > 0 && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button type="button" size="sm" variant="outline" className="h-6 px-2 text-[11px]">
+                <Button type="button" size="sm" variant="outline" className="h-6 px-2 text-xs">
                   <Plus className="size-3" />
                   {t(`${P}.pickKnownProject`)}
                 </Button>
@@ -129,19 +129,19 @@ export function BotConfirmProjects({
                 {availableKnown.map((item) => (
                   <DropdownMenuItem key={item.projectId} onSelect={() => void pickKnownProject(item)}>
                     <span className="truncate">{item.name || item.path}</span>
-                    <span className="ml-2 max-w-40 truncate text-[10px] text-muted-foreground">{item.path}</span>
+                    <span className="ml-2 max-w-40 truncate text-2xs text-muted-foreground">{item.path}</span>
                   </DropdownMenuItem>
                 ))}
               </DropdownMenuContent>
             </DropdownMenu>
           )}
           {computer.kind === 'host' && (
-            <Button type="button" size="sm" variant="outline" className="h-6 px-2 text-[11px]" onClick={() => void pickLocalFolder()}>
+            <Button type="button" size="sm" variant="outline" className="h-6 px-2 text-xs" onClick={() => void pickLocalFolder()}>
               <FolderOpen className="size-3" />
               {t(`${P}.browseFolder`)}
             </Button>
           )}
-          <Button type="button" size="sm" variant="ghost" className="h-6 px-2 text-[11px]" onClick={() => setAdding((open) => !open)}>
+          <Button type="button" size="sm" variant="ghost" className="h-6 px-2 text-xs" onClick={() => setAdding((open) => !open)}>
             <Plus className="size-3" />
             {t(`${P}.addProject`)}
           </Button>
@@ -164,13 +164,13 @@ export function BotConfirmProjects({
               className="h-7 text-xs"
             />
             <div className="flex justify-end gap-1.5">
-              <Button type="button" size="sm" variant="ghost" className="h-6 px-2 text-[11px]" onClick={() => setAdding(false)}>
+              <Button type="button" size="sm" variant="ghost" className="h-6 px-2 text-xs" onClick={() => setAdding(false)}>
                 {t('common.cancel')}
               </Button>
               <Button
                 type="button"
                 size="sm"
-                className="h-6 px-2 text-[11px]"
+                className="h-6 px-2 text-xs"
                 disabled={!isAbsolutePath(pathInput.trim()) || !remoteInput.trim()}
                 onClick={() => addProject(pathInput, remoteInput)}
               >

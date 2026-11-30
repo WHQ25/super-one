@@ -62,7 +62,7 @@ export function BotConfirmIdentity({
         </div>
       )}
       <div className="space-y-1">
-        <span className="block text-[11px] text-muted-foreground">{t(`${P}.fields.description`)}</span>
+        <span className="block text-xs text-muted-foreground">{t(`${P}.fields.description`)}</span>
         <textarea
           value={description}
           maxLength={BOT_DESCRIPTION_MAX}

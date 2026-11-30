@@ -8,7 +8,7 @@ import type { ChatMessage } from '@superone/shared/agent-types'
 import { ToolBlock } from './ToolBlock'
 
 const toolName = 'mcp__superone__session_collab_request'
-const input = JSON.stringify({ launches: [{ name: 'Wren', role: 'Implementer' }] })
+const input = JSON.stringify({ launches: [{ title: 'Wren - Implementer' }] })
 
 afterEach(async () => {
   cleanup()

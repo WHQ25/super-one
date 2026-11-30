@@ -99,7 +99,7 @@ describe('a collaboration child whose parent runs on another machine', () => {
     expect(local.send).not.toHaveBeenCalled()
 
     const refused = await call('child', 'session_collab_request', {
-      launches: [{ agentId: 'claude-base', summary: 's', name: 'n', role: 'r' }],
+      launches: [{ agentId: 'claude-base', summary: 's', title: 'n' }],
     }) as { isError?: boolean; content: Array<{ text: string }> }
     expect(refused.isError).toBe(true)
     expect(refused.content[0]!.text).toMatch(/Nested collaboration is not supported/)

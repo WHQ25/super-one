@@ -28,7 +28,7 @@ beforeEach(() => {
       is_hidden INTEGER, is_settled INTEGER, git_branch TEXT, worktree_path TEXT, is_automation INTEGER,
       automation_id TEXT, provider_session_id TEXT, provider_id TEXT, provider TEXT,
       acp_agent_id TEXT, selected_model TEXT, tags_json TEXT, remote_controller_json TEXT,
-      seen_completed_message_id TEXT, bot_id TEXT, bot_role TEXT, bot_unread INTEGER NOT NULL DEFAULT 0
+      seen_completed_message_id TEXT, bot_id TEXT, bot_role TEXT, bot_control TEXT, bot_unread INTEGER NOT NULL DEFAULT 0
     );
     CREATE TABLE session_collaboration_grants (child_session_id TEXT, parent_session_id TEXT, kind TEXT, config_json TEXT);
     CREATE TABLE chat_messages (session_id TEXT);

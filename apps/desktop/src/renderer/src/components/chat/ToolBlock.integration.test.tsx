@@ -438,7 +438,7 @@ describe('ToolBlock error auto-collapse', () => {
     )
 
     expect(screen.getByText(/session started/i)).not.toBeNull()
-    expect(screen.getByText('Agent')).not.toBeNull()
+    expect(screen.getByText('Agent session')).not.toBeNull()
     expect(screen.getByText(/error/i)).not.toBeNull()
     expect(screen.queryByText(/collaboration session started/i)).toBeNull()
     expect(screen.queryByText(result)).toBeNull()

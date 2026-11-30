@@ -96,15 +96,14 @@ export function isFollowingTail(viewport: HTMLElement): boolean | undefined {
 export function useChatScroll({ scrollViewportRef }: UseChatScrollOptions): UseChatScrollReturn {
   const scope = useSessionScope()
   const messages = useActiveSession((s) => s.messages)
-  const activeSessionId = useActiveSession((s) => s._activeSessionId)
-  const sessionId = scope?.sessionId ?? activeSessionId
+  const sessionId = useActiveSession((s) => scope?.sessionId ?? s._activeSessionId)
   const realtime = useCodexRealtimeViewStore((s) => sessionId
     ? s.sessions[sessionId] ?? EMPTY_CODEX_REALTIME_SESSION_VIEW
     : EMPTY_CODEX_REALTIME_SESSION_VIEW)
   const showRealtime = realtime.hasTimeline && realtime.view === 'realtime'
   // The two views mount different viewports, even within the same session.
   const viewKey = showRealtime ? 'realtime' : 'thread'
-  const sessionKey = scope ? `${scope.projectPath}\0${scope.sessionId}` : activeSessionId
+  const sessionKey = scope ? `${scope.projectPath}\0${scope.sessionId}` : sessionId
   const pendingPlanApproval = useActiveSession((s) => s.pendingPlanApproval)
 
   // Explicit upward input pauses following. It resumes only from a downward

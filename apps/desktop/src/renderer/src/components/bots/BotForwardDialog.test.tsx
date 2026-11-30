@@ -69,7 +69,7 @@ describe('BotSelectionBar & BotForwardDialog', () => {
       />,
     )
 
-    fireEvent.change(getByPlaceholderText('Search bots or rooms…'), { target: { value: 'Release' } })
+    fireEvent.change(getByPlaceholderText('Search bots or Bot Groups…'), { target: { value: 'Release' } })
     fireEvent.click(getByText('Release Room'))
     fireEvent.change(getByPlaceholderText('Add an optional note…'), { target: { value: 'Please review' } })
     fireEvent.click(getByRole('button', { name: 'Send' }))
@@ -82,7 +82,7 @@ describe('BotSelectionBar & BotForwardDialog', () => {
     })
     expect(onForwarded).toHaveBeenCalledTimes(1)
 
-    fireEvent.change(getByPlaceholderText('Search bots or rooms…'), { target: { value: 'QA' } })
+    fireEvent.change(getByPlaceholderText('Search bots or Bot Groups…'), { target: { value: 'QA' } })
     fireEvent.click(getByText('QA Bot'))
     fireEvent.change(getByPlaceholderText('Add an optional note…'), { target: { value: '' } })
     fireEvent.click(getByRole('button', { name: 'Send' }))

@@ -164,7 +164,7 @@ describe('collab wake + agents confirm', () => {
     expect(result.status).toBe('approved')
     if (result.status !== 'approved') throw new Error('expected approved')
     expect(result.launches).toHaveLength(1)
-    expect(result.launches[0]).toMatchObject({ mode: 'spawn', name: 'Rev', summary: 'Review.' })
+    expect(result.launches[0]).toMatchObject({ mode: 'spawn', title: 'Rev - Reviewer', summary: 'Review.' })
     expect(result.launches[0]).not.toHaveProperty('credential')
     expect(sessions.get(parent.sessionId)?.pendingInteraction).toBeNull()
   })

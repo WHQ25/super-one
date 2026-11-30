@@ -92,7 +92,7 @@ export function BotConfirmComputer({
                   onSelect={() => onChange({ kind: 'remote', environmentId: env.environmentId })}
                 >
                   <span className="flex-1 truncate">{env.label}</span>
-                  <span className={cn('ml-2 text-[10px]', env.connected ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground')}>
+                  <span className={cn('ml-2 text-2xs', env.connected ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground')}>
                     {t(env.connected ? `${P}.computerConnected` : `${P}.computerOffline`)}
                   </span>
                   {selected && <Check className="ml-1 size-3.5 shrink-0 text-primary" />}

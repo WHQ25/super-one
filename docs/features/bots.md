@@ -34,7 +34,8 @@ of the project list, pinned, settled and title search.
 The home is `<superoneHome>/bots/<botId>` (`packages/runtime/src/fs/bot-home.ts`):
 
 ```
-bots/shared/USER.md          who the user is, shared by every bot
+bots/shared/USER.md                  who the user is, shared by every bot
+bots/machines/<machineKey>/MACHINE.md  machine-specific facts/preferences shared by bots on that computer
 bots/<botId>/bot.json        mirror of the definition
 bots/<botId>/SOUL.md         personality and role
 bots/<botId>/memory/         notes; index.md is rebuilt by the host
@@ -57,12 +58,12 @@ self-learning review of the old one.
 
 `SessionManagerPersistence.resolveBotLaunch` is asked on every create and
 resume; `bots/bot-launch.ts` answers from the bot's files, so an edit to
-`SOUL.md` or `USER.md` reaches the next launch. It appends, in this order, the
+`SOUL.md`, `USER.md` or `MACHINE.md` reaches the next launch. It appends, in this order, the
 bot protocol (where its files are, the note format, when to reach the user,
 repositories, where its own tools go, the room
-trust rule), `SOUL.md`, `USER.md` and the memory index, each capped (20,000 /
-4,000 / 20,000 characters, head and tail kept around a marker). The append is
-fixed for a launch so the prompt cache survives a long thread. The session gets `BOT_HOME` and `bots/shared` as additional directories where the harness
+trust rule), `SOUL.md`, `USER.md`, `MACHINE.md` and the memory index, each capped (20,000 /
+4,000 / 4,000 / 20,000 characters, head and tail kept around a marker). The append is
+fixed for a launch so the prompt cache survives a long thread. The session gets `BOT_HOME`, `bots/shared` and `bots/machines/<machineKey>` as additional directories where the harness
 supports them, the bot's permission mode, and is never `unattended`. On the host,
 a `home` session (not a review fork) also receives existing paths from the bot's
 added projects (and recent folders for the main bot) so it can make small,
@@ -114,7 +115,7 @@ moment saves memory before the harness summarizes the conversation. The review i
 cache holds, run unattended and without bot-only tools; nothing it says reaches
 the thread. `botReviewPrompt` states the rules: save only what the work showed,
 update before adding, record corrections, never save a secret or an unresolved
-failure, deprecate instead of delete. The host diffs `memory/` and `USER.md`
+failure, deprecate instead of delete. The host diffs `memory/`, `USER.md` and `MACHINE.md`
 around it and appends one row naming what changed. Reviews never overlap per
 bot, never start while the thread is busy or waiting, and follow the per-bot
 switch in its Activity Panel Bot Info tab. The reviewer works on a `ReviewThread` (busy, turns,
@@ -264,10 +265,10 @@ credentials (`bots/bot-node.ts`):
 - **Home.** `~/.superone/bots/<botId>` on the node, registered there as a
   project when the bot's first session starts. Its notes live there and the bot
   writes them with its file tools; no host rebuilds an index for it. The
-  definition, `SOUL.md` and `USER.md` stay on this desktop, and each new session
-  gets fresh copies of the two files in the node's home, so edits to `SOUL.md`
+  definition, `SOUL.md`, `USER.md` and `MACHINE.md` stay on this desktop, and each new session
+  gets fresh copies of the three files in the node's home, so edits to `SOUL.md`
   go through the bot's Activity Panel Bot Info tab and edits to shared `USER.md`
-  go through Settings → Agent → Bots.
+  and `MACHINE.md` go through Settings → Agent → Bots.
 - **Home Thread.** Opening the bot (`BotService.openHome`) creates the session
   on the node through the environment gateway with the bot's launch prompt as
   `systemPromptAppend` and `bot: { botId, role }`. The node keeps both on the

@@ -71,7 +71,7 @@ export function botNoteMachineTarget(path: string):
 }
 
 /** A file the Bots page reads or edits: the bot's soul, the shared user file, or one memory note. */
-export type BotFileRef = { kind: 'soul' } | { kind: 'user' } | { kind: 'note'; path: string }
+export type BotFileRef = { kind: 'soul' } | { kind: 'user' } | { kind: 'machine' } | { kind: 'note'; path: string }
 
 export interface BotMemoryNoteView {
   /** Under `memory/`, `/`-separated. */
@@ -87,6 +87,7 @@ export interface BotFilesView {
   homePath: string
   soulPath: string
   userPath: string
+  machinePath: string
   notes: BotMemoryNoteView[]
   /** Site, app and repository folders. */
   groups: Array<{ path: string; notes: BotMemoryNoteView[] }>

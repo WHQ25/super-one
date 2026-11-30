@@ -10,7 +10,7 @@ import { join, resolve } from 'node:path'
 import type { HarnessId } from '@superone/shared/agent-types'
 import { botPermissionMode, botSystemPrompt, type BotRole } from '@superone/shared/bot'
 import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
-import { BOT_SOUL, botMemoryDir, botSharedDir, botUserFile } from '@superone/runtime/fs/bot-home'
+import { BOT_SOUL, botMachineDir, botMemoryDir, botSharedDir, botUserFile, ensureBotMachine } from '@superone/runtime/fs/bot-home'
 import type { BotRow } from '../db-bots'
 import type { BotLaunch } from '../session/session-manager'
 import log from '../logger'
@@ -74,7 +74,7 @@ export function botAdditionalDirectories(input: {
 }): string[] {
   const home = input.bot.homePath
   if (!home || !input.bot.spec) return []
-  const base = [home, botSharedDir(input.superoneHome)]
+  const base = [home, botSharedDir(input.superoneHome), botMachineDir(input.superoneHome, input.bot.spec.computer)]
   if (input.role !== 'home' || input.review || input.bot.spec.computer.kind !== 'host') {
     return base
   }
@@ -103,6 +103,7 @@ export function buildBotLaunch(input: BotLaunchInput): BotLaunch | null {
   const home = bot.homePath
   const soulPath = join(home, BOT_SOUL)
   const userPath = botUserFile(input.superoneHome)
+  const machinePath = ensureBotMachine(input.superoneHome, bot.spec.computer)
   const memoryPath = botMemoryDir(home)
   const harness = HARNESS_CAPABILITIES[bot.spec.runtime.harnessId]
   let index: string | null = null
@@ -121,9 +122,11 @@ export function buildBotLaunch(input: BotLaunchInput): BotLaunch | null {
         homePath: home,
         soulPath,
         userPath,
+        machinePath,
         memoryPath,
         soul: readText(soulPath),
         user: readText(userPath),
+        machine: readText(machinePath),
         index,
         protocolExtras: [
           ...botWorkProtocol({ isMain: bot.isMain, role, projectPaths }),

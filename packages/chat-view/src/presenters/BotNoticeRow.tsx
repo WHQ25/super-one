@@ -14,7 +14,7 @@ import { cn } from '@superone/ui/lib/utils'
 type Notice<K extends BotNoticeMeta['kind']> = Extract<BotNoticeMeta, { kind: K }>
 
 function fileLabel(path: string): string {
-  return path === 'USER.md' ? 'USER.md' : path.split('/').pop()!.replace(/\.md$/, '')
+  return path === 'USER.md' || path === 'MACHINE.md' ? path : path.split('/').pop()!.replace(/\.md$/, '')
 }
 
 export function BotLearnedRow({ meta }: { meta: Notice<'learned'> }) {
@@ -28,7 +28,7 @@ export function BotLearnedRow({ meta }: { meta: Notice<'learned'> }) {
         {meta.notes.map((note, index) => (
           <span key={note.path} title={note.path}>
             {index > 0 && ', '}
-            <span className={cn(note.change === 'deprecated' || note.change === 'removed' ? 'line-through' : undefined, note.path === 'USER.md' && 'font-medium')}>
+            <span className={cn(note.change === 'deprecated' || note.change === 'removed' ? 'line-through' : undefined, (note.path === 'USER.md' || note.path === 'MACHINE.md') && 'font-medium')}>
               {fileLabel(note.path)}
             </span>
             {note.change !== 'updated' && <span className="text-muted-foreground/80"> ({t(`chat.botNotice.changes.${note.change}`)})</span>}

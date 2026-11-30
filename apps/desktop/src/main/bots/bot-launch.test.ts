@@ -1,11 +1,11 @@
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../logger', () => ({ default: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 
-import { botSharedDir } from '@superone/runtime/fs/bot-home'
+import { botMachineDir, botMachineFile, botSharedDir } from '@superone/runtime/fs/bot-home'
 import type { BotRow } from '../db-bots'
 import { botAdditionalDirectories, buildBotLaunch } from './bot-launch'
 
@@ -63,6 +63,7 @@ afterEach(() => {
 describe('botAdditionalDirectories and buildBotLaunch', () => {
   it('grants host home sessions access to existing bot project dirs and deduplicates main project paths', () => {
     const shared = botSharedDir(superoneHome)
+    const machine = botMachineDir(superoneHome, { kind: 'host' })
     const bot = makeBot()
     expect(
       botAdditionalDirectories({
@@ -71,7 +72,7 @@ describe('botAdditionalDirectories and buildBotLaunch', () => {
         superoneHome,
         mainProjectPaths: [repoB],
       }),
-    ).toEqual([botHome, shared, repoA])
+    ).toEqual([botHome, shared, machine, repoA])
 
     const mainBot = makeBot({ isMain: true })
     expect(
@@ -81,11 +82,12 @@ describe('botAdditionalDirectories and buildBotLaunch', () => {
         superoneHome,
         mainProjectPaths: [repoA, repoB, join(root, 'missing-main'), repoC, repoB],
       }),
-    ).toEqual([botHome, shared, repoA, repoB, repoC])
+    ).toEqual([botHome, shared, machine, repoA, repoB, repoC])
   })
 
-  it('restricts work, run, room, review, and non-host sessions to home and shared dirs', () => {
+  it('restricts work, run, room, review, and non-host sessions to home, shared, and machine dirs', () => {
     const shared = botSharedDir(superoneHome)
+    const hostMachine = botMachineDir(superoneHome, { kind: 'host' })
     const mainBot = makeBot({ isMain: true })
     for (const role of ['work', 'run', 'room'] as const) {
       expect(
@@ -95,7 +97,7 @@ describe('botAdditionalDirectories and buildBotLaunch', () => {
           superoneHome,
           mainProjectPaths: [repoB],
         }),
-      ).toEqual([botHome, shared])
+      ).toEqual([botHome, shared, hostMachine])
     }
     expect(
       botAdditionalDirectories({
@@ -105,13 +107,14 @@ describe('botAdditionalDirectories and buildBotLaunch', () => {
         superoneHome,
         mainProjectPaths: [repoB],
       }),
-    ).toEqual([botHome, shared])
+    ).toEqual([botHome, shared, hostMachine])
 
+    const remoteComputer = { kind: 'remote' as const, environmentId: 'node-1' }
     const remoteBot = makeBot({
       isMain: true,
       spec: {
         ...makeBot().spec!,
-        computer: { kind: 'remote', environmentId: 'node-1' },
+        computer: remoteComputer,
       },
     })
     expect(
@@ -121,10 +124,11 @@ describe('botAdditionalDirectories and buildBotLaunch', () => {
         superoneHome,
         mainProjectPaths: [repoB],
       }),
-    ).toEqual([botHome, shared])
+    ).toEqual([botHome, shared, botMachineDir(superoneHome, remoteComputer)])
   })
 
   it('builds role-aware systemPromptAppend and worker boundary', () => {
+    const hostMachine = botMachineDir(superoneHome, { kind: 'host' })
     const workLaunch = buildBotLaunch({
       bot: makeBot({ isMain: true }),
       role: 'work',
@@ -133,16 +137,20 @@ describe('botAdditionalDirectories and buildBotLaunch', () => {
     })
     expect(workLaunch?.systemPromptAppend).toContain('<superone-bot-work>')
     expect(workLaunch?.systemPromptAppend).toContain('never edit or commit directly inside the user\'s main repository worktree')
-    expect(workLaunch?.additionalDirectories).toEqual([botHome, botSharedDir(superoneHome)])
+    expect(workLaunch?.additionalDirectories).toEqual([botHome, botSharedDir(superoneHome), hostMachine])
 
     const homeLaunch = buildBotLaunch({
       bot: makeBot(),
       role: 'home',
       superoneHome,
     })
+    const machineFile = botMachineFile(superoneHome, { kind: 'host' })
+    expect(existsSync(machineFile)).toBe(true)
+    expect(homeLaunch?.systemPromptAppend).toContain(machineFile)
+    expect(homeLaunch?.systemPromptAppend).toContain('<machine>')
     expect(homeLaunch?.systemPromptAppend).toContain(repoA)
     expect(homeLaunch?.systemPromptAppend).toContain('direct small, focused edits')
-    expect(homeLaunch?.additionalDirectories).toEqual([botHome, botSharedDir(superoneHome), repoA])
+    expect(homeLaunch?.additionalDirectories).toEqual([botHome, botSharedDir(superoneHome), hostMachine, repoA])
 
     const reviewLaunch = buildBotLaunch({
       bot: makeBot(),
@@ -151,7 +159,7 @@ describe('botAdditionalDirectories and buildBotLaunch', () => {
       superoneHome,
     })
     expect(reviewLaunch?.systemPromptAppend).toBe(homeLaunch?.systemPromptAppend)
-    expect(reviewLaunch?.additionalDirectories).toEqual([botHome, botSharedDir(superoneHome)])
+    expect(reviewLaunch?.additionalDirectories).toEqual([botHome, botSharedDir(superoneHome), hostMachine])
     expect(reviewLaunch?.unattended).toBe(true)
   })
 })

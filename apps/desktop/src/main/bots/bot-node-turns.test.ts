@@ -182,11 +182,20 @@ describe('a node bot in a room', () => {
 describe('a node bot\'s self-learning review', () => {
   it('forks its Home Thread on the node, diffs its notes there, writes the row and removes the fork', async () => {
     const node = fakeNode((sessionId) => (sessionId.startsWith('fork')
-      ? { text: 'memory/deploy.md, USER.md', files: { 'memory/deploy.md': '---\ntype: Playbook\ndescription: Deploy\n---\nSteps.\n', 'USER.md': '- Prefer short replies.\n- Always tag releases.\n' } }
+      ? {
+          text: 'memory/deploy.md, USER.md, MACHINE.md',
+          files: {
+            'memory/deploy.md': '---\ntype: Playbook\ndescription: Deploy\n---\nSteps.\n',
+            'USER.md': '- Prefer short replies.\n- Always tag releases.\n',
+            'MACHINE.md': '- Harnesses: claude, codex\n',
+          },
+        }
       : { text: 'ok' }))
     setBotNodePort(node.port)
     mkdirSync(join(home, 'bots', 'shared'), { recursive: true })
     writeFileSync(join(home, 'bots', 'shared', 'USER.md'), '- Prefer short replies.\n')
+    mkdirSync(join(home, 'bots', 'machines', 'remote-env-node'), { recursive: true })
+    writeFileSync(join(home, 'bots', 'machines', 'remote-env-node', 'MACHINE.md'), '- Harnesses: claude\n')
     const row = bots.create({ spec: nodeSpec })
     const thread = await bots.openHome(row.id)
     node.files.set('memory/index.md', 'host index')
@@ -195,13 +204,41 @@ describe('a node bot\'s self-learning review', () => {
       { timeoutMs: 5000 },
     )
     const result = await reviewer.review(getBotRow(row.id)!, thread.sessionId, 'turns')
-    expect(result).toEqual({ changes: [{ path: 'deploy.md', change: 'added' }, { path: 'USER.md', change: 'updated' }] })
+    expect(result).toEqual({ changes: [{ path: 'deploy.md', change: 'added' }, { path: 'MACHINE.md', change: 'updated' }, { path: 'USER.md', change: 'updated' }] })
     const fork = [...node.removed][0]!
     expect(fork).toMatch(/^fork-/)
     expect(node.sessions.has(fork)).toBe(false)
     expect(node.notices).toEqual([{ sessionId: thread.sessionId, notes: result!.changes }])
-    // The USER.md copy's edit reaches this machine's file, which did not change meanwhile.
     expect(readFileSync(join(home, 'bots', 'shared', 'USER.md'), 'utf8')).toContain('Always tag releases.')
+    expect(readFileSync(join(home, 'bots', 'machines', 'remote-env-node', 'MACHINE.md'), 'utf8')).toContain('Harnesses: claude, codex')
+  })
+
+  it('does not carry back MACHINE.md edit when desktop copy changed meanwhile', async () => {
+    const machineFile = join(home, 'bots', 'machines', 'remote-env-node', 'MACHINE.md')
+    let forkStarted = false
+    const node = fakeNode((sessionId) => {
+      if (sessionId.startsWith('fork')) {
+        if (!forkStarted) {
+          forkStarted = true
+          writeFileSync(machineFile, '- Harnesses: edited-on-desktop\n')
+        }
+        return { text: 'MACHINE.md', files: { 'MACHINE.md': '- Harnesses: edited-on-node\n' } }
+      }
+      return { text: 'ok' }
+    })
+    setBotNodePort(node.port)
+    mkdirSync(join(home, 'bots', 'shared'), { recursive: true })
+    writeFileSync(join(home, 'bots', 'shared', 'USER.md'), '- Prefer short replies.\n')
+    mkdirSync(join(home, 'bots', 'machines', 'remote-env-node'), { recursive: true })
+    writeFileSync(machineFile, '- Harnesses: claude\n')
+    const row = bots.create({ spec: nodeSpec })
+    const thread = await bots.openHome(row.id)
+    const reviewer = new BotReviewer(
+      { sessions: {} as never, bots, superoneHome: () => home, remoteThread: (bot, id) => nodeReviewThread(bot, id, () => home) },
+      { timeoutMs: 5000 },
+    )
+    await reviewer.review(getBotRow(row.id)!, thread.sessionId, 'turns')
+    expect(readFileSync(machineFile, 'utf8')).toBe('- Harnesses: edited-on-desktop\n')
   })
 
   it('is no thread for a bot on this machine or a session the desktop did not start for it', () => {

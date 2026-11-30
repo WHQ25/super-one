@@ -16,6 +16,7 @@ export interface BotRoutinesFixture {
 export interface BotFilesFixture extends BotRoutinesFixture {
   soul?: string
   user?: string
+  machine?: string
   /** `copyNoteToMachine` fails with this message. */
   copyError?: string
   /** Note path under memory/ → its text. */
@@ -29,7 +30,7 @@ export function botApiFixture(initial: BotSummary[], files: BotFilesFixture = {}
   let rooms = [...(files.rooms ?? [])]
   const logs: Record<string, import('@superone/shared/bot-rooms').RoomMessage[]> = { ...files.roomMessages }
   const roomListeners = new Set<(roomId: string) => void>()
-  const texts = new Map<string, string>([['soul', files.soul ?? ''], ['user', files.user ?? '']])
+  const texts = new Map<string, string>([['soul', files.soul ?? ''], ['user', files.user ?? ''], ['machine', files.machine ?? '']])
   for (const [path, note] of Object.entries(files.notes ?? {})) texts.set(`note:${path}`, note.text)
   const listeners = new Set<() => void>()
   const reactionsBySession = new Map<string, import('@superone/shared/bot').BotMessageReaction[]>()
@@ -49,6 +50,7 @@ export function botApiFixture(initial: BotSummary[], files: BotFilesFixture = {}
       homePath: `/Users/me/.superone/bots/${botId}`,
       soulPath: `/Users/me/.superone/bots/${botId}/SOUL.md`,
       userPath: '/Users/me/.superone/bots/shared/USER.md',
+      machinePath: '/Users/me/.superone/bots/machines/host/MACHINE.md',
       notes: top,
       groups: [...groups].map(([path, notes]) => ({ path, notes })),
     }

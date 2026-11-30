@@ -7,7 +7,7 @@
 
 import { readFileSync, writeFileSync } from 'node:fs'
 import { posix } from 'node:path'
-import { BOT_SHARED_DIRNAME, BOT_USER, botUserFile } from '@superone/runtime/fs/bot-home'
+import { BOT_MACHINE, BOT_SHARED_DIRNAME, BOT_USER, botMachineFile, botUserFile } from '@superone/runtime/fs/bot-home'
 import type { RoomRow } from '../db-bot-rooms'
 import { botNodeSessionById, deleteRoomNodeSessions, getBotRow, newestBotNodeSession, type BotRow } from '../db-bots'
 import log from '../logger'
@@ -181,21 +181,23 @@ export function nodeReviewThread(bot: BotRow, threadSessionId: string, superoneH
   if (!row) return null
   const sandboxed = bot.spec.computer.kind === 'sandbox'
   const localUser = botUserFile(superoneHome())
+  const localMachine = botMachineFile(superoneHome(), bot.spec.computer)
   let resolved: ReturnType<typeof resolveBotNode> | null = null
   const node = () => (resolved ??= resolveBotNode(bot, row.environmentId))
   const state = async () => {
     const { p, env } = await node()
     return p.sessionState(env.connectionId, threadSessionId)
   }
-  /** USER.md copy on the node before the review, and this machine's file then. */
   let userBefore: { copy: string; local: string } | null = null
-  const readCopy = async () => {
+  let machineBefore: { copy: string; local: string } | null = null
+  const readCopy = async (relativePath: string) => {
     const { p, env, environmentId, home } = await node()
-    return p.readFile(env.connectionId, { environmentId, projectId: home.projectId, relativePath: BOT_USER }).catch(() => '')
+    return p.readFile(env.connectionId, { environmentId, projectId: home.projectId, relativePath }).catch(() => '')
   }
   return {
     memoryPath: posix.join(row.homePath, 'memory'),
     userPath: sandboxed ? posix.join(posix.dirname(row.homePath), BOT_SHARED_DIRNAME, BOT_USER) : posix.join(row.homePath, BOT_USER),
+    machinePath: sandboxed ? posix.join(posix.dirname(row.homePath), 'machine', BOT_MACHINE) : posix.join(row.homePath, BOT_MACHINE),
     async busy() {
       const current = await state()
       return !current || current.status === 'streaming' || current.waiting
@@ -204,12 +206,15 @@ export function nodeReviewThread(bot: BotRow, threadSessionId: string, superoneH
       return (await state())?.transcript.filter((block) => block.role === 'user').length ?? 0
     },
     async snapshot() {
-      if (sandboxed) return snapshotBotFiles(bot.homePath!, localUser)
+      if (sandboxed) return snapshotBotFiles(bot.homePath!, localUser, localMachine)
       const { p, env, environmentId, home } = await node()
       const { state: notes } = await nodeMemorySnapshot(p, env.connectionId, { environmentId, projectId: home.projectId })
-      const copy = await readCopy()
-      userBefore ??= { copy, local: readText(localUser) }
-      if (copy) notes.set('USER.md', noteState(copy))
+      const userCopy = await readCopy(BOT_USER)
+      userBefore ??= { copy: userCopy, local: readText(localUser) }
+      if (userCopy) notes.set(BOT_USER, noteState(userCopy))
+      const machineCopy = await readCopy(BOT_MACHINE)
+      machineBefore ??= { copy: machineCopy, local: readText(localMachine) }
+      if (machineCopy) notes.set(BOT_MACHINE, noteState(machineCopy))
       return notes
     },
     async runFork(prompt, timeoutMs) {
@@ -231,13 +236,19 @@ export function nodeReviewThread(bot: BotRow, threadSessionId: string, superoneH
       }
     },
     async settle(before, after) {
-      if (sandboxed || !userBefore || before.get('USER.md')?.hash === after.get('USER.md')?.hash) return
-      // The copy is what the node bot saw; take its edit only over the file it was copied from.
-      if (readText(localUser) !== userBefore.local || userBefore.local !== userBefore.copy) {
-        log.info('[bots] USER.md edit from %s not carried back: the file here changed', bot.id)
-        return
+      if (sandboxed) return
+      const copies = [
+        { key: BOT_USER, localPath: localUser, initial: userBefore },
+        { key: BOT_MACHINE, localPath: localMachine, initial: machineBefore },
+      ]
+      for (const { key, localPath, initial } of copies) {
+        if (!initial || before.get(key)?.hash === after.get(key)?.hash) continue
+        if (readText(localPath) !== initial.local || initial.local !== initial.copy) {
+          log.info('[bots] %s edit from %s not carried back: the file here changed', key, bot.id)
+          continue
+        }
+        writeFileSync(localPath, await readCopy(key), 'utf8')
       }
-      writeFileSync(localUser, await readCopy(), 'utf8')
     },
     async appendNotice(notes) {
       const { p, env } = await node()

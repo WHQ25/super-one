@@ -8,7 +8,7 @@
 import { createServer } from 'node:net'
 import { join } from 'node:path'
 import type { BotSandboxBackendId, BotSandboxView } from '@superone/shared/bot-sandbox'
-import { botSharedDir } from '@superone/runtime/fs/bot-home'
+import { botMachineDir, botSharedDir, ensureBotMachine } from '@superone/runtime/fs/bot-home'
 import {
   deleteBotSandboxRow,
   getBotSandboxRow,
@@ -187,6 +187,7 @@ export class SandboxManager {
     }
     const bots = join(SANDBOX_HOME, '.superone', 'bots')
     const user = this.deps.user?.() ?? null
+    ensureBotMachine(this.deps.superoneHome(), bot.spec.computer)
     return {
       name: row.name,
       image,
@@ -196,6 +197,7 @@ export class SandboxManager {
       mounts: [
         { host: bot.homePath!, container: `${bots}/${bot.id}` },
         { host: botSharedDir(this.deps.superoneHome()), container: `${bots}/shared`, readOnly: true },
+        { host: botMachineDir(this.deps.superoneHome(), bot.spec.computer), container: `${bots}/machine`, readOnly: true },
       ],
       nodeArgs: ['--label', `${bot.name} (sandbox)`],
       ...(user ? { user } : {}),

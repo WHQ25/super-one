@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BotsPage } from './BotsPage'
 import { BotEmptyState } from './bots/BotEmptyState'
@@ -25,23 +25,39 @@ afterEach(() => {
 })
 
 describe('BotsPage', () => {
-  it('shows only shared settings and saves USER.md', async () => {
-    const api = botApiFixture([MAIN_BOT_FIXTURE, botFixture()], { user: 'Initial profile' })
+  it('shows only shared settings and saves USER.md and MACHINE.md', async () => {
+    const api = botApiFixture([MAIN_BOT_FIXTURE, botFixture()], { user: 'Initial profile', machine: 'Initial machine' })
     const onOpenNotifications = vi.fn()
-    render(<BotsPage api={api} onOpenNotifications={onOpenNotifications} />)
+    const { container } = render(<BotsPage api={api} onOpenNotifications={onOpenNotifications} />)
 
-    const editor = await screen.findByRole('textbox')
-    expect((editor as HTMLTextAreaElement).value).toBe('Initial profile')
+    await waitFor(() => {
+      expect(container.querySelector('[data-bot-shared-user]')).toBeTruthy()
+      expect(container.querySelector('[data-bot-shared-machine]')).toBeTruthy()
+    })
+    const userSection = container.querySelector('[data-bot-shared-user]') as HTMLElement
+    const machineSection = container.querySelector('[data-bot-shared-machine]') as HTMLElement
+
+    const userEditor = within(userSection).getByRole('textbox') as HTMLTextAreaElement
+    const machineEditor = within(machineSection).getByRole('textbox') as HTMLTextAreaElement
+    expect(userEditor.value).toBe('Initial profile')
+    expect(machineEditor.value).toBe('Initial machine')
     expect(screen.queryByText('settings.bots.askMain')).toBeNull()
     expect(screen.queryByText('settings.bots.openHome')).toBeNull()
     expect(screen.queryByText('settings.bots.rooms.create')).toBeNull()
     expect(screen.queryByText('CI Watcher')).toBeNull()
 
-    fireEvent.change(editor, { target: { value: 'Updated profile' } })
-    fireEvent.click(screen.getByRole('button', { name: 'common.save' }))
+    fireEvent.change(userEditor, { target: { value: 'Updated profile' } })
+    fireEvent.click(within(userSection).getByRole('button', { name: 'common.save' }))
 
     await waitFor(async () => {
       expect(await api.readFile(MAIN_BOT_FIXTURE.id, { kind: 'user' })).toBe('Updated profile')
+    })
+
+    fireEvent.change(machineEditor, { target: { value: 'Updated machine' } })
+    fireEvent.click(within(machineSection).getByRole('button', { name: 'common.save' }))
+
+    await waitFor(async () => {
+      expect(await api.readFile(MAIN_BOT_FIXTURE.id, { kind: 'machine' })).toBe('Updated machine')
     })
 
     fireEvent.click(screen.getByRole('button', { name: 'settings.bots.notificationsAction' }))

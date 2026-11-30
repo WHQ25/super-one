@@ -143,6 +143,7 @@ describe('SandboxManager', () => {
     expect(launch.mounts).toEqual([
       { host: row.homePath, container: `/home/superone/.superone/bots/${row.id}` },
       { host: join(home, 'bots', 'shared'), container: '/home/superone/.superone/bots/shared', readOnly: true },
+      { host: join(home, 'bots', 'machines', 'sandbox-superone-bot-4f2a9c1e'), container: '/home/superone/.superone/bots/machine', readOnly: true },
     ])
     expect(host.pairRemote).toHaveBeenCalledWith({ baseUrl: 'http://127.0.0.1:49201', pairingToken: 'tok-1', label: 'Crawler (sandbox)' })
     expect(getBotSandboxRow('superone-bot-4f2a9c1e')).toMatchObject({ backend: 'docker', environmentId: 'env-sbx', connectionId: 'conn-sbx' })
@@ -220,7 +221,7 @@ describe('a sandbox bot\'s Home Thread', () => {
     expect(port.written).toEqual([])
     const prompt = (port.created[0] as { systemPromptAppend: string }).systemPromptAppend
     expect(prompt).toContain('You run in a sandbox of your own.')
-    expect(prompt).toContain('/home/superone/.superone/bots/shared/USER.md is read-only')
+    expect(prompt).toContain('/home/superone/.superone/bots/shared/USER.md and /home/superone/.superone/bots/machine/MACHINE.md are read-only')
     expect(prompt).toContain('git clone it into')
     expect(prompt).toContain('How to crawl politely')
     expect(prompt).toContain('Read carefully.')

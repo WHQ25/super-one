@@ -15,11 +15,15 @@ import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 
 export const BOTS_DIRNAME = 'bots'
 export const BOT_SHARED_DIRNAME = 'shared'
+export const BOT_MACHINES_DIRNAME = 'machines'
 export const BOT_JSON = 'bot.json'
 export const BOT_SOUL = 'SOUL.md'
 export const BOT_USER = 'USER.md'
+export const BOT_MACHINE = 'MACHINE.md'
 export const BOT_MEMORY_DIRNAME = 'memory'
 const TRASH_DIRNAME = '.trash'
+
+export type BotMachineTarget = { kind: 'host' } | { kind: 'remote' | 'sandbox'; environmentId: string }
 
 const BOT_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/
 
@@ -33,8 +37,21 @@ line in place when a preference changes; history belongs in a memory note.
 - Language:
 `
 
+export const DEFAULT_MACHINE_MD = `# This machine
+
+Facts and preferences specific to this computer, shared by every bot running on
+it (available harnesses, local tools, paths, quirks). Cross-machine user
+preferences belong in USER.md. Replace a line in place when a machine detail
+changes; history belongs in a memory note.
+
+- Harnesses:
+- Tools:
+- Paths:
+- Quirks:
+`
+
 function assertBotId(botId: string): void {
-  if (!BOT_ID.test(botId) || botId === BOT_SHARED_DIRNAME) throw new Error(`Invalid bot id: ${botId}`)
+  if (!BOT_ID.test(botId) || botId === BOT_SHARED_DIRNAME || botId === BOT_MACHINES_DIRNAME) throw new Error(`Invalid bot id: ${botId}`)
 }
 
 export function botsRoot(superoneHome: string): string {
@@ -47,6 +64,20 @@ export function botSharedDir(superoneHome: string): string {
 
 export function botUserFile(superoneHome: string): string {
   return join(botSharedDir(superoneHome), BOT_USER)
+}
+
+export function botMachineKey(computer?: BotMachineTarget | null): string {
+  if (!computer || computer.kind === 'host') return 'host'
+  const safeEnvId = computer.environmentId.replace(/[^A-Za-z0-9._-]/g, '_')
+  return `${computer.kind}-${safeEnvId}`
+}
+
+export function botMachineDir(superoneHome: string, computer?: BotMachineTarget | null): string {
+  return join(botsRoot(superoneHome), BOT_MACHINES_DIRNAME, botMachineKey(computer))
+}
+
+export function botMachineFile(superoneHome: string, computer?: BotMachineTarget | null): string {
+  return join(botMachineDir(superoneHome, computer), BOT_MACHINE)
 }
 
 export function botHomePath(superoneHome: string, botId: string): string {
@@ -73,9 +104,17 @@ export function ensureBotShared(superoneHome: string): void {
  * Create (or complete) a bot's home: the folder, an empty `memory/`, `bot.json`,
  * and `SOUL.md` when given one and none exists yet.
  */
-export function createBotHome(superoneHome: string, botId: string, input: { definition: unknown; soul?: string }): string {
+export function ensureBotMachine(superoneHome: string, computer?: BotMachineTarget | null): string {
+  mkdirSync(botMachineDir(superoneHome, computer), { recursive: true })
+  const machine = botMachineFile(superoneHome, computer)
+  if (!existsSync(machine)) writeFileSync(machine, DEFAULT_MACHINE_MD, { encoding: 'utf8', flag: 'wx' })
+  return machine
+}
+
+export function createBotHome(superoneHome: string, botId: string, input: { definition: unknown; soul?: string; computer?: BotMachineTarget | null }): string {
   const home = botHomePath(superoneHome, botId)
   ensureBotShared(superoneHome)
+  ensureBotMachine(superoneHome, input.computer)
   mkdirSync(botMemoryDir(home), { recursive: true })
   ensureBotSkillsLink(home)
   writeBotJson(home, input.definition)

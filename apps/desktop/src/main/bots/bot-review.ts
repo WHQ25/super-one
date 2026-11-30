@@ -17,7 +17,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import type { AgentEvent, ChatMessage } from '@superone/shared/agent-types'
 import { botLearnedNotice, botReviewPrompt, type BotMessageReaction, type BotNoteChange } from '@superone/shared/bot'
-import { botMemoryDir, botUserFile } from '@superone/runtime/fs/bot-home'
+import { BOT_MACHINE, botMachineFile, botMemoryDir, botUserFile } from '@superone/runtime/fs/bot-home'
 import { listRecentBotReactionsForReview } from '../db-bot-reactions'
 import type { BotRow } from '../db-bots'
 import log from '../logger'
@@ -49,6 +49,7 @@ export interface ReviewThread {
   userTurns(): Promise<number>
   memoryPath: string
   userPath: string
+  machinePath?: string
   /** The notes and user file the review may change. */
   snapshot(): Promise<FileState>
   /** Fork the thread, run `prompt` as the fork's one turn, close the fork. False when it could not fork. */
@@ -105,7 +106,7 @@ function walk(dir: string, out: string[] = []): string[] {
 }
 
 /** Every note under `memory/` (host-written index.md left out) and the shared USER.md. */
-export function snapshotBotFiles(homePath: string, userPath: string): FileState {
+export function snapshotBotFiles(homePath: string, userPath: string, machinePath?: string): FileState {
   const state: FileState = new Map()
   const memory = botMemoryDir(homePath)
   for (const file of walk(memory)) {
@@ -115,6 +116,10 @@ export function snapshotBotFiles(homePath: string, userPath: string): FileState 
   if (existsSync(userPath)) {
     const current = fileState(userPath)
     if (current) state.set('USER.md', current)
+  }
+  if (machinePath && existsSync(machinePath)) {
+    const current = fileState(machinePath)
+    if (current) state.set(BOT_MACHINE, current)
   }
   return state
 }
@@ -242,6 +247,7 @@ export class BotReviewer {
       const prompt = botReviewPrompt({
         memoryPath: thread.memoryPath,
         userPath: thread.userPath,
+        machinePath: thread.machinePath,
         reason,
         reactions,
       })
@@ -265,16 +271,18 @@ export class BotReviewer {
     const { sessions, bots } = this.deps
     const home = bot.homePath!
     const userPath = botUserFile(this.deps.superoneHome())
+    const machinePath = botMachineFile(this.deps.superoneHome(), bot.spec?.computer)
     const live = () => sessions.getSession(threadSessionId)
     return {
       memoryPath: botMemoryDir(home),
       userPath,
+      machinePath,
       busy: async () => {
         const thread = live()
         return !!thread && (thread.isStreaming() || thread.getPendingInteractions().length > 0)
       },
       userTurns: async () => userTurns(live()?.snapshot.messages ?? []),
-      snapshot: async () => snapshotBotFiles(home, userPath),
+      snapshot: async () => snapshotBotFiles(home, userPath, machinePath),
       runFork: async (prompt, timeoutMs) => {
         const forkId = randomUUID()
         bots.markReviewSession(forkId, true)

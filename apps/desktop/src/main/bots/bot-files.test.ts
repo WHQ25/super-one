@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { botNoteMachineTarget } from '@superone/shared/bot-management'
-import { copyBotNoteToMachine } from './bot-files'
+import { DEFAULT_MACHINE_MD } from '@superone/runtime/fs/bot-home'
+import { botFilePath, botFilesView, copyBotNoteToMachine, readBotFile, writeBotFile } from './bot-files'
 
 let root: string
 let botHome: string
@@ -47,5 +48,20 @@ describe('copyBotNoteToMachine', () => {
   it('refuses notes the machine store has no place for', async () => {
     await expect(copyBotNoteToMachine(botHome, root, 'release.md')).rejects.toThrow('Only a site or app note')
     await expect(copyBotNoteToMachine(botHome, root, 'browser/github.com/missing.md')).rejects.toThrow()
+  })
+})
+
+describe('botFilesView and botFilePath for MACHINE.md', () => {
+  it('ensures and scopes MACHINE.md per computer', () => {
+    const hostView = botFilesView(botHome, root)
+    expect(hostView.machinePath).toBe(join(root, 'bots', 'machines', 'host', 'MACHINE.md'))
+    expect(readBotFile(hostView.machinePath)).toBe(DEFAULT_MACHINE_MD)
+
+    const remote = { kind: 'remote' as const, environmentId: 'env-node' }
+    const remotePath = botFilePath(botHome, root, { kind: 'machine' }, remote)
+    expect(remotePath).toBe(join(root, 'bots', 'machines', 'remote-env-node', 'MACHINE.md'))
+    writeBotFile(remotePath, '- Harnesses: codex\n')
+    expect(readBotFile(remotePath)).toBe('- Harnesses: codex\n')
+    expect(readBotFile(hostView.machinePath)).toBe(DEFAULT_MACHINE_MD)
   })
 })

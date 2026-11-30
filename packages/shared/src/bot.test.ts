@@ -161,11 +161,20 @@ describe('botSystemPrompt', () => {
     memoryPath: '/b/1/memory',
   }
 
-  it('composes soul, user, protocol and index in order', () => {
-    const prompt = botSystemPrompt({ ...input, soul: 'I am calm.', user: 'Always reply in English.', index: '- a.md — A' })
+  it('composes soul, user, machine, protocol and index in order', () => {
+    const prompt = botSystemPrompt({
+      ...input,
+      machinePath: '/b/machines/host/MACHINE.md',
+      soul: 'I am calm.',
+      user: 'Always reply in English.',
+      machine: '- Harnesses: claude, codex',
+      index: '- a.md — A',
+    })
     expect(prompt.indexOf('You are "Ops"')).toBeLessThan(prompt.indexOf('<soul>'))
     expect(prompt.indexOf('<soul>')).toBeLessThan(prompt.indexOf('<user>'))
-    expect(prompt.indexOf('<user>')).toBeLessThan(prompt.indexOf('<memory-index>'))
+    expect(prompt.indexOf('<user>')).toBeLessThan(prompt.indexOf('<machine>'))
+    expect(prompt.indexOf('<machine>')).toBeLessThan(prompt.indexOf('<memory-index>'))
+    expect(prompt).toContain('/b/machines/host/MACHINE.md: facts and preferences specific to this computer')
     expect(prompt).toContain('Never create CLAUDE.md or AGENTS.md')
     expect(prompt).toContain('open in `~`')
     expect(prompt).toContain('```bash')
@@ -173,9 +182,10 @@ describe('botSystemPrompt', () => {
   })
 
   it('names the management tools for the main bot only and leaves out empty files', () => {
-    const prompt = botSystemPrompt({ ...input, isMain: true })
+    const prompt = botSystemPrompt({ ...input, isMain: true, machinePath: '/b/machines/host/MACHINE.md', machine: '   ' })
     expect(prompt).toContain('bot_apply')
     expect(prompt).not.toContain('<soul>')
+    expect(prompt).not.toContain('<machine>')
     expect(prompt).not.toContain('<memory-index>')
   })
 
@@ -218,12 +228,15 @@ describe('heartbeat folding and digests', () => {
     const prompt = botReviewPrompt({
       memoryPath: '/bots/main/memory',
       userPath: '/bots/shared/USER.md',
+      machinePath: '/bots/machines/host/MACHINE.md',
       reason: 'turns',
       reactions: [
         { emoji: '🎉', messageExcerpt: 'Concise bullet list', createdAt: '2026-01-01T00:00:00Z' },
         { emoji: '❌', messageExcerpt: 'Wrong file path', createdAt: '2026-01-01T00:01:00Z' },
       ],
     })
+    expect(prompt).toContain('/bots/machines/host/MACHINE.md')
+    expect(prompt).toContain('Machine-specific facts or preferences')
     expect(prompt).toContain('<user-reactions>')
     expect(prompt).toContain('- 🎉 [positive: perfect] on: "Concise bullet list"')
     expect(prompt).toContain('- ❌ [negative: completely wrong] on: "Wrong file path"')

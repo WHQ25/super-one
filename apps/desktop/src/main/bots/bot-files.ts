@@ -6,21 +6,29 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, normalize, sep } from 'node:path'
 import { botNoteMachineTarget, type BotFileRef, type BotFilesView } from '@superone/shared/bot-management'
-import { BOT_SOUL, botMemoryDir, botUserFile } from '@superone/runtime/fs/bot-home'
+import { BOT_SOUL, botMemoryDir, botUserFile, ensureBotMachine, type BotMachineTarget } from '@superone/runtime/fs/bot-home'
 import { scanBotMemory } from '@superone/runtime/fs/bot-memory'
 import { InteractionMemoryStore } from '@superone/runtime/fs/interaction-memory'
 
 const MAX_FILE_BYTES = 256 * 1024
 
-export function botFilesView(homePath: string, superoneHome: string): BotFilesView {
+export function botFilesView(homePath: string, superoneHome: string, computer?: BotMachineTarget | null): BotFilesView {
   const scan = scanBotMemory(homePath)
-  return { homePath, soulPath: join(homePath, BOT_SOUL), userPath: botUserFile(superoneHome), notes: scan.notes, groups: scan.groups }
+  return {
+    homePath,
+    soulPath: join(homePath, BOT_SOUL),
+    userPath: botUserFile(superoneHome),
+    machinePath: ensureBotMachine(superoneHome, computer),
+    notes: scan.notes,
+    groups: scan.groups,
+  }
 }
 
 /** The file a ref names; a note path must stay inside `memory/` and end in `.md`. */
-export function botFilePath(homePath: string, superoneHome: string, file: BotFileRef): string {
+export function botFilePath(homePath: string, superoneHome: string, file: BotFileRef, computer?: BotMachineTarget | null): string {
   if (file.kind === 'soul') return join(homePath, BOT_SOUL)
   if (file.kind === 'user') return botUserFile(superoneHome)
+  if (file.kind === 'machine') return ensureBotMachine(superoneHome, computer)
   const rel = normalize(file.path.replace(/\//g, sep))
   if (!rel.endsWith('.md') || isAbsolute(rel) || rel.split(sep).some((part) => part === '..' || part.startsWith('.'))) {
     throw new Error(`Not a memory note: ${file.path}`)

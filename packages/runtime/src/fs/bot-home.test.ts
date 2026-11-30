@@ -2,7 +2,18 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { botHomePath, botUserFile, createBotHome, DEFAULT_USER_MD, trashBotHome } from './bot-home'
+import {
+  botHomePath,
+  botMachineDir,
+  botMachineFile,
+  botMachineKey,
+  botUserFile,
+  createBotHome,
+  DEFAULT_MACHINE_MD,
+  DEFAULT_USER_MD,
+  ensureBotMachine,
+  trashBotHome,
+} from './bot-home'
 
 let root: string
 
@@ -17,16 +28,34 @@ describe('bot home', () => {
     expect(readFileSync(join(home, 'SOUL.md'), 'utf8')).toBe('# Soul\n')
     expect(existsSync(join(home, 'memory'))).toBe(true)
     expect(readFileSync(botUserFile(root), 'utf8')).toBe(DEFAULT_USER_MD)
+    expect(readFileSync(botMachineFile(root), 'utf8')).toBe(DEFAULT_MACHINE_MD)
     expect(existsSync(join(home, 'CLAUDE.md'))).toBe(false)
     expect(existsSync(join(home, 'AGENTS.md'))).toBe(false)
   })
 
-  it('never rewrites an existing soul or USER.md', () => {
+  it('never rewrites an existing soul, USER.md, or MACHINE.md', () => {
     createBotHome(root, 'b1', { definition: {}, soul: 'first' })
     writeFileSync(botUserFile(root), 'mine', 'utf8')
+    writeFileSync(botMachineFile(root), 'host-quirk', 'utf8')
     createBotHome(root, 'b1', { definition: { v: 2 }, soul: 'second' })
     expect(readFileSync(join(root, 'bots', 'b1', 'SOUL.md'), 'utf8')).toBe('first\n')
     expect(readFileSync(botUserFile(root), 'utf8')).toBe('mine')
+    expect(readFileSync(botMachineFile(root), 'utf8')).toBe('host-quirk')
+  })
+
+  it('keys and stores MACHINE.md per computer without overwriting', () => {
+    expect(botMachineKey()).toBe('host')
+    expect(botMachineKey({ kind: 'host' })).toBe('host')
+    expect(botMachineKey({ kind: 'remote', environmentId: 'node/1:dev' })).toBe('remote-node_1_dev')
+    expect(botMachineKey({ kind: 'sandbox', environmentId: 'superone-bot-1234' })).toBe('sandbox-superone-bot-1234')
+    const remote = { kind: 'remote' as const, environmentId: 'node/1:dev' }
+    expect(botMachineDir(root, remote)).toBe(join(root, 'bots', 'machines', 'remote-node_1_dev'))
+    const file = ensureBotMachine(root, remote)
+    expect(file).toBe(join(root, 'bots', 'machines', 'remote-node_1_dev', 'MACHINE.md'))
+    expect(readFileSync(file, 'utf8')).toBe(DEFAULT_MACHINE_MD)
+    writeFileSync(file, 'custom', 'utf8')
+    expect(ensureBotMachine(root, remote)).toBe(file)
+    expect(readFileSync(file, 'utf8')).toBe('custom')
   })
 
   it('moves a home to the trash', () => {
@@ -40,6 +69,7 @@ describe('bot home', () => {
   it('refuses ids that escape the bots folder', () => {
     expect(() => botHomePath(root, '../x')).toThrow('Invalid bot id')
     expect(() => botHomePath(root, 'shared')).toThrow('Invalid bot id')
+    expect(() => botHomePath(root, 'machines')).toThrow('Invalid bot id')
   })
 })
 

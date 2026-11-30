@@ -112,7 +112,13 @@ export function BotFilesPanel({
     setSelected(file)
   }
   const key = refKey(selected)
-  const path = selected.kind === 'soul' ? files?.soulPath : selected.kind === 'user' ? files?.userPath : selected.path
+  const path = selected.kind === 'soul'
+    ? files?.soulPath
+    : selected.kind === 'user'
+      ? files?.userPath
+      : selected.kind === 'machine'
+        ? files?.machinePath
+        : selected.path
   const copyable = selected.kind === 'note' && botNoteMachineTarget(selected.path) !== null
 
   if (error && !files) {
@@ -123,7 +129,7 @@ export function BotFilesPanel({
     <div className="grid min-h-0 min-w-0 gap-3 @2xl:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]" data-bot-files={botId}>
       <div className="min-w-0 space-y-2">
         <div className="space-y-0.5">
-          {(includeUserFile ? (['soul', 'user'] as const) : (['soul'] as const)).map((kind) => (
+          {(includeUserFile ? (['soul', 'user', 'machine'] as const) : (['soul'] as const)).map((kind) => (
             <button
               key={kind}
               type="button"
@@ -207,6 +213,7 @@ export function BotFilesPanel({
           className="min-h-72 w-full resize-y rounded-md border border-border bg-background p-2 font-mono text-xs leading-5 focus:outline-none focus:ring-1 focus:ring-ring"
         />
         {selected.kind === 'user' && <p className="text-xs text-muted-foreground">{t(`${P}.userHint`)}</p>}
+        {selected.kind === 'machine' && <p className="text-xs text-muted-foreground">{t(`${P}.machineHint`)}</p>}
       </div>
     </div>
   )

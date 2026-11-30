@@ -1116,6 +1116,7 @@ export type Messages = {
       files: {
         soul: string
         user: string
+        machine: string
         notes: string
         empty: string
         deprecated: string
@@ -1125,6 +1126,7 @@ export type Messages = {
         discard: string
         placeholder: string
         userHint: string
+        machineHint: string
         copyToMachine: string
         copyToMachineHint: string
         copiedToMachine: string
@@ -1191,6 +1193,8 @@ export type Messages = {
       deleteHint: string
       sharedProfileTitle: string
       sharedProfileDescription: string
+      machineProfileTitle: string
+      machineProfileDescription: string
       notificationsTitle: string
       notificationsDescription: string
       notificationsAction: string
@@ -7149,6 +7153,7 @@ export const en: Messages = {
       files: {
         soul: 'Soul (SOUL.md)',
         user: 'About You (USER.md, shared)',
+        machine: 'This Machine (MACHINE.md, shared)',
         notes: 'Notes',
         empty: 'No notes yet. The bot writes them as it learns.',
         deprecated: 'Deprecated',
@@ -7158,6 +7163,7 @@ export const en: Messages = {
         discard: 'Discard unsaved changes?',
         placeholder: 'Empty file',
         userHint: 'Every bot reads this file on every turn. Keep it to short directives.',
+        machineHint: 'Every bot on this computer reads this file on every turn. Put machine-specific tools, paths, and quirks here.',
         copyToMachine: 'Copy to This Machine',
         copyToMachineHint: 'Every session on this machine reads it as global experience; a machine note of the same topic is replaced.',
         copiedToMachine: 'Copied to this machine\'s experience memory.',
@@ -7224,6 +7230,8 @@ export const en: Messages = {
       deleteHint: 'Its sessions are removed and its home folder moves to the trash under bots/.trash.',
       sharedProfileTitle: 'About You (USER.md)',
       sharedProfileDescription: 'Shared by every bot on every turn. Keep it to short directives and preferences.',
+      machineProfileTitle: 'This Machine (MACHINE.md)',
+      machineProfileDescription: 'Shared by every bot running on this computer. Keep machine-specific harnesses, local tools, paths, and quirks here.',
       notificationsTitle: 'Notifications',
       notificationsDescription: 'Configure how bots reach you through desktop alerts, phone pushes, webhooks, SMS or calls.',
       notificationsAction: 'Notification Settings',

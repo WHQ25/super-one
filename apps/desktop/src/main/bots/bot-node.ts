@@ -17,7 +17,7 @@ import type { AutomationRunTarget, CreateAutomationRequest } from '@superone/sha
 import { botPermissionMode, botSystemPrompt, type BotRole } from '@superone/shared/bot'
 import type { AutomationCallMethod, AutomationCallMethods, NodeAutomation } from '@superone/shared/environment/automation-rpc'
 import { baseSessionProviderId } from '@superone/shared/session-provider-definitions'
-import { BOT_SHARED_DIRNAME, BOT_SOUL, BOT_USER, botUserFile } from '@superone/runtime/fs/bot-home'
+import { BOT_MACHINE, BOT_SHARED_DIRNAME, BOT_SOUL, BOT_USER, botUserFile, ensureBotMachine } from '@superone/runtime/fs/bot-home'
 import { buildBotMemoryIndex } from '@superone/runtime/fs/bot-memory'
 import type { BotRow } from '../db-bots'
 import { botForNodeSession, getBotRow, getBotSandboxRow, incrementBotNodeUnread, insertBotNodeSession, newestBotNodeSession, resetBotNodeUnread, type BotNodeSessionRow } from '../db-bots'
@@ -132,19 +132,19 @@ function nodeProtocol(label: string, home: string): string[] {
     '',
     'Your computer:',
     `- You run on ${label}, a paired machine, with its own credentials. Your home there is ${home}.`,
-    `- ${join(home, BOT_SOUL)} and ${join(home, 'USER.md')} are copies the desktop writes each time it starts one of your sessions; edits to them do not last. Tell the user what to change and they edit it on the Bots page.`,
+    `- ${join(home, BOT_SOUL)}, ${join(home, BOT_USER)} and ${join(home, BOT_MACHINE)} are copies the desktop writes each time it starts one of your sessions; edits to them do not last. Tell the user what to change and they edit it on the Bots page.`,
     '- No host rebuilds your memory index here: read the notes in your memory folder with your file tools.',
     '- Work on a repository in a worktree of your own on a branch bot/<you>/<topic>, never in a checkout someone else is using.',
   ]
 }
 
 /** Protocol lines for a bot in its sandbox: its home is mounted from the desktop, the rest is the sandbox's own. */
-function sandboxProtocol(home: string, userPath: string): string[] {
+function sandboxProtocol(home: string, userPath: string, machinePath: string): string[] {
   return [
     '',
     'Your computer:',
     '- You run in a sandbox of your own. The user\'s files, home folder and credentials are not there; the sign-ins in it are ones the user made inside it for you.',
-    `- Your home ${home} is the same folder the desktop keeps: your notes, ${BOT_SOUL} and skills there last. ${userPath} is read-only.`,
+    `- Your home ${home} is the same folder the desktop keeps: your notes, ${BOT_SOUL} and skills there last. ${userPath} and ${machinePath} are read-only.`,
     `- Work on a repository in a clone of your own: git clone it into ${home}/projects/<repository>/ (never a git worktree), on a branch bot/<you>/<topic>.`,
     '- A tool you need is installed inside the sandbox; it does not reach this machine.',
   ]
@@ -189,9 +189,11 @@ async function prepareNodeLaunch(bot: BotRow, role: BotRole, superoneHome: strin
   const home = await p.openHome(node.connectionId, nodeBotHomePath(bot.id))
   const soul = readText(join(bot.homePath, BOT_SOUL))
   const user = readText(botUserFile(superoneHome))
-  const userPath = sandboxed ? posix.join(posix.dirname(home.path), BOT_SHARED_DIRNAME, BOT_USER) : join(home.path, 'USER.md')
+  const machine = readText(ensureBotMachine(superoneHome, bot.spec.computer))
+  const userPath = sandboxed ? posix.join(posix.dirname(home.path), BOT_SHARED_DIRNAME, BOT_USER) : join(home.path, BOT_USER)
+  const machinePath = sandboxed ? posix.join(posix.dirname(home.path), 'machine', BOT_MACHINE) : join(home.path, BOT_MACHINE)
   if (!sandboxed) {
-    for (const [relativePath, content] of [[BOT_SOUL, soul], ['USER.md', user]] as const) {
+    for (const [relativePath, content] of [[BOT_SOUL, soul], [BOT_USER, user], [BOT_MACHINE, machine]] as const) {
       await p.writeFile(node.connectionId, { environmentId, projectId: home.projectId, relativePath, content })
     }
   }
@@ -202,11 +204,13 @@ async function prepareNodeLaunch(bot: BotRow, role: BotRole, superoneHome: strin
     homePath: home.path,
     soulPath: join(home.path, BOT_SOUL),
     userPath,
+    machinePath,
     memoryPath: join(home.path, 'memory'),
     soul,
     user,
+    machine,
     index: sandboxed ? buildBotMemoryIndex(bot.homePath) || null : null,
-    protocolExtras: sandboxed ? sandboxProtocol(home.path, userPath) : nodeProtocol(node.label, home.path),
+    protocolExtras: sandboxed ? sandboxProtocol(home.path, userPath, machinePath) : nodeProtocol(node.label, home.path),
   })
   return { p, env: node, environmentId, home, systemPromptAppend }
 }

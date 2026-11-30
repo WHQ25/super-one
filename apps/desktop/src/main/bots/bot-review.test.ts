@@ -31,24 +31,30 @@ beforeEach(() => {
 afterEach(() => { rmSync(home, { recursive: true, force: true }) })
 
 describe('diffBotFiles', () => {
-  it('reports added, updated, deprecated and removed notes and USER.md, never index.md', () => {
+  it('reports added, updated, deprecated and removed notes, USER.md, and MACHINE.md, never index.md', () => {
     const user = join(home, 'bots/shared/USER.md')
+    const machineDir = join(home, 'bots/machines/host')
+    const machine = join(machineDir, 'MACHINE.md')
+    mkdirSync(machineDir, { recursive: true })
     writeFileSync(user, '- Prefer short replies.\n')
+    writeFileSync(machine, '- Harnesses: claude\n')
     note('a.md', '---\ntype: Note\ndescription: A\n---\n')
     note('b.md', '---\ntype: Note\ndescription: B\n---\n')
     note('c.md', 'c')
-    const before = snapshotBotFiles(botHome, user)
+    const before = snapshotBotFiles(botHome, user, machine)
     note('a.md', '---\ntype: Note\ndescription: A2\n---\n')
     note('b.md', '---\ntype: Note\ndescription: B\nstatus: deprecated\n---\n')
     rmSync(join(botHome, 'memory/c.md'))
     note('browser/github.com/login.md', 'x')
     note('index.md', 'rebuilt')
     writeFileSync(user, '- Prefer short replies.\n- Always answer in English.\n')
-    expect(diffBotFiles(before, snapshotBotFiles(botHome, user))).toEqual([
+    writeFileSync(machine, '- Harnesses: claude, codex\n')
+    expect(diffBotFiles(before, snapshotBotFiles(botHome, user, machine))).toEqual([
       { path: 'a.md', change: 'updated' },
       { path: 'b.md', change: 'deprecated' },
       { path: 'browser/github.com/login.md', change: 'added' },
       { path: 'c.md', change: 'removed' },
+      { path: 'MACHINE.md', change: 'updated' },
       { path: 'USER.md', change: 'updated' },
     ])
   })

@@ -155,16 +155,16 @@ export function registerBotIpc(ipc: Pick<IpcMain, 'handle'>): void {
   })
   ipc.handle(BOT_CHANNELS.files, (_event, botId: string) => {
     const bots = service()
-    return botFilesView(bots.homePath(botId), bots.superoneHome())
+    return botFilesView(bots.homePath(botId), bots.superoneHome(), getBotRow(botId)?.spec?.computer)
   })
   ipc.handle(BOT_CHANNELS.readFile, (_event, botId: string, file: BotFileRef) => {
     const bots = service()
-    return readBotFile(botFilePath(bots.homePath(botId), bots.superoneHome(), file))
+    return readBotFile(botFilePath(bots.homePath(botId), bots.superoneHome(), file, getBotRow(botId)?.spec?.computer))
   })
   ipc.handle(BOT_CHANNELS.writeFile, (_event, botId: string, file: BotFileRef, text: string) => {
     const bots = service()
     if (typeof text !== 'string') throw new Error('text must be a string')
-    writeBotFile(botFilePath(bots.homePath(botId), bots.superoneHome(), file), text)
+    writeBotFile(botFilePath(bots.homePath(botId), bots.superoneHome(), file, getBotRow(botId)?.spec?.computer), text)
   })
   ipc.handle(BOT_CHANNELS.copyNoteToMachine, (_event, botId: string, path: string) => {
     const bots = service()

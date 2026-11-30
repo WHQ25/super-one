@@ -1,9 +1,10 @@
 /** @vitest-environment jsdom */
 
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/stores/app'
 import { FilePreview, imageActionPath } from './FilePreview'
+import { prefetchFilePreview, resetFilePreviewSnapshots } from './use-file-preview-data'
 
 vi.mock('./MarkdownEditor', () => ({
   MarkdownEditor: () => <div data-testid="markdown-editor" />,
@@ -256,5 +257,75 @@ describe('FilePreview media controls', () => {
     fireEvent.loadedMetadata(media)
     fireEvent.change(screen.getByRole('slider', { name: 'Seek' }), { target: { value: '45' } })
     expect(media.currentTime).toBe(45)
+  })
+})
+
+describe('FilePreview remote reopen', () => {
+  const root = 'remote:node:/work/app'
+  type Read = { path: string; content: string; language: string }
+
+  /** Replace the read with one the test answers by hand. */
+  function holdRead() {
+    let answer!: (read: Read) => void
+    const readProjectFile = vi.fn(() => new Promise<Read>((resolve) => { answer = resolve }))
+    ;(window.app as unknown as { readProjectFile: unknown }).readProjectFile = readProjectFile
+    return { readProjectFile, answer: (read: Read) => act(async () => answer(read)) }
+  }
+
+  beforeEach(() => {
+    resetFilePreviewSnapshots()
+    useAppStore.setState({ currentFolder: '/proj' })
+  })
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('paints a reopened remote file from memory and keeps it inert until the node answers again', async () => {
+    stubFile({ language: 'markdown', content: '# doc', diff: '' })
+    const first = render(<FilePreview filePath="README.md" fileRoot={root} />)
+    await screen.findByTestId('markdown-editor')
+    first.unmount()
+
+    const node = holdRead()
+    render(<FilePreview filePath="README.md" fileRoot={root} />)
+    const editor = await screen.findByTestId('markdown-editor')
+    expect(tabLabels()).toEqual(['Preview', 'File'])
+    expect(node.readProjectFile).toHaveBeenCalledTimes(1)
+    expect(editor.closest('[inert]')).not.toBeNull()
+
+    await node.answer({ path: 'README.md', content: '# doc, edited on the node', language: 'markdown' })
+    expect(screen.getByTestId('markdown-editor').closest('[inert]')).toBeNull()
+  })
+
+  it('reads a local file again instead of remembering it', async () => {
+    stubFile({ language: 'typescript', content: 'const a = 1', diff: '' })
+    const first = render(<FilePreview filePath="src/app.ts" fileRoot="/proj" />)
+    await screen.findByTestId('code-file-editor')
+    first.unmount()
+
+    holdRead()
+    render(<FilePreview filePath="src/app.ts" fileRoot="/proj" />)
+    await act(async () => {})
+    expect(screen.queryByTestId('code-file-editor')).toBeNull()
+  })
+
+  it('lets the open that follows a hover join the read the hover started', async () => {
+    stubFile({ language: 'typescript', content: '', diff: '' })
+    const node = holdRead()
+    prefetchFilePreview(root, 'src/app.ts')
+    prefetchFilePreview(root, 'src/app.ts')
+    render(<FilePreview filePath="src/app.ts" fileRoot={root} />)
+    await act(async () => {})
+    expect(node.readProjectFile).toHaveBeenCalledTimes(1)
+
+    await node.answer({ path: 'src/app.ts', content: 'const a = 1', language: 'typescript' })
+    expect(await screen.findByTestId('code-file-editor')).toBeInTheDocument()
+  })
+
+  it('reads ahead neither media nor local files', () => {
+    const node = holdRead()
+    prefetchFilePreview(root, 'media/run.mp4')
+    prefetchFilePreview('/proj', 'src/app.ts')
+    expect(node.readProjectFile).not.toHaveBeenCalled()
   })
 })

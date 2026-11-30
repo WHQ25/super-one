@@ -97,12 +97,13 @@ describe('remote files previewer resolver', () => {
     expect(artifactGet).not.toHaveBeenCalled()
   })
 
-  it('marks a project workbook over the transfer cap unpreviewable before reading it', async () => {
-    const file = await resolveRemotePreviewerFile(
+  it('previews a project workbook past the single-read cap, and refuses one past the viewer cap before reading it', async () => {
+    const workbook = (size: number) => resolveRemotePreviewerFile(
       { path: 'docs/model.xlsx' },
-      ctx({ project: [{ name: 'model.xlsx', path: 'docs/model.xlsx', type: 'file', size: 11 * 1024 * 1024 }] }),
+      ctx({ project: [{ name: 'model.xlsx', path: 'docs/model.xlsx', type: 'file', size }] }),
     )
-    expect(file).toMatchObject({ kind: 'unpreviewable', reason: 'too_large' })
+    expect(await workbook(11 * 1024 * 1024)).toMatchObject({ kind: 'office' })
+    expect(await workbook(OFFICE_PREVIEW_MAX_BYTES + 1)).toMatchObject({ kind: 'unpreviewable', reason: 'too_large' })
   })
 
   it('stats a node project file through workspace.listDir', async () => {

@@ -9,12 +9,11 @@
  *   local root                                → the path itself
  *
  * A node project file is not a zone artifact and never lands in the zone; a
- * reader that needs real bytes for one gets a transient copy under the OS temp
- * directory instead (`materializeRemoteProjectFile`), validated by the size
- * and mtime `workspace.listDir` reports.
+ * reader gets a transient copy under the OS temp directory instead
+ * (`materializeRemoteProjectFile`), revalidated against the node on every read.
  */
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdirSync, mkdtempSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, renameSync, rmSync, statSync, utimesSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, isAbsolute, join } from 'node:path'
 import type { ArtifactGetRequest, ArtifactGetResult, ArtifactStatResult } from '@superone/shared/environment'
@@ -23,7 +22,8 @@ import type { EnvironmentHost } from './environment-host'
 import { isUnderSyncZone } from '../media-output-paths'
 import { mirrorNodeArtifact } from './session-file-mirror'
 import { parseNodeZonePath, type NodeSyncZone } from './sync-zone-paths'
-import type { RemoteTempFileResolution } from './remote-temp-files'
+import type { LocalBlobSource } from './local-repo-twins'
+import { writeRemoteFileChunked, type RemoteFileChunkSource, type RemoteTempFileResolution } from './remote-temp-files'
 
 export type SessionFileResolution =
   | { kind: 'local'; path: string }
@@ -106,65 +106,242 @@ export async function resolveSessionFile(
 }
 
 let projectCacheRoot: string | undefined
-const projectDownloads = new Map<string, Promise<string | null>>()
-const projectStamps = new Map<string, { size: number; mtimeMs: number }>()
+const projectDownloads = new Map<string, Promise<MaterializedProjectFile | null>>()
+/** Cached copies by local path, least recently used first. */
+const projectStamps = new Map<string, CachedProjectFile>()
+/** Nodes whose `workspace.readFile` predates conditional reads. */
+const unconditionalNodes = new Set<string>()
+/** Cached copies past this total are dropped, least recently used first. */
+const MAX_PROJECT_CACHE_BYTES = 1024 * 1024 * 1024
 
-/** Private, transient copies for desktop galleries and phone file consumers. */
+/** Private copies for desktop previews and phone file consumers, removed when the app exits. */
 export function remoteProjectCacheRoot(): string {
-  return projectCacheRoot ??= mkdtempSync(join(tmpdir(), 'super-one-remote-project-cache-'))
+  if (!projectCacheRoot) {
+    const root = projectCacheRoot = mkdtempSync(join(tmpdir(), 'super-one-remote-project-cache-'))
+    process.once('exit', () => rmSync(root, { recursive: true, force: true }))
+  }
+  return projectCacheRoot
+}
+
+/** What the node said about a file: its size and mtime, and its git blob id when the node serves conditional reads. */
+interface ProjectFileStamp {
+  size: number
+  mtimeMs: number
+  oid?: string
+}
+
+/** A cached copy: the node's stamp, and the local mtime the copy was written with. */
+interface CachedProjectFile extends ProjectFileStamp {
+  localMtimeMs: number
+}
+
+export interface RemoteProjectRead {
+  content: Buffer
+  size?: number
+  mtimeMs?: number
+  oid?: string
+  notModified?: boolean
+  tooLarge?: boolean
 }
 
 export interface RemoteProjectFileSource {
-  /** `size` / `mtimeMs` of the file as the node reports it, or null when it does not exist. */
+  /** `workspace.readFile`: the whole file, conditional on `ifNoneMatch`, or one `offset`/`limit` window. */
+  read: (relativePath: string, opts: { ifNoneMatch?: string[]; offset?: number; limit?: number }) => Promise<RemoteProjectRead>
+  /**
+   * `size` / `mtimeMs` as `workspace.listDir` reports them, or null when the
+   * file does not exist. Only asked of a node whose reads carry no stamp.
+   */
   stat: (relativePath: string) => Promise<{ size: number; mtimeMs: number } | null>
-  read: (relativePath: string) => Promise<Buffer>
+  /** Local clones of the project's repository. */
+  twins?: LocalBlobSource | null
+}
+
+export interface MaterializedProjectFile {
+  path: string
+  size: number
+  /** Where the bytes came from: the cached copy, a local clone, or the node. */
+  origin: 'cache' | 'twin' | 'node'
 }
 
 /**
- * Copy one node project file to a local cache path and return it, reusing the
- * cached copy while the node's size and mtime still match. Returns null when
- * the node has no such file.
+ * Copy one node project file to a local cache path and return it. Returns null
+ * when the node has no such file, and throws `code: 'too_large'` past `maxBytes`.
+ *
+ * One conditional read decides it: the node compares the file's git blob id
+ * with the ids this desktop can already produce, from the cached copy and from
+ * local clones of the same repository, and sends content only on a miss. A file
+ * past the node's read cap arrives in windows. A node that predates
+ * conditional reads is validated by the size and mtime of `source.stat`.
  */
 export function materializeRemoteProjectFile(
   connectionId: string,
   folderPath: string,
   relativePath: string,
   source: RemoteProjectFileSource,
-): Promise<string | null> {
+  maxBytes = Number.MAX_SAFE_INTEGER,
+): Promise<MaterializedProjectFile | null> {
   const key = createHash('sha1').update(`${folderPath}\0${relativePath}`).digest('hex').slice(0, 16)
   const localPath = join(remoteProjectCacheRoot(), connectionId, key, basename(relativePath))
   const running = projectDownloads.get(localPath)
   if (running) return running
-  const pending = copyRemoteProjectFile(localPath, relativePath, source).finally(() => projectDownloads.delete(localPath))
+  const pending = copyRemoteProjectFile(connectionId, localPath, relativePath, source, maxBytes).finally(() => projectDownloads.delete(localPath))
   projectDownloads.set(localPath, pending)
   return pending
 }
 
-async function copyRemoteProjectFile(localPath: string, relativePath: string, source: RemoteProjectFileSource): Promise<string | null> {
+async function copyRemoteProjectFile(
+  connectionId: string,
+  localPath: string,
+  relativePath: string,
+  source: RemoteProjectFileSource,
+  maxBytes: number,
+): Promise<MaterializedProjectFile | null> {
+  if (!unconditionalNodes.has(connectionId)) {
+    const copied = await copyConditional(localPath, relativePath, source, maxBytes)
+    if (copied !== 'unconditional') return copied
+    unconditionalNodes.add(connectionId)
+  }
   const remote = await source.stat(relativePath)
   if (!remote) return null
+  const cached = cachedStamp(localPath)
+  if (cached?.size === remote.size && cached.mtimeMs === remote.mtimeMs) return installed(localPath, cached, 'cache')
+  let stamped = false
+  const copied = await download(localPath, remote, maxBytes, {
+    read: async (offset, limit) => {
+      const window = await source.read(relativePath, { offset, limit })
+      stamped ||= window.mtimeMs !== undefined
+      return { bytes: window.content, total: window.size ?? remote.size, mtimeMs: window.mtimeMs ?? remote.mtimeMs, eof: offset + window.content.length === remote.size }
+    },
+    confirm: async () => {
+      const final = await source.stat(relativePath)
+      return final?.size === remote.size && final.mtimeMs === remote.mtimeMs
+    },
+  })
+  // A window that carries a stamp means the node was upgraded since; ask conditionally again.
+  if (stamped) unconditionalNodes.delete(connectionId)
+  return copied
+}
+
+/** One conditional round trip; `'unconditional'` when the node predates it. */
+async function copyConditional(
+  localPath: string,
+  relativePath: string,
+  source: RemoteProjectFileSource,
+  maxBytes: number,
+): Promise<MaterializedProjectFile | null | 'unconditional'> {
+  const ask = async (ifNoneMatch: string[]): Promise<RemoteProjectRead | null | 'unconditional'> => {
+    try {
+      const read = await source.read(relativePath, { ifNoneMatch })
+      return read.size === undefined || read.mtimeMs === undefined ? 'unconditional' : read
+    } catch (err) {
+      if ((err as { code?: string }).code === 'not_found') return null
+      // What a node without conditional reads says about a file past its cap.
+      if (/file too large/i.test((err as Error).message ?? '')) return 'unconditional'
+      throw err
+    }
+  }
+  const stampOf = (read: RemoteProjectRead): ProjectFileStamp => {
+    const remote = { size: read.size!, mtimeMs: read.mtimeMs!, ...(read.oid ? { oid: read.oid } : {}) }
+    validateStamp(remote)
+    if (remote.size > maxBytes) throw tooLarge(remote.size)
+    return remote
+  }
+
+  const cached = cachedStamp(localPath)
+  const tracked = (await source.twins?.candidates(relativePath).catch(() => [])) ?? []
+  let read = await ask([...new Set([...(cached?.oid ? [cached.oid] : []), ...tracked])])
+  if (read === null || read === 'unconditional') return read
+  let remote = stampOf(read)
+  if (read.notModified) {
+    if (cached && cached.oid === remote.oid) return installed(localPath, remote, 'cache')
+    if (await fromTwin(localPath, remote, source)) return installed(localPath, remote, 'twin')
+    // The node confirmed an id whose bytes the local clone no longer hands over.
+    read = await ask([])
+    if (read === null || read === 'unconditional') return read
+    remote = stampOf(read)
+  }
+  if (!read.tooLarge) {
+    const bytes = read.content
+    return download(localPath, remote, maxBytes, {
+      read: async (offset, limit) => ({ bytes: bytes.subarray(offset, offset + limit), total: remote.size, mtimeMs: remote.mtimeMs, eof: offset + limit >= bytes.length }),
+    })
+  }
+  // The node hashes no file past its own limit; size and mtime then stand in for the id.
+  if (!remote.oid && cached?.size === remote.size && cached.mtimeMs === remote.mtimeMs) return installed(localPath, cached, 'cache')
+  if (await fromTwin(localPath, remote, source)) return installed(localPath, remote, 'twin')
+  return download(localPath, remote, maxBytes, {
+    read: async (offset, limit) => {
+      const window = await source.read(relativePath, { offset, limit })
+      return { bytes: window.content, total: window.size ?? NaN, mtimeMs: window.mtimeMs ?? NaN, eof: offset + window.content.length === remote.size }
+    },
+  })
+}
+
+function validateStamp(remote: { size: number; mtimeMs: number }): void {
   if (!Number.isSafeInteger(remote.size) || remote.size < 0 || !Number.isFinite(remote.mtimeMs)) throw new Error('invalid project file metadata')
+}
+
+function tooLarge(size: number): Error {
+  return Object.assign(new Error(`project file too large (${size} bytes)`), { code: 'too_large' })
+}
+
+/**
+ * The stamp of the cached copy at `localPath`, when that copy is still on disk
+ * as written. The copy is handed out for file actions, so one edited in place
+ * is no longer the node's content.
+ */
+function cachedStamp(localPath: string): CachedProjectFile | null {
+  const stamp = projectStamps.get(localPath)
+  if (!stamp) return null
   try {
     const st = statSync(localPath)
-    const stamp = projectStamps.get(localPath)
-    if (stamp?.size === remote.size && stamp.mtimeMs === remote.mtimeMs && st.isFile() && st.size === remote.size && Math.floor(st.mtimeMs) === Math.floor(remote.mtimeMs)) return localPath
+    return st.isFile() && st.size === stamp.size && st.mtimeMs === stamp.localMtimeMs ? stamp : null
   } catch {
-    /* not cached */
+    return null
   }
-  const bytes = await source.read(relativePath)
-  const final = await source.stat(relativePath)
-  if (bytes.length !== remote.size || final?.size !== remote.size || final.mtimeMs !== remote.mtimeMs) {
-    throw new Error('project file changed or transfer was truncated; retry the preview')
+}
+
+/** Record the copy at `localPath` as most recently used, and drop the oldest copies past the cache budget. */
+function installed(localPath: string, stamp: ProjectFileStamp, origin: MaterializedProjectFile['origin']): MaterializedProjectFile {
+  projectStamps.delete(localPath)
+  projectStamps.set(localPath, { size: stamp.size, mtimeMs: stamp.mtimeMs, ...(stamp.oid ? { oid: stamp.oid } : {}), localMtimeMs: statSync(localPath).mtimeMs })
+  let total = 0
+  for (const cached of projectStamps.values()) total += cached.size
+  for (const [path, cached] of projectStamps) {
+    if (total <= MAX_PROJECT_CACHE_BYTES || path === localPath) break
+    projectStamps.delete(path)
+    rmSync(path, { force: true })
+    total -= cached.size
   }
+  return { path: localPath, size: stamp.size, origin }
+}
+
+/** Fill `localPath` with blob `remote.oid` from a local clone; false when none has it. */
+async function fromTwin(localPath: string, remote: ProjectFileStamp, source: RemoteProjectFileSource): Promise<boolean> {
+  if (!remote.oid || !source.twins) return false
   mkdirSync(dirname(localPath), { recursive: true })
   const part = `${localPath}.part.${randomUUID()}`
   try {
-    writeFileSync(part, bytes, { flag: 'wx', mode: 0o600 })
+    if (!(await source.twins.write(remote.oid, part)) || statSync(part).size !== remote.size) return false
     utimesSync(part, remote.mtimeMs / 1000, remote.mtimeMs / 1000)
     renameSync(part, localPath)
-    projectStamps.set(localPath, remote)
+    return true
+  } catch {
+    return false
   } finally {
     rmSync(part, { force: true })
   }
-  return localPath
+}
+
+async function download(localPath: string, remote: ProjectFileStamp, maxBytes: number, chunks: RemoteFileChunkSource): Promise<MaterializedProjectFile> {
+  validateStamp(remote)
+  if (remote.size > maxBytes) throw tooLarge(remote.size)
+  await writeRemoteFileChunked(localPath, remote, chunks)
+  return installed(localPath, remote, 'node')
+}
+
+/** Forget every cached copy and what is known about nodes (tests). */
+export function resetRemoteProjectFileCache(): void {
+  projectStamps.clear()
+  unconditionalNodes.clear()
 }

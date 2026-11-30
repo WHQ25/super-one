@@ -253,15 +253,43 @@ local root                                → the path itself
 
 An out-of-project absolute node path is checked through the node's read-only
 temporary-file RPCs. An authorized temporary file gets a private local cache
-copy; other paths resolve to `missing`, never spliced into the project. Desktop
-galleries and phone readers that need real bytes of a node *project* image use
-`materializeRemoteProjectFile`, not a zone file. It keeps a private, transient
-copy under the OS temp directory, checks size + mtime before reuse, coalesces
-concurrent downloads and validates the completed bytes before atomic commit.
-Desktop image reads return its `local-file:` URL and grant only the completed
-file to both media transports, so preview, download and editing share the same
-file. Project images retain the workspace transfer size limit; non-image
-project reads keep their existing text/data-URI response.
+copy; other paths resolve to `missing`, never spliced into the project.
+
+**Node project files.** Every desktop and phone read of a node *project* file
+goes through `materializeRemoteProjectFile`, not a zone file. It keeps a
+private, transient copy under the OS temp directory (1 GiB, least recently used
+dropped first), coalesces concurrent reads, and commits a copy atomically only
+after every byte arrived. Each read costs one `workspace.readFile` round trip:
+
+- The read is conditional. `ifNoneMatch` lists the git blob ids the desktop can
+  already produce bytes for; the node hashes the file and answers `notModified`
+  with no content when its id is listed. A copy is never served without that
+  answer, so an offline node or a deleted file is an error, not stale content.
+- The ids come from the cached copy and from local clones of the same
+  repository (`environment/local-repo-twins.ts`): a registered local project
+  whose origin normalizes to the node project's `repoIdentity`. Only blobs the
+  clone's index tracks are offered, so the hash of an ignored or untracked
+  local file never leaves the desktop. On a match the bytes come from the
+  clone's object database (`git cat-file`), whatever its working tree holds.
+- A file past the node's 10 MiB read cap answers `tooLarge`, and is then
+  fetched in `offset`/`limit` windows. The node hashes files up to 64 MiB; a
+  larger one is revalidated by size and mtime.
+- A node that predates conditional reads answers without `mtimeMs`. It is then
+  validated by the size and mtime `workspace.listDir` reports, as before.
+
+`readProjectFile` answers project media (image, PDF, video, audio, model,
+Office) with the copy's `local-file:` URL and grants only the completed file to
+both media transports, so preview, download and editing share one file. Media
+is copied up to 256 MiB, Office up to the 25 MiB viewer cap, and text up to
+10 MiB. Each project read writes one `[remote-file.diagnostic]` line to the
+main log with the extension, the origin of the bytes (`cache`, `twin`, `node`),
+their size and the elapsed time.
+
+The file panel also remembers what each remote file last showed
+(`use-file-preview-data.ts`) and paints it at once on reopen while the read
+above runs; hovering a text file in the tree starts that read early. Remembered
+text stays inert until the node answers, because saving it would overwrite
+newer content.
 
 The mirror (`environment/session-file-mirror.ts#mirrorNodeArtifact`) is
 **cache-through, validated by size + mtime** from `artifact.stat`, not by an
@@ -310,9 +338,8 @@ so does a tree that still holds a protected-unreadable member.
 `read_video_poster` carry `root`; the phone's `previewFile` always carries
 `root`, local sessions included. `readProjectFile` answers a zone media file
 with the `local-file://` URL of its desktop mirror (range requests, no size
-cap; `?` and `#` are encoded) instead of a data URI; node *project* media
-still arrives as a data URI under the 10 MiB cap
-(`environment/remote-file-tree.ts`).
+cap; `?` and `#` are encoded); node *project* media is answered with the URL
+of its cache copy (§4.2, `environment/remote-file-tree.ts`).
 
 ## 5. Node side
 

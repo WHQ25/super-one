@@ -38,8 +38,9 @@ node RPC: `workspace.listDir` + `git.status`, `workspace.rename` / `move` /
 `delete` / `mkdir` / `writeFile`. Drag: local→remote **copy** (Alt=move), remote→
 local materializes for Finder/local tree; same-machine lab may drag host paths
 directly. **Chat markdown** media (`![…](./x.png|mp4|mp3)`) resolves via
-`remote-media://` → `readProjectFile` data URIs. Terminal uses
-`RemoteTerminalController`. Per-file transfer/preview cap: 10 MiB.
+`remote-media://` → `readProjectFile` → a local cache copy. Terminal uses
+`RemoteTerminalController`. Per-file transfer cap: 10 MiB; media previews are
+fetched in windows up to 256 MiB.
 
 ## Quick start
 

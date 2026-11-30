@@ -42,8 +42,8 @@ classification source. Kinds are image, PDF, video, audio, model, Office,
 Markdown, notebook and text, plus the host verdicts `missing` and
 `unpreviewable`. Office is modern Open XML only (`.docx`, `.xlsx`, `.pptx`);
 legacy `.doc`, `.xls` and `.ppt` stay on the binary path. The viewer cap is
-25 MiB. A remote project file above the 10 MiB data-URI cap, and a zone copy
-above 25 MiB, are `too_large` before any download. The activity-panel file
+25 MiB; a remote project file or a zone copy above it is `too_large` before
+any download. The activity-panel file
 tab uses the same viewer. Word, Excel, and PowerPoint preview without a
 toolbar. Word uses the read-only page renderer. Excel keeps cell editing off
 and still resizes columns and rows, with the grid following the pointer.

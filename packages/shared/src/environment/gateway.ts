@@ -300,6 +300,26 @@ export interface WorkspaceReadInput {
   /** Optional byte range for large files. */
   offset?: number
   limit?: number
+  /**
+   * Git blob ids the caller can already produce bytes for. Makes a whole-file
+   * read conditional; a node that predates it ignores the field and answers
+   * with the content and no `mtimeMs`.
+   */
+  ifNoneMatch?: string[]
+}
+
+export interface WorkspaceReadResult {
+  content: string | Uint8Array
+  hash?: string
+  /** Size and mtime of the whole file. Absent from a node that predates conditional reads. */
+  size?: number
+  mtimeMs?: number
+  /** Git blob id of the whole file, on conditional reads. */
+  oid?: string
+  /** The file's blob id was listed in `ifNoneMatch`; `content` is empty. */
+  notModified?: boolean
+  /** A conditional read of a file past the node's read cap; read it in windows. */
+  tooLarge?: boolean
 }
 
 export interface WorkspaceWriteInput {
@@ -396,7 +416,7 @@ export interface DraftGateway {
 
 export interface WorkspaceGateway {
   listDir(input: WorkspaceListInput): Promise<WorkspaceEntry[]>
-  readFile(input: WorkspaceReadInput): Promise<{ content: string | Uint8Array; hash?: string }>
+  readFile(input: WorkspaceReadInput): Promise<WorkspaceReadResult>
   writeFile(input: WorkspaceWriteInput): Promise<{ hash?: string }>
   search(input: WorkspaceSearchInput): Promise<Array<{ path: string; line?: number; preview?: string }>>
   /** Rename within the same directory. */

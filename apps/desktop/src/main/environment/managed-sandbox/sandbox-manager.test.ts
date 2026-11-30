@@ -30,23 +30,29 @@ const spec: BotSpec = {
 }
 
 function fakeBackend(id: SandboxBackend['id'], installed = true) {
+  const power = { up: installed }
   const calls: string[] = []
   const states = new Map<string, SandboxRunState>()
   const images = new Set<string>()
   const launches: SandboxLaunch[] = []
   const backend: SandboxBackend = {
     id,
-    available: async () => installed,
+    available: async () => power.up,
     imageExists: async (tag) => images.has(tag),
     buildImage: async (tag, dockerfile) => { calls.push(`build ${tag}`); expect(dockerfile).toContain('FROM '); images.add(tag) },
-    state: async (name) => states.get(name) ?? 'missing',
+    // A backend that is down answers no inspect: generic backends report that as missing.
+    // Like the real backends: an engine that is down cannot say whether a container exists.
+    state: async (name) => {
+      if (!power.up) throw new Error(`${id} container inspect failed`)
+      return states.get(name) ?? 'missing'
+    },
     create: async (launch) => { calls.push(`create ${launch.name}`); launches.push(launch); states.set(launch.name, 'running') },
     start: async (name) => { calls.push(`start ${name}`); states.set(name, 'running') },
     stop: async (name) => { calls.push(`stop ${name}`); states.set(name, 'stopped') },
     remove: async (name) => { calls.push(`remove ${name}`); states.delete(name) },
     exec: async (name, argv) => { calls.push(`exec ${name} ${argv.join(' ')}`); return '{"environmentId":"env-sbx","expiresAt":1,"pairingToken":"tok-1"}\n' },
   }
-  return { backend, calls, states, launches }
+  return { backend, calls, states, launches, power }
 }
 
 function fakeHost() {
@@ -187,6 +193,39 @@ describe('SandboxManager', () => {
     expect(await sandboxes.sweepIdle()).toEqual(['superone-bot-4f2a9c1e'])
     expect(docker.states.get('superone-bot-4f2a9c1e')).toBe('stopped')
     expect(sandboxes.view(row)).toMatchObject({ state: 'stopped' })
+  })
+
+  it('keeps the sandbox and its ports when its backend is down, and finds it again afterwards', async () => {
+    const docker = fakeBackend('docker')
+    const { host } = fakeHost()
+    const sandboxes = manager([docker.backend], host)
+    const row = bots.create({ spec })
+    await sandboxes.ensureRunning(row)
+    const port = sandboxes.view(row)!.port
+    await sandboxes.stop(row)
+
+    docker.power.up = false
+    await expect(sandboxes.ensureRunning(row)).rejects.toThrow('docker is not running')
+    expect(sandboxes.view(row)!.port).toBe(port)
+
+    docker.power.up = true
+    await sandboxes.ensureRunning(row)
+    expect(sandboxes.view(row)).toMatchObject({ state: 'running', port })
+    expect(docker.calls.filter((call) => call.startsWith('create'))).toHaveLength(1)
+    expect(docker.calls.filter((call) => call.startsWith('start'))).toEqual(['start superone-bot-4f2a9c1e'])
+  })
+
+  it('counts an idle sandbox as stopped, not broken, when its backend went down', async () => {
+    const docker = fakeBackend('docker')
+    const { host } = fakeHost()
+    const sandboxes = manager([docker.backend], host)
+    const row = bots.create({ spec })
+    await sandboxes.ensureRunning(row)
+    docker.power.up = false
+    clock += 31 * 60_000
+    expect(await sandboxes.sweepIdle()).toEqual(['superone-bot-4f2a9c1e'])
+    expect(sandboxes.view(row)).toMatchObject({ state: 'stopped' })
+    expect(sandboxes.view(row)!.error).toBeUndefined()
   })
 
   it('removes the sandbox and forgets its pairing when the bot is deleted', async () => {

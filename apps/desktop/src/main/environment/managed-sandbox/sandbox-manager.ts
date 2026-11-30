@@ -149,6 +149,8 @@ export class SandboxManager {
     let row = getBotSandboxRow(name)
     const backend = await this.backendFor(row)
     if (!backend) throw failed(BACKEND_MISSING_MESSAGE)
+    // A backend that is down cannot say whether the sandbox exists: its row and ports stay, and the next start finds it again.
+    if (row && !(await backend.available())) throw failed(`${backend.id} is not running. Start it, then try again.`)
     const state = row ? await backend.state(name) : 'missing'
     if (state === 'missing') {
       // A sandbox removed outside SuperOne is made again, on fresh ports.
@@ -222,7 +224,7 @@ export class SandboxManager {
     await this.starting.get(name)?.catch(() => {})
     const row = getBotSandboxRow(name)
     const backend = await this.backendFor(row)
-    if (row && backend && (await backend.state(name)) === 'running') await backend.stop(name)
+    if (row && backend && (await backend.state(name).catch(() => 'missing')) === 'running') await backend.stop(name)
     this.running.delete(name)
     this.errors.delete(name)
     this.deps.onChanged(bot.id)
@@ -269,7 +271,7 @@ export class SandboxManager {
       if (this.now() - Date.parse(row.lastUsedAt) < (this.deps.idleMs ?? SANDBOX_IDLE_MS)) continue
       const own = this.deps.backends.find((item) => item.id === row.backend) ?? backend
       try {
-        if (own && (await own.state(row.name)) === 'running') await own.stop(row.name)
+        if (own && (await own.state(row.name).catch(() => 'missing')) === 'running') await own.stop(row.name)
         this.running.delete(row.name)
         stopped.push(row.name)
         this.deps.onChanged(row.botId)

@@ -87,7 +87,11 @@ export function containerBackend(cli: 'docker' | 'podman', run: ProcessRunner): 
     },
     async state(name) {
       const result = await run(cli, ['container', 'inspect', '--format', '{{.State.Running}}', name], { timeoutMs: 15_000 })
-      if (result.code !== 0) return 'missing'
+      if (result.code !== 0) {
+        // Only "no such container" means it is gone; a daemon that does not answer says nothing about it.
+        if (/no such (container|object)/i.test(result.stderr)) return 'missing'
+        throw failure(`${cli} container inspect`, result)
+      }
       return result.stdout.trim() === 'true' ? 'running' : 'stopped'
     },
     async create(launch) {

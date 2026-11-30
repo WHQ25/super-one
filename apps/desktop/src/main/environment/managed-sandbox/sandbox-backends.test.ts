@@ -68,6 +68,13 @@ describe('container backend', () => {
     await expect(docker.start('down')).rejects.toThrow('docker start failed (exit 125): Error: port is already allocated')
   })
 
+  it('does not take a daemon that is down for a missing container', async () => {
+    const { run } = recorder(() => ({ code: 1, stderr: 'Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?' }))
+    await expect(containerBackend('docker', run).state('superone-bot-1')).rejects.toThrow('docker container inspect failed')
+    const podman = recorder(() => ({ code: 125, stderr: 'Error: no container with name or ID "x" found: no such container' }))
+    expect(await containerBackend('podman', podman.run).state('x')).toBe('missing')
+  })
+
   it('counts a missing CLI as not installed', async () => {
     const { run } = recorder(() => ({ code: 127, stderr: 'spawn docker ENOENT' }))
     expect(await containerBackend('docker', run).available()).toBe(false)

@@ -471,7 +471,9 @@ exactly as a bot on a paired node (§On a paired node), with the same limits.
   its Activity Panel Bot Info tab) creates the sandbox on free loopback ports or starts it, waits
   for the node's `/health`, and pairs with a token minted inside it by
   `superone pair-create` (`direct-node-pairing.ts`, shared with the local lab).
-  `bot_sandboxes` records the sandbox and the node paired in it. A sandbox is
+  `bot_sandboxes` records the sandbox and the node paired in it. With the
+  backend not running, starting says so and leaves the record alone: only a
+  container the backend reports as gone is created again. A sandbox is
   stopped after 30 minutes with no session opened and no event streamed from
   it; deleting the bot removes it and forgets the pairing. The bot's row and
   its Activity Panel Bot Info tab show starting, running, stopped, errors and a missing backend.

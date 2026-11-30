@@ -1,8 +1,8 @@
 import { sessionActivityIconStatus } from '../session-activity-state'
-import { useSessionActivity } from '../navigation/use-session-activity'
+import { useSessionActivity, useSessionSending } from '../navigation/use-session-activity'
 import { useMobileLocale } from '../i18n/context'
 import { Bot, ChevronDown, ChevronRight, Clock, CornerDownRight, MessageSquare } from 'lucide-react-native'
-import { Pressable, View } from 'react-native'
+import { ActivityIndicator, Pressable, View } from 'react-native'
 import { Text } from './text'
 import type { SessionListItem } from '../session-list-state'
 import { useMobileTheme } from '../theme/context'
@@ -19,7 +19,8 @@ import { formatScheduledSendTime } from '../scheduled-send-time'
  * shows the larger harness mark (`PinnedSessionRow`). The project list
  * uses a message glyph when idle — even if the same session is pinned above —
  * and only swaps to the harness mark for running / background / unseen /
- * automation. An armed scheduled send replaces the leading glyph with a clock.
+ * automation. An armed scheduled send replaces the leading glyph with a clock,
+ * and a turn this phone sent shows a spinner until the host starts it.
  *
  * A child carries no extra padding either: like the desktop sidebar, the corner
  * arrow is the whole nesting cue, and it already shifts the row by its own width.
@@ -51,6 +52,7 @@ export function SessionRowContent({ item, selected, revealed, subtitle, surface 
   const { locale, t } = useMobileLocale()
   const session = { ...item.session, ...activity }
   const iconStatus = sessionActivityIconStatus(session)
+  const sending = useSessionSending(item.session.sessionId) && sessionIconState(iconStatus) !== 'running'
   const iconSize = branded ? 22 : 18
   const pendingReason = activity?.pendingReason?.[locale]
   const Chevron = item.collapsed ? ChevronRight : ChevronDown
@@ -77,6 +79,12 @@ export function SessionRowContent({ item, selected, revealed, subtitle, surface 
       style={{ width: iconSize, height: iconSize, flexShrink: 0 }}
     >
       <Clock size={iconSize} color={colors.warning} />
+    </View> : sending ? <View
+      accessible accessibilityRole="progressbar" accessibilityLabel={t('Sending')}
+      testID="session-sending"
+      style={{ width: iconSize, height: iconSize, flexShrink: 0, alignItems: 'center', justifyContent: 'center' }}
+    >
+      <ActivityIndicator size="small" color={dim} />
     </View> : branded || sessionIconState(iconStatus) !== 'default'
       ? <HarnessIcon provider={session.provider ?? 'claude'} acpAgentId={session.acpAgentId} status={iconStatus} size={iconSize} />
       : <View testID="session-list-icon" accessible={false} style={{ width: 18, height: 18 }}>

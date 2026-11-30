@@ -6,6 +6,12 @@ import { completionSeen, countAttentionSessions, mergeSessionActivity, replaceWo
 
 export const SessionActivityContext = createContext<WorkspaceActivity>({})
 export const useSessionActivity = (sessionId: string) => useContext(SessionActivityContext)[sessionId]
+/**
+ * The open session while its sent turn waits for the host. Only this phone's
+ * runtime knows it, so it stays out of the host-fed activity map.
+ */
+export const SendingSessionContext = createContext<string | null>(null)
+export const useSessionSending = (sessionId: string) => useContext(SendingSessionContext) === sessionId
 
 /**
  * Independent of the open chat and drawer; reconnect replaces stale summaries.

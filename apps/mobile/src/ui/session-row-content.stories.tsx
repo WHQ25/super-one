@@ -3,6 +3,7 @@ import { MobileThemeProvider } from '../theme/context'
 import { Text } from './text'
 import { SessionRowContent } from './session-row-content'
 import { SessionScheduledSendGallery } from '../preview/SessionScheduledSendGallery'
+import { SendingSessionContext } from '../navigation/use-session-activity'
 
 const idle = {
   session: { sessionId: 'one', title: 'Review the composer loading state', isPinned: true, provider: 'codex' as const },
@@ -39,6 +40,19 @@ export const PinnedSectionVsProjectList = {}
 
 export const ScheduledSends = {
   render: () => <MobileThemeProvider><SessionScheduledSendGallery /></MobileThemeProvider>,
+}
+
+/** The open session's sent turn before the host starts it; the other row keeps its glyph. */
+export const Sending = {
+  render: () => <MobileThemeProvider>
+    <SendingSessionContext.Provider value="one">
+      <View style={{ width: 300, padding: 12, gap: 4 }}>
+        <SessionRowContent item={idle} />
+        <SessionRowContent branded item={idle} subtitle="super-one" />
+        <SessionRowContent item={ended} />
+      </View>
+    </SendingSessionContext.Provider>
+  </MobileThemeProvider>,
 }
 
 export const ScheduledSendsNarrow = {

@@ -11,14 +11,14 @@ export function roomFixture(overrides: Partial<RoomSummary> = {}): RoomSummary {
 }
 
 let seq = 0
-export function roomMessage(sender: RoomMessage['sender'], content: string): RoomMessage {
+export function roomMessage(sender: RoomMessage['sender'], content: string, mentions: string[] = []): RoomMessage {
   seq += 1
-  return { id: `m${seq}`, roomId: 'room-release', seq, sender, content, mentions: [], createdAt: new Date(Date.UTC(2026, 10, 28, 9, seq)).toISOString() }
+  return { id: `m${seq}`, roomId: 'room-release', seq, sender, content, mentions, createdAt: new Date(Date.UTC(2026, 10, 28, 9, seq)).toISOString() }
 }
 
 export const ROOM_CONVERSATION: RoomMessage[] = [
-  roomMessage({ kind: 'user' }, 'Can we ship 2.4 today?'),
+  roomMessage({ kind: 'user' }, '@qa @docs-keeper can we ship 2.4 today?', ['bot-qa', 'bot-docs']),
   roomMessage({ kind: 'bot', botId: 'bot-qa' }, 'The e2e suite is green on main; the flaky login test passed on its retry.'),
-  roomMessage({ kind: 'bot', botId: 'bot-docs' }, 'Release notes are drafted. @ops can you confirm the migration runs in under a minute?'),
+  roomMessage({ kind: 'bot', botId: 'bot-docs' }, 'Release notes are drafted. @ops can you confirm the migration runs in under a minute?', ['bot-ops']),
   roomMessage({ kind: 'bot', botId: 'bot-ops' }, 'It ran in 41 seconds on staging. Ready when you are.'),
 ]

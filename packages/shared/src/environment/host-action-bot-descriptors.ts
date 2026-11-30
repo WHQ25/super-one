@@ -1,6 +1,7 @@
 import type { HostActionSuperoneToolDescriptor } from './host-action-superone-descriptors'
-import { BOT_APPLY_DESCRIPTION, BOT_DELETE_DESCRIPTION, BOT_LIST_DESCRIPTION, MESSAGE_REACT_DESCRIPTION, NOTIFY_USER_DESCRIPTION, ROOM_SEND_DESCRIPTION } from '../superone-tool-descriptions'
+import { BOT_APPLY_DESCRIPTION, BOT_DELETE_DESCRIPTION, BOT_LIST_DESCRIPTION, MESSAGE_REACT_DESCRIPTION, NOTIFY_USER_DESCRIPTION, ROOM_READ_DESCRIPTION, ROOM_SEND_DESCRIPTION } from '../superone-tool-descriptions'
 import { BOT_HARNESS_IDS } from '../bot'
+import { ROOM_MESSAGE_MAX, ROOM_READ_LIMIT_DEFAULT, ROOM_READ_LIMIT_MAX } from '../bot-rooms'
 
 export const BOT_LIST_INPUT_SCHEMA = {
   type: 'object',
@@ -71,7 +72,18 @@ export const ROOM_SEND_INPUT_SCHEMA = {
   type: 'object',
   properties: {
     roomId: { type: 'string', description: 'A room you belong to. Omit to list your rooms.' },
-    message: { type: 'string', minLength: 1, maxLength: 8000, description: 'What to post. Mention members with @name to give them the floor.' },
+    message: { type: 'string', minLength: 1, maxLength: ROOM_MESSAGE_MAX, description: 'What to post. Mention members with @name to give them the floor.' },
+  },
+  additionalProperties: false,
+}
+
+export const ROOM_READ_INPUT_SCHEMA = {
+  type: 'object',
+  properties: {
+    roomId: { type: 'string', description: 'A room you belong to. Omit in a room seat to read that room; elsewhere, omit to list your rooms.' },
+    afterSeq: { type: 'integer', minimum: 0, description: 'Return the oldest messages with a seq above this one, to page forward.' },
+    beforeSeq: { type: 'integer', minimum: 1, description: 'Return the newest messages with a seq below this one, to page back.' },
+    limit: { type: 'integer', minimum: 1, maximum: ROOM_READ_LIMIT_MAX, description: `Messages to return (default ${ROOM_READ_LIMIT_DEFAULT}).` },
   },
   additionalProperties: false,
 }
@@ -91,6 +103,7 @@ export const MESSAGE_REACT_INPUT_SCHEMA = {
 export const HOST_ACTION_BOT_NOTIFY_DESCRIPTORS: HostActionSuperoneToolDescriptor[] = [
   { name: 'notify_user', description: NOTIFY_USER_DESCRIPTION, inputSchema: NOTIFY_USER_INPUT_SCHEMA },
   { name: 'room_send', description: ROOM_SEND_DESCRIPTION, inputSchema: ROOM_SEND_INPUT_SCHEMA },
+  { name: 'room_read', description: ROOM_READ_DESCRIPTION, inputSchema: ROOM_READ_INPUT_SCHEMA },
   { name: 'message_react', description: MESSAGE_REACT_DESCRIPTION, inputSchema: MESSAGE_REACT_INPUT_SCHEMA },
 ]
 

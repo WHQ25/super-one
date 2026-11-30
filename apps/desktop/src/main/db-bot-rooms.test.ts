@@ -8,7 +8,7 @@ vi.mock('./database', () => ({ getDb: getDbMock }))
 import { ensureBotsSchema, insertBotRow, markBotSession } from './db-bots'
 import {
   appendRoomMessage, createRoomRow, deleteRoomRow, ensureBotRoomsSchema, getRoomRow, listRoomMessages, markRoomRead,
-  newestRoomSessionId, roomCursor, roomIdsForBot, roomUnread, setRoomCursor, setSessionRoom, updateRoomRow,
+  newestRoomSessionId, roomCursor, roomIdsForBot, roomMessageSpan, roomUnread, setRoomCursor, setSessionRoom, updateRoomRow,
 } from './db-bot-rooms'
 
 let db: Database.Database
@@ -42,6 +42,23 @@ describe('db-bot-rooms', () => {
     expect(getRoomRow(room.id)!.botTurnsSinceUser).toBe(0)
     updateRoomRow(room.id, { name: 'R2', botIds: ['a'] })
     expect(getRoomRow(room.id)).toMatchObject({ name: 'R2', members: [{ botId: 'a' }] })
+  })
+
+  it('filters the log by sender and mention, pages it either way and counts a span', () => {
+    const room = createRoomRow({ name: 'R', botIds: ['a', 'b'] })
+    appendRoomMessage(room.id, { kind: 'bot', botId: 'b' }, '@a first', ['a'])
+    appendRoomMessage(room.id, { kind: 'bot', botId: 'a' }, 'mine', [])
+    appendRoomMessage(room.id, { kind: 'user' }, 'note', [])
+    appendRoomMessage(room.id, { kind: 'user' }, '@a @b both', ['a', 'b'])
+    const seqs = (query: Parameters<typeof listRoomMessages>[1]) => listRoomMessages(room.id, query).map((message) => message.seq)
+    expect(seqs({ notFromBot: 'a' })).toEqual([1, 3, 4])
+    expect(seqs({ mentioning: 'a' })).toEqual([1, 4])
+    expect(seqs({ mentioning: 'b', notFromBot: 'b' })).toEqual([4])
+    expect(seqs({ limit: 2 })).toEqual([3, 4])
+    expect(seqs({ limit: 2, oldestFirst: true })).toEqual([1, 2])
+    expect(seqs({ beforeSeq: 3, limit: 1 })).toEqual([2])
+    expect(roomMessageSpan(room.id, { afterSeq: 1, notFromBot: 'a' })).toEqual({ count: 2, fromSeq: 3, toSeq: 4 })
+    expect(roomMessageSpan(room.id, { afterSeq: 4 })).toEqual({ count: 0, fromSeq: 0, toSeq: 0 })
   })
 
   it('moves cursors forward only and deletes the room with its seats', () => {

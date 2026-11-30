@@ -96,6 +96,9 @@ export function RoomLogPresenter({
   const { t } = useTranslation()
   const memberOf = (botId: string) => members.find((member) => member.botId === botId) ?? { botId, name: t('rooms.formerMember'), slug: '' }
   const replying = replyingBotId ? memberOf(replyingBotId) : null
+  const last = messages.at(-1)
+  // A room is a forum: a message that mentions nobody starts no turn.
+  const nobodyMentioned = last?.sender.kind === 'user' && last.mentions.length === 0
   const dateSeparatorAt = useMemo(() => dateSeparators(messages, Date.now()), [messages])
   return (
     <div className="flex min-w-0 flex-col gap-1.5" data-room-log>
@@ -268,8 +271,10 @@ export function RoomLogPresenter({
       {replying && (
         <BotWorkingStatusBubble bot={replying} hideAvatar={false} statusText={t('rooms.replying', { name: replying.name })} />
       )}
-      {!replying && waitingForUser && (
-        <p className="rounded-md border border-border/60 bg-muted/30 px-2.5 py-1.5 text-xs text-muted-foreground" role="note">{t('rooms.waitingForUser')}</p>
+      {!replying && (waitingForUser || nobodyMentioned) && (
+        <p className="rounded-md border border-border/60 bg-muted/30 px-2.5 py-1.5 text-xs text-muted-foreground" role="note" data-room-note={waitingForUser ? 'waiting' : 'no-mention'}>
+          {t(waitingForUser ? 'rooms.waitingForUser' : 'rooms.noMention')}
+        </p>
       )}
     </div>
   )

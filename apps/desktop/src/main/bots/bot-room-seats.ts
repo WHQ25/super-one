@@ -27,6 +27,8 @@ export interface RoomSeat {
   /** Deliver `text` as one host turn. Resolves once the seat accepted it, with the turn's end. */
   deliver(text: string, clientMessageId: string): Promise<{ done: Promise<SeatTurn> }>
   interrupt(): Promise<void>
+  /** The seat's session has `room_read`: it runs on this machine. */
+  canRead?: boolean
 }
 
 export interface RoomSeats {
@@ -87,6 +89,7 @@ export function localRoomSeats(deps: { sessions: RoomSessions; bots: BotService 
           return { done: ended.done.then((outcome) => ({ outcome, reply: assistantReply(session.snapshot.messages.slice(before)) })) }
         },
         interrupt: async () => { await session.interrupt().catch(() => false) },
+        canRead: true,
       }
     },
     async close(roomId) {

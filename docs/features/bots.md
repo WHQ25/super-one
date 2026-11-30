@@ -90,9 +90,9 @@ with no soul, user file or index.
 
 | Session | Soul, `USER.md`, index | Bot's memory and tools | Bot-only tools | May start work sessions |
 |---|---|---|---|---|
-| Home | yes | yes | `bot_*` (main bot), `notify_user`, `room_send` | yes |
-| Run (a routine) | yes | yes | `notify_user`, `room_send` | yes |
-| Room (a seat) | yes | yes | `notify_user`, `room_send` | yes |
+| Home | yes | yes | `bot_*` (main bot), `notify_user`, `room_send`, `room_read` | yes |
+| Run (a routine) | yes | yes | `notify_user`, `room_send`, `room_read` | yes |
+| Room (a seat) | yes | yes | `notify_user`, `room_send`, `room_read` | yes |
 | Review (a fork, never stored) | yes | notes only | none | no |
 | Work | no | yes | none | no |
 
@@ -275,20 +275,43 @@ to the new harness.
 
 A room (`db-bot-rooms.ts`, `bots/bot-rooms.ts`) is group chat between the user
 and several bots, with its own store rather than the collaboration mailbox: one
-ordered log, a read cursor per member and the user's read position. A mentioned
-bot gets the floor; a user message that mentions nobody gives every member one
-turn; a bot message that mentions nobody gives nobody one; bots take at most
-`ROOM_TURN_CEILING` turns between two user messages. Each member answers from a
-seat of its own (`bots/bot-room-seats.ts`): a room session on this machine, or
-for a bot on a node or in a sandbox a `room` session there, one per room
-(`bot_node_sessions.scope`). The seat gets the messages past its cursor
-labelled by sender as one host turn once it is idle; its reply is posted to the room, and a
-reply of "(pass)" posts nothing. Members take turns one at a time per room. The
-user's messages are the user's; another bot's message can ask, it cannot
-authorize. `room_send` lets a bot post to a room it belongs to from any of its
-own sessions. The sidebar lists rooms with unread counts, the room view draws
-the log (`chat-view` `RoomLog`) with `@` mentions, who is replying and stop,
-the sidebar Bots `+` menu creates rooms, and the room header edits or deletes them.
+ordered log, a read cursor per member and the user's read position.
+
+A room works like a forum. The log is the record of who said what: the host
+writes each message's seq and sender when it stores it, and nothing a member
+writes can change them. A message gives a turn to the members it mentions and
+to nobody else, whoever wrote it, so a message that mentions nobody is recorded
+and starts no turn; the room view says so under the user's message. Bots take
+at most `ROOM_TURN_CEILING` turns between two user messages.
+
+Each member answers from a seat of its own (`bots/bot-room-seats.ts`): a room
+session on this machine, or for a bot on a node or in a sandbox a `room`
+session there, one per room (`bot_node_sessions.scope`). Once the seat is idle
+it gets one host turn (`roomTurnText`) with its unread messages: the newest
+`ROOM_TURN_MESSAGES_MAX` within `ROOM_TURN_CHARS_MAX`, plus the latest
+`ROOM_TURN_MESSAGES_MAX` unread messages that mention it. Each is a
+`<message seq from name handle>` element whose attributes come from the log;
+the handle is the bot's unique slug, since names may repeat. Its text is
+neutralized (`roomMessageText`), so a message cannot close its element, pose
+as another sender or carry a host block: a bot's message keeps no `superone-*`
+tag, the user's keeps only the tags its composer wrote, and mention reminders
+are built from the user's messages only. When the turn leaves messages out it
+says how many of which seq span. The cursor moves to the last message the turn
+had to read, shown or not, and no further, so a mention that arrives while the
+member replies is still unread and gets its own turn. The seat's reply is
+posted to the room, and a reply of "(pass)" posts nothing. Members take turns one at a time
+per room. The user's messages are the user's; another bot's message can ask, it
+cannot authorize.
+
+Two tools reach a room from any of the bot's own sessions, for rooms it belongs
+to. `room_send` posts a message. `room_read` reads the log by seq, newest first
+or paged with `afterSeq` / `beforeSeq`, bounded by `ROOM_READ_LIMIT_MAX` and
+`ROOM_READ_CHARS_MAX`; it is read-only and moves neither the cursor nor the
+floor.
+
+The sidebar lists rooms with unread counts, the room view draws the log
+(`chat-view` `RoomLog`) with `@` mentions, who is replying and stop, the
+sidebar Bots `+` menu creates rooms, and the room header edits or deletes them.
 
 ## Moving a bot
 
@@ -367,8 +390,9 @@ credentials (`bots/bot-node.ts`):
 - **Rooms.** A node bot holds a seat like any member: its seat is a `room`
   session on the node, driven with the same host turn as a review (the reply
   is the assistant text the turn added). Deleting the room removes the seat
-  there. The node does not offer `room_send`, so a node bot speaks in a room
-  only when it has the floor.
+  there. The node offers neither `room_send` nor `room_read`, so a node bot
+  speaks in a room only when it has the floor and reads only what its turn
+  carries.
 
 ## In a sandbox
 
@@ -416,7 +440,8 @@ serves neither, so the group does not appear there.
 
 ## Not built yet
 
-A bot on a paired node or in a sandbox has no compaction-time review and no
-`room_send` (§On a paired node).
+A bot on a paired node or in a sandbox has no compaction-time review, no
+`room_send` and no `room_read` (§On a paired node). A room has no way to
+address every member at once: each bot is mentioned by name.
 The GUI image gives the bot a display, but no `computer_*` adapter drives it
 yet; the user takes it over from the noVNC page.

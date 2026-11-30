@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { createHash } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -41,14 +42,16 @@ afterEach(() => {
 })
 
 it('streams a node project image through the gallery, full viewer and native download', async () => {
-  const readFile = vi.fn(async () => ({ content: png }))
+  // The node sends the image once; later reads list its blob id and get no content back.
+  const oid = createHash('sha1').update(`blob ${png.length}\0`).update(png).digest('hex')
+  const stamp = { size: png.length, mtimeMs: 1_700_000_000_000, oid }
+  const sendImage = vi.fn(() => ({ content: png, ...stamp }))
+  const readFile = async (input: { ifNoneMatch?: string[] }) =>
+    input.ifNoneMatch?.includes(oid) ? { content: Buffer.alloc(0), ...stamp, notModified: true } : sendImage()
   const host = {
     connections: { listKnown: () => [{ connectionId: 'gallery-node', environmentId: 'node' }] },
     listProjects: async () => [{ projectId: 'project', path: '/work/project' }],
-    workspace: () => ({
-      readFile,
-      listDir: async () => [{ name: 'image.png', type: 'file', size: png.length, mtimeMs: 1_700_000_000_000 }],
-    }),
+    workspace: () => ({ readFile }),
   } as unknown as EnvironmentHost
   window.app.readProjectFile = vi.fn(async (projectPath, path) => {
     const file = await readRemoteProjectFile(host, projectPath, path)
@@ -72,5 +75,5 @@ it('streams a node project image through the gallery, full viewer and native dow
   await waitFor(() => expect(screen.getByRole('dialog').querySelector('img')?.getAttribute('src')).toContain('super-one-remote-project-cache-'))
   fireEvent.click(screen.getByRole('button', { name: 'Download image' }))
   await waitFor(() => expect(window.app.saveFileAs).toHaveBeenCalledWith(cached, expect.any(String), undefined))
-  expect(readFile).toHaveBeenCalledTimes(1)
+  expect(sendImage).toHaveBeenCalledTimes(1)
 })

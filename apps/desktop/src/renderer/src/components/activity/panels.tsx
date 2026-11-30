@@ -14,12 +14,15 @@ import { SideChatPanel } from '@/components/chat/SideChatPanel'
 import { SessionPane } from '@/components/chat/SessionPane'
 import { ActivityTerminalPanel } from './ActivityTerminalPanel'
 import { McpAppPanel } from '@/components/mcp-apps/McpAppPanel'
+import { toast } from 'sonner'
 import { BotHomePanel } from '@/components/bots/BotHomePanel'
 import { BotProfilePanel } from '@/components/bots/BotProfilePanel'
+import { RoomHomePanel } from '@/components/rooms/RoomHomePanel'
+import { useAppStore } from '@/stores/app'
 import { hydrateScopedSession, useChatStore } from '@/stores/chat'
 import { useBotForSession } from '@/components/bots/use-active-bot'
 import { switchToProjectSession } from '@/stores/chat-store/helpers/switch-to-session'
-import { openBotSessionTab, openBotSettingsTab } from './activity-panel-api'
+import { closeRoomHomeTab, openBotSessionTab, openBotSettingsTab } from './activity-panel-api'
 import { PluginDockPanel } from './PluginDockPanel'
 
 function FilePreviewPanel(props: IDockviewPanelProps<{ filePath: string; fileRoot?: string }>) {
@@ -124,6 +127,32 @@ function BotSettingsDockPanel(props: IDockviewPanelProps<{ botId: string }>) {
   )
 }
 
+function RoomHomeDockPanel(props: IDockviewPanelProps<{ roomId: string }>) {
+  return (
+    <RoomHomePanel
+      roomId={props.params.roomId}
+      onOpenBot={async (botId) => {
+        try {
+          const home = await window.app.bots.openHome(botId)
+          useAppStore.getState().setOpenRoomId(null)
+          await switchToProjectSession(() => useChatStore.getState(), home.projectPath, home.sessionId)
+        } catch (err) {
+          toast.error(err instanceof Error ? err.message : String(err))
+        }
+      }}
+      onDeleted={() => {
+        if (useAppStore.getState().openRoomId === props.params.roomId) {
+          useAppStore.getState().setOpenRoomId(null)
+        }
+        closeRoomHomeTab(props.params.roomId)
+      }}
+      onTitleChange={(name) => {
+        if (props.api.title !== name) props.api.setTitle(name)
+      }}
+    />
+  )
+}
+
 export const activityPanelComponents: Record<string, React.FunctionComponent<IDockviewPanelProps>> = {
   'mod-pane': ModPaneDockPanel as React.FunctionComponent<IDockviewPanelProps>,
   'mcp-app': McpAppPanel as React.FunctionComponent<IDockviewPanelProps>,
@@ -140,5 +169,6 @@ export const activityPanelComponents: Record<string, React.FunctionComponent<IDo
   'bot-home': BotHomeDockPanel as React.FunctionComponent<IDockviewPanelProps>,
   'bot-session': BotSessionDockPanel as React.FunctionComponent<IDockviewPanelProps>,
   'bot-settings': BotSettingsDockPanel as React.FunctionComponent<IDockviewPanelProps>,
+  'room-home': RoomHomeDockPanel as React.FunctionComponent<IDockviewPanelProps>,
   'plugin-panel': PluginDockPanel as React.FunctionComponent<IDockviewPanelProps>,
 }

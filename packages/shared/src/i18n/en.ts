@@ -98,6 +98,7 @@ export type Messages = {
       device: string
       botHome: string
       botSettings: string
+      roomHome: string
     }
     tabs: {
       summary: string
@@ -602,6 +603,13 @@ export type Messages = {
     actions: string
     edit: string
     delete: string
+    home: {
+      title: string
+      notFound: string
+      memberCount_one: string
+      memberCount_other: string
+      manageTitle: string
+    }
   }
   sidebar: {
     rooms: string
@@ -6076,6 +6084,7 @@ export const en: Messages = {
       device: 'Device',
       botHome: 'Bot Home',
       botSettings: 'Bot Settings',
+      roomHome: 'Group Home',
     },
     tabs: {
       summary: 'Open Tabs',
@@ -6628,6 +6637,13 @@ export const en: Messages = {
     actions: 'Room Actions',
     edit: 'Edit Room',
     delete: 'Delete Room',
+    home: {
+      title: 'Group Home',
+      notFound: 'Room not found.',
+      memberCount_one: '{{count}} member',
+      memberCount_other: '{{count}} members',
+      manageTitle: 'Room Settings',
+    },
   },
   sidebar: {
     rooms: 'Rooms',

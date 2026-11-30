@@ -11,9 +11,12 @@ import { ActivityPanel } from '@/components/activity/ActivityPanel'
 import { ChatFloatDropOverlay } from '@/components/activity/ChatFloatDropOverlay'
 import { useActivityPanelOnScreen } from '@/hooks/useActivityPanelOnScreen'
 import { SideChatConfirmDialog } from '@/components/chat/SideChatConfirmDialog'
-import { RoomOverlay } from '@/components/rooms/RoomOverlay'
+import { BotPanelSessionLinkProvider } from '@/lib/session-links'
+import { CopyableMarkdown } from '@/components/chat/CopyableMarkdown'
+import { fileLinkComponents } from '@/components/chat/chat-markdown-components'
+import { useRooms } from '@/components/rooms/use-rooms'
 import { IdentityMigrationDialog } from '@/components/IdentityMigrationDialog'
-import { openBrowserTab, openBotHomeTab, getDockApi, beginMosaicRecording, replayMosaicOpenedPanels } from '@/components/activity/activity-panel-api'
+import { openBrowserTab, openBotHomeTab, openRoomHomeTab, getDockApi, beginMosaicRecording, replayMosaicOpenedPanels } from '@/components/activity/activity-panel-api'
 import { isBotDmSession, useActiveBot } from '@/components/bots/use-active-bot'
 import { restoreFromMaximizedBotSession, useBotSessionMaximizeStore } from '@/stores/bot-session-maximize'
 import { useMosaicStore } from '@/components/mosaic/mosaic-store'
@@ -85,6 +88,7 @@ import { projectSessionKey } from '@superone/shared/remote-resource-key'
 export { LAYOUT }
 
 const SettingsLayout = lazy(() => import('@/components/SettingsLayout').then((m) => ({ default: m.SettingsLayout })))
+const RoomView = lazy(() => import('@/components/rooms/RoomView').then((m) => ({ default: m.RoomView })))
 
 function AppContent(): React.JSX.Element {
   useAgentEvents()
@@ -134,7 +138,11 @@ function AppContent(): React.JSX.Element {
   const activeBot = useActiveBot()
   const isBotSession = isBotDmSession(activeBot, sessionId)
   const openRoomId = useAppStore((s) => s.openRoomId)
-  const isBotPanelMode = isBotSession || Boolean(openRoomId)
+  const experimentalBotsEnabled = useAppStore((s) => Boolean(s.experimentalBotsEnabled))
+  const isRoomActive = Boolean(openRoomId && experimentalBotsEnabled)
+  const rooms = useRooms(isRoomActive)
+  const activeRoom = isRoomActive ? rooms.find((room) => room.id === openRoomId) ?? null : null
+  const isBotPanelMode = isBotSession || isRoomActive
   useLayoutEffect(() => {
     const prevSide = useActivityPanelStore.getState().side
     useActivityPanelStore.getState().setSideMode(isBotPanelMode ? 'bot' : 'session')
@@ -142,17 +150,26 @@ function AppContent(): React.JSX.Element {
       scheduleAllSlotBounds()
     }
   }, [isBotPanelMode])
+  useEffect(() => {
+    if (!isRoomActive || !openRoomId) return
+    if (!useActivityPanelStore.getState().showPanel) return
+    openRoomHomeTab(openRoomId, activeRoom?.name ?? t('rooms.home.title'), { reveal: false })
+  }, [isRoomActive, openRoomId, activeRoom?.name, t])
   const maximizedBotReturn = useBotSessionMaximizeStore((s) => s.returnTarget)
   const showRestoreToBot = Boolean(maximizedBotReturn && maximizedBotReturn.workSessionId === sessionId)
   const toggleActivityPanel = useCallback(() => {
     if (useMosaicStore.getState().mode === 'mosaic') return
     const next = !useActivityPanelStore.getState().showPanel
+    if (next && isRoomActive && openRoomId && !getDockApi()?.panels.length) {
+      openRoomHomeTab(openRoomId, activeRoom?.name ?? t('rooms.home.title'))
+      return
+    }
     if (next && activeBot && !getDockApi()?.panels.length) {
       openBotHomeTab(activeBot.id, activeBot.name)
       return
     }
     setActivityPanelShown(next)
-  }, [activeBot])
+  }, [activeBot, activeRoom?.name, isRoomActive, openRoomId, t])
 
   useEffect(() => {
     const unsub = window.app.onCodexSkillsChanged?.((event) => {
@@ -765,7 +782,6 @@ function AppContent(): React.JSX.Element {
             : {}),
         }}>
         <ChatFloatDropOverlay />
-        <RoomOverlay />
         {/* Main header — drag region (hidden in mosaic; each tile carries its own) */}
         {compactMiniShell
           ? <div className="relative z-10"><MiniWindowHeader canRestore transparentBackground={liquidGlass} /></div>
@@ -779,7 +795,7 @@ function AppContent(): React.JSX.Element {
             className="shrink-0 transition-[width] duration-300 ease-in-out"
             style={{ width: chatHeaderSpacerWidth }}
           />
-          <HeaderTitle sessionId={sessionId} folderPath={currentFolder} />
+          <HeaderTitle sessionId={sessionId} folderPath={currentFolder} roomName={isRoomActive ? (activeRoom?.name ?? t('common.loading')) : null} />
 
           <div className="flex-1" />
 
@@ -830,7 +846,7 @@ function AppContent(): React.JSX.Element {
                         <ActivityIcon className={cn('size-3.5', !showActivityPanel && hasActivityPanels && 'animate-pulse')} />
                       </button>
                     </TooltipTrigger>
-                    <TooltipContent side="top"><span>{t(isBotSession ? 'tooltips.toggleBotPanel' : 'tooltips.toggleActivityPanel')}</span> <CommandShortcut>{isMac ? '⌘B' : 'Ctrl+B'}</CommandShortcut></TooltipContent>
+                    <TooltipContent side="top"><span>{t(isBotPanelMode ? 'tooltips.toggleBotPanel' : 'tooltips.toggleActivityPanel')}</span> <CommandShortcut>{isMac ? '⌘B' : 'Ctrl+B'}</CommandShortcut></TooltipContent>
                   </Tooltip>
                 </TooltipProvider>
               )
@@ -877,7 +893,18 @@ function AppContent(): React.JSX.Element {
         {/* Content */}
         <div className="relative z-10 flex min-h-0 flex-1 flex-col overflow-hidden">
           {!liquidGlass && (compactMiniShell || mosaicMode !== 'mosaic') && <div data-mod-edge-fade="" className="pointer-events-none absolute inset-x-0 top-0 z-10 h-6 bg-linear-to-b from-card to-transparent" />}
-          <CodingWorkspace mosaicMode={mosaicMode} compact={compactMiniShell} />
+          {isRoomActive && openRoomId ? (
+            <BotPanelSessionLinkProvider>
+              <Suspense fallback={null}>
+                <RoomView
+                  roomId={openRoomId}
+                  renderMarkdown={(text) => <CopyableMarkdown text={text} isStreaming={false} components={fileLinkComponents} />}
+                />
+              </Suspense>
+            </BotPanelSessionLinkProvider>
+          ) : (
+            <CodingWorkspace mosaicMode={mosaicMode} compact={compactMiniShell} />
+          )}
         </div>
         {draggingSession && mosaicMode === 'mosaic' && <MosaicDropPreview />}
       </div>
@@ -936,8 +963,18 @@ function MosaicSingleDropOverlay({ wrapperRef, canRestoreMosaic }: { wrapperRef:
   )
 }
 
-function HeaderTitle({ sessionId, folderPath }: { sessionId: string; folderPath: string | null }) {
+function HeaderTitle({ sessionId, folderPath, roomName }: { sessionId: string; folderPath: string | null; roomName?: string | null }) {
   const projectPath = useChatStore((s) => s.activeProject)
+  if (roomName) {
+    return (
+      <div
+        className="group/htitle flex min-w-0 items-center gap-1"
+        style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
+      >
+        <span className="max-w-[300px] truncate text-xs text-muted-foreground">{roomName}</span>
+      </div>
+    )
+  }
   return (
     <div
       className="group/htitle flex min-w-0 items-center gap-1"

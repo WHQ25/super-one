@@ -6,12 +6,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const hoisted = vi.hoisted(() => ({
   openBotHomeTab: vi.fn(),
   openBotSettingsTab: vi.fn(),
+  openRoomHomeTab: vi.fn(),
   openDeviceTab: vi.fn(),
   openTrajectoryTab: vi.fn(),
   focusActivePanelContent: vi.fn(),
   appState: {
     currentFolder: '/repo',
     experimentalBotsEnabled: false,
+    openRoomId: null as string | null,
   },
   chatState: {
     activeProject: '/repo',
@@ -28,6 +30,7 @@ vi.mock('./activity-panel-api', () => ({
   focusActivePanelContent: hoisted.focusActivePanelContent,
   openBotHomeTab: hoisted.openBotHomeTab,
   openBotSettingsTab: hoisted.openBotSettingsTab,
+  openRoomHomeTab: hoisted.openRoomHomeTab,
   openBrowserTab: vi.fn(),
   openDeviceTab: hoisted.openDeviceTab,
   openReviewTab: vi.fn(),
@@ -78,8 +81,10 @@ beforeEach(() => {
   })
   hoisted.appState.currentFolder = '/repo'
   hoisted.appState.experimentalBotsEnabled = false
+  hoisted.appState.openRoomId = null
   hoisted.openBotHomeTab.mockReset()
   hoisted.openBotSettingsTab.mockReset()
+  hoisted.openRoomHomeTab.mockReset()
   hoisted.openDeviceTab.mockReset()
   hoisted.openTrajectoryTab.mockReset()
   activeHarness('dsh')
@@ -186,5 +191,32 @@ describe('activity launcher entries', () => {
 
     result.current.find((type) => type.id === 'bot-settings')?.onOpen()
     expect(hoisted.openBotSettingsTab).toHaveBeenCalledWith('bot-ci', 'CI Watcher')
+  })
+
+  it('offers Group Home tab when a room is open', async () => {
+    hoisted.appState.experimentalBotsEnabled = true
+    hoisted.appState.openRoomId = 'room-release'
+    Object.defineProperty(window, 'app', {
+      configurable: true,
+      value: {
+        platform: 'darwin',
+        bots: {
+          list: async () => [],
+          onChanged: () => () => {},
+          rooms: async () => [{ id: 'room-release', name: 'Release 2.4', members: [], unread: 0, waitingForUser: false }],
+          onRoomsChanged: () => () => {},
+        },
+      },
+    })
+    const { waitFor } = await import('@testing-library/react')
+    const { useActivityLaunchTypes } = await import('./activity-launch-types')
+    const { result } = renderHook(() => useActivityLaunchTypes())
+
+    await waitFor(() => {
+      expect(result.current.map((type) => type.id)).toEqual(['room-home'])
+    })
+
+    result.current.find((type) => type.id === 'room-home')?.onOpen()
+    expect(hoisted.openRoomHomeTab).toHaveBeenCalledWith('room-release', 'Release 2.4')
   })
 })

@@ -17,9 +17,12 @@ import { ACTIVITY_PANEL_TRANSITION, LAYOUT } from '@/lib/layout-constants'
 import { ActivityHeaderGroupProvider, ActivityHeaderPrefix } from './ActivityHeaderPrefix'
 import { ResizeHandleLine } from '@/components/ResizeHandleLine'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuShortcut, DropdownMenuTrigger } from '@superone/ui/components/ui/dropdown-menu'
-import { exitMaximizedDock, isLayoutSwapping, isModPanePanel, isPersonClosingModPane, launchInGroup, openBotSettingsTab, restorePanelWidthAfterSideChat, setDockApi, SIDE_CHAT_PANEL_ID, toggleMaximizedActivityGroup, type ModPaneTabParams } from './activity-panel-api'
+import { toast } from 'sonner'
+import { exitMaximizedDock, isLayoutSwapping, isModPanePanel, isPersonClosingModPane, launchInGroup, closeRoomHomeTab, openBotSettingsTab, restorePanelWidthAfterSideChat, setDockApi, SIDE_CHAT_PANEL_ID, toggleMaximizedActivityGroup, type ModPaneTabParams } from './activity-panel-api'
 import { BotHomePanel } from '@/components/bots/BotHomePanel'
+import { RoomHomePanel } from '@/components/rooms/RoomHomePanel'
 import { useActiveBot } from '@/components/bots/use-active-bot'
+import { useAppStore } from '@/stores/app'
 import { useChatStore } from '@/stores/chat'
 import { switchToProjectSession } from '@/stores/chat-store/helpers/switch-to-session'
 import { bumpActivityDockRevision } from './activity-dock-revision'
@@ -59,7 +62,33 @@ function ActivityPrefixActions({ group, panels }: IDockviewHeaderActionsProps) {
 }
 
 function ActivityWatermark({ group }: IWatermarkPanelProps) {
+  const openRoomId = useAppStore((s) => s.openRoomId)
+  const experimentalBotsEnabled = useAppStore((s) => Boolean(s.experimentalBotsEnabled))
   const activeBot = useActiveBot()
+  if (openRoomId && experimentalBotsEnabled) {
+    return (
+      <div className="relative h-full">
+        <RoomHomePanel
+          roomId={openRoomId}
+          onOpenBot={async (botId) => {
+            try {
+              const home = await window.app.bots.openHome(botId)
+              useAppStore.getState().setOpenRoomId(null)
+              await switchToProjectSession(() => useChatStore.getState(), home.projectPath, home.sessionId)
+            } catch (err) {
+              toast.error(err instanceof Error ? err.message : String(err))
+            }
+          }}
+          onDeleted={() => {
+            if (useAppStore.getState().openRoomId === openRoomId) {
+              useAppStore.getState().setOpenRoomId(null)
+            }
+            closeRoomHomeTab(openRoomId)
+          }}
+        />
+      </div>
+    )
+  }
   if (activeBot) {
     return (
       <div className="relative h-full">
@@ -79,9 +108,11 @@ function ActivityWatermark({ group }: IWatermarkPanelProps) {
 }
 
 function ActivityNewTabAction({ group }: IDockviewHeaderActionsProps) {
+  const openRoomId = useAppStore((s) => s.openRoomId)
+  const experimentalBotsEnabled = useAppStore((s) => Boolean(s.experimentalBotsEnabled))
   const activeBot = useActiveBot()
   const types = useActivityLaunchTypes()
-  if (activeBot) return null
+  if (activeBot || (openRoomId && experimentalBotsEnabled)) return null
   return (
     <div className="flex h-full items-center px-1.5" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
       <DropdownMenu>

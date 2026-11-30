@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useTranslation } from 'react-i18next'
 import type { IDockviewPanelHeaderProps } from 'dockview-core'
-import { Blocks, Bot, Bug, FileDiff, Globe, Hexagon, Maximize, MessageCirclePlus, MessageSquare, Mic, RotateCw, Route, Settings, Shrink, Smartphone, Terminal as TerminalIcon, Volume2, VolumeOff, X } from 'lucide-react'
+import { Blocks, Bot, Bug, FileDiff, Globe, Hexagon, Maximize, MessageCirclePlus, MessageSquare, Mic, RotateCw, Route, Settings, Shrink, Smartphone, Terminal as TerminalIcon, Users, Volume2, VolumeOff, X } from 'lucide-react'
 import { cn } from '@superone/ui/lib/utils'
 import { tabChipClass, TabTitle, TabActionButton } from './ActivityTabChrome'
 export { tabChipClass, TabTitle, TabActionButton } from './ActivityTabChrome'
@@ -531,6 +531,19 @@ export function BotSessionTab(props: IDockviewPanelHeaderProps<{ projectPath: st
   )
 }
 
+export function RoomHomeTab(props: IDockviewPanelHeaderProps<{ roomId: string }>) {
+  const { t } = useTranslation()
+  const active = useIsActive(props.api)
+  const title = usePanelTitle(props.api)
+  return (
+    <div className={tabChipClass(active)}>
+      <Users className="size-3.5 shrink-0" />
+      <TabTitle>{title || t('activity.launcher.roomHome')}</TabTitle>
+      <MaximizeTabAction api={props.api} active={active} />
+    </div>
+  )
+}
+
 export function PluginDockTab(props: IDockviewPanelHeaderProps) {
   const active = useIsActive(props.api)
   const title = usePanelTitle(props.api)
@@ -561,5 +574,6 @@ export const activityTabComponents: Record<string, React.FunctionComponent<IDock
   'bot-home-tab': BotHomeTab as React.FunctionComponent<IDockviewPanelHeaderProps>,
   'bot-session-tab': BotSessionTab as React.FunctionComponent<IDockviewPanelHeaderProps>,
   'bot-settings-tab': BotSettingsTab as React.FunctionComponent<IDockviewPanelHeaderProps>,
+  'room-home-tab': RoomHomeTab as React.FunctionComponent<IDockviewPanelHeaderProps>,
   'plugin-panel-tab': PluginDockTab,
 }

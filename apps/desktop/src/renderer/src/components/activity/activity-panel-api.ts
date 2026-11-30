@@ -162,6 +162,7 @@ export function isDockReady(): boolean {
 export const BOT_HOME_PANEL_PREFIX = 'bot-home:'
 export const BOT_SETTINGS_PANEL_PREFIX = 'bot-settings:'
 export const BOT_SESSION_PANEL_PREFIX = 'bot-session:'
+export const ROOM_HOME_PANEL_PREFIX = 'room-home:'
 
 export function botHomePanelId(botId: string): string {
   return `${BOT_HOME_PANEL_PREFIX}${botId}`
@@ -175,16 +176,20 @@ export function botSessionPanelId(sessionId: string): string {
   return `${BOT_SESSION_PANEL_PREFIX}${sessionId}`
 }
 
-function openBotDockTab(
+export function roomHomePanelId(roomId: string): string {
+  return `${ROOM_HOME_PANEL_PREFIX}${roomId}`
+}
+
+function openScopedDockTab(
   id: string,
-  component: 'bot-home' | 'bot-settings',
-  tabComponent: 'bot-home-tab' | 'bot-settings-tab',
-  botId: string,
+  component: 'bot-home' | 'bot-settings' | 'room-home',
+  tabComponent: 'bot-home-tab' | 'bot-settings-tab' | 'room-home-tab',
+  params: Record<string, unknown>,
   title: string,
   opts?: { reveal?: boolean; activate?: boolean },
 ): void {
   if (opts?.reveal !== false) ensureVisible()
-  recordMosaicOpen(id, () => openBotDockTab(id, component, tabComponent, botId, title, opts))
+  recordMosaicOpen(id, () => openScopedDockTab(id, component, tabComponent, params, title, opts))
   execOrDefer(() => {
     if (!dockApi) return
     const existing = dockApi.panels.find((p) => p.id === id)
@@ -199,7 +204,7 @@ function openBotDockTab(
       component,
       tabComponent,
       title,
-      params: { botId },
+      params,
       ...(position ? { position } : {}),
     })
   })
@@ -210,7 +215,7 @@ export function openBotHomeTab(
   title: string,
   opts?: { reveal?: boolean; activate?: boolean },
 ): void {
-  openBotDockTab(botHomePanelId(botId), 'bot-home', 'bot-home-tab', botId, title, opts)
+  openScopedDockTab(botHomePanelId(botId), 'bot-home', 'bot-home-tab', { botId }, title, opts)
 }
 
 export function closeBotHomeTab(botId: string): void {
@@ -224,11 +229,25 @@ export function openBotSettingsTab(
   title: string,
   opts?: { reveal?: boolean; activate?: boolean },
 ): void {
-  openBotDockTab(botSettingsPanelId(botId), 'bot-settings', 'bot-settings-tab', botId, title, opts)
+  openScopedDockTab(botSettingsPanelId(botId), 'bot-settings', 'bot-settings-tab', { botId }, title, opts)
 }
 
 export function closeBotSettingsTab(botId: string): void {
   const id = botSettingsPanelId(botId)
+  removeMosaicOpen(id)
+  dockApi?.panels.find((p) => p.id === id)?.api.close()
+}
+
+export function openRoomHomeTab(
+  roomId: string,
+  title: string,
+  opts?: { reveal?: boolean; activate?: boolean },
+): void {
+  openScopedDockTab(roomHomePanelId(roomId), 'room-home', 'room-home-tab', { roomId }, title, opts)
+}
+
+export function closeRoomHomeTab(roomId: string): void {
+  const id = roomHomePanelId(roomId)
   removeMosaicOpen(id)
   dockApi?.panels.find((p) => p.id === id)?.api.close()
 }

@@ -86,6 +86,7 @@ export const zh: Messages = {
       device: '设备',
       botHome: 'Bot 主页',
       botSettings: 'Bot 设置',
+      roomHome: '群聊主页',
     },
     tabs: {
       summary: '打开的标签',
@@ -634,6 +635,13 @@ export const zh: Messages = {
     actions: '房间操作',
     edit: '编辑房间',
     delete: '删除房间',
+    home: {
+      title: '群聊主页',
+      notFound: '未找到该房间。',
+      memberCount_one: '{{count}} 位成员',
+      memberCount_other: '{{count}} 位成员',
+      manageTitle: '房间设置',
+    },
   },
   sidebar: {
     rooms: '房间',

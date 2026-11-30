@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, userEvent, within } from 'storybook/test'
+import { expect, userEvent, within } from 'storybook/test'
 import { RoomView } from './RoomView'
 import { botApiFixture } from '../bots/bot-api-fixture'
 import { ROOM_CONVERSATION, roomFixture, roomMessage } from './room-fixtures'
@@ -9,7 +9,6 @@ const LONG = Array.from({ length: 12 }, (_, i) => `Step ${i + 1}: check the dash
 const meta = {
   title: 'Bots/RoomView',
   component: RoomView,
-  args: { onClose: fn() },
   render: (args) => <div className="h-[560px] border border-border"><RoomView {...args} /></div>,
 } satisfies Meta<typeof RoomView>
 

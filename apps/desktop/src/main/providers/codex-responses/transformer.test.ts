@@ -37,26 +37,72 @@ describe('CodexResponsesTransformer (@musistudio endpoint surface)', () => {
     expect(messages[1].content).toBe('hi')
   })
 
-  it('forwards SuperOne function tools and logs only conversion counts', async () => {
+  it('flattens namespace tools and logs only conversion counts', async () => {
     const stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true)
     try {
       const chat = await transformer.transformRequestOut({
         model: 'kimi,kimi-k2', instructions: 'private prompt',
         tools: [
-          { type: 'function', name: 'mcp__superone__session_rename', description: 'private description', parameters: { type: 'object' } },
-          { type: 'namespace', name: 'private namespace', tools: [] },
+          { type: 'function', name: 'exec_command', description: 'private description', parameters: { type: 'object' } },
+          { type: 'namespace', name: 'mcp__superone', description: 'private', tools: [
+            { type: 'function', name: 'session_rename', description: 'private rename', strict: false, parameters: { type: 'object' } },
+          ] },
+          { type: 'web_search' },
         ],
       })
       expect(chat.tools).toEqual([
-        { type: 'function', function: { name: 'mcp__superone__session_rename', description: 'private description', parameters: { type: 'object' } } },
+        { type: 'function', function: { name: 'exec_command', description: 'private description', parameters: { type: 'object' } } },
+        { type: 'function', function: { name: 'mcp__superone__session_rename', description: 'private rename', parameters: { type: 'object' }, strict: false } },
       ])
       const output = stderr.mock.calls.map(([text]) => String(text)).join('')
       expect(output).toContain('[codex-mcp-tools]')
-      expect(output).toContain('"input":{"total":2,"function":1,"namespace":1,"other":0,"superone":1}')
-      expect(output).toContain('"output":{"total":1,"function":1,"namespace":0,"other":0,"superone":1}')
+      expect(output).toContain('"input":{"total":3,"function":1,"namespace":1,"namespaced":1,"other":1,"superone":1}')
+      expect(output).toContain('"output":{"total":2,"function":2,"namespace":0,"namespaced":0,"other":0,"superone":1}')
       expect(output).not.toContain('private')
       expect(output).not.toContain('session_rename')
     } finally { stderr.mockRestore() }
+  })
+
+  it('restores the Codex namespace on JSON and streamed tool calls', async () => {
+    const context = { req: { body: { tools: [
+      { type: 'namespace', name: 'mcp__Obsidian_Link_MCP', tools: [{ type: 'function', name: 'read_note' }] },
+    ] } } }
+    const json = await transformer.transformResponseIn(jsonResponse({
+      id: 'c1', model: 'm',
+      choices: [{ message: { role: 'assistant', content: null, tool_calls: [
+        { id: 'call_1', type: 'function', function: { name: 'mcp__Obsidian_Link_MCP__read_note', arguments: '{}' } },
+      ] }, finish_reason: 'tool_calls' }],
+    }), context)
+    const call = ((await json.json()).output as Record<string, unknown>[]).find((o) => o.type === 'function_call')
+    expect(call).toMatchObject({ name: 'read_note', namespace: 'mcp__Obsidian_Link_MCP', call_id: 'call_1' })
+
+    const stream = await transformer.transformResponseIn(sseResponse([
+      `data: ${JSON.stringify({ id: 'c2', model: 'm', choices: [{ delta: { tool_calls: [{ index: 0, id: 'call_2', function: { name: 'mcp__Obsidian_Link_MCP__read_note', arguments: '' } }] } }] })}\n\n`,
+      `data: ${JSON.stringify({ id: 'c2', model: 'm', choices: [{ delta: { tool_calls: [{ index: 0, function: { arguments: '{}' } }] } }] })}\n\n`,
+      `data: ${JSON.stringify({ id: 'c2', model: 'm', choices: [{ delta: {}, finish_reason: 'tool_calls' }] })}\n\n`,
+      'data: [DONE]\n\n',
+    ]), context)
+    const items = (await stream.text())
+      .split('\n')
+      .filter((line) => line.startsWith('data: '))
+      .map((line) => JSON.parse(line.slice(6)))
+      .filter((data) => data.type === 'response.output_item.added' || data.type === 'response.output_item.done')
+      .map((data) => data.item)
+      .filter((item) => item.type === 'function_call')
+    expect(items).toHaveLength(2)
+    for (const item of items) expect(item).toMatchObject({ name: 'read_note', namespace: 'mcp__Obsidian_Link_MCP' })
+  })
+
+  it('leaves tool names unchanged without a request context', async () => {
+    const out = await transformer.transformResponseIn(jsonResponse({
+      id: 'c3', model: 'm',
+      choices: [{ message: { role: 'assistant', content: null, tool_calls: [
+        { id: 'call_3', type: 'function', function: { name: 'exec_command', arguments: '{}' } },
+      ] }, finish_reason: 'tool_calls' }],
+    }))
+    const call = ((await out.json()).output as Record<string, unknown>[]).find((o) => o.type === 'function_call')
+    expect(call).toMatchObject({ name: 'exec_command' })
+    expect(call).not.toHaveProperty('namespace')
   })
 
   it('transformResponseIn maps a JSON chat completion into a Responses object', async () => {

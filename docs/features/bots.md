@@ -490,6 +490,13 @@ The sidebar lists rooms with unread counts, the room view draws the log
 notices and stop, the
 sidebar Bots `+` menu creates rooms, and the room header edits or deletes them.
 
+A member that starts no turn now (`botIsOffline`: paused, or its harness is
+switched off) is marked Offline on its messages, in the member list and in the
+`@` popup. The mark comes from the live bot list, so it follows a pause made
+while the room is open. Such a member can still be mentioned: the message is
+recorded and no turn starts. A member whose node is disconnected is not
+marked.
+
 ## Moving a bot
 
 `BOT_HOME` is the bot. **Export** in the bot's Activity Panel Bot Info tab saves it as a gzipped tar

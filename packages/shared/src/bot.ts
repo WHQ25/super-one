@@ -113,6 +113,11 @@ export interface BotSummary {
   spec: BotSpec
 }
 
+/** A bot that starts no turn now: it is paused, or its harness is switched off. */
+export function botIsOffline(bot: Pick<BotSummary, 'pausedAt' | 'harnessDisabled'>): boolean {
+  return Boolean(bot.pausedAt || bot.harnessDisabled)
+}
+
 type Parsed<T> = { ok: true; value: T } | { ok: false; error: string }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

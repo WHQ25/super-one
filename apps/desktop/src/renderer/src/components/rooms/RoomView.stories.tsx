@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, within } from 'storybook/test'
 import { RoomView } from './RoomView'
 import { botApiFixture } from '../bots/bot-api-fixture'
+import { botFixture } from '../sidebar/bot-fixtures'
 import { ROOM_CONVERSATION, ROOM_MEMBERS, roomFixture, roomMessage } from './room-fixtures'
 
 const LONG = Array.from({ length: 12 }, (_, i) => `Step ${i + 1}: check the dashboard, compare the error rate against yesterday and note anything above two percent.`).join('\n')
@@ -54,6 +55,36 @@ export const SkippedTurns: Story = {
     await expect(await canvas.findByText(/Docs Keeper was busy/)).toBeVisible()
     await expect(canvas.getByText(/Ops could not reply/)).toBeVisible()
   },
+}
+
+const WITH_OFFLINE = [
+  botFixture({ id: 'bot-ops', slug: 'ops', name: 'Ops', description: 'Runs deploys and migrations.' }),
+  botFixture({ id: 'bot-docs', slug: 'docs-keeper', name: 'Docs Keeper', description: 'Keeps the release notes.', state: 'paused', pausedAt: '2026-11-28T09:00:00.000Z' }),
+  botFixture({ id: 'bot-qa', slug: 'qa', name: 'QA', description: 'Runs the test suites.', harnessDisabled: true }),
+]
+
+/** A member that is paused, or whose harness is off, is marked on its messages and in the @ popup; it can still be mentioned. */
+export const OfflineMembers: Story = {
+  args: {
+    roomId: 'room-release',
+    bots: WITH_OFFLINE,
+    api: botApiFixture(WITH_OFFLINE, { rooms: [roomFixture()], roomMessages: { 'room-release': ROOM_CONVERSATION } }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(await canvas.findByText(/Release notes are drafted/)).toBeVisible()
+    await expect(canvasElement.querySelectorAll('[data-room-message="bot"] [data-bot-offline]')).toHaveLength(2)
+    await userEvent.type(canvas.getByRole('textbox'), '@')
+    const docs = await canvas.findByRole('option', { name: /Docs Keeper/ })
+    await expect(within(docs).getByText('Offline')).toBeVisible()
+    await expect(within(docs).getByText(/will not reply until it is back/)).toBeVisible()
+    await expect(within(canvas.getByRole('option', { name: /Ops/ })).queryByText('Offline')).toBeNull()
+  },
+}
+
+export const OfflineMembersNarrow: Story = {
+  ...OfflineMembers,
+  render: (args) => <div className="h-[560px] w-[320px] border border-border"><RoomView {...args} /></div>,
 }
 
 /** What the user forwarded is set apart from the user's own note, under the name of who wrote it. */

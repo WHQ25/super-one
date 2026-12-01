@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { en } from '@superone/shared/i18n/en'
 import { zh } from '@superone/shared/i18n/zh'
 import { botApiFixture } from '../bots/bot-api-fixture'
+import { botFixture } from '../sidebar/bot-fixtures'
 import { ROOM_CONVERSATION, roomFixture } from './room-fixtures'
 import type { RoomMessage } from '@superone/shared/bot-rooms'
 import { RoomView } from './RoomView'
@@ -113,6 +114,35 @@ describe('RoomView', () => {
         { mentions: [{ kind: 'agent', value: 'docs-keeper', displayName: 'Docs Keeper' }] },
       )
     })
+  })
+
+  it('marks a member that is offline on its messages and in the @mention popup, and still lets the user mention it', async () => {
+    const user = userEvent.setup()
+    const bots = [
+      botFixture({ id: 'bot-docs', slug: 'docs-keeper', name: 'Docs Keeper', state: 'paused', pausedAt: '2026-11-28T09:00:00.000Z' }),
+      botFixture({ id: 'bot-ops', slug: 'ops', name: 'Ops', harnessDisabled: true }),
+      botFixture({ id: 'bot-qa', slug: 'qa', name: 'QA' }),
+    ]
+    const api = botApiFixture(bots, { rooms: [roomFixture()], roomMessages: { 'room-release': ROOM_CONVERSATION } })
+    const postSpy = vi.spyOn(api, 'postRoomMessage')
+    const { container } = render(<RoomView roomId="room-release" api={api} bots={bots} />)
+
+    await screen.findByText(/Release notes are drafted/)
+    const marked = [...container.querySelectorAll('[data-room-message="bot"]')].filter((row) => row.querySelector('[data-bot-offline]'))
+    // Paused, or its harness switched off: both are offline. QA is neither.
+    expect(marked.map((row) => row.querySelector('[data-bot-chat-message="bot"] .truncate')?.textContent)).toEqual(['Docs Keeper', 'Ops'])
+    expect(marked[0]!.querySelector('[data-bot-state="paused"]')).toBeTruthy()
+    expect(marked[0]!.querySelector('[data-bot-offline-dot]')).toBeTruthy()
+
+    const input = await screen.findByRole('textbox')
+    await user.type(input, '@')
+    const docs = await screen.findByRole('option', { name: /Docs Keeper/ })
+    expect(docs.textContent).toContain('rooms.offline')
+    expect(docs.querySelector('[data-bot-mention-offline]')?.textContent).toBe('rooms.offlineHint')
+    expect(screen.getByRole('option', { name: /QA/ }).querySelector('[data-bot-offline]')).toBeNull()
+    await user.click(docs)
+    await user.keyboard('for later{Enter}')
+    await waitFor(() => expect(postSpy).toHaveBeenCalledWith('room-release', expect.stringContaining('for later'), { mentions: [{ kind: 'agent', value: 'docs-keeper', displayName: 'Docs Keeper' }] }))
   })
 
   it('shows built-in capabilities alongside room members in @mention popup and hides single-bot portals', async () => {

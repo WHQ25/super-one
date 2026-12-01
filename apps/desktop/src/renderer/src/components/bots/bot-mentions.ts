@@ -23,6 +23,8 @@ export type BotMentionFlatItem =
       slug: string
       name: string
       description: string
+      /** It starts no turn now: mentioning it gets no reply. */
+      offline?: boolean
       avatar?: BotAvatar
       matchIndices: number[]
     }

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Loader2 } from 'lucide-react'
 import { Button } from '@superone/ui/components/ui/button'
-import type { BotSummary, ForwardableMessage } from '@superone/shared/bot'
+import { botIsOffline, type BotSummary, type ForwardableMessage } from '@superone/shared/bot'
 import type { BotManagementAPI } from '@superone/shared/bot-management'
 import { ROOM_MEMBERS_MIN, roomMessagePlainText } from '@superone/shared/bot-rooms'
 import { RoomLogPresenter } from '@superone/chat-view/presenters/RoomLog'
@@ -46,6 +46,8 @@ export function RoomView({ roomId, api = window.app.bots, bots: providedBots, re
   const densityStyle = useChatDensityScale(containerRef)
   const endRef = useRef<HTMLDivElement>(null)
   const members = useMemo(() => summary?.members ?? [], [summary])
+  // From the live bot list, so a member paused while the room is open is marked at once.
+  const offlineBotIds = useMemo(() => new Set(bots.filter(botIsOffline).map((bot) => bot.id)), [bots])
   const forwardableMessages = useMemo<ForwardableMessage[]>(() => {
     if (!messages) return []
     const activeIds = isSingleForwardOpen && singleForward
@@ -95,6 +97,7 @@ export function RoomView({ roomId, api = window.app.bots, bots: providedBots, re
                 <RoomLogPresenter
                   messages={messages}
                   members={members}
+                  offlineBotIds={offlineBotIds}
                   replyingBotIds={summary?.replyingBotIds}
                   waitingForUser={summary?.waitingForUser}
                   notices={summary?.notices}

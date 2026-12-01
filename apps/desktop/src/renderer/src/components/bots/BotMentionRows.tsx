@@ -4,6 +4,7 @@ import { HighlightedText } from '@superone/ui/components/ui/HighlightedText'
 import { Kbd } from '@superone/ui/components/ui/kbd'
 import { cn } from '@superone/ui/lib/utils'
 import { BotMascotAvatar } from '@superone/chat-view/presenters/BotMascotAvatar'
+import { BotOfflineBadge } from '@superone/chat-view/presenters/BotChatTranscript'
 import { mentionRowClass, STACKED_BODY_CLASS, STACKED_DETAIL_CLASS, STACKED_ICON_CLASS, STACKED_ROW_CLASS } from '@/components/chat/mention-row-layout'
 import type { BotMentionFlatItem, BotMentionPortalId, ParsedBotMentionQuery } from './bot-mentions'
 
@@ -109,6 +110,7 @@ export function BotMentionRow({
   onSelect: () => void
   optionRole?: boolean
 }) {
+  const { t } = useTranslation()
   const rowClass = mentionRowClass(selected)
   const roleProps = optionRole ? { role: 'option' as const, 'aria-selected': selected } : {}
 
@@ -150,14 +152,18 @@ export function BotMentionRow({
         onMouseEnter={onHover}
         className={cn(rowClass, STACKED_ROW_CLASS)}
       >
-        <BotMascotAvatar bot={{ name: item.name, avatar: item.avatar }} size="xs" interactive={false} className={STACKED_ICON_CLASS} />
+        <BotMascotAvatar bot={{ name: item.name, avatar: item.avatar }} state={item.offline ? 'paused' : undefined} size="xs" interactive={false} className={STACKED_ICON_CLASS} />
         <span className={STACKED_BODY_CLASS}>
-          <span className="truncate font-medium">
-            <HighlightedText text={item.name} indices={item.matchIndices} />
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span className="truncate font-medium">
+              <HighlightedText text={item.name} indices={item.matchIndices} />
+            </span>
+            {item.offline && <BotOfflineBadge label={t('rooms.offline')} />}
           </span>
-          {item.description && (
-            <span className={STACKED_DETAIL_CLASS}>{item.description}</span>
-          )}
+          {/* Still selectable: the message is recorded and the bot reads it once it is back. */}
+          {item.offline
+            ? <span className={STACKED_DETAIL_CLASS} data-bot-mention-offline="">{t('rooms.offlineHint')}</span>
+            : item.description && <span className={STACKED_DETAIL_CLASS}>{item.description}</span>}
         </span>
       </button>
     )

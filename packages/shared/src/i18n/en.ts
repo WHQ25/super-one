@@ -605,6 +605,8 @@ export type Messages = {
     }
     loadFailed: string
     formerMember: string
+    offline: string
+    offlineHint: string
     forwardedFrom: string
     composerPlaceholder: string
     send: string
@@ -6681,6 +6683,8 @@ export const en: Messages = {
     },
     loadFailed: 'This Bot Group could not be loaded.',
     formerMember: 'Former member',
+    offline: 'Offline',
+    offlineHint: 'Offline: it will not reply until it is back',
     forwardedFrom: 'Forwarded from {{names}}',
     composerPlaceholder: 'Message the Bot Group — a bot replies only when you @mention it',
     send: 'Send',

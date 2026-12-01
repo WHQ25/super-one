@@ -4,6 +4,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { botApiFixture } from '../bots/bot-api-fixture'
+import { botFixture } from '../sidebar/bot-fixtures'
 import { roomFixture } from './room-fixtures'
 import { RoomHomePanel } from './RoomHomePanel'
 
@@ -24,6 +25,15 @@ describe('RoomHomePanel', () => {
     expect(onTitleChange).toHaveBeenCalledWith('Release 2.4')
     await user.click(screen.getByRole('button', { name: /Docs Keeper/ }))
     expect(onOpenBot).toHaveBeenCalledWith('bot-docs')
+  })
+
+  it('marks the members that are offline', async () => {
+    const bots = [botFixture({ id: 'bot-docs', name: 'Docs Keeper', state: 'paused', pausedAt: '2026-11-28T09:00:00.000Z' }), botFixture({ id: 'bot-qa', name: 'QA' })]
+    render(<RoomHomePanel roomId="room-release" api={botApiFixture(bots, { rooms: [roomFixture()] })} bots={bots} />)
+
+    const docs = await screen.findByRole('button', { name: /Docs Keeper/ })
+    expect(docs.querySelector('[data-bot-offline]')?.textContent).toBe('rooms.offline')
+    expect(screen.getByRole('button', { name: /QA/ }).querySelector('[data-bot-offline]')).toBeNull()
   })
 
   it('opens edit dialog and delete confirmation dialog', async () => {

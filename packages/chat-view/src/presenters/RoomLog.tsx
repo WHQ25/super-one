@@ -86,6 +86,8 @@ function RoomForwardedBlock({ items, renderText }: { items: readonly RoomForward
 export interface RoomLogPresenterProps {
   messages: readonly RoomMessage[]
   members: readonly RoomMember[]
+  /** Members that start no turn now (paused, or their harness is off): their messages are marked. */
+  offlineBotIds?: ReadonlySet<string>
   /** Members taking a turn now; each replies on its own. */
   replyingBotIds?: readonly string[]
   waitingForUser?: boolean
@@ -106,6 +108,7 @@ export interface RoomLogPresenterProps {
 export function RoomLogPresenter({
   messages,
   members,
+  offlineBotIds,
   replyingBotIds,
   waitingForUser,
   notices,
@@ -270,7 +273,7 @@ export function RoomLogPresenter({
             >
               {checkbox}
               <div className={cn('min-w-0 flex-1', selectionMode && 'pointer-events-none select-none')}>
-                <BotChatMessageBubble bot={memberOf(message.sender.botId)}>
+                <BotChatMessageBubble bot={memberOf(message.sender.botId)} offlineLabel={offlineBotIds?.has(message.sender.botId) ? t('rooms.offline') : undefined}>
                   <div className="relative space-y-1 [&>*:first-child]:!mt-0">
                     {segments !== null && segments.length > 0 && lastProseIndex === -1 && reactions}
                     {segments === null ? (

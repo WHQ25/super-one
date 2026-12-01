@@ -130,15 +130,31 @@ export function BotChatBotBubble({
   )
 }
 
+/** The corner mark on the avatar of a bot that is offline. */
+export function BotOfflineDot() {
+  return <span aria-hidden className="absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full border-2 border-background bg-muted-foreground/70" data-bot-offline-dot="" />
+}
+
+export function BotOfflineBadge({ label, className }: { label: string; className?: string }) {
+  return (
+    <span className={cn('shrink-0 rounded bg-muted px-1 py-px text-[10px] font-normal leading-tight text-muted-foreground', className)} data-bot-offline="">
+      {label}
+    </span>
+  )
+}
+
 export function BotChatMessageBubble({
   bot,
   state,
+  offlineLabel,
   hideAvatar = false,
   children,
   className,
 }: {
   bot: BotMascotAvatarBot
   state?: BotState
+  /** Set for a bot that starts no turn now: its avatar is marked and its name carries this label. */
+  offlineLabel?: string
   hideAvatar?: boolean
   children: ReactNode
   className?: string
@@ -152,9 +168,16 @@ export function BotChatMessageBubble({
   }
   return (
     <div className={cn('flex min-w-0 items-start gap-2.5', className)} data-bot-chat-message="bot">
-      <BotMascotAvatar bot={bot} size="md" state={state} className="mt-0.5" />
+      {/* flex: the wrapper is exactly the avatar's size, so the dot sits on its corner. */}
+      <div className="relative mt-0.5 flex shrink-0">
+        <BotMascotAvatar bot={bot} size="md" state={offlineLabel ? 'paused' : state} />
+        {offlineLabel && <BotOfflineDot />}
+      </div>
       <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <div className="text-xs font-medium leading-tight text-foreground/80">{bot.name}</div>
+        <div className="flex min-w-0 items-center gap-1.5 text-xs font-medium leading-tight text-foreground/80">
+          <span className="min-w-0 truncate">{bot.name}</span>
+          {offlineLabel && <BotOfflineBadge label={offlineLabel} />}
+        </div>
         <div className="min-w-0 text-sm text-foreground [&>*:first-child]:mt-0 [&_.prose>*:first-child]:mt-0">{children}</div>
       </div>
     </div>

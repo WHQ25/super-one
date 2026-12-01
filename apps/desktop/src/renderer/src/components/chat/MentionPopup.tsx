@@ -80,7 +80,7 @@ import {
 import { useMcpMentionSearch } from '@/components/mcp-apps/mention-search'
 import type { McpAppRoute } from '@/components/mcp-apps/desktop-executor'
 import { McpMentionRow, McpMentionStatus, mcpMentionFlatItems, type McpMentionFlatItem } from './McpMentionRows'
-import type { BotSummary } from '@superone/shared/bot'
+import { botIsOffline, type BotSummary } from '@superone/shared/bot'
 import type { RoomMember } from '@superone/shared/bot-rooms'
 import {
   BOT_MENTION_GROUP_ORDER,
@@ -895,8 +895,10 @@ export const MentionPopup = forwardRef<MentionPopupHandle, MentionPopupProps>(
       if (activeBot) return matchDirectBotMentions(query, botData)
       if (!isRoomMode || !roomMembers) return []
       const descriptions = new Map<string, string>()
+      const offline = new Set<string>()
       for (const bot of roomBots ?? []) {
         if (bot.description) descriptions.set(bot.id, bot.description)
+        if (botIsOffline(bot)) offline.add(bot.id)
       }
       const trimmed = query.trim()
       const out: FlatItem[] = []
@@ -912,6 +914,7 @@ export const MentionPopup = forwardRef<MentionPopupHandle, MentionPopupProps>(
           slug: member.slug,
           name: member.name,
           description,
+          ...(offline.has(member.botId) ? { offline: true } : {}),
           avatar: member.avatar,
           matchIndices: nameIdx ?? [],
         })

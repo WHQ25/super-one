@@ -4,9 +4,10 @@ import { ChevronDown, Pencil, Settings, Trash2, Users } from 'lucide-react'
 import { Button } from '@superone/ui/components/ui/button'
 import { Skeleton } from '@superone/ui/components/ui/skeleton'
 import { cn } from '@superone/ui/lib/utils'
-import type { BotSummary } from '@superone/shared/bot'
+import { botIsOffline, type BotSummary } from '@superone/shared/bot'
 import type { BotManagementAPI } from '@superone/shared/bot-management'
 import { BotMascotAvatar } from '@superone/chat-view/presenters/BotMascotAvatar'
+import { BotOfflineBadge } from '@superone/chat-view/presenters/BotChatTranscript'
 import { useBots } from '../sidebar/use-bots'
 import { RoomDeleteDialog, RoomEditorDialog, type RoomDraft } from './RoomDialogs'
 import { useRoom } from './use-rooms'
@@ -104,19 +105,26 @@ export function RoomHomePanel({
               dataAttr={{ 'data-room-home-members': '' }}
             >
               <ul className="space-y-0.5">
-                {summary.members.map((member) => (
+                {summary.members.map((member) => {
+                  const live = bots.find((bot) => bot.id === member.botId)
+                  const offline = Boolean(live && botIsOffline(live))
+                  return (
                   <li key={member.botId}>
                     <button
                       type="button"
                       onClick={() => void onOpenBot?.(member.botId)}
                       className="flex w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-muted/60"
                     >
-                      <BotMascotAvatar bot={member} size="sm" interactive={false} />
-                      <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{member.name}</span>
+                      <BotMascotAvatar bot={member} state={offline ? 'paused' : undefined} size="sm" interactive={false} />
+                      <span className="flex min-w-0 flex-1 items-center gap-1.5">
+                        <span className="min-w-0 truncate text-sm font-medium text-foreground">{member.name}</span>
+                        {offline && <BotOfflineBadge label={t('rooms.offline')} />}
+                      </span>
                       <span className="shrink-0 text-xs text-muted-foreground">@{member.slug}</span>
                     </button>
                   </li>
-                ))}
+                  )
+                })}
               </ul>
             </RoomHomeSection>
 

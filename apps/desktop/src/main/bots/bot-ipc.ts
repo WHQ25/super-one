@@ -12,7 +12,7 @@ import type { Automation } from '@superone/shared/agent-types'
 import { createRoomRow, listRoomMessages, markRoomRead, updateRoomRow } from '../db-bot-rooms'
 import { getBotRow } from '../db-bots'
 import { searchBotMessages } from './bot-message-search'
-import { ROOM_MEMBERS_MAX, ROOM_NAME_MAX } from '@superone/shared/bot-rooms'
+import { ROOM_MEMBERS_MAX, ROOM_MEMBERS_MIN, ROOM_NAME_MAX } from '@superone/shared/bot-rooms'
 import { botFilePath, botFilesView, copyBotNoteToMachine, readBotFile, writeBotFile } from './bot-files'
 import { getSandboxManager, type SandboxManager } from '../environment/managed-sandbox/sandbox-manager'
 
@@ -203,7 +203,7 @@ function roomInput(input: { name?: unknown; botIds?: unknown }): { name: string;
   const name = typeof input?.name === 'string' ? input.name.trim() : ''
   if (!name || name.length > ROOM_NAME_MAX) throw new Error(`A room needs a name of at most ${ROOM_NAME_MAX} characters.`)
   const botIds = Array.isArray(input?.botIds) ? [...new Set(input.botIds.filter((id): id is string => typeof id === 'string'))] : []
-  if (botIds.length < 1 || botIds.length > ROOM_MEMBERS_MAX) throw new Error(`A room has 1 to ${ROOM_MEMBERS_MAX} bots.`)
+  if (botIds.length < ROOM_MEMBERS_MIN || botIds.length > ROOM_MEMBERS_MAX) throw new Error(`A room has ${ROOM_MEMBERS_MIN} to ${ROOM_MEMBERS_MAX} bots.`)
   for (const id of botIds) {
     const bot = getBotRow(id)
     if (!bot) throw new Error(`Bot not found: ${id}`)

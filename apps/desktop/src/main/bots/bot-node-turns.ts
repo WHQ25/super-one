@@ -114,7 +114,7 @@ async function nodeRoomSeat(room: RoomRow, bot: BotRow, superoneHome: string): P
   return {
     async busy() {
       const state = await node.p.sessionState(connectionId, thread.sessionId)
-      return !!state && (state.status === 'streaming' || state.waiting || state.status === 'error')
+      return !!state && (state.status === 'streaming' || state.waiting)
     },
     deliver: (text, clientMessageId) => deliverNodeHostTurn(node.p, connectionId, thread.sessionId, thread.projectPath, text, clientMessageId, NO_DEADLINE_MS),
     interrupt: () => node.p.interrupt(connectionId, thread.sessionId),

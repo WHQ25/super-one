@@ -256,7 +256,7 @@ describe('RoomRow', () => {
         room={roomFixture({
           members: roomMembers(3),
           unread: 4,
-          replyingBotId: 'bot-1',
+          replyingBotIds: ['bot-1'],
           lastMessagePreview: 'Bot 1: All checks passed.',
         })}
         isActive

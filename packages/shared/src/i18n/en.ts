@@ -598,6 +598,11 @@ export type Messages = {
     replying: string
     waitingForUser: string
     noMention: string
+    needsMembers: string
+    notice: {
+      busy: string
+      failed: string
+    }
     loadFailed: string
     formerMember: string
     composerPlaceholder: string
@@ -1173,6 +1178,7 @@ export type Messages = {
         editTitle: string
         open: string
         hint: string
+        tooFewBots: string
         name: string
         members: string
         deleteTitle: string
@@ -6667,6 +6673,11 @@ export const en: Messages = {
     replying: '{{name}} is replying…',
     waitingForUser: 'The bots have had their turns. The Bot Group waits for you.',
     noMention: 'No bot was mentioned, so none will reply. @mention a bot to give it the floor.',
+    needsMembers: 'A Bot Group needs at least {{min}} bots, and this one has fewer. Its messages are kept; add a bot to it to keep talking here.',
+    notice: {
+      busy: '{{name}} was busy and did not take this turn. @mention it again when it is free.',
+      failed: '{{name}} could not reply. @mention it again to retry.',
+    },
     loadFailed: 'This Bot Group could not be loaded.',
     formerMember: 'Former member',
     composerPlaceholder: 'Message the Bot Group — a bot replies only when you @mention it',
@@ -7240,7 +7251,8 @@ export const en: Messages = {
         createTitle: 'New Bot Group',
         editTitle: 'Edit Bot Group',
         open: 'Open',
-        hint: 'Pick up to {{max}} bots. A message that mentions nobody gives every bot one turn.',
+        hint: 'Pick {{min}} to {{max}} bots. A bot replies only when a message @mentions it.',
+        tooFewBots: 'A Bot Group needs at least {{min}} bots. Create another bot first.',
         name: 'Name',
         members: 'Bots',
         deleteTitle: 'Delete {{name}}?',

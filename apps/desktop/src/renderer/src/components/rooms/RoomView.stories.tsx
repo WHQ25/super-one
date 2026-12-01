@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, within } from 'storybook/test'
 import { RoomView } from './RoomView'
 import { botApiFixture } from '../bots/bot-api-fixture'
-import { ROOM_CONVERSATION, roomFixture, roomMessage } from './room-fixtures'
+import { ROOM_CONVERSATION, ROOM_MEMBERS, roomFixture, roomMessage } from './room-fixtures'
 
 const LONG = Array.from({ length: 12 }, (_, i) => `Step ${i + 1}: check the dashboard, compare the error rate against yesterday and note anything above two percent.`).join('\n')
 
@@ -22,7 +22,56 @@ export const UserAndThreeBots: Story = {
 }
 
 export const BotReplying: Story = {
-  args: { roomId: 'room-release', api: botApiFixture([], { rooms: [roomFixture({ replyingBotId: 'bot-qa' })], roomMessages: { 'room-release': ROOM_CONVERSATION.slice(0, 1) } }) },
+  args: { roomId: 'room-release', api: botApiFixture([], { rooms: [roomFixture({ replyingBotIds: ['bot-qa'] })], roomMessages: { 'room-release': ROOM_CONVERSATION.slice(0, 1) } }) },
+}
+
+/** Members a message mentions reply at the same time: each shows its own bubble. */
+export const TwoBotsReplying: Story = {
+  args: { roomId: 'room-release', api: botApiFixture([], { rooms: [roomFixture({ replyingBotIds: ['bot-qa', 'bot-docs'] })], roomMessages: { 'room-release': ROOM_CONVERSATION.slice(0, 1) } }) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(await canvas.findByRole('status', { name: /QA is replying/ })).toBeVisible()
+    await expect(canvas.getByRole('status', { name: /Docs Keeper is replying/ })).toBeVisible()
+  },
+}
+
+/** A mentioned bot that did not reply is named under the message it followed; the notice is not part of the log. */
+export const SkippedTurns: Story = {
+  args: {
+    roomId: 'room-release',
+    api: botApiFixture([], {
+      rooms: [roomFixture({
+        notices: [
+          { id: 'n1', botId: 'bot-docs', reason: 'busy', afterSeq: ROOM_CONVERSATION[1]!.seq, at: '2026-11-28T09:12:00.000Z' },
+          { id: 'n2', botId: 'bot-ops', reason: 'failed', afterSeq: ROOM_CONVERSATION[3]!.seq, at: '2026-11-28T09:14:00.000Z' },
+        ],
+      })],
+      roomMessages: { 'room-release': ROOM_CONVERSATION },
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(await canvas.findByText(/Docs Keeper was busy/)).toBeVisible()
+    await expect(canvas.getByText(/Ops could not reply/)).toBeVisible()
+  },
+}
+
+/** A group left with one bot keeps its log and takes no new message until a bot is added. */
+export const NeedsMembers: Story = {
+  args: {
+    roomId: 'room-release',
+    api: botApiFixture([], { rooms: [roomFixture({ members: ROOM_MEMBERS.slice(0, 1), needsMembers: true })], roomMessages: { 'room-release': ROOM_CONVERSATION } }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(await canvas.findByText(/needs at least 2 bots/)).toBeVisible()
+    await expect(canvas.queryByRole('textbox')).toBeNull()
+  },
+}
+
+export const NeedsMembersNarrow: Story = {
+  ...NeedsMembers,
+  render: (args) => <div className="h-[560px] w-[320px] border border-border"><RoomView {...args} /></div>,
 }
 
 export const TurnCeilingReached: Story = {
@@ -68,7 +117,7 @@ export const MemberWaitingForApproval: Story = {
   args: {
     roomId: 'room-release',
     api: botApiFixture([], {
-      rooms: [roomFixture({ replyingBotId: 'bot-ops' })],
+      rooms: [roomFixture({ replyingBotIds: ['bot-ops'] })],
       roomMessages: { 'room-release': [...ROOM_CONVERSATION, roomMessage({ kind: 'user' }, '@ops run the migration on production.', ['bot-ops'])] },
     }),
   },

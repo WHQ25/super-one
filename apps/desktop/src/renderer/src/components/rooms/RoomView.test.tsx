@@ -115,10 +115,39 @@ describe('RoomView', () => {
     expect(screen.queryByText('chat.mentionPopup.capabilityProject')).toBeNull()
   })
 
+  it('shows every bot that is replying, and the mentioned ones that did not', async () => {
+    const api = botApiFixture([], {
+      rooms: [roomFixture({
+        replyingBotIds: ['bot-qa', 'bot-docs'],
+        notices: [{ id: 'n1', botId: 'bot-ops', reason: 'busy', afterSeq: ROOM_CONVERSATION[0]!.seq, at: '' }],
+      })],
+      roomMessages: { 'room-release': ROOM_CONVERSATION.slice(0, 2) },
+    })
+    const { container } = render(<RoomView roomId="room-release" api={api} bots={[]} />)
+    await waitFor(() => expect(container.querySelectorAll('[data-bot-working-status]')).toHaveLength(2))
+    const notice = container.querySelector('[data-room-notice="busy"]')!
+    expect(notice.textContent).toBe('rooms.notice.busy')
+    // Under the message it followed, before the next one.
+    const rows = [...container.querySelectorAll('[data-room-notice], [data-room-message-actions]')]
+    expect(rows.indexOf(notice)).toBe(1)
+  })
+
+  it('takes no message in a group left with one bot', async () => {
+    const api = botApiFixture([], {
+      rooms: [roomFixture({ members: roomFixture().members.slice(0, 1), needsMembers: true })],
+      roomMessages: { 'room-release': ROOM_CONVERSATION },
+    })
+    const { container } = render(<RoomView roomId="room-release" api={api} bots={[]} />)
+    await waitFor(() => expect(container.querySelector('[data-room-needs-members]')?.textContent).toBe('rooms.needsMembers'))
+    expect(screen.queryByRole('textbox')).toBeNull()
+    // Its log is still there to read.
+    expect(container.querySelectorAll('[data-room-message-actions]').length).toBeGreaterThan(0)
+  })
+
   it('shows stop button when a bot is replying', async () => {
     const user = userEvent.setup()
     const api = botApiFixture([], {
-      rooms: [roomFixture({ replyingBotId: 'bot-qa' })],
+      rooms: [roomFixture({ replyingBotIds: ['bot-qa'] })],
       roomMessages: { 'room-release': ROOM_CONVERSATION.slice(0, 1) },
     })
     const stopSpy = vi.spyOn(api, 'stopRoom')

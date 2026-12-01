@@ -365,6 +365,8 @@ export interface ArchivedBotSessions {
   sessionIds: string[]
   /** Projects other than the bot's home that list one of its former work sessions. */
   keptProjectPaths: string[]
+  /** Bot Groups the bot was a member of: each is one member short now. */
+  roomIds: string[]
 }
 
 /**
@@ -394,13 +396,16 @@ export function archiveBotRow(id: string): ArchivedBotSessions {
       INSERT OR REPLACE INTO deleted_bots (id, name, spec_json, home_project_id, review_enabled, created_at, deleted_at)
       SELECT id, name, spec_json, home_project_id, review_enabled, created_at, ? FROM bots WHERE id = ?
     `).run(new Date().toISOString(), id)
+    const roomIds = hasColumn(db, 'bot_room_members', 'bot_id')
+      ? (db.prepare('SELECT room_id FROM bot_room_members WHERE bot_id = ?').all(id) as Array<{ room_id: string }>).map((row) => row.room_id)
+      : []
     // What hangs on the bot's row goes with it whether or not foreign keys cascade: a restored
     // bot starts without its node threads, its seats in Bot Groups or its pending digests.
     for (const table of BOT_OWNED_TABLES) {
       if (hasColumn(db, table, 'bot_id')) db.prepare(`DELETE FROM ${table} WHERE bot_id = ?`).run(id)
     }
     db.prepare('DELETE FROM bots WHERE id = ?').run(id)
-    return { sessionIds: sessions.map((row) => row.id), keptProjectPaths }
+    return { sessionIds: sessions.map((row) => row.id), keptProjectPaths, roomIds }
   })()
 }
 

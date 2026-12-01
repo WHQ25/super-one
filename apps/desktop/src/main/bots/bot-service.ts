@@ -59,6 +59,7 @@ import { createSession as insertSessionRow } from '../db-sessions'
 import { botNodeId, ensureBotNodeSession, isBotNodePaired } from './bot-node'
 import { deleteNodeBotRoutines, queueNodeRoutineChange, syncNodeBotRoutines } from './bot-node-routines'
 import { getSandboxManager } from '../environment/managed-sandbox/sandbox-manager'
+import { getRoomFloor } from './bot-rooms'
 import { notifyBotList, notifySessionList, notifySessionsDeleted } from '../session-list-watch'
 import log from '../logger'
 
@@ -456,7 +457,9 @@ export class BotService {
     } catch (err) {
       log.warn('[bots] detaching the work sessions of %s failed: %s', id, String(err))
     }
-    const { sessionIds, keptProjectPaths } = archiveBotRow(id)
+    const { sessionIds, keptProjectPaths, roomIds } = archiveBotRow(id)
+    // An open room shows the member gone, and that it needs another when it is left with one.
+    for (const roomId of roomIds) getRoomFloor()?.notify(roomId)
     for (const sessionId of sessionIds) {
       try { await this.deps.disposeSession(sessionId) } catch (err) { log.warn('[bots] dispose %s failed: %s', sessionId, String(err)) }
     }

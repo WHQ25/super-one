@@ -418,6 +418,14 @@ A room (`db-bot-rooms.ts`, `bots/bot-rooms.ts`) is group chat between the user
 and several bots, with its own store rather than the collaboration mailbox: one
 ordered log, a read cursor per member and the user's read position.
 
+A room has `ROOM_MEMBERS_MIN` (two) to `ROOM_MEMBERS_MAX` bots; with one it
+would be a Home Thread. Creating and editing a room enforce that. A room made
+before the rule, or left with one bot when a member was deleted, is kept with
+its log and frozen (`RoomSummary.needsMembers`): `RoomFloor.post` refuses the
+user, `room_send` and a reply still under way alike, the room view shows why
+in place of the composer, and the forward dialog does not offer it. Adding a
+bot makes it a group again.
+
 A room works like a forum. The log is the record of who said what: the host
 writes each message's seq and sender when it stores it, and nothing a member
 writes can change them. A message gives a turn to the members it mentions and
@@ -440,9 +448,24 @@ are built from the user's messages only. When the turn leaves messages out it
 says how many of which seq span. The cursor moves to the last message the turn
 had to read, shown or not, and no further, so a mention that arrives while the
 member replies is still unread and gets its own turn. The seat's reply is
-posted to the room, and a reply of "(pass)" posts nothing. Members take turns one at a time
-per room. The user's messages are the user's; another bot's message can ask, it
-cannot authorize.
+posted to the room, and a reply of "(pass)" posts nothing. The user's messages
+are the user's; another bot's message can ask, it cannot authorize.
+
+Members reply each on their own. The ones a message mentions take their turns
+at the same time, so a member whose session is busy (mid-turn elsewhere, or
+waiting for an approval) holds nobody else up, and their replies to one
+message may cross: the turn says so. A member takes one turn at a time and,
+mentioned again while it replies, takes another afterwards. A turn counts
+against the ceiling from the moment it is delivered, not while it waits for
+its seat, and it reads the log at that moment, so what arrived during the
+wait costs no second turn; a member paused or switched off during the wait
+takes none. A seat that stays busy for `IDLE_WAIT_MS` gives the turn up, and a
+turn that ends in an error posts nothing: either is shown in the room as a
+notice under the message it followed (`RoomSummary.notices`, kept in memory,
+never part of the log). A seat whose last turn failed is not busy, so
+mentioning the member again is the retry. Stop interrupts every turn that was
+delivered and ends the room's epoch: a turn that began before it posts
+nothing, even when the user speaks again right away.
 
 Two tools reach a room from any of the bot's own sessions, for rooms it belongs
 to. `room_send` posts a message. `room_read` reads the log by seq, newest first
@@ -451,7 +474,8 @@ or paged with `afterSeq` / `beforeSeq`, bounded by `ROOM_READ_LIMIT_MAX` and
 floor.
 
 The sidebar lists rooms with unread counts, the room view draws the log
-(`chat-view` `RoomLog`) with `@` mentions, who is replying and stop, the
+(`chat-view` `RoomLog`) with `@` mentions, every member that is replying, the
+notices and stop, the
 sidebar Bots `+` menu creates rooms, and the room header edits or deletes them.
 
 ## Moving a bot

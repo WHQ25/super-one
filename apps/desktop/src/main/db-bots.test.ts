@@ -99,7 +99,7 @@ describe('db-bots', () => {
 
   it('archives a deleted bot: out of every bot list, its definition kept, its home project still unlisted', () => {
     const bot = botWithSessions()
-    expect(archiveBotRow('b1')).toEqual({ sessionIds: ['home', 'work'], keptProjectPaths: ['/src/app'] })
+    expect(archiveBotRow('b1')).toEqual({ sessionIds: ['home', 'work'], keptProjectPaths: ['/src/app'], roomIds: [] })
     expect(listBotRows()).toEqual([])
     expect(listDeletedBotRows()).toMatchObject([{ id: 'b1', name: 'A', spec, homePath: '/b1' }])
     expect(getDeletedBotRow('b1')?.deletedAt).toBeTruthy()

@@ -15,9 +15,10 @@ vi.mock('../usage-stats-service', () => ({ activityHarnessKind: vi.fn(), recordS
 vi.mock('../session/control-context', () => ({ runHostReaction: (fn: () => unknown) => fn() }))
 
 import { ensureBotsSchema } from '../db-bots'
-import { createRoomRow, ensureBotRoomsSchema, getRoomRow, listRoomMessages, markRoomRead, roomCursor, roomUnread } from '../db-bot-rooms'
+import { createRoomRow, ensureBotRoomsSchema, getRoomRow, listRoomMessages, markRoomRead, roomCursor, roomUnread, updateRoomRow } from '../db-bot-rooms'
+import type { RoomSeat, SeatTurn } from './bot-room-seats'
 import { BotService } from './bot-service'
-import { RoomFloor } from './bot-rooms'
+import { RoomFloor, setRoomFloor } from './bot-rooms'
 
 let db: Database.Database
 let home: string
@@ -62,7 +63,7 @@ function harness(replies: Record<string, (turn: string) => string>) {
 const spec = (name: string) => ({ version: 1 as const, name, description: name, runtime: { harnessId: 'claude' as const }, computer: { kind: 'host' as const } })
 
 async function settle(floor: RoomFloor, roomId: string) {
-  await vi.waitFor(() => expect(floor.summary(getRoomRow(roomId)!).replyingBotId).toBeUndefined(), { timeout: 5000 })
+  await vi.waitFor(() => expect(floor.summary(getRoomRow(roomId)!).replyingBotIds).toBeUndefined(), { timeout: 5000 })
   await new Promise((resolve) => setTimeout(resolve, 20))
   await vi.waitFor(() => expect(floor.pending(roomId)).toEqual([]), { timeout: 5000 })
 }
@@ -91,11 +92,13 @@ describe('the room floor', () => {
     floor.post(room.id, { kind: 'user' }, '@ops @docs @qa please answer')
     await vi.waitFor(() => expect(listRoomMessages(room.id)).toHaveLength(5), { timeout: 5000 })
     await settle(floor, room.id)
-    expect(listRoomMessages(room.id).map((message) => message.content)).toEqual(['Ready to ship?', '@ops @docs @qa please answer', 'Ops here.', 'Docs here.', 'QA here.'])
+    expect(listRoomMessages(room.id).map((message) => message.content).sort()).toEqual(['@ops @docs @qa please answer', 'Docs here.', 'Ops here.', 'QA here.', 'Ready to ship?'])
     // Each bot reads what it has not seen, with the seq and sender the log holds.
     const qaSeat = [...sessions.values()].find((seat) => seat.botName === 'QA')!
     expect(qaSeat.turns[0]).toContain('<message seq="1" from="user">Ready to ship?</message>')
-    expect(qaSeat.turns[0]).toContain('<message seq="3" from="bot" name="Ops" handle="@ops">Ops here.</message>')
+    expect(qaSeat.turns[0]).toContain('<message seq="2" from="user">@ops @docs @qa please answer</message>')
+    // The three reply at the same time: none waits to read another's answer.
+    expect(qaSeat.turns[0]).not.toContain('Ops here.')
     expect(qaSeat.turns[0]).not.toContain('Shown:')
     expect([...sessions.keys()].some((id) => homes.includes(id))).toBe(false)
     expect(roomUnread(room.id)).toBe(3)
@@ -139,7 +142,7 @@ describe('the room floor', () => {
       },
     })
     const ops = bots.create({ spec: spec('Ops') }).id
-    const roomId = createRoomRow({ name: 'Release', botIds: [ops] }).id
+    const roomId = createRoomRow({ name: 'Release', botIds: [ops, bots.create({ spec: spec('QA') }).id] }).id
     floor.post(roomId, { kind: 'user' }, '@ops first')
     await vi.waitFor(() => expect(listRoomMessages(roomId).map((message) => message.content)).toEqual(['@ops first', '@ops one more thing', 'Answer 1.', 'Answer 2.']), { timeout: 5000 })
     await settle(floor, roomId)
@@ -177,7 +180,7 @@ describe('the room floor', () => {
     const { floor, bots } = harness({})
     const member = bots.create({ spec: spec('A') }).id
     const outsider = bots.create({ spec: spec('B') }).id
-    const room = createRoomRow({ name: 'R', botIds: [member] })
+    const room = createRoomRow({ name: 'R', botIds: [member, bots.create({ spec: spec('C') }).id] })
     expect(() => floor.post(room.id, { kind: 'bot', botId: outsider }, 'hi')).toThrow('Only a member')
     expect(() => floor.post(room.id, { kind: 'user' }, '   ')).toThrow('cannot be empty')
   })
@@ -185,7 +188,7 @@ describe('the room floor', () => {
   it('populates collapsed lastMessagePreview on room summary', () => {
     const { floor, bots } = harness({ Ops: () => 'Build   is\ngreen   now.' })
     const opsId = bots.create({ spec: spec('Ops') }).id
-    const room = createRoomRow({ name: 'Release', botIds: [opsId] })
+    const room = createRoomRow({ name: 'Release', botIds: [opsId, bots.create({ spec: spec('QA') }).id] })
     expect(floor.summary(getRoomRow(room.id)!).lastMessagePreview).toBeUndefined()
 
     floor.post(room.id, { kind: 'user' }, '  Ship   status?\nPlease check  ')
@@ -200,5 +203,220 @@ describe('the room floor', () => {
     )
     expect(longPreview).toHaveLength(BOT_REPLY_PREVIEW_MAX)
     expect(longPreview?.endsWith('…')).toBe(true)
+  })
+})
+
+/**
+ * Seats the test drives by hand: a delivered turn stays open until `finish`,
+ * and `busy` holds a seat back before delivery.
+ */
+function seated(names: string[], options: { idleWaitMs?: number } = {}) {
+  const bots = new BotService({ superoneHome: () => home, isEnabled: () => true, defaultHarness: () => 'claude', getSession: () => null, disposeSession: async () => {} })
+  const ids = Object.fromEntries(names.map((name) => [name, bots.create({ spec: spec(name) }).id]))
+  const nameOf = (botId: string) => names.find((name) => ids[name] === botId)!
+  const busy = new Set<string>()
+  const delivered: Array<{ name: string; text: string }> = []
+  const open = new Map<string, (turn: SeatTurn) => void>()
+  const interrupted: string[] = []
+  const seat = (name: string): RoomSeat => ({
+    busy: async () => busy.has(name),
+    deliver: async (text) => {
+      delivered.push({ name, text })
+      return { done: new Promise<SeatTurn>((resolve) => open.set(name, resolve)) }
+    },
+    interrupt: async () => {
+      interrupted.push(name)
+      open.get(name)?.({ outcome: 'error', reply: '' })
+      open.delete(name)
+    },
+  })
+  const floor = new RoomFloor({
+    sessions: {} as never,
+    bots,
+    onChanged: () => {},
+    seats: { seat: async (_room, bot) => seat(nameOf(bot.id)), close: async () => {} },
+    idleWaitMs: options.idleWaitMs ?? 60_000,
+    idlePollMs: 5,
+  })
+  const room = createRoomRow({ name: 'Release', botIds: names.map((name) => ids[name]!) })
+  const finish = (name: string, reply: string, outcome: SeatTurn['outcome'] = 'idle') => {
+    const resolve = open.get(name)
+    if (!resolve) throw new Error(`${name} has no turn open`)
+    open.delete(name)
+    resolve({ outcome, reply })
+  }
+  const turnsOf = (name: string) => delivered.filter((turn) => turn.name === name)
+  const log = () => listRoomMessages(room.id).map((message) => message.content)
+  const replying = () => (floor.summary(getRoomRow(room.id)!).replyingBotIds ?? []).map(nameOf).sort()
+  const idle = () => vi.waitFor(() => expect(floor.pending(room.id)).toEqual([]), { timeout: 5000 })
+  return { floor, bots, ids, room, busy, delivered, interrupted, finish, turnsOf, log, replying, idle }
+}
+
+describe('members replying on their own', () => {
+  it('delivers to every mentioned member before any of them finishes', async () => {
+    const { floor, room, finish, replying, log, idle, turnsOf } = seated(['Ops', 'QA', 'Docs'])
+    floor.post(room.id, { kind: 'user' }, '@ops @qa status?')
+    await vi.waitFor(() => expect(replying()).toEqual(['Ops', 'QA']))
+    // The later one to finish does not hold the earlier one's reply back.
+    finish('QA', 'QA is fine.')
+    await vi.waitFor(() => expect(log()).toEqual(['@ops @qa status?', 'QA is fine.']))
+    expect(replying()).toEqual(['Ops'])
+    finish('Ops', 'Ops is fine.')
+    await idle()
+    expect(log()).toEqual(['@ops @qa status?', 'QA is fine.', 'Ops is fine.'])
+    expect(turnsOf('Docs')).toEqual([])
+    // The bot is told its reply may cross another's.
+    expect(turnsOf('Ops')[0]!.text).toContain('reply at the same time')
+  })
+
+  it('gives a member mentioned again while it replies its next turn only afterwards', async () => {
+    const { floor, room, finish, turnsOf, idle, log } = seated(['Ops', 'QA'])
+    floor.post(room.id, { kind: 'user' }, '@ops first')
+    await vi.waitFor(() => expect(turnsOf('Ops')).toHaveLength(1))
+    floor.post(room.id, { kind: 'user' }, '@ops second')
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(turnsOf('Ops')).toHaveLength(1)
+    finish('Ops', 'Answer 1.')
+    await vi.waitFor(() => expect(turnsOf('Ops')).toHaveLength(2))
+    expect(turnsOf('Ops')[1]!.text).toContain('@ops second')
+    expect(turnsOf('Ops')[1]!.text).not.toContain('@ops first')
+    finish('Ops', 'Answer 2.')
+    await idle()
+    expect(log()).toEqual(['@ops first', '@ops second', 'Answer 1.', 'Answer 2.'])
+  })
+
+  it('lets a busy member hold nobody up, and says so when it never comes free', async () => {
+    const { floor, room, busy, finish, turnsOf, idle, log, ids } = seated(['Ops', 'QA'], { idleWaitMs: 40 })
+    busy.add('Ops')
+    floor.post(room.id, { kind: 'user' }, '@ops @qa status?')
+    await vi.waitFor(() => expect(turnsOf('QA')).toHaveLength(1))
+    finish('QA', 'QA is fine.')
+    await idle()
+    expect(turnsOf('Ops')).toEqual([])
+    expect(log()).toEqual(['@ops @qa status?', 'QA is fine.'])
+    // Shown in the room, never written to its log.
+    expect(floor.summary(getRoomRow(room.id)!).notices).toMatchObject([{ botId: ids.Ops, reason: 'busy' }])
+
+    // A message that arrives while it waits is read in the one turn it takes, not a second.
+    busy.delete('Ops')
+    busy.add('QA')
+    floor.post(room.id, { kind: 'user' }, '@qa one')
+    floor.post(room.id, { kind: 'user' }, '@qa two')
+    busy.delete('QA')
+    await vi.waitFor(() => expect(turnsOf('QA')).toHaveLength(2))
+    expect(turnsOf('QA')[1]!.text).toContain('@qa two')
+    finish('QA', '(pass)')
+    await idle()
+    expect(turnsOf('QA')).toHaveLength(2)
+  })
+
+  it('reports a turn that failed, without posting anything for it, and retries on the next mention', async () => {
+    const { floor, room, finish, turnsOf, idle, log, ids } = seated(['Ops', 'QA'])
+    floor.post(room.id, { kind: 'user' }, '@ops status?')
+    await vi.waitFor(() => expect(turnsOf('Ops')).toHaveLength(1))
+    finish('Ops', 'half an answer', 'error')
+    await idle()
+    expect(log()).toEqual(['@ops status?'])
+    expect(floor.summary(getRoomRow(room.id)!).notices).toMatchObject([{ botId: ids.Ops, reason: 'failed' }])
+    // The notice says to mention it again: that has to reach it.
+    floor.post(room.id, { kind: 'user' }, '@ops again?')
+    await vi.waitFor(() => expect(turnsOf('Ops')).toHaveLength(2))
+    finish('Ops', 'All good.')
+    await idle()
+    expect(log()).toEqual(['@ops status?', '@ops again?', 'All good.'])
+  })
+
+  it('gives no turn to a member paused while it waited for its session', async () => {
+    const { floor, bots, room, busy, turnsOf, idle, ids } = seated(['Ops', 'QA'])
+    busy.add('Ops')
+    floor.post(room.id, { kind: 'user' }, '@ops status?')
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    await bots.setPaused(ids.Ops!, true)
+    busy.delete('Ops')
+    await idle()
+    expect(turnsOf('Ops')).toEqual([])
+    expect(floor.summary(getRoomRow(room.id)!).notices).toBeUndefined()
+  })
+
+  it('never lets replies under way take the bots past the ceiling', async () => {
+    const names = ['A', 'B', 'C', 'D']
+    const { floor, room, finish, turnsOf, idle, replying } = seated(names)
+    // Everyone answers by calling everyone: without the ceiling this never ends.
+    const everyone = '@a @b @c @d again'
+    floor.post(room.id, { kind: 'user' }, everyone)
+    for (let round = 0; round < 12; round++) {
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(getRoomRow(room.id)!.botTurnsSinceUser + replying().length).toBeLessThanOrEqual(ROOM_TURN_CEILING)
+      for (const name of replying()) finish(name, everyone)
+    }
+    await idle()
+    expect(getRoomRow(room.id)!.botTurnsSinceUser).toBe(ROOM_TURN_CEILING)
+    expect(listRoomMessages(room.id)).toHaveLength(1 + ROOM_TURN_CEILING)
+    expect(names.flatMap((name) => turnsOf(name))).toHaveLength(ROOM_TURN_CEILING)
+  })
+
+  it('does not count a member waiting on a busy session against the ceiling', async () => {
+    const { floor, room, busy, finish, turnsOf, idle } = seated(['A', 'B', 'C'])
+    busy.add('A')
+    floor.post(room.id, { kind: 'user' }, '@a @b go')
+    // B and C take every turn there is while A waits: A held none of them.
+    for (let turn = 1; turn <= ROOM_TURN_CEILING; turn++) {
+      const [name, next] = turn % 2 ? ['B', '@c again'] : ['C', '@b again']
+      await vi.waitFor(() => expect(turnsOf(name!)).toHaveLength(Math.ceil(turn / 2)))
+      finish(name!, next!)
+    }
+    await vi.waitFor(() => expect(getRoomRow(room.id)!.botTurnsSinceUser).toBe(ROOM_TURN_CEILING))
+    busy.delete('A')
+    await idle()
+    expect(turnsOf('A')).toEqual([])
+  })
+
+  it('lets nothing from before a stop into the room, even when the user speaks right after', async () => {
+    const { floor, room, busy, finish, turnsOf, idle, log, interrupted } = seated(['Ops', 'QA', 'Docs'])
+    busy.add('Docs')
+    floor.post(room.id, { kind: 'user' }, '@ops @qa @docs go')
+    await vi.waitFor(() => expect(turnsOf('Ops')).toHaveLength(1))
+    await vi.waitFor(() => expect(turnsOf('QA')).toHaveLength(1))
+    await floor.stop(room.id)
+    // Every turn under way is interrupted, not only one; Docs is busy with something that is not this room's to stop.
+    expect(interrupted.sort()).toEqual(['Ops', 'QA'])
+    floor.post(room.id, { kind: 'user' }, 'never mind')
+    // Docs was still waiting for its session: it must not wake up into the new conversation.
+    busy.delete('Docs')
+    await idle()
+    expect(turnsOf('Docs')).toEqual([])
+    expect(log()).toEqual(['@ops @qa @docs go', 'never mind'])
+    // A stopped turn is not a failure to report.
+    expect(floor.summary(getRoomRow(room.id)!).notices).toBeUndefined()
+    expect(() => finish('Ops', 'late')).toThrow('no turn open')
+  })
+
+  it('freezes a room left with one bot: its log stays, nobody posts, and a reply under way is dropped', async () => {
+    const { floor, bots, room, finish, turnsOf, idle, log, ids } = seated(['Ops', 'QA'])
+    floor.post(room.id, { kind: 'user' }, '@ops status?')
+    await vi.waitFor(() => expect(turnsOf('Ops')).toHaveLength(1))
+    // QA is taken out of the room.
+    updateRoomRow(room.id, { name: 'Release', botIds: [ids.Ops!] })
+    finish('Ops', 'Too late.')
+    await idle()
+    expect(log()).toEqual(['@ops status?'])
+    const summary = floor.summary(getRoomRow(room.id)!)
+    expect(summary.needsMembers).toBe(true)
+    expect(summary.notices).toBeUndefined()
+    expect(() => floor.post(room.id, { kind: 'user' }, '@ops hello?')).toThrow(/fewer than 2 bots/)
+    expect(() => floor.post(room.id, { kind: 'bot', botId: ids.Ops! }, 'anyone?')).toThrow(/fewer than 2 bots/)
+    // Deleting a member leaves the room the same way, and tells an open room view.
+    const notified: string[] = []
+    setRoomFloor({ notify: (id: string) => notified.push(id) } as never)
+    updateRoomRow(room.id, { name: 'Release', botIds: [ids.Ops!, ids.QA!] })
+    await bots.delete(ids.QA!)
+    setRoomFloor(null)
+    expect(notified).toEqual([room.id])
+    expect(floor.summary(getRoomRow(room.id)!)).toMatchObject({ needsMembers: true, members: [{ botId: ids.Ops }] })
+    ids.QA = bots.create({ spec: spec('QA') }).id
+    // A group again once a bot is added.
+    updateRoomRow(room.id, { name: 'Release', botIds: [ids.Ops!, ids.QA!] })
+    expect(floor.summary(getRoomRow(room.id)!).needsMembers).toBeUndefined()
+    floor.post(room.id, { kind: 'user' }, 'welcome back')
   })
 })

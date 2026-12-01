@@ -15,6 +15,8 @@ export const ROOM_TURN_CEILING = 6
 export const ROOM_NAME_MAX = 60
 export const ROOM_MESSAGE_MAX = 8_000
 export const ROOM_MEMBERS_MAX = 8
+/** A room is a group: with fewer bots it is a Home Thread. */
+export const ROOM_MEMBERS_MIN = 2
 /** Unseen messages one turn carries at most; a bot reads the rest with `room_read`. */
 export const ROOM_TURN_MESSAGES_MAX = 20
 /** Characters of unseen messages one turn carries at most (the newest message always fits). */
@@ -64,10 +66,24 @@ export interface RoomSummary {
   unread: number
   lastMessageAt?: string
   lastMessagePreview?: string
-  /** The member taking its turn now, if any. */
-  replyingBotId?: string
+  /** The members taking a turn now: each replies on its own, so there may be several. */
+  replyingBotIds?: string[]
   /** Bots spent the turns they had since the user last spoke; the room waits for the user. */
   waitingForUser: boolean
+  /** Fewer than `ROOM_MEMBERS_MIN` members are left: nobody can post until one is added. */
+  needsMembers?: boolean
+  /** Turns that were owed and not taken, newest last. Kept while the app runs; not part of the log. */
+  notices?: RoomNotice[]
+}
+
+/** A mentioned member that did not reply: its session stayed `busy` too long, or its turn `failed`. */
+export interface RoomNotice {
+  id: string
+  botId: string
+  reason: 'busy' | 'failed'
+  /** The newest message in the log when the turn was given up. */
+  afterSeq: number
+  at: string
 }
 
 function escapeRegExp(text: string): string {
@@ -298,7 +314,7 @@ export function roomTurnText(input: {
     ...omitted,
     ...input.messages.map((message) => `<message seq="${message.seq}" ${sender(message)}>${roomMessageText(message)}</message>`),
     '</superone-room>',
-    'Reply to the room in one message; your reply is posted as yours. A member gets a turn only when a message mentions it: write its @handle to hand someone the floor. Reply with nothing but "(pass)" if you have nothing to add.',
+    'Reply to the room in one message; your reply is posted as yours. A member gets a turn only when a message mentions it: write its @handle to hand someone the floor. Members a message mentions reply at the same time, so another reply to it may appear beside yours. Reply with nothing but "(pass)" if you have nothing to add.',
   ].join('\n')
   // Reminders speak for the user, so only the user's own messages produce them.
   return base + buildRoomMentionReminders(input.messages.filter((message) => message.sender.kind === 'user'), input.harness)

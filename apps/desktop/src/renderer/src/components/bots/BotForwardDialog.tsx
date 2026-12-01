@@ -125,6 +125,7 @@ export function BotForwardDialog({
     () =>
       rooms.filter(
         (room) =>
+          !room.needsMembers &&
           (!excludeRoomId || room.id !== excludeRoomId) &&
           (!normalized ||
             room.name.toLowerCase().includes(normalized) ||

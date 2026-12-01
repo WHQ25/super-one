@@ -9,7 +9,7 @@ import { Fragment, useCallback, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AnimatePresence, motion } from 'motion/react'
 import { Check, Copy, Forward, ListChecks } from 'lucide-react'
-import type { RoomMember, RoomMessage } from '@superone/shared/bot-rooms'
+import type { RoomMember, RoomMessage, RoomNotice } from '@superone/shared/bot-rooms'
 import { cn } from '@superone/ui/lib/utils'
 import {
   BotChatBotBubble,
@@ -63,8 +63,11 @@ export function RoomMemberChip({ member, className }: { member: Pick<RoomMember,
 export interface RoomLogPresenterProps {
   messages: readonly RoomMessage[]
   members: readonly RoomMember[]
-  replyingBotId?: string
+  /** Members taking a turn now; each replies on its own. */
+  replyingBotIds?: readonly string[]
   waitingForUser?: boolean
+  /** Mentioned members that did not reply; shown after the message they followed. */
+  notices?: readonly RoomNotice[]
   renderBody?: (message: RoomMessage) => ReactNode
   renderMarkdown?: (text: string) => ReactNode
   renderReactions?: (message: RoomMessage) => ReactNode
@@ -80,8 +83,9 @@ export interface RoomLogPresenterProps {
 export function RoomLogPresenter({
   messages,
   members,
-  replyingBotId,
+  replyingBotIds,
   waitingForUser,
+  notices,
   renderBody,
   renderMarkdown,
   renderReactions,
@@ -95,7 +99,15 @@ export function RoomLogPresenter({
 }: RoomLogPresenterProps) {
   const { t } = useTranslation()
   const memberOf = (botId: string) => members.find((member) => member.botId === botId) ?? { botId, name: t('rooms.formerMember'), slug: '' }
-  const replying = replyingBotId ? memberOf(replyingBotId) : null
+  const replying = (replyingBotIds ?? []).map(memberOf)
+  const notice = (item: RoomNotice) => (
+    <p key={item.id} className="rounded-md border border-border/60 bg-muted/30 px-2.5 py-1.5 text-xs text-muted-foreground" role="note" data-room-notice={item.reason}>
+      {t(`rooms.notice.${item.reason}`, { name: memberOf(item.botId).name })}
+    </p>
+  )
+  // A notice follows the newest message there was when the turn was given up.
+  const noticesAfter = (message: RoomMessage, next: RoomMessage | undefined) =>
+    (notices ?? []).filter((item) => item.afterSeq >= message.seq && (!next || item.afterSeq < next.seq)).map(notice)
   const last = messages.at(-1)
   // A room is a forum: a message that mentions nobody starts no turn.
   const nobodyMentioned = last?.sender.kind === 'user' && last.mentions.length === 0
@@ -202,6 +214,7 @@ export function RoomLogPresenter({
                   )}
                 </div>
               </div>
+              {noticesAfter(message, messages[index + 1])}
             </Fragment>
           )
         }
@@ -265,13 +278,15 @@ export function RoomLogPresenter({
                 </BotChatMessageBubble>
               </div>
             </div>
+            {noticesAfter(message, messages[index + 1])}
           </Fragment>
         )
       })}
-      {replying && (
-        <BotWorkingStatusBubble bot={replying} hideAvatar={false} statusText={t('rooms.replying', { name: replying.name })} />
-      )}
-      {!replying && (waitingForUser || nobodyMentioned) && (
+      {messages.length === 0 && (notices ?? []).map(notice)}
+      {replying.map((member) => (
+        <BotWorkingStatusBubble key={member.botId} bot={member} hideAvatar={false} statusText={t('rooms.replying', { name: member.name })} />
+      ))}
+      {!replying.length && (waitingForUser || nobodyMentioned) && (
         <p className="rounded-md border border-border/60 bg-muted/30 px-2.5 py-1.5 text-xs text-muted-foreground" role="note" data-room-note={waitingForUser ? 'waiting' : 'no-mention'}>
           {t(waitingForUser ? 'rooms.waitingForUser' : 'rooms.noMention')}
         </p>

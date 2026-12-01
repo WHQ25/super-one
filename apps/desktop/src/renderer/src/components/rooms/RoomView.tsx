@@ -4,6 +4,7 @@ import { Loader2 } from 'lucide-react'
 import { Button } from '@superone/ui/components/ui/button'
 import type { BotSummary, ForwardableMessage } from '@superone/shared/bot'
 import type { BotManagementAPI } from '@superone/shared/bot-management'
+import { ROOM_MEMBERS_MIN } from '@superone/shared/bot-rooms'
 import { RoomLogPresenter } from '@superone/chat-view/presenters/RoomLog'
 import { tryCopy } from '@/lib/clipboard'
 import { BotForwardDialog, BotSelectionBar } from '../bots/BotForwardDialog'
@@ -94,8 +95,9 @@ export function RoomView({ roomId, api = window.app.bots, bots: providedBots, re
                 <RoomLogPresenter
                   messages={messages}
                   members={members}
-                  replyingBotId={summary?.replyingBotId}
+                  replyingBotIds={summary?.replyingBotIds}
                   waitingForUser={summary?.waitingForUser}
+                  notices={summary?.notices}
                   renderMarkdown={renderMarkdown}
                   renderReactions={(message) => (
                     <BotStickerReactions
@@ -130,13 +132,18 @@ export function RoomView({ roomId, api = window.app.bots, bots: providedBots, re
               onCancel={clearSelection}
             />
           </div>
+        ) : summary?.needsMembers ? (
+          // Nothing can be posted to it: the composer would only fail.
+          <p className="mx-auto w-full max-w-3xl px-4 py-3 text-sm text-muted-foreground" role="note" data-room-needs-members>
+            {t('rooms.needsMembers', { min: ROOM_MEMBERS_MIN })}
+          </p>
         ) : (
           <ChatInput
             autoFocusOnMount={false}
             room={{
               members,
               bots,
-              replying: Boolean(summary?.replyingBotId),
+              replying: Boolean(summary?.replyingBotIds?.length),
               onSend: async (text, options) => {
                 await api.postRoomMessage(roomId, text, options)
               },

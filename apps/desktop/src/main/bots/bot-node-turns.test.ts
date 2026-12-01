@@ -168,12 +168,13 @@ describe('a node bot in a room', () => {
     const room = createRoomRow({ name: 'Release', botIds: [remote.id, near.id] })
     floor.post(room.id, { kind: 'user' }, '@builder @near status?')
     await vi.waitFor(() => expect(listRoomMessages(room.id)).toHaveLength(3), { timeout: 5000 })
-    expect(listRoomMessages(room.id).map((message) => message.content)).toEqual(['@builder @near status?', 'Built on the node.', 'Local here.'])
+    // Each replies on its own, in whatever order they finish.
+    expect(listRoomMessages(room.id).map((message) => message.content).sort()).toEqual(['@builder @near status?', 'Built on the node.', 'Local here.'])
     expect(node.created[0]).toMatchObject({ title: 'Release · Builder', bot: { botId: remote.id, role: 'room' } })
     const seat = [...node.sessions.entries()].find(([, session]) => session.turns.length)!
     expect(seat[1].turns[0]).toContain('<message seq="1" from="user">@builder @near status?</message>')
 
-    await vi.waitFor(() => expect(floor.summary(getRoomRow(room.id)!).replyingBotId).toBeUndefined())
+    await vi.waitFor(() => expect(floor.summary(getRoomRow(room.id)!).replyingBotIds).toBeUndefined())
     await floor.closeRoom(room.id)
     expect(node.removed).toEqual([seat[0]])
     expect(db.prepare("SELECT COUNT(*) AS n FROM bot_node_sessions WHERE role = 'room'").get()).toEqual({ n: 0 })

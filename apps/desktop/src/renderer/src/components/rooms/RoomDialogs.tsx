@@ -7,7 +7,7 @@ import { Checkbox } from '@superone/ui/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@superone/ui/components/ui/dialog'
 import { Input } from '@superone/ui/components/ui/input'
 import type { BotSummary } from '@superone/shared/bot'
-import { ROOM_MEMBERS_MAX, ROOM_NAME_MAX, type RoomSummary } from '@superone/shared/bot-rooms'
+import { ROOM_MEMBERS_MAX, ROOM_MEMBERS_MIN, ROOM_NAME_MAX, type RoomSummary } from '@superone/shared/bot-rooms'
 import type { BotManagementAPI } from '@superone/shared/bot-management'
 import { BotAvatar } from '../sidebar/BotRow'
 
@@ -74,7 +74,7 @@ export function RoomEditorDialog({
       <DialogContent showCloseButton={!busy}>
         <DialogHeader>
           <DialogTitle>{t(editing?.id ? `${P}.editTitle` : `${P}.createTitle`)}</DialogTitle>
-          <DialogDescription>{t(`${P}.hint`, { max: ROOM_MEMBERS_MAX })}</DialogDescription>
+          <DialogDescription>{t(`${P}.hint`, { min: ROOM_MEMBERS_MIN, max: ROOM_MEMBERS_MAX })}</DialogDescription>
         </DialogHeader>
         {editing && (
           <div className="space-y-3">
@@ -99,6 +99,9 @@ export function RoomEditorDialog({
                   <span className="truncate">{bot.name}</span>
                 </label>
               ))}
+              {bots.length < ROOM_MEMBERS_MIN && (
+                <p className="text-xs text-muted-foreground" role="note" data-room-too-few-bots>{t(`${P}.tooFewBots`, { min: ROOM_MEMBERS_MIN })}</p>
+              )}
             </fieldset>
           </div>
         )}
@@ -106,7 +109,7 @@ export function RoomEditorDialog({
           <Button variant="outline" onClick={onClose} disabled={busy}>{t('common.cancel')}</Button>
           <Button
             onClick={() => void save()}
-            disabled={busy || !editing?.name.trim() || !editing?.botIds.length}
+            disabled={busy || !editing?.name.trim() || (editing?.botIds.length ?? 0) < ROOM_MEMBERS_MIN}
           >
             {busy && <Loader2 className="size-4 animate-spin" />}
             {t('common.save')}

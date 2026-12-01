@@ -22,7 +22,10 @@ export interface SeatTurn {
 }
 
 export interface RoomSeat {
-  /** Mid-turn, waiting on the user, or in error: the floor waits before delivering. */
+  /**
+   * Mid-turn or waiting on the user: the floor waits before delivering. A seat
+   * whose last turn failed is free: the next mention is how a reply is retried.
+   */
   busy(): Promise<boolean>
   /** Deliver `text` as one host turn. Resolves once the seat accepted it, with the turn's end. */
   deliver(text: string, clientMessageId: string): Promise<{ done: Promise<SeatTurn> }>
@@ -76,7 +79,7 @@ export function localRoomSeats(deps: { sessions: RoomSessions; bots: BotService 
           }
         })()
       return {
-        busy: async () => session.isStreaming() || session.getPendingInteractions().length > 0 || session.activityStatus() === 'error',
+        busy: async () => session.isStreaming() || session.getPendingInteractions().length > 0,
         async deliver(text, clientMessageId) {
           const before = session.snapshot.messages.length
           const ended = turnEnded(deps.sessions, sessionId, NO_DEADLINE_MS)

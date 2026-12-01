@@ -15,4 +15,4 @@ type Story = StoryObj<typeof meta>
 
 export const Idle: Story = {}
 export const Unread: Story = { args: { room: roomFixture({ unread: 4 }) } }
-export const Active: Story = { args: { room: roomFixture({ replyingBotId: 'bot-qa', unread: 1 }), isActive: true } }
+export const Active: Story = { args: { room: roomFixture({ replyingBotIds: ['bot-qa'], unread: 1 }), isActive: true } }

@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { randomUUID } from 'node:crypto'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { LlmAdapter, type GenerateOptions, type StreamChunk } from '@deepseek-ai/dsh-llm'
 import type { AgentEvent } from '@superone/shared/agent-types'
 import { DeepseekRuntime, type DeepseekAgentHandle } from './runtime'
@@ -422,5 +425,64 @@ describe('runtime disposal', () => {
     ])
 
     await runtime.dispose()
+  }, 30000)
+})
+
+describe('deepseek runtime skill catalog', () => {
+  it('lists project skills for the / menu and injects one sent as /name', async () => {
+    const cwd = mkdtempSync(join(tmpdir(), 'dsh-skills-'))
+    const skillName = `probe-${randomUUID().slice(0, 8)}`
+    mkdirSync(join(cwd, '.dsh', 'skills', skillName), { recursive: true })
+    writeFileSync(join(cwd, '.dsh', 'skills', skillName, 'SKILL.md'),
+      `---\nname: ${skillName}\ndescription: Probe skill description\n---\n\nPROBE_SKILL_BODY_MARKER\n`)
+    const { runtime, model } = await bootRuntime()
+    try {
+      const events: AgentEvent[] = []
+      const agent = await runtime.createAgent({
+        sessionId: randomUUID(), cwd, provider: 'mock', model: 'mock-1', onEvent: (event) => events.push(event),
+      })
+      const skills = await runtime.userSkills(agent.sessionId)
+      expect(skills).toContainEqual({ name: skillName, description: 'Probe skill description', argumentHint: '', isSkill: true })
+
+      await runTurn(runtime, events, `/${skillName} please`, agent)
+      expect(model.requests.at(-1)).toContain('PROBE_SKILL_BODY_MARKER')
+      await agent.dispose()
+    } finally {
+      await runtime.dispose()
+      rmSync(cwd, { recursive: true, force: true })
+    }
+  }, 30000)
+
+  it('signals catalog changes without a read triggering one', async () => {
+    const { runtime } = await bootRuntime()
+    try {
+      const agent = await runtime.createAgent({
+        sessionId: randomUUID(), cwd: process.cwd(), provider: 'mock', model: 'mock-1', onEvent: () => {},
+      })
+      let changes = 0
+      const stop = runtime.onSkillsChange(() => { changes += 1 })
+      await runtime.userSkills(agent.sessionId)
+      expect(changes).toBe(0)
+
+      const skills = runtime.context.get('skills')!
+      const name = `runtime-${randomUUID().slice(0, 8)}`
+      skills.register({ name, description: 'Registered at runtime', content: 'body', source: 'runtime' })
+      expect(changes).toBeGreaterThan(0)
+      expect((await runtime.userSkills(agent.sessionId)).map((skill) => skill.name)).toContain(name)
+
+      stop()
+      await agent.dispose()
+    } finally {
+      await runtime.dispose()
+    }
+  }, 30000)
+
+  it('returns no skills for an unknown session', async () => {
+    const { runtime } = await bootRuntime()
+    try {
+      expect(await runtime.userSkills('missing')).toEqual([])
+    } finally {
+      await runtime.dispose()
+    }
   }, 30000)
 })

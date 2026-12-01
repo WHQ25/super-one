@@ -8,6 +8,8 @@ const runtime = vi.hoisted(() => ({
   hasBackgroundWork: vi.fn(() => false),
   stopTask: vi.fn(() => true),
   stopBackgroundWork: vi.fn(),
+  userSkills: vi.fn(async () => []),
+  onSkillsChange: vi.fn(() => () => {}),
 }))
 
 vi.mock('../../logger', () => ({

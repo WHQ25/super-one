@@ -27,6 +27,8 @@ function emptyDraftRuntimeReset() {
     status: 'idle' as const,
     awaitingAssistantReply: false,
     slashCommandOutput: null,
+    // A runtime's own catalog; the next harness publishes its own after prewarm.
+    sessionSlashCommands: undefined,
   }
 }
 

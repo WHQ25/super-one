@@ -42,7 +42,7 @@ same claim, and the two drift.
 | Compact | ✅ | ✅ | ✅ `/compact` → `x.ai/compact_conversation` | ✅ | ✅ desktop local `/compact`; cloud self-compacts; node one-shot off | ❌ |
 | Streaming tool input | ✅ | ❌ | ❌ | ✅ desktop V2 + paired phone | ✅ | ❌ |
 | Sandbox toggle | ✅ off/on/auto | folded into presets | ❌ | ❌ | ✅ off/on | ❌ |
-| Slash commands | ✅ | ✅ | ✅ | ✅ | host + `.cursor` and `.agents/skills` | ❌ |
+| Slash commands | ✅ | ✅ | ✅ | ✅ | host + `.cursor` and `.agents/skills` | host `/compact` + `ctx.skills` via `session_commands` |
 | Session recap | ❌ | ❌ | ✅ grok only | ❌ | ❌ | ❌ |
 | Steer mid-turn | ✅ `priority: next` | ✅ `turn/steer` | ✅ `x.ai/interject` (agy: concurrent `session/prompt`) | ✅ V2 `delivery: steer` | ✅ desktop local `run.steer` | ❌ |
 | Typed failure code | ✅ SDK enum | ⚠️ text + retry count | ⚠️ JSON-RPC code + status | ⚠️ SDK error name | ⚠️ text only | ⚠️ text only |
@@ -179,7 +179,7 @@ Set `supportsPlanMode` only when approve **and** reject both change what the age
 | Placeholder text | `R/components/chat/chat-input/resolveChatInputPlaceholder.ts` (plan copy follows `inPlanMode`) |
 | Localized placeholder keys | `packages/shared/src/i18n/{en,zh}.ts` — ask and plan copy for every harness |
 | Mentions + capability gating | `R/components/chat/mention-capability-match.ts`, `MentionPopup.tsx` |
-| Source of the catalog | `init_ready` event (`skills`, `projectCommands`, `projectAgents`) or the harness's own list (ACP `available_commands_update` cached in `AcpAgentConfigCatalog.slashCommands`) |
+| Source of the catalog | `init_ready` event (`skills`, `projectCommands`, `projectAgents`) or the harness's own list (ACP `available_commands_update` cached in `AcpAgentConfigCatalog.slashCommands`; `session_commands` with `scope: 'session'` → `sessionSlashCommands`; without a scope it rebuilds Claude's project catalog) |
 | OpenCode V2 skills and runtime gates | [`skill.list` and `session.prompt`](../../../../docs/harness/opencode/api-surface.md): sanitized native catalog + runtime capabilities cached/replayed in `session_agents`; native skill dispatch attaches stable IDs |
 | Regression tests | `R/components/chat/chat-input/{resolveChatInputPlaceholder,resolveSlashCommandsForProvider}.test.ts` |
 

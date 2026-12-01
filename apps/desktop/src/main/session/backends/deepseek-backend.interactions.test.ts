@@ -15,7 +15,7 @@ vi.mock('../../logger', () => ({
 vi.mock('../../deepseek/deepseek-runtime-host', () => ({
   DEEPSEEK_DEFAULT_PROVIDER: 'deepseek-official',
   DEEPSEEK_DEFAULT_MODEL: 'deepseek-v4-pro',
-  getDeepseekRuntime: async () => ({ createAgent: createAgentMock, setPermissionPreset: vi.fn(), setPlanMode: setPlanModeMock }),
+  getDeepseekRuntime: async () => ({ createAgent: createAgentMock, setPermissionPreset: vi.fn(), setPlanMode: setPlanModeMock, userSkills: async () => [], onSkillsChange: () => () => {} }),
   registerApprovalRouter: () => () => {},
 }))
 

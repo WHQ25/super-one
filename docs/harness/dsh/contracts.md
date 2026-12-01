@@ -155,3 +155,17 @@
   `apps/desktop/src/main/deepseek/deepseek-runtime-host.ts`.
 - **Guard:** `credentials.test.ts`, `deepseek-runtime-host.test.ts`,
   `deepseek-credentials.test.ts`; actual API dispatch still needs a live smoke.
+
+## User skill invocation is a typed `/name` gesture
+
+- **Behavior:** `dsh-tool-skill` scans every text block of direct user input for
+  whitespace-bounded `/name` tokens (`/usr/bin` and `5/8` do not match). Before the
+  step, it injects each user-invocable skill it finds as an `instructions`-form
+  message with source `skill-invocation`. No command registry is involved, so
+  SuperOne sends a picked skill as plain text and dispatches nothing itself.
+- **Observed:** Published `dsh-tool-skill` 0.2.2-rc.5 (`invokedSkillNames`, `SKILL_GESTURE`).
+- **Depends on it:** `runtime.ts#userSkills`, `deepseek-backend.ts#watchSkills`,
+  the dsh catalog in `ChatInput.tsx`.
+- **Guard:** `runtime.test.ts` ("deepseek runtime skill catalog") sends `/name`
+  and asserts the skill body reaches the model request.
+

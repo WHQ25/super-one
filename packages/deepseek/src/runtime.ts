@@ -14,13 +14,15 @@ import { buildForkSeed } from '@deepseek-ai/dsh-session/fork'
 // `/compact` at runtime. Keep one line here per service this file resolves.
 import type {} from '@deepseek-ai/dsh-user-approval'
 import type {} from '@deepseek-ai/dsh-commands'
+import type {} from '@deepseek-ai/dsh-working-directory'
+import { isUserInvocable } from '@deepseek-ai/dsh-skill'
 import { AttachmentId, type EncodedImageAttachment, type ImageMediaType } from '@deepseek-ai/dsh-attachment'
 import type {} from '@deepseek-ai/dsh-session-persistence'
 import type {} from '@deepseek-ai/dsh-permission-presets'
 import type {} from '@deepseek-ai/dsh-plan-mode'
 import type {} from '@deepseek-ai/dsh-system-prompt'
 import { UserQuestionError, type AskUserQuestionAnswer, type AskUserQuestionRequest } from '@deepseek-ai/dsh-user-questions'
-import type { AgentEvent, ImageAttachment } from '@superone/shared/agent-types'
+import type { AgentEvent, ImageAttachment, SlashCommandInfo } from '@superone/shared/agent-types'
 import { admitImageBlocks, encodeComposerImages, modelAcceptsImages } from './images'
 import { SUBAGENT_DIAGNOSTIC_MAX_BYTES, truncateUtf8 } from './subagent-diagnostic'
 import { DeepseekEventMapper } from './event-map'
@@ -1317,6 +1319,30 @@ export class DeepseekRuntime {
     if (execution.result.kind === 'error') {
       throw new Error(`deepseek compact: ${execution.result.text ?? 'compaction failed'}`)
     }
+  }
+
+  /**
+   * The session's user-invocable skills as `/` menu rows. Read with the agent's
+   * own scope and cwd, the lookup `dsh-tool-skill` uses when a typed `/name`
+   * gesture injects the skill, so the menu offers exactly what a send loads.
+   */
+  async userSkills(sessionId: string, signal?: AbortSignal): Promise<SlashCommandInfo[]> {
+    const record = this.records.get(sessionId)
+    const skills = this.bridge.get('skills')
+    if (!record || !skills) return []
+    const cwd = await this.bridge.get('workingDirectory')?.ensure(record.agent, signal) ?? record.cwd
+    const summaries = await skills.list({ cwd, scope: record.agent, signal })
+    return summaries.filter(isUserInvocable).map((skill) => ({
+      name: skill.name,
+      description: skill.description,
+      argumentHint: '',
+      isSkill: true,
+    }))
+  }
+
+  /** Unfiltered catalog invalidation (provider mount, preset switch, file edit); refetch per session. */
+  onSkillsChange(listener: () => void): () => void {
+    return this.bridge.on('skills/change', listener)
   }
 
   /**

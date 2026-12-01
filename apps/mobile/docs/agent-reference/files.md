@@ -17,7 +17,9 @@ transport and small binaries (≤512 KiB) inline over the relay (policy in
 `@superone/shared/file-preview`), and otherwise enters the `transfer` state — downloading
 on its own over LAN, after a Download confirmation over the relay when R2 staging is
 required. Downloaded images swap into the image body, downloaded clips into the `video`
-body (`ui/video-player.tsx`, `expo-video` with native controls, autoplay, Save to Photos),
+body (`ui/video-player.tsx`, `expo-video` with native controls, autoplay, Save to Photos;
+a playback error shows the platform reason and logs it as `file-preview.video` with the
+file URI redacted),
 3D files into the `model` body (`ui/zoomable-model.tsx`) and PDFs into the `pdf` body
 (`ui/pdf-pages.tsx`). Other files, including `.docx`, `.xlsx` and `.pptx`, stay on a
 "Downloaded" card so the menu can save or share them. The phone does not run the

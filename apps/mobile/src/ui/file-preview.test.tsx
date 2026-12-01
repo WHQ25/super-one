@@ -9,8 +9,11 @@ import type { ImageGenerationPorts } from '../image-generation-ports'
 import type { MediaPorts } from '../media-ports'
 import { createFakeGenerationPorts } from '../preview/fake-generation-ports'
 import { createFakeMediaPorts } from '../preview/fake-media-ports'
+import { recordDiagnostic } from '../diagnostic-log'
 import { renderWithTheme } from '../test-render'
 import { FilePreviewModal } from './file-preview'
+
+jest.mock('../diagnostic-log', () => ({ recordDiagnostic: jest.fn() }))
 
 jest.mock('expo-clipboard', () => ({
   setStringAsync: jest.fn(async () => true),
@@ -312,6 +315,16 @@ test('a clip the platform cannot decode says so instead of sitting on a black vi
   await mount({ ...VIDEO, localUri: 'file:///cache/file-preview/missing.mov', name: 'odd.mov' })
   expect(screen.getByRole('alert')).toHaveTextContent('Video failed to load')
   expect(screen.queryByTestId('video-view')).toBeNull()
+})
+
+test('a playback failure shows the platform reason and logs it without the file path', async () => {
+  const uri = 'file:///cache/file-preview/broken.mkv'
+  await mount({ ...VIDEO, localUri: uri, name: 'broken.mkv' })
+  const { player } = screen.getByTestId('video-view').props as { player: { emit: (event: string, payload: unknown) => void } }
+  await act(async () => player.emit('statusChange', { status: 'error', error: { message: `Decoder failed for ${uri} (/cache/file-preview/broken.mkv)` } }))
+  expect(screen.getByRole('alert')).toHaveTextContent('Video failed to load')
+  expect(screen.getByTestId('file-preview-video-error')).toHaveTextContent('Decoder failed for <video> (<video>)')
+  expect(recordDiagnostic).toHaveBeenCalledWith('file-preview.video', { step: 'error', ext: '.mkv', message: 'Decoder failed for <video> (<video>)' })
 })
 
 test('text offers Save to Files, renders a numbered listing and marks the cited line', async () => {

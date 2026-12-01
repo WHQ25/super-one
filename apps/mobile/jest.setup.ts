@@ -64,22 +64,30 @@ jest.mock('react-native-reanimated', () => {
 /**
  * The native player has no host-component stand-in. The mock keeps the shape
  * the video body reads — a player whose `status` a test can seed through the
- * source, and a view that renders as a plain `View` carrying the props.
+ * source or change through `emit`, and a view that renders as a plain `View`
+ * carrying the props.
  */
 jest.mock('expo-video', () => {
   const React = require('react')
   const { View } = require('react-native')
-  const players = new Map<string, { status: string; loop: boolean; play: jest.Mock; addListener: jest.Mock; removeListener: jest.Mock }>()
+  const players = new Map<string, { status: string; loop: boolean; play: jest.Mock; addListener: jest.Mock<(mockEvent: string, mockListener: (mockPayload: unknown) => void) => { remove: () => boolean }>; removeListener: jest.Mock; emit: (mockEvent: string, mockPayload: unknown) => void }>()
   return {
     useVideoPlayer: (source: string, setup?: (player: unknown) => void) => {
       let player = players.get(source)
       if (!player) {
+        const listeners = new Map<string, Set<(mockPayload: unknown) => void>>()
         player = {
           status: source.includes('missing') ? 'error' : 'readyToPlay',
           loop: true,
           play: jest.fn(),
-          addListener: jest.fn(() => ({ remove: jest.fn() })),
+          addListener: jest.fn((event: string, listener: (mockPayload: unknown) => void) => {
+            const set = listeners.get(event) ?? new Set<(mockPayload: unknown) => void>()
+            set.add(listener)
+            listeners.set(event, set)
+            return { remove: () => set.delete(listener) }
+          }),
           removeListener: jest.fn(),
+          emit: (event: string, payload: unknown) => listeners.get(event)?.forEach(listener => listener(payload)),
         }
         players.set(source, player)
         setup?.(player)

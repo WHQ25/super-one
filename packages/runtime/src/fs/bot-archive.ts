@@ -4,7 +4,7 @@
  * `bot.json` from the archive so the bot can be recreated on another machine.
  */
 
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { cpSync, existsSync, lstatSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative, sep } from 'node:path'
 import * as tar from 'tar'
@@ -46,14 +46,18 @@ export async function extractBotArchive(file: string): Promise<ExtractedBotArchi
   }
 }
 
-/** Copy an unpacked export into a new bot's home; its checkouts are never part of it. */
+/**
+ * Copy an unpacked export into a new bot's home; its checkouts are never part
+ * of it. No link is copied: the home has the host's own (`.claude/skills`),
+ * and one from an archive would point into the folder it was unpacked in.
+ */
 export function installBotArchive(dir: string, botHome: string): void {
   cpSync(dir, botHome, {
     recursive: true,
     force: true,
     filter: (source) => {
       const rel = relative(dir, source)
-      return !rel || (rel.split(sep)[0] !== BOT_PROJECTS_DIRNAME && rel !== BOT_JSON)
+      return !rel || (rel.split(sep)[0] !== BOT_PROJECTS_DIRNAME && rel !== BOT_JSON && !lstatSync(source).isSymbolicLink())
     },
   })
 }

@@ -1,8 +1,8 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { createBotHome } from './bot-home'
+import { botSkillsDir, createBotHome } from './bot-home'
 import { discardBotArchive, exportBotHome, extractBotArchive, installBotArchive } from './bot-archive'
 
 let root: string
@@ -38,5 +38,38 @@ describe('moving a bot by its folder', () => {
     const file = join(root, 'plain.tar.gz')
     await exportBotHome(folder, file)
     await expect(extractBotArchive(file)).rejects.toThrow('no bot.json')
+  })
+
+  function skill(home: string, name: string, description: string, folder = botSkillsDir(home)): void {
+    mkdirSync(join(folder, name), { recursive: true })
+    writeFileSync(join(folder, name, 'SKILL.md'), `---\nname: ${name}\ndescription: ${description}\n---\n`)
+  }
+
+  it('keeps the skills link of the new home, so Claude still reads the imported skills', async () => {
+    const home = createBotHome(root, 'b1', { definition: { name: 'Ops' } })
+    skill(home, 'deploy', 'Ships a release.')
+    const file = join(root, 'ops.tar.gz')
+    await exportBotHome(home, file)
+
+    const extracted = await extractBotArchive(file)
+    const target = createBotHome(join(root, 'other'), 'b2', { definition: { name: 'Ops' } })
+    installBotArchive(extracted.dir, target)
+    discardBotArchive(extracted.dir)
+    expect(readlinkSync(join(target, '.claude', 'skills'))).toBe(join('..', '.agents', 'skills'))
+    expect(existsSync(join(target, '.claude', 'skills', 'deploy', 'SKILL.md'))).toBe(true)
+  })
+
+  it('refuses an archive with a link out of its folder', async () => {
+    const home = createBotHome(root, 'b1', { definition: { name: 'Ops' } })
+    symlinkSync(root, join(home, 'outside'), 'dir')
+    const absolute = join(root, 'absolute.tar.gz')
+    await exportBotHome(home, absolute)
+    await expect(extractBotArchive(absolute)).rejects.toThrow()
+
+    rmSync(join(home, 'outside'))
+    symlinkSync(join('..', '..', '..'), join(home, 'outside'), 'dir')
+    const relative = join(root, 'relative.tar.gz')
+    await exportBotHome(home, relative)
+    await expect(extractBotArchive(relative)).rejects.toThrow()
   })
 })

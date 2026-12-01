@@ -67,6 +67,8 @@ export const mockBots = {
   delete: vi.fn(),
   setPaused: vi.fn(),
   setReviewEnabled: vi.fn(),
+  access: vi.fn(async () => ({ browserProfiles: [], userChrome: false, userChromeAvailable: true })),
+  setAccess: vi.fn(),
   files: vi.fn(),
   readFile: vi.fn(),
   writeFile: vi.fn(),

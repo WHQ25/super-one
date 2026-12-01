@@ -13,6 +13,8 @@ export const BOT_CHANNELS = {
   purge: 'bots:purge',
   setPaused: 'bots:set-paused',
   setReviewEnabled: 'bots:set-review-enabled',
+  access: 'bots:access',
+  setAccess: 'bots:set-access',
   files: 'bots:files',
   readFile: 'bots:read-file',
   writeFile: 'bots:write-file',
@@ -134,6 +136,10 @@ export interface BotManagementAPI {
   /** Pausing interrupts the work sessions the bot still controls; the count is what was stopped. */
   setPaused(botId: string, paused: boolean): Promise<{ stoppedWorkSessions: number }>
   setReviewEnabled(botId: string, enabled: boolean): Promise<void>
+  /** What of the user's the bot may reach, and what it can be given. */
+  access(botId: string): Promise<BotAccessView>
+  /** The user's choice in the Bot Info tab; answers with what holds now. */
+  setAccess(botId: string, change: BotAccessChange): Promise<BotAccessView>
   files(botId: string): Promise<BotFilesView>
   /** The file's text; '' when it does not exist yet. */
   readFile(botId: string, file: BotFileRef): Promise<string>
@@ -199,6 +205,27 @@ export interface BotMessageSearchHit {
 }
 
 /** An MCP server an archive carries, as the import dialog lists it. */
+/**
+ * What of the user's a bot may reach, as its Bot Info tab shows it. A bot
+ * starts with none of it; only the user changes it, there, and none of it is
+ * part of the bot's definition or its export.
+ */
+export interface BotAccessView {
+  /** The user's browser profile the bot browses in. Absent: a profile of its own, with none of the user's sign-ins. */
+  browserProfileId?: string
+  /** The user's profiles it can be given. */
+  browserProfiles: Array<{ id: string; name: string }>
+  /** It may drive the user's own Chrome through the extension. */
+  userChrome: boolean
+  /** False for a bot on another computer or in a sandbox, which can never be let into the user's Chrome. */
+  userChromeAvailable: boolean
+}
+
+export type BotAccessChange =
+  /** `null`: back to a profile of its own. */
+  | { kind: 'browser-profile'; profileId: string | null }
+  | { kind: 'user-chrome'; allowed: boolean }
+
 export interface BotImportServer {
   name: string
   /** Everything it could start or reach: command lines, URLs and token files, from each definition the archive holds of it. */

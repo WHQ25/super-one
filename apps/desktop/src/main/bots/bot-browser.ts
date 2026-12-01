@@ -1,8 +1,9 @@
 /**
- * A bot's own browser (docs/features/bots.md §Its own browser). Every session
- * of a bot, on this machine, on a paired node or in a sandbox, browses in a
- * built-in browser profile that is the bot's alone: the user's sign-ins are
- * not in it, and what the bot signs in to stays with the bot.
+ * A bot's browser (docs/features/bots.md §Its own browser). Every session of
+ * a bot, on this machine, on a paired node or in a sandbox, browses in one
+ * built-in browser profile: the bot's own, with none of the user's sign-ins,
+ * unless the user gave the bot one of theirs (`bots/bot-access.ts`). It
+ * reaches the user's own Chrome only when the user allowed that too.
  */
 
 import { botBrowserProfileId } from '@superone/shared/bot'
@@ -11,6 +12,7 @@ import { listAgentBrowserProfiles, resolveProfileForAgent } from '../browser/bro
 import { getBotRow, listBotSandboxRows, type BotRow } from '../db-bots'
 import { currentHostActionConnection } from '../mcp/artifact-registry'
 import type { BrowserSessionPolicy } from '../browser/browser-automation-bridge'
+import { botAccess, type BotAccess } from './bot-access'
 import { _resetNodeBotSessionsForTests, nodeBotSession } from './bot-node'
 import { getBotService } from './bot-service'
 
@@ -48,44 +50,54 @@ export async function browserCaller(sessionId: string): Promise<BrowserCaller | 
   return bot ? { bot, node: true } : null
 }
 
-function botProfile(bot: BotRow): BrowserProfile {
-  return { id: botBrowserProfileId(bot.id), name: bot.name, shareWithAgent: true }
+/** The one profile the bot's sessions browse in: the user's that it was given, or its own. */
+function botProfile(bot: BotRow, access: BotAccess = botAccess(bot)): BrowserProfile {
+  return access.browserProfile
+    // Given to this bot by name, whether or not agents at large share it.
+    ? { ...access.browserProfile, shareWithAgent: true }
+    : { id: botBrowserProfileId(bot.id), name: bot.name, shareWithAgent: true }
 }
 
 /**
  * The profile a session's new tab or download uses. A bot's session gets the
- * bot's own and no other: naming one of the user's is refused, not ignored,
- * so the bot learns it has no such sign-ins.
+ * bot's one profile and no other: naming another is refused, not ignored, so
+ * the bot learns it has no such sign-ins.
  */
 export async function resolveBrowserProfile(sessionId: string, requested?: string | null): Promise<BrowserProfile> {
   const caller = await browserCaller(sessionId)
   if (!caller) return resolveProfileForAgent(requested)
-  const own = botProfile(caller.bot)
+  const access = botAccess(caller.bot)
+  const profile = botProfile(caller.bot, access)
   const needle = requested?.trim()
-  if (needle && needle !== own.id && needle.toLowerCase() !== own.name.toLowerCase()) {
-    throw new Error(`${caller.bot.name} browses in a profile of its own; "${needle}" is not available to it. Omit profile.`)
+  if (needle && needle !== profile.id && needle.toLowerCase() !== profile.name.toLowerCase()) {
+    const where = access.browserProfile ? `the profile "${profile.name}" the user gave it` : 'a profile of its own'
+    throw new Error(`${caller.bot.name} browses in ${where}; "${needle}" is not available to it. Omit profile. Only the user can give it another, in its Bot Info tab.`)
   }
-  return own
+  return profile
 }
 
-/** The profiles a session may name: a bot's session sees its own only. */
+/** The profiles a session may name: a bot's session sees its one profile only. */
 export async function listBrowserProfiles(sessionId: string): Promise<Array<{ id: string; name: string; isDefault: boolean }>> {
   const caller = await browserCaller(sessionId)
   if (!caller) return listAgentBrowserProfiles()
-  const own = botProfile(caller.bot)
-  return [{ id: own.id, name: own.name, isDefault: true }]
+  const profile = botProfile(caller.bot)
+  return [{ id: profile.id, name: profile.name, isDefault: true }]
 }
 
 /**
- * What the browser holds a session to. A bot's session lives in the bot's
+ * What the browser holds a session to. A bot's session lives in the bot's one
  * profile: it opens its tabs there and sees no tab outside it, so a page the
- * user opened from the bot's chat, in the user's own profile, is not the
- * bot's to drive. On a node or in a sandbox it may not drive the user's own
- * Chrome through the extension either: that browser holds the user's sign-ins.
+ * user opened from the bot's chat in another profile is not the bot's to
+ * drive. It drives the user's own Chrome through the extension, where the
+ * user's sign-ins are, only when the user allowed that for this bot, and
+ * never from a node or a sandbox: a bot's session there that names this
+ * machine's bot is no more trusted than the node that says so.
  */
 export async function browserSessionPolicy(sessionId: string): Promise<BrowserSessionPolicy | null> {
   const caller = await browserCaller(sessionId)
-  return caller ? { profileId: botBrowserProfileId(caller.bot.id), userChrome: !caller.node } : null
+  if (!caller) return null
+  const access = botAccess(caller.bot)
+  return { profileId: botProfile(caller.bot, access).id, userChrome: !caller.node && access.userChrome }
 }
 
 export async function mayUseUserChrome(sessionId: string): Promise<boolean> {

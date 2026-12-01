@@ -125,6 +125,14 @@ export function ensureBotsSchema(db: Database.Database): void {
       automation_id TEXT NOT NULL,
       PRIMARY KEY (bot_id, automation_id)
     );
+    -- What of the user's the user let a bot reach. Kept beside the bot, never in its definition or its export.
+    CREATE TABLE IF NOT EXISTS bot_grants (
+      bot_id TEXT NOT NULL REFERENCES bots(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL,
+      target TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (bot_id, kind, target)
+    );
     CREATE TABLE IF NOT EXISTS bot_message_reactions (
       id TEXT PRIMARY KEY,
       bot_id TEXT NOT NULL REFERENCES bots(id) ON DELETE CASCADE,
@@ -372,7 +380,7 @@ function hasColumn(db: Database.Database, table: string, column: string): boolea
 }
 
 /** Tables keyed to a bot's row (`REFERENCES bots(id) ON DELETE CASCADE`); its sandbox row is the sandbox manager's to remove. */
-const BOT_OWNED_TABLES = ['bot_digests', 'bot_node_sessions', 'bot_node_routine_holds', 'bot_message_reactions', 'bot_review_baselines', 'bot_room_members'] as const
+const BOT_OWNED_TABLES = ['bot_digests', 'bot_node_sessions', 'bot_node_routine_holds', 'bot_message_reactions', 'bot_review_baselines', 'bot_room_members', 'bot_grants'] as const
 
 export interface ArchivedBotSessions {
   /** Every session that was the bot's, to close the live ones. */
@@ -555,6 +563,23 @@ export function setBotReviewBaseline(sessionId: string, botId: string, turns: nu
 export function deleteBotRoutineRows(botId: string): number {
   const db = getDb()
   return hasColumn(db, 'automations', 'bot_id') ? db.prepare('DELETE FROM automations WHERE bot_id = ?').run(botId).changes : 0
+}
+
+// ─── Grants: what of the user's the user let a bot reach (`bots/bot-access.ts`) ───
+
+/** The targets the bot was granted for `kind`. */
+export function botGrants(botId: string, kind: string): string[] {
+  const rows = getDb().prepare('SELECT target FROM bot_grants WHERE bot_id = ? AND kind = ? ORDER BY created_at ASC, target ASC').all(botId, kind) as Array<{ target: string }>
+  return rows.map((row) => row.target)
+}
+
+export function setBotGrant(botId: string, kind: string, target: string, granted: boolean): void {
+  if (granted) getDb().prepare('INSERT OR IGNORE INTO bot_grants (bot_id, kind, target, created_at) VALUES (?, ?, ?, ?)').run(botId, kind, target, new Date().toISOString())
+  else getDb().prepare('DELETE FROM bot_grants WHERE bot_id = ? AND kind = ? AND target = ?').run(botId, kind, target)
+}
+
+export function clearBotGrants(botId: string, kind: string): void {
+  getDb().prepare('DELETE FROM bot_grants WHERE bot_id = ? AND kind = ?').run(botId, kind)
 }
 
 // ─── Node routine holds: routines on the bot's node this desktop switched off for a pause, to switch back on ───

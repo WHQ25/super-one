@@ -26,6 +26,7 @@ import { BotDeleteDataOption } from './BotDeleteDataOption'
 import { botPauseMessage } from './bot-pause'
 import { BotFilesPanel } from './BotFilesPanel'
 import { BotHarnessIcon, BotHarnessSelect } from './BotHarnessSelect'
+import { BotAccessPanel } from './BotAccessPanel'
 import { BotSandboxPanel } from './BotSandboxPanel'
 import { BotToolsPanel } from './BotToolsPanel'
 
@@ -351,6 +352,10 @@ export function BotProfilePanel({ botId, api = window.app.bots, onClose, onTitle
                 <BotSandboxPanel bot={bot} api={api} />
               </ProfileSection>
             )}
+
+            <ProfileSection title={t(`${P}.access.title`)} description={t(`${P}.access.description`)} collapsible defaultOpen>
+              <BotAccessPanel bot={bot} api={api} />
+            </ProfileSection>
 
             <ProfileSection title={t(`${P}.learning`)}>
               <div className="flex items-start justify-between gap-3 px-3 py-2.5">

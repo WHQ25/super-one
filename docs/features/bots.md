@@ -447,10 +447,11 @@ to the new harness.
 
 Every bot browses in a built-in browser profile of its own (`botBrowserProfileId`,
 partition `persist:browser-bot-<botId>`): its cookies and sign-ins are the
-bot's, and none of the user's are in it. `bots/bot-browser.ts` is the one
+bot's, and none of the user's are in it, unless the user gave the bot one of
+their profiles (§What a bot may reach of the user's). `bots/bot-browser.ts` is the one
 place that picks a profile for a session: `browser_open`, `browser_download`
-and the profiles listing ask it, so a bot's session gets the bot's profile
-whether it names one or not, and naming one of the user's is refused. The
+and the profiles listing ask it, so a bot's session gets the bot's one profile
+whether it names one or not, and naming another is refused. The
 bridge sends that profile with every browser call of the session
 (`setBrowserSessionPolicy`, `__profilePin`), and the renderer shows the session
 no tab outside it: a page the user opens from the bot's chat lands in the
@@ -468,10 +469,46 @@ switched on a bot's sessions still reach its tabs, which are theirs by
 ownership. Deleting a bot's data clears the profile; archiving keeps it for a
 restore.
 
-A bot on a node or in a sandbox never drives the user's own Chrome through
-the extension, where the user's sign-ins are (`BrowserSessionPolicy.userChrome`):
-its calls go to the built-in browser. A bot on this machine still can. The user signs a
-bot in to a site in a tab the bot opened.
+No bot drives the user's own Chrome through the extension, where the user's
+sign-ins are (`BrowserSessionPolicy.userChrome`), unless the user allowed it
+for that bot; its calls go to the built-in browser, and `browser_open` with
+`host: 'chrome'` says only the user can allow it. A bot on a node or in a
+sandbox never can. The user signs a bot in to a site in a tab the bot opened.
+
+## What a bot may reach of the user's
+
+A bot starts with nothing of the user's: a browser profile of its own and no
+way into the user's Chrome, the main bot included. The user grants more per
+bot, in the **Access to Your Things** section of the bot's Bot Info tab
+(`BotAccessPanel`), and only there:
+
+- **Browser profile.** Its own (the default) or one of the user's built-in
+  profiles: every profile while several are switched on, the default one
+  otherwise, whether or not that profile is shared with agents at large. The
+  bot then browses with the sign-ins in that profile, and still sees only the
+  tabs its sessions own. A bot on a node or in a sandbox can be given one too;
+  the panel warns that such a bot then holds the user's sign-ins.
+- **My Chrome.** A bot that runs on this machine may be let into the user's
+  Chrome. A bot on another computer or in a sandbox cannot, and the switch
+  says so.
+
+Grants are rows of `bot_grants` beside the bot, never part of its definition
+(`bots/bot-access.ts`). So an export carries none, an imported bot starts
+without any, and a deleted bot loses its own: a restore brings none back. The
+setters are window IPC (`bots:set-access`); no tool of any bot reaches them,
+and neither does the phone. `botAccess` is the one reading: the panel and the
+browser's enforcement both ask it on every call, so a revoke holds from the
+next browser call, and a grant that no longer holds shows as gone: a profile
+the user deleted (the bot is back in its own), or Chrome for a bot that left
+this machine, which is also cleared at the move so it does not return with a
+later one. Deleting a bot's data clears the bot's own profile only, never one
+of the user's it was given.
+
+Tabs the bot opened under its previous profile stay open and are no longer
+its to drive. A bot on this machine is not sandboxed: it still has the user's
+own MCP servers, the shell and computer control, any of which can reach
+Chrome or this app's own window outside this gate. For such a bot the grants
+are the default it works within, not a barrier against it.
 
 ## Rooms
 

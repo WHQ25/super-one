@@ -4,7 +4,7 @@ import type { RoomPostOptions } from '@superone/shared/bot-rooms'
 import { BOT_CHANNELS } from '@superone/shared/bot-management'
 import { parseBotSpec, type BotConfirmEnvironmentOption } from '@superone/shared/bot'
 import { isEnvironment } from '@superone/shared/environment/client-view'
-import type { BotFileRef, BotImportContents } from '@superone/shared/bot-management'
+import type { BotAccessChange, BotFileRef, BotImportContents } from '@superone/shared/bot-management'
 import { getBotService, type BotService } from './bot-service'
 import { getRoomFloor } from './bot-rooms'
 import { botNodeId } from './bot-node'
@@ -29,6 +29,12 @@ function sandboxes(): SandboxManager {
   const manager = getSandboxManager()
   if (!manager) throw new Error('Sandboxes are not ready yet.')
   return manager
+}
+
+function existingBot(botId: string) {
+  const bot = getBotRow(botId)
+  if (!bot?.spec) throw Object.assign(new Error(`Bot not found: ${botId}`), { code: 'not_found' })
+  return bot
 }
 
 function sandboxBot(botId: string) {
@@ -120,6 +126,17 @@ export function registerBotIpc(ipc: Pick<IpcMain, 'handle'>): void {
   )
   ipc.handle(BOT_CHANNELS.setPaused, (_event, botId: string, paused: boolean) => service().setPaused(botId, paused === true))
   ipc.handle(BOT_CHANNELS.setReviewEnabled, (_event, botId: string, enabled: boolean) => service().setReviewEnabled(botId, enabled === true))
+  // The window's own channels: what a bot may reach of the user's is the user's to say, and no tool reaches these.
+  ipc.handle(BOT_CHANNELS.access, async (_event, botId: string) => {
+    service()
+    return (await import('./bot-access')).botAccessView(existingBot(botId))
+  })
+  ipc.handle(BOT_CHANNELS.setAccess, async (_event, botId: string, change: BotAccessChange) => {
+    service()
+    const { botAccessView, setBotAccess } = await import('./bot-access')
+    setBotAccess(existingBot(botId), change)
+    return botAccessView(existingBot(botId))
+  })
   ipc.handle(BOT_CHANNELS.routines, async (_event, botId: string) => {
     service()
     const [{ listAutomationsForBot }, { formatScheduleSummary }] = await Promise.all([import('../db-automations'), import('../mcp/automation-tools')])

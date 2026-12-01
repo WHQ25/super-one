@@ -16,6 +16,10 @@ export interface BotRoutinesFixture {
   sandboxError?: string
   /** Running work sessions a pause stops. */
   stoppedOnPause?: number
+  /** What the bot may reach of the user's, as its Bot Info tab loads it. */
+  access?: import('@superone/shared/bot-management').BotAccessView
+  /** `access` fails with this message. */
+  accessError?: string
   /** Bots deleted earlier, for the Deleted bots list. */
   deleted?: import('@superone/shared/bot').DeletedBotSummary[]
   /** `deleted`, `restore` and `purge` fail with this message. */
@@ -35,6 +39,11 @@ export interface BotFilesFixture extends BotRoutinesFixture {
 /** An in-memory `window.app.bots` for stories and tests: no IPC, no files. */
 export function botApiFixture(initial: BotSummary[], files: BotFilesFixture = {}): BotManagementAPI {
   let bots = [...initial]
+  let access = files.access ?? {
+    browserProfiles: [{ id: 'default', name: 'Default' }, { id: 'a1b2c3d4', name: 'Work' }],
+    userChrome: false,
+    userChromeAvailable: true,
+  }
   let deleted = [...(files.deleted ?? [])]
   let routines = [...(files.routines ?? [])]
   let rooms = [...(files.rooms ?? [])]
@@ -117,6 +126,16 @@ export function botApiFixture(initial: BotSummary[], files: BotFilesFixture = {}
       return { stoppedWorkSessions: paused ? files.stoppedOnPause ?? 0 : 0 }
     },
     setReviewEnabled: async (botId, enabled) => { bots = bots.map((bot) => bot.id === botId ? { ...bot, reviewEnabled: enabled } : bot); changed() },
+    access: async () => {
+      if (files.accessError) throw new Error(files.accessError)
+      return access
+    },
+    setAccess: async (_botId, change) => {
+      access = change.kind === 'user-chrome'
+        ? { ...access, userChrome: change.allowed }
+        : { ...access, browserProfileId: change.profileId ?? undefined }
+      return access
+    },
     files: async (botId) => view(botId),
     readFile: async (_botId, file) => texts.get(key(file)) ?? '',
     writeFile: async (_botId, file, text) => { texts.set(key(file), text) },

@@ -16,6 +16,11 @@ function defaultProfile(): BrowserProfile {
   return getProfiles().find((p) => p.id === DEFAULT_BROWSER_PROFILE_ID) ?? FALLBACK_PROFILE
 }
 
+/** Every built-in browser profile of the user's: only the default one while several profiles are switched off. */
+export function listUserBrowserProfiles(): BrowserProfile[] {
+  return isMultiProfileEnabled() ? getProfiles() : [defaultProfile()]
+}
+
 export function isMultiProfileEnabled(): boolean {
   return readAppSettings().browserMultiProfileEnabled === true
 }

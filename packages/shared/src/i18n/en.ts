@@ -1219,6 +1219,21 @@ export type Messages = {
       }
       export: string
       exported: string
+      access: {
+        title: string
+        description: string
+        loading: string
+        loadFailed: string
+        retry: string
+        browserProfile: string
+        browserProfileHint: string
+        browserProfileAway: string
+        ownProfile: string
+        yourProfile: string
+        userChrome: string
+        userChromeHint: string
+        userChromeUnavailable: string
+      }
       learning: string
       reviewLabel: string
       reviewDescription: string
@@ -7321,6 +7336,21 @@ export const en: Messages = {
       },
       export: 'Export',
       exported: 'Saved to {{file}}',
+      access: {
+        title: 'Access to Your Things',
+        description: 'What of yours this bot may reach. It starts with none of it. Only you change this, here, and an export never carries it.',
+        loading: 'Loading…',
+        loadFailed: 'Could not load what this bot may reach.',
+        retry: 'Retry',
+        browserProfile: 'Browser Profile',
+        browserProfileHint: 'The profile its sessions browse in. Its own holds none of your sign-ins; one of yours gives it every sign-in in that profile.',
+        browserProfileAway: 'This bot does not run on this machine, and it now browses with your sign-ins in this profile.',
+        ownProfile: 'Its own (default)',
+        yourProfile: 'Yours: {{name}}',
+        userChrome: 'My Chrome',
+        userChromeHint: 'Let it drive your own Chrome through the extension, with everything you are signed in to there.',
+        userChromeUnavailable: 'Only a bot that runs on this machine can use your Chrome.',
+      },
       learning: 'Self-Learning',
       reviewLabel: 'Review After Work',
       reviewDescription: 'After every ten turns, before a new Home Thread and after background runs, the bot reviews what happened and saves what will help next time as notes.',

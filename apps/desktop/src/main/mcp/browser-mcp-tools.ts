@@ -1188,7 +1188,7 @@ function registerLegacyBrowserTools(server: McpServer, sessionId: string, webMcp
         }
         const chromeTarget = args.host === 'chrome' || isChromeTabId(args.tab ?? '')
         if (chromeTarget && !(await mayUseUserChrome(sessionId))) {
-          return errorReply('This bot browses in the built-in browser only: the user\'s Chrome holds the user\'s sign-ins. Omit host.')
+          return errorReply('This bot browses in the built-in browser only: the user\'s Chrome holds the user\'s sign-ins, and the user has not let this bot use it. Omit host. Only the user can allow it, in the bot\'s Bot Info tab, and only for a bot on this machine.')
         }
         if (chromeTarget && args.localhost) {
           return errorReply('localhost is only supported for the built-in browser (host=embedded).')

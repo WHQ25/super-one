@@ -45,6 +45,9 @@ const settingsMocks = vi.hoisted(() => ({
   saveAppSettings: vi.fn(),
 }))
 
+// What the user let the bot reach: nothing, unless a test says otherwise.
+const botGrant = vi.hoisted(() => ({ access: { browserProfile: null as { id: string; name: string; shareWithAgent: boolean } | null, userChrome: false } }))
+vi.mock('../bots/bot-access', () => ({ botAccess: () => botGrant.access }))
 vi.mock('../app-settings-service', () => settingsMocks)
 
 vi.mock('../browser/browser-webmcp', () => ({
@@ -954,8 +957,22 @@ describe('browser_download', () => {
       expect((await tools.get('browser_download')!({ url: 'https://x.test/a.png', profile: 'Default', timeoutMs: 15000 })).isError).toBe(true)
 
       expect(resultText(await tools.get('browser_profiles')!({}))).toContain('bot-4f2a9c1e')
+
+      // The user's Chrome is not the bot's unless the user allowed it, and the refusal says who can.
+      const chrome = await tools.get('browser_open')!({ host: 'chrome', url: 'https://x.test' })
+      expect(chrome).toMatchObject({ isError: true })
+      expect(resultText(chrome)).toContain('the user has not let this bot use it')
+
+      // Given one of the user's profiles, that is where its tabs and downloads go.
+      botGrant.access = { browserProfile: { id: 'a1b2c3d4', name: 'Work', shareWithAgent: false }, userChrome: false }
+      vi.mocked(browserAutomationCall).mockClear()
+      vi.mocked(browserAutomationCall).mockResolvedValueOnce({ tab: 'browser-10', url: 'about:blank', title: '' })
+      await tools.get('browser_open')!({})
+      expect(vi.mocked(browserAutomationCall).mock.calls[0]![2]).toMatchObject({ profileId: 'a1b2c3d4' })
+      expect(resultText(await tools.get('browser_open')!({ profile: 'Default' }))).toContain('browses in the profile "Work" the user gave it')
     } finally {
       botOwner.bot = null
+      botGrant.access = { browserProfile: null, userChrome: false }
     }
   })
 

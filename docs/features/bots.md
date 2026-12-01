@@ -485,7 +485,9 @@ credentials (`bots/bot-node.ts`):
   config, and one that names no permission mode runs with every permission.
   The desktop therefore writes the bot's own into it
   (`nodeRoutineRunConfig`): harness, permission mode (the harness default when
-  the bot has none) and sandbox mode, as the bot's sessions there start with;
+  the bot has none) and sandbox mode, as the bot's sessions there start with
+  (Codex reads a permission preset on a node, so both carry the preset the
+  mode stands for; without one it takes the node's own default);
   model and effort stay the routine's own on the bot's harness and follow the
   bot otherwise. `syncNodeBotRoutines` compares each routine on the node with
   that and with the pause (§Pausing a bot) and writes the differences: on an

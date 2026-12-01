@@ -6,8 +6,9 @@
  * then updates last_run_* / next_run_at (disables one-time schedules).
  */
 
-import type { AgentRunConfig } from '@superone/shared/agent-types'
+import type { AgentRunConfig, CodexPermissionPreset } from '@superone/shared/agent-types'
 import { botRoutineTurnText, botRunSummary, buildBotNoticeMessage } from '@superone/shared/bot'
+import { codexPresetForPermissionMode } from '@superone/shared/harness/harness-sandbox'
 import { baseSessionProviderId } from '@superone/shared/session-provider-definitions'
 import type { SessionRuntime } from '../session/session-runtime'
 import type { NodeSessionRecord } from '../session/types'
@@ -43,6 +44,8 @@ export function turnOptionsFromConfig(config: AgentRunConfig): {
   model?: string | null
   effort?: string | null
   permissionMode?: string | null
+  /** Codex reads a preset, not a mode: the one a named permission mode stands for. */
+  permissionPreset?: CodexPermissionPreset
   sandboxMode?: string | null
   apiProviderId?: string | null
 } {
@@ -56,6 +59,7 @@ export function turnOptionsFromConfig(config: AgentRunConfig): {
       model: config.model ?? null,
       effort,
       permissionMode,
+      ...(config.permissionMode ? { permissionPreset: codexPresetForPermissionMode(config.permissionMode) } : {}),
       sandboxMode: null,
       apiProviderId: config.apiProviderId ?? null,
     }
@@ -291,6 +295,8 @@ export class AutomationService {
       model: turnOpts.model,
       effort: turnOpts.effort,
       permissionMode: turnOpts.permissionMode,
+      // Without it a Codex run takes this node's default preset, whatever the bot's mode is.
+      ...(turnOpts.permissionPreset ? { permissionPreset: turnOpts.permissionPreset } : {}),
       sandboxMode: turnOpts.sandboxMode,
       apiProviderId: turnOpts.apiProviderId,
       // The desktop that owns the bot answers its Host Actions (notify_user).

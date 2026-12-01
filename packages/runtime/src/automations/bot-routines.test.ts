@@ -56,6 +56,8 @@ describe('a bot\'s routines on its node', () => {
       botOwner: { botId: 'b1', role: 'run' }, systemPromptAppend: '<superone-bot>run</superone-bot>',
       controllerClientSessionId: 'desk-1', hostActionToolGroups: ['superone'], cwd: '/node/bots/b1', permissionMode: 'acceptEdits',
     })
+    // Claude reads the mode itself.
+    expect(created[0]).not.toHaveProperty('permissionPreset')
     expect(published).toHaveLength(1)
     const event = published[0]!
     expect(event.sessionId).toBe('home')
@@ -83,5 +85,21 @@ describe('a bot\'s routines on its node', () => {
     const { service, setRoutine } = harness(null)
     setRoutine(routine({ runTarget: 'home' }))
     expect((await service.runNow('r1')).status).toBe('error')
+  })
+})
+
+describe('a Codex bot\'s routine on its node', () => {
+  it('runs on the preset its permission mode stands for, and on the node\'s default when it names none', async () => {
+    const { service, created, setRoutine } = harness({})
+    setRoutine(routine({ agentConfig: { type: 'codex', permissionMode: 'default' } }))
+    await service.runNow('r1')
+    expect(created[0]).toMatchObject({ harnessId: 'codex', permissionPreset: 'default' })
+    setRoutine(routine({ agentConfig: { type: 'codex', permissionMode: 'bypassPermissions' } }))
+    await service.runNow('r1')
+    expect(created[1]).toMatchObject({ permissionPreset: 'full-access' })
+    // One stored before the desktop wrote the bot's mode into it is not widened here.
+    setRoutine(routine({ agentConfig: { type: 'codex' } }))
+    await service.runNow('r1')
+    expect(created[2]).not.toHaveProperty('permissionPreset')
   })
 })

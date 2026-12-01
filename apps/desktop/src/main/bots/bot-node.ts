@@ -14,6 +14,7 @@
 import { join, posix } from 'node:path'
 import { botPermissionMode, botSystemPrompt, type BotRole } from '@superone/shared/bot'
 import type { AutomationCallMethod, AutomationCallMethods } from '@superone/shared/environment/automation-rpc'
+import { codexPresetForPermissionMode } from '@superone/shared/harness/harness-sandbox'
 import { baseSessionProviderId } from '@superone/shared/session-provider-definitions'
 import { BOT_MACHINE, BOT_SHARED_DIRNAME, BOT_SOUL, BOT_USER, botsRoot, botUserFile, ensureBotMachine, readBotText } from '@superone/runtime/fs/bot-home'
 import { buildBotMemoryIndex } from '@superone/runtime/fs/bot-memory'
@@ -244,6 +245,8 @@ export async function ensureBotNodeSession(bot: BotRow, role: BotRole, opts: { s
       ...(runtime.model ? { model: runtime.model } : {}),
       ...(runtime.effort ? { effort: runtime.effort } : {}),
       ...(permissionMode ? { permissionMode } : {}),
+      // Codex reads a preset there, and takes the node's own default without one.
+      ...(permissionMode && runtime.harnessId === 'codex' ? { permissionPreset: codexPresetForPermissionMode(permissionMode) } : {}),
       ...(runtime.sandboxMode ? { sandboxMode: runtime.sandboxMode } : {}),
     },
   })

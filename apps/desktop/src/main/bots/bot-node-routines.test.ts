@@ -126,21 +126,24 @@ afterEach(() => {
 })
 
 describe('the run settings of a routine on a node', () => {
-  const cases: Array<{ runtime: BotRuntime; harness: string; mode: string; sandbox?: string }> = [
+  const cases: Array<{ runtime: BotRuntime; harness: string; mode: string; sandbox?: string; preset?: string }> = [
     { runtime: { harnessId: 'claude' }, harness: 'claude', mode: 'auto' },
     { runtime: { harnessId: 'claude', permissionMode: 'default', sandboxMode: 'on' }, harness: 'claude', mode: 'default', sandbox: 'on' },
-    { runtime: { harnessId: 'codex' }, harness: 'codex', mode: 'auto' },
-    { runtime: { harnessId: 'codex', permissionMode: 'bypassPermissions' }, harness: 'codex', mode: 'bypassPermissions' },
+    // Codex on a node reads the preset only.
+    { runtime: { harnessId: 'codex' }, harness: 'codex', mode: 'auto', preset: 'auto-review' },
+    { runtime: { harnessId: 'codex', permissionMode: 'default' }, harness: 'codex', mode: 'default', preset: 'default' },
+    { runtime: { harnessId: 'codex', permissionMode: 'bypassPermissions' }, harness: 'codex', mode: 'bypassPermissions', preset: 'full-access' },
     { runtime: { harnessId: 'opencode' }, harness: 'opencode', mode: 'default' },
     { runtime: { harnessId: 'acp-grok', acpAgentId: 'grok-build' }, harness: 'acp', mode: 'auto' },
   ]
-  it.each(cases)('are the bot\'s as the node reads them: $runtime', async ({ runtime, harness, mode, sandbox }) => {
+  it.each(cases)('are the bot\'s as the node reads them: $runtime', async ({ runtime, harness, mode, sandbox, preset }) => {
     const config = nodeRoutineRunConfig({ ...runtime, model: 'm-1', effort: 'high' })!
     // The node's own reading of a run config, which runs with every permission when none is named.
     const read = turnOptionsFromConfig(config)
     expect(harnessFromConfig(config)).toBe(harness)
     expect(read).toMatchObject({ model: 'm-1', effort: 'high', permissionMode: mode, apiProviderId: null })
     if (sandbox) expect(read.sandboxMode).toBe(sandbox)
+    expect(read.permissionPreset).toBe(preset)
 
     // The same as its sessions there start with.
     const row = bots.create({ spec: { ...spec, runtime: { ...runtime, model: 'm-1', effort: 'high' } } })
@@ -149,6 +152,7 @@ describe('the run settings of a routine on a node', () => {
     expect(read.model).toBe(options.model)
     expect(read.effort).toBe(options.effort)
     if (options.permissionMode !== undefined) expect(read.permissionMode).toBe(options.permissionMode)
+    expect(options.permissionPreset).toBe(preset)
   })
 
   it('has none for a harness the node cannot start a run on', () => {

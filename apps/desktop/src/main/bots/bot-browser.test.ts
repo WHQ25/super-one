@@ -148,4 +148,20 @@ describe('a bot\'s own browser profile', () => {
     connection.id = 'conn-other'
     expect(await browserCaller('old-home')).toMatchObject({ bot: { id: bot.id }, node: true })
   })
+
+  it('knows a sandbox bot\'s sessions by the node paired in its sandbox, not by the sandbox\'s name', async () => {
+    const bot = bots.create({ spec: spec('Reader', { kind: 'sandbox', environmentId: 'superone-bot-4f2a9c1e' }) })
+    insertBotSandboxRow({ name: 'superone-bot-4f2a9c1e', botId: bot.id, backend: 'docker', port: 49_201, guiPort: null })
+    setBotSandboxNode('superone-bot-4f2a9c1e', { environmentId: 'env-sbx', connectionId: 'conn-sbx' })
+    insertBotNodeSession({ environmentId: 'env-sbx', sessionId: 'seat-1', botId: bot.id, role: 'room', harnessId: 'claude', homePath: '/h', scope: 'room-7' })
+    nodeRecords.set('env-sbx:run-1', { botOwner: { botId: bot.id, role: 'run' } })
+    nodeRecords.set('env-sbx:work-1', { botOwner: { botId: bot.id, role: 'work' } })
+
+    // A seat this desktop started and a routine run the sandbox's scheduler started both live there.
+    expect(await nodeBotSession('env-sbx', 'seat-1')).toMatchObject({ bot: { id: bot.id }, role: 'room', roomId: 'room-7', bound: true })
+    expect(await nodeBotSession('env-sbx', 'run-1')).toMatchObject({ bot: { id: bot.id }, role: 'run', roomId: null, bound: true })
+    expect(await nodeBotSession('env-sbx', 'work-1')).toMatchObject({ role: 'work', bound: true })
+    // The sandbox's name is not a node: nothing is found under it.
+    await expect(nodeBotSession('superone-bot-4f2a9c1e', 'run-1')).resolves.toBeNull()
+  })
 })

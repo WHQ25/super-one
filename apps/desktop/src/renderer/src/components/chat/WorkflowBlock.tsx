@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { ContentBlock } from '@superone/shared/agent-types'
 import { useActiveSession, useChatStore } from '@/stores/chat'
 import { formatTokens } from './chat-shared'
-import { getSubagentColorClasses } from './subagent-colors'
+import { useSubagentColors } from './use-subagent-colors'
 import { SubagentRetryBadge } from './SubagentRetryBadge'
 import {
   mergeWorkflowPhaseRows,
@@ -89,19 +89,14 @@ export function WorkflowBlock({
     if (state.taskProgress[runKey]) return state.taskProgress[runKey]
     return Object.values(state.taskProgress).find((entry) => entry.taskId === runKey)
   })
-  const colorIndex = useActiveSession((state) => state.subagentColors[toolBlock.toolUseId])
   const cwd = useActiveSession((state) => state.cwd)
   const providerSessionId = useActiveSession((state) => state._providerSessionId)
   const homedir = useChatStore((state) => {
     const activeProject = state.activeProject
     return activeProject ? state.projectSessions[activeProject]?.homedir || '' : ''
   })
-  const colors = useMemo(() => getSubagentColorClasses(colorIndex), [colorIndex])
+  const colors = useSubagentColors(toolBlock.toolUseId)
   const nav = useWorkflowNavigation()
-
-  useEffect(() => {
-    useChatStore.getState().assignSubagentColor(toolBlock.toolUseId)
-  }, [toolBlock.toolUseId])
 
   const baseNormalized = useMemo(() => normalizeWorkflowRun({
     input: toolBlock.input,

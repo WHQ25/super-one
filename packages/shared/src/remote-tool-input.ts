@@ -2,6 +2,7 @@ import { normalizeTranscriptTool, parseMcpToolName } from './tool-ui'
 import { isPatchToolName, patchToolFiles } from './patch-tool'
 import { CODEX_IMAGE_GENERATION_TOOL } from './codex-content'
 import { nativeTypeFromTemplateId } from './generative-ui/native-widgets'
+import { ADVISOR_TOOL_NAME } from './claude-advisor'
 
 /**
  * Block type a tool call is remapped to before it leaves for a remote surface, so the
@@ -28,7 +29,9 @@ const REMOTE_TOOL_INPUT_SUFFIXES = [
 // A Codex image generation's status and paths live in its (hidden) input, which the gallery reads.
 // An answered AskUserQuestion card draws its questions, options and the back-filled
 // answers from the input; the pending request already sent the same text to every surface.
-const REMOTE_TOOL_INPUT_NAMES = new Set(['ReportFindings', 'AskUserQuestion', CODEX_IMAGE_GENERATION_TOOL])
+// The Claude advisor card reads its model and tokens from the input and its outcome
+// from the result marker, so the call travels whole instead of loading as detail.
+const REMOTE_TOOL_INPUT_NAMES = new Set(['ReportFindings', 'AskUserQuestion', CODEX_IMAGE_GENERATION_TOOL, ADVISOR_TOOL_NAME])
 
 /** Full tool inputs required by a mobile presenter or native host action. */
 export function shouldKeepRemoteToolInput(toolName: string): boolean {

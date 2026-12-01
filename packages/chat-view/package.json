@@ -39,6 +39,7 @@
     "./markdown": "./src/markdown.ts",
     "./mcp-app-document": "./src/mcp-app-document.ts",
     "./portable-turn-context": "./src/portable-turn-context.ts",
+    "./presenters/AdvisorToolBlock": "./src/presenters/AdvisorToolBlock.tsx",
     "./presenters/AppToolBlock": "./src/presenters/AppToolBlock.tsx",
     "./presenters/AskUserQuestionForm": "./src/presenters/AskUserQuestionForm.tsx",
     "./presenters/AskUserQuestionResult": "./src/presenters/AskUserQuestionResult.tsx",

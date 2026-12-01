@@ -49,6 +49,8 @@ import { EnterPlanModeBlock, ExitPlanModeBlockPresenter } from './presenters/Pla
 import { ImageGenToolBlockPresenter } from './presenters/ImageGenToolBlock'
 import { VideoGenToolBlockPresenter } from './presenters/VideoGenToolBlock'
 import { ListAgentsToolBlockPresenter } from './presenters/ListAgentsToolBlock'
+import { AdvisorToolBlockPresenter } from './presenters/AdvisorToolBlock'
+import { ADVISOR_TOOL_NAME } from '@superone/shared/claude-advisor'
 import { renderAntigravityBuiltinToolBlock } from './presenters/AntigravityBuiltinToolBlocks'
 import { ReportFindingsToolBlockPresenter } from './presenters/ReportFindingsToolBlock'
 import {
@@ -80,6 +82,7 @@ import {
 import {
   SubagentBlockPresenter,
   SubagentScrollArea,
+  type SubagentMarkdownProps,
 } from './presenters/SubagentBlock'
 import { getSubagentColorClasses, portableSubagentColorIndex } from './presenters/subagent-colors'
 import { subagentRecordedSeconds, subagentRunState } from './presenters/subagent-run-state'
@@ -149,6 +152,29 @@ function PortableText({ text, isStreaming, afterThinking, anchorId }: TurnTextPr
       <PortableMarkdown text={resolved} isStreaming={isStreaming} scheme={scheme} />
     </div>
   )
+}
+
+function PortableAdvisor(props: TurnToolPresenterProps) {
+  const colors = usePortableSubagentColors(props.toolUseId ?? '')
+  return (
+    <AdvisorToolBlockPresenter
+      toolUseId={props.toolUseId}
+      input={props.input}
+      result={props.result}
+      isError={props.isError}
+      status={props.status}
+      startedAt={props.startedAt}
+      elapsedSeconds={props.elapsedSeconds}
+      colors={colors}
+      formatTokens={formatTokens}
+      Markdown={PortableCardMarkdown}
+    />
+  )
+}
+
+/** A subagent-style card's output (subagents, the Claude advisor). */
+function PortableCardMarkdown({ text }: SubagentMarkdownProps) {
+  return <PortableText text={text} isStreaming={false} />
 }
 
 function PortableInsightBlock({ title, content, isStreaming }: {
@@ -250,6 +276,7 @@ function renderDedicatedTool(props: TurnToolPresenterProps, brandIconSrc?: strin
   const collabToolName = mcpInfo && isSuperoneMcpServerName(mcpInfo.serverName) ? mcpInfo.mcpToolName : null
   if (props.toolName === 'EnterPlanMode') return <EnterPlanModeBlock />
   if (props.toolName === 'ExitPlanMode') return <ExitPlanModeBlockPresenter result={props.result} />
+  if (props.toolName === ADVISOR_TOOL_NAME) return <PortableAdvisor {...props} />
   if (props.toolName === 'ListAgents') {
     const isDenied = Boolean(props.result?.startsWith('[denied] '))
     return (
@@ -765,7 +792,7 @@ function PortableSubagent({
         ? taskBlock.taskResultText ?? detail.taskResultText
         : result?.summary ?? taskBlock.taskResultText}
       formatTokens={formatTokens}
-      Markdown={({ text }) => <PortableText text={text} isStreaming={false} />}
+      Markdown={PortableCardMarkdown}
     />
   )
 }

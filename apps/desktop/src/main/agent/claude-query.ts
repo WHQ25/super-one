@@ -15,6 +15,7 @@ import {
   isResumeDropsTurnRefusal,
   RESUME_DROPS_TURN_REFUSAL_PREFIX,
 } from '@superone/claude'
+import { advisorUpdateDelta, createAdvisorTracker, normalizeAdvisorFrame, type AdvisorRunUpdate } from '@superone/claude/advisor'
 import { withMcpAppsHostEnv, type ClaudeToolApps } from '@superone/claude/mcp-apps'
 import { mapPluginErrors, mapPluginUiMessage } from '@superone/claude/plugin-notice-wire'
 import { mapClaudeSystemNotice } from '@superone/claude/system-notice'
@@ -341,6 +342,7 @@ export async function iterateMessages(q: Query, opts: IterateMessagesOptions): P
   // Blocks a `stream_event` announced that no `assistant` frame confirmed: the
   // leftovers of an API attempt that died mid-stream and was silently retried.
   const deadStreams = createDeadStreamLedger()
+  const advisorRuns = createAdvisorTracker()
   // SDK user-message uuid -> our message id (turn anchor for error attribution).
   const wireUuidToMessageId = new Map<string, string>()
   /**
@@ -442,8 +444,13 @@ export async function iterateMessages(q: Query, opts: IterateMessagesOptions): P
 
   log.debug('[iterateMessages] starting iteration loop')
   try {
-    for await (const msg of q) {
+    for await (const sdkMsg of q) {
+      const advisorUpdates = advisorRuns.observe(sdkMsg)
+      const msg = normalizeAdvisorFrame(sdkMsg)
       let messageId = turnMessageId
+      const emitAdvisorUpdates = (updates: AdvisorRunUpdate[]) => {
+        for (const update of updates) emit({ type: 'content_delta', messageId, delta: advisorUpdateDelta(update) })
+      }
 
       // Storage and hook notices belong to the process, even after Stop/result.
       const notice = msg.type === 'system' ? mapClaudeSystemNotice(msg as Record<string, unknown>) : null
@@ -984,7 +991,24 @@ export async function iterateMessages(q: Query, opts: IterateMessagesOptions): P
           const content = msg.message?.content
           if (Array.isArray(content)) {
             for (const block of content) {
-              if (block.type === 'text' && assistantParent && typeof block.text === 'string' && block.text) {
+              // Only the advisor's result rides in an assistant frame (`normalizeAdvisorFrame`).
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any
+              const advisorResult = block as any
+              if (advisorResult.type === 'tool_result' && advisorResult.tool_use_id) {
+                unresolvedToolUses.delete(advisorResult.tool_use_id)
+                const text = extractToolResultText(advisorResult.content)
+                emit({
+                  type: 'content_delta',
+                  messageId,
+                  delta: {
+                    type: 'tool_result',
+                    toolUseId: advisorResult.tool_use_id,
+                    summary: text || '',
+                    ...(advisorResult.is_error === true ? { isError: true } : {}),
+                    parentToolUseId: assistantParent,
+                  },
+                })
+              } else if (block.type === 'text' && assistantParent && typeof block.text === 'string' && block.text) {
                 emit({
                   type: 'content_delta',
                   messageId,
@@ -1031,11 +1055,13 @@ export async function iterateMessages(q: Query, opts: IterateMessagesOptions): P
               }
             }
           }
+          emitAdvisorUpdates(advisorUpdates)
 
           break
         }
 
         case 'stream_event': {
+          emitAdvisorUpdates(advisorUpdates)
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           const streamMsg = msg as any
           const event = streamMsg.event

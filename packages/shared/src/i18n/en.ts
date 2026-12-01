@@ -4670,6 +4670,13 @@ export type Messages = {
       noActivity: string
       retrying: string
     }
+    advisor: {
+      title: string
+      reviewing: string
+      reviewed: string
+      redacted: string
+      error: string
+    }
     codexCollab: {
       openFullView: string
       backToMain: string
@@ -10855,6 +10862,13 @@ export const en: Messages = {
       openFullView: 'Open full view',
       noActivity: 'No activity recorded',
       retrying: 'Rate limited — retrying ({{attempt}}/{{max}})',
+    },
+    advisor: {
+      title: 'Advisor',
+      reviewing: 'Reviewing the conversation…',
+      reviewed: 'Reviewed the conversation',
+      redacted: 'The advice is encrypted; only the model can read it.',
+      error: 'Advisor failed: {{code}}',
     },
     codexCollab: {
       openFullView: 'Open full view',

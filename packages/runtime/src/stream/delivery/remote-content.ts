@@ -1,3 +1,4 @@
+import { ADVISOR_TOOL_NAME } from '@superone/shared/claude-advisor'
 import { bodyVersion, largeBody } from '@superone/shared/transcript-window/tool-body'
 import { diffLines } from 'diff'
 import { computeLineDelta, countContentLines as countLines, countEditDelta, ensureTrailingNewline, splitContentLines } from '@superone/chat-core/turn-process/line-delta'
@@ -532,11 +533,12 @@ export type { TextSegment, SplitResult } from './split-text-blocks'
 
 /**
  * Calls whose result a remote presenter parses whole, so the result skips the
- * `TOOL_RESULT_MAX_LEN` cut: a widget's payload, and an answered question's
- * `"question"="answer"` pairs, the only answers a reloaded transcript still holds.
+ * `TOOL_RESULT_MAX_LEN` cut: a widget's payload, an answered question's
+ * `"question"="answer"` pairs, the only answers a reloaded transcript still holds,
+ * and the Claude advisor's readable advice, which its card shows as the output.
  */
 export function keepsWholeToolResult(toolName: string): boolean {
-  return toolName.endsWith('__widget_show') || isAskUserQuestionToolName(toolName)
+  return toolName.endsWith('__widget_show') || isAskUserQuestionToolName(toolName) || toolName === ADVISOR_TOOL_NAME
 }
 
 function stripContentBlock(block: ContentBlock, bashCmds?: Map<string, string>, agentIds?: Set<string>, projectPath?: string): ContentBlock {

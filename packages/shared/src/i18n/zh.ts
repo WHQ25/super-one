@@ -4728,6 +4728,13 @@ export const zh: Messages = {
       noActivity: '暂无活动记录',
       retrying: '触发限流,重试中 ({{attempt}}/{{max}})',
     },
+    advisor: {
+      title: '顾问',
+      reviewing: '正在审阅对话…',
+      reviewed: '已审阅对话',
+      redacted: '建议已加密，只有模型能读取。',
+      error: '顾问调用失败：{{code}}',
+    },
     codexCollab: {
       openFullView: '查看完整对话',
       backToMain: '返回主线',

@@ -25,6 +25,8 @@ import { getDeviceOp } from './device-tool-display'
 import { getTerminalOp } from './terminal-tool-display'
 import { ImageGenToolBlock } from './ImageGenToolBlock'
 import { ListAgentsToolBlock } from './ListAgentsToolBlock'
+import { AdvisorToolBlock } from './AdvisorToolBlock'
+import { ADVISOR_TOOL_NAME } from '@superone/shared/claude-advisor'
 import { renderAntigravityBuiltinToolBlock } from '@superone/chat-view/presenters/AntigravityBuiltinToolBlocks'
 import { MediaProvidersBlock } from './MediaProvidersBlock'
 import { isMediaToolErrorResult } from './media-generation'
@@ -169,6 +171,7 @@ export function hasDedicatedToolRow(toolName: string): boolean {
     toolName === 'ExitPlanMode' ||
     toolName === 'ReportFindings' ||
     toolName === 'ListAgents' ||
+    toolName === ADVISOR_TOOL_NAME ||
     toolName === 'ManageTask' ||
     toolName === 'manage_task' ||
     toolName === 'ManageSubagents' ||
@@ -396,6 +399,19 @@ export const ToolBlockPresenter = memo(function ToolBlockPresenter({
         elapsedSeconds={elapsedSeconds}
         stallLevel={stallLevel}
         allowExpand={allowExpand}
+      />
+    )
+  }
+  if (toolName === ADVISOR_TOOL_NAME) {
+    return (
+      <AdvisorToolBlock
+        toolUseId={toolUseId}
+        input={input}
+        result={result}
+        isError={isError}
+        status={status}
+        startedAt={startedAt}
+        elapsedSeconds={elapsedSeconds}
       />
     )
   }

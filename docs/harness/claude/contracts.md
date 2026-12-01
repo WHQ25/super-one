@@ -344,6 +344,27 @@ re-check an entry when an upgrade touches its area.
 - **Guard:** unguarded at extraction; `apps/desktop/src/main/remote-control-service.test.ts`
   covers the consumer side.
 
+### The advisor runs inside the assistant response
+
+- **Behavior:** With `advisorModel` set, an advisor call is a server tool, not a
+  tool round trip. The stream opens a `server_tool_use` block named `advisor`
+  (input `{}`) and an assistant frame carries it; then nothing streams while the
+  advisor reads the conversation (2–3 minutes on long sessions). An
+  `advisor_tool_result` block follows in another assistant frame of the same API
+  message, usually `advisor_redacted_result` (encrypted for the model, no
+  readable text), else `advisor_result {text}` or `advisor_tool_result_error
+  {error_code}`. The advisor's model and tokens appear only as an
+  `advisor_message` entry of `usage.iterations`: live on that message's
+  `message_delta`, while live assistant frames carry no iterations. Transcript
+  frames on disk do carry them. No user frame and no `tool_progress` is sent.
+- **Observed:** CLI 2.1.330 (SDK 0.3.330), `claude -p --output-format
+  stream-json --include-partial-messages`; session transcripts from 2026-11-30.
+- **Depends on it:** `packages/claude/src/advisor.ts` (normalizes the blocks into
+  an `advisor` tool call, pairs iterations with calls in order), used by both
+  mappers.
+- **Guard:** `packages/claude/src/advisor.test.ts`,
+  `apps/desktop/src/main/agent/claude-advisor-run.test.ts`.
+
 ## Mods
 
 Claude Code mods (2.1.287+) are plugins whose `hooks/hooks.json` names a hooks

@@ -1,21 +1,14 @@
 import { DeferredDetailStatus } from '@superone/chat-view/use-deferred-tool-detail'
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Streamdown } from 'streamdown'
+import { useMemo, useState, type ReactNode } from 'react'
 import type { ContentBlock } from '@superone/shared/agent-types'
 import { ToolBlock } from './ToolBlock'
 import { BackgroundTaskActionButton } from './background-task-action'
-import { useActiveSession, useChatStore } from '@/stores/chat'
-import { getSubagentColorClasses } from './subagent-colors'
+import { useActiveSession } from '@/stores/chat'
+import { useSubagentColors } from './use-subagent-colors'
 import { NestedToolContext } from './nested-tool-context'
 import { useSubagentNavigation } from './subagent-navigation-context'
-import {
-  formatTokens,
-  streamdownComponents,
-  streamdownControls,
-  streamdownLinkSafety,
-  streamdownPlugins,
-  streamdownRehypePlugins,
-} from './chat-shared'
+import { formatTokens } from './chat-shared'
+import { DesktopSubagentMarkdown } from './subagent-markdown'
 import {
   buildToolErrorMaps,
   buildToolResultMap,
@@ -25,10 +18,7 @@ import {
 import { useSubagentJsonl } from './use-subagent-jsonl'
 import { AgentActivity, SubagentScrollArea } from './subagent-activity'
 import { SubagentRetryBadge } from './SubagentRetryBadge'
-import {
-  SubagentBlockPresenter,
-  type SubagentMarkdownProps,
-} from './presenters/SubagentBlock'
+import { SubagentBlockPresenter } from './presenters/SubagentBlock'
 import { useSubagentCard } from './use-subagent-card'
 import { subagentRecordedSeconds } from '@superone/chat-view/presenters/subagent-run-state'
 
@@ -41,21 +31,6 @@ export interface SubagentBlockProps {
   isStreaming: boolean
   defaultExpanded?: boolean
   trailingAction?: ReactNode
-}
-
-function DesktopSubagentMarkdown({ text }: SubagentMarkdownProps) {
-  return (
-    <Streamdown
-      className="chat-md"
-      plugins={streamdownPlugins}
-      rehypePlugins={streamdownRehypePlugins}
-      components={streamdownComponents}
-      controls={streamdownControls}
-      linkSafety={streamdownLinkSafety}
-    >
-      {text}
-    </Streamdown>
-  )
 }
 
 /** Render a subagent's child tool row; shared with the full view. */
@@ -135,17 +110,12 @@ export function SubagentBlock({
   const tokens = useActiveSession(
     (state) => state.subagentTokens[taskBlock.toolUseId] ?? ZERO_TOKENS,
   )
-  const colorIndex = useActiveSession((state) => state.subagentColors[taskBlock.toolUseId])
-  const colors = useMemo(() => getSubagentColorClasses(colorIndex), [colorIndex])
+  const colors = useSubagentColors(taskBlock.toolUseId)
   const isPendingPermission = useActiveSession((state) => (
     state.pendingPermissions?.some((permission) => permission.toolUseId === taskBlock.toolUseId) ?? false
   ))
   const canBackground = !isAsync && isRunning && !isFailed && !isStopped && !isPendingPermission
   const nav = useSubagentNavigation()
-
-  useEffect(() => {
-    useChatStore.getState().assignSubagentColor(taskBlock.toolUseId)
-  }, [taskBlock.toolUseId])
 
   const toolResultMap = useMemo(() => buildToolResultMap(childBlocks), [childBlocks])
   const toolErrorMaps = useMemo(() => buildToolErrorMaps(childBlocks), [childBlocks])

@@ -97,6 +97,8 @@ export interface SubagentBlockPresenterProps {
   isStopped: boolean
   expanded: boolean
   onExpandedChange: (expanded: boolean) => void
+  /** False while the card has nothing to show inside; the header still reports status. */
+  expandable?: boolean
   canOpenFullView?: boolean
   onOpenFullView: () => void
   /** When the task call opened (`tool_use.startedAt`); anchors the running timer. */
@@ -264,6 +266,7 @@ export function SubagentBlockPresenter({
   isStopped,
   expanded,
   onExpandedChange,
+  expandable = true,
   canOpenFullView = true,
   onOpenFullView,
   startedAt,
@@ -281,7 +284,7 @@ export function SubagentBlockPresenter({
   const { t } = useTranslation()
   const displayDescription = dedupeSubagentDescription(taskInput.description, taskInput)
   const showSpawningPlaceholder = !taskInput.subagentType && !displayDescription
-  const isExpandable = !showSpawningPlaceholder
+  const isExpandable = !showSpawningPlaceholder && expandable
   const isExpanded = expanded && isExpandable
   const liveElapsed = useRunningSeconds(startedAt, isRunning, recordedElapsed)
   const elapsed = isRunning ? liveElapsed : recordedElapsed
@@ -359,7 +362,7 @@ export function SubagentBlockPresenter({
           <span className="min-w-0 text-left text-muted-foreground">{t('chat.subagent.spawning')}</span>
         )}
         {isRunning && retryBadge}
-        {isExpandable && (
+        {!showSpawningPlaceholder && (
           <span className="ml-auto flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
             {!isExpanded && isFailed && (
               <span className="inline-flex items-center gap-0.5 text-amber-600 dark:text-amber-400">
@@ -394,7 +397,9 @@ export function SubagentBlockPresenter({
               </span>
             )}
             {trailingAction}
-            <ChevronRight className={cn('size-3 shrink-0 transition-transform duration-200', isExpanded && 'rotate-90')} />
+            {isExpandable && (
+              <ChevronRight className={cn('size-3 shrink-0 transition-transform duration-200', isExpanded && 'rotate-90')} />
+            )}
           </span>
         )}
       </button>

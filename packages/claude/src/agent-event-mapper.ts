@@ -18,6 +18,7 @@ import { mapPluginErrors, mapPluginUiMessage } from './plugin-notice-wire'
 import { artifactResultTitle } from './artifact-result'
 import { mapClaudeSystemNotice } from './system-notice'
 import { mcpResourceLinks, toolResultResourceLinks } from './resource-links'
+import { advisorUpdateDelta, createAdvisorTracker, normalizeAdvisorFrame, type AdvisorRunUpdate } from './advisor'
 
 type Raw = Record<string, any>
 
@@ -243,6 +244,7 @@ export function createClaudeAgentEventMapper(
   // Blocks a `stream_event` announced that no `assistant` frame confirmed: the
   // leftovers of an API attempt that died mid-stream and was silently retried.
   const deadStreams = createDeadStreamLedger()
+  const advisorRuns = createAdvisorTracker()
   let lastReplayCheckpointId = ''
   let lastAssistantTypedError: string | undefined
   let lastAssistantRequestId: string | undefined
@@ -303,6 +305,10 @@ export function createClaudeAgentEventMapper(
       ...(flags?.isSynthetic ? { isSynthetic: true } : {}),
       ...(flags?.isReplay ? { isReplay: true } : {}),
     })
+  }
+
+  const emitAdvisorUpdates = (updates: AdvisorRunUpdate[]) => {
+    for (const update of updates) emit({ type: 'content_delta', messageId, delta: advisorUpdateDelta(update) })
   }
 
   const applySystem = (system: Raw) => {
@@ -553,7 +559,8 @@ export function createClaudeAgentEventMapper(
       messageId = nextMessageId
     },
     apply(message): ClaudeAgentEventApplyResult {
-      const raw = message as Raw
+      const advisorUpdates = advisorRuns.observe(message)
+      const raw = normalizeAdvisorFrame(message) as Raw
       const sessionId = sessionIdOf(raw)
       const parentToolUseId = raw.parent_tool_use_id ?? null
 
@@ -675,7 +682,10 @@ export function createClaudeAgentEventMapper(
             if (typeof raw.local_command_run?.command === 'string') pendingSlashCommand = raw.local_command_run.command
           }
           for (const block of blocks) {
-            if (block.type === 'text' && assistantParent && block.text) {
+            // Only the advisor's result rides in an assistant frame (`normalizeAdvisorFrame`).
+            if (block.type === 'tool_result' && block.tool_use_id) {
+              emitToolResult(block.tool_use_id, block.content, block.is_error === true, undefined, assistantParent)
+            } else if (block.type === 'text' && assistantParent && block.text) {
               emit({ type: 'content_delta', messageId, delta: { type: 'text', text: block.text, parentToolUseId: assistantParent } })
             } else if (block.type === 'thinking' && assistantParent && typeof block.thinking === 'string' && block.thinking) {
               const timestamp = now()
@@ -703,9 +713,11 @@ export function createClaudeAgentEventMapper(
               })
             }
           }
+          emitAdvisorUpdates(advisorUpdates)
           break
         }
         case 'stream_event': {
+          emitAdvisorUpdates(advisorUpdates)
           const event = raw.event
           if (!event) break
           const streamParent = raw.parent_tool_use_id ?? null

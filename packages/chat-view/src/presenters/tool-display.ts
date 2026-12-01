@@ -1,3 +1,4 @@
+import { formatClaudeModelId } from '@superone/shared/claude-model-name'
 import type { ContentBlock, ImageGenerationItem, VideoGenerationItem } from '@superone/shared/agent-types'
 import { shortenPath } from '@superone/shared/path-display'
 import { coordinationToolSummary } from '@superone/shared/coordination-tool-summary'
@@ -157,6 +158,9 @@ export function getToolDisplay(toolName: string, input: Record<string, unknown>,
     // stays empty here and `ListAgentsToolBlock` derives its summary from the output.
     case 'ListAgents':
       return { icon: 'bot', summary: '' }
+    // Claude's server-side advisor; its input carries the model once it answered.
+    case 'advisor':
+      return { icon: 'bot', summary: typeof input.model === 'string' ? formatClaudeModelId(input.model) : '' }
     case 'ManageTask':
     case 'manage_task':
       return { icon: 'clipboard-list', summary: manageTaskSummaryText(input) }

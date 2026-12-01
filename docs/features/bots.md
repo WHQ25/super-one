@@ -656,7 +656,12 @@ exactly as a bot on a paired node (§On a paired node), with the same limits.
   backend not running, starting says so and leaves the record alone: only a
   container the backend reports as gone is created again. A sandbox is
   stopped after 30 minutes with no session opened and no event streamed from
-  it; deleting the bot removes it and forgets the pairing. The bot's row and
+  it, whenever it was started, unless its bot runs and has a routine switched
+  on there (`nodeBotHasEnabledRoutine`): stopped, it would never run it. Every
+  sandbox is stopped when the app quits (`stopAll`; quitting waits a few
+  seconds for it) and starts again when its bot is opened, so a sandbox bot's
+  routines do not run while the app is closed, nor after a restart until the
+  bot is opened. Deleting the bot removes the sandbox and forgets the pairing. The bot's row and
   its Activity Panel Bot Info tab show starting, running, stopped, errors and a missing backend.
 
 ## On the phone

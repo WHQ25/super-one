@@ -2,7 +2,8 @@
  * Managed sandboxes for sandbox bots (docs/features/bots.md §In a sandbox).
  * A sandbox is a node this desktop owns: started on demand when one of the
  * bot's sessions is opened, paired like the local lab (a pairing token minted
- * inside it), and stopped after a while with nothing seen from it.
+ * inside it), and stopped after a while with nothing seen from it, and when
+ * the app quits.
  */
 
 import { createServer } from 'node:net'
@@ -137,6 +138,8 @@ export class SandboxManager {
       (node) => {
         this.errors.delete(name)
         this.running.add(name)
+        // The first sandbox of this run is swept like those found at launch.
+        this.sweepOnTimer()
         return node
       },
       (err: unknown) => {
@@ -313,6 +316,10 @@ export class SandboxManager {
     for (const row of listBotSandboxRows()) {
       if (!this.running.has(row.name) || this.starting.has(row.name)) continue
       if (this.now() - Date.parse(row.lastUsedAt) < (this.deps.idleMs ?? SANDBOX_IDLE_MS)) continue
+      // A check that fails keeps nothing running: the sandbox starts again when the bot is opened.
+      if (row.environmentId && await this.deps.hasSchedule?.({ botId: row.botId, environmentId: row.environmentId }).catch(() => false)) continue
+      // The question took a while: it may have been stopped or restarted meanwhile.
+      if (!this.running.has(row.name) || this.starting.has(row.name)) continue
       const own = this.deps.backends.find((item) => item.id === row.backend) ?? backend
       try {
         if (own && (await own.state(row.name).catch(() => 'missing')) === 'running') await own.stop(row.name)
@@ -328,7 +335,8 @@ export class SandboxManager {
 
   /** Learn which sandboxes already run (after a restart), then sweep every few minutes. */
   async startIdleTimer(): Promise<void> {
-    if (this.timer) return
+    if (this.learned) return
+    this.learned = true
     const backend = await this.backend()
     for (const row of listBotSandboxRows()) {
       const own = this.deps.backends.find((item) => item.id === row.backend) ?? backend
@@ -337,8 +345,41 @@ export class SandboxManager {
     }
     // Rows were drawn before the backend was known; "backend missing" and "running" show now.
     this.deps.onChanged()
+    this.sweepOnTimer()
+  }
+
+  private sweepOnTimer(): void {
+    if (this.timer) return
     this.timer = setInterval(() => { void this.sweepIdle() }, SWEEP_MS)
     this.timer.unref?.()
+  }
+
+  /**
+   * The app is quitting: every sandbox this desktop runs is stopped, so none
+   * keeps memory and CPU with nothing to talk to. Their files stay, and each
+   * starts again when its bot is opened. Never throws; returns the names it
+   * stopped.
+   */
+  async stopAll(): Promise<string[]> {
+    this.dispose()
+    const rows = listBotSandboxRows()
+    // No sandbox bot: no backend is probed on the way out.
+    if (!rows.length) return []
+    const backend = await this.backend().catch(() => null)
+    const stopped = await Promise.all(rows.map(async (row) => {
+      await this.starting.get(row.name)?.catch(() => {})
+      const own = this.deps.backends.find((item) => item.id === row.backend) ?? backend
+      try {
+        if (!own || (await own.state(row.name)) !== 'running') return null
+        await own.stop(row.name)
+        this.running.delete(row.name)
+        return row.name
+      } catch (err) {
+        this.deps.warn?.(`sandbox ${row.name} was not stopped: ${err instanceof Error ? err.message : String(err)}`)
+        return null
+      }
+    }))
+    return stopped.filter((name): name is string => name !== null)
   }
 
   dispose(): void {

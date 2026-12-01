@@ -774,6 +774,13 @@ setSandboxManager(createSandboxManager({
   cliVersion: () => app.getVersion(),
   host: async () => (await import('./environment')).getEnvironmentHost(),
   onChanged: () => notifyBotList(),
+  // A sandbox whose bot has a routine switched on stays up for it; a paused bot runs none.
+  hasSchedule: async ({ botId, environmentId }) => {
+    const bot = getBotRow(botId)
+    if (!bot || !getBotService()?.canRun(bot)) return false
+    return (await import('./bots/bot-node-routines')).nodeBotHasEnabledRoutine(bot, environmentId)
+  },
+  warn: (message) => log.warn('[bots] %s', message),
 }))
 // Backends are probed only when a sandbox bot exists, and off the startup path.
 setTimeout(() => {
@@ -6649,6 +6656,15 @@ function disposeAgentSessions(): Promise<void> {
   return agentSessionCleanupPromise
 }
 
+/**
+ * Sandboxes this desktop started do not outlive it: each is asked to stop, and
+ * quitting waits a few seconds for that, never longer.
+ */
+function stopBotSandboxes(): Promise<unknown> {
+  const stopping = getSandboxManager()?.stopAll()
+  return stopping ? Promise.race([stopping, new Promise<void>((resolve) => setTimeout(resolve, 5000))]) : Promise.resolve()
+}
+
 function performQuit(): void {
   void mainPluginHost.shutdown()
   stopCollaborationWakes()
@@ -6684,6 +6700,7 @@ function performQuit(): void {
     disposeMirrorDeviceManager(),
     disposeAgentSessions(),
     closeAllOpenCodeServers(),
+    stopBotSandboxes(),
     // Unwinds the embedded dsh Cordis tree so JSONL persistence flushes;
     // resolves immediately when no DeepSeek session ever booted it. The
     // trajectory watches hold a listener on that runtime, so they go first.
@@ -6725,6 +6742,7 @@ const handleSignalQuit = (sig: NodeJS.Signals): void => {
     disposeMirrorDeviceManager(),
     disposeAgentSessions(),
     closeAllOpenCodeServers(),
+    stopBotSandboxes(),
   ]).finally(() => process.exit(0))
   setTimeout(() => process.exit(0), 3000).unref()
 }

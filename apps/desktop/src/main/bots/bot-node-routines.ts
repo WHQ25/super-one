@@ -211,6 +211,14 @@ export async function listNodeBotRoutines(bot: BotRow): Promise<NodeAutomation[]
   return routines.map((routine) => (held.has(routine.id) ? { ...routine, enabled: true } : routine))
 }
 
+/**
+ * Whether a routine of the bot is switched on on the node at `environmentId`.
+ * Asks that node as it is: a sandbox is not started for the question.
+ */
+export async function nodeBotHasEnabledRoutine(bot: BotRow, environmentId: string): Promise<boolean> {
+  return (await routinesOn(await resolveBotNode(bot, environmentId), bot)).some((routine) => routine.enabled)
+}
+
 /** The user's on/off choice for one routine: written to the node, or kept for the resume while the bot is paused. */
 export function setNodeBotRoutineEnabled(botId: string, automationId: string, enabled: boolean): Promise<void> {
   return queueNodeRoutineChange(botId, async () => {

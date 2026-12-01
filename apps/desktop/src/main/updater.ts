@@ -28,6 +28,12 @@ let updateFullyReady = false
 let harnessPrefetchInflight: Promise<void> | null = null
 /** True after the user clicks Restart — `before-quit` skips the confirm dialog. */
 let installingUpdate = false
+/** True once `initUpdater` wired electron-updater (not in dev or a bridge build). */
+let updaterActive = false
+/** Version the feed last announced, so a download already under way is recognised. */
+let announcedVersion: string | null = null
+/** Waiters of {@link startUpdateToVersion}, told about every pushed event. */
+const eventWaiters = new Set<(event: UpdateEvent) => void>()
 
 /**
  * electron-updater MacUpdater fields that are not in the public types.
@@ -72,6 +78,7 @@ function send(event: UpdateEvent): void {
   if (win && !win.isDestroyed()) win.webContents.send(AgentIpcChannels.UPDATER_EVENT, event)
   updaterState = event.type
   lastEvent = event
+  for (const waiter of eventWaiters) waiter(event)
   const prevLabel = menuLabel
   const prevEnabled = menuEnabled
   switch (event.type) {
@@ -209,6 +216,7 @@ export function initUpdater(mainWindow: BrowserWindow): void {
   }
   const testUpdater = process.env.TEST_UPDATER === '1'
   if (is.dev && !testUpdater) return
+  updaterActive = true
   autoUpdater.logger = log
   // Check automatically; wait for the user to click Download/Update before fetching the binary.
   autoUpdater.autoDownload = false
@@ -221,6 +229,7 @@ export function initUpdater(mainWindow: BrowserWindow): void {
   })
 
   autoUpdater.on('update-available', (info) => {
+    announcedVersion = info.version
     installingUpdate = false
     setFullyReady(false)
     pendingDownloadedVersion = null
@@ -281,6 +290,58 @@ export function installUpdate(): void {
   }
   log.info('[updater] quitAndInstall')
   autoUpdater.quitAndInstall()
+}
+
+function updateError(message: string): Error {
+  return Object.assign(new Error(message), { code: 'failed_precondition' })
+}
+
+/** Resolve once `version` is downloaded and its harnesses are prepared. */
+function whenReady(version: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const waiter = (event: UpdateEvent) => {
+      if (event.type === 'downloaded' && event.version === version) {
+        eventWaiters.delete(waiter)
+        resolve()
+      } else if (event.type === 'error' || event.type === 'harness-error') {
+        eventWaiters.delete(waiter)
+        reject(updateError(event.message))
+      }
+    }
+    eventWaiters.add(waiter)
+  })
+}
+
+/**
+ * Update to exactly `targetVersion` and restart, for a paired controller that
+ * runs that version (`app.update`). The feed only ever offers its latest
+ * build, so a feed that offers anything else is refused: installing it could
+ * leave this desktop newer than the controller, which then may not connect.
+ *
+ * Resolves once the feed has been checked and the download started; the rest
+ * (download, harness pre-fetch, restart) shows in this desktop's own update UI.
+ * The restart records running sessions like a Restart click does.
+ */
+export async function startUpdateToVersion(targetVersion: string): Promise<void> {
+  if (!updaterActive) throw updateError('This SuperOne build does not update itself')
+  if (installingUpdate) return
+  if (updateFullyReady && pendingDownloadedVersion === targetVersion) {
+    installUpdate()
+    return
+  }
+  const downloading = updaterState === 'download-progress' && announcedVersion === targetVersion
+  if (!downloading) {
+    const result = await autoUpdater.checkForUpdates()
+    const offered = result?.isUpdateAvailable ? result.updateInfo.version : null
+    if (offered !== targetVersion) {
+      throw updateError(`The update feed here offers ${offered ?? 'no update'}, not ${targetVersion}`)
+    }
+  }
+  const ready = whenReady(targetVersion)
+  if (!downloading) downloadUpdate()
+  void ready.then(installUpdate, (err: unknown) => {
+    log.warn('[updater] update to %s for a controller failed: %s', targetVersion, String(err))
+  })
 }
 
 export function checkForUpdates(): void {

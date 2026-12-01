@@ -182,3 +182,10 @@ export function shouldOfferNodeUpgrade(
 ): boolean {
   return relationDesktopToRemote(desktopVersion, remoteCliVersion) === 'desktop_newer'
 }
+
+/**
+ * A desktop node serves this to update itself to the controller's version
+ * (`{ targetVersion }`); a CLI node never does. Serving it also marks the node
+ * as a desktop.
+ */
+export const DESKTOP_APP_UPDATE_METHOD = 'app.update'

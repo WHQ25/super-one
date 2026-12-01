@@ -6101,6 +6101,12 @@ export interface AppSettings {
    * (default), only the header with line counts is shown until the user expands.
    */
   autoExpandFileDiffs: boolean
+  /**
+   * A desktop paired to control this one may update SuperOne here to its own
+   * version (`app.update`). The update restarts the app and continues the
+   * sessions it interrupts.
+   */
+  allowControllerAppUpdate: boolean
   editorVimMode: boolean
   editorRelativeLineNumbers: boolean
   lspEnabledProjects: string[]
@@ -6376,6 +6382,7 @@ export interface AppSettingsPatch {
   crispText?: boolean
   notificationsPrimedAt?: number | null
   autoExpandFileDiffs?: boolean
+  allowControllerAppUpdate?: boolean
   editorVimMode?: boolean
   editorRelativeLineNumbers?: boolean
   lspEnabledProjects?: string[]

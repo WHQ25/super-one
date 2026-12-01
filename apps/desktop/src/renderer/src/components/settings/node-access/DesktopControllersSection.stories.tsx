@@ -67,6 +67,12 @@ const meta: Meta<typeof DesktopControllersSection> = {
       emit?.({ type: 'granted', controllerName: 'MacBook Pro' })
     })
     mockIpc('app', 'cancelControllerPairing', async () => undefined)
+    let allowUpdate = true
+    mockIpc('app', 'getAppSettings', async () => ({ allowControllerAppUpdate: allowUpdate }))
+    mockIpc('app', 'saveAppSettings', async (patch: unknown) => {
+      allowUpdate = (patch as { allowControllerAppUpdate?: boolean }).allowControllerAppUpdate ?? allowUpdate
+      return { allowControllerAppUpdate: allowUpdate }
+    })
   },
   decorators: [
     (Story, { parameters }) => (
@@ -102,6 +108,18 @@ export const AccessOff: Story = {
     await userEvent.click(toggle)
     await expect(await canvas.findByText(i18n.t('settings.remote.thisDevice.desktop.accessOff'))).toBeInTheDocument()
     await expect(toggle).toHaveAttribute('aria-checked', 'false')
+  },
+}
+
+/** Turning off updates from paired desktops: a controller then asks to update SuperOne here by hand. */
+export const UpdatesOff: Story = {
+  parameters: { controllers: CONTROLLERS.slice(0, 1) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const toggle = await canvas.findByRole('switch', { name: i18n.t('settings.remote.thisDevice.desktop.allowUpdate') })
+    await waitFor(() => expect(toggle).toHaveAttribute('aria-checked', 'true'))
+    await userEvent.click(toggle)
+    await waitFor(() => expect(toggle).toHaveAttribute('aria-checked', 'false'))
   },
 }
 

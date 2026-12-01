@@ -4,12 +4,13 @@ import { toast } from 'sonner'
 import type { ControllerPairingEvent, NodeHostController, NodeHostStatus } from '@superone/shared/agent-types'
 import { Plus } from 'lucide-react'
 import { IconButton } from '@superone/ui/components/ui/icon-button'
+import { Switch } from '@superone/ui/components/ui/switch'
 import { cn } from '@superone/ui/lib/utils'
 import { PairingCodeConfirm } from '../../PairingCodeConfirm'
 import { PairingDialog } from '../../PairingDialog'
 import { PairingQrPanel } from '../../PairingQrPanel'
 import { DeviceRow, computerKind } from '../DeviceRow'
-import { SettingsSection, settingsRowClassName } from '../SettingsSection'
+import { SettingsRow, SettingsSection, settingsRowClassName } from '../SettingsSection'
 
 export type ControllerPairing =
   | { step: 'idle' }
@@ -32,6 +33,17 @@ export function DesktopControllersSection({ controlAllowed }: { controlAllowed: 
   const [codeError, setCodeError] = useState('')
   const [confirming, setConfirming] = useState(false)
   const [notice, setNotice] = useState('')
+  const [allowUpdate, setAllowUpdate] = useState<boolean | null>(null)
+
+  useEffect(() => {
+    void window.app.getAppSettings().then((settings) => setAllowUpdate(settings.allowControllerAppUpdate))
+  }, [])
+
+  async function changeAllowUpdate(allowed: boolean): Promise<void> {
+    setAllowUpdate(allowed)
+    const saved = await window.app.saveAppSettings({ allowControllerAppUpdate: allowed })
+    setAllowUpdate(saved.allowControllerAppUpdate)
+  }
 
   const refresh = useCallback(async () => {
     const [list, host] = await Promise.all([window.app.listNodeHostControllers(), window.app.getNodeHostStatus()])
@@ -122,6 +134,8 @@ export function DesktopControllersSection({ controlAllowed }: { controlAllowed: 
         hostError={status?.error ?? null}
         notice={pairing.step === 'idle' ? notice : ''}
         controlAllowed={controlAllowed}
+        allowUpdate={allowUpdate}
+        onAllowUpdateChange={(allowed) => void changeAllowUpdate(allowed)}
         onSetEnabled={(controller, enabled) => void setEnabled(controller, enabled)}
         onRemove={(controller) => void remove(controller)}
       />
@@ -194,6 +208,9 @@ export function DesktopControllersBody(props: {
   notice: string
   /** Allow Control: off keeps every controller out whatever its own switch says. */
   controlAllowed: boolean
+  /** May a paired desktop update SuperOne here to its version; null while loading. */
+  allowUpdate: boolean | null
+  onAllowUpdateChange: (allowed: boolean) => void
   onSetEnabled: (controller: NodeHostController, enabled: boolean) => void
   onRemove: (controller: NodeHostController) => void
 }) {
@@ -243,6 +260,20 @@ export function DesktopControllersBody(props: {
             )
           })}
         </ul>
+      )}
+
+      {props.controllers.length > 0 && (
+        <SettingsRow
+          label={t('settings.remote.thisDevice.desktop.allowUpdate')}
+          description={t('settings.remote.thisDevice.desktop.allowUpdateHint')}
+        >
+          <Switch
+            checked={props.allowUpdate ?? false}
+            disabled={props.allowUpdate === null}
+            onCheckedChange={props.onAllowUpdateChange}
+            aria-label={t('settings.remote.thisDevice.desktop.allowUpdate')}
+          />
+        </SettingsRow>
       )}
     </>
   )

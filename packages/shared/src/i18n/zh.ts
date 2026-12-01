@@ -700,6 +700,8 @@ export const zh: Messages = {
     hostDisconnectFailed: '无法断开：{{message}}',
     hostUpgrading: '正在把 {{label}} 从 SuperOne CLI {{remoteVersion}} 升级到 {{targetVersion}}…',
     hostUpgraded: '{{label}} 已升级到 SuperOne CLI {{version}}',
+    hostDesktopUpdating: '正在把 {{label}} 上的 SuperOne 从 {{remoteVersion}} 更新到 {{targetVersion}}…',
+    hostDesktopUpdated: '{{label}} 已更新到 SuperOne {{version}}',
     hostUpgradeFailed: '{{label}} 升级失败：{{error}}',
     hostOutdatedManual:
       '{{label}} 运行的是 SuperOne CLI {{remoteVersion}}，低于本机桌面（{{targetVersion}}）。该节点不是通过 SSH 配对的，请在主机上执行 `npm install -g @super-one/cli@alpha` 后重启节点。',
@@ -1654,6 +1656,8 @@ export const zh: Messages = {
           removed: '{{name}} 已不能在本机运行任务',
           accessOff: '已关闭访问',
           allow: '允许 {{name}} 在本机运行任务',
+          allowUpdate: '允许已配对的桌面端更新 SuperOne',
+          allowUpdateHint: '版本更新的已配对桌面端会把本机更新到相同版本。SuperOne 会重启，并继续运行重启前正在运行的会话。',
           grantedTitle: '桌面端已配对',
           grantedBody: '你的手机已允许 {{name}} 在这台电脑上运行任务。',
           pairing: {
@@ -1754,6 +1758,9 @@ export const zh: Messages = {
       olderProtocolVersion: '（旧协议）',
       upgradeNode: '升级节点',
       upgradingNode: '正在升级节点…',
+      desktopOutdated: '该桌面端运行的是 SuperOne {{remoteVersion}}，本机为 {{targetVersion}}。除非对方在远程控制设置中关闭，否则它会自动更新。',
+      desktopOutdatedManual: '该桌面端运行的是 SuperOne {{remoteVersion}}，本机为 {{targetVersion}}。请在那台电脑上更新 SuperOne。',
+      updateDesktop: '更新 SuperOne',
       redeployDevNode: '重新部署开发版',
       upgradeNodeSuccess: '节点已升级到 {{version}}',
       redeployDevNodeSuccess: '开发版节点已重新部署（{{version}}）',

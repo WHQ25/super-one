@@ -1133,8 +1133,9 @@ export interface EnvironmentAPI extends MediaComposerAPI {
     }
   }>
   /**
-   * Install this desktop's CLI version on an already-paired node, restart it,
-   * and reconnect. Only valid when `nodeUpgrade.canUpgradeOverSsh` is true.
+   * Bring a paired node to this desktop's version: reinstall a CLI node over
+   * SSH (`nodeUpgrade.canUpgradeOverSsh`), or have a paired desktop update
+   * itself (`nodeUpgrade.canUpdateApp`). Resolves once it reconnects on it.
    */
   upgradeNode(connectionId: string): Promise<{ version: string; warnings: string[] }>
   /** Host aliases from the local OpenSSH client config (~/.ssh/config). */

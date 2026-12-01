@@ -198,11 +198,13 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
     label: string
     remoteVersion: string | null
     targetVersion: string
+    /** A paired desktop updating its app, not a CLI node being reinstalled. */
+    desktop: boolean
   }>>>({})
   const upgradingLabels = useMemo(() => {
     const labels: Record<string, string> = {}
     for (const [connectionId, node] of Object.entries(upgradingNodes)) {
-      labels[connectionId] = t('sidebar.hostUpgrading', {
+      labels[connectionId] = t(node.desktop ? 'sidebar.hostDesktopUpdating' : 'sidebar.hostUpgrading', {
         label: node.label,
         ...nodeUpgradeVersions(node, t),
       })
@@ -519,9 +521,11 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
     [hostItems, experimentalRemoteNodesEnabled],
   )
 
-  // Keep the node on the desktop's CLI version without asking. Releases are
+  // Keep the node on the desktop's version without asking. Releases are
   // frequent and a stale node breaks model discovery and agent turns outright.
-  // The install shows on the environment row; a toast only reports the outcome.
+  // A CLI node is reinstalled over SSH; a paired desktop updates itself unless
+  // its user turned that off. Either restart continues the sessions running
+  // there. The install shows on the environment row; a toast reports the outcome.
   useEffect(() => {
     for (const host of remoteHosts) {
       const upgrade = host.nodeUpgrade
@@ -529,7 +533,7 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
       if (handledOutdatedHostsRef.current.has(host.connectionId)) continue
       handledOutdatedHostsRef.current.add(host.connectionId)
 
-      if (!upgrade.canUpgradeOverSsh) {
+      if (!upgrade.canUpgradeOverSsh && !upgrade.canUpdateApp) {
         toast.warning(
           t('sidebar.hostOutdatedManual', { label: host.label, ...nodeUpgradeVersions(upgrade, t) }),
         )
@@ -546,6 +550,7 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
                 label: host.label,
                 remoteVersion: upgrade.remoteVersion,
                 targetVersion: upgrade.targetVersion,
+                desktop: !upgrade.canUpgradeOverSsh,
               },
             }
       ))
@@ -553,11 +558,13 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
         try {
           const result = await window.environment.upgradeNode(connectionId)
           toast.success(
-            t('sidebar.hostUpgraded', { label: host.label, version: result.version }),
+            t(upgrade.canUpgradeOverSsh ? 'sidebar.hostUpgraded' : 'sidebar.hostDesktopUpdated', { label: host.label, version: result.version }),
           )
           for (const w of result.warnings) toast.warning(w)
         } catch (err) {
-          handledOutdatedHostsRef.current.delete(connectionId)
+          // A desktop that refused (updates off, or its feed has another
+          // version) refuses again; its Environments row can retry by hand.
+          if (upgrade.canUpgradeOverSsh) handledOutdatedHostsRef.current.delete(connectionId)
           toast.error(
             t('sidebar.hostUpgradeFailed', {
               label: host.label,

@@ -293,7 +293,19 @@ relay room (`relay.roomId`, routing only; §11.4).
 `nohup`, `local-electron`. Only `systemd-user` has an installer
 (`apps/cli/src/systemd/install.ts`). SuperOne records how it installed a node for
 diagnostics and upgrades; the node stays usable if one client forgets that
-profile.
+profile. A paired desktop records none: it reports itself as `local-electron`
+by serving `app.update` (`DESKTOP_APP_UPDATE_METHOD`).
+
+A node older than the desktop is brought to the desktop's version without
+asking (`upgradeRemoteNode`): a CLI node paired over SSH is reinstalled and
+restarted; a paired desktop is asked to update itself through `app.update`
+(`{ targetVersion }`, `node:admin`). That desktop refuses when its user turned
+off *Allow Paired Desktops to Update SuperOne*, or when its own update feed
+offers a different version, since installing that could leave it newer than
+the controller. Otherwise it downloads, prepares harnesses and restarts, and
+the controller waits until it reports the target version. Either restart
+continues the sessions that were running (§9.3). Other nodes get the manual
+instruction.
 
 ## 7. Runtime Ownership
 
@@ -623,6 +635,7 @@ Client acknowledgement is a delivery cursor, not a shared `read` flag.
 |---|---|---|---|---|
 | Client/network/SSH tunnel disconnect | continues | continues | remains pending | reconnect snapshot plus cursor resumes the same live runtime |
 | Desktop-initiated node upgrade | interrupted, then continued | closes | persisted | the restart script leaves `restart-intent` in the node home; the stopping node records its running sessions and the new build sends each a continuation message on its provider session |
+| Desktop app update (its own Restart, or `app.update`) | interrupted, then continued | closes | not restored | the quit to install records the running sessions; the relaunched app sends each a continuation message |
 | Other graceful node restart | interrupted | closes | persisted | Session remains usable; later turns resume from provider metadata (`coldSessionResume`) |
 | Node or systemd crash | dies with the node cgroup | dies | persisted | startup reconciliation marks running work interrupted, keeps committed output, permits a later turn from durable resume state |
 | Provider subprocess crash | current turn ends in error/interrupted | unaffected | reconciled | provider restarts for a later turn |

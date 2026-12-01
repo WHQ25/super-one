@@ -26,6 +26,7 @@ function makeSettings(overrides: Partial<AppSettings> = {}): AppSettings {
     dshSubagentModelSelection: { enabled: false, allowedModels: [] },
     crispText: true,
     autoExpandFileDiffs: false,
+    allowControllerAppUpdate: true,
     editorVimMode: false,
     editorRelativeLineNumbers: false,
     autoExpandReasoning: false,

@@ -74,6 +74,12 @@ export const DESKTOP_STATUS_ITEMS: EnvironmentListItem[] = [
     lastError: 'unauthorized: client session suspended',
   }),
   desktop('home', 'Home-Mini', 'http://Home-Mini.local:7791', { state: 'connecting' }),
+  desktop('behind', 'Lab-MacBook', 'http://Lab-MacBook.local:7791', {
+    state: 'connected',
+    activePath: 'lan',
+    installationProfile: 'local-electron',
+    nodeUpgrade: { remoteVersion: '0.69.0', targetVersion: '0.71.2', canUpgradeOverSsh: false, canUpdateApp: true },
+  }),
   desktop('old', 'Old-MacBook', 'http://Old-MacBook.local:7791', {
     state: 'blocked',
     blockReason: 'revoked',

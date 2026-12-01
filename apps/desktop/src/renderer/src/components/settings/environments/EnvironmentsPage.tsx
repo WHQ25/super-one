@@ -241,10 +241,12 @@ export function EnvironmentsPage() {
   function handleUpgrade(item: EnvironmentListItem): void {
     void run(item.connectionId, async () => {
       const result = await window.environment.upgradeNode(item.connectionId)
-      toast.success(t(
-        devBuild ? 'settings.environments.redeployDevNodeSuccess' : 'settings.environments.upgradeNodeSuccess',
-        { version: result.version },
-      ))
+      toast.success(item.nodeUpgrade?.canUpdateApp && !item.nodeUpgrade.canUpgradeOverSsh
+        ? t('sidebar.hostDesktopUpdated', { label: item.label, version: result.version })
+        : t(
+          devBuild ? 'settings.environments.redeployDevNodeSuccess' : 'settings.environments.upgradeNodeSuccess',
+          { version: result.version },
+        ))
       for (const w of result.warnings) toast.warning(w)
     })
   }
@@ -435,6 +437,7 @@ export function EnvironmentsPage() {
                             void run(item.connectionId, () => window.environment.connect(item.connectionId))
                           }
                           onRepair={() => handleRepair(item)}
+                          onUpdate={() => handleUpgrade(item)}
                           onForget={() => handleForget(item)}
                           onRename={(name) => handleRename(item, name)}
                         />
@@ -701,6 +704,7 @@ export function DesktopNodeRow({
   actionsLocked = false,
   onRetry,
   onRepair,
+  onUpdate,
   onForget,
   onRename,
 }: {
@@ -709,6 +713,8 @@ export function DesktopNodeRow({
   actionsLocked?: boolean
   onRetry: () => void
   onRepair: () => void
+  /** Have this desktop update SuperOne to this computer's version. */
+  onUpdate: () => void
   onForget: () => void
   onRename: (name: string) => Promise<void>
 }) {
@@ -739,13 +745,21 @@ export function DesktopNodeRow({
         <Loader2 className="size-4 animate-spin text-muted-foreground" />
       </span>
     )
-    : actionsLocked || live || connecting || identityConflict
+    : actionsLocked || connecting || identityConflict
       ? null
-      : (
-        <IconButton size="md" tooltip={retryLabel} onClick={authBlocked ? onRepair : onRetry}>
-          <RefreshCw />
-        </IconButton>
-      )
+      : live
+        ? item.nodeUpgrade?.canUpdateApp
+          ? (
+            <IconButton size="md" tooltip={t('settings.environments.updateDesktop')} onClick={onUpdate}>
+              <ArrowUpCircle />
+            </IconButton>
+          )
+          : null
+        : (
+          <IconButton size="md" tooltip={retryLabel} onClick={authBlocked ? onRepair : onRetry}>
+            <RefreshCw />
+          </IconButton>
+        )
 
   return (
     <DeviceRow
@@ -769,6 +783,16 @@ export function DesktopNodeRow({
       {item.credentialInMemoryOnly && (
         <p className="mt-1.5 text-xs text-destructive">
           {t('settings.environments.credentialInMemoryOnly')}
+        </p>
+      )}
+      {live && item.nodeUpgrade && (
+        <p className="mt-1.5 text-xs text-warning">
+          {item.nodeUpgrade.canUpdateApp
+            ? t('settings.environments.desktopOutdated', nodeUpgradeVersions(item.nodeUpgrade, t))
+            : item.installationProfile === 'local-electron'
+              ? t('settings.environments.desktopOutdatedManual', nodeUpgradeVersions(item.nodeUpgrade, t))
+              // A CLI node reached without SSH lands on this card too.
+              : `${t('settings.environments.nodeOutdated', nodeUpgradeVersions(item.nodeUpgrade, t))} ${t('settings.environments.nodeOutdatedManual')}`}
         </p>
       )}
     </DeviceRow>

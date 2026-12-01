@@ -490,6 +490,12 @@ The sidebar lists rooms with unread counts, the room view draws the log
 notices and stop, the
 sidebar Bots `+` menu creates rooms, and the room header edits or deletes them.
 
+Bots address each other by handle, which the user never chose and may not
+recognize (`@bot-2`). Where a bot's message is drawn (the log and the sidebar
+preview) each member's handle reads as `@Name` (`roomDisplayText`), outside
+code. The log itself, what is copied or forwarded, and what members read keep
+the handle.
+
 A member that starts no turn now (`botIsOffline`: paused, or its harness is
 switched off) is marked Offline on its messages, in the member list and in the
 `@` popup. The mark comes from the live bot list, so it follows a pause made

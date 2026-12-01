@@ -177,6 +177,30 @@ export function parseRoomMentions(
   return found
 }
 
+const CODE_SPANS = /(```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)|`[^`\n]*`)/g
+
+/**
+ * A bot's message as the user reads it. Bots address each other by handle,
+ * which is unique where names are not, and the user knows them by name: each
+ * `@slug` of a member is shown as `@Name`. Display only: the log, what is
+ * copied or forwarded and what members read keep the handle. Code is left as
+ * written.
+ */
+export function roomDisplayText(text: string, members: readonly Pick<RoomMember, 'name' | 'slug'>[]): string {
+  const names = new Map<string, string>()
+  for (const member of members) {
+    if (member.slug && member.name && member.slug.toLowerCase() !== member.name.toLowerCase()) names.set(member.slug.toLowerCase(), member.name)
+  }
+  if (!names.size || !text.includes('@')) return text
+  // Longest first, so `@ops-2` is never read as `@ops`.
+  const handles = [...names.keys()].sort((a, b) => b.length - a.length).map(escapeRegExp)
+  const pattern = new RegExp(`(^|[^\\w@])@(${handles.join('|')})(?![\\w-])`, 'gi')
+  return text
+    .split(CODE_SPANS)
+    .map((part, index) => index % 2 ? part : part.replace(pattern, (_match, before: string, slug: string) => `${before}@${names.get(slug.toLowerCase())}`))
+    .join('')
+}
+
 function buildRoomMentionReminders(
   messages: readonly Pick<RoomMessage, 'content' | 'structuredMentions'>[],
   harness: 'claude' | 'codex' = 'claude',
@@ -375,13 +399,16 @@ export function isRoomPass(text: string): boolean {
 
 export function roomMessagePreview(
   message: Pick<RoomMessage, 'sender' | 'content' | 'forwarded'>,
-  members: readonly Pick<RoomMember, 'botId' | 'name'>[],
+  members: readonly (Pick<RoomMember, 'botId' | 'name'> & Partial<Pick<RoomMember, 'slug'>>)[],
   max = BOT_REPLY_PREVIEW_MAX,
 ): string | undefined {
   const flat = (text: string) => stripMiniAppMarkup(text).replace(/\s+/g, ' ').trim()
   const first = message.forwarded?.[0]
   // A forward without a note previews the first message it carries.
-  const body = flat(message.content) || (first ? flat(`${first.senderName}: ${first.content}`) : '')
+  const content = message.sender.kind === 'bot'
+    ? roomDisplayText(message.content, members.flatMap((member) => member.slug ? [{ name: member.name, slug: member.slug }] : []))
+    : message.content
+  const body = flat(content) || (first ? flat(`${first.senderName}: ${first.content}`) : '')
   if (!body) return undefined
   const sender = message.sender
   const senderName = sender.kind === 'bot'

@@ -57,6 +57,34 @@ export const SkippedTurns: Story = {
   },
 }
 
+const NAMED = [
+  { botId: 'bot-a', name: '运维助手', slug: 'bot', avatar: { emoji: '🛠️' } },
+  { botId: 'bot-b', name: '文档助手', slug: 'bot-2', avatar: { emoji: '📚' } },
+]
+
+/** Bots address each other by handle (`@bot-2`); the user reads the member's name. Code keeps the handle. */
+export const HandlesShownAsNames: Story = {
+  args: {
+    roomId: 'room-release',
+    api: botApiFixture([], {
+      rooms: [roomFixture({ members: NAMED })],
+      roomMessages: {
+        'room-release': [
+          roomMessage({ kind: 'user' }, '@bot 今天能发版吗？', ['bot-a']),
+          roomMessage({ kind: 'bot', botId: 'bot-a' }, '迁移已在预发环境跑完。@bot-2 请确认发布说明，句柄写作 `@bot-2`。', ['bot-b']),
+          roomMessage({ kind: 'bot', botId: 'bot-b' }, '发布说明已更新，@bot 可以发版了。', ['bot-a']),
+        ],
+      },
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(await canvas.findByText(/@文档助手 请确认发布说明/)).toBeVisible()
+    await expect(canvas.getByText(/@运维助手 可以发版了/)).toBeVisible()
+    await expect(canvas.getByText('@bot-2')).toBeVisible()
+  },
+}
+
 const WITH_OFFLINE = [
   botFixture({ id: 'bot-ops', slug: 'ops', name: 'Ops', description: 'Runs deploys and migrations.' }),
   botFixture({ id: 'bot-docs', slug: 'docs-keeper', name: 'Docs Keeper', description: 'Keeps the release notes.', state: 'paused', pausedAt: '2026-11-28T09:00:00.000Z' }),

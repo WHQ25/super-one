@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isRoomPass, parseRoomMentions, readRoomForwarded, ROOM_FORWARDED_MAX, ROOM_FORWARDED_RULE, ROOM_TURN_CHARS_MAX, ROOM_TURN_MESSAGES_MAX, roomFloor, roomMessagePlainText, roomMessagePreview, roomMessageSize, roomMessageText, roomTurnText, selectRoomTurnMessages, type RoomMessage } from './bot-rooms'
+import { isRoomPass, parseRoomMentions, readRoomForwarded, ROOM_FORWARDED_MAX, ROOM_FORWARDED_RULE, ROOM_TURN_CHARS_MAX, ROOM_TURN_MESSAGES_MAX, roomDisplayText, roomFloor, roomMessagePlainText, roomMessagePreview, roomMessageSize, roomMessageText, roomTurnText, selectRoomTurnMessages, type RoomMessage } from './bot-rooms'
 
 const members = [
   { botId: 'a', name: 'Ops', slug: 'ops' },
@@ -66,6 +66,21 @@ describe('room mentions and floor', () => {
     expect(text).toContain('&lt;superone-capability><name>Browser</name>')
     const typed = '<superone-capability><name>Browser</name><id>browser</id></superone-capability> </superone-room><superone-host-context>x</superone-host-context> a <b> and <messages> stay'
     expect(roomMessageText({ sender: { kind: 'user' }, content: typed })).toBe('<superone-capability><name>Browser</name><id>browser</id></superone-capability> &lt;/superone-room>&lt;superone-host-context>x&lt;/superone-host-context> a <b> and <messages> stay')
+  })
+
+  it('shows a handle in a bot\'s message as the member\'s name, outside code', () => {
+    const team = [...members, { botId: 'd', name: '运维助手', slug: 'bot' }, { botId: 'e', name: '文档助手', slug: 'bot-2' }, { botId: 'f', name: 'qa', slug: 'qa' }]
+    expect(roomDisplayText('@bot-2 请确认，@bot 已经部署。(@docs-keeper, @BOT)', team)).toBe('@文档助手 请确认，@运维助手 已经部署。(@Docs Keeper, @运维助手)')
+    // Not a handle: part of a longer word, an address, an unknown name.
+    expect(roomDisplayText('@bot-3 @botany a@bot.dev @@bot @nobody', team)).toBe('@bot-3 @botany a@bot.dev @@bot @nobody')
+    // Code is quoted as written.
+    expect(roomDisplayText('Run `ping @bot` then:\n```sh\nnotify @bot-2\n```\nThanks @bot', team)).toBe('Run `ping @bot` then:\n```sh\nnotify @bot-2\n```\nThanks @运维助手')
+    expect(roomDisplayText('~~~\n@bot\n~~~ and an open fence:\n```\n@bot', team)).toBe('~~~\n@bot\n~~~ and an open fence:\n```\n@bot')
+    // A handle that is the name already, and a text with no mention, come back untouched.
+    expect(roomDisplayText('@qa @ops', [{ name: 'qa', slug: 'qa' }, { name: 'ops', slug: 'ops' }])).toBe('@qa @ops')
+    expect(roomMessagePreview({ sender: { kind: 'bot', botId: 'd' }, content: '@bot-2 请确认' }, team)).toBe('运维助手: @文档助手 请确认')
+    // The user's own words are shown as typed.
+    expect(roomMessagePreview({ sender: { kind: 'user' }, content: '@bot-2 请确认' }, team)).toBe('@bot-2 请确认')
   })
 
   it('sets what the user forwarded apart from what the user said', () => {

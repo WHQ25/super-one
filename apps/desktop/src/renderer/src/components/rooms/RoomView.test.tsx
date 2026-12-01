@@ -66,6 +66,18 @@ describe('RoomView', () => {
     expect(actions.querySelector('[aria-label="bots.forward.forward"]')).toBeTruthy()
   })
 
+  it('shows the member\'s name where a bot wrote its handle, and copies the message as written', async () => {
+    const written = 'Tests pass. @docs-keeper can you confirm? `@docs-keeper` is the handle.'
+    const reply: RoomMessage = { id: 'r1', roomId: 'room-release', seq: 1, sender: { kind: 'bot', botId: 'bot-qa' }, content: written, mentions: ['bot-docs'], createdAt: new Date(0).toISOString() }
+    const copy = vi.fn(async () => {})
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: copy }, configurable: true })
+    const { container } = render(<RoomView roomId="room-release" api={botApiFixture([], { rooms: [roomFixture()], roomMessages: { 'room-release': [reply] } })} bots={[]} />)
+
+    expect(await screen.findByText('Tests pass. @Docs Keeper can you confirm? `@docs-keeper` is the handle.')).toBeTruthy()
+    await userEvent.click(container.querySelector('[data-room-message-actions="bot"] [aria-label="chat.messageMenu.copy"]')!)
+    await waitFor(() => expect(copy).toHaveBeenCalledWith(written))
+  })
+
   it('shows a failed load with a way to retry instead of spinning forever', async () => {
     const fixture = botApiFixture([], { rooms: [roomFixture()], roomMessages: { 'room-release': ROOM_CONVERSATION } })
     const roomMessages = vi.fn(fixture.roomMessages).mockRejectedValueOnce(new Error('node offline'))

@@ -9,7 +9,7 @@ import { Fragment, useCallback, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AnimatePresence, motion } from 'motion/react'
 import { Check, Copy, Forward, ListChecks } from 'lucide-react'
-import { roomMessagePlainText, type RoomForwardedMessage, type RoomMember, type RoomMessage, type RoomNotice } from '@superone/shared/bot-rooms'
+import { roomDisplayText, roomMessagePlainText, type RoomForwardedMessage, type RoomMember, type RoomMessage, type RoomNotice } from '@superone/shared/bot-rooms'
 import { cn } from '@superone/ui/lib/utils'
 import {
   BotChatBotBubble,
@@ -251,7 +251,9 @@ export function RoomLogPresenter({
             </Fragment>
           )
         }
-        const segments = renderBody && !renderMarkdown ? null : splitMarkdownProseSegments(message.content)
+        // Bots address each other by handle; the user reads the member's name.
+        const shown = roomDisplayText(message.content, members)
+        const segments = renderBody && !renderMarkdown ? null : splitMarkdownProseSegments(shown)
         const lastProseIndex = segments ? segments.findLastIndex((segment) => segment.kind === 'prose') : 0
         const proseWithReactions = (content: ReactNode, key?: number) => (
           <div key={key} className="relative w-fit min-w-0 max-w-[90%]">
@@ -293,7 +295,7 @@ export function RoomLogPresenter({
                         return <BotChatBotBubble key={index}>{renderText(segment.text)}</BotChatBotBubble>
                       })
                     ) : (
-                      proseWithReactions(renderText(message.content))
+                      proseWithReactions(renderText(shown))
                     )}
                     {!selectionMode && (
                       <div

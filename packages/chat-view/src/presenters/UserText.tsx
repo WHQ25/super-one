@@ -9,11 +9,14 @@ import { isLongPaste, mentionCopyText, mentionLabel, type UserMention } from '@s
 import { findWebLinks } from '@superone/shared/web-links'
 import type { ReactNode } from 'react'
 import { PasteChipPresenter } from './PasteChip'
+import { useRoomAgentMentionIcon } from './RoomMentionMembers'
 import { useUserBubblePorts, type ChipActions } from './user-bubble-ports'
 
 /** A mention chip's icon: the shared artwork where there is one, else the host's. */
 export function MentionChipIcon({ kind, value, label }: { kind: string; value: string; label: string }) {
   const { MentionIcon } = useUserBubblePorts()
+  const roomIcon = useRoomAgentMentionIcon(kind, value)
+  if (roomIcon) return roomIcon
   if (kind === 'agent-profile') return <AgentProfileIcon refValue={value} />
   return staticMentionIcon(kind, value) ?? <MentionIcon kind={kind} value={value} label={label} />
 }

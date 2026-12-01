@@ -47,6 +47,7 @@
     "./presenters/BotToolBlock": "./src/presenters/BotToolBlock.tsx",
     "./presenters/BotNoticeRow": "./src/presenters/BotNoticeRow.tsx",
     "./presenters/RoomLog": "./src/presenters/RoomLog.tsx",
+    "./presenters/RoomMentionMembers": "./src/presenters/RoomMentionMembers.tsx",
     "./presenters/AutomationToolBlock": "./src/presenters/AutomationToolBlock.tsx",
     "./presenters/BashTerminalPresenter": "./src/presenters/BashTerminalPresenter.tsx",
     "./presenters/bash-tool-display": "./src/presenters/bash-tool-display.ts",

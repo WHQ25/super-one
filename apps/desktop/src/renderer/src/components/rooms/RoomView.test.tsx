@@ -7,7 +7,7 @@ import { en } from '@superone/shared/i18n/en'
 import { zh } from '@superone/shared/i18n/zh'
 import { botApiFixture } from '../bots/bot-api-fixture'
 import { botFixture } from '../sidebar/bot-fixtures'
-import { liveRoomApi, ROOM_CONVERSATION, roomFixture } from './room-fixtures'
+import { liveRoomApi, ROOM_CONVERSATION, roomFixture, roomMessage } from './room-fixtures'
 import type { RoomMessage } from '@superone/shared/bot-rooms'
 import { RoomView } from './RoomView'
 
@@ -192,6 +192,45 @@ describe('RoomView', () => {
         { mentions: [{ kind: 'agent', value: 'docs-keeper', displayName: 'Docs Keeper' }] },
       )
     })
+  })
+
+  it('offers @all first, and draws each @ chip with its member\'s avatar', async () => {
+    const user = userEvent.setup()
+    const api = botApiFixture([], {
+      rooms: [roomFixture()],
+      roomMessages: { 'room-release': [] },
+    })
+    const postSpy = vi.spyOn(api, 'postRoomMessage')
+    const { container } = render(<RoomView roomId="room-release" api={api} bots={[]} />)
+
+    const input = await screen.findByRole('textbox')
+    await user.type(input, '@')
+    const options = await screen.findAllByRole('option')
+    expect(options[0]!.textContent).toContain('rooms.mentionAllHint')
+    await user.click(options[0]!)
+    await user.keyboard(' @do')
+    await user.click(await screen.findByRole('option', { name: /Docs Keeper/ }))
+
+    const chips = [...container.querySelectorAll('[data-room-composer] [data-mention-kind="agent"]')]
+    expect(chips.map((chip) => chip.querySelector('[data-bot-avatar]') !== null)).toEqual([false, true])
+    expect(chips[0]!.querySelector('svg')).toBeTruthy()
+
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(postSpy).toHaveBeenCalledWith('room-release', expect.stringContaining('<value>all</value>'), {
+      mentions: [{ kind: 'agent', value: 'all', displayName: 'all' }, { kind: 'agent', value: 'docs-keeper', displayName: 'Docs Keeper' }],
+    }))
+  })
+
+  it('draws the user\'s sent @ chips with the member\'s avatar, and @all with the group mark', async () => {
+    const ref = (value: string, name: string) => `<superone-ref><kind>agent</kind><name>${name}</name><value>${value}</value></superone-ref>`
+    const api = botApiFixture([], {
+      rooms: [roomFixture()],
+      roomMessages: { 'room-release': [roomMessage({ kind: 'user' }, `${ref('all', 'all')} ${ref('qa', 'QA')} ship it?`, ['bot-qa'])] },
+    })
+    const { container } = render(<RoomView roomId="room-release" api={api} bots={[]} />)
+    await screen.findByText(/ship it\?/)
+    const chips = [...container.querySelectorAll('[data-room-message="user"] .mention-chip')]
+    expect(chips.map((chip) => chip.querySelector('[data-bot-avatar]')?.getAttribute('data-bot-avatar') ?? null)).toEqual([null, expect.any(String)])
   })
 
   it('marks a member that is offline on its messages and in the @mention popup, and still lets the user mention it', async () => {

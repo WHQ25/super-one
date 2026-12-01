@@ -81,7 +81,7 @@ import { useMcpMentionSearch } from '@/components/mcp-apps/mention-search'
 import type { McpAppRoute } from '@/components/mcp-apps/desktop-executor'
 import { McpMentionRow, McpMentionStatus, mcpMentionFlatItems, type McpMentionFlatItem } from './McpMentionRows'
 import { botIsOffline, type BotSummary } from '@superone/shared/bot'
-import type { RoomMember } from '@superone/shared/bot-rooms'
+import { ROOM_MENTION_ALL, type RoomMember } from '@superone/shared/bot-rooms'
 import {
   BOT_MENTION_GROUP_ORDER,
   botMentionGroupKey,
@@ -902,6 +902,18 @@ export const MentionPopup = forwardRef<MentionPopupHandle, MentionPopupProps>(
       }
       const trimmed = query.trim()
       const out: FlatItem[] = []
+      const allIdx = fuzzyIndices(ROOM_MENTION_ALL, trimmed)
+      if (allIdx !== null) {
+        out.push({
+          kind: 'bot-ref',
+          id: ROOM_MENTION_ALL,
+          slug: ROOM_MENTION_ALL,
+          name: ROOM_MENTION_ALL,
+          description: t('rooms.mentionAllHint'),
+          everyone: true,
+          matchIndices: allIdx,
+        })
+      }
       for (const member of roomMembers) {
         const nameIdx = fuzzyIndices(member.name, trimmed)
         const slugIdx = fuzzyIndices(member.slug, trimmed)
@@ -921,7 +933,7 @@ export const MentionPopup = forwardRef<MentionPopupHandle, MentionPopupProps>(
         })
       }
       return out
-    }, [activeBot, isRoomMode, roomMembers, roomBots, isPortalMode, query, botData])
+    }, [activeBot, isRoomMode, roomMembers, roomBots, isPortalMode, query, botData, t])
 
     const matchedDesktopApps = useMemo<FlatItem[]>(() => {
       // Computer Use lists every installed app. A connected browser extension

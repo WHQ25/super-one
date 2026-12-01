@@ -1,10 +1,13 @@
-import { connect, type Socket } from 'node:net'
+import type { Socket } from 'node:net'
 import {
   TunnelMux,
   type TunnelResetReason,
   type TunnelStream,
   type TunnelStreamHandlers,
+  type TunnelTarget,
 } from '@superone/shared/environment/loopback-tunnel'
+import { dialLoopback, dialTcp, type LoopbackDial } from './loopback-dial'
+import { createLoopbackH2Proxy, type LoopbackH2Proxy } from './loopback-h2-proxy'
 
 /**
  * Join one tunnel stream to one TCP socket, with back-pressure both ways: the
@@ -53,7 +56,7 @@ export interface LoopbackTunnelServerOptions {
   /** Ports never reached through the tunnel: the node's own listener, which authenticates its peers by other means. */
   blockedPorts?(): readonly number[]
   /** Test seam for the dial. */
-  dial?: (host: string, port: number) => Socket
+  dial?: LoopbackDial
 }
 
 export interface LoopbackTunnelServer {
@@ -61,55 +64,42 @@ export interface LoopbackTunnelServer {
   close(): void
 }
 
-const LOOPBACK_HOSTS = ['127.0.0.1', '::1'] as const
-
 /**
  * The node half of the loopback tunnel for one connection. A stream reaches
  * this host's loopback addresses and nothing else: the target is a port, never
- * a host, so the tunnel cannot be pointed at the node's network.
+ * a host, so the tunnel cannot be pointed at the node's network. The HTTP/2
+ * proxy target (`loopback-h2-proxy.ts`) keeps the same rule per request.
  */
 export function createLoopbackTunnelServer(opts: LoopbackTunnelServerOptions): LoopbackTunnelServer {
-  const dial = opts.dial ?? ((host, port) => connect({ host, port, allowHalfOpen: true }))
+  const dial = opts.dial ?? dialTcp
+  let proxy: LoopbackH2Proxy | null = null
 
-  const accept = (stream: TunnelStream, target: { port: number }): TunnelResetReason | void => {
-    if (!opts.allowed() || opts.blockedPorts?.().includes(target.port)) return 'forbidden'
-    let cancelled = false
-    let pending: Socket | null = null
-    stream.handlers = {
-      onClose: () => {
-        cancelled = true
-        pending?.destroy()
-      },
+  const accept = (stream: TunnelStream, target: TunnelTarget): TunnelResetReason | void => {
+    if (!opts.allowed()) return 'forbidden'
+    if ('proxy' in target) {
+      proxy ??= createLoopbackH2Proxy({ allowed: opts.allowed, blockedPorts: opts.blockedPorts, dial })
+      proxy.serve(stream)
+      return
     }
-    // A dev server may listen on IPv4 only, IPv6 only or both.
-    const attempt = (index: number): void => {
-      const socket = dial(LOOPBACK_HOSTS[index]!, target.port)
-      pending = socket
-      const onError = (): void => {
-        socket.destroy()
-        if (cancelled) return
-        if (index + 1 < LOOPBACK_HOSTS.length) attempt(index + 1)
-        else stream.reset('connection_refused')
+    if (opts.blockedPorts?.().includes(target.port)) return 'forbidden'
+    let cancel = (): void => {}
+    stream.handlers = { onClose: () => cancel() }
+    cancel = dialLoopback(target.port, dial, (socket) => {
+      if (!socket) {
+        stream.reset('connection_refused')
+        return
       }
-      socket.once('error', onError)
-      socket.once('connect', () => {
-        socket.off('error', onError)
-        pending = null
-        if (cancelled) {
-          socket.destroy()
-          return
-        }
-        socket.setNoDelay(true)
-        pipeTunnelStream(stream, socket)
-        stream.opened()
-      })
-    }
-    attempt(0)
+      pipeTunnelStream(stream, socket)
+      stream.opened()
+    })
   }
 
   const mux = new TunnelMux({ send: opts.send, accept })
   return {
     receive: (frame) => mux.receive(frame),
-    close: () => mux.close(),
+    close: () => {
+      mux.close()
+      proxy?.close()
+    },
   }
 }

@@ -10,12 +10,13 @@ import {
   TunnelMux,
   type TunnelResetReason,
   type TunnelStream,
+  type TunnelTarget,
 } from './loopback-tunnel'
 
 const bytes = (size: number, fill = 7) => new Uint8Array(size).fill(fill)
 
 /** A controller and a node mux joined by queues the test pumps by hand. */
-function pair(accept?: (stream: TunnelStream, target: { port: number }) => TunnelResetReason | void) {
+function pair(accept?: (stream: TunnelStream, target: TunnelTarget) => TunnelResetReason | void) {
   const toNode: Uint8Array[] = []
   const toController: Uint8Array[] = []
   const controller = new TunnelMux({ send: (frame) => toNode.push(frame) })
@@ -107,6 +108,21 @@ describe('TunnelMux', () => {
     expect(stream.write(bytes(1))).toBe(true)
   })
 
+  it('lets a receiver grant more than the initial window', () => {
+    let received = 0
+    const { controller, pump } = pair((stream, target) => {
+      expect(target).toEqual({ proxy: 'h2c' })
+      stream.handlers = { onData: (chunk) => { received += chunk.length } }
+      stream.grant(TUNNEL_INITIAL_WINDOW)
+      stream.opened()
+    })
+    const stream = controller.open({ proxy: 'h2c' }, {})!
+    pump()
+    expect(stream.write(bytes(2 * TUNNEL_INITIAL_WINDOW))).toBe(true)
+    pump()
+    expect(received).toBe(2 * TUNNEL_INITIAL_WINDOW)
+  })
+
   it('resets a sender that ignores the window', () => {
     const closed: Array<TunnelResetReason | undefined> = []
     const { node, toController } = pair((stream) => {
@@ -122,7 +138,7 @@ describe('TunnelMux', () => {
 
   it('refuses a bad target, a refused accept and streams past the limit', () => {
     const reasons: string[] = []
-    const { controller, pump } = pair((_stream, target) => (target.port === 22 ? 'forbidden' : undefined))
+    const { controller, pump } = pair((_stream, target) => ('port' in target && target.port === 22 ? 'forbidden' : undefined))
     const open = (port: number) => controller.open({ port }, { onClose: (reason) => reasons.push(String(reason)) })
     open(22)
     pump()

@@ -4,10 +4,12 @@ import { currentHostActionConnection } from './artifact-registry'
 export type LocalhostChoice = 'session' | 'desktop'
 
 /**
- * Plain HTTP/1.1 through the tunnel waits a round trip per request on a few
- * connections; HTTPS gets HTTP/2, which multiplexes them, and a node partition
- * accepts any loopback certificate (`loopback-browser-route.ts`). Measured on a
- * ~320 ms link: 200 modules in 42 s over HTTP/1.1, 2 s over HTTP/2.
+ * On a node without the HTTP/2 proxy (`loopbackH2ProxyV1`), plain HTTP/1.1
+ * through the tunnel waits a round trip per request on a few connections;
+ * HTTPS gets HTTP/2, which multiplexes them, and a node partition accepts any
+ * loopback certificate (`loopback-browser-route.ts`). Measured on a ~320 ms
+ * link: 200 modules in 42 s over HTTP/1.1, 2 s over HTTP/2. A node with the
+ * proxy multiplexes plain HTTP already, so it gets no note.
  */
 const PLAIN_HTTP_TUNNEL_NOTE =
   'This loopback page comes through the tunnel over plain http, which pays a network round trip per request. If it loads slowly (an unbundled dev server), serve it over https instead: a self-signed certificate is accepted for localhost here, and the page then loads over HTTP/2, many times faster.'
@@ -40,8 +42,10 @@ export async function loopbackRouting(
   const loopbackUrl = url != null && isLoopbackUrl(url)
   if (localhost !== 'session' && !loopbackUrl) return {}
   const { getEnvironmentHost } = await import('../environment/environment-host')
-  if (getEnvironmentHost().servesLoopbackTunnel(connectionId)) {
-    return { loopbackConnectionId: connectionId, ...(loopbackUrl && isPlainHttp(url) ? { note: PLAIN_HTTP_TUNNEL_NOTE } : {}) }
+  const host = getEnvironmentHost()
+  if (host.servesLoopbackTunnel(connectionId)) {
+    const slowPlainHttp = loopbackUrl && isPlainHttp(url) && !host.servesLoopbackH2Proxy(connectionId)
+    return { loopbackConnectionId: connectionId, ...(slowPlainHttp ? { note: PLAIN_HTTP_TUNNEL_NOTE } : {}) }
   }
   const unavailable = 'This session\'s machine does not offer the loopback tunnel (SuperOne on it is too old, or the tunnel is switched off there)'
   if (localhost === 'session') return { error: `${unavailable}. Its localhost cannot be opened in the browser.` }

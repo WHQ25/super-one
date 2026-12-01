@@ -1,4 +1,6 @@
 import { mkdtempSync, rmSync } from 'node:fs'
+import { createServer as createHttpServer } from 'node:http'
+import { connect as connectH2 } from 'node:http2'
 import { createServer, type AddressInfo, type Server } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -33,7 +35,8 @@ import {
   startNodeServer,
   type NodeServerHandle,
 } from '@superone/runtime/server'
-import type { TunnelResetReason, TunnelStream } from '@superone/shared/environment/loopback-tunnel'
+import { tunnelStreamDuplex } from '@superone/runtime/server/loopback-h2-proxy'
+import { TUNNEL_INITIAL_WINDOW, TUNNEL_PROXY_WINDOW, type TunnelResetReason, type TunnelStream } from '@superone/shared/environment/loopback-tunnel'
 import { NodeConnectionManager } from './node-connection-manager'
 import { NodeCredentialStore } from './node-credential-store'
 import type { NodeRpcClient } from './node-rpc-client'
@@ -116,7 +119,7 @@ async function target(reply: Buffer): Promise<{ port: number; requests: Buffer[]
 function exchange(client: NodeRpcClient, port: number, request: Buffer): Promise<{ body: Buffer; reason?: TunnelResetReason }> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = []
-    const stream: TunnelStream | null = client.openTunnelStream(port, {
+    const stream: TunnelStream | null = client.openTunnelStream({ port }, {
       onOpened: () => {
         stream!.write(request)
         stream!.end()
@@ -169,6 +172,42 @@ describe.each([
     expect(own.reason).toBe('forbidden')
   })
 
+  it('answers HTTP/2 requests on the proxy stream and refuses the node\'s own port there too', async () => {
+    const { client, nodePort } = await connectedNode({ encrypted })
+    const large = Buffer.alloc(2 * 1024 * 1024, 'L')
+    const server = createHttpServer((req, res) => res.end(req.url === '/large' ? large : `page ${req.url}`))
+    targets.push(server)
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const port = (server.address() as AddressInfo).port
+
+    const stream = client.openTunnelStream({ proxy: 'h2c' }, {})!
+    stream.grant(TUNNEL_PROXY_WINDOW - TUNNEL_INITIAL_WINDOW)
+    const session = connectH2('http://proxy', { createConnection: () => tunnelStreamDuplex(stream) })
+    session.on('error', () => {})
+    const get = (authority: string, path: string) => new Promise<{ status: number; body: Buffer }>((resolve, reject) => {
+      const req = session.request({ ':method': 'GET', ':scheme': 'http', ':authority': authority, ':path': path })
+      const chunks: Buffer[] = []
+      let status = 0
+      req.on('response', (headers) => { status = Number(headers[':status']) })
+      req.on('data', (chunk: Buffer) => chunks.push(chunk))
+      req.on('end', () => resolve({ status, body: Buffer.concat(chunks) }))
+      req.on('error', reject)
+      req.end()
+    })
+    try {
+      const [big, ...pages] = await Promise.all([
+        get(`localhost:${port}`, '/large'),
+        ...Array.from({ length: 10 }, (_, i) => get(`localhost:${port}`, `/p${i}`)),
+      ])
+      expect(big!.body.equals(large)).toBe(true)
+      expect(pages.map((page) => page.body.toString())).toEqual(Array.from({ length: 10 }, (_, i) => `page /p${i}`))
+      expect((await get(`localhost:${nodePort}`, '/')).status).toBe(403)
+      expect(await client.health()).toMatchObject({ ok: true })
+    } finally {
+      session.destroy()
+    }
+  })
+
   it('is refused by a host that does not offer the tunnel, and the connection survives', async () => {
     const { client } = await connectedNode({ encrypted, tunnel: false })
     const { port } = await target(Buffer.from('never'))
@@ -186,13 +225,13 @@ describe.each([
     targets.push(held)
     await new Promise<void>((resolve) => held.listen(0, '127.0.0.1', resolve))
     const closed = new Promise<TunnelResetReason | undefined>((resolve) => {
-      const stream = client.openTunnelStream((held.address() as AddressInfo).port, {
+      const stream = client.openTunnelStream({ port: (held.address() as AddressInfo).port }, {
         onOpened: () => client.close(),
         onClose: resolve,
       })
       expect(stream).not.toBeNull()
     })
     expect(await closed).toBe('transport_closed')
-    expect(client.openTunnelStream(1, {})).toBeNull()
+    expect(client.openTunnelStream({ port: 1 }, {})).toBeNull()
   })
 })

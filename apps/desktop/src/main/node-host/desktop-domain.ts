@@ -62,6 +62,7 @@ const DESKTOP_NODE_CAPABILITIES: HostCapabilityFlags = {
   turnReattach: false,
   hostActionV1: true,
   loopbackTunnelV1: true,
+  loopbackH2ProxyV1: true,
 }
 
 /**

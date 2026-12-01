@@ -36,6 +36,13 @@ export interface EnvironmentCapabilities {
    */
   loopbackTunnelV1?: true
   /**
+   * The loopback tunnel also serves an HTTP/2 proxy stream (`{ proxy: 'h2c' }`):
+   * the controller's browser multiplexes every loopback request on it, so a
+   * plain-HTTP dev server is not held to HTTP/1.1's few connections. Only
+   * alongside `loopbackTunnelV1`.
+   */
+  loopbackH2ProxyV1?: true
+  /**
    * A bot's own sessions here get `room_send` and `room_read`, answered by the
    * desktop the bot lives on (docs/features/bots.md §On a paired node). Absent
    * on hosts that predate them: a seat there reads only what its turn carries.

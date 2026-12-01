@@ -1,6 +1,14 @@
 import { createServer, type AddressInfo, type Server, type Socket } from 'node:net'
-import { isLoopbackHost, type TunnelStream, type TunnelStreamHandlers } from '@superone/shared/environment/loopback-tunnel'
+import { createServer as createTlsServer } from 'node:tls'
+import {
+  isLoopbackHost,
+  TUNNEL_INITIAL_WINDOW,
+  TUNNEL_PROXY_WINDOW,
+  type TunnelStream,
+  type TunnelStreamHandlers,
+} from '@superone/shared/environment/loopback-tunnel'
 import { pipeTunnelStream } from '@superone/runtime/server/loopback-tunnel'
+import { loopbackProxyCertificate } from './loopback-proxy-cert'
 
 /**
  * A SOCKS5 listener on this machine's loopback that carries each connection to
@@ -12,11 +20,22 @@ import { pipeTunnelStream } from '@superone/runtime/server/loopback-tunnel'
  * It only ever CONNECTs to loopback names: anything else is refused, never
  * dialed from here, so a failure cannot silently load this machine's own
  * `localhost`.
+ *
+ * A node with `loopbackH2ProxyV1` gets {@link startLoopbackH2Proxy} instead:
+ * an HTTPS proxy, so Chromium multiplexes the partition's loopback requests on
+ * one HTTP/2 session, which rides one tunnel stream to the node's proxy.
  */
 
 export interface LoopbackProxyOptions {
   /** Open a tunnel stream to the node's loopback `port`; `null` while the node is unreachable. */
   openStream(port: number, handlers: TunnelStreamHandlers): TunnelStream | null
+  /** Whether an accepted socket may use the proxy. Defaults to everyone (tests). */
+  verifyPeer?(socket: Socket): Promise<boolean>
+}
+
+export interface LoopbackH2ProxyOptions {
+  /** Open a stream to the node's HTTP/2 proxy; `null` while the node is unreachable. */
+  openStream(handlers: TunnelStreamHandlers): TunnelStream | null
   /** Whether an accepted socket may use the proxy. Defaults to everyone (tests). */
   verifyPeer?(socket: Socket): Promise<boolean>
 }
@@ -148,18 +167,20 @@ function serve(socket: Socket, opts: LoopbackProxyOptions): void {
   })
 }
 
-/** Start a proxy on an ephemeral loopback port. */
-export async function startLoopbackProxy(opts: LoopbackProxyOptions): Promise<LoopbackProxy> {
+/**
+ * Listen on an ephemeral loopback port. A socket reaches `serveSocket` only
+ * once `verifyPeer` accepted it, still paused, so no byte is read before.
+ */
+async function listenOnLoopback(verifyPeer: LoopbackProxyOptions['verifyPeer'], serveSocket: (socket: Socket) => void): Promise<LoopbackProxy> {
   const server: Server = createServer({ allowHalfOpen: true, pauseOnConnect: true }, (socket) => {
     socket.setNoDelay(true)
-    void (opts.verifyPeer?.(socket) ?? Promise.resolve(true)).then(
+    void (verifyPeer?.(socket) ?? Promise.resolve(true)).then(
       (own) => {
         if (!own || socket.destroyed) {
           socket.destroy()
           return
         }
-        serve(socket, opts)
-        socket.resume()
+        serveSocket(socket)
       },
       () => socket.destroy(),
     )
@@ -181,4 +202,30 @@ export async function startLoopbackProxy(opts: LoopbackProxyOptions): Promise<Lo
         server.close(() => resolve())
       }),
   }
+}
+
+/** Start a SOCKS5 proxy on an ephemeral loopback port. */
+export function startLoopbackProxy(opts: LoopbackProxyOptions): Promise<LoopbackProxy> {
+  return listenOnLoopback(opts.verifyPeer, (socket) => {
+    serve(socket, opts)
+    socket.resume()
+  })
+}
+
+/**
+ * Start an HTTPS proxy on an ephemeral loopback port. TLS ends here, with
+ * HTTP/2 the only protocol offered; the cleartext session goes unread to the
+ * node's proxy, which answers every request on it.
+ */
+export function startLoopbackH2Proxy(opts: LoopbackH2ProxyOptions): Promise<LoopbackProxy> {
+  const tls = createTlsServer({ ...loopbackProxyCertificate(), ALPNProtocols: ['h2'] }, (socket) => {
+    const stream = opts.openStream({})
+    if (!stream) {
+      socket.destroy()
+      return
+    }
+    stream.grant(TUNNEL_PROXY_WINDOW - TUNNEL_INITIAL_WINDOW)
+    pipeTunnelStream(stream, socket)
+  })
+  return listenOnLoopback(opts.verifyPeer, (socket) => tls.emit('connection', socket))
 }

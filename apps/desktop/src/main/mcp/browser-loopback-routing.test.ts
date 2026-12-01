@@ -1,10 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const host = vi.hoisted(() => ({ connection: null as string | null, serves: true }))
+const host = vi.hoisted(() => ({ connection: null as string | null, serves: true, servesH2: false }))
 
 vi.mock('./artifact-registry', () => ({ currentHostActionConnection: () => host.connection }))
 vi.mock('../environment/environment-host', () => ({
-  getEnvironmentHost: () => ({ servesLoopbackTunnel: (connectionId: string) => host.serves && connectionId === 'node-1' }),
+  getEnvironmentHost: () => ({
+    servesLoopbackTunnel: (connectionId: string) => host.serves && connectionId === 'node-1',
+    servesLoopbackH2Proxy: (connectionId: string) => host.serves && host.servesH2 && connectionId === 'node-1',
+  }),
 }))
 
 import { localhostOf, loopbackRouting, withLocalhost } from './browser-loopback-routing'
@@ -12,6 +15,7 @@ import { localhostOf, loopbackRouting, withLocalhost } from './browser-loopback-
 beforeEach(() => {
   host.connection = null
   host.serves = true
+  host.servesH2 = false
 })
 
 describe('loopbackRouting', () => {
@@ -38,6 +42,12 @@ describe('loopbackRouting', () => {
     // Only where the tunnel carries the page: not for the desktop, nor for a non-loopback URL.
     expect((await loopbackRouting('desktop', 'http://localhost:3000/')).note).toBeUndefined()
     expect((await loopbackRouting('session', 'http://192.168.1.10:3000/')).note).toBeUndefined()
+  })
+
+  it('has no https advice for a node whose HTTP/2 proxy multiplexes plain http already', async () => {
+    host.connection = 'node-1'
+    host.servesH2 = true
+    expect(await loopbackRouting(undefined, 'http://localhost:3000/')).toEqual({ loopbackConnectionId: 'node-1' })
   })
 
   it('keeps the tab where it is for any other URL, so the profile\'s sign-ins are not left behind', async () => {

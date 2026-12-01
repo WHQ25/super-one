@@ -324,7 +324,7 @@ export const BOT_APPLY_DESCRIPTION =
   'Create or change a bot. create needs name, description and harnessId; soul seeds the new bot\'s SOUL.md (its personality and role). update needs id and the fields that change; empty strings clear model, effort or permissionMode. ' +
   'Unset permissionMode starts the bot in auto where its harness has it. projects lists the repositories it may check out ({ remote, path }). ' +
   'Always opens a confirmation card with the full definition or a field diff; a new repository, a new computer or a higher permission mode is highlighted. Changing harnessId starts a new Home Thread. ' +
-  'Moving a bot to another computer removes its routines on the old one: say so before proposing it. ' +
+  'Moving a bot to another computer removes its routines on the old one: say so first. ' +
   'If the user declines, do not retry on your own.'
 
 export const BOT_DELETE_DESCRIPTION =

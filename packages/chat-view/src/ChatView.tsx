@@ -105,6 +105,7 @@ const EMPTY_SESSION: SessionFacts = {
   sessionInbox: [],
   harnessConnection: null,
   queuedSteer: false,
+  steeringQueued: [],
   promptKeywords: [],
   transcriptWindow: false,
   hasNewerHistory: false,
@@ -859,7 +860,7 @@ export function ChatView() {
         onReconnect={() => requestNativeAsync('reconnectAgent', {})}
         onAction={(inboxId, action) => requestNativeAsync('sessionInboxAction', { inboxId, action })} />}
       {!moreAfter && state.session.queuedMessages.length > 0 && (
-        <PortableQueuedMessages messages={state.session.queuedMessages} steer={state.session.queuedSteer}
+        <PortableQueuedMessages messages={state.session.queuedMessages} steer={state.session.queuedSteer} steering={state.session.steeringQueued}
           scheme={state.scheme} mentionArtwork={state.mentionArtwork} projectPath={state.session.projectPath} />
       )}
       {state.session.isCompacting && <CompactingIndicator startedAt={state.session.compactingStartedAt} />}

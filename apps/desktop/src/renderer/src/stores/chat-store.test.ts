@@ -4,6 +4,7 @@ import { sessionControlLeaseFixture } from './chat-store/session-control.test-fi
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { AgentEvent, ChatMessage, ClaudeResources, CodexResources } from '@superone/shared/agent-types'
 import type { BrowserAnnotation } from './chat'
+import { useQueuedSteeringStore } from './queued-steering'
 
 const mockSetActiveWorktree = vi.fn()
 const mockClearWorktree = vi.fn().mockResolvedValue(undefined)
@@ -3320,39 +3321,63 @@ describe('awaitingAssistantReply state machine', () => {
   })
 })
 
-describe('codex concurrent send routing', () => {
-  it('queues a codex prompt sent mid-turn instead of steering the live one', async () => {
-    setupProject('/test')
-    const proj = useChatStore.getState().projectSessions['/test']
-    const codexSid = 'codex_local_queue_test'
+function seedStreamingCodex(): void {
+  setupProject('/test')
+  const proj = useChatStore.getState().projectSessions['/test']
+  const codexSid = 'codex_local_queue_test'
 
-    useChatStore.setState({
-      projectSessions: {
-        '/test': {
-          ...proj,
-          _activeSessionId: codexSid,
-          _sessions: {
-            [codexSid]: {
-              ...proj._sessions[draftOf(proj)],
-              status: 'streaming',
-              sessionProvider: 'codex',
-              preferredProvider: 'codex',
-              activeCodexMessageId: 'codex-prev',
-              messages: [
-                {
-                  id: 'codex-prev',
-                  role: 'assistant',
-                  status: 'streaming',
-                  content: [{ type: 'text', text: 'previous response' }],
-                  createdAt: '',
-                  providerId: 'codex',
-                },
-              ] as never[],
-            },
+  useChatStore.setState({
+    projectSessions: {
+      '/test': {
+        ...proj,
+        _activeSessionId: codexSid,
+        _sessions: {
+          [codexSid]: {
+            ...proj._sessions[draftOf(proj)],
+            status: 'streaming',
+            sessionProvider: 'codex',
+            preferredProvider: 'codex',
+            activeCodexMessageId: 'codex-prev',
+            messages: [
+              {
+                id: 'codex-prev',
+                role: 'assistant',
+                status: 'streaming',
+                content: [{ type: 'text', text: 'previous response' }],
+                createdAt: '',
+                providerId: 'codex',
+              },
+            ] as never[],
           },
         },
       },
+    },
+  })
+}
+
+describe('codex concurrent send routing', () => {
+  it('shows a send-with-steer as steering until the host reply, then drops a refused one', async () => {
+    seedStreamingCodex()
+    useQueuedSteeringStore.setState({ ids: new Set() })
+    let reply!: () => void
+    const replied = new Promise<void>((resolve) => { reply = resolve })
+    const deliver = mockWindowEnvironment.sendSessionMessage.getMockImplementation()
+    mockWindowEnvironment.sendSessionMessage.mockImplementationOnce(async (...args: unknown[]) => {
+      await replied
+      return deliver?.(...args)
     })
+
+    const sending = useChatStore.getState().sendMessage('steer now', undefined, undefined, undefined, undefined, { steer: true, clientMessageId: 'steer-1' })
+    await vi.waitFor(() => expect(useQueuedSteeringStore.getState().ids.has('steer-1')).toBe(true))
+    reply()
+    await sending
+
+    expect(getActiveDraftSession('/test')?.queuedMessages.some((m) => m.id === 'steer-1')).toBe(true)
+    expect(useQueuedSteeringStore.getState().ids.has('steer-1')).toBe(false)
+  })
+
+  it('queues a codex prompt sent mid-turn instead of steering the live one', async () => {
+    seedStreamingCodex()
 
     await useChatStore.getState().sendMessage('queued follow-up')
 

@@ -246,6 +246,7 @@ import { ChatContent } from './ChatContent'
 import { useAppStore } from '@/stores/app'
 import { resetCodexRealtimeHydrationForTests, useCodexRealtimeViewStore } from '@/stores/codex-realtime-view'
 import { resetRealtimeCallForTests, useRealtimeCallStore } from '@/stores/realtime-call'
+import { useQueuedSteeringStore } from '@/stores/queued-steering'
 import { requestMcpAppConsent } from '@/components/mcp-apps/consent-store'
 import { createRef } from 'react'
 
@@ -1092,6 +1093,39 @@ describe('ChatContent Claude host queue', () => {
 
     expect(hoisted.steerQueuedMessage).toHaveBeenCalledWith('u2', undefined)
     expect(screen.queryByRole('button', { name: 'Start Queued Messages' })).toBeNull()
+  })
+})
+
+describe('ChatContent queued steer in flight', () => {
+  function seedSteering(status: 'streaming' | 'idle') {
+    hoisted.sessionState.messages = [{ id: 'm1' }]
+    hoisted.sessionState.queuedMessages = [
+      { id: 'u2', role: 'user', status: 'complete', content: [{ type: 'text', text: 'steering' }], createdAt: '', providerId: 'claude' },
+      { id: 'u3', role: 'user', status: 'complete', content: [{ type: 'text', text: 'waiting' }], createdAt: '', providerId: 'claude' },
+    ]
+    hoisted.sessionState.sessionProvider = 'claude'
+    hoisted.sessionState.preferredProvider = 'claude'
+    hoisted.sessionState.status = status
+    useQueuedSteeringStore.setState({ ids: new Set(['u2']) })
+  }
+  afterEach(() => { useQueuedSteeringStore.setState({ ids: new Set() }) })
+
+  it('replaces the steering card actions with a status', () => {
+    seedSteering('streaming')
+    renderContent()
+
+    expect(screen.getByText('Steering…')).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Steer Now' })).toHaveLength(1)
+    expect(screen.getAllByRole('button', { name: 'Edit Queued Message' })).toHaveLength(1)
+    expect(screen.getAllByRole('button', { name: 'Delete Queued Message' })).toHaveLength(1)
+  })
+
+  it('restores the actions once the turn stops streaming', () => {
+    seedSteering('idle')
+    renderContent()
+
+    expect(screen.queryByText('Steering…')).toBeNull()
+    expect(screen.getAllByRole('button', { name: 'Edit Queued Message' })).toHaveLength(2)
   })
 })
 

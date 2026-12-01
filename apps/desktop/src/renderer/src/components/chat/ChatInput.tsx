@@ -123,6 +123,7 @@ import { isUnsentSession } from '@/stores/chat-store/helpers/session-liveness'
 import { prepareComposerSession } from '@/lib/prepare-composer-session'
 import { useEnvironmentServes } from '@/hooks/use-environment-serves'
 import { useCanSteerQueue, useDoubleEnterSteer } from './queued-steer'
+import { useQueuedSteeringStore } from '@/stores/queued-steering'
 import { newMessageId } from '@superone/shared/message-id'
 import { callSession } from '@/lib/session-client'
 import { useResolvedProviderId } from './model-selector/useSelectorProviders'
@@ -1397,6 +1398,8 @@ function SessionChatInput({
         },
         () => {
           if (!clientMessageId || !sendPromise) return
+          // The queued card shows the steer before the send it waits on returns.
+          useQueuedSteeringStore.getState().mark(clientMessageId)
           void sendPromise.then(() => steerQueuedMessage(clientMessageId, target, { silent: true }))
         },
         fromEnter,

@@ -9,6 +9,7 @@ import {
   useChatStore,
 } from '@/stores/chat'
 import { useSettingsStore } from '@/stores/settings'
+import { useQueuedSteeringStore } from '@/stores/queued-steering'
 import { ChatContent } from './ChatContent'
 
 const STORY_PROJECT = '__storybook__'
@@ -45,10 +46,16 @@ const queuedMessages: ChatMessage[] = [
 ]
 
 type SteerProvider = 'claude' | 'codex' | 'opencode' | 'acp-grok' | 'acp-antigravity'
+interface QueueSteerArgs { provider: SteerProvider; nativeV2?: boolean; remote?: boolean; narrow?: boolean; steering?: boolean; steerLatencyMs?: number }
+
+/** Simulated node round-trip for `session.steer`; set per story. */
+let steerLatencyMs = 0
 
 const projectKey = (remote = false) => remote ? 'remote:queue-node:/work/app' : STORY_PROJECT
 
-function seedQueuedMessages(provider: SteerProvider, nativeV2 = false, remote = false): void {
+function seedQueuedMessages({ provider, nativeV2 = false, remote = false, steering = false, steerLatencyMs: latency = 0 }: QueueSteerArgs): void {
+  steerLatencyMs = latency
+  useQueuedSteeringStore.setState({ ids: new Set(steering ? [queuedMessages[0].id] : []) })
   const path = projectKey(remote)
   const project = createDefaultProjectState()
   const session = {
@@ -121,6 +128,7 @@ mockIpc('environment', 'callSession', async (_connectionId, _sessionId, method, 
     return { removed: true }
   }
   if (method === 'session.steer') {
+    if (steerLatencyMs) await new Promise((resolve) => setTimeout(resolve, steerLatencyMs))
     useChatStore.getState().handleAgentEvent({ type: 'queued_message_consumed',
       projectPath: path, sessionId: STORY_SESSION, clientMessageId: messageId })
     return { ok: true }
@@ -128,18 +136,19 @@ mockIpc('environment', 'callSession', async (_connectionId, _sessionId, method, 
   return { ok: false }
 })
 
-function SeedQueuedMessages({ children, provider, nativeV2, remote }: { children: ReactNode; provider: SteerProvider; nativeV2?: boolean; remote?: boolean }) {
+function SeedQueuedMessages({ children, args }: { children: ReactNode; args: QueueSteerArgs }) {
   const [ready, setReady] = useState(false)
+  const { provider, nativeV2, remote, steering, steerLatencyMs: latency } = args
 
   useEffect(() => {
-    seedQueuedMessages(provider, nativeV2, remote)
+    seedQueuedMessages({ provider, nativeV2, remote, steering, steerLatencyMs: latency })
     setReady(true)
-  }, [provider, nativeV2, remote])
+  }, [provider, nativeV2, remote, steering, latency])
 
   return ready ? <>{children}</> : null
 }
 
-function QueueSteerDemo({ provider, nativeV2, remote, narrow }: { provider: SteerProvider; nativeV2?: boolean; remote?: boolean; narrow?: boolean }) {
+function QueueSteerDemo({ provider, nativeV2, remote, narrow }: QueueSteerArgs) {
   const scrollViewportRef = useRef<HTMLDivElement>(null)
   const label = provider === 'claude' ? 'Claude' : provider === 'codex' ? 'Codex' : provider === 'acp-grok' ? 'Grok' : provider === 'acp-antigravity' ? 'Antigravity' : 'OpenCode'
 
@@ -175,7 +184,7 @@ const meta: Meta<typeof QueueSteerDemo> = {
     },
   },
   decorators: [(Story, context) => (
-    <SeedQueuedMessages key={`${context.args.provider}:${context.args.remote}`} provider={context.args.provider} nativeV2={context.args.nativeV2} remote={context.args.remote}>
+    <SeedQueuedMessages key={`${context.args.provider}:${context.args.remote}`} args={context.args}>
       <Story />
     </SeedQueuedMessages>
   )],
@@ -227,5 +236,26 @@ export const RemoteWithdraw: Story = {
     await waitFor(() => expect(canvas.getAllByRole('button', { name: 'Delete Queued Message' })).toHaveLength(2))
     await userEvent.click(canvas.getAllByRole('button', { name: 'Delete Queued Message' })[0])
     await waitFor(() => expect(canvas.getAllByRole('button', { name: 'Delete Queued Message' })).toHaveLength(1))
+  },
+}
+
+/** A steer still in flight: the spinning wheel and label replace the hover actions. */
+export const RemoteSteering: Story = { args: { provider: 'codex', remote: true, steering: true }, globals: { harness: 'codex' } }
+export const RemoteSteeringNarrowDarkChinese: Story = {
+  args: { provider: 'codex', remote: true, steering: true, narrow: true },
+  globals: { harness: 'codex', theme: 'dark', locale: 'zh' },
+}
+export const RemoteSlowSteer: Story = {
+  args: { provider: 'codex', remote: true, steerLatencyMs: 800 },
+  globals: { harness: 'codex' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const name = /Steer Now|立即引导/
+    await waitFor(() => expect(canvas.getAllByRole('button', { name })).toHaveLength(2))
+    await userEvent.click(canvas.getAllByRole('button', { name })[0])
+    await expect(canvas.findByText('Steering…')).resolves.toBeInTheDocument()
+    expect(canvas.getAllByRole('button', { name })).toHaveLength(1)
+    await waitFor(() => expect(canvas.queryByText('Steering…')).toBeNull(), { timeout: 3000 })
+    expect(useChatStore.getState().projectSessions[projectKey(true)]._sessions[STORY_SESSION].queuedMessages).toHaveLength(1)
   },
 }

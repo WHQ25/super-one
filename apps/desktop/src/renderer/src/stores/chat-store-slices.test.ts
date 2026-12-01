@@ -3,6 +3,7 @@ import { createDefaultPerSessionState } from './chat-store/defaults'
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { toast } from 'sonner'
+import { useQueuedSteeringStore } from './queued-steering'
 import type { AccountInfo, ChatMessage, ClaudeResources, ModelOption } from '@superone/shared/agent-types'
 import { plainTextToTiptapDoc } from '@/components/chat/chat-input/plainTextToTiptapDoc'
 
@@ -620,6 +621,34 @@ describe('session-slice: queued-message edit/delete', () => {
     await expect(useChatStore.getState().steerQueuedMessage('q1', { projectPath: PATH, sessionId }, { silent: true })).resolves.toBe(false)
     expect(toastError).not.toHaveBeenCalled()
     toastError.mockRestore()
+  })
+
+  it('shows a steer as in flight until the host drops the queued card', async () => {
+    setupProject()
+    const sessionId = activeProjectState()._activeSessionId!
+    patchSession({ queuedMessages: [queued('q1', 'steer this')] })
+    useQueuedSteeringStore.setState({ ids: new Set(['gone']) })
+    let reply!: (value: { ok: boolean }) => void
+    mockWindowEnvironment.callSession.mockReturnValueOnce(new Promise((resolve) => { reply = resolve }))
+
+    const steering = useChatStore.getState().steerQueuedMessage('q1', { projectPath: PATH, sessionId })
+    expect([...useQueuedSteeringStore.getState().ids]).toEqual(['q1'])
+    reply({ ok: true })
+    await expect(steering).resolves.toBe(true)
+    expect(useQueuedSteeringStore.getState().ids.has('q1')).toBe(true)
+  })
+
+  it('stops showing a steer the host rejected', async () => {
+    setupProject()
+    const sessionId = activeProjectState()._activeSessionId!
+    patchSession({ queuedMessages: [queued('q1', 'steer this'), queued('q2', 'and this')] })
+    useQueuedSteeringStore.setState({ ids: new Set() })
+    mockWindowEnvironment.callSession.mockResolvedValueOnce({ ok: false })
+    mockWindowEnvironment.callSession.mockRejectedValueOnce(new Error('Queued message is no longer pending'))
+
+    await expect(useChatStore.getState().steerQueuedMessage('q1', { projectPath: PATH, sessionId }, { silent: true })).resolves.toBe(false)
+    await expect(useChatStore.getState().steerQueuedMessage('q2', { projectPath: PATH, sessionId }, { silent: true })).resolves.toBe(false)
+    expect(useQueuedSteeringStore.getState().ids.size).toBe(0)
   })
 
   it('starts the durable queue for the scoped session', async () => {

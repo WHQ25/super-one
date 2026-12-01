@@ -90,6 +90,8 @@ export class ChatRuntime {
   models: { id?: string; name?: string }[] = []
   private timer: ReturnType<typeof setTimeout> | null = null
   private dirty = false
+  /** Queued messages asked to steer; a success stays until the host drops the card. */
+  private steering = new Set<string>()
   /** The open window differs from the snapshot last handed to the write queue. */
   private transcriptDirty = false
   /** `cacheReadMs` is the cached blob's read and parse before the host restore. */
@@ -934,10 +936,30 @@ export class ChatRuntime {
     return true
   }
 
+  /** Queued cards whose steer is in flight: a node round-trip is long enough to show it. */
+  get steeringQueued(): string[] {
+    return this.session.queuedMessages.filter((message) => this.steering.has(message.id)).map((message) => message.id)
+  }
+
   async steerQueuedMessage(clientMessageId: string): Promise<boolean> {
-    if (!this.sessionId || !this.projectPath) return false
-    const result = await this.control<{ ok: boolean }>('session.steer', { clientMessageId })
-    return result.ok
+    if (!this.sessionId || !this.projectPath || this.steering.has(clientMessageId)) return false
+    const queued = new Set(this.session.queuedMessages.map((message) => message.id))
+    for (const id of this.steering) if (!queued.has(id)) this.steering.delete(id)
+    this.setSteering(clientMessageId, true)
+    let ok = false
+    try {
+      ok = (await this.control<{ ok: boolean }>('session.steer', { clientMessageId })).ok
+      return ok
+    } finally {
+      if (!ok) this.setSteering(clientMessageId, false)
+    }
+  }
+
+  private setSteering(clientMessageId: string, steering: boolean): void {
+    if (steering) this.steering.add(clientMessageId)
+    else this.steering.delete(clientMessageId)
+    this.dirty = true
+    this.flush()
   }
 
   async refreshResources(): Promise<void> {

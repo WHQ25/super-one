@@ -39,15 +39,16 @@ const QUEUES = {
   long: [user('q1', 'A long queued message that checks the bubble wraps, the pictures wrap, and the actions stay aligned on a narrow phone without spilling off the edge. '.repeat(2), [photo, fromDesktop, uncut, { ...photo, id: 'a5' }, { ...fromDesktop, id: 'a6' }])],
 }
 
-function QueueAfterTranscript({ queue, steer, width = 390, scheme = 'light' }: {
+function QueueAfterTranscript({ queue, steer, steering = [], width = 390, scheme = 'light' }: {
   queue: keyof typeof QUEUES
   steer: boolean
+  steering?: string[]
   width?: number
   scheme?: 'light' | 'dark'
 }) {
   return <div className="mx-auto space-y-4 p-4" style={{ width }}>
     <PortableMessage message={user('sent', 'Run the migration on the staging database', [photo])} scheme={scheme} pendingPermission={null} />
-    <PortableQueuedMessages messages={QUEUES[queue]} steer={steer} scheme={scheme} mentionArtwork={{}} projectPath="/project" />
+    <PortableQueuedMessages messages={QUEUES[queue]} steer={steer} steering={steering} scheme={scheme} mentionArtwork={{}} projectPath="/project" />
   </div>
 }
 
@@ -78,3 +79,21 @@ export const OpenCodeV1: Story = { name: 'OpenCode V1 · edit only', args: { ste
 export const Idle: Story = { name: 'Turn ended · no steer, edit only', args: { steer: false } }
 export const Attachments: Story = { name: 'Attachments · own, from desktop, uncut, PDF, mention', args: { queue: 'attachments' } }
 export const LongNarrow: Story = { name: 'Long text and many pictures · narrow', args: { queue: 'long', width: 320 } }
+export const Steering: Story = {
+  name: 'Steer in flight · status replaces the actions',
+  args: { steering: ['q1'] },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText('Steering…')).toBeInTheDocument()
+    await expect(canvas.getAllByRole('button', { name: 'Steer Now' })).toHaveLength(1)
+    await expect(canvas.getAllByRole('button', { name: 'Edit Queued Message' })).toHaveLength(1)
+  },
+}
+export const SteeringNarrow: Story = { name: 'Steer in flight · narrow', args: { steering: ['q1'], width: 320 } }
+export const SteeringTurnEnded: Story = {
+  name: 'Turn ended mid-steer · actions return',
+  args: { steer: false, steering: ['q1'] },
+  play: async ({ canvas }) => {
+    await expect(canvas.queryByText('Steering…')).toBeNull()
+    await expect(canvas.getAllByRole('button', { name: 'Edit Queued Message' })).toHaveLength(2)
+  },
+}

@@ -1,6 +1,7 @@
 import type { StateCreator } from 'zustand'
 import type { ChatMessage, ContextUsageInfo, RewindFilesResult } from '@superone/shared/agent-types'
 import { useActivityViewStateStore } from '../../activity-view-state'
+import { useQueuedSteeringStore } from '../../queued-steering'
 import { disposeModUiClient } from '@/lib/mod-ui/registry'
 import type { ChatStore, PerSessionState, SessionWriteTarget, SetDraftTextOptions } from '../types'
 import { freshSubagentColorPool } from '../defaults'
@@ -159,11 +160,19 @@ export const createSessionSlice: StateCreator<ChatStore, [], [], SessionSlice> =
 
   steerQueuedMessage: async (messageId, target, options) => {
     const { projectPath, sessionId, session } = resolveWriteScope(get(), target)
-    if (!projectPath || !sessionId) return false
-    if (!session.queuedMessages.some((message) => message.id === messageId)) return false
+    const steering = useQueuedSteeringStore.getState()
+    if (!projectPath || !sessionId || !session.queuedMessages.some((message) => message.id === messageId)) {
+      steering.clear(messageId)
+      return false
+    }
+    // Held past a successful reply: the card leaves when the host's queue update lands.
+    steering.mark(messageId, session.queuedMessages.map((message) => message.id))
     try {
-      return (await callSession(projectPath, sessionId, 'session.steer', { clientMessageId: messageId })).ok
+      const ok = (await callSession(projectPath, sessionId, 'session.steer', { clientMessageId: messageId })).ok
+      if (!ok) steering.clear(messageId)
+      return ok
     } catch (error) {
+      steering.clear(messageId)
       if (options?.silent) console.warn('[chat] steer failed:', error)
       else toastSendFailure(error)
       return false

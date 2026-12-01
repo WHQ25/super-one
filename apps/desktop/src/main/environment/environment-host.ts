@@ -51,6 +51,7 @@ import {
   SESSION_DURABLE_EVENT,
   TEMP_FILE_RPC_METHODS,
   servesMethod,
+  DESKTOP_APP_UPDATE_METHOD,
   DESKTOP_UPGRADE_REQUIRED,
   PROTOCOL_GENERATION,
   decideRemoteCliAction,
@@ -254,6 +255,10 @@ function settledPageFromRpc(raw: unknown): { sessions: unknown[]; total: number 
 
 /** How long after a resume / network wake a reused tunnel counts as suspect. */
 const LIFECYCLE_WAKE_WINDOW_MS = 30_000
+
+/** A peer desktop downloads a full app build before it restarts. */
+const PEER_DESKTOP_UPDATE_TIMEOUT_MS = 30 * 60_000
+const PEER_DESKTOP_UPDATE_POLL_MS = 5_000
 
 export class EnvironmentHost {
   readonly registry: EnvironmentRegistryImpl
@@ -3093,10 +3098,15 @@ export class EnvironmentHost {
         || known.machine.cpuCores !== descriptor.machine.cpuCores
         || known.machine.memoryBytes !== descriptor.machine.memoryBytes
       )
-      if ((platformChanged || machineChanged) && descriptor) {
+      // A paired desktop records no profile at pairing; it reports itself by
+      // serving its update method, and stays a desktop while offline.
+      const desktopDiscovered = !known.installationProfile
+        && servesMethod(descriptor?.capabilities, DESKTOP_APP_UPDATE_METHOD)
+      if ((platformChanged || machineChanged || desktopDiscovered) && descriptor) {
         this.connections.updateKnown(known.connectionId, {
           ...(platformChanged ? { platform: descriptor.platform } : {}),
           ...(machineChanged ? { machine: descriptor.machine } : {}),
+          ...(desktopDiscovered ? { installationProfile: 'local-electron' as const } : {}),
         })
       }
 
@@ -3120,9 +3130,9 @@ export class EnvironmentHost {
         endpointProfiles: known.endpointProfiles,
         preferredEndpointId: known.preferredEndpointId,
         activePath: this.connections.getActivePath(known.connectionId) ?? undefined,
-        installationProfile: known.installationProfile,
+        installationProfile: desktopDiscovered ? 'local-electron' : known.installationProfile,
         credentialInMemoryOnly: !this.credentials.isSecureStorageAvailable(),
-        nodeUpgrade: this.nodeUpgradeFor(known, descriptor?.cliVersion, snapshot),
+        nodeUpgrade: this.nodeUpgradeFor(known, descriptor, snapshot),
         updatedAt: known.updatedAt,
       })
     }
@@ -3787,9 +3797,10 @@ export class EnvironmentHost {
    */
   private nodeUpgradeFor(
     known: KnownEnvironmentRecord,
-    remoteCliVersion: string | null | undefined,
+    descriptor: Pick<ExecutionEnvironmentDescriptor, 'cliVersion' | 'capabilities'> | null | undefined,
     supervisor?: SupervisorSnapshot | null,
   ): NodeUpgradeAvailability | undefined {
+    const remoteCliVersion = descriptor?.cliVersion
     let targetVersion: string
     try {
       targetVersion = this.resolveRegistryVersion()
@@ -3807,7 +3818,36 @@ export class EnvironmentHost {
       canUpgradeOverSsh: known.endpointProfiles.some(
         (p) => p.kind === 'ssh-forward' && !!p.target,
       ),
+      ...(servesMethod(descriptor?.capabilities, DESKTOP_APP_UPDATE_METHOD) ? { canUpdateApp: true as const } : {}),
     }
+  }
+
+  /**
+   * Have a paired desktop update itself to this desktop's version. It checks
+   * its own feed for exactly that version, downloads, restarts and continues
+   * its running sessions; the supervisor reconnects, and the update counts as
+   * done once the desktop reports the version.
+   */
+  private async updatePeerDesktop(
+    connectionId: string,
+    onProgress?: (progress: EnvironmentInstallProgress) => void,
+  ): Promise<{ version: string; warnings: string[] }> {
+    const targetVersion = this.resolveRegistryVersion()
+    const client = this.connections.getClient(connectionId)
+    if (!client) throw Object.assign(new Error('The desktop is not connected'), { code: 'unavailable' })
+    await client.rpc(DESKTOP_APP_UPDATE_METHOD, { targetVersion })
+    onProgress?.({ phase: 'starting' })
+    const deadline = Date.now() + PEER_DESKTOP_UPDATE_TIMEOUT_MS
+    while (Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, PEER_DESKTOP_UPDATE_POLL_MS))
+      const version = await this.connections.getClient(connectionId)?.getDescriptor()
+        .then((descriptor) => descriptor.cliVersion?.trim(), () => undefined)
+      if (version === targetVersion) return { version, warnings: [] }
+    }
+    throw Object.assign(
+      new Error(`The desktop did not come back on ${targetVersion}; check its update status there`),
+      { code: 'unavailable' },
+    )
   }
 
   /**
@@ -3828,6 +3868,10 @@ export class EnvironmentHost {
 
     const profile = selectSshRepairProfile(known.endpointProfiles, known.preferredEndpointId)
     const spec = profile ? tunnelSpecFromEndpoint(profile) : null
+    if ((!profile || !spec)
+      && servesMethod(this.gatewayForConnection(connectionId)?.cachedDescriptor?.capabilities, DESKTOP_APP_UPDATE_METHOD)) {
+      return this.updatePeerDesktop(connectionId, onProgress)
+    }
     if (!profile || !spec) {
       throw Object.assign(
         new Error(

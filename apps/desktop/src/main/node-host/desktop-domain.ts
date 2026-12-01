@@ -34,6 +34,7 @@ import type { ResourceHost } from '@superone/runtime/server/rpc-resources'
 import { createDesktopCodexMethods, type DesktopCodexServices } from './desktop-codex-methods'
 import { createDesktopClaudeAccountMethods } from './desktop-claude-account-methods'
 import { createDesktopBotMethods } from './desktop-bot-methods'
+import { createDesktopAppUpdateMethods } from './desktop-app-update-methods'
 import { getBotService } from '../bots/bot-service'
 import { listAccounts as listClaudeAccounts } from '../agent/claude-account-service'
 import { reconcileRunsAfterRestart } from './reconcile-runs'
@@ -321,6 +322,11 @@ export class DesktopDomain {
       this.phonePorts.codex && createDesktopCodexMethods(this.phonePorts.codex),
       createDesktopClaudeAccountMethods(listClaudeAccounts),
       createDesktopBotMethods(getBotService),
+      // Loaded on use: the updater and settings pull in Electron.
+      createDesktopAppUpdateMethods({
+        allowed: async () => (await import('../app-settings-service')).readAppSettings().allowControllerAppUpdate,
+        start: async (version) => (await import('../updater')).startUpdateToVersion(version),
+      }),
     ])
     return {
       ...this.context,

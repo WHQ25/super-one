@@ -91,6 +91,7 @@ export const ConnectionPathsNarrow: Story = { parameters: { items: DESKTOP_PATH_
 /**
  * Desktop rows read like Control This Mac: online with its path, or why not
  * (offline, control paused on that computer, connecting, unpaired) and Retry.
+ * One online desktop runs an older SuperOne and offers Update SuperOne.
  * No endpoint URL, no separate Connect, and the raw error only as a tooltip.
  */
 export const DesktopStates: Story = {
@@ -105,6 +106,8 @@ export const DesktopStates: Story = {
     const retry = canvas.getAllByRole('button', { name: i18n.t('settings.environments.retryNow') })
     await expect(retry).toHaveLength(2)
     await expect(retry[0]).not.toHaveTextContent(/\S/)
+    // A paired desktop on an older SuperOne offers to update itself.
+    await expect(canvas.getByRole('button', { name: i18n.t('settings.environments.updateDesktop') })).toBeInTheDocument()
     await expect(canvas.getAllByRole('button', { name: i18n.t('settings.environments.rename') }).length).toBeGreaterThan(0)
   },
 }

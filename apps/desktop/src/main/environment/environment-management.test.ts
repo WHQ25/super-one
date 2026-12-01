@@ -1336,4 +1336,40 @@ describe('outdated node upgrade', () => {
     expect(host.connections.getSupervisor(connectionId)?.state).toBe('connected')
     host.dispose()
   })
+
+  it('has a paired desktop update itself and waits until it reports the version', async () => {
+    const rt = await bootNode()
+    const host = newHost()
+    const { connectionId } = await host.pairRemote({
+      baseUrl: rt.server.url,
+      pairingToken: rt.auth.createPairingToken().token,
+      label: 'peer-desktop',
+    })
+    // Stand in for a desktop node: it serves app.update and restarts onto 1.2.3.
+    const real = host.connections.getClient(connectionId)!
+    const descriptor = await real.getDescriptor()
+    const desktop = { ...descriptor, capabilities: { ...descriptor.capabilities, methods: [...descriptor.capabilities.methods, 'app.update'] } }
+    let version = '1.0.0'
+    const rpc = vi.fn(async () => {
+      version = '1.2.3'
+      return { started: true }
+    })
+    vi.spyOn(host.connections, 'getClient').mockReturnValue({
+      rpc,
+      getDescriptor: async () => ({ ...desktop, cliVersion: version }),
+    } as never)
+    vi.spyOn(host as never as { gatewayForConnection: () => unknown }, 'gatewayForConnection')
+      .mockReturnValue({ cachedDescriptor: { ...desktop, cliVersion: '1.0.0' } })
+
+    vi.useFakeTimers({ toFake: ['setTimeout'] })
+    try {
+      const upgraded = host.upgradeRemoteNode(connectionId)
+      await vi.advanceTimersByTimeAsync(10_000)
+      await expect(upgraded).resolves.toEqual({ version: '1.2.3', warnings: [] })
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(rpc).toHaveBeenCalledWith('app.update', { targetVersion: '1.2.3' })
+    host.dispose()
+  })
 })

@@ -130,6 +130,7 @@ const defaults: AppSettings = {
   crispText: true,
   notificationsPrimedAt: null,
   autoExpandFileDiffs: false,
+  allowControllerAppUpdate: true,
   editorVimMode: false,
   editorRelativeLineNumbers: false,
   lspEnabledProjects: [],
@@ -784,6 +785,7 @@ export function readAppSettings(): AppSettings {
       notificationsPrimedAt:
         typeof data.notificationsPrimedAt === 'number' ? data.notificationsPrimedAt : null,
       autoExpandFileDiffs: typeof data.autoExpandFileDiffs === 'boolean' ? data.autoExpandFileDiffs : defaults.autoExpandFileDiffs,
+      allowControllerAppUpdate: typeof data.allowControllerAppUpdate === 'boolean' ? data.allowControllerAppUpdate : defaults.allowControllerAppUpdate,
       editorVimMode: typeof data.editorVimMode === 'boolean' ? data.editorVimMode : defaults.editorVimMode,
       editorRelativeLineNumbers:
         typeof data.editorRelativeLineNumbers === 'boolean'
@@ -919,6 +921,7 @@ export function readAppSettings(): AppSettings {
       crispText: defaults.crispText,
       notificationsPrimedAt: defaults.notificationsPrimedAt,
       autoExpandFileDiffs: defaults.autoExpandFileDiffs,
+      allowControllerAppUpdate: defaults.allowControllerAppUpdate,
       editorVimMode: defaults.editorVimMode,
       editorRelativeLineNumbers: defaults.editorRelativeLineNumbers,
       lspEnabledProjects: defaults.lspEnabledProjects,
@@ -1063,6 +1066,7 @@ export function saveAppSettings(patch: AppSettingsPatch): AppSettings {
         ? patch.notificationsPrimedAt
         : current.notificationsPrimedAt,
     autoExpandFileDiffs: patch.autoExpandFileDiffs ?? current.autoExpandFileDiffs,
+    allowControllerAppUpdate: patch.allowControllerAppUpdate ?? current.allowControllerAppUpdate,
     editorVimMode: patch.editorVimMode ?? current.editorVimMode,
     editorRelativeLineNumbers: patch.editorRelativeLineNumbers ?? current.editorRelativeLineNumbers,
     lspEnabledProjects: patch.lspEnabledProjects ?? current.lspEnabledProjects,

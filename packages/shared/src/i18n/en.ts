@@ -677,6 +677,8 @@ export type Messages = {
     hostUpgraded: string
     hostUpgradeFailed: string
     hostOutdatedManual: string
+    hostDesktopUpdating: string
+    hostDesktopUpdated: string
     groupBy: {
       label: string
       project: string
@@ -1619,6 +1621,8 @@ export type Messages = {
           removed: string
           accessOff: string
           allow: string
+          allowUpdate: string
+          allowUpdateHint: string
           grantedTitle: string
           grantedBody: string
           pairing: {
@@ -1702,6 +1706,9 @@ export type Messages = {
       olderProtocolVersion: string
       upgradeNode: string
       upgradingNode: string
+      desktopOutdated: string
+      desktopOutdatedManual: string
+      updateDesktop: string
       redeployDevNode: string
       upgradeNodeSuccess: string
       redeployDevNodeSuccess: string
@@ -6815,6 +6822,8 @@ export const en: Messages = {
     hostDisconnectFailed: 'Could not disconnect: {{message}}',
     hostUpgrading: 'Upgrading {{label}} from SuperOne CLI {{remoteVersion}} to {{targetVersion}}…',
     hostUpgraded: '{{label}} upgraded to SuperOne CLI {{version}}',
+    hostDesktopUpdating: 'Updating SuperOne on {{label}} from {{remoteVersion}} to {{targetVersion}}…',
+    hostDesktopUpdated: '{{label}} updated to SuperOne {{version}}',
     hostUpgradeFailed: 'Could not upgrade {{label}}: {{error}}',
     hostOutdatedManual:
       '{{label}} runs SuperOne CLI {{remoteVersion}}, older than this desktop ({{targetVersion}}). It was not paired over SSH, so upgrade it on the host with `npm install -g @super-one/cli@alpha` and restart the node.',
@@ -7774,6 +7783,8 @@ export const en: Messages = {
           removed: '{{name}} can no longer run tasks here',
           accessOff: 'Access Off',
           allow: 'Allow {{name}} to run tasks here',
+          allowUpdate: 'Allow Paired Desktops to Update SuperOne',
+          allowUpdateHint: 'A paired desktop on a newer version updates this computer to match. SuperOne restarts and continues the sessions that were running.',
           grantedTitle: 'Desktop Paired',
           grantedBody: 'Your phone allowed {{name}} to run tasks on this computer.',
           pairing: {
@@ -7879,6 +7890,9 @@ export const en: Messages = {
       olderProtocolVersion: '(older protocol)',
       upgradeNode: 'Upgrade Node',
       upgradingNode: 'Upgrading node…',
+      desktopOutdated: 'This desktop runs SuperOne {{remoteVersion}}; this one runs {{targetVersion}}. It updates itself unless that is turned off in its Remote Control settings.',
+      desktopOutdatedManual: 'This desktop runs SuperOne {{remoteVersion}}; this one runs {{targetVersion}}. Update SuperOne on that computer.',
+      updateDesktop: 'Update SuperOne',
       redeployDevNode: 'Redeploy Dev Build',
       upgradeNodeSuccess: 'Node upgraded to {{version}}',
       redeployDevNodeSuccess: 'Dev node redeployed ({{version}})',

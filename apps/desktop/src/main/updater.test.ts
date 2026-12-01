@@ -66,6 +66,7 @@ const {
   getUpdaterState,
   getUpdaterSnapshot,
   setUpdaterWindow,
+  startUpdateToVersion,
 } = await import('./updater')
 
 const { prefetchEnabledHarnessesForAppUpdate } = await import('./harness/service')
@@ -370,5 +371,42 @@ describe('renderer catch-up', () => {
     } finally {
       identity.retired = false
     }
+  })
+})
+
+describe('update to a controller\'s version', () => {
+  function handler(event: string): ((info: { version: string }) => void) {
+    return autoUpdater.on.mock.calls.findLast(([name]: [string]) => name === event)?.[1] as (info: { version: string }) => void
+  }
+
+  beforeEach(() => {
+    autoUpdater.on.mockClear()
+    autoUpdater.quitAndInstall.mockClear()
+    autoUpdater.downloadUpdate.mockClear()
+    autoUpdater.squirrelDownloadedUpdate = true
+    vi.mocked(prefetchEnabledHarnessesForAppUpdate).mockResolvedValue({ prepared: [], failed: [] })
+    initUpdater({ isDestroyed: () => true } as never)
+  })
+
+  it('refuses a feed that offers another version, without downloading', async () => {
+    autoUpdater.checkForUpdates.mockResolvedValueOnce({ isUpdateAvailable: true, updateInfo: { version: '2.0.0' } } as never)
+    await expect(startUpdateToVersion('1.5.0')).rejects.toMatchObject({ code: 'failed_precondition' })
+    expect(autoUpdater.downloadUpdate).not.toHaveBeenCalled()
+    expect(autoUpdater.quitAndInstall).not.toHaveBeenCalled()
+  })
+
+  it('downloads the offered version, prepares harnesses, then restarts', async () => {
+    autoUpdater.checkForUpdates.mockImplementationOnce(async () => {
+      handler('update-available')({ version: '1.5.0' })
+      return { isUpdateAvailable: true, updateInfo: { version: '1.5.0' } } as never
+    })
+    autoUpdater.downloadUpdate.mockImplementationOnce(async () => {
+      handler('update-downloaded')({ version: '1.5.0' })
+      return null
+    })
+    await startUpdateToVersion('1.5.0')
+    await vi.waitFor(() => expect(autoUpdater.quitAndInstall).toHaveBeenCalledOnce())
+    expect(prefetchEnabledHarnessesForAppUpdate).toHaveBeenCalledWith('1.5.0', expect.any(Function))
+    expect(isInstallingUpdate()).toBe(true)
   })
 })

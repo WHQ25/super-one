@@ -28,12 +28,16 @@ function mockApp(confirm: (code: string) => Promise<void>, controllers: NodeHost
     setNodeHostControllerEnabled: vi.fn(async (id: string, enabled: boolean) => {
       controllers = controllers.map((c) => c.id === id ? { ...c, enabled } : c)
     }),
+    getAppSettings: vi.fn(async () => ({ allowControllerAppUpdate: true })),
+    saveAppSettings: vi.fn(async (patch: { allowControllerAppUpdate?: boolean }) => ({ allowControllerAppUpdate: patch.allowControllerAppUpdate ?? true })),
   }
   ;(window as unknown as { app: unknown }).app = app
   return app
 }
 
 afterEach(() => { emit = null })
+
+const ACCESS = 'settings.remote.thisDevice.desktop.allow {"name":"MacBook"}'
 
 describe('DesktopControllersSection', () => {
   it('shows the QR in a dialog, then asks for the phone code, and keeps the form open after a wrong code', async () => {
@@ -72,7 +76,7 @@ describe('DesktopControllersSection', () => {
   it('switches a controller off without unpairing it', async () => {
     const app = mockApp(async () => {}, [{ id: 'c1', label: 'MacBook', pairedAt: 0, lastUsedAt: 0, enabled: true, platform: 'darwin', path: 'lan' }])
     render(<DesktopControllersSection controlAllowed />)
-    fireEvent.click(await screen.findByRole('switch'))
+    fireEvent.click(await screen.findByRole('switch', { name: ACCESS }))
     await screen.findByText('settings.remote.thisDevice.desktop.accessOff')
     expect(app.setNodeHostControllerEnabled).toHaveBeenCalledWith('c1', false)
     expect(app.removeNodeHostController).not.toHaveBeenCalled()
@@ -81,9 +85,26 @@ describe('DesktopControllersSection', () => {
   it('locks every switch off and pairing while Allow Control is off', async () => {
     mockApp(async () => {}, [{ id: 'c1', label: 'MacBook', pairedAt: 0, lastUsedAt: 0, enabled: true, platform: 'darwin', path: null }])
     render(<DesktopControllersSection controlAllowed={false} />)
-    const toggle = await screen.findByRole('switch')
+    const toggle = await screen.findByRole('switch', { name: ACCESS })
     expect(toggle).toBeDisabled()
     expect(toggle).toHaveAttribute('aria-checked', 'false')
     expect(screen.getByRole('button', { name: 'resources.remote.pairNewDesktop' })).toBeDisabled()
+  })
+
+  it('lets this computer turn off updates from paired desktops', async () => {
+    const app = mockApp(async () => {}, [{ id: 'c1', label: 'MacBook', pairedAt: 0, lastUsedAt: 0, enabled: true, platform: 'darwin', path: 'lan' }])
+    render(<DesktopControllersSection controlAllowed />)
+    const toggle = await screen.findByRole('switch', { name: 'settings.remote.thisDevice.desktop.allowUpdate' })
+    await waitFor(() => expect(toggle).toHaveAttribute('aria-checked', 'true'))
+    fireEvent.click(toggle)
+    await waitFor(() => expect(toggle).toHaveAttribute('aria-checked', 'false'))
+    expect(app.saveAppSettings).toHaveBeenCalledWith({ allowControllerAppUpdate: false })
+  })
+
+  it('offers the update switch only once a desktop is paired', async () => {
+    mockApp(async () => {})
+    render(<DesktopControllersSection controlAllowed />)
+    await screen.findByText('settings.remote.thisDevice.desktop.empty')
+    expect(screen.queryByRole('switch', { name: 'settings.remote.thisDevice.desktop.allowUpdate' })).toBeNull()
   })
 })

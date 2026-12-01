@@ -2,7 +2,7 @@
 import { act, createEvent, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { settledPanelId } from '@/components/sidebar/sidebar-section-collapse'
-import { appState, chatState, mockBots, mockEnvironment, sessionFixtures, toastWarning, toastSuccess, toastLoading } from './AppSidebar.test-setup'
+import { appState, chatState, mockBots, mockEnvironment, sessionFixtures, toastWarning, toastSuccess, toastError, toastLoading } from './AppSidebar.test-setup'
 import { botFixture, MAIN_BOT_FIXTURE } from '@/components/sidebar/bot-fixtures'
 import { ACTIVE_SESSION_PAGE_SIZE } from '@/lib/session-list-ops'
 
@@ -125,6 +125,41 @@ describe('AppSidebar interactions', () => {
     })
     expect(toastWarning.mock.calls[0]![0]).toMatch(/npm install -g @super-one\/cli/)
     expect(mockEnvironment.upgradeNode).not.toHaveBeenCalled()
+  })
+
+  it('has a paired desktop update itself and does not retry after it refuses', async () => {
+    appState.currentFolder = null
+    appState.recentFolders = []
+    appState.selectedHostConnectionId = 'env-peer'
+    appState.experimentalRemoteNodesEnabled = true
+    chatState.projectSessions = {}
+    mockEnvironment.listItems.mockResolvedValue([
+      {
+        connectionId: 'env-peer',
+        kind: 'remote',
+        state: 'connected',
+        label: 'studio',
+        cliVersion: '0.49.4-alpha',
+        nodeUpgrade: {
+          remoteVersion: '0.49.4-alpha',
+          targetVersion: '0.50.3-alpha',
+          canUpgradeOverSsh: false,
+          canUpdateApp: true,
+        },
+      },
+    ])
+    mockEnvironment.upgradeNode.mockRejectedValue(new Error('Updates from paired desktops are turned off on this computer'))
+
+    const { AppSidebar } = await import('./AppSidebar')
+    const { rerender } = render(<AppSidebar />)
+
+    await waitFor(() => {
+      expect(toastError).toHaveBeenCalledTimes(1)
+    })
+    expect(mockEnvironment.upgradeNode).toHaveBeenCalledWith('env-peer')
+    expect(toastWarning).not.toHaveBeenCalled()
+    rerender(<AppSidebar />)
+    expect(mockEnvironment.upgradeNode).toHaveBeenCalledTimes(1)
   })
 
   it('leaves a node alone when it already matches this desktop', async () => {

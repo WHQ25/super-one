@@ -104,6 +104,11 @@ export interface NodeUpgradeAvailability {
    * to showing the manual command.
    */
   canUpgradeOverSsh: boolean
+  /**
+   * The node is a desktop that updates itself to `targetVersion` on request
+   * (`DESKTOP_APP_UPDATE_METHOD`), if its user allows it.
+   */
+  canUpdateApp?: true
 }
 
 /**

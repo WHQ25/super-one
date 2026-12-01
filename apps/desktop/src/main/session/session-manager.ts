@@ -578,6 +578,10 @@ export class SessionManagerImpl implements SessionManagerContract {
     return false
   }
 
+  streamingSessionIds(): string[] {
+    return [...this.sessions.values()].filter((s) => s.isStreaming()).map((s) => s.id)
+  }
+
   markAllNeedsRebuild(harnessId?: SessionProvider['harnessId']): void {
     this._markNeedsRebuild((session) => {
       if (harnessId && session.snapshot.harnessId !== harnessId) return false

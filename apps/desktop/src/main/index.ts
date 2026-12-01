@@ -317,6 +317,8 @@ import { deleteCodexMcpConfig, saveCodexMcpConfig, toggleCodexMcpConfig } from '
 import { setCodexServiceFactory } from './session/backends/codex-backend'
 import { AutomationService, bindAutomationService, notifyAutomationsListChanged } from './automation-service'
 import { ScheduledSendService } from './session/scheduled-send-service'
+import { recordRestartResumes, resumeSessionsAfterRestart } from './session/restart-resume'
+import { RESTART_RESUME_FILE } from '@superone/runtime/session/restart-resume'
 import { publishScheduledSendNotice } from './session/scheduled-send-notice'
 import { createPowerManagementService, resolveLegacyRemotePowerMode } from './power-management-service'
 import { listAutomationsForProject, createAutomation as dbCreateAutomation, updateAutomation as dbUpdateAutomation, deleteAutomation as dbDeleteAutomation, getAutomation as dbGetAutomation } from './db-automations'
@@ -845,6 +847,10 @@ function openMiniAppForm(request: MiniAppInputRequest) {
   }, { ...request, appName: request.appName ?? miniAppHostName(request.projectDir, request.appId) })
 }
 const powerManagementService = createPowerManagementService()
+
+function getRestartResumePath(): string {
+  return join(app.getPath('userData'), RESTART_RESUME_FILE)
+}
 
 function getRemoteConfigPath(): string {
   return join(app.getPath('userData'), 'remote-config.json')
@@ -1839,6 +1845,7 @@ function createWindow(): void {
   automationService.setBotRoutines(new BotRoutineRunner({ sessions: sessionManager, bots: getBotService()!, reviewer: botReviewer }), awakeClock)
   automationService.start()
   scheduledSendService.start()
+  void resumeSessionsAfterRestart(sessionManager, getRestartResumePath())
   setBashOutputWindow(mainWindow)
 
   allWindows.add(mainWindow)
@@ -6685,6 +6692,9 @@ function stopBotSandboxes(): Promise<unknown> {
 }
 
 function performQuit(): void {
+  // An update restart goes ahead without waiting for running turns; the next
+  // launch continues them instead.
+  if (isInstallingUpdate()) recordRestartResumes(sessionManager, getRestartResumePath())
   void mainPluginHost.shutdown()
   stopCollaborationWakes()
   quitting = true

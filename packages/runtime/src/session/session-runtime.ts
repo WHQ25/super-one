@@ -46,6 +46,7 @@ import { SESSION_CLEANUP_CONFIRM_TIMEOUT_MS } from '@superone/shared/session-cle
 import { runningChildSettleError } from './settle-running'
 import { SESSION_TITLE_MAX_CHARS } from '@superone/shared/session-title'
 import { isModelOnlyHostWake } from '@superone/shared/host-wake'
+import { restartedTurnMessageIds } from './restart-resume'
 import type { LeaseGuard, SessionEventLog, SessionStore } from './ports'
 import type { SessionReadModel } from './read-model'
 import { chatMessageToSessionMessageBlock } from '@superone/shared/node-message-catalog'
@@ -1022,8 +1023,31 @@ export class SessionRuntime {
     return s ? this.clone(s, options?.includeTranscript) : null
   }
 
-  streamingSessionIds(): string[] {
-    return [...this.live.values()].filter((s) => s.status === 'streaming').map((s) => s.sessionId)
+  /**
+   * Before an announced upgrade stops the node: the sessions running a turn
+   * now. Their coming interruption is recorded as a restart, not a client's
+   * Stop, so collaboration does not report it as one.
+   */
+  prepareRestart(): string[] {
+    const sessionIds = [...this.live.values()].filter((s) => s.status === 'streaming').map((s) => s.sessionId)
+    for (const sessionId of sessionIds) this.interruptReasons.set(sessionId, 'node_restart')
+    return sessionIds
+  }
+
+  /**
+   * After the restart: the turn it cut off reads as complete, because a
+   * model-only turn is about to continue it (`restart-resume.ts`). Durable,
+   * so every client replaying the log sees the same.
+   */
+  settleRestartedTurn(sessionId: string): void {
+    if (!this.live.has(sessionId) || !this.readModel) return
+    for (const messageId of restartedTurnMessageIds(this.readModel.messages(sessionId))) {
+      this.events.appendSession({
+        sessionId,
+        eventType: SESSION_DURABLE_EVENT.agentEvent,
+        payload: { event: { type: 'message_complete', messageId } },
+      })
+    }
   }
 
   list(

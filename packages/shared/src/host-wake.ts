@@ -14,12 +14,18 @@ export function isModelOnlyHostWake(input: { source?: ChatMessageSource; userAut
 }
 
 /**
- * Codex echoes collaboration-host's durable wake IDs without their source.
+ * Message id prefix of the model-only wake that continues a turn an update
+ * restart cut off (`packages/runtime/src/session/restart-resume.ts`).
+ */
+export const RESTART_RESUME_ID_PREFIX = 'restart-resume:'
+
+/**
+ * Codex echoes the durable ids of collaboration and restart wakes without their source.
  * Restore it for provider history and older timeline caches. Prompt text is
  * never an identity: a human may paste the same notification into the composer.
  */
 export function restoreHostWakeSource(message: ChatMessage): ChatMessage {
   if (message.role !== 'user' || message.metadata?.source !== undefined
-    || !/^collab-(?:message|link|stop):.+/.test(message.id)) return message
+    || !/^(?:collab-(?:message|link|stop)|restart-resume):.+/.test(message.id)) return message
   return { ...message, metadata: { ...message.metadata, source: 'task-notification' } }
 }

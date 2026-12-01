@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { RESTART_RESUME_MAX_AGE_MS, takeRestartResume, writeRestartResume } from './restart-resume'
+import { RESTART_RESUME_MAX_AGE_MS, restartedTurnMessageIds, takeRestartResume, writeRestartResume } from './restart-resume'
 
 const dirs: string[] = []
 afterEach(() => {
@@ -39,5 +39,21 @@ describe('restart resume record', () => {
     writeFileSync(path, '{not json')
     expect(takeRestartResume(path)).toBeNull()
     expect(existsSync(path)).toBe(false)
+  })
+})
+
+describe('restartedTurnMessageIds', () => {
+  it('names every unfinished message of the last turn and nothing before it', () => {
+    expect(restartedTurnMessageIds([
+      { id: 'stopped-earlier', role: 'assistant', status: 'interrupted' },
+      { id: 'ask', role: 'user', status: 'interrupted' },
+      { id: 'tool-step', role: 'assistant', status: 'complete' },
+      { id: 'cut-off', role: 'assistant', status: 'streaming' },
+    ])).toEqual(['ask', 'cut-off'])
+  })
+
+  it('is empty when the turn left no marker', () => {
+    expect(restartedTurnMessageIds([{ id: 'ask', role: 'user', status: 'complete' }])).toEqual([])
+    expect(restartedTurnMessageIds([])).toEqual([])
   })
 })

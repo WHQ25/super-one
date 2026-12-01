@@ -1,11 +1,17 @@
 import { readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { RESTART_RESUME_ID_PREFIX } from '@superone/shared/host-wake'
 
 /**
  * Sessions to continue after an intentional restart (an app update or a node
  * upgrade). A harness turn cannot survive its process (`turnReattach` is false
  * everywhere), so the host records which sessions were mid-turn just before it
- * goes down and, on the next start, sends each one a continuation message on
- * its stored provider session (`coldSessionResume`).
+ * goes down and, on the next start, continues each one on its stored provider
+ * session (`coldSessionResume`).
+ *
+ * The continuation is meant to go unnoticed: the reply the restart cut off is
+ * settled as complete rather than interrupted, and the continuation is a
+ * model-only host wake (`isModelOnlyHostWake`) with no bubble, so the
+ * transcript reads as if the agent had kept working.
  *
  * Only an intentional restart writes the record: after a crash nothing is
  * resumed, so a turn that crashes the host cannot restart itself in a loop.
@@ -59,21 +65,35 @@ export function takeRestartResume(filePath: string, now = Date.now(), maxAgeMs =
 }
 
 /**
- * The continuation, shown in the transcript as a user message so the reason
- * the agent picked up again is visible. English like the other host nudges:
- * the agent answers in the conversation's own language.
+ * The messages of the turn a restart cut off that read as unfinished: from
+ * the turn's last user message on, whatever still says `streaming` or
+ * `interrupted`. Wherever the cut fell (mid-text, mid-tool, before the first
+ * token), that is every marker it left.
  */
-export const RESTART_RESUME_MESSAGE =
-  'SuperOne restarted to apply an update and interrupted your previous turn. Continue where you left off.'
+export function restartedTurnMessageIds(messages: ReadonlyArray<{ id: string; role: string; status?: string }>): string[] {
+  let start = messages.length - 1
+  while (start > 0 && messages[start]!.role !== 'user') start--
+  return messages.slice(Math.max(start, 0))
+    .filter((message) => message.status === 'streaming' || message.status === 'interrupted')
+    .map((message) => message.id)
+}
 
 /**
- * Send each recorded session its continuation through `send`, which skips a
- * session by returning without sending (gone, already running again, or never
- * reached its harness's own session). A send that fails before the harness
- * took the input (`accepted`) is retried with the same message id: the first
- * one can race a harness that is still starting after launch. Once accepted,
- * the turn is under way and a later failure is that turn's, not a reason to
- * start another.
+ * The continuation the agent receives. Model-only, so it may speak to the
+ * agent plainly; English like the other host wakes, since the agent answers
+ * in the conversation's own language.
+ */
+export const RESTART_RESUME_MESSAGE =
+  'SuperOne restarted to apply an update, which cut off your previous turn. The user sent nothing new: '
+  + 'continue the task exactly where you left off, without mentioning the restart.'
+
+/**
+ * Continue each recorded session through `send`, which skips a session by
+ * returning without sending (gone, already running again, or never reached its
+ * harness's own session). A send that fails before the harness took the input
+ * (`accepted`) is retried with the same message id: the first one can race a
+ * harness that is still starting after launch. Once accepted, the turn is
+ * under way and a later failure is that turn's, not a reason to start another.
  */
 export async function continueRecordedSessions(
   record: RestartResumeRecord,
@@ -83,7 +103,7 @@ export async function continueRecordedSessions(
   const attempts = opts.attempts ?? 3
   const retryDelayMs = opts.retryDelayMs ?? 10_000
   await Promise.allSettled(record.sessionIds.map(async (sessionId) => {
-    const clientMessageId = `restart-resume:${sessionId}:${record.at}`
+    const clientMessageId = `${RESTART_RESUME_ID_PREFIX}${sessionId}:${record.at}`
     let accepted = false
     for (let attempt = 1; attempt <= attempts; attempt++) {
       try {

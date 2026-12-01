@@ -317,8 +317,8 @@ import { deleteCodexMcpConfig, saveCodexMcpConfig, toggleCodexMcpConfig } from '
 import { setCodexServiceFactory } from './session/backends/codex-backend'
 import { AutomationService, bindAutomationService, notifyAutomationsListChanged } from './automation-service'
 import { ScheduledSendService } from './session/scheduled-send-service'
-import { recordRestartResumes, resumeSessionsAfterRestart } from './session/restart-resume'
-import { RESTART_RESUME_FILE } from '@superone/runtime/session/restart-resume'
+import { continueAfterRestart, recordRestartResumes, settleAfterRestart } from './session/restart-resume'
+import { RESTART_RESUME_FILE, type RestartResumeRecord } from '@superone/runtime/session/restart-resume'
 import { publishScheduledSendNotice } from './session/scheduled-send-notice'
 import { createPowerManagementService, resolveLegacyRemotePowerMode } from './power-management-service'
 import { listAutomationsForProject, createAutomation as dbCreateAutomation, updateAutomation as dbUpdateAutomation, deleteAutomation as dbDeleteAutomation, getAutomation as dbGetAutomation } from './db-automations'
@@ -851,6 +851,9 @@ const powerManagementService = createPowerManagementService()
 function getRestartResumePath(): string {
   return join(app.getPath('userData'), RESTART_RESUME_FILE)
 }
+
+/** Turns an update restart cut off, settled at startup and continued once sessions can run. */
+let restartedTurns: RestartResumeRecord | null = null
 
 function getRemoteConfigPath(): string {
   return join(app.getPath('userData'), 'remote-config.json')
@@ -1845,11 +1848,13 @@ function createWindow(): void {
   automationService.setBotRoutines(new BotRoutineRunner({ sessions: sessionManager, bots: getBotService()!, reviewer: botReviewer }), awakeClock)
   automationService.start()
   scheduledSendService.start()
-  void resumeSessionsAfterRestart({
-    sessions: sessionManager,
-    filePath: getRestartResumePath(),
-    resumeDefaults: () => agentService.readDefaultSessionPrefs(),
-  })
+  if (restartedTurns) {
+    void continueAfterRestart(restartedTurns, {
+      sessions: sessionManager,
+      resumeDefaults: () => agentService.readDefaultSessionPrefs(),
+    })
+    restartedTurns = null
+  }
   setBashOutputWindow(mainWindow)
 
   allWindows.add(mainWindow)
@@ -6348,6 +6353,8 @@ app.whenReady().then(async () => {
     process.arch,
     log.transports.file.getFile().path,
   )
+  // Before anything can load a session, so the cut-off replies never read as interrupted.
+  restartedTurns = settleAfterRestart(getRestartResumePath())
 
   const savedPowerMode = migrateLegacyRemotePowerMode().powerMode
   const powerStart = await powerManagementService.start(savedPowerMode)

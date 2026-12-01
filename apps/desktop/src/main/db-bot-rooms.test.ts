@@ -26,6 +26,14 @@ beforeEach(() => {
 })
 
 describe('db-bot-rooms', () => {
+  it('gives a room made before turn limits a null limit', () => {
+    db.exec('ALTER TABLE bot_rooms DROP COLUMN turn_limit')
+    db.prepare("INSERT INTO bot_rooms (id, name, created_at, updated_at) VALUES ('old', 'Old', '2026-01-01', '2026-01-01')").run()
+    ensureBotRoomsSchema(db)
+    expect(getRoomRow('old')!.turnLimit).toBeNull()
+    expect(createRoomRow({ name: 'R', botIds: ['a', 'b'], turnLimit: 4 }).turnLimit).toBe(4)
+  })
+
   it('marks the main bot among the members, so its avatar matches its own row', () => {
     insertBotRow({ id: 'm', slug: 'main', name: 'Main', isMain: true, spec: spec('Main'), homePath: '/bots/main' })
     const room = createRoomRow({ name: 'R', botIds: ['m', 'a'] })

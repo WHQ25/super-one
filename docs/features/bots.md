@@ -678,8 +678,14 @@ and starts no turn; the room view says so under the user's message. The
 user's `@all` (`ROOM_MENTION_ALL`, first in the `@` popup) mentions every
 member; a bot's `@all` mentions nobody, so no bot can set the whole room
 talking. Inside a room an `@` chip shows the member's avatar, in the composer
-and in the sent message. Bots take
-at most `ROOM_TURN_CEILING` turns between two user messages.
+and in the sent message.
+
+Bots take as many turns between two user messages as the room's turn limit
+allows (`bot_rooms.turn_limit`, at most `ROOM_TURN_LIMIT_MAX`), which the user
+sets when creating or editing the room; with none, which is the default, they
+take turns until no message mentions anyone or the user stops them. Every turn
+carries `ROOM_CONVERSATION_RULE`: keep to the user's task, write for the user,
+and end without a mention once only the user can take it further.
 
 Each member answers from a seat of its own (`bots/bot-room-seats.ts`): a room
 session on this machine, or for a bot on a node or in a sandbox a `room`
@@ -704,7 +710,7 @@ at the same time, so a member whose session is busy (mid-turn elsewhere, or
 waiting for an approval) holds nobody else up, and their replies to one
 message may cross: the turn says so. A member takes one turn at a time and,
 mentioned again while it replies, takes another afterwards. A turn counts
-against the ceiling from the moment it is delivered, not while it waits for
+against the limit from the moment it is delivered, not while it waits for
 its seat, and it reads the log at that moment, so what arrived during the
 wait costs no second turn; a member paused or switched off during the wait
 takes none. A seat that stays busy for `IDLE_WAIT_MS` gives the turn up, and a

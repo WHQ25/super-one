@@ -10,10 +10,10 @@ import { getRoomFloor } from './bot-rooms'
 import { botNodeId } from './bot-node'
 import { listNodeBotRoutines, setNodeBotRoutineEnabled } from './bot-node-routines'
 import type { Automation } from '@superone/shared/agent-types'
-import { createRoomRow, listRoomMessages, markRoomRead, updateRoomRow } from '../db-bot-rooms'
+import { createRoomRow, listRoomMessages, markRoomRead, updateRoomRow, type RoomRowInput } from '../db-bot-rooms'
 import { getBotRow } from '../db-bots'
 import { searchBotMessages } from './bot-message-search'
-import { ROOM_MEMBERS_MAX, ROOM_MEMBERS_MIN, ROOM_NAME_MAX } from '@superone/shared/bot-rooms'
+import { readRoomTurnLimit, ROOM_MEMBERS_MAX, ROOM_MEMBERS_MIN, ROOM_NAME_MAX } from '@superone/shared/bot-rooms'
 import { botFilePath, botFilesView, copyBotNoteToMachine, readBotFile, writeBotFile } from './bot-files'
 import { getSandboxManager, type SandboxManager } from '../environment/managed-sandbox/sandbox-manager'
 
@@ -220,7 +220,7 @@ function roomFloor() {
   return floor
 }
 
-function roomInput(input: { name?: unknown; botIds?: unknown }): { name: string; botIds: string[] } {
+function roomInput(input: { name?: unknown; botIds?: unknown; turnLimit?: unknown }): RoomRowInput {
   const name = typeof input?.name === 'string' ? input.name.trim() : ''
   if (!name || name.length > ROOM_NAME_MAX) throw new Error(`A room needs a name of at most ${ROOM_NAME_MAX} characters.`)
   const botIds = Array.isArray(input?.botIds) ? [...new Set(input.botIds.filter((id): id is string => typeof id === 'string'))] : []
@@ -229,7 +229,8 @@ function roomInput(input: { name?: unknown; botIds?: unknown }): { name: string;
     const bot = getBotRow(id)
     if (!bot) throw new Error(`Bot not found: ${id}`)
   }
-  return { name, botIds }
+  // Left out, an edit keeps the room's limit; null removes it.
+  return { name, botIds, ...(input?.turnLimit !== undefined ? { turnLimit: readRoomTurnLimit(input.turnLimit) } : {}) }
 }
 
 function registerRoomIpc(ipc: Pick<IpcMain, 'handle'>): void {
@@ -240,7 +241,7 @@ function registerRoomIpc(ipc: Pick<IpcMain, 'handle'>): void {
     floor.notify(room.id)
     return floor.summary(room)
   })
-  ipc.handle(BOT_CHANNELS.updateRoom, (_event, input: { id: string; name?: unknown; botIds?: unknown }) => {
+  ipc.handle(BOT_CHANNELS.updateRoom, (_event, input: { id: string; name?: unknown; botIds?: unknown; turnLimit?: unknown }) => {
     const floor = roomFloor()
     const room = updateRoomRow(input?.id, roomInput(input))
     if (!room) throw new Error(`Room not found: ${input?.id}`)

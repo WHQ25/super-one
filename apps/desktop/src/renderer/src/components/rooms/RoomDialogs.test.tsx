@@ -24,7 +24,24 @@ describe('RoomEditorDialog', () => {
     await user.click(screen.getByRole('checkbox', { name: /QA/ }))
     expect(save.disabled).toBe(false)
     await user.click(save)
-    expect(create).toHaveBeenCalledWith({ name: 'Release', botIds: ['bot-ops', 'bot-qa'] })
+    expect(create).toHaveBeenCalledWith({ name: 'Release', botIds: ['bot-ops', 'bot-qa'], turnLimit: null })
+  })
+
+  it('sets a turn limit when the user gives one, and refuses one out of range', async () => {
+    const user = userEvent.setup()
+    const api = botApiFixture(BOTS)
+    const update = vi.spyOn(api, 'updateRoom')
+    render(<RoomEditorDialog draft={{ id: 'room-1', name: 'Release', botIds: ['bot-ops', 'bot-qa'], turnLimit: 6 }} bots={BOTS} api={api} onClose={() => {}} />)
+    const save = screen.getByRole('button', { name: 'common.save' }) as HTMLButtonElement
+    const limit = document.querySelector('[data-room-turn-limit]') as HTMLInputElement
+    expect(limit.value).toBe('6')
+    await user.clear(limit)
+    await user.type(limit, '0')
+    expect(save.disabled).toBe(true)
+    await user.clear(limit)
+    await user.type(limit, '12')
+    await user.click(save)
+    expect(update).toHaveBeenCalledWith({ id: 'room-1', name: 'Release', botIds: ['bot-ops', 'bot-qa'], turnLimit: 12 })
   })
 
   it('says why no group can be made with a single bot', () => {

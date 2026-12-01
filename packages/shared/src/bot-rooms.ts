@@ -10,8 +10,26 @@ import { formatEnvironmentMentionReminder } from './environment-mention'
 import { expandPathRefTagsForAgent, stripMiniAppMarkup } from './miniapp-prompt-tags'
 import { parseUserMentions } from './user-mention-parser'
 
-/** Bot turns allowed between two messages of the user, so two bots cannot talk in circles. */
-export const ROOM_TURN_CEILING = 6
+/**
+ * Bot turns a room may allow between two messages of the user, when the user
+ * sets a limit (`RoomSummary.turnLimit`). With none, bots that keep mentioning
+ * each other talk until one stops or the user stops them.
+ */
+export const ROOM_TURN_LIMIT_MAX = 100
+
+/** A turn limit as stored and sent: a whole number from 1 to `ROOM_TURN_LIMIT_MAX`, or null for none. */
+export function readRoomTurnLimit(value: unknown): number | null {
+  if (value === null || value === undefined) return null
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1 || value > ROOM_TURN_LIMIT_MAX) {
+    throw new Error(`A room's turn limit is a whole number from 1 to ${ROOM_TURN_LIMIT_MAX}, or none.`)
+  }
+  return value
+}
+
+/** Whether bots have used the turns the room allows since the user last spoke, counting `extra` under way. */
+export function roomTurnLimitReached(room: { turnLimit: number | null; botTurnsSinceUser: number }, extra = 0): boolean {
+  return room.turnLimit !== null && room.botTurnsSinceUser + extra >= room.turnLimit
+}
 export const ROOM_NAME_MAX = 60
 export const ROOM_MESSAGE_MAX = 8_000
 export const ROOM_MEMBERS_MAX = 8
@@ -97,6 +115,8 @@ export interface RoomSummary {
   replyingBotIds?: string[]
   /** Bots spent the turns they had since the user last spoke; the room waits for the user. */
   waitingForUser: boolean
+  /** Bot turns allowed between two messages of the user; none when unset. */
+  turnLimit?: number
   /** Fewer than `ROOM_MEMBERS_MIN` members are left: nobody can post, and the room is about to be deleted. */
   needsMembers?: boolean
   /** Turns that were owed and not taken, newest last. Kept while the app runs; not part of the log. */
@@ -412,10 +432,18 @@ export function roomTurnText(input: {
     ...input.messages.map((message) => `<message seq="${message.seq}" ${sender(message)}>${roomMessageText(message)}</message>`),
     '</superone-room>',
     'Reply to the room in one message; your reply is posted as yours. A member gets a turn only when a message mentions it: write its @handle to hand someone the floor. Members a message mentions reply at the same time, so another reply to it may appear beside yours. Reply with nothing but "(pass)" if you have nothing to add.',
+    ROOM_CONVERSATION_RULE,
   ].join('\n')
   // Reminders speak for the user, so only the user's own messages produce them.
   return base + buildRoomMentionReminders(input.messages.filter((message) => message.sender.kind === 'user'), input.harness)
 }
+
+/**
+ * How a member keeps the room's conversation going somewhere. Nothing but this
+ * stops two bots that keep handing each other the floor when the room has no
+ * turn limit.
+ */
+export const ROOM_CONVERSATION_RULE = 'Keep the conversation aimed at the user\'s task and easy for the user to read: say what moves the task forward, briefly. Mention another bot only when you need its part to finish the task. Once the task is done, or only the user can take it further, end without mentioning any bot so the conversation stops; do not thank, confirm or hand the floor back just to be polite. @all is the user\'s alone: written by a bot it gives nobody a turn.'
 
 /** A reply that passes the floor without saying anything. */
 export function isRoomPass(text: string): boolean {

@@ -1188,6 +1188,8 @@ export type Messages = {
         tooFewBots: string
         name: string
         members: string
+        turnLimit: string
+        turnLimitHint: string
         deleteTitle: string
         deleteHint: string
       }
@@ -7325,6 +7327,8 @@ export const en: Messages = {
         tooFewBots: 'A Bot Group needs at least {{min}} bots. Create another bot first.',
         name: 'Name',
         members: 'Bots',
+        turnLimit: 'Bot Turn Limit',
+        turnLimitHint: 'Bot replies allowed between two of your messages, up to {{max}}. Leave empty for no limit.',
         deleteTitle: 'Delete {{name}}?',
         deleteHint: 'Its log and the bots\' seats in it are removed. The bots stay.',
       },

@@ -1,8 +1,8 @@
 /**
  * The floor of a room (docs/features/bots.md §Group chat). A room is a forum:
  * the log is the record, and a message gives a turn to the members it
- * mentions and to nobody else. Bots may take at most `ROOM_TURN_CEILING`
- * turns between two user messages.
+ * mentions and to nobody else. Bots take as many turns as the user allows
+ * between two user messages: the room's turn limit, or no limit when unset.
  *
  * A turn is a reply: the member's seat (`bots/bot-room-seats.ts`, a room
  * session here or on the bot's node) gets the newest messages past its cursor
@@ -17,7 +17,7 @@
  */
 
 import { randomUUID } from 'node:crypto'
-import { isRoomPass, parseRoomMentions, readRoomForwarded, roomMessageSize, ROOM_MEMBERS_MIN, ROOM_MESSAGE_MAX, ROOM_TURN_CEILING, ROOM_TURN_MESSAGES_MAX, roomFloor, roomMessagePreview, roomTurnText, selectRoomTurnMessages, type RoomMessage, type RoomNotice, type RoomPostOptions, type RoomSender, type RoomSummary } from '@superone/shared/bot-rooms'
+import { isRoomPass, parseRoomMentions, readRoomForwarded, roomMessageSize, ROOM_MEMBERS_MIN, ROOM_MESSAGE_MAX, ROOM_TURN_MESSAGES_MAX, roomFloor, roomMessagePreview, roomTurnLimitReached, roomTurnText, selectRoomTurnMessages, type RoomMessage, type RoomNotice, type RoomPostOptions, type RoomSender, type RoomSummary } from '@superone/shared/bot-rooms'
 import {
   appendRoomMessage,
   deleteRoomRow,
@@ -68,7 +68,7 @@ export class RoomFloor {
   private readonly owed = new Map<string, Set<string>>()
   /** Members whose turn is under way, per room, with their seat once the turn was delivered so stop can interrupt it. */
   private readonly turns = new Map<string, Map<string, RoomSeat | null>>()
-  /** Members whose turn was delivered and has not ended: each holds one of the turns left under the ceiling. */
+  /** Members whose turn was delivered and has not ended: each holds one of the turns left under the room's limit. */
   private readonly replying = new Map<string, Set<string>>()
   /** Bumped when a room is stopped or closed: a turn that began before posts nothing. */
   private readonly epochs = new Map<string, number>()
@@ -97,7 +97,8 @@ export class RoomFloor {
       ...(last ? { lastMessageAt: last.createdAt } : {}),
       ...(lastMessagePreview ? { lastMessagePreview } : {}),
       ...(replying?.size ? { replyingBotIds: [...replying] } : {}),
-      waitingForUser: room.botTurnsSinceUser >= ROOM_TURN_CEILING,
+      waitingForUser: roomTurnLimitReached(room),
+      ...(room.turnLimit !== null ? { turnLimit: room.turnLimit } : {}),
       ...(room.members.length < ROOM_MEMBERS_MIN ? { needsMembers: true } : {}),
       ...(notices?.length ? { notices: [...notices] } : {}),
     }
@@ -170,8 +171,8 @@ export class RoomFloor {
     const owed = this.owed.get(roomId)
     if (!owed?.size) return
     const room = getRoomRow(roomId)
-    // The ceiling since the user last spoke: the room waits for the user.
-    if (!room || this.stopped.has(roomId) || room.members.length < ROOM_MEMBERS_MIN || room.botTurnsSinceUser >= ROOM_TURN_CEILING) {
+    // The limit the user set, reached since the user last spoke: the room waits for the user.
+    if (!room || this.stopped.has(roomId) || room.members.length < ROOM_MEMBERS_MIN || roomTurnLimitReached(room)) {
       this.owed.delete(roomId)
       return
     }
@@ -200,9 +201,10 @@ export class RoomFloor {
   }
 
   /** Every turn the bots have left since the user spoke is taken by a reply under way. */
-  private ceilingHeld(roomId: string): boolean {
+  private limitHeld(roomId: string): boolean {
     const replying = this.replying.get(roomId)?.size ?? 0
-    return replying > 0 && (getRoomRow(roomId)?.botTurnsSinceUser ?? 0) + replying >= ROOM_TURN_CEILING
+    const room = getRoomRow(roomId)
+    return replying > 0 && Boolean(room && roomTurnLimitReached(room, replying))
   }
 
   private async takeTurn(roomId: string, botId: string, epoch: number): Promise<void> {
@@ -224,7 +226,7 @@ export class RoomFloor {
     for (;;) {
       const busy = await seat.busy()
       if (!live()) return
-      if (!busy && !this.ceilingHeld(roomId)) break
+      if (!busy && !this.limitHeld(roomId)) break
       if (Date.now() > deadline) {
         // Its session never came free: say so, instead of a mention nobody answers.
         if (busy) this.note(roomId, botId, 'busy')
@@ -233,9 +235,9 @@ export class RoomFloor {
       await new Promise((resolve) => setTimeout(resolve, this.deps.idlePollMs ?? IDLE_POLL_MS))
       if (!live()) return
     }
-    // From here to the slot being taken nothing else runs: the ceiling counts this turn before any other checks it.
+    // From here to the slot being taken nothing else runs: the limit counts this turn before any other checks it.
     const room = member()
-    if (!room || room.botTurnsSinceUser >= ROOM_TURN_CEILING) return
+    if (!room || roomTurnLimitReached(room)) return
     // Paused or switched off during the wait: it takes no turn, like any that would start now.
     const now = getBotRow(botId)
     if (!now || !this.deps.bots.canRun(now)) return

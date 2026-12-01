@@ -1214,6 +1214,8 @@ export const zh: Messages = {
         tooFewBots: 'Bot Group 至少需要 {{min}} 个 Bot，请先再创建一个 Bot。',
         name: '名称',
         members: 'Bots',
+        turnLimit: 'Bot 回复上限',
+        turnLimitHint: '你每发一条消息后，Bot 最多回复的次数，最大 {{max}}。留空表示不限制。',
         deleteTitle: '删除 {{name}}？',
         deleteHint: '它的消息记录和 Bot 在其中的席位会被删除，Bot 本身保留。',
       },

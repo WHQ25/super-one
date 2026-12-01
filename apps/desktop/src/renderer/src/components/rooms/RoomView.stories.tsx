@@ -197,8 +197,9 @@ export const NeedsMembersNarrow: Story = {
   render: (args) => <div className="h-[560px] w-[320px] border border-border"><RoomView {...args} /></div>,
 }
 
-export const TurnCeilingReached: Story = {
-  args: { roomId: 'room-release', api: botApiFixture([], { rooms: [roomFixture({ waitingForUser: true })], roomMessages: { 'room-release': ROOM_CONVERSATION } }) },
+/** The bots used the turn limit the user set: the room waits for the user. */
+export const TurnLimitReached: Story = {
+  args: { roomId: 'room-release', api: botApiFixture([], { rooms: [roomFixture({ waitingForUser: true, turnLimit: 6 })], roomMessages: { 'room-release': ROOM_CONVERSATION } }) },
 }
 
 /** A message that mentions nobody is recorded and starts no turn; the log says so. */

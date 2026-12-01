@@ -142,6 +142,7 @@ export function RoomHomePanel({
                     id: summary.id,
                     name: summary.name,
                     botIds: summary.members.map((member) => member.botId),
+                    turnLimit: summary.turnLimit ?? null,
                   })}
                 >
                   <Pencil className="size-3.5" />

@@ -29,6 +29,7 @@ import {
   botWorkSessionIds,
   deletedBotSessionIds,
   getBotRow,
+  getBotSessionControl,
   getDeletedBotRow,
   getMainBotRow,
   homeThreadLatestReplyPreviews,
@@ -84,6 +85,7 @@ Keep replies short. Say when you change this file.
 
 interface LiveSession {
   isStreaming(): boolean
+  interrupt?(): Promise<unknown>
   getPendingInteractions(): unknown[]
   markSeen?(): void
   readonly projectPath?: string
@@ -112,6 +114,10 @@ export interface BotServiceDeps {
   getSession: (sessionId: string) => LiveSession | null
   disposeSession: (sessionId: string) => Promise<void>
   sendToSession?: (sessionId: string, content: string, clientMessageId: string) => Promise<void>
+  /** A pause interrupted these work sessions of the bot: nothing else tells whoever started them. */
+  onWorkSessionsStopped?: (bot: BotRow, sessionIds: string[]) => void
+  /** A bot may run again (resumed): deliver what was held for its sessions and re-offer what its work sessions wait for. */
+  onResumed?: (botId: string, workSessionIds: string[]) => void
 }
 
 export interface BotHomeThread {
@@ -449,9 +455,53 @@ export class BotService {
     notifyBotList()
   }
 
-  setPaused(id: string, paused: boolean): void {
+  /**
+   * Pausing stops everything the bot does on its own: no routine, group turn,
+   * review or work-session request starts while it is paused, and the work
+   * sessions it still controls are interrupted (one the user took over keeps
+   * running). What was queued for its sessions waits for the resume.
+   * Bots on this machine only: a bot on a node has its work sessions there.
+   */
+  async setPaused(id: string, paused: boolean): Promise<{ stoppedWorkSessions: number }> {
+    const row = this.requireBot(id)
+    if (!!row.pausedAt === paused) return { stoppedWorkSessions: 0 }
     setBotPaused(id, paused ? new Date().toISOString() : null)
     notifyBotList()
+    const controlled = botWorkSessionIds(id).filter((sessionId) => getBotSessionControl(sessionId) === 'bot')
+    if (!paused) {
+      try { this.deps.onResumed?.(id, controlled) } catch (err) { log.warn('[bots] resuming %s: %s', id, String(err)) }
+      return { stoppedWorkSessions: 0 }
+    }
+    const stopped: string[] = []
+    for (const sessionId of controlled) {
+      const session = this.deps.getSession(sessionId)
+      if (!session?.isStreaming() || !session.interrupt) continue
+      try {
+        // `false`: there was no turn to stop after all.
+        if (await session.interrupt() !== false) stopped.push(sessionId)
+      } catch (err) {
+        log.warn('[bots] could not stop work session %s of paused %s: %s', sessionId, id, String(err))
+      }
+    }
+    if (stopped.length) {
+      log.info('[bots] paused %s: stopped %d work session(s)', id, stopped.length)
+      // An interrupted run wakes nobody on its own: say it, for the bot to read once it is resumed.
+      try { this.deps.onWorkSessionsStopped?.(row, stopped) } catch (err) { log.warn('[bots] noting the stopped work sessions of %s: %s', id, String(err)) }
+    }
+    return { stoppedWorkSessions: stopped.length }
+  }
+
+  /**
+   * Whether `sessionId` is a session of a bot that may not run now (paused, or
+   * its harness switched off) and that the bot drives itself: its Home Thread,
+   * a run, a group seat, or a work session it still controls. Nothing the host
+   * queues for such a session is delivered until the bot may run again.
+   */
+  holdsTurns(sessionId: string): boolean {
+    if (!this.isEnabled()) return false
+    const owner = this.sessionBot(sessionId)
+    if (!owner || this.canRun(owner.bot)) return false
+    return owner.role !== 'work' || getBotSessionControl(sessionId) === 'bot'
   }
 
   setReviewEnabled(id: string, enabled: boolean): void {

@@ -53,6 +53,7 @@ describe('work sessions in the bot\'s environment', () => {
 
   it('refuses the user\'s other folders, other machines, links and worktree requests', async () => {
     await expect(prepareBotLaunches(bot, [launch({ cwd: root })])).rejects.toThrow('not one of this bot\'s repositories')
+    await expect(prepareBotLaunches({ ...bot, pausedAt: '2026-01-01T00:00:00.000Z' }, [launch({ cwd: repo })])).rejects.toThrow('CI is paused, so it starts no work sessions')
     await expect(prepareBotLaunches(bot, [launch({ remote: { environmentId: 'e' } } as never)])).rejects.toThrow('own computer')
     await expect(prepareBotLaunches(bot, [launch({}, { mode: 'link' })])).rejects.toThrow('does not link')
     await expect(prepareBotLaunches(bot, [launch({ worktree: { enabled: true } } as never)])).rejects.toThrow('host makes your checkout')

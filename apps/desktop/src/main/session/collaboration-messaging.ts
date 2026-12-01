@@ -28,6 +28,7 @@ import {
   wakeCollaborationPeer,
 } from './collaboration-host'
 import type { SessionManager } from './types'
+import { getBotService } from '../bots/bot-service'
 import { getDb } from '../database'
 
 export interface SessionSendArgs {
@@ -92,6 +93,8 @@ export async function sendSessionMessage(
     reused: insert.reused,
     to: channel.peer,
     peerSessionId: recipientSessionId,
+    // Durable, but not read yet: a paused bot's sessions take no turn.
+    ...(getBotService()?.holdsTurns(recipientSessionId) ? { note: 'Its bot is paused: the message is delivered when the user resumes the bot.' } : {}),
   })
 }
 

@@ -128,7 +128,8 @@ import { BotReviewer } from './bots/bot-review'
 import { BotRoutineRunner } from './bots/bot-routines'
 import { BotToolsReloader } from './bots/bot-tools-reload'
 import { RoomFloor, setRoomFloor } from './bots/bot-rooms'
-import { BotWorkRequests, setBotWorkRequests } from './bots/bot-work-requests'
+import { BotWorkRequests, getBotWorkRequests, setBotWorkRequests } from './bots/bot-work-requests'
+import { botPauseHooks } from './bots/bot-pause'
 import { setReactionsChangedListener } from './db-bot-reactions'
 import { copyBotMcpServers, setBotToolScopeResolver } from './bots/bot-tools-scope'
 import { setHostConfirmWaitsForever } from './session/host-confirm-registry'
@@ -722,6 +723,7 @@ configureBotService({
       .catch((err) => log.warn('[bots] pruning the checkouts of %s failed: %s', spec.name, String(err)))
   },
   afterRotate: (_botId, from, to) => { collaborationStore().continueSession(from, to) },
+  ...botPauseHooks({ host: sessionManager, wakes: () => collaborationWakeQueue(sessionManager), requests: getBotWorkRequests }),
   beforeRotate: (botId, homeSessionId) => {
     const bot = getBotRow(botId)
     if (bot) void botReviewer?.review(bot, homeSessionId, 'rotation')

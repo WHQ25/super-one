@@ -7,6 +7,7 @@ import type { BotSummary } from '@superone/shared/bot'
 import type { BotManagementAPI } from '@superone/shared/bot-management'
 import { openBotHomeTab, openBotSettingsTab } from '@/components/activity/activity-panel-api'
 import { useChatStore } from '@/stores/chat'
+import { botPauseMessage } from './bot-pause'
 import { switchToProjectSession } from '@/stores/chat-store/helpers/switch-to-session'
 
 const LOCAL_BOT_COMMANDS = new Set(['new', 'home', 'settings', 'pause', 'resume'])
@@ -111,8 +112,7 @@ export async function executeBotSlashCommand(
     }
     if (name === 'pause' || name === 'resume') {
       const pause = name === 'pause'
-      await api.setPaused(bot.id, pause)
-      toast.success(t(pause ? 'bots.slash.paused' : 'bots.slash.resumed', { name: bot.name }))
+      toast.success(botPauseMessage(t, bot.name, pause, await api.setPaused(bot.id, pause)))
       return true
     }
   } catch (err) {

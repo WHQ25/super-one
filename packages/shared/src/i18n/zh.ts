@@ -583,6 +583,8 @@ export const zh: Messages = {
       compactDesc: '压缩当前对话上下文',
       skillDesc: 'Bot 技能',
       paused: '已暂停 {{name}}',
+      pausedStopped_one: '已暂停 {{name}}，并停止了它正在运行的 {{count}} 个工作会话。',
+      pausedStopped_other: '已暂停 {{name}}，并停止了它正在运行的 {{count}} 个工作会话。',
       resumed: '已恢复 {{name}}',
     },
     chat: {

@@ -111,6 +111,12 @@ describe('bot work session takeover and handback', () => {
     db.prepare("UPDATE sessions SET seen_completed_message_id = '' WHERE id = 'work-1'").run()
     sent.length = 0
 
+    // A paused bot takes nothing back: the session stays the user's.
+    await bots.setPaused(bot.id, true)
+    await expect(handbackBotWorkSession(bots, 'work-1', 'msg-42')).rejects.toThrow('is paused. Resume it before handing this session back.')
+    expect(getBotSessionControl('work-1')).toBe('user')
+    await bots.setPaused(bot.id, false)
+
     const res = await handbackBotWorkSession(bots, 'work-1', 'msg-42')
     expect(res).toEqual({ botControl: 'bot' })
     expect(getBotSessionControl('work-1')).toBe('bot')

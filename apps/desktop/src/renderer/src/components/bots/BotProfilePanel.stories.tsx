@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, within } from 'storybook/test'
+import { Toaster } from 'sonner'
 import { botApiFixture as api } from './bot-api-fixture'
 import { BotProfilePanel } from './BotProfilePanel'
 import { botFixture, MAIN_BOT_FIXTURE } from '../sidebar/bot-fixtures'
@@ -90,6 +91,23 @@ export const DeleteConfirm: Story = {
     await userEvent.click(await canvas.findByRole('button', { name: 'Delete' }))
     const body = within(canvasElement.ownerDocument.body)
     await expect(await body.findByText('Delete CI Watcher?')).toBeVisible()
+  },
+}
+
+/** Pausing a bot that is running work sessions stops them, and says how many. */
+export const PauseStopsWorkSessions: Story = {
+  args: { botId: 'bot-ci', api: api([MAIN_BOT_FIXTURE, botFixture()], { stoppedOnPause: 2 }) },
+  render: (args) => (
+    <div className="h-[680px] w-[420px] border border-border bg-card">
+      <BotProfilePanel {...args} />
+      <Toaster />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(await canvas.findByRole('button', { name: 'Pause' }))
+    await expect(await within(canvasElement.ownerDocument.body).findByText(/2 work sessions it was running were stopped/)).toBeVisible()
+    await expect(await canvas.findByRole('button', { name: 'Resume' })).toBeVisible()
   },
 }
 

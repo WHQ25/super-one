@@ -141,7 +141,7 @@ describe('a work session\'s requests', () => {
     // A host confirm cannot be answered by id, though a session resolves it by the same call.
     expect(requests.answer(bots.ensureHomeThread(bot.id).sessionId, { sessionId: 'work-1', requestId: 'h1', decision: 'allow' })).toEqual({ status: 'error', message: expect.stringContaining('needs the user') })
 
-    bots.setPaused(bot.id, true)
+    void bots.setPaused(bot.id, true)
     raise('work-1', permission('p1'))
     expect(wake).not.toHaveBeenCalled()
     expect(requests.answer(bots.ensureHomeThread(bot.id).sessionId, { sessionId: 'work-1', requestId: 'p1', decision: 'allow' }).status).toBe('error')

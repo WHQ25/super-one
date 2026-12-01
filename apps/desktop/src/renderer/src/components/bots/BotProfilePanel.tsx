@@ -22,6 +22,7 @@ import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilit
 import { BotMascotAvatar, resolveBotAvatar } from '@superone/chat-view/presenters/BotMascotAvatar'
 import { BotAvatarPicker } from './BotAvatarPicker'
 import { BotDeleteDataOption } from './BotDeleteDataOption'
+import { botPauseMessage } from './bot-pause'
 import { BotFilesPanel } from './BotFilesPanel'
 import { BotHarnessIcon, BotHarnessSelect } from './BotHarnessSelect'
 import { BotSandboxPanel } from './BotSandboxPanel'
@@ -273,7 +274,12 @@ export function BotProfilePanel({ botId, api = window.app.bots, onClose, onTitle
                   size="sm"
                   variant="outline"
                   disabled={busy}
-                  onClick={() => void run(() => api.setPaused(bot.id, bot.state !== 'paused'))}
+                  onClick={() => void run(async () => {
+                    const pause = bot.state !== 'paused'
+                    const result = await api.setPaused(bot.id, pause)
+                    // Stopping its work is worth saying; a plain pause shows on the button.
+                    if (result.stoppedWorkSessions > 0) toast.success(botPauseMessage(t, bot.name, pause, result))
+                  })}
                 >
                   {bot.state === 'paused' ? <><Play className="size-3.5" />{t(`${P}.resume`)}</> : <><Pause className="size-3.5" />{t(`${P}.pause`)}</>}
                 </Button>

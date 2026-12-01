@@ -125,7 +125,7 @@ describe('BotService', () => {
     expect(bots.ensureHomeThread(row.id).sessionId).toBe(rotated.sessionId)
   })
 
-  it('reports state and unread for the current Home Thread', () => {
+  it('reports state and unread for the current Home Thread', async () => {
     const bots = service()
     const row = bots.create({ spec })
     const { sessionId } = bots.ensureHomeThread(row.id)
@@ -135,8 +135,41 @@ describe('BotService', () => {
     expect(bots.get(row.id)?.state).toBe('working')
     live.set(sessionId, { isStreaming: () => true, getPendingInteractions: () => [{}] })
     expect(bots.get(row.id)?.state).toBe('waiting')
-    bots.setPaused(row.id, true)
+    await bots.setPaused(row.id, true)
     expect(bots.get(row.id)?.state).toBe('paused')
+  })
+
+  it('stops the work sessions a paused bot was running, and holds its turns until it is resumed', async () => {
+    const resumed: string[][] = []
+    const bots = service({ onResumed: (_botId, ids) => { resumed.push([...ids].sort()) } })
+    const row = bots.create({ spec })
+    const { sessionId: homeThread } = bots.ensureHomeThread(row.id)
+    db.prepare("INSERT INTO projects (id, path, name, added_at) VALUES ('repo', '/src/app', 'app', '2026-01-01')").run()
+    const work = db.prepare("INSERT INTO sessions (id, project_id, created_at, bot_id, bot_role, bot_control) VALUES (?, 'repo', '2026-01-01', ?, 'work', ?)")
+    work.run('running', row.id, 'bot')
+    work.run('idle', row.id, 'bot')
+    work.run('users', row.id, 'user')
+    const interrupted: string[] = []
+    const session = (id: string, streaming: boolean) => live.set(id, { isStreaming: () => streaming, getPendingInteractions: () => [], interrupt: async () => { interrupted.push(id) } } as never)
+    session('running', true)
+    session('idle', false)
+    session('users', true)
+    expect(bots.holdsTurns(homeThread)).toBe(false)
+
+    expect(await bots.setPaused(row.id, true)).toEqual({ stoppedWorkSessions: 1 })
+    // Only what the bot itself was driving: the user's session keeps running.
+    expect(interrupted).toEqual(['running'])
+    expect(bots.holdsTurns(homeThread)).toBe(true)
+    expect(bots.holdsTurns('running')).toBe(true)
+    expect(bots.holdsTurns('users')).toBe(false)
+    expect(bots.holdsTurns('not-a-bot-session')).toBe(false)
+    // Pausing a paused bot stops nothing again.
+    expect(await bots.setPaused(row.id, true)).toEqual({ stoppedWorkSessions: 0 })
+
+    expect(await bots.setPaused(row.id, false)).toEqual({ stoppedWorkSessions: 0 })
+    expect(resumed).toEqual([['idle', 'running']])
+    expect(bots.holdsTurns(homeThread)).toBe(false)
+    await expect(bots.setPaused('nobody', true)).rejects.toThrow('not found')
   })
 
   it('rotates the Home Thread when the harness changes, and only then', () => {

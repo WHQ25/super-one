@@ -105,13 +105,22 @@ export class CollaborationWakeQueue {
     if (event.type === 'message_error' || event.type === 'message_interrupted') {
       this.pause(sessionId)
     } else if (event.type === 'content_delta' || event.type === 'message_complete') {
-      if (!this.paused.has(sessionId)) return
       // Provider output, rather than an optimistic local message_start, proves
-      // the session can run again. This never refreshes exhausted attempt budgets.
-      this.db.prepare('UPDATE collaboration_wake_recipients SET paused = 0 WHERE session_id = ?').run(sessionId)
-      this.paused.delete(sessionId)
-      this.start()
+      // the session can run again.
+      this.resume(sessionId)
     }
+  }
+
+  /**
+   * Consume `sessionId`'s mail again after a stop or an error paused it: the
+   * session produced output, or the host that stopped it lets it run again.
+   * This never refreshes exhausted attempt budgets.
+   */
+  resume(sessionId: string): void {
+    if (this.closed || !this.paused.has(sessionId)) return
+    this.db.prepare('UPDATE collaboration_wake_recipients SET paused = 0 WHERE session_id = ?').run(sessionId)
+    this.paused.delete(sessionId)
+    this.start()
   }
 
   /**

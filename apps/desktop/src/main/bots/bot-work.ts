@@ -100,6 +100,7 @@ export async function prepareBotLaunches(bot: BotRow, launches: SessionAgentLaun
   const home = bot.homePath
   if (!home || !bot.spec) throw new Error(`Bot not found: ${bot.id}`)
   if (bot.spec.computer.kind !== 'host') throw new Error('This bot runs on another computer; its work sessions are started there.')
+  if (bot.pausedAt) throw new Error(`${bot.name} is paused, so it starts no work sessions. Tell the user to resume it first.`)
   const prepared: SessionAgentLaunchProposal[] = []
   for (const launch of launches) {
     const mode = launch.mode ?? 'spawn'
@@ -211,6 +212,7 @@ export async function handbackBotWorkSession(
   messageId?: string,
 ): Promise<{ botControl: 'bot' }> {
   const bot = requireWorkSessionOwner(bots, sessionId)
+  if (bot.pausedAt) throw Object.assign(new Error(`${bot.name} is paused. Resume it before handing this session back.`), { code: 'failed_precondition' })
   setBotSessionControl(sessionId, 'bot')
   bots.markSessionSeen(sessionId)
   clearSessionUnread(sessionId)

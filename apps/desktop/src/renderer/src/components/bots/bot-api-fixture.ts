@@ -13,6 +13,8 @@ export interface BotRoutinesFixture {
   importSpec?: import('@superone/shared/bot').BotSpec
   /** `startSandbox` fails with this message (the bot's sandbox shows the error). */
   sandboxError?: string
+  /** Running work sessions a pause stops. */
+  stoppedOnPause?: number
   /** Bots deleted earlier, for the Deleted bots list. */
   deleted?: import('@superone/shared/bot').DeletedBotSummary[]
   /** `deleted`, `restore` and `purge` fail with this message. */
@@ -108,7 +110,11 @@ export function botApiFixture(initial: BotSummary[], files: BotFilesFixture = {}
       deleted = deleted.filter((item) => item.id !== botId)
       changed()
     },
-    setPaused: async (botId, paused) => { bots = bots.map((bot) => bot.id === botId ? { ...bot, state: paused ? 'paused' : 'idle' } : bot); changed() },
+    setPaused: async (botId, paused) => {
+      bots = bots.map((bot) => bot.id === botId ? { ...bot, state: paused ? 'paused' : 'idle' } : bot)
+      changed()
+      return { stoppedWorkSessions: paused ? files.stoppedOnPause ?? 0 : 0 }
+    },
     setReviewEnabled: async (botId, enabled) => { bots = bots.map((bot) => bot.id === botId ? { ...bot, reviewEnabled: enabled } : bot); changed() },
     files: async (botId) => view(botId),
     readFile: async (_botId, file) => texts.get(key(file)) ?? '',

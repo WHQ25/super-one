@@ -213,6 +213,23 @@ runtime key, null when unset), and on another harness only what the card sent
 is saved, so a mode the card stopped showing after a harness switch is not kept
 from the proposal.
 
+## Pausing a bot
+
+A paused bot does nothing on its own (`BotService.canRun`): no routine, group
+turn, review, greeting or work-session request starts. Pausing a bot on this
+machine (`BotService.setPaused`) also interrupts the work sessions it still
+controls, and the pause says how many it stopped; a session the user took over
+keeps running. While it is paused it starts no work session and takes none
+back (`prepareBotLaunches`, `handbackBotWorkSession`), and nothing the host
+queued for its sessions is delivered (`BotService.holdsTurns`, the wake queue's
+`canAdmit`): a message sent to one says it is held. An interrupted run wakes
+nobody by itself, so the pause queues one notice per stopped session for the
+session that started it (`bots/bot-pause.ts`). Resuming delivers what was held,
+lets the stopped sessions take mail again (an interrupt stops a session's mail
+until it produces output) and hands the bot what its work sessions wait for.
+The user can still talk to a paused bot in its Home Thread. A harness that is
+switched off holds the bot's turns the same way, but stops no running session.
+
 ## Deleting and restoring a bot
 
 What makes a bot is its home folder (soul, memory, tools) and its definition;
@@ -319,7 +336,7 @@ it first; the bot's queued turn is then withdrawn and its answer reports
 - every request of a session the user took over; a handback offers the bot
   what still waits;
 - every request while the bot is paused or its harness is off. Resuming the
-  bot does not offer them again; `work_session_answer` lists them.
+  bot offers it what its work sessions still wait for (`BotWorkRequests.rescan`).
 
 Only the session that started the work session may answer, whichever of the
 bot's own sessions that is, and no other session of the same bot; within it,

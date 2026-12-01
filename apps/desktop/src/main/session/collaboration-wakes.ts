@@ -1,4 +1,5 @@
 import { CollaborationWakeQueue } from '@superone/runtime/collaboration'
+import { getBotService } from '../bots/bot-service'
 import { getDb } from '../database'
 import log from '../logger'
 import { runHostReaction } from './control-context'
@@ -16,6 +17,8 @@ export function collaborationWakeQueue(host: SessionManager): CollaborationWakeQ
   if (existing) return existing
   const queue = new CollaborationWakeQueue(db, {
     canAdmit: (sessionId) => {
+      // A paused bot takes no turn: what its work sessions report waits until it is resumed.
+      if (getBotService()?.holdsTurns(sessionId)) return false
       const session = host.getSession(sessionId)
       return !session || (session.activityStatus() !== 'error' && !session.isStreaming() && session.getPendingInteractions().length === 0)
     },

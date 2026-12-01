@@ -131,7 +131,8 @@ export interface BotManagementAPI {
   restore(botId: string): Promise<BotSummary>
   /** Delete a deleted bot's home folder and the sessions that ran in it. Cannot be undone. */
   purge(botId: string): Promise<void>
-  setPaused(botId: string, paused: boolean): Promise<void>
+  /** Pausing interrupts the work sessions the bot still controls; the count is what was stopped. */
+  setPaused(botId: string, paused: boolean): Promise<{ stoppedWorkSessions: number }>
   setReviewEnabled(botId: string, enabled: boolean): Promise<void>
   files(botId: string): Promise<BotFilesView>
   /** The file's text; '' when it does not exist yet. */

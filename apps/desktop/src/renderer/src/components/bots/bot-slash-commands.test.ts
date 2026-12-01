@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { TFunction } from 'i18next'
 import { botApiFixture } from './bot-api-fixture'
 import { botFixture } from '@/components/sidebar/bot-fixtures'
+import { botPauseMessage } from './bot-pause'
 import { buildBotSlashCommands, executeBotSlashCommand, isLocalBotSlashCommand } from './bot-slash-commands'
 
 vi.mock('sonner', () => ({
@@ -51,5 +52,17 @@ describe('bot-slash-commands', () => {
 
     expect(await executeBotSlashCommand('resume', bot, t, deps)).toBe(true)
     expect(pauseSpy).toHaveBeenCalledWith('bot-ci', false)
+  })
+
+  it('says how many running work sessions a pause stopped', async () => {
+    const { toast } = await import('sonner')
+    const bot = botFixture({ id: 'bot-ci', name: 'CI Watcher' })
+    const deps = { api: botApiFixture([bot], { stoppedOnPause: 2 }), openHomeTab: vi.fn(), openSettingsTab: vi.fn(), switchSession: vi.fn(async () => {}) }
+    const say = ((key: string, options?: { count?: number }) => (options?.count ? `${key}:${options.count}` : key)) as unknown as TFunction
+    await executeBotSlashCommand('pause', bot, say, deps)
+    expect(toast.success).toHaveBeenLastCalledWith('bots.slash.pausedStopped:2')
+    await executeBotSlashCommand('resume', bot, say, deps)
+    expect(toast.success).toHaveBeenLastCalledWith('bots.slash.resumed')
+    expect(botPauseMessage(say, 'CI Watcher', true, { stoppedWorkSessions: 0 })).toBe('bots.slash.paused')
   })
 })

@@ -551,6 +551,8 @@ export type Messages = {
       compactDesc: string
       skillDesc: string
       paused: string
+      pausedStopped_one: string
+      pausedStopped_other: string
       resumed: string
     }
     chat: {
@@ -6618,6 +6620,8 @@ export const en: Messages = {
       compactDesc: 'Compact the current conversation context',
       skillDesc: 'Bot skill',
       paused: '{{name}} paused',
+      pausedStopped_one: '{{name}} paused. {{count}} work session it was running was stopped.',
+      pausedStopped_other: '{{name}} paused. {{count}} work sessions it was running were stopped.',
       resumed: '{{name}} resumed',
     },
     chat: {

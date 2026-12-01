@@ -81,7 +81,7 @@ HTTP MCP server; third-party chat providers use a separate model proxy.
 | `[mcp-http] request` | `initialize` and `tools/list` reached the server, with HTTP status and elapsed time. Failures include an allowlisted reason such as `unauthorized`, `invalid_host`, or `invalid_transport_session`. |
 | `[codex.diagnostic]` / `mcp_startup`, `mcp_stderr` | Codex's startup result and redacted MCP warnings/errors, including failures that do not stop chat. |
 | `[codex.diagnostic]` / `mcp_snapshot` | When the MCP status panel queries Codex: server presence, runtime/auth status, tool count, and discovery error. `hasNextPage:true` means absence on this page is inconclusive. |
-| `[codex-mcp-tools]` | For the Responses-to-Chat proxy, tool counts before/after conversion, including direct SuperOne function tools and namespace counts. This establishes conversion output, not provider acceptance or model execution. |
+| `[codex-mcp-tools]` | For the Responses-to-Chat proxy, tool counts before/after conversion: top-level `function`/`namespace`/`other` entries, `namespaced` tools nested inside namespaces, and SuperOne tools. Codex sends MCP and subagent tools as namespaces; the proxy flattens their functions to `<namespace>__<tool>` and restores `name` + `namespace` on returned calls, so output `function` should equal input `function` plus the nested function tools. This establishes conversion output, not provider acceptance or model execution. |
 
 For Windows reports, collect the app log around a fresh session and its first
 turn, the SuperOne/Codex versions, and the MCP status panel result. An injected

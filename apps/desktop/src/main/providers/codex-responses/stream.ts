@@ -9,6 +9,7 @@ import {
   type JsonValue,
 } from './helpers'
 import { chatUsageToResponsesUsage, responseIdFromChatId } from './response'
+import { responsesToolName, type ChatToolNameMap } from './tool-names'
 
 type InlineThinkMode = 'detecting' | 'reasoning' | 'text'
 
@@ -58,6 +59,8 @@ export class ChatToResponsesState {
   private outputItems: Array<[number, JsonValue]> = []
   private latestUsage: JsonValue | undefined
   private finishReason: string | undefined
+
+  constructor(private readonly toolNames?: ChatToolNameMap) {}
 
   handleChatChunk(chunk: unknown): string[] {
     const events: string[] = []
@@ -306,7 +309,7 @@ export class ChatToResponsesState {
         sseEvent('response.output_item.added', {
           type: 'response.output_item.added',
           output_index: assigned,
-          item: functionCallItem(state.itemId, 'in_progress', state.callId, state.name, '', state.reasoningContent),
+          item: functionCallItem(state.itemId, 'in_progress', state.callId, state.name, '', state.reasoningContent, this.toolNames),
         }),
       )
       if (state.arguments) {
@@ -406,13 +409,13 @@ export class ChatToResponsesState {
           sseEvent('response.output_item.added', {
             type: 'response.output_item.added',
             output_index: assigned,
-            item: functionCallItem(state.itemId, 'in_progress', state.callId, state.name, '', state.reasoningContent),
+            item: functionCallItem(state.itemId, 'in_progress', state.callId, state.name, '', state.reasoningContent, this.toolNames),
           }),
         )
       }
       const outputIndex = state.outputIndex ?? 0
       const args = canonicalizeToolArguments(state.arguments || '')
-      const item = functionCallItem(state.itemId, 'completed', state.callId, state.name, args, state.reasoningContent)
+      const item = functionCallItem(state.itemId, 'completed', state.callId, state.name, args, state.reasoningContent, this.toolNames)
       state.done = true
       this.outputItems.push([outputIndex, item])
       events.push(
@@ -456,13 +459,14 @@ function functionCallItem(
   name: string,
   args: string,
   reasoning: string,
+  toolNames: ChatToolNameMap | undefined,
 ): JsonValue {
   const item: Record<string, JsonValue> = {
     id: itemId,
     type: 'function_call',
     status,
     call_id: callId,
-    name,
+    ...responsesToolName(name, toolNames),
     arguments: args,
   }
   if (reasoning.trim()) item.reasoning_content = reasoning.trim()
@@ -527,11 +531,14 @@ export function feedSseBlock(state: ChatToResponsesState, block: string): { even
   return { events: state.handleChatChunk(chunk), failed: false }
 }
 
-export function createResponsesSseStreamFromChat(upstream: ReadableStream<Uint8Array>): ReadableStream<Uint8Array> {
+export function createResponsesSseStreamFromChat(
+  upstream: ReadableStream<Uint8Array>,
+  toolNames?: ChatToolNameMap,
+): ReadableStream<Uint8Array> {
   const reader = upstream.getReader()
   const decoder = new TextDecoder()
   const encoder = new TextEncoder()
-  const state = new ChatToResponsesState()
+  const state = new ChatToResponsesState(toolNames)
   let buffer = ''
   let failed = false
 
@@ -580,8 +587,8 @@ function indexOfBlockSeparator(buffer: string): number {
   return Math.min(lf, crlf)
 }
 
-export function convertChatSseText(input: string): string {
-  const state = new ChatToResponsesState()
+export function convertChatSseText(input: string, toolNames?: ChatToolNameMap): string {
+  const state = new ChatToResponsesState(toolNames)
   const out: string[] = []
   for (const raw of input.split(/\r?\n\r?\n/)) {
     const block = raw.trim()

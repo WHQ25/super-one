@@ -12,6 +12,7 @@ import {
   isOpenAiOSeries,
   type JsonValue,
 } from './helpers'
+import { chatToolName, flattenNamespaceTools } from './tool-names'
 import { applyCodexChatReasoning, type CodexChatReasoningConfig } from './reasoning'
 
 type Message = Record<string, unknown>
@@ -65,8 +66,12 @@ export function responsesToChatCompletions(
   const tools = asArray(src.tools)
   if (tools) {
     const chatTools = tools
-      .map(responsesToolToChatTool)
+      .map((tool) => responsesToolToChatTool(tool))
       .filter((t): t is Record<string, unknown> => t !== undefined)
+    for (const { chatName, tool } of flattenNamespaceTools(tools).flattened) {
+      const chatTool = responsesToolToChatTool(tool, chatName)
+      if (chatTool) chatTools.push(chatTool)
+    }
     if (chatTools.length > 0) result.tools = chatTools
   }
 
@@ -286,7 +291,7 @@ function responsesContentToChatContent(content: unknown): JsonValue {
 
 function responsesFunctionCallToChatToolCall(item: unknown): Record<string, unknown> {
   const callId = asString(get(item, 'call_id')) ?? asString(get(item, 'id')) ?? ''
-  const name = asString(get(item, 'name')) ?? ''
+  const name = chatToolName(asString(get(item, 'namespace')), asString(get(item, 'name')) ?? '')
   return {
     id: callId,
     type: 'function',
@@ -294,7 +299,7 @@ function responsesFunctionCallToChatToolCall(item: unknown): Record<string, unkn
   }
 }
 
-function responsesToolToChatTool(tool: unknown): Record<string, unknown> | undefined {
+function responsesToolToChatTool(tool: unknown, chatName?: string): Record<string, unknown> | undefined {
   if (asString(get(tool, 'type')) !== 'function') return undefined
   const fn = asObject(get(tool, 'function'))
   if (fn) {
@@ -309,7 +314,7 @@ function responsesToolToChatTool(tool: unknown): Record<string, unknown> | undef
     return cloned
   }
   const fnObj: Record<string, unknown> = {
-    name: asString(get(tool, 'name')) ?? '',
+    name: chatName ?? asString(get(tool, 'name')) ?? '',
     description: get(tool, 'description') ?? null,
     parameters: get(tool, 'parameters') ?? {},
   }

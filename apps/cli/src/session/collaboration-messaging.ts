@@ -19,6 +19,8 @@ export interface CollaborationSendInput {
   to?: string
   content: string
   clientMessageId?: string
+  /** Reach the peer during its running turn (see `session_collab_send`). */
+  urgent?: boolean
 }
 
 export interface CollaborationRetrieveInput {
@@ -40,10 +42,10 @@ function sessionTitle(ctx: CollaborationContext) {
   return (sessionId: string) => ctx.deps.sessions.get(sessionId)?.title ?? null
 }
 
-function wakePeer(ctx: CollaborationContext, sessionId: string, fromSessionId: string, messageId: string): void {
+function wakePeer(ctx: CollaborationContext, sessionId: string, fromSessionId: string, messageId: string, urgent: boolean): void {
   const fromTitle = ctx.deps.sessions.get(fromSessionId)?.title?.trim() || fromSessionId.slice(0, 8)
   ctx.wakes.enqueue(sessionId, `collab-message:${messageId}`,
-    mailboxWakeText({ sessionId: fromSessionId, title: fromTitle }))
+    mailboxWakeText({ sessionId: fromSessionId, title: fromTitle }), { urgent })
 }
 
 export function sendCollaborationMessage(ctx: CollaborationContext, input: CollaborationSendInput): {
@@ -65,7 +67,7 @@ export function sendCollaborationMessage(ctx: CollaborationContext, input: Colla
       clientMessageId: input.clientMessageId,
       content,
     })
-    wakePeer(ctx, recipientSessionId, input.sessionId, inserted.row.id)
+    wakePeer(ctx, recipientSessionId, input.sessionId, inserted.row.id, input.urgent === true)
     return inserted
   })()
 

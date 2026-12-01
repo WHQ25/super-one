@@ -1853,10 +1853,12 @@ export class Session implements SessionContract {
    * consumption is not — each client moves the bubble on `queued_message_consumed`.
    */
   getQueuedMessagesEvent(): QueuedMessagesChangedEvent | null {
-    if (this._pendingQueuedRequests.size === 0) return null
+    // A model-only host wake (an urgent mail notice on its way into the turn) is not the user's to see.
+    const shown = [...this._pendingQueuedRequests.values()].filter(({ request }) => !isModelOnlyHostWake(request))
+    if (shown.length === 0) return null
     return {
       type: 'queued_messages_changed',
-      messages: [...this._pendingQueuedRequests.values()].map(({ request, providerOrigin }) => this.userMessageFor(request, providerOrigin)),
+      messages: shown.map(({ request, providerOrigin }) => this.userMessageFor(request, providerOrigin)),
       sessionId: this.id,
       projectPath: this.projectPath,
     }

@@ -1231,7 +1231,14 @@ stop wake stays recorded on the grant until it is admitted to the host's
 durable `collaboration_wakes` inbox, or the child runs again. Enqueue is the
 delivery acknowledgement; the parent's retrieve never controls retries.
 The inbox retains stable notification IDs across restart and holds wakes while
-the recipient is busy or awaiting approval. Harness admission failures get
+the recipient is busy or awaiting approval. A message sent with
+`session_collab_send { urgent: true }` gets one attempt into the recipient's
+running turn: a harness that takes input mid-turn has the wake steered in
+(desktop: the composer's queued steer; node: Claude live inject and Codex
+steer); any other turn is stopped first (node reason `urgent_mail`) and the wake
+runs next. That stop does not pause the inbox. A wake the turn does not take,
+or a stop that fails, stays queued as ordinary mail. The urgent mark is in
+memory only; after a restart no turn is running. Harness admission failures get
 at most three attempts (10-second then 30-second backoff); exhaustion preserves
 the payload and error and pauses the recipient without further automatic attempts. Provider failures
 after admission do not re-enqueue or resend the notification. Errors and user

@@ -269,6 +269,11 @@ export const SESSION_SEND_CONTENT_DESCRIPTION =
   'Mailbox message body in Markdown. Prefer structured Markdown (headings, lists, code fences) for agent-to-agent handoffs; ' +
   'the SuperOne UI renders it as a Markdown preview.'
 
+export const SESSION_SEND_URGENT_DESCRIPTION =
+  'Set true only when the peer must act on this now. If the peer is mid-turn, the host steers the message notice into that turn, ' +
+  'or, when its agent cannot take input mid-turn, stops the turn (aborting any tool call in flight) and wakes it. ' +
+  'Omit for ordinary messages, which wake the peer once its turn ends.'
+
 export const SESSION_RETRIEVE_DESCRIPTION =
   'Read queued Markdown messages from your collaboration peers and list those peers (session id, name, relation). ' +
   'Child peers may also report state (running, awaiting_approval, stalled, idle, error), lastActivityAt, and runningTool. ' +

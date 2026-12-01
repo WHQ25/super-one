@@ -17,6 +17,7 @@ import {
   SESSION_SEND_DESCRIPTION,
   SESSION_SEND_TO_DESCRIPTION,
   SESSION_SEND_CONTENT_DESCRIPTION,
+  SESSION_SEND_URGENT_DESCRIPTION,
   SESSION_RETRIEVE_DESCRIPTION,
   SESSION_RETRIEVE_FROM_DESCRIPTION,
   SESSION_DETACH_DESCRIPTION,
@@ -242,6 +243,10 @@ export const HOST_ACTION_COLLABORATION_DESCRIPTORS: HostActionSuperoneToolDescri
         },
         "clientMessageId": {
           "type": "string"
+        },
+        "urgent": {
+          "type": "boolean",
+          "description": SESSION_SEND_URGENT_DESCRIPTION
         }
       },
       "required": [

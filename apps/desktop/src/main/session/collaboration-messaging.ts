@@ -36,6 +36,8 @@ export interface SessionSendArgs {
   to?: string
   content: string
   clientMessageId?: string
+  /** Reach the peer during its running turn (see `session_collab_send`). */
+  urgent?: boolean
 }
 
 export async function sendSessionMessage(
@@ -79,7 +81,7 @@ export async function sendSessionMessage(
       })
       // Mailbox content and its wake are committed together. Reused sends
       // also repair legacy mailbox rows without duplicating an admitted wake.
-      wakeCollaborationPeer(host, recipientSessionId, callerSessionId, inserted.row.id)
+      wakeCollaborationPeer(host, recipientSessionId, callerSessionId, inserted.row.id, args.urgent === true)
       return inserted
     })()
   } catch (error) {

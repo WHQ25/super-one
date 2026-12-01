@@ -212,12 +212,14 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
           to?: string
           content?: string
           clientMessageId?: string
+          urgent?: unknown
         }
         return collaborationRef.send({
           sessionId,
           to: typeof a.to === 'string' ? a.to : undefined,
           content: String(a.content ?? ''),
           clientMessageId: typeof a.clientMessageId === 'string' ? a.clientMessageId : undefined,
+          urgent: a.urgent === true,
         })
       },
       retrieve: async (sessionId, args) => {

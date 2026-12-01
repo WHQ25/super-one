@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { openNodeDatabase, type NodeDatabase } from '../db/database'
-import { CollaborationWakeQueue } from './wake-queue'
+import { CollaborationWakeDeferredError, CollaborationWakeQueue } from './wake-queue'
 
 describe('durable collaboration notification delivery', () => {
   let db: NodeDatabase
   const queues: CollaborationWakeQueue[] = []
-  const makeQueue = (admit = vi.fn(async (..._args: unknown[]) => {}), canAdmit?: (sessionId: string) => boolean) => {
+  const makeQueue = (admit = vi.fn(async (..._args: unknown[]) => {}), canAdmit?: (sessionId: string, opts: { urgent: boolean }) => boolean) => {
     const queue = new CollaborationWakeQueue(db, { admit, canAdmit, warn: vi.fn() })
     queues.push(queue)
     return { queue, admit }
@@ -260,5 +260,52 @@ describe('durable collaboration notification delivery', () => {
     await vi.runAllTimersAsync()
     expect(admit).toHaveBeenCalledTimes(1)
     expect(row().state).toBe('cancelled')
+  })
+
+  describe('urgent mail', () => {
+    // A busy recipient: only an urgent wake may reach it.
+    const busy = (_sessionId: string, { urgent }: { urgent: boolean }) => urgent
+
+    it('reaches a busy recipient while ordinary mail waits for its turn to end', async () => {
+      const { queue, admit } = makeQueue(undefined, busy)
+      queue.enqueue('peer', 'message:1', 'ordinary')
+      queue.enqueue('other', 'message:2', 'urgent', { urgent: true })
+      await settle()
+      expect(admit).toHaveBeenCalledExactlyOnceWith('other', 'urgent', 'message:2', expect.any(Function), expect.any(Function), { urgent: true })
+    })
+
+    it('does not pause the recipient for the interruption its own delivery makes', async () => {
+      const admit = vi.fn(async (...args: unknown[]) => {
+        if ((args[5] as { urgent?: boolean } | undefined)?.urgent) queue.observe('peer', { type: 'message_interrupted', messageId: 'm1' })
+        ;(args[4] as () => void)()
+        ;(args[3] as () => void)()
+      })
+      const { queue } = makeQueue(admit)
+      queue.enqueue('peer', 'message:1', 'urgent', { urgent: true })
+      await settle()
+      queue.enqueue('peer', 'message:2', 'next')
+      await settle()
+      expect(admit.mock.calls.map(call => call[2])).toEqual(['message:1', 'message:2'])
+    })
+
+    it('tries once mid-turn, then waits like ordinary mail without spending an attempt', async () => {
+      let free = false
+      const admit = vi.fn(async (...args: unknown[]) => {
+        if ((args[5] as { urgent?: boolean } | undefined)?.urgent) throw new CollaborationWakeDeferredError('turn ended first')
+      })
+      const { queue } = makeQueue(admit, (_sessionId, { urgent }) => urgent || free)
+      queue.enqueue('peer', 'message:1', 'urgent', { urgent: true })
+      await settle()
+      queue.start()
+      await settle()
+      expect(admit).toHaveBeenCalledTimes(1)
+      expect(row()).toMatchObject({ state: 'queued', attempts: 0 })
+      free = true
+      queue.start()
+      await settle()
+      expect(admit).toHaveBeenCalledTimes(2)
+      expect(admit.mock.calls[1]).toHaveLength(5)
+      expect(row().state).toBe('admitted')
+    })
   })
 })

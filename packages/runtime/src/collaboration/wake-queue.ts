@@ -25,6 +25,12 @@ CREATE TABLE IF NOT EXISTS collaboration_wake_recipients (
 export const COLLABORATION_WAKE_MAX_ATTEMPTS = 3
 const RETRY_DELAYS_MS = [10_000, 30_000]
 
+/**
+ * An urgent wake may enter its recipient's running turn: the host steers it in,
+ * or stops the turn and delivers it as the next one.
+ */
+export interface CollaborationWakeAdmission { urgent: true }
+
 /** Readiness changed during preparation; retry only on a later readiness event. */
 export class CollaborationWakeDeferredError extends Error {}
 
@@ -45,6 +51,10 @@ interface WakeRow {
 export class CollaborationWakeQueue {
   private readonly delivering = new Set<string>()
   private readonly paused = new Set<string>()
+  /** Wakes still owed one attempt into a running turn. In memory: after a restart no turn runs. */
+  private readonly urgent = new Set<string>()
+  /** Recipients whose turn an urgent admission may stop: that stop is not a human pause. */
+  private readonly preempting = new Set<string>()
   private timer: ReturnType<typeof setTimeout> | null = null
   private closed = false
   private scheduled = false
@@ -52,8 +62,9 @@ export class CollaborationWakeQueue {
   constructor(
     private readonly db: SqliteDatabase & { exec(sql: string): unknown },
     private readonly deps: {
-      admit(sessionId: string, content: string, notificationId: string, onAdmitted: () => void, beforeInput: () => void): Promise<unknown>
-      canAdmit?(sessionId: string): boolean
+      admit(sessionId: string, content: string, notificationId: string, onAdmitted: () => void, beforeInput: () => void, admission?: CollaborationWakeAdmission): Promise<unknown>
+      /** `urgent`: the wake may enter a running turn, so only a busy turn itself must not hold it back. */
+      canAdmit?(sessionId: string, opts: { urgent: boolean }): boolean
       warn(message: string): void
       now?: () => number
     },
@@ -76,13 +87,14 @@ export class CollaborationWakeQueue {
     }
   }
 
-  enqueue(sessionId: string, notificationId: string, content: string): void {
+  enqueue(sessionId: string, notificationId: string, content: string, opts?: { urgent?: boolean }): void {
     if (this.closed) throw new Error('Collaboration notification queue is closed')
     if (!sessionId || !notificationId || !content.trim()) throw new Error('Invalid collaboration notification')
-    this.db.prepare(`
+    const inserted = this.db.prepare(`
       INSERT INTO collaboration_wakes (session_id, notification_id, content, created_at)
       VALUES (?, ?, ?, ?) ON CONFLICT (session_id, notification_id) DO NOTHING
     `).run(sessionId, notificationId, content, this.now())
+    if (opts?.urgent && inserted.changes > 0) this.urgent.add(wakeKey(sessionId, notificationId))
     this.start()
   }
 
@@ -101,7 +113,7 @@ export class CollaborationWakeQueue {
   /** Runtime errors and human stops pause consumption, without rejecting new mail. */
   observe(sessionId: string, event: AgentEvent): void {
     if (this.closed) return
-    if (event.type === 'message_interrupted' && isNodeRestartInterruption(event.reason)) return
+    if (event.type === 'message_interrupted' && (isNodeRestartInterruption(event.reason) || this.preempting.has(sessionId))) return
     if (event.type === 'message_error' || event.type === 'message_interrupted') {
       this.pause(sessionId)
     } else if (event.type === 'content_delta' || event.type === 'message_complete') {
@@ -184,7 +196,7 @@ export class CollaborationWakeQueue {
     let nextAttemptAt = Infinity
     for (const row of rows) {
       if (this.delivering.has(row.session_id) || this.paused.has(row.session_id)) continue
-      if (this.deps.canAdmit?.(row.session_id) === false) continue
+      if (this.deps.canAdmit?.(row.session_id, { urgent: this.urgent.has(wakeKey(row.session_id, row.notification_id)) }) === false) continue
       if (row.attempts >= COLLABORATION_WAKE_MAX_ATTEMPTS) {
         this.db.prepare(`UPDATE collaboration_wakes SET state = 'failed'
           WHERE session_id = ? AND notification_id = ?`).run(row.session_id, row.notification_id)
@@ -210,6 +222,9 @@ export class CollaborationWakeQueue {
   private async admit(row: WakeRow): Promise<void> {
     let admitted = false
     let deferred = false
+    // One attempt into a running turn; a wake that misses it waits for the turn to end.
+    const urgent = this.urgent.delete(wakeKey(row.session_id, row.notification_id))
+    if (urgent) this.preempting.add(row.session_id)
     const confirm = () => {
       if (admitted) return
       // This callback runs immediately before the actual prompt handoff.
@@ -230,10 +245,12 @@ export class CollaborationWakeQueue {
       }
     }
     try {
-      await this.deps.admit(row.session_id, row.content, row.notification_id, confirm, () => {
+      const beforeInput = () => {
         if (this.closed || this.paused.has(row.session_id)) throw new CollaborationWakeDeferredError('Notification recipient is paused or shutting down')
         if (this.isCancelled(row)) throw new CollaborationWakeDeferredError('Notification was withdrawn')
-      })
+      }
+      if (urgent) await this.deps.admit(row.session_id, row.content, row.notification_id, confirm, beforeInput, { urgent: true })
+      else await this.deps.admit(row.session_id, row.content, row.notification_id, confirm, beforeInput)
       // Remote admission already has a durable, idempotent node receipt.
       confirm()
     } catch (error) {
@@ -253,6 +270,7 @@ export class CollaborationWakeQueue {
         if (!deferred) this.deps.warn(`[collaboration-wake] admission failed sid=${row.session_id} attempt=${attempts}/${COLLABORATION_WAKE_MAX_ATTEMPTS}: ${message}`)
       }
     } finally {
+      this.preempting.delete(row.session_id)
       this.delivering.delete(row.session_id)
       // A withdrawn wake must not hold back the recipient's other wakes.
       if (!this.closed && (!deferred || this.isCancelled(row))) this.start()
@@ -265,4 +283,8 @@ export class CollaborationWakeQueue {
     if (this.timer) clearTimeout(this.timer)
     this.timer = null
   }
+}
+
+function wakeKey(sessionId: string, notificationId: string): string {
+  return `${sessionId}\u0000${notificationId}`
 }

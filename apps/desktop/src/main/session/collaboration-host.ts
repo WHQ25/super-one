@@ -89,12 +89,13 @@ export function resolveCodexServiceTier(
 }
 
 /** Acknowledge after persisting the wake; execution is owned by the inbox consumer. */
-function wakeSession(host: SessionManager, sessionId: string, text: string, notificationId: string): void {
-  collaborationWakeQueue(host).enqueue(sessionId, notificationId, text)
+function wakeSession(host: SessionManager, sessionId: string, text: string, notificationId: string, opts?: { urgent?: boolean }): void {
+  collaborationWakeQueue(host).enqueue(sessionId, notificationId, text, opts)
 }
 
-export function wakeCollaborationPeer(host: SessionManager, sessionId: string, fromSessionId: string, messageId: string): void {
-  return wakeSession(host, sessionId, mailboxWakeText({ sessionId: fromSessionId, title: sessionLabelTitle(fromSessionId) }), `collab-message:${messageId}`)
+/** `urgent`: reach the peer during its running turn (`session_collab_send`). */
+export function wakeCollaborationPeer(host: SessionManager, sessionId: string, fromSessionId: string, messageId: string, urgent = false): void {
+  return wakeSession(host, sessionId, mailboxWakeText({ sessionId: fromSessionId, title: sessionLabelTitle(fromSessionId) }), `collab-message:${messageId}`, { urgent })
 }
 
 /** Fallback wake: a spawn child stopped (`status`) without messaging its parent since its last input. */

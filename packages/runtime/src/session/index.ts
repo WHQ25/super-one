@@ -29,6 +29,7 @@ export {
   type SessionEventLog,
   type SessionStore,
   type TerminalTabsGate,
+  takesInputMidTurn,
 } from './session-runtime'
 export {
   getRuntimeIdleTimeoutMs,

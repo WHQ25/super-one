@@ -44,6 +44,7 @@ import {
 import { createDraftStore, DraftControl } from '@superone/runtime/drafts'
 import { ArtifactZoneService } from '@superone/runtime/workspace'
 import { withSessionZone } from './session/session-zone-runner'
+import { recordNodeRestartResumes, resumeNodeSessionsAfterRestart } from './session/restart-resume'
 import {
   createSessionProviderStore,
   type SessionProviderStore,
@@ -363,6 +364,7 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
   })
 
   sessions.scheduledSends.start(sessionListNotices.scheduledSendChanged, simulatedHarness ? 200 : undefined)
+  void resumeNodeSessionsAfterRestart(paths.nodeHome, sessions)
 
   const stopEventCompact = scheduleEventLogCompact({
     filePath: paths.stateDb,
@@ -429,6 +431,8 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
     server,
     startedAt,
     async stop() {
+      // First: while turns still run, an announced upgrade records them.
+      recordNodeRestartResumes(paths.nodeHome, sessions)
       sessions.scheduledSends.stop()
       stopSessionListNotices()
       sessionListNotices.close()

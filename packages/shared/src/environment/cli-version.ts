@@ -172,9 +172,9 @@ export function shouldBlockDesktopForNewerNode(
  * True when the node CLI is behind this desktop and an upgrade is worth offering.
  *
  * Deliberately not the mirror image of {@link shouldBlockDesktopForNewerNode}:
- * a node may be shared by several desktops, so an old node is surfaced as an
- * opt-in prompt rather than blocking the connection or upgrading behind the
- * user's back. `unknown` (either version unreadable) stays silent.
+ * an old node does not block the connection. The sidebar upgrades it when the
+ * desktop can (`upgradeRemoteNode`); the node continues the sessions the
+ * restart interrupts. `unknown` (either version unreadable) stays silent.
  */
 export function shouldOfferNodeUpgrade(
   desktopVersion: string,

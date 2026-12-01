@@ -1845,7 +1845,11 @@ function createWindow(): void {
   automationService.setBotRoutines(new BotRoutineRunner({ sessions: sessionManager, bots: getBotService()!, reviewer: botReviewer }), awakeClock)
   automationService.start()
   scheduledSendService.start()
-  void resumeSessionsAfterRestart(sessionManager, getRestartResumePath())
+  void resumeSessionsAfterRestart({
+    sessions: sessionManager,
+    filePath: getRestartResumePath(),
+    resumeDefaults: () => agentService.readDefaultSessionPrefs(),
+  })
   setBashOutputWindow(mainWindow)
 
   allWindows.add(mainWindow)

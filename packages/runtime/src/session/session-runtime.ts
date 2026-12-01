@@ -1022,6 +1022,10 @@ export class SessionRuntime {
     return s ? this.clone(s, options?.includeTranscript) : null
   }
 
+  streamingSessionIds(): string[] {
+    return [...this.live.values()].filter((s) => s.status === 'streaming').map((s) => s.sessionId)
+  }
+
   list(
     projectId?: string,
     options?: { limit?: number; offset?: number; rootsOnly?: boolean; parentSessionId?: string },

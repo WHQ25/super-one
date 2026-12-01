@@ -37,6 +37,13 @@ let failingTimes: number
 /** Runs while the node is being reached, as a connection coming up does. */
 let onReach: (() => void) | null
 let writes: Array<{ method: string; input: Record<string, unknown> }>
+/** The node takes `bot.setPaused`; one that predates it is only told of its routines. */
+let nodeTakesPause: boolean
+/** What the node was told, in order, and what it holds now. */
+let pauseCalls: Array<{ botId: string; paused: boolean }>
+let nodePaused: Record<string, boolean>
+/** Work sessions of the bot that run on the node when a pause arrives. */
+let runningWork: number
 
 const spec: BotSpec = {
   version: 1, name: 'Builder', description: 'Builds releases.', runtime: { harnessId: 'claude', model: 'opus' },
@@ -53,7 +60,15 @@ function fakePort(): BotNodePort {
       const reached = onReach
       onReach = null
       reached?.()
-      return { connectionId: 'conn-1', label: 'Build box', harnessIds: ['claude', 'codex', 'opencode', 'acp-grok', 'cursor'] }
+      return { connectionId: 'conn-1', label: 'Build box', harnessIds: ['claude', 'codex', 'opencode', 'acp-grok', 'cursor'], pause: nodeTakesPause }
+    },
+    setBotPaused: async (_connectionId, botId, paused) => {
+      if (failing === 'bot.setPaused' && failingAfter-- <= 0 && failingTimes-- > 0) throw new Error('bot.setPaused failed')
+      pauseCalls.push({ botId, paused })
+      // As the node does: only the change to paused stops anything.
+      const stopped = paused && !nodePaused[botId] ? runningWork : 0
+      nodePaused[botId] = paused
+      return { stoppedWorkSessions: stopped }
     },
     openHome: async (_connectionId, path) => ({ projectId: 'proj-home', path: path.replace('~', '/home/node') }),
     writeFile: async () => {},
@@ -108,6 +123,10 @@ beforeEach(() => {
   failingAfter = 0
   failingTimes = Number.POSITIVE_INFINITY
   onReach = null
+  nodeTakesPause = false
+  pauseCalls = []
+  nodePaused = {}
+  runningWork = 0
   setBotNodePort(fakePort())
   bots = configureBotService({
     superoneHome: () => home,
@@ -283,6 +302,67 @@ describe('a node bot\'s routines', () => {
     connected = false
     await bots.setPaused(row.id, true)
     expect(getBotRow(row.id)!.pausedAt).toBeTruthy()
+  })
+
+  it('are switched off before the node is told of the pause, which stops the work sessions running there', async () => {
+    nodeTakesPause = true
+    runningWork = 2
+    const row = bots.create({ spec })
+    const a = routine(row.id)
+    const order: string[] = []
+    const update = writes.push.bind(writes)
+    writes.push = (...items) => { order.push('routines'); return update(...items) }
+    const told = pauseCalls.push.bind(pauseCalls)
+    pauseCalls.push = (...items) => { order.push('pause'); return told(...items) }
+
+    await expect(bots.setPaused(row.id, true)).resolves.toEqual({ stoppedWorkSessions: 2 })
+    expect(order).toEqual(['routines', 'pause'])
+    expect(on()).toEqual({ [a.id]: false })
+    expect(nodePaused).toEqual({ [row.id]: true })
+    expect(getBotRow(row.id)!.pausedAt).toBeTruthy()
+
+    await expect(bots.setPaused(row.id, false)).resolves.toEqual({ stoppedWorkSessions: 0 })
+    expect(nodePaused).toEqual({ [row.id]: false })
+    expect(on()).toEqual({ [a.id]: true })
+  })
+
+  it('refuse a pause the node does not take, and leave the node as this desktop records the bot', async () => {
+    nodeTakesPause = true
+    const row = bots.create({ spec })
+    const a = routine(row.id)
+    failing = 'bot.setPaused'
+    failingTimes = 1
+    await expect(bots.setPaused(row.id, true)).rejects.toThrow(/Builder was not paused/)
+    expect(getBotRow(row.id)!.pausedAt).toBeNull()
+    // The routines are back on, and the node was told the bot runs.
+    expect(on()).toEqual({ [a.id]: true })
+    expect(botNodeRoutineHolds(row.id)).toEqual([])
+    expect(pauseCalls).toEqual([{ botId: row.id, paused: false }])
+  })
+
+  it('tell the node again which bots are paused each time it connects', async () => {
+    nodeTakesPause = true
+    runningWork = 1
+    const row = bots.create({ spec })
+    const other = bots.create({ spec: { ...spec, name: 'Tester' } })
+    await bots.setPaused(row.id, true)
+    // The node lost what it knew (reinstalled), and wrongly holds the other bot.
+    nodePaused = { [other.id]: true }
+    pauseCalls = []
+    await syncNodeBotsOn('env-node')
+    expect(nodePaused).toEqual({ [row.id]: true, [other.id]: false })
+    expect(pauseCalls).toHaveLength(2)
+    // A paused bot that moves to a machine already connected: no connect will tell it, so the move does.
+    await bots.setPaused(other.id, true)
+    pauseCalls = []
+    await bots.applyUpdate(other.id, { ...spec, name: 'Tester', computer: { kind: 'remote', environmentId: 'env-other' } })
+    expect(pauseCalls).toEqual([{ botId: other.id, paused: true }])
+    // A node that predates the pause is told of the routines alone.
+    nodeTakesPause = false
+    pauseCalls = []
+    await syncNodeBotsOn('env-node')
+    await bots.setPaused(row.id, false)
+    expect(pauseCalls).toEqual([])
   })
 
   it('keep a pause or an edit when the node connects in the middle of it', async () => {

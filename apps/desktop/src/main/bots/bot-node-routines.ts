@@ -18,7 +18,7 @@ import { botPermissionCeiling, type BotRuntime } from '@superone/shared/bot'
 import type { NodeAutomation } from '@superone/shared/environment/automation-rpc'
 import { botNodeRoutineHolds, getBotRow, holdBotNodeRoutine, listBotRows, releaseBotNodeRoutine, setBotSandboxSchedule, type BotRow } from '../db-bots'
 import log from '../logger'
-import { botNodeId, prepareNodeLaunch, resolveBotNode } from './bot-node'
+import { botNodeId, prepareNodeLaunch, resolveBotNode, setNodeBotPaused } from './bot-node'
 
 type RunConfigFields = { model?: string; effort?: string; reasoningEffort?: string; permissionMode?: string; permissionPreset?: string; sandboxMode?: string; acpAgentId?: string; apiProviderId?: string | null }
 
@@ -290,9 +290,9 @@ export async function deleteNodeBotRoutines(bot: BotRow): Promise<number> {
 
 /**
  * A node connected (a sandbox that was started connects too): bring the
- * routines of its bots in line. This is what applies an edit saved while the
- * node was away, and what moves routines created before the bot's settings
- * were written into them.
+ * routines of its bots in line, and tell it which of them are paused. This is
+ * what applies an edit saved while the node was away, and what moves routines
+ * created before the bot's settings were written into them.
  */
 export async function syncNodeBotsOn(environmentId: string): Promise<void> {
   for (const { id } of listBotRows().filter((row) => botNodeId(row) === environmentId)) {
@@ -300,7 +300,11 @@ export async function syncNodeBotsOn(environmentId: string): Promise<void> {
       const changed = await queueNodeRoutineChange(id, async () => {
         // A pause or an edit may have been saved while this waited, or the bot moved away.
         const bot = getBotRow(id)
-        return bot && botNodeId(bot) === environmentId ? syncNodeBotRoutines(bot, { environmentId }) : 0
+        if (!bot || botNodeId(bot) !== environmentId) return 0
+        const synced = await syncNodeBotRoutines(bot, { environmentId })
+        // A node that was reset, or that the bot was moved to while paused, hears the pause again; a repeat stops nothing.
+        await setNodeBotPaused(bot, !!bot.pausedAt, environmentId)
+        return synced
       })
       if (changed) log.info('[bots] %s: %d routine(s) on its node brought in line', id, changed)
     } catch (err) {

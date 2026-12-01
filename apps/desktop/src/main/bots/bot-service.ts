@@ -59,7 +59,7 @@ import {
   type BotRow,
 } from '../db-bots'
 import { createSession as insertSessionRow } from '../db-sessions'
-import { botNodeId, ensureBotNodeSession, isBotNodePaired } from './bot-node'
+import { botNodeId, ensureBotNodeSession, isBotNodePaired, setNodeBotPaused } from './bot-node'
 import { deleteNodeBotRoutines, queueNodeRoutineChange, syncNodeBotRoutines } from './bot-node-routines'
 import { getSandboxManager } from '../environment/managed-sandbox/sandbox-manager'
 import { getRoomFloor } from './bot-rooms'
@@ -384,6 +384,10 @@ export class BotService {
         )
       }
       const saved = this.update(id, spec, expectedUpdatedAt)
+      // A machine that is already connected fires no connect: a paused bot that moves to it is told of now. One that is away hears it when it connects, and a sandbox when it is started.
+      if (moved && saved.row.pausedAt && spec.computer.kind === 'remote') {
+        await setNodeBotPaused(saved.row, true, spec.computer.environmentId).catch((err: unknown) => log.info('[bots] %s: its new machine hears of the pause when it connects (%s)', id, errorText(err)))
+      }
       if (moved) {
         releaseBotNodeRoutine(id)
         // Routines stored here are never started for a bot on another computer.
@@ -569,8 +573,10 @@ export class BotService {
    * running). What was queued for its sessions waits for the resume.
    *
    * A bot on a node has its routines switched off there first, and back on
-   * by the resume: the pause is refused when the node cannot be reached. Its
-   * work sessions run on the node and are not stopped from here.
+   * by the resume, and the node is told of the pause (`setNodeBotPaused`): it
+   * holds the turns of the bot's sessions there and stops the work sessions
+   * that run. The pause is refused when the node cannot be reached. A node
+   * that predates this only has the routines switched off.
    */
   async setPaused(id: string, paused: boolean): Promise<{ stoppedWorkSessions: number }> {
     return botNodeId(this.requireBot(id)) ? queueNodeRoutineChange(id, () => this.pause(id, paused)) : this.pause(id, paused)
@@ -579,7 +585,19 @@ export class BotService {
   private async pause(id: string, paused: boolean): Promise<{ stoppedWorkSessions: number }> {
     const row = this.requireBot(id)
     if (!!row.pausedAt === paused) return { stoppedWorkSessions: 0 }
-    if (botNodeId(row)) await this.onItsMachine(row, paused ? 'paused' : 'resumed', () => syncNodeBotRoutines(row, { paused }))
+    let stoppedOnNode = 0
+    if (botNodeId(row)) {
+      await this.onItsMachine(row, paused ? 'paused' : 'resumed', async () => {
+        await syncNodeBotRoutines(row, { paused })
+        // Last: it stops sessions, which nothing brings back when a later step fails.
+        stoppedOnNode = await setNodeBotPaused(row, paused)
+      }, async () => {
+        // The node goes back to what this desktop still records, the pause it may have heard of included.
+        const environmentId = botNodeId(row)!
+        await setNodeBotPaused(row, !!row.pausedAt, environmentId).catch((err: unknown) => log.warn('[bots] %s: its node may hold a pause state this desktop does not record: %s', row.id, String(err)))
+        await syncNodeBotRoutines(row, { environmentId })
+      })
+    }
     setBotPaused(id, paused ? new Date().toISOString() : null)
     notifyBotList()
     const controlled = botWorkSessionIds(id).filter((sessionId) => getBotSessionControl(sessionId) === 'bot')
@@ -587,6 +605,7 @@ export class BotService {
       try { this.deps.onResumed?.(id, controlled) } catch (err) { log.warn('[bots] resuming %s: %s', id, String(err)) }
       return { stoppedWorkSessions: 0 }
     }
+    if (stoppedOnNode) log.info('[bots] paused %s: its node stopped %d work session(s)', id, stoppedOnNode)
     const stopped: string[] = []
     for (const sessionId of controlled) {
       const session = this.deps.getSession(sessionId)
@@ -603,7 +622,7 @@ export class BotService {
       // An interrupted run wakes nobody on its own: say it, for the bot to read once it is resumed.
       try { this.deps.onWorkSessionsStopped?.(row, stopped) } catch (err) { log.warn('[bots] noting the stopped work sessions of %s: %s', id, String(err)) }
     }
-    return { stoppedWorkSessions: stopped.length }
+    return { stoppedWorkSessions: stopped.length + stoppedOnNode }
   }
 
   /**

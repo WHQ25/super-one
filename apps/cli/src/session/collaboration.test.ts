@@ -842,6 +842,117 @@ describe('a bot\'s work sessions on this node', () => {
     expect(collab.answerBotWork(parent.sessionId, { sessionId: started.sessionId, requestId: 'req-1', decision: 'allow' })).toEqual({ status: 'ok', outcome: 'already_answered' })
   })
 
+  it('holds a paused bot\'s turns, stops its running work session, and gives both back on the resume', async () => {
+    const turns: Array<{ sessionId: string; text: string }> = []
+    const booted = bootCollab({
+      turnRunner: async ({ session, text, onDelta, onPermission, signal }) => {
+        turns.push({ sessionId: session.sessionId, text })
+        const work = session.botOwner?.role === 'work'
+        if (work && text.includes('Build it')) {
+          // A long run: it ends only when it is stopped.
+          await new Promise<void>((resolve) => signal?.addEventListener('abort', () => resolve(), { once: true }))
+          throw new Error('aborted')
+        }
+        // Woken by its bot's message, it asks for a tool.
+        if (work && onPermission) await onPermission({ interactionId: 'req-2', kind: 'permission', toolName: 'Bash', input: { command: 'bun test' }, createdAt: Date.now() })
+        onDelta('ok')
+        return { finalText: 'ok' }
+      },
+    })
+    const { collab, sessions, db, events } = booted
+    const project = booted.projects.open(booted.nodeHome)
+    const parent = sessions.create({ projectId: project.projectId, harnessId: 'claude', title: 'Bot home', permissionMode: 'default', botOwner: { botId: 'bot-1', role: 'home' } })
+    const result = await collab.request({ parentSessionId: parent.sessionId, launches: [{ agentId: 'claude-base', title: 'Worker - Implementer', summary: 'Build it' }] })
+    if (result.status !== 'approved') throw new Error(`expected approved, got ${result.status}`)
+    const started = await collab.start({ callerSessionId: parent.sessionId, launchId: result.launches[0].launchId, task: 'Build it' })
+    const work = started.sessionId
+    const until = async (done: () => boolean, what: string) => {
+      for (let i = 0; i < 200 && !done(); i++) await new Promise((resolve) => setTimeout(resolve, 10))
+      if (!done()) throw new Error(`${what} not observed`)
+    }
+    const turnsOf = (sessionId: string) => turns.filter((turn) => turn.sessionId === sessionId)
+    await until(() => sessions.get(work)?.status === 'streaming', 'the work session running')
+
+    // Another bot's pause touches nothing here.
+    expect(await collab.setBotPaused({ botId: 'bot-2', paused: true })).toEqual({ stoppedWorkSessions: 0 })
+    expect(sessions.get(work)?.status).toBe('streaming')
+
+    expect(await collab.setBotPaused({ botId: 'bot-1', paused: true })).toEqual({ stoppedWorkSessions: 1 })
+    expect(sessions.get(work)?.status).toBe('interrupted')
+    const reasons = events.listAfter('0').filter((event) => event.aggregateId === work && event.eventType === SESSION_DURABLE_EVENT.turnInterrupted).map((event) => (event.payload as { reason?: string }).reason)
+    expect(reasons).toEqual(['bot_paused'])
+    // Telling it again stops nothing and says nothing twice.
+    expect(await collab.setBotPaused({ botId: 'bot-1', paused: true })).toEqual({ stoppedWorkSessions: 0 })
+    const notes = () => db.prepare('SELECT notification_id, state FROM collaboration_wakes WHERE session_id = ? AND notification_id LIKE ?').all(parent.sessionId, 'collab-stop:%') as Array<{ notification_id: string; state: string }>
+    expect(notes()).toHaveLength(1)
+
+    // Nothing reaches the paused bot's own session: not the note, not what its mail brings.
+    await new Promise((resolve) => setTimeout(resolve, 80))
+    expect(turnsOf(parent.sessionId)).toEqual([])
+    expect(notes()[0]!.state).toBe('queued')
+    // And a restart of the node keeps it so.
+    const again = new CollaborationService(booted.deps)
+    collaborations.push(again)
+    await new Promise((resolve) => setTimeout(resolve, 80))
+    expect(turnsOf(parent.sessionId)).toEqual([])
+    again.dispose()
+
+    expect(await collab.setBotPaused({ botId: 'bot-1', paused: false })).toEqual({ stoppedWorkSessions: 0 })
+    await until(() => turnsOf(parent.sessionId).some((turn) => turn.text.includes('interrupted because the user paused you')), 'the note about the stopped work session')
+    expect(turnsOf(parent.sessionId).filter((turn) => turn.text.includes('interrupted because the user paused you'))).toHaveLength(1)
+
+    // The bot may message the session the pause stopped, which a session a person stopped would not take.
+    await until(() => sessions.get(parent.sessionId)?.status !== 'streaming', 'the end of the bot\'s turn')
+    await collab.send({ sessionId: parent.sessionId, to: work, content: 'go on' })
+    await until(() => turnsOf(work).length === 2, 'the work session taking the bot\'s message')
+    await until(() => sessions.get(work)?.pendingInteraction?.interactionId === 'req-2', 'the work session\'s request')
+
+    // Paused again while that request waits: the bot is not asked, and may not answer; the request stays for the user.
+    await until(() => turnsOf(parent.sessionId).some((turn) => turn.text.includes('requestId: "req-2"')), 'the request reaching the running bot')
+    await until(() => sessions.get(parent.sessionId)?.status !== 'streaming', 'the end of the bot\'s turn')
+    expect(await collab.setBotPaused({ botId: 'bot-1', paused: true })).toEqual({ stoppedWorkSessions: 1 })
+    expect(notes()).toHaveLength(2)
+  })
+
+  it('leaves a request raised during a pause to the user, and hands it to the bot on the resume', async () => {
+    const turns: Array<{ sessionId: string; text: string }> = []
+    const booted = bootCollab({
+      turnRunner: async ({ session, text, onDelta, onPermission }) => {
+        turns.push({ sessionId: session.sessionId, text })
+        if (session.botOwner?.role === 'work' && onPermission) {
+          const decision = await onPermission({ interactionId: 'req-1', kind: 'permission', toolName: 'Bash', input: { command: 'bun test' }, createdAt: Date.now() })
+          onDelta(decision)
+          return { finalText: decision }
+        }
+        onDelta('ok')
+        return { finalText: 'ok' }
+      },
+    })
+    const { collab, sessions } = booted
+    const project = booted.projects.open(booted.nodeHome)
+    const parent = sessions.create({ projectId: project.projectId, harnessId: 'claude', title: 'Bot home', permissionMode: 'default', botOwner: { botId: 'bot-1', role: 'home' } })
+    const result = await collab.request({ parentSessionId: parent.sessionId, launches: [{ agentId: 'claude-base', title: 'Worker - Implementer', summary: 'Build it' }] })
+    if (result.status !== 'approved') throw new Error(`expected approved, got ${result.status}`)
+    // Paused before the work session asks: nothing running is there to stop.
+    expect(await collab.setBotPaused({ botId: 'bot-1', paused: true })).toEqual({ stoppedWorkSessions: 0 })
+    const started = await collab.start({ callerSessionId: parent.sessionId, launchId: result.launches[0].launchId, task: 'Build it' })
+    const until = async (done: () => boolean, what: string) => {
+      for (let i = 0; i < 200 && !done(); i++) await new Promise((resolve) => setTimeout(resolve, 10))
+      if (!done()) throw new Error(`${what} not observed`)
+    }
+    const offered = () => turns.some((turn) => turn.sessionId === parent.sessionId && turn.text.includes('requestId: "req-1"'))
+    await until(() => sessions.get(started.sessionId)?.pendingInteraction?.interactionId === 'req-1', 'the work session\'s request')
+    await new Promise((resolve) => setTimeout(resolve, 80))
+    expect(offered()).toBe(false)
+    expect(collab.answerBotWork(parent.sessionId, { sessionId: started.sessionId, requestId: 'req-1', decision: 'allow' })).toMatchObject({ status: 'error', message: expect.stringContaining('The user paused you') })
+    expect(sessions.get(started.sessionId)?.pendingInteraction?.interactionId).toBe('req-1')
+
+    expect(await collab.setBotPaused({ botId: 'bot-1', paused: false })).toEqual({ stoppedWorkSessions: 0 })
+    await until(offered, 'the request reaching the resumed bot')
+    await until(() => sessions.get(parent.sessionId)?.status !== 'streaming', 'the end of the bot\'s turn')
+    expect(collab.answerBotWork(parent.sessionId, { sessionId: started.sessionId, requestId: 'req-1', decision: 'allow' })).toEqual({ status: 'ok', outcome: 'allowed' })
+  })
+
   it('refuses a cwd outside the home, a host-made checkout and a link', async () => {
     const { collab, sessions, parent, projects } = botParent()
     const outside = mkdtempSync(join(tmpdir(), 'collab-outside-'))

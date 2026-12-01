@@ -246,8 +246,39 @@ it is recorded and the resume switches the same ones back on
 (`bots/bot-node-routines.ts`, `bot_node_routine_holds`); one the user or the
 node had switched off stays off. A pause or resume the node cannot hear of is
 refused, and what it had already written is put back; a sandbox is started to
-tell it. The work sessions such a bot runs on its node are not stopped from
-here.
+tell it.
+
+The node is then told of the pause itself (`setNodeBotPaused`, RPC
+`bot.setPaused`), last, since it stops sessions and nothing brings those back.
+The node keeps the state across restarts (`apps/cli` `NodeBotPauses`) and does
+there what this machine does for a local bot (`CollaborationService.setBotPaused`):
+
+- Nothing queued for the bot's sessions is delivered (the node wake queue's
+  `canAdmit`), until the resume.
+- A request a work session raises is left to the user: the bot is not asked,
+  and `work_session_answer` refuses it. The resume hands the bot what still
+  waits.
+- The work sessions that run are stopped, with the reason `bot_paused` on the
+  interruption (`SessionRuntime.interruptWithoutLease`), and the pause's count
+  includes them. One notice per stopped session is queued for the session that
+  started it, and after the resume the bot may message a session the pause
+  stopped; one a person stopped still takes no mail.
+
+The state is what is sent, so each connect of the node sends it again
+(`syncNodeBotsOn`) and a repeat changes nothing there: only the change to
+paused stops anything. A paused bot that is moved to a machine already
+connected is told of at the move, since no connect follows; one moved to a
+machine that is away, or into a sandbox, is told of when that node connects. A pause the node does not take is refused, with the
+routines switched back on and the node told what this desktop records. Three
+limits:
+
+- A node whose CLI predates this (no `botPause` capability) is only told of
+  the routines, as before.
+- The node has no takeover (§On a paired node), so a pause also stops a work
+  session the user is driving there, and holds its mail.
+- In a sandbox the bot owns its node. The pause there holds a bot that
+  cooperates; it is not a barrier against one that edits its node's state. No
+  session is offered a tool that reaches `bot.setPaused`.
 
 ## Deleting and restoring a bot
 
@@ -692,10 +723,11 @@ credentials (`bots/bot-node.ts`):
   A terminal command confirm, an elicitation, a multi-launch or delete
   confirm, a request the provider wants a person for, and anything else that
   names a kind, a server, a form or a link stay with the user. Nothing is
-  remembered by an answer. Three things differ from a bot on this machine:
-  - **The node does not know the bot is paused or its harness is off.** Those
-    are this desktop's records. A paused bot's work session that asks still
-    hands its request to the bot there, and the bot may allow it.
+  remembered by an answer. A paused bot is not asked and may not answer
+  (§Pausing a bot). Three things differ from a bot on this machine:
+  - **The node does not know the bot's harness is switched off on this
+    desktop**, which is this desktop's record and concerns this machine's
+    harness; the node runs the bot on its own.
   - **There is no takeover.** A work session on a node is never marked as the
     user's, so its requests always go to the bot as well as to the user.
   - **A denial carries no reason.** The node's answer is the decision alone;

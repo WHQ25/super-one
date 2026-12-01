@@ -41,6 +41,13 @@ export interface EnvironmentCapabilities {
    * on hosts that predate them: a seat there reads only what its turn carries.
    */
   botRoomTools?: true
+  /**
+   * This node takes `bot.setPaused` from the desktop a bot lives on: a paused
+   * bot's sessions take no turn of their own here and its running work
+   * sessions are stopped (docs/features/bots.md §Pausing a bot). Absent on
+   * hosts that predate it: a pause there only switches the bot's routines off.
+   */
+  botPause?: true
 }
 
 /**

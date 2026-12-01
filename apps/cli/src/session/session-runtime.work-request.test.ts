@@ -48,6 +48,24 @@ const settled = (runtime: SessionRuntime, sessionId: string) => until(() => {
   return session && session.status !== 'streaming' ? session : null
 }, 'end of turn')
 
+describe('stopping a paused bot\'s work session on this node', () => {
+  it('stops a running turn with no lease and records why, and touches no session that does not run', async () => {
+    const { runtime, sessionId, types } = boot(createSimulatedCodexRunner({ delayMs: 5, chunks: ['ok'], requestPermission: true }))
+    // Nothing runs yet: nothing is stopped, nothing is recorded.
+    expect(await runtime.interruptWithoutLease(sessionId, 'bot_paused')).toBe(false)
+    expect(types()).not.toContain('session.turn_interrupted')
+
+    void runtime.sendWithoutLease({ sessionId, text: 'need tool', source: 'task-notification' }).catch(() => {})
+    await pendingId(runtime, sessionId)
+    expect(await runtime.interruptWithoutLease(sessionId, 'bot_paused')).toBe(true)
+    const final = await settled(runtime, sessionId)
+    expect(final.status).toBe('interrupted')
+    expect(final.pendingInteraction).toBeNull()
+    expect(await runtime.interruptWithoutLease(sessionId, 'bot_paused')).toBe(false)
+    expect(await runtime.interruptWithoutLease('missing', 'bot_paused')).toBe(false)
+  })
+})
+
 describe('a bot answering its work session on this node', () => {
   it('allows a tool permission with no lease, and every client sees it answered', async () => {
     const { runtime, sessionId, types } = boot(createSimulatedCodexRunner({ delayMs: 5, chunks: ['ok'], requestPermission: true }))

@@ -9,9 +9,11 @@ import { listNodeLiveHarnessModels } from './harness-model-catalog'
 
 import type { AgentEvent, SessionAgentProfile } from '@superone/shared/agent-types'
 import { SESSION_DURABLE_EVENT } from '@superone/shared/environment'
-import { isNodeRestartInterruption } from '@superone/shared/session-interruption'
+import { BOT_PAUSE_INTERRUPTION, isNodeRestartInterruption } from '@superone/shared/session-interruption'
 import {
   assertContinuable,
+  BOT_PAUSE_STOP_STATUS,
+  childStoppedWakeText,
   CollaborationStore,
   CollaborationWakeQueue,
   continueCollaboration,
@@ -31,6 +33,7 @@ import { launchedSessionPromptAppend, listCollaborationProfiles } from './collab
 import { requestCollaboration, type CollaborationRequestInput } from './collaboration-request'
 import { startCollaboration, type CollaborationStartInput } from './collaboration-start'
 import { suggestTask, suggestedTaskOptions, launchNodeSuggestedTask } from './suggested-task'
+import { NodeBotPauses } from './bot-pauses'
 import { NodeBotWorkRequests, workSessionAnswer } from './bot-work-requests'
 import type { SuggestedTaskLaunchChoice } from '@superone/shared/suggested-task'
 
@@ -45,13 +48,19 @@ export class CollaborationService {
   private readonly unsubscribe: () => void
   /** A bot's work sessions hand what they wait for to the bot's session that started them. */
   private readonly botWork: NodeBotWorkRequests
+  /** The bots their desktop has paused: read before the first wake is delivered. */
+  private readonly botPauses: NodeBotPauses
   private readonly taskLaunches = new Map<string, Promise<{ sessionId: string }>>()
 
   constructor(private readonly deps: CollaborationDeps) {
+    const pauses = new NodeBotPauses(deps.db)
+    this.botPauses = pauses
     const wakes = new CollaborationWakeQueue(deps.db, {
       canAdmit: (sessionId) => {
         const session = deps.sessions.get(sessionId)
         if (!session) return true
+        // A paused bot takes no turn of its own: what is queued for its sessions waits for the resume.
+        if (session.botOwner && pauses.isPaused(session.botOwner.botId)) return false
         if (session.status === 'error' || session.status === 'streaming' || session.pendingInteraction) return false
         if (session.status !== 'interrupted') return true
         // Reconciliation runs before this service subscribes. Recover its
@@ -60,7 +69,11 @@ export class CollaborationService {
           WHERE aggregate_type = 'session' AND aggregate_id = ? AND event_type = ?
           ORDER BY sequence DESC LIMIT 1`).get(sessionId, SESSION_DURABLE_EVENT.turnInterrupted) as { payload_json: string } | undefined
         if (!latest) return false
-        try { return isNodeRestartInterruption(JSON.parse(latest.payload_json)?.reason) } catch { return false }
+        try {
+          const reason = JSON.parse(latest.payload_json)?.reason
+          // A work session the pause stopped may hear from its bot again; one a person stopped may not.
+          return isNodeRestartInterruption(reason) || reason === BOT_PAUSE_INTERRUPTION
+        } catch { return false }
       },
       admit: (sessionId, text, requestId, onInputAccepted, beforeInput) => deps.sessions.sendWithoutLease({
         sessionId, text, requestId, source: 'task-notification',
@@ -73,7 +86,7 @@ export class CollaborationService {
       wakes,
       listProfiles: () => this.listProfiles(),
     }
-    this.botWork = new NodeBotWorkRequests({ sessions: deps.sessions, store: this.ctx.store, wakes, warn: (message) => console.warn(message) })
+    this.botWork = new NodeBotWorkRequests({ sessions: deps.sessions, store: this.ctx.store, wakes, paused: (botId) => pauses.isPaused(botId), warn: (message) => console.warn(message) })
     this.unsubscribe = deps.events.onAppend((event) => {
       if (event.aggregateType !== 'session') return
       this.botWork.observe(event.aggregateId, event.eventType, event.payload)
@@ -167,6 +180,50 @@ export class CollaborationService {
 
   /** `work_session_answer` from a bot's own session: what its work sessions wait for, or its decision for one request. */
   answerBotWork(sessionId: string, args: unknown) { return workSessionAnswer(this.botWork, sessionId, args) }
+
+  /**
+   * The desktop a bot lives on says the bot is paused or resumed
+   * (`bot.setPaused`, docs/features/bots.md §Pausing a bot). The state is what
+   * is told, so telling it again does nothing: only the change to paused stops
+   * the bot's running work sessions, and only the change back hands their
+   * mail and their open requests to the bot again.
+   */
+  async setBotPaused(input: { botId: string; paused: boolean }): Promise<{ stoppedWorkSessions: number }> {
+    if (!this.botPauses.set(input.botId, input.paused)) return { stoppedWorkSessions: 0 }
+    const work = this.deps.sessions.list().filter((session) => session.botOwner?.botId === input.botId && session.botOwner.role === 'work')
+    if (!input.paused) {
+      for (const session of work) {
+        // The pause stopped them, which also stopped their mail: the bot may message them again.
+        this.ctx.wakes.resume(session.sessionId)
+        // What they wait for goes back to the bot.
+        this.botWork.rescan(session.sessionId)
+      }
+      // And what was held for the bot's own sessions is delivered.
+      this.ctx.wakes.start()
+      return { stoppedWorkSessions: 0 }
+    }
+    const at = this.botPauses.pausedAt(input.botId)
+    let stopped = 0
+    for (const session of work) {
+      try {
+        if (!(await this.deps.sessions.interruptWithoutLease(session.sessionId, BOT_PAUSE_INTERRUPTION))) continue
+      } catch (err) {
+        console.warn(`[bots] could not stop work session ${session.sessionId} of paused ${input.botId}: ${String(err)}`)
+        continue
+      }
+      stopped++
+      // An interrupted run wakes nobody on its own: say it, for the bot to read once it is resumed.
+      const parentSessionId = this.ctx.store.spawnGrantForChild(session.sessionId)?.parent_session_id
+      if (parentSessionId) {
+        this.ctx.wakes.enqueue(parentSessionId, `collab-stop:${session.sessionId}:pause:${at}`, childStoppedWakeText({
+          sessionId: session.sessionId,
+          title: session.title?.trim() || session.sessionId.slice(0, 8),
+          status: BOT_PAUSE_STOP_STATUS,
+        }))
+      }
+    }
+    return { stoppedWorkSessions: stopped }
+  }
 
   suggestTask(sessionId: string, args: unknown) { return suggestTask(this.ctx, sessionId, args) }
   suggestedTaskLaunchOptions(sessionId: string, taskId: string, force = false) {

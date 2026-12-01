@@ -1768,6 +1768,12 @@ export class RemoteEnvironmentGateway implements EnvironmentGateway {
     await this.client.rpc('session.appendBotNotice', { sessionId, notes })
   }
 
+  /** A desktop bot was paused or resumed: this node holds or releases its sessions' own turns, and says how many work sessions it stopped. */
+  async setBotPaused(botId: string, paused: boolean): Promise<{ stoppedWorkSessions: number }> {
+    const result = await this.client.rpc('bot.setPaused', { botId, paused }) as { stoppedWorkSessions?: unknown } | null
+    return { stoppedWorkSessions: typeof result?.stoppedWorkSessions === 'number' ? result.stoppedWorkSessions : 0 }
+  }
+
   /**
    * Settle, unsettle, or delete sessions on this node. Delete blocks until the
    * user answers the confirm card, so the RPC itself has no client deadline.

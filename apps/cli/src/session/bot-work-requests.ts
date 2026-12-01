@@ -6,8 +6,9 @@
  * that started it, which answers with `work_session_answer`. The request
  * stays open throughout, so the user can answer it first from any client.
  *
- * This node knows a bot's sessions, not the bot's state on its desktop: a
- * pause there does not hold these turns back.
+ * A bot the user paused decides nothing (docs/features/bots.md §Pausing a
+ * bot): its work sessions' requests are left to the user, and go back to the
+ * bot when it is resumed (`rescan`).
  */
 
 import { nodeWorkRequest, summarizeWorkRequest, workQuestionAnswers, workRequestTurnText, workRequestWakeId, type PendingWorkRequest, type WorkAnswerInput, type WorkAnswerResult } from '@superone/shared/bot-work-requests'
@@ -26,6 +27,8 @@ export interface NodeBotWorkRequestsDeps {
   }
   store: Pick<CollaborationStore, 'spawnGrantForChild' | 'startedSpawnGrants'>
   wakes: Pick<CollaborationWakeQueue, 'enqueue' | 'cancelQueued'>
+  /** The desktop the bot lives on has paused it (`NodeBotPauses`). */
+  paused?(botId: string): boolean
   warn?(message: string): void
 }
 
@@ -107,9 +110,19 @@ export class NodeBotWorkRequests {
     }
   }
 
+  /** Hand what `sessionId` waits for to its bot, when the bot may decide it: on a request, and again when a paused bot is resumed. */
+  rescan(sessionId: string): void {
+    this.offer(sessionId)
+  }
+
+  private isPaused(route: Route): boolean {
+    return this.deps.paused?.(route.child.botOwner!.botId) === true
+  }
+
   private offer(sessionId: string): void {
     const route = this.route(sessionId)
-    const pending = route && this.describe(route)
+    // A paused bot takes no turn: the request waits for the user, or for the resume.
+    const pending = route && !this.isPaused(route) && this.describe(route)
     if (!route || !pending) return
     const { sessionId: _sessionId, title, cwd, ...request } = pending
     this.deps.wakes.enqueue(route.parent.sessionId, workRequestWakeId(sessionId, request.requestId, route.grantId), workRequestTurnText({ sessionId, title, cwd, request }))
@@ -138,6 +151,7 @@ export class NodeBotWorkRequests {
   answer(callerSessionId: string, input: WorkAnswerInput): WorkAnswerResult {
     const route = this.route(input.sessionId)
     if (route?.parent.sessionId !== callerSessionId) return refused(`${input.sessionId} is not a work session you started.`)
+    if (this.isPaused(route)) return refused('The user paused you: this request is the user\'s to answer until you are resumed.')
     const pending = route.child.pendingInteraction
     if (!pending || pending.interactionId !== input.requestId) return { status: 'ok', outcome: 'already_answered' }
     const request = nodeWorkRequest(pending)

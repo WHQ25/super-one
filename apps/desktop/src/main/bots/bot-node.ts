@@ -35,6 +35,8 @@ export interface BotNodeEnvironment {
   harnessIds: string[]
   /** The node offers a bot's own sessions `room_send` and `room_read` (`botRoomTools`). */
   roomTools?: boolean
+  /** The node takes a bot's pause (`botPause`); one that predates it only has the bot's routines switched off. */
+  pause?: boolean
 }
 
 /** What a node-bound bot needs from the environment layer; production adapts EnvironmentHost. */
@@ -74,6 +76,8 @@ export interface BotNodePort {
   readFile(connectionId: string, ref: BotNodeFileRef): Promise<string>
   /** The self-learning row in a bot's Home Thread on the node (`session.appendBotNotice`). */
   appendLearnedNotice(connectionId: string, sessionId: string, notes: Array<{ path: string; change: string }>): Promise<void>
+  /** Tell the node the bot is paused or resumed (`bot.setPaused`); it answers with the work sessions it stopped. */
+  setBotPaused(connectionId: string, botId: string, paused: boolean): Promise<{ stoppedWorkSessions: number }>
 }
 
 export interface BotNodeFileRef {
@@ -264,6 +268,21 @@ export async function resolveBotNode(bot: BotRow, environmentId?: string): Promi
   const env = await p.environment(id)
   const home = await p.openHome(env.connectionId, nodeBotHomePath(bot.id))
   return { p, env, environmentId: id, home }
+}
+
+/**
+ * Tell the bot's node whether the bot is paused (docs/features/bots.md
+ * §Pausing a bot): paused, its sessions there take no turn of their own, its
+ * work sessions' requests are left to the user, and the work sessions that run
+ * are stopped. The state is what is sent, so sending it again changes nothing.
+ * Returns how many work sessions the node stopped: none from a node that
+ * predates this, where a pause only switches the bot's routines off. Throws
+ * when the node cannot be reached.
+ */
+export async function setNodeBotPaused(bot: BotRow, paused: boolean, environmentId?: string): Promise<number> {
+  const node = await resolveBotNode(bot, environmentId)
+  if (!node.env.pause) return 0
+  return (await node.p.setBotPaused(node.env.connectionId, bot.id, paused)).stoppedWorkSessions
 }
 
 /**

@@ -9,6 +9,8 @@ function setup() {
   const grants = new Map<string, { grant_id: string; parent_session_id: string; child_session_id: string }>()
   const wakes = { enqueue: vi.fn(), cancelQueued: vi.fn() }
   const answerWorkRequest = vi.fn((_input: { sessionId: string; interactionId: string; allow?: boolean; answers?: unknown }) => true)
+  /** The bots their desktop has paused. */
+  const paused = new Set<string>()
   const add = (sessionId: string, fields: Partial<Session> = {}) => {
     sessions.set(sessionId, { sessionId, title: sessionId, cwd: '/home/node/.superone/bots/b1', botOwner: null, pendingInteraction: null, ...fields })
   }
@@ -20,6 +22,7 @@ function setup() {
       startedSpawnGrants: () => [...grants.values()],
     } as unknown as NodeBotWorkRequestsDeps['store'],
     wakes,
+    paused: (botId) => paused.has(botId),
   })
   add('home', { botOwner: { botId: 'b1', role: 'home' } })
   add('work', { title: 'Fix CI', cwd: '/home/node/.superone/bots/b1/projects/app', botOwner: { botId: 'b1', role: 'work' } })
@@ -28,7 +31,7 @@ function setup() {
     const session = sessions.get(sessionId)!
     session.pendingInteraction = pending ? { interactionId: 'r1', kind: 'permission', toolName: 'Bash', input: { command: 'bun test' }, createdAt: 1, ...pending } as PendingInteraction : null
   }
-  return { requests, sessions, wakes, answerWorkRequest, add, spawn, wait }
+  return { requests, sessions, wakes, answerWorkRequest, add, spawn, wait, paused }
 }
 
 describe('a bot\'s work sessions on this node', () => {
@@ -73,6 +76,26 @@ describe('a bot\'s work sessions on this node', () => {
     }
     expect(wakes.enqueue).not.toHaveBeenCalled()
     expect(requests.pending('home')).toEqual([])
+  })
+
+  it('leaves a paused bot\'s requests to the user, and hands them over once it is resumed', () => {
+    const { requests, wakes, answerWorkRequest, wait, paused } = setup()
+    paused.add('b1')
+    wait('work', {})
+    requests.observe('work', 'session.permission_requested', {})
+    expect(wakes.enqueue).not.toHaveBeenCalled()
+    // The user can talk to a paused bot, and it still decides nothing.
+    expect(requests.answer('home', { sessionId: 'work', requestId: 'r1', decision: 'allow' })).toEqual({ status: 'error', message: expect.stringContaining('The user paused you') })
+    expect(answerWorkRequest).not.toHaveBeenCalled()
+
+    paused.delete('b1')
+    requests.rescan('work')
+    expect(wakes.enqueue).toHaveBeenCalledTimes(1)
+    expect(wakes.enqueue.mock.calls[0]!.slice(0, 2)).toEqual(['home', 'bot-work-request:work:r1:g-work'])
+    // A session that waits for nothing is handed nothing.
+    wait('work', null)
+    requests.rescan('work')
+    expect(wakes.enqueue).toHaveBeenCalledTimes(1)
   })
 
   it('lists what the caller\'s work sessions wait for, and nothing of another session\'s', () => {

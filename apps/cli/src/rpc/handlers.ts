@@ -92,6 +92,7 @@ const CLI_CAPABILITY_FLAGS: HostCapabilityFlags = {
   turnReattach: false,
   hostActionV1: true,
   botRoomTools: true,
+  botPause: true,
 }
 
 /** Every method only the CLI node serves (`dispatchCliRpc`). */

@@ -81,6 +81,9 @@ export function mailboxWakeText(from: { sessionId: string; title: string }): str
  * Fallback wake for a spawn parent whose child stopped without messaging it
  * since its last input. One line: the parent asks retrieve for details.
  */
+/** How a stop made by pausing a bot reads in the wake the bot's session gets once it is resumed (`childStoppedWakeText`). */
+export const BOT_PAUSE_STOP_STATUS = 'interrupted because the user paused you; you are resumed now'
+
 export function childStoppedWakeText(child: { sessionId: string; title: string; status: string }): string {
   return (
     `Your collaboration child ${sessionLabel(child.sessionId, child.title)} stopped (${child.status}) `

@@ -414,6 +414,7 @@ const HANDLERS: Readonly<Record<string, (payload: unknown, ctx: RpcContext, meth
   'session.setTags': (payload, ctx) => handleSessionSetTags(payload, ctx),
   'session.setUiFlags': (payload, ctx) => handleSessionSetUiFlags(payload, ctx),
   'session.appendBotNotice': (payload, ctx) => handleSessionAppendBotNotice(payload, ctx),
+  'bot.setPaused': (payload, ctx) => handleBotSetPaused(payload, ctx),
   'session.cleanup': (payload, ctx) => handleSessionCleanup(payload, ctx),
   'collaboration.listProfiles': (payload, ctx) => handleCollaborationListProfiles(payload, ctx),
   'collaboration.request': (payload, ctx) => handleCollaborationRequest(payload, ctx),
@@ -2506,6 +2507,25 @@ function handleSessionAppendBotNotice(payload: unknown, ctx: RpcContext): RpcRes
     message: { ...notice, metadata: { ...notice.metadata, systemNotice: { source: 'bot-review', level: 'info' } } },
   })
   return { result: { ok: true } }
+}
+
+/**
+ * The desktop a bot lives on paused or resumed it (docs/features/bots.md
+ * §Pausing a bot). A client's call: no session of the bot is offered a tool
+ * that reaches it.
+ */
+async function handleBotSetPaused(payload: unknown, ctx: RpcContext): Promise<RpcResult> {
+  const denied = requireScopes(ctx.client, OPERATION_SCOPES.operateSession)
+  if (denied) return denied
+  const p = asRecord(payload)
+  const botId = typeof p.botId === 'string' ? p.botId.trim() : ''
+  if (!botId || typeof p.paused !== 'boolean') return { error: { code: 'invalid_argument', message: 'botId and paused are required' } }
+  if (!ctx.collaboration?.setBotPaused) return unsupported('bot.setPaused')
+  try {
+    return { result: await ctx.collaboration.setBotPaused({ botId, paused: p.paused }) }
+  } catch (err) {
+    return mapThrown(err)
+  }
 }
 
 async function handleSessionSetUiFlags(payload: unknown, ctx: RpcContext): Promise<RpcResult> {

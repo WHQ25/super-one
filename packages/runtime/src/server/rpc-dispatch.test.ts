@@ -805,6 +805,25 @@ describe('session interrupt receipt', () => {
   })
 })
 
+describe('bot.setPaused', () => {
+  it('passes a bot\'s pause to the host that runs its sessions, and is unsupported elsewhere', async () => {
+    const setBotPaused = vi.fn(async () => ({ stoppedWorkSessions: 2 }))
+    const ctx = projectsOnlyHost({ collaboration: { setBotPaused } as unknown as RpcContext['collaboration'] })
+    expect(await dispatchRpc('bot.setPaused', { botId: ' b1 ', paused: true }, ctx)).toEqual({ result: { stoppedWorkSessions: 2 } })
+    expect(setBotPaused).toHaveBeenCalledWith({ botId: 'b1', paused: true })
+    expect(await dispatchRpc('bot.setPaused', { botId: 'b1' }, ctx)).toMatchObject({ error: { code: 'invalid_argument' } })
+    expect(await dispatchRpc('bot.setPaused', { botId: '', paused: false }, ctx)).toMatchObject({ error: { code: 'invalid_argument' } })
+    expect(setBotPaused).toHaveBeenCalledTimes(1)
+
+    // A host with no bots' sessions of its own, and a client that may only read.
+    expect(await dispatchRpc('bot.setPaused', { botId: 'b1', paused: true }, projectsOnlyHost())).toMatchObject({ error: { code: 'not_found' } })
+    const reader = projectsOnlyHost({ collaboration: { setBotPaused } as unknown as RpcContext['collaboration'] })
+    reader.client = { ...reader.client, scopes: ['environment:read', 'session:read'] }
+    expect(await dispatchRpc('bot.setPaused', { botId: 'b1', paused: true }, reader)).toHaveProperty('error')
+    expect(setBotPaused).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('session.appendBotNotice', () => {
   it('writes the learned row into a bot Home Thread only, from a valid note list', async () => {
     const publish = vi.fn()

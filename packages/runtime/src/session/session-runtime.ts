@@ -234,6 +234,8 @@ export class SessionRuntime {
   private readonly inFlightTurns = new Set<Promise<void>>()
   private readonly sessionTurns = new Map<string, Set<Promise<void>>>()
   private readonly interrupts = new Map<string, Promise<void>>()
+  /** Why the stop now in progress was asked for, when not by a client (`interruptWithoutLease`). */
+  private readonly interruptReasons = new Map<string, string>()
   /** Set synchronously at the start of dispose(); rejects new send(). */
   private disposing = false
   private disposed = false
@@ -2081,7 +2083,7 @@ export class SessionRuntime {
           this.events.appendSession({
             sessionId: session.sessionId,
             eventType: SESSION_DURABLE_EVENT.turnInterrupted,
-            payload: { reason: 'client_interrupt' },
+            payload: { reason: this.interruptionReason(session.sessionId) },
             causationRequestId: requestId,
           })
         }
@@ -2140,7 +2142,7 @@ export class SessionRuntime {
           this.events.appendSession({
             sessionId: session.sessionId,
             eventType: SESSION_DURABLE_EVENT.turnInterrupted,
-            payload: { reason: 'client_interrupt' },
+            payload: { reason: this.interruptionReason(session.sessionId) },
           })
         }
       } else {
@@ -2421,6 +2423,29 @@ export class SessionRuntime {
     return this.stopTurns(session)
   }
 
+  /**
+   * Stop the session's running turn for this node's own host code, which holds
+   * no control lease and has checked that it may (a bot the user paused,
+   * docs/features/bots.md §Pausing a bot). `reason` is recorded with the
+   * interruption instead of a client's. False, touching nothing, when no turn
+   * runs: a session that only waits is left as it is.
+   */
+  async interruptWithoutLease(sessionId: string, reason: string): Promise<boolean> {
+    const session = this.live.get(sessionId)
+    if (!session || session.closed || !(session.status === 'streaming' || this.sessionTurns.get(sessionId)?.size)) return false
+    this.interruptReasons.set(sessionId, reason)
+    try {
+      await this.stopTurns(session)
+    } finally {
+      this.interruptReasons.delete(sessionId)
+    }
+    return true
+  }
+
+  private interruptionReason(sessionId: string): string {
+    return this.interruptReasons.get(sessionId) ?? 'client_interrupt'
+  }
+
   private stopTurns(session: NodeSessionRecord): Promise<void> {
     const { sessionId } = session
     const pending = this.interrupts.get(sessionId)
@@ -2439,7 +2464,7 @@ export class SessionRuntime {
         session.status = 'interrupted'
         session.updatedAt = Date.now()
         this.events.appendSession({ sessionId, eventType: SESSION_DURABLE_EVENT.turnInterrupted,
-          payload: { reason: 'client_interrupt' } })
+          payload: { reason: this.interruptionReason(sessionId) } })
         this.persist(session)
       }
     })().finally(() => { this.interrupts.delete(sessionId) })

@@ -265,6 +265,11 @@ export interface CollaborationPort {
   assertContinuable?(from: string): void
   /** Hand `from`'s collaboration channels to `to`, created to continue it. */
   continueSession?(from: string, to: string): void
+  /**
+   * `bot.setPaused`: the desktop a bot lives on paused or resumed it. Served
+   * by a node that runs bots' sessions (capability `botPause`).
+   */
+  setBotPaused?(input: { botId: string; paused: boolean }): Promise<{ stoppedWorkSessions: number }>
 }
 
 /** Durable + in-process idempotency (CLI: IdempotencyService). */
@@ -529,7 +534,7 @@ export type RpcExtensionDispatch = (
  * `methods`, derived from its ports and extensions, so the descriptor never
  * advertises a method the host cannot serve.
  */
-export type HostCapabilityFlags = Pick<EnvironmentCapabilities, 'coldSessionResume' | 'turnReattach' | 'hostActionV1' | 'loopbackTunnelV1' | 'botRoomTools'>
+export type HostCapabilityFlags = Pick<EnvironmentCapabilities, 'coldSessionResume' | 'turnReattach' | 'hostActionV1' | 'loopbackTunnelV1' | 'botRoomTools' | 'botPause'>
 
 /**
  * Context of one node RPC. Each port family is optional: a host serves the

@@ -173,4 +173,13 @@ describe('BotConfirmPrompt', () => {
     fireEvent.click(screen.getByRole('button', { name: /chat\.permission\.allow/ }))
     expect(onConfirm).toHaveBeenLastCalledWith({ deleteData: true })
   })
+
+  it('says which Bot Groups a delete ends, and nothing when it ends none', () => {
+    const payload: BotConfirmPayload = { operation: 'delete', bots: [{ id: 'bot-ci', spec: baseSpec }], rooms: ['Release', 'Triage'] }
+    const { unmount } = render(<BotConfirmPrompt payload={payload} onConfirm={vi.fn()} onReject={vi.fn()} />)
+    expect(screen.getByTestId('bot-delete-rooms').textContent).toBe('settings.bots.deleteData.rooms')
+    unmount()
+    render(<BotConfirmPrompt payload={{ operation: 'delete', bots: [{ id: 'bot-ci', spec: baseSpec }] }} onConfirm={vi.fn()} onReject={vi.fn()} />)
+    expect(screen.queryByTestId('bot-delete-rooms')).toBeNull()
+  })
 })

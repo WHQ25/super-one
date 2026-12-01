@@ -483,8 +483,10 @@ export class BotService {
       log.warn('[bots] detaching the work sessions of %s failed: %s', id, String(err))
     }
     const { sessionIds, keptProjectPaths, roomIds } = archiveBotRow(id)
-    // An open room shows the member gone, and that it needs another when it is left with one.
-    for (const roomId of roomIds) getRoomFloor()?.notify(roomId)
+    // A room left with one bot goes with it; an open view of any other shows the member gone.
+    const floor = getRoomFloor()
+    await floor?.closeUnderfilled(roomIds).catch((err: unknown) => log.warn('[bots] closing the rooms %s left behind failed: %s', id, String(err)))
+    for (const roomId of roomIds) floor?.notify(roomId)
     for (const sessionId of sessionIds) {
       try { await this.deps.disposeSession(sessionId) } catch (err) { log.warn('[bots] dispose %s failed: %s', sessionId, String(err)) }
     }

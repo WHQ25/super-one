@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isRoomPass, parseRoomMentions, readRoomForwarded, ROOM_FORWARDED_MAX, ROOM_FORWARDED_RULE, ROOM_TURN_CHARS_MAX, ROOM_TURN_MESSAGES_MAX, roomDisplayText, roomFloor, roomMessagePlainText, roomMessagePreview, roomMessageSize, roomMessageText, roomTurnText, selectRoomTurnMessages, type RoomMessage } from './bot-rooms'
+import { isRoomPass, parseRoomMentions, readRoomForwarded, ROOM_FORWARDED_MAX, ROOM_FORWARDED_RULE, ROOM_TURN_CHARS_MAX, ROOM_TURN_MESSAGES_MAX, roomDisplayText, roomFloor, roomMessagePlainText, roomMessagePreview, roomMessageSize, roomMessageText, roomsEndedWithout, roomTurnText, selectRoomTurnMessages, type RoomMessage } from './bot-rooms'
 
 const members = [
   { botId: 'a', name: 'Ops', slug: 'ops' },
@@ -162,3 +162,18 @@ describe('room mentions and floor', () => {
     expect(roomMessagePreview(posted, members)).toBe('@QA check @Browser')
   })
 })
+
+describe('rooms a deletion ends', () => {
+  const room = (id: string, ...botIds: string[]) => ({ id, members: botIds.map((botId) => ({ botId })) })
+  const rooms = [room('pair', 'a', 'b'), room('trio', 'a', 'b', 'c'), room('others', 'c', 'd'), room('alone', 'd')]
+
+  it('names the rooms left with fewer than two bots, and only those the deletion touches', () => {
+    expect(roomsEndedWithout(rooms, ['a']).map((item) => item.id)).toEqual(['pair'])
+    // Two members going at once ends a room of three.
+    expect(roomsEndedWithout(rooms, ['a', 'b']).map((item) => item.id)).toEqual(['pair', 'trio'])
+    // A room the bots are not in is not this deletion's, whatever its size.
+    expect(roomsEndedWithout(rooms, ['x'])).toEqual([])
+    expect(roomsEndedWithout(rooms, ['a', 'b', 'c']).map((item) => item.id)).toEqual(['pair', 'trio', 'others'])
+  })
+})
+

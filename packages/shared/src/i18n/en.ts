@@ -1225,6 +1225,8 @@ export type Messages = {
         label_one: string
         label_other: string
         elsewhere: string
+        rooms_one: string
+        rooms_other: string
       }
       sharedProfileTitle: string
       sharedProfileDescription: string
@@ -7315,6 +7317,8 @@ export const en: Messages = {
         label_one: 'Delete permanently: remove its home folder, with no way to restore it',
         label_other: 'Delete permanently: remove their home folders, with no way to restore them',
         elsewhere: 'A sandbox is removed either way, and the bot is not deleted if that fails. Files on a paired machine stay on that machine.',
+        rooms_one: 'The Bot Group {{names}} would be left with one bot, so it is deleted too, with its messages.',
+        rooms_other: 'These Bot Groups would be left with one bot each, so they are deleted too, with their messages: {{names}}.',
       },
       sharedProfileTitle: 'About You (USER.md)',
       sharedProfileDescription: 'Shared by every bot on every turn. Keep it to short directives and preferences.',

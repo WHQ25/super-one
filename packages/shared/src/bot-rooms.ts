@@ -71,6 +71,18 @@ export interface RoomMessage {
   createdAt: string
 }
 
+/**
+ * The rooms that deleting `botIds` leaves with fewer than `ROOM_MEMBERS_MIN`
+ * bots. Such a room is deleted with them, so a delete confirmation names it.
+ */
+export function roomsEndedWithout<T extends { members: ReadonlyArray<{ botId: string }> }>(rooms: readonly T[], botIds: readonly string[]): T[] {
+  const gone = new Set(botIds)
+  return rooms.filter((room) => {
+    const left = room.members.filter((member) => !gone.has(member.botId)).length
+    return left < room.members.length && left < ROOM_MEMBERS_MIN
+  })
+}
+
 export interface RoomSummary {
   id: string
   name: string
@@ -83,7 +95,7 @@ export interface RoomSummary {
   replyingBotIds?: string[]
   /** Bots spent the turns they had since the user last spoke; the room waits for the user. */
   waitingForUser: boolean
-  /** Fewer than `ROOM_MEMBERS_MIN` members are left: nobody can post until one is added. */
+  /** Fewer than `ROOM_MEMBERS_MIN` members are left: nobody can post, and the room is about to be deleted. */
   needsMembers?: boolean
   /** Turns that were owed and not taken, newest last. Kept while the app runs; not part of the log. */
   notices?: RoomNotice[]

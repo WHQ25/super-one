@@ -11,11 +11,14 @@ const P = 'settings.bots.deleteData'
  */
 export function BotDeleteDataOption({
   bots,
+  rooms,
   deleteData,
   onDeleteDataChange,
   disabled,
 }: {
   bots: ReadonlyArray<Pick<BotSpec, 'computer'>>
+  /** Bot Groups the deletion leaves with one bot, by name: they are deleted too. */
+  rooms?: readonly string[]
   deleteData: boolean
   onDeleteDataChange: (deleteData: boolean) => void
   disabled?: boolean
@@ -29,6 +32,9 @@ export function BotDeleteDataOption({
         {t(deleteData ? `${P}.purge` : `${P}.keep`, { count })}
         {elsewhere && <> {t(`${P}.elsewhere`)}</>}
       </p>
+      {rooms?.length ? (
+        <p className="break-words text-foreground" data-testid="bot-delete-rooms">{t(`${P}.rooms`, { count: rooms.length, names: rooms.join(', ') })}</p>
+      ) : null}
       <label className="flex cursor-pointer select-none items-start gap-2 text-foreground">
         <Checkbox
           checked={deleteData}

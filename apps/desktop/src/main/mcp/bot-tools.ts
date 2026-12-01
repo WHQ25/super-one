@@ -7,6 +7,7 @@
 import { randomUUID } from 'node:crypto'
 import { encode as toonEncode } from '@toon-format/toon'
 import { newSandboxName } from '@superone/shared/bot-sandbox'
+import { roomsEndedWithout } from '@superone/shared/bot-rooms'
 import type { AgentProfileDraft, HarnessId, PermissionMode, SandboxMode } from '@superone/shared/agent-types'
 import {
   BOT_HARNESS_IDS,
@@ -33,6 +34,7 @@ import { listKnownEnvironments, resolveCatalogAndEditor } from './bot-tools-cata
 import { botConfirms, type BotConfirmOutcome } from './bot-confirm'
 import type { BuiltInSuperoneToolDeps, SessionTitleSetter } from './superone-mcp-builtins'
 import log from '../logger'
+import { listRoomRows } from '../db-bot-rooms'
 
 function toolResult(value: unknown, isError = false) {
   return {
@@ -422,7 +424,8 @@ export async function botDeleteHandler(args: { ids: string[] }, deps: BuiltInSup
     if (bot.isMain) return errorResult('The main bot cannot be deleted. Nothing was deleted.')
     bots.push(bot)
   }
-  const confirmed = await confirm(deps, { operation: 'delete', bots: bots.map((bot) => ({ id: bot.id, spec: bot.spec })) }, 'mcp__superone__bot_delete', { ids })
+  const rooms = roomsEndedWithout(listRoomRows(), ids).map((room) => room.name)
+  const confirmed = await confirm(deps, { operation: 'delete', bots: bots.map((bot) => ({ id: bot.id, spec: bot.spec })), ...(rooms.length ? { rooms } : {}) }, 'mcp__superone__bot_delete', { ids })
   if ('refusal' in confirmed) return confirmed.refusal
   if (!service.isEnabled()) return errorResult(BOTS_DISABLED_MESSAGE)
   const deleteData = wantsDataDeleted(confirmed.accepted.draftJson)

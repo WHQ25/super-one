@@ -556,6 +556,8 @@ export interface BotConfirmPayload {
   editor?: AgentProfileConfirmEditor
   environmentLabel?: string
   environments?: BotConfirmEnvironmentOption[]
+  /** Delete only: the Bot Groups left with one bot, by name. They are deleted with the bots. */
+  rooms?: string[]
 }
 
 // ─── Tool results shown in chat ───

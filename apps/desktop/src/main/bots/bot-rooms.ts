@@ -294,6 +294,23 @@ export class RoomFloor {
     this.deps.onChanged(roomId)
   }
 
+  /**
+   * A room needs `ROOM_MEMBERS_MIN` bots; with one it would be a Home Thread.
+   * Delete the rooms among `roomIds` (every room when omitted) that have
+   * fewer, with their logs. Returns the names of the rooms deleted.
+   */
+  async closeUnderfilled(roomIds?: readonly string[]): Promise<string[]> {
+    const rooms = roomIds ? roomIds.flatMap((id) => getRoomRow(id) ?? []) : listRoomRows()
+    const closed: string[] = []
+    for (const room of rooms) {
+      if (room.members.length >= ROOM_MEMBERS_MIN) continue
+      await this.closeRoom(room.id)
+      closed.push(room.name)
+      log.info('[rooms] %s (%s) was left with %d bot(s) and was deleted', room.id, room.name, room.members.length)
+    }
+    return closed
+  }
+
   /** Delete a room with its log and close its members' seats. */
   async closeRoom(roomId: string): Promise<void> {
     this.endTurns(roomId)

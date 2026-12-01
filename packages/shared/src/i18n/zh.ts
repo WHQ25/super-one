@@ -1251,6 +1251,8 @@ export const zh: Messages = {
         label_one: '彻底删除：移除它的主目录，之后无法恢复',
         label_other: '彻底删除：移除它们的主目录，之后无法恢复',
         elsewhere: '无论是否勾选，沙箱都会被移除；移除失败时不会删除 Bot。已配对机器上的文件仍保留在那台机器上。',
+        rooms_one: 'Bot Group {{names}} 将只剩一个 Bot，会连同其中的消息一并删除。',
+        rooms_other: '这些 Bot Group 将各只剩一个 Bot，会连同其中的消息一并删除：{{names}}。',
       },
       sharedProfileTitle: '关于你（USER.md）',
       sharedProfileDescription: '所有 Bot 在每轮对话都会读取这份共享档案，请保持简洁明了。',

@@ -104,6 +104,16 @@ export const DeleteWithData: Story = {
   },
 }
 
+/** A Bot Group needs two bots: the ones this delete leaves with one are named, since they go too. */
+export const DeleteEndsGroups: Story = {
+  args: { payload: { ...Delete.args!.payload!, rooms: ['Release', 'Weekly triage'] } },
+}
+
+export const DeleteEndsOneGroupNarrow: Story = {
+  args: { payload: { operation: 'delete', bots: [{ id: 'bot-ci', spec }], rooms: ['A group with a long name that has to wrap inside a narrow card'] } },
+  render: (args) => <div className="w-80"><Harness {...args} /></div>,
+}
+
 /** A sandbox or node bot: what is kept here does not include conversations held there. */
 export const DeleteSandboxBot: Story = {
   args: { payload: { operation: 'delete', bots: [{ id: 'bot-box', spec: { ...spec, name: 'Sandbox Runner', computer: { kind: 'sandbox', environmentId: 'superone-bot-ab12cd34' } } }] } },

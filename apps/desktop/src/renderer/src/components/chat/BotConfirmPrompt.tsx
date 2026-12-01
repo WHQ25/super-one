@@ -335,7 +335,7 @@ export function BotConfirmPrompt({
                   </div>
                 ))}
               </div>
-              <BotDeleteDataOption bots={bots.map((bot) => bot.spec)} deleteData={deleteData} onDeleteDataChange={setDeleteData} />
+              <BotDeleteDataOption bots={bots.map((bot) => bot.spec)} rooms={payload.rooms} deleteData={deleteData} onDeleteDataChange={setDeleteData} />
             </div>
           ) : subject ? (
             <div className="mb-2 space-y-2">

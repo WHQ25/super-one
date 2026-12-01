@@ -761,6 +761,8 @@ setRoomFloor(new RoomFloor({
   onChanged: (roomId) => safeSend(BOT_CHANNELS.roomsChanged, roomId),
   seats: botRoomSeats(localRoomSeats({ sessions: sessionManager, bots: getBotService()! }), superoneHome),
 }))
+// A room made before two bots were required, or left with one by an earlier version, is deleted.
+if (getBotService()?.isEnabled()) void getRoomFloor()?.closeUnderfilled().catch((err: unknown) => log.warn('[rooms] removing rooms with one bot failed: %s', String(err)))
 const botWorkRequests = new BotWorkRequests({
   sessions: sessionManager,
   bots: getBotService()!,

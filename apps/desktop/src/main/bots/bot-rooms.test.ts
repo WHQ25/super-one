@@ -15,7 +15,7 @@ vi.mock('../usage-stats-service', () => ({ activityHarnessKind: vi.fn(), recordS
 vi.mock('../session/control-context', () => ({ runHostReaction: (fn: () => unknown) => fn() }))
 
 import { ensureBotsSchema } from '../db-bots'
-import { createRoomRow, ensureBotRoomsSchema, getRoomRow, listRoomMessages, markRoomRead, roomCursor, roomUnread, updateRoomRow } from '../db-bot-rooms'
+import { appendRoomMessage, createRoomRow, ensureBotRoomsSchema, getRoomRow, listRoomMessages, markRoomRead, roomCursor, roomUnread, updateRoomRow } from '../db-bot-rooms'
 import type { RoomSeat, SeatTurn } from './bot-room-seats'
 import { BotService } from './bot-service'
 import { RoomFloor, setRoomFloor } from './bot-rooms'
@@ -261,10 +261,11 @@ function seated(names: string[], options: { idleWaitMs?: number } = {}) {
       open.delete(name)
     },
   })
+  const changed = vi.fn()
   const floor = new RoomFloor({
     sessions: {} as never,
     bots,
-    onChanged: () => {},
+    onChanged: changed,
     seats: { seat: async (_room, bot) => seat(nameOf(bot.id)), close: async () => {} },
     idleWaitMs: options.idleWaitMs ?? 60_000,
     idlePollMs: 5,
@@ -280,7 +281,7 @@ function seated(names: string[], options: { idleWaitMs?: number } = {}) {
   const log = () => listRoomMessages(room.id).map((message) => message.content)
   const replying = () => (floor.summary(getRoomRow(room.id)!).replyingBotIds ?? []).map(nameOf).sort()
   const idle = () => vi.waitFor(() => expect(floor.pending(room.id)).toEqual([]), { timeout: 5000 })
-  return { floor, bots, ids, room, busy, delivered, interrupted, finish, turnsOf, log, replying, idle }
+  return { floor, bots, ids, room, busy, delivered, interrupted, finish, turnsOf, log, replying, idle, changed }
 }
 
 describe('members replying on their own', () => {
@@ -436,18 +437,42 @@ describe('members replying on their own', () => {
     expect(summary.notices).toBeUndefined()
     expect(() => floor.post(room.id, { kind: 'user' }, '@ops hello?')).toThrow(/fewer than 2 bots/)
     expect(() => floor.post(room.id, { kind: 'bot', botId: ids.Ops! }, 'anyone?')).toThrow(/fewer than 2 bots/)
-    // Deleting a member leaves the room the same way, and tells an open room view.
-    const notified: string[] = []
-    setRoomFloor({ notify: (id: string) => notified.push(id) } as never)
-    updateRoomRow(room.id, { name: 'Release', botIds: [ids.Ops!, ids.QA!] })
-    await bots.delete(ids.QA!)
-    setRoomFloor(null)
-    expect(notified).toEqual([room.id])
-    expect(floor.summary(getRoomRow(room.id)!)).toMatchObject({ needsMembers: true, members: [{ botId: ids.Ops }] })
-    ids.QA = bots.create({ spec: spec('QA') }).id
     // A group again once a bot is added.
     updateRoomRow(room.id, { name: 'Release', botIds: [ids.Ops!, ids.QA!] })
     expect(floor.summary(getRoomRow(room.id)!).needsMembers).toBeUndefined()
     floor.post(room.id, { kind: 'user' }, 'welcome back')
+  })
+
+  it('deletes a room left with one bot when a member is deleted, and keeps the ones that still have two', async () => {
+    const { floor, bots, room, ids, changed } = seated(['Ops', 'QA', 'Docs'])
+    const pair = createRoomRow({ name: 'Pair', botIds: [ids.Ops!, ids.QA!] })
+    appendRoomMessage(pair.id, { kind: 'user' }, 'Kept until the end.', [])
+    setRoomFloor(floor)
+    try {
+      changed.mockClear()
+      await bots.delete(ids.QA!)
+    } finally {
+      setRoomFloor(null)
+    }
+    // The pair is gone with its log; the room of three goes on with two.
+    expect(getRoomRow(pair.id)).toBeNull()
+    expect(listRoomMessages(pair.id)).toEqual([])
+    expect(getRoomRow(room.id)?.members.map((member) => member.botId)).toEqual([ids.Ops, ids.Docs])
+    expect(floor.summary(getRoomRow(room.id)!).needsMembers).toBeUndefined()
+    // Both views are told.
+    expect(new Set(changed.mock.calls.map(([id]) => id))).toEqual(new Set([pair.id, room.id]))
+  })
+
+  it('deletes the rooms that already have one bot, on request for some or all of them', async () => {
+    const { floor, room, ids } = seated(['Ops', 'QA'])
+    const lone = createRoomRow({ name: 'From an older version', botIds: [ids.Ops!] })
+    const empty = createRoomRow({ name: 'Nobody', botIds: [] })
+    // Only the rooms named are looked at.
+    expect(await floor.closeUnderfilled([room.id])).toEqual([])
+    expect(await floor.closeUnderfilled([lone.id, 'no-such-room'])).toEqual(['From an older version'])
+    expect(getRoomRow(lone.id)).toBeNull()
+    expect(await floor.closeUnderfilled()).toEqual(['Nobody'])
+    expect(getRoomRow(empty.id)).toBeNull()
+    expect(getRoomRow(room.id)).not.toBeNull()
   })
 })

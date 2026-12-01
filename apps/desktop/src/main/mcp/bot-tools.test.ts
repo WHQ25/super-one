@@ -28,6 +28,7 @@ vi.mock('../session/collaboration-remote', () => ({
 }))
 
 import { ensureBotsSchema } from '../db-bots'
+import { createRoomRow, ensureBotRoomsSchema } from '../db-bot-rooms'
 import { _resetBotServiceForTests, configureBotService, type BotService } from '../bots/bot-service'
 import { _resetBotConfirmsForTests, resolveBotConfirm } from './bot-confirm'
 import { botApplyHandler, botDeleteHandler, botListHandler, leftComputerNote } from './bot-tools'
@@ -68,6 +69,7 @@ async function answer(action: 'accept' | 'decline', content?: Record<string, unk
 beforeEach(() => {
   db = memorySqlite(CORE_TABLES_DDL)
   ensureBotsSchema(db)
+  ensureBotRoomsSchema(db)
   getDbMock.mockReturnValue(db)
   home = mkdtempSync(join(tmpdir(), 'bot-tools-'))
   requests = []
@@ -195,6 +197,22 @@ describe('bot tools', () => {
     await answer('accept')
     expect(parse(await pending)).toMatchObject({ status: 'ok', deleted: [{ id: row.id }], data: 'archived' })
     expect(bots.get(row.id)).toBeNull()
+  })
+
+  it('names the Bot Groups a deletion ends on its confirm card', async () => {
+    const hostSpec = { version: 1 as const, description: 'a', runtime: { harnessId: 'claude' as const }, computer: { kind: 'host' as const } }
+    const [a, b, c] = ['A', 'B', 'C'].map((name) => bots.create({ spec: { ...hostSpec, name } }))
+    createRoomRow({ name: 'Pair', botIds: [a!.id, b!.id] })
+    createRoomRow({ name: 'Trio', botIds: [a!.id, b!.id, c!.id] })
+
+    const pending = botDeleteHandler({ ids: [a!.id] }, deps())
+    const request = await answer('decline')
+    expect(request.botConfirm).toMatchObject({ operation: 'delete', rooms: ['Pair'] })
+    await pending
+    // A bot in no room that would end: nothing is said.
+    const other = botDeleteHandler({ ids: [c!.id] }, deps())
+    expect((await answer('decline')).botConfirm?.rooms).toBeUndefined()
+    await other
   })
 
   it('reports a bot that could not be deleted beside the ones that were', async () => {

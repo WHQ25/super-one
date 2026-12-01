@@ -449,12 +449,15 @@ and several bots, with its own store rather than the collaboration mailbox: one
 ordered log, a read cursor per member and the user's read position.
 
 A room has `ROOM_MEMBERS_MIN` (two) to `ROOM_MEMBERS_MAX` bots; with one it
-would be a Home Thread. Creating and editing a room enforce that. A room made
-before the rule, or left with one bot when a member was deleted, is kept with
-its log and frozen (`RoomSummary.needsMembers`): `RoomFloor.post` refuses the
-user, `room_send` and a reply still under way alike, the room view shows why
-in place of the composer, and the forward dialog does not offer it. Adding a
-bot makes it a group again.
+would be a Home Thread. Creating and editing a room enforce that, and a room
+left with fewer is deleted with its log (`RoomFloor.closeUnderfilled`): when a
+member is deleted, whether the bot is archived or purged, and once at startup
+for a room made before the rule. Restoring the bot does not bring the room
+back. Both delete confirmations, the `bot_delete` card and the Bot Info
+dialog, name the rooms that go (`roomsEndedWithout`, `BotDeleteDataOption`).
+Until such a room is gone it is frozen (`RoomSummary.needsMembers`):
+`RoomFloor.post` refuses the user, `room_send` and a reply still under way
+alike, and the room view shows why in place of the composer.
 
 A room works like a forum. The log is the record of who said what: the host
 writes each message's seq and sender when it stores it, and nothing a member

@@ -375,7 +375,7 @@ describe('merged status chip', () => {
     })
   }
 
-  it('hides the local machine hint, and the worktree search once the session has started', async () => {
+  it('hides the worktree search once the session has started', async () => {
     const getGitBranches = vi.fn(() => Promise.resolve({ local: ['main', 'develop'] }))
     Object.assign(window.app, { getGitBranches, getCheckedOutBranches: vi.fn(() => Promise.resolve(['main'])) })
     getGitInfo.mockResolvedValue({ branch: 'main' })
@@ -396,7 +396,6 @@ describe('merged status chip', () => {
     render(<WorkDirIndicator isGitRepo />)
     await user.click(screen.getByRole('button'))
 
-    expect(screen.queryByText(/This session stays on/)).toBeNull()
     expect(screen.getByPlaceholderText('Search or create branch…')).toBeTruthy()
 
     await user.click(screen.getByRole('tab', { name: 'Worktree' }))
@@ -441,7 +440,7 @@ describe('merged status chip', () => {
     const user = userEvent.setup()
     render(<WorkDirIndicator isGitRepo />)
     await user.click(screen.getByRole('button'))
-    expect(screen.getByText('This session stays on Office.')).toBeTruthy()
+    expect(screen.getAllByText('Office').length).toBeGreaterThan(0)
   })
 
   it('keeps the environment row, search, branch create, and worktree detach', async () => {

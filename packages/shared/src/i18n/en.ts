@@ -3169,7 +3169,6 @@ export type Messages = {
       cloneHere: string
       needsUpgrade: string
       offline: string
-      environmentFixed: string
       notAGitRepo: string
       noOrigin: string
       checkoutMissing: string
@@ -9399,7 +9398,6 @@ export const en: Messages = {
       cloneHere: 'Clone Here',
       needsUpgrade: 'Needs Upgrade',
       offline: 'Offline',
-      environmentFixed: 'This session stays on {{environment}}.',
       notAGitRepo: 'Not a Git Repository',
       noOrigin: 'No Origin',
       checkoutMissing: 'This environment has no checkout of this repository.',

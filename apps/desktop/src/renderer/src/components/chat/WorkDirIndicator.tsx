@@ -1123,9 +1123,6 @@ function WorkDirIndicatorExperiment({ compact = false, isGitRepo, onRepositoryRe
           ) : (
             <>
               {environmentMenuNode}
-              {isOldSession && environmentKind !== 'local' && (
-                <p className="px-3 py-2 text-xs text-muted-foreground">{t('chat.worktree.environmentFixed', { environment: environmentName })}</p>
-              )}
               <Tabs value={modeValue} onValueChange={selectMode}>
                 <div className="px-3 pt-2">
                   <TabsList className="h-9 w-full">

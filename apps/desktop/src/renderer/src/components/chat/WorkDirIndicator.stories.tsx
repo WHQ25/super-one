@@ -329,13 +329,12 @@ export const PendingDetachChip: Story = { args: { pendingBase: 'release/2.4', pe
 /** A session that already has messages stays on its worktree. */
 export const StartedWorktreeChip: Story = { args: { activePath: WT('dirty'), started: true }, play: openPopover }
 
-/** A started local session omits the machine hint. Its worktree tab only forks. */
+/** A started session's worktree tab only forks. */
 export const StartedLocal: Story = {
   args: { started: true },
   play: async ({ canvasElement }) => {
     await openPopover({ canvasElement })
     const body = within(canvasElement.ownerDocument.body)
-    expect(body.queryByText(/This session stays on/)).toBeNull()
     expect(body.getByPlaceholderText('Search or create branch…')).toBeTruthy()
     await userEvent.click(body.getByRole('tab', { name: 'Worktree' }))
     await waitFor(() => {

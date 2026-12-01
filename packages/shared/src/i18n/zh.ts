@@ -3276,7 +3276,6 @@ export const zh: Messages = {
       cloneHere: '克隆到这里',
       needsUpgrade: '需要升级',
       offline: '离线',
-      environmentFixed: '这个会话固定在{{environment}}。',
       notAGitRepo: '不是 Git 仓库',
       noOrigin: '没有远程仓库',
       checkoutMissing: '这个环境上没有这份仓库的检出。',

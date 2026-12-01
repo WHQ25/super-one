@@ -916,6 +916,7 @@ export const MentionPopup = forwardRef<MentionPopupHandle, MentionPopupProps>(
           description,
           ...(offline.has(member.botId) ? { offline: true } : {}),
           avatar: member.avatar,
+          ...(member.isMain ? { isMain: true } : {}),
           matchIndices: nameIdx ?? [],
         })
       }

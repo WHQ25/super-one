@@ -152,7 +152,7 @@ export function BotMentionRow({
         onMouseEnter={onHover}
         className={cn(rowClass, STACKED_ROW_CLASS)}
       >
-        <BotMascotAvatar bot={{ name: item.name, avatar: item.avatar }} state={item.offline ? 'paused' : undefined} size="xs" interactive={false} className={STACKED_ICON_CLASS} />
+        <BotMascotAvatar bot={{ name: item.name, avatar: item.avatar, isMain: item.isMain }} state={item.offline ? 'paused' : undefined} size="xs" interactive={false} className={STACKED_ICON_CLASS} />
         <span className={STACKED_BODY_CLASS}>
           <span className="flex min-w-0 items-center gap-1.5">
             <span className="truncate font-medium">

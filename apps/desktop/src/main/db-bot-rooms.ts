@@ -66,12 +66,12 @@ export interface RoomRow {
 
 function membersOf(roomId: string): RoomMember[] {
   const rows = getDb().prepare(`
-    SELECT b.id, b.name, b.slug, b.spec_json FROM bot_room_members m JOIN bots b ON b.id = m.bot_id
+    SELECT b.id, b.name, b.slug, b.is_main, b.spec_json FROM bot_room_members m JOIN bots b ON b.id = m.bot_id
     WHERE m.room_id = ? ORDER BY m.joined_at ASC, b.name ASC
-  `).all(roomId) as Array<{ id: string; name: string; slug: string; spec_json: string }>
+  `).all(roomId) as Array<{ id: string; name: string; slug: string; is_main: number; spec_json: string }>
   return rows.map((row) => {
     const avatar = readBotSpec(row.spec_json)?.avatar
-    return { botId: row.id, name: row.name, slug: row.slug, ...(avatar ? { avatar } : {}) }
+    return { botId: row.id, name: row.name, slug: row.slug, ...(avatar ? { avatar } : {}), ...(row.is_main === 1 ? { isMain: true } : {}) }
   })
 }
 

@@ -332,6 +332,17 @@ describe('SessionManager', () => {
       await manager.disposeAllSessions()
     })
 
+    it('starts a work session with the settings its launch was held to, not the bot\'s own', async () => {
+      seedProvider('claude-base', 'claude')
+      const manager = new SessionManagerImpl({
+        resolveBotLaunch: () => ({ botId: 'b1', role: 'work' as const, permissionMode: 'bypassPermissions' as const, sandboxMode: 'off' as const }),
+      })
+      const work = manager.createSession({ id: 'work', projectPath: '/bots/b1', providerId: 'claude-base', botId: 'b1', permissionMode: 'default', sandboxMode: 'on' })
+      expect(mode(work)).toBe('default')
+      expect((work as unknown as { sandboxInfo: { enabled: boolean } }).sandboxInfo.enabled).toBe(true)
+      await manager.disposeAllSessions()
+    })
+
     it('preserves dynamic bot additional dirs across empty caller dir updates', async () => {
       seedProvider('claude-base', 'claude')
       let dynamicDirs = ['/bots/b1', '/bots/shared', '/repos/one']

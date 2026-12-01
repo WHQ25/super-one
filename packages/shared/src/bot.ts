@@ -362,6 +362,24 @@ export function botPermissionMode(runtime: BotRuntime): PermissionMode | undefin
   return runtime.permissionMode ?? defaultBotPermissionMode(runtime.harnessId)
 }
 
+/** The mode nothing started for the bot runs above: its own, or its harness's default when it names none. */
+export function botPermissionCeiling(runtime: BotRuntime): PermissionMode {
+  return botPermissionMode(runtime) ?? HARNESS_LAUNCH_OPTIONS[runtime.harnessId].defaultPermissionMode
+}
+
+/**
+ * `ceiling` as `harnessId` can say it: the mode itself when the harness
+ * offers it, otherwise its most permissive mode that allows no more.
+ * Undefined when it has none that stays within the ceiling.
+ */
+export function permissionModeWithin(harnessId: HarnessId, ceiling: PermissionMode): PermissionMode | undefined {
+  const offered = HARNESS_LAUNCH_OPTIONS[harnessId].permissionModes
+  if (offered.includes(ceiling)) return ceiling
+  const rank = permissionModeRank(ceiling)
+  return offered.filter((candidate) => permissionModeRank(candidate) <= rank)
+    .sort((a, b) => permissionModeRank(b) - permissionModeRank(a))[0]
+}
+
 /**
  * The runtime a bot keeps when it moves to another harness. Model, effort and
  * options belong to the old harness and are dropped. The permission mode is
@@ -376,11 +394,7 @@ export function botRuntimeOnHarness(runtime: BotRuntime, next: { harnessId: Harn
   const offered = HARNESS_LAUNCH_OPTIONS[next.harnessId]
   const before = botPermissionMode(runtime)
   if (before) {
-    const ceiling = permissionModeRank(before)
-    const mode = offered.permissionModes.includes(before)
-      ? before
-      : [...offered.permissionModes].filter((candidate) => permissionModeRank(candidate) <= ceiling)
-          .sort((a, b) => permissionModeRank(b) - permissionModeRank(a))[0]
+    const mode = permissionModeWithin(next.harnessId, before)
     if (mode && mode !== defaultBotPermissionMode(next.harnessId)) moved.permissionMode = mode
   }
   if (runtime.sandboxMode && offered.sandboxModes.includes(runtime.sandboxMode)) moved.sandboxMode = runtime.sandboxMode

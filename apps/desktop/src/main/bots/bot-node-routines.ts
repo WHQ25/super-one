@@ -14,9 +14,8 @@
  */
 
 import type { AgentRunConfig, AutomationRunTarget, CreateAutomationRequest } from '@superone/shared/agent-types'
-import { botPermissionMode, type BotRuntime } from '@superone/shared/bot'
+import { botPermissionCeiling, type BotRuntime } from '@superone/shared/bot'
 import type { NodeAutomation } from '@superone/shared/environment/automation-rpc'
-import { HARNESS_LAUNCH_OPTIONS } from '@superone/shared/launch-options'
 import { botNodeRoutineHolds, getBotRow, holdBotNodeRoutine, listBotRows, releaseBotNodeRoutine, type BotRow } from '../db-bots'
 import log from '../logger'
 import { botNodeId, prepareNodeLaunch, resolveBotNode } from './bot-node'
@@ -57,7 +56,7 @@ export function nodeRoutineRunConfig(runtime: BotRuntime, own?: AgentRunConfig, 
     ...(type === 'acp' && runtime.acpAgentId ? { acpAgentId: runtime.acpAgentId } : {}),
     ...(model ? { model } : {}),
     ...(effort ? { effort } : {}),
-    permissionMode: botPermissionMode(runtime) ?? HARNESS_LAUNCH_OPTIONS[runtime.harnessId].defaultPermissionMode,
+    permissionMode: botPermissionCeiling(runtime),
     ...(type === 'claude' && runtime.sandboxMode ? { sandboxMode: runtime.sandboxMode } : {}),
   } as AgentRunConfig
 }

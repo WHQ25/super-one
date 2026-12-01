@@ -7,7 +7,7 @@ import type { SessionAgentLaunchProposal } from '@superone/shared/agent-types'
 
 vi.mock('../logger', () => ({ default: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 
-import { BOT_WORK_PROTOCOL, botLaunchParent, botWorkProtocol, prepareBotLaunches } from './bot-work'
+import { BOT_WORK_PROTOCOL, botLaunchParent, botWorkProtocol, prepareBotLaunches as prepare, type BotLaunchWorker } from './bot-work'
 import type { BotRow } from '../db-bots'
 import type { BotService } from './bot-service'
 
@@ -18,6 +18,12 @@ let bot: BotRow
 const launch = (config: SessionAgentLaunchProposal['config'], extra: Partial<SessionAgentLaunchProposal> = {}): SessionAgentLaunchProposal => ({
   launchId: 'l1', agentId: 'claude-base', title: 'Fixer', summary: 'fix', config, ...extra,
 } as SessionAgentLaunchProposal)
+
+/** A Claude work session whose mode, when the launch names one, is the bot's own request. */
+const prepareBotLaunches = (owner: BotRow, launches: SessionAgentLaunchProposal[], worker: Partial<BotLaunchWorker> = {}) =>
+  prepare(owner, launches, launches.map((item) => ({ harnessId: 'claude', requested: item.config.permissionMode, ...worker })))
+
+const runtime = (next: NonNullable<BotRow['spec']>['runtime']): BotRow => ({ ...bot, spec: { ...bot.spec!, runtime: next } })
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'bot-work-'))
@@ -43,6 +49,73 @@ describe('work sessions in the bot\'s environment', () => {
     expect(prepared!.config).toMatchObject({ cwd: bot.homePath, permissionMode: 'acceptEdits' })
     const [lower] = await prepareBotLaunches(bot, [launch({ permissionMode: 'plan' })])
     expect(lower!.config.permissionMode).toBe('plan')
+  })
+
+  it('starts in auto when the bot names no mode, whatever the profile or the user\'s defaults say', async () => {
+    const auto = runtime({ harnessId: 'claude' })
+    // `default` from a profile would stop the session for every approval; `bypassPermissions` is not the bot's to take.
+    for (const fromDefaults of ['default', 'bypassPermissions'] as const) {
+      const [prepared] = await prepareBotLaunches(auto, [launch({ permissionMode: fromDefaults })], { requested: undefined })
+      expect(prepared!.config.permissionMode).toBe('auto')
+    }
+    // Never above the bot's own mode.
+    const [capped] = await prepareBotLaunches(bot, [launch({})])
+    expect(capped!.config.permissionMode).toBe('acceptEdits')
+  })
+
+  it('holds a bot whose harness has no auto mode to that harness\'s default', async () => {
+    for (const harnessId of ['cursor', 'dsh', 'opencode'] as const) {
+      const [prepared] = await prepareBotLaunches(runtime({ harnessId }), [launch({ permissionMode: 'bypassPermissions' })])
+      expect(prepared!.config.permissionMode).toBe('default')
+    }
+  })
+
+  it('says the mode in the work session\'s own harness, and gives Codex the preset of that mode', async () => {
+    const auto = runtime({ harnessId: 'claude' })
+    // Codex runs on the preset: one taken from the request or the user's default would bypass the cap.
+    const codex = { harnessId: 'codex' as const }
+    const [asked] = await prepareBotLaunches(auto, [launch({ permissionMode: 'bypassPermissions', codexPermissionPreset: 'full-access' })], codex)
+    expect(asked!.config).toMatchObject({ permissionMode: 'auto', codexPermissionPreset: 'auto-review' })
+    const [byDefault] = await prepareBotLaunches(auto, [launch({ permissionMode: 'bypassPermissions', codexPermissionPreset: 'full-access' })], { ...codex, requested: undefined })
+    expect(byDefault!.config).toMatchObject({ permissionMode: 'auto', codexPermissionPreset: 'auto-review' })
+    const [edits] = await prepareBotLaunches(bot, [launch({})], codex)
+    expect(edits!.config).toMatchObject({ permissionMode: 'default', codexPermissionPreset: 'default' })
+    const [full] = await prepareBotLaunches(runtime({ harnessId: 'claude', permissionMode: 'bypassPermissions' }), [launch({ permissionMode: 'bypassPermissions' })], codex)
+    expect(full!.config).toMatchObject({ permissionMode: 'bypassPermissions', codexPermissionPreset: 'full-access' })
+
+    const [cursor] = await prepareBotLaunches(auto, [launch({})], { harnessId: 'cursor' })
+    expect(cursor!.config.permissionMode).toBe('agent')
+    expect(cursor!.config).not.toHaveProperty('codexPermissionPreset')
+    // OpenCode has no modes: its own configuration decides.
+    const [opencode] = await prepareBotLaunches(auto, [launch({ permissionMode: 'bypassPermissions' })], { harnessId: 'opencode' })
+    expect(opencode!.config.permissionMode).toBe('default')
+    // Nothing on Codex stays within plan.
+    await expect(prepareBotLaunches(runtime({ harnessId: 'claude', permissionMode: 'plan' }), [launch({})], codex)).rejects.toThrow(/codex has no permission mode within plan, the most CI may use/)
+  })
+
+  it('runs in the bot\'s harness sandbox where the work session\'s harness has one', async () => {
+    const sandboxed = runtime({ harnessId: 'claude', sandboxMode: 'auto' })
+    const [same] = await prepareBotLaunches(sandboxed, [launch({ sandboxMode: 'off' })])
+    expect(same!.config.sandboxMode).toBe('auto')
+    const [cursor] = await prepareBotLaunches(sandboxed, [launch({ sandboxMode: 'off' })], { harnessId: 'cursor' })
+    expect(cursor!.config.sandboxMode).toBe('on')
+    // Codex has no sandbox switch; its presets below full access sandbox it.
+    const [codex] = await prepareBotLaunches(sandboxed, [launch({ sandboxMode: 'off' })], { harnessId: 'codex' })
+    expect(codex!.config).not.toHaveProperty('sandboxMode')
+  })
+
+  it('lets a launch turn the sandbox on, never off', async () => {
+    // No setting of its own: the bot's sessions start on the platform's default, and so do its work sessions.
+    const [asksOff] = await prepareBotLaunches(bot, [launch({ sandboxMode: 'off' })])
+    expect(asksOff!.config).not.toHaveProperty('sandboxMode')
+    const [asksOn] = await prepareBotLaunches(bot, [launch({ sandboxMode: 'off' })], { sandboxMode: 'on' })
+    expect(asksOn!.config.sandboxMode).toBe('on')
+    // Only a bot set to run outside the sandbox starts work sessions outside it.
+    const open = runtime({ harnessId: 'claude', sandboxMode: 'off' })
+    const [off] = await prepareBotLaunches(open, [launch({})])
+    expect(off!.config.sandboxMode).toBe('off')
+    const [stricter] = await prepareBotLaunches(open, [launch({})], { sandboxMode: 'auto' })
+    expect(stricter!.config.sandboxMode).toBe('auto')
   })
 
   it('turns one of the bot\'s repositories into a checkout of its own', async () => {

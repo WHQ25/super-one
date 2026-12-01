@@ -325,7 +325,32 @@ A collaboration launch from a bot's own session is held to its environment
 (`bots/bot-work.ts`): a cwd in `BOT_HOME` or a bot checkout (a repository path
 becomes a fresh checkout), the bot's computer, a permission mode no higher than
 the bot's; links, handoffs, remote launches and other paths are refused. Inside
-it no confirmation is asked. The grant records `parent_bot_id`; the child is the
+it no confirmation is asked.
+
+`prepareBotLaunches` sets every permission field of the launch itself, so what
+an agent profile or the user's defaults carry never reaches a work session:
+
+- **Mode.** The one the bot named, or `auto` when it named none (a session in
+  `default` would stop for every approval), never above the bot's own mode
+  (`botPermissionCeiling`: the harness default for a bot whose harness has no
+  `auto`), and said in the modes of the session's own harness
+  (`permissionModeWithin`): `auto` is `agent` on Cursor. A harness with no mode
+  inside that limit is refused.
+- **Codex.** Codex runs on a permission preset, so the launch gets the preset
+  of that mode, not the one of the request or of the user's Codex default.
+- **Sandbox.** A bot that runs in its harness sandbox starts its work sessions
+  in it where their harness has one (Claude, Cursor). A launch may turn the
+  sandbox on, never off: without a setting of the bot's it starts as the bot's
+  own sessions do, on the user's default for that agent or the platform's, and
+  outside the sandbox only for a bot that is set so. On a harness without that
+  switch the session is not sandboxed by it.
+
+Work sessions granted before this keep the settings they were granted, and one
+the user raised while it was theirs keeps that mode when handed back. A bot on
+a node or in a sandbox starts its work sessions there, by that node's own
+launch rules, which none of this reaches.
+
+ The grant records `parent_bot_id`; the child is the
 bot's `work` session in its home project, with its memory and tools, its system
 prompt naming the bot as parent, a "Task from" bubble with the bot's chip, and
 it nests under the bot's sidebar row. The bot settles and removes its own work

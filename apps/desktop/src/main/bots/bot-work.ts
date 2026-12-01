@@ -2,15 +2,18 @@
  * Work sessions (docs/features/bots.md §Work sessions). A bot hands work to
  * sessions it starts with the collaboration tools. They always run inside the
  * bot's environment: on this machine, with a cwd in `BOT_HOME` or one of the
- * bot's checkouts, and a permission mode no higher than the bot's. A launch
- * that names anything else is refused; inside, the bot's confirm card is the
- * standing consent, so no launch confirmation is asked.
+ * bot's checkouts, a permission mode no higher than the bot's, and the bot's
+ * harness sandbox where the session's harness has one. A launch that names
+ * anything else is refused; inside, the bot's confirm card is the standing
+ * consent, so no launch confirmation is asked.
  */
 
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
-import type { PermissionMode, SessionAgentLaunchProposal } from '@superone/shared/agent-types'
-import { botPermissionMode, permissionModeRank, type BotRole } from '@superone/shared/bot'
+import type { HarnessId, PermissionMode, SandboxMode, SessionAgentLaunchProposal } from '@superone/shared/agent-types'
+import { botPermissionCeiling, permissionModeRank, permissionModeWithin, type BotRole } from '@superone/shared/bot'
+import { codexPresetForPermissionMode } from '@superone/shared/harness/harness-sandbox'
+import { HARNESS_LAUNCH_OPTIONS } from '@superone/shared/launch-options'
 import { detachSpawnChild } from '@superone/runtime/collaboration'
 import {
   getBotSessionControl,
@@ -31,13 +34,14 @@ import { createBotCheckout, isBotCheckoutPath } from './bot-checkouts'
 import { getBotWorkRequests } from './bot-work-requests'
 import type { BotService } from './bot-service'
 
+const WORK_SESSION_RULE = '- Work sessions run in your environment with your memory, report back to you with session_collab_send, and need no approval to start. They start in auto mode unless you name another, and never above your own permission mode. Settle or remove the ones you no longer need.'
 const WORK_REQUEST_RULE = '- When a work session waits on a permission prompt, a question or a plan, the host gives you a turn with the request and you decide it with work_session_answer. You answer for what you allow; a request that needs the user stays with the user.'
 
 export const BOT_WORK_PROTOCOL = [
   '',
   'Repositories and work sessions:',
   '- You work on a repository only in a checkout of your own. Start a work session with session_collab_request (pass a concise task title and summary) and set config.cwd to the repository\'s path from your definition; the host makes a checkout under your home on a branch bot/<you>/<topic>. Other paths, other machines and repositories not on your list are refused.',
-  '- Work sessions run in your environment with your memory and permissions, report back to you with session_collab_send, and need no approval to start. Settle or remove the ones you no longer need.',
+  WORK_SESSION_RULE,
   WORK_REQUEST_RULE,
   '- Parallelize independent work: whenever tasks span multiple repositories, branches, or independent modules/investigations without data dependencies, launch multiple work sessions concurrently (e.g. multiple entries in a single session_collab_request call) instead of serializing them; each receives its own isolated checkout.',
 ]
@@ -53,7 +57,7 @@ export function botWorkProtocol(input: {
       'Repositories and work sessions:',
       '- In your Home Thread, you may directly inspect and edit added project main worktrees on this machine for small, focused edits without launching a work session.',
       '- Worker sessions started via session_collab_request still cannot edit the main worktree directly: always set config.cwd to the repository path so the host creates an isolated checkout under your home on a branch bot/<you>/<topic>.',
-      '- Work sessions run in your environment with your memory and permissions, report back to you with session_collab_send, and need no approval to start. Settle or remove the ones you no longer need.',
+      WORK_SESSION_RULE,
       WORK_REQUEST_RULE,
       '- Parallelize independent work: whenever tasks span multiple repositories, branches, or independent modules/investigations without data dependencies, launch multiple work sessions concurrently (e.g. multiple entries in a single session_collab_request call) instead of serializing them; each receives its own isolated checkout.',
     ]
@@ -65,7 +69,7 @@ export function botWorkProtocol(input: {
       'Repositories and work sessions:',
       `- In your Home Thread, your added project main worktrees (${projectPaths.join(', ')}) are available for direct small, focused edits without starting a work session.`,
       '- Worker sessions started via session_collab_request still cannot edit the main worktree directly: always set config.cwd to the repository path so the host creates an isolated checkout under your home on a branch bot/<you>/<topic>. Other paths, other machines and repositories not on your list are refused.',
-      '- Work sessions run in your environment with your memory and permissions, report back to you with session_collab_send, and need no approval to start. Settle or remove the ones you no longer need.',
+      WORK_SESSION_RULE,
       WORK_REQUEST_RULE,
       '- Parallelize independent work: whenever tasks span multiple repositories, branches, or independent modules/investigations without data dependencies, launch multiple work sessions concurrently (e.g. multiple entries in a single session_collab_request call) instead of serializing them; each receives its own isolated checkout.',
     ]
@@ -85,24 +89,67 @@ function isInside(root: string, path: string): boolean {
   return rel === '' || (!rel.startsWith('..') && !rel.startsWith(sep))
 }
 
-function cappedMode(bot: BotRow, requested: PermissionMode | undefined): PermissionMode | undefined {
-  const ceiling = botPermissionMode(bot.spec!.runtime)
-  if (!requested) return ceiling
-  return permissionModeRank(requested) > permissionModeRank(ceiling) ? ceiling : requested
+/** What `prepareBotLaunches` has to know of a launch beyond its proposal. */
+export interface BotLaunchWorker {
+  /** The harness the work session runs on: its agent's, which need not be the bot's. */
+  harnessId: HarnessId
+  /** The permission mode the bot named itself; a profile's or the user's default does not count. */
+  requested?: PermissionMode
+  /**
+   * The sandbox mode the launch gets where the bot's own setting leaves it
+   * open: the one the bot asked for when that turns the sandbox on, otherwise
+   * the user's default for this agent. Undefined is the platform's default,
+   * which the bot's own sessions start with too.
+   */
+  sandboxMode?: SandboxMode
+}
+
+/**
+ * The mode a work session starts in: the one the bot named, or `auto` so it
+ * does not stop for every approval, never above the bot's own mode, and said
+ * in the modes of the session's harness. Undefined for a harness without
+ * modes (OpenCode: its own configuration decides).
+ */
+function workPermissionMode(bot: BotRow, worker: BotLaunchWorker): PermissionMode | undefined {
+  if (HARNESS_LAUNCH_OPTIONS[worker.harnessId].permissionModes.length === 0) return undefined
+  const ceiling = botPermissionCeiling(bot.spec!.runtime)
+  const wanted = worker.requested ?? 'auto'
+  const allowed = permissionModeRank(wanted) > permissionModeRank(ceiling) ? ceiling : wanted
+  const mode = permissionModeWithin(worker.harnessId, allowed)
+  if (!mode) throw new Error(`${worker.harnessId} has no permission mode within ${allowed}, the most ${bot.name} may use. Start this work session on another agent.`)
+  return mode
+}
+
+/**
+ * The harness sandbox a work session starts in. A bot that runs in it keeps
+ * its work sessions in it where their harness has one (`on` stands in for a
+ * mode it lacks). Otherwise the launch may turn the sandbox on but never off:
+ * it starts as the bot's own sessions do, on the user's or the platform's
+ * default, and unsandboxed only for a bot that is set so.
+ */
+function workSandboxMode(bot: BotRow, worker: BotLaunchWorker): SandboxMode | undefined {
+  const own = bot.spec!.runtime.sandboxMode
+  const offered = HARNESS_LAUNCH_OPTIONS[worker.harnessId].sandboxModes
+  if (own && own !== 'off') return offered.includes(own) ? own : offered.includes('on') ? 'on' : worker.sandboxMode
+  if (worker.sandboxMode && worker.sandboxMode !== 'off') return worker.sandboxMode
+  return own === 'off' && offered.includes('off') ? 'off' : worker.sandboxMode
 }
 
 /**
  * Hold each launch to the bot's environment. A cwd that names one of the
  * bot's repositories becomes a fresh checkout of it; `BOT_HOME` and existing
- * bot checkouts are kept; anything else throws.
+ * bot checkouts are kept; anything else throws. `workers` names, launch by
+ * launch, the harness it runs on and the mode the bot asked for.
  */
-export async function prepareBotLaunches(bot: BotRow, launches: SessionAgentLaunchProposal[]): Promise<SessionAgentLaunchProposal[]> {
+export async function prepareBotLaunches(bot: BotRow, launches: SessionAgentLaunchProposal[], workers: BotLaunchWorker[]): Promise<SessionAgentLaunchProposal[]> {
   const home = bot.homePath
   if (!home || !bot.spec) throw new Error(`Bot not found: ${bot.id}`)
   if (bot.spec.computer.kind !== 'host') throw new Error('This bot runs on another computer; its work sessions are started there.')
   if (bot.pausedAt) throw new Error(`${bot.name} is paused, so it starts no work sessions. Tell the user to resume it first.`)
   const prepared: SessionAgentLaunchProposal[] = []
-  for (const launch of launches) {
+  for (const [index, launch] of launches.entries()) {
+    const worker = workers[index]
+    if (!worker) throw new Error(`Unknown agent for launch ${launch.launchId}`)
     const mode = launch.mode ?? 'spawn'
     if (mode !== 'spawn') throw new Error('A bot starts work sessions (spawn); it does not link to or hand off to other sessions.')
     if (launch.config.remote) throw new Error('A bot\'s work sessions run on its own computer.')
@@ -118,9 +165,22 @@ export async function prepareBotLaunches(bot: BotRow, launches: SessionAgentLaun
       const checkout = await createBotCheckout(bot, { target: requested, topic: launch.title || launch.name || launch.summary || 'work' })
       cwd = checkout.path
     }
-    const permissionMode = cappedMode(bot, launch.config.permissionMode as PermissionMode | undefined)
-    const { worktree: _worktree, additionalDirectories: _additionalDirectories, ...config } = launch.config as SessionAgentLaunchProposal['config'] & { additionalDirectories?: unknown }
-    prepared.push({ ...launch, mode: 'spawn', config: { ...config, cwd, ...(permissionMode ? { permissionMode } : {}) } })
+    const permissionMode = workPermissionMode(bot, worker) ?? HARNESS_LAUNCH_OPTIONS[worker.harnessId].defaultPermissionMode
+    const sandboxMode = workSandboxMode(bot, worker)
+    // What the request, a profile or the launch defaults put there is not the bot's to use: every permission field is set here.
+    const { worktree: _worktree, additionalDirectories: _additionalDirectories, permissionMode: _mode, codexPermissionPreset: _preset, sandboxMode: _sandbox, ...config } = launch.config as SessionAgentLaunchProposal['config'] & { additionalDirectories?: unknown }
+    prepared.push({
+      ...launch,
+      mode: 'spawn',
+      config: {
+        ...config,
+        cwd,
+        permissionMode,
+        // Codex runs on the preset, not the mode.
+        ...(worker.harnessId === 'codex' ? { codexPermissionPreset: codexPresetForPermissionMode(permissionMode) } : {}),
+        ...(sandboxMode ? { sandboxMode } : {}),
+      },
+    })
   }
   return prepared
 }

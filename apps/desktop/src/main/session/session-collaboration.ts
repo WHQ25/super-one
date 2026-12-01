@@ -521,7 +521,16 @@ export async function requestSessionAgents(
   if (botParent) {
     let prepared: SessionAgentLaunchProposal[]
     try {
-      prepared = await prepareBotLaunches(botParent, launches)
+      const profiles = listSessionAgentProfiles()
+      prepared = await prepareBotLaunches(botParent, launches, launches.map((launch, index) => {
+        const profile = findSessionAgentProfile(profiles, launch.agentId)
+        const asked = args.launches[index]?.config
+        return {
+          harnessId: profile?.harnessId ?? botParent.spec!.runtime.harnessId,
+          requested: asked?.permissionMode as PermissionMode | undefined,
+          sandboxMode: asked?.sandboxMode && asked.sandboxMode !== 'off' ? asked.sandboxMode as SandboxMode : profile?.defaultConfig.sandboxMode,
+        }
+      }))
     } catch (error) {
       return toolResult({ status: 'error', message: error instanceof Error ? error.message : String(error) }, true)
     }

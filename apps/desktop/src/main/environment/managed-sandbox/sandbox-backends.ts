@@ -3,7 +3,10 @@
  * microVM per sandbox) and a plain container (`docker` or `podman`). Both run
  * the sandbox image with the bot's home mounted read-write, `bots/shared`
  * read-only, the node's port published on loopback only, and nothing else
- * from this machine: no home folder, no SSH agent, no Docker socket.
+ * from this machine: no home folder, no SSH agent, no Docker socket. A
+ * container gets a network of its own, named like it, so no other container
+ * (another bot's sandbox included) reaches the ports inside it; a microVM
+ * shares none to begin with.
  */
 
 import type { BotSandboxBackendId } from '@superone/shared/bot-sandbox'
@@ -41,6 +44,12 @@ export interface SandboxBackend {
   state(name: string): Promise<SandboxRunState>
   /** Create and start. */
   create(launch: SandboxLaunch): Promise<void>
+  /**
+   * Move a stopped sandbox made on the engine's shared network onto its own.
+   * Returns how to put it back, or null when nothing was moved. Absent where
+   * a sandbox never shares a network.
+   */
+  isolate?(name: string): Promise<(() => Promise<void>) | null>
   start(name: string): Promise<void>
   stop(name: string): Promise<void>
   remove(name: string): Promise<void>
@@ -72,8 +81,17 @@ function mountSpec(mount: SandboxMount): string {
   return `${mount.host}:${mount.container}${mount.readOnly ? ':ro' : ''}`
 }
 
+const SANDBOX_LABEL = 'superone.bot-sandbox=1'
+/** The network modes in which a container sits on the engine's shared bridge with every other one. */
+const SHARED_NETWORK_MODES = new Set(['bridge', 'default'])
+
 /** `docker` or `podman`: the same CLI for what is used here. */
 export function containerBackend(cli: 'docker' | 'podman', run: ProcessRunner): SandboxBackend {
+  /** The sandbox's own network: user-defined bridges do not route to each other. */
+  const ensureNetwork = async (name: string): Promise<void> => {
+    if ((await run(cli, ['network', 'inspect', name], { timeoutMs: 15_000 })).code === 0) return
+    await must(run, cli, ['network', 'create', '--label', SANDBOX_LABEL, name], { timeoutMs: 30_000 })
+  }
   return {
     id: cli,
     async available() {
@@ -97,9 +115,11 @@ export function containerBackend(cli: 'docker' | 'podman', run: ProcessRunner): 
     async create(launch) {
       // Podman maps this machine's user into the container itself; Docker is told the uid.
       const user = cli === 'podman' ? ['--userns=keep-id'] : launch.user ? ['--user', `${launch.user.uid}:${launch.user.gid}`] : []
+      await ensureNetwork(launch.name)
       await must(run, cli, [
         'run', '--detach', '--name', launch.name, '--hostname', launch.name,
-        '--label', 'superone.bot-sandbox=1', '--restart', 'no',
+        '--network', launch.name,
+        '--label', SANDBOX_LABEL, '--restart', 'no',
         '--security-opt', 'no-new-privileges',
         ...user,
         ...publishArgs(launch, '--publish'),
@@ -107,6 +127,26 @@ export function containerBackend(cli: 'docker' | 'podman', run: ProcessRunner): 
         launch.image,
         ...launch.nodeArgs,
       ], { timeoutMs: 120_000 })
+    },
+    async isolate(name) {
+      const inspected = await run(cli, ['container', 'inspect', '--format', '{{.HostConfig.NetworkMode}} {{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}', name], { timeoutMs: 15_000 })
+      if (inspected.code !== 0) return null
+      const [mode = '', ...networks] = inspected.stdout.trim().split(/\s+/)
+      const joined = networks.includes(name)
+      const shared = networks.filter((network) => network !== name)
+      if (joined && !shared.length) return null
+      if (!joined) {
+        // A mode with a namespace of its own (rootless Podman) shares nothing and cannot be connected anyway.
+        if (!SHARED_NETWORK_MODES.has(mode)) return null
+        await ensureNetwork(name)
+        // Joined before the shared one is left, so a failure here leaves the sandbox as it was.
+        await must(run, cli, ['network', 'connect', name, name], { timeoutMs: 30_000 })
+      }
+      for (const other of shared) await must(run, cli, ['network', 'disconnect', other, name], { timeoutMs: 30_000 })
+      return async () => {
+        for (const other of shared) await must(run, cli, ['network', 'connect', other, name], { timeoutMs: 30_000 })
+        if (!joined) await must(run, cli, ['network', 'disconnect', name, name], { timeoutMs: 30_000 })
+      }
     },
     async start(name) {
       await must(run, cli, ['start', name], { timeoutMs: 60_000 })
@@ -117,6 +157,8 @@ export function containerBackend(cli: 'docker' | 'podman', run: ProcessRunner): 
     async remove(name) {
       const result = await run(cli, ['rm', '--force', name], { timeoutMs: 60_000 })
       if (result.code !== 0 && !/no such container/i.test(result.stderr)) throw failure(`${cli} rm`, result)
+      // Its network goes with it; one that was never made, or is still in use, is nothing to report.
+      await run(cli, ['network', 'rm', name], { timeoutMs: 30_000 })
     },
     async exec(name, argv) {
       return must(run, cli, ['exec', name, ...argv], { timeoutMs: 60_000 })

@@ -45,6 +45,13 @@ export interface SandboxManagerDeps {
   user?: () => { uid: number; gid: number } | null
   /** A bot's sandbox view changed (no id: possibly every sandbox bot's). */
   onChanged: (botId?: string) => void
+  /**
+   * The bot has work that starts by itself in its sandbox (a routine that is
+   * switched on): an idle sandbox is then left running, since stopped it would
+   * never run it.
+   */
+  hasSchedule?: (sandbox: { botId: string; environmentId: string }) => Promise<boolean>
+  warn?: (message: string) => void
   now?: () => number
   sleep?: (ms: number) => Promise<void>
   healthTimeoutMs?: number
@@ -73,6 +80,9 @@ export class SandboxManager {
   private readonly byConnection = new Map<string, string>()
   private readonly touchedAt = new Map<string, number>()
   private timer: ReturnType<typeof setInterval> | null = null
+  private learned = false
+  /** Sandboxes that did not come up on a network of their own in this run. */
+  private readonly sharedNetwork = new Set<string>()
 
   constructor(private readonly deps: SandboxManagerDeps) {}
 
@@ -156,11 +166,9 @@ export class SandboxManager {
       // A sandbox removed outside SuperOne is made again, on fresh ports.
       row = insertBotSandboxRow({ name, botId: bot.id, backend: backend.id, port: await this.deps.freePort(), guiPort: gui ? await this.deps.freePort() : null })
       await backend.create(await this.launch(bot, backend, row))
-    } else if (state === 'stopped') {
-      await backend.start(name)
     }
     const baseUrl = `http://127.0.0.1:${row!.port}`
-    const health = await this.waitForHealth(baseUrl)
+    const health = state === 'stopped' ? await this.startStopped(backend, name, baseUrl) : await this.waitForHealth(baseUrl)
     const paired = await pairNodeAt(await this.deps.host(), {
       baseUrl,
       label: `${bot.name} (sandbox)`,
@@ -176,6 +184,33 @@ export class SandboxManager {
     this.byConnection.set(paired.connectionId, name)
     touchBotSandbox(name, new Date(this.now()).toISOString())
     return { environmentId: health.environmentId!, connectionId: paired.connectionId }
+  }
+
+  /**
+   * Start a stopped sandbox. One made before sandboxes had networks of their
+   * own is moved onto its own first, while it is down. Starting it matters
+   * more than the move: a sandbox that does not come up afterwards is put
+   * back on the network it had and started once more, and is left there for
+   * the rest of this run.
+   */
+  private async startStopped(backend: SandboxBackend, name: string, baseUrl: string): Promise<NodeHealth> {
+    const stays = (why: unknown) => this.deps.warn?.(`sandbox ${name} stays on the shared network: ${why instanceof Error ? why.message : String(why)}`)
+    const undo = this.sharedNetwork.has(name) ? null : await backend.isolate?.(name).catch((err: unknown) => {
+      stays(err)
+      return null
+    }) ?? null
+    try {
+      await backend.start(name)
+      return await this.waitForHealth(baseUrl)
+    } catch (err) {
+      if (!undo) throw err
+      stays(err)
+      this.sharedNetwork.add(name)
+      await backend.stop(name).catch(() => {})
+      await undo()
+      await backend.start(name)
+      return this.waitForHealth(baseUrl)
+    }
   }
 
   private async launch(bot: Sandboxed, backend: SandboxBackend, row: BotSandboxRow): Promise<SandboxLaunch> {
@@ -326,7 +361,7 @@ export function freeLoopbackPort(): Promise<number> {
 }
 
 /** The production manager: real backends, health and ports. */
-export function createSandboxManager(deps: Pick<SandboxManagerDeps, 'superoneHome' | 'cliVersion' | 'host' | 'onChanged'>): SandboxManager {
+export function createSandboxManager(deps: Pick<SandboxManagerDeps, 'superoneHome' | 'cliVersion' | 'host' | 'onChanged' | 'hasSchedule' | 'warn'>): SandboxManager {
   return new SandboxManager({
     ...deps,
     backends: defaultSandboxBackends(spawnProcess),

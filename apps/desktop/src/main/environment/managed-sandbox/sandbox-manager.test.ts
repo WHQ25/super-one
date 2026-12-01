@@ -30,7 +30,7 @@ const spec: BotSpec = {
 }
 
 function fakeBackend(id: SandboxBackend['id'], installed = true) {
-  const power = { up: installed }
+  const power = { up: installed, isolateFails: false, moves: false }
   const calls: string[] = []
   const states = new Map<string, SandboxRunState>()
   const images = new Set<string>()
@@ -47,6 +47,11 @@ function fakeBackend(id: SandboxBackend['id'], installed = true) {
       return states.get(name) ?? 'missing'
     },
     create: async (launch) => { calls.push(`create ${launch.name}`); launches.push(launch); states.set(launch.name, 'running') },
+    isolate: async (name) => {
+      calls.push(`isolate ${name}`)
+      if (power.isolateFails) throw new Error('network connect refused')
+      return power.moves ? async () => { calls.push(`unisolate ${name}`) } : null
+    },
     start: async (name) => { calls.push(`start ${name}`); states.set(name, 'running') },
     stop: async (name) => { calls.push(`stop ${name}`); states.set(name, 'stopped') },
     remove: async (name) => { calls.push(`remove ${name}`); states.delete(name) },
@@ -70,7 +75,7 @@ function fakeHost() {
   return { host, forgotten }
 }
 
-function manager(backends: SandboxBackend[], host: DirectPairingHost, opts: { healthy?: () => boolean } = {}) {
+function manager(backends: SandboxBackend[], host: DirectPairingHost, opts: { healthy?: () => boolean; warn?: (message: string) => void } = {}) {
   let port = 49_200
   return new SandboxManager({
     backends,
@@ -85,6 +90,7 @@ function manager(backends: SandboxBackend[], host: DirectPairingHost, opts: { he
     sleep: async (ms) => { clock += ms },
     healthTimeoutMs: 5_000,
     idleMs: 30 * 60_000,
+    ...(opts.warn ? { warn: opts.warn } : {}),
   })
 }
 
@@ -160,7 +166,7 @@ describe('SandboxManager', () => {
     docker.calls.length = 0
     docker.states.set('superone-bot-4f2a9c1e', 'stopped')
     await sandboxes.ensureRunning(row)
-    expect(docker.calls).toEqual(['start superone-bot-4f2a9c1e'])
+    expect(docker.calls).toEqual(['isolate superone-bot-4f2a9c1e', 'start superone-bot-4f2a9c1e'])
     expect(host.pairRemote).toHaveBeenCalledTimes(1)
     expect(host.connect).toHaveBeenCalledWith('conn-sbx')
   })
@@ -194,6 +200,60 @@ describe('SandboxManager', () => {
     expect(await sandboxes.sweepIdle()).toEqual(['superone-bot-4f2a9c1e'])
     expect(docker.states.get('superone-bot-4f2a9c1e')).toBe('stopped')
     expect(sandboxes.view(row)).toMatchObject({ state: 'stopped' })
+  })
+
+  it('moves a stopped sandbox onto its own network before starting it, and starts it even when that fails', async () => {
+    const docker = fakeBackend('docker')
+    const warn = vi.fn()
+    const sandboxes = manager([docker.backend], fakeHost().host, { warn })
+    const row = bots.create({ spec })
+    await sandboxes.ensureRunning(row)
+    // Made with its network: nothing to move on the first start.
+    expect(docker.calls.some((call) => call.startsWith('isolate'))).toBe(false)
+    await sandboxes.stop(row)
+    await sandboxes.ensureRunning(row)
+    const moved = docker.calls.lastIndexOf('isolate superone-bot-4f2a9c1e')
+    expect(docker.calls.slice(moved - 1, moved + 2)).toEqual(['stop superone-bot-4f2a9c1e', 'isolate superone-bot-4f2a9c1e', 'start superone-bot-4f2a9c1e'])
+    expect(warn).not.toHaveBeenCalled()
+
+    await sandboxes.stop(row)
+    docker.power.isolateFails = true
+    await sandboxes.ensureRunning(row)
+    expect(sandboxes.view(row)).toMatchObject({ state: 'running' })
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('stays on the shared network: network connect refused'))
+    sandboxes.dispose()
+  })
+
+  it('puts a sandbox back on the network it had when it does not come up on its own, and stops trying in this run', async () => {
+    const docker = fakeBackend('docker')
+    const warn = vi.fn()
+    // The node answers except right after the move.
+    let answers = true
+    const sandboxes = manager([docker.backend], fakeHost().host, { warn, healthy: () => answers })
+    const row = bots.create({ spec })
+    await sandboxes.ensureRunning(row)
+    await sandboxes.stop(row)
+    docker.power.moves = true
+    docker.calls.length = 0
+    answers = false
+    const undone = docker.backend.isolate!
+    docker.backend.isolate = async (name) => {
+      const undo = await undone(name)
+      return undo && (async () => { await undo(); answers = true })
+    }
+    await sandboxes.ensureRunning(row)
+    expect(docker.calls.filter((call) => !call.startsWith('exec'))).toEqual([
+      'isolate superone-bot-4f2a9c1e', 'start superone-bot-4f2a9c1e',
+      'stop superone-bot-4f2a9c1e', 'unisolate superone-bot-4f2a9c1e', 'start superone-bot-4f2a9c1e',
+    ])
+    expect(sandboxes.view(row)).toMatchObject({ state: 'running' })
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('stays on the shared network: The sandbox\'s node did not answer'))
+    // The next start of this run leaves it where it works.
+    await sandboxes.stop(row)
+    docker.calls.length = 0
+    await sandboxes.ensureRunning(row)
+    expect(docker.calls.filter((call) => !call.startsWith('exec'))).toEqual(['start superone-bot-4f2a9c1e'])
+    sandboxes.dispose()
   })
 
   it('keeps the sandbox and its ports when its backend is down, and finds it again afterwards', async () => {

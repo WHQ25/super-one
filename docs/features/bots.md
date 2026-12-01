@@ -634,7 +634,14 @@ exactly as a bot on a paired node (§On a paired node), with the same limits.
 - **What it gets from this machine.** The bot's home, mounted read-write at
   the node's `~/.superone/bots/<botId>`, and `bots/shared` read-only, so its
   notes, soul and skills are the desktop's own files and the host's memory index
-  holds. Ports are published on loopback only. No home folder, SSH agent or
+  holds. Ports are published on loopback only. A container sits on a network
+  of its own, named like it and removed with it, so another container (another
+  bot's sandbox included) reaches neither its node nor its display; a microVM
+  shares none. A container made before that is moved onto its own the next
+  time it starts from stopped, and put back where it was if it does not come
+  up there. None of this was measured against a real engine: Docker Desktop
+  may still let a container reach a port this machine publishes on loopback.
+  No home folder, SSH agent or
   Docker socket; Docker runs it as this machine's user and Podman maps the user
   with `keep-id`. Repositories are clones inside its home, since a worktree's
   `.git` names a host path.

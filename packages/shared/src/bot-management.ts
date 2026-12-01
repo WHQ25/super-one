@@ -163,7 +163,7 @@ export interface BotManagementAPI {
   /** Pick an archive and read its definition; null when cancelled. Nothing is created yet. */
   importPreview(): Promise<BotImportPreview | null>
   /** Create the bot the user confirmed, with each repository pointed at its path on this machine. */
-  importBot(input: { token: string; spec: BotSpec; exclude?: BotImportExclusions }): Promise<BotSummary>
+  importBot(input: { token: string; spec: BotSpec } & BotImportChoices): Promise<BotSummary>
   importCancel(token: string): Promise<void>
   /** Start a sandbox bot's sandbox (building its image the first time) and pair with its node. */
   startSandbox(botId: string): Promise<void>
@@ -219,12 +219,27 @@ export interface BotImportContents {
   servers: BotImportServer[]
   skills: Array<{ name: string; description: string }>
   apps: string[]
+  /** How many files the bot's memory holds. */
+  memory: number
+  /**
+   * The files the archive holds besides everything above: a harness's settings
+   * and hooks, the bot's own notes. They are not installed unless the user
+   * asks for them (`BotImportChoices.copyRest`). `sample` is the first few, by
+   * their path in the home.
+   */
+  rest: { count: number; sample: string[] }
 }
 
 /** What the user unticked: these are not installed. */
 export interface BotImportExclusions {
   servers?: string[]
   skills?: string[]
+}
+
+export interface BotImportChoices {
+  exclude?: BotImportExclusions
+  /** Also copy `BotImportContents.rest`, as it is. */
+  copyRest?: boolean
 }
 
 export interface BotImportPreview {

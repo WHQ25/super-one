@@ -24,10 +24,9 @@ import {
 import type { ChatMessage, HarnessId } from '@superone/shared/agent-types'
 import { baseSessionProviderId } from '@superone/shared/session-provider-definitions'
 import { botHomePath, createBotHome, removeBotHome, writeBotJson } from '@superone/runtime/fs/bot-home'
-import { installBotArchive } from '@superone/runtime/fs/bot-archive'
 import type { BotImportExclusions } from '@superone/shared/bot-management'
 import { newSandboxName } from '@superone/shared/bot-sandbox'
-import { removeImportedServers } from './bot-import'
+import { installBotImport } from './bot-import'
 import {
   botForSession,
   botIdForProjectPath,
@@ -426,22 +425,22 @@ export class BotService {
   /**
    * A bot moved from another machine: a new bot from the definition the user
    * confirmed, with the archive's soul, memory and tools copied into its home,
-   * without the skills and MCP servers in `exclude`. A name already taken gets
-   * a suffix, and a sandbox bot a sandbox of its own: the name in the archive
-   * is the one the exported bot still runs in.
+   * without the skills and MCP servers in `exclude`, and with the archive's
+   * other files only when `copyRest` asks for them (`installBotImport`). A
+   * name already taken gets a suffix, and a sandbox bot a sandbox of its own:
+   * the name in the archive is the one the exported bot still runs in.
    *
    * When the copy fails, or an excluded server cannot be taken out, the new
    * bot is removed again: no bot is left half imported.
    */
-  importBot(spec: BotSpec, unpackedHome: string, exclude: BotImportExclusions = {}): BotRow {
+  importBot(spec: BotSpec, unpackedHome: string, exclude: BotImportExclusions = {}, copyRest = false): BotRow {
     const taken = new Set(listBotRows().map((row) => row.name.toLowerCase()))
     let name = spec.name
     for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${spec.name} (${n})`
     const computer = spec.computer.kind === 'sandbox' ? { ...spec.computer, environmentId: newSandboxName(randomUUID()) } : spec.computer
     const row = this.create({ spec: { ...spec, name, computer }, skipGreeting: true })
     try {
-      installBotArchive(unpackedHome, row.homePath!, { skipSkills: exclude.skills })
-      removeImportedServers(row.homePath!, exclude.servers ?? [])
+      installBotImport(unpackedHome, row.homePath!, { servers: exclude.servers ?? [], skills: exclude.skills ?? [] }, copyRest)
     } catch (err) {
       try {
         archiveBotRow(row.id)

@@ -35,7 +35,12 @@ const contents = {
     { name: 'weekly-report', description: '' },
   ],
   apps: ['ci-board'],
+  memory: 14,
+  rest: { count: 0, sample: [] as string[] },
 }
+
+/** Files the dialog does not list: left behind unless the box is ticked. */
+const rest = { count: 9, sample: ['.claude/settings.json', '.codex/config.toml', 'notes/handover.md', 'notes/people.md', 'scripts/restart.sh'] }
 
 const environments = [{ environmentId: 'env-studio', label: 'Mac Studio', connected: true, harnessIds: ['claude'] }]
 
@@ -49,7 +54,7 @@ export const OnPairedMachine: Story = {
 }
 /** Bound to a machine this desktop has never paired with. */
 export const OnUnpairedMachine: Story = {
-  args: { preview: { token: 't', spec: { ...spec, computer: { kind: 'remote' as const, environmentId: 'env-9f2c41' }, projects: undefined }, contents: { servers: [], skills: [], apps: [] }, environments } },
+  args: { preview: { token: 't', spec: { ...spec, computer: { kind: 'remote' as const, environmentId: 'env-9f2c41' }, projects: undefined }, contents: { servers: [], skills: [], apps: [], memory: 0, rest: { count: 0, sample: [] } }, environments } },
 }
 export const InSandbox: Story = {
   args: { preview: { token: 't', spec: { ...spec, computer: { kind: 'sandbox' as const, environmentId: 'superone-bot-1a2b3c4d5e6f' }, projects: undefined }, contents } },
@@ -71,12 +76,24 @@ export const LongContents: Story = {
         })),
         skills: Array.from({ length: 8 }, (_, index) => ({ name: `skill-${index + 1}`, description: 'Does one thing for the pipeline and writes a short note about what it found.' })),
         apps: ['ci-board', 'release-calendar'],
+        memory: 240,
+        rest: { count: 1280, sample: Array.from({ length: 5 }, (_, index) => `.claude/projects/-Users-old-mac-src-app/very/long/path/to/a/session/transcript-${index + 1}.jsonl`) },
       },
     },
   },
 }
 export const NarrowWithBundledTools: Story = {
   args: { preview: { token: 't', spec, contents } },
+  parameters: { viewport: { defaultViewport: 'mobile1' } },
+}
+/** The archive holds settings, hooks and notes besides what is listed: they stay behind by default. */
+export const WithOtherFiles: Story = { args: { preview: { token: 't', spec, contents: { ...contents, rest } } } }
+/** A single other file, named in full. */
+export const WithOneOtherFile: Story = {
+  args: { preview: { token: 't', spec: { ...spec, projects: undefined }, contents: { ...contents, servers: [], skills: [], apps: [], rest: { count: 1, sample: ['.claude/settings.json'] } } } },
+}
+export const NarrowWithOtherFiles: Story = {
+  args: { preview: { token: 't', spec, contents: { ...contents, rest } } },
   parameters: { viewport: { defaultViewport: 'mobile1' } },
 }
 export const NotABotArchive: Story = { args: { preview: { token: 't', error: 'runtime.harnessId must be one of: claude, codex.' } } }

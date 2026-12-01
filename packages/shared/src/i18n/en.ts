@@ -1203,6 +1203,16 @@ export type Messages = {
         serverGiven: string
         skills: string
         apps: string
+        memory: string
+        memoryFiles_one: string
+        memoryFiles_other: string
+        rest: string
+        restHint_one: string
+        restHint_other: string
+        restCopy_one: string
+        restCopy_other: string
+        restMore_one: string
+        restMore_other: string
         repositories: string
         confirm: string
         done: string
@@ -7285,7 +7295,7 @@ export const en: Messages = {
       import: {
         open: 'Import',
         title: 'Import Bot',
-        hint: 'This bot comes from its folder. Check where it runs and what it installs; untick an MCP server or a skill to leave it out. Everything else in the folder, its memory and settings files included, is copied as it is.',
+        hint: 'This bot comes from its folder. Check where it runs and what it installs; untick an MCP server or a skill to leave it out. Nothing that is not listed here is installed.',
         invalid: 'This archive cannot be imported: {{error}}',
         unpaired: 'This machine is not paired with this desktop. The bot cannot start until it is paired, or until the bot is moved.',
         sandboxNew: 'It gets a new sandbox of its own.',
@@ -7295,6 +7305,16 @@ export const en: Messages = {
         serverGiven: 'Given: {{names}}',
         skills: 'Skills',
         apps: 'Mini-apps',
+        memory: 'Memory',
+        memoryFiles_one: '{{count}} file',
+        memoryFiles_other: '{{count}} files',
+        rest: 'Other files',
+        restHint_one: 'The folder holds {{count}} more file. It is not copied. Such files can be harness settings and hooks, which run commands in the bot\'s sessions.',
+        restHint_other: 'The folder holds {{count}} more files. They are not copied. Such files can be harness settings and hooks, which run commands in the bot\'s sessions.',
+        restCopy_one: 'Also copy this file',
+        restCopy_other: 'Also copy these {{count}} files',
+        restMore_one: 'and {{count}} more',
+        restMore_other: 'and {{count}} more',
         repositories: 'Repositories on this machine',
         confirm: 'Import',
         done: '{{name}} imported',

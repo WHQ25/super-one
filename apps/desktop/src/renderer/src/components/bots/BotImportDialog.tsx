@@ -7,7 +7,7 @@ import { Input } from '@superone/ui/components/ui/input'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@superone/ui/components/ui/dialog'
 import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
 import { botPermissionMode, type BotSpec } from '@superone/shared/bot'
-import type { BotImportExclusions, BotImportPreview } from '@superone/shared/bot-management'
+import type { BotImportChoices, BotImportExclusions, BotImportPreview } from '@superone/shared/bot-management'
 import { BotAvatar } from '../sidebar/BotRow'
 import { computerDisplayLabel } from '../chat/bot-confirm/BotConfirmComputer'
 
@@ -48,17 +48,19 @@ function Pick({ name, checked, onChange, children }: { name: string; checked: bo
 /**
  * The confirm card of an import: the bot's definition from its folder, where it
  * runs and in which mode, what the folder installs (the MCP servers and skills
- * can be left out one by one), and where each of its repositories lives on
- * this machine.
+ * can be left out one by one), the files it holds besides (left behind unless
+ * the user asks for them), and where each of its repositories lives on this
+ * machine.
  */
 export function BotImportDialog({ preview, onImport, onCancel }: {
   preview: BotImportPreview
-  onImport: (spec: BotSpec, exclude: Required<BotImportExclusions>) => Promise<void>
+  onImport: (spec: BotSpec, choices: Required<BotImportChoices> & { exclude: Required<BotImportExclusions> }) => Promise<void>
   onCancel: () => void
 }) {
   const { t } = useTranslation()
   const [paths, setPaths] = useState(() => (preview.spec?.projects ?? []).map((project) => project.path))
   const [excluded, setExcluded] = useState<Required<BotImportExclusions>>({ servers: [], skills: [] })
+  const [copyRest, setCopyRest] = useState(false)
   const [busy, setBusy] = useState(false)
   const spec = preview.spec
   const contents = preview.contents
@@ -69,7 +71,7 @@ export function BotImportDialog({ preview, onImport, onCancel }: {
     if (!spec || !valid) return
     setBusy(true)
     try {
-      await onImport({ ...spec, ...(spec.projects ? { projects: spec.projects.map((project, index) => ({ ...project, path: paths[index]!.trim() })) } : {}) }, excluded)
+      await onImport({ ...spec, ...(spec.projects ? { projects: spec.projects.map((project, index) => ({ ...project, path: paths[index]!.trim() })) } : {}) }, { exclude: excluded, copyRest })
     } finally {
       setBusy(false)
     }
@@ -142,6 +144,24 @@ export function BotImportDialog({ preview, onImport, onCancel }: {
             {contents?.apps.length ? (
               <Section title={t(`${P}.apps`)}>
                 <p className="break-words text-xs" data-import-apps>{contents.apps.join(', ')}</p>
+              </Section>
+            ) : null}
+            {contents?.memory ? (
+              <Section title={t(`${P}.memory`)}>
+                <p className="text-xs" data-import-memory>{t(`${P}.memoryFiles`, { count: contents.memory })}</p>
+              </Section>
+            ) : null}
+            {contents?.rest.count ? (
+              <Section title={t(`${P}.rest`)}>
+                <p className="text-xs text-muted-foreground" data-import-rest>{t(`${P}.restHint`, { count: contents.rest.count })}</p>
+                <Pick name={t(`${P}.restCopy`, { count: contents.rest.count })} checked={copyRest} onChange={setCopyRest}>
+                  {contents.rest.sample.map((path) => (
+                    <code key={path} className="block break-all font-mono text-[11px] text-muted-foreground">{path}</code>
+                  ))}
+                  {contents.rest.count > contents.rest.sample.length && (
+                    <span className="block text-[11px] text-muted-foreground">{t(`${P}.restMore`, { count: contents.rest.count - contents.rest.sample.length })}</span>
+                  )}
+                </Pick>
               </Section>
             ) : null}
             {spec.projects?.length ? (

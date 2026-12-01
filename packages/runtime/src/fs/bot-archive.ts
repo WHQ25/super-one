@@ -83,30 +83,84 @@ export function listBotArchiveSkills(dir: string): BotArchiveSkill[] {
   return [...skills.values()].sort((a, b) => a.name.localeCompare(b.name))
 }
 
+/** A path of the home in parts, lower-cased: on a volume that ignores case, `.Agents` is `.agents`. */
+function pathParts(path: string): string[] {
+  return path.split(/[\\/]/).filter(Boolean).map((part) => part.toLowerCase())
+}
+
+/** Never copied as it is, whatever is asked for: the checkouts, the definition, and Claude's skills folder (see `installBotArchive`). */
+function carried(parts: readonly string[]): boolean {
+  if (parts[0] === BOT_PROJECTS_DIRNAME || (parts.length === 1 && parts[0] === BOT_JSON.toLowerCase())) return false
+  return !(parts[0] === '.claude' && parts[1] === 'skills')
+}
+
+/** `parts` is one of the `kept` paths or inside one; a folder also when it leads to one. */
+function keptPath(parts: readonly string[], kept: ReadonlyArray<readonly string[]>, folder: boolean): boolean {
+  return kept.some((root) => {
+    const shared = Math.min(parts.length, root.length)
+    return parts.slice(0, shared).every((part, index) => part === root[index]) && (parts.length >= root.length || folder)
+  })
+}
+
+/** The paths an install limited to `only` copies: those, and the skills. */
+function keptRoots(only: readonly string[]): string[][] {
+  return [...only.map(pathParts), ['.agents', 'skills']].filter((root) => root.length > 0)
+}
+
+export interface BotArchiveInstallOptions {
+  /** Skills that are not copied. */
+  skipSkills?: Iterable<string>
+  /**
+   * The files and folders, by their path in the home, that are copied besides
+   * the skills. Everything is when this is absent.
+   */
+  only?: readonly string[]
+}
+
+/**
+ * The files an install limited to `only` leaves behind, by their path in the
+ * home. Links are not among them: no install copies one.
+ */
+export function listBotArchiveRest(dir: string, only: readonly string[]): string[] {
+  const kept = keptRoots(only)
+  const rest: string[] = []
+  const walk = (folder: string): void => {
+    for (const entry of readdirSync(folder, { withFileTypes: true })) {
+      const path = join(folder, entry.name)
+      const parts = pathParts(relative(dir, path))
+      if (entry.isSymbolicLink() || !carried(parts)) continue
+      if (entry.isDirectory()) walk(path)
+      else if (!keptPath(parts, kept, false)) rest.push(relative(dir, path).split(sep).join('/'))
+    }
+  }
+  walk(dir)
+  return rest.sort()
+}
+
 /**
  * Copy an unpacked export into a new bot's home; its checkouts are never part
- * of it, and neither is a skill named in `skipSkills`.
+ * of it, and neither is a skill named in `skipSkills`. With `only`, nothing
+ * but those paths and the skills is copied.
  *
  * No link is copied: the home has the host's own (`.claude/skills`), and one
  * from an archive would point into the folder it was unpacked in. Skills kept
  * in a `.claude/skills` folder land in the bot's skills folder, which that
  * link leads to. Throws when a skipped skill is in the home afterwards.
  */
-export function installBotArchive(dir: string, botHome: string, options: { skipSkills?: Iterable<string> } = {}): void {
+export function installBotArchive(dir: string, botHome: string, options: BotArchiveInstallOptions = {}): void {
   const skip = new Set([...(options.skipSkills ?? [])].map((name) => name.toLowerCase()))
+  const roots = options.only ? keptRoots(options.only) : null
   const unlinked = (source: string): boolean => !lstatSync(source).isSymbolicLink()
   cpSync(dir, botHome, {
     recursive: true,
     force: true,
     filter: (source) => {
-      const parts = relative(dir, source).split(sep)
-      if (!parts[0]) return true
-      if (parts[0] === BOT_PROJECTS_DIRNAME || (parts.length === 1 && parts[0] === BOT_JSON)) return false
-      // Folder names are matched whatever their case: on a volume that ignores it, `.Agents` is `.agents`.
-      const [top, sub] = [parts[0].toLowerCase(), parts[1]?.toLowerCase()]
-      if (top === '.claude' && sub === 'skills') return false
-      if (top === '.agents' && sub === 'skills' && parts[2] && skip.has(parts[2].toLowerCase())) return false
-      return unlinked(source)
+      const parts = pathParts(relative(dir, source))
+      if (!parts.length) return true
+      const stat = lstatSync(source)
+      if (stat.isSymbolicLink() || !carried(parts)) return false
+      if (parts[0] === '.agents' && parts[1] === 'skills' && parts[2] && skip.has(parts[2])) return false
+      return !roots || keptPath(parts, roots, stat.isDirectory())
     },
   })
   for (const name of archiveDirs(dir, claudeSkillsDir(dir))) {

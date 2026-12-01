@@ -127,6 +127,29 @@ export function listClaudeScopeMcpConfigs(
     .filter((server) => !seen.has(server.name) && !!seen.add(server.name))
 }
 
+/**
+ * Copy the servers named in `keep` from the project files of `from` into the
+ * same files of `to`, each entry as it is stored. A name in two of the files
+ * is copied from the first, the one `listClaudeScopeMcpConfigs` lists. Nothing
+ * else in those files is copied (a `.claude/settings.json` also holds hooks
+ * and permissions), and nothing is authorized for the user: the caller decides
+ * what loads them.
+ */
+export function copyClaudeProjectMcpConfigs(from: string, to: string, keep: ReadonlySet<string>): void {
+  const targets = scopeFilePaths('project', to)
+  const seen = new Set<string>()
+  scopeFilePaths('project', from).forEach((source, index) => {
+    const servers = readJsonFile(source).mcpServers
+    if (!servers || typeof servers !== 'object' || Array.isArray(servers)) return
+    const kept = Object.entries(servers).filter(([name]) => keep.has(name) && !seen.has(name) && !!seen.add(name))
+    if (!kept.length) return
+    const data = readJsonFile(targets[index]!)
+    const existing = data.mcpServers && typeof data.mcpServers === 'object' && !Array.isArray(data.mcpServers) ? data.mcpServers : {}
+    data.mcpServers = { ...existing, ...Object.fromEntries(kept) }
+    writeJsonFile(targets[index]!, data)
+  })
+}
+
 /** The server named `name` as listed from `scope`'s own files, ignoring other scopes. */
 export function findClaudeMcpConfig(
   name: string,

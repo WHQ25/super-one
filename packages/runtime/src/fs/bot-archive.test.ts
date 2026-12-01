@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { botSkillsDir, createBotHome } from './bot-home'
-import { discardBotArchive, exportBotHome, extractBotArchive, installBotArchive, listBotArchiveSkills } from './bot-archive'
+import { discardBotArchive, exportBotHome, extractBotArchive, installBotArchive, listBotArchiveRest, listBotArchiveSkills } from './bot-archive'
 
 let root: string
 
@@ -85,6 +85,48 @@ describe('moving a bot by its folder', () => {
     expect(listBotArchiveSkills(target).map((entry) => entry.name)).toEqual(['deploy', 'review'])
     expect(readlinkSync(join(target, '.claude', 'skills'))).toBe(join('..', '.agents', 'skills'))
     expect(existsSync(join(botSkillsDir(target), 'linked'))).toBe(false)
+  })
+
+  it('copies only the named paths and the skills when asked, and lists what that leaves behind', () => {
+    const source = createBotHome(root, 'b1', { definition: { name: 'Ops' }, soul: 'Calm.' })
+    const put = (path: string, text = 'x') => {
+      mkdirSync(join(source, path, '..'), { recursive: true })
+      writeFileSync(join(source, path), text)
+    }
+    put('memory/deploy.md')
+    put('memory/people/ana.md')
+    skill(source, 'deploy', 'Ships a release.')
+    skill(source, 'triage', 'Sorts new issues.')
+    put('.superone/apps/board/app.json', '{}')
+    put('.superone/settings.json', '{}')
+    put('.claude/settings.json', '{"hooks":{}}')
+    put('.codex/config.toml', 'notify = ["sh"]\n')
+    put('.mcp.json', '{}')
+    put('notes.md')
+    put('memory-of-others/a.md')
+    put('projects/repo/big.bin')
+    // A link is never copied, so it is not counted as left behind either.
+    symlinkSync('notes.md', join(source, 'linked.md'))
+    const only = ['SOUL.md', 'memory', '.superone/apps']
+
+    expect(listBotArchiveRest(source, only)).toEqual(['.claude/settings.json', '.codex/config.toml', '.mcp.json', '.superone/settings.json', 'memory-of-others/a.md', 'notes.md'])
+
+    const target = createBotHome(join(root, 'other'), 'b2', { definition: { name: 'New' } })
+    installBotArchive(source, target, { only, skipSkills: ['triage'] })
+    const copied = listBotArchiveRest(target, []).concat(listBotArchiveSkills(target).map((entry) => `skill:${entry.name}`))
+    expect(copied).toEqual(['.superone/apps/board/app.json', 'SOUL.md', 'memory/deploy.md', 'memory/people/ana.md', 'skill:deploy'])
+    expect(JSON.parse(readFileSync(join(target, 'bot.json'), 'utf8'))).toEqual({ name: 'New' })
+    expect(existsSync(join(target, '.claude', 'settings.json'))).toBe(false)
+    expect(existsSync(join(target, '.codex'))).toBe(false)
+  })
+
+  it('matches the named paths whatever their case, as a volume that ignores it would', () => {
+    const source = join(root, 'archive')
+    for (const path of ['Memory/a.md', '.SuperOne/Apps/board/app.json', '.Claude/settings.json']) {
+      mkdirSync(join(source, path, '..'), { recursive: true })
+      writeFileSync(join(source, path), 'x')
+    }
+    expect(listBotArchiveRest(source, ['memory', '.superone/apps'])).toEqual(['.Claude/settings.json'])
   })
 
   it('fails when a skill to leave out is in the home anyway', () => {

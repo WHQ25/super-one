@@ -297,7 +297,7 @@ function registerMoveIpc(ipc: Pick<IpcMain, 'handle'>): void {
       throw err
     }
   })
-  ipc.handle(BOT_CHANNELS.importBot, async (_event, input: { token: string; spec: unknown; exclude?: unknown }) => {
+  ipc.handle(BOT_CHANNELS.importBot, async (_event, input: { token: string; spec: unknown; exclude?: unknown; copyRest?: unknown }) => {
     const bots = service()
     const pending = pendingImports.get(input?.token)
     if (!pending) throw new Error('This import was cancelled or already done. Pick the archive again.')
@@ -305,7 +305,7 @@ function registerMoveIpc(ipc: Pick<IpcMain, 'handle'>): void {
     if (!parsed.ok) throw new Error(parsed.error)
     const { listedExclusions } = await import('./bot-import')
     // A failed import keeps the archive, so the dialog can try again with what it shows.
-    const row = bots.importBot(parsed.value, pending.dir, listedExclusions(pending.contents, input.exclude))
+    const row = bots.importBot(parsed.value, pending.dir, listedExclusions(pending.contents, input.exclude), input.copyRest === true)
     pendingImports.delete(input.token)
     const { discardBotArchive } = await import('@superone/runtime/fs/bot-archive')
     discardBotArchive(pending.dir)

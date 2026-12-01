@@ -10,6 +10,7 @@
 import type { McpServerConfig, ResourceScope } from '@superone/shared/agent-types'
 import type { ResourceProvider } from '@superone/shared/environment'
 import {
+  copyClaudeProjectMcpConfigs,
   deleteClaudeMcpConfig,
   findClaudeMcpConfig,
   listClaudeMcpConfigs,
@@ -19,6 +20,7 @@ import {
   type ClaudeMcpOptions,
 } from './mcp-config-claude'
 import {
+  copyCodexProjectMcpConfigs,
   deleteCodexMcpConfig,
   findCodexMcpConfig,
   listCodexMcpConfigs,
@@ -64,6 +66,16 @@ export function listScopeMcpConfigs(
   if (provider === 'codex') return listCodexScopeMcpConfigs(scope, cwd, opts)
   if (provider === 'dsh') return scope === 'user' ? listDshMcpConfigs(cwd, opts) : []
   return listClaudeScopeMcpConfigs(scope, cwd, opts)
+}
+
+/**
+ * Copy the servers named in `keep` from the project scope of `from` into that
+ * of `to`, each entry as it is stored and in the file it was in. Nothing else
+ * in those files comes along: they also hold a harness's settings and hooks.
+ */
+export function copyProjectMcpConfigs(provider: ResourceProvider, from: string, to: string, keep: ReadonlySet<string>): void {
+  if (provider === 'codex') copyCodexProjectMcpConfigs(from, to, keep)
+  else if (provider !== 'dsh') copyClaudeProjectMcpConfigs(from, to, keep)
 }
 
 /**

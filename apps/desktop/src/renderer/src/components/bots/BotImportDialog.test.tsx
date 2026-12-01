@@ -15,6 +15,8 @@ const contents: BotImportContents = {
   ],
   skills: [{ name: 'deploy', description: 'Ships a release.' }, { name: 'triage', description: '' }],
   apps: ['board'],
+  memory: 12,
+  rest: { count: 0, sample: [] },
 }
 
 describe('BotImportDialog', () => {
@@ -30,6 +32,28 @@ describe('BotImportDialog', () => {
     expect(document.body.textContent).toContain('Given: GITHUB_TOKEN')
     expect(document.body.textContent).toContain('Ships a release.')
     expect(document.querySelector('[data-import-apps]')?.textContent).toBe('board')
+    expect(document.querySelector('[data-import-memory]')?.textContent).toBe('12 files')
+    // Nothing else in the archive: nothing more is offered.
+    expect(document.querySelector('[data-import-rest]')).toBeNull()
+  })
+
+  it('leaves the other files behind unless the user asks for them', async () => {
+    const onImport = vi.fn(async () => {})
+    const rest = { count: 7, sample: ['.claude/settings.json', '.codex/config.toml', 'notes.md'] }
+    const { getByRole } = render(<BotImportDialog preview={{ token: 't', spec, contents: { ...contents, rest } }} onImport={onImport} onCancel={vi.fn()} />)
+    expect(document.querySelector('[data-import-rest]')?.textContent).toContain('7 more files')
+    expect(document.body.textContent).toContain('.claude/settings.json')
+    expect(document.body.textContent).toContain('and 4 more')
+    const copy = getByRole('checkbox', { name: 'Also copy these 7 files' })
+    expect(copy.getAttribute('aria-checked')).toBe('false')
+    fireEvent.click(getByRole('button', { name: 'Import' }))
+    await waitFor(() => expect(onImport).toHaveBeenCalledTimes(1))
+    expect(onImport).toHaveBeenLastCalledWith(spec, { exclude: { servers: [], skills: [] }, copyRest: false })
+
+    fireEvent.click(copy)
+    fireEvent.click(getByRole('button', { name: 'Import' }))
+    await waitFor(() => expect(onImport).toHaveBeenCalledTimes(2))
+    expect(onImport).toHaveBeenLastCalledWith(spec, { exclude: { servers: [], skills: [] }, copyRest: true })
   })
 
   it('imports without what the user unticked, and with it again once re-ticked', async () => {
@@ -41,7 +65,7 @@ describe('BotImportDialog', () => {
     fireEvent.click(getByRole('checkbox', { name: 'github' }))
     fireEvent.click(getByRole('button', { name: 'Import' }))
     await waitFor(() => expect(onImport).toHaveBeenCalledTimes(1))
-    expect(onImport).toHaveBeenCalledWith(spec, { servers: ['shell'], skills: ['triage'] })
+    expect(onImport).toHaveBeenCalledWith(spec, { exclude: { servers: ['shell'], skills: ['triage'] }, copyRest: false })
   })
 
   it('names the paired machine, and says when the machine is not paired here', () => {

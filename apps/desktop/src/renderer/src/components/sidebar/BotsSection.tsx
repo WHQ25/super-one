@@ -168,9 +168,9 @@ export function BotsSection({
         <BotImportDialog
           preview={importing}
           onCancel={() => { void api.importCancel(importing.token); setImporting(null) }}
-          onImport={async (spec, exclude) => {
+          onImport={async (spec, choices) => {
             try {
-              const created = await api.importBot({ token: importing.token, spec, exclude })
+              const created = await api.importBot({ token: importing.token, spec, ...choices })
               setImporting(null)
               toast.success(t('settings.bots.import.done', { name: created.name }))
               await open(created)

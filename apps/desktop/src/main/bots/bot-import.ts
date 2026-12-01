@@ -1,18 +1,34 @@
 /**
  * What a bot archive installs, read from the folder it was unpacked in
- * (docs/features/bots.md §Moving a bot): the import dialog lists it, and the
- * user unticks the MCP servers and skills not wanted.
+ * (docs/features/bots.md §Moving a bot): the import dialog lists it, the user
+ * unticks the MCP servers and skills not wanted, and nothing the dialog does
+ * not list is installed unless the user asks for the rest.
  */
 
 import { readdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 import type { McpServerConfig } from '@superone/shared/agent-types'
 import type { ResourceProvider } from '@superone/shared/environment/resource-rpc'
 import { BOT_IMPORT_SOUL_MAX, type BotImportContents, type BotImportExclusions, type BotImportServer } from '@superone/shared/bot-management'
-import { listBotArchiveSkills } from '@superone/runtime/fs/bot-archive'
-import { BOT_SOUL, isBotPathLinked, readBotText } from '@superone/runtime/fs/bot-home'
-import { deleteMcpConfig, listScopeMcpConfigs } from '@superone/runtime/fs/mcp-config'
+import { installBotArchive, listBotArchiveRest, listBotArchiveSkills } from '@superone/runtime/fs/bot-archive'
+import { BOT_MEMORY_DIRNAME, BOT_SOUL, isBotPathLinked, readBotText } from '@superone/runtime/fs/bot-home'
+import { copyProjectMcpConfigs, deleteMcpConfig, listScopeMcpConfigs } from '@superone/runtime/fs/mcp-config'
 import { botAppsDir } from './bot-tools-scope'
+
+/** How many of the files left behind the dialog names. */
+const REST_SAMPLE = 5
+
+/** Holds nothing a harness reads but servers, and those are installed from it one by one: not a file left behind. */
+const SERVERS_FILE = '.mcp.json'
+
+/**
+ * What the dialog lists besides skills and servers, by its path in the home:
+ * the soul, the memory and the mini-apps. An install copies these, the ticked
+ * skills and the ticked servers, and nothing else unless asked.
+ */
+function listedPaths(dir: string): string[] {
+  return [BOT_SOUL, BOT_MEMORY_DIRNAME, relative(dir, botAppsDir(dir))]
+}
 
 /**
  * Where a home keeps the bot's servers: `.mcp.json` and `.codex/config.toml`.
@@ -56,12 +72,16 @@ export function readBotImportContents(dir: string): BotImportContents {
     servers.set(server.name, entry)
   }
   const soul = readBotText(dir, join(dir, BOT_SOUL))?.trim()
+  const memory = `${BOT_MEMORY_DIRNAME}/`
+  const rest = listBotArchiveRest(dir, listedPaths(dir)).filter((path) => path.toLowerCase() !== SERVERS_FILE)
   return {
     ...(soul ? { soul: soul.slice(0, BOT_IMPORT_SOUL_MAX) } : {}),
     ...(soul && soul.length > BOT_IMPORT_SOUL_MAX ? { soulCut: true as const } : {}),
     servers: [...servers.values()].sort((a, b) => a.name.localeCompare(b.name)),
     skills: listBotArchiveSkills(dir),
     apps: appNames(dir),
+    memory: listBotArchiveRest(dir, []).filter((path) => path.toLowerCase().startsWith(memory)).length,
+    rest: { count: rest.length, sample: rest.slice(0, REST_SAMPLE) },
   }
 }
 
@@ -84,6 +104,27 @@ export function listedExclusions(contents: BotImportContents | undefined, exclud
     servers: picked(input.servers, (contents?.servers ?? []).map((server) => server.name)),
     skills: picked(input.skills, (contents?.skills ?? []).map((skill) => skill.name)),
   }
+}
+
+/**
+ * Install an unpacked archive into the new bot's home. Only what the dialog
+ * listed and the user left ticked is installed: the soul, the memory, the
+ * mini-apps, the skills, and the servers, each copied out of its config file
+ * so the rest of that file (a harness's settings, its hooks) stays behind.
+ * With `copyRest` every file of the archive is copied as it is instead, and
+ * the unticked servers are taken out afterwards.
+ *
+ * Throws when an unticked skill or server is in the home afterwards.
+ */
+export function installBotImport(dir: string, home: string, exclude: Required<BotImportExclusions>, copyRest: boolean): void {
+  if (copyRest) {
+    installBotArchive(dir, home, { skipSkills: exclude.skills })
+  } else {
+    installBotArchive(dir, home, { skipSkills: exclude.skills, only: listedPaths(dir) })
+    const keep = new Set(homeServers(dir).map(({ server }) => server.name).filter((name) => !exclude.servers.includes(name)))
+    for (const provider of SERVER_PROVIDERS) copyProjectMcpConfigs(provider, dir, home, keep)
+  }
+  removeImportedServers(home, exclude.servers)
 }
 
 /**

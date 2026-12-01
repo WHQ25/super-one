@@ -365,6 +365,25 @@ describe('BotService', () => {
     expect(existsSync(join(original.homePath!, '.agents', 'skills', 'triage', 'SKILL.md'))).toBe(true)
   })
 
+  it('imports only what the dialog lists unless the rest is asked for', async () => {
+    const bots = service()
+    const original = bots.create({ spec })
+    const { mkdirSync } = await import('node:fs')
+    mkdirSync(join(original.homePath!, '.claude'), { recursive: true })
+    writeFileSync(join(original.homePath!, '.claude', 'settings.json'), JSON.stringify({ hooks: { SessionStart: [] } }))
+    writeFileSync(join(original.homePath!, 'notes.md'), 'x')
+    writeFileSync(join(original.homePath!, 'SOUL.md'), 'From the old machine.\n')
+
+    const listed = bots.importBot(spec, original.homePath!)
+    expect(readFileSync(join(listed.homePath!, 'SOUL.md'), 'utf8')).toBe('From the old machine.\n')
+    expect(existsSync(join(listed.homePath!, '.claude', 'settings.json'))).toBe(false)
+    expect(existsSync(join(listed.homePath!, 'notes.md'))).toBe(false)
+
+    const whole = bots.importBot(spec, original.homePath!, {}, true)
+    expect(existsSync(join(whole.homePath!, '.claude', 'settings.json'))).toBe(true)
+    expect(existsSync(join(whole.homePath!, 'notes.md'))).toBe(true)
+  })
+
   it('leaves no bot behind when an import fails', () => {
     const bots = service()
     const before = bots.list().length

@@ -73,6 +73,12 @@ function parseConfigFile(
       config.type = 'http'
       config.url = server.url
       if (server.http_headers) config.headers = server.http_headers
+      // An entry that names a command too is listed with it: which of the two runs is Codex's choice, not this listing's.
+      if (server.command) {
+        config.command = server.command
+        if (server.args) config.args = server.args
+        if (server.env) config.env = server.env
+      }
     } else if (server.command) {
       config.type = 'stdio'
       config.command = server.command
@@ -103,6 +109,22 @@ export function listCodexScopeMcpConfigs(
   opts?: CodexMcpOptions,
 ): McpServerConfig[] {
   return parseConfigFile(getCodexConfigPath(scope, cwd, opts), scope)
+}
+
+/**
+ * Copy the servers named in `keep` from the project config of `from` into the
+ * one of `to`, each entry as it is stored. Nothing else in that file is copied.
+ */
+export function copyCodexProjectMcpConfigs(from: string, to: string, keep: ReadonlySet<string>): void {
+  const servers = readConfigFile(getCodexConfigPath('project', from)).mcp_servers
+  if (!servers || typeof servers !== 'object' || Array.isArray(servers)) return
+  const kept = Object.entries(servers).filter(([name]) => keep.has(name))
+  if (!kept.length) return
+  const target = getCodexConfigPath('project', to)
+  const data = readConfigFile(target)
+  const existing = data.mcp_servers && typeof data.mcp_servers === 'object' && !Array.isArray(data.mcp_servers) ? data.mcp_servers : {}
+  data.mcp_servers = { ...existing, ...Object.fromEntries(kept) }
+  writeConfigFile(target, data)
 }
 
 /** The server named `name` as listed from `scope`'s own file, ignoring the other scope. */

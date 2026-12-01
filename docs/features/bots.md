@@ -550,8 +550,8 @@ marked.
 without its checkouts (`packages/runtime/src/fs/bot-archive.ts`). **Import**
 (from the sidebar Bots `+` menu) reads `bot.json` from an archive and shows a
 confirm dialog (`BotImportDialog`); confirming creates a new bot (a taken name
-gets a suffix) and copies the archive into its home. `USER.md` stays with each
-machine.
+gets a suffix) and installs into its home what the dialog listed. `USER.md`
+stays with each machine.
 
 The dialog shows what the user is about to install, read by the main process
 from the unpacked folder (`bots/bot-import.ts`):
@@ -571,6 +571,12 @@ from the unpacked folder (`bots/bot-import.ts`):
   those files alone (`listScopeMcpConfigs`), so a server of the user's with the
   same name hides none.
 - **Skills** with their descriptions, and **mini-apps** by name.
+- **Memory**, as the number of files in `memory/`.
+- **Other files**: how many files the folder holds besides all of the above,
+  the first few by path, and a box, unticked, to copy them too. `.mcp.json` is
+  not among them, since it holds nothing a harness reads but servers; a
+  `.claude/settings.json` and a `.codex/config.toml` are, since they hold a
+  harness's settings and hooks as well.
 - **Repositories**, each with the path to give it on this machine.
 
 Servers and skills are ticked, and the user unticks the ones to leave out. The
@@ -581,10 +587,18 @@ taken out of every config of the new home. The import fails, removing the new
 bot again, when an unticked skill or server is in the new home afterwards. A
 failed import keeps the archive, so the dialog can try again.
 
-Everything else in the folder is copied as it is, memory and the harness's
-settings files included, and the dialog says so: a hook in
-`.claude/settings.json`, which a Claude session of the bot loads, is neither
-listed nor held back. No link in an archive is copied. The new home has the
+Nothing the dialog does not list is installed (`installBotImport`): the soul,
+the memory, the mini-apps and the ticked skills are copied
+(`installBotArchive` with `only`), and each ticked server is copied out of its
+config file, entry for entry (`copyProjectMcpConfigs`), so the rest of that
+file stays behind. A hook in `.claude/settings.json`, which every Claude
+session of the bot would run, is therefore not installed, and neither are a
+harness's permission rules, Codex's other settings or the bot's loose files.
+A server name stored in both of Claude's files is installed from the one the
+dialog showed. With the box for the other files ticked, every file of the
+archive is copied as it is instead, those settings and hooks included, and the
+unticked servers are taken out afterwards. Paths are matched whatever their
+case, as a volume that ignores it would. No link in an archive is copied. The new home has the
 host's own `.claude/skills` link, and skills an older home kept in a
 `.claude/skills` folder land in `.agents/skills`. An archive with a link out
 of its folder is refused when it is unpacked.

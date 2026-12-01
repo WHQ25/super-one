@@ -42,6 +42,13 @@ export interface ClaudeSlice {
   loadClaudeModels: (projectPath: string, apiProviderId: string | null, force?: boolean) => Promise<ModelOption[]>
 }
 
+/**
+ * A node that cannot probe Claude yet (an upgrade swapping its binary) answers
+ * with no models. Ask once more after this delay; a later success re-arms it.
+ */
+const EMPTY_CATALOG_RETRY_MS = 30_000
+const emptyCatalogRetried = new Set<string>()
+
 export const createClaudeSlice: StateCreator<ChatStore, [], [], ClaudeSlice> = (set, get) => ({
   /**
    * Re-pull Claude resources for the active project.
@@ -159,7 +166,10 @@ export const createClaudeSlice: StateCreator<ChatStore, [], [], ClaudeSlice> = (
             ...s.projectSessions,
             [projectPath]: {
               ...project,
-              claudeModelsByProvider: { ...(project.claudeModelsByProvider ?? {}), [cacheKey]: models },
+              // An empty list is a failed probe, not a catalog: the next load asks again.
+              ...(models.length > 0
+                ? { claudeModelsByProvider: { ...(project.claudeModelsByProvider ?? {}), [cacheKey]: models } }
+                : {}),
               ...(appliesToActiveSession
                 ? { claudeModels: models, claudeModelsLoading: false, _sessions: sessions }
                 : { claudeModelsLoading: false }),
@@ -236,6 +246,12 @@ export const createClaudeSlice: StateCreator<ChatStore, [], [], ClaudeSlice> = (
           force,
         )) as ModelOption[]
         list = Array.isArray(models) ? models : []
+      }
+      const retryKey = `${projectPath}\n${cacheKey}`
+      if (list.length > 0) emptyCatalogRetried.delete(retryKey)
+      else if (!emptyCatalogRetried.has(retryKey)) {
+        emptyCatalogRetried.add(retryKey)
+        setTimeout(() => void get().loadClaudeModels(projectPath, apiProviderId), EMPTY_CATALOG_RETRY_MS)
       }
       applyModels(list)
       return list

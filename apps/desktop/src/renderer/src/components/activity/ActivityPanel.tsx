@@ -17,10 +17,11 @@ import { ACTIVITY_PANEL_TRANSITION, LAYOUT } from '@/lib/layout-constants'
 import { ActivityHeaderGroupProvider, ActivityHeaderPrefix } from './ActivityHeaderPrefix'
 import { ResizeHandleLine } from '@/components/ResizeHandleLine'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuShortcut, DropdownMenuTrigger } from '@superone/ui/components/ui/dropdown-menu'
-import { toast } from 'sonner'
-import { exitMaximizedDock, isLayoutSwapping, isModPanePanel, isPersonClosingModPane, launchInGroup, closeRoomHomeTab, openBotHomeTab, openBotSettingsTab, restorePanelWidthAfterSideChat, setDockApi, SIDE_CHAT_PANEL_ID, toggleMaximizedActivityGroup, type ModPaneTabParams } from './activity-panel-api'
+import { useTranslation } from 'react-i18next'
+import { exitMaximizedDock, isLayoutSwapping, isModPanePanel, isPersonClosingModPane, launchInGroup, openBotHomeTab, openBotSettingsTab, openRoomHomeTab, restorePanelWidthAfterSideChat, setDockApi, SIDE_CHAT_PANEL_ID, toggleMaximizedActivityGroup, type ModPaneTabParams } from './activity-panel-api'
 import { BotHomePanel } from '@/components/bots/BotHomePanel'
 import { RoomHomePanel } from '@/components/rooms/RoomHomePanel'
+import { leaveDeletedRoom, openRoomMemberHome } from '@/components/rooms/room-panel-actions'
 import { useActiveBot } from '@/components/bots/use-active-bot'
 import { useAppStore } from '@/stores/app'
 import { useChatStore } from '@/stores/chat'
@@ -70,21 +71,8 @@ function ActivityWatermark({ group }: IWatermarkPanelProps) {
       <div className="relative h-full">
         <RoomHomePanel
           roomId={openRoomId}
-          onOpenBot={async (botId) => {
-            try {
-              const home = await window.app.bots.openHome(botId)
-              useAppStore.getState().setOpenRoomId(null)
-              await switchToProjectSession(() => useChatStore.getState(), home.projectPath, home.sessionId)
-            } catch (err) {
-              toast.error(err instanceof Error ? err.message : String(err))
-            }
-          }}
-          onDeleted={() => {
-            if (useAppStore.getState().openRoomId === openRoomId) {
-              useAppStore.getState().setOpenRoomId(null)
-            }
-            closeRoomHomeTab(openRoomId)
-          }}
+          onOpenBot={openRoomMemberHome}
+          onDeleted={() => leaveDeletedRoom(openRoomId)}
         />
       </div>
     )
@@ -111,7 +99,6 @@ function ActivityNewTabAction({ group }: IDockviewHeaderActionsProps) {
   const openRoomId = useAppStore((s) => s.openRoomId)
   const experimentalBotsEnabled = useAppStore((s) => Boolean(s.experimentalBotsEnabled))
   const types = useActivityLaunchTypes()
-  if (openRoomId && experimentalBotsEnabled) return null
   return (
     <div className="flex h-full items-center px-1.5" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
       <DropdownMenu>
@@ -138,6 +125,7 @@ function ActivityNewTabAction({ group }: IDockviewHeaderActionsProps) {
 }
 
 export function ActivityPanel({ getMaxWidth, floatChatOnResizeOverflow, transitionMs, className }: ActivityPanelProps) {
+  const { t } = useTranslation()
   const { side, panelWidth, setPanelWidthByUser, maximized, setFloatDropPreview, lockedChatWidth } = useActivityPanelStore()
   const fillsWindow = useActivityPanelStore(selectPanelFillsWindow)
   const visible = useActivityPanelOnScreen()
@@ -373,12 +361,16 @@ export function ActivityPanel({ getMaxWidth, floatChatOnResizeOverflow, transiti
     if (!visible && api?.hasMaximizedGroup()) exitMaximizedDock()
   }, [visible])
 
+  // A bot's or a group's panel is never empty: with every tab closed, its Home comes back.
   useEffect(() => {
-    if (!showPanel || !activeBot || !headerApi || hasPanels || isLayoutSwapping()) return
-    if (openRoomId && experimentalBotsEnabled) return
+    if (!showPanel || !headerApi || hasPanels || isLayoutSwapping()) return
     if (headerApi.panels.length > 0) return
-    openBotHomeTab(activeBot.id, activeBot.name, { reveal: false })
-  }, [showPanel, activeBot?.id, activeBot?.name, headerApi, hasPanels, openRoomId, experimentalBotsEnabled])
+    if (openRoomId && experimentalBotsEnabled) {
+      openRoomHomeTab(openRoomId, t('rooms.home.title'), { reveal: false })
+      return
+    }
+    if (activeBot) openBotHomeTab(activeBot.id, activeBot.name, { reveal: false })
+  }, [showPanel, activeBot?.id, activeBot?.name, headerApi, hasPanels, openRoomId, experimentalBotsEnabled, t])
 
   useEffect(() => {
     const vs = useActivityViewStateStore.getState()

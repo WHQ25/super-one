@@ -43,6 +43,7 @@ vi.mock('@/components/activity/activity-panel-api', () => ({
   closeGhostMiniAppPanels: mockCloseGhostMiniAppPanels,
   closeGhostPluginPanels: mockCloseGhostPluginPanels,
   closeGhostSideChatPanel: mockCloseGhostSideChatPanel,
+  closeGhostRoomHomePanels: vi.fn(),
   materializeOwnedBrowserTabs: mockMaterializeOwnedBrowserTabs,
   materializeOwnedTerminalTabs: mockMaterializeOwnedTerminalTabs,
 }))

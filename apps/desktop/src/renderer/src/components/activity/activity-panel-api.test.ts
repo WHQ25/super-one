@@ -20,6 +20,7 @@ import {
   setDockApi,
   claimNewTabOmniboxFocus,
   applyDockSnapshot,
+  closeGhostRoomHomePanels,
   closeGhostSideChatPanel,
   isLayoutSwapping,
   launchInGroup,
@@ -684,5 +685,36 @@ describe('launchInGroup', () => {
     launchInGroup(undefined, () => openBrowserTab('example.com', 'browser-from-keyboard'))
 
     expect(landings).toEqual(['group-a'])
+  })
+})
+
+describe('closeGhostRoomHomePanels', () => {
+  it('keeps a group\'s Home tab only in that group\'s own layout', () => {
+    const closeOwn = vi.fn()
+    const closeOther = vi.fn()
+    const closeBrowser = vi.fn()
+    setDockApi({
+      panels: [
+        { id: 'room-home:r1', api: { close: closeOwn } },
+        { id: 'room-home:r2', api: { close: closeOther } },
+        { id: 'browser-1', api: { close: closeBrowser } },
+      ],
+      activePanel: undefined,
+    } as never)
+
+    closeGhostRoomHomePanels('room:r1')
+
+    expect(closeOwn).not.toHaveBeenCalled()
+    expect(closeOther).toHaveBeenCalled()
+    expect(closeBrowser).not.toHaveBeenCalled()
+  })
+
+  it('drops a group\'s Home tab parked in a bot session\'s layout', () => {
+    const close = vi.fn()
+    setDockApi({ panels: [{ id: 'room-home:r1', api: { close } }], activePanel: undefined } as never)
+
+    closeGhostRoomHomePanels('session-1')
+
+    expect(close).toHaveBeenCalled()
   })
 })

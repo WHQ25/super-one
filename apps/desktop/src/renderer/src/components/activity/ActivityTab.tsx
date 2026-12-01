@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useTranslation } from 'react-i18next'
 import type { IDockviewPanelHeaderProps } from 'dockview-core'
-import { Blocks, Bot, Bug, FileDiff, Globe, Hexagon, Maximize, MessageCirclePlus, MessageSquare, Mic, RotateCw, Route, Settings, Shrink, Smartphone, Terminal as TerminalIcon, Users, Volume2, VolumeOff, X } from 'lucide-react'
+import { Blocks, Bot, Bug, FileDiff, Globe, Hexagon, Maximize, MessageCirclePlus, MessageSquare, MessagesSquare, Mic, RotateCw, Route, Settings, Shrink, Smartphone, Terminal as TerminalIcon, Volume2, VolumeOff, X } from 'lucide-react'
 import { cn } from '@superone/ui/lib/utils'
 import { tabChipClass, TabTitle, TabActionButton } from './ActivityTabChrome'
 export { tabChipClass, TabTitle, TabActionButton } from './ActivityTabChrome'
@@ -540,7 +540,9 @@ export function RoomHomeTab(props: IDockviewPanelHeaderProps<{ roomId: string }>
   const title = usePanelTitle(props.api)
   return (
     <div className={tabChipClass(active)}>
-      <Users className="size-3.5 shrink-0" />
+      <HoverCloseSlot onClose={() => props.api.close()}>
+        <MessagesSquare className="size-3.5 shrink-0" />
+      </HoverCloseSlot>
       <TabTitle>{title || t('activity.launcher.roomHome')}</TabTitle>
       <MaximizeTabAction api={props.api} active={active} />
     </div>

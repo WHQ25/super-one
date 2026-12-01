@@ -41,6 +41,8 @@ vi.mock('./activity-panel-api', () => ({
   openReviewTab: vi.fn(),
   openTerminalTab: hoisted.openTerminalTab,
   openTrajectoryTab: hoisted.openTrajectoryTab,
+  roomHomePanelId: (roomId: string) => `room-home:${roomId}`,
+  roomLayoutKey: (roomId: string) => `room:${roomId}`,
 }))
 
 vi.mock('@/stores/app', () => ({
@@ -224,7 +226,7 @@ describe('activity launcher entries', () => {
     expect(hoisted.openTerminalTab).toHaveBeenCalledWith('/bots/bot-ci', 's1')
   })
 
-  it('offers Group Home tab when a room is open', async () => {
+  it('offers Group Home, browser, device and a home-folder terminal when a room is open', async () => {
     hoisted.appState.experimentalBotsEnabled = true
     hoisted.appState.openRoomId = 'room-release'
     Object.defineProperty(window, 'app', {
@@ -244,10 +246,19 @@ describe('activity launcher entries', () => {
     const { result } = renderHook(() => useActivityLaunchTypes())
 
     await waitFor(() => {
-      expect(result.current.map((type) => type.id)).toEqual(['room-home'])
+      expect(result.current.map((type) => type.id)).toEqual(['room-home', 'browser', 'device', 'terminal'])
       hoisted.openRoomHomeTab.mockClear()
       result.current.find((type) => type.id === 'room-home')?.onOpen()
       expect(hoisted.openRoomHomeTab).toHaveBeenCalledWith('room-release', 'Release 2.4')
     })
+    // The session behind the group is the last bot's: the group's tabs do not borrow it.
+    result.current.find((type) => type.id === 'device')?.onOpen()
+    expect(hoisted.openDeviceTab).toHaveBeenCalledWith('room:room-release', 'activity.device.title')
+    result.current.find((type) => type.id === 'terminal')?.onOpen()
+    expect(hoisted.openTerminalTab).toHaveBeenCalledWith('~', undefined, { cwd: '~' })
+
+    hoisted.dockPanels = [{ id: 'room-home:room-release' }]
+    const reopened = renderHook(() => useActivityLaunchTypes())
+    expect(reopened.result.current.find((type) => type.id === 'room-home')?.disabled).toBe(true)
   })
 })

@@ -734,6 +734,13 @@ The sidebar lists rooms with unread counts, the room view draws the log
 notices and stop, the
 sidebar Bots `+` menu creates rooms, and the room header edits or deletes them.
 
+A room's Activity Panel is its own layout (`roomLayoutKey`), not that of the
+bot session that was on screen before it, so its tabs neither follow the user
+to a bot nor arrive from one. Its Group Home tab closes like a bot's Home tab
+and comes back when the panel is shown with no tab. The user adds browser,
+device and terminal tabs from `+`; the room has no folder, so a terminal
+starts in the home directory. Deleting the room closes its tabs.
+
 The room view keeps the user's place the way a chat app does
 (`rooms/use-room-scroll.ts`). The log follows new messages only while the user
 is at its end; scrolled up it stays put and a button counts what arrived and

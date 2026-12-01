@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ComponentType } from 'react'
-import { Bot, Globe, Puzzle, Smartphone, Terminal as TerminalIcon, Users } from 'lucide-react'
+import { Bot, Globe, MessagesSquare, Puzzle, Smartphone, Terminal as TerminalIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useClientKernelOptional } from '@superone/client-kernel/react'
 import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
@@ -10,7 +10,7 @@ import { resolveProvider } from '@/stores/chat-store/helpers/provider-routing'
 import { useActiveBot } from '@/components/bots/use-active-bot'
 import { useRooms } from '@/components/rooms/use-rooms'
 import { activityDockRevision, subscribeActivityDockRevision } from './activity-dock-revision'
-import { botHomePanelId, focusActivePanelContent, getDockApi, openBotHomeTab, openBrowserTab, openDeviceTab, openRoomHomeTab, openTerminalTab } from './activity-panel-api'
+import { botHomePanelId, focusActivePanelContent, getDockApi, openBotHomeTab, openBrowserTab, openDeviceTab, openRoomHomeTab, openTerminalTab, roomHomePanelId, roomLayoutKey } from './activity-panel-api'
 
 export interface ActivityLaunchType {
   id: string
@@ -22,6 +22,8 @@ export interface ActivityLaunchType {
 }
 
 const isMac = window.app.platform === 'darwin'
+/** The project a group's terminal is filed under: it belongs to no folder, and starts in `~`. */
+const ROOM_TERMINAL_PROJECT = '~'
 
 export function useActivityLaunchTypes(): ActivityLaunchType[] {
   const { t } = useTranslation()
@@ -120,58 +122,65 @@ export function useActivityLaunchTypes(): ActivityLaunchType[] {
     return kernel.menus.getMenuItems('activity.launcher', launcherMenuCtx)
   }, [kernel, launcherMenuCtx, menuVersion])
 
+  const browserType: ActivityLaunchType = {
+    id: 'browser',
+    icon: Globe,
+    label: t('activity.launcher.browser'),
+    shortcut: isMac ? '⌘T' : 'Ctrl+T',
+    onOpen: () => { openBrowserTab(); focusActivePanelContent() },
+  }
+  const deviceType = (sessionId: string): ActivityLaunchType => ({
+    id: 'device',
+    icon: Smartphone,
+    label: t('activity.launcher.device'),
+    onOpen: () => { openDeviceTab(sessionId, t('activity.device.title')); focusActivePanelContent() },
+  })
+  const terminalType = (open: (() => void) | null): ActivityLaunchType => ({
+    id: 'terminal',
+    icon: TerminalIcon,
+    label: t('activity.launcher.terminal'),
+    disabled: !open,
+    onOpen: () => { open?.(); focusActivePanelContent() },
+  })
+  const isDocked = (panelId: string) => Boolean(getDockApi()?.panels.some((panel) => panel.id === panelId))
+
   if (isRoomActive && openRoomId) {
     return [
       {
         id: 'room-home',
-        icon: Users,
+        icon: MessagesSquare,
         label: t('activity.launcher.roomHome'),
+        disabled: isDocked(roomHomePanelId(openRoomId)),
         onOpen: () => {
           openRoomHomeTab(openRoomId, activeRoom?.name ?? t('activity.launcher.roomHome'))
           focusActivePanelContent()
         },
       },
+      browserType,
+      // A group has no session or folder of its own: its tabs belong to its layout, and a terminal starts in the user's home.
+      deviceType(roomLayoutKey(openRoomId)),
+      terminalType(() => void openTerminalTab(ROOM_TERMINAL_PROJECT, undefined, { cwd: '~' })),
     ]
   }
 
   if (activeBot) {
-    const botHomeOpen = Boolean(getDockApi()?.panels.some((panel) => panel.id === botHomePanelId(activeBot.id)))
+    const projectPath = currentFolder ?? activeBot.homePath
     return [
       {
         id: 'bot-home',
         icon: Bot,
         label: t('activity.launcher.botHome'),
-        disabled: botHomeOpen,
+        disabled: isDocked(botHomePanelId(activeBot.id)),
         onOpen: () => { openBotHomeTab(activeBot.id, activeBot.name); focusActivePanelContent() },
       },
-      {
-        id: 'browser',
-        icon: Globe,
-        label: t('activity.launcher.browser'),
-        shortcut: isMac ? '⌘T' : 'Ctrl+T',
-        onOpen: () => { openBrowserTab(); focusActivePanelContent() },
-      },
-      {
-        id: 'device',
-        icon: Smartphone,
-        label: t('activity.launcher.device'),
-        onOpen: () => { openDeviceTab(activeSessionId ?? activeBot.homeSessionId ?? activeBot.id, t('activity.device.title')); focusActivePanelContent() },
-      },
-      {
-        id: 'terminal',
-        icon: TerminalIcon,
-        label: t('activity.launcher.terminal'),
-        disabled: !(currentFolder ?? activeBot.homePath),
-        onOpen: () => {
-          const projectPath = useAppStore.getState().currentFolder ?? activeBot.homePath
-          if (!projectPath) return
-          const cs = useChatStore.getState()
-          const proj = cs.activeProject
-          const sessionId = proj ? cs.projectSessions[proj]?._activeSessionId ?? undefined : undefined
-          void openTerminalTab(projectPath, sessionId)
-          focusActivePanelContent()
-        },
-      },
+      browserType,
+      deviceType(activeSessionId ?? activeBot.homeSessionId ?? activeBot.id),
+      terminalType(projectPath ? () => {
+        const cs = useChatStore.getState()
+        const proj = cs.activeProject
+        const sessionId = proj ? cs.projectSessions[proj]?._activeSessionId ?? undefined : undefined
+        void openTerminalTab(useAppStore.getState().currentFolder ?? projectPath, sessionId)
+      } : null),
     ]
   }
 

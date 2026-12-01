@@ -94,6 +94,8 @@ export async function navigateToSession(ref: SessionRef, options: { signal?: Abo
     }
     if (stale() || selection() !== expected) return { status: 'superseded' as const, target }
     useMosaicStore.getState().focusOrReplaceFocused(target.projectPath, ref.sessionId, { navigate: false })
+    // An open Bot Group covers the chat and keeps its own tabs: showing the session leaves it.
+    if (useAppStore.getState().openRoomId) useAppStore.getState().setOpenRoomId(null)
     useAppStore.getState().navigateTo('main')
     return { status: 'applied' as const, target }
   } finally {

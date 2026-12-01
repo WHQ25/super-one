@@ -590,12 +590,9 @@ is calling is told the same way as for the grants above: the user's own
 session on a node is not held to any of this, a node no bot runs on is not
 even asked, and when a bot's node cannot say, a tool with a rule is refused.
 There is no list of tools a bot may name at all: a tool without a rule here
-runs as it does for any session on that node. Not covered by a rule:
-`widget_save` and `widget_list_templates` work on this desktop's own template
-store, `browser_tabs` with `localhost: "desktop"` opens this desktop's
-localhost in the bot's tab, and a page in that tab can itself request a
-`local-file:` address, which every browser profile serves from the folders
-the app may show media from.
+runs as it does for any session on that node. Left open on purpose:
+`browser_tabs` with `localhost: "desktop"` opens this desktop's localhost in
+the bot's tab, as it does for any session on a node.
 
 ## Rooms
 

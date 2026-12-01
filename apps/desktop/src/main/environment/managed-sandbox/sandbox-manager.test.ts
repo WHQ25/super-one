@@ -12,7 +12,7 @@ vi.mock('../../usage-stats-service', () => ({ activityHarnessKind: vi.fn(), reco
 
 import type { BotSpec } from '@superone/shared/bot'
 import { parseBotSpec } from '@superone/shared/bot'
-import { ensureBotsSchema, getBotSandboxRow } from '../../db-bots'
+import { ensureBotsSchema, getBotSandboxRow, insertBotSandboxRow, setBotSandboxSchedule, type BotRow } from '../../db-bots'
 import { configureBotService, _resetBotServiceForTests, type BotService } from '../../bots/bot-service'
 import { botNodeId, setBotNodePort, type BotNodePort } from '../../bots/bot-node'
 import type { DirectPairingHost } from '../direct-node-pairing'
@@ -75,7 +75,7 @@ function fakeHost() {
   return { host, forgotten }
 }
 
-function manager(backends: SandboxBackend[], host: DirectPairingHost, opts: { healthy?: () => boolean; hasSchedule?: SandboxManagerDeps['hasSchedule']; warn?: (message: string) => void } = {}) {
+function manager(backends: SandboxBackend[], host: DirectPairingHost, opts: { healthy?: () => boolean; hasSchedule?: SandboxManagerDeps['hasSchedule']; canRun?: SandboxManagerDeps['canRun']; warn?: (message: string) => void } = {}) {
   let port = 49_200
   return new SandboxManager({
     backends,
@@ -91,6 +91,7 @@ function manager(backends: SandboxBackend[], host: DirectPairingHost, opts: { he
     healthTimeoutMs: 5_000,
     idleMs: 30 * 60_000,
     ...(opts.hasSchedule ? { hasSchedule: opts.hasSchedule } : {}),
+    ...(opts.canRun ? { canRun: opts.canRun } : {}),
     ...(opts.warn ? { warn: opts.warn } : {}),
   })
 }
@@ -398,6 +399,182 @@ describe('SandboxManager', () => {
     expect(docker.calls).not.toContain('remove superone-bot-4f2a9c1e')
     expect(getBotSandboxRow('superone-bot-4f2a9c1e')).toBeNull()
     expect(bots.get(row.id)).toBeNull()
+  })
+})
+
+describe('sandboxes with routines, when the app starts', () => {
+  const NAME = 'superone-bot-4f2a9c1e'
+  const OTHER = 'superone-bot-0000aaaa'
+  const other: BotSpec = { ...spec, name: 'Reader', computer: { kind: 'sandbox', environmentId: OTHER } }
+
+  /** The sandbox ran, its node said whether the bot has a routine on, and the app was closed. */
+  async function ranBefore(docker: ReturnType<typeof fakeBackend>, row: BotRow, name: string, hasSchedule: boolean) {
+    const before = manager([docker.backend], fakeHost().host)
+    await before.ensureRunning(row)
+    setBotSandboxSchedule(name, hasSchedule)
+    await before.stopAll()
+    docker.calls.length = 0
+  }
+  const starts = (docker: ReturnType<typeof fakeBackend>) => docker.calls.filter((call) => call.startsWith('start') || call.startsWith('create'))
+
+  it('starts the stopped sandbox of a bot with a routine switched on, and no other', async () => {
+    const docker = fakeBackend('docker')
+    const row = bots.create({ spec })
+    const plain = bots.create({ spec: other })
+    await ranBefore(docker, row, NAME, true)
+    await ranBefore(docker, plain, OTHER, false)
+    const sandboxes = manager([docker.backend], fakeHost().host)
+    await sandboxes.startIdleTimer()
+    expect(starts(docker)).toEqual([`start ${NAME}`])
+    expect(sandboxes.view(row)).toMatchObject({ state: 'running' })
+    expect(sandboxes.view(plain)).toMatchObject({ state: 'stopped' })
+    // Asked once: nothing is left for the sweep to try again.
+    expect(await sandboxes.startScheduled()).toEqual([])
+    sandboxes.dispose()
+  })
+
+  it('leaves the sandbox of a paused bot stopped', async () => {
+    const docker = fakeBackend('docker')
+    const row = bots.create({ spec })
+    await ranBefore(docker, row, NAME, true)
+    const canRun = vi.fn(() => false)
+    const sandboxes = manager([docker.backend], fakeHost().host, { canRun })
+    await sandboxes.startIdleTimer()
+    expect(canRun).toHaveBeenCalledWith(expect.objectContaining({ id: row.id }))
+    expect(starts(docker)).toEqual([])
+    // What its node said is kept for the launch after the resume.
+    expect(getBotSandboxRow(NAME)!.hasSchedule).toBe(true)
+    sandboxes.dispose()
+  })
+
+  it('starts neither a sandbox its bot left nor the one the bot runs in now', async () => {
+    const docker = fakeBackend('docker')
+    const row = bots.create({ spec })
+    insertBotSandboxRow({ name: 'superone-bot-9999cccc', botId: row.id, backend: 'docker', port: 49_500, guiPort: null })
+    setBotSandboxSchedule('superone-bot-9999cccc', true)
+    docker.states.set('superone-bot-9999cccc', 'stopped')
+    const sandboxes = manager([docker.backend], fakeHost().host)
+    await sandboxes.startIdleTimer()
+    expect(starts(docker)).toEqual([])
+    sandboxes.dispose()
+  })
+
+  it('does not make a sandbox again that is gone: its routines went with it', async () => {
+    const docker = fakeBackend('docker')
+    const row = bots.create({ spec })
+    await ranBefore(docker, row, NAME, true)
+    docker.states.delete(NAME)
+    const sandboxes = manager([docker.backend], fakeHost().host)
+    await sandboxes.startIdleTimer()
+    expect(starts(docker)).toEqual([])
+    expect(getBotSandboxRow(NAME)!.hasSchedule).toBe(false)
+    sandboxes.dispose()
+  })
+
+  it('forgets the routines of a sandbox that is made again when its bot is opened', async () => {
+    const docker = fakeBackend('docker')
+    const row = bots.create({ spec })
+    await ranBefore(docker, row, NAME, true)
+    docker.states.delete(NAME)
+    const sandboxes = manager([docker.backend], fakeHost().host)
+    await sandboxes.ensureRunning(row)
+    expect(starts(docker)).toEqual([`create ${NAME}`])
+    expect(getBotSandboxRow(NAME)!.hasSchedule).toBe(false)
+    sandboxes.dispose()
+  })
+
+  it('waits for a backend that is not up yet, and starts the sandbox on a later sweep', async () => {
+    const docker = fakeBackend('docker')
+    const row = bots.create({ spec })
+    await ranBefore(docker, row, NAME, true)
+    docker.power.up = false
+    const warn = vi.fn()
+    const sandboxes = manager([docker.backend], fakeHost().host, { warn })
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    try {
+      await sandboxes.startIdleTimer()
+      expect(starts(docker)).toEqual([])
+      expect(getBotSandboxRow(NAME)!.hasSchedule).toBe(true)
+      // Not a failure of the bot's: nothing is reported against it.
+      expect(sandboxes.view(row)).not.toMatchObject({ state: 'error' })
+      expect(warn).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(5 * 60_000)
+      expect(starts(docker)).toEqual([])
+
+      docker.power.up = true
+      await vi.advanceTimersByTimeAsync(5 * 60_000)
+      await vi.waitFor(() => expect(sandboxes.view(row)).toMatchObject({ state: 'running' }))
+      expect(starts(docker)).toEqual([`start ${NAME}`])
+    } finally {
+      vi.useRealTimers()
+      sandboxes.dispose()
+    }
+  })
+
+  it('leaves alone a sandbox the user stopped while it waited for its backend', async () => {
+    const docker = fakeBackend('docker')
+    const row = bots.create({ spec })
+    await ranBefore(docker, row, NAME, true)
+    docker.power.up = false
+    const sandboxes = manager([docker.backend], fakeHost().host)
+    await sandboxes.startIdleTimer()
+    await sandboxes.stop(row)
+    docker.power.up = true
+    expect(await sandboxes.startScheduled()).toEqual([])
+    expect(starts(docker)).toEqual([])
+    sandboxes.dispose()
+  })
+
+  it('starts no further sandbox once the app is quitting', async () => {
+    const docker = fakeBackend('docker')
+    const row = bots.create({ spec })
+    const second = bots.create({ spec: other })
+    await ranBefore(docker, row, NAME, true)
+    await ranBefore(docker, second, OTHER, true)
+    const sandboxes = manager([docker.backend], fakeHost().host)
+    // The quit arrives while the first sandbox is coming up.
+    const start = docker.backend.start
+    let quit: Promise<string[]> | undefined
+    docker.backend.start = async (name) => {
+      await start(name)
+      quit ??= sandboxes.stopAll()
+    }
+    await sandboxes.startIdleTimer()
+    await quit
+    expect(starts(docker)).toEqual([`start ${NAME}`])
+    expect(docker.states.get(NAME)).toBe('stopped')
+    expect(docker.states.get(OTHER)).toBe('stopped')
+    sandboxes.dispose()
+  })
+
+  it('counts a sandbox as running that came up while it waited for its backend', async () => {
+    const docker = fakeBackend('docker')
+    const row = bots.create({ spec })
+    await ranBefore(docker, row, NAME, true)
+    docker.power.up = false
+    const sandboxes = manager([docker.backend], fakeHost().host)
+    await sandboxes.startIdleTimer()
+    docker.power.up = true
+    docker.states.set(NAME, 'running')
+    expect(await sandboxes.startScheduled()).toEqual([])
+    expect(starts(docker)).toEqual([])
+    expect(sandboxes.view(row)).toMatchObject({ state: 'running' })
+    sandboxes.dispose()
+  })
+
+  it('reports a sandbox that does not come up, and tries it once', async () => {
+    const docker = fakeBackend('docker')
+    const row = bots.create({ spec })
+    await ranBefore(docker, row, NAME, true)
+    const warn = vi.fn()
+    const sandboxes = manager([docker.backend], fakeHost().host, { healthy: () => false, warn })
+    await sandboxes.startIdleTimer()
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(new RegExp(`^sandbox ${NAME} was not started for its routines: `)))
+    expect(sandboxes.view(row)).toMatchObject({ state: 'error' })
+    docker.calls.length = 0
+    expect(await sandboxes.startScheduled()).toEqual([])
+    expect(starts(docker)).toEqual([])
+    sandboxes.dispose()
   })
 })
 

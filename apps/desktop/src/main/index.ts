@@ -783,9 +783,10 @@ setSandboxManager(createSandboxManager({
     if (!bot || !getBotService()?.canRun(bot)) return false
     return (await import('./bots/bot-node-routines')).nodeBotHasEnabledRoutine(bot, environmentId)
   },
+  canRun: (bot) => getBotService()?.isEnabled() === true && getBotService()!.canRun(bot),
   warn: (message) => log.warn('[bots] %s', message),
 }))
-// Backends are probed only when a sandbox bot exists, and off the startup path.
+// Backends are probed only when a sandbox bot exists, and off the startup path. Sandboxes with routines to run are started then.
 setTimeout(() => {
   if (readAppSettings().experimentalBotsEnabled === true && listBotRows().some((bot) => bot.spec?.computer.kind === 'sandbox')) {
     void getSandboxManager()?.startIdleTimer().catch((err) => log.warn('[bots] sandbox idle timer: %s', String(err)))

@@ -16,7 +16,7 @@
 import type { AgentRunConfig, AutomationRunTarget, CreateAutomationRequest } from '@superone/shared/agent-types'
 import { botPermissionCeiling, type BotRuntime } from '@superone/shared/bot'
 import type { NodeAutomation } from '@superone/shared/environment/automation-rpc'
-import { botNodeRoutineHolds, getBotRow, holdBotNodeRoutine, listBotRows, releaseBotNodeRoutine, type BotRow } from '../db-bots'
+import { botNodeRoutineHolds, getBotRow, holdBotNodeRoutine, listBotRows, releaseBotNodeRoutine, setBotSandboxSchedule, type BotRow } from '../db-bots'
 import log from '../logger'
 import { botNodeId, prepareNodeLaunch, resolveBotNode } from './bot-node'
 
@@ -105,6 +105,25 @@ function write(node: Node, automationId: string, patch: { enabled?: boolean; age
   return node.p.callAutomation(node.env.connectionId, 'automation.update', { automationId, projectId: node.home.projectId, ...patch })
 }
 
+/**
+ * A stopped sandbox cannot be asked for its routines, so what its node last
+ * said is kept with the sandbox: whether a routine of the bot is switched on
+ * there, or comes back on at the resume. The app starts such a sandbox at
+ * launch (`SandboxManager.startScheduled`). Written only from a list the node
+ * answered with, as it is after the writes that followed it.
+ *
+ * A list read outside the bot's queue (`seen`) may be older than a change
+ * that finished meanwhile, so it only ever records a routine, never the lack
+ * of one: a sandbox started for nothing is put right when its node connects,
+ * one left stopped would run nothing.
+ */
+function noteSandboxSchedule(bot: BotRow, routines: ReadonlyArray<Pick<NodeAutomation, 'id' | 'enabled'>>, seen = false): void {
+  if (bot.spec?.computer.kind !== 'sandbox') return
+  const held = new Set(botNodeRoutineHolds(bot.id))
+  const scheduled = routines.some((routine) => routine.enabled || held.has(routine.id))
+  if (scheduled || !seen) setBotSandboxSchedule(bot.spec.computer.environmentId, scheduled)
+}
+
 export interface NodeRoutineSyncOptions {
   /** The pause state to write, when the bot's row does not say it yet. */
   paused?: boolean
@@ -130,6 +149,7 @@ export async function syncNodeBotRoutines(bot: BotRow, options: NodeRoutineSyncO
   const routines = await routinesOn(node, bot)
   const held = new Set(botNodeRoutineHolds(bot.id))
   let changed = 0
+  const after: Array<Pick<NodeAutomation, 'id' | 'enabled'>> = []
   for (const routine of routines) {
     const config = nodeRoutineRunConfig(bot.spec.runtime, routine.agentConfig, options.previous)
     const patch: { enabled?: boolean; agentConfig?: AgentRunConfig } = {}
@@ -154,10 +174,12 @@ export async function syncNodeBotRoutines(bot: BotRow, options: NodeRoutineSyncO
       changed++
     }
     if (held.has(routine.id) && (!paused || !canRun)) releaseBotNodeRoutine(bot.id, routine.id)
+    after.push({ id: routine.id, enabled: patch.enabled ?? routine.enabled })
   }
   for (const id of held) {
     if (!routines.some((routine) => routine.id === id)) releaseBotNodeRoutine(bot.id, id)
   }
+  noteSandboxSchedule(bot, after)
   return changed
 }
 
@@ -188,11 +210,16 @@ export function createNodeBotRoutine(botId: string, data: CreateAutomationReques
       projectId: launch.home.projectId,
       bot: { botId: bot.id, runTarget, promptAppend: launch.systemPromptAppend },
     })
-    if (opts.enabled && !bot.pausedAt) return created.automation
+    // One that is on, or held for the resume, is reason enough: the other routines are not listed for it.
+    const noted = <T>(automation: T): T => {
+      if (opts.enabled && bot.spec.computer.kind === 'sandbox') setBotSandboxSchedule(bot.spec.computer.environmentId, true)
+      return automation
+    }
+    if (opts.enabled && !bot.pausedAt) return noted(created.automation)
     try {
       if (opts.enabled) holdBotNodeRoutine(bot.id, created.automation.id)
       const disabled = await launch.p.callAutomation(connectionId, 'automation.update', { automationId: created.automation.id, enabled: false })
-      return { ...disabled.automation, enabled: opts.enabled }
+      return noted({ ...disabled.automation, enabled: opts.enabled })
     } catch (err) {
       releaseBotNodeRoutine(bot.id, created.automation.id)
       // Left enabled it would run when it should not: better no routine than that one.
@@ -207,6 +234,7 @@ export function createNodeBotRoutine(botId: string, data: CreateAutomationReques
 /** The bot's routines on its node, each with the on/off choice it returns to when the bot is resumed. */
 export async function listNodeBotRoutines(bot: BotRow): Promise<NodeAutomation[]> {
   const routines = await routinesOn(await resolveBotNode(bot), bot)
+  noteSandboxSchedule(bot, routines, true)
   const held = new Set(botNodeRoutineHolds(bot.id))
   return routines.map((routine) => (held.has(routine.id) ? { ...routine, enabled: true } : routine))
 }
@@ -216,7 +244,9 @@ export async function listNodeBotRoutines(bot: BotRow): Promise<NodeAutomation[]
  * Asks that node as it is: a sandbox is not started for the question.
  */
 export async function nodeBotHasEnabledRoutine(bot: BotRow, environmentId: string): Promise<boolean> {
-  return (await routinesOn(await resolveBotNode(bot, environmentId), bot)).some((routine) => routine.enabled)
+  const routines = await routinesOn(await resolveBotNode(bot, environmentId), bot)
+  noteSandboxSchedule(bot, routines, true)
+  return routines.some((routine) => routine.enabled)
 }
 
 /** The user's on/off choice for one routine: written to the node, or kept for the resume while the bot is paused. */
@@ -224,8 +254,11 @@ export function setNodeBotRoutineEnabled(botId: string, automationId: string, en
   return queueNodeRoutineChange(botId, async () => {
     const bot = current(botId)
     const node = await resolveBotNode(bot)
-    const routine = (await routinesOn(node, bot)).find((item) => item.id === automationId)
+    const routines = await routinesOn(node, bot)
+    const routine = routines.find((item) => item.id === automationId)
     if (!routine) throw failed(`Not a routine of ${bot.name}: ${automationId}`)
+    // A held routine counts as on, so the choice made during a pause is noted as it will be at the resume.
+    const note = () => noteSandboxSchedule(bot, routines.map((item) => (item.id === automationId ? { ...item, enabled } : item)))
     const config = nodeRoutineRunConfig(bot.spec.runtime, routine.agentConfig)
     if (enabled && !runnable(routine, config)) throw notRunnable(bot)
     const agentConfig = config && !sameRunConfig(config, routine.agentConfig) ? { agentConfig: config } : {}
@@ -233,10 +266,12 @@ export function setNodeBotRoutineEnabled(botId: string, automationId: string, en
       if (enabled) holdBotNodeRoutine(bot.id, automationId)
       else releaseBotNodeRoutine(bot.id, automationId)
       if (routine.enabled || agentConfig.agentConfig) await write(node, automationId, { enabled: false, ...agentConfig })
+      note()
       return
     }
     releaseBotNodeRoutine(bot.id, automationId)
     await write(node, automationId, { enabled, ...agentConfig })
+    note()
   })
 }
 
@@ -249,6 +284,7 @@ export async function deleteNodeBotRoutines(bot: BotRow): Promise<number> {
   const routines = await routinesOn(node, bot)
   for (const routine of routines) await node.p.callAutomation(node.env.connectionId, 'automation.delete', { automationId: routine.id, projectId: node.home.projectId })
   releaseBotNodeRoutine(bot.id)
+  noteSandboxSchedule(bot, [])
   return routines.length
 }
 

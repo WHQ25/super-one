@@ -1,9 +1,9 @@
 /**
  * Managed sandboxes for sandbox bots (docs/features/bots.md §In a sandbox).
  * A sandbox is a node this desktop owns: started on demand when one of the
- * bot's sessions is opened, paired like the local lab (a pairing token minted
- * inside it), and stopped after a while with nothing seen from it, and when
- * the app quits.
+ * bot's sessions is opened, or at launch when its bot has a routine to run in
+ * it, paired like the local lab (a pairing token minted inside it), and stopped
+ * after a while with nothing seen from it, and when the app quits.
  */
 
 import { createServer } from 'node:net'
@@ -12,10 +12,12 @@ import type { BotSandboxBackendId, BotSandboxView } from '@superone/shared/bot-s
 import { botMachineDir, botSharedDir, ensureBotMachine } from '@superone/runtime/fs/bot-home'
 import {
   deleteBotSandboxRow,
+  getBotRow,
   getBotSandboxRow,
   insertBotSandboxRow,
   listBotSandboxRows,
   setBotSandboxNode,
+  setBotSandboxSchedule,
   touchBotSandbox,
   type BotRow,
   type BotSandboxRow,
@@ -52,6 +54,8 @@ export interface SandboxManagerDeps {
    * never run it.
    */
   hasSchedule?: (sandbox: { botId: string; environmentId: string }) => Promise<boolean>
+  /** The bot may start turns of its own (it is not paused): only then is its sandbox started for its routines. */
+  canRun?: (bot: BotRow) => boolean
   warn?: (message: string) => void
   now?: () => number
   sleep?: (ms: number) => Promise<void>
@@ -82,6 +86,8 @@ export class SandboxManager {
   private readonly touchedAt = new Map<string, number>()
   private timer: ReturnType<typeof setInterval> | null = null
   private learned = false
+  /** Sandboxes to start for their bot's routines once their backend is up; the user's own Start or Stop takes one out. */
+  private readonly scheduled = new Set<string>()
   /** Sandboxes that did not come up on a network of their own in this run. */
   private readonly sharedNetwork = new Set<string>()
 
@@ -102,6 +108,13 @@ export class SandboxManager {
     })()
     this.detected = await this.detecting
     return this.detected
+  }
+
+  /** A backend answered after the one check at launch found none (Docker Desktop still starting): the next question looks again. */
+  private backendAnswered(): void {
+    if (this.detected !== null) return
+    this.detected = undefined
+    this.detecting = null
   }
 
   private backendFor(row: BotSandboxRow | null): Promise<SandboxBackend | null> {
@@ -132,6 +145,7 @@ export class SandboxManager {
   ensureRunning(bot: BotRow): Promise<{ environmentId: string; connectionId: string }> {
     if (!isSandboxBot(bot)) return Promise.reject(failed(`${bot.name} does not run in a sandbox.`))
     const name = bot.spec.computer.environmentId
+    this.scheduled.delete(name)
     const inFlight = this.starting.get(name)
     if (inFlight) return inFlight
     const started = this.start(bot).then(
@@ -164,6 +178,7 @@ export class SandboxManager {
     if (!backend) throw failed(BACKEND_MISSING_MESSAGE)
     // A backend that is down cannot say whether the sandbox exists: its row and ports stay, and the next start finds it again.
     if (row && !(await backend.available())) throw failed(`${backend.id} is not running. Start it, then try again.`)
+    this.backendAnswered()
     const state = row ? await backend.state(name) : 'missing'
     if (state === 'missing') {
       // A sandbox removed outside SuperOne is made again, on fresh ports.
@@ -259,6 +274,7 @@ export class SandboxManager {
   async stop(bot: BotRow): Promise<void> {
     if (!isSandboxBot(bot)) return
     const name = bot.spec.computer.environmentId
+    this.scheduled.delete(name)
     await this.starting.get(name)?.catch(() => {})
     const row = getBotSandboxRow(name)
     const backend = await this.backendFor(row)
@@ -290,6 +306,7 @@ export class SandboxManager {
       this.byConnection.delete(row.connectionId)
     }
     deleteBotSandboxRow(name)
+    this.scheduled.delete(name)
     this.running.delete(name)
     this.errors.delete(name)
   }
@@ -333,7 +350,11 @@ export class SandboxManager {
     return stopped
   }
 
-  /** Learn which sandboxes already run (after a restart), then sweep every few minutes. */
+  /**
+   * Learn which sandboxes already run (after a restart), sweep every few
+   * minutes, and start the sandboxes whose bots have routines to run in them.
+   * Never throws.
+   */
   async startIdleTimer(): Promise<void> {
     if (this.learned) return
     this.learned = true
@@ -342,15 +363,66 @@ export class SandboxManager {
       const own = this.deps.backends.find((item) => item.id === row.backend) ?? backend
       if (own && (await own.state(row.name).catch(() => 'missing')) === 'running') this.running.add(row.name)
       if (row.connectionId) this.byConnection.set(row.connectionId, row.name)
+      if (row.hasSchedule) this.scheduled.add(row.name)
     }
     // Rows were drawn before the backend was known; "backend missing" and "running" show now.
     this.deps.onChanged()
     this.sweepOnTimer()
+    await this.startScheduled()
+  }
+
+  /**
+   * Start, one at a time, the stopped sandboxes whose bots have a routine
+   * switched on in them (docs/features/bots.md §In a sandbox): the app was
+   * closed, so they were stopped, and stopped they run nothing. Only a sandbox
+   * its bot still runs in, of a bot that is not paused, and only one the
+   * backend still has: a sandbox that is gone took its routines with it and is
+   * not made again unasked. One whose backend is not up yet waits for the
+   * next sweep; every other is tried once. Never throws; returns the names it
+   * started.
+   */
+  async startScheduled(): Promise<string[]> {
+    const started: string[] = []
+    for (const name of [...this.scheduled]) {
+      // Started or stopped by the user while an earlier one came up.
+      if (!this.scheduled.has(name)) continue
+      const row = getBotSandboxRow(name)
+      const bot = row?.hasSchedule ? getBotRow(row.botId) : null
+      const own = row ? this.deps.backends.find((item) => item.id === row.backend) : undefined
+      if (!bot || !isSandboxBot(bot) || bot.spec.computer.environmentId !== name || this.deps.canRun?.(bot) === false || !own || this.running.has(name) || this.starting.has(name)) {
+        this.scheduled.delete(name)
+        continue
+      }
+      try {
+        if (!(await own.available())) continue
+        this.backendAnswered()
+        const state = await own.state(name)
+        // Taken off the list meanwhile: the user started or stopped it, or the app is quitting.
+        if (!this.scheduled.delete(name)) continue
+        if (state === 'running') {
+          this.running.add(name)
+          this.deps.onChanged(bot.id)
+          continue
+        }
+        if (state === 'missing') {
+          setBotSandboxSchedule(name, false)
+          continue
+        }
+        await this.ensureRunning(bot)
+        started.push(name)
+      } catch (err) {
+        this.deps.warn?.(`sandbox ${name} was not started for its routines: ${err instanceof Error ? err.message : String(err)}`)
+      }
+    }
+    return started
   }
 
   private sweepOnTimer(): void {
     if (this.timer) return
-    this.timer = setInterval(() => { void this.sweepIdle() }, SWEEP_MS)
+    this.timer = setInterval(() => {
+      void this.sweepIdle()
+      if (this.scheduled.size) void this.startScheduled()
+    }, SWEEP_MS)
     this.timer.unref?.()
   }
 
@@ -385,6 +457,8 @@ export class SandboxManager {
   dispose(): void {
     if (this.timer) clearInterval(this.timer)
     this.timer = null
+    // Nothing more is started for its routines: `stopAll` passes each sandbox once.
+    this.scheduled.clear()
   }
 }
 
@@ -402,7 +476,7 @@ export function freeLoopbackPort(): Promise<number> {
 }
 
 /** The production manager: real backends, health and ports. */
-export function createSandboxManager(deps: Pick<SandboxManagerDeps, 'superoneHome' | 'cliVersion' | 'host' | 'onChanged' | 'hasSchedule' | 'warn'>): SandboxManager {
+export function createSandboxManager(deps: Pick<SandboxManagerDeps, 'superoneHome' | 'cliVersion' | 'host' | 'onChanged' | 'hasSchedule' | 'canRun' | 'warn'>): SandboxManager {
   return new SandboxManager({
     ...deps,
     backends: defaultSandboxBackends(spawnProcess),

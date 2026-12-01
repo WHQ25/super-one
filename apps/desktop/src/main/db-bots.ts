@@ -110,7 +110,8 @@ export function ensureBotsSchema(db: Database.Database): void {
       environment_id TEXT,
       connection_id TEXT,
       last_used_at TEXT NOT NULL,
-      created_at TEXT NOT NULL
+      created_at TEXT NOT NULL,
+      has_schedule INTEGER NOT NULL DEFAULT 0
     );
     -- User turns a Home Thread had at its last review, so the count survives a restart.
     CREATE TABLE IF NOT EXISTS bot_review_baselines (
@@ -140,6 +141,8 @@ export function ensureBotsSchema(db: Database.Database): void {
     CREATE INDEX IF NOT EXISTS idx_bot_reactions_session ON bot_message_reactions(session_id, created_at);
     CREATE INDEX IF NOT EXISTS idx_bot_reactions_bot ON bot_message_reactions(bot_id, created_at);
   `)
+  // Sandboxes recorded before the desktop remembered which have routines: each is asked the next time its node connects.
+  if (!hasColumn(db, 'bot_sandboxes', 'has_schedule')) db.exec('ALTER TABLE bot_sandboxes ADD COLUMN has_schedule INTEGER NOT NULL DEFAULT 0')
   const reactionCols = db.prepare('PRAGMA table_info(bot_message_reactions)').all() as Array<{ name: string }>
   if (!reactionCols.some((c) => c.name === 'reactor_kind')) {
     db.exec(`
@@ -176,14 +179,21 @@ export interface BotSandboxRow {
   connectionId: string | null
   lastUsedAt: string
   createdAt: string
+  /**
+   * The bot has a routine in this sandbox that is switched on, or comes back
+   * on when the bot is resumed, as last heard from its node: a stopped sandbox
+   * cannot be asked, and is started at launch for it.
+   */
+  hasSchedule: boolean
 }
 
-type DbSandbox = { name: string; bot_id: string; backend: string; port: number; gui_port: number | null; environment_id: string | null; connection_id: string | null; last_used_at: string; created_at: string }
+type DbSandbox = { name: string; bot_id: string; backend: string; port: number; gui_port: number | null; environment_id: string | null; connection_id: string | null; last_used_at: string; created_at: string; has_schedule: number }
 
 function mapSandbox(row: DbSandbox): BotSandboxRow {
   return {
     name: row.name, botId: row.bot_id, backend: row.backend, port: row.port, guiPort: row.gui_port,
     environmentId: row.environment_id, connectionId: row.connection_id, lastUsedAt: row.last_used_at, createdAt: row.created_at,
+    hasSchedule: row.has_schedule === 1,
   }
 }
 
@@ -201,7 +211,7 @@ export function insertBotSandboxRow(input: { name: string; botId: string; backen
   getDb().prepare(`
     INSERT INTO bot_sandboxes (name, bot_id, backend, port, gui_port, last_used_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(name) DO UPDATE SET bot_id = excluded.bot_id, backend = excluded.backend, port = excluded.port, gui_port = excluded.gui_port,
-      environment_id = NULL, connection_id = NULL, last_used_at = excluded.last_used_at
+      environment_id = NULL, connection_id = NULL, last_used_at = excluded.last_used_at, has_schedule = 0
   `).run(input.name, input.botId, input.backend, input.port, input.guiPort, now, now)
   return getBotSandboxRow(input.name)!
 }
@@ -212,6 +222,10 @@ export function setBotSandboxNode(name: string, node: { environmentId: string; c
 
 export function touchBotSandbox(name: string, at = new Date().toISOString()): void {
   getDb().prepare('UPDATE bot_sandboxes SET last_used_at = ? WHERE name = ?').run(at, name)
+}
+
+export function setBotSandboxSchedule(name: string, hasSchedule: boolean): void {
+  getDb().prepare('UPDATE bot_sandboxes SET has_schedule = ? WHERE name = ?').run(hasSchedule ? 1 : 0, name)
 }
 
 export function deleteBotSandboxRow(name: string): void {

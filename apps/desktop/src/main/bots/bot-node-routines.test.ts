@@ -14,7 +14,7 @@ import type { AgentRunConfig } from '@superone/shared/agent-types'
 import type { BotRuntime, BotSpec } from '@superone/shared/bot'
 import { harnessFromConfig, turnOptionsFromConfig } from '@superone/runtime/automations/service'
 import { parseAgentConfig } from '@superone/runtime/server/rpc-automations'
-import { botNodeRoutineHolds, ensureBotsSchema, getBotRow } from '../db-bots'
+import { botNodeRoutineHolds, ensureBotsSchema, getBotRow, getBotSandboxRow, insertBotSandboxRow, setBotSandboxNode } from '../db-bots'
 import { configureBotService, _resetBotServiceForTests, type BotService } from './bot-service'
 import { setBotNodePort, type BotNodePort } from './bot-node'
 import { setSandboxManager } from '../environment/managed-sandbox/sandbox-manager'
@@ -393,6 +393,89 @@ describe('a node bot\'s routines', () => {
     expect((await bots.applyUpdate(row.id, spec)).left).toEqual({ computer: 'sandbox' })
     expect(remove).toHaveBeenCalledTimes(2)
     expect(getBotRow(row.id)!.spec!.computer).toEqual(spec.computer)
+  })
+})
+
+describe('what a sandbox is started for when the app starts', () => {
+  const NAME = 'superone-bot-abcd'
+  const boxed: BotSpec = { ...spec, computer: { kind: 'sandbox', environmentId: NAME } }
+  const data = (botId: string) => ({ name: 'Watch CI', prompt: 'Check CI', agentConfig: { type: 'claude' as const }, schedule, botId, runTarget: 'isolated' as const })
+  const noted = () => getBotSandboxRow(NAME)!.hasSchedule
+
+  /** A sandbox bot whose sandbox runs, paired as `env-node`. */
+  function sandboxBot() {
+    setSandboxManager({
+      ensureRunning: async () => ({ environmentId: 'env-node', connectionId: 'conn-1' }),
+      view: () => ({ state: 'running' }),
+      stop: async () => {},
+      dispose: () => {},
+    } as unknown as Parameters<typeof setSandboxManager>[0])
+    const row = bots.create({ spec: boxed })
+    insertBotSandboxRow({ name: NAME, botId: row.id, backend: 'docker', port: 49_201, guiPort: null })
+    setBotSandboxNode(NAME, { environmentId: 'env-node', connectionId: 'conn-1' })
+    return row
+  }
+
+  it('is remembered with the sandbox from each change of the bot\'s routines', async () => {
+    const row = sandboxBot()
+    expect(noted()).toBe(false)
+    await createNodeBotRoutine(row.id, data(row.id), { superoneHome: home, enabled: false })
+    expect(noted()).toBe(false)
+    const made = await createNodeBotRoutine(row.id, data(row.id), { superoneHome: home, enabled: true })
+    expect(noted()).toBe(true)
+    await setNodeBotRoutineEnabled(row.id, made.id, false)
+    expect(noted()).toBe(false)
+    await setNodeBotRoutineEnabled(row.id, made.id, true)
+    expect(noted()).toBe(true)
+  })
+
+  it('stays remembered through a pause, whose routines come back on at the resume', async () => {
+    const row = sandboxBot()
+    const a = routine(row.id)
+    await bots.setPaused(row.id, true)
+    expect(on()).toEqual({ [a.id]: false })
+    expect(noted()).toBe(true)
+    // Switched off by the user during the pause: nothing is left to come back.
+    await setNodeBotRoutineEnabled(row.id, a.id, false)
+    expect(noted()).toBe(false)
+    await setNodeBotRoutineEnabled(row.id, a.id, true)
+    expect(noted()).toBe(true)
+    // A routine made during the pause waits for the resume too.
+    await setNodeBotRoutineEnabled(row.id, a.id, false)
+    await createNodeBotRoutine(row.id, data(row.id), { superoneHome: home, enabled: true })
+    expect(noted()).toBe(true)
+    await bots.setPaused(row.id, false)
+    expect(noted()).toBe(true)
+  })
+
+  it('follows what the node says each time it connects, and keeps what it knew when the node cannot be asked', async () => {
+    const row = sandboxBot()
+    const a = routine(row.id)
+    await syncNodeBotsOn('env-node')
+    expect(noted()).toBe(true)
+    // It ran its one time and the node switched it off.
+    a.enabled = false
+    failing = 'automation.list'
+    await syncNodeBotsOn('env-node')
+    expect(noted()).toBe(true)
+    failing = null
+    await syncNodeBotsOn('env-node')
+    expect(noted()).toBe(false)
+    // A list read for the panel may be older than a change made meanwhile: it adds a routine, and never takes the last one away.
+    await listNodeBotRoutines(getBotRow(row.id)!)
+    expect(noted()).toBe(false)
+    a.enabled = true
+    await listNodeBotRoutines(getBotRow(row.id)!)
+    expect(noted()).toBe(true)
+    a.enabled = false
+    await listNodeBotRoutines(getBotRow(row.id)!)
+    expect(noted()).toBe(true)
+  })
+
+  it('is nothing a paired machine keeps', async () => {
+    const row = bots.create({ spec })
+    await createNodeBotRoutine(row.id, data(row.id), { superoneHome: home, enabled: true })
+    expect(db.prepare('SELECT COUNT(*) AS n FROM bot_sandboxes').get()).toEqual({ n: 0 })
   })
 })
 

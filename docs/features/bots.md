@@ -769,9 +769,30 @@ exactly as a bot on a paired node (§On a paired node), with the same limits.
   it, whenever it was started, unless its bot runs and has a routine switched
   on there (`nodeBotHasEnabledRoutine`): stopped, it would never run it. Every
   sandbox is stopped when the app quits (`stopAll`; quitting waits a few
-  seconds for it) and starts again when its bot is opened, so a sandbox bot's
-  routines do not run while the app is closed, nor after a restart until the
-  bot is opened. Deleting the bot removes the sandbox and forgets the pairing. The bot's row and
+  seconds for it), so a sandbox bot's routines do not run while the app is
+  closed, and a run whose time passed meanwhile is not made up: the node's
+  scheduler works out each next run from the moment it starts.
+- **Routines after a restart.** A stopped sandbox cannot be asked for its
+  routines, so `bot_sandboxes.has_schedule` keeps what its node last said: a
+  routine of the bot is switched on there, or is held to come back on at the
+  resume. It is written from each change of the bot's routines and each time
+  its node connects (`noteSandboxSchedule`), never from a failed question; a
+  list read for the panel or the idle check may be older than a change made
+  meanwhile, so it records a routine it sees and never the lack of one. About 15 seconds
+  after launch `SandboxManager.startScheduled` starts those sandboxes one at a
+  time: only one its bot still runs in, of a bot that is not paused, and only
+  one the backend reports as stopped. A sandbox that is gone took its routines
+  with it; it is not made again unasked and the record is cleared, as it is
+  when a sandbox is created anew. With the backend not up yet (Docker Desktop
+  still starting) the sandbox waits and is tried on each sweep, every five
+  minutes, until the backend answers; then it is tried once, and a failure
+  shows on the bot's row. The user's own Start or Stop meanwhile takes the
+  sandbox off that list, so a Stop is not undone in the same run; the next
+  launch starts it again. A sandbox recorded by an earlier version has no such
+  record until its node next connects, so it is first started by opening its
+  bot. A paused bot's sandbox is not started; the resume starts it to switch
+  the routines back on.
+- **Removal and display.** Deleting the bot removes the sandbox and forgets the pairing. The bot's row and
   its Activity Panel Bot Info tab show starting, running, stopped, errors and a missing backend.
 
 ## On the phone

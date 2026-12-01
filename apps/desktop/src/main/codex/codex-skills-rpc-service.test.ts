@@ -145,6 +145,14 @@ describe('CodexSkillsRpcService.setEnabled', () => {
     await service.setEnabled('/p', { path: '/u/skills/lint' }, true)
   })
 
+  it('sends only the name when both selectors are provided', async () => {
+    const service = makeService(async (_method, params) => {
+      expect(params).toEqual({ name: 'lint', enabled: true })
+      return {}
+    })
+    await service.setEnabled('/p', { name: 'lint', path: '/u/skills/lint' }, true)
+  })
+
   it('rejects when neither name nor path is provided', async () => {
     const request = vi.fn()
     const service = makeService(request as never)

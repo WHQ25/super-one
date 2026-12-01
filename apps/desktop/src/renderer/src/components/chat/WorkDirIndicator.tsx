@@ -1,5 +1,5 @@
-import { useEffect, useState, useCallback, useMemo, useId, type ComponentType, type FormEvent, type ReactNode } from 'react'
-import { motion, useReducedMotion } from 'motion/react'
+import { useEffect, useLayoutEffect, useRef, useState, useCallback, useMemo, useId, type ComponentType, type FormEvent, type ReactNode } from 'react'
+import { motion, useAnimate, useReducedMotion } from 'motion/react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { GitBranch, GitCommit, GitFork, ChevronDown, ChevronRight, Check, Circle, Plus } from 'lucide-react'
@@ -206,10 +206,9 @@ function CheckoutPanel({
 const TAB_PANEL_SPRING = { type: 'spring', bounce: 0.15, duration: 0.3 } as const
 
 /**
- * One Local / Worktree body. Both panels stay mounted, so the carry row is
- * already in the worktree layout when the spring starts and the height lands
- * on the final size. `open` is a prop, not a ref: the React compiler drops
- * ref reads during render and that left the transition at duration 0.
+ * A collapsible section inside a tab body. `open` is a prop, not a ref: the
+ * React compiler drops ref reads during render and that left the transition
+ * at duration 0.
  */
 function PanelHeight({ open, children }: { open: boolean; children: ReactNode }) {
   const reduceMotion = useReducedMotion()
@@ -225,6 +224,92 @@ function PanelHeight({ open, children }: { open: boolean; children: ReactNode })
         {children}
       </div>
     </motion.div>
+  )
+}
+
+/**
+ * The Local and Worktree bodies share one slot under the tabs, and only the slot
+ * height springs. The popover opens upward from the chip, so stacked collapsing
+ * bodies shoved the outgoing one down while the incoming one grew above it.
+ * Both bodies stay mounted, so the carry row is already laid out when the spring
+ * starts. The height is pinned only during a switch; at rest the slot is auto,
+ * so nested sections and loaded lists size it without lag.
+ */
+function TabPanelSlot({ value, panels }: { value: string; panels: { value: string; node: ReactNode }[] }) {
+  const reduceMotion = useReducedMotion()
+  const [scope, animate] = useAnimate<HTMLDivElement>()
+  // The slot's height at rest: the next switch starts from it, since the new body is already laid out.
+  const restHeight = useRef(0)
+  const switching = useRef(false)
+  const mounted = useRef(false)
+
+  useEffect(() => {
+    const slot = scope.current
+    if (!slot) return
+    const observer = new ResizeObserver(() => {
+      if (!switching.current) restHeight.current = slot.offsetHeight
+    })
+    observer.observe(slot)
+    return () => observer.disconnect()
+  }, [scope])
+
+  useLayoutEffect(() => {
+    if (!mounted.current) {
+      mounted.current = true
+      return
+    }
+    const slot = scope.current
+    const body = slot?.querySelector<HTMLElement>(`[data-panel="${value}"]`)
+    if (!slot || !body || reduceMotion) return
+    // A switch cut short keeps its in-flight height, so the next spring picks up from there.
+    const from = switching.current ? slot.offsetHeight : restHeight.current
+    switching.current = true
+    slot.style.height = `${from}px`
+    let target = body.offsetHeight
+    let controls = animate(slot, { height: target }, TAB_PANEL_SPRING)
+    let current = true
+    const settle = (run: typeof controls) => {
+      void run.then(() => {
+        // Only the latest spring of the latest switch hands the slot back to auto.
+        if (!current || run !== controls) return
+        switching.current = false
+        slot.style.height = ''
+        restHeight.current = slot.offsetHeight
+        observer.disconnect()
+      })
+    }
+    // The new body can still change mid-switch, e.g. a branch list arriving.
+    const observer = new ResizeObserver(() => {
+      if (body.offsetHeight === target) return
+      target = body.offsetHeight
+      controls = animate(slot, { height: target }, TAB_PANEL_SPRING)
+      settle(controls)
+    })
+    observer.observe(body)
+    settle(controls)
+    return () => {
+      current = false
+      observer.disconnect()
+      controls.stop()
+    }
+  }, [value, reduceMotion, scope, animate])
+
+  return (
+    <div ref={scope} className="overflow-hidden" data-slot="workdir-panel">
+      {panels.map((panel) => (
+        <motion.div
+          key={panel.value}
+          initial={false}
+          animate={{ opacity: panel.value === value ? 1 : 0 }}
+          transition={reduceMotion ? { duration: 0 } : { duration: 0.15 }}
+          hidden={panel.value !== value}
+          data-panel={panel.value}
+          className="flow-root"
+        >
+          {panel.node}
+        </motion.div>
+      ))}
+    </div>
   )
 }
 
@@ -1130,7 +1215,7 @@ function WorkDirIndicatorExperiment({ compact = false, isGitRepo, onRepositoryRe
                     <TabsTrigger value="worktree" className="py-1.5" disabled={isGitRepo === false}>{t('sidebar.hover.worktree')}</TabsTrigger>
                   </TabsList>
                 </div>
-                <PanelHeight open={modeValue === 'checkout'}>
+                <TabPanelSlot value={modeValue} panels={[{ value: 'checkout', node: (
                   <>
                   <form className="border-b px-3 py-2" onSubmit={submitSearch}>
                     <input
@@ -1197,8 +1282,8 @@ function WorkDirIndicatorExperiment({ compact = false, isGitRepo, onRepositoryRe
                     </>
                   )}
                   </>
-                </PanelHeight>
-                <PanelHeight open={modeValue === 'worktree'}>
+                ) }, { value: 'worktree', node: (
+                  <>
                   {/* A started session's worktree tab only forks. Searching worktrees does nothing there. */}
                   {!isOldSession && (
                     <form className="border-b px-3 py-2" onSubmit={submitSearch}>
@@ -1260,7 +1345,8 @@ function WorkDirIndicatorExperiment({ compact = false, isGitRepo, onRepositoryRe
                       </>
                     )}
                   </TabsContent>
-                </PanelHeight>
+                  </>
+                ) }]} />
               </Tabs>
             </>
           )}

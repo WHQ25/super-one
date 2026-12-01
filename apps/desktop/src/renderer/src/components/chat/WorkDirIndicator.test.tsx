@@ -407,6 +407,7 @@ describe('merged status chip', () => {
 
     await user.click(screen.getByRole('tab', { name: 'Local' }))
     expect(screen.getByPlaceholderText('Search or create branch…')).toBeTruthy()
+    expect(screen.queryByText('Fork to new worktree')).not.toBeVisible()
   })
 
   it('includes carry local changes in the worktree panel on the tab switch', async () => {

@@ -329,7 +329,7 @@ export const PendingDetachChip: Story = { args: { pendingBase: 'release/2.4', pe
 /** A session that already has messages stays on its worktree. */
 export const StartedWorktreeChip: Story = { args: { activePath: WT('dirty'), started: true }, play: openPopover }
 
-/** A started session's worktree tab only forks. */
+/** A started session's worktree tab only forks. Switching back hides that body at once, so nothing slides down. */
 export const StartedLocal: Story = {
   args: { started: true },
   play: async ({ canvasElement }) => {
@@ -345,6 +345,7 @@ export const StartedLocal: Story = {
     await userEvent.click(body.getByRole('tab', { name: 'Local' }))
     await waitFor(() => {
       expect(body.getByPlaceholderText('Search or create branch…')).toBeTruthy()
+      expect(body.queryByRole('checkbox', { name: /carry local changes/i })).toBeNull()
     })
   },
 }

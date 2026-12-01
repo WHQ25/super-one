@@ -29,7 +29,7 @@ describe('host wakes in the Codex backing thread', () => {
 
   it.each([false, true])('hides unmarked cached wakes with delegation prompts kept=%s', (keepDelegationPrompts) => {
     const request = row('request', 'user', 'Review the implementation')
-    const wakes = ['collab-message:message-1', 'collab-link:grant-1', 'collab-stop:child:stop-1']
+    const wakes = ['collab-message:message-1', 'collab-link:grant-1', 'collab-stop:child:stop-1', 'restart-resume:s1:1700000000000']
       .map(id => row(id, 'user', prompt, 'turn'))
     const reply = source()
     const result = mergeCodexThreadMessages([request, reply], {

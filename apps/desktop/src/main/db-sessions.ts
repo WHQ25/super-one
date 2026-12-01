@@ -1,4 +1,5 @@
 import { getDb } from './database'
+import { restartedTurnMessageIds } from '@superone/runtime/session/restart-resume'
 import { getProjectId } from './recent-folders'
 import { serializeMessageContent, rowToChatMessage, deriveHarnessId, deriveAcpAgentId, storedSelectedModel, harnessIdFromProviderId } from './session/session-repo'
 import { activityHarnessKind, recordSessionStarted, recordMessageCounts } from './usage-stats-service'
@@ -658,6 +659,19 @@ export function readSessionHarnessId(sessionId: string): HarnessId | null {
 export function sessionExists(sessionId: string): boolean {
   const row = getDb().prepare('SELECT 1 FROM sessions WHERE id = ?').get(sessionId) as unknown
   return row !== undefined
+}
+
+/**
+ * An update restart cut the session's last turn off and a model-only turn
+ * continues it (`session/restart-resume.ts`): its messages read as complete,
+ * not interrupted. A row the quit left `streaming` would read as interrupted too.
+ */
+export function settleRestartedTurn(sessionId: string): void {
+  const rows = getDb()
+    .prepare('SELECT id, role, status FROM chat_messages WHERE session_id = ? ORDER BY sort_order')
+    .all(sessionId) as Array<{ id: string; role: string; status: string }>
+  const settle = getDb().prepare("UPDATE chat_messages SET status = 'complete' WHERE session_id = ? AND id = ?")
+  for (const messageId of restartedTurnMessageIds(rows)) settle.run(sessionId, messageId)
 }
 
 export function sessionHasMessages(sessionId: string): boolean {

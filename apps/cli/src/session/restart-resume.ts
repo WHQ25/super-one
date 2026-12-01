@@ -10,23 +10,23 @@ import {
 } from '@superone/runtime/session/restart-resume'
 import type { SessionRuntime } from '@superone/runtime/session'
 
-type Sessions = Pick<SessionRuntime, 'get' | 'sendWithoutLease' | 'streamingSessionIds'>
+type Sessions = Pick<SessionRuntime, 'get' | 'sendWithoutLease' | 'prepareRestart' | 'settleRestartedTurn'>
 
 /**
  * On stop: when an upgrade's restart script announced this stop, record the
  * running sessions so the next start continues them. Must run before the
  * runtime aborts its turns.
  */
-export function recordNodeRestartResumes(nodeHome: string, sessions: Pick<Sessions, 'streamingSessionIds'>): void {
+export function recordNodeRestartResumes(nodeHome: string, sessions: Pick<Sessions, 'prepareRestart'>): void {
   try {
     if (!takeRestartIntent(join(nodeHome, RESTART_INTENT_FILE))) return
-    writeRestartResume(join(nodeHome, RESTART_RESUME_FILE), sessions.streamingSessionIds())
+    writeRestartResume(join(nodeHome, RESTART_RESUME_FILE), sessions.prepareRestart())
   } catch (error) {
     console.warn('[restart-resume] could not record running sessions', error)
   }
 }
 
-/** On start: continue the sessions the last intentional restart interrupted. */
+/** On start: continue, unnoticed, the turns the last intentional restart cut off. */
 export async function resumeNodeSessionsAfterRestart(nodeHome: string, sessions: Sessions, retryDelayMs?: number): Promise<void> {
   // A marker left by a restart that never reached this node must not turn a
   // later, unrelated stop into one that resumes.
@@ -39,14 +39,15 @@ export async function resumeNodeSessionsAfterRestart(nodeHome: string, sessions:
     // Cut off before the harness created its own session: a continuation
     // would reach an agent with no memory of the task.
     if (!session.providerResume) return
-    // The session's stored model, permission and sandbox settings apply, as
-    // for any send that does not override them.
+    sessions.settleRestartedTurn(sessionId)
+    // A model-only host wake: no bubble. The session's stored model,
+    // permission and sandbox settings apply.
     await sessions.sendWithoutLease({
       sessionId,
       text: RESTART_RESUME_MESSAGE,
       requestId: clientMessageId,
       clientMessageId,
-      echoUserMessage: true,
+      source: 'task-notification',
     }, { onInputAccepted: accepted })
   }, {
     ...(retryDelayMs !== undefined ? { retryDelayMs } : {}),

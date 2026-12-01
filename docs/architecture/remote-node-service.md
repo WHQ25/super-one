@@ -634,8 +634,8 @@ Client acknowledgement is a delivery cursor, not a shared `read` flag.
 | Failure | Agent turn | PTY | Pending interaction | Recovery result |
 |---|---|---|---|---|
 | Client/network/SSH tunnel disconnect | continues | continues | remains pending | reconnect snapshot plus cursor resumes the same live runtime |
-| Desktop-initiated node upgrade | interrupted, then continued | closes | persisted | the restart script leaves `restart-intent` in the node home; the stopping node records its running sessions and the new build sends each a continuation message on its provider session |
-| Desktop app update (its own Restart, or `app.update`) | interrupted, then continued | closes | not restored | the quit to install records the running sessions; the relaunched app sends each a continuation message |
+| Desktop-initiated node upgrade | interrupted, then continued | closes | persisted | the restart script leaves `restart-intent` in the node home; the stopping node records its running turns (their interruption logged as `node_restart`); the new build settles each cut-off reply with a durable `message_complete` and continues the turn with a model-only host wake on its provider session |
+| Desktop app update (its own Restart, or `app.update`) | interrupted, then continued | closes | not restored | the quit to install records the running turns; the relaunched app settles their cut-off replies before any session loads and continues each with a model-only host wake |
 | Other graceful node restart | interrupted | closes | persisted | Session remains usable; later turns resume from provider metadata (`coldSessionResume`) |
 | Node or systemd crash | dies with the node cgroup | dies | persisted | startup reconciliation marks running work interrupted, keeps committed output, permits a later turn from durable resume state |
 | Provider subprocess crash | current turn ends in error/interrupted | unaffected | reconciled | provider restarts for a later turn |
@@ -644,7 +644,8 @@ The node advertises `coldSessionResume: true` and `turnReattach: false`; no
 harness reattaches an in-flight turn across a node restart. Continuing after an
 upgrade is a new turn (`packages/runtime/src/session/restart-resume.ts`), sent
 once and only after an announced stop, so a crash never resumes a turn by
-itself. The node being stopped records the sessions, so continuing starts with
+itself. It is meant to go unnoticed: the cut-off reply is settled as complete
+and the continuation is a model-only host wake with no bubble. The node being stopped records the sessions, so continuing starts with
 the first upgrade *from* a build that has it.
 
 A disconnected client never causes permission escalation: a turn needing

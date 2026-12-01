@@ -199,25 +199,26 @@ async function handleHarnessResources(
     const force = p.force === true
     const claudeCatalog = claudeCatalogFor(ctx, apiProviderId ?? null, project.path, force)
 
-    // No bound credential: ask the harness on this node what it serves. The
-    // built-in slug table only stands in when that probe comes back empty.
+    // No bound credential: ask the harness on this node what it serves. A
+    // built-in slug table (Codex only) stands in when that probe comes back empty.
     const probeModels = async (hid: string): Promise<ModelOption[]> => {
       if (hid === 'opencode' && nativeOpenCode) return nativeOpenCode.models
       const probe = ctx.probeModels ?? defaultProbeModels(ctx, apiProviderId ?? null, claudeCatalog, force)
       const probed = await probe(hid, project.path)
       if (probed.length > 0) return probed
-      // Substituting the built-in slug table is a lie the client cannot detect —
-      // it looks like a real catalog. Say so here so `journalctl -u superone`
-      // explains a stale picker instead of leaving it to guesswork.
-      console.warn(
-        `[harness.resources] ${hid} probe returned no models; serving the built-in fallback table`,
-      )
-      return listHarnessModels(
+      const fallback = listHarnessModels(
         ctx.providers,
         hid,
         apiProviderId ?? null,
         providerOptions,
       ) as ModelOption[]
+      // Substituting the built-in slug table is a lie the client cannot detect —
+      // it looks like a real catalog. Say so here so `journalctl -u superone`
+      // explains a stale or empty picker instead of leaving it to guesswork.
+      console.warn(
+        `[harness.resources] ${hid} probe returned no models; ${fallback.length > 0 ? 'serving the built-in fallback table' : 'serving none'}`,
+      )
+      return fallback
     }
 
     const bundle = await collectHarnessResources({

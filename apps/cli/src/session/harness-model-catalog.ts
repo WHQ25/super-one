@@ -29,8 +29,8 @@ export async function listNodeLiveHarnessModels({ store, harness, apiProviderId,
       cwd: homedir(), clientVersion: resolveCliReleaseVersion() })
   }
   if (harness === 'claude') {
-    // A custom credential with no models of its own keeps the stale slug
-    // table. The subscription catalog belongs to a Claude account login.
+    // A custom credential with no models of its own gets no catalog. The
+    // subscription catalog belongs to a Claude account login.
     if (apiProviderId && !isClaudeAccountProvider(apiProviderId)) return []
     const binaryPath = resolveClaudeBinaryPath({ harnesses: harnesses as HarnessManager | undefined })
     if (!binaryPath) {
@@ -48,7 +48,7 @@ export async function listNodeLiveHarnessModels({ store, harness, apiProviderId,
     })
     if (probed.length === 0) {
       console.warn(
-        '[provider.listModels] claude probe returned no models; serving the built-in fallback table',
+        '[provider.listModels] claude probe returned no models',
       )
     }
     return probed

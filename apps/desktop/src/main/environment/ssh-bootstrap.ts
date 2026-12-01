@@ -1,4 +1,5 @@
 import { remoteSuperoneHome, remoteNodePort, remoteSystemdUnitName } from './remote-data-path'
+import { RESTART_INTENT_FILE } from '@superone/runtime/session/restart-resume'
 import { renderSystemdUserUnit } from '../../../../cli/src/systemd/unit'
 import {
   findFreePort,
@@ -323,6 +324,9 @@ export function buildRemoteRestartCommand(input: {
     pathPrefix +
     [
       `mkdir -p ${nodeHome}/logs`,
+      // Announce the stop as an upgrade: the node records its running sessions
+      // and continues them once the new build is up.
+      `: > ${shellQuote(`${input.remoteNodeHome}/${RESTART_INTENT_FILE}`)}`,
       // Blocks until inactive (TimeoutStopSec=30) when the unit exists.
       `systemctl --user stop ${remoteSystemdUnitName()} >/dev/null 2>&1 || true`,
       killMatching('TERM'),

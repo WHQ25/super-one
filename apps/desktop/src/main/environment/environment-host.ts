@@ -3783,7 +3783,7 @@ export class EnvironmentHost {
 
   /**
    * Flag a node that trails this desktop. Never throws and never upgrades:
-   * `connect` stays non-destructive because other desktops may share the node.
+   * `connect` stays non-destructive; the sidebar acts on the flag.
    */
   private nodeUpgradeFor(
     known: KnownEnvironmentRecord,
@@ -3813,9 +3813,11 @@ export class EnvironmentHost {
   /**
    * Install this desktop's CLI version on an already-paired node and restart it.
    *
-   * Explicitly user-triggered — see {@link nodeUpgradeFor} for why connect will
-   * not do this on its own. Pairing survives: npm only replaces the launcher,
-   * while identity and credentials live in the node home.
+   * The sidebar runs this for every node {@link nodeUpgradeFor} flags. Pairing
+   * survives: npm only replaces the launcher, while identity and credentials
+   * live in the node home. Turns running on the node are not waited for: the
+   * restart script marks the stop as an upgrade and the new build continues them
+   * (`apps/cli/src/session/restart-resume.ts`).
    */
   async upgradeRemoteNode(
     connectionId: string,

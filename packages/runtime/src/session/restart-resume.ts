@@ -1,4 +1,4 @@
-import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 
 /**
  * Sessions to continue after an intentional restart (an app update or a node
@@ -66,7 +66,55 @@ export function takeRestartResume(filePath: string, now = Date.now(), maxAgeMs =
 export const RESTART_RESUME_MESSAGE =
   'SuperOne restarted to apply an update and interrupted your previous turn. Continue where you left off.'
 
-/** Idempotency key of one session's continuation, stable across delivery retries. */
-export function restartResumeMessageId(sessionId: string, at: number): string {
-  return `restart-resume:${sessionId}:${at}`
+/**
+ * Send each recorded session its continuation through `send`, which skips a
+ * session by returning without sending (gone, already running again, or never
+ * reached its harness's own session). A send that fails before the harness
+ * took the input (`accepted`) is retried with the same message id: the first
+ * one can race a harness that is still starting after launch. Once accepted,
+ * the turn is under way and a later failure is that turn's, not a reason to
+ * start another.
+ */
+export async function continueRecordedSessions(
+  record: RestartResumeRecord,
+  send: (sessionId: string, clientMessageId: string, accepted: () => void) => Promise<unknown>,
+  opts: { attempts?: number; retryDelayMs?: number; onError?: (sessionId: string, attempt: number, error: unknown) => void } = {},
+): Promise<void> {
+  const attempts = opts.attempts ?? 3
+  const retryDelayMs = opts.retryDelayMs ?? 10_000
+  await Promise.allSettled(record.sessionIds.map(async (sessionId) => {
+    const clientMessageId = `restart-resume:${sessionId}:${record.at}`
+    let accepted = false
+    for (let attempt = 1; attempt <= attempts; attempt++) {
+      try {
+        await send(sessionId, clientMessageId, () => { accepted = true })
+        return
+      } catch (error) {
+        opts.onError?.(sessionId, attempt, error)
+        if (accepted) return
+        if (attempt < attempts) await new Promise((resolve) => setTimeout(resolve, retryDelayMs))
+      }
+    }
+  }))
+}
+
+/**
+ * Marker an upgrade's restart script leaves in the node home before it stops
+ * the node: the stop it is about to receive is intentional, so the node
+ * records its running sessions (see {@link RESTART_RESUME_FILE}). Any other
+ * stop finds no fresh marker and records nothing.
+ */
+export const RESTART_INTENT_FILE = 'restart-intent'
+const RESTART_INTENT_MAX_AGE_MS = 10 * 60_000
+
+/** Whether a fresh restart marker is present; the marker is removed either way. */
+export function takeRestartIntent(filePath: string, now = Date.now()): boolean {
+  let modifiedAt: number
+  try {
+    modifiedAt = statSync(filePath).mtimeMs
+  } catch {
+    return false
+  }
+  rmSync(filePath, { force: true })
+  return now - modifiedAt <= RESTART_INTENT_MAX_AGE_MS
 }

@@ -102,6 +102,10 @@ describe('ssh-bootstrap helpers', () => {
     const startAt = command.indexOf('nohup')
     expect(termAt).toBeGreaterThan(-1)
     expect(startAt).toBeGreaterThan(termAt)
+    // The node learns the stop is an upgrade before it is signalled.
+    const intentAt = command.indexOf(': > /home/u/.superone/node/restart-intent')
+    expect(intentAt).toBeGreaterThan(-1)
+    expect(intentAt).toBeLessThan(termAt)
     // Wait for process exit, not only health-down (avoids EADDRINUSE / SQLITE_BUSY).
     expect(command).toContain('alive=0')
     expect(command).toContain('kill -9')

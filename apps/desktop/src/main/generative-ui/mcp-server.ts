@@ -41,20 +41,42 @@ interface WidgetToolsOptions {
    */
   fileAllowed?: (path: string) => boolean
   /**
+   * Set where the caller may save templates into a place of its own instead
+   * of the user's (a bot: docs/features/bots.md §Widget templates). Asked
+   * when a tool is about to read or write a saved template, with the one id
+   * it needs when it needs only one; null leaves the user's store in place.
+   */
+  ownTemplates?: (only?: string) => Promise<OwnTemplates | null>
+  /**
    * Whether this call's model gets the short acknowledgement instead of the payload.
    * Read at call time: it depends on who is calling. Absent means the full payload.
    */
   shortensResult?: () => boolean
 }
 
-function templateRoots(opts?: WidgetToolsOptions): TemplateRoots {
-  return { project: opts?.projectPath, user: superoneHome() }
+/** Templates a caller keeps for itself: where, and what follows a save or the end of the call. */
+export interface OwnTemplates {
+  roots: TemplateRoots
+  /** Called once a template was saved under `roots`, before the tool answers. */
+  saved?: (id: string) => Promise<void>
+  /** Called when the tool is done with `roots`. */
+  done?: () => void
+}
+
+/** Run `use` on the store this call reads and writes: the caller's own, or the user's and the project's. */
+async function withTemplates<T>(opts: WidgetToolsOptions | undefined, only: string | undefined, use: (store: OwnTemplates, own: boolean) => T | Promise<T>): Promise<T> {
+  const own = await opts?.ownTemplates?.(only)
+  try {
+    return await use(own ?? { roots: { project: opts?.projectPath, user: superoneHome() } }, !!own)
+  } finally {
+    own?.done?.()
+  }
 }
 
 export async function listWidgetTemplatesHandler(opts?: WidgetToolsOptions) {
   const { listTemplates, formatTemplateList } = await import('./template-store')
   const { formatNativeTemplateList } = await import('./native-widget-payload')
-  const formatted = formatTemplateList(listTemplates(templateRoots(opts)))
+  const formatted = await withTemplates(opts, undefined, ({ roots }, own) => formatTemplateList(listTemplates(roots), own))
   const saved = formatted || '# Saved widget templates\n\nNo saved templates are available.'
   // Native templates lead: they are always available and are the right answer whenever the agent
   // would otherwise hand-write a gallery, so they should be seen before the saved list.
@@ -128,7 +150,10 @@ export async function executeWidgetShowTool(
     return executeNativeWidget(template, title, data, opts)
   }
 
-  const built = buildWidgetPayload(templateRoots(opts), showArgs)
+  // Only a saved template is read from a store; new code needs none.
+  const built = template
+    ? await withTemplates(opts, template, ({ roots }) => buildWidgetPayload(roots, showArgs))
+    : buildWidgetPayload({}, showArgs)
   if (!built.payload) {
     return { content: [{ type: 'text' as const, text: built.error ?? 'widget_show failed.' }], isError: true }
   }
@@ -155,25 +180,32 @@ export async function executeWidgetSaveTool(
   const inputSchema = jsonObjectRecord(args.inputSchema)
   const layout = args.layout === 'fluid' || args.layout === 'fixed' ? args.layout : undefined
   const scope = args.scope === 'project' || args.scope === 'user' ? args.scope : undefined
-  const roots = templateRoots(opts)
   const target = scope ?? 'project'
-  if (target === 'project' && !roots.project) {
-    return { content: [{ type: 'text' as const, text: 'No project is open, so this template can only be saved with scope "user".' }], isError: true }
-  }
+  const refused = (text: string) => ({ content: [{ type: 'text' as const, text }], isError: true })
   try {
-    const { allocateTemplateId, saveTemplate } = await import('./template-store')
-    const resolvedId = allocateTemplateId(roots, id, target)
-    const existed = resolvedId === id
-    const saved = saveTemplate(roots, { id: resolvedId, scope: target, code, title, description, inputSchema, layout })
-    return {
-      content: [{
-        type: 'text' as const,
-        text: `${existed ? 'Updated' : 'Saved'} widget template "${saved.id}" (${target} scope, v${saved.version}). `
-          + `Re-render it with widget_show({ template: "${saved.id}", data: { ... } }).`,
-      }],
-    }
+    return await withTemplates(opts, id, async (store) => {
+      const { roots } = store
+      if (target === 'user' && !roots.user) {
+        return refused('A bot saves widget templates into its own home, not into the user\'s library. Leave scope out.')
+      }
+      if (target === 'project' && !roots.project) {
+        return refused('No project is open, so this template can only be saved with scope "user".')
+      }
+      const { allocateTemplateId, saveTemplate } = await import('./template-store')
+      const resolvedId = allocateTemplateId(roots, id, target)
+      const existed = resolvedId === id
+      const saved = saveTemplate(roots, { id: resolvedId, scope: target, code, title, description, inputSchema, layout })
+      await store.saved?.(saved.id)
+      return {
+        content: [{
+          type: 'text' as const,
+          text: `${existed ? 'Updated' : 'Saved'} widget template "${saved.id}" (${target} scope, v${saved.version}). `
+            + `Re-render it with widget_show({ template: "${saved.id}", data: { ... } }).`,
+        }],
+      }
+    })
   } catch (err) {
-    return { content: [{ type: 'text' as const, text: `Could not save widget template: ${err instanceof Error ? err.message : String(err)}` }], isError: true }
+    return refused(`Could not save widget template: ${err instanceof Error ? err.message : String(err)}`)
   }
 }
 

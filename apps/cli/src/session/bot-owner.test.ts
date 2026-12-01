@@ -31,6 +31,8 @@ describe('a bot session on this node', () => {
       try {
         const names = (await client.listTools()).tools.map((tool) => tool.name)
         for (const name of ['notify_user', 'room_send', 'room_read', 'work_session_answer']) expect(names.includes(name), `${sessionId} ${name}`).toBe(offered)
+        // Its templates are its own, in its home here: any session of the bot may save one, and no one else's is offered it.
+        expect(names.includes('widget_save'), `${sessionId} widget_save`).toBe(sessionId !== 'plain')
         // Reactions and managing bots are not offered here.
         expect(names).not.toContain('message_react')
         expect(names).not.toContain('bot_apply')
@@ -46,6 +48,19 @@ describe('a bot session on this node', () => {
     }
     expect(requestHostAction).toHaveBeenCalledWith(expect.objectContaining({
       sessionId: 'home', toolName: 'notify_user', toolGroup: 'superone', args: { message: 'Approve the deploy?' }, replayPolicy: 'unsafe',
+    }))
+  })
+
+  it('sends a template to save to the desktop, never replayed', async () => {
+    const requestHostAction = vi.fn<HostActionRequestFn>(async () => ({ actionId: 'a1', state: 'succeeded', result: reply }) as HostActionTerminalResult)
+    const client = await connect('work', requestHostAction)
+    try {
+      await client.callTool({ name: 'widget_save', arguments: { id: 'burndown', title: 'Burndown', code: '<div>burndown</div>' } })
+    } finally {
+      await client.close()
+    }
+    expect(requestHostAction).toHaveBeenCalledWith(expect.objectContaining({
+      sessionId: 'work', toolName: 'widget_save', toolGroup: 'superone', args: { id: 'burndown', title: 'Burndown', code: '<div>burndown</div>' }, replayPolicy: 'unsafe',
     }))
   })
 

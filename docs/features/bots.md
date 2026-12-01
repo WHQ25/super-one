@@ -594,6 +594,43 @@ runs as it does for any session on that node. Left open on purpose:
 `browser_tabs` with `localhost: "desktop"` opens this desktop's localhost in
 the bot's tab, as it does for any session on a node.
 
+### Widget templates
+
+A bot works with three kinds of saved widget templates, wherever it runs
+(`bots/bot-widget-templates.ts`):
+
+- **Its own**, in the template folder of its home (`.superone/widget/` in a
+  release build). `widget_save` writes there and nowhere else: a save with
+  `scope: "user"` is refused, and a save under the id of a template that is
+  not its own lands in its home under a name of its own, so a bot cannot
+  replace a template other sessions are offered.
+- **Those of the computer it runs on**, which it renders and does not change.
+  For a bot on this machine that is the user's library. A paired machine or a
+  sandbox keeps no library this desktop reads, and this desktop's library is
+  not that computer's: a bot there is not shown it.
+- **Those of a project the user gave it**, which it renders and does not
+  change: the repository a session works in when it is one of the bot's
+  `projects` or one of its checkouts. On a node, that is the repository a
+  work session of the bot runs in. A bot that was not given a project reads
+  none of its templates.
+
+`widget_list_templates` marks each as `own`, `project` or `user`; a bot's own
+come first when two share an id. Templates the user saves from a bot's chat
+with the save button go to the user's library as before, and anyone else's
+session is unchanged.
+
+A bot on this machine has its home here. For a bot on a paired machine or in
+a sandbox the home and the repositories are on its own computer, so each call
+copies what it needs from there (one template for `widget_show`, the folders
+for a list) into a folder of that call alone, and a saved template is written
+back before the tool answers, the code before what describes it. Nothing of
+it stays on this desktop, and the bot can edit the files in its home with its
+own file tools. At most 200 templates of 1 MB a file are copied from a folder
+for one call. A session the bot left on a computer it moved away from has no
+templates. The node offers `widget_save` to a bot's sessions only
+(`host-action-mcp-core.ts`); a node that predates this offers a bot the list
+and the rendering, not the save.
+
 ## Rooms
 
 A room (`db-bot-rooms.ts`, `bots/bot-rooms.ts`) is group chat between the user

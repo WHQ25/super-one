@@ -406,6 +406,8 @@ export function createSuperoneMcpServer(sessionId: string, projectPath?: string)
     sessionId,
     isShownOnDesktop: isShownOnDesktop(sessionId),
     shortensResult: shortensSessionWidgetResult(sessionId),
+    // A bot saves widget templates into its own home (bots/bot-widget-templates.ts).
+    ownTemplates: async (only) => (await import('../bots/bot-widget-templates')).botOwnTemplates(sessionId, undefined, getSessionHost()?.getSession(sessionId)?.cwd || projectPath, only),
     resolveSessionRoot: () => getSessionHost()?.getSession(sessionId)?.cwd || projectPath,
   })
   registerBrowserTools(server, sessionId)

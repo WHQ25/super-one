@@ -304,6 +304,15 @@ export async function readNodeSessionBotOwner(environmentId: string, sessionId: 
   return owner && typeof owner.botId === 'string' && typeof owner.role === 'string' ? { botId: owner.botId, role: owner.role } : null
 }
 
+/** The node project a session runs in, as the node records it; null when the node has no such session. Throws when the node cannot be asked. */
+export async function nodeSessionProject(environmentId: string, sessionId: string): Promise<string | null> {
+  const { getEnvironmentHost } = await import('../environment/environment-host')
+  const gateway = getEnvironmentHost().getGateway(environmentId)
+  if (!gateway) throw new Error('the node is not connected')
+  const record = await gateway.sessions.get({ environmentId, sessionId }, { includeTranscript: false }) as { projectId?: unknown } | null | undefined
+  return typeof record?.projectId === 'string' && record.projectId ? record.projectId : null
+}
+
 /** A bot's session on a node, as a call arriving from that node identifies it. */
 export interface NodeBotSession {
   bot: BotRow

@@ -34,6 +34,8 @@ import { collabAgentDetail, collabAgentSummary, unknownCollabAgentMessage } from
 import { SESSION_CLEANUP_HOST_ACTION_DEADLINE_MS } from '@superone/shared/session-cleanup'
 import { HOST_ACTION_TERMINAL_DESCRIPTORS } from '@superone/shared/environment/host-action-terminal-descriptors'
 import { HOST_ACTION_BOT_NOTIFY_DESCRIPTORS } from '@superone/shared/environment/host-action-bot-descriptors'
+import type { HostActionSuperoneToolDescriptor } from '@superone/shared/environment/host-action-superone-descriptors'
+import { WIDGET_SAVE_DESCRIPTOR } from '@superone/shared/environment/host-action-widget-descriptors'
 import type { SessionBotOwner } from '@superone/runtime/session'
 import { jsonSchemaToZodShape } from './json-schema-to-zod'
 
@@ -159,6 +161,8 @@ export function createHostActionMcpServer(
     registerBotHostTools(server, superoneSessionId, requestHostAction)
     if (opts?.botWork) registerBotWorkTool(server, superoneSessionId, opts.botWork)
   }
+  // A bot keeps widget templates of its own in its home here, so every session of a bot may save one.
+  if (owner) registerHostTool(server, superoneSessionId, requestHostAction, WIDGET_SAVE_DESCRIPTOR, 'unsafe')
   if (opts?.collab) {
     const external = opts.hasExternalParent
     registerNodeCollabTools(
@@ -255,20 +259,30 @@ function registerBotWorkTool(server: McpServer, superoneSessionId: string, answe
 function registerBotHostTools(server: McpServer, superoneSessionId: string, requestHostAction: HostActionRequestFn): void {
   for (const tool of HOST_ACTION_BOT_NOTIFY_DESCRIPTORS) {
     const replayPolicy = BOT_HOST_TOOL_REPLAY[tool.name]
-    if (!replayPolicy) continue
-    server.registerTool(
-      tool.name,
-      { description: tool.description, inputSchema: jsonSchemaToZodShape(tool.inputSchema) },
-      async (args, extra) => hostActionToolReply(await requestHostAction({
-        sessionId: superoneSessionId,
-        toolName: tool.name,
-        toolGroup: HOST_ACTION_TOOL_GROUPS.superone,
-        args: args ?? {},
-        replayPolicy,
-        signal: extra?.signal,
-      })),
-    )
+    if (replayPolicy) registerHostTool(server, superoneSessionId, requestHostAction, tool, replayPolicy)
   }
+}
+
+/** A tool of a bot's session that the desktop answers as a Host Action. */
+function registerHostTool(
+  server: McpServer,
+  superoneSessionId: string,
+  requestHostAction: HostActionRequestFn,
+  tool: HostActionSuperoneToolDescriptor,
+  replayPolicy: HostActionReplayPolicy,
+): void {
+  server.registerTool(
+    tool.name,
+    { description: tool.description, inputSchema: jsonSchemaToZodShape(tool.inputSchema) },
+    async (args, extra) => hostActionToolReply(await requestHostAction({
+      sessionId: superoneSessionId,
+      toolName: tool.name,
+      toolGroup: HOST_ACTION_TOOL_GROUPS.superone,
+      args: args ?? {},
+      replayPolicy,
+      signal: extra?.signal,
+    })),
+  )
 }
 
 /**

@@ -243,14 +243,20 @@ async function runSuperoneMcpTool(
 
   // The widget tools are listed among the built-ins but have no case there, so they are
   // dispatched first.
+  // A bot saves widget templates into its own home, wherever its session runs.
+  const ownTemplates = async (only?: string) => {
+    const session = getSessionHost()?.getSession(sessionId)
+    return (await import('../bots/bot-widget-templates')).botOwnTemplates(sessionId, connectionId, session?.cwd || session?.projectPath, only)
+  }
+
   if (toolName === WIDGET_LIST_TEMPLATES_NAME) {
     const projectPath = getSessionHost()?.getSession(sessionId)?.projectPath
-    return listWidgetTemplatesHandler({ projectPath })
+    return listWidgetTemplatesHandler({ projectPath, ownTemplates })
   }
 
   if (toolName === WIDGET_SAVE_NAME) {
     const projectPath = getSessionHost()?.getSession(sessionId)?.projectPath
-    return executeWidgetSaveTool(args, { projectPath })
+    return executeWidgetSaveTool(args, { projectPath, ownTemplates })
   }
 
   if (toolName === WIDGET_SHOW_NAME) {
@@ -261,6 +267,7 @@ async function runSuperoneMcpTool(
       sessionId,
       isShownOnDesktop: isShownOnDesktop(sessionId),
       shortensResult: shortensSessionWidgetResult(sessionId),
+      ownTemplates,
       ...(reach.fileAllowed ? { fileAllowed: reach.fileAllowed } : {}),
       resolveSessionRoot: () => getSessionHost()?.getSession(sessionId)?.cwd || projectPath,
       // A remote Host Action has no local SessionManager entry; the previewer's

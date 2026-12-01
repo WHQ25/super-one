@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { Box, Monitor, Server } from 'lucide-react'
 import type { BotSummary } from '@superone/shared/bot'
-import { useActiveSession, useSessionScope } from '@/stores/chat'
+import { useActiveSession, useChatStore, useSessionScope } from '@/stores/chat'
 import { openBotSettingsTab } from '@/components/activity/activity-panel-api'
 import { StatusBarMailbox } from '@/components/chat/chat-status-bar/StatusBarMailbox'
 import { StatusBarPermission } from '@/components/chat/chat-status-bar/StatusBarPermission'
@@ -18,6 +18,8 @@ export function BotStatusBar({ bot, onOpenSettings }: BotStatusBarProps) {
   const { t } = useTranslation()
   const scope = useSessionScope()
   const activeSessionId = useActiveSession((s) => scope?.sessionId ?? s._activeSessionId)
+  const activeProject = useChatStore((s) => s.activeProject)
+  const sessionProject = scope?.projectPath ?? activeProject
   const sessionSchedules = useActiveSession((s) => s.sessionSchedules)
   const sessionProvider = useActiveSession((s) => s.sessionProvider)
   const preferredProvider = useActiveSession((s) => s.preferredProvider)
@@ -49,7 +51,7 @@ export function BotStatusBar({ bot, onOpenSettings }: BotStatusBarProps) {
 
       <div className="flex-1" />
 
-      <StatusBarMailbox sessionId={activeSessionId} />
+      <StatusBarMailbox sessionId={activeSessionId} projectPath={sessionProject} />
       <StatusBarSchedules schedules={sessionSchedules} />
 
       {hiddenPipTarget && (

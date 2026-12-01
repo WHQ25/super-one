@@ -39,6 +39,8 @@ export interface CollaborationDeps {
    * serve their own profiles and leave this unset.
    */
   agentSettings?: () => NodeAgentSettings
+  /** A session's unread mail changed (`collaboration_mailbox_changed` on the session list). */
+  onMailboxChanged?: (sessionId: string) => void
 }
 
 /** What every node collaboration operation works against. */

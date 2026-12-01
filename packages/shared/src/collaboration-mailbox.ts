@@ -14,5 +14,6 @@ export const COLLABORATION_MAILBOX_CHANNELS = {
 
 export interface CollaborationMailboxAPI {
   list(sessionId: string): Promise<CollaborationMailboxMessage[]>
-  onChanged(callback: (sessionId: string) => void): () => void
+  /** `null`: any session's mailbox may have changed (a node reconnected). */
+  onChanged(callback: (sessionId: string | null) => void): () => void
 }

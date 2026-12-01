@@ -74,8 +74,17 @@ function nowIso(): string {
   return new Date().toISOString()
 }
 
+export interface CollaborationStoreOptions {
+  /** A session's unread mail changed: a message was addressed to it, it read some, or its channels moved. */
+  onMailboxChanged?(sessionId: string): void
+}
+
 export class CollaborationStore {
-  constructor(private readonly db: TransactionalSqliteDatabase) {}
+  constructor(private readonly db: TransactionalSqliteDatabase, private readonly options: CollaborationStoreOptions = {}) {}
+
+  private mailboxChanged(...sessionIds: string[]): void {
+    for (const sessionId of sessionIds) this.options.onMailboxChanged?.(sessionId)
+  }
 
   transaction<R>(fn: () => R): R {
     return this.db.transaction(fn)()
@@ -340,6 +349,7 @@ export class CollaborationStore {
         this.db.prepare('UPDATE session_collaboration_cursors SET session_id = ? WHERE credential_hash = ? AND session_id = ?')
           .run(to, grantId, from)
       }
+      if (grantIds.length > 0) this.mailboxChanged(from, to)
       return grantIds.map((grantId) => this.grantById(grantId)!)
     })
   }
@@ -377,6 +387,7 @@ export class CollaborationStore {
       row.id, grantId, row.sequence, row.sender_session_id,
       row.recipient_session_id, row.client_message_id, row.content, row.created_at,
     )
+    this.mailboxChanged(row.recipient_session_id)
     return row
   }
 
@@ -491,5 +502,21 @@ export class CollaborationStore {
         `).run(nowIso(), grantId, sessionId, lastSequence)
       }
     })
+    if (acks.length > 0) this.mailboxChanged(sessionId)
+  }
+
+  /**
+   * Every message addressed to `sessionId` that its agent has not retrieved,
+   * oldest first. A human view: it never moves a cursor.
+   */
+  unreadMessages(sessionId: string): CollaborationMessageRow[] {
+    return this.db.prepare(`
+      SELECT ${MESSAGE_COLUMNS.split(', ').map((column) => `m.${column}`).join(', ')}
+      FROM session_collaboration_messages m
+      LEFT JOIN session_collaboration_cursors c
+        ON c.credential_hash = m.credential_hash AND c.session_id = m.recipient_session_id
+      WHERE m.recipient_session_id = ? AND m.sequence > COALESCE(c.last_sequence, 0)
+      ORDER BY m.created_at, m.rowid
+    `).all(sessionId) as CollaborationMessageRow[]
   }
 }

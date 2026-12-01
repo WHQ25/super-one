@@ -27,6 +27,8 @@ export interface SessionOperationMethods {
   'session.inbox.cancel': { input: { inboxId: string }; result: { ok: true } }
   'session.inbox.update': { input: { inboxId: string; delivery: 'steer' | 'queue' }; result: { ok: true } }
   'session.connection.reconnect': { input: Record<string, never>; result: { ok: boolean } }
+  /** Unread collaboration mail held on this host. Reading it never advances the agent's retrieval cursor. */
+  'session.collaborationMailbox.list': { input: Record<string, never>; result: import('../collaboration-mailbox').CollaborationMailboxMessage[] }
   'session.stopTask': { input: { taskId: string }; result: boolean }
   'session.backgroundTasks': { input: { toolUseId?: string }; result: boolean }
   'session.startQueued': { input: Record<string, never>; result: boolean }
@@ -47,10 +49,11 @@ export const SESSION_OPERATION_METHODS: ReadonlySet<string> = new Set([
   'session.contextUsage', 'session.catchUpPrompt', 'session.mcpStatus', 'session.mcpAuthenticate', 'session.refreshResources',
   'session.inbox.list', 'session.inbox.cancel', 'session.inbox.update',
   'session.connection.reconnect',
+  'session.collaborationMailbox.list',
   'session.stopTask', 'session.backgroundTasks', 'session.startQueued', 'session.reset',
   'session.rewind', 'session.previewRewind', 'session.truncateAtCheckpoint',
 ])
-export const SESSION_OPERATION_READS: ReadonlySet<string> = new Set(['session.scheduledSend.get', 'session.previewRewind', 'session.contextUsage', 'session.catchUpPrompt', 'session.mcpStatus', 'session.inbox.list', 'session.connection.reconnect'])
+export const SESSION_OPERATION_READS: ReadonlySet<string> = new Set(['session.scheduledSend.get', 'session.previewRewind', 'session.contextUsage', 'session.catchUpPrompt', 'session.mcpStatus', 'session.inbox.list', 'session.connection.reconnect', 'session.collaborationMailbox.list'])
 
 export interface SessionListOperationMethods {
   'sessionList.scheduledSends': { input: Record<string, never>; result: ScheduledSend[] }

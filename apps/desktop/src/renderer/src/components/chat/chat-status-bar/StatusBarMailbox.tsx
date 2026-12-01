@@ -4,10 +4,23 @@ import { useTranslation } from 'react-i18next'
 import { Button } from '@superone/ui/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@superone/ui/components/ui/popover'
 import type { CollaborationMailboxMessage } from '@superone/shared/collaboration-mailbox'
+import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
+import { useEnvironmentServes } from '@/hooks/use-environment-serves'
+import { callSession } from '@/lib/session-client'
 import { CopyableMarkdown } from '../CopyableMarkdown'
 
-export function StatusBarMailbox({ sessionId }: { sessionId: string | null }) {
+const NODE_MAILBOX = 'session.collaborationMailbox.list'
+
+/**
+ * Unread collaboration mail of a session. A node session's mail sits on its
+ * node, except for channels this desktop holds (a child it spawned there), so
+ * both are read and merged.
+ */
+export function StatusBarMailbox({ sessionId, projectPath }: { sessionId: string | null; projectPath?: string | null }) {
   const { t } = useTranslation()
+  const remoteProject = projectPath && parseRemoteProjectKey(projectPath) ? projectPath : null
+  const servesNodeMailbox = useEnvironmentServes(remoteProject, NODE_MAILBOX)
+  const nodeProject = servesNodeMailbox ? remoteProject : null
   const [state, setState] = useState<{ sessionId: string; messages: CollaborationMailboxMessage[] } | null>(null)
   const [open, setOpen] = useState(false)
 
@@ -19,8 +32,17 @@ export function StatusBarMailbox({ sessionId }: { sessionId: string | null }) {
     const refresh = async (): Promise<void> => {
       const request = ++version
       try {
-        const messages = await window.app.collaborationMailbox.list(sessionId)
+        const [local, node] = await Promise.all([
+          window.app.collaborationMailbox.list(sessionId),
+          nodeProject
+            ? callSession(nodeProject, sessionId, NODE_MAILBOX, {}).catch((error: unknown) => {
+              console.warn('[StatusBarMailbox] Failed to load node mailbox', error)
+              return []
+            })
+            : [],
+        ])
         if (disposed || request !== version) return
+        const messages = mergeMailboxes(local, node)
         setState({ sessionId, messages })
         if (messages.length === 0) setOpen(false)
       } catch (error) {
@@ -28,11 +50,11 @@ export function StatusBarMailbox({ sessionId }: { sessionId: string | null }) {
       }
     }
     const unsubscribe = window.app.collaborationMailbox.onChanged((changedSessionId) => {
-      if (changedSessionId === sessionId) void refresh()
+      if (changedSessionId === null || changedSessionId === sessionId) void refresh()
     })
     void refresh()
     return () => { disposed = true; unsubscribe() }
-  }, [sessionId])
+  }, [sessionId, nodeProject])
 
   const messages = state?.sessionId === sessionId ? state.messages : []
   if (messages.length === 0) return null
@@ -68,4 +90,10 @@ export function StatusBarMailbox({ sessionId }: { sessionId: string | null }) {
       </PopoverContent>
     </Popover>
   )
+}
+
+function mergeMailboxes(local: CollaborationMailboxMessage[], node: CollaborationMailboxMessage[]): CollaborationMailboxMessage[] {
+  if (node.length === 0) return local
+  const byId = new Map([...local, ...node].map((message) => [message.id, message]))
+  return [...byId.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt))
 }

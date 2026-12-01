@@ -140,7 +140,7 @@ import { nodeConnectionSync } from './bots/bot-node-routines'
 import { setReactionsChangedListener } from './db-bot-reactions'
 import { copyBotMcpServers, setBotToolScopeResolver } from './bots/bot-tools-scope'
 import { setHostConfirmWaitsForever } from './session/host-confirm-registry'
-import { collaborationStore } from './session/collaboration-mailbox'
+import { collaborationStore, notifyCollaborationMailboxChanged } from './session/collaboration-mailbox'
 import { setBotNotifier } from './mcp/bot-notify-tools'
 import { takeDigestContext } from './bots/bot-results'
 import { AwakeClock } from './awake-clock'
@@ -2189,6 +2189,7 @@ function attachEnvironmentStatusBridge(host: EnvironmentHost): void {
   })
   // A machine's sidebar summaries (running, read) of sessions this desktop does not follow.
   host.onRemoteScheduledSendChanged((connectionId, event) => safeSend(AgentIpcChannels.SCHEDULED_SEND_CHANGED, { ...event, connectionId }))
+  host.onRemoteCollaborationMailboxChanged(notifyCollaborationMailboxChanged)
   host.onRemoteSessionActivity((event) => {
     rendererAgentEventTransport.push(event)
     // A node bot's Home Thread counts its unread replies like a local one.

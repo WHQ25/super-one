@@ -132,6 +132,9 @@ export function createNodeSessionListNotices(deps: NodeSessionListNoticeDeps) {
     scheduledSendChanged(sessionId: string, scheduled: ScheduledSend | null, delivered: boolean) {
       publish({ type: 'scheduled_send_changed', environmentId: deps.environmentId, sessionId, scheduled, delivered })
     },
+    collaborationMailboxChanged(sessionId: string) {
+      publish({ type: 'collaboration_mailbox_changed', sessionId })
+    },
     onSessionEvent(envelope: EnvironmentEventEnvelope) {
       if (envelope.aggregateType !== 'session' || envelope.environmentId !== deps.environmentId) return
       const sessionId = envelope.aggregateId

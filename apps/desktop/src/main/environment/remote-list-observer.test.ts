@@ -48,6 +48,16 @@ describe('remoteListObserver', () => {
     ])
   })
 
+  it('relays a session\'s mailbox change, and a reconnect snapshot as a change of any mailbox', () => {
+    const heard: Array<string | null> = []
+    const observer = remoteListObserver('conn-b', new Map(), {
+      sessionListChanged: () => {}, projectsChanged: () => {}, activity: () => {}, collaborationMailboxChanged: sessionId => heard.push(sessionId),
+    })
+    observer.notice!({ topic, events: [{ type: 'collaboration_mailbox_changed', sessionId: 'peer' }] })
+    observer.notice!({ topic, events: [], snapshot: {} })
+    expect(heard).toEqual(['peer', null])
+  })
+
   it('reports a provider change and does not treat an environment snapshot as a session list', () => {
     let catalogs = 0
     const observer = remoteListObserver('conn-b', new Map(), {

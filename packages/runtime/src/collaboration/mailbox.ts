@@ -1,4 +1,5 @@
 import type { SessionAgentLaunchConfig } from '@superone/shared/agent-types'
+import type { CollaborationMailboxMessage } from '@superone/shared/collaboration-mailbox'
 import { CollaborationError } from './errors'
 import {
   deriveCollaborationName,
@@ -237,6 +238,21 @@ export function normalizeMailboxContent(raw: unknown): string {
     throw new CollaborationError('content may contain at most 100,000 characters', 'invalid_argument')
   }
   return content
+}
+
+/** What a person sees of `sessionId`'s unread mail; leaves it unread for the agent. */
+export function listUnreadMailbox(
+  store: CollaborationStore,
+  sessionId: string,
+  sessionTitle: SessionTitleLookup,
+): CollaborationMailboxMessage[] {
+  return store.unreadMessages(sessionId).map((row) => ({
+    id: row.id,
+    fromSessionId: row.sender_session_id,
+    fromTitle: sessionTitle(row.sender_session_id)?.trim() || row.sender_session_id.slice(0, 8),
+    content: row.content,
+    createdAt: row.created_at,
+  }))
 }
 
 /**

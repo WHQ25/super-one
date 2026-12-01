@@ -82,7 +82,7 @@ export class CollaborationService {
     })
     this.ctx = {
       deps,
-      store: new CollaborationStore(deps.db),
+      store: new CollaborationStore(deps.db, { onMailboxChanged: deps.onMailboxChanged }),
       wakes,
       listProfiles: () => this.listProfiles(),
     }

@@ -14,6 +14,7 @@ import {
   type SessionEventLog,
   type TurnRunner,
 } from '@superone/runtime/session'
+import { CollaborationStore, listUnreadMailbox } from '@superone/runtime/collaboration'
 import { NodeScheduledSends } from './scheduled-sends'
 import type { ScheduledSendPatch } from '@superone/shared/agent-types'
 import type { NodeDatabase } from '../db/database'
@@ -42,6 +43,7 @@ export {
  */
 export class SessionRuntime extends CoreSessionRuntime {
   readonly scheduledSends: NodeScheduledSends
+  private readonly collaborationStore: CollaborationStore
 
   constructor(
     db: NodeDatabase,
@@ -63,15 +65,19 @@ export class SessionRuntime extends CoreSessionRuntime {
       ...(db.name !== ':memory:' ? { mcpAppResources: createMcpAppResourceStore(join(dirname(db.name), 'mcp-app-resources')) } : {}),
     })
     this.scheduledSends = new NodeScheduledSends(db, this)
+    this.collaborationStore = new CollaborationStore(db)
   }
 
   override get servedOperations(): ReadonlySet<string> {
     return new Set([...super.servedOperations, 'session.scheduledSend.get', 'session.scheduledSend.set',
-      'session.scheduledSend.clear', 'sessionList.scheduledSends'])
+      'session.scheduledSend.clear', 'sessionList.scheduledSends', 'session.collaborationMailbox.list'])
   }
 
   override async callOperation(sessionId: string, method: string, input: Record<string, unknown>, assertControl = () => {}) {
     if (method === 'session.scheduledSend.get') return this.scheduledSends.get(sessionId)
+    if (method === 'session.collaborationMailbox.list') {
+      return listUnreadMailbox(this.collaborationStore, sessionId, (id) => this.get(id)?.title ?? null)
+    }
     if (method === 'session.scheduledSend.clear') {
       assertControl()
       return this.scheduledSends.clear(sessionId)

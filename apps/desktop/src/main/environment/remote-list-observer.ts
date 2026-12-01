@@ -16,6 +16,8 @@ export interface RemoteListHandlers {
   /** A session's sidebar summary (running, read). */
   schedule?(event: ScheduleEvent): void
   activity(event: SessionActivityEvent): void
+  /** A session's collaboration mailbox changed on the node; `null` after a snapshot, when any may have. */
+  collaborationMailboxChanged?(sessionId: string | null): void
   /** Provider credentials, bindings, or Claude accounts changed on the node. */
   catalogChanged?(): void
   /** The node's enabled, ready harness set changed. */
@@ -60,6 +62,7 @@ export function remoteListObserver(connectionId: string, summaries: Map<string, 
       }
       if (frame.snapshot !== undefined) {
         handlers.sessionListChanged()
+        handlers.collaborationMailboxChanged?.(null)
         const { activities = [], scheduledSends } = frame.snapshot as { activities?: SessionActivity[]; scheduledSends?: ScheduledSend[] }
         if (scheduledSends) {
           const current = new Set(scheduledSends.map(row => row.sessionId))
@@ -82,6 +85,7 @@ export function remoteListObserver(connectionId: string, summaries: Map<string, 
         if (event.type === 'session_list_changed') handlers.sessionListChanged(remoteProjectKey(connectionId, event.projectPath))
         else if (event.type === 'session_activity') activity(event)
         else if (event.type === 'scheduled_send_changed') schedule(event)
+        else if (event.type === 'collaboration_mailbox_changed') handlers.collaborationMailboxChanged?.(event.sessionId)
       }
     },
   }

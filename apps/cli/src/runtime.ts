@@ -311,6 +311,7 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
     experimentalClaudeOpenAiChatEnabled: () =>
       loadNodeAgentSettings(paths.configJson).experimentalClaudeOpenAiChatEnabled,
     agentSettings: () => loadNodeAgentSettings(paths.configJson),
+    onMailboxChanged: sessionListNotices.collaborationMailboxChanged,
   })
   collaborationRef = collaboration
   collaboration.rehydrateSystemPrompts()

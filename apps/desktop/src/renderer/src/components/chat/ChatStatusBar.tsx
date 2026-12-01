@@ -671,7 +671,7 @@ export function ChatStatusBar() {
           </>
         )}
 
-        <StatusBarMailbox sessionId={activeSessionId} />
+        <StatusBarMailbox sessionId={activeSessionId} projectPath={sessionProject} />
         <StatusBarSchedules schedules={sessionSchedules} />
 
         {hiddenPipTarget && (

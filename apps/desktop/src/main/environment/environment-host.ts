@@ -1821,6 +1821,14 @@ export class EnvironmentHost {
   private readonly remoteScheduleIds = new Map<string, Set<string>>()
   private readonly scheduleListeners = new Set<(connectionId: string, event: ScheduleEvent) => void>()
 
+  private readonly mailboxListeners = new Set<(sessionId: string | null) => void>()
+
+  /** A remote session's collaboration mailbox changed; `null` when any may have (a node's list snapshot). */
+  onRemoteCollaborationMailboxChanged(listener: (sessionId: string | null) => void): () => void {
+    this.mailboxListeners.add(listener)
+    return () => { this.mailboxListeners.delete(listener) }
+  }
+
   onRemoteScheduledSendChanged(listener: (connectionId: string, event: ScheduleEvent) => void): () => void {
     this.scheduleListeners.add(listener)
     return () => { this.scheduleListeners.delete(listener) }
@@ -1902,6 +1910,7 @@ export class EnvironmentHost {
         this.noteAdvertisedHarnesses(connectionId, harnessIds)
       },
       schedule: event => { for (const listener of this.scheduleListeners) listener(connectionId, event) },
+      collaborationMailboxChanged: (sessionId) => { for (const listener of this.mailboxListeners) listener(sessionId) },
       activity: (event) => {
         for (const listener of [...this.sessionActivityListeners]) listener(event)
         // A completion landing in a session on screen here is read as it lands.

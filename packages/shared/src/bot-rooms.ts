@@ -36,6 +36,8 @@ export interface RoomMember {
   name: string
   slug: string
   avatar?: BotAvatar
+  /** The main bot: its avatar defaults differ, so it looks the same everywhere. */
+  isMain?: boolean
 }
 
 export interface RoomStructuredMention {

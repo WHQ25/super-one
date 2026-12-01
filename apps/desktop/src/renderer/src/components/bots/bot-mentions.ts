@@ -26,6 +26,7 @@ export type BotMentionFlatItem =
       /** It starts no turn now: mentioning it gets no reply. */
       offline?: boolean
       avatar?: BotAvatar
+      isMain?: boolean
       matchIndices: number[]
     }
   | {
@@ -307,6 +308,7 @@ export function matchBotMentionItems(
         name: bot.name,
         description: bot.description,
         avatar: bot.avatar,
+        ...(bot.isMain ? { isMain: true } : {}),
         matchIndices: nameIdx ?? [],
       })
     }

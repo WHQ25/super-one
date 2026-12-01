@@ -26,6 +26,12 @@ beforeEach(() => {
 })
 
 describe('db-bot-rooms', () => {
+  it('marks the main bot among the members, so its avatar matches its own row', () => {
+    insertBotRow({ id: 'm', slug: 'main', name: 'Main', isMain: true, spec: spec('Main'), homePath: '/bots/main' })
+    const room = createRoomRow({ name: 'R', botIds: ['m', 'a'] })
+    expect(room.members.map((member) => [member.botId, member.isMain])).toEqual([['m', true], ['a', undefined]])
+  })
+
   it('gives a log made before forwards its column, and keeps a forward apart from the note', () => {
     // An install from before: the table has no forwarded_json until the schema step runs again at start.
     db.exec('ALTER TABLE bot_room_messages DROP COLUMN forwarded_json')

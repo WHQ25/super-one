@@ -262,7 +262,8 @@ describe('collaboration grants + mailbox', () => {
   })
 
   it('rejects an explicit launch effort the chosen model cannot carry', async () => {
-    const { collab, sessions, projects } = bootCollab()
+    const { collab, sessions, projects, deps } = bootCollab()
+    Object.assign(deps, { liveHarnessModels: { claude: [{ id: 'claude-sonnet-5-5', name: 'Sonnet 5.5', description: '', supportedEffortLevels: ['low', 'high'] }] } })
     const projectDir = mkdtempSync(join(tmpdir(), 'collab-effort-'))
     dirs.push(projectDir)
     const parent = sessions.create({ projectId: projects.open(projectDir).projectId, harnessId: 'claude', title: 'parent' })

@@ -235,15 +235,6 @@ export interface ModelOptionWire {
   serviceTiers?: Array<{ id: string; name: string; description: string }>
 }
 
-const CLAUDE_EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max']
-
-/** Default Claude slugs when the node has no custom catalog. */
-const DEFAULT_CLAUDE_MODELS: ModelOptionWire[] = [
-  { id: 'claude-opus-5-5', name: 'Opus 5.5', description: '', isDefault: true, supportedEffortLevels: CLAUDE_EFFORT_LEVELS },
-  { id: 'claude-sonnet-5-5', name: 'Sonnet 5.5', description: '', supportedEffortLevels: CLAUDE_EFFORT_LEVELS },
-  { id: 'claude-haiku-5-5', name: 'Haiku 5.5', description: '', supportedEffortLevels: CLAUDE_EFFORT_LEVELS },
-]
-
 /**
  * Stale offline fallback. Live catalogs come from Codex `model/list`;
  * this table must not override that probe or a credential's own models.
@@ -298,8 +289,10 @@ export function listHarnessProviderModels(
 }
 
 /**
- * Provider catalog with the built-in slug table as a last resort.
- * Only for callers with no way to ask the harness what it serves.
+ * Provider catalog, with Codex's built-in slug table as a last resort.
+ * Only for callers with no way to ask the harness what it serves. Claude has
+ * no such table: its ids would not match the probed catalog's aliases, and a
+ * client would keep them as if real. An empty list makes the client ask again.
  */
 export function listHarnessModels(
   store: ProviderStore,
@@ -309,7 +302,6 @@ export function listHarnessModels(
 ): ModelOptionWire[] {
   const fromProvider = listHarnessProviderModels(store, harness, apiProviderId, options)
   if (fromProvider.length > 0) return fromProvider
-  if (harness === 'claude') return DEFAULT_CLAUDE_MODELS
   if (harness === 'codex') return DEFAULT_CODEX_MODELS
   return []
 }

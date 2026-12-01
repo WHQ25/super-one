@@ -58,7 +58,6 @@ describe('harness.resources RPC', () => {
       touch: () => {},
     } as unknown as ProjectRegistry
 
-    // Empty provider store → default model catalogs from listHarnessModels.
     const providers = {
       listBindings: () => [],
       getCredentialDecrypted: () => null,
@@ -73,7 +72,7 @@ describe('harness.resources RPC', () => {
         projects,
         providers,
         homeDir,
-        probeModels: async () => [],
+        probeModels: async () => [{ id: 'opus', name: 'Opus', description: '' }],
       },
     )
     expect(res?.error).toBeUndefined()
@@ -160,7 +159,7 @@ describe('harness.resources RPC', () => {
     expect(probedIn).toEqual([projectDir])
   })
 
-  it('keeps the built-in slug table when the harness cannot be probed', async () => {
+  it('serves no Claude models when the harness cannot be probed', async () => {
     const projectDir = mkdtempSync(join(tmpdir(), 'hr-models-fallback-'))
     dirs.push(projectDir)
     const projects = {
@@ -185,7 +184,7 @@ describe('harness.resources RPC', () => {
     )
 
     const result = res?.result as { claude: { models: Array<{ id: string }> } }
-    expect(result.claude.models.length).toBeGreaterThan(0)
+    expect(result.claude.models).toEqual([])
   })
 
   it('prefers a bound provider credential catalog over probing', async () => {
@@ -511,7 +510,7 @@ describe('harness.resources RPC', () => {
     )
 
     const result = res?.result as { claude: { models: Array<{ id: string }>; account: Record<string, unknown> } }
-    expect(result.claude.models.some((model) => model.id === 'claude-opus-5-5')).toBe(true)
+    expect(result.claude.models).toEqual([])
     expect(result.claude.account).toEqual({})
     expect(probeClaudeCatalog).not.toHaveBeenCalled()
   })

@@ -27,10 +27,9 @@ describe('resolve-service', () => {
     rmSync(dir, { recursive: true, force: true })
   })
 
-  it('returns default Claude models when no credential is bound', () => {
-    const models = listHarnessModels(store, 'claude', null)
-    expect(models.length).toBeGreaterThan(0)
-    expect(models.some((m) => m.isDefault)).toBe(true)
+  it('returns no Claude models when no credential is bound', () => {
+    // The node probes the harness instead; a built-in slug table would be cached as real.
+    expect(listHarnessModels(store, 'claude', null)).toEqual([])
   })
 
   it('returns default Codex models when no credential is bound', () => {

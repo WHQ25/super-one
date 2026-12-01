@@ -151,7 +151,7 @@ describe('provider.listModels codex', () => {
       ctx(emptyProviders()),
     )
 
-    expect((res.result as Array<{ id: string }>).map((model) => model.id)).toContain('claude-opus-5-5')
+    expect(res.result).toEqual([])
     expect(getNodeCodexModelCatalog).not.toHaveBeenCalled()
     expect(getNodeClaudeModelCatalog).toHaveBeenCalled()
   })
@@ -188,7 +188,7 @@ describe('provider.listModels codex', () => {
       ctx(emptyProviders()),
     )
 
-    expect((res.result as Array<{ id: string }>).map((model) => model.id)).toContain('claude-opus-5-5')
+    expect(res.result).toEqual([])
     expect(getNodeClaudeModelCatalog).not.toHaveBeenCalled()
   })
 })

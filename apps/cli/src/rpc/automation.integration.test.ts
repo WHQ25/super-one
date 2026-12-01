@@ -117,6 +117,29 @@ describe('automation RPC + scheduler', () => {
     expect(rt.sessions.getSystemPromptAppend(run.sessionId!)).toBe('<superone-bot>run</superone-bot>')
   })
 
+  it('gives a Codex bot the preset its desktop names, for its sessions and its routines', async () => {
+    const { client, project, rt } = await boot()
+    // What the desktop sends to start the bot's Home Thread (`ensureBotNodeSession`).
+    const home = (await client.rpc('session.create', {
+      projectId: project.projectId, harnessId: 'codex', providerId: 'codex-base', bot: { botId: 'bot-1', role: 'home' },
+      options: { harnessId: 'codex', permissionMode: 'default', permissionPreset: 'default' },
+    }, crypto.randomUUID())) as { sessionId: string }
+    expect(rt.sessions.get(home.sessionId)).toMatchObject({ harnessId: 'codex', permissionPreset: 'default', botOwner: { botId: 'bot-1', role: 'home' } })
+
+    const routine = async (agentConfig: Record<string, unknown>) => {
+      const created = (await client.rpc('automation.create', {
+        projectId: project.projectId, name: 'Watch CI', prompt: 'Check CI', agentConfig,
+        schedule: { type: 'recurring', cron: '0 9 * * *' }, bot: { botId: 'bot-1', runTarget: 'isolated' },
+      }, crypto.randomUUID())) as { automation: { id: string } }
+      const run = (await client.rpc('automation.runNow', { automationId: created.automation.id }, crypto.randomUUID())) as { sessionId?: string }
+      return rt.sessions.get(run.sessionId!)
+    }
+    expect((await routine({ type: 'codex', permissionMode: 'bypassPermissions' }))?.permissionPreset).toBe('full-access')
+    expect((await routine({ type: 'codex', permissionMode: 'default' }))?.permissionPreset).toBe('default')
+    // No mode named: the node's own default, as before.
+    expect((await routine({ type: 'codex' }))?.permissionPreset).toBeUndefined()
+  })
+
   it('mutating methods require idempotencyKey', async () => {
     const { client, project } = await boot()
     // Empty key is falsy — handler rejects before mutate (ws helper would otherwise auto-fill).

@@ -118,6 +118,7 @@ async function nodeRoomSeat(room: RoomRow, bot: BotRow, superoneHome: string): P
     },
     deliver: (text, clientMessageId) => deliverNodeHostTurn(node.p, connectionId, thread.sessionId, thread.projectPath, text, clientMessageId, NO_DEADLINE_MS),
     interrupt: () => node.p.interrupt(connectionId, thread.sessionId),
+    canRead: node.env.roomTools === true,
   }
 }
 

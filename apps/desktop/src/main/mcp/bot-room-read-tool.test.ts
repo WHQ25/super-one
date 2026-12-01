@@ -3,14 +3,15 @@ import type Database from 'better-sqlite3'
 import { ROOM_READ_CHARS_MAX, ROOM_READ_LIMIT_DEFAULT, ROOM_READ_LIMIT_MAX } from '@superone/shared/bot-rooms'
 import { CORE_TABLES_DDL, memorySqlite } from '../test-utils/memory-sqlite'
 
-const { getDbMock, owner } = vi.hoisted(() => ({ getDbMock: vi.fn(), owner: { value: null as unknown } }))
+const { getDbMock, owner, nodeOwner, floor } = vi.hoisted(() => ({ getDbMock: vi.fn(), owner: { value: null as unknown }, nodeOwner: vi.fn(), floor: { value: null as unknown } }))
 vi.mock('../database', () => ({ getDb: getDbMock }))
 vi.mock('../bots/bot-service', () => ({ BOTS_DISABLED_MESSAGE: 'off', getBotService: () => ({ isEnabled: () => true, sessionBot: () => owner.value }) }))
-vi.mock('../bots/bot-rooms', () => ({ getRoomFloor: () => null }))
+vi.mock('../bots/bot-rooms', () => ({ getRoomFloor: () => floor.value }))
+vi.mock('../bots/bot-node', () => ({ nodeBotSession: nodeOwner }))
 
 import { ensureBotsSchema, insertBotRow, markBotSession } from '../db-bots'
 import { appendRoomMessage, createRoomRow, ensureBotRoomsSchema, getRoomRow, roomCursor, setSessionRoom } from '../db-bot-rooms'
-import { roomReadHandler, type RoomReadArgs } from './bot-room-tools'
+import { roomReadHandler, roomToolFromNode, type RoomReadArgs } from './bot-room-tools'
 
 let db: Database.Database
 const spec = (name: string) => ({ version: 1 as const, name, description: name, runtime: { harnessId: 'claude' as const }, computer: { kind: 'host' as const } })
@@ -26,6 +27,72 @@ beforeEach(() => {
   getDbMock.mockReturnValue(db)
   for (const id of ['ops', 'qa', 'out']) insertBotRow({ id, slug: id, name: id.toUpperCase(), isMain: false, spec: spec(id), homePath: `/bots/${id}` })
   owner.value = { bot: { id: 'ops' }, role: 'home' }
+  nodeOwner.mockReset()
+  floor.value = null
+})
+
+describe('the room tools from a bot on its node', () => {
+  const from = { environmentId: 'env-mac', sessionId: 'node-seat' }
+  const call = async (tool: 'room_send' | 'room_read', args: Record<string, unknown>, input: { environmentId: string | null; sessionId: string } = from) =>
+    JSON.parse((await roomToolFromNode(tool, args, input)).content[0]!.text) as { status: string; message?: string; roomId?: string; seq?: number; rooms?: Array<{ id: string }>; messages?: Array<{ seq: number; you?: boolean; text: string }> }
+
+  it('reads the seat\'s own room without naming it, and any room the bot is in', async () => {
+    const room = createRoomRow({ name: 'Release', botIds: ['ops', 'qa'] })
+    const other = createRoomRow({ name: 'Other', botIds: ['ops', 'out'] })
+    appendRoomMessage(room.id, { kind: 'user' }, 'Ship?', [])
+    appendRoomMessage(room.id, { kind: 'bot', botId: 'ops' }, 'Deploying.', [])
+    appendRoomMessage(other.id, { kind: 'user' }, 'Elsewhere.', [])
+    nodeOwner.mockResolvedValue({ bot: { id: 'ops' }, role: 'room', roomId: room.id, bound: true })
+
+    const seat = await call('room_read', {})
+    expect(seat).toMatchObject({ status: 'ok', roomId: room.id })
+    expect(seat.messages).toMatchObject([{ seq: 1, text: 'Ship?' }, { seq: 2, you: true, text: 'Deploying.' }])
+    expect(nodeOwner).toHaveBeenCalledWith('env-mac', 'node-seat')
+    expect((await call('room_read', { roomId: other.id, limit: 1 })).messages).toMatchObject([{ text: 'Elsewhere.' }])
+
+    // Its Home Thread there is no seat: without a room it lists the bot's rooms.
+    nodeOwner.mockResolvedValue({ bot: { id: 'ops' }, role: 'home', roomId: null, bound: true })
+    expect((await call('room_read', {})).rooms?.map((item) => item.id).sort()).toEqual([other.id, room.id].sort())
+  })
+
+  it('posts as the bot the node session belongs to, whatever the arguments say', async () => {
+    const room = createRoomRow({ name: 'Release', botIds: ['ops', 'qa'] })
+    const post = vi.fn(() => ({ seq: 4, mentions: ['qa'] }))
+    floor.value = { post }
+    nodeOwner.mockResolvedValue({ bot: { id: 'ops' }, role: 'run', roomId: null, bound: true })
+    expect(await call('room_send', { roomId: room.id, message: '@qa ready?', botId: 'qa', from: 'user' })).toMatchObject({ status: 'ok', seq: 4 })
+    expect(post).toHaveBeenCalledWith(room.id, { kind: 'bot', botId: 'ops' }, '@qa ready?')
+    // Arguments of the wrong type are no arguments.
+    expect((await call('room_send', { roomId: 7, message: ['x'] })).rooms).toBeDefined()
+    expect((await call('room_send', { roomId: room.id, message: 7 })).message).toContain('message is required')
+    expect(post).toHaveBeenCalledTimes(1)
+  })
+
+  it('is refused for a work session, a session of nobody, a bot that left the node, and a node that cannot be asked', async () => {
+    const room = createRoomRow({ name: 'Release', botIds: ['ops', 'qa'] })
+    const post = vi.fn()
+    floor.value = { post }
+    const refusals: Array<[unknown, string]> = [
+      [{ bot: { id: 'ops' }, role: 'work', roomId: null, bound: true }, 'own sessions'],
+      [null, 'own sessions'],
+      [{ bot: { id: 'ops' }, role: 'home', roomId: null, bound: false }, 'own sessions'],
+    ]
+    for (const [session, message] of refusals) {
+      nodeOwner.mockResolvedValue(session)
+      for (const tool of ['room_send', 'room_read'] as const) {
+        const reply = await roomToolFromNode(tool, { roomId: room.id, message: 'x' }, from)
+        expect(reply.isError, JSON.stringify(session)).toBe(true)
+        expect(reply.content[0]!.text).toContain(message)
+      }
+    }
+    expect((await call('room_read', { roomId: room.id }, { environmentId: null, sessionId: 'x' })).status).toBe('error')
+    nodeOwner.mockRejectedValue(new Error('rpc timed out'))
+    expect((await call('room_send', { roomId: room.id, message: 'x' })).message).toContain('Could not ask the node')
+    // A bot that is in no such room gets no further either.
+    nodeOwner.mockResolvedValue({ bot: { id: 'out' }, role: 'home', roomId: null, bound: true })
+    expect((await call('room_send', { roomId: room.id, message: 'x' })).message).toContain('not a member')
+    expect(post).not.toHaveBeenCalled()
+  })
 })
 
 describe('room_read', () => {

@@ -35,6 +35,12 @@ export interface EnvironmentCapabilities {
    * switched off.
    */
   loopbackTunnelV1?: true
+  /**
+   * A bot's own sessions here get `room_send` and `room_read`, answered by the
+   * desktop the bot lives on (docs/features/bots.md §On a paired node). Absent
+   * on hosts that predate them: a seat there reads only what its turn carries.
+   */
+  botRoomTools?: true
 }
 
 /**

@@ -136,6 +136,10 @@ export const desktopHostActionExecutor: HostActionExecutor = async (
         if (claimed.toolName === 'notify_user') {
           return await runNodeBotNotify(claimed, args, connectionId)
         }
+        // The rooms and their log are this desktop's; the bot is told from the node's session, never from an argument.
+        if (claimed.toolName === 'room_send' || claimed.toolName === 'room_read') {
+          return await runNodeBotRoomTool(claimed.toolName, claimed, args, connectionId)
+        }
 
         if (REMOTE_SESSION_SCOPED_TOOLS.has(claimed.toolName)) {
           return await executeRemoteSessionScopedTool(
@@ -371,6 +375,18 @@ async function runNodeBotNotify(
     // A routine's run session was started by the node; its owner is on the node's record.
     loadNodeOwner: () => (environmentId ? nodeSessionBotOwner(environmentId, claimed.sessionId) : Promise.resolve(null)),
   })
+  return reply.isError ? { outcome: 'failed', error: reply, result: reply } : { outcome: 'succeeded', result: reply }
+}
+
+async function runNodeBotRoomTool(
+  tool: 'room_send' | 'room_read',
+  claimed: ClaimHostActionResult,
+  args: Record<string, unknown>,
+  connectionId: string,
+): Promise<ExecutorResult> {
+  const { getEnvironmentHost } = await import('./environment-host')
+  const { roomToolFromNode } = await import('../mcp/bot-room-tools')
+  const reply = await roomToolFromNode(tool, args, { environmentId: getEnvironmentHost().environmentIdOf(connectionId), sessionId: claimed.sessionId })
   return reply.isError ? { outcome: 'failed', error: reply, result: reply } : { outcome: 'succeeded', result: reply }
 }
 

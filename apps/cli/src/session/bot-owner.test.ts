@@ -27,8 +27,9 @@ describe('a bot session on this node', () => {
       const client = await connect(sessionId, requestHostAction)
       try {
         const names = (await client.listTools()).tools.map((tool) => tool.name)
-        expect(names.includes('notify_user'), sessionId).toBe(offered)
-        expect(names).not.toContain('room_send')
+        for (const name of ['notify_user', 'room_send', 'room_read']) expect(names.includes(name), `${sessionId} ${name}`).toBe(offered)
+        // Deciding for a work session and managing bots are not offered here.
+        expect(names).not.toContain('message_react')
         expect(names).not.toContain('bot_apply')
       } finally {
         await client.close()
@@ -42,6 +43,23 @@ describe('a bot session on this node', () => {
     }
     expect(requestHostAction).toHaveBeenCalledWith(expect.objectContaining({
       sessionId: 'home', toolName: 'notify_user', toolGroup: 'superone', args: { message: 'Approve the deploy?' }, replayPolicy: 'unsafe',
+    }))
+  })
+
+  it('sends the room tools to the desktop: a post never replayed, a read replayable', async () => {
+    const requestHostAction = vi.fn<HostActionRequestFn>(async () => ({ actionId: 'a1', state: 'succeeded', result: reply }) as HostActionTerminalResult)
+    const client = await connect('home', requestHostAction)
+    try {
+      await client.callTool({ name: 'room_send', arguments: { roomId: 'r1', message: '@qa ready?' } })
+      await client.callTool({ name: 'room_read', arguments: { roomId: 'r1', afterSeq: 4 } })
+    } finally {
+      await client.close()
+    }
+    expect(requestHostAction).toHaveBeenCalledWith(expect.objectContaining({
+      sessionId: 'home', toolName: 'room_send', toolGroup: 'superone', args: { roomId: 'r1', message: '@qa ready?' }, replayPolicy: 'unsafe',
+    }))
+    expect(requestHostAction).toHaveBeenCalledWith(expect.objectContaining({
+      sessionId: 'home', toolName: 'room_read', toolGroup: 'superone', args: { roomId: 'r1', afterSeq: 4 }, replayPolicy: 'safe',
     }))
   })
 })

@@ -86,8 +86,8 @@ export interface CreateHostActionMcpServerOptions {
   hasExternalParent?: (sessionId: string) => boolean
   /**
    * The bot a session belongs to (docs/features/bots.md §On a paired node).
-   * A bot's own sessions get `notify_user`, answered by the desktop the bot
-   * lives on; a work session and any other session do not.
+   * A bot's own sessions get `notify_user` and the room tools, answered by the
+   * desktop the bot lives on; a work session and any other session do not.
    */
   resolveBotOwner?: (sessionId: string) => SessionBotOwner | null | undefined
   /** The harness running a session, read per call; decides whether `widget_show` replies are shortened. */
@@ -146,7 +146,7 @@ export function createHostActionMcpServer(
   }
   if (opts?.terminal) registerNodeTerminalTools(server, superoneSessionId, opts.terminal)
   const owner = opts?.resolveBotOwner?.(superoneSessionId)
-  if (owner && owner.role !== 'work') registerBotNotifyTool(server, superoneSessionId, requestHostAction)
+  if (owner && owner.role !== 'work') registerBotHostTools(server, superoneSessionId, requestHostAction)
   if (opts?.collab) {
     const external = opts.hasExternalParent
     registerNodeCollabTools(
@@ -221,22 +221,30 @@ export function registerHostActionTools(
   }
 }
 
-/** `notify_user`: the desktop that owns the bot routes it to the user's channels. */
-function registerBotNotifyTool(server: McpServer, superoneSessionId: string, requestHostAction: HostActionRequestFn): void {
-  const tool = HOST_ACTION_BOT_NOTIFY_DESCRIPTORS.find((def) => def.name === 'notify_user')!
-  server.registerTool(
-    tool.name,
-    { description: tool.description, inputSchema: jsonSchemaToZodShape(tool.inputSchema) },
-    async (args, extra) => hostActionToolReply(await requestHostAction({
-      sessionId: superoneSessionId,
-      toolName: tool.name,
-      toolGroup: HOST_ACTION_TOOL_GROUPS.superone,
-      args: args ?? {},
-      // A replayed notification reaches the user twice.
-      replayPolicy: 'unsafe',
-      signal: extra?.signal,
-    })),
-  )
+/**
+ * A bot's own tools that the desktop it lives on answers: `notify_user` goes
+ * to the user's channels, and the rooms and their log are kept there. A
+ * replayed notification or post arrives twice; a replayed read changes nothing.
+ */
+const BOT_HOST_TOOL_REPLAY: Record<string, HostActionReplayPolicy> = { notify_user: 'unsafe', room_send: 'unsafe', room_read: 'safe' }
+
+function registerBotHostTools(server: McpServer, superoneSessionId: string, requestHostAction: HostActionRequestFn): void {
+  for (const tool of HOST_ACTION_BOT_NOTIFY_DESCRIPTORS) {
+    const replayPolicy = BOT_HOST_TOOL_REPLAY[tool.name]
+    if (!replayPolicy) continue
+    server.registerTool(
+      tool.name,
+      { description: tool.description, inputSchema: jsonSchemaToZodShape(tool.inputSchema) },
+      async (args, extra) => hostActionToolReply(await requestHostAction({
+        sessionId: superoneSessionId,
+        toolName: tool.name,
+        toolGroup: HOST_ACTION_TOOL_GROUPS.superone,
+        args: args ?? {},
+        replayPolicy,
+        signal: extra?.signal,
+      })),
+    )
+  }
 }
 
 /**

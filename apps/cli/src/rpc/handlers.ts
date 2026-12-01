@@ -91,6 +91,7 @@ const CLI_CAPABILITY_FLAGS: HostCapabilityFlags = {
   // yet — streaming rows are reconciled to interrupted (see SessionRuntime).
   turnReattach: false,
   hostActionV1: true,
+  botRoomTools: true,
 }
 
 /** Every method only the CLI node serves (`dispatchCliRpc`). */

@@ -58,7 +58,7 @@ export interface HostActionMcpServerOptions {
   terminal?: NodeTerminalToolHandlers
   /** Collaboration children of another machine's session forward their mailbox tools. */
   hasExternalParent?: (sessionId: string) => boolean
-  /** The bot a session belongs to; a bot's own sessions get `notify_user`. */
+  /** The bot a session belongs to; a bot's own sessions get `notify_user` and the room tools. */
   resolveBotOwner?: (sessionId: string) => SessionBotOwner | null | undefined
   /** OKF actor for interaction-memory notes (harness + model of the session). */
   resolveActor?: (sessionId: string) => string | undefined

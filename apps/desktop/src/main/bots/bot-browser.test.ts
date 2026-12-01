@@ -38,6 +38,7 @@ import type { BotSpec } from '@superone/shared/bot'
 import { ensureBotsSchema, insertBotNodeSession, insertBotSandboxRow, setBotSandboxNode } from '../db-bots'
 import { configureBotService, _resetBotServiceForTests, type BotService } from './bot-service'
 import { _resetBotBrowserForTests, browserCaller, browserSessionPolicy, listBrowserProfiles, mayUseUserChrome, resolveBrowserProfile } from './bot-browser'
+import { nodeBotSession } from './bot-node'
 
 let db: Database.Database
 let home: string
@@ -130,5 +131,21 @@ describe('a bot\'s own browser profile', () => {
     // A connection that is no environment's is nobody's.
     connection.id = 'conn-gone'
     expect(await browserCaller('home-1')).toBeNull()
+  })
+
+  it('tells a node session\'s role, the room of a seat, and whether the bot still lives on that node', async () => {
+    const bot = bots.create({ spec: spec('Ops', { kind: 'remote', environmentId: 'env-mac' }) })
+    insertBotNodeSession({ environmentId: 'env-mac', sessionId: 'seat-1', botId: bot.id, role: 'room', harnessId: 'claude', homePath: '/h', scope: 'room-7' })
+    insertBotNodeSession({ environmentId: 'env-other', sessionId: 'old-home', botId: bot.id, role: 'home', harnessId: 'claude', homePath: '/h' })
+    nodeRecords.set('env-mac:work-1', { botOwner: { botId: bot.id, role: 'work' } })
+    nodeRecords.set('env-mac:fork-1', { title: 'a review fork: the node names no owner' })
+
+    expect(await nodeBotSession('env-mac', 'seat-1')).toMatchObject({ bot: { id: bot.id }, role: 'room', roomId: 'room-7', bound: true })
+    expect(await nodeBotSession('env-mac', 'work-1')).toMatchObject({ bot: { id: bot.id }, role: 'work', roomId: null, bound: true })
+    expect(await nodeBotSession('env-mac', 'fork-1')).toBeNull()
+    // A session it left on a node it moved from is still the bot's (its browser stays the bot's), but no longer lives there.
+    expect(await nodeBotSession('env-other', 'old-home')).toMatchObject({ bot: { id: bot.id }, role: 'home', bound: false })
+    connection.id = 'conn-other'
+    expect(await browserCaller('old-home')).toMatchObject({ bot: { id: bot.id }, node: true })
   })
 })

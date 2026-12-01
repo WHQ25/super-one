@@ -30,7 +30,7 @@ export interface RoomSeat {
   /** Deliver `text` as one host turn. Resolves once the seat accepted it, with the turn's end. */
   deliver(text: string, clientMessageId: string): Promise<{ done: Promise<SeatTurn> }>
   interrupt(): Promise<void>
-  /** The seat's session has `room_read`: it runs on this machine. */
+  /** The seat's session has `room_read`: it runs on this machine, or on a node that offers the room tools. */
   canRead?: boolean
 }
 

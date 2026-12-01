@@ -529,7 +529,7 @@ export type RpcExtensionDispatch = (
  * `methods`, derived from its ports and extensions, so the descriptor never
  * advertises a method the host cannot serve.
  */
-export type HostCapabilityFlags = Pick<EnvironmentCapabilities, 'coldSessionResume' | 'turnReattach' | 'hostActionV1' | 'loopbackTunnelV1'>
+export type HostCapabilityFlags = Pick<EnvironmentCapabilities, 'coldSessionResume' | 'turnReattach' | 'hostActionV1' | 'loopbackTunnelV1' | 'botRoomTools'>
 
 /**
  * Context of one node RPC. Each port family is optional: a host serves the

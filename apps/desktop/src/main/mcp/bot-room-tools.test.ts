@@ -6,6 +6,7 @@ vi.mock('../bots/bot-rooms', () => ({ getRoomFloor: () => ({ post }) }))
 vi.mock('../db-bot-rooms', () => ({
   getRoomRow: (id: string) => rooms.get(id) ?? null,
   roomIdsForBot: (botId: string) => [...rooms.values()].filter((room) => room.members.some((member) => member.botId === botId)).map((room) => room.id),
+  roomForSession: () => null,
 }))
 
 import { roomSendHandler } from './bot-room-tools'

@@ -8,10 +8,10 @@
 import { botBrowserProfileId } from '@superone/shared/bot'
 import type { BrowserProfile } from '@superone/shared/agent-types'
 import { listAgentBrowserProfiles, resolveProfileForAgent } from '../browser/browser-profile-policy'
-import { botForNodeSession, getBotRow, listBotSandboxRows, type BotRow } from '../db-bots'
+import { getBotRow, listBotSandboxRows, type BotRow } from '../db-bots'
 import { currentHostActionConnection } from '../mcp/artifact-registry'
 import type { BrowserSessionPolicy } from '../browser/browser-automation-bridge'
-import { botNodeId, readNodeSessionBotOwner } from './bot-node'
+import { _resetNodeBotSessionsForTests, nodeBotSession } from './bot-node'
 import { getBotService } from './bot-service'
 
 export interface BrowserCaller {
@@ -20,9 +20,6 @@ export interface BrowserCaller {
   node: boolean
 }
 
-/** Who owns a node's session does not change: once the node has answered, it is not asked again. */
-const nodeOwners = new Map<string, string | null>()
-
 async function nodeSessionBot(connectionId: string, sessionId: string): Promise<BotRow | null> {
   const { getEnvironmentHost } = await import('../environment/environment-host')
   const environmentId = getEnvironmentHost().environmentIdOf(connectionId)
@@ -30,21 +27,12 @@ async function nodeSessionBot(connectionId: string, sessionId: string): Promise<
   // A sandbox is one bot's whole node: every session in it is that bot's, the routine runs its scheduler starts included.
   const sandbox = listBotSandboxRows().find((row) => row.environmentId === environmentId)
   if (sandbox) return getBotRow(sandbox.botId)
-  const started = botForNodeSession(environmentId, sessionId)
-  if (started) return getBotRow(started.botId)
-  // A routine's run session was started by the node: its owner is on the node's record.
-  const key = `${environmentId}\0${sessionId}`
-  if (!nodeOwners.has(key)) {
-    // A node that does not answer leaves the question open: the call fails rather than pass as the user's session.
-    const owner = await readNodeSessionBotOwner(environmentId, sessionId).catch((err: unknown) => {
-      throw new Error(`Could not ask the node whose session this is (${err instanceof Error ? err.message : String(err)}). Try again.`)
-    })
-    nodeOwners.set(key, owner?.botId ?? null)
-  }
-  const botId = nodeOwners.get(key)
-  const bot = botId ? getBotRow(botId) : null
-  // The node says whose session it is; only the node the bot is bound to is believed.
-  return bot && botNodeId(bot) === environmentId ? bot : null
+  // A session the bot left behind on a node it moved from is still the bot's, not the user's.
+  // A node that does not answer leaves the question open: the call fails rather than pass as the user's session.
+  const owner = await nodeBotSession(environmentId, sessionId).catch((err: unknown) => {
+    throw new Error(`Could not ask the node whose session this is (${err instanceof Error ? err.message : String(err)}). Try again.`)
+  })
+  return owner?.bot ?? null
 }
 
 /** The bot whose session is calling a browser tool, wherever that session runs; null for anyone else's. */
@@ -105,5 +93,5 @@ export async function mayUseUserChrome(sessionId: string): Promise<boolean> {
 }
 
 export function _resetBotBrowserForTests(): void {
-  nodeOwners.clear()
+  _resetNodeBotSessionsForTests()
 }

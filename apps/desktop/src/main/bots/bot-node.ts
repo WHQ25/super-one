@@ -33,6 +33,8 @@ export interface BotNodeEnvironment {
   label: string
   /** Session harnesses ready there. */
   harnessIds: string[]
+  /** The node offers a bot's own sessions `room_send` and `room_read` (`botRoomTools`). */
+  roomTools?: boolean
 }
 
 /** What a node-bound bot needs from the environment layer; production adapts EnvironmentHost. */
@@ -281,6 +283,44 @@ export async function readNodeSessionBotOwner(environmentId: string, sessionId: 
   const record = await gateway.sessions.get({ environmentId, sessionId }, { includeTranscript: false }) as { botOwner?: { botId?: unknown; role?: unknown } } | null | undefined
   const owner = record?.botOwner
   return owner && typeof owner.botId === 'string' && typeof owner.role === 'string' ? { botId: owner.botId, role: owner.role } : null
+}
+
+/** A bot's session on a node, as a call arriving from that node identifies it. */
+export interface NodeBotSession {
+  bot: BotRow
+  role: string
+  /** The room of a seat this desktop started there. */
+  roomId: string | null
+  /** The bot is still bound to that node; false for a session it left behind when it moved. */
+  bound: boolean
+}
+
+/** Who owns a node's session does not change: once the node has answered, it is not asked again. */
+const recordedOwners = new Map<string, { botId: string; role: string } | null>()
+
+/**
+ * The bot a session on `environmentId` belongs to, and in which role: one this
+ * desktop started there for the bot, or one the node started for it (a
+ * routine's run, a work session), which the node's record names. The node
+ * asserts the latter, so it is believed only for a bot bound to that node.
+ * Null for anyone else's session; throws when the node has to be asked and
+ * cannot be, so no caller takes a bot's session for the user's.
+ */
+export async function nodeBotSession(environmentId: string, sessionId: string): Promise<NodeBotSession | null> {
+  const started = botForNodeSession(environmentId, sessionId)
+  if (started) {
+    const bot = getBotRow(started.botId)
+    return bot ? { bot, role: started.role, roomId: started.role === 'room' ? started.scope : null, bound: botNodeId(bot) === environmentId } : null
+  }
+  const key = `${environmentId}\0${sessionId}`
+  if (!recordedOwners.has(key)) recordedOwners.set(key, await readNodeSessionBotOwner(environmentId, sessionId))
+  const owner = recordedOwners.get(key)
+  const bot = owner ? getBotRow(owner.botId) : null
+  return bot && botNodeId(bot) === environmentId ? { bot, role: owner!.role, roomId: null, bound: true } : null
+}
+
+export function _resetNodeBotSessionsForTests(): void {
+  recordedOwners.clear()
 }
 
 /** False once the bot's machine was unpaired: nothing of the bot can be reached there any more. */

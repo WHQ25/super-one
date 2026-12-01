@@ -675,9 +675,25 @@ credentials (`bots/bot-node.ts`):
 - **Rooms.** A node bot holds a seat like any member: its seat is a `room`
   session on the node, driven with the same host turn as a review (the reply
   is the assistant text the turn added). Deleting the room removes the seat
-  there. The node offers neither `room_send` nor `room_read`, so a node bot
-  speaks in a room only when it has the floor and reads only what its turn
-  carries.
+  there. The node offers the bot's own sessions `room_send` and `room_read`
+  beside `notify_user` (`registerBotHostTools`): the rooms and their log stay
+  on this desktop, so each call comes back as a Host Action and is answered
+  here by `roomToolFromNode`, with the rules of a bot on this machine. A post
+  is never replayed; a read may be. A node that offers them says so
+  (`botRoomTools` in its capabilities), and only then does a seat's turn point
+  at `room_read` for what it left out; an older node's seat reads what its
+  turn carries. Like `notify_user`, a call waits for this desktop and fails
+  when it is away for the action's two minutes.
+- **Whose session a call comes from.** The room tools and the browser ask
+  `nodeBotSession`: a session this desktop started there for the bot
+  (`bot_node_sessions`, with its role and, for a seat, its room), or one the
+  node started for it, named by the node's record and believed only for a bot
+  bound to that node (`notify_user` checks the same two records itself). The
+  bot never comes from an argument. A
+  work session and a session of nobody (a review fork carries no owner) get
+  neither room tool; a session the bot left on a node it moved from keeps the
+  bot's browser profile and nothing else; a node that cannot be asked fails
+  the call.
 
 ## In a sandbox
 

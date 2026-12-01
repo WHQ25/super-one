@@ -351,7 +351,7 @@ export function roomTurnText(input: {
   messages: readonly RoomMessage[]
   /** Everything the member has not read; more than `messages` when the turn leaves some out. */
   unread?: RoomUnread
-  /** The seat can call `room_read` (a bot on this machine). */
+  /** The seat can call `room_read`. */
   canRead?: boolean
   harness?: 'claude' | 'codex'
 }): string {

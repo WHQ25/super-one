@@ -23,7 +23,9 @@ export function environmentHostBotNodePort(): BotNodePort {
   return {
     async environment(environmentId) {
       const env = await connectedEnvironment(environmentId)
-      return { connectionId: env.connectionId, label: env.label, harnessIds: env.harnessIds }
+      const gw = host.getGateway(env.environmentId)
+      const roomTools = gw instanceof RemoteEnvironmentGateway && gw.cachedDescriptor?.capabilities.botRoomTools === true
+      return { connectionId: env.connectionId, label: env.label, harnessIds: env.harnessIds, roomTools }
     },
     async paired(environmentId) {
       return (await host.listEnvironments({ includeDescriptors: false })).some((item) => isEnvironment(item, environmentId))

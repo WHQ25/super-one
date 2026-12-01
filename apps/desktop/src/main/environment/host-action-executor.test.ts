@@ -143,6 +143,10 @@ const botNotify = vi.hoisted(() => ({
   notifyUserFromNode: vi.fn((..._args: unknown[]) => ({ content: [{ type: 'text', text: '{"status":"ok"}' }] }) as { content: Array<{ type: 'text'; text: string }>; isError?: boolean }),
 }))
 vi.mock('../mcp/bot-notify-tools', () => botNotify)
+const botRooms = vi.hoisted(() => ({
+  roomToolFromNode: vi.fn(async (..._args: unknown[]) => ({ content: [{ type: 'text', text: '{"status":"ok"}' }] }) as { content: Array<{ type: 'text'; text: string }>; isError?: boolean }),
+}))
+vi.mock('../mcp/bot-room-tools', () => botRooms)
 
 import { desktopHostActionExecutor } from './host-action-executor'
 import { remoteListObserver } from './remote-list-observer'
@@ -407,6 +411,27 @@ describe('desktopHostActionExecutor', () => {
     expect(out).toEqual({ outcome: 'succeeded', result: { content: [{ type: 'text', text: '{"status":"ok"}' }] } })
     expect(botNotify.notifyUserFromNode).toHaveBeenCalledWith({ environmentId: 'env-1', connectionId: 'conn-1', sessionId: 'node-home', args: { message: 'Approve?' }, loadNodeOwner: expect.any(Function) })
     expect(mcpSurface.executeSuperoneMcpTool).not.toHaveBeenCalledWith('node-home', 'notify_user', expect.anything())
+  })
+
+  it('answers the room tools of a bot\'s session on its node from this desktop\'s rooms', async () => {
+    const out = await desktopHostActionExecutor(
+      claimed({ toolName: 'room_send', toolGroup: 'superone', sessionId: 'node-seat', args: { roomId: 'r1', message: '@qa ready?' } }),
+      new AbortController().signal,
+      'conn-1',
+    )
+    expect(out).toEqual({ outcome: 'succeeded', result: { content: [{ type: 'text', text: '{"status":"ok"}' }] } })
+    // The bot is told from the node and the session, never from an argument.
+    expect(botRooms.roomToolFromNode).toHaveBeenCalledWith('room_send', { roomId: 'r1', message: '@qa ready?' }, { environmentId: 'env-1', sessionId: 'node-seat' })
+    expect(mcpSurface.executeSuperoneMcpTool).not.toHaveBeenCalledWith('node-seat', 'room_send', expect.anything())
+
+    botRooms.roomToolFromNode.mockResolvedValueOnce({ content: [{ type: 'text', text: '{"status":"error"}' }], isError: true })
+    const refused = await desktopHostActionExecutor(
+      claimed({ toolName: 'room_read', toolGroup: 'superone', sessionId: 'node-work', args: {} }),
+      new AbortController().signal,
+      'conn-1',
+    )
+    expect(refused.outcome).toBe('failed')
+    expect(botRooms.roomToolFromNode).toHaveBeenLastCalledWith('room_read', {}, { environmentId: 'env-1', sessionId: 'node-work' })
   })
 
   it('runs a remote collaboration child\'s mailbox tools against this desktop\'s mailbox', async () => {

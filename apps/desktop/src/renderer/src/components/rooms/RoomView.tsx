@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Loader2 } from 'lucide-react'
+import { ArrowDown, Loader2 } from 'lucide-react'
 import { Button } from '@superone/ui/components/ui/button'
+import { cn } from '@superone/ui/lib/utils'
 import { botIsOffline, type BotSummary, type ForwardableMessage } from '@superone/shared/bot'
 import type { BotManagementAPI } from '@superone/shared/bot-management'
 import { ROOM_MEMBERS_MIN, roomMessagePlainText } from '@superone/shared/bot-rooms'
@@ -15,6 +16,7 @@ import { BotStickerReactions } from '../chat/chat-content/BotStickerReactions'
 import { useBotSelectionStore } from '../chat/chat-content/bot-selection-store'
 import { useChatDensityScale } from '../chat/chat-content/use-chat-density-scale'
 import { useBots } from '../sidebar/use-bots'
+import { useRoomScroll } from './use-room-scroll'
 import { useRoom } from './use-rooms'
 
 export interface RoomViewProps {
@@ -44,7 +46,7 @@ export function RoomView({ roomId, api = window.app.bots, bots: providedBots, re
   const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds])
   const containerRef = useRef<HTMLDivElement>(null)
   const densityStyle = useChatDensityScale(containerRef)
-  const endRef = useRef<HTMLDivElement>(null)
+  const { viewportRef, contentRef, atBottom, reading, newCount, scrollToBottom } = useRoomScroll(messages)
   const members = useMemo(() => summary?.members ?? [], [summary])
   // From the live bot list, so a member paused while the room is open is marked at once.
   const offlineBotIds = useMemo(() => new Set(bots.filter(botIsOffline).map((bot) => bot.id)), [bots])
@@ -73,15 +75,15 @@ export function RoomView({ roomId, api = window.app.bots, bots: providedBots, re
       })
   }, [forwardOpen, selectionMode, isSingleForwardOpen, singleForward, messages, selectedSet, members, t])
 
+  // Read means seen: the user is at the end of the log, in a window that has focus.
   useEffect(() => {
-    endRef.current?.scrollIntoView?.({ block: 'end' })
-    if (messages && summary?.unread) void api.markRoomRead(roomId)
-  }, [messages, summary?.unread, api, roomId])
+    if (reading && messages && summary?.unread) void api.markRoomRead(roomId)
+  }, [reading, messages, summary?.unread, api, roomId])
 
   return (
     <div ref={containerRef} className="@container flex h-full min-w-0 flex-col" style={densityStyle} data-room-view={roomId}>
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-4xl px-4 py-4">
+      <div ref={viewportRef} className="min-h-0 flex-1 overflow-y-auto" data-room-viewport="">
+        <div ref={contentRef} className="mx-auto w-full max-w-4xl px-4 py-4">
           {messages === null && error
             ? (
               <div className="flex flex-col items-center gap-2 py-12 text-sm text-muted-foreground" role="alert" data-room-load-error>
@@ -123,9 +125,26 @@ export function RoomView({ roomId, api = window.app.bots, bots: providedBots, re
                 />
               </DesktopUserBubblePorts>
             )}
-          <div ref={endRef} />
         </div>
       </div>
+      {!atBottom && messages !== null && (
+        // No height of its own: the button floats over the end of the log, above the composer.
+        <div className="relative h-0 shrink-0">
+          <button
+            type="button"
+            onClick={scrollToBottom}
+            aria-label={newCount ? undefined : t('rooms.jumpToLatest')}
+            data-room-jump={newCount}
+            className={cn(
+              'absolute bottom-3 left-1/2 z-10 flex h-7 -translate-x-1/2 cursor-pointer items-center justify-center gap-1 rounded-full border border-border bg-background text-xs font-medium whitespace-nowrap shadow-sm transition-colors',
+              newCount ? 'px-3 text-foreground hover:bg-muted' : 'w-7 text-muted-foreground hover:text-foreground',
+            )}
+          >
+            <ArrowDown className="size-3.5 shrink-0" />
+            {newCount > 0 && t('rooms.newMessages', { count: newCount })}
+          </button>
+        </div>
+      )}
       <div className="shrink-0">
         {selectionMode ? (
           <div className="mx-auto w-full min-w-0 max-w-3xl px-3 py-2">

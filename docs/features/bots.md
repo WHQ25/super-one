@@ -490,6 +490,14 @@ The sidebar lists rooms with unread counts, the room view draws the log
 notices and stop, the
 sidebar Bots `+` menu creates rooms, and the room header edits or deletes them.
 
+The room view keeps the user's place the way a chat app does
+(`rooms/use-room-scroll.ts`). The log follows new messages only while the user
+is at its end; scrolled up it stays put and a button counts what arrived and
+jumps there, and the user's own message always goes to the end. A reply is
+read (`markRoomRead`) once the user is at the end of the log in a window that
+has focus, so one that arrives while the app is in the background, or below
+where the user is reading, stays unread in the sidebar.
+
 Bots address each other by handle, which the user never chose and may not
 recognize (`@bot-2`). Where a bot's message is drawn (the log and the sidebar
 preview) each member's handle reads as `@Name` (`roomDisplayText`), outside

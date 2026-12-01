@@ -3,7 +3,7 @@ import { expect, userEvent, within } from 'storybook/test'
 import { RoomView } from './RoomView'
 import { botApiFixture } from '../bots/bot-api-fixture'
 import { botFixture } from '../sidebar/bot-fixtures'
-import { ROOM_CONVERSATION, ROOM_MEMBERS, roomFixture, roomMessage } from './room-fixtures'
+import { liveRoomApi, ROOM_CONVERSATION, ROOM_MEMBERS, roomFixture, roomMessage } from './room-fixtures'
 
 const LONG = Array.from({ length: 12 }, (_, i) => `Step ${i + 1}: check the dashboard, compare the error rate against yesterday and note anything above two percent.`).join('\n')
 
@@ -54,6 +54,36 @@ export const SkippedTurns: Story = {
     const canvas = within(canvasElement)
     await expect(await canvas.findByText(/Docs Keeper was busy/)).toBeVisible()
     await expect(canvas.getByText(/Ops could not reply/)).toBeVisible()
+  },
+}
+
+const LONG_LOG = Array.from({ length: 18 }, (_, i) => roomMessage(
+  i % 3 === 0 ? { kind: 'user' } : { kind: 'bot', botId: i % 3 === 1 ? 'bot-qa' : 'bot-ops' },
+  i % 3 === 0 ? `@qa @ops status of step ${i / 3 + 1}?` : `Step ${Math.floor(i / 3) + 1} is done on my side; nothing above the error budget.`,
+))
+const scrolledUp = liveRoomApi(botApiFixture([], {}), LONG_LOG)
+
+/**
+ * Reading older messages: the log stays where the user scrolled to, the
+ * button counts what arrived, and it takes the user to the end. Replies that
+ * arrive there are not read until then.
+ */
+export const NewMessagesWhileScrolledUp: Story = {
+  args: { roomId: 'room-release', api: scrolledUp.api },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(await canvas.findByText(/status of step 6/)).toBeVisible()
+    const viewport = canvasElement.querySelector<HTMLElement>('[data-room-viewport]')!
+    viewport.scrollTop = 0
+    viewport.dispatchEvent(new Event('scroll'))
+    await expect(await canvas.findByRole('button', { name: 'Jump to the latest message' })).toBeVisible()
+    scrolledUp.arrive({ kind: 'bot', botId: 'bot-qa' }, 'The nightly run just went green.')
+    scrolledUp.arrive({ kind: 'bot', botId: 'bot-ops' }, 'Deploy window is open until 18:00.')
+    const jump = await canvas.findByRole('button', { name: '2 new messages' })
+    await expect(viewport.scrollTop).toBe(0)
+    await userEvent.click(jump)
+    await expect(await canvas.findByText('Deploy window is open until 18:00.')).toBeVisible()
+    await expect(canvas.queryByRole('button', { name: /new message/ })).toBeNull()
   },
 }
 

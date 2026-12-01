@@ -1,3 +1,4 @@
+import type { BotManagementAPI } from '@superone/shared/bot-management'
 import type { RoomMessage, RoomSummary } from '@superone/shared/bot-rooms'
 
 export const ROOM_MEMBERS = [
@@ -22,3 +23,35 @@ export const ROOM_CONVERSATION: RoomMessage[] = [
   roomMessage({ kind: 'bot', botId: 'bot-docs' }, 'Release notes are drafted. @ops can you confirm the migration runs in under a minute?', ['bot-ops']),
   roomMessage({ kind: 'bot', botId: 'bot-ops' }, 'It ran in 41 seconds on staging. Ready when you are.'),
 ]
+
+/**
+ * A room whose log grows while it is open: `arrive` appends a message as the
+ * host would, and a bot's message is unread until `markRoomRead`.
+ */
+export function liveRoomApi(base: BotManagementAPI, initial: readonly RoomMessage[], room: Partial<RoomSummary> = {}) {
+  let log = [...initial]
+  let unread = 0
+  const listeners = new Set<(roomId: string) => void>()
+  const changed = () => listeners.forEach((listener) => listener('room-release'))
+  const api: BotManagementAPI = {
+    ...base,
+    rooms: async () => [roomFixture({ ...room, unread })],
+    roomMessages: async () => log,
+    markRoomRead: async () => {
+      if (!unread) return
+      unread = 0
+      changed()
+    },
+    onRoomsChanged: (listener) => { listeners.add(listener); return () => { listeners.delete(listener) } },
+  }
+  return {
+    api,
+    unread: () => unread,
+    arrive(sender: RoomMessage['sender'], content: string) {
+      const seq = (log.at(-1)?.seq ?? 0) + 1
+      log = [...log, { id: `live-${seq}`, roomId: 'room-release', seq, sender, content, mentions: [], createdAt: new Date(Date.UTC(2026, 10, 28, 10, seq % 60)).toISOString() }]
+      if (sender.kind === 'bot') unread += 1
+      changed()
+    },
+  }
+}

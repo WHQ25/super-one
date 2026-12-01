@@ -1,13 +1,13 @@
 /** @vitest-environment jsdom */
 
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { en } from '@superone/shared/i18n/en'
 import { zh } from '@superone/shared/i18n/zh'
 import { botApiFixture } from '../bots/bot-api-fixture'
 import { botFixture } from '../sidebar/bot-fixtures'
-import { ROOM_CONVERSATION, roomFixture } from './room-fixtures'
+import { liveRoomApi, ROOM_CONVERSATION, roomFixture } from './room-fixtures'
 import type { RoomMessage } from '@superone/shared/bot-rooms'
 import { RoomView } from './RoomView'
 
@@ -27,6 +27,72 @@ describe('RoomView', () => {
     if (!document.elementFromPoint) {
       document.elementFromPoint = () => null
     }
+  })
+
+  afterEach(() => { vi.restoreAllMocks() })
+
+  it('counts a reply as read only once the window has focus', async () => {
+    const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(false)
+    const live = liveRoomApi(botApiFixture([], {}), ROOM_CONVERSATION)
+    const markRoomRead = vi.spyOn(live.api, 'markRoomRead')
+    render(<RoomView roomId="room-release" api={live.api} bots={[]} />)
+    await screen.findByText(/Ready when you are/)
+
+    // The room is open, the app is in the background: the reply is on screen and nobody saw it.
+    act(() => live.arrive({ kind: 'bot', botId: 'bot-qa' }, 'One more thing.'))
+    await screen.findByText('One more thing.')
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(markRoomRead).not.toHaveBeenCalled()
+    expect(live.unread()).toBe(1)
+
+    focus.mockReturnValue(true)
+    fireEvent(window, new Event('focus'))
+    await waitFor(() => expect(markRoomRead).toHaveBeenCalledWith('room-release'))
+    await waitFor(() => expect(live.unread()).toBe(0))
+  })
+
+  it('stays where the user scrolled to, counts what arrives, and jumps to the end when asked or when the user sends', async () => {
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+    const live = liveRoomApi(botApiFixture([], {}), ROOM_CONVERSATION)
+    const markRoomRead = vi.spyOn(live.api, 'markRoomRead')
+    const { container } = render(<RoomView roomId="room-release" api={live.api} bots={[]} />)
+    await screen.findByText(/Ready when you are/)
+    const viewport = container.querySelector<HTMLElement>('[data-room-viewport]')!
+    Object.defineProperties(viewport, {
+      scrollHeight: { value: 1000, configurable: true },
+      clientHeight: { value: 400, configurable: true },
+      scrollTop: { value: 600, writable: true, configurable: true },
+    })
+    const jump = () => container.querySelector<HTMLElement>('[data-room-jump]')
+    expect(jump()).toBeNull()
+
+    // Scrolled up to read older messages: a way back, and nothing new yet.
+    viewport.scrollTop = 100
+    fireEvent.scroll(viewport)
+    await waitFor(() => expect(jump()?.getAttribute('aria-label')).toBe('rooms.jumpToLatest'))
+
+    act(() => live.arrive({ kind: 'bot', botId: 'bot-qa' }, 'First new one.'))
+    act(() => live.arrive({ kind: 'bot', botId: 'bot-ops' }, 'Second new one.'))
+    await screen.findByText('Second new one.')
+    await waitFor(() => expect(jump()?.dataset.roomJump).toBe('2'))
+    expect(jump()!.textContent).toBe('rooms.newMessages')
+    // The log did not move, and what the user has not reached is not read.
+    expect(viewport.scrollTop).toBe(100)
+    expect(markRoomRead).not.toHaveBeenCalled()
+
+    await userEvent.click(jump()!)
+    expect(viewport.scrollTop).toBe(1000)
+    await waitFor(() => expect(jump()).toBeNull())
+    await waitFor(() => expect(markRoomRead).toHaveBeenCalledWith('room-release'))
+
+    // The user's own message always goes to the end.
+    viewport.scrollTop = 100
+    fireEvent.scroll(viewport)
+    await waitFor(() => expect(jump()).toBeTruthy())
+    act(() => live.arrive({ kind: 'user' }, 'Thanks all.'))
+    await screen.findByText('Thanks all.')
+    await waitFor(() => expect(viewport.scrollTop).toBe(1000))
+    expect(jump()).toBeNull()
   })
 
   it('says so when the user\'s last message mentioned no bot, and only then', async () => {

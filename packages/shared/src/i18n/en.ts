@@ -605,6 +605,9 @@ export type Messages = {
     }
     loadFailed: string
     formerMember: string
+    newMessages_one: string
+    newMessages_other: string
+    jumpToLatest: string
     offline: string
     offlineHint: string
     forwardedFrom: string
@@ -6683,6 +6686,9 @@ export const en: Messages = {
     },
     loadFailed: 'This Bot Group could not be loaded.',
     formerMember: 'Former member',
+    newMessages_one: '{{count}} new message',
+    newMessages_other: '{{count}} new messages',
+    jumpToLatest: 'Jump to the latest message',
     offline: 'Offline',
     offlineHint: 'Offline: it will not reply until it is back',
     forwardedFrom: 'Forwarded from {{names}}',

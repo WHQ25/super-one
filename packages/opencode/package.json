@@ -13,16 +13,16 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "better-sqlite3": "^13.0.1",
-    "@opencode-ai/sdk": "^1.18.26",
+    "better-sqlite3": "^13.2.0",
+    "@opencode-ai/sdk": "^1.19.6",
     "@superone/runtime": "workspace:*",
     "@superone/shared": "workspace:*",
-    "@opencode/client": "2.3.2"
+    "@opencode/client": "2.4.2"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^9.6.0",
     "typescript": "^7.0.2",
-    "vitest": "^4.1.11"
+    "vitest": "^4.1.12"
   },
   "engines": {
     "node": ">=20"

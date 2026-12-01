@@ -9,3 +9,9 @@ export function isNodeRestartInterruption(reason: unknown): boolean {
  * once it is resumed, unlike a session a person stopped.
  */
 export const BOT_PAUSE_INTERRUPTION = 'bot_paused'
+
+/**
+ * A node stopped a session's turn to deliver urgent collaboration mail its
+ * agent could not take mid-turn. The mail is delivered as the next turn.
+ */
+export const URGENT_MAIL_INTERRUPTION = 'urgent_mail'

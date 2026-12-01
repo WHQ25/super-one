@@ -14,6 +14,8 @@ import { ProviderStore } from '../provider/provider-store'
 import { ProjectRegistry } from '../workspace/project-registry'
 import { WorkspaceGitService } from '@superone/runtime/workspace/git-service'
 import { CollaborationService } from './collaboration'
+import { SESSION_DURABLE_EVENT } from '@superone/shared/environment'
+import { URGENT_MAIL_INTERRUPTION } from '@superone/shared/session-interruption'
 
 const dirs: string[] = []
 
@@ -167,5 +169,81 @@ describe('collab wake + agents confirm', () => {
     expect(result.launches[0]).toMatchObject({ mode: 'spawn', title: 'Rev - Reviewer', summary: 'Review.' })
     expect(result.launches[0]).not.toHaveProperty('credential')
     expect(sessions.get(parent.sessionId)?.pendingInteraction).toBeNull()
+  })
+})
+
+describe('urgent collaboration mail', () => {
+  /** Two linked sessions; the peer runs a long task until it is stopped or released. */
+  async function linkedBusyPeer(peerHarness: string) {
+    const nodeHome = mkdtempSync(join(tmpdir(), 'collab-urgent-'))
+    dirs.push(nodeHome)
+    const db = openNodeDatabase(join(nodeHome, 'state.sqlite'))
+    const events = new EventLog(db, 'env-urgent')
+    const turns: Array<{ sessionId: string; text: string; aborted: () => boolean }> = []
+    let release = () => {}
+    const sessions = new SessionRuntime(db, events, new ControlLeaseService(db), 'env-urgent', async ({ session, text, signal }) => {
+      turns.push({ sessionId: session.sessionId, text, aborted: () => signal.aborted })
+      if (text === 'long task') {
+        await new Promise<void>((resolve) => {
+          release = resolve
+          signal.addEventListener('abort', () => resolve(), { once: true })
+        })
+      }
+      return { finalText: 'ok' }
+    })
+    const harnesses = new HarnessManager(db)
+    harnesses.enableSimulatedOverlay()
+    const projects = new ProjectRegistry(db)
+    const collab = new CollaborationService({
+      db, events, environmentId: 'env-urgent', sessions, harnesses,
+      providers: new ProviderStore(db, join(nodeHome, 'secrets', 'provider.key')),
+      projects, workspaceGit: new WorkspaceGitService(projects), defaultLaunchPreapprovalEnabled: () => true,
+    })
+    const projectDir = mkdtempSync(join(tmpdir(), 'collab-urgent-proj-'))
+    dirs.push(projectDir)
+    const project = projects.open(projectDir)
+    const sender = sessions.create({ projectId: project.projectId, harnessId: 'claude', title: 'sender' })
+    const peer = sessions.create({ projectId: project.projectId, harnessId: peerHarness, title: 'peer' })
+    const req = await collab.request({ parentSessionId: sender.sessionId, launches: [{ mode: 'link', sessionId: peer.sessionId, summary: 'Coordinate' }] })
+    if (req.status !== 'approved') throw new Error('expected approved')
+    await collab.start({ callerSessionId: sender.sessionId, launchId: req.launches[0].launchId })
+    await sessions.sendWithoutLease({ sessionId: peer.sessionId, text: 'long task' })
+    await waitFor(() => sessions.get(peer.sessionId)?.status === 'streaming')
+    const wakes = () => turns.filter((turn) => turn.sessionId === peer.sessionId && turn.text.startsWith('A collaboration mailbox message is ready.'))
+    const longTask = () => turns.find((turn) => turn.text === 'long task')!
+    return { collab, sessions, events, db, sender, peer, wakes, longTask, release: () => release() }
+  }
+
+  async function waitFor(check: () => boolean) {
+    for (let i = 0; i < 100 && !check(); i++) await new Promise((r) => setTimeout(r, 10))
+    expect(check()).toBe(true)
+  }
+
+  it('steers urgent mail into a running Claude turn, while ordinary mail waits for the turn to end', async () => {
+    const { collab, sessions, sender, peer, wakes, longTask, release } = await linkedBusyPeer('claude')
+    collab.send({ sessionId: sender.sessionId, to: peer.sessionId, content: 'ordinary' })
+    await new Promise((r) => setTimeout(r, 50))
+    expect(wakes()).toHaveLength(0)
+
+    collab.send({ sessionId: sender.sessionId, to: peer.sessionId, content: 'stop deploying', urgent: true })
+    await waitFor(() => wakes().length === 1)
+    expect(longTask().aborted()).toBe(false)
+    expect(sessions.get(peer.sessionId)!.status).toBe('streaming')
+    release()
+    await waitFor(() => wakes().length === 2)
+  })
+
+  it('stops a running turn that cannot take input, then wakes the peer with the urgent mail', async () => {
+    const { collab, sender, peer, wakes, longTask, db } = await linkedBusyPeer('opencode')
+    collab.send({ sessionId: sender.sessionId, to: peer.sessionId, content: 'stop deploying', urgent: true })
+    await waitFor(() => wakes().length === 1)
+    expect(longTask().aborted()).toBe(true)
+    const stop = db.prepare(`SELECT payload_json FROM environment_events WHERE aggregate_id = ? AND event_type = ?`)
+      .get(peer.sessionId, SESSION_DURABLE_EVENT.turnInterrupted) as { payload_json: string }
+    expect(JSON.parse(stop.payload_json).reason).toBe(URGENT_MAIL_INTERRUPTION)
+
+    // The stop it made is not a human pause: later mail still wakes the peer.
+    collab.send({ sessionId: sender.sessionId, to: peer.sessionId, content: 'and one more thing' })
+    await waitFor(() => wakes().length === 2)
   })
 })

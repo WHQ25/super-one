@@ -5,6 +5,7 @@ import log from '../logger'
 import { runHostReaction } from './control-context'
 import { isCollaborationTargetReadOnly, resolveLiveSession } from './collaboration-target'
 import { remoteChildTarget, sendToRemoteChild } from './collaboration-remote'
+import { admitUrgentTaskNotification } from './urgent-task-notification'
 import type { SessionManager } from './types'
 
 const queues = new WeakMap<ReturnType<typeof getDb>, CollaborationWakeQueue>()
@@ -16,13 +17,14 @@ export function collaborationWakeQueue(host: SessionManager): CollaborationWakeQ
   const existing = queues.get(db)
   if (existing) return existing
   const queue = new CollaborationWakeQueue(db, {
-    canAdmit: (sessionId) => {
+    canAdmit: (sessionId, { urgent }) => {
       // A paused bot takes no turn: what its work sessions report waits until it is resumed.
       if (getBotService()?.holdsTurns(sessionId)) return false
       const session = host.getSession(sessionId)
-      return !session || (session.activityStatus() !== 'error' && !session.isStreaming() && session.getPendingInteractions().length === 0)
+      // Urgent mail may enter a running turn: `admitUrgentTaskNotification` steers it in or stops the turn.
+      return !session || (session.activityStatus() !== 'error' && (urgent || !session.isStreaming()) && session.getPendingInteractions().length === 0)
     },
-    admit: (sessionId, content, notificationId, onInputAccepted, beforeInput) => runHostReaction(async () => {
+    admit: (sessionId, content, notificationId, onInputAccepted, beforeInput, admission) => runHostReaction(async () => {
       if (remoteChildTarget(sessionId)) {
         await sendToRemoteChild(sessionId, content, { clientMessageId: notificationId, source: 'task-notification' })
         return
@@ -30,7 +32,8 @@ export function collaborationWakeQueue(host: SessionManager): CollaborationWakeQ
       const session = resolveLiveSession(host, sessionId)
       if (!session) throw new Error(`Notification recipient is unavailable: ${sessionId}`)
       if (isCollaborationTargetReadOnly(sessionId, session)) throw new Error(`Notification recipient is read-only: ${sessionId}`)
-      await session.admitTaskNotification(content, { clientMessageId: notificationId, onInputAccepted, beforeInput })
+      const opts = { clientMessageId: notificationId, onInputAccepted, beforeInput }
+      await (admission?.urgent ? admitUrgentTaskNotification(session, content, opts) : session.admitTaskNotification(content, opts))
     }),
     warn: (message) => log.warn(message),
   })

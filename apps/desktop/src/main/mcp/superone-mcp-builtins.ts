@@ -94,6 +94,7 @@ import {
   SESSION_SEND_DESCRIPTION,
   SESSION_SEND_TO_DESCRIPTION,
   SESSION_SEND_CONTENT_DESCRIPTION,
+  SESSION_SEND_URGENT_DESCRIPTION,
   SESSION_START_DESCRIPTION,
   START_LAUNCH_ID_DESCRIPTION,
   SESSION_RETRIEVE_DESCRIPTION,
@@ -534,6 +535,7 @@ export function registerSuperoneTools(server: McpServer, deps: BuiltInSuperoneTo
         to: z.string().min(1).optional().describe(SESSION_SEND_TO_DESCRIPTION),
         content: z.string().min(1).max(100_000).describe(SESSION_SEND_CONTENT_DESCRIPTION),
         clientMessageId: z.string().optional(),
+        urgent: z.boolean().optional().describe(SESSION_SEND_URGENT_DESCRIPTION),
       },
     },
     async (args, extra) => {

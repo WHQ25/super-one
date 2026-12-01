@@ -259,7 +259,7 @@ export interface CollaborationPort {
     formAnswers?: Record<string, unknown>
     controllerClientSessionId?: string | null
   }): Promise<unknown>
-  send(input: { sessionId: string; to?: string; content: string; clientMessageId?: string }): unknown
+  send(input: { sessionId: string; to?: string; content: string; clientMessageId?: string; urgent?: boolean }): unknown
   retrieve(input: { sessionId: string; from?: string[]; max?: number }): unknown
   /** Throws when the session cannot be continued in a new one now (session.create `continuesFrom`). */
   assertContinuable?(from: string): void

@@ -57,3 +57,32 @@ describe('wakes for a bot that may not run', () => {
     expect(admitted).toHaveLength(2)
   })
 })
+
+describe('urgent mail for a busy session', () => {
+  it('reaches the running turn while ordinary mail waits for it to end', async () => {
+    let streaming = true
+    const interrupts: string[] = []
+    const session = (sessionId: string) => ({
+      id: sessionId,
+      activityStatus: () => streaming ? 'streaming' : 'idle',
+      isStreaming: () => streaming,
+      getPendingInteractions: () => [],
+      snapshot: { harnessId: 'opencode' },
+      cwd: '/tmp',
+      interrupt: async () => { interrupts.push(sessionId); streaming = false; return true },
+      admitTaskNotification: async (content: string, options: { onInputAccepted?: () => void }) => {
+        admitted.push({ sessionId, content })
+        options.onInputAccepted?.()
+      },
+    })
+    const queue = collaborationWakeQueue({ getSession: session, resumeSession: session, onAny: () => () => {} } as unknown as SessionManager)
+    queue.enqueue('peer', 'collab-message:1', 'Ordinary mail.')
+    await settle()
+    expect(admitted).toEqual([])
+
+    queue.enqueue('peer', 'collab-message:2', 'Urgent mail.', { urgent: true })
+    await settle()
+    expect(interrupts).toEqual(['peer'])
+    expect(admitted[0]).toEqual({ sessionId: 'peer', content: 'Urgent mail.' })
+  })
+})

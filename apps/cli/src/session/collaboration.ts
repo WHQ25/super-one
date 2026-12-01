@@ -9,12 +9,14 @@ import { listNodeLiveHarnessModels } from './harness-model-catalog'
 
 import type { AgentEvent, SessionAgentProfile } from '@superone/shared/agent-types'
 import { SESSION_DURABLE_EVENT } from '@superone/shared/environment'
-import { BOT_PAUSE_INTERRUPTION, isNodeRestartInterruption } from '@superone/shared/session-interruption'
+import { BOT_PAUSE_INTERRUPTION, URGENT_MAIL_INTERRUPTION, isNodeRestartInterruption } from '@superone/shared/session-interruption'
+import { takesInputMidTurn } from '@superone/runtime/session'
 import {
   assertContinuable,
   BOT_PAUSE_STOP_STATUS,
   childStoppedWakeText,
   CollaborationStore,
+  CollaborationWakeDeferredError,
   CollaborationWakeQueue,
   continueCollaboration,
   parseGrantConfig,
@@ -40,6 +42,22 @@ import type { SuggestedTaskLaunchChoice } from '@superone/shared/suggested-task'
 export type { CollaborationDeps } from './collaboration-context'
 
 /**
+ * Urgent mail for a running turn whose agent cannot take input mid-turn stops
+ * that turn, so the wake runs next. Agents that can take it are left running:
+ * `sendWithoutLease` steers the wake into their turn. A failed stop leaves the
+ * wake for the turn's end, as ordinary mail.
+ */
+async function stopTurnForUrgentMail(deps: CollaborationDeps, sessionId: string): Promise<void> {
+  const session = deps.sessions.get(sessionId)
+  if (session?.status !== 'streaming' || takesInputMidTurn(session.harnessId)) return
+  try {
+    await deps.sessions.interruptWithoutLease(sessionId, URGENT_MAIL_INTERRUPTION)
+  } catch (error) {
+    throw new CollaborationWakeDeferredError(`Could not stop the turn for urgent mail: ${String(error)}`)
+  }
+}
+
+/**
  * Same-environment Agent collaboration service.
  * Replaces the flat collaboration_messages mailbox with grant-scoped tables.
  */
@@ -56,12 +74,14 @@ export class CollaborationService {
     const pauses = new NodeBotPauses(deps.db)
     this.botPauses = pauses
     const wakes = new CollaborationWakeQueue(deps.db, {
-      canAdmit: (sessionId) => {
+      canAdmit: (sessionId, { urgent }) => {
         const session = deps.sessions.get(sessionId)
         if (!session) return true
         // A paused bot takes no turn of its own: what is queued for its sessions waits for the resume.
         if (session.botOwner && pauses.isPaused(session.botOwner.botId)) return false
-        if (session.status === 'error' || session.status === 'streaming' || session.pendingInteraction) return false
+        if (session.status === 'error' || session.pendingInteraction) return false
+        // Urgent mail enters a running turn: `admit` steers it in or stops the turn first.
+        if (session.status === 'streaming') return urgent
         if (session.status !== 'interrupted') return true
         // Reconciliation runs before this service subscribes. Recover its
         // durable reason without treating a human stop as a machine restart.
@@ -72,12 +92,14 @@ export class CollaborationService {
         try {
           const reason = JSON.parse(latest.payload_json)?.reason
           // A work session the pause stopped may hear from its bot again; one a person stopped may not.
-          return isNodeRestartInterruption(reason) || reason === BOT_PAUSE_INTERRUPTION
+          // A turn stopped for urgent mail goes on with that mail.
+          return isNodeRestartInterruption(reason) || reason === BOT_PAUSE_INTERRUPTION || reason === URGENT_MAIL_INTERRUPTION
         } catch { return false }
       },
-      admit: (sessionId, text, requestId, onInputAccepted, beforeInput) => deps.sessions.sendWithoutLease({
-        sessionId, text, requestId, source: 'task-notification',
-      }, { onInputAccepted, beforeInput }),
+      admit: async (sessionId, text, requestId, onInputAccepted, beforeInput, admission) => {
+        if (admission?.urgent) await stopTurnForUrgentMail(deps, sessionId)
+        return deps.sessions.sendWithoutLease({ sessionId, text, requestId, source: 'task-notification' }, { onInputAccepted, beforeInput })
+      },
       warn: (message) => console.warn(message),
     })
     this.ctx = {

@@ -214,6 +214,11 @@ function normalizeSettingValue(value: unknown): string | null | undefined {
 
 type TurnQueueItem = TurnOpts
 
+/** A host-sent message reaches a running turn of this harness on a node (Claude live inject, Codex steer). */
+export function takesInputMidTurn(harnessId: string): boolean {
+  return harnessId === 'claude' || harnessId === 'codex'
+}
+
 /**
  * Electron-free Session runtime (Phase 3+).
  * Persistence and leases are host ports — SQLite adapters live in apps/cli.
@@ -1531,9 +1536,8 @@ export class SessionRuntime {
         turnKind = 'steer'
         turnOpts.turnKind = 'steer'
       }
-      const liveInject =
-        harnessId === 'claude' ||
-        (harnessId === 'codex' && (turnKind === 'steer' || turnKind === 'run'))
+      const liveInject = takesInputMidTurn(harnessId) &&
+        (harnessId !== 'codex' || turnKind === 'steer' || turnKind === 'run')
       if (liveInject) {
         if (harnessId === 'codex' && turnOpts.turnKind === 'run') {
           turnOpts.turnKind = 'steer'
@@ -1847,7 +1851,7 @@ export class SessionRuntime {
         type: 'session_capabilities',
         capabilities: {
           harnessId: session.harnessId as HarnessId,
-          supportsQueuedSteer: session.harnessId === 'claude' || session.harnessId === 'codex',
+          supportsQueuedSteer: takesInputMidTurn(session.harnessId),
           // One-shot Cursor turns cannot compact, steer, or take extra roots.
           ...(session.harnessId === 'cursor'
             ? { supportsCompact: false, supportsAdditionalDirs: false }

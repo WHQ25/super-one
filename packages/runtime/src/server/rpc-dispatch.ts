@@ -3278,6 +3278,7 @@ function handleCollaborationSend(payload: unknown, ctx: RpcContext): RpcResult {
         to: typeof p.to === 'string' ? p.to : undefined,
         content,
         clientMessageId: typeof p.clientMessageId === 'string' ? p.clientMessageId : undefined,
+        urgent: p.urgent === true,
       }),
     }
   } catch (err) {

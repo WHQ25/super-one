@@ -384,7 +384,7 @@ export const ENVIRONMENT_GET_INFO_DESCRIPTION = 'Read SuperOne environments (thi
 export const ENVIRONMENT_GET_INFO_IDS_DESCRIPTION = 'Environments to read; omit for all.'
 export const ENVIRONMENT_GET_INFO_INCLUDE_DESCRIPTION = 'Detail groups to add. Default ["hardware"]; [] returns IDs, labels and state only.'
 /** `localhost` on browser_tabs open/navigate; the speed hint matters only to a session on a remote node. */
-export const BROWSER_LOCALHOST_DESCRIPTION = "open/navigate, host=embedded: whose localhost the tab's loopback URLs reach. session = the machine this session runs on; desktop = the user's desktop. Omit for the default: a loopback URL opens on the session's machine. Only differs for a session on a remote node. There plain http pays a network round trip per request; serve a dev server over https (self-signed is accepted) so it loads over HTTP/2, many times faster."
+export const BROWSER_LOCALHOST_DESCRIPTION = "open/navigate, host=embedded: whose localhost the tab's loopback URLs reach. session = the machine this session runs on; desktop = the user's desktop. Omit for the default: a loopback URL opens on the session's machine. Only differs for a session on a remote node; a result note says when a plain-http page there would load faster over https."
 
 export const ARCHIVE_ENVIRONMENT_DESCRIPTION = 'Target environment ID from environment_get_info. Omit or use localhost for the calling session host.'
 

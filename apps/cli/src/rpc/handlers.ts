@@ -114,7 +114,7 @@ export function dispatchRpc(method: string, payload: unknown, ctx: RpcContext): 
   return dispatchNodeRpc(method, payload, {
     ...ctx,
     mcpApps: ctx.sessions,
-    capabilities: loopbackTunnelEnabled() ? { ...CLI_CAPABILITY_FLAGS, loopbackTunnelV1: true } : CLI_CAPABILITY_FLAGS,
+    capabilities: loopbackTunnelEnabled() ? { ...CLI_CAPABILITY_FLAGS, loopbackTunnelV1: true, loopbackH2ProxyV1: true } : CLI_CAPABILITY_FLAGS,
     extensions: (extMethod, extPayload) => dispatchCliRpc(extMethod, extPayload, ctx),
     extensionMethods: CLI_EXTENSION_METHODS,
   })

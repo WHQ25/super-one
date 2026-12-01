@@ -1,6 +1,7 @@
 import type { AdvertisedHarnessId } from '@superone/shared/environment'
 import type { DetailTarget, DetailUpdate } from '@superone/shared/environment/detail'
 import type { RpcStreamHandlers } from '@superone/shared/environment/rpc-connection'
+import type { TunnelStream, TunnelStreamHandlers, TunnelTarget } from '@superone/shared/environment/loopback-tunnel'
 import type { SessionStreamFrame, TopicSubscribeInput } from '@superone/shared/environment'
 import type { RemoteTopicStream } from './remote-topic-followers'
 import type { RemoteTerminalNode } from './remote-terminal-controller'
@@ -4079,15 +4080,35 @@ export class EnvironmentHost {
     return this.gatewayForConnection(connectionId)?.cachedDescriptor?.capabilities.loopbackTunnelV1 === true
   }
 
+  /** Whether that tunnel also serves the HTTP/2 proxy (`loopbackH2ProxyV1`). */
+  servesLoopbackH2Proxy(connectionId: string): boolean {
+    const capabilities = this.gatewayForConnection(connectionId)?.cachedDescriptor?.capabilities
+    return capabilities?.loopbackTunnelV1 === true && capabilities.loopbackH2ProxyV1 === true
+  }
+
   /**
-   * A TCP stream to a connected node's own loopback `port`, for the built-in
-   * browser. `null` while the node is offline, and for a node that does not
-   * advertise the tunnel: one that predates it would drop the connection on a
-   * frame it cannot read.
+   * What a connected node's loopback tunnel offers, read from its descriptor
+   * (fetched if connect has not cached it yet): `h2` with the HTTP/2 proxy,
+   * `tunnel` without it, `none` without the tunnel, `null` while not connected.
    */
-  openLoopbackStream(connectionId: string, port: number, handlers: import('@superone/shared/environment/loopback-tunnel').TunnelStreamHandlers): import('@superone/shared/environment/loopback-tunnel').TunnelStream | null {
-    if (!this.servesLoopbackTunnel(connectionId) || !this.connections.isConnected(connectionId)) return null
-    return this.connections.getClient(connectionId)?.openTunnelStream(port, handlers) ?? null
+  async loopbackOffer(connectionId: string): Promise<'h2' | 'tunnel' | 'none' | null> {
+    if (!this.connections.isConnected(connectionId)) return null
+    const descriptor = await this.gatewayForConnection(connectionId)?.getDescriptor().catch(() => null)
+    if (!descriptor) return null
+    const { loopbackTunnelV1, loopbackH2ProxyV1 } = descriptor.capabilities
+    return loopbackTunnelV1 !== true ? 'none' : loopbackH2ProxyV1 === true ? 'h2' : 'tunnel'
+  }
+
+  /**
+   * A tunnel stream to a connected node's own loopback, for the built-in
+   * browser: one port, or the node's HTTP/2 proxy. `null` while the node is
+   * offline, and for a node that does not advertise the target: one that
+   * predates it would drop the connection, or refuse the stream.
+   */
+  openLoopbackStream(connectionId: string, target: TunnelTarget, handlers: TunnelStreamHandlers): TunnelStream | null {
+    const served = 'proxy' in target ? this.servesLoopbackH2Proxy(connectionId) : this.servesLoopbackTunnel(connectionId)
+    if (!served || !this.connections.isConnected(connectionId)) return null
+    return this.connections.getClient(connectionId)?.openTunnelStream(target, handlers) ?? null
   }
 
   private gatewayForConnection(connectionId: string): RemoteEnvironmentGateway | null {

@@ -20,6 +20,12 @@
 export const TUNNEL_FRAME_FLAG = 5
 export const TUNNEL_HEADER_BYTES = 6
 export const TUNNEL_INITIAL_WINDOW = 256 * 1024
+/**
+ * Window both ends grant an HTTP/2 proxy stream with {@link TunnelStream.grant}:
+ * it carries every request of a page, and 256 KiB a round trip would cap a
+ * distant node at a few hundred KiB/s.
+ */
+export const TUNNEL_PROXY_WINDOW = 4 * 1024 * 1024
 export const TUNNEL_MAX_DATA_BYTES = 32 * 1024
 /** Streams one connection may hold open; a page with HMR and many assets stays far below. */
 export const TUNNEL_MAX_STREAMS = 256
@@ -75,10 +81,18 @@ function u32(value: number): Uint8Array {
   return out
 }
 
-/** The loopback port a stream asks for; `null` when the payload is not one. */
-export function parseTunnelTarget(payload: Uint8Array): { port: number } | null {
+/**
+ * What a stream asks the node for: one loopback port, or the node's HTTP/2
+ * proxy (`loopbackH2ProxyV1`), which reaches any loopback port per request.
+ */
+export type TunnelTarget = { port: number } | { proxy: 'h2c' }
+
+/** The target a stream asks for; `null` when the payload is not one. */
+export function parseTunnelTarget(payload: Uint8Array): TunnelTarget | null {
   try {
-    const port = (JSON.parse(textDecoder.decode(payload)) as { port?: unknown } | null)?.port
+    const target = JSON.parse(textDecoder.decode(payload)) as { port?: unknown; proxy?: unknown } | null
+    if (target?.proxy === 'h2c') return { proxy: 'h2c' }
+    const port = target?.port
     return typeof port === 'number' && Number.isInteger(port) && port >= 1 && port <= 65535 ? { port } : null
   } catch {
     return null
@@ -146,6 +160,13 @@ export class TunnelStream {
     this.recvWindow += this.pendingCredit
     this.send(encodeTunnelFrame('window', this.id, u32(this.pendingCredit)))
     this.pendingCredit = 0
+  }
+
+  /** Let the peer send `bytes` beyond the initial window before it waits for credit. */
+  grant(bytes: number): void {
+    if (this.closed || this.remoteEnded || bytes <= 0) return
+    this.recvWindow += bytes
+    this.send(encodeTunnelFrame('window', this.id, u32(bytes)))
   }
 
   /** Tell the controller the target is connected. Node side. */
@@ -251,7 +272,7 @@ export interface TunnelMuxOptions {
    * Node side: decide an `open`. Return a refusal reason, or set the stream's
    * handlers, dial the port and call `opened()` or `reset()`.
    */
-  accept?(stream: TunnelStream, target: { port: number }): TunnelResetReason | void
+  accept?(stream: TunnelStream, target: TunnelTarget): TunnelResetReason | void
 }
 
 /** The tunnel streams of one connection. */
@@ -266,15 +287,15 @@ export class TunnelMux {
     return this.streams.size
   }
 
-  /** Controller side: ask the node for its loopback `port`. `null` at the stream limit or after close. */
-  open(target: { port: number }, handlers: TunnelStreamHandlers): TunnelStream | null {
+  /** Controller side: ask the node for `target`. `null` at the stream limit or after close. */
+  open(target: TunnelTarget, handlers: TunnelStreamHandlers): TunnelStream | null {
     if (this.closed || this.streams.size >= TUNNEL_MAX_STREAMS) return null
     let id = this.nextId
     while (this.streams.has(id)) id = (id % 0xffffffff) + 1
     this.nextId = (id % 0xffffffff) + 1
     const stream = this.create(id)
     stream.handlers = handlers
-    this.opts.send(encodeTunnelFrame('open', id, textEncoder.encode(JSON.stringify({ port: target.port }))))
+    this.opts.send(encodeTunnelFrame('open', id, textEncoder.encode(JSON.stringify(target))))
     return stream
   }
 

@@ -220,7 +220,7 @@ carries `environmentId`, `label`, `platform { os, arch }`, `nodeVersion`,
 Capabilities are reported, not inferred from version strings.
 `EnvironmentCapabilities` (`capabilities.ts`) lists `methods` — every RPC method
 the environment serves — plus `harnessIds` and the behaviour flags that no
-method names: `coldSessionResume`, `turnReattach`, `hostActionV1`, `loopbackTunnelV1`. The runtime
+method names: `coldSessionResume`, `turnReattach`, `hostActionV1`, `loopbackTunnelV1`, `loopbackH2ProxyV1`. The runtime
 derives `methods` from its handler table (`SHARED_RPC_METHODS`, filtered by the
 ports the host supplies) and the methods a host adds (`extensionMethods`, e.g.
 the CLI's drafts, artifacts, automations and archive), so the list cannot drift

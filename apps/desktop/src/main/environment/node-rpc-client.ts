@@ -16,7 +16,7 @@ import {
 import { nodeWireCompression } from '@superone/runtime/server/wire-compression'
 import { RpcConnection, type RpcStreamHandlers } from '@superone/shared/environment/rpc-connection'
 import { WireDecoder, WireEncoder } from '@superone/shared/environment/wire'
-import { isTunnelFrame, TunnelMux, type TunnelStream, type TunnelStreamHandlers } from '@superone/shared/environment/loopback-tunnel'
+import { isTunnelFrame, TunnelMux, type TunnelStream, type TunnelStreamHandlers, type TunnelTarget } from '@superone/shared/environment/loopback-tunnel'
 import type { DetailUpdate } from '@superone/shared/environment/detail'
 import type { TopicRef } from '@superone/shared/environment/topics'
 import { signWithDeviceKey } from './node-auth-client'
@@ -588,12 +588,12 @@ export class NodeRpcClient extends EnvironmentRpcClient {
   }
 
   /**
-   * Open a TCP stream to the node's own loopback `port` on the current socket.
-   * `null` while disconnected or at the stream limit. The stream ends with the
-   * socket: a reconnect never resumes it.
+   * Open a tunnel stream on the current socket: TCP to the node's own loopback
+   * port, or its HTTP/2 proxy. `null` while disconnected or at the stream
+   * limit. The stream ends with the socket: a reconnect never resumes it.
    */
-  openTunnelStream(port: number, handlers: TunnelStreamHandlers): TunnelStream | null {
-    return this.tunnel?.open({ port }, handlers) ?? null
+  openTunnelStream(target: TunnelTarget, handlers: TunnelStreamHandlers): TunnelStream | null {
+    return this.tunnel?.open(target, handlers) ?? null
   }
 
   private closeTunnel(): void {

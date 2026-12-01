@@ -1,9 +1,11 @@
+import { createServer as createHttpServer } from 'node:http'
+import { connect as connectH2, type IncomingHttpHeaders } from 'node:http2'
 import { connect, createServer, type AddressInfo, type Server, type Socket } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
 import { TunnelMux } from '@superone/shared/environment/loopback-tunnel'
 import { createLoopbackTunnelServer } from '@superone/runtime/server/loopback-tunnel'
 import { isOwnLoopbackPeer } from './loopback-peer-owner'
-import { startLoopbackProxy, type LoopbackProxy } from './loopback-proxy'
+import { startLoopbackH2Proxy, startLoopbackProxy, type LoopbackProxy } from './loopback-proxy'
 
 const closers: Array<() => Promise<void>> = []
 afterEach(async () => {
@@ -115,6 +117,62 @@ describe('startLoopbackProxy', () => {
     const proxy = await proxyToNode()
     const bind = Buffer.from([5, 2, 0, 1, 127, 0, 0, 1, 0, 80])
     expect((await socksConnect(proxy.port, bind)).code).toBe(7)
+  })
+})
+
+/** The HTTPS proxy, its stream going through a controller mux to a node tunnel server. */
+async function h2ProxyToNode(opts: { verifyPeer?: (socket: Socket) => Promise<boolean>; online?: () => boolean } = {}): Promise<LoopbackProxy> {
+  const node = createLoopbackTunnelServer({
+    send: (frame) => setImmediate(() => controller.receive(frame)),
+    allowed: () => true,
+  })
+  const controller: TunnelMux = new TunnelMux({ send: (frame) => setImmediate(() => node.receive(frame)) })
+  const proxy = await startLoopbackH2Proxy({
+    openStream: (handlers) => (opts.online?.() === false ? null : controller.open({ proxy: 'h2c' }, handlers)),
+    verifyPeer: opts.verifyPeer,
+  })
+  closers.push(async () => {
+    await proxy.close()
+    controller.close()
+    node.close()
+  })
+  return proxy
+}
+
+/** Ask the proxy for `http://localhost:<port><path>` the way Chromium does over HTTP/2. */
+function viaH2Proxy(proxyPort: number, requests: Array<{ port: number; path: string }>): Promise<Array<{ status: number; body: string }>> {
+  const session = connectH2(`https://127.0.0.1:${proxyPort}`, { rejectUnauthorized: false })
+  session.on('error', () => {})
+  closers.push(async () => { session.destroy() })
+  return Promise.all(requests.map(({ port, path }) => new Promise<{ status: number; body: string }>((resolve, reject) => {
+    const req = session.request({ ':method': 'GET', ':scheme': 'http', ':authority': `localhost:${port}`, ':path': path })
+    let status = 0
+    let body = ''
+    req.on('response', (headers: IncomingHttpHeaders) => { status = Number(headers[':status']) })
+    req.on('data', (chunk: Buffer) => { body += chunk.toString() })
+    req.on('end', () => resolve({ status, body }))
+    req.on('error', reject)
+    req.end()
+  })))
+}
+
+describe('startLoopbackH2Proxy', () => {
+  it('serves loopback requests over one HTTP/2 session through the node proxy', async () => {
+    const server = createHttpServer((req, res) => res.end(`node ${req.url}`))
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    closers.push(() => new Promise<void>((resolve) => server.close(() => resolve())))
+    const port = (server.address() as AddressInfo).port
+    // A slow owner check: the TLS handshake must still find every byte.
+    const proxy = await h2ProxyToNode({ verifyPeer: () => new Promise((resolve) => setTimeout(() => resolve(true), 20)) })
+    const responses = await viaH2Proxy(proxy.port, Array.from({ length: 20 }, (_, i) => ({ port, path: `/m/${i}` })))
+    expect(responses).toEqual(Array.from({ length: 20 }, (_, i) => ({ status: 200, body: `node /m/${i}` })))
+  })
+
+  it('drops the connection while the node is unreachable', async () => {
+    const proxy = await h2ProxyToNode({ online: () => false })
+    // No response at all: the session ends, or fails, before one could arrive.
+    const status = await viaH2Proxy(proxy.port, [{ port: 80, path: '/' }]).then((responses) => responses[0]!.status, () => 0)
+    expect(status).toBe(0)
   })
 })
 

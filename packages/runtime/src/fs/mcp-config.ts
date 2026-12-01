@@ -13,6 +13,7 @@ import {
   deleteClaudeMcpConfig,
   findClaudeMcpConfig,
   listClaudeMcpConfigs,
+  listClaudeScopeMcpConfigs,
   saveClaudeMcpConfig,
   toggleClaudeMcpConfig,
   type ClaudeMcpOptions,
@@ -21,6 +22,7 @@ import {
   deleteCodexMcpConfig,
   findCodexMcpConfig,
   listCodexMcpConfigs,
+  listCodexScopeMcpConfigs,
   saveCodexMcpConfig,
   toggleCodexMcpConfig,
   type CodexMcpOptions,
@@ -47,6 +49,21 @@ export function listMcpConfigs(
   if (provider === 'codex') return listCodexMcpConfigs(cwd, opts)
   if (provider === 'dsh') return listDshMcpConfigs(cwd, opts)
   return listClaudeMcpConfigs(cwd, opts)
+}
+
+/**
+ * The servers stored in `scope` alone. Unlike the merged listing, none is
+ * hidden by a server of the same name in another scope.
+ */
+export function listScopeMcpConfigs(
+  provider: ResourceProvider,
+  scope: Extract<ResourceScope, 'user' | 'project'>,
+  cwd: string,
+  opts?: McpManageOptions,
+): McpServerConfig[] {
+  if (provider === 'codex') return listCodexScopeMcpConfigs(scope, cwd, opts)
+  if (provider === 'dsh') return scope === 'user' ? listDshMcpConfigs(cwd, opts) : []
+  return listClaudeScopeMcpConfigs(scope, cwd, opts)
 }
 
 /**

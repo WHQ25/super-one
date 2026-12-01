@@ -1,4 +1,4 @@
-import type { BotMessageReaction, BotSpec, BotSummary, DeletedBotSummary } from './bot'
+import type { BotConfirmEnvironmentOption, BotMessageReaction, BotSpec, BotSummary, DeletedBotSummary } from './bot'
 import type { RoomMessage, RoomPostOptions, RoomSummary } from './bot-rooms'
 
 /** Desktop UI only: these channels are not agent tools or node RPC. */
@@ -163,7 +163,7 @@ export interface BotManagementAPI {
   /** Pick an archive and read its definition; null when cancelled. Nothing is created yet. */
   importPreview(): Promise<BotImportPreview | null>
   /** Create the bot the user confirmed, with each repository pointed at its path on this machine. */
-  importBot(input: { token: string; spec: BotSpec }): Promise<BotSummary>
+  importBot(input: { token: string; spec: BotSpec; exclude?: BotImportExclusions }): Promise<BotSummary>
   importCancel(token: string): Promise<void>
   /** Start a sandbox bot's sandbox (building its image the first time) and pair with its node. */
   startSandbox(botId: string): Promise<void>
@@ -198,9 +198,45 @@ export interface BotMessageSearchHit {
   createdAt: string
 }
 
+/** An MCP server an archive carries, as the import dialog lists it. */
+export interface BotImportServer {
+  name: string
+  /** Everything it could start or reach: command lines, URLs and token files, from each definition the archive holds of it. */
+  launches: string[]
+  /** The environment variables and headers it is given, by name; their values are never sent to the dialog. */
+  env: string[]
+  headers: string[]
+}
+
+/** `SOUL.md` is shown up to this many characters. */
+export const BOT_IMPORT_SOUL_MAX = 20_000
+
+/** What an archive installs besides the definition. */
+export interface BotImportContents {
+  soul?: string
+  /** `soul` is the beginning of a longer file. */
+  soulCut?: true
+  servers: BotImportServer[]
+  skills: Array<{ name: string; description: string }>
+  apps: string[]
+}
+
+/** What the user unticked: these are not installed. */
+export interface BotImportExclusions {
+  servers?: string[]
+  skills?: string[]
+}
+
 export interface BotImportPreview {
   token: string
   /** The archive's definition when it parses; otherwise `error` says why. */
   spec?: BotSpec
+  contents?: BotImportContents
+  /**
+   * The paired machine the bot is bound to, under the id its definition uses:
+   * empty when it is not paired with this desktop, absent when the paired
+   * machines could not be listed.
+   */
+  environments?: BotConfirmEnvironmentOption[]
   error?: string
 }

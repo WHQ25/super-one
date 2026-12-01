@@ -545,10 +545,46 @@ marked.
 
 `BOT_HOME` is the bot. **Export** in the bot's Activity Panel Bot Info tab saves it as a gzipped tar
 without its checkouts (`packages/runtime/src/fs/bot-archive.ts`). **Import**
-(from the sidebar Bots `+` menu) reads `bot.json` from an archive and shows the definition in a confirm dialog
-that asks where each repository lives on this machine; confirming creates a new
-bot (a taken name gets a suffix) and copies the soul, memory, skills and tools
-into its home. `USER.md` stays with each machine.
+(from the sidebar Bots `+` menu) reads `bot.json` from an archive and shows a
+confirm dialog (`BotImportDialog`); confirming creates a new bot (a taken name
+gets a suffix) and copies the archive into its home. `USER.md` stays with each
+machine.
+
+The dialog shows what the user is about to install, read by the main process
+from the unpacked folder (`bots/bot-import.ts`):
+
+- **Where it runs and how.** The computer from the definition, with a warning
+  when it names a machine this desktop is not paired with (none when the
+  paired machines cannot be listed), and the permission
+  mode its sessions get (`botPermissionMode`: `auto` when the archive names
+  none). A sandbox bot gets a new sandbox name, since the one in the archive is
+  the sandbox the exported bot still runs in.
+- **Soul.** `SOUL.md` as plain text, its beginning when it is long.
+- **MCP servers.** Every server in the home's own configs, `.mcp.json` and
+  `.codex/config.toml` alike whatever the bot's harness (a harness change reads
+  the other), each with everything it could start or reach (its command line,
+  its URL and its token file, all of them when an entry names several) and the
+  names, never the values, of its environment variables and headers. They are read from
+  those files alone (`listScopeMcpConfigs`), so a server of the user's with the
+  same name hides none.
+- **Skills** with their descriptions, and **mini-apps** by name.
+- **Repositories**, each with the path to give it on this machine.
+
+Servers and skills are ticked, and the user unticks the ones to leave out. The
+main process keeps what it listed with the import and drops any exclusion that
+names something else. An unticked skill is never copied (its folders are
+matched whatever their case, for volumes that ignore it); an unticked server is
+taken out of every config of the new home. The import fails, removing the new
+bot again, when an unticked skill or server is in the new home afterwards. A
+failed import keeps the archive, so the dialog can try again.
+
+Everything else in the folder is copied as it is, memory and the harness's
+settings files included, and the dialog says so: a hook in
+`.claude/settings.json`, which a Claude session of the bot loads, is neither
+listed nor held back. No link in an archive is copied. The new home has the
+host's own `.claude/skills` link, and skills an older home kept in a
+`.claude/skills` folder land in `.agents/skills`. An archive with a link out
+of its folder is refused when it is unpacked.
 
 ## On a paired node
 

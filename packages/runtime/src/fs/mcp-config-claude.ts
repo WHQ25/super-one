@@ -115,6 +115,18 @@ function scopeFilePaths(
     : [getProjectSettingsPath(cwd), getProjectMcpJsonPath(cwd)]
 }
 
+/** The servers in `scope`'s own files, ignoring other scopes; a name in two of its files is listed from the first. */
+export function listClaudeScopeMcpConfigs(
+  scope: Extract<ResourceScope, 'user' | 'project'>,
+  cwd: string,
+  opts?: ClaudeMcpOptions,
+): McpServerConfig[] {
+  const seen = new Set<string>()
+  return scopeFilePaths(scope, cwd, opts)
+    .flatMap((filePath) => extractServers(readJsonFile(filePath), scope))
+    .filter((server) => !seen.has(server.name) && !!seen.add(server.name))
+}
+
 /** The server named `name` as listed from `scope`'s own files, ignoring other scopes. */
 export function findClaudeMcpConfig(
   name: string,
@@ -122,11 +134,7 @@ export function findClaudeMcpConfig(
   cwd: string,
   opts?: ClaudeMcpOptions,
 ): McpServerConfig | undefined {
-  for (const filePath of scopeFilePaths(scope, cwd, opts)) {
-    const found = extractServers(readJsonFile(filePath), scope).find((server) => server.name === name)
-    if (found) return found
-  }
-  return undefined
+  return listClaudeScopeMcpConfigs(scope, cwd, opts).find((server) => server.name === name)
 }
 
 /** A name for a server being written; existing entries are found by whatever key they have. */

@@ -11,6 +11,7 @@ export interface BotRoutinesFixture {
   roomMessages?: Record<string, import('@superone/shared/bot-rooms').RoomMessage[]>
   /** What `importPreview` reads from the picked archive. */
   importSpec?: import('@superone/shared/bot').BotSpec
+  importContents?: import('@superone/shared/bot-management').BotImportContents
   /** `startSandbox` fails with this message (the bot's sandbox shows the error). */
   sandboxError?: string
   /** Running work sessions a pause stops. */
@@ -165,7 +166,7 @@ export function botApiFixture(initial: BotSummary[], files: BotFilesFixture = {}
     markRoomRead: async (roomId) => { rooms = rooms.map((room) => room.id === roomId ? { ...room, unread: 0 } : room) },
     onRoomsChanged: (listener) => { roomListeners.add(listener); return () => { roomListeners.delete(listener) } },
     exportBot: async (botId) => `/Users/me/Downloads/${botId}.superone-bot.tar.gz`,
-    importPreview: async () => (files.importSpec ? { token: 'import-1', spec: files.importSpec } : null),
+    importPreview: async () => (files.importSpec ? { token: 'import-1', spec: files.importSpec, ...(files.importContents ? { contents: files.importContents } : {}) } : null),
     importBot: async ({ spec }) => {
       const bot = { ...bots[0]!, id: `bot-${bots.length + 1}`, name: spec.name, description: spec.description, spec, isMain: false }
       bots = [...bots, bot]

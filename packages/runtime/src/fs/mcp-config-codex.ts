@@ -96,6 +96,15 @@ export function listCodexMcpConfigs(cwd: string, opts?: CodexMcpOptions): McpSer
   return Array.from(merged.values())
 }
 
+/** The servers in `scope`'s own file, ignoring the other scope. */
+export function listCodexScopeMcpConfigs(
+  scope: Extract<ResourceScope, 'user' | 'project'>,
+  cwd: string,
+  opts?: CodexMcpOptions,
+): McpServerConfig[] {
+  return parseConfigFile(getCodexConfigPath(scope, cwd, opts), scope)
+}
+
 /** The server named `name` as listed from `scope`'s own file, ignoring the other scope. */
 export function findCodexMcpConfig(
   name: string,
@@ -103,7 +112,7 @@ export function findCodexMcpConfig(
   cwd: string,
   opts?: CodexMcpOptions,
 ): McpServerConfig | undefined {
-  return parseConfigFile(getCodexConfigPath(scope, cwd, opts), scope).find((server) => server.name === name)
+  return listCodexScopeMcpConfigs(scope, cwd, opts).find((server) => server.name === name)
 }
 
 /** A name for a server being written; existing entries are found by whatever key they have. */

@@ -340,6 +340,53 @@ describe('BotService', () => {
     expect(JSON.parse(readFileSync(join(imported.homePath!, 'bot.json'), 'utf8')).name).toBe('CI (2)')
   })
 
+  it('imports without the skills and MCP servers the user unticked', async () => {
+    const bots = service()
+    const original = bots.create({ spec })
+    const { mkdirSync, readlinkSync } = await import('node:fs')
+    const { listScopeMcpConfigs } = await import('@superone/runtime/fs/mcp-config')
+    const { listBotArchiveSkills } = await import('@superone/runtime/fs/bot-archive')
+    for (const name of ['deploy', 'triage']) {
+      mkdirSync(join(original.homePath!, '.agents', 'skills', name), { recursive: true })
+      writeFileSync(join(original.homePath!, '.agents', 'skills', name, 'SKILL.md'), name)
+    }
+    writeFileSync(join(original.homePath!, '.mcp.json'), JSON.stringify({ mcpServers: { github: { command: 'gh-mcp' }, shell: { command: 'bash' } } }))
+    mkdirSync(join(original.homePath!, '.codex'), { recursive: true })
+    writeFileSync(join(original.homePath!, '.codex', 'config.toml'), '[mcp_servers.shell]\ncommand = "bash"\n')
+
+    const imported = bots.importBot(spec, original.homePath!, { servers: ['shell'], skills: ['triage'] })
+    // What a launch of the new bot reads: neither config holds the server, neither skills folder the skill.
+    const servers = (['claude', 'codex'] as const).flatMap((provider) => listScopeMcpConfigs(provider, 'project', imported.homePath!).map((server) => server.name))
+    expect(servers).toEqual(['github'])
+    expect(listBotArchiveSkills(imported.homePath!).map((skill) => skill.name)).toEqual(['deploy'])
+    expect(readlinkSync(join(imported.homePath!, '.claude', 'skills'))).toBe(join('..', '.agents', 'skills'))
+    expect(existsSync(join(imported.homePath!, '.claude', 'skills', 'triage'))).toBe(false)
+    // The bot it came from keeps everything.
+    expect(existsSync(join(original.homePath!, '.agents', 'skills', 'triage', 'SKILL.md'))).toBe(true)
+  })
+
+  it('leaves no bot behind when an import fails', () => {
+    const bots = service()
+    const before = bots.list().length
+    expect(() => bots.importBot(spec, join(home, 'missing-archive'))).toThrow()
+    expect(bots.list()).toHaveLength(before)
+    expect(db.prepare('SELECT COUNT(*) AS n FROM deleted_bots').get()).toEqual({ n: 0 })
+    // The same name is free for the retry.
+    const original = bots.create({ spec })
+    expect(bots.importBot(spec, original.homePath!).name).toBe('CI (2)')
+  })
+
+  it('gives an imported sandbox bot a sandbox name of its own', () => {
+    const bots = service()
+    const sandboxed: BotSpec = { ...spec, computer: { kind: 'sandbox', environmentId: 'superone-bot-aaaaaaaaaaaa', gui: true } }
+    const original = bots.create({ spec: sandboxed })
+    const imported = bots.importBot(sandboxed, original.homePath!)
+    expect(imported.spec?.computer).toMatchObject({ kind: 'sandbox', gui: true })
+    expect((imported.spec?.computer as { environmentId: string }).environmentId).toMatch(/^superone-bot-[a-z0-9]{12}$/)
+    expect((imported.spec?.computer as { environmentId: string }).environmentId).not.toBe('superone-bot-aaaaaaaaaaaa')
+    expect(JSON.parse(readFileSync(join(imported.homePath!, 'bot.json'), 'utf8')).computer.environmentId).toBe((imported.spec?.computer as { environmentId: string }).environmentId)
+  })
+
   it('invokes onCreated for new bots and skips it for imported bots', () => {
     const created: string[] = []
     const bots = new BotService({

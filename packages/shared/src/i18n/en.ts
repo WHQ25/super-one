@@ -1195,6 +1195,14 @@ export type Messages = {
         title: string
         hint: string
         invalid: string
+        unpaired: string
+        sandboxNew: string
+        soul: string
+        soulCut: string
+        servers: string
+        serverGiven: string
+        skills: string
+        apps: string
         repositories: string
         confirm: string
         done: string
@@ -7275,8 +7283,16 @@ export const en: Messages = {
       import: {
         open: 'Import',
         title: 'Import Bot',
-        hint: 'This bot comes from its folder: its soul, memory and tools come with it. Point each repository at its checkout on this machine.',
+        hint: 'This bot comes from its folder. Check where it runs and what it installs; untick an MCP server or a skill to leave it out. Everything else in the folder, its memory and settings files included, is copied as it is.',
         invalid: 'This archive cannot be imported: {{error}}',
+        unpaired: 'This machine is not paired with this desktop. The bot cannot start until it is paired, or until the bot is moved.',
+        sandboxNew: 'It gets a new sandbox of its own.',
+        soul: 'Soul',
+        soulCut: 'Only the beginning is shown.',
+        servers: 'MCP servers (they run on the bot\'s computer)',
+        serverGiven: 'Given: {{names}}',
+        skills: 'Skills',
+        apps: 'Mini-apps',
         repositories: 'Repositories on this machine',
         confirm: 'Import',
         done: '{{name}} imported',

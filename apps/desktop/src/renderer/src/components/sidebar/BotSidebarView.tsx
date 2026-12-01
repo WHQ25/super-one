@@ -133,9 +133,9 @@ export function BotSidebarSearchBar({
         <BotImportDialog
           preview={importing}
           onCancel={() => { void api.importCancel(importing.token); setImporting(null) }}
-          onImport={async (spec) => {
+          onImport={async (spec, exclude) => {
             try {
-              const created = await api.importBot({ token: importing.token, spec })
+              const created = await api.importBot({ token: importing.token, spec, exclude })
               setImporting(null)
               toast.success(t('settings.bots.import.done', { name: created.name }))
               await openBot(created)

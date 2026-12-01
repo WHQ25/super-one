@@ -2,8 +2,9 @@ import type { IpcMain } from 'electron'
 import { randomUUID } from 'node:crypto'
 import type { RoomPostOptions } from '@superone/shared/bot-rooms'
 import { BOT_CHANNELS } from '@superone/shared/bot-management'
-import { parseBotSpec } from '@superone/shared/bot'
-import type { BotFileRef } from '@superone/shared/bot-management'
+import { parseBotSpec, type BotConfirmEnvironmentOption } from '@superone/shared/bot'
+import { isEnvironment } from '@superone/shared/environment/client-view'
+import type { BotFileRef, BotImportContents } from '@superone/shared/bot-management'
 import { getBotService, type BotService } from './bot-service'
 import { getRoomFloor } from './bot-rooms'
 import { botNodeId } from './bot-node'
@@ -240,7 +241,23 @@ function registerRoomIpc(ipc: Pick<IpcMain, 'handle'>): void {
   })
 }
 
-const pendingImports = new Map<string, string>()
+/**
+ * The paired machine a definition names, under the id it uses; empty when none
+ * is, undefined when the machines cannot be listed (the dialog then does not
+ * call it unpaired on a guess).
+ */
+async function pairedMachine(environmentId: string): Promise<BotConfirmEnvironmentOption[] | undefined> {
+  try {
+    const { remotePort } = await import('../session/collaboration-remote')
+    const match = (await (await remotePort()).listEnvironments()).find((env) => isEnvironment(env, environmentId))
+    return match ? [{ environmentId, label: match.label, connected: match.connected, harnessIds: match.harnessIds }] : []
+  } catch {
+    return undefined
+  }
+}
+
+/** An archive picked and unpacked, with what the dialog was told it holds. */
+const pendingImports = new Map<string, { dir: string; contents?: BotImportContents }>()
 
 function registerMoveIpc(ipc: Pick<IpcMain, 'handle'>): void {
   ipc.handle(BOT_CHANNELS.exportBot, async (_event, botId: string) => {
@@ -260,29 +277,44 @@ function registerMoveIpc(ipc: Pick<IpcMain, 'handle'>): void {
     const picked = await dialog.showOpenDialog({ properties: ['openFile'], filters: [{ name: 'SuperOne bot', extensions: ['gz', 'tgz'] }] })
     const file = picked.filePaths[0]
     if (picked.canceled || !file) return null
-    const { extractBotArchive } = await import('@superone/runtime/fs/bot-archive')
+    const { discardBotArchive, extractBotArchive } = await import('@superone/runtime/fs/bot-archive')
     const extracted = await extractBotArchive(file)
     const token = randomUUID()
-    pendingImports.set(token, extracted.dir)
     const parsed = parseBotSpec(extracted.definition)
-    return parsed.ok ? { token, spec: parsed.value } : { token, error: parsed.error }
+    if (!parsed.ok) {
+      pendingImports.set(token, { dir: extracted.dir })
+      return { token, error: parsed.error }
+    }
+    try {
+      const { readBotImportContents } = await import('./bot-import')
+      const contents = readBotImportContents(extracted.dir)
+      const environments = parsed.value.computer.kind === 'remote' ? await pairedMachine(parsed.value.computer.environmentId) : undefined
+      pendingImports.set(token, { dir: extracted.dir, contents })
+      return { token, spec: parsed.value, contents, ...(environments ? { environments } : {}) }
+    } catch (err) {
+      // What it would install cannot be shown, so it is not offered for import.
+      discardBotArchive(extracted.dir)
+      throw err
+    }
   })
-  ipc.handle(BOT_CHANNELS.importBot, async (_event, input: { token: string; spec: unknown }) => {
+  ipc.handle(BOT_CHANNELS.importBot, async (_event, input: { token: string; spec: unknown; exclude?: unknown }) => {
     const bots = service()
-    const dir = pendingImports.get(input?.token)
-    if (!dir) throw new Error('This import was cancelled or already done. Pick the archive again.')
+    const pending = pendingImports.get(input?.token)
+    if (!pending) throw new Error('This import was cancelled or already done. Pick the archive again.')
     const parsed = parseBotSpec(input.spec)
     if (!parsed.ok) throw new Error(parsed.error)
-    const row = bots.importBot(parsed.value, dir)
+    const { listedExclusions } = await import('./bot-import')
+    // A failed import keeps the archive, so the dialog can try again with what it shows.
+    const row = bots.importBot(parsed.value, pending.dir, listedExclusions(pending.contents, input.exclude))
     pendingImports.delete(input.token)
     const { discardBotArchive } = await import('@superone/runtime/fs/bot-archive')
-    discardBotArchive(dir)
+    discardBotArchive(pending.dir)
     return bots.get(row.id)
   })
   ipc.handle(BOT_CHANNELS.importCancel, async (_event, token: string) => {
-    const dir = pendingImports.get(token)
+    const pending = pendingImports.get(token)
     pendingImports.delete(token)
-    if (dir) (await import('@superone/runtime/fs/bot-archive')).discardBotArchive(dir)
+    if (pending) (await import('@superone/runtime/fs/bot-archive')).discardBotArchive(pending.dir)
   })
 }
 

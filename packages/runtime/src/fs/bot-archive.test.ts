@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { botSkillsDir, createBotHome } from './bot-home'
-import { discardBotArchive, exportBotHome, extractBotArchive, installBotArchive } from './bot-archive'
+import { discardBotArchive, exportBotHome, extractBotArchive, installBotArchive, listBotArchiveSkills } from './bot-archive'
 
 let root: string
 
@@ -57,6 +57,42 @@ describe('moving a bot by its folder', () => {
     discardBotArchive(extracted.dir)
     expect(readlinkSync(join(target, '.claude', 'skills'))).toBe(join('..', '.agents', 'skills'))
     expect(existsSync(join(target, '.claude', 'skills', 'deploy', 'SKILL.md'))).toBe(true)
+  })
+
+  it('lists the skills an install copies and leaves out the ones not wanted', async () => {
+    const home = createBotHome(root, 'b1', { definition: { name: 'Ops' } })
+    skill(home, 'deploy', 'Ships a release.')
+    skill(home, 'triage', 'Sorts new issues.')
+    // An older home: Claude's skills in a folder of their own.
+    rmSync(join(home, '.claude', 'skills'))
+    skill(home, 'review', 'Reads a diff.', join(home, '.claude', 'skills'))
+    skill(home, 'audit', 'Checks the books.', join(home, '.claude', 'skills'))
+    // A link is neither listed nor copied.
+    symlinkSync(join('..', '..', 'memory'), join(botSkillsDir(home), 'linked'), 'dir')
+    const file = join(root, 'ops.tar.gz')
+    await exportBotHome(home, file)
+
+    const extracted = await extractBotArchive(file)
+    expect(listBotArchiveSkills(extracted.dir)).toEqual([
+      { name: 'audit', description: 'Checks the books.' },
+      { name: 'deploy', description: 'Ships a release.' },
+      { name: 'review', description: 'Reads a diff.' },
+      { name: 'triage', description: 'Sorts new issues.' },
+    ])
+    const target = createBotHome(join(root, 'other'), 'b2', { definition: { name: 'Ops' } })
+    installBotArchive(extracted.dir, target, { skipSkills: ['triage', 'audit'] })
+    discardBotArchive(extracted.dir)
+    expect(listBotArchiveSkills(target).map((entry) => entry.name)).toEqual(['deploy', 'review'])
+    expect(readlinkSync(join(target, '.claude', 'skills'))).toBe(join('..', '.agents', 'skills'))
+    expect(existsSync(join(botSkillsDir(target), 'linked'))).toBe(false)
+  })
+
+  it('fails when a skill to leave out is in the home anyway', () => {
+    const source = createBotHome(root, 'b1', { definition: { name: 'Ops' } })
+    skill(source, 'deploy', 'Ships a release.')
+    const target = createBotHome(join(root, 'other'), 'b2', { definition: { name: 'Ops' } })
+    skill(target, 'Deploy', 'Already there.')
+    expect(() => installBotArchive(source, target, { skipSkills: ['deploy'] })).toThrow('Could not leave out the skill "Deploy"')
   })
 
   it('refuses an archive with a link out of its folder', async () => {

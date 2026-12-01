@@ -48,22 +48,22 @@ describe('urgent mail for a running turn', () => {
     expect(opts.onInputAccepted).toHaveBeenCalledOnce()
   })
 
-  it('stops the turn of a harness that cannot take input mid-turn, then delivers the notice next', async () => {
-    const { session, calls } = busySession('opencode')
+  it('stops the turn of a harness without queued steering, then delivers the notice next', async () => {
+    const { session, calls } = busySession('legacy-harness')
     await admitUrgentTaskNotification(session, 'Mail is ready.', wake())
     expect(calls).toEqual(['interrupt', 'admit'])
   })
 
-  it('withdraws a notice the turn did not take and leaves it to the wake queue, without stopping the turn', async () => {
+  it('withdraws a notice the turn refuses to take, then stops the turn and delivers it next', async () => {
     const { session, calls } = busySession('codex', { steerTakes: false })
     const opts = wake()
-    await expect(admitUrgentTaskNotification(session, 'Mail is ready.', opts)).rejects.toBeInstanceOf(CollaborationWakeDeferredError)
-    expect(calls).toEqual(['send:next:task-notification', 'codex.steer_queued', 'dequeue'])
-    expect(opts.onInputAccepted).not.toHaveBeenCalled()
+    await admitUrgentTaskNotification(session, 'Mail is ready.', opts)
+    expect(calls).toEqual(['send:next:task-notification', 'codex.steer_queued', 'dequeue', 'interrupt', 'admit'])
+    expect(opts.onInputAccepted).toHaveBeenCalledOnce()
   })
 
   it('leaves the notice queued when the turn cannot be stopped', async () => {
-    const { session, calls } = busySession('opencode', { interruptFails: true })
+    const { session, calls } = busySession('legacy-harness', { interruptFails: true })
     await expect(admitUrgentTaskNotification(session, 'Mail is ready.', wake())).rejects.toBeInstanceOf(CollaborationWakeDeferredError)
     expect(calls).toEqual([])
   })

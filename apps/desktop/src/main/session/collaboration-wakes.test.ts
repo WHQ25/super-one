@@ -67,7 +67,7 @@ describe('urgent mail for a busy session', () => {
       activityStatus: () => streaming ? 'streaming' : 'idle',
       isStreaming: () => streaming,
       getPendingInteractions: () => [],
-      snapshot: { harnessId: 'opencode' },
+      snapshot: { harnessId: 'legacy-harness' },
       cwd: '/tmp',
       interrupt: async () => { interrupts.push(sessionId); streaming = false; return true },
       admitTaskNotification: async (content: string, options: { onInputAccepted?: () => void }) => {

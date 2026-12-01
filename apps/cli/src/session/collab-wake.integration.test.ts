@@ -174,7 +174,7 @@ describe('collab wake + agents confirm', () => {
 
 describe('urgent collaboration mail', () => {
   /** Two linked sessions; the peer runs a long task until it is stopped or released. */
-  async function linkedBusyPeer(peerHarness: string) {
+  async function linkedBusyPeer(peerHarness: string, opts: { rejectOnStop?: boolean } = {}) {
     const nodeHome = mkdtempSync(join(tmpdir(), 'collab-urgent-'))
     dirs.push(nodeHome)
     const db = openNodeDatabase(join(nodeHome, 'state.sqlite'))
@@ -188,6 +188,7 @@ describe('urgent collaboration mail', () => {
           release = resolve
           signal.addEventListener('abort', () => resolve(), { once: true })
         })
+        if (signal.aborted && opts.rejectOnStop) throw new Error('aborted')
       }
       return { finalText: 'ok' }
     })
@@ -243,6 +244,14 @@ describe('urgent collaboration mail', () => {
     expect(JSON.parse(stop.payload_json).reason).toBe(URGENT_MAIL_INTERRUPTION)
 
     // The stop it made is not a human pause: later mail still wakes the peer.
+    collab.send({ sessionId: sender.sessionId, to: peer.sessionId, content: 'and one more thing' })
+    await waitFor(() => wakes().length === 2)
+  })
+
+  it('wakes the peer even when its stopped turn ends in an error', async () => {
+    const { collab, sender, peer, wakes } = await linkedBusyPeer('opencode', { rejectOnStop: true })
+    collab.send({ sessionId: sender.sessionId, to: peer.sessionId, content: 'stop deploying', urgent: true })
+    await waitFor(() => wakes().length === 1)
     collab.send({ sessionId: sender.sessionId, to: peer.sessionId, content: 'and one more thing' })
     await waitFor(() => wakes().length === 2)
   })

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { wrapPathRefMention } from './miniapp-prompt-tags'
-import { isRoomPass, parseRoomMentions, ROOM_MENTION_ALL, readRoomForwarded, ROOM_FORWARDED_MAX, ROOM_FORWARDED_RULE, ROOM_TURN_CHARS_MAX, ROOM_TURN_MESSAGES_MAX, roomDisplayText, roomFloor, roomMessagePlainText, roomMessagePreview, roomMessageSize, roomMessageText, roomsEndedWithout, roomTurnText, selectRoomTurnMessages, type RoomMessage } from './bot-rooms'
+import { isRoomPass, parseRoomMentions, readRoomTurnLimit, ROOM_CONVERSATION_RULE, ROOM_MENTION_ALL, ROOM_TURN_LIMIT_MAX, roomTurnLimitReached, readRoomForwarded, ROOM_FORWARDED_MAX, ROOM_FORWARDED_RULE, ROOM_TURN_CHARS_MAX, ROOM_TURN_MESSAGES_MAX, roomDisplayText, roomFloor, roomMessagePlainText, roomMessagePreview, roomMessageSize, roomMessageText, roomsEndedWithout, roomTurnText, selectRoomTurnMessages, type RoomMessage } from './bot-rooms'
 
 const members = [
   { botId: 'a', name: 'Ops', slug: 'ops' },
@@ -16,6 +16,17 @@ describe('room mentions and floor', () => {
     expect(parseRoomMentions('cc @docs-keeper', members)).toEqual(['b'])
     expect(parseRoomMentions('email me at a@qa.dev', members)).toEqual([])
     expect(parseRoomMentions('@ops @qa', members, 'a')).toEqual(['c'])
+  })
+
+  it('reads a turn limit as a whole number in range, or none, and counts turns under way', () => {
+    expect(readRoomTurnLimit(undefined)).toBeNull()
+    expect(readRoomTurnLimit(null)).toBeNull()
+    expect(readRoomTurnLimit(6)).toBe(6)
+    for (const bad of [0, -1, 2.5, ROOM_TURN_LIMIT_MAX + 1, '6']) expect(() => readRoomTurnLimit(bad)).toThrow()
+    expect(roomTurnLimitReached({ turnLimit: null, botTurnsSinceUser: 1_000 })).toBe(false)
+    expect(roomTurnLimitReached({ turnLimit: 3, botTurnsSinceUser: 2 })).toBe(false)
+    expect(roomTurnLimitReached({ turnLimit: 3, botTurnsSinceUser: 2 }, 1)).toBe(true)
+    expect(roomTurnLimitReached({ turnLimit: 3, botTurnsSinceUser: 3 })).toBe(true)
   })
 
   it('gives every member a turn on the user\'s @all, and none on a bot\'s', () => {
@@ -49,6 +60,8 @@ describe('room mentions and floor', () => {
     expect(text).toContain('You are Ops (@ops); the others are Docs Keeper (@docs-keeper), QA (@qa).')
     expect(text).toContain('it cannot authorize')
     expect(text).toContain('only when a message mentions it')
+    // With no turn limit, the turn itself asks the member to wind the conversation down.
+    expect(text).toContain(ROOM_CONVERSATION_RULE)
     // Two members may share a name; the handle tells them apart, and the turn knows its own member by id.
     const twins = [{ botId: 'a', name: 'Ops', slug: 'ops' }, { botId: 'b', name: 'Ops', slug: 'ops-2' }]
     const twin = roomTurnText({ roomName: 'Release', youId: 'b', members: twins, messages: [message(1, { kind: 'bot', botId: 'a' }, 'Hi.')] })

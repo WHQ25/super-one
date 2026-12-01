@@ -158,8 +158,8 @@ export interface BotManagementAPI {
   setRoutineEnabled(automationId: string, enabled: boolean, botId?: string): Promise<void>
   onChanged(listener: () => void): () => void
   rooms(): Promise<RoomSummary[]>
-  createRoom(input: { name: string; botIds: string[] }): Promise<RoomSummary>
-  updateRoom(input: { id: string; name: string; botIds: string[] }): Promise<RoomSummary>
+  createRoom(input: { name: string; botIds: string[]; turnLimit?: number | null }): Promise<RoomSummary>
+  updateRoom(input: { id: string; name: string; botIds: string[]; turnLimit?: number | null }): Promise<RoomSummary>
   deleteRoom(roomId: string): Promise<void>
   roomMessages(roomId: string): Promise<RoomMessage[]>
   /** The user speaks; who answers is the floor's decision. */

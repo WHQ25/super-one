@@ -7,7 +7,7 @@ import { Checkbox } from '@superone/ui/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@superone/ui/components/ui/dialog'
 import { Input } from '@superone/ui/components/ui/input'
 import type { BotSummary } from '@superone/shared/bot'
-import { ROOM_MEMBERS_MAX, ROOM_MEMBERS_MIN, ROOM_NAME_MAX, type RoomSummary } from '@superone/shared/bot-rooms'
+import { ROOM_MEMBERS_MAX, ROOM_MEMBERS_MIN, ROOM_NAME_MAX, ROOM_TURN_LIMIT_MAX, type RoomSummary } from '@superone/shared/bot-rooms'
 import type { BotManagementAPI } from '@superone/shared/bot-management'
 import { BotAvatar } from '../sidebar/BotRow'
 
@@ -17,6 +17,12 @@ export interface RoomDraft {
   id?: string
   name: string
   botIds: string[]
+  /** Bot turns between two of the user's messages; null for no limit. */
+  turnLimit?: number | null
+}
+
+function turnLimitValid(value: number | null | undefined): boolean {
+  return value == null || (Number.isInteger(value) && value >= 1 && value <= ROOM_TURN_LIMIT_MAX)
 }
 
 export function RoomEditorDialog({
@@ -56,7 +62,7 @@ export function RoomEditorDialog({
     if (!editing || busy) return
     setBusy(true)
     try {
-      const input = { name: editing.name.trim(), botIds: editing.botIds }
+      const input = { name: editing.name.trim(), botIds: editing.botIds, turnLimit: editing.turnLimit ?? null }
       const saved = editing.id
         ? await api.updateRoom({ id: editing.id, ...input })
         : await api.createRoom(input)
@@ -103,13 +109,28 @@ export function RoomEditorDialog({
                 <p className="text-xs text-muted-foreground" role="note" data-room-too-few-bots>{t(`${P}.tooFewBots`, { min: ROOM_MEMBERS_MIN })}</p>
               )}
             </fieldset>
+            <label className="block space-y-1 text-sm">
+              <span>{t(`${P}.turnLimit`)}</span>
+              <Input
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={ROOM_TURN_LIMIT_MAX}
+                step={1}
+                value={editing.turnLimit ?? ''}
+                aria-invalid={!turnLimitValid(editing.turnLimit)}
+                data-room-turn-limit=""
+                onChange={(e) => setEditing({ ...editing, turnLimit: e.target.value === '' ? null : Number(e.target.value) })}
+              />
+              <span className="block text-xs text-muted-foreground">{t(`${P}.turnLimitHint`, { max: ROOM_TURN_LIMIT_MAX })}</span>
+            </label>
           </div>
         )}
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={busy}>{t('common.cancel')}</Button>
           <Button
             onClick={() => void save()}
-            disabled={busy || !editing?.name.trim() || (editing?.botIds.length ?? 0) < ROOM_MEMBERS_MIN}
+            disabled={busy || !editing?.name.trim() || (editing?.botIds.length ?? 0) < ROOM_MEMBERS_MIN || !turnLimitValid(editing?.turnLimit)}
           >
             {busy && <Loader2 className="size-4 animate-spin" />}
             {t('common.save')}

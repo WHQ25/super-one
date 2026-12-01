@@ -19,6 +19,7 @@ export function ensureBotRoomsSchema(db: Database.Database): void {
       last_seq INTEGER NOT NULL DEFAULT 0,
       user_read_seq INTEGER NOT NULL DEFAULT 0,
       bot_turns_since_user INTEGER NOT NULL DEFAULT 0,
+      turn_limit INTEGER,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     );
@@ -47,6 +48,9 @@ export function ensureBotRoomsSchema(db: Database.Database): void {
       PRIMARY KEY (room_id, bot_id)
     );
   `)
+  const roomCols = db.prepare('PRAGMA table_info(bot_rooms)').all() as Array<{ name: string }>
+  // Null is no limit: a room made before the setting lets its bots talk until the user stops them.
+  if (!roomCols.some((c) => c.name === 'turn_limit')) db.exec('ALTER TABLE bot_rooms ADD COLUMN turn_limit INTEGER')
   const messageCols = db.prepare('PRAGMA table_info(bot_room_messages)').all() as Array<{ name: string }>
   if (!messageCols.some((c) => c.name === 'forwarded_json')) db.exec('ALTER TABLE bot_room_messages ADD COLUMN forwarded_json TEXT')
   const sessionCols = db.prepare('PRAGMA table_info(sessions)').all() as Array<{ name: string }>
@@ -59,6 +63,7 @@ export interface RoomRow {
   lastSeq: number
   userReadSeq: number
   botTurnsSinceUser: number
+  turnLimit: number | null
   createdAt: string
   updatedAt: string
   members: RoomMember[]
@@ -75,11 +80,11 @@ function membersOf(roomId: string): RoomMember[] {
   })
 }
 
-type DbRoom = { id: string; name: string; last_seq: number; user_read_seq: number; bot_turns_since_user: number; created_at: string; updated_at: string }
+type DbRoom = { id: string; name: string; last_seq: number; user_read_seq: number; bot_turns_since_user: number; turn_limit: number | null; created_at: string; updated_at: string }
 
 function mapRoom(row: DbRoom): RoomRow {
   return {
-    id: row.id, name: row.name, lastSeq: row.last_seq, userReadSeq: row.user_read_seq, botTurnsSinceUser: row.bot_turns_since_user,
+    id: row.id, name: row.name, lastSeq: row.last_seq, userReadSeq: row.user_read_seq, botTurnsSinceUser: row.bot_turns_since_user, turnLimit: row.turn_limit ?? null,
     createdAt: row.created_at, updatedAt: row.updated_at, members: membersOf(row.id),
   }
 }
@@ -104,22 +109,30 @@ function setMembers(db: Database.Database, roomId: string, botIds: readonly stri
   botIds.forEach((botId, index) => add.run(roomId, botId, `${now}#${String(index).padStart(3, '0')}`))
 }
 
-export function createRoomRow(input: { name: string; botIds: readonly string[] }): RoomRow {
+export interface RoomRowInput {
+  name: string
+  botIds: readonly string[]
+  /** Null for none; left out, an existing room keeps its own. */
+  turnLimit?: number | null
+}
+
+export function createRoomRow(input: RoomRowInput): RoomRow {
   const db = getDb()
   const id = randomUUID()
   const now = new Date().toISOString()
   db.transaction(() => {
-    db.prepare('INSERT INTO bot_rooms (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run(id, input.name, now, now)
+    db.prepare('INSERT INTO bot_rooms (id, name, turn_limit, created_at, updated_at) VALUES (?, ?, ?, ?, ?)').run(id, input.name, input.turnLimit ?? null, now, now)
     setMembers(db, id, input.botIds, now)
   })()
   return getRoomRow(id)!
 }
 
-export function updateRoomRow(roomId: string, input: { name: string; botIds: readonly string[] }): RoomRow | null {
+export function updateRoomRow(roomId: string, input: RoomRowInput): RoomRow | null {
   const db = getDb()
   const now = new Date().toISOString()
   db.transaction(() => {
     db.prepare('UPDATE bot_rooms SET name = ?, updated_at = ? WHERE id = ?').run(input.name, now, roomId)
+    if (input.turnLimit !== undefined) db.prepare('UPDATE bot_rooms SET turn_limit = ? WHERE id = ?').run(input.turnLimit, roomId)
     setMembers(db, roomId, input.botIds, now)
   })()
   return getRoomRow(roomId)

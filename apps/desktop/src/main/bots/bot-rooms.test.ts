@@ -5,7 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type Database from 'better-sqlite3'
 import type { AgentEvent, ChatMessage } from '@superone/shared/agent-types'
 import { BOT_REPLY_PREVIEW_MAX } from '@superone/shared/bot'
-import { ROOM_MESSAGE_MAX, ROOM_TURN_CEILING, ROOM_TURN_MESSAGES_MAX, roomMessagePreview } from '@superone/shared/bot-rooms'
+import { ROOM_MESSAGE_MAX, ROOM_TURN_MESSAGES_MAX, roomMessagePreview } from '@superone/shared/bot-rooms'
+
+/** A turn limit the user set on the room. */
+const LIMIT = 6
 import { CORE_TABLES_DDL, memorySqlite } from '../test-utils/memory-sqlite'
 
 const { getDbMock } = vi.hoisted(() => ({ getDbMock: vi.fn() }))
@@ -165,15 +168,28 @@ describe('the room floor', () => {
     expect(listRoomMessages(room.id).map((message) => message.content)).toEqual(['@ops deploy please', 'Done. @qa please verify.', 'Verified.'])
   })
 
-  it('stops two bots that keep mentioning each other at the ceiling', async () => {
+  it('stops two bots that keep mentioning each other at the limit the user set', async () => {
     const { floor, bots } = harness({ Ping: () => '@pong your turn', Pong: () => '@ping your turn' })
     const ids = ['Ping', 'Pong'].map((name) => bots.create({ spec: spec(name) }).id)
-    const room = createRoomRow({ name: 'Loop', botIds: ids })
+    const room = createRoomRow({ name: 'Loop', botIds: ids, turnLimit: LIMIT })
     floor.post(room.id, { kind: 'user' }, '@ping start')
-    await vi.waitFor(() => expect(getRoomRow(room.id)!.botTurnsSinceUser).toBe(ROOM_TURN_CEILING), { timeout: 10000 })
+    await vi.waitFor(() => expect(getRoomRow(room.id)!.botTurnsSinceUser).toBe(LIMIT), { timeout: 10000 })
     await settle(floor, room.id)
-    expect(listRoomMessages(room.id)).toHaveLength(1 + ROOM_TURN_CEILING)
-    expect(floor.summary(getRoomRow(room.id)!).waitingForUser).toBe(true)
+    expect(listRoomMessages(room.id)).toHaveLength(1 + LIMIT)
+    expect(floor.summary(getRoomRow(room.id)!)).toMatchObject({ waitingForUser: true, turnLimit: LIMIT })
+  })
+
+  it('sets no limit unless the user does, and keeps a limit an edit leaves out', async () => {
+    const { floor, bots } = harness({ Ping: () => '@pong your turn', Pong: () => '(pass)' })
+    const ids = ['Ping', 'Pong'].map((name) => bots.create({ spec: spec(name) }).id)
+    const room = createRoomRow({ name: 'Open', botIds: ids })
+    expect(room.turnLimit).toBeNull()
+    expect(floor.summary(room).turnLimit).toBeUndefined()
+    db.prepare('UPDATE bot_rooms SET bot_turns_since_user = 500 WHERE id = ?').run(room.id)
+    expect(floor.summary(getRoomRow(room.id)!).waitingForUser).toBe(false)
+    expect(updateRoomRow(room.id, { name: 'Open', botIds: ids, turnLimit: 3 })!.turnLimit).toBe(3)
+    expect(updateRoomRow(room.id, { name: 'Renamed', botIds: ids })!.turnLimit).toBe(3)
+    expect(updateRoomRow(room.id, { name: 'Renamed', botIds: ids, turnLimit: null })!.turnLimit).toBeNull()
   })
 
   it('refuses posts from non-members and empty messages', () => {
@@ -241,7 +257,7 @@ describe('the room floor', () => {
  * Seats the test drives by hand: a delivered turn stays open until `finish`,
  * and `busy` holds a seat back before delivery.
  */
-function seated(names: string[], options: { idleWaitMs?: number } = {}) {
+function seated(names: string[], options: { idleWaitMs?: number; turnLimit?: number } = {}) {
   const bots = new BotService({ superoneHome: () => home, isEnabled: () => true, defaultHarness: () => 'claude', getSession: () => null, disposeSession: async () => {} })
   const ids = Object.fromEntries(names.map((name) => [name, bots.create({ spec: spec(name) }).id]))
   const nameOf = (botId: string) => names.find((name) => ids[name] === botId)!
@@ -270,7 +286,7 @@ function seated(names: string[], options: { idleWaitMs?: number } = {}) {
     idleWaitMs: options.idleWaitMs ?? 60_000,
     idlePollMs: 5,
   })
-  const room = createRoomRow({ name: 'Release', botIds: names.map((name) => ids[name]!) })
+  const room = createRoomRow({ name: 'Release', botIds: names.map((name) => ids[name]!), turnLimit: options.turnLimit ?? null })
   const finish = (name: string, reply: string, outcome: SeatTurn['outcome'] = 'idle') => {
     const resolve = open.get(name)
     if (!resolve) throw new Error(`${name} has no turn open`)
@@ -370,34 +386,34 @@ describe('members replying on their own', () => {
     expect(floor.summary(getRoomRow(room.id)!).notices).toBeUndefined()
   })
 
-  it('never lets replies under way take the bots past the ceiling', async () => {
+  it('never lets replies under way take the bots past the limit', async () => {
     const names = ['A', 'B', 'C', 'D']
-    const { floor, room, finish, turnsOf, idle, replying } = seated(names)
-    // Everyone answers by calling everyone: without the ceiling this never ends.
+    const { floor, room, finish, turnsOf, idle, replying } = seated(names, { turnLimit: LIMIT })
+    // Everyone answers by calling everyone: without the limit this never ends.
     const everyone = '@a @b @c @d again'
     floor.post(room.id, { kind: 'user' }, everyone)
     for (let round = 0; round < 12; round++) {
       await new Promise((resolve) => setTimeout(resolve, 20))
-      expect(getRoomRow(room.id)!.botTurnsSinceUser + replying().length).toBeLessThanOrEqual(ROOM_TURN_CEILING)
+      expect(getRoomRow(room.id)!.botTurnsSinceUser + replying().length).toBeLessThanOrEqual(LIMIT)
       for (const name of replying()) finish(name, everyone)
     }
     await idle()
-    expect(getRoomRow(room.id)!.botTurnsSinceUser).toBe(ROOM_TURN_CEILING)
-    expect(listRoomMessages(room.id)).toHaveLength(1 + ROOM_TURN_CEILING)
-    expect(names.flatMap((name) => turnsOf(name))).toHaveLength(ROOM_TURN_CEILING)
+    expect(getRoomRow(room.id)!.botTurnsSinceUser).toBe(LIMIT)
+    expect(listRoomMessages(room.id)).toHaveLength(1 + LIMIT)
+    expect(names.flatMap((name) => turnsOf(name))).toHaveLength(LIMIT)
   })
 
-  it('does not count a member waiting on a busy session against the ceiling', async () => {
-    const { floor, room, busy, finish, turnsOf, idle } = seated(['A', 'B', 'C'])
+  it('does not count a member waiting on a busy session against the limit', async () => {
+    const { floor, room, busy, finish, turnsOf, idle } = seated(['A', 'B', 'C'], { turnLimit: LIMIT })
     busy.add('A')
     floor.post(room.id, { kind: 'user' }, '@a @b go')
     // B and C take every turn there is while A waits: A held none of them.
-    for (let turn = 1; turn <= ROOM_TURN_CEILING; turn++) {
+    for (let turn = 1; turn <= LIMIT; turn++) {
       const [name, next] = turn % 2 ? ['B', '@c again'] : ['C', '@b again']
       await vi.waitFor(() => expect(turnsOf(name!)).toHaveLength(Math.ceil(turn / 2)))
       finish(name!, next!)
     }
-    await vi.waitFor(() => expect(getRoomRow(room.id)!.botTurnsSinceUser).toBe(ROOM_TURN_CEILING))
+    await vi.waitFor(() => expect(getRoomRow(room.id)!.botTurnsSinceUser).toBe(LIMIT))
     busy.delete('A')
     await idle()
     expect(turnsOf('A')).toEqual([])

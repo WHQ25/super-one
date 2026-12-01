@@ -76,6 +76,9 @@ export function botApiFixture(initial: BotSummary[], files: BotFilesFixture = {}
   let deleted = [...(files.deleted ?? [])]
   let routines = [...(files.routines ?? [])]
   let rooms = [...(files.rooms ?? [])]
+  const roomMembersOf = (botIds: readonly string[]) => bots
+    .filter((bot) => botIds.includes(bot.id))
+    .map((bot) => ({ botId: bot.id, name: bot.name, slug: bot.slug, ...(bot.avatar ? { avatar: bot.avatar } : {}), ...(bot.isMain ? { isMain: true } : {}) }))
   const logs: Record<string, import('@superone/shared/bot-rooms').RoomMessage[]> = { ...files.roomMessages }
   const roomListeners = new Set<(roomId: string) => void>()
   const texts = new Map<string, string>([['soul', files.soul ?? ''], ['user', files.user ?? ''], ['machine', files.machine ?? '']])
@@ -180,14 +183,19 @@ export function botApiFixture(initial: BotSummary[], files: BotFilesFixture = {}
     setRoutineEnabled: async (id, enabled) => { routines = routines.map((routine) => routine.id === id ? { ...routine, enabled } : routine) },
     onChanged: (listener) => { listeners.add(listener); return () => { listeners.delete(listener) } },
     rooms: async () => rooms,
-    createRoom: async ({ name, botIds }) => {
-      const room = { id: `room-${rooms.length + 1}`, name, members: bots.filter((bot) => botIds.includes(bot.id)).map((bot) => ({ botId: bot.id, name: bot.name, slug: bot.slug, ...(bot.avatar ? { avatar: bot.avatar } : {}) })), unread: 0, waitingForUser: false }
+    createRoom: async ({ name, botIds, turnLimit }) => {
+      const room = { id: `room-${rooms.length + 1}`, name, members: roomMembersOf(botIds), unread: 0, waitingForUser: false, ...(turnLimit ? { turnLimit } : {}) }
       rooms = [...rooms, room]
       roomListeners.forEach((listener) => listener(room.id))
       return room
     },
-    updateRoom: async ({ id, name, botIds }) => {
-      rooms = rooms.map((room) => room.id === id ? { ...room, name, members: bots.filter((bot) => botIds.includes(bot.id)).map((bot) => ({ botId: bot.id, name: bot.name, slug: bot.slug })) } : room)
+    updateRoom: async ({ id, name, botIds, turnLimit }) => {
+      rooms = rooms.map((room) => {
+        if (room.id !== id) return room
+        const { turnLimit: kept, ...rest } = room
+        const limit = turnLimit === undefined ? kept : turnLimit ?? undefined
+        return { ...rest, name, members: roomMembersOf(botIds), ...(limit ? { turnLimit: limit } : {}) }
+      })
       roomListeners.forEach((listener) => listener(id))
       return rooms.find((room) => room.id === id)!
     },

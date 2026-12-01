@@ -21,6 +21,7 @@ import type {
   CreateAutomationRequest,
   UpdateAutomationRequest,
 } from '@superone/shared/agent-types'
+import type { NodeAutomation } from '@superone/shared/environment/automation-rpc'
 import {
   computeNextRunAt,
   createAutomation,
@@ -331,28 +332,89 @@ export interface AutomationListArgs {
   query?: string
   limit?: number
   offset?: number
+  /** The routines of this bot instead of the current project's automations; only the main bot may name another bot. */
+  botId?: string
 }
 
-export function automationListHandler(args: AutomationListArgs, deps: AutomationToolDeps) {
+/** A routine as its node holds it, in the shape the rows and cards here are built from. */
+function fromNode(routine: NodeAutomation): Automation {
+  return routine as unknown as Automation
+}
+
+/** The routines of the bot a call names with `botId`. `environmentId`: the node they live and run on, for a bot that is not on this machine. */
+interface BotRoutines {
+  owner: RoutineOwner
+  automations: Automation[]
+  environmentId?: string
+}
+
+/**
+ * `unreachable`: the bot's node could not be asked. A call that changes
+ * something is then refused before its confirmation, not let through to try
+ * the node again without one.
+ */
+type BotRoutinesError = { error: string; unreachable?: true }
+
+/**
+ * The routines a call reaches by naming a bot: in this desktop's store for a
+ * bot on this machine, on its node for a bot that runs elsewhere. Null when
+ * the call names no bot, which leaves it to the current project. Who may name
+ * which bot is `resolveRoutineOwner`'s rule, asked before any node is.
+ */
+async function namedBotRoutines(botId: string | undefined, deps: AutomationToolDeps): Promise<BotRoutines | BotRoutinesError | null> {
+  const named = typeof botId === 'string' ? botId.trim() : ''
+  if (!named) return null
+  const owner = resolveRoutineOwner({ action: 'update', botId: named }, deps)
+  if (!owner) return null
+  if ('error' in owner) return owner
+  if (!owner.onNode) return { owner, automations: listAutomationsForProject(owner.homePath).filter((automation) => automation.botId === owner.botId) }
+  try {
+    const [{ getBotRow }, { botNodeId }, { listNodeBotRoutines }] = await Promise.all([import('../db-bots'), import('../bots/bot-node'), import('../bots/bot-node-routines')])
+    const bot = getBotRow(owner.botId)
+    if (!bot) return { error: `Bot not found: ${owner.botId}.` }
+    const environmentId = botNodeId(bot)
+    return { owner, automations: (await listNodeBotRoutines(bot)).map(fromNode), ...(environmentId ? { environmentId } : {}) }
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err)
+    log.warn('[automation] routines of %s could not be read from its node: %s', owner.botId, message)
+    return { error: `${owner.name}'s routines live on the computer it runs on, which could not be reached: ${message}`, unreachable: true }
+  }
+}
+
+/** Said to the main bot when an id is not found here: a routine of a bot on another computer is reached by naming that bot. */
+function otherBotHint(deps: AutomationToolDeps): string {
+  const bots = getBotService()
+  const caller = bots?.isEnabled() ? bots.sessionBot(deps.sessionId) : null
+  return caller?.bot.isMain && !caller.review ? ' For another bot\'s routine, pass that bot\'s botId.' : ''
+}
+
+export async function automationListHandler(args: AutomationListArgs, deps: AutomationToolDeps) {
   const project = requireProject(deps)
   if ('error' in project) return project.error
 
+  const named = await namedBotRoutines(args.botId, deps)
+  if (named && 'error' in named) return toolResult({ status: 'error', message: named.error }, true)
+  /** Where the listed routines belong, said with them so the next call names the same bot. */
+  const where = named ? { botId: named.owner.botId, ...(named.environmentId ? { environmentId: named.environmentId } : {}) } : {}
+
   const id = typeof args.id === 'string' ? args.id.trim() : ''
   if (id) {
-    const found = getAutomation(id)
-    if (!found || !sameProject(found, project.projectPath)) {
+    const found = named ? named.automations.find((automation) => automation.id === id) : getAutomation(id)
+    if (!found || (!named && !sameProject(found, project.projectPath))) {
       return toolResult(
         {
           status: 'error',
-          message: `Automation not found in current project: ${id}. Call automation_list without id to discover ids.`,
+          message: named
+            ? `Not a routine of ${named.owner.name}: ${id}. Call automation_list with botId and without id to discover ids.`
+            : `Automation not found in current project: ${id}. Call automation_list without id to discover ids.${otherBotHint(deps)}`,
         },
         true,
       )
     }
-    return toolResult({ status: 'ok', automation: detailPayload(found) })
+    return toolResult({ status: 'ok', automation: { ...detailPayload(found), ...where } })
   }
 
-  let items = listAutomationsForProject(project.projectPath)
+  let items = named ? named.automations : listAutomationsForProject(project.projectPath)
   if (typeof args.enabled === 'boolean') {
     items = items.filter((a) => a.enabled === args.enabled)
   }
@@ -370,6 +432,7 @@ export function automationListHandler(args: AutomationListArgs, deps: Automation
 
   return toonResult({
     status: 'ok',
+    ...where,
     count: page.length,
     total,
     offset,
@@ -831,6 +894,8 @@ function buildUpdateConfirmPayload(
   patch: UpdateAutomationRequest,
   /** Final agentConfig after merge (when patch includes agentConfig). */
   nextAgentConfig?: AgentRunConfig,
+  /** Whose routine this is, named on the card. */
+  owner?: RoutineOwner | null,
 ): AutomationConfirmPayload {
   const changes: AutomationConfirmChange[] = []
   if (patch.name !== undefined) {
@@ -878,6 +943,7 @@ function buildUpdateConfirmPayload(
     operation: 'update',
     items: [
       toConfirmItem({
+        owner,
         id: existing.id,
         name: patch.name ?? existing.name,
         schedule: patch.schedule ?? existing.schedule,
@@ -890,11 +956,13 @@ function buildUpdateConfirmPayload(
   }
 }
 
-function buildDeleteConfirmPayload(items: Automation[]): AutomationConfirmPayload {
+function buildDeleteConfirmPayload(items: Automation[], owner?: RoutineOwner | null): AutomationConfirmPayload {
   return {
     operation: 'delete',
     items: items.map((a) =>
       toConfirmItem({
+        // Whose routine this is, named on the card when the call named the bot.
+        ...(owner ? { owner: { ...owner, runTarget: a.runTarget ?? 'isolated' } } : {}),
         id: a.id,
         name: a.name,
         schedule: a.schedule,
@@ -908,7 +976,8 @@ function buildDeleteConfirmPayload(items: Automation[]): AutomationConfirmPayloa
 }
 
 export type PreparedAutomationApply =
-  | { error: ReturnType<typeof toolResult> }
+  /** `blocked`: why the call must not go on without its confirmation (the bot's node could not be asked). */
+  | { error: ReturnType<typeof toolResult>; blocked?: string }
   | {
       kind: 'create'
       data: CreateAutomationRequest
@@ -923,15 +992,17 @@ export type PreparedAutomationApply =
       id: string
       existing: Automation
       existingOwner: RoutineOwner | null
+      /** Set for a routine on a bot's node: where it lives. The change is written there, not to this desktop's store. */
+      node?: { environmentId?: string }
       patch: UpdateAutomationRequest
       payload: AutomationConfirmPayload
       confirmInput: Record<string, unknown>
     }
 
-export function prepareAutomationApply(
+export async function prepareAutomationApply(
   args: AutomationApplyArgs,
   deps: AutomationToolDeps,
-): PreparedAutomationApply {
+): Promise<PreparedAutomationApply> {
   const project = requireProject(deps)
   if ('error' in project) return { error: project.error }
 
@@ -1014,7 +1085,17 @@ export function prepareAutomationApply(
       ),
     }
   }
-  const existing = getAutomation(id)
+  let existing: Automation | undefined = getAutomation(id)
+  let node: { environmentId?: string } | undefined
+  if (!existing) {
+    // Not in this desktop's store: a routine of the bot the call names may be on that bot's node.
+    const named = await namedBotRoutines(args.botId, deps)
+    if (named && 'error' in named) return { error: toolResult({ status: 'error', message: named.error }, true), ...(named.unreachable ? { blocked: named.error } : {}) }
+    if (named?.owner.onNode) {
+      existing = named.automations.find((automation) => automation.id === id)
+      node = { ...(named.environmentId ? { environmentId: named.environmentId } : {}) }
+    }
+  }
   const existingOwner = existing?.botId ? resolveRoutineOwner(args, deps, existing) : null
   if (existingOwner && 'error' in existingOwner) return { error: toolResult({ status: 'error', message: existingOwner.error }, true) }
   if (!existing || (!existingOwner && !sameProject(existing, project.projectPath))) {
@@ -1022,7 +1103,7 @@ export function prepareAutomationApply(
       error: toolResult(
         {
           status: 'error',
-          message: `Automation not found in current project: ${id}. Call automation_list without id to discover ids.`,
+          message: `Automation not found in current project: ${id}. Call automation_list without id to discover ids.${otherBotHint(deps)}`,
         },
         true,
       ),
@@ -1064,6 +1145,12 @@ export function prepareAutomationApply(
       return { error: toolResult({ status: 'error', message: agentConfig.error }, true) }
     }
     nextAgentConfig = withAgentDefaults(mergeAgentConfig(existing.agentConfig, agentConfig))
+    if (node && existingOwner) {
+      // On a node a routine runs with its bot's own settings: the card shows what will be written, not what was asked for.
+      const [{ getBotRow }, { nodeRoutineRunConfig }] = await Promise.all([import('../db-bots'), import('../bots/bot-node-routines')])
+      const runtime = getBotRow(existingOwner.botId)?.spec?.runtime
+      nextAgentConfig = (runtime && nodeRoutineRunConfig(runtime, nextAgentConfig)) || nextAgentConfig
+    }
     patch.agentConfig = nextAgentConfig
   }
 
@@ -1084,14 +1171,15 @@ export function prepareAutomationApply(
     id,
     existing,
     existingOwner,
+    ...(node ? { node } : {}),
     patch,
-    payload: buildUpdateConfirmPayload(existing, patch, nextAgentConfig),
+    payload: buildUpdateConfirmPayload(existing, patch, nextAgentConfig, existingOwner),
     confirmInput: { action: 'update', id, ...patch },
   }
 }
 
 export async function automationApplyHandler(args: AutomationApplyArgs, deps: AutomationToolDeps) {
-  const prepared = prepareAutomationApply(args, deps)
+  const prepared = await prepareAutomationApply(args, deps)
   if ('error' in prepared) return prepared.error
 
   if (prepared.kind === 'create') {
@@ -1108,7 +1196,7 @@ export async function automationApplyHandler(args: AutomationApplyArgs, deps: Au
         const bot = getBotRow(owner.botId)
         if (!bot) return toolResult({ status: 'error', message: `Bot not found: ${owner.botId}.` }, true)
         const created = await createNodeBotRoutine(bot.id, { ...data, runTarget: owner.runTarget }, { superoneHome: getBotService()!.superoneHome(), enabled: finalEnabled })
-        return toolResult({ status: 'ok', action: 'create', automation: { ...detailPayload(created as unknown as Automation), environmentId: botNodeId(bot) } })
+        return toolResult({ status: 'ok', action: 'create', automation: { ...detailPayload(fromNode(created)), environmentId: botNodeId(bot) } })
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err)
         log.warn('[automation_apply] node routine create failed: %s', message)
@@ -1161,6 +1249,19 @@ export async function automationApplyHandler(args: AutomationApplyArgs, deps: Au
     patch.enabled = override.enabled
   }
 
+  if (prepared.node && prepared.existingOwner) {
+    try {
+      const { updateNodeBotRoutine } = await import('../bots/bot-node-routines')
+      const { botId: _botId, ...change } = patch
+      const updated = await updateNodeBotRoutine(prepared.existingOwner.botId, id, change)
+      return toolResult({ status: 'ok', action: 'update', automation: { ...detailPayload(fromNode(updated)), ...prepared.node } })
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err)
+      log.warn('[automation_apply] node routine update failed: %s', message)
+      return toolResult({ status: 'error', message }, true)
+    }
+  }
+
   try {
     const updated = updateAutomation(id, patch)
     if (!updated) {
@@ -1180,15 +1281,20 @@ export async function automationApplyHandler(args: AutomationApplyArgs, deps: Au
 }
 
 export interface AutomationDeleteArgs {
-  /** Automation ids from automation_list (current project only). */
+  /** Automation ids from automation_list (current project only, or the named bot's routines). */
   ids: string[]
+  /** The ids are routines of this bot; only the main bot may name another bot. */
+  botId?: string
 }
 
 export type PreparedAutomationDelete =
-  | { error: ReturnType<typeof toolResult> }
+  /** `blocked`: why the call must not go on without its confirmation (the bot's node could not be asked). */
+  | { error: ReturnType<typeof toolResult>; blocked?: string }
   | { notFoundResult: ReturnType<typeof toolResult> }
   | {
       projectPath: string
+      /** Set when the ids are routines on this bot's node: they are removed there. */
+      nodeBotId?: string
       found: Automation[]
       notFound: string[]
       wrongProject: string[]
@@ -1197,10 +1303,10 @@ export type PreparedAutomationDelete =
       confirmInput: Record<string, unknown>
     }
 
-export function prepareAutomationDelete(
+export async function prepareAutomationDelete(
   args: AutomationDeleteArgs,
   deps: AutomationToolDeps,
-): PreparedAutomationDelete {
+): Promise<PreparedAutomationDelete> {
   const project = requireProject(deps)
   if ('error' in project) return { error: project.error }
 
@@ -1242,16 +1348,19 @@ export function prepareAutomationDelete(
     }
   }
 
+  const named = await namedBotRoutines(args.botId, deps)
+  if (named && 'error' in named) return { error: toolResult({ status: 'error', message: named.error }, true), ...(named.unreachable ? { blocked: named.error } : {}) }
+
   const found: Automation[] = []
   const notFound: string[] = []
   const wrongProject: string[] = []
   for (const id of uniqueIds) {
-    const a = getAutomation(id)
+    const a = named ? named.automations.find((automation) => automation.id === id) : getAutomation(id)
     if (!a) {
       notFound.push(id)
       continue
     }
-    if (!sameProject(a, project.projectPath)) {
+    if (!named && !sameProject(a, project.projectPath)) {
       wrongProject.push(id)
       continue
     }
@@ -1265,8 +1374,9 @@ export function prepareAutomationDelete(
         deleted: [],
         notFound,
         wrongProject,
-        message:
-          'No matching automations in the current project to delete. Call automation_list to refresh ids.',
+        message: named
+          ? `No matching routines of ${named.owner.name} to delete. Call automation_list with botId to refresh ids.`
+          : `No matching automations in the current project to delete. Call automation_list to refresh ids.${otherBotHint(deps)}`,
       }),
     }
   }
@@ -1280,12 +1390,13 @@ export function prepareAutomationDelete(
     found.every((a) => a.botId === caller.bot.id)
 
   return {
-    projectPath: project.projectPath,
+    projectPath: named?.owner.homePath ?? project.projectPath,
+    ...(named?.owner.onNode ? { nodeBotId: named.owner.botId } : {}),
     found,
     notFound,
     wrongProject,
     isSelfBotRoutine,
-    payload: buildDeleteConfirmPayload(found),
+    payload: buildDeleteConfirmPayload(found, named?.owner),
     confirmInput: { ids: found.map((a) => a.id) },
   }
 }
@@ -1294,7 +1405,7 @@ export async function automationDeleteHandler(
   args: AutomationDeleteArgs,
   deps: AutomationToolDeps,
 ) {
-  const prepared = prepareAutomationDelete(args, deps)
+  const prepared = await prepareAutomationDelete(args, deps)
   if ('error' in prepared) return prepared.error
   if ('notFoundResult' in prepared) return prepared.notFoundResult
 
@@ -1302,20 +1413,34 @@ export async function automationDeleteHandler(
 
   const deleted: Array<{ id: string; name: string }> = []
   const failed: Array<{ id: string; name: string; error: string }> = []
-  for (const a of found) {
+  if (prepared.nodeBotId) {
     try {
-      const ok = deleteAutomation(a.id)
-      if (ok) deleted.push({ id: a.id, name: a.name })
-      else failed.push({ id: a.id, name: a.name, error: 'not found at delete time' })
+      const { removeNodeBotRoutines } = await import('../bots/bot-node-routines')
+      const removed = await removeNodeBotRoutines(prepared.nodeBotId, found.map((a) => a.id))
+      deleted.push(...removed.deleted.map((a) => ({ id: a.id, name: a.name })))
+      failed.push(...removed.failed)
+      // Gone from the node since the confirmation was asked for.
+      notFound.push(...removed.missing)
     } catch (err) {
-      const error = err instanceof Error ? err.message : String(err)
-      log.warn('[automation_delete] failed id=%s: %s', a.id, error)
-      failed.push({ id: a.id, name: a.name, error })
+      const message = err instanceof Error ? err.message : String(err)
+      log.warn('[automation_delete] node routines of %s: %s', prepared.nodeBotId, message)
+      return toolResult({ status: 'error', message }, true)
     }
-  }
-
-  if (deleted.length > 0) {
-    notifyAutomationsListChanged(projectPath)
+  } else {
+    for (const a of found) {
+      try {
+        const ok = deleteAutomation(a.id)
+        if (ok) deleted.push({ id: a.id, name: a.name })
+        else failed.push({ id: a.id, name: a.name, error: 'not found at delete time' })
+      } catch (err) {
+        const error = err instanceof Error ? err.message : String(err)
+        log.warn('[automation_delete] failed id=%s: %s', a.id, error)
+        failed.push({ id: a.id, name: a.name, error })
+      }
+    }
+    if (deleted.length > 0) {
+      notifyAutomationsListChanged(projectPath)
+    }
   }
 
   const status =

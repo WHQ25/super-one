@@ -89,9 +89,10 @@ export async function gateAutomationCall(
   }
 
   if (toolName === AUTOMATION_APPLY_QUALIFIED) {
-    const prepared = prepareAutomationApply(input as unknown as AutomationApplyArgs, deps)
+    const prepared = await prepareAutomationApply(input as unknown as AutomationApplyArgs, deps)
     if ('error' in prepared) {
-      return { status: 'allowed' }
+      // The handler answers with the same error, except when a node could not be asked: it might answer the handler, which would then change the routine unconfirmed.
+      return prepared.blocked ? { status: 'rejected', reason: prepared.blocked } : { status: 'allowed' }
     }
     if (prepared.kind === 'create') {
       if (prepared.owner && prepared.owner.callerBotId && prepared.owner.botId === prepared.owner.callerBotId) {
@@ -145,7 +146,8 @@ export async function gateAutomationCall(
   }
 
   if (toolName === AUTOMATION_DELETE_QUALIFIED) {
-    const prepared = prepareAutomationDelete(input as unknown as AutomationDeleteArgs, deps)
+    const prepared = await prepareAutomationDelete(input as unknown as AutomationDeleteArgs, deps)
+    if ('error' in prepared && prepared.blocked) return { status: 'rejected', reason: prepared.blocked }
     if ('error' in prepared || 'notFoundResult' in prepared) {
       return { status: 'allowed' }
     }

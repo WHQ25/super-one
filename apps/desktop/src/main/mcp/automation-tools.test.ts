@@ -39,28 +39,41 @@ vi.mock('../automation-service', () => ({
   notifyAutomationsListChanged: vi.fn(),
 }))
 
-const { botSessions } = vi.hoisted(() => ({ botSessions: new Map<string, { bot: { id: string; isMain: boolean }; role: string }>() }))
+const { botSessions } = vi.hoisted(() => ({ botSessions: new Map<string, { bot: { id: string; isMain: boolean }; role: string; review?: true }>() }))
 vi.mock('../bots/bot-service', () => ({
   getBotService: () => ({
     isEnabled: () => true,
     sessionBot: (sessionId: string) => botSessions.get(sessionId) ?? null,
-    get: (id: string) => (id === 'bot-1' || id === 'bot-2' ? { id, name: id === 'bot-1' ? 'CI' : 'Docs', avatar: { emoji: '🛠️' }, homePath: `/bots/${id}` } : nodeBots[id] ?? null),
+    get: (id: string) => (id === 'bot-1' || id === 'bot-2' || id === 'main' ? { id, name: id === 'bot-1' ? 'CI' : id === 'main' ? 'Main' : 'Docs', avatar: { emoji: '🛠️' }, homePath: `/bots/${id}` } : nodeBots[id] ?? null),
     superoneHome: () => '/superone',
   }),
 }))
 
-const { nodeBots, createNodeBotRoutineMock } = vi.hoisted(() => ({
+const { nodeBots, createNodeBotRoutineMock, nodeRoutines } = vi.hoisted(() => ({
   nodeBots: {
-    'bot-remote': { id: 'bot-remote', name: 'Remote', homePath: '/bots/bot-remote', spec: { computer: { kind: 'remote', environmentId: 'env-1' } } },
-    'bot-sandbox': { id: 'bot-sandbox', name: 'Boxed', homePath: '/bots/bot-sandbox', spec: { computer: { kind: 'sandbox', environmentId: 'superone-bot-1' } } },
-  } as Record<string, { id: string; name: string; homePath: string; spec: { computer: { kind: string; environmentId: string } } }>,
+    'bot-remote': { id: 'bot-remote', name: 'Remote', homePath: '/bots/bot-remote', spec: { runtime: { harnessId: 'claude', permissionMode: 'default' }, computer: { kind: 'remote', environmentId: 'env-1' } } },
+    'bot-sandbox': { id: 'bot-sandbox', name: 'Boxed', homePath: '/bots/bot-sandbox', spec: { runtime: { harnessId: 'claude', permissionMode: 'default' }, computer: { kind: 'sandbox', environmentId: 'superone-bot-1' } } },
+  } as Record<string, { id: string; name: string; homePath: string; spec: { runtime: { harnessId: string; permissionMode: string }; computer: { kind: string; environmentId: string } } }>,
   createNodeBotRoutineMock: vi.fn(),
+  /** The node side of a bot's routines: what it lists, and each change sent to it. */
+  nodeRoutines: {
+    list: vi.fn(),
+    update: vi.fn(),
+    remove: vi.fn(),
+  },
 }))
 vi.mock('../db-bots', () => ({ getBotRow: (id: string) => nodeBots[id] ?? null }))
 vi.mock('../bots/bot-node', () => ({
   botNodeId: (bot: { spec: { computer: { environmentId: string } } }) => bot.spec.computer.environmentId,
 }))
-vi.mock('../bots/bot-node-routines', () => ({ createNodeBotRoutine: createNodeBotRoutineMock }))
+vi.mock('../bots/bot-node-routines', () => ({
+  createNodeBotRoutine: createNodeBotRoutineMock,
+  listNodeBotRoutines: nodeRoutines.list,
+  updateNodeBotRoutine: nodeRoutines.update,
+  removeNodeBotRoutines: nodeRoutines.remove,
+  // The bot's own permission mode, whatever the routine asked for (the real rule is tested beside it).
+  nodeRoutineRunConfig: (runtime: { permissionMode: string }, own: { type: string; model?: string }) => ({ type: own.type, ...(own.model ? { model: own.model } : {}), permissionMode: runtime.permissionMode }),
+}))
 
 import {
   _resetAutomationConfirmsForTests,
@@ -242,19 +255,19 @@ describe('automationListHandler', () => {
     vi.clearAllMocks()
   })
 
-  it('errors without a project', () => {
-    const result = automationListHandler({}, makeDeps({ projectPath: null }))
+  it('errors without a project', async () => {
+    const result = await automationListHandler({}, makeDeps({ projectPath: null }))
     const { parsed, isError } = parseResult(result)
     expect(isError).toBe(true)
     expect(parsed?.status).toBe('error')
   })
 
-  it('lists automations as TOON table rows', () => {
+  it('lists automations as TOON table rows', async () => {
     listAutomationsForProjectMock.mockReturnValue([
       makeAutomation(),
       makeAutomation({ id: 'auto-2', name: 'Nightly', enabled: false }),
     ])
-    const result = automationListHandler({}, makeDeps())
+    const result = await automationListHandler({}, makeDeps())
     const { parsed, isError } = parseResult(result)
     expect(isError).toBe(false)
     expect(parsed?.count).toBe(2)
@@ -266,21 +279,21 @@ describe('automationListHandler', () => {
     expect(rows[0]?.schedule).toBe('daily 09:00')
   })
 
-  it('filters by enabled and query', () => {
+  it('filters by enabled and query', async () => {
     listAutomationsForProjectMock.mockReturnValue([
       makeAutomation({ id: 'a1', name: 'Alpha', enabled: true }),
       makeAutomation({ id: 'a2', name: 'Beta', enabled: false }),
       makeAutomation({ id: 'a3', name: 'Alpha 2', enabled: true }),
     ])
-    const result = automationListHandler({ enabled: true, query: 'alpha' }, makeDeps())
+    const result = await automationListHandler({ enabled: true, query: 'alpha' }, makeDeps())
     const { parsed } = parseResult(result)
     const rows = parsed?.automations as Array<Record<string, unknown>>
     expect(rows.map((r) => r.id)).toEqual(['a1', 'a3'])
   })
 
-  it('returns full detail for id in current project', () => {
+  it('returns full detail for id in current project', async () => {
     getAutomationMock.mockReturnValue(makeAutomation({ prompt: 'Full prompt body' }))
-    const result = automationListHandler({ id: 'auto-1' }, makeDeps())
+    const result = await automationListHandler({ id: 'auto-1' }, makeDeps())
     const { parsed, isError } = parseResult(result)
     expect(isError).toBe(false)
     expect(parsed?.status).toBe('ok')
@@ -290,9 +303,9 @@ describe('automationListHandler', () => {
     expect(auto.schedule).toMatchObject({ type: 'recurring' })
   })
 
-  it('rejects detail for other project', () => {
+  it('rejects detail for other project', async () => {
     getAutomationMock.mockReturnValue(makeAutomation({ projectPath: OTHER_PROJECT }))
-    const result = automationListHandler({ id: 'auto-1' }, makeDeps())
+    const result = await automationListHandler({ id: 'auto-1' }, makeDeps())
     const { parsed, isError } = parseResult(result)
     expect(isError).toBe(true)
     expect(String(parsed?.message)).toMatch(/not found in current project/)
@@ -620,5 +633,156 @@ describe('bot routines through automation_apply', () => {
     botSessions.clear()
     const plain = parseResult(await automationApplyHandler({ action: 'create', name: 'x', prompt: 'p', runTarget: 'home', schedule: { type: 'recurring', cron: '0 * * * *', summary: 'Hourly' } }, makeDeps()))
     expect(plain.parsed?.message).toMatch(/for a bot/)
+  })
+})
+
+describe('another bot\'s routines, named with botId', () => {
+  const hourly = { type: 'recurring' as const, cron: '0 * * * *', summary: 'Hourly' }
+  const onNode = (botId: string, overrides: Partial<Automation> = {}) => makeAutomation({ id: 'r-node', name: 'Heartbeat', botId, runTarget: 'home', projectPath: `/bots/${botId}`, agentConfig: { type: 'claude', permissionMode: 'default' }, ...overrides })
+  const asMain = () => botSessions.set('sess-1', { bot: { id: 'main', isMain: true }, role: 'home' })
+  const deps = () => makeDeps({ projectPath: '/bots/main' })
+
+  beforeEach(() => {
+    vi.resetAllMocks()
+    _resetAutomationConfirmsForTests()
+    botSessions.clear()
+  })
+
+  it('lists the routines of a bot on another computer from that computer, and says where they are', async () => {
+    asMain()
+    nodeRoutines.list.mockResolvedValue([onNode('bot-remote'), onNode('bot-remote', { id: 'r-2', name: 'Nightly', enabled: false })])
+    const listed = parseResult(await automationListHandler({ botId: 'bot-remote' }, deps()))
+    expect(listed.isError).toBe(false)
+    expect(listed.parsed).toMatchObject({ botId: 'bot-remote', environmentId: 'env-1', total: 2 })
+    expect((listed.parsed?.automations as Array<{ id: string }>).map((row) => row.id)).toEqual(['r-node', 'r-2'])
+    expect(nodeRoutines.list).toHaveBeenCalledWith(nodeBots['bot-remote'])
+    // This desktop's store is not what was asked.
+    expect(listAutomationsForProjectMock).not.toHaveBeenCalled()
+
+    const one = parseResult(await automationListHandler({ botId: 'bot-remote', id: 'r-2' }, deps()))
+    expect(one.parsed?.automation).toMatchObject({ id: 'r-2', botId: 'bot-remote', environmentId: 'env-1' })
+    const none = parseResult(await automationListHandler({ botId: 'bot-remote', id: 'nope' }, deps()))
+    expect(none.parsed?.message).toContain('Not a routine of Remote: nope')
+  })
+
+  it('says the computer could not be reached instead of listing nothing', async () => {
+    asMain()
+    nodeRoutines.list.mockRejectedValue(new Error('Remote\'s computer is not connected.'))
+    const listed = parseResult(await automationListHandler({ botId: 'bot-remote' }, deps()))
+    expect(listed.isError).toBe(true)
+    expect(listed.parsed?.message).toBe('Remote\'s routines live on the computer it runs on, which could not be reached: Remote\'s computer is not connected.')
+    // Nothing is changed either.
+    const updated = parseResult(await automationApplyHandler({ action: 'update', id: 'r-node', botId: 'bot-remote', enabled: false }, deps()))
+    expect(updated.parsed?.message).toContain('could not be reached')
+    const deleted = parseResult(await automationDeleteHandler({ ids: ['r-node'], botId: 'bot-remote' }, deps()))
+    expect(deleted.parsed?.message).toContain('could not be reached')
+    expect(nodeRoutines.update).not.toHaveBeenCalled()
+    expect(nodeRoutines.remove).not.toHaveBeenCalled()
+  })
+
+  it('lists and deletes the routines of a bot on this machine from this desktop\'s store', async () => {
+    asMain()
+    listAutomationsForProjectMock.mockReturnValue([
+      makeAutomation({ id: 'r-local', botId: 'bot-1', projectPath: '/bots/bot-1' }),
+      makeAutomation({ id: 'not-a-routine', projectPath: '/bots/bot-1' }),
+    ])
+    deleteAutomationMock.mockReturnValue(true)
+    const listed = parseResult(await automationListHandler({ botId: 'bot-1' }, deps()))
+    expect(listAutomationsForProjectMock).toHaveBeenCalledWith('/bots/bot-1')
+    expect(listed.parsed).toMatchObject({ botId: 'bot-1', total: 1 })
+    expect(listed.parsed?.environmentId).toBeUndefined()
+
+    const deleted = parseResult(await automationDeleteHandler({ ids: ['r-local', 'not-a-routine'], botId: 'bot-1' }, deps()))
+    expect(deleted.parsed).toMatchObject({ deleted: [{ id: 'r-local', name: 'Daily Review' }], notFound: ['not-a-routine'] })
+    expect(deleteAutomationMock).toHaveBeenCalledTimes(1)
+    expect(nodeRoutines.list).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['a bot that is not the main bot', { bot: { id: 'bot-1', isMain: false }, role: 'home' }, 'only its own routines'],
+    ['a work session of the main bot', { bot: { id: 'main', isMain: true }, role: 'work' }, 'from that bot\'s own sessions'],
+    ['a review of the main bot', { bot: { id: 'main', isMain: true }, role: 'home', review: true as const }, 'from that bot\'s own sessions'],
+    ['the user\'s own session', null, 'from that bot\'s own sessions'],
+  ])('refuses %s naming another bot, before any computer is asked', async (_who, caller, message) => {
+    if (caller) botSessions.set('sess-1', caller)
+    getAutomationMock.mockReturnValue(null)
+    for (const result of [
+      await automationListHandler({ botId: 'bot-remote' }, deps()),
+      await automationApplyHandler({ action: 'update', id: 'r-node', botId: 'bot-remote', enabled: false }, deps()),
+      await automationDeleteHandler({ ids: ['r-node'], botId: 'bot-remote' }, deps()),
+    ]) {
+      const { parsed, isError } = parseResult(result)
+      expect(isError).toBe(true)
+      expect(parsed?.message).toContain(message)
+    }
+    expect(nodeRoutines.list).not.toHaveBeenCalled()
+    expect(nodeRoutines.update).not.toHaveBeenCalled()
+    expect(nodeRoutines.remove).not.toHaveBeenCalled()
+  })
+
+  it('refuses a caller that has no session on this desktop, such as one on a node, without asking any computer', async () => {
+    asMain()
+    for (const result of [
+      await automationListHandler({ botId: 'bot-remote' }, makeDeps({ projectPath: null })),
+      await automationApplyHandler({ action: 'update', id: 'r-node', botId: 'bot-remote', enabled: false }, makeDeps({ projectPath: null })),
+      await automationDeleteHandler({ ids: ['r-node'], botId: 'bot-remote' }, makeDeps({ projectPath: null })),
+    ]) {
+      expect(parseResult(result).parsed?.message).toContain('No project path for the current session')
+    }
+    expect(nodeRoutines.list).not.toHaveBeenCalled()
+  })
+
+  it('updates a routine on the bot\'s computer, there and not here', async () => {
+    asMain()
+    getAutomationMock.mockReturnValue(null)
+    nodeRoutines.list.mockResolvedValue([onNode('bot-sandbox')])
+    nodeRoutines.update.mockResolvedValue(onNode('bot-sandbox', { name: 'Check in', enabled: false }))
+    const result = parseResult(await automationApplyHandler({ action: 'update', id: 'r-node', botId: 'bot-sandbox', name: 'Check in', enabled: false, schedule: hourly, runTarget: 'isolated' }, deps()))
+    expect(result.isError).toBe(false)
+    expect(nodeRoutines.update).toHaveBeenCalledWith('bot-sandbox', 'r-node', { name: 'Check in', enabled: false, schedule: expect.objectContaining({ cron: '0 * * * *' }), runTarget: 'isolated' })
+    expect(result.parsed?.automation).toMatchObject({ id: 'r-node', name: 'Check in', enabled: false, environmentId: 'superone-bot-1' })
+    expect(updateAutomationMock).not.toHaveBeenCalled()
+  })
+
+  it('keeps a routine there on the bot\'s own permission mode, and holds it to the 15 minute floor', async () => {
+    asMain()
+    getAutomationMock.mockReturnValue(null)
+    nodeRoutines.list.mockResolvedValue([onNode('bot-remote')])
+    nodeRoutines.update.mockResolvedValue(onNode('bot-remote'))
+    await automationApplyHandler({ action: 'update', id: 'r-node', botId: 'bot-remote', agentConfig: { type: 'claude', model: 'opus', permissionMode: 'bypassPermissions' } }, deps())
+    // What is handed on is already the bot's own mode, not the one asked for.
+    expect(nodeRoutines.update).toHaveBeenCalledWith('bot-remote', 'r-node', { agentConfig: { type: 'claude', model: 'opus', permissionMode: 'default' } })
+
+    const often = parseResult(await automationApplyHandler({ action: 'update', id: 'r-node', botId: 'bot-remote', schedule: { type: 'recurring', cron: '*/5 * * * *', summary: 'Every 5 minutes' } }, deps()))
+    expect(often.parsed?.message).toMatch(/at most every 15 minutes/)
+    expect(nodeRoutines.update).toHaveBeenCalledTimes(1)
+  })
+
+  it('says how to reach a routine it cannot find here, and reports one the computer refuses', async () => {
+    asMain()
+    getAutomationMock.mockReturnValue(null)
+    // Without botId only this desktop's store is searched: the main bot is told to name the bot.
+    const unnamed = parseResult(await automationApplyHandler({ action: 'update', id: 'r-node', enabled: false }, deps()))
+    expect(unnamed.parsed?.message).toContain('For another bot\'s routine, pass that bot\'s botId.')
+    expect(nodeRoutines.list).not.toHaveBeenCalled()
+
+    // Gone from the node between the confirmation and the write.
+    nodeRoutines.list.mockResolvedValue([onNode('bot-remote')])
+    nodeRoutines.update.mockRejectedValue(new Error('Not a routine of Remote: r-node'))
+    const gone = parseResult(await automationApplyHandler({ action: 'update', id: 'r-node', botId: 'bot-remote', enabled: true }, deps()))
+    expect(gone.isError).toBe(true)
+    expect(gone.parsed?.message).toBe('Not a routine of Remote: r-node')
+  })
+
+  it('removes routines on the bot\'s computer, and reports what was not there', async () => {
+    asMain()
+    nodeRoutines.list.mockResolvedValue([onNode('bot-remote'), onNode('bot-remote', { id: 'r-2', name: 'Nightly' })])
+    nodeRoutines.remove.mockResolvedValue({ deleted: [onNode('bot-remote')], missing: ['r-2'], failed: [] })
+    const result = parseResult(await automationDeleteHandler({ ids: ['r-node', 'r-2', 'someone-elses'], botId: 'bot-remote' }, deps()))
+    // Only ids that are that bot's routines are sent; the rest is not found.
+    expect(nodeRoutines.remove).toHaveBeenCalledWith('bot-remote', ['r-node', 'r-2'])
+    expect(result.parsed).toMatchObject({ status: 'ok', deleted: [{ id: 'r-node', name: 'Heartbeat' }], notFound: ['someone-elses', 'r-2'] })
+    expect(deleteAutomationMock).not.toHaveBeenCalled()
+    expect(getAutomationMock).not.toHaveBeenCalled()
   })
 })

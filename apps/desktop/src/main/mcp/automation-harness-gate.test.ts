@@ -7,6 +7,20 @@ const mocks = vi.hoisted(() => ({
   createAutomation: vi.fn(),
   updateAutomation: vi.fn(),
   botSessions: new Map<string, { bot: { id: string; isMain: boolean }; role: string }>(),
+  /** The routines of the bot on another computer, as its node answers; a rejection is a node that cannot be reached. */
+  listNodeBotRoutines: vi.fn(),
+  updateNodeBotRoutine: vi.fn(),
+  removeNodeBotRoutines: vi.fn(),
+}))
+
+const REMOTE_BOT = { id: 'bot-remote', name: 'Remote', homePath: '/bots/bot-remote', spec: { runtime: { harnessId: 'claude' }, computer: { kind: 'remote', environmentId: 'env-1' } } }
+vi.mock('../db-bots', () => ({ getBotRow: (id: string) => (id === 'bot-remote' ? REMOTE_BOT : null) }))
+vi.mock('../bots/bot-node', () => ({ botNodeId: () => 'env-1' }))
+vi.mock('../bots/bot-node-routines', () => ({
+  listNodeBotRoutines: mocks.listNodeBotRoutines,
+  updateNodeBotRoutine: mocks.updateNodeBotRoutine,
+  removeNodeBotRoutines: mocks.removeNodeBotRoutines,
+  nodeRoutineRunConfig: (_runtime: unknown, own: unknown) => own,
 }))
 
 vi.mock('./superone-mcp-server', () => ({
@@ -41,7 +55,7 @@ vi.mock('../bots/bot-service', () => ({
     get: (id: string) =>
       id === 'bot-1' || id === 'bot-2'
         ? { id, name: id === 'bot-1' ? 'CI' : 'Docs', avatar: { emoji: '🛠️' }, homePath: `/bots/${id}` }
-        : null,
+        : id === 'bot-remote' ? REMOTE_BOT : null,
   }),
 }))
 
@@ -192,6 +206,42 @@ describe('gateAutomationCall', () => {
     })
     expect(deleteAuth.status).toBe('rejected')
     expect(lastRequest(events)?.riskLevel).toBe('high')
+  })
+
+  it('asks before the main bot changes or removes a routine on another bot\'s computer', async () => {
+    const { events } = install({ projectPath: '/bots/main' })
+    mocks.botSessions.set('sess-1', { bot: { id: 'main', isMain: true }, role: 'home' })
+    mocks.getAutomation.mockReturnValue(null)
+    mocks.listNodeBotRoutines.mockResolvedValue([makeAutomation({ id: 'r-node', name: 'Heartbeat', botId: 'bot-remote', runTarget: 'home', projectPath: '/bots/bot-remote' })])
+
+    answerNext(events, 'decline')
+    const update = await gateAutomationCall('sess-1', AUTOMATION_APPLY_QUALIFIED, { action: 'update', id: 'r-node', botId: 'bot-remote', enabled: false })
+    expect(update.status).toBe('rejected')
+    // The card names whose routine it is.
+    expect(lastRequest(events)?.automationConfirm?.items[0]).toMatchObject({ id: 'r-node', name: 'Heartbeat', bot: { id: 'bot-remote', name: 'Remote' }, runTarget: 'home' })
+
+    events.length = 0
+    answerNext(events, 'accept')
+    const remove = await gateAutomationCall('sess-1', AUTOMATION_DELETE_QUALIFIED, { ids: ['r-node'], botId: 'bot-remote' })
+    expect(remove.status).toBe('allowed')
+    expect(lastRequest(events)?.riskLevel).toBe('high')
+    expect(lastRequest(events)?.automationConfirm?.items[0]).toMatchObject({ id: 'r-node', bot: { id: 'bot-remote', name: 'Remote' }, runTarget: 'home' })
+    // The gate only asks: nothing was written to the node.
+    expect(mocks.updateNodeBotRoutine).not.toHaveBeenCalled()
+    expect(mocks.removeNodeBotRoutines).not.toHaveBeenCalled()
+  })
+
+  it('refuses a change when the bot\'s computer cannot be asked, instead of letting it through unconfirmed', async () => {
+    const { events } = install({ projectPath: '/bots/main' })
+    mocks.botSessions.set('sess-1', { bot: { id: 'main', isMain: true }, role: 'home' })
+    mocks.getAutomation.mockReturnValue(null)
+    mocks.listNodeBotRoutines.mockRejectedValue(new Error('Build box is not connected.'))
+
+    const update = await gateAutomationCall('sess-1', AUTOMATION_APPLY_QUALIFIED, { action: 'update', id: 'r-node', botId: 'bot-remote', enabled: true })
+    expect(update).toEqual({ status: 'rejected', reason: 'Remote\'s routines live on the computer it runs on, which could not be reached: Build box is not connected.' })
+    const remove = await gateAutomationCall('sess-1', AUTOMATION_DELETE_QUALIFIED, { ids: ['r-node'], botId: 'bot-remote' })
+    expect(remove.status).toBe('rejected')
+    expect(events).toEqual([])
   })
 
   it('auto-allows a bot managing its own routine without prompting', async () => {

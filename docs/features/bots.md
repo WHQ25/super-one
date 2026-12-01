@@ -161,7 +161,10 @@ prompt and diff (§On a paired node).
 
 A routine is an automation with `bot_id` and `run_target`, made from the bot's
 own sessions through `automation_apply` (`botId` defaults to the calling bot;
-only the main bot may name another). `isolated` runs in a fresh `run` session
+only the main bot may name another). The main bot reads, changes and removes
+another bot's routines by naming it: `automation_list`, an update and
+`automation_delete` take the same `botId`, and reach the routines where they
+are kept, on this machine or on the bot's node. `isolated` runs in a fresh `run` session
 of the bot and ends with a result card in the Home Thread (one unread message)
 and a digest the next Home Thread turn carries as data (`Session` takes it
 through `takeTurnContext`). `home` is a heartbeat: a host turn in the Home
@@ -738,10 +741,21 @@ credentials (`bots/bot-node.ts`):
   Home Thread's controller, and ends with a result row in the Home Thread; a
   `home` heartbeat is a host turn there, skipped when the thread is busy or
   waiting. Neither has a turn deadline. The bot's Activity Panel Bot Info tab lists the bot's routines
-  from the node and switches them there. A bot's own node session cannot call
-  `automation_apply` (there is no confirm card for it on the node), and
-  `automation_list`, an update and `automation_delete` do not reach a routine
-  on a node.
+  from the node and switches them there. The main bot reaches them with
+  `automation_list`, an update through `automation_apply` and
+  `automation_delete`, each naming the bot (`namedBotRoutines` in
+  `mcp/automation-tools.ts`): the list is read from the node, the confirm
+  card is shown on this desktop, and the change is written there by
+  `updateNodeBotRoutine` or `removeNodeBotRoutines`, which read the routine
+  again in the bot's queue and refuse one that is gone or not the bot's. A
+  node that cannot be reached is said so, by the list and by a change, which
+  is then refused before its card. A change never switches a routine on while
+  the bot is paused: the choice is kept for the resume. A node's store
+  switches a rescheduled routine on unless told otherwise, so a new schedule
+  is always sent with the on/off state it should have. The update and delete
+  cards name the bot whose routine it is. A bot's own node
+  session cannot manage its routines (there is no confirm card for it on the
+  node).
 - **A routine's run settings.** The node reads them from the routine's run
   config, and one that names no permission mode runs with every permission.
   The desktop therefore writes the bot's own into it

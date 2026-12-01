@@ -304,7 +304,8 @@ export const SUGGEST_TASK_CWD_DESCRIPTION =
   'Absolute root of a genuinely different project; omit for the current project.'
 
 export const AUTOMATION_LIST_DESCRIPTION =
-  "List project automations with schedule and last/next run. Pass id for full prompt, agentConfig, and schedule; filter by query or enabled. Find unknown ids here before automation_apply or automation_delete; check for duplicates before creation when needed."
+  "List project automations with schedule and last/next run. Pass id for full prompt, agentConfig, and schedule; filter by query or enabled. Find unknown ids here before automation_apply or automation_delete; check for duplicates before creation when needed. " +
+  "The main bot passes botId for another bot's routines, and passes the same botId when it updates or deletes one."
 
 export const AUTOMATION_APPLY_DESCRIPTION =
   'Create or update a project automation. create needs name, prompt, schedule; update needs id plus any field (pause via enabled=false). ' +
@@ -314,7 +315,7 @@ export const AUTOMATION_APPLY_DESCRIPTION =
 
 export const AUTOMATION_DELETE_DESCRIPTION =
   'Permanently delete project automations by id (from automation_list). ' +
-  'Subject to the session permission layer (may prompt for user confirmation; auto-allowed for a bot\'s own routines). Current project only. Prefer automation_list to choose ids first.'
+  'Subject to the session permission layer (may prompt for user confirmation; auto-allowed for a bot\'s own routines). Current project only, or the routines of the bot named by botId. Prefer automation_list to choose ids first.'
 
 export const BOT_LIST_DESCRIPTION =
   'List the user\'s bots with their state (idle, working, waiting for the user, paused) and unread count. ' +

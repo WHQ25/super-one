@@ -115,6 +115,19 @@ describe('automation RPC + scheduler', () => {
     const session = rt.sessions.get(run.sessionId!)
     expect(session?.botOwner).toMatchObject({ botId: 'bot-1', role: 'run' })
     expect(rt.sessions.getSystemPromptAppend(run.sessionId!)).toBe('<superone-bot>run</superone-bot>')
+
+    // What the desktop sends when the main bot changes the routine: it stays the bot's, and keeps its launch prompt.
+    const changed = (await client.rpc('automation.update', {
+      automationId: created.automation.id, projectId: project.projectId,
+      name: 'Check in', prompt: 'Look at CI', schedule: { type: 'recurring', cron: '0 * * * *' }, bot: { runTarget: 'home' }, enabled: false,
+    }, crypto.randomUUID())) as { automation: Record<string, unknown> }
+    expect(changed.automation).toMatchObject({ id: created.automation.id, botId: 'bot-1', runTarget: 'home', name: 'Check in', prompt: 'Look at CI', enabled: false, schedule: { cron: '0 * * * *' } })
+    expect(changed.automation.nextRunAt).toBeTruthy()
+    // Left to itself the node switches a rescheduled routine on, which is why the desktop always says `enabled` with a schedule.
+    const rescheduled = (await client.rpc('automation.update', {
+      automationId: created.automation.id, schedule: { type: 'recurring', cron: '30 * * * *' },
+    }, crypto.randomUUID())) as { automation: { enabled: boolean } }
+    expect(rescheduled.automation.enabled).toBe(true)
   })
 
   it('gives a Codex bot the preset its desktop names, for its sessions and its routines', async () => {

@@ -16,6 +16,15 @@ cron or one-time trigger. It belongs to one project.
 `action: "update"` requires `id` plus any subset of `name` / `prompt` / `enabled` /
 `schedule` / `agentConfig`. Pausing an automation is `enabled: false`, not a delete.
 
+## Another bot's routines
+
+The main bot reaches another bot's routines by naming it: `automation_list` with
+`botId` lists them, wherever that bot runs, and the same `botId` goes with the
+`automation_apply` update or the `automation_delete` that follows. A bot on
+another computer or in a sandbox keeps its routines there: when that computer
+cannot be reached the call says so and nothing is changed. Its routines always
+run with the bot's own harness, permission mode and sandbox mode.
+
 ## `schedule`
 
 Machine fields drive the scheduler; the preset fields are UI hints that make the

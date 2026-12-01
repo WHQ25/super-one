@@ -925,6 +925,7 @@ export function registerSuperoneTools(server: McpServer, deps: BuiltInSuperoneTo
         query: z.string().optional().describe('Case-insensitive name substring filter.'),
         limit: z.number().int().min(1).max(100).optional().describe('Max rows. Default 50, max 100.'),
         offset: z.number().int().min(0).optional().describe('Pagination offset. Default 0.'),
+        botId: z.string().optional().describe("Bots only: list this bot's routines instead of the current project's automations, wherever the bot runs. Only the main bot may name another bot."),
       },
     },
     (args) => automationListHandler(args, deps),
@@ -940,7 +941,7 @@ export function registerSuperoneTools(server: McpServer, deps: BuiltInSuperoneTo
         name: z.string().optional().describe('Display name. Required for create; optional for update.'),
         prompt: z.string().optional().describe('Prompt sent to the agent when the automation runs. Required for create; optional for update.'),
         enabled: z.boolean().optional().describe('Whether the scheduler will run this automation. Create defaults to true; use false to pause.'),
-        botId: z.string().optional().describe('Bots only: whose routine this is. Defaults to the calling bot; only the main bot may name another bot.'),
+        botId: z.string().optional().describe('Bots only: whose routine this is. Defaults to the calling bot; only the main bot may name another bot. Needed to update a routine of a bot on another computer.'),
         runTarget: z.enum(['isolated', 'home']).optional().describe('Bots only: isolated (default) runs in a fresh background session and leaves a result card in the Home Thread; home runs as a turn in the Home Thread (a heartbeat) and is skipped when the thread is busy. At most every 15 minutes.'),
         schedule: scheduleSchema.optional(),
         agentConfig: agentConfigSchema.optional(),
@@ -957,7 +958,8 @@ export function registerSuperoneTools(server: McpServer, deps: BuiltInSuperoneTo
     {
       description: AUTOMATION_DELETE_DESCRIPTION,
       inputSchema: {
-        ids: z.array(z.string()).min(1).max(20).describe('Automation ids from automation_list to delete (current project only).'),
+        ids: z.array(z.string()).min(1).max(20).describe('Automation ids from automation_list to delete (current project, or the bot named by botId).'),
+        botId: z.string().optional().describe('Bots only: the ids are routines of this bot, wherever it runs. Only the main bot may name another bot.'),
       },
     },
     async (args, extra) => (await automationDeleteHandler(args, {

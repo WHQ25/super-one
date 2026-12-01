@@ -18,7 +18,7 @@ import { botNodeRoutineHolds, ensureBotsSchema, getBotRow, getBotSandboxRow, ins
 import { configureBotService, _resetBotServiceForTests, type BotService } from './bot-service'
 import { setBotNodePort, type BotNodePort } from './bot-node'
 import { setSandboxManager } from '../environment/managed-sandbox/sandbox-manager'
-import { createNodeBotRoutine, listNodeBotRoutines, nodeConnectionSync, nodeRoutineRunConfig, setNodeBotRoutineEnabled, syncNodeBotsOn } from './bot-node-routines'
+import { createNodeBotRoutine, listNodeBotRoutines, nodeConnectionSync, nodeRoutineRunConfig, removeNodeBotRoutines, setNodeBotRoutineEnabled, syncNodeBotsOn, updateNodeBotRoutine } from './bot-node-routines'
 
 interface NodeRoutine { id: string; botId: string; name: string; enabled: boolean; runTarget: 'isolated' | 'home'; agentConfig: AgentRunConfig }
 
@@ -94,6 +94,11 @@ function fakePort(): BotNodePort {
         return { ok: true }
       }
       if (typeof input.enabled === 'boolean') node[index]!.enabled = input.enabled
+      // As the node's store does: a new schedule switches the routine on unless the call says otherwise.
+      else if (input.schedule !== undefined) node[index]!.enabled = true
+      if (typeof input.name === 'string') node[index]!.name = input.name
+      const target = (input.bot as { runTarget?: 'isolated' | 'home' } | undefined)?.runTarget
+      if (target) node[index]!.runTarget = target
       // As the node stores it: its own reading of what was sent.
       if (input.agentConfig) node[index]!.agentConfig = parseAgentConfig(input.agentConfig)!
       return { automation: { ...node[index]! } }
@@ -262,6 +267,90 @@ describe('a node bot\'s routines', () => {
     await expect(createNodeBotRoutine(row.id, data, { superoneHome: home, enabled: true })).rejects.toThrow('automation.update failed')
     expect(node.map((item) => item.id)).toEqual([made.id])
     expect(botNodeRoutineHolds(row.id)).toEqual([made.id])
+  })
+
+  it('take a change of name, schedule and run target, and keep the bot\'s own permission mode whatever was asked', async () => {
+    const row = bots.create({ spec })
+    const a = routine(row.id)
+    const hourly = { type: 'recurring' as const, cron: '0 * * * *' }
+    const changed = await updateNodeBotRoutine(row.id, a.id, { name: 'Check CI', prompt: 'Look at CI', schedule: hourly, runTarget: 'home', agentConfig: { type: 'claude', model: 'sonnet', permissionMode: 'bypassPermissions' } })
+    expect(changed).toMatchObject({ id: a.id, name: 'Check CI', runTarget: 'home', enabled: true })
+    expect(writes).toHaveLength(1)
+    expect(writes[0]).toEqual({ method: 'automation.update', input: {
+      automationId: a.id, projectId: 'proj-home', name: 'Check CI', prompt: 'Look at CI', schedule: hourly, bot: { runTarget: 'home' }, enabled: true,
+      // The routine's own model; the permission mode is the bot's, not the one asked for.
+      agentConfig: { type: 'claude', model: 'sonnet', permissionMode: 'auto' },
+    } })
+    // Nothing that stays as it is gets written: not `enabled`, not the run target it already has.
+    await updateNodeBotRoutine(row.id, a.id, { name: 'Check CI again', runTarget: 'home' })
+    expect(writes[1]!.input).toEqual({ automationId: a.id, projectId: 'proj-home', name: 'Check CI again' })
+  })
+
+  it('are not switched on by a change made while the bot is paused', async () => {
+    const row = bots.create({ spec })
+    const a = routine(row.id)
+    const off = routine(row.id, { enabled: false })
+    await bots.setPaused(row.id, true)
+    writes = []
+
+    // A change that says nothing of on or off leaves the routine held as it was, a new schedule included.
+    expect((await updateNodeBotRoutine(row.id, a.id, { name: 'Renamed', schedule: { type: 'recurring', cron: '0 * * * *' } })).enabled).toBe(true)
+    // One that switches a routine on is kept for the resume.
+    expect((await updateNodeBotRoutine(row.id, off.id, { enabled: true, name: 'Now wanted' })).enabled).toBe(true)
+    expect(on()).toEqual({ [a.id]: false, [off.id]: false })
+    expect(writes.some((call) => call.input.enabled === true)).toBe(false)
+    expect(botNodeRoutineHolds(row.id).sort()).toEqual([a.id, off.id].sort())
+
+    await bots.setPaused(row.id, false)
+    expect(on()).toEqual({ [a.id]: true, [off.id]: true })
+
+    // Nor is one the user switched off brought back by a new schedule once the bot runs again.
+    await updateNodeBotRoutine(row.id, a.id, { enabled: false })
+    await updateNodeBotRoutine(row.id, a.id, { schedule: { type: 'recurring', cron: '30 * * * *' } })
+    expect(on()).toEqual({ [a.id]: false, [off.id]: true })
+  })
+
+  it('refuse a change to a routine that is gone or another bot\'s, and leave the hold as it was when the node refuses', async () => {
+    const row = bots.create({ spec })
+    const off = routine(row.id, { enabled: false })
+    const other = routine('someone-else')
+    await expect(updateNodeBotRoutine(row.id, other.id, { name: 'Mine now' })).rejects.toThrow(`Not a routine of Builder: ${other.id}`)
+    await expect(updateNodeBotRoutine(row.id, 'gone', { enabled: false })).rejects.toThrow('Not a routine of Builder: gone')
+    expect(writes).toEqual([])
+
+    await bots.setPaused(row.id, true)
+    failing = 'automation.update'
+    await expect(updateNodeBotRoutine(row.id, off.id, { enabled: true, name: 'Now wanted' })).rejects.toThrow('automation.update failed')
+    // The change did not happen, so the routine is not switched on at the resume either.
+    expect(botNodeRoutineHolds(row.id)).toEqual([])
+    failing = null
+
+    connected = false
+    await expect(updateNodeBotRoutine(row.id, off.id, { name: 'x' })).rejects.toThrow('Build box is not connected.')
+    await expect(removeNodeBotRoutines(row.id, [off.id])).rejects.toThrow('Build box is not connected.')
+    expect(node.map((item) => item.id)).toEqual([off.id, other.id])
+  })
+
+  it('are removed by id: a hold goes with its routine, and nothing of another bot\'s is touched', async () => {
+    const row = bots.create({ spec })
+    const a = routine(row.id)
+    const b = routine(row.id)
+    const other = routine('someone-else')
+    await bots.setPaused(row.id, true)
+    expect(botNodeRoutineHolds(row.id).sort()).toEqual([a.id, b.id].sort())
+
+    const removed = await removeNodeBotRoutines(row.id, [a.id, other.id, 'gone'])
+    expect(removed.deleted.map((item) => item.id)).toEqual([a.id])
+    expect(removed.missing).toEqual([other.id, 'gone'])
+    expect(removed.failed).toEqual([])
+    expect(node.map((item) => item.id)).toEqual([b.id, other.id])
+    expect(botNodeRoutineHolds(row.id)).toEqual([b.id])
+
+    // One the node will not delete is reported and keeps its hold.
+    failing = 'automation.delete'
+    const refused = await removeNodeBotRoutines(row.id, [b.id])
+    expect(refused).toMatchObject({ deleted: [], failed: [{ id: b.id, name: 'Watch CI', error: 'automation.delete failed' }] })
+    expect(botNodeRoutineHolds(row.id)).toEqual([b.id])
   })
 
   it('refuse a pause the node cannot hear of, unless the machine was unpaired', async () => {
@@ -507,6 +596,11 @@ describe('what a sandbox is started for when the app starts', () => {
     expect(noted()).toBe(false)
     await setNodeBotRoutineEnabled(row.id, made.id, true)
     expect(noted()).toBe(true)
+    // A change that leaves it on keeps the reason; removing the last routine that is on takes it away.
+    await updateNodeBotRoutine(row.id, made.id, { name: 'Watch CI closely' })
+    expect(noted()).toBe(true)
+    await removeNodeBotRoutines(row.id, [made.id])
+    expect(noted()).toBe(false)
   })
 
   it('stays remembered through a pause, whose routines come back on at the resume', async () => {

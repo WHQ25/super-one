@@ -34,6 +34,10 @@ export const HOST_ACTION_AUTOMATION_DESCRIPTORS: HostActionSuperoneToolDescripto
           "type": "integer",
           "minimum": 0,
           "description": "Pagination offset. Default 0."
+        },
+        "botId": {
+          "type": "string",
+          "description": "Bots only: list this bot's routines instead of the current project's automations, wherever the bot runs. Only the main bot may name another bot."
         }
       },
       "additionalProperties": false
@@ -71,7 +75,7 @@ export const HOST_ACTION_AUTOMATION_DESCRIPTORS: HostActionSuperoneToolDescripto
         },
         "botId": {
           "type": "string",
-          "description": "Bots only: whose routine this is. Defaults to the calling bot; only the main bot may name another bot."
+          "description": "Bots only: whose routine this is. Defaults to the calling bot; only the main bot may name another bot. Needed to update a routine of a bot on another computer."
         },
         "runTarget": {
           "type": "string",
@@ -241,7 +245,11 @@ export const HOST_ACTION_AUTOMATION_DESCRIPTORS: HostActionSuperoneToolDescripto
           },
           "minItems": 1,
           "maxItems": 20,
-          "description": "Automation ids from automation_list to delete (current project only)."
+          "description": "Automation ids from automation_list to delete (current project, or the bot named by botId)."
+        },
+        "botId": {
+          "type": "string",
+          "description": "Bots only: the ids are routines of this bot, wherever it runs. Only the main bot may name another bot."
         }
       },
       "required": ["ids"],

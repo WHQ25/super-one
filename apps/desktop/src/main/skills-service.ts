@@ -2,7 +2,7 @@ import { basename, join } from 'path'
 import { homedir } from 'os'
 import { cpSync, existsSync } from 'fs'
 import type { SkillDetail, SkillInfo } from '@superone/shared/agent-types'
-import { deleteManagedSkill, getManagedSkill, listManagedSkills, readManagedSkillFile } from '@superone/runtime/fs'
+import { deleteManagedSkill, getManagedSkill, listManagedSkills, readManagedSkillFile, stripSkillMdBom } from '@superone/runtime/fs'
 
 /**
  * Claude and Codex skills on this desktop's disk: the runtime implementation
@@ -37,6 +37,7 @@ export function installSkill(sourcePath: string): SkillInfo {
   const name = basename(sourcePath)
   const dest = join(homedir(), '.claude', 'skills', name)
   cpSync(sourcePath, dest, { recursive: true })
+  stripSkillMdBom(dest)
   const { files: _files, ...skill } = getManagedSkill('claude', dest, name, dest)!
   return skill
 }

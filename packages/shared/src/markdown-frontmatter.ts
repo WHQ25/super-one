@@ -1,5 +1,13 @@
 const FRONTMATTER_RE = /^---[ \t]*\n([\s\S]*?)\n---[ \t]*\n?([\s\S]*)$/
 
+/**
+ * The text without a leading UTF-8 byte order mark. Windows editors and
+ * PowerShell 5 write one, and it hides the opening `---` of a frontmatter block.
+ */
+export function stripBom(text: string): string {
+  return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text
+}
+
 export interface ParsedMarkdown {
   frontmatter: string | null
   body: string
@@ -7,8 +15,9 @@ export interface ParsedMarkdown {
 
 /** A leading `---` YAML block, split from the body. A mid-document `---` is a rule, not frontmatter. */
 export function splitFrontmatter(source: string): ParsedMarkdown {
-  const m = source.match(FRONTMATTER_RE)
-  if (!m) return { frontmatter: null, body: source }
+  const text = stripBom(source)
+  const m = text.match(FRONTMATTER_RE)
+  if (!m) return { frontmatter: null, body: text }
   return { frontmatter: m[1], body: m[2] }
 }
 

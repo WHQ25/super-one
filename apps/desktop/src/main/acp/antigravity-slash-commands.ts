@@ -3,6 +3,7 @@ import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { resolveArgumentHint } from '@superone/runtime/fs'
 import type { SlashCommandInfo } from '@superone/shared/agent-types'
+import { stripBom } from '@superone/shared/markdown-frontmatter'
 
 export const ANTIGRAVITY_BUILTIN_SLASH_COMMANDS: ReadonlyArray<SlashCommandInfo> = [
   {
@@ -169,7 +170,7 @@ function readSkillEntry(skillDir: string, fallbackName: string): SlashCommandInf
   if (!existsSync(skillMd)) return null
   let content = ''
   try {
-    content = readFileSync(skillMd, 'utf8')
+    content = stripBom(readFileSync(skillMd, 'utf8'))
   } catch {
     return null
   }

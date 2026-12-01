@@ -63,3 +63,12 @@ describe('readArgumentHintFromMarkdownFile', () => {
     }
   })
 })
+
+describe('UTF-8 BOM', () => {
+  it('parses frontmatter behind a byte order mark', () => {
+    expect(parseSimpleFrontmatter('\uFEFF---\nname: gif-motion\ndescription: Motion\n---\nbody')).toMatchObject({
+      name: 'gif-motion',
+      description: 'Motion',
+    })
+  })
+})

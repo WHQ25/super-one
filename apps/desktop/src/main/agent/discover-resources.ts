@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'fs'
 import { join } from 'path'
 import { homedir } from 'os'
 import type { SlashCommandInfo } from '@superone/shared/agent-types'
+import { stripBom } from '@superone/shared/markdown-frontmatter'
 
 // Agent catalog lives in runtime (node RPC + desktop share the same implementation).
 export {
@@ -59,7 +60,7 @@ function parseFrontmatter(content: string): Record<string, string> {
 /** Read file content safely, returning empty string on failure. */
 function safeRead(path: string): string {
   try {
-    return readFileSync(path, 'utf-8')
+    return stripBom(readFileSync(path, 'utf-8'))
   } catch {
     return ''
   }

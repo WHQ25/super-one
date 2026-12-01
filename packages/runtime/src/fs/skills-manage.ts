@@ -17,6 +17,7 @@ import { basename, dirname, join, resolve, sep } from 'node:path'
 import { homedir as osHomedir } from 'node:os'
 import type { ResourceScope, SkillDetail, SkillFileEntry, SkillInfo } from '@superone/shared/agent-types'
 import type { ResourceProvider } from '@superone/shared/environment'
+import { stripBom } from '@superone/shared/markdown-frontmatter'
 import { isPathAtOrWithinAllowed, isPathWithinAllowed } from './path-security'
 import { parseSimpleFrontmatter, resolveArgumentHint } from './skills-discover'
 
@@ -54,7 +55,7 @@ function parseFrontmatterFile(filePath: string): {
   argumentHint: string
 } {
   try {
-    const content = readFileSync(filePath, 'utf8')
+    const content = stripBom(readFileSync(filePath, 'utf8'))
     const fm = parseSimpleFrontmatter(content)
     // Multi-line description: fall back to full frontmatter regex like desktop.
     let description = fm.description ?? ''
@@ -407,6 +408,16 @@ export function deleteManagedSkill(
   rmSync(target, { recursive: true, force: true })
 }
 
+/**
+ * Rewrites an installed skill's SKILL.md without a leading UTF-8 BOM. Codex
+ * rejects such a file as missing its `---` frontmatter and skips the skill.
+ */
+export function stripSkillMdBom(skillDir: string): void {
+  const file = join(skillDir, 'SKILL.md')
+  const bytes = readFileSync(file)
+  if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) writeFileSync(file, bytes.subarray(3))
+}
+
 export function installManagedSkill(
   provider: ResourceProvider,
   cwd: string,
@@ -476,6 +487,7 @@ export function installManagedSkill(
       mkdirSync(dirname(abs), { recursive: true })
       writeFileSync(abs, content, 'utf8')
     }
+    stripSkillMdBom(dest)
   } catch (err) {
     rmSync(dest, { recursive: true, force: true })
     throw err

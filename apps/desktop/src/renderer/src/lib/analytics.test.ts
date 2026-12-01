@@ -134,11 +134,11 @@ describe('analytics', () => {
     })
   })
 
-  it('autocaptures renderer exceptions and registers version and platform as super properties', async () => {
+  it('disables renderer exception autocapture and registers version and platform as super properties', async () => {
     const { initAnalytics } = await import('./analytics')
     await initAnalytics()
     fireLoaded()
-    expect(posthogMock.init.mock.calls[0][1]).toMatchObject({ capture_exceptions: true })
+    expect(posthogMock.init.mock.calls[0][1]).toMatchObject({ capture_exceptions: false })
     expect(posthogMock.register).toHaveBeenCalledWith({ app_version: '0.0.1', platform: 'darwin' })
   })
 

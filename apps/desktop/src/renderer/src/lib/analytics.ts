@@ -101,14 +101,14 @@ export async function initAnalytics(distinctId?: string) {
     capture_pageview: false,
     capture_pageleave: false,
     persistence: 'localStorage',
-    // window.onerror / unhandledrejection in the renderer become `$exception`
-    // events; the main process reports its own through crash-telemetry.ts.
-    capture_exceptions: true,
+    // Renderer window.onerror autocapture is off: it is dominated by benign
+    // browser noise ("ResizeObserver loop completed…"). Main-process failures
+    // still report through crash-telemetry.ts.
+    capture_exceptions: false,
     loaded: (p) => {
       if (distinctId) p.identify(distinctId)
       const props = baseProps()
-      // Super properties ride on every event, including autocaptured
-      // exceptions, so crash-free rate can be broken down by version.
+      // Super properties ride on every event so it can be broken down by version.
       p.register(props)
       // `$set` mirrors these onto the person, so a version/platform breakdown
       // buckets each user once by their current value instead of once per

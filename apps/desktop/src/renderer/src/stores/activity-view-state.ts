@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import type { SerializedDockview } from 'dockview-core'
-import { applyDockSnapshot, closeGhostMiniAppPanels, closeGhostPluginPanels, closeGhostSideChatPanel, getDockSnapshot, isDockReady, materializeOwnedBrowserTabs, materializeOwnedTerminalTabs, setCurrentSessionIdGetter, setOnDockReady } from '@/components/activity/activity-panel-api'
+import { applyDockSnapshot, closeGhostMiniAppPanels, closeGhostRoomHomePanels, closeGhostPluginPanels, closeGhostSideChatPanel, getDockSnapshot, isDockReady, materializeOwnedBrowserTabs, materializeOwnedTerminalTabs, setCurrentSessionIdGetter, setOnDockReady } from '@/components/activity/activity-panel-api'
 import { clearDockChanges, drainDockChanges } from '@/components/activity/dock-ownership'
 import { getAppSlotRegistry } from '@/lib/ui-slots'
 import { useActivityPanelStore } from './activity-panel'
@@ -39,6 +39,7 @@ function applyState(state: SessionViewState | undefined) {
 /** Bring a session's layout on screen, then add the agent tabs and layout changes it acquired while parked. */
 function showSession(sessionId: string, state: SessionViewState | undefined) {
   applyState(state ? { layout: state.layout ? structuredClone(state.layout) : null, showPanel: state.showPanel } : undefined)
+  closeGhostRoomHomePanels(sessionId)
   materializeOwnedBrowserTabs(sessionId)
   materializeOwnedTerminalTabs(sessionId)
   drainDockChanges(sessionId)

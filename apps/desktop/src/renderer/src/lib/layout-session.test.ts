@@ -24,7 +24,7 @@ beforeEach(() => {
   vi.spyOn(document.querySelector('[data-main-content]')!, 'getBoundingClientRect').mockReturnValue({ x: 0, y: 0, width: 1200, height: 900 } as DOMRect)
   _resetDockOwnershipForTest()
   useActivityViewStateStore.getState()._resetForTest()
-  useAppStore.setState({ view: 'main', currentFolder: '/source', experimentalRemoteNodesEnabled: true })
+  useAppStore.setState({ view: 'main', currentFolder: '/source', experimentalRemoteNodesEnabled: true, openRoomId: null })
   useChatStore.setState({ activeProject: '/source', projectSessions: { '/source': { _activeSessionId: 'A', _sessions: {} } } as never })
   useMosaicStore.setState({ mode: 'single', root: null, focusedTileId: null, lastLayout: null })
   useWindowMiniModeStore.setState({ mode: null, phase: 'app', panelsFolded: false })
@@ -105,6 +105,19 @@ describe('cross-session layout targets', () => {
     useActivityViewStateStore.setState({ _currentSessionId: 'remote-session:route:B', pendingRestore: null })
     expect(await opening).toMatchObject({ status: 'applied', targetSession: ref })
     expect(await layoutActForTarget(caller, { action: 'show_panel', target: ref })).toMatchObject({ status: 'applied' })
+  })
+
+  it('leaves an open Bot Group to show the session it focuses', async () => {
+    setDockApi({ groups: [], panels: [], hasMaximizedGroup: () => false, toJSON: () => ({ grid: { root: { type: 'branch', data: [] } } }) } as never)
+    useAppStore.setState({ openRoomId: 'room-1' })
+    const switchToSession = vi.fn(async (projectPath: string, sessionId: string) => {
+      useChatStore.setState({ activeProject: projectPath, projectSessions: { [projectPath]: { _activeSessionId: sessionId, _sessions: {} } } as never })
+    })
+    useChatStore.setState({ switchToSession })
+    const opening = layoutActForTarget(caller, { action: 'focus_session', target: ref })
+    await vi.waitFor(() => expect(useAppStore.getState().openRoomId).toBeNull())
+    useActivityViewStateStore.setState({ _currentSessionId: 'remote-session:route:B', pendingRestore: null })
+    expect(await opening).toMatchObject({ status: 'applied', targetSession: ref })
   })
 
   it('abandons preparation if the user changes sessions while the target is loading', async () => {

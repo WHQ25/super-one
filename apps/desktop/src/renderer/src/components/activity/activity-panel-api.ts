@@ -180,6 +180,30 @@ export function roomHomePanelId(roomId: string): string {
   return `${ROOM_HOME_PANEL_PREFIX}${roomId}`
 }
 
+/**
+ * Layout key of a Bot Group. A group has no chat session of its own, so its
+ * tabs are parked and restored under this key instead of the bot session that
+ * was on screen before it.
+ */
+export function roomLayoutKey(roomId: string): string {
+  return `room:${roomId}`
+}
+
+/** Close a group's Home tab restored into any layout but that group's own. */
+export function closeGhostRoomHomePanels(layoutKey: string): void {
+  if (!dockApi) return
+  for (const panel of [...dockApi.panels]) {
+    if (!panel.id.startsWith(ROOM_HOME_PANEL_PREFIX)) continue
+    if (roomLayoutKey(panel.id.slice(ROOM_HOME_PANEL_PREFIX.length)) !== layoutKey) panel.api.close()
+  }
+}
+
+/** Close every tab of a group's layout while it is on screen, so a deleted group leaves no browser or terminal behind. */
+export function closeRoomLayoutPanels(roomId: string): void {
+  if (!dockApi || dockSessionId() !== roomLayoutKey(roomId)) return
+  for (const panel of [...dockApi.panels]) panel.api.close()
+}
+
 function openScopedDockTab(
   id: string,
   component: 'bot-home' | 'bot-settings' | 'room-home',
@@ -927,9 +951,9 @@ export function materializeOwnedBrowserTabs(sessionId: string) {
   }
 }
 
-export async function openTerminalTab(projectPath: string, sessionId?: string) {
+export async function openTerminalTab(projectPath: string, sessionId?: string, opts?: { cwd?: string }) {
   ensureVisible()
-  const item = await window.terminal.create({ projectPath, sessionId, openedInActivity: true })
+  const item = await window.terminal.create({ projectPath, sessionId, openedInActivity: true, ...(opts?.cwd ? { cwd: opts.cwd } : {}) })
   revealTerminalTabInActivity(item)
 }
 

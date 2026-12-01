@@ -401,4 +401,46 @@ describe('bot panel tabs and empty state', () => {
       expect(getDockApi()!.getPanel('bot-home:bot-1')).toBeDefined()
     })
   })
+
+  it('opens a group\'s Home tab when its panel is empty, lets it close, and shows the + button', async () => {
+    const bot = { id: 'bot-1', name: 'SuperBot', homePath: '/bots/bot-1' }
+    Object.assign(window.app, {
+      bots: {
+        list: async () => [bot],
+        onChanged: () => () => {},
+        getHome: async () => ({}),
+        files: async () => [],
+        sessions: async () => [],
+        rooms: async () => [],
+        onRoomsChanged: () => () => {},
+      },
+    })
+    useAppStore.setState({ experimentalBotsEnabled: true, currentFolder: '/bots/bot-1', openRoomId: 'room-1' })
+    useActivityPanelStore.getState().setShowPanel(true)
+
+    const view = render(<ActivityPanel getMaxWidth={() => 1000} transitionMs={0} />)
+    await act(async () => {
+      getDockApi()!.layout(1000, 600)
+    })
+
+    // The group's Home, not the bot's whose session is still behind the group.
+    await waitFor(() => {
+      expect(getDockApi()!.getPanel('room-home:room-1')).toBeDefined()
+    })
+    expect(getDockApi()!.getPanel('bot-home:bot-1')).toBeUndefined()
+    expect(view.container.querySelector('button[title="New tab"]')).not.toBeNull()
+
+    await act(async () => {
+      getDockApi()!.getPanel('room-home:room-1')!.api.close()
+    })
+    expect(getDockApi()!.panels).toHaveLength(0)
+    expect(useActivityPanelStore.getState().showPanel).toBe(false)
+
+    await act(async () => {
+      useActivityPanelStore.getState().setShowPanel(true)
+    })
+    await waitFor(() => {
+      expect(getDockApi()!.getPanel('room-home:room-1')).toBeDefined()
+    })
+  })
 })

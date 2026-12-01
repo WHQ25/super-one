@@ -16,7 +16,7 @@ import { CopyableMarkdown } from '@/components/chat/CopyableMarkdown'
 import { fileLinkComponents } from '@/components/chat/chat-markdown-components'
 import { useRooms } from '@/components/rooms/use-rooms'
 import { IdentityMigrationDialog } from '@/components/IdentityMigrationDialog'
-import { openBrowserTab, openBotHomeTab, openRoomHomeTab, getDockApi, beginMosaicRecording, replayMosaicOpenedPanels } from '@/components/activity/activity-panel-api'
+import { openBrowserTab, openBotHomeTab, openRoomHomeTab, roomLayoutKey, getDockApi, beginMosaicRecording, replayMosaicOpenedPanels } from '@/components/activity/activity-panel-api'
 import { isBotDmSession, useActiveBot } from '@/components/bots/use-active-bot'
 import { restoreFromMaximizedBotSession, useBotSessionMaximizeStore } from '@/stores/bot-session-maximize'
 import { useMosaicStore } from '@/components/mosaic/mosaic-store'
@@ -150,11 +150,6 @@ function AppContent(): React.JSX.Element {
       scheduleAllSlotBounds()
     }
   }, [isBotPanelMode])
-  useEffect(() => {
-    if (!isRoomActive || !openRoomId) return
-    if (!useActivityPanelStore.getState().showPanel) return
-    openRoomHomeTab(openRoomId, activeRoom?.name ?? t('rooms.home.title'), { reveal: false })
-  }, [isRoomActive, openRoomId, activeRoom?.name, t])
   const maximizedBotReturn = useBotSessionMaximizeStore((s) => s.returnTarget)
   const showRestoreToBot = Boolean(maximizedBotReturn && maximizedBotReturn.workSessionId === sessionId)
   const toggleActivityPanel = useCallback(() => {
@@ -240,11 +235,13 @@ function AppContent(): React.JSX.Element {
     }
   }, [view])
 
-  const activeLayoutKey = useChatStore((s) => {
+  const sessionLayoutKey = useChatStore((s) => {
     const project = s.activeProject
     const sid = project ? s.projectSessions[project]?._activeSessionId : null
     return sid ? projectSessionKey(project, sid) : null
   })
+  // An open Bot Group keeps its own tabs: the chat session behind it is still the last bot's.
+  const activeLayoutKey = isRoomActive && openRoomId ? roomLayoutKey(openRoomId) : sessionLayoutKey
   const prevSessionIdRef = useRef<string | null>(null)
   useEffect(() => {
     const prev = prevSessionIdRef.current

@@ -38,14 +38,12 @@ function SharedFileSection({
   hint: string
 }) {
   const { t } = useTranslation()
+  // Seeded once: `load()` runs only while this section is unmounted (first
+  // mount, or retry from the error state). Re-syncing from `initialText` in
+  // an effect would reset an edit made before the mount's effects flush.
   const [text, setText] = useState(initialText)
   const [saved, setSaved] = useState(initialText)
   const [saving, setSaving] = useState(false)
-
-  useEffect(() => {
-    setText(initialText)
-    setSaved(initialText)
-  }, [initialText])
 
   const save = async () => {
     if (saving) return

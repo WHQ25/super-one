@@ -1,9 +1,9 @@
 import { memo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Loader2, MessagesSquare, Pause, PowerOff, TriangleAlert } from 'lucide-react'
+import { Loader2, Pause, PowerOff, TriangleAlert } from 'lucide-react'
 import { formatUnreadCount, type BotSummary } from '@superone/shared/bot'
-import type { RoomMember } from '@superone/shared/bot-rooms'
 import { BotMascotAvatar, type BotMascotAvatarProps } from '@superone/chat-view/presenters/BotMascotAvatar'
+export { RoomGroupAvatar } from '@superone/chat-view/presenters/RoomMentionMembers'
 import { cn } from '@superone/ui/lib/utils'
 import { sidebarHoverCardRowClass } from './multi-host/SessionHoverCard'
 
@@ -26,57 +26,6 @@ export function WorkingCornerBadge({ label, iconClassName }: { label: string; ic
     >
       <Loader2 className={cn('size-2.5 animate-spin text-sidebar-foreground/85', iconClassName)} />
     </span>
-  )
-}
-
-function roomGroupAvatarSurfaceClass(isActive?: boolean) {
-  return isActive
-    ? 'bg-sidebar-accent-foreground/[0.12] ring-1 ring-inset ring-sidebar-accent-foreground/[0.12]'
-    : 'bg-sidebar-foreground/[0.08] ring-1 ring-inset ring-sidebar-foreground/[0.08]'
-}
-
-export function RoomGroupAvatar({ members, isActive }: { members: RoomMember[]; isActive?: boolean }) {
-  if (members.length === 0) {
-    return (
-      <span
-        data-room-group-avatar="empty"
-        className={cn(
-          'flex size-8 items-center justify-center rounded-lg text-sidebar-foreground/70',
-          roomGroupAvatarSurfaceClass(isActive),
-        )}
-      >
-        <MessagesSquare className="size-4" />
-      </span>
-    )
-  }
-  if (members.length === 1) {
-    return (
-      <div data-room-group-avatar="single" className="flex size-8 items-center justify-center overflow-hidden rounded-lg">
-        <BotMascotAvatar bot={members[0]!} size="md" interactive={false} className="rounded-lg" />
-      </div>
-    )
-  }
-  const isThreeGrid = members.length >= 5
-  const visible = members.slice(0, isThreeGrid ? 9 : 4)
-  return (
-    <div
-      data-room-group-avatar={isThreeGrid ? '3x3' : '2x2'}
-      className={cn(
-        'grid size-8 content-center overflow-hidden rounded-lg p-0.5',
-        roomGroupAvatarSurfaceClass(isActive),
-        isThreeGrid ? 'grid-cols-3 gap-px' : 'grid-cols-2 gap-0.5',
-      )}
-    >
-      {visible.map((member) => (
-        <BotMascotAvatar
-          key={member.botId}
-          bot={member}
-          size="xs"
-          interactive={false}
-          className={cn('aspect-square h-auto w-full', isThreeGrid ? 'rounded-[2px]' : 'rounded-[3px]')}
-        />
-      ))}
-    </div>
   )
 }
 

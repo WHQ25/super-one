@@ -6196,7 +6196,7 @@ export const en: Messages = {
       device: 'Device',
       botHome: 'Bot Home',
       botSettings: 'Bot Settings',
-      roomHome: 'Bot Group Home',
+      roomHome: 'Group Home',
     },
     tabs: {
       summary: 'Open Tabs',
@@ -6768,7 +6768,7 @@ export const en: Messages = {
     edit: 'Edit Bot Group',
     delete: 'Delete Bot Group',
     home: {
-      title: 'Bot Group Home',
+      title: 'Group Home',
       notFound: 'Bot Group not found.',
       memberCount_one: '{{count}} member',
       memberCount_other: '{{count}} members',

@@ -206,14 +206,19 @@ describe('RoomView', () => {
     const input = await screen.findByRole('textbox')
     await user.type(input, '@')
     const options = await screen.findAllByRole('option')
-    expect(options[0]!.textContent).toContain('rooms.mentionAllHint')
+    expect(options[0]!.textContent).toContain('All Bots')
+    expect(options[0]!.textContent).toContain('@all')
+    expect(options[0]!.querySelector('[data-room-group-avatar]')?.getAttribute('data-room-group-avatar')).toBe('2x2')
     await user.click(options[0]!)
     await user.keyboard(' @do')
-    await user.click(await screen.findByRole('option', { name: /Docs Keeper/ }))
+    const docsOption = await screen.findByRole('option', { name: /Docs Keeper/ })
+    expect(docsOption.textContent).toContain('@docs-keeper')
+    expect([...docsOption.querySelectorAll('.text-highlighted')].map((el) => el.textContent)).toEqual(['Do', '@do'])
+    await user.click(docsOption)
 
     const chips = [...container.querySelectorAll('[data-room-composer] [data-mention-kind="agent"]')]
-    expect(chips.map((chip) => chip.querySelector('[data-bot-avatar]') !== null)).toEqual([false, true])
-    expect(chips[0]!.querySelector('svg')).toBeTruthy()
+    expect(chips[0]!.querySelector('[data-room-group-avatar]')).toBeTruthy()
+    expect(chips[1]!.querySelector('[data-bot-avatar]')).toBeTruthy()
 
     await user.keyboard('{Enter}')
     await waitFor(() => expect(postSpy).toHaveBeenCalledWith('room-release', expect.stringContaining('<value>all</value>'), {
@@ -230,7 +235,8 @@ describe('RoomView', () => {
     const { container } = render(<RoomView roomId="room-release" api={api} bots={[]} />)
     await screen.findByText(/ship it\?/)
     const chips = [...container.querySelectorAll('[data-room-message="user"] .mention-chip')]
-    expect(chips.map((chip) => chip.querySelector('[data-bot-avatar]')?.getAttribute('data-bot-avatar') ?? null)).toEqual([null, expect.any(String)])
+    expect(chips[0]!.querySelector('[data-room-group-avatar]')).toBeTruthy()
+    expect(chips[1]!.querySelector('[data-bot-avatar]')?.getAttribute('data-bot-avatar')).toEqual(expect.any(String))
   })
 
   it('marks a member that is offline on its messages and in the @mention popup, and still lets the user mention it', async () => {
@@ -382,13 +388,13 @@ describe('RoomView', () => {
     expect(en.bots.actions.newRoom).toBe('New Bot Group')
     expect(en.bots.sidebar.roomsSection).toBe('Bot Groups')
     expect(en.rooms.composerPlaceholder).toContain('Bot Group')
-    expect(en.rooms.home.title).toBe('Bot Group Home')
+    expect(en.rooms.home.title).toBe('Group Home')
     expect(en.settings.bots.rooms.title).toBe('Bot Groups')
 
     expect(zh.bots.actions.newRoom).toBe('新建 Bot Group')
     expect(zh.bots.sidebar.roomsSection).toBe('Bot Group')
     expect(zh.rooms.composerPlaceholder).toContain('Bot Group')
-    expect(zh.rooms.home.title).toBe('Bot Group 主页')
+    expect(zh.rooms.home.title).toBe('Group 主页')
     expect(zh.settings.bots.rooms.title).toBe('Bot Group')
   })
 

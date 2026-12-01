@@ -86,7 +86,7 @@ export const zh: Messages = {
       device: '设备',
       botHome: 'Bot 主页',
       botSettings: 'Bot 设置',
-      roomHome: 'Bot Group 主页',
+      roomHome: 'Group 主页',
     },
     tabs: {
       summary: '打开的标签',
@@ -654,7 +654,7 @@ export const zh: Messages = {
     edit: '编辑 Bot Group',
     delete: '删除 Bot Group',
     home: {
-      title: 'Bot Group 主页',
+      title: 'Group 主页',
       notFound: '未找到该 Bot Group。',
       memberCount_one: '{{count}} 位成员',
       memberCount_other: '{{count}} 位成员',

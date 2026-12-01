@@ -96,6 +96,11 @@ export function BotMentionEmpty({ portal }: { portal: BotMentionPortalId }) {
   )
 }
 
+function HighlightedHandle({ keyword, indices }: { keyword: string; indices: number[] }) {
+  const shifted = indices.length > 0 ? [0, ...indices.map((i) => i + 1)] : indices
+  return <HighlightedText text={`@${keyword}`} indices={shifted} className="truncate" />
+}
+
 export function BotMentionRow({
   item,
   selected,
@@ -154,19 +159,24 @@ export function BotMentionRow({
         className={cn(rowClass, STACKED_ROW_CLASS)}
       >
         {item.everyone
-          ? <span className={cn('flex size-4 shrink-0 items-center justify-center', STACKED_ICON_CLASS)}><RoomMentionAllIcon className="size-3.5 text-foreground" /></span>
+          ? <RoomMentionAllIcon className={STACKED_ICON_CLASS} />
           : <BotMascotAvatar bot={{ name: item.name, avatar: item.avatar, isMain: item.isMain }} state={item.offline ? 'paused' : undefined} size="xs" interactive={false} className={STACKED_ICON_CLASS} />}
         <span className={STACKED_BODY_CLASS}>
           <span className="flex min-w-0 items-center gap-1.5">
-            <span className="truncate font-medium">
+            <span className="min-w-0 truncate font-medium">
               <HighlightedText text={item.name} indices={item.matchIndices} />
             </span>
+            {item.slug && (
+              <span className="shrink-0 text-xs font-normal text-muted-foreground">
+                <HighlightedHandle keyword={item.slug} indices={item.keywordMatchIndices ?? []} />
+              </span>
+            )}
             {item.offline && <BotOfflineBadge label={t('rooms.offline')} />}
           </span>
           {/* Still selectable: the message is recorded and the bot reads it once it is back. */}
-          {item.offline
-            ? <span className={STACKED_DETAIL_CLASS} data-bot-mention-offline="">{t('rooms.offlineHint')}</span>
-            : item.description && <span className={STACKED_DETAIL_CLASS}>{item.description}</span>}
+          {item.offline && (
+            <span className={STACKED_DETAIL_CLASS} data-bot-mention-offline="">{t('rooms.offlineHint')}</span>
+          )}
         </span>
       </button>
     )

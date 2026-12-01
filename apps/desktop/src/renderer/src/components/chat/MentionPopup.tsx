@@ -902,23 +902,26 @@ export const MentionPopup = forwardRef<MentionPopupHandle, MentionPopupProps>(
       }
       const trimmed = query.trim()
       const out: FlatItem[] = []
-      const allIdx = fuzzyIndices(ROOM_MENTION_ALL, trimmed)
-      if (allIdx !== null) {
+      const allLabel = 'All Bots'
+      const allNameIdx = fuzzyIndices(allLabel, trimmed)
+      const allSlugIdx = fuzzyIndices(ROOM_MENTION_ALL, trimmed)
+      if (allNameIdx !== null || allSlugIdx !== null) {
         out.push({
           kind: 'bot-ref',
           id: ROOM_MENTION_ALL,
           slug: ROOM_MENTION_ALL,
-          name: ROOM_MENTION_ALL,
+          name: allLabel,
           description: t('rooms.mentionAllHint'),
           everyone: true,
-          matchIndices: allIdx,
+          matchIndices: allNameIdx ?? [],
+          keywordMatchIndices: allSlugIdx ?? [],
         })
       }
       for (const member of roomMembers) {
         const nameIdx = fuzzyIndices(member.name, trimmed)
         const slugIdx = fuzzyIndices(member.slug, trimmed)
-        const description = descriptions.get(member.botId) ?? `@${member.slug}`
-        const descIdx = trimmed ? fuzzyIndices(description, trimmed) : []
+        const description = descriptions.get(member.botId) ?? ''
+        const descIdx = trimmed && description ? fuzzyIndices(description, trimmed) : null
         if (nameIdx === null && slugIdx === null && descIdx === null) continue
         out.push({
           kind: 'bot-ref',
@@ -930,6 +933,7 @@ export const MentionPopup = forwardRef<MentionPopupHandle, MentionPopupProps>(
           avatar: member.avatar,
           ...(member.isMain ? { isMain: true } : {}),
           matchIndices: nameIdx ?? [],
+          keywordMatchIndices: slugIdx ?? [],
         })
       }
       return out
@@ -1106,7 +1110,7 @@ export const MentionPopup = forwardRef<MentionPopupHandle, MentionPopupProps>(
           return
         }
         if (item.kind === 'bot-ref') {
-          onSelect(item.slug, 'select', 'agent', item.name)
+          onSelect(item.slug, 'select', 'agent', item.everyone ? ROOM_MENTION_ALL : item.name)
           return
         }
         if (item.kind === 'bot-memory') {

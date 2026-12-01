@@ -168,6 +168,45 @@ describe('BotHomePanel', () => {
     expect(tasksToggle.getAttribute('aria-expanded')).toBe('true')
     expect(screen.getByText('Done task')).toBeTruthy()
   })
+
+  it('shows tasks header expanded by default when there are no todos', async () => {
+    const bot = botFixture({ homeSessionId: 'home-bot-ci' })
+    const api = botApiFixture([MAIN_BOT_FIXTURE, bot])
+
+    render(<BotHomePanel botId="bot-ci" api={api} todoItems={[]} />)
+
+    const tasksToggle = await screen.findByRole('button', { name: 'bots.home.tasksTitle' })
+    expect(tasksToggle.getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getByText('bots.home.tasksEmpty')).toBeTruthy()
+  })
+
+  it('settles a work session from the bot home list', async () => {
+    const bot = botFixture({
+      homeSessionId: 'home-bot-ci',
+      workSessions: [{ sessionId: 'work-1', title: 'Fix flaky CI' }],
+    })
+    const api = botApiFixture([MAIN_BOT_FIXTURE, bot])
+    const setSessionUiFlags = vi.fn().mockResolvedValue(undefined)
+    const setSessionRead = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(window, 'environment', {
+      configurable: true,
+      value: {
+        ...(window.environment ?? {}),
+        setSessionUiFlags,
+        setSessionRead,
+      },
+    })
+
+    render(<BotHomePanel botId="bot-ci" api={api} todoItems={[]} />)
+
+    await screen.findByText('Fix flaky CI')
+    const settleBtn = screen.getByRole('button', { name: 'sidebar.contextMenu.settle' })
+    fireEvent.click(settleBtn)
+
+    await waitFor(() => {
+      expect(setSessionUiFlags).toHaveBeenCalledWith('local', 'work-1', { isSettled: true })
+    })
+  })
 })
 
 describe('BotEmptyState and BotRow', () => {

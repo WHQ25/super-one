@@ -30,6 +30,7 @@ export type BotMentionFlatItem =
       /** A room's `@all`: every member, not one bot. */
       everyone?: boolean
       matchIndices: number[]
+      keywordMatchIndices?: number[]
     }
   | {
       kind: 'bot-memory'
@@ -312,6 +313,7 @@ export function matchBotMentionItems(
         avatar: bot.avatar,
         ...(bot.isMain ? { isMain: true } : {}),
         matchIndices: nameIdx ?? [],
+        keywordMatchIndices: slugIdx ?? [],
       })
     }
     return out

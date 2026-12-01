@@ -241,7 +241,8 @@ describe('activity launcher entries', () => {
         },
       },
     })
-    const { waitFor } = await import('@testing-library/react')
+    const { act, waitFor } = await import('@testing-library/react')
+    const { bumpActivityDockRevision } = await import('./activity-dock-revision')
     const { useActivityLaunchTypes } = await import('./activity-launch-types')
     const { result } = renderHook(() => useActivityLaunchTypes())
 
@@ -257,8 +258,16 @@ describe('activity launcher entries', () => {
     result.current.find((type) => type.id === 'terminal')?.onOpen()
     expect(hoisted.openTerminalTab).toHaveBeenCalledWith('~', undefined, { cwd: '~' })
 
-    hoisted.dockPanels = [{ id: 'room-home:room-release' }]
-    const reopened = renderHook(() => useActivityLaunchTypes())
-    expect(reopened.result.current.find((type) => type.id === 'room-home')?.disabled).toBe(true)
+    act(() => {
+      hoisted.dockPanels = [{ id: 'room-home:room-release' }, { id: 'browser:1' }]
+      bumpActivityDockRevision()
+    })
+    expect(result.current.map((type) => type.id)).toEqual(['browser', 'device', 'terminal'])
+
+    act(() => {
+      hoisted.dockPanels = [{ id: 'browser:1' }]
+      bumpActivityDockRevision()
+    })
+    expect(result.current.map((type) => type.id)).toEqual(['room-home', 'browser', 'device', 'terminal'])
   })
 })

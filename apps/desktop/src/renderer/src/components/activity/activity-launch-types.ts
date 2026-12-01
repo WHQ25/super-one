@@ -145,17 +145,21 @@ export function useActivityLaunchTypes(): ActivityLaunchType[] {
   const isDocked = (panelId: string) => Boolean(getDockApi()?.panels.some((panel) => panel.id === panelId))
 
   if (isRoomActive && openRoomId) {
+    const roomHomeOpen = isDocked(roomHomePanelId(openRoomId))
     return [
-      {
-        id: 'room-home',
-        icon: MessagesSquare,
-        label: t('activity.launcher.roomHome'),
-        disabled: isDocked(roomHomePanelId(openRoomId)),
-        onOpen: () => {
-          openRoomHomeTab(openRoomId, activeRoom?.name ?? t('activity.launcher.roomHome'))
-          focusActivePanelContent()
-        },
-      },
+      ...(roomHomeOpen
+        ? []
+        : [
+            {
+              id: 'room-home' as const,
+              icon: MessagesSquare,
+              label: t('activity.launcher.roomHome'),
+              onOpen: () => {
+                openRoomHomeTab(openRoomId, activeRoom?.name ?? t('activity.launcher.roomHome'))
+                focusActivePanelContent()
+              },
+            },
+          ]),
       browserType,
       // A group has no session or folder of its own: its tabs belong to its layout, and a terminal starts in the user's home.
       deviceType(roomLayoutKey(openRoomId)),

@@ -360,29 +360,29 @@ export function RoomChatInput({
   return (
     <DesktopUserBubblePorts>
       <ComposerBox constrainWidth data-room-composer="">
-        {mentionInfoRef.current && mentionActive && (
-          <MentionPopup
-            ref={mentionRef}
-            roomMembers={members}
-            roomBots={bots}
-            query={mentionInfoRef.current.query}
-            selectedIndex={mentionIndex}
-            onSelect={handleMentionSelect}
-            onSetSelectedIndex={setMentionIndex}
-            onResultState={handleMentionResultState}
-            onClose={() => {
-              const dismissedAt = mentionInfoRef.current?.atPos
-              if (dismissedAt !== undefined) mentionDismissedAtRef.current.add(dismissedAt)
-              syncPortalMentionDismissed(editorRef.current, mentionDismissedAtRef.current)
-              setMentionActive(false)
-              setMentionIndex(0)
-              mentionInfoRef.current = null
-            }}
-            showAgents={false}
-            mcpRoute={null}
-          />
-        )}
         <RoomMentionMembersProvider members={members}>
+          {mentionInfoRef.current && mentionActive && (
+            <MentionPopup
+              ref={mentionRef}
+              roomMembers={members}
+              roomBots={bots}
+              query={mentionInfoRef.current.query}
+              selectedIndex={mentionIndex}
+              onSelect={handleMentionSelect}
+              onSetSelectedIndex={setMentionIndex}
+              onResultState={handleMentionResultState}
+              onClose={() => {
+                const dismissedAt = mentionInfoRef.current?.atPos
+                if (dismissedAt !== undefined) mentionDismissedAtRef.current.add(dismissedAt)
+                syncPortalMentionDismissed(editorRef.current, mentionDismissedAtRef.current)
+                setMentionActive(false)
+                setMentionIndex(0)
+                mentionInfoRef.current = null
+              }}
+              showAgents={false}
+              mcpRoute={null}
+            />
+          )}
           <EditorContent editor={editor} />
         </RoomMentionMembersProvider>
         <div className="mt-1.5 flex items-center justify-end gap-1.5">

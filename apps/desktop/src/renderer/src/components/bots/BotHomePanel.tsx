@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Bot, CalendarClock, ChevronDown, ListTodo, MessageSquare, Settings } from 'lucide-react'
+import { toast } from 'sonner'
 import { isTodoFinished } from '@superone/chat-core'
 import { Alert, AlertDescription } from '@superone/ui/components/ui/alert'
 import { Badge } from '@superone/ui/components/ui/badge'
@@ -12,7 +13,12 @@ import type { SessionHistoryEntry } from '@superone/shared/agent-types'
 import type { BotSummary } from '@superone/shared/bot'
 import type { BotManagementAPI } from '@superone/shared/bot-management'
 import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
+import { projectSessionKey } from '@superone/shared/remote-resource-key'
+import { closeSessionBoundTabs } from '@/lib/session-bound-tabs'
+import { isRunningChildSettleError, setSessionFlags, setSessionRead } from '@/lib/session-client'
+import { withSessionSettlePending } from '@/lib/session-settle-pending'
 import { useChatStore } from '@/stores/chat'
+import { setUnseenCompleted } from '@/stores/chat-store/helpers/unseen-completed'
 import { TodoListPanel, type TodoListPanelItem } from '../chat/TodoListPanel'
 import { toTodoListPanelItems } from '../chat/todo-panel-items'
 import { SessionRow } from '../sidebar/SessionRow'
@@ -149,19 +155,41 @@ export function BotHomePanel({
     () => todoItems.some((item) => item.status !== 'completed'),
     [todoItems],
   )
-  const [todosOpen, setTodosOpen] = useState(hasIncompleteTodos)
-  const prevHasIncompleteTodos = useRef(hasIncompleteTodos)
+  const defaultTodosOpen = todoItems.length === 0 || hasIncompleteTodos
+  const [todosOpen, setTodosOpen] = useState(defaultTodosOpen)
+  const prevDefaultTodosOpen = useRef(defaultTodosOpen)
   useEffect(() => {
-    if (prevHasIncompleteTodos.current !== hasIncompleteTodos) {
-      prevHasIncompleteTodos.current = hasIncompleteTodos
-      setTodosOpen(hasIncompleteTodos)
+    if (prevDefaultTodosOpen.current !== defaultTodosOpen) {
+      prevDefaultTodosOpen.current = defaultTodosOpen
+      setTodosOpen(defaultTodosOpen)
     }
-  }, [hasIncompleteTodos])
+  }, [defaultTodosOpen])
   const projectSessionsMap = useChatStore((s) => s.projectSessions)
 
   const viewingWorkSession = Boolean(
     bot?.homeSessionId && resolvedActiveSessionId && resolvedActiveSessionId !== bot.homeSessionId,
   )
+
+  const handleSettleSession = useCallback((sessionId: string, settled: boolean, folderPath: string) => {
+    void withSessionSettlePending(folderPath, sessionId, async () => {
+      try {
+        await setSessionFlags(folderPath, sessionId, { isSettled: settled })
+        if (settled) {
+          closeSessionBoundTabs(projectSessionKey(folderPath, sessionId))
+          useChatStore.setState((state) => setUnseenCompleted(state, folderPath, sessionId, false))
+          try {
+            await setSessionRead(folderPath, sessionId, true)
+          } catch (err) {
+            console.warn('[bot-home] setSessionRead failed:', err)
+          }
+        }
+        await load(true)
+      } catch (err) {
+        console.warn('[bot-home] settle failed:', err)
+        toast.error(isRunningChildSettleError(err) ? t('sidebar.contextMenu.settleBlocked') : message(err))
+      }
+    })
+  }, [load, t])
 
   return (
     <div className="@container h-full overflow-y-auto" data-bot-home={botId}>
@@ -230,17 +258,19 @@ export function BotHomePanel({
               )}
             </header>
 
-            {todoItems.length > 0 && (
-              <CollapsibleListSection
-                icon={<ListTodo className="size-3.5 shrink-0" />}
-                title={`${t('bots.home.tasksTitle')} (${completedTodos}/${todoItems.length})`}
-                dataAttr={{ 'data-bot-home-todos': '' }}
-                open={todosOpen}
-                onOpenChange={setTodosOpen}
-              >
+            <CollapsibleListSection
+              icon={<ListTodo className="size-3.5 shrink-0" />}
+              title={todoItems.length > 0 ? `${t('bots.home.tasksTitle')} (${completedTodos}/${todoItems.length})` : t('bots.home.tasksTitle')}
+              dataAttr={{ 'data-bot-home-todos': '' }}
+              open={todosOpen}
+              onOpenChange={setTodosOpen}
+            >
+              {todoItems.length > 0 ? (
                 <TodoListPanel items={todoItems} expanded hideHeader listClassName="max-h-64 border-t-0 px-2" />
-              </CollapsibleListSection>
-            )}
+              ) : (
+                <p className="px-2 py-1 text-xs text-muted-foreground/70">{t('bots.home.tasksEmpty')}</p>
+              )}
+            </CollapsibleListSection>
 
             <CollapsibleListSection
               icon={<MessageSquare className="size-3.5 shrink-0" />}
@@ -282,7 +312,7 @@ export function BotHomePanel({
                             void onOpenSession?.(folderPath, sessionId)
                           }}
                           onPinSession={() => {}}
-                          onSettleSession={() => {}}
+                          onSettleSession={handleSettleSession}
                           onRenameSession={() => {}}
                           onDeleteSession={() => {}}
                         />

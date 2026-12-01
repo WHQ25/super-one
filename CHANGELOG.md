@@ -15,14 +15,14 @@ Every alpha release keeps its own notes on its GitHub Release.
 
 ### Added
 
-- Bots: first-class persistent bots with homes, custom tools, dedicated work checkouts, host main-worktree editing, per-machine `MACHINE.md` directives, scheduled routines/heartbeats, multi-bot groups with home panels and structured mentions, work session takeover and handback, self-learning reviews, managed sandboxes, portable home export/import, bubble chat UI with multi-select forwarding and per-actor sticker reactions (`message_react`), and remote node / mobile workspace integration.
+- Bots: first-class persistent bots with homes, custom tools, dedicated work checkouts, host main-worktree editing, per-machine `MACHINE.md` directives, scheduled routines/heartbeats (starting routine sandboxes on launch), multi-bot groups with home panels, closable group tabs, turn limits, and structured `@all` / member-avatar mentions, work session takeover/handback and request approval, self-learning reviews, managed sandboxes, portable home export/import with selective install, archive-and-restore deletion, per-bot browser/app/device grants, bubble chat UI with multi-select forwarding and per-actor sticker reactions (`message_react`), and remote node / mobile workspace integration.
 - Notifications & Relay: phone push notifications, webhook, text, and call delivery via `notify_user` with relay forwarding and deep-linking into pushed mobile sessions.
-- Browser: opt-in multi-profile isolation and agent sharing, plus opening remote node localhost targets in the built-in browser with an omnibox loopback indicator.
+- Browser: opt-in multi-profile isolation and agent sharing, loopback certificate trust in node partitions, unified omnibox security/localhost indicator, HTTPS suggestions for tunneled dev servers, and opening remote node localhost targets in the built-in browser.
 - Terminal: run `terminal_*` agent tools on remote nodes.
-- Collaboration & MCP: `session_collab_detach` tool to release spawned child sessions, single `title` for collaboration launches, and harness permission gating for automation tools.
-- Chat: unified GitHub issue/PR links and mention chips, message-fork handoff to a new session, and numeric tool badges with zoom shortcuts in the image editor.
+- Collaboration & MCP: `session_collab_detach` tool to release spawned child sessions, urgent mail delivery/abort for running peer turns, single `title` for collaboration launches, and harness permission gating for automation tools.
+- Chat & Harness: unified GitHub issue/PR links and mention chips, message-fork handoff to a new session, in-flight queued steer indicators, advisor run subagent cards, `/dsh` session skill slash menu, and numeric tool badges with zoom shortcuts in the image editor.
 - Session: Antigravity goal tracking and status indicators.
-- Desktop: archive removed projects by default with asynchronous purging, share direct node pairing beyond the local lab, store activity panel side separately for bot and session modes, and offer remote node checkouts' git remotes as checkout sources.
+- Desktop & Mobile: archive removed projects by default with asynchronous purging, share direct node pairing beyond the local lab, store activity panel side separately for bot and session modes, offer remote node checkouts' git remotes as checkout sources, and show/log platform reasons when mobile video playback fails.
 
 ### Changed
 
@@ -32,12 +32,36 @@ Every alpha release keeps its own notes on its GitHub Release.
 
 - Remote nodes & CLI: faster recovery after sleep or network changes, tolerance for slow SSH handshakes and health probes, preserved host action results across reconnects, large-frame socket stability, scheduled node event log compaction, wrong-libc pruning on remote node install, deleted-worktree read-only handling, and `systemPromptAppend` on node sessions.
 - Remote sessions: align remote harness defaults with desktop, adopt desktop top-ranked harness on mobile connect, enable built-in mention capabilities on headless nodes, preserve live child settings on wake, and link remote launch tasks to their parent.
-- Claude & Chat: handle interrupts and prompt responses for self-woken turns on remote nodes, forward `skip_transcript` on shared mapper `task_started`, name node slash output after the sent command, show remote background bash headers and signals in remote transcript projection, send streaming oversized tool calls as running headers, preserve restored remote tool bodies and paged window tails across live updates, keep long remote replies and answered `AskUserQuestion` cards whole, anchor running tool timers on `startedAt`, preserve ACP model catalog in side chat and automation prompts, clear prewarmed provider sessions on unsent `cwd` switches, and keep the scroll-to-bottom button above hovered transcript blocks.
-- Providers & Sidebar: hide third-party providers on non-API-key harnesses, spin session rows while remote sends are pending, suppress unseen state for bot-controlled sessions, and defer sidebar height rebalancing during toggle double-clicks.
+- Claude, Codex & Chat: handle interrupts and prompt responses for self-woken turns on remote nodes, forward `skip_transcript` on shared mapper `task_started`, name node slash output after the sent command, show remote background bash headers and signals in remote transcript projection, send streaming oversized tool calls as running headers, preserve restored remote tool bodies and paged window tails across live updates, keep long remote replies and answered `AskUserQuestion` cards whole, anchor running tool timers on `startedAt`, preserve ACP model catalog in side chat and automation prompts, clear prewarmed provider sessions on unsent `cwd` switches, read and install `SKILL.md` with a UTF-8 BOM, send a single selector when toggling Codex skills, forward namespaced MCP and subagent tools through the Codex chat proxy, and keep the scroll-to-bottom button above hovered transcript blocks.
+- Providers, Relay & Sidebar: hide third-party providers on non-API-key harnesses, spin session rows while remote sends are pending, suppress unseen state for bot-controlled sessions, disable renderer exception autocapture, stage relay files once per phone and conversation, and defer sidebar height rebalancing during toggle double-clicks.
 
 ### Performance
 
-- Chat & Runtime: open remote chats on the visible screen first, skip redundant session state fetches on return, cache conditional remote file reads, deduplicate held transcript run manifests, and compress plain node WebSocket frames with `permessage-deflate`.
+- Chat, Bots & Runtime: open remote chats on the visible screen first, skip redundant session state fetches on return, cache conditional remote file reads, share a single bots list between readers, deduplicate held transcript run manifests, and compress plain node WebSocket frames with `permessage-deflate`.
+
+## [0.87.0-alpha.4] - 2026-12-02
+
+### Added
+
+- Bots: archive deleted bots for restoration (preserving conversations by default), add `@all` and member-grid avatars to Bot Group mentions and rows, add per-group turn limits and closable group tabs, grant browser profiles/Chrome/apps/devices per bot, let remote node bots use room tools, share sessions/media/widgets, and decide work session requests, start routine sandboxes on app startup, and let users choose what parts to install on bot home import.
+- Browser: merge address-bar security and localhost icons into one, trust loopback certificates in node partitions, and suggest HTTPS for dev servers reached through a tunnel.
+- Chat & Claude: show advisor runs as a subagent-style card, display in-flight queued steer messages, and list session skills in the `/dsh` slash menu.
+- Collaboration: deliver urgent mail to a running peer turn and stop a desktop turn that refuses an urgent steer.
+- Mobile: show and log the platform reason when a video fails to play.
+
+### Fixed
+
+- Bots & Sandboxes: give each bot its own browser profile, slug, checkout branch, and isolated sandbox network; stop idle or orphaned sandboxes; preserve imported skills symlinks; keep paused bots' work sessions stopped and synced with nodes; hold work sessions to the bot's permission mode and sandbox setting; keep group unread counts accurate, mark offline/main members, and refine group home, mention, and forward UI.
+- Chat, Collaboration & Skills: read and install `SKILL.md` with a UTF-8 BOM, send a single selector when toggling Codex skills, forward namespaced MCP and subagent tools through the Codex chat proxy, keep shared file edits made before the editor settles, preserve unread mail indicators on node sessions, disable renderer exception autocapture, and fix location tab/popover layout and mention popup translations.
+- Relay: stage each file once per phone and conversation.
+
+### Performance
+
+- Bots: share a single bots list between readers.
+
+### Tests & CI
+
+- Cover sandbox bot sessions, Codex node presets, bot-open mocks, and bot-archive symlink cleanup; ignore `jest.setup.ts` in the mobile OTA fingerprint-input diff guard.
 
 ## [0.87.0-alpha.3] - 2026-12-01
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { frontmatterAsCodeBlock, splitFrontmatter } from './markdown-frontmatter'
+import { frontmatterAsCodeBlock, splitFrontmatter, stripBom } from './markdown-frontmatter'
 
 describe('splitFrontmatter', () => {
   it('parses yaml frontmatter', () => {
@@ -28,5 +28,16 @@ describe('frontmatterAsCodeBlock', () => {
 
   it('uses a fence longer than any backtick run inside', () => {
     expect(frontmatterAsCodeBlock('---\nnote: "````"\n---\nbody')).toBe('`````yaml\nnote: "````"\n`````\n\nbody')
+  })
+})
+
+describe('stripBom', () => {
+  it('removes only a leading byte order mark', () => {
+    expect(stripBom('\uFEFF---\nname: a\n---\n')).toBe('---\nname: a\n---\n')
+    expect(stripBom('a\uFEFF')).toBe('a\uFEFF')
+  })
+
+  it('lets a BOM-prefixed document keep its frontmatter', () => {
+    expect(splitFrontmatter('\uFEFF---\ntitle: x\n---\nbody')).toEqual({ frontmatter: 'title: x', body: 'body' })
   })
 })

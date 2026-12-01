@@ -25,6 +25,18 @@ describe('skills-manage', () => {
     rmSync(project, { recursive: true, force: true })
   })
 
+  it('installs SKILL.md without a UTF-8 byte order mark', () => {
+    const skill = installManagedSkill(
+      'codex',
+      project,
+      { scope: 'user', name: 'gif-motion', files: { 'SKILL.md': '\uFEFF---\nname: gif-motion\ndescription: Motion\n---\nbody\n' } },
+      { homeDir: home },
+    )
+    expect(skill.description).toBe('Motion')
+    const bytes = readFileSync(join(skill.sourcePath!, 'SKILL.md'))
+    expect([...bytes.subarray(0, 3)]).toEqual([...Buffer.from('---')])
+  })
+
   it('lists project and user Claude skills with sourcePath', () => {
     mkdirSync(join(project, '.claude', 'skills', 'tdd'), { recursive: true })
     writeFileSync(

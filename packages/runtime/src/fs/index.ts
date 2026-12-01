@@ -38,6 +38,7 @@ export {
   readManagedSkillFile,
   deleteManagedSkill,
   installManagedSkill,
+  stripSkillMdBom,
   getSkillDirs,
   getClaudeSkillDirs,
   getCodexSkillDirs,

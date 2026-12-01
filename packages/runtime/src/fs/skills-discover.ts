@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync, type Dirent } from 'node:fs'
 import { join } from 'node:path'
+import { stripBom } from '@superone/shared/markdown-frontmatter'
 
 export interface ClaudeSkillInfo {
   name: string
@@ -11,14 +12,15 @@ export interface ClaudeSkillInfo {
 
 function safeReadText(path: string): string {
   try {
-    return readFileSync(path, 'utf8')
+    return stripBom(readFileSync(path, 'utf8'))
   } catch {
     return ''
   }
 }
 
 /** Minimal YAML frontmatter for SKILL.md / command markdown. */
-export function parseSimpleFrontmatter(content: string): Record<string, string> {
+export function parseSimpleFrontmatter(source: string): Record<string, string> {
+  const content = stripBom(source)
   if (!content.startsWith('---')) return {}
   const endIdx = content.indexOf('\n---', 3)
   if (endIdx === -1) return {}

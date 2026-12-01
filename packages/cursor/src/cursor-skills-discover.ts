@@ -8,10 +8,11 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { parseSimpleFrontmatter, resolveArgumentHint } from '@superone/runtime/fs'
 import type { SlashCommandInfo } from '@superone/shared/agent-types'
+import { stripBom } from '@superone/shared/markdown-frontmatter'
 
 function safeReadText(path: string): string {
   try {
-    return readFileSync(path, 'utf8')
+    return stripBom(readFileSync(path, 'utf8'))
   } catch {
     return ''
   }

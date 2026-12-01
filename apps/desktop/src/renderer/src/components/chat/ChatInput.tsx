@@ -462,13 +462,16 @@ function SessionChatInput({
     /**
      * dsh mounts no command surface of its own: `dsh-commands` and every
      * `command-*` row stay out because SuperOne owns slash. `/compact` is the
-     * one entry, and the backend implements it directly over
-     * `ctx.compaction.compactNow()`.
+     * one command, and the backend implements it directly over
+     * `ctx.compaction.compactNow()`. The session's user-invocable skills follow;
+     * a picked `/name` is sent as text and `dsh-tool-skill` injects the skill.
      */
+    const deepseekSkills = useActiveSession((s) => s.sessionSlashCommands)
     const deepseekSlashCommands = useMemo<SlashCommandInfo[]>(() => ([
       // Shared wording, not a shared surface — dsh has no Codex thread.
       { name: 'compact', description: t('chat.codexCommands.compactDesc'), argumentHint: '', isSkill: false },
-    ]), [t])
+      ...(deepseekSkills ?? []).filter((skill) => skill.name !== 'compact'),
+    ]), [t, deepseekSkills])
 
     const codexSlashCommands = useMemo<SlashCommandInfo[]>(() => ([
       { name: 'reset', description: t('chat.codexCommands.resetDesc'), argumentHint: '', isSkill: false },

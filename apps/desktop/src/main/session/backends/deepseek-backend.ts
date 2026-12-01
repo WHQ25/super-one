@@ -96,6 +96,7 @@ export class DeepseekBackend implements SessionBackend {
   private opts: BackendStartOptions | null = null
   private permissionMode: PermissionMode = 'default'
   private unregisterApproval: (() => void) | null = null
+  private unsubscribeSkills: (() => void) | null = null
   private pendingApprovals = new Map<string, PendingApproval>()
   private readonly questions = new DeepseekQuestions((event) => this.emit(event))
   /**
@@ -247,6 +248,7 @@ export class DeepseekBackend implements SessionBackend {
 
       this.agent = agent
       this.runtime = runtime
+      this.watchSkills(runtime, providerSessionId)
       this.emit({ type: 'provider_session_id', providerSessionId })
       for (const callback of this.providerSessionListeners) callback(providerSessionId)
       return agent
@@ -264,7 +266,26 @@ export class DeepseekBackend implements SessionBackend {
     }
   }
 
+  /**
+   * Publishes the session's user-invocable dsh skills for the `/` menu, again on
+   * every catalog change. Picking one sends `/name` as text; `dsh-tool-skill`
+   * recognizes that gesture and injects the skill, so SuperOne adds no dispatch.
+   */
+  private watchSkills(runtime: DeepseekRuntime, providerSessionId: string): void {
+    let latest = 0
+    const publish = () => {
+      const read = ++latest
+      void runtime.userSkills(providerSessionId).then((commands) => {
+        if (read === latest && this.agent?.sessionId === providerSessionId) this.emit({ type: 'session_commands', commands, scope: 'session' })
+      }, (error: unknown) => log.warn('[deepseek] skill catalog read failed', error))
+    }
+    this.unsubscribeSkills = runtime.onSkillsChange(publish)
+    publish()
+  }
+
   private async teardownAgent(): Promise<void> {
+    this.unsubscribeSkills?.()
+    this.unsubscribeSkills = null
     for (const requestId of [...this.pendingApprovals.keys()]) {
       this.respondToPermission(requestId, false)
     }

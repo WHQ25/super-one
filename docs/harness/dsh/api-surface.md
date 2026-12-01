@@ -178,8 +178,11 @@ behalf without a separate host control.
 | `planMode.set` | used | Toggle durable plan mode through the preset realm | `packages/deepseek/src/runtime.ts#setPlanMode` |
 | `commands.execute` | used | Execute /compact inside the composition that owns its engine | `packages/deepseek/src/runtime.ts#compactSession` |
 | `compaction.compactNow` | partial | Upstream command-compact owns direct engine access | `packages/deepseek/src/runtime.ts#compactSession` |
+| `skills.list` | used | List the session's user-invocable skills for the `/` menu with the agent scope and cwd | `packages/deepseek/src/runtime.ts#userSkills` |
+| `skills/change` | used | Republish the session skill catalog after provider or preset changes | `packages/deepseek/src/runtime.ts#onSkillsChange` |
+| `isUserInvocable` | used | Filter the menu to skills a user may invoke | `packages/deepseek/src/runtime.ts#userSkills` |
 | `workingDirectory.get` | partial | Mounted executors resolve each session effective directory | `packages/deepseek/src/tool-plane.ts` |
-| `workingDirectory.ensure` | partial | Validate the current/original project before prompt assembly; fake or deleted cwd can fail before model dispatch | `packages/deepseek/src/tool-plane.ts` |
+| `workingDirectory.ensure` | partial | Validate the current/original project before prompt assembly; fake or deleted cwd can fail before model dispatch. Also resolves the skill-menu lookup cwd | `packages/deepseek/src/tool-plane.ts`, `packages/deepseek/src/runtime.ts#userSkills` |
 | `workingDirectory.set` | unused | No separate host control for changing a running session directory | — |
 | `userQuestions.ask` | partial | Native/PTC questions reach the shared host waterfall | `packages/deepseek/src/user-questions.ts` |
 | `AskUserQuestionItem.intent` | used | Route plan-review to the plan approval card | `packages/deepseek/src/user-questions.ts#presentQuestions` |

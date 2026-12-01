@@ -8,6 +8,12 @@ const { createAgentMock, approvalRouters } = vi.hoisted(() => ({
 }))
 
 const setPermissionPresetMock = vi.fn()
+const userSkillsMock = vi.fn(async () => [] as unknown[])
+const skillChangeListeners = new Set<() => void>()
+const onSkillsChange = (listener: () => void) => {
+  skillChangeListeners.add(listener)
+  return () => skillChangeListeners.delete(listener)
+}
 
 
 vi.mock('../../logger', () => ({
@@ -17,7 +23,7 @@ vi.mock('../../logger', () => ({
 vi.mock('../../deepseek/deepseek-runtime-host', () => ({
   DEEPSEEK_DEFAULT_PROVIDER: 'deepseek-official',
   DEEPSEEK_DEFAULT_MODEL: 'deepseek-v4-pro',
-  getDeepseekRuntime: async () => ({ createAgent: createAgentMock, setPermissionPreset: setPermissionPresetMock, setPlanMode: vi.fn(), stopBackgroundWork: vi.fn() }),
+  getDeepseekRuntime: async () => ({ createAgent: createAgentMock, setPermissionPreset: setPermissionPresetMock, setPlanMode: vi.fn(), stopBackgroundWork: vi.fn(), userSkills: userSkillsMock, onSkillsChange }),
   registerApprovalRouter: (sessionId: string, router: (request: unknown) => Promise<string>) => {
     approvalRouters.set(sessionId, router)
     return () => approvalRouters.delete(sessionId)
@@ -75,6 +81,24 @@ describe('DeepseekBackend', () => {
   beforeEach(() => {
     createAgentMock.mockReset()
     approvalRouters.clear()
+  })
+
+  it('publishes the session skill catalog at start and on every change', async () => {
+    installFakeAgent()
+    const skill = { name: 'deploy', description: 'Ship it', argumentHint: '', isSkill: true }
+    userSkillsMock.mockResolvedValueOnce([skill]).mockResolvedValueOnce([])
+    const backend = new DeepseekBackend()
+    const events: AgentEvent[] = []
+    backend.onEvent((event) => events.push(event))
+
+    await backend.start(makeOpts())
+    await vi.waitFor(() => expect(events).toContainEqual({ type: 'session_commands', commands: [skill], scope: 'session' }))
+
+    for (const listener of skillChangeListeners) listener()
+    await vi.waitFor(() => expect(events.at(-1)).toEqual({ type: 'session_commands', commands: [], scope: 'session' }))
+
+    await backend.close()
+    expect(skillChangeListeners.size).toBe(0)
   })
 
   it('uses the canonical dsh harness id', () => {

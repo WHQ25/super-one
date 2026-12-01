@@ -2518,9 +2518,11 @@ export type AgentEventBase =
   /**
    * The session runtime's own slash commands after a change (a plugin reload, a
    * mod registering one). Replaces the harness-level list, probed outside any
-   * session, for the session's project.
+   * session, for the session's project. With `scope: 'session'` the list
+   * belongs to this session alone (`sessionSlashCommands`) and leaves the
+   * project catalog untouched.
    */
-  | { type: 'session_commands'; commands: SlashCommandInfo[] }
+  | { type: 'session_commands'; commands: SlashCommandInfo[]; scope?: 'session' }
   /** ACP available_commands_update for slash-command popup. */
   | {
       type: 'acp_commands'

@@ -38,4 +38,11 @@ describe('session_agents', () => {
       runtimeCapabilities: undefined, sessionSlashCommands: undefined,
     })
   })
+
+  it('keeps only a session-scoped command catalog on its session', () => {
+    const session = createDefaultChatCoreSession()
+    const commands = [{ name: 'deploy', description: 'Ship it', argumentHint: '', isSkill: true }]
+    expect(applyEventToSession(session, { type: 'session_commands', commands, scope: 'session' })).toEqual({ sessionSlashCommands: commands })
+    expect(applyEventToSession(session, { type: 'session_commands', commands })).toEqual({})
+  })
 })

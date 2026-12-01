@@ -551,7 +551,7 @@ export const createEventSlice: StateCreator<ChatStore, [], [], EventSlice> = (se
         }
       }
 
-      if (event.type === 'session_commands') {
+      if (event.type === 'session_commands' && event.scope !== 'session') {
         const claudeRes = s.harnessResources.claude
         // A list read before the runtime's `system/init` has no terminal-bound tags; the catalog's probe has them.
         const terminalNames = claudeRes?.slashCommands.filter((c) => c.terminalBound).map((c) => c.name)

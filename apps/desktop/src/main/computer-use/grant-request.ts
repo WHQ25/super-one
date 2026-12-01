@@ -2,6 +2,7 @@ import type { AgentEvent, ComputerUseAlwaysAllowApp, ComputerUseGrantPayload } f
 import { HostConfirmRegistry } from '../session/host-confirm-registry'
 import { resolveAppIconDataUri } from './app-icon-resolver'
 import type { ComputerUseService } from './computer-use-service'
+import { computerUseGrantOwner, type ComputerUseGrantOwner } from './grant-owner'
 import { ComputerUseError } from './types'
 
 export type ComputerUseGrantDecision = 'session' | 'always' | 'deny' | 'cancel'
@@ -84,15 +85,21 @@ export async function ensureComputerUseAppGrant(options: {
     throw new ComputerUseError('NOT_GRANTED', 'Cannot grant Computer Use without a bundleId')
   }
 
+  // Whose list this session reads: the user's, or its owner's own. A lookup
+  // that throws refuses the call rather than fall back to the user's list.
+  const owner = computerUseGrantOwner(sessionId)
+  const never = owner?.never?.(bundleId)
+  if (never) throw new ComputerUseError('NOT_GRANTED', never, { bundleId, app })
+
   // Refresh always-allow from disk before checking (settings may have changed).
-  await syncAlwaysAllowFromSettings(service)
+  await syncAlwaysAllow(service, owner)
 
   if (service.policy.isGranted(bundleId)) return
 
   const key = inflightKey(sessionId, bundleId)
   let promise = inflightByKey.get(key)
   if (!promise) {
-    promise = requestGrantFromUser({ sessionId, app, bundleId, toolName })
+    promise = requestGrantFromUser({ sessionId, app, bundleId, toolName, ...(owner ? { ownerName: owner.name } : {}) })
       .finally(() => {
         inflightByKey.delete(key)
       })
@@ -117,9 +124,9 @@ export async function ensureComputerUseAppGrant(options: {
   service.policy.grantSession(granted)
 
   if (decision === 'always') {
-    await persistAlwaysAllow(granted)
+    await persistAlwaysAllow(granted, owner)
     // Propagate to this service's always map immediately.
-    await syncAlwaysAllowFromSettings(service)
+    await syncAlwaysAllow(service, owner)
   }
 }
 
@@ -142,7 +149,12 @@ async function loadSessionHost(): Promise<SessionHostLike | null> {
   }
 }
 
-async function syncAlwaysAllowFromSettings(service: ComputerUseService): Promise<void> {
+async function syncAlwaysAllow(service: ComputerUseService, owner: ComputerUseGrantOwner | null): Promise<void> {
+  if (owner) {
+    service.policy.setAllowAllApps(false)
+    service.policy.setAlwaysAllowApps(owner.apps())
+    return
+  }
   const settings = await loadSettings()
   if (!settings) return
   try {
@@ -153,15 +165,19 @@ async function syncAlwaysAllowFromSettings(service: ComputerUseService): Promise
   }
 }
 
-async function persistAlwaysAllow(app: ComputerUseAlwaysAllowApp): Promise<void> {
-  const settings = await loadSettings()
-  if (!settings) return
+async function persistAlwaysAllow(app: ComputerUseAlwaysAllowApp, owner: ComputerUseGrantOwner | null): Promise<void> {
   try {
-    const current = settings.readAppSettings().computerUseAlwaysAllowApps ?? []
-    if (current.some((a) => a.bundleId === app.bundleId)) return
-    settings.saveAppSettings({
-      computerUseAlwaysAllowApps: [...current, { app: app.app, bundleId: app.bundleId }],
-    })
+    if (owner) {
+      owner.allow({ app: app.app, bundleId: app.bundleId })
+    } else {
+      const settings = await loadSettings()
+      if (!settings) return
+      const current = settings.readAppSettings().computerUseAlwaysAllowApps ?? []
+      if (current.some((a) => a.bundleId === app.bundleId)) return
+      settings.saveAppSettings({
+        computerUseAlwaysAllowApps: [...current, { app: app.app, bundleId: app.bundleId }],
+      })
+    }
     // Keep other live session policies in sync (settings UI reload is best-effort).
     try {
       const { syncAllComputerUseServicesFromSettings } = await import('./tools')
@@ -179,6 +195,8 @@ async function requestGrantFromUser(payload: {
   app: string
   bundleId: string
   toolName: string
+  /** Set when the session is not the user's own: who is asking, and whose "always" this is. */
+  ownerName?: string
 }): Promise<ComputerUseGrantDecision> {
   const host = await loadSessionHost()
   const session = host?.getSession(payload.sessionId) ?? null
@@ -186,7 +204,9 @@ async function requestGrantFromUser(payload: {
   if (!session?.emitHostEvent) {
     throw new ComputerUseError(
       'NOT_GRANTED',
-      `App ${payload.bundleId} is not allowed and no session is available to prompt the user. Add it under Settings → Computer Use → Always Allow, or re-run from a chat session.`,
+      payload.ownerName
+        ? `App ${payload.bundleId} is not allowed for ${payload.ownerName} and no session is available to ask the user. Ask again from a chat with the user.`
+        : `App ${payload.bundleId} is not allowed and no session is available to prompt the user. Add it under Settings → Computer Use → Always Allow, or re-run from a chat session.`,
       { bundleId: payload.bundleId },
     )
   }
@@ -216,6 +236,7 @@ async function requestGrantFromUser(payload: {
     bundleId: payload.bundleId,
     toolName: payload.toolName,
     ...(iconDataUri ? { iconDataUri } : {}),
+    ...(payload.ownerName ? { ownerName: payload.ownerName } : {}),
   }
 
   return pendingGrants.open(
@@ -232,7 +253,7 @@ async function requestGrantFromUser(payload: {
       supportsAlwaysPersist: true,
       requestKind: 'computer_use_grant',
       serverName: 'superone',
-      message: `Allow Computer Use for ${payload.app}?`,
+      message: payload.ownerName ? `Allow ${payload.ownerName} to use ${payload.app}?` : `Allow Computer Use for ${payload.app}?`,
       subtitle: payload.bundleId,
       riskLevel: 'medium',
       computerUseGrant: grantPayload,

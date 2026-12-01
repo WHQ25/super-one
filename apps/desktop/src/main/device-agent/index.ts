@@ -1,7 +1,7 @@
 import { producerDir } from '../media-output-paths'
 import { app } from 'electron'
 import type { AgentEvent } from '@superone/shared/agent-types'
-import { formatDeviceId, parseDeviceId, type DeviceViewfinderClaim } from '@superone/shared/device'
+import { formatDeviceId, parseDeviceId, type DeviceDescriptor, type DeviceViewfinderClaim } from '@superone/shared/device'
 import { getIosSimulatorManager } from '../ios-simulator'
 import { DeviceAgentSession, errorReply, reply, type DeviceToolReply } from './execute'
 import { IosSimulatorBackend } from './ios-backend'
@@ -11,7 +11,7 @@ import { bootDevice } from './boot'
 import { requestDeviceControl } from './control'
 import { releaseDevice } from './release'
 import { listDeviceCatalog } from './device-catalog'
-import type { DevicePlatformPort } from '../device/platform-port'
+import { offerableDevices, type DevicePlatformPort } from '../device/platform-port'
 import { devicePlatformPorts, deviceSurfaces } from '../device/registry'
 import type { DeviceCapture } from '../device/surface'
 import { getAndroidDeviceManager } from '../device/android'
@@ -155,6 +155,66 @@ export function setDeviceAgentGrants(next: DeviceGrantsPort): void {
 }
 
 /**
+ * Whose grants a session's requests read and write. Null is the user's own
+ * (`grants` above); a session that is someone else's, such as a bot's, gets
+ * that owner's, and never the user's. A throw refuses the call.
+ *
+ * Injected for the same reason as the host event resolver below.
+ */
+let grantsFor: (sessionId: string) => Promise<DeviceGrantsPort | null> = async () => null
+
+/** Which owner each session asked as, so a device can be taken back from that owner's sessions. */
+const sessionOwners = new Map<string, string>()
+
+export function setDeviceAgentGrantsResolver(resolver: (sessionId: string) => Promise<DeviceGrantsPort | null>): void {
+  grantsFor = resolver
+}
+
+async function grantsOf(sessionId: string): Promise<DeviceGrantsPort> {
+  const own = await grantsFor(sessionId)
+  if (own?.owner) sessionOwners.set(sessionId, own.owner.id)
+  return own ?? grants
+}
+
+/** An owner starts only a device it was given: starting one is the first half of driving it. */
+function ownerMayBoot(scope: DeviceGrantsPort): ((device: DeviceDescriptor) => void) | undefined {
+  const owner = scope.owner
+  if (!owner) return undefined
+  return (device) => {
+    if (scope.isGranted(device.id)) return
+    throw new DeviceAgentError(
+      'DECLINED',
+      owner.ungranted?.({ id: device.id, name: device.name })
+        ?? `${owner.name} has not been given ${device.name}. Call device_request_control for it: the user is asked, and the device starts once they agree.`,
+    )
+  }
+}
+
+/** The devices on this machine that can be handed to someone, for a list the user picks from. */
+export async function listGrantableDevices(): Promise<DeviceDescriptor[]> {
+  const all: DeviceDescriptor[] = []
+  for (const port of platformPortsFactory()) all.push(...await port.listDevices())
+  return offerableDevices(all)
+}
+
+/**
+ * The user took a device back from an owner: a session of that owner's that
+ * holds it lets go now, rather than keep driving it until the chat ends.
+ */
+export async function releaseDeviceFromOwner(ownerId: string, deviceId: string): Promise<void> {
+  const ports = platformPortsFactory()
+  for (const port of ports) {
+    const device = (await port.listDevices()).find((item) => item.id === deviceId)
+    if (!device) continue
+    const holder = device.boundSessionId
+    if (!holder || sessionOwners.get(holder) !== ownerId) return
+    await port.release(deviceId, { shutdown: false })
+    if (sessions.get(deviceId)?.sessionId === holder) sessions.delete(deviceId)
+    return
+  }
+}
+
+/**
  * How the control prompt reaches the user.
  *
  * Injected rather than imported: the resolver lives in the MCP layer, which imports
@@ -220,6 +280,7 @@ export function disposeDeviceAgentSession(sessionId: string): void {
   for (const [deviceId, entry] of sessions) {
     if (entry.sessionId === sessionId) sessions.delete(deviceId)
   }
+  sessionOwners.delete(sessionId)
 }
 
 export async function executeDeviceAgentTool(
@@ -240,9 +301,11 @@ export async function executeDeviceAgentTool(
     }
     if (name === 'device_boot') {
       const { device } = args as { device?: string }
+      const allowed = ownerMayBoot(await grantsOf(sessionId))
       return reply(await bootDevice({
         ports: platformPortsFactory(),
         request: { device: device ?? '' },
+        ...(allowed ? { allowed } : {}),
         ...(signal ? { signal } : {}),
       }))
     }
@@ -253,7 +316,7 @@ export async function executeDeviceAgentTool(
         ports: platformPortsFactory(),
         emitHostEvent: emitHostEventFor(sessionId),
         recents: recentsFactory(sessionId),
-        grants,
+        grants: await grantsOf(sessionId),
         request: {
           device: device ?? '',
           ...(description ? { reason: description } : {}),

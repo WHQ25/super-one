@@ -33,8 +33,11 @@ import {
   isComputerUseEnabled,
   registerComputerUseTools,
   hideComputerUseVisuals,
+  revokeComputerUseApp,
+  setComputerUseAllowAllAppsForTests,
   setComputerUseEnabledForTests,
 } from '../tools'
+import { setComputerUseGrantScopes } from '../grant-owner'
 import { setJevFastLoopEnabledForTests } from '../../jev/run-tool-common'
 import { jsonSchemaToZodShape } from '../../mcp/json-schema-zod'
 
@@ -515,6 +518,42 @@ describe('Computer Use P0 contract', () => {
     })
     const q = JSON.parse(qReply.content[0]!.text!)
     expect(q.matches.length).toBeGreaterThan(0)
+  })
+
+  it('holds a session with an owner of its own to that owner\'s apps, and refuses one that may not operate this computer', async () => {
+    setComputerUseEnabledForTests(true)
+    setComputerUseAllowAllAppsForTests(true)
+    const allowed = [{ app: 'Notes', bundleId: 'com.apple.Notes' }]
+    setComputerUseGrantScopes({
+      owner: (sessionId) => (sessionId === 'sess-owned' ? { id: 'scout', name: 'Scout', apps: () => allowed, allow: () => {} } : null),
+      refusal: async (sessionId) => (sessionId === 'sess-away' ? 'Boxed runs on another computer and cannot operate this one.' : null),
+    })
+    try {
+      for (const sessionId of ['sess-user', 'sess-owned']) getOrCreateComputerUseService(sessionId, { backend: 'fake' } as never)
+      const snapshot = (sessionId: string) => executeComputerUseTool(sessionId, 'computer_snapshot', { description: 'Inspect the Notes window', mode: 'semantic' })
+
+      // The user's allow-all switch covers the user's own session and no one else's.
+      expect((await snapshot('sess-user')).isError).toBeFalsy()
+      expect(getOrCreateComputerUseService('sess-user').policy.isAllowAllApps()).toBe(true)
+      expect((await snapshot('sess-owned')).isError).toBeFalsy()
+      expect(getOrCreateComputerUseService('sess-owned').policy.isAllowAllApps()).toBe(false)
+      expect(getOrCreateComputerUseService('sess-owned').policy.scopeFor('com.apple.Notes')).toBe('always')
+
+      // Taken back from the owner: its live session loses the app, the user's session keeps going.
+      allowed.length = 0
+      revokeComputerUseApp('scout', 'com.apple.Notes')
+      expect(getOrCreateComputerUseService('sess-owned').policy.isGranted('com.apple.Notes')).toBe(false)
+      const refused = await snapshot('sess-owned')
+      expect(refused.isError).toBe(true)
+      expect((await snapshot('sess-user')).isError).toBeFalsy()
+
+      const away = await snapshot('sess-away')
+      expect(away.isError).toBe(true)
+      expect(away.content[0]!.text).toContain('Boxed runs on another computer and cannot operate this one.')
+    } finally {
+      setComputerUseGrantScopes(null)
+      setComputerUseAllowAllAppsForTests(null)
+    }
   })
 
   it('does not let queued stale cleanup clear a newer tool call', async () => {

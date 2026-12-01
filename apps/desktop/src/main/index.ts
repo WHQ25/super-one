@@ -44,7 +44,7 @@ import type { DraftUpsertRequest, PairRemoteInput, RepairPairingInput } from '@s
 import log from './logger'
 import { packagedUserDataPath, resolveAndMigrateUserData } from './user-data-path'
 import { revealPrimaryWindow, takeSingleInstanceLock, watchSecondInstance } from './single-instance'
-import { variant, variantId, variantDownloadUrl } from './variant'
+import { macBundleIdentifier, variant, variantId, variantDownloadUrl } from './variant'
 import { getMobileAppDownloads, mobileTrackForVariant } from './mobile-app-downloads'
 import { startMediaServer, getMediaServerPort } from './media-server'
 import { getMediaProviderStatuses } from './media-gen/settings-service'
@@ -130,6 +130,9 @@ import { BotToolsReloader } from './bots/bot-tools-reload'
 import { getRoomFloor, RoomFloor, setRoomFloor } from './bots/bot-rooms'
 import { BotWorkRequests, getBotWorkRequests, setBotWorkRequests } from './bots/bot-work-requests'
 import { botPauseHooks } from './bots/bot-pause'
+import { botComputerScopes, botDeviceGrants } from './bots/bot-control'
+import { setComputerUseGrantScopes } from './computer-use/grant-owner'
+import { setDeviceAgentGrantsResolver } from './device-agent'
 import { nodeConnectionSync } from './bots/bot-node-routines'
 import { setReactionsChangedListener } from './db-bot-reactions'
 import { copyBotMcpServers, setBotToolScopeResolver } from './bots/bot-tools-scope'
@@ -794,6 +797,9 @@ setTimeout(() => {
 }, 15_000).unref?.()
 // A bot's sessions browse in the bot's own profile, and on a node or in a sandbox never drive the user's own Chrome.
 setBrowserSessionPolicy((sessionId) => import('./bots/bot-browser').then(({ browserSessionPolicy }) => browserSessionPolicy(sessionId)))
+// A bot operates apps on this computer and takes a device only as the user allowed for that bot; the user's own standing approvals are not a bot's.
+setComputerUseGrantScopes(botComputerScopes(() => macBundleIdentifier() ?? (process.platform === 'darwin' ? 'com.github.Electron' : null)))
+setDeviceAgentGrantsResolver(botDeviceGrants)
 setBotToolScopeResolver((sessionId) => {
   const owner = getBotService()?.isEnabled() ? getBotService()!.sessionBot(sessionId) : null
   return owner && !owner.review && owner.bot.homePath && owner.bot.spec ? { home: owner.bot.homePath, harnessId: owner.bot.spec.runtime.harnessId } : null

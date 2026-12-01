@@ -199,7 +199,9 @@ export function ComputerUseGrantPrompt({
         {/* Body */}
         <div className="min-h-0 overflow-y-auto px-3.5 pt-3">
           <p className="text-xs leading-relaxed text-muted-foreground">
-            {t('chat.computerUseGrant.description')}
+            {grant?.ownerName
+              ? t('chat.computerUseGrant.descriptionFor', { name: grant.ownerName })
+              : t('chat.computerUseGrant.description')}
           </p>
         </div>
 

@@ -8,6 +8,7 @@ import {
   setComputerUseGrantDepsForTests,
 } from '../grant-request'
 import { ComputerUseService } from '../computer-use-service'
+import { setComputerUseGrantScopes, type ComputerUseGrantOwner } from '../grant-owner'
 import type { PlatformAdapter, PlatformLook } from '../platform/types'
 import type { UiRootIdentity } from '../types'
 
@@ -120,6 +121,7 @@ describe('ensureComputerUseAppGrant HITL', () => {
   afterEach(() => {
     clearPendingComputerUseGrants()
     setComputerUseGrantDepsForTests(null)
+    setComputerUseGrantScopes(null)
   })
 
   it('skips prompt when already session-granted', async () => {
@@ -236,5 +238,92 @@ describe('ensureComputerUseAppGrant HITL', () => {
     const event = await waitForPrompt()
     expect(rejectComputerUseGrant(event.request.requestId, 'User cancelled')).toBe(true)
     await expect(p).rejects.toMatchObject({ code: 'NOT_GRANTED' })
+  })
+
+  describe('a session whose grants are an owner\'s, not the user\'s', () => {
+    const textEdit = { sessionId: 'bot-1', app: 'TextEdit', bundleId: 'com.apple.TextEdit', toolName: 'computer_snapshot' }
+    let lists: Map<string, Array<{ app: string; bundleId: string }>>
+
+    /** Sessions `bot-1` and `bot-1b` are Scout's, `bot-2` is Other's; anything else is the user's. */
+    function owner(id: string): ComputerUseGrantOwner {
+      return {
+        id,
+        name: id,
+        apps: () => lists.get(id) ?? [],
+        allow: (app) => { lists.set(id, [...(lists.get(id) ?? []), app]) },
+        never: (bundleId) => (bundleId === 'com.superone.app' ? `${id} cannot operate SuperOne itself.` : null),
+      }
+    }
+
+    function serviceFor(): ComputerUseService {
+      const policy = new ComputerUsePolicy()
+      policy.setEnabled(true)
+      return new ComputerUseService({ adapter, policy })
+    }
+
+    beforeEach(() => {
+      lists = new Map()
+      setComputerUseGrantScopes({
+        owner: (sessionId) => {
+          if (sessionId === 'lost') throw new Error('whose session is this')
+          return sessionId.startsWith('bot-1') ? owner('Scout') : sessionId === 'bot-2' ? owner('Other') : null
+        },
+        refusal: async () => null,
+      })
+    })
+
+    it('asks for an app the user always allows for their own chats, and for one under allow-all', async () => {
+      mockSettingsState.computerUseAlwaysAllowApps = [{ app: 'TextEdit', bundleId: 'com.apple.TextEdit' }]
+      // What the tool layer may have left on the policy from the user's switch is not the owner's either.
+      service.policy.setAllowAllApps(true)
+      const p = ensureComputerUseAppGrant({ ...textEdit, service })
+      const event = await waitForPrompt() as unknown as { request: { requestId: string; message: string; computerUseGrant: { ownerName?: string } } }
+      expect(event.request.message).toBe('Allow Scout to use TextEdit?')
+      expect(event.request.computerUseGrant.ownerName).toBe('Scout')
+      resolveComputerUseGrant(event.request.requestId, false)
+      await expect(p).rejects.toMatchObject({ code: 'NOT_GRANTED' })
+      expect(service.policy.isGranted('com.apple.TextEdit')).toBe(false)
+    })
+
+    it('keeps an owner\'s "always" with the owner: not the user\'s, not another owner\'s', async () => {
+      const p = ensureComputerUseAppGrant({ ...textEdit, service })
+      const event = await waitForPrompt()
+      resolveComputerUseGrant(event.request.requestId, true, true)
+      await p
+      expect(lists.get('Scout')).toEqual([{ app: 'TextEdit', bundleId: 'com.apple.TextEdit' }])
+      expect(mockSettingsState.computerUseAlwaysAllowApps).toEqual([])
+
+      // The same owner's next session has it without a prompt.
+      emitted.length = 0
+      const again = serviceFor()
+      await ensureComputerUseAppGrant({ ...textEdit, sessionId: 'bot-1b', service: again })
+      expect(emitted).toHaveLength(0)
+      expect(again.policy.scopeFor('com.apple.TextEdit')).toBe('always')
+
+      // The user's own chat and another owner are each still asked.
+      for (const sessionId of ['user-chat', 'bot-2']) {
+        emitted.length = 0
+        const other = serviceFor()
+        const asked = ensureComputerUseAppGrant({ ...textEdit, sessionId, service: other })
+        const prompt = await waitForPrompt()
+        resolveComputerUseGrant(prompt.request.requestId, false)
+        await expect(asked).rejects.toMatchObject({ code: 'NOT_GRANTED' })
+      }
+    })
+
+    it('never lets an owner into an app it is barred from, even one already granted to the session', async () => {
+      service.policy.grantSession({ app: 'SuperOne', bundleId: 'com.superone.app', tier: 'full' })
+      await expect(ensureComputerUseAppGrant({ sessionId: 'bot-1', service, app: 'SuperOne', bundleId: 'com.superone.app', toolName: 'computer_act' }))
+        .rejects.toThrow('Scout cannot operate SuperOne itself.')
+      expect(emitted).toHaveLength(0)
+      // The user's own chat is not barred.
+      await ensureComputerUseAppGrant({ sessionId: 'user-chat', service, app: 'SuperOne', bundleId: 'com.superone.app', toolName: 'computer_act' })
+    })
+
+    it('refuses rather than read the user\'s list when the owner cannot be told', async () => {
+      mockSettingsState.computerUseAlwaysAllowApps = [{ app: 'TextEdit', bundleId: 'com.apple.TextEdit' }]
+      await expect(ensureComputerUseAppGrant({ ...textEdit, sessionId: 'lost', service })).rejects.toThrow('whose session is this')
+      expect(service.policy.isGranted('com.apple.TextEdit')).toBe(false)
+    })
   })
 })

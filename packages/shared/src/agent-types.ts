@@ -1581,6 +1581,8 @@ export interface ComputerUseGrantPayload {
   toolName: string
   /** Best-effort app icon as a data: URI PNG; absent when lookup failed. */
   iconDataUri?: string
+  /** Set when the asking session is not the user's own (a bot's): who asks, and the only one an "always" answer covers. */
+  ownerName?: string
 }
 
 /** Persistent always-allow entry for Computer Use (Settings + AppSettings). */

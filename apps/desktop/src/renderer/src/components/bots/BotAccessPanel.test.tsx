@@ -1,20 +1,24 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, waitFor } from '@testing-library/react'
-import type { BotAccessChange, BotAccessView } from '@superone/shared/bot-management'
+import type { BotAccessChange, BotAccessDevice, BotAccessView } from '@superone/shared/bot-management'
 import { botFixture, sandboxBotFixture } from '../sidebar/bot-fixtures'
 import { BotAccessPanel } from './BotAccessPanel'
+import { accessFixture, changedAccess } from './bot-api-fixture'
 
 const profiles = [{ id: 'default', name: 'Default' }, { id: 'a1b2c3d4', name: 'Work' }]
+const phone = { deviceId: 'ios-sim:4F1C', name: 'iPhone 17 Pro (iOS 26.4)' }
+const tablet = { deviceId: 'ios-sim:9A2E', name: 'iPad Pro (iOS 26.4)' }
 
-function api(initial: BotAccessView) {
-  let view = initial
+function api(initial: Partial<BotAccessView>, offered: BotAccessDevice[] = []) {
+  let view = accessFixture(initial)
   return {
     access: vi.fn(async () => view),
     setAccess: vi.fn(async (_botId: string, change: BotAccessChange) => {
-      view = change.kind === 'user-chrome' ? { ...view, userChrome: change.allowed } : { ...view, browserProfileId: change.profileId ?? undefined }
+      view = changedAccess(view, change, offered)
       return view
     }),
+    accessDevices: vi.fn(async () => offered),
   }
 }
 
@@ -49,6 +53,49 @@ describe('BotAccessPanel', () => {
     // Chrome cannot be allowed for it, and the panel says why.
     expect((away.getByRole('switch', { name: 'My Chrome' }) as HTMLButtonElement).disabled).toBe(true)
     expect(document.body.textContent).toContain('Only a bot that runs on this machine can use your Chrome.')
+  })
+
+  it('lists the apps the bot was always allowed, and takes one back', async () => {
+    const bot = botFixture()
+    const bots = api({ computerApps: [{ bundleId: 'com.apple.Notes', app: 'Notes' }, { bundleId: 'com.figma.Desktop', app: 'Figma' }] })
+    const { findByRole, queryByRole, getByRole } = render(<BotAccessPanel bot={bot} api={bots} />)
+    fireEvent.click(await findByRole('button', { name: 'Remove Notes' }))
+    await waitFor(() => expect(queryByRole('button', { name: 'Remove Notes' })).toBeNull())
+    expect(bots.setAccess).toHaveBeenLastCalledWith(bot.id, { kind: 'computer-app', bundleId: 'com.apple.Notes', allowed: false })
+    expect(getByRole('button', { name: 'Remove Figma' })).toBeTruthy()
+  })
+
+  it('gives the bot a device from the ones on this machine, and takes it back', async () => {
+    const bot = botFixture()
+    const bots = api({ devices: [phone] }, [phone, tablet])
+    const { findByRole, getByRole, queryByRole } = render(<BotAccessPanel bot={bot} api={bots} />)
+    await findByRole('button', { name: `Remove ${phone.name}` })
+    // The machine's devices are read only once the user asks for them.
+    expect(bots.accessDevices).not.toHaveBeenCalled()
+    fireEvent.click(getByRole('button', { name: 'Add Device' }))
+    // The one it already has is not offered again.
+    fireEvent.click(await findByRole('button', { name: tablet.name }))
+    await findByRole('button', { name: `Remove ${tablet.name}` })
+    expect(queryByRole('button', { name: phone.name })).toBeNull()
+    expect(bots.setAccess).toHaveBeenLastCalledWith(bot.id, { kind: 'device', deviceId: tablet.deviceId, allowed: true })
+
+    fireEvent.click(getByRole('button', { name: `Remove ${phone.name}` }))
+    await waitFor(() => expect(queryByRole('button', { name: `Remove ${phone.name}` })).toBeNull())
+    expect(bots.setAccess).toHaveBeenLastCalledWith(bot.id, { kind: 'device', deviceId: phone.deviceId, allowed: false })
+  })
+
+  it('says there is no device to add when this machine has none', async () => {
+    const { findByRole, findByText } = render(<BotAccessPanel bot={botFixture()} api={api({})} />)
+    fireEvent.click(await findByRole('button', { name: 'Add Device' }))
+    expect(await findByText('No other device is available on this machine right now.')).toBeTruthy()
+  })
+
+  it('tells a bot that runs elsewhere apart: no app on this computer, only the devices added here', async () => {
+    const boxed = sandboxBotFixture({ state: 'stopped', backend: 'docker' })
+    const { findByRole } = render(<BotAccessPanel bot={boxed} api={api({ userChromeAvailable: false, computerAvailable: false, deviceAsks: false, devices: [phone] })} />)
+    await findByRole('button', { name: `Remove ${phone.name}` })
+    expect(document.querySelector('[data-bot-access-apps]')?.textContent).toContain('Only a bot that runs on this machine can operate apps on it.')
+    expect(document.querySelector('[data-bot-access-devices]')?.textContent).toContain('it uses only the devices you add')
   })
 
   it('says so when the grants cannot be loaded, and loads them on a retry', async () => {

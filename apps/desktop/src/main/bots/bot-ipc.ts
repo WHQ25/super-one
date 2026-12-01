@@ -133,9 +133,12 @@ export function registerBotIpc(ipc: Pick<IpcMain, 'handle'>): void {
   })
   ipc.handle(BOT_CHANNELS.setAccess, async (_event, botId: string, change: BotAccessChange) => {
     service()
-    const { botAccessView, setBotAccess } = await import('./bot-access')
-    setBotAccess(existingBot(botId), change)
-    return botAccessView(existingBot(botId))
+    await (await import('./bot-control')).changeBotAccess(existingBot(botId), change)
+    return (await import('./bot-access')).botAccessView(existingBot(botId))
+  })
+  ipc.handle(BOT_CHANNELS.accessDevices, async () => {
+    service()
+    return (await import('./bot-control')).grantableDevices()
   })
   ipc.handle(BOT_CHANNELS.routines, async (_event, botId: string) => {
     service()

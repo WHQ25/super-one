@@ -1721,6 +1721,7 @@ const appAPI = {
     setReviewEnabled: (botId, enabled) => ipcRenderer.invoke(BOT_CHANNELS.setReviewEnabled, botId, enabled),
     access: (botId) => ipcRenderer.invoke(BOT_CHANNELS.access, botId),
     setAccess: (botId, change) => ipcRenderer.invoke(BOT_CHANNELS.setAccess, botId, change),
+    accessDevices: () => ipcRenderer.invoke(BOT_CHANNELS.accessDevices),
     files: (botId) => ipcRenderer.invoke(BOT_CHANNELS.files, botId),
     readFile: (botId, file) => ipcRenderer.invoke(BOT_CHANNELS.readFile, botId, file),
     writeFile: (botId, file, text) => ipcRenderer.invoke(BOT_CHANNELS.writeFile, botId, file, text),

@@ -15,6 +15,7 @@ export const BOT_CHANNELS = {
   setReviewEnabled: 'bots:set-review-enabled',
   access: 'bots:access',
   setAccess: 'bots:set-access',
+  accessDevices: 'bots:access-devices',
   files: 'bots:files',
   readFile: 'bots:read-file',
   writeFile: 'bots:write-file',
@@ -140,6 +141,8 @@ export interface BotManagementAPI {
   access(botId: string): Promise<BotAccessView>
   /** The user's choice in the Bot Info tab; answers with what holds now. */
   setAccess(botId: string, change: BotAccessChange): Promise<BotAccessView>
+  /** The devices on this machine a bot can be given. Asked when the picker opens: listing them takes a moment. */
+  accessDevices(): Promise<BotAccessDevice[]>
   files(botId: string): Promise<BotFilesView>
   /** The file's text; '' when it does not exist yet. */
   readFile(botId: string, file: BotFileRef): Promise<string>
@@ -219,12 +222,32 @@ export interface BotAccessView {
   userChrome: boolean
   /** False for a bot on another computer or in a sandbox, which can never be let into the user's Chrome. */
   userChromeAvailable: boolean
+  /**
+   * The apps on this computer the bot may operate, each from an "always allow"
+   * the user gave in the bot's chat. The user's own always-allowed apps are
+   * not the bot's.
+   */
+  computerApps: Array<{ bundleId: string; app: string }>
+  /** False for a bot on another computer or in a sandbox, which never operates this computer. */
+  computerAvailable: boolean
+  /** The devices (simulators, emulators, phones) the bot may take control of without asking. */
+  devices: BotAccessDevice[]
+  /** False for a bot on another computer or in a sandbox: it cannot ask in a chat here, so it uses only devices listed above. */
+  deviceAsks: boolean
+}
+
+export interface BotAccessDevice {
+  deviceId: string
+  name: string
 }
 
 export type BotAccessChange =
   /** `null`: back to a profile of its own. */
   | { kind: 'browser-profile'; profileId: string | null }
   | { kind: 'user-chrome'; allowed: boolean }
+  /** Taken back here; given only by the user's answer to the bot's request in its chat. */
+  | { kind: 'computer-app'; bundleId: string; allowed: false }
+  | { kind: 'device'; deviceId: string; allowed: boolean }
 
 export interface BotImportServer {
   name: string

@@ -264,6 +264,26 @@ export const ComputerApps: Story = {
   ),
 };
 
+export const PermissionPromptForBot: Story = {
+  name: "computer_apps · Permission Prompt · asked by a bot",
+  render: () => (
+    <ComputerPermissionPrompt
+      request={makePermissionRequest({
+        toolName: "computer_apps",
+        message: "Allow Research Assistant to use Notes?",
+        subtitle: "com.apple.Notes",
+        computerUseGrant: {
+          app: "Notes",
+          bundleId: "com.apple.Notes",
+          toolName: "computer_apps",
+          iconDataUri: SAMPLE_ICON,
+          ownerName: "Research Assistant",
+        },
+      })}
+    />
+  ),
+};
+
 export const LongBundleId: Story = {
   name: "computer_apps · Permission Prompt · long bundle ID",
   render: () => (

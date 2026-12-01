@@ -149,6 +149,8 @@ export function ensureBotsSchema(db: Database.Database): void {
     CREATE INDEX IF NOT EXISTS idx_bot_reactions_session ON bot_message_reactions(session_id, created_at);
     CREATE INDEX IF NOT EXISTS idx_bot_reactions_bot ON bot_message_reactions(bot_id, created_at);
   `)
+  // What a grant is called in the Bot Info tab (an app's or a device's name), kept so one whose target is gone can still be taken back.
+  if (!hasColumn(db, 'bot_grants', 'label')) db.exec('ALTER TABLE bot_grants ADD COLUMN label TEXT')
   // Sandboxes recorded before the desktop remembered which have routines: each is asked the next time its node connects.
   if (!hasColumn(db, 'bot_sandboxes', 'has_schedule')) db.exec('ALTER TABLE bot_sandboxes ADD COLUMN has_schedule INTEGER NOT NULL DEFAULT 0')
   const reactionCols = db.prepare('PRAGMA table_info(bot_message_reactions)').all() as Array<{ name: string }>
@@ -573,8 +575,14 @@ export function botGrants(botId: string, kind: string): string[] {
   return rows.map((row) => row.target)
 }
 
-export function setBotGrant(botId: string, kind: string, target: string, granted: boolean): void {
-  if (granted) getDb().prepare('INSERT OR IGNORE INTO bot_grants (bot_id, kind, target, created_at) VALUES (?, ?, ?, ?)').run(botId, kind, target, new Date().toISOString())
+/** The bot's grants of `kind` with what each is called, oldest first. */
+export function botGrantRows(botId: string, kind: string): Array<{ target: string; label: string }> {
+  const rows = getDb().prepare('SELECT target, label FROM bot_grants WHERE bot_id = ? AND kind = ? ORDER BY created_at ASC, target ASC').all(botId, kind) as Array<{ target: string; label: string | null }>
+  return rows.map((row) => ({ target: row.target, label: row.label || row.target }))
+}
+
+export function setBotGrant(botId: string, kind: string, target: string, granted: boolean, label?: string): void {
+  if (granted) getDb().prepare('INSERT OR IGNORE INTO bot_grants (bot_id, kind, target, label, created_at) VALUES (?, ?, ?, ?, ?)').run(botId, kind, target, label ?? null, new Date().toISOString())
   else getDb().prepare('DELETE FROM bot_grants WHERE bot_id = ? AND kind = ? AND target = ?').run(botId, kind, target)
 }
 

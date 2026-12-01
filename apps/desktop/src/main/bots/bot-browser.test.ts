@@ -104,6 +104,10 @@ describe('a bot\'s own browser profile', () => {
       browserProfiles: [{ id: 'default', name: 'Default' }, { id: 'a1b2c3d4', name: 'Work' }],
       userChrome: false,
       userChromeAvailable: true,
+      computerApps: [],
+      computerAvailable: true,
+      devices: [],
+      deviceAsks: true,
     })
   })
 

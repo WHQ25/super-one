@@ -39,6 +39,24 @@ export interface DeviceGrantsPort {
   isGranted(deviceId: string): boolean
   /** Record a standing yes. Idempotent. */
   grant(device: DeviceGrantSubject): void
+  /**
+   * Set when these are not the user's own grants but one owner's (a bot's):
+   * the user's standing approvals do not reach its sessions, and its own do
+   * not reach the user's.
+   */
+  owner?: DeviceGrantOwner
+}
+
+export interface DeviceGrantOwner {
+  id: string
+  /** Named in the request, so an "always" answer is read as this owner's. */
+  name: string
+  /**
+   * Set for an owner that never asks in a chat (a bot on another computer):
+   * what it is told about a device it was not given beforehand, instead of a
+   * request being raised.
+   */
+  ungranted?(device: DeviceGrantSubject): string
 }
 
 export const NO_DEVICE_GRANTS: DeviceGrantsPort = {

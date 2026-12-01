@@ -1233,6 +1233,19 @@ export type Messages = {
         userChrome: string
         userChromeHint: string
         userChromeUnavailable: string
+        computerApps: string
+        computerAppsHint: string
+        computerAppsUnavailable: string
+        computerAppsEmpty: string
+        devices: string
+        devicesHint: string
+        devicesHintAway: string
+        devicesEmpty: string
+        addDevice: string
+        addDeviceLoading: string
+        addDeviceNone: string
+        addDeviceDone: string
+        remove: string
       }
       learning: string
       reviewLabel: string
@@ -3575,6 +3588,7 @@ export type Messages = {
       badge: string
       title: string
       description: string
+      descriptionFor: string
       collapsed: string
       viaTool: string
       allowSession: string
@@ -7350,6 +7364,19 @@ export const en: Messages = {
         userChrome: 'My Chrome',
         userChromeHint: 'Let it drive your own Chrome through the extension, with everything you are signed in to there.',
         userChromeUnavailable: 'Only a bot that runs on this machine can use your Chrome.',
+        computerApps: 'Apps on This Computer',
+        computerAppsHint: 'Apps it may operate without asking. It asks in its chat first; answering "Always allow" there adds the app here. The apps you always allow for your own chats are not its.',
+        computerAppsUnavailable: 'Only a bot that runs on this machine can operate apps on it.',
+        computerAppsEmpty: 'None yet.',
+        devices: 'Devices',
+        devicesHint: 'Simulators, emulators and phones it may take without asking. For any other it asks in its chat.',
+        devicesHintAway: 'This bot does not run on this machine, so it cannot ask in a chat here: it uses only the devices you add.',
+        devicesEmpty: 'None yet.',
+        addDevice: 'Add Device',
+        addDeviceLoading: 'Looking for devices on this machine…',
+        addDeviceNone: 'No other device is available on this machine right now.',
+        addDeviceDone: 'Done',
+        remove: 'Remove {{name}}',
       },
       learning: 'Self-Learning',
       reviewLabel: 'Review After Work',
@@ -9753,6 +9780,7 @@ export const en: Messages = {
       badge: 'Computer Use',
       title: 'Allow access to {{app}}?',
       description: 'The agent wants to control this app.',
+      descriptionFor: '{{name}} wants to control this app. "Always allow" covers {{name}} only.',
       collapsed: 'Allow {{app}}?',
       viaTool: '{{tool}}',
       allowSession: 'Allow this session',

@@ -477,8 +477,9 @@ sandbox never can. The user signs a bot in to a site in a tab the bot opened.
 
 ## What a bot may reach of the user's
 
-A bot starts with nothing of the user's: a browser profile of its own and no
-way into the user's Chrome, the main bot included. The user grants more per
+A bot starts with nothing of the user's: a browser profile of its own, no way
+into the user's Chrome, no app on this computer and no device, the main bot
+included. The user grants more per
 bot, in the **Access to Your Things** section of the bot's Bot Info tab
 (`BotAccessPanel`), and only there:
 
@@ -491,6 +492,29 @@ bot, in the **Access to Your Things** section of the bot's Bot Info tab
 - **My Chrome.** A bot that runs on this machine may be let into the user's
   Chrome. A bot on another computer or in a sandbox cannot, and the switch
   says so.
+- **Apps on this computer.** A bot operates its own computer. One that runs
+  on this machine operates an app here once the user allowed that app for
+  that bot: it asks in its chat, and "Always allow" there adds the app to the
+  bot's list, which the panel shows and takes back from. The apps the user
+  always allows for their own chats, and the allow-all switch in Settings, are
+  not a bot's. No bot is let into SuperOne itself, where these grants are set.
+  A bot on another computer or in a sandbox does not operate this one at all:
+  its `computer_*` calls are refused.
+- **Devices.** A simulator, emulator or phone is handed to a bot the user gave
+  it to, device by device. A bot on this machine asks in its chat, and its
+  "always" is its own. A bot on another computer or in a sandbox has no chat
+  here to ask in: it takes only a device the user added in the panel
+  beforehand, without a prompt, and is told to ask the user for any other.
+  `device_boot` starts a device only for a bot that was given it.
+
+For computer and device control the owner of the grants is injected
+(`computer-use/grant-owner.ts`, `setDeviceAgentGrantsResolver`, wired from
+`bots/bot-control.ts`): a session that is a bot's reads and writes the bot's
+list, anyone else's the user's settings. When whose session it is cannot be
+told (a node that does not answer), the call is refused. Taking an app or a
+device back in the panel also takes it from the bot's live sessions: the
+session grant an "always" left behind is dropped, and a device one of its
+sessions holds is released.
 
 Grants are rows of `bot_grants` beside the bot, never part of its definition
 (`bots/bot-access.ts`). So an export carries none, an imported bot starts
@@ -499,16 +523,20 @@ setters are window IPC (`bots:set-access`); no tool of any bot reaches them,
 and neither does the phone. `botAccess` is the one reading: the panel and the
 browser's enforcement both ask it on every call, so a revoke holds from the
 next browser call, and a grant that no longer holds shows as gone: a profile
-the user deleted (the bot is back in its own), or Chrome for a bot that left
-this machine, which is also cleared at the move so it does not return with a
-later one. Deleting a bot's data clears the bot's own profile only, never one
-of the user's it was given.
+the user deleted (the bot is back in its own), or Chrome and the apps for a
+bot that left this machine, which are also cleared at the move so they do not
+return with a later one. Its devices stay with it wherever it runs. Deleting a
+bot's data clears the bot's own profile only, never one of the user's it was
+given.
 
 Tabs the bot opened under its previous profile stay open and are no longer
 its to drive. A bot on this machine is not sandboxed: it still has the user's
-own MCP servers, the shell and computer control, any of which can reach
-Chrome or this app's own window outside this gate. For such a bot the grants
-are the default it works within, not a barrier against it.
+own MCP servers and the shell, which can reach Chrome, start a simulator or
+script an app outside these gates. For such a bot the grants are the default
+it works within, not a barrier against it. Two more limits: on a paired
+machine a session the bot starts without its owner mark is taken for the
+user's, and a bot that was given a device takes it from a chat of the user's
+that holds it, without a prompt.
 
 ## Rooms
 

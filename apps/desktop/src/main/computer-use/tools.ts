@@ -6,6 +6,7 @@ import {
   type ComputerUseServiceOptions,
 } from './computer-use-service'
 import { createComputerUseService } from './create-service'
+import { computerUseGrantOwner, computerUseRefusal } from './grant-owner'
 import { ensureComputerUseAppGrant } from './grant-request'
 import { ComputerUseError } from './types'
 import { conditionSchema, parseCondition } from './conditions'
@@ -540,24 +541,51 @@ function resetModuleGate(): void {
   allowAllOverride = null
 }
 
-function syncPolicyFromSettings(service: ComputerUseService): void {
+/**
+ * A session's policy from whoever owns its grants: the user's settings, or the
+ * owner's own list with the allow-all switch off. An owner that cannot be told
+ * leaves nothing allowed.
+ */
+function syncPolicyFromSettings(sessionId: string, service: ComputerUseService): void {
   let alwaysAllowApps: Array<{ app: string; bundleId: string }> = []
+  let allowAllApps = false
   try {
-    alwaysAllowApps = readAppSettings().computerUseAlwaysAllowApps ?? []
+    const owner = computerUseGrantOwner(sessionId)
+    alwaysAllowApps = owner ? owner.apps() : readAppSettings().computerUseAlwaysAllowApps ?? []
+    allowAllApps = !owner && isComputerUseAllowAllApps()
   } catch {
     alwaysAllowApps = []
+    allowAllApps = false
   }
   service.syncSettingsFlags({
     enabled: isComputerUseEnabled(),
-    allowAllApps: isComputerUseAllowAllApps(),
+    allowAllApps,
     alwaysAllowApps,
   })
 }
 
-/** Re-apply AppSettings always-allow list on every live session service. */
+/** Re-apply each live session service's always-allow list. */
 export function syncAllComputerUseServicesFromSettings(): void {
-  for (const service of defaultServices.values()) {
-    syncPolicyFromSettings(service)
+  for (const [sessionId, service] of defaultServices) {
+    syncPolicyFromSettings(sessionId, service)
+  }
+}
+
+/**
+ * An owner's app was taken back: its live sessions lose it now, the one-session
+ * grant an "always" answer also left included.
+ */
+export function revokeComputerUseApp(ownerId: string, bundleId: string): void {
+  for (const [sessionId, service] of defaultServices) {
+    let owned = false
+    try {
+      owned = computerUseGrantOwner(sessionId)?.id === ownerId
+    } catch {
+      owned = false
+    }
+    if (!owned) continue
+    service.policy.revoke(bundleId)
+    syncPolicyFromSettings(sessionId, service)
   }
 }
 
@@ -575,7 +603,7 @@ export function grantComputerUseSessionApps(
   if (!sessionId || apps.length === 0) return 0
   if (!isComputerUseEnabled()) return 0
   const service = getOrCreateComputerUseService(sessionId)
-  syncPolicyFromSettings(service)
+  syncPolicyFromSettings(sessionId, service)
   let granted = 0
   for (const a of apps.slice(0, MAX_SESSION_GRANT_APPS)) {
     const bundleId = typeof a.bundleId === 'string' ? a.bundleId.trim() : ''
@@ -645,6 +673,9 @@ async function executeComputerUseToolInner(
     )
   }
   context.signal?.throwIfAborted()
+  // Before a service exists: a session that may not operate this computer leaves nothing behind.
+  const refusal = await computerUseRefusal(sessionId)
+  if (refusal) return errorReply(new ComputerUseError('NOT_GRANTED', refusal))
   if (normalized === 'computer_run') {
     if (!isComputerUseEnabled()) return errorReply(new Error('Computer Use is disabled. Enable it in Settings before calling computer_run.'))
     const gate = jevSettingError()
@@ -658,7 +689,7 @@ async function executeComputerUseToolInner(
     return errorReply(err)
   }
   // Keep policy in sync with settings for default host path.
-  syncPolicyFromSettings(service)
+  syncPolicyFromSettings(sessionId, service)
 
   try {
     switch (normalized) {

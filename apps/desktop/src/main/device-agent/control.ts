@@ -24,7 +24,7 @@
 import type { DeviceDescriptor } from '@superone/shared/device'
 import { controlledDevices, type DevicePlatformPort } from '../device/platform-port'
 import { awaitDeviceControlConfirm } from './control-confirm'
-import { NO_DEVICE_GRANTS, type DeviceGrantsPort } from './device-grants'
+import { NO_DEVICE_GRANTS, type DeviceGrantSubject, type DeviceGrantsPort } from './device-grants'
 import { NO_DEVICE_RECENTS, type DeviceRecentsPort } from './device-recents'
 import { pickOfferableDevice } from './pick-device'
 import { DeviceAgentError } from './types'
@@ -34,6 +34,14 @@ export interface DeviceControlRequest {
   device: string
   /** Why it needs one — shown to the user, so it is the whole justification they get. */
   reason?: string
+}
+
+function subjectOf(device: DeviceDescriptor): DeviceGrantSubject {
+  return {
+    id: device.id,
+    name: device.name,
+    ...(device.platformVersion ? { platformVersion: device.platformVersion } : {}),
+  }
 }
 
 function readyResult(
@@ -114,6 +122,8 @@ export async function requestDeviceControl(options: {
   // standing answer removes. Taking it off a sibling chat is covered too: an "always"
   // that stops meaning always is worse than one more click.
   if (!grants.isGranted(chosen.id)) {
+    const ungranted = grants.owner?.ungranted?.(subjectOf(chosen))
+    if (ungranted) throw new DeviceAgentError('DECLINED', ungranted)
     if (!options.emitHostEvent) {
       throw new DeviceAgentError(
         'NO_DEVICE',
@@ -127,13 +137,16 @@ export async function requestDeviceControl(options: {
       ? 'It is currently controlled by another chat session, which will lose it.'
       : undefined
     const subject = `${chosen.name} (${chosen.platformVersion})`
+    // An owner's "always" is its own: said in the request, so the answer is not read as one for every chat.
+    const owner = grants.owner
+    const note = [takenFrom, owner ? `Always allowing covers ${owner.name} only.` : undefined].filter(Boolean).join(' ')
     const decision = await awaitDeviceControlConfirm({
       emitHostEvent: options.emitHostEvent,
       deviceName: chosen.name,
       platform: chosen.platformVersion,
       ...(request.reason ? { reason: request.reason } : {}),
-      ...(takenFrom ? { note: takenFrom } : {}),
-      message: [`Let the agent control ${subject}?`, request.reason, takenFrom].filter(Boolean).join(' '),
+      ...(note ? { note } : {}),
+      message: [`Let ${owner?.name ?? 'the agent'} control ${subject}?`, request.reason, note].filter(Boolean).join(' '),
       ...(signal ? { signal } : {}),
     })
 
@@ -155,13 +168,7 @@ export async function requestDeviceControl(options: {
     // that decision stands whether or not the device then comes up. Re-asking because
     // a simulator failed to start would be asking about the wrong thing. A plain accept
     // writes nothing — its scope is the binding below, which the session already owns.
-    if (decision.alwaysAllow) {
-      grants.grant({
-        id: chosen.id,
-        name: chosen.name,
-        ...(chosen.platformVersion ? { platformVersion: chosen.platformVersion } : {}),
-      })
-    }
+    if (decision.alwaysAllow) grants.grant(subjectOf(chosen))
   }
 
   const booted = await port.boot(sessionId, chosen.id)

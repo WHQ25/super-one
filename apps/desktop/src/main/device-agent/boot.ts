@@ -57,6 +57,8 @@ function cannotBoot(device: DeviceDescriptor): DeviceAgentError {
 export async function bootDevice(options: {
   ports: readonly DevicePlatformPort[]
   request: DeviceBootRequest
+  /** Throws for a device this caller may not start. Asked once the handle is one device, before anything is started. */
+  allowed?: (device: DeviceDescriptor) => void
   signal?: AbortSignal
 }): Promise<Record<string, unknown>> {
   const { ports, request, signal } = options
@@ -65,6 +67,7 @@ export async function bootDevice(options: {
     ref: request.device,
     ...(signal ? { signal } : {}),
   })
+  options.allowed?.(device)
 
   // Already up: hand back the same answer rather than paying for a listing round trip
   // to be told nothing happened. Cheap enough that the agent may call this defensively.

@@ -1,5 +1,5 @@
 import type { BotSummary } from '@superone/shared/bot'
-import type { BotFileRef, BotFilesView, BotManagementAPI, BotMemoryNoteView } from '@superone/shared/bot-management'
+import type { BotAccessChange, BotAccessDevice, BotAccessView, BotFileRef, BotFilesView, BotManagementAPI, BotMemoryNoteView } from '@superone/shared/bot-management'
 import { parseRoomMentions, type RoomMessage, type RoomSummary } from '@superone/shared/bot-rooms'
 import { botFixture } from '../sidebar/bot-fixtures'
 
@@ -17,7 +17,11 @@ export interface BotRoutinesFixture {
   /** Running work sessions a pause stops. */
   stoppedOnPause?: number
   /** What the bot may reach of the user's, as its Bot Info tab loads it. */
-  access?: import('@superone/shared/bot-management').BotAccessView
+  access?: Partial<BotAccessView>
+  /** The devices on this machine the Add Device list offers. */
+  devices?: BotAccessDevice[]
+  /** `accessDevices` fails with this message. */
+  devicesError?: string
   /** `access` fails with this message. */
   accessError?: string
   /** Bots deleted earlier, for the Deleted bots list. */
@@ -36,14 +40,34 @@ export interface BotFilesFixture extends BotRoutinesFixture {
   notes?: Record<string, { text: string; view: Omit<BotMemoryNoteView, 'path'> }>
 }
 
-/** An in-memory `window.app.bots` for stories and tests: no IPC, no files. */
-export function botApiFixture(initial: BotSummary[], files: BotFilesFixture = {}): BotManagementAPI {
-  let bots = [...initial]
-  let access = files.access ?? {
+/** A bot that was given nothing: a profile of its own, no Chrome, no app and no device. */
+export function accessFixture(view: Partial<BotAccessView> = {}): BotAccessView {
+  return {
     browserProfiles: [{ id: 'default', name: 'Default' }, { id: 'a1b2c3d4', name: 'Work' }],
     userChrome: false,
     userChromeAvailable: true,
+    computerApps: [],
+    computerAvailable: true,
+    devices: [],
+    deviceAsks: true,
+    ...view,
   }
+}
+
+/** What the main process answers a change with, for a view kept in memory. */
+export function changedAccess(view: BotAccessView, change: BotAccessChange, offered: BotAccessDevice[] = []): BotAccessView {
+  if (change.kind === 'user-chrome') return { ...view, userChrome: change.allowed }
+  if (change.kind === 'browser-profile') return { ...view, browserProfileId: change.profileId ?? undefined }
+  if (change.kind === 'computer-app') return { ...view, computerApps: view.computerApps.filter((app) => app.bundleId !== change.bundleId) }
+  const rest = view.devices.filter((device) => device.deviceId !== change.deviceId)
+  const added = change.allowed ? offered.find((device) => device.deviceId === change.deviceId) : undefined
+  return { ...view, devices: added ? [...rest, added] : rest }
+}
+
+/** An in-memory `window.app.bots` for stories and tests: no IPC, no files. */
+export function botApiFixture(initial: BotSummary[], files: BotFilesFixture = {}): BotManagementAPI {
+  let bots = [...initial]
+  let access = accessFixture(files.access)
   let deleted = [...(files.deleted ?? [])]
   let routines = [...(files.routines ?? [])]
   let rooms = [...(files.rooms ?? [])]
@@ -131,10 +155,12 @@ export function botApiFixture(initial: BotSummary[], files: BotFilesFixture = {}
       return access
     },
     setAccess: async (_botId, change) => {
-      access = change.kind === 'user-chrome'
-        ? { ...access, userChrome: change.allowed }
-        : { ...access, browserProfileId: change.profileId ?? undefined }
+      access = changedAccess(access, change, files.devices)
       return access
+    },
+    accessDevices: async () => {
+      if (files.devicesError) throw new Error(files.devicesError)
+      return files.devices ?? []
     },
     files: async (botId) => view(botId),
     readFile: async (_botId, file) => texts.get(key(file)) ?? '',

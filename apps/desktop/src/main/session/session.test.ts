@@ -1,4 +1,5 @@
-import { runWindowControl, runFencedSessionControl } from './control-context'
+import { runWindowControl, runFencedSessionControl, runHostReaction } from './control-context'
+import { admitUrgentTaskNotification } from './urgent-task-notification'
 import { controlLeaseAuthority, acquirePhoneControl } from '../control-lease.test-fixtures'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentEvent, ChatMessage, SendMessageRequest } from '@superone/shared/agent-types'
@@ -3942,7 +3943,7 @@ describe('Session frontend control', () => {
     session.on((event) => events.push(event))
     await session.injectTaskNotification(prompt)
     expect(backend.injectTaskNotification).toHaveBeenCalledWith(prompt)
-    expect(events.some((event) => event.type === 'user_message_appended')).toBe(false)
+    expect(events.some((event) => event.type === 'user_message_appended' && event.message.id === 'collab-message:1')).toBe(false)
     expect(session.snapshot.messages).toEqual([])
   })
 
@@ -4007,7 +4008,7 @@ describe('Session frontend control', () => {
     await sendPromise
     // Agent still receives full prompt
     expect(backend.sendCalls[0].content).toContain(prompt)
-    expect(events.some((event) => event.type === 'user_message_appended')).toBe(false)
+    expect(events.some((event) => event.type === 'user_message_appended' && event.message.id === 'collab-message:1')).toBe(false)
     expect(session.snapshot.messages.filter((message) => message.role === 'user')).toEqual([])
   })
 
@@ -4582,5 +4583,66 @@ describe('resolveSendModelMetadata', () => {
       fromModel: 'deepseek-v4-pro',
       toModel: 'gemini-3.1-flash',
     })
+  })
+})
+
+describe('urgent collaboration mail on a running turn', () => {
+  /** A Claude turn in progress; `next` sends park in the backend queue, as Claude's do. */
+  async function runningTurn(steer: 'takes' | 'refuses') {
+    const { session, backend } = makeSession()
+    let parked: import('./types').SendDelivery | undefined
+    const send = backend.send.bind(backend)
+    backend.send = async (request: SendMessageRequest, delivery?: import('./types').SendDelivery) => {
+      if (request.priority !== 'next') {
+        delivery?.onInputAccepted()
+        return send(request)
+      }
+      backend.sendCalls.push(request)
+      parked = delivery
+    }
+    backend.handleCommand = async (cmd) => {
+      backend.commandCalls.push(cmd)
+      if (steer === 'refuses') throw new Error('Queued message can only steer an active turn')
+      parked?.onInputAccepted()
+    }
+    backend.dequeueMessage = () => steer === 'refuses'
+    const events: AgentEvent[] = []
+    session.on((event, replay) => { if (!replay) events.push(event) })
+    const turn = session.send({ content: 'long task', clientMessageId: 'u1' })
+    await vi.waitFor(() => expect(backend.sendCalls).toHaveLength(1))
+    backend.emit({ type: 'status_change', status: 'streaming' })
+    return { session, backend, events, turn }
+  }
+
+  const wake = { clientMessageId: 'collab-message:1', onInputAccepted: vi.fn() }
+  beforeEach(() => { wake.onInputAccepted.mockReset() })
+
+  it('steers the notice into the turn without a queued chip or a chat bubble', async () => {
+    const { session, backend, events, turn } = await runningTurn('takes')
+    await runHostReaction(() => admitUrgentTaskNotification(session, 'A collaboration mailbox message is ready.', wake))
+    expect(wake.onInputAccepted).toHaveBeenCalledOnce()
+    expect(backend.sendCalls[1]).toMatchObject({ clientMessageId: 'collab-message:1', priority: 'next', source: 'task-notification' })
+    expect(backend.commandCalls).toEqual([{ kind: 'claude.steer_queued', clientMessageId: 'collab-message:1' }])
+    expect(backend.interruptCalls).toBe(0)
+    expect(events.filter((event) => event.type === 'queued_messages_changed').flatMap((event) => event.messages)).toEqual([])
+    expect(events.some((event) => event.type === 'user_message_appended' && event.message.id === 'collab-message:1')).toBe(false)
+    backend.resolveSend?.()
+    await turn
+  })
+
+  it('stops a turn that refuses the steer and delivers the same notice next', async () => {
+    const { session, backend, turn } = await runningTurn('refuses')
+    const delivered = runHostReaction(() => admitUrgentTaskNotification(session, 'A collaboration mailbox message is ready.', wake))
+    await vi.waitFor(() => expect(backend.interruptCalls).toBe(1))
+    backend.resolveInterrupt?.()
+    backend.emit({ type: 'status_change', status: 'idle' })
+    backend.resolveSend?.()
+    await turn
+    await vi.waitFor(() => expect(backend.sendCalls).toHaveLength(3))
+    expect(backend.sendCalls[2]).toMatchObject({ clientMessageId: 'collab-message:1', source: 'task-notification' })
+    expect(backend.sendCalls[2].priority).not.toBe('next')
+    backend.resolveSend?.()
+    await delivered
+    expect(wake.onInputAccepted).toHaveBeenCalledOnce()
   })
 })

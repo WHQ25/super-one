@@ -16,7 +16,11 @@ export interface BotCaller {
   node: boolean
 }
 
-async function nodeSessionBot(connectionId: string, sessionId: string): Promise<BotRow | null> {
+/**
+ * The bot whose session on the node behind `connectionId` this is; null for
+ * anyone else's. Throws when the node cannot be asked.
+ */
+export async function nodeSessionBot(connectionId: string, sessionId: string): Promise<BotRow | null> {
   const { getEnvironmentHost } = await import('../environment/environment-host')
   const environmentId = getEnvironmentHost().environmentIdOf(connectionId)
   if (!environmentId) return null

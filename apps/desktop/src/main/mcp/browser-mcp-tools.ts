@@ -58,6 +58,7 @@ import { imageNote } from './show-your-work-notes'
 import { BROWSER_RUN_DESCRIPTION, browserRunInputShape, executeBrowserRun } from '../jev/browser-run-tool'
 import { browserDescriptionField as descriptionField, browserLocalhostField as localhostField, browserTabField as tabField, makeBrowserCapturingServer, type BrowserToolHandler } from './browser-tool-registration'
 import { currentHostActionConnection } from './artifact-registry'
+import { hostToolReach } from './host-tool-reach'
 import { localhostOf, loopbackRouting, withLocalhost } from './browser-loopback-routing'
 import { resolveNavigateUrl } from '@superone/shared/browser-automation-scripts'
 import { isChromeTabId } from '@superone/shared/chrome-bridge-protocol'
@@ -187,6 +188,16 @@ const VIEWPORT_PRESETS: Record<'mobile' | 'tablet' | 'desktop', { width: number;
   mobile: { width: 375, height: 812 },
   tablet: { width: 768, height: 1024 },
   desktop: { width: 1280, height: 800 },
+}
+
+/**
+ * An address loaded from this desktop's disk is a file read. A session on a
+ * node loads or downloads one only as far as its owner may reach it
+ * (mcp/host-tool-reach.ts).
+ */
+async function addressRefusal(sessionId: string, toolName: 'browser_navigate' | 'browser_download', url: string | null): Promise<ToolReply | null> {
+  if (!url) return null
+  return (await hostToolReach(sessionId, toolName, { url }, currentHostActionConnection() ?? undefined)).reply ?? null
 }
 
 async function cdpTool(
@@ -1007,7 +1018,10 @@ function registerLegacyBrowserTools(server: McpServer, sessionId: string, webMcp
       const { localhost, ...navigation } = args
       if (localhost && args.action) return errorReply('localhost applies to a url or port navigation, not to back/forward/reload.')
       if (localhost && isChromeTabId(args.tab ?? '')) return errorReply('localhost is only supported for the built-in browser (host=embedded).')
-      const routing = args.action ? {} : await loopbackRouting(localhost, resolveNavigateUrl(args))
+      const target = args.action ? null : resolveNavigateUrl(args)
+      const unreachable = await addressRefusal(sessionId, 'browser_navigate', target)
+      if (unreachable) return unreachable
+      const routing = target === null ? {} : await loopbackRouting(localhost, target)
       if (routing.error) return errorReply(routing.error)
       await noteTabDriver(sessionId, args.tab)
       return dataTool(
@@ -1197,7 +1211,10 @@ function registerLegacyBrowserTools(server: McpServer, sessionId: string, webMcp
           return errorReply('localhost moves an existing tab only together with a url.')
         }
         // An extension-driven browser has no proxy of ours: its localhost is always its own machine.
-        const routing = chromeTarget ? {} : await loopbackRouting(args.localhost, args.url ? resolveNavigateUrl({ url: args.url }) : null)
+        const target = args.url ? resolveNavigateUrl({ url: args.url }) : null
+        const unreachable = await addressRefusal(sessionId, 'browser_navigate', target)
+        if (unreachable) return unreachable
+        const routing = chromeTarget ? {} : await loopbackRouting(args.localhost, target)
         if (routing.error) return errorReply(routing.error)
         const loopbackField = 'loopbackConnectionId' in routing ? { loopbackConnectionId: routing.loopbackConnectionId } : {}
         const localhostNote = routing.note ? { localhostNote: routing.note } : {}
@@ -1521,13 +1538,17 @@ function registerLegacyBrowserTools(server: McpServer, sessionId: string, webMcp
         files: z.array(z.string()).min(1).describe('Absolute paths of the files to attach.'),
       },
     },
-    (args) =>
-      cdpTool(sessionId, args.tab, async (webContentsId) => {
+    async (args) => {
+      // A session on a node uploads only what its owner may reach on this desktop (mcp/host-tool-reach.ts).
+      const reach = await hostToolReach(sessionId, 'browser_upload_file', { files: args.files }, currentHostActionConnection() ?? undefined)
+      if (reach.reply) return reach.reply
+      return cdpTool(sessionId, args.tab, async (webContentsId) => {
         const missing = args.files.filter((f) => !existsSync(f))
         if (missing.length) throw new Error(`File(s) not found: ${missing.join(', ')}`)
         await cdpSetFileInput(webContentsId, args.selector, args.files)
         return { ok: true, files: args.files.length }
-      }),
+      })
+    },
   )
 
   server.registerTool(
@@ -1561,6 +1582,8 @@ function registerLegacyBrowserTools(server: McpServer, sessionId: string, webMcp
     },
     async (args) => {
       try {
+        const unreachable = await addressRefusal(sessionId, 'browser_download', args.url)
+        if (unreachable) return unreachable
         // A bot's download uses the bot's own cookie jar, named or not, and never the user's Chrome.
         const pinned = args.profile || (await browserCaller(sessionId))
         const snap = pinned

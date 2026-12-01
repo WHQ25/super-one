@@ -1,4 +1,5 @@
 import { getConfigResourceServices } from './config-resource-services'
+import { hostToolReach } from './host-tool-reach'
 import { createEnvironmentArchiveTools } from './environment-archive-tools'
 import { logToolFailure } from './tool-error-log'
 import { enrichEntryReplyWithMemory } from '@superone/runtime/fs/entry-memory-enrichment'
@@ -202,6 +203,10 @@ async function runSuperoneMcpTool(
   signal: AbortSignal | undefined,
   connectionId: string | undefined,
 ) {
+  // A session on a node reaches this desktop only as far as its owner may (docs/features/bots.md §What a bot may reach of the user's).
+  const reach = await hostToolReach(sessionId, toolName, args, connectionId)
+  if (reach.reply) return reach.reply
+
   if (
     isCodexBrowserAndComputerUseDenied(sessionId)
     && (isBrowserToolName(toolName) || isComputerUseToolName(toolName))
@@ -256,6 +261,7 @@ async function runSuperoneMcpTool(
       sessionId,
       isShownOnDesktop: isShownOnDesktop(sessionId),
       shortensResult: shortensSessionWidgetResult(sessionId),
+      ...(reach.fileAllowed ? { fileAllowed: reach.fileAllowed } : {}),
       resolveSessionRoot: () => getSessionHost()?.getSession(sessionId)?.cwd || projectPath,
       // A remote Host Action has no local SessionManager entry; the previewer's
       // context comes from the owning node instead (inline-files-previewer.md §2.2).

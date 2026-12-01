@@ -19,7 +19,7 @@ import { baseSessionProviderId } from '@superone/shared/session-provider-definit
 import { BOT_MACHINE, BOT_SHARED_DIRNAME, BOT_SOUL, BOT_USER, botsRoot, botUserFile, ensureBotMachine, readBotText } from '@superone/runtime/fs/bot-home'
 import { buildBotMemoryIndex } from '@superone/runtime/fs/bot-memory'
 import type { BotRow } from '../db-bots'
-import { botForNodeSession, getBotRow, getBotSandboxRow, incrementBotNodeUnread, insertBotNodeSession, newestBotNodeSession, resetBotNodeUnread, type BotNodeSessionRow } from '../db-bots'
+import { botForNodeSession, getBotRow, getBotSandboxRow, incrementBotNodeUnread, listBotRows, insertBotNodeSession, newestBotNodeSession, resetBotNodeUnread, type BotNodeSessionRow } from '../db-bots'
 import { getSandboxManager } from '../environment/managed-sandbox/sandbox-manager'
 import type { SessionActivity } from '@superone/shared/session-activity'
 
@@ -331,6 +331,8 @@ export async function nodeBotSession(environmentId: string, sessionId: string): 
     const bot = getBotRow(started.botId)
     return bot ? { bot, role: started.role, roomId: started.role === 'room' ? started.scope : null, bound: botNodeId(bot) === environmentId } : null
   }
+  // The node's word counts only for a bot bound to it: with none there, there is nothing to ask.
+  if (!listBotRows().some((bot) => botNodeId(bot) === environmentId)) return null
   const key = `${environmentId}\0${sessionId}`
   if (!recordedOwners.has(key)) recordedOwners.set(key, await readNodeSessionBotOwner(environmentId, sessionId))
   const owner = recordedOwners.get(key)

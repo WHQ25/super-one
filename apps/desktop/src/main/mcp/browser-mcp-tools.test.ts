@@ -156,6 +156,8 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { cdpSetFileInput } from '../browser/browser-cdp'
+import { collectArtifacts } from './artifact-registry'
+import { setHostToolReach } from './host-tool-reach'
 import { resetDeliveryDatabase } from '../../test/fixtures/delivery-db'
 import { resolveWebmcpTrustConfirm } from './browser-webmcp-confirm'
 import { BROWSER_TOOLS_CALL_SUMMARY_DESCRIPTION } from './browser-webmcp-tool-defs'
@@ -1450,5 +1452,84 @@ describe('compact browser surface', () => {
       await client.close()
       await mcp.close()
     }
+  })
+})
+
+describe('a session on a node, held to the desktop files its owner may reach', () => {
+  // The rules themselves are bots/bot-desktop-reach.ts; this is that the browser asks them where a file is opened.
+  const seen: Array<{ toolName: string; args: Record<string, unknown> }> = []
+  const fromNode = <T>(run: () => Promise<T>) => collectArtifacts('sess-1', `call-${seen.length}-${Math.random()}`, run, 'conn-1')
+
+  beforeEach(() => {
+    seen.length = 0
+    gates.cdp = true
+    vi.mocked(cdpSetFileInput).mockClear()
+    vi.mocked(startUrlDownloadTask).mockClear()
+    vi.mocked(browserAutomationCall).mockReset()
+    setHostToolReach({
+      covers: () => true,
+      check: async ({ toolName, args }) => {
+        seen.push({ toolName, args })
+        const named = [args.url, ...(Array.isArray(args.files) ? args.files : [])]
+        return named.some((value) => typeof value === 'string' && value.includes('/Users/me/')) ? { refuse: 'not one of this session\'s files' } : null
+      },
+    })
+  })
+  afterEach(() => {
+    setHostToolReach(null)
+    gates.cdp = false
+  })
+
+  it('asks before a file is attached to a page, and attaches nothing it is refused', async () => {
+    const upload = buildTools().get('browser_upload_file')!
+    const refused = await fromNode(() => upload({ selector: '#f', files: ['/Users/me/.ssh/id_rsa'] }))
+    expect(refused.isError).toBe(true)
+    expect(resultText(refused)).toContain('not one of this session\'s files')
+    expect(cdpSetFileInput).not.toHaveBeenCalled()
+    expect(seen).toEqual([{ toolName: 'browser_upload_file', args: { files: ['/Users/me/.ssh/id_rsa'] } }])
+  })
+
+  it('asks before a tab is opened on, or moved to, an address, and loads nothing it is refused', async () => {
+    const tools = buildTools()
+    for (const call of [
+      () => tools.get('browser_navigate')!({ url: 'file:///Users/me/notes.html' }),
+      () => tools.get('browser_open')!({ url: 'file:///Users/me/notes.html' }),
+    ]) {
+      const refused = await fromNode(call)
+      expect(refused.isError).toBe(true)
+      expect(resultText(refused)).toContain('not one of this session\'s files')
+    }
+    expect(browserAutomationCall).not.toHaveBeenCalled()
+    expect(seen.map((call) => call.toolName)).toEqual(['browser_navigate', 'browser_navigate'])
+
+    vi.mocked(browserAutomationCall).mockResolvedValue({ ok: true, url: 'https://example.com/' })
+    expect((await fromNode(() => tools.get('browser_navigate')!({ url: 'https://example.com/' }))).isError).toBeUndefined()
+    expect(browserAutomationCall).toHaveBeenCalled()
+  })
+
+  it('asks on every way to the same place: the tab tool, an upload among actions, a download', async () => {
+    const run = (tool: string, args: Record<string, unknown>) => fromNode(() => executeBrowserTool('sess-1', tool, { description: 'Open the notes', ...args }))
+
+    const opened = await run('browser_tabs', { action: 'open', url: 'file:///Users/me/notes.html' })
+    expect(opened.isError).toBe(true)
+    const moved = await run('browser_tabs', { action: 'navigate', url: 'file:///Users/me/notes.html' })
+    expect(moved.isError).toBe(true)
+    expect(browserAutomationCall).not.toHaveBeenCalled()
+
+    const attached = await run('browser_act', { actions: [{ type: 'upload', selector: '#f', files: ['/Users/me/.ssh/id_rsa'] }] })
+    expect(resultText(attached)).toContain('not one of this session\'s files')
+    expect(cdpSetFileInput).not.toHaveBeenCalled()
+
+    const downloaded = await run('browser_download', { url: 'file:///Users/me/notes.html' })
+    expect(downloaded.isError).toBe(true)
+    expect(startUrlDownloadTask).not.toHaveBeenCalled()
+
+    expect(seen.map((call) => call.toolName)).toEqual(['browser_navigate', 'browser_navigate', 'browser_upload_file', 'browser_download'])
+  })
+
+  it('asks nothing for a session on this desktop', async () => {
+    vi.mocked(browserAutomationCall).mockResolvedValue({ ok: true, url: 'file:///Users/me/notes.html' })
+    expect((await buildTools().get('browser_navigate')!({ url: 'file:///Users/me/notes.html' })).isError).toBeUndefined()
+    expect(seen).toEqual([])
   })
 })

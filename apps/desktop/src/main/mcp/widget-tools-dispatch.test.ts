@@ -1,4 +1,4 @@
-import { rmSync } from 'fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -26,13 +26,17 @@ vi.mock('./guides/recipes.md?raw', () => ({ default: 'recipes' }))
 vi.mock('./guides/tools.md?raw', () => ({ default: 'tools' }))
 
 import { executeSuperoneMcpTool } from './superone-mcp-tool-surface'
+import { setHostToolReach } from './host-tool-reach'
 
 /**
  * The widget tools run through the same dispatcher as the stdio bridge, DeepSeek and a
  * remote node's Host Actions. They answer there as they do on the MCP server: a remote
  * node reads the reply it forwards to its harness from this.
  */
-afterEach(() => rmSync(USER_DATA, { recursive: true, force: true }))
+afterEach(() => {
+  setHostToolReach(null)
+  rmSync(USER_DATA, { recursive: true, force: true })
+})
 
 describe('the widget tools outside the MCP server', () => {
   it('answers widget_show with the payload', async () => {
@@ -43,5 +47,43 @@ describe('the widget tools outside the MCP server', () => {
   it('answers widget_list_templates with the template list', async () => {
     const reply = await executeSuperoneMcpTool('node-session', 'widget_list_templates', {})
     expect(reply.content[0]!.text).toBeTruthy()
+  })
+})
+
+describe('a call from a node, held to what its session may reach here', () => {
+  const png = Buffer.from('89504e470d0a1a0a', 'hex')
+
+  it('does not run a tool the rules refuse, and leaves a session on this desktop alone', async () => {
+    setHostToolReach({ covers: (toolName) => toolName === 'widget_list_templates', check: async () => ({ refuse: 'not from a node bot' }) })
+    const refused = await executeSuperoneMcpTool('node-session', 'widget_list_templates', {}, undefined, 'conn-1')
+    expect(refused).toEqual({ content: [{ type: 'text', text: '[Error] not from a node bot' }], isError: true })
+    // The same tool from a session here, and a tool without a rule from the node.
+    expect((await executeSuperoneMcpTool('node-session', 'widget_list_templates', {})).isError).toBeUndefined()
+    const shown = await executeSuperoneMcpTool('node-session', 'widget_show', { title: 'releases', widget_code: '<div>Release chart</div>' }, undefined, 'conn-1')
+    expect(JSON.parse(shown.content[0]!.text)).toMatchObject({ title: 'releases' })
+  })
+
+  it('shows in a gallery only the files the rules allow, checked on the arguments the tool gets', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'widget-reach-'))
+    try {
+      const mine = join(dir, 'mine.png')
+      const theirs = join(dir, 'theirs.png')
+      writeFileSync(mine, png)
+      writeFileSync(theirs, png)
+      const seen: unknown[] = []
+      setHostToolReach({
+        covers: (toolName) => toolName === 'widget_show',
+        check: async (call) => { seen.push(call); return { fileAllowed: (path) => path === mine } },
+      })
+      const show = (path: string) => executeSuperoneMcpTool('node-session', 'widget_show', { title: 'shots', template: '@native/image-gallery', data: { images: [{ path }] } }, undefined, 'conn-1')
+
+      expect((await show(mine)).isError).toBeUndefined()
+      const refused = await show(theirs)
+      expect(refused.isError).toBe(true)
+      expect(refused.content[0]!.text).toContain('points at a file that does not exist')
+      expect(seen[0]).toMatchObject({ sessionId: 'node-session', connectionId: 'conn-1', toolName: 'widget_show' })
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })

@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { homedir, tmpdir } from 'os'
 import { dirname, join } from 'path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -85,6 +85,24 @@ describe('widget_show rendering a native SuperOne surface', () => {
     expect(payload?.nativeType).toBe('image-gallery')
     expect(payload!.images![0].revisedPrompt).toBe('a cat')
     created.push(dirname(payload!.images![0].savedPath!))
+  })
+
+  it('shows a file on disk only when the caller may reach it, and says no more than that it is missing', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'widget-files-'))
+    created.push(dir)
+    const mine = join(dir, 'mine.png')
+    const theirs = join(dir, 'theirs.png')
+    writeFileSync(mine, Buffer.from(png, 'base64'))
+    writeFileSync(theirs, Buffer.from(png, 'base64'))
+    const show = (path: string) => executeWidgetShowTool(
+      { title: 'shots', template: '@native/image-gallery', data: { images: [{ path }] } },
+      { skipWidgetGate: true, sessionId: 'sess-native', fileAllowed: (candidate) => candidate === mine },
+    )
+
+    expect(parseNativeWidgetResult((await show(mine)).content[0].text)?.nativeType).toBe('image-gallery')
+    const refused = await show(theirs)
+    expect(refused.isError).toBe(true)
+    expect(refused.content[0].text).toBe(`[Error] images[0] points at a file that does not exist: ${theirs}`)
   })
 
   it('routes @native/video-gallery to the video surface', async () => {

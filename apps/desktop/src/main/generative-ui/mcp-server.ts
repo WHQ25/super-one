@@ -1,5 +1,6 @@
 import { superoneHome } from '../superone-home'
 import { randomUUID } from 'crypto'
+import { existsSync } from 'node:fs'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { checkCdnViolations } from '@superone/shared/generative-ui/cdn-allowlist'
 import { isNativeTemplateId, nativeTypeFromTemplateId, NATIVE_WIDGET_TYPES } from '@superone/shared/generative-ui/native-widgets'
@@ -33,6 +34,12 @@ interface WidgetToolsOptions {
    * undefined the local `resolveSessionRoot` path is used.
    */
   resolvePreviewerContext?: () => Promise<import('./files-previewer-payload').PreviewerBuildContext | undefined>
+  /**
+   * Set for a caller that may show only some of this desktop's files in a
+   * gallery (a bot on another computer: its own session's files). A path it
+   * does not allow is answered like one that is not there.
+   */
+  fileAllowed?: (path: string) => boolean
   /**
    * Whether this call's model gets the short acknowledgement instead of the payload.
    * Read at call time: it depends on who is calling. Absent means the full payload.
@@ -99,6 +106,7 @@ async function executeNativeWidget(
     outputDir: mediaGenOutputDir(opts?.sessionId),
     generationId: randomUUID(),
     grantFile: (path) => mediaFileGrants().add(path),
+    ...(opts?.fileAllowed ? { fileExists: (path: string) => opts.fileAllowed!(path) && existsSync(path) } : {}),
   })
   if (!built.payload) {
     return { content: [{ type: 'text' as const, text: built.error ?? '[Error] widget_show failed.' }], isError: true as const }

@@ -541,6 +541,62 @@ machine a session the bot starts without its owner mark is taken for the
 user's, and a bot that was given a device takes it from a chat of the user's
 that holds it, without a prompt.
 
+### From another computer or a sandbox
+
+A bot that runs on a paired machine or in a sandbox still calls tools that run
+on this desktop (Host Actions). There it acts on its own computer and its own
+session, not on the user's:
+
+- **Window.** `layout_act` and `layout_snapshot` arrange the bot's own session
+  and the window. A call that names another session is refused: any `target`
+  but the caller, `split_session`, `close_split`, and any `sessionId`,
+  `sessionIds` or `closeAll`. File paths in its own session already resolve on
+  its own computer. A snapshot of its own session still lists the sessions
+  shown beside it.
+- **Settings.** `config_read` answers with the settings its own computer keeps
+  (`settings.get` on its node), and `config_apply` changes those
+  (`settings.patch`), by the keys `config_read` returned, without asking the
+  user. This desktop's settings, providers and credentials are neither read
+  nor changed: a `resource` change is refused.
+- **Files on this desktop.** A tool that opens a file here opens only a file
+  of the calling session, mirrored from its computer into the session's sync
+  zone (`withinSessionZone`): the audio of `speech_transcribe`, the reference
+  files of `media_generate_image` and `media_generate_video`, the files of a
+  `widget_show` gallery, a file attached to a page (`browser_act` upload), and
+  every directory of the `miniapp_dev_*` tools. One path outside refuses the
+  whole call before anything is read. The arguments are listed per tool in
+  `OWN_FILE_ARGS`; a test walks every tool's schema and fails on a path or
+  address argument that has neither a rule nor a stated reason to need none.
+- **Browser addresses.** Its browser here loads and downloads web addresses
+  only (`http`, `https`, `about`, `data`). A `file:` or `local-file:` address
+  reads this desktop's disk, and a page loaded from one file can move on to
+  any other, so not even a file of the bot's own session is loaded that way:
+  it shows one with the files previewer or serves it on its own localhost.
+- **Mini-apps.** A mini-app runs in SuperOne on this desktop, so one installed
+  for every project is installed on the user's computer:
+  `miniapp_dev_setup` and `miniapp_dev_register` pass only the `project` scope
+  (and `none`), since the tools install computer-wide for any other. One the
+  bot registered from its own files still shows in the user's developer list
+  in Settings, where installing it is the user's choice.
+
+`mcp/host-tool-reach.ts` asks once per call, in the one entry every Host
+Action runs through and on the arguments the tool will get, node paths already
+mapped to this desktop. The upload, the navigation and the download ask again
+where they run, because `browser_act`, `browser_tabs`, `browser_network` and
+saved flows all end there. The
+rules are `bots/bot-desktop-reach.ts`, injected at startup. Only tools that
+have a rule are asked about, so every other tool is as it was. Whose session
+is calling is told the same way as for the grants above: the user's own
+session on a node is not held to any of this, a node no bot runs on is not
+even asked, and when a bot's node cannot say, a tool with a rule is refused.
+There is no list of tools a bot may name at all: a tool without a rule here
+runs as it does for any session on that node. Not covered by a rule:
+`widget_save` and `widget_list_templates` work on this desktop's own template
+store, `browser_tabs` with `localhost: "desktop"` opens this desktop's
+localhost in the bot's tab, and a page in that tab can itself request a
+`local-file:` address, which every browser profile serves from the folders
+the app may show media from.
+
 ## Rooms
 
 A room (`db-bot-rooms.ts`, `bots/bot-rooms.ts`) is group chat between the user

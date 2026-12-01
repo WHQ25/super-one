@@ -5,21 +5,38 @@
 
 import { isEnvironment } from '@superone/shared/environment/client-view'
 import { remoteProjectKey } from '@superone/shared/remote-resource-key'
+import type { BotReachDeps } from '../bots/bot-desktop-reach'
 import type { BotNodePort } from '../bots/bot-node'
 import { connectedEnvironment } from '../session/collaboration-remote'
 import { getEnvironmentHost } from './environment-host'
 import { RemoteEnvironmentGateway } from './remote-environment-gateway'
+import { withinSessionZone } from './sync-zone-paths'
+
+/** The gateway of the node behind a connection. Throws when that node is not connected. */
+async function nodeGateway(connectionId: string): Promise<RemoteEnvironmentGateway> {
+  const host = getEnvironmentHost()
+  const env = (await host.listEnvironments({ includeDescriptors: false })).find((item) => item.connectionId === connectionId)
+  const gw = env ? host.getGateway(env.environmentId) : null
+  if (!(gw instanceof RemoteEnvironmentGateway)) {
+    throw Object.assign(new Error('The bot\'s computer is not connected.'), { code: 'failed_precondition' })
+  }
+  return gw
+}
+
+/** What the rules for a node bot's reach onto this desktop read of this machine and of the bot's node. */
+export function environmentHostBotReachDeps(): BotReachDeps {
+  const settings = (answer: unknown): Record<string, unknown> => ((answer as { settings?: Record<string, unknown> } | null)?.settings ?? {})
+  return {
+    environmentIdOf: (connectionId) => getEnvironmentHost().environmentIdOf(connectionId),
+    withinSessionZone,
+    nodeSettings: async (connectionId) => settings(await (await nodeGateway(connectionId)).settingsGet()),
+    patchNodeSettings: async (connectionId, patch) => settings(await (await nodeGateway(connectionId)).settingsPatch(patch)),
+  }
+}
 
 export function environmentHostBotNodePort(): BotNodePort {
   const host = getEnvironmentHost()
-  const gateway = async (connectionId: string): Promise<RemoteEnvironmentGateway> => {
-    const env = (await host.listEnvironments({ includeDescriptors: false })).find((item) => item.connectionId === connectionId)
-    const gw = env ? host.getGateway(env.environmentId) : null
-    if (!(gw instanceof RemoteEnvironmentGateway)) {
-      throw Object.assign(new Error('The bot\'s computer is not connected.'), { code: 'failed_precondition' })
-    }
-    return gw
-  }
+  const gateway = nodeGateway
   return {
     async environment(environmentId) {
       const env = await connectedEnvironment(environmentId)

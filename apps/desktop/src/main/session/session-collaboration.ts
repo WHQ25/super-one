@@ -528,7 +528,7 @@ export async function requestSessionAgents(
         return {
           harnessId: profile?.harnessId ?? botParent.spec!.runtime.harnessId,
           requested: asked?.permissionMode as PermissionMode | undefined,
-          sandboxMode: asked?.sandboxMode && asked.sandboxMode !== 'off' ? asked.sandboxMode as SandboxMode : profile?.defaultConfig.sandboxMode,
+          sandboxMode: (asked?.sandboxMode as SandboxMode | undefined) ?? profile?.defaultConfig.sandboxMode,
         }
       }))
     } catch (error) {

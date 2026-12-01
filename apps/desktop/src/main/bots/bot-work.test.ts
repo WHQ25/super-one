@@ -108,6 +108,9 @@ describe('work sessions in the bot\'s environment', () => {
     // No setting of its own: the bot's sessions start on the platform's default, and so do its work sessions.
     const [asksOff] = await prepareBotLaunches(bot, [launch({ sandboxMode: 'off' })])
     expect(asksOff!.config).not.toHaveProperty('sandboxMode')
+    // The user's default for that agent being off does not turn it off either: the bot's own runs ignore that default.
+    const [defaultOff] = await prepareBotLaunches(bot, [launch({ sandboxMode: 'off' })], { sandboxMode: 'off' })
+    expect(defaultOff!.config).not.toHaveProperty('sandboxMode')
     const [asksOn] = await prepareBotLaunches(bot, [launch({ sandboxMode: 'off' })], { sandboxMode: 'on' })
     expect(asksOn!.config.sandboxMode).toBe('on')
     // Only a bot set to run outside the sandbox starts work sessions outside it.

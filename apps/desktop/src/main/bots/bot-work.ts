@@ -96,10 +96,10 @@ export interface BotLaunchWorker {
   /** The permission mode the bot named itself; a profile's or the user's default does not count. */
   requested?: PermissionMode
   /**
-   * The sandbox mode the launch gets where the bot's own setting leaves it
-   * open: the one the bot asked for when that turns the sandbox on, otherwise
-   * the user's default for this agent. Undefined is the platform's default,
-   * which the bot's own sessions start with too.
+   * The sandbox mode the bot asked for, or else the user's default for this
+   * agent. It counts only when it turns the sandbox on: the bot's own sessions
+   * start on the platform's default whatever the user's default says, and a
+   * work session is never less contained than they are.
    */
   sandboxMode?: SandboxMode
 }
@@ -124,15 +124,16 @@ function workPermissionMode(bot: BotRow, worker: BotLaunchWorker): PermissionMod
  * The harness sandbox a work session starts in. A bot that runs in it keeps
  * its work sessions in it where their harness has one (`on` stands in for a
  * mode it lacks). Otherwise the launch may turn the sandbox on but never off:
- * it starts as the bot's own sessions do, on the user's or the platform's
- * default, and unsandboxed only for a bot that is set so.
+ * it starts as the bot's own sessions do, on the platform's default
+ * (undefined here), and unsandboxed only for a bot that is set so.
  */
 function workSandboxMode(bot: BotRow, worker: BotLaunchWorker): SandboxMode | undefined {
   const own = bot.spec!.runtime.sandboxMode
   const offered = HARNESS_LAUNCH_OPTIONS[worker.harnessId].sandboxModes
-  if (own && own !== 'off') return offered.includes(own) ? own : offered.includes('on') ? 'on' : worker.sandboxMode
-  if (worker.sandboxMode && worker.sandboxMode !== 'off') return worker.sandboxMode
-  return own === 'off' && offered.includes('off') ? 'off' : worker.sandboxMode
+  const stricter = worker.sandboxMode && worker.sandboxMode !== 'off' ? worker.sandboxMode : undefined
+  if (own && own !== 'off') return offered.includes(own) ? own : offered.includes('on') ? 'on' : stricter
+  if (stricter) return stricter
+  return own === 'off' && offered.includes('off') ? 'off' : undefined
 }
 
 /**

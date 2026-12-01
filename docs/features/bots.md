@@ -341,9 +341,9 @@ an agent profile or the user's defaults carry never reaches a work session:
 - **Sandbox.** A bot that runs in its harness sandbox starts its work sessions
   in it where their harness has one (Claude, Cursor). A launch may turn the
   sandbox on, never off: without a setting of the bot's it starts as the bot's
-  own sessions do, on the user's default for that agent or the platform's, and
-  outside the sandbox only for a bot that is set so. On a harness without that
-  switch the session is not sandboxed by it.
+  own sessions do, on the platform's default, and outside the sandbox only
+  for a bot that is set so. On a harness without that switch the session is
+  not sandboxed by it.
 
 Work sessions granted before this keep the settings they were granted, and one
 the user raised while it was theirs keeps that mode when handed back. A bot on

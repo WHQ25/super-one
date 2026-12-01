@@ -50,6 +50,9 @@ export function accessFixture(view: Partial<BotAccessView> = {}): BotAccessView 
     computerAvailable: true,
     devices: [],
     deviceAsks: true,
+    runsElsewhere: false,
+    sessionRecords: false,
+    mediaGeneration: false,
     ...view,
   }
 }
@@ -59,6 +62,8 @@ export function changedAccess(view: BotAccessView, change: BotAccessChange, offe
   if (change.kind === 'user-chrome') return { ...view, userChrome: change.allowed }
   if (change.kind === 'browser-profile') return { ...view, browserProfileId: change.profileId ?? undefined }
   if (change.kind === 'computer-app') return { ...view, computerApps: view.computerApps.filter((app) => app.bundleId !== change.bundleId) }
+  if (change.kind === 'session-records') return { ...view, sessionRecords: change.allowed }
+  if (change.kind === 'media-generation') return { ...view, mediaGeneration: change.allowed }
   const rest = view.devices.filter((device) => device.deviceId !== change.deviceId)
   const added = change.allowed ? offered.find((device) => device.deviceId === change.deviceId) : undefined
   return { ...view, devices: added ? [...rest, added] : rest }

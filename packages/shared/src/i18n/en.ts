@@ -1233,6 +1233,10 @@ export type Messages = {
         userChrome: string
         userChromeHint: string
         userChromeUnavailable: string
+        sessionRecords: string
+        sessionRecordsHint: string
+        mediaGeneration: string
+        mediaGenerationHint: string
         computerApps: string
         computerAppsHint: string
         computerAppsUnavailable: string
@@ -7364,6 +7368,10 @@ export const en: Messages = {
         userChrome: 'My Chrome',
         userChromeHint: 'Let it drive your own Chrome through the extension, with everything you are signed in to there.',
         userChromeUnavailable: 'Only a bot that runs on this machine can use your Chrome.',
+        sessionRecords: 'My Session Records',
+        sessionRecordsHint: 'Let it list, search and read the sessions on your other machines, this one included. Without this it reads only the sessions on its own computer.',
+        mediaGeneration: 'Speech and Image Generation',
+        mediaGenerationHint: 'Let it use this desktop\'s speech and image tools. Your providers bill you for what it generates.',
         computerApps: 'Apps on This Computer',
         computerAppsHint: 'Apps it may operate without asking. It asks in its chat first; answering "Always allow" there adds the app here. The apps you always allow for your own chats are not its.',
         computerAppsUnavailable: 'Only a bot that runs on this machine can operate apps on it.',

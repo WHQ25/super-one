@@ -1,6 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { decode } from '@toon-format/toon'
-import { createEnvironmentArchiveTools } from './environment-archive-tools'
+import { createEnvironmentArchiveTools, setOtherMachinesPolicy } from './environment-archive-tools'
 
 const mocks = vi.hoisted(() => ({ list: vi.fn(), connect: vi.fn(), archive: vi.fn(), owner: vi.fn(), liveStatus: vi.fn(), localContext: vi.fn(), usage: vi.fn(), localUsage: vi.fn() }))
 vi.mock('./artifact-registry', () => ({ currentCallOwner: mocks.owner }))
@@ -100,5 +100,89 @@ describe('environment archive tools', () => {
     const missing = await tools.environmentGetInfo({ environmentIds: ['nope'] })
     expect(missing.isError).toBe(true)
     expect(missing.content[0].text).toMatch(/Unknown environment: nope/)
+  })
+})
+
+describe('a caller on a node that is held to its own machine', () => {
+  const REFUSAL = 'Reader reads the sessions of the computer it runs on.'
+  const policy = vi.fn(async ({ sessionId }: { sessionId: string; connectionId: string }) => (sessionId === 'bot-session' ? REFUSAL : null))
+  const allProjects = { query: 'why', allProjects: true }
+
+  beforeEach(() => {
+    policy.mockClear()
+    setOtherMachinesPolicy(policy)
+    mocks.list.mockResolvedValue([
+      { connectionId: 'local', environmentId: 'desktop', kind: 'local', label: 'Desktop', state: 'connected' },
+      { connectionId: 'connection', environmentId: 'node', kind: 'remote', label: 'Node', state: 'connected', capabilities: { methods: ['session.archive'] } },
+      { connectionId: 'other-connection', environmentId: 'studio', kind: 'remote', label: 'Studio', state: 'connected', capabilities: { methods: ['session.archive'] } },
+    ])
+  })
+  afterEach(() => setOtherMachinesPolicy(null))
+
+  it('reads its own machine without being asked about, and is refused every other', async () => {
+    mocks.owner.mockReturnValue('connection')
+    const tools = createEnvironmentArchiveTools('bot-session')
+    // Its own, by default and by its id.
+    expect((await tools.archiveRead('session_search', { query: 'why' }, local)).isError).toBeUndefined()
+    expect((await tools.archiveRead('session_list', { environmentId: 'node' }, local)).isError).toBeUndefined()
+    expect(policy).not.toHaveBeenCalled()
+    expect(mocks.archive).toHaveBeenCalledTimes(2)
+
+    // The user's desktop and another of the user's machines: nothing is read on either.
+    for (const environmentId of ['desktop', 'studio']) {
+      for (const tool of ['session_search', 'session_list', 'session_read', 'project_list', 'session_tag_list'] as const) {
+        const refused = await tools.archiveRead(tool, { ...allProjects, environmentId }, local)
+        expect(refused.isError, `${tool} ${environmentId}`).toBe(true)
+        expect(refused.content[0].text).toContain(REFUSAL)
+      }
+    }
+    expect(local).not.toHaveBeenCalled()
+    // Only its own node was ever connected to.
+    expect(mocks.connect.mock.calls.map(([connectionId]) => connectionId)).toEqual(['connection', 'connection'])
+    expect(mocks.archive).toHaveBeenCalledTimes(2)
+    expect(policy).toHaveBeenLastCalledWith({ sessionId: 'bot-session', connectionId: 'connection' })
+  })
+
+  it('knows a machine by any of its names', async () => {
+    mocks.owner.mockReturnValue('connection')
+    mocks.list.mockResolvedValue([
+      { connectionId: 'local', environmentId: 'desktop', environmentAliases: ['desktop-before-reinstall'], kind: 'local', label: 'Desktop', state: 'connected' },
+      { connectionId: 'connection', environmentId: 'node', environmentAliases: ['node-before-reinstall'], kind: 'remote', label: 'Node', state: 'connected', capabilities: { methods: ['session.archive'] } },
+    ])
+    const tools = createEnvironmentArchiveTools('bot-session')
+    const refused = await tools.archiveRead('session_list', { environmentId: 'desktop-before-reinstall', allProjects: true }, local)
+    expect(refused.content[0].text).toContain(REFUSAL)
+    expect(local).not.toHaveBeenCalled()
+    // Its own machine under an older name is still its own: the node decides what that name reads.
+    await tools.archiveRead('session_list', { environmentId: 'node-before-reinstall' }, local)
+    expect(policy).toHaveBeenCalledTimes(1)
+  })
+
+  it('is told about its own machine alone', async () => {
+    mocks.owner.mockReturnValue('connection')
+    const tools = createEnvironmentArchiveTools('bot-session')
+    const listed = decode((await tools.environmentGetInfo({ include: [] })).content[0].text) as { environments: Array<{ environmentId: string; isLocal: boolean }> }
+    expect(listed.environments).toEqual([expect.objectContaining({ environmentId: 'node', isLocal: true })])
+    expect((await tools.environmentGetInfo({ include: [], environmentIds: ['node'] })).isError).toBeUndefined()
+    const refused = await tools.environmentGetInfo({ include: ['usage'], environmentIds: ['node', 'desktop'] })
+    expect(refused.isError).toBe(true)
+    expect(refused.content[0].text).toContain(REFUSAL)
+    // No other machine's accounts were read on the way.
+    expect(mocks.localUsage).not.toHaveBeenCalled()
+  })
+
+  it('leaves a caller that is let, the user\'s own session on a node and a session on this desktop as they were', async () => {
+    mocks.owner.mockReturnValue('connection')
+    const users = createEnvironmentArchiveTools('users-remote-session')
+    expect((await users.archiveRead('session_search', { ...allProjects, environmentId: 'desktop' }, local)).isError).toBeUndefined()
+    expect(local).toHaveBeenCalledTimes(1)
+    expect((decode((await users.environmentGetInfo({ include: [] })).content[0].text) as { environments: unknown[] }).environments).toHaveLength(3)
+
+    policy.mockClear()
+    mocks.owner.mockReturnValue(undefined)
+    const here = createEnvironmentArchiveTools('bot-session')
+    expect((await here.archiveRead('session_search', { ...allProjects, environmentId: 'node' }, local)).isError).toBeUndefined()
+    expect((decode((await here.environmentGetInfo({ include: [] })).content[0].text) as { environments: unknown[] }).environments).toHaveLength(3)
+    expect(policy).not.toHaveBeenCalled()
   })
 })

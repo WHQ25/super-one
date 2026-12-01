@@ -1,7 +1,9 @@
 /**
  * What of the user's a bot may reach (docs/features/bots.md §What a bot may
  * reach of the user's). A bot starts with nothing of the user's: a browser
- * profile of its own and no way into the user's Chrome. The user grants more
+ * profile of its own, no way into the user's Chrome and, on another computer,
+ * no reading of the user's other machines and no use of this desktop's
+ * speech and image generation. The user grants more
  * per bot in the bot's Bot Info tab, and only there: no tool of any bot
  * reaches these setters, and a grant is no part of a bot's definition, so an
  * export carries none and an import starts without any.
@@ -22,6 +24,8 @@ const BROWSER_PROFILE = 'browser-profile'
 const USER_CHROME = 'user-chrome'
 const COMPUTER_APP = 'computer-app'
 const DEVICE = 'device'
+const SESSION_RECORDS = 'session-records'
+const MEDIA_GENERATION = 'media-generation'
 
 function failed(message: string): Error {
   return Object.assign(new Error(message), { code: 'failed_precondition' })
@@ -36,13 +40,20 @@ export interface BotAccess {
   /** The profile of the user's the bot browses in, when the user gave it one that still exists. */
   browserProfile: BrowserProfile | null
   userChrome: boolean
+  /** A bot on another computer may read the sessions of the user's other machines. */
+  sessionRecords: boolean
+  /** A bot on another computer may use this desktop's speech and image generation. */
+  mediaGeneration: boolean
 }
 
 export function botAccess(bot: BotRow): BotAccess {
   const granted = botGrants(bot.id, BROWSER_PROFILE)[0]
+  const away = !botRunsHere(bot)
   return {
     browserProfile: (granted && listUserBrowserProfiles().find((profile) => profile.id === granted)) || null,
     userChrome: botRunsHere(bot) && botGrants(bot.id, USER_CHROME).length > 0,
+    sessionRecords: away && botGrants(bot.id, SESSION_RECORDS).length > 0,
+    mediaGeneration: away && botGrants(bot.id, MEDIA_GENERATION).length > 0,
   }
 }
 
@@ -81,6 +92,9 @@ export function botAccessView(bot: BotRow): BotAccessView {
     computerAvailable: botRunsHere(bot),
     devices: botDevices(bot),
     deviceAsks: botRunsHere(bot),
+    runsElsewhere: !botRunsHere(bot),
+    sessionRecords: access.sessionRecords,
+    mediaGeneration: access.mediaGeneration,
   }
 }
 
@@ -121,6 +135,12 @@ export function setBotAccess(bot: BotRow, change: BotAccessChange, onThisMachine
     setBotGrant(bot.id, USER_CHROME, '', change.allowed === true)
     return
   }
+  if (change?.kind === 'session-records' || change?.kind === 'media-generation') {
+    // A bot on this machine is not held to these: there is nothing to give it.
+    if (change.allowed === true && botRunsHere(bot)) throw failed(`${bot.name} runs on this machine, where this does not apply.`)
+    setBotGrant(bot.id, change.kind === 'session-records' ? SESSION_RECORDS : MEDIA_GENERATION, '', change.allowed === true)
+    return
+  }
   throw Object.assign(new Error('Unknown access change.'), { code: 'invalid_argument' })
 }
 
@@ -128,4 +148,10 @@ export function setBotAccess(bot: BotRow, change: BotAccessChange, onThisMachine
 export function clearHostOnlyAccess(botId: string): void {
   clearBotGrants(botId, USER_CHROME)
   clearBotGrants(botId, COMPUTER_APP)
+}
+
+/** The bot moved to another computer: what the user let it reach from where it was is asked for again where it is now. */
+export function clearAwayOnlyAccess(botId: string): void {
+  clearBotGrants(botId, SESSION_RECORDS)
+  clearBotGrants(botId, MEDIA_GENERATION)
 }

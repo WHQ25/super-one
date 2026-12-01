@@ -519,6 +519,12 @@ device back in the panel also takes it from the bot's live sessions: the
 session grant an "always" left behind is dropped, and a device one of its
 sessions holds is released.
 
+Two more switches, **My Session Records** and **Speech and Image
+Generation**, are shown for a bot on another computer or in a sandbox only
+(§From another computer or a sandbox): a bot on this machine works where the
+user's sessions do, and neither applies to it. Both are dropped when the bot
+moves to another computer, so the user gives them again where it runs now.
+
 Grants are rows of `bot_grants` beside the bot, never part of its definition
 (`bots/bot-access.ts`). So an export carries none, an imported bot starts
 without any, and a deleted bot loses its own: a restore brings none back. The
@@ -572,6 +578,22 @@ session, not on the user's:
   reads this desktop's disk, and a page loaded from one file can move on to
   any other, so not even a file of the bot's own session is loaded that way:
   it shows one with the files previewer or serves it on its own localhost.
+- **Speech and images.** `speech_generate`, `speech_transcribe`,
+  `media_generate_image` and `media_generate_video` run on this desktop and
+  are billed to the user's providers. A bot uses them once the user turned on
+  **Speech and Image Generation** for it in the panel; until then each is
+  refused and the bot is told to ask the user, and so are
+  `speech_list_providers` and `media_list_providers`, which name the
+  providers the user set up. The file rule above holds with the grant too.
+- **Session records.** `session_list`, `session_search`, `session_read`,
+  `project_list` and `session_tag_list` read the bot's own computer. Another
+  machine of the user's, this desktop included, is read once the user turned
+  on **My Session Records** for the bot. Without it `environment_get_info`
+  tells the bot about its own machine alone. The rule sits in
+  `mcp/environment-archive-tools.ts`, after the machine a call names is
+  resolved, so another name for a machine is the same machine
+  (`setOtherMachinesPolicy`). On a paired machine "its own computer" holds
+  the user's sessions there as well.
 - **Mini-apps.** A mini-app runs in SuperOne on this desktop, so one installed
   for every project is installed on the user's computer:
   `miniapp_dev_setup` and `miniapp_dev_register` pass only the `project` scope

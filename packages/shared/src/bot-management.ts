@@ -234,6 +234,15 @@ export interface BotAccessView {
   devices: BotAccessDevice[]
   /** False for a bot on another computer or in a sandbox: it cannot ask in a chat here, so it uses only devices listed above. */
   deviceAsks: boolean
+  /**
+   * True for a bot on another computer or in a sandbox, which the two grants
+   * below are for. A bot on this machine works where the user's sessions do.
+   */
+  runsElsewhere: boolean
+  /** It may list, search and read the sessions on the user's other machines, this desktop included. Without it, only those on its own computer. */
+  sessionRecords: boolean
+  /** It may use this desktop's speech and image generation, which the user's providers bill for. */
+  mediaGeneration: boolean
 }
 
 export interface BotAccessDevice {
@@ -248,6 +257,9 @@ export type BotAccessChange =
   /** Taken back here; given only by the user's answer to the bot's request in its chat. */
   | { kind: 'computer-app'; bundleId: string; allowed: false }
   | { kind: 'device'; deviceId: string; allowed: boolean }
+  /** For a bot on another computer or in a sandbox only. */
+  | { kind: 'session-records'; allowed: boolean }
+  | { kind: 'media-generation'; allowed: boolean }
 
 export interface BotImportServer {
   name: string

@@ -9,7 +9,26 @@ import { currentCallOwner } from './artifact-registry'
 
 type EnvironmentHostLike = Pick<import('../environment/environment-host').EnvironmentHost, 'getGateway'>
 
+/**
+ * Why the session calling from a node may not read another machine's
+ * sessions; null when it may. Injected by whoever knows whose session it is
+ * (a bot's: docs/features/bots.md §What a bot may reach of the user's). With
+ * nothing set, every caller reads every machine as before.
+ */
+export type OtherMachinesPolicy = (call: { sessionId: string; connectionId: string }) => Promise<string | null>
+
+let otherMachinesPolicy: OtherMachinesPolicy | null = null
+
+export function setOtherMachinesPolicy(next: OtherMachinesPolicy | null): void {
+  otherMachinesPolicy = next
+}
+
 export function createEnvironmentArchiveTools(sessionId: string, connectionId?: string) {
+  /** Asked only about a call from a node that reaches past the caller's own machine. */
+  const otherMachinesRefusal = async (): Promise<string | null> => {
+    const callerConnection = connectionId ?? currentCallOwner() ?? 'local'
+    return callerConnection === 'local' || !otherMachinesPolicy ? null : otherMachinesPolicy({ sessionId, connectionId: callerConnection })
+  }
   const environments = async (includeDescriptors = false) => {
     const { getEnvironmentHost } = await import('../environment/environment-host')
     const host = getEnvironmentHost()
@@ -27,7 +46,13 @@ export function createEnvironmentArchiveTools(sessionId: string, connectionId?: 
         const unique = [...new Map(items.map(item => [item.environmentId, item])).values()]
         const unknown = (args.environmentIds ?? []).filter(id => !unique.some(item => isEnvironment(item, id)))
         if (unknown.length) throw new Error(`Unknown environment: ${unknown.join(', ')}. Call environment_get_info without environmentIds to list them.`)
-        const selected = args.environmentIds ? unique.filter(item => args.environmentIds!.includes(item.environmentId)) : unique
+        let selected = args.environmentIds ? unique.filter(item => args.environmentIds!.includes(item.environmentId)) : unique
+        // A caller held to its own machine is told about that one alone.
+        if (selected.some(item => item.environmentId !== source.environmentId)) {
+          const refusal = await otherMachinesRefusal()
+          if (refusal && args.environmentIds) throw new Error(refusal)
+          if (refusal) selected = selected.filter(item => item.environmentId === source.environmentId)
+        }
         const rows = await Promise.all(selected.map(async (item) => {
           const row = environmentRow(item, item.environmentId === source.environmentId)
           if (!include.has('hardware')) return row
@@ -44,6 +69,11 @@ export function createEnvironmentArchiveTools(sessionId: string, connectionId?: 
         const environmentId = selector === 'localhost' ? source.environmentId : selector
         const target = items.find(item => isEnvironment(item, environmentId))
         if (!target) throw new Error('Unknown environment. Discover IDs with environment_list.')
+        // Compared once the id is resolved, so another name for a machine is the same machine.
+        if (target.environmentId !== source.environmentId) {
+          const refusal = await otherMachinesRefusal()
+          if (refusal) throw new Error(refusal)
+        }
         if (target.kind !== 'local') {
           const descriptor = await host.connect(target.connectionId)
           if (!servesMethod(descriptor.capabilities, 'session.archive')) throw new Error('This host does not support archive queries. Upgrade it.')

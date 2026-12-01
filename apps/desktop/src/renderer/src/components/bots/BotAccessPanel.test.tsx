@@ -98,6 +98,31 @@ describe('BotAccessPanel', () => {
     expect(document.querySelector('[data-bot-access-devices]')?.textContent).toContain('it uses only the devices you add')
   })
 
+  it('offers a bot that runs elsewhere, and no other, the session records and the generation, each off until allowed', async () => {
+    const boxed = sandboxBotFixture({ state: 'stopped', backend: 'docker' })
+    const bots = api({ userChromeAvailable: false, computerAvailable: false, deviceAsks: false, runsElsewhere: true })
+    const { findByRole, getByRole, unmount } = render(<BotAccessPanel bot={boxed} api={bots} />)
+    const records = await findByRole('switch', { name: 'My Session Records' })
+    expect(records.getAttribute('aria-checked')).toBe('false')
+    expect(getByRole('switch', { name: 'Speech and Image Generation' }).getAttribute('aria-checked')).toBe('false')
+
+    fireEvent.click(records)
+    await waitFor(() => expect(getByRole('switch', { name: 'My Session Records' }).getAttribute('aria-checked')).toBe('true'))
+    expect(bots.setAccess).toHaveBeenLastCalledWith(boxed.id, { kind: 'session-records', allowed: true })
+    fireEvent.click(getByRole('switch', { name: 'Speech and Image Generation' }))
+    await waitFor(() => expect(getByRole('switch', { name: 'Speech and Image Generation' }).getAttribute('aria-checked')).toBe('true'))
+    expect(bots.setAccess).toHaveBeenLastCalledWith(boxed.id, { kind: 'media-generation', allowed: true })
+    fireEvent.click(getByRole('switch', { name: 'Speech and Image Generation' }))
+    await waitFor(() => expect(getByRole('switch', { name: 'Speech and Image Generation' }).getAttribute('aria-checked')).toBe('false'))
+    unmount()
+
+    // A bot on this machine works where the user's sessions do: neither applies.
+    const here = render(<BotAccessPanel bot={botFixture()} api={api({})} />)
+    await here.findByRole('switch', { name: 'My Chrome' })
+    expect(here.queryByRole('switch', { name: 'My Session Records' })).toBeNull()
+    expect(here.queryByRole('switch', { name: 'Speech and Image Generation' })).toBeNull()
+  })
+
   it('says so when the grants cannot be loaded, and loads them on a retry', async () => {
     const bots = api({ browserProfiles: profiles, userChrome: true, userChromeAvailable: true })
     bots.access.mockRejectedValueOnce(new Error('ipc closed'))

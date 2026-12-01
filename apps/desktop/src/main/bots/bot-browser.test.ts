@@ -108,6 +108,9 @@ describe('a bot\'s own browser profile', () => {
       computerAvailable: true,
       devices: [],
       deviceAsks: true,
+      runsElsewhere: false,
+      sessionRecords: false,
+      mediaGeneration: false,
     })
   })
 

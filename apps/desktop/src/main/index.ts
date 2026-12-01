@@ -131,7 +131,8 @@ import { getRoomFloor, RoomFloor, setRoomFloor } from './bots/bot-rooms'
 import { BotWorkRequests, getBotWorkRequests, setBotWorkRequests } from './bots/bot-work-requests'
 import { botPauseHooks } from './bots/bot-pause'
 import { botComputerScopes, botDeviceGrants } from './bots/bot-control'
-import { botDesktopReach } from './bots/bot-desktop-reach'
+import { botDesktopReach, botSessionRecordsRefusal } from './bots/bot-desktop-reach'
+import { setOtherMachinesPolicy } from './mcp/environment-archive-tools'
 import { setHostToolReach } from './mcp/host-tool-reach'
 import { setComputerUseGrantScopes } from './computer-use/grant-owner'
 import { setDeviceAgentGrantsResolver } from './device-agent'
@@ -804,6 +805,7 @@ setComputerUseGrantScopes(botComputerScopes(() => macBundleIdentifier() ?? (proc
 setDeviceAgentGrantsResolver(botDeviceGrants)
 // A bot on a node or in a sandbox acts on its own computer and its own session: not on this desktop's settings, files or other sessions.
 setHostToolReach(botDesktopReach(() => import('./environment/bot-node-port').then(({ environmentHostBotReachDeps }) => environmentHostBotReachDeps())))
+setOtherMachinesPolicy(botSessionRecordsRefusal)
 setBotToolScopeResolver((sessionId) => {
   const owner = getBotService()?.isEnabled() ? getBotService()!.sessionBot(sessionId) : null
   return owner && !owner.review && owner.bot.homePath && owner.bot.spec ? { home: owner.bot.homePath, harnessId: owner.bot.spec.runtime.harnessId } : null

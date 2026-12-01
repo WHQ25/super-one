@@ -28,8 +28,10 @@ function Granted({ name, detail, disabled, onRemove }: { name: string; detail?: 
 /**
  * What of the user's a bot may reach: the browser profile it browses in,
  * whether it may use the user's Chrome, the apps on this computer it may
- * operate and the devices it may take. A bot starts with none of it, and only
- * the user changes that, here.
+ * operate, the devices it may take and, for a bot on another computer,
+ * whether it may read the user's other machines' sessions and use this
+ * desktop's speech and image generation. A bot starts with none of it, and
+ * only the user changes that, here.
  */
 export function BotAccessPanel({ bot, api }: { bot: Pick<BotSummary, 'id' | 'spec'>; api: Pick<BotManagementAPI, 'access' | 'setAccess' | 'accessDevices'> }) {
   const { t } = useTranslation()
@@ -39,6 +41,8 @@ export function BotAccessPanel({ bot, api }: { bot: Pick<BotSummary, 'id' | 'spe
   /** The devices that can be added: null while the list is closed, 'loading' while it is being read. */
   const [offered, setOffered] = useState<BotAccessDevice[] | 'loading' | null>(null)
   const computer = bot.spec.computer.kind
+  /** Which computer it runs on: a move between two of them changes what holds, as a move here does. */
+  const where = 'environmentId' in bot.spec.computer ? `${computer}:${bot.spec.computer.environmentId}` : computer
 
   const load = useCallback(() => {
     let alive = true
@@ -49,7 +53,7 @@ export function BotAccessPanel({ bot, api }: { bot: Pick<BotSummary, 'id' | 'spe
     return () => { alive = false }
   }, [api, bot.id])
   // Loaded again after a move to another computer, which changes what can be granted.
-  useEffect(load, [load, computer])
+  useEffect(load, [load, where])
 
   const change = async (next: BotAccessChange) => {
     setBusy(true)
@@ -133,6 +137,23 @@ export function BotAccessPanel({ bot, api }: { bot: Pick<BotSummary, 'id' | 'spe
           onCheckedChange={(allowed) => void change({ kind: 'user-chrome', allowed })}
         />
       </div>
+      {view.runsElsewhere && ([
+        ['session-records', 'sessionRecords', view.sessionRecords],
+        ['media-generation', 'mediaGeneration', view.mediaGeneration],
+      ] as const).map(([kind, key, allowed]) => (
+        <div key={kind} className="flex items-start justify-between gap-3 px-3 py-2.5" data-bot-access-grant={kind}>
+          <div className="min-w-0 space-y-0.5">
+            <p className="text-xs font-medium text-foreground">{t(`${P}.${key}`)}</p>
+            <p className="text-[11px] leading-relaxed text-muted-foreground">{t(`${P}.${key}Hint`)}</p>
+          </div>
+          <Switch
+            aria-label={t(`${P}.${key}`)}
+            checked={allowed}
+            disabled={busy}
+            onCheckedChange={(next) => void change({ kind, allowed: next })}
+          />
+        </div>
+      ))}
       <div className="space-y-1.5 px-3 py-2.5" data-bot-access-apps>
         <div className="min-w-0 space-y-0.5">
           <p className="text-xs font-medium text-foreground">{t(`${P}.computerApps`)}</p>

@@ -11,6 +11,17 @@ vi.mock('electron', () => ({
 }))
 vi.mock('../logger', () => ({ default: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 vi.mock('../app-settings-service', () => ({ readAppSettings: () => ({}) }))
+vi.mock('../environment/environment-host', () => ({
+  getEnvironmentHost: () => ({
+    listEnvironments: async () => [
+      { connectionId: 'local', environmentId: 'desktop', kind: 'local', label: 'Desktop', state: 'connected' },
+      { connectionId: 'conn-1', environmentId: 'node', kind: 'remote', label: 'Node', state: 'connected', capabilities: { methods: ['session.archive'] } },
+    ],
+    connect: async () => ({ environmentId: 'node', capabilities: { methods: ['session.archive'] } }),
+    getGateway: () => ({ sessions: { archive: async () => ({ content: [{ type: 'text', text: 'the node\'s own sessions' }] }) } }),
+    environmentIdOf: () => 'node',
+  }),
+}))
 vi.mock('./guides/overview.md?raw', () => ({ default: 'overview' }))
 vi.mock('./guides/manifest.md?raw', () => ({ default: 'manifest' }))
 vi.mock('./guides/permissions.md?raw', () => ({ default: 'permissions' }))
@@ -27,6 +38,7 @@ vi.mock('./guides/tools.md?raw', () => ({ default: 'tools' }))
 
 import { executeSuperoneMcpTool } from './superone-mcp-tool-surface'
 import { setHostToolReach } from './host-tool-reach'
+import { setOtherMachinesPolicy } from './environment-archive-tools'
 
 /**
  * The widget tools run through the same dispatcher as the stdio bridge, DeepSeek and a
@@ -35,6 +47,7 @@ import { setHostToolReach } from './host-tool-reach'
  */
 afterEach(() => {
   setHostToolReach(null)
+  setOtherMachinesPolicy(null)
   rmSync(USER_DATA, { recursive: true, force: true })
 })
 
@@ -85,5 +98,26 @@ describe('a call from a node, held to what its session may reach here', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
+  })
+})
+
+describe('the session tools called from a node, held to the caller\'s own machine', () => {
+  it('read that machine and are refused this desktop, each of them', async () => {
+    const asked: string[] = []
+    setOtherMachinesPolicy(async ({ sessionId, connectionId }) => {
+      asked.push(`${sessionId}@${connectionId}`)
+      return 'reads the sessions of the computer it runs on'
+    })
+    for (const toolName of ['session_list', 'session_search', 'session_read', 'project_list', 'session_tag_list']) {
+      const refused = await executeSuperoneMcpTool('node-session', toolName, { environmentId: 'desktop', allProjects: true, query: 'why', sessionId: 's1' }, undefined, 'conn-1')
+      expect(refused.isError, toolName).toBe(true)
+      expect(refused.content[0]!.text, toolName).toContain('reads the sessions of the computer it runs on')
+    }
+    expect(asked).toEqual(Array(5).fill('node-session@conn-1'))
+    const own = await executeSuperoneMcpTool('node-session', 'session_list', {}, undefined, 'conn-1')
+    expect(own.content[0]!.text).toBe('the node\'s own sessions')
+    const info = await executeSuperoneMcpTool('node-session', 'environment_get_info', { include: [] }, undefined, 'conn-1')
+    expect(info.content[0]!.text).toContain('node')
+    expect(info.content[0]!.text).not.toContain('desktop')
   })
 })

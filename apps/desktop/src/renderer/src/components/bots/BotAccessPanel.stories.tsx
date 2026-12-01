@@ -17,7 +17,7 @@ const bot = botFixture()
 const boxed = sandboxBotFixture({ state: 'stopped', backend: 'docker' })
 const profiles = [{ id: 'default', name: 'Default' }, { id: 'a1b2c3d4', name: 'Work' }, { id: 'e5f6a7b8', name: 'A profile with a rather long name for the bank and tax sites' }]
 const nothing = { browserProfiles: profiles }
-const away = { userChromeAvailable: false, computerAvailable: false, deviceAsks: false }
+const away = { userChromeAvailable: false, computerAvailable: false, deviceAsks: false, runsElsewhere: true }
 const apps = [{ bundleId: 'com.apple.Notes', app: 'Notes' }, { bundleId: 'com.figma.Desktop', app: 'Figma' }, { bundleId: 'com.example.a-rather-long-application-name', app: 'An app with a rather long name that has to be cut' }]
 const devices = [
   { deviceId: 'ios-sim:4F1C', name: 'iPhone 17 Pro (iOS 26.4)' },
@@ -44,6 +44,28 @@ export const GivenTheUsersProfileAndChrome: Story = {
 /** A bot in a sandbox that was given one of the user's profiles: the panel warns, and Chrome cannot be allowed. */
 export const SandboxBotWithTheUsersProfile: Story = {
   args: { bot: boxed, api: botApiFixture([boxed], { access: { ...nothing, ...away, browserProfileId: 'e5f6a7b8' } }) },
+}
+
+/**
+ * A bot on another computer or in a sandbox has two more switches, both off
+ * until the user turns them on: reading the user's other machines' sessions,
+ * and using this desktop's speech and image generation.
+ */
+export const BotElsewhereGrants: Story = {
+  args: { bot: boxed, api: botApiFixture([boxed], { access: { ...nothing, ...away } }) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const records = await canvas.findByRole('switch', { name: 'My Session Records' })
+    await expect(records).not.toBeChecked()
+    await expect(canvas.getByRole('switch', { name: 'Speech and Image Generation' })).not.toBeChecked()
+    await userEvent.click(records)
+    await expect(await canvas.findByRole('switch', { name: 'My Session Records' })).toBeChecked()
+  },
+}
+
+/** Both given: the bot reads the user's other machines and generates with the user's providers. */
+export const BotElsewhereGivenBoth: Story = {
+  args: { bot: boxed, api: botApiFixture([boxed], { access: { ...nothing, ...away, sessionRecords: true, mediaGeneration: true, devices: devices.slice(0, 1) } }) },
 }
 
 /** Apps the user always allowed for this bot from its chat, and devices it was given. Each is taken back with its button. */

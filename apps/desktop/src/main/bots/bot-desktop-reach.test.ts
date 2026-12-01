@@ -40,7 +40,9 @@ import { hostToolReach, setHostToolReach } from '../mcp/host-tool-reach'
 import { configureBotService, _resetBotServiceForTests, type BotService } from './bot-service'
 import { _resetBotBrowserForTests } from './bot-browser'
 import { _resetNodeBotSessionsForTests } from './bot-node'
-import { botDesktopReach, type BotReachDeps } from './bot-desktop-reach'
+import { botDesktopReach, botSessionRecordsRefusal, type BotReachDeps } from './bot-desktop-reach'
+import { botAccessView, setBotAccess } from './bot-access'
+import { getBotRow } from '../db-bots'
 import { sessionZoneDir } from '../media-output-paths'
 import { withinSessionZone } from '../environment/sync-zone-paths'
 
@@ -51,6 +53,10 @@ let bots: BotService
 let settings: Record<string, unknown>
 let patches: Array<{ connectionId: string; patch: Record<string, unknown> }>
 let depsLoaded: number
+/** The sandbox bot, whose session `run-1` the calls below come from. */
+let readerId: string
+/** The user's switch in the bot's Bot Info tab. */
+const allow = (kind: 'session-records' | 'media-generation', allowed = true) => setBotAccess(getBotRow(readerId)!, { kind, allowed })
 
 const spec = (name: string, computer: BotSpec['computer']): BotSpec => ({ version: 1, name, description: name, runtime: { harnessId: 'claude' }, computer })
 
@@ -95,6 +101,7 @@ beforeEach(() => {
   _resetBotBrowserForTests()
   bots = configureBotService({ superoneHome: () => home, isEnabled: () => true, defaultHarness: () => 'claude', getSession: () => null, disposeSession: async () => {} })
   const reader = bots.create({ spec: spec('Reader', { kind: 'sandbox', environmentId: 'superone-bot-4f2a9c1e' }) })
+  readerId = reader.id
   insertBotSandboxRow({ name: 'superone-bot-4f2a9c1e', botId: reader.id, backend: 'docker', port: 49_201, guiPort: null })
   setBotSandboxNode('superone-bot-4f2a9c1e', { environmentId: 'env-sbx', connectionId: 'conn-sbx' })
   const ops = bots.create({ spec: spec('Ops', { kind: 'remote', environmentId: 'env-mac' }) })
@@ -112,13 +119,16 @@ afterEach(() => {
 describe('a bot on another computer, on this desktop', () => {
   it('leaves the user\'s own session on a node alone, for every tool that has a rule', async () => {
     const reach = botDesktopReach(async () => deps)
-    const covered = new Set(['layout_act', 'layout_snapshot', 'config_read', 'config_apply', 'speech_transcribe', 'media_generate_image', 'media_generate_video', 'browser_navigate', 'browser_download', 'browser_upload_file', 'miniapp_dev_setup', 'miniapp_dev_register', 'miniapp_dev_pack', 'miniapp_dev_update_types', 'widget_show', 'read_manual', 'session_list', 'automation_list'].filter((toolName) => reach.covers(toolName)))
-    expect(covered.size).toBe(15)
+    const covered = new Set(['layout_act', 'layout_snapshot', 'config_read', 'config_apply', 'speech_list_providers', 'media_list_providers', 'speech_generate', 'speech_transcribe', 'media_generate_image', 'media_generate_video', 'browser_navigate', 'browser_download', 'browser_upload_file', 'miniapp_dev_setup', 'miniapp_dev_register', 'miniapp_dev_pack', 'miniapp_dev_update_types', 'widget_show', 'read_manual', 'session_list', 'automation_list'].filter((toolName) => reach.covers(toolName)))
+    expect(covered.size).toBe(18)
     for (const [toolName, args] of [
       ['layout_act', { action: 'close_tab', target: 'foreground', tab: 't1' }],
       ['layout_snapshot', { target: { environmentId: 'env-other', sessionId: 'someone' } }],
       ['config_read', {}],
       ['config_apply', { changes: [{ key: 'theme', value: 'dark' }] }],
+      ['speech_list_providers', {}],
+      ['media_list_providers', {}],
+      ['speech_generate', { text: 'hello' }],
       ['speech_transcribe', { path: '/Users/me/notes.m4a' }],
       ['media_generate_image', { prompt: 'x', reference_image_paths: ['/Users/me/a.png'] }],
       ['media_generate_video', { prompt: 'x', first_frame_path: '/Users/me/a.png' }],
@@ -237,7 +247,67 @@ describe('a bot on another computer, on this desktop', () => {
     })
   })
 
+  describe('speech and images, billed to the user\'s providers', () => {
+    it('are not its to use until the user lets this bot, and are taken back with the switch', async () => {
+      const memo = put(own('memo.m4a'))
+      for (const [toolName, args] of [
+        ['speech_generate', { text: 'hello' }],
+        ['speech_transcribe', { path: memo }],
+        ['media_generate_image', { prompt: 'a cat' }],
+        ['media_generate_video', { prompt: 'a cat' }],
+      ] as Array<[string, Record<string, unknown>]>) {
+        expect(await refused(toolName, args), toolName).toContain('may not use this desktop\'s speech and image generation')
+      }
+      allow('media-generation')
+      expect(await boxed('speech_generate', { text: 'hello' })).toEqual({})
+      expect(await boxed('speech_transcribe', { path: memo })).toEqual({})
+      expect(await boxed('media_generate_image', { prompt: 'a cat' })).toEqual({})
+      // Being let to generate does not open the user's files to it.
+      expect(await refused('speech_transcribe', { path: put(users('meeting.m4a')) })).toContain('not one of this session\'s')
+      allow('media-generation', false)
+      expect(await refused('speech_generate', { text: 'hello' })).toContain('may not use')
+      // Which providers the user set up is told with the same switch.
+      expect(await refused('speech_list_providers')).toContain('may not use')
+      expect(await refused('media_list_providers')).toContain('may not use')
+      allow('media-generation')
+      expect(await boxed('speech_list_providers')).toEqual({})
+      expect(await boxed('media_list_providers')).toEqual({})
+    })
+  })
+
+  describe('the sessions of the user\'s other machines', () => {
+    it('are not its to read until the user lets this bot', async () => {
+      const call = { sessionId: 'run-1', connectionId: 'conn-sbx' }
+      expect(await botSessionRecordsRefusal(call)).toContain('Reader reads the sessions of the computer it runs on')
+      allow('session-records')
+      expect(await botSessionRecordsRefusal(call)).toBeNull()
+      // One grant is not the other.
+      expect(await refused('speech_generate', { text: 'hello' })).toContain('may not use')
+      allow('session-records', false)
+      expect(await botSessionRecordsRefusal(call)).not.toBeNull()
+      // The user's own session on a node is nobody's to hold back.
+      expect(await botSessionRecordsRefusal({ sessionId: 'users-remote-session', connectionId: 'conn-mac' })).toBeNull()
+    })
+
+    it('are a grant for a bot on another computer only, shown as such, and dropped when the bot moves', async () => {
+      expect(botAccessView(getBotRow(readerId)!)).toMatchObject({ runsElsewhere: true, sessionRecords: false, mediaGeneration: false })
+      allow('session-records')
+      allow('media-generation')
+      expect(botAccessView(getBotRow(readerId)!)).toMatchObject({ sessionRecords: true, mediaGeneration: true })
+
+      const scout = bots.create({ spec: spec('Scout', { kind: 'host' }) })
+      expect(botAccessView(scout)).toMatchObject({ runsElsewhere: false, sessionRecords: false, mediaGeneration: false })
+      expect(() => setBotAccess(scout, { kind: 'session-records', allowed: true })).toThrow('runs on this machine')
+
+      // Moved to another computer, it asks the user again there.
+      await bots.applyUpdate(readerId, spec('Reader', { kind: 'remote', environmentId: 'env-mac' }))
+      expect(botAccessView(getBotRow(readerId)!)).toMatchObject({ runsElsewhere: true, sessionRecords: false, mediaGeneration: false })
+    })
+  })
+
   describe('files on this desktop', () => {
+    beforeEach(() => allow('media-generation'))
+
     it('opens a file of its own session, and no other', async () => {
       expect(await boxed('speech_transcribe', { path: put(own('memo.m4a')) })).toEqual({})
       const meeting = put(users('meeting.m4a'))

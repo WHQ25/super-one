@@ -26,7 +26,7 @@ import { baseSessionProviderId } from '@superone/shared/session-provider-definit
 import { botHomePath, createBotHome, removeBotHome, writeBotJson } from '@superone/runtime/fs/bot-home'
 import type { BotImportExclusions } from '@superone/shared/bot-management'
 import { newSandboxName } from '@superone/shared/bot-sandbox'
-import { clearHostOnlyAccess } from './bot-access'
+import { clearAwayOnlyAccess, clearHostOnlyAccess } from './bot-access'
 import { installBotImport } from './bot-import'
 import {
   botForSession,
@@ -391,6 +391,8 @@ export class BotService {
       }
       if (moved) {
         releaseBotNodeRoutine(id)
+        // Reading the user's other machines and generating on this one were given to the bot where it ran: not carried to another computer.
+        clearAwayOnlyAccess(id)
         // Routines stored here are never started for a bot on another computer, and what the user let it reach on this machine alone goes with the move.
         if (from.kind === 'host') {
           left = { computer: 'host', routines: deleteBotRoutineRows(id) }

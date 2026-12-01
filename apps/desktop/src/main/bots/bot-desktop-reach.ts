@@ -13,6 +13,10 @@
  *   loads and downloads web addresses only.
  * - **Mini-apps.** Built from its own files, and never installed for every
  *   project of this computer.
+ * - **Speech and images.** This desktop's generation, billed to the user's
+ *   providers, once the user let this bot use it.
+ * - **Session records.** Those of its own computer; the user's other
+ *   machines once the user let this bot read them.
  *
  * The user's own sessions on a node are not held to any of this.
  */
@@ -20,6 +24,7 @@
 import { LAYOUT_ACT_ACTIONS, type LayoutActAction } from '@superone/shared/layout-control'
 import type { BotRow } from '../db-bots'
 import type { HostToolReach, HostToolReply, HostToolVerdict } from '../mcp/host-tool-reach'
+import { botAccess } from './bot-access'
 import { nodeSessionBot } from './bot-caller'
 
 /** The parts of this machine and of the bot's node the rules read, so their tests need neither. */
@@ -215,6 +220,18 @@ const webAddressOnly: Rule = (call) => {
   return { refuse: `${call.bot.name} runs on another computer: from here its browser opens web addresses only, not ${scheme} ones, which read files of the user's computer. To show a file of its own, use widget_show with @native/files-previewer, or serve it on its own localhost.` }
 }
 
+// ─── Speech and images ───
+
+/** This desktop's speech and image generation is billed to the user's providers: a bot uses it once the user let it. */
+function userBilled(then: Rule = () => null): Rule {
+  return (call) => {
+    if (!botAccess(call.bot).mediaGeneration) {
+      return { refuse: `${call.bot.name} may not use this desktop's speech and image generation, which the user's providers bill for. Only the user can allow it, in the bot's Bot Info tab. Tell the user if the task needs it.` }
+    }
+    return then(call)
+  }
+}
+
 // ─── Mini-apps ───
 
 /**
@@ -238,9 +255,13 @@ const RULES: Record<string, Rule> = {
   layout_act: layoutAct,
   config_read: configRead,
   config_apply: configApply,
-  speech_transcribe: ownFiles('speech_transcribe'),
-  media_generate_image: ownFiles('media_generate_image'),
-  media_generate_video: ownFiles('media_generate_video'),
+  // Which providers the user set up is the user's to tell as well.
+  speech_list_providers: userBilled(),
+  media_list_providers: userBilled(),
+  speech_generate: userBilled(),
+  speech_transcribe: userBilled(ownFiles('speech_transcribe')),
+  media_generate_image: userBilled(ownFiles('media_generate_image')),
+  media_generate_video: userBilled(ownFiles('media_generate_video')),
   // The gallery's entries are read where the widget is built; it shows only the files this allows.
   widget_show: (call) => ({ fileAllowed: (path) => call.deps.withinSessionZone(call.sessionId, path) }),
   // Reached through browser_tabs, browser_network and saved flows as well, so the navigation and the download themselves ask (mcp/browser-mcp-tools.ts).
@@ -269,4 +290,15 @@ export function botDesktopReach(loadDeps: () => Promise<BotReachDeps>): HostTool
       return rule({ bot, sessionId, connectionId, environmentId: deps.environmentIdOf(connectionId), args, deps })
     },
   }
+}
+
+/**
+ * Why a session on a node may not read the sessions of another machine; null
+ * when it may. A bot reads those of the computer it runs on, and the user's
+ * other machines, this desktop included, once the user let it.
+ */
+export async function botSessionRecordsRefusal(call: { sessionId: string; connectionId: string }): Promise<string | null> {
+  const bot = await nodeSessionBot(call.connectionId, call.sessionId)
+  if (!bot || botAccess(bot).sessionRecords) return null
+  return `${bot.name} reads the sessions of the computer it runs on. The user's other machines are not its to read: only the user can allow that, in the bot's Bot Info tab.`
 }

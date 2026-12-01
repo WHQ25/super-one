@@ -89,15 +89,23 @@ function ownedSlice(view: Uint8Array): Uint8Array<ArrayBuffer> {
   return out as Uint8Array<ArrayBuffer>
 }
 
+function chunkCountOf(plainLength: number): number {
+  return plainLength === 0 ? 1 : Math.ceil(plainLength / FILE_CHUNK_SIZE)
+}
+
+/** Byte length of the chunked envelope `encryptBytesChunked` produces for a plaintext length. */
+export function chunkedEnvelopeSize(plainLength: number): number {
+  return FILE_ENVELOPE_HEADER_SIZE + plainLength + chunkCountOf(plainLength) * (FILE_GCM_IV_SIZE + FILE_GCM_TAG_SIZE)
+}
+
 export async function encryptBytesChunked(
   aesKey: webcrypto.CryptoKey,
   plaintext: Uint8Array,
   r2Key: string,
   channelKeyHex: string,
 ): Promise<Uint8Array> {
-  const chunkCount = plaintext.length === 0 ? 1 : Math.ceil(plaintext.length / FILE_CHUNK_SIZE)
-  const perChunkOverhead = FILE_GCM_IV_SIZE + FILE_GCM_TAG_SIZE
-  const totalSize = FILE_ENVELOPE_HEADER_SIZE + plaintext.length + chunkCount * perChunkOverhead
+  const chunkCount = chunkCountOf(plaintext.length)
+  const totalSize = chunkedEnvelopeSize(plaintext.length)
   const out = new Uint8Array(totalSize)
   const view = new DataView(out.buffer)
   out[0] = FILE_ENVELOPE_VERSION

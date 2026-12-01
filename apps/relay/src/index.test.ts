@@ -67,3 +67,39 @@ describe('relay /files/delete-url', () => {
     expect(res.status).toBe(503)
   })
 })
+
+describe('relay /files/upload-url', () => {
+  const HOUR = 3_600_000
+
+  async function uploadUrl(env: Record<string, unknown>) {
+    const ts = Date.now().toString()
+    const sig = await computeHmacToken(CHANNEL_KEY, 'desktop', ts)
+    const key = `files/${await computeRoomId(CHANNEL_KEY)}/abcdef.bin`
+    const res = await worker.fetch(new Request('https://relay.test/files/upload-url', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ channelKey: CHANNEL_KEY, role: 'desktop', ts, sig, key }),
+    }), makeEnv(env))
+    expect(res.status).toBe(200)
+    return (await res.json()) as { uploadUrl?: string; exists?: boolean }
+  }
+  const bucketWith = (ageMs: number | null) => ({
+    head: async () => (ageMs === null ? null : { uploaded: new Date(Date.now() - ageMs) }),
+  })
+
+  it('reports a staged object that outlives its download', async () => {
+    const json = await uploadUrl({ FILE_STAGING: bucketWith(HOUR), FILE_STAGING_MAX_AGE_HOURS: '24' })
+    expect(json).toMatchObject({ exists: true, uploadUrl: expect.stringMatching(/X-Amz-Signature=/) })
+  })
+
+  it.each([
+    ['missing object', { FILE_STAGING: bucketWith(null), FILE_STAGING_MAX_AGE_HOURS: '24' }],
+    ['object near expiry', { FILE_STAGING: bucketWith(24 * HOUR - 60_000), FILE_STAGING_MAX_AGE_HOURS: '24' }],
+    ['unset max age', { FILE_STAGING: bucketWith(HOUR) }],
+    ['failing bucket', { FILE_STAGING: { head: async () => { throw new Error('down') } }, FILE_STAGING_MAX_AGE_HOURS: '24' }],
+  ])('asks for an upload on %s', async (_case, env) => {
+    const json = await uploadUrl(env)
+    expect(json.exists).toBeUndefined()
+    expect(json.uploadUrl).toMatch(/X-Amz-Signature=/)
+  })
+})

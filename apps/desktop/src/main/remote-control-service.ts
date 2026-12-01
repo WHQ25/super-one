@@ -243,7 +243,7 @@ export class RemoteControlService {
 
   async uploadFileToRelay(
     realPath: string,
-    meta: { mimeType: string; size: number },
+    meta: { mimeType: string; size: number; modifiedAt: number },
     sessionId: string,
     deviceId: string,
     onProgress?: (loadedFraction: number) => void,

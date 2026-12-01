@@ -75,7 +75,7 @@ export async function readPhoneFile(input: PhoneFileInput, source: PhoneFileSour
       return { ok: true, url, ...metadata(file), expiresAt: Date.now() + 60_000 }
     }
     if (!source.deviceId) return failure('no_transport', 'relay file needs the requesting device')
-    const result = await remote.uploadFileToRelay(file.realPath, { mimeType: file.mimeType, size: file.size }, input.sessionId ?? 'no-session', source.deviceId)
+    const result = await remote.uploadFileToRelay(file.realPath, { mimeType: file.mimeType, size: file.size, modifiedAt: file.modifiedAt }, input.sessionId ?? 'no-session', source.deviceId)
     return { ok: true, url: result.downloadUrl, ...metadata(file), expiresAt: result.expiresAt, ...(result.encryption ? { encryption: result.encryption } : {}) }
   } catch (error) {
     log.error('[phone-files] transfer failed:', error)

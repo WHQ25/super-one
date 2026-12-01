@@ -1,6 +1,6 @@
 import { webcrypto } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
-import { computeHmacToken, computeRoomId, decryptBytesChunked, encryptBytesChunked } from './remote-control-crypto'
+import { chunkedEnvelopeSize, computeHmacToken, computeRoomId, decryptBytesChunked, encryptBytesChunked } from './remote-control-crypto'
 
 const encoder = new TextEncoder()
 
@@ -61,46 +61,62 @@ function countingStream(data: Uint8Array, onProgress: (loadedFraction: number) =
   })
 }
 
+const stagingUploads = new Map<string, Promise<void>>()
+
+/** Concurrent requests for one key share a single upload. */
+function stageOnce(key: string, upload: () => Promise<void>): Promise<void> {
+  const running = stagingUploads.get(key)
+  if (running) return running
+  const pending = upload().finally(() => stagingUploads.delete(key))
+  stagingUploads.set(key, pending)
+  return pending
+}
+
 export async function uploadFileToRelay(
   realPath: string,
-  meta: { mimeType: string; size: number },
+  meta: { mimeType: string; size: number; modifiedAt: number },
   sessionId: string,
   context: RelayFileUploadContext,
   onProgress?: (loadedFraction: number) => void,
 ): Promise<RelayUploadResult> {
   const roomId = await computeRoomId(context.roomKeyHex)
-  const ts = Date.now()
-  const keyHash = await sha256Hex(`${realPath}:${sessionId}:${ts}`)
+  const fileKeys = await fileKeysOf(context)
+  // One object per phone, conversation and file version: the relay reports it
+  // while still staged, and a later upload overwrites it.
+  const keyHash = await sha256Hex(`${fileKeys.channelKeyHex}:${sessionId}:${realPath}:${meta.size}:${meta.modifiedAt}`)
   const key = `files/${roomId}/${keyHash.slice(0, 32)}.bin`
 
-  const fileBytes = await readFile(realPath)
-  const fileKeys = await fileKeysOf(context)
-  const encrypted = await encryptBytesChunked(fileKeys.aesKey, fileBytes, key, fileKeys.channelKeyHex)
-  const encryptedContentType = 'application/octet-stream'
+  await stageOnce(key, async () => {
+    const encryptedContentType = 'application/octet-stream'
+    const { uploadUrl, exists } = await fetchUploadUrl({
+      relayHttpUrl: context.relayHttpUrl,
+      channelKeyHex: context.roomKeyHex,
+      key,
+      contentType: encryptedContentType,
+      contentLength: chunkedEnvelopeSize(meta.size),
+    })
+    if (exists) return
 
-  const uploadUrl = await fetchUploadUrl({
-    relayHttpUrl: context.relayHttpUrl,
-    channelKeyHex: context.roomKeyHex,
-    key,
-    contentType: encryptedContentType,
-    contentLength: encrypted.byteLength,
+    const fileBytes = await readFile(realPath)
+    if (fileBytes.byteLength !== meta.size) throw new RelayUploadError('file changed while staging')
+    const encrypted = await encryptBytesChunked(fileKeys.aesKey, fileBytes, key, fileKeys.channelKeyHex)
+    const putBody: BodyInit = onProgress
+      ? (countingStream(encrypted, onProgress) as unknown as BodyInit)
+      : (encrypted as unknown as BodyInit)
+    const putRes = await fetch(uploadUrl, {
+      method: 'PUT',
+      body: putBody,
+      ...(onProgress ? { duplex: 'half' } : {}),
+      headers: {
+        'content-type': encryptedContentType,
+        'content-length': String(encrypted.byteLength),
+      },
+    } as RequestInit)
+    if (!putRes.ok) {
+      const text = await safeText(putRes)
+      throw new RelayUploadError(`R2 PUT failed: ${putRes.status} ${text}`, putRes.status)
+    }
   })
-  const putBody: BodyInit = onProgress
-    ? (countingStream(encrypted, onProgress) as unknown as BodyInit)
-    : (encrypted as unknown as BodyInit)
-  const putRes = await fetch(uploadUrl, {
-    method: 'PUT',
-    body: putBody,
-    ...(onProgress ? { duplex: 'half' } : {}),
-    headers: {
-      'content-type': encryptedContentType,
-      'content-length': String(encrypted.byteLength),
-    },
-  } as RequestInit)
-  if (!putRes.ok) {
-    const text = await safeText(putRes)
-    throw new RelayUploadError(`R2 PUT failed: ${putRes.status} ${text}`, putRes.status)
-  }
 
   const downloadResult = await fetchDownloadUrl({
     relayHttpUrl: context.relayHttpUrl,
@@ -121,7 +137,7 @@ async function fetchUploadUrl(opts: {
   key: string
   contentType: string
   contentLength?: number
-}): Promise<string> {
+}): Promise<{ uploadUrl: string; exists: boolean }> {
   const ts = Date.now().toString()
   const sig = await computeHmacToken(opts.channelKeyHex, 'desktop', ts)
   const res = await fetch(`${opts.relayHttpUrl}/files/upload-url`, {
@@ -139,9 +155,9 @@ async function fetchUploadUrl(opts: {
   if (!res.ok) {
     throw new RelayUploadError(`upload-url failed: ${res.status} ${await safeText(res)}`, res.status)
   }
-  const json = (await res.json()) as { uploadUrl?: string }
+  const json = (await res.json()) as { uploadUrl?: string; exists?: boolean }
   if (!json.uploadUrl) throw new RelayUploadError('upload-url response missing uploadUrl')
-  return json.uploadUrl
+  return { uploadUrl: json.uploadUrl, exists: json.exists === true }
 }
 
 async function fetchDownloadUrl(opts: {
@@ -188,12 +204,13 @@ export async function computeRelayUploadKey(context: RelayFileUploadContext, nam
 }
 
 export async function signRelayUploadUrl(context: RelayFileUploadContext, key: string): Promise<string> {
-  return fetchUploadUrl({
+  const { uploadUrl } = await fetchUploadUrl({
     relayHttpUrl: context.relayHttpUrl,
     channelKeyHex: context.roomKeyHex,
     key,
     contentType: 'application/octet-stream',
   })
+  return uploadUrl
 }
 
 export async function downloadAndDecryptRelayFile(

@@ -8,6 +8,9 @@ export { PairingSession } from './pairing-session'
 interface Env extends Partial<R2PresignEnv>, PushEnv {
   RELAY_SESSION: DurableObjectNamespace
   PAIRING_SESSION: DurableObjectNamespace
+  FILE_STAGING?: R2Bucket
+  /** Matches the bucket's lifecycle rule; staged objects are reused only while it is set. */
+  FILE_STAGING_MAX_AGE_HOURS?: string
 }
 
 export default {
@@ -120,6 +123,17 @@ function validateKeyForChannel(key: string | undefined, roomId: string): { ok: t
   return { ok: true, key }
 }
 
+/** Covers the download link a reused object is handed out with, and request latency. */
+const STAGED_REUSE_MARGIN_MS = 5 * 60 * 1000
+
+/** True when the key is already staged and outlives the download it would be reused for. */
+async function isStagedReusable(env: Env, key: string): Promise<boolean> {
+  const maxAgeMs = Number(env.FILE_STAGING_MAX_AGE_HOURS) * 3_600_000
+  if (!env.FILE_STAGING || !(maxAgeMs > 0)) return false
+  const object = await env.FILE_STAGING.head(key)
+  return object !== null && object.uploaded.getTime() + maxAgeMs - STAGED_REUSE_MARGIN_MS > Date.now()
+}
+
 async function handleFileUploadUrl(request: Request, env: Env): Promise<Response> {
   if (!isR2Configured(env)) {
     return new Response('R2 not configured', { status: 503 })
@@ -135,7 +149,8 @@ async function handleFileUploadUrl(request: Request, env: Env): Promise<Response
       contentType: body.contentType,
       contentLength: typeof body.contentLength === 'number' ? body.contentLength : undefined,
     })
-    return Response.json({ uploadUrl: presigned.url, expiresAt: presigned.expiresAt })
+    const exists = await isStagedReusable(env, keyCheck.key).catch(() => false)
+    return Response.json({ uploadUrl: presigned.url, expiresAt: presigned.expiresAt, ...(exists ? { exists } : {}) })
   } catch (err) {
     return new Response(`presign failed: ${(err as Error).message}`, { status: 500 })
   }

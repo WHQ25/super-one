@@ -26,6 +26,11 @@ bytes, which the golden vectors pin.
 - Files: chunked envelope, format `0x02`, sealed under `deriveKeys(phone secret)`
   of the phone that sends or receives it; each chunk's AAD is
   `${channelKeyHex}:${r2Key}:${index}` with that phone's channel key.
+- Files staged for a phone are named from that phone's channel key, the
+  conversation, the path and the file's size and mtime, so one file version
+  occupies one object per phone and conversation. `/files/upload-url` answers
+  `exists` while that object is younger than `FILE_STAGING_MAX_AGE_HOURS`, the
+  bucket's lifecycle expiry, and the desktop then skips the upload.
 
 ## Pairing
 

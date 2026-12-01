@@ -38,7 +38,7 @@ describe('native phone file service', () => {
       expect(remote.uploadFileToRelay).not.toHaveBeenCalled()
     } else {
       expect(result).toMatchObject({ ok: true, url: 'https://file', encryption: { key: 'fixture' } })
-      expect(remote.uploadFileToRelay).toHaveBeenCalledWith(file.realPath, { mimeType: file.mimeType, size: file.size }, 's', source.deviceId)
+      expect(remote.uploadFileToRelay).toHaveBeenCalledWith(file.realPath, { mimeType: file.mimeType, size: file.size, modifiedAt: file.modifiedAt }, 's', source.deviceId)
       expect(remote.signLanFileUrl).not.toHaveBeenCalled()
     }
   })

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -64,7 +64,7 @@ describe('moving a bot by its folder', () => {
     skill(home, 'deploy', 'Ships a release.')
     skill(home, 'triage', 'Sorts new issues.')
     // An older home: Claude's skills in a folder of their own.
-    rmSync(join(home, '.claude', 'skills'))
+    unlinkSync(join(home, '.claude', 'skills'))
     skill(home, 'review', 'Reads a diff.', join(home, '.claude', 'skills'))
     skill(home, 'audit', 'Checks the books.', join(home, '.claude', 'skills'))
     // A link is neither listed nor copied.
@@ -144,7 +144,7 @@ describe('moving a bot by its folder', () => {
     await exportBotHome(home, absolute)
     await expect(extractBotArchive(absolute)).rejects.toThrow()
 
-    rmSync(join(home, 'outside'))
+    unlinkSync(join(home, 'outside'))
     symlinkSync(join('..', '..', '..'), join(home, 'outside'), 'dir')
     const relative = join(root, 'relative.tar.gz')
     await exportBotHome(home, relative)

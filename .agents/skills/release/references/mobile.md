@@ -101,6 +101,7 @@ Run for `android` and `ios`, each on channel `alpha` with tag prefix
    ```bash
    git diff --quiet <tag>..HEAD -- apps/mobile \
      ':!apps/mobile/src' ':!apps/mobile/scripts' ':!apps/mobile/build-code.js' \
+     ':!apps/mobile/jest.setup.ts' \
      ':!apps/mobile/*.md' ':!apps/mobile/**/*.md' \
      ':!apps/mobile/**/*.test.ts' ':!apps/mobile/**/*.test.tsx'
    ```

@@ -444,6 +444,7 @@ vi.mock('@/components/ui/HighlightedText', () => ({
 }))
 
 import { useCodexRealtimeViewStore } from '@/stores/codex-realtime-view'
+import { useQueuedSteeringStore } from '@/stores/queued-steering'
 import { runClaudeInterceptedCommand } from '@/stores/chat'
 import { ChatInput } from './ChatInput'
 import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
@@ -906,6 +907,7 @@ describe('ChatInput', () => {
 
     rerender(<ChatInput />)
     act(() => { editorState.handleKeyDown?.(null, new KeyboardEvent('keydown', { key: 'Enter' })) })
+    expect(useQueuedSteeringStore.getState().ids.has(sentId!)).toBe(true)
     await waitFor(() => expect(chatActions.steerQueuedMessage).toHaveBeenCalledExactlyOnceWith(
       sentId,
       { projectPath: '/project', sessionId: 'session-1' },

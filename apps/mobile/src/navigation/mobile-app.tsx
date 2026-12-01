@@ -664,6 +664,7 @@ export function MobileApp() {
       ...(includeInbox ? { sessionInbox: runtime.session.sessionInbox ?? [] } : {}),
       harnessConnection: runtime.session.harnessConnection ?? null,
       queuedSteer: runtime.streaming && queuedSteerRef.current,
+      steeringQueued: runtime.steeringQueued,
       promptKeywords: [...promptKeywordsRef.current],
     }, hydrate)
     if (includeQueued) queuedSentRef.current = runtime.session.queuedMessages

@@ -2672,6 +2672,7 @@ export type Messages = {
     queuedActions: {
       start: string
       steer: string
+      steering: string
       edit: string
       delete: string
     }
@@ -8873,6 +8874,7 @@ export const en: Messages = {
     queuedActions: {
       start: 'Start Queued Messages',
       steer: 'Steer Now',
+      steering: 'Steering…',
       edit: 'Edit Queued Message',
       delete: 'Delete Queued Message',
     },

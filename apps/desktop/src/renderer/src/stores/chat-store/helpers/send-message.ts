@@ -16,6 +16,7 @@ import { resetLock, type ChatStoreSet } from './lifecycle'
 import { _getEffectiveSessionId } from './persistence'
 import { applyCachedCodexPermissionPreset } from './prefs-cache'
 import { commitPerSession, getProject, getScopedPerSession } from './store-helpers'
+import { useQueuedSteeringStore } from '../../queued-steering'
 import { isControlledElsewhere } from './remote-control'
 import { CLAUDE_INTERCEPTED_COMMANDS, isRemoteSession } from '../index'
 import type { ChatProvider, ChatStore, InputSegment, Mention, SendMessageOptions, SessionWriteTarget } from '../types'
@@ -540,6 +541,8 @@ export async function sendMessageImpl(
   const firstSendDraft = stageBeforeWorktree && sendingSid
     ? claimFirstSendDraft(projectPath, sendingSid, session.draftId)
     : undefined
+  const steersQueued = isQueuedSend && Boolean(options?.steer)
+  if (steersQueued) useQueuedSteeringStore.getState().mark(userMessageId)
   set((s) => ({
     ...commitPerSession(s, writeScope.target, (sess) => ({
       ...(!isQueuedSend ? { messages: [...sess.messages, userMessage] } : {}),
@@ -742,12 +745,19 @@ export async function sendMessageImpl(
     })
   }
 
-  await deliverUserSend({
-    messageId: userMessageId,
-    patchSession,
-    retryState,
-    failureState: () => ({ _pendingSlashCommand: '', ...(startsStreaming ? { status: 'idle' as const } : {}) }),
-    deliver: prepareSession,
-    onDelivered: sendPreparedTurn,
-  })
+  try {
+    await deliverUserSend({
+      messageId: userMessageId,
+      patchSession,
+      retryState,
+      failureState: () => ({ _pendingSlashCommand: '', ...(startsStreaming ? { status: 'idle' as const } : {}) }),
+      deliver: prepareSession,
+      onDelivered: sendPreparedTurn,
+    })
+  } finally {
+    // The host replies after trying the steer and keeps a refused one queued.
+    if (steersQueued && getScopedPerSession(get(), writeScope.target).queuedMessages.some((m) => m.id === userMessageId)) {
+      useQueuedSteeringStore.getState().clear(userMessageId)
+    }
+  }
 }

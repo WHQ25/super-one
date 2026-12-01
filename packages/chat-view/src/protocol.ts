@@ -63,6 +63,8 @@ export interface SessionProjection {
   sessionInbox?: import('@superone/shared/session-inbox').SessionInboxItem[]
   harnessConnection?: import('@superone/shared/session-inbox').HarnessConnectionState | null
   queuedSteer?: boolean
+  /** Queued message ids whose steer is in flight; their card shows "Steering…" instead of its actions. */
+  steeringQueued?: string[]
   promptKeywords?: PromptKeyword[]
   /**
    * The transcript arrives as a fragment window: native owns paging, a row may

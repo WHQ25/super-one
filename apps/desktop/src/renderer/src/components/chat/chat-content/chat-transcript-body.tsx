@@ -21,6 +21,7 @@ import { ScrollArea } from '@superone/ui/components/ui/scroll-area'
 import { IconButton } from '@superone/ui/components/ui/icon-button'
 import type { ChatStore, PerSessionState, SessionWriteTarget } from '@/stores/chat-store/types'
 import { useCodexRealtimeViewStore } from '@/stores/codex-realtime-view'
+import { useQueuedSteeringStore } from '@/stores/queued-steering'
 import {
   ChatMessage,
   CompactingIndicator,
@@ -193,6 +194,7 @@ export function ChatTranscriptBody({
 }: ChatTranscriptBodyProps) {
   const { t } = useTranslation()
   const sessionScope = useSessionScope()
+  const steeringIds = useQueuedSteeringStore((s) => s.ids)
   const { available: modUiAvailable, placed } = useModUiState()
   // Replies a quiet bot heartbeat folded into its row.
   const foldedBotReplies = useMemo(() => botFoldedMessageIds(displayMessages), [displayMessages])
@@ -387,24 +389,32 @@ export function ChatTranscriptBody({
                       <ChatMessage message={msg} sessionStatus={sessionStatus} isLastAssistant={false} hideUserActions />
                     </div>
                     <div className="flex justify-end pr-1">
-                      <div className="relative z-30 -mt-0.5 flex items-center gap-1 opacity-0 transition-opacity group-hover/queued:opacity-50 group-focus-within/queued:opacity-50">
-                        {index === 0 && canStartCodexQueue && (
-                          <IconButton size="xs" variant="nested" tooltip={t('chat.queuedActions.start')} onClick={() => void startQueuedMessages(queueTarget)}>
-                            <Play className="size-3" />
+                      {canSteerQueue && steeringIds.has(msg.id) ? (
+                        // Edit and delete would race the steer in flight, so the row only reports it.
+                        <div role="status" className="-mt-0.5 flex h-5 items-center gap-1 text-xs text-muted-foreground">
+                          <ShipWheel className="size-3 animate-spin" />
+                          <span>{t('chat.queuedActions.steering')}</span>
+                        </div>
+                      ) : (
+                        <div className="relative z-30 -mt-0.5 flex items-center gap-1 opacity-0 transition-opacity group-hover/queued:opacity-50 group-focus-within/queued:opacity-50">
+                          {index === 0 && canStartCodexQueue && (
+                            <IconButton size="xs" variant="nested" tooltip={t('chat.queuedActions.start')} onClick={() => void startQueuedMessages(queueTarget)}>
+                              <Play className="size-3" />
+                            </IconButton>
+                          )}
+                          {canSteerQueue && (
+                            <IconButton size="xs" variant="nested" tooltip={t('chat.queuedActions.steer')} onClick={() => void steerQueuedMessage(msg.id, queueTarget)}>
+                              <ShipWheel />
+                            </IconButton>
+                          )}
+                          <IconButton size="xs" variant="nested" tooltip={t('chat.queuedActions.edit')} onClick={() => editQueuedMessage(msg.id, queueTarget)}>
+                            <PenLine className="size-3" />
                           </IconButton>
-                        )}
-                        {canSteerQueue && (
-                          <IconButton size="xs" variant="nested" tooltip={t('chat.queuedActions.steer')} onClick={() => void steerQueuedMessage(msg.id, queueTarget)}>
-                            <ShipWheel />
+                          <IconButton size="xs" variant="nested" tooltip={t('chat.queuedActions.delete')} onClick={() => deleteQueuedMessage(msg.id, queueTarget)}>
+                            <Trash2 className="size-3" />
                           </IconButton>
-                        )}
-                        <IconButton size="xs" variant="nested" tooltip={t('chat.queuedActions.edit')} onClick={() => editQueuedMessage(msg.id, queueTarget)}>
-                          <PenLine className="size-3" />
-                        </IconButton>
-                        <IconButton size="xs" variant="nested" tooltip={t('chat.queuedActions.delete')} onClick={() => deleteQueuedMessage(msg.id, queueTarget)}>
-                          <Trash2 className="size-3" />
-                        </IconButton>
-                      </div>
+                        </div>
+                      )}
                     </div>
                   </div>
                 ))}

@@ -379,6 +379,43 @@ describe('ChatRuntime', () => {
     expect(paint).toHaveBeenCalledTimes(1)
   })
 
+  it('shows a queued steer in flight until the host drops the card', async () => {
+    const client = fakeClient(), answer = client.dispatch.getMockImplementation()!
+    let reply!: (value: { ok: boolean }) => void
+    client.dispatch.mockImplementation(async call => call.method === 'session.steer'
+      ? new Promise(resolve => { reply = resolve })
+      : answer(call))
+    const runtime = new ChatRuntime(client as never, vi.fn())
+    runtime.projectPath = '/p'; runtime.sessionId = 's'; runtime.session.status = 'streaming'
+    runtime.send('later', { clientMessageId: 'user_q', priority: 'next' })
+
+    const steering = runtime.steerQueuedMessage('user_q')
+    expect(runtime.steeringQueued).toEqual(['user_q'])
+    await expect(runtime.steerQueuedMessage('user_q')).resolves.toBe(false)
+    await vi.waitFor(() => expect(reply).toBeTypeOf('function'))
+    reply({ ok: true })
+    await expect(steering).resolves.toBe(true)
+    expect(runtime.steeringQueued).toEqual(['user_q'])
+    runtime.session = { ...runtime.session, queuedMessages: [] }
+    expect(runtime.steeringQueued).toEqual([])
+    runtime.dispose()
+  })
+
+  it('stops showing a queued steer the host refused', async () => {
+    const client = fakeClient(), answer = client.dispatch.getMockImplementation()!
+    client.dispatch.mockImplementation(async call => {
+      if (call.method === 'session.steer') throw new Error('Queued message can only steer an active turn')
+      return answer(call)
+    })
+    const runtime = new ChatRuntime(client as never, vi.fn())
+    runtime.projectPath = '/p'; runtime.sessionId = 's'; runtime.session.status = 'streaming'
+    runtime.send('later', { clientMessageId: 'user_q', priority: 'next' })
+
+    await expect(runtime.steerQueuedMessage('user_q')).rejects.toThrow('only steer an active turn')
+    expect(runtime.steeringQueued).toEqual([])
+    runtime.dispose()
+  })
+
   it('keeps a queued message when the host refuses its dequeue', async () => {
     const client = fakeClient(), answer = client.dispatch.getMockImplementation()!
     client.dispatch.mockImplementation(async call => {

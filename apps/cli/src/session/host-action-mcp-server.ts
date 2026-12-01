@@ -40,6 +40,7 @@ import {
   createHostActionMcpServer,
   HOST_ACTION_MCP_NAME,
   type HostActionRequestFn,
+  type NodeBotWorkHandler,
   type NodeCollabToolHandlers,
   type NodeTerminalToolHandlers,
 } from './host-action-mcp-core'
@@ -48,7 +49,7 @@ const MAX_HTTP_BODY_BYTES = 1024 * 1024
 
 import type { SessionBotOwner } from '@superone/runtime/session'
 
-export type { HostActionRequestFn, NodeCollabToolHandlers, NodeTerminalToolHandlers }
+export type { HostActionRequestFn, NodeBotWorkHandler, NodeCollabToolHandlers, NodeTerminalToolHandlers }
 
 export interface HostActionMcpServerOptions {
   requestHostAction: HostActionRequestFn
@@ -56,6 +57,8 @@ export interface HostActionMcpServerOptions {
   collab?: NodeCollabToolHandlers
   /** Node-local terminal_* (this node's PTYs). */
   terminal?: NodeTerminalToolHandlers
+  /** Node-local `work_session_answer` for a bot's own sessions. */
+  botWork?: NodeBotWorkHandler
   /** Collaboration children of another machine's session forward their mailbox tools. */
   hasExternalParent?: (sessionId: string) => boolean
   /** The bot a session belongs to; a bot's own sessions get `notify_user` and the room tools. */
@@ -215,6 +218,7 @@ export async function startHostActionMcpServer(
       try {
         const server = createHostActionMcpServer(superoneSessionId, opts.requestHostAction, {
           collab: opts.collab,
+          botWork: opts.botWork,
           terminal: opts.terminal,
           hasExternalParent: opts.hasExternalParent,
           resolveBotOwner: opts.resolveBotOwner,
@@ -307,6 +311,7 @@ export async function startHostActionMcpServer(
     createClaudeSdkMcp(sessionId: string): ClaudeSdkMcpHandle {
       const server = createHostActionMcpServer(sessionId, opts.requestHostAction, {
         collab: opts.collab,
+        botWork: opts.botWork,
         terminal: opts.terminal,
         hasExternalParent: opts.hasExternalParent,
         resolveBotOwner: opts.resolveBotOwner,

@@ -31,6 +31,7 @@ import { launchedSessionPromptAppend, listCollaborationProfiles } from './collab
 import { requestCollaboration, type CollaborationRequestInput } from './collaboration-request'
 import { startCollaboration, type CollaborationStartInput } from './collaboration-start'
 import { suggestTask, suggestedTaskOptions, launchNodeSuggestedTask } from './suggested-task'
+import { NodeBotWorkRequests, workSessionAnswer } from './bot-work-requests'
 import type { SuggestedTaskLaunchChoice } from '@superone/shared/suggested-task'
 
 export type { CollaborationDeps } from './collaboration-context'
@@ -42,6 +43,8 @@ export type { CollaborationDeps } from './collaboration-context'
 export class CollaborationService {
   private readonly ctx: CollaborationContext
   private readonly unsubscribe: () => void
+  /** A bot's work sessions hand what they wait for to the bot's session that started them. */
+  private readonly botWork: NodeBotWorkRequests
   private readonly taskLaunches = new Map<string, Promise<{ sessionId: string }>>()
 
   constructor(private readonly deps: CollaborationDeps) {
@@ -70,8 +73,10 @@ export class CollaborationService {
       wakes,
       listProfiles: () => this.listProfiles(),
     }
+    this.botWork = new NodeBotWorkRequests({ sessions: deps.sessions, store: this.ctx.store, wakes, warn: (message) => console.warn(message) })
     this.unsubscribe = deps.events.onAppend((event) => {
       if (event.aggregateType !== 'session') return
+      this.botWork.observe(event.aggregateId, event.eventType, event.payload)
       const agentEvent = (event.payload as { event?: AgentEvent } | null)?.event
       if (agentEvent) wakes.observe(event.aggregateId, agentEvent)
       if (event.eventType === SESSION_DURABLE_EVENT.turnError) {
@@ -159,6 +164,9 @@ export class CollaborationService {
     this.liveDiscovery.set(harness, run)
     await run
   }
+
+  /** `work_session_answer` from a bot's own session: what its work sessions wait for, or its decision for one request. */
+  answerBotWork(sessionId: string, args: unknown) { return workSessionAnswer(this.botWork, sessionId, args) }
 
   suggestTask(sessionId: string, args: unknown) { return suggestTask(this.ctx, sessionId, args) }
   suggestedTaskLaunchOptions(sessionId: string, taskId: string, force = false) {

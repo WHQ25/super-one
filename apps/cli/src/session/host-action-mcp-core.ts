@@ -65,6 +65,9 @@ export interface NodeCollabToolHandlers {
   detach?: (sessionId: string, args: unknown) => Promise<unknown>
 }
 
+/** `work_session_answer` on this node; the reply's `status` says whether it is an error. */
+export type NodeBotWorkHandler = (sessionId: string, args: unknown) => { status: string } & Record<string, unknown>
+
 /** Node-local terminal_* handlers (this node's PTYs). */
 export interface NodeTerminalToolHandlers {
   call(sessionId: string, toolName: string, args: unknown, signal?: AbortSignal): Promise<HostActionToolReply>
@@ -77,6 +80,11 @@ export interface CreateHostActionMcpServerOptions {
   /** Project directory this session is scoped to; isolates project-scoped memories. */
   resolveProjectPath?: (sessionId: string) => string | undefined
   collab?: NodeCollabToolHandlers
+  /**
+   * `work_session_answer` for a bot's own sessions: its work sessions run on
+   * this node, so the node decides here instead of asking the desktop.
+   */
+  botWork?: NodeBotWorkHandler
   /** Terminal tabs on this node; absent where the host has no PTY runtime. */
   terminal?: NodeTerminalToolHandlers
   /**
@@ -87,7 +95,8 @@ export interface CreateHostActionMcpServerOptions {
   /**
    * The bot a session belongs to (docs/features/bots.md §On a paired node).
    * A bot's own sessions get `notify_user` and the room tools, answered by the
-   * desktop the bot lives on; a work session and any other session do not.
+   * desktop the bot lives on, and `work_session_answer`, answered here; a work
+   * session and any other session do not.
    */
   resolveBotOwner?: (sessionId: string) => SessionBotOwner | null | undefined
   /** The harness running a session, read per call; decides whether `widget_show` replies are shortened. */
@@ -146,7 +155,10 @@ export function createHostActionMcpServer(
   }
   if (opts?.terminal) registerNodeTerminalTools(server, superoneSessionId, opts.terminal)
   const owner = opts?.resolveBotOwner?.(superoneSessionId)
-  if (owner && owner.role !== 'work') registerBotHostTools(server, superoneSessionId, requestHostAction)
+  if (owner && owner.role !== 'work') {
+    registerBotHostTools(server, superoneSessionId, requestHostAction)
+    if (opts?.botWork) registerBotWorkTool(server, superoneSessionId, opts.botWork)
+  }
   if (opts?.collab) {
     const external = opts.hasExternalParent
     registerNodeCollabTools(
@@ -227,6 +239,18 @@ export function registerHostActionTools(
  * replayed notification or post arrives twice; a replayed read changes nothing.
  */
 const BOT_HOST_TOOL_REPLAY: Record<string, HostActionReplayPolicy> = { notify_user: 'unsafe', room_send: 'unsafe', room_read: 'safe' }
+
+function registerBotWorkTool(server: McpServer, superoneSessionId: string, answer: NodeBotWorkHandler): void {
+  const tool = HOST_ACTION_BOT_NOTIFY_DESCRIPTORS.find((def) => def.name === 'work_session_answer')!
+  server.registerTool(tool.name, { description: tool.description, inputSchema: jsonSchemaToZodShape(tool.inputSchema) }, async (args) => {
+    try {
+      const reply = answer(superoneSessionId, args ?? {})
+      return toolResultJson(reply, reply.status === 'error')
+    } catch (err) {
+      return collabErrorResult(err)
+    }
+  })
+}
 
 function registerBotHostTools(server: McpServer, superoneSessionId: string, requestHostAction: HostActionRequestFn): void {
   for (const tool of HOST_ACTION_BOT_NOTIFY_DESCRIPTORS) {

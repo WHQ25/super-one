@@ -660,6 +660,31 @@ credentials (`bots/bot-node.ts`):
   (`apps/cli/src/session/bot-launch-policy.ts`): spawns only, a cwd inside
   the home and no host-made worktree, the bot's permission mode as the
   ceiling, no confirmation; each is the bot's `work` session.
+- **A work session's requests.** They go to the bot on the node, where both
+  sessions are (`apps/cli/src/session/bot-work-requests.ts`), so they are
+  decided while this desktop is away. A tool permission prompt, a question or
+  a plan a `work` session raises is queued, through the node's wake queue, as
+  the same `<superone-bot-work-request>` turn for the bot's own session that
+  started it, and that session answers with `work_session_answer`, which the
+  node serves itself. The answer settles the waiter a client's answer settles
+  (`SessionRuntime.answerWorkRequest`), with no control lease, so every client
+  sees the prompt resolved; the request stays open meanwhile, and a user who
+  answers first withdraws the queued turn and leaves the bot `already_answered`.
+  What may be decided is judged on the node's pending record as it stands
+  when the bot answers (`nodeWorkRequest`): only what the harness itself asked.
+  A terminal command confirm, an elicitation, a multi-launch or delete
+  confirm, a request the provider wants a person for, and anything else that
+  names a kind, a server, a form or a link stay with the user. Nothing is
+  remembered by an answer. Three things differ from a bot on this machine:
+  - **The node does not know the bot is paused or its harness is off.** Those
+    are this desktop's records. A paused bot's work session that asks still
+    hands its request to the bot there, and the bot may allow it.
+  - **There is no takeover.** A work session on a node is never marked as the
+    user's, so its requests always go to the bot as well as to the user.
+  - **A denial carries no reason.** The node's answer is the decision alone;
+    the tool tells the bot to send the reason with `session_collab_send`.
+  The node also has no way to tell the main agent from a subagent of the same
+  session, so the main-agent rule of this machine is not enforced there.
 - **Self-learning.** The same reviewer runs (`bots/bot-node-turns.ts`
   `nodeReviewThread`): after ten user turns, counted from the node's session
   activity when a Home Thread reply completes, and before `/new`. The desktop

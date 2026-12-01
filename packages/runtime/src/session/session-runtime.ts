@@ -18,6 +18,7 @@ import { randomUUID } from 'node:crypto'
 import { SESSION_SEND_SELECTION_KEYS, type SessionSendSelections } from '@superone/shared/environment/session-send'
 import { isCodexPermissionPreset, type AgentEvent, type ChatMessage, type ChatMessageSource, type CodexTimelineMetadata, type HarnessId } from '@superone/shared/agent-types'
 import { isAgentOutputEvent } from '@superone/shared/send-failure'
+import { nodeWorkRequest } from '@superone/shared/bot-work-requests'
 import { isVoiceSignalingEvent } from '@superone/shared/realtime-voice'
 import { MOD_UI_MUTATING_OPS, MOD_UI_UNAVAILABLE, asNodeCallerModUiRequest, asNodeReaderModEvent, type ModUiOp, type ModUiRequest, type ModUiResult } from '@superone/shared/mod-ui'
 import { acceptedElicitationContent } from '@superone/shared/schema-form'
@@ -2947,6 +2948,41 @@ export class SessionRuntime {
       options: input.options,
       reason: 'responded',
     })
+  }
+
+  /**
+   * A bot decides what its work session waits for (docs/features/bots.md §On
+   * a paired node). The answer settles the waiter a client's answer settles,
+   * so every client sees the prompt resolved. It asks for no control lease:
+   * the caller is this node's own host code, which has checked who decides.
+   *
+   * Only what the harness itself asked is answered, judged on the pending
+   * record as it stands now (`nodeWorkRequest`); a host or server prompt
+   * throws. Nothing is remembered: an allow is for this one request. False
+   * when no such request waits any more.
+   */
+  answerWorkRequest(input: { sessionId: string; interactionId: string; allow?: boolean; answers?: QuestionAnswers }): boolean {
+    const session = this.live.get(input.sessionId)
+    const pending = session?.pendingInteraction
+    if (!session || !pending || pending.interactionId !== input.interactionId) return false
+    if (!nodeWorkRequest(pending)) throw Object.assign(new Error('This request needs the user'), { code: 'failed_precondition' })
+    if (pending.kind === 'question') {
+      const waiter = this.questionWaiters.get(input.interactionId)
+      if (waiter?.sessionId !== input.sessionId) return false
+      waiter.settle({ answers: input.answers ?? {}, reason: 'responded' })
+      return true
+    }
+    if (pending.kind === 'plan') {
+      const waiter = this.planWaiters.get(input.interactionId)
+      if (waiter?.sessionId !== input.sessionId) return false
+      waiter.settle({ decision: input.allow ? 'approve' : 'reject', reason: 'responded' })
+      return true
+    }
+    const waiter = this.permissionWaiters.get(input.interactionId)
+    if (waiter?.sessionId !== input.sessionId) return false
+    const decision = input.allow ? 'allow' : 'deny'
+    waiter.settle({ decision, reason: 'responded', clientDecision: decision })
+    return true
   }
 
   /**

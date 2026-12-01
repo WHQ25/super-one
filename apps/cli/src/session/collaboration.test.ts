@@ -802,6 +802,46 @@ describe('a bot\'s work sessions on this node', () => {
     expect(child.permissionMode).toBe('acceptEdits')
   })
 
+  it('hands a work session\'s permission request to the bot that started it, which answers it here', async () => {
+    const turns: Array<{ sessionId: string; text: string }> = []
+    const booted = bootCollab({
+      turnRunner: async ({ session, text, onDelta, onPermission }) => {
+        turns.push({ sessionId: session.sessionId, text })
+        if (session.botOwner?.role === 'work' && onPermission) {
+          const decision = await onPermission({ interactionId: 'req-1', kind: 'permission', toolName: 'Bash', input: { command: 'bun test' }, createdAt: Date.now() })
+          onDelta(decision === 'allow' ? 'tests ran' : 'not allowed')
+          return { finalText: decision === 'allow' ? 'tests ran' : 'not allowed' }
+        }
+        onDelta('ok')
+        return { finalText: 'ok' }
+      },
+    })
+    const { collab, sessions } = booted
+    const project = booted.projects.open(booted.nodeHome)
+    const parent = sessions.create({ projectId: project.projectId, harnessId: 'claude', title: 'Bot home', permissionMode: 'default', botOwner: { botId: 'bot-1', role: 'home' } })
+    const result = await collab.request({ parentSessionId: parent.sessionId, launches: [{ agentId: 'claude-base', title: 'Worker - Implementer', summary: 'Build it' }] })
+    if (result.status !== 'approved') throw new Error(`expected approved, got ${result.status}`)
+    const started = await collab.start({ callerSessionId: parent.sessionId, launchId: result.launches[0].launchId, task: 'Build it' })
+    const until = async (done: () => boolean, what: string) => {
+      for (let i = 0; i < 200 && !done(); i++) await new Promise((resolve) => setTimeout(resolve, 10))
+      if (!done()) throw new Error(`${what} not observed`)
+    }
+    await until(() => sessions.get(started.sessionId)?.pendingInteraction?.interactionId === 'req-1', 'the work session\'s request')
+
+    // The bot's own session gets the request as a turn, and lists it.
+    await until(() => turns.some((turn) => turn.sessionId === parent.sessionId && turn.text.includes('<superone-bot-work-request>')), 'the bot\'s turn')
+    const offered = turns.find((turn) => turn.sessionId === parent.sessionId && turn.text.includes('<superone-bot-work-request>'))!.text
+    expect(offered).toContain(`work_session_answer({ sessionId: "${started.sessionId}", requestId: "req-1", decision: "allow" | "deny", reason })`)
+    await until(() => sessions.get(parent.sessionId)?.status !== 'streaming', 'the end of the bot\'s turn')
+    expect(collab.answerBotWork(parent.sessionId, {})).toMatchObject({ status: 'ok', pending: [{ sessionId: started.sessionId, requestId: 'req-1', kind: 'permission', tool: 'Bash' }] })
+
+    // The work session itself may not answer; the bot's session may, with no lease.
+    expect(collab.answerBotWork(started.sessionId, { sessionId: started.sessionId, requestId: 'req-1', decision: 'allow' })).toMatchObject({ status: 'error' })
+    expect(collab.answerBotWork(parent.sessionId, { sessionId: started.sessionId, requestId: 'req-1', decision: 'allow' })).toEqual({ status: 'ok', outcome: 'allowed' })
+    await until(() => sessions.get(started.sessionId)?.transcript.some((block) => block.text.includes('tests ran')) === true, 'the work session going on')
+    expect(collab.answerBotWork(parent.sessionId, { sessionId: started.sessionId, requestId: 'req-1', decision: 'allow' })).toEqual({ status: 'ok', outcome: 'already_answered' })
+  })
+
   it('refuses a cwd outside the home, a host-made checkout and a link', async () => {
     const { collab, sessions, parent, projects } = botParent()
     const outside = mkdtempSync(join(tmpdir(), 'collab-outside-'))

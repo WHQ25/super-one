@@ -12,8 +12,11 @@ describe('a bot session on this node', () => {
     ['work', { botId: 'bot-1', role: 'work' }],
   ])
 
+  const botWork = vi.fn((_sessionId: string, args: unknown): { status: string } & Record<string, unknown> =>
+    (args as { requestId?: string }).requestId === 'host-prompt' ? { status: 'error', message: 'This request needs the user; you cannot answer it.' } : { status: 'ok', outcome: 'allowed' })
+
   async function connect(sessionId: string, requestHostAction: HostActionRequestFn) {
-    const server = createHostActionMcpServer(sessionId, requestHostAction, { resolveBotOwner: (id) => owners.get(id) })
+    const server = createHostActionMcpServer(sessionId, requestHostAction, { resolveBotOwner: (id) => owners.get(id), botWork })
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
     await server.connect(serverTransport)
     const client = new Client({ name: 'test', version: '1.0.0' })
@@ -27,8 +30,8 @@ describe('a bot session on this node', () => {
       const client = await connect(sessionId, requestHostAction)
       try {
         const names = (await client.listTools()).tools.map((tool) => tool.name)
-        for (const name of ['notify_user', 'room_send', 'room_read']) expect(names.includes(name), `${sessionId} ${name}`).toBe(offered)
-        // Deciding for a work session and managing bots are not offered here.
+        for (const name of ['notify_user', 'room_send', 'room_read', 'work_session_answer']) expect(names.includes(name), `${sessionId} ${name}`).toBe(offered)
+        // Reactions and managing bots are not offered here.
         expect(names).not.toContain('message_react')
         expect(names).not.toContain('bot_apply')
       } finally {
@@ -61,5 +64,22 @@ describe('a bot session on this node', () => {
     expect(requestHostAction).toHaveBeenCalledWith(expect.objectContaining({
       sessionId: 'home', toolName: 'room_read', toolGroup: 'superone', args: { roomId: 'r1', afterSeq: 4 }, replayPolicy: 'safe',
     }))
+  })
+
+  it('answers work_session_answer on this node, as the session it was registered for', async () => {
+    const requestHostAction = vi.fn<HostActionRequestFn>()
+    const client = await connect('home', requestHostAction)
+    try {
+      const allowed = await client.callTool({ name: 'work_session_answer', arguments: { sessionId: 'work', requestId: 'r1', decision: 'allow' } })
+      expect(allowed).toMatchObject({ content: [{ type: 'text', text: '{"status":"ok","outcome":"allowed"}' }] })
+      expect(allowed.isError).toBeFalsy()
+      expect(botWork).toHaveBeenLastCalledWith('home', { sessionId: 'work', requestId: 'r1', decision: 'allow' })
+      const refused = await client.callTool({ name: 'work_session_answer', arguments: { sessionId: 'work', requestId: 'host-prompt', decision: 'allow' } })
+      expect(refused.isError).toBe(true)
+    } finally {
+      await client.close()
+    }
+    // It never leaves the node.
+    expect(requestHostAction).not.toHaveBeenCalled()
   })
 })

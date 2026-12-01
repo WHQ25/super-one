@@ -160,6 +160,10 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
     hasExternalParent: (sessionId) => !!sessionsRef?.get(sessionId)?.externalParent,
     terminal: terminalTools,
     resolveBotOwner: (sessionId) => sessionsRef?.get(sessionId)?.botOwner,
+    botWork: (sessionId, args) => {
+      if (!collaborationRef) throw Object.assign(new Error('collab not ready'), { code: 'failed_precondition' })
+      return collaborationRef.answerBotWork(sessionId, args)
+    },
     collab: {
       suggestTask: (sessionId, args) => {
         if (!collaborationRef) throw Object.assign(new Error('collab not ready'), { code: 'failed_precondition' })

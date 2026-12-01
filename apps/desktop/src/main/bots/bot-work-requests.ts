@@ -9,7 +9,7 @@
 
 import { relative, resolve, sep } from 'node:path'
 import type { AgentEvent } from '@superone/shared/agent-types'
-import { delegableWorkRequest, summarizeWorkRequest, workQuestionAnswers, workRequestTurnText, type WorkRequestSummary } from '@superone/shared/bot-work-requests'
+import { delegableWorkRequest, summarizeWorkRequest, workQuestionAnswers, workRequestTurnText, workRequestWakeId as wakeId, type PendingWorkRequest, type WorkAnswerInput, type WorkAnswerResult } from '@superone/shared/bot-work-requests'
 import { getBotSessionControl, type BotRow } from '../db-bots'
 import log from '../logger'
 import { collaborationStore } from '../session/collaboration-mailbox'
@@ -27,32 +27,9 @@ export interface BotWorkRequestsDeps {
   cancelWakes(sessionId: string, prefix: string): void
 }
 
-export interface WorkAnswerInput {
-  sessionId: string
-  requestId: string
-  decision?: 'allow' | 'deny'
-  reason?: string
-  answers?: readonly string[]
-}
-
-export type WorkAnswerResult =
-  | { status: 'ok'; outcome: 'allowed' | 'denied' | 'answered' | 'already_answered' }
-  | { status: 'error'; message: string }
-
-export interface PendingWorkRequest extends WorkRequestSummary {
-  sessionId: string
-  title: string
-  cwd: string
-}
+export type { PendingWorkRequest, WorkAnswerInput, WorkAnswerResult }
 
 const requestIdOf = (event: AgentEvent): string | undefined => (event as { request?: { requestId?: string } }).request?.requestId
-/**
- * `bot-work-request:<session>:<request>:<grant>`. The wake queue never queues
- * an id twice, so the grant keeps a request offered again after a handback
- * (a new grant) apart from the turn a takeover withdrew. The shorter forms
- * are the prefixes of one request's turns and of all a session's turns.
- */
-const wakeId = (sessionId: string, requestId?: string, grantId = '') => `bot-work-request:${sessionId}:${requestId ? `${requestId}:${grantId}` : ''}`
 const refused = (message: string): WorkAnswerResult => ({ status: 'error', message })
 
 function isInside(root: string, path: string): boolean {

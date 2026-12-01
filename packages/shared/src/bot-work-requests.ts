@@ -7,6 +7,7 @@
 
 import type { AgentEvent } from './agent-types'
 import { neutralizeAgentMarkup } from './bot-rooms'
+import { nodePendingToPermissionRequest, nodePendingToPlanApprovalRequest, nodePendingToQuestionRequest, type NodePendingInteraction } from './node-session-messages'
 
 /** Characters of a request's own content (tool input, plan) one turn or listing carries. */
 export const WORK_REQUEST_CONTENT_MAX = 4_000
@@ -29,6 +30,54 @@ export function delegableWorkRequest(event: AgentEvent): WorkRequestEvent | null
   if (event.type !== 'permission_request') return null
   const { requestKind, requiresHumanApproval, serverName } = event.request
   return requestKind || requiresHumanApproval || serverName ? null : event
+}
+
+/**
+ * The same judgement on a node, where what a session waits for is the node's
+ * own record (docs/features/bots.md §On a paired node). It is read as it
+ * stands, not as a client draws it: anything that names a kind, a server, a
+ * form or a link was raised by the host or an MCP server and is the user's.
+ */
+export function nodeWorkRequest(pending: NodePendingInteraction | null | undefined): WorkRequestEvent | null {
+  if (!pending?.interactionId) return null
+  if (pending.kind === 'question') {
+    const request = nodePendingToQuestionRequest(pending)
+    return request ? { type: 'ask_user_question', request } : null
+  }
+  if (pending.kind === 'plan') {
+    const request = nodePendingToPlanApprovalRequest(pending)
+    return request ? { type: 'plan_approval', request } : null
+  }
+  if (pending.kind && pending.kind !== 'permission') return null
+  const hostRaised = pending.requestKind || pending.serverName || pending.requiresHumanApproval || pending.schemaForm
+    || pending.elicitationForm || pending.elicitationUrl || pending.elicitationId || pending.inputRequest
+  if (hostRaised) return null
+  const request = nodePendingToPermissionRequest(pending)
+  return request ? delegableWorkRequest({ type: 'permission_request', request }) : null
+}
+
+/** What a bot passes to `work_session_answer` for one request. */
+export interface WorkAnswerInput {
+  sessionId: string
+  requestId: string
+  decision?: 'allow' | 'deny'
+  reason?: string
+  answers?: readonly string[]
+}
+
+export type WorkAnswerResult =
+  | { status: 'ok'; outcome: 'allowed' | 'denied' | 'answered' | 'already_answered'; note?: string }
+  | { status: 'error'; message: string }
+
+/**
+ * The id of the turn that hands a request to its bot:
+ * `bot-work-request:<session>:<request>:<grant>`. A wake queue never queues an
+ * id twice, so the grant keeps a request offered again after a handback (a new
+ * grant) apart from the turn a takeover withdrew. The shorter forms are the
+ * prefixes of one request's turns and of all a session's turns.
+ */
+export function workRequestWakeId(sessionId: string, requestId?: string, grantId = ''): string {
+  return `bot-work-request:${sessionId}:${requestId ? `${requestId}:${grantId}` : ''}`
 }
 
 export interface WorkRequestSummary {
@@ -82,6 +131,13 @@ export function summarizeWorkRequest(event: WorkRequestEvent, isOutsideWorkspace
 /** The answer a question's form would send: keyed by question id or text, multi-select labels joined by ", ". */
 export function workQuestionAnswers(event: Extract<WorkRequestEvent, { type: 'ask_user_question' }>, answers: readonly string[]): Record<string, string> {
   return Object.fromEntries(event.request.questions.map((question, index) => [question.id ?? question.question, answers[index] ?? '']))
+}
+
+/** A waiting request with the work session it belongs to, as `work_session_answer` lists it. */
+export interface PendingWorkRequest extends WorkRequestSummary {
+  sessionId: string
+  title: string
+  cwd: string
 }
 
 /** The parent's turn for one waiting request. */

@@ -5,6 +5,7 @@ import { ArrowUp, Loader2, Square } from 'lucide-react'
 import { toast } from 'sonner'
 import { IconButton } from '@superone/ui/components/ui/icon-button'
 import type { BotSummary } from '@superone/shared/bot'
+import { RoomMentionMembersProvider } from '@superone/chat-view/presenters/RoomMentionMembers'
 import { ROOM_MESSAGE_MAX, type RoomMember, type RoomPostOptions } from '@superone/shared/bot-rooms'
 import { isComposerPasteChip } from '@superone/shared/user-message-parts'
 import { findMiniAppMentionMarkers } from '@superone/shared/miniapp-mention-marker'
@@ -381,7 +382,9 @@ export function RoomChatInput({
             mcpRoute={null}
           />
         )}
-        <EditorContent editor={editor} />
+        <RoomMentionMembersProvider members={members}>
+          <EditorContent editor={editor} />
+        </RoomMentionMembersProvider>
         <div className="mt-1.5 flex items-center justify-end gap-1.5">
           {replying ? (
             <IconButton

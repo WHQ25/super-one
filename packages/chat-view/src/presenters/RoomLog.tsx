@@ -22,6 +22,7 @@ import { BotMascotAvatar } from './BotMascotAvatar'
 import { dateSeparators } from './message-time'
 import { MessageDateSeparator, MessageTimestamp } from './MessageTime'
 import { UserTextPresenter } from './UserText'
+import { RoomMentionMembersProvider } from './RoomMentionMembers'
 
 function RoomCopyButton({
   text,
@@ -147,11 +148,14 @@ export function RoomLogPresenter({
         const renderText = (text: string) =>
           renderMarkdown ? renderMarkdown(text) : <p className="whitespace-pre-wrap break-words">{text}</p>
         // A forward's note may be empty: then the forwarded messages are all there is to show.
+        // Its @ chips are members of this room: each shows the member's avatar.
         const userNote = !message.content
           ? null
-          : renderBody
-            ? renderBody(message)
-            : <UserTextPresenter text={message.content} promptKeywords={[]} />
+          : (
+            <RoomMentionMembersProvider members={members}>
+              {renderBody ? renderBody(message) : <UserTextPresenter text={message.content} promptKeywords={[]} />}
+            </RoomMentionMembersProvider>
+          )
         const userBody = message.forwarded?.length
           ? <>{userNote}<RoomForwardedBlock items={message.forwarded} renderText={renderText} /></>
           : userNote

@@ -27,6 +27,8 @@ export type BotMentionFlatItem =
       offline?: boolean
       avatar?: BotAvatar
       isMain?: boolean
+      /** A room's `@all`: every member, not one bot. */
+      everyone?: boolean
       matchIndices: number[]
     }
   | {

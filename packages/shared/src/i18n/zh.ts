@@ -642,6 +642,7 @@ export const zh: Messages = {
     jumpToLatest: '回到最新消息',
     offline: '离线',
     offlineHint: '离线：恢复之前不会回复',
+    mentionAllHint: '所有成员都会回复',
     forwardedFrom: '转发自 {{names}}',
     composerPlaceholder: '在 Bot Group 中发言——只有被 @ 的 Bot 才会回复',
     send: '发送',

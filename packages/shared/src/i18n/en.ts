@@ -610,6 +610,7 @@ export type Messages = {
     jumpToLatest: string
     offline: string
     offlineHint: string
+    mentionAllHint: string
     forwardedFrom: string
     composerPlaceholder: string
     send: string
@@ -6746,6 +6747,7 @@ export const en: Messages = {
     jumpToLatest: 'Jump to the latest message',
     offline: 'Offline',
     offlineHint: 'Offline: it will not reply until it is back',
+    mentionAllHint: 'Every member replies',
     forwardedFrom: 'Forwarded from {{names}}',
     composerPlaceholder: 'Message the Bot Group — a bot replies only when you @mention it',
     send: 'Send',

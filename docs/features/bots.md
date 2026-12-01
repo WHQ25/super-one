@@ -674,7 +674,11 @@ A room works like a forum. The log is the record of who said what: the host
 writes each message's seq and sender when it stores it, and nothing a member
 writes can change them. A message gives a turn to the members it mentions and
 to nobody else, whoever wrote it, so a message that mentions nobody is recorded
-and starts no turn; the room view says so under the user's message. Bots take
+and starts no turn; the room view says so under the user's message. The
+user's `@all` (`ROOM_MENTION_ALL`, first in the `@` popup) mentions every
+member; a bot's `@all` mentions nobody, so no bot can set the whole room
+talking. Inside a room an `@` chip shows the member's avatar, in the composer
+and in the sent message. Bots take
 at most `ROOM_TURN_CEILING` turns between two user messages.
 
 Each member answers from a seat of its own (`bots/bot-room-seats.ts`): a room

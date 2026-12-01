@@ -161,6 +161,10 @@ export function extractRoomStructuredMentions(text: string): RoomStructuredMenti
   return out
 }
 
+/** `@all`: the user hands every member a turn at once. */
+export const ROOM_MENTION_ALL = 'all'
+const ROOM_MENTION_ALL_PATTERN = new RegExp(`(^|[^\\w@])@${ROOM_MENTION_ALL}(?![\\w-])`, 'i')
+
 export function parseRoomMentions(
   text: string,
   members: readonly Pick<RoomMember, 'botId' | 'name' | 'slug'>[],
@@ -172,6 +176,13 @@ export function parseRoomMentions(
     if (botId !== senderBotId && !found.includes(botId)) found.push(botId)
   }
   const plainText = expandPathRefTagsForAgent(text)
+  // The user's only: a bot that could wake the whole room would set every member talking.
+  // From a bot, `@all` still reaches a member whose handle or name is "all".
+  const mentionsAll = ROOM_MENTION_ALL_PATTERN.test(plainText)
+    || Boolean(structuredMentions?.some((mention) => mention.kind === 'agent' && mention.value.toLowerCase() === ROOM_MENTION_ALL))
+  if (senderBotId === undefined && mentionsAll) {
+    for (const member of members) add(member.botId)
+  }
   for (const member of members) {
     if (member.botId === senderBotId) continue
     const names = [member.slug, member.name].filter(Boolean).map(escapeRegExp)

@@ -264,6 +264,31 @@ export const MentionAndSend: Story = {
   },
 }
 
+const ref = (value: string, name: string) => `<superone-ref><kind>agent</kind><name>${name}</name><value>${value}</value></superone-ref>`
+
+/** The user's @ chips: @all with the group mark, each member with its own avatar. Type `@` to see @all first in the popup. */
+export const MentionChipsWithAvatars: Story = {
+  args: {
+    roomId: 'room-release',
+    api: botApiFixture([], {
+      rooms: [roomFixture()],
+      roomMessages: {
+        'room-release': [
+          roomMessage({ kind: 'user' }, `${ref('all', 'all')} standup: what is left for 2.4?`, ROOM_MEMBERS.map((member) => member.botId)),
+          roomMessage({ kind: 'user' }, `${ref('docs-keeper', 'Docs Keeper')} ${ref('qa', 'QA')} please pair on the notes`, ['bot-docs', 'bot-qa']),
+        ],
+      },
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    await within(canvasElement).findByText(/please pair on the notes/)
+    await expect(canvasElement.querySelectorAll('[data-room-message="user"] .mention-chip [data-bot-avatar]')).toHaveLength(2)
+    const input = within(canvasElement).getByRole('textbox')
+    await userEvent.type(input, '@')
+    await expect((await within(canvasElement).findAllByRole('option'))[0]).toHaveTextContent('all')
+  },
+}
+
 export const Narrow: Story = {
   args: UserAndThreeBots.args,
   render: (args) => <div className="h-[560px] w-80 border border-border"><RoomView {...args} /></div>,

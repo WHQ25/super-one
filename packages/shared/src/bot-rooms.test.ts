@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { isRoomPass, parseRoomMentions, readRoomForwarded, ROOM_FORWARDED_MAX, ROOM_FORWARDED_RULE, ROOM_TURN_CHARS_MAX, ROOM_TURN_MESSAGES_MAX, roomDisplayText, roomFloor, roomMessagePlainText, roomMessagePreview, roomMessageSize, roomMessageText, roomsEndedWithout, roomTurnText, selectRoomTurnMessages, type RoomMessage } from './bot-rooms'
+import { wrapPathRefMention } from './miniapp-prompt-tags'
+import { isRoomPass, parseRoomMentions, ROOM_MENTION_ALL, readRoomForwarded, ROOM_FORWARDED_MAX, ROOM_FORWARDED_RULE, ROOM_TURN_CHARS_MAX, ROOM_TURN_MESSAGES_MAX, roomDisplayText, roomFloor, roomMessagePlainText, roomMessagePreview, roomMessageSize, roomMessageText, roomsEndedWithout, roomTurnText, selectRoomTurnMessages, type RoomMessage } from './bot-rooms'
 
 const members = [
   { botId: 'a', name: 'Ops', slug: 'ops' },
@@ -15,6 +16,19 @@ describe('room mentions and floor', () => {
     expect(parseRoomMentions('cc @docs-keeper', members)).toEqual(['b'])
     expect(parseRoomMentions('email me at a@qa.dev', members)).toEqual([])
     expect(parseRoomMentions('@ops @qa', members, 'a')).toEqual(['c'])
+  })
+
+  it('gives every member a turn on the user\'s @all, and none on a bot\'s', () => {
+    expect(parseRoomMentions('@all please weigh in', members)).toEqual(['a', 'b', 'c'])
+    expect(parseRoomMentions(wrapPathRefMention('agent', ROOM_MENTION_ALL, 'all'), members, undefined, [{ kind: 'agent', value: ROOM_MENTION_ALL, displayName: 'all' }])).toEqual(['a', 'b', 'c'])
+    expect(parseRoomMentions('@ALL', members)).toEqual(['a', 'b', 'c'])
+    expect(parseRoomMentions('@allison or ball@all.dev', members)).toEqual([])
+    expect(parseRoomMentions('@all done, over to you', members, 'a')).toEqual([])
+    expect(parseRoomMentions('@all', members, 'a', [{ kind: 'agent', value: 'all', displayName: 'all' }])).toEqual([])
+    // A member that is called "all" is still that member to a bot, and one of everyone to the user.
+    const withAll = [...members, { botId: 'd', name: 'All', slug: 'all' }]
+    expect(parseRoomMentions('@all', withAll, 'a')).toEqual(['d'])
+    expect(parseRoomMentions('@all', withAll)).toEqual(['a', 'b', 'c', 'd'])
   })
 
   it('gives the floor to the mentioned members and to nobody else, whoever wrote the message', () => {

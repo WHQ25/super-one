@@ -130,7 +130,9 @@ same topic.
 ## Self-learning
 
 `bots/bot-review.ts` reviews a bot's work after every ten user turns in a Home
-Thread once it is idle, before a rotation, after a background run that used
+Thread once it is idle (the count at the last review is kept per thread in
+`bot_review_baselines`, so a restart does not start it over; a thread whose
+count shrank, as after a compaction, counts from where it is), before a rotation, after a background run that used
 tools, and once before each compaction: when a turn's usage puts the Home
 Thread past 80% of its context window (`BOT_COMPACTION_RATIO`), the next idle
 moment saves memory before the harness summarizes the conversation. The review is an ephemeral fork made the way a side chat is

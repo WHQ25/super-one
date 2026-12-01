@@ -112,6 +112,13 @@ export function ensureBotsSchema(db: Database.Database): void {
       last_used_at TEXT NOT NULL,
       created_at TEXT NOT NULL
     );
+    -- User turns a Home Thread had at its last review, so the count survives a restart.
+    CREATE TABLE IF NOT EXISTS bot_review_baselines (
+      session_id TEXT PRIMARY KEY,
+      bot_id TEXT NOT NULL REFERENCES bots(id) ON DELETE CASCADE,
+      turns INTEGER NOT NULL,
+      updated_at TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS bot_message_reactions (
       id TEXT PRIMARY KEY,
       bot_id TEXT NOT NULL REFERENCES bots(id) ON DELETE CASCADE,
@@ -346,7 +353,7 @@ function hasColumn(db: Database.Database, table: string, column: string): boolea
 }
 
 /** Tables keyed to a bot's row (`REFERENCES bots(id) ON DELETE CASCADE`); its sandbox row is the sandbox manager's to remove. */
-const BOT_OWNED_TABLES = ['bot_digests', 'bot_node_sessions', 'bot_message_reactions', 'bot_room_members'] as const
+const BOT_OWNED_TABLES = ['bot_digests', 'bot_node_sessions', 'bot_message_reactions', 'bot_review_baselines', 'bot_room_members'] as const
 
 export interface ArchivedBotSessions {
   /** Every session that was the bot's, to close the live ones. */
@@ -503,6 +510,21 @@ export function purgeDeletedBotRow(id: string): PurgedBotSessions {
       projectPaths: [...new Set(sessions.filter((session) => session.path && !session.owner_bot_id).map((session) => session.path!))],
     }
   })()
+}
+
+// ─── Self-learning reviews ───
+
+/** User turns the thread had at its last review; null for a thread never counted. */
+export function botReviewBaseline(sessionId: string): number | null {
+  const row = getDb().prepare('SELECT turns FROM bot_review_baselines WHERE session_id = ?').get(sessionId) as { turns: number } | undefined
+  return row ? row.turns : null
+}
+
+export function setBotReviewBaseline(sessionId: string, botId: string, turns: number): void {
+  getDb().prepare(`
+    INSERT INTO bot_review_baselines (session_id, bot_id, turns, updated_at) VALUES (?, ?, ?, ?)
+    ON CONFLICT(session_id) DO UPDATE SET turns = excluded.turns, updated_at = excluded.updated_at
+  `).run(sessionId, botId, turns, new Date().toISOString())
 }
 
 // ─── Sessions ───

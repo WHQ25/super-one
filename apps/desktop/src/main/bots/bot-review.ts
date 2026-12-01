@@ -66,6 +66,13 @@ export interface BotReviewerDeps {
   superoneHome: () => string
   /** The thread of a bot that runs elsewhere (a node or sandbox); null for a bot on this machine. */
   remoteThread?: (bot: BotRow, threadSessionId: string) => ReviewThread | null
+  /** Where the turn count at a thread's last review is kept. In memory when absent, which a restart forgets. */
+  baselines?: BotReviewBaselines
+}
+
+export interface BotReviewBaselines {
+  get(sessionId: string): number | null
+  set(sessionId: string, botId: string, turns: number): void
 }
 
 const FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---/
@@ -164,7 +171,7 @@ export function turnEnded(sessions: Pick<SessionManager, 'onAny'>, sessionId: st
 }
 
 export class BotReviewer {
-  /** User turns counted at the last review (or when the thread was first seen), per Home Thread. */
+  /** User turns counted at the last review (or when the thread was first seen), per Home Thread: read through to `deps.baselines`. */
   private readonly baseline = new Map<string, number>()
   private readonly running = new Set<string>()
   /** Threads near a full context window, and those already reviewed for it since the last compaction. */
@@ -198,14 +205,36 @@ export class BotReviewer {
       void this.review(owner.bot, sessionId, 'compaction')
       return
     }
-    const turns = userTurns(live.snapshot.messages)
-    const base = this.baseline.get(sessionId)
-    if (base === undefined) {
-      this.baseline.set(sessionId, turns)
-      return
-    }
-    if (turns - base < (this.options.turns ?? BOT_REVIEW_TURNS)) return
+    if (!this.dueByTurns(owner.bot.id, sessionId, userTurns(live.snapshot.messages))) return
     void this.review(owner.bot, sessionId, 'turns')
+  }
+
+  /**
+   * Whether enough user turns passed since the thread's last review. A thread
+   * counted for the first time starts from where it is, and so does one whose
+   * count shrank (a compaction, a windowed transcript): a baseline above the
+   * count would never be reached.
+   */
+  private dueByTurns(botId: string, sessionId: string, turns: number): boolean {
+    let base = this.baseline.get(sessionId)
+    if (base === undefined) {
+      const stored = this.deps.baselines?.get(sessionId) ?? null
+      if (stored !== null) this.baseline.set(sessionId, base = stored)
+    }
+    if (base === undefined || base > turns) {
+      this.setBaseline(botId, sessionId, turns)
+      return false
+    }
+    return turns - base >= (this.options.turns ?? BOT_REVIEW_TURNS)
+  }
+
+  private setBaseline(botId: string, sessionId: string, turns: number): void {
+    this.baseline.set(sessionId, turns)
+    try {
+      this.deps.baselines?.set(sessionId, botId, turns)
+    } catch (err) {
+      log.warn('[bots] review count of %s not saved: %s', sessionId, err instanceof Error ? err.message : String(err))
+    }
   }
 
   /**
@@ -218,12 +247,7 @@ export class BotReviewer {
     if (!thread) return
     const turns = await thread.userTurns().catch(() => null)
     if (turns === null) return
-    const base = this.baseline.get(sessionId)
-    if (base === undefined) {
-      this.baseline.set(sessionId, turns)
-      return
-    }
-    if (turns - base < (this.options.turns ?? BOT_REVIEW_TURNS)) return
+    if (!this.dueByTurns(bot.id, sessionId, turns)) return
     await this.review(bot, sessionId, 'turns')
   }
 
@@ -238,7 +262,7 @@ export class BotReviewer {
     this.running.add(bot.id)
     try {
       if (await thread.busy()) return null
-      this.baseline.set(threadSessionId, await thread.userTurns())
+      this.setBaseline(bot.id, threadSessionId, await thread.userTurns())
       const before = await thread.snapshot()
       let reactions: BotMessageReaction[] = []
       try {

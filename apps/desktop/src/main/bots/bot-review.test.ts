@@ -8,7 +8,7 @@ const { startSideChat, closeSideChat } = vi.hoisted(() => ({ startSideChat: vi.f
 vi.mock('../session/side-chat', () => ({ startSideChat, closeSideChat }))
 vi.mock('../logger', () => ({ default: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 
-import { BotReviewer, diffBotFiles, snapshotBotFiles } from './bot-review'
+import { BotReviewer, diffBotFiles, snapshotBotFiles, type BotReviewBaselines } from './bot-review'
 import type { BotRow } from '../db-bots'
 
 let home: string
@@ -64,7 +64,7 @@ describe('BotReviewer', () => {
   const bot = { id: 'b1', isMain: false, homePath: '', reviewEnabled: true, pausedAt: null } as unknown as BotRow
   const user = (text: string): ChatMessage => ({ id: text, role: 'user', status: 'complete', content: [{ type: 'text', text }], createdAt: '', providerId: 'claude' })
 
-  function harness(opts: { streaming?: boolean; reviewEnabled?: boolean } = {}) {
+  function harness(opts: { streaming?: boolean; reviewEnabled?: boolean; baselines?: BotReviewBaselines } = {}) {
     bot.homePath = botHome
     ;(bot as { reviewEnabled: boolean }).reviewEnabled = opts.reviewEnabled ?? true
     const listeners = new Set<(id: string, event: AgentEvent, replay: boolean) => void>()
@@ -116,7 +116,7 @@ describe('BotReviewer', () => {
         listener(id, { type: 'status_change', status: 'idle' } as AgentEvent, false)
       }
     })
-    const reviewer = new BotReviewer({ sessions: sessions as never, bots: bots as never, superoneHome: () => home }, { turns: 3, timeoutMs: 1000 })
+    const reviewer = new BotReviewer({ sessions: sessions as never, bots: bots as never, superoneHome: () => home, ...(opts.baselines ? { baselines: opts.baselines } : {}) }, { turns: 3, timeoutMs: 1000 })
     return { reviewer, appended, marks, fork, setMessages: (next: ChatMessage[]) => { messages = next } }
   }
 
@@ -132,6 +132,34 @@ describe('BotReviewer', () => {
     expect(String((fork.send.mock.calls[0] as unknown[])[0] && (fork.send.mock.calls[0] as unknown as [{ content: string }])[0].content)).toContain('<superone-bot-review>')
     expect(appended).toEqual([expect.objectContaining({ providerId: 'system', metadata: { botNotice: { kind: 'learned', botId: 'b1', notes: [{ path: 'playbook-retry.md', change: 'added' }] } } })])
     expect(marks.map(([, review]) => review)).toEqual([true, false])
+  })
+
+  function baselineStore(initial: Record<string, number> = {}) {
+    const stored = new Map(Object.entries(initial))
+    const baselines: BotReviewBaselines = { get: (id) => stored.get(id) ?? null, set: (id, _botId, turns) => { stored.set(id, turns) } }
+    return { stored, baselines }
+  }
+
+  it('keeps counting turns across a restart instead of starting over', async () => {
+    // Before the restart the thread was last reviewed at one user turn.
+    const { stored, baselines } = baselineStore({ home: 1 })
+    const { reviewer, setMessages } = harness({ baselines })
+    setMessages([user('1'), user('2'), user('3'), user('4')])
+    reviewer.observe('home', { type: 'status_change', status: 'idle' } as AgentEvent)
+    await vi.waitFor(() => expect(closeSideChat).toHaveBeenCalled())
+    expect(stored.get('home')).toBe(4)
+  })
+
+  it('starts from the current count when the thread now has fewer turns than at its last review', async () => {
+    const { stored, baselines } = baselineStore({ home: 50 })
+    const { reviewer, setMessages } = harness({ baselines })
+    setMessages([user('1'), user('2'), user('3'), user('4')])
+    reviewer.observe('home', { type: 'status_change', status: 'idle' } as AgentEvent)
+    expect(startSideChat).not.toHaveBeenCalled()
+    expect(stored.get('home')).toBe(4)
+    setMessages([user('1'), user('2'), user('3'), user('4'), user('5'), user('6'), user('7')])
+    reviewer.observe('home', { type: 'status_change', status: 'idle' } as AgentEvent)
+    await vi.waitFor(() => expect(closeSideChat).toHaveBeenCalled())
   })
 
   it('saves memory once when the context is nearly full, and again after a compaction', async () => {

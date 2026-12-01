@@ -136,7 +136,7 @@ import { collaborationStore } from './session/collaboration-mailbox'
 import { setBotNotifier } from './mcp/bot-notify-tools'
 import { takeDigestContext } from './bots/bot-results'
 import { AwakeClock } from './awake-clock'
-import { getBotRow, isBotControlledSession, listBotRows } from './db-bots'
+import { botReviewBaseline, getBotRow, isBotControlledSession, listBotRows, setBotReviewBaseline } from './db-bots'
 import { createSandboxManager, getSandboxManager, setSandboxManager } from './environment/managed-sandbox/sandbox-manager'
 import { botsRoot } from '@superone/runtime/fs/bot-home'
 import { buildBotMemoryIndex } from '@superone/runtime/fs/bot-memory'
@@ -749,7 +749,7 @@ configureBotService({
     await session.send({ content, clientMessageId, priority: 'next' })
   },
 })
-botReviewer = new BotReviewer({ sessions: sessionManager, bots: getBotService()!, superoneHome, remoteThread: (bot, sessionId) => nodeReviewThread(bot, sessionId, superoneHome) })
+botReviewer = new BotReviewer({ sessions: sessionManager, bots: getBotService()!, superoneHome, remoteThread: (bot, sessionId) => nodeReviewThread(bot, sessionId, superoneHome), baselines: { get: botReviewBaseline, set: setBotReviewBaseline } })
 botToolsReloader = new BotToolsReloader({ bots: getBotService()!, sessions: sessionManager })
 setRoomFloor(new RoomFloor({
   sessions: sessionManager,

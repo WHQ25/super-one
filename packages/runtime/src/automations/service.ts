@@ -34,11 +34,12 @@ export interface AutomationServiceDeps {
   }
 }
 
-function harnessFromConfig(config: AgentRunConfig): string {
+export function harnessFromConfig(config: AgentRunConfig): string {
   return config.type
 }
 
-function turnOptionsFromConfig(config: AgentRunConfig): {
+/** What a run config asks of the session it starts; a config naming no permission mode runs with every permission. */
+export function turnOptionsFromConfig(config: AgentRunConfig): {
   model?: string | null
   effort?: string | null
   permissionMode?: string | null

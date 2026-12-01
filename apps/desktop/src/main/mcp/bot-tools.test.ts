@@ -30,7 +30,7 @@ vi.mock('../session/collaboration-remote', () => ({
 import { ensureBotsSchema } from '../db-bots'
 import { _resetBotServiceForTests, configureBotService, type BotService } from '../bots/bot-service'
 import { _resetBotConfirmsForTests, resolveBotConfirm } from './bot-confirm'
-import { botApplyHandler, botDeleteHandler, botListHandler } from './bot-tools'
+import { botApplyHandler, botDeleteHandler, botListHandler, leftComputerNote } from './bot-tools'
 import type { BuiltInSuperoneToolDeps } from './superone-mcp-builtins'
 
 let db: Database.Database
@@ -158,7 +158,12 @@ describe('bot tools', () => {
     const pending = botApplyHandler({ action: 'update', id: row.id, environment: 'env-node' }, deps())
     const request = await answer('accept')
     expect(request.botConfirm).toMatchObject({ widenings: ['computer'], changes: [{ field: 'computer', from: 'host', to: 'remote:env-node' }] })
-    expect(parse(await pending)).toMatchObject({ status: 'ok' })
+    const moved = parse(await pending)
+    expect(moved).toMatchObject({ status: 'ok' })
+    // It had no routines here, so nothing was removed to report.
+    expect(moved).not.toHaveProperty('note')
+    expect(leftComputerNote({ computer: 'host', routines: 2 })).toEqual([expect.stringContaining('its 2 routine(s) on the old one were removed')])
+    expect(leftComputerNote({ computer: 'sandbox' })).toEqual([expect.stringContaining('its old sandbox was stopped')])
     expect(bots.get(row.id)!.spec.computer).toEqual({ kind: 'remote', environmentId: 'env-node' })
     const back = botApplyHandler({ action: 'update', id: row.id, environment: 'local' }, deps())
     await answer('accept')

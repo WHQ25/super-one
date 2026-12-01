@@ -75,7 +75,8 @@ function parseBotRoutine(raw: unknown, requireBotId: boolean): { botId?: string;
   }
 }
 
-function parseAgentConfig(raw: unknown): AgentRunConfig | null {
+/** The run config the node stores for what a client sent; null when it names no known type. */
+export function parseAgentConfig(raw: unknown): AgentRunConfig | null {
   if (!raw || typeof raw !== 'object') return null
   const c = raw as Record<string, unknown>
   if (c.type === 'claude') {

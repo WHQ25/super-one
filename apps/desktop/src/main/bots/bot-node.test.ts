@@ -14,7 +14,7 @@ import type { BotSpec } from '@superone/shared/bot'
 import { ensureBotsSchema, getBotRow, incrementBotNodeUnread } from '../db-bots'
 import { setBotNotifier, notifyUserFromNode } from '../mcp/bot-notify-tools'
 import { configureBotService, _resetBotServiceForTests, type BotService } from './bot-service'
-import { createNodeBotRoutine, ensureBotNodeSession, listNodeBotRoutines, observeNodeBotActivity, setBotNodePort, setNodeBotRoutineEnabled, type BotNodePort } from './bot-node'
+import { ensureBotNodeSession, observeNodeBotActivity, setBotNodePort, type BotNodePort } from './bot-node'
 
 let db: Database.Database
 let home: string
@@ -173,30 +173,13 @@ describe('a bot on a paired node', () => {
     expect(sent).toHaveLength(1)
   })
 
-  it('creates its routines on the node with its run prompt, and lists and switches only its own', async () => {
-    automationCalls = []
-    const row = bots.create({ spec, soul: 'Ship carefully.' })
-    const bot = getBotRow(row.id)!
-    const schedule = { type: 'recurring' as const, cron: '0 9 * * *' }
-    await createNodeBotRoutine(bot, { name: 'Watch CI', prompt: 'Check CI', agentConfig: { type: 'claude' }, schedule, botId: row.id, runTarget: 'home' }, { superoneHome: home, enabled: false })
-    const create = automationCalls.find((call) => call.method === 'automation.create')!
-    expect(create.input).toMatchObject({ projectId: 'proj-home', name: 'Watch CI', bot: { botId: row.id, runTarget: 'home' } })
-    expect(create.input).not.toHaveProperty('botId')
-    expect(String((create.input.bot as { promptAppend: string }).promptAppend)).toContain('background run')
-    expect(automationCalls.find((call) => call.method === 'automation.update')?.input).toMatchObject({ automationId: 'routine-1', enabled: false })
-    nodeRoutines = [{ id: 'routine-1', botId: row.id }, { id: 'other', botId: 'someone-else' }]
-    expect((await listNodeBotRoutines(bot)).map((routine) => routine.id)).toEqual(['routine-1'])
-    await setNodeBotRoutineEnabled(bot, 'routine-1', true)
-    expect(automationCalls.at(-1)).toEqual({ method: 'automation.update', input: { automationId: 'routine-1', projectId: 'proj-home', enabled: true } })
-  })
-
   it('deletes only once its routines are gone from the node; an unpaired node holds nothing back', async () => {
     automationCalls = []
     const row = bots.create({ spec })
     nodeRoutines = [{ id: 'routine-1', botId: row.id }, { id: 'other', botId: 'someone-else' }]
 
     connected = false
-    await expect(bots.delete(row.id)).rejects.toThrow(/was not deleted: its routines on its machine could not be removed \(Build box is not connected/)
+    await expect(bots.delete(row.id)).rejects.toThrow(/was not deleted: its routines on its machine could not be reached \(Build box is not connected/)
     expect(bots.get(row.id)).not.toBeNull()
     expect(bots.listDeleted()).toEqual([])
 

@@ -27,7 +27,7 @@ import {
 import { validateAgentProfileRuntime, type AgentProfileCatalog } from '@superone/shared/agent-launch-defaults'
 import { HARNESS_LAUNCH_OPTIONS } from '@superone/shared/launch-options'
 import type { AgentProfileOptions } from '@superone/shared/agent-launch-options'
-import { BOTS_DISABLED_MESSAGE, getBotService, type BotService } from '../bots/bot-service'
+import { BOTS_DISABLED_MESSAGE, getBotService, type BotLeftComputer, type BotService } from '../bots/bot-service'
 import { harnessDisplayName } from '../session/launch-catalog'
 import { listKnownEnvironments, resolveCatalogAndEditor } from './bot-tools-catalog'
 import { botConfirms, type BotConfirmOutcome } from './bot-confirm'
@@ -371,12 +371,16 @@ export async function botApplyHandler(args: BotApplyArgs, deps: BuiltInSuperoneT
     if (!before || JSON.stringify(before.spec) !== JSON.stringify(current.spec)) {
       return errorResult('The bot changed while it was under review. Nothing was saved; call bot_list for its current state.')
     }
-    const { rotatedHome } = service.update(current.id, spec)
+    const { rotatedHome, left } = await service.applyUpdate(current.id, spec)
+    const notes = [
+      ...(rotatedHome ? ['The harness changed, so the bot starts a new Home Thread.'] : []),
+      ...(left ? leftComputerNote(left) : []),
+    ]
     return toolResult({
       status: 'ok',
       action: 'update',
       bot: botRow(service.get(current.id)!),
-      ...(rotatedHome ? { note: 'The harness changed, so the bot starts a new Home Thread.' } : {}),
+      ...(notes.length ? { note: notes.join(' ') } : {}),
       ...(editedByUser.length ? { editedByUser } : {}),
     })
   } catch (err) {
@@ -384,6 +388,13 @@ export async function botApplyHandler(args: BotApplyArgs, deps: BuiltInSuperoneT
     log.warn('[bot_apply] %s failed: %s', args.action, message)
     return errorResult(`${message} Nothing was saved.`)
   }
+}
+
+/** What a move to another computer removed on the old one, for the bot to tell the user. */
+export function leftComputerNote(left: BotLeftComputer): string[] {
+  if (left.computer === 'sandbox') return ['The bot moved to another computer: its old sandbox was stopped, and the routines in it no longer run. Create the ones it still needs again.']
+  if (!left.routines) return []
+  return [`The bot moved to another computer: its ${left.routines} routine(s) on the old one were removed. Create the ones it still needs again.`]
 }
 
 // ─── Delete ───

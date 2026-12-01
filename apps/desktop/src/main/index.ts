@@ -130,6 +130,7 @@ import { BotToolsReloader } from './bots/bot-tools-reload'
 import { RoomFloor, setRoomFloor } from './bots/bot-rooms'
 import { BotWorkRequests, getBotWorkRequests, setBotWorkRequests } from './bots/bot-work-requests'
 import { botPauseHooks } from './bots/bot-pause'
+import { nodeConnectionSync } from './bots/bot-node-routines'
 import { setReactionsChangedListener } from './db-bot-reactions'
 import { copyBotMcpServers, setBotToolScopeResolver } from './bots/bot-tools-scope'
 import { setHostConfirmWaitsForever } from './session/host-confirm-registry'
@@ -2173,6 +2174,11 @@ function attachEnvironmentStatusBridge(host: EnvironmentHost): void {
     // ...and is reviewed after enough user turns, like a local one.
     const ended = event.completed === true ? nodeHomeTurnEnded(environmentId, event.activity.sessionId) : null
     if (ended) void botReviewer?.observeRemoteTurn(ended.bot, ended.sessionId)
+  })
+  // A node that comes up gets its bots' routines brought in line with the bots (run settings, pause).
+  const syncNodeRoutines = nodeConnectionSync()
+  host.onStatusChange((snapshot) => {
+    if (getBotService()?.isEnabled()) syncNodeRoutines(snapshot)
   })
   // A remote session whose missed events are gone: the chat reads its snapshot again.
   host.onRemoteSessionResync((target) => safeSend(AgentIpcChannels.ENVIRONMENT_SESSION_RESYNC_EVENT, target))

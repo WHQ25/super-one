@@ -119,6 +119,11 @@ export function ensureBotsSchema(db: Database.Database): void {
       turns INTEGER NOT NULL,
       updated_at TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS bot_node_routine_holds (
+      bot_id TEXT NOT NULL REFERENCES bots(id) ON DELETE CASCADE,
+      automation_id TEXT NOT NULL,
+      PRIMARY KEY (bot_id, automation_id)
+    );
     CREATE TABLE IF NOT EXISTS bot_message_reactions (
       id TEXT PRIMARY KEY,
       bot_id TEXT NOT NULL REFERENCES bots(id) ON DELETE CASCADE,
@@ -353,7 +358,7 @@ function hasColumn(db: Database.Database, table: string, column: string): boolea
 }
 
 /** Tables keyed to a bot's row (`REFERENCES bots(id) ON DELETE CASCADE`); its sandbox row is the sandbox manager's to remove. */
-const BOT_OWNED_TABLES = ['bot_digests', 'bot_node_sessions', 'bot_message_reactions', 'bot_review_baselines', 'bot_room_members'] as const
+const BOT_OWNED_TABLES = ['bot_digests', 'bot_node_sessions', 'bot_node_routine_holds', 'bot_message_reactions', 'bot_review_baselines', 'bot_room_members'] as const
 
 export interface ArchivedBotSessions {
   /** Every session that was the bot's, to close the live ones. */
@@ -525,6 +530,29 @@ export function setBotReviewBaseline(sessionId: string, botId: string, turns: nu
     INSERT INTO bot_review_baselines (session_id, bot_id, turns, updated_at) VALUES (?, ?, ?, ?)
     ON CONFLICT(session_id) DO UPDATE SET turns = excluded.turns, updated_at = excluded.updated_at
   `).run(sessionId, botId, turns, new Date().toISOString())
+}
+
+/** The bot moved off this machine: its routines here would never run again. Returns how many were removed. */
+export function deleteBotRoutineRows(botId: string): number {
+  const db = getDb()
+  return hasColumn(db, 'automations', 'bot_id') ? db.prepare('DELETE FROM automations WHERE bot_id = ?').run(botId).changes : 0
+}
+
+// ─── Node routine holds: routines on the bot's node this desktop switched off for a pause, to switch back on ───
+
+export function botNodeRoutineHolds(botId: string): string[] {
+  const rows = getDb().prepare('SELECT automation_id FROM bot_node_routine_holds WHERE bot_id = ?').all(botId) as Array<{ automation_id: string }>
+  return rows.map((row) => row.automation_id)
+}
+
+export function holdBotNodeRoutine(botId: string, automationId: string): void {
+  getDb().prepare('INSERT OR IGNORE INTO bot_node_routine_holds (bot_id, automation_id) VALUES (?, ?)').run(botId, automationId)
+}
+
+/** Without `automationId`, every hold of the bot: its routines there are gone. */
+export function releaseBotNodeRoutine(botId: string, automationId?: string): void {
+  if (automationId === undefined) getDb().prepare('DELETE FROM bot_node_routine_holds WHERE bot_id = ?').run(botId)
+  else getDb().prepare('DELETE FROM bot_node_routine_holds WHERE bot_id = ? AND automation_id = ?').run(botId, automationId)
 }
 
 // ─── Sessions ───

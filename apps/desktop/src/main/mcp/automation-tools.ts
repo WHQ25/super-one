@@ -1104,10 +1104,10 @@ export async function automationApplyHandler(args: AutomationApplyArgs, deps: Au
 
     if (owner?.onNode) {
       try {
-        const [{ getBotRow }, { botNodeId, createNodeBotRoutine }] = await Promise.all([import('../db-bots'), import('../bots/bot-node')])
+        const [{ getBotRow }, { botNodeId }, { createNodeBotRoutine }] = await Promise.all([import('../db-bots'), import('../bots/bot-node'), import('../bots/bot-node-routines')])
         const bot = getBotRow(owner.botId)
         if (!bot) return toolResult({ status: 'error', message: `Bot not found: ${owner.botId}.` }, true)
-        const created = await createNodeBotRoutine(bot, { ...data, runTarget: owner.runTarget }, { superoneHome: getBotService()!.superoneHome(), enabled: finalEnabled })
+        const created = await createNodeBotRoutine(bot.id, { ...data, runTarget: owner.runTarget }, { superoneHome: getBotService()!.superoneHome(), enabled: finalEnabled })
         return toolResult({ status: 'ok', action: 'create', automation: { ...detailPayload(created as unknown as Automation), environmentId: botNodeId(bot) } })
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err)

@@ -9,10 +9,12 @@ import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import {
   BOT_SPEC_VERSION,
+  botPermissionMode,
   botReplyPreview,
   botSlug,
   uniqueSlug,
   type BotRole,
+  type BotRuntime,
   type BotSpec,
   type BotState,
   type BotSummary,
@@ -27,6 +29,7 @@ import {
   botIdForProjectPath,
   archiveBotRow,
   botWorkSessionIds,
+  deleteBotRoutineRows,
   deletedBotSessionIds,
   getBotRow,
   getBotSessionControl,
@@ -42,6 +45,7 @@ import {
   newestBotNodeSession,
   newestBotSessionId,
   purgeDeletedBotRow,
+  releaseBotNodeRoutine,
   resetBotNodeUnread,
   restoreBotRow,
   seedBotSessionLaunch,
@@ -52,19 +56,11 @@ import {
   type BotRow,
 } from '../db-bots'
 import { createSession as insertSessionRow } from '../db-sessions'
-import { botNodeId, deleteNodeBotRoutines, ensureBotNodeSession, isBotNodePaired } from './bot-node'
+import { botNodeId, ensureBotNodeSession, isBotNodePaired } from './bot-node'
+import { deleteNodeBotRoutines, queueNodeRoutineChange, syncNodeBotRoutines } from './bot-node-routines'
 import { getSandboxManager } from '../environment/managed-sandbox/sandbox-manager'
 import { notifyBotList, notifySessionList, notifySessionsDeleted } from '../session-list-watch'
 import log from '../logger'
-
-/** How long deleting a bot waits for its node before leaving the node's routines to the user. */
-const NODE_CLEANUP_TIMEOUT_MS = 10_000
-
-function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const timeout = new Promise<never>((_resolve, reject) => { timer = setTimeout(() => reject(new Error(`timed out after ${ms} ms`)), ms) })
-  return Promise.race([work, timeout]).finally(() => { if (timer) clearTimeout(timer) })
-}
 
 export const BOTS_DISABLED_MESSAGE = 'Bots are experimental. Enable them in Settings → General → Experimental to use them.'
 
@@ -118,6 +114,12 @@ export interface BotServiceDeps {
   onWorkSessionsStopped?: (bot: BotRow, sessionIds: string[]) => void
   /** A bot may run again (resumed): deliver what was held for its sessions and re-offer what its work sessions wait for. */
   onResumed?: (botId: string, workSessionIds: string[]) => void
+}
+
+/** The computer a bot moved away from, and how many of its routines were removed there (a sandbox is stopped with its routines in it). */
+export interface BotLeftComputer {
+  computer: BotSpec['computer']['kind']
+  routines?: number
 }
 
 export interface BotHomeThread {
@@ -314,13 +316,8 @@ export class BotService {
    * the user reviewed it.
    */
   update(id: string, spec: BotSpec, expectedUpdatedAt?: string): { row: BotRow; rotatedHome?: BotHomeThread } {
-    const before = getBotRow(id)
-    if (!before?.spec) throw new Error(`Bot not found: ${id}`)
-    // Its tools manage the other bots on this desktop.
-    if (before.isMain && spec.computer.kind !== 'host') throw Object.assign(new Error('The main bot runs on this machine.'), { code: 'invalid_argument' })
-    if (!updateBotRow(id, { name: spec.name, spec, expectedUpdatedAt })) {
-      throw Object.assign(new Error('The bot changed while it was under review.'), { code: 'aborted' })
-    }
+    const before = this.updatable(id, spec, expectedUpdatedAt)
+    if (!updateBotRow(id, { name: spec.name, spec, expectedUpdatedAt })) throw changedUnderReview()
     const row = getBotRow(id)!
     if (row.homePath) writeBotJson(row.homePath, spec)
     const harnessChanged = before.spec.runtime.harnessId !== spec.runtime.harnessId
@@ -332,6 +329,91 @@ export class BotService {
     const rotatedHome = harnessChanged && !botNodeId(row) ? this.rotateHome(id) : undefined
     notifyBotList()
     return { row, ...(rotatedHome ? { rotatedHome } : {}) }
+  }
+
+  private updatable(id: string, spec: BotSpec, expectedUpdatedAt?: string): BotRow & { spec: BotSpec } {
+    const before = getBotRow(id)
+    if (!before?.spec) throw new Error(`Bot not found: ${id}`)
+    // Its tools manage the other bots on this desktop.
+    if (before.isMain && spec.computer.kind !== 'host') throw Object.assign(new Error('The main bot runs on this machine.'), { code: 'invalid_argument' })
+    if (expectedUpdatedAt && before.updatedAt !== expectedUpdatedAt) throw changedUnderReview()
+    return before as BotRow & { spec: BotSpec }
+  }
+
+  /**
+   * `update` for an edit the user made, with what has to happen on the bot's
+   * computer before it is saved: its routines run there whatever this desktop
+   * records.
+   *
+   * - A move to another computer removes its routines on the old one; a
+   *   sandbox it leaves is stopped, so the routines in it never run again.
+   * - A change of its run settings (harness, permission mode, sandbox mode,
+   *   model, effort) is written into its routines on its node.
+   *
+   * Both are refused, saving nothing, when that computer cannot be reached; a
+   * machine that was unpaired has nothing left to reach.
+   */
+  async applyUpdate(id: string, spec: BotSpec, expectedUpdatedAt?: string): Promise<{ row: BotRow; rotatedHome?: BotHomeThread; left?: BotLeftComputer }> {
+    const change = async (): Promise<{ row: BotRow; rotatedHome?: BotHomeThread; left?: BotLeftComputer }> => {
+      const before = this.updatable(id, spec, expectedUpdatedAt)
+      const from = before.spec.computer
+      const moved = from.kind !== spec.computer.kind || ('environmentId' in from && 'environmentId' in spec.computer && from.environmentId !== spec.computer.environmentId)
+      let left: BotLeftComputer | undefined
+      if (moved && from.kind === 'sandbox') {
+        try {
+          await getSandboxManager()?.stop(before)
+        } catch (err) {
+          throw refused(before, 'saved', `its sandbox could not be stopped (${errorText(err)})`)
+        }
+        left = { computer: 'sandbox' }
+      } else if (moved && from.kind === 'remote') {
+        const routines = await this.onItsMachine(before, 'saved', () => deleteNodeBotRoutines(before))
+        left = { computer: 'remote', ...(routines === null ? {} : { routines }) }
+      } else if (!moved && botNodeId(before) && runSettingsDiffer(before.spec.runtime, spec.runtime)) {
+        await this.onItsMachine(
+          before,
+          'saved',
+          () => syncNodeBotRoutines({ ...before, spec }, { previous: before.spec.runtime }),
+          () => syncNodeBotRoutines(before, { previous: spec.runtime, environmentId: botNodeId(before)! }),
+        )
+      }
+      const saved = this.update(id, spec, expectedUpdatedAt)
+      if (moved) {
+        releaseBotNodeRoutine(id)
+        // Routines stored here are never started for a bot on another computer.
+        if (from.kind === 'host') left = { computer: 'host', routines: deleteBotRoutineRows(id) }
+      }
+      return { ...saved, ...(left ? { left } : {}) }
+    }
+    return botNodeId(this.updatable(id, spec, expectedUpdatedAt)) ? queueNodeRoutineChange(id, change) : change()
+  }
+
+  /**
+   * A change to the bot's routines on its node that has to land before this
+   * desktop records anything: refused when the node cannot be reached. Null,
+   * doing nothing, for a machine that was unpaired. Runs in the bot's queue
+   * (`queueNodeRoutineChange`) together with what is recorded afterwards.
+   *
+   * A change that failed halfway is put back by `undo`: by default a sync to
+   * what this desktop still records.
+   */
+  private async onItsMachine<T>(
+    row: BotRow,
+    outcome: string,
+    change: () => Promise<T>,
+    undo: () => Promise<unknown> = () => syncNodeBotRoutines(row, { environmentId: botNodeId(row)! }),
+  ): Promise<T | null> {
+    const remote = row.spec?.computer.kind === 'remote'
+    if (remote && !(await isBotNodePaired(row))) return null
+    try {
+      return await change()
+    } catch (err) {
+      // Failing that too, the node's next connect does it (`syncNodeBotsOn`).
+      await undo().catch((again: unknown) => log.warn('[bots] %s: its routines on its node stay as the failed change left them: %s', row.id, String(again)))
+      throw refused(row, outcome, remote
+        ? `its routines on its machine could not be reached (${errorText(err)}). Connect that machine and try again, or unpair it if it is gone`
+        : `its routines in its sandbox could not be reached (${errorText(err)})`)
+    }
   }
 
   /**
@@ -365,16 +447,10 @@ export class BotService {
     try {
       await getSandboxManager()?.remove(row)
     } catch (err) {
-      throw notDeleted(row, `its sandbox could not be removed (${errorText(err)})`)
+      throw refused(row, 'deleted', `its sandbox could not be removed (${errorText(err)})`)
     }
-    // Its routines live on the node and would keep firing there. A machine that was unpaired has nothing left to reach.
-    if (row.spec?.computer.kind === 'remote' && await isBotNodePaired(row)) {
-      try {
-        await withTimeout(deleteNodeBotRoutines(row), NODE_CLEANUP_TIMEOUT_MS)
-      } catch (err) {
-        throw notDeleted(row, `its routines on its machine could not be removed (${errorText(err)}). Connect that machine and try again`)
-      }
-    }
+    // Its routines live on the node and would keep firing there.
+    if (row.spec?.computer.kind === 'remote') await queueNodeRoutineChange(id, () => this.onItsMachine(row, 'deleted', () => deleteNodeBotRoutines(row)))
     try {
       await this.deps.detachWorkSessions?.(botWorkSessionIds(id))
     } catch (err) {
@@ -460,11 +536,19 @@ export class BotService {
    * review or work-session request starts while it is paused, and the work
    * sessions it still controls are interrupted (one the user took over keeps
    * running). What was queued for its sessions waits for the resume.
-   * Bots on this machine only: a bot on a node has its work sessions there.
+   *
+   * A bot on a node has its routines switched off there first, and back on
+   * by the resume: the pause is refused when the node cannot be reached. Its
+   * work sessions run on the node and are not stopped from here.
    */
   async setPaused(id: string, paused: boolean): Promise<{ stoppedWorkSessions: number }> {
+    return botNodeId(this.requireBot(id)) ? queueNodeRoutineChange(id, () => this.pause(id, paused)) : this.pause(id, paused)
+  }
+
+  private async pause(id: string, paused: boolean): Promise<{ stoppedWorkSessions: number }> {
     const row = this.requireBot(id)
     if (!!row.pausedAt === paused) return { stoppedWorkSessions: 0 }
+    if (botNodeId(row)) await this.onItsMachine(row, paused ? 'paused' : 'resumed', () => syncNodeBotRoutines(row, { paused }))
     setBotPaused(id, paused ? new Date().toISOString() : null)
     notifyBotList()
     const controlled = botWorkSessionIds(id).filter((sessionId) => getBotSessionControl(sessionId) === 'bot')
@@ -644,8 +728,19 @@ function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
 }
 
-function notDeleted(row: BotRow, why: string): Error {
-  return Object.assign(new Error(`${row.name} was not deleted: ${why}.`), { code: 'failed_precondition' })
+/** `outcome` is what did not happen: deleted, saved, paused, resumed. */
+function refused(row: BotRow, outcome: string, why: string): Error {
+  return Object.assign(new Error(`${row.name} was not ${outcome}: ${why}.`), { code: 'failed_precondition' })
+}
+
+/** Whether a routine on the bot's node would run differently. */
+function runSettingsDiffer(a: BotRuntime, b: BotRuntime): boolean {
+  return a.harnessId !== b.harnessId || a.acpAgentId !== b.acpAgentId || botPermissionMode(a) !== botPermissionMode(b)
+    || a.sandboxMode !== b.sandboxMode || a.model !== b.model || a.effort !== b.effort
+}
+
+function changedUnderReview(): Error {
+  return Object.assign(new Error('The bot changed while it was under review.'), { code: 'aborted' })
 }
 
 function onNode(row: BotRow): Error {

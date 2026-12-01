@@ -59,8 +59,8 @@ const { nodeBots, createNodeBotRoutineMock } = vi.hoisted(() => ({
 vi.mock('../db-bots', () => ({ getBotRow: (id: string) => nodeBots[id] ?? null }))
 vi.mock('../bots/bot-node', () => ({
   botNodeId: (bot: { spec: { computer: { environmentId: string } } }) => bot.spec.computer.environmentId,
-  createNodeBotRoutine: createNodeBotRoutineMock,
 }))
+vi.mock('../bots/bot-node-routines', () => ({ createNodeBotRoutine: createNodeBotRoutineMock }))
 
 import {
   _resetAutomationConfirmsForTests,
@@ -606,7 +606,7 @@ describe('bot routines through automation_apply', () => {
       makeDeps({ projectPath: `/bots/${botId}` }),
     )
     expect(result.isError).toBe(false)
-    expect(createNodeBotRoutineMock).toHaveBeenCalledWith(nodeBots[botId], expect.objectContaining({ botId, runTarget: 'home' }), expect.objectContaining({ superoneHome: '/superone' }))
+    expect(createNodeBotRoutineMock).toHaveBeenCalledWith(botId, expect.objectContaining({ botId, runTarget: 'home' }), expect.objectContaining({ superoneHome: '/superone' }))
     expect(createAutomationMock).not.toHaveBeenCalled()
     expect(result.parsed?.automation).toMatchObject({ environmentId: nodeBots[botId]!.spec.computer.environmentId })
   })

@@ -30,6 +30,16 @@ Switching a bot's harness in Bot Settings keeps what still applies
 otherwise that harness's most permissive mode that allows no more, never a
 wider one; the sandbox mode when offered; model, effort and options are dropped.
 
+Edits go through `BotService.applyUpdate`, which first does what the bot's
+computer has to know. Moving the bot to another computer removes its routines
+on the old one (its node, or this machine), and `bot_apply` reports how many;
+routines are not carried over. A sandbox the bot leaves is stopped, so the
+routines in it never run again; the sandbox itself stays. A change of the
+bot's run settings (harness, permission mode, sandbox mode, model, effort) is
+written into its routines on its node before it is saved. Both are refused,
+saving nothing, when that computer cannot be reached; a machine that was
+unpaired holds nothing back.
+
 A bot on this machine is disabled while its harness is switched off in
 Settings → Harnesses (`BotSummary.harnessDisabled`, derived on every read, never
 stored): it starts no routine, room turn, greeting or review and takes no
@@ -229,6 +239,15 @@ lets the stopped sessions take mail again (an interrupt stops a session's mail
 until it produces output) and hands the bot what its work sessions wait for.
 The user can still talk to a paused bot in its Home Thread. A harness that is
 switched off holds the bot's turns the same way, but stops no running session.
+
+A bot on a node or in a sandbox has its routines on that computer, where the
+scheduler knows nothing of the pause. The pause switches them off there before
+it is recorded and the resume switches the same ones back on
+(`bots/bot-node-routines.ts`, `bot_node_routine_holds`); one the user or the
+node had switched off stays off. A pause or resume the node cannot hear of is
+refused, and what it had already written is put back; a sandbox is started to
+tell it. The work sessions such a bot runs on its node are not stopped from
+here.
 
 ## Deleting and restoring a bot
 
@@ -453,13 +472,31 @@ credentials (`bots/bot-node.ts`):
   desktop sleeps. The main bot creates one with `automation_apply` naming the
   bot; the desktop registers the bot's home there and sends
   `automation.create` with `bot: { botId, runTarget, promptAppend }`, the
-  bot's run prompt as of then (saving the routine again refreshes it). An
+  bot's run prompt as of then. An
   `isolated` routine runs in a fresh `run` session of the bot, bound to the
   Home Thread's controller, and ends with a result row in the Home Thread; a
   `home` heartbeat is a host turn there, skipped when the thread is busy or
   waiting. Neither has a turn deadline. The bot's Activity Panel Bot Info tab lists the bot's routines
   from the node and switches them there. A bot's own node session cannot call
-  `automation_apply` (there is no confirm card for it on the node).
+  `automation_apply` (there is no confirm card for it on the node), and
+  `automation_list`, an update and `automation_delete` do not reach a routine
+  on a node.
+- **A routine's run settings.** The node reads them from the routine's run
+  config, and one that names no permission mode runs with every permission.
+  The desktop therefore writes the bot's own into it
+  (`nodeRoutineRunConfig`): harness, permission mode (the harness default when
+  the bot has none) and sandbox mode, as the bot's sessions there start with;
+  model and effort stay the routine's own on the bot's harness and follow the
+  bot otherwise. `syncNodeBotRoutines` compares each routine on the node with
+  that and with the pause (§Pausing a bot) and writes the differences: on an
+  edit, a pause, a resume, and each time the node connects, which is also what
+  moves routines created before this. Each runs in the bot's queue
+  (`queueNodeRoutineChange`) together with what this desktop records, and
+  reads the bot once it is its turn, so a connect in the middle of a pause
+  cannot write the state from before it. A node has a run config for Claude,
+  Codex, OpenCode and Grok only: on another harness an `isolated` routine is
+  refused, and one already there is switched off. A `home` heartbeat runs in
+  the Home Thread with the mode that thread started with.
 - **`notify_user` while this desktop is away.** The call is a Host Action
   waiting for its controller, so it is delivered when the desktop claims it
   within the action's deadline (two minutes) and fails after that; the
@@ -545,6 +582,8 @@ A bot on a paired node or in a sandbox has no compaction-time review, no
 `room_send` and no `room_read` (§On a paired node). A room has no way to
 address every member at once: each bot is mentioned by name. A bot on a node
 or in a sandbox does not decide its work sessions' requests: they wait for the
-user there.
+user there, and pausing it does not stop them. Its routines cannot be listed,
+edited or deleted with the `automation_*` tools, and on Cursor, dsh or
+Antigravity it has heartbeats only (§On a paired node).
 The GUI image gives the bot a display, but no `computer_*` adapter drives it
 yet; the user takes it over from the noVNC page.

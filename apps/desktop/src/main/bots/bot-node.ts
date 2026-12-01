@@ -12,9 +12,8 @@
  */
 
 import { join, posix } from 'node:path'
-import type { AutomationRunTarget, CreateAutomationRequest } from '@superone/shared/agent-types'
 import { botPermissionMode, botSystemPrompt, type BotRole } from '@superone/shared/bot'
-import type { AutomationCallMethod, AutomationCallMethods, NodeAutomation } from '@superone/shared/environment/automation-rpc'
+import type { AutomationCallMethod, AutomationCallMethods } from '@superone/shared/environment/automation-rpc'
 import { baseSessionProviderId } from '@superone/shared/session-provider-definitions'
 import { BOT_MACHINE, BOT_SHARED_DIRNAME, BOT_SOUL, BOT_USER, botsRoot, botUserFile, ensureBotMachine, readBotText } from '@superone/runtime/fs/bot-home'
 import { buildBotMemoryIndex } from '@superone/runtime/fs/bot-memory'
@@ -174,7 +173,7 @@ interface NodeLaunch {
  * home and the shared folder, so its files are the real ones and the host's
  * memory index holds.
  */
-async function prepareNodeLaunch(bot: BotRow, role: BotRole, superoneHome: string, known?: { p: BotNodePort; env: BotNodeEnvironment; environmentId: string }): Promise<NodeLaunch> {
+export async function prepareNodeLaunch(bot: BotRow, role: BotRole, superoneHome: string, known?: { p: BotNodePort; env: BotNodeEnvironment; environmentId: string }): Promise<NodeLaunch> {
   if (!botNodeId(bot) || !bot.spec || !bot.homePath) throw failed(`${bot.name} runs on this machine.`)
   const sandboxed = bot.spec.computer.kind === 'sandbox'
   const environmentId = known?.environmentId ?? (await botEnvironmentId(bot))!
@@ -252,32 +251,7 @@ export async function ensureBotNodeSession(bot: BotRow, role: BotRole, opts: { s
   return threadOf(p, env, row)
 }
 
-// --- Routines: a node bot's routines live and run on its node ---
-
-/**
- * Create the routine on the bot's node, where its scheduler runs it while
- * this desktop sleeps (`packages/runtime/src/automations/service.ts`). The
- * routine carries the bot's run prompt as of now; saving it again refreshes it.
- */
-export async function createNodeBotRoutine(bot: BotRow, data: CreateAutomationRequest & { runTarget: AutomationRunTarget }, opts: { superoneHome: string; enabled: boolean }): Promise<NodeAutomation> {
-  const launch = await prepareNodeLaunch(bot, 'run', opts.superoneHome)
-  const { botId: _botId, runTarget, ...rest } = data
-  const created = await launch.p.callAutomation(launch.env.connectionId, 'automation.create', {
-    ...rest,
-    projectId: launch.home.projectId,
-    bot: { botId: bot.id, runTarget, promptAppend: launch.systemPromptAppend },
-  })
-  if (opts.enabled) return created.automation
-  const disabled = await launch.p.callAutomation(launch.env.connectionId, 'automation.update', { automationId: created.automation.id, enabled: false })
-  return disabled.automation
-}
-
-async function nodeHomeProject(bot: BotRow): Promise<{ p: BotNodePort; connectionId: string; projectId: string }> {
-  const node = await resolveBotNode(bot)
-  return { p: node.p, connectionId: node.env.connectionId, projectId: node.home.projectId }
-}
-
-/** The bot's node, connected, with its home registered there. */
+/** The bot's node, connected, with its home registered there. A sandbox is started first unless `environmentId` names its node. */
 export async function resolveBotNode(bot: BotRow, environmentId?: string): Promise<{ p: BotNodePort; env: BotNodeEnvironment; environmentId: string; home: { projectId: string; path: string } }> {
   if (!botNodeId(bot)) throw failed(`${bot.name} runs on this machine.`)
   const id = environmentId ?? (await botEnvironmentId(bot))!
@@ -287,31 +261,10 @@ export async function resolveBotNode(bot: BotRow, environmentId?: string): Promi
   return { p, env, environmentId: id, home }
 }
 
-/** The bot's routines on its node. */
-export async function listNodeBotRoutines(bot: BotRow): Promise<NodeAutomation[]> {
-  const { p, connectionId, projectId } = await nodeHomeProject(bot)
-  const listed = await p.callAutomation(connectionId, 'automation.list', { projectId })
-  return listed.automations.filter((automation) => automation.botId === bot.id)
-}
-
-export async function setNodeBotRoutineEnabled(bot: BotRow, automationId: string, enabled: boolean): Promise<void> {
-  const { p, connectionId, projectId } = await nodeHomeProject(bot)
-  await p.callAutomation(connectionId, 'automation.update', { automationId, projectId, enabled })
-}
-
 /** False once the bot's machine was unpaired: nothing of the bot can be reached there any more. */
 export async function isBotNodePaired(bot: BotRow): Promise<boolean> {
   const environmentId = botNodeId(bot)
   return environmentId ? (await nodePort()).paired(environmentId) : false
-}
-
-/** A node bot is being deleted: remove its routines from the node so they stop firing there. */
-export async function deleteNodeBotRoutines(bot: BotRow): Promise<number> {
-  const { p, connectionId, projectId } = await nodeHomeProject(bot)
-  const listed = await p.callAutomation(connectionId, 'automation.list', { projectId })
-  const routines = listed.automations.filter((automation) => automation.botId === bot.id)
-  for (const routine of routines) await p.callAutomation(connectionId, 'automation.delete', { automationId: routine.id, projectId })
-  return routines.length
 }
 
 function threadOf(p: BotNodePort, env: BotNodeEnvironment, row: BotNodeSessionRow): BotNodeThread {

@@ -97,12 +97,11 @@ export class CodexSkillsRpcService {
     const name = selector.name?.trim()
     const path = selector.path?.trim()
     if (!name && !path) throw new Error('skills/config/write requires name or path')
+    // The app-server rejects requests carrying both selectors. Prefer the name:
+    // SkillInfo.sourcePath is the skill directory, not the SKILL.md path that
+    // path-based config entries match.
     await this.codexService.withAppServerRequest(projectPath, async (rpc) => {
-      await rpc('skills/config/write', {
-        ...(name ? { name } : {}),
-        ...(path ? { path } : {}),
-        enabled,
-      })
+      await rpc('skills/config/write', { ...(name ? { name } : { path }), enabled })
     })
   }
 

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Check, Lock, Settings2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { DEFAULT_BROWSER_PROFILE_ID } from '@superone/shared/agent-types'
+import { isBotBrowserProfileId } from '@superone/shared/bot'
 import { cn } from '@superone/ui/lib/utils'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@superone/ui/components/ui/hover-card'
 import { useBrowserStore } from '@/stores/browser'
@@ -23,7 +24,10 @@ export function BrowserProfileIndicator({ browserId, isHome }: { browserId: stri
   }, [loaded])
 
   const currentProfileId = tab?.profileId ?? DEFAULT_BROWSER_PROFILE_ID
-  const currentProfile = profiles.find((p) => p.id === currentProfileId) ?? profiles[0]
+  // A bot's own profile is not one of the user's: it is named for what it is, not as the first in the list.
+  const currentProfile = isBotBrowserProfileId(currentProfileId)
+    ? { id: currentProfileId, name: t('chat.browser.profileBot'), shareWithAgent: true }
+    : profiles.find((p) => p.id === currentProfileId) ?? profiles[0]
   const canSwitch = isHome && !tab?.canGoBack && !tab?.canGoForward
 
   const selectProfile = (profileId: string) => {
@@ -62,6 +66,9 @@ export function BrowserProfileIndicator({ browserId, isHome }: { browserId: stri
                 {currentProfile?.name ?? 'Default'}
               </div>
               <div className="flex flex-wrap items-center gap-1 text-[10px] text-muted-foreground">
+                {isBotBrowserProfileId(currentProfile?.id) && (
+                  <span data-browser-profile-bot="">{t('chat.browser.profileBotHint')}</span>
+                )}
                 {currentProfile?.id === userDefaultProfileId && (
                   <span>{t('chat.browser.profileUserDefault', 'User Default')}</span>
                 )}

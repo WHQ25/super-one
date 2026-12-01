@@ -4914,6 +4914,8 @@ export const zh: Messages = {
       bookmarks: '书签',
       openExternal: '在外部浏览器打开',
       screenshot: '截图',
+      profileBot: 'Bot 专属 Profile',
+      profileBotHint: '这个 Bot 自己的登录状态，不包含你的。',
       profileUserDefault: '用户默认',
       profileAgentDefault: 'Agent 默认',
       profilePrivate: '仅手动',

@@ -137,12 +137,36 @@ function ownerFor(sessionId: string): { owner: string; connectionId: string | nu
   return { owner: connectionId ? remoteSessionKey(connectionId, sessionId) : sessionId, connectionId }
 }
 
+/**
+ * What a session is held to in the browser, beyond owning its tabs: the one
+ * built-in profile its tabs live in, and whether it may drive the user's own
+ * Chrome through the extension. Null for a session held to nothing more.
+ */
+export interface BrowserSessionPolicy {
+  profileId: string
+  userChrome: boolean
+}
+
+/** Set by the bots feature, whose sessions browse in a profile of their own. */
+let sessionPolicy: ((sessionId: string) => Promise<BrowserSessionPolicy | null>) | null = null
+
+export function setBrowserSessionPolicy(policy: ((sessionId: string) => Promise<BrowserSessionPolicy | null>) | null): void {
+  sessionPolicy = policy
+}
+
 function dispatchOwned(sessionId: string, op: BrowserAutomationOp, input: unknown, signal?: AbortSignal): Promise<unknown> {
-  const win = getMainWindow?.()
-  if (!win || win.isDestroyed()) return Promise.reject(new Error('No renderer window available for browser automation'))
-  const { owner, connectionId } = ownerFor(sessionId)
-  const routedInput = connectionId ? { ...(input as object), __layoutOwnerKey: owner } : input
-  return dispatchBrowserAutomation(win, sessionId, op, routedInput, signal)
+  const send = (pin?: string): Promise<unknown> => {
+    const win = getMainWindow?.()
+    if (!win || win.isDestroyed()) return Promise.reject(new Error('No renderer window available for browser automation'))
+    const { owner, connectionId } = ownerFor(sessionId)
+    const routedInput = connectionId || pin
+      // The renderer opens the session's tabs in the pinned profile and shows it no tab outside it.
+      ? { ...(input as object), ...(connectionId ? { __layoutOwnerKey: owner } : {}), ...(pin ? { __profilePin: pin } : {}) }
+      : input
+    return dispatchBrowserAutomation(win, sessionId, op, routedInput, signal)
+  }
+  if (!sessionPolicy) return send()
+  return sessionPolicy(sessionId).then((policy) => send(policy?.profileId))
 }
 
 export function browserAutomationCall(sessionId: string, op: BrowserAutomationOp, input: unknown, signal?: AbortSignal): Promise<unknown> {
@@ -150,7 +174,13 @@ export function browserAutomationCall(sessionId: string, op: BrowserAutomationOp
   return dispatchLocal(sessionId, op, input, signal)
 }
 
+/** False for a session whose policy keeps it out of the user's Chrome. */
+async function mayUseUserChrome(sessionId: string): Promise<boolean> {
+  return (await sessionPolicy?.(sessionId))?.userChrome !== false
+}
+
 async function browserAutomationCallWithChrome(sessionId: string, op: BrowserAutomationOp, input: unknown, signal?: AbortSignal): Promise<unknown> {
+  if (!(await mayUseUserChrome(sessionId))) return dispatchLocal(sessionId, op, input, signal)
   const { owner } = ownerFor(sessionId)
   const chrome = await tryChromeBrowserCall(owner, op, input, signal, (innerOp, innerInput, innerSignal) => (
     dispatchOwned(sessionId, innerOp as BrowserAutomationOp, innerInput, innerSignal)
@@ -233,13 +263,14 @@ function recordDriver(webContentsId: number, sessionId: string): void {
 /** Extension browser whose cookies this session should use, or null when it is not the only jar. */
 export async function sessionChromeCookieBrowser(sessionId: string): Promise<string | null> {
   if (!chromeBridgeIsConnected()) return null
+  if (!(await mayUseUserChrome(sessionId))) return null
   const { owner } = ownerFor(sessionId)
   return ownerChromeCookieBrowser(owner, (op, input, signal) => dispatchOwned(sessionId, op as BrowserAutomationOp, input, signal))
 }
 
 export async function resolveBrowserWebContentsId(sessionId: string, tab?: string): Promise<number> {
   const { owner } = ownerFor(sessionId)
-  const chromeId = await chromeWebContentsId(owner, tab, (op, input, signal) => (
+  const chromeId = !(await mayUseUserChrome(sessionId)) ? null : await chromeWebContentsId(owner, tab, (op, input, signal) => (
     dispatchOwned(sessionId, op as BrowserAutomationOp, input, signal)
   ))
   if (chromeId != null) {

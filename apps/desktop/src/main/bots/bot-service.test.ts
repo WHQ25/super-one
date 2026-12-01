@@ -280,6 +280,22 @@ describe('BotService', () => {
     expect(bots.listDeleted()).toEqual([])
   })
 
+  it('clears the bot\'s browser profile when its data is deleted, and keeps it while the bot can be restored', async () => {
+    const cleared: string[] = []
+    const bots = service({ clearBrowserProfile: async (profileId) => { cleared.push(profileId) } })
+    const row = bots.create({ spec })
+    await bots.delete(row.id)
+    expect(cleared).toEqual([])
+    await bots.purge(row.id)
+    expect(cleared).toEqual([`bot-${row.id}`])
+    // A profile that cannot be cleared does not keep the bot's data from going.
+    const failing = service({ clearBrowserProfile: async () => { throw new Error('partition busy') } })
+    const other = failing.create({ spec: { ...spec, name: 'Other' } })
+    await failing.delete(other.id, { deleteData: true })
+    expect(existsSync(other.homePath!)).toBe(false)
+    expect(failing.listDeleted()).toEqual([])
+  })
+
   it('purges a bot deleted earlier, the work sessions it had started included', async () => {
     const bots = service()
     const row = bots.create({ spec })

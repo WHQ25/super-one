@@ -64,7 +64,7 @@ import { prepareMiniAppHostLaunch } from './miniapp/miniapp-host-launch'
 import { authorizeMiniAppTools } from './miniapp/miniapp-authorization'
 import { previewApp, confirmInstall, cancelInstall, uninstallApp, packApp, getInstallMeta, getPreapproved, getPreapprovedByPath, setPreapproved, setPreapprovedByPath } from './miniapp/miniapp-packager'
 import { previewMcpbBundle, installMcpbBundle, uninstallMcpbBundle, listInstalledMcpb, revealMcpbBundle } from './mcpb/mcpb-installer'
-import { initBrowserAutomation, resolveBrowserAutomation, rejectBrowserAutomation } from './browser/browser-automation-bridge'
+import { initBrowserAutomation, resolveBrowserAutomation, rejectBrowserAutomation, setBrowserSessionPolicy } from './browser/browser-automation-bridge'
 import { chromeBridgeHub } from './browser/chrome-bridge-hub'
 import { startChromeBridge } from './browser/chrome-bridge-server'
 import { registerChromeBridgeIpc } from './browser/chrome-bridge-status'
@@ -723,6 +723,7 @@ configureBotService({
     void import('./bots/bot-checkouts').then(({ pruneBotCheckouts }) => pruneBotCheckouts(spec))
       .catch((err) => log.warn('[bots] pruning the checkouts of %s failed: %s', spec.name, String(err)))
   },
+  clearBrowserProfile: (profileId) => clearBrowserProfileData(profileId, true),
   afterRotate: (_botId, from, to) => { collaborationStore().continueSession(from, to) },
   ...botPauseHooks({ host: sessionManager, wakes: () => collaborationWakeQueue(sessionManager), requests: getBotWorkRequests }),
   beforeRotate: (botId, homeSessionId) => {
@@ -788,6 +789,8 @@ setTimeout(() => {
     void getSandboxManager()?.startIdleTimer().catch((err) => log.warn('[bots] sandbox idle timer: %s', String(err)))
   }
 }, 15_000).unref?.()
+// A bot's sessions browse in the bot's own profile, and on a node or in a sandbox never drive the user's own Chrome.
+setBrowserSessionPolicy((sessionId) => import('./bots/bot-browser').then(({ browserSessionPolicy }) => browserSessionPolicy(sessionId)))
 setBotToolScopeResolver((sessionId) => {
   const owner = getBotService()?.isEnabled() ? getBotService()!.sessionBot(sessionId) : null
   return owner && !owner.review && owner.bot.homePath && owner.bot.spec ? { home: owner.bot.homePath, harnessId: owner.bot.spec.runtime.harnessId } : null

@@ -149,6 +149,24 @@ describe('diffBotSpecs', () => {
   })
 })
 
+describe('a bot\'s browser profile', () => {
+  it('names a profile that is the bot\'s alone and survives the partition helpers', async () => {
+    const { botBrowserProfileId, isBotBrowserProfileId } = await import('./bot')
+    const { browserPartitionForProfile, parseBrowserPartition } = await import('./agent-types')
+    const id = botBrowserProfileId('0b9f3a6e-2c1d-4e5f-8a7b-9c0d1e2f3a4b')
+    expect(id).toBe('bot-0b9f3a6e-2c1d-4e5f-8a7b-9c0d1e2f3a4b')
+    // The id the browser's own check accepts, with its hyphens.
+    expect(id).toMatch(/^[a-zA-Z0-9_-]{1,64}$/)
+    expect(isBotBrowserProfileId(id)).toBe(true)
+    // The user's profiles are `default` or eight hex characters.
+    for (const users of ['default', 'a1b2c3d4', '', null, undefined]) expect(isBotBrowserProfileId(users)).toBe(false)
+    // Its partition, and the one for a node's localhost, lead back to the same profile.
+    expect(browserPartitionForProfile(id)).toBe(`persist:browser-${id}`)
+    expect(parseBrowserPartition(browserPartitionForProfile(id))).toEqual({ profileId: id, loopbackConnectionId: null })
+    expect(parseBrowserPartition(browserPartitionForProfile(id, 'conn-1'))).toEqual({ profileId: id, loopbackConnectionId: 'conn-1' })
+  })
+})
+
 describe('helpers', () => {
   it('slugs names', () => {
     expect(botSlug('CI Watcher!')).toBe('ci-watcher')

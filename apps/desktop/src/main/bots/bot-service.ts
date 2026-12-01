@@ -9,6 +9,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import {
   BOT_SPEC_VERSION,
+  botBrowserProfileId,
   botPermissionMode,
   botReplyPreview,
   botSlug,
@@ -101,6 +102,8 @@ export interface BotServiceDeps {
   detachWorkSessions?: (sessionIds: string[]) => Promise<void> | void
   /** The home was deleted with its checkouts: drop their worktree registrations from the bot's repositories. */
   onHomeRemoved?: (spec: BotSpec) => void
+  /** The bot is gone for good: so are the sign-ins in the browser profile that was its own. */
+  clearBrowserProfile?: (profileId: string) => Promise<void>
   /** After a rotation: the old thread's work sessions, messages and read positions move to the new one. */
   afterRotate?: (botId: string, from: string, to: string) => void
   superoneHome: () => string
@@ -527,6 +530,8 @@ export class BotService {
     }
     removeBotHome(this.deps.superoneHome(), id)
     if (deleted.spec) this.deps.onHomeRemoved?.(deleted.spec)
+    // Cookies are sign-ins: they go with the bot's data. Archived, they stay for a restore.
+    await this.deps.clearBrowserProfile?.(botBrowserProfileId(id)).catch((err: unknown) => log.warn('[bots] clearing the browser profile of %s failed: %s', id, String(err)))
     const { deletedSessionIds, projectPaths } = purgeDeletedBotRow(id)
     if (deletedSessionIds.length) notifySessionsDeleted(deletedSessionIds)
     for (const projectPath of projectPaths) notifySessionList(projectPath)

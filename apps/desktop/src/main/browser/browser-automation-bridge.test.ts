@@ -5,6 +5,13 @@ vi.mock('../logger', () => ({ default: { warn: vi.fn() } }))
 const { mockConnection } = vi.hoisted(() => ({ mockConnection: vi.fn<() => string | null>(() => null) }))
 vi.mock('../mcp/artifact-registry', () => ({ currentHostActionConnection: mockConnection }))
 vi.mock('./browser-tab-drivers', () => ({ rememberTabDriver: vi.fn() }))
+/** The user's Chrome through the extension: not connected unless a test says so. */
+const chrome = vi.hoisted(() => ({ connected: false, call: vi.fn(async () => ({ routed: true, result: { via: 'chrome' } })) }))
+vi.mock('./chrome-browser', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./chrome-browser')>()),
+  chromeBridgeIsConnected: () => chrome.connected,
+  tryChromeBrowserCall: chrome.call,
+}))
 
 import type { BrowserWindow } from 'electron'
 import { AgentIpcChannels } from '@superone/shared/agent-types'
@@ -13,6 +20,8 @@ import {
   initBrowserAutomation,
   rejectBrowserAutomation,
   resolveBrowserAutomation,
+  sessionChromeCookieBrowser,
+  setBrowserSessionPolicy,
 } from './browser-automation-bridge'
 
 interface SentCall { callId: string; sessionId: string; op: string; input: unknown }
@@ -31,6 +40,57 @@ function fakeWindow() {
   initBrowserAutomation(() => win)
   return { sent, webContents }
 }
+
+describe('the user\'s Chrome', () => {
+  afterEach(() => {
+    chrome.connected = false
+    chrome.call.mockClear()
+    setBrowserSessionPolicy(null)
+    mockConnection.mockReturnValue(null)
+  })
+
+  it('pins a session to its profile on every call, the remote owner key beside it', async () => {
+    setBrowserSessionPolicy(async (sessionId) => (sessionId === 'bot-session' ? { profileId: 'bot-4f2a9c1e', userChrome: true } : null))
+    const { sent } = fakeWindow()
+    const settle = async (index: number) => {
+      await vi.waitFor(() => expect(sent).toHaveLength(index + 1))
+      resolveBrowserAutomation(sent[index]!.callId, {})
+    }
+    const local = browserAutomationCall('bot-session', 'tabs', { max: 3 })
+    await settle(0)
+    await local
+    expect(sent[0]!.input).toEqual({ max: 3, __profilePin: 'bot-4f2a9c1e' })
+
+    mockConnection.mockReturnValue('node-route')
+    const remote = browserAutomationCall('bot-session', 'open', { url: 'about:blank' })
+    await settle(1)
+    await remote
+    expect(sent[1]!.input).toMatchObject({ __profilePin: 'bot-4f2a9c1e', __layoutOwnerKey: 'remote-session:node-route:bot-session' })
+
+    mockConnection.mockReturnValue(null)
+    const plain = browserAutomationCall('users-session', 'tabs', { max: 3 })
+    await settle(2)
+    await plain
+    expect(sent[2]!.input).toEqual({ max: 3 })
+  })
+
+  it('is never reached by a session its policy turns away: its calls go to the built-in browser', async () => {
+    chrome.connected = true
+    setBrowserSessionPolicy(async (sessionId) => (sessionId === 'sandbox-bot' ? { profileId: 'bot-4f2a9c1e', userChrome: false } : null))
+    const { sent } = fakeWindow()
+
+    expect(await browserAutomationCall('users-session', 'tabs', {})).toEqual({ via: 'chrome' })
+    expect(chrome.call).toHaveBeenCalledTimes(1)
+
+    const call = browserAutomationCall('sandbox-bot', 'tabs', {})
+    await vi.waitFor(() => expect(sent).toHaveLength(1))
+    resolveBrowserAutomation(sent[0]!.callId, { tabs: [] })
+    expect(await call).toEqual({ tabs: [] })
+    expect(chrome.call).toHaveBeenCalledTimes(1)
+    // Nor are its downloads fetched with the user's Chrome cookies.
+    expect(await sessionChromeCookieBrowser('sandbox-bot')).toBeNull()
+  })
+})
 
 describe('browserAutomationCall', () => {
   it('qualifies remote browser ownership without changing the authenticated actor id', async () => {

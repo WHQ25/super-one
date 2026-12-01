@@ -113,6 +113,18 @@ export interface BotSummary {
   spec: BotSpec
 }
 
+const BOT_BROWSER_PROFILE_PREFIX = 'bot-'
+
+/** The built-in browser profile a bot's sessions browse in: the bot's alone, with none of the user's sign-ins. */
+export function botBrowserProfileId(botId: string): string {
+  return `${BOT_BROWSER_PROFILE_PREFIX}${botId}`
+}
+
+/** A profile made for a bot, not one of the user's (whose ids are eight hex characters, or `default`). */
+export function isBotBrowserProfileId(profileId: string | null | undefined): boolean {
+  return !!profileId && profileId.startsWith(BOT_BROWSER_PROFILE_PREFIX)
+}
+
 /** A bot that starts no turn now: it is paused, or its harness is switched off. */
 export function botIsOffline(bot: Pick<BotSummary, 'pausedAt' | 'harnessDisabled'>): boolean {
   return Boolean(bot.pausedAt || bot.harnessDisabled)

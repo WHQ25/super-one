@@ -264,6 +264,25 @@ export async function resolveBotNode(bot: BotRow, environmentId?: string): Promi
   return { p, env, environmentId: id, home }
 }
 
+/**
+ * Whose session the node says this is: the `botOwner` on its session record,
+ * which the node's scheduler writes for a routine's run. The node asserts it,
+ * so a caller checks the bot is bound to that node.
+ */
+export async function nodeSessionBotOwner(environmentId: string, sessionId: string): Promise<{ botId: string; role: string } | null> {
+  return readNodeSessionBotOwner(environmentId, sessionId).catch(() => null)
+}
+
+/** As `nodeSessionBotOwner`, but a node that cannot be asked throws: null means the node said nobody. */
+export async function readNodeSessionBotOwner(environmentId: string, sessionId: string): Promise<{ botId: string; role: string } | null> {
+  const { getEnvironmentHost } = await import('../environment/environment-host')
+  const gateway = getEnvironmentHost().getGateway(environmentId)
+  if (!gateway) throw new Error('the node is not connected')
+  const record = await gateway.sessions.get({ environmentId, sessionId }, { includeTranscript: false }) as { botOwner?: { botId?: unknown; role?: unknown } } | null | undefined
+  const owner = record?.botOwner
+  return owner && typeof owner.botId === 'string' && typeof owner.role === 'string' ? { botId: owner.botId, role: owner.role } : null
+}
+
 /** False once the bot's machine was unpaired: nothing of the bot can be reached there any more. */
 export async function isBotNodePaired(bot: BotRow): Promise<boolean> {
   const environmentId = botNodeId(bot)

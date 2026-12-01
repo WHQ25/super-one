@@ -412,6 +412,36 @@ rebuilds the runtime. Either way it appends a compact row and sends the bot a
 host turn naming what is available. A harness change copies the bot's servers
 to the new harness.
 
+## Its own browser
+
+Every bot browses in a built-in browser profile of its own (`botBrowserProfileId`,
+partition `persist:browser-bot-<botId>`): its cookies and sign-ins are the
+bot's, and none of the user's are in it. `bots/bot-browser.ts` is the one
+place that picks a profile for a session: `browser_open`, `browser_download`
+and the profiles listing ask it, so a bot's session gets the bot's profile
+whether it names one or not, and naming one of the user's is refused. The
+bridge sends that profile with every browser call of the session
+(`setBrowserSessionPolicy`, `__profilePin`), and the renderer shows the session
+no tab outside it: a page the user opens from the bot's chat lands in the
+user's profile and is not the bot's to drive, though the session owns the tab.
+The bot is found from the session wherever it runs: a session on this machine by its
+owner; any session in a sandbox by the sandbox's node, since that node is one
+bot's; a session on a paired machine by `bot_node_sessions`, or, for a
+routine's run or a work session started there, by the owner on the node's
+session record when the bot is bound to that node. A node that cannot be asked
+fails the call; it never passes as the user's session.
+
+The profile is in no list of the user's: Browser Settings does not show it,
+the tab's profile indicator names it "Bot profile", and with several profiles
+switched on a bot's sessions still reach its tabs, which are theirs by
+ownership. Deleting a bot's data clears the profile; archiving keeps it for a
+restore.
+
+A bot on a node or in a sandbox never drives the user's own Chrome through
+the extension, where the user's sign-ins are (`BrowserSessionPolicy.userChrome`):
+its calls go to the built-in browser. A bot on this machine still can. The user signs a
+bot in to a site in a tab the bot opened.
+
 ## Rooms
 
 A room (`db-bot-rooms.ts`, `bots/bot-rooms.ts`) is group chat between the user

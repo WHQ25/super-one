@@ -32,6 +32,14 @@ const chromeWebMcpMocks = vi.hoisted(() => ({
   callChromeWebMcpTool: vi.fn(),
 }))
 
+/** The bot that owns `sess-1`, when a test makes it a bot's session. */
+const botOwner = vi.hoisted(() => ({ bot: null as { id: string; name: string } | null }))
+
+vi.mock('../bots/bot-service', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../bots/bot-service')>()),
+  getBotService: () => (botOwner.bot ? { isEnabled: () => true, sessionBot: () => ({ bot: botOwner.bot, role: 'home' }) } : null),
+}))
+
 const settingsMocks = vi.hoisted(() => ({
   readAppSettings: vi.fn(),
   saveAppSettings: vi.fn(),
@@ -923,6 +931,32 @@ describe('browser_download', () => {
     expect(raceDownloadTask).toHaveBeenCalledWith('bdl_1', 15000)
     expect(reply.isError).toBeUndefined()
     expect(JSON.parse(resultText(reply))).toMatchObject({ status: 'completed', path: '/tmp/dl/a.png', filename: 'a.png' })
+  })
+
+  it('keeps a bot\'s session in the bot\'s own profile: new tabs, downloads and the profiles it is told about', async () => {
+    botOwner.bot = { id: '4f2a9c1e', name: 'Crawler' }
+    try {
+      const tools = buildTools()
+      vi.mocked(browserAutomationCall).mockResolvedValueOnce({ tab: 'browser-9', url: 'about:blank', title: '' })
+      await tools.get('browser_open')!({})
+      expect(vi.mocked(browserAutomationCall).mock.calls[0]![2]).toMatchObject({ profileId: 'bot-4f2a9c1e' })
+
+      // Naming one of the user's profiles is refused before anything opens.
+      vi.mocked(browserAutomationCall).mockClear()
+      const refused = await tools.get('browser_open')!({ profile: 'Default' })
+      expect(refused).toMatchObject({ isError: true })
+      expect(resultText(refused)).toContain('Crawler browses in a profile of its own')
+      expect(browserAutomationCall).not.toHaveBeenCalled()
+
+      // A download uses the bot's cookie jar whether or not it names it, and never the user's Chrome.
+      await tools.get('browser_download')!({ url: 'https://x.test/a.png', timeoutMs: 15000 })
+      expect(startUrlDownloadTask).toHaveBeenCalledWith('sess-1', 'https://x.test/a.png', undefined, undefined, 'persist:browser-bot-4f2a9c1e', true)
+      expect((await tools.get('browser_download')!({ url: 'https://x.test/a.png', profile: 'Default', timeoutMs: 15000 })).isError).toBe(true)
+
+      expect(resultText(await tools.get('browser_profiles')!({}))).toContain('bot-4f2a9c1e')
+    } finally {
+      botOwner.bot = null
+    }
   })
 
   it('forwards the target directory when the agent chooses where the file goes', async () => {

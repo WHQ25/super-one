@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { DEFAULT_BROWSER_PROFILE_ID } from '@superone/shared/agent-types'
+import { isBotBrowserProfileId } from '@superone/shared/bot'
 import { useBrowserStore } from '@/stores/browser'
 import { useBrowserProfilesStore } from '@/stores/browser-profiles'
 import {
@@ -67,17 +68,24 @@ interface BaseInput extends PageScriptInput {
   recordingId?: string
 }
 
-function isTabAccessibleToAgent(profileId?: string): boolean {
+/**
+ * `pin` is the one profile the calling session lives in (a bot's own): it
+ * reaches the tabs in it and no other, whoever opened them for it.
+ */
+function isTabAccessibleToAgent(profileId?: string, pin?: string): boolean {
+  if (pin) return (profileId ?? DEFAULT_BROWSER_PROFILE_ID) === pin
+  // A bot's own profile is in no list of the user's; its tabs are its sessions' by ownership.
+  if (isBotBrowserProfileId(profileId)) return true
   const { enabled, profiles } = useBrowserProfilesStore.getState()
   if (!enabled) return true
   const id = profileId ?? DEFAULT_BROWSER_PROFILE_ID
   return profiles.some((p) => p.id === id && p.shareWithAgent)
 }
 
-function ownedTabIds(sessionId: string): string[] {
+function ownedTabIds(sessionId: string, pin?: string): string[] {
   const state = useBrowserStore.getState()
   return Object.keys(state.tabs).filter(
-    (id) => state.tabs[id].owner === sessionId && isTabAccessibleToAgent(state.tabs[id].profileId),
+    (id) => state.tabs[id].owner === sessionId && isTabAccessibleToAgent(state.tabs[id].profileId, pin),
   )
 }
 
@@ -90,9 +98,9 @@ function assertNotMiniAppTarget(tab: string | undefined): void {
   if (isMiniAppTargetId(tab)) throw new Error(`${tab} is a mini-app view; it cannot be opened or closed with browser tools.`)
 }
 
-function resolveBrowserId(tab: string | undefined, sessionId: string): string {
+function resolveBrowserId(tab: string | undefined, sessionId: string, pin?: string): string {
   assertNotMiniAppTarget(tab)
-  const owned = ownedTabIds(sessionId)
+  const owned = ownedTabIds(sessionId, pin)
   if (tab) {
     if (!owned.includes(tab)) throw new Error(`Browser tab not found in this session: ${tab}`)
     return tab
@@ -137,6 +145,8 @@ async function waitForTabRegistered(id: string, timeoutMs = 8_000, replaces?: El
 
 export async function runBrowserOp(sessionId: string, op: string, rawInput: unknown, signal?: AbortSignal): Promise<unknown> {
   const input = (rawInput ?? {}) as BaseInput
+  // Main pins a bot's session to the bot's own profile.
+  const pin = (rawInput as { __profilePin?: string } | null)?.__profilePin || undefined
   if (op === 'miniappPreview') {
     const shown = await showToolUiPreview(sessionId, rawInput as MiniAppToolPreviewRequest, signal)
     const { openedTabPresentation } = await import('@/lib/layout-control')
@@ -176,12 +186,12 @@ export async function runBrowserOp(sessionId: string, op: string, rawInput: unkn
       if (!existingTab || existingTab.owner !== sessionId) {
         throw new Error(`Browser tab not found in this session: ${input.tab}`)
       }
-      if (!isTabAccessibleToAgent(existingTab.profileId)) {
+      if (!isTabAccessibleToAgent(existingTab.profileId, pin)) {
         throw new Error(`Browser tab "${input.tab}" uses a private profile that is not shared with the agent.`)
       }
     }
     const targetId = input.tab ?? `browser-${crypto.randomUUID()}`
-    const requestedProfileId = (rawInput as { profileId?: string } | null)?.profileId
+    const requestedProfileId = pin ?? (rawInput as { profileId?: string } | null)?.profileId
     // Main decides whose localhost an agent tab means; an absent field is this desktop.
     const loopbackConnectionId = (rawInput as { loopbackConnectionId?: string | null } | null)?.loopbackConnectionId ?? null
     if (!input.tab) recordDockOpener(sessionId, targetId, 'agent')
@@ -210,7 +220,7 @@ export async function runBrowserOp(sessionId: string, op: string, rawInput: unkn
     }
   }
   if (op === 'ownedWebContentsIds') {
-    const ids = ownedTabIds(sessionId)
+    const ids = ownedTabIds(sessionId, pin)
       .map((id) => webContentsIdForBrowser(id))
       .filter((id): id is number => id != null)
     return { webContentsIds: ids }
@@ -226,9 +236,9 @@ export async function runBrowserOp(sessionId: string, op: string, rawInput: unkn
     // list is best-effort instead: these tabs are independent, so one stale id
     // must not block the rest — unlike browser_act, whose steps share page state.
     if (!Array.isArray(requested)) {
-      const target = resolveBrowserId(requested, sessionId)
+      const target = resolveBrowserId(requested, sessionId, pin)
       closeOwnedTab(sessionId, target)
-      return { ok: true, closed: [target], remaining: ownedTabIds(sessionId).length }
+      return { ok: true, closed: [target], remaining: ownedTabIds(sessionId, pin).length }
     }
     const closed: string[] = []
     const failed: Array<{ tab: string; error: string }> = []
@@ -236,7 +246,7 @@ export async function runBrowserOp(sessionId: string, op: string, rawInput: unkn
       try {
         // Resolved per item against the live store, so a duplicate id fails the
         // second time instead of closing an unrelated tab that reused the slot.
-        const target = resolveBrowserId(candidate, sessionId)
+        const target = resolveBrowserId(candidate, sessionId, pin)
         closeOwnedTab(sessionId, target)
         closed.push(target)
       } catch (err) {
@@ -249,13 +259,13 @@ export async function runBrowserOp(sessionId: string, op: string, rawInput: unkn
       ...(failed.length
         ? { error: `${failed.length} of ${requested.length} tabs could not be closed`, failed }
         : {}),
-      remaining: ownedTabIds(sessionId).length,
+      remaining: ownedTabIds(sessionId, pin).length,
     }
   }
   if (op === 'tabs') {
     const state = useBrowserStore.getState()
     const tabs = [
-      ...ownedTabIds(sessionId).map((id) => ({
+      ...ownedTabIds(sessionId, pin).map((id) => ({
         tab: id,
         url: state.tabs[id].url,
         title: state.tabs[id].title,
@@ -273,7 +283,7 @@ export async function runBrowserOp(sessionId: string, op: string, rawInput: unkn
     const id = await resolveMiniAppTarget(input.tab, sessionId, signal)
     return runViewOp(id, op, input, signal, { targetId: input.tab, sessionId })
   }
-  const id = resolveBrowserId(input.tab, sessionId)
+  const id = resolveBrowserId(input.tab, sessionId, pin)
   useAgentViewfinderStore.getState().activate(sessionId, 'browser', id)
   const store = useBrowserStore.getState()
   store.beginAutomation(id)

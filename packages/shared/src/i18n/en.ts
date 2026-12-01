@@ -4856,6 +4856,8 @@ export type Messages = {
       bookmarks: string
       openExternal: string
       screenshot: string
+      profileBot: string
+      profileBotHint: string
       profileUserDefault: string
       profileAgentDefault: string
       profilePrivate: string
@@ -10984,6 +10986,8 @@ export const en: Messages = {
       bookmarks: 'Bookmarks',
       openExternal: 'Open in External Browser',
       screenshot: 'Screenshot',
+      profileBot: 'Bot profile',
+      profileBotHint: 'This bot\'s own sign-ins. Yours are not in it.',
       profileUserDefault: 'User Default',
       profileAgentDefault: 'Agent Default',
       profilePrivate: 'Private',

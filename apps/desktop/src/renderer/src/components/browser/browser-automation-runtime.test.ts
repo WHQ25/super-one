@@ -6,6 +6,7 @@ import { isBrowserFocusIsolationActive, _resetBrowserFocusIsolationForTests } fr
 import { registerBrowserWebview } from './browser-host-api'
 import { selectViewfinderTarget, useAgentViewfinderStore } from '@/stores/agent-viewfinder'
 import { useBrowserStore } from '@/stores/browser'
+import { useBrowserProfilesStore } from '@/stores/browser-profiles'
 
 interface Sone {
   selectorOf(el: Element): string | null
@@ -219,6 +220,31 @@ describe('close op', () => {
     expect(useBrowserStore.getState().tabs['browser-a']).toBeUndefined()
     expect(useBrowserStore.getState().tabs['browser-b']).toBeDefined()
     expect(selectViewfinderTarget(useAgentViewfinderStore.getState(), 'session-a')).toBeNull()
+  })
+
+  it('lets a bot\'s session use the tabs of its own profile, which is in no list of the user\'s', async () => {
+    const before = useBrowserProfilesStore.getState()
+    useBrowserProfilesStore.setState({ enabled: true, profiles: [{ id: 'default', name: 'Default', shareWithAgent: true }, { id: 'a1b2c3d4', name: 'Private', shareWithAgent: false }] })
+    try {
+      useBrowserStore.getState().ensure('browser-bot', 'https://example.com', 'session-a', 'bot-4f2a9c1e')
+      useBrowserStore.getState().ensure('browser-private', 'https://example.com', 'session-a', 'a1b2c3d4')
+      // The bot's tab closes; the one in a profile the user keeps private is still out of reach.
+      expect(await runBrowserOp('session-a', 'close', { tab: 'browser-bot' })).toMatchObject({ ok: true, closed: ['browser-bot'] })
+      await expect(runBrowserOp('session-a', 'close', { tab: 'browser-private' })).rejects.toThrow(/not found in this session/)
+
+      // Pinned to its profile, a bot's session reaches the tabs in it and no other: not one the user
+      // opened from its chat in the user's own profile, though the session owns that tab too.
+      useBrowserStore.getState().ensure('browser-bot-2', 'https://example.com', 'session-a', 'bot-4f2a9c1e')
+      useBrowserStore.getState().ensure('browser-users', 'https://mail.example', 'session-a')
+      const pin = { __profilePin: 'bot-4f2a9c1e' }
+      await expect(runBrowserOp('session-a', 'close', { tab: 'browser-users', ...pin })).rejects.toThrow(/not found in this session/)
+      await expect(runBrowserOp('session-a', 'open', { tab: 'browser-users', ...pin })).rejects.toThrow(/private profile/)
+      expect(await runBrowserOp('session-a', 'close', { tab: 'browser-bot-2', ...pin })).toMatchObject({ ok: true, closed: ['browser-bot-2'], remaining: 0 })
+      // The user's own session still reaches the tab the user opened.
+      expect(await runBrowserOp('session-a', 'close', { tab: 'browser-users' })).toMatchObject({ ok: true })
+    } finally {
+      useBrowserProfilesStore.setState({ enabled: before.enabled, profiles: before.profiles })
+    }
   })
 
   it('refuses to close a tab owned by another session', async () => {

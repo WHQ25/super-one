@@ -11,7 +11,8 @@ import { measurePerf, samplePerf, resolveAppTarget } from '../browser/browser-cd
 import { mapNestedToolInputs } from '../environment/host-action-sync'
 import { persistScreenshot } from '../agent/browser-screenshot-store'
 import { raceDownloadTask, startUrlDownloadTask } from '../browser/browser-download-tasks'
-import { isMultiProfileEnabled, listAgentBrowserProfiles, resolveProfileForAgent } from '../browser/browser-profile-policy'
+import { isMultiProfileEnabled } from '../browser/browser-profile-policy'
+import { browserCaller, listBrowserProfiles, mayUseUserChrome, resolveBrowserProfile } from '../bots/bot-browser'
 import { listDownloads } from '../browser/browser-downloads'
 import { adoptCapturedDownload } from '../agent/browser-download-store'
 import { persistTextArtifact } from '../agent/browser-artifact-store'
@@ -1186,6 +1187,9 @@ function registerLegacyBrowserTools(server: McpServer, sessionId: string, webMcp
           return errorReply('profile is only supported for the built-in browser (host=embedded).')
         }
         const chromeTarget = args.host === 'chrome' || isChromeTabId(args.tab ?? '')
+        if (chromeTarget && !(await mayUseUserChrome(sessionId))) {
+          return errorReply('This bot browses in the built-in browser only: the user\'s Chrome holds the user\'s sign-ins. Omit host.')
+        }
         if (chromeTarget && args.localhost) {
           return errorReply('localhost is only supported for the built-in browser (host=embedded).')
         }
@@ -1199,7 +1203,7 @@ function registerLegacyBrowserTools(server: McpServer, sessionId: string, webMcp
         const localhostNote = routing.note ? { localhostNote: routing.note } : {}
         let profileId: string | undefined
         if (args.host !== 'chrome' && !args.tab) {
-          const resolvedProfile = resolveProfileForAgent(args.profile)
+          const resolvedProfile = await resolveBrowserProfile(sessionId, args.profile)
           profileId = resolvedProfile.id
         }
         const { localhost: _localhost, ...openArgs } = args
@@ -1337,10 +1341,10 @@ function registerLegacyBrowserTools(server: McpServer, sessionId: string, webMcp
         'List built-in browser profiles shared with the agent, showing id, name, and whether each is the agent default.',
       inputSchema: { ...descriptionField },
     },
-    () => Promise.resolve(toonReply({
+    async () => toonReply({
       multiProfileEnabled: isMultiProfileEnabled(),
-      profiles: listAgentBrowserProfiles(),
-    })),
+      profiles: await listBrowserProfiles(sessionId),
+    }),
   )
 
   server.registerTool(
@@ -1557,13 +1561,15 @@ function registerLegacyBrowserTools(server: McpServer, sessionId: string, webMcp
     },
     async (args) => {
       try {
-        const snap = args.profile
+        // A bot's download uses the bot's own cookie jar, named or not, and never the user's Chrome.
+        const pinned = args.profile || (await browserCaller(sessionId))
+        const snap = pinned
           ? startUrlDownloadTask(
               sessionId,
               args.url,
               args.filename,
               args.dir,
-              browserPartitionForProfile(resolveProfileForAgent(args.profile).id),
+              browserPartitionForProfile((await resolveBrowserProfile(sessionId, args.profile)).id),
               true,
             )
           : startUrlDownloadTask(sessionId, args.url, args.filename, args.dir)

@@ -17,7 +17,7 @@
  */
 
 import { randomUUID } from 'node:crypto'
-import { isRoomPass, parseRoomMentions, ROOM_MEMBERS_MIN, ROOM_MESSAGE_MAX, ROOM_TURN_CEILING, ROOM_TURN_MESSAGES_MAX, roomFloor, roomMessagePreview, roomTurnText, selectRoomTurnMessages, type RoomMessage, type RoomNotice, type RoomPostOptions, type RoomSender, type RoomSummary } from '@superone/shared/bot-rooms'
+import { isRoomPass, parseRoomMentions, readRoomForwarded, roomMessageSize, ROOM_MEMBERS_MIN, ROOM_MESSAGE_MAX, ROOM_TURN_CEILING, ROOM_TURN_MESSAGES_MAX, roomFloor, roomMessagePreview, roomTurnText, selectRoomTurnMessages, type RoomMessage, type RoomNotice, type RoomPostOptions, type RoomSender, type RoomSummary } from '@superone/shared/bot-rooms'
 import {
   appendRoomMessage,
   deleteRoomRow,
@@ -115,13 +115,18 @@ export class RoomFloor {
       throw Object.assign(new Error(`${room.name} has fewer than ${ROOM_MEMBERS_MIN} bots, so nobody can post to it. The user adds a bot to it first.`), { code: 'failed_precondition' })
     }
     const text = content.trim()
-    if (!text) throw new Error('A room message cannot be empty.')
-    if (text.length > ROOM_MESSAGE_MAX) throw new Error(`A room message is at most ${ROOM_MESSAGE_MAX} characters.`)
+    // Only the user forwards: what a bot quotes is part of its own message.
+    const forwarded = sender.kind === 'user' ? readRoomForwarded(options?.forwarded) : []
+    if (!text && !forwarded.length) throw new Error('A room message cannot be empty.')
+    if (roomMessageSize({ content: text, forwarded }) > ROOM_MESSAGE_MAX) {
+      throw new Error(`A room message is at most ${ROOM_MESSAGE_MAX} characters${forwarded.length ? ', the messages it forwards included' : ''}.`)
+    }
     if (sender.kind === 'bot' && !room.members.some((member) => member.botId === sender.botId)) {
       throw Object.assign(new Error('Only a member of the room can post to it.'), { code: 'forbidden' })
     }
     const mentions = parseRoomMentions(text, room.members, sender.kind === 'bot' ? sender.botId : undefined, options?.mentions)
-    const appended = appendRoomMessage(roomId, sender, text, mentions)
+    // Mentions come from the user's own words: a name inside a forwarded message gives nobody a turn.
+    const appended = appendRoomMessage(roomId, sender, text, mentions, forwarded)
     const message: RoomMessage = !appended.structuredMentions?.length && options?.mentions?.length
       ? { ...appended, structuredMentions: [...options.mentions] }
       : appended

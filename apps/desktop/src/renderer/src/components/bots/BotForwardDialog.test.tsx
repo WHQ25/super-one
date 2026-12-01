@@ -75,9 +75,11 @@ describe('BotSelectionBar & BotForwardDialog', () => {
     fireEvent.click(getByRole('button', { name: 'Send' }))
 
     await waitFor(() => {
+      // A room gets the note and the forwarded messages apart, so only the note is the user speaking.
       expect(postRoomMessage).toHaveBeenCalledWith(
         'r1',
-        'Please review\n\n[Forwarded messages]\n\n**SuperBot**:\nDeploy ready.',
+        'Please review',
+        { forwarded: [{ senderName: 'SuperBot', content: 'Deploy ready.' }] },
       )
     })
     expect(onForwarded).toHaveBeenCalledTimes(1)

@@ -136,14 +136,16 @@ export function BotForwardDialog({
 
   const handleSend = async () => {
     if (!selected || !api || sending || messages.length === 0) return
-    const payload = formatForwardedTranscript(messages, note)
     setSending(true)
     try {
       if (selected.kind === 'room') {
-        await api.postRoomMessage(selected.id, payload)
+        // A room keeps the note and the forwarded messages apart: only the note is the user speaking.
+        await api.postRoomMessage(selected.id, note.trim(), {
+          forwarded: messages.map(({ senderName, content, createdAt }) => ({ senderName, content, ...(createdAt ? { createdAt } : {}) })),
+        })
       } else {
         if (!api.forwardToBot) throw new Error('Bot forwarding is not available')
-        await api.forwardToBot(selected.id, payload)
+        await api.forwardToBot(selected.id, formatForwardedTranscript(messages, note))
       }
       toast.success(t('bots.forward.sent', { target: selected.name }))
       onOpenChange(false)

@@ -1,4 +1,5 @@
 import type { BotMessageSearchHit } from '@superone/shared/bot-management'
+import { readRoomForwarded, roomMessagePlainText } from '@superone/shared/bot-rooms'
 import { getDb } from '../database'
 
 const SNIPPET_RADIUS = 40
@@ -25,6 +26,16 @@ function extractMessageText(raw: unknown): string {
     .join(' ')
     .replace(/\s+/g, ' ')
     .trim()
+}
+
+/** A room message as searched: the user's note and what it forwards. */
+function roomRowText(row: { content: string; forwarded_json: string | null }): string {
+  if (!row.forwarded_json) return row.content
+  try {
+    return roomMessagePlainText({ content: row.content, forwarded: readRoomForwarded(JSON.parse(row.forwarded_json)) })
+  } catch {
+    return row.content
+  }
 }
 
 export function buildMatchSnippet(text: string, needle: string): string | null {
@@ -102,22 +113,24 @@ export function searchBotMessages(query: string, rawLimit = DEFAULT_LIMIT): BotM
     const roomRows = db.prepare(`
       SELECT
         m.content,
+        m.forwarded_json,
         m.created_at,
         r.id AS room_id,
         r.name AS room_name
       FROM bot_room_messages m
       JOIN bot_rooms r ON r.id = m.room_id
-      WHERE m.content LIKE ? ESCAPE '\\'
+      WHERE m.content LIKE ? ESCAPE '\\' OR m.forwarded_json LIKE ? ESCAPE '\\'
       ORDER BY m.created_at DESC, m.rowid DESC
       LIMIT ?
-    `).all(pattern, limit * 2) as Array<{
+    `).all(pattern, pattern, limit * 2) as Array<{
       content: string
+      forwarded_json: string | null
       created_at: string
       room_id: string
       room_name: string
     }>
     for (const row of roomRows) {
-      const snippet = buildMatchSnippet(row.content.replace(/\s+/g, ' ').trim(), needle)
+      const snippet = buildMatchSnippet(roomRowText(row).replace(/\s+/g, ' ').trim(), needle)
       if (!snippet) continue
       hits.push({
         kind: 'room',

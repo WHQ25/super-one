@@ -4,7 +4,7 @@ import { Loader2 } from 'lucide-react'
 import { Button } from '@superone/ui/components/ui/button'
 import type { BotSummary, ForwardableMessage } from '@superone/shared/bot'
 import type { BotManagementAPI } from '@superone/shared/bot-management'
-import { ROOM_MEMBERS_MIN } from '@superone/shared/bot-rooms'
+import { ROOM_MEMBERS_MIN, roomMessagePlainText } from '@superone/shared/bot-rooms'
 import { RoomLogPresenter } from '@superone/chat-view/presenters/RoomLog'
 import { tryCopy } from '@/lib/clipboard'
 import { BotForwardDialog, BotSelectionBar } from '../bots/BotForwardDialog'
@@ -65,7 +65,7 @@ export function RoomView({ roomId, api = window.app.bots, bots: providedBots, re
         return {
           id: message.id,
           senderName,
-          content: message.content,
+          content: roomMessagePlainText(message),
           createdAt: message.createdAt,
         }
       })

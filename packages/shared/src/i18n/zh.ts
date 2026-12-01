@@ -637,6 +637,7 @@ export const zh: Messages = {
     },
     loadFailed: '无法加载这个 Bot Group。',
     formerMember: '已离开的成员',
+    forwardedFrom: '转发自 {{names}}',
     composerPlaceholder: '在 Bot Group 中发言——只有被 @ 的 Bot 才会回复',
     send: '发送',
     stop: '停止',

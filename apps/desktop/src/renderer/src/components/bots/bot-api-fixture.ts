@@ -154,6 +154,7 @@ export function botApiFixture(initial: BotSummary[], files: BotFilesFixture = {}
         content: text,
         mentions,
         ...(options?.mentions?.length ? { structuredMentions: [...options.mentions] } : {}),
+        ...(options?.forwarded?.length ? { forwarded: [...options.forwarded] } : {}),
         createdAt: new Date(0).toISOString(),
       }
       logs[roomId] = [...log, message]

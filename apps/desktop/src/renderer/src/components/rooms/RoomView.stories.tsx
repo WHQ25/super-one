@@ -56,6 +56,40 @@ export const SkippedTurns: Story = {
   },
 }
 
+/** What the user forwarded is set apart from the user's own note, under the name of who wrote it. */
+export const ForwardedMessages: Story = {
+  args: {
+    roomId: 'room-release',
+    api: botApiFixture([], {
+      rooms: [roomFixture()],
+      roomMessages: {
+        'room-release': [
+          ...ROOM_CONVERSATION,
+          {
+            ...roomMessage({ kind: 'user' }, '@ops is this still the plan?', ['bot-ops']),
+            forwarded: [
+              { senderName: 'SuperBot', content: 'Rollout plan:\n\n1. Freeze main at 14:00\n2. Tag `v2.4.0`\n3. @qa signs off before the deploy' },
+              { senderName: 'You', content: 'Fine by me, as long as the migration runs first.' },
+            ],
+          },
+          { ...roomMessage({ kind: 'user' }, ''), forwarded: [{ senderName: 'QA', content: 'Smoke tests are green on staging.' }] },
+        ],
+      },
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(await canvas.findByText('Forwarded from SuperBot, You')).toBeVisible()
+    await expect(canvas.getByText('Forwarded from QA')).toBeVisible()
+    await expect(canvas.getByText(/is this still the plan/)).toBeVisible()
+  },
+}
+
+export const ForwardedMessagesNarrow: Story = {
+  ...ForwardedMessages,
+  render: (args) => <div className="h-[560px] w-[320px] border border-border"><RoomView {...args} /></div>,
+}
+
 /** A group left with one bot keeps its log and takes no new message until a bot is added. */
 export const NeedsMembers: Story = {
   args: {

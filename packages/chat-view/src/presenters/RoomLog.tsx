@@ -9,7 +9,7 @@ import { Fragment, useCallback, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AnimatePresence, motion } from 'motion/react'
 import { Check, Copy, Forward, ListChecks } from 'lucide-react'
-import type { RoomMember, RoomMessage, RoomNotice } from '@superone/shared/bot-rooms'
+import { roomMessagePlainText, type RoomForwardedMessage, type RoomMember, type RoomMessage, type RoomNotice } from '@superone/shared/bot-rooms'
 import { cn } from '@superone/ui/lib/utils'
 import {
   BotChatBotBubble,
@@ -57,6 +57,29 @@ export function RoomMemberChip({ member, className }: { member: Pick<RoomMember,
       <BotMascotAvatar bot={member} size="xs" interactive={false} />
       <span className="min-w-0 truncate">{member.name}</span>
     </span>
+  )
+}
+
+/**
+ * What the user forwarded with a message, set apart from the user's own note:
+ * whose words they are, then the words. Never drawn as the user speaking.
+ */
+function RoomForwardedBlock({ items, renderText }: { items: readonly RoomForwardedMessage[]; renderText: (text: string) => ReactNode }) {
+  const { t } = useTranslation()
+  const names = [...new Set(items.map((item) => item.senderName))].join(', ')
+  return (
+    <div className="my-1 min-w-0 rounded-lg border-l-2 border-foreground/25 bg-background/50 px-2.5 py-1.5" data-room-forwarded="">
+      <p className="flex min-w-0 items-center gap-1 text-xs font-medium text-muted-foreground">
+        <Forward className="size-3 shrink-0" />
+        <span className="min-w-0 truncate">{t('rooms.forwardedFrom', { names })}</span>
+      </p>
+      {items.map((item, index) => (
+        <div key={index} className="mt-1.5 min-w-0" data-room-forwarded-message="">
+          {items.length > 1 && <p className="text-xs font-medium text-foreground/80">{item.senderName}</p>}
+          <div className="min-w-0 text-sm">{renderText(item.content)}</div>
+        </div>
+      ))}
+    </div>
   )
 }
 
@@ -120,9 +143,16 @@ export function RoomLogPresenter({
         const separatorAt = dateSeparatorAt.get(message.id)
         const renderText = (text: string) =>
           renderMarkdown ? renderMarkdown(text) : <p className="whitespace-pre-wrap break-words">{text}</p>
-        const userBody = renderBody
-          ? renderBody(message)
-          : <UserTextPresenter text={message.content} promptKeywords={[]} />
+        // A forward's note may be empty: then the forwarded messages are all there is to show.
+        const userNote = !message.content
+          ? null
+          : renderBody
+            ? renderBody(message)
+            : <UserTextPresenter text={message.content} promptKeywords={[]} />
+        const userBody = message.forwarded?.length
+          ? <>{userNote}<RoomForwardedBlock items={message.forwarded} renderText={renderText} /></>
+          : userNote
+        const plainText = roomMessagePlainText(message)
         const isSelected = selectionMode && Boolean(selectedIds?.has(message.id))
         const checkbox = (
           <AnimatePresence initial={false}>
@@ -166,7 +196,7 @@ export function RoomLogPresenter({
             <ListChecks className="size-3" />
           </button>
         ) : null
-        const forwardButton = onSingleForward && message.content ? (
+        const forwardButton = onSingleForward && plainText ? (
           <button
             type="button"
             aria-label={t('bots.forward.forward')}
@@ -176,8 +206,8 @@ export function RoomLogPresenter({
             <Forward className="size-3" />
           </button>
         ) : null
-        const copyButton = onCopy && message.content ? (
-          <RoomCopyButton text={message.content} onCopy={onCopy} label={t('chat.messageMenu.copy')} />
+        const copyButton = onCopy && plainText ? (
+          <RoomCopyButton text={plainText} onCopy={onCopy} label={t('chat.messageMenu.copy')} />
         ) : null
         const timestamp = message.createdAt ? (
           <MessageTimestamp iso={message.createdAt} className="inline-flex h-4 items-center" />

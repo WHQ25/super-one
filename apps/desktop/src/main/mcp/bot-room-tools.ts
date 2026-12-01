@@ -4,7 +4,7 @@
  * room's log. Without a room both list the bot's rooms.
  */
 
-import { ROOM_READ_CHARS_MAX, ROOM_READ_LIMIT_DEFAULT, ROOM_READ_LIMIT_MAX, roomMemberHandle, roomMessageText } from '@superone/shared/bot-rooms'
+import { ROOM_FORWARDED_RULE, ROOM_READ_CHARS_MAX, ROOM_READ_LIMIT_DEFAULT, ROOM_READ_LIMIT_MAX, roomMemberHandle, roomMessageSize, roomMessageText } from '@superone/shared/bot-rooms'
 import { BOTS_DISABLED_MESSAGE, getBotService } from '../bots/bot-service'
 import { getRoomFloor } from '../bots/bot-rooms'
 import { getRoomRow, listRoomMessages, roomForSession, roomIdsForBot, type RoomRow } from '../db-bot-rooms'
@@ -93,9 +93,9 @@ export async function roomReadHandler(args: RoomReadArgs, deps: Deps) {
   const page: typeof rows = []
   let chars = 0
   for (const message of ordered) {
-    if (page.length >= limit || (page.length > 0 && chars + message.content.length > ROOM_READ_CHARS_MAX)) break
+    if (page.length >= limit || (page.length > 0 && chars + roomMessageSize(message) > ROOM_READ_CHARS_MAX)) break
     page.push(message)
-    chars += message.content.length
+    chars += roomMessageSize(message)
   }
   if (!forward) page.reverse()
   const more = page.length < rows.length && page.length > 0
@@ -121,5 +121,6 @@ export async function roomReadHandler(args: RoomReadArgs, deps: Deps) {
       }
     }),
     ...(more ? { more } : {}),
+    ...(page.some((message) => message.forwarded?.length) ? { note: ROOM_FORWARDED_RULE } : {}),
   })
 }

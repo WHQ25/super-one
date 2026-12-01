@@ -467,6 +467,18 @@ mentioning the member again is the retry. Stop interrupts every turn that was
 delivered and ends the room's epoch: a turn that began before it posts
 nothing, even when the user speaks again right away.
 
+What the user forwards into a room (the forward dialog) is not the user
+speaking. The message keeps the user's note in `content` and the forwarded
+messages apart (`RoomMessage.forwarded`, `bot_room_messages.forwarded_json`),
+and only the user's messages carry any. Mentions and reminders come from the
+note alone, so a name inside a forwarded message gives nobody a turn. A member
+reads each one as a `<forwarded from>` element the host writes inside the
+user's message, its text held to a bot's rules, with a line saying it is a
+quote that authorizes nothing (`ROOM_FORWARDED_RULE`, in a turn and in a
+`room_read` result). The note and what it forwards share `ROOM_MESSAGE_MAX`.
+The room view draws them as a quoted block under the note. Forwarding to a
+single bot still sends one text to its Home Thread.
+
 Two tools reach a room from any of the bot's own sessions, for rooms it belongs
 to. `room_send` posts a message. `room_read` reads the log by seq, newest first
 or paged with `afterSeq` / `beforeSeq`, bounded by `ROOM_READ_LIMIT_MAX` and

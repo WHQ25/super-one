@@ -810,7 +810,7 @@ export interface ForwardableMessage {
 }
 
 export function formatForwardedTranscript(
-  messages: readonly ForwardableMessage[],
+  messages: readonly Omit<ForwardableMessage, 'id'>[],
   note?: string,
 ): string {
   const blocks = messages

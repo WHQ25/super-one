@@ -1,7 +1,7 @@
 import type Database from 'better-sqlite3'
 import { randomUUID } from 'node:crypto'
 import { readBotSpec } from '@superone/shared/bot'
-import { extractRoomStructuredMentions, type RoomMember, type RoomMessage, type RoomSender, type RoomUnread } from '@superone/shared/bot-rooms'
+import { extractRoomStructuredMentions, readRoomForwarded, type RoomForwardedMessage, type RoomMember, type RoomMessage, type RoomSender, type RoomUnread } from '@superone/shared/bot-rooms'
 import { getDb } from './database'
 
 /**
@@ -36,6 +36,7 @@ export function ensureBotRoomsSchema(db: Database.Database): void {
       sender_bot_id TEXT,
       content TEXT NOT NULL,
       mentions_json TEXT NOT NULL DEFAULT '[]',
+      forwarded_json TEXT,
       created_at TEXT NOT NULL,
       UNIQUE (room_id, seq)
     );
@@ -46,6 +47,8 @@ export function ensureBotRoomsSchema(db: Database.Database): void {
       PRIMARY KEY (room_id, bot_id)
     );
   `)
+  const messageCols = db.prepare('PRAGMA table_info(bot_room_messages)').all() as Array<{ name: string }>
+  if (!messageCols.some((c) => c.name === 'forwarded_json')) db.exec('ALTER TABLE bot_room_messages ADD COLUMN forwarded_json TEXT')
   const sessionCols = db.prepare('PRAGMA table_info(sessions)').all() as Array<{ name: string }>
   if (sessionCols.length && !sessionCols.some((c) => c.name === 'bot_room_id')) db.exec('ALTER TABLE sessions ADD COLUMN bot_room_id TEXT')
 }
@@ -133,26 +136,32 @@ export function deleteRoomRow(roomId: string): string[] {
   })()
 }
 
-type DbMessage = { id: string; room_id: string; seq: number; sender_kind: string; sender_bot_id: string | null; content: string; mentions_json: string; created_at: string }
+type DbMessage = { id: string; room_id: string; seq: number; sender_kind: string; sender_bot_id: string | null; content: string; mentions_json: string; forwarded_json: string | null; created_at: string }
 
 function mapMessage(row: DbMessage): RoomMessage {
   let mentions: string[] = []
   try { mentions = JSON.parse(row.mentions_json) as string[] } catch { /* an unreadable list mentions nobody */ }
   const structuredMentions = extractRoomStructuredMentions(row.content)
+  let forwarded: RoomForwardedMessage[] = []
+  if (row.forwarded_json) {
+    try { forwarded = readRoomForwarded(JSON.parse(row.forwarded_json)) } catch { /* an unreadable list forwards nothing */ }
+  }
   return {
     id: row.id, roomId: row.room_id, seq: row.seq,
     sender: row.sender_kind === 'bot' && row.sender_bot_id ? { kind: 'bot', botId: row.sender_bot_id } : { kind: 'user' },
     content: row.content, mentions,
     ...(structuredMentions.length > 0 ? { structuredMentions } : {}),
+    ...(forwarded.length > 0 ? { forwarded } : {}),
     createdAt: row.created_at,
   }
 }
 
 /**
  * Append to the log. A user message resets the bots' turn count; a bot's adds
- * one. The user's own message counts as read.
+ * one. The user's own message counts as read. `forwarded` is what the user
+ * passed on with it, kept apart from `content`.
  */
-export function appendRoomMessage(roomId: string, sender: RoomSender, content: string, mentions: readonly string[]): RoomMessage {
+export function appendRoomMessage(roomId: string, sender: RoomSender, content: string, mentions: readonly string[], forwarded: readonly RoomForwardedMessage[] = []): RoomMessage {
   const db = getDb()
   const now = new Date().toISOString()
   return db.transaction(() => {
@@ -161,9 +170,9 @@ export function appendRoomMessage(roomId: string, sender: RoomSender, content: s
     const seq = room.last_seq + 1
     const id = randomUUID()
     db.prepare(`
-      INSERT INTO bot_room_messages (id, room_id, seq, sender_kind, sender_bot_id, content, mentions_json, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(id, roomId, seq, sender.kind, sender.kind === 'bot' ? sender.botId : null, content, JSON.stringify(mentions), now)
+      INSERT INTO bot_room_messages (id, room_id, seq, sender_kind, sender_bot_id, content, mentions_json, forwarded_json, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(id, roomId, seq, sender.kind, sender.kind === 'bot' ? sender.botId : null, content, JSON.stringify(mentions), forwarded.length ? JSON.stringify(forwarded) : null, now)
     if (sender.kind === 'user') {
       db.prepare('UPDATE bot_rooms SET last_seq = ?, user_read_seq = ?, bot_turns_since_user = 0, updated_at = ? WHERE id = ?').run(seq, seq, now, roomId)
     } else {

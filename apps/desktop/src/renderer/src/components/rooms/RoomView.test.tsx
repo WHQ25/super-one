@@ -46,6 +46,25 @@ describe('RoomView', () => {
     expect(screen.queryByText('rooms.noMention')).toBeNull()
   })
 
+  it('draws what the user forwarded apart from the note, and copies or passes on both', async () => {
+    const forward: RoomMessage = {
+      id: 'fwd', roomId: 'room-release', seq: 50, sender: { kind: 'user' }, content: '', mentions: [], createdAt: new Date(0).toISOString(),
+      forwarded: [{ senderName: 'SuperBot', content: 'Deploy ready.' }],
+    }
+    const { container } = render(<RoomView roomId="room-release" api={botApiFixture([], { rooms: [roomFixture()], roomMessages: { 'room-release': [forward] } })} bots={[]} />)
+    const block = await waitFor(() => {
+      const found = container.querySelector('[data-room-forwarded]')
+      expect(found).toBeTruthy()
+      return found!
+    })
+    expect(block.textContent).toContain('rooms.forwardedFrom')
+    expect(block.textContent).toContain('Deploy ready.')
+    // A forward with no note still has something to copy and to forward on.
+    const actions = container.querySelector('[data-room-message-actions="user"]')!
+    expect(actions.querySelector('[aria-label="chat.messageMenu.copy"]')).toBeTruthy()
+    expect(actions.querySelector('[aria-label="bots.forward.forward"]')).toBeTruthy()
+  })
+
   it('shows a failed load with a way to retry instead of spinning forever', async () => {
     const fixture = botApiFixture([], { rooms: [roomFixture()], roomMessages: { 'room-release': ROOM_CONVERSATION } })
     const roomMessages = vi.fn(fixture.roomMessages).mockRejectedValueOnce(new Error('node offline'))

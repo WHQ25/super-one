@@ -6,6 +6,7 @@ const { getDbMock } = vi.hoisted(() => ({ getDbMock: vi.fn() }))
 vi.mock('./database', () => ({ getDb: getDbMock }))
 
 import { ensureBotsSchema, insertBotRow, markBotSession } from './db-bots'
+import { searchBotMessages } from './bots/bot-message-search'
 import {
   appendRoomMessage, createRoomRow, deleteRoomRow, ensureBotRoomsSchema, getRoomRow, listRoomMessages, markRoomRead,
   newestRoomSessionId, roomCursor, roomIdsForBot, roomMessageSpan, roomUnread, setRoomCursor, setSessionRoom, updateRoomRow,
@@ -25,6 +26,26 @@ beforeEach(() => {
 })
 
 describe('db-bot-rooms', () => {
+  it('gives a log made before forwards its column, and keeps a forward apart from the note', () => {
+    // An install from before: the table has no forwarded_json until the schema step runs again at start.
+    db.exec('ALTER TABLE bot_room_messages DROP COLUMN forwarded_json')
+    const room = createRoomRow({ name: 'R', botIds: ['a', 'b'] })
+    db.prepare("INSERT INTO bot_room_messages (id, room_id, seq, sender_kind, content, created_at) VALUES ('old', ?, 1, 'user', 'before', '2026-01-01')").run(room.id)
+    db.prepare('UPDATE bot_rooms SET last_seq = 1 WHERE id = ?').run(room.id)
+    ensureBotRoomsSchema(db)
+
+    const forwarded = [{ senderName: 'A', content: 'Deploy "ready".\nShip it.', createdAt: '2026-01-02' }]
+    expect(appendRoomMessage(room.id, { kind: 'user' }, '', [], forwarded)).toMatchObject({ seq: 2, content: '', forwarded })
+    expect(appendRoomMessage(room.id, { kind: 'user' }, 'plain', []).forwarded).toBeUndefined()
+    expect(listRoomMessages(room.id).map((message) => message.forwarded)).toEqual([undefined, forwarded, undefined])
+    // What is stored is read back through the same check as what a client sends.
+    db.prepare("UPDATE bot_room_messages SET forwarded_json = '{broken' WHERE seq = 3").run()
+    expect(listRoomMessages(room.id)[2]!.forwarded).toBeUndefined()
+    // A forward is found by the words it carries.
+    expect(searchBotMessages('ship it')).toMatchObject([{ kind: 'room', roomId: room.id, snippet: expect.stringContaining('Ship it.') }])
+    expect(searchBotMessages('senderName')).toEqual([])
+  })
+
   it('keeps members in order and one ordered log with unread and the bots\' turn count', () => {
     const room = createRoomRow({ name: 'R', botIds: ['b', 'a'] })
     expect(room.members.map((member) => member.botId)).toEqual(['b', 'a'])

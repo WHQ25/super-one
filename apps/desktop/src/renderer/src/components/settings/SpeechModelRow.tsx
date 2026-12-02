@@ -11,7 +11,7 @@ import {
   DropdownMenuTrigger,
 } from '@superone/ui/components/ui/dropdown-menu'
 import { cn } from '@superone/ui/lib/utils'
-import { ProviderOptionLabel } from '@/components/providers/DefaultProviderRow'
+import { ProviderOptionLabel } from '@/components/settings/providers/DefaultProviderRow'
 import { SettingsRow } from '@/components/settings/SettingsSection'
 import { settingsSelectTriggerClassName } from '@/components/settings/select-trigger-class'
 import { providerDisplayForCredential, selectedSpeechModel, speechModelGroups } from '@/lib/provider-resolve'

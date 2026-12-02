@@ -3,57 +3,9 @@
     "count": 1,
     "reason": "Codex realtime voice"
   },
-  "components/AddServerPanel.tsx": {
-    "count": 8,
-    "reason": "settings/resource IPC per harness (separate track)"
-  },
   "components/AutomationDialog.tsx": {
     "count": 11,
     "reason": "automation agent config is the per-harness AgentRunConfig union"
-  },
-  "components/CursorAuthSettings.tsx": {
-    "count": 1,
-    "reason": "settings/resource IPC per harness (separate track)"
-  },
-  "components/HarnessesSettingsPage.tsx": {
-    "count": 8,
-    "reason": "settings/resource IPC per harness, including the Grok and Antigravity ACP rows"
-  },
-  "components/HooksPage.tsx": {
-    "count": 1,
-    "reason": "settings/resource IPC per harness (separate track)"
-  },
-  "components/McpDetailPage.tsx": {
-    "count": 2,
-    "reason": "settings/resource IPC per harness (separate track)"
-  },
-  "components/McpPage.tsx": {
-    "count": 3,
-    "reason": "settings/resource IPC per harness (separate track)"
-  },
-  "components/OfficialProviderPanel.tsx": {
-    "count": 1,
-    "reason": "settings/resource IPC per harness (separate track)"
-  },
-  "components/PluginsPage.tsx": {
-    "count": 2,
-    "reason": "settings/resource IPC per harness (separate track)"
-  },
-  "components/PreferencesPage.tsx": {
-    "count": 4,
-    "reason": "settings/resource IPC per harness (separate track)"
-  },
-  "components/ProvidersPage.tsx": {
-    "count": 1,
-    "reason": "settings/resource IPC per harness (separate track)"
-  },
-  "components/SkillsPage.tsx": {
-    "count": 4,
-    "reason": "settings/resource IPC per harness (separate track)"
-  },
-  "components/UsagePage.tsx": {
-    "count": 4,
-    "reason": "usage sources per harness account"
   },
   "components/UsageStatusIcon.tsx": {
     "count": 4,
@@ -103,17 +55,9 @@
     "count": 4,
     "reason": "dev-only icon bench"
   },
-  "components/harness-config-tabs.ts": {
-    "count": 5,
-    "reason": "settings/resource IPC per harness (separate track)"
-  },
   "components/onboarding/OnboardingDiscover.tsx": {
     "count": 4,
     "reason": "onboarding pins the managed SDK harnesses"
-  },
-  "components/preferences/SessionDefaultsSection.tsx": {
-    "count": 1,
-    "reason": "settings/resource IPC per harness (separate track)"
   },
   "components/session-delete-helpers.ts": {
     "count": 2,
@@ -121,6 +65,62 @@
   },
   "components/settings/HarnessPreferencePicker.tsx": {
     "count": 4,
+    "reason": "settings/resource IPC per harness (separate track)"
+  },
+  "components/settings/harnesses-settings/AddServerPanel.tsx": {
+    "count": 8,
+    "reason": "settings/resource IPC per harness (separate track)"
+  },
+  "components/settings/harnesses-settings/CursorAuthSettings.tsx": {
+    "count": 1,
+    "reason": "settings/resource IPC per harness (separate track)"
+  },
+  "components/settings/harnesses-settings/HooksPage.tsx": {
+    "count": 1,
+    "reason": "settings/resource IPC per harness (separate track)"
+  },
+  "components/settings/harnesses-settings/McpDetailPage.tsx": {
+    "count": 2,
+    "reason": "settings/resource IPC per harness (separate track)"
+  },
+  "components/settings/harnesses-settings/McpPage.tsx": {
+    "count": 3,
+    "reason": "settings/resource IPC per harness (separate track)"
+  },
+  "components/settings/harnesses-settings/SkillsPage.tsx": {
+    "count": 4,
+    "reason": "settings/resource IPC per harness (separate track)"
+  },
+  "components/settings/harnesses-settings/harness-config-tabs.ts": {
+    "count": 5,
+    "reason": "settings/resource IPC per harness (separate track)"
+  },
+  "components/settings/pages/HarnessesSettingsPage.tsx": {
+    "count": 8,
+    "reason": "settings/resource IPC per harness, including the Grok and Antigravity ACP rows"
+  },
+  "components/settings/pages/ProvidersPage.tsx": {
+    "count": 1,
+    "reason": "settings/resource IPC per harness (separate track)"
+  },
+  "components/settings/pages/UsagePage.tsx": {
+    "count": 4,
+    "reason": "usage sources per harness account"
+  },
+  "components/settings/plugins/PluginsPage.tsx": {
+    "count": 2,
+    "reason": "settings/resource IPC per harness (separate track)"
+  },
+  "components/settings/preferences/PreferencesPage.tsx": {
+    "count": 4,
+    "reason": "settings/resource IPC per harness (separate track)"
+  },
+  "components/settings/preferences/SessionDefaultsSection.tsx": {
+    "count": 1,
+    "reason": "settings/resource IPC per harness (separate track)"
+  },
+  "components/settings/providers/OfficialProviderPanel.tsx": {
+    "count": 1,
     "reason": "settings/resource IPC per harness (separate track)"
   },
   "components/sidebar/SessionRow.tsx": {

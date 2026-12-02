@@ -9,7 +9,7 @@ import {
 } from '@superone/shared/environment/external-cli-install'
 import { Button } from '@superone/ui/components/ui/button'
 import { resolveSessionIcon, resolveSessionIconFromBrandKey } from '@superone/ui/components/harness/resolve-session-icon'
-import { ExternalCliTerminalOutput } from '@/components/harnesses-settings/ExternalCliInstallBlock'
+import { ExternalCliTerminalOutput } from '@/components/settings/harnesses-settings/ExternalCliInstallBlock'
 import { useExternalCliInstall } from '@/hooks/use-external-cli-install'
 
 export interface HarnessUpgradeComposerProps {

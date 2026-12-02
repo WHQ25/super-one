@@ -85,7 +85,7 @@ import { projectSessionKey } from '@superone/shared/remote-resource-key'
 
 export { LAYOUT }
 
-const SettingsLayout = lazy(() => import('@/components/SettingsLayout').then((m) => ({ default: m.SettingsLayout })))
+const SettingsLayout = lazy(() => import('@/components/settings/SettingsLayout').then((m) => ({ default: m.SettingsLayout })))
 
 function AppContent(): React.JSX.Element {
   useAgentEvents()

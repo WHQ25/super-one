@@ -300,9 +300,16 @@ apps/desktop/src/renderer/src/components/
 │   └── chat-shared.ts      — Streamdown plugins, formatting
 ├── coding/       — CodingLayout, ProjectSelector, StatusBar, TerminalPanel
 ├── miniapp/      — MiniAppWebview, MiniAppView, MiniAppIcon, MiniAppOverlayPortal
+├── settings/     — SettingsLayout, SettingsNav, shared setting rows and sections
+│   ├── pages/              — one page per settings tab (Providers, Harnesses, Usage, Storage, …)
+│   ├── harnesses-settings/ — Harnesses tab: Agents, Skills, MCP, Hooks, per-harness auth
+│   ├── plugins/            — plugin pages and the Codex plugin directory
+│   ├── preferences/        — per-harness preferences and session defaults
+│   ├── providers/          — provider credentials and models, official account panels
+│   └── environments/, node-access/
 ├── sidebar/      — FileTree, ProjectSidebarRow, AppDrawer (drag-and-drop .s1app install)
 ├── AppSidebar    — Session list, folder tree, pending interaction badges
-└── *Page.tsx     — Settings pages (Agents, Skills, MCP, Plugins), Startup, Setup
+└── *Page.tsx     — Startup, Setup
 ```
 
 When adding a new shadcn primitive: run `bunx shadcn add <name>` from `packages/ui/` (its `components.json` is the single source of truth). Stories for primitives go alongside (e.g. `packages/ui/src/components/ui/button.stories.tsx`); Storybook's `stories` glob covers both packages/ui and apps/desktop.

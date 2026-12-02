@@ -13,10 +13,10 @@ import {
   type PlanCapabilities,
 } from '@superone/shared/platform-registry'
 import { useSettingsStore } from '@/stores/settings'
-import { CapabilityField, TASK_LABEL_KEY } from '../providers/CapabilityPicker'
-import { EnvEditor } from '../providers/CredentialConfig'
-import { ModelEnvEditor } from '../providers/ModelMappingField'
-import { AddCustomModelPopover, endpointsSupportedTasks } from '../providers/custom-models'
+import { CapabilityField, TASK_LABEL_KEY } from './providers/CapabilityPicker'
+import { EnvEditor } from './providers/CredentialConfig'
+import { ModelEnvEditor } from './providers/ModelMappingField'
+import { AddCustomModelPopover, endpointsSupportedTasks } from './providers/custom-models'
 
 export interface StructuredSettingFieldProps {
   field: ConfigConfirmField

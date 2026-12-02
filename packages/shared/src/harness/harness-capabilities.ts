@@ -317,8 +317,8 @@ export const HARNESS_CAPABILITIES: Record<HarnessId, HarnessCapabilities> = {
     // Single `directory` only.
     supportsAdditionalDirs: false,
     botToolServers: 'any-cwd',
-    botToolReload: { mcp: 'live', skill: 'live', miniapp: 'instant' },
-    // `experimental.mcp.add` on the running server.
+    botToolReload: { mcp: 'live', skill: 'next-turn', miniapp: 'instant' },
+    // `experimental.mcp.add` on the running server; `location.reload` requires idle.
     mcpServersHotReload: true,
     // Server-side `forkSession(id, anchor)` + `moveSession`.
     supportsFork: true,

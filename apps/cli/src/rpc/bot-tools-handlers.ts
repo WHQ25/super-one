@@ -27,13 +27,19 @@ function isToolKind(value: unknown): value is BotToolKind {
   return value === 'mcp' || value === 'skill' || value === 'miniapp' || value === 'cli'
 }
 
+const ADMIN_ONLY_BOT_METHODS = new Set(['bot.syncSecrets', 'bot.toggleMcpServer', 'bot.removeTool'])
+
 export async function dispatchBotToolsRpc(
   method: string,
   payload: unknown,
   ctx: BotToolsRpcContext,
 ): Promise<RpcResult | null> {
   if (!(BOT_TOOLS_RPC_METHODS as readonly string[]).includes(method)) return null
-  const denied = requireScopes(ctx.client, OPERATION_SCOPES.operateSession)
+  const isAdminOnly = ADMIN_ONLY_BOT_METHODS.has(method)
+  if (isAdminOnly && ctx.client.mesh) {
+    return { error: { code: 'forbidden', message: `${method} cannot be called by mesh peers` } }
+  }
+  const denied = requireScopes(ctx.client, isAdminOnly ? OPERATION_SCOPES.adminNode : OPERATION_SCOPES.operateSession)
   if (denied) return denied
   const reloader = ctx.botToolsReloader
   if (!reloader) {

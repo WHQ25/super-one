@@ -63,6 +63,7 @@ export interface NodeServerOptions {
   bindPort: number
   startedAt?: number
   simulatedHarness?: boolean
+  /** Sidebar list notices. Absent on a host that still publishes durable list events only. */
   topicNotices?: RpcContext['topicNotices']
   botToolsReloader?: RpcContext['botToolsReloader']
 }

@@ -586,7 +586,7 @@ describe('CodexBackend lifecycle', () => {
       onClosed: vi.fn(() => () => {}),
     }
     const pooledService = {
-      ...service,
+      ...makeFakeService(),
       prewarmAppServerConnection: vi.fn(),
       takeAppServerConnection: vi.fn(async () => handle as never),
     }
@@ -1873,6 +1873,47 @@ describe('CodexBackend unsupported operations degrade gracefully', () => {
     await backend.reloadSkills()
 
     expect(request).toHaveBeenCalledWith('skills/list', { cwds: ['/tmp/proj'], forceReload: true })
+
+    request.mockRejectedValueOnce(new Error('skills reload failed'))
+    await expect(backend.reloadSkills()).rejects.toThrow('skills reload failed')
+  })
+
+  it('skips shared connection pool during prewarm when session has a bot tools bin PATH', async () => {
+    const { mkdtempSync, mkdirSync, rmSync } = await import('node:fs')
+    const { tmpdir } = await import('node:os')
+    const { join } = await import('node:path')
+    const { setBotToolScopeResolver } = await import('../../bots/bot-tools-scope')
+    const botHome = mkdtempSync(join(tmpdir(), 'codex-bot-path-'))
+    mkdirSync(join(botHome, '.tools', 'bin'), { recursive: true })
+    setBotToolScopeResolver((sid) => (sid === 's-bot' ? { botId: 'b1', home: botHome, harnessId: 'codex' } : null))
+    const handle = {
+      connection: {},
+      close: vi.fn(async () => {}),
+      getStderr: () => '',
+      onClosed: vi.fn(() => () => {}),
+    }
+    turnMocks.prewarmCodexConnection.mockResolvedValueOnce(handle as never)
+    const pooledService = {
+      ...makeFakeService(),
+      prewarmAppServerConnection: vi.fn(),
+      takeAppServerConnection: vi.fn(async () => handle as never),
+    }
+    const botBackend = new CodexBackend(pooledService)
+    try {
+      botBackend.prewarm(makeStartOpts({ sessionId: 's-bot' }))
+      await botBackend.start(makeStartOpts({ sessionId: 's-bot' }))
+
+      expect(pooledService.takeAppServerConnection).not.toHaveBeenCalled()
+      expect(turnMocks.prewarmCodexConnection).toHaveBeenCalledWith(
+        { mode: 'auto' },
+        undefined,
+        null,
+        's-bot',
+      )
+    } finally {
+      setBotToolScopeResolver(null)
+      rmSync(botHome, { recursive: true, force: true })
+    }
   })
 
   it('updates the active turn reviewer when permission mode changes', async () => {

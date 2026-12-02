@@ -261,5 +261,26 @@ describe('ensureMcpMerge', () => {
       command: 'bot-gh',
       env: { TOKEN: 'ghp_resolved' },
     })
+
+    const missing = ensureMcpMerge({
+      provider: 'claude',
+      harnessId: 'claude',
+      cwd: worktree,
+      homeDir: home,
+      botHome,
+      botSecrets: () => null,
+    })
+    expect(missing.claudeMcpServers.github).toBeUndefined()
+    expect(missing.claudeMcpServers.shared).toMatchObject({ command: 'worktree-shared' })
+
+    const unsupported = ensureMcpMerge({
+      provider: 'claude',
+      harnessId: 'dsh',
+      cwd: worktree,
+      homeDir: home,
+      botHome,
+      botSecrets: () => 'ghp_resolved',
+    })
+    expect(unsupported.claudeMcpServers.github).toBeUndefined()
   })
 })

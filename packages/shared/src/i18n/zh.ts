@@ -1243,6 +1243,9 @@ export const zh: Messages = {
         remove: '卸载 {{name}}',
         secrets: '已保存密钥',
         deleteSecret: '删除 {{name}}',
+        confirmAction: '确认删除 {{name}}',
+        cancelAction: '取消',
+        retry: '重试',
         missingSecrets: '缺少密钥：{{names}}',
         toolsCount: '{{count}} 个工具',
         status: {

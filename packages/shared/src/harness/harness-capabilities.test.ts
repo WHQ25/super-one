@@ -70,6 +70,7 @@ describe('resolveGoalCapability', () => {
     }
     expect(HARNESS_CAPABILITIES.claude.botToolReload).toEqual({ mcp: 'live', skill: 'live', miniapp: 'instant' })
     expect(HARNESS_CAPABILITIES.codex.botToolReload).toEqual({ mcp: 'rebuild', skill: 'live', miniapp: 'instant' })
+    expect(HARNESS_CAPABILITIES.opencode.botToolReload).toEqual({ mcp: 'live', skill: 'next-turn', miniapp: 'instant' })
     expect(HARNESS_CAPABILITIES.dsh.botToolReload).toEqual({ mcp: 'unsupported', skill: 'live', miniapp: 'instant' })
   })
 

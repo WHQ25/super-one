@@ -356,7 +356,7 @@ export const BOT_TOOLS_RELOAD_DESCRIPTION =
 export const BOT_REQUEST_SECRET_DESCRIPTION =
   'Request a missing API key, token, or credential securely from the user via a masked prompt card. ' +
   'Never ask the user to paste secrets into chat. The value is encrypted and stored outside chat transcripts; ' +
-  'this tool returns only a placeholder ref (${superone:secret:<name>}) to place in your MCP config env, headers, or args before calling bot_tools_reload.'
+  'this tool returns only a placeholder ref (${superone:secret:<name>}) to place in your MCP config env or headers before calling bot_tools_reload.'
 
 export const WORK_SESSION_ANSWER_DESCRIPTION =
   'Decide what a work session you started is waiting for: allow or deny a tool permission prompt or a plan, or answer its question. The host gives you a turn with the request when one arrives; without arguments this lists what your work sessions wait for. ' +

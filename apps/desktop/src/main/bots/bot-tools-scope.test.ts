@@ -9,7 +9,7 @@ vi.mock('../superone-home', () => ({ projectSuperoneHome: (root: string) => join
 vi.mock('../session/control-context', () => ({ runHostReaction: (fn: () => unknown) => fn() }))
 
 import { ensureBotSkillsLink } from '@superone/runtime/fs/bot-home'
-import { botCliEnvForSession, botHomeForSession, botMcpConfigsForSession, botMcpServersForSession, botSdkMcpServers, botToolInventory, botToolsFingerprint, botToolsFingerprints, copyBotMcpServers, setBotToolScopeResolver, withBotMcpServers } from './bot-tools-scope'
+import { botCliEnvForSession, botHomeForSession, botMcpConfigsForSession, botMcpServersForSession, botSdkMcpServers, botToolInventory, botToolsFingerprint, botToolsFingerprints, copyBotMcpServers, setBotMcpSecretResolver, setBotToolScopeResolver, withBotMcpServers } from './bot-tools-scope'
 import { BotToolsReloader } from './bot-tools-reload'
 
 let root: string
@@ -100,6 +100,27 @@ describe('a bot\'s own tools', () => {
     expect(copyBotMcpServers(home, 'claude', 'codex')).toEqual(['github'])
     expect(botToolInventory(home, 'codex').servers.map((server) => server.name)).toEqual(['github'])
     expect(copyBotMcpServers(home, 'claude', 'codex')).toEqual([])
+  })
+
+  it('withholds carried or disk MCP servers whose secret refs are missing', () => {
+    writeMcp({
+      github: { command: 'gh-mcp', env: { TOKEN: '${superone:secret:gh_token}' } },
+      plain: { command: 'plain-mcp' },
+    })
+    setBotToolScopeResolver((sessionId) => (sessionId === 's1' ? { botId: 'b1', home, harnessId: 'claude' } : null))
+    setBotMcpSecretResolver(() => ({
+      configs: [
+        { name: 'github', scope: 'project', type: 'stdio', command: 'gh-mcp', env: { TOKEN: '${superone:secret:gh_token}' } },
+        { name: 'plain', scope: 'project', type: 'stdio', command: 'plain-mcp' },
+      ],
+      missingSecrets: ['gh_token'],
+      missingSecretsByServer: new Map([['github', ['gh_token']]]),
+    }))
+    try {
+      expect(botMcpConfigsForSession('s1').map((s) => s.name)).toEqual(['plain'])
+    } finally {
+      setBotMcpSecretResolver(null)
+    }
   })
 })
 

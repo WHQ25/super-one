@@ -1,51 +1,43 @@
+import { createHash } from 'node:crypto'
 import { rmSync } from 'node:fs'
-import { isAbsolute, relative, resolve } from 'node:path'
-import type { HarnessId, McpServerConfig, McpServerInfo } from '@superone/shared/agent-types'
+import type { HarnessId, McpServerInfo } from '@superone/shared/agent-types'
 import { buildBotNoticeMessage } from '@superone/shared/bot'
 import type { BotToolKind, BotToolServerView, BotToolsView } from '@superone/shared/bot-management'
 import type { EnvironmentEventEnvelope } from '@superone/shared/environment'
 import { HARNESS_CAPABILITIES, type ToolReloadMode } from '@superone/shared/harness/harness-capabilities'
-import { authorizeProjectMcpServers } from '@superone/runtime/fs/mcp-config-claude'
+import { disableProjectMcpServers } from '@superone/runtime/fs/mcp-config-claude'
 import { deleteMcpConfig, toggleMcpConfig } from '@superone/runtime/fs/mcp-config'
 import { botSkillsDir, botToolsBinDir } from '@superone/runtime/fs/bot-home'
 import {
+  assertBotToolName,
   botAppHashesCore,
   botCliTools,
   botMcpServersFromHome,
+  botToolEntriesSet,
   botToolInventoryCore,
   botToolsFingerprintsCore,
+  buildBotServerProbeResults,
+  combinedReloadMode,
   defaultBotAppsDir,
+  MAX_BOT_RELOAD_FAILED_ATTEMPTS,
   nodeBotHomeDir,
+  referencedBotSecretNames,
+  reloadTurnTextCore,
+  resolveBotRetryFingerprint,
   resourceProviderFor,
+  safeBotToolChildPath,
   substituteBotMcpSecrets,
+  type BotServerProbeResult,
   type BotToolInventoryCore,
+  type BotToolsFingerprint,
+  type BotToolsReloadResult,
+  type BotToolsReloadScope,
 } from '@superone/runtime/fs/bot-tools'
 import type { NodeSessionRecord } from '@superone/runtime/session'
 
-export type BotToolsReloadScope = 'all' | 'mcp' | 'skill' | 'miniapp'
-
-export interface NodeBotServerProbeResult {
-  name: string
-  status: McpServerInfo['status'] | 'missing-secret' | 'disabled'
-  error?: string
-  tools?: string[]
-  missingSecrets?: string[]
-}
-
-export interface NodeBotToolsReloadResult {
-  ok: boolean
-  status: 'reloaded' | 'pending_reload' | 'no_changes' | 'failed'
-  mode: ToolReloadMode
-  added: string[]
-  removed: string[]
-  changedApps?: string[]
-  servers: NodeBotServerProbeResult[]
-  skills: string[]
-  apps: string[]
-  cliTools: string[]
-  hint?: string
-  error?: string
-}
+export type { BotToolsReloadScope }
+export type NodeBotServerProbeResult = BotServerProbeResult
+export type NodeBotToolsReloadResult = BotToolsReloadResult
 
 export interface NodeBotScope {
   botId: string
@@ -66,8 +58,9 @@ export interface NodeBotReloaderSessionPort {
 }
 
 export interface NodeBotReloaderRunnerPort {
-  reloadMcpServers?(sessionId: string): Promise<McpServerInfo[] | void> | McpServerInfo[] | void
-  reloadSkills?(sessionId: string): Promise<void> | void
+  canLiveReload?(sessionId: string, kind: 'mcp' | 'skill'): boolean
+  reloadMcpServers?(sessionId: string): Promise<McpServerInfo[] | 'unsupported' | void> | McpServerInfo[] | 'unsupported' | void
+  reloadSkills?(sessionId: string): Promise<boolean | void> | boolean | void
   getMcpServerStatus?(sessionId: string): Promise<McpServerInfo[] | undefined> | McpServerInfo[] | undefined
   disposeSession?(sessionId: string): Promise<void> | void
 }
@@ -76,8 +69,7 @@ interface LoadedSessionState {
   botId: string
   home: string
   harnessId: HarnessId
-  loadedGeneration: number
-  fingerprint: { servers: string; skills: string; apps: string }
+  fingerprint: BotToolsFingerprint
   entries: Set<string>
   appHashes: Map<string, string>
   pendingReload?: {
@@ -88,71 +80,12 @@ interface LoadedSessionState {
   failedAttempts: number
 }
 
-function assertToolName(name: string): string {
-  const clean = typeof name === 'string' ? name.trim() : ''
-  if (!clean || clean === '.' || clean === '..' || clean.startsWith('.') || clean.includes('/') || clean.includes('\\')) {
-    throw new Error(`Invalid tool name: ${name}`)
-  }
-  return clean
-}
-
-function safeChildPath(baseDir: string, name: string): string {
-  const segment = assertToolName(name)
-  const root = resolve(baseDir)
-  const target = resolve(root, segment)
-  const rel = relative(root, target)
-  if (!rel || isAbsolute(rel) || rel.startsWith('..') || rel !== segment) {
-    throw new Error(`Invalid tool path: ${name}`)
-  }
-  return target
-}
-
-function entriesSet(inventory: BotToolInventoryCore): Set<string> {
-  return new Set([
-    ...inventory.servers.filter((s) => !s.disabled).map((s) => `server:${s.name}`),
-    ...inventory.skills.map((s) => `skill:${s}`),
-    ...inventory.apps.map((a) => `app:${a}`),
-  ])
-}
-
-function formatServerSummary(servers: readonly NodeBotServerProbeResult[]): string[] {
-  return servers.map((server) => {
-    const tools = server.tools?.length ? ` (${server.tools.length} tools: ${server.tools.slice(0, 8).join(', ')})` : ''
-    const detail = server.error ? ` — ${server.error}` : ''
-    return `- ${server.name}: ${server.status}${tools}${detail}`
-  })
-}
-
-function reloadTurnText(
-  added: string[],
-  removed: string[],
-  now: Set<string>,
-  opts: { servers: NodeBotServerProbeResult[]; continueWith?: string; error?: string },
-): string {
-  const list = (items: string[]) => (items.length ? items.join(', ') : 'none')
-  const parts = [
-    '<bot-tools-reloaded>',
-    `added: ${list(added)}`,
-    `removed: ${list(removed)}`,
-    `active: ${list([...now].sort())}`,
-    ...(opts.servers.length ? ['mcp_status:', ...formatServerSummary(opts.servers)] : []),
-    ...(opts.error ? [`error: ${opts.error}`] : []),
-    ...(opts.continueWith ? [`continueWith: ${opts.continueWith}`] : []),
-    '</bot-tools-reloaded>',
-    '',
-    opts.error
-      ? `Reloading your tools hit an error (${opts.error}). Inspect the status above before trying again.`
-      : opts.continueWith
-        ? `Your tools were reloaded in this session. Continue: ${opts.continueWith}`
-        : 'Your tools changed and this session has reloaded them. Continue your task with the updated tools.',
-  ]
-  return parts.join('\n')
-}
-
 export class NodeBotToolsReloader {
   private readonly loaded = new Map<string, LoadedSessionState>()
-  private readonly botGenerations = new Map<string, number>()
+  private readonly inFlight = new Map<string, Promise<NodeBotToolsReloadResult>>()
   private readonly secretsByBot = new Map<string, Record<string, string>>()
+  private readonly secretDigestsByBot = new Map<string, Map<string, string>>()
+  private readonly syncedSecretBots = new Set<string>()
 
   constructor(
     private readonly deps: {
@@ -168,14 +101,47 @@ export class NodeBotToolsReloader {
 
   setSecrets(botId: string, secrets: Record<string, string>): void {
     const clean: Record<string, string> = {}
+    const digests = new Map<string, string>()
     for (const [k, v] of Object.entries(secrets)) {
-      if (typeof v === 'string' && v.length > 0) clean[k] = v
+      if (typeof v === 'string' && v.length > 0) {
+        clean[k] = v
+        digests.set(k, createHash('sha256').update(v).digest('hex'))
+      }
     }
     this.secretsByBot.set(botId, clean)
+    this.secretDigestsByBot.set(botId, digests)
+    this.syncedSecretBots.add(botId)
   }
 
   getSecretLookup(botId: string): (name: string) => string | null {
     return (name: string) => this.secretsByBot.get(botId)?.[name] ?? null
+  }
+
+  private secretVersionFor(botId: string): (names: string[]) => string {
+    return (names) => {
+      if (names.length === 0) return ''
+      const digests = this.secretDigestsByBot.get(botId)
+      return [...new Set(names)].sort().map((n) => `${n}=${digests?.get(n) ?? 'missing'}`).join('|')
+    }
+  }
+
+  private fingerprintsFor(botId: string, home: string, harnessId: HarnessId): BotToolsFingerprint {
+    return botToolsFingerprintsCore(home, harnessId, {
+      secretVersion: this.secretVersionFor(botId),
+    })
+  }
+
+  private canLive(sessionId: string): { mcp: boolean; skill: boolean } {
+    if (this.deps.runner.canLiveReload) {
+      return {
+        mcp: this.deps.runner.canLiveReload(sessionId, 'mcp'),
+        skill: this.deps.runner.canLiveReload(sessionId, 'skill'),
+      }
+    }
+    return {
+      mcp: typeof this.deps.runner.reloadMcpServers === 'function',
+      skill: typeof this.deps.runner.reloadSkills === 'function',
+    }
   }
 
   resolveBotToolsForSession(sessionId: string): NodeBotScope | null {
@@ -199,9 +165,8 @@ export class NodeBotToolsReloader {
       botId,
       home,
       harnessId,
-      loadedGeneration: this.botGenerations.get(botId) ?? 0,
-      fingerprint: botToolsFingerprintsCore(home, harnessId),
-      entries: entriesSet(botToolInventoryCore(home, harnessId)),
+      fingerprint: this.fingerprintsFor(botId, home, harnessId),
+      entries: botToolEntriesSet(botToolInventoryCore(home, harnessId)),
       appHashes: botAppHashesCore(home),
       failedAttempts: 0,
     })
@@ -224,26 +189,15 @@ export class NodeBotToolsReloader {
         liveStatuses = []
       }
     }
-    const statusMap = new Map(liveStatuses.map((s) => [s.name, s]))
-    return inventory.servers.map((server) => {
-      if (server.disabled) return { name: server.name, status: 'disabled' }
-      const missing = missingSecretsByServer.get(server.name)
-      if (missing && missing.length > 0) {
+    const unsynced = referencedBotSecretNames(configs).length > 0 && !this.syncedSecretBots.has(botId)
+    return buildBotServerProbeResults(inventory, missingSecretsByServer, liveStatuses).map((entry) => {
+      if (unsynced && entry.status === 'missing-secret') {
         return {
-          name: server.name,
-          status: 'missing-secret',
-          missingSecrets: missing,
-          error: `Missing secret(s): ${missing.join(', ')}. Call bot_request_secret first.`,
+          ...entry,
+          error: `Secrets not yet synced from desktop (${entry.missingSecrets?.join(', ') ?? 'missing'}). Open desktop or click Reload tools to sync.`,
         }
       }
-      const live = statusMap.get(server.name)
-      if (!live) return { name: server.name, status: 'pending' }
-      return {
-        name: server.name,
-        status: live.status,
-        ...(live.error ? { error: live.error } : {}),
-        ...(live.tools ? { tools: live.tools.map((tool) => tool.name) } : {}),
-      }
+      return entry
     })
   }
 
@@ -256,8 +210,7 @@ export class NodeBotToolsReloader {
   private async propagateToSiblings(
     botId: string,
     sourceSessionId: string,
-    nextGen: number,
-    fp: { servers: string; skills: string; apps: string },
+    fp: BotToolsFingerprint,
     nowEntries: Set<string>,
     appHashes: Map<string, string>,
     serversChanged: boolean,
@@ -279,22 +232,38 @@ export class NodeBotToolsReloader {
       }
       const prev = this.loaded.get(s.sessionId)
       const harnessId = s.harnessId as HarnessId
-      const cap = HARNESS_CAPABILITIES[harnessId]?.botToolReload
-      const needsRebuild =
-        (serversChanged && (cap?.mcp === 'rebuild' || cap?.mcp === 'next-turn')) ||
-        (skillsChanged && (cap?.skill === 'rebuild' || cap?.skill === 'next-turn'))
-      if (needsRebuild) {
+      const mode = combinedReloadMode(harnessId, serversChanged, skillsChanged, this.canLive(s.sessionId))
+      let synced = false
+      if (mode === 'rebuild' || mode === 'next-turn') {
         await this.deps.runner.disposeSession?.(s.sessionId)
+        synced = true
+      } else if (mode === 'live') {
+        try {
+          let fellBack = false
+          if (serversChanged) {
+            const res = await this.deps.runner.reloadMcpServers?.(s.sessionId)
+            if (res === 'unsupported') fellBack = true
+          }
+          if (!fellBack && skillsChanged) {
+            const res = await this.deps.runner.reloadSkills?.(s.sessionId)
+            if (res === false) fellBack = true
+          }
+          if (fellBack) {
+            await this.deps.runner.disposeSession?.(s.sessionId)
+          }
+          synced = true
+        } catch {
+          await this.deps.runner.disposeSession?.(s.sessionId)
+          synced = false
+        }
       } else {
-        if (serversChanged) await this.deps.runner.reloadMcpServers?.(s.sessionId)
-        if (skillsChanged) await this.deps.runner.reloadSkills?.(s.sessionId)
+        synced = true
       }
       this.loaded.set(s.sessionId, {
         botId,
         home: this.botHome(botId),
         harnessId,
-        loadedGeneration: nextGen,
-        fingerprint: fp,
+        fingerprint: synced ? fp : (prev?.fingerprint ?? fp),
         entries: new Set(nowEntries),
         appHashes: new Map(appHashes),
         failedAttempts: prev?.failedAttempts ?? 0,
@@ -302,9 +271,38 @@ export class NodeBotToolsReloader {
     }
   }
 
-  async reloadForSession(
+  reloadForSession(
     sessionId: string,
-    opts: { scope?: BotToolsReloadScope; continueWith?: string; midTurn?: boolean; force?: boolean } = {},
+    opts: { scope?: BotToolsReloadScope; continueWith?: string; midTurn?: boolean; force?: boolean; wake?: boolean; skipPropagate?: boolean } = {},
+  ): Promise<NodeBotToolsReloadResult> {
+    const running = this.inFlight.get(sessionId)
+    if (running) {
+      return running.then((prev) => {
+        if (opts.midTurn || prev.status !== 'reloaded') return prev
+        const session = this.deps.sessions.get(sessionId)
+        const botId = session?.botOwner?.botId
+        const state = this.loaded.get(sessionId)
+        if (!session || !botId || !state) return prev
+        const fp = this.fingerprintsFor(botId, this.botHome(botId), session.harnessId as HarnessId)
+        const drifted =
+          fp.servers !== state.fingerprint.servers ||
+          fp.skills !== state.fingerprint.skills ||
+          fp.apps !== state.fingerprint.apps
+        return drifted || opts.force ? this.reloadForSession(sessionId, opts) : prev
+      })
+    }
+    const task = this.executeReloadForSession(sessionId, opts).finally(() => {
+      if (this.inFlight.get(sessionId) === task) {
+        this.inFlight.delete(sessionId)
+      }
+    })
+    this.inFlight.set(sessionId, task)
+    return task
+  }
+
+  private async executeReloadForSession(
+    sessionId: string,
+    opts: { scope?: BotToolsReloadScope; continueWith?: string; midTurn?: boolean; force?: boolean; wake?: boolean; skipPropagate?: boolean } = {},
   ): Promise<NodeBotToolsReloadResult> {
     const session = this.deps.sessions.get(sessionId)
     const botId = session?.botOwner?.botId
@@ -331,7 +329,6 @@ export class NodeBotToolsReloader {
         botId,
         home,
         harnessId,
-        loadedGeneration: 0,
         fingerprint: { servers: '', skills: '', apps: '' },
         entries: new Set(),
         appHashes: new Map(),
@@ -340,9 +337,9 @@ export class NodeBotToolsReloader {
       this.loaded.set(sessionId, before)
     }
 
-    const fp = botToolsFingerprintsCore(home, harnessId)
+    const fp = this.fingerprintsFor(botId, home, harnessId)
     const inventory = botToolInventoryCore(home, harnessId)
-    const nowEntries = entriesSet(inventory)
+    const nowEntries = botToolEntriesSet(inventory)
     const appHashes = botAppHashesCore(home)
     const cliTools = botCliTools(home)
 
@@ -361,11 +358,9 @@ export class NodeBotToolsReloader {
 
     if (serversChanged && resourceProviderFor(harnessId) === 'claude') {
       try {
-        authorizeProjectMcpServers(
-          inventory.servers.filter((s) => !s.disabled).map((s) => s.name),
-          home,
-        )
-      } catch {
+        disableProjectMcpServers(inventory.servers.map((s) => s.name), home)
+      } catch (err) {
+        console.warn('[node-bot-tools] disabling auto project MCP failed:', err)
       }
     }
 
@@ -387,13 +382,13 @@ export class NodeBotToolsReloader {
       }
     }
 
-    const cap = HARNESS_CAPABILITIES[harnessId]?.botToolReload
-    const mcpMode = serversChanged ? (cap?.mcp ?? 'rebuild') : 'instant'
-    const skillMode = skillsChanged ? (cap?.skill ?? 'rebuild') : 'instant'
-    const order: Record<ToolReloadMode, number> = { unsupported: 0, instant: 1, live: 2, 'next-turn': 3, rebuild: 4 }
-    const requestedMode = order[mcpMode] >= order[skillMode] ? mcpMode : skillMode
+    const requestedMode = combinedReloadMode(harnessId, serversChanged, skillsChanged, this.canLive(sessionId))
 
     if (opts.midTurn && (requestedMode === 'next-turn' || requestedMode === 'rebuild')) {
+      if (appsChanged) {
+        before.fingerprint = { ...before.fingerprint, apps: fp.apps }
+        before.appHashes = appHashes
+      }
       const changedKinds = new Set(before.pendingReload?.changedKinds ?? [])
       if (serversChanged) changedKinds.add('mcp')
       if (skillsChanged) changedKinds.add('skill')
@@ -419,36 +414,71 @@ export class NodeBotToolsReloader {
     let reloadError: string | undefined
     let actualMode: ToolReloadMode = requestedMode
 
-    if (!opts.midTurn && (requestedMode === 'rebuild' || requestedMode === 'next-turn')) {
+    if (requestedMode === 'live') {
+      if (serversChanged) {
+        try {
+          if (this.deps.runner.reloadMcpServers) {
+            const res = await this.deps.runner.reloadMcpServers(sessionId)
+            if (res === 'unsupported') actualMode = 'rebuild'
+          } else {
+            actualMode = 'rebuild'
+          }
+        } catch (err) {
+          reloadError = err instanceof Error ? err.message : String(err)
+          actualMode = 'rebuild'
+        }
+      }
+      if (skillsChanged && actualMode !== 'rebuild' && !reloadError) {
+        try {
+          if (this.deps.runner.reloadSkills) {
+            const res = await this.deps.runner.reloadSkills(sessionId)
+            if (res === false) actualMode = 'rebuild'
+          } else {
+            actualMode = 'rebuild'
+          }
+        } catch (err) {
+          reloadError = err instanceof Error ? err.message : String(err)
+          actualMode = 'rebuild'
+        }
+      }
+    }
+
+    const attemptKey = `${fp.servers}:${fp.skills}`
+    if (!opts.midTurn && (actualMode === 'rebuild' || actualMode === 'next-turn')) {
+      if (before.lastFailedKey === attemptKey && before.failedAttempts >= MAX_BOT_RELOAD_FAILED_ATTEMPTS) {
+        this.loaded.set(sessionId, {
+          ...before,
+          fingerprint: fp,
+          entries: nowEntries,
+          appHashes,
+          pendingReload: undefined,
+        })
+        const servers = await this.probeServers(sessionId, botId, home, harnessId, inventory)
+        const failed = servers
+          .filter((s) => s.status === 'failed' || s.status === 'needs-auth' || s.status === 'missing-secret')
+          .map((s) => ({ name: s.name, error: s.error ?? s.status }))
+        const notice = buildBotNoticeMessage(
+          { kind: 'tools', botId, added, removed, reloadedMode: 'rebuild', ...(failed.length ? { failed } : {}) },
+          'Tools reload failed after repeated attempts',
+        )
+        this.deps.sessions.publishHarnessEvent?.(sessionId, { type: 'user_message_appended', message: notice })
+        return {
+          ok: false,
+          status: 'failed',
+          mode: 'rebuild',
+          added,
+          removed,
+          servers,
+          skills: inventory.skills,
+          apps: inventory.apps,
+          cliTools,
+          error: 'Reload failed repeatedly for the same configuration; stopped auto-rebuilding.',
+        }
+      }
       try {
         await this.deps.runner.disposeSession?.(sessionId)
       } catch (err) {
         reloadError = err instanceof Error ? err.message : String(err)
-      }
-    } else {
-      if (serversChanged) {
-        try {
-          if (this.deps.runner.reloadMcpServers) {
-            await this.deps.runner.reloadMcpServers(sessionId)
-          } else if (!opts.midTurn) {
-            await this.deps.runner.disposeSession?.(sessionId)
-            actualMode = 'rebuild'
-          }
-        } catch (err) {
-          reloadError = err instanceof Error ? err.message : String(err)
-        }
-      }
-      if (skillsChanged && !reloadError) {
-        try {
-          if (this.deps.runner.reloadSkills) {
-            await this.deps.runner.reloadSkills(sessionId)
-          } else if (!opts.midTurn) {
-            await this.deps.runner.disposeSession?.(sessionId)
-            actualMode = 'rebuild'
-          }
-        } catch (err) {
-          reloadError = err instanceof Error ? err.message : String(err)
-        }
       }
     }
 
@@ -457,30 +487,28 @@ export class NodeBotToolsReloader {
       .filter((s) => s.status === 'failed' || s.status === 'needs-auth' || s.status === 'missing-secret')
       .map((s) => ({ name: s.name, error: s.error ?? s.status }))
 
-    const attemptKey = `${fp.servers}:${fp.skills}`
     const hadError = Boolean(reloadError) || failed.length > 0
     const nextFailedAttempts = hadError
       ? (before.lastFailedKey === attemptKey ? before.failedAttempts + 1 : 1)
       : 0
 
-    const nextGen = (this.botGenerations.get(botId) ?? 0) + 1
-    this.botGenerations.set(botId, nextGen)
     const continueWith = before.pendingReload?.continueWith ?? opts.continueWith
-    const keepUnsealedForRetry = !opts.midTurn && Boolean(reloadError) && nextFailedAttempts <= 2
+    const keepUnsealedForRetry = !opts.midTurn && Boolean(reloadError) && nextFailedAttempts <= MAX_BOT_RELOAD_FAILED_ATTEMPTS
     this.loaded.set(sessionId, {
       botId,
       home,
       harnessId,
-      loadedGeneration: nextGen,
-      fingerprint: keepUnsealedForRetry ? before.fingerprint : fp,
+      fingerprint: resolveBotRetryFingerprint(before.fingerprint, fp, keepUnsealedForRetry),
       entries: keepUnsealedForRetry ? before.entries : nowEntries,
-      appHashes: keepUnsealedForRetry ? before.appHashes : appHashes,
+      appHashes,
       pendingReload: undefined,
       lastFailedKey: hadError ? attemptKey : undefined,
       failedAttempts: nextFailedAttempts,
     })
 
-    await this.propagateToSiblings(botId, sessionId, nextGen, fp, nowEntries, appHashes, serversChanged, skillsChanged)
+    if (!opts.skipPropagate) {
+      await this.propagateToSiblings(botId, sessionId, fp, nowEntries, appHashes, serversChanged, skillsChanged)
+    }
 
     const noticeMode = actualMode === 'unsupported' ? undefined : actualMode
     const notice = buildBotNoticeMessage(
@@ -495,11 +523,11 @@ export class NodeBotToolsReloader {
       'Tools reloaded',
     )
 
-    if (!opts.midTurn) {
+    if (!opts.midTurn && opts.wake !== false) {
       this.deps.sessions.publishHarnessEvent?.(sessionId, { type: 'user_message_appended', message: notice })
       await this.deps.sessions.sendWithoutLease({
         sessionId,
-        text: reloadTurnText(added, removed, nowEntries, { servers, continueWith, error: reloadError }),
+        text: reloadTurnTextCore(added, removed, nowEntries, { servers, continueWith, error: reloadError }),
         source: 'task-notification',
         requestId: `bot-tools-${sessionId}-${Date.now()}`,
       })
@@ -526,7 +554,7 @@ export class NodeBotToolsReloader {
     let reloadedSessions = 0
     for (const s of this.botOwnSessions(botId)) {
       if (s.status === 'streaming') continue
-      await this.reloadForSession(s.sessionId, { scope: 'all', midTurn: false, force: true })
+      await this.reloadForSession(s.sessionId, { scope: 'all', midTurn: false, force: true, wake: false, skipPropagate: true })
       reloadedSessions += 1
     }
     return { reloadedSessions }
@@ -561,7 +589,7 @@ export class NodeBotToolsReloader {
   }
 
   async toggleMcpServer(botId: string, harnessId: HarnessId, name: string, disabled: boolean): Promise<BotToolsView> {
-    const cleanName = assertToolName(name)
+    const cleanName = assertBotToolName(name)
     const home = this.botHome(botId)
     toggleMcpConfig(resourceProviderFor(harnessId), cleanName, disabled, 'project', home)
     await this.reloadBot(botId)
@@ -569,16 +597,16 @@ export class NodeBotToolsReloader {
   }
 
   async removeTool(botId: string, harnessId: HarnessId, kind: BotToolKind, name: string): Promise<BotToolsView> {
-    const cleanName = assertToolName(name)
+    const cleanName = assertBotToolName(name)
     const home = this.botHome(botId)
     if (kind === 'mcp') {
       deleteMcpConfig(resourceProviderFor(harnessId), cleanName, 'project', home)
     } else if (kind === 'skill') {
-      rmSync(safeChildPath(botSkillsDir(home), cleanName), { recursive: true, force: true })
+      rmSync(safeBotToolChildPath(botSkillsDir(home), cleanName), { recursive: true, force: true })
     } else if (kind === 'miniapp') {
-      rmSync(safeChildPath(defaultBotAppsDir(home), cleanName), { recursive: true, force: true })
+      rmSync(safeBotToolChildPath(defaultBotAppsDir(home), cleanName), { recursive: true, force: true })
     } else if (kind === 'cli') {
-      rmSync(safeChildPath(botToolsBinDir(home), cleanName), { force: true })
+      rmSync(safeBotToolChildPath(botToolsBinDir(home), cleanName), { force: true })
     } else {
       throw new Error(`Unsupported tool kind: ${String(kind)}`)
     }
@@ -607,12 +635,14 @@ export class NodeBotToolsReloader {
     if (!before) return
     const home = this.botHome(botId)
     const harnessId = session.harnessId as HarnessId
-    const fp = botToolsFingerprintsCore(home, harnessId)
+    const fp = this.fingerprintsFor(botId, home, harnessId)
     const drifted =
       fp.servers !== before.fingerprint.servers ||
       fp.skills !== before.fingerprint.skills ||
       fp.apps !== before.fingerprint.apps
     if (!before.pendingReload && !drifted) return
-    void this.reloadForSession(sessionId, { scope: 'all', midTurn: false }).catch(() => undefined)
+    void this.reloadForSession(sessionId, { scope: 'all', midTurn: false }).catch((err) => {
+      console.warn(`[node-bot-tools] reloadForSession(${sessionId}) failed:`, err)
+    })
   }
 }

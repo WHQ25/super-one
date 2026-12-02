@@ -147,7 +147,7 @@ import { BotReviewer } from './bots/bot-review'
 import { BotRoutineRunner } from './bots/bot-routines'
 import { BotToolsReloader } from './bots/bot-tools-reload'
 import { syncBotMiniApps } from './bots/bot-miniapp-sync'
-import { authorizeProjectMcpServers } from '@superone/runtime/fs/mcp-config-claude'
+import { disableProjectMcpServers } from '@superone/runtime/fs/mcp-config-claude'
 import { getRoomFloor, RoomFloor, setRoomFloor } from './bots/bot-rooms'
 import { BotWorkRequests, getBotWorkRequests, setBotWorkRequests } from './bots/bot-work-requests'
 import { botPauseHooks } from './bots/bot-pause'
@@ -159,8 +159,8 @@ import { setComputerUseGrantScopes } from './computer-use/grant-owner'
 import { setDeviceAgentGrantsResolver } from './device-agent'
 import { nodeConnectionSync } from './bots/bot-node-routines'
 import { setReactionsChangedListener } from './db-bot-reactions'
-import { copyBotMcpServers, setBotMcpSecretResolver, setBotToolScopeResolver } from './bots/bot-tools-scope'
-import { resolveBotMcpSecrets } from './bots/bot-secrets'
+import { copyBotMcpServers, setBotMcpSecretResolver, setBotSecretRevisionResolver, setBotToolScopeResolver } from './bots/bot-tools-scope'
+import { botSecretRevision, resolveBotMcpSecrets } from './bots/bot-secrets'
 import { setHostConfirmWaitsForever } from './session/host-confirm-registry'
 import { collaborationStore, notifyCollaborationMailboxChanged } from './session/collaboration-mailbox'
 import { setBotNotifier } from './mcp/bot-notify-tools'
@@ -779,11 +779,12 @@ botToolsReloader = new BotToolsReloader({
   bots: getBotService()!,
   sessions: sessionManager,
   syncMiniApps: syncBotMiniApps,
-  authorizeClaudeMcp: (botHome, names) => authorizeProjectMcpServers(names, botHome),
+  disableClaudeMcp: (botHome, names) => disableProjectMcpServers(names, botHome),
   resolveServerSecrets: (botId, configs) => resolveBotMcpSecrets(botId, configs),
 })
 BotToolsReloader.setInstance(botToolsReloader)
 setBotMcpSecretResolver((botId, configs) => resolveBotMcpSecrets(botId, configs))
+setBotSecretRevisionResolver((botId, names) => botSecretRevision(botId, names))
 setRoomFloor(new RoomFloor({
   sessions: sessionManager,
   bots: getBotService()!,
@@ -6154,9 +6155,8 @@ function registerIpcHandlers(): void {
   // When a session's app-tool set changes (mini-app opened/closed/@-mentioned),
   // ask its backend to refresh MCP servers. Codex snapshots tools once per thread
   // and ignores `tools/list_changed`, so it needs an explicit reload to pick up
-  // the new tools on the next turn; Claude no-ops. Debounced per session (see
-  // mcp-reload-scheduler) to coalesce bursts; the timer is cancelled on session
-  // dispose so a reload never fires against a torn-down session.
+  // the new tools on the next turn; Claude refreshes attached bot MCPs only when
+  // a live query already exists. Debounced per session (see mcp-reload-scheduler).
   addToolsChangedListener((sessionId) => {
     scheduleMcpReload(sessionId, () => {
       sessionManager.getSession(sessionId)?.reloadMcpServers().catch((err) =>

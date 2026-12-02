@@ -1317,4 +1317,66 @@ describe('createProductionTurnRunner multi-dispatch', () => {
       rmSync(dir, { recursive: true, force: true })
     }
   })
+
+  it('attaches bot MCP servers via setMcpServers (not Options.mcpServers) so live reload can remove them', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cbr-claude-bot-'))
+    const home = mkdtempSync(join(tmpdir(), 'cbr-claude-bot-home-'))
+    const bin = join(dir, 'claude')
+    writeFileSync(bin, '#!/bin/sh\n')
+    chmodSync(bin, 0o755)
+    writeFileSync(
+      join(dir, '.mcp.json'),
+      JSON.stringify({ mcpServers: { github: { command: 'gh-mcp' } } }),
+      'utf8',
+    )
+
+    const setMcpServers = vi.fn(async () => ({ added: [], removed: [], errors: {} }))
+    const base = bridgeQuery(() => success('live-bot', 'ok'))
+    const queryFn = vi.fn(((args: Parameters<ClaudeQueryFn>[0]) => Object.assign(base(args), {
+      mcpServerStatus: async () => [],
+      setMcpServers,
+    })) as unknown as ClaudeQueryFn)
+    const sdkInstance = { type: 'sdk', name: 'superone', instance: {} }
+    const runner = createNodeClaudeTurnRunner({
+      binaryPath: bin,
+      resolveProjectPath: () => dir,
+      queryFn,
+      homeDir: home,
+      allowSimulatedFallback: false,
+      createHostActionClaudeMcp: () => ({
+        mcpServers: { superone: sdkInstance as never },
+        dispose: async () => {},
+      }),
+      resolveBotTools: () => ({
+        botId: 'b1',
+        botHome: dir,
+        secrets: () => null,
+      }),
+    })
+
+    try {
+      await runner({
+        session: session({ sessionId: 'bot-s' }),
+        text: 'hi',
+        onDelta: () => {},
+        signal: new AbortController().signal,
+      })
+
+      const spawnCall = queryFn.mock.calls[0]?.[0] as { options?: { mcpServers?: Record<string, unknown> } }
+      expect(spawnCall.options?.mcpServers).toEqual({ superone: sdkInstance })
+      expect(setMcpServers).toHaveBeenCalledWith(expect.objectContaining({
+        superone: sdkInstance,
+        github: expect.objectContaining({ command: 'gh-mcp' }),
+      }))
+
+      writeFileSync(join(dir, '.mcp.json'), JSON.stringify({ mcpServers: {} }), 'utf8')
+      const ext = runner as typeof runner & { reloadMcpServers?: (id: string) => Promise<unknown> }
+      await ext.reloadMcpServers?.('bot-s')
+      expect(setMcpServers).toHaveBeenLastCalledWith({ superone: sdkInstance })
+    } finally {
+      await runner.disposeAll?.()
+      rmSync(dir, { recursive: true, force: true })
+      rmSync(home, { recursive: true, force: true })
+    }
+  })
 })

@@ -1,8 +1,8 @@
 import { rmSync } from 'node:fs'
-import { isAbsolute, relative, resolve } from 'node:path'
 import type { HarnessId } from '@superone/shared/agent-types'
 import type { BotToolKind, BotToolServerView, BotToolsView } from '@superone/shared/bot-management'
 import { botSkillsDir, botToolsBinDir } from '@superone/runtime/fs/bot-home'
+import { assertBotToolName, safeBotToolChildPath } from '@superone/runtime/fs/bot-tools'
 import { deleteMcpConfig, toggleMcpConfig } from '@superone/runtime/fs/mcp-config'
 import { deleteBotSecret, listBotSecretMeta, resolveBotMcpSecrets } from './bot-secrets'
 import { BotToolsReloader } from './bot-tools-reload'
@@ -13,25 +13,6 @@ import {
   botToolInventory,
   resourceProviderFor,
 } from './bot-tools-scope'
-
-function assertToolName(name: string): string {
-  const clean = typeof name === 'string' ? name.trim() : ''
-  if (!clean || clean === '.' || clean === '..' || clean.startsWith('.') || clean.includes('/') || clean.includes('\\')) {
-    throw new Error(`Invalid tool name: ${name}`)
-  }
-  return clean
-}
-
-function safeChildPath(baseDir: string, name: string): string {
-  const segment = assertToolName(name)
-  const root = resolve(baseDir)
-  const target = resolve(root, segment)
-  const rel = relative(root, target)
-  if (!rel || isAbsolute(rel) || rel.startsWith('..') || rel !== segment) {
-    throw new Error(`Invalid tool path: ${name}`)
-  }
-  return target
-}
 
 export async function buildBotToolsView(
   botId: string,
@@ -106,7 +87,7 @@ export async function toggleBotMcpServerLocal(
   name: string,
   disabled: boolean,
 ): Promise<BotToolsView> {
-  const cleanName = assertToolName(name)
+  const cleanName = assertBotToolName(name)
   toggleMcpConfig(resourceProviderFor(harnessId), cleanName, disabled, 'project', homePath)
   await BotToolsReloader.getInstance()?.reloadBot(botId)
   return buildBotToolsView(botId, homePath, harnessId)
@@ -119,15 +100,15 @@ export async function removeBotToolLocal(
   kind: BotToolKind,
   name: string,
 ): Promise<BotToolsView> {
-  const cleanName = assertToolName(name)
+  const cleanName = assertBotToolName(name)
   if (kind === 'mcp') {
     deleteMcpConfig(resourceProviderFor(harnessId), cleanName, 'project', homePath)
   } else if (kind === 'skill') {
-    rmSync(safeChildPath(botSkillsDir(homePath), cleanName), { recursive: true, force: true })
+    rmSync(safeBotToolChildPath(botSkillsDir(homePath), cleanName), { recursive: true, force: true })
   } else if (kind === 'miniapp') {
-    rmSync(safeChildPath(botAppsDir(homePath), cleanName), { recursive: true, force: true })
+    rmSync(safeBotToolChildPath(botAppsDir(homePath), cleanName), { recursive: true, force: true })
   } else if (kind === 'cli') {
-    rmSync(safeChildPath(botToolsBinDir(homePath), cleanName), { force: true })
+    rmSync(safeBotToolChildPath(botToolsBinDir(homePath), cleanName), { force: true })
   } else {
     throw new Error(`Unsupported tool kind: ${String(kind)}`)
   }
@@ -141,7 +122,7 @@ export async function deleteBotSecretLocal(
   harnessId: HarnessId,
   name: string,
 ): Promise<BotToolsView> {
-  deleteBotSecret(botId, assertToolName(name))
+  deleteBotSecret(botId, assertBotToolName(name))
   await BotToolsReloader.getInstance()?.reloadBot(botId)
   return buildBotToolsView(botId, homePath, harnessId)
 }

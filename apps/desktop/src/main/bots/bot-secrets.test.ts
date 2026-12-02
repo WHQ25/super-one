@@ -99,7 +99,7 @@ describe('bot-secrets', () => {
     expect(() => setBotSecret('b1', 'api_key', 'API Key', 'sk-123')).toThrow(SecureStorageUnavailableError)
   })
 
-  it('resolves secret placeholders across env, headers, and args and reports missing keys', () => {
+  it('resolves secret placeholders across env and headers (not args) and reports missing keys', () => {
     setBotSecret('b1', 'github_token', 'GitHub', 'ghp_abc')
     setBotSecret('b1', 'tenant_id', 'Tenant', 't-42')
 
@@ -112,8 +112,8 @@ describe('bot-secrets', () => {
         scope: 'project',
         type: 'stdio',
         command: 'gh-mcp',
-        args: ['--tenant', botSecretRef('tenant_id'), '--missing', botSecretRef('missing_arg')],
-        env: { GITHUB_TOKEN: botSecretRef('github_token') },
+        args: ['--tenant', botSecretRef('tenant_id')],
+        env: { GITHUB_TOKEN: botSecretRef('github_token'), MISSING_ENV: botSecretRef('missing_env') },
       },
       {
         name: 'remote',
@@ -127,12 +127,12 @@ describe('bot-secrets', () => {
       },
     ])
 
-    expect(mcpRes.missingSecrets).toEqual(['missing_arg', 'remote_token'])
-    expect(mcpRes.missingSecretsByServer.get('github')).toEqual(['missing_arg'])
+    expect(mcpRes.missingSecrets).toEqual(['missing_env', 'remote_token'])
+    expect(mcpRes.missingSecretsByServer.get('github')).toEqual(['missing_env'])
     expect(mcpRes.missingSecretsByServer.get('remote')).toEqual(['remote_token'])
     expect(mcpRes.configs[0]).toMatchObject({
-      args: ['--tenant', 't-42', '--missing', botSecretRef('missing_arg')],
-      env: { GITHUB_TOKEN: 'ghp_abc' },
+      args: ['--tenant', botSecretRef('tenant_id')],
+      env: { GITHUB_TOKEN: 'ghp_abc', MISSING_ENV: botSecretRef('missing_env') },
     })
     expect(mcpRes.configs[1]).toMatchObject({
       headers: {

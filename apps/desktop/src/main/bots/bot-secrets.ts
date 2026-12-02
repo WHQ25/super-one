@@ -130,6 +130,15 @@ export function resolveBotSecretRefs(botId: string, value: string): { value: str
   return substituteBotSecretRefs(value, (name) => getBotSecretValue(botId, name))
 }
 
+export function botSecretRevision(botId: string, names: readonly string[]): string {
+  if (names.length === 0) return ''
+  const rows = getDb()
+    .prepare('SELECT name, updated_at FROM bot_secrets WHERE bot_id = ?')
+    .all(botId) as Array<{ name: string; updated_at: number }>
+  const updatedByName = new Map(rows.map((r) => [r.name, r.updated_at]))
+  return [...new Set(names)].sort().map((n) => `${n}=${updatedByName.get(n) ?? 'missing'}`).join('|')
+}
+
 export function resolveBotMcpSecrets(
   botId: string,
   configs: readonly McpServerConfig[],

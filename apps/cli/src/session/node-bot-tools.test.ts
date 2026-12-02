@@ -163,4 +163,129 @@ describe('NodeBotToolsReloader', () => {
 
     await expect(reloader.removeTool('b2', 'codex', 'skill', '../escape')).rejects.toThrow('Invalid tool name')
   })
+
+  it('reloads after secrets are saved or rotated and flags unsynced node secrets', async () => {
+    const botHome = reloader.botHome('b3')
+    mkdirSync(botHome, { recursive: true })
+    writeFileSync(
+      join(botHome, '.mcp.json'),
+      JSON.stringify({
+        mcpServers: { github: { command: 'gh-mcp', env: { TOKEN: botSecretRef('gh_token') } } },
+      }),
+      'utf8',
+    )
+    sessionsMap.set('s-sec', {
+      sessionId: 's-sec',
+      projectId: 'p3',
+      harnessId: 'claude',
+      providerId: 'claude-base',
+      title: 'Home',
+      status: 'streaming',
+      transcript: [],
+      pendingInteraction: null,
+      providerResume: null,
+      cwd: botHome,
+      createdAt: 0,
+      updatedAt: 0,
+      isPinned: false,
+      isHidden: false,
+      isUserRenamed: false,
+      controllerClientSessionId: null,
+      hostActionCapabilityVersion: 1,
+      hostActionToolGroups: ['superone'],
+      alwaysAllowedTools: [],
+      botOwner: { botId: 'b3', role: 'home' },
+    })
+
+    const initial = await reloader.reloadForSession('s-sec', { scope: 'mcp', midTurn: true })
+    expect(initial.servers[0]?.status).toBe('missing-secret')
+    expect(initial.servers[0]?.error).toContain('not yet synced from desktop')
+
+    reloader.setSecrets('b3', { gh_token: 'tok-v1' })
+    const afterSave = await reloader.reloadForSession('s-sec', { scope: 'mcp', midTurn: true })
+    expect(afterSave.status).toBe('reloaded')
+    expect(runnerMock.reloadMcpServers).toHaveBeenCalledTimes(2)
+
+    reloader.setSecrets('b3', { gh_token: 'tok-v2' })
+    const afterRotate = await reloader.reloadForSession('s-sec', { scope: 'mcp', midTurn: true })
+    expect(afterRotate.status).toBe('reloaded')
+    expect(runnerMock.reloadMcpServers).toHaveBeenCalledTimes(3)
+  })
+
+  it('falls back to rebuild when canLiveReload is false for non-Claude/Codex harnesses and stops after 2 failures', async () => {
+    const botHome = reloader.botHome('b4')
+    mkdirSync(botHome, { recursive: true })
+    writeFileSync(join(botHome, '.mcp.json'), JSON.stringify({ mcpServers: {} }), 'utf8')
+    sessionsMap.set('s-oc', {
+      sessionId: 's-oc',
+      projectId: 'p4',
+      harnessId: 'opencode',
+      providerId: 'opencode-base',
+      title: 'Home',
+      status: 'streaming',
+      transcript: [],
+      pendingInteraction: null,
+      providerResume: null,
+      cwd: botHome,
+      createdAt: 0,
+      updatedAt: 0,
+      isPinned: false,
+      isHidden: false,
+      isUserRenamed: false,
+      controllerClientSessionId: null,
+      hostActionCapabilityVersion: 1,
+      hostActionToolGroups: ['superone'],
+      alwaysAllowedTools: [],
+      botOwner: { botId: 'b4', role: 'home' },
+    })
+    runnerMock.canLiveReload = (sid) => sid === 's-claude'
+    reloader.recordLaunch('s-oc')
+
+    writeFileSync(
+      join(botHome, '.mcp.json'),
+      JSON.stringify({ mcpServers: { linear: { command: 'linear-mcp' } } }),
+      'utf8',
+    )
+    const mid = await reloader.reloadForSession('s-oc', { scope: 'mcp', midTurn: true })
+    expect(mid.status).toBe('pending_reload')
+    expect(mid.mode).toBe('rebuild')
+
+    runnerMock.disposeSession = vi.fn(async () => { throw new Error('dispose boom') })
+    sessionsMap.get('s-oc')!.status = 'idle'
+    await reloader.reloadForSession('s-oc', { scope: 'all', midTurn: false })
+    await reloader.reloadForSession('s-oc', { scope: 'all', midTurn: false })
+    const third = await reloader.reloadForSession('s-oc', { scope: 'all', midTurn: false })
+    expect(third.status).toBe('failed')
+    expect(runnerMock.disposeSession).toHaveBeenCalledTimes(2)
+  })
+
+  it('enforces node:admin and non-mesh checks for mutating bot RPC methods', async () => {
+    const { dispatchBotToolsRpc } = await import('../rpc/bot-tools-handlers')
+    const baseClient = {
+      clientSessionId: 'c1',
+      scopes: ['session:operate' as const],
+      devicePublicKeyFingerprint: 'fp',
+      devicePublicKeyPem: 'pem',
+    }
+    const deniedScope = await dispatchBotToolsRpc(
+      'bot.syncSecrets',
+      { botId: 'b1', secrets: { k: 'v' } },
+      { client: baseClient, botToolsReloader: reloader },
+    )
+    expect(deniedScope?.error?.code).toBe('forbidden')
+
+    const deniedMesh = await dispatchBotToolsRpc(
+      'bot.removeTool',
+      { botId: 'b1', harnessId: 'claude', kind: 'skill', name: 'triage' },
+      { client: { ...baseClient, scopes: ['node:admin'], mesh: true }, botToolsReloader: reloader },
+    )
+    expect(deniedMesh?.error?.code).toBe('forbidden')
+
+    const allowed = await dispatchBotToolsRpc(
+      'bot.syncSecrets',
+      { botId: 'b1', secrets: { k: 'v' } },
+      { client: { ...baseClient, scopes: ['node:admin'] }, botToolsReloader: reloader },
+    )
+    expect(allowed?.result).toEqual({ ok: true })
+  })
 })

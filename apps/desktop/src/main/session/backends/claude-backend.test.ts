@@ -1369,6 +1369,18 @@ describe('ClaudeBackend', () => {
       hoisted.captured.mockQueryMcpServerStatus.mockResolvedValueOnce([])
       expect(await backend.getMcpServerStatus()).toEqual([{ name: 'broken', status: 'failed', error: 'spawn failed' }])
     })
+
+    it('reloadMcpServers() is a no-op when query is null and never revives an idle-released session', async () => {
+      const backend = new ClaudeBackend()
+      await backend.start(makeStartOpts())
+      hoisted.captured.iterationDone?.resolve()
+      await (backend as unknown as { releaseRuntime: (r: 'idle') => Promise<void> }).releaseRuntime('idle')
+      const callsBefore = hoisted.captured.createSessionQueryMock.mock.calls.length
+
+      await backend.reloadMcpServers()
+
+      expect(hoisted.captured.createSessionQueryMock.mock.calls.length).toBe(callsBefore)
+    })
   })
 
   describe('setter write-through survives idle release', () => {

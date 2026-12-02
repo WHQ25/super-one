@@ -75,8 +75,9 @@ function makeReloader(
   harnessId: HarnessId = 'claude',
   extras: {
     syncMiniApps?: ReturnType<typeof vi.fn>
-    authorizeClaudeMcp?: ReturnType<typeof vi.fn>
+    disableClaudeMcp?: ReturnType<typeof vi.fn>
     invalidateProjectResources?: ReturnType<typeof vi.fn>
+    resolveServerSecrets?: (botId: string, configs: Array<{ name: string; env?: Record<string, string>; headers?: Record<string, string> }>) => { missingSecretsByServer: Map<string, string[]> }
   } = {},
 ) {
   return new BotToolsReloader({
@@ -92,7 +93,8 @@ function makeReloader(
       invalidateProjectResources: extras.invalidateProjectResources ?? vi.fn(),
     } as never,
     syncMiniApps: extras.syncMiniApps as never,
-    authorizeClaudeMcp: extras.authorizeClaudeMcp as never,
+    disableClaudeMcp: extras.disableClaudeMcp as never,
+    resolveServerSecrets: extras.resolveServerSecrets as never,
   })
 }
 
@@ -170,10 +172,10 @@ describe('BotToolsReloader', () => {
     expect(wake).toContain('<continue-with>\nRun github issues search next\n</continue-with>')
   })
 
-  it('reloads Claude MCP servers and skills live mid-turn and authorizes project MCPs', async () => {
+  it('reloads Claude MCP servers and skills live mid-turn and disables auto project MCP', async () => {
     const s1 = makeSession('s1', { mcpStatuses: [{ name: 'github', status: 'connected', tools: [{ name: 'issues' }] }] })
-    const authorizeClaudeMcp = vi.fn()
-    const reloader = makeReloader(new Map([['s1', s1]]), 'claude', { authorizeClaudeMcp })
+    const disableClaudeMcp = vi.fn()
+    const reloader = makeReloader(new Map([['s1', s1]]), 'claude', { disableClaudeMcp })
     reloader.recordLaunch('s1', home, 'claude')
 
     writeMcp({ github: { command: 'gh-mcp' } })
@@ -181,7 +183,7 @@ describe('BotToolsReloader', () => {
     const mid = await reloader.reloadForSession('s1', { midTurn: true })
     expect(mid.status).toBe('reloaded')
     expect(mid.mode).toBe('live')
-    expect(authorizeClaudeMcp).toHaveBeenCalledWith(home, ['github'])
+    expect(disableClaudeMcp).toHaveBeenCalledWith(home, ['github'])
     expect(s1.reloadMcpServers).toHaveBeenCalledTimes(1)
     expect(s1.reloadSkills).toHaveBeenCalledTimes(1)
     expect(s1.markNeedsRebuild).not.toHaveBeenCalled()
@@ -212,10 +214,10 @@ describe('BotToolsReloader', () => {
     const sBusy = makeSession('s-busy', { streaming: true })
     const sessions = new Map([['s1', s1], ['s-idle', sIdle], ['s-busy', sBusy]])
     const invalidateProjectResources = vi.fn()
-    const reloader = makeReloader(sessions, 'opencode', { invalidateProjectResources })
-    reloader.recordLaunch('s1', home, 'opencode')
-    reloader.recordLaunch('s-idle', home, 'opencode')
-    reloader.recordLaunch('s-busy', home, 'opencode')
+    const reloader = makeReloader(sessions, 'claude', { invalidateProjectResources })
+    reloader.recordLaunch('s1', home, 'claude')
+    reloader.recordLaunch('s-idle', home, 'claude')
+    reloader.recordLaunch('s-busy', home, 'claude')
 
     writeSkill('triage')
     await reloader.reloadForSession('s1', { midTurn: true })
@@ -227,5 +229,81 @@ describe('BotToolsReloader', () => {
     reloader.observe('s-busy', idle)
     await vi.waitFor(() => expect(sBusy.admitTaskNotification).toHaveBeenCalledTimes(1))
     expect(sBusy.reloadSkills).toHaveBeenCalledTimes(1)
+  })
+
+  it('reloads when a referenced secret is saved or rotated and omits missing-secret servers', async () => {
+    const { setBotSecretRevisionResolver } = await import('./bot-tools-scope')
+    let rev = 'gh=missing'
+    setBotSecretRevisionResolver(() => rev)
+    try {
+      const s1 = makeSession('s1', { mcpStatuses: [{ name: 'github', status: 'connected', tools: [{ name: 'search' }] }] })
+      const reloader = makeReloader(new Map([['s1', s1]]), 'claude')
+      reloader.recordLaunch('s1', home, 'claude')
+
+      writeMcp({ github: { command: 'gh-mcp', env: { TOKEN: '${superone:secret:gh}' } } })
+      const first = await reloader.reloadForSession('s1', { midTurn: true })
+      expect(first.status).toBe('reloaded')
+      expect(s1.reloadMcpServers).toHaveBeenCalledTimes(1)
+
+      rev = 'gh=100'
+      const afterSave = await reloader.reloadForSession('s1', { midTurn: true })
+      expect(afterSave.status).toBe('reloaded')
+      expect(s1.reloadMcpServers).toHaveBeenCalledTimes(2)
+
+      rev = 'gh=200'
+      const afterRotate = await reloader.reloadForSession('s1', { midTurn: true })
+      expect(afterRotate.status).toBe('reloaded')
+      expect(s1.reloadMcpServers).toHaveBeenCalledTimes(3)
+    } finally {
+      setBotSecretRevisionResolver(null)
+    }
+  })
+
+  it('coalesces concurrent reloads, keeps UI reloadBot silent, filters work sessions, and seals apps across retry', async () => {
+    let releaseRebuild!: () => void
+    const s1 = makeSession('s1')
+    s1.rebuildNow = vi.fn(() => new Promise<void>((r) => { releaseRebuild = r }))
+    const sWork = makeSession('s-work')
+    const syncMiniApps = vi.fn(async () => {})
+    const sessions = new Map([['s1', s1], ['s-work', sWork]])
+    const reloader = new BotToolsReloader({
+      bots: {
+        sessionBot: (sid: string) =>
+          sid === 's1'
+            ? { bot: { id: 'b1', homePath: home, spec: { runtime: { harnessId: 'acp-antigravity' } } }, role: 'home' }
+            : sid === 's-work'
+              ? { bot: { id: 'b1', homePath: home, spec: { runtime: { harnessId: 'acp-antigravity' } } }, role: 'work' }
+              : null,
+      } as never,
+      sessions: {
+        getSession: (sid: string) => sessions.get(sid) ?? null,
+        forEachSession: (fn: (s: unknown) => void) => { for (const s of sessions.values()) fn(s) },
+      } as never,
+      syncMiniApps: syncMiniApps as never,
+    })
+    reloader.recordLaunch('s1', home, 'acp-antigravity')
+    reloader.recordLaunch('s-work', home, 'acp-antigravity')
+
+    writeMcp({ github: { command: 'gh-mcp' } })
+    const p1 = reloader.reloadForSession('s1', { midTurn: false })
+    const p2 = reloader.reloadForSession('s1', { midTurn: false })
+    await vi.waitFor(() => expect(s1.rebuildNow).toHaveBeenCalledTimes(1))
+    releaseRebuild()
+    const [r1, r2] = await Promise.all([p1, p2])
+    expect(r1).toEqual(r2)
+    expect(s1.admitTaskNotification).toHaveBeenCalledTimes(1)
+
+    const { reloadedSessions } = await reloader.reloadBot('b1')
+    expect(reloadedSessions).toBe(1)
+    expect(sWork.markNeedsRebuild).not.toHaveBeenCalled()
+    expect(s1.admitTaskNotification).toHaveBeenCalledTimes(1)
+
+    writeApp('dash', '1')
+    writeMcp({ github: { command: 'gh-mcp' }, broken: { command: 'bad' } })
+    s1.rebuildNow = vi.fn(async () => { throw new Error('boom') })
+    await reloader.reloadForSession('s1', { midTurn: false })
+    expect(syncMiniApps).toHaveBeenCalledTimes(1)
+    await reloader.reloadForSession('s1', { midTurn: false })
+    expect(syncMiniApps).toHaveBeenCalledTimes(1)
   })
 })

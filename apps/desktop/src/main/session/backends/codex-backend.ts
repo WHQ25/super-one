@@ -45,6 +45,7 @@ import {
   tearDownForkRuntime,
 } from '../../codex/codex-session'
 import { updateCodexPermissionMode } from './codex-backend-permissions'
+import { botToolsBinPath } from '../../bots/bot-tools-scope'
 import { resolvePermissionProfile, type AppServerConnectionHandle, type CodexProjectAuth } from '../../codex/app-server-connection'
 import { notifyCodexSkillsChanged } from '../../codex/codex-skills-watcher'
 import { createCodexSessionDispatcher } from '../../codex/codex-session-dispatcher'
@@ -457,7 +458,15 @@ export class CodexBackend implements SessionBackend {
     }
   }
 
-  private async createWarmHandle(projectPath: string, auth: CodexProjectAuth, apiProviderId: string | null): Promise<AppServerConnectionHandle> {
+  private async createWarmHandle(
+    projectPath: string,
+    auth: CodexProjectAuth,
+    apiProviderId: string | null,
+    sessionId?: string,
+  ): Promise<AppServerConnectionHandle> {
+    if (sessionId && botToolsBinPath(sessionId)) {
+      return prewarmCodexConnection(auth, undefined, apiProviderId, sessionId)
+    }
     if (this.service.prewarmAppServerConnection) {
       this.service.prewarmAppServerConnection(projectPath)
     }
@@ -470,7 +479,7 @@ export class CodexBackend implements SessionBackend {
   private async prepareWarmHandle(opts: BackendStartOptions, auth: CodexProjectAuth): Promise<WarmCodexHandle | null> {
     const startedAt = Date.now()
     const warm = this.resolveWarmSessionOptions(opts)
-    const handle = await this.createWarmHandle(opts.projectPath, auth, opts.apiProviderId ?? null)
+    const handle = await this.createWarmHandle(opts.projectPath, auth, opts.apiProviderId ?? null, opts.sessionId)
     const warmSession = createCodexSession(
       opts.sessionId,
       opts.projectPath,
@@ -520,7 +529,7 @@ export class CodexBackend implements SessionBackend {
     let warm: WarmCodexHandle | null = null
     if (this.warmHandlePromise) {
       warm = await this.warmHandlePromise.catch(() => null)
-    } else if (this.service.takeAppServerConnection) {
+    } else if (this.service.takeAppServerConnection && !botToolsBinPath(startOpts.sessionId)) {
       const handle = await this.service.takeAppServerConnection(startOpts.projectPath, currentAuth, startOpts.apiProviderId ?? null).catch(() => null)
       if (handle) {
         warm = {
@@ -1541,9 +1550,12 @@ export class CodexBackend implements SessionBackend {
     const connection = await this.ensureManagementConnection().catch(() => null)
     if (connection) {
       const cwds = projectPath ? [projectPath] : []
-      await connection.request('skills/list', { cwds, forceReload: true }).catch((err) => {
+      try {
+        await connection.request('skills/list', { cwds, forceReload: true })
+      } catch (err) {
         log.debug('[CodexBackend] skills/list forceReload failed: %s', err instanceof Error ? err.message : String(err))
-      })
+        throw err
+      }
     }
     if (this.startOpts?.projectPath) {
       notifyCodexSkillsChanged(this.startOpts.projectPath)

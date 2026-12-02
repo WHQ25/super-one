@@ -96,7 +96,9 @@ export interface NodeClaudeRunnerOptions {
    * SuperOne host-action MCP.
    */
   mcpMergeMode?: McpMergeMode
+  /** Override home for MCP user-scope paths (tests). */
   homeDir?: string
+  /** Effective uid of this node process (tests). Defaults to `process.getuid`. */
   getuid?: () => number | undefined
   resolveBotTools?: (sessionId: string) => { botId: string; botHome: string; secrets: (name: string) => string | null } | null
 }
@@ -250,6 +252,7 @@ export function createNodeClaudeTurnRunner(opts: NodeClaudeRunnerOptions): TurnR
     permissionMode: string | undefined
     /** Servers the live process was opened with; MCP App bindings fingerprint them. */
     mcpServers: Record<string, unknown>
+    pendingBotMcpSync?: boolean
     hostActionServers?: Record<string, Record<string, unknown>>
     authEnv: NodeJS.ProcessEnv
     /** Tool UI metadata of this process, loaded on its first MCP tool call. */
@@ -399,6 +402,7 @@ export function createNodeClaudeTurnRunner(opts: NodeClaudeRunnerOptions): TurnR
     const botScope = opts.resolveBotTools?.(sessionKey) ?? null
     const merged = ensureMcpMerge({
       provider: 'claude',
+      harnessId: 'claude',
       cwd: p.cwd,
       hostActionServers,
       mode: opts.mcpMergeMode,
@@ -407,10 +411,22 @@ export function createNodeClaudeTurnRunner(opts: NodeClaudeRunnerOptions): TurnR
       botHome: botScope?.botHome,
       botSecrets: botScope?.secrets,
     })
+    const spawnMerged = botScope
+      ? ensureMcpMerge({
+          provider: 'claude',
+          harnessId: 'claude',
+          cwd: p.cwd === botScope.botHome ? '' : p.cwd,
+          hostActionServers,
+          mode: opts.mcpMergeMode,
+          env: p.authEnv,
+          homeDir: opts.homeDir,
+        })
+      : merged
+    const spawnServers = botScope ? spawnMerged.claudeMcpServers : merged.claudeMcpServers
     const mcpOptions =
-      Object.keys(merged.claudeMcpServers).length > 0
+      merged.strictMcpConfig || Object.keys(spawnServers).length > 0
         ? {
-            mcpServers: merged.claudeMcpServers as NonNullable<Options['mcpServers']>,
+            mcpServers: spawnServers as NonNullable<Options['mcpServers']>,
             strictMcpConfig: true as const,
           }
         : undefined
@@ -480,6 +496,7 @@ export function createNodeClaudeTurnRunner(opts: NodeClaudeRunnerOptions): TurnR
       effort: trimmedOrUndefined(p.effort),
       permissionMode: p.permissionMode,
       mcpServers: merged.claudeMcpServers,
+      pendingBotMcpSync: Boolean(botScope && Object.keys(merged.claudeMcpServers).length > 0),
       hostActionServers,
       authEnv: p.authEnv,
       mcpAppsCatalog,
@@ -557,6 +574,7 @@ export function createNodeClaudeTurnRunner(opts: NodeClaudeRunnerOptions): TurnR
       const botScope = opts.resolveBotTools?.(sessionKey) ?? null
       const mergedProbe = ensureMcpMerge({
         provider: 'claude',
+        harnessId: 'claude',
         cwd,
         mode: opts.mcpMergeMode,
         env: authEnv,
@@ -577,15 +595,21 @@ export function createNodeClaudeTurnRunner(opts: NodeClaudeRunnerOptions): TurnR
       const model = trimmedOrUndefined(input.model)
       const effort = trimmedOrUndefined(input.effort)
       const systemPromptAppend = trimmedOrUndefined(input.systemPromptAppend)
+      const canLiveReloadBotMcp = Boolean(
+        botScope
+        && entry
+        && typeof (entry.live.query as { setMcpServers?: unknown } | undefined)?.setMcpServers === 'function',
+      )
       // Restart live session if cwd changed (worktree switch), the MCP allowlist
-      // changed, the directory set changed, the system prompt append changed
-      // (the SDK takes it only at launch), or the effort changed — an in-place
-      // effort change would turn Ultracode off.
+      // changed (unless bot-scoped live setMcpServers handles it), the directory
+      // set changed, the system prompt append changed (the SDK takes it only at
+      // launch), or the effort changed — an in-place effort change would turn
+      // Ultracode off.
       if (
         entry
         && (entry.cwd !== cwd
           || entry.apiProviderId !== apiProviderId
-          || entry.mcpDiskKey !== nextMcpDiskKey
+          || (!canLiveReloadBotMcp && entry.mcpDiskKey !== nextMcpDiskKey)
           || entry.additionalDirsKey !== nextAdditionalDirsKey
           || entry.systemPromptAppend !== systemPromptAppend
           || (effort !== undefined && effort !== entry.effort))
@@ -612,6 +636,10 @@ export function createNodeClaudeTurnRunner(opts: NodeClaudeRunnerOptions): TurnR
         ultracode,
         claudeFastMode,
       })
+      if (entry.pendingBotMcpSync || (canLiveReloadBotMcp && entry.mcpDiskKey !== nextMcpDiskKey)) {
+        await extRunner.reloadMcpServers?.(sessionKey)
+        entry.pendingBotMcpSync = false
+      }
       if (claudeFastMode !== undefined && claudeFastMode !== entry.claudeFastMode) {
         await entry.live.setClaudeFastMode(claudeFastMode)
         entry.claudeFastMode = claudeFastMode
@@ -788,6 +816,7 @@ export function createNodeClaudeTurnRunner(opts: NodeClaudeRunnerOptions): TurnR
     const botScope = opts.resolveBotTools?.(sessionId) ?? null
     const merged = ensureMcpMerge({
       provider: 'claude',
+      harnessId: 'claude',
       cwd: entry.cwd,
       hostActionServers: entry.hostActionServers,
       mode: opts.mcpMergeMode,

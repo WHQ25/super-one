@@ -987,6 +987,15 @@ function authsMatch(a: CodexProjectAuth, b: CodexProjectAuth): boolean {
   return a.mode === b.mode && a.accountId === b.accountId && normalizeApiKey(a.apiKey) === normalizeApiKey(b.apiKey)
 }
 
+function botAppServerEnvOverride(
+  sessionId: string | undefined,
+  auth: CodexProjectAuth,
+  apiProviderId?: string | null,
+): NodeJS.ProcessEnv | undefined {
+  if (!sessionId || !botToolsBinPath(sessionId)) return undefined
+  return botCliEnvForSession(sessionId, buildAppServerEnv(auth, apiProviderId))
+}
+
 export async function withSessionConnection<T>(
   session: CodexSession,
   auth: CodexProjectAuth,
@@ -1027,9 +1036,7 @@ export async function withSessionConnection<T>(
   if (!session.connectionHandle) {
     const pendingAuth = { ...auth }
     let connectionPromise!: Promise<AppServerConnectionHandle>
-    const envOverride = botToolsBinPath(session.superoneSessionId)
-      ? botCliEnvForSession(session.superoneSessionId, buildAppServerEnv(auth, session.apiProviderId))
-      : undefined
+    const envOverride = botAppServerEnvOverride(session.superoneSessionId, auth, session.apiProviderId)
     connectionPromise = createAppServerConnection(
       auth,
       signal,
@@ -2497,8 +2504,15 @@ export async function prewarmCodexConnection(
   auth: CodexProjectAuth,
   signal?: AbortSignal,
   apiProviderId?: string | null,
+  sessionId?: string,
 ): Promise<AppServerConnectionHandle> {
-  return createAppServerConnection(auth, signal, undefined, undefined, apiProviderId)
+  return createAppServerConnection(
+    auth,
+    signal,
+    botAppServerEnvOverride(sessionId, auth, apiProviderId),
+    undefined,
+    apiProviderId,
+  )
 }
 
 function buildTurnStartParams(

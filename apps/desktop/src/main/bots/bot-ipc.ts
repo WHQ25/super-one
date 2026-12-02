@@ -16,6 +16,7 @@ import { searchBotMessages } from './bot-message-search'
 import { readRoomTurnLimit, ROOM_MEMBERS_MAX, ROOM_MEMBERS_MIN, ROOM_NAME_MAX } from '@superone/shared/bot-rooms'
 import { botFilePath, botFilesView, copyBotNoteToMachine, readBotFile, writeBotFile } from './bot-files'
 import { getSandboxManager, type SandboxManager } from '../environment/managed-sandbox/sandbox-manager'
+import log from '../logger'
 
 function service(): BotService {
   const bots = getBotService()
@@ -265,7 +266,9 @@ export function registerBotIpc(ipc: Pick<IpcMain, 'handle'>): void {
         import('./bot-node'),
       ])
       deleteBotSecret(botId, name)
-      await syncNodeBotSecrets(row).catch(() => undefined)
+      await syncNodeBotSecrets(row).catch((err) =>
+        log.warn('[bots] syncing secrets for %s after delete failed: %s', botId, String(err)),
+      )
       return nodeReloadBotTools(row)
     }
     const { deleteBotSecretLocal } = await import('./bot-tools-manage')

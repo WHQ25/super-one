@@ -1,6 +1,28 @@
+/**
+ * Reloading a bot's own tools (docs/features/bots.md §A bot's own tools). Tracks
+ * 3-part fingerprints (`servers`, `skills`, `apps`): mini-apps sync in place
+ * with zero runtime restart; harnesses with `live` / `next-turn` capability
+ * hot-reload MCP/skills natively and probe live server statuses; harnesses or
+ * changes requiring `rebuild` queue `pending_reload` mid-turn and rebuild +
+ * resume with `continueWith` once idle (also acting as a turn-end fallback if
+ * `bot_tools_reload` was omitted).
+ */
+
 import type { AgentEvent, HarnessId, McpServerConfig, McpServerInfo } from '@superone/shared/agent-types'
 import { buildBotNoticeMessage } from '@superone/shared/bot'
 import { HARNESS_CAPABILITIES, type ToolReloadMode } from '@superone/shared/harness/harness-capabilities'
+import {
+  botToolEntriesSet,
+  buildBotServerProbeResults,
+  combinedReloadMode,
+  MAX_BOT_RELOAD_FAILED_ATTEMPTS,
+  reloadTurnTextCore,
+  resolveBotRetryFingerprint,
+  type BotServerProbeResult,
+  type BotToolsFingerprint,
+  type BotToolsReloadResult,
+  type BotToolsReloadScope,
+} from '@superone/runtime/fs/bot-tools'
 import log from '../logger'
 import { runHostReaction } from '../session/control-context'
 import type { Session, SessionManager } from '../session/types'
@@ -11,47 +33,16 @@ import {
   botMcpServers,
   botToolInventory,
   botToolsFingerprints,
-  resourceProviderFor,
   type BotToolInventory,
 } from './bot-tools-scope'
 
-export type BotToolsReloadScope = 'all' | 'mcp' | 'skill' | 'miniapp'
-
-export interface BotServerProbeResult {
-  name: string
-  status: McpServerInfo['status'] | 'missing-secret' | 'disabled'
-  error?: string
-  tools?: string[]
-  missingSecrets?: string[]
-}
-
-export interface BotToolsReloadResult {
-  ok: boolean
-  status: 'reloaded' | 'pending_reload' | 'no_changes' | 'failed'
-  mode: ToolReloadMode
-  added: string[]
-  removed: string[]
-  changedApps?: string[]
-  servers: BotServerProbeResult[]
-  skills: string[]
-  apps: string[]
-  cliTools: string[]
-  hint?: string
-  error?: string
-}
-
-interface ToolsFingerprint {
-  servers: string
-  skills: string
-  apps: string
-}
+export type { BotServerProbeResult, BotToolsReloadResult, BotToolsReloadScope }
 
 interface Loaded {
   botId: string
   home: string
   harnessId: HarnessId
-  loadedGeneration: number
-  fingerprint: ToolsFingerprint
+  fingerprint: BotToolsFingerprint
   entries: Set<string>
   appHashes: Map<string, string>
   pendingReload?: {
@@ -82,25 +73,8 @@ export interface BotToolsReloaderDeps {
     changed: string[]
     sessionIds: string[]
   }) => Promise<void> | void
-  authorizeClaudeMcp?: (botHome: string, serverNames: string[]) => void
+  disableClaudeMcp?: (botHome: string, serverNames: string[]) => void
   resolveServerSecrets?: (botId: string, configs: McpServerConfig[]) => { missingSecretsByServer: Map<string, string[]> }
-}
-
-function entries(inventory: BotToolInventory): Set<string> {
-  return new Set([
-    ...inventory.servers.filter((server) => !server.disabled).map((server) => `server:${server.name}`),
-    ...inventory.skills.map((skill) => `skill:${skill}`),
-    ...inventory.apps.map((app) => `app:${app}`),
-  ])
-}
-
-function formatServerSummary(servers: readonly BotServerProbeResult[]): string[] {
-  return servers.map((server) => {
-    const tools = server.tools?.length ? ` (${server.tools.length} tools: ${server.tools.slice(0, 8).join(', ')})` : ''
-    const detail = server.error ? ` — ${server.error}` : ''
-    const missing = server.missingSecrets?.length ? ` [missing secret: ${server.missingSecrets.join(', ')}]` : ''
-    return `- ${server.name}: ${server.status}${tools}${missing}${detail}`
-  })
 }
 
 export function reloadTurnText(
@@ -113,46 +87,12 @@ export function reloadTurnText(
     error?: string
   },
 ): string {
-  const list = (items: Iterable<string>) => [...items].join(', ') || 'none'
-  const lines = [
-    '<superone-tools-reloaded>',
-    `Your own tools changed and were reloaded for your next turn. Added: ${list(added)}. Removed: ${list(removed)}.`,
-    `Now available from your home: ${list(available)}.`,
-  ]
-  if (opts?.servers && opts.servers.length > 0) {
-    lines.push('Verified MCP server status:')
-    lines.push(...formatServerSummary(opts.servers))
-  }
-  if (opts?.error) {
-    lines.push(`Reload warning: ${opts.error}`)
-  }
-  if (opts?.continueWith?.trim()) {
-    lines.push('<continue-with>')
-    lines.push(opts.continueWith.trim())
-    lines.push('</continue-with>')
-  }
-  lines.push('</superone-tools-reloaded>')
-  return lines.join('\n')
-}
-
-function combinedReloadMode(
-  harnessId: HarnessId,
-  serversChanged: boolean,
-  skillsChanged: boolean,
-): ToolReloadMode {
-  const caps = HARNESS_CAPABILITIES[harnessId]?.botToolReload ?? { mcp: 'rebuild', skill: 'rebuild', miniapp: 'instant' }
-  const modes: ToolReloadMode[] = []
-  if (serversChanged && caps.mcp !== 'unsupported') modes.push(caps.mcp)
-  if (skillsChanged && caps.skill !== 'unsupported') modes.push(caps.skill)
-  if (modes.includes('rebuild')) return 'rebuild'
-  if (modes.includes('next-turn')) return 'next-turn'
-  if (modes.includes('live')) return 'live'
-  return 'instant'
+  return reloadTurnTextCore(added, removed, available, opts)
 }
 
 export class BotToolsReloader {
   private readonly loaded = new Map<string, Loaded>()
-  private readonly botGenerations = new Map<string, number>()
+  private readonly inFlight = new Map<string, Promise<BotToolsReloadResult>>()
 
   constructor(private readonly deps: BotToolsReloaderDeps) {}
 
@@ -168,14 +108,14 @@ export class BotToolsReloader {
 
   recordLaunch(sessionId: string, home: string, harnessId: HarnessId): void {
     const owner = this.deps.bots.sessionBot(sessionId)
-    const botId = owner?.bot.id ?? home
+    if (!owner || owner.review || owner.role === 'work') return
+    const botId = owner.bot.id
     this.loaded.set(sessionId, {
       botId,
       home,
       harnessId,
-      loadedGeneration: this.botGenerations.get(botId) ?? 0,
-      fingerprint: botToolsFingerprints(home, harnessId),
-      entries: entries(botToolInventory(home, harnessId)),
+      fingerprint: botToolsFingerprints(home, harnessId, botId),
+      entries: botToolEntriesSet(botToolInventory(home, harnessId)),
       appHashes: botAppHashes(home),
       failedAttempts: 0,
     })
@@ -183,13 +123,7 @@ export class BotToolsReloader {
 
   forget(sessionId: string): void {
     this.loaded.delete(sessionId)
-  }
-
-  hasPendingReload(botId: string): boolean {
-    for (const item of this.loaded.values()) {
-      if (item.botId === botId && item.pendingReload) return true
-    }
-    return false
+    this.inFlight.delete(sessionId)
   }
 
   private botSessionIds(botId: string): string[] {
@@ -199,7 +133,7 @@ export class BotToolsReloader {
     }
     this.deps.sessions.forEachSession?.((session) => {
       const owner = this.deps.bots.sessionBot(session.id)
-      if (owner && !owner.review && owner.bot.id === botId) ids.add(session.id)
+      if (owner && !owner.review && owner.role !== 'work' && owner.bot.id === botId) ids.add(session.id)
     })
     return [...ids]
   }
@@ -230,38 +164,13 @@ export class BotToolsReloader {
         liveStatuses = []
       }
     }
-    const statusMap = new Map(liveStatuses.map((s) => [s.name, s]))
-    return inventory.servers.map((server) => {
-      const missing = missingSecretsByServer?.get(server.name)
-      if (server.disabled) {
-        return { name: server.name, status: 'disabled' }
-      }
-      if (missing && missing.length > 0) {
-        return {
-          name: server.name,
-          status: 'missing-secret',
-          missingSecrets: missing,
-          error: `Missing secret(s): ${missing.join(', ')}. Call bot_request_secret to collect them.`,
-        }
-      }
-      const live = statusMap.get(server.name)
-      if (!live) {
-        return { name: server.name, status: 'pending' }
-      }
-      return {
-        name: server.name,
-        status: live.status,
-        ...(live.error ? { error: live.error } : {}),
-        ...(live.tools ? { tools: live.tools.map((t) => t.name) } : {}),
-      }
-    })
+    return buildBotServerProbeResults(inventory, missingSecretsByServer, liveStatuses)
   }
 
   private async propagateToSiblings(
     botId: string,
     sourceSessionId: string,
-    nextGen: number,
-    fp: ToolsFingerprint,
+    fp: BotToolsFingerprint,
     nowEntries: Set<string>,
     appHashes: Map<string, string>,
     serversChanged: boolean,
@@ -289,7 +198,6 @@ export class BotToolsReloader {
       if (!synced) sibling.markNeedsRebuild()
       this.loaded.set(sid, {
         ...state,
-        loadedGeneration: nextGen,
         fingerprint: fp,
         entries: new Set(nowEntries),
         appHashes: new Map(appHashes),
@@ -298,9 +206,37 @@ export class BotToolsReloader {
     }
   }
 
-  async reloadForSession(
+  reloadForSession(
     sessionId: string,
-    opts: { scope?: BotToolsReloadScope; continueWith?: string; midTurn: boolean; force?: boolean },
+    opts: { scope?: BotToolsReloadScope; continueWith?: string; midTurn: boolean; force?: boolean; wake?: boolean; skipPropagate?: boolean },
+  ): Promise<BotToolsReloadResult> {
+    const running = this.inFlight.get(sessionId)
+    if (running) {
+      return running.then((prev) => {
+        if (opts.midTurn || prev.status !== 'reloaded') return prev
+        const owner = this.deps.bots.sessionBot(sessionId)
+        const state = this.loaded.get(sessionId)
+        if (!owner?.bot.homePath || !owner.bot.spec || !state) return prev
+        const fp = botToolsFingerprints(owner.bot.homePath, owner.bot.spec.runtime.harnessId, owner.bot.id)
+        const drifted =
+          fp.servers !== state.fingerprint.servers ||
+          fp.skills !== state.fingerprint.skills ||
+          fp.apps !== state.fingerprint.apps
+        return drifted || opts.force ? this.reloadForSession(sessionId, opts) : prev
+      })
+    }
+    const task = this.executeReloadForSession(sessionId, opts).finally(() => {
+      if (this.inFlight.get(sessionId) === task) {
+        this.inFlight.delete(sessionId)
+      }
+    })
+    this.inFlight.set(sessionId, task)
+    return task
+  }
+
+  private async executeReloadForSession(
+    sessionId: string,
+    opts: { scope?: BotToolsReloadScope; continueWith?: string; midTurn: boolean; force?: boolean; wake?: boolean; skipPropagate?: boolean },
   ): Promise<BotToolsReloadResult> {
     const owner = this.deps.bots.sessionBot(sessionId)
     if (!owner || owner.review || owner.role === 'work' || !owner.bot.spec || !owner.bot.homePath) {
@@ -341,7 +277,6 @@ export class BotToolsReloader {
         botId: owner.bot.id,
         home,
         harnessId,
-        loadedGeneration: 0,
         fingerprint: { servers: '', skills: '', apps: '' },
         entries: new Set(),
         appHashes: new Map(),
@@ -350,9 +285,9 @@ export class BotToolsReloader {
       this.loaded.set(sessionId, before)
     }
 
-    const fp = botToolsFingerprints(home, harnessId)
+    const fp = botToolsFingerprints(home, harnessId, owner.bot.id)
     const inventory = botToolInventory(home, harnessId)
-    const nowEntries = entries(inventory)
+    const nowEntries = botToolEntriesSet(inventory)
     const appHashes = botAppHashes(home)
     const cliTools = botCliTools(home)
 
@@ -387,12 +322,12 @@ export class BotToolsReloader {
       this.invalidateBotSkillCaches(owner.bot.id, home)
     }
 
-    if (serversChanged && resourceProviderFor(harnessId) === 'claude') {
-      const enabledNames = inventory.servers.filter((s) => !s.disabled).map((s) => s.name)
+    if (serversChanged && HARNESS_CAPABILITIES[harnessId]?.botToolServers !== 'none') {
+      const allServerNames = inventory.servers.map((s) => s.name)
       try {
-        this.deps.authorizeClaudeMcp?.(home, enabledNames)
+        this.deps.disableClaudeMcp?.(home, allServerNames)
       } catch (err) {
-        log.warn('[bots] authorizing Claude project MCP in %s failed: %s', home, String(err))
+        log.warn('[bots] disabling auto project MCP in %s failed: %s', home, String(err))
       }
     }
 
@@ -474,7 +409,7 @@ export class BotToolsReloader {
 
     const attemptKey = `${fp.servers}:${fp.skills}`
     if (actualMode === 'rebuild') {
-      if (!opts.midTurn && before.lastFailedKey === attemptKey && before.failedAttempts >= 2) {
+      if (!opts.midTurn && before.lastFailedKey === attemptKey && before.failedAttempts >= MAX_BOT_RELOAD_FAILED_ATTEMPTS) {
         this.loaded.set(sessionId, {
           ...before,
           fingerprint: fp,
@@ -524,33 +459,31 @@ export class BotToolsReloader {
       ? (before.lastFailedKey === attemptKey ? before.failedAttempts + 1 : 1)
       : 0
 
-    const nextGen = (this.botGenerations.get(owner.bot.id) ?? 0) + 1
-    this.botGenerations.set(owner.bot.id, nextGen)
     const continueWith = before.pendingReload?.continueWith ?? opts.continueWith
-    const keepUnsealedForRetry = !opts.midTurn && Boolean(reloadError) && nextFailedAttempts <= 2
+    const keepUnsealedForRetry = !opts.midTurn && Boolean(reloadError) && nextFailedAttempts <= MAX_BOT_RELOAD_FAILED_ATTEMPTS
     this.loaded.set(sessionId, {
       botId: owner.bot.id,
       home,
       harnessId,
-      loadedGeneration: nextGen,
-      fingerprint: keepUnsealedForRetry ? before.fingerprint : fp,
+      fingerprint: resolveBotRetryFingerprint(before.fingerprint, fp, keepUnsealedForRetry),
       entries: keepUnsealedForRetry ? before.entries : nowEntries,
-      appHashes: keepUnsealedForRetry ? before.appHashes : appHashes,
+      appHashes,
       pendingReload: undefined,
       lastFailedKey: hadError ? attemptKey : undefined,
       failedAttempts: nextFailedAttempts,
     })
 
-    await this.propagateToSiblings(
-      owner.bot.id,
-      sessionId,
-      nextGen,
-      fp,
-      nowEntries,
-      appHashes,
-      serversChanged,
-      skillsChanged,
-    )
+    if (!opts.skipPropagate) {
+      await this.propagateToSiblings(
+        owner.bot.id,
+        sessionId,
+        fp,
+        nowEntries,
+        appHashes,
+        serversChanged,
+        skillsChanged,
+      )
+    }
 
     const noticeMode = actualMode === 'unsupported' ? undefined : actualMode
     const noticeMeta = {
@@ -562,7 +495,7 @@ export class BotToolsReloader {
       ...(failed.length ? { failed } : {}),
     }
 
-    if (!opts.midTurn) {
+    if (!opts.midTurn && opts.wake !== false) {
       log.info('[bots] tools of %s changed (+%d −%d); %s reload of %s', owner.bot.id, added.length, removed.length, actualMode, sessionId)
       session.appendTranscriptMessage(buildBotNoticeMessage(noticeMeta, 'Tools reloaded'))
       await runHostReaction(() =>
@@ -599,7 +532,7 @@ export class BotToolsReloader {
     for (const sid of this.botSessionIds(botId)) {
       const session = this.deps.sessions.getSession(sid) as ReloadableSession | null
       if (!session || session.isStreaming?.()) continue
-      await this.reloadForSession(sid, { scope: 'all', midTurn: false, force: true })
+      await this.reloadForSession(sid, { scope: 'all', midTurn: false, force: true, wake: false, skipPropagate: true })
       reloadedSessions += 1
     }
     return { reloadedSessions }
@@ -623,10 +556,10 @@ export class BotToolsReloader {
     const before = this.loaded.get(sessionId)
     if (!before) return
     const owner = this.deps.bots.sessionBot(sessionId)
-    if (!owner || owner.review || !owner.bot.spec || !owner.bot.homePath) return
+    if (!owner || owner.review || owner.role === 'work' || !owner.bot.spec || !owner.bot.homePath) return
     const home = owner.bot.homePath
     const harnessId = owner.bot.spec.runtime.harnessId
-    const fingerprint = botToolsFingerprints(home, harnessId)
+    const fingerprint = botToolsFingerprints(home, harnessId, owner.bot.id)
     const drifted =
       fingerprint.servers !== before.fingerprint.servers ||
       fingerprint.skills !== before.fingerprint.skills ||

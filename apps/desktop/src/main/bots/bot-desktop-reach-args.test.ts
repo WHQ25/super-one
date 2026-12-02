@@ -18,6 +18,7 @@ const NEEDS_NO_RULE: Record<string, string> = {
   'session_suggest_task.cwd': 'runs on the node that hosts the session; its card launches there',
   'terminal_tabs.cwd': 'terminals are the node\'s own',
   'bot_apply.projects[].path': 'bot tools are the main bot\'s, which runs on this desktop',
+  'bot_request_secret.helpUrl': 'must be an https:// reference link shown in the secret prompt, never opens a file of this desktop',
   'layout_act.path': 'resolves on the computer the calling session runs on',
   'browser_tabs.url': 'the navigation asks for itself, as browser_navigate',
   'browser_tabs.path': 'the path of a localhost address, not of a file',

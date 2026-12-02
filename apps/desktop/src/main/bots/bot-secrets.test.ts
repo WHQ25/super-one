@@ -51,6 +51,11 @@ const spec: BotSpec = {
 
 let db: Database.Database
 let tmpDir: string
+const originalPlatform = process.platform
+
+function setPlatform(value: string): void {
+  Object.defineProperty(process, 'platform', { value })
+}
 
 beforeEach(() => {
   safeStorageState.available = true
@@ -63,6 +68,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  setPlatform(originalPlatform)
   rmSync(tmpDir, { recursive: true, force: true })
 })
 
@@ -94,7 +100,8 @@ describe('bot-secrets', () => {
     expect(hasBotSecret('b1', 'github_token')).toBe(false)
   })
 
-  it('fails closed when OS encryption is unavailable', () => {
+  it('fails closed when OS encryption is unavailable on macOS', () => {
+    setPlatform('darwin')
     safeStorageState.available = false
     expect(() => setBotSecret('b1', 'api_key', 'API Key', 'sk-123')).toThrow(SecureStorageUnavailableError)
   })

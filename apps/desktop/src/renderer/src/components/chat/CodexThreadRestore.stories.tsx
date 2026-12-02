@@ -10,7 +10,10 @@ import { codexAsyncAnswerRestoreFixture, codexHostWakeRestoreFixture, codexThrea
 const projectPath = '__codex_thread_restore__'
 const sessionId = 'codex-thread-restore'
 
-mockIpc('app', 'getMediaServerPort', async () => 6006)
+/** Mocks every story in this file uses; registered per story because the preview resets them. */
+function mockStoryIpc(): void {
+  mockIpc('app', 'getMediaServerPort', async () => 6006)
+}
 
 function RestoredThread({ width = 760, scenario = 'compaction' }: { width?: number; scenario?: 'compaction' | 'async-answer' | 'host-wakes' }) {
   const [ready, setReady] = useState(false)
@@ -79,6 +82,7 @@ function RestoredThread({ width = 760, scenario = 'compaction' }: { width?: numb
 
 const meta = {
   title: 'Chat/Codex Thread Restore',
+  beforeEach: mockStoryIpc,
   component: RestoredThread,
   globals: { harness: 'codex' },
   parameters: { layout: 'padded' },

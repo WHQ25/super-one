@@ -23,6 +23,7 @@ import { useHarnessTheme } from '../src/renderer/src/hooks/useHarnessTheme'
 import { clampBrandHue, brandHueToOklch } from '@superone/shared/harness-brand'
 import type { HarnessId } from '@superone/shared/session-types'
 import { cn } from '@superone/ui/lib/utils'
+import { resetIpcMocks } from './mock-ipc'
 
 installIpcMocks()
 
@@ -142,6 +143,7 @@ const ThemeDecorator = (
 }
 
 const preview: Preview = {
+  beforeEach: resetIpcMocks,
   parameters: {
     controls: {
       matchers: { color: /(background|color)$/i, date: /Date$/i },

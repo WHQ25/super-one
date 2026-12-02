@@ -42,22 +42,25 @@ const DIRTY: Record<string, GitDirtyStatus | undefined> = {
   [WT('detached')]: { files: 1, insertions: 0, deletions: 8 },
 }
 
-mockIpc('app', 'getWorktreeInfo', async () => worktreeResult)
-mockIpc('app', 'getGitBranches', async () => {
-  if (branchesState === 'loading') return new Promise(() => {})
-  if (branchesState === 'error') return { local: [], error: 'Could not load branches. Reopen to retry.' }
-  return { local: BRANCHES }
-})
-mockIpc('app', 'getCheckedOutBranches', async () => ['main'])
-mockIpc('app', 'getGitInfo', async (path: unknown) => {
-  const remote = parseRemoteProjectKey(path as string)
-  if (remotePreview && !remote) return { branch: null, error: 'Worktree status must be read on its node' }
-  const hostPath = remote?.path ?? path as string
-  if (hostPath === WT('unavailable')) throw new Error('Checkout unavailable')
-  return hostPath === PROJECT
-    ? { branch: 'main', dirty: { files: 2, insertions: 10, deletions: 1 } }
-    : { branch: 'HEAD', dirty: DIRTY[hostPath] }
-})
+/** Mocks every story in this file uses; registered per story because the preview resets them. */
+function mockStoryIpc(): void {
+  mockIpc('app', 'getWorktreeInfo', async () => worktreeResult)
+  mockIpc('app', 'getGitBranches', async () => {
+    if (branchesState === 'loading') return new Promise(() => {})
+    if (branchesState === 'error') return { local: [], error: 'Could not load branches. Reopen to retry.' }
+    return { local: BRANCHES }
+  })
+  mockIpc('app', 'getCheckedOutBranches', async () => ['main'])
+  mockIpc('app', 'getGitInfo', async (path: unknown) => {
+    const remote = parseRemoteProjectKey(path as string)
+    if (remotePreview && !remote) return { branch: null, error: 'Worktree status must be read on its node' }
+    const hostPath = remote?.path ?? path as string
+    if (hostPath === WT('unavailable')) throw new Error('Checkout unavailable')
+    return hostPath === PROJECT
+      ? { branch: 'main', dirty: { files: 2, insertions: 10, deletions: 1 } }
+      : { branch: 'HEAD', dirty: DIRTY[hostPath] }
+  })
+}
 
 function Preview({
   activePath = null,
@@ -198,6 +201,7 @@ const openWorktreeTab = async (context: { canvasElement: HTMLElement }) => {
 
 const meta = {
   title: 'Chat/WorkDirIndicator',
+  beforeEach: mockStoryIpc,
   component: Preview,
   parameters: { layout: 'padded' },
 } satisfies Meta<typeof Preview>

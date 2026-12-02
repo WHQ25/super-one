@@ -16,16 +16,20 @@ import { mockTranscriptIpc } from './chat-transcript-story-mocks'
 const PROJECT = '/storybook/global-voice'
 const VOICE = 'global-voice'
 const harnesses = Object.keys(HARNESS_CAPABILITIES) as HarnessId[]
-mockTranscriptIpc()
-mockIpc('agent', 'setSessionForeground', async () => undefined)
-mockIpc('agent', 'loadRealtimeTimeline', async () => null)
-mockIpc('app', 'getScheduledSend', async () => null)
-for (const method of ['getGitInfo', 'getWorktreeInfo']) mockIpc('app', method, async () => null)
-mockIpc('app', 'getGitMentionCapabilities', async () => ({}))
-mockIpc('app', 'getFullscreen', async () => false)
-mockIpc('app', 'codexListModels', async () => [])
-mockIpc('app', 'listDeepseekPresets', async () => ({ presets: [], current: null, switchable: false }))
-mockIpc('app', 'acpGetSandbox', async () => null)
+
+/** Mocks every story in this file uses; registered per story because the preview resets them. */
+function mockStoryIpc(): void {
+  mockTranscriptIpc()
+  mockIpc('agent', 'setSessionForeground', async () => undefined)
+  mockIpc('agent', 'loadRealtimeTimeline', async () => null)
+  mockIpc('app', 'getScheduledSend', async () => null)
+  for (const method of ['getGitInfo', 'getWorktreeInfo']) mockIpc('app', method, async () => null)
+  mockIpc('app', 'getGitMentionCapabilities', async () => ({}))
+  mockIpc('app', 'getFullscreen', async () => false)
+  mockIpc('app', 'codexListModels', async () => [])
+  mockIpc('app', 'listDeepseekPresets', async () => ({ presets: [], current: null, switchable: false }))
+  mockIpc('app', 'acpGetSandbox', async () => null)
+}
 
 /** Production workspace and composers; navigation stays offline and never acquires media. */
 function Preview() {
@@ -90,7 +94,7 @@ function Preview() {
   </div>
 }
 
-const meta = { title: 'Chat/Global voice session', component: Preview, parameters: { layout: 'padded' } } satisfies Meta<typeof Preview>
+const meta = { title: 'Chat/Global voice session', beforeEach: mockStoryIpc, component: Preview, parameters: { layout: 'padded' } } satisfies Meta<typeof Preview>
 export default meta
 type Story = StoryObj<typeof meta>
 

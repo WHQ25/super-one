@@ -84,24 +84,27 @@ const compacted: StorageActionResult = {
 }
 let result: StorageActionResult = compacted
 
-mockIpc('app', 'getStorageInventory', async () => {
-  reads += 1
-  if (mode === 'loading') await new Promise(() => {})
-  if (mode === 'error' && reads === 1) throw new Error('EACCES')
-  return inventory
-})
-mockIpc('app', 'applyStorageAction', async (action: unknown) => {
-  await new Promise((resolve) => setTimeout(resolve, actionDelay))
-  return { ...result, action }
-})
-mockIpc('app', 'revealFile', async () => undefined)
-mockIpc('app', 'retrySyncZoneHandoffs', async () => {
-  inventory = {
-    ...inventory,
-    syncIssues: { failedHandoffs: { files: 0, bytes: 0, lastError: null }, needsRedelivery: inventory.syncIssues?.needsRedelivery ?? { files: 0, bytes: 0 } },
-  }
-  return { retried: 2, recovered: 2 }
-})
+/** Mocks every story in this file uses; registered per story because the preview resets them. */
+function mockStoryIpc(): void {
+  mockIpc('app', 'getStorageInventory', async () => {
+    reads += 1
+    if (mode === 'loading') await new Promise(() => {})
+    if (mode === 'error' && reads === 1) throw new Error('EACCES')
+    return inventory
+  })
+  mockIpc('app', 'applyStorageAction', async (action: unknown) => {
+    await new Promise((resolve) => setTimeout(resolve, actionDelay))
+    return { ...result, action }
+  })
+  mockIpc('app', 'revealFile', async () => undefined)
+  mockIpc('app', 'retrySyncZoneHandoffs', async () => {
+    inventory = {
+      ...inventory,
+      syncIssues: { failedHandoffs: { files: 0, bytes: 0, lastError: null }, needsRedelivery: inventory.syncIssues?.needsRedelivery ?? { files: 0, bytes: 0 } },
+    }
+    return { retried: 2, recovered: 2 }
+  })
+}
 
 function seed(next: StorageInventory, options: SeedOptions = {}) {
   return (Story: () => ReactElement) => {
@@ -118,6 +121,7 @@ function seed(next: StorageInventory, options: SeedOptions = {}) {
 
 const meta: Meta<typeof StorageSettingsPage> = {
   title: 'Settings/Storage',
+  beforeEach: mockStoryIpc,
   component: StorageSettingsPage,
   parameters: { layout: 'padded' },
   decorators: [

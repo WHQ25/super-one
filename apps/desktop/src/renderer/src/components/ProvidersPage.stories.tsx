@@ -89,20 +89,23 @@ const CLAUDE_LIMITS: ClaudeRateLimits = {
 let platforms: Platform[] = []
 let credentials: Credential[] = []
 
-mockIpc('app', 'listPlatforms', async () => platforms)
-mockIpc('app', 'listCredentials', async () => credentials)
-mockIpc('app', 'listBindings', async () => [])
-mockIpc('app', 'getModelCatalog', async () => CATALOG)
-mockIpc('app', 'refreshModelCatalog', async () => CATALOG)
-mockIpc('app', 'updateCredential', async (id: unknown, patch: unknown) => {
-  credentials = credentials.map((c) => (c.id === id ? { ...c, ...(patch as Partial<Credential>) } : c))
-})
-mockIpc('app', 'deleteCredential', async (id: unknown) => {
-  credentials = credentials.filter((c) => c.id !== id)
-})
-mockIpc('app', 'claudeListAccounts', async () => CLAUDE_ACCOUNTS)
-mockIpc('app', 'claudeGetRateLimits', async () => CLAUDE_LIMITS)
-mockIpc('app', 'openExternalLink', async () => undefined)
+/** Mocks every story in this file uses; registered per story because the preview resets them. */
+function mockStoryIpc(): void {
+  mockIpc('app', 'listPlatforms', async () => platforms)
+  mockIpc('app', 'listCredentials', async () => credentials)
+  mockIpc('app', 'listBindings', async () => [])
+  mockIpc('app', 'getModelCatalog', async () => CATALOG)
+  mockIpc('app', 'refreshModelCatalog', async () => CATALOG)
+  mockIpc('app', 'updateCredential', async (id: unknown, patch: unknown) => {
+    credentials = credentials.map((c) => (c.id === id ? { ...c, ...(patch as Partial<Credential>) } : c))
+  })
+  mockIpc('app', 'deleteCredential', async (id: unknown) => {
+    credentials = credentials.filter((c) => c.id !== id)
+  })
+  mockIpc('app', 'claudeListAccounts', async () => CLAUDE_ACCOUNTS)
+  mockIpc('app', 'claudeGetRateLimits', async () => CLAUDE_LIMITS)
+  mockIpc('app', 'openExternalLink', async () => undefined)
+}
 
 function seed(nextPlatforms: Platform[], nextCredentials: Credential[]) {
   return (Story: () => ReactElement) => {
@@ -127,6 +130,7 @@ const open = (name: string) => async ({ canvasElement }: { canvasElement: HTMLEl
 
 const meta: Meta<typeof ProvidersPage> = {
   title: 'Settings/ProvidersPage',
+  beforeEach: mockStoryIpc,
   component: ProvidersPage,
   parameters: { layout: 'fullscreen' },
   decorators: [

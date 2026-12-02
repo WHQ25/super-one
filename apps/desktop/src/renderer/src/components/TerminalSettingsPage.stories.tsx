@@ -9,16 +9,19 @@ type Source = { kind: 'ready'; rules: TerminalCommandRule[] } | { kind: 'error' 
 
 let source: Source = { kind: 'ready', rules: [] }
 
-mockIpc('terminal', 'listCommandRules', async () => {
-  if (source.kind === 'error') throw new Error('database locked')
-  if (source.kind === 'pending') return new Promise<never>(() => {})
-  return source.rules
-})
-mockIpc('terminal', 'removeCommandRule', async (projectKey: unknown, pattern: unknown) => {
-  if (source.kind !== 'ready') return false
-  source = { kind: 'ready', rules: source.rules.filter((r) => !(r.projectKey === projectKey && r.pattern === pattern)) }
-  return true
-})
+/** Mocks every story in this file uses; registered per story because the preview resets them. */
+function mockStoryIpc(): void {
+  mockIpc('terminal', 'listCommandRules', async () => {
+    if (source.kind === 'error') throw new Error('database locked')
+    if (source.kind === 'pending') return new Promise<never>(() => {})
+    return source.rules
+  })
+  mockIpc('terminal', 'removeCommandRule', async (projectKey: unknown, pattern: unknown) => {
+    if (source.kind !== 'ready') return false
+    source = { kind: 'ready', rules: source.rules.filter((r) => !(r.projectKey === projectKey && r.pattern === pattern)) }
+    return true
+  })
+}
 
 const rule = (projectKey: string, pattern: string): TerminalCommandRule => ({
   projectKey,
@@ -45,6 +48,7 @@ function seed(next: Source) {
 
 const meta: Meta<typeof TerminalSettingsPage> = {
   title: 'Settings/Terminal',
+  beforeEach: mockStoryIpc,
   component: TerminalSettingsPage,
   parameters: { layout: 'fullscreen' },
 }

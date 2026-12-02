@@ -12,14 +12,17 @@ import { SessionScopeProvider } from "@/stores/chat";
 import { SessionAgentsConfirmPrompt } from "./SessionAgentsConfirmPrompt";
 import { ToolBlock } from "./ToolBlock";
 
-// Peer titles render as session chips; brand them as a local desktop would.
-mockIpc("environment", "sessionSource", async () => "local-desktop");
-mockIpc("environment", "sessionLinkMetadata", async (refs) =>
-  (refs as SessionRef[]).map((ref) => ({
-    status: "ok",
-    metadata: { ref, harness: ref.sessionId.startsWith("f0e1") ? "claude" : "codex", acpAgentId: null },
-  })),
-);
+/** Mocks every story in this file uses; registered per story because the preview resets them. */
+function mockStoryIpc(): void {
+  // Peer titles render as session chips; brand them as a local desktop would.
+  mockIpc("environment", "sessionSource", async () => "local-desktop");
+  mockIpc("environment", "sessionLinkMetadata", async (refs) =>
+    (refs as SessionRef[]).map((ref) => ({
+      status: "ok",
+      metadata: { ref, harness: ref.sessionId.startsWith("f0e1") ? "claude" : "codex", acpAgentId: null },
+    })),
+  );
+}
 
 /**
  * SuperOne session_collab_* MCP tool UI
@@ -289,6 +292,7 @@ const START_RESULT = {
 
 const meta: Meta = {
   title: "Tool UI/SuperOne MCP/Session",
+  beforeEach: mockStoryIpc,
   parameters: { layout: "padded" },
 };
 

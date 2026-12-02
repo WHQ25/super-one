@@ -14,11 +14,15 @@ import { ChatContent } from './ChatContent'
 
 const PROJECT = '__realtime_history__'
 const SESSION = 'voice-history'
-mockTranscriptIpc()
-mockIpc('agent', 'setSessionForeground', async () => undefined)
-mockIpc('agent', 'loadRealtimeTimeline', async () => null)
-mockIpc('app', 'codexListModels', async () => [])
-mockIpc('app', 'codexGetGoal', async () => null)
+
+/** Mocks every story in this file uses; registered per story because the preview resets them. */
+function mockStoryIpc(): void {
+  mockTranscriptIpc()
+  mockIpc('agent', 'setSessionForeground', async () => undefined)
+  mockIpc('agent', 'loadRealtimeTimeline', async () => null)
+  mockIpc('app', 'codexListModels', async () => [])
+  mockIpc('app', 'codexGetGoal', async () => null)
+}
 
 function Preview({ active = false, completed = false, narrow = false }: {
   active?: boolean; completed?: boolean; narrow?: boolean
@@ -111,7 +115,7 @@ function Preview({ active = false, completed = false, narrow = false }: {
   </TooltipProvider>
 }
 
-const meta = { title: 'Chat/Voice Session History', component: Preview,
+const meta = { title: 'Chat/Voice Session History', beforeEach: mockStoryIpc, component: Preview,
   globals: { harness: 'codex' }, parameters: { layout: 'padded' } } satisfies Meta<typeof Preview>
 export default meta
 type Story = StoryObj<typeof meta>

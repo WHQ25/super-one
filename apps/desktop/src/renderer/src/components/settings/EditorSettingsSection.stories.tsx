@@ -4,22 +4,25 @@ import { mockIpc } from '../../../../../.storybook/mock-ipc'
 import { useAppStore } from '@/stores/app'
 import { EditorSettingsSection } from './EditorSettingsSection'
 
-mockIpc('app', 'saveAppSettings', async (...args: unknown[]) => {
-  const patch = (args[0] ?? {}) as {
-    editorVimMode?: boolean
-    editorRelativeLineNumbers?: boolean
-  }
-  if (typeof patch.editorVimMode === 'boolean') {
-    useAppStore.setState({ editorVimMode: patch.editorVimMode })
-  }
-  if (typeof patch.editorRelativeLineNumbers === 'boolean') {
-    useAppStore.setState({ editorRelativeLineNumbers: patch.editorRelativeLineNumbers })
-  }
-  return {
-    editorVimMode: useAppStore.getState().editorVimMode,
-    editorRelativeLineNumbers: useAppStore.getState().editorRelativeLineNumbers,
-  }
-})
+/** Mocks every story in this file uses; registered per story because the preview resets them. */
+function mockStoryIpc(): void {
+  mockIpc('app', 'saveAppSettings', async (...args: unknown[]) => {
+    const patch = (args[0] ?? {}) as {
+      editorVimMode?: boolean
+      editorRelativeLineNumbers?: boolean
+    }
+    if (typeof patch.editorVimMode === 'boolean') {
+      useAppStore.setState({ editorVimMode: patch.editorVimMode })
+    }
+    if (typeof patch.editorRelativeLineNumbers === 'boolean') {
+      useAppStore.setState({ editorRelativeLineNumbers: patch.editorRelativeLineNumbers })
+    }
+    return {
+      editorVimMode: useAppStore.getState().editorVimMode,
+      editorRelativeLineNumbers: useAppStore.getState().editorRelativeLineNumbers,
+    }
+  })
+}
 
 function seed(enabled: boolean) {
   return (Story: () => ReactElement) => {
@@ -33,6 +36,7 @@ function seed(enabled: boolean) {
 
 const meta: Meta<typeof EditorSettingsSection> = {
   title: 'Settings/EditorSettingsSection',
+  beforeEach: mockStoryIpc,
   component: EditorSettingsSection,
   parameters: { layout: 'padded' },
   decorators: [

@@ -18,23 +18,26 @@ const BASE = {
 let settings = { ...BASE }
 let chromeStatus = { connected: false, browsers: [] as string[], extensionDir: '/Users/dev/.superone/dev/chrome-extension' }
 
-mockIpc('app', 'getAppSettings', async () => settings)
-mockIpc('app', 'getDefaultDownloadDir', async () => '/Users/dev/Downloads')
-mockIpc('app', 'selectFolder', async () => '/Users/dev/Downloads/SuperOne')
-mockIpc('app', 'saveAppSettings', async (patch: unknown) => {
-  settings = { ...settings, ...(patch as Partial<typeof settings>) }
-  return settings
-})
-mockIpc('app', 'getChromeBridgeStatus', async () => chromeStatus)
-mockIpc('app', 'revealChromeExtension', async () => {})
-mockIpc('app', 'startDrag', () => undefined)
-mockIpc('app', 'clipboardWrite', async () => {})
-mockIpc('app', 'listChromeExtensionBrowsers', async () => ['chrome', 'edge'])
-mockIpc('app', 'openChromeExtensionPage', async (browserId: unknown) => ({
-  opened: browserId !== 'arc',
-  url: browserId === 'edge' ? 'edge://extensions' : browserId === 'brave' ? 'brave://extensions' : 'chrome://extensions',
-}))
-mockIpc('app', 'onChromeBridgeStatus', () => () => {})
+/** Mocks every story in this file uses; registered per story because the preview resets them. */
+function mockStoryIpc(): void {
+  mockIpc('app', 'getAppSettings', async () => settings)
+  mockIpc('app', 'getDefaultDownloadDir', async () => '/Users/dev/Downloads')
+  mockIpc('app', 'selectFolder', async () => '/Users/dev/Downloads/SuperOne')
+  mockIpc('app', 'saveAppSettings', async (patch: unknown) => {
+    settings = { ...settings, ...(patch as Partial<typeof settings>) }
+    return settings
+  })
+  mockIpc('app', 'getChromeBridgeStatus', async () => chromeStatus)
+  mockIpc('app', 'revealChromeExtension', async () => {})
+  mockIpc('app', 'startDrag', () => undefined)
+  mockIpc('app', 'clipboardWrite', async () => {})
+  mockIpc('app', 'listChromeExtensionBrowsers', async () => ['chrome', 'edge'])
+  mockIpc('app', 'openChromeExtensionPage', async (browserId: unknown) => ({
+    opened: browserId !== 'arc',
+    url: browserId === 'edge' ? 'edge://extensions' : browserId === 'brave' ? 'brave://extensions' : 'chrome://extensions',
+  }))
+  mockIpc('app', 'onChromeBridgeStatus', () => () => {})
+}
 
 /**
  * The page loads its state from `getAppSettings` on mount, so a story picks its variant by
@@ -55,6 +58,7 @@ const grant = (origin: string, tools: string[]): WebmcpTrustedOrigin => ({
 
 const meta: Meta<typeof BrowserSettingsPage> = {
   title: 'Settings/Browser',
+  beforeEach: mockStoryIpc,
   component: BrowserSettingsPage,
   parameters: { layout: 'fullscreen' },
 }

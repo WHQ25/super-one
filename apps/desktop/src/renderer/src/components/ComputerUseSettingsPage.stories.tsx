@@ -27,30 +27,34 @@ const GRANTED = {
 let settings = { ...BASE }
 let permissions: typeof GRANTED | Record<string, unknown> | 'pending' = GRANTED
 
-mockIpc('app', 'getAppSettings', async () => settings)
-mockIpc('app', 'saveAppSettings', async (patch: unknown) => {
-  settings = { ...settings, ...(patch as Partial<typeof settings>) }
-  return settings
-})
-mockIpc('app', 'listComputerUseDisplays', async () => [
-  { id: '1', name: 'Built-in Retina Display', primary: true, internal: true },
-  { id: '2', name: 'Studio Display', primary: false, internal: false },
-])
-mockIpc('app', 'onComputerUseDisplaysChanged', () => () => {})
-mockIpc('app', 'openComputerUsePermissions', async () => (
-  permissions === 'pending' ? new Promise<never>(() => {}) : permissions
-))
-mockIpc('app', 'recheckComputerUsePermissions', async () => GRANTED)
-mockIpc('app', 'onComputerUsePermissionStatus', () => () => {})
-mockIpc('app', 'listComputerUseRunningApps', async () => [
-  { app: 'Finder', bundleId: 'com.apple.finder', pid: 101, frontmost: true },
-  { app: 'Notes', bundleId: 'com.apple.Notes', pid: 102, frontmost: false },
-  { app: 'Safari', bundleId: 'com.apple.Safari', pid: 103, frontmost: false },
-])
-mockIpc('app', 'startDrag', () => undefined)
+/** Mocks every story in this file uses; registered per story because the preview resets them. */
+function mockStoryIpc(): void {
+  mockIpc('app', 'getAppSettings', async () => settings)
+  mockIpc('app', 'saveAppSettings', async (patch: unknown) => {
+    settings = { ...settings, ...(patch as Partial<typeof settings>) }
+    return settings
+  })
+  mockIpc('app', 'listComputerUseDisplays', async () => [
+    { id: '1', name: 'Built-in Retina Display', primary: true, internal: true },
+    { id: '2', name: 'Studio Display', primary: false, internal: false },
+  ])
+  mockIpc('app', 'onComputerUseDisplaysChanged', () => () => {})
+  mockIpc('app', 'openComputerUsePermissions', async () => (
+    permissions === 'pending' ? new Promise<never>(() => {}) : permissions
+  ))
+  mockIpc('app', 'recheckComputerUsePermissions', async () => GRANTED)
+  mockIpc('app', 'onComputerUsePermissionStatus', () => () => {})
+  mockIpc('app', 'listComputerUseRunningApps', async () => [
+    { app: 'Finder', bundleId: 'com.apple.finder', pid: 101, frontmost: true },
+    { app: 'Notes', bundleId: 'com.apple.Notes', pid: 102, frontmost: false },
+    { app: 'Safari', bundleId: 'com.apple.Safari', pid: 103, frontmost: false },
+  ])
+  mockIpc('app', 'startDrag', () => undefined)
+}
 
 const meta: Meta<typeof ComputerUseSettingsPage> = {
   title: 'Settings/Computer Use',
+  beforeEach: mockStoryIpc,
   component: ComputerUseSettingsPage,
   parameters: { layout: 'fullscreen' },
 }

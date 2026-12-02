@@ -8,8 +8,6 @@ import { useAppStore } from '@/stores/app'
 import { createDefaultPerSessionState, createDefaultProjectState, useChatStore, type ReplyComment } from '@/stores/chat'
 import { ChatContent } from './ChatContent'
 
-mockTranscriptIpc()
-
 const PROJECT = '__reply_comments__'
 const SESSION = 'reply-comments'
 
@@ -73,6 +71,7 @@ function ReplyCommentsPreview({ comments, width = 720 }: { comments: ReplyCommen
 
 const meta = {
   title: 'Chat/Reply Comments',
+  beforeEach: mockTranscriptIpc,
   component: ReplyCommentsPreview,
   parameters: { layout: 'padded' },
   args: { comments: SAVED },

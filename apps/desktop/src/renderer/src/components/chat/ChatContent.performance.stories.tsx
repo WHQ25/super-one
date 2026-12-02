@@ -11,8 +11,6 @@ import { useCodexRealtimeViewStore } from '@/stores/codex-realtime-view'
 import { ChatContent } from './ChatContent'
 import { mockTranscriptIpc } from './chat-transcript-story-mocks'
 
-mockTranscriptIpc()
-
 export function performanceHistory(count: number, paragraphs: number, chinese = false): ChatMessage[] {
   return Array.from({ length: count }, (_, index) => ({
     id: `perf-${index}`,
@@ -164,7 +162,7 @@ function PerformancePreview({ count = 120, paragraphs = 60, tools = false, compa
   </TooltipProvider>
 }
 
-const meta = { title: 'Chat/Transcript Performance', component: PerformancePreview, parameters: { layout: 'padded' } } satisfies Meta<typeof PerformancePreview>
+const meta = { title: 'Chat/Transcript Performance', beforeEach: mockTranscriptIpc, component: PerformancePreview, parameters: { layout: 'padded' } } satisfies Meta<typeof PerformancePreview>
 export default meta
 type Story = StoryObj<typeof meta>
 export const LongHistory: Story = {}

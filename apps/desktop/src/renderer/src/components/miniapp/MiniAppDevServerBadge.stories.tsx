@@ -43,7 +43,11 @@ const PREVIEW: ToolUiPreview = {
 }
 
 const SERVED = new Set(['tasks', 'long', 'installed'])
-mockIpc('miniapp', 'devServer', async (appId) => (SERVED.has(appId as string) ? DEV_URL : null))
+
+/** Mocks every story in this file uses; registered per story because the preview resets them. */
+function mockStoryIpc(): void {
+  mockIpc('miniapp', 'devServer', async (appId) => (SERVED.has(appId as string) ? DEV_URL : null))
+}
 
 function Tab({ appId, active = true }: { appId: string; active?: boolean }) {
   const app = APPS.find((a) => a.id === appId)!
@@ -56,6 +60,7 @@ function Tab({ appId, active = true }: { appId: string; active?: boolean }) {
 
 const meta: Meta = {
   title: 'Mini Apps/Dev Server Badge',
+  beforeEach: mockStoryIpc,
   decorators: [
     (Story) => {
       useMiniAppStore.setState({ apps: APPS })

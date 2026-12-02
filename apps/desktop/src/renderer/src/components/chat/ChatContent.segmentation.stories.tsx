@@ -8,8 +8,6 @@ import type { ChatMessage } from '@superone/shared/agent-types'
 import { createDefaultPerSessionState, createDefaultProjectState, useChatStore } from '@/stores/chat'
 import { useAppStore } from '@/stores/app'
 
-mockTranscriptIpc()
-
 // The rail ticks user messages and compaction points; this question gives it a user tick above both compactions.
 const question: ChatMessage = { id: 'segmented-question', role: 'user', status: 'complete', providerId: 'claude', createdAt: '',
   content: [{ type: 'text', text: 'Finish the migration and keep going through compaction.' }] }
@@ -44,7 +42,7 @@ function SegmentationPreview({ codex = false, narrow = false, process = false, s
   </div></TooltipProvider>
 }
 
-const meta = { title: 'Chat/Transcript segmentation', component: SegmentationPreview, parameters: { layout: 'padded' } } satisfies Meta<typeof SegmentationPreview>
+const meta = { title: 'Chat/Transcript segmentation', beforeEach: mockTranscriptIpc, component: SegmentationPreview, parameters: { layout: 'padded' } } satisfies Meta<typeof SegmentationPreview>
 export default meta
 type Story = StoryObj<typeof meta>
 export const MultipleCompactions: Story = {}

@@ -8,17 +8,20 @@ import { AppearancePage } from './AppearancePage'
 let appSettings: Record<string, unknown> = { crispText: true, customAppIconPath: null }
 let theme: { mode: ThemeMode; dark: boolean } = { mode: 'system', dark: false }
 
-mockIpc('app', 'getAppSettings', async () => ({ ...appSettings }))
-mockIpc('app', 'saveAppSettings', async (patch: unknown) => {
-  appSettings = { ...appSettings, ...(patch as Record<string, unknown>) }
-  return { ...appSettings }
-})
-// `useTheme` applies whatever `getTheme` reports to <html>, so it must agree
-// with the toolbar theme or the page would flip the story's color scheme.
-mockIpc('app', 'getTheme', async () => theme)
-mockIpc('app', 'setTheme', async (mode: unknown) => {
-  theme = { ...theme, mode: mode as ThemeMode }
-})
+/** Mocks every story in this file uses; registered per story because the preview resets them. */
+function mockStoryIpc(): void {
+  mockIpc('app', 'getAppSettings', async () => ({ ...appSettings }))
+  mockIpc('app', 'saveAppSettings', async (patch: unknown) => {
+    appSettings = { ...appSettings, ...(patch as Record<string, unknown>) }
+    return { ...appSettings }
+  })
+  // `useTheme` applies whatever `getTheme` reports to <html>, so it must agree
+  // with the toolbar theme or the page would flip the story's color scheme.
+  mockIpc('app', 'getTheme', async () => theme)
+  mockIpc('app', 'setTheme', async (mode: unknown) => {
+    theme = { ...theme, mode: mode as ThemeMode }
+  })
+}
 
 /** Seeds the mocks during render, before the page's mount effects read them. */
 function seed(store: Partial<ReturnType<typeof useAppStore.getState>> = {}, mode: ThemeMode = 'system') {
@@ -45,6 +48,7 @@ function seed(store: Partial<ReturnType<typeof useAppStore.getState>> = {}, mode
 
 const meta: Meta<typeof AppearancePage> = {
   title: 'Settings/Appearance',
+  beforeEach: mockStoryIpc,
   component: AppearancePage,
   parameters: { layout: 'fullscreen' },
 }

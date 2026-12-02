@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, within } from 'storybook/test'
 import { useAppStore } from '@/stores/app'
 import { ProjectSelector } from './ProjectSelector'
+import { mockIpc } from '../../../../../.storybook/mock-ipc'
 
 const meta: Meta<typeof ProjectSelector> = {
   title: 'Coding/ProjectSelector',
@@ -9,8 +10,6 @@ const meta: Meta<typeof ProjectSelector> = {
   parameters: { layout: 'centered' },
   beforeEach: () => {
     const previous = useAppStore.getState()
-    const environment = window.environment
-    const getAppSettings = window.app.getAppSettings
     useAppStore.setState({
       selectedHostConnectionId: 'local',
       currentFolder: '/demo/project',
@@ -18,17 +17,10 @@ const meta: Meta<typeof ProjectSelector> = {
       selectProject: async () => {},
       fetchRecentFolders: async () => {},
     })
-    window.app.getAppSettings = async () => ({ defaultClonePaths: {} }) as Awaited<ReturnType<typeof getAppSettings>>
-    window.environment = {
-      ...environment,
-      browsePath: async () => ({ path: '/demo', entries: [{ name: 'project', path: '/demo/project', type: 'directory' }] }),
-      openProject: async () => ({ projectId: 'demo', path: '/demo/project', name: 'Demo Project' }),
-    }
-    return () => {
-      useAppStore.setState(previous)
-      window.environment = environment
-      window.app.getAppSettings = getAppSettings
-    }
+    mockIpc('app', 'getAppSettings', async () => ({ defaultClonePaths: {} }))
+    mockIpc('environment', 'browsePath', async () => ({ path: '/demo', entries: [{ name: 'project', path: '/demo/project', type: 'directory' }] }))
+    mockIpc('environment', 'openProject', async () => ({ projectId: 'demo', path: '/demo/project', name: 'Demo Project' }))
+    return () => { useAppStore.setState(previous) }
   },
 }
 export default meta

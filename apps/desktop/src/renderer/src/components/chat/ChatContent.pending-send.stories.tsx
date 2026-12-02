@@ -9,8 +9,6 @@ import { useAppStore } from '@/stores/app'
 import { ChatContent } from './ChatContent'
 import { mockTranscriptIpc } from './chat-transcript-story-mocks'
 
-mockTranscriptIpc()
-
 const PROJECT = 'remote:pending-send-preview:/work/app'
 const SESSION = 'pending-send'
 const user: ChatMessage = {
@@ -86,7 +84,7 @@ function PendingSendPreview({ narrow = false, failed = false, local = false, har
   </TooltipProvider>
 }
 
-const meta = { title: 'Chat/Remote first send', component: PendingSendPreview, parameters: { layout: 'padded' } } satisfies Meta<typeof PendingSendPreview>
+const meta = { title: 'Chat/Remote first send', beforeEach: mockTranscriptIpc, component: PendingSendPreview, parameters: { layout: 'padded' } } satisfies Meta<typeof PendingSendPreview>
 export default meta
 type Story = StoryObj<typeof meta>
 

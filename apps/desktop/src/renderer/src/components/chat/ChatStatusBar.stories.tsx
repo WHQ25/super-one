@@ -89,18 +89,21 @@ function seedMonitor(seed: MonitorSeed | undefined): void {
   })
 }
 
-mockIpc('app', 'getMediaServerPort', async () => 6006)
-mockIpc('app', 'getGitInfo', async (path: unknown) => {
-  if (remoteWorktreePreview && path === REMOTE_WORKTREE) {
-    return { branch: null, error: 'Remote worktree was read on this machine' }
-  }
-  return gitResult
-})
-mockIpc('app', 'getGitBranches', async () => ['main', 'develop'])
-mockIpc('app', 'getCheckedOutBranches', async () => ['main'])
-mockIpc('app', 'getWorktreeInfo', async () => ({ isWorktree: false, currentBranch: 'main', entries: [] }))
-mockIpc('app', 'collaborationMailbox', Object.assign(() => {}, { list: async () => [], onChanged: () => () => {} }))
-for (const method of ['listPlatforms', 'listCredentials', 'listBindings', 'claudeListAccounts']) mockIpc('app', method, async () => [])
+/** Mocks every story in this file uses; registered per story because the preview resets them. */
+function mockStoryIpc(): void {
+  mockIpc('app', 'getMediaServerPort', async () => 6006)
+  mockIpc('app', 'getGitInfo', async (path: unknown) => {
+    if (remoteWorktreePreview && path === REMOTE_WORKTREE) {
+      return { branch: null, error: 'Remote worktree was read on this machine' }
+    }
+    return gitResult
+  })
+  mockIpc('app', 'getGitBranches', async () => ['main', 'develop'])
+  mockIpc('app', 'getCheckedOutBranches', async () => ['main'])
+  mockIpc('app', 'getWorktreeInfo', async () => ({ isWorktree: false, currentBranch: 'main', entries: [] }))
+  mockIpc('app', 'collaborationMailbox', Object.assign(() => {}, { list: async () => [], onChanged: () => () => {} }))
+  for (const method of ['listPlatforms', 'listCredentials', 'listBindings', 'claudeListAccounts']) mockIpc('app', method, async () => [])
+}
 
 interface AgentSeed {
   harness: HarnessId
@@ -226,6 +229,7 @@ function Preview({ git, narrow = false, monitor, agent, bash, remoteWorktree = f
 
 const meta = {
   title: 'Chat/ChatStatusBar',
+  beforeEach: mockStoryIpc,
   component: Preview,
   parameters: { layout: 'padded' },
 } satisfies Meta<typeof Preview>

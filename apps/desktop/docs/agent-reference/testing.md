@@ -45,6 +45,17 @@ changes do not need invented behavior tests. The root test-scope policy applies.
 - `apps/desktop/src/renderer/src/stores/chat-store.test.ts` — real Zustand store + mocked `window.agent`; scenarios like "respondToPlanApproval triggers setPermissionMode IPC when approved"
 - `apps/desktop/src/main/session/isolation.integration.test.ts` — multi-session isolation scenarios with fake backends
 
+### Storybook stories
+
+The single Storybook is `apps/desktop/.storybook`. Renderer IPC there is a
+proxy from `.storybook/mock-ipc.ts`: register a call with
+`mockIpc(ns, key, fn)` from a meta or story `beforeEach`, a decorator, or a
+render effect. The preview's global `beforeEach` clears every registration and
+restores the `window.*` IPC objects before each story, so a top-level
+`mockIpc` call only lasts until the first story renders. Prefer `mockIpc` over
+assigning `window.app` or `window.environment`: spreading the proxy copies
+nothing, and assigning a field on it has no effect.
+
 ### Testing desktop as a node on one machine
 
 Run your normal dev desktop as A and a second dev desktop as B, the node:

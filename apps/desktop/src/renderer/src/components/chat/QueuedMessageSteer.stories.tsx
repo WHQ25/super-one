@@ -15,16 +15,36 @@ import { ChatContent } from './ChatContent'
 const STORY_PROJECT = '__storybook__'
 const STORY_SESSION = 'sb'
 
-mockIpc('app', 'listPlatforms', async () => [])
-mockIpc('app', 'listCredentials', async () => [])
-mockIpc('app', 'listBindings', async () => [])
-mockIpc('app', 'codexListAccounts', async () => [])
-mockIpc('app', 'codexListModels', async () => [])
-mockIpc('app', 'claudeListAccounts', async () => [])
-mockIpc('environment', 'listRemoteClaudeAccounts', async () => [])
-mockIpc('environment', 'listRemoteCredentials', async () => [])
-mockIpc('environment', 'listRemoteBindings', async () => [])
-mockIpc('environment', 'listRemoteCustomPlatforms', async () => [])
+/** Mocks every story in this file uses; registered per story because the preview resets them. */
+function mockStoryIpc(): void {
+  mockIpc('app', 'listPlatforms', async () => [])
+  mockIpc('app', 'listCredentials', async () => [])
+  mockIpc('app', 'listBindings', async () => [])
+  mockIpc('app', 'codexListAccounts', async () => [])
+  mockIpc('app', 'codexListModels', async () => [])
+  mockIpc('app', 'claudeListAccounts', async () => [])
+  mockIpc('environment', 'listRemoteClaudeAccounts', async () => [])
+  mockIpc('environment', 'listRemoteCredentials', async () => [])
+  mockIpc('environment', 'listRemoteBindings', async () => [])
+  mockIpc('environment', 'listRemoteCustomPlatforms', async () => [])
+  mockIpc('environment', 'listItems', async () => [{ connectionId: 'queue-node', capabilities: { methods: ['session.dequeue', 'session.steer'] } }])
+  mockIpc('environment', 'callSession', async (_connectionId, _sessionId, method, input) => {
+    const messageId = (input as { clientMessageId?: string }).clientMessageId
+    const path = useChatStore.getState().activeProject
+    if (!messageId || !path) return { ok: false, removed: false }
+    if (method === 'session.dequeue') {
+      removeQueuedMessage(path, messageId)
+      return { removed: true }
+    }
+    if (method === 'session.steer') {
+      if (steerLatencyMs) await new Promise((resolve) => setTimeout(resolve, steerLatencyMs))
+      useChatStore.getState().handleAgentEvent({ type: 'queued_message_consumed',
+        projectPath: path, sessionId: STORY_SESSION, clientMessageId: messageId })
+      return { ok: true }
+    }
+    return { ok: false }
+  })
+}
 
 const queuedMessages: ChatMessage[] = [
   {
@@ -118,24 +138,6 @@ function removeQueuedMessage(path: string, messageId: string): void {
   })
 }
 
-mockIpc('environment', 'listItems', async () => [{ connectionId: 'queue-node', capabilities: { methods: ['session.dequeue', 'session.steer'] } }])
-mockIpc('environment', 'callSession', async (_connectionId, _sessionId, method, input) => {
-  const messageId = (input as { clientMessageId?: string }).clientMessageId
-  const path = useChatStore.getState().activeProject
-  if (!messageId || !path) return { ok: false, removed: false }
-  if (method === 'session.dequeue') {
-    removeQueuedMessage(path, messageId)
-    return { removed: true }
-  }
-  if (method === 'session.steer') {
-    if (steerLatencyMs) await new Promise((resolve) => setTimeout(resolve, steerLatencyMs))
-    useChatStore.getState().handleAgentEvent({ type: 'queued_message_consumed',
-      projectPath: path, sessionId: STORY_SESSION, clientMessageId: messageId })
-    return { ok: true }
-  }
-  return { ok: false }
-})
-
 function SeedQueuedMessages({ children, args }: { children: ReactNode; args: QueueSteerArgs }) {
   const [ready, setReady] = useState(false)
   const { provider, nativeV2, remote, steering, steerLatencyMs: latency } = args
@@ -173,6 +175,7 @@ function QueueSteerDemo({ provider, nativeV2, remote, narrow }: QueueSteerArgs) 
 
 const meta: Meta<typeof QueueSteerDemo> = {
   title: 'Chat/Queued Message Steer',
+  beforeEach: mockStoryIpc,
   component: QueueSteerDemo,
   parameters: {
     layout: 'centered',

@@ -74,19 +74,22 @@ let rows: Row[] = []
 let pending = false
 let backfilling = false
 
-mockIpc('app', 'getModelCatalog', async () => CATALOG)
-mockIpc('app', 'queryUsage', (range: unknown) => {
-  if (pending) return new Promise(() => {})
-  const { from, to } = (range ?? {}) as { from?: string; to?: string }
-  return Promise.resolve({ rows: rows.filter((r) => (!from || r.day >= from) && (!to || r.day <= to)) })
-})
-mockIpc('app', 'queryUsageCounts', (range: unknown) => {
-  if (pending) return new Promise(() => {})
-  const { from } = (range ?? {}) as { from?: string }
-  const days = new Set(rows.filter((r) => !from || r.day >= from).map((r) => r.day)).size
-  return Promise.resolve({ sessions: days * 7, messages: days * 164 })
-})
-mockIpc('app', 'getUsageBackfillStatus', async () => (backfilling ? 'pending' : 'done'))
+/** Mocks every story in this file uses; registered per story because the preview resets them. */
+function mockStoryIpc(): void {
+  mockIpc('app', 'getModelCatalog', async () => CATALOG)
+  mockIpc('app', 'queryUsage', (range: unknown) => {
+    if (pending) return new Promise(() => {})
+    const { from, to } = (range ?? {}) as { from?: string; to?: string }
+    return Promise.resolve({ rows: rows.filter((r) => (!from || r.day >= from) && (!to || r.day <= to)) })
+  })
+  mockIpc('app', 'queryUsageCounts', (range: unknown) => {
+    if (pending) return new Promise(() => {})
+    const { from } = (range ?? {}) as { from?: string }
+    const days = new Set(rows.filter((r) => !from || r.day >= from).map((r) => r.day)).size
+    return Promise.resolve({ sessions: days * 7, messages: days * 164 })
+  })
+  mockIpc('app', 'getUsageBackfillStatus', async () => (backfilling ? 'pending' : 'done'))
+}
 
 /** The page queries on mount, so a story seeds the mocks during render — before that effect runs. */
 function seed(opts: { days?: number; pending?: boolean; backfilling?: boolean }) {
@@ -100,6 +103,7 @@ function seed(opts: { days?: number; pending?: boolean; backfilling?: boolean })
 
 const meta: Meta<typeof UsagePage> = {
   title: 'Settings/Usage',
+  beforeEach: mockStoryIpc,
   component: UsagePage,
   parameters: { layout: 'fullscreen' },
   decorators: [

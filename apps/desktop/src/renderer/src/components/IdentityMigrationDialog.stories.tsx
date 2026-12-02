@@ -13,21 +13,24 @@ import { UpdateStatusIcon } from './UpdateStatusIcon'
  * without a real download.
  */
 
-mockIpc('app', 'migrationDownload', async () => {
-  useAppStore.getState().handleUpdateEvent({ type: 'identity-migration', stage: 'downloading', version: '0.67.0', percent: 0 })
-  for (const percent of [12, 41, 78, 99]) {
-    await new Promise((r) => setTimeout(r, 350))
-    useAppStore.getState().handleUpdateEvent({ type: 'identity-migration', stage: 'downloading', version: '0.67.0', percent })
-  }
-  useAppStore.getState().handleUpdateEvent({
-    type: 'identity-migration',
-    stage: 'downloaded',
-    version: '0.67.0',
-    path: '/Users/dev/Downloads/SuperOne-0.67.0-arm64.dmg',
+/** Mocks every story in this file uses; registered per story because the preview resets them. */
+function mockStoryIpc(): void {
+  mockIpc('app', 'migrationDownload', async () => {
+    useAppStore.getState().handleUpdateEvent({ type: 'identity-migration', stage: 'downloading', version: '0.67.0', percent: 0 })
+    for (const percent of [12, 41, 78, 99]) {
+      await new Promise((r) => setTimeout(r, 350))
+      useAppStore.getState().handleUpdateEvent({ type: 'identity-migration', stage: 'downloading', version: '0.67.0', percent })
+    }
+    useAppStore.getState().handleUpdateEvent({
+      type: 'identity-migration',
+      stage: 'downloaded',
+      version: '0.67.0',
+      path: '/Users/dev/Downloads/SuperOne-0.67.0-arm64.dmg',
+    })
   })
-})
-mockIpc('app', 'migrationOpenInstaller', async () => undefined)
-mockIpc('app', 'migrationReveal', async () => undefined)
+  mockIpc('app', 'migrationOpenInstaller', async () => undefined)
+  mockIpc('app', 'migrationReveal', async () => undefined)
+}
 
 type MigrationEvent = Extract<UpdateEvent, { type: 'identity-migration' }>
 
@@ -57,6 +60,7 @@ function seed(event: MigrationEvent, { dismissed = false } = {}) {
 
 const meta: Meta<typeof IdentityMigrationDialog> = {
   title: 'Shell/IdentityMigrationDialog',
+  beforeEach: mockStoryIpc,
   component: IdentityMigrationDialog,
   parameters: { layout: 'centered' },
 }

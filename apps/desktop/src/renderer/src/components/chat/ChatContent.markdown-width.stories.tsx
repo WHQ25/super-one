@@ -16,9 +16,12 @@ const PROJECT = '__markdown_width__'
 const SESSION = 'markdown-width'
 const BOT_SCOPE = { projectPath: PROJECT, sessionId: SESSION }
 
-mockTranscriptIpc()
-// Read only while a story turns bots on: the bot's home is this session, so it renders as a bot DM.
-mockIpc('app', 'bots', botApiFixture([botFixture({ homePath: PROJECT, homeSessionId: SESSION })]) as never)
+/** Mocks every story in this file uses; registered per story because the preview resets them. */
+function mockStoryIpc(): void {
+  mockTranscriptIpc()
+  // Read only while a story turns bots on: the bot's home is this session, so it renders as a bot DM.
+  mockIpc('app', 'bots', botApiFixture([botFixture({ homePath: PROJECT, homeSessionId: SESSION })]) as never)
+}
 const TEXT = [
   'This paragraph keeps the normal reading width while the table and diagram use the space on both sides. Resize the chat pane to check how they adapt.',
   '',
@@ -144,7 +147,7 @@ function MarkdownWidthPreview({ width = 1200, compact = false, streaming = false
   )
 }
 
-const meta = { title: 'Chat/Markdown Width', component: MarkdownWidthPreview, parameters: { layout: 'padded' } } satisfies Meta<typeof MarkdownWidthPreview>
+const meta = { title: 'Chat/Markdown Width', beforeEach: mockStoryIpc, component: MarkdownWidthPreview, parameters: { layout: 'padded' } } satisfies Meta<typeof MarkdownWidthPreview>
 export default meta
 type Story = StoryObj<typeof meta>
 

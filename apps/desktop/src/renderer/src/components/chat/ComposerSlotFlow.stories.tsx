@@ -21,22 +21,25 @@ import { useCodexRealtimeViewStore } from '@/stores/codex-realtime-view'
 import { useRealtimeCallStore } from '@/stores/realtime-call'
 import { composerForSession, registerComposer, type OpenedComposerProps } from './composer-slot/composer-registry'
 
-mockIpc('app', 'getMediaServerPort', async () => 6006)
-mockIpc('app', 'getGitInfo', async () => null)
-mockIpc('environment', 'getSession', async () => null)
-mockIpc('app', 'getScheduledSend', async () => null)
-mockIpc('app', 'connectClaude', async () => ({ models: [], account: {}, slashCommands: [], skills: [], commands: [], agents: [], outputStyles: [] }))
-mockIpc('app', 'connectCodex', async () => ({ models: [], prompts: [] }))
-mockIpc('app', 'getModelCatalog', async () => ({ providers: [] }))
-mockIpc('app', 'getAppSettings', async () => ({ agentPreference: { claude: {}, codex: {}, acp: {} } }))
-mockIpc('app', 'getMcpMetaCache', async () => ({}))
-for (const method of ['probeMcpIcons', 'trace']) mockIpc('app', method, async () => undefined)
-for (const method of ['listMcpLibrary', 'listInstalledMcpb']) mockIpc('app', method, async () => [])
-mockIpc('agent', 'prewarm', async () => undefined)
-mockIpc('app', 'collaborationMailbox', Object.assign(() => {}, { list: async () => [], onChanged: () => () => {} }))
-for (const method of ['listPlatforms', 'listCredentials', 'listBindings', 'claudeListAccounts']) mockIpc('app', method, async () => [])
-for (const method of ['respondToPermission', 'answerQuestion', 'dismissQuestion', 'respondToPlanApproval', 'setPermissionMode']) mockIpc('agent', method, async () => true)
-mockIpc('agent', 'respondToPlanApproval', async (...args) => { console.info('[composer-flow] plan response', args); return true })
+/** Mocks every story in this file uses; registered per story because the preview resets them. */
+function mockStoryIpc(): void {
+  mockIpc('app', 'getMediaServerPort', async () => 6006)
+  mockIpc('app', 'getGitInfo', async () => null)
+  mockIpc('environment', 'getSession', async () => null)
+  mockIpc('app', 'getScheduledSend', async () => null)
+  mockIpc('app', 'connectClaude', async () => ({ models: [], account: {}, slashCommands: [], skills: [], commands: [], agents: [], outputStyles: [] }))
+  mockIpc('app', 'connectCodex', async () => ({ models: [], prompts: [] }))
+  mockIpc('app', 'getModelCatalog', async () => ({ providers: [] }))
+  mockIpc('app', 'getAppSettings', async () => ({ agentPreference: { claude: {}, codex: {}, acp: {} } }))
+  mockIpc('app', 'getMcpMetaCache', async () => ({}))
+  for (const method of ['probeMcpIcons', 'trace']) mockIpc('app', method, async () => undefined)
+  for (const method of ['listMcpLibrary', 'listInstalledMcpb']) mockIpc('app', method, async () => [])
+  mockIpc('agent', 'prewarm', async () => undefined)
+  mockIpc('app', 'collaborationMailbox', Object.assign(() => {}, { list: async () => [], onChanged: () => () => {} }))
+  for (const method of ['listPlatforms', 'listCredentials', 'listBindings', 'claudeListAccounts']) mockIpc('app', method, async () => [])
+  for (const method of ['respondToPermission', 'answerQuestion', 'dismissQuestion', 'respondToPlanApproval', 'setPermissionMode']) mockIpc('agent', method, async () => true)
+  mockIpc('agent', 'respondToPlanApproval', async (...args) => { console.info('[composer-flow] plan response', args); return true })
+}
 
 const projectPath = '__composer_slot_flow__'
 const sessionId = 'composer-flow'
@@ -197,7 +200,7 @@ function ComposerFlow({ narrow = false, scenario = 'text' }: { narrow?: boolean;
   )
 }
 
-const meta = { title: 'Chat/ComposerSlotFlow', component: ComposerFlow, parameters: { layout: 'padded' } } satisfies Meta<typeof ComposerFlow>
+const meta = { title: 'Chat/ComposerSlotFlow', beforeEach: mockStoryIpc, component: ComposerFlow, parameters: { layout: 'padded' } } satisfies Meta<typeof ComposerFlow>
 export default meta
 type Story = StoryObj<typeof meta>
 export const Interactive: Story = {}

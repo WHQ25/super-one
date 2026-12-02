@@ -7,8 +7,8 @@
  * rendering the impulse is the only expensive part of a cue.
  */
 
-import { VOICE_READY_CUE, VOICE_READY_CUE_REVERB_SECONDS as REVERB_SECONDS, type VoiceReadyPart as Voice } from '@superone/shared/voice-ready-cue'
-export { VOICE_READY_CUE_MIC_GUARD_MS } from '@superone/shared/voice-ready-cue'
+import { VOICE_READY_CUE, VOICE_READY_CUE_REVERB_SECONDS as REVERB_SECONDS, type VoiceReadyPart as Voice } from './voice-ready-cue'
+export { VOICE_READY_CUE_MIC_GUARD_MS } from './voice-ready-cue'
 
 interface Formant {
   /** Band centre at onset — the "oo" vowel. */

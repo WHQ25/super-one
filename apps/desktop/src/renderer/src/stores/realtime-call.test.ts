@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { AgentEvent } from '@superone/shared/agent-types'
 const mocks = vi.hoisted(() => ({ cue: vi.fn(), refresh: vi.fn(async () => {}), view: { setRealtimeSession: vi.fn(), setView: vi.fn(), setRealtimeStarting: vi.fn() } }))
-vi.mock('@/lib/audio-cue', () => ({ VOICE_READY_CUE_MIC_GUARD_MS: 10, playVoiceReadyCue: mocks.cue }))
+vi.mock('@superone/shared/audio-cue', () => ({ VOICE_READY_CUE_MIC_GUARD_MS: 10, playVoiceReadyCue: mocks.cue }))
 vi.mock('@/lib/realtime-webrtc', () => ({ waitForIceGathering: vi.fn(async () => {}), startWebRtcDiagnostics: () => vi.fn(), preferTcpIceCandidates: (sdp: string) => ({ sdp }) }))
 vi.mock('./codex-realtime-view', () => ({ refreshCodexRealtimeTimeline: mocks.refresh, useCodexRealtimeViewStore: { getState: () => mocks.view } }))
 import { pauseRealtimeCall, realtimeVoiceAudioLevels, resetRealtimeCallForTests, startRealtimeCall, stopRealtimeCall, toggleRealtimeMicrophone, useRealtimeCallStore } from './realtime-call'

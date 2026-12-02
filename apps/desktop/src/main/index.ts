@@ -147,7 +147,6 @@ import { BotReviewer } from './bots/bot-review'
 import { BotRoutineRunner } from './bots/bot-routines'
 import { BotToolsReloader } from './bots/bot-tools-reload'
 import { syncBotMiniApps } from './bots/bot-miniapp-sync'
-import { disableProjectMcpServers } from '@superone/runtime/fs/mcp-config-claude'
 import { getRoomFloor, RoomFloor, setRoomFloor } from './bots/bot-rooms'
 import { BotWorkRequests, getBotWorkRequests, setBotWorkRequests } from './bots/bot-work-requests'
 import { botPauseHooks } from './bots/bot-pause'
@@ -779,7 +778,6 @@ botToolsReloader = new BotToolsReloader({
   bots: getBotService()!,
   sessions: sessionManager,
   syncMiniApps: syncBotMiniApps,
-  disableClaudeMcp: (botHome, names) => disableProjectMcpServers(names, botHome),
   resolveServerSecrets: (botId, configs) => resolveBotMcpSecrets(botId, configs),
 })
 BotToolsReloader.setInstance(botToolsReloader)

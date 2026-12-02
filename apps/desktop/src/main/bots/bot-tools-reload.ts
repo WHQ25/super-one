@@ -18,7 +18,6 @@ import {
   MAX_BOT_RELOAD_FAILED_ATTEMPTS,
   reloadTurnTextCore,
   resolveBotRetryFingerprint,
-  resourceProviderFor,
   unsupportedBotSecretArgRefs,
   type BotServerProbeResult,
   type BotToolsFingerprint,
@@ -75,7 +74,6 @@ export interface BotToolsReloaderDeps {
     changed: string[]
     sessionIds: string[]
   }) => Promise<void> | void
-  disableClaudeMcp?: (botHome: string, serverNames: string[]) => void
   resolveServerSecrets?: (botId: string, configs: McpServerConfig[]) => { missingSecretsByServer: Map<string, string[]> }
 }
 
@@ -112,20 +110,12 @@ export class BotToolsReloader {
     const owner = this.deps.bots.sessionBot(sessionId)
     if (!owner || owner.review || owner.role === 'work') return
     const botId = owner.bot.id
-    const inventory = botToolInventory(home, harnessId)
-    if (resourceProviderFor(harnessId) === 'claude') {
-      try {
-        this.deps.disableClaudeMcp?.(home, inventory.servers.map((s) => s.name))
-      } catch (err) {
-        log.warn('[bots] disabling auto project MCP in %s failed: %s', home, String(err))
-      }
-    }
     this.loaded.set(sessionId, {
       botId,
       home,
       harnessId,
       fingerprint: botToolsFingerprints(home, harnessId, botId),
-      entries: botToolEntriesSet(inventory),
+      entries: botToolEntriesSet(botToolInventory(home, harnessId)),
       appHashes: botAppHashes(home),
       failedAttempts: 0,
     })
@@ -331,15 +321,6 @@ export class BotToolsReloader {
 
     if (skillsChanged) {
       this.invalidateBotSkillCaches(owner.bot.id, home)
-    }
-
-    if (serversChanged && resourceProviderFor(harnessId) === 'claude') {
-      const allServerNames = inventory.servers.map((s) => s.name)
-      try {
-        this.deps.disableClaudeMcp?.(home, allServerNames)
-      } catch (err) {
-        log.warn('[bots] disabling auto project MCP in %s failed: %s', home, String(err))
-      }
     }
 
     if (!serversChanged && !skillsChanged && !appsChanged) {

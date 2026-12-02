@@ -421,7 +421,7 @@ export class ClaudeBackend implements SessionBackend {
       }
     }
     void handle.iterationDone.then(onEnded, onEnded)
-    if (this.superoneMcpServer && typeof this.query.setMcpServers === 'function' && Object.keys(botMcpServersForSession(opts.sessionId)).length > 0) {
+    if (this.superoneMcpServer && typeof this.query.setMcpServers === 'function' && Object.keys(botMcpServersForSession(opts.sessionId, opts.cwd)).length > 0) {
       await this.syncBotMcpServers(this.query, opts.sessionId).catch((err) => {
         log.warn('[ClaudeBackend] initial bot MCP sync failed sid=%s: %s', opts.sessionId, String(err))
       })
@@ -1121,7 +1121,7 @@ export class ClaudeBackend implements SessionBackend {
 
   private async syncBotMcpServers(query: Query, sessionId: string): Promise<void> {
     if (!this.superoneMcpServer || typeof query.setMcpServers !== 'function') return
-    const botServers = botMcpServersForSession(sessionId)
+    const botServers = botMcpServersForSession(sessionId, this._lastStartOpts?.cwd)
     if (Object.keys(botServers).length === 0 && !this.hasBotMcpServers) return
     const result = await query.setMcpServers({
       superone: this.superoneMcpServer,

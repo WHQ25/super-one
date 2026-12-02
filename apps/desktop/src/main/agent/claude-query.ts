@@ -1,5 +1,5 @@
 import { query, type CanUseTool, type HookCallback, type McpSdkServerConfigWithInstance, type OnElicitation, type Options, type Query, type SDKUserMessage, type SessionCronSummary } from '@anthropic-ai/claude-agent-sdk'
-import { botMcpServersForSession } from '../bots/bot-tools-scope'
+import { botClaudeProjectMcpServers, botHomeForSession } from '../bots/bot-tools-scope'
 import { randomUUID } from 'node:crypto'
 import { resolveMappedClaudeModelId } from '@superone/shared/agent-types'
 import type { AgentEvent, ModelUsageInfo, PermissionMode, QuestionPreviewFormat, SandboxInfo, SchedulingProvider, SendMessageRequest } from '@superone/shared/agent-types'
@@ -201,7 +201,11 @@ export function buildClaudeOptions(opts: SessionQueryOptions): Options {
       PreToolUse: [{ hooks: [denySubagentSessionRename], onFailure: 'block' }],
       ...(opts.onSessionCrons ? { Stop: [sessionCronsStopHook(opts.onSessionCrons)] } : {}),
     },
-    mcpServers: { 'superone': createSuperoneMcpServer(opts.superoneSessionId, opts.projectPath) } as NonNullable<Options['mcpServers']>,
+    mcpServers: {
+      'superone': createSuperoneMcpServer(opts.superoneSessionId, opts.projectPath),
+      ...botClaudeProjectMcpServers(opts.superoneSessionId, opts.cwd),
+    } as NonNullable<Options['mcpServers']>,
+    ...(botHomeForSession(opts.superoneSessionId) ? { strictMcpConfig: true as const } : {}),
     ...(opts.enabledSkills ? { skills: opts.enabledSkills } : {}),
     ...(opts.askUserQuestionPreviewFormat
       ? { toolConfig: { askUserQuestion: { previewFormat: opts.askUserQuestionPreviewFormat } } }

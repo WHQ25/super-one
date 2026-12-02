@@ -75,7 +75,6 @@ function makeReloader(
   harnessId: HarnessId = 'claude',
   extras: {
     syncMiniApps?: ReturnType<typeof vi.fn>
-    disableClaudeMcp?: ReturnType<typeof vi.fn>
     invalidateProjectResources?: ReturnType<typeof vi.fn>
     resolveServerSecrets?: (botId: string, configs: Array<{ name: string; env?: Record<string, string>; headers?: Record<string, string> }>) => { missingSecretsByServer: Map<string, string[]> }
   } = {},
@@ -93,7 +92,6 @@ function makeReloader(
       invalidateProjectResources: extras.invalidateProjectResources ?? vi.fn(),
     } as never,
     syncMiniApps: extras.syncMiniApps as never,
-    disableClaudeMcp: extras.disableClaudeMcp as never,
     resolveServerSecrets: extras.resolveServerSecrets as never,
   })
 }
@@ -172,10 +170,9 @@ describe('BotToolsReloader', () => {
     expect(wake).toContain('<continue-with>\nRun github issues search next\n</continue-with>')
   })
 
-  it('reloads Claude MCP servers and skills live mid-turn and disables auto project MCP', async () => {
+  it('reloads Claude MCP servers and skills live mid-turn', async () => {
     const s1 = makeSession('s1', { mcpStatuses: [{ name: 'github', status: 'connected', tools: [{ name: 'issues' }] }] })
-    const disableClaudeMcp = vi.fn()
-    const reloader = makeReloader(new Map([['s1', s1]]), 'claude', { disableClaudeMcp })
+    const reloader = makeReloader(new Map([['s1', s1]]), 'claude')
     reloader.recordLaunch('s1', home, 'claude')
 
     writeMcp({ github: { command: 'gh-mcp' } })
@@ -183,7 +180,6 @@ describe('BotToolsReloader', () => {
     const mid = await reloader.reloadForSession('s1', { midTurn: true })
     expect(mid.status).toBe('reloaded')
     expect(mid.mode).toBe('live')
-    expect(disableClaudeMcp).toHaveBeenCalledWith(home, ['github'])
     expect(s1.reloadMcpServers).toHaveBeenCalledTimes(1)
     expect(s1.reloadSkills).toHaveBeenCalledTimes(1)
     expect(s1.markNeedsRebuild).not.toHaveBeenCalled()
@@ -311,13 +307,11 @@ describe('BotToolsReloader', () => {
     const s1 = makeSession('s1', {
       reloadMcpServers: vi.fn(async () => { throw new Error('live sync failed') }),
     })
-    const disableClaudeMcp = vi.fn()
     writeMcp({
       existing: { command: 'ex-mcp' },
     })
-    const reloader = makeReloader(new Map([['s1', s1]]), 'claude', { disableClaudeMcp })
+    const reloader = makeReloader(new Map([['s1', s1]]), 'claude')
     reloader.recordLaunch('s1', home, 'claude')
-    expect(disableClaudeMcp).toHaveBeenCalledWith(home, ['existing'])
 
     writeMcp({
       existing: { command: 'ex-mcp' },

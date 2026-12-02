@@ -19,7 +19,7 @@ import { WorkDirIndicator } from './WorkDirIndicator'
 import { ClassicBranchChip } from './ClassicBranchChip'
 import { useComposerLocation } from './composer-location'
 import { useOnTurnCompleted } from '@/hooks/useOnTurnCompleted'
-import { parseToolInput } from './tool-display'
+import { parseToolInput } from '@superone/chat-view/presenters/tool-display'
 import { ToolBlock } from './ToolBlock'
 import { SubagentBlock } from './SubagentBlock'
 import {
@@ -30,7 +30,7 @@ import {
   parseTaskInput,
   resolveTaskProgressEntry,
 } from './subagent-utils'
-import { isWorkflowSmokeCheck, parseWorkflowInput, parseWorkflowLaunch, workflowToolTargetLabel } from './workflow-utils'
+import { isWorkflowSmokeCheck, parseWorkflowInput, parseWorkflowLaunch, workflowToolTargetLabel } from '@superone/chat-view/presenters/workflow-utils'
 import { WorkflowBlock } from './WorkflowBlock'
 import type { ContentBlock, GitInfo, GitInfoResult } from '@superone/shared/agent-types'
 import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'

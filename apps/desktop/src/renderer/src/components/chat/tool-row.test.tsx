@@ -2,7 +2,7 @@
 
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import { ToolName, ToolRow, ToolSummary, toolOutcomeLabel, withStreamingEllipsis } from './tool-row'
+import { ToolName, ToolRow, ToolSummary, toolOutcomeLabel, withStreamingEllipsis } from '@superone/chat-view/presenters/ToolRow'
 
 describe('ToolRow', () => {
   it('owns shared error chrome and lazily mounts progressive details', () => {

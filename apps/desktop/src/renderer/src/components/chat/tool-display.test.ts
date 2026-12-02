@@ -8,7 +8,7 @@ import {
   parseMcpToolName,
   parseToolInput,
   shortenPath,
-} from './tool-display'
+} from '@superone/chat-view/presenters/tool-display'
 
 describe('shortenPath', () => {
   it('shortens paths relative to cwd and homedir', () => {

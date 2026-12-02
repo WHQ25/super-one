@@ -11,7 +11,7 @@ import { ActionRecordingView, parseActionRecording } from './ActionRecordingView
 import {
   computerTargetBundleId,
   parseComputerResult,
-} from './computer-tool-display'
+} from '@superone/chat-view/presenters/computer-tool-display'
 import { ComputerResultView } from './computer-result-view'
 import { ToolScreenshotView } from './ToolScreenshotView'
 

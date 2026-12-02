@@ -6,11 +6,11 @@ import { buildCompactBoundaryMessage } from '@superone/shared/compact-boundary'
 import { transcriptView } from '@superone/shared/transcript-segments'
 import { compactProcessHistory } from '@superone/chat-view/fixtures/transcript-segmentation'
 import { buildCompactTurn, turnDisplayContent } from '@superone/chat-view/presenters/turn-content'
-import { TurnBodyPresenter, type TurnBodyPresenterParts, type TurnBodyPresenterRuntime } from './presenters/TurnBody'
+import { TurnBodyPresenter, type TurnBodyPresenterParts, type TurnBodyPresenterRuntime } from '@superone/chat-view/presenters/TurnBody'
 import { groupContent } from './chat-message/groupContent'
 import { isClaudePinnedSegment } from './compact-chat-mode'
-import { isHiddenToolBlock } from './tool-display'
-import { summarizeClaudeProcess } from './turn-process-stats'
+import { isHiddenToolBlock } from '@superone/chat-view/presenters/tool-display'
+import { summarizeClaudeProcess } from '@superone/chat-view/presenters/turn-process-stats'
 
 const runtime: TurnBodyPresenterRuntime = {
   isBackgroundTool: () => false,

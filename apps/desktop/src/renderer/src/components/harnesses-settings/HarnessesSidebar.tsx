@@ -21,7 +21,7 @@ import {
 } from '@superone/shared/environment/external-cli-install'
 import { Button } from '@superone/ui/components/ui/button'
 import { cn } from '@superone/ui/lib/utils'
-import { resolveSessionIcon } from '@/components/harness/resolve-session-icon'
+import { resolveSessionIcon } from '@superone/ui/components/harness/resolve-session-icon'
 import { SettingsNavGroup, SettingsNavItem } from '../settings/SettingsNav'
 import type { CatalogRow, ListItem } from './HarnessesSettingsParts'
 

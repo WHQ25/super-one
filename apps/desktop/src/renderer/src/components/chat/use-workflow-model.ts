@@ -6,7 +6,7 @@ import { bindAgentsToDag, buildDag, runtimeStatusFromAgentState, type DagRuntime
 import {
   detectWorkflowScriptLanguage,
   genericWorkflowAdapter,
-} from './workflow-utils'
+} from '@superone/chat-view/presenters/workflow-utils'
 import type { WorkflowAgentInfo } from './use-workflow-agents'
 
 export function useWorkflowScriptSource({

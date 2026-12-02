@@ -276,7 +276,7 @@ varies per harness is how good the classification is, so the gap is never "no UI
 | Shared classifier | `packages/shared/src/agent-error.ts` — `buildAgentErrorInfo(raw, overrides)`; explicit overrides always beat the text regex |
 | Renderer state | `R/stores/chat-store/event-reducer/lifecycle.ts` → `metadata.errorInfo` (no text block) |
 | **Persistence** | `M/agent/claude-session-runtime.ts` (claude/acp/opencode/cursor) **and** the codex branch of `M/session/session.ts` (codex/dsh) — two reducers, both must store it |
-| Presentation | `R/components/chat/agent-error-presentation.ts` (code→kind), `MessageErrorBadge.tsx`, i18n `chat.error.title.*` / `chat.error.hint.*` |
+| Presentation | `packages/chat-view/src/presenters/agent-error-presentation.ts` (code→kind), `MessageErrorBadge.tsx`, i18n `chat.error.title.*` / `chat.error.hint.*` |
 | Mobile | `stripMessagesForRemote` in `M/remote-control-service.ts` re-materializes the raw text — mobile has no badge |
 
 Per-harness sources, all funnelled through `buildAgentErrorInfo`:
@@ -335,7 +335,7 @@ Cheap individually, and *always* the last thing anyone remembers.
 |---|---|
 | Icon component | `packages/ui/src/components/harness/<Harness>SessionIcon.tsx` |
 | Official brand assets | `@lobehub/icons` first (`<Harness>`, `.Color`, `.Text`); add it to the importing package's dependency manifest rather than relying on workspace hoisting |
-| Icon resolution (2 paths!) | `R/components/harness/resolve-session-icon.tsx` — both `resolveSessionIcon()` **and** `resolveSessionIconFromBrandKey()` |
+| Icon resolution (2 paths!) | `packages/ui/src/components/harness/resolve-session-icon.tsx` — both `resolveSessionIcon()` **and** `resolveSessionIconFromBrandKey()` |
 | Brand hue + tokens | `packages/shared/src/harness/harness-brand.ts` |
 | Hue picker label | `R/components/sidebar/BrandColorPopover.tsx` |
 | Suggestion ordering | `R/lib/suggestion-harness-order.ts`, `R/components/chat/ChatSuggestions.tsx` (icon = `HarnessControls.PickerIcon`; visibility = `isPickerHarnessEnabled` in `R/lib/harness-visibility.ts`) |

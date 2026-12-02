@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from 'react'
 import { useActiveSession, useChatStore } from '@/stores/chat'
-import { getSubagentColorClasses, type SubagentColorClasses } from './subagent-colors'
+import { getSubagentColorClasses } from '@superone/chat-view/presenters/subagent-colors'
+import { type SubagentColorClasses } from '@superone/chat-view/presenters/SubagentBlock'
 
 /** The card's color from the session's subagent pool, drawn on first mount. */
 export function useSubagentColors(toolUseId: string): SubagentColorClasses {

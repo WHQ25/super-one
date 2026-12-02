@@ -3,9 +3,9 @@ import { useAppStore } from '@/stores/app'
 import {
   ReasoningBlock as ReasoningBlockView,
   type ReasoningBlockProps,
-} from './presenters/ReasoningBlock'
+} from '@superone/chat-view/presenters/ReasoningBlock'
 
-export type { ReasoningBlockProps } from './presenters/ReasoningBlock'
+export type { ReasoningBlockProps } from '@superone/chat-view/presenters/ReasoningBlock'
 
 function useReasoningAutoExpand(override: boolean | undefined): boolean {
   const autoExpandReasoning = useAppStore((state) => state.autoExpandReasoning)

@@ -17,7 +17,7 @@ import { callSession } from '@/lib/session-client'
 import { useAppStore } from '@/stores/app'
 import { useActiveSession, useChatStore, type SessionScope } from '@/stores/chat'
 import { useSessionScope } from '@/stores/chat-store/session-scope'
-import { parseToolInput } from './tool-display'
+import { parseToolInput } from '@superone/chat-view/presenters/tool-display'
 import {
   isSubagentToolName,
   looksLikeBackgroundSubagentAck,

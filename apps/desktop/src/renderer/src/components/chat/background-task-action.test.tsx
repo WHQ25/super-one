@@ -85,7 +85,7 @@ vi.mock('@/stores/miniapp', () => ({
   useMiniAppStore: (selector: (s: unknown) => unknown) => selector({ apps: [] }),
 }))
 
-vi.mock('./tool-display', async (importOriginal) => ({
+vi.mock('@superone/chat-view/presenters/tool-display', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
 }))
 

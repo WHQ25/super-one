@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { defineSubagentSummaryText, parseDefineSubagent } from './define-subagent-display'
+import { defineSubagentSummaryText, parseDefineSubagent } from '@superone/chat-view/presenters/define-subagent-display'
 
 describe('parseDefineSubagent', () => {
   it('parses PascalCase and normalized fields along with confirmation output', () => {

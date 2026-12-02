@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import type { WorkflowAgentRow } from '@superone/shared/agent-types'
-import type { WorkflowNormalizedAgent } from './workflow-utils'
+import type { WorkflowNormalizedAgent } from '@superone/chat-view/presenters/workflow-utils'
 
 export type WorkflowAgentInfo = WorkflowNormalizedAgent
 

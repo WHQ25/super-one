@@ -2,7 +2,7 @@
 
 import { fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { TerminalCommandOutput } from './TerminalCommandOutput'
+import { TerminalCommandOutput } from '@superone/chat-view/presenters/TerminalCommandOutput'
 
 afterEach(() => {
   vi.restoreAllMocks()

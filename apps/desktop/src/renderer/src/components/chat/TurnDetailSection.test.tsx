@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { TurnDetailSection, TurnDetailStateProvider } from './TurnDetailSection'
+import { TurnDetailSection, TurnDetailStateProvider } from '@superone/chat-view/TurnDetailSection'
 
 const runs = [
   { key: 'a', collapsible: true, content: <p>tools-1</p> },

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { resolveHarnessBrandKey } from '@superone/shared/acp-brand'
 import { HARNESS_DEFAULT_BRAND_HUE } from '@superone/shared/harness-brand'
 import type { HarnessId } from '@superone/shared/agent-types'
-import { resolveSessionIcon, resolveSessionIconFromBrandKey } from './resolve-session-icon'
+import { resolveSessionIcon, resolveSessionIconFromBrandKey } from '@superone/ui/components/harness/resolve-session-icon'
 
 const HARNESS_IDS = Object.keys(HARNESS_DEFAULT_BRAND_HUE) as HarnessId[]
 

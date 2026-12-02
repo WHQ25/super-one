@@ -17,7 +17,7 @@ import {
   resolveWorkflowAdapter,
   normalizeWorkflowRun,
   stripFileUri,
-} from './workflow-utils'
+} from '@superone/chat-view/presenters/workflow-utils'
 
 const REAL_SCRIPT = `export const meta = {
   name: 'ui-test-minimal',

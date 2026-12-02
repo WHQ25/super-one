@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mcpResourceSummaryText, parseMcpResourceBlock } from './mcp-resource-display'
+import { mcpResourceSummaryText, parseMcpResourceBlock } from '@superone/chat-view/presenters/mcp-resource-display'
 
 describe('parseMcpResourceBlock', () => {
   it('parses structured JSON resource lists and empty resource outputs', () => {

@@ -2,15 +2,15 @@ import { useMemo, useRef } from 'react'
 import type { ContentBlock } from '@superone/shared/agent-types'
 import type { MiniAppEntry } from '@superone/shared/miniapp-types'
 import { resolveMiniAppToolIdentity } from '@/lib/miniapp-tool-identity'
-import { isHiddenToolBlock, parseMcpToolName } from '../tool-display'
+import { isHiddenToolBlock, parseMcpToolName } from '@superone/chat-view/presenters/tool-display'
 import { isSubagentToolName } from '../subagent-utils'
-import { isWorkflowSmokeCheck } from '../workflow-utils'
+import { isWorkflowSmokeCheck } from '@superone/chat-view/presenters/workflow-utils'
 import {
   groupContentPresenter,
   type GroupContentPorts,
   type GroupContentResult,
   type GroupedContent,
-} from '../presenters/groupContent'
+} from '@superone/chat-view/presenters/groupContent'
 
 function createDesktopGroupContentPorts(apps: MiniAppEntry[]): GroupContentPorts {
   return {
@@ -60,4 +60,4 @@ export function useGroupedContent(content: ContentBlock[] | null, apps: MiniAppE
   }, [content, apps])
 }
 
-export type { GroupContentResult, RenderSegment } from '../presenters/groupContent'
+export type { GroupContentResult, RenderSegment } from '@superone/chat-view/presenters/groupContent'

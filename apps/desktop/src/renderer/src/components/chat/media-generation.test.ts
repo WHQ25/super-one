@@ -13,8 +13,8 @@ import {
   videoGenStatusesFromMessages,
   nativeWidgetImages,
   nativeWidgetVideos,
-} from './media-generation'
-import { collectGeneratedImages, collectGeneratedMedia, collectGeneratedVideos, isHiddenToolBlock } from './tool-display'
+} from '@superone/chat-view/presenters/media-generation'
+import { collectGeneratedImages, collectGeneratedMedia, collectGeneratedVideos, isHiddenToolBlock } from '@superone/chat-view/presenters/tool-display'
 
 /** A legacy Codex turn's gallery media, collected from its derived content as the turn does. */
 function codexTurnMedia(items: CodexMcpToolCallItem[]) {

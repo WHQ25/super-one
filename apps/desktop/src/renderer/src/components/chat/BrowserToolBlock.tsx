@@ -4,12 +4,12 @@ import {
   type BrowserDetail,
   type BrowserDownloadRuntime,
 } from '@superone/chat-view/presenters/BrowserToolBlock'
-import { parseBrowserResult, type BrowserOp } from './browser-tool-display'
+import { parseBrowserResult, type BrowserOp } from '@superone/chat-view/presenters/browser-tool-display'
 import { getStallColor, type StallLevel } from '@/lib/stall-utils'
 import { useChatStore } from '@/stores/chat-store'
 import { liveRunId, useJevRunActions } from '@/hooks/use-jev-run-actions'
 import type { RunContinuation } from '@superone/chat-view/presenters/run-display'
-import { ToolIcon } from './ToolIcon'
+import { ToolIcon } from '@superone/chat-view/presenters/ToolIcon'
 import { FileChip } from './ToolBlock'
 import { PrettyJSONCodeBlock, BrowserEvaluateView, BrowserMockView } from './tool-result-views'
 import { ToolScreenshotView } from './ToolScreenshotView'

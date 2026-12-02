@@ -3,7 +3,7 @@ import {
   manageSubagentsSummaryText,
   parseManageSubagents,
   shortenConversationId,
-} from './manage-subagents-display'
+} from '@superone/chat-view/presenters/manage-subagents-display'
 
 const ACTIVE_LIST_OUTPUT = [
   'Created At: 2026-11-12T01:16:00+08:00',

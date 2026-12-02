@@ -12,7 +12,7 @@ import {
   resolveWorkflowAdapter,
   stripWorkflowNamePrefix,
   type WorkflowSubworkflowInfo,
-} from './workflow-utils'
+} from '@superone/chat-view/presenters/workflow-utils'
 import { mergeLiveWorkflowAgents, useWorkflowAgents } from './use-workflow-agents'
 import { useWorkflowAgentTranscripts } from './use-workflow-agent-transcripts'
 import { useWorkflowLog } from './use-workflow-log'
@@ -25,7 +25,7 @@ import { StructuredOutputView } from './StructuredOutputView'
 import {
   WorkflowBlockPresenter,
   type WorkflowStructuredOutputProps,
-} from './presenters/WorkflowBlock'
+} from '@superone/chat-view/presenters/WorkflowBlock'
 
 export interface WorkflowBlockProps {
   toolBlock: ContentBlock & { type: 'tool_use' }
@@ -319,4 +319,4 @@ export function WorkflowBlock({
 export {
   WorkflowBlockPresenter,
   type WorkflowBlockPresenterProps,
-} from './presenters/WorkflowBlock'
+} from '@superone/chat-view/presenters/WorkflowBlock'

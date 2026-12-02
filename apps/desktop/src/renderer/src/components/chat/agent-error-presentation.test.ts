@@ -3,7 +3,7 @@ import {
   buildAgentErrorClipboardText,
   buildAgentErrorDetails,
   resolveAgentErrorKind,
-} from './agent-error-presentation'
+} from '@superone/chat-view/presenters/agent-error-presentation'
 
 describe('resolveAgentErrorKind', () => {
   it.each([

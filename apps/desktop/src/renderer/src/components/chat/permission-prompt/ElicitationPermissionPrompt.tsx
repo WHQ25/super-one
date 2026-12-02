@@ -8,7 +8,7 @@ import { requestOpenExternalLink } from '@/lib/external-link'
 import { SchemaFormComposer } from '../../schema-form/SchemaFormComposer'
 import type { useMcpFormResources } from '../../schema-form/use-mcp-form-resources'
 import { PermissionActionButton } from '../PermissionActionBar'
-import { ToolIcon } from '../ToolIcon'
+import { ToolIcon } from '@superone/chat-view/presenters/ToolIcon'
 
 export function ElicitationPermissionPrompt({
   request,

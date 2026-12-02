@@ -16,7 +16,7 @@ import type {
   SessionAgentLaunchSettings,
   SessionAgentProfile,
 } from '@superone/shared/agent-types'
-import { resolveSessionIcon, resolveSessionIconFromBrandKey } from '@/components/harness/resolve-session-icon'
+import { resolveSessionIcon, resolveSessionIconFromBrandKey } from '@superone/ui/components/harness/resolve-session-icon'
 import { resolveHarnessControls } from '@/harness-ui/controls'
 import { useAppStore } from '@/stores/app'
 import { HarnessPermissionPopover } from './HarnessPermissionPopover'

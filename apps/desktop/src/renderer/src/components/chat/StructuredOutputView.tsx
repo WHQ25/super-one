@@ -1,8 +1,8 @@
 import { useMemo } from 'react'
 import { HighlightedCodeBlock } from './CodeBlock'
 import { codePlugin } from './chat-shared'
-import { ToolIcon } from './ToolIcon'
-import { getToolDisplay } from './tool-display'
+import { ToolIcon } from '@superone/chat-view/presenters/ToolIcon'
+import { getToolDisplay } from '@superone/chat-view/presenters/tool-display'
 import { STRUCTURED_OUTPUT_TOOL } from './subagent-utils'
 
 export function StructuredOutputBlock({ data }: { data: unknown }) {

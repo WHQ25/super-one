@@ -1,7 +1,7 @@
 import type { TurnPlanPresenterProps } from '@superone/chat-view/presenters/TurnBody'
 import { CopyableMarkdown } from './CopyableMarkdown'
 import { CodexPlanImplementFooter } from './CodexPlanImplementFooter'
-import { CodexPlanBlockPresenter } from './presenters/CodexPlanBlock'
+import { CodexPlanBlockPresenter } from '@superone/chat-view/presenters/CodexPlanBlock'
 import { fileLinkComponents } from './chat-markdown-components'
 import { usePlanFullscreen } from './plan-fullscreen-context'
 

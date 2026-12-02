@@ -3,7 +3,7 @@ import { codexAsyncQuestionQueue, pendingCodexAsyncQuestions } from '@superone/s
 import { neutralSelection } from '@/harness-ui/neutral-selection'
 import { HARNESS_STRATEGIES } from '@/harness-ui/strategies'
 import type { SelectionAccess } from '@/harness-ui/strategy'
-import { videoGenStatusesFromMessages } from '@/components/chat/media-generation'
+import { videoGenStatusesFromMessages } from '@superone/chat-view/presenters/media-generation'
 import type { ChatStore, PerSessionState, PersistedSessionState, ProjectState } from '../types'
 import { restoredTodos, todoListUpdate } from '@superone/chat-core'
 import { findLatestCodexUsage } from './codex-usage'

@@ -6,7 +6,7 @@ import {
   countPrefixedDiffDelta,
   computeLineDelta,
   computeStreamingEditDelta,
-} from './tool-block-utils'
+} from '@superone/chat-view/presenters/tool-block-utils'
 
 describe('tryPrettifyJson', () => {
   it('should return prettified JSON for valid object input', () => {

@@ -6,7 +6,7 @@ import { DEFAULT_WINDOW_BUDGET, selectTranscriptWindow } from '@superone/shared/
 import { windowSource } from '@superone/shared/transcript-window/window-fixtures'
 import { applyWindowResult, EMPTY_WINDOW_LOOKUP, materializeWindowMessage } from '@superone/shared/transcript-window/window-store'
 import { groupContent } from './chat-message/groupContent'
-import { collectGeneratedImages, collectGeneratedVideos, isHiddenToolBlock } from './tool-display'
+import { collectGeneratedImages, collectGeneratedVideos, isHiddenToolBlock } from '@superone/chat-view/presenters/tool-display'
 
 describe('native gallery through a remote transcript window', () => {
   it.each(['claude', 'codex', 'grok-build'])('keeps the %s gallery when its input contains a 42 KB image', (providerId) => {

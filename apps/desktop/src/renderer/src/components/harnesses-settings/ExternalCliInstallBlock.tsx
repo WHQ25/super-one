@@ -9,7 +9,7 @@ import { codePlugin, codePluginLight } from '@/components/chat/code-plugins'
 import {
   HighlightedCodeBlockPresenter,
   type HighlightedCodeBlockPresenterPorts,
-} from '@/components/chat/presenters/CodeBlock'
+} from '@superone/chat-view/presenters/CodeBlock'
 import { ReadOnlyTerminal } from '@/components/coding/ReadOnlyTerminal'
 import { useIsDark } from '@/hooks/use-is-dark'
 import type { CliInstallUiState } from '@/hooks/use-external-cli-install'

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { getBrowserOp, browserVerbKey, isReadBrowserOp, browserInputSummary, parseBrowserResult, parseListDownloadsResult } from './browser-tool-display'
+import { getBrowserOp, browserVerbKey, isReadBrowserOp, browserInputSummary, parseBrowserResult, parseListDownloadsResult } from '@superone/chat-view/presenters/browser-tool-display'
 
 describe('getBrowserOp', () => {
   it('strips the browser_ prefix for known ops', () => {

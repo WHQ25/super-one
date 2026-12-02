@@ -6,7 +6,7 @@ import { DeferredDetailStatus, useDeferredToolDetail } from '@superone/chat-view
 import { useActiveSession } from '@/stores/chat'
 import { AnsiText } from '@/lib/ansi'
 import { FileChip } from './FileChip'
-import { shortenPath } from './tool-display'
+import { shortenPath } from '@superone/chat-view/presenters/tool-display'
 
 type CodexCommandBlockProps = { item: CodexCommandExecutionItem; isStreaming: boolean }
 

@@ -9,7 +9,7 @@ import { DetailViews } from '@superone/runtime/stream/delivery/projection'
 import { createDetailClient, type DetailTransport } from '@superone/chat-core'
 import { DetailScopeProvider } from '@superone/chat-view/detail-scope'
 import { turnDisplayContent } from '@superone/chat-view/presenters/turn-content'
-import { TurnBlockPresenter, type TurnBodyPresenterParts, type TurnBodyPresenterRuntime } from './presenters/TurnBody'
+import { TurnBlockPresenter, type TurnBodyPresenterParts, type TurnBodyPresenterRuntime } from '@superone/chat-view/presenters/TurnBody'
 
 vi.mock('@/stores/chat', () => ({
   useChatStore: (selector: (state: unknown) => unknown) => selector({ toolRenderers: {}, activeProject: '/proj', projectSessions: {} }),

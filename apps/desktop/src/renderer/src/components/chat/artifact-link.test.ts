@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { artifactLinkLabel, parseArtifactList, resolveArtifactLink } from './artifact-link'
+import { artifactLinkLabel, parseArtifactList, resolveArtifactLink } from '@superone/chat-view/presenters/artifact-link'
 
 describe('artifactLinkLabel', () => {
   it('drops the scheme and a trailing slash so the label fits a tool row', () => {

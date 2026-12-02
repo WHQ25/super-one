@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseScheduleBlock, scheduleBlockSummaryText } from './schedule-block-display'
+import { parseScheduleBlock, scheduleBlockSummaryText } from '@superone/chat-view/presenters/schedule-block-display'
 
 describe('parseScheduleBlock', () => {
   it('parses one-shot timer args and background task transcript output', () => {

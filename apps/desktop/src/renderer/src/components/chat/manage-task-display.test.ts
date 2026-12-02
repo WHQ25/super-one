@@ -5,7 +5,7 @@ import {
   manageTaskSummaryText,
   parseManageTask,
   shortenTaskId,
-} from './manage-task-display'
+} from '@superone/chat-view/presenters/manage-task-display'
 
 const TASK_TABLE = [
   '| Start Time | Task ID | Tool | Description |',

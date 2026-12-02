@@ -8,7 +8,7 @@ import { BOT_HARNESS_IDS, type BotComputer, type BotConfirmEnvironmentOption } f
 import { isEnvironment } from '@superone/shared/environment/client-view'
 import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
 import { catalogFromHarnessIds, isCatalogHarnessEnabled, type HarnessCatalogStatus } from '@/lib/harness-visibility'
-import { resolveSessionIcon } from '@/components/harness/resolve-session-icon'
+import { resolveSessionIcon } from '@superone/ui/components/harness/resolve-session-icon'
 
 export function BotHarnessIcon({
   harnessId,

@@ -80,8 +80,8 @@ vi.mock('@/components/ui/tooltip', () => ({
   TooltipProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
   TooltipTrigger: ({ children }: { children: ReactNode }) => <>{children}</>,
 }))
-vi.mock('./ToolIcon', () => ({ ToolIcon: () => <span>icon</span> }))
-vi.mock('./tool-display', async (importOriginal) => ({
+vi.mock('@superone/chat-view/presenters/ToolIcon', () => ({ ToolIcon: () => <span>icon</span> }))
+vi.mock('@superone/chat-view/presenters/tool-display', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   getToolDisplay: () => ({ icon: 'terminal', summary: 'ls' }),
   extractPartialToolInput: () => ({}),

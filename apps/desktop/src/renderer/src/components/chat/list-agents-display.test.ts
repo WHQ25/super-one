@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { agentGroupCounts, parseListAgents } from './list-agents-display'
+import { agentGroupCounts, parseListAgents } from '@superone/chat-view/presenters/list-agents-display'
 
 /** Captured verbatim from a real `ListAgents` call — spacing included. */
 const ROSTER = [

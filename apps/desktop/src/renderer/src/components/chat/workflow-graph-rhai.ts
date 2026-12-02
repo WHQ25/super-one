@@ -8,7 +8,7 @@
  */
 
 import type { WorkflowAgentSpec, WorkflowBlock, WorkflowGraph } from './workflow-graph'
-import { looksLikeRhaiWorkflow } from './workflow-utils'
+import { looksLikeRhaiWorkflow } from '@superone/chat-view/presenters/workflow-utils'
 
 export { looksLikeRhaiWorkflow }
 

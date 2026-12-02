@@ -1,7 +1,7 @@
 import { parse } from 'acorn'
 import { looksLikeRhaiWorkflow, parseRhaiWorkflowGraph } from './workflow-graph-rhai'
 import { parsePythonWorkflowGraph } from './workflow-graph-python'
-import { looksLikePythonWorkflow } from './workflow-utils'
+import { looksLikePythonWorkflow } from '@superone/chat-view/presenters/workflow-utils'
 
 export interface WorkflowAgentSpec {
   label?: string

@@ -3,7 +3,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { BrowserToolBlockPresenter } from '@superone/chat-view/presenters/BrowserToolBlock'
-import { getBrowserOp } from './browser-tool-display'
+import { getBrowserOp } from '@superone/chat-view/presenters/browser-tool-display'
 
 const mixedResult = JSON.stringify({
   screenshot: { path: '/tmp/browser.png', width: 800, height: 600 },

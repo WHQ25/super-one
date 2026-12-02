@@ -5,7 +5,7 @@ import {
 } from '@superone/chat-view/presenters/DeviceToolBlock'
 import { getStallColor, type StallLevel } from '@/lib/stall-utils'
 import { liveRunId, useJevRunActions } from '@/hooks/use-jev-run-actions'
-import { parseDeviceResult } from './device-tool-display'
+import { parseDeviceResult } from '@superone/chat-view/presenters/device-tool-display'
 import { ActionRecordingView, parseActionRecording } from './ActionRecordingView'
 import { PrettyJSONCodeBlock } from './tool-result-views'
 import { ToolScreenshotView } from './ToolScreenshotView'

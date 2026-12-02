@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next'
 import {
   CollapsibleOutputPresenter,
   type CollapsibleOutputPresenterProps,
-} from './presenters/CollapsibleOutput'
+} from '@superone/chat-view/presenters/CollapsibleOutput'
 
 export interface CollapsibleOutputProps {
   text: string

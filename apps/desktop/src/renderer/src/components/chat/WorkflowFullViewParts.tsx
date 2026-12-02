@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Bot, ChevronRight, Wrench } from 'lucide-react'
 import { cn } from '@superone/ui/lib/utils'
 import { Streamdown } from 'streamdown'
-import type { SubagentColorClasses } from './subagent-colors'
+import type { SubagentColorClasses } from '@superone/chat-view/presenters/SubagentBlock'
 import { HighlightedCodeBlock } from './CodeBlock'
 import type { WorkflowAgentInfo } from './use-workflow-agents'
 import { useSubagentJsonl } from './use-subagent-jsonl'
@@ -14,7 +14,7 @@ import {
   detectWorkflowScriptLanguage,
   workflowAgentIconClass,
   type WorkflowScriptLanguage,
-} from './workflow-utils'
+} from '@superone/chat-view/presenters/workflow-utils'
 import {
   streamdownPlugins,
   streamdownRehypePlugins,

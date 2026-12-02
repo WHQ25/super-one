@@ -279,8 +279,10 @@ recovery, framing and routed contracts are in
 shadcn/ui primitives live in `packages/ui` (shared by desktop + web). All other components are app-specific and live under `apps/desktop`:
 
 ```
-packages/ui/src/components/ui/  — shadcn/ui primitives (New York style) + Lucide icons,
-                                  consumed via `@superone/ui/components/ui/<name>`
+packages/ui/src/components/ui/     — shadcn/ui primitives (New York style) and generic
+                                     extensions, via `@superone/ui/components/ui/<name>`
+packages/ui/src/components/icons/  — icon components (file, GitHub, MCP, mention icons)
+packages/ui/src/components/chat/   — chat domain components desktop and chat-view share
 
 apps/desktop/src/renderer/src/components/
 ├── annotations/  — sticky-note comment layer shared by chat, coding and review

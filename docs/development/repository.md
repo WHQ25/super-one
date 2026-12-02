@@ -21,7 +21,7 @@ super-one/
     relay-client/    — Pure-TS relay/LAN crypto, ACK, buffer-first, RPC
     chat-core/       — shared chat reducer (applyEventToSession), used by desktop and mobile
     chat-view/       — shared DOM transcript renderer (desktop + mobile WebView)
-    ui/              — shadcn primitives + OKLch theme CSS, shared by desktop + web
+    ui/              — shadcn primitives (`components/ui`), icons, chat pieces desktop shares (`components/chat`, `lib/chat`), OKLch theme CSS
     runtime/         — @superone/runtime — session/fs/git/lease/spawn-env/crypto (always needed; depends on chat-core and relay-client)
     claude/          — @superone/claude — Claude harness (opt-in)
     codex/           — @superone/codex — Codex harness (opt-in)

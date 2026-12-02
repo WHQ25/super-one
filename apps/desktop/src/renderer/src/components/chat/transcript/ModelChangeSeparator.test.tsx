@@ -5,7 +5,7 @@ import { render, screen } from '@testing-library/react'
 import type { ModelOption } from '@superone/shared/agent-types'
 import { ModelChangeSeparator } from './ModelChangeSeparator'
 
-vi.mock('@/components/providers/ModelGlyph', () => ({
+vi.mock('@/components/settings/providers/ModelGlyph', () => ({
   ModelGlyph: ({ modelId, modelName }: { modelId: string; modelName?: string | null }) => (
     <span data-testid={`model-glyph-${modelId}`} data-model-name={modelName ?? ''} />
   ),

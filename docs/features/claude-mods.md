@@ -186,5 +186,5 @@ question wrapped (keyboard and touch) or refused, command output rewritten or
 wrapped, theme and backdrop, theme colors only, theme behind the title, tinted
 surfaces light / dark, shell tint light / dark / narrow), `packages/chat-view/src/bottom-dock.stories.tsx` (Chat/Mobile bottom
 dock: the phone's question and command output cards) and
-`apps/desktop/src/renderer/src/components/PluginsPage.stories.tsx` (installed
+`apps/desktop/src/renderer/src/components/settings/plugins/PluginsPage.stories.tsx` (installed
 mods, review and options, review loading and unavailable).

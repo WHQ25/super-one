@@ -248,7 +248,7 @@ renders as generic `use tool` is not done.
 | Context gauge | `R/components/chat/composer/ContextUsage.tsx` + `SessionBackend.getContextUsage()`, gated by `HARNESS_CAPABILITIES.supportsContextUsage` |
 | Account limits gauge | `SessionBackend.getRateLimits?()` — optional, omit when the provider has none |
 | Per-turn accounting | `message_usage` event (tokens, cost, contextWindow) |
-| Usage page | `M/usage-stats-service.ts` (`HarnessKind`, provider→kind mapping), `R/components/UsagePage.tsx`, `R/components/usage-model-presentation.ts` |
+| Usage page | `M/usage-stats-service.ts` (`HarnessKind`, provider→kind mapping), `R/components/settings/pages/UsagePage.tsx`, `R/components/settings/pages/usage-model-presentation.ts` |
 
 `HarnessKind` in `usage-stats-service.ts` is **not** `HarnessId` — it splits ACP into `grok`. Adding a
 harness id without adding a `HarnessKind` gives a permanently empty usage row with no error.
@@ -340,11 +340,11 @@ Cheap individually, and *always* the last thing anyone remembers.
 | Hue picker label | `R/components/sidebar/BrandColorPopover.tsx` |
 | Suggestion ordering | `R/lib/suggestion-harness-order.ts`, `R/components/chat/chat-suggestions/ChatSuggestions.tsx` (icon = `HarnessControls.PickerIcon`; visibility = `isPickerHarnessEnabled` in `R/lib/harness-visibility.ts`) |
 | Order validation + persistence | `M/app-settings-service.ts` — `HARNESS_IDS`, `parseSuggestionHarnessKey`, `isHarnessOrderKey`, `readHarnessOrder`, default/secondary derivation |
-| Harness settings catalog | `R/components/HarnessesSettingsPage.tsx` — exhaustive `CATALOG_HARNESS_META` over `NODE_HARNESS_IDS` |
+| Harness settings catalog | `R/components/settings/pages/HarnessesSettingsPage.tsx` — exhaustive `CATALOG_HARNESS_META` over `NODE_HARNESS_IDS` |
 | Session create menu | `R/lib/session-menu-items.ts` |
 | Onboarding | `R/components/onboarding/OnboardingDiscover.tsx` |
 | Strings | `packages/shared/src/i18n/{en,zh}.ts` — **both** |
-| Regression tests | `M/app-settings-service.test.ts`, `R/lib/suggestion-harness-order.test.ts`, `R/components/HarnessesSettingsPage.test.tsx` |
+| Regression tests | `M/app-settings-service.test.ts`, `R/lib/suggestion-harness-order.test.ts`, `R/components/settings/pages/HarnessesSettingsPage.test.tsx` |
 
 Brand hue only applies in light mode by design; dark mode never reads it. Non-React consumers must
 stamp the hue explicitly at their entry CSS (default 240).
@@ -371,8 +371,8 @@ generic Lucide placeholder. Use `.Color` when the product calls for the brand-co
 | Base SessionProvider identity | `packages/shared/src/session-provider-definitions.ts`; desktop `M/database-migrations.ts`; node `packages/runtime/src/{db/database.ts,session/session-provider-store.ts}` |
 | Runtime resolution | `M/harness/{host,resolve-runtime,scan-cli,bundled-fallback,tarball-installer}.ts` |
 | Enable / readiness | `packages/runtime/src/harness/{enable,runtime-ready}.ts` |
-| Settings UI | `R/components/HarnessesSettingsPage.tsx` — add exhaustive catalog metadata and cover enabled/disabled rendering in its test |
-| Auth UI | `R/components/<Harness>AuthSettings.tsx`, `AppSettingsPage.tsx` |
+| Settings UI | `R/components/settings/pages/HarnessesSettingsPage.tsx` — add exhaustive catalog metadata and cover enabled/disabled rendering in its test |
+| Auth UI | `R/components/settings/harnesses-settings/<Harness>AuthSettings.tsx`, `AppSettingsPage.tsx` |
 | **Visibility gate** | `R/lib/harness-visibility.ts` |
 
 `NodeHarnessId` (`acp-grok`) and `HarnessId` (`acp`) are different id spaces — convert with

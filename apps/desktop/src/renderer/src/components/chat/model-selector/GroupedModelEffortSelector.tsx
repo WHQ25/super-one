@@ -23,7 +23,7 @@ import { IconButton } from '@superone/ui/components/ui/icon-button'
 import { ScrollArea } from '@superone/ui/components/ui/scroll-area'
 import { Switch } from '@superone/ui/components/ui/switch'
 import { cn } from '@superone/ui/lib/utils'
-import { ProviderOptionLabel } from '@/components/providers/DefaultProviderRow'
+import { ProviderOptionLabel } from '@/components/settings/providers/DefaultProviderRow'
 
 export interface SelectorModelOption {
   id: string

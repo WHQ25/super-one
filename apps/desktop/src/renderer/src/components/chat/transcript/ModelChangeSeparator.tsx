@@ -2,7 +2,7 @@ import { useId } from 'react'
 import type { ModelChangeMeta, ModelOption } from '@superone/shared/agent-types'
 import { ArrowRight } from 'lucide-react'
 import { cn } from '@superone/ui/lib/utils'
-import { ModelGlyph } from '@/components/providers/ModelGlyph'
+import { ModelGlyph } from '@/components/settings/providers/ModelGlyph'
 import { resolveModelDisplayName } from './ModelFallbackRow'
 
 function ModelChip({ modelId, models }: { modelId: string; models: readonly ModelOption[] }) {

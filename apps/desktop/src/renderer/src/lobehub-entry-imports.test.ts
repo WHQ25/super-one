@@ -17,8 +17,8 @@ const ROOTS = ['apps/desktop/src/renderer/src', 'packages/ui/src', 'packages/cha
 
 /** `ModelIcon` resolves a model id against every brand, so it needs the full set. */
 const NEEDS_EVERY_BRAND = new Set([
-  'apps/desktop/src/renderer/src/components/providers/ModelGlyph.tsx',
-  'apps/desktop/src/renderer/src/components/providers/ModelMappingField.tsx',
+  'apps/desktop/src/renderer/src/components/settings/providers/ModelGlyph.tsx',
+  'apps/desktop/src/renderer/src/components/settings/providers/ModelMappingField.tsx',
 ])
 
 const VALUE_IMPORT = /^import\s+(?!type\b)[^'"]*?from\s+['"](@lobehub\/(?:icons|ui)[^'"]*)['"]/gm

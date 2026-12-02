@@ -283,7 +283,8 @@ packages/ui/src/components/ui/  — shadcn/ui primitives (New York style) + Luci
                                   consumed via `@superone/ui/components/ui/<name>`
 
 apps/desktop/src/renderer/src/components/
-├── chat/         — ChatPanel, ChatContent, ChatMessage
+├── chat/         — ChatPanel, SessionPane, side chat, status bar and shared chat utilities
+│   ├── transcript/         — ChatContent, ChatMessage, turn rows, notices, user bubbles, transcript virtualization
 │   ├── tool-blocks/        — ToolBlock and per-tool blocks, rows and result views
 │   ├── composer/           — ChatComposerShell, ChatInput, composer slot, drafts, media composers
 │   │   ├── mentions/       — mention popup, chips and Tiptap @mention extension

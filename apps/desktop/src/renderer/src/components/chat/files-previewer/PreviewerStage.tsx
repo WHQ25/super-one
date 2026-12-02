@@ -9,7 +9,7 @@ import type { PreviewerFile } from '@superone/shared/generative-ui/native-widget
 import { PdfPreview } from '@/components/chat/PdfPreview'
 import { OfficePreview } from '@/components/coding/OfficePreview'
 import { CopyableMarkdown } from '@/components/chat/CopyableMarkdown'
-import { VirtualMarkdownViewport } from '@/components/chat/VirtualMarkdownViewport'
+import { VirtualMarkdownViewport } from '@/components/chat/transcript/VirtualMarkdownViewport'
 import { MarkdownAudioPlayer, MarkdownVideoPlayer } from '@/components/chat/markdown-media-player'
 import { localFileUrlToPath } from '@/lib/path-utils'
 import { isAbsoluteLocalPath } from '@/lib/file-link'

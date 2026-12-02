@@ -1,4 +1,4 @@
-import { mockIpc } from '../../../../../.storybook/mock-ipc'
+import { mockIpc } from '../../../../../../.storybook/mock-ipc'
 
 /** External boundaries shared by transcript stories; production stores stay real. */
 export function mockTranscriptIpc(): void {

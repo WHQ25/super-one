@@ -51,7 +51,7 @@ vi.mock('@/components/bots/BotEmptyState', () => ({
   ),
 }))
 
-vi.mock('../ChatSuggestions', () => ({
+vi.mock('../../ChatSuggestions', () => ({
   ChatSuggestions: () => <div data-testid="chat-suggestions" />,
 }))
 
@@ -68,7 +68,7 @@ vi.mock('../RemoteTranscriptChrome', () => ({
   RemoteTranscriptEdges: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }))
 
-vi.mock('../SelectionContextMenu', () => ({
+vi.mock('../../SelectionContextMenu', () => ({
   SelectionContextMenuZone: ({ children, className }: { children: React.ReactNode; className?: string }) => (
     <div className={className}>{children}</div>
   ),

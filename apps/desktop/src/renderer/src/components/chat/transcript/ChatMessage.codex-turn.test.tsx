@@ -8,16 +8,16 @@ import { withCodexContent } from '@superone/shared/codex-content'
 import { createDefaultPerSessionState, createDefaultProjectState, SessionScopeProvider, useChatStore } from '@/stores/chat'
 import { useAppStore } from '@/stores/app'
 import { useMiniAppStore } from '@/stores/miniapp'
-import { PlanFullscreenContext } from './plan/plan-fullscreen-context'
+import { PlanFullscreenContext } from '../plan/plan-fullscreen-context'
 
-vi.mock('./CopyableMarkdown', async (importOriginal) => ({
-  ...await importOriginal<typeof import('./CopyableMarkdown')>(),
+vi.mock('../CopyableMarkdown', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../CopyableMarkdown')>(),
   CopyableMarkdown: ({ text, projectPath }: { text: string; projectPath?: string | null }) => <div data-markdown-project={projectPath}>{text}</div>,
 }))
 
 // Commands keep their real row (the parsed command block); other tools are stubs.
-vi.mock('./tool-blocks/ToolBlock', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('./tool-blocks/ToolBlock')>()
+vi.mock('../tool-blocks/ToolBlock', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../tool-blocks/ToolBlock')>()
   return {
     ...actual,
     ToolBlock: (props: Parameters<typeof actual.ToolBlock>[0]) => props.toolName === 'Bash' ? <actual.ToolBlock {...props} /> : (

@@ -14,7 +14,7 @@ import { desktopDetailClient } from '@/lib/desktop-detail-client'
 import { handleSessionToolChunk } from '@superone/runtime/server/rpc-session-tool-chunk'
 import type { RpcContext } from '@superone/runtime/server/rpc-context'
 import { useChatStore, createDefaultPerSessionState, createDefaultProjectState } from '@/stores/chat'
-import { forEachAgentEventPayload } from '../../../../preload/agent-event-payload'
+import { forEachAgentEventPayload } from '../../../../../preload/agent-event-payload'
 import { ToolBodyCache } from '@/lib/tool-body-cache'
 import { useRemoteToolMessages } from './use-remote-tool-messages'
 

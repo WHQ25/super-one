@@ -184,7 +184,7 @@ as the host's `Block`. The composer's chips (attachment, paste, quotes, mention
 icons) are the same presenters. What differs per host is a `UserBubblePorts`
 object (`presenters/user-bubble-ports.tsx`) provided by context:
 
-| Port | Desktop (`components/chat/user-bubble-ports.tsx`) | Phone (`portable-user-bubble-ports.tsx`) |
+| Port | Desktop (`components/chat/transcript/user-bubble-ports.tsx`) | Phone (`portable-user-bubble-ports.tsx`) |
 |---|---|---|
 | `MentionIcon` | mini-app / desktop-app / MCP icons from stores and IPC, image file thumbnails | `mentionArtwork` and `mcpIcons` from the projection |
 | `FileMention` | click opens, icon drags, right-click file menu | tap → `previewFile` |
@@ -199,7 +199,7 @@ attributes and which keywords are painted stay in the presenters.
 
 Every harness's assistant turn is `message.content`, and both hosts draw it
 with `TurnBodyPresenter` (`presenters/TurnBody.tsx`): the desktop with its parts
-in `components/chat/ChatMessage.tsx`, the phone with the portable parts in
+in `components/chat/transcript/ChatMessage.tsx`, the phone with the portable parts in
 `PortableTurnAdapters.tsx`. A harness feature needs a content block or an
 event, not a renderer branch.
 

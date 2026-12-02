@@ -10,7 +10,7 @@ import { rememberMcpMentionIcons } from '@/components/mcp-apps/mention-icons'
 import { MentionNode } from './mention-node'
 import { AttachmentNode } from '../attachment-node'
 import { PasteChipNode } from '../paste-chip-node'
-import { DesktopUserBubblePorts } from '../../user-bubble-ports'
+import { DesktopUserBubblePorts } from '../../transcript/user-bubble-ports'
 import { ChipSelection } from '../chip-selection'
 import { CAD_ICON } from '@/components/mcp-apps/story-fixture'
 

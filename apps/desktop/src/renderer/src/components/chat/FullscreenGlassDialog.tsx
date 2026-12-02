@@ -7,7 +7,7 @@ import {
   DialogTitle,
   DialogDescription,
 } from '@superone/ui/components/ui/dialog'
-import { VirtualTranscriptContext } from './virtual-transcript-context'
+import { VirtualTranscriptContext } from './transcript/virtual-transcript-context'
 
 export function FullscreenGlassDialog({ open, onOpenChange, title, children }: {
   open: boolean

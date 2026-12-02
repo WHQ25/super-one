@@ -10,7 +10,7 @@ import {
 } from '@/stores/chat'
 import { useSettingsStore } from '@/stores/settings'
 import { useQueuedSteeringStore } from '@/stores/queued-steering'
-import { ChatContent } from '../ChatContent'
+import { ChatContent } from '../transcript/ChatContent'
 
 const STORY_PROJECT = '__storybook__'
 const STORY_SESSION = 'sb'

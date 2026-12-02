@@ -282,5 +282,5 @@ characters), and a 2 MiB cached window per session inside the existing blob pool
 - [Shared load contract](../../packages/shared/src/environment/session-messages.ts)
 - [Active-turn supplementation](../../packages/shared/src/environment/session-message-range.ts)
 - [Desktop session read model](../../apps/desktop/src/main/node-host/desktop-session-reads.ts)
-- [Desktop transcript virtualization](../../apps/desktop/src/renderer/src/components/chat/VirtualTranscriptList.tsx)
+- [Desktop transcript virtualization](../../apps/desktop/src/renderer/src/components/chat/transcript/VirtualTranscriptList.tsx)
 - [Mobile transcript guidance](../../apps/mobile/docs/agent-reference/transcript.md)

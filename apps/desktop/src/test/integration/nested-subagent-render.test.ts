@@ -12,7 +12,7 @@
 import { describe, it, expect } from 'vitest'
 import type { AgentEvent, ContentBlock } from '@superone/shared/agent-types'
 import { applyContentDelta } from '@superone/shared/content-delta'
-import { groupContent } from '../../renderer/src/components/chat/ChatMessage'
+import { groupContent } from '../../renderer/src/components/chat/transcript/ChatMessage'
 import { collectBackgroundActivities } from '../../renderer/src/components/chat/ChatStatusBar'
 import rawFixture from '../fixtures/recordings/nested-subagent-render.emit.json'
 

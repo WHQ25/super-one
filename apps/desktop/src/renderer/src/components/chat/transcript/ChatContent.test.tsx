@@ -134,11 +134,11 @@ vi.mock('@superone/ui/components/ui/icon-button', () => ({
   ),
 }))
 
-vi.mock('./composer/ChatInput', () => ({ ChatInput: () => <div data-testid="chat-input" /> }))
-vi.mock('./ChatStatusBar', () => ({ ChatStatusBar: () => <div data-testid="chat-status-bar" /> }))
+vi.mock('../composer/ChatInput', () => ({ ChatInput: () => <div data-testid="chat-input" /> }))
+vi.mock('../ChatStatusBar', () => ({ ChatStatusBar: () => <div data-testid="chat-status-bar" /> }))
 vi.mock('./ChatMessage', async () => {
-  const { useWorkflowNavigation } = await import('./workflow/workflow-navigation-context')
-  const { useSubagentNavigation } = await import('./subagent/subagent-navigation-context')
+  const { useWorkflowNavigation } = await import('../workflow/workflow-navigation-context')
+  const { useSubagentNavigation } = await import('../subagent/subagent-navigation-context')
   return {
     ChatMessage: ({ message, hideUserActions, hideCopyActions, pendingTurn, apiRetry }: {
       message?: { role?: string; content?: Array<{ type: string; text?: string }> }
@@ -190,15 +190,15 @@ vi.mock('./ChatMessage', async () => {
     TurnMetaIndicator: () => <div data-testid="turn-meta" />,
   }
 })
-vi.mock('./workflow/WorkflowFullView', () => ({
+vi.mock('../workflow/WorkflowFullView', () => ({
   WorkflowFullView: ({ view }: { view: { name: string } }) => (
     <div data-testid="workflow-full-view">{view.name}</div>
   ),
 }))
-vi.mock('./subagent/SubagentFullView', () => ({
+vi.mock('../subagent/SubagentFullView', () => ({
   SubagentFullView: () => <div data-testid="subagent-full-view" />,
 }))
-vi.mock('./ChatSuggestions', async () => {
+vi.mock('../ChatSuggestions', async () => {
   const { useEffect } = await import('react')
   return {
     ChatSuggestions: ({ draft }: { draft?: boolean }) => {
@@ -207,13 +207,13 @@ vi.mock('./ChatSuggestions', async () => {
     },
   }
 })
-vi.mock('./prompts/permission/PermissionPrompt', () => ({ PermissionPrompt: ({ request }: { request?: PermissionRequest }) => <div data-testid="permission-prompt" data-request-tool={request?.toolName} /> }))
-vi.mock('./RealtimeCallIndicator', () => ({ RealtimeCallIndicator: () => <div data-testid="realtime-call-indicator" /> }))
-vi.mock('./prompts/AskUserQuestionPrompt', () => ({ AskUserQuestionPrompt: () => <div data-testid="ask-user-question" /> }))
-vi.mock('./CursorApiKeyDialog', () => ({ CursorApiKeyDialog: () => <div data-testid="cursor-api-key-dialog" /> }))
-vi.mock('./TodoPopup', () => ({ TodoPopup: () => <div data-testid="todo-popup" /> }))
-vi.mock('./prompts/PlanApprovalPrompt', () => ({ PlanApprovalPrompt: () => <div data-testid="plan-approval" /> }))
-vi.mock('./plan/CodexPlanFullscreenView', () => ({ CodexPlanFullscreenView: () => <div data-testid="codex-plan-fullscreen" /> }))
+vi.mock('../prompts/permission/PermissionPrompt', () => ({ PermissionPrompt: ({ request }: { request?: PermissionRequest }) => <div data-testid="permission-prompt" data-request-tool={request?.toolName} /> }))
+vi.mock('../RealtimeCallIndicator', () => ({ RealtimeCallIndicator: () => <div data-testid="realtime-call-indicator" /> }))
+vi.mock('../prompts/AskUserQuestionPrompt', () => ({ AskUserQuestionPrompt: () => <div data-testid="ask-user-question" /> }))
+vi.mock('../CursorApiKeyDialog', () => ({ CursorApiKeyDialog: () => <div data-testid="cursor-api-key-dialog" /> }))
+vi.mock('../TodoPopup', () => ({ TodoPopup: () => <div data-testid="todo-popup" /> }))
+vi.mock('../prompts/PlanApprovalPrompt', () => ({ PlanApprovalPrompt: () => <div data-testid="plan-approval" /> }))
+vi.mock('../plan/CodexPlanFullscreenView', () => ({ CodexPlanFullscreenView: () => <div data-testid="codex-plan-fullscreen" /> }))
 
 class MockResizeObserver {
   observe(): void {}

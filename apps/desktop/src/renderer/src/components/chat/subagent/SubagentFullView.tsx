@@ -22,7 +22,7 @@ import {
 import { DeferredDetailStatus } from '@superone/chat-view/use-deferred-tool-detail'
 import { SubagentBlock, renderChildBlock } from './SubagentBlock'
 import { useSubagentCard } from './use-subagent-card'
-import { ReasoningBlock } from '../ReasoningBlock'
+import { ReasoningBlock } from '../transcript/ReasoningBlock'
 import { useSubagentJsonl } from './use-subagent-jsonl'
 import {
   streamdownPlugins,

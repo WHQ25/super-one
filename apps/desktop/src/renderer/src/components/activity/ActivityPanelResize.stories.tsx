@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { expect, waitFor } from 'storybook/test'
-import { ChatContent } from '@/components/chat/ChatContent'
+import { ChatContent } from '@/components/chat/transcript/ChatContent'
 import { ChatPanel } from '@/components/chat/ChatPanel'
 import { LAYOUT } from '@/lib/layout-constants'
 import { selectPanelFillsWindow, useActivityPanelStore } from '@/stores/activity-panel'

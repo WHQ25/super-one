@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { ChatMessage } from '@superone/shared/agent-types'
 import { EMPTY_CODEX_REALTIME_SESSION_VIEW } from '@/stores/codex-realtime-view'
 import { parseCompactMarker } from '@superone/chat-view/presenters/ChatMessageIndicators'
-import { codexThreadRestoreFixture } from './codex-thread-restore-fixture'
+import { codexThreadRestoreFixture } from './transcript/codex-thread-restore-fixture'
 import {
   isRealtimeDelegationMessage,
   isRealtimeVoiceMessage,

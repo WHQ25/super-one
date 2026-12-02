@@ -8,8 +8,8 @@ import { useResolvedMediaSrc } from '@/hooks/use-resolved-media-src'
 import { toLocalFileUrl } from '@/lib/path-utils'
 import { encodeRemoteMediaUrl } from '@/lib/remote-media-url'
 import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
-import { ImageInteractive, ImageViewer, imageFullPath, imageThumbPath, useImageMediaSrc } from './image-shared'
-import { MarkdownVideoPlayer } from './markdown-media-player'
+import { ImageInteractive, ImageViewer, imageFullPath, imageThumbPath, useImageMediaSrc } from '../image-shared'
+import { MarkdownVideoPlayer } from '../markdown-media-player'
 import { useGalleryImagePaths } from './use-gallery-image-paths'
 
 function ImageThumbnail({ item }: { item: ImageGenerationItem }) {

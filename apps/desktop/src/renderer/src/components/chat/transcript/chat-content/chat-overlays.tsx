@@ -1,14 +1,14 @@
 import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { CodexPlanApprovalState } from '@superone/shared/agent-types'
-import { PlanApprovalPrompt } from '../prompts/PlanApprovalPrompt'
-import { PlanFullscreenContext } from '../plan/plan-fullscreen-context'
-import { CodexPlanFullscreenView } from '../plan/CodexPlanFullscreenView'
-import { SubagentNavigationContext, type SubagentViewState } from '../subagent/subagent-navigation-context'
-import { SubagentFullView } from '../subagent/SubagentFullView'
-import { WorkflowNavigationContext, type WorkflowViewState } from '../workflow/workflow-navigation-context'
+import { PlanApprovalPrompt } from '../../prompts/PlanApprovalPrompt'
+import { PlanFullscreenContext } from '../../plan/plan-fullscreen-context'
+import { CodexPlanFullscreenView } from '../../plan/CodexPlanFullscreenView'
+import { SubagentNavigationContext, type SubagentViewState } from '../../subagent/subagent-navigation-context'
+import { SubagentFullView } from '../../subagent/SubagentFullView'
+import { WorkflowNavigationContext, type WorkflowViewState } from '../../workflow/workflow-navigation-context'
 
 const WorkflowFullView = lazy(() =>
-  import('../workflow/WorkflowFullView').then((m) => ({ default: m.WorkflowFullView })),
+  import('../../workflow/WorkflowFullView').then((m) => ({ default: m.WorkflowFullView })),
 )
 
 export interface FullscreenPlanState {

@@ -8,7 +8,7 @@ import { forgetMcpAppArrivals, mcpAppNeedsActivation, noteMcpAppArrivals } from 
 import { PortableMcpAppView } from '@superone/chat-view/PortableMcpAppView'
 
 // The frame boots the MCP SDK in an iframe; these tests cover what happens before it may.
-vi.mock('../../../../../../../packages/chat-view/src/McpAppFrame', () => ({
+vi.mock('../../../../../../../../packages/chat-view/src/McpAppFrame', () => ({
   default: ({ app }: { app: ToolAppAttachment }) => <div data-testid="frame">{app.appInstanceId}</div>,
 }))
 

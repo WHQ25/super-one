@@ -3,7 +3,7 @@ import { useEffect, type ReactNode } from 'react'
 import type { ChatMessage as ChatMessageType } from '@superone/shared/agent-types'
 import { createDefaultPerSessionState, createDefaultProjectState, useChatStore } from '@/stores/chat'
 import { useCodexRealtimeViewStore } from '@/stores/codex-realtime-view'
-import { ChatMessage } from './ChatMessage'
+import { ChatMessage } from './transcript/ChatMessage'
 
 const projectPath = '/storybook/realtime-delegation'
 const sessionId = 'story-session'

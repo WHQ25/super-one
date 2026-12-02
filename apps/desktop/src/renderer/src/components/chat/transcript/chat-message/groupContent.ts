@@ -3,7 +3,7 @@ import type { ContentBlock } from '@superone/shared/agent-types'
 import type { MiniAppEntry } from '@superone/shared/miniapp-types'
 import { resolveMiniAppToolIdentity } from '@/lib/miniapp-tool-identity'
 import { isHiddenToolBlock, parseMcpToolName } from '@superone/chat-view/presenters/tool-display'
-import { isSubagentToolName } from '../subagent/subagent-utils'
+import { isSubagentToolName } from '../../subagent/subagent-utils'
 import { isWorkflowSmokeCheck } from '@superone/chat-view/presenters/workflow-utils'
 import {
   groupContentPresenter,

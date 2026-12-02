@@ -91,7 +91,7 @@ interface ActiveCall {
 
 /**
  * Desktop Gemini Live call. The key and socket stay in the main process.
- * `gemini-3.8-live` speaks and calls tools. `gemini-3.5-transcribe-live`
+ * `gemini-4-live` speaks and calls tools. `gemini-3.5-transcribe-live`
  * transcribes the microphone for live user captions.
  */
 export class GeminiVoiceHost {

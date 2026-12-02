@@ -35,6 +35,7 @@ describe('gemini live messages', () => {
   })
 
   it('opens a native-audio session with one empty tool', () => {
+    expect(GEMINI_LIVE_MODEL).toBe('gemini-4-live')
     const setup = buildGeminiSetup()
     expect(setup).toMatchObject({
       setup: {
@@ -47,6 +48,10 @@ describe('gemini live messages', () => {
         inputAudioTranscription: {},
         outputAudioTranscription: {},
       },
+    })
+    expect((setup.setup as { generationConfig: Record<string, unknown> }).generationConfig.thinkingConfig).toBeUndefined()
+    expect(buildGeminiSetup({ thinkingLevel: 'LOW' })).toMatchObject({
+      setup: { generationConfig: { thinkingConfig: { thinkingLevel: 'LOW' } } },
     })
     const instructions = ((setup.setup as { systemInstruction: { parts: Array<{ text: string }> } }).systemInstruction.parts[0]?.text) ?? ''
     expect(instructions).toContain('that it has started, then call it once')

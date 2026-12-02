@@ -32,7 +32,7 @@ beforeEach(() => {
 })
 
 describe('DoubaoVoiceSetting', () => {
-  it('shows only the Doubao key until Gemini 3.8 is selected', async () => {
+  it('shows only the Doubao key until Gemini 4 is selected', async () => {
     const gemini: DesktopVoiceSettings = {
       preference: 'gemini',
       speaker: DOUBAO_DEFAULT_SPEAKER,
@@ -43,12 +43,12 @@ describe('DoubaoVoiceSetting', () => {
     setDoubaoVoiceSettings.mockResolvedValue(gemini)
     render(<DoubaoVoiceSetting />)
     expect(await screen.findByRole('tab', { name: 'Doubao' })).toBeInTheDocument()
-    expect(screen.getByRole('tab', { name: 'Gemini 3.8' })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Gemini 4' })).toBeInTheDocument()
     expect(screen.queryByRole('tab', { name: 'Auto' })).not.toBeInTheDocument()
     expect(screen.getByLabelText('Doubao Speech API Key')).toBeInTheDocument()
     expect(screen.queryByLabelText('Gemini Speech API Key')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Remove Key' })).not.toBeInTheDocument()
-    const geminiTab = screen.getByRole('tab', { name: 'Gemini 3.8' })
+    const geminiTab = screen.getByRole('tab', { name: 'Gemini 4' })
     await waitFor(() => expect(geminiTab).toBeEnabled())
     fireEvent.mouseDown(geminiTab)
     expect(await screen.findByLabelText('Gemini Speech API Key')).toBeInTheDocument()

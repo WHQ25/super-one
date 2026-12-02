@@ -2449,14 +2449,14 @@ export const zh: Messages = {
           description: 'Codex 会话固定使用 Codex Realtime。其他可以发送的会话使用这里选中的模型。',
         },
         frontendDoubao: '豆包',
-        frontendGemini: 'Gemini 3.8',
+        frontendGemini: 'Gemini 4',
         speaker: {
           label: '豆包音色',
           description: '确认和口播总结使用的声音。',
         },
         geminiSpeaker: {
           label: 'Gemini 音色',
-          description: 'Gemini 3.8 Live 使用的预置音色。',
+          description: 'Gemini 4 Live 使用的预置音色。',
         },
         speakers: {
           vv: 'VV',

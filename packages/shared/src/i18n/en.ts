@@ -8845,14 +8845,14 @@ export const en: Messages = {
           description: 'Codex sessions use Codex Realtime. Other sessions that can send a turn use the model selected here.',
         },
         frontendDoubao: 'Doubao',
-        frontendGemini: 'Gemini 3.8',
+        frontendGemini: 'Gemini 4',
         speaker: {
           label: 'Doubao Speaker',
           description: 'The voice used for acknowledgements and spoken summaries.',
         },
         geminiSpeaker: {
           label: 'Gemini Voice',
-          description: 'Prebuilt voice used by Gemini 3.8 Live.',
+          description: 'Prebuilt voice used by Gemini 4 Live.',
         },
         speakers: {
           vv: 'VV',

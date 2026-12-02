@@ -1,5 +1,5 @@
 /**
- * See whether gemini-3.8-live emits interimInputTranscription while speech
+ * See whether gemini-4-live emits interimInputTranscription while speech
  * is still being uploaded. Reads GEMINI_API_KEY from the environment and
  * never prints it. GEMINI_PCM_PATH is raw 16 kHz mono s16le PCM.
  *

@@ -94,7 +94,7 @@ export const Configured: Story = {
   })],
 }
 
-/** Gemini 3.8 selected, with its voice and masked key. The Doubao key stays hidden. */
+/** Gemini 4 selected, with its voice and masked key. The Doubao key stays hidden. */
 export const Gemini: Story = {
   decorators: [seed({
     preference: 'gemini',

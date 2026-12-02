@@ -6,9 +6,9 @@ import { VOICE_DELEGATE_TOOL, VOICE_UPLINK_SAMPLE_RATE, buildVoiceInstructions }
  * The first frame is `setup`. Audio is base64 PCM. The key stays out of logs.
  */
 
-export const GEMINI_LIVE_MODEL = 'gemini-3.8-live'
+export const GEMINI_LIVE_MODEL = 'gemini-4-live'
 
-/** Prebuilt studio voices accepted by `gemini-3.8-live` speechConfig. */
+/** Prebuilt studio voices accepted by `gemini-4-live` speechConfig. */
 export const GEMINI_LIVE_VOICES = [
   'Zephyr', 'Puck', 'Charon', 'Kore', 'Fenrir', 'Leda', 'Orus', 'Aoede', 'Callirrhoe', 'Autonoe',
   'Enceladus', 'Iapetus', 'Umbriel', 'Algieba', 'Despina', 'Erinome', 'Algenib', 'Rasalgethi',
@@ -26,7 +26,7 @@ export function isGeminiLiveVoice(value: string): value is GeminiLiveVoice {
 
 /**
  * Speech-to-text session used only for live captions.
- * `gemini-3.8-live` sends the user line after the speaker stops.
+ * `gemini-4-live` sends the user line after the speaker stops.
  * This model emits interim hypotheses while they are still talking.
  */
 export const GEMINI_TRANSCRIBE_MODEL = 'gemini-3.5-transcribe-live'
@@ -78,12 +78,17 @@ export function geminiDelegateDeclaration(): Record<string, unknown> {
   }
 }
 
+export const GEMINI_THINKING_LEVELS = ['MINIMAL', 'LOW', 'MEDIUM', 'HIGH'] as const
+
+export type GeminiThinkingLevel = (typeof GEMINI_THINKING_LEVELS)[number]
+
 /** First WebSocket message. Model id is the documented Live example unless the caller overrides it. */
 export function buildGeminiSetup(options: {
   model?: string
   instructions?: string
   /** Prebuilt studio voice. An unknown name uses `GEMINI_DEFAULT_VOICE`. */
   voice?: string
+  thinkingLevel?: GeminiThinkingLevel
   /** Sliding-window compression so a call can outlive the 15 minute audio limit. */
   compressContext?: boolean
   /** Ask the server for a resumption handle. Pass one to continue the same call. */
@@ -93,12 +98,16 @@ export function buildGeminiSetup(options: {
   const model = (options.model ?? GEMINI_LIVE_MODEL).trim()
   if (!model) throw new GeminiFrameError('Gemini model is required.')
   const voiceName = options.voice && isGeminiLiveVoice(options.voice) ? options.voice : GEMINI_DEFAULT_VOICE
+  const generationConfig: Record<string, unknown> = {
+    responseModalities: ['AUDIO'],
+    speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName } } },
+  }
+  if (options.thinkingLevel) {
+    generationConfig.thinkingConfig = { thinkingLevel: options.thinkingLevel }
+  }
   const setup: Record<string, unknown> = {
     model: model.startsWith('models/') ? model : `models/${model}`,
-    generationConfig: {
-      responseModalities: ['AUDIO'],
-      speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName } } },
-    },
+    generationConfig,
     systemInstruction: { parts: [{ text: options.instructions?.trim() || SPIKE_INSTRUCTIONS }] },
     tools: [{ functionDeclarations: [geminiDelegateDeclaration()] }],
     inputAudioTranscription: {},

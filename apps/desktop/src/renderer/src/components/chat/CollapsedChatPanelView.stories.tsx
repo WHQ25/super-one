@@ -43,7 +43,7 @@ function Demo({ pendingReason = null, isRunning = false, isUnseen = false }: Dem
 }
 
 const meta: Meta<typeof Demo> = {
-  title: 'Common/CollapsedChatPanel',
+  title: 'Chat/CollapsedChatPanelView',
   component: Demo,
   parameters: { layout: 'centered' },
 }

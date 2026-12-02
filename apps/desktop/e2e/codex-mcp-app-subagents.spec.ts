@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 
 const base = process.env.MCP_APPS_STORYBOOK_URL
 test.skip(!base, 'Build Storybook and set MCP_APPS_STORYBOOK_URL')
-const open = (page: import('@playwright/test').Page, story: string) => page.goto(`${base}/iframe.html?id=tool-ui-codex-subagent-mcp-apps--${story}&viewMode=story`)
+const open = (page: import('@playwright/test').Page, story: string) => page.goto(`${base}/iframe.html?id=tool-ui-codex-codexcollabapps--${story}&viewMode=story`)
 
 test('a child App initializes and calls a tool through the same View document', async ({ page }) => {
   await open(page, 'live')

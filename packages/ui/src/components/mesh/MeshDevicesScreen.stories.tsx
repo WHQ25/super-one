@@ -19,7 +19,7 @@ const sessions: WorkspaceSession[] = [
 ]
 
 const meta: Meta<MeshDevicesScreenProps> = {
-  title: 'Mesh/Devices',
+  title: 'Mesh/MeshDevicesScreen',
   component: MeshDevicesScreen,
   args: { copy, layout: 'desktop' },
 }

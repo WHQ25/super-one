@@ -22,7 +22,7 @@ function widget(overrides: Partial<WidgetData> = {}): WidgetData {
 }
 
 const meta = {
-  title: 'Chat/SuperOne/Portable widget',
+  title: 'Chat/Portable/PortableWidgetBlock',
   component: PortableWidgetBlock,
   parameters: { layout: 'padded' },
   // The phone frame is narrow; a widget that only looks right at desktop width is a bug.

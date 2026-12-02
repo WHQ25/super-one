@@ -101,7 +101,7 @@ const FINDINGS = [
 ]
 
 const meta: Meta = {
-  title: 'Tool UI/General/Report Findings',
+  title: 'Tool UI/General/ReportFindingsToolBlock',
   parameters: { layout: 'padded' },
   decorators: [(Story) => <StoryShell><Story /></StoryShell>],
 }

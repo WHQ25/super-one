@@ -45,7 +45,7 @@ function ResizePreview({ side }: { side: 'left' | 'right' }) {
 }
 
 const meta = {
-  title: 'Activity/Resize beside Chat',
+  title: 'Activity/ActivityPanel/Resize Beside Chat',
   component: ResizePreview,
   parameters: { layout: 'fullscreen' },
   args: { side: 'left' },

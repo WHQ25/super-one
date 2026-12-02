@@ -3,7 +3,7 @@ import { PortableToolRow } from './PortableToolRow'
 import { PortableTurnContext } from './portable-turn-context'
 
 const meta = {
-  title: 'Tool UI/Mobile/File edit',
+  title: 'Chat/Portable/PortableToolRow/File Edit',
   component: PortableToolRow,
   parameters: { layout: 'padded' },
   decorators: [(Story) => <div style={{ width: 360 }}><Story /></div>],

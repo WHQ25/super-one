@@ -115,7 +115,7 @@ function Preview({ active = false, completed = false, narrow = false }: {
   </TooltipProvider>
 }
 
-const meta = { title: 'Chat/Voice Session History', beforeEach: mockStoryIpc, component: Preview,
+const meta = { title: 'Chat/ChatContent/Voice Session History', beforeEach: mockStoryIpc, component: Preview,
   globals: { harness: 'codex' }, parameters: { layout: 'padded' } } satisfies Meta<typeof Preview>
 export default meta
 type Story = StoryObj<typeof meta>

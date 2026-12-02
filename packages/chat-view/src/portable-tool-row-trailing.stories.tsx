@@ -3,7 +3,7 @@ import { Loader2 } from 'lucide-react'
 import { PortableToolRow } from './PortableToolRow'
 
 const meta = {
-  title: 'Tool UI/Mobile/Row state',
+  title: 'Chat/Portable/PortableToolRow/Row State',
   component: PortableToolRow,
   parameters: { layout: 'padded' },
   decorators: [(Story) => <div style={{ width: 360 }}><Story /></div>],

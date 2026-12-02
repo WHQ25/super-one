@@ -26,7 +26,7 @@ function Review({ longContent = false }: { longContent?: boolean }) {
 }
 
 const meta: Meta<typeof Review> = {
-  title: 'Tool UI/General/Config Confirm Prompt',
+  title: 'Tool UI/General/ConfigConfirmPrompt',
   component: Review,
   decorators: [(Story) => <div style={{ maxWidth: 640 }}><Story /></div>],
   parameters: { layout: 'padded' },

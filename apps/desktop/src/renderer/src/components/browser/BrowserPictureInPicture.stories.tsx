@@ -78,7 +78,7 @@ function PreviewScene({ mobile = false, lateChat = false }: { mobile?: boolean; 
 }
 
 const meta: Meta<typeof BrowserPictureInPicture> = {
-  title: 'Browser/Picture in Picture',
+  title: 'Browser/BrowserPictureInPicture',
   component: BrowserPictureInPicture,
   parameters: { layout: 'fullscreen' },
 }

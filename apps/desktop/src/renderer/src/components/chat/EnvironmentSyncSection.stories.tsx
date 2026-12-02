@@ -83,7 +83,7 @@ function Frame({
 }
 
 const meta = {
-  title: 'Chat/Environment sync',
+  title: 'Chat/CheckoutSourcePanel/Environment Sync',
   component: Frame,
   args: { open: false },
 } satisfies Meta<typeof Frame>

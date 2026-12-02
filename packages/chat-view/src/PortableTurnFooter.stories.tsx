@@ -44,7 +44,7 @@ function FailedTurn({ provider = 'codex', width = 390, withUsage = true, scheme 
 }
 
 const meta = {
-  title: 'Chat/Mobile turn errors',
+  title: 'Chat/Portable/PortableTurnFooter',
   component: FailedTurn,
   parameters: { layout: 'padded' },
   render: (args, context) => <FailedTurn {...args} scheme={context.globals.theme ?? 'light'} />,

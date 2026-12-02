@@ -157,7 +157,7 @@ let next = 0
 const id = (name: string) => `${name}-${++next}`
 
 const meta = {
-  title: 'Chat/SuperOne/Portable MCP App',
+  title: 'Chat/Portable/PortableMcpAppView',
   component: Preview,
   parameters: { layout: 'padded' },
   decorators: [(Story, context) => (

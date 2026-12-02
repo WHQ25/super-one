@@ -36,7 +36,7 @@ function SentBubble({ harness, text, width = 560 }: { harness: HarnessId; text: 
 }
 
 const meta = {
-  title: 'Chat/UserBubble/PromptKeywords',
+  title: 'Chat/UserBubble/Prompt Keywords',
   component: SentBubble,
   parameters: { layout: 'padded' },
 } satisfies Meta<typeof SentBubble>

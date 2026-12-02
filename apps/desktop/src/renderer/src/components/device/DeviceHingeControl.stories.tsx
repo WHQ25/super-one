@@ -32,7 +32,7 @@ function Scenario({ initial, fail = false, disabled = false }: { initial: number
 }
 
 const meta = {
-  title: 'Device/Hinge Control',
+  title: 'Device/DeviceHingeControl',
   component: DeviceHingeControl,
   args: { deviceId: 'ios-sim:duo', fold: { hingeDegrees: 0, tent: false, laptop: false }, disabled: false, onPreview: () => {}, onFormPreview: () => {} },
 } satisfies Meta<typeof DeviceHingeControl>

@@ -25,7 +25,7 @@ function Panel({ state, alpha = false, initiallyExpanded = true }: {
 }
 
 const meta: Meta<typeof Panel> = {
-  title: 'Settings/Remote/Mobile App',
+  title: 'Settings/Remote/MobileAppDownloadSection',
   component: Panel,
   decorators: [
     (Story) => (

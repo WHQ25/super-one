@@ -5,7 +5,7 @@ import { AddEnvironmentDialog } from './AddEnvironmentDialog'
 import { useAppStore } from '@/stores/app'
 
 const meta = {
-  title: 'Settings/Environments/Add Environment',
+  title: 'Settings/Remote/Environments/AddEnvironmentDialog',
   component: AddEnvironmentDialog,
   args: { open: true, onOpenChange: fn(), onAdded: fn() },
   beforeEach: (context) => {

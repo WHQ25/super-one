@@ -80,7 +80,7 @@ function SessionSwitchPreview({ narrow = false }: { narrow?: boolean }) {
   )
 }
 
-const meta = { title: 'Chat/Session Switching', beforeEach: mockTranscriptIpc, component: SessionSwitchPreview, parameters: { layout: 'padded' } } satisfies Meta<typeof SessionSwitchPreview>
+const meta = { title: 'Chat/ChatContent/Session Switching', beforeEach: mockTranscriptIpc, component: SessionSwitchPreview, parameters: { layout: 'padded' } } satisfies Meta<typeof SessionSwitchPreview>
 export default meta
 type Story = StoryObj<typeof meta>
 

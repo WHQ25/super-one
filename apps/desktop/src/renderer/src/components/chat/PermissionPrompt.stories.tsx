@@ -58,7 +58,7 @@ function SeedPermission({
 }
 
 const meta: Meta<typeof PermissionPrompt> = {
-  title: 'Tool UI/General/Permission Prompt',
+  title: 'Tool UI/General/PermissionPrompt',
   component: PermissionPrompt,
   parameters: { layout: 'padded' },
   decorators: [(Story) => <StoryShell width={820}><Story /></StoryShell>],

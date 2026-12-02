@@ -10,7 +10,7 @@ import {
 import { PlayerStage } from "../storybook/PlayerStage"
 
 const meta: Meta = {
-  title: "Video Compositions/File Tree",
+  title: "Video Compositions/FileTreeScene",
   parameters: { layout: "centered" },
 }
 export default meta

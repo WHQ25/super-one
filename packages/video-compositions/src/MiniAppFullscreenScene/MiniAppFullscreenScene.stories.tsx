@@ -11,7 +11,7 @@ import {
 import { PlayerStage } from "../storybook/PlayerStage"
 
 const meta: Meta = {
-  title: "Video Compositions/MiniApp Fullscreen",
+  title: "Video Compositions/MiniAppFullscreenScene",
   parameters: { layout: "centered" },
 }
 export default meta

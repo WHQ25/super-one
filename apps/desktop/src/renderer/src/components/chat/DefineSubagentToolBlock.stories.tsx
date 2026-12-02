@@ -45,7 +45,7 @@ function compact(params: Record<string, unknown>, result: string | undefined) {
 const DEFINED_OUTPUT = 'Subagent "migration-verifier" defined successfully. It can now be invoked via invoke_subagent.'
 
 const meta: Meta = {
-  title: 'Tool UI/General/Define Subagent',
+  title: 'Tool UI/General/DefineSubagentToolBlock',
   parameters: { layout: 'padded' },
   decorators: [(Story) => <StoryShell><Story /></StoryShell>],
 }

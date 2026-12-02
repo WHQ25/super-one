@@ -14,7 +14,7 @@ function projected(mcpToolName: string, params: Record<string, unknown>): Record
 }
 
 const meta = {
-  title: 'Chat/SuperOne/Compact tool row',
+  title: 'Tool UI/SuperOne MCP/SuperoneCompactToolRow',
   component: SuperoneCompactToolRowPresenter,
   parameters: { layout: 'padded' },
   decorators: [(Story) => <div className="w-full max-w-2xl"><Story /></div>],

@@ -42,7 +42,7 @@ function Preview({ status = 'streaming', width = 390, scheme = 'light', earlierT
       .map(row => <PortableRealtimeActivity key={row.turnId} row={row} />)}
   </div>
 }
-const meta = { title: 'Chat/Mobile voice history', component: Preview,
+const meta = { title: 'Chat/Portable/PortableRealtimeActivity', component: Preview,
   render: (args, context) => <Preview {...args} scheme={context.globals.theme ?? 'light'} />,
 } satisfies Meta<typeof Preview>
 export default meta

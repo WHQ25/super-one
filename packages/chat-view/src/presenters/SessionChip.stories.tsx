@@ -15,7 +15,7 @@ function Preview({ harness = 'codex', unavailable = false, delay = 0, openDelay 
   }), [harness, unavailable, delay, openDelay, fail])
   return <SessionLinkContext.Provider value={{ sourceEnvironmentId: 'source-host', ports }}><div style={{ width, maxWidth: '100%' }} className="text-sm">Continue in <SessionChip href="session://localhost/example-session" label={label} /> to see the investigation.{error && <p role="status">{error}</p>}</div></SessionLinkContext.Provider>
 }
-const meta = { title: 'Chat/SuperOne/Session chip', component: Preview, parameters: { layout: 'padded' } } satisfies Meta<typeof Preview>
+const meta = { title: 'Chat/SessionChip', component: Preview, parameters: { layout: 'padded' } } satisfies Meta<typeof Preview>
 export default meta
 type Story = StoryObj<typeof meta>
 export const Normal: Story = {}

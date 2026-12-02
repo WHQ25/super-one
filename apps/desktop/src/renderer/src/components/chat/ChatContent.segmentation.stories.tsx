@@ -42,7 +42,7 @@ function SegmentationPreview({ codex = false, narrow = false, process = false, s
   </div></TooltipProvider>
 }
 
-const meta = { title: 'Chat/Transcript segmentation', beforeEach: mockTranscriptIpc, component: SegmentationPreview, parameters: { layout: 'padded' } } satisfies Meta<typeof SegmentationPreview>
+const meta = { title: 'Chat/ChatContent/Transcript Segmentation', beforeEach: mockTranscriptIpc, component: SegmentationPreview, parameters: { layout: 'padded' } } satisfies Meta<typeof SegmentationPreview>
 export default meta
 type Story = StoryObj<typeof meta>
 export const MultipleCompactions: Story = {}

@@ -8,7 +8,7 @@ import type { ChatMessage as ChatMessageType } from '@superone/shared/agent-type
 import { useChatStore } from '@/stores/chat'
 
 const meta: Meta<typeof ToolBlock> = {
-  title: 'Tool UI/General/OpenCode Integration',
+  title: 'Tool UI/General/OpenCodeTools',
   component: ToolBlock,
   parameters: { layout: 'padded' },
   decorators: [(Story) => <div className="@container max-w-[640px]"><Story /></div>],

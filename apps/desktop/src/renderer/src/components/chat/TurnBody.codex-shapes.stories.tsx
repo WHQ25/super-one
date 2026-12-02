@@ -81,7 +81,7 @@ const RUNNING: CodexThreadItem[] = [
 ]
 
 const meta: Meta = {
-  title: 'Chat/Turn Body/Codex Shapes',
+  title: 'Chat/TurnBody/Codex Shapes',
   parameters: { layout: 'padded' },
 }
 export default meta

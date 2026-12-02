@@ -119,7 +119,7 @@ function remoteCatalogAnswer(mock: RemoteCatalogMock, attempt: number): Promise<
 }
 
 const meta: Meta<typeof SessionAgentsConfirmPrompt> = {
-  title: 'Tool UI/Collaboration/Session Agents Confirm',
+  title: 'Tool UI/Collaboration/SessionAgentsConfirmPrompt',
   component: SessionAgentsConfirmPrompt,
   parameters: { layout: 'padded', remoteCatalog: 'ready' satisfies RemoteCatalogMock },
   args: { onConfirm: () => {}, onReject: () => {} },

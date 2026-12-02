@@ -119,7 +119,7 @@ function TranscriptWindowPreview({ content = 'prose', native = 'ready', scheme =
   return <div className="mx-auto" style={{ maxWidth: width }}><ChatView /></div>
 }
 
-const meta = { title: 'Chat/Mobile transcript window', component: TranscriptWindowPreview,
+const meta = { title: 'Chat/Portable/ChatView/Transcript Window', component: TranscriptWindowPreview,
   render: (args, context) => <TranscriptWindowPreview {...args} scheme={context.globals.theme ?? 'light'} locale={context.globals.locale ?? 'en'} />,
   parameters: { layout: 'fullscreen' } } satisfies Meta<typeof TranscriptWindowPreview>
 export default meta

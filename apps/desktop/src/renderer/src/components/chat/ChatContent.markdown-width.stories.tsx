@@ -147,7 +147,7 @@ function MarkdownWidthPreview({ width = 1200, compact = false, streaming = false
   )
 }
 
-const meta = { title: 'Chat/Markdown Width', beforeEach: mockStoryIpc, component: MarkdownWidthPreview, parameters: { layout: 'padded' } } satisfies Meta<typeof MarkdownWidthPreview>
+const meta = { title: 'Chat/ChatContent/Markdown Width', beforeEach: mockStoryIpc, component: MarkdownWidthPreview, parameters: { layout: 'padded' } } satisfies Meta<typeof MarkdownWidthPreview>
 export default meta
 type Story = StoryObj<typeof meta>
 

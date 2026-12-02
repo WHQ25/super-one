@@ -45,7 +45,7 @@ function Phone({ children, width = 390 }: { children: ReactNode; width?: number 
 }
 
 const meta = {
-  title: 'Chat/Portable turn meta',
+  title: 'Chat/Portable/PortableMessage/Turn Meta',
   parameters: {
     layout: 'padded',
     docs: {

@@ -42,7 +42,7 @@ function TranscriptRecovery({ lost = 'insertion' }: { lost?: 'none' | 'insertion
     <ChatView />
   </div>
 }
-const meta = { title: 'Chat/Mobile transcript recovery', component: TranscriptRecovery } satisfies Meta<typeof TranscriptRecovery>
+const meta = { title: 'Chat/Portable/ChatView/Transcript Recovery', component: TranscriptRecovery } satisfies Meta<typeof TranscriptRecovery>
 export default meta
 type Story = StoryObj<typeof meta>
 export const Normal: Story = { args: { lost: 'none' } }

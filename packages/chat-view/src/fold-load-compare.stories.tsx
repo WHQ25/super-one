@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { FoldLoadCompare } from './FoldLoadCompare'
 
 const meta = {
-  title: 'Chat/Fold first-screen load',
+  title: 'Chat/Portable/FoldLoadCompare',
   component: FoldLoadCompare,
   parameters: { layout: 'fullscreen' },
 } satisfies Meta<typeof FoldLoadCompare>

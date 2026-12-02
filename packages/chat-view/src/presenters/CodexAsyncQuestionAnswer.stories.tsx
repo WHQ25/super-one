@@ -12,7 +12,7 @@ function AnswerBubble({ questions, answers, width = 720 }: { questions: CodexAsy
   </div>
 }
 const meta = {
-  title: 'Chat/Codex Async Question/Answer Bubble', component: AnswerBubble,
+  title: 'Chat/CodexAsyncQuestionAnswer', component: AnswerBubble,
   args: { questions: [{ title: 'Which environment should receive the update?', options: ['Staging', 'Production'] }], answers: ['Staging'] },
 } satisfies Meta<typeof AnswerBubble>
 export default meta

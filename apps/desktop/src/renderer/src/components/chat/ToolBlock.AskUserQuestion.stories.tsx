@@ -12,7 +12,7 @@ function StoryShell({ children, width = 720 }: { children: ReactNode; width?: nu
 }
 
 const meta: Meta = {
-  title: 'Tool UI/General/Ask User Question',
+  title: 'Tool UI/General/AskUserQuestion',
   parameters: { layout: 'padded' },
   decorators: [(Story) => <StoryShell><Story /></StoryShell>],
 }

@@ -51,7 +51,7 @@ function Scenario({ initial, fail = false, finishes }: { initial: DeviceEnvironm
 }
 
 const meta = {
-  title: 'Device/Environment Controls',
+  title: 'Device/DeviceEnvironmentControls',
   component: DeviceEnvironmentControls,
   args: { deviceId: ios.deviceId, provider: 'ios-sim', disabled: false },
 } satisfies Meta<typeof DeviceEnvironmentControls>

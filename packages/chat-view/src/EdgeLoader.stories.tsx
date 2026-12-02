@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { EdgeLoader } from './EdgeLoader'
 
-const meta = { title: 'Chat/Mobile transcript edge loader', component: EdgeLoader,
+const meta = { title: 'Chat/Portable/EdgeLoader', component: EdgeLoader,
   args: { edge: 'top', loading: false },
   decorators: [(Story) => <div className="max-w-[390px] bg-background p-4"><Story /></div>],
 } satisfies Meta<typeof EdgeLoader>

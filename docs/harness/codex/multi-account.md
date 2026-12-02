@@ -38,7 +38,7 @@ Signed-in profiles must be signed out first. Removal never changes another
 account's credentials or redirects existing conversation bindings.
 The Codex model/provider selector lists account emails and plans. The desktop and
 remote node use separate registries. English and Chinese strings are included.
-Storybook `Settings/Codex Accounts` covers loading, empty, unavailable/error,
+Storybook `Settings/CodexAccountsPanel` covers loading, empty, unavailable/error,
 signed-out, pending browser/device-code login, default changes and narrow layouts.
 
 ## Validation

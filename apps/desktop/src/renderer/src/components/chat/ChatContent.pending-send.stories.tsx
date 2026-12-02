@@ -84,7 +84,7 @@ function PendingSendPreview({ narrow = false, failed = false, local = false, har
   </TooltipProvider>
 }
 
-const meta = { title: 'Chat/Remote first send', beforeEach: mockTranscriptIpc, component: PendingSendPreview, parameters: { layout: 'padded' } } satisfies Meta<typeof PendingSendPreview>
+const meta = { title: 'Chat/ChatContent/Remote First Send', beforeEach: mockTranscriptIpc, component: PendingSendPreview, parameters: { layout: 'padded' } } satisfies Meta<typeof PendingSendPreview>
 export default meta
 type Story = StoryObj<typeof meta>
 

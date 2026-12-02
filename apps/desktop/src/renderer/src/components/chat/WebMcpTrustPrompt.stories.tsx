@@ -78,7 +78,7 @@ function CollapsedPrompt({ request }: { request: PermissionRequest }) {
 }
 
 const meta: Meta = {
-  title: 'Tool UI/SuperOne MCP/Browser/WebMCP Trust',
+  title: 'Tool UI/SuperOne MCP/Browser/WebMcpTrustPrompt',
   parameters: { layout: 'padded' },
 }
 

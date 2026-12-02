@@ -1,7 +1,7 @@
 import { memoryStories } from './interaction-memory-story-fixtures'
 
 const stories = memoryStories('computer', { platform: 'macos', appId: 'com.apple.TextEdit' })
-export default { ...stories.defaults, title: 'Tool UI/SuperOne MCP/Computer Memory' }
+export default { ...stories.defaults, title: 'Tool UI/SuperOne MCP/ComputerMemory' }
 
 export const Read = stories.Read
 export const Expanded = stories.Expanded

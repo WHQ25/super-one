@@ -19,7 +19,7 @@ function Preview({ enabled = false, disabled = false, width = 640 }: {
 }
 
 const meta = {
-  title: 'Settings/Harnesses/Cursor/MCP Apps Compatibility',
+  title: 'Settings/Harnesses/Cursor/CursorMcpAppsCompatSetting',
   component: Preview,
   parameters: { layout: 'fullscreen' },
 } satisfies Meta<typeof Preview>

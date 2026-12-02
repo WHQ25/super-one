@@ -44,7 +44,7 @@ function Stateful({ initial, models, width }: {
 }
 
 const meta: Meta<typeof Stateful> = {
-  title: 'Settings/Preferences/DeepSeek Subagent Models',
+  title: 'Settings/Harnesses/Preferences/DshSubagentModelsSection',
   beforeEach: mockStoryIpc,
   component: Stateful,
   parameters: { layout: 'padded' },

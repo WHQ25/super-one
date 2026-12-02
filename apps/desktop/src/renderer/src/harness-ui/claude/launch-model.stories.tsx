@@ -19,7 +19,7 @@ function Preview({ provider = 'official', model = 'opus' }: { provider?: string;
   </div>
 }
 
-export default { title: 'Chat/Models/Claude Fast Mode', component: ClaudeLaunchModel, render: Preview } satisfies Meta
+export default { title: 'Harness/Claude/ClaudeLaunchModel', component: ClaudeLaunchModel, render: Preview } satisfies Meta
 type Story = StoryObj<typeof Preview>
 export const OfficialApi: Story = {
   play: async ({ canvasElement }) => {

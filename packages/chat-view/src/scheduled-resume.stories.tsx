@@ -22,7 +22,7 @@ function Preview({ armed = false, busy = false, offline = false, error = '', wid
   }, [armed, busy, offline, error])
   return <div style={{ width, maxWidth: '100%' }}><ChatView /></div>
 }
-export default { title: 'Chat/Mobile scheduled resume', component: Preview, parameters: { layout: 'fullscreen' } } satisfies Meta<typeof Preview>
+export default { title: 'Chat/Portable/ChatView/Scheduled Resume', component: Preview, parameters: { layout: 'fullscreen' } } satisfies Meta<typeof Preview>
 type Story = StoryObj<typeof Preview>
 export const Offer: Story = {}
 export const Armed: Story = { args: { armed: true } }

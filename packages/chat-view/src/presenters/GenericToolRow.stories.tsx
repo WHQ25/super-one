@@ -14,7 +14,7 @@ const ports: GenericToolRowPorts = {
 }
 
 const meta = {
-  title: 'Chat/Generic tool row',
+  title: 'Tool UI/General/GenericToolRow',
   component: GenericToolRowPresenter,
   args: {
     toolName: 'Bash',

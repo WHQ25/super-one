@@ -54,7 +54,7 @@ function MenuPreview({ floating, empty = false, settled = false }: { floating: b
 }
 
 const meta = {
-  title: 'Chat/Header session menu',
+  title: 'Chat/HeaderSessionMenu',
   component: MenuPreview,
   parameters: { layout: 'padded' },
   args: { floating: false },

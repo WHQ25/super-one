@@ -121,7 +121,7 @@ function PhoneDocument({ question, output, modPane, width, scheme }: {
 }
 
 const meta = {
-  title: 'Chat/Mobile bottom dock',
+  title: 'Chat/Portable/BottomDock',
   component: PhoneDocument,
   parameters: { layout: 'centered' },
   args: { width: 390, scheme: 'light' },

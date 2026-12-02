@@ -10,7 +10,7 @@ import { PortableTurnContext } from './portable-turn-context'
  * is the bug these stories exist to catch.
  */
 const meta = {
-  title: 'Chat/SuperOne/File chip',
+  title: 'Chat/Portable/PortableMarkdown/File Chip',
   component: PortableMarkdown,
   parameters: { layout: 'padded' },
   decorators: [(Story, context) => (

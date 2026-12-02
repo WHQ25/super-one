@@ -38,7 +38,7 @@ function Preview({ title, restored = false, width = 280 }: { title?: string; res
   </div>
 }
 
-const meta = { title: 'Sidebar/Session title sources', component: SessionTitleAnimated,
+const meta = { title: 'Sidebar/AnimatedSessionTitle', component: SessionTitleAnimated,
   parameters: { layout: 'centered' }, args: { projectPath: PROJECT, sessionId: SID },
 } satisfies Meta<typeof SessionTitleAnimated>
 export default meta

@@ -16,7 +16,7 @@ function Scenario({ initial = items, width = 640, loading = false, error }: { in
     <div className="mt-2 rounded-md border border-border p-3 text-sm text-muted-foreground">Message composer</div>
   </div>
 }
-const meta: Meta<typeof Scenario> = { title: 'Chat/Context Attachments', component: Scenario, parameters: { layout: 'padded' } }
+const meta: Meta<typeof Scenario> = { title: 'Chat/ContextAttachments', component: Scenario, parameters: { layout: 'padded' } }
 export default meta
 type Story = StoryObj<typeof Scenario>
 export const Attached: Story = {}

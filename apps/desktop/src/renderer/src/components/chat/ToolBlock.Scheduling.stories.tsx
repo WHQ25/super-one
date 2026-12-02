@@ -15,7 +15,7 @@ function StoryShell({ children, width = 640 }: { children: ReactNode; width?: nu
 }
 
 const meta: Meta<typeof ToolBlock> = {
-  title: 'Tool UI/General/Scheduling Tools',
+  title: 'Tool UI/General/SchedulingTools',
   component: ToolBlock,
   parameters: { layout: 'padded' },
   decorators: [(Story) => <StoryShell><Story /></StoryShell>],

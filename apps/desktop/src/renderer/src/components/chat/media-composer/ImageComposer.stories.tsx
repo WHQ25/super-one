@@ -17,7 +17,7 @@ function mockStoryIpc(): void {
 }
 
 const meta = {
-  title: 'Chat/Media Composer/Image',
+  title: 'Chat/Media Composer/ImageComposer',
   beforeEach: mockStoryIpc,
   render: args => <MediaComposerStory kind="image" Component={ImageComposer} {...args} />,
   parameters: { layout: 'padded' },

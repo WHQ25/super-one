@@ -45,7 +45,7 @@ function Stage({
 }
 
 const meta = {
-  title: 'Settings/Speech voice',
+  title: 'Settings/SpeechVoiceRow',
   component: SpeechVoiceRow,
   parameters: { layout: 'padded' },
 } satisfies Meta<typeof SpeechVoiceRow>

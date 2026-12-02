@@ -32,7 +32,7 @@ function PendingTurn({ phase, scheme = 'light', animate = false }: {
   </div>
 }
 
-const meta = { title: 'Chat/Mobile pending turn', component: PendingTurn,
+const meta = { title: 'Chat/Portable/PortableMessage/Pending Turn', component: PendingTurn,
   render: (args, context) => <PendingTurn {...args} scheme={context.globals.theme ?? 'light'} />,
 } satisfies Meta<typeof PendingTurn>
 export default meta

@@ -39,7 +39,7 @@ function PhoneBubble({ message, width = 390, scheme = 'light' }: { message: Chat
 }
 
 const meta = {
-  title: 'Chat/Portable user message/Bubble',
+  title: 'Chat/Portable/PortableMessage/User Bubble',
   component: PhoneBubble,
   parameters: { layout: 'padded' },
   args: { message: userBubbleMessage() },

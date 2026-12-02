@@ -32,7 +32,7 @@ function Tab({ id, active = true }: { id: string; active?: boolean }) {
 }
 
 const meta: Meta = {
-  title: 'Browser/Tab Audio',
+  title: 'Activity/BrowserTab',
   decorators: [
     (Story) => {
       const store = useBrowserStore.getState()

@@ -174,7 +174,7 @@ function QueueSteerDemo({ provider, nativeV2, remote, narrow }: QueueSteerArgs) 
 }
 
 const meta: Meta<typeof QueueSteerDemo> = {
-  title: 'Chat/Queued Message Steer',
+  title: 'Chat/ChatContent/Queued Message Steer',
   beforeEach: mockStoryIpc,
   component: QueueSteerDemo,
   parameters: {

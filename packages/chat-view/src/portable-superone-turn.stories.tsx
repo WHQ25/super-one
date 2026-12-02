@@ -63,7 +63,7 @@ function SuperoneTurn({ content }: { content: ContentBlock[] }) {
 }
 
 const meta = {
-  title: 'Chat/SuperOne/Portable turn',
+  title: 'Chat/Portable/PortableMessage/SuperOne Turn',
   component: SuperoneTurn,
 } satisfies Meta<typeof SuperoneTurn>
 

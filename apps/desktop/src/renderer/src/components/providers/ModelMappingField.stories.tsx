@@ -29,7 +29,7 @@ function Field({ models, initial, width = 520 }: { models: EndpointModel[]; init
 }
 
 const meta: Meta<typeof Field> = {
-  title: 'Providers/ModelMappingField',
+  title: 'Settings/Providers/ModelMappingField',
   component: Field,
   parameters: { layout: 'centered' },
 }

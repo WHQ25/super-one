@@ -96,7 +96,7 @@ function PreviewScene() {
 }
 
 const meta: Meta<typeof MiniAppPictureInPicture> = {
-  title: 'Mini Apps/Picture in Picture',
+  title: 'Mini Apps/MiniAppPictureInPicture',
   component: MiniAppPictureInPicture,
   parameters: { layout: 'fullscreen' },
 }

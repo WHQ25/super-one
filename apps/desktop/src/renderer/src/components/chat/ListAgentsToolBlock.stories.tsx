@@ -70,7 +70,7 @@ const BRIDGED = [
 ].join('\n')
 
 const meta: Meta = {
-  title: 'Tool UI/General/List Agents',
+  title: 'Tool UI/General/ListAgentsToolBlock',
   parameters: { layout: 'padded' },
   decorators: [(Story) => <StoryShell><Story /></StoryShell>],
 }

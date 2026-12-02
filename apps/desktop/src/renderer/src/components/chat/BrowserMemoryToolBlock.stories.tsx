@@ -3,7 +3,7 @@ import { ToolBlock } from './ToolBlock'
 import { memoryStories } from './interaction-memory-story-fixtures'
 
 const stories = memoryStories('browser', { domain: 'github.com' })
-export default { ...stories.defaults, title: 'Tool UI/SuperOne MCP/Browser Memory' }
+export default { ...stories.defaults, title: 'Tool UI/SuperOne MCP/BrowserMemory' }
 type Story = StoryObj<typeof ToolBlock>
 
 export const Read = stories.Read

@@ -55,7 +55,7 @@ function RemoteBashSummary({ scheme = 'dark', width = 640, withDescription = tru
 }
 
 const meta = {
-  title: 'Tool UI/Claude Code/Remote Bash Summary',
+  title: 'Tool UI/Claude Code/RemoteBashSummary',
   component: RemoteBashSummary,
   parameters: { layout: 'padded' },
 } satisfies Meta<typeof RemoteBashSummary>

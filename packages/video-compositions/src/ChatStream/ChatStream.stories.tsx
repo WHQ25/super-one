@@ -11,7 +11,7 @@ import {
 import { PlayerStage } from "../storybook/PlayerStage"
 
 const meta: Meta = {
-  title: "Video Compositions/Chat Stream",
+  title: "Video Compositions/ChatStream",
   parameters: { layout: "centered" },
 }
 export default meta

@@ -57,7 +57,7 @@ function HostImageStory({ mode, ...props }: HostImageStoryProps) {
 }
 
 const meta = {
-  title: 'Chat/SuperOne/Host image',
+  title: 'Chat/Portable/PortableHostImage',
   component: HostImageStory,
   parameters: { layout: 'padded' },
   argTypes: { mode: { control: 'radio', options: ['lan', 'relay', 'unavailable', 'slow', 'pending'] } },

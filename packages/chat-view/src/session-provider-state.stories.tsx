@@ -22,7 +22,7 @@ function InteractiveState({ width = 560, failFirst = false, loading = false, ...
         : current?.map((item) => item.id === id ? { ...item, delivery: action } : item))
     }} /></div>
 }
-const meta = { title: 'Chat/Session provider state', component: InteractiveState, args: { items, onAction: async () => {} } } satisfies Meta<typeof InteractiveState>
+const meta = { title: 'Chat/Portable/SessionProviderState', component: InteractiveState, args: { items, onAction: async () => {} } } satisfies Meta<typeof InteractiveState>
 export default meta
 type Story = StoryObj<typeof meta>
 export const Pending: Story = { play: async ({ canvas }) => {

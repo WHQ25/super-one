@@ -10,7 +10,7 @@ const accounts: CodexAccount[] = [
 ]
 const noop = () => {}
 const meta = {
-  title: 'Settings/Codex Accounts', component: CodexAccountsPanel,
+  title: 'Settings/CodexAccountsPanel', component: CodexAccountsPanel,
   parameters: { layout: 'padded' },
   decorators: [(Story) => <div className="max-w-2xl"><Story /></div>],
   args: { accounts, meters: {

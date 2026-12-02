@@ -6,7 +6,7 @@ import { useAppStore } from '@/stores/app'
 
 const confirm = fn(async () => ({ entry: { id: 'notes', manifest: { appId: 'notes', name: 'Notes', main: 'index.js' }, installDir: '/demo/project/.superone/alpha/apps/notes' }, meta: { appId: 'notes', version: '1.0.0', installedAt: '', source: 'local' as const, integrityVerified: true }, upgraded: false }))
 const meta = {
-  title: 'Mini Apps/Install Permission Dialog',
+  title: 'Mini Apps/InstallPermissionDialog',
   component: InstallPermissionDialog,
   args: { onInstalled: fn(), onError: fn() },
   beforeEach: () => {

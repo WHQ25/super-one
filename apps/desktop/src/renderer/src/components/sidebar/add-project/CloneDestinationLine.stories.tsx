@@ -3,7 +3,7 @@ import { expect, within } from 'storybook/test'
 import { CloneDestinationLine } from './CloneDestinationLine'
 
 const meta = {
-  title: 'Sidebar/Add Project/Clone Destination Line',
+  title: 'Sidebar/Add Project/CloneDestinationLine',
   component: CloneDestinationLine,
   args: { path: '~/Developer/Projects/next.js', cloning: false, progress: null },
   // Same width and inset as the repository card in the add-project dialog.

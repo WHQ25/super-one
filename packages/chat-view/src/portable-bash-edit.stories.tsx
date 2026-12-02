@@ -25,7 +25,7 @@ function MobileBashEdit({ diff, scheme }: { diff: BashEditDiff; scheme: 'light' 
 }
 
 const meta = {
-  title: 'Chat/Portable Bash edits',
+  title: 'Chat/Portable/PortableMessage/Bash Edits',
   component: MobileBashEdit,
   args: { diff: compactDiff, scheme: 'dark' },
 } satisfies Meta<typeof MobileBashEdit>

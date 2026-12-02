@@ -59,7 +59,7 @@ function Tab({ appId, active = true }: { appId: string; active?: boolean }) {
 }
 
 const meta: Meta = {
-  title: 'Mini Apps/Dev Server Badge',
+  title: 'Mini Apps/MiniAppDevServerBadge',
   beforeEach: mockStoryIpc,
   decorators: [
     (Story) => {

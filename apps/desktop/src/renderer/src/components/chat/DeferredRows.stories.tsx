@@ -83,7 +83,7 @@ async function expandAll({ canvasElement }: { canvasElement: HTMLElement }) {
 }
 
 const meta: Meta<typeof Scenario> = {
-  title: 'Chat/Remote/Deferred Rows',
+  title: 'Chat/ChatMessage/Remote Deferred Rows',
   component: Scenario,
   parameters: { layout: 'fullscreen' },
 }

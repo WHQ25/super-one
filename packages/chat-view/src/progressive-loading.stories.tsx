@@ -57,7 +57,7 @@ function ProgressiveLoading({ state = 'ready' }: { state?: 'ready' | 'loading' |
     )}
   </div>
 }
-const meta = { title: 'Chat/Mobile progressive loading', component: ProgressiveLoading } satisfies Meta<typeof ProgressiveLoading>
+const meta = { title: 'Chat/Portable/PortableMessage/Progressive Loading', component: ProgressiveLoading } satisfies Meta<typeof ProgressiveLoading>
 export default meta
 type Story = StoryObj<typeof meta>
 export const OnDemand: Story = {}

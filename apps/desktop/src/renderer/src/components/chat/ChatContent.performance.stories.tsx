@@ -162,7 +162,7 @@ function PerformancePreview({ count = 120, paragraphs = 60, tools = false, compa
   </TooltipProvider>
 }
 
-const meta = { title: 'Chat/Transcript Performance', beforeEach: mockTranscriptIpc, component: PerformancePreview, parameters: { layout: 'padded' } } satisfies Meta<typeof PerformancePreview>
+const meta = { title: 'Chat/ChatContent/Transcript Performance', beforeEach: mockTranscriptIpc, component: PerformancePreview, parameters: { layout: 'padded' } } satisfies Meta<typeof PerformancePreview>
 export default meta
 type Story = StoryObj<typeof meta>
 export const LongHistory: Story = {}

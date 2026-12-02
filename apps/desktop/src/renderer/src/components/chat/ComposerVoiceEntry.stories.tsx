@@ -39,7 +39,7 @@ function Preview({ disabled = false, state = 'idle', otherSession = false, width
   </div>
 }
 
-const meta = { title: 'Chat/Composer voice entry', component: ComposerVoiceEntry,
+const meta = { title: 'Chat/ComposerVoiceEntry', component: ComposerVoiceEntry,
   parameters: { layout: 'centered' }, args: { harness: 'codex', projectPath: PROJECT, sessionId: SID },
 } satisfies Meta<typeof ComposerVoiceEntry>
 export default meta

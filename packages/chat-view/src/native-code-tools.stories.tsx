@@ -18,7 +18,7 @@ function NativeHost({ children }: { children: ReactNode }) {
 }
 
 const meta: Meta<typeof PortableToolRow> = {
-  title: 'Tool UI/General/Native Code Tools (Mobile)',
+  title: 'Chat/Portable/PortableToolRow/Native Code Tools',
   component: PortableToolRow,
   parameters: { layout: 'padded' },
   decorators: [(Story) => <NativeHost><Story /></NativeHost>],

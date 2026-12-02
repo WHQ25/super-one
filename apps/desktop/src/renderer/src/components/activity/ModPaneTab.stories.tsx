@@ -10,7 +10,7 @@ function Tab({ title, active = true }: { title: string; active?: boolean }) {
 }
 
 const meta: Meta = {
-  title: 'Activity/Mod Pane Tab',
+  title: 'Activity/ModPaneTab',
   decorators: [
     (Story) => (
       <div className="flex h-9 items-center gap-1 bg-background px-2">

@@ -18,7 +18,7 @@ function CommandHost({ children, mode }: { children: ReactNode; mode?: 'loading'
 }
 
 const meta = {
-  title: 'Chat/Codex/Mobile Command',
+  title: 'Chat/Portable/PortableCodexCommand',
   component: PortableCodexCommand,
   parameters: { layout: 'padded' },
   globals: { harness: 'codex' },

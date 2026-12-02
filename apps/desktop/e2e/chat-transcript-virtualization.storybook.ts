@@ -4,7 +4,7 @@ import { expect, test, type Page } from '@playwright/test'
 const base = process.env.SUPERONE_STORYBOOK_URL ?? 'http://localhost:6107'
 const viewport = '[data-radix-scroll-area-viewport]'
 async function open(page: Page, story: string) {
-  await page.goto(`${base}/iframe.html?id=chat-transcript-performance--${story}&viewMode=story&globals=theme:dark`)
+  await page.goto(`${base}/iframe.html?id=chat-chatcontent-transcript-performance--${story}&viewMode=story&globals=theme:dark`)
   await page.locator('[data-message-id]').first().waitFor()
   await page.waitForTimeout(600)
 }
@@ -296,7 +296,7 @@ test('keeps compacted history navigable without mounting the full suffix', async
 })
 
 test('places two compactions inside one reply without folding history and ticks each of them', async ({ page }) => {
-  await page.goto(`${base}/iframe.html?id=chat-transcript-segmentation--multiple-compactions&viewMode=story`)
+  await page.goto(`${base}/iframe.html?id=chat-chatcontent-transcript-segmentation--multiple-compactions&viewMode=story`)
   await expect.poll(() => page.locator('[data-tick]').evaluateAll(elements => elements.map(element => (element as HTMLElement).dataset.tick)))
     .toEqual(['segmented-question', 'first-compact', 'second-compact'])
   await expect.poll(() => page.locator('[data-message-id]').evaluateAll(elements => elements.map(element => (element as HTMLElement).dataset.messageId)))
@@ -310,7 +310,7 @@ test('places two compactions inside one reply without folding history and ticks 
 })
 
 test('keeps async answers between the preceding and resumed assistant segments in narrow chat', async ({ page }) => {
-  await page.goto(`${base}/iframe.html?id=chat-transcript-segmentation--narrow-async-answer&viewMode=story&globals=theme:dark`)
+  await page.goto(`${base}/iframe.html?id=chat-chatcontent-transcript-segmentation--narrow-async-answer&viewMode=story&globals=theme:dark`)
   await expect(page.locator('[data-message-id="segmented-turn:after:codex_async_answer:question"]')).toBeVisible()
   // The answer is the only user message, so the rail stays hidden.
   await expect(page.locator('[data-tick]')).toHaveCount(0)
@@ -361,7 +361,7 @@ test('bounds a thousand Codex activities across content segments and preserves t
 })
 
 async function openContentBlockTurn(page: Page, story = 'streaming', globals = 'theme:dark;locale:zh') {
-  await page.goto(`${base}/iframe.html?id=chat-contentblock-turn-performance--${story}&viewMode=story&globals=${globals}`)
+  await page.goto(`${base}/iframe.html?id=chat-chatcontent-turn-performance--${story}&viewMode=story&globals=${globals}`)
   await page.getByText('Latest reply in the long-running turn.').waitFor()
   await expect.poll(() => page.locator('[data-chat-root] .tool-node').count()).toBeLessThan(40)
 }

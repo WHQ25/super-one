@@ -72,7 +72,7 @@ function HostVideoStory({ mode, ...props }: HostVideoStoryProps) {
 const GALLERY_CHIP = 'h-48 flex w-40 flex-none flex-col items-center justify-center gap-1.5 overflow-hidden rounded-md border border-border bg-muted/30 p-2 text-center'
 
 const meta = {
-  title: 'Chat/SuperOne/Host video',
+  title: 'Chat/Portable/PortableHostVideo',
   component: HostVideoStory,
   parameters: { layout: 'padded' },
   argTypes: { mode: { control: 'radio', options: ['poster', 'portrait', 'no-duration', 'undecodable', 'unavailable', 'slow', 'pending'] } },

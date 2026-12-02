@@ -94,7 +94,7 @@ function Preview() {
   </div>
 }
 
-const meta = { title: 'Chat/Global voice session', beforeEach: mockStoryIpc, component: Preview, parameters: { layout: 'padded' } } satisfies Meta<typeof Preview>
+const meta = { title: 'Coding/CodingWorkspace/Global Voice Session', beforeEach: mockStoryIpc, component: Preview, parameters: { layout: 'padded' } } satisfies Meta<typeof Preview>
 export default meta
 type Story = StoryObj<typeof meta>
 

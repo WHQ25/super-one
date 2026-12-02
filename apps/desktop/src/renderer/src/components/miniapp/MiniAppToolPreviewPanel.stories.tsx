@@ -25,7 +25,7 @@ const BASE: ToolUiPreview = {
 }
 
 const meta: Meta<typeof MiniAppToolPreviewView> = {
-  title: 'Mini Apps/Tool UI Preview',
+  title: 'Mini Apps/MiniAppToolPreviewPanel',
   component: MiniAppToolPreviewView,
   parameters: { layout: 'fullscreen' },
   decorators: [(Story) => <div style={{ height: 520 }}><Story /></div>],

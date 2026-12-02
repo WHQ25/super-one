@@ -73,7 +73,7 @@ const COMPLETED_STATUS_OUTPUT = [
 ].join('\n')
 
 const meta: Meta = {
-  title: 'Tool UI/General/Manage Task',
+  title: 'Tool UI/General/ManageTaskToolBlock',
   parameters: { layout: 'padded' },
   decorators: [(Story) => <StoryShell><Story /></StoryShell>],
 }

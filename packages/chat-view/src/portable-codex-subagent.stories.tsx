@@ -52,7 +52,7 @@ function CodexSubagentTurn({ running = false, width = 390 }: { running?: boolean
 }
 
 const meta = {
-  title: 'Chat/Portable/Codex Subagent',
+  title: 'Chat/Portable/PortableMessage/Codex Subagent',
   component: CodexSubagentTurn,
   globals: { harness: 'codex' },
 } satisfies Meta<typeof CodexSubagentTurn>

@@ -81,7 +81,7 @@ function RestoredThread({ width = 760, scenario = 'compaction' }: { width?: numb
 }
 
 const meta = {
-  title: 'Chat/Codex Thread Restore',
+  title: 'Chat/ChatContent/Codex Thread Restore',
   beforeEach: mockStoryIpc,
   component: RestoredThread,
   globals: { harness: 'codex' },

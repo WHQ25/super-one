@@ -97,7 +97,7 @@ function TurnPerformance({ activities = 612, streaming = true, detail = false, w
   </TooltipProvider>
 }
 
-const meta = { title: 'Chat/ContentBlock Turn Performance', beforeEach: mockStoryIpc, component: TurnPerformance, parameters: { layout: 'padded' } } satisfies Meta<typeof TurnPerformance>
+const meta = { title: 'Chat/ChatContent/Turn Performance', beforeEach: mockStoryIpc, component: TurnPerformance, parameters: { layout: 'padded' } } satisfies Meta<typeof TurnPerformance>
 export default meta
 type Story = StoryObj<typeof meta>
 export const Streaming: Story = {}

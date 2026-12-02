@@ -39,7 +39,7 @@ const SAMPLE_PARAMS: Record<string, Record<string, unknown>> = {
 }
 
 const meta = {
-  title: 'Chat/SuperOne/Layout control row',
+  title: 'Tool UI/SuperOne MCP/Layout',
   component: LayoutControlToolRow,
   parameters: { layout: 'padded' },
   decorators: [(Story) => <div className="w-full max-w-2xl"><Story /></div>],

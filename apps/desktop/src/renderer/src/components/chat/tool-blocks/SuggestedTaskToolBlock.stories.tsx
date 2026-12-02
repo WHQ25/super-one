@@ -13,7 +13,7 @@ import { DetailScopeProvider } from '@superone/chat-view/detail-scope'
 import { mockIpc } from '../../../../../../.storybook/mock-ipc'
 import { SuggestedTaskLaunchControls, SuggestedTaskToolBlock, type LaunchOptionsState } from './SuggestedTaskToolBlock'
 import { SessionScopeProvider } from '@/stores/chat-store/session-scope'
-import { renderToolMarkdown } from '../tool-block-presenters/tool-markdown'
+import { renderToolMarkdown } from './presenters/tool-markdown'
 import { ToolBlock } from './ToolBlock'
 
 /**

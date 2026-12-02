@@ -1,4 +1,4 @@
-import { MarkdownView } from '../../MarkdownPreview'
+import { MarkdownView } from '../../../MarkdownPreview'
 
 /** Markdown inside a tool card: body-sized text with tight block spacing. */
 export function renderToolMarkdown(content: string) {

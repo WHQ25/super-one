@@ -38,7 +38,7 @@ import {
   type ToolBlockPresenterPorts,
   type ToolBlockProps,
   type ToolFamilyRenderResult,
-} from './ToolBlockPresenter'
+} from './presenters/ToolBlockPresenter'
 import { BashTerminalPresenter } from '@superone/chat-view/presenters/BashTerminalPresenter'
 import type { BashEditToolUse } from '@superone/shared/bash-edit-diff'
 import { mcpAppToolFailed } from '@superone/shared/mcp-apps'
@@ -378,7 +378,7 @@ const ToolBlockBody = memo(function ToolBlockBody(props: ToolBlockProps) {
 })
 
 export { FileChip }
-export { DebugToolBlock, ToolBlockPresenter } from './ToolBlockPresenter'
+export { DebugToolBlock, ToolBlockPresenter } from './presenters/ToolBlockPresenter'
 
 export const ToolBlock = memo(function ToolBlock(props: ToolBlockProps) {
   const { toolName, toolUseId, input, result, liveOutput, exitCode, isError, status, remoteDetail } = props

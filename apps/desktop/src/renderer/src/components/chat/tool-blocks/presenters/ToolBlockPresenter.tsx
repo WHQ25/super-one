@@ -15,23 +15,23 @@ import {
 } from '@superone/chat-view/presenters/AskUserQuestionResult'
 import { AutomationToolBlockPresenter as AutomationToolBlock, isAutomationToolName } from '@superone/chat-view/presenters/AutomationToolBlock'
 import { BotToolBlockPresenter as BotToolBlock, isBotToolName } from '@superone/chat-view/presenters/BotToolBlock'
-import { BrowserToolBlock } from './BrowserToolBlock'
-import { ComputerUseToolBlock } from './ComputerUseToolBlock'
-import { DeviceToolBlock } from './DeviceToolBlock'
-import { TerminalToolBlock } from './TerminalToolBlock'
+import { BrowserToolBlock } from '../BrowserToolBlock'
+import { ComputerUseToolBlock } from '../ComputerUseToolBlock'
+import { DeviceToolBlock } from '../DeviceToolBlock'
+import { TerminalToolBlock } from '../TerminalToolBlock'
 import { getBrowserOp } from '@superone/chat-view/presenters/browser-tool-display'
 import { getComputerOp } from '@superone/chat-view/presenters/computer-tool-display'
 import { getDeviceOp } from '@superone/chat-view/presenters/device-tool-display'
 import { getTerminalOp } from '@superone/chat-view/presenters/terminal-tool-display'
-import { ImageGenToolBlock } from './ImageGenToolBlock'
+import { ImageGenToolBlock } from '../ImageGenToolBlock'
 import { ListAgentsToolBlockPresenter as ListAgentsToolBlock } from '@superone/chat-view/presenters/ListAgentsToolBlock'
-import { AdvisorToolBlock } from './AdvisorToolBlock'
+import { AdvisorToolBlock } from '../AdvisorToolBlock'
 import { ADVISOR_TOOL_NAME } from '@superone/shared/claude-advisor'
 import { renderAntigravityBuiltinToolBlock } from '@superone/chat-view/presenters/AntigravityBuiltinToolBlocks'
 import { MediaProvidersBlockPresenter as MediaProvidersBlock } from '@superone/chat-view/presenters/MediaProvidersBlock'
 import { isMediaToolErrorResult } from '@superone/chat-view/presenters/media-generation'
-import { ReportFindingsToolBlock } from './ReportFindingsToolBlock'
-import { SessionArchiveToolBlock, isSessionArchiveToolName } from './SessionArchiveToolBlock'
+import { ReportFindingsToolBlock } from '../ReportFindingsToolBlock'
+import { SessionArchiveToolBlock, isSessionArchiveToolName } from '../SessionArchiveToolBlock'
 import {
   getToolDisplay,
   getToolLabel,
@@ -66,11 +66,11 @@ import {
   type GenericToolRowPorts,
   type GenericToolRowProps,
 } from '@superone/chat-view/presenters/GenericToolRow'
-import { VideoGenToolBlock } from './VideoGenToolBlock'
-import { SuggestedTaskToolBlock } from './SuggestedTaskToolBlock'
-import { WidgetBlock } from './WidgetBlock'
+import { VideoGenToolBlock } from '../VideoGenToolBlock'
+import { SuggestedTaskToolBlock } from '../SuggestedTaskToolBlock'
+import { WidgetBlock } from '../WidgetBlock'
 import type { ComposerViewPorts } from '@superone/shared/composer-view-bridge'
-import { FilesPreviewer } from '../files-previewer/FilesPreviewer'
+import { FilesPreviewer } from '../../files-previewer/FilesPreviewer'
 import { isWorkflowSmokeCheck } from '@superone/chat-view/presenters/workflow-utils'
 import type { RunContinuation } from '@superone/chat-view/presenters/run-display'
 import type { BashEditDiff, McpResourceLink } from '@superone/shared/agent-types'
@@ -78,7 +78,7 @@ import { EnterPlanModeBlock } from '@superone/chat-view/presenters/PlanModeBlock
 import {
   COLLAB_TOOLS,
   SessionCollabToolBlock,
-} from '../tool-block-presenters/SessionCollabToolBlock'
+} from './SessionCollabToolBlock'
 import { ConfigApplyBlockPresenter as ConfigApplyBlock } from '@superone/chat-view/presenters/ConfigApplyBlock'
 import { SetupMiniAppDevBlockPresenter as SetupMiniAppDevBlock } from '@superone/chat-view/presenters/SetupMiniAppDevBlock'
 import { SuperoneCompactToolRowPresenter } from '@superone/chat-view/presenters/SuperoneCompactToolRow'

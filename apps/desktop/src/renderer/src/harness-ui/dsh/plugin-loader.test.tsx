@@ -18,7 +18,7 @@ import {
   setPluginDisabled,
 } from '@superone/deepseek'
 import { createPluginProtocolHandler } from '../../../../main/deepseek/plugin-protocol'
-import { ToolBlockPresenter, type ToolBlockPresenterPorts } from '@/components/chat/tool-blocks/ToolBlockPresenter'
+import { ToolBlockPresenter, type ToolBlockPresenterPorts } from '@/components/chat/tool-blocks/presenters/ToolBlockPresenter'
 import { PluginDockPanel } from '@/components/activity/PluginDockPanel'
 import { closeGhostPluginPanels, pluginPanelId, setDockApi } from '@/components/activity/activity-panel-api'
 import { DshClientPluginManager, type DshPluginHostApi } from './plugin-loader'

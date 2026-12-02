@@ -405,8 +405,10 @@ export async function tryChromeBrowserCall(
   if (op === 'close' && Array.isArray(tab) && tab.some((id) => isChromeTabId(id))) {
     return { routed: true, result: await closeMixed(owner, tab, dispatch, signal) }
   }
-  if (op === 'open' && host === 'chrome' && typeof tab !== 'string') {
-    return { routed: true, result: await openTab(owner, raw, signal) }
+  if (op === 'open' && typeof tab !== 'string') {
+    return host === 'chrome'
+      ? { routed: true, result: await openTab(owner, raw, signal) }
+      : { routed: false }
   }
   if (typeof tab === 'string' && !isChromeTabId(tab)) return { routed: false }
   if (Array.isArray(tab)) return { routed: false }

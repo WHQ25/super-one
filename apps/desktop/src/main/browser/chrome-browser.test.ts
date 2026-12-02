@@ -50,6 +50,18 @@ describe('chrome browser routing', () => {
     expect(result).toEqual({ routed: true, result: { ok: true, tab: 'chrome:chrome:9', url: 'about:blank', title: '' } })
   })
 
+  it('routes open to embedded when host is embedded or omitted even if a Chrome tab is open', async () => {
+    const hub = respondingHub(() => ({}))
+    bindChromeBridge(hub)
+    hub.receive(JSON.stringify({ event: 'tabs.changed', params: { tabs: [agent] } }))
+    await expect(tryChromeBrowserCall('sess-a', 'open', { host: 'embedded', profile: 'default' }, undefined, dispatch([]))).resolves.toEqual({ routed: false })
+    await expect(tryChromeBrowserCall('sess-a', 'open', {}, undefined, dispatch([]))).resolves.toEqual({ routed: false })
+    await expect(tryChromeBrowserCall('sess-a', 'open', { tab: 'chrome:chrome:9' }, undefined, dispatch([]))).resolves.toEqual({
+      routed: true,
+      result: { ok: true, tab: 'chrome:chrome:9', url: 'https://agent.example', title: 'Agent' },
+    })
+  })
+
   it('evaluates the shared snapshot script in a shared Chrome tab', async () => {
     let expression = ''
     const hub = respondingHub((method, params) => {

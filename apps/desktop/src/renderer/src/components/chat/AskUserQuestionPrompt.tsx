@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import type { AskUserQuestionRequest } from '@superone/shared/agent-types'
 import { AskUserQuestionForm } from '@superone/chat-view/presenters/AskUserQuestionForm'
 import { useActiveSession, useScopedSessionActions } from '@/stores/chat'
-import { QuestionPreviewContent } from './tool-result-views'
+import { QuestionPreviewContent } from './tool-blocks/tool-result-views'
 import { isFocusInChat, useChatRootRef } from './is-focus-in-chat'
 import { shouldSuppressDecisionShortcut } from './composer-slot/decision-composer-policy'
 

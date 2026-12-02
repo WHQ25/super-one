@@ -3,7 +3,7 @@ import {
   type ReportFindingsToolBlockPresenterProps,
 } from '@superone/chat-view/presenters/ReportFindingsToolBlock'
 import { getStallColor, type StallLevel } from '@/lib/stall-utils'
-import { FileChip } from './FileChip'
+import { FileChip } from '../FileChip'
 import { findingFileName } from '@superone/chat-view/presenters/report-findings-display'
 
 interface ReportFindingsToolBlockProps extends Omit<

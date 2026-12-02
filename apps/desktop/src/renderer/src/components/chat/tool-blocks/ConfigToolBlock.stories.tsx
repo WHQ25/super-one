@@ -10,8 +10,8 @@ import {
   type Platform,
   type ServiceEndpoint,
 } from "@superone/shared/platform-registry";
-import { mockIpc } from "../../../../../.storybook/mock-ipc";
-import { ConfigConfirmPrompt } from "./ConfigConfirmPrompt";
+import { mockIpc } from "../../../../../../.storybook/mock-ipc";
+import { ConfigConfirmPrompt } from "../ConfigConfirmPrompt";
 import { ToolBlock } from "./ToolBlock";
 import { Note, Section } from "@/components/story-helpers";
 

@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { ReactNode } from 'react'
 import { expect, screen, userEvent, waitFor, within } from 'storybook/test'
-import { mockIpc } from '../../../../../.storybook/mock-ipc'
+import { mockIpc } from '../../../../../../.storybook/mock-ipc'
 import { ToolBlock } from './ToolBlock'
 
 function StoryShell({ children, width = 640 }: { children: ReactNode; width?: number }) {

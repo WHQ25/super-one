@@ -20,11 +20,11 @@ import { useStallLevel } from '@/lib/stall-utils'
 import { resolveMiniAppToolIdentity } from '@/lib/miniapp-tool-identity'
 import { useAppStore } from '@/stores/app'
 import { useChatStore, useActiveSession, useBashOutput } from '@/stores/chat'
-import { BackgroundTaskActionButton } from './background-task-action'
+import { BackgroundTaskActionButton } from '../background-task-action'
 import { useMiniAppStore } from '@/stores/miniapp'
 import { MiniAppIcon } from '@/components/miniapp/MiniAppIcon'
 import { CanvasEditDiff } from './CanvasEditDiff'
-import { FileChip } from './FileChip'
+import { FileChip } from '../FileChip'
 import { useNestedToolDefaults } from './nested-tool-context'
 import { StandaloneToolBlock } from './StandaloneToolBlock'
 import { ToolIcon } from '@superone/chat-view/presenters/ToolIcon'
@@ -48,7 +48,7 @@ import { CodexCommandBlock } from './CodexCommandBlock'
 import { CodexMcpAuthAction } from './CodexMcpAuthAction'
 import { PrettyJSONCodeBlock, QuestionPreviewContent } from './tool-result-views'
 import { AppToolBlockPresenter, AppToolHeader, type AppToolBlockPresenterProps } from '@superone/chat-view/presenters/AppToolBlock'
-import { WebLink } from './link-preview/WebLink'
+import { WebLink } from '../link-preview/WebLink'
 import { RollingNumber } from './RollingNumber'
 import {
   CompactToolRow,
@@ -64,10 +64,10 @@ import {
 import { ToolRendererFrame } from './ToolRendererFrame'
 import { getToolLabel, parseMcpToolName } from '@superone/chat-view/presenters/tool-display'
 import { unwrapMcpResultText } from '@superone/chat-view/presenters/tool-block-utils'
-import { useMcpServerIcon } from './use-mcp-server-icon'
+import { useMcpServerIcon } from '../use-mcp-server-icon'
 import { useWidgetInputs } from './use-widget-input-request'
 
-const McpAppView = lazy(() => import('../mcp-apps/McpAppView'))
+const McpAppView = lazy(() => import('../../mcp-apps/McpAppView'))
 
 function toolRowTone(isDenied?: boolean, isError?: boolean): ToolRowTone {
   if (isDenied) return 'denied'

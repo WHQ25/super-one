@@ -290,7 +290,7 @@ Expand rules in `ToolBlock`:
 
 ## Where the routing lives
 
-`apps/desktop/src/renderer/src/components/chat/ToolBlock.tsx` — inside
+`apps/desktop/src/renderer/src/components/chat/tool-blocks/ToolBlock.tsx` — inside
 `if (mcpInfo?.serverName === SUPERONE_SERVER) { … }`, a chain of `if (mcpInfo.mcpToolName === '…')`
 branches. Order matters only where prefixes overlap (browser/computer matched by helper predicates
 first). `mcpInfo` comes from `parseMcpToolName`, which only matches `mcp__{server}__{bare}`.
@@ -348,7 +348,7 @@ detail content only mounts or becomes visible when expanded.
 
 ## Writing a custom block
 
-Own file, `apps/desktop/src/renderer/src/components/chat/<Feature>ToolBlock.tsx`. Props follow the
+Own file, `apps/desktop/src/renderer/src/components/chat/tool-blocks/<Feature>ToolBlock.tsx`. Props follow the
 house shape:
 
 ```tsx

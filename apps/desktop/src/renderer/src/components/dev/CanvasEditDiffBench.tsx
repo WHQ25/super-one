@@ -7,7 +7,7 @@ import {
   reconcileLines,
   renderFrame,
   type AnimatedLine,
-} from '../chat/CanvasEditDiff'
+} from '../chat/tool-blocks/CanvasEditDiff'
 import {
   ActiveBadge,
   BenchResultTable,

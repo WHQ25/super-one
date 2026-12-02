@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { ToolBlock } from './ToolBlock'
-import { mockIpc } from '../../../../../.storybook/mock-ipc'
+import { mockIpc } from '../../../../../../.storybook/mock-ipc'
 
 const IMAGE_PATH = '/storybook-browser/checkout.png'
 const IMAGE = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(

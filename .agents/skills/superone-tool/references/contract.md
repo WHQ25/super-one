@@ -8,7 +8,7 @@
 | 2 | JSON-Schema descriptor | `apps/desktop/src/main/mcp/superone-mcp-builtin-defs.ts` → `BUILT_IN_SUPERONE_TOOL_DEFS` | Invisible to Codex / ACP / OpenCode (stdio bridge), works fine in Claude |
 | 3 | Zod registration + execute switch | `apps/desktop/src/main/mcp/superone-mcp-builtins.ts` | Invisible to Claude (in-process SDK server) / `Unknown SuperOne MCP tool` at call time |
 | 4 | Remote-node descriptor | `packages/shared/src/environment/host-action-*-descriptors.ts` | Missing when the session runs on a remote node (CLI) |
-| 5 | Chat Tool UI | `apps/desktop/src/renderer/src/components/chat/` | Unhandled SuperOne tools fall back to a generic MCP row (plumbing, not a design). User cannot tell what the call did |
+| 5 | Chat Tool UI | `apps/desktop/src/renderer/src/components/chat/tool-blocks/` | Unhandled SuperOne tools fall back to a generic MCP row (plumbing, not a design). User cannot tell what the call did |
 
 `apps/desktop/src/main/mcp/superone-mcp-tool-surface.ts` needs **no** edit for a built-in: it spreads
 `BUILT_IN_SUPERONE_TOOL_DEFS` and dispatches by `BUILT_IN_SUPERONE_TOOL_NAMES`. Only tools that opt

@@ -67,7 +67,7 @@ vi.mock('@superone/chat-view/presenters/ToolIcon', async (importOriginal) => ({
   ToolIcon: () => <span>icon</span>,
 }))
 
-vi.mock('./CodeBlock', () => ({
+vi.mock('../CodeBlock', () => ({
   HighlightedCodeBlock: ({ text }: { text: string }) => <pre>{text}</pre>,
 }))
 
@@ -82,7 +82,7 @@ vi.mock('@superone/chat-view/presenters/tool-display', async (importOriginal) =>
   formatReadMeta: () => '',
 }))
 
-vi.mock('./chat-shared', () => ({
+vi.mock('../chat-shared', () => ({
   codePlugin: {
     supportsLanguage: () => false,
     getThemes: () => ({}),
@@ -144,7 +144,7 @@ Object.defineProperty(window, 'app', {
   configurable: true,
 })
 
-vi.mock('../mcp-apps/McpAppView', () => ({ default: () => <div data-testid="mcp-app-view" /> }))
+vi.mock('../../mcp-apps/McpAppView', () => ({ default: () => <div data-testid="mcp-app-view" /> }))
 
 const { ToolBlock } = await import('./ToolBlock')
 
@@ -730,7 +730,7 @@ describe('ToolBlock MCP App calls', () => {
   ])('keeps the standard tool row for %s', async (_name, patch) => {
     render(<ToolBlock toolName="mcp__cad__pick" input="{}" result="Part not found" isError status="complete" app={{ ...app, ...patch }} />)
     // Let the lazy View load, so its absence is the routing decision, not a pending import.
-    await act(async () => { await import('../mcp-apps/McpAppView') })
+    await act(async () => { await import('../../mcp-apps/McpAppView') })
     expect(screen.queryByTestId('mcp-app-view')).toBeNull()
     expect(screen.getByText(/pick/i)).toBeInTheDocument()
   })

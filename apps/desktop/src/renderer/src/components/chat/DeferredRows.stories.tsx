@@ -7,8 +7,8 @@ import { createDefaultPerSessionState, createDefaultProjectState, useChatStore }
 import { createDetailClient, type DetailUpdate } from '@superone/chat-core'
 import type { CodexCollabToolCallItem, CodexCommandExecutionItem, CodexFileChangeItem } from '@superone/shared/agent-types'
 import { DetailScopeProvider } from '@superone/chat-view/detail-scope'
-import { ToolBlock } from './ToolBlock'
-import { CodexCommandBlock } from './CodexCommandBlock'
+import { ToolBlock } from './tool-blocks/ToolBlock'
+import { CodexCommandBlock } from './tool-blocks/CodexCommandBlock'
 import { ChatMessage } from './ChatMessage'
 import { DesktopReasoning } from './ReasoningBlock'
 

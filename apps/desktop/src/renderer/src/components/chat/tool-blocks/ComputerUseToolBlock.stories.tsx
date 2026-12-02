@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { PermissionRequest } from "@superone/shared/agent-types";
 import type { ReactNode } from "react";
-import { ComputerUseGrantPrompt } from "./ComputerUseGrantPrompt";
+import { ComputerUseGrantPrompt } from "../ComputerUseGrantPrompt";
 import { ToolBlock } from "./ToolBlock";
 import type { ComputerOp } from "@superone/chat-view/presenters/computer-tool-display";
 import type { RunContinuation } from "@superone/chat-view/presenters/run-display";

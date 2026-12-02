@@ -6,7 +6,7 @@ import { useActiveSession, useChatStore, useIsRemoteLocked, useSessionScope } fr
 import { answerAsyncQuestion } from './codex-async-question-answer'
 import { isFocusInChat, useChatRootRef } from './is-focus-in-chat'
 import { shouldSuppressDecisionShortcut } from './composer-slot/decision-composer-policy'
-import { QuestionPreviewContent } from './tool-result-views'
+import { QuestionPreviewContent } from './tool-blocks/tool-result-views'
 
 export function CodexAsyncQuestionPrompt({ question }: { question: PendingCodexAsyncQuestion }) {
   const scope = useSessionScope()

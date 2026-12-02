@@ -11,7 +11,7 @@ import { useAppStore } from '@/stores/app'
 import { createDefaultPerSessionState, createDefaultProjectState, useChatStore } from '@/stores/chat'
 import { useMiniAppStore } from '@/stores/miniapp'
 import { withCodexContent } from '@superone/shared/codex-content'
-import { ChatMessage as ChatMessageView } from './ChatMessage'
+import { ChatMessage as ChatMessageView } from '../ChatMessage'
 
 const STORY_APP: MiniAppEntry = {
   id: 'project-tools',

@@ -1,5 +1,5 @@
 import { AlertCircle, Image } from 'lucide-react'
-import { useImageDataUri } from './image-shared'
+import { useImageDataUri } from '../image-shared'
 
 export function MediaParamRow({ label, value }: { label: string; value: string }) {
   return (

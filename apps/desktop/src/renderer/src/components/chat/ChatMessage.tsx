@@ -4,9 +4,9 @@ import { useMemo, memo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '@superone/ui/lib/utils'
 import { Pencil } from 'lucide-react'
-import { ToolBlock } from './ToolBlock'
-import { ToolGroup } from './ToolGroup'
-import { AppToolGroup } from './AppToolGroup'
+import { ToolBlock } from './tool-blocks/ToolBlock'
+import { ToolGroup } from './tool-blocks/ToolGroup'
+import { AppToolGroup } from './tool-blocks/AppToolGroup'
 import { parseToolInput, isHiddenToolBlock, collectGeneratedMedia } from '@superone/chat-view/presenters/tool-display'
 import {
   isClaudePinnedSegment,

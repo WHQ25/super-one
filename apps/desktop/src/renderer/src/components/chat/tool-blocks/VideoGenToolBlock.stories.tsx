@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import { ToolBlock } from "./ToolBlock";
-import { mockIpc } from "../../../../../.storybook/mock-ipc";
+import { mockIpc } from "../../../../../../.storybook/mock-ipc";
 import {
   createDefaultPerSessionState,
   createDefaultProjectState,

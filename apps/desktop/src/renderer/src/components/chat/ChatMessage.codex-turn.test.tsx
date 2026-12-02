@@ -16,8 +16,8 @@ vi.mock('./CopyableMarkdown', async (importOriginal) => ({
 }))
 
 // Commands keep their real row (the parsed command block); other tools are stubs.
-vi.mock('./ToolBlock', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('./ToolBlock')>()
+vi.mock('./tool-blocks/ToolBlock', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./tool-blocks/ToolBlock')>()
   return {
     ...actual,
     ToolBlock: (props: Parameters<typeof actual.ToolBlock>[0]) => props.toolName === 'Bash' ? <actual.ToolBlock {...props} /> : (

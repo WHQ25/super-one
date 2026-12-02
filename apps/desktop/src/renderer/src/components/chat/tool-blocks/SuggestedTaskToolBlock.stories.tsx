@@ -10,10 +10,10 @@ import { SessionLinkContext, type SessionLinkPorts } from '@superone/chat-view/p
 import { createSessionLinkCache } from '@superone/chat-view/presenters/session-link-cache'
 import { createDetailClient } from '@superone/chat-core'
 import { DetailScopeProvider } from '@superone/chat-view/detail-scope'
-import { mockIpc } from '../../../../../.storybook/mock-ipc'
+import { mockIpc } from '../../../../../../.storybook/mock-ipc'
 import { SuggestedTaskLaunchControls, SuggestedTaskToolBlock, type LaunchOptionsState } from './SuggestedTaskToolBlock'
 import { SessionScopeProvider } from '@/stores/chat-store/session-scope'
-import { renderToolMarkdown } from './tool-block-presenters/tool-markdown'
+import { renderToolMarkdown } from '../tool-block-presenters/tool-markdown'
 import { ToolBlock } from './ToolBlock'
 
 /**

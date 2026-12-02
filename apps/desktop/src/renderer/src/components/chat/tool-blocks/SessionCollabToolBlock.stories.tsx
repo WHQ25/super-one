@@ -6,10 +6,10 @@ import type {
   SessionAgentRequestPayload,
 } from "@superone/shared/agent-types";
 import type { SessionRef } from "@superone/shared/environment/refs";
-import { mockIpc } from "../../../../../.storybook/mock-ipc";
+import { mockIpc } from "../../../../../../.storybook/mock-ipc";
 import { useAppStore } from "@/stores/app";
 import { SessionScopeProvider } from "@/stores/chat";
-import { SessionAgentsConfirmPrompt } from "./SessionAgentsConfirmPrompt";
+import { SessionAgentsConfirmPrompt } from "../SessionAgentsConfirmPrompt";
 import { ToolBlock } from "./ToolBlock";
 
 /** Mocks every story in this file uses; registered per story because the preview resets them. */

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import type { Editor, JSONContent } from '@tiptap/react'
 import type { ImageAttachment } from '@superone/shared/agent-types'
-import { plainTextToTiptapDoc } from './plainTextToTiptapDoc'
+import { plainTextToTiptapDoc } from '@/lib/composer/plain-text-to-tiptap-doc'
 import { restorableDraftDoc } from './restorable-draft-doc'
 
 export function useComposerDraftSync({ editor, text, draftJson, attachments, sessionId, readOnly }: {

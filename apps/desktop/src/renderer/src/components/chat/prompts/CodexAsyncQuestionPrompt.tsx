@@ -5,7 +5,7 @@ import { buildDecisionQueue } from '../composer/composer-slot/decision-queue'
 import { useActiveSession, useChatStore, useIsRemoteLocked, useSessionScope } from '@/stores/chat'
 import { answerAsyncQuestion } from './codex-async-question-answer'
 import { isFocusInChat, useChatRootRef } from '../is-focus-in-chat'
-import { shouldSuppressDecisionShortcut } from '../composer/composer-slot/decision-composer-policy'
+import { shouldSuppressDecisionShortcut } from '@/lib/composer/decision-composer-policy'
 import { QuestionPreviewContent } from '../tool-blocks/tool-result-views'
 
 export function CodexAsyncQuestionPrompt({ question }: { question: PendingCodexAsyncQuestion }) {

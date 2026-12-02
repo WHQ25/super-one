@@ -7,7 +7,7 @@ import type { ReactElement } from 'react'
 import type { PermissionRequest } from '@superone/shared/agent-types'
 import { elicitationFormRequest } from '@superone/shared/schema-form'
 import { ChatRootContext } from '../../is-focus-in-chat'
-import { setDecisionKeyboardPolicy } from '../../composer/composer-slot/decision-composer-policy'
+import { setDecisionKeyboardPolicy } from '@/lib/composer/decision-composer-policy'
 
 const chatState = {
   respondToPermission: vi.fn(),

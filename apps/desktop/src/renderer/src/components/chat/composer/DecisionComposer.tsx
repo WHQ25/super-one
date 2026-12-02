@@ -6,7 +6,7 @@ import { AskUserQuestionPrompt } from '../prompts/AskUserQuestionPrompt'
 import { CodexAsyncQuestionPrompt } from '../prompts/CodexAsyncQuestionPrompt'
 import { composerStageFrom } from './ComposerSwitch'
 import { PermissionPrompt } from '../prompts/permission/PermissionPrompt'
-import { claimDecisionFocus, setDecisionKeyboardPolicy } from './composer-slot/decision-composer-policy'
+import { claimDecisionFocus, setDecisionKeyboardPolicy } from '@/lib/composer/decision-composer-policy'
 import { buildDecisionQueue, type DecisionQueueItem } from './composer-slot/decision-queue'
 
 export function DecisionComposer({ item }: { item?: DecisionQueueItem | null }) {

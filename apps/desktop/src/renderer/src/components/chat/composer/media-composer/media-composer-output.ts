@@ -5,7 +5,7 @@ import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { useChatStore, type SessionWriteTarget } from '@/stores/chat'
 import { buildChatImageFromBase64, waitForOriginals } from '../attachment-originals'
 import { base64ToFile, downscaleImage } from '../image-compress'
-import { plainTextToTiptapDoc } from '../chat-input/plainTextToTiptapDoc'
+import { plainTextToTiptapDoc } from '@/lib/composer/plain-text-to-tiptap-doc'
 import { serializeComposerDocument } from '../chat-input/serializeComposerDocument'
 import { segmentsText } from '../chat-input/segments-text'
 

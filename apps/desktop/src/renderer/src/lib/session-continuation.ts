@@ -22,7 +22,7 @@ import {
 } from '@/stores/chat-store/helpers/draft-promote'
 import type { Mention, PerSessionState } from '@/stores/chat-store/types'
 import { useMosaicStore } from '@/stores/mosaic'
-import { plainTextToTiptapDoc } from '@/components/chat/composer/chat-input/plainTextToTiptapDoc'
+import { plainTextToTiptapDoc } from '@/lib/composer/plain-text-to-tiptap-doc'
 import { selectSessionTitle } from './session-title'
 import { activateSession } from './draft-resume'
 

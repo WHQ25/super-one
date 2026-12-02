@@ -3,7 +3,7 @@ import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import type { ModDecoration } from '@superone/shared/mod-ui'
 import { decorationStyle, type PromptEditAnswer } from '@superone/chat-view/mod-ui'
-import { plainTextToTiptapDoc } from './plainTextToTiptapDoc'
+import { plainTextToTiptapDoc } from '@/lib/composer/plain-text-to-tiptap-doc'
 
 const key = new PluginKey<DecorationSet>('modPromptDecoration')
 

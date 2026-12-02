@@ -1,7 +1,7 @@
 import type { ChatMessage, ImageAttachment } from '@superone/shared/agent-types'
 import { wrapPathRefMention } from '@superone/shared/miniapp-prompt-tags'
 import { messageDraft } from './message-draft'
-import { serializeComposerDocument } from './serializeComposerDocument'
+import { serializeComposerDocument } from '@/components/chat/composer/chat-input/serializeComposerDocument'
 
 const shot = { id: 'att-1', name: 'shot.png', mimeType: 'image/png', base64: 'QUJD' }
 const loose = { name: 'old.png', mimeType: 'image/png', base64: 'QUJD' }

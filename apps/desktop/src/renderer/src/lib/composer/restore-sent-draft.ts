@@ -1,7 +1,7 @@
 import type { ImageAttachment } from '@superone/shared/agent-types'
 import type { PerSessionState } from '@/stores/chat-store/types'
 import { mergeRestoredDraftText } from '@superone/chat-core'
-import { plainTextToTiptapDoc } from './plainTextToTiptapDoc'
+import { plainTextToTiptapDoc } from './plain-text-to-tiptap-doc'
 
 /** Merge a send the host never ran back into its session's composer, preserving later typing. */
 export function restoreSentDraft(current: Pick<PerSessionState, 'draftText' | 'draftJson' | 'attachments'>,

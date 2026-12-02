@@ -116,14 +116,11 @@ vi.mock('../codex/codex-skills-rpc-singleton', () => ({
   }),
 }))
 
-vi.mock('../codex-config-service', () => ({
-  listCodexMcpConfigs: vi.fn(),
-}))
-
 const gitRunMock = vi.hoisted(() => vi.fn())
 vi.mock('../git-run', () => ({ gitRun: gitRunMock }))
 
 vi.mock('@superone/runtime/fs', () => ({
+  listCodexMcpConfigs: vi.fn(),
   listDshMcpConfigs: dshMcpMocks.list,
   saveDshMcpConfig: dshMcpMocks.save,
   toggleDshMcpConfig: dshMcpMocks.toggle,

@@ -4,7 +4,7 @@ vi.mock('../logger', () => ({ default: { debug: vi.fn(), warn: vi.fn(), info: vi
 vi.mock('../mcp-config-service', () => ({ listMcpConfigs: () => [] }))
 vi.mock('../mcp/superone-mcp-stdio-state', () => ({ getSuperoneMcpHttpConfig: () => null, getSuperoneMcpStdioConfig: () => null }))
 
-import { OpenCodeV2Client } from './opencode-v2-client'
+import { OpenCodeV2Client } from '@superone/opencode/opencode-v2-client'
 import { createOpenCodeV2Runtime } from './opencode-v2-runtime'
 import { mkdir, writeFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'

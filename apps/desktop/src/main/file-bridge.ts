@@ -9,7 +9,7 @@ import {
   looksBinary,
   shouldInlineRpcBytes,
 } from '@superone/shared/file-preview'
-import { isPathAtOrWithinAllowed, isPathWithinAllowed, resolveRealPath } from './path-security'
+import { isPathAtOrWithinAllowed, isPathWithinAllowed, resolveRealPath } from '@superone/runtime/fs'
 
 const FILE_BRIDGE_MIME: Record<string, string> = {
   ...MODEL_MIME,

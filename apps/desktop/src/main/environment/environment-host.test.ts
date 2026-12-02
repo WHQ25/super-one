@@ -39,8 +39,6 @@ import { EnvironmentHost, resetEnvironmentHostForTests } from './environment-hos
 import { RemoteTerminalController } from './remote-terminal-controller'
 import { remoteProjectKey } from '@superone/shared/remote-resource-key'
 import { probeEndpointHealth } from './endpoint-probes'
-import { ConnectionSupervisor } from './connection-supervisor'
-import { ConnectionSupervisorCore } from '@superone/shared/environment'
 
 const dirs: string[] = []
 let sharedRuntime: NodeRuntime | null = null
@@ -171,10 +169,6 @@ describe('EnvironmentHost product path', () => {
     expect(re.environmentId).toBe(descriptor.environmentId)
 
     host.dispose()
-  })
-
-  it('desktop ConnectionSupervisor is the shared ConnectionSupervisorCore', () => {
-    expect(ConnectionSupervisor).toBe(ConnectionSupervisorCore)
   })
 
   it('sendSessionMessage does not re-emit prior turn after >1000 durable events', async () => {

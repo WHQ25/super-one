@@ -2,7 +2,7 @@ import { createServer, type Server } from 'http'
 import { createReadStream, statSync } from 'fs'
 import { extname } from 'path'
 import { mediaServerUrl, urlPathnameToFilePath } from '@superone/shared/path-display'
-import { resolveRealPath } from './path-security'
+import { resolveRealPath } from '@superone/runtime/fs'
 import { isMediaPathReadable } from './media-readable-roots'
 import log from './logger'
 

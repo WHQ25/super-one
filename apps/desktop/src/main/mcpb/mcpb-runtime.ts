@@ -1,7 +1,7 @@
 import { sep } from 'path'
 import { homedir } from 'os'
 import { spawn } from 'child_process'
-import { sanitizeEnv } from '../spawn-env'
+import { sanitizeEnv } from '@superone/runtime/spawn-env'
 import { ensureShellPath } from '../shell-path'
 import type { McpbManifest, McpbMcpConfig, McpbServerType, McpbUserConfigValues, McpbRuntimeAvailability } from '@superone/shared/mcpb-types'
 

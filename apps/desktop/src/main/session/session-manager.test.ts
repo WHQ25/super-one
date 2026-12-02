@@ -130,7 +130,7 @@ vi.mock('./harness-registry', () => ({
 }))
 
 import { SessionManagerImpl } from './session-manager'
-import { getRuntimeIdleTimeoutMs } from './session-runtime-policy'
+import { getRuntimeIdleTimeoutMs } from '@superone/runtime/session'
 
 function seedProvider(id: string, harnessId: HarnessId = 'claude'): SessionProvider {
   const provider: SessionProvider = {

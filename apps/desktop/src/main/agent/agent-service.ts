@@ -90,15 +90,17 @@ import {
   listDshMcpConfigs,
   saveDshMcpConfig,
   toggleDshMcpConfig,
+  listHooks,
+  saveHook,
+  deleteHook,
+  listCodexMcpConfigs,
 } from '@superone/runtime/fs'
-import { listHooks, saveHook, deleteHook } from '../hooks-config-service'
 import { checkMcpServers, readMcpMetaCache } from '../mcp-probe-service'
 import { authorizeHttpMcpServer } from '../mcp-oauth'
 import { listSkills, readSkillContent, readSkillFile, installSkill, deleteSkill, readCodexSkillContent, readCodexSkillFile, deleteCodexSkill } from '../skills-service'
 import { getSharedCodexSkillsService } from '../codex/codex-skills-rpc-singleton'
 import { readAppSettings, saveAppSettings } from '../app-settings-service'
 import { queryHarnessSessionRanks } from '../usage-stats-service'
-import { listCodexMcpConfigs } from '../codex-config-service'
 import { discoverAllAgents, discoverProjectCommands, readAgentFile } from './discover-resources'
 import { listPlugins, readPluginContent, readPluginFile, deletePlugin, setPluginEnabled, readPluginUserConfig, savePluginUserConfig, reviewPluginMods, listMarketplacePlugins, installPlugin, updatePlugin, updateMarketplace, addMarketplace, removeMarketplace, readMarketplacePluginContent, readMarketplacePluginFile, getGithubStars, listGithubReposForOwner, searchGithubRepositories, listMyGithubRepos } from '../plugins-service'
 import { cacheRemoteImage } from '../image-cache'

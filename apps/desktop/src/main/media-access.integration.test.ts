@@ -10,8 +10,8 @@ vi.mock('electron', () => ({ app: { getPath: (key: string) => key === 'downloads
 vi.mock('./recent-folders', () => ({ getRecentFolders: () => [] }))
 vi.mock('./session/session-repo', () => ({ listWorktreePaths: () => [] }))
 // Isolate the host-owned roots from ambient user projects and the legacy /tmp allowance.
-vi.mock('./path-security', async (original) => ({
-  ...await original<typeof import('./path-security')>(),
+vi.mock('@superone/runtime/fs', async (original) => ({
+  ...await original<typeof import('@superone/runtime/fs')>(),
   getReadableAssetRoots: (roots: string[]) => roots,
 }))
 vi.mock('./logger', () => ({ default: { info: vi.fn(), debug: vi.fn(), warn: vi.fn(), error: vi.fn() } }))

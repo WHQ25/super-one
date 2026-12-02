@@ -28,7 +28,7 @@ import { notifySessionClosed } from '../session-list-watch'
 import {
   getRuntimeIdleTimeoutMs,
   SESSION_RUNTIME_REAPER_INTERVAL_MS,
-} from './session-runtime-policy'
+} from '@superone/runtime/session'
 import { seenReceiptForResume } from '../db-sessions'
 import type {
   LiveSessionSnapshot,

@@ -48,9 +48,10 @@ import {
   resolveEntryStatusPair,
   type ParsedGitStatus,
   type ParsedGitStatusFile,
-} from '../git-status-utils'
+  localBranchList,
+  type LocalBranchList,
+} from '@superone/runtime/git'
 import { AsyncCoalescer } from '@superone/runtime/async-coalescer'
-import { localBranchList, type LocalBranchList } from '@superone/runtime/git'
 import { createKeyedGitReadCache } from '../git/keyed-git-read-cache'
 import type { EnvironmentHost } from './environment-host'
 import { RemoteEnvironmentGateway } from './remote-environment-gateway'

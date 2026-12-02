@@ -40,7 +40,7 @@ import type {
   OpenCodeResources,
   SlashCommandInfo,
 } from '@superone/shared/agent-types'
-import { buildSafeEnv } from '../spawn-env'
+import { buildSafeEnv } from '@superone/runtime/spawn-env'
 import { OPEN_CODE_LOCAL_COMMANDS } from './opencode-command'
 
 export type OpenCodeEvent = Event

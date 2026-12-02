@@ -36,7 +36,7 @@ import {
 } from './remote-file-tree'
 import type { WorkspaceEntry } from '@superone/shared/environment'
 import type { EnvironmentHost } from './environment-host'
-import { parseGitStatusOutput } from '../git-status-utils'
+import { parseGitStatusOutput } from '@superone/runtime/git'
 import { localFileUrlToPath } from '@superone/shared/path-display'
 import { mediaFileGrants } from '../media-file-grants'
 import { resetRemoteProjectFileCache } from './session-file-resolver'

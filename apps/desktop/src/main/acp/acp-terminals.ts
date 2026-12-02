@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process'
-import { buildSafeEnv } from '../spawn-env'
+import { buildSafeEnv } from '@superone/runtime/spawn-env'
 import { randomBytes } from 'node:crypto'
 import { RequestError } from '@agentclientprotocol/sdk'
 import type {

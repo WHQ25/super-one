@@ -37,7 +37,7 @@ import { createDesktopConfigMethods, type DesktopConfig } from './desktop-config
 import { createDesktopResourceMethods } from './desktop-resource-methods'
 import type { ResourceHost } from '@superone/runtime/server/rpc-resources'
 import { createDesktopCodexMethods, type DesktopCodexServices } from './desktop-codex-methods'
-import { createDesktopClaudeAccountMethods } from './desktop-claude-account-methods'
+import { createClaudeAccountMethods } from '@superone/runtime/server/rpc-claude-accounts'
 import { createDesktopBotMethods } from './desktop-bot-methods'
 import { createDesktopAppUpdateMethods } from './desktop-app-update-methods'
 import { getBotService } from '../bots/bot-service'
@@ -344,7 +344,7 @@ export class DesktopDomain {
       this.phonePorts.config && createDesktopConfigMethods(this.phonePorts.config, this.context.projects!),
       this.phonePorts.resources && createDesktopResourceMethods(this.phonePorts.resources),
       this.phonePorts.codex && createDesktopCodexMethods(this.phonePorts.codex),
-      createDesktopClaudeAccountMethods(listClaudeAccounts, setDefaultClaudeAccount),
+      createClaudeAccountMethods(listClaudeAccounts, setDefaultClaudeAccount),
       createDesktopBotMethods(getBotService),
       // Loaded on use: the updater and settings pull in Electron.
       createDesktopAppUpdateMethods({

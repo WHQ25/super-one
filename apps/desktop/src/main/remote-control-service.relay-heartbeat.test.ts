@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { webcrypto } from 'node:crypto'
 import { WebSocketServer, type WebSocket as ServerSocket } from 'ws'
 
-vi.mock('./remote-highlighter', () => ({
+vi.mock('@superone/runtime/stream/delivery/highlight', () => ({
   initHighlighter: vi.fn(),
   highlightCodeSync: vi.fn(() => null),
   highlightCodeByLang: vi.fn(() => null),

@@ -1,4 +1,5 @@
-import { parseAnsiTokens, highlightCodeSync, highlightCodeByLang } from './remote-highlighter'
+import { describe, expect, it } from 'vitest'
+import { parseAnsiTokens, highlightCodeSync, highlightCodeByLang } from './highlight'
 
 describe('parseAnsiTokens', () => {
   it('should return single empty token for empty string', () => {

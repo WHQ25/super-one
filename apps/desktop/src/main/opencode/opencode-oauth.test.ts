@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { OpenCodeOAuth } from './opencode-oauth'
+import { OpenCodeOAuth } from '@superone/opencode/opencode-oauth'
 import type { OpenCodeRuntimeEvent } from './opencode-runtime'
-import type { OpenCodeV2Client } from './opencode-v2-client'
+import type { OpenCodeV2Client } from '@superone/opencode/opencode-v2-client'
 
 const cleanups: Array<() => Promise<void>> = []
 afterEach(async () => { for (const close of cleanups.splice(0)) await close() })

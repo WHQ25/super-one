@@ -1,16 +1,14 @@
 import { randomUUID } from 'node:crypto'
 import {
+  ConnectionSupervisorCore,
   isTerminalCredentialFailure,
   type ExecutionEnvironmentDescriptor,
   type KnownEnvironment,
   type NodeLinkPath,
-} from '@superone/shared/environment'
-import {
-  ConnectionSupervisor,
   type RetryNowDisposition,
   type SupervisorSnapshot,
   type SupervisorWakeReason,
-} from './connection-supervisor'
+} from '@superone/shared/environment'
 import {
   generateDeviceKeyPair,
   mintWsTicket,
@@ -100,7 +98,7 @@ interface LiveConnection {
   environmentId: string
   client: NodeRpcClient
   gateway: RemoteEnvironmentGateway
-  supervisor: ConnectionSupervisor
+  supervisor: ConnectionSupervisorCore
   credential: NodeDeviceCredential
   accessToken?: string
   accessExpiresAt?: number
@@ -731,8 +729,8 @@ export class NodeConnectionManager {
 
     const gateway = new RemoteEnvironmentGateway(client)
     // Assigned below. The dial closures run only after start(), so the binding is live.
-    let supervisor!: ConnectionSupervisor
-    supervisor = new ConnectionSupervisor({
+    let supervisor!: ConnectionSupervisorCore
+    supervisor = new ConnectionSupervisorCore({
       environmentId: credential.environmentId,
       connectionId: credential.connectionId,
       stableAfterMs: 30_000,

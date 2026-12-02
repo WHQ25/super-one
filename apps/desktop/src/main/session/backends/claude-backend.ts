@@ -30,7 +30,7 @@ import { resolveVideoConfirm, rejectVideoConfirm } from '../../mcp/media-tools'
 import { resolveConfigConfirm, rejectConfigConfirm } from '../../mcp/config-tools'
 import { resolveComputerUseGrant, rejectComputerUseGrant } from '../../computer-use/grant-request'
 import { inspectClaudeTranscript, providerSettingsEnv } from '@superone/claude'
-import { buildSafeEnv } from '../../spawn-env'
+import { buildSafeEnv } from '@superone/runtime/spawn-env'
 import type {
   AgentEvent,
   ContextUsageInfo,

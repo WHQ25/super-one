@@ -16,7 +16,7 @@ export {
   sanitizeRuntimeVersionForPath,
   MANAGED_VERSION_KEEP,
   MANAGED_CURRENT_BASENAME,
-} from './managed-layout'
+} from '@superone/runtime/harness'
 export {
   createDesktopTarballInstaller,
   resolveDesktopManagedBinary,

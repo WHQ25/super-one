@@ -16,8 +16,8 @@ vi.mock('../../main/logger', () => ({ default: { info: vi.fn(), warn: vi.fn(), e
 vi.mock('../../main/recent-folders', () => ({ getRecentFolders: () => [] }))
 vi.mock('../../main/session/session-repo', () => ({ listWorktreePaths: () => [] }))
 // Remove ambient /tmp readability: the host must grant the completed cache file.
-vi.mock('../../main/path-security', async original => ({
-  ...await original<typeof import('../../main/path-security')>(),
+vi.mock('@superone/runtime/fs', async original => ({
+  ...await original<typeof import('@superone/runtime/fs')>(),
   getReadableAssetRoots: (roots: string[]) => roots,
 }))
 

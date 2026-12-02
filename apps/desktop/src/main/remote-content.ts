@@ -1,7 +1,7 @@
 import { configureRemoteContent } from '@superone/runtime/stream/delivery/remote-content'
 import { readOutputFile } from './agent/claude-session-runtime'
 import { listWorkflowAgentsSync } from './workflow-transcripts'
-import { highlightCodeSync, highlightCodeByLang, parseAnsiTokens } from './remote-highlighter'
+import { highlightCodeSync, highlightCodeByLang, parseAnsiTokens } from '@superone/runtime/stream/delivery/highlight'
 import { withAttachmentPreviews } from './remote/attachment-thumbnail'
 
 /**

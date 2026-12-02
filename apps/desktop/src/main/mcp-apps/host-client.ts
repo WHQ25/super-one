@@ -8,7 +8,7 @@ import { McpAppsError, MCP_APPS_EXTENSION, assertMcpAppSize,
   MCP_APP_HTML_MAX_BYTES, MCP_APP_DATA_MAX_BYTES, MCP_APP_OUTPUT_MAX_BYTES,
   type McpAppOrigin, type McpAppsBinding, type McpAppsProvider, type McpAppToolResult, type McpToolDescriptor,
 } from '@superone/shared/mcp-apps'
-import { buildSafeEnv } from '../spawn-env'
+import { buildSafeEnv } from '@superone/runtime/spawn-env'
 import { ensureShellPath } from '../shell-path'
 
 /**

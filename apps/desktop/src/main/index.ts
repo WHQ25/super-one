@@ -27,10 +27,29 @@ import { join, dirname, basename, resolve, extname, relative, isAbsolute, sep } 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
 import { readFile, writeFile, readdir, rename, cp, rm, access, stat, mkdir } from 'fs/promises'
 import { cpus, homedir, hostname, release as osRelease } from 'os'
-import { resolveRealPath, isPathWithinAllowed, isPathAtOrWithinAllowed, sanitizeGitRef, getReadableAssetRoots } from './path-security'
+import {
+  resolveRealPath,
+  isPathWithinAllowed,
+  isPathAtOrWithinAllowed,
+  getReadableAssetRoots,
+  deleteCodexMcpConfig,
+  saveCodexMcpConfig,
+  toggleCodexMcpConfig,
+} from '@superone/runtime/fs'
+import {
+  sanitizeGitRef,
+  checkoutExistingBranch,
+  localBranchList,
+  readLocalBranchNames,
+  parseGitStatusOutput,
+  parseGitStatusFiles,
+  resolveEntryStatusPair,
+  GIT_TREE_STATUS_ARGS,
+  type GitStatusPair,
+  type ParsedGitStatus,
+} from '@superone/runtime/git'
 import { spawn } from 'child_process'
 import { gitRun, isNotGitRepoError, type GitRunOptions } from './git-run'
-import { checkoutExistingBranch, localBranchList, readLocalBranchNames } from '@superone/runtime/git'
 import { logGitFailure, logSlowGit } from './git-diagnostics'
 import { AsyncCoalescer } from '@superone/runtime/async-coalescer'
 import { deferredPhoneConnection } from './node-host/deferred-phone-connection'
@@ -114,7 +133,7 @@ import { scheduleMcpReload } from './mcp/mcp-reload-scheduler'
 import { disposeGlobalWarmupManager } from './agent/warmup-manager'
 import { resolveProbeCwd } from './agent/probe-cwd'
 import { ensureShellPath, refreshShellPath } from './shell-path'
-import { buildSafeEnv } from './spawn-env'
+import { buildSafeEnv } from '@superone/runtime/spawn-env'
 import { AgentService } from './agent/agent-service'
 import { SessionManagerImpl } from './session/session-manager'
 import { configureBotService, getBotService } from './bots/bot-service'
@@ -252,7 +271,7 @@ import { setBashOutputWindow, watchBashOutput, unwatchBashOutput, unwatchAll as 
 import { setUnsavedBuffer } from './acp/acp-unsaved-buffer'
 import { closeAllOpenCodeServers, reapOrphanOpenCodeServers } from './opencode/opencode-client'
 import { connectOpenCodeResources } from './opencode/opencode-resources'
-import { probeCursorResources } from './cursor/cursor-client'
+import { probeCursorResources } from '@superone/cursor'
 import { encryptCursorApiKey, readCursorConfig, resolveCursorApiKey } from './cursor/cursor-auth'
 import {
   archiveCursorAgent,
@@ -278,14 +297,6 @@ import {
 } from './workflow-transcripts'
 import { discoverGrokWorkflows } from './workflow-discovery'
 import { readSubagentTranscript } from './agent/subagent-transcript'
-import {
-  parseGitStatusOutput,
-  parseGitStatusFiles,
-  resolveEntryStatusPair,
-  GIT_TREE_STATUS_ARGS,
-  type GitStatusPair,
-  type ParsedGitStatus,
-} from './git-status-utils'
 import { getClaudeRateLimits } from './agent/claude-usage-service'
 import { claudeAccountConfig, listAccounts as listClaudeAccounts, onClaudeAccountsChanged } from './agent/claude-account-service'
 import { claudeAccountStore } from './agent/claude-account-store'
@@ -313,7 +324,6 @@ import { applyCodexInstalledCards, applyCodexInstalledPlugins, CodexPluginDirect
 import { CodexHooksService } from './codex/codex-hooks-service'
 import { CodexMarketplaceService } from './codex/codex-marketplace-service'
 import { setCodexSkillsWatcherWindow } from './codex/codex-skills-watcher'
-import { deleteCodexMcpConfig, saveCodexMcpConfig, toggleCodexMcpConfig } from './codex-config-service'
 import { setCodexServiceFactory } from './session/backends/codex-backend'
 import { AutomationService, bindAutomationService, notifyAutomationsListChanged } from './automation-service'
 import { ScheduledSendService } from './session/scheduled-send-service'

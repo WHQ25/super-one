@@ -1,5 +1,5 @@
 import { createOpenCodeV2Runtime as createNativeRuntime } from '@superone/opencode/native-runtime'
-import { OpenCodeV2Client } from './opencode-v2-client'
+import { OpenCodeV2Client } from '@superone/opencode/opencode-v2-client'
 import {
   buildOpenCodeHostPermissionRules,
   reconcileOpenCodePermissions,

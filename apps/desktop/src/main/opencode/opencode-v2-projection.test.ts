@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { openCodeProjectionEvents } from './opencode-v2-projection'
-import { OpenCodeV2TurnTranslator } from './opencode-v2-event-map'
-import type { OpenCodeV2Event, OpenCodeV2Message } from './opencode-v2-types'
+import { openCodeProjectionEvents } from '@superone/opencode/opencode-v2-projection'
+import { OpenCodeV2TurnTranslator } from '@superone/opencode/opencode-v2-event-map'
+import type { OpenCodeV2Event, OpenCodeV2Message } from '@superone/opencode/opencode-v2-types'
 
 const translator = () => new OpenCodeV2TurnTranslator({ contextWindow: () => 1000 })
 const step = { id: 'a', type: 'assistant', agent: 'build', model: { providerID: 'p', id: 'm' }, time: { created: 1, completed: 3 },

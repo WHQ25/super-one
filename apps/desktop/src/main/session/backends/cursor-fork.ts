@@ -5,6 +5,7 @@ import {
   resolveCursorSandboxEnabled,
   withCursorNetworkRetries,
   withCursorPlatformLookup,
+  getCursorAgentStore,
 } from '@superone/cursor'
 import {
   buildCloudOptions,
@@ -13,7 +14,6 @@ import {
   resolveCursorApiKey,
 } from '../../cursor/cursor-auth'
 import { buildCursorMcpServers } from '../../cursor/cursor-mcp'
-import { getCursorAgentStore } from '../../cursor/cursor-store'
 import type { ForkContext, ForkSource } from '../types'
 
 /**

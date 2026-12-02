@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { OpenCodeRuntimeOptions } from './opencode-runtime'
 import type { OpenCodeServerHandle } from './opencode-client'
-import type { OpenCodeV2Event, OpenCodeV2PermissionRule } from './opencode-v2-types'
+import type { OpenCodeV2Event, OpenCodeV2PermissionRule } from '@superone/opencode/opencode-v2-types'
 
 const mocks = vi.hoisted(() => ({
   switchAgent: vi.fn(async () => undefined),
@@ -22,8 +22,8 @@ vi.mock('../mcp/superone-mcp-stdio-state', () => ({
   getSuperoneMcpHttpConfig: () => null,
   getSuperoneMcpStdioConfig: () => null,
 }))
-vi.mock('./opencode-v2-client', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./opencode-v2-client')>()),
+vi.mock('@superone/opencode/opencode-v2-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@superone/opencode/opencode-v2-client')>()),
   OpenCodeV2Client: class {
     readonly directory = '/project'
     sessionLog = async () => ({ events: [], cursor: 0 })

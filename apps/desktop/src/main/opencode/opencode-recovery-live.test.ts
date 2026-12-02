@@ -5,7 +5,7 @@ vi.mock('../mcp-config-service', () => ({ listMcpConfigs: () => [] }))
 vi.mock('../mcp/superone-mcp-stdio-state', () => ({ getSuperoneMcpHttpConfig: () => null, getSuperoneMcpStdioConfig: () => null }))
 import { OpenCodeBackend, setOpenCodeRuntimeFactory } from '../session/backends/opencode-backend'
 import { createOpenCodeV2Runtime } from './opencode-v2-runtime'
-import { OpenCodeV2Client } from './opencode-v2-client'
+import { OpenCodeV2Client } from '@superone/opencode/opencode-v2-client'
 import { startOpenCodeEventProxy } from '../../test/fixtures/opencode-event-proxy'
 
 const baseUrl = process.env.SUPERONE_OPENCODE_SMOKE_URL, directory = process.env.SUPERONE_OPENCODE_SMOKE_DIRECTORY

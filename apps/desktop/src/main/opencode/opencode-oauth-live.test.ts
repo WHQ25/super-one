@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 vi.mock('../logger', () => ({ default: { debug: vi.fn(), warn: vi.fn(), info: vi.fn() } }))
-import { OpenCodeV2Client } from './opencode-v2-client'
-import { OpenCodeOAuth } from './opencode-oauth'
-import { startOpenCodeOAuthProvider } from '../../test/fixtures/opencode-oauth-provider'
+import { OpenCodeV2Client } from '@superone/opencode/opencode-v2-client'
+import { OpenCodeOAuth } from '@superone/opencode/opencode-oauth'
+import { startOpenCodeOAuthProvider } from '@superone/opencode/testing/native-oauth-provider'
 
 const baseUrl = process.env.SUPERONE_OPENCODE_SMOKE_URL
 const directory = process.env.SUPERONE_OPENCODE_SMOKE_DIRECTORY

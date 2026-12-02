@@ -21,8 +21,8 @@ const describeStore = canOpenBetterSqlite() ? describe : describe.skip
 describeStore('BetterSqliteLocalAgentStore', () => {
   let dir: string
   // dynamic import after ABI check so require doesn't throw at collection time
-  let BetterSqliteLocalAgentStore: typeof import('./cursor-store').BetterSqliteLocalAgentStore
-  let store: import('./cursor-store').BetterSqliteLocalAgentStore
+  let BetterSqliteLocalAgentStore: typeof import('@superone/cursor').BetterSqliteLocalAgentStore
+  let store: import('@superone/cursor').BetterSqliteLocalAgentStore
 
   afterEach(() => {
     store?.dispose()
@@ -30,7 +30,7 @@ describeStore('BetterSqliteLocalAgentStore', () => {
   })
 
   it('creates, lists, and deletes agents', async () => {
-    ;({ BetterSqliteLocalAgentStore } = await import('./cursor-store'))
+    ;({ BetterSqliteLocalAgentStore } = await import('@superone/cursor'))
     dir = mkdtempSync(join(tmpdir(), 'cursor-store-'))
     store = new BetterSqliteLocalAgentStore(join(dir, 'agent-store.db'))
     const now = Date.now()
@@ -52,7 +52,7 @@ describeStore('BetterSqliteLocalAgentStore', () => {
   })
 
   it('stores checkpoint blobs and run events', async () => {
-    ;({ BetterSqliteLocalAgentStore } = await import('./cursor-store'))
+    ;({ BetterSqliteLocalAgentStore } = await import('@superone/cursor'))
     dir = mkdtempSync(join(tmpdir(), 'cursor-store-'))
     store = new BetterSqliteLocalAgentStore(join(dir, 'agent-store.db'))
     const now = Date.now()

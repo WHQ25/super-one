@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { OpenCodeRecovery } from './opencode-recovery'
-import type { OpenCodeV2Event } from './opencode-v2-types'
+import { OpenCodeRecovery } from '@superone/opencode/opencode-recovery'
+import type { OpenCodeV2Event } from '@superone/opencode/opencode-v2-types'
 
 function channel(signal: AbortSignal) {
   const values: OpenCodeV2Event[] = []

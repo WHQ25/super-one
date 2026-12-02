@@ -18,7 +18,7 @@ import type {
 import { servesMethod, TEMP_FILE_CHUNK_BYTES } from '@superone/shared/environment'
 import type { GitRemote, RemoteBranchTip } from '@superone/runtime/git'
 import { parseRemoteProjectKey, remoteProjectKey } from '@superone/shared/remote-resource-key'
-import { sanitizeGitRef } from '../path-security'
+import { sanitizeGitRef } from '@superone/runtime/git'
 import type { EnvironmentHost } from './environment-host'
 import { RemoteEnvironmentGateway } from './remote-environment-gateway'
 import { resolveRemoteProjectContext } from './remote-file-tree'

@@ -1,7 +1,7 @@
 import { app } from 'electron'
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { resolveRealPath } from './path-security'
+import { resolveRealPath } from '@superone/runtime/fs'
 
 /** Exact completed download paths; never grant their containing directory. */
 export class MediaFileGrants {

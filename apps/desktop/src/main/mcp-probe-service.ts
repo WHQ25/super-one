@@ -6,7 +6,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js'
 import type { McpCheckResult, McpServerConfig, McpServerInfo, McpServerMeta, McpToolInfo } from '@superone/shared/agent-types'
-import { buildSafeEnv } from './spawn-env'
+import { buildSafeEnv } from '@superone/runtime/spawn-env'
 import { ensureShellPath } from './shell-path'
 
 const CACHE_FILE = 'mcp-server-meta-cache.json'

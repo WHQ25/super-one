@@ -34,7 +34,7 @@ import {
   pageTextBlocks,
   sliceMessagesUpTo,
   type SessionArchiveView,
-} from '../session/session-transcript-view'
+} from '@superone/shared/session-transcript-view'
 import type { BuiltInSuperoneToolDeps } from './superone-mcp-builtins'
 import { toolResult, clampLimit, type ArchiveSessionRow } from './session-archive-shared'
 

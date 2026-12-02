@@ -1456,7 +1456,7 @@ describe('respondToCodexElicitation', () => {
   })
 
   it('binds picked resource answers to the actual pending Codex form and clears them after responding', async () => {
-    const config = await import('../codex-config-service')
+    const config = await import('@superone/runtime/fs')
     const resources = await import('./codex-form-resources')
     const configSpy = vi.spyOn(config, 'listCodexMcpConfigs').mockReturnValue([{ name: 'demo', type: 'stdio', command: 'fixture', scope: 'project' }])
     const session = makeSession({ threadId: 'root' })

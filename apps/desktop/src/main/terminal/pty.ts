@@ -1,6 +1,6 @@
 import { createRequire } from 'node:module'
 import { scriptedShellArgs } from '@superone/shared/shell-script-launch'
-import { sanitizeEnv } from '../spawn-env'
+import { sanitizeEnv } from '@superone/runtime/spawn-env'
 
 const nodeRequire = createRequire(import.meta.url)
 

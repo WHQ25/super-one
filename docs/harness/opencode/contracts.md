@@ -229,7 +229,7 @@ Upstream behavior SuperOne depends on that the published types do not state.
   `Skill.skill`. Camel-case edit fields also need chat aliases.
 - **Observed:** V2 tool schemas, skills/MCP documentation and the reported
   October 2026 transcript; older 1.x field shapes are retained for compatibility.
-- **Depends on it:** `opencode-event-map.ts#openCodeToolName/openCodeToolInput`
+- **Depends on it:** `packages/opencode/src/event-helpers.ts#openCodeToolName/openCodeToolInput`
   normalizes both live adapters. Shared `tool-ui.ts`, tool presenters and remote
   input sanitization accept historical wire-shaped turns without rewriting storage.
   Only exact known host names are recognized; arbitrary single-underscore MCP
@@ -247,7 +247,7 @@ Upstream behavior SuperOne depends on that the published types do not state.
 - **Observed:** [V1 tools](https://opencode.ai/docs/tools/#apply_patch) and
   [V2 tools](https://opencode.ai/v2/docs/tools), October 2026.
 - **Depends on it:** live OpenCode names become `Patch` / `CodeExecution` in
-  `opencode-event-map.ts`. Shared `NativeCodeToolRow.tsx` accepts older wire names
+  `event-helpers.ts`. Shared `NativeCodeToolRow.tsx` accepts older wire names
   and feeds the same independent Edit/Write/Delete rows as Claude Bash's changed-file
   area (each diff starts collapsed and honors file-diff settings). The patch header
   shows file/line totals, and output has its own disclosure. Code and output stay

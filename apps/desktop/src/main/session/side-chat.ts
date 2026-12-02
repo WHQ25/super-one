@@ -310,7 +310,7 @@ async function deleteOpenCodeForkedSession(
 ): Promise<void> {
   const [{ withOpenCodeSessionAdmin }, { readOpenCodeConfig }] = await Promise.all([
     import('../opencode/opencode-runtime'),
-    import('../opencode/opencode-event-map'),
+    import('@superone/opencode/event-helpers'),
   ])
   await withOpenCodeSessionAdmin(readOpenCodeConfig(providerConfig), cwd, (client) =>
     client.deleteSession(providerSessionId), undefined, providerSessionId)

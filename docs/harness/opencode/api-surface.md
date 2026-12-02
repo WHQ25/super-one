@@ -118,7 +118,7 @@ desktop and remote nodes.
 | API | Status | Usage | Code |
 |---|---|---|---|
 | `integration.list` | unused | Not adopted in this migration | — |
-| `integration.get` | used | OAuth methods and optional typed input forms for the exact MCP integration | `packages/opencode/src/opencode-v2-client.ts#integration`, `apps/desktop/src/main/opencode/opencode-oauth.ts` |
+| `integration.get` | used | OAuth methods and optional typed input forms for the exact MCP integration | `packages/opencode/src/opencode-v2-client.ts#integration`, `packages/opencode/src/opencode-oauth.ts` |
 | `integration.wellknown.add` | unused | Not adopted in this migration | — |
 | `integration.connect.key` | unused | Not adopted in this migration | — |
 | `integration.connect.external` | unused | Not adopted in this migration | — |

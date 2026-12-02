@@ -41,7 +41,7 @@ files:
   # Renderer-only packages. Vite inlines the renderer's dependencies into
   # out/renderer/assets at build time, so the node_modules copies below are dead
   # weight — verified zero imports from src/main and src/preload. NOT on this
-  # list on purpose: `shiki` (src/main/remote-highlighter.ts imports it) and
+  # list on purpose: `shiki` (main bundles `@superone/runtime/stream/delivery/highlight`, which imports it) and
   # `sharp`/`@img` (dependency of @deepseek-ai/dsh-attachment-local, a Cordis
   # plugin loaded by string name — invisible to static analysis). Every pattern
   # needs the trailing `/**`: a bare package path matches only the directory

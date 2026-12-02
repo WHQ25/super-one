@@ -1,4 +1,4 @@
-import { readOpenCodeConfig } from '../../opencode/opencode-event-map'
+import { readOpenCodeConfig } from '@superone/opencode/event-helpers'
 import { withOpenCodeSessionAdmin } from '../../opencode/opencode-runtime'
 import type { ForkContext, ForkSource } from '../types'
 

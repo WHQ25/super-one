@@ -18,7 +18,7 @@ import {
 } from '@superone/shared/mcp-app-entrypoints'
 import type { McpToolDescriptor } from '@superone/shared/mcp-apps'
 import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
-import { listCodexMcpConfigs } from '../codex-config-service'
+import { listCodexMcpConfigs } from '@superone/runtime/fs'
 import { listMcpConfigs } from '../mcp-config-service'
 import { readClaudeMcpToken } from './claude-mcp-token'
 import { connectHostClient, HOST_CLIENT_DISCOVERY_TIMEOUT_MS, hostClientConfig, type HostClientConfig, type HostClientTokenSource } from './host-client'

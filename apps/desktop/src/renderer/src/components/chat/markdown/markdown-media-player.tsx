@@ -458,7 +458,14 @@ export function MarkdownVideoPlayer({ className, style, controls: _controls, fit
   // A text selection owns the right-click: that menu quotes the markdown.
   if (!filePath) return player
   return (
-    <AdaptiveContextMenu items={menu} yieldWhen={hasTextSelection}>
+    <AdaptiveContextMenu
+      items={menu}
+      yieldWhen={hasTextSelection}
+      onOpen={() => {
+        const el = videoRef.current
+        if (el && !el.paused && !el.ended) el.pause()
+      }}
+    >
       {player}
     </AdaptiveContextMenu>
   )

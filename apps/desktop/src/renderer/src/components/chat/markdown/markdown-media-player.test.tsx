@@ -134,4 +134,18 @@ describe('markdown video player', () => {
       expect(chatInputAPI.addImageFromBase64).not.toHaveBeenCalled()
     })
   })
+
+  it('pauses playback when opening the context menu', () => {
+    const pause = vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
+    try {
+      const video = videoOf(<MarkdownVideoPlayer src="http://127.0.0.1/demo.mp4" filePath={CLIP} />)
+      Object.defineProperty(video, 'paused', { value: false, configurable: true })
+      Object.defineProperty(video, 'ended', { value: false, configurable: true })
+
+      fireEvent.contextMenu(video)
+      expect(pause).toHaveBeenCalledTimes(1)
+    } finally {
+      pause.mockRestore()
+    }
+  })
 })

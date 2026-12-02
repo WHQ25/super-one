@@ -47,6 +47,7 @@
     "@superone/chat-view": "workspace:*",
     "@superone/relay-client": "workspace:*",
     "@superone/shared": "workspace:*",
+    "@superone/ui": "workspace:*",
     "diff": "8.0.3",
     "expo": "~58.0.19",
     "expo-application": "~58.1.2",

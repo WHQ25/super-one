@@ -21,6 +21,11 @@ changes do not need invented behavior tests. The root test-scope policy applies.
   - Unit + component-level integration: co-located as `*.test.ts` / `*.test.tsx` next to source (in any workspace)
   - Cross-layer / E2E integration: `apps/desktop/src/test/integration/`, named by scenario (e.g. `permission-flow.test.ts`)
   - Shared fixtures: `apps/desktop/src/test/fixtures/` (extract when used in 2+ files)
+  - Co-located fixture modules are named by who imports them: `<subject>.test-fixtures.ts`
+    for tests only, `<subject>.story-fixtures.ts(x)` for stories only (data, IPC mocks,
+    store seeding), `<subject>.fixtures.ts` for both. Binary or text assets loaded as
+    files go in a sibling `__fixtures__/` directory. Older names such as
+    `*-story-fixtures`, `*-fixture` or `story-fixture` stay until their domain moves.
 
 ### Layers — prefer higher (more integration)
 

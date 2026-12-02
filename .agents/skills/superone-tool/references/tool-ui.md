@@ -91,7 +91,7 @@ Almost every tool row in this app follows the same chrome. Copy it; do not inven
 | **Expand indicator** | Affordance that more exists | `ChevronRight`, `ml-auto`, rotates when open. Only if there is expand body *and* `allowExpand`. |
 | **Chrome** | Shared shell | `toolRowSurfaceClass(tone)` — default `bg-muted/20`; denied `denied bg-error/10`; error `errored bg-warning/10`. Expand uses `grid-template-rows` 0fr→1fr. |
 
-Shared primitives live in `tool-row.tsx` — **use them**, do not re-hand-roll the header:
+Shared primitives live in `packages/chat-view/src/presenters/ToolRow.tsx` — **use them**, do not re-hand-roll the header:
 
 | Primitive | Use |
 |---|---|
@@ -304,7 +304,7 @@ Supporting pieces:
 | Icon + summary for native (non-MCP) tools | `tool-display.ts` → `getToolDisplay` |
 | Human label, verb, MCP name parsing | `tool-display.ts` → `formatToolLabel` / `getToolLabel`, `getToolVerb`, `parseMcpToolName` |
 | Hidden-block predicates | `tool-display.ts` → `isAlwaysHiddenToolBlock`, `isHiddenToolBlock` |
-| Header-only / expandable row primitives | `tool-row.tsx` → `CompactLabeledToolRow`, `ExpandableToolRow`, `ToolName` |
+| Header-only / expandable row primitives | `ToolRow.tsx` → `CompactLabeledToolRow`, `ExpandableToolRow`, `ToolName` |
 | Icon set | `ToolIcon.tsx` (`ToolIcon` type is a closed union in `tool-display.ts`) |
 | Precomputed summary on the wire | `toolSummary` on tool_use blocks; filled by `computeToolMeta` / ACP mappers |
 

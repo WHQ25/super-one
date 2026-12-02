@@ -395,7 +395,9 @@ export function UsageStatusIcon() {
 
   const acpHarnessId = resolveAcpHarnessId(activeProvider, acpAgentId)
   if (!remoteProject && acpHarnessId) {
-    const acpApiProviderId = acpHarnessId === 'acp-antigravity' ? (sessionApiProviderId ?? null) : null
+    const acpApiProviderId = isAntigravityAcpAgent(acpAgentIdForHarness(acpHarnessId))
+      ? (sessionApiProviderId ?? null)
+      : null
     return (
       <AcpRateLimitIcon
         key={`${acpHarnessId}:${acpApiProviderId ?? 'default'}`}

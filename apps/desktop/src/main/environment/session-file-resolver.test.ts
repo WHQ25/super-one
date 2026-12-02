@@ -14,6 +14,7 @@ vi.mock('../logger', () => ({ default: { info: vi.fn(), warn: vi.fn(), error: vi
 import { materializeRemoteProjectFile, resetRemoteProjectFileCache, resolveSessionFile, type RemoteProjectFileSource, type RemoteProjectRead, type SessionFileResolverDeps } from './session-file-resolver'
 import { nodeZonePath } from './sync-zone-paths'
 import { localRepoTwins } from './local-repo-twins'
+import { setActiveMeshDomain } from '../node-host/mesh-domain-ref'
 import { WorkspaceFsService } from '@superone/runtime/workspace'
 import { decodeRemoteMediaUrl, encodeRemoteMediaUrl } from '@/lib/remote-media-url'
 
@@ -22,7 +23,10 @@ beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'resolver-'))
   state.userData = root
 })
-afterEach(() => rmSync(root, { recursive: true, force: true }))
+afterEach(() => {
+  setActiveMeshDomain(null)
+  rmSync(root, { recursive: true, force: true })
+})
 
 const zone = { syncRoot: '/home/node/.superone/node/sync', os: 'linux' as const }
 
@@ -114,7 +118,18 @@ describe('resolveSessionFile', () => {
       .toEqual({ kind: 'missing' })
   })
 
+  it('reports a provider-shaped file the node lacks as missing while this desktop is in no mesh', async () => {
+    const path = '/home/node/.superone/node/sync/s1/browser/provider-p/shot.png'
+    for (const [enabled, inMesh] of [[false, true], [true, false]] as const) {
+      setActiveMeshDomain({ nodeHome: root, memberFingerprint: 'self', experimentalMeshEnabled: () => enabled, inMesh: () => inMesh })
+      expect(await resolveSessionFile('remote:c1:/home/node/proj', path, deps({}))).toEqual({ kind: 'missing' })
+    }
+    setActiveMeshDomain(null)
+    expect(await resolveSessionFile('remote:c1:/home/node/proj', path, deps({}))).toEqual({ kind: 'missing' })
+  })
+
   it('holds a provider file on that provider until the host has it', async () => {
+    setActiveMeshDomain({ nodeHome: root, memberFingerprint: 'self', experimentalMeshEnabled: () => true, inMesh: () => true })
     const path = '/home/node/.superone/node/sync/s1/browser/provider-p/shot.png'
     const before = await resolveSessionFile('remote:c1:/home/node/proj', path, deps({}))
     expect(before).toEqual({ kind: 'held', provider: 'provider-p' })

@@ -19,9 +19,8 @@ import { basename, dirname, isAbsolute, join } from 'node:path'
 import type { ArtifactGetRequest, ArtifactGetResult, ArtifactStatResult } from '@superone/shared/environment'
 import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { pathIsLocalToMember, producerOfPath } from '@superone/runtime/mesh/produced-path'
-import { meshStatus } from '@superone/runtime/mesh/store'
 import type { EnvironmentHost } from './environment-host'
-import { getActiveMeshDomain } from '../node-host/mesh-domain-ref'
+import { meshActiveDomain } from '../node-host/mesh-domain-ref'
 import { isUnderSyncZone, zoneRelativePath } from '../media-output-paths'
 import { mirrorNodeArtifact } from './session-file-mirror'
 import { parseNodeZonePath, type NodeSyncZone } from './sync-zone-paths'
@@ -68,8 +67,8 @@ export function resolverDepsFor(host: Partial<SessionFileHost>): SessionFileReso
 async function defaultDeps(): Promise<SessionFileResolverDeps> {
   const { getEnvironmentHost } = await import('./environment-host')
   const base = resolverDepsFor(getEnvironmentHost())
-  const domain = getActiveMeshDomain()
-  if (domain && domain.experimentalMeshEnabled() && meshStatus(domain.nodeHome).inMesh) {
+  const domain = meshActiveDomain()
+  if (domain) {
     return {
       ...base,
       memberFingerprint: domain.memberFingerprint,
@@ -127,7 +126,8 @@ export async function resolveSessionFile(
       get: (input) => resolved.artifactGet(remote.connectionId, input),
     })
     if (outcome.kind === 'local') return { kind: 'local', path: outcome.path }
-    const provider = outcome.kind === 'missing' ? providerHolding(parsed.relativePath) : null
+    // Only a mesh has peer providers; elsewhere a file the node lacks is missing.
+    const provider = outcome.kind === 'missing' && meshActiveDomain() ? providerHolding(parsed.relativePath) : null
     return provider ? { kind: 'held', provider } : { kind: 'missing' }
   }
   // A desktop path in a remote session. Without a producer record it stays

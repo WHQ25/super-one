@@ -19,7 +19,7 @@ super-one/
   packages/
     shared/          — Cross-host types, harness-brand, i18n, miniapp runtime (no Electron deps; a few modules such as `git-clone` and `attachment-store` use Node built-ins)
     relay-client/    — Pure-TS relay/LAN crypto, ACK, buffer-first, RPC
-    chat-core/       — shared chat reducer (applyEventToSession); desktop re-exports it
+    chat-core/       — shared chat reducer (applyEventToSession), used by desktop and mobile
     chat-view/       — shared DOM transcript renderer (desktop + mobile WebView)
     ui/              — shadcn primitives + OKLch theme CSS, shared by desktop + web
     runtime/         — @superone/runtime — session/fs/git/lease/spawn-env/crypto (always needed; depends on chat-core and relay-client)
@@ -60,6 +60,8 @@ See `packages/runtime/README.md`. Inspect the relevant desktop backend and harne
 Consult its deployment documentation when preparing a self-hosted instance.
 
 **Cross-package imports**: code uses `@superone/shared/agent-types`, `@superone/ui/components/ui/button`, etc. Each package's `exports` map governs resolution; Vite/TS pick up `.tsx`/`.ts` source directly (no build step).
+
+Import the package module where it is used: a desktop file that only re-exports a package module fails `apps/desktop/src/renderer/src/package-shims.test.ts`.
 
 Inside a package, prefer relative paths (`./X`, `../lib/utils`) over `@/` aliases to keep the package bundler-agnostic.
 

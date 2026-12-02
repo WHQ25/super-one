@@ -3,11 +3,19 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useActivityPanelStore } from '@/stores/activity-panel'
-import { useChatStore } from '@/stores/chat'
+import { _resetLastTouchedPane, createDefaultProjectState, lastTouchedPane, useChatStore, useSessionScope } from '@/stores/chat'
 import { ChatPanel } from './ChatPanel'
 
 vi.mock('./ChatContent', () => ({
-  ChatContent: () => <div data-testid="chat-content" />,
+  ChatContent: () => {
+    const scope = useSessionScope()
+    return (
+      <div
+        data-testid="chat-content"
+        data-scope={scope ? `${scope.projectPath}:${scope.sessionId}` : 'none'}
+      />
+    )
+  },
 }))
 
 vi.mock('./HeaderSessionMenu', () => ({
@@ -34,11 +42,13 @@ function createBoundaryRef() {
 
 beforeEach(() => {
   vi.useFakeTimers()
+  _resetLastTouchedPane()
   useActivityPanelStore.setState({ showPanel: true, chatFloating: true, maximized: false })
-  useChatStore.setState({ isOpen: false })
+  useChatStore.setState({ isOpen: false, activeProject: null, projectSessions: {} })
 })
 
 afterEach(() => {
+  _resetLastTouchedPane()
   vi.useRealTimers()
   cleanup()
   document.body.replaceChildren()
@@ -90,5 +100,28 @@ describe('ChatPanel dock interactions', () => {
 
     fireEvent.click(dockButton)
     expect(useActivityPanelStore.getState().chatFloating).toBe(false)
+  })
+
+  it('publishes active SessionScope and pane touch state to floating ChatContent', () => {
+    const project = createDefaultProjectState()
+    project._activeSessionId = 'bot-home-1'
+    useActivityPanelStore.setState({ showPanel: true, chatFloating: true, maximized: false })
+    useChatStore.setState({
+      isOpen: true,
+      activeProject: '/bots/superbot',
+      projectSessions: { '/bots/superbot': project },
+    })
+    const ref = createBoundaryRef()
+    const { container } = render(<ChatPanel anchorBoundaryRef={ref} />)
+
+    const content = screen.getByTestId('chat-content')
+    expect(content).toHaveAttribute('data-scope', '/bots/superbot:bot-home-1')
+
+    const scopeEl = container.querySelector('[data-scope-session="bot-home-1"]') as HTMLElement
+    expect(scopeEl).not.toBeNull()
+    expect(scopeEl).toHaveAttribute('data-scope-project', '/bots/superbot')
+
+    fireEvent.pointerDown(content)
+    expect(lastTouchedPane()).toEqual({ projectPath: '/bots/superbot', sessionId: 'bot-home-1' })
   })
 })

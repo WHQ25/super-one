@@ -194,11 +194,12 @@ export function ChatTranscriptBody({
 }: ChatTranscriptBodyProps) {
   const { t } = useTranslation()
   const sessionScope = useSessionScope()
+  const activeProject = useChatStore((s) => s.activeProject)
   const steeringIds = useQueuedSteeringStore((s) => s.ids)
   const { available: modUiAvailable, placed } = useModUiState()
   // Replies a quiet bot heartbeat folded into its row.
   const foldedBotReplies = useMemo(() => botFoldedMessageIds(displayMessages), [displayMessages])
-  const projectPath = sessionScope?.projectPath
+  const projectPath = sessionScope?.projectPath ?? activeProject
   const activeBot = useBotForProject(projectPath)
   const isBotDm = isBotDmSession(activeBot, displayedSessionId, sessionScope)
   const hasPendingDecision = useChatStore((s) => {
@@ -352,7 +353,7 @@ export function ChatTranscriptBody({
                             role: msg.role,
                             isStreaming: row.final && (msg.id === pendingMessageId || msg.id === displayLastAssistantMessageId) && sessionStatus === 'streaming',
                             sessionId: displayedSessionId ?? null,
-                            projectPath: sessionScope?.projectPath ?? null,
+                            projectPath: projectPath ?? null,
                           }}
                         >
                           <ChatMessage

@@ -1,7 +1,7 @@
-import { useRef, useCallback, useEffect, useState, useLayoutEffect, memo } from 'react'
+import { useRef, useCallback, useEffect, useState, useLayoutEffect, useMemo, memo } from 'react'
 import { motion, useMotionValue, animate } from 'motion/react'
 import { useTranslation } from 'react-i18next'
-import { useChatStore, useActiveSession } from '@/stores/chat'
+import { useChatStore, useActiveSession, SessionScopeProvider, markPaneTouched, type SessionScope } from '@/stores/chat'
 import { ChevronDown, PanelLeft, PanelRight } from 'lucide-react'
 import { useActivityPanelStore } from '@/stores/activity-panel'
 import { ChatContent } from './ChatContent'
@@ -96,6 +96,10 @@ export const ChatPanel = memo(function ChatPanel({ anchorBoundaryRef }: { anchor
   const sessionStatus = useActiveSession((s) => s.status)
   const sessionId = useActiveSession((s) => s._activeSessionId ?? s.session?.sessionId ?? '')
   const projectPath = useChatStore((s) => s.activeProject)
+  const scope = useMemo<SessionScope | null>(
+    () => (projectPath && sessionId ? { projectPath, sessionId } : null),
+    [projectPath, sessionId],
+  )
   const pendingPermissions = useActiveSession((s) => s.pendingPermissions)
   const pendingQuestion = useActiveSession((s) => s.pendingQuestion)
   const pendingPlanApproval = useActiveSession((s) => s.pendingPlanApproval)
@@ -525,13 +529,19 @@ export const ChatPanel = memo(function ChatPanel({ anchorBoundaryRef }: { anchor
         )}
 
         <motion.div
+          data-scope-project={scope?.projectPath}
+          data-scope-session={scope?.sessionId}
+          onPointerDownCapture={() => markPaneTouched(scope)}
+          onFocusCapture={() => markPaneTouched(scope)}
           className="@container relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-card"
           animate={{ opacity: isOpen && expansionComplete ? 1 : 0 }}
           initial={{ opacity: isOpen ? 1 : 0 }}
           transition={{ duration: 0.12 }}
         >
           <div data-mod-edge-fade="" className="pointer-events-none absolute inset-x-0 top-0 z-10 h-6 bg-linear-to-b from-card to-transparent" />
-          <ChatContent scrollViewportRef={scrollViewportRef} showScrollButton={showScrollButton} scrollToBottom={scrollToBottom} stopAutoScroll={stopAutoScroll} />
+          <SessionScopeProvider value={scope}>
+            <ChatContent scrollViewportRef={scrollViewportRef} showScrollButton={showScrollButton} scrollToBottom={scrollToBottom} stopAutoScroll={stopAutoScroll} />
+          </SessionScopeProvider>
         </motion.div>
       </motion.div>
     </>

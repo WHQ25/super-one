@@ -5,7 +5,8 @@ import { onTerminalThemeChange } from '@/components/coding/terminal-theme'
 import { applyTerminalAppearance, mountTermInstance, SEARCH_DECORATIONS } from '@/components/coding/term-instance'
 import { TerminalFindBar } from '@/components/coding/TerminalFindBar'
 import { createTerminalKeyEventHandler } from '@/components/coding/terminal-keybindings'
-import { ensureActivityTermInstance, feedActivityTerminal, getActivityTermInstance } from './activity-terminal'
+import { getActivityTermInstance } from '@/lib/activity/activity-term-instances'
+import { ensureActivityTermInstance, feedActivityTerminal } from './activity-terminal'
 
 interface Props {
   terminalId: string

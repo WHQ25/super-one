@@ -14,10 +14,6 @@ const ALLOWED: Record<string, { targets: string[]; reason: string }> = {
     targets: ['components/bots/use-active-bot', 'components/chat/background-task-action'],
     reason: 'shortcut handler uses the active-bot hook and background-task trigger that live with their components',
   },
-  'lib/activity/activity-panel-api.ts': {
-    targets: ['components/activity/activity-terminal'],
-    reason: 'closing a terminal tab disposes its xterm instance from the registry next to the terminal panel',
-  },
   'lib/builtin-plugins.ts': {
     targets: ['components/review/review-plugin', 'components/swarm/swarm-plugin', 'components/trajectory/trajectory-plugin'],
     reason: 'registers the built-in plugins, whose registration modules live with their panels',

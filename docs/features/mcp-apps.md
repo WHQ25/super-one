@@ -381,8 +381,8 @@ tools):
   `openai/resources/write` with `ifMatch`) and `_meta["openai/resource"].path`
   injection; `ui/message` and `ui/update-model-context` are disabled.
 - **Global & Thread entry points** (`type: "global"`, `type: "thread"`):
-  consolidated in the Mini-Apps drawer (`AppDrawer.tsx`) and Apps sidebar panel
-  (`AppsPanel.tsx`) under a dedicated **MCP Apps** group
+  consolidated in the Mini-Apps drawer (`AppDrawer.tsx`) under a dedicated
+  **MCP Apps** group
   (`GlobalMcpAppsSection.tsx`, `entrypoint-apps.ts`).
   - **Discovery & caching**: `entrypoints-cache.ts` stores lightweight metadata
     (`mcp-app-entrypoints.json` in `userData`) for both `global` and `thread`

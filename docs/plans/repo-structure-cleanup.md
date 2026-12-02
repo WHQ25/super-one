@@ -1,0 +1,86 @@
+# Repository structure cleanup
+
+Status: in progress · Updated: 2026-12-02
+Goal: Finish the moves left over from extracting code into `packages/*`, break up
+flat dumping-ground directories, and trim Storybook stories to the ones that
+serve the UI coverage rule in the root `CLAUDE.md`.
+
+## Rules
+
+- One PR does one thing. Move PRs contain only `git mv` and import rewrites, no
+  behavior changes.
+- Each PR proves with grep that no reference to a deleted or moved path remains,
+  runs the named affected test files locally, and relies on CI for typecheck,
+  lint and full suites.
+- Phase 2 move PRs land one at a time; each starts from the latest `main` after
+  the previous one merged.
+- After a phase lands, add a ratchet test so the problem cannot grow back (no new
+  pure re-export files; `components/chat` root file count only decreases).
+
+## Phase 0 — conservative UI and story cleanup
+
+- [ ] PR 1 (`chore/ui-story-cleanup`): delete components with no importer; remove
+  the re-export shims under `renderer/src/components` that point at
+  `@superone/chat-view`; move stories of chat-view presenters into
+  `packages/chat-view`; delete duplicate and hand-built stories and stories whose
+  only difference is a theme or locale global; remove the Storybook glob that
+  matches nothing; declare the missing `packages/ui` dependencies.
+
+## Phase 1 — low risk, mostly independent
+
+- [ ] PR 2: repository hygiene. Untrack generated Playwright output and fix the
+  `.gitignore` rules anchored at the repo root; keep every skill in
+  `.agents/skills` and symlink it from `.claude/skills`; declare undeclared
+  workspace dependencies; update `docs/development/repository.md`; retire
+  finished plans and proposals.
+- [ ] PR 3: replace the remaining pure re-export shims (renderer
+  `stores/chat-store/event-reducer`, renderer `lib`, `src/main`) with direct
+  package imports.
+- [ ] PR 4: Storybook infrastructure. Reset `.storybook/mock-ipc` overrides before
+  each story; extract the repeated `Section`, `Note`, width and popover-frame
+  helpers; settle on one fixture naming convention.
+- [ ] PR 5: story titles. Re-home about 40 stray titles, merge the four prefixes
+  used for phone and portable chat, keep e2e-bound story IDs in sync.
+- [ ] PR 6: app boundaries. Move `apps/cli/src/systemd/unit` and the node-only
+  modules in `packages/shared` to `@superone/runtime`; move the desktop model
+  loader used by mobile into a package; fold renderer `utils/` into `lib/`;
+  move build inputs out of `docs/logo` into `assets/brand`.
+- [ ] PR 7: move per-harness selectors from `components/chat` into
+  `harness-ui/<id>/`; add harness-branch ratchets for `apps/mobile/src` and
+  `packages/chat-view`.
+
+## Phase 2 — large moves, serial
+
+- [ ] PRs 8–12: split the `components/chat` root into feature folders, one or two
+  per PR: `tool-blocks`; `composer` (absorbing `chat-input`, mentions, slash);
+  `prompts`; `workflow`, `subagent`, `plan`; `transcript`, `markdown`,
+  `realtime`.
+- [ ] PR 13: `components/` root. Settings pages into `settings/pages` (absorbing
+  `preferences`, `harnesses-settings`, `providers`, `plugins`); usage into
+  `usage/`; window shells into `shell/`.
+- [ ] PR 14: move stores and IPC wrappers out of `components/` into `stores/` and
+  `lib/`.
+- [ ] PRs 15–16: `src/main` root. `db/` first, then `lan/`, `storage/`, `media/`,
+  `claude/`, and the clusters that already have a folder.
+- [ ] PR 17: split `packages/ui` into primitives and icons; move its chat and MCP
+  domain components into `packages/chat-view`; kebab-case file names.
+
+File naming fixes (camelCase `.ts`, hook names) ride along with the PR that moves
+the same domain.
+
+## Phase 3 — needs design first
+
+- [ ] Reconcile `apps/desktop/src/main/providers` with
+  `packages/runtime/src/llm-proxy`; several shared files have drifted.
+- [ ] Investigate overlap between `apps/desktop/src/main/acp` and `packages/acp`.
+- [ ] Decide on regrouping `packages/shared` into domain folders.
+- [ ] Decide on merging `ui-slots`, `client-kernel` and `plugin-sdk`.
+- [ ] Render `packages/desktop-mocks` through chat-view presenters instead of
+  hand-written copies.
+
+## Open decisions
+
+- Mobile `*.stories.tsx`: no Storybook loads them; delete the ones nothing
+  imports, or turn them into a real catalog.
+- `packages/desktop-mocks` and `packages/video-compositions` stories: keep, or
+  rely on the web `/demos` gallery and Remotion Studio.

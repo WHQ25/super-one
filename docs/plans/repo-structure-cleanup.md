@@ -69,8 +69,9 @@ serve the UI coverage rule in the root `CLAUDE.md`.
 - [x] PR 15: move the database open, migration, backup and table accessor
   modules into `src/main/db/`; `main-root-file-count.test.ts` caps the files
   loose at the `src/main` root.
-- [ ] PR 16: `src/main` root. `lan/`, `storage/`, `media/`, `claude/`, and the
-  clusters that already have a folder.
+- [x] PR 16: `src/main` root. `lan/`, `storage/`, `media/`, `claude/`, and the
+  `remote` (with the phone relay modules), `mcp`, `git`, `session` and
+  `browser` clusters into their folders; the root cap drops to 118.
 - [ ] PR 17: split `packages/ui` into primitives and icons; move its chat and MCP
   domain components into `packages/chat-view`; kebab-case file names.
 

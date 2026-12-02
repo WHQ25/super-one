@@ -9,7 +9,7 @@ import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilit
 import { botPermissionMode, type BotSpec } from '@superone/shared/bot'
 import type { BotImportChoices, BotImportExclusions, BotImportPreview } from '@superone/shared/bot-management'
 import { BotAvatar } from '../sidebar/BotRow'
-import { computerDisplayLabel } from '../chat/bot-confirm/BotConfirmComputer'
+import { computerDisplayLabel } from '../chat/prompts/bot-confirm/BotConfirmComputer'
 
 const P = 'settings.bots.import'
 const F = 'settings.bots'

@@ -10,8 +10,8 @@ const { session } = vi.hoisted(() => ({ session: {
 } }))
 vi.mock('@/stores/chat', () => ({ useActiveSession: (select: (s: typeof session) => unknown) => select(session) }))
 vi.mock('@superone/chat-view/mod-ui', () => ({ ModQuestionSite: ({ children }: { children: React.ReactNode }) => children }))
-vi.mock('../PermissionPrompt', () => ({ PermissionPrompt: ({ request }: { request: PermissionRequest }) => <button>Permission {request.requestId}</button> }))
-vi.mock('../AskUserQuestionPrompt', () => ({ AskUserQuestionPrompt: ({ request }: { request: AskUserQuestionRequest }) => <div>Question {request.requestId}</div> }))
+vi.mock('../prompts/permission/PermissionPrompt', () => ({ PermissionPrompt: ({ request }: { request: PermissionRequest }) => <button>Permission {request.requestId}</button> }))
+vi.mock('../prompts/AskUserQuestionPrompt', () => ({ AskUserQuestionPrompt: ({ request }: { request: AskUserQuestionRequest }) => <div>Question {request.requestId}</div> }))
 import { DecisionComposer } from './DecisionComposer'
 
 describe('DecisionComposer', () => {

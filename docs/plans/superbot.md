@@ -189,7 +189,7 @@ bot has a Home Thread and a sidebar row with an unread count.
   the calling session is the main bot's. The confirm goes through
   `session/host-confirm-registry.ts` with no `timeoutMs`.
 - **UI.** `sidebar/BotRow.tsx`, `BotsSection.tsx` in `AppSidebar.tsx`;
-  `chat/BotConfirmPrompt.tsx`, using the launch controls in
+  `chat/prompts/BotConfirmPrompt.tsx`, using the launch controls in
   `agent-profiles/ProfileRuntimeEditor.tsx` (moved to a neutral path);
   `packages/chat-view/src/presenters/BotToolBlock.tsx`; `BotsPage.tsx` under
   Settings → Agent; strings in `packages/shared/src/i18n/en.ts`, `zh.ts`.
@@ -395,7 +395,7 @@ and context are unchanged; a review never runs while the thread is busy.
   prepends pending digests to the next Home Thread turn.
 - **UI.** `BotResultCard.tsx`, `BotHeartbeatRow.tsx` in
   `packages/chat-view/src/presenters/`; bot and run target in
-  `AutomationToolBlock.tsx` and `chat/AutomationConfirmPrompt.tsx`; routines
+  `AutomationToolBlock.tsx` and `chat/prompts/AutomationConfirmPrompt.tsx`; routines
   on the Bots page.
 - **Stories.** Result card (completed, error, long, narrow); heartbeat row
   (one quiet, a collapsed run, expanded).

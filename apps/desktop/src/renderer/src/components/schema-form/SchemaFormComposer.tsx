@@ -17,7 +17,7 @@ import {
   type SchemaFormResource,
 } from '@superone/shared/schema-form'
 import type { McpFormResourceActions } from '@superone/shared/mcp-form-resources'
-import { PermissionActionButton } from '../chat/PermissionActionBar'
+import { PermissionActionButton } from '../chat/prompts/PermissionActionBar'
 import { canAutofocusInChatRoot, isFocusInChat, useChatRootRef } from '../chat/is-focus-in-chat'
 import { wasChatInputFocusedRecently } from '../chat/composer/composer-slot/decision-composer-policy'
 import { numberedChoiceCount, pickNumberedChoice, SchemaFormFields } from './SchemaFormFields'

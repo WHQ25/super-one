@@ -159,7 +159,7 @@ Two genuinely different protocols share one UI:
 
 | Cell | File |
 |---|---|
-| Approval prompt | `R/components/chat/PlanApprovalPrompt.tsx` (shared) |
+| Approval prompt | `R/components/chat/prompts/PlanApprovalPrompt.tsx` (shared) |
 | Event | `plan_approval` → `SessionBackend.respondToPlanApproval()` |
 | Codex-specific path | `codex_plan_approval` event + `BackendCommand{kind:'codex.plan_approval'}` |
 | Mode flip after approval | `chat-store` `respondToPlanApproval` → `setPermissionMode` IPC |
@@ -399,7 +399,7 @@ session rows, and installation rows together while keeping an explicit read alia
 |---|---|
 | Run config type | `packages/shared/src/agent-types.ts` (`ClaudeRunConfig` / `CodexRunConfig` / …) |
 | Tool-side parse + defaults | `M/mcp/automation-tools.ts` |
-| Dialog | `R/components/AutomationDialog.tsx`, `R/components/chat/AutomationConfirmPrompt.tsx` |
+| Dialog | `R/components/AutomationDialog.tsx`, `R/components/chat/prompts/AutomationConfirmPrompt.tsx` |
 | Session collaboration | `M/session/session-collaboration.ts`, `SessionAgentsConfirmPrompt.tsx` (renders `HarnessControls.LaunchModelControl`) |
 
 HITL confirmation for host-owned tools must resolve at the **Session** layer to work across all

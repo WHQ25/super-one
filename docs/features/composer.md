@@ -9,7 +9,8 @@ original full-screen review in the chat pane.
 The renderer code lives in `apps/desktop/src/renderer/src/components/chat/composer/`:
 the slot in `composer-slot/`, the text composer's drafts in `chat-input/`,
 mentions and slash commands in `mentions/` and `slash/`, and the image and video
-composers in `media-composer/`.
+composers in `media-composer/`. The decision cards (permissions, questions, confirms,
+input requests and the plan approval review) live in `components/chat/prompts/`.
 
 ## Opening native composers
 

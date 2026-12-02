@@ -5,7 +5,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { toast } from 'sonner'
 import { useQueuedSteeringStore } from './queued-steering'
 import type { AccountInfo, ChatMessage, ClaudeResources, ModelOption } from '@superone/shared/agent-types'
-import { plainTextToTiptapDoc } from '@/components/chat/composer/chat-input/plainTextToTiptapDoc'
+import { plainTextToTiptapDoc } from '@/lib/composer/plain-text-to-tiptap-doc'
 
 const localStorageState = new Map<string, string>()
 const mockLocalStorage = {

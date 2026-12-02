@@ -1,7 +1,7 @@
 import type { JSONContent } from '@tiptap/core'
 import type { ChatMessage, ImageAttachment } from '@superone/shared/agent-types'
 import type { CopiedMention } from '@/lib/clipboard'
-import { plainTextToTiptapParagraphContent } from './plainTextToTiptapDoc'
+import { plainTextToTiptapParagraphContent } from './plain-text-to-tiptap-doc'
 import { mentionCopyText, userMessageParts } from '@superone/shared/user-message-parts'
 
 /** A piece of composer content: text, a mention, a paste chip, or an attachment chip by id. */

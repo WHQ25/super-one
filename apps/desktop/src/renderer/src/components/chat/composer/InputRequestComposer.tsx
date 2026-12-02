@@ -4,7 +4,7 @@ import { selectPendingPermission } from '@superone/shared/input-request-presenta
 import { useActiveSession, useSessionScope } from '@/stores/chat'
 import { useHasMcpAppConsent } from '@/components/mcp-apps/consent-store'
 import { useDecisionComposerAvailability } from './composer-slot/useDecisionComposerAvailability'
-import { setDecisionKeyboardPolicy } from './composer-slot/decision-composer-policy'
+import { setDecisionKeyboardPolicy } from '@/lib/composer/decision-composer-policy'
 import { useChatRootRef } from '../is-focus-in-chat'
 import { InputRequestPrompt } from '../prompts/InputRequestPrompt'
 

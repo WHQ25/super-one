@@ -10,7 +10,7 @@ import { HarnessGlyph } from '../launch-settings-bar'
 import { ApproveRejectBar } from './PermissionActionBar'
 import { useRemoteAgentCatalogs } from '../model-selector/useRemoteAgentCatalogs'
 import { isFocusInChat, useChatRootRef } from '../is-focus-in-chat'
-import { leaveDecisionField, shouldSuppressDecisionShortcut } from '../composer/composer-slot/decision-composer-policy'
+import { leaveDecisionField, shouldSuppressDecisionShortcut } from '@/lib/composer/decision-composer-policy'
 import {
   SessionAgentsLaunchPanel,
   remoteProfileOf,

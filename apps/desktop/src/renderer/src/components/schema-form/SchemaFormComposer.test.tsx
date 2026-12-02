@@ -8,7 +8,7 @@ import { SchemaFormComposer, type SchemaFormComposerDraft } from './SchemaFormCo
 import type { McpFormResourceActions } from '@superone/shared/mcp-form-resources'
 import type { McpAppReadResult } from '@superone/shared/mcp-apps'
 import { ChatRootContext } from '../chat/is-focus-in-chat'
-import { noteChatInputFocused } from '../chat/composer/composer-slot/decision-composer-policy'
+import { noteChatInputFocused } from '../../lib/composer/decision-composer-policy'
 
 function renderForm(schema: unknown) {
   const handlers = { onSubmit: vi.fn(), onDecline: vi.fn(), onCancel: vi.fn() }

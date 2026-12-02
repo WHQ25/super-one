@@ -4,7 +4,7 @@ import { AtSign, Forward, Network, type LucideIcon } from 'lucide-react'
 import { continueInNewSession } from '@/lib/session-continuation'
 import { PermissionActionButton } from '../prompts/PermissionActionBar'
 import { isFocusInChat, useChatRootRef } from '../is-focus-in-chat'
-import { claimDecisionFocus, setDecisionKeyboardPolicy, shouldSuppressDecisionShortcut } from './composer-slot/decision-composer-policy'
+import { claimDecisionFocus, setDecisionKeyboardPolicy, shouldSuppressDecisionShortcut } from '@/lib/composer/decision-composer-policy'
 import { dismissContinuationOffer, type SessionContinuationOffer } from './session-continuation-offer'
 
 const BENEFITS: Array<{ icon: LucideIcon; key: 'mentionsThis' | 'collaborationKept' }> = [

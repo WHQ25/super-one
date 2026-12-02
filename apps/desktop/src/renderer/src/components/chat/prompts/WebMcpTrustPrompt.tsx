@@ -5,7 +5,7 @@ import type { PermissionRequest, WebmcpTrustConfirmPayload } from '@superone/sha
 import { cn } from '@superone/ui/lib/utils'
 import { PermissionActionButton } from './PermissionActionBar'
 import { canAutofocusInChatRoot, isFocusInChat, useChatRootRef } from '../is-focus-in-chat'
-import { shouldSuppressDecisionShortcut, wasChatInputFocusedRecently } from '../composer/composer-slot/decision-composer-policy'
+import { shouldSuppressDecisionShortcut, wasChatInputFocusedRecently } from '../../../lib/composer/decision-composer-policy'
 
 export type WebMcpTrustScope = 'session' | 'always'
 

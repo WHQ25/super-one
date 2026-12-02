@@ -26,7 +26,7 @@ import { DEFAULT_TERMINAL_FONT_SIZE } from '@/components/coding/terminal-palette
 import { diffConfigFieldValue, formatSettingsFieldDisplay } from '@/lib/config-field-summary'
 import { hasOpenRadixOverlay } from '@/lib/radix-overlay'
 import { canAutofocusInChatRoot, isFocusInChat, useChatRootRef } from '../is-focus-in-chat'
-import { shouldSuppressDecisionShortcut, wasChatInputFocusedRecently } from '../composer/composer-slot/decision-composer-policy'
+import { shouldSuppressDecisionShortcut, wasChatInputFocusedRecently } from '@/lib/composer/decision-composer-policy'
 
 type ConfigValue = unknown
 

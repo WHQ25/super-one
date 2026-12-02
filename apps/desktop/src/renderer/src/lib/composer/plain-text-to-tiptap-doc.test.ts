@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { plainTextToTiptapDoc, plainTextToTiptapParagraphContent } from './plainTextToTiptapDoc'
+import { plainTextToTiptapDoc, plainTextToTiptapParagraphContent } from './plain-text-to-tiptap-doc'
 
 describe('plainTextToTiptapParagraphContent', () => {
   it('keeps a single line as one text node', () => {

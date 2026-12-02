@@ -12,7 +12,7 @@ import { useMosaicStore } from '../../mosaic/mosaic-store'
 import { VisibleSessionSplitContext } from '../../mosaic/visible-session-split'
 import { collectLeaves } from '../../mosaic/mosaic-tree'
 import { prepareComposerSession } from '@/lib/prepare-composer-session'
-import { VoiceWaveform } from '../VoiceWaveform'
+import { VoiceWaveform } from '../realtime/VoiceWaveform'
 
 export interface ComposerVoiceEntryProps {
   harness: HarnessId

@@ -10,7 +10,7 @@ test('silent voice waveform keeps a visible colored line across its width', asyn
     import { createElement } from 'react';
     import { renderToStaticMarkup } from 'react-dom/server';
     import { VoiceAudioLevelStore } from '@superone/shared/voice-audio-levels';
-    import { VoiceWaveform } from './src/renderer/src/components/chat/VoiceWaveform';
+    import { VoiceWaveform } from './src/renderer/src/components/chat/realtime/VoiceWaveform';
     process.stdout.write(JSON.stringify([false, true].map(compact =>
       renderToStaticMarkup(createElement(VoiceWaveform, { levels: new VoiceAudioLevelStore(), compact })))));
   `], { cwd: fileURLToPath(new URL('..', import.meta.url)), encoding: 'utf8' }))

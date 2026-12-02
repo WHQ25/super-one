@@ -6,7 +6,7 @@
 import { useTranslation } from 'react-i18next'
 import { cn } from '@superone/ui/lib/utils'
 import { mcpResourceMentionIcon } from '@superone/ui/components/ui/mention-icons'
-import { HighlightedText } from '@superone/ui/components/ui/HighlightedText'
+import { HighlightedText } from '@superone/ui/components/ui/highlighted-text'
 import { mcpMentionGroupKey, mcpMentionMatchIndices, parseMcpMentionValue, type McpMentionItem, type McpMentionSearchState, type McpMentionSource } from '@superone/shared/mcp-app-mentions'
 import { useMcpMentionIcon } from '@/components/mcp-apps/mention-icons'
 import { McpAppIcon } from '@superone/ui/components/ui/mcp-app-icon'

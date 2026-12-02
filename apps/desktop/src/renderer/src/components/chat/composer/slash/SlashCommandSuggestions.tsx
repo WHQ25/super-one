@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { slashCommandKey, type MatchedSlashCommand } from '@superone/shared/slash-command-match'
-import { HighlightedText } from '@superone/ui/components/ui/HighlightedText'
+import { HighlightedText } from '@superone/ui/components/ui/highlighted-text'
 import { groupItems, PopupSectionHeader } from '../popup-groups'
 
 interface SlashCommandSuggestionsProps {

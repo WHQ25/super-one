@@ -2,7 +2,7 @@ import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState }
 import { useTranslation } from 'react-i18next'
 import { CircleStop, Pause, Play, Save, Workflow } from 'lucide-react'
 import { cn } from '@superone/ui/lib/utils'
-import { HighlightedText } from '@superone/ui/components/ui/HighlightedText'
+import { HighlightedText } from '@superone/ui/components/ui/highlighted-text'
 import { Kbd } from '@superone/ui/components/ui/kbd'
 import type { SlashCommandInfo } from '@superone/shared/agent-types'
 import { useActiveSession, useSessionScope, getActiveSessionView, useChatStore } from '@/stores/chat'

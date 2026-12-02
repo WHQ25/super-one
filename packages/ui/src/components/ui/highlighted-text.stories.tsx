@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { HighlightedText } from './HighlightedText'
+import { HighlightedText } from './highlighted-text'
 
 const meta: Meta<typeof HighlightedText> = {
   title: 'UI/HighlightedText',

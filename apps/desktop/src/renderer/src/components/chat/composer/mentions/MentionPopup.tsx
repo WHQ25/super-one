@@ -3,7 +3,7 @@ import { AppWindow, Bot, Folder, Globe, Laptop, LayoutDashboard, MessageSquare, 
 import { FileIcon } from '@superone/ui/components/ui/FileIcon'
 import { cn } from '@superone/ui/lib/utils'
 import { Kbd } from '@superone/ui/components/ui/kbd'
-import { HighlightedText } from '@superone/ui/components/ui/HighlightedText'
+import { HighlightedText } from '@superone/ui/components/ui/highlighted-text'
 import { useActiveSession, type MentionKind } from '@/stores/chat'
 import { useAppStore } from '@/stores/app'
 import { MENTION_SEARCH_DEBOUNCE_MS } from '@superone/shared/mention-search-debounce'

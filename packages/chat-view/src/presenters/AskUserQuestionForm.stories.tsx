@@ -21,7 +21,7 @@ const request = codexAsyncQuestionRequest({
 })
 
 const meta = {
-  title: 'Chat/Question navigation',
+  title: 'Chat/AskUserQuestionForm',
   component: AskUserQuestionForm,
   parameters: { layout: 'padded' },
   args: {

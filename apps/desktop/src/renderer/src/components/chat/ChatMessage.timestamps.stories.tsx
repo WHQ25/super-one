@@ -26,7 +26,7 @@ function Transcript({ messages, width = 640 }: { messages: ChatMessageType[]; wi
 const multiDay = multiDayTranscript()
 
 const meta = {
-  title: 'Chat/Message timestamps',
+  title: 'Chat/ChatMessage/Timestamps',
   component: Transcript,
   parameters: {
     layout: 'padded',

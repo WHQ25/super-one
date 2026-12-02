@@ -5,7 +5,7 @@ import { BotHeartbeatRow, BotNotificationRow, BotResultCard, BotToolsReloadedRow
 const LONG = 'Checked the nightly build on main and the two release branches. main is green; release/2.4 failed in the e2e shard because the login fixture timed out twice in a row, which matches the flaky-login playbook, so I re-ran it once and it passed; release/2.3 is still red on a real type error introduced in a1b2c3d that nobody has picked up yet.'
 
 const card = {
-  title: 'Chat/Bot Result Card',
+  title: 'Chat/BotResultCard',
   component: BotResultCard,
   parameters: { layout: 'padded' },
   args: { onOpenSession: fn() },

@@ -151,7 +151,7 @@ function SubagentTurn({ childCount, running, named = 0, background, widgets = fa
 }
 
 const meta = {
-  title: 'Chat/Portable/Subagent',
+  title: 'Chat/Portable/PortableMessage/Subagent',
   component: SubagentTurn,
 } satisfies Meta<typeof SubagentTurn>
 

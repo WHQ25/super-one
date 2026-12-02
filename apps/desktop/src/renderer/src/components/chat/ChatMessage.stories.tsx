@@ -88,7 +88,7 @@ function Thread({ children }: { children: ReactNode }) {
 }
 
 const meta: Meta = {
-  title: 'Chat/TurnSummaryAndRecap',
+  title: 'Chat/ChatMessage/Turn Summary and Recap',
   parameters: {
     layout: 'padded',
     docs: {

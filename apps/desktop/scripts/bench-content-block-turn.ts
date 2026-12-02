@@ -11,7 +11,7 @@ const browser = await chromium.launch({ headless: true })
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
   const cdp = await page.context().newCDPSession(page)
-  await page.goto(`${base}/iframe.html?id=chat-contentblock-turn-performance--streaming&viewMode=story&globals=theme:dark;locale:zh`)
+  await page.goto(`${base}/iframe.html?id=chat-chatcontent-turn-performance--streaming&viewMode=story&globals=theme:dark;locale:zh`)
   await page.locator('[data-message-id]').first().waitFor()
   const sampleInfo = sample ? await page.evaluate(async messages => {
     // Import the same HMR module instance as the story, rather than creating a

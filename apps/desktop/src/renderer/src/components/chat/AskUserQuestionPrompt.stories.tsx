@@ -52,7 +52,7 @@ function SeedQuestion({ request }: { request: AskUserQuestionRequest | null }) {
 }
 
 const meta: Meta<typeof AskUserQuestionPrompt> = {
-  title: 'Tool UI/General/Ask User Question',
+  title: 'Tool UI/General/AskUserQuestion',
   beforeEach: mockStoryIpc,
   component: AskUserQuestionPrompt,
   parameters: { layout: 'padded' },

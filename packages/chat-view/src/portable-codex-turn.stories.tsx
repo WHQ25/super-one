@@ -55,7 +55,7 @@ function CodexTurn({ streaming = false, planApproval, isLastAssistant = true, wi
 }
 
 const meta = {
-  title: 'Chat/Portable/Codex Turn',
+  title: 'Chat/Portable/PortableMessage/Codex Turn',
   component: CodexTurn,
   globals: { harness: 'codex' },
   render: (args, context) => <CodexTurn {...args} scheme={context.globals.theme ?? 'light'} />,

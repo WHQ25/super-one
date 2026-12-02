@@ -1,7 +1,7 @@
 import { memoryStories } from './interaction-memory-story-fixtures'
 
 const stories = memoryStories('device', { platform: 'ios', appId: 'com.example.app' })
-export default { ...stories.defaults, title: 'Tool UI/SuperOne MCP/Device Memory' }
+export default { ...stories.defaults, title: 'Tool UI/SuperOne MCP/DeviceMemory' }
 
 export const Read = stories.Read
 export const Expanded = stories.Expanded

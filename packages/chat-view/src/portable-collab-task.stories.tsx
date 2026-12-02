@@ -73,7 +73,7 @@ function TaskBubble({ message, width = 390 }: { message: ChatMessage; width?: nu
 }
 
 const meta = {
-  title: 'Chat/Portable user message/Collab task',
+  title: 'Chat/Portable/PortableMessage/User Collab Task',
   component: TaskBubble,
   args: { message: taskMessage(SHORT_TASK) },
 } satisfies Meta<typeof TaskBubble>

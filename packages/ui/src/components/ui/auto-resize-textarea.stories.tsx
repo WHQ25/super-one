@@ -15,7 +15,7 @@ function Editor(args: ComponentProps<typeof AutoResizeTextarea>) {
 }
 
 const meta: Meta<typeof AutoResizeTextarea> = {
-  title: 'UI/Auto Resize Textarea',
+  title: 'UI/AutoResizeTextarea',
   component: AutoResizeTextarea,
   render: (args) => <Editor {...args} />,
   args: { value: '', onValueChange: () => {}, 'aria-label': 'Feedback', placeholder: 'Feedback' },

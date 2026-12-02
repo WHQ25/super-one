@@ -4,7 +4,7 @@ const base = process.env.SUPERONE_STORYBOOK_URL ?? 'http://localhost:6107'
 
 for (const narrow of [false, true]) {
   test(`keeps an async answer at the next block boundary while text streams (narrow=${narrow})`, async ({ page }) => {
-    await page.goto(`${base}/iframe.html?id=chat-transcript-segmentation--${narrow ? 'narrow-' : ''}streaming-async-answer&viewMode=story&globals=theme:dark;locale:zh`)
+    await page.goto(`${base}/iframe.html?id=chat-chatcontent-transcript-segmentation--${narrow ? 'narrow-' : ''}streaming-async-answer&viewMode=story&globals=theme:dark;locale:zh`)
     const source = page.locator('[data-message-id="streaming-async-turn"]')
     const answer = page.locator('[data-codex-async-answer]')
     await expect(source).toContainText('长消息顶部的“')

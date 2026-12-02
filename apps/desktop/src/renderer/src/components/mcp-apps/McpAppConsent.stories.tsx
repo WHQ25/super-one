@@ -65,7 +65,7 @@ function Scenario({ queue, framed = true, width = 720 }: { queue: Array<keyof ty
   </div>
 }
 
-const meta: Meta<typeof Scenario> = { title: 'Chat/MCP Apps/Consent', component: Scenario, parameters: { layout: 'fullscreen' }, args: { queue: ['rich'] } }
+const meta: Meta<typeof Scenario> = { title: 'MCP Apps/McpAppConsent', component: Scenario, parameters: { layout: 'fullscreen' }, args: { queue: ['rich'] } }
 export default meta
 type Story = StoryObj<typeof Scenario>
 

@@ -4,7 +4,7 @@ import { PortableMessage } from './PortableMessage'
 import { PortableToolRow } from './PortableToolRow'
 
 const meta = {
-  title: 'Tool UI/Mobile/Command output',
+  title: 'Chat/Portable/PortableToolRow',
   component: PortableToolRow,
   parameters: { layout: 'padded' },
   decorators: [(Story) => <div style={{ width: 320 }}><Story /></div>],

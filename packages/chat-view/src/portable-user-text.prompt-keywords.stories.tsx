@@ -14,7 +14,7 @@ function UserText({ harness, text, width }: { harness: HarnessId; text: string; 
 }
 
 const meta = {
-  title: 'Chat/Portable user message/Prompt keywords',
+  title: 'Chat/Portable/PortableMessage/User Prompt Keywords',
   component: UserText,
   args: { harness: 'claude', width: 390, text: 'ultrathink 为什么这个迁移在冷启动时会丢数据？' },
 } satisfies Meta<typeof UserText>

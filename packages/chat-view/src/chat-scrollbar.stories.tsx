@@ -41,7 +41,7 @@ function ScrollbarPreview({ streaming = false, count = 12, scheme = 'light', loc
   </div>
 }
 
-const meta = { title: 'Chat/Mobile manual scrollbar', component: ScrollbarPreview,
+const meta = { title: 'Chat/Portable/ChatScrollbar', component: ScrollbarPreview,
   render: (args, context) => <ScrollbarPreview {...args} scheme={context.globals.theme ?? 'light'} locale={context.globals.locale ?? 'en'} />,
   parameters: { layout: 'fullscreen' },
 } satisfies Meta<typeof ScrollbarPreview>

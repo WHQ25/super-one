@@ -108,7 +108,7 @@ function PreviewerStory({ mode: _mode, ...props }: PreviewerStoryProps) {
 }
 
 const meta = {
-  title: 'Chat/SuperOne/Files previewer',
+  title: 'Chat/Portable/PortableFilesPreviewer',
   component: PreviewerStory,
   parameters: { layout: 'padded' },
   argTypes: { mode: { control: 'radio', options: ['lan', 'relay', 'slow', 'unavailable'] } },

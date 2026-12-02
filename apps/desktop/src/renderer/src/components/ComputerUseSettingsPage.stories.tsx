@@ -54,7 +54,7 @@ function mockStoryIpc(): void {
 }
 
 const meta: Meta<typeof ComputerUseSettingsPage> = {
-  title: 'Settings/Computer Use',
+  title: 'Settings/ComputerUseSettingsPage',
   beforeEach: mockStoryIpc,
   component: ComputerUseSettingsPage,
   parameters: { layout: 'fullscreen' },

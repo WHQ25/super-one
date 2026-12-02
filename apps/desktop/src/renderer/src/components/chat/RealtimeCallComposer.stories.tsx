@@ -77,7 +77,7 @@ function Preview({ state, activity = 'listening', captions = false, muted = fals
 }
 
 const meta: Meta<typeof RealtimeCallComposer> = {
-  title: 'Chat/Realtime Call Composer',
+  title: 'Chat/RealtimeCallComposer',
   component: RealtimeCallComposer,
   parameters: { layout: 'padded' },
 }

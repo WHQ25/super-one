@@ -53,7 +53,7 @@ function QueueAfterTranscript({ queue, steer, steering = [], width = 390, scheme
 }
 
 const meta = {
-  title: 'Chat/Mobile queued messages',
+  title: 'Chat/Portable/PortableQueuedMessages',
   component: QueueAfterTranscript,
   args: { queue: 'text', steer: true },
   render: (args, context) => <QueueAfterTranscript {...args} scheme={context.globals.theme ?? 'light'} />,

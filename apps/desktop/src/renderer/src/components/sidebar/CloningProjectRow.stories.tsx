@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { CloningProjectRow } from './CloningProjectRow'
 
 const meta = {
-  title: 'Sidebar/Cloning Project Row',
+  title: 'Sidebar/CloningProjectRow',
   component: CloningProjectRow,
   args: {
     name: 'super-one',

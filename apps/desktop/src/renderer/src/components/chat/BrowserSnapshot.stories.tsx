@@ -11,7 +11,7 @@ const INPUT = JSON.stringify({ include: ['meta', 'elements', 'screenshot'], desc
 const RESULT = JSON.stringify({ screenshot: { path: IMAGE_PATH, width: 640, height: 360 }, page: PAGE })
 
 const meta = {
-  title: 'SuperOne/Browser/Snapshot',
+  title: 'Tool UI/SuperOne MCP/Browser/Snapshot',
   component: ToolBlock,
   args: { toolName: 'mcp__superone__browser_snapshot', input: INPUT, result: RESULT, status: 'complete' },
   decorators: [(Story) => {

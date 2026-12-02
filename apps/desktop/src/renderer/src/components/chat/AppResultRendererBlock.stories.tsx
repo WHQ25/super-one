@@ -53,7 +53,7 @@ function SeedApps({ children }: { children: ReactNode }) {
 }
 
 const meta: Meta<typeof ToolBlock> = {
-  title: 'Common/AppResultRendererBlock',
+  title: 'Tool UI/SuperOne MCP/Miniapp',
   component: ToolBlock,
   parameters: { layout: 'padded' },
   decorators: [

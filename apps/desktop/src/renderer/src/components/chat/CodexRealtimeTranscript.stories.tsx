@@ -133,7 +133,7 @@ function ScrollableTranscript(props: { sessionId: string; threadMessages: ChatMe
 }
 
 const meta: Meta<typeof CodexRealtimeTranscript> = {
-  title: 'Chat/Codex Realtime Transcript',
+  title: 'Chat/CodexRealtimeTranscript',
   component: CodexRealtimeTranscript,
   parameters: { layout: 'padded' },
 }

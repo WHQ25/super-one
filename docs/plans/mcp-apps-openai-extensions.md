@@ -857,7 +857,7 @@ actual native-dialog smoke was run for this item.
 **Codex file open (steps 3–7, local projects): done.** Shared contracts in
 `packages/shared/src/mcp-app-files.ts`; main in `mcp-apps/host-files.ts` and
 `file-apps-ipc.ts`; renderer in `components/mcp-apps/file-apps.ts`,
-`open-with-menu.ts` and `McpAppOpenWith.tsx` (story `MCP Apps/Open With`).
+`open-with-menu.ts` and `McpAppOpenWith.tsx` (story `MCP Apps/McpAppOpenWith`).
 Lookups ask every server in parallel; a server that does not answer within
 15 s marks the answer `incomplete`, which the renderer does not cache.
 File reads and writes share one size cap derived from the transient cap.

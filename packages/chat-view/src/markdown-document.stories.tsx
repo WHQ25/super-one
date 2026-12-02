@@ -58,7 +58,7 @@ export function route(name: string): string {
  * like the desktop editor. Relative links resolve against the file's folder.
  */
 const meta = {
-  title: 'Chat/SuperOne/Markdown document',
+  title: 'Chat/Portable/MarkdownDocumentContent',
   component: MarkdownDocumentContent,
   parameters: { layout: 'fullscreen' },
   decorators: [(Story) => <div className="w-[390px]"><Story /></div>],

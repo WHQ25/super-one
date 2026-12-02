@@ -6,7 +6,7 @@ import { PortableMessage } from '../PortableMessage'
 const dump = 'API error (status 500 Internal Server Error): {"error":"upstream exploded","request_id":"req_123","model":"grok-4"}'
 
 const meta = {
-  title: 'Chat/API Retry',
+  title: 'Chat/ApiRetryIndicator',
   component: ApiRetryIndicator,
   parameters: { layout: 'padded' },
   render: ({ info, onRetry }, context) => <PortableMessage message={{

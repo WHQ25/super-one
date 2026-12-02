@@ -20,7 +20,7 @@ function Fixture({ children }: { children: ReactNode }) {
 }
 
 const meta: Meta<typeof FileChip> = {
-  title: 'Chat/FileChip/Image preview', component: FileChip,
+  title: 'Chat/FileChip/Image Preview', component: FileChip,
   parameters: { layout: 'padded' },
   decorators: [(Story) => <Fixture><Story /></Fixture>],
   args: { name: 'landscape.png', title: 'landscape.png', filePath: 'landscape.png' },

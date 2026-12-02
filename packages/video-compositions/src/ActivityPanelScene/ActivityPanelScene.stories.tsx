@@ -11,7 +11,7 @@ import {
 import { PlayerStage } from "../storybook/PlayerStage"
 
 const meta: Meta = {
-  title: "Video Compositions/Activity Panel",
+  title: "Video Compositions/ActivityPanelScene",
   parameters: { layout: "centered" },
 }
 export default meta

@@ -72,7 +72,7 @@ function Preview({ panel = 'left', sidebarOpen = true, workspace = true, glass =
 }
 
 const meta = {
-  title: 'Desktop/WindowsTitleBar',
+  title: 'Shell/WindowsTitleBar',
   component: Preview,
   parameters: { layout: 'padded' },
 } satisfies Meta<typeof Preview>

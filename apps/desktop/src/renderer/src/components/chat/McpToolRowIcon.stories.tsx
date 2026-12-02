@@ -31,7 +31,7 @@ function Rows({ width = 560 }: { width?: number }) {
 }
 
 const meta = {
-  title: 'Tool UI/MCP/Server icon',
+  title: 'Tool UI/MCP/McpToolRowIcon',
   component: Rows,
   parameters: { layout: 'padded' },
 } satisfies Meta<typeof Rows>

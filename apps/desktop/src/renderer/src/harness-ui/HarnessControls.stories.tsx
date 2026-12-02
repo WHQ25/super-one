@@ -80,7 +80,7 @@ function Preview({ harness, empty = false, compact = false, scopedCatalog = fals
 }
 
 const meta = {
-  title: 'Harness UI/Controls',
+  title: 'Harness/HarnessControls',
   beforeEach: mockStoryIpc,
   component: Preview,
   parameters: { layout: 'padded' },

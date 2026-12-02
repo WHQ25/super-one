@@ -13,7 +13,7 @@ const nodeVideo = '/home/node/sync/story/media-gen/preview.mp4'
 type Args = React.ComponentProps<typeof GeneratedMediaGalleryBlock> & { state: 'ready' | 'loading' | 'missing'; narrow: boolean }
 
 const meta = {
-  title: 'Chat/Media Gallery/Generated Media',
+  title: 'Chat/GeneratedMediaGalleryBlock',
   args: { projectPath: root, items: [{ id: 'shot', type: 'image_generation', status: 'completed', savedPath: nodePath, revisedPrompt: 'Node screenshot' }], state: 'ready', narrow: false },
   render: ({ state, narrow, ...props }) => {
     mockIpc('app', 'getMediaServerPort', async () => Number(window.location.port))

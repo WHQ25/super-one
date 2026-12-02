@@ -70,7 +70,7 @@ function ReplyCommentsPreview({ comments, width = 720 }: { comments: ReplyCommen
 }
 
 const meta = {
-  title: 'Chat/Reply Comments',
+  title: 'Chat/ChatContent/Reply Comments',
   beforeEach: mockTranscriptIpc,
   component: ReplyCommentsPreview,
   parameters: { layout: 'padded' },

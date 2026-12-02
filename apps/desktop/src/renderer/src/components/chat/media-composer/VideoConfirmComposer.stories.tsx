@@ -36,7 +36,7 @@ function ConfirmStory({ payload, width = 760 }: Args) {
 }
 
 const meta = {
-  title: 'Chat/Media Composer/Video Confirmation',
+  title: 'Chat/Media Composer/VideoConfirmComposer',
   render: args => <ConfirmStory {...args} />,
   parameters: { layout: 'padded' },
 } satisfies Meta<Args>

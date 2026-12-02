@@ -52,7 +52,7 @@ function Composer({ schema, requester = 'Bits & Bolts', resources }: { schema: u
 }
 
 const meta: Meta<typeof Composer> = {
-  title: 'Tool UI/General/Permission Prompt/Schema Form',
+  title: 'Tool UI/General/PermissionPrompt/SchemaFormComposer',
   component: Composer,
   parameters: { layout: 'padded' },
   decorators: [(Story, ctx) => <Shell width={ctx.parameters.shellWidth}><Story /></Shell>],

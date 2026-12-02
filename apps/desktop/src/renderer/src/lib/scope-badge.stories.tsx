@@ -17,7 +17,7 @@ function ScopeBadge({ tone, children }: { tone: ScopeTone; children: ReactNode }
 }
 
 const meta: Meta = {
-  title: 'Tokens/ScopeBadge',
+  title: 'Settings/Harnesses/ScopeBadge',
 }
 
 export default meta

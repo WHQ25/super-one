@@ -64,7 +64,7 @@ const READ_RESOURCE_TEXT = [
 ].join('\n')
 
 const meta: Meta = {
-  title: 'Tool UI/General/MCP Resources',
+  title: 'Tool UI/General/McpResourceToolBlock',
   parameters: { layout: 'padded' },
   decorators: [(Story) => <StoryShell><Story /></StoryShell>],
 }

@@ -557,7 +557,7 @@ authorization page (http(s) only) and waits until `tools` stops reporting
 - **Electron security and display modes**:
   `bunx playwright test e2e/mcp-apps-security.spec.ts` from `apps/desktop`
   (needs sandbox escalation).
-- **Stories**: `McpAppView.stories.tsx` (desktop, `Chat/MCP Apps`, checked by
+- **Stories**: `McpAppView.stories.tsx` (desktop, `MCP Apps/McpAppView`, checked by
   `e2e/mcp-apps-stories.spec.ts` against a running Storybook),
   `PortableMcpAppView.stories.tsx` (phone), `McpAppConsent.stories.tsx`
   (App Tool consent states), `AppToolBlock.stories.tsx` (App Tool rows) and

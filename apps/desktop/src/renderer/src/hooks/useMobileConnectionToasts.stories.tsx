@@ -37,7 +37,7 @@ function ConnectionPreview({ name = 'Phone', narrow = false }: { name?: string; 
 }
 
 const meta = {
-  title: 'Notifications/MobileConnection',
+  title: 'Shell/MobileConnectionToasts',
   beforeEach: mockStoryIpc,
   component: ConnectionPreview,
   parameters: { layout: 'padded' },

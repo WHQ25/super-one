@@ -35,7 +35,7 @@ function LiveStream({ provider = 'claude', initialStage = 0, status = 'streaming
   </div>
 }
 
-const meta = { title: 'Chat/Mobile live streaming', component: LiveStream,
+const meta = { title: 'Chat/Portable/PortableMessage/Live Streaming', component: LiveStream,
   render: (args, context) => <LiveStream {...args} scheme={context.globals.theme ?? 'light'} />,
 } satisfies Meta<typeof LiveStream>
 export default meta

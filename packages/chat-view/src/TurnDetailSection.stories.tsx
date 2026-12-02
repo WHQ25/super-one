@@ -12,7 +12,7 @@ function Phone({ children }: { children: ReactNode }) {
 }
 
 const meta = {
-  title: 'Chat/Mobile compact Detail',
+  title: 'Chat/Portable/TurnDetailSection',
   parameters: {
     layout: 'padded',
     docs: {

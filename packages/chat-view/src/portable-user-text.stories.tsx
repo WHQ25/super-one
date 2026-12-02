@@ -30,7 +30,7 @@ const LONG_FILE = wrapPathRefMention(
 )
 
 const meta = {
-  title: 'Chat/Portable user message/Mention chips',
+  title: 'Chat/Portable/PortableMessage/User Mention Chips',
   component: UserText,
   args: { width: 390, text: `Fix ${LONG_ISSUE} first, then check ${LONG_FILE} for the same bug.` },
 } satisfies Meta<typeof UserText>

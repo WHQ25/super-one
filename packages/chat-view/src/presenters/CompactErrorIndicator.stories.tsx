@@ -4,7 +4,7 @@ import { CompactErrorIndicator } from './ChatMessageIndicators'
 const longError = "it'll retry on the next turn, or start a new session using /new. request error: error sending request for url (https://api.example.com/v1/responses)"
 
 const meta = {
-  title: 'Chat/Compaction failed',
+  title: 'Chat/CompactErrorIndicator',
   component: CompactErrorIndicator,
   parameters: { layout: 'padded' },
   args: {

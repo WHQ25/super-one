@@ -11,7 +11,7 @@ await cdp.send('Performance.enable')
 const results = []
 try {
   for (const story of ['short-history', 'long-history', 'huge-reply']) {
-    await page.goto(`${base}/iframe.html?id=chat-transcript-performance--${story}&viewMode=story&globals=theme:dark`)
+    await page.goto(`${base}/iframe.html?id=chat-chatcontent-transcript-performance--${story}&viewMode=story&globals=theme:dark`)
     await page.locator('[data-message-id]').first().waitFor()
     await page.waitForTimeout(1500)
     const tail = story === 'huge-reply' ? 359 : story === 'long-history' ? 59 : 0

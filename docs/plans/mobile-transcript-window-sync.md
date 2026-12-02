@@ -11,7 +11,7 @@ Phases 1–5 are implemented on `worktree-mobile-transcript-window`; Phase 0 dec
 
 - Contract and pure functions: `packages/shared/src/environment/transcript-window.ts`, `packages/shared/src/transcript-window/`.
 - Hosts: `session.transcriptWindow` (`packages/runtime/src/server/rpc-session-window.ts`), per-connection held windows and live `transcript_window` patches (`packages/runtime/src/stream/delivery/window-views.ts`), shared `session.historyIndex`. Routed phones get windows from the source node under their own holder id.
-- Phone: `restoreWindowSession` (relay-client), window mode in `ChatRuntime`, window cache `session-window-v1`, chat-view window paging, partial-message copy, stories (`Chat/Mobile transcript window`) and `e2e/transcript-window.spec.ts`.
+- Phone: `restoreWindowSession` (relay-client), window mode in `ChatRuntime`, window cache `session-window-v1`, chat-view window paging, partial-message copy, stories (`Chat/Portable/ChatView/Transcript Window`) and `e2e/transcript-window.spec.ts`.
 - Baseline (`bun apps/desktop/scripts/benchmark-mobile-payload.ts`, synthetic fixtures, 390×844 viewport): cold open of a 1 MB reply 1.1 MB → 6.3 KB; 6 cached + 2 new messages resend 2.4 KB of cached bodies → 0; a 500-tool turn 143 KB → 9 KB. Host projection of the 1 MB reply ≈ 13 ms. The phone ledger records `hydrate-painted`.
 
 Simulator acceptance (iPhone 17 Pro Max, iOS 26.5, worktree dev desktop over LAN with a local relay; bytes from the phone's `[SessionRestore]` log, sessions seeded into the dev profile with the benchmark fixtures):

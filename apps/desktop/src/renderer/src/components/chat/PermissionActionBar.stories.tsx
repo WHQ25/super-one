@@ -32,7 +32,7 @@ function FeedbackStory({ initialValue = '', width = 640 }: { initialValue?: stri
 }
 
 const meta: Meta<typeof FeedbackStory> = {
-  title: 'Tool UI/General/Permission Feedback',
+  title: 'Tool UI/General/PermissionActionBar',
   component: FeedbackStory,
   parameters: { layout: 'padded' },
 }

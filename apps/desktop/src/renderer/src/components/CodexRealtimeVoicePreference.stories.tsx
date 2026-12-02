@@ -63,7 +63,7 @@ function Preview({ state = 'ready', disabled = false, width = 640 }: {
 }
 
 const meta = {
-  title: 'Settings/Codex realtime voice', component: CodexRealtimeVoicePreference,
+  title: 'Settings/CodexRealtimeVoicePreference', component: CodexRealtimeVoicePreference,
   parameters: { layout: 'padded' }, args: { projectPath: null, value: 'cove', onChange: async () => {} },
 } satisfies Meta<typeof CodexRealtimeVoicePreference>
 export default meta

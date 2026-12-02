@@ -93,7 +93,7 @@ const LONG_PLAN = [
 ].join('\n')
 
 const meta: Meta<typeof PlanApprovalPrompt> = {
-  title: 'Tool UI/Claude Code/Plan Mode',
+  title: 'Tool UI/Claude Code/PlanMode',
   component: PlanApprovalPrompt,
   parameters: { layout: 'padded' },
   decorators: [(Story) => <StoryShell width={820}><Story /></StoryShell>],

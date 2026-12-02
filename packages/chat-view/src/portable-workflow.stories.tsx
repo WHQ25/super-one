@@ -70,7 +70,7 @@ function WorkflowTurn({ message, width = 390, streaming = false }: { message: Ch
 }
 
 const meta = {
-  title: 'Chat/Portable/Workflow',
+  title: 'Chat/Portable/PortableMessage/Workflow',
   component: WorkflowTurn,
 } satisfies Meta<typeof WorkflowTurn>
 

@@ -19,7 +19,7 @@ function FailedUserMessage({ text, error, showTransportError }: { text: string; 
 }
 
 const meta = {
-  title: 'Chat/Send Failure Resend',
+  title: 'Chat/SendFailureResendButton',
   component: FailedUserMessage,
   parameters: { layout: 'padded' },
   decorators: [(Story) => <div className="flex w-full max-w-2xl flex-col"><Story /></div>],

@@ -42,7 +42,7 @@ function HistoryNavigationPreview({ state = 'ready', count = 100, scheme = 'ligh
   }, [state, count, scheme, locale])
   return <div className="mx-auto max-w-[430px]"><ChatView /></div>
 }
-const meta = { title: 'Chat/Mobile full history navigation', component: HistoryNavigationPreview,
+const meta = { title: 'Chat/Portable/ChatView/History Navigation', component: HistoryNavigationPreview,
   render: (args, context) => <HistoryNavigationPreview {...args} scheme={context.globals.theme ?? 'light'} locale={context.globals.locale ?? 'en'} />,
   parameters: { layout: 'fullscreen' } } satisfies Meta<typeof HistoryNavigationPreview>
 export default meta

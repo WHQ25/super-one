@@ -32,7 +32,7 @@ function AttachmentBubble({ message, scheme = 'light' }: { message: ChatMessage;
   </div>
 }
 
-const meta = { title: 'Chat/Mobile attachment chip', component: AttachmentBubble,
+const meta = { title: 'Chat/Portable/PortableMessage/Attachment Chip', component: AttachmentBubble,
   render: (args, context) => <AttachmentBubble {...args} scheme={context.globals.theme ?? 'light'} />,
 } satisfies Meta<typeof AttachmentBubble>
 export default meta

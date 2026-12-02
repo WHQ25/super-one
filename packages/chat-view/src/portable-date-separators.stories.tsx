@@ -28,7 +28,7 @@ function PhoneTranscript({ messages, width = 390 }: { messages: ChatMessage[]; w
 }
 
 const meta = {
-  title: 'Chat/Portable date separators',
+  title: 'Chat/Portable/PortableMessage/Date Separators',
   component: PhoneTranscript,
   parameters: {
     layout: 'padded',

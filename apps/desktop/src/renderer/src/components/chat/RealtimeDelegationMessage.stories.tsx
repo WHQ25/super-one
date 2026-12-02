@@ -79,7 +79,7 @@ function Thread({ messages, width = 640 }: { messages: ChatMessageType[]; width?
 }
 
 const meta: Meta<typeof Thread> = {
-  title: 'Chat/Realtime Delegation Message',
+  title: 'Chat/ChatMessage/Realtime Delegation',
   component: Thread,
   parameters: {
     layout: 'padded',

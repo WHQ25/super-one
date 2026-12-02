@@ -39,7 +39,7 @@ async function expandAgents({ canvasElement }: { canvasElement: HTMLElement }) {
   for (const header of canvasElement.querySelectorAll<HTMLElement>('.subagent-container > button')) header.click()
 }
 
-const meta: Meta<typeof Scenario> = { title: 'Tool UI/Codex/Subagent MCP Apps', component: Scenario, parameters: { layout: 'fullscreen' }, play: expandAgents }
+const meta: Meta<typeof Scenario> = { title: 'Tool UI/Codex/CodexCollabApps', component: Scenario, parameters: { layout: 'fullscreen' }, play: expandAgents }
 export default meta
 type Story = StoryObj<typeof Scenario>
 export const Live: Story = {}

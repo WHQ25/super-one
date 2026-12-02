@@ -39,7 +39,7 @@ let emit: ((event: ControllerPairingEvent) => void) | null = null
  * run tasks here, and pairing one through a phone. All IPC is mocked.
  */
 const meta: Meta<typeof DesktopControllersSection> = {
-  title: 'Settings/Remote/Desktop Controllers',
+  title: 'Settings/Remote/DesktopControllersSection',
   component: DesktopControllersSection,
   args: { controlAllowed: true },
   parameters: { layout: 'padded' },

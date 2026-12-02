@@ -141,7 +141,7 @@ function suggestRow(opts: { status?: 'streaming' | 'complete'; result?: string; 
 }
 
 const meta: Meta = {
-  title: 'Tool UI/SuperOne MCP/Suggested Task',
+  title: 'Tool UI/SuperOne MCP/SuggestedTask',
   parameters: { layout: 'padded' },
   decorators: [(Story) => {
     for (const method of ['listPlatforms', 'listCredentials', 'listBindings', 'codexListModels']) {

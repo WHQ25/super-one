@@ -1,5 +1,5 @@
 import { RealtimeDelegationStatus } from './RealtimeDelegationStatus'
-export default { title: 'Chat/Realtime delegation status', component: RealtimeDelegationStatus }
+export default { title: 'Chat/RealtimeDelegationStatus', component: RealtimeDelegationStatus }
 const activity = { kind: 'codex' as const, status: 'working' as const, durationMs: null,
   workingSince: new Date(Date.now() - 12_000).toISOString(), messageIds: ['work'], turnIds: ['turn'],
   summary: null, plan: null, isTail: true }

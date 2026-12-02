@@ -132,7 +132,7 @@ Upstream behavior SuperOne depends on that the published types do not state.
   `permission-presentation.test.ts`,
   `PermissionPrompt.test.tsx`, `PermissionPrompt.integration.test.tsx`,
   `opencode-backend-v2.test.ts` and mobile `PromptSheet.test.tsx` guard this flow.
-  Storybook: `Tool UI/General/Permission Prompt` (`OpenCode*` stories) and
+  Storybook: `Tool UI/General/PermissionPrompt` (`OpenCode*` stories) and
   `Mobile/Permission Details`.
 
 ## Native agent and permission ownership
@@ -236,7 +236,7 @@ Upstream behavior SuperOne depends on that the published types do not state.
   ids cannot be split safely. This is display recognition, not permission admission.
 - **Guard:** `opencode-v2-event-map.test.ts`, shared `tool-ui.test.ts` and
   `remote-tool-input.test.ts`, desktop `ToolBlock.opencode.test.tsx` (also renders
-  the portable phone row). Storybook: `Tool UI/General/OpenCode Integration`.
+  the portable phone row). Storybook: `Tool UI/General/OpenCodeTools`.
 
 ## Patch and Code Mode are not ordinary string-edit/shell calls
 

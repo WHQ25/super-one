@@ -5,7 +5,7 @@ import { ToolName, ToolRow, ToolSummary } from '@superone/chat-view/presenters/T
 const icon = <Terminal className="size-3 shrink-0 text-muted-foreground" />
 
 const meta: Meta<typeof ToolRow> = {
-  title: 'Tool UI/General/Row Primitive',
+  title: 'Tool UI/General/ToolRow',
   component: ToolRow,
   parameters: { layout: 'padded' },
 }

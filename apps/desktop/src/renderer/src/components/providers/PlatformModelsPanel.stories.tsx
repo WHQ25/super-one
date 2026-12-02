@@ -90,7 +90,7 @@ function Panel({ platformId, planId, creds, width }: { platformId: string; planI
 }
 
 const meta: Meta<typeof Panel> = {
-  title: 'Providers/PlatformModelsPanel',
+  title: 'Settings/Providers/PlatformModelsPanel',
   beforeEach: mockStoryIpc,
   component: Panel,
   parameters: { layout: 'centered' },

@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 const base = process.env.MCP_APPS_STORYBOOK_URL
 test.skip(!base, 'Start the development Storybook and set MCP_APPS_STORYBOOK_URL')
 async function open(page: import('@playwright/test').Page, story: string) {
-  await page.goto(`${base}/iframe.html?id=chat-mcp-apps--${story}&viewMode=story`)
+  await page.goto(`${base}/iframe.html?id=mcp-apps-mcpappview--${story}&viewMode=story`)
   return page.frameLocator('iframe[data-mcp-app-frame]')
 }
 test('live App initializes, directly dispatches a View call and updates the same document', async ({ page }) => {

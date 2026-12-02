@@ -63,7 +63,7 @@ const LEGACY_CONTROLLERS: NodeHostController[] = [
 ]
 
 const meta: Meta<typeof UnifiedMeshRemotePage> = {
-  title: 'Settings/Device Mesh Unified',
+  title: 'Settings/UnifiedMeshRemotePage',
   component: UnifiedMeshRemotePage,
   parameters: { layout: 'fullscreen' },
   beforeEach: ({ parameters }) => {

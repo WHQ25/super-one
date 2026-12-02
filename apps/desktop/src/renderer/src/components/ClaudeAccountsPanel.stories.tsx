@@ -10,7 +10,7 @@ const accounts: ClaudeAccount[] = [
 ]
 const noop = () => {}
 const meta = {
-  title: 'Settings/Claude Accounts', component: ClaudeAccountsPanel, parameters: { layout: 'padded' },
+  title: 'Settings/ClaudeAccountsPanel', component: ClaudeAccountsPanel, parameters: { layout: 'padded' },
   decorators: [(Story) => <div className="max-w-2xl"><Story /></div>],
   args: { accounts, meters: Object.fromEntries(accounts.map((row, index) => [row.credentialDir!, { limits: { windows: [
     { label: '5-hour', usedPercent: index ? 86 : 23, resetsAt: Math.floor(Date.now() / 1000) + 3600 },

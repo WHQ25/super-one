@@ -26,7 +26,7 @@ function Scenario() {
 }
 
 const meta: Meta<typeof Scenario> = {
-  title: 'Activity/Tab Strip',
+  title: 'Activity/ActivityPanel/Tab Strip',
   component: Scenario,
   parameters: { layout: 'fullscreen' },
   decorators: [

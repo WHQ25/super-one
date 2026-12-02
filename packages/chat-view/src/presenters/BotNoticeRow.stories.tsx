@@ -8,7 +8,7 @@ const learned = (notes: Learned['notes']): Learned => ({ kind: 'learned', botId:
 
 /** The row a self-learning review leaves in the Home Thread, rendered the way a transcript shows it. */
 const meta = {
-  title: 'Chat/Bot Learned Row',
+  title: 'Chat/BotLearnedRow',
   component: BotLearnedRow,
   parameters: { layout: 'padded' },
   render: ({ meta: notice }, context) => (

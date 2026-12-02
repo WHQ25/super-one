@@ -4,7 +4,7 @@ import { VideoComposer } from './VideoComposer'
 import { LONG_PROMPT, MediaComposerStory, storyReference, type MediaStoryArgs } from './media-composer-story-fixtures'
 
 const meta = {
-  title: 'Chat/Media Composer/Video',
+  title: 'Chat/Media Composer/VideoComposer',
   render: args => <MediaComposerStory kind="video" Component={VideoComposer} {...args} />,
   parameters: { layout: 'padded' },
 } satisfies Meta<MediaStoryArgs>

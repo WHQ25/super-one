@@ -47,7 +47,7 @@ function Preview({ tabs: initial, hostName = 'Desktop B', width = 640 }: { tabs:
 }
 
 const meta = {
-  title: 'Desktop/TerminalOwnership',
+  title: 'Coding/TerminalRemoteBanner',
   component: Preview,
 } satisfies Meta<typeof Preview>
 

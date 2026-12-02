@@ -10,7 +10,7 @@ import {
 import { PlayerStage } from "../storybook/PlayerStage"
 
 const meta: Meta = {
-  title: "Video Compositions/Subagent",
+  title: "Video Compositions/SubagentScene",
   parameters: { layout: "centered" },
 }
 export default meta

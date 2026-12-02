@@ -14,7 +14,7 @@ function SegmentationPreview({ codex = false, process = false, streaming = false
     <ChatView />
   </div>
 }
-const meta = { title: 'Chat/Mobile transcript segmentation', component: SegmentationPreview,
+const meta = { title: 'Chat/Portable/ChatView/Transcript Segmentation', component: SegmentationPreview,
   parameters: { layout: 'fullscreen' } } satisfies Meta<typeof SegmentationPreview>
 export default meta
 type Story = StoryObj<typeof meta>

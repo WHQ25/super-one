@@ -29,7 +29,7 @@ function UserBubble({ message, topOffset = 160 }: { message: ChatMessage; topOff
 }
 
 const meta = {
-  title: 'Chat/Portable user message/Long-press menu',
+  title: 'Chat/Portable/PortableMessage/User Long-Press Menu',
   component: UserBubble,
   args: { message: userMessage('Refactor the composer so the attachment strip sits above the input.') },
 } satisfies Meta<typeof UserBubble>

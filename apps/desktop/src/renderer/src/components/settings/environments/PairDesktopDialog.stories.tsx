@@ -18,7 +18,7 @@ const QR = 'superone://pair-node?channel=c0ffee&key=' + 'ab'.repeat(32) + '&rela
  * other desktop scans. `window.environment` pairing calls are mocked.
  */
 const meta = {
-  title: 'Settings/Environments/Pair Desktop',
+  title: 'Settings/Remote/Environments/PairDesktopDialog',
   component: PairDesktopDialog,
   args: { open: true, onOpenChange: fn(), onPaired: fn() },
   beforeEach: ({ parameters }) => {

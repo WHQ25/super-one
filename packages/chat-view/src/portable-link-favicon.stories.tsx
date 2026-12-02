@@ -70,7 +70,7 @@ function LinkFaviconStory({ mode, ...props }: LinkStoryProps) {
 }
 
 const meta = {
-  title: 'Chat/SuperOne/Link favicon',
+  title: 'Chat/Portable/PortableMarkdown/Link Favicon',
   component: LinkFaviconStory,
   parameters: { layout: 'padded' },
   argTypes: { mode: { control: 'radio', options: ['colour', 'monochrome', 'none', 'slow', 'unavailable'] } },

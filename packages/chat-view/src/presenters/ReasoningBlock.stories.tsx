@@ -60,7 +60,7 @@ async function completeWhileHidden({ canvasElement }: { canvasElement: HTMLEleme
 }
 
 const meta = {
-  title: 'Chat/Reasoning lifecycle',
+  title: 'Chat/ReasoningBlock',
   component: ReasoningLifecycle,
   parameters: { layout: 'fullscreen' },
 } satisfies Meta<typeof ReasoningLifecycle>

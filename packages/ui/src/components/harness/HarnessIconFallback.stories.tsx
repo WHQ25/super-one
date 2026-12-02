@@ -54,7 +54,7 @@ function Cell({
 }
 
 const meta: Meta = {
-  title: 'Harness/Session icons',
+  title: 'Harness/HarnessIconFallback',
   parameters: {
     layout: 'padded',
   },

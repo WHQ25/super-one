@@ -11,7 +11,7 @@ import { PortableInsight } from './PortableMarkdown'
  * that had no renderer at all.
  */
 const meta = {
-  title: 'Chat/SuperOne/Insight block',
+  title: 'Chat/Portable/PortableInsight',
   component: PortableInsight,
   parameters: { layout: 'padded' },
   decorators: [(Story) => <div className="w-[390px]"><Story /></div>],

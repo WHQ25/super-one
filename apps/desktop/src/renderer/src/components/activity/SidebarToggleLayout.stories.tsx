@@ -109,7 +109,7 @@ function SidebarTogglePreview({ side, initialSidebarOpen = true, width = 1280 }:
 }
 
 const meta = {
-  title: 'Activity/Sidebar Toggle with Docked Chat',
+  title: 'Activity/ActivityPanel/Sidebar Toggle With Docked Chat',
   component: SidebarTogglePreview,
   parameters: { layout: 'fullscreen' },
   args: { side: 'left', initialSidebarOpen: true, width: 1280 },

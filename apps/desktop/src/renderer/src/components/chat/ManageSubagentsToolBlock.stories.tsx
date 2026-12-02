@@ -95,7 +95,7 @@ const KILLED_MULTI_OUTPUT = [
 ].join('\n')
 
 const meta: Meta = {
-  title: 'Tool UI/General/Manage Subagents',
+  title: 'Tool UI/General/ManageSubagentsToolBlock',
   parameters: { layout: 'padded' },
   decorators: [(Story) => <StoryShell><Story /></StoryShell>],
 }

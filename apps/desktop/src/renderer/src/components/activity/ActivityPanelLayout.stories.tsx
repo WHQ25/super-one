@@ -60,7 +60,7 @@ function Preview({ platform = 'darwin', fullscreen = false, sidebarOpen = false,
 }
 
 const meta = {
-  title: 'Activity/Split Header Controls',
+  title: 'Activity/ActivityPanel/Split Header Controls',
   component: Preview,
   parameters: { layout: 'padded' },
   play: async ({ canvasElement, args }) => {

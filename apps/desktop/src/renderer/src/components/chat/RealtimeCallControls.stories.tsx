@@ -23,7 +23,7 @@ function Preview({ layout = 'composer', disabled = false }: {
 }
 
 const meta: Meta<typeof RealtimeCallControls> = {
-  title: 'Chat/Realtime Call Controls',
+  title: 'Chat/RealtimeCallControls',
   component: RealtimeCallControls,
   parameters: { layout: 'padded' },
 }

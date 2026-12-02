@@ -16,7 +16,7 @@ function Preview({ initial, narrow = false, loading = false }: { initial: GrokAu
   }, [initial, loading])
   return <div data-grok-preview className="bg-background text-foreground p-6" style={{ width: narrow ? 360 : 720, maxWidth: '100%' }}><GrokAuthSettings api={api} /></div>
 }
-const meta = { title: 'Settings/Grok Account', component: Preview, parameters: { layout: 'centered' } } satisfies Meta<typeof Preview>
+const meta = { title: 'Settings/GrokAuthSettings', component: Preview, parameters: { layout: 'centered' } } satisfies Meta<typeof Preview>
 export default meta
 type Story = StoryObj<typeof meta>
 export const SignedOut: Story = { args: { initial: { status: 'signed_out' } } }

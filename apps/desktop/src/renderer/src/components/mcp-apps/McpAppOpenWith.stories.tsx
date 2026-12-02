@@ -61,7 +61,7 @@ function Scenario({ surface, lookup, width = 560 }: { surface: 'header' | 'place
   return <div className="p-6">{surface === 'header' ? <PreviewHeader lookup={lookup} width={width} /> : <Unpreviewable lookup={lookup} width={width} />}</div>
 }
 
-const meta: Meta<typeof Scenario> = { title: 'MCP Apps/Open With', component: Scenario, parameters: { layout: 'fullscreen' }, args: { surface: 'header', lookup: 'apps' } }
+const meta: Meta<typeof Scenario> = { title: 'MCP Apps/McpAppOpenWith', component: Scenario, parameters: { layout: 'fullscreen' }, args: { surface: 'header', lookup: 'apps' } }
 export default meta
 type Story = StoryObj<typeof Scenario>
 

@@ -50,7 +50,7 @@ function Scenario({ state = 'live', narrow = false, scrolling = false, initialMo
     </div>
   </div></>
 }
-const meta: Meta<typeof Scenario> = { title: 'Chat/MCP Apps', component: Scenario, parameters: { layout: 'fullscreen' } }
+const meta: Meta<typeof Scenario> = { title: 'MCP Apps/McpAppView', component: Scenario, parameters: { layout: 'fullscreen' } }
 export default meta
 type Story = StoryObj<typeof Scenario>
 export const Live: Story = {}

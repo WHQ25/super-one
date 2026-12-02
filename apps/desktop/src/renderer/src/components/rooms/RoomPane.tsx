@@ -1,7 +1,7 @@
 import { lazy, Suspense } from 'react'
 import { BotPanelSessionLinkProvider } from '@/lib/session-links'
-import { CopyableMarkdown } from '@/components/chat/CopyableMarkdown'
-import { fileLinkComponents } from '@/components/chat/chat-markdown-components'
+import { CopyableMarkdown } from '@/components/chat/markdown/CopyableMarkdown'
+import { fileLinkComponents } from '@/components/chat/markdown/chat-markdown-components'
 
 const RoomView = lazy(() => import('./RoomView').then((m) => ({ default: m.RoomView })))
 

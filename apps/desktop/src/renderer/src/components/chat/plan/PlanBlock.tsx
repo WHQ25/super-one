@@ -1,8 +1,8 @@
 import type { TurnPlanPresenterProps } from '@superone/chat-view/presenters/TurnBody'
-import { CopyableMarkdown } from '../CopyableMarkdown'
+import { CopyableMarkdown } from '../markdown/CopyableMarkdown'
 import { CodexPlanImplementFooter } from './CodexPlanImplementFooter'
 import { CodexPlanBlockPresenter } from '@superone/chat-view/presenters/CodexPlanBlock'
-import { fileLinkComponents } from '../chat-markdown-components'
+import { fileLinkComponents } from '../markdown/chat-markdown-components'
 import { usePlanFullscreen } from './plan-fullscreen-context'
 
 function PlanMarkdown({ text, isStreaming }: { text: string; isStreaming: boolean }) {

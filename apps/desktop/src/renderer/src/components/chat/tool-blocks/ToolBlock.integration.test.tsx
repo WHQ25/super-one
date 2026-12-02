@@ -67,7 +67,7 @@ vi.mock('@superone/chat-view/presenters/ToolIcon', async (importOriginal) => ({
   ToolIcon: () => <span>icon</span>,
 }))
 
-vi.mock('../CodeBlock', () => ({
+vi.mock('../markdown/CodeBlock', () => ({
   HighlightedCodeBlock: ({ text }: { text: string }) => <pre>{text}</pre>,
 }))
 

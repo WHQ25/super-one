@@ -31,7 +31,7 @@ import {
 } from '../plan-sticky-visuals'
 import { useIsDark } from '@/hooks/use-is-dark'
 import { Z_CLASS } from '@/lib/z-layers'
-import { CopyableMarkdown } from '../CopyableMarkdown'
+import { CopyableMarkdown } from '../markdown/CopyableMarkdown'
 
 export interface PlanLineReviewProps {
   planContent: string

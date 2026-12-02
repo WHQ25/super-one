@@ -285,6 +285,7 @@ packages/ui/src/components/ui/  — shadcn/ui primitives (New York style) + Luci
 apps/desktop/src/renderer/src/components/
 ├── chat/         — ChatPanel, SessionPane, side chat, status bar and shared chat utilities
 │   ├── transcript/         — ChatContent, ChatMessage, turn rows, notices, user bubbles, transcript virtualization
+│   ├── markdown/           — CopyableMarkdown, CodeBlock, Mermaid, tables, media embeds, link safety, rhai grammar
 │   ├── tool-blocks/        — ToolBlock and per-tool blocks, rows and result views
 │   ├── composer/           — ChatComposerShell, ChatInput, composer slot, drafts, media composers
 │   │   ├── mentions/       — mention popup, chips and Tiptap @mention extension

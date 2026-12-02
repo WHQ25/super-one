@@ -6,7 +6,7 @@ import { tableDataToMarkdown } from 'streamdown'
 import { IconButton } from '@superone/ui/components/ui/icon-button'
 import { Kbd } from '@superone/ui/components/ui/kbd'
 import { tryCopy } from '@/lib/clipboard'
-import { FullscreenGlassDialog } from './FullscreenGlassDialog'
+import { FullscreenGlassDialog } from '../FullscreenGlassDialog'
 
 type CellProps = { children?: ReactNode }
 

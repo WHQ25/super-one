@@ -8,7 +8,7 @@ import {
   rebaseMarkdownSrc,
   resolveMarkdownMediaSrc,
 } from '@/components/chat/chat-shared'
-import { mediaStyleFor } from '@/components/chat/markdown-media-style'
+import { mediaStyleFor } from '@/components/chat/markdown/markdown-media-style'
 import { ImageSchema, RawMediaSchema } from '../markdown-schemas'
 
 /**

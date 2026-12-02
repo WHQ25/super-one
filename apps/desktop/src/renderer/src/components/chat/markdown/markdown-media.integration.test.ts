@@ -8,7 +8,7 @@ import { visit } from 'unist-util-visit'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { Streamdown, defaultRemarkPlugins } from 'streamdown'
-import { streamdownComponents, streamdownRehypePlugins } from './chat-shared'
+import { streamdownComponents, streamdownRehypePlugins } from '../chat-shared'
 import { remarkMediaPaths } from './remark-media-paths'
 import { decodeRemoteMediaUrl } from '@/lib/remote-media-url'
 

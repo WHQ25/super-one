@@ -13,8 +13,8 @@ import {
   type MermaidScheme,
   getMermaidThemeOption,
   mermaidThemesFor,
-} from '@/components/chat/mermaid-themes'
-import { MermaidThemePreview } from '@/components/chat/MermaidThemePreview'
+} from '@/components/chat/markdown/mermaid-themes'
+import { MermaidThemePreview } from '@/components/chat/markdown/MermaidThemePreview'
 
 export interface MermaidThemePickerProps {
   scheme: MermaidScheme

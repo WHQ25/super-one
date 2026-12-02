@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import { Streamdown } from 'streamdown'
 import { createStreamdownCodeComponent, HighlightedCodeBlock } from './CodeBlock'
-import { codePlugin } from './chat-shared'
+import { codePlugin } from '../chat-shared'
 
 vi.mock('./MermaidBlock', () => ({
   MermaidBlock: ({ isComplete }: { isComplete: boolean }) => (

@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { HighlightedCodeBlock } from '../CodeBlock'
+import { HighlightedCodeBlock } from '../markdown/CodeBlock'
 import { codePlugin } from '../chat-shared'
 import { ToolIcon } from '@superone/chat-view/presenters/ToolIcon'
 import { getToolDisplay } from '@superone/chat-view/presenters/tool-display'

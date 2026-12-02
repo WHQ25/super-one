@@ -1,9 +1,9 @@
 import { useMemo, type ReactNode } from 'react'
 import { ModUiProvider, type ModUiPorts } from '@superone/chat-view/mod-ui'
-import { CopyableMarkdown } from '@/components/chat/CopyableMarkdown'
-import { HighlightedCodeBlock } from '@/components/chat/CodeBlock'
-import { codePlugin } from '@/components/chat/code-plugins'
-import { FileLink } from '@/components/chat/chat-markdown-components'
+import { CopyableMarkdown } from '@/components/chat/markdown/CopyableMarkdown'
+import { HighlightedCodeBlock } from '@/components/chat/markdown/CodeBlock'
+import { codePlugin } from '@/components/chat/markdown/code-plugins'
+import { FileLink } from '@/components/chat/markdown/chat-markdown-components'
 import { requestOpenExternalLink } from '@/lib/external-link'
 import { getModUiClient, useDrawModInterfaces } from './registry'
 

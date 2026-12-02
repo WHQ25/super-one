@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect } from 'react'
-import { LinkSafetyModal } from '@/components/chat/LinkSafetyModal'
+import { LinkSafetyModal } from '@/components/chat/markdown/LinkSafetyModal'
 import { setExternalLinkHandler } from '@/lib/external-link'
 import { openBrowserTab } from '@/components/activity/activity-panel-api'
 

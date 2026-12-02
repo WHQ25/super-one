@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { CopyableMarkdown } from './CopyableMarkdown'
 
 vi.mock('@/lib/session-links', () => ({ DesktopSessionLinkScope: ({ children }: { children: React.ReactNode }) => children }))
-vi.mock('./chat-shared', async () => {
+vi.mock('../chat-shared', async () => {
   const { createMarkdownRehypePlugins } = await import('@superone/chat-view/presenters/markdown-media')
   return {
     streamdownPlugins: {}, streamdownControls: {}, streamdownComponents: {},

@@ -6,7 +6,7 @@ import { useFileChipActions } from '@/components/chat/file-chip-context-menu'
 import { useAppStore, selectEffectiveProjectRoot } from '@/stores/app'
 import { formatLineRange, hasTextSelection, resolveProjectFileHref } from '@/lib/file-link'
 import { fileChipLabel } from '@superone/chat-view/presenters/file-chip-label'
-import { WebLink } from './link-preview/WebLink'
+import { WebLink } from '../link-preview/WebLink'
 
 export { fileChipLabel }
 

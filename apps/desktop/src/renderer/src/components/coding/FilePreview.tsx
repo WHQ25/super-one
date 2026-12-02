@@ -27,7 +27,7 @@ import { McpAppOpenWithActions, McpAppOpenWithButton } from '@/components/mcp-ap
 import { lastTouchedPane } from '@/stores/chat-store/session-scope'
 import { localFileUrlToPath, toLocalFileUrl, toMediaUrl } from '@/lib/path-utils'
 import { resolveMediaSrcForProject } from '@/lib/remote-media-url'
-import { MarkdownAudioPlayer, MarkdownVideoPlayer } from '@/components/chat/markdown-media-player'
+import { MarkdownAudioPlayer, MarkdownVideoPlayer } from '@/components/chat/markdown/markdown-media-player'
 import type { ModelPreviewViewState } from './ModelPreview'
 import { OfficePreview } from './OfficePreview'
 import { OfficePreviewStatus } from './office-toolbar'

@@ -11,9 +11,7 @@ import { ActivityPanel } from '@/components/activity/ActivityPanel'
 import { ChatFloatDropOverlay } from '@/components/activity/ChatFloatDropOverlay'
 import { useActivityPanelOnScreen } from '@/hooks/useActivityPanelOnScreen'
 import { SideChatConfirmDialog } from '@/components/chat/SideChatConfirmDialog'
-import { BotPanelSessionLinkProvider } from '@/lib/session-links'
-import { CopyableMarkdown } from '@/components/chat/CopyableMarkdown'
-import { fileLinkComponents } from '@/components/chat/chat-markdown-components'
+import { RoomPane } from '@/components/rooms/RoomPane'
 import { useRooms } from '@/components/rooms/use-rooms'
 import { IdentityMigrationDialog } from '@/components/IdentityMigrationDialog'
 import { openBrowserTab, openBotHomeTab, openRoomHomeTab, roomLayoutKey, getDockApi, beginMosaicRecording, replayMosaicOpenedPanels } from '@/components/activity/activity-panel-api'
@@ -88,7 +86,6 @@ import { projectSessionKey } from '@superone/shared/remote-resource-key'
 export { LAYOUT }
 
 const SettingsLayout = lazy(() => import('@/components/SettingsLayout').then((m) => ({ default: m.SettingsLayout })))
-const RoomView = lazy(() => import('@/components/rooms/RoomView').then((m) => ({ default: m.RoomView })))
 
 function AppContent(): React.JSX.Element {
   useAgentEvents()
@@ -891,15 +888,7 @@ function AppContent(): React.JSX.Element {
         <div className="relative z-10 flex min-h-0 flex-1 flex-col overflow-hidden">
           {!liquidGlass && (compactMiniShell || mosaicMode !== 'mosaic') && <div data-mod-edge-fade="" className="pointer-events-none absolute inset-x-0 top-0 z-10 h-6 bg-linear-to-b from-card to-transparent" />}
           {isRoomActive && openRoomId ? (
-            <BotPanelSessionLinkProvider>
-              <Suspense fallback={null}>
-                <RoomView
-                  key={openRoomId}
-                  roomId={openRoomId}
-                  renderMarkdown={(text) => <CopyableMarkdown text={text} isStreaming={false} components={fileLinkComponents} />}
-                />
-              </Suspense>
-            </BotPanelSessionLinkProvider>
+            <RoomPane roomId={openRoomId} markRead={!(activityFillsWindow && !inMiniWindow)} />
           ) : (
             <CodingWorkspace mosaicMode={mosaicMode} compact={compactMiniShell} />
           )}

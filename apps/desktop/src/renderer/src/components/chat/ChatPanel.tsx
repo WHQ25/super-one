@@ -4,6 +4,9 @@ import { useTranslation } from 'react-i18next'
 import { useChatStore, useActiveSession, SessionScopeProvider, markPaneTouched, type SessionScope } from '@/stores/chat'
 import { ChevronDown, PanelLeft, PanelRight } from 'lucide-react'
 import { useActivityPanelStore } from '@/stores/activity-panel'
+import { useAppStore } from '@/stores/app'
+import { RoomPane } from '@/components/rooms/RoomPane'
+import { useRooms } from '@/components/rooms/use-rooms'
 import { ChatContent } from './ChatContent'
 import { CollapsedChatPanelView, COLLAPSED_SIZE, COLLAPSED_PENDING_MAX_W } from './CollapsedChatPanelView'
 import { useChatScroll } from '@/hooks/useChatScroll'
@@ -96,29 +99,38 @@ export const ChatPanel = memo(function ChatPanel({ anchorBoundaryRef }: { anchor
   const sessionStatus = useActiveSession((s) => s.status)
   const sessionId = useActiveSession((s) => s._activeSessionId ?? s.session?.sessionId ?? '')
   const projectPath = useChatStore((s) => s.activeProject)
+  const openRoomId = useAppStore((s) => s.openRoomId)
+  const experimentalBotsEnabled = useAppStore((s) => Boolean(s.experimentalBotsEnabled))
+  const isRoomActive = Boolean(openRoomId && experimentalBotsEnabled)
+  const rooms = useRooms(isRoomActive)
+  const activeRoom = isRoomActive ? rooms.find((room) => room.id === openRoomId) ?? null : null
   const scope = useMemo<SessionScope | null>(
-    () => (projectPath && sessionId ? { projectPath, sessionId } : null),
-    [projectPath, sessionId],
+    () => (!isRoomActive && projectPath && sessionId ? { projectPath, sessionId } : null),
+    [isRoomActive, projectPath, sessionId],
   )
   const pendingPermissions = useActiveSession((s) => s.pendingPermissions)
   const pendingQuestion = useActiveSession((s) => s.pendingQuestion)
   const pendingPlanApproval = useActiveSession((s) => s.pendingPlanApproval)
-  const isUnseen = useChatStore((s) => {
+  const sessionUnseen = useChatStore((s) => {
     const proj = s.activeProject ? s.projectSessions[s.activeProject] : null
     if (!proj) return false
     const sid = proj._activeSessionId
     if (!sid || !proj.unseenCompletedSessions.has(sid)) return false
     return proj.sessions.find((entry) => entry.sessionId === sid)?.botControl !== 'bot'
   })
-  const isRunning = sessionStatus === 'streaming' || sessionStatus === 'background'
-  const pendingReason = getPendingReason(pendingPermissions, pendingQuestion, pendingPlanApproval, t)
+  const isUnseen = isRoomActive ? Boolean(activeRoom?.unread) : sessionUnseen
+  const isRunning = isRoomActive
+    ? Boolean(activeRoom?.replyingBotIds?.length)
+    : (sessionStatus === 'streaming' || sessionStatus === 'background')
+  const pendingReason = isRoomActive ? null : getPendingReason(pendingPermissions, pendingQuestion, pendingPlanApproval, t)
   // Collapsed, the bubble itself opens into the App's message approval; expanded,
   // ChatContent swaps it into the composer slot. Agent decisions keep the bubble.
-  const appConsent = useHasMcpAppConsent(sessionId) && !isOpen && !pendingReason
+  const hasAppConsent = useHasMcpAppConsent(sessionId)
+  const appConsent = !isRoomActive && hasAppConsent && !isOpen && !pendingReason
 
   // Clear unseen flag when user opens panel
   useEffect(() => {
-    if (!isOpen) return
+    if (!isOpen || isRoomActive) return
     const state = useChatStore.getState()
     if (!state.activeProject) return
     const proj = state.projectSessions[state.activeProject]
@@ -488,17 +500,25 @@ export const ChatPanel = memo(function ChatPanel({ anchorBoundaryRef }: { anchor
               <ChevronDown className="size-3.5" />
             </button>
             <div className="group/htitle flex min-w-0 flex-1 items-center gap-1 pr-3">
-              <SessionTitleAnimated
-                projectPath={projectPath}
-                sessionId={sessionId}
-                className="min-w-0 text-xs text-muted-foreground"
-              />
-              {/* The header drags the panel; the menu's own press must not start a drag. */}
-              {sessionId && projectPath ? (
-                <span className="flex shrink-0" onMouseDown={(e) => e.stopPropagation()}>
-                  <HeaderSessionMenu sessionId={sessionId} folderPath={projectPath} />
+              {isRoomActive ? (
+                <span className="min-w-0 truncate text-xs text-muted-foreground">
+                  {activeRoom?.name ?? t('common.loading')}
                 </span>
-              ) : null}
+              ) : (
+                <>
+                  <SessionTitleAnimated
+                    projectPath={projectPath}
+                    sessionId={sessionId}
+                    className="min-w-0 text-xs text-muted-foreground"
+                  />
+                  {/* The header drags the panel; the menu's own press must not start a drag. */}
+                  {sessionId && projectPath ? (
+                    <span className="flex shrink-0" onMouseDown={(e) => e.stopPropagation()}>
+                      <HeaderSessionMenu sessionId={sessionId} folderPath={projectPath} />
+                    </span>
+                  ) : null}
+                </>
+              )}
             </div>
             <button
               type="button"
@@ -539,9 +559,13 @@ export const ChatPanel = memo(function ChatPanel({ anchorBoundaryRef }: { anchor
           transition={{ duration: 0.12 }}
         >
           <div data-mod-edge-fade="" className="pointer-events-none absolute inset-x-0 top-0 z-10 h-6 bg-linear-to-b from-card to-transparent" />
-          <SessionScopeProvider value={scope}>
-            <ChatContent scrollViewportRef={scrollViewportRef} showScrollButton={showScrollButton} scrollToBottom={scrollToBottom} stopAutoScroll={stopAutoScroll} />
-          </SessionScopeProvider>
+          {isRoomActive && openRoomId ? (
+            <RoomPane roomId={openRoomId} markRead={isOpen} />
+          ) : (
+            <SessionScopeProvider value={scope}>
+              <ChatContent scrollViewportRef={scrollViewportRef} showScrollButton={showScrollButton} scrollToBottom={scrollToBottom} stopAutoScroll={stopAutoScroll} />
+            </SessionScopeProvider>
+          )}
         </motion.div>
       </motion.div>
     </>

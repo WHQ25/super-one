@@ -605,4 +605,35 @@ describe('RoomView', () => {
     expect(botRows[1]!.className).toContain('mt-2')
     expect(botRows[2]!.className).not.toContain('mt-2')
   })
+
+  it('skips markRoomRead while markRead is false', async () => {
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+    const markRoomRead = vi.fn(async () => {})
+    const api = {
+      ...botApiFixture([], {
+        rooms: [roomFixture({ unread: 3 })],
+        roomMessages: {
+          'room-release': [
+            {
+              id: 'msg-b1',
+              roomId: 'room-release',
+              seq: 1,
+              sender: { kind: 'bot', botId: 'bot-qa' },
+              content: 'Unread bot message',
+              mentions: [],
+              createdAt: '2026-04-02T10:01:00.000Z',
+            },
+          ],
+        },
+      }),
+      markRoomRead,
+    }
+    const { rerender } = render(<RoomView roomId="room-release" api={api} bots={[]} markRead={false} />)
+
+    expect(await screen.findByText('Unread bot message')).toBeTruthy()
+    expect(markRoomRead).not.toHaveBeenCalled()
+
+    rerender(<RoomView roomId="room-release" api={api} bots={[]} markRead />)
+    await waitFor(() => expect(markRoomRead).toHaveBeenCalledWith('room-release'))
+  })
 })

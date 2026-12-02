@@ -3,8 +3,14 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useActivityPanelStore } from '@/stores/activity-panel'
+import { useAppStore } from '@/stores/app'
 import { _resetLastTouchedPane, createDefaultProjectState, lastTouchedPane, useChatStore, useSessionScope } from '@/stores/chat'
+import type { RoomSummary } from '@superone/shared/bot-rooms'
 import { ChatPanel } from './ChatPanel'
+
+const hoisted = vi.hoisted(() => ({
+  rooms: [] as RoomSummary[],
+}))
 
 vi.mock('./ChatContent', () => ({
   ChatContent: () => {
@@ -18,8 +24,18 @@ vi.mock('./ChatContent', () => ({
   },
 }))
 
+vi.mock('@/components/rooms/RoomPane', () => ({
+  RoomPane: ({ roomId, markRead }: { roomId: string; markRead?: boolean }) => (
+    <div data-testid="room-pane" data-room-id={roomId} data-mark-read={String(Boolean(markRead))} />
+  ),
+}))
+
+vi.mock('@/components/rooms/use-rooms', () => ({
+  useRooms: (enabled: boolean) => (enabled ? hoisted.rooms : []),
+}))
+
 vi.mock('./HeaderSessionMenu', () => ({
-  HeaderSessionMenu: () => null,
+  HeaderSessionMenu: () => <div data-testid="header-session-menu" />,
 }))
 
 vi.mock('@/hooks/useChatScroll', () => ({
@@ -43,12 +59,16 @@ function createBoundaryRef() {
 beforeEach(() => {
   vi.useFakeTimers()
   _resetLastTouchedPane()
+  hoisted.rooms = []
   useActivityPanelStore.setState({ showPanel: true, chatFloating: true, maximized: false })
+  useAppStore.setState({ experimentalBotsEnabled: false, openRoomId: null })
   useChatStore.setState({ isOpen: false, activeProject: null, projectSessions: {} })
 })
 
 afterEach(() => {
   _resetLastTouchedPane()
+  hoisted.rooms = []
+  useAppStore.setState({ experimentalBotsEnabled: false, openRoomId: null })
   vi.useRealTimers()
   cleanup()
   document.body.replaceChildren()
@@ -123,5 +143,44 @@ describe('ChatPanel dock interactions', () => {
 
     fireEvent.pointerDown(content)
     expect(lastTouchedPane()).toEqual({ projectPath: '/bots/superbot', sessionId: 'bot-home-1' })
+  })
+
+  it('renders the active bot group room instead of the underlying bot session in float mode', () => {
+    const project = createDefaultProjectState()
+    project._activeSessionId = 'bot-home-1'
+    hoisted.rooms = [{
+      id: 'room-release',
+      name: 'Release Squad',
+      members: [
+        { botId: 'bot-1', name: 'SuperBot', slug: 'superbot' },
+        { botId: 'bot-2', name: 'QA', slug: 'qa' },
+      ],
+      unread: 2,
+      replyingBotIds: ['bot-2'],
+      waitingForUser: false,
+    }]
+    useActivityPanelStore.setState({ showPanel: true, chatFloating: true, maximized: false })
+    useAppStore.setState({ experimentalBotsEnabled: true, openRoomId: 'room-release' })
+    useChatStore.setState({
+      isOpen: false,
+      activeProject: '/bots/superbot',
+      projectSessions: { '/bots/superbot': project },
+    })
+    const ref = createBoundaryRef()
+    const { container } = render(<ChatPanel anchorBoundaryRef={ref} />)
+
+    expect(screen.queryByTestId('chat-content')).toBeNull()
+    expect(screen.getByTestId('room-pane')).toHaveAttribute('data-room-id', 'room-release')
+    expect(screen.getByTestId('room-pane')).toHaveAttribute('data-mark-read', 'false')
+    expect(container.querySelector('.lucide-check')).not.toBeNull()
+
+    act(() => {
+      useChatStore.setState({ isOpen: true })
+    })
+
+    expect(screen.getByText('Release Squad')).toBeTruthy()
+    expect(screen.queryByTestId('header-session-menu')).toBeNull()
+    expect(container.querySelector('[data-scope-session]')).toBeNull()
+    expect(screen.getByTestId('room-pane')).toHaveAttribute('data-mark-read', 'true')
   })
 })

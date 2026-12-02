@@ -24,9 +24,10 @@ export interface RoomViewProps {
   api?: BotManagementAPI
   bots?: BotSummary[]
   renderMarkdown?: (text: string) => React.ReactNode
+  markRead?: boolean
 }
 
-export function RoomView({ roomId, api = window.app.bots, bots: providedBots, renderMarkdown }: RoomViewProps) {
+export function RoomView({ roomId, api = window.app.bots, bots: providedBots, renderMarkdown, markRead = true }: RoomViewProps) {
   const { t } = useTranslation()
   const { messages, summary, error, reload } = useRoom(roomId, api)
   const loadedBots = useBots(providedBots === undefined, api)
@@ -77,11 +78,11 @@ export function RoomView({ roomId, api = window.app.bots, bots: providedBots, re
 
   // Read means seen: the user is at the end of the log, in a window that has focus.
   useEffect(() => {
-    if (reading && messages && summary?.unread) void api.markRoomRead(roomId)
-  }, [reading, messages, summary?.unread, api, roomId])
+    if (markRead && reading && messages && summary?.unread) void api.markRoomRead(roomId)
+  }, [markRead, reading, messages, summary?.unread, api, roomId])
 
   return (
-    <div ref={containerRef} className="@container flex h-full min-w-0 flex-col" style={densityStyle} data-room-view={roomId}>
+    <div ref={containerRef} className="@container flex h-full min-h-0 min-w-0 flex-1 flex-col" style={densityStyle} data-room-view={roomId}>
       <div ref={viewportRef} className="min-h-0 flex-1 overflow-y-auto" data-room-viewport="">
         <div ref={contentRef} className="mx-auto w-full max-w-4xl px-4 py-4">
           {messages === null && error

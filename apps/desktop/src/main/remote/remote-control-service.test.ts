@@ -5,9 +5,9 @@ vi.mock('@superone/runtime/stream/delivery/highlight', () => ({
   parseAnsiTokens: vi.fn(() => []),
 }))
 
-vi.mock('./logger', () => ({ default: { info: vi.fn(), error: vi.fn(), warn: vi.fn() } }))
-vi.mock('./agent/event-trace', () => ({ trace: vi.fn() }))
-vi.mock('./agent/claude-session-runtime', () => ({ readOutputFile: vi.fn(() => ({ resultText: '', toolEntries: [] })) }))
+vi.mock('../logger', () => ({ default: { info: vi.fn(), error: vi.fn(), warn: vi.fn() } }))
+vi.mock('../agent/event-trace', () => ({ trace: vi.fn() }))
+vi.mock('../agent/claude-session-runtime', () => ({ readOutputFile: vi.fn(() => ({ resultText: '', toolEntries: [] })) }))
 
 import type { ContentBlock, ChatMessage } from '@superone/shared/agent-types'
 import {
@@ -23,7 +23,7 @@ import {
 } from './remote-control-service'
 import type { AgentEvent, PermissionRequest } from '@superone/shared/agent-types'
 import { issueChannelCredential } from '@superone/relay-client/secure-channel'
-import { connectTestPhone } from './remote/test-phone'
+import { connectTestPhone } from './test-phone'
 
 function toolUseBlock(toolName: string, input: Record<string, unknown>, toolUseId = 'tu-1'): ContentBlock & { type: 'tool_use' } {
   return { type: 'tool_use', toolName, toolUseId, input: JSON.stringify(input) }

@@ -1,10 +1,10 @@
-import { nativeRestoreClient, nativeSessionLoad } from './session/native-restore.test-fixtures'
+import { nativeRestoreClient, nativeSessionLoad } from '../session/native-restore.test-fixtures'
 import { describe, expect, it, vi } from 'vitest'
-import { ChatRuntime } from '../../../mobile/src/runtime'
-import { Session } from './session/session'
-import type { SessionBackend, SessionStateChange } from './session/types'
+import { ChatRuntime } from '../../../../mobile/src/runtime'
+import { Session } from '../session/session'
+import type { SessionBackend, SessionStateChange } from '../session/types'
 
-vi.mock('./logger', () => ({ default: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }))
+vi.mock('../logger', () => ({ default: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }))
 
 function createHost(onStateChange: (state: SessionStateChange) => void) {
   return new Session({

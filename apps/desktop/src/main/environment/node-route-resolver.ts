@@ -8,8 +8,8 @@ import {
 } from '@superone/shared/environment'
 import { createRelayNodeDialer } from '@superone/runtime/server/relay-node-link'
 import { checkRelayDesktopOnline } from '@superone/relay-client/presence'
-import { browseLanServices, nodeLanUrls, type LanService } from '../lan-browser'
-import { NODE_LAN_SERVICE_TYPE } from '../lan-service-type'
+import { browseLanServices, nodeLanUrls, type LanService } from '../lan/lan-browser'
+import { NODE_LAN_SERVICE_TYPE } from '../lan/lan-service-type'
 import type { ResolvedNodeRoute } from './node-connection-manager'
 
 /** What route selection needs to know about a node. */

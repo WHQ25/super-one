@@ -1,6 +1,6 @@
 import { webcrypto } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
-import { chunkedEnvelopeSize, computeHmacToken, computeRoomId, decryptBytesChunked, encryptBytesChunked } from './remote-control-crypto'
+import { chunkedEnvelopeSize, computeHmacToken, computeRoomId, decryptBytesChunked, encryptBytesChunked } from './remote/remote-control-crypto'
 
 const encoder = new TextEncoder()
 

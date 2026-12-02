@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-vi.mock('./logger', () => ({ default: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
+vi.mock('../logger', () => ({ default: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 import { buildRecords, NODE_LAN_SERVICE_TYPE } from './lan-advertiser'
 import { collectLanServices, nodeLanUrls } from './lan-browser'
 

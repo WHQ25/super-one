@@ -1,5 +1,5 @@
-vi.mock('./logger', () => ({ default: { info: vi.fn(), error: vi.fn(), warn: vi.fn() } }))
-vi.mock('./agent/event-trace', () => ({ trace: vi.fn() }))
+vi.mock('../logger', () => ({ default: { info: vi.fn(), error: vi.fn(), warn: vi.fn() } }))
+vi.mock('../agent/event-trace', () => ({ trace: vi.fn() }))
 
 import WebSocket from 'ws'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -8,11 +8,11 @@ import { issueChannelCredential, startClientHandshake, type ChannelCredential } 
 import { nodeChannelCrypto } from '@superone/relay-client/node-crypto'
 import { RelayClient } from '@superone/relay-client'
 import { LanServer, type LanServerCallbacks } from './lan-server'
-import * as phoneLink from './remote/phone-link-host'
-import { connectTestPhone, nextFrame, openLanSocket, sealTestRpc } from './remote/test-phone'
-import log from './logger'
-import { phoneDomain } from './node-host/phone-endpoint-test-fixtures'
-import { openPhoneConnection as openNativePhoneConnection } from './node-host/phone-endpoint'
+import * as phoneLink from '../remote/phone-link-host'
+import { connectTestPhone, nextFrame, openLanSocket, sealTestRpc } from '../remote/test-phone'
+import log from '../logger'
+import { phoneDomain } from '../node-host/phone-endpoint-test-fixtures'
+import { openPhoneConnection as openNativePhoneConnection } from '../node-host/phone-endpoint'
 import type { SessionLoadResult } from '@superone/shared/environment'
 
 const ROOT = 'ab'.repeat(32)

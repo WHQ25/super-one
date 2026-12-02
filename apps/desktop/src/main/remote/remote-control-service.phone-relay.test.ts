@@ -7,9 +7,9 @@ vi.mock('@superone/runtime/stream/delivery/highlight', () => ({
   highlightCodeByLang: vi.fn(() => null),
   parseAnsiTokens: vi.fn(() => []),
 }))
-vi.mock('./logger', () => ({ default: { info: vi.fn(), error: vi.fn(), warn: vi.fn() } }))
-vi.mock('./agent/event-trace', () => ({ trace: vi.fn() }))
-vi.mock('./lan-advertiser', () => ({
+vi.mock('../logger', () => ({ default: { info: vi.fn(), error: vi.fn(), warn: vi.fn() } }))
+vi.mock('../agent/event-trace', () => ({ trace: vi.fn() }))
+vi.mock('../lan/lan-advertiser', () => ({
   LanAdvertiser: class { async publish() {} async unpublish() {} isPublishing() { return false } },
 }))
 
@@ -17,13 +17,13 @@ import { RelayClient, type HostLink } from '@superone/relay-client'
 import { nodeChannelCrypto } from '@superone/relay-client/node-crypto'
 import { issueChannelCredential, startClientHandshake } from '@superone/relay-client/secure-channel'
 import { sealLinkFrame } from '@superone/relay-client/phone-link'
-import { nextFrame } from './remote/test-phone'
-import log from './logger'
+import { nextFrame } from './test-phone'
+import log from '../logger'
 import { RemoteControlService, type PairedPhone, type RemoteControlCallbacks } from './remote-control-service'
-import './remote/phone-link-host'
-import { phoneDomain } from './node-host/phone-endpoint-test-fixtures'
-import { openPhoneConnection } from './node-host/phone-endpoint'
-import type { DesktopDomain } from './node-host/desktop-domain'
+import './phone-link-host'
+import { phoneDomain } from '../node-host/phone-endpoint-test-fixtures'
+import { openPhoneConnection } from '../node-host/phone-endpoint'
+import type { DesktopDomain } from '../node-host/desktop-domain'
 import type { SessionLoadResult } from '@superone/shared/environment'
 import { encodePlainMessage } from '@superone/shared/environment/wire'
 

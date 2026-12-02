@@ -1,5 +1,5 @@
-vi.mock('./logger', () => ({ default: { info: vi.fn(), error: vi.fn(), warn: vi.fn() } }))
-vi.mock('./agent/event-trace', () => ({ trace: vi.fn() }))
+vi.mock('../logger', () => ({ default: { info: vi.fn(), error: vi.fn(), warn: vi.fn() } }))
+vi.mock('../agent/event-trace', () => ({ trace: vi.fn() }))
 
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { deriveFileTokenKeyFromExtractable, createLanFileTokenSigner, type LanFileTokenSigner } from './lan-file-token'
 import { LanServer } from './lan-server'
-import * as phoneLink from './remote/phone-link-host'
+import * as phoneLink from '../remote/phone-link-host'
 
 const SECRET_HEX = 'a'.repeat(64)
 let workspace: string

@@ -12,7 +12,7 @@ no node pairing. The reducer and RN ↔ WebView contract are in
 | RPC, topics, scoped resources, framing | `packages/shared/src/environment/` |
 | Shared dispatcher and connection delivery | `packages/runtime/src/server/`, `packages/runtime/src/stream/delivery/` |
 | Desktop domain and paired endpoint | `apps/desktop/src/main/node-host/desktop-domain.ts`, `phone-endpoint.ts` |
-| Authenticated LAN / relay adapters | `apps/desktop/src/main/lan-server.ts`, `remote-control-service.ts`, `remote/phone-link-host.ts` |
+| Authenticated LAN / relay adapters | `apps/desktop/src/main/lan/lan-server.ts`, `remote/remote-control-service.ts`, `remote/phone-link-host.ts` |
 | Phone protocol and control proofs | `packages/relay-client/src/phone-protocol.ts`, `control-leases.ts` |
 | Phone session restore and reducer | `packages/relay-client/src/restore.ts`, `apps/mobile/src/runtime.ts` |
 

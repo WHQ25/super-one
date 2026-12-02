@@ -1,13 +1,13 @@
-import { nativeRestoreClient, nativeLoadFixture } from './session/native-restore.test-fixtures'
+import { nativeRestoreClient, nativeLoadFixture } from '../session/native-restore.test-fixtures'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentEvent, ChatMessage, CodexCommandExecutionItem, CodexThreadItem, CodexUsageInfo, ContentBlock } from '@superone/shared/agent-types'
 import { applyContentDelta } from '@superone/shared/content-delta'
 import { codexContentEvents } from '@superone/shared/test-fixtures/codex-content'
-import { ChatRuntime } from '../../../mobile/src/runtime'
+import { ChatRuntime } from '../../../../mobile/src/runtime'
 import { remoteRestoreMessages, stripEventForRemote, stripMessagesForRemote } from './remote-content'
 import { sessionMessageBlocksToChatMessages } from '@superone/shared/node-message-catalog'
 
-vi.mock('./logger', () => ({ default: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
+vi.mock('../logger', () => ({ default: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 
 afterEach(() => vi.useRealTimers())
 

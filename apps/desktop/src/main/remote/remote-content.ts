@@ -1,8 +1,8 @@
 import { configureRemoteContent } from '@superone/runtime/stream/delivery/remote-content'
-import { readOutputFile } from './agent/claude-session-runtime'
-import { listWorkflowAgentsSync } from './workflow-transcripts'
+import { readOutputFile } from '../agent/claude-session-runtime'
+import { listWorkflowAgentsSync } from '../workflow-transcripts'
 import { highlightCodeSync, highlightCodeByLang, parseAnsiTokens } from '@superone/runtime/stream/delivery/highlight'
-import { withAttachmentPreviews } from './remote/attachment-thumbnail'
+import { withAttachmentPreviews } from './attachment-thumbnail'
 
 /**
  * The desktop's reads behind the remote summaries (`@superone/runtime/stream/delivery`):

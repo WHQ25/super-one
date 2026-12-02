@@ -1,5 +1,5 @@
 import type { PhonePushMessage } from '@superone/shared/notification-channels'
-import { computeHmacToken } from './remote-control-crypto'
+import { computeHmacToken } from './remote/remote-control-crypto'
 
 export type RelayPushTicket = { status: 'ok' } | { status: 'error'; error?: string; message?: string }
 

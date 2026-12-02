@@ -341,7 +341,7 @@ re-check an entry when an upgrade touches its area.
   tool result's `tool_use_result.task.id`, and `TaskUpdate.taskId` refers to it.
 - **Observed:** 0.3.142.
 - **Depends on it:** `extractTaskCreateTodo` in desktop `claude-query.ts`.
-- **Guard:** unguarded at extraction; `apps/desktop/src/main/remote-control-service.test.ts`
+- **Guard:** unguarded at extraction; `apps/desktop/src/main/remote/remote-control-service.test.ts`
   covers the consumer side.
 
 ### The advisor runs inside the assistant response

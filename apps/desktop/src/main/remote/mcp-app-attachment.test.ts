@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { applyContentDelta } from '@superone/shared/content-delta'
 import { assertMcpAppSize, McpAppsError, mcpAppResourceUri, mcpAppToolVisible, type ToolAppAttachment } from '@superone/shared/mcp-apps'
 import type { AgentEvent, ChatMessage, ContentBlock, CodexMcpToolCallItem } from '@superone/shared/agent-types'
-import { stripEventForRemote, stripMessagesForRemote } from '../remote-content'
+import { stripEventForRemote, stripMessagesForRemote } from './remote-content'
 import { projectProgressiveMessage } from '@superone/runtime/stream'
 
 const app: ToolAppAttachment = {

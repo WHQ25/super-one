@@ -1,17 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentEvent, ChatMessage } from '@superone/shared/agent-types'
-import { Session } from './session/session'
-import type { SessionBackend } from './session/types'
-import { controlLeaseAuthority } from './control-lease.test-fixtures'
-import { nativeAsyncAnswerClient } from './session/native-async-answer-client.test-fixtures'
+import { Session } from '../session/session'
+import type { SessionBackend } from '../session/types'
+import { controlLeaseAuthority } from '../control-lease.test-fixtures'
+import { nativeAsyncAnswerClient } from '../session/native-async-answer-client.test-fixtures'
 import { CODEX_ASYNC_QUESTION_DISMISSED, isCodexAsyncAnswer, pendingCodexAsyncQuestions } from '@superone/shared/codex-async-question'
 import { withCodexContent } from '@superone/shared/codex-content'
 import { transcriptSegments } from '@superone/shared/transcript-segments'
 import { extractTurnOutline } from '@superone/shared/turn-outline'
-import { answerRemoteAsyncQuestion } from './agent/remote-async-question'
-import { ChatRuntime } from '../../../mobile/src/runtime'
+import { answerRemoteAsyncQuestion } from '../agent/remote-async-question'
+import { ChatRuntime } from '../../../../mobile/src/runtime'
 
-vi.mock('./logger', () => ({ default: { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() } }))
+vi.mock('../logger', () => ({ default: { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() } }))
 
 const command = {
   messageId: 'turn', itemId: 'question', answers: ['Production'],

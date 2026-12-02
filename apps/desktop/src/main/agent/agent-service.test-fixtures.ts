@@ -270,7 +270,7 @@ vi.mock('child_process', async (importOriginal) => {
   return { ...actual, execFileSync: vi.fn(actual.execFileSync) }
 })
 
-vi.mock('../remote-control-service', () => ({
+vi.mock('../remote/remote-control-service', () => ({
   stripMessagesForRemote: (messages: unknown[]) => messages,
   stripEventForRemote: (event: unknown) => event,
 }))

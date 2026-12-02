@@ -78,7 +78,7 @@ plus the phone's `host-file:` scheme on `src` (`packages/chat-view/src/host-imag
 — a component override such as `NativeImage` returning a video tile is not re-sanitized.
 Relay media is download-then-play: the `chunked-v1` AES-GCM envelope must land whole
 before RN decrypts it, and presigned R2 URLs last 60 s. LAN serves plain HTTP with
-Range support (`apps/desktop/src/main/lan-server.ts`), so it could stream. Rejected:
+Range support (`apps/desktop/src/main/lan/lan-server.ts`), so it could stream. Rejected:
 `file://` + `baseUrl` (needs universal file access, which breaks the WebView sandbox)
 and an in-app HTTP server (native dependency, port lifecycle, decrypted plaintext on disk).
 Tapping any picture the transcript *displays* — a loaded host image, a user attachment, a

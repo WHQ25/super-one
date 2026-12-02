@@ -1,18 +1,18 @@
-import type { ChannelEnvelope, PhoneHandshake, PhoneKey, PhoneLinkHost, PhoneMeshAccept } from './remote/phone-link-host'
+import type { ChannelEnvelope, PhoneHandshake, PhoneKey, PhoneLinkHost, PhoneMeshAccept } from './phone-link-host'
 import type { SecureChannel } from '@superone/relay-client/secure-channel'
-import type { PhoneConnection, PhoneLink } from './node-host/phone-endpoint'
+import type { PhoneConnection, PhoneLink } from '../node-host/phone-endpoint'
 import type { LinkHandshakeInfo, LinkHostInfo } from '@superone/relay-client/phone-link'
 import { webcrypto } from 'node:crypto'
 import { hostname } from 'node:os'
 import WebSocket from 'ws'
-import log from './logger'
-import { resolvePairedDeviceDisplayName } from './paired-device-name'
-import { variant, variantId } from './variant'
+import log from '../logger'
+import { resolvePairedDeviceDisplayName } from '../paired-device-name'
+import { variant, variantId } from '../variant'
 import type { AgentEvent, ContentBlock, ChatMessage, RemoteDeviceConfig, TerminalEvent } from '@superone/shared/agent-types'
 import { createRelayHeartbeat } from '@superone/shared/relay-heartbeat'
 
 export type { RemoteDeviceConfig }
-import { trace } from './agent/event-trace'
+import { trace } from '../agent/event-trace'
 import { initHighlighter } from '@superone/runtime/stream/delivery/highlight'
 
 /**
@@ -33,13 +33,13 @@ import {
   computeHmacToken,
   computeRoomId,
 } from './remote-control-crypto'
-import type { RelayFileKeys } from './relay-file-uploader'
-import { LanServer, listLanIpAddresses } from './lan-server'
-import { LanAdvertiser } from './lan-advertiser'
-import { createLanFileTokenSigner, deriveFileTokenKeyFromExtractable, type LanFileTokenSigner } from './lan-file-token'
+import type { RelayFileKeys } from '../relay-file-uploader'
+import { LanServer, listLanIpAddresses } from '../lan/lan-server'
+import { LanAdvertiser } from '../lan/lan-advertiser'
+import { createLanFileTokenSigner, deriveFileTokenKeyFromExtractable, type LanFileTokenSigner } from '../lan/lan-file-token'
 import type { PhonePushMessage } from '@superone/shared/notification-channels'
-import type { RelayPushTicket } from './relay-push'
-import { uploadFileToRelay, relayWsToHttp, computeRelayUploadKey, signRelayUploadUrl, downloadAndDecryptRelayFile, deleteRelayFile, type RelayUploadResult, type RelayFileUploadContext } from './relay-file-uploader'
+import type { RelayPushTicket } from '../relay-push'
+import { uploadFileToRelay, relayWsToHttp, computeRelayUploadKey, signRelayUploadUrl, downloadAndDecryptRelayFile, deleteRelayFile, type RelayUploadResult, type RelayFileUploadContext } from '../relay-file-uploader'
 
 const PAIRING_TIMEOUT_MS = 3 * 60 * 1000
 const MAX_RECONNECT_DELAY_MS = 30_000
@@ -104,7 +104,7 @@ type RelayLink = {
 /** The channel crypto loads with remote control, never on the startup path. */
 let phoneLinkHost: Promise<PhoneLinkHost> | null = null
 function loadPhoneLinkHost(): Promise<PhoneLinkHost> {
-  return phoneLinkHost ??= import('./remote/phone-link-host')
+  return phoneLinkHost ??= import('./phone-link-host')
 }
 
 /** Key ids the host issues at pairing: 16 random bytes, hex. */
@@ -223,7 +223,7 @@ export class RemoteControlService {
   /** Pushes to paired phones through the relay (`relay-push.ts`); one ticket per message. */
   async sendPhonePushes(messages: readonly PhonePushMessage[]): Promise<RelayPushTicket[]> {
     const { roomKeyHex, relayHttpUrl } = this.relayFileContext()
-    const { sendRelayPushes } = await import('./relay-push')
+    const { sendRelayPushes } = await import('../relay-push')
     return sendRelayPushes({ roomKeyHex, relayHttpUrl }, messages)
   }
 

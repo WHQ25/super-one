@@ -9,8 +9,8 @@ import type { CodexAccount, CodexManagedLoginStart } from '@superone/shared/code
 import { SettingsEmptyState } from '../SettingsEmptyState'
 
 import { ProviderLabel } from '../../ProviderLabel'
-import { CodexAccountMeters } from '../../CodexAccountMeters'
-import { AccountUsageRefreshButton } from '../../AccountUsageRefreshButton'
+import { CodexAccountMeters } from '../../usage/CodexAccountMeters'
+import { AccountUsageRefreshButton } from '../../usage/AccountUsageRefreshButton'
 
 export interface CodexAccountsPanelProps {
   accounts: CodexAccount[]

@@ -36,7 +36,7 @@ vi.mock('@/stores/chat', () => ({
   useActiveSession: (selector: (s: typeof hoisted.sessionState) => unknown) => selector(hoisted.sessionState),
 }))
 
-vi.mock('./chat/model-selector/useSelectorProviders', () => ({ useResolvedProviderId: () => hoisted.sessionState.apiProviderId }))
+vi.mock('../chat/model-selector/useSelectorProviders', () => ({ useResolvedProviderId: () => hoisted.sessionState.apiProviderId }))
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({

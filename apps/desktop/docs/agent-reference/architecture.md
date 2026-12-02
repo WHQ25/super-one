@@ -308,6 +308,7 @@ apps/desktop/src/renderer/src/components/
 │   ├── providers/          — provider credentials and models, official account panels
 │   └── environments/, node-access/
 ├── sidebar/      — FileTree, ProjectSidebarRow, AppDrawer (drag-and-drop .s1app install)
+├── usage/        — subscription usage: UsageStatusIcon hub, rate-limit gauges, account meters
 ├── AppSidebar    — Session list, folder tree, pending interaction badges
 └── *Page.tsx     — Startup, Setup
 ```

@@ -10,7 +10,7 @@ import { ScrollArea } from '@superone/ui/components/ui/scroll-area'
 import { Button } from '@superone/ui/components/ui/button'
 import { cn } from '@superone/ui/lib/utils'
 import { ProviderLabel } from '../ProviderLabel'
-import { formatWindowLabel } from '../provider-usage'
+import { formatWindowLabel } from './provider-usage'
 import { FORCE_REFRESH_ON_OPEN_STALE_MS } from './rate-limit-tip'
 import {
   AccountCardWindows,

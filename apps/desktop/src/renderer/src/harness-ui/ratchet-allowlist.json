@@ -7,10 +7,6 @@
     "count": 11,
     "reason": "automation agent config is the per-harness AgentRunConfig union"
   },
-  "components/UsageStatusIcon.tsx": {
-    "count": 4,
-    "reason": "usage sources per harness account (Claude OAuth, Codex, Grok)"
-  },
   "components/chat/chat-status-bar/StatusBarDerivedSandbox.tsx": {
     "count": 1,
     "reason": "ACP observed sandbox and Codex preset-derived chip"
@@ -126,6 +122,10 @@
   "components/sidebar/SessionRow.tsx": {
     "count": 1,
     "reason": "Codex realtime voice"
+  },
+  "components/usage/UsageStatusIcon.tsx": {
+    "count": 4,
+    "reason": "usage sources per harness account (Claude OAuth, Codex, Grok)"
   },
   "lib/remote-resource-ops.ts": {
     "count": 13,

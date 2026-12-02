@@ -5,9 +5,9 @@ import { codexAccountProviderId, type CodexAccount, type CodexManagedLoginStart 
 import { useChatStore } from '@/stores/chat'
 import { useSettingsStore } from '@/stores/settings'
 import { codexProjectForScope } from '@/lib/provider-host'
-import type { CodexAccountMeters } from '../../CodexAccountMeters'
+import type { CodexAccountMeters } from '../../usage/CodexAccountMeters'
 import { CodexAccountsPanel } from './CodexAccountsPanel'
-import { useProviderAccountMeters } from '../../use-provider-account-meters'
+import { useProviderAccountMeters } from '../../usage/use-provider-account-meters'
 
 export function CodexAuthSettings({ onAuthChanged }: { onAuthChanged?: () => void }) {
   const { t } = useTranslation()

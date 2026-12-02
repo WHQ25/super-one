@@ -35,7 +35,7 @@ import type { AntigravityAccountSummary } from '@superone/shared/antigravity-aut
 import type { SubscriptionHarness, SubscriptionUsage } from '@superone/shared/environment'
 import { usageWindowTone, type UsageWindow } from '@superone/shared/subscription-usage'
 import { codexRowMatchesOmittedAccount } from '@/harness-ui/codex/node-account'
-import { formatCreditExpiry, formatTokens } from '../provider-usage'
+import { formatCreditExpiry, formatTokens } from './provider-usage'
 import { remainingPercent } from './rate-limit-tip'
 
 const TAB_PANEL_SPRING = { type: 'spring', bounce: 0.15, duration: 0.3 } as const

@@ -12,7 +12,7 @@ import {
 
 // The fold choreography is what's under test — this stand-in lets the test assert
 // DOM identity without booting the whole app shell.
-vi.mock('../App', () => ({
+vi.mock('../../App', () => ({
   default: () => (
     <div data-testid="full-app" data-main-area="">
       <div data-testid="chat-content" data-main-inner="" />

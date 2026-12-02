@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
-import { appState, chatState, mockEnvironment, notifyChat, sessionFixtures } from '../AppSidebar.test-setup'
+import { appState, chatState, mockEnvironment, notifyChat, sessionFixtures } from './AppSidebar.test-setup'
 import { ACTIVE_SESSION_PAGE_SIZE } from '@/lib/session-list-ops'
 import { clearSessionSettlePending, isSessionSettlePending } from '@/lib/session-settle-pending'
 import { useSidebarSessions } from './use-sidebar-sessions'

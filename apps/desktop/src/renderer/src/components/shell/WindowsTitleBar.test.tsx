@@ -4,8 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { useAppStore } from '@/stores/app'
 import { useActivityPanelStore } from '@/stores/activity-panel'
-import { LayoutToggle } from './coding/LayoutToggle'
-import { ActivityHeaderPrefix } from './activity/ActivityHeaderPrefix'
+import { LayoutToggle } from '../coding/LayoutToggle'
+import { ActivityHeaderPrefix } from '../activity/ActivityHeaderPrefix'
 import { WindowsTitleBar } from './WindowsTitleBar'
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))

@@ -331,7 +331,7 @@ vi.mock('@/components/AutomationDialog', () => ({
 vi.mock('@/components/usage/UsageStatusIcon', () => ({
   UsageStatusIcon: () => null,
 }))
-vi.mock('@/components/UpdateStatusIcon', () => ({
+vi.mock('@/components/sidebar/UpdateStatusIcon', () => ({
   UpdateStatusIcon: () => null,
 }))
 vi.mock('@/components/coding/LayoutToggle', () => ({

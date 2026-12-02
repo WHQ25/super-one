@@ -4,7 +4,7 @@ import type { UpdateEvent } from '@superone/shared/agent-types'
 import { mockIpc } from '../../../../.storybook/mock-ipc'
 import { useAppStore } from '@/stores/app'
 import { IdentityMigrationDialog } from './IdentityMigrationDialog'
-import { UpdateStatusIcon } from './UpdateStatusIcon'
+import { UpdateStatusIcon } from './sidebar/UpdateStatusIcon'
 
 /**
  * The bridge build's dialog. The main process drives it through updater

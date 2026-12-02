@@ -86,7 +86,7 @@ import {
 } from '@/components/sidebar/sidebar-focus-context'
 import { AppearancePopover } from '@/components/sidebar/AppearancePopover'
 import { UsageStatusIcon } from '@/components/usage/UsageStatusIcon'
-import { UpdateStatusIcon } from '@/components/UpdateStatusIcon'
+import { UpdateStatusIcon } from '@/components/sidebar/UpdateStatusIcon'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@superone/ui/components/ui/tooltip'
 import { CommandShortcut } from '@superone/ui/components/ui/command'
 

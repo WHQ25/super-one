@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { DragPreviewCard } from './sidebar/SessionDragPreviewContent'
+import { DragPreviewCard } from '../sidebar/SessionDragPreviewContent'
 
 export function DragPreviewApp(): React.JSX.Element {
   const [title, setTitle] = useState('')

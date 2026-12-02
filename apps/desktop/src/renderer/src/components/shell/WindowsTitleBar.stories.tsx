@@ -3,7 +3,7 @@ import { useLayoutEffect, useState } from 'react'
 import { cn } from '@superone/ui/lib/utils'
 import { useAppStore } from '@/stores/app'
 import { useActivityPanelStore } from '@/stores/activity-panel'
-import { LayoutToggle } from './coding/LayoutToggle'
+import { LayoutToggle } from '../coding/LayoutToggle'
 import { WindowsTitleBar } from './WindowsTitleBar'
 
 interface PreviewProps {

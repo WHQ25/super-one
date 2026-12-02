@@ -207,7 +207,7 @@ bunx vitest run ../../packages/shared/src/bot.test.ts ../../packages/shared/src/
 bunx vitest run src/main/database-migration.test.ts src/main/database-migrations-policy.test.ts
 bunx vitest run src/main/db-bots.test.ts src/main/bots/bot-service.test.ts src/main/mcp/bot-tools.test.ts
 bunx vitest run src/main/session/session-manager.test.ts src/main/db-sessions.test.ts
-bunx vitest run src/renderer/src/components/AppSidebar.test.tsx
+bunx vitest run src/renderer/src/components/sidebar/AppSidebar.test.tsx
 ```
 
 ## Phase 2 — Delete Agent Profile

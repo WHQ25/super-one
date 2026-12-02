@@ -60,7 +60,8 @@ import { browserDescriptionField as descriptionField, browserLocalhostField as l
 import { currentHostActionConnection } from './artifact-registry'
 import { hostToolReach } from './host-tool-reach'
 import { localhostOf, loopbackRouting, withLocalhost } from './browser-loopback-routing'
-import { resolveNavigateUrl } from '@superone/shared/browser-automation-scripts'
+import { resolveNavigateUrl, type ActionKind } from '@superone/shared/browser-automation-scripts'
+import { SNAPSHOT_DIFF_FIELD_DESCRIPTION } from './browser-mcp-compact'
 import { isChromeTabId } from '@superone/shared/chrome-bridge-protocol'
 import { focusTabCall, openedTabNote, type OpenedTabPresentation } from '@superone/shared/layout-control'
 export { BROWSER_TOOL_NAMES, BROWSER_COMPACT_TOOL_NAMES, BROWSER_LEGACY_TOOL_NAMES }
@@ -176,10 +177,16 @@ interface ResolvePoint {
   webContentsId: number
   x: number
   y: number
-  selector?: string
+  ref?: string
   name?: string
   ambiguous?: number
   error?: string
+}
+
+/** Wait, as a trusted pointer action would, until `selector` is actionable; throws why it is not. */
+async function awaitActionable(sessionId: string, tab: string | undefined, selector: string, actionKind: ActionKind): Promise<void> {
+  const point = (await resolvePointForSession(sessionId, { tab, selector, actionKind })) as unknown as ResolvePoint
+  if (!point.ok) throw new Error(point.error ?? `no element matches ${selector}`)
 }
 
 const CDP_REQUIRED_MESSAGE = 'This tool requires the browser CDP setting. Enable it in Settings → Browser.'
@@ -781,7 +788,7 @@ function registerLegacyBrowserTools(server: McpServer, sessionId: string, webMcp
     'browser_snapshot',
     {
       description:
-        "Inspect the current browser page. Pick which data sections to return via `include`: 'meta' (url/title/loading), 'elements' (flat list of top interactive elements + CSS selectors + total count), 'tree' (hierarchical accessibility tree of landmarks/headings/interactive nodes — use when you need page STRUCTURE and nesting, not just a flat list), 'text' (truncated visible text), 'console' (recent console entries, filterable). Default include is ['meta','elements','console'] (lean, warning+error console only). Fetch just logs with include:['console'] — that skips the DOM scan entirely. Call this first to orient. The result is TOON, not JSON: arrays render as a header row `name[N]{col,col}:` followed by one indented CSV-style row per item.",
+        "Inspect the current browser page. Pick which data sections to return via `include`: 'meta' (url/title/loading), 'elements' (flat list of top interactive elements: ref, role, name, state + total count), 'tree' (hierarchical accessibility tree of landmarks/headings/interactive nodes with refs — use when you need page STRUCTURE and nesting, not just a flat list), 'text' (truncated visible text), 'console' (recent console entries, filterable). Default include is ['meta','elements','console'] (lean, warning+error console only). Fetch just logs with include:['console'] — that skips the DOM scan entirely. Call this first to orient. The result is TOON, not JSON: arrays render as a header row `name[N]{col,col}:` followed by one indented CSV-style row per item.",
       inputSchema: {
         ...descriptionField,
         ...tabField,
@@ -797,6 +804,7 @@ function registerLegacyBrowserTools(server: McpServer, sessionId: string, webMcp
         depth: z.number().int().min(1).max(30).default(12).describe('Tree section only: max nesting depth to descend. Default 12.'),
         treeMax: z.number().int().min(1).max(500).default(150).describe('Tree section only: max nodes to emit (overload budget). When hit, the tree is cut and treeTruncated:true is returned. Default 150.'),
         textMaxChars: z.number().int().min(0).max(20000).default(4000).describe('Text section only: truncate visible text to this many chars. Default 4000.'),
+        diff: z.boolean().optional().describe(SNAPSHOT_DIFF_FIELD_DESCRIPTION),
         console: z
           .object({
             level: z
@@ -911,10 +919,10 @@ function registerLegacyBrowserTools(server: McpServer, sessionId: string, webMcp
         'click',
         args,
         async () => {
-          const point = (await resolvePointForSession(sessionId, args)) as unknown as ResolvePoint
+          const point = (await resolvePointForSession(sessionId, { ...args, actionKind: 'click' })) as unknown as ResolvePoint
           if (!point.ok) throw new Error(point.error ?? 'click target not found')
           await cdpClick(point.webContentsId, point.x, point.y)
-          return { ok: true, selector: point.selector, name: point.name, ...(point.ambiguous ? { ambiguous: point.ambiguous } : {}) }
+          return { ok: true, ref: point.ref, name: point.name, ...(point.ambiguous ? { ambiguous: point.ambiguous } : {}) }
         },
         args.engine,
       ),
@@ -948,10 +956,10 @@ function registerLegacyBrowserTools(server: McpServer, sessionId: string, webMcp
         'hover',
         args,
         async () => {
-          const point = (await resolvePointForSession(sessionId, args)) as unknown as ResolvePoint
+          const point = (await resolvePointForSession(sessionId, { ...args, actionKind: 'hover' })) as unknown as ResolvePoint
           if (!point.ok) throw new Error(point.error ?? 'hover target not found')
           await cdpHover(point.webContentsId, point.x, point.y)
-          return { ok: true, selector: point.selector, name: point.name, ...(point.ambiguous ? { ambiguous: point.ambiguous } : {}) }
+          return { ok: true, ref: point.ref, name: point.name, ...(point.ambiguous ? { ambiguous: point.ambiguous } : {}) }
         },
         args.engine,
       )
@@ -983,6 +991,7 @@ function registerLegacyBrowserTools(server: McpServer, sessionId: string, webMcp
         'type',
         args,
         async () => {
+          if (args.selector) await awaitActionable(sessionId, args.tab, args.selector, 'type')
           const webContentsId = await resolveCdpTarget(sessionId, args.tab)
           // No focusView: host <webview>.focus() steals the user's composer focus
           // across sessions. CDP type uses guest debugger + focus emulation.
@@ -1081,6 +1090,7 @@ function registerLegacyBrowserTools(server: McpServer, sessionId: string, webMcp
         'press',
         args,
         async () => {
+          if (args.selector) await awaitActionable(sessionId, args.tab, args.selector, 'hover')
           const webContentsId = await resolveCdpTarget(sessionId, args.tab)
           // No focusView — see browser_type CDP path. Host focus isolation is
           // also enforced in the renderer around every automation call.
@@ -1143,12 +1153,12 @@ function registerLegacyBrowserTools(server: McpServer, sessionId: string, webMcp
       if (modes(args.from) !== 1) return Promise.resolve(errorReply('Provide exactly one of selector, text, or x+y for `from`.'))
       if (modes(args.to) !== 1) return Promise.resolve(errorReply('Provide exactly one of selector, text, or x+y for `to`.'))
       return cdpOrData(sessionId, 'drag', args, async () => {
-        const src = (await resolvePointForSession(sessionId, { tab: args.tab, ...args.from })) as unknown as ResolvePoint
+        const src = (await resolvePointForSession(sessionId, { tab: args.tab, ...args.from, actionKind: 'drag' })) as unknown as ResolvePoint
         if (!src.ok) throw new Error(src.error ?? 'drag source not found')
-        const dst = (await resolvePointForSession(sessionId, { tab: args.tab, ...args.to })) as unknown as ResolvePoint
+        const dst = (await resolvePointForSession(sessionId, { tab: args.tab, ...args.to, actionKind: 'hover' })) as unknown as ResolvePoint
         if (!dst.ok) throw new Error(dst.error ?? 'drag target not found')
         await cdpDrag(src.webContentsId, src.x, src.y, dst.x, dst.y, { steps: args.steps, holdMs: args.holdMs, humanize: args.humanize })
-        return { ok: true, from: { selector: src.selector, name: src.name }, to: { selector: dst.selector, name: dst.name } }
+        return { ok: true, from: { ref: src.ref, name: src.name }, to: { ref: dst.ref, name: dst.name } }
       })
     },
   )

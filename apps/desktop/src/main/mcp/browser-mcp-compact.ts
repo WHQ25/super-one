@@ -79,21 +79,26 @@ export const BROWSER_TABS_DESCRIPTION =
   + 'Pass the returned tab id as `tab` to other tools. Not for clicking/typing (browser_act).'
 
 export const BROWSER_SNAPSHOT_DESCRIPTION =
-  'Inspect the current page. `include` picks sections: meta, elements (flat interactive + CSS selectors), tree (structure), text, console, screenshot. '
-  + 'Default [meta, elements, console] (lean). include:[console] skips the DOM scan. include:[screenshot] saves a PNG and returns path — image is NOT loaded; Read the path if pixels matter. '
-  + 'Result is TOON unless a screenshot is requested with other sections (then JSON {screenshot, page}). Prefer this before browser_act. Use browser_query when you already know the target.'
+  'Inspect the current page. `include` picks sections: meta, elements (interactive list: ref, role, name, state), tree (accessibility structure), text, console, screenshot. '
+  + 'Default [meta, elements, console] (lean). A ref like @e12 names one element until it leaves the page; pass it as `selector` to browser_act, browser_query or browser_wait_for. '
+  + 'diff:true returns only what changed since the last snapshot. include:[console] skips the DOM scan. include:[screenshot] saves a PNG and returns path — image is NOT loaded; Read the path if pixels matter. '
+  + 'Result is TOON unless a screenshot is requested with other sections (then JSON {screenshot, page}). Use browser_query when you already know the target.'
+
+export const SNAPSHOT_DIFF_FIELD_DESCRIPTION =
+  'Elements section only: return just the elements added or changed since the previous snapshot of this page (change column), plus removed refs.'
 
 export const BROWSER_QUERY_DESCRIPTION =
-  'Find or inspect elements. op=search (default) matches role / text / css / attributes and returns a TOON table of reusable selectors. '
-  + 'op=inspect returns detail on one selector (fields: text, html, attributes, value, box, styles, context). '
+  'Find or inspect elements. op=search (default) matches role / text / css / attributes and returns a TOON table of refs and reusable CSS selectors. '
+  + 'op=inspect returns detail on one selector or ref (fields: text, html, attributes, value, box, styles, context). '
   + 'Use this instead of snapshot when you already know what you are looking for. Do not use this to click or type (browser_act).'
 
 export const BROWSER_ACT_DESCRIPTION =
   'Act on the page: click, hover, type, press, scroll, drag, select, upload. '
   + 'Send ONE action per call by default. Batch 2–20 only for a sequence you would not stop between '
   + '(fill a form then submit) — the user sees a batch as one step. Re-read the page between anything else. '
-  + 'Prefer a CSS selector from snapshot/query; click/hover also accept text or x/y. '
-  + 'engine=auto|cdp|synthetic (default auto). description is shown to the user instead of raw selectors. '
+  + 'Target: selector = snapshot ref (@e12) or CSS; click/hover also take text or x/y. '
+  + 'Actions wait up to 5s for the target to be visible, enabled, uncovered. '
+  + 'engine=auto|cdp|synthetic (default auto). '
   + 'recording=true saves a video of just this transaction; expect holds it open until a page condition is met. '
   + 'Not for navigation (browser_tabs), waiting (browser_wait_for), or JS (browser_evaluate). Fail-fast: stops at the first error.'
 
@@ -120,7 +125,7 @@ export const BROWSER_ACTION_DESCRIPTION =
   + 'This does not record prior browser calls. Use browser_act for one-off clicks/types.'
 
 export const BROWSER_WAIT_FOR_DESCRIPTION =
-  'Block until the page reaches a desired state. Provide at least one condition; all are AND-combined: a css selector that must be visible, a selector that must be gone, a visible-text substring, and/or a URL substring. Use after browser_act or browser_tabs navigate when the page changes asynchronously. Defaults to 15s, max 60s. Do not sleep+poll with snapshot yourself.'
+  'Block until the page reaches a desired state. Provide at least one condition; all are AND-combined: a selector or snapshot ref that must be visible, one that must be gone, a visible-text substring, and/or a URL substring. Use after browser_act or browser_tabs navigate when the page changes asynchronously. Defaults to 15s, max 60s. Do not sleep+poll with snapshot yourself.'
 
 export const BROWSER_EVALUATE_DESCRIPTION =
   'Evaluate a JavaScript expression in the page and return its serializable result. Prefer snapshot and browser_act; use evaluate only for inspection or interactions those tools cannot express. The expression may mutate page state. A returned Promise is awaited. A large result (>32KB) is spilled to a file as { spilled:true, path, bytes, preview }.'
@@ -280,6 +285,7 @@ export function registerCompactBrowserTools(
         depth: z.number().int().min(1).max(30).optional(),
         treeMax: z.number().int().min(1).max(500).optional(),
         textMaxChars: z.number().int().min(0).max(20000).optional(),
+        diff: z.boolean().optional().describe(SNAPSHOT_DIFF_FIELD_DESCRIPTION),
         selector: z.string().optional().describe('Element to screenshot when include contains screenshot.'),
         console: z
           .object({
@@ -331,7 +337,7 @@ export function registerCompactBrowserTools(
         op: z.enum(['search', 'inspect']).optional().describe('Default search.'),
         role: z.string().optional(),
         text: z.string().optional(),
-        selector: z.string().optional().describe('CSS selector. Required for inspect.'),
+        selector: z.string().optional().describe('CSS selector or snapshot ref. Required for inspect.'),
         attributes: z.record(z.string(), z.string()).optional(),
         visible: z.boolean().optional(),
         max: z.number().int().min(1).max(100).optional(),

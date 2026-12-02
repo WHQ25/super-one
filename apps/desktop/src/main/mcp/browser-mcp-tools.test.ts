@@ -147,7 +147,7 @@ import { setBrowserToolSurfaceForTests } from './browser-tool-surface'
 import { HOST_ACTION_SUPERONE_TOOL_DESCRIPTORS } from '@superone/shared/environment'
 import { startRecording, stopRecording, waitForRecordedRequest, getRecordedRequest } from './../browser/browser-cdp-network'
 import { browserAutomationCall, browserFocusGuard, resolveBrowserWebContentsId } from '../browser/browser-automation-bridge'
-import { cdpClick, cdpHover } from '../browser/browser-cdp'
+import { cdpClick, cdpHover, cdpType } from '../browser/browser-cdp'
 import { resolvePointForSession, noteTabDriver, requireTabDriver } from '../browser/browser-automation-bridge'
 import { startUrlDownloadTask, raceDownloadTask } from '../browser/browser-download-tasks'
 import { listDownloads } from '../browser/browser-downloads'
@@ -734,8 +734,33 @@ describe('browser tool registration under experimental gates', () => {
     const reply = await tools.get('browser_hover')!({ selector: '#menu' })
     expect(reply.isError).toBeUndefined()
     // Resolution records the driver before the trusted move (§6).
-    expect(vi.mocked(resolvePointForSession)).toHaveBeenCalledWith('sess-1', { selector: '#menu' })
+    expect(vi.mocked(resolvePointForSession)).toHaveBeenCalledWith('sess-1', { selector: '#menu', actionKind: 'hover' })
     expect(vi.mocked(cdpHover)).toHaveBeenCalledWith(7, 12, 34)
+  })
+
+  it('waits for a CDP type target to be actionable before inserting text', async () => {
+    gates.cdp = true
+    const tools = buildTools()
+    vi.mocked(resolvePointForSession).mockResolvedValueOnce({ ok: true, webContentsId: 7, x: 1, y: 2 })
+
+    const reply = await tools.get('browser_type')!({ selector: '@e4', text: 'hi', engine: 'cdp' })
+    expect(reply.isError).toBeUndefined()
+    expect(vi.mocked(resolvePointForSession)).toHaveBeenCalledWith('sess-1', { tab: undefined, selector: '@e4', actionKind: 'type' })
+    expect(vi.mocked(cdpType)).toHaveBeenCalledWith(7, 'hi', '@e4', undefined)
+    const [resolved] = vi.mocked(resolvePointForSession).mock.invocationCallOrder
+    const [typed] = vi.mocked(cdpType).mock.invocationCallOrder
+    expect(resolved).toBeLessThan(typed)
+  })
+
+  it('reports why a CDP type target never became actionable, without typing', async () => {
+    gates.cdp = true
+    const tools = buildTools()
+    vi.mocked(resolvePointForSession).mockResolvedValueOnce({ ok: false, error: 'input#q is disabled (waited 5000ms)' })
+
+    const reply = await tools.get('browser_type')!({ selector: '#q', text: 'hi', engine: 'cdp' })
+    expect(reply.isError).toBe(true)
+    expect(resultText(reply)).toContain('input#q is disabled')
+    expect(vi.mocked(cdpType)).not.toHaveBeenCalled()
   })
 
   it('holds the host focus guard around a CDP click so the composer keeps the caret', async () => {

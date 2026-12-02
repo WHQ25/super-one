@@ -1,4 +1,5 @@
 import { webContents, type WebContents } from 'electron'
+import { elementExpression } from '@superone/shared/browser-automation-scripts'
 import { readAppSettings } from '../app-settings-service'
 import { resolveBrowserWebContentsId } from './browser-automation-bridge'
 import { cdpTransportFor, setCdpTargetForget } from './cdp-transport'
@@ -260,7 +261,7 @@ function modMask(mods: string[]): number {
 
 async function clickToFocus(webContentsId: number, selector: string): Promise<boolean> {
   const evalRes = await cdpSend<{ result?: { value?: string } }>(webContentsId, 'Runtime.evaluate', {
-    expression: `(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return null; el.scrollIntoView({ block: 'center', inline: 'center' }); const b = el.getBoundingClientRect(); if (b.width <= 0 || b.height <= 0) return null; return JSON.stringify({ x: b.left + b.width / 2, y: b.top + b.height / 2 }); })()`,
+    expression: `(() => { const el = ${elementExpression(selector)}; if (!el) return null; el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' }); const b = el.getBoundingClientRect(); if (b.width <= 0 || b.height <= 0) return null; return JSON.stringify({ x: b.left + b.width / 2, y: b.top + b.height / 2 }); })()`,
     returnByValue: true,
   })
   const raw = evalRes?.result?.value
@@ -294,7 +295,7 @@ export async function cdpType(webContentsId: number, text: string, selector?: st
   if (selector && !(await clickToFocus(webContentsId, selector))) {
     throw new Error(`No element matches selector: ${selector}`)
   }
-  const target = selector ? `document.querySelector(${JSON.stringify(selector)})` : 'document.activeElement'
+  const target = selector ? elementExpression(selector) : 'document.activeElement'
   const selectExisting = clear
     ? `if (field) { try { el.select(); } catch (e) {} } else if (el.isContentEditable) { const rg = document.createRange(); rg.selectNodeContents(el); const s = getSelection(); s.removeAllRanges(); s.addRange(rg); }`
     : `if (field) { try { el.setSelectionRange(el.value.length, el.value.length); } catch (e) {} }`
@@ -399,7 +400,7 @@ export async function cdpGetCookies(webContentsId: number, urls?: string[]): Pro
 
 export async function cdpSetFileInput(webContentsId: number, selector: string, files: string[]): Promise<void> {
   const evalRes = await cdpSend<{ result?: { objectId?: string } }>(webContentsId, 'Runtime.evaluate', {
-    expression: `document.querySelector(${JSON.stringify(selector)})`,
+    expression: elementExpression(selector),
   })
   const objectId = evalRes?.result?.objectId
   if (!objectId) throw new Error(`No element matches selector: ${selector}`)

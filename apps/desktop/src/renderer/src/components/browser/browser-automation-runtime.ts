@@ -36,23 +36,17 @@ import {
   subscribeMiniAppHostLogs,
 } from '@/components/miniapp/miniapp-automation-targets'
 import { showToolUiPreview } from '@/components/miniapp/miniapp-tool-preview-actions'
+import { BLANK_PAGE_HAS_CUSTOM_CONTENT_SCRIPT, resolveNavigateUrl } from '@superone/shared/browser-automation-scripts'
 import {
-  BLANK_PAGE_HAS_CUSTOM_CONTENT_SCRIPT,
-  clickScript,
-  dragDispatchScript,
-  hoverScript,
-  inspectScript,
-  pressScript,
-  queryScript,
-  resolveNavigateUrl,
-  resolvePointScript,
-  scrollScript,
-  selectScript,
-  snapshotScript,
-  typeScript,
-  waitCheckScript,
-} from '@superone/shared/browser-automation-scripts'
-import type { PageScriptInput } from '@superone/shared/browser-automation-ops'
+  PAGE_SCRIPT_OPS,
+  assertEvaluateResultSize,
+  evaluateExpressionScript,
+  resolvePagePoint,
+  runPageScriptOp,
+  snapshotInclude,
+  snapshotPage,
+  type PageScriptInput,
+} from '@superone/shared/browser-automation-ops'
 
 export { HELPERS } from '@superone/shared/browser-automation-scripts'
 
@@ -305,24 +299,9 @@ function unsupportedForMiniApp(op: string): never {
   throw new Error(`browser ${op} is not available for mini-app views`)
 }
 
-async function waitForCondition(
-  id: string,
-  input: { selector?: string; selectorGone?: string; text?: string; urlIncludes?: string; timeoutMs?: number },
-): Promise<unknown> {
-  const timeoutMs = Math.min(input.timeoutMs ?? 15_000, 60_000)
-  const start = Date.now()
-  const deadline = start + timeoutMs
-  const script = waitCheckScript(input)
-  while (Date.now() <= deadline) {
-    const matched = (await browserExecJs(id, script)) as boolean
-    if (matched) return { ok: true, waitedMs: Date.now() - start }
-    await new Promise((resolve) => setTimeout(resolve, 100))
-  }
-  throw new Error(`wait_for timed out after ${timeoutMs}ms`)
-}
-
 /** One op against a resolved, registered WebView — a browser tab or a mini-app view. */
 async function runViewOp(id: string, op: string, input: BaseInput, signal: AbortSignal | undefined, miniApp: MiniAppView | null): Promise<unknown> {
+  const exec = (script: string) => browserExecJs(id, script)
   switch (op) {
     case 'recordStart': {
       const started = await startBrowserRecording(id, signal)
@@ -343,8 +322,7 @@ async function runViewOp(id: string, op: string, input: BaseInput, signal: Abort
     case 'resolvePoint': {
       const webContentsId = webContentsIdForBrowser(id)
       if (webContentsId == null) return { ok: false, error: 'Browser view is not attached yet' }
-      const point = (await browserExecJs(id, resolvePointScript(input as Parameters<typeof resolvePointScript>[0]))) as Record<string, unknown>
-      return { ...point, webContentsId }
+      return { ...(await resolvePagePoint(exec, input)), webContentsId }
     }
     case 'emulateViewport': {
       const emulate = input.reset || input.width == null || input.height == null ? null : { width: input.width, height: input.height }
@@ -352,24 +330,10 @@ async function runViewOp(id: string, op: string, input: BaseInput, signal: Abort
       return { ok: true }
     }
     case 'snapshot': {
-      const include = input.include?.length ? input.include : ['meta', 'elements', 'console']
-      const needsPage = include.some((s) => s === 'meta' || s === 'elements' || s === 'tree' || s === 'text')
-      const page = needsPage
-        ? ((await browserExecJs(id, snapshotScript({ include, filter: input.filter, max: input.max, depth: input.depth, treeMax: input.treeMax, textMaxChars: input.textMaxChars }))) as Record<string, unknown>)
-        : {}
-      if (include.includes('console')) page.console = readBrowserConsole(miniApp ? miniAppConsoleKeys(id) : id, input.console ?? {})
+      const page = await snapshotPage(exec, input)
+      if (snapshotInclude(input).includes('console')) page.console = readBrowserConsole(miniApp ? miniAppConsoleKeys(id) : id, input.console ?? {})
       return page
     }
-    case 'query':
-      return browserExecJs(id, queryScript(input as Parameters<typeof queryScript>[0]))
-    case 'inspect':
-      return browserExecJs(id, inspectScript(input as { selector: string }))
-    case 'click':
-      return browserExecJs(id, clickScript(input as Parameters<typeof clickScript>[0]))
-    case 'hover':
-      return browserExecJs(id, hoverScript(input as Parameters<typeof hoverScript>[0]))
-    case 'type':
-      return browserExecJs(id, typeScript(input as { text: string }))
     case 'screenshot':
       return captureBrowserScreenshot(id, input.selector, signal)
     case 'navigate': {
@@ -408,29 +372,8 @@ async function runViewOp(id: string, op: string, input: BaseInput, signal: Abort
         loopbackConnectionId: tab?.loopbackConnectionId ?? null,
       }
     }
-    case 'wait_for':
-      return waitForCondition(id, input as Parameters<typeof waitForCondition>[1])
-    case 'press':
-      return browserExecJs(id, pressScript(input as Parameters<typeof pressScript>[0]))
-    case 'scroll':
-      return browserExecJs(id, scrollScript(input as Parameters<typeof scrollScript>[0]))
-    case 'drag': {
-      const from = (await browserExecJs(id, resolvePointScript(input.from ?? {}))) as Record<string, unknown>
-      if (from.ok === false) throw new Error(String(from.error ?? 'drag source not found'))
-      const to = (await browserExecJs(id, resolvePointScript(input.to ?? {}))) as Record<string, unknown>
-      if (to.ok === false) throw new Error(String(to.error ?? 'drag target not found'))
-      await browserExecJs(id, dragDispatchScript(Number(from.x), Number(from.y), Number(to.x), Number(to.y), {
-        steps: input.steps ?? 10,
-        holdMs: input.holdMs ?? 0,
-        humanize: input.humanize === true,
-      }))
-      return { ok: true, from: { selector: from.selector, name: from.name }, to: { selector: to.selector, name: to.name } }
-    }
-    case 'select':
-      return browserExecJs(id, selectScript(input as Parameters<typeof selectScript>[0]))
     case 'evaluate': {
-      const expr = String(input.expression ?? '')
-      const value = await browserExecJs(id, `(async () => { return (${expr}); })()`)
+      const value = await exec(evaluateExpressionScript(input.expression))
       if (!miniApp && isBlankUrl(useBrowserStore.getState().tabs[id]?.url ?? '')) {
         try {
           const hasCustomBlankContent = await browserExecJs(id, BLANK_PAGE_HAS_CUSTOM_CONTENT_SCRIPT) === true
@@ -440,11 +383,11 @@ async function runViewOp(id: string, op: string, input: BaseInput, signal: Abort
           // context. Navigation events reset the blank-content flag instead.
         }
       }
-      const json = JSON.stringify(value ?? null)
-      if (json.length > 5_000_000) throw new Error('Evaluate result exceeds 5MB; narrow the expression')
+      assertEvaluateResultSize(value)
       return { value: value ?? null }
     }
     default:
+      if (PAGE_SCRIPT_OPS.has(op)) return runPageScriptOp(exec, op, input)
       throw new Error(`Unknown browser automation op: ${op}`)
   }
 }

@@ -99,7 +99,12 @@ const NODE_MUTATING_METHODS: ReadonlySet<string> = new Set([
   'session.setTags',
   'session.setUiFlags', // pin/hide/settle
   'session.appendBotNotice', // a desktop bot's review row
+  'session.requestConfigConfirm',
   'bot.setPaused', // the desktop a bot lives on paused or resumed it
+  'bot.syncSecrets',
+  'bot.reloadTools',
+  'bot.toggleMcpServer',
+  'bot.removeTool',
   'session.cleanup', // settle / unsettle / delete; delete waits on a user confirm
   'session.setArchived',
   'terminal.acquireControl',

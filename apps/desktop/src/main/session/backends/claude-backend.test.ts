@@ -1331,6 +1331,44 @@ describe('ClaudeBackend', () => {
       expect(hoisted.captured.createSessionQueryMock).toHaveBeenCalledTimes(2)
       expect(hoisted.captured.mockQueryReloadPlugins).toHaveBeenCalledOnce()
     })
+
+    it('reloadSkills() calls query.reloadSkills() and emits refreshed commands', async () => {
+      const backend = new ClaudeBackend()
+      const events: AgentEvent[] = []
+      backend.onEvent((e) => events.push(e))
+      await backend.start(makeStartOpts())
+      const internals = backend as unknown as { query: { reloadSkills?: () => Promise<unknown>; supportedCommands?: () => Promise<Array<{ name: string; description: string; argumentHint: string }>> } }
+      const reloadSkills = vi.fn(async () => ({ skills: [] }))
+      const supportedCommands = vi.fn(async () => [{ name: 'triage', description: 'Triage', argumentHint: '' }])
+      internals.query.reloadSkills = reloadSkills
+      internals.query.supportedCommands = supportedCommands
+
+      await backend.reloadSkills()
+
+      expect(reloadSkills).toHaveBeenCalledOnce()
+      expect(supportedCommands).toHaveBeenCalledOnce()
+      expect(events).toContainEqual(expect.objectContaining({ type: 'session_commands' }))
+    })
+
+    it('reloadMcpServers() calls query.setMcpServers when bot servers exist or were attached', async () => {
+      const backend = new ClaudeBackend()
+      await backend.start(makeStartOpts())
+      const internals = backend as unknown as {
+        superoneMcpServer: unknown
+        hasBotMcpServers: boolean
+        query: { setMcpServers?: (servers: Record<string, unknown>) => Promise<{ added: string[]; removed: string[]; errors: Record<string, string> }> }
+      }
+      const setMcpServers = vi.fn(async () => ({ added: [], removed: [], errors: { broken: 'spawn failed' } }))
+      internals.superoneMcpServer = { type: 'sdk', name: 'superone', instance: {} }
+      internals.hasBotMcpServers = true
+      internals.query.setMcpServers = setMcpServers
+
+      await backend.reloadMcpServers()
+
+      expect(setMcpServers).toHaveBeenCalledOnce()
+      hoisted.captured.mockQueryMcpServerStatus.mockResolvedValueOnce([])
+      expect(await backend.getMcpServerStatus()).toEqual([{ name: 'broken', status: 'failed', error: 'spawn failed' }])
+    })
   })
 
   describe('setter write-through survives idle release', () => {

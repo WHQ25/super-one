@@ -2,6 +2,7 @@ import type {
   AskUserQuestionRequest,
   ChatMessage,
   CodexReasoningEffort,
+  ConfigConfirmPayload,
   EffortLevel,
   PermissionMode,
   SandboxMode,
@@ -24,7 +25,7 @@ export type NodeTranscriptBlock = {
 
 export type NodePendingInteraction = Pick<PermissionRequest, 'decisionReason' | 'blockedPath' | 'requiresHumanApproval' | 'schemaForm' | 'elicitationForm' | 'subtitle' | 'riskLevel' | 'supportsAlwaysPersist' | 'inputRequest' | 'permissionDetails' | 'serverLabel' | 'elicitationUrl' | 'elicitationId' | 'elicitationAcceptOnOpen'> & {
   interactionId: string
-  kind?: 'permission' | 'question' | 'plan' | 'session_agents_confirm' | 'session_cleanup_confirm'
+  kind?: 'permission' | 'question' | 'plan' | 'session_agents_confirm' | 'session_cleanup_confirm' | 'config_confirm'
   toolName?: string
   toolUseId?: string
   input?: Record<string, unknown>
@@ -39,6 +40,7 @@ export type NodePendingInteraction = Pick<PermissionRequest, 'decisionReason' | 
   }
   /** Permanent-delete confirm when kind === 'session_cleanup_confirm'. */
   sessionCleanupConfirm?: SessionCleanupConfirmPayload
+  configConfirm?: ConfigConfirmPayload
 }
 
 export type NodeSessionSnapshot = {
@@ -120,6 +122,21 @@ export function nodePendingToPermissionRequest(
       serverName: pending.serverName || 'superone',
       message: pending.message || 'Delete these sessions permanently?',
       sessionCleanupConfirm: { sessions },
+    }
+  }
+  if (pending.kind === 'config_confirm' && pending.configConfirm) {
+    return {
+      requestId: pending.interactionId,
+      lifetime: 'session',
+      toolName: pending.toolName || 'mcp__superone__config_apply',
+      toolUseId: pending.toolUseId ?? pending.interactionId,
+      input: pending.input && typeof pending.input === 'object' ? pending.input : {},
+      allowAlwaysAllow: false,
+      requiresHumanApproval: true,
+      requestKind: 'config_confirm',
+      serverName: pending.serverName || 'superone',
+      message: pending.message || 'Confirm changes',
+      configConfirm: pending.configConfirm,
     }
   }
   // Permission UI only — question/plan use dedicated mappers below.

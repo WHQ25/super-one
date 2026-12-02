@@ -1865,6 +1865,16 @@ describe('CodexBackend unsupported operations degrade gracefully', () => {
     await expect(backend.reloadMcpServers()).resolves.toBeUndefined()
   })
 
+  it('reloadSkills calls skills/list with forceReload and notifies watcher', async () => {
+    const request = vi.fn(async () => ({ data: [] }))
+    const session = (backend as unknown as { session: { connectionHandle: unknown } }).session
+    session.connectionHandle = { connection: { request }, close: vi.fn(), getStderr: () => '', onClosed: vi.fn(() => () => {}) }
+
+    await backend.reloadSkills()
+
+    expect(request).toHaveBeenCalledWith('skills/list', { cwds: ['/tmp/proj'], forceReload: true })
+  })
+
   it('updates the active turn reviewer when permission mode changes', async () => {
     const request = vi.fn(async () => ({ status: 'applied' }))
     const session = (backend as unknown as {

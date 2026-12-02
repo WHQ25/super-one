@@ -48,6 +48,14 @@ export interface GoalCapability {
  * 3. Replace the corresponding `provider === 'codex'` check at the call site
  *    with `HARNESS_CAPABILITIES[provider].supportsXxx`.
  */
+export type ToolReloadMode = 'instant' | 'live' | 'next-turn' | 'rebuild' | 'unsupported'
+
+export interface BotToolReloadCapability {
+  mcp: ToolReloadMode
+  skill: ToolReloadMode
+  miniapp: ToolReloadMode
+}
+
 export interface HarnessCapabilities {
   /** Official-account realtime backend; host/native availability is negotiated separately. */
   supportsRealtimeVoice?: boolean
@@ -91,6 +99,7 @@ export interface HarnessCapabilities {
    * no project layer (dsh).
    */
   botToolServers: 'any-cwd' | 'home-only' | 'none'
+  botToolReload: BotToolReloadCapability
   /**
    * The backend's `reloadMcpServers` reconnects external servers whose config
    * changed, the cwd's and a bot's, without restarting the runtime. False: the
@@ -181,6 +190,7 @@ const ACP_PROTOCOL_CAPABILITIES = {
   supportsQueuedSteer: true,
   supportsAdditionalDirs: true,
   botToolServers: 'any-cwd' as const,
+  botToolReload: { mcp: 'rebuild' as const, skill: 'rebuild' as const, miniapp: 'instant' as const },
   mcpServersHotReload: false,
   supportsFork: true,
   supportsNativeFork: true,
@@ -209,8 +219,8 @@ export const HARNESS_CAPABILITIES: Record<HarnessId, HarnessCapabilities> = {
     // SDK `additionalDirectories`.
     supportsAdditionalDirs: true,
     botToolServers: 'any-cwd',
-    // External servers ride `mcpServers` at launch; its reload only refreshes in-process tools.
-    mcpServersHotReload: false,
+    botToolReload: { mcp: 'live', skill: 'live', miniapp: 'instant' },
+    mcpServersHotReload: true,
     // SDK `forkSession()` copies + remaps the transcript jsonl.
     supportsFork: true,
     supportsNativeFork: true,
@@ -246,6 +256,7 @@ export const HARNESS_CAPABILITIES: Record<HarnessId, HarnessCapabilities> = {
     // sandbox_workspace_write.writable_roots, re-sent every turn.
     supportsAdditionalDirs: true,
     botToolServers: 'any-cwd',
+    botToolReload: { mcp: 'rebuild', skill: 'live', miniapp: 'instant' },
     // Thread `config.mcp_servers` is fixed at thread/start and thread/resume.
     mcpServersHotReload: false,
     // app-server thread fork, truncatable at a turn id.
@@ -268,6 +279,7 @@ export const HARNESS_CAPABILITIES: Record<HarnessId, HarnessCapabilities> = {
   },
   'acp-grok': {
     ...ACP_PROTOCOL_CAPABILITIES,
+    botToolReload: { mcp: 'live', skill: 'rebuild', miniapp: 'instant' },
     // `x.ai/session/update_mcp_servers` swaps the live list.
     mcpServersHotReload: true,
     goal: {
@@ -305,6 +317,7 @@ export const HARNESS_CAPABILITIES: Record<HarnessId, HarnessCapabilities> = {
     // Single `directory` only.
     supportsAdditionalDirs: false,
     botToolServers: 'any-cwd',
+    botToolReload: { mcp: 'live', skill: 'live', miniapp: 'instant' },
     // `experimental.mcp.add` on the running server.
     mcpServersHotReload: true,
     // Server-side `forkSession(id, anchor)` + `moveSession`.
@@ -341,6 +354,7 @@ export const HARNESS_CAPABILITIES: Record<HarnessId, HarnessCapabilities> = {
     // Node one-shot turns report this false.
     supportsAdditionalDirs: true,
     botToolServers: 'any-cwd',
+    botToolReload: { mcp: 'next-turn', skill: 'next-turn', miniapp: 'instant' },
     // `reload()` rebuilds the servers passed on the next send.
     mcpServersHotReload: true,
     supportsFork: true,
@@ -387,6 +401,7 @@ export const HARNESS_CAPABILITIES: Record<HarnessId, HarnessCapabilities> = {
     // Single cwd.
     supportsAdditionalDirs: false,
     botToolServers: 'none',
+    botToolReload: { mcp: 'unsupported', skill: 'live', miniapp: 'instant' },
     mcpServersHotReload: false,
     // `runtime.forkSession` copies the log prefix up to an event seq.
     supportsFork: true,

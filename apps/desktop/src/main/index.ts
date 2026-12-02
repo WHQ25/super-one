@@ -146,6 +146,8 @@ import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilit
 import { BotReviewer } from './bots/bot-review'
 import { BotRoutineRunner } from './bots/bot-routines'
 import { BotToolsReloader } from './bots/bot-tools-reload'
+import { syncBotMiniApps } from './bots/bot-miniapp-sync'
+import { authorizeProjectMcpServers } from '@superone/runtime/fs/mcp-config-claude'
 import { getRoomFloor, RoomFloor, setRoomFloor } from './bots/bot-rooms'
 import { BotWorkRequests, getBotWorkRequests, setBotWorkRequests } from './bots/bot-work-requests'
 import { botPauseHooks } from './bots/bot-pause'
@@ -157,7 +159,8 @@ import { setComputerUseGrantScopes } from './computer-use/grant-owner'
 import { setDeviceAgentGrantsResolver } from './device-agent'
 import { nodeConnectionSync } from './bots/bot-node-routines'
 import { setReactionsChangedListener } from './db-bot-reactions'
-import { copyBotMcpServers, setBotToolScopeResolver } from './bots/bot-tools-scope'
+import { copyBotMcpServers, setBotMcpSecretResolver, setBotToolScopeResolver } from './bots/bot-tools-scope'
+import { resolveBotMcpSecrets } from './bots/bot-secrets'
 import { setHostConfirmWaitsForever } from './session/host-confirm-registry'
 import { collaborationStore, notifyCollaborationMailboxChanged } from './session/collaboration-mailbox'
 import { setBotNotifier } from './mcp/bot-notify-tools'
@@ -772,7 +775,15 @@ configureBotService({
   },
 })
 botReviewer = new BotReviewer({ sessions: sessionManager, bots: getBotService()!, superoneHome, remoteThread: (bot, sessionId) => nodeReviewThread(bot, sessionId, superoneHome), baselines: { get: botReviewBaseline, set: setBotReviewBaseline } })
-botToolsReloader = new BotToolsReloader({ bots: getBotService()!, sessions: sessionManager })
+botToolsReloader = new BotToolsReloader({
+  bots: getBotService()!,
+  sessions: sessionManager,
+  syncMiniApps: syncBotMiniApps,
+  authorizeClaudeMcp: (botHome, names) => authorizeProjectMcpServers(names, botHome),
+  resolveServerSecrets: (botId, configs) => resolveBotMcpSecrets(botId, configs),
+})
+BotToolsReloader.setInstance(botToolsReloader)
+setBotMcpSecretResolver((botId, configs) => resolveBotMcpSecrets(botId, configs))
 setRoomFloor(new RoomFloor({
   sessions: sessionManager,
   bots: getBotService()!,
@@ -820,7 +831,9 @@ setHostToolReach(botDesktopReach(() => import('./environment/bot-node-port').the
 setOtherMachinesPolicy(botSessionRecordsRefusal)
 setBotToolScopeResolver((sessionId) => {
   const owner = getBotService()?.isEnabled() ? getBotService()!.sessionBot(sessionId) : null
-  return owner && !owner.review && owner.bot.homePath && owner.bot.spec ? { home: owner.bot.homePath, harnessId: owner.bot.spec.runtime.harnessId } : null
+  return owner && !owner.review && owner.bot.homePath && owner.bot.spec
+    ? { botId: owner.bot.id, home: owner.bot.homePath, harnessId: owner.bot.spec.runtime.harnessId }
+    : null
 })
 const mainPluginHost = getMainPluginHost()
 mainPluginHost.mount(createReviewMainPlugin({ sessionManager }))

@@ -180,7 +180,7 @@ function legacyOf(method: string): AuthScope | null {
   if (
     method.startsWith('session.') || method.startsWith('sessionList.')
     || method.startsWith('draft.') || method.startsWith('collaboration.')
-    || method.startsWith('composer.') || method === 'bot.setPaused'
+    || method.startsWith('composer.') || method.startsWith('bot.')
   ) {
     return 'session:operate'
   }
@@ -235,7 +235,7 @@ function capabilityOfName(method: string): CapabilityId | null {
     || method.startsWith('artifact.')
     || method === 'invocation.raiseInteraction'
     || method === 'topic.unsubscribe'
-    || method === 'bot.setPaused'
+    || method.startsWith('bot.')
     || method === 'mesh.roster'
     || method === 'mesh.sync'
     || method === 'mesh.deliverRemoval'

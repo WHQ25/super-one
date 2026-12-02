@@ -49,6 +49,8 @@ import type { ProviderStore } from '../provider/provider-store'
 import { buildHarnessEnvWithProxy, resolveHarnessService } from '../provider/resolve-service'
 import { buildCodexAttachmentInput } from '@superone/runtime/session/attachment-turn'
 import { ensureMcpMerge, type McpMergeMode } from '@superone/runtime/fs'
+import { prependBotCliPath } from '@superone/runtime/fs/bot-tools'
+import type { McpServerInfo } from '@superone/shared/agent-types'
 import { openTurnAndStream, type SplitCodexAssistant } from './codex-live-turn'
 import { codexElicitationRequest } from '@superone/codex/elicitation'
 import { createCodexPromptPrediction, type CodexPromptPrediction } from '@superone/codex/prompt-prediction'
@@ -83,9 +85,9 @@ export interface NodeCodexRunnerOptions {
    * Set `host-action-only` or env `SUPERONE_MCP_MERGE=0` for host-action only.
    */
   mcpMergeMode?: McpMergeMode
-  /** Override home / CODEX_HOME for MCP paths (tests). */
   homeDir?: string
   codexHome?: string
+  resolveBotTools?: NodeClaudeRunnerOptions['resolveBotTools']
 }
 
 /** Production multi-dispatch options (Codex Stage 4 + Claude Stage 5-E + ACP/OpenCode). */
@@ -361,12 +363,14 @@ export function createNodeCodexTurnRunner(opts: NodeCodexRunnerOptions): TurnRun
           resolveHarnessService(opts.providers, 'codex', input.apiProviderId),
         )
       : {}
-    let authEnv: NodeJS.ProcessEnv = {
+    const botScope = opts.resolveBotTools?.(input.session.sessionId) ?? null
+    const rawAuthEnv: NodeJS.ProcessEnv = {
       ...process.env,
       ...opts.env,
       ...providerEnv,
       ...(input.sessionDir ? { SUPERONE_SESSION_DIR: input.sessionDir } : {}),
     }
+    let authEnv = prependBotCliPath(botScope?.botHome, rawAuthEnv) as NodeJS.ProcessEnv
 
     if (isCodexAccountProvider(input.apiProviderId)) {
       authEnv = nodeCodexAccountStore(opts.nodeHome).environment(input.apiProviderId!, authEnv)
@@ -383,6 +387,8 @@ export function createNodeCodexTurnRunner(opts: NodeCodexRunnerOptions): TurnRun
       env: authEnv,
       homeDir: opts.homeDir,
       codexHome: opts.codexHome,
+      botHome: botScope?.botHome,
+      botSecrets: botScope?.secrets,
     })
     // `ensureCodexThread` puts SuperOne's own instructions ahead of this append.
     const developerInstructions = input.systemPromptAppend?.trim()
@@ -666,6 +672,32 @@ export function createNodeCodexTurnRunner(opts: NodeCodexRunnerOptions): TurnRun
     const ids = [...liveBySession.keys()]
     await Promise.all(ids.map((id) => disposeLive(id)))
   }
+  const codexExt = runner as TurnRunner & {
+    reloadSkills?: (sessionId: string) => Promise<void>
+    getMcpServerStatus?: (sessionId: string) => Promise<McpServerInfo[] | undefined>
+  }
+  codexExt.reloadSkills = async (sessionId: string) => {
+    const live = liveBySession.get(sessionId)
+    if (!live?.threadId) return
+    await live.client.request('skills/list', { cwds: [live.cwd], forceReload: true })
+  }
+  codexExt.getMcpServerStatus = async (sessionId: string) => {
+    const live = liveBySession.get(sessionId)
+    if (!live) return undefined
+    try {
+      const res = (await live.client.request('mcpServerStatus/list', {})) as {
+        data?: Array<{ name?: string; tools?: Record<string, unknown>; authStatus?: string }>
+      }
+      if (!Array.isArray(res?.data)) return []
+      return res.data.map((entry) => ({
+        name: String(entry.name ?? ''),
+        status: entry.authStatus === 'not_logged_in' ? 'needs-auth' : 'connected',
+        tools: entry.tools ? Object.keys(entry.tools).map((name) => ({ name })) : [],
+      }))
+    } catch {
+      return undefined
+    }
+  }
   runner.listActiveRuntimes = () => [...liveBySession.entries()].map(([sessionId, live]) => ({
     sessionId,
     lastActivityAt: live.lastActivityAt,
@@ -819,6 +851,7 @@ export function createProductionTurnRunner(opts: NodeProductionRunnerOptions): T
     createHostActionClaudeMcp: opts.createHostActionClaudeMcp,
     mcpMergeMode: opts.mcpMergeMode,
     homeDir: opts.homeDir,
+    resolveBotTools: opts.resolveBotTools,
   })
   const acpOpenCode = createAcpOpenCodeProductionRouter({
     allowSimulatedFallback: opts.allowSimulatedFallback,
@@ -831,6 +864,7 @@ export function createProductionTurnRunner(opts: NodeProductionRunnerOptions): T
     env: Object.fromEntries(Object.entries(opts.env ?? {}).filter((entry): entry is [string, string] => typeof entry[1] === 'string')),
     getAcpMcpServers: opts.getAcpHostActionMcpServers,
     getOpenCodeSuperoneMcp: opts.getOpenCodeHostActionMcp,
+    resolveBotTools: opts.resolveBotTools,
   })
   const cursor = createCursorTurnRunner({
     allowSimulatedFallback: opts.allowSimulatedFallback,
@@ -942,6 +976,29 @@ export function createProductionTurnRunner(opts: NodeProductionRunnerOptions): T
     ...(acpOpenCode.listActiveRuntimes?.() ?? []),
   ]
   runner.codexVoice = codex.codexVoice
+  const claudeExt = claude as TurnRunner & {
+    reloadMcpServers?: (sessionId: string) => Promise<McpServerInfo[] | undefined>
+    reloadSkills?: (sessionId: string) => Promise<void>
+    getMcpServerStatus?: (sessionId: string) => Promise<McpServerInfo[] | undefined>
+  }
+  const codexOnlyExt = codex as TurnRunner & {
+    reloadSkills?: (sessionId: string) => Promise<void>
+    getMcpServerStatus?: (sessionId: string) => Promise<McpServerInfo[] | undefined>
+  }
+  const prodExt = runner as TurnRunner & {
+    reloadMcpServers?: (sessionId: string) => Promise<McpServerInfo[] | undefined>
+    reloadSkills?: (sessionId: string) => Promise<void>
+    getMcpServerStatus?: (sessionId: string) => Promise<McpServerInfo[] | undefined>
+  }
+  prodExt.reloadMcpServers = (sessionId) => claudeExt.reloadMcpServers?.(sessionId) ?? Promise.resolve(undefined)
+  prodExt.reloadSkills = async (sessionId) => {
+    await Promise.all([
+      claudeExt.reloadSkills?.(sessionId),
+      codexOnlyExt.reloadSkills?.(sessionId),
+    ])
+  }
+  prodExt.getMcpServerStatus = async (sessionId) =>
+    (await claudeExt.getMcpServerStatus?.(sessionId)) ?? (await codexOnlyExt.getMcpServerStatus?.(sessionId))
 
   return runner
 }

@@ -5,12 +5,12 @@
  */
 
 import { useTranslation } from 'react-i18next'
-import { Bot } from 'lucide-react'
+import { Bot, KeyRound, Wrench } from 'lucide-react'
 import { decode as toonDecode } from '@toon-format/toon'
 import { formatUnreadCount } from '@superone/shared/bot'
 import { ExpandableToolRow } from './ToolRow'
 
-export type BotToolName = 'bot_list' | 'bot_apply' | 'bot_delete'
+export type BotToolName = 'bot_list' | 'bot_apply' | 'bot_delete' | 'bot_tools_reload' | 'bot_request_secret'
 
 export interface BotToolBlockPresenterProps {
   toolName: BotToolName
@@ -161,6 +161,83 @@ export function BotToolBlockPresenter({
     )
   }
 
+  if (toolName === 'bot_tools_reload') {
+    const reloadIcon = <Wrench className="size-3 shrink-0 text-muted-foreground" />
+    const added = asArray(rec?.added).filter((entry): entry is string => typeof entry === 'string')
+    const removed = asArray(rec?.removed).filter((entry): entry is string => typeof entry === 'string')
+    const servers = asArray(rec?.servers).map((row) => asRecord(row) ?? {})
+    const mode = str(rec?.mode)
+    const modeNoticeKey = mode === 'next-turn' ? 'nextTurn' : (mode === 'instant' || mode === 'live' || mode === 'rebuild' ? mode : '')
+    const modeLabel = modeNoticeKey ? t(`chat.botNotice.tools.mode.${modeNoticeKey}`) : mode
+    const label = isStreaming
+      ? t(`${k}.reloadingTools`)
+      : interrupted
+        ? t(`${k}.reloadTools`)
+        : status === 'pending_reload'
+          ? t(`${k}.toolsReloadPending`)
+          : status === 'no_changes'
+            ? t(`${k}.noToolChanges`)
+            : t(`${k}.toolsReloaded`)
+    const deltaParts = [
+      ...added.map((entry) => `+${entry.replace(/^(server|skill|app):/, '')}`),
+      ...removed.map((entry) => `−${entry.replace(/^(server|skill|app):/, '')}`),
+    ]
+    const summary = errorMessage
+      ?? (isStreaming
+        ? (str(params.scope) || undefined)
+        : (deltaParts.join(', ') || modeLabel || undefined))
+    const hasDetails = Boolean(modeLabel || added.length || removed.length || servers.length)
+    return (
+      <ExpandableToolRow
+        icon={reloadIcon}
+        label={label}
+        summary={summary}
+        streaming={isStreaming}
+        tone={rowTone}
+        expandable={allowExpand && rowTone === 'default' && hasDetails}
+      >
+        <div className="space-y-1">
+          {modeLabel ? <FieldRow label={t(`${k}.fields.mode`)} value={modeLabel} /> : null}
+          {added.length ? <FieldRow label={t(`${k}.fields.added`)} value={added.join(', ')} /> : null}
+          {removed.length ? <FieldRow label={t(`${k}.fields.removed`)} value={removed.join(', ')} /> : null}
+          {servers.length ? (
+            <FieldRow
+              label={t(`${k}.fields.servers`)}
+              value={servers.map((server) => {
+                const name = str(server.name)
+                const st = str(server.status)
+                const err = str(server.error)
+                return err ? `${name} (${st}: ${err})` : `${name} (${st})`
+              }).join(', ')}
+            />
+          ) : null}
+        </div>
+      </ExpandableToolRow>
+    )
+  }
+
+  if (toolName === 'bot_request_secret') {
+    const secretIcon = <KeyRound className="size-3 shrink-0 text-muted-foreground" />
+    const subject = str(params.label) || str(params.name) || str(rec?.name) || undefined
+    const label = isStreaming
+      ? t(`${k}.requestingSecret`)
+      : interrupted
+        ? t(`${k}.requestSecret`)
+        : status === 'already_exists'
+          ? t(`${k}.secretExists`)
+          : t(`${k}.secretSaved`)
+    return (
+      <ExpandableToolRow
+        icon={secretIcon}
+        label={label}
+        summary={errorMessage ?? subject}
+        streaming={isStreaming}
+        tone={rowTone}
+        expandable={false}
+      />
+    )
+  }
+
   const deleted = asArray(rec?.deleted).map((row) => asRecord(row) ?? {})
   const requested = asArray(params.ids).length
   const label = isStreaming ? t(`${k}.confirmingDelete`) : interrupted ? t(`${k}.deleteBots`) : t(`${k}.botsDeleted`)
@@ -172,5 +249,9 @@ export function BotToolBlockPresenter({
 }
 
 export function isBotToolName(name: string): name is BotToolName {
-  return name === 'bot_list' || name === 'bot_apply' || name === 'bot_delete'
+  return name === 'bot_list'
+    || name === 'bot_apply'
+    || name === 'bot_delete'
+    || name === 'bot_tools_reload'
+    || name === 'bot_request_secret'
 }

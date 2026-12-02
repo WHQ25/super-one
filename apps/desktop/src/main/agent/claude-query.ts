@@ -1,4 +1,4 @@
-import { query, type CanUseTool, type HookCallback, type OnElicitation, type Options, type Query, type SDKUserMessage, type SessionCronSummary } from '@anthropic-ai/claude-agent-sdk'
+import { query, type CanUseTool, type HookCallback, type McpSdkServerConfigWithInstance, type OnElicitation, type Options, type Query, type SDKUserMessage, type SessionCronSummary } from '@anthropic-ai/claude-agent-sdk'
 import { botMcpServersForSession } from '../bots/bot-tools-scope'
 import { randomUUID } from 'node:crypto'
 import { resolveMappedClaudeModelId } from '@superone/shared/agent-types'
@@ -201,8 +201,7 @@ export function buildClaudeOptions(opts: SessionQueryOptions): Options {
       PreToolUse: [{ hooks: [denySubagentSessionRename], onFailure: 'block' }],
       ...(opts.onSessionCrons ? { Stop: [sessionCronsStopHook(opts.onSessionCrons)] } : {}),
     },
-    // A bot's own servers ride every session of the bot, a work session in a checkout included.
-    mcpServers: { ...botMcpServersForSession(opts.superoneSessionId), 'superone': createSuperoneMcpServer(opts.superoneSessionId, opts.projectPath) } as NonNullable<Options['mcpServers']>,
+    mcpServers: { 'superone': createSuperoneMcpServer(opts.superoneSessionId, opts.projectPath) } as NonNullable<Options['mcpServers']>,
     ...(opts.enabledSkills ? { skills: opts.enabledSkills } : {}),
     ...(opts.askUserQuestionPreviewFormat
       ? { toolConfig: { askUserQuestion: { previewFormat: opts.askUserQuestionPreviewFormat } } }
@@ -217,6 +216,7 @@ export interface BackgroundTaskInfo {
 
 export interface SessionQueryHandle {
   query: Query
+  superoneMcpServer?: McpSdkServerConfigWithInstance
   /** The query's mod surface (Claude Code mods' interface); see `@superone/claude/mod-surface`. */
   modSurface: ModSurface
   iterationDone: Promise<void>
@@ -291,7 +291,14 @@ export function createSessionQuery(
     isClosing: options.isClosing,
   })
 
-  return { query: q, modSurface, iterationDone, spawnAbortController, activeBackgroundTasks }
+  return {
+    query: q,
+    superoneMcpServer: sdkOptions.mcpServers?.superone as McpSdkServerConfigWithInstance | undefined,
+    modSurface,
+    iterationDone,
+    spawnAbortController,
+    activeBackgroundTasks,
+  }
 }
 
 export interface IterateMessagesOptions {

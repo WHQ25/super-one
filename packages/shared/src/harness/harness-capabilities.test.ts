@@ -64,7 +64,13 @@ describe('resolveGoalCapability', () => {
   it('carries a bot\'s servers into any cwd wherever the host builds the list, and reloads them live only where the runtime can', () => {
     const ids = Object.keys(HARNESS_CAPABILITIES) as Array<keyof typeof HARNESS_CAPABILITIES>
     expect(ids.filter((id) => HARNESS_CAPABILITIES[id].botToolServers !== 'any-cwd')).toEqual(['dsh'])
-    expect(ids.filter((id) => HARNESS_CAPABILITIES[id].mcpServersHotReload).sort()).toEqual(['acp-grok', 'cursor', 'opencode'])
+    expect(ids.filter((id) => HARNESS_CAPABILITIES[id].mcpServersHotReload).sort()).toEqual(['acp-grok', 'claude', 'cursor', 'opencode'])
+    for (const id of ids) {
+      expect(HARNESS_CAPABILITIES[id].botToolReload.miniapp).toBe('instant')
+    }
+    expect(HARNESS_CAPABILITIES.claude.botToolReload).toEqual({ mcp: 'live', skill: 'live', miniapp: 'instant' })
+    expect(HARNESS_CAPABILITIES.codex.botToolReload).toEqual({ mcp: 'rebuild', skill: 'live', miniapp: 'instant' })
+    expect(HARNESS_CAPABILITIES.dsh.botToolReload).toEqual({ mcp: 'unsupported', skill: 'live', miniapp: 'instant' })
   })
 
   it('returns the harness entry for non-ACP harnesses', () => {

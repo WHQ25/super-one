@@ -6,7 +6,7 @@ import { isAllowedSessionCwd } from './session-cwd'
 import { existsSync, mkdirSync, readdirSync, statSync, watch, type FSWatcher } from 'node:fs'
 import { arch, cpus, freemem, homedir, hostname, platform, totalmem, uptime } from 'node:os'
 import { parseMessageDisplay } from '@superone/shared/message-display'
-import type { AgentEvent } from '@superone/shared/agent-types'
+import type { AgentEvent, ConfigConfirmPayload } from '@superone/shared/agent-types'
 import { botLearnedNotice, parseLearnedNotes } from '@superone/shared/bot'
 import { forwardedVoiceDelegation } from '@superone/shared/voice-delegation'
 import { MOD_UI_MUTATING_OPS, MOD_UI_UNAVAILABLE, type ModUiOp, type ModUiRequest } from '@superone/shared/mod-ui'
@@ -523,6 +523,7 @@ const HANDLERS: Readonly<Record<string, (payload: unknown, ctx: RpcContext, meth
   'session.setTags': (payload, ctx) => handleSessionSetTags(payload, ctx),
   'session.setUiFlags': (payload, ctx) => handleSessionSetUiFlags(payload, ctx),
   'session.appendBotNotice': (payload, ctx) => handleSessionAppendBotNotice(payload, ctx),
+  'session.requestConfigConfirm': (payload, ctx) => handleSessionRequestConfigConfirm(payload, ctx),
   'bot.setPaused': (payload, ctx) => handleBotSetPaused(payload, ctx),
   'session.cleanup': (payload, ctx) => handleSessionCleanup(payload, ctx),
   'collaboration.listProfiles': (payload, ctx) => handleCollaborationListProfiles(payload, ctx),
@@ -2820,6 +2821,33 @@ async function handleSessionCleanup(payload: unknown, ctx: RpcContext): Promise<
  * desktop drove, and names the notes it changed. Only the bot's own home
  * sessions take one; the row is never sent to the model.
  */
+async function handleSessionRequestConfigConfirm(payload: unknown, ctx: RpcContext): Promise<RpcResult> {
+  const denied = requireScopes(ctx.client, OPERATION_SCOPES.operateSession)
+  if (denied) return denied
+  if (typeof ctx.sessions.requestConfigConfirm !== 'function') return unsupported('session.requestConfigConfirm')
+  const p = asRecord(payload)
+  const sessionId = typeof p.sessionId === 'string' ? p.sessionId.trim() : ''
+  const message = typeof p.message === 'string' ? p.message.trim() : ''
+  const configConfirm = p.configConfirm && typeof p.configConfirm === 'object' ? p.configConfirm as ConfigConfirmPayload : null
+  if (!sessionId || !message || !configConfirm) {
+    return { error: { code: 'invalid_argument', message: 'sessionId, message, and configConfirm are required' } }
+  }
+  try {
+    return {
+      result: await ctx.sessions.requestConfigConfirm({
+        sessionId,
+        ...(typeof p.interactionId === 'string' && p.interactionId.trim() ? { interactionId: p.interactionId.trim() } : {}),
+        ...(typeof p.toolName === 'string' && p.toolName.trim() ? { toolName: p.toolName.trim() } : {}),
+        ...(p.input && typeof p.input === 'object' && !Array.isArray(p.input) ? { input: p.input as Record<string, unknown> } : {}),
+        message,
+        configConfirm,
+      }),
+    }
+  } catch (err) {
+    return mapThrown(err)
+  }
+}
+
 function handleSessionAppendBotNotice(payload: unknown, ctx: RpcContext): RpcResult {
   const denied = requireScopes(ctx.client, OPERATION_SCOPES.operateSession)
   if (denied) return denied

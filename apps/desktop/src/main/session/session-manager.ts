@@ -226,7 +226,7 @@ export class SessionManagerImpl implements SessionManagerContract {
   }
 
   invalidateProjectResources(cwd: string): void {
-    this.projectResources.invalidate(cwd)
+    this.projectResources.invalidateProject(cwd)
   }
 
   createSession(opts: SessionCreateOptions): SessionContract {

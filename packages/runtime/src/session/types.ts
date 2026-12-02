@@ -1,7 +1,7 @@
 import type { McpAppsBinding, McpAppOrigin, McpAppsProvider } from '@superone/shared/mcp-apps'
 import type { SessionControlHolder, SessionTurnEvent } from '@superone/shared/environment'
 import type { MessageDisplayFields } from '@superone/shared/message-display'
-import type { AgentEvent, ChatMessageSource, PermissionRequest, SendFailure, SessionCleanupConfirmPayload } from '@superone/shared/agent-types'
+import type { AgentEvent, ChatMessageSource, ConfigConfirmPayload, PermissionRequest, SendFailure, SessionCleanupConfirmPayload } from '@superone/shared/agent-types'
 import type { ModUiOp, ModUiRequest, ModUiResult } from '@superone/shared/mod-ui'
 
 export type SessionStatus =
@@ -195,7 +195,7 @@ export interface TranscriptBlock extends MessageDisplayFields {
 
 export interface PendingInteraction extends Pick<PermissionRequest, 'decisionReason' | 'defaultToNo' | 'blockedPath' | 'schemaForm' | 'elicitationForm' | 'subtitle' | 'riskLevel' | 'supportsAlwaysPersist' | 'inputRequest' | 'permissionDetails' | 'serverLabel' | 'elicitationUrl' | 'elicitationId' | 'elicitationAcceptOnOpen'> {
   interactionId: string
-  kind: 'permission' | 'question' | 'plan' | 'session_agents_confirm' | 'session_cleanup_confirm'
+  kind: 'permission' | 'question' | 'plan' | 'session_agents_confirm' | 'session_cleanup_confirm' | 'config_confirm'
   toolName?: string
   toolUseId?: string
   input?: Record<string, unknown>
@@ -210,6 +210,7 @@ export interface PendingInteraction extends Pick<PermissionRequest, 'decisionRea
   }
   /** Permanent-delete confirm when kind === 'session_cleanup_confirm'. */
   sessionCleanupConfirm?: SessionCleanupConfirmPayload
+  configConfirm?: ConfigConfirmPayload
   /** Rich permission requestKind for desktop UI (e.g. session_agents_confirm). */
   requestKind?: string
   message?: string
@@ -235,6 +236,16 @@ export interface SessionCleanupConfirmInput {
   sessions: NonNullable<PendingInteraction['sessionCleanupConfirm']>['sessions']
   message: string
   finalIds: string[]
+  signal?: AbortSignal
+}
+
+export interface SessionConfigConfirmInput {
+  sessionId: string
+  interactionId?: string
+  toolName?: string
+  input?: Record<string, unknown>
+  message: string
+  configConfirm: ConfigConfirmPayload
   signal?: AbortSignal
 }
 

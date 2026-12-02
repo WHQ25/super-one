@@ -74,6 +74,7 @@ import {
   type PendingInteraction,
   type PermissionDecision,
   type SessionCleanupConfirmInput,
+  type SessionConfigConfirmInput,
   type PlanDecisionResult,
   type QuestionAnswers,
   type SessionStatus,
@@ -2680,7 +2681,7 @@ export class SessionRuntime {
     }
 
     // Multi-launch collab and session_cleanup delete share one confirm waiter.
-    if (pending.kind === 'session_agents_confirm' || pending.kind === 'session_cleanup_confirm') {
+    if (pending.kind === 'session_agents_confirm' || pending.kind === 'session_cleanup_confirm' || pending.kind === 'config_confirm') {
       const waiter = this.agentsConfirmWaiters.get(input.interactionId)
       if (!waiter || waiter.sessionId !== input.sessionId) {
         throw Object.assign(new Error('no matching pending agents confirm'), {
@@ -3034,6 +3035,113 @@ export class SessionRuntime {
     })
   }
 
+  requestConfigConfirm(input: SessionConfigConfirmInput): Promise<CleanupConfirmOutcome> {
+    const session = this.live.get(input.sessionId)
+    if (!session) return Promise.reject(Object.assign(new Error('session not found'), { code: 'not_found' }))
+    return this.queueInteraction<CleanupConfirmOutcome>(
+      session,
+      input.signal,
+      { action: 'cancel', reason: 'aborted' },
+      signal => this.presentConfigConfirm({ ...input, signal }),
+    )
+  }
+
+  private presentConfigConfirm(input: SessionConfigConfirmInput): Promise<CleanupConfirmOutcome> {
+    const session = this.live.get(input.sessionId)
+    if (!session) {
+      return Promise.reject(Object.assign(new Error('session not found'), { code: 'not_found' }))
+    }
+
+    const interactionId = input.interactionId?.trim() || `configconfirm_${Date.now()}_${randomUUID().slice(0, 8)}`
+    const interaction: PendingInteraction = {
+      interactionId,
+      kind: 'config_confirm',
+      toolName: input.toolName || 'mcp__superone__config_apply',
+      toolUseId: interactionId,
+      input: input.input ?? {},
+      createdAt: Date.now(),
+      requestKind: 'config_confirm',
+      serverName: 'superone',
+      message: input.message,
+      allowAlwaysAllow: false,
+      requiresHumanApproval: true,
+      configConfirm: input.configConfirm,
+    }
+
+    return new Promise<CleanupConfirmOutcome>((resolve) => {
+      let settled = false
+      session.pendingInteraction = interaction
+      session.updatedAt = Date.now()
+      this.persist(session)
+      this.events.appendSession({
+        sessionId: session.sessionId,
+        eventType: SESSION_DURABLE_EVENT.permissionRequested,
+        payload: interaction,
+      })
+
+      const finish = (result: CleanupConfirmOutcome): void => {
+        if (settled) return
+        settled = true
+        const waiter = this.agentsConfirmWaiters.get(interaction.interactionId)
+        if (waiter) {
+          clearTimeout(waiter.timer)
+          this.agentsConfirmWaiters.delete(interaction.interactionId)
+        }
+        if (session.pendingInteraction?.interactionId === interaction.interactionId) {
+          session.pendingInteraction = null
+          session.updatedAt = Date.now()
+          this.persist(session)
+        }
+        if (result.reason === 'responded') {
+          this.events.appendSession({
+            sessionId: session.sessionId,
+            eventType: SESSION_DURABLE_EVENT.permissionResponded,
+            payload: {
+              interactionId: interaction.interactionId,
+              decision: result.action === 'accept' ? 'allow' : result.action === 'cancel' ? 'cancel' : 'deny',
+              action: result.action,
+            },
+          })
+        } else {
+          this.events.appendSession({
+            sessionId: session.sessionId,
+            eventType: result.reason === 'timeout'
+              ? SESSION_DURABLE_EVENT.permissionTimeout
+              : SESSION_DURABLE_EVENT.permissionAborted,
+            payload: { interactionId: interaction.interactionId, decision: 'deny' },
+          })
+        }
+        resolve(result)
+      }
+
+      const timer = session.botOwner
+        ? (setTimeout(() => {}, 0) as ReturnType<typeof setTimeout>)
+        : setTimeout(() => finish({ action: 'cancel', reason: 'timeout' }), this.cleanupConfirmTimeoutMs)
+      if (session.botOwner) clearTimeout(timer)
+
+      this.agentsConfirmWaiters.set(interaction.interactionId, {
+        sessionId: session.sessionId,
+        settle: (result) => {
+          const action = result.action === 'accept' || result.action === 'decline' || result.action === 'cancel'
+            ? result.action
+            : 'cancel'
+          finish({
+            action,
+            reason: result.reason === 'timeout' || result.reason === 'aborted' ? result.reason : 'responded',
+          })
+        },
+        timer,
+      })
+
+      const signal = input.signal
+      if (signal?.aborted) {
+        finish({ action: 'cancel', reason: 'aborted' })
+        return
+      }
+      signal?.addEventListener('abort', () => finish({ action: 'cancel', reason: 'aborted' }), { once: true })
+    })
+  }
+
   respondQuestion(input: {
     sessionId: string
     interactionId: string
@@ -3239,7 +3347,7 @@ export class SessionRuntime {
       else session.pendingInteraction = null
       return
     }
-    if (pending.kind === 'session_agents_confirm' || pending.kind === 'session_cleanup_confirm') {
+    if (pending.kind === 'session_agents_confirm' || pending.kind === 'session_cleanup_confirm' || pending.kind === 'config_confirm') {
       const aw = this.agentsConfirmWaiters.get(pending.interactionId)
       if (aw) aw.settle({ action: 'cancel', reason: 'aborted' })
       else session.pendingInteraction = null

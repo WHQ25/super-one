@@ -32,7 +32,7 @@ import type {
   SessionProviderStore,
   SessionRuntime,
 } from '../session/index'
-import type { CleanupConfirmOutcome, SessionCleanupConfirmInput } from '../session/types'
+import type { CleanupConfirmOutcome, SessionCleanupConfirmInput, SessionConfigConfirmInput } from '../session/types'
 import type { HarnessInstallationStatus, SessionDetailMessage, SessionStreamMessage, TerminalStreamMessage, DraftStreamMessage, ClientStreamMessage, TopicNoticeMessage, TopicNoticeFrame } from '@superone/shared/environment'
 import type { TopicRef, TopicVersionCursor } from '@superone/shared/environment/topics'
 import type { SessionHistoryIndex } from '@superone/shared/session-history-index'
@@ -371,6 +371,7 @@ export interface SessionHostPort {
   messageCount?(sessionId: string): number
   /** Opens the session_cleanup delete card. Omitted by the desktop session host. */
   requestCleanupConfirm?(input: SessionCleanupConfirmInput): Promise<CleanupConfirmOutcome>
+  requestConfigConfirm?(input: SessionConfigConfirmInput): Promise<CleanupConfirmOutcome>
   close(sessionId: string): void | Promise<void>
   remove(sessionId: string): NodeSessionRecord | null | Promise<NodeSessionRecord | null>
 

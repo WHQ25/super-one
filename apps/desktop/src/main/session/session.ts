@@ -87,6 +87,7 @@ import { resolveVideoConfirm, rejectVideoConfirm } from '../mcp/media-tools'
 import { resolveSessionCleanupConfirm, rejectSessionCleanupConfirm } from '../mcp/session-archive-tools'
 import { resolveAutomationConfirm, rejectAutomationConfirm } from '../mcp/automation-tools'
 import { resolveBotConfirm, rejectBotConfirm } from '../mcp/bot-confirm'
+import { resolveBotSecretConfirm, rejectBotSecretConfirm } from '../mcp/bot-secret-confirm'
 import { resolveDeviceControlConfirm, rejectDeviceControlConfirm } from '../device-agent/control-confirm'
 import { resolveComputerUseGrant, rejectComputerUseGrant } from '../computer-use/grant-request'
 import { rejectMeshConfirmation, resolveMeshConfirmation } from './mesh-confirmation'
@@ -1442,6 +1443,7 @@ export class Session implements SessionContract {
       if (rejectSessionCleanupConfirm(requestId, reason ?? 'User cancelled')) return true
       if (rejectAutomationConfirm(requestId, reason ?? 'User cancelled')) return true
       if (rejectBotConfirm(requestId, reason ?? 'User cancelled')) return true
+      if (rejectBotSecretConfirm(requestId, reason ?? 'User cancelled')) return true
       if (rejectDeviceControlConfirm(requestId, reason ?? 'User cancelled')) return true
       if (rejectTerminalCommandConfirm(requestId, reason ?? 'User cancelled')) return true
       if (rejectComputerUseGrant(requestId, reason ?? 'User cancelled')) return true
@@ -1475,6 +1477,8 @@ export class Session implements SessionContract {
     } else if (resolveAutomationConfirm(requestId, allow ? 'accept' : 'decline', formAnswers)) {
       return true
     } else if (resolveBotConfirm(requestId, allow ? 'accept' : 'decline', formAnswers)) {
+      return true
+    } else if (resolveBotSecretConfirm(requestId, allow ? 'accept' : 'decline', formAnswers)) {
       return true
     } else if (resolveDeviceControlConfirm(
       requestId,
@@ -1647,6 +1651,15 @@ export class Session implements SessionContract {
     // process-wide MCP reconnect. Let the rebuild carry the tool change instead.
     if (this._needsRebuild) return
     return this.backend.reloadMcpServers()
+  }
+
+  async reloadSkills(): Promise<void> {
+    this.lease.assertMutation()
+    this.invalidateProjectResources?.(this.projectPath)
+    if (this.cwd && this.cwd !== this.projectPath) this.invalidateProjectResources?.(this.cwd)
+    if (!this.backendStarted) return
+    this.touchRuntimeActivity()
+    await this.backend.reloadSkills?.()
   }
 
   async toggleMcpServer(serverName: string, enabled: boolean): Promise<void> {
@@ -2250,6 +2263,17 @@ export class Session implements SessionContract {
   markNeedsRebuild(): void {
     this.assertNotDisposed()
     this._needsRebuild = true
+  }
+
+  async rebuildNow(): Promise<void> {
+    this.lease.assertMutation()
+    this.assertNotDisposed()
+    if (!this.backendStarted) return
+    await this.waitForRuntimeRelease()
+    this.assertNotDisposed()
+    this.lease.assertMutation()
+    await this.rebuildBackend()
+    this._needsRebuild = false
   }
 
   /**

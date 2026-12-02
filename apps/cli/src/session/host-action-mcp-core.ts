@@ -93,6 +93,7 @@ export interface CreateHostActionMcpServerOptions {
    * this node, so the node decides here instead of asking the desktop.
    */
   botWork?: NodeBotWorkHandler
+  botToolsReload?: (sessionId: string, args: Record<string, unknown>) => Promise<unknown>
   /** Terminal tabs on this node; absent where the host has no PTY runtime. */
   terminal?: NodeTerminalToolHandlers
   /**
@@ -176,6 +177,7 @@ export function createHostActionMcpServer(
   if (owner && owner.role !== 'work') {
     registerBotHostTools(server, superoneSessionId, requestHostAction)
     if (opts?.botWork) registerBotWorkTool(server, superoneSessionId, opts.botWork)
+    if (opts?.botToolsReload) registerBotToolsReloadTool(server, superoneSessionId, opts.botToolsReload)
   }
   // A bot keeps widget templates of its own in its home here, so every session of a bot may save one.
   if (owner) registerHostTool(server, superoneSessionId, requestHostAction, WIDGET_SAVE_DESCRIPTOR, 'unsafe')
@@ -274,7 +276,29 @@ export function registerHostActionTools(
  * to the user's channels, and the rooms and their log are kept there. A
  * replayed notification or post arrives twice; a replayed read changes nothing.
  */
-const BOT_HOST_TOOL_REPLAY: Record<string, HostActionReplayPolicy> = { notify_user: 'unsafe', room_send: 'unsafe', room_read: 'safe' }
+const BOT_HOST_TOOL_REPLAY: Record<string, HostActionReplayPolicy> = {
+  notify_user: 'unsafe',
+  room_send: 'unsafe',
+  room_read: 'safe',
+  bot_request_secret: 'unsafe',
+}
+
+function registerBotToolsReloadTool(
+  server: McpServer,
+  superoneSessionId: string,
+  reload: (sessionId: string, args: Record<string, unknown>) => Promise<unknown>,
+): void {
+  const tool = HOST_ACTION_BOT_NOTIFY_DESCRIPTORS.find((def) => def.name === 'bot_tools_reload')
+  if (!tool) return
+  server.registerTool(tool.name, { description: tool.description, inputSchema: jsonSchemaToZodShape(tool.inputSchema) }, async (args) => {
+    try {
+      const reply = (await reload(superoneSessionId, (args ?? {}) as Record<string, unknown>)) as { ok?: boolean }
+      return toolResultJson(reply, reply?.ok === false)
+    } catch (err) {
+      return collabErrorResult(err)
+    }
+  })
+}
 
 function registerBotWorkTool(server: McpServer, superoneSessionId: string, answer: NodeBotWorkHandler): void {
   const tool = HOST_ACTION_BOT_NOTIFY_DESCRIPTORS.find((def) => def.name === 'work_session_answer')!

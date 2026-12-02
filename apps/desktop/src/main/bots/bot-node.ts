@@ -12,6 +12,8 @@
  */
 
 import { join, posix } from 'node:path'
+import type { ConfigConfirmPayload, HarnessId } from '@superone/shared/agent-types'
+import type { BotToolKind, BotToolsView } from '@superone/shared/bot-management'
 import { botPermissionMode, botSystemPrompt, type BotRole } from '@superone/shared/bot'
 import type { AutomationCallMethod, AutomationCallMethods } from '@superone/shared/environment/automation-rpc'
 import { codexPresetForPermissionMode } from '@superone/shared/harness/harness-sandbox'
@@ -78,6 +80,19 @@ export interface BotNodePort {
   appendLearnedNotice(connectionId: string, sessionId: string, notes: Array<{ path: string; change: string }>): Promise<void>
   /** Tell the node the bot is paused or resumed (`bot.setPaused`); it answers with the work sessions it stopped. */
   setBotPaused(connectionId: string, botId: string, paused: boolean): Promise<{ stoppedWorkSessions: number }>
+  syncBotSecrets?(connectionId: string, botId: string, secrets: Record<string, string>): Promise<void>
+  requestConfigConfirm?(connectionId: string, input: {
+    sessionId: string
+    interactionId?: string
+    toolName?: string
+    input?: Record<string, unknown>
+    message: string
+    configConfirm: ConfigConfirmPayload
+  }): Promise<{ action: string; reason?: string }>
+  botTools?(connectionId: string, botId: string, harnessId: HarnessId): Promise<BotToolsView>
+  reloadBotTools?(connectionId: string, botId: string, harnessId: HarnessId): Promise<BotToolsView>
+  toggleBotMcpServer?(connectionId: string, botId: string, harnessId: HarnessId, name: string, disabled: boolean): Promise<BotToolsView>
+  removeBotTool?(connectionId: string, botId: string, harnessId: HarnessId, kind: BotToolKind, name: string): Promise<BotToolsView>
 }
 
 export interface BotNodeFileRef {
@@ -199,6 +214,7 @@ export async function prepareNodeLaunch(bot: BotRow, role: BotRole, superoneHome
       await p.writeFile(node.connectionId, { environmentId, projectId: home.projectId, relativePath, content })
     }
   }
+  await syncNodeBotSecrets(bot, environmentId, p, node.connectionId).catch(() => undefined)
   const systemPromptAppend = botSystemPrompt({
     spec: bot.spec,
     isMain: false,
@@ -283,6 +299,102 @@ export async function setNodeBotPaused(bot: BotRow, paused: boolean, environment
   const node = await resolveBotNode(bot, environmentId)
   if (!node.env.pause) return 0
   return (await node.p.setBotPaused(node.env.connectionId, bot.id, paused)).stoppedWorkSessions
+}
+
+export async function syncNodeBotSecrets(
+  bot: BotRow,
+  environmentId?: string,
+  knownPort?: BotNodePort,
+  knownConnectionId?: string,
+): Promise<void> {
+  const targetEnvId = environmentId ?? botNodeId(bot)
+  if (!targetEnvId) return
+  let secrets: Record<string, string>
+  try {
+    const { listBotSecretValues } = await import('./bot-secrets')
+    secrets = listBotSecretValues(bot.id)
+  } catch {
+    return
+  }
+  const p = knownPort ?? await nodePort()
+  if (!p.syncBotSecrets) return
+  const connectionId = knownConnectionId ?? (await p.environment(targetEnvId)).connectionId
+  await p.syncBotSecrets(connectionId, bot.id, secrets)
+}
+
+export async function requestNodeBotSecretConfirm(
+  environmentId: string,
+  connectionId: string,
+  input: {
+    sessionId: string
+    interactionId?: string
+    toolName?: string
+    input?: Record<string, unknown>
+    message: string
+    configConfirm: ConfigConfirmPayload
+  },
+): Promise<{ action: string; reason?: string } | null> {
+  const p = await nodePort()
+  if (!p.requestConfigConfirm) return null
+  return p.requestConfigConfirm(connectionId, { ...input })
+}
+
+async function withDesktopSecrets(bot: BotRow, view: BotToolsView): Promise<BotToolsView> {
+  try {
+    const { listBotSecretMeta } = await import('./bot-secrets')
+    return {
+      ...view,
+      secrets: listBotSecretMeta(bot.id).map(({ name, label, description, updatedAt }) => ({
+        name,
+        label,
+        ...(description ? { description } : {}),
+        updatedAt,
+      })),
+    }
+  } catch {
+    return view
+  }
+}
+
+export async function nodeBotToolsView(bot: BotRow): Promise<BotToolsView> {
+  const node = await resolveBotNode(bot)
+  const harnessId = bot.spec!.runtime.harnessId
+  if (!node.p.botTools) {
+    throw failed('This node version does not support remote bot tool inspection yet.')
+  }
+  return withDesktopSecrets(bot, await node.p.botTools(node.env.connectionId, bot.id, harnessId))
+}
+
+export async function nodeReloadBotTools(bot: BotRow): Promise<BotToolsView> {
+  await syncNodeBotSecrets(bot).catch(() => undefined)
+  const node = await resolveBotNode(bot)
+  if (!node.p.reloadBotTools) {
+    throw failed('This node version does not support remote bot tool reload yet.')
+  }
+  return withDesktopSecrets(bot, await node.p.reloadBotTools(node.env.connectionId, bot.id, bot.spec!.runtime.harnessId))
+}
+
+export async function nodeToggleBotMcpServer(bot: BotRow, name: string, disabled: boolean): Promise<BotToolsView> {
+  await syncNodeBotSecrets(bot).catch(() => undefined)
+  const node = await resolveBotNode(bot)
+  if (!node.p.toggleBotMcpServer) {
+    throw failed('This node version does not support toggling MCP servers remotely.')
+  }
+  return withDesktopSecrets(
+    bot,
+    await node.p.toggleBotMcpServer(node.env.connectionId, bot.id, bot.spec!.runtime.harnessId, name, disabled),
+  )
+}
+
+export async function nodeRemoveBotTool(bot: BotRow, kind: BotToolKind, name: string): Promise<BotToolsView> {
+  const node = await resolveBotNode(bot)
+  if (!node.p.removeBotTool) {
+    throw failed('This node version does not support removing tools remotely.')
+  }
+  return withDesktopSecrets(
+    bot,
+    await node.p.removeBotTool(node.env.connectionId, bot.id, bot.spec!.runtime.harnessId, kind, name),
+  )
 }
 
 /**

@@ -1536,6 +1536,20 @@ export class CodexBackend implements SessionBackend {
     }
   }
 
+  async reloadSkills(): Promise<void> {
+    const projectPath = this.startOpts?.cwd || this.startOpts?.projectPath
+    const connection = await this.ensureManagementConnection().catch(() => null)
+    if (connection) {
+      const cwds = projectPath ? [projectPath] : []
+      await connection.request('skills/list', { cwds, forceReload: true }).catch((err) => {
+        log.debug('[CodexBackend] skills/list forceReload failed: %s', err instanceof Error ? err.message : String(err))
+      })
+    }
+    if (this.startOpts?.projectPath) {
+      notifyCodexSkillsChanged(this.startOpts.projectPath)
+    }
+  }
+
   async reconnectMcp(_serverName: string): Promise<void> {
     throw new Error('reconnectMcp not supported by Codex')
   }

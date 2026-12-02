@@ -1209,6 +1209,24 @@ export type Messages = {
         disabled: string
         skill: string
         app: string
+        cli: string
+        reload: string
+        reloading: string
+        enable: string
+        disable: string
+        remove: string
+        secrets: string
+        deleteSecret: string
+        missingSecrets: string
+        toolsCount: string
+        status: {
+          connected: string
+          failed: string
+          needsAuth: string
+          pending: string
+          disabled: string
+          missingSecret: string
+        }
       }
       rooms: {
         title: string
@@ -3527,6 +3545,13 @@ export type Messages = {
       tools: {
         title: string
         added: string
+        failed: string
+        mode: {
+          instant: string
+          live: string
+          nextTurn: string
+          rebuild: string
+        }
       }
       notify: {
         title: string
@@ -3977,10 +4002,24 @@ export type Messages = {
         confirmingDelete: string
         deleteBots: string
         botsDeleted: string
+        reloadingTools: string
+        reloadTools: string
+        toolsReloaded: string
+        toolsReloadPending: string
+        noToolChanges: string
+        requestingSecret: string
+        requestSecret: string
+        secretSaved: string
+        secretExists: string
         fields: {
           harness: string
           description: string
           editedByUser: string
+          mode: string
+          added: string
+          removed: string
+          servers: string
+          secretName: string
         }
       }
       runInBackground: string
@@ -7578,6 +7617,24 @@ export const en: Messages = {
         disabled: 'Off',
         skill: 'Skill',
         app: 'Mini-app',
+        cli: 'CLI Tool',
+        reload: 'Reload',
+        reloading: 'Reloading…',
+        enable: 'Enable {{name}}',
+        disable: 'Disable {{name}}',
+        remove: 'Uninstall {{name}}',
+        secrets: 'Saved Secrets',
+        deleteSecret: 'Remove {{name}}',
+        missingSecrets: 'Missing secrets: {{names}}',
+        toolsCount: '{{count}} tools',
+        status: {
+          connected: 'Connected',
+          failed: 'Failed',
+          needsAuth: 'Needs Auth',
+          pending: 'Connecting',
+          disabled: 'Off',
+          missingSecret: 'Missing Secret',
+        },
       },
       rooms: {
         title: 'Bot Groups',
@@ -9973,6 +10030,13 @@ export const en: Messages = {
       tools: {
         title: 'Tools reloaded',
         added: 'added {{names}}',
+        failed: 'failed: {{items}}',
+        mode: {
+          instant: 'instant',
+          live: 'live',
+          nextTurn: 'next turn',
+          rebuild: 'session rebuilt',
+        },
       },
       notify: {
         title: 'Needs you',
@@ -10398,10 +10462,24 @@ export const en: Messages = {
         confirmingDelete: 'Waiting for approval to delete bots…',
         deleteBots: 'Delete Bots',
         botsDeleted: 'Bots Deleted',
+        reloadingTools: 'Reloading bot tools…',
+        reloadTools: 'Reload Tools',
+        toolsReloaded: 'Tools Reloaded',
+        toolsReloadPending: 'Reload Pending',
+        noToolChanges: 'No Tool Changes',
+        requestingSecret: 'Waiting for secret entry…',
+        requestSecret: 'Request Secret',
+        secretSaved: 'Secret Saved',
+        secretExists: 'Secret Ready',
         fields: {
           harness: 'Agent',
           description: 'Description',
           editedByUser: 'Edited by you',
+          mode: 'Mode',
+          added: 'Added',
+          removed: 'Removed',
+          servers: 'Servers',
+          secretName: 'Key',
         },
       },
       runInBackground: 'Run in Background',

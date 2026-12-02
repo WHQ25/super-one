@@ -404,6 +404,12 @@ export async function executeBuiltInSuperoneTool(
       return import('./bot-react-tools').then(({ messageReactHandler }) => messageReactHandler(args as { emoji?: string; messageId?: string; roomId?: string }, deps))
     case 'notify_user':
       return import('./bot-notify-tools').then(({ notifyUserHandler }) => notifyUserHandler(args as { message: string }, deps))
+    case 'bot_tools_reload':
+      return import('./bot-tool-reload-handler').then(({ botToolsReloadHandler }) =>
+        botToolsReloadHandler(args as import('./bot-tool-reload-handler').BotToolsReloadArgs, deps))
+    case 'bot_request_secret':
+      return import('./bot-secret-tools').then(({ botRequestSecretHandler }) =>
+        botRequestSecretHandler(args as unknown as import('./bot-secret-tools').BotRequestSecretArgs, deps))
     case 'bot_delete':
       return import('./bot-tools').then(({ botDeleteHandler }) => botDeleteHandler(args as { ids: string[] }, deps))
     case 'session_collab_list_agents':

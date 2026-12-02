@@ -98,7 +98,7 @@ voices still come from
 | `review/start` | used | Calls the app-server RPC. | `packages/codex/src/app-server-client.ts`, `apps/desktop/src/main/codex/codex-turn.ts` |
 | `skills/config/write` | used | Calls the app-server RPC. | `apps/desktop/src/main/codex/codex-skills-rpc-service.ts` |
 | `skills/extraRoots/set` | unused | No client call or dedicated handler. | — |
-| `skills/list` | used | Calls the app-server RPC. | `apps/desktop/src/main/codex/codex-skills-rpc-service.ts` |
+| `skills/list` | used | Calls the app-server RPC (including `{ cwds, forceReload: true }` in `CodexBackend.reloadSkills` and `codex-turn-runner.ts` for live bot skill reloads). | `apps/desktop/src/main/codex/codex-skills-rpc-service.ts`, `apps/desktop/src/main/session/backends/codex-backend.ts`, `apps/cli/src/session/codex-turn-runner.ts` |
 | `thread/approveGuardianDeniedAction` | unused | No client call or dedicated handler. | — |
 | `thread/archive` | unused | No client call or dedicated handler. | — |
 | `thread/attachment/add` | unused | No client call or dedicated handler. | — |

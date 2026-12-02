@@ -327,6 +327,8 @@ const SUPERONE_TOOL_SUMMARY_FIELDS: Record<string, readonly string[]> = {
   miniapp_dev_preview: ['tool', 'phase'],
   miniapp_dev_reload: ['appId'],
   miniapp_open: ['appId'],
+  bot_tools_reload: ['scope'],
+  bot_request_secret: ['name', 'label'],
   speech_list_providers: ['category'],
   speech_generate: ['text', 'voice'],
   speech_transcribe: ['path', 'language'],

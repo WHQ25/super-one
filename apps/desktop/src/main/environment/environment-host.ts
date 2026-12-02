@@ -23,6 +23,7 @@ import {
 import { app } from 'electron'
 import { join } from 'node:path'
 import { ensureShellPath } from '../shell-path'
+import { resolveBotSecretConfirm } from '../mcp/bot-secret-confirm'
 import type {
   ArtifactGetRequest,
   ArtifactGetResult,
@@ -2667,6 +2668,8 @@ export class EnvironmentHost {
   ): Promise<void> {
     const { gateway, environmentId } = this.resolveSession(connectionId)
     const control = await this.ensureSessionLease(connectionId, input.sessionId)
+    const action = input.cancel === true ? 'cancel' : input.decision === 'deny' ? 'decline' : 'accept'
+    const settledBotSecret = resolveBotSecretConfirm(input.interactionId, action, input.formAnswers)
     await gateway.interactions.respondPermission({
       session: { environmentId, sessionId: input.sessionId },
       interactionId: input.interactionId,
@@ -2674,7 +2677,7 @@ export class EnvironmentHost {
       leaseId: control.leaseId,
       generation: control.generation,
       options: {
-        ...(input.formAnswers ? { formAnswers: input.formAnswers } : {}),
+        ...(input.formAnswers && !settledBotSecret ? { formAnswers: input.formAnswers } : {}),
         ...(input.cancel ? { cancel: true } : {}),
         ...(input.reason !== undefined ? { reason: input.reason } : {}),
         ...(input.selectedSuggestions ? { selectedSuggestions: input.selectedSuggestions } : {}),

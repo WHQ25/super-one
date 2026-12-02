@@ -64,7 +64,8 @@ import type {
 } from '@superone/shared/environment'
 import type { ProjectExtraDirsPatch } from '@superone/shared/project-extra-dirs'
 import type { EnvironmentRpcClient, TopicStream } from './environment-rpc-client'
-import type { CodexMcpOauthLoginOptions, CodexMcpOauthLoginResult, CodexMcpOauthLoginStart, BranchImportResult, BranchRelation, BranchTip, GitBundleExportResult } from '@superone/shared/agent-types'
+import type { CodexMcpOauthLoginOptions, CodexMcpOauthLoginResult, CodexMcpOauthLoginStart, BranchImportResult, BranchRelation, BranchTip, GitBundleExportResult, ConfigConfirmPayload, HarnessId } from '@superone/shared/agent-types'
+import type { BotToolKind, BotToolsView } from '@superone/shared/bot-management'
 import type { GitMentionRefKind } from '@superone/shared/git-mention-query'
 
 export interface ArtifactGateway {
@@ -1777,6 +1778,37 @@ export class RemoteEnvironmentGateway implements EnvironmentGateway {
   async setBotPaused(botId: string, paused: boolean): Promise<{ stoppedWorkSessions: number }> {
     const result = await this.client.rpc('bot.setPaused', { botId, paused }) as { stoppedWorkSessions?: unknown } | null
     return { stoppedWorkSessions: typeof result?.stoppedWorkSessions === 'number' ? result.stoppedWorkSessions : 0 }
+  }
+
+  async requestConfigConfirm(input: {
+    sessionId: string
+    interactionId?: string
+    toolName?: string
+    input?: Record<string, unknown>
+    message: string
+    configConfirm: ConfigConfirmPayload
+  }): Promise<{ action: string; reason?: string }> {
+    return (await this.client.rpc('session.requestConfigConfirm', input)) as { action: string; reason?: string }
+  }
+
+  async syncBotSecrets(botId: string, secrets: Record<string, string>): Promise<void> {
+    await this.client.rpc('bot.syncSecrets', { botId, secrets })
+  }
+
+  async botTools(botId: string, harnessId: HarnessId): Promise<BotToolsView> {
+    return (await this.client.rpc('bot.tools', { botId, harnessId })) as BotToolsView
+  }
+
+  async reloadBotTools(botId: string, harnessId: HarnessId): Promise<BotToolsView> {
+    return (await this.client.rpc('bot.reloadTools', { botId, harnessId })) as BotToolsView
+  }
+
+  async toggleBotMcpServer(botId: string, harnessId: HarnessId, name: string, disabled: boolean): Promise<BotToolsView> {
+    return (await this.client.rpc('bot.toggleMcpServer', { botId, harnessId, name, disabled })) as BotToolsView
+  }
+
+  async removeBotTool(botId: string, harnessId: HarnessId, kind: BotToolKind, name: string): Promise<BotToolsView> {
+    return (await this.client.rpc('bot.removeTool', { botId, harnessId, kind, name })) as BotToolsView
   }
 
   /**

@@ -119,13 +119,18 @@ function toolLabel(entry: string): string {
 /** The bot's own tools changed and were reloaded: what came and what went. */
 export function BotToolsReloadedRow({ meta }: { meta: Notice<'tools'> }) {
   const { t } = useTranslation()
+  const modeKey = meta.reloadedMode === 'next-turn' ? 'nextTurn' : meta.reloadedMode
   return (
     <div className="my-1 flex min-w-0 items-start gap-2 px-0.5 text-xs text-muted-foreground" role="note" data-bot-notice="tools">
       <Wrench className="mt-0.5 size-3 shrink-0" />
       <span className="min-w-0 break-words">
         <span className="font-medium text-foreground">{t('chat.botNotice.tools.title')}</span>
+        {modeKey && <> ({t(`chat.botNotice.tools.mode.${modeKey}`)})</>}
         {meta.added.length > 0 && <> · {t('chat.botNotice.tools.added', { names: meta.added.map(toolLabel).join(', ') })}</>}
         {meta.removed.length > 0 && <> · <span className="line-through">{meta.removed.map(toolLabel).join(', ')}</span></>}
+        {meta.failed && meta.failed.length > 0 && (
+          <> · <span className="text-error">{t('chat.botNotice.tools.failed', { items: meta.failed.map((f) => `${f.name}: ${f.error}`).join(', ') })}</span></>
+        )}
       </span>
     </div>
   )

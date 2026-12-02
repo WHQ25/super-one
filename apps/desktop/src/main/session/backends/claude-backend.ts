@@ -1,4 +1,4 @@
-import type { CanUseTool, OnElicitation, Query, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
+import type { CanUseTool, McpSdkServerConfigWithInstance, OnElicitation, Query, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import { sdkSlashCommands } from '@superone/shared/slash-commands'
 import { randomUUID } from 'node:crypto'
 import { isAbsolute } from 'node:path'
@@ -31,6 +31,7 @@ import { resolveConfigConfirm, rejectConfigConfirm } from '../../mcp/config-tool
 import { resolveComputerUseGrant, rejectComputerUseGrant } from '../../computer-use/grant-request'
 import { inspectClaudeTranscript, providerSettingsEnv } from '@superone/claude'
 import { buildSafeEnv } from '@superone/runtime/spawn-env'
+import { botCliEnvForSession, botMcpServersForSession, botToolsBinPath } from '../../bots/bot-tools-scope'
 import type {
   AgentEvent,
   ContextUsageInfo,
@@ -102,6 +103,9 @@ export class ClaudeBackend implements SessionBackend {
 
   private bridge: MessageBridge | null = null
   private query: Query | null = null
+  private superoneMcpServer: McpSdkServerConfigWithInstance | null = null
+  private hasBotMcpServers = false
+  private lastMcpSetErrors = new Map<string, string>()
   private modSurface: ModSurface | null = null
   private iterationDone: Promise<void> | null = null
   private spawnAbortController: AbortController | null = null
@@ -248,6 +252,10 @@ export class ClaudeBackend implements SessionBackend {
       const all = listSkills(opts.cwd).map((s) => s.name)
       enabledSkills = all.filter((n) => !disabled.includes(n))
     }
+    const baseEnv = settingsEnv ? buildSafeEnv(custom) : undefined
+    const env = botToolsBinPath(opts.sessionId)
+      ? botCliEnvForSession(opts.sessionId, baseEnv ?? buildSafeEnv())
+      : baseEnv
     return {
       superoneSessionId: opts.sessionId,
       projectPath: opts.projectPath,
@@ -265,7 +273,7 @@ export class ClaudeBackend implements SessionBackend {
       modelUsageBaseline: opts.modelUsageBaseline,
       abortController: opts.abortController,
       additionalDirectories: opts.additionalDirectories,
-      env: settingsEnv ? buildSafeEnv(custom) : undefined,
+      env,
       settingsEnv,
       enabledSkills,
       askUserQuestionPreviewFormat: claudePref.askUserQuestionPreviewFormat,
@@ -394,6 +402,9 @@ export class ClaudeBackend implements SessionBackend {
     )
 
     this.query = handle.query
+    this.superoneMcpServer = handle.superoneMcpServer ?? null
+    this.hasBotMcpServers = false
+    this.lastMcpSetErrors.clear()
     this.modSurface = handle.modSurface
     this.iterationDone = handle.iterationDone
     this.spawnAbortController = handle.spawnAbortController
@@ -410,6 +421,11 @@ export class ClaudeBackend implements SessionBackend {
       }
     }
     void handle.iterationDone.then(onEnded, onEnded)
+    if (this.superoneMcpServer && typeof this.query.setMcpServers === 'function' && Object.keys(botMcpServersForSession(opts.sessionId)).length > 0) {
+      await this.syncBotMcpServers(this.query, opts.sessionId).catch((err) => {
+        log.warn('[ClaudeBackend] initial bot MCP sync failed sid=%s: %s', opts.sessionId, String(err))
+      })
+    }
   }
 
   /**
@@ -1061,17 +1077,26 @@ export class ClaudeBackend implements SessionBackend {
       const statuses = await query.mcpServerStatus()
       if (query !== this.query) return []
       this.mcpAppsCatalog.update(statuses)
-      return statuses.map((s) => ({
-        name: s.name,
-        status: s.status,
-        error: s.error,
-        scope: s.scope,
-        toolCount: s.tools?.length,
-        tools: s.tools?.map((t: { name: string; description?: string }) => ({
-          name: t.name,
-          description: t.description,
-        })),
-      }))
+      const mapped: McpServerInfo[] = statuses.map((s) => {
+        const setErr = this.lastMcpSetErrors.get(s.name)
+        return {
+          name: s.name,
+          status: setErr && s.status === 'pending' ? 'failed' : s.status,
+          error: s.error ?? setErr,
+          scope: s.scope,
+          toolCount: s.tools?.length,
+          tools: s.tools?.map((t: { name: string; description?: string }) => ({
+            name: t.name,
+            description: t.description,
+          })),
+        }
+      })
+      for (const [name, error] of this.lastMcpSetErrors) {
+        if (!mapped.some((s) => s.name === name)) {
+          mapped.push({ name, status: 'failed', error })
+        }
+      }
+      return mapped
     } catch {
       return []
     }
@@ -1094,10 +1119,40 @@ export class ClaudeBackend implements SessionBackend {
     }
   }
 
+  private async syncBotMcpServers(query: Query, sessionId: string): Promise<void> {
+    if (!this.superoneMcpServer || typeof query.setMcpServers !== 'function') return
+    const botServers = botMcpServersForSession(sessionId)
+    if (Object.keys(botServers).length === 0 && !this.hasBotMcpServers) return
+    const result = await query.setMcpServers({
+      superone: this.superoneMcpServer,
+      ...botServers,
+    })
+    this.hasBotMcpServers = Object.keys(botServers).length > 0
+    this.lastMcpSetErrors.clear()
+    if (result?.errors) {
+      for (const [name, err] of Object.entries(result.errors)) {
+        this.lastMcpSetErrors.set(name, err)
+      }
+    }
+  }
+
   async reloadMcpServers(): Promise<void> {
-    // No-op: the in-process SDK MCP server reflects the current tool set on every
-    // turn, so dynamically added/removed superone app tools are picked up without
-    // an explicit refresh (unlike Codex, which snapshots tools once per thread).
+    const query = await this.ensureQuery()
+    const sid = this._lastStartOpts?.sessionId
+    if (!query || !sid) return
+    await this.syncBotMcpServers(query, sid)
+  }
+
+  async reloadSkills(): Promise<void> {
+    const query = await this.ensureQuery()
+    if (!query || typeof query.reloadSkills !== 'function') return
+    await query.reloadSkills()
+    const commands = typeof query.supportedCommands === 'function'
+      ? await query.supportedCommands().catch(() => null)
+      : null
+    if (commands) {
+      this.emit({ type: 'session_commands', commands: sdkSlashCommands(commands, this.terminalSlashCommands) })
+    }
   }
 
   async reconnectMcp(serverName: string): Promise<void> {

@@ -389,6 +389,26 @@ export const toolCatalogExamples: ToolCatalogExample[] = [
     { resource: { operation: 'update', recordId: 'provider-1' }, changes: [{ key: 'token', value: 'secret' }] },
     JSON.stringify({ ok: true }),
   )),
+  example('superone/bot-tools-reload', 'SuperOne', 'bot_tools_reload', call(
+    'mcp__superone__bot_tools_reload',
+    { scope: 'mcp' },
+    JSON.stringify({
+      ok: true,
+      status: 'reloaded',
+      mode: 'live',
+      added: ['server:github'],
+      removed: [],
+      servers: [{ name: 'github', status: 'connected', tools: ['search_code'] }],
+      skills: [],
+      apps: [],
+      cliTools: [],
+    }),
+  )),
+  example('superone/bot-request-secret', 'SuperOne', 'bot_request_secret', call(
+    'mcp__superone__bot_request_secret',
+    { name: 'github_token', label: 'GitHub PAT' },
+    JSON.stringify({ status: 'saved', name: 'github_token', ref: '${superone:secret:github_token}' }),
+  )),
   example('superone/session-collab-send', 'SuperOne', 'session_collab_send', call(
     'mcp__superone__session_collab_send',
     { content: 'The rebase is done — main is at 4ff6b314.', to: 'peer-1' },

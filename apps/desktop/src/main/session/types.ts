@@ -473,6 +473,7 @@ export interface SessionBackend {
   reconnectMcp(serverName: string): Promise<void>
   toggleMcpServer(serverName: string, enabled: boolean): Promise<void>
   reloadMcpServers(): Promise<void>
+  reloadSkills?(): Promise<void>
   reloadPlugins(): Promise<boolean>
   /** One op on the session's mod surface (Claude Code mods). Absent: the harness draws no mods. */
   modUi?<O extends ModUiOp>(op: O, request: ModUiRequest<O>): Promise<ModUiResult<O>>
@@ -584,6 +585,7 @@ export interface Session {
   reconnectMcp(serverName: string): Promise<void>
   toggleMcpServer(serverName: string, enabled: boolean): Promise<void>
   reloadMcpServers(): Promise<void>
+  reloadSkills?(): Promise<void>
   reloadPlugins(): Promise<boolean>
   /** One op on the session's mod surface; rejects `mod-ui-unavailable` when it cannot draw mods. */
   modUi<O extends ModUiOp>(op: O, request: ModUiRequest<O>): Promise<ModUiResult<O>>
@@ -612,6 +614,7 @@ export interface Session {
   stopBackgroundTasks(): Promise<void>
   updateProviderConfig(nextConfig: unknown): void
   markNeedsRebuild(): void
+  rebuildNow?(): Promise<void>
   getAdditionalDirectoriesSnapshot(): string[]
   /** Caller-owned half only — see `Session.getCallerScopedDirsSnapshot`. */
   getCallerScopedDirsSnapshot(): string[]

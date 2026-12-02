@@ -33,7 +33,7 @@ import { join } from 'node:path'
 import { nativeForkBoundary } from '@superone/opencode/native-history'
 import { assertExternalCliCompatible } from '../harness/resolve-runtime'
 import { listMcpConfigs } from '../mcp-config-service'
-import { withBotMcpServers } from '../bots/bot-tools-scope'
+import { withBotMcpServers, botCliEnvForSession, botToolsBinPath } from '../bots/bot-tools-scope'
 import log from '../logger'
 import {
   getSuperoneMcpHttpConfig,
@@ -153,9 +153,12 @@ export async function createOpenCodeRuntime(opts: OpenCodeRuntimeOptions): Promi
     const resolvedBin = resolveExternalCommand(explicit, ['opencode', 'opencode.exe', 'opencode.cmd'])
     if (resolvedBin) assertExternalCliCompatible('opencode', resolvedBin)
   }
-  const server = opts.config.serviceHome ? await startOpenCodeSessionServer({ ...opts.config, sessionId: opts.sessionId, nativeSessionId: opts.providerSessionId,
+  const runtimeConfig = botToolsBinPath(opts.sessionId)
+    ? { ...opts.config, env: botCliEnvForSession(opts.sessionId, opts.config.env) as Record<string, string> }
+    : opts.config
+  const server = runtimeConfig.serviceHome ? await startOpenCodeSessionServer({ ...runtimeConfig, sessionId: opts.sessionId, nativeSessionId: opts.providerSessionId,
     hostMcp: getSuperoneMcpHttpConfig(opts.sessionId),
-    cwd: opts.cwd, signal: opts.signal, timeoutMs: opts.config.startupTimeoutMs }) : await startOpenCodeServerFromConfig(opts.config, opts.cwd, opts.signal)
+    cwd: opts.cwd, signal: opts.signal, timeoutMs: runtimeConfig.startupTimeoutMs }) : await startOpenCodeServerFromConfig(runtimeConfig, opts.cwd, opts.signal)
   if (server.protocol === 'v2') {
     try {
       const { createOpenCodeV2Runtime } = await import('./opencode-v2-runtime')

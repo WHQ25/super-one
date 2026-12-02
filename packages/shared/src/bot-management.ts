@@ -26,6 +26,10 @@ export const BOT_CHANNELS = {
   routines: 'bots:routines',
   checkouts: 'bots:checkouts',
   tools: 'bots:tools',
+  reloadTools: 'bots:reload-tools',
+  removeTool: 'bots:remove-tool',
+  toggleMcpServer: 'bots:toggle-mcp-server',
+  deleteSecret: 'bots:delete-secret',
   rooms: 'bots:rooms',
   createRoom: 'bots:create-room',
   updateRoom: 'bots:update-room',
@@ -114,11 +118,32 @@ export interface BotRoutineView {
   failureCount?: number
 }
 
+export type BotToolKind = 'mcp' | 'skill' | 'miniapp' | 'cli'
+
+export interface BotToolServerView {
+  name: string
+  type: 'stdio' | 'http' | 'sse'
+  disabled: boolean
+  status?: 'connected' | 'failed' | 'needs-auth' | 'pending' | 'disabled' | 'missing-secret'
+  error?: string
+  tools?: string[]
+  missingSecrets?: string[]
+}
+
+export interface BotSecretSummary {
+  name: string
+  label: string
+  description?: string
+  updatedAt: number
+}
+
 export interface BotToolsView {
   support: 'any-cwd' | 'home-only' | 'none'
-  servers: Array<{ name: string; type: 'stdio' | 'http' | 'sse'; disabled: boolean }>
+  servers: BotToolServerView[]
   skills: string[]
   apps: string[]
+  cliTools?: string[]
+  secrets?: BotSecretSummary[]
 }
 
 export interface BotManagementAPI {
@@ -159,6 +184,10 @@ export interface BotManagementAPI {
   checkouts(botId: string): Promise<string[]>
   /** The bot's own MCP servers, skills and mini-apps, and how far its harness carries them. */
   tools(botId: string): Promise<BotToolsView>
+  reloadTools?(botId: string): Promise<BotToolsView>
+  removeTool?(botId: string, kind: BotToolKind, name: string): Promise<BotToolsView>
+  toggleMcpServer?(botId: string, name: string, disabled: boolean): Promise<BotToolsView>
+  deleteSecret?(botId: string, name: string): Promise<BotToolsView>
   /** `botId` routes a node-bound bot's routine to its node. */
   setRoutineEnabled(automationId: string, enabled: boolean, botId?: string): Promise<void>
   onChanged(listener: () => void): () => void

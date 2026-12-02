@@ -9,12 +9,13 @@ import { mapCodexCommandItem } from '@superone/codex/command-item'
 import { readCodexMcpAppFields } from '@superone/codex/mcp-apps'
 import log from '../logger'
 import { toCodexThreadMcpEntry } from '@superone/runtime/fs/mcp-merge'
-import { botMcpConfigsForSession, mcpServerEntries } from '../bots/bot-tools-scope'
+import { botCliEnvForSession, botMcpConfigsForSession, botToolsBinPath, mcpServerEntries } from '../bots/bot-tools-scope'
 import { DEADLINE_EXCEEDED, INTERRUPT_CANCEL_TIMEOUT_MS, withDeadline } from '../promise-deadline'
 import { trace } from '../agent/event-trace'
 import { ensureCodexProxyUrl } from '../providers/llm-proxy-manager'
 import {
   asRecord,
+  buildAppServerEnv,
   buildCollaborationMode,
   compactRecord,
   createAppServerConnection,
@@ -1026,10 +1027,13 @@ export async function withSessionConnection<T>(
   if (!session.connectionHandle) {
     const pendingAuth = { ...auth }
     let connectionPromise!: Promise<AppServerConnectionHandle>
+    const envOverride = botToolsBinPath(session.superoneSessionId)
+      ? botCliEnvForSession(session.superoneSessionId, buildAppServerEnv(auth, session.apiProviderId))
+      : undefined
     connectionPromise = createAppServerConnection(
       auth,
       signal,
-      undefined,
+      envOverride,
       undefined,
       session.apiProviderId,
     ).then(async (handle) => {

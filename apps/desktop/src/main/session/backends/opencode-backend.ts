@@ -513,6 +513,10 @@ export class OpenCodeBackend implements SessionBackend {
   async reconnectMcp(serverName: string): Promise<void> { await (await this.ensureRuntime()).reconnectMcp(serverName) }
   async toggleMcpServer(serverName: string, enabled: boolean): Promise<void> { await (await this.ensureRuntime()).toggleMcpServer(serverName, enabled) }
   async reloadMcpServers(): Promise<void> { await (await this.ensureRuntime()).reloadMcpServers() }
+  async reloadSkills(): Promise<void> {
+    if (this.isTurnBusy() || this.pendingPermissions.size || this.pendingQuestions.size) return
+    await this.refreshResources()
+  }
   async reloadPlugins(): Promise<boolean> { return false }
   dequeueMessage(clientMessageId: string): boolean {
     return this.pendingQueued.dequeue(clientMessageId)

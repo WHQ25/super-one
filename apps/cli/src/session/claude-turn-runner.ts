@@ -34,7 +34,7 @@ import {
 } from '@superone/claude'
 import { ClaudeMcpAppsCatalog, ClaudeToolApps, createClaudeMcpAppsProvider } from '@superone/claude/mcp-apps'
 import { mcpServerConfigFingerprint } from '@superone/runtime/mcp-apps/identity'
-import { isClaudeAccountProvider, type AgentEvent, type PermissionMode } from '@superone/shared/agent-types'
+import { isClaudeAccountProvider, type AgentEvent, type McpServerInfo, type PermissionMode } from '@superone/shared/agent-types'
 import { claudeAccountSessionEnv } from '@superone/runtime/session/claude-account-auth'
 import { nodeClaudeAccountStore } from './claude-accounts'
 import { isSystemNoticeEvent } from '@superone/shared/system-notice'
@@ -52,6 +52,7 @@ import {
   ensureMcpMerge,
   type McpMergeMode,
 } from '@superone/runtime/fs'
+import { prependBotCliPath } from '@superone/runtime/fs/bot-tools'
 
 export const CLAUDE_SESSION_RESUME_PREFIX = 'claude-session:'
 
@@ -95,10 +96,9 @@ export interface NodeClaudeRunnerOptions {
    * SuperOne host-action MCP.
    */
   mcpMergeMode?: McpMergeMode
-  /** Override home for MCP user-scope paths (tests). */
   homeDir?: string
-  /** Effective uid of this node process (tests). Defaults to `process.getuid`. */
   getuid?: () => number | undefined
+  resolveBotTools?: (sessionId: string) => { botId: string; botHome: string; secrets: (name: string) => string | null } | null
 }
 
 /** Turn and ambient waiters share one shape; turn waiters ignore `signal` (they use the turn abort). */
@@ -250,6 +250,8 @@ export function createNodeClaudeTurnRunner(opts: NodeClaudeRunnerOptions): TurnR
     permissionMode: string | undefined
     /** Servers the live process was opened with; MCP App bindings fingerprint them. */
     mcpServers: Record<string, unknown>
+    hostActionServers?: Record<string, Record<string, unknown>>
+    authEnv: NodeJS.ProcessEnv
     /** Tool UI metadata of this process, loaded on its first MCP tool call. */
     mcpAppsCatalog: ClaudeMcpAppsCatalog
     refreshMcpAppsCatalog: (force?: boolean) => Promise<void>
@@ -353,11 +355,13 @@ export function createNodeClaudeTurnRunner(opts: NodeClaudeRunnerOptions): TurnR
             }),
           )
         : {}
-    const authEnv: NodeJS.ProcessEnv = {
+    const rawAuthEnv: NodeJS.ProcessEnv = {
       ...baseEnv,
       ...providerEnv,
       ...(p.sessionDir ? { SUPERONE_SESSION_DIR: p.sessionDir } : {}),
     }
+    const botScope = opts.resolveBotTools?.(p.session.sessionId) ?? null
+    const authEnv = prependBotCliPath(botScope?.botHome, rawAuthEnv) as NodeJS.ProcessEnv
 
     // Nodes commonly run as root (container / systemd). Claude Code exits
     // during spawn when a turn would skip permission prompts under uid 0, so
@@ -391,17 +395,17 @@ export function createNodeClaudeTurnRunner(opts: NodeClaudeRunnerOptions): TurnR
   }): LiveEntry => {
     const sessionKey = p.session.sessionId
     const hostActionMcp = opts.createHostActionClaudeMcp?.(sessionKey) ?? null
-    // Merge enabled project+user MCP (disk) with host-action superone.
-    // strictMcpConfig stays true so only this allowlist is loaded.
+    const hostActionServers = hostActionMcp?.mcpServers as Record<string, Record<string, unknown>> | undefined
+    const botScope = opts.resolveBotTools?.(sessionKey) ?? null
     const merged = ensureMcpMerge({
       provider: 'claude',
       cwd: p.cwd,
-      hostActionServers: hostActionMcp?.mcpServers as
-        | Record<string, Record<string, unknown>>
-        | undefined,
+      hostActionServers,
       mode: opts.mcpMergeMode,
       env: p.authEnv,
       homeDir: opts.homeDir,
+      botHome: botScope?.botHome,
+      botSecrets: botScope?.secrets,
     })
     const mcpOptions =
       Object.keys(merged.claudeMcpServers).length > 0
@@ -476,6 +480,8 @@ export function createNodeClaudeTurnRunner(opts: NodeClaudeRunnerOptions): TurnR
       effort: trimmedOrUndefined(p.effort),
       permissionMode: p.permissionMode,
       mcpServers: merged.claudeMcpServers,
+      hostActionServers,
+      authEnv: p.authEnv,
       mcpAppsCatalog,
       refreshMcpAppsCatalog: refreshCatalog,
       modSurface: null,
@@ -548,12 +554,15 @@ export function createNodeClaudeTurnRunner(opts: NodeClaudeRunnerOptions): TurnR
       // Probe disk MCP before (re)opening so mcp.save after a live session starts
       // is picked up on the next turn (strict allowlist is fixed at open).
       // diskNames does not depend on host-action servers — skip creating them here.
+      const botScope = opts.resolveBotTools?.(sessionKey) ?? null
       const mergedProbe = ensureMcpMerge({
         provider: 'claude',
         cwd,
         mode: opts.mcpMergeMode,
         env: authEnv,
         homeDir: opts.homeDir,
+        botHome: botScope?.botHome,
+        botSecrets: botScope?.secrets,
       })
       const nextMcpDiskKey = mcpDiskKeyOf(mergedProbe.diskNames)
       const nextAdditionalDirsKey = additionalDirsKeyOf(input.additionalDirectories?.filter(Boolean))
@@ -766,6 +775,57 @@ export function createNodeClaudeTurnRunner(opts: NodeClaudeRunnerOptions): TurnR
       const result = await entry.live.query?.reloadPlugins().catch(() => null)
       if (result) entry.onAmbientEvent?.({ type: 'session_commands', commands: sdkSlashCommands(result.commands, entry.live.terminalSlashCommands) })
     }))
+  }
+
+  const extRunner = runner as TurnRunner & {
+    reloadMcpServers?: (sessionId: string) => Promise<McpServerInfo[] | undefined>
+    reloadSkills?: (sessionId: string) => Promise<void>
+    getMcpServerStatus?: (sessionId: string) => Promise<McpServerInfo[] | undefined>
+  }
+  extRunner.reloadMcpServers = async (sessionId: string) => {
+    const entry = lives.get(sessionId)
+    if (!entry?.live.query) return undefined
+    const botScope = opts.resolveBotTools?.(sessionId) ?? null
+    const merged = ensureMcpMerge({
+      provider: 'claude',
+      cwd: entry.cwd,
+      hostActionServers: entry.hostActionServers,
+      mode: opts.mcpMergeMode,
+      env: entry.authEnv,
+      homeDir: opts.homeDir,
+      botHome: botScope?.botHome,
+      botSecrets: botScope?.secrets,
+    })
+    const q = entry.live.query as unknown as {
+      setMcpServers?: (servers: Record<string, unknown>) => Promise<unknown>
+      mcpServerStatus: () => Promise<McpServerInfo[]>
+    }
+    await q.setMcpServers?.(merged.claudeMcpServers)
+    entry.mcpServers = merged.claudeMcpServers
+    entry.mcpDiskKey = mcpDiskKeyOf(merged.diskNames)
+    await entry.refreshMcpAppsCatalog(true)
+    return q.mcpServerStatus()
+  }
+  extRunner.reloadSkills = async (sessionId: string) => {
+    const entry = lives.get(sessionId)
+    if (!entry?.live.query) return
+    const q = entry.live.query as unknown as {
+      reloadSkills?: () => Promise<unknown>
+      supportedCommands?: () => Promise<Array<{ name: string; description: string; argumentHint?: string }>>
+    }
+    await q.reloadSkills?.()
+    const commands = await q.supportedCommands?.()
+    if (commands) {
+      entry.onAmbientEvent?.({
+        type: 'session_commands',
+        commands: sdkSlashCommands(commands, entry.live.terminalSlashCommands),
+      })
+    }
+  }
+  extRunner.getMcpServerStatus = async (sessionId: string) => {
+    const entry = lives.get(sessionId)
+    if (!entry?.live.query) return undefined
+    return (entry.live.query as unknown as { mcpServerStatus: () => Promise<McpServerInfo[]> }).mcpServerStatus()
   }
 
   // Like the desktop: an op never revives a released process; views redraw

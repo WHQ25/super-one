@@ -187,6 +187,8 @@ export const BUILT_IN_SUPERONE_TOOL_NAMES = [
   'room_read',
   'work_session_answer',
   'message_react',
+  'bot_tools_reload',
+  'bot_request_secret',
   ...BROWSER_TOOL_NAMES,
   ...DEVICE_AGENT_TOOL_NAMES,
   ...TERMINAL_TOOL_NAMES,

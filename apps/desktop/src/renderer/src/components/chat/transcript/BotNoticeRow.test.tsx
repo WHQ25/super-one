@@ -13,4 +13,23 @@ describe('BotNoticeRow', () => {
     expect(screen.getByText('MACHINE.md')).toHaveClass('font-medium')
     expect(screen.getByText('old')).toHaveClass('line-through')
   })
+
+  it('shows reload mode and failed servers in tools notices', () => {
+    render(
+      <BotNoticeRow
+        meta={{
+          kind: 'tools',
+          botId: 'b',
+          added: ['server:github'],
+          removed: [],
+          reloadedMode: 'live',
+          failed: [{ name: 'sentry', error: 'spawn ENOENT' }],
+        }}
+      />,
+    )
+    const row = screen.getByRole('note')
+    expect(row).toHaveTextContent('live')
+    expect(row).toHaveTextContent('github')
+    expect(row).toHaveTextContent('sentry: spawn ENOENT')
+  })
 })

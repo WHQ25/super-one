@@ -926,7 +926,7 @@ eligible servers from `ClaudeMcpAppsCatalog.hostServers()`; `ClaudeBackend`
 serves `hostClient` bindings from its own `HostClients` and keeps sign-in on
 Claude's `mcpAuthenticate`. HTTP tokens come from
 `mcp-apps/claude-mcp-token.ts` over the credential reader shared with the
-usage meter (`agent/claude-credential-store.ts`); renewal is
+usage meter (`findClaudeCredentialStore` in `packages/runtime/src/usage/claude.ts`); renewal is
 `reconnectMcpServer`, once per expiry or 401. The layout check is pinned by
 `CLAUDE_MCP_OAUTH_VERIFIED_SDK`.
 

@@ -78,7 +78,7 @@ serve the UI coverage rule in the root `CLAUDE.md`.
   import as much under `components/chat` and `lib/chat`; kebab-case file names.
 - [x] PR 18: move the Claude host modules from `agent/` into `claude/`, and the
   realtime voice cluster (Gemini and Doubao sockets, voice hosts, call interest
-  and control) into `voice/`. (this PR)
+  and control) into `voice/`. (#329)
 
 File naming fixes (camelCase `.ts`, hook names) ride along with the PR that moves
 the same domain.

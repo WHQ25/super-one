@@ -5,7 +5,7 @@ import type { SessionBackend } from './types'
 import { withDesktopMentionContext } from './mention-context'
 
 vi.mock('../logger', () => ({ default: { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() } }))
-vi.mock('../shell-env', () => ({ ensureShellPath: vi.fn() }))
+vi.mock('../shell-path', async (importOriginal) => ({ ...await importOriginal<object>(), ensureShellPath: async () => {}, isShellPathReady: () => true }))
 
 describe('desktop mention context', () => {
   it('enriches codex explicit prompt without altering chat content', async () => {

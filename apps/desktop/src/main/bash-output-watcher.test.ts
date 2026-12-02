@@ -8,9 +8,6 @@ vi.mock('fs', () => ({
   watch: vi.fn(),
 }))
 vi.mock('./logger', () => ({ default: { debug: vi.fn(), warn: vi.fn() } }))
-vi.mock('../shared/agent-types', () => ({
-  AgentIpcChannels: { BASH_OUTPUT_EVENT: 'bash-output-event' },
-}))
 
 import { readFile, stat } from 'fs/promises'
 import { watch as fsWatch } from 'fs'

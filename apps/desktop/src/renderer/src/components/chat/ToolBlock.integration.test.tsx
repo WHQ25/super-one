@@ -36,10 +36,6 @@ vi.mock('@/components/activity/activity-panel-api', async (importOriginal) => ({
   openFileTab: vi.fn(),
 }))
 
-vi.mock('@/components/ui/FileIcon', () => ({
-  FileIcon: () => null,
-}))
-
 vi.mock('@/components/miniapp/MiniAppIcon', () => ({
   MiniAppIcon: () => null,
 }))

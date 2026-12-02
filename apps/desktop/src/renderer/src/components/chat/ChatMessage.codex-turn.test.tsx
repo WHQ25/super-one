@@ -32,12 +32,6 @@ vi.mock('./GeneratedMediaGalleryBlock', () => ({
   ),
 }))
 
-vi.mock('./CodexImageGenerationBlock', () => ({
-  CodexImageGenerationBlock: ({ item }: { item: { id: string } }) => (
-    <div data-testid="single">single:{item.id}</div>
-  ),
-}))
-
 function createMessage(overrides: Partial<ChatMessage> = {}): ChatMessage {
   return {
     id: 'msg-1',
@@ -1246,11 +1240,10 @@ describe('Codex turns in the shared turn body', () => {
     const gallery = screen.getByTestId('gallery')
     const text = screen.getByText('here are the renders')
     expect(gallery.textContent).toBe('gallery:3')
-    expect(screen.queryByTestId('single')).toBeNull()
     expect(text.compareDocumentPosition(gallery) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
-  it('renders even a lone image through the gallery, never the standalone single block', () => {
+  it('renders even a lone image through the gallery', () => {
     render(
       <CodexTurn
         message={createMessage({
@@ -1271,7 +1264,6 @@ describe('Codex turns in the shared turn body', () => {
     )
 
     expect(screen.getByTestId('gallery').textContent).toBe('gallery:1')
-    expect(screen.queryByTestId('single')).toBeNull()
   })
 
   it('merges images interleaved with other items into a single end gallery', () => {

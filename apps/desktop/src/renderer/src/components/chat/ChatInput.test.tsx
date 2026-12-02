@@ -439,10 +439,6 @@ vi.mock('./StopButton', () => ({
   StopButton: () => null,
 }))
 
-vi.mock('@/components/ui/HighlightedText', () => ({
-  HighlightedText: ({ text }: { text: string }) => <span>{text}</span>,
-}))
-
 import { useCodexRealtimeViewStore } from '@/stores/codex-realtime-view'
 import { useQueuedSteeringStore } from '@/stores/queued-steering'
 import { runClaudeInterceptedCommand } from '@/stores/chat'

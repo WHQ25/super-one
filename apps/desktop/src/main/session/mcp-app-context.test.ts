@@ -13,7 +13,7 @@ const messages: McpAppMessage[] = [{ id: 'message', metadata: { codex: { items: 
 } }] } } }]
 
 vi.mock('../logger', () => ({ default: { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() } }))
-vi.mock('../shell-env', () => ({ ensureShellPath: vi.fn() }))
+vi.mock('../shell-path', async (importOriginal) => ({ ...await importOriginal<object>(), ensureShellPath: async () => {}, isShellPathReady: () => true }))
 
 function host(harness: 'claude' | 'codex') {
   const send = vi.fn(async (_request: SendMessageRequest) => {})

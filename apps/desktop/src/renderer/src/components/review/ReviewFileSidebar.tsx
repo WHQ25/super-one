@@ -2,7 +2,7 @@ import { memo, useCallback, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronRight, MessageSquare, Search, X } from 'lucide-react'
 import type { ReviewFileDiff, ReviewFileStatus } from '@superone/shared/review-types'
-import { FileIcon, FolderIcon } from '@superone/ui/components/ui/FileIcon'
+import { FileIcon, FolderIcon } from '@superone/ui/components/icons/file-icon'
 import { cn } from '@superone/ui/lib/utils'
 
 interface ReviewFileSidebarProps {

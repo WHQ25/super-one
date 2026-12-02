@@ -6,7 +6,7 @@ import { GENERATED_DARK_COLORS, GENERATED_LIGHT_COLORS } from '../src/theme/toke
 
 /** Read the desktop's literal Lucide returns without loading its DOM/editor runtime. */
 export function desktopMentionGlyphs() {
-  const path = resolve(import.meta.dirname, '../../../packages/ui/src/components/ui/mention-icons.tsx')
+  const path = resolve(import.meta.dirname, '../../../packages/ui/src/components/icons/mention-icons.tsx')
   const source = ts.createSourceFile(path, readFileSync(path, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
   const theme = readFileSync(resolve(import.meta.dirname, '../../../node_modules/tailwindcss/theme.css'), 'utf8')
   const result: Record<string, { icon: string; light: string; dark: string }> = {}

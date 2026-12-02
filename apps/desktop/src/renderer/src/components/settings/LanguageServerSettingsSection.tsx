@@ -10,7 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@superone/ui/components/ui/dialog'
-import { GithubIcon } from '@superone/ui/components/ui/github-icon'
+import { GithubIcon } from '@superone/ui/components/icons/github-icon'
 import { Input } from '@superone/ui/components/ui/input'
 import { Label } from '@superone/ui/components/ui/label'
 import { Switch } from '@superone/ui/components/ui/switch'

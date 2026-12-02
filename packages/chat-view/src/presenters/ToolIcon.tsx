@@ -1,7 +1,7 @@
 import { Terminal, Clock, FileText, FileEdit, FilePlus, Search, FolderSearch, Globe, Download, MessageCircleQuestion, Wrench, Plug, ClipboardList, Bot, BookOpen, Paintbrush, Toolbox, Package, Pencil, Image as ImageIcon, Smartphone, LayoutDashboard, SquareCode, GitBranch, Send, Reply, PanelsTopLeft, AudioLines, CheckCircle2 } from 'lucide-react'
 import { cn } from '@superone/ui/lib/utils'
-import { McpIcon } from '@superone/ui/components/ui/McpIcon'
-import { McpAppIcon } from '@superone/ui/components/ui/mcp-app-icon'
+import { McpIcon } from '@superone/ui/components/icons/mcp-icon'
+import { McpAppIcon } from '@superone/ui/components/icons/mcp-app-icon'
 import type { ToolIcon as ToolIconName } from './tool-display'
 
 const iconComponents: Record<ToolIconName, React.FC<{ className?: string }>> = {

@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { ChevronRight, FileX2 } from 'lucide-react'
-import { FileIcon } from '@superone/ui/components/ui/FileIcon'
+import { FileIcon } from '@superone/ui/components/icons/file-icon'
 import type { McpAppFileHandler } from '@superone/shared/mcp-app-files'
 import { McpAppOpenWithActions, McpAppOpenWithButton } from './McpAppOpenWith'
 import { mockIpc } from '../../../../../.storybook/mock-ipc'

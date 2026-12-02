@@ -14,7 +14,7 @@ import {
   X,
 } from "lucide-react"
 import { Button } from "@superone/ui/components/ui/button"
-import { FileIcon } from "@superone/ui/components/ui/FileIcon"
+import { FileIcon } from "@superone/ui/components/icons/file-icon"
 import {
   Tooltip,
   TooltipContent,

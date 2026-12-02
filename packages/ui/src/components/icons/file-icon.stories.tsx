@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { FileIcon } from './FileIcon'
+import { FileIcon } from './file-icon'
 
 const meta: Meta<typeof FileIcon> = {
   title: 'UI/FileIcon',

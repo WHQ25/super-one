@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronRight, Search, X } from 'lucide-react'
-import { FileIcon, FolderIcon } from '@superone/ui/components/ui/FileIcon'
+import { FileIcon, FolderIcon } from '@superone/ui/components/icons/file-icon'
 import { HighlightedText } from '@superone/ui/components/ui/highlighted-text'
 import { IconButton } from '@superone/ui/components/ui/icon-button'
 import { cn } from '@superone/ui/lib/utils'

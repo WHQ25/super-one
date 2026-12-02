@@ -1,6 +1,6 @@
 import { useCallback, useContext, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { FileIcon } from '@superone/ui/components/ui/FileIcon'
+import { FileIcon } from '@superone/ui/components/icons/file-icon'
 import { cn } from '@superone/ui/lib/utils'
 import { AlertCircle, Loader2 } from 'lucide-react'
 import type { NativeWidgetPayload, PreviewerFile } from '@superone/shared/generative-ui/native-widgets'

@@ -11,7 +11,7 @@ import { cn } from '@superone/ui/lib/utils'
 import { IconButton } from '@superone/ui/components/ui/icon-button'
 import { Kbd } from '@superone/ui/components/ui/kbd'
 import { HighlightedText } from '@superone/ui/components/ui/highlighted-text'
-import { gitRefIcon, staticMentionIcon } from '@superone/ui/components/ui/mention-icons'
+import { gitRefIcon, staticMentionIcon } from '@superone/ui/components/icons/mention-icons'
 import { cloneElement, type ReactElement } from 'react'
 import { formatRelativeTime } from '@superone/shared/relative-time'
 import {

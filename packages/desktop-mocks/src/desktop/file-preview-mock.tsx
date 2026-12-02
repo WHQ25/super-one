@@ -2,7 +2,7 @@
 
 import { useMemo } from "react"
 import { diffLines } from "diff"
-import { FileIcon } from "@superone/ui/components/ui/FileIcon"
+import { FileIcon } from "@superone/ui/components/icons/file-icon"
 import { Image as ImageIcon } from "lucide-react"
 import { cn } from "@superone/ui/lib/utils"
 import { MockMarkdown } from "./mock-markdown"

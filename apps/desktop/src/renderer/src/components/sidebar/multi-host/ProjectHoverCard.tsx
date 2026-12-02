@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Folder, FolderOpen, GitBranch, Loader2, MessageSquare, Pencil, Terminal } from 'lucide-react'
-import { GithubIcon } from '@superone/ui/components/ui/github-icon'
+import { GithubIcon } from '@superone/ui/components/icons/github-icon'
 import { IconButton } from '@superone/ui/components/ui/icon-button'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@superone/ui/components/ui/tooltip'
 import { cn } from '@superone/ui/lib/utils'

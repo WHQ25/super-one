@@ -2,7 +2,7 @@ import { cloneElement, type ReactElement } from 'react'
 import { Bot, Bug, CircleDot, FolderGit2, Folder, GitBranch, GitCommitHorizontal, GitPullRequest, Globe, Laptop, LayoutDashboard, MessageSquare, Monitor, MousePointer2, Server, Tag, Users } from 'lucide-react'
 import { parseGitMentionValue, type GitMentionRefKind } from '@superone/shared/git-mention-query'
 import { GithubIcon } from './github-icon'
-import { McpIcon } from './McpIcon'
+import { McpIcon } from './mcp-icon'
 
 /**
  * Static mention identities shared by desktop chips and the mobile transcript.

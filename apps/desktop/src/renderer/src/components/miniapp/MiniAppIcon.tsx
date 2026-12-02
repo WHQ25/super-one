@@ -1,5 +1,5 @@
 import { cn } from '@superone/ui/lib/utils'
-import { DefaultMiniAppIcon } from '@superone/ui/components/ui/DefaultMiniAppIcon'
+import { DefaultMiniAppIcon } from '@superone/ui/components/icons/default-mini-app-icon'
 import { useMiniAppStore } from '@/stores/miniapp'
 
 interface MiniAppIconProps {

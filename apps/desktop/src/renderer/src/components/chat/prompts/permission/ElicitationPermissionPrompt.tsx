@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { PermissionRequest } from '@superone/shared/agent-types'
-import { McpAppIcon } from '@superone/ui/components/ui/mcp-app-icon'
+import { McpAppIcon } from '@superone/ui/components/icons/mcp-app-icon'
 import { cn } from '@superone/ui/lib/utils'
 import { AlertTriangle, ChevronDown, ChevronUp, Copy, ExternalLink, Loader2 } from 'lucide-react'
 import { requestOpenExternalLink } from '@/lib/external-link'

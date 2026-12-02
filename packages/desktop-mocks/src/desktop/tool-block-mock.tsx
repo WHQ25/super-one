@@ -23,7 +23,7 @@ import {
   X,
 } from "lucide-react"
 import { cn } from "@superone/ui/lib/utils"
-import { FileIcon } from "@superone/ui/components/ui/FileIcon"
+import { FileIcon } from "@superone/ui/components/icons/file-icon"
 import { FileChipShell } from "@superone/chat-view/presenters/FileChipShell"
 import { useMockT } from "./i18n"
 import { ShimmerText } from "./shimmer-text"

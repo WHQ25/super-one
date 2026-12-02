@@ -1,6 +1,6 @@
 import { AgentProfileIcon } from '@superone/ui/components/harness/AgentProfileIcon'
 import { MentionChipContent } from '@superone/ui/components/ui/MentionChipBody'
-import { staticMentionIcon } from '@superone/ui/components/ui/mention-icons'
+import { staticMentionIcon } from '@superone/ui/components/icons/mention-icons'
 import { PromptKeywordText, keywordMatchesBySegment } from '@superone/ui/components/ui/prompt-keyword-text'
 import { cn } from '@superone/ui/lib/utils'
 import type { PromptKeyword, PromptKeywordMatch } from '@superone/shared/prompt-keywords'

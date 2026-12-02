@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useRef, useState, useCallback, useImperativeHandle, forwardRef, useMemo } from 'react'
 import { AppWindow, Bot, Folder, Globe, Laptop, LayoutDashboard, MessageSquare, Monitor, MousePointer2, Server } from 'lucide-react'
-import { FileIcon } from '@superone/ui/components/ui/FileIcon'
+import { FileIcon } from '@superone/ui/components/icons/file-icon'
 import { cn } from '@superone/ui/lib/utils'
 import { Kbd } from '@superone/ui/components/ui/kbd'
 import { HighlightedText } from '@superone/ui/components/ui/highlighted-text'

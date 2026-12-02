@@ -151,13 +151,3 @@ export function applyTerminalEvent(inst: TermInstance, event: TerminalEvent): vo
     inst.xterm.write('\r\n\x1b[2m[process exited]\x1b[0m\r\n')
   }
 }
-
-export function disposeTermInstance(inst: TermInstance): void {
-  try {
-    inst.webgl?.dispose()
-  } catch {
-    /* webgl renderer already torn down (context lost) */
-  }
-  inst.webgl = undefined
-  inst.xterm.dispose()
-}

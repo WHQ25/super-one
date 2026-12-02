@@ -17,6 +17,17 @@ export interface TermInstance {
   chunks: Map<string, { total: number; parts: Map<number, string>; lastSeq?: number }>
 }
 
+/** Tear an instance down. Lives beside the type so registries can dispose without loading xterm. */
+export function disposeTermInstance(inst: TermInstance): void {
+  try {
+    inst.webgl?.dispose()
+  } catch {
+    /* webgl renderer already torn down (context lost) */
+  }
+  inst.webgl = undefined
+  inst.xterm.dispose()
+}
+
 interface ProjectTerm {
   tabs: TerminalListItem[]
   activeId: string | null

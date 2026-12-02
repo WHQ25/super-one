@@ -1,7 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react'
-import { Terminal as XTerm } from '@xterm/xterm'
-import type { ITheme } from '@xterm/xterm'
-import '@xterm/xterm/css/xterm.css'
+import type { ITheme, Terminal as XTerm } from '@xterm/xterm'
 import type { AnsiColors, TerminalScheme } from './terminal-palettes'
 
 const SURFACES: Record<TerminalScheme, Pick<ITheme, 'background' | 'foreground' | 'cursor' | 'selectionBackground'>> = {
@@ -39,25 +37,35 @@ export function TerminalThemePreview({
     const surface = SURFACES[scheme]
     return { ...surface, cursorAccent: surface.background, ...ansi }
   }, [ansi, scheme])
+  const latestRef = useRef({ theme, fontSize, resolvedFont })
+  latestRef.current = { theme, fontSize, resolvedFont }
 
   useEffect(() => {
     const host = hostRef.current
     if (!host) return
-    const xterm = new XTerm({
-      fontSize,
-      fontFamily: resolvedFont,
-      cols: 52,
-      rows: 4,
-      cursorBlink: false,
-      disableStdin: true,
-      scrollback: 0,
-      theme,
+    let xterm: XTerm | null = null
+    let disposed = false
+    // Load xterm when the preview mounts; the config prompt in the chat composer imports this component.
+    void Promise.all([import('@xterm/xterm'), import('@xterm/xterm/css/xterm.css')]).then(([{ Terminal }]) => {
+      if (disposed) return
+      const latest = latestRef.current
+      xterm = new Terminal({
+        fontSize: latest.fontSize,
+        fontFamily: latest.resolvedFont,
+        cols: 52,
+        rows: 4,
+        cursorBlink: false,
+        disableStdin: true,
+        scrollback: 0,
+        theme: latest.theme,
+      })
+      xterm.open(host)
+      xterm.write(buildSample())
+      xtermRef.current = xterm
     })
-    xterm.open(host)
-    xterm.write(buildSample())
-    xtermRef.current = xterm
     return () => {
-      xterm.dispose()
+      disposed = true
+      xterm?.dispose()
       xtermRef.current = null
     }
   }, [])

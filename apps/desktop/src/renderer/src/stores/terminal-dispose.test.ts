@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { TermInstance } from '@/stores/terminal'
-import { disposeTermInstance } from './term-instance'
+import { disposeTermInstance, type TermInstance } from './terminal'
 
 const makeInst = (webgl?: { dispose: () => void }): TermInstance =>
   ({ xterm: { dispose: vi.fn() }, webgl }) as unknown as TermInstance

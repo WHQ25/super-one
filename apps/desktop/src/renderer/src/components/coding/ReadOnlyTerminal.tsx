@@ -1,7 +1,6 @@
 import { useEffect, useRef } from 'react'
 import type { Terminal as XTerm } from '@xterm/xterm'
 import { cn } from '@superone/ui/lib/utils'
-import { createBaseXterm } from './term-instance'
 import {
   getTerminalFontFamily,
   getTerminalFontSize,
@@ -42,66 +41,72 @@ export function ReadOnlyTerminal({
     let stopTheme: (() => void) | undefined
     let ro: ResizeObserver | undefined
     let raf = 0
+    let disposed = false
 
-    try {
-      const created = createBaseXterm({
-        disableStdin: true,
-        convertEol: true,
-        cursorBlink: false,
-        cursorInactiveStyle: 'none',
-        scrollback: 1000,
-      })
-      xterm = created.xterm
-      const { fit } = created
-      xterm.open(host)
-      xtermRef.current = xterm
-      writtenRef.current = ''
+    // Load xterm when a terminal mounts; the composer and settings chunks import this component.
+    void import('./term-instance').then(({ createBaseXterm }) => {
+      if (disposed) return
+      try {
+        const created = createBaseXterm({
+          disableStdin: true,
+          convertEol: true,
+          cursorBlink: false,
+          cursorInactiveStyle: 'none',
+          scrollback: 1000,
+        })
+        xterm = created.xterm
+        const { fit } = created
+        xterm.open(host)
+        xtermRef.current = xterm
+        writtenRef.current = ''
 
-      const fitSafely = () => {
-        if (!xterm?.element?.isConnected) return
-        if (host.clientWidth === 0 || host.clientHeight === 0) return
-        try {
-          fit.fit()
-        } catch {
-          return
+        const fitSafely = () => {
+          if (!xterm?.element?.isConnected) return
+          if (host.clientWidth === 0 || host.clientHeight === 0) return
+          try {
+            fit.fit()
+          } catch {
+            return
+          }
         }
-      }
 
-      fitSafely()
-      raf = requestAnimationFrame(fitSafely)
+        fitSafely()
+        raf = requestAnimationFrame(fitSafely)
 
-      const initial = latestOutputRef.current
-      if (initial) {
-        xterm.write(initial)
-        writtenRef.current = initial
-      }
-
-      stopTheme = onTerminalThemeChange(() => {
-        if (!xterm) return
-        const fontSize = getTerminalFontSize()
-        const fontFamily = getTerminalFontFamily()
-        const metricsChanged =
-          xterm.options.fontSize !== fontSize || xterm.options.fontFamily !== fontFamily
-        xterm.options.theme = getTerminalTheme()
-        if (metricsChanged) {
-          xterm.options.fontSize = fontSize
-          xterm.options.fontFamily = fontFamily
+        const initial = latestOutputRef.current
+        if (initial) {
+          xterm.write(initial)
+          writtenRef.current = initial
         }
-        xterm.clearTextureAtlas()
-        if (metricsChanged) fitSafely()
-      })
 
-      if (typeof ResizeObserver !== 'undefined') {
-        ro = new ResizeObserver(fitSafely)
-        ro.observe(host)
+        stopTheme = onTerminalThemeChange(() => {
+          if (!xterm) return
+          const fontSize = getTerminalFontSize()
+          const fontFamily = getTerminalFontFamily()
+          const metricsChanged =
+            xterm.options.fontSize !== fontSize || xterm.options.fontFamily !== fontFamily
+          xterm.options.theme = getTerminalTheme()
+          if (metricsChanged) {
+            xterm.options.fontSize = fontSize
+            xterm.options.fontFamily = fontFamily
+          }
+          xterm.clearTextureAtlas()
+          if (metricsChanged) fitSafely()
+        })
+
+        if (typeof ResizeObserver !== 'undefined') {
+          ro = new ResizeObserver(fitSafely)
+          ro.observe(host)
+        }
+      } catch {
+        xterm?.dispose()
+        xterm = null
+        xtermRef.current = null
       }
-    } catch {
-      xterm?.dispose()
-      xterm = null
-      xtermRef.current = null
-    }
+    })
 
     return () => {
+      disposed = true
       cancelAnimationFrame(raf)
       ro?.disconnect()
       stopTheme?.()

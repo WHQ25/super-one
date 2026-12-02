@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import type { IDockviewPanelProps } from 'dockview-core'
 import type { ReviewScope } from '@superone/shared/review-types'
 import { DesktopModUi } from '@/lib/mod-ui/DesktopModUi'
@@ -12,7 +12,6 @@ import { BrowserView } from '@/components/browser/BrowserView'
 import { DeviceDockPanel } from '@/components/device/DeviceDockPanel'
 import { SideChatPanel } from '@/components/chat/SideChatPanel'
 import { SessionPane } from '@/components/chat/SessionPane'
-import { ActivityTerminalPanel } from './ActivityTerminalPanel'
 import { McpAppPanel } from '@/components/mcp-apps/McpAppPanel'
 import { BotHomePanel } from '@/components/bots/BotHomePanel'
 import { BotProfilePanel } from '@/components/bots/BotProfilePanel'
@@ -23,6 +22,9 @@ import { switchToProjectSession } from '@/stores/chat-store/helpers/switch-to-se
 import { openBotSessionTab, openBotSettingsTab } from '@/lib/activity/activity-panel-api'
 import { leaveDeletedRoom, openRoomMemberHome } from '@/components/rooms/room-panel-actions'
 import { PluginDockPanel } from './PluginDockPanel'
+
+// xterm and its CSS stay out of the startup chunk until a terminal tab renders.
+const ActivityTerminalPanel = lazy(() => import('./ActivityTerminalPanel').then((m) => ({ default: m.ActivityTerminalPanel })))
 
 function FilePreviewPanel(props: IDockviewPanelProps<{ filePath: string; fileRoot?: string }>) {
   return <FilePreview filePath={props.params.filePath} fileRoot={props.params.fileRoot} />
@@ -44,7 +46,11 @@ function BrowserPanel(props: IDockviewPanelProps<{ browserId: string; url: strin
 }
 
 function TerminalHostPanel(props: IDockviewPanelProps<{ terminalId: string }>) {
-  return <ActivityTerminalPanel terminalId={props.params.terminalId} api={props.api} />
+  return (
+    <Suspense fallback={null}>
+      <ActivityTerminalPanel terminalId={props.params.terminalId} api={props.api} />
+    </Suspense>
+  )
 }
 
 function TrajectoryDockPanel(props: IDockviewPanelProps<{ sessionId: string }>) {

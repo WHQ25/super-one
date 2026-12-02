@@ -34,6 +34,9 @@ the first window needs it.
 
 ### Verifying
 
+- **Startup graph guard**: `src/renderer/src/startup-imports.test.ts` walks the
+  static value imports from `main.tsx` and fails when they reach a package in its
+  `LAZY_ONLY` list (xterm today). Add a library there once it is lazy.
 - **Lazy boundary**: `bun run build`, then find the chunk containing a library
   signature (e.g. `grep -l WebGLRenderer out/renderer/assets/*.js`) and confirm it
   is neither `index-*.js` nor listed as a `modulepreload` in `out/renderer/index.html`.

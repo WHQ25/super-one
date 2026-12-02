@@ -1,4 +1,4 @@
-import { attachmentPrompt, buildAttachmentTurn } from '@superone/shared/attachment-turn'
+import { attachmentPrompt, buildAttachmentTurn } from '@superone/runtime/session/attachment-turn'
 import { McpAppsError, type McpAppsBinding, type McpAppOrigin, type McpAppsProvider } from '@superone/shared/mcp-apps'
 import { closeCompatSession, getCompatSession } from '../../mcp-apps/compat-registry'
 import { validateTurnAttachments } from '@superone/shared/attachment-validation'

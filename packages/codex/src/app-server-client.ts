@@ -5,7 +5,7 @@ import { MCP_APPS_EXTENSION } from '@superone/shared/mcp-apps'
 import { CODEX_CLIENT_EXTENSIONS } from './client-extensions'
 import { CodexUserInputBudget } from './user-input-budget'
 import { invalidateCodexMcpAppsCatalog } from './mcp-apps-catalog'
-import type { AttachmentCodexInput } from '@superone/shared/attachment-turn'
+import type { AttachmentCodexInput } from '@superone/runtime/session/attachment-turn'
 import { superoneSystemPrompt } from '@superone/shared/superone-system-prompt'
 import {
   approvalDenyResult,

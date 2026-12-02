@@ -2945,7 +2945,7 @@ export class EnvironmentHost {
     if (connectionId !== 'local') {
       return 'available'
     }
-    const { inspectCloneDestination, originUrl, resolveCloneDestination } = await import('@superone/shared/git-clone')
+    const { inspectCloneDestination, originUrl, resolveCloneDestination } = await import('@superone/runtime/git/clone')
     const { normalizeGitRemoteUrl, repoIdentityRemote } = await import('@superone/shared/git-remote-url')
     const { realpathSync } = await import('node:fs')
     try {
@@ -2999,7 +2999,7 @@ export class EnvironmentHost {
     }
 
     await ensureShellPath()
-    const { cloneRepository } = await import('@superone/shared/git-clone')
+    const { cloneRepository } = await import('@superone/runtime/git/clone')
     const cloned = await cloneRepository({
       ...input,
       parentPath: this.expandLocalPath(input.parentPath),

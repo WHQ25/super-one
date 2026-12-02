@@ -36,8 +36,7 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
 // Node-only @superone/shared leaves. Importing these in RN is a bug.
 const block = config.resolver.blockList
 const extraBlock = [
-  /packages[/\\]shared[/\\]src[/\\]attachment-store\.ts$/,
-  /packages[/\\]shared[/\\]src[/\\]git-clone\.ts$/,
+  /packages[/\\]shared[/\\]src[/\\]terminal-command-rules\.ts$/,
 ]
 config.resolver.blockList = Array.isArray(block) ? [...block, ...extraBlock] : extraBlock
 

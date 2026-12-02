@@ -1,5 +1,5 @@
 import { pathToFileURL } from 'node:url'
-import { attachmentPrompt, buildAttachmentTurn } from '@superone/shared/attachment-turn'
+import { attachmentPrompt, buildAttachmentTurn } from '@superone/runtime/session/attachment-turn'
 import { validateTurnAttachments } from '@superone/shared/attachment-validation'
 export interface BuildAcpPromptOptions {
   images?: Array<{ mimeType: string; base64: string; name?: string }>

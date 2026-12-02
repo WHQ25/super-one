@@ -1,5 +1,5 @@
 import type { McpAppsBinding } from '@superone/shared/mcp-apps'
-import type { AttachmentCodexInput } from '@superone/shared/attachment-turn'
+import type { AttachmentCodexInput } from '@superone/runtime/session/attachment-turn'
 import type { TurnRunner } from '@superone/runtime/session'
 import { readCodexTurnProvenance } from '@superone/codex/protocol-v162'
 /**

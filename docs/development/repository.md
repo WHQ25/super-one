@@ -17,7 +17,7 @@ super-one/
     chrome-extension/ — Chrome extension that lets SuperOne drive tabs the user shares
     video/           — Remotion studio and renders for `video-compositions`
   packages/
-    shared/          — Cross-host types, harness-brand, i18n, miniapp runtime (no Electron deps; a few modules such as `git-clone` and `attachment-store` use Node built-ins)
+    shared/          — Cross-host types, harness-brand, i18n, miniapp runtime (no Electron deps; `terminal-command-rules` uses Node built-ins)
     relay-client/    — Pure-TS relay/LAN crypto, ACK, buffer-first, RPC
     chat-core/       — shared chat reducer (applyEventToSession); desktop re-exports it
     chat-view/       — shared DOM transcript renderer (desktop + mobile WebView)

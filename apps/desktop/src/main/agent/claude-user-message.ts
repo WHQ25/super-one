@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import { claudeMessageOrigin } from '@superone/claude/claude-message-origin'
 import type { SendMessageRequest } from '@superone/shared/agent-types'
-import { attachmentPrompt, buildAttachmentTurn } from '@superone/shared/attachment-turn'
+import { attachmentPrompt, buildAttachmentTurn } from '@superone/runtime/session/attachment-turn'
 import { validateTurnAttachments } from '@superone/shared/attachment-validation'
 
 /** Normal sends and queued steering share the same attachment contract. */

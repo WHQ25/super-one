@@ -13,7 +13,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import { MAX_ATTACHMENT_BYTES } from './attachment-validation'
+import { MAX_ATTACHMENT_BYTES } from '@superone/shared/attachment-validation'
 
 /** Directory name under the OS temp root. */
 export const SUPERONE_ATTACHMENTS_DIR_NAME = 'super-one-attachments'

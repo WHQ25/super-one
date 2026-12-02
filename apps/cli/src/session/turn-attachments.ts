@@ -1,14 +1,14 @@
 /**
  * Node/remote turn attachments — same unified store as desktop
- * (`@superone/shared/attachment-store` → `$TMPDIR/super-one-attachments`).
+ * (`@superone/runtime/session/attachment-store` → `$TMPDIR/super-one-attachments`).
  */
 
 import {
   buildAttachmentPathNote,
   partitionAttachments,
   type AttachmentInput,
-} from '@superone/shared/attachment-store'
-import { attachmentPrompt, buildAttachmentTurn } from '@superone/shared/attachment-turn'
+} from '@superone/runtime/session/attachment-store'
+import { attachmentPrompt, buildAttachmentTurn } from '@superone/runtime/session/attachment-turn'
 import { validateTurnAttachments } from '@superone/shared/attachment-validation'
 import type { TurnImageAttachment } from '@superone/runtime/session'
 

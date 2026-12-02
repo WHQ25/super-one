@@ -1,7 +1,7 @@
 /**
  * Desktop re-export of the unified SuperOne attachment store.
  * All harnesses (Claude, Codex, …) and remote node use the same directory
- * and note format — see `@superone/shared/attachment-store`.
+ * and note format — see `@superone/runtime/session/attachment-store`.
  */
 
 export {
@@ -13,6 +13,6 @@ export {
   withAttachmentPathNote,
   type AttachmentInput,
   type PersistedAttachment,
-} from '@superone/shared/attachment-store'
+} from '@superone/runtime/session/attachment-store'
 
-export { buildAttachmentTurn, buildCodexAttachmentInput } from '@superone/shared/attachment-turn'
+export { buildAttachmentTurn, buildCodexAttachmentInput } from '@superone/runtime/session/attachment-turn'

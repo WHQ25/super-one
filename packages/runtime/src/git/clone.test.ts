@@ -9,7 +9,7 @@ import {
   inspectCloneDestination,
   parseCloneProgress,
   planCloneTarget,
-} from './git-clone'
+} from './clone'
 
 const dest = '/tmp/parent/repo'
 

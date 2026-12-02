@@ -10,7 +10,7 @@
  * Vite's `node:*` shim throws on the *import binding*, so a single top-level
  * `node:path` import anywhere in this module takes the renderer down before a
  * line of it runs. Anything needing the real filesystem semantics belongs in
- * `project-extra-dirs-node.ts`.
+ * `@superone/runtime/workspace/project-extra-dirs`.
  */
 
 /**

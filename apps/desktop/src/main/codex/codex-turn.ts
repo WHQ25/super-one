@@ -81,8 +81,8 @@ import { resolveConfigConfirm, rejectConfigConfirm } from '../mcp/config-tools'
 import { resolveVideoConfirm, rejectVideoConfirm } from '../mcp/media-tools'
 import { resolveComputerUseGrant, rejectComputerUseGrant } from '../computer-use/grant-request'
 import { CODEX_SYSTEM_PROMPT_APPEND } from '../agent/superone-system-prompt'
-import { buildCodexAttachmentInput as buildCodexQueuedInput } from '@superone/shared/attachment-turn'
-export { buildCodexAttachmentInput as buildCodexQueuedInput } from '@superone/shared/attachment-turn'
+import { buildCodexAttachmentInput as buildCodexQueuedInput } from '@superone/runtime/session/attachment-turn'
+export { buildCodexAttachmentInput as buildCodexQueuedInput } from '@superone/runtime/session/attachment-turn'
 import { buildCodexWorkspaceWriteSandboxPolicy } from '@superone/codex'
 import {
   JSON_RPC_METHOD_NOT_FOUND,

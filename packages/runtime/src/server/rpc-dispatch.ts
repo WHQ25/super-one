@@ -32,7 +32,7 @@ import { meshDescriptorMembers, type MeshDescriptorMember } from '@superone/shar
 import { applySessionTagOp, parseSessionTagOp } from '@superone/shared/session-tags'
 import { mentionMatchTier } from '@superone/shared/mention-match-tier'
 import { parseSessionSearchProjectPaths } from '@superone/shared/session-title-search'
-import { cloneRepository, type CloneRepositoryInput } from '@superone/shared/git-clone'
+import { cloneRepository, type CloneRepositoryInput } from '../git/clone'
 import { isGitRemoteName, samePath } from '../git/index'
 import { isGitMentionRefKind } from '@superone/shared/git-mention-query'
 import type { ConsumerBinding, ConsumerId, Platform } from '@superone/shared/platform-registry'

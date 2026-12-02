@@ -24,8 +24,8 @@ It requires native modules and does not run in Expo Go. Root rules apply.
   without ending the session. Drawer and tablet sidebar reuse the same list.
 - Use `HARNESS_CAPABILITIES` and shared request types; do not gate features on
   specific harness ids.
-- Import Metro-safe leaf `@superone/shared/*` modules. Node-only `attachment-store`
-  and `git-clone` are blocked. Use native ports for file/crypto work.
+- Import Metro-safe leaf `@superone/shared/*` modules. Node-only
+  `terminal-command-rules` is blocked. Use native ports for file/crypto work.
 - Theme comes from `src/theme`; preserve neutral mobile chrome and safe-area insets.
   Keep native input IME-safe and user-triggered RPC failures visible via `runUiAction`.
 - Never log pairing secrets or event payloads. Preserve authenticated/encrypted

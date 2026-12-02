@@ -6,7 +6,7 @@ import type { RecentFolder } from '@superone/shared/agent-types'
 import type { StorageArchivedProject } from '@superone/shared/desktop-storage'
 import { PATH_EXISTS_LIST_TIMEOUT_MS, pathExistsBounded } from './path-exists-bounded'
 import { parseProjectExtraDirs, resolveProjectExtraDirs, type ProjectExtraDirsPatch } from '@superone/shared/project-extra-dirs'
-import { normalizeProjectExtraDirs } from '@superone/shared/project-extra-dirs-node'
+import { normalizeProjectExtraDirs } from '@superone/runtime/workspace/project-extra-dirs'
 import { notifyProjectList } from './session-list-watch'
 import { notBotOwnedSql } from './db-bots'
 

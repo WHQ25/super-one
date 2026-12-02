@@ -1,11 +1,12 @@
 import { resolve } from 'node:path'
-import { dedupeDirs, MAX_PROJECT_EXTRA_DIRS } from './project-extra-dirs'
+import { dedupeDirs, MAX_PROJECT_EXTRA_DIRS } from '@superone/shared/project-extra-dirs'
 
 /**
  * The half of project workspace folders that needs a real filesystem.
  *
- * Split from `project-extra-dirs.ts` so the renderer can read the cap and parse
- * a stored column without importing `node:path` — see that file's header.
+ * Split from `@superone/shared/project-extra-dirs` so the renderer can read the
+ * cap and parse a stored column without importing `node:path` — see that file's
+ * header.
  */
 
 /**

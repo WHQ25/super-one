@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { SUPERONE_ATTACHMENTS_DIR_NAME } from '@superone/shared/attachment-store'
+import { SUPERONE_ATTACHMENTS_DIR_NAME } from '@superone/runtime/session/attachment-store'
 import { persistTurnAttachments, withAttachmentNote } from './turn-attachments'
 
 const dirs: string[] = []

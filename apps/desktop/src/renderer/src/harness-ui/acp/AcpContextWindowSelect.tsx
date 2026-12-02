@@ -1,4 +1,4 @@
-import type { SelectorCatalogParam } from './GroupedModelEffortSelector'
+import type { SelectorCatalogParam } from '@/components/chat/model-selector/GroupedModelEffortSelector'
 
 function formatContextWindowChoice(size: number): string {
   if (size >= 1_000_000) {

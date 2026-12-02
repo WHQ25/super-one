@@ -143,7 +143,7 @@ Upstream behavior SuperOne depends on that the published types do not state.
 - **Observed:** OpenCode V2 agents/permissions documentation and 2.0.22 API.
 - **Depends on it:** `apps/desktop/src/main/opencode/opencode-v2-runtime.ts`.
 - **Guard:** `opencode-v2-runtime.test.ts`, `opencode-runtime.test.ts`, and
-  `apps/desktop/src/renderer/src/components/chat/OpenCodeAgentSelector.test.tsx`.
+  `apps/desktop/src/renderer/src/harness-ui/opencode/OpenCodeAgentSelector.test.tsx`.
 - **Compatibility:** older SuperOne sessions used a leading wildcard rule and
   only exact host allows plus optional edit/question exceptions. The adapter
   recognizes that legacy shape and replaces it with host admission only. Other

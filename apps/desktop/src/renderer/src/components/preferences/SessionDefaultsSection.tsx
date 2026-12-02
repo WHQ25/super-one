@@ -12,18 +12,18 @@ import { useAppStore } from '@/stores/app'
 import { invalidateDefaultPermissionModeCache } from '@/stores/chat'
 import { modes as permissionModes } from '@/components/chat/PermissionModeSelector'
 import { PermissionModeList } from '@/components/chat/PermissionModeList'
-import { AcpPermissionModeList, acpPermissionModeOption } from '@/components/chat/AcpPermissionModeList'
+import { AcpPermissionModeList, acpPermissionModeOption } from '@/harness-ui/acp/AcpPermissionModeList'
 import { noteAcpAutoFailClosed } from '@/lib/acp-auto-honesty'
 import { PERMISSION_POPOVER_CLASS } from '@/components/chat/permissionPopoverStyles'
 import { sandboxModes } from '@/components/chat/SandboxModeSelector'
 import {
   CURSOR_PERMISSION_MODES,
   resolveCursorPermissionMode,
-} from '@/components/chat/cursorPermissionModes'
+} from '@/harness-ui/cursor/cursor-permission-modes'
 import {
   CursorPermissionModeList,
   cursorPermissionModeOption,
-} from '@/components/chat/CursorPermissionModeList'
+} from '@/harness-ui/cursor/CursorPermissionModeList'
 import { SandboxStatusBlock } from '@/components/preferences/SandboxStatusBlock'
 import { SettingsRow, SettingsSection } from '@/components/settings/SettingsSection'
 import { settingsSelectTriggerClassName } from '@/components/settings/select-trigger-class'

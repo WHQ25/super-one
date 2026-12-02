@@ -5,7 +5,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@superone/ui/components
 import { useActiveSession, useScopedSessionActions } from '@/stores/chat'
 import { DEFAULT_CODEX_PERMISSION_PRESET, type CodexPermissionPreset } from '@superone/shared/agent-types'
 import { CodexPermissionPresetList, codexPermissionPresetOptions } from './CodexPermissionPresetList'
-import { PERMISSION_POPOVER_CLASS } from './permissionPopoverStyles'
+import { PERMISSION_POPOVER_CLASS } from '@/components/chat/permissionPopoverStyles'
 
 interface CodexPermissionSelectorProps {
   compact?: boolean

@@ -6,10 +6,10 @@ import type { AcpAgentDescriptor } from '@superone/shared/agent-types'
 import { acpAgentDisplayName, acpAgentIdForHarness, isAcpProtocolHarness, isAntigravityAcpAgent } from '@superone/shared/acp-brand'
 import { formatEffortOptionLabel } from '@superone/shared/effort-labels'
 import { acpEffortOptionsForModel, acpModeCatalog, clampAcpEffortForModel } from '@superone/shared/harness/acp-mode-catalog'
-import { acpSelectorModels, projectAntigravityModels } from '@/harness-ui/acp/model-options'
-import { GroupedModelEffortSelector, type SelectorEffortOption } from './GroupedModelEffortSelector'
+import { acpSelectorModels, projectAntigravityModels } from './model-options'
+import { GroupedModelEffortSelector, type SelectorEffortOption } from '@/components/chat/model-selector/GroupedModelEffortSelector'
 import { acpContextWindowParam } from './AcpContextWindowSelect'
-import { useSelectorProviders } from './useSelectorProviders'
+import { useSelectorProviders } from '@/components/chat/model-selector/useSelectorProviders'
 
 const EMPTY_ACP_AGENTS: AcpAgentDescriptor[] = []
 

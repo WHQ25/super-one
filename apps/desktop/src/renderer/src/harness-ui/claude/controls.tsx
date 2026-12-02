@@ -1,5 +1,5 @@
 import { HARNESS_LAUNCH_OPTIONS } from '@superone/shared/launch-options'
-import { ClaudeModelSelector } from '@/components/chat/model-selector/ClaudeModelSelector'
+import { ClaudeModelSelector } from './ClaudeModelSelector'
 import { modes, PermissionModeList } from '@/components/chat/PermissionModeList'
 import { PermissionModeSelector } from '@/components/chat/PermissionModeSelector'
 import { ClaudeSessionIcon } from '@superone/ui/components/harness/ClaudeSessionIcon'

@@ -31,11 +31,11 @@ vi.mock('@/stores/app', () => {
   return { useAppStore }
 })
 
-vi.mock('./useSelectorProviders', () => ({
+vi.mock('@/components/chat/model-selector/useSelectorProviders', () => ({
   useSelectorProviders: () => ({}),
 }))
 
-vi.mock('./GroupedModelEffortSelector', () => ({
+vi.mock('@/components/chat/model-selector/GroupedModelEffortSelector', () => ({
   GroupedModelEffortSelector: () => <div data-testid="model-selector" />,
 }))
 

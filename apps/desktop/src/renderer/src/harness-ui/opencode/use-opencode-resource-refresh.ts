@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 import { useActiveSession, useChatStore, useSessionScope } from '@/stores/chat'
 import { callSession } from '@/lib/session-client'
 import { useEnvironmentServes } from '@/hooks/use-environment-serves'
-import { ownsOpenCodeSession } from '@/harness-ui/opencode/session-resources'
+import { ownsOpenCodeSession } from './session-resources'
 
 /** Both selectors refresh the same native catalog, with feedback in their own vocabulary. */
 export function useOpenCodeResourceRefresh(kind: 'models' | 'agents') {

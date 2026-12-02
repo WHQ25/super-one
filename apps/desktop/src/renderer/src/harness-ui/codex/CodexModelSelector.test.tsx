@@ -6,9 +6,9 @@ import { useChatStore } from '@/stores/chat'
 
 const { toastSuccess, toastError } = vi.hoisted(() => ({ toastSuccess: vi.fn(), toastError: vi.fn() }))
 vi.mock('sonner', () => ({ toast: { success: toastSuccess, error: toastError } }))
-vi.mock('./useSelectorProviders', () => ({ useSelectorProviders: () => ({}) }))
-vi.mock('../CodexModeSelector', () => ({ CodexModeSelector: () => null }))
-vi.mock('./GroupedModelEffortSelector', () => ({
+vi.mock('@/components/chat/model-selector/useSelectorProviders', () => ({ useSelectorProviders: () => ({}) }))
+vi.mock('./CodexModeSelector', () => ({ CodexModeSelector: () => null }))
+vi.mock('@/components/chat/model-selector/GroupedModelEffortSelector', () => ({
   GroupedModelEffortSelector: ({ onRefreshModels }: { onRefreshModels: () => void }) => (
     <button onClick={onRefreshModels}>Refresh models</button>
   ),

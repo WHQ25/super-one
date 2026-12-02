@@ -4,15 +4,15 @@ import { toast } from 'sonner'
 import type { CodexReasoningEffort } from '@superone/shared/agent-types'
 import { codexServiceTierFromSpeedParam, codexSpeedOptionParam } from '@superone/shared/codex-fast-mode'
 import { useActiveSession, useChatStore, useScopedSessionActions } from '@/stores/chat'
-import { formatCodexModelName, formatReasoningEffortLabel } from '../chat-input-utils'
-import { CodexModeSelector } from '../CodexModeSelector'
+import { formatCodexModelName, formatReasoningEffortLabel } from '@/components/chat/chat-input-utils'
+import { CodexModeSelector } from './CodexModeSelector'
 import {
   GroupedModelEffortSelector,
   type SelectorCatalogParam,
   type SelectorEffortOption,
   type SelectorModelOption,
-} from './GroupedModelEffortSelector'
-import { useSelectorProviders } from './useSelectorProviders'
+} from '@/components/chat/model-selector/GroupedModelEffortSelector'
+import { useSelectorProviders } from '@/components/chat/model-selector/useSelectorProviders'
 import { currentCodexReasoningEffort } from '@/stores/chat-store/helpers/codex-helpers'
 
 interface Props {

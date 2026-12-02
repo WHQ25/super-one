@@ -13,7 +13,7 @@ import {
 import { CodexImportConfigSection } from '@/components/CodexImportConfigSection'
 import { CodexRealtimeVoicePreference } from '@/components/CodexRealtimeVoicePreference'
 import { formatCodexModelName, formatReasoningEffortLabel } from '@/components/chat/chat-input-utils'
-import { CodexPermissionPresetList, codexPermissionPresetOptions } from '@/components/chat/CodexPermissionPresetList'
+import { CodexPermissionPresetList, codexPermissionPresetOptions } from '@/harness-ui/codex/CodexPermissionPresetList'
 import { PERMISSION_POPOVER_CLASS } from '@/components/chat/permissionPopoverStyles'
 import { CodexModelList, CodexReasoningEffortList } from '@/components/chat/ModelSelectorLists'
 import { SettingsRow, SettingsSection } from '@/components/settings/SettingsSection'

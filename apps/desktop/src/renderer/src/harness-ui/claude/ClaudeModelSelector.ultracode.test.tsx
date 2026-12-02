@@ -21,14 +21,14 @@ vi.mock('@/stores/app', () => {
   return { useAppStore }
 })
 
-vi.mock('./useSelectorProviders', () => ({ useSelectorProviders: () => ({}) }))
+vi.mock('@/components/chat/model-selector/useSelectorProviders', () => ({ useSelectorProviders: () => ({}) }))
 
 type SelectorProps = {
   optionParams?: Array<{ id: string; selected: string }>
   onOptionParamChange?: (id: string, value: string) => void
 }
 let selectorProps: SelectorProps = {}
-vi.mock('./GroupedModelEffortSelector', () => ({
+vi.mock('@/components/chat/model-selector/GroupedModelEffortSelector', () => ({
   GroupedModelEffortSelector: (props: SelectorProps) => {
     selectorProps = props
     return <div data-testid="model-selector" />

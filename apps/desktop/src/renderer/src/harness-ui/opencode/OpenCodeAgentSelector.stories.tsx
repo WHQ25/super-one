@@ -4,7 +4,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { OpenCodeAgentOption } from '@superone/shared/agent-types'
 import { OpenCodeAgentPicker, OpenCodeAgentSelector } from './OpenCodeAgentSelector'
 import { useChatStore, createDefaultProjectState, createDefaultPerSessionState } from '@/stores/chat'
-import { PermissionModePopover } from './PermissionModePopover'
+import { PermissionModePopover } from '@/components/chat/PermissionModePopover'
 
 const agents: OpenCodeAgentOption[] = [
   { id: 'build', name: 'Build', description: 'Implement changes using your configured permissions.' },

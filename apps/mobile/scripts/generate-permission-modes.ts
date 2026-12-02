@@ -4,10 +4,10 @@ import type { ReactElement } from 'react'
 import { en } from '../../../packages/shared/src/i18n/en'
 const permissionListPath = '../../../apps/desktop/src/renderer/src/components/chat/PermissionModeList'
 const { modes } = await import(permissionListPath) as { modes: { id: keyof typeof en.chat.permissionModes; icon: unknown; color: string }[] }
-import { cursorPermissionModeOptions } from '../../../apps/desktop/src/renderer/src/components/chat/CursorPermissionModeList'
-import { acpPermissionModeOptions } from '../../../apps/desktop/src/renderer/src/components/chat/AcpPermissionModeList'
-import { codexPermissionPresetOptions } from '../../../apps/desktop/src/renderer/src/components/chat/CodexPermissionPresetList'
-import { deepseekPermissionModeOptions } from '../../../apps/desktop/src/renderer/src/components/chat/DeepseekPermissionModeList'
+import { cursorPermissionModeOptions } from '../../../apps/desktop/src/renderer/src/harness-ui/cursor/CursorPermissionModeList'
+import { acpPermissionModeOptions } from '../../../apps/desktop/src/renderer/src/harness-ui/acp/AcpPermissionModeList'
+import { codexPermissionPresetOptions } from '../../../apps/desktop/src/renderer/src/harness-ui/codex/CodexPermissionPresetList'
+import { deepseekPermissionModeOptions } from '../../../apps/desktop/src/renderer/src/harness-ui/dsh/DeepseekPermissionModeList'
 import { hex, parseOklch } from './color-tokens'
 
 const theme = readFileSync(resolve(import.meta.dirname, '../../../node_modules/tailwindcss/theme.css'), 'utf8')

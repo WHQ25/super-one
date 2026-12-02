@@ -42,10 +42,10 @@ Runtime exports of `sdk.d.ts`: functions, classes and constants. Types are not l
 | `foldSessionSummary` | n/a | Only for writing custom `SessionStore` adapters, and we have none. | — |
 | `forkSession` | used | Shared `forkClaudeTranscript` forks the transcript (desktop passes `upToMessageId` from `forkAnchorId`; node always does a full copy) and then moves the `.jsonl` under the target cwd's project slug. It serves desktop fork, side-chat and node `session.fork`. | `packages/claude/src/fork-session.ts`, `apps/desktop/src/main/session/backends/claude-fork.ts`, `apps/cli/src/session/harness-fork.ts` |
 | `getSessionInfo` | unused | Unused; we check transcript health ourselves in `packages/claude/src/transcript-store.ts` (`inspectClaudeTranscript`). | — |
-| `getSessionMessages` | unused | Unused; `SESSIONS_LOAD_MESSAGES` hand-parses the JSONL in `apps/desktop/src/main/claude/session-history.ts`. | — |
+| `getSessionMessages` | unused | Unused; session messages are read from SuperOne's own SQLite store (`loadSessionMessagesPaginated` in `apps/desktop/src/main/db/db-sessions.ts`), not from Claude transcripts. | — |
 | `getSubagentMessages` | used | Desktop reads a finished subagent's full transcript, with `sessionId`/`agentId` parsed from the task `output_file` path. | `apps/desktop/src/main/agent/subagent-transcript.ts` |
 | `importSessionToStore` | unused | Would backfill a `SessionStore`; we don't use one. | — |
-| `listSessions` | unused | Unused; `session-history.ts` has a hand-rolled `listSessions` that nothing calls. | — |
+| `listSessions` | unused | Unused; the session list comes from SuperOne's own SQLite store. | — |
 | `listSubagents` | unused | Unused; subagent ids come from `task_*` messages and output-file paths instead. | — |
 | `matchDeniedModels` | unused | Alpha helper matching model ids against a `deniedModels` rule list; SuperOne filters models by its own catalog. | — |
 | `prewarm` | unused | Alpha `SpareProcess` whose `claim()` can overlay cwd/model; it would allow a spare process shared across sessions, but we use `startup()` keyed on the full options. | — |

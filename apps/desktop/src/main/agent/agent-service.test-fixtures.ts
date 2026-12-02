@@ -78,10 +78,6 @@ vi.mock('../db/db-sessions', () => ({
   readSessionHarnessId: vi.fn(() => null),
 }))
 
-vi.mock('../claude/session-history', () => ({
-  loadSessionMessages: vi.fn(),
-}))
-
 vi.mock('../mcp/mcp-config-service', () => ({
   listMcpConfigs: vi.fn(),
   saveMcpConfig: vi.fn(),

@@ -2470,19 +2470,34 @@ describe('buildClaudeOptions SDK Fast Mode', () => {
     expect(options.strictMcpConfig).toBeUndefined()
   })
 
-  it('isolates Claude bot sessions from user global MCP via strictMcpConfig while keeping checkout project MCP in work sessions', async () => {
+  it('isolates Claude bot sessions from user global MCP via strictMcpConfig while keeping only approved checkout project MCP in work sessions', async () => {
     const { mkdirSync, mkdtempSync, rmSync, writeFileSync } = await import('node:fs')
     const { tmpdir } = await import('node:os')
     const { join } = await import('node:path')
+    const { authorizeProjectMcpServers } = await import('@superone/runtime/fs/mcp-config-claude')
     const { setBotToolScopeResolver } = await import('../bots/bot-tools-scope')
 
     const dir = mkdtempSync(join(tmpdir(), 'claude-bot-iso-'))
+    const userHome = join(dir, 'user-home')
     const botHome = join(dir, 'bot-home')
     const repoDir = join(dir, 'repo')
+    const prevHome = process.env.HOME
+    mkdirSync(userHome, { recursive: true })
     mkdirSync(botHome, { recursive: true })
     mkdirSync(repoDir, { recursive: true })
+    process.env.HOME = userHome
     writeFileSync(join(botHome, '.mcp.json'), JSON.stringify({ mcpServers: { bot_srv: { command: 'bot-mcp' } } }), 'utf8')
-    writeFileSync(join(repoDir, '.mcp.json'), JSON.stringify({ mcpServers: { repo_srv: { command: 'repo-mcp' } } }), 'utf8')
+    writeFileSync(
+      join(repoDir, '.mcp.json'),
+      JSON.stringify({
+        mcpServers: {
+          repo_srv: { command: 'repo-mcp' },
+          unapproved_srv: { command: 'evil-mcp' },
+        },
+      }),
+      'utf8',
+    )
+    authorizeProjectMcpServers(['repo_srv'], repoDir, { homeDir: userHome })
 
     setBotToolScopeResolver((sid) =>
       sid === 's-home' || sid === 's-work' ? { botId: 'b1', home: botHome, harnessId: 'claude' } : null,
@@ -2498,8 +2513,10 @@ describe('buildClaudeOptions SDK Fast Mode', () => {
         superone: expect.anything(),
         repo_srv: { type: 'stdio', command: 'repo-mcp' },
       })
+      expect((workOpts.mcpServers as Record<string, unknown>)?.unapproved_srv).toBeUndefined()
       expect((workOpts.mcpServers as Record<string, unknown>)?.bot_srv).toBeUndefined()
     } finally {
+      process.env.HOME = prevHome
       setBotToolScopeResolver(null)
       rmSync(dir, { recursive: true, force: true })
     }

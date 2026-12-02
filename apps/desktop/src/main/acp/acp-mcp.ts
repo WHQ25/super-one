@@ -144,7 +144,7 @@ export function buildAcpSessionMcpServers(opts: {
   const includeProject = opts.includeProjectScope !== false
   // A bot's own servers ride its sessions in any cwd; the project gate is for the cwd's config.
   const disk = list(opts.cwd).filter((cfg) => includeProject || cfg.scope !== 'project')
-  for (const cfg of withBotMcpServers(disk, opts.superoneSessionId)) {
+  for (const cfg of withBotMcpServers(disk, opts.superoneSessionId, opts.cwd)) {
     if (reserved.has(cfg.name)) continue
     const mapped = toAcpMcpServer(cfg, caps)
     if (!mapped) continue

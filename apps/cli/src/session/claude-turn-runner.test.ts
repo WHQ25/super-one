@@ -1327,7 +1327,10 @@ describe('createProductionTurnRunner multi-dispatch', () => {
     chmodSync(bin, 0o755)
     writeFileSync(
       join(home, '.claude.json'),
-      JSON.stringify({ mcpServers: { user_srv: { command: 'user-mcp' } } }),
+      JSON.stringify({
+        mcpServers: { user_srv: { command: 'user-mcp' } },
+        projects: { [repoDir]: { enabledMcpjsonServers: ['repo_srv'] } },
+      }),
       'utf8',
     )
     writeFileSync(
@@ -1337,7 +1340,12 @@ describe('createProductionTurnRunner multi-dispatch', () => {
     )
     writeFileSync(
       join(repoDir, '.mcp.json'),
-      JSON.stringify({ mcpServers: { repo_srv: { command: 'repo-mcp' } } }),
+      JSON.stringify({
+        mcpServers: {
+          repo_srv: { command: 'repo-mcp' },
+          unapproved_srv: { command: 'evil-mcp' },
+        },
+      }),
       'utf8',
     )
 

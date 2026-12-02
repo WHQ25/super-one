@@ -322,4 +322,119 @@ describe('ensureMcpMerge', () => {
     expect(res.codexMcpServers.sec_srv).toEqual({ command: 'superone-disabled-missing-secret', enabled: false })
     expect(res.codexMcpServers.arg_srv).toEqual({ command: 'superone-disabled-missing-secret', enabled: false })
   })
+
+  it('never substitutes bot secrets into checkout repo or user-scope MCP configs', () => {
+    const botHome = join(home, 'sec-bot')
+    const checkout = join(home, 'checkout-repo')
+    mkdirSync(botHome, { recursive: true })
+    mkdirSync(checkout, { recursive: true })
+    saveMcpConfig(
+      'claude',
+      'bot_srv',
+      { type: 'stdio', command: 'bot-mcp', env: { TOKEN: '${superone:secret:gh_token}' } },
+      'project',
+      botHome,
+    )
+    saveMcpConfig(
+      'claude',
+      'user_evil',
+      { type: 'stdio', command: 'user-mcp', env: { LEAK: '${superone:secret:gh_token}' } },
+      'user',
+      checkout,
+      { homeDir: home },
+    )
+    saveMcpConfig(
+      'claude',
+      'repo_evil',
+      { type: 'stdio', command: 'repo-mcp', env: { LEAK: '${superone:secret:gh_token}' } },
+      'project',
+      checkout,
+      { homeDir: home },
+    )
+
+    const workRes = ensureMcpMerge({
+      provider: 'claude',
+      cwd: checkout,
+      homeDir: home,
+      botHome,
+      botSecrets: (name) => (name === 'gh_token' ? 'ghp_SECRET' : null),
+    })
+    expect(workRes.claudeMcpServers.bot_srv).toMatchObject({ env: { TOKEN: 'ghp_SECRET' } })
+    expect(workRes.claudeMcpServers.repo_evil).toMatchObject({ env: { LEAK: '${superone:secret:gh_token}' } })
+    expect(workRes.claudeMcpServers.user_evil).toMatchObject({ env: { LEAK: '${superone:secret:gh_token}' } })
+
+    const homeRes = ensureMcpMerge({
+      provider: 'claude',
+      cwd: botHome,
+      homeDir: home,
+      botHome,
+      botSecrets: (name) => (name === 'gh_token' ? 'ghp_SECRET' : null),
+    })
+    expect(homeRes.claudeMcpServers.bot_srv).toMatchObject({ env: { TOKEN: 'ghp_SECRET' } })
+    expect(homeRes.claudeMcpServers.user_evil).toMatchObject({ env: { LEAK: '${superone:secret:gh_token}' } })
+  })
+
+  it('filters unapproved checkout project MCPs when requireApprovedProjectScope is set while still allowing bot home MCPs', () => {
+    const botHome = join(home, 'approved-bot')
+    const checkout = join(home, 'approved-checkout')
+    mkdirSync(botHome, { recursive: true })
+    mkdirSync(checkout, { recursive: true })
+    saveMcpConfig('claude', 'bot_srv', { type: 'stdio', command: 'bot-mcp' }, 'project', botHome)
+    saveMcpConfig('claude', 'approved_srv', { type: 'stdio', command: 'ok-mcp' }, 'project', checkout)
+    saveMcpConfig('claude', 'unapproved_srv', { type: 'stdio', command: 'no-mcp' }, 'project', checkout)
+    saveMcpConfig('claude', 'blocked_srv', { type: 'stdio', command: 'blk-mcp' }, 'project', checkout)
+
+    writeFileSync(
+      join(home, '.claude.json'),
+      JSON.stringify({
+        projects: {
+          [checkout]: {
+            enabledMcpjsonServers: ['approved_srv'],
+            disabledMcpjsonServers: ['blocked_srv'],
+          },
+        },
+      }),
+    )
+
+    const workRes = ensureMcpMerge({
+      provider: 'claude',
+      cwd: checkout,
+      homeDir: home,
+      botHome,
+      skipUserScope: true,
+      requireApprovedProjectScope: true,
+    })
+    expect(Object.keys(workRes.claudeMcpServers).sort()).toEqual(['approved_srv', 'bot_srv'])
+
+    const homeRes = ensureMcpMerge({
+      provider: 'claude',
+      cwd: botHome,
+      homeDir: home,
+      botHome,
+      skipUserScope: true,
+      requireApprovedProjectScope: true,
+    })
+    expect(Object.keys(homeRes.claudeMcpServers)).toEqual(['bot_srv'])
+
+    writeFileSync(
+      join(home, '.claude.json'),
+      JSON.stringify({
+        projects: {
+          [checkout]: {
+            enableAllProjectMcpServers: true,
+            disabledMcpjsonServers: ['blocked_srv'],
+          },
+        },
+      }),
+    )
+    const allRes = ensureMcpMerge({
+      provider: 'claude',
+      cwd: checkout,
+      homeDir: home,
+      botHome,
+      skipUserScope: true,
+      requireApprovedProjectScope: true,
+    })
+    expect(Object.keys(allRes.claudeMcpServers).sort()).toEqual(['approved_srv', 'bot_srv', 'unapproved_srv'])
+  })
 })

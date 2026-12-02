@@ -15,10 +15,12 @@
  * Name `superone` is reserved for host-action and is never taken from disk.
  */
 
+import { resolve } from 'node:path'
 import type { HarnessId, McpServerConfig } from '@superone/shared/agent-types'
 import type { ResourceProvider } from '@superone/shared/environment'
 import { botCarriedMcpServersCore, resolveReadyBotMcpConfigs } from './bot-tools'
 import { listMcpConfigs, type McpManageOptions } from './mcp-config'
+import { isClaudeProjectMcpApproved } from './mcp-config-claude'
 
 /** Host-action MCP server name — reserved; never overwritten by disk configs. */
 export const HOST_ACTION_MCP_NAME = 'superone'
@@ -68,6 +70,7 @@ export interface EnsureMcpMergeOptions extends McpManageOptions {
   harnessId?: HarnessId
   skipUserScope?: boolean
   skipProjectScope?: boolean
+  requireApprovedProjectScope?: boolean
   botHome?: string
   botSecrets?: (name: string) => string | null
 }
@@ -175,23 +178,41 @@ export function ensureMcpMerge(opts: EnsureMcpMergeOptions): EnsureMcpMergeResul
       homeDir: opts.homeDir,
       codexHome: opts.codexHome,
     })
+    const inBotHome = Boolean(opts.botHome && resolve(opts.cwd) === resolve(opts.botHome))
     const rawListed = listedRaw.filter((cfg) => {
       if (opts.skipUserScope && cfg.scope === 'user') return false
       if (opts.skipProjectScope && cfg.scope === 'project') return false
+      if (
+        opts.requireApprovedProjectScope
+        && opts.provider === 'claude'
+        && !inBotHome
+        && cfg.scope === 'project'
+        && !isClaudeProjectMcpApproved(opts.cwd, cfg.name, { homeDir: opts.homeDir })
+      ) {
+        return false
+      }
       return true
     })
     const seenNames = new Set(rawListed.map((cfg) => cfg.name))
     const carried = opts.botHome
       ? botCarriedMcpServersCore(opts.botHome, opts.harnessId ?? opts.provider).filter((cfg) => !seenNames.has(cfg.name))
       : []
-    const combined = [...rawListed, ...carried]
-    const resolved = opts.botSecrets
-      ? resolveReadyBotMcpConfigs(combined, opts.botSecrets)
+    const blockedCodexNames = new Set<string>()
+    const resolvedRaw = rawListed.flatMap((cfg) => {
+      if (!opts.botSecrets || !inBotHome || cfg.scope !== 'project') return [cfg]
+      const r = resolveReadyBotMcpConfigs([cfg], opts.botSecrets)
+      if (opts.provider === 'codex') {
+        for (const b of r.blockedNames) blockedCodexNames.add(b)
+      }
+      return r.configs
+    })
+    const resolvedCarried = opts.botSecrets
+      ? resolveReadyBotMcpConfigs(carried, opts.botSecrets)
       : null
-    const listed = resolved ? resolved.configs : combined
-    const blockedCodexNames = opts.provider === 'codex' && resolved
-      ? resolved.blockedNames
-      : new Set<string>()
+    if (opts.provider === 'codex' && resolvedCarried) {
+      for (const b of resolvedCarried.blockedNames) blockedCodexNames.add(b)
+    }
+    const listed = [...resolvedRaw, ...(resolvedCarried ? resolvedCarried.configs : carried)]
     for (const cfg of listed) {
       if (cfg.disabled) continue
       if (reserved.has(cfg.name.toLowerCase())) continue

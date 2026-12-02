@@ -22,6 +22,7 @@
 
 import { assertMcpAppsBindingIdentity } from '@superone/shared/mcp-app-binding'
 import { existsSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import type { ElicitationResult, Options } from '@anthropic-ai/claude-agent-sdk'
 import { claudeElicitationRequest } from '@superone/claude/elicitation'
@@ -281,6 +282,42 @@ export function createNodeClaudeTurnRunner(opts: NodeClaudeRunnerOptions): TurnR
   const lives = new Map<string, LiveEntry>()
   const disposals = new Map<string, Promise<void>>()
 
+  const mergeTurnMcp = (
+    cwd: string,
+    env: NodeJS.ProcessEnv,
+    botScope: ReturnType<NonNullable<typeof opts.resolveBotTools>> | null,
+    hostActionServers?: Record<string, Record<string, unknown>>,
+  ) => {
+    const merged = ensureMcpMerge({
+      provider: 'claude',
+      harnessId: 'claude',
+      cwd,
+      skipUserScope: Boolean(botScope),
+      requireApprovedProjectScope: Boolean(botScope),
+      hostActionServers,
+      mode: opts.mcpMergeMode,
+      env,
+      homeDir: opts.homeDir,
+      botHome: botScope?.botHome,
+      botSecrets: botScope?.secrets,
+    })
+    const spawnMerged = botScope
+      ? ensureMcpMerge({
+          provider: 'claude',
+          harnessId: 'claude',
+          cwd,
+          skipUserScope: true,
+          skipProjectScope: resolve(cwd) === resolve(botScope.botHome),
+          requireApprovedProjectScope: true,
+          hostActionServers,
+          mode: opts.mcpMergeMode,
+          env,
+          homeDir: opts.homeDir,
+        })
+      : merged
+    return { merged, spawnMerged }
+  }
+
   const disposeEntry = async (sessionKey: string): Promise<void> => {
     const entry = lives.get(sessionKey)
     if (!entry) return disposals.get(sessionKey)
@@ -404,31 +441,7 @@ export function createNodeClaudeTurnRunner(opts: NodeClaudeRunnerOptions): TurnR
     const hostActionMcp = opts.createHostActionClaudeMcp?.(sessionKey) ?? null
     const hostActionServers = hostActionMcp?.mcpServers as Record<string, Record<string, unknown>> | undefined
     const botScope = opts.resolveBotTools?.(sessionKey) ?? null
-    const merged = ensureMcpMerge({
-      provider: 'claude',
-      harnessId: 'claude',
-      cwd: p.cwd,
-      skipUserScope: Boolean(botScope),
-      hostActionServers,
-      mode: opts.mcpMergeMode,
-      env: p.authEnv,
-      homeDir: opts.homeDir,
-      botHome: botScope?.botHome,
-      botSecrets: botScope?.secrets,
-    })
-    const spawnMerged = botScope
-      ? ensureMcpMerge({
-          provider: 'claude',
-          harnessId: 'claude',
-          cwd: p.cwd,
-          skipUserScope: true,
-          skipProjectScope: p.cwd === botScope.botHome,
-          hostActionServers,
-          mode: opts.mcpMergeMode,
-          env: p.authEnv,
-          homeDir: opts.homeDir,
-        })
-      : merged
+    const { merged, spawnMerged } = mergeTurnMcp(p.cwd, p.authEnv, botScope, hostActionServers)
     const spawnServers = botScope ? spawnMerged.claudeMcpServers : merged.claudeMcpServers
     const spawnServerNames = new Set(Object.keys(spawnServers))
     const mcpOptions =
@@ -584,29 +597,7 @@ export function createNodeClaudeTurnRunner(opts: NodeClaudeRunnerOptions): TurnR
       // is picked up on the next turn (strict allowlist is fixed at open).
       // diskNames does not depend on host-action servers — skip creating them here.
       const botScope = opts.resolveBotTools?.(sessionKey) ?? null
-      const mergedProbe = ensureMcpMerge({
-        provider: 'claude',
-        harnessId: 'claude',
-        cwd,
-        skipUserScope: Boolean(botScope),
-        mode: opts.mcpMergeMode,
-        env: authEnv,
-        homeDir: opts.homeDir,
-        botHome: botScope?.botHome,
-        botSecrets: botScope?.secrets,
-      })
-      const spawnProbe = botScope
-        ? ensureMcpMerge({
-            provider: 'claude',
-            harnessId: 'claude',
-            cwd,
-            skipUserScope: true,
-            skipProjectScope: cwd === botScope.botHome,
-            mode: opts.mcpMergeMode,
-            env: authEnv,
-            homeDir: opts.homeDir,
-          })
-        : mergedProbe
+      const { merged: mergedProbe, spawnMerged: spawnProbe } = mergeTurnMcp(cwd, authEnv, botScope)
       const nextMcpDiskKey = mcpDiskKeyOf(mergedProbe.diskNames)
       const nextSpawnMcpDiskKey = mcpDiskKeyOf(spawnProbe.diskNames)
       const nextAdditionalDirsKey = additionalDirsKeyOf(input.additionalDirectories?.filter(Boolean))
@@ -844,18 +835,7 @@ export function createNodeClaudeTurnRunner(opts: NodeClaudeRunnerOptions): TurnR
     const entry = lives.get(sessionId)
     if (!entry?.live.query) return undefined
     const botScope = opts.resolveBotTools?.(sessionId) ?? null
-    const merged = ensureMcpMerge({
-      provider: 'claude',
-      harnessId: 'claude',
-      cwd: entry.cwd,
-      skipUserScope: Boolean(botScope),
-      hostActionServers: entry.hostActionServers,
-      mode: opts.mcpMergeMode,
-      env: entry.authEnv,
-      homeDir: opts.homeDir,
-      botHome: botScope?.botHome,
-      botSecrets: botScope?.secrets,
-    })
+    const { merged } = mergeTurnMcp(entry.cwd, entry.authEnv, botScope, entry.hostActionServers)
     const q = entry.live.query as unknown as {
       setMcpServers?: (servers: Record<string, unknown>) => Promise<{ errors?: Record<string, string> } | void>
       mcpServerStatus: () => Promise<McpServerInfo[]>

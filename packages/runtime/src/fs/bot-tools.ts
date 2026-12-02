@@ -290,14 +290,19 @@ export function mergeBotMcpConfigs(
   cwdConfigs: readonly McpServerConfig[],
   botHome: string,
   harnessId: HarnessId,
-  opts?: { secretLookup?: (name: string) => string | null; onWarn?: (message: string) => void },
+  opts?: { cwd?: string; secretLookup?: (name: string) => string | null; onWarn?: (message: string) => void },
 ): McpServerConfig[] {
   const ownNames = new Set(cwdConfigs.map((server) => server.name))
   const carried = botCarriedMcpServersCore(botHome, harnessId, opts?.onWarn).filter(
     (server) => !ownNames.has(server.name),
   )
-  const combined = [...cwdConfigs, ...carried]
-  return opts?.secretLookup ? resolveReadyBotMcpConfigs(combined, opts.secretLookup).configs : combined
+  const lookup = opts?.secretLookup
+  if (!lookup) return [...cwdConfigs, ...carried]
+  const inBotHome = Boolean(opts?.cwd && resolve(opts.cwd) === resolve(botHome))
+  const resolvedDisk = inBotHome
+    ? cwdConfigs.flatMap((server) => (server.scope === 'project' ? resolveReadyBotMcpConfigs([server], lookup).configs : [server]))
+    : [...cwdConfigs]
+  return [...resolvedDisk, ...resolveReadyBotMcpConfigs(carried, lookup).configs]
 }
 
 export interface BotToolInventoryCore {

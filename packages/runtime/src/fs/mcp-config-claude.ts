@@ -8,7 +8,7 @@
  */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { homedir as osHomedir } from 'node:os'
 import type { McpServerConfig, ResourceScope } from '@superone/shared/agent-types'
 
@@ -113,6 +113,41 @@ function scopeFilePaths(
   return scope === 'user'
     ? [getUserConfigPath(opts)]
     : [getProjectSettingsPath(cwd), getProjectMcpJsonPath(cwd)]
+}
+
+function projectApprovalEntry(cwd: string, opts?: ClaudeMcpOptions): Record<string, unknown> | null {
+  const data = readJsonFile(getUserConfigPath(opts))
+  const projects = data.projects
+  if (!projects || typeof projects !== 'object' || Array.isArray(projects)) return null
+  const record = projects as Record<string, unknown>
+  const entry = record[cwd] ?? record[resolve(cwd)]
+  return entry && typeof entry === 'object' && !Array.isArray(entry) ? (entry as Record<string, unknown>) : null
+}
+
+function isApprovedInProjectEntry(project: Record<string, unknown> | null, serverName: string): boolean {
+  if (!project) return false
+  const disabled = Array.isArray(project.disabledMcpjsonServers) ? project.disabledMcpjsonServers : []
+  if (disabled.some((n) => String(n) === serverName)) return false
+  if (project.enableAllProjectMcpServers === true) return true
+  const enabled = Array.isArray(project.enabledMcpjsonServers) ? project.enabledMcpjsonServers : []
+  return enabled.some((n) => String(n) === serverName)
+}
+
+export function isClaudeProjectMcpApproved(
+  cwd: string,
+  serverName: string,
+  opts?: ClaudeMcpOptions,
+): boolean {
+  return isApprovedInProjectEntry(projectApprovalEntry(cwd, opts), serverName)
+}
+
+export function listApprovedClaudeProjectMcpConfigs(
+  cwd: string,
+  opts?: ClaudeMcpOptions,
+): McpServerConfig[] {
+  const project = projectApprovalEntry(cwd, opts)
+  if (!project) return []
+  return listClaudeScopeMcpConfigs('project', cwd, opts).filter((cfg) => isApprovedInProjectEntry(project, cfg.name))
 }
 
 /** The servers in `scope`'s own files, ignoring other scopes; a name in two of its files is listed from the first. */

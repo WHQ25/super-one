@@ -26,7 +26,7 @@ import {
   type BotToolInventoryCore,
 } from '@superone/runtime/fs/bot-tools'
 import { saveMcpConfig } from '@superone/runtime/fs/mcp-config'
-import { listClaudeScopeMcpConfigs } from '@superone/runtime/fs/mcp-config-claude'
+import { listApprovedClaudeProjectMcpConfigs } from '@superone/runtime/fs/mcp-config-claude'
 import { toClaudeSdkMcpEntry, toCodexThreadMcpEntry, type ClaudeSdkMcpEntry, type CodexThreadMcpEntry } from '@superone/runtime/fs/mcp-merge'
 import log from '../logger'
 import { projectSuperoneHome } from '../superone-home'
@@ -189,8 +189,8 @@ export function codexBotMcpServersForSession(sessionId: string | undefined): Rec
 export function botClaudeProjectMcpServers(sessionId: string | undefined, cwd: string | undefined): Record<string, ClaudeSdkMcpEntry> {
   const scope = sessionId ? sessionScope?.(sessionId) : null
   if (!scope || !cwd || resolve(cwd) === resolve(scope.home)) return {}
-  const projectConfigs = listClaudeScopeMcpConfigs('project', cwd).filter((s) => !s.disabled && s.name !== 'superone')
-  return mcpServerEntries(resolveForScope(scope, projectConfigs), toClaudeSdkMcpEntry)
+  const projectConfigs = listApprovedClaudeProjectMcpConfigs(cwd).filter((s) => !s.disabled && s.name !== 'superone')
+  return mcpServerEntries(projectConfigs, toClaudeSdkMcpEntry)
 }
 
 /** The bot's carried servers for one session; empty for a session no bot owns. */
@@ -205,9 +205,16 @@ export function botMcpConfigsForSession(sessionId: string | undefined): McpServe
  * does not name yet: the cwd's own config wins on a shared name (in `BOT_HOME`
  * they are the same entries).
  */
-export function withBotMcpServers(configs: readonly McpServerConfig[], sessionId: string | undefined): McpServerConfig[] {
+export function withBotMcpServers(
+  configs: readonly McpServerConfig[],
+  sessionId: string | undefined,
+  cwd?: string,
+): McpServerConfig[] {
   const scope = sessionId ? sessionScope?.(sessionId) : null
-  const resolvedDisk = scope ? resolveForScope(scope, configs) : configs
+  const inBotHome = Boolean(scope && cwd && resolve(cwd) === resolve(scope.home))
+  const resolvedDisk = scope && inBotHome
+    ? configs.flatMap((config) => (config.scope === 'project' ? resolveForScope(scope, [config]) : [config]))
+    : [...configs]
   const names = new Set(resolvedDisk.map((config) => config.name))
   return [...resolvedDisk, ...botMcpConfigsForSession(sessionId).filter((server) => !names.has(server.name))]
 }

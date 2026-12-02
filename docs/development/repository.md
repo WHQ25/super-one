@@ -14,25 +14,30 @@ super-one/
     cli/             — `superone` headless environment CLI / remote backend (no Electron)
     web/             — Next.js 16 marketing/docs/demos site (App Router + Turbopack)
     relay/           — Cloudflare Workers (Durable Objects) — mobile↔desktop relay protocol
+    chrome-extension/ — Chrome extension that lets SuperOne drive tabs the user shares
+    video/           — Remotion studio and renders for `video-compositions`
   packages/
-    shared/          — Neutral types, harness-brand, i18n, miniapp runtime (no Electron deps)
+    shared/          — Cross-host types, harness-brand, i18n, miniapp runtime (no Electron deps; a few modules such as `git-clone` and `attachment-store` use Node built-ins)
     relay-client/    — Pure-TS relay/LAN crypto, ACK, buffer-first, RPC
     chat-core/       — shared chat reducer (applyEventToSession); desktop re-exports it
     chat-view/       — WebView DOM chat renderer (pre-reduced patches)
     ui/              — shadcn primitives + OKLch theme CSS, shared by desktop + web
-    runtime/         — @superone/runtime — session/fs/git/lease/spawn-env/crypto (always needed)
+    runtime/         — @superone/runtime — session/fs/git/lease/spawn-env/crypto (always needed; depends on chat-core and relay-client)
     claude/          — @superone/claude — Claude harness (opt-in)
     codex/           — @superone/codex — Codex harness (opt-in)
     acp/             — @superone/acp — ACP harness (opt-in)
     opencode/        — @superone/opencode — OpenCode harness (opt-in)
-    cursor/          — Cursor harness
-    deepseek/        — DeepSeek/Cordis harness
+    cursor/          — @superone/cursor — Cursor harness (opt-in)
+    deepseek/        — @superone/deepseek — DeepSeek (`dsh`) Cordis harness, in-process in desktop only
     desktop-mocks/   — shared desktop/chat previews
     video-compositions/ — Remotion scenes
+    ui-slots/        — dependency-free UI slot registry and React scope
+    client-kernel/   — renderer ClientKernel (commands, keybindings, menus, layout, theme) on ui-slots
+    plugin-sdk/      — client API and bundler for `dsh` UI plugins
     tsconfig/        — Shared base/react-library/electron-{node,renderer}/react-native/nextjs configs
 ```
 
-The tree lists core workspaces; each workspace's `package.json` is authoritative
+The tree lists every workspace; each workspace's `package.json` is authoritative
 for its name, scripts, exports, and dependencies.
 
 ### Node package layout (enable harness = depend on package)
@@ -44,6 +49,8 @@ for its name, scripts, exports, and dependencies.
 | Codex | `@superone/codex` | Harness `codex` enabled |
 | ACP | `@superone/acp` | Harness `acp` enabled |
 | OpenCode | `@superone/opencode` | Harness `opencode` enabled |
+| Cursor | `@superone/cursor` | Harness `cursor` enabled |
+| DeepSeek | `@superone/deepseek` | Harness `dsh` enabled (desktop only; the CLI does not run it) |
 
 Subpaths: `@superone/runtime/session`, `@superone/runtime/fs`, `@superone/runtime/git`.
 

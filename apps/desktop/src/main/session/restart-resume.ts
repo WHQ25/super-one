@@ -1,6 +1,5 @@
 import type { PermissionMode, SandboxMode } from '@superone/shared/agent-types'
 import {
-  RESTART_RESUME_MESSAGE,
   continueRecordedSessions,
   takeRestartResume,
   writeRestartResume,
@@ -10,14 +9,17 @@ import { settleRestartedTurn } from '../db-sessions'
 import log from '../logger'
 import type { SessionManagerImpl } from './session-manager'
 
-type Sessions = Pick<SessionManagerImpl, 'getSession' | 'resumeSession' | 'streamingSessionIds'>
+type Sessions = Pick<SessionManagerImpl, 'getSession' | 'resumeSession' | 'streamingSessionIds' | 'backgroundSessionIds'>
 
 /** Called while quitting to install an update, before sessions are disposed. */
-export function recordRestartResumes(sessions: Pick<Sessions, 'streamingSessionIds'>, filePath: string): void {
+export function recordRestartResumes(sessions: Pick<Sessions, 'streamingSessionIds' | 'backgroundSessionIds'>, filePath: string): void {
   try {
-    const ids = sessions.streamingSessionIds()
-    writeRestartResume(filePath, ids)
-    if (ids.length > 0) log.info('[restart-resume] recorded %d running session(s)', ids.length)
+    const sessionIds = sessions.streamingSessionIds()
+    const backgroundSessionIds = sessions.backgroundSessionIds()
+    writeRestartResume(filePath, { sessionIds, backgroundSessionIds })
+    if (sessionIds.length + backgroundSessionIds.length > 0) {
+      log.info('[restart-resume] recorded %d running and %d background session(s)', sessionIds.length, backgroundSessionIds.length)
+    }
   } catch (err) {
     log.warn('[restart-resume] could not record running sessions: %s', String(err))
   }
@@ -50,8 +52,8 @@ export async function continueAfterRestart(record: RestartResumeRecord, deps: {
   resumeDefaults: () => { permissionMode: PermissionMode; sandboxMode: SandboxMode | undefined }
   retryDelayMs?: number
 }): Promise<void> {
-  log.info('[restart-resume] continuing %d session(s)', record.sessionIds.length)
-  await continueRecordedSessions(record, async (sessionId, clientMessageId, accepted) => {
+  log.info('[restart-resume] continuing %d session(s)', record.sessionIds.length + (record.backgroundSessionIds?.length ?? 0))
+  await continueRecordedSessions(record, async ({ sessionId, clientMessageId, message }, accepted) => {
     const session = deps.sessions.getSession(sessionId)
       ?? deps.sessions.resumeSession(sessionId, { ...deps.resumeDefaults(), passive: true })
     // Something else already started a turn here; it is the continuation.
@@ -60,7 +62,7 @@ export async function continueAfterRestart(record: RestartResumeRecord, deps: {
     // would reach an agent with no memory of the task.
     if (!session.snapshot.providerSessionId) return
     await session.send(
-      { content: RESTART_RESUME_MESSAGE, clientMessageId, source: 'task-notification' },
+      { content: message, clientMessageId, source: 'task-notification' },
       { onInputAccepted: accepted },
     )
   }, {

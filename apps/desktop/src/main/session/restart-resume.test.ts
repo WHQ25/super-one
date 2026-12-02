@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { RESTART_RESUME_MESSAGE } from '@superone/runtime/session/restart-resume'
+import { RESTART_BACKGROUND_RESUME_MESSAGE, RESTART_RESUME_MESSAGE } from '@superone/runtime/session/restart-resume'
 
 const db = vi.hoisted(() => ({ settleRestartedTurn: vi.fn() }))
 vi.mock('../logger', () => ({ default: { info: vi.fn(), warn: vi.fn() } }))
@@ -45,7 +45,7 @@ describe('restart resume', () => {
     const running = fakeSession('running')
     const busyAgain = fakeSession('busy', { streaming: true })
     const blank = fakeSession('blank', { providerSessionId: null })
-    recordRestartResumes({ streamingSessionIds: () => ['running', 'busy', 'blank'] } as never, path)
+    recordRestartResumes({ streamingSessionIds: () => ['running', 'busy', 'blank'], backgroundSessionIds: () => [] } as never, path)
     expect(existsSync(path)).toBe(true)
 
     // After the restart nothing is live; sessions come back from the database.
@@ -79,11 +79,29 @@ describe('restart resume', () => {
     expect(running.send).not.toHaveBeenCalled()
   })
 
+  it('tells a session between turns that the restart stopped its background work', async () => {
+    const path = recordPath()
+    const session = fakeSession('bg')
+    recordRestartResumes({ streamingSessionIds: () => [], backgroundSessionIds: () => ['bg'] }, path)
+
+    await restart({ getSession: () => null, resumeSession: vi.fn(() => session) }, path)
+    // Its last turn finished: nothing to settle.
+    expect(db.settleRestartedTurn).not.toHaveBeenCalled()
+    expect(session.send).toHaveBeenCalledWith(
+      {
+        content: RESTART_BACKGROUND_RESUME_MESSAGE,
+        clientMessageId: expect.stringMatching(/^restart-resume:bg:\d+$/),
+        source: 'task-notification',
+      },
+      { onInputAccepted: expect.any(Function) },
+    )
+  })
+
   it('retries a send the harness never took, with the same message id', async () => {
     const path = recordPath()
     const session = fakeSession('s')
     session.send.mockRejectedValueOnce(new Error('harness not ready'))
-    const sessions = { streamingSessionIds: () => ['s'], getSession: () => session, resumeSession: vi.fn() }
+    const sessions = { streamingSessionIds: () => ['s'], backgroundSessionIds: () => [], getSession: () => session, resumeSession: vi.fn() }
     recordRestartResumes(sessions as never, path)
 
     await restart(sessions, path)
@@ -99,7 +117,7 @@ describe('restart resume', () => {
       delivery?.onInputAccepted?.()
       throw new Error('turn failed')
     })
-    const sessions = { streamingSessionIds: () => ['s'], getSession: () => session, resumeSession: vi.fn() }
+    const sessions = { streamingSessionIds: () => ['s'], backgroundSessionIds: () => [], getSession: () => session, resumeSession: vi.fn() }
     recordRestartResumes(sessions as never, path)
 
     await restart(sessions, path)

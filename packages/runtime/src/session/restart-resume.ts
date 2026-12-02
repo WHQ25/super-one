@@ -6,7 +6,9 @@ import { RESTART_RESUME_ID_PREFIX } from '@superone/shared/host-wake'
  * upgrade). A harness turn cannot survive its process (`turnReattach` is false
  * everywhere), so the host records which sessions were mid-turn just before it
  * goes down and, on the next start, continues each one on its stored provider
- * session (`coldSessionResume`).
+ * session (`coldSessionResume`). Background work a finished turn left running
+ * (background commands, monitors, subagents) dies with the process too, so
+ * those sessions are recorded as well and told to start again what they need.
  *
  * The continuation is meant to go unnoticed: the reply the restart cut off is
  * settled as complete rather than interrupted, and the continuation is a
@@ -28,14 +30,20 @@ export const RESTART_RESUME_MAX_AGE_MS = 60 * 60_000
 export interface RestartResumeRecord {
   /** Epoch ms the record was written; part of each continuation's idempotency key. */
   at: number
+  /** Sessions whose turn the restart cut off. */
   sessionIds: string[]
+  /** Sessions between turns whose background work the restart stopped. Absent from older hosts' records. */
+  backgroundSessionIds?: string[]
 }
 
-/** Write the record atomically; an empty list writes nothing. */
-export function writeRestartResume(filePath: string, sessionIds: readonly string[], now = Date.now()): void {
-  const ids = [...new Set(sessionIds)]
-  if (ids.length === 0) return
-  const record: RestartResumeRecord = { at: now, sessionIds: ids }
+export type RestartResumeSessions = Pick<RestartResumeRecord, 'sessionIds' | 'backgroundSessionIds'>
+
+/** Write the record atomically; no sessions writes nothing. */
+export function writeRestartResume(filePath: string, sessions: RestartResumeSessions, now = Date.now()): void {
+  const ids = [...new Set(sessions.sessionIds)]
+  const background = [...new Set(sessions.backgroundSessionIds ?? [])].filter((id) => !ids.includes(id))
+  if (ids.length === 0 && background.length === 0) return
+  const record: RestartResumeRecord = { at: now, sessionIds: ids, ...(background.length > 0 ? { backgroundSessionIds: background } : {}) }
   const tmp = `${filePath}.tmp`
   writeFileSync(tmp, JSON.stringify(record), { mode: 0o600 })
   renameSync(tmp, filePath)
@@ -57,11 +65,17 @@ export function takeRestartResume(filePath: string, now = Date.now(), maxAgeMs =
     const parsed = JSON.parse(raw) as Partial<RestartResumeRecord>
     if (typeof parsed.at !== 'number' || !Array.isArray(parsed.sessionIds)) return null
     if (now - parsed.at > maxAgeMs || parsed.at > now + 60_000) return null
-    const sessionIds = parsed.sessionIds.filter((id): id is string => typeof id === 'string' && id.length > 0)
-    return sessionIds.length > 0 ? { at: parsed.at, sessionIds } : null
+    const sessionIds = validIds(parsed.sessionIds)
+    const background = validIds(parsed.backgroundSessionIds).filter((id) => !sessionIds.includes(id))
+    if (sessionIds.length === 0 && background.length === 0) return null
+    return { at: parsed.at, sessionIds, ...(background.length > 0 ? { backgroundSessionIds: background } : {}) }
   } catch {
     return null
   }
+}
+
+function validIds(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string' && id.length > 0) : []
 }
 
 /**
@@ -87,6 +101,23 @@ export const RESTART_RESUME_MESSAGE =
   'SuperOne restarted to apply an update, which cut off your previous turn. The user sent nothing new: '
   + 'continue the task exactly where you left off, without mentioning the restart.'
 
+/** The continuation for a session whose turn had ended but whose background work the restart stopped. */
+export const RESTART_BACKGROUND_RESUME_MESSAGE =
+  'SuperOne restarted to apply an update, which stopped the background work your last turn left running '
+  + '(background commands, monitors, subagents). The user sent nothing new: start again whatever the task still needs '
+  + 'and continue, without mentioning the restart.'
+
+/** One recorded session to continue. */
+export interface RestartWake {
+  sessionId: string
+  /** Same across retries, so a send that did land is not repeated. */
+  clientMessageId: string
+  /** The model-only continuation to send. */
+  message: string
+  /** The restart cut off a turn, whose messages must read as settled; false for stopped background work. */
+  cutTurn: boolean
+}
+
 /**
  * Continue each recorded session through `send`, which skips a session by
  * returning without sending (gone, already running again, or never reached its
@@ -97,20 +128,29 @@ export const RESTART_RESUME_MESSAGE =
  */
 export async function continueRecordedSessions(
   record: RestartResumeRecord,
-  send: (sessionId: string, clientMessageId: string, accepted: () => void) => Promise<unknown>,
+  send: (wake: RestartWake, accepted: () => void) => Promise<unknown>,
   opts: { attempts?: number; retryDelayMs?: number; onError?: (sessionId: string, attempt: number, error: unknown) => void } = {},
 ): Promise<void> {
   const attempts = opts.attempts ?? 3
   const retryDelayMs = opts.retryDelayMs ?? 10_000
-  await Promise.allSettled(record.sessionIds.map(async (sessionId) => {
-    const clientMessageId = `${RESTART_RESUME_ID_PREFIX}${sessionId}:${record.at}`
+  const wake = (sessionId: string, cutTurn: boolean): RestartWake => ({
+    sessionId,
+    clientMessageId: `${RESTART_RESUME_ID_PREFIX}${sessionId}:${record.at}`,
+    message: cutTurn ? RESTART_RESUME_MESSAGE : RESTART_BACKGROUND_RESUME_MESSAGE,
+    cutTurn,
+  })
+  const wakes = [
+    ...record.sessionIds.map((sessionId) => wake(sessionId, true)),
+    ...(record.backgroundSessionIds ?? []).map((sessionId) => wake(sessionId, false)),
+  ]
+  await Promise.allSettled(wakes.map(async (item) => {
     let accepted = false
     for (let attempt = 1; attempt <= attempts; attempt++) {
       try {
-        await send(sessionId, clientMessageId, () => { accepted = true })
+        await send(item, () => { accepted = true })
         return
       } catch (error) {
-        opts.onError?.(sessionId, attempt, error)
+        opts.onError?.(item.sessionId, attempt, error)
         if (accepted) return
         if (attempt < attempts) await new Promise((resolve) => setTimeout(resolve, retryDelayMs))
       }

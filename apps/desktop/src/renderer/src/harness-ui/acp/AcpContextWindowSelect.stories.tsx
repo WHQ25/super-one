@@ -64,13 +64,6 @@ export const CurrentWindow: Story = {
   },
 }
 
-export const Selected: Story = {
-  render: () => <ContextMenu selected="256000" />,
-  play: async ({ canvasElement }) => {
-    canvasElement.querySelector('button')?.click()
-  },
-}
-
 export const SingleWindowHidden: Story = {
   render: () => (
     <div className="flex min-h-40 items-end justify-center rounded-lg border bg-muted/20 p-6">

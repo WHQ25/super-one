@@ -19,7 +19,7 @@ import type { SessionStreamMessage } from '@superone/shared/environment'
 import type { TranscriptWindowResult } from '@superone/shared/environment/transcript-window'
 import { mapNodeSessionEvents } from '@superone/shared/node-session-event-map'
 import { applyWindowResult, EMPTY_WINDOW_LOOKUP, materializeWindowMessage } from '@superone/shared/transcript-window/window-store'
-import { shutdownAll as shutdownAllProxies } from '@superone/runtime/llm-proxy'
+import { localProxyApiKey, shutdownAll as shutdownAllProxies } from '@superone/runtime/llm-proxy'
 import { openNodeDatabase } from '../db/database'
 import { ProviderStore } from '../provider/provider-store'
 import { mcpServerConfigFingerprint } from '@superone/runtime/mcp-apps/identity'
@@ -591,7 +591,7 @@ describe('createNodeCodexTurnRunner', () => {
 
       expect(capturedEnv?.OPENAI_BASE_URL).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/)
       expect(capturedEnv?.CODEX_BASE_URL).toBe(capturedEnv?.OPENAI_BASE_URL)
-      expect(capturedEnv?.CODEX_API_KEY).toBe('sk-superone-proxy')
+      expect(capturedEnv?.CODEX_API_KEY).toBe(localProxyApiKey())
       const health = await fetch(`${capturedEnv?.OPENAI_BASE_URL}/health`)
       expect(health.ok).toBe(true)
     } finally {
@@ -699,7 +699,7 @@ describe('createNodeCodexTurnRunner', () => {
       expect(spawned).toHaveLength(1)
       await completeTurn(spawned[0]!, 'u1')
       await turn1P
-      expect(spawned[0]!.env?.CODEX_API_KEY).toBe('sk-superone-proxy')
+      expect(spawned[0]!.env?.CODEX_API_KEY).toBe(localProxyApiKey())
       expect(spawned[0]!.env?.OPENAI_BASE_URL).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/)
 
       // Switch binding to native openai-responses credential
@@ -720,7 +720,7 @@ describe('createNodeCodexTurnRunner', () => {
 
       expect(spawned[1]!.env?.CODEX_API_KEY).toBe('sk-openai-native-key')
       // Native openai-responses: real key, no loopback proxy base URL.
-      expect(spawned[1]!.env?.CODEX_API_KEY).not.toBe('sk-superone-proxy')
+      expect(spawned[1]!.env?.CODEX_API_KEY).not.toBe(localProxyApiKey())
       expect(spawned[1]!.env?.OPENAI_BASE_URL ?? '').not.toMatch(/^http:\/\/127\.0\.0\.1:\d+$/)
 
       await runner.disposeSession?.('env-reopen')

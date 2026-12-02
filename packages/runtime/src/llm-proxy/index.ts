@@ -4,14 +4,12 @@ export {
   buildProxyConfig,
   getFreePort,
   proxyInstanceCount,
+  localProxyApiKey,
 } from './manager'
 export type { ProxyUpstream, ProxyHandle } from './types'
-export { proxyUpstreamFromResolved, PROXY_HARNESS_API_KEY } from './from-resolved'
-export {
-  startLlmProxyServer,
-  extractInboundApiKey,
-  isAuthorizedInboundKey,
-} from './server'
+export { proxyUpstreamFromResolved } from './from-resolved'
+export { startLlmProxyServer } from './server'
+export { inboundApiKeys, inboundKeyMatches, isAuthorizedInboundRequest } from './inbound-auth'
 export { resolveCodexChatReasoning } from './codex-responses/reasoning'
 export type { CodexChatReasoningConfig } from './codex-responses/reasoning'
 export { ClaudeMessagesTransformer } from './claude-messages/transformer'

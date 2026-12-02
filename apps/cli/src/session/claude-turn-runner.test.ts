@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os'
 import type { ClaudeQueryFn } from '@superone/claude'
 import type { Options, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import type { AgentEvent } from '@superone/shared/agent-types'
-import { shutdownAll as shutdownAllProxies } from '@superone/runtime/llm-proxy'
+import { localProxyApiKey, shutdownAll as shutdownAllProxies } from '@superone/runtime/llm-proxy'
 import { openNodeDatabase } from '../db/database'
 import { ProviderStore } from '../provider/provider-store'
 
@@ -616,7 +616,7 @@ describe('createNodeClaudeTurnRunner', () => {
       const call = queryFn.mock.calls[0]![0] as { options?: Options }
       const env = call.options?.env as Record<string, string> | undefined
       expect(env?.ANTHROPIC_BASE_URL).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/)
-      expect(env?.ANTHROPIC_API_KEY).toBe('sk-superone-proxy')
+      expect(env?.ANTHROPIC_API_KEY).toBe(localProxyApiKey())
     } finally {
       await runner.disposeAll?.()
       await shutdownAllProxies()

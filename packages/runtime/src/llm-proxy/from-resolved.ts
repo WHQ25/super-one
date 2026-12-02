@@ -42,6 +42,3 @@ export function proxyUpstreamFromResolved(resolved: ResolvedService): ProxyUpstr
     reasoningConfig: resolveCodexChatReasoning(resolved.platformId),
   }
 }
-
-/** Placeholder API key the harness process uses; the proxy holds the real key. */
-export const PROXY_HARNESS_API_KEY = 'sk-superone-proxy'

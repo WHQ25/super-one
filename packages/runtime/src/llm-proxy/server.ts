@@ -5,35 +5,24 @@
  * on the inbound side, and forwards to an OpenAI Chat Completions upstream.
  * No Electron, no @musistudio/llms.
  *
- * Inbound callers must present the harness placeholder key
- * (`PROXY_HARNESS_API_KEY` / `sk-superone-proxy`) via Authorization Bearer or
- * x-api-key. The real upstream secret never leaves this process.
+ * Inbound callers must present the proxy key (`localProxyApiKey()` in
+ * `manager.ts`) via Authorization Bearer, x-api-key or api-key. The real
+ * upstream secret never leaves this process.
  */
 
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { ClaudeMessagesTransformer } from './claude-messages/transformer'
 import { CodexResponsesTransformer } from './codex-responses/transformer'
-import { PROXY_HARNESS_API_KEY } from './from-resolved'
-import { inboundApiKeys, inboundKeyMatches, isAuthorizedInboundRequest } from './inbound-auth'
+import { isAuthorizedInboundRequest } from './inbound-auth'
 import type { ProxyUpstream } from './types'
 
 const MAX_BODY_BYTES = 32 * 1024 * 1024
 
-/** Extract the first candidate inbound API key from harness-style headers. */
-export function extractInboundApiKey(req: IncomingMessage): string | null {
-  return inboundApiKeys(req.headers)[0] ?? null
-}
-
-/** Timing-safe compare of inbound key to the harness placeholder. */
-export function isAuthorizedInboundKey(presented: string | null, expected = PROXY_HARNESS_API_KEY): boolean {
-  return inboundKeyMatches(presented, expected)
-}
-
-function requireInboundAuth(req: IncomingMessage, res: ServerResponse): boolean {
-  if (isAuthorizedInboundRequest(req.headers, PROXY_HARNESS_API_KEY)) return true
+function requireInboundAuth(req: IncomingMessage, res: ServerResponse, apiKey: string): boolean {
+  if (isAuthorizedInboundRequest(req.headers, apiKey)) return true
   json(res, 401, {
     error: {
-      message: 'Unauthorized: present Authorization: Bearer sk-superone-proxy (or x-api-key)',
+      message: 'Unauthorized: missing or invalid proxy key',
       type: 'authentication_error',
     },
   })
@@ -111,7 +100,7 @@ export interface LlmProxyServer {
   close(): Promise<void>
 }
 
-export async function startLlmProxyServer(upstream: ProxyUpstream, port: number): Promise<LlmProxyServer> {
+export async function startLlmProxyServer(upstream: ProxyUpstream, port: number, apiKey: string): Promise<LlmProxyServer> {
   const claude = new ClaudeMessagesTransformer({
     providerName: upstream.name,
     apiBaseUrl: upstream.api_base_url,
@@ -142,8 +131,8 @@ export async function startLlmProxyServer(upstream: ProxyUpstream, port: number)
       }
 
       // Everything that can spend quota or leak model lists requires the
-      // harness placeholder key (same value injected as ANTHROPIC_*/OPENAI_*/CODEX_*).
-      if (!requireInboundAuth(req, res)) return
+      // proxy key (same value injected as ANTHROPIC_*/OPENAI_*/CODEX_*).
+      if (!requireInboundAuth(req, res, apiKey)) return
 
       if (method === 'GET' && (path === '/v1/models' || path === '/models')) {
         json(res, 200, path === '/models' ? codexModelsPayload : modelsPayload)

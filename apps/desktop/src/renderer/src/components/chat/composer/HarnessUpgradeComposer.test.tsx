@@ -29,7 +29,7 @@ vi.mock('./ChatInput', () => ({
   ChatInput: () => <div data-testid="chat-input">composer-ready</div>,
 }))
 
-vi.mock('../ChatStatusBar', () => ({
+vi.mock('../chat-status-bar/ChatStatusBar', () => ({
   ChatStatusBar: () => <div data-testid="chat-status-bar" />,
 }))
 

@@ -7,7 +7,7 @@ import type { PerSessionState } from '@/stores/chat-store/types'
 import { useAppStore } from '@/stores/app'
 import { useChatStore } from '@/stores/chat'
 import { ChatStatusBar } from './ChatStatusBar'
-import { WorkDirIndicator } from './workdir/WorkDirIndicator'
+import { WorkDirIndicator } from '../workdir/WorkDirIndicator'
 
 const PROJECT = 'remote:office:/srv/app'
 const WORKTREE = '/home/node/.worktrees/app/task-7af08a26'

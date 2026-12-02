@@ -20,7 +20,7 @@ import {
   type WorkflowSuggestItem,
 } from './workflow-slash-suggest'
 import type { WorkflowArgSpec } from '@superone/shared/workflow-args'
-import { computeBackgroundActivitySignature } from '../../ChatStatusBar'
+import { computeBackgroundActivitySignature } from '../../chat-status-bar/ChatStatusBar'
 import {
   applyKeyWithDefault,
   extractArgsTail,

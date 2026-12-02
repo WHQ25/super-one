@@ -6,7 +6,7 @@ import { createDefaultPerSessionState, createDefaultProjectState, useChatStore, 
 import { useAppStore } from '@/stores/app'
 import { useSettingsStore } from '@/stores/settings'
 import { resetEnvironmentListCache } from '@/lib/environment-list'
-import { mockIpc } from '../../../../../.storybook/mock-ipc'
+import { mockIpc } from '../../../../../../.storybook/mock-ipc'
 import { ChatSuggestions } from './ChatSuggestions'
 
 const localCatalog: HarnessInstallationStatus[] = [

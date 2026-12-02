@@ -35,17 +35,17 @@ import {
   isCatalogHarnessEnabled,
   isPickerHarnessEnabled,
 } from '@/lib/harness-visibility'
-import { ActiveProviderHint } from './chat-suggestions/active-provider-hint'
-import { ChatSuggestionsLanding } from './chat-suggestions/chat-suggestions-landing'
+import { ActiveProviderHint } from './active-provider-hint'
+import { ChatSuggestionsLanding } from './chat-suggestions-landing'
 import {
   NoHarnessEnabledState,
   resetBootstrapHarnessMemoryForTests,
   useBootstrapHarnesses,
-} from './chat-suggestions/use-bootstrap-harnesses'
+} from './use-bootstrap-harnesses'
 import {
   resetSuggestionPreferencesMemoryForTests,
   useSuggestionPreferences,
-} from './chat-suggestions/use-suggestion-preferences'
+} from './use-suggestion-preferences'
 
 const EMPTY_ACP_AGENTS: AcpAgentDescriptor[] = []
 const DEFAULT_ACP_AGENT_ID = 'grok-build'

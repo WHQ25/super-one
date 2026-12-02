@@ -12,7 +12,7 @@ vi.stubGlobal('window', {
 
 await import('../index')
 const { createDefaultPerSessionState } = await import('../defaults')
-const { reduceContentDelta } = await import('./content')
+const { reduceContentDelta } = await import('@superone/chat-core')
 
 function makeAssistant(id: string, blocks: ContentBlock[] = []): ChatMessage {
   return {

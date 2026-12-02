@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { useChatStore, useBashOutput } from '@/stores/chat'
-import { mapMessagesStructural } from '@/stores/chat-store/event-reducer/shared'
+import { mapMessagesStructural } from '@superone/chat-core'
 import {
   startBashOutputLive,
   stopBashOutputLive,

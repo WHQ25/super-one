@@ -53,15 +53,8 @@ describe('event-reducer package boundary', () => {
     expect(adapter).toContain('applyCoreEventToSession(session, event, ports)')
   })
 
-  it('keeps reducer-family files as chat-core compatibility shims', () => {
-    const shims = implementationFiles().filter((name) => name !== 'index.ts')
-    const nonPackageShims = shims.filter(
-      (name) => !/from\s+['"]@superone\/chat-core['"]/.test(sourceOf(name)),
-    )
-
-    expect(nonPackageShims).toEqual([])
-    expect(sourceOf('lifecycle.ts')).toContain(
-      "export { reduceLifecycle } from '@superone/chat-core'",
-    )
+  it('keeps the Desktop adapter as the only implementation file', () => {
+    // Reducer families live in @superone/chat-core; desktop imports them from there.
+    expect(implementationFiles()).toEqual(['index.ts'])
   })
 })

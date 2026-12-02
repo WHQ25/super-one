@@ -12,7 +12,7 @@ vi.stubGlobal('window', {
 
 await import('../index')
 const { createDefaultPerSessionState } = await import('../defaults')
-const { reduceUsage } = await import('./usage')
+const { reduceUsage } = await import('@superone/chat-core')
 
 function makeUsage(overrides: Partial<CodexUsageInfo> = {}): CodexUsageInfo {
   return {

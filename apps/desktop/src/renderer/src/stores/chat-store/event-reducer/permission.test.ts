@@ -12,7 +12,7 @@ vi.stubGlobal('window', {
 
 await import('../index')
 const { createDefaultPerSessionState } = await import('../defaults')
-const { reducePermission } = await import('./permission')
+const { reducePermission } = await import('@superone/chat-core')
 
 function permReq(id: string): PermissionRequest {
   return { requestId: id, sessionId: 's', toolName: 'Bash', input: {}, suggestions: [] } as never

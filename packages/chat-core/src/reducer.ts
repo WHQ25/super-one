@@ -77,7 +77,7 @@ function withKeptContextWindows<
 /**
  * Apply one AgentEvent to a session, returning an exhaustive chat-core patch.
  *
- * Pure function — no side effects on Zustand state. Reducers in `./event-reducer/*`
+ * Pure function — no side effects on Zustand state. The reducer family modules in this package
  * own their own event-type groups; this dispatcher delegates and falls through
  * to `{}` for events the renderer doesn't care about (hooks, auth, files, stream).
  */

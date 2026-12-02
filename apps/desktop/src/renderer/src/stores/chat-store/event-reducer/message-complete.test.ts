@@ -12,7 +12,7 @@ vi.stubGlobal('window', {
 
 await import('../index')
 const { createDefaultPerSessionState } = await import('../defaults')
-const { reduceMessageComplete } = await import('./message-complete')
+const { reduceMessageComplete } = await import('@superone/chat-core')
 
 function assistant(id: string, content: ContentBlock[] = []): ChatMessage {
   return { id, role: 'assistant', status: 'streaming', content, createdAt: '', providerId: 'claude' }

@@ -14,14 +14,14 @@ vi.stubGlobal('window', {
 
 await import('../index')
 const { createDefaultPerSessionState } = await import('../defaults')
-const { reduceTool } = await import('./tool')
+const { reduceTool } = await import('@superone/chat-core')
 const {
   streamingToolInputRaw,
   streamingPreviewLastUpdate,
   streamingToolInputOwners,
   clearStreamingToolInput,
   clearStreamingToolInputsForSession,
-} = await import('./shared')
+} = await import('@superone/chat-core')
 
 function toolUseBlock(toolUseId: string, toolName: string, input = ''): ContentBlock {
   return { type: 'tool_use', toolUseId, toolName, input } as ContentBlock

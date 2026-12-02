@@ -4,7 +4,7 @@ import {
   DEFAULT_PROVIDER,
   markMessageEventApplied,
   persistStreamingToolInput,
-} from './transformers'
+} from '@superone/chat-core'
 
 function assistant(id: string, blocks: ChatMessage['content'] = []): ChatMessage {
   return { id, role: 'assistant', status: 'streaming', content: blocks, createdAt: '', providerId: 'claude' }

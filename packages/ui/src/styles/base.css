@@ -12,6 +12,15 @@
     -moz-osx-font-smoothing: auto;
   }
 
+  html:not(.dark),
+  .light {
+    font-weight: 440;
+  }
+
+  .dark:not(.light) {
+    font-weight: 400;
+  }
+
   *,
   ::before,
   ::after {

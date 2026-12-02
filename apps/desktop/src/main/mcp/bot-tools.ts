@@ -310,10 +310,14 @@ export async function botApplyHandler(args: BotApplyArgs, deps: BuiltInSuperoneT
   if (args.action === 'update' && args.soul !== undefined) {
     return errorResult(`soul is set on create only. Afterwards the bot edits ${current!.homePath}/SOUL.md itself; ask it to.`)
   }
+  if (current?.isMain && args.projects?.length) {
+    return errorResult('The main bot already has access to all projects on this machine.')
+  }
   const taken = service.list().find((bot) => bot.id !== current?.id && bot.name.toLowerCase() === (args.name ?? current?.name ?? '').trim().toLowerCase())
   if (taken) return errorResult(`A bot named "${taken.name}" already exists (${taken.id}). Pick another name or update that one.`)
 
-  const parsed = parseBotSpec(mergeSpec(current?.spec ?? null, args))
+  const baseSpec = current?.isMain && current.spec.projects ? { ...current.spec, projects: undefined } : current?.spec ?? null
+  const parsed = parseBotSpec(mergeSpec(baseSpec, args))
   if (!parsed.ok) return errorResult(parsed.error)
   const proposed = parsed.value
   if (current?.isMain && proposed.computer.kind !== 'host') return errorResult('The main bot runs on this machine.')
@@ -349,6 +353,7 @@ export async function botApplyHandler(args: BotApplyArgs, deps: BuiltInSuperoneT
   if ('error' in edited) return errorResult(`The user's edits could not be saved: ${edited.error} Nothing was saved.`)
   const { spec, soul: finalSoul } = edited
   if (current?.isMain && spec.computer.kind !== 'host') return errorResult('The main bot runs on this machine. Nothing was saved.')
+  if (current?.isMain && spec.projects?.length) return errorResult('The main bot already has access to all projects on this machine. Nothing was saved.')
   const collision = service.list().find((bot) => bot.id !== current?.id && bot.name.toLowerCase() === spec.name.toLowerCase())
   if (collision) return errorResult(`A bot named "${collision.name}" already exists (${collision.id}). Nothing was saved.`)
   const finalResolved = await resolveCatalogAndEditor(spec, draftOf(spec))

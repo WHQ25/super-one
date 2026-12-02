@@ -374,13 +374,15 @@ export function BotConfirmPrompt({
                   />
                 </Row>
 
-                <BotConfirmProjects
-                  projects={spec.projects ?? []}
-                  computer={spec.computer}
-                  connectionId={selectedConnectionId}
-                  highlight={widenings.includes('projects')}
-                  onChange={(projects) => updateSpec((current) => ({ ...current, projects: projects.length ? projects : undefined }))}
-                />
+                {!subject.isMain && (
+                  <BotConfirmProjects
+                    projects={spec.projects ?? []}
+                    computer={spec.computer}
+                    connectionId={selectedConnectionId}
+                    highlight={widenings.includes('projects')}
+                    onChange={(projects) => updateSpec((current) => ({ ...current, projects: projects.length ? projects : undefined }))}
+                  />
+                )}
               </div>
 
               <BotConfirmRuntime

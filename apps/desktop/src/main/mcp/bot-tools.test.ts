@@ -155,6 +155,7 @@ describe('bot tools', () => {
     expect(parse(await botApplyHandler({ action: 'update', id: row.id, environment: 'env-missing' }, deps()))).toMatchObject({ status: 'error', message: expect.stringContaining('Unknown environment env-missing') })
     const main = bots.list().find((bot) => bot.isMain)!
     expect(parse(await botApplyHandler({ action: 'update', id: main.id, environment: 'env-node' }, deps()))).toMatchObject({ message: expect.stringContaining('main bot runs on this machine') })
+    expect(parse(await botApplyHandler({ action: 'update', id: main.id, projects: [{ remote: 'git@github.com:a/b.git', path: '/src/b' }] }, deps()))).toMatchObject({ message: expect.stringContaining('all projects on this machine') })
     expect(requests).toEqual([])
     // Known but offline is fine: the connection is checked when its Home Thread starts.
     const pending = botApplyHandler({ action: 'update', id: row.id, environment: 'env-node' }, deps())

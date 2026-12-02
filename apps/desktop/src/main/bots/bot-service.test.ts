@@ -61,6 +61,16 @@ describe('BotService', () => {
     expect(JSON.parse(readFileSync(join(main.homePath!, 'bot.json'), 'utf8')).name).toBe('SuperBot')
   })
 
+  it('strips legacy projects from the main bot on ensureMainBot and refuses setting projects on update', () => {
+    const bots = service()
+    const main = bots.ensureMainBot()!
+    const polluted = { ...main.spec!, projects: [{ remote: 'git@github.com:a/b.git', path: '/src/b' }] }
+    db.prepare('UPDATE bots SET spec_json = ? WHERE id = ?').run(JSON.stringify(polluted), main.id)
+    expect(bots.ensureMainBot()!.spec?.projects).toBeUndefined()
+    expect(JSON.parse(readFileSync(join(main.homePath!, 'bot.json'), 'utf8')).projects).toBeUndefined()
+    expect(() => bots.update(main.id, polluted)).toThrow('all projects on this machine')
+  })
+
   it('gives every bot a slug of its own, and repairs slugs that older bots share', () => {
     const bots = service()
     const slugs = ['测试', '文档', 'Docs', 'docs!'].map((name) => bots.create({ spec: { ...spec, name } }).slug)

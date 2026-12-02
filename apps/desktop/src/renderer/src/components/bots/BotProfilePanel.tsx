@@ -340,7 +340,7 @@ export function BotProfilePanel({ botId, api = window.app.bots, onClose, onTitle
                 />
                 <DefinitionRow
                   label={t(`${P}.fields.projects`)}
-                  value={bot.spec.projects?.map((project) => project.path).join('\n') || (bot.isMain ? t(`${P}.allProjects`) : t('chat.permission.bot.noProjects'))}
+                  value={bot.isMain ? t(`${P}.allProjects`) : (bot.spec.projects?.map((project) => project.path).join('\n') || t('chat.permission.bot.noProjects'))}
                 />
                 <DefinitionRow label={t(`${P}.fields.home`)} value={bot.homePath} />
                 <CheckoutsRow key={bot.id} api={api} botId={bot.id} label={t(`${P}.fields.checkouts`)} empty={t(`${P}.noCheckouts`)} />

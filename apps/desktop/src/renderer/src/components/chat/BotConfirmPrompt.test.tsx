@@ -134,6 +134,7 @@ describe('BotConfirmPrompt', () => {
     render(<BotConfirmPrompt payload={payload} onConfirm={vi.fn()} onReject={vi.fn()} />)
 
     expect(screen.queryByText('chat.permission.bot.fields.soul')).toBeNull()
+    expect(screen.queryByText('chat.permission.bot.fields.projects')).toBeNull()
     const computerButton = screen.getByRole('button', { name: 'chat.permission.bot.fields.computer' }) as HTMLButtonElement
     expect(computerButton.disabled).toBe(true)
   })

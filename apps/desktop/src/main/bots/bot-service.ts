@@ -160,18 +160,23 @@ export class BotService {
     this.repairDuplicateSlugs()
     const existing = getMainBotRow()
     if (existing) {
+      let current = existing
+      if (current.spec?.projects?.length) {
+        const { projects: _projects, ...withoutProjects } = current.spec
+        current = this.update(current.id, withoutProjects).row
+      }
       // Seeded before any harness was enabled and never opened: nothing of the user's to keep, so it
       // follows the default. Any other main bot stays as it is, disabled with its harness (`harnessDisabled`).
-      const seededUnused = existing.spec && Object.keys(existing.spec.runtime).length === 1 && !newestBotSessionId(existing.id, 'home')
-      if (seededUnused && this.harnessDisabled(existing)) {
+      const seededUnused = current.spec && Object.keys(current.spec.runtime).length === 1 && !newestBotSessionId(current.id, 'home')
+      if (seededUnused && this.harnessDisabled(current)) {
         const harnessId = this.deps.defaultHarness()
-        if (harnessId !== existing.spec!.runtime.harnessId && !this.deps.isHarnessDisabled?.(harnessId)) {
-          const { row } = this.update(existing.id, { ...existing.spec!, runtime: { harnessId } })
+        if (harnessId !== current.spec!.runtime.harnessId && !this.deps.isHarnessDisabled?.(harnessId)) {
+          const { row } = this.update(current.id, { ...current.spec!, runtime: { harnessId } })
           try { this.deps.onCreated?.(row) } catch (err) { log.warn('[bots] onCreated hook failed: %s', String(err)) }
           return row
         }
       }
-      return existing
+      return current
     }
     const spec: BotSpec = {
       version: BOT_SPEC_VERSION,
@@ -341,8 +346,9 @@ export class BotService {
   private updatable(id: string, spec: BotSpec, expectedUpdatedAt?: string): BotRow & { spec: BotSpec } {
     const before = getBotRow(id)
     if (!before?.spec) throw new Error(`Bot not found: ${id}`)
-    // Its tools manage the other bots on this desktop.
+    // Its tools manage the other bots on this desktop, and it already covers every project here.
     if (before.isMain && spec.computer.kind !== 'host') throw Object.assign(new Error('The main bot runs on this machine.'), { code: 'invalid_argument' })
+    if (before.isMain && spec.projects?.length) throw Object.assign(new Error('The main bot already has access to all projects on this machine.'), { code: 'invalid_argument' })
     if (expectedUpdatedAt && before.updatedAt !== expectedUpdatedAt) throw changedUnderReview()
     return before as BotRow & { spec: BotSpec }
   }

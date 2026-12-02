@@ -84,9 +84,6 @@ export const ScrollingTranscript: Story = { args: { scrolling: true } }
 export const Fullscreen: Story = { args: { initialMode: 'fullscreen' } }
 export const PictureInPicture: Story = { args: { initialMode: 'pip' } }
 
-/** Metadata comes from the attachment, without relying on the desktop icon cache. */
-export const ToolMetadata: Story = {}
-
 export const RestoredModelContext: Story = { args: { state: 'inactive', restoredContext: true } }
 
 export const RestoredResourceReference: Story = { args: { state: 'inactive', cachedReference: true } }
@@ -96,4 +93,3 @@ export const PrefersBorder: Story = { args: { prefersBorder: true } }
 export const FullscreenOnlyLaunchCard: Story = { args: { fullscreenOnly: true } }
 export const FullscreenOnlyLaunchCardNarrow: Story = { args: { fullscreenOnly: true, narrow: true } }
 export const AutoOpenFullscreenPanel: Story = { args: { preferredFullscreen: true } }
-

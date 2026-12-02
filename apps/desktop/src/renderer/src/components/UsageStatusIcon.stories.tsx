@@ -289,18 +289,6 @@ const meta: Meta = {
 export default meta
 type Story = StoryObj
 
-/** Idle gauge only — open popover to inspect windows. */
-export const IdleGauge: Story = {
-  name: 'Idle gauge',
-  render: () => <Playground />,
-}
-
-/** Multi-account subscriptions hub (3 Claude + 3 OpenAI + Grok + Antigravity) to preview scrolling, edge fade, and collapsible groups. */
-export const MultiAccountSubscriptionsHub: Story = {
-  name: 'Multi-account subscriptions hub',
-  render: () => <Playground />,
-}
-
 const NODE_SUBSCRIPTIONS: EnvironmentUsageReport = { accounts: [
   { harness: 'claude', account: 'personal@remote.test', apiProviderId: null, planType: 'Max', windows: [{ label: '5h', usedPercent: 62, resetsAt: null }] },
   { harness: 'claude', account: 'a-very-long-work-account-name@remote-company.example', apiProviderId: 'claude-account:/node/work', planType: 'Team', windows: [{ label: '5h', usedPercent: 12, resetsAt: null }] },

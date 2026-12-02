@@ -75,7 +75,6 @@ export const OpenCodeV2: Story = {
     await expect(canvas.getAllByRole('button', { name: 'Steer Now' })).toHaveLength(2)
   },
 }
-export const OpenCodeV1: Story = { name: 'OpenCode V1 · edit only', args: { steer: false } }
 export const Idle: Story = { name: 'Turn ended · no steer, edit only', args: { steer: false } }
 export const Attachments: Story = { name: 'Attachments · own, from desktop, uncut, PDF, mention', args: { queue: 'attachments' } }
 export const LongNarrow: Story = { name: 'Long text and many pictures · narrow', args: { queue: 'long', width: 320 } }

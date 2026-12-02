@@ -29,7 +29,7 @@ import {
   getRuntimeIdleTimeoutMs,
   SESSION_RUNTIME_REAPER_INTERVAL_MS,
 } from '@superone/runtime/session'
-import { seenReceiptForResume } from '../db-sessions'
+import { seenReceiptForResume } from '../db/db-sessions'
 import type {
   LiveSessionSnapshot,
   ProjectResources,

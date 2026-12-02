@@ -13,7 +13,7 @@ const { getDbMock, getProjectIdMock, loadSessionStateMock, settleSessionMock, se
     spawnChildSessionIdsMock: vi.fn(() => [] as string[]),
   }))
 
-vi.mock('../database', () => ({ getDb: getDbMock }))
+vi.mock('../db/database', () => ({ getDb: getDbMock }))
 const { getProjectPathByIdMock, getRecentFoldersMock } = vi.hoisted(() => ({
   getProjectPathByIdMock: vi.fn(),
   getRecentFoldersMock: vi.fn(),
@@ -24,7 +24,7 @@ vi.mock('../recent-folders', () => ({
   getProjectPathById: getProjectPathByIdMock,
   getRecentFolders: getRecentFoldersMock,
 }))
-vi.mock('../db-sessions', () => ({
+vi.mock('../db/db-sessions', () => ({
   loadSessionState: loadSessionStateMock,
   settleSession: settleSessionMock,
   setSessionSeenReceipt: setSessionSeenReceiptMock,

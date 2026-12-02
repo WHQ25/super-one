@@ -33,7 +33,7 @@ import {
   retryGivenUpDeliveries,
   type DeliveryHandle,
 } from './db-session-deliveries'
-import { _resetHoldersForTests, isHolderAlive, mintHolder, retireHolder } from './environment/delivery-holders'
+import { _resetHoldersForTests, isHolderAlive, mintHolder, retireHolder } from '../environment/delivery-holders'
 
 let db: Database.Database
 

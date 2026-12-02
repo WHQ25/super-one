@@ -16,7 +16,7 @@ import { openPhoneConnection } from './phone-endpoint'
 
 vi.mock('../session/session-provider-repo', async () =>
   (await import('../../test/fixtures/session-provider-repo')).fixtureSessionProviderRepository())
-vi.mock('../database', () => ({
+vi.mock('../db/database', () => ({
   getDb: () => { throw new Error('Phone fixture must not access the desktop database') },
 }))
 

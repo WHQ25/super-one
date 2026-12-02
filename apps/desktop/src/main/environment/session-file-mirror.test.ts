@@ -7,9 +7,9 @@ const state = vi.hoisted(() => ({ userData: '' }))
 vi.mock('electron', () => ({ app: { getPath: () => state.userData } }))
 // The real delivery record, live: the mirror must read it at the moment it
 // deletes or overwrites, not from a snapshot taken before the first fetch.
-vi.mock('../database', async () => (await import('../../test/fixtures/delivery-db')).deliveryDatabase())
+vi.mock('../db/database', async () => (await import('../../test/fixtures/delivery-db')).deliveryDatabase())
 
-import { reserveDelivery, type DeliveryOutcome, type DeliveryPhase } from '../db-session-deliveries'
+import { reserveDelivery, type DeliveryOutcome, type DeliveryPhase } from '../db/db-session-deliveries'
 import { deliveryDb, resetDeliveryDatabase } from '../../test/fixtures/delivery-db'
 import { _resetHoldersForTests, mintHolder } from './delivery-holders'
 import { mirrorNodeArtifact, mirrorNodeDirectory } from './session-file-mirror'
@@ -730,7 +730,7 @@ describe('node mirror — what the record says (R4, R5)', () => {
       const offline = { connectionId: 'conn-1', stat: async () => { throw new Error('offline') }, get: async () => { throw new Error('offline') } }
       expect(await mirrorNodeArtifact('s1', 'agent/app/new.png', offline)).toMatchObject({ kind: 'unavailable' })
     } finally {
-      const { ensureSessionFileDeliveriesSchema } = await import('../db-session-deliveries-schema')
+      const { ensureSessionFileDeliveriesSchema } = await import('../db/db-session-deliveries-schema')
       ensureSessionFileDeliveriesSchema(deliveryDb())
     }
   })

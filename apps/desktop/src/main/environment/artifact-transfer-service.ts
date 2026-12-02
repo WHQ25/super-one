@@ -40,7 +40,7 @@ import {
   retryGivenUpDeliveries,
   type Delivery,
   type DeliveryHandle,
-} from '../db-session-deliveries'
+} from '../db/db-session-deliveries'
 import type { ArtifactPutRequest, ArtifactPutResult } from '@superone/shared/environment'
 import { uploadArtifact, type TransferOutcome } from './artifact-transfer'
 

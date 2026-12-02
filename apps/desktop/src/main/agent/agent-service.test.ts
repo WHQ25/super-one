@@ -285,7 +285,7 @@ describe('AgentService ACTIVATE_SESSION (cwd sync)', () => {
       getSession: vi.fn(() => null),
       resumeSession: vi.fn(() => { throw new Error('Session not found: missing') }),
     }
-    vi.mocked((await import('../db-sessions')).readSessionHarnessId).mockReturnValueOnce('claude')
+    vi.mocked((await import('../db/db-sessions')).readSessionHarnessId).mockReturnValueOnce('claude')
     service.setup()
     const handler = getRegisteredIpcHandler(AgentIpcChannels.ACTIVATE_SESSION)!
 
@@ -335,7 +335,7 @@ describe('AgentService ACTIVATE_SESSION (cwd sync)', () => {
       resumeSession: vi.fn(() => resumed),
       setActiveSession: vi.fn(),
     }
-    vi.mocked((await import('../db-sessions')).readSessionHarnessId).mockReturnValueOnce('claude')
+    vi.mocked((await import('../db/db-sessions')).readSessionHarnessId).mockReturnValueOnce('claude')
     service.setup()
     const handler = getRegisteredIpcHandler(AgentIpcChannels.ACTIVATE_SESSION)!
     mockExistsSync.mockReturnValueOnce(false)

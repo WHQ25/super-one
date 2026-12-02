@@ -14,8 +14,8 @@ import {
   type ContinuedSessionState,
 } from '@superone/runtime/collaboration'
 import type { SessionAgentLaunchConfig } from '@superone/shared/agent-types'
-import { getDb } from '../database'
-import { createSession as createSessionRecord, hideSession } from '../db-sessions'
+import { getDb } from '../db/database'
+import { createSession as createSessionRecord, hideSession } from '../db/db-sessions'
 import { collaborationStore, notifyCollaborationMailboxChanged } from './collaboration-mailbox'
 import { notifyCollaborationSessionsChanged } from './collaboration-host'
 import { remoteChildState, remotePort } from './collaboration-remote'

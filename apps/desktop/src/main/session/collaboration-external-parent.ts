@@ -5,8 +5,8 @@
  */
 
 import { hostActionToolReply, type HostActionToolReply } from '@superone/shared/environment'
-import { getDb } from '../database'
-import { parseRemoteController } from '../db-remote-controlled-sessions'
+import { getDb } from '../db/database'
+import { parseRemoteController } from '../db/db-remote-controlled-sessions'
 
 export function hasExternalParent(sessionId: string): boolean {
   const row = getDb().prepare('SELECT remote_controller_json FROM sessions WHERE id = ?')

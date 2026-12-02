@@ -59,7 +59,7 @@ import {
   isCodexBrowserAndComputerUseDenied,
 } from '../codex/codex-managed-capability-policy'
 import { abandonHeldDeliveries, collectArtifacts, takeArtifacts, takeHeldDeliveries, type ArtifactRef } from './artifact-registry'
-import type { DeliveryHandle } from '../db-session-deliveries'
+import type { DeliveryHandle } from '../db/db-session-deliveries'
 import { randomUUID } from 'node:crypto'
 import { BOT_SESSION_TOOL_NAMES, BOT_TOOL_NAMES } from './superone-mcp-builtin-defs'
 import { isBotOwnSession, isMainBotHomeSession } from './bot-tool-registration'

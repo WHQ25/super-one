@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('../logger', () => ({ default: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 
 import { createBotCheckout, isBotCheckoutPath, listBotCheckoutPaths, removeBotCheckout } from './bot-checkouts'
-import type { BotRow } from '../db-bots'
+import type { BotRow } from '../db/db-bots'
 
 const git = (cwd: string, args: string[]) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8' }).trim()
 

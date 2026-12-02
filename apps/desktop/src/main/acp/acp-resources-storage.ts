@@ -1,4 +1,4 @@
-import { getCachedHarnessResources, setCachedHarnessResources } from '../database'
+import { getCachedHarnessResources, setCachedHarnessResources } from '../db/database'
 import type {
   AcpAgentConfigCatalog,
   AcpAgentModelCatalog,

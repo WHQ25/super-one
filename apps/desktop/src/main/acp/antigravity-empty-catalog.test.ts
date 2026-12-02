@@ -6,7 +6,7 @@ const cacheStore = new Map<string, unknown>()
 vi.mock('../logger', () => ({
   default: { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() },
 }))
-vi.mock('../database', () => ({
+vi.mock('../db/database', () => ({
   getCachedHarnessResources: vi.fn((id: string) => cacheStore.get(id) ?? null),
   setCachedHarnessResources: vi.fn((id: string, value: unknown) => {
     cacheStore.set(id, value)

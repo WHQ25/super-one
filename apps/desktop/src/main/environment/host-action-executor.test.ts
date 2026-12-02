@@ -14,7 +14,7 @@ import type { ArtifactPutRequest } from '@superone/shared/environment'
 
 const zoneState = vi.hoisted(() => ({ userData: '' }))
 vi.mock('electron', () => ({ app: { getPath: () => zoneState.userData } }))
-vi.mock('../database', async () => (await import('../../test/fixtures/delivery-db')).deliveryDatabase())
+vi.mock('../db/database', async () => (await import('../../test/fixtures/delivery-db')).deliveryDatabase())
 
 const browser = vi.hoisted(() => ({
   executeBrowserTool: vi.fn(async (sessionId: string, toolName: string, args: unknown) => ({
@@ -166,7 +166,7 @@ import { createNodeSessionListNotices } from '../../../../cli/src/session/sessio
 import { resetDeliveryDatabase } from '../../test/fixtures/delivery-db'
 import { _resetHoldersForTests } from './delivery-holders'
 import { sealZoneFile } from './zone-delivery'
-import { findDeliveryByPath } from '../db-session-deliveries'
+import { findDeliveryByPath } from '../db/db-session-deliveries'
 import { noteAcpTaskLifecycle, PARENT_CALL_WAIT_MS, _resetMainThreadSessionGuardForTests } from '../mcp/main-thread-session-guard'
 
 function nodeRuntime() {

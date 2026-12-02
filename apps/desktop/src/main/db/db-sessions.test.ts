@@ -11,11 +11,11 @@ vi.mock('./database', () => ({
   getDb: getDbMock,
 }))
 
-vi.mock('./recent-folders', () => ({
+vi.mock('../recent-folders', () => ({
   getProjectId: getProjectIdMock,
 }))
 
-vi.mock('./logger', () => ({
+vi.mock('../logger', () => ({
   default: {
     debug: vi.fn(),
     info: vi.fn(),
@@ -24,13 +24,13 @@ vi.mock('./logger', () => ({
   },
 }))
 
-vi.mock('./speech/session-cache', () => ({
+vi.mock('../speech/session-cache', () => ({
   clearSpeechCache: clearSpeechCacheMock,
 }))
 
 import { sessionTitleLikePatterns } from '@superone/shared/session-title-search'
 import { countMessagesForSessions, deleteSession, deleteSessionsOlderThan, listPinnedSessions, listSessionsForFolder, listSessionsForProjectId, listSettledSessions, saveSessionState, searchSessionsByTitle, settleSession, settleSpawnChildren } from './db-sessions'
-import { watchSessionDeletes } from './session-list-watch'
+import { watchSessionDeletes } from '../session-list-watch'
 
 describe('db-sessions session query + mapping', () => {
   beforeEach(() => {

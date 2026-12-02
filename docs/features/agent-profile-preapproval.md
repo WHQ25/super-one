@@ -10,7 +10,7 @@ Both settings files fall back to the retired `experimentalAgentProfilesEnabled`
 flag until the new key is written, so a user who had turned Agent Profiles on
 keeps pre-approval on. Saved Agent Profiles themselves were removed: a one-time
 migration (`removeSavedAgentProfilesOnce` in
-`apps/desktop/src/main/database-migrations.ts`) deleted every non-base
+`apps/desktop/src/main/db/database-migrations.ts`) deleted every non-base
 `session_providers` row carrying `config.profile` and moved its sessions to the
 harness's base row. Nothing was converted.
 

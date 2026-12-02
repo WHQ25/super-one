@@ -1,6 +1,6 @@
 import type { BotMessageSearchHit } from '@superone/shared/bot-management'
 import { readRoomForwarded, roomMessagePlainText } from '@superone/shared/bot-rooms'
-import { getDb } from '../database'
+import { getDb } from '../db/database'
 
 const SNIPPET_RADIUS = 40
 const MAX_LIMIT = 50

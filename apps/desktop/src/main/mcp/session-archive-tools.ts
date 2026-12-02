@@ -18,8 +18,8 @@ import {
   type SessionTagMatch,
   normalizeSessionTagList,
 } from '@superone/shared/session-tags'
-import { getDb } from '../database'
-import { loadSessionState } from '../db-sessions'
+import { getDb } from '../db/database'
+import { loadSessionState } from '../db/db-sessions'
 import { getProjectId, getProjectPathById, getRecentFolders } from '../recent-folders'
 import { isAcpProtocolHarness } from '@superone/shared/acp-brand'
 import { deriveHarnessId } from '../session/session-repo'

@@ -13,7 +13,7 @@ vi.mock('@superone/runtime/harness', async importOriginal => ({
   HarnessManager: vi.fn(function () { return fixture.manager }),
   enableHarness: fixture.install,
 }))
-vi.mock('../database', () => ({ getDb: () => ({}) }))
+vi.mock('../db/database', () => ({ getDb: () => ({}) }))
 vi.mock('../session/scripted-harness-gate', () => ({ scriptedHarnessEnabled: () => fixture.scripted }))
 vi.mock('../logger', () => ({ default: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 vi.mock('./home', () => ({ resolveHarnessHomeRoot: fixture.home }))

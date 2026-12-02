@@ -7,7 +7,7 @@ const getCachedHarnessResources = vi.fn()
 const getHarnessResourceCacheMeta = vi.fn()
 const setCachedHarnessResources = vi.fn()
 
-vi.mock('../database', () => ({
+vi.mock('../db/database', () => ({
   getCachedHarnessResources: (...args: unknown[]) => getCachedHarnessResources(...args),
   getHarnessResourceCacheMeta: (...args: unknown[]) => getHarnessResourceCacheMeta(...args),
   setCachedHarnessResources: (...args: unknown[]) => setCachedHarnessResources(...args),

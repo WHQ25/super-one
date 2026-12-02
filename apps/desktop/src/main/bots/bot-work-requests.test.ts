@@ -9,11 +9,11 @@ import type { BotSpec } from '@superone/shared/bot'
 import { COLLABORATION_TABLES_DDL, CORE_TABLES_DDL, memorySqlite } from '../test-utils/memory-sqlite'
 
 const { getDbMock } = vi.hoisted(() => ({ getDbMock: vi.fn() }))
-vi.mock('../database', () => ({ getDb: getDbMock }))
+vi.mock('../db/database', () => ({ getDb: getDbMock }))
 vi.mock('../logger', () => ({ default: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 vi.mock('../usage-stats-service', () => ({ activityHarnessKind: vi.fn(), recordSessionStarted: vi.fn(), recordMessageCounts: vi.fn() }))
 
-import { ensureBotsSchema, markBotSession, markGrantsBotParent } from '../db-bots'
+import { ensureBotsSchema, markBotSession, markGrantsBotParent } from '../db/db-bots'
 import { BotService } from './bot-service'
 import { takeOverBotWorkSession } from './bot-work'
 import { BotWorkRequests, setBotWorkRequests } from './bot-work-requests'

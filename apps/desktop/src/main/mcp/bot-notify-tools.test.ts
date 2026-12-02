@@ -6,7 +6,7 @@ vi.mock('../bots/bot-service', () => ({
   BOTS_DISABLED_MESSAGE: 'off',
   getBotService: () => ({ isEnabled: () => true, sessionBot: () => owner.value, ensureHomeThread: () => ({ botId: 'b1', sessionId: 'home', projectPath: '/bots/b1' }) }),
 }))
-vi.mock('../db-bots', () => ({ incrementBotUnread }))
+vi.mock('../db/db-bots', () => ({ incrementBotUnread }))
 
 import { notifyUserHandler, setBotNotifier } from './bot-notify-tools'
 

@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto'
 import type { ProviderOptions } from '@ai-sdk/provider-utils'
-import { insertMediaGeneration } from '../db-media-generations'
+import { insertMediaGeneration } from '../db/db-media-generations'
 import { mediaGenOutputDir } from './paths'
 import { resolveMediaProvider } from './providers'
 import { generateMedia } from './service'

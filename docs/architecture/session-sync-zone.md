@@ -621,9 +621,9 @@ delivery of one version of one zone file. The eager push (§4.1), the mirror
 
 ### 8.1 The record
 
-`apps/desktop/src/main/db-session-deliveries-schema.ts` (DDL, shared by the
+`apps/desktop/src/main/db/db-session-deliveries-schema.ts` (DDL, shared by the
 migration and the test fixture `src/test/fixtures/delivery-db.ts`),
-`apps/desktop/src/main/db-session-deliveries.ts` (primitives):
+`apps/desktop/src/main/db/db-session-deliveries.ts` (primitives):
 
 ```sql
 CREATE TABLE session_file_deliveries (

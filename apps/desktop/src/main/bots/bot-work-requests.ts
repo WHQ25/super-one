@@ -10,7 +10,7 @@
 import { relative, resolve, sep } from 'node:path'
 import type { AgentEvent } from '@superone/shared/agent-types'
 import { delegableWorkRequest, summarizeWorkRequest, workQuestionAnswers, workRequestTurnText, workRequestWakeId as wakeId, type PendingWorkRequest, type WorkAnswerInput, type WorkAnswerResult } from '@superone/shared/bot-work-requests'
-import { getBotSessionControl, type BotRow } from '../db-bots'
+import { getBotSessionControl, type BotRow } from '../db/db-bots'
 import log from '../logger'
 import { collaborationStore } from '../session/collaboration-mailbox'
 import { sessionTitle } from '../session/collaboration-host'

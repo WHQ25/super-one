@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type Database from 'better-sqlite3'
-import { memorySqlite } from './test-utils/memory-sqlite'
+import { memorySqlite } from '../test-utils/memory-sqlite'
 
 const { getDbMock } = vi.hoisted(() => ({ getDbMock: vi.fn() }))
 vi.mock('./database', () => ({ getDb: getDbMock }))
-vi.mock('./logger', () => ({ default: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
-vi.mock('./usage-stats-service', () => ({ activityHarnessKind: vi.fn(), recordSessionStarted: vi.fn(), recordMessageCounts: vi.fn() }))
+vi.mock('../logger', () => ({ default: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
+vi.mock('../usage-stats-service', () => ({ activityHarnessKind: vi.fn(), recordSessionStarted: vi.fn(), recordMessageCounts: vi.fn() }))
 
 import { settleRestartedTurn } from './db-sessions'
 

@@ -20,7 +20,7 @@ vi.mock('../agent/event-trace', () => ({
   trace: vi.fn(),
 }))
 
-vi.mock('../database', () => ({
+vi.mock('../db/database', () => ({
   getActiveProviderRaw: vi.fn(() => null),
   getProviderByIdRaw: vi.fn(() => undefined),
 }))

@@ -23,7 +23,7 @@ import type { HarnessInstallationStatus, NodeHarnessId } from '@superone/shared/
 
 export type { EnableHarnessInput, HarnessInstallationStatus, NodeHarnessId }
 
-import { getDb } from '../database'
+import { getDb } from '../db/database'
 import { resolveHarnessHomeRoot } from './home'
 import { desktopHarnessDeps, desktopHarnessResolver, desktopHarnessAuthProbe } from './host'
 import {

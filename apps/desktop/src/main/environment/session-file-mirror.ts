@@ -25,7 +25,7 @@
 import { basename, join, relative, sep } from 'node:path'
 import { lstatSync, readdirSync, rmSync, statSync } from 'node:fs'
 import type { ArtifactGetRequest, ArtifactGetResult, ArtifactListRequest, ArtifactListResult, ArtifactStatResult } from '@superone/shared/environment'
-import { classifyDeliveriesUnder, classifyDeliveryAt, type DeliveryProtection } from '../db-session-deliveries'
+import { classifyDeliveriesUnder, classifyDeliveryAt, type DeliveryProtection } from '../db/db-session-deliveries'
 import { downloadArtifact } from './artifact-transfer'
 import { desktopMirrorPath, withinSessionZone } from './sync-zone-paths'
 import { sessionZoneDir } from '../media-output-paths'

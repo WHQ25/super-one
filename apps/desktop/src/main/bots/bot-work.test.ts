@@ -8,7 +8,7 @@ import type { SessionAgentLaunchProposal } from '@superone/shared/agent-types'
 vi.mock('../logger', () => ({ default: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 
 import { BOT_WORK_PROTOCOL, botLaunchParent, botWorkProtocol, prepareBotLaunches as prepare, type BotLaunchWorker } from './bot-work'
-import type { BotRow } from '../db-bots'
+import type { BotRow } from '../db/db-bots'
 import type { BotService } from './bot-service'
 
 let root: string

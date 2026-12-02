@@ -16,7 +16,7 @@
 import type { AgentRunConfig, AutomationRunTarget, AutomationSchedule, CreateAutomationRequest } from '@superone/shared/agent-types'
 import { botPermissionCeiling, type BotRuntime } from '@superone/shared/bot'
 import type { AutomationUpdateRequest, NodeAutomation } from '@superone/shared/environment/automation-rpc'
-import { botNodeRoutineHolds, getBotRow, holdBotNodeRoutine, listBotRows, releaseBotNodeRoutine, setBotSandboxSchedule, type BotRow } from '../db-bots'
+import { botNodeRoutineHolds, getBotRow, holdBotNodeRoutine, listBotRows, releaseBotNodeRoutine, setBotSandboxSchedule, type BotRow } from '../db/db-bots'
 import log from '../logger'
 import { botNodeId, prepareNodeLaunch, resolveBotNode, setNodeBotPaused, syncNodeBotSecrets } from './bot-node'
 

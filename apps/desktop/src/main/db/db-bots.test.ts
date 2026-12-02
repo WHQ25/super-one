@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type Database from 'better-sqlite3'
 import type { BotSpec } from '@superone/shared/bot'
-import { CORE_TABLES_DDL, memorySqlite } from './test-utils/memory-sqlite'
+import { CORE_TABLES_DDL, memorySqlite } from '../test-utils/memory-sqlite'
 
 const { getDbMock } = vi.hoisted(() => ({ getDbMock: vi.fn() }))
 vi.mock('./database', () => ({ getDb: getDbMock }))

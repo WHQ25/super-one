@@ -26,7 +26,7 @@ vi.mock('../../cursor/cursor-auth', () => ({
   },
 }))
 
-vi.mock('../../database', () => ({
+vi.mock('../../db/database', () => ({
   getCachedHarnessResources: () => null,
 }))
 

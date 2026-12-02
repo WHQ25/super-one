@@ -8,7 +8,7 @@ import { CORE_TABLES_DDL, memorySqlite } from '../test-utils/memory-sqlite'
 const { getDbMock, nodeRecords } = vi.hoisted(() => ({ getDbMock: vi.fn(), nodeRecords: new Map<string, unknown>() }))
 const USER_DATA = join(tmpdir(), `bot-widgets-userdata-${process.pid}`)
 vi.mock('electron', () => ({ app: { getPath: () => USER_DATA, getVersion: () => '0.0.0-test' }, BrowserWindow: vi.fn() }))
-vi.mock('../database', () => ({ getDb: getDbMock }))
+vi.mock('../db/database', () => ({ getDb: getDbMock }))
 vi.mock('../logger', () => ({ default: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 vi.mock('../usage-stats-service', () => ({ activityHarnessKind: vi.fn(), recordSessionStarted: vi.fn(), recordMessageCounts: vi.fn() }))
 vi.mock('../mcp/artifact-registry', () => ({ currentHostActionConnection: () => null }))
@@ -20,7 +20,7 @@ vi.mock('../environment/environment-host', () => ({
 }))
 
 import type { BotSpec } from '@superone/shared/bot'
-import { ensureBotsSchema, insertBotNodeSession, insertBotSandboxRow, setBotSandboxNode } from '../db-bots'
+import { ensureBotsSchema, insertBotNodeSession, insertBotSandboxRow, setBotSandboxNode } from '../db/db-bots'
 import { executeWidgetSaveTool, executeWidgetShowTool, listWidgetTemplatesHandler } from '../generative-ui/mcp-server'
 import { projectTemplateDir, saveTemplate } from '../generative-ui/template-store'
 import { superoneHome } from '../superone-home'

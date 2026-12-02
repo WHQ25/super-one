@@ -4,7 +4,7 @@ import {
   insertMediaGeneration,
   updateMediaGeneration,
   type MediaGenerationStatus,
-} from '../../db-media-generations'
+} from '../../db/db-media-generations'
 import { mediaGenOutputDir } from '../paths'
 import { resolveVideoProvider } from '../providers'
 import { fetchVideoTask, persistVideoTask, submitVideoTask, type GenerateVideoCoreParams } from './service'

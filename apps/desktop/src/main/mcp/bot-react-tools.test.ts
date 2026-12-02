@@ -18,13 +18,13 @@ vi.mock('../bots/bot-service', () => ({
   }),
 }))
 
-vi.mock('../db-bot-rooms', () => ({
+vi.mock('../db/db-bot-rooms', () => ({
   getRoomRow: (id: string) => rooms.get(id) ?? null,
   listRoomMessages: (roomId: string) => roomMessages.get(roomId) ?? [],
   roomForSession: () => roomForSessionMock(),
 }))
 
-vi.mock('../db-bot-reactions', () => ({
+vi.mock('../db/db-bot-reactions', () => ({
   toggleBotMessageReaction: (input: unknown) => toggleMock(input),
 }))
 

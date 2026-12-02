@@ -4,7 +4,7 @@ vi.mock('electron', () => ({ app: { getPath: () => '/tmp/superone-test' } }))
 vi.mock('@electron-toolkit/utils', () => ({ is: { dev: false } }))
 vi.mock('../providers/resolver', () => ({ resolveChatService: vi.fn(() => null) }))
 vi.mock('../providers/llm-proxy-manager', () => ({ ensureCodexProxyUrl: vi.fn(async () => undefined) }))
-vi.mock('../database', () => ({ getActiveProviderRaw: vi.fn(() => null), getProviderByIdRaw: vi.fn() }))
+vi.mock('../db/database', () => ({ getActiveProviderRaw: vi.fn(() => null), getProviderByIdRaw: vi.fn() }))
 vi.mock('../agent/event-trace', () => ({ trace: vi.fn() }))
 vi.mock('../logger', () => ({ default: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }))
 

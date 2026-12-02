@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 const cacheStore = new Map<string, unknown>()
 
-vi.mock('../database', () => ({
+vi.mock('../db/database', () => ({
   getCachedHarnessResources: (id: string) => cacheStore.get(id) ?? null,
   setCachedHarnessResources: (id: string, value: unknown) => { cacheStore.set(id, value) },
 }))

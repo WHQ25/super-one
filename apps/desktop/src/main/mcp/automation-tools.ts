@@ -29,7 +29,7 @@ import {
   getAutomation,
   listAutomationsForProject,
   updateAutomation,
-} from '../db-automations'
+} from '../db/db-automations'
 import { notifyAutomationsListChanged } from '../automation-service'
 import { minimumIntervalMinutes } from '@superone/runtime/automations'
 import { getBotService } from '../bots/bot-service'
@@ -369,7 +369,7 @@ async function namedBotRoutines(botId: string | undefined, deps: AutomationToolD
   if ('error' in owner) return owner
   if (!owner.onNode) return { owner, automations: listAutomationsForProject(owner.homePath).filter((automation) => automation.botId === owner.botId) }
   try {
-    const [{ getBotRow }, { botNodeId }, { listNodeBotRoutines }] = await Promise.all([import('../db-bots'), import('../bots/bot-node'), import('../bots/bot-node-routines')])
+    const [{ getBotRow }, { botNodeId }, { listNodeBotRoutines }] = await Promise.all([import('../db/db-bots'), import('../bots/bot-node'), import('../bots/bot-node-routines')])
     const bot = getBotRow(owner.botId)
     if (!bot) return { error: `Bot not found: ${owner.botId}.` }
     const environmentId = botNodeId(bot)
@@ -1147,7 +1147,7 @@ export async function prepareAutomationApply(
     nextAgentConfig = withAgentDefaults(mergeAgentConfig(existing.agentConfig, agentConfig))
     if (node && existingOwner) {
       // On a node a routine runs with its bot's own settings: the card shows what will be written, not what was asked for.
-      const [{ getBotRow }, { nodeRoutineRunConfig }] = await Promise.all([import('../db-bots'), import('../bots/bot-node-routines')])
+      const [{ getBotRow }, { nodeRoutineRunConfig }] = await Promise.all([import('../db/db-bots'), import('../bots/bot-node-routines')])
       const runtime = getBotRow(existingOwner.botId)?.spec?.runtime
       nextAgentConfig = (runtime && nodeRoutineRunConfig(runtime, nextAgentConfig)) || nextAgentConfig
     }
@@ -1192,7 +1192,7 @@ export async function automationApplyHandler(args: AutomationApplyArgs, deps: Au
 
     if (owner?.onNode) {
       try {
-        const [{ getBotRow }, { botNodeId }, { createNodeBotRoutine }] = await Promise.all([import('../db-bots'), import('../bots/bot-node'), import('../bots/bot-node-routines')])
+        const [{ getBotRow }, { botNodeId }, { createNodeBotRoutine }] = await Promise.all([import('../db/db-bots'), import('../bots/bot-node'), import('../bots/bot-node-routines')])
         const bot = getBotRow(owner.botId)
         if (!bot) return toolResult({ status: 'error', message: `Bot not found: ${owner.botId}.` }, true)
         const created = await createNodeBotRoutine(bot.id, { ...data, runTarget: owner.runTarget }, { superoneHome: getBotService()!.superoneHome(), enabled: finalEnabled })

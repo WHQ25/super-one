@@ -1,6 +1,6 @@
 import { basename } from 'path'
 import { randomUUID } from 'crypto'
-import { getDb } from './database'
+import { getDb } from './db/database'
 import { dropMiniAppOrderBucket } from './app-settings-service'
 import type { RecentFolder } from '@superone/shared/agent-types'
 import type { StorageArchivedProject } from '@superone/shared/desktop-storage'
@@ -8,7 +8,7 @@ import { PATH_EXISTS_LIST_TIMEOUT_MS, pathExistsBounded } from './path-exists-bo
 import { parseProjectExtraDirs, resolveProjectExtraDirs, type ProjectExtraDirsPatch } from '@superone/shared/project-extra-dirs'
 import { normalizeProjectExtraDirs } from '@superone/runtime/workspace/project-extra-dirs'
 import { notifyProjectList } from './session-list-watch'
-import { notBotOwnedSql } from './db-bots'
+import { notBotOwnedSql } from './db/db-bots'
 
 const removingProjectIds = new Set<string>()
 const removingPaths = new Set<string>()

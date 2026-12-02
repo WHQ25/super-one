@@ -5,7 +5,7 @@ import {
   getAutomation,
   listAutomationsForProject,
   updateAutomation,
-} from '../db-automations'
+} from '../db/db-automations'
 import { notifyAutomationsListChanged, runAutomationNow } from '../automation-service'
 import type { DesktopConfig } from './desktop-config-methods'
 

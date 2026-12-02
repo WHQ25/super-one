@@ -90,7 +90,7 @@ each host heading. A host-specific search input sits directly below its heading.
 ### Bots
 
 Bots (`docs/features/bots.md`) live in desktop main only. `bots/bot-service.ts`
-owns definitions, homes and Home Threads; `db-bots.ts` and `db-bot-rooms.ts`
+owns definitions, homes and Home Threads; `db/db-bots.ts` and `db/db-bot-rooms.ts`
 own the bot, digest and room tables (DDL with the module, called from the
 migration). Bot sessions are ordinary `SessionManager` sessions: what makes
 them a bot's is `sessions.bot_id` / `bot_role` and the
@@ -349,6 +349,7 @@ remaining exceptions may only shrink.
 
 ### Persistence (SQLite)
 
+Database modules (open, migrations, backup and table accessors) live in `src/main/db/`.
 Tables: `projects`, `sessions`, `chat_messages`. Messages stored as JSON blobs.
 
 - Auto-saves on `message_complete` / `interrupt` / `error` via deferred `_saveSessionState()`
@@ -376,11 +377,11 @@ input; match its text one-to-one only between shared anchors, never globally.
 This projection is handled by `codex-realtime-messages.ts` and does not rewrite
 the stored transcript.
 
-#### Schema changes (⚠️ read before touching `database-migrations.ts`)
+#### Schema changes (⚠️ read before touching `db/database-migrations.ts`)
 
 **Migrations are additive-only.** A user can install any build at any time, and builds that already shipped contain no recovery code — they will read a newer database fine *as long as nothing they query was taken away*. That property, not the backup layer, is what makes "reinstall the previous version" work.
 
-- **Never** `DROP TABLE` / `DROP COLUMN` / `RENAME COLUMN` / `RENAME TO` in a new migration. `database-migrations-policy.test.ts` freezes the grandfathered set and fails on anything new.
+- **Never** `DROP TABLE` / `DROP COLUMN` / `RENAME COLUMN` / `RENAME TO` in a new migration. `db/database-migrations-policy.test.ts` freezes the grandfathered set and fails on anything new.
 - One exception: a **constraint-only rebuild**, for a constraint SQLite cannot alter in place (a column `UNIQUE`). It keeps the table name and every column, so older builds read and write it unchanged. It must skip itself with a warning, not fail the migration, when the stored DDL is not what it expects, and its statements go in `CONSTRAINT_ONLY_REBUILDS`. See `ensureCollaborationGrantUniqueness` in `@superone/runtime/collaboration`.
 - Removing a field is a two-step **expand/contract**: (1) this release adds the replacement, writes both, stops reading the old one; (2) at least two releases later, drop the old one, add it to `GRANDFATHERED`, and raise `MIN_COMPATIBLE_SCHEMA_VERSION`.
 - Bump `SCHEMA_VERSION` whenever `applyMigrations` changes. It gates the pre-migration snapshot and lets a build recognise a database written by a newer one. The migration body itself stays idempotent and runs every launch, so forgetting the bump costs a snapshot, not a column.
@@ -388,7 +389,7 @@ the stored transcript.
 - `PRAGMA foreign_keys` is a **silent no-op inside a transaction**. `runDatabaseMigrations` toggles it outside; do not add a toggle inside `applyMigrations`.
 - `VACUUM` cannot run inside a transaction. A migration needing one must be split out and run after the commit.
 
-Startup flow lives in `db-open.ts` (verify → snapshot → migrate → recover) with the snapshot mechanics in `db-backup.ts`. Snapshots land in `userData/backups/superone-schema<N>-<stamp>.db`: automatic startup pruning keeps the newest snapshot of the highest schema version in case migration fails before boot. Once the app has started, Storage lists chat snapshots under Backup, and both row deletion and one-click optimize remove all snapshots (`delete-backups`). Recovery never deletes automatically: a database that is corrupt or from a newer build is renamed aside until removed from Storage.
+Startup flow lives in `db/db-open.ts` (verify → snapshot → migrate → recover) with the snapshot mechanics in `db/db-backup.ts`. Snapshots land in `userData/backups/superone-schema<N>-<stamp>.db`: automatic startup pruning keeps the newest snapshot of the highest schema version in case migration fails before boot. Once the app has started, Storage lists chat snapshots under Backup, and both row deletion and one-click optimize remove all snapshots (`delete-backups`). Recovery never deletes automatically: a database that is corrupt or from a newer build is renamed aside until removed from Storage.
 
 ### Shared Types
 

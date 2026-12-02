@@ -7,7 +7,7 @@ import { CONFIG_APPLY_FIELD, type AgentEvent } from '@superone/shared/agent-type
 import type { BuiltInSuperoneToolDeps } from './superone-mcp-builtins'
 
 const mocks = vi.hoisted(() => ({ db: null as unknown, settings: { experimentalClaudeOpenAiChatEnabled: false } }))
-vi.mock('../database', () => ({ getDb: () => mocks.db, maskApiKey: (key: string) => key ? `***${key.slice(-6)}` : '' }))
+vi.mock('../db/database', () => ({ getDb: () => mocks.db, maskApiKey: (key: string) => key ? `***${key.slice(-6)}` : '' }))
 vi.mock('../app-settings-service', () => ({ readAppSettings: () => mocks.settings, parseSuggestionHarnessKey: vi.fn(), serializeSuggestionHarness: vi.fn() }))
 vi.mock('../logger', () => ({ default: { info: vi.fn(), warn: vi.fn() } }))
 vi.mock('electron', () => ({ safeStorage: { isEncryptionAvailable: () => true, encryptString: (s: string) => Buffer.from(s), decryptString: (b: Buffer) => b.toString() } }))

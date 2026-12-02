@@ -22,7 +22,7 @@
  */
 
 import { LAYOUT_ACT_ACTIONS, type LayoutActAction } from '@superone/shared/layout-control'
-import type { BotRow } from '../db-bots'
+import type { BotRow } from '../db/db-bots'
 import type { HostToolReach, HostToolReply, HostToolVerdict } from '../mcp/host-tool-reach'
 import { botAccess } from './bot-access'
 import { nodeSessionBot } from './bot-caller'

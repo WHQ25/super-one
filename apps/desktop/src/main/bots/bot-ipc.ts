@@ -10,8 +10,8 @@ import { getRoomFloor } from './bot-rooms'
 import { botNodeId } from './bot-node'
 import { listNodeBotRoutines, setNodeBotRoutineEnabled } from './bot-node-routines'
 import type { Automation } from '@superone/shared/agent-types'
-import { createRoomRow, listRoomMessages, markRoomRead, updateRoomRow, type RoomRowInput } from '../db-bot-rooms'
-import { getBotRow } from '../db-bots'
+import { createRoomRow, listRoomMessages, markRoomRead, updateRoomRow, type RoomRowInput } from '../db/db-bot-rooms'
+import { getBotRow } from '../db/db-bots'
 import { searchBotMessages } from './bot-message-search'
 import { readRoomTurnLimit, ROOM_MEMBERS_MAX, ROOM_MEMBERS_MIN, ROOM_NAME_MAX } from '@superone/shared/bot-rooms'
 import { botFilePath, botFilesView, copyBotNoteToMachine, readBotFile, writeBotFile } from './bot-files'
@@ -142,7 +142,7 @@ export function registerBotIpc(ipc: Pick<IpcMain, 'handle'>): void {
   ipc.handle(BOT_CHANNELS.reactions, async (_event, sessionId: string) => {
     service()
     if (typeof sessionId !== 'string' || !sessionId) return []
-    const { listSessionBotReactions } = await import('../db-bot-reactions')
+    const { listSessionBotReactions } = await import('../db/db-bot-reactions')
     return listSessionBotReactions(sessionId)
   })
   ipc.handle(
@@ -161,7 +161,7 @@ export function registerBotIpc(ipc: Pick<IpcMain, 'handle'>): void {
       ) {
         throw new Error('Invalid reaction payload')
       }
-      const { toggleBotMessageReaction } = await import('../db-bot-reactions')
+      const { toggleBotMessageReaction } = await import('../db/db-bot-reactions')
       return toggleBotMessageReaction({ ...input, reactorKind: 'user', reactorId: 'user' })
     },
   )
@@ -183,7 +183,7 @@ export function registerBotIpc(ipc: Pick<IpcMain, 'handle'>): void {
   })
   ipc.handle(BOT_CHANNELS.routines, async (_event, botId: string) => {
     service()
-    const [{ listAutomationsForBot }, { formatScheduleSummary }] = await Promise.all([import('../db-automations'), import('../mcp/automation-tools')])
+    const [{ listAutomationsForBot }, { formatScheduleSummary }] = await Promise.all([import('../db/db-automations'), import('../mcp/automation-tools')])
     const bot = getBotRow(botId)
     // A node bot's routines live on its node.
     const routines: Array<Pick<Automation, 'id' | 'name' | 'schedule' | 'runTarget' | 'enabled' | 'lastRunStatus' | 'lastRunAt' | 'nextRunAt' | 'failureCount'>> = bot && botNodeId(bot)
@@ -205,7 +205,7 @@ export function registerBotIpc(ipc: Pick<IpcMain, 'handle'>): void {
     service()
     const bot = typeof botId === 'string' ? getBotRow(botId) : null
     if (bot && botNodeId(bot)) return setNodeBotRoutineEnabled(bot.id, automationId, enabled === true)
-    const [{ getAutomation, updateAutomation }, { notifyAutomationsListChanged }] = await Promise.all([import('../db-automations'), import('../automation-service')])
+    const [{ getAutomation, updateAutomation }, { notifyAutomationsListChanged }] = await Promise.all([import('../db/db-automations'), import('../automation-service')])
     const automation = getAutomation(automationId)
     if (!automation?.botId) throw new Error(`Not a bot routine: ${automationId}`)
     updateAutomation(automationId, { enabled: enabled === true })
@@ -276,7 +276,7 @@ export function registerBotIpc(ipc: Pick<IpcMain, 'handle'>): void {
   })
   ipc.handle(BOT_CHANNELS.checkouts, async (_event, botId: string) => {
     service()
-    const [{ getBotRow }, { listBotCheckoutPaths }] = await Promise.all([import('../db-bots'), import('./bot-checkouts')])
+    const [{ getBotRow }, { listBotCheckoutPaths }] = await Promise.all([import('../db/db-bots'), import('./bot-checkouts')])
     const bot = getBotRow(botId)
     return bot ? listBotCheckoutPaths(bot) : []
   })

@@ -4,13 +4,13 @@ import { ROOM_READ_CHARS_MAX, ROOM_READ_LIMIT_DEFAULT, ROOM_READ_LIMIT_MAX } fro
 import { CORE_TABLES_DDL, memorySqlite } from '../test-utils/memory-sqlite'
 
 const { getDbMock, owner, nodeOwner, floor } = vi.hoisted(() => ({ getDbMock: vi.fn(), owner: { value: null as unknown }, nodeOwner: vi.fn(), floor: { value: null as unknown } }))
-vi.mock('../database', () => ({ getDb: getDbMock }))
+vi.mock('../db/database', () => ({ getDb: getDbMock }))
 vi.mock('../bots/bot-service', () => ({ BOTS_DISABLED_MESSAGE: 'off', getBotService: () => ({ isEnabled: () => true, sessionBot: () => owner.value }) }))
 vi.mock('../bots/bot-rooms', () => ({ getRoomFloor: () => floor.value }))
 vi.mock('../bots/bot-node', () => ({ nodeBotSession: nodeOwner }))
 
-import { ensureBotsSchema, insertBotRow, markBotSession } from '../db-bots'
-import { appendRoomMessage, createRoomRow, ensureBotRoomsSchema, getRoomRow, roomCursor, setSessionRoom } from '../db-bot-rooms'
+import { ensureBotsSchema, insertBotRow, markBotSession } from '../db/db-bots'
+import { appendRoomMessage, createRoomRow, ensureBotRoomsSchema, getRoomRow, roomCursor, setSessionRoom } from '../db/db-bot-rooms'
 import { roomReadHandler, roomToolFromNode, type RoomReadArgs } from './bot-room-tools'
 
 let db: Database.Database

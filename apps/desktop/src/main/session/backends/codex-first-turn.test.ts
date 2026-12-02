@@ -5,7 +5,7 @@ import { Session } from '../session'
 
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp/superone-first-turn-test', getName: () => 'SuperOne', isPackaged: false }, ipcMain: { handle: vi.fn() } }))
 vi.mock('electron-log/main', () => ({ default: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn(), transports: { file: {}, console: {} } } }))
-vi.mock('../../database', () => ({
+vi.mock('../../db/database', () => ({
   getActiveProviderRaw: () => null, getProviderByIdRaw: () => undefined,
   getDb: () => ({ prepare: () => ({ get: () => undefined, all: () => [], run: () => ({ changes: 0 }) }) }),
 }))

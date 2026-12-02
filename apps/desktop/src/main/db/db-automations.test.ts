@@ -9,7 +9,7 @@ vi.mock('./database', () => ({
   getDb: getDbMock,
 }))
 
-vi.mock('./recent-folders', () => ({
+vi.mock('../recent-folders', () => ({
   getProjectId: getProjectIdMock,
 }))
 

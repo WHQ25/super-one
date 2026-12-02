@@ -5,7 +5,7 @@ import {
   writeRestartResume,
   type RestartResumeRecord,
 } from '@superone/runtime/session/restart-resume'
-import { settleRestartedTurn } from '../db-sessions'
+import { settleRestartedTurn } from '../db/db-sessions'
 import log from '../logger'
 import type { SessionManagerImpl } from './session-manager'
 

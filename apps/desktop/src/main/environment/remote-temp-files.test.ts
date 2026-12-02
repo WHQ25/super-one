@@ -9,7 +9,7 @@ import { resolveRemotePreviewerFile, type RemotePreviewerContext } from './files
 import { resolveSessionFile, type SessionFileResolverDeps } from './session-file-resolver'
 
 vi.mock('../logger', () => ({ default: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
-vi.mock('../database', async () => (await import('../../test/fixtures/delivery-db')).deliveryDatabase())
+vi.mock('../db/database', async () => (await import('../../test/fixtures/delivery-db')).deliveryDatabase())
 
 const dirs: string[] = []
 afterEach(() => dirs.splice(0).forEach(dir => rmSync(dir, { recursive: true, force: true })))

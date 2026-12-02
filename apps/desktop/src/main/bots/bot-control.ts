@@ -13,7 +13,7 @@
 import type { BotAccessChange, BotAccessDevice } from '@superone/shared/bot-management'
 import type { ComputerUseGrantOwner, ComputerUseGrantScopes } from '../computer-use/grant-owner'
 import type { DeviceGrantsPort, DeviceGrantSubject } from '../device-agent/device-grants'
-import type { BotRow } from '../db-bots'
+import type { BotRow } from '../db/db-bots'
 import { botComputerApps, botDevices, botRunsHere, grantBotComputerApp, grantBotDevice, setBotAccess } from './bot-access'
 import { botCaller, localBotOf } from './bot-caller'
 

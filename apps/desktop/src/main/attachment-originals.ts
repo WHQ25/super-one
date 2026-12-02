@@ -21,7 +21,7 @@ import {
 } from '@superone/shared/agent-types'
 import { persistAttachmentBytes, safeFileBase } from '@superone/runtime/session/attachment-store'
 import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
-import { findDeliveryByPath, retryGivenUpDeliveries } from './db-session-deliveries'
+import { findDeliveryByPath, retryGivenUpDeliveries } from './db/db-session-deliveries'
 import { sealZoneFile } from './environment/zone-delivery'
 import { ensureZoneDir, readZoneOwner } from './environment/zone-owner'
 import { desktopMirrorPath, nodeZonePath, parseNodeZonePath, type NodeSyncZone } from './environment/sync-zone-paths'

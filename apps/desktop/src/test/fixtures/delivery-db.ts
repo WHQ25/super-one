@@ -13,7 +13,7 @@
  * between tests.
  */
 import Database from 'better-sqlite3'
-import { ensureSessionFileDeliveriesSchema } from '../../main/db-session-deliveries-schema'
+import { ensureSessionFileDeliveriesSchema } from '../../main/db/db-session-deliveries-schema'
 
 let current: Database.Database | null = null
 

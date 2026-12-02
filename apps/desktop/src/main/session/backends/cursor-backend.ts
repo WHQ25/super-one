@@ -32,7 +32,7 @@ import {
   type CursorRuntime,
   setCursorRuntimeFactory,
 } from '../../cursor/cursor-runtime'
-import { getCachedHarnessResources } from '../../database'
+import { getCachedHarnessResources } from '../../db/database'
 import { QueuedUserMessageQueue } from '../queued-user-message-queue'
 import type { BackendCommand, BackendStartOptions, HarnessId, SendDelivery, SessionBackend, TaskNotificationSendOptions } from '../types'
 

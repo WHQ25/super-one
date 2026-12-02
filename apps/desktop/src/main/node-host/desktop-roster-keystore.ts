@@ -2,7 +2,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync }
 import { dirname, join } from 'node:path'
 import { safeStorage } from 'electron'
 import { onLegacyIdsRemembered, registerRosterKeyStore } from '@superone/runtime/mesh'
-import { deletePairedDevice, findPairedPhone } from '../database'
+import { deletePairedDevice, findPairedPhone } from '../db/database'
 
 let installed = false
 

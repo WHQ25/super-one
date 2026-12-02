@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { DesktopSessionRow } from '../db-remote-controlled-sessions'
+import type { DesktopSessionRow } from '../db/db-remote-controlled-sessions'
 import { createDefaultChatCoreSession } from '@superone/chat-core'
 import { attachAcpModelCatalog, DesktopSessionReads, pageSessionRows } from './desktop-session-reads'
 

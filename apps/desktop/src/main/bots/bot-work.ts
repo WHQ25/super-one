@@ -22,8 +22,8 @@ import {
   moveSessionToProject,
   setBotSessionControl,
   type BotRow,
-} from '../db-bots'
-import { clearSessionUnread, projectPathOfSession } from '../db-sessions'
+} from '../db/db-bots'
+import { clearSessionUnread, projectPathOfSession } from '../db/db-sessions'
 import { addRecentFolder, getProjectId } from '../recent-folders'
 import { notifyBotList, notifySessionList } from '../session-list-watch'
 import { notifyCollaborationSessionsChanged, sessionTitle } from '../session/collaboration-host'

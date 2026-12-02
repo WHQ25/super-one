@@ -14,7 +14,7 @@ import {
   type CollaborationGrantRow as GrantRow,
   type CollaborationPeer,
 } from '@superone/runtime/collaboration'
-import { getDb } from '../database'
+import { getDb } from '../db/database'
 import { listSessionAgentProfiles } from './agent-profiles'
 import { collaborationStore } from './collaboration-mailbox'
 import { remoteChildTarget } from './collaboration-remote'

@@ -29,7 +29,7 @@ const wire = vi.hoisted(() => ({
   fetched: [] as string[],
 }))
 
-vi.mock('../database', async () => (await import('../../test/fixtures/delivery-db')).deliveryDatabase())
+vi.mock('../db/database', async () => (await import('../../test/fixtures/delivery-db')).deliveryDatabase())
 vi.mock('electron', () => ({
   app: { getPath: () => zone.userData },
   session: {
@@ -126,7 +126,7 @@ vi.mock('../mcp/superone-mcp-builtins', () => ({
 }))
 
 import { downloadUrl } from '../browser/browser-downloads'
-import { classifyDeliveryAt, findDeliveryByPath, listSessionDeliveries } from '../db-session-deliveries'
+import { classifyDeliveryAt, findDeliveryByPath, listSessionDeliveries } from '../db/db-session-deliveries'
 import { resetDeliveryDatabase } from '../../test/fixtures/delivery-db'
 import { _resetHoldersForTests } from './delivery-holders'
 import { _resetZoneDeliveryForTests } from './zone-delivery'

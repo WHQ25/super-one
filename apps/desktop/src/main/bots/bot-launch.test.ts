@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('../logger', () => ({ default: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 
 import { botMachineDir, botMachineFile, botSharedDir } from '@superone/runtime/fs/bot-home'
-import type { BotRow } from '../db-bots'
+import type { BotRow } from '../db/db-bots'
 import { botAdditionalDirectories, buildBotLaunch } from './bot-launch'
 
 let root: string

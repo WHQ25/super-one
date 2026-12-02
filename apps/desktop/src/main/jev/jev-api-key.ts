@@ -1,4 +1,4 @@
-import { getDb, maskApiKey } from '../database'
+import { getDb, maskApiKey } from '../db/database'
 import { decryptSecret, encryptSecret } from '../crypto/secret-store'
 
 /**

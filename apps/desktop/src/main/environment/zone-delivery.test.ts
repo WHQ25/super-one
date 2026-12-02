@@ -16,11 +16,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const zone = vi.hoisted(() => ({ userData: '' }))
 const { getDbMock } = vi.hoisted(() => ({ getDbMock: vi.fn() }))
-vi.mock('../database', () => ({ getDb: getDbMock }))
+vi.mock('../db/database', () => ({ getDb: getDbMock }))
 vi.mock('electron', () => ({ app: { getPath: () => zone.userData } }))
 vi.mock('../logger', () => ({ default: { warn: () => {}, info: () => {}, error: () => {}, debug: () => {} } }))
 
-import { ensureSessionFileDeliveriesSchema, getDelivery, listSessionDeliveries } from '../db-session-deliveries'
+import { ensureSessionFileDeliveriesSchema, getDelivery, listSessionDeliveries } from '../db/db-session-deliveries'
 import { isHolderAlive } from './delivery-holders'
 import { collectArtifacts, releaseHeldDeliveries, resetArtifactRegistry, runInLocalCallScope, takeArtifacts, takeHeldDeliveries } from '../mcp/artifact-registry'
 import { ArtifactTransferService } from './artifact-transfer-service'

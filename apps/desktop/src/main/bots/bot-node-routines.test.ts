@@ -6,7 +6,7 @@ import type Database from 'better-sqlite3'
 import { CORE_TABLES_DDL, memorySqlite } from '../test-utils/memory-sqlite'
 
 const { getDbMock } = vi.hoisted(() => ({ getDbMock: vi.fn() }))
-vi.mock('../database', () => ({ getDb: getDbMock }))
+vi.mock('../db/database', () => ({ getDb: getDbMock }))
 vi.mock('../logger', () => ({ default: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 vi.mock('../usage-stats-service', () => ({ activityHarnessKind: vi.fn(), recordSessionStarted: vi.fn(), recordMessageCounts: vi.fn() }))
 
@@ -14,7 +14,7 @@ import type { AgentRunConfig } from '@superone/shared/agent-types'
 import type { BotRuntime, BotSpec } from '@superone/shared/bot'
 import { harnessFromConfig, turnOptionsFromConfig } from '@superone/runtime/automations/service'
 import { parseAgentConfig } from '@superone/runtime/server/rpc-automations'
-import { botNodeRoutineHolds, ensureBotsSchema, getBotRow, getBotSandboxRow, insertBotSandboxRow, setBotSandboxNode } from '../db-bots'
+import { botNodeRoutineHolds, ensureBotsSchema, getBotRow, getBotSandboxRow, insertBotSandboxRow, setBotSandboxNode } from '../db/db-bots'
 import { configureBotService, _resetBotServiceForTests, type BotService } from './bot-service'
 import { setBotNodePort, type BotNodePort } from './bot-node'
 import { setSandboxManager } from '../environment/managed-sandbox/sandbox-manager'

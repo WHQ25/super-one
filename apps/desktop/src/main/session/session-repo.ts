@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { getDb } from '../database'
+import { getDb } from '../db/database'
 import log from '../logger'
 import { getProjectId } from '../recent-folders'
 import { flushPendingRealtimeTimeline } from './realtime-timeline-repo'

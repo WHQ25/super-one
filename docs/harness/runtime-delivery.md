@@ -100,7 +100,7 @@ Hosts inject the kernel's couplings through `HarnessKernelDeps`
 
 | Seam | Injected as | Desktop | CLI |
 |---|---|---|---|
-| Database | `TransactionalSqliteDatabase` (`packages/runtime/src/sqlite.ts`) | app DB (`database-migrations.ts`) | node `state.sqlite` |
+| Database | `TransactionalSqliteDatabase` (`packages/runtime/src/sqlite.ts`) | app DB (`db/database-migrations.ts`) | node `state.sqlite` |
 | Install root | `HarnessHome.root` | `apps/desktop/src/main/harness/home.ts` | `resolveHarnessHomeRoot()` |
 | Release version | `releaseVersion` / `setHarnessReleaseVersionProvider()` | `app.getVersion()` | CLI release version |
 | Binary discovery | `HarnessRuntimeResolver` | `desktopHarnessResolver` (`host.ts`) | `cliHarnessResolver` |

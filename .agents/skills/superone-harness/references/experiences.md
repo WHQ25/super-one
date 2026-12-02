@@ -368,7 +368,7 @@ generic Lucide placeholder. Use `.Color` when the product calls for the brand-co
 | Cell | File |
 |---|---|
 | Catalog identity | `packages/shared/src/environment/harness-installation.ts` (`NodeHarnessId`, `NODE_HARNESS_DEFINITIONS`) |
-| Base SessionProvider identity | `packages/shared/src/session-provider-definitions.ts`; desktop `M/database-migrations.ts`; node `packages/runtime/src/{db/database.ts,session/session-provider-store.ts}` |
+| Base SessionProvider identity | `packages/shared/src/session-provider-definitions.ts`; desktop `M/db/database-migrations.ts`; node `packages/runtime/src/{db/database.ts,session/session-provider-store.ts}` |
 | Runtime resolution | `M/harness/{host,resolve-runtime,scan-cli,bundled-fallback,tarball-installer}.ts` |
 | Enable / readiness | `packages/runtime/src/harness/{enable,runtime-ready}.ts` |
 | Settings UI | `R/components/settings/pages/HarnessesSettingsPage.tsx` — add exhaustive catalog metadata and cover enabled/disabled rendering in its test |

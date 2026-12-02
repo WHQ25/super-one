@@ -29,8 +29,8 @@ import {
   roomUnread,
   setRoomCursor,
   type RoomRow,
-} from '../db-bot-rooms'
-import { getBotRow } from '../db-bots'
+} from '../db/db-bot-rooms'
+import { getBotRow } from '../db/db-bots'
 import log from '../logger'
 import { localRoomSeats, type RoomSeat, type RoomSeats, type RoomSessions } from './bot-room-seats'
 import type { BotService } from './bot-service'

@@ -5,7 +5,7 @@ import type { BackendStartOptions } from '../types'
 
 vi.mock('../../logger', () => ({ default: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }))
 vi.mock('../../agent/event-trace', () => ({ trace: vi.fn() }))
-vi.mock('../../database', () => ({ getActiveProviderRaw: vi.fn(() => null), getProviderByIdRaw: vi.fn() }))
+vi.mock('../../db/database', () => ({ getActiveProviderRaw: vi.fn(() => null), getProviderByIdRaw: vi.fn() }))
 vi.mock('../../providers/resolver', () => ({ resolveChatService: vi.fn(() => null) }))
 vi.mock('../../providers/llm-proxy-manager', () => ({ ensureCodexProxyUrl: vi.fn(async () => undefined) }))
 vi.mock('../../usage-stats-service', () => ({ recordCodexFromTurnUsage: vi.fn(), recordCodexFromUsage: vi.fn() }))

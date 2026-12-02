@@ -17,7 +17,7 @@ vi.mock('../../agent/resolve-cli', () => ({
   getNodeRuntime: vi.fn(() => ({})),
 }))
 
-vi.mock('../../database', () => ({
+vi.mock('../../db/database', () => ({
   getActiveProviderRaw: vi.fn(() => null),
 }))
 

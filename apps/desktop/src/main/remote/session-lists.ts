@@ -6,8 +6,8 @@ import {
   listSettledSessions,
   listSessionsForFolder,
   searchSessionsByTitle,
-} from '../db-sessions'
-import { listScheduledSends } from '../db-scheduled-sends'
+} from '../db/db-sessions'
+import { listScheduledSends } from '../db/db-scheduled-sends'
 import type { Session } from '../session/types'
 
 export type SessionListQuery =

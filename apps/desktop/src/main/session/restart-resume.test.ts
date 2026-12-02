@@ -6,7 +6,7 @@ import { RESTART_BACKGROUND_RESUME_MESSAGE, RESTART_RESUME_MESSAGE } from '@supe
 
 const db = vi.hoisted(() => ({ settleRestartedTurn: vi.fn() }))
 vi.mock('../logger', () => ({ default: { info: vi.fn(), warn: vi.fn() } }))
-vi.mock('../db-sessions', () => db)
+vi.mock('../db/db-sessions', () => db)
 
 import { continueAfterRestart, recordRestartResumes, settleAfterRestart } from './restart-resume'
 

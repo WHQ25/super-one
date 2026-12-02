@@ -17,7 +17,7 @@ const {
   deleteAutomationMock: vi.fn(),
 }))
 
-vi.mock('../db-automations', () => ({
+vi.mock('../db/db-automations', () => ({
   listAutomationsForProject: listAutomationsForProjectMock,
   getAutomation: getAutomationMock,
   createAutomation: createAutomationMock,
@@ -62,7 +62,7 @@ const { nodeBots, createNodeBotRoutineMock, nodeRoutines } = vi.hoisted(() => ({
     remove: vi.fn(),
   },
 }))
-vi.mock('../db-bots', () => ({ getBotRow: (id: string) => nodeBots[id] ?? null }))
+vi.mock('../db/db-bots', () => ({ getBotRow: (id: string) => nodeBots[id] ?? null }))
 vi.mock('../bots/bot-node', () => ({
   botNodeId: (bot: { spec: { computer: { environmentId: string } } }) => bot.spec.computer.environmentId,
 }))

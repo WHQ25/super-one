@@ -62,7 +62,7 @@ vi.mock('./fuzzy-file-search', () => ({
   EXCLUDED_DIRS: new Set<string>(),
 }))
 
-vi.mock('../db-sessions', () => ({
+vi.mock('../db/db-sessions', () => ({
   listSessionsForFolder: vi.fn(),
   countMessagesForSessions: vi.fn(() => new Map()),
   createSession: vi.fn(),
@@ -174,7 +174,7 @@ vi.mock('../mcp-server-icons', () => ({
   probeMcpIconsForAllHarnesses: vi.fn(async () => undefined),
 }))
 
-vi.mock('../database', () => ({
+vi.mock('../db/database', () => ({
   getAllProviders: vi.fn(),
   createProvider: vi.fn(),
   updateProvider: vi.fn(),
@@ -204,7 +204,7 @@ const forkSessionMock = vi.fn()
 vi.mock('../session/session-fork', () => ({ forkSession: forkSessionMock }))
 
 const draftStoreMock = { assertControl: vi.fn(), get: vi.fn() }
-vi.mock('../db-drafts', () => ({ localDraftStore: () => draftStoreMock }))
+vi.mock('../db/db-drafts', () => ({ localDraftStore: () => draftStoreMock }))
 
 vi.mock('../providers/resolver', () => ({
   resolveChatService: vi.fn(() => null),
@@ -297,10 +297,10 @@ const { AgentService } = await import('./agent-service')
 const sessionRepo = await import('../session/session-repo')
 const { AgentIpcChannels } = await import('@superone/shared/agent-types')
 const { ipcMain } = await import('electron')
-const dbSessions = await import('../db-sessions')
+const dbSessions = await import('../db/db-sessions')
 const appSettings = await import('../app-settings-service')
 const claudeModels = await import('./claude-models')
-const database = await import('../database')
+const database = await import('../db/database')
 const claudeAccounts = await import('./claude-account-service')
 const { claudeAccountStore } = await import('./claude-account-store')
 const usage = await import('@superone/runtime/usage')

@@ -2,13 +2,13 @@ import Database from 'better-sqlite3'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { getDbMock } = vi.hoisted(() => ({ getDbMock: vi.fn() }))
-vi.mock('../database', () => ({ getDb: getDbMock }))
+vi.mock('../db/database', () => ({ getDb: getDbMock }))
 vi.mock('../recent-folders', () => ({ getProjectId: () => 'project' }))
 vi.mock('../logger', () => ({ default: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 
-import { deleteScheduledSend, deleteScheduledSendBySource, ensureScheduledSendsSchema, upsertScheduledSend } from '../db-scheduled-sends'
+import { deleteScheduledSend, deleteScheduledSendBySource, ensureScheduledSendsSchema, upsertScheduledSend } from '../db/db-scheduled-sends'
 import { watchSessionList } from '../session-list-watch'
-import { listSessionsForFolder, setSessionSeenReceipt } from '../db-sessions'
+import { listSessionsForFolder, setSessionSeenReceipt } from '../db/db-sessions'
 import { readRemoteSessionList } from './session-lists'
 import type { Session } from '../session/types'
 

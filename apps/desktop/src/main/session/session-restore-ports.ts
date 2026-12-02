@@ -1,7 +1,7 @@
 import type { DesktopRestorePorts } from './session-restore-facts'
 import { loadRealtimeTimeline } from './realtime-timeline-repo'
 import { whenHighlighterReady } from '@superone/runtime/stream/delivery/highlight'
-import { loadStoredSessionState } from '../db-sessions'
+import { loadStoredSessionState } from '../db/db-sessions'
 
 export const desktopRestorePorts: DesktopRestorePorts = {
   prepare: async (session) => {

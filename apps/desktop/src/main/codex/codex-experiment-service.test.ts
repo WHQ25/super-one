@@ -29,7 +29,7 @@ vi.mock('../agent/event-trace', () => ({
   trace: vi.fn(),
 }))
 
-vi.mock('../database', () => ({
+vi.mock('../db/database', () => ({
   getActiveProviderRaw: vi.fn(() => null),
   getProviderByIdRaw: vi.fn(() => undefined),
 }))
@@ -53,7 +53,7 @@ vi.mock('./app-server-connection', async () => {
 })
 
 const { CodexExperimentService, parseAppServerModelForTest } = await import('./codex-experiment-service')
-const { getActiveProviderRaw, getProviderByIdRaw } = await import('../database')
+const { getActiveProviderRaw, getProviderByIdRaw } = await import('../db/database')
 const { resolveChatService } = await import('../providers/resolver')
 
 // Bridge the new resolver to the legacy DB mocks the setups below still use.

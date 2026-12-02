@@ -4,7 +4,7 @@ import type {
   ReviewFileDiff,
   ReviewTurnDiff,
 } from '@superone/shared/review-types'
-import { getDb } from '../database'
+import { getDb } from '../db/database'
 
 export interface StoredSessionNetDiff {
   sessionId: string

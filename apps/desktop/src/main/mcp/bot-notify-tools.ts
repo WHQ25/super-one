@@ -9,7 +9,7 @@ import { NOTIFY_USER_MESSAGE_MAX } from '@superone/shared/environment/host-actio
 import { BOTS_DISABLED_MESSAGE, getBotService } from '../bots/bot-service'
 import { buildBotNoticeMessage } from '@superone/shared/bot'
 import { remoteProjectKey } from '@superone/shared/remote-resource-key'
-import { botForNodeSession, getBotRow, incrementBotNodeUnread, incrementBotUnread, newestBotNodeSession } from '../db-bots'
+import { botForNodeSession, getBotRow, incrementBotNodeUnread, incrementBotUnread, newestBotNodeSession } from '../db/db-bots'
 import { botNodeId } from '../bots/bot-node'
 import { notifyBotList } from '../session-list-watch'
 import type { BotNotifyOutcome } from '../notifications/notification-service'

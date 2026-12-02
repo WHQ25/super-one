@@ -1,4 +1,4 @@
-import { ensureAgentProfileApprovalSchema } from './session/agent-profile-approval-schema'
+import { ensureAgentProfileApprovalSchema } from '../session/agent-profile-approval-schema'
 import { parseProviderModelEnv, type ProviderModelEnv } from '@superone/shared/agent-types'
 import {
   foldOverridesIntoEndpoints,
@@ -31,12 +31,12 @@ import type Database from 'better-sqlite3'
 import { ensureSessionFileDeliveriesSchema } from './db-session-deliveries'
 import { ensureTerminalCommandRulesSchema } from './db-terminal-command-rules'
 import { ensureScheduledSendsSchema } from './db-scheduled-sends'
-import { ensureSessionTurnDiffsSchema } from './review/turn-diff-repo'
+import { ensureSessionTurnDiffsSchema } from '../review/turn-diff-repo'
 import { ensureBotsSchema } from './db-bots'
 import { ensureBotRoomsSchema } from './db-bot-rooms'
-import { ensureBotSecretsSchema } from './bots/bot-secrets'
-import { encryptSecretIfAvailable } from './crypto/secret-store'
-import log from './logger'
+import { ensureBotSecretsSchema } from '../bots/bot-secrets'
+import { encryptSecretIfAvailable } from '../crypto/secret-store'
+import log from '../logger'
 
 /**
  * Schema revision of `superone.db`, mirrored into `PRAGMA user_version` and

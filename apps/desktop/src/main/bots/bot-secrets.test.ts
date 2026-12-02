@@ -11,7 +11,7 @@ const { getDbMock, safeStorageState } = vi.hoisted(() => ({
   safeStorageState: { available: true },
 }))
 
-vi.mock('../database', () => ({ getDb: getDbMock }))
+vi.mock('../db/database', () => ({ getDb: getDbMock }))
 vi.mock('electron', () => ({
   safeStorage: {
     isEncryptionAvailable: () => safeStorageState.available,
@@ -24,7 +24,7 @@ vi.mock('electron', () => ({
   },
 }))
 
-import { ensureBotsSchema, insertBotRow, archiveBotRow, purgeDeletedBotRow } from '../db-bots'
+import { ensureBotsSchema, insertBotRow, archiveBotRow, purgeDeletedBotRow } from '../db/db-bots'
 import { SecureStorageUnavailableError } from '../crypto/secret-store'
 import { exportBotHome } from '@superone/runtime/fs/bot-archive'
 import {

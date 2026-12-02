@@ -58,8 +58,8 @@ import {
   setBotSlug,
   updateBotRow,
   type BotRow,
-} from '../db-bots'
-import { createSession as insertSessionRow } from '../db-sessions'
+} from '../db/db-bots'
+import { createSession as insertSessionRow } from '../db/db-sessions'
 import { botNodeId, ensureBotNodeSession, isBotNodePaired, setNodeBotPaused } from './bot-node'
 import { deleteNodeBotRoutines, queueNodeRoutineChange, syncNodeBotRoutines } from './bot-node-routines'
 import { getSandboxManager } from '../environment/managed-sandbox/sandbox-manager'

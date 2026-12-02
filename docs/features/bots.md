@@ -50,7 +50,7 @@ a bot to another harness by itself; the one exception is a main bot seeded
 before any harness was enabled and never opened, which follows the default
 harness at the next start.
 
-Storage is `apps/desktop/src/main/db-bots.ts`: the `bots` table; the bot's home
+Storage is `apps/desktop/src/main/db/db-bots.ts`: the `bots` table; the bot's home
 as a `projects` row with `owner_bot_id`, which no project list shows; and
 `sessions.bot_id`, `bot_role` (`home`, `run`, `room`, `work`) and `bot_unread`.
 `notBotOwnedSql` is the one predicate that keeps bot homes and bot sessions out
@@ -690,7 +690,7 @@ and the rendering, not the save.
 
 ## Rooms
 
-A room (`db-bot-rooms.ts`, `bots/bot-rooms.ts`) is group chat between the user
+A room (`db/db-bot-rooms.ts`, `bots/bot-rooms.ts`) is group chat between the user
 and several bots, with its own store rather than the collaboration mailbox: one
 ordered log, a read cursor per member and the user's read position.
 

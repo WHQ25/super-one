@@ -4,7 +4,7 @@ import {
   dedupeRealtimeTimelineSegments,
   mergePendingRealtimeTimelineSegments,
 } from '@superone/shared/realtime-timeline'
-import { getDb } from '../database'
+import { getDb } from '../db/database'
 
 const EMPTY_TIMELINE: RealtimeTimelineResult = {
   segments: [],

@@ -6,7 +6,7 @@ import { tmpdir } from 'os'
 const state = vi.hoisted(() => ({ configuredDir: null as string | null, osDownloads: '', userData: '/tmp' }))
 
 // The zone's delivery record: a table that cannot be read protects every zone file (R5).
-vi.mock('../database', async () => (await import('../../test/fixtures/delivery-db')).deliveryDatabase())
+vi.mock('../db/database', async () => (await import('../../test/fixtures/delivery-db')).deliveryDatabase())
 vi.mock('electron', () => ({
   app: { getPath: (name: string) => (name === 'downloads' ? state.osDownloads : state.userData) },
 }))

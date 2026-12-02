@@ -6,7 +6,7 @@ import {
   type UpdateSessionProviderInput,
 } from '@superone/runtime/session'
 import { baseSessionProviderId } from '@superone/shared/session-provider-definitions'
-import { getDb } from '../database'
+import { getDb } from '../db/database'
 import { harnessRegistry } from './harness-registry'
 import { getBaseProvider } from './session-provider-read'
 import type { HarnessId, SessionProvider } from './types'

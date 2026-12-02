@@ -9,7 +9,7 @@ const service = vi.hoisted(() => ({
   runAutomationNow: vi.fn(async () => ({ status: 'completed' as const, sessionId: 's-1' })),
 }))
 
-vi.mock('../db-automations', () => ({
+vi.mock('../db/db-automations', () => ({
   listAutomationsForProject: (path: string) => [...db.rows.values()].filter((row) => row.projectPath === path),
   getAutomation: (id: string) => db.rows.get(id),
   createAutomation: (projectPath: string, data: Omit<Automation, 'id' | 'projectPath' | 'enabled' | 'createdAt' | 'updatedAt'>) => {

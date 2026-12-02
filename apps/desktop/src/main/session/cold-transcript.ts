@@ -1,7 +1,7 @@
 import { todoRestoreDecision } from '@superone/chat-core'
 import type { ChatMessage } from '@superone/shared/agent-types'
 import { sqliteTranscript, type TranscriptAccess } from '@superone/runtime/stream/delivery/transcript-access'
-import { getDb } from '../database'
+import { getDb } from '../db/database'
 import { rowToChatMessage, type PersistedMessageRow } from './session-repo'
 
 const MESSAGE_COLUMNS = `id, sort_order, role, status, content_json, created_at, provider_id, metadata_json, checkpoint_id, resume_point_id`

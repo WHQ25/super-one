@@ -34,7 +34,7 @@ vi.mock('../agent/event-trace', () => ({
   trace: vi.fn(),
 }))
 
-vi.mock('../database', () => ({
+vi.mock('../db/database', () => ({
   getActiveProviderRaw: vi.fn(() => null),
   getProviderByIdRaw: vi.fn(() => undefined),
 }))
@@ -83,7 +83,7 @@ const {
   isCodexThreadNotFoundError,
   startCodexRealtimeTypedTurn,
 } = await import('./codex-turn')
-const { getActiveProviderRaw, getProviderByIdRaw } = await import('../database')
+const { getActiveProviderRaw, getProviderByIdRaw } = await import('../db/database')
 const { resolveChatService } = await import('../providers/resolver')
 
 function codexService(over: Record<string, unknown> = {}) {

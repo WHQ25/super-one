@@ -39,7 +39,7 @@ permission prompt.
 | Tool handlers | `tools.ts` | `mcp/terminal-tools.ts` | `terminal/agent-tools.ts`, `session/host-action-mcp-core.ts` |
 | Permission gate and prompt payload | `command-gate.ts` | `mcp/terminal-command-gate.ts`, `terminal-tabs-harness-gate.ts`, `terminal-command-confirm.ts` | `SessionRuntime.requestTerminalCommandConfirm`, `terminalTabsGate` |
 | Session rules | `session-rules.ts` | — | — |
-| Project rules | shared `terminal-command-rules.ts` | `db-terminal-command-rules.ts` | `terminal_command_rules` table, `terminal/agent-tools.ts` |
+| Project rules | shared `terminal-command-rules.ts` | `db/db-terminal-command-rules.ts` | `terminal_command_rules` table, `terminal/agent-tools.ts` |
 
 The host's terminal manager owns the tabs; `terminal_created`, `terminal_exited`
 and `terminal_control_changed` synchronize the visible UI.

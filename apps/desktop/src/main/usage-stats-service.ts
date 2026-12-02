@@ -6,7 +6,7 @@ import type {
   UsageInfo,
 } from '@superone/shared/agent-types'
 import { isAcpProtocolHarness, resolveLegacyHarnessId } from '@superone/shared/acp-brand'
-import { getDb } from './database'
+import { getDb } from './db/database'
 export {
   backfillFromHistory,
   getBackfillStatus,

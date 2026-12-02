@@ -6,11 +6,11 @@ import type Database from 'better-sqlite3'
 import { CORE_TABLES_DDL, memorySqlite } from '../test-utils/memory-sqlite'
 
 const { getDbMock } = vi.hoisted(() => ({ getDbMock: vi.fn() }))
-vi.mock('../database', () => ({ getDb: getDbMock }))
+vi.mock('../db/database', () => ({ getDb: getDbMock }))
 vi.mock('../logger', () => ({ default: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 vi.mock('../usage-stats-service', () => ({ activityHarnessKind: vi.fn(), recordSessionStarted: vi.fn(), recordMessageCounts: vi.fn() }))
 
-import { ensureBotsSchema } from '../db-bots'
+import { ensureBotsSchema } from '../db/db-bots'
 import { watchBotList } from '../session-list-watch'
 import { BotService, MAIN_BOT_SOUL, type BotServiceDeps } from './bot-service'
 import { botRuntimeOnHarness, type BotSpec } from '@superone/shared/bot'

@@ -19,7 +19,7 @@ const { getDbMock, connection, nodeRecords, node, machine } = vi.hoisted(() => (
 }))
 vi.mock('../computer-use/tools', () => ({ revokeComputerUseApp: machine.revokeComputerUseApp }))
 vi.mock('../device-agent', () => ({ listGrantableDevices: async () => machine.devices, releaseDeviceFromOwner: machine.releaseDeviceFromOwner }))
-vi.mock('../database', () => ({ getDb: getDbMock }))
+vi.mock('../db/database', () => ({ getDb: getDbMock }))
 vi.mock('../logger', () => ({ default: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 vi.mock('../usage-stats-service', () => ({ activityHarnessKind: vi.fn(), recordSessionStarted: vi.fn(), recordMessageCounts: vi.fn() }))
 vi.mock('../mcp/artifact-registry', () => ({ currentHostActionConnection: () => connection.id }))
@@ -39,7 +39,7 @@ vi.mock('../environment/environment-host', () => ({
 }))
 
 import type { BotSpec } from '@superone/shared/bot'
-import { ensureBotsSchema, getBotRow, insertBotNodeSession, insertBotSandboxRow, setBotSandboxNode, type BotRow } from '../db-bots'
+import { ensureBotsSchema, getBotRow, insertBotNodeSession, insertBotSandboxRow, setBotSandboxNode, type BotRow } from '../db/db-bots'
 import { computerUseRefusal, setComputerUseGrantScopes } from '../computer-use/grant-owner'
 import { configureBotService, _resetBotServiceForTests, type BotService } from './bot-service'
 import { _resetBotBrowserForTests } from './bot-browser'

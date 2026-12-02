@@ -6,8 +6,8 @@ const { getDbMock, getProjectIdMock } = vi.hoisted(() => ({
 }))
 
 vi.mock('./database', () => ({ getDb: getDbMock }))
-vi.mock('./recent-folders', () => ({ getProjectId: getProjectIdMock }))
-vi.mock('./logger', () => ({
+vi.mock('../recent-folders', () => ({ getProjectId: getProjectIdMock }))
+vi.mock('../logger', () => ({
   default: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }))
 
@@ -19,7 +19,7 @@ import {
   pinSession,
   renameSession,
 } from './db-sessions'
-import { watchSessionList } from './session-list-watch'
+import { watchSessionList } from '../session-list-watch'
 
 /**
  * A session row's project is resolved by joining `projects`; every other

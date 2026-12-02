@@ -1,7 +1,7 @@
 import { extendHistoryIndex, type SessionHistoryIndex } from '@superone/shared/session-history-index'
 import { loadHistoryOutlineMessages } from './history-outline-projection'
-import { getDb } from '../database'
-import { loadSessionMessagesPaginated } from '../db-sessions'
+import { getDb } from '../db/database'
+import { loadSessionMessagesPaginated } from '../db/db-sessions'
 
 /** Navigation lists user messages and compaction points while SQLite bounds its text previews. */
 export function loadSessionHistoryIndex(sessionId: string): SessionHistoryIndex {

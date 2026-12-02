@@ -5,7 +5,7 @@ import type {
 } from '@superone/shared/agent-types'
 import { isGrokAcpAgent } from '@superone/shared/acp-brand'
 import { extractAllAntigravityUsageRecords } from './acp/antigravity-db-usage'
-import { getDb } from './database'
+import { getDb } from './db/database'
 import {
   codexUsageStepDelta,
   codexUsageTotalDelta,

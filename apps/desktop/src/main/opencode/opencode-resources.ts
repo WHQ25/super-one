@@ -1,6 +1,6 @@
 import { resolve } from 'node:path'
 import type { OpenCodeResources } from '@superone/shared/agent-types'
-import { getHarnessResourceCacheMeta } from '../database'
+import { getHarnessResourceCacheMeta } from '../db/database'
 import { connectWithHarnessResourceCache } from '../harness/resource-cache'
 import log from '../logger'
 

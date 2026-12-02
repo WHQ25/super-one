@@ -1,7 +1,7 @@
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const state = vi.hoisted(() => ({ db: null as unknown }))
-vi.mock('../database', () => ({ getDb: () => state.db }))
+vi.mock('../db/database', () => ({ getDb: () => state.db }))
 import { loadSessionHistoryIndex, loadSessionMessageWindow } from './history-navigation'
 import { segmentationHistory } from '@superone/chat-view/fixtures/transcript-segmentation'
 import { buildCompactBoundaryMessage } from '@superone/shared/compact-boundary'

@@ -6,7 +6,7 @@ const { getDbMock, getProjectIdMock } = vi.hoisted(() => ({
   getProjectIdMock: vi.fn(),
 }))
 
-vi.mock('../database', () => ({ getDb: getDbMock }))
+vi.mock('../db/database', () => ({ getDb: getDbMock }))
 vi.mock('../recent-folders', () => ({ getProjectId: getProjectIdMock }))
 vi.mock('../logger', () => ({
   default: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() },

@@ -15,10 +15,10 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ARTIFACT_CHUNK_BYTES, type ArtifactPutRequest } from '@superone/shared/environment'
 
-vi.mock('../database', async () => (await import('../../test/fixtures/delivery-db')).deliveryDatabase())
+vi.mock('../db/database', async () => (await import('../../test/fixtures/delivery-db')).deliveryDatabase())
 
 import { deliveryDb, resetDeliveryDatabase } from '../../test/fixtures/delivery-db'
-import { getDelivery, listSessionDeliveries, reserveDelivery, type Delivery, type DeliveryOrigin, type DeliveryPhase } from '../db-session-deliveries'
+import { getDelivery, listSessionDeliveries, reserveDelivery, type Delivery, type DeliveryOrigin, type DeliveryPhase } from '../db/db-session-deliveries'
 import { _resetHoldersForTests, mintHolder } from './delivery-holders'
 import { ArtifactTransferService, DEFAULT_THROUGHPUT_BYTES_PER_MS } from './artifact-transfer-service'
 

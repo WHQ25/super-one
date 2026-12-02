@@ -1,6 +1,6 @@
 import { BOTS_DISABLED_MESSAGE, getBotService } from '../bots/bot-service'
-import { getRoomRow, listRoomMessages, roomForSession } from '../db-bot-rooms'
-import { toggleBotMessageReaction } from '../db-bot-reactions'
+import { getRoomRow, listRoomMessages, roomForSession } from '../db/db-bot-rooms'
+import { toggleBotMessageReaction } from '../db/db-bot-reactions'
 import type { SessionManager } from '../session/types'
 import type { BuiltInSuperoneToolDeps } from './superone-mcp-builtins'
 

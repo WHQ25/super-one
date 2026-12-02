@@ -296,7 +296,7 @@ apps/desktop/src/renderer/src/components/
 │   ├── plan/               — PlanBlock, plan line review and feedback, Codex plan fullscreen and implement footer
 │   ├── subagent/           — SubagentBlock, SubagentFullView, subagent JSONL activity, Codex collab agents
 │   ├── workflow/           — WorkflowBlock, WorkflowFullView, DAG canvas, workflow graph parsing and replay
-│   ├── workdir/            — WorkDirIndicator, environment, branch and worktree menus, checkout sources, composer location
+│   ├── workdir/            — WorkDirIndicator, environment, branch and worktree menus, checkout sources
 │   └── chat-shared.ts      — Streamdown plugins, formatting
 ├── coding/       — CodingLayout, ProjectSelector, StatusBar, TerminalPanel
 ├── miniapp/      — MiniAppWebview, MiniAppView, MiniAppIcon, MiniAppOverlayPortal
@@ -317,6 +317,15 @@ apps/desktop/src/renderer/src/components/
 ```
 
 When adding a new shadcn primitive: run `bunx shadcn add <name>` from `packages/ui/` (its `components.json` is the single source of truth). Stories for primitives go alongside (e.g. `packages/ui/src/components/ui/button.stories.tsx`); Storybook's `stories` glob covers both packages/ui and apps/desktop.
+
+### Layering
+
+Components may import from `stores/`, `lib/` and `hooks/`; those folders do not import
+`components/`. A zustand store goes in `stores/`, and logic or an IPC wrapper used outside
+one component folder goes in `lib/<domain>/` (for example `stores/mosaic.ts`,
+`lib/activity/activity-panel-api.ts`). State used only by its own component folder may stay
+there. `src/renderer/src/renderer-layering.test.ts` enforces the rule; its allowlist of
+remaining exceptions may only shrink.
 
 ### Key Dependencies
 

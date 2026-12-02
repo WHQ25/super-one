@@ -63,8 +63,9 @@ serve the UI coverage rule in the root `CLAUDE.md`.
 - [x] PR 13: `components/` root. Settings pages into `settings/pages` (absorbing
   `preferences`, `harnesses-settings`, `providers`, `plugins`); usage into
   `usage/`; window shells into `shell/`; `AppSidebar` into `sidebar/`.
-- [ ] PR 14: move stores and IPC wrappers out of `components/` into `stores/` and
-  `lib/`.
+- [x] PR 14: move stores and IPC wrappers out of `components/` into `stores/` and
+  `lib/`; `renderer-layering.test.ts` keeps `lib/`, `stores/` and `hooks/` from
+  importing `components/`.
 - [ ] PRs 15–16: `src/main` root. `db/` first, then `lan/`, `storage/`, `media/`,
   `claude/`, and the clusters that already have a folder.
 - [ ] PR 17: split `packages/ui` into primitives and icons; move its chat and MCP

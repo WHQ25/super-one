@@ -582,6 +582,11 @@ export class SessionManagerImpl implements SessionManagerContract {
     return [...this.sessions.values()].filter((s) => s.isStreaming()).map((s) => s.id)
   }
 
+  /** Sessions between turns whose background work (commands, monitors, subagents) is still running. */
+  backgroundSessionIds(): string[] {
+    return [...this.sessions.values()].filter((s) => !s.isStreaming() && s.activityStatus() === 'background').map((s) => s.id)
+  }
+
   markAllNeedsRebuild(harnessId?: SessionProvider['harnessId']): void {
     this._markNeedsRebuild((session) => {
       if (harnessId && session.snapshot.harnessId !== harnessId) return false

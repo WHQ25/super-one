@@ -645,7 +645,10 @@ harness reattaches an in-flight turn across a node restart. Continuing after an
 upgrade is a new turn (`packages/runtime/src/session/restart-resume.ts`), sent
 once and only after an announced stop, so a crash never resumes a turn by
 itself. It is meant to go unnoticed: the cut-off reply is settled as complete
-and the continuation is a model-only host wake with no bubble. The node being stopped records the sessions, so continuing starts with
+and the continuation is a model-only host wake with no bubble. A session between
+turns whose background work (background commands, monitors, subagents) the stop
+kills is recorded too, and its wake asks the agent to start again what the task
+still needs. The node being stopped records the sessions, so continuing starts with
 the first upgrade *from* a build that has it.
 
 A disconnected client never causes permission escalation: a turn needing

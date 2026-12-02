@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { SESSION_DURABLE_EVENT } from '@superone/shared/environment'
-import { RESTART_INTENT_FILE, RESTART_RESUME_FILE } from '@superone/runtime/session/restart-resume'
+import { RESTART_BACKGROUND_RESUME_MESSAGE, RESTART_INTENT_FILE, RESTART_RESUME_FILE } from '@superone/runtime/session/restart-resume'
 import { openNodeDatabase, type NodeDatabase } from '../db/database'
 import { EventLog } from './event-log'
 import { ControlLeaseService } from './control-lease'
@@ -102,6 +102,36 @@ describe('node restart resume', () => {
       .all(sessionId, SESSION_DURABLE_EVENT.turnInterrupted) as Array<{ payload_json: string }>
     expect(interruptions.map((row) => JSON.parse(row.payload_json).reason)).toEqual(['node_restart'])
     await runtime.dispose()
+  })
+
+  it('tells a session between turns that the restart stopped its background work', async () => {
+    const home = nodeHome()
+    const before = boot(home, withProviderSession(async ({ onInputAccepted, onAgentEvent }) => {
+      onInputAccepted?.()
+      onAgentEvent?.({ type: 'status_change', status: 'background' })
+      return { finalText: 'started', providerResume: null }
+    }))
+    const { sessionId } = before.create({ projectId: 'p1', harnessId: 'codex' })
+    await before.sendWithoutLease({ sessionId, text: 'run tests in the background' })
+    await until(() => before.get(sessionId)?.status === 'idle')
+    writeFileSync(join(home, RESTART_INTENT_FILE), '')
+    recordNodeRestartResumes(home, before)
+    await before.dispose(1_000)
+    dbs.pop()?.close()
+
+    const prompts: string[] = []
+    const after = boot(home, async ({ text, onInputAccepted }) => {
+      onInputAccepted?.()
+      prompts.push(text)
+      return { finalText: 'restarted', providerResume: null }
+    })
+    await resumeNodeSessionsAfterRestart(home, after, 0)
+    await until(() => prompts.length === 1 && after.get(sessionId)?.status === 'idle')
+    expect(prompts).toEqual([RESTART_BACKGROUND_RESUME_MESSAGE])
+    // A model-only wake: the user's own message stays the only bubble.
+    expect(after.messages(sessionId).filter((m) => m.role === 'user').map((m) => m.content))
+      .toEqual([[{ type: 'text', text: 'run tests in the background' }]])
+    await after.dispose()
   })
 
   it('records nothing for a stop no restart script announced', async () => {

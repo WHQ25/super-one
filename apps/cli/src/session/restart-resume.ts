@@ -2,7 +2,6 @@ import { join } from 'node:path'
 import {
   RESTART_INTENT_FILE,
   RESTART_RESUME_FILE,
-  RESTART_RESUME_MESSAGE,
   continueRecordedSessions,
   takeRestartIntent,
   takeRestartResume,
@@ -14,8 +13,8 @@ type Sessions = Pick<SessionRuntime, 'get' | 'sendWithoutLease' | 'prepareRestar
 
 /**
  * On stop: when an upgrade's restart script announced this stop, record the
- * running sessions so the next start continues them. Must run before the
- * runtime aborts its turns.
+ * running sessions, and those with background work, so the next start
+ * continues them. Must run before the runtime aborts its turns.
  */
 export function recordNodeRestartResumes(nodeHome: string, sessions: Pick<Sessions, 'prepareRestart'>): void {
   try {
@@ -33,18 +32,18 @@ export async function resumeNodeSessionsAfterRestart(nodeHome: string, sessions:
   takeRestartIntent(join(nodeHome, RESTART_INTENT_FILE))
   const record = takeRestartResume(join(nodeHome, RESTART_RESUME_FILE))
   if (!record) return
-  await continueRecordedSessions(record, async (sessionId, clientMessageId, accepted) => {
+  await continueRecordedSessions(record, async ({ sessionId, clientMessageId, message, cutTurn }, accepted) => {
     const session = sessions.get(sessionId)
     if (!session || session.closed || session.status === 'streaming' || session.pendingInteraction) return
     // Cut off before the harness created its own session: a continuation
     // would reach an agent with no memory of the task.
     if (!session.providerResume) return
-    sessions.settleRestartedTurn(sessionId)
+    if (cutTurn) sessions.settleRestartedTurn(sessionId)
     // A model-only host wake: no bubble. The session's stored model,
     // permission and sandbox settings apply.
     await sessions.sendWithoutLease({
       sessionId,
-      text: RESTART_RESUME_MESSAGE,
+      text: message,
       requestId: clientMessageId,
       clientMessageId,
       source: 'task-notification',

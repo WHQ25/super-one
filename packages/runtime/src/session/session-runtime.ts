@@ -46,7 +46,7 @@ import { SESSION_CLEANUP_CONFIRM_TIMEOUT_MS } from '@superone/shared/session-cle
 import { runningChildSettleError } from './settle-running'
 import { SESSION_TITLE_MAX_CHARS } from '@superone/shared/session-title'
 import { isModelOnlyHostWake } from '@superone/shared/host-wake'
-import { restartedTurnMessageIds } from './restart-resume'
+import { restartedTurnMessageIds, type RestartResumeSessions } from './restart-resume'
 import type { LeaseGuard, SessionEventLog, SessionStore } from './ports'
 import type { SessionReadModel } from './read-model'
 import { chatMessageToSessionMessageBlock } from '@superone/shared/node-message-catalog'
@@ -1049,13 +1049,20 @@ export class SessionRuntime {
 
   /**
    * Before an announced upgrade stops the node: the sessions running a turn
-   * now. Their coming interruption is recorded as a restart, not a client's
-   * Stop, so collaboration does not report it as one.
+   * now, and those between turns with background work the stop will kill.
+   * The coming interruption is recorded as a restart, not a client's Stop, so
+   * collaboration does not report it as one.
    */
-  prepareRestart(): string[] {
-    const sessionIds = [...this.live.values()].filter((s) => s.status === 'streaming').map((s) => s.sessionId)
+  prepareRestart(): RestartResumeSessions {
+    const sessionIds: string[] = []
+    const backgroundSessionIds: string[] = []
+    for (const session of this.live.values()) {
+      if (session.closed) continue
+      if (session.status === 'streaming') sessionIds.push(session.sessionId)
+      else if (this.backgroundSessions.has(session.sessionId)) backgroundSessionIds.push(session.sessionId)
+    }
     for (const sessionId of sessionIds) this.interruptReasons.set(sessionId, 'node_restart')
-    return sessionIds
+    return { sessionIds, backgroundSessionIds }
   }
 
   /**

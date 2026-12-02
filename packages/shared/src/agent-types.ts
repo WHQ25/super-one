@@ -6035,10 +6035,14 @@ export type SchedulingProvider = 'native' | 'superone'
 export const DEFAULT_BROWSER_PROFILE_ID = 'default'
 export const BROWSER_DEFAULT_PARTITION = 'persist:browser'
 
+export type BrowserUserAgentPreset = 'superone' | 'chrome' | 'safari' | 'mobile' | 'custom'
+
 export interface BrowserProfile {
   id: string
   name: string
   shareWithAgent: boolean
+  userAgentPreset?: BrowserUserAgentPreset | null
+  userAgentCustom?: string
 }
 
 /**
@@ -6189,6 +6193,8 @@ export interface AppSettings {
    * A `browser_download` call may still override it per download.
    */
   browserDownloadDir: string | null
+  browserUserAgentPreset: BrowserUserAgentPreset
+  browserUserAgentCustom: string
   browserMultiProfileEnabled: boolean
   browserProfiles: BrowserProfile[]
   browserUserDefaultProfileId: string
@@ -6436,6 +6442,8 @@ export interface AppSettingsPatch {
   schedulingProvider?: SchedulingProvider
   /** Empty string or null resets to the OS Downloads folder. */
   browserDownloadDir?: string | null
+  browserUserAgentPreset?: BrowserUserAgentPreset
+  browserUserAgentCustom?: string
   browserMultiProfileEnabled?: boolean
   browserProfiles?: BrowserProfile[]
   browserUserDefaultProfileId?: string

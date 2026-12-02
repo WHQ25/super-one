@@ -7,6 +7,7 @@ import type {
   BrowserBookmark,
   BrowserBookmarkGroup,
   BrowserProfile,
+  BrowserUserAgentPreset,
   CodexPermissionPreset,
   ComputerUseAlwaysAllowApp,
   DeviceControlGrant,
@@ -160,6 +161,8 @@ const defaults: AppSettings = {
   jevFastLoopEnabled: false,
   schedulingProvider: 'native',
   browserDownloadDir: null,
+  browserUserAgentPreset: 'superone',
+  browserUserAgentCustom: '',
   browserMultiProfileEnabled: false,
   browserProfiles: [DEFAULT_BROWSER_PROFILE],
   browserUserDefaultProfileId: DEFAULT_BROWSER_PROFILE_ID,
@@ -539,6 +542,27 @@ function readBookmarkGroups(value: unknown): BrowserBookmarkGroup[] {
 
 const BROWSER_PROFILE_ID_RE = /^[a-zA-Z0-9_-]{1,64}$/
 
+function isBrowserUserAgentPreset(value: unknown): value is BrowserUserAgentPreset {
+  return value === 'superone' || value === 'chrome' || value === 'safari' || value === 'mobile' || value === 'custom'
+}
+
+function readBrowserUserAgentPreset(value: unknown): BrowserUserAgentPreset {
+  return isBrowserUserAgentPreset(value) ? value : 'superone'
+}
+
+function readBrowserUserAgentCustom(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : ''
+}
+
+function readProfileUserAgent(raw: Record<string, unknown> | undefined): Pick<BrowserProfile, 'userAgentPreset' | 'userAgentCustom'> {
+  const preset = isBrowserUserAgentPreset(raw?.userAgentPreset) ? raw.userAgentPreset : undefined
+  const custom = readBrowserUserAgentCustom(raw?.userAgentCustom)
+  return {
+    ...(preset ? { userAgentPreset: preset } : {}),
+    ...(custom ? { userAgentCustom: custom } : {}),
+  }
+}
+
 function readBrowserProfiles(value: unknown): BrowserProfile[] {
   const rawList = Array.isArray(value) ? value : []
   const rawDefault = rawList.find(
@@ -554,6 +578,7 @@ function readBrowserProfiles(value: unknown): BrowserProfile[] {
     shareWithAgent: typeof rawDefault?.shareWithAgent === 'boolean'
       ? rawDefault.shareWithAgent
       : DEFAULT_BROWSER_PROFILE.shareWithAgent,
+    ...readProfileUserAgent(rawDefault),
   }
   const out: BrowserProfile[] = [defaultProfile]
   const seenIds = new Set<string>([DEFAULT_BROWSER_PROFILE_ID])
@@ -573,6 +598,7 @@ function readBrowserProfiles(value: unknown): BrowserProfile[] {
       id,
       name,
       shareWithAgent: typeof p.shareWithAgent === 'boolean' ? p.shareWithAgent : false,
+      ...readProfileUserAgent(p),
     })
   }
   return out
@@ -846,6 +872,8 @@ export function readAppSettings(): AppSettings {
       jevFastLoopEnabled: typeof data.jevFastLoopEnabled === 'boolean' ? data.jevFastLoopEnabled : defaults.jevFastLoopEnabled,
       schedulingProvider: readSchedulingProvider(data.schedulingProvider),
       browserDownloadDir: readBrowserDownloadDir(data.browserDownloadDir),
+      browserUserAgentPreset: readBrowserUserAgentPreset(data.browserUserAgentPreset),
+      browserUserAgentCustom: readBrowserUserAgentCustom(data.browserUserAgentCustom),
       browserMultiProfileEnabled: typeof data.browserMultiProfileEnabled === 'boolean'
         ? data.browserMultiProfileEnabled
         : defaults.browserMultiProfileEnabled,
@@ -953,6 +981,8 @@ export function readAppSettings(): AppSettings {
       jevFastLoopEnabled: defaults.jevFastLoopEnabled,
       schedulingProvider: defaults.schedulingProvider,
       browserDownloadDir: defaults.browserDownloadDir,
+      browserUserAgentPreset: defaults.browserUserAgentPreset,
+      browserUserAgentCustom: defaults.browserUserAgentCustom,
       browserMultiProfileEnabled: defaults.browserMultiProfileEnabled,
       browserProfiles: defaults.browserProfiles,
       browserUserDefaultProfileId: defaults.browserUserDefaultProfileId,
@@ -1109,6 +1139,12 @@ export function saveAppSettings(patch: AppSettingsPatch): AppSettings {
     browserDownloadDir: patch.browserDownloadDir === undefined
       ? current.browserDownloadDir
       : readBrowserDownloadDir(patch.browserDownloadDir),
+    browserUserAgentPreset: patch.browserUserAgentPreset === undefined
+      ? current.browserUserAgentPreset
+      : readBrowserUserAgentPreset(patch.browserUserAgentPreset),
+    browserUserAgentCustom: patch.browserUserAgentCustom === undefined
+      ? current.browserUserAgentCustom
+      : readBrowserUserAgentCustom(patch.browserUserAgentCustom),
     browserMultiProfileEnabled: patch.browserMultiProfileEnabled === undefined
       ? current.browserMultiProfileEnabled
       : patch.browserMultiProfileEnabled,

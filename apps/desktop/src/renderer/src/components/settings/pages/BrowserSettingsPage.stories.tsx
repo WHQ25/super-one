@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { ReactElement } from 'react'
-import type { WebmcpTrustedOrigin } from '@superone/shared/agent-types'
+import type { BrowserUserAgentPreset, WebmcpTrustedOrigin } from '@superone/shared/agent-types'
 import { mockIpc } from '../../../../../../.storybook/mock-ipc'
 import { BrowserSettingsPage } from './BrowserSettingsPage'
 import { withWidth } from '@/components/story-helpers'
@@ -11,6 +11,8 @@ const BASE = {
   cdpMockEnabled: false,
   cdpEmulateEnabled: false,
   browserDownloadDir: null as string | null,
+  browserUserAgentPreset: 'superone' as BrowserUserAgentPreset,
+  browserUserAgentCustom: '',
   chromeBridgeDisabledBrowsers: [] as string[],
   webmcpEnabled: false,
   webmcpTrustedOrigins: [] as WebmcpTrustedOrigin[],
@@ -112,6 +114,10 @@ export const CdpDisabled: Story = {
 /** A configured folder shows its path and a reset button back to the OS Downloads folder. */
 export const CustomDownloadDir: Story = {
   decorators: [seed({ browserDownloadDir: '/Users/dev/Library/Mobile Documents/com~apple~CloudDocs/Downloads/SuperOne Browser' })],
+}
+
+export const CustomUserAgent: Story = {
+  decorators: [seed({ browserUserAgentPreset: 'custom', browserUserAgentCustom: 'Mozilla/5.0 CustomAgent/1.0' })],
 }
 
 /** Long origins and paths truncate; controls keep their width. */

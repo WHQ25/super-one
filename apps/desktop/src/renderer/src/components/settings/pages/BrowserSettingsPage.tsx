@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Folder, RotateCcw, Trash2 } from 'lucide-react'
-import type { WebmcpTrustedOrigin } from '@superone/shared/agent-types'
+import type { BrowserUserAgentPreset, WebmcpTrustedOrigin } from '@superone/shared/agent-types'
 import {
   EXTENSION_BROWSERS,
   extensionBrowserById,
@@ -17,6 +17,7 @@ import { SettingsFootnote } from '@/components/settings/SettingsFootnote'
 import { SettingsSegmentedControl } from '@/components/settings/SettingsSegmentedControl'
 import { ExtensionBrowserIcon } from '@/components/settings/ExtensionBrowserIcon'
 import { BrowserProfilesSettingsSection } from '@/components/settings/BrowserProfilesSettingsSection'
+import { BrowserUserAgentControl } from '@/components/settings/BrowserUserAgentControl'
 
 function ExperimentalRow({
   label,
@@ -213,6 +214,8 @@ export function BrowserSettingsPage() {
   const [mockEnabled, setMockEnabled] = useState(false)
   const [emulateEnabled, setEmulateEnabled] = useState(false)
   const [downloadDir, setDownloadDir] = useState<string | null>(null)
+  const [userAgentPreset, setUserAgentPreset] = useState<BrowserUserAgentPreset>('superone')
+  const [userAgentCustom, setUserAgentCustom] = useState('')
   const [systemDownloadDir, setSystemDownloadDir] = useState('')
   const [disabledBrowsers, setDisabledBrowsers] = useState<string[]>([])
   const [chromeStatus, setChromeStatus] = useState<{ connected: boolean; browsers?: string[]; extensionDir: string } | null>(null)
@@ -229,6 +232,8 @@ export function BrowserSettingsPage() {
       setMockEnabled(settings.cdpMockEnabled)
       setEmulateEnabled(settings.cdpEmulateEnabled)
       setDownloadDir(settings.browserDownloadDir)
+      setUserAgentPreset(settings.browserUserAgentPreset ?? 'superone')
+      setUserAgentCustom(settings.browserUserAgentCustom ?? '')
       setDisabledBrowsers(settings.chromeBridgeDisabledBrowsers ?? [])
       setLoading(false)
     })
@@ -318,6 +323,26 @@ export function BrowserSettingsPage() {
           <Button variant="outline" size="sm" className="h-7" onClick={() => void pickDownloadDir()} disabled={loading}>
             {t('settings.browser.downloadDir.change')}
           </Button>
+        </SettingsRow>
+        <SettingsRow
+          label={t('settings.browser.userAgent.label')}
+          description={t('settings.browser.userAgent.description')}
+        >
+          <BrowserUserAgentControl
+            preset={userAgentPreset}
+            customValue={userAgentCustom}
+            disabled={loading}
+            onPresetChange={async (preset) => {
+              const next = preset ?? 'superone'
+              const r = await window.app.saveAppSettings({ browserUserAgentPreset: next })
+              setUserAgentPreset(r.browserUserAgentPreset ?? next)
+            }}
+            onCustomSave={async (custom) => {
+              const r = await window.app.saveAppSettings({ browserUserAgentPreset: 'custom', browserUserAgentCustom: custom })
+              setUserAgentPreset(r.browserUserAgentPreset ?? 'custom')
+              setUserAgentCustom(r.browserUserAgentCustom ?? custom)
+            }}
+          />
         </SettingsRow>
         <SettingsRow
           label={t('settings.browser.cdp.label')}

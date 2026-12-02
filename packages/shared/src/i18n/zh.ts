@@ -2144,6 +2144,20 @@ export const zh: Messages = {
         change: '更改',
         reset: '恢复为系统下载文件夹',
       },
+      userAgent: {
+        label: 'User-Agent',
+        description: '内置浏览器发送的标识。Chrome 模式会隐藏 Electron 标识，避免视频号等站点拦截。',
+        inheritGlobal: '跟随全局设置',
+        customPlaceholder: '输入自定义 User-Agent 字符串',
+        saveCustom: '应用',
+        presets: {
+          superone: 'SuperOne（默认）',
+          chrome: 'Chrome',
+          safari: 'Safari',
+          mobile: '移动端（iPhone）',
+          custom: '自定义',
+        },
+      },
       cdp: {
         label: 'Chrome 开发者工具协议 (CDP)',
         description: '内置浏览器工具将路由到 CDP 实现,并解锁文件上传工具。',

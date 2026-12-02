@@ -4,6 +4,7 @@ import {
   type AppSettings,
   type AppSettingsPatch,
   type BrowserProfile,
+  type BrowserUserAgentPreset,
 } from '@superone/shared/agent-types'
 
 interface BrowserProfilesStore {
@@ -22,6 +23,7 @@ interface BrowserProfilesStore {
   setAgentDefault: (id: string | null) => Promise<void>
   deleteProfile: (id: string) => Promise<void>
   clearProfileData: (id: string) => Promise<void>
+  setProfileUserAgent: (id: string, userAgentPreset: BrowserUserAgentPreset | null, userAgentCustom?: string) => Promise<void>
 }
 
 const DEFAULT_PROFILE: BrowserProfile = {
@@ -155,6 +157,23 @@ export const useBrowserProfilesStore = create<BrowserProfilesStore>((set, get) =
   },
   clearProfileData: async (id) => {
     await window.app.clearBrowserProfileData?.(id, false)
+  },
+  setProfileUserAgent: async (id, userAgentPreset, userAgentCustom) => {
+    const { profiles } = get()
+    const nextProfiles = profiles.map((p) => {
+      if (p.id !== id) return p
+      if (!userAgentPreset) {
+        const { userAgentPreset: _preset, userAgentCustom: _custom, ...rest } = p
+        return rest
+      }
+      return {
+        ...p,
+        userAgentPreset,
+        ...(userAgentCustom !== undefined ? { userAgentCustom } : {}),
+      }
+    })
+    set({ profiles: nextProfiles })
+    await persist({ browserProfiles: nextProfiles })
   },
 }))
 

@@ -2083,6 +2083,20 @@ export type Messages = {
         change: string
         reset: string
       }
+      userAgent: {
+        label: string
+        description: string
+        inheritGlobal: string
+        customPlaceholder: string
+        saveCustom: string
+        presets: {
+          superone: string
+          chrome: string
+          safari: string
+          mobile: string
+          custom: string
+        }
+      }
       cdp: {
         label: string
         description: string
@@ -8539,6 +8553,20 @@ export const en: Messages = {
         usingSystemDefault: 'Using the system Downloads folder.',
         change: 'Change',
         reset: 'Use the system Downloads folder',
+      },
+      userAgent: {
+        label: 'User-Agent',
+        description: 'Identity sent by the built-in browser. Chrome hides Electron so sites like WeChat Channels do not block it.',
+        inheritGlobal: 'Use global setting',
+        customPlaceholder: 'Enter custom User-Agent string',
+        saveCustom: 'Apply',
+        presets: {
+          superone: 'SuperOne (Default)',
+          chrome: 'Chrome',
+          safari: 'Safari',
+          mobile: 'Mobile (iPhone)',
+          custom: 'Custom',
+        },
       },
       cdp: {
         label: 'Chrome DevTools Protocol (CDP)',

@@ -10,6 +10,7 @@ import { Switch } from '@superone/ui/components/ui/switch'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@superone/ui/components/ui/tooltip'
 import { SettingsFootnote } from '@/components/settings/SettingsFootnote'
 import { SettingsRow, SettingsSection, settingsRowClassName } from '@/components/settings/SettingsSection'
+import { BrowserUserAgentControl } from '@/components/settings/BrowserUserAgentControl'
 import { closeBrowserTab } from '@/lib/activity/activity-panel-api'
 import { useBrowserStore } from '@/stores/browser'
 import { profileInitial, useBrowserProfilesStore } from '@/stores/browser-profiles'
@@ -34,6 +35,7 @@ export function BrowserProfilesSettingsSection() {
     setAgentDefault,
     deleteProfile,
     clearProfileData,
+    setProfileUserAgent,
   } = useBrowserProfilesStore.getState()
 
   const [createOpen, setCreateOpen] = useState(false)
@@ -346,6 +348,23 @@ export function BrowserProfilesSettingsSection() {
                     ? t('settings.browser.profiles.badgeAgent', 'Agent Default')
                     : t('settings.browser.profiles.setAgentDefault', 'Set Agent Default')}
                 </Button>
+              </div>
+
+              <div className="h-px bg-border" />
+
+              <div className="grid gap-1.5">
+                <span className="text-xs font-medium text-muted-foreground">
+                  {t('settings.browser.userAgent.label', 'User-Agent')}
+                </span>
+                <BrowserUserAgentControl
+                  allowInherit
+                  preset={detailProfile.userAgentPreset ?? null}
+                  customValue={detailProfile.userAgentCustom ?? ''}
+                  disabled={busy}
+                  triggerClassName="w-full"
+                  onPresetChange={(preset) => void setProfileUserAgent(detailProfile.id, preset)}
+                  onCustomSave={(custom) => void setProfileUserAgent(detailProfile.id, 'custom', custom)}
+                />
               </div>
 
               <div className="h-px bg-border" />

@@ -54,6 +54,8 @@ function settings(overrides: Record<string, unknown> = {}) {
     cdpMockEnabled: false,
     cdpEmulateEnabled: false,
     browserDownloadDir: null,
+    browserUserAgentPreset: 'superone',
+    browserUserAgentCustom: '',
     chromeBridgeDisabledBrowsers: [] as string[],
     webmcpEnabled: true,
     webmcpTrustedOrigins: [] as WebmcpTrustedOrigin[],
@@ -263,5 +265,22 @@ describe('browser settings — download directory', () => {
 
     await waitFor(() => expect(saveAppSettings).toHaveBeenCalledWith({ browserDownloadDir: null }))
     expect(await screen.findByText('/Users/dev/Downloads')).toBeInTheDocument()
+  })
+
+  it('saves custom global User-Agent when applied', async () => {
+    const user = userEvent.setup()
+    saveAppSettings.mockResolvedValue(settings({ browserUserAgentPreset: 'custom', browserUserAgentCustom: 'MyCustomUA/1.0' }))
+    await renderPage({ browserUserAgentPreset: 'custom', browserUserAgentCustom: '' })
+
+    const input = screen.getByPlaceholderText('Enter custom User-Agent string')
+    await user.type(input, 'MyCustomUA/1.0')
+    await user.click(screen.getByRole('button', { name: 'Apply' }))
+
+    await waitFor(() =>
+      expect(saveAppSettings).toHaveBeenCalledWith({
+        browserUserAgentPreset: 'custom',
+        browserUserAgentCustom: 'MyCustomUA/1.0',
+      }),
+    )
   })
 })

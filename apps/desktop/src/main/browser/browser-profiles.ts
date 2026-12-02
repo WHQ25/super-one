@@ -6,8 +6,10 @@ import {
   browserPartitionForProfile,
   DEFAULT_BROWSER_PROFILE_ID,
   parseBrowserPartition,
+  type AppSettings,
+  type BrowserUserAgentPreset,
 } from '@superone/shared/agent-types'
-import { readAppSettings } from '../app-settings-service'
+import { onAppSettingsSaved, readAppSettings } from '../app-settings-service'
 
 export {
   isMultiProfileEnabled,
@@ -22,7 +24,14 @@ const PROFILE_ID_RE = /^[a-zA-Z0-9_-]{1,64}$/
 const initializedPartitions = new Set<string>()
 const browserSessions = new WeakSet<Electron.Session>()
 const hookedSessions = new WeakSet<Electron.Session>()
+const rawUserAgents = new WeakMap<Electron.Session, string>()
 const sessionHooks: SessionHook[] = []
+let settingsSubscribed = false
+
+const SAFARI_USER_AGENT =
+  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.3 Safari/605.1.15'
+const MOBILE_USER_AGENT =
+  'Mozilla/5.0 (iPhone; CPU iPhone OS 18_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.3 Mobile/15E148 Safari/604.1'
 
 function assertValidProfileId(profileId: string): string {
   if (!PROFILE_ID_RE.test(profileId)) {
@@ -47,6 +56,92 @@ export function registerBrowserSessionHook(hook: SessionHook): void {
   }
 }
 
+export function stripElectronFromUserAgent(userAgent: string): string {
+  return userAgent.replace(/\s*Electron\/\S+/g, '').replace(/\s{2,}/g, ' ').trim()
+}
+
+export function sanitizeBrowserUserAgent(userAgent: string, appName?: string): string {
+  let next = stripElectronFromUserAgent(userAgent)
+  if (appName) {
+    const normalized = appName.replace(/\s+/g, '')
+    for (const name of new Set([appName, normalized])) {
+      if (!name) continue
+      const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      next = next.replace(new RegExp(`\\s*${escaped}\\/\\S+`, 'g'), '')
+    }
+  }
+  return next.replace(/\s{2,}/g, ' ').trim()
+}
+
+export function resolveUserAgentForPreset(
+  rawUserAgent: string,
+  preset: BrowserUserAgentPreset,
+  customUserAgent?: string,
+  appName?: string,
+): string {
+  switch (preset) {
+    case 'chrome':
+      return sanitizeBrowserUserAgent(rawUserAgent, appName)
+    case 'safari':
+      return SAFARI_USER_AGENT
+    case 'mobile':
+      return MOBILE_USER_AGENT
+    case 'custom':
+      return customUserAgent?.trim() || stripElectronFromUserAgent(rawUserAgent)
+    case 'superone':
+    default:
+      return stripElectronFromUserAgent(rawUserAgent)
+  }
+}
+
+function readEffectiveUserAgentConfig(
+  partition: string,
+  settings?: Pick<AppSettings, 'browserProfiles' | 'browserUserAgentPreset' | 'browserUserAgentCustom'>,
+): { preset: BrowserUserAgentPreset; custom?: string } {
+  let active = settings
+  if (!active) {
+    try {
+      active = readAppSettings()
+    } catch {
+      return { preset: 'superone' }
+    }
+  }
+  const profileId = parseBrowserPartition(partition)?.profileId ?? DEFAULT_BROWSER_PROFILE_ID
+  const profile = active.browserProfiles?.find((entry) => entry.id === profileId)
+  if (profile?.userAgentPreset) {
+    return { preset: profile.userAgentPreset, custom: profile.userAgentCustom }
+  }
+  return { preset: active.browserUserAgentPreset ?? 'superone', custom: active.browserUserAgentCustom }
+}
+
+function applyProfileUserAgent(
+  ses: Electron.Session,
+  partition: string,
+  settings?: Pick<AppSettings, 'browserProfiles' | 'browserUserAgentPreset' | 'browserUserAgentCustom'>,
+): void {
+  if (typeof ses.getUserAgent !== 'function' || typeof ses.setUserAgent !== 'function') return
+  let raw = rawUserAgents.get(ses)
+  if (raw === undefined) {
+    raw = ses.getUserAgent()
+    rawUserAgents.set(ses, raw)
+  }
+  const appName = typeof app?.getName === 'function' ? app.getName() : undefined
+  const { preset, custom } = readEffectiveUserAgentConfig(partition, settings)
+  const target = resolveUserAgentForPreset(raw, preset, custom, appName)
+  if (target && target !== ses.getUserAgent()) {
+    ses.setUserAgent(target)
+  }
+}
+
+export function syncAllBrowserProfileUserAgents(
+  settings?: Pick<AppSettings, 'browserProfiles' | 'browserUserAgentPreset' | 'browserUserAgentCustom'>,
+): void {
+  if (!session?.fromPartition) return
+  for (const partition of initializedPartitions) {
+    applyProfileUserAgent(session.fromPartition(partition), partition, settings)
+  }
+}
+
 export function ensureBrowserPartition(partition: string): Electron.Session {
   if (!session?.fromPartition) return undefined as unknown as Electron.Session
   const ses = session.fromPartition(partition)
@@ -56,6 +151,7 @@ export function ensureBrowserPartition(partition: string): Electron.Session {
   }
   if (!hookedSessions.has(ses)) {
     hookedSessions.add(ses)
+    applyProfileUserAgent(ses, partition)
     for (const hook of sessionHooks) {
       hook(ses, partition)
     }
@@ -73,6 +169,12 @@ export function isBrowserSession(ses: Electron.Session | null | undefined): bool
 }
 
 export function initAllBrowserProfileSessions(): void {
+  if (!settingsSubscribed && typeof onAppSettingsSaved === 'function') {
+    settingsSubscribed = true
+    onAppSettingsSaved((settings) => {
+      syncAllBrowserProfileUserAgents(settings)
+    })
+  }
   try {
     const { browserProfiles } = readAppSettings()
     for (const profile of browserProfiles) {

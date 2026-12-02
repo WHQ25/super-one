@@ -1,4 +1,4 @@
-import { useMosaicStore } from '@/components/mosaic/mosaic-store'
+import { useMosaicStore } from '@/stores/mosaic'
 import { useSidebarFocusStore, type SidebarFocus } from '@/components/sidebar/sidebar-focus'
 import { writeFocusedSelection } from '@/components/chat/workdir/composer-location'
 import { parseRemoteProjectKey, projectBelongsToHost } from '@superone/shared/remote-resource-key'

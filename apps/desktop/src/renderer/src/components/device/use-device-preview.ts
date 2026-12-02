@@ -3,7 +3,7 @@ import { selectActiveChatSessionId } from '@/stores/chat-store/selectors'
 import { useActivityPanelStore } from '@/stores/activity-panel'
 import { useDeviceInstanceStore } from '@/stores/device-instances'
 import { useDevicePipStore } from '@/stores/device-pip'
-import { useMosaicStore } from '@/components/mosaic/mosaic-store'
+import { useMosaicStore } from '@/stores/mosaic'
 
 export interface DevicePreviewState {
   /** The tab whose device the preview would show, bound and ready. */

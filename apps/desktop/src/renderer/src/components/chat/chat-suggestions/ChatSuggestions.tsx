@@ -23,7 +23,7 @@ import {
 import { Check, ChevronDown } from 'lucide-react'
 import { Tabs, TabsList, TabsTrigger } from '@superone/ui/components/ui/tabs'
 import { cn } from '@superone/ui/lib/utils'
-import { useMosaicStore } from '@/components/mosaic/mosaic-store'
+import { useMosaicStore } from '@/stores/mosaic'
 import { useSessionPaneForeground } from '@/stores/chat-store/session-scope'
 import { isSelectedSessionScope } from '@/stores/chat-store/selectors'
 import type { AcpAgentDescriptor, SuggestionHarnessPreference } from '@superone/shared/agent-types'

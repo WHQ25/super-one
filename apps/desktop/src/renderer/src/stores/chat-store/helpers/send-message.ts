@@ -406,7 +406,7 @@ export async function sendMessageImpl(
       })
       if (writeScope.target && previousSid) {
         writeScope.target = { projectPath, sessionId: nextSid }
-        void import('@/components/mosaic/mosaic-store').then(({ useMosaicStore }) => {
+        void import('@/stores/mosaic').then(({ useMosaicStore }) => {
           useMosaicStore.getState().replaceTileSession(projectPath, previousSid, nextSid)
         }).catch(() => {})
       } else if (writeScope.target) {

@@ -156,7 +156,7 @@ export async function focusProjectImpl(
   if (carried) {
     commitCarriedDraftMaps(carried, carriedToSid)
     if (carriedToSid) {
-      void import('@/components/mosaic/mosaic-store').then(({ useMosaicStore }) => {
+      void import('@/stores/mosaic').then(({ useMosaicStore }) => {
         useMosaicStore.getState().focusOrReplaceFocused(projectPath, carriedToSid)
       })
     }

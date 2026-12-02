@@ -2,7 +2,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { cn } from '@superone/ui/lib/utils'
 import { Z_CLASS } from '@/lib/z-layers'
-import { SESSION_DRAG_MIME, useMosaicStore } from '@/components/mosaic/mosaic-store'
+import { SESSION_DRAG_MIME, useMosaicStore } from '@/stores/mosaic'
 import { DragPreviewPill } from './SessionDragPreviewContent'
 
 interface UseSessionDragOutParams {

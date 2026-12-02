@@ -4,7 +4,7 @@ import { Button } from '@superone/ui/components/ui/button'
 import { useChatStore } from '@/stores/chat-store'
 import { useSessionScope } from '@/stores/chat-store/session-scope'
 import { useActiveSession } from '@/stores/chat-store/selectors'
-import { useMosaicStore } from '@/components/mosaic/mosaic-store'
+import { useMosaicStore } from '@/stores/mosaic'
 
 /**
  * The row above the composer of a session already continued in a new one

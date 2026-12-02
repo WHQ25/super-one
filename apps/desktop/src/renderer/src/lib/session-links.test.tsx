@@ -16,7 +16,7 @@ vi.mock('i18next', () => ({ default: { t: () => 'Remote host is offline or recon
 vi.mock('@/stores/chat', () => ({ useChatStore: { getState: () => ({ ...m.state, switchToSession: m.switch, mountSession: m.mount }) } }))
 vi.mock('@/stores/app', () => ({ useAppStore: { getState: () => ({ setSettingsTab: m.settings, navigateTo: m.navigate }) } }))
 vi.mock('@/stores/chat-store/session-scope', () => ({ useSessionScope: vi.fn() }))
-vi.mock('@/components/mosaic/mosaic-store', () => ({ useMosaicStore: { getState: () => ({ mode: 'single', focusOrReplaceFocused: m.focus }) } }))
+vi.mock('@/stores/mosaic', () => ({ useMosaicStore: { getState: () => ({ mode: 'single', focusOrReplaceFocused: m.focus }) } }))
 vi.mock('@/components/activity/activity-panel-api', () => ({ openBotSessionTab: m.openBotTab }))
 vi.mock('./remote-session-ops', () => ({ hydrateRemoteSessionWithCatalog: m.hydrate }))
 const ref = { environmentId: 'node', sessionId: 'target' }

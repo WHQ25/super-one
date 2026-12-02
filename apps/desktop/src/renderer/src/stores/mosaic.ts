@@ -13,7 +13,7 @@ import {
   type DropPlan,
   type MosaicNode,
   type MosaicPath,
-} from './mosaic-tree'
+} from '@/lib/mosaic/mosaic-tree'
 
 export const mosaicTileId = (projectPath: string, sessionId: string): string => `${projectPath} ${sessionId}`
 

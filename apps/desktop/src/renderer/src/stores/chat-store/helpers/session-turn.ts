@@ -215,7 +215,7 @@ function adoptSessionId(set: ChatStoreSet, projectPath: string, from: string | n
     }
   })
   if (from && from !== to) {
-    void import('@/components/mosaic/mosaic-store').then(({ useMosaicStore }) => {
+    void import('@/stores/mosaic').then(({ useMosaicStore }) => {
       useMosaicStore.getState().replaceTileSession(projectPath, from, to)
     }).catch(() => {})
   }

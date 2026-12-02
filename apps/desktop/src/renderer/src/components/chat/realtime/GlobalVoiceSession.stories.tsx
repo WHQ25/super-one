@@ -9,7 +9,7 @@ import { useAppStore } from '@/stores/app'
 import { useCodexRealtimeViewStore } from '@/stores/codex-realtime-view'
 import { useRealtimeCallStore } from '@/stores/realtime-call'
 import { CodingWorkspace } from '../../coding/CodingWorkspace'
-import { mosaicTileId, useMosaicStore } from '../../mosaic/mosaic-store'
+import { mosaicTileId, useMosaicStore } from '@/stores/mosaic'
 import { mockIpc } from '../../../../../../.storybook/mock-ipc'
 import { mockTranscriptIpc } from '../transcript/chat-transcript-story-mocks'
 

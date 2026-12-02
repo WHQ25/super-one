@@ -3,8 +3,8 @@ import { createPortal } from 'react-dom'
 import { cn } from '@superone/ui/lib/utils'
 import { ResizeHandleLine } from '@/components/ResizeHandleLine'
 import { Z_CLASS } from '@/lib/z-layers'
-import { useMosaicStore } from './mosaic-store'
-import { clampRatioToMin, type MosaicPath } from './mosaic-tree'
+import { useMosaicStore } from '@/stores/mosaic'
+import { clampRatioToMin, type MosaicPath } from '@/lib/mosaic/mosaic-tree'
 
 interface MosaicDividerProps {
   direction: 'row' | 'column'

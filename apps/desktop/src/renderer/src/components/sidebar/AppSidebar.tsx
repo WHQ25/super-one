@@ -35,7 +35,7 @@ import { loadEnvironmentItems, subscribeEnvironmentList } from '@/lib/environmen
 import { cn } from '@superone/ui/lib/utils'
 import { Tabs, TabsList, TabsTrigger } from '@superone/ui/components/ui/tabs'
 import { FileTree } from '@/components/sidebar/FileTree'
-import { useMosaicStore } from '@/components/mosaic/mosaic-store'
+import { useMosaicStore } from '@/stores/mosaic'
 import { hasCachedFirstSend } from '@/stores/chat-store/helpers/session-liveness'
 import { switchToProjectSession } from '@/stores/chat-store/helpers/switch-to-session'
 import { useSidebarSessions } from '@/components/sidebar/use-sidebar-sessions'

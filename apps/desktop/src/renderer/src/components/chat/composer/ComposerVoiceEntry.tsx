@@ -8,9 +8,9 @@ import { realtimeVoiceAudioLevels, startDoubaoCall, startGeminiCall, startRealti
 import { refreshDoubaoVoicePreference, useDoubaoVoicePreference } from '@/stores/doubao-voice-preference'
 import { useCodexRealtimeViewStore } from '@/stores/codex-realtime-view'
 import { useChatStore } from '@/stores/chat'
-import { useMosaicStore } from '../../mosaic/mosaic-store'
+import { useMosaicStore } from '@/stores/mosaic'
 import { VisibleSessionSplitContext } from '../../mosaic/visible-session-split'
-import { collectLeaves } from '../../mosaic/mosaic-tree'
+import { collectLeaves } from '@/lib/mosaic/mosaic-tree'
 import { prepareComposerSession } from '@/lib/prepare-composer-session'
 import { VoiceWaveform } from '../realtime/VoiceWaveform'
 

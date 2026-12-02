@@ -1,8 +1,8 @@
 import type { SessionRef } from '@superone/shared/environment/refs'
 import { useAppStore } from '@/stores/app'
 import { useChatStore } from '@/stores/chat'
-import { useMosaicStore } from '@/components/mosaic/mosaic-store'
-import { collectLeaves } from '@/components/mosaic/mosaic-tree'
+import { useMosaicStore } from '@/stores/mosaic'
+import { collectLeaves } from '@/lib/mosaic/mosaic-tree'
 import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { LayoutControlError } from '@superone/shared/layout-control'
 

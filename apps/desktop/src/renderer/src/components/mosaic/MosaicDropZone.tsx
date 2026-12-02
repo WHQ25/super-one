@@ -1,5 +1,5 @@
 import type { RefObject } from 'react'
-import { SESSION_DRAG_MIME, useMosaicStore, dropWouldNoOp } from './mosaic-store'
+import { SESSION_DRAG_MIME, useMosaicStore, dropWouldNoOp } from '../../stores/mosaic'
 import {
   collectLeaves,
   computeDropEdge,
@@ -11,8 +11,8 @@ import {
   type DropEdge,
   type DropPlan,
   type MosaicNode,
-} from './mosaic-tree'
-import { unionLeafRectRel } from './mosaic-dom'
+} from '../../lib/mosaic/mosaic-tree'
+import { unionLeafRectRel } from '../../lib/mosaic/mosaic-dom'
 
 /**
  * Re-evaluate whether the drop fits using *actual* on-screen sizes, not the

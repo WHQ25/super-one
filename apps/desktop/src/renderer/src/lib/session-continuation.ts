@@ -21,7 +21,7 @@ import {
   snapshotDraftSettings,
 } from '@/stores/chat-store/helpers/draft-promote'
 import type { Mention, PerSessionState } from '@/stores/chat-store/types'
-import { useMosaicStore } from '@/components/mosaic/mosaic-store'
+import { useMosaicStore } from '@/stores/mosaic'
 import { plainTextToTiptapDoc } from '@/components/chat/composer/chat-input/plainTextToTiptapDoc'
 import { selectSessionTitle } from './session-title'
 import { activateSession } from './draft-resume'

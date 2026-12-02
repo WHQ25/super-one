@@ -1,5 +1,5 @@
 import { useActivityPanelStore } from '@/stores/activity-panel'
-import { useMosaicStore } from '@/components/mosaic/mosaic-store'
+import { useMosaicStore } from '@/stores/mosaic'
 import { useWindowMiniModeStore, selectPanelsFolded } from '@/stores/window-mini-mode'
 
 /**

@@ -15,7 +15,7 @@ import {
 } from '@superone/chat-view/presenters/SessionArchiveToolBlock'
 import { openBotSessionTab } from '@/components/activity/activity-panel-api'
 import { resolveSessionIcon } from '@superone/ui/components/harness/resolve-session-icon'
-import { useMosaicStore } from '@/components/mosaic/mosaic-store'
+import { useMosaicStore } from '@/stores/mosaic'
 import { resolveProjectPathForOpen } from '@/lib/resolve-project-path'
 import { useAppStore } from '@/stores/app'
 import { useChatStore } from '@/stores/chat'

@@ -337,7 +337,7 @@ vi.mock('@/components/sidebar/UpdateStatusIcon', () => ({
 vi.mock('@/components/coding/LayoutToggle', () => ({
   LayoutToggle: () => null,
 }))
-vi.mock('@/components/mosaic/mosaic-store', () => ({
+vi.mock('@/stores/mosaic', () => ({
   useMosaicStore: Object.assign(() => ({ mode: 'single' }), {
     getState: () => ({ focusOrReplaceFocused: () => false }),
   }),

@@ -5,7 +5,7 @@ import { cn } from '@superone/ui/lib/utils'
 import { useActiveSession, useSessionScope, getActiveSessionView } from '@/stores/chat'
 import { collectSessionWorkflows } from '@superone/chat-view/presenters/collect-session-workflows'
 import { WorkflowBlock } from '../../workflow/WorkflowBlock'
-import { computeBackgroundActivitySignature } from '../../ChatStatusBar'
+import { computeBackgroundActivitySignature } from '../../chat-status-bar/ChatStatusBar'
 
 export function WorkflowsSlashPopup({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation()

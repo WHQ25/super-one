@@ -135,7 +135,7 @@ vi.mock('@superone/ui/components/ui/icon-button', () => ({
 }))
 
 vi.mock('../composer/ChatInput', () => ({ ChatInput: () => <div data-testid="chat-input" /> }))
-vi.mock('../ChatStatusBar', () => ({ ChatStatusBar: () => <div data-testid="chat-status-bar" /> }))
+vi.mock('../chat-status-bar/ChatStatusBar', () => ({ ChatStatusBar: () => <div data-testid="chat-status-bar" /> }))
 vi.mock('./ChatMessage', async () => {
   const { useWorkflowNavigation } = await import('../workflow/workflow-navigation-context')
   const { useSubagentNavigation } = await import('../subagent/subagent-navigation-context')
@@ -198,7 +198,7 @@ vi.mock('../workflow/WorkflowFullView', () => ({
 vi.mock('../subagent/SubagentFullView', () => ({
   SubagentFullView: () => <div data-testid="subagent-full-view" />,
 }))
-vi.mock('../ChatSuggestions', async () => {
+vi.mock('../chat-suggestions/ChatSuggestions', async () => {
   const { useEffect } = await import('react')
   return {
     ChatSuggestions: ({ draft }: { draft?: boolean }) => {

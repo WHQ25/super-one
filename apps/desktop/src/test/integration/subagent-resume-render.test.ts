@@ -18,7 +18,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import type { AgentEvent, ChatMessage, ContentBlock } from '@superone/shared/agent-types'
 import { groupContent } from '@/components/chat/transcript/ChatMessage'
-import { collectBackgroundActivities } from '@/components/chat/ChatStatusBar'
+import { collectBackgroundActivities } from '@/components/chat/chat-status-bar/ChatStatusBar'
 import { applyEventToSession } from '@/stores/chat-store/event-reducer'
 import { createDefaultPerSessionState } from '@/stores/chat-store'
 

@@ -51,7 +51,7 @@ vi.mock('@/components/bots/BotEmptyState', () => ({
   ),
 }))
 
-vi.mock('../../ChatSuggestions', () => ({
+vi.mock('../../chat-suggestions/ChatSuggestions', () => ({
   ChatSuggestions: () => <div data-testid="chat-suggestions" />,
 }))
 

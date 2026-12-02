@@ -338,7 +338,7 @@ Cheap individually, and *always* the last thing anyone remembers.
 | Icon resolution (2 paths!) | `packages/ui/src/components/harness/resolve-session-icon.tsx` — both `resolveSessionIcon()` **and** `resolveSessionIconFromBrandKey()` |
 | Brand hue + tokens | `packages/shared/src/harness/harness-brand.ts` |
 | Hue picker label | `R/components/sidebar/BrandColorPopover.tsx` |
-| Suggestion ordering | `R/lib/suggestion-harness-order.ts`, `R/components/chat/ChatSuggestions.tsx` (icon = `HarnessControls.PickerIcon`; visibility = `isPickerHarnessEnabled` in `R/lib/harness-visibility.ts`) |
+| Suggestion ordering | `R/lib/suggestion-harness-order.ts`, `R/components/chat/chat-suggestions/ChatSuggestions.tsx` (icon = `HarnessControls.PickerIcon`; visibility = `isPickerHarnessEnabled` in `R/lib/harness-visibility.ts`) |
 | Order validation + persistence | `M/app-settings-service.ts` — `HARNESS_IDS`, `parseSuggestionHarnessKey`, `isHarnessOrderKey`, `readHarnessOrder`, default/secondary derivation |
 | Harness settings catalog | `R/components/HarnessesSettingsPage.tsx` — exhaustive `CATALOG_HARNESS_META` over `NODE_HARNESS_IDS` |
 | Session create menu | `R/lib/session-menu-items.ts` |

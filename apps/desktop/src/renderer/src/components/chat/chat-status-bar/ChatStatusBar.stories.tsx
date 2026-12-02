@@ -6,7 +6,7 @@ import { useAppStore } from '@/stores/app'
 import { useChatStore } from '@/stores/chat'
 import { useMultiHostSidebarStore } from '@/stores/multi-host-sidebar'
 import { ChatStatusBar } from './ChatStatusBar'
-import { mockIpc } from '../../../../../.storybook/mock-ipc'
+import { mockIpc } from '../../../../../../.storybook/mock-ipc'
 
 const PROJECT = '/storybook/status-bar'
 const REMOTE_PROJECT = 'remote:office:/srv/app'

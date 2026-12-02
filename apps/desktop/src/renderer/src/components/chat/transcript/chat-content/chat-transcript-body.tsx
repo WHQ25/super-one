@@ -36,7 +36,7 @@ import {
 import { ModelFallbackRow } from '../ModelFallbackRow'
 import { ModelChangeSeparator } from '../ModelChangeSeparator'
 import { PluginNoticeRow } from '../PluginNotice'
-import { ChatSuggestions } from '../../ChatSuggestions'
+import { ChatSuggestions } from '../../chat-suggestions/ChatSuggestions'
 import { SideChatEmptyState } from '../SideChatEmptyState'
 import { BotEmptyState } from '@/components/bots/BotEmptyState'
 import { isBotDmSession, useBotForProject } from '@/components/bots/use-active-bot'

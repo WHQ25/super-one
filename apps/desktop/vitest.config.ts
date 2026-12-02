@@ -35,6 +35,8 @@ export default defineConfig({
       // scripts/lib/channels.test.ts, which looked like coverage of the
       // update-manifest logic and was never executed.
       '../../scripts/**/*.{test,spec}.?(c|m)[jt]s?(x)',
+      // CI does not run chat-view's own suite; keep its harness-branch ratchet enforced.
+      '../../packages/chat-view/src/harness-branch-ratchet.test.ts',
     ],
     coverage: {
       provider: 'v8',

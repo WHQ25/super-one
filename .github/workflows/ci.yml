@@ -86,8 +86,9 @@ jobs:
           path: ~/.bun/install/cache
           key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
       - run: bun install --frozen-lockfile --concurrent-scripts=1
-      # Desktop suite also covers packages/shared, packages/ui and scripts/
-      # (release tooling) through vitest.config.ts `include`.
+      # Desktop suite also covers packages/shared, packages/ui, scripts/
+      # (release tooling) and the chat-view harness-branch ratchet through
+      # vitest.config.ts `include`.
       # ubuntu-latest has 4 vCPUs. Pin 3 forks and leave one for the Vitest
       # parent. `test:quiet` (--maxWorkers=50%) stays the laptop cap.
       - run: bun run test -- --maxWorkers=3 --shard=${{ matrix.shard }}/${{ strategy.job-total }}

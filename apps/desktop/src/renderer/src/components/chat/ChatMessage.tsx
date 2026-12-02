@@ -15,7 +15,7 @@ import { summarizeClaudeProcess } from '@superone/chat-view/presenters/turn-proc
 import { TurnDetailSection } from '@superone/chat-view/TurnDetailSection'
 import { useMiniAppStore } from '@/stores/miniapp'
 import { SubagentBlock } from './SubagentBlock'
-import { WorkflowBlock } from './WorkflowBlock'
+import { WorkflowBlock } from './workflow/WorkflowBlock'
 import { DesktopTranscriptFold } from './DesktopTranscriptFold'
 import { buildCompactTurn, turnDisplayContent } from '@superone/chat-view/presenters/turn-content'
 import { useTurnPlanApproval } from './use-turn-plan-approval'

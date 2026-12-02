@@ -5,7 +5,7 @@ import { cn } from '@superone/ui/lib/utils'
 import { useWorkflowNavigation, type WorkflowViewState } from './workflow-navigation-context'
 import { useActiveSession } from '@/stores/chat'
 import { getSubagentColorClasses } from '@superone/chat-view/presenters/subagent-colors'
-import { HighlightedCodeBlock } from './CodeBlock'
+import { HighlightedCodeBlock } from '../CodeBlock'
 import { mergeLiveWorkflowAgents, useWorkflowAgents, type WorkflowAgentInfo } from './use-workflow-agents'
 import { useWorkflowAgentTranscripts } from './use-workflow-agent-transcripts'
 import { useWorkflowLog } from './use-workflow-log'
@@ -23,7 +23,7 @@ import {
   resolveWorkflowAdapter,
   workflowAgentIconClass,
 } from '@superone/chat-view/presenters/workflow-utils'
-import { codePlugin, formatTokens } from './chat-shared'
+import { codePlugin, formatTokens } from '../chat-shared'
 
 export function WorkflowFullView({ view }: { view: WorkflowViewState }) {
   const { t } = useTranslation()

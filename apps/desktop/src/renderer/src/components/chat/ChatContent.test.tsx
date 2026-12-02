@@ -137,7 +137,7 @@ vi.mock('@superone/ui/components/ui/icon-button', () => ({
 vi.mock('./composer/ChatInput', () => ({ ChatInput: () => <div data-testid="chat-input" /> }))
 vi.mock('./ChatStatusBar', () => ({ ChatStatusBar: () => <div data-testid="chat-status-bar" /> }))
 vi.mock('./ChatMessage', async () => {
-  const { useWorkflowNavigation } = await import('./workflow-navigation-context')
+  const { useWorkflowNavigation } = await import('./workflow/workflow-navigation-context')
   const { useSubagentNavigation } = await import('./subagent-navigation-context')
   return {
     ChatMessage: ({ message, hideUserActions, hideCopyActions, pendingTurn, apiRetry }: {
@@ -190,7 +190,7 @@ vi.mock('./ChatMessage', async () => {
     TurnMetaIndicator: () => <div data-testid="turn-meta" />,
   }
 })
-vi.mock('./WorkflowFullView', () => ({
+vi.mock('./workflow/WorkflowFullView', () => ({
   WorkflowFullView: ({ view }: { view: { name: string } }) => (
     <div data-testid="workflow-full-view">{view.name}</div>
   ),

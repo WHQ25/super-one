@@ -4,12 +4,12 @@ import { Bot, ChevronRight, Wrench } from 'lucide-react'
 import { cn } from '@superone/ui/lib/utils'
 import { Streamdown } from 'streamdown'
 import type { SubagentColorClasses } from '@superone/chat-view/presenters/SubagentBlock'
-import { HighlightedCodeBlock } from './CodeBlock'
+import { HighlightedCodeBlock } from '../CodeBlock'
 import type { WorkflowAgentInfo } from './use-workflow-agents'
-import { useSubagentJsonl } from './use-subagent-jsonl'
-import { renderJsonlEntry } from './subagent-activity'
-import { NestedToolContext } from './tool-blocks/nested-tool-context'
-import { StructuredOutputView } from './StructuredOutputView'
+import { useSubagentJsonl } from '../use-subagent-jsonl'
+import { renderJsonlEntry } from '../subagent-activity'
+import { NestedToolContext } from '../tool-blocks/nested-tool-context'
+import { StructuredOutputView } from '../StructuredOutputView'
 import {
   detectWorkflowScriptLanguage,
   workflowAgentIconClass,
@@ -23,7 +23,7 @@ import {
   streamdownLinkSafety,
   codePlugin,
   formatTokens,
-} from './chat-shared'
+} from '../chat-shared'
 
 export function AgentTranscript({
   agent,

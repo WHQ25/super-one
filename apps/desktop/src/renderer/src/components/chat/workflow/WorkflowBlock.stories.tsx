@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { WorkflowBlock } from './WorkflowBlock'
 import { SeedTaskProgress } from './workflow-story-fixtures'
 import type { ContentBlock } from '@superone/shared/agent-types'
-import { mockIpc } from '../../../../../.storybook/mock-ipc'
+import { mockIpc } from '../../../../../../.storybook/mock-ipc'
 
 const FAKE_AGENTS = [
   { agentId: 'a1', jsonlPath: '/tmp/x/agent-a1.jsonl', label: 'greet', phase: 'Greet', state: 'completed', toolCount: 0, tokens: 12_480, resultText: '你好呀！' },

@@ -32,7 +32,7 @@ vi.mock('./workflow-navigation-context', () => ({
   useWorkflowNavigation: () => ({ current: null, open: vi.fn(), close: hoisted.navClose }),
 }))
 
-vi.mock('./CodeBlock', () => ({
+vi.mock('../CodeBlock', () => ({
   HighlightedCodeBlock: ({ code, language }: { code: string; language: string }) => {
     hoisted.codeBlockCalls.push({ code, language })
     return <pre data-testid="highlighted-code" data-language={language}>{code}</pre>
@@ -43,7 +43,7 @@ vi.mock('streamdown', () => ({
   Streamdown: ({ children }: { children: string }) => <div data-testid="streamdown">{children}</div>,
 }))
 
-vi.mock('./use-subagent-jsonl', () => ({
+vi.mock('../use-subagent-jsonl', () => ({
   useSubagentJsonl: (opts: { outputFile?: string; enabled: boolean; skipAuthoritativeRead?: boolean }) => {
     hoisted.subagentJsonlCalls.push(opts)
     if (opts.enabled && opts.outputFile && hoisted.subagentJsonlByFile[opts.outputFile]) {
@@ -53,7 +53,7 @@ vi.mock('./use-subagent-jsonl', () => ({
   },
 }))
 
-vi.mock('./subagent-activity', () => ({
+vi.mock('../subagent-activity', () => ({
   renderJsonlEntry: (entry: { type: string; toolName?: string; text?: string; result?: string; isError?: boolean }, index: number) => (
     <div
       key={`entry-${index}`}
@@ -98,11 +98,11 @@ vi.mock('./WorkflowDagCanvas', () => ({
   ),
 }))
 
-vi.mock('./StructuredOutputView', () => ({
+vi.mock('../StructuredOutputView', () => ({
   StructuredOutputView: ({ data }: { data: unknown }) => <div data-testid="structured-output">{String(data)}</div>,
 }))
 
-vi.mock('./chat-shared', () => ({
+vi.mock('../chat-shared', () => ({
   streamdownPlugins: [],
   streamdownRehypePlugins: [],
   streamdownControls: {},

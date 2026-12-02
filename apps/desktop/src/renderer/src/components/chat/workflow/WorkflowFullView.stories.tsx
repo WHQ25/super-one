@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState, type ReactNode } from 'react'
 import { WorkflowFullView } from './WorkflowFullView'
 import { WorkflowNavigationContext, type WorkflowViewState } from './workflow-navigation-context'
-import { mockIpc } from '../../../../../.storybook/mock-ipc'
+import { mockIpc } from '../../../../../../.storybook/mock-ipc'
 import type { WorkflowAgentInfo } from './use-workflow-agents'
 import { SeedTaskProgress } from './workflow-story-fixtures'
 

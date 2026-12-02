@@ -653,6 +653,20 @@ describe('mesh admission', () => {
       expect(snap.outstanding ?? []).toEqual([])
       const count = db.prepare(`SELECT COUNT(*) AS n FROM host_actions`).get() as { n: number }
       expect(count.n).toBe(0)
+
+      // A controller never noted (a legacy client) keeps waiting for its reconnect.
+      const legacy = runtime.create({ projectId: 'p1', harnessId: 'codex', controllerClientSessionId: 'legacy-desk' })
+      const queued = runtime.requestHostAction({
+        sessionId: legacy.sessionId,
+        toolName: 'browser_snapshot',
+        toolGroup: HOST_ACTION_TOOL_GROUPS.browserRead,
+        args: {},
+        deadlineMs: 60_000,
+      }).catch((err: unknown) => err)
+      const waiting = await runtime.pollHostActions({ controllerClientSessionId: 'legacy-desk' })
+      expect((waiting.outstanding ?? []).map((row) => row.state)).toEqual(['pending'])
+      await runtime.dispose()
+      await queued
     } finally {
       await runtime.dispose()
       db.close()

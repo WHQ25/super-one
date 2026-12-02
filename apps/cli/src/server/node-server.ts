@@ -103,12 +103,14 @@ export async function startNodeServer(opts: NodeServerOptions): Promise<NodeServ
     control: opts.leases,
     loopbackTunnel: { enabled: loopbackTunnelEnabled },
     meshChannel,
+    // Only mesh members are noted: a legacy controller's desktop tool waits for
+    // its reconnect until the deadline instead of failing while it is away.
     onClientConnected: (clientSessionId) => {
       const kind = opts.auth.meshKind(clientSessionId)
-      opts.sessions.noteHostActionConsumer(clientSessionId, kind === null || kind === 'desktop')
+      if (kind !== null) opts.sessions.noteHostActionConsumer(clientSessionId, kind === 'desktop')
     },
     onClientDisconnected: (clientSessionId) => {
-      opts.sessions.noteHostActionConsumer(clientSessionId, false)
+      if (opts.auth.meshKind(clientSessionId) !== null) opts.sessions.noteHostActionConsumer(clientSessionId, false)
       opts.workspaceWatch.cancelForClient?.(clientSessionId)
       opts.workspaceTailWatch.cancelForClient?.(clientSessionId)
       clearWatchBuffersForClient(clientSessionId)

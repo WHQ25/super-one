@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { HOST_ACTION_TOOL_GROUPS } from '@superone/shared/environment'
 import { afterEach, describe, expect, it } from 'vitest'
 import { startNodeRuntime, type NodeRuntime } from '../runtime'
 import { connectAuthedRpc } from '../test/ws-rpc'
@@ -135,6 +136,33 @@ describe('node server integration', () => {
     }
     await other.rpc('terminal.kill', { terminalId, ...(await other.rpc('terminal.acquireControl', { terminalId, ttlMs: 60_000 }) as object) })
     other.close()
+  }, 30_000)
+
+  it('queues a desktop tool for a paired controller that is away until it reconnects', async () => {
+    const runtime = await freePortRuntime()
+    const desk = await connectAuthedRpc(runtime, 'desk')
+    const session = runtime.sessions.create({ projectId: 'p1', harnessId: 'codex', controllerClientSessionId: desk.clientSessionId })
+    desk.close()
+    for (let attempt = 0; attempt < 100 && runtime.server.connectedClients().length > 0; attempt += 1) {
+      await new Promise((r) => setTimeout(r, 20))
+    }
+    expect(runtime.server.connectedClients()).toEqual([])
+
+    let settled: unknown = null
+    const request = runtime.sessions.requestHostAction({
+      sessionId: session.sessionId,
+      toolName: 'browser_snapshot',
+      toolGroup: HOST_ACTION_TOOL_GROUPS.browserRead,
+      args: {},
+      deadlineMs: 60_000,
+    }).then((result) => { settled = result }, (err: unknown) => { settled = err })
+    await new Promise((r) => setTimeout(r, 50))
+    expect(settled).toBeNull()
+    const snap = await runtime.sessions.pollHostActions({ controllerClientSessionId: desk.clientSessionId })
+    expect((snap.outstanding ?? []).map((row) => [row.sessionId, row.state])).toEqual([[session.sessionId, 'pending']])
+    await runtime.stop()
+    runtimes.splice(runtimes.indexOf(runtime), 1)
+    await request
   }, 30_000)
 
   it('rejects websocket upgrade without a valid ticket', async () => {

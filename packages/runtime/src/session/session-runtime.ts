@@ -2523,7 +2523,11 @@ export class SessionRuntime {
     return this.hostActionChannel
   }
 
-  /** A connected client that does or does not run a Host Action consumer. */
+  /**
+   * A mesh client that does or does not run a Host Action consumer now. A
+   * client never noted (a legacy controller) counts as live, so its desktop
+   * tools wait for a reconnect until their deadline.
+   */
   noteHostActionConsumer(clientSessionId: string, live: boolean): void {
     this.notedConsumers ??= new Map()
     this.notedConsumers.set(clientSessionId, live)
@@ -2532,8 +2536,7 @@ export class SessionRuntime {
   private notedConsumers: Map<string, boolean> | null = null
 
   private hostActionConsumerLive(clientSessionId: string): boolean {
-    if (!this.notedConsumers) return true
-    return this.notedConsumers.get(clientSessionId) === true
+    return this.notedConsumers?.get(clientSessionId) ?? true
   }
 
   /**

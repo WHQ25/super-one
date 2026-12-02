@@ -7,7 +7,7 @@ chrome is Close, the title, and a **More** menu with *Save to Photos* / *Save to
 *Share*. `file-preview-state.ts` owns the state machine (`loading | image | video | model | pdf |
 text | transfer | error`) and decides which menu rows are enabled; `media-ports.ts` (`MediaPorts`)
 is the only place that performs save/share through `expo-file-system` / `expo-sharing` / `expo-media-library`,
-so tests, stories, and the gallery inject `preview/fake-media-ports.ts` instead. Saving to
+so tests and the gallery inject `preview/fake-media-ports.ts` instead. Saving to
 Photos asks for add-only library permission and surfaces a denied state with an Open
 Settings button; saving to Files goes through `Directory.pickDirectoryAsync`.
 `previewFile` is the file chip's primary action (with the cited `line` when there is one)
@@ -97,7 +97,7 @@ timing, reference paths, warnings — the same shape for Codex-native ImageGen a
 through `ImageGenerationPorts` (`image-generation-ports.ts`, built in `use-file-preview`):
 `list_media_providers` turns provider/model ids into catalogue names (asked once per
 pairing) and `loadImage` fetches reference thumbs unconfirmed — over the relay a large
-reference falls back to its file name rather than staging a transfer. Stories and the
+reference falls back to its file name rather than staging a transfer. Tests and the
 `File preview` gallery inject `preview/fake-generation-ports.ts`.
 Images and PDFs use the `ImageAttachment` message path. Project file upload uses inline
 RPC through 512 KiB, raw LAN PUT when connected locally, or chunk-encrypted relay R2

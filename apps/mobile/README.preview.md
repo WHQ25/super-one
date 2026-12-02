@@ -181,4 +181,4 @@ The **Voice** shell gallery uses the production call controls with offline data:
 silence, microphone input, agent output, simultaneous audio, muted microphone with
 agent playback, stopping, denied permission and connection failure. Samples are
 fixed offline fixtures; it never opens a microphone or calls a desktop/provider.
-Colocated story fixtures are in `src/voice/mobile-voice-controls.stories.tsx`.
+The fixtures are in `src/voice/voice-preview.tsx`.

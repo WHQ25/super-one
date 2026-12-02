@@ -1,6 +1,6 @@
 import type { McpServer } from '@agentclientprotocol/sdk'
 import type { McpServerConfig } from '@superone/shared/agent-types'
-import { listMcpConfigs } from '../mcp-config-service'
+import { listMcpConfigs } from '../mcp/mcp-config-service'
 import { withBotMcpServers } from '../bots/bot-tools-scope'
 import {
   getSuperoneMcpHttpConfig,

@@ -2,8 +2,8 @@ import { rollbackUnusedWorktree } from '@superone/runtime/git/worktree-ops'
 import { cachedLocalWorktreeInfo, invalidateLocalGitReads } from './git-read-cache'
 import { existsSync } from 'fs'
 import { join } from 'path'
-import { gitRun } from '../git-run'
-import { logGitFailure } from '../git-diagnostics'
+import { gitRun } from './git-run'
+import { logGitFailure } from './git-diagnostics'
 import {
   sanitizeGitRef,
   gitErrorMessage as runtimeGitErrorMessage,

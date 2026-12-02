@@ -20,7 +20,7 @@ import type { McpServerConfig } from '@superone/shared/agent-types'
 vi.mock('../shell-path', () => ({ ensureShellPath: async () => undefined }))
 vi.mock('../logger', () => ({ default: { debug: () => undefined } }))
 const { listed } = vi.hoisted(() => ({ listed: [] as McpServerConfig[] }))
-vi.mock('../mcp-config-service', () => ({ listMcpConfigs: () => listed }))
+vi.mock('../mcp/mcp-config-service', () => ({ listMcpConfigs: () => listed }))
 import { LocalCompatSession, compatConfigFingerprint, prepareCompatSession } from './compat-session'
 
 const fixture = fileURLToPath(new URL('../../test/fixtures/mcp-apps/fixture-server.ts', import.meta.url))

@@ -7,10 +7,10 @@ import type { DraftOpenResult } from '@superone/shared/environment'
 
 vi.mock('../../logger', () => ({ default: { info: () => {}, warn: () => {}, debug: () => {}, error: () => {} } }))
 vi.mock('../../git/worktree-ops', () => ({ activateWorktree: vi.fn() }))
-vi.mock('../../git-run', () => ({ gitRun: vi.fn(async () => ''), ghRun: vi.fn() }))
+vi.mock('../../git/git-run', () => ({ gitRun: vi.fn(async () => ''), ghRun: vi.fn() }))
 
 import { activateWorktree } from '../../git/worktree-ops'
-import { gitRun } from '../../git-run'
+import { gitRun } from '../../git/git-run'
 import { connectPhone, phoneDomain } from '../phone-endpoint-test-fixtures'
 import type { DesktopContinuations } from '../../session/session-continuation'
 

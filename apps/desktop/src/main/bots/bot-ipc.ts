@@ -301,7 +301,7 @@ export function registerBotIpc(ipc: Pick<IpcMain, 'handle'>): void {
   ipc.handle(BOT_CHANNELS.gitOrigin, async (_event, folderPath: string) => {
     if (typeof folderPath !== 'string' || !folderPath.trim()) return null
     try {
-      const { gitRun } = await import('../git-run')
+      const { gitRun } = await import('../git/git-run')
       const out = (await gitRun(folderPath.trim(), ['config', '--get', 'remote.origin.url'])).trim()
       return out || null
     } catch {

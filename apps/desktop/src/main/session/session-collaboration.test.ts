@@ -72,7 +72,7 @@ const state = vi.hoisted(() => ({
   requestControllerHostAction: vi.fn(),
 }))
 
-vi.mock('../git-run', async () => ({ gitRun: (await import('@superone/runtime/git')).gitRun }))
+vi.mock('../git/git-run', async () => ({ gitRun: (await import('@superone/runtime/git')).gitRun }))
 vi.mock('../environment/environment-host', () => ({
   getEnvironmentHost: () => ({
     getLocalGateway: () => ({ getDescriptor: async () => ({ environmentId: 'env-local' }) }),

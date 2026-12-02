@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('../logger', () => ({ default: { debug: vi.fn(), warn: vi.fn(), info: vi.fn() } }))
-vi.mock('../mcp-config-service', () => ({ listMcpConfigs: () => [] }))
+vi.mock('../mcp/mcp-config-service', () => ({ listMcpConfigs: () => [] }))
 vi.mock('../mcp/superone-mcp-stdio-state', () => ({ getSuperoneMcpHttpConfig: () => null, getSuperoneMcpStdioConfig: () => null }))
 
 import { OpenCodeV2Client } from '@superone/opencode/opencode-v2-client'

@@ -4,7 +4,7 @@ import { listLibrary, backupMcpServers } from './mcp-library-service'
 import { checkMcpServers, readMcpMetaCache } from './mcp-probe-service'
 import { listMcpConfigs } from './mcp-config-service'
 import { listCodexMcpConfigs, listDshMcpConfigs } from '@superone/runtime/fs'
-import { listInstalledMcpb } from './mcpb/mcpb-installer'
+import { listInstalledMcpb } from '../mcpb/mcpb-installer'
 
 /** Brand-icon map for chat tool rows and the mobile `get_mcp_icons` command. */
 export async function collectMcpServerIconMap(): Promise<Record<string, string>> {

@@ -7,7 +7,7 @@ import {
   type MentionContextDeps,
   type MentionedSessionData,
 } from '@superone/runtime/session/mention-context'
-import { ghRun } from '../git-run'
+import { ghRun } from '../git/git-run'
 
 export async function readDesktopMentionedSession(sessionId: string): Promise<MentionedSessionData | null> {
   try {

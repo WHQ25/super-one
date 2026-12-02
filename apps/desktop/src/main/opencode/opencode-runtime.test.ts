@@ -103,7 +103,7 @@ vi.mock('@superone/opencode/owned-service', () => ({ startOpenCodeSessionServer:
 
 vi.mock('../shell-path', async (original) => ({ ...(await original<typeof import('../shell-path')>()), ensureShellPath: async () => {}, isShellPathReady: () => true }))
 
-vi.mock('../mcp-config-service', () => ({
+vi.mock('../mcp/mcp-config-service', () => ({
   listMcpConfigs: () => mocks.mcpConfigs,
 }))
 

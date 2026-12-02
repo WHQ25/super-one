@@ -18,7 +18,7 @@ import { describeLaunchedPeer, parseGrantConfig } from '@superone/runtime/collab
 import type { MessageDisplayFields } from '@superone/shared/message-display'
 import type { ClonedProject, EnvironmentEventEnvelope, ProjectSnapshot } from '@superone/shared/environment'
 import { normalizeGitRemoteUrl, repoIdentityRemote } from '@superone/shared/git-remote-url'
-import { gitRun } from '../git-run'
+import { gitRun } from '../git/git-run'
 import log from '../logger'
 import { collaborationStore } from './collaboration-mailbox'
 

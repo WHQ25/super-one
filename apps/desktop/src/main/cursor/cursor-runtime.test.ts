@@ -9,7 +9,7 @@ vi.mock('electron', () => ({ app: { getPath: () => '/tmp/cursor-test' } }))
 vi.mock('../agent/event-trace', () => ({ trace: vi.fn() }))
 vi.mock('../logger', () => ({ default: { debug: vi.fn() } }))
 vi.mock('./cursor-auth', () => ({ resolveCursorApiKey: () => 'test' }))
-vi.mock('../mcp-config-service', () => ({ listMcpConfigs: () => configs }))
+vi.mock('../mcp/mcp-config-service', () => ({ listMcpConfigs: () => configs }))
 vi.mock('../mcp/superone-mcp-stdio-state', () => ({ getSuperoneMcpHttpConfig: () => ({ url: 'http://localhost/mcp' }) }))
 vi.mock('../mcp-apps/compat-session', () => ({ prepareCompatSession: prepare }))
 vi.mock('@superone/cursor', async importOriginal => ({

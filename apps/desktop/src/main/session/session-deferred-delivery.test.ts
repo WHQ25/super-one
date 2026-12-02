@@ -12,7 +12,7 @@ import { ChatRuntime } from '../../../../mobile/src/runtime'
 
 vi.mock('../logger', () => ({ default: { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() } }))
 vi.mock('../shell-path', async (importOriginal) => ({ ...await importOriginal<object>(), ensureShellPath: async () => {}, isShellPathReady: () => true }))
-vi.mock('../mcp-config-service', () => ({ listMcpConfigs: () => [] }))
+vi.mock('../mcp/mcp-config-service', () => ({ listMcpConfigs: () => [] }))
 vi.mock('../mcp/superone-mcp-stdio-state', () => ({ getSuperoneMcpStdioConfig: () => null }))
 
 import { OpenCodeBackend, setOpenCodeRuntimeFactory } from './backends/opencode-backend'

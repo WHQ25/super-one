@@ -19,7 +19,7 @@ vi.mock('../agent/resolve-cli', () => ({
   getNodeRuntime: () => ({ executable: '/fake/node', env: { NODE_FAKE: '1' } }),
 }))
 
-vi.mock('../mcp-config-service', () => ({
+vi.mock('../mcp/mcp-config-service', () => ({
   listMcpConfigs: vi.fn(() => []),
 }))
 

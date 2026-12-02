@@ -1,6 +1,6 @@
 import type { McpServerConfig as CursorMcpServerConfig } from '@cursor/sdk'
 import { toCursorMcpConfig } from '@superone/cursor'
-import { listMcpConfigs } from '../mcp-config-service'
+import { listMcpConfigs } from '../mcp/mcp-config-service'
 import { withBotMcpServers } from '../bots/bot-tools-scope'
 import { getSuperoneMcpHttpConfig } from '../mcp/superone-mcp-stdio-state'
 import { getCompatSession } from '../mcp-apps/compat-registry'

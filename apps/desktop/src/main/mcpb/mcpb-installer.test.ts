@@ -15,7 +15,7 @@ const { saveMcpConfigMock, deleteMcpConfigMock, saveCodexMcpConfigMock, deleteCo
   safeStorageState: { encryptionAvailable: true },
 }))
 
-vi.mock('../mcp-config-service', () => ({
+vi.mock('../mcp/mcp-config-service', () => ({
   saveMcpConfig: saveMcpConfigMock,
   deleteMcpConfig: deleteMcpConfigMock,
 }))
@@ -26,7 +26,7 @@ vi.mock('@superone/runtime/fs', async (importOriginal) => ({
   deleteCodexMcpConfig: deleteCodexMcpConfigMock,
 }))
 
-vi.mock('../mcp-library-service', () => ({
+vi.mock('../mcp/mcp-library-service', () => ({
   addBundleLibraryEntry: addBundleLibraryEntryMock,
   deleteLibraryEntry: deleteLibraryEntryMock,
 }))

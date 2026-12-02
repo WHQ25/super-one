@@ -1,4 +1,4 @@
-import log from './logger'
+import log from '../logger'
 
 /**
  * Diagnostics for the git status bar.

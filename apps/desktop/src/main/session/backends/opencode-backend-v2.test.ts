@@ -4,7 +4,7 @@ import type { OpenCodeRuntime, OpenCodeRuntimeEvent, OpenCodeRuntimeOptions } fr
 import type { OpenCodeV2Event } from '@superone/opencode/opencode-v2-types'
 
 vi.mock('../../logger', () => ({ default: { debug: vi.fn(), warn: vi.fn() } }))
-vi.mock('../../mcp-config-service', () => ({ listMcpConfigs: () => [] }))
+vi.mock('../../mcp/mcp-config-service', () => ({ listMcpConfigs: () => [] }))
 vi.mock('../../mcp/superone-mcp-stdio-state', () => ({ getSuperoneMcpStdioConfig: () => null }))
 const mockGateTerminalTabsCall = vi.fn()
 vi.mock('../../mcp/terminal-tabs-harness-gate', () => ({

@@ -1,6 +1,6 @@
 /** Git / gh process helpers from `@superone/runtime/git`, run on the login-shell PATH. */
 import { ghRun as runGh, gitRun as runGit } from '@superone/runtime/git'
-import { withShellPath } from './shell-path'
+import { withShellPath } from '../shell-path'
 
 export { isNotGitRepoError, type GitRunOptions } from '@superone/runtime/git'
 

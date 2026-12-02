@@ -32,7 +32,7 @@ import { app } from 'electron'
 import { join } from 'node:path'
 import { nativeForkBoundary } from '@superone/opencode/native-history'
 import { assertExternalCliCompatible } from '../harness/resolve-runtime'
-import { listMcpConfigs } from '../mcp-config-service'
+import { listMcpConfigs } from '../mcp/mcp-config-service'
 import { withBotMcpServers, botCliEnvForSession, botToolsBinPath } from '../bots/bot-tools-scope'
 import log from '../logger'
 import {

@@ -15,7 +15,7 @@ import {
   type McpToolDescriptor,
 } from '@superone/shared/mcp-apps'
 import { listCodexMcpConfigs } from '@superone/runtime/fs'
-import { listMcpConfigs } from '../mcp-config-service'
+import { listMcpConfigs } from '../mcp/mcp-config-service'
 import { readClaudeMcpToken } from './claude-mcp-token'
 import { getMcpAppEntrypointsStore, isTrustedProjectStdioServer } from './entrypoints-cache'
 import { HostClients, hostClientConfig, type HostClientConfig, type HostClientTokenSource } from './host-client'

@@ -1,4 +1,4 @@
-import { ghRun } from '../git-run'
+import { ghRun } from './git-run'
 import { getEnvironmentHost } from '../environment'
 import {
   landOnRemote,

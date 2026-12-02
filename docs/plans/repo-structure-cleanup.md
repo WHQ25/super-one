@@ -40,8 +40,8 @@ serve the UI coverage rule in the root `CLAUDE.md`.
 - [x] PR 4: Storybook infrastructure. Reset `.storybook/mock-ipc` overrides before
   each story; extract the repeated `Section`, `Note`, width and popover-frame
   helpers; settle on one fixture naming convention. (#308)
-- [ ] PR 5: story titles. Re-home about 40 stray titles, merge the four prefixes
-  used for phone and portable chat, keep e2e-bound story IDs in sync.
+- [x] PR 5: story titles. Re-home about 40 stray titles, merge the four prefixes
+  used for phone and portable chat, keep e2e-bound story IDs in sync. (#310)
 - [x] PR 6: app boundaries. Move `apps/cli/src/systemd/unit` and the node-only
   modules in `packages/shared` to `@superone/runtime`; move the desktop model
   loader used by mobile into a package; fold renderer `utils/` into `lib/`;
@@ -76,6 +76,9 @@ serve the UI coverage rule in the root `CLAUDE.md`.
   (`components/icons`); move the chat and MCP domain components chat-view mainly
   imports into `packages/chat-view`, and keep the ones desktop or mobile native
   import as much under `components/chat` and `lib/chat`; kebab-case file names.
+- [x] PR 18: move the Claude host modules from `agent/` into `claude/`, and the
+  realtime voice cluster (Gemini and Doubao sockets, voice hosts, call interest
+  and control) into `voice/`. (this PR)
 
 File naming fixes (camelCase `.ts`, hook names) ride along with the PR that moves
 the same domain.

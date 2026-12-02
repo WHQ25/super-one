@@ -4,7 +4,7 @@ import {
   stickyForComment,
   stickyForDraft,
   stickyForIndex,
-} from './plan-sticky-palette'
+} from './sticky-palette'
 
 describe('sticky palette', () => {
   it('has six Post-it colors', () => {

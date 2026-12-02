@@ -12,7 +12,7 @@ import {
   STICKY_DRAFT_ATTR,
   STICKY_ID_ATTR,
   wrapRangeAsMarks,
-} from './plan-annotation-dom'
+} from './annotation-dom'
 
 describe('quoteFromLines', () => {
   const plan = '# Title\n\n- step A\n- step B'

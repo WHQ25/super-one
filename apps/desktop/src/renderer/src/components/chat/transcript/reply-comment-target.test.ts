@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { findTextRange } from '../plan-annotation-dom'
+import { findTextRange } from '../../annotations/annotation-dom'
 import { onReplyCommentEditRequest, replyCommentAnchor, requestReplyCommentEdit } from './reply-comment-target'
 
 function transcript(): HTMLElement {

@@ -1,4 +1,4 @@
-import { STICKY_UI_ATTR } from '../plan-sticky-visuals'
+import { STICKY_UI_ATTR } from '../../annotations/sticky-visuals'
 
 /** Where a new comment attaches in the transcript. */
 export interface ReplyCommentAnchor {

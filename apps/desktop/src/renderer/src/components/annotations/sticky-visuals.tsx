@@ -1,8 +1,8 @@
 import type { CSSProperties, ReactNode, Ref } from 'react'
 import { X } from 'lucide-react'
 import { cn } from '@superone/ui/lib/utils'
-import type { StickySwatch } from './plan-sticky-palette'
-import type { HighlightBand, ViewportCorner } from './plan-annotation-dom'
+import type { StickySwatch } from './sticky-palette'
+import type { HighlightBand, ViewportCorner } from './annotation-dom'
 
 /**
  * Physical-media look for sticky annotations: chisel-tip marker strokes and

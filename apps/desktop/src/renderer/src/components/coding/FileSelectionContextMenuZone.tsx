@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Copy, MessageSquarePlus, StickyNote } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { openCodeCommentDraft } from '@/components/chat/code-comment-note'
+import { openCodeCommentDraft } from '@/components/annotations/code-comment-note'
 import { useChatStore } from '@/stores/chat'
 import { useAppStore } from '@/stores/app'
 import { showNativeContextMenu } from '@/lib/native-context-menu'

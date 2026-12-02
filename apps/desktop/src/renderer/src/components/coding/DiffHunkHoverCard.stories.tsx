@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
-import { CodeCommentNoteHost } from '@/components/chat/CodeCommentNoteHost'
+import { CodeCommentNoteHost } from '@/components/annotations/CodeCommentNoteHost'
 import { DiffHunkHoverCard } from './DiffHunkHoverCard'
 import type { EditorDiffChange } from './editor-diff'
 

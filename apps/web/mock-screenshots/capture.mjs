@@ -35,7 +35,7 @@ const SHOTS = [
   { id: 'desktop-mocks-chatinputadvanced--side-chat-command', file: 'chat-side-command.png', themes: ['light'] },
   { id: 'desktop-mocks-chatinputadvanced--scheduled-send', file: 'chat-scheduled-send.png', themes: ['light'] },
   { id: 'desktop-mocks-chatpopovers--grouped-model-and-effort', file: 'grouped-model-effort.png', themes: ['light'] },
-  { id: 'desktop-mocks-realtimevoice--timeline-history', file: 'realtime-timeline.png', themes: ['light'] },
+  { id: 'desktop-mocks-realtimevoice--active-call', file: 'realtime-timeline.png', themes: ['light'] },
   { id: 'desktop-mocks-activitypanel--side-chat-active', file: 'activity-side-chat.png', themes: ['light'] },
   { id: 'desktop-mocks-sidechat--close-confirmation', file: 'side-chat-confirm.png', themes: ['light'] },
   { id: 'desktop-mocks-turndetailmock--completed-collapsed', file: 'turn-details.png', themes: ['light'] },

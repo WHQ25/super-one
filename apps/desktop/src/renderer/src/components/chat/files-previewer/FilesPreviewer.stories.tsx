@@ -43,7 +43,7 @@ function stripUrl(height: number, label: string): string {
 }
 
 const TEXT_FILES: Record<string, { content: string; language: string }> = {
-  [`${ROOT}/src/renderer/components/chat/FilesPreviewer.tsx`]: {
+  [`${ROOT}/apps/desktop/src/renderer/src/components/chat/files-previewer/FilesPreviewer.tsx`]: {
     language: 'typescript',
     content: [
       "import { useState } from 'react'",
@@ -93,7 +93,7 @@ const TEXT_FILES: Record<string, { content: string; language: string }> = {
 
 const files = {
   image: { path: 'docs/design/architecture.svg', absolutePath: DIAGRAM_URL, name: 'architecture.svg', kind: 'image', size: 2048, note: 'Overall architecture: renderer, main and the MCP server; arrows are IPC direction.' },
-  text: { path: 'src/renderer/components/chat/FilesPreviewer.tsx', absolutePath: `${ROOT}/src/renderer/components/chat/FilesPreviewer.tsx`, name: 'FilesPreviewer.tsx', kind: 'text', size: 1840, note: 'The new block entry point.' },
+  text: { path: 'apps/desktop/src/renderer/src/components/chat/files-previewer/FilesPreviewer.tsx', absolutePath: `${ROOT}/apps/desktop/src/renderer/src/components/chat/files-previewer/FilesPreviewer.tsx`, name: 'FilesPreviewer.tsx', kind: 'text', size: 1840, note: 'The new block entry point.' },
   markdown: { path: 'docs/features/inline-files-previewer.md', absolutePath: `${ROOT}/docs/features/inline-files-previewer.md`, name: 'inline-files-previewer.md', kind: 'markdown', size: 9120, note: 'Design doc; section 2 lists the supported kinds.' },
   notebook: { path: 'notebooks/analysis.ipynb', absolutePath: `${ROOT}/notebooks/analysis.ipynb`, name: 'analysis.ipynb', kind: 'notebook', size: 4096, note: 'The last cell plots sessions per harness.' },
   video: { path: 'demo/onboarding.mp4', absolutePath: 'data:video/mp4;base64,AAAA', name: 'onboarding.mp4', kind: 'video', size: 5_242_880, note: 'Screen recording; the first ten seconds show the swipe on the phone.' },

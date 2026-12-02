@@ -53,7 +53,7 @@ export const GrepComplete: Story = {
     toolName: 'Grep',
     input: JSON.stringify({ pattern: 'function\\s+ToolBlock', path: 'src/renderer/src/components/chat' }),
     status: 'complete',
-    result: '3 matches across 2 files\nsrc/renderer/src/components/chat/ToolBlock.tsx:231\nsrc/renderer/src/components/chat/ToolBlock.tsx:1035',
+    result: '3 matches across 2 files\nsrc/renderer/src/components/chat/tool-blocks/ToolBlock.tsx:231\nsrc/renderer/src/components/chat/tool-blocks/ToolBlock.tsx:1035',
   },
 }
 

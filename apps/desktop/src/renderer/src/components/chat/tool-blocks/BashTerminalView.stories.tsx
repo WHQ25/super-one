@@ -25,7 +25,7 @@ const NORMAL_OUTPUT = [
   'src/main/index.ts',
   'src/main/session/session.ts',
   'src/main/session/session.test.ts',
-  'src/renderer/src/components/chat/ToolBlock.tsx',
+  'src/renderer/src/components/chat/tool-blocks/ToolBlock.tsx',
   '4 files matched',
 ].join('\n')
 

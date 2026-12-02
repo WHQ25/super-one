@@ -130,7 +130,7 @@ const LONG_COMMAND: PermissionRequest = {
   allowAlwaysAllow: true,
   decisionReason: 'Untrusted files or tool output could contain a prompt injection that silently re-runs this action. This approval is scoped to the current session.',
   input: {
-    command: `bun run test -- --run apps/desktop/src/renderer/src/components/chat/DecisionComposer.test.tsx &&\n  bun run typecheck:web &&\n  git diff --check &&\n  node scripts/verify-composer-layout.mjs --theme both --locale en,zh`,
+    command: `bun run test -- --run apps/desktop/src/renderer/src/components/chat/composer/DecisionComposer.test.tsx &&\n  bun run typecheck:web &&\n  git diff --check &&\n  node scripts/verify-composer-layout.mjs --theme both --locale en,zh`,
     cwd: '/workspace',
   },
 }

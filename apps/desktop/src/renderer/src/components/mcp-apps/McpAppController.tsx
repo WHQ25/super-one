@@ -11,7 +11,7 @@ import { mcpAppHostContext, mcpAppToolInfo } from '@superone/shared/mcp-apps-hos
 import { CodeXml, Loader2, LogIn, Maximize, Maximize2, PanelRight, PictureInPicture2, Power, RotateCw, Undo2 } from 'lucide-react'
 import { IconButton } from '@superone/ui/components/ui/icon-button'
 import { EmbeddedToolView } from '@superone/ui/components/ui/embedded-tool-view'
-import { McpAppActivateButton, McpAppStateButton, McpAppStateCard, useMcpAppEmphasis, type McpAppState } from '@superone/ui/components/ui/mcp-app-state'
+import { McpAppActivateButton, McpAppStateButton, McpAppStateCard, useMcpAppEmphasis, type McpAppState } from '@superone/chat-view/mcp-app-state'
 import { ToolBrandIcon } from '@superone/chat-view/presenters/ToolIcon'
 import { useMcpServerIcon } from '@/components/chat/use-mcp-server-icon'
 import { getToolDisplay } from '@superone/chat-view/presenters/tool-display'

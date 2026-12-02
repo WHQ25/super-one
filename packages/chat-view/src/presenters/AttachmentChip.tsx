@@ -4,7 +4,7 @@ import { AlertCircle, Check, Copy, ImageIcon, Maximize2, Pencil, RotateCw } from
 import type { AttachmentOriginalStatus, ImageAttachment } from '@superone/shared/agent-types'
 import { FileIcon } from '@superone/ui/components/icons/file-icon'
 import { IconButton } from '@superone/ui/components/ui/icon-button'
-import { MentionChipContent } from '@superone/ui/components/ui/MentionChipBody'
+import { MentionChipContent } from './MentionChipBody'
 import { cn } from '@superone/ui/lib/utils'
 import { useCopiedFlag } from './PasteChip'
 import { useUserBubblePorts } from './user-bubble-ports'

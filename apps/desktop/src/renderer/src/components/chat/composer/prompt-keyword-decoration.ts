@@ -9,7 +9,7 @@ import { Extension, type Editor } from '@tiptap/core'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { findPromptKeywords, type PromptKeyword } from '@superone/shared/prompt-keywords'
-import { promptKeywordLetterVars } from '@superone/ui/components/ui/prompt-keyword-text'
+import { promptKeywordLetterVars } from '@superone/chat-view/presenters/prompt-keyword-text'
 import { draftText } from './composer-draft-text'
 
 export interface PromptKeywordDecorationOptions {

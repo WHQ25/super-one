@@ -4,7 +4,7 @@ import { codexAsyncAnswerQuestions, codexAsyncReplyText } from '@superone/shared
 import { CodexAsyncQuestionAnswer } from './CodexAsyncQuestionAnswer'
 import type { PromptKeyword, PromptKeywordMatch } from '@superone/shared/prompt-keywords'
 import { parseUserMentions, type UserTextSegment } from '@superone/shared/user-mention-parser'
-import { keywordMatchesBySegment } from '@superone/ui/components/ui/prompt-keyword-text'
+import { keywordMatchesBySegment } from './prompt-keyword-text'
 import { attachmentForBlock } from '@superone/shared/user-message-parts'
 import { TooltipProvider } from '@superone/ui/components/ui/tooltip'
 import { ModSite } from '../mod-ui/react'

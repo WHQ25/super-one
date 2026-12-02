@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react"
-import { Button } from "./button"
-import { IconButton } from "./icon-button"
-import { cn } from "../../lib/utils"
+import { Button } from "@superone/ui/components/ui/button"
+import { IconButton } from "@superone/ui/components/ui/icon-button"
+import { cn } from "@superone/ui/lib/utils"
 
 /** Every MCP App state other than an available View: what is happening and what to do. */
 export interface McpAppState {

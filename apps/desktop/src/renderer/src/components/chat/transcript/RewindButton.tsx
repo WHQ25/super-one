@@ -20,7 +20,7 @@ import {
   TooltipTrigger,
 } from '@superone/ui/components/ui/tooltip'
 import type { RewindFilesResult } from '@superone/shared/agent-types'
-import { isFocusInChat, useChatRootRef } from './is-focus-in-chat'
+import { isFocusInChat, useChatRootRef } from '../is-focus-in-chat'
 
 type RewindMode = 'code' | 'conversation' | 'code_and_chat'
 

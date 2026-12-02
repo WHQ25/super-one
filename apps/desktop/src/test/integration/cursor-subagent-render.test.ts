@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest'
 import { mapInteractionUpdate } from '@superone/cursor'
 import { applyContentDelta } from '@superone/shared/content-delta'
 import type { AgentEvent, ContentBlock } from '@superone/shared/agent-types'
-import { groupContent } from '../../renderer/src/components/chat/ChatMessage'
+import { groupContent } from '../../renderer/src/components/chat/transcript/ChatMessage'
 
 function replay(updates: unknown[]): ContentBlock[] {
   let content: ContentBlock[] = []

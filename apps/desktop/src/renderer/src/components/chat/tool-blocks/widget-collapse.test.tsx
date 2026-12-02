@@ -6,8 +6,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { PortableToolRow } from '@superone/chat-view/PortableToolRow'
 import { TranscriptStateProvider } from '@superone/ui/lib/transcript-state'
 import { ToolBlock } from './ToolBlock'
-import { VirtualTranscriptBlock } from '../VirtualTranscriptBlock'
-import { VirtualTranscriptContext } from '../virtual-transcript-context'
+import { VirtualTranscriptBlock } from '../transcript/VirtualTranscriptBlock'
+import { VirtualTranscriptContext } from '../transcript/virtual-transcript-context'
 
 /**
  * A code widget folds like an MCP App View: a pinned header with the widget glyph before

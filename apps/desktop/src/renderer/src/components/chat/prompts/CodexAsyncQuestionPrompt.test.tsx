@@ -7,7 +7,7 @@ import { SessionScopeProvider, useChatStore } from '@/stores/chat'
 import { createDefaultPerSessionState, createDefaultProjectState } from '@/stores/chat-store/defaults'
 import { DecisionComposer } from '../composer/DecisionComposer'
 import { CodexAsyncQuestionPrompt } from './CodexAsyncQuestionPrompt'
-import { ChatMessage as Message } from '../ChatMessage'
+import { ChatMessage as Message } from '../transcript/ChatMessage'
 import { PortableMessage } from '@superone/chat-view/PortableMessage'
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { resolvedLanguage: 'en' } }) }))

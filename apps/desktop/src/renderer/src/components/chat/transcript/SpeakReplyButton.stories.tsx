@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useEffect } from 'react'
 import { Toaster } from 'sonner'
 import { expect, userEvent, within } from 'storybook/test'
-import { mockIpc } from '../../../../../.storybook/mock-ipc'
+import { mockIpc } from '../../../../../../.storybook/mock-ipc'
 import { SpeakReplyButton } from './SpeakReplyButton'
 import { resetSpeechPlaybackForTests } from './speech-playback'
 

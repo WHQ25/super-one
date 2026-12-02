@@ -6,7 +6,7 @@ import { useAppStore } from '@/stores/app'
 import { createDefaultPerSessionState, createDefaultProjectState, useChatStore } from '@/stores/chat'
 import { McpAppHostLayer } from '../../mcp-apps/McpAppHostLayer'
 import { createMcpAppStoryFixture, type McpAppStoryState } from '../../mcp-apps/story-fixture'
-import { ChatMessage } from '../ChatMessage'
+import { ChatMessage } from '../transcript/ChatMessage'
 
 function Scenario({ state = 'live', nested = false, narrow = false }: { state?: McpAppStoryState; nested?: boolean; narrow?: boolean }) {
   const [fixture] = useState(() => {

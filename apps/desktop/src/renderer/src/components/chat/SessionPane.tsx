@@ -1,6 +1,6 @@
 import { useMemo, useRef, type RefObject } from 'react'
 import { SessionScopeProvider, markPaneTouched, type SessionScope } from '@/stores/chat'
-import { ChatContent } from '@/components/chat/ChatContent'
+import { ChatContent } from '@/components/chat/transcript/ChatContent'
 import { useChatScroll } from '@/hooks/useChatScroll'
 import { usePaneHarnessTheme } from '@/hooks/useHarnessTheme'
 import { cn } from '@superone/ui/lib/utils'

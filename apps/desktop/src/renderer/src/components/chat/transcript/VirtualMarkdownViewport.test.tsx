@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-import { FullscreenGlassDialog } from './FullscreenGlassDialog'
+import { FullscreenGlassDialog } from '../FullscreenGlassDialog'
 import { VirtualMarkdownViewport } from './VirtualMarkdownViewport'
 import { VirtualTranscriptContext, useVirtualTranscript } from './virtual-transcript-context'
 

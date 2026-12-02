@@ -12,7 +12,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, cleanup, fireEvent } from '@testing-library/react'
 
-vi.mock('@/components/chat/ChatContent', () => ({
+vi.mock('@/components/chat/transcript/ChatContent', () => ({
   ChatContent: () => <div data-testid="chat-content">chat</div>,
 }))
 vi.mock('@/hooks/useChatScroll', () => ({

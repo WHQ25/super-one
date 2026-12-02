@@ -10,9 +10,9 @@ import {
   firstLineTopRight,
   type HighlightBand,
   type ViewportCorner,
-} from './plan-annotation-dom'
-import { stickyForComment, stickyForDraft, type StickySwatch } from './plan-sticky-palette'
-import { MarkerStroke, STICKY_UI_ATTR, StickyNoteEditor, StickyPinButton, markerBlendMode, strokeSeed } from './plan-sticky-visuals'
+} from '../plan-annotation-dom'
+import { stickyForComment, stickyForDraft, type StickySwatch } from '../plan-sticky-palette'
+import { MarkerStroke, STICKY_UI_ATTR, StickyNoteEditor, StickyPinButton, markerBlendMode, strokeSeed } from '../plan-sticky-visuals'
 import { newReplyCommentId } from '@/stores/chat-store/helpers/reply-comments'
 import { onReplyCommentEditRequest, type ReplyCommentAnchor } from './reply-comment-target'
 

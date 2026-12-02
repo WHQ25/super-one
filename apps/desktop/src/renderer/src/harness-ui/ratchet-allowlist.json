@@ -59,10 +59,6 @@
     "count": 4,
     "reason": "usage sources per harness account (Claude OAuth, Codex, Grok)"
   },
-  "components/chat/ChatContent.tsx": {
-    "count": 5,
-    "reason": "Codex realtime timeline and durable queue; Grok-only queued start"
-  },
   "components/chat/chat-status-bar/StatusBarDerivedSandbox.tsx": {
     "count": 1,
     "reason": "ACP observed sandbox and Codex preset-derived chip"
@@ -98,6 +94,10 @@
   "components/chat/prompts/permission/permission-prompt-config.ts": {
     "count": 1,
     "reason": "Codex and ACP permission prompt options"
+  },
+  "components/chat/transcript/ChatContent.tsx": {
+    "count": 5,
+    "reason": "Codex realtime timeline and durable queue; Grok-only queued start"
   },
   "components/dev/HarnessAnimBench.tsx": {
     "count": 4,

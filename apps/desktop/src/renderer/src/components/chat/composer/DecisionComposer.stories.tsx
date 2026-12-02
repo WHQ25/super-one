@@ -5,7 +5,7 @@ import { elicitationFormRequest } from '@superone/shared/schema-form'
 import type { AskUserQuestionRequest, ChatMessage as ChatMessageType, PermissionRequest } from '@superone/shared/agent-types'
 import { isCodexAsyncAnswer, pendingCodexAsyncQuestions } from '@superone/shared/codex-async-question'
 import { useActiveSession, useChatStore } from '@/stores/chat'
-import { ChatMessage } from '../ChatMessage'
+import { ChatMessage } from '../transcript/ChatMessage'
 import { ComposerSwitch } from './ComposerSwitch'
 import { DecisionComposer } from './DecisionComposer'
 

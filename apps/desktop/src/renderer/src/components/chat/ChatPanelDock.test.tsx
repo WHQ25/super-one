@@ -12,7 +12,7 @@ const hoisted = vi.hoisted(() => ({
   rooms: [] as RoomSummary[],
 }))
 
-vi.mock('./ChatContent', () => ({
+vi.mock('./transcript/ChatContent', () => ({
   ChatContent: () => {
     const scope = useSessionScope()
     return (

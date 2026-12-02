@@ -11,7 +11,7 @@ import { useRealtimeCallStore } from '@/stores/realtime-call'
 import { CodingWorkspace } from '../coding/CodingWorkspace'
 import { mosaicTileId, useMosaicStore } from '../mosaic/mosaic-store'
 import { mockIpc } from '../../../../../.storybook/mock-ipc'
-import { mockTranscriptIpc } from './chat-transcript-story-mocks'
+import { mockTranscriptIpc } from './transcript/chat-transcript-story-mocks'
 
 const PROJECT = '/storybook/global-voice'
 const VOICE = 'global-voice'

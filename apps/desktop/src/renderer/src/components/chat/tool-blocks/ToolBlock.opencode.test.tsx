@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { openFileTab } from '@/components/activity/activity-panel-api'
 import { sanitizeRemoteToolInput } from '@superone/shared/remote-tool-input'
 import { PortableToolRow } from '@superone/chat-view/PortableToolRow'
-import { groupContent } from '../chat-message/groupContent'
+import { groupContent } from '../transcript/chat-message/groupContent'
 import { parsePatchToolText } from '@superone/shared/patch-tool'
 import { NestedToolContext } from './nested-tool-context'
 

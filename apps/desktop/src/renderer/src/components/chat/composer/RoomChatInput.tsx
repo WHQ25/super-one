@@ -26,7 +26,7 @@ import { PasteChipNode } from './paste-chip-node'
 import { SessionMentionDecoration, syncPortalMentionDismissed } from './mentions/session-mention-decoration'
 import { mentionQueryAllowsSpaces, sessionProjectsOnHost } from './mentions/session-mention-query'
 import { useMentionContext } from './mentions/use-mention-context'
-import { DesktopUserBubblePorts } from '../user-bubble-ports'
+import { DesktopUserBubblePorts } from '../transcript/user-bubble-ports'
 import { WebLinkDecoration } from './web-link-decoration'
 
 export interface RoomComposerProps {

@@ -4,7 +4,7 @@ import { fireEvent, render, waitFor } from '@testing-library/react'
 import { BotForwardDialog, BotSelectionBar } from './BotForwardDialog'
 import { botApiFixture } from './bot-api-fixture'
 import { botFixture } from '@/components/sidebar/bot-fixtures'
-import { useBotSelectionStore } from '@/components/chat/chat-content/bot-selection-store'
+import { useBotSelectionStore } from '@/components/chat/transcript/chat-content/bot-selection-store'
 
 describe('BotSelectionBar & BotForwardDialog', () => {
   it('manages selection store state cleanly', () => {

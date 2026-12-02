@@ -334,7 +334,7 @@ remain after an explicitly authorized completed publication.
   collab) and routes `remote_detail` to its client; main forwards
   `environment:subscribeDetail` to the gateway's optional
   `sessions.subscribeDetail`, which step 4 implements. Stories:
-  `components/chat/DeferredRows.stories.tsx`.
+  `components/chat/transcript/DeferredRows.stories.tsx`.
 - Step 4 (in progress): generation 3 with wire framing (DEFLATE, fragments)
   after the generation handshake, the per-connection outbox (control first,
   socket high-water mark) and stream flow control (hold while congested,

@@ -137,7 +137,7 @@ fall back to `expo-camera`. Android geometry tests run with
 - Development builds log only decrypted `AgentEvent.type` values, never event payloads
   or pairing secrets.
 - Host replies are bound to the relay socket and send generation the request arrived
-  on (`apps/desktop/src/main/remote-control-service.ts`); a reply that finishes
+  on (`apps/desktop/src/main/remote/remote-control-service.ts`); a reply that finishes
   encoding after a reconnect is dropped, never sent on the new socket.
 - Never carry audio frames on the relay chat-event path: each inbound message re-arms
   a Durable Object alarm and wakes it (`apps/relay/src/relay-session.ts`). Audio

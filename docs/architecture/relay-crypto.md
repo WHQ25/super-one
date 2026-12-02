@@ -4,7 +4,7 @@ End-to-end encryption between a paired desktop host and the phone. The relay
 only sees ciphertext. Every phone holds its own channel secret; phone frames use
 the [encrypted channel](#node-encrypted-channel) below, the same construction
 the node link uses ([phone link](#phone-link)). The static-key primitives live in
-`apps/desktop/src/main/remote-control-crypto.ts` (WebCrypto) and
+`apps/desktop/src/main/remote/remote-control-crypto.ts` (WebCrypto) and
 `packages/relay-client/src/crypto.ts`; both must produce and accept the same
 bytes, which the golden vectors pin.
 
@@ -236,7 +236,7 @@ channel through the same relay, in the phone link's `channel` envelope:
 
 - [`relay-crypto-vectors.json`](../../packages/relay-client/src/fixtures/relay-crypto-vectors.json):
   pairing derivation, payload and chunked-file ciphertexts. Checked by
-  `apps/desktop/src/main/remote-control-crypto.golden.test.ts` and
+  `apps/desktop/src/main/remote/remote-control-crypto.golden.test.ts` and
   `packages/relay-client/src/crypto.test.ts`.
 - [`host-payload-v1.json`](../../packages/relay-client/src/fixtures/host-payload-v1.json):
   raw and deflated host application frames (sealed under a fixed static key for

@@ -8,9 +8,9 @@ vi.mock('@superone/runtime/stream/delivery/highlight', () => ({
   highlightCodeByLang: vi.fn(() => null),
   parseAnsiTokens: vi.fn(() => []),
 }))
-vi.mock('./logger', () => ({ default: { info: vi.fn(), error: vi.fn(), warn: vi.fn() } }))
-vi.mock('./agent/event-trace', () => ({ trace: vi.fn() }))
-vi.mock('./agent/claude-session-runtime', () => ({ readOutputFile: vi.fn(() => ({ resultText: '', toolEntries: [] })) }))
+vi.mock('../logger', () => ({ default: { info: vi.fn(), error: vi.fn(), warn: vi.fn() } }))
+vi.mock('../agent/event-trace', () => ({ trace: vi.fn() }))
+vi.mock('../agent/claude-session-runtime', () => ({ readOutputFile: vi.fn(() => ({ resultText: '', toolEntries: [] })) }))
 
 import { RemoteControlService } from './remote-control-service'
 import { bytesToHex } from './remote-control-crypto'

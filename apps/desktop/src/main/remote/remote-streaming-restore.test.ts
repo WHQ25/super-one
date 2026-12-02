@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ChatMessage } from '@superone/shared/agent-types'
-import { ChatRuntime } from '../../../mobile/src/runtime'
+import { ChatRuntime } from '../../../../mobile/src/runtime'
 import { ConnectionDelivery, deliveryPolicy } from '@superone/runtime/stream'
-import { nativeRestoreClient, nativeSessionLoad } from './session/native-restore.test-fixtures'
+import { nativeRestoreClient, nativeSessionLoad } from '../session/native-restore.test-fixtures'
 
 /** A phone's delivery; `summarized` when it opened the session progressively. */
 function phone(summarized = false): ConnectionDelivery {
@@ -10,10 +10,10 @@ function phone(summarized = false): ConnectionDelivery {
   if (summarized) delivery.views.open('session')
   return delivery
 }
-import { rowToChatMessage } from './session/session-repo'
+import { rowToChatMessage } from '../session/session-repo'
 
-vi.mock('./logger', () => ({ default: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
-vi.mock('./session/realtime-timeline-repo', () => ({ loadRealtimeTimeline: () => null }))
+vi.mock('../logger', () => ({ default: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
+vi.mock('../session/realtime-timeline-repo', () => ({ loadRealtimeTimeline: () => null }))
 
 afterEach(() => vi.useRealTimers())
 

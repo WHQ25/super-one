@@ -2,8 +2,8 @@ import { spawn, type ChildProcessByStdio } from 'child_process'
 import type { Readable } from 'stream'
 import { hostname, networkInterfaces } from 'os'
 import makeMdns, { type MdnsAnswer, type MdnsInstance, type MdnsQuestion } from 'multicast-dns'
-import log from './logger'
-import { ProcessTitle } from './process-titles'
+import log from '../logger'
+import { ProcessTitle } from '../process-titles'
 
 import { LAN_SERVICE_TYPE, lanServiceDomain, lanServiceFqdn } from './lan-service-type'
 

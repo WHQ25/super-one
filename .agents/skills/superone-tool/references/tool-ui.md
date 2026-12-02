@@ -467,7 +467,7 @@ bun run storybook
 
 ## Mobile stripping
 
-`stripContentBlock` in `apps/desktop/src/main/remote-control-service.ts` prepares events for the phone:
+`stripContentBlock` in `apps/desktop/src/main/remote/remote-control-service.ts` prepares events for the phone:
 
 - `tool_use.input` is set to `''` — except for an explicit allowlist (`widget_show`,
   `mobile_share_file`).

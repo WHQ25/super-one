@@ -277,7 +277,7 @@ varies per harness is how good the classification is, so the gap is never "no UI
 | Renderer state | `packages/chat-core/src/lifecycle.ts` → `metadata.errorInfo` (no text block) |
 | **Persistence** | `M/agent/claude-session-runtime.ts` (claude/acp/opencode/cursor) **and** the codex branch of `M/session/session.ts` (codex/dsh) — two reducers, both must store it |
 | Presentation | `packages/chat-view/src/presenters/agent-error-presentation.ts` (code→kind), `MessageErrorBadge.tsx`, i18n `chat.error.title.*` / `chat.error.hint.*` |
-| Mobile | `stripMessagesForRemote` in `M/remote-control-service.ts` re-materializes the raw text — mobile has no badge |
+| Mobile | `stripMessagesForRemote` in `M/remote/remote-control-service.ts` re-materializes the raw text — mobile has no badge |
 
 Per-harness sources, all funnelled through `buildAgentErrorInfo`:
 

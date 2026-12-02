@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { ChatMessage, ImageAttachment } from '@superone/shared/agent-types'
 import { MAX_FRAGMENT_BYTES } from '@superone/shared/transcript-window/fragment-message'
 import { findAttachment, previewAttachment, withAttachmentPreviews, type ThumbnailEncoder } from './attachment-thumbnail'
-import { stripEventForRemote, stripMessagesForRemote } from '../remote-content'
+import { stripEventForRemote, stripMessagesForRemote } from './remote-content'
 
 const FULL = Buffer.alloc(3000, 7).toString('base64')
 const picture: ImageAttachment = { id: 'a1', name: 'IMG_0005.jpg', mimeType: 'image/jpeg', base64: FULL }

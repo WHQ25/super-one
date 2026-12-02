@@ -1,4 +1,4 @@
-import type { RemoteControlService } from '../remote-control-service'
+import type { RemoteControlService } from './remote-control-service'
 import { authorizeAndStat, FileBridgeError, readPreferInline, type AuthorizedFile } from '../file-bridge'
 import { videoPosterService } from './video-poster'
 import log from '../logger'

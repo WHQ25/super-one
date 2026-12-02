@@ -9,7 +9,7 @@ import type { McpAppAttachmentUpdate, ToolAppAttachment } from '@superone/shared
 import { applyEventToSession } from '@superone/chat-core'
 import type { ChatCoreSession } from '@superone/chat-core'
 import { buildSessionMessageCatalog } from '@superone/runtime/session/message-catalog'
-import { stripEventForRemote } from '../remote-content'
+import { stripEventForRemote } from './remote-content'
 import { projectProgressiveEvent } from '@superone/runtime/stream'
 
 const app: ToolAppAttachment = { appInstanceId: 'view', binding: { node: 'node', session: 's', server: 'fixture', configGeneration: 0, configFingerprint: 'config' },

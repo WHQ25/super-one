@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentEvent } from '@superone/shared/agent-types'
 import scenarios from './fixtures/emitted.generated.json'
 // Desktop content ports provide the same ANSI/highlight transforms as production.
-import '../remote-content'
+import '../remote/remote-content'
 
 vi.mock('../logger', () => ({
   default: { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() },

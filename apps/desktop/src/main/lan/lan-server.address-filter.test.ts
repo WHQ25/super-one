@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('./logger', () => ({ default: { info: vi.fn(), error: vi.fn(), warn: vi.fn() } }))
-vi.mock('./agent/event-trace', () => ({ trace: vi.fn() }))
+vi.mock('../logger', () => ({ default: { info: vi.fn(), error: vi.fn(), warn: vi.fn() } }))
+vi.mock('../agent/event-trace', () => ({ trace: vi.fn() }))
 
 /**
  * The test connects from loopback; `peer.address` stands in for the address
@@ -22,7 +22,7 @@ vi.mock('@superone/shared/private-network-address', async (importOriginal) => {
 import WebSocket from 'ws'
 import { issueChannelCredential, startClientHandshake } from '@superone/relay-client/secure-channel'
 import { LanServer } from './lan-server'
-import * as phoneLink from './remote/phone-link-host'
+import * as phoneLink from '../remote/phone-link-host'
 
 const ROOT = 'ab'.repeat(32)
 

@@ -27,7 +27,7 @@ import { acpAgentIdForHarness, isAcpProtocolHarness, resolveLegacyHarnessId } fr
 import { baseSessionProviderId } from '@superone/shared/session-provider-definitions'
 import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { localSessionEnvironmentId } from '../environment/session-identity'
-import type { RemoteControlService } from '../remote-control-service'
+import type { RemoteControlService } from '../remote/remote-control-service'
 import type { McpChange } from '@superone/runtime/server/rpc-resources'
 import { trace } from './event-trace'
 import { applySessionDirectoryHint, sessionCreationCwd } from './session-directory'

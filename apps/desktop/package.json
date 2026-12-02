@@ -220,6 +220,7 @@
     "@pierre/diffs": "^1.6.4",
     "@replit/codemirror-vim": "^6.4.0",
     "@streamdown/math": "^1.0.2",
+    "@superone/chat-core": "workspace:*",
     "@superone/chat-view": "workspace:*",
     "@superone/claude": "workspace:*",
     "@superone/client-kernel": "workspace:*",

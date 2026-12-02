@@ -14,7 +14,6 @@
     "@remotion/cli": "^4.0.520",
     "@remotion/tailwind-v4": "^4.0.520",
     "@superone/desktop-mocks": "workspace:*",
-    "@superone/shared": "workspace:*",
     "@superone/ui": "workspace:*",
     "@superone/video-compositions": "workspace:*",
     "react": "^19.2.4",

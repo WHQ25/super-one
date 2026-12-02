@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://super-one.dev"><img src="docs/logo/text-inline.png" alt="SuperOne" width="420" /></a>
+  <a href="https://super-one.dev"><img src="assets/brand/text-inline.png" alt="SuperOne" width="420" /></a>
 </p>
 
 <p align="center">

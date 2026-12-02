@@ -37,8 +37,8 @@
 const VARIANTS = {
   development: { suffix: '.dev', scheme: 'superone-dev', label: 'Dev' },
   // The desktop alpha's badged icon, so the two installs differ at a glance.
-  // A 1024 LANCZOS downscale of docs/logo/app-icon-alpha.png, the same way
-  // assets/icon.png comes from docs/logo/app-icon.png.
+  // A 1024 LANCZOS downscale of assets/brand/app-icon-alpha.png, the same way
+  // assets/icon.png comes from assets/brand/app-icon.png.
   alpha: { suffix: '.alpha', scheme: 'superone-alpha', label: 'Alpha', icon: './assets/icon-alpha.png' },
 }
 

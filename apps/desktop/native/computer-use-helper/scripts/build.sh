@@ -109,7 +109,7 @@ SOURCES=(
   "$ROOT/Sources/CursorMotionGeometry.swift"
   "$ROOT/Resources/en.lproj/Localizable.strings"
   "$ROOT/Resources/zh-Hans.lproj/Localizable.strings"
-  "$ROOT/../../../../docs/logo/computer-use-helper-icon.png"
+  "$ROOT/../../../../assets/brand/computer-use-helper-icon.png"
   "$PLIST_SRC"
   "$ROOT/scripts/build.sh"
 )
@@ -195,7 +195,7 @@ cp "$ROOT/Resources/NOTICE.md" "$APP/Contents/Resources/"
 ditto "$ROOT/Resources/en.lproj" "$APP/Contents/Resources/en.lproj"
 ditto "$ROOT/Resources/zh-Hans.lproj" "$APP/Contents/Resources/zh-Hans.lproj"
 
-ICON_SOURCE="$ROOT/../../../../docs/logo/computer-use-helper-icon.png"
+ICON_SOURCE="$ROOT/../../../../assets/brand/computer-use-helper-icon.png"
 ICONSET="$BUILD_TMP_DIR/ComputerUseIcon.iconset"
 rm -rf "$ICONSET"
 mkdir -p "$ICONSET"

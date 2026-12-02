@@ -41,11 +41,11 @@ def compose(base_path, overlay_path, dst, ratio, trim_alpha=None, offset=(0, 0))
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("base", nargs="?", type=Path, default=DEFAULT_BASE,
-                        help="baseplate image (defaults to docs/logo/baseplate.png)")
+                        help="baseplate image (defaults to assets/brand/baseplate.png)")
     parser.add_argument("overlay", nargs="?", type=Path, default=DEFAULT_OVERLAY,
-                        help="overlay image (defaults to docs/logo/text-stacked.png)")
+                        help="overlay image (defaults to assets/brand/text-stacked.png)")
     parser.add_argument("dst", nargs="?", type=Path, default=DEFAULT_DST,
-                        help="output (defaults to docs/logo/app-icon.png)")
+                        help="output (defaults to assets/brand/app-icon.png)")
     parser.add_argument("-r", "--ratio", type=float, default=TEXT_WIDTH_RATIO,
                         help=f"overlay width as a fraction of baseplate width (default {TEXT_WIDTH_RATIO})")
     parser.add_argument("--trim-alpha", type=int, metavar="THRESHOLD",

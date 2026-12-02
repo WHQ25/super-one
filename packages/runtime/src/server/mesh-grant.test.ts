@@ -394,12 +394,15 @@ describe('mesh grant gate', () => {
         close: () => {},
         loopbackTunnel: { allowed: () => true },
       })
-      controller = new TunnelMux({ send: (frame) => { setImmediate(() => void rpc(() => new ReceivedTunnelFrame(frame))) } })
+      const mux = new TunnelMux({ send: (frame) => { setImmediate(() => void rpc(() => new ReceivedTunnelFrame(frame))) } })
+      controller = mux
+      // Resolves with what the node answered; a mux that refuses to open a stream is its own outcome.
       const open = () => new Promise<string>((resolve) => {
-        const stream = controller!.open({ port }, {
-          onOpened: () => { resolve('opened'); stream.end() },
+        const stream = mux.open({ port }, {
+          onOpened: () => { resolve('opened'); stream?.end() },
           onClose: (reason) => resolve(reason ?? 'closed'),
         })
+        if (!stream) resolve('mux refused to open a stream')
       })
       return { rpc, open }
     }

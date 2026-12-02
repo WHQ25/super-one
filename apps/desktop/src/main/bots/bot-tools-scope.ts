@@ -22,10 +22,11 @@ import {
   botToolsFingerprintsCore,
   prependBotCliPath,
   resourceProviderFor,
+  unsupportedBotSecretArgRefs,
   type BotToolInventoryCore,
 } from '@superone/runtime/fs/bot-tools'
 import { saveMcpConfig } from '@superone/runtime/fs/mcp-config'
-import { toClaudeSdkMcpEntry, type ClaudeSdkMcpEntry } from '@superone/runtime/fs/mcp-merge'
+import { toClaudeSdkMcpEntry, toCodexThreadMcpEntry, type ClaudeSdkMcpEntry, type CodexThreadMcpEntry } from '@superone/runtime/fs/mcp-merge'
 import log from '../logger'
 import { projectSuperoneHome } from '../superone-home'
 
@@ -146,15 +147,41 @@ export function botCliEnvForSession(
 }
 
 function resolveForScope(scope: BotScope, configs: readonly McpServerConfig[]): McpServerConfig[] {
-  if (!scope.botId || !secretResolver || configs.length === 0) return [...configs]
-  const resolved = secretResolver(scope.botId, configs)
-  if (resolved.missingSecrets.length > 0) {
-    log.warn('[bots] missing secrets for bot %s MCP servers: %s', scope.botId, resolved.missingSecrets.join(', '))
+  const unsupportedArgs = unsupportedBotSecretArgRefs(configs)
+  const blocked = new Set<string>(unsupportedArgs.keys())
+  let candidates: McpServerConfig[] = [...configs]
+  if (scope.botId && secretResolver && configs.length > 0) {
+    const resolved = secretResolver(scope.botId, configs)
+    if (resolved.missingSecrets.length > 0) {
+      log.warn('[bots] missing secrets for bot %s MCP servers: %s', scope.botId, resolved.missingSecrets.join(', '))
+    }
+    if (resolved.missingSecretsByServer) {
+      for (const name of resolved.missingSecretsByServer.keys()) blocked.add(name)
+    }
+    candidates = resolved.configs
   }
-  if (!resolved.missingSecretsByServer || resolved.missingSecretsByServer.size === 0) {
-    return resolved.configs
+  return blocked.size === 0 ? candidates : candidates.filter((server) => !blocked.has(server.name))
+}
+
+export function codexBotMcpServersForSession(sessionId: string | undefined): Record<string, CodexThreadMcpEntry> {
+  const scope = sessionId ? sessionScope?.(sessionId) : null
+  if (!scope || scope.harnessId !== 'codex') return {}
+  const carried = botCarriedMcpServers(scope.home, scope.harnessId)
+  const entries = mcpServerEntries(resolveForScope(scope, carried), toCodexThreadMcpEntry)
+  const unsupportedArgs = unsupportedBotSecretArgRefs(carried)
+  const missingNames = new Set<string>(unsupportedArgs.keys())
+  if (scope.botId && secretResolver && carried.length > 0) {
+    const resolved = secretResolver(scope.botId, carried)
+    if (resolved.missingSecretsByServer) {
+      for (const name of resolved.missingSecretsByServer.keys()) missingNames.add(name)
+    }
   }
-  return resolved.configs.filter((server) => !resolved.missingSecretsByServer!.has(server.name))
+  for (const name of missingNames) {
+    if (!(name in entries)) {
+      entries[name] = { command: 'superone-disabled-missing-secret', enabled: false }
+    }
+  }
+  return entries
 }
 
 /** The bot's carried servers for one session; empty for a session no bot owns. */

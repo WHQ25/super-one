@@ -134,6 +134,22 @@ export function substituteBotMcpSecrets(
   }
 }
 
+export function unsupportedBotSecretArgRefs(configs: readonly McpServerConfig[]): Map<string, string[]> {
+  const unsupported = new Map<string, string[]>()
+  for (const server of configs) {
+    if (server.disabled || !server.args) continue
+    const names: string[] = []
+    for (const arg of server.args) {
+      if (typeof arg !== 'string') continue
+      for (const match of arg.matchAll(BOT_SECRET_PLACEHOLDER_RE)) {
+        if (match[1] && !names.includes(match[1])) names.push(match[1])
+      }
+    }
+    if (names.length > 0) unsupported.set(server.name, names)
+  }
+  return unsupported
+}
+
 export function resolveReadyBotMcpConfigs(
   configs: readonly McpServerConfig[],
   lookup: (name: string) => string | null,
@@ -141,11 +157,20 @@ export function resolveReadyBotMcpConfigs(
   configs: McpServerConfig[]
   missingSecrets: string[]
   missingSecretsByServer: Map<string, string[]>
+  unsupportedArgRefsByServer: Map<string, string[]>
+  blockedNames: Set<string>
 } {
   const resolved = substituteBotMcpSecrets(configs, lookup)
+  const unsupportedArgRefsByServer = unsupportedBotSecretArgRefs(configs)
+  const blockedNames = new Set<string>([
+    ...resolved.missingSecretsByServer.keys(),
+    ...unsupportedArgRefsByServer.keys(),
+  ])
   return {
     ...resolved,
-    configs: resolved.configs.filter((server) => !resolved.missingSecretsByServer.has(server.name)),
+    configs: resolved.configs.filter((server) => !blockedNames.has(server.name)),
+    unsupportedArgRefsByServer,
+    blockedNames,
   }
 }
 
@@ -441,10 +466,20 @@ export function buildBotServerProbeResults(
   inventory: BotToolInventoryCore,
   missingSecretsByServer: ReadonlyMap<string, string[]> | undefined,
   liveStatuses: readonly McpServerInfo[],
+  unsupportedArgRefsByServer?: ReadonlyMap<string, string[]>,
 ): BotServerProbeResult[] {
   const statusMap = new Map(liveStatuses.map((s) => [s.name, s]))
   return inventory.servers.map((server) => {
     if (server.disabled) return { name: server.name, status: 'disabled' }
+    const badArgs = unsupportedArgRefsByServer?.get(server.name)
+    if (badArgs && badArgs.length > 0) {
+      return {
+        name: server.name,
+        status: 'missing-secret',
+        missingSecrets: badArgs,
+        error: `Secret placeholders (${badArgs.map(botSecretRef).join(', ')}) are only supported in env and headers, not args.`,
+      }
+    }
     const missing = missingSecretsByServer?.get(server.name)
     if (missing && missing.length > 0) {
       return {

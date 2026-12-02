@@ -288,4 +288,59 @@ describe('NodeBotToolsReloader', () => {
     )
     expect(allowed?.result).toEqual({ ok: true })
   })
+
+  it('defers failed mid-turn live reload to pending_reload and retries at idle', async () => {
+    const botHome = reloader.botHome('b5')
+    mkdirSync(botHome, { recursive: true })
+    writeFileSync(join(botHome, '.mcp.json'), JSON.stringify({ mcpServers: {} }), 'utf8')
+    sessionsMap.set('s-r1', {
+      sessionId: 's-r1',
+      projectId: 'p5',
+      harnessId: 'claude',
+      providerId: 'claude-base',
+      title: 'Home',
+      status: 'streaming',
+      transcript: [],
+      pendingInteraction: null,
+      providerResume: null,
+      cwd: botHome,
+      createdAt: 0,
+      updatedAt: 0,
+      isPinned: false,
+      isHidden: false,
+      isUserRenamed: false,
+      controllerClientSessionId: null,
+      hostActionCapabilityVersion: 1,
+      hostActionToolGroups: ['superone'],
+      alwaysAllowedTools: [],
+      botOwner: { botId: 'b5', role: 'home' },
+    })
+    reloader.recordLaunch('s-r1')
+
+    runnerMock.reloadMcpServers = vi.fn(async () => { throw new Error('live boom') })
+    writeFileSync(
+      join(botHome, '.mcp.json'),
+      JSON.stringify({ mcpServers: { gh: { command: 'gh-mcp' } } }),
+      'utf8',
+    )
+    const mid = await reloader.reloadForSession('s-r1', { scope: 'mcp', midTurn: true, continueWith: 'Continue R1' })
+    expect(mid.status).toBe('pending_reload')
+    expect(mid.mode).toBe('rebuild')
+    expect(runnerMock.disposeSession).not.toHaveBeenCalled()
+
+    sessionsMap.get('s-r1')!.status = 'idle'
+    reloader.observeEvent({
+      environmentId: 'env-1',
+      sequence: '1',
+      eventId: 'e-r1',
+      timestamp: Date.now(),
+      eventVersion: 1,
+      aggregateType: 'session',
+      aggregateId: 's-r1',
+      eventType: 'session.turn_completed',
+      payload: {},
+    })
+    await vi.waitFor(() => expect(runnerMock.disposeSession).toHaveBeenCalledWith('s-r1'))
+    expect(sentWakes.at(-1)?.text).toContain('Continue R1')
+  })
 })

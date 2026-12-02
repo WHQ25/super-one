@@ -18,6 +18,8 @@ import {
   MAX_BOT_RELOAD_FAILED_ATTEMPTS,
   reloadTurnTextCore,
   resolveBotRetryFingerprint,
+  resourceProviderFor,
+  unsupportedBotSecretArgRefs,
   type BotServerProbeResult,
   type BotToolsFingerprint,
   type BotToolsReloadResult,
@@ -110,12 +112,20 @@ export class BotToolsReloader {
     const owner = this.deps.bots.sessionBot(sessionId)
     if (!owner || owner.review || owner.role === 'work') return
     const botId = owner.bot.id
+    const inventory = botToolInventory(home, harnessId)
+    if (resourceProviderFor(harnessId) === 'claude') {
+      try {
+        this.deps.disableClaudeMcp?.(home, inventory.servers.map((s) => s.name))
+      } catch (err) {
+        log.warn('[bots] disabling auto project MCP in %s failed: %s', home, String(err))
+      }
+    }
     this.loaded.set(sessionId, {
       botId,
       home,
       harnessId,
       fingerprint: botToolsFingerprints(home, harnessId, botId),
-      entries: botToolEntriesSet(botToolInventory(home, harnessId)),
+      entries: botToolEntriesSet(inventory),
       appHashes: botAppHashes(home),
       failedAttempts: 0,
     })
@@ -156,6 +166,7 @@ export class BotToolsReloader {
   ): Promise<BotServerProbeResult[]> {
     const configs = botMcpServers(home, harnessId)
     const missingSecretsByServer = this.deps.resolveServerSecrets?.(botId, configs).missingSecretsByServer
+    const unsupportedArgRefsByServer = unsupportedBotSecretArgRefs(configs)
     let liveStatuses: McpServerInfo[] = []
     if (session) {
       try {
@@ -164,7 +175,7 @@ export class BotToolsReloader {
         liveStatuses = []
       }
     }
-    return buildBotServerProbeResults(inventory, missingSecretsByServer, liveStatuses)
+    return buildBotServerProbeResults(inventory, missingSecretsByServer, liveStatuses, unsupportedArgRefsByServer)
   }
 
   private async propagateToSiblings(
@@ -322,7 +333,7 @@ export class BotToolsReloader {
       this.invalidateBotSkillCaches(owner.bot.id, home)
     }
 
-    if (serversChanged && HARNESS_CAPABILITIES[harnessId]?.botToolServers !== 'none') {
+    if (serversChanged && resourceProviderFor(harnessId) === 'claude') {
       const allServerNames = inventory.servers.map((s) => s.name)
       try {
         this.deps.disableClaudeMcp?.(home, allServerNames)
@@ -404,6 +415,34 @@ export class BotToolsReloader {
         reloadError = err instanceof Error ? err.message : String(err)
         log.warn('[bots] live tool reload of %s failed; rebuilding: %s', sessionId, reloadError)
         actualMode = 'rebuild'
+      }
+    }
+
+    if (opts.midTurn && actualMode === 'rebuild') {
+      if (appsChanged) {
+        before.fingerprint = { ...before.fingerprint, apps: fp.apps }
+        before.appHashes = appHashes
+      }
+      const changedKinds = new Set<'mcp' | 'skill'>(before.pendingReload?.changedKinds ?? [])
+      const caps = HARNESS_CAPABILITIES[harnessId]?.botToolReload
+      if (serversChanged && caps?.mcp !== 'unsupported') changedKinds.add('mcp')
+      if (skillsChanged && caps?.skill !== 'unsupported') changedKinds.add('skill')
+      before.pendingReload = {
+        ...(opts.continueWith ? { continueWith: opts.continueWith } : {}),
+        changedKinds,
+      }
+      return {
+        ok: true,
+        status: 'pending_reload',
+        mode: 'rebuild',
+        added,
+        removed,
+        ...(changedApps.length > 0 ? { changedApps } : {}),
+        servers: [],
+        skills: inventory.skills,
+        apps: inventory.apps,
+        cliTools,
+        hint: 'Live reload failed; finish this turn now so the host can rebuild/resume your session and wake you to continue.',
       }
     }
 

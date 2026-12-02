@@ -1318,12 +1318,17 @@ describe('createProductionTurnRunner multi-dispatch', () => {
     }
   })
 
-  it('attaches bot MCP servers via setMcpServers (not Options.mcpServers) so live reload can remove them', async () => {
+  it('attaches bot MCP servers via setMcpServers (not Options.mcpServers) without resending user servers', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'cbr-claude-bot-'))
     const home = mkdtempSync(join(tmpdir(), 'cbr-claude-bot-home-'))
     const bin = join(dir, 'claude')
     writeFileSync(bin, '#!/bin/sh\n')
     chmodSync(bin, 0o755)
+    writeFileSync(
+      join(home, '.claude.json'),
+      JSON.stringify({ mcpServers: { user_srv: { command: 'user-mcp' } } }),
+      'utf8',
+    )
     writeFileSync(
       join(dir, '.mcp.json'),
       JSON.stringify({ mcpServers: { github: { command: 'gh-mcp' } } }),
@@ -1363,11 +1368,14 @@ describe('createProductionTurnRunner multi-dispatch', () => {
       })
 
       const spawnCall = queryFn.mock.calls[0]?.[0] as { options?: { mcpServers?: Record<string, unknown> } }
-      expect(spawnCall.options?.mcpServers).toEqual({ superone: sdkInstance })
-      expect(setMcpServers).toHaveBeenCalledWith(expect.objectContaining({
+      expect(spawnCall.options?.mcpServers).toEqual({
         superone: sdkInstance,
-        github: expect.objectContaining({ command: 'gh-mcp' }),
-      }))
+        user_srv: { type: 'stdio', command: 'user-mcp' },
+      })
+      expect(setMcpServers).toHaveBeenCalledWith({
+        superone: sdkInstance,
+        github: { type: 'stdio', command: 'gh-mcp' },
+      })
 
       writeFileSync(join(dir, '.mcp.json'), JSON.stringify({ mcpServers: {} }), 'utf8')
       const ext = runner as typeof runner & { reloadMcpServers?: (id: string) => Promise<unknown> }

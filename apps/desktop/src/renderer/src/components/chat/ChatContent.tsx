@@ -32,7 +32,7 @@ import { ModChatThemeLayer, ModPaneDockSync } from './mod/ModSurfaces'
 import { dateSeparators } from '@superone/chat-view/presenters/message-time'
 import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
 import { useCanSteerQueue } from './queued-steer'
-import { parseRemoteProjectKey } from '@/lib/remote-project-key'
+import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { DetailScopeProvider } from '@superone/chat-view/detail-scope'
 import { desktopDetailClient } from '@/lib/desktop-detail-client'
 import {

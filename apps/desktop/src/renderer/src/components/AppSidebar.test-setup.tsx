@@ -2,7 +2,7 @@
 
 import { beforeAll, beforeEach, vi } from 'vitest'
 import { resetEnvironmentListCache } from '@/lib/environment-list'
-import { parseRemoteProjectKey } from '@/lib/remote-project-key'
+import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { useMultiHostSidebarStore } from '@/stores/multi-host-sidebar'
 import { DEFAULT_SIDEBAR_SETTINGS } from '@/lib/multi-host/types'
 import { PROJECT_SETTLED_COLLAPSE_KEY, SIDEBAR_SECTION_COLLAPSE_KEY } from '@/components/sidebar/sidebar-section-collapse'

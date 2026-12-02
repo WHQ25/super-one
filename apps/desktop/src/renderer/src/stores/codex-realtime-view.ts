@@ -7,7 +7,7 @@ import type {
 } from '@superone/shared/agent-types'
 import { mergePendingRealtimeTimelineSegments } from '@superone/shared/realtime-timeline'
 import { withCodexContents } from '@superone/shared/codex-content'
-import { parseRemoteProjectKey } from '@/lib/remote-project-key'
+import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 
 export type CodexConversationView = 'thread' | 'realtime'
 

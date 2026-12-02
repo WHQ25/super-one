@@ -1,7 +1,7 @@
 import type { ClaudeResources, ModelOption } from '@superone/shared/agent-types'
 import type { ChatStore, PerSessionState } from '../types'
 import { buildSlashCommands } from '../helpers/chat-helpers'
-import { parseRemoteProjectKey } from '@/lib/remote-project-key'
+import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 
 /**
  * Host whose Claude accounts a `provider_changed` notice should refresh.

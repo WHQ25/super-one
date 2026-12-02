@@ -19,7 +19,7 @@ import type {
   SkillInfo,
 } from '@superone/shared/agent-types'
 import type { ResourceProvider } from '@superone/shared/environment'
-import { parseRemoteProjectKey } from './remote-project-key'
+import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 
 export type ResourceProviderId = ResourceProvider
 

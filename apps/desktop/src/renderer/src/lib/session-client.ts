@@ -15,7 +15,7 @@ import type {
   SessionSettingsPatch,
 } from '@superone/shared/environment/session-requests'
 import type { PerSessionState, PersistedSessionState } from '@/stores/chat-store/types'
-import { parseRemoteProjectKey } from './remote-project-key'
+import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { connectionIdForProjectKey } from './session-list-ops'
 
 export function isAbsentHostSessionError(error: unknown): boolean {

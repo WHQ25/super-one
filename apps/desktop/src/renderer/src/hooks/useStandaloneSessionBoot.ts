@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { useChatStore } from '@/stores/chat'
 import { useAppStore, startProjectMirror } from '@/stores/app'
-import { parseRemoteProjectKey } from '@/lib/remote-project-key'
+import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { useAgentEvents } from './useAgentEvents'
 import { useTheme } from './useTheme'
 import { useHarnessTheme } from './useHarnessTheme'

@@ -1,5 +1,5 @@
 import { useAppStore } from '@/stores/app'
-import { parseRemoteProjectKey } from '@/lib/remote-project-key'
+import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import type { ChatStore } from '../types'
 import { hasCachedFirstSend } from './session-liveness'
 

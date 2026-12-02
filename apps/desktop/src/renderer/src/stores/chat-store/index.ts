@@ -1,5 +1,5 @@
 import { callSession, patchSessionSettings } from '@/lib/session-client'
-import { parseRemoteProjectKey } from '@/lib/remote-project-key'
+import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { hasFailedFirstSend } from './helpers/session-liveness'
 import { create } from 'zustand'
 import { useAppStore } from '../app'
@@ -570,7 +570,7 @@ export const useChatStore = create<ChatStore>((set, get, store) => ({
     const { activeProject } = get()
     if (!activeProject) return
     try {
-      const { parseRemoteProjectKey } = await import('@/lib/remote-project-key')
+      const { parseRemoteProjectKey } = await import('@superone/shared/remote-resource-key')
       const { listSessionsPage, sessionsPageHasMore } = await import('@/lib/session-list-ops')
       // Local ignores projectId (path is authoritative). Remote may use currentProjectId.
       const projectId = parseRemoteProjectKey(activeProject)
@@ -597,7 +597,7 @@ export const useChatStore = create<ChatStore>((set, get, store) => ({
     const pageToFetch = project.sessionsPage
     const offset = pageToFetch * SESSIONS_PAGE_SIZE
     try {
-      const { parseRemoteProjectKey } = await import('@/lib/remote-project-key')
+      const { parseRemoteProjectKey } = await import('@superone/shared/remote-resource-key')
       const { listSessionsPage, sessionsPageHasMore } = await import('@/lib/session-list-ops')
       const projectId = parseRemoteProjectKey(activeProject)
         ? useAppStore.getState().currentProjectId

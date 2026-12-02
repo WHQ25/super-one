@@ -45,7 +45,7 @@ vi.mock('@/lib/stall-utils', () => ({
   getStallColor: () => '',
 }))
 
-vi.mock('@/lib/ansi', () => ({
+vi.mock('@superone/chat-view/presenters/ansi', () => ({
   AnsiText: ({ text }: { text: string }) => <span>{text}</span>,
 }))
 

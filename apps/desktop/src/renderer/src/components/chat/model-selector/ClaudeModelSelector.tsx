@@ -8,7 +8,7 @@ import { useActiveSession, useChatStore, useScopedSessionActions, selectClaudeMo
 import { useSettingsStore } from '@/stores/settings'
 import { useAppStore } from '@/stores/app'
 import { consumerForHarness, resolveEffective } from '@/lib/provider-resolve'
-import { parseRemoteProjectKey } from '@/lib/remote-project-key'
+import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { FireText } from '../FireText'
 import { activeClaudeModelEnv, claudeEffortLevelsForProvider, resolveClaudeDisplayName, resolveClaudeEntries } from '@superone/shared/claude-model-mapping'
 import { GroupedModelEffortSelector, type SelectorCatalogParam, type SelectorEffortOption, type SelectorModelOption } from './GroupedModelEffortSelector'

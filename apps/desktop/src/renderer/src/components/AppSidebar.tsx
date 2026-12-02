@@ -24,7 +24,7 @@ import {
 } from '@superone/ui/components/ui/dialog'
 import { useChatStore } from '@/stores/chat'
 import { useAppStore, type SidebarWorkspace } from '@/stores/app'
-import { parseRemoteProjectKey, projectBelongsToHost, remoteProjectKey } from '@/lib/remote-project-key'
+import { parseRemoteProjectKey, projectBelongsToHost, remoteProjectKey } from '@superone/shared/remote-resource-key'
 import { nodeUpgradeVersions } from '@/lib/node-upgrade'
 import { useShallow } from 'zustand/react/shallow'
 import { useFullscreen } from '@/hooks/useFullscreen'

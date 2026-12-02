@@ -25,7 +25,7 @@ import { applyControlHolder, applyRemoteControlChange, externalHolder } from '..
 import { applyWindowRows, todoUpdatesFromWindow } from '../helpers/window-messages'
 import { inferProviderFromHarnessId } from '../helpers/provider-routing'
 import { remoteToolBodies } from '@/lib/tool-body-cache'
-import { parseRemoteProjectKey } from '@/lib/remote-project-key'
+import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { logWorktreeWrite } from '@superone/shared/session-worktree-log'
 import { isUnsentSession } from '../helpers/session-liveness'
 import { subscriptionHost } from '@/lib/provider-host'

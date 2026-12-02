@@ -11,7 +11,7 @@ import type {
   ModelOption,
   OpenCodeResources,
 } from '@superone/shared/agent-types'
-import { parseRemoteProjectKey } from './remote-project-key'
+import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 
 export interface RemoteHarnessResourcesBundle {
   claude?: ClaudeResources | null

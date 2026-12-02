@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { ImageGenerationItem } from '@superone/shared/agent-types'
-import { parseRemoteProjectKey } from '@/lib/remote-project-key'
+import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { localFileUrlToPath } from '@/lib/path-utils'
 
 /** Resolve node images to desktop mirrors or project cache files before native file actions use them. */

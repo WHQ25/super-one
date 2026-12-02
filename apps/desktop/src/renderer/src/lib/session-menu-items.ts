@@ -7,7 +7,7 @@ import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilit
 import { providerSessionIdFromResume } from '@superone/shared/environment'
 import type { AdaptiveMenuEntry } from '@/lib/native-context-menu'
 import type { ResolvedMenuItem } from '@superone/client-kernel'
-import { parseRemoteProjectKey } from '@/lib/remote-project-key'
+import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { enterMiniWindow } from '@/stores/window-mini-mode'
 
 export interface SessionMenuHandlers {

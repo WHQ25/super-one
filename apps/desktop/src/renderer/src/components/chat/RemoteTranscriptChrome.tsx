@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { EdgeLoader } from '@superone/chat-view/EdgeLoader'
-import { parseRemoteProjectKey } from '@/lib/remote-project-key'
+import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { pageRemoteTranscript } from '@/lib/remote-session-ops'
 import { useChatStore, useSessionScope } from '@/stores/chat'
 import { patchRemoteSession, setTranscriptFlag } from '@/stores/chat-store/helpers/remote-reconnect'

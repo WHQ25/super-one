@@ -5,7 +5,7 @@ import { Kbd } from '@superone/ui/components/ui/kbd'
 import { HighlightedText } from '@superone/ui/components/ui/HighlightedText'
 import { useActiveSession } from '@/stores/chat'
 import { useEffectiveProjectRoot } from '@/stores/app'
-import { fuzzyMatch } from '@/lib/fuzzy-match'
+import { fuzzyMatch } from '@superone/shared/fuzzy-match'
 import type { ListDirEntry } from '@superone/shared/agent-types'
 
 export interface AddDirPopupHandle {

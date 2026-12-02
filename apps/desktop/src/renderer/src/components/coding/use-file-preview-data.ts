@@ -10,7 +10,7 @@ import {
   VIDEO_EXTENSIONS,
   officePreviewKind,
 } from '@superone/shared/file-preview'
-import { parseRemoteProjectKey } from '@/lib/remote-project-key'
+import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { useEffectiveProjectRoot } from '@/stores/app'
 
 export type PreviewTabKey = 'preview' | 'file'

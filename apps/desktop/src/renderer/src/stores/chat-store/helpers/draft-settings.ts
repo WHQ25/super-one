@@ -1,4 +1,4 @@
-import { remoteProjectKey, parseRemoteProjectKey } from '@/lib/remote-project-key'
+import { remoteProjectKey, parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { hasPersistableDraftContent } from '@superone/shared/environment/draft-content'
 import type { DraftSessionSettings } from '@superone/shared/environment'
 import type {

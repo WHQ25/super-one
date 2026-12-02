@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { RecentFolder } from '@superone/shared/agent-types'
 import { loadEnvironmentItems, subscribeEnvironmentList } from '@/lib/environment-list'
-import { remoteProjectKey } from '@/lib/remote-project-key'
+import { remoteProjectKey } from '@superone/shared/remote-resource-key'
 import { onHostProjectsChanged } from '@/lib/host-projects-bus'
 import { useAppStore } from '@/stores/app'
 

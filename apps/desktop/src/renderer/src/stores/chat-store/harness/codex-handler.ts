@@ -1,7 +1,7 @@
 import type { CodexReasoningEffort, CodexResources, ModelOption } from '@superone/shared/agent-types'
 import { DEFAULT_CODEX_PROVIDER_CACHE_KEY } from '../helpers/codex-model-cache'
 import type { ChatStore } from '../types'
-import { parseRemoteProjectKey } from '@/lib/remote-project-key'
+import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 
 /**
  * Apply a freshly-fetched CodexResources bundle to the store: stamp models

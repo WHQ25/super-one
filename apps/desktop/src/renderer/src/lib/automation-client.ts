@@ -1,5 +1,5 @@
 import type { Automation, CreateAutomationRequest, UpdateAutomationRequest } from '@superone/shared/agent-types'
-import { parseRemoteProjectKey } from './remote-project-key'
+import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { useMultiHostSidebarStore } from '@/stores/multi-host-sidebar'
 
 const changedEvent = 'superone:project-automations-changed'

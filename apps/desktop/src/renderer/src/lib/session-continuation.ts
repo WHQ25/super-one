@@ -13,7 +13,7 @@ import { applyCachedCodexPermissionPreset } from '@/stores/chat-store/helpers/pr
 import { resolveProvider } from '@/stores/chat-store/helpers/provider-routing'
 import { projectClaudeModels } from '@/stores/chat-store/helpers/store-helpers'
 import { seedNewSession } from '@/harness-ui/strategies'
-import { parseRemoteProjectKey } from './remote-project-key'
+import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import {
   applyDraftWorktreeUi,
   projectSandboxFromSettings,

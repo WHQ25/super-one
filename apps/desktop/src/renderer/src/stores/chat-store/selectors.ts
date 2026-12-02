@@ -15,7 +15,7 @@ import { useSessionScope, type SessionScope } from './session-scope'
 import { isControlledElsewhere } from './helpers/remote-control'
 import type { ActiveSessionView, ChatStore, PerSessionState, ProjectState } from './types'
 import { createDefaultPerSessionState, createDefaultProjectState } from './defaults'
-import { parseRemoteProjectKey } from '@/lib/remote-project-key'
+import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 
 const DEFAULT_PER_SESSION = createDefaultPerSessionState()
 const DEFAULT_PROJECT = createDefaultProjectState()

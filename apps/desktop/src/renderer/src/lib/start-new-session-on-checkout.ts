@@ -1,7 +1,7 @@
 import { useMosaicStore } from '@/components/mosaic/mosaic-store'
 import { writeFocusedSelection } from '@/components/chat/composer-location'
 import { shouldStampEnvironment } from '@/lib/new-session-from-focus'
-import { parseRemoteProjectKey } from '@/lib/remote-project-key'
+import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { useAppStore } from '@/stores/app'
 import { isRemoteSession, useChatStore } from '@/stores/chat'
 import { isUnsentSession } from '@/stores/chat-store/helpers/session-liveness'

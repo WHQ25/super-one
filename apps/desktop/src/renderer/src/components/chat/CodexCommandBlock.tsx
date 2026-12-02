@@ -4,7 +4,7 @@ import { CodexCommandBlockPresenter } from '@superone/chat-view/presenters/Codex
 import { mergeCodexCommandDetail } from '@superone/chat-view/codex-command-detail'
 import { DeferredDetailStatus, useDeferredToolDetail } from '@superone/chat-view/use-deferred-tool-detail'
 import { useActiveSession } from '@/stores/chat'
-import { AnsiText } from '@/lib/ansi'
+import { AnsiText } from '@superone/chat-view/presenters/ansi'
 import { FileChip } from './FileChip'
 import { shortenPath } from '@superone/chat-view/presenters/tool-display'
 

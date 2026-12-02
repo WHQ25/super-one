@@ -1,6 +1,6 @@
 import { buildEnvironmentMentionCandidates, type EnvironmentMentionCandidate } from '@superone/shared/environment-mention'
 import { loadMentionCatalog } from './mention-catalog'
-import { parseRemoteProjectKey } from './remote-project-key'
+import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { loadEnvironmentItems } from './environment-list'
 
 const labelsByHost = new Map<string, readonly string[]>()

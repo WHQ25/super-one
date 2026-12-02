@@ -11,7 +11,7 @@
 
 import { AgentIpcChannels } from '@superone/shared/agent-types'
 import type { NodeSessionProvider } from '@superone/shared/environment'
-import { parseRemoteProjectKey } from './remote-project-key'
+import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 
 export type SessionProviderHarnessId = 'claude' | 'codex' | 'acp' | 'opencode'
 

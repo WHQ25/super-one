@@ -13,7 +13,7 @@ import { VirtualMarkdownViewport } from '@/components/chat/VirtualMarkdownViewpo
 import { MarkdownAudioPlayer, MarkdownVideoPlayer } from '@/components/chat/markdown-media-player'
 import { localFileUrlToPath } from '@/lib/path-utils'
 import { isAbsoluteLocalPath } from '@/lib/file-link'
-import { parseRemoteProjectKey } from '@/lib/remote-project-key'
+import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { resolveMediaSrcForProject } from '@/lib/remote-media-url'
 import { ImageContextMenu } from '@/components/chat/image-shared'
 import { ImagePreview } from '@/components/coding/ImagePreview'

@@ -8,7 +8,7 @@
  * Lists use the same paginated environment route as individual session commands.
  */
 import type { SessionHistoryEntry } from '@superone/shared/agent-types'
-import { parseRemoteProjectKey } from '@/lib/remote-project-key'
+import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 
 export type ListSessionsPageOptions = {
   limit: number

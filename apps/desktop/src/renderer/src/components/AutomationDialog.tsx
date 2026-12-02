@@ -5,7 +5,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { useMultiHostSidebarStore } from '@/stores/multi-host-sidebar'
 import { projectFocusPaths } from '@/lib/multi-host/project-focus'
 import type { EnvironmentBucket } from '@/lib/multi-host/types'
-import { parseRemoteProjectKey } from '@/lib/remote-project-key'
+import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { createProjectAutomation, updateProjectAutomation, deleteProjectAutomation } from '@/lib/automation-client'
 import { Button } from '@superone/ui/components/ui/button'
 import { Switch } from '@superone/ui/components/ui/switch'

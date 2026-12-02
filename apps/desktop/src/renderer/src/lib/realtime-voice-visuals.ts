@@ -1,1 +1,0 @@
-export { REALTIME_VOICE_MARK_SIZE, REALTIME_VOICE_GLYPH_SIZE, REALTIME_VOICE_GLYPH_SCALE } from '@superone/shared/realtime-voice'

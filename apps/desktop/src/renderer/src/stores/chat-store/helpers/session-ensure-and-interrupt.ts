@@ -20,7 +20,7 @@ import {
 import { createDefaultPerSessionState, createDefaultProjectState, createSessionId, freshSubagentColorPool } from '../defaults'
 import { removeRemoteSession } from '../index'
 import type { ChatStore, PerSessionState, SessionWriteTarget } from '../types'
-import { parseRemoteProjectKey } from '@/lib/remote-project-key'
+import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { interruptSession } from '@/lib/session-client'
 import { stopBashOutputLive } from './bash-output-live'
 import { environmentIdForProjectKey, selectionForNewSession } from '@superone/shared/session-location'

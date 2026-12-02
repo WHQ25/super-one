@@ -276,7 +276,7 @@ recovery, framing and routed contracts are in
 
 ### Component Structure
 
-shadcn/ui primitives live in `packages/ui` (shared by desktop + web). All other components are app-specific and live under `apps/desktop`:
+Shared UI lives in packages: `packages/ui` holds the shadcn primitives, icons, and chat building blocks shared by desktop, web and chat-view; `packages/chat-view` holds the transcript presenters shared by desktop and the mobile WebView. Desktop-only components live under `apps/desktop`:
 
 ```
 packages/ui/src/components/ui/     — shadcn/ui primitives (New York style) and generic

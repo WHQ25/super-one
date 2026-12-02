@@ -44,7 +44,7 @@ export interface ProjectExtraDirsSink {
  * share one code path and no separate read IPC is needed.
  */
 export async function readProjectExtraDirs(projectKey: string): Promise<string[] | null> {
-  const { parseRemoteProjectKey } = await import('@/lib/remote-project-key')
+  const { parseRemoteProjectKey } = await import('@superone/shared/remote-resource-key')
   const remote = parseRemoteProjectKey(projectKey)
   try {
     const projects = await window.environment.listProjects(remote?.connectionId ?? 'local')
@@ -70,7 +70,7 @@ export function writeProjectExtraDirs(
   sink.commit(optimistic)
   const chain = (pendingWrites.get(projectKey) ?? Promise.resolve())
     .then(async () => {
-      const { parseRemoteProjectKey } = await import('@/lib/remote-project-key')
+      const { parseRemoteProjectKey } = await import('@superone/shared/remote-resource-key')
       const remote = parseRemoteProjectKey(projectKey)
       const saved = await window.environment.updateProject(remote?.connectionId ?? 'local', {
         path: remote?.path ?? projectKey,

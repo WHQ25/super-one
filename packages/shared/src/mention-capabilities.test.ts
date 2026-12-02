@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isComputerUseSupportedPlatform } from './computer-use-platform'
+import { isComputerUseSupportedPlatform } from './mention-capabilities'
 
 describe('isComputerUseSupportedPlatform', () => {
   it('exposes Computer Use only on macOS', () => {

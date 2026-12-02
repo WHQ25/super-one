@@ -16,7 +16,7 @@ import {
   type LspClientPhase,
   type ResolvedLspServer,
 } from '@/lib/lsp-status-store'
-import { parseRemoteProjectKey } from '@/lib/remote-project-key'
+import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { inferLanguage } from '@/lib/shiki-highlighter'
 import { useAppStore } from '@/stores/app'
 

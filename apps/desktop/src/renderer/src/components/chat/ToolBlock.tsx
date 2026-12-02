@@ -15,7 +15,7 @@ import {
 } from '@/lib/diff-utils'
 import { getHighlightCache } from '@/lib/highlight-cache'
 import { DesktopSessionLinkScope } from '@/lib/session-links'
-import { AnsiText } from '@/lib/ansi'
+import { AnsiText } from '@superone/chat-view/presenters/ansi'
 import { useStallLevel } from '@/lib/stall-utils'
 import { resolveMiniAppToolIdentity } from '@/lib/miniapp-tool-identity'
 import { useAppStore } from '@/stores/app'

@@ -6,11 +6,11 @@ import { isAcpProtocolHarness } from '@superone/shared/acp-brand'
 import { HARNESS_CAPABILITIES } from '@superone/shared/harness-capabilities'
 import { withCodexContents } from '@superone/shared/codex-content'
 import type { SessionLoadResult } from '@superone/shared/environment'
-import { hostPathsEqual, parseRemoteProjectKey } from '@/lib/remote-project-key'
+import { hostPathsEqual, parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import {
   nodeHarnessToProviderId,
   type NodeSessionSnapshot,
-} from '@/lib/remote-session-messages'
+} from '@superone/shared/node-session-messages'
 import { mergeWindowMessages } from '@/stores/chat-store/helpers/window-messages'
 import { createDefaultPerSessionState } from '@/stores/chat-store/defaults'
 import type { ChatProvider, PerSessionState } from '@/stores/chat-store/types'

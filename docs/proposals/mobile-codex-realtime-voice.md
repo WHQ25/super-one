@@ -245,7 +245,7 @@ and allows explicit retry after host cleanup is reconciled.
 Place the voice entry in the existing native chat composer for an eligible
 session. Use the shared/advertised capability result and native runtime support.
 Reuse desktop call vocabulary and the mark/glyph proportions in
-[realtime-voice-visuals.ts](../../apps/desktop/src/renderer/src/lib/realtime-voice-visuals.ts),
+[realtime-voice.ts](../../packages/shared/src/realtime-voice.ts),
 adapted through Metro-safe shared constants or the mobile icon pipeline.
 
 Show starting with cancel; active with microphone mute, output mute and hangup;

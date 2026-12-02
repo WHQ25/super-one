@@ -14,7 +14,7 @@ import { MAX_PROJECT_EXTRA_DIRS } from '@superone/shared/project-extra-dirs'
 import type { RecentFolder } from '@superone/shared/agent-types'
 import { getBrowseDirectoryPath, isBrowseablePathQuery } from '@superone/shared/path-browse'
 import { homePath } from '@/lib/path-utils'
-import { parseRemoteProjectKey } from '@/lib/remote-project-key'
+import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 
 export interface EditProjectDialogProps {
   /** Null closes the dialog — same nullable-target shape as RenameSessionDialog. */

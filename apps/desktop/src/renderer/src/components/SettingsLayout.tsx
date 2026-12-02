@@ -17,7 +17,7 @@ import { HarnessesSettingsPage } from './HarnessesSettingsPage'
 import { TerminalSettingsPage } from './TerminalSettingsPage'
 import { EditorSettingsPage } from './EditorSettingsPage'
 import { SettingsNavGroup, SettingsNavItem } from './settings/SettingsNav'
-import { isComputerUseSupportedPlatform } from '@/lib/computer-use-platform'
+import { isComputerUseSupportedPlatform } from '@superone/shared/mention-capabilities'
 
 const BotsPage = lazy(() => import('./BotsPage').then((m) => ({ default: m.BotsPage })))
 

@@ -1,5 +1,5 @@
 import type { WorkflowArgSpec } from '@superone/shared/workflow-args'
-import { fuzzyMatch } from '@/lib/fuzzy-match'
+import { fuzzyMatch } from '@superone/shared/fuzzy-match'
 
 export type ArgKind = 'string' | 'number' | 'boolean' | 'string[]'
 

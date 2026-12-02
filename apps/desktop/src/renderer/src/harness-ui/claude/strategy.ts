@@ -1,4 +1,4 @@
-import { parseRemoteProjectKey } from '@/lib/remote-project-key'
+import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { applyDefaultModel, resolveDefaultClaudeEffort, resolveDefaultClaudeModel } from '@/stores/chat-store/helpers/agent-defaults'
 import { buildSlashCommands } from '@/stores/chat-store/helpers/chat-helpers'
 import { getProject, projectClaudeModels, updateProjectState } from '@/stores/chat-store/helpers/store-helpers'

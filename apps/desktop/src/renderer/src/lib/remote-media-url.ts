@@ -4,7 +4,7 @@
  * `window.app.readProjectFile` → data URI.
  */
 
-import { parseRemoteProjectKey } from '@/lib/remote-project-key'
+import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { toLocalFileUrl } from '@/lib/path-utils'
 
 const PREFIX = 'remote-media://ref/'

@@ -1,5 +1,5 @@
 import { McpAppsError } from '@superone/shared/mcp-apps'
-import { parseRemoteProjectKey } from '@/lib/remote-project-key'
+import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { useChatStore } from '@/stores/chat'
 import type { McpAppRoute } from './desktop-executor'
 

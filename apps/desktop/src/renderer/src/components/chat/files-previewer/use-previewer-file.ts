@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { PreviewerFile, PreviewerFileKind } from '@superone/shared/generative-ui/native-widgets'
 import { localFileUrlToPath, toLocalFileUrl, toMediaUrl } from '@/lib/path-utils'
-import { parseRemoteProjectKey } from '@/lib/remote-project-key'
+import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { resolveDisplayMedia, resolveMediaSrcForProject } from '@/lib/remote-media-url'
 
 /**

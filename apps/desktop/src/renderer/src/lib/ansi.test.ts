@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { parseAnsi, parseAnsiToTailwind } from './ansi'
+import { parseAnsi, parseAnsiToTailwind } from '@superone/chat-view/presenters/ansi'
 
 describe('parseAnsi', () => {
   it('should return plain text as a single span', () => {

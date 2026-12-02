@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AgentEvent } from '@superone/shared/agent-types'
+import type { AgentEvent } from './agent-types'
 import {
   createAgentEventBatcher,
   AGENT_EVENT_BATCH_MS,

@@ -9,7 +9,7 @@ import { useAppStore, selectEffectiveProjectRoot } from '@/stores/app'
 import { useSourceControlStore } from '@/stores/source-control'
 import { clickReleasedOnSelection, isAbsoluteLocalPath, isHtmlFilePath, toProjectRelativePath } from '@/lib/file-link'
 import { toLocalFileUrl } from '@/lib/path-utils'
-import { displayHostPath, parseRemoteProjectKey } from '@/lib/remote-project-key'
+import { displayHostPath, parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { useSessionScope } from '@/stores/chat-store/session-scope'
 import { useOpenWithMenu } from '@/components/mcp-apps/open-with-menu'
 

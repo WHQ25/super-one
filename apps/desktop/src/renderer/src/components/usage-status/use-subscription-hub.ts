@@ -10,7 +10,7 @@ import type {
   ProviderRateLimits,
 } from '@superone/shared/agent-types'
 import type { SubscriptionUsage } from '@superone/shared/environment'
-import { parseRemoteProjectKey } from '@/lib/remote-project-key'
+import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import {
   ACP_HUB_AGENTS,
   antigravityHubKey,

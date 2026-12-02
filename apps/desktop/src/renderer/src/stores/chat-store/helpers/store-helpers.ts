@@ -6,7 +6,7 @@ import { applyCachedCodexPermissionPreset } from './prefs-cache'
 import { resolveProvider } from './provider-routing'
 import { isUnsentSession, sessionDirectoryHint } from './session-liveness'
 import { logWorktreeWrite } from '@superone/shared/session-worktree-log'
-import { parseRemoteProjectKey } from '@/lib/remote-project-key'
+import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 
 export function getProject(state: ChatStore, projectPath?: string | null): ProjectState {
   const key = projectPath ?? state.activeProject

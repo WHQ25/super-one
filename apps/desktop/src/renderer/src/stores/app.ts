@@ -20,7 +20,7 @@ import {
   projectBelongsToHost,
   remoteActiveFileRoot,
   remoteProjectKey,
-} from '@/lib/remote-project-key'
+} from '@superone/shared/remote-resource-key'
 import { logWorktreeWrite, readWorktreeSessionReader } from '@superone/shared/session-worktree-log'
 import { isUnsentSession } from './chat-store/helpers/session-liveness'
 import { primeSuggestionPreferences } from '@/lib/suggestion-preferences-memory'
@@ -43,7 +43,7 @@ export {
   parseRemoteProjectKey,
   projectBelongsToHost,
   remoteProjectKey,
-} from '@/lib/remote-project-key'
+} from '@superone/shared/remote-resource-key'
 
 export type { RemoteDeviceConfig }
 

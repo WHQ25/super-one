@@ -1,4 +1,4 @@
-import { parseRemoteProjectKey } from './remote-project-key'
+import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 
 /**
  * Connection whose Claude and ChatGPT accounts this chat should list.

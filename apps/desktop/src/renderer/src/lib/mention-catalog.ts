@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { MentionCatalog } from '@superone/shared/mention-catalog'
-import { parseRemoteProjectKey } from './remote-project-key'
+import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 
 export const EMPTY_MENTION_CATALOG: MentionCatalog = { capabilityIds: [], apps: [], environments: [] }
 

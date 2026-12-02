@@ -2,7 +2,7 @@ import { useCallback } from 'react'
 import { withCodexContents } from '@superone/shared/codex-content'
 import type { ProcessFold } from '@superone/shared/agent-types'
 import { TranscriptFoldPresenter, type TurnFoldPresenterProps } from '@superone/chat-view/presenters/TranscriptFold'
-import { parseRemoteProjectKey } from '@/lib/remote-project-key'
+import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { useChatStore, useSessionScope } from '@/stores/chat'
 import { patchRemoteSession } from '@/stores/chat-store/helpers/remote-reconnect'
 

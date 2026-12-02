@@ -4,7 +4,7 @@ import { useActiveSession, useChatStore } from '@/stores/chat'
 import { X, GitCommitHorizontal, GitBranch, FileDiff, Search, Loader2 } from 'lucide-react'
 import type { CodexReviewTarget } from '@superone/shared/agent-types'
 import { remoteActiveFileRoot } from '@superone/shared/remote-resource-key'
-import { fuzzyMatch } from '@/lib/fuzzy-match'
+import { fuzzyMatch } from '@superone/shared/fuzzy-match'
 import { readBranchLists } from './git-branch-lists'
 
 type ReviewMode = 'uncommitted' | 'branch' | 'commit'

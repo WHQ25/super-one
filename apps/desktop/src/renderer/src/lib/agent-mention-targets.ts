@@ -12,7 +12,7 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { isAcpProtocolHarness } from '@superone/shared/acp-brand'
 import { AgentIpcChannels, type AgentMentionTarget, type HarnessId } from '@superone/shared/agent-types'
 import { buildAgentMentionTargets } from '@superone/shared/agent-mention-tags'
-import { parseRemoteProjectKey } from './remote-project-key'
+import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 
 const EMPTY_AGENT_TARGETS: AgentMentionTarget[] = []
 const targetsByProject = new Map<string, AgentMentionTarget[]>()

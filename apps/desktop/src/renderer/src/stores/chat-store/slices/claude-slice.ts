@@ -12,7 +12,7 @@ import {
   triggerPrewarm,
   updateProjectState,
 } from '../index'
-import { parseRemoteProjectKey } from '@/lib/remote-project-key'
+import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { pushSettings } from '@/lib/session-client'
 import { codexModelCacheKey } from '../helpers/codex-model-cache'
 import { resolveAcpModeForModelSwitch } from '../harness/acp-handler'

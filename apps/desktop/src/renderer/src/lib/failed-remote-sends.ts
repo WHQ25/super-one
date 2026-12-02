@@ -6,7 +6,7 @@ import { buildUpsertFromSession, claimDraftForSession } from '@/stores/chat-stor
 import { projectSandboxFromSettings, sessionFieldsFromSettings, snapshotDraftSettings } from '@/stores/chat-store/helpers/draft-settings'
 import { hasFailedFirstSend } from '@/stores/chat-store/helpers/session-liveness'
 import { keepFailedSendOriginals } from '@/stores/chat-store/helpers/window-messages'
-import { parseRemoteProjectKey } from './remote-project-key'
+import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { toast } from 'sonner'
 
 // Only failed first turns are retained. A retry keeps its last failure until the host accepts it.

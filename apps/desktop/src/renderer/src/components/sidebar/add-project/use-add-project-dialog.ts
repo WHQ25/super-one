@@ -25,7 +25,7 @@ import {
   parseGitHubRepoNameSearchQuery,
   parseGitHubRepoInput,
 } from '@superone/shared/git-remote'
-import { fuzzyMatch } from '@/lib/fuzzy-match'
+import { fuzzyMatch } from '@superone/shared/fuzzy-match'
 import {
   appendBrowsePathSegment,
   ensureBrowseDirectoryPath,

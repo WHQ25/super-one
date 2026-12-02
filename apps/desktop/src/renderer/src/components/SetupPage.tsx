@@ -5,7 +5,7 @@ import { Button } from '@superone/ui/components/ui/button'
 import { useAppStore } from '@/stores/app'
 import { useShallow } from 'zustand/react/shallow'
 import type { SetupEvent } from '@superone/shared/agent-types'
-import { parseAnsiToTailwind } from '@/lib/ansi'
+import { parseAnsiToTailwind } from '@superone/chat-view/presenters/ansi'
 
 function TerminalOutput({ text }: { text: string }): React.JSX.Element {
   const lines = useMemo(() => text.split('\n'), [text])

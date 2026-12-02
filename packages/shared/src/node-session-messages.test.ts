@@ -1,13 +1,13 @@
 /** @vitest-environment node */
 import { describe, expect, it } from 'vitest'
-import { elicitationFormRequest } from '@superone/shared/schema-form'
+import { elicitationFormRequest } from './schema-form'
 import {
   nodePendingInteractionFields,
   nodePendingToPermissionRequest,
   nodePendingToQuestionRequest,
   nodePendingToPlanApprovalRequest,
   nodeStatusToAgentStatus,
-} from './remote-session-messages'
+} from './node-session-messages'
 
 describe('nodePendingToPermissionRequest', () => {
   it('restores declarative form fields and metadata from a node snapshot', () => {

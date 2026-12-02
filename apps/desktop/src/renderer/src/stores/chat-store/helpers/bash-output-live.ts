@@ -10,7 +10,7 @@
  * (~/.grok/sessions, ~/.claude/projects) via tailWatchStart.absolutePath.
  */
 import { isAgentTranscriptAbsolutePath } from '@superone/shared/agent-transcript-path'
-import { parseRemoteProjectKey } from '@/lib/remote-project-key'
+import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { useAppStore } from '../../app'
 import { useChatStore } from '../index'
 

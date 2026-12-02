@@ -6,7 +6,7 @@ import { webcrypto } from 'node:crypto'
 import { hostname } from 'node:os'
 import WebSocket from 'ws'
 import log from '../logger'
-import { resolvePairedDeviceDisplayName } from '../paired-device-name'
+import { resolvePairedDeviceDisplayName } from './paired-device-name'
 import { variant, variantId } from '../variant'
 import type { AgentEvent, ContentBlock, ChatMessage, RemoteDeviceConfig, TerminalEvent } from '@superone/shared/agent-types'
 import { createRelayHeartbeat } from '@superone/shared/relay-heartbeat'
@@ -33,13 +33,13 @@ import {
   computeHmacToken,
   computeRoomId,
 } from './remote-control-crypto'
-import type { RelayFileKeys } from '../relay-file-uploader'
+import type { RelayFileKeys } from './relay-file-uploader'
 import { LanServer, listLanIpAddresses } from '../lan/lan-server'
 import { LanAdvertiser } from '../lan/lan-advertiser'
 import { createLanFileTokenSigner, deriveFileTokenKeyFromExtractable, type LanFileTokenSigner } from '../lan/lan-file-token'
 import type { PhonePushMessage } from '@superone/shared/notification-channels'
-import type { RelayPushTicket } from '../relay-push'
-import { uploadFileToRelay, relayWsToHttp, computeRelayUploadKey, signRelayUploadUrl, downloadAndDecryptRelayFile, deleteRelayFile, type RelayUploadResult, type RelayFileUploadContext } from '../relay-file-uploader'
+import type { RelayPushTicket } from './relay-push'
+import { uploadFileToRelay, relayWsToHttp, computeRelayUploadKey, signRelayUploadUrl, downloadAndDecryptRelayFile, deleteRelayFile, type RelayUploadResult, type RelayFileUploadContext } from './relay-file-uploader'
 
 const PAIRING_TIMEOUT_MS = 3 * 60 * 1000
 const MAX_RECONNECT_DELAY_MS = 30_000
@@ -223,7 +223,7 @@ export class RemoteControlService {
   /** Pushes to paired phones through the relay (`relay-push.ts`); one ticket per message. */
   async sendPhonePushes(messages: readonly PhonePushMessage[]): Promise<RelayPushTicket[]> {
     const { roomKeyHex, relayHttpUrl } = this.relayFileContext()
-    const { sendRelayPushes } = await import('../relay-push')
+    const { sendRelayPushes } = await import('./relay-push')
     return sendRelayPushes({ roomKeyHex, relayHttpUrl }, messages)
   }
 

@@ -8,7 +8,7 @@ import { expect, it } from 'vitest'
  * startup-imported modules may reference it only as types or `import()`.
  */
 it('keeps the phone link crypto out of startup-imported modules', () => {
-  for (const file of ['./remote-control-service.ts', '../lan/lan-server.ts', '../relay-file-uploader.ts']) {
+  for (const file of ['./remote-control-service.ts', '../lan/lan-server.ts', './relay-file-uploader.ts']) {
     const source = readFileSync(new URL(file, import.meta.url), 'utf8')
     const valueImports = source.match(/^import\s+(?!type\b)[^\n]*from\s+'(@superone\/relay-client[^']*|\.\/remote\/phone-link-host|\.\/phone-link-host)'/gm) ?? []
     expect(valueImports, file).toEqual([])

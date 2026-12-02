@@ -19,6 +19,7 @@ import { AgentIpcChannels } from '@superone/shared/agent-types'
 import type { OpenedTabPresentation } from '@superone/shared/layout-control'
 import { browserAutomationCall } from '../browser/browser-automation-bridge'
 import { currentHostActionConnection } from './artifact-registry'
+import { botHomeForSession } from '../bots/bot-tools-scope'
 import { getPreapprovedByPath } from '../miniapp/miniapp-packager'
 import { trace } from '../agent/event-trace'
 import {
@@ -155,26 +156,53 @@ function sessionProjectDir(sessionId: string): string | null {
 }
 
 export function miniappToolDepsForSurface(): MiniappToolDeps {
+  const resolveRoots = (sessionId: string): string[] => {
+    const projectDir = sessionProjectDir(sessionId)
+    const botHome = currentHostActionConnection() === null ? botHomeForSession(sessionId) : null
+    const roots: string[] = []
+    if (projectDir) roots.push(projectDir)
+    if (botHome && botHome !== projectDir) roots.push(botHome)
+    return roots
+  }
+
+  const resolveOwningProjectDir = async (sessionId: string, appId: string): Promise<string | null> => {
+    const roots = resolveRoots(sessionId)
+    if (roots.length === 0 || !miniAppCatalog) return null
+    for (const root of roots) {
+      const apps = await miniAppCatalog.list(root)
+      if (apps.some((app) => app.id === appId)) return root
+    }
+    return roots[0] ?? null
+  }
+
   return {
     getAuthorizedApps: getAuthorizedAppsForSession,
     getAppEntry: getAppToolEntryForSession,
     listInstalledApps: async (sessionId) => {
-      const projectDir = sessionProjectDir(sessionId)
-      if (!projectDir || !miniAppCatalog) return []
-      const apps = await miniAppCatalog.list(projectDir)
-      return apps.map((app) => ({ appId: app.id, tools: app.manifest.tools ?? [] }))
+      const roots = resolveRoots(sessionId)
+      if (roots.length === 0 || !miniAppCatalog) return []
+      const seen = new Set<string>()
+      const out: Array<{ appId: string; tools: MiniAppToolDefinition[] }> = []
+      for (const root of roots) {
+        const apps = await miniAppCatalog.list(root)
+        for (const app of apps) {
+          if (seen.has(app.id)) continue
+          seen.add(app.id)
+          out.push({ appId: app.id, tools: app.manifest.tools ?? [] })
+        }
+      }
+      return out
     },
     authorizeApp: async (sessionId, appId) => {
-      const projectDir = sessionProjectDir(sessionId)
-      if (!projectDir || !miniAppCatalog) return false
-      return (await miniAppCatalog.authorize([appId], projectDir, sessionId)).includes(appId)
+      const owningDir = await resolveOwningProjectDir(sessionId, appId)
+      if (!owningDir || !miniAppCatalog) return false
+      return (await miniAppCatalog.authorize([appId], owningDir, sessionId)).includes(appId)
     },
     openAppView: async (sessionId, appId) => {
-      const projectDir = sessionProjectDir(sessionId)
-      if (!projectDir) throw new Error('Mini-app UIs open only for sessions running on this desktop.')
-      // Grant first, so its tools are callable even while the open waits for this session to be shown.
-      await miniAppCatalog?.authorize([appId], projectDir, sessionId)
-      return await browserAutomationCall(sessionId, 'miniappOpen', { appId, projectDir }) as {
+      const owningDir = await resolveOwningProjectDir(sessionId, appId)
+      if (!owningDir) throw new Error('Mini-app UIs open only for sessions running on this desktop.')
+      await miniAppCatalog?.authorize([appId], owningDir, sessionId)
+      return await browserAutomationCall(sessionId, 'miniappOpen', { appId, projectDir: owningDir }) as {
         status: string
         tab: string
         name: string

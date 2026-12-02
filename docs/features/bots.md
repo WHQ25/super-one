@@ -430,21 +430,42 @@ from the bot's work; it does not confine what an allowed command touches.
 
 A bot's MCP servers live in its harness's project config in `BOT_HOME`
 (`.mcp.json`, Codex `.codex/config.toml`), its skills in `.agents/skills`, its
-mini-apps in its home's app folder (`bots/bot-tools-scope.ts`). Sessions whose
-cwd is `BOT_HOME` read them like any project's. `botToolServers` in the harness
-capabilities says how far a harness carries the servers: wherever the host
-builds the harness's server list (Claude `mcpServers`, Codex thread
-`config.mcp_servers`, the ACP session list, OpenCode's registered servers,
-Cursor's), it adds the bot's through `withBotMcpServers`, so a work session in
-a checkout has them too (`any-cwd`); dsh has no project layer (`none`). Skills
-reach a checkout only where the harness reads `BOT_HOME` as an additional
-directory. When a bot session's turn ends, `bots/bot-tools-reload.ts` compares
-the tool files with what the session launched with. A change to the servers
-alone is reloaded live where the harness supports it (`mcpServersHotReload`:
-Grok, OpenCode, Cursor); any other change, another harness or a failed reload
-rebuilds the runtime. Either way it appends a compact row and sends the bot a
-host turn naming what is available. A harness change copies the bot's servers
-to the new harness.
+mini-apps in its home's app folder (`.superone/apps`, resolved alongside checkout
+work sessions in `mcp/superone-mcp-server.ts`), and custom CLI binaries in
+`BOT_HOME/.tools/bin` (prepended safely into session `PATH` across desktop and
+node runners). `botToolServers` in harness capabilities says how far servers
+carry (`any-cwd` adds carried servers via `withBotMcpServers` / `ensureMcpMerge`,
+`dsh` is `none`).
+
+After installing, updating, or removing tools in `BOT_HOME` (auditing untrusted
+packages in `/tmp` before moving them into `BOT_HOME`), a bot's own session
+(home, routine run, or room seat) calls `bot_tools_reload` (`scope`:
+`all` | `mcp` | `skill` | `miniapp`, optional `continueWith`). `bots/bot-tools-reload.ts`
+(and `NodeBotToolsReloader` in `apps/cli/src/session/node-bot-tools.ts` on
+paired nodes) tracks 3-part fingerprints (`servers`, `skills`, `apps`):
+- Mini-app changes sync in place (`bots/bot-miniapp-sync.ts`) with zero runtime
+  restart.
+- Harnesses with `live` / `next-turn` capability apply MCP and skill updates via
+  native hot-reload (`ClaudeBackend` `setMcpServers` / `reloadSkills`,
+  `CodexBackend` `skills/list { forceReload: true }`, `OpenCode`, `DeepSeek`,
+  `Cursor`, `ACP-Grok`) and return live `mcpServerStatus` probe results.
+- Harnesses or changes requiring `rebuild` return `status: 'pending_reload'`
+  mid-turn and automatically rebuild + resume with `continueWith` once the turn
+  reaches `idle` (also acting as a turn-end fallback if `bot_tools_reload` was
+  omitted, guarded against retry loops and synced across sibling sessions via
+  `bot.toolsGeneration`).
+
+Credentials needed by bot MCP servers use `bot_request_secret` (`mcp/bot-secret-tools.ts`),
+which opens a masked `config_confirm` prompt (handled on desktop and synced in
+memory over authenticated RPC to paired nodes via `bot.syncSecrets` without
+writing secrets to node disks or session event logs). Secrets are stored
+encrypted in desktop SQLite `bot_secrets` (`bots/bot-secrets.ts`), excluded from
+exports, and referenced in MCP `env`/`headers`/`args` via `${superone:secret:<name>}`
+for in-memory substitution. The Bots page Tools panel (`BotToolsPanel.tsx`)
+surfaces live server status/errors, skills, mini-apps, CLI binaries, saved
+secret metadata, and manual reload, enable/disable, uninstall, and secret
+deletion controls (`BOT_CHANNELS` / `bot.*` node RPCs). A harness change copies
+the bot's servers to the new harness.
 
 ## Its own browser
 

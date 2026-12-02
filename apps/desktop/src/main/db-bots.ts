@@ -538,6 +538,9 @@ export function purgeDeletedBotRow(id: string): PurgedBotSessions {
     for (const session of sessions) remove.run(session.id)
     db.prepare('DELETE FROM projects WHERE owner_bot_id = ?').run(id)
     db.prepare('DELETE FROM bot_detached_work_sessions WHERE bot_id = ?').run(id)
+    if (db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'bot_secrets'").get()) {
+      db.prepare('DELETE FROM bot_secrets WHERE bot_id = ?').run(id)
+    }
     db.prepare('DELETE FROM deleted_bots WHERE id = ?').run(id)
     return {
       deletedSessionIds: sessions.map((session) => session.id),

@@ -199,6 +199,10 @@ export function botSkillsDir(botHome: string): string {
   return join(botHome, '.agents', 'skills')
 }
 
+export function botToolsBinDir(botHome: string): string {
+  return join(botHome, '.tools', 'bin')
+}
+
 /**
  * Claude reads `.claude/skills`; it is linked to `.agents/skills` so a bot keeps
  * one skills folder whatever its harness. An existing `.claude/skills` is left alone.

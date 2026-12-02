@@ -75,6 +75,7 @@ import {
 } from './superone-mcp-server'
 import log from '../logger'
 import { resolveMiniappCallConfirm } from './miniapp-call-confirm'
+import { setBotToolScopeResolver } from '../bots/bot-tools-scope'
 import { executeSuperoneMcpTool, listSuperoneMcpTools } from './superone-mcp-tool-surface'
 import {
   clearCodexManagedCapabilityPolicy,
@@ -1016,6 +1017,8 @@ describe('agent access to installed mini-apps', () => {
     setMiniAppCatalog(null)
     setSessionHostProvider(null as never)
     unregisterAppTools(SID, 'notes')
+    unregisterAppTools(SID, 'bot-app')
+    setBotToolScopeResolver(null)
   })
 
   it('lists and calls an app the user never mentioned, granting it on the first call', async () => {
@@ -1037,5 +1040,35 @@ describe('agent access to installed mini-apps', () => {
 
   it('is not host-owned: opening an app goes through the harness permission review', () => {
     expect(isToolPreapproved('mcp__superone__miniapp_open', { appId: 'notes' })).toBe(false)
+  })
+
+  it('inherits bot home mini-apps in checkout work sessions with checkout winning on collision', async () => {
+    setBotToolScopeResolver((sessionId) => (sessionId === SID ? { home: '/bots/b1', harnessId: 'claude' } : null))
+    const authorize = vi.fn(async (appIds: string[], projectDir: string, sessionId: string) => {
+      registerAppToolsPreapproved(sessionId, projectDir, appIds[0]!, makeTools('run'))
+      return appIds
+    })
+    setMiniAppCatalog({
+      list: async (dir) => {
+        if (dir === '/proj-agent') return [{ id: 'notes', manifest: { tools: makeTools('checkout_add') } }]
+        if (dir === '/bots/b1') {
+          return [
+            { id: 'notes', manifest: { tools: makeTools('bot_add') } },
+            { id: 'bot-app', manifest: { tools: makeTools('run') } },
+          ]
+        }
+        return []
+      },
+      authorize,
+    })
+
+    const list = JSON.parse((await executeSuperoneMcpTool(SID, 'miniapp_list', {})).content[0].text)
+    expect(list.apps.map((app: { appId: string }) => app.appId)).toEqual(['notes', 'bot-app'])
+    const notesApp = list.apps.find((app: { appId: string }) => app.appId === 'notes')
+    expect(notesApp.tools[0].name).toBe('checkout_add')
+
+    const called = await executeSuperoneMcpTool(SID, 'miniapp_call', { appId: 'bot-app', tool: 'run', input: {} })
+    expect(called.isError).toBeUndefined()
+    expect(authorize).toHaveBeenCalledWith(['bot-app'], '/bots/b1', SID)
   })
 })

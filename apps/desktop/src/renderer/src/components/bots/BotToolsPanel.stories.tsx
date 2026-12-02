@@ -19,15 +19,24 @@ export const Several: Story = {
     api: botApiFixture([botFixture()], {
       tools: {
         support: 'any-cwd',
-        servers: [{ name: 'github', type: 'stdio', disabled: false }, { name: 'sentry', type: 'http', disabled: false }, { name: 'old-jira', type: 'stdio', disabled: true }],
+        servers: [
+          { name: 'github', type: 'stdio', disabled: false, status: 'connected', tools: ['search_code', 'get_issue'] },
+          { name: 'sentry', type: 'http', disabled: false, status: 'failed', error: 'HTTP 401 Unauthorized' },
+          { name: 'linear', type: 'http', disabled: false, status: 'missing-secret', missingSecrets: ['linear_api_key'] },
+          { name: 'old-jira', type: 'stdio', disabled: true, status: 'disabled' },
+        ],
         skills: ['release-notes', 'triage'],
         apps: ['ci-dashboard'],
+        cliTools: ['ci-helper'],
+        secrets: [
+          { name: 'github_token', label: 'GitHub Token', description: 'Read-only repository scope', updatedAt: 1700000000000 },
+        ],
       },
     }),
   },
 }
 export const HomeOnlyHarness: Story = {
-  args: { botId: 'bot-ci', api: botApiFixture([botFixture()], { tools: { support: 'home-only', servers: [{ name: 'github', type: 'stdio', disabled: false }], skills: [], apps: [] } }) },
+  args: { botId: 'bot-ci', api: botApiFixture([botFixture()], { tools: { support: 'home-only', servers: [{ name: 'github', type: 'stdio', disabled: false, status: 'connected' }], skills: [], apps: [] } }) },
 }
 export const UnsupportedHarness: Story = {
   args: { botId: 'bot-ci', api: botApiFixture([botFixture()], { tools: { support: 'none', servers: [], skills: [], apps: [] } }) },

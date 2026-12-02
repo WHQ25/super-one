@@ -1,5 +1,5 @@
 import type { HostActionSuperoneToolDescriptor } from './host-action-superone-descriptors'
-import { BOT_APPLY_DESCRIPTION, BOT_DELETE_DESCRIPTION, BOT_LIST_DESCRIPTION, MESSAGE_REACT_DESCRIPTION, NOTIFY_USER_DESCRIPTION, ROOM_READ_DESCRIPTION, ROOM_SEND_DESCRIPTION, WORK_SESSION_ANSWER_DESCRIPTION } from '../superone-tool-descriptions'
+import { BOT_APPLY_DESCRIPTION, BOT_DELETE_DESCRIPTION, BOT_LIST_DESCRIPTION, BOT_REQUEST_SECRET_DESCRIPTION, BOT_TOOLS_RELOAD_DESCRIPTION, MESSAGE_REACT_DESCRIPTION, NOTIFY_USER_DESCRIPTION, ROOM_READ_DESCRIPTION, ROOM_SEND_DESCRIPTION, WORK_SESSION_ANSWER_DESCRIPTION } from '../superone-tool-descriptions'
 import { BOT_HARNESS_IDS } from '../bot'
 import { ROOM_MESSAGE_MAX, ROOM_READ_LIMIT_DEFAULT, ROOM_READ_LIMIT_MAX } from '../bot-rooms'
 import { WORK_REQUEST_ANSWER_MAX, WORK_REQUEST_ANSWERS_MAX, WORK_REQUEST_REASON_MAX } from '../bot-work-requests'
@@ -117,6 +117,61 @@ export const MESSAGE_REACT_INPUT_SCHEMA = {
   additionalProperties: false,
 }
 
+export const BOT_TOOLS_RELOAD_CONTINUE_MAX = 1000
+
+export const BOT_TOOLS_RELOAD_INPUT_SCHEMA = {
+  type: 'object',
+  properties: {
+    scope: {
+      type: 'string',
+      enum: ['all', 'mcp', 'skill', 'miniapp'],
+      description: 'Which tool category changed. Omit or pass "all" to detect and reload everything changed in your bot home.',
+    },
+    continueWith: {
+      type: 'string',
+      maxLength: BOT_TOOLS_RELOAD_CONTINUE_MAX,
+      description: 'Short handoff note (max 1000 chars) passed back to you after a session rebuild if the harness cannot hot-reload mid-turn.',
+    },
+  },
+  additionalProperties: false,
+}
+
+export const BOT_REQUEST_SECRET_LABEL_MAX = 120
+export const BOT_REQUEST_SECRET_DESCRIPTION_MAX = 500
+export const BOT_SECRET_NAME_PATTERN = '^[a-zA-Z][a-zA-Z0-9_-]{0,63}$'
+
+export const BOT_REQUEST_SECRET_INPUT_SCHEMA = {
+  type: 'object',
+  properties: {
+    name: {
+      type: 'string',
+      pattern: BOT_SECRET_NAME_PATTERN,
+      description: 'Secret key name (letters, digits, _ or -, e.g. "github_token").',
+    },
+    label: {
+      type: 'string',
+      minLength: 1,
+      maxLength: BOT_REQUEST_SECRET_LABEL_MAX,
+      description: 'Human-readable label shown in the masked entry card (e.g. "GitHub Personal Access Token").',
+    },
+    description: {
+      type: 'string',
+      maxLength: BOT_REQUEST_SECRET_DESCRIPTION_MAX,
+      description: 'Optional explanation of why this secret is needed and minimal required scopes.',
+    },
+    helpUrl: {
+      type: 'string',
+      description: 'Optional https:// URL where the user can create or copy the token.',
+    },
+    replace: {
+      type: 'boolean',
+      description: 'Defaults to false. If false and the secret already exists, returns immediately without prompting.',
+    },
+  },
+  required: ['name', 'label'],
+  additionalProperties: false,
+}
+
 /** Every bot's own sessions (home, run, room); not work sessions or reviews. */
 export const HOST_ACTION_BOT_NOTIFY_DESCRIPTORS: HostActionSuperoneToolDescriptor[] = [
   { name: 'notify_user', description: NOTIFY_USER_DESCRIPTION, inputSchema: NOTIFY_USER_INPUT_SCHEMA },
@@ -124,6 +179,8 @@ export const HOST_ACTION_BOT_NOTIFY_DESCRIPTORS: HostActionSuperoneToolDescripto
   { name: 'room_read', description: ROOM_READ_DESCRIPTION, inputSchema: ROOM_READ_INPUT_SCHEMA },
   { name: 'work_session_answer', description: WORK_SESSION_ANSWER_DESCRIPTION, inputSchema: WORK_SESSION_ANSWER_INPUT_SCHEMA },
   { name: 'message_react', description: MESSAGE_REACT_DESCRIPTION, inputSchema: MESSAGE_REACT_INPUT_SCHEMA },
+  { name: 'bot_tools_reload', description: BOT_TOOLS_RELOAD_DESCRIPTION, inputSchema: BOT_TOOLS_RELOAD_INPUT_SCHEMA },
+  { name: 'bot_request_secret', description: BOT_REQUEST_SECRET_DESCRIPTION, inputSchema: BOT_REQUEST_SECRET_INPUT_SCHEMA },
 ]
 
 export const HOST_ACTION_BOT_DESCRIPTORS: HostActionSuperoneToolDescriptor[] = [

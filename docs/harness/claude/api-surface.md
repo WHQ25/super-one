@@ -154,12 +154,12 @@ Methods of the `Query` returned by `query()`.
 | `reinitialize` | unused | Would re-send `initialize` after a transport gap to get back pending `can_use_tool` and dialog requests. | — |
 | `reloadOutputStyles` | unused | Would re-read the output-style directories in the middle of a session. | — |
 | `reloadPlugins` | used | Reloads plugins from disk after a plugin install, toggle or option change (desktop Plugins page, node plugin RPCs), and on user request; the answer refreshes the slash list and a non-zero `error_count` shows a plugin notice. `addPlugins` is unused (backlog #22). | `apps/desktop/src/main/session/backends/claude-backend.ts`, `apps/desktop/src/main/agent/agent-service.ts`, `apps/cli/src/session/claude-turn-runner.ts` |
-| `reloadSkills` | unused | Would refresh the skill list without restarting. SuperOne passes `skills` at spawn instead. | — |
+| `reloadSkills` | used | Refreshes the skill list on a live session without restarting, followed by `supportedCommands()` for slash-menu updates (`ClaudeBackend.reloadSkills`, `claude-turn-runner.ts`). | `apps/desktop/src/main/session/backends/claude-backend.ts`, `apps/cli/src/session/claude-turn-runner.ts` |
 | `rewindFiles` | used | Checkpoint restore and dry-run preview (`enableFileCheckpointing: true`) on the desktop session and the node live session. The renderer's rewind action starts it. | `apps/desktop/src/main/session/backends/claude-backend.ts`, `packages/claude/src/claude-live-session.ts`, `apps/cli/src/session/claude-turn-runner.ts` |
 | `seedReadState` | unused | Would seed the Read cache so an Edit works after its Read was removed from context. | — |
 | `setMaxThinkingTokens` | deprecated | Deprecated upstream in favor of the `thinking` option, set at spawn. | — |
 | `setMcpPermissionModeOverride` | unused | Would pin a stricter per-MCP-server permission mode (`default`/`auto`). | — |
-| `setMcpServers` | unused | Would replace the dynamic MCP server set live. SuperOne's `reloadMcpServers` is a no-op because the in-process SDK server reflects its tools on each turn. | — |
+| `setMcpServers` | used | Replaces the live dynamic MCP server set (`{ superone, ...botServers }`) on session start/reload while retaining the in-process `superone` transport (`ClaudeBackend.reloadMcpServers`, `claude-turn-runner.ts`). | `apps/desktop/src/main/session/backends/claude-backend.ts`, `apps/cli/src/session/claude-turn-runner.ts` |
 | `setModel` | used | Switches the model on a live desktop session, from the model picker and from each turn's `request.model`. | `apps/desktop/src/main/session/backends/claude-backend.ts` |
 | `setPermissionMode` | used | Changes permission mode on a live desktop session (plan toggle, mode picker, remote command); SuperOne's `agent` mode is sent as `default`. | `apps/desktop/src/main/session/backends/claude-backend.ts` |
 | `stopTask` | used | Stops a single background task from the desktop status bar (`ChatStatusBar` → `Session` stop-task command). | `apps/desktop/src/main/session/backends/claude-backend.ts`, `apps/desktop/src/main/session/session.ts` |
@@ -289,14 +289,14 @@ Control-protocol request subtypes. Most are sent by a `Query` method or an `Opti
 | `mcp_message` | used | via SDK MCP servers (`type: 'sdk'`); the in-process `superone` server on desktop and the host-action server on node. | `apps/desktop/src/main/agent/claude-query.ts`, `apps/desktop/src/main/mcp/superone-mcp-server.ts`, `apps/cli/src/session/host-action-mcp-server.ts` |
 | `mcp_read_resource` | used | via `readMcpResource`; MCP Apps View resources. | `packages/claude/src/mcp-apps.ts`, `apps/desktop/src/main/session/backends/claude-backend.ts`, `apps/cli/src/session/claude-turn-runner.ts` |
 | `mcp_reconnect` | used | via `reconnectMcpServer`; desktop MCP settings save, and after a relayed MCP Apps OAuth callback. | `apps/desktop/src/main/session/backends/claude-backend.ts`, `packages/claude/src/mcp-apps.ts` |
-| `mcp_set_servers` | unused | via `setMcpServers` (never called); would swap the dynamic MCP servers live. | — |
+| `mcp_set_servers` | used | via `setMcpServers`; live sync/reload of bot MCP servers while keeping in-process `superone` attached. | `apps/desktop/src/main/session/backends/claude-backend.ts`, `apps/cli/src/session/claude-turn-runner.ts` |
 | `mcp_status` | used | via `mcpServerStatus`; desktop MCP status panel, remote command and the MCP Apps catalog. | `packages/claude/src/mcp-apps.ts`, `apps/desktop/src/main/session/backends/claude-backend.ts`, `apps/cli/src/session/claude-turn-runner.ts` |
 | `mcp_toggle` | used | via `toggleMcpServer`; desktop MCP enable/disable/delete. | `apps/desktop/src/main/session/backends/claude-backend.ts` |
 | `read_file` | unused | via `readFile` (never called); would read files through the CLI's permission gate. | — |
 | `register_repo_root` | unused | No Query wrapper; would add a working-directory root and reload CLAUDE.md/skills/plugins. SuperOne uses `applyFlagSettings` for additional directories instead. | — |
 | `reload_output_styles` | unused | via `reloadOutputStyles` (never called). | — |
 | `reload_plugins` | used | via `reloadPlugins`; desktop plugin install/toggle refresh. | `apps/desktop/src/main/session/backends/claude-backend.ts` |
-| `reload_skills` | unused | via `reloadSkills` (never called). | — |
+| `reload_skills` | used | via `reloadSkills`; hot-reloads skills without restarting the Claude process. | `apps/desktop/src/main/session/backends/claude-backend.ts`, `apps/cli/src/session/claude-turn-runner.ts` |
 | `rename_session` | unused | No Query wrapper; would set the CLI session title. SuperOne keeps titles in its own DB (`db-sessions.renameSession`). | — |
 | `request_user_dialog` | unused | via Options.onUserDialog (not set, no `supportedDialogKinds`); would let the host draw tool-driven blocking dialogs. | — |
 | `rewind_files` | used | via `rewindFiles`; desktop and node live-session checkpoint restore and dry-run. | `apps/desktop/src/main/session/backends/claude-backend.ts`, `packages/claude/src/claude-live-session.ts`, `apps/cli/src/session/claude-turn-runner.ts` |

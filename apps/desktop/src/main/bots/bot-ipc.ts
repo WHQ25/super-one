@@ -4,7 +4,7 @@ import type { RoomPostOptions } from '@superone/shared/bot-rooms'
 import { BOT_CHANNELS } from '@superone/shared/bot-management'
 import { BOT_HARNESS_IDS, parseBotSpec, type BotConfirmEnvironmentOption } from '@superone/shared/bot'
 import { isEnvironment } from '@superone/shared/environment/client-view'
-import type { BotAccessChange, BotFileRef, BotImportContents } from '@superone/shared/bot-management'
+import type { BotAccessChange, BotFileRef, BotImportContents, BotToolKind } from '@superone/shared/bot-management'
 import { getBotService, type BotService } from './bot-service'
 import { getRoomFloor } from './bot-rooms'
 import { botNodeId } from './bot-node'
@@ -214,8 +214,62 @@ export function registerBotIpc(ipc: Pick<IpcMain, 'handle'>): void {
     const bots = service()
     const summary = bots.get(botId)
     if (!summary) throw new Error(`Bot not found: ${botId}`)
-    const { botToolInventory } = await import('./bot-tools-scope')
-    return botToolInventory(summary.homePath, summary.harnessId)
+    const row = getBotRow(botId)
+    if (row && botNodeId(row)) {
+      const { nodeBotToolsView } = await import('./bot-node')
+      return nodeBotToolsView(row)
+    }
+    const { buildBotToolsView } = await import('./bot-tools-manage')
+    return buildBotToolsView(botId, summary.homePath, summary.harnessId)
+  })
+  ipc.handle(BOT_CHANNELS.reloadTools, async (_event, botId: string) => {
+    const summary = service().get(botId)
+    if (!summary) throw new Error(`Bot not found: ${botId}`)
+    const row = getBotRow(botId)
+    if (row && botNodeId(row)) {
+      const { nodeReloadBotTools } = await import('./bot-node')
+      return nodeReloadBotTools(row)
+    }
+    const { reloadBotToolsLocal } = await import('./bot-tools-manage')
+    return reloadBotToolsLocal(botId, summary.homePath, summary.harnessId)
+  })
+  ipc.handle(BOT_CHANNELS.removeTool, async (_event, botId: string, kind: BotToolKind, name: string) => {
+    const summary = service().get(botId)
+    if (!summary) throw new Error(`Bot not found: ${botId}`)
+    const row = getBotRow(botId)
+    if (row && botNodeId(row)) {
+      const { nodeRemoveBotTool } = await import('./bot-node')
+      return nodeRemoveBotTool(row, kind, name)
+    }
+    const { removeBotToolLocal } = await import('./bot-tools-manage')
+    return removeBotToolLocal(botId, summary.homePath, summary.harnessId, kind, name)
+  })
+  ipc.handle(BOT_CHANNELS.toggleMcpServer, async (_event, botId: string, name: string, disabled: boolean) => {
+    const summary = service().get(botId)
+    if (!summary) throw new Error(`Bot not found: ${botId}`)
+    const row = getBotRow(botId)
+    if (row && botNodeId(row)) {
+      const { nodeToggleBotMcpServer } = await import('./bot-node')
+      return nodeToggleBotMcpServer(row, name, disabled === true)
+    }
+    const { toggleBotMcpServerLocal } = await import('./bot-tools-manage')
+    return toggleBotMcpServerLocal(botId, summary.homePath, summary.harnessId, name, disabled === true)
+  })
+  ipc.handle(BOT_CHANNELS.deleteSecret, async (_event, botId: string, name: string) => {
+    const summary = service().get(botId)
+    if (!summary) throw new Error(`Bot not found: ${botId}`)
+    const row = getBotRow(botId)
+    if (row && botNodeId(row)) {
+      const [{ deleteBotSecret }, { nodeReloadBotTools, syncNodeBotSecrets }] = await Promise.all([
+        import('./bot-secrets'),
+        import('./bot-node'),
+      ])
+      deleteBotSecret(botId, name)
+      await syncNodeBotSecrets(row).catch(() => undefined)
+      return nodeReloadBotTools(row)
+    }
+    const { deleteBotSecretLocal } = await import('./bot-tools-manage')
+    return deleteBotSecretLocal(botId, summary.homePath, summary.harnessId, name)
   })
   ipc.handle(BOT_CHANNELS.checkouts, async (_event, botId: string) => {
     service()

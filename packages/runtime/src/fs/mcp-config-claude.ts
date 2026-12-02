@@ -198,6 +198,33 @@ function authorizeProjectMcpServer(name: string, cwd: string, opts?: ClaudeMcpOp
   writeJsonFile(filePath, data)
 }
 
+export function authorizeProjectMcpServers(names: readonly string[], cwd: string, opts?: ClaudeMcpOptions): void {
+  if (names.length === 0) return
+  const filePath = getUserConfigPath(opts)
+  const data = readJsonFile(filePath)
+  if (!data.projects || typeof data.projects !== 'object') {
+    data.projects = {}
+  }
+  const projects = data.projects as Record<string, Record<string, unknown>>
+  if (!projects[cwd] || typeof projects[cwd] !== 'object') {
+    projects[cwd] = {}
+  }
+  const project = projects[cwd]!
+  project.hasTrustDialogAccepted = true
+  const enabled = Array.isArray(project.enabledMcpjsonServers)
+    ? [...(project.enabledMcpjsonServers as string[])]
+    : []
+  for (const name of names) {
+    if (!enabled.includes(name)) enabled.push(name)
+  }
+  project.enabledMcpjsonServers = enabled
+  const nameSet = new Set(names)
+  project.disabledMcpjsonServers = Array.isArray(project.disabledMcpjsonServers)
+    ? (project.disabledMcpjsonServers as unknown[]).filter((n) => !nameSet.has(String(n)))
+    : []
+  writeJsonFile(filePath, data)
+}
+
 export function saveClaudeMcpConfig(
   name: string,
   config: Partial<Pick<McpServerConfig, 'type' | 'command' | 'args' | 'env' | 'url' | 'headers' | 'bearerTokenFile'>>,

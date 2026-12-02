@@ -37,6 +37,8 @@ import { dispatchHarnessResourcesRpc, HARNESS_RESOURCES_RPC_METHODS } from './ha
 import { createClaudeAccountMethods } from '@superone/runtime/server/rpc-claude-accounts'
 import { listNodeClaudeAccounts, setNodeDefaultClaudeAccount } from '../session/claude-accounts'
 import { dispatchVoiceRpc, VOICE_RPC_METHODS } from './voice-handlers'
+import { BOT_TOOLS_RPC_METHODS, dispatchBotToolsRpc } from './bot-tools-handlers'
+import type { NodeBotToolsReloader } from '../session/node-bot-tools'
 
 const claudeAccounts = createClaudeAccountMethods(listNodeClaudeAccounts, setNodeDefaultClaudeAccount)
 
@@ -80,6 +82,7 @@ export interface RpcContext
   automationService: AutomationService
   /** Session-layer provider profiles (claude-base, custom multi-profile, …). */
   sessionProviders: SessionProviderStore
+  botToolsReloader?: NodeBotToolsReloader
 }
 
 /** Capability flags the CLI node sets as policy; its methods follow from its ports and extensions. */
@@ -107,6 +110,7 @@ export const CLI_EXTENSION_METHODS: ReadonlySet<string> = new Set([
   ...CODEX_RPC_METHODS,
   ...claudeAccounts.methods,
   ...VOICE_RPC_METHODS,
+  ...BOT_TOOLS_RPC_METHODS,
 ])
 
 /** Serve one node RPC with the shared families plus the CLI's own. */
@@ -195,6 +199,12 @@ export async function dispatchCliRpc(method: string, payload: unknown, ctx: RpcC
 
   const accounts = await claudeAccounts.dispatch(method, payload, ctx)
   if (accounts) return accounts
+
+  const botTools = await dispatchBotToolsRpc(method, payload, {
+    client: ctx.client,
+    botToolsReloader: ctx.botToolsReloader,
+  })
+  if (botTools) return botTools
 
   return null
 }

@@ -220,4 +220,46 @@ describe('ensureMcpMerge', () => {
       http_headers: { A: '1' },
     })
   })
+
+  it('carries bot home MCP servers into worktree sessions with checkout precedence and in-memory secret resolution', () => {
+    const botHome = join(home, 'bot-home')
+    const worktree = join(botHome, 'projects', 'app')
+    mkdirSync(botHome, { recursive: true })
+    mkdirSync(worktree, { recursive: true })
+    saveMcpConfig(
+      'claude',
+      'github',
+      { type: 'stdio', command: 'bot-gh', env: { TOKEN: '${superone:secret:gh_token}' } },
+      'project',
+      botHome,
+    )
+    saveMcpConfig(
+      'claude',
+      'shared',
+      { type: 'stdio', command: 'bot-shared' },
+      'project',
+      botHome,
+    )
+    saveMcpConfig(
+      'claude',
+      'shared',
+      { type: 'stdio', command: 'worktree-shared' },
+      'project',
+      worktree,
+    )
+
+    const result = ensureMcpMerge({
+      provider: 'claude',
+      cwd: worktree,
+      homeDir: home,
+      botHome,
+      botSecrets: (name) => (name === 'gh_token' ? 'ghp_resolved' : null),
+    })
+
+    expect(result.claudeMcpServers.shared).toMatchObject({ command: 'worktree-shared' })
+    expect(result.claudeMcpServers.github).toMatchObject({
+      command: 'bot-gh',
+      env: { TOKEN: 'ghp_resolved' },
+    })
+  })
 })

@@ -705,6 +705,10 @@ export class CursorBackend implements SessionBackend {
     await runtime.reload()
   }
 
+  async reloadSkills(): Promise<void> {
+    await this.reloadMcpServers()
+  }
+
   async reloadPlugins(): Promise<boolean> {
     try {
       await (await this.ensureRuntime()).reload()

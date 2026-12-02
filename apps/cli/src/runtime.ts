@@ -53,6 +53,7 @@ import {
 import { createDraftStore, DraftControl } from '@superone/runtime/drafts'
 import { ArtifactZoneService } from '@superone/runtime/workspace'
 import { withSessionZone } from './session/session-zone-runner'
+import { NodeBotToolsReloader, type BotToolsReloadScope } from './session/node-bot-tools'
 import { recordNodeRestartResumes, resumeNodeSessionsAfterRestart } from './session/restart-resume'
 import {
   createSessionProviderStore,
@@ -81,8 +82,8 @@ export interface NodeRuntime {
   automations: AutomationStore
   automationService: AutomationService
   sessionProviders: SessionProviderStore
-  /** Loopback Host Action MCP (browser_snapshot → desktop). Null when disabled. */
   hostActionMcp: HostActionMcpServerHandle | null
+  botToolsReloader: NodeBotToolsReloader
   server: NodeServerHandle
   startedAt: number
   stop(): Promise<void>
@@ -141,6 +142,7 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
   // CollaborationService in-process (late-bound — created after sessions).
   let sessionsRef: SessionRuntime | null = null
   let collaborationRef: CollaborationService | null = null
+  let botToolsReloaderRef: NodeBotToolsReloader | null = null
 
   // terminal_* run on this node's PTYs; the terminal prompt is a permission on the session.
   const terminalTools = createNodeTerminalTools({
@@ -197,6 +199,16 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
     botWork: (sessionId, args) => {
       if (!collaborationRef) throw Object.assign(new Error('collab not ready'), { code: 'failed_precondition' })
       return collaborationRef.answerBotWork(sessionId, args)
+    },
+    botToolsReload: async (sessionId, args) => {
+      if (!botToolsReloaderRef) {
+        return { ok: false, status: 'failed', mode: 'unsupported', added: [], removed: [], servers: [], skills: [], apps: [], cliTools: [], error: 'Bot tools reloader not ready' }
+      }
+      return botToolsReloaderRef.reloadForSession(sessionId, {
+        scope: args.scope as BotToolsReloadScope | undefined,
+        continueWith: typeof args.continueWith === 'string' ? args.continueWith : undefined,
+        midTurn: true,
+      })
     },
     collab: {
       suggestTask: (sessionId, args) => {
@@ -298,6 +310,7 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
             const cfg = hostActionMcp.getHttpConfig(sessionId)
             return { url: cfg.url, headers: cfg.headers }
           },
+          resolveBotTools: (sessionId) => botToolsReloaderRef?.resolveBotToolsForSession(sessionId) ?? null,
         })),
     paths.syncRoot,
   )
@@ -357,6 +370,11 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
     },
   )
   sessionsRef = sessions
+  const botToolsReloader = new NodeBotToolsReloader({
+    sessions,
+    runner: turnRunner,
+  })
+  botToolsReloaderRef = botToolsReloader
   const sessionListNotices = createNodeSessionListNotices({
     environmentId: identity.environmentId,
     listSessions: () => sessions.list(),
@@ -368,6 +386,7 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
   const stopSessionListNotices = sessions.onEventsAppended((envelope) => {
     sessionListNotices.onSessionEvent(envelope)
     sessions.scheduledSends.observe(envelope)
+    botToolsReloader.observeEvent(envelope)
   })
   const sessionProviders = createSessionProviderStore(db)
   const collaboration = new CollaborationService({
@@ -432,6 +451,7 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
     startedAt,
     simulatedHarness,
     topicNotices: sessionListNotices.topicNotices,
+    botToolsReloader,
   })
 
   sessions.scheduledSends.start(sessionListNotices.scheduledSendChanged, simulatedHarness ? 200 : undefined)
@@ -499,6 +519,7 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
     automationService,
     sessionProviders,
     hostActionMcp,
+    botToolsReloader,
     server,
     startedAt,
     async stop() {

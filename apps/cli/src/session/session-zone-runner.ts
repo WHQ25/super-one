@@ -42,5 +42,18 @@ export function withSessionZone(runner: TurnRunner, syncRoot: string): TurnRunne
   wrapped.disposeAll = runner.disposeAll
   wrapped.listActiveRuntimes = runner.listActiveRuntimes
   wrapped.codexVoice = runner.codexVoice
+  const ext = runner as TurnRunner & {
+    reloadMcpServers?: (sessionId: string) => Promise<unknown>
+    reloadSkills?: (sessionId: string) => Promise<void>
+    getMcpServerStatus?: (sessionId: string) => Promise<unknown>
+  }
+  const wExt = wrapped as TurnRunner & {
+    reloadMcpServers?: (sessionId: string) => Promise<unknown>
+    reloadSkills?: (sessionId: string) => Promise<void>
+    getMcpServerStatus?: (sessionId: string) => Promise<unknown>
+  }
+  wExt.reloadMcpServers = ext.reloadMcpServers
+  wExt.reloadSkills = ext.reloadSkills
+  wExt.getMcpServerStatus = ext.getMcpServerStatus
   return wrapped
 }

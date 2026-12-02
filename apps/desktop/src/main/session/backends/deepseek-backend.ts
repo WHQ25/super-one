@@ -534,6 +534,12 @@ export class DeepseekBackend implements SessionBackend {
 
   async reloadMcpServers(): Promise<void> {}
 
+  async reloadSkills(): Promise<void> {
+    if (!this.runtime || !this.agent) return
+    const commands = await this.runtime.userSkills(this.agent.sessionId)
+    this.emit({ type: 'session_commands', commands, scope: 'session' })
+  }
+
   async reloadPlugins(): Promise<boolean> {
     return false
   }

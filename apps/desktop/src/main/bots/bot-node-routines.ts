@@ -18,7 +18,7 @@ import { botPermissionCeiling, type BotRuntime } from '@superone/shared/bot'
 import type { AutomationUpdateRequest, NodeAutomation } from '@superone/shared/environment/automation-rpc'
 import { botNodeRoutineHolds, getBotRow, holdBotNodeRoutine, listBotRows, releaseBotNodeRoutine, setBotSandboxSchedule, type BotRow } from '../db-bots'
 import log from '../logger'
-import { botNodeId, prepareNodeLaunch, resolveBotNode, setNodeBotPaused } from './bot-node'
+import { botNodeId, prepareNodeLaunch, resolveBotNode, setNodeBotPaused, syncNodeBotSecrets } from './bot-node'
 
 type RunConfigFields = { model?: string; effort?: string; reasoningEffort?: string; permissionMode?: string; permissionPreset?: string; sandboxMode?: string; acpAgentId?: string; apiProviderId?: string | null }
 
@@ -372,6 +372,7 @@ export async function syncNodeBotsOn(environmentId: string): Promise<void> {
         // A pause or an edit may have been saved while this waited, or the bot moved away.
         const bot = getBotRow(id)
         if (!bot || botNodeId(bot) !== environmentId) return 0
+        await syncNodeBotSecrets(bot, environmentId).catch((err: unknown) => log.warn('[bots] secrets of %s on its node were not synced: %s', id, String(err)))
         const synced = await syncNodeBotRoutines(bot, { environmentId })
         // A node that was reset, or that the bot was moved to while paused, hears the pause again; a repeat stops nothing.
         await setNodeBotPaused(bot, !!bot.pausedAt, environmentId)

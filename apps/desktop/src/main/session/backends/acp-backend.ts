@@ -13,6 +13,7 @@ import { buildAnsweredQuestionInput } from '@superone/shared/ask-user-question'
 import { MonitorSessionHold } from '@superone/shared/monitor-session-hold'
 import { isAcpEffortConfigId } from '@superone/shared/effort-labels'
 import type { RequestPermissionRequest, RequestPermissionResponse } from '@agentclientprotocol/sdk'
+import { botCliEnvForSession, botToolsBinPath } from '../../bots/bot-tools-scope'
 import log from '../../logger'
 import {
   recordAntigravityFromUsage,
@@ -791,7 +792,9 @@ export class AcpBackend implements SessionBackend {
       accountId: this.config.accountId,
       command: this.config.command,
       args: this.config.args,
-      env: this.config.env,
+      env: botToolsBinPath(this.startOpts?.sessionId)
+        ? (botCliEnvForSession(this.startOpts?.sessionId, this.config.env) as Record<string, string>)
+        : this.config.env,
       cwd: undefined as string | undefined,
       defaultCwd: desiredCwd,
     }

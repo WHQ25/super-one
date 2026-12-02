@@ -1,7 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
-import { BOT_APPLY_DESCRIPTION, BOT_DELETE_DESCRIPTION, BOT_LIST_DESCRIPTION, MESSAGE_REACT_DESCRIPTION, NOTIFY_USER_DESCRIPTION, ROOM_READ_DESCRIPTION, ROOM_SEND_DESCRIPTION, WORK_SESSION_ANSWER_DESCRIPTION } from '@superone/shared/superone-tool-descriptions'
-import { BOT_APPLY_INPUT_SCHEMA, BOT_DELETE_INPUT_SCHEMA, BOT_LIST_INPUT_SCHEMA, MESSAGE_REACT_INPUT_SCHEMA, NOTIFY_USER_INPUT_SCHEMA, NOTIFY_USER_MESSAGE_MAX, ROOM_READ_INPUT_SCHEMA, ROOM_SEND_INPUT_SCHEMA, WORK_SESSION_ANSWER_INPUT_SCHEMA } from '@superone/shared/environment/host-action-bot-descriptors'
+import { BOT_APPLY_DESCRIPTION, BOT_DELETE_DESCRIPTION, BOT_LIST_DESCRIPTION, BOT_REQUEST_SECRET_DESCRIPTION, BOT_TOOLS_RELOAD_DESCRIPTION, MESSAGE_REACT_DESCRIPTION, NOTIFY_USER_DESCRIPTION, ROOM_READ_DESCRIPTION, ROOM_SEND_DESCRIPTION, WORK_SESSION_ANSWER_DESCRIPTION } from '@superone/shared/superone-tool-descriptions'
+import { BOT_APPLY_INPUT_SCHEMA, BOT_DELETE_INPUT_SCHEMA, BOT_LIST_INPUT_SCHEMA, BOT_REQUEST_SECRET_DESCRIPTION_MAX, BOT_REQUEST_SECRET_INPUT_SCHEMA, BOT_REQUEST_SECRET_LABEL_MAX, BOT_SECRET_NAME_PATTERN, BOT_TOOLS_RELOAD_CONTINUE_MAX, BOT_TOOLS_RELOAD_INPUT_SCHEMA, MESSAGE_REACT_INPUT_SCHEMA, NOTIFY_USER_INPUT_SCHEMA, NOTIFY_USER_MESSAGE_MAX, ROOM_READ_INPUT_SCHEMA, ROOM_SEND_INPUT_SCHEMA, WORK_SESSION_ANSWER_INPUT_SCHEMA } from '@superone/shared/environment/host-action-bot-descriptors'
 import { BOT_HARNESS_IDS } from '@superone/shared/bot'
 import { ROOM_MESSAGE_MAX, ROOM_READ_LIMIT_MAX } from '@superone/shared/bot-rooms'
 import { WORK_REQUEST_ANSWER_MAX, WORK_REQUEST_ANSWERS_MAX, WORK_REQUEST_REASON_MAX } from '@superone/shared/bot-work-requests'
@@ -84,6 +84,31 @@ export function registerBotSessionTools(server: McpServer, deps: BuiltInSuperone
       },
     },
     async (args) => (await import('./bot-react-tools')).messageReactHandler(args, deps),
+  )
+  server.registerTool(
+    'bot_tools_reload',
+    {
+      description: BOT_TOOLS_RELOAD_DESCRIPTION,
+      inputSchema: {
+        scope: z.enum(['all', 'mcp', 'skill', 'miniapp']).optional().describe(field(BOT_TOOLS_RELOAD_INPUT_SCHEMA, 'scope')),
+        continueWith: z.string().max(BOT_TOOLS_RELOAD_CONTINUE_MAX).optional().describe(field(BOT_TOOLS_RELOAD_INPUT_SCHEMA, 'continueWith')),
+      },
+    },
+    async (args) => (await import('./bot-tool-reload-handler')).botToolsReloadHandler(args, deps),
+  )
+  server.registerTool(
+    'bot_request_secret',
+    {
+      description: BOT_REQUEST_SECRET_DESCRIPTION,
+      inputSchema: {
+        name: z.string().regex(new RegExp(BOT_SECRET_NAME_PATTERN)).describe(field(BOT_REQUEST_SECRET_INPUT_SCHEMA, 'name')),
+        label: z.string().min(1).max(BOT_REQUEST_SECRET_LABEL_MAX).describe(field(BOT_REQUEST_SECRET_INPUT_SCHEMA, 'label')),
+        description: z.string().max(BOT_REQUEST_SECRET_DESCRIPTION_MAX).optional().describe(field(BOT_REQUEST_SECRET_INPUT_SCHEMA, 'description')),
+        helpUrl: z.string().optional().describe(field(BOT_REQUEST_SECRET_INPUT_SCHEMA, 'helpUrl')),
+        replace: z.boolean().optional().describe(field(BOT_REQUEST_SECRET_INPUT_SCHEMA, 'replace')),
+      },
+    },
+    async (args, extra) => (await import('./bot-secret-tools')).botRequestSecretHandler(args, { ...deps, signal: extra?.signal ?? deps.signal }),
   )
 }
 

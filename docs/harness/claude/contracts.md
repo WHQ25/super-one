@@ -639,6 +639,23 @@ module that runs inside the CLI process. Upstream docs:
 - **Guard:** `apps/desktop/src/main/mcp/mcp-app-tools-mcp.test.ts`;
   `apps/desktop/src/main/mcp-apps/entrypoints-cache.test.ts`.
 
+### `setMcpServers` retains `Options.mcpServers` entries and preserves `superone` in-process
+
+- **Behavior:** Omitting an entry originally passed via `Options.mcpServers`
+  from a later `query.setMcpServers(map)` call does not remove that original
+  server (only servers added through `setMcpServers()` are removable via it).
+  Passing `{ superone: sameSdkEntry, ...dynamicServers }` to `setMcpServers()`
+  keeps the in-process `superone` SDK transport open mid-turn even while other
+  MCP servers are added or removed. `query.reloadSkills()` reloads `.agents/skills`
+  and `.claude/skills` without restarting the session.
+- **Observed:** SDK 0.3.330 live verification against bundled CLI binary.
+- **Depends on it:** `buildClaudeOptions` passes `{ superone }` only in
+  `Options.mcpServers`, and `ClaudeBackend.reloadMcpServers()` / `claude-turn-runner.ts`
+  sync all dynamic bot servers through `query.setMcpServers({ superone, ... })`;
+  `authorizeProjectMcpServers()` pre-populates `~/.claude.json` project trust.
+- **Guard:** `apps/desktop/src/main/session/backends/claude-backend.test.ts`,
+  `apps/cli/src/session/claude-turn-runner.test.ts`.
+
 ## Warm start
 
 ### Warmup reuse key

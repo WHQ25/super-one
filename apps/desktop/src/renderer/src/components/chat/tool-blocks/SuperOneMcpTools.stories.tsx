@@ -100,3 +100,80 @@ export const ErrorAndDenied: Story = {
     </StoryShell>
   ),
 }
+
+export const BotTools: Story = {
+  name: 'Bot tools · reload & secret',
+  render: () => (
+    <StoryShell>
+      <Note>Bot self-service tool reload and masked secret request rows across lifecycle states.</Note>
+      <Section title="bot_tools_reload · streaming / live / pending rebuild / error">
+        <Row tool="bot_tools_reload" input={{ scope: 'mcp' }} status="streaming" />
+        <Row
+          tool="bot_tools_reload"
+          input={{ scope: 'all' }}
+          result={JSON.stringify({
+            ok: true,
+            status: 'reloaded',
+            mode: 'live',
+            added: ['server:github', 'skill:triage'],
+            removed: [],
+            servers: [{ name: 'github', status: 'connected', tools: ['search_code', 'get_issue'] }],
+            skills: ['triage'],
+            apps: [],
+            cliTools: ['gh-helper'],
+          })}
+        />
+        <Row
+          tool="bot_tools_reload"
+          input={{ scope: 'mcp', continueWith: 'Test GitHub MCP' }}
+          result={JSON.stringify({
+            ok: true,
+            status: 'pending_reload',
+            mode: 'rebuild',
+            added: ['server:github'],
+            removed: [],
+            servers: [{ name: 'github', status: 'pending' }],
+            skills: [],
+            apps: [],
+            cliTools: [],
+          })}
+        />
+        <Row
+          tool="bot_tools_reload"
+          input={{ scope: 'mcp' }}
+          result={JSON.stringify({
+            ok: false,
+            status: 'failed',
+            mode: 'live',
+            added: [],
+            removed: [],
+            servers: [{ name: 'github', status: 'failed', error: 'spawn ENOENT' }],
+            skills: [],
+            apps: [],
+            cliTools: [],
+            error: 'github: spawn ENOENT',
+          })}
+          isError
+        />
+      </Section>
+      <Section title="bot_request_secret · streaming / saved / ready / rejected">
+        <Row tool="bot_request_secret" input={{ name: 'github_token', label: 'GitHub Token' }} status="streaming" />
+        <Row
+          tool="bot_request_secret"
+          input={{ name: 'github_token', label: 'GitHub Token' }}
+          result={JSON.stringify({ status: 'saved', name: 'github_token', ref: '${superone:secret:github_token}' })}
+        />
+        <Row
+          tool="bot_request_secret"
+          input={{ name: 'github_token', label: 'GitHub Token' }}
+          result={JSON.stringify({ status: 'already_exists', name: 'github_token', ref: '${superone:secret:github_token}' })}
+        />
+        <Row
+          tool="bot_request_secret"
+          input={{ name: 'github_token', label: 'GitHub Token' }}
+          result={JSON.stringify({ status: 'rejected', feedback: 'Not right now' })}
+        />
+      </Section>
+    </StoryShell>
+  ),
+}

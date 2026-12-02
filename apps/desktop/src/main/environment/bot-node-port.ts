@@ -5,6 +5,8 @@
 
 import { isEnvironment } from '@superone/shared/environment/client-view'
 import { remoteProjectKey } from '@superone/shared/remote-resource-key'
+import type { ConfigConfirmPayload, HarnessId } from '@superone/shared/agent-types'
+import type { BotToolKind } from '@superone/shared/bot-management'
 import type { BotReachDeps } from '../bots/bot-desktop-reach'
 import type { BotNodePort } from '../bots/bot-node'
 import { connectedEnvironment } from '../session/collaboration-remote'
@@ -130,6 +132,31 @@ export function environmentHostBotNodePort(): BotNodePort {
     },
     async setBotPaused(connectionId, botId, paused) {
       return (await gateway(connectionId)).setBotPaused(botId, paused)
+    },
+    async syncBotSecrets(connectionId, botId, secrets) {
+      await (await gateway(connectionId)).syncBotSecrets(botId, secrets)
+    },
+    async requestConfigConfirm(connectionId, input: {
+      sessionId: string
+      interactionId?: string
+      toolName?: string
+      input?: Record<string, unknown>
+      message: string
+      configConfirm: ConfigConfirmPayload
+    }) {
+      return (await gateway(connectionId)).requestConfigConfirm(input)
+    },
+    async botTools(connectionId, botId, harnessId: HarnessId) {
+      return (await gateway(connectionId)).botTools(botId, harnessId)
+    },
+    async reloadBotTools(connectionId, botId, harnessId: HarnessId) {
+      return (await gateway(connectionId)).reloadBotTools(botId, harnessId)
+    },
+    async toggleBotMcpServer(connectionId, botId, harnessId: HarnessId, name, disabled) {
+      return (await gateway(connectionId)).toggleBotMcpServer(botId, harnessId, name, disabled)
+    },
+    async removeBotTool(connectionId, botId, harnessId: HarnessId, kind: BotToolKind, name) {
+      return (await gateway(connectionId)).removeBotTool(botId, harnessId, kind, name)
     },
   }
 }

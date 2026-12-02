@@ -29,6 +29,14 @@ export class ProjectResourceCache {
     this.cache.delete(cwd)
   }
 
+  invalidateProject(projectPath: string): void {
+    this.cache.delete(projectPath)
+    const prefix = projectPath.endsWith('/') || projectPath.endsWith('\\') ? projectPath : `${projectPath}/`
+    for (const key of this.cache.keys()) {
+      if (key.startsWith(prefix)) this.cache.delete(key)
+    }
+  }
+
   clear(): void {
     this.cache.clear()
   }

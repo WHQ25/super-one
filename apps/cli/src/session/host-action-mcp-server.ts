@@ -60,6 +60,7 @@ export interface HostActionMcpServerOptions {
   terminal?: NodeTerminalToolHandlers
   /** Node-local `work_session_answer` for a bot's own sessions. */
   botWork?: NodeBotWorkHandler
+  botToolsReload?: (sessionId: string, args: Record<string, unknown>) => Promise<unknown>
   /** Collaboration children of another machine's session forward their mailbox tools. */
   hasExternalParent?: (sessionId: string) => boolean
   /** The bot a session belongs to; a bot's own sessions get `notify_user` and the room tools. */
@@ -222,6 +223,7 @@ export async function startHostActionMcpServer(
         const server = createHostActionMcpServer(superoneSessionId, opts.requestHostAction, {
           collab: opts.collab,
           botWork: opts.botWork,
+          botToolsReload: opts.botToolsReload,
           terminal: opts.terminal,
           hasExternalParent: opts.hasExternalParent,
           resolveBotOwner: opts.resolveBotOwner,
@@ -318,6 +320,7 @@ export async function startHostActionMcpServer(
       const server = createHostActionMcpServer(sessionId, opts.requestHostAction, {
         collab: opts.collab,
         botWork: opts.botWork,
+        botToolsReload: opts.botToolsReload,
         terminal: opts.terminal,
         hasExternalParent: opts.hasExternalParent,
         resolveBotOwner: opts.resolveBotOwner,

@@ -19,6 +19,11 @@ import {
   createCursorTurnRunner,
   createSimulatedCursorTurnRunner,
 } from '@superone/cursor'
+import {
+  botCarriedMcpServersCore,
+  prependBotCliPath,
+  substituteBotMcpSecrets,
+} from '@superone/runtime/fs/bot-tools'
 
 /**
  * Phase 4 harness runners. Real provider CLIs may be absent in CI; each harness
@@ -93,10 +98,10 @@ export function createAcpOpenCodeProductionRouter(opts?: {
   env?: Record<string, string>
   /** SuperOne Host Action MCP for ACP session/new. */
   getAcpMcpServers?: (sessionId: string) => unknown[] | null
-  /** SuperOne Host Action HTTP MCP for OpenCode. */
   getOpenCodeSuperoneMcp?: (
     sessionId: string,
   ) => { url: string; headers: Record<string, string> } | null
+  resolveBotTools?: (sessionId: string) => { botId: string; botHome: string; secrets: (name: string) => string | null } | null
 }): TurnRunner {
   // Opt-in only. `undefined` and `false` both fail closed without a real binary.
   const allowSim = opts?.allowSimulatedFallback === true
@@ -105,7 +110,10 @@ export function createAcpOpenCodeProductionRouter(opts?: {
       const launch = resolveOpenCodeLaunch({ binaryPath: opts?.openCodeBinaryPath, harnesses: opts?.harnesses })
       const provider = resolveNodeOpenCodeProvider(opts?.providers, input.apiProviderId ?? input.session.apiProviderId, opts?.env)
       if (provider && launch.serverUrl) throw new Error('Node provider credentials require a node-owned OpenCode service')
-      return { ...launch, env: { ...opts?.env, ...provider?.env }, ...(provider ? { mapModel: provider.mapModel, providerModels: provider.models } : {}) }
+      const botScope = opts?.resolveBotTools?.(input.session.sessionId) ?? null
+      const mergedEnv = prependBotCliPath(botScope?.botHome, { ...opts?.env, ...provider?.env })
+      const env = Object.fromEntries(Object.entries(mergedEnv).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
+      return { ...launch, env, ...(provider ? { mapModel: provider.mapModel, providerModels: provider.models } : {}) }
     },
     getSuperoneMcp: opts?.getOpenCodeSuperoneMcp,
     ...(opts?.nodeHome ? { serviceHome: join(opts.nodeHome, 'opencode-services') } : {}),
@@ -125,9 +133,30 @@ export function createAcpOpenCodeProductionRouter(opts?: {
         args: opts?.acpArgs ?? acpLaunch.args,
         agentId: opts?.acpAgentId ?? pinnedAgent ?? acpLaunch.agentId,
         clientVersion: opts?.clientVersion ?? resolveCliReleaseVersion(),
-        getMcpServers: opts?.getAcpMcpServers
-          ? (sessionId) => opts.getAcpMcpServers!(sessionId) ?? []
-          : undefined,
+        getMcpServers: (sessionId) => {
+          const base = opts?.getAcpMcpServers ? (opts.getAcpMcpServers(sessionId) ?? []) : []
+          const botScope = opts?.resolveBotTools?.(sessionId)
+          if (!botScope || (harnessId !== 'acp-grok' && harnessId !== 'acp-antigravity')) return base
+          const carried = botCarriedMcpServersCore(botScope.botHome, harnessId)
+          if (!carried.length) return base
+          const resolved = substituteBotMcpSecrets(carried, botScope.secrets).configs
+          const botEntries = resolved.map((s) =>
+            s.type === 'http' || s.type === 'sse'
+              ? {
+                  type: s.type,
+                  name: s.name,
+                  url: s.url ?? '',
+                  headers: s.headers ? Object.entries(s.headers).map(([name, value]) => ({ name, value })) : [],
+                }
+              : {
+                  name: s.name,
+                  command: s.command ?? '',
+                  args: s.args ?? [],
+                  env: s.env ? Object.entries(s.env).map(([name, value]) => ({ name, value })) : [],
+                },
+          )
+          return [...base, ...botEntries]
+        },
       })
       return acp(input)
     }

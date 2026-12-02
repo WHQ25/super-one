@@ -87,6 +87,16 @@ export function botApiFixture(initial: BotSummary[], files: BotFilesFixture = {}
   const logs: Record<string, import('@superone/shared/bot-rooms').RoomMessage[]> = { ...files.roomMessages }
   const roomListeners = new Set<(roomId: string) => void>()
   const texts = new Map<string, string>([['soul', files.soul ?? ''], ['user', files.user ?? ''], ['machine', files.machine ?? '']])
+  let toolsState: import('@superone/shared/bot-management').BotToolsView = files.tools
+    ? {
+        ...files.tools,
+        servers: files.tools.servers.map((server) => ({ ...server })),
+        skills: [...files.tools.skills],
+        apps: [...files.tools.apps],
+        cliTools: [...(files.tools.cliTools ?? [])],
+        secrets: [...(files.tools.secrets ?? [])],
+      }
+    : { support: 'any-cwd', servers: [], skills: [], apps: [], cliTools: [], secrets: [] }
   for (const [path, note] of Object.entries(files.notes ?? {})) texts.set(`note:${path}`, note.text)
   const listeners = new Set<() => void>()
   const reactionsBySession = new Map<string, import('@superone/shared/bot').BotMessageReaction[]>()
@@ -206,7 +216,28 @@ export function botApiFixture(initial: BotSummary[], files: BotFilesFixture = {}
     },
     routines: async () => routines,
     checkouts: async () => files.checkouts ?? [],
-    tools: async () => files.tools ?? { support: 'any-cwd', servers: [], skills: [], apps: [] },
+    tools: async () => toolsState,
+    reloadTools: async () => toolsState,
+    removeTool: async (_botId, kind, name) => {
+      if (kind === 'mcp') toolsState = { ...toolsState, servers: toolsState.servers.filter((s) => s.name !== name) }
+      else if (kind === 'skill') toolsState = { ...toolsState, skills: toolsState.skills.filter((s) => s !== name) }
+      else if (kind === 'miniapp') toolsState = { ...toolsState, apps: toolsState.apps.filter((a) => a !== name) }
+      else if (kind === 'cli') toolsState = { ...toolsState, cliTools: (toolsState.cliTools ?? []).filter((c) => c !== name) }
+      return toolsState
+    },
+    toggleMcpServer: async (_botId, name, disabled) => {
+      toolsState = {
+        ...toolsState,
+        servers: toolsState.servers.map((s) =>
+          s.name === name ? { ...s, disabled, status: disabled ? 'disabled' : 'connected' } : s,
+        ),
+      }
+      return toolsState
+    },
+    deleteSecret: async (_botId, name) => {
+      toolsState = { ...toolsState, secrets: (toolsState.secrets ?? []).filter((s) => s.name !== name) }
+      return toolsState
+    },
     setRoutineEnabled: async (id, enabled) => { routines = routines.map((routine) => routine.id === id ? { ...routine, enabled } : routine) },
     onChanged: (listener) => { listeners.add(listener); return () => { listeners.delete(listener) } },
     rooms: async () => rooms,

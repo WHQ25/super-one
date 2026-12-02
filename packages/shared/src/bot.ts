@@ -677,7 +677,14 @@ export type BotNoticeMeta =
   /** `notify_user`: the bot asked for the user; `delivered` is whether a channel took it. */
   | { kind: 'notify'; botId: string; message: string; delivered: boolean }
   /** The bot's own tools changed and were reloaded; entries are `server:<name>`, `skill:<name>`, `app:<name>`. */
-  | { kind: 'tools'; botId: string; added: string[]; removed: string[] }
+  | {
+      kind: 'tools'
+      botId: string
+      added: string[]
+      removed: string[]
+      reloadedMode?: 'instant' | 'live' | 'next-turn' | 'rebuild'
+      failed?: Array<{ name: string; error: string }>
+    }
 
 /** A `providerId: 'system'` row in a bot's thread: shown to the user, never sent to the model. */
 export function buildBotNoticeMessage(meta: BotNoticeMeta, text: string): ChatMessage {

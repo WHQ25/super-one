@@ -148,6 +148,9 @@ export const desktopHostActionExecutor: HostActionExecutor = async (
         if (claimed.toolName === 'room_send' || claimed.toolName === 'room_read') {
           return await runNodeBotRoomTool(claimed.toolName, claimed, args, connectionId)
         }
+        if (claimed.toolName === 'bot_request_secret') {
+          return await runNodeBotSecretRequest(claimed, args, connectionId, runAbort.signal)
+        }
 
         if (REMOTE_SESSION_SCOPED_TOOLS.has(claimed.toolName)) {
           return await executeRemoteSessionScopedTool(
@@ -347,6 +350,24 @@ async function runNodeBotRoomTool(
   const { getEnvironmentHost } = await import('./environment-host')
   const { roomToolFromNode } = await import('../mcp/bot-room-tools')
   const reply = await roomToolFromNode(tool, args, { environmentId: getEnvironmentHost().environmentIdOf(connectionId), sessionId: claimed.sessionId })
+  return reply.isError ? { outcome: 'failed', error: reply, result: reply } : { outcome: 'succeeded', result: reply }
+}
+
+async function runNodeBotSecretRequest(
+  claimed: ClaimHostActionResult,
+  args: Record<string, unknown>,
+  connectionId: string,
+  signal: AbortSignal,
+): Promise<ExecutorResult> {
+  const { getEnvironmentHost } = await import('./environment-host')
+  const { botSecretRequestFromNode } = await import('../mcp/bot-secret-tools')
+  const reply = await botSecretRequestFromNode({
+    environmentId: getEnvironmentHost().environmentIdOf(connectionId),
+    connectionId,
+    sessionId: claimed.sessionId,
+    args: args as unknown as import('../mcp/bot-secret-tools').BotRequestSecretArgs,
+    signal,
+  })
   return reply.isError ? { outcome: 'failed', error: reply, result: reply } : { outcome: 'succeeded', result: reply }
 }
 

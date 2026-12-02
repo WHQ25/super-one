@@ -15,8 +15,9 @@
  * Name `superone` is reserved for host-action and is never taken from disk.
  */
 
-import type { McpServerConfig } from '@superone/shared/agent-types'
+import type { HarnessId, McpServerConfig } from '@superone/shared/agent-types'
 import type { ResourceProvider } from '@superone/shared/environment'
+import { botCarriedMcpServersCore, substituteBotMcpSecrets } from './bot-tools'
 import { listMcpConfigs, type McpManageOptions } from './mcp-config'
 
 /** Host-action MCP server name — reserved; never overwritten by disk configs. */
@@ -64,6 +65,8 @@ export interface EnsureMcpMergeOptions extends McpManageOptions {
    * Additional reserved names that must not be taken from disk (defaults: superone).
    */
   reservedNames?: string[]
+  botHome?: string
+  botSecrets?: (name: string) => string | null
 }
 
 export interface EnsureMcpMergeResult {
@@ -165,10 +168,18 @@ export function ensureMcpMerge(opts: EnsureMcpMergeOptions): EnsureMcpMergeResul
   const diskNames: string[] = []
 
   if (mode === 'merge') {
-    const listed = listMcpConfigs(opts.provider, opts.cwd, {
+    const rawListed = listMcpConfigs(opts.provider, opts.cwd, {
       homeDir: opts.homeDir,
       codexHome: opts.codexHome,
     })
+    const seenNames = new Set(rawListed.map((cfg) => cfg.name))
+    const carried = opts.botHome
+      ? botCarriedMcpServersCore(opts.botHome, opts.provider as HarnessId).filter((cfg) => !seenNames.has(cfg.name))
+      : []
+    const combined = [...rawListed, ...carried]
+    const listed = opts.botSecrets
+      ? substituteBotMcpSecrets(combined, opts.botSecrets).configs
+      : combined
     for (const cfg of listed) {
       if (cfg.disabled) continue
       if (reserved.has(cfg.name.toLowerCase())) continue

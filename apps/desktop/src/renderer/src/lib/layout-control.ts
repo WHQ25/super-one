@@ -41,8 +41,8 @@ import {
   type DockOpener,
   type QueuedDockChange,
 } from '@/components/activity/dock-ownership'
-import { useMosaicStore } from '@/components/mosaic/mosaic-store'
-import { collectLeaves, measureMin } from '@/components/mosaic/mosaic-tree'
+import { useMosaicStore } from '@/stores/mosaic'
+import { collectLeaves, measureMin } from '@/lib/mosaic/mosaic-tree'
 import { miniAppPanelTargetId } from '@superone/shared/miniapp-automation-target'
 import { projectIdForDir } from '@/components/miniapp/use-miniapp-project-scope'
 import { selectPanelFillsWindow, useActivityPanelStore } from '@/stores/activity-panel'

@@ -18,7 +18,7 @@ vi.mock('@/stores/chat', () => ({
   useChatStore: (selector: (state: typeof chatState) => unknown) => selector(chatState),
 }))
 
-vi.mock('@/components/mosaic/mosaic-store', () => ({
+vi.mock('@/stores/mosaic', () => ({
   useMosaicStore: (selector: (state: { mode: 'single' }) => unknown) => selector({ mode: 'single' }),
 }))
 

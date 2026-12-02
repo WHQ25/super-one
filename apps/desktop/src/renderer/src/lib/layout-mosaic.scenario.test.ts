@@ -3,10 +3,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { nativeWindowLayoutFixture } from '../../../test/fixtures/native-window-layout'
 import { useAppStore } from '@/stores/app'
 import { useChatStore, createDefaultPerSessionState, createDefaultProjectState } from '@/stores/chat'
-import { mosaicTileId, useMosaicStore } from '@/components/mosaic/mosaic-store'
-import { collectLeaves, makeLeaf, type MosaicBranch } from '@/components/mosaic/mosaic-tree'
+import { mosaicTileId, useMosaicStore } from '@/stores/mosaic'
+import { collectLeaves, makeLeaf, type MosaicBranch } from '@/lib/mosaic/mosaic-tree'
 import { layoutActForTarget, layoutSnapshotForTarget } from './layout-session'
-import { registerMosaicDom } from '@/components/mosaic/mosaic-dom'
+import { registerMosaicDom } from '@/lib/mosaic/mosaic-dom'
 import { useWindowMiniModeStore } from '@/stores/window-mini-mode'
 
 const caller = { sessionId: 'A', environmentId: 'desktop', opener: { kind: 'agent' as const } }

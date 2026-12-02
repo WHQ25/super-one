@@ -10,8 +10,8 @@ import { resetEnvironmentListCache } from '@/lib/environment-list'
 import type { EnvironmentListItem, HarnessInstallationStatus } from '@superone/shared/environment'
 import { createDefaultPerSessionState, createDefaultProjectState, SessionScopeProvider, useChatStore } from '@/stores/chat'
 import { getActiveSessionView } from '@/stores/chat-store/selectors'
-import { mosaicTileId, useMosaicStore } from '@/components/mosaic/mosaic-store'
-import { makeLeaf } from '@/components/mosaic/mosaic-tree'
+import { mosaicTileId, useMosaicStore } from '@/stores/mosaic'
+import { makeLeaf } from '@/lib/mosaic/mosaic-tree'
 
 vi.mock('@/components/coding/ProjectSelector', () => ({ ProjectSelector: () => null }))
 vi.mock('@/components/sidebar/add-project/AddProjectDialog', () => ({ AddProjectDialog: () => null }))

@@ -24,7 +24,7 @@ import { applyCachedCodexPermissionPreset } from '@/stores/chat-store/helpers/pr
 import type { PerSessionState } from '@/stores/chat-store/types'
 import { useDraftsStore } from '@/stores/drafts'
 import { shouldReuseDraftOriginSessionId } from './draft-session-origin'
-import { useMosaicStore } from '@/components/mosaic/mosaic-store'
+import { useMosaicStore } from '@/stores/mosaic'
 import type { DraftListEntry, DraftSessionSettings } from '@superone/shared/environment'
 import type { ImageAttachment } from '@superone/shared/agent-types'
 import { _getSessionWorktreePath } from '@/stores/chat-store/helpers/persistence'

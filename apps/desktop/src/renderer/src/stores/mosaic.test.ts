@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import type { MosaicBranch } from './mosaic-tree'
+import type { MosaicBranch } from '@/lib/mosaic/mosaic-tree'
 
 const chat = {
   activeProject: '/p' as string | null,
@@ -11,8 +11,8 @@ const chat = {
 
 vi.mock('@/stores/chat', () => ({ useChatStore: { getState: () => chat } }))
 
-import { useMosaicStore, mosaicTileId } from './mosaic-store'
-import { collectLeaves, findLeaf } from './mosaic-tree'
+import { useMosaicStore, mosaicTileId } from './mosaic'
+import { collectLeaves, findLeaf } from '@/lib/mosaic/mosaic-tree'
 
 const resetStore = () => useMosaicStore.setState({ mode: 'single', root: null, focusedTileId: null, draggingSession: false, draggedSession: null })
 

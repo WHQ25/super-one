@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { MIN_CHAT_WIDTH } from '@superone/shared/agent-types'
 import { LAYOUT, maxSidebarWidth } from './layout-constants'
-import { makeLeaf, measureMin, MIN_TILE_W, DIVIDER_SIZE, type MosaicBranch } from '@/components/mosaic/mosaic-tree'
+import { makeLeaf, measureMin, MIN_TILE_W, DIVIDER_SIZE, type MosaicBranch } from '@/lib/mosaic/mosaic-tree'
 
 const twoColumns: MosaicBranch = {
   type: 'branch',

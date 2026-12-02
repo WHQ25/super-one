@@ -111,7 +111,7 @@ export function bindDesktopLayoutAdapter(kernel: ClientKernel): () => void {
   const adapter: LayoutAdapter = {
     async openPanel(request) {
       const api = await import('@/components/activity/activity-panel-api')
-      const { useMosaicStore } = await import('@/components/mosaic/mosaic-store')
+      const { useMosaicStore } = await import('@/stores/mosaic')
       if (useMosaicStore.getState().mode === 'mosaic') {
         return { ok: false, code: 'unavailable', message: 'Cannot open dock panels while split mosaic view is active' }
       }
@@ -167,7 +167,7 @@ export function bindDesktopLayoutAdapter(kernel: ClientKernel): () => void {
       return { ok: true }
     },
     async splitSession(projectPath, sessionId, edge = 'right') {
-      const { useMosaicStore } = await import('@/components/mosaic/mosaic-store')
+      const { useMosaicStore } = await import('@/stores/mosaic')
       useMosaicStore.getState().addTile(projectPath, sessionId, { edge })
       return { ok: true }
     },

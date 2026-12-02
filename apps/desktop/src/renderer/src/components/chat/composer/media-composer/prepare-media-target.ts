@@ -44,7 +44,7 @@ async function prepareRemoteTarget(target: SessionWriteTarget): Promise<SessionW
     } } }
   })
   if (!adopted) return null
-  const { useMosaicStore } = await import('@/components/mosaic/mosaic-store')
+  const { useMosaicStore } = await import('@/stores/mosaic')
   useMosaicStore.getState().replaceTileSession(target.projectPath, target.sessionId, created.sessionId)
   return { ...target, sessionId: created.sessionId }
 }

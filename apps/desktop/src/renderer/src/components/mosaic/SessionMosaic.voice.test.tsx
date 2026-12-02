@@ -6,8 +6,8 @@ import { resetRealtimeCallForTests, useRealtimeCallStore } from '@/stores/realti
 import { useCodexRealtimeViewStore } from '@/stores/codex-realtime-view'
 import { ComposerVoiceEntry } from '../chat/composer/ComposerVoiceEntry'
 import { CodingWorkspace } from '../coding/CodingWorkspace'
-import { mosaicTileId, useMosaicStore } from './mosaic-store'
-import { findLeaf, makeLeaf } from './mosaic-tree'
+import { mosaicTileId, useMosaicStore } from '@/stores/mosaic'
+import { findLeaf, makeLeaf } from '@/lib/mosaic/mosaic-tree'
 
 // Keep production split rendering, layout actions, and voice entry; omit chat/editor chrome.
 vi.mock('../chat/SessionPane', () => ({ SessionPane: ({ scope }: { scope: { projectPath: string; sessionId: string } }) =>

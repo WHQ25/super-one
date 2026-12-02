@@ -2,13 +2,13 @@ import { LayoutControlError, type LayoutActRequest, type LayoutActResult, type L
 import type { SessionRef } from '@superone/shared/environment/refs'
 import { useAppStore } from '@/stores/app'
 import { useChatStore } from '@/stores/chat'
-import { useMosaicStore, mosaicTileId } from '@/components/mosaic/mosaic-store'
-import { collectLeaves, findLeaf, makeLeaf, addLeaf, removeLeafRebalanced, replaceLeaf, MIN_TILE_W, MIN_TILE_H, DIVIDER_SIZE, type MosaicLeaf, type MosaicNode } from '@/components/mosaic/mosaic-tree'
-import { arrangeMosaic, assertMosaicFits, mosaicCapacity, mosaicGeometry, mosaicDividers, resizeMosaic } from '@/components/mosaic/mosaic-geometry'
+import { useMosaicStore, mosaicTileId } from '@/stores/mosaic'
+import { collectLeaves, findLeaf, makeLeaf, addLeaf, removeLeafRebalanced, replaceLeaf, MIN_TILE_W, MIN_TILE_H, DIVIDER_SIZE, type MosaicLeaf, type MosaicNode } from '@/lib/mosaic/mosaic-tree'
+import { arrangeMosaic, assertMosaicFits, mosaicCapacity, mosaicGeometry, mosaicDividers, resizeMosaic } from '@/lib/mosaic/mosaic-geometry'
 import { projectSessionKey } from '@superone/shared/remote-resource-key'
-import { leafRectRel, visibleMosaicDom } from '@/components/mosaic/mosaic-dom'
+import { leafRectRel, visibleMosaicDom } from '@/lib/mosaic/mosaic-dom'
 import { useWindowMiniModeStore } from '@/stores/window-mini-mode'
-import { explicitMosaicLayout } from '@/components/mosaic/mosaic-explicit-layout'
+import { explicitMosaicLayout } from '@/lib/mosaic/mosaic-explicit-layout'
 
 export const MOSAIC_ACTIONS = new Set(['split_session', 'close_split', 'maximize_split', 'restore_splits', 'resize_splits'])
 export type ResolvedLayoutSession = { ref: SessionRef; projectPath: string }

@@ -1,9 +1,9 @@
 import { useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '@superone/ui/lib/utils'
-import { useMosaicStore } from './mosaic-store'
-import { collectLeaves, nodeAtPath, subtreeRect, DIVIDER_SIZE, MIN_TILE_W, MIN_TILE_H, type DropEdge, type Rect } from './mosaic-tree'
-import { leafRectRel, unionLeafRectRel } from './mosaic-dom'
+import { useMosaicStore } from '../../stores/mosaic'
+import { collectLeaves, nodeAtPath, subtreeRect, DIVIDER_SIZE, MIN_TILE_W, MIN_TILE_H, type DropEdge, type Rect } from '../../lib/mosaic/mosaic-tree'
+import { leafRectRel, unionLeafRectRel } from '../../lib/mosaic/mosaic-dom'
 
 function halfRect(edge: DropEdge, r: Rect): Rect {
   switch (edge) {

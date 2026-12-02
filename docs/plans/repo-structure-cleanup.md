@@ -66,8 +66,11 @@ serve the UI coverage rule in the root `CLAUDE.md`.
 - [x] PR 14: move stores and IPC wrappers out of `components/` into `stores/` and
   `lib/`; `renderer-layering.test.ts` keeps `lib/`, `stores/` and `hooks/` from
   importing `components/`.
-- [ ] PRs 15–16: `src/main` root. `db/` first, then `lan/`, `storage/`, `media/`,
-  `claude/`, and the clusters that already have a folder.
+- [x] PR 15: move the database open, migration, backup and table accessor
+  modules into `src/main/db/`; `main-root-file-count.test.ts` caps the files
+  loose at the `src/main` root.
+- [ ] PR 16: `src/main` root. `lan/`, `storage/`, `media/`, `claude/`, and the
+  clusters that already have a folder.
 - [ ] PR 17: split `packages/ui` into primitives and icons; move its chat and MCP
   domain components into `packages/chat-view`; kebab-case file names.
 

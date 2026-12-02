@@ -1,6 +1,6 @@
 import { useState, useEffect, useSyncExternalStore } from 'react'
 import type { ThemeMode } from '@superone/shared/agent-types'
-import { dismissHarnessScheme, harnessSchemeHold, subscribeHarnessScheme } from '@/components/chat/mod/mod-harness-scheme'
+import { dismissHarnessScheme, harnessSchemeHold, subscribeHarnessScheme } from '@/lib/mod-ui/mod-harness-scheme'
 
 export function useTheme() {
   const [mode, setModeState] = useState<ThemeMode>('system')

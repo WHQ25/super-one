@@ -21,7 +21,7 @@ import { useComposerLocation } from './composer-location'
 import { useOnTurnCompleted } from '@/hooks/useOnTurnCompleted'
 import { parseToolInput } from '@superone/chat-view/presenters/tool-display'
 import { ToolBlock } from './tool-blocks/ToolBlock'
-import { SubagentBlock } from './SubagentBlock'
+import { SubagentBlock } from './subagent/SubagentBlock'
 import {
   collectSubagentSubtree,
   isSubagentToolName,
@@ -29,7 +29,7 @@ import {
   parseSubagentIdFromText,
   parseTaskInput,
   resolveTaskProgressEntry,
-} from './subagent-utils'
+} from './subagent/subagent-utils'
 import { isWorkflowSmokeCheck, parseWorkflowInput, parseWorkflowLaunch, workflowToolTargetLabel } from '@superone/chat-view/presenters/workflow-utils'
 import { WorkflowBlock } from './workflow/WorkflowBlock'
 import type { ContentBlock, GitInfo, GitInfoResult } from '@superone/shared/agent-types'

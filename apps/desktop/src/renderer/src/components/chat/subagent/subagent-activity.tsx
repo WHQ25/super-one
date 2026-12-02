@@ -6,7 +6,7 @@ import { uiToolNameFromId } from '@superone/shared/tool-ui'
 import { getToolDisplay, getToolVerb, isAlwaysHiddenToolBlock } from '@superone/chat-view/presenters/tool-display'
 import { ToolIcon } from '@superone/chat-view/presenters/ToolIcon'
 import { ToolName, ToolSummary } from '@superone/chat-view/presenters/ToolRow'
-import { ToolBlock } from './tool-blocks/ToolBlock'
+import { ToolBlock } from '../tool-blocks/ToolBlock'
 import { StructuredOutputBlock } from './StructuredOutputView'
 import type { SubagentColorClasses } from '@superone/chat-view/presenters/SubagentBlock'
 import type { JsonlEntry } from './subagent-utils'
@@ -20,7 +20,7 @@ import {
   streamdownControls,
   streamdownComponents,
   streamdownLinkSafety,
-} from './chat-shared'
+} from '../chat-shared'
 
 /** Scrollable container that auto-scrolls to bottom on new content, unless user scrolled up. */
 export function SubagentScrollArea({ children, borderClass, maxHeightClass = 'max-h-25' }: {

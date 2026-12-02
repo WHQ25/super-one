@@ -39,7 +39,7 @@ vi.mock('streamdown', () => ({
   Streamdown: ({ children }: { children?: React.ReactNode }) => <div data-testid="streamdown">{children}</div>,
 }))
 
-vi.mock('./chat-shared', () => ({
+vi.mock('../chat-shared', () => ({
   streamdownPlugins: [],
   streamdownRehypePlugins: [],
   streamdownControls: {},
@@ -48,7 +48,7 @@ vi.mock('./chat-shared', () => ({
   formatTokens: (n: number) => String(n),
 }))
 
-vi.mock('./tool-blocks/ToolBlock', () => ({
+vi.mock('../tool-blocks/ToolBlock', () => ({
   ToolBlock: (props: { toolName: string; remoteDetail?: string; status?: string; isError?: boolean; isTimedOut?: boolean }) => (
     <div
       data-testid="tool-block"

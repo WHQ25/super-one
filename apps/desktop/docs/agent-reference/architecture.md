@@ -283,12 +283,13 @@ packages/ui/src/components/ui/  — shadcn/ui primitives (New York style) + Luci
                                   consumed via `@superone/ui/components/ui/<name>`
 
 apps/desktop/src/renderer/src/components/
-├── chat/         — ChatPanel, ChatContent, ChatMessage, SubagentBlock
+├── chat/         — ChatPanel, ChatContent, ChatMessage
 │   ├── tool-blocks/        — ToolBlock and per-tool blocks, rows and result views
 │   ├── composer/           — ChatComposerShell, ChatInput, composer slot, drafts, media composers
 │   │   ├── mentions/       — mention popup, chips and Tiptap @mention extension
 │   │   └── slash/          — slash command popups and Tiptap /command decoration
 │   ├── prompts/            — decision cards: permission, questions, plan approval, confirms, input requests
+│   ├── subagent/           — SubagentBlock, SubagentFullView, subagent JSONL activity, Codex collab agents
 │   ├── workflow/           — WorkflowBlock, WorkflowFullView, DAG canvas, workflow graph parsing and replay
 │   └── chat-shared.ts      — Streamdown plugins, formatting
 ├── coding/       — CodingLayout, ProjectSelector, StatusBar, TerminalPanel

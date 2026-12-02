@@ -10,7 +10,7 @@ import { useSubagentNavigation, type SubagentViewState } from './subagent-naviga
 import { getSubagentColorClasses } from '@superone/chat-view/presenters/subagent-colors'
 import { type SubagentColorClasses } from '@superone/chat-view/presenters/SubagentBlock'
 import { renderJsonlEntry } from './subagent-activity'
-import { NestedToolContext } from './tool-blocks/nested-tool-context'
+import { NestedToolContext } from '../tool-blocks/nested-tool-context'
 import {
   buildToolResultMap,
   buildToolErrorMaps,
@@ -22,7 +22,7 @@ import {
 import { DeferredDetailStatus } from '@superone/chat-view/use-deferred-tool-detail'
 import { SubagentBlock, renderChildBlock } from './SubagentBlock'
 import { useSubagentCard } from './use-subagent-card'
-import { ReasoningBlock } from './ReasoningBlock'
+import { ReasoningBlock } from '../ReasoningBlock'
 import { useSubagentJsonl } from './use-subagent-jsonl'
 import {
   streamdownPlugins,
@@ -31,7 +31,7 @@ import {
   streamdownComponents,
   streamdownLinkSafety,
   formatTokens,
-} from './chat-shared'
+} from '../chat-shared'
 
 const ZERO_TOKENS = { input: 0, output: 0 }
 

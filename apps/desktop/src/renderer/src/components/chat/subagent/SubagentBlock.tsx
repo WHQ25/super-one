@@ -1,13 +1,13 @@
 import { DeferredDetailStatus } from '@superone/chat-view/use-deferred-tool-detail'
 import { useMemo, useState, type ReactNode } from 'react'
 import type { ContentBlock } from '@superone/shared/agent-types'
-import { ToolBlock } from './tool-blocks/ToolBlock'
-import { BackgroundTaskActionButton } from './background-task-action'
+import { ToolBlock } from '../tool-blocks/ToolBlock'
+import { BackgroundTaskActionButton } from '../background-task-action'
 import { useActiveSession } from '@/stores/chat'
 import { useSubagentColors } from './use-subagent-colors'
-import { NestedToolContext } from './tool-blocks/nested-tool-context'
+import { NestedToolContext } from '../tool-blocks/nested-tool-context'
 import { useSubagentNavigation } from './subagent-navigation-context'
-import { formatTokens } from './chat-shared'
+import { formatTokens } from '../chat-shared'
 import { DesktopSubagentMarkdown } from './subagent-markdown'
 import {
   buildToolErrorMaps,

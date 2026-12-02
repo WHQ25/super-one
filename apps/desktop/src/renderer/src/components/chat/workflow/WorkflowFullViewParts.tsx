@@ -6,10 +6,10 @@ import { Streamdown } from 'streamdown'
 import type { SubagentColorClasses } from '@superone/chat-view/presenters/SubagentBlock'
 import { HighlightedCodeBlock } from '../CodeBlock'
 import type { WorkflowAgentInfo } from './use-workflow-agents'
-import { useSubagentJsonl } from '../use-subagent-jsonl'
-import { renderJsonlEntry } from '../subagent-activity'
+import { useSubagentJsonl } from '../subagent/use-subagent-jsonl'
+import { renderJsonlEntry } from '../subagent/subagent-activity'
 import { NestedToolContext } from '../tool-blocks/nested-tool-context'
-import { StructuredOutputView } from '../StructuredOutputView'
+import { StructuredOutputView } from '../subagent/StructuredOutputView'
 import {
   detectWorkflowScriptLanguage,
   workflowAgentIconClass,

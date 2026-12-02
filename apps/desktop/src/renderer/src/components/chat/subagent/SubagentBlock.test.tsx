@@ -28,13 +28,13 @@ vi.mock('react-i18next', () => ({
 vi.mock('./use-subagent-jsonl', () => ({ useSubagentJsonl: () => hoisted.jsonl }))
 vi.mock('./subagent-navigation-context', () => ({ useSubagentNavigation: () => ({ open: vi.fn() }) }))
 
-vi.mock('./tool-blocks/ToolBlock', () => ({
+vi.mock('../tool-blocks/ToolBlock', () => ({
   ToolBlock: (props: { toolName: string }) => <div data-testid="tool-block" data-tool={props.toolName}>{props.toolName}</div>,
 }))
 
 vi.mock('streamdown', () => ({ Streamdown: ({ children }: { children?: React.ReactNode }) => <div>{children}</div> }))
 
-vi.mock('./chat-shared', () => ({
+vi.mock('../chat-shared', () => ({
   streamdownPlugins: [], streamdownRehypePlugins: [], streamdownControls: {},
   streamdownComponents: {}, streamdownLinkSafety: {}, formatTokens: (n: number) => String(n),
 }))

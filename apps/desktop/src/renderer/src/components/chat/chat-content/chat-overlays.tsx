@@ -3,8 +3,8 @@ import type { CodexPlanApprovalState } from '@superone/shared/agent-types'
 import { PlanApprovalPrompt } from '../prompts/PlanApprovalPrompt'
 import { PlanFullscreenContext } from '../plan-fullscreen-context'
 import { CodexPlanFullscreenView } from '../CodexPlanFullscreenView'
-import { SubagentNavigationContext, type SubagentViewState } from '../subagent-navigation-context'
-import { SubagentFullView } from '../SubagentFullView'
+import { SubagentNavigationContext, type SubagentViewState } from '../subagent/subagent-navigation-context'
+import { SubagentFullView } from '../subagent/SubagentFullView'
 import { WorkflowNavigationContext, type WorkflowViewState } from '../workflow/workflow-navigation-context'
 
 const WorkflowFullView = lazy(() =>

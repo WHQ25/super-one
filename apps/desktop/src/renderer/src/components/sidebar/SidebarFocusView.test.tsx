@@ -4,7 +4,7 @@ import { act, fireEvent, screen, waitFor, within, render } from '@testing-librar
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { EnvironmentBucket } from '@/lib/multi-host/types'
-import { applySidebarFocus, focusEnvironment, focusProject, focusSession, useSidebarFocusStore } from './sidebar-focus'
+import { applySidebarFocus, focusEnvironment, focusProject, focusSession, useSidebarFocusStore } from '@/stores/sidebar-focus'
 import { SidebarFocusView } from './SidebarFocusView'
 import { focusEnvironments, focusFork, focusLocal, focusRemote, focusSessions, focusSessionEntry, focusSettled } from './project-focus.fixtures'
 

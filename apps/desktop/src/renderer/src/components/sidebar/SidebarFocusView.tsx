@@ -33,7 +33,7 @@ import {
   sidebarFocusCrumbs,
   useSidebarFocusStore,
   type SidebarFocus,
-} from './sidebar-focus'
+} from '@/stores/sidebar-focus'
 
 export interface SidebarFocusViewProps extends Pick<
   MultiHostProjectListProps,

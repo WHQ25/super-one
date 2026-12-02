@@ -1,5 +1,5 @@
 import { useMosaicStore } from '@/stores/mosaic'
-import { writeFocusedSelection } from '@/components/chat/workdir/composer-location'
+import { writeFocusedSelection } from '@/lib/composer/composer-location'
 import { shouldStampEnvironment } from '@/lib/new-session-from-focus'
 import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { useAppStore } from '@/stores/app'

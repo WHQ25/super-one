@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { SidebarFocusViewProps } from './SidebarFocusView'
 import { SidebarFocusView } from './SidebarFocusView'
-import { applySidebarFocus, focusSession } from './sidebar-focus'
+import { applySidebarFocus, focusSession } from '../../stores/sidebar-focus'
 import { focusEnvironments, focusLocal, focusRemote, focusSessionEntry } from './project-focus.fixtures'
 
 function props(): SidebarFocusViewProps {

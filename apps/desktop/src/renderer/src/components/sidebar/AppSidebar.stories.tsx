@@ -5,7 +5,7 @@ import { useAppStore } from '@/stores/app'
 import { useDraftsStore } from '@/stores/drafts'
 import type { DraftListEntry } from '@superone/shared/environment'
 import { useMultiHostSidebarStore } from '@/stores/multi-host-sidebar'
-import { useSidebarFocusStore } from '@/components/sidebar/sidebar-focus'
+import { useSidebarFocusStore } from '@/stores/sidebar-focus'
 import { DEFAULT_SIDEBAR_SETTINGS } from '@/lib/multi-host/types'
 import { AppSidebar } from './AppSidebar'
 

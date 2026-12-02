@@ -15,13 +15,13 @@ import type { AgentStatus, GitInfo, WorktreeInfo } from '@superone/shared/agent-
 
 import { projectRef } from '@superone/shared/environment'
 import { WorkDirIndicator } from './WorkDirIndicator'
-import { switchComposerToCheckout } from './composer-location'
+import { switchComposerToCheckout } from '@/lib/composer/composer-location'
 import { useAppStore } from '@/stores/app'
 import { useChatStore } from '@/stores/chat'
 import { useMultiHostSidebarStore } from '@/stores/multi-host-sidebar'
 
-vi.mock('./composer-location', async () => {
-  const actual = await vi.importActual<typeof import('./composer-location')>('./composer-location')
+vi.mock('@/lib/composer/composer-location', async () => {
+  const actual = await vi.importActual<typeof import('@/lib/composer/composer-location')>('@/lib/composer/composer-location')
   return { ...actual, switchComposerToCheckout: vi.fn(actual.switchComposerToCheckout) }
 })
 

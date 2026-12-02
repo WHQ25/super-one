@@ -12,7 +12,7 @@ import { useScheduledSendsStore } from '@/stores/scheduled-sends'
 import { SessionHoverBody, SessionHoverCard, SessionHoverCardTrigger } from './multi-host/SessionHoverCard'
 import { PinnedSessionRow } from './PinnedSessionRow'
 import { SessionRow } from './SessionRow'
-import { useSidebarFocusStore } from './sidebar-focus'
+import { useSidebarFocusStore } from '@/stores/sidebar-focus'
 import { clearSessionSettlePending, setSessionSettlePending } from '@/lib/session-settle-pending'
 import { useSessionMenuItems } from './useSessionMenuItems'
 

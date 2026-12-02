@@ -75,7 +75,7 @@ import { CARD_HEADER_CHROME } from '@/lib/layout-constants'
 import { useMiniAppStore } from '@/stores/miniapp'
 import { AppDrawer } from '@/components/sidebar/AppDrawer'
 import { SidebarFocusView } from '@/components/sidebar/SidebarFocusView'
-import { useSidebarFocusStore } from '@/components/sidebar/sidebar-focus'
+import { useSidebarFocusStore } from '@/stores/sidebar-focus'
 import { startNewSessionFromFocus } from '@/lib/new-session-from-focus'
 import { startNewSessionOnCheckout } from '@/lib/start-new-session-on-checkout'
 import {

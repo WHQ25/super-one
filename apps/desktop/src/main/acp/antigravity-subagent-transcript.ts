@@ -18,6 +18,8 @@ export interface SpawnedSubagentRef {
   stepIndex: number
   createdAtMs?: number
   killedAtStepIndex?: number
+  failedAtStepIndex?: number
+  errorMessage?: string
   swarmName?: string
 }
 
@@ -55,6 +57,58 @@ const CREATED_SUBAGENTS_MARKERS = [
 
 const KILLED_SUBAGENTS_OUTPUT_RE = /Successfully killed\s+\d+\s+subagent/i
 const NO_ACTIVE_SUBAGENTS_TO_KILL_RE = /No active subagents to kill/i
+const SUBAGENT_LIST_HEADER_RE = /You have\s+\d+\s+active subagent\(s\):/i
+const SYSTEM_MESSAGE_WRAPPER_RE = /<SYSTEM_MESSAGE>([\s\S]*?)<\/SYSTEM_MESSAGE>/i
+const SYSTEM_MESSAGE_CLOSE_TAG_RE = /\r?\n?<\/SYSTEM_MESSAGE>\s*$/
+const SYSTEM_MESSAGE_SENDER_RE = /\bsender=([^\s\r\n<]+)/
+const SUBAGENT_SYSTEM_ERROR_RE =
+  /The subagent\b[^\r\n]*?\bwith id "([^"]+)" encountered an error(?:[^:\r\n]*:\s*([\s\S]*))?/i
+const RECOVERED_SUBAGENT_LIST_STATES = new Set(['running', 'idle', 'completed', 'waiting'])
+
+function normalizeSubagentErrorMessage(text: string | undefined): string | undefined {
+  if (typeof text !== 'string') return undefined
+  const normalized = text.replace(/\s+/g, ' ').trim()
+  return normalized ? normalized.slice(0, 400) : undefined
+}
+
+function clearSubagentFailure(ref: SpawnedSubagentRef, stepIndex: number): void {
+  if (ref.failedAtStepIndex !== undefined && stepIndex > ref.failedAtStepIndex) {
+    delete ref.failedAtStepIndex
+    delete ref.errorMessage
+  }
+}
+
+function parseParentSystemMessageSegments(content: string): string[] {
+  const wrapperMatch = SYSTEM_MESSAGE_WRAPPER_RE.exec(content)
+  const body = (wrapperMatch ? wrapperMatch[1] : content).replace(SYSTEM_MESSAGE_CLOSE_TAG_RE, '').trim()
+  if (!body) return []
+  return body.includes('[Message]')
+    ? body.split(/(?:^|\r?\n)(?=\[Message\]\s+)/).map((s) => s.trim()).filter(Boolean)
+    : [body]
+}
+
+function isManageSubagentsListCall(rawName: string, args: Record<string, unknown>): boolean {
+  if (rawName !== 'manage_subagents' && rawName !== 'ManageSubagents') return false
+  const rawAction = typeof args.Action === 'string' ? args.Action : typeof args.action === 'string' ? args.action : ''
+  return rawAction.trim().toLowerCase() === 'list'
+}
+
+function parseManageSubagentsListEntries(content: string): Array<Record<string, unknown>> {
+  const headerMatch = SUBAGENT_LIST_HEADER_RE.exec(content)
+  const slice = headerMatch ? content.slice(headerMatch.index + headerMatch[0].length) : content
+  const firstBracket = slice.indexOf('[')
+  const endBracket = slice.lastIndexOf(']')
+  if (firstBracket < 0 || endBracket <= firstBracket) return []
+  try {
+    const parsed = JSON.parse(slice.slice(firstBracket, endBracket + 1)) as unknown
+    if (!Array.isArray(parsed)) return []
+    return parsed.filter((item): item is Record<string, unknown> =>
+      Boolean(item && typeof item === 'object' && !Array.isArray(item)),
+    )
+  } catch {
+    return []
+  }
+}
 
 function parseStringListArg(raw: unknown): string[] {
   if (Array.isArray(raw)) {
@@ -126,6 +180,26 @@ export function extractParentSubagentTranscriptState(raw: string): ParentSubagen
     }
 
     const content = typeof rec.content === 'string' ? rec.content : ''
+    if (rec.type === 'SYSTEM_MESSAGE') {
+      for (const segment of parseParentSystemMessageSegments(content)) {
+        const sender = SYSTEM_MESSAGE_SENDER_RE.exec(segment)?.[1]?.trim() ?? ''
+        if (sender.toLowerCase() === 'system') {
+          const errMatch = SUBAGENT_SYSTEM_ERROR_RE.exec(segment)
+          const failedId = errMatch?.[1]?.trim() ?? ''
+          const existing = failedId ? byId.get(failedId) : undefined
+          if (existing && stepIndex >= existing.stepIndex) {
+            existing.failedAtStepIndex = stepIndex
+            const errMsg = normalizeSubagentErrorMessage(errMatch?.[2]) ?? normalizeSubagentErrorMessage(errMatch?.[0])
+            if (errMsg) existing.errorMessage = errMsg
+          }
+        } else if (sender) {
+          const existing = byId.get(sender)
+          if (existing) clearSubagentFailure(existing, stepIndex)
+        }
+      }
+      continue
+    }
+
     if (rec.type === 'GENERIC' && rec.status !== 'ERROR' && matchedCall) {
       const killSpec = pickSubagentKillAction(matchedCall.rawName, matchedCall.args)
       if (killSpec?.kind === 'swarm_kill') {
@@ -143,6 +217,38 @@ export function extractParentSubagentTranscriptState(raw: string): ParentSubagen
             const existing = byId.get(id)
             if (existing) existing.killedAtStepIndex ??= stepIndex
           }
+        }
+      } else if (matchedCall.rawName === 'send_message' || matchedCall.rawName === 'SendMessage') {
+        const recipient =
+          typeof matchedCall.args.Recipient === 'string'
+            ? matchedCall.args.Recipient.trim()
+            : typeof matchedCall.args.recipient === 'string'
+              ? matchedCall.args.recipient.trim()
+              : ''
+        const existing = recipient ? byId.get(recipient) : undefined
+        if (existing) clearSubagentFailure(existing, stepIndex)
+      }
+    }
+
+    if (
+      rec.type === 'GENERIC' &&
+      rec.status !== 'ERROR' &&
+      ((matchedCall && isManageSubagentsListCall(matchedCall.rawName, matchedCall.args)) ||
+        (!matchedCall && SUBAGENT_LIST_HEADER_RE.test(content)))
+    ) {
+      for (const item of parseManageSubagentsListEntries(content)) {
+        const conversationId = typeof item.conversationId === 'string' ? item.conversationId.trim() : ''
+        const existing = conversationId ? byId.get(conversationId) : undefined
+        if (!existing || stepIndex < existing.stepIndex) continue
+        const state = typeof item.state === 'string' ? item.state.trim().toLowerCase() : ''
+        if (state === 'errored') {
+          existing.failedAtStepIndex ??= stepIndex
+          const detail = normalizeSubagentErrorMessage(
+            typeof item.stateDetail === 'string' ? item.stateDetail : undefined,
+          )
+          if (detail && !existing.errorMessage) existing.errorMessage = detail
+        } else if (RECOVERED_SUBAGENT_LIST_STATES.has(state)) {
+          clearSubagentFailure(existing, stepIndex)
         }
       }
     }

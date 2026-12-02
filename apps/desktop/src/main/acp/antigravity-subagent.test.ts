@@ -17,6 +17,7 @@ import {
 } from '@superone/shared/antigravity-chunks'
 import {
   disposeAntigravitySubagentTracker,
+  extractParentSubagentTranscriptState,
   extractSpawnedSubagentsFromParentTranscript,
   noteAntigravitySubagentEvents,
   parseAntigravitySubagentTranscript,
@@ -634,5 +635,328 @@ describe('antigravity invoke_subagent normalization and transcript lifecycle', (
     const terminalErr = parseAntigravitySubagentTranscript(rawWithPlannerError)
     expect(terminalErr.completed).toBe(true)
     expect(terminalErr.failed).toBe(true)
+  })
+
+  it('fails tracked subagent from parent SYSTEM_MESSAGE error when child transcript ends on GENERIC DONE', () => {
+    const brainRoot = makeTempBrainRoot()
+    const parentSid = 'parent-err-sys-1'
+    const subSid = 'fcc3c8f5-fd54-4cf9-a18b-4cb0972f4c5e'
+    const parentLogsDir = join(brainRoot, parentSid, '.system_generated', 'logs')
+    const subLogsDir = join(brainRoot, subSid, '.system_generated', 'logs')
+    mkdirSync(parentLogsDir, { recursive: true })
+    mkdirSync(subLogsDir, { recursive: true })
+
+    const parentTranscriptPath = join(parentLogsDir, 'transcript_full.jsonl')
+    const subTranscriptPath = join(subLogsDir, 'transcript.jsonl')
+    const nowIso = new Date().toISOString()
+
+    writeFileSync(
+      subTranscriptPath,
+      [
+        JSON.stringify({
+          step_index: 1,
+          type: 'USER_INPUT',
+          status: 'DONE',
+          created_at: nowIso,
+          content: 'Research tooling extensions.',
+        }),
+        JSON.stringify({
+          step_index: 2,
+          type: 'PLANNER_RESPONSE',
+          status: 'DONE',
+          created_at: nowIso,
+          input_tokens: 4000,
+          output_tokens: 50,
+          tool_calls: [{ id: 'rf_1', name: 'read_file', args: { Path: '/tmp/a.ts' } }],
+        }),
+        JSON.stringify({
+          step_index: 3,
+          type: 'GENERIC',
+          status: 'DONE',
+          created_at: nowIso,
+          content: 'file contents',
+        }),
+      ].join('\n') + '\n',
+      'utf8',
+    )
+
+    const parentRaw = [
+      JSON.stringify({
+        step_index: 10,
+        type: 'PLANNER_RESPONSE',
+        status: 'DONE',
+        created_at: nowIso,
+        tool_calls: [
+          {
+            id: 'call_sub_err_sys',
+            name: 'invoke_subagent',
+            args: {
+              TypeName: 'research',
+              Role: 'Tooling & Extensions Researcher',
+              Prompt: 'Research tooling extensions.',
+            },
+          },
+        ],
+      }),
+      JSON.stringify({
+        step_index: 11,
+        type: 'GENERIC',
+        status: 'DONE',
+        created_at: nowIso,
+        content: `Created the following subagent:\n${JSON.stringify({
+          conversationId: subSid,
+          logAbsoluteUri: `file://${subTranscriptPath}`,
+        })}`,
+      }),
+      JSON.stringify({
+        step_index: 21,
+        type: 'SYSTEM_MESSAGE',
+        status: 'DONE',
+        created_at: nowIso,
+        content:
+          'The following is a <SYSTEM_MESSAGE> not actually sent by the user.\n\n<SYSTEM_MESSAGE>\n' +
+          `[Message] timestamp=${nowIso} sender=system priority=MESSAGE_PRIORITY_HIGH content=The subagent Tooling & Extensions Researcher (research) with id "${subSid}" encountered an error and has either stopped or failed to start execution: NOT_FOUND (code 404): Requested entity was not found.\n` +
+          '</SYSTEM_MESSAGE>',
+      }),
+    ].join('\n')
+    writeFileSync(parentTranscriptPath, `${parentRaw}\n`, 'utf8')
+
+    const parentState = extractParentSubagentTranscriptState(parentRaw)
+    expect(parentState.spawned).toHaveLength(1)
+    expect(parentState.spawned[0]?.failedAtStepIndex).toBe(21)
+    expect(parentState.spawned[0]?.errorMessage).toBe('NOT_FOUND (code 404): Requested entity was not found.')
+
+    const emitted: AgentEvent[] = []
+    noteAntigravitySubagentEvents(
+      parentSid,
+      'msg-err-sys',
+      [
+        {
+          type: 'content_delta',
+          messageId: 'msg-err-sys',
+          delta: {
+            type: 'tool_use',
+            toolUseId: 'call_sub_err_sys',
+            toolName: 'Agent',
+            input: JSON.stringify({
+              subagent_type: 'research',
+              description: 'Tooling & Extensions Researcher',
+              prompt: 'Research tooling extensions.',
+              run_in_background: true,
+            }),
+          },
+        },
+      ],
+      (ev) => emitted.push(ev),
+      [brainRoot],
+    )
+
+    expect(
+      emitted.some(
+        (e) =>
+          e.type === 'content_delta' &&
+          e.delta.type === 'tool_result' &&
+          e.delta.toolUseId === 'call_sub_err_sys' &&
+          e.delta.isError === true &&
+          e.delta.summary.includes('NOT_FOUND (code 404): Requested entity was not found.'),
+      ),
+    ).toBe(true)
+    expect(
+      emitted.some(
+        (e) =>
+          e.type === 'task_notification' &&
+          e.toolUseId === 'call_sub_err_sys' &&
+          e.taskId === subSid &&
+          e.taskStatus === 'failed' &&
+          e.summary === 'NOT_FOUND (code 404): Requested entity was not found.',
+      ),
+    ).toBe(true)
+  })
+
+  it('fails tracked subagent from manage_subagents list errored state when child transcript ends on GENERIC DONE', () => {
+    const brainRoot = makeTempBrainRoot()
+    const parentSid = 'parent-err-list-1'
+    const subSid = 'e2a1b3c4-0000-4000-8000-000000000404'
+    const parentLogsDir = join(brainRoot, parentSid, '.system_generated', 'logs')
+    const subLogsDir = join(brainRoot, subSid, '.system_generated', 'logs')
+    mkdirSync(parentLogsDir, { recursive: true })
+    mkdirSync(subLogsDir, { recursive: true })
+
+    const parentTranscriptPath = join(parentLogsDir, 'transcript_full.jsonl')
+    const subTranscriptPath = join(subLogsDir, 'transcript.jsonl')
+    const nowIso = new Date().toISOString()
+
+    writeFileSync(
+      subTranscriptPath,
+      [
+        JSON.stringify({
+          step_index: 1,
+          type: 'USER_INPUT',
+          status: 'DONE',
+          created_at: nowIso,
+          content: 'Check workspace.',
+        }),
+        JSON.stringify({
+          step_index: 2,
+          type: 'GENERIC',
+          status: 'DONE',
+          created_at: nowIso,
+          content: 'tool done',
+        }),
+      ].join('\n') + '\n',
+      'utf8',
+    )
+
+    const initialParent = [
+      JSON.stringify({
+        step_index: 10,
+        type: 'PLANNER_RESPONSE',
+        status: 'DONE',
+        created_at: nowIso,
+        tool_calls: [{ id: 'call_sub_err_list', name: 'invoke_subagent', args: { TypeName: 'research', Role: 'Researcher' } }],
+      }),
+      JSON.stringify({
+        step_index: 11,
+        type: 'GENERIC',
+        status: 'DONE',
+        created_at: nowIso,
+        content: `Created the following subagent:\n${JSON.stringify({
+          conversationId: subSid,
+          logAbsoluteUri: `file://${subTranscriptPath}`,
+        })}`,
+      }),
+    ]
+    writeFileSync(parentTranscriptPath, `${initialParent.join('\n')}\n`, 'utf8')
+
+    const emitted: AgentEvent[] = []
+    noteAntigravitySubagentEvents(
+      parentSid,
+      'msg-err-list',
+      [
+        {
+          type: 'content_delta',
+          messageId: 'msg-err-list',
+          delta: {
+            type: 'tool_use',
+            toolUseId: 'call_sub_err_list',
+            toolName: 'Agent',
+            input: JSON.stringify({
+              subagent_type: 'research',
+              description: 'Researcher',
+              run_in_background: true,
+            }),
+          },
+        },
+      ],
+      (ev) => emitted.push(ev),
+      [brainRoot],
+    )
+    expect(emitted.some((e) => e.type === 'task_notification')).toBe(false)
+
+    const listDetail = 'execution error: generating and executing: transport error (NotFound, HTTP 404): Requested entity was not found.'
+    const parentAfterList = [
+      ...initialParent,
+      JSON.stringify({
+        step_index: 22,
+        type: 'PLANNER_RESPONSE',
+        status: 'DONE',
+        created_at: nowIso,
+        tool_calls: [{ id: 'call_list_22', name: 'manage_subagents', args: { Action: '"list"' } }],
+      }),
+      JSON.stringify({
+        step_index: 23,
+        type: 'GENERIC',
+        status: 'DONE',
+        created_at: nowIso,
+        content:
+          `Created At: ${nowIso}\nCompleted At: ${nowIso}\nYou have 1 active subagent(s):\n` +
+          JSON.stringify([
+            {
+              role: 'Researcher',
+              type: 'research',
+              conversationId: subSid,
+              transcript: `file://${subTranscriptPath}`,
+              state: 'errored',
+              stateDetail: listDetail,
+            },
+          ]),
+      }),
+    ].join('\n')
+    writeFileSync(parentTranscriptPath, `${parentAfterList}\n`, 'utf8')
+
+    noteAntigravitySubagentEvents(parentSid, 'msg-err-list', [], (ev) => emitted.push(ev), [brainRoot])
+
+    expect(
+      emitted.some(
+        (e) =>
+          e.type === 'content_delta' &&
+          e.delta.type === 'tool_result' &&
+          e.delta.toolUseId === 'call_sub_err_list' &&
+          e.delta.isError === true &&
+          e.delta.summary.includes('HTTP 404'),
+      ),
+    ).toBe(true)
+    expect(
+      emitted.some(
+        (e) =>
+          e.type === 'task_notification' &&
+          e.toolUseId === 'call_sub_err_list' &&
+          e.taskId === subSid &&
+          e.taskStatus === 'failed' &&
+          e.summary === listDetail,
+      ),
+    ).toBe(true)
+  })
+
+  it('clears earlier parent failure signal if the subagent is later re-activated or recovers', () => {
+    const subSid = 'recovered-sub-1'
+    const nowIso = new Date().toISOString()
+    const raw = [
+      JSON.stringify({
+        step_index: 1,
+        type: 'PLANNER_RESPONSE',
+        status: 'DONE',
+        created_at: nowIso,
+        tool_calls: [{ id: 'call_sub_rec', name: 'invoke_subagent', args: { TypeName: 'self', Role: 'Worker' } }],
+      }),
+      JSON.stringify({
+        step_index: 2,
+        type: 'GENERIC',
+        status: 'DONE',
+        created_at: nowIso,
+        content: `Created the following subagent:\n${JSON.stringify({
+          conversationId: subSid,
+          logAbsoluteUri: `file:///tmp/${subSid}/transcript.jsonl`,
+        })}`,
+      }),
+      JSON.stringify({
+        step_index: 5,
+        type: 'SYSTEM_MESSAGE',
+        status: 'DONE',
+        created_at: nowIso,
+        content: `<SYSTEM_MESSAGE>\n[Message] timestamp=${nowIso} sender=system priority=MESSAGE_PRIORITY_HIGH content=The subagent Worker (self) with id "${subSid}" encountered an error: transient failure\n</SYSTEM_MESSAGE>`,
+      }),
+      JSON.stringify({
+        step_index: 8,
+        type: 'PLANNER_RESPONSE',
+        status: 'DONE',
+        created_at: nowIso,
+        tool_calls: [{ id: 'call_list_8', name: 'manage_subagents', args: { Action: '"list"' } }],
+      }),
+      JSON.stringify({
+        step_index: 9,
+        type: 'GENERIC',
+        status: 'DONE',
+        created_at: nowIso,
+        content: `You have 1 active subagent(s):\n${JSON.stringify([
+          { role: 'Worker', type: 'self', conversationId: subSid, state: 'running' },
+        ])}`,
+      }),
+    ].join('\n')
+
+    const state = extractParentSubagentTranscriptState(raw)
+    expect(state.spawned).toHaveLength(1)
+    expect(state.spawned[0]?.failedAtStepIndex).toBeUndefined()
+    expect(state.spawned[0]?.errorMessage).toBeUndefined()
   })
 })

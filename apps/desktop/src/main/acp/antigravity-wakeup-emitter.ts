@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import type { AgentEvent } from '@superone/shared/agent-types'
 import {
   parseAntigravitySubagentTranscript,
+  type ParsedAntigravitySubagentTranscript,
   type SpawnedSubagentRef,
 } from './antigravity-subagent-transcript'
 
@@ -80,6 +81,67 @@ export function emitStoppedTrackedSubagent(
   })
 }
 
+function formatSubagentSummary(
+  taskId: string,
+  outputFile: string | undefined,
+  savedImagePaths?: string[],
+): string {
+  return savedImagePaths && savedImagePaths.length > 0
+    ? JSON.stringify({
+        subagent_id: taskId,
+        output_file: outputFile ?? '',
+        status: 'generated',
+        savedPaths: savedImagePaths,
+        provider: 'antigravity',
+      })
+    : JSON.stringify({ subagent_id: taskId, output_file: outputFile ?? '' })
+}
+
+function emitFailedTrackedSubagent(
+  ctx: Pick<SubagentSyncContext, 'emitEvent'>,
+  entry: TrackedSubagent,
+  opts: {
+    errorMessage?: string
+    parsed?: ParsedAntigravitySubagentTranscript
+    durationMs: number
+  },
+): void {
+  entry.completed = true
+  const taskId = entry.conversationId ?? entry.toolUseId
+  const summary = opts.errorMessage ?? opts.parsed?.summary ?? entry.description
+  const resultText = opts.errorMessage ?? opts.parsed?.resultText
+  ctx.emitEvent({
+    type: 'content_delta',
+    messageId: entry.messageId,
+    delta: {
+      type: 'tool_result',
+      toolUseId: entry.toolUseId,
+      summary: JSON.stringify({
+        subagent_id: taskId,
+        output_file: entry.outputFile ?? '',
+        status: 'failed',
+        ...(opts.errorMessage ? { error: opts.errorMessage } : {}),
+      }),
+      ...(entry.outputFile ? { outputPath: entry.outputFile } : {}),
+      isError: true,
+    },
+  })
+  ctx.emitEvent({
+    type: 'task_notification',
+    toolUseId: entry.toolUseId,
+    taskId,
+    taskStatus: 'failed',
+    outputFile: entry.outputFile ?? '',
+    ...(summary ? { summary } : {}),
+    ...(resultText ? { resultText } : {}),
+    usage: {
+      totalTokens: opts.parsed?.totalTokens ?? 0,
+      toolUses: opts.parsed?.toolUses ?? 0,
+      durationMs: opts.durationMs,
+    },
+  })
+}
+
 export function syncTrackedSubagentEntries(
   ctx: SubagentSyncContext,
   spawnedRefs: SpawnedSubagentRef[],
@@ -128,13 +190,15 @@ export function syncTrackedSubagentEntries(
       }
     }
 
-    if (entry.conversationId) {
-      const ref = spawnedRefs.find((r) => r.conversationId === entry.conversationId)
-      if (ref?.killedAtStepIndex !== undefined) {
-        emitStoppedTrackedSubagent(ctx, entry, { emitToolResult: true })
-        continue
-      }
-    } else if (
+    const ref = entry.conversationId
+      ? spawnedRefs.find((r) => r.conversationId === entry.conversationId)
+      : undefined
+    if (ref?.killedAtStepIndex !== undefined) {
+      emitStoppedTrackedSubagent(ctx, entry, { emitToolResult: true })
+      continue
+    }
+    if (
+      !entry.conversationId &&
       entry.isSwarmWorker &&
       (killHints?.killedAllAtStepIndex !== undefined ||
         (entry.swarmName ? killHints?.killedSwarmNames?.has(entry.swarmName) : false))
@@ -143,70 +207,66 @@ export function syncTrackedSubagentEntries(
       continue
     }
 
-    if (!entry.outputFile || !existsSync(entry.outputFile)) continue
-
+    const parentFailed = ref?.failedAtStepIndex !== undefined
     let raw = ''
-    try {
-      raw = readFileSync(entry.outputFile, 'utf8')
-    } catch {
-      continue
-    }
-    if (!raw || raw.length === entry.lastRawLength) continue
-    entry.lastRawLength = raw.length
-
-    const parsed = parseAntigravitySubagentTranscript(raw)
-    const durationMs = parsed.durationMs > 0 ? parsed.durationMs : Math.max(0, now - entry.startedAtMs)
-
-    if (parsed.inputTokens > 0 || parsed.outputTokens > 0) {
-      ctx.emitEvent({
-        type: 'subagent_usage',
-        messageId: entry.messageId,
-        parentToolUseId: entry.toolUseId,
-        inputTokens: parsed.inputTokens,
-        outputTokens: parsed.outputTokens,
-      })
+    if (entry.outputFile && existsSync(entry.outputFile)) {
+      try {
+        raw = readFileSync(entry.outputFile, 'utf8')
+      } catch {
+        raw = ''
+      }
     }
 
+    const hasNewRaw = Boolean(raw && raw.length !== entry.lastRawLength)
+    if (!hasNewRaw && !parentFailed) continue
+
+    const parsed = raw ? parseAntigravitySubagentTranscript(raw) : undefined
+    const durationMs =
+      parsed && parsed.durationMs > 0 ? parsed.durationMs : Math.max(0, now - entry.startedAtMs)
     const taskId = entry.conversationId ?? entry.toolUseId
-    ctx.emitEvent({
-      type: 'task_progress',
-      toolUseId: entry.toolUseId,
-      taskId,
-      description: entry.description,
-      ...(parsed.lastToolName ? { lastToolName: parsed.lastToolName } : {}),
-      ...(parsed.summary ? { summary: parsed.summary } : {}),
-      outputFile: entry.outputFile,
-      ...(parsed.toolEntries.length > 0 ? { toolEntries: parsed.toolEntries } : {}),
-      usage: { totalTokens: parsed.totalTokens, toolUses: parsed.toolUses, durationMs },
-    })
 
-    const formatSummary = (includeImages: boolean): string =>
-      includeImages
-        ? JSON.stringify({
-            subagent_id: taskId,
-            output_file: entry.outputFile,
-            status: 'generated',
-            savedPaths: parsed.savedImagePaths,
-            provider: 'antigravity',
-          })
-        : JSON.stringify({ subagent_id: taskId, output_file: entry.outputFile })
+    if (hasNewRaw && parsed) {
+      entry.lastRawLength = raw.length
 
-    if (!parsed.completed && !entry.emittedSavedImages && parsed.savedImagePaths.length > 0) {
-      entry.emittedSavedImages = true
+      if (parsed.inputTokens > 0 || parsed.outputTokens > 0) {
+        ctx.emitEvent({
+          type: 'subagent_usage',
+          messageId: entry.messageId,
+          parentToolUseId: entry.toolUseId,
+          inputTokens: parsed.inputTokens,
+          outputTokens: parsed.outputTokens,
+        })
+      }
+
       ctx.emitEvent({
-        type: 'content_delta',
-        messageId: entry.messageId,
-        delta: {
-          type: 'tool_result',
-          toolUseId: entry.toolUseId,
-          summary: formatSummary(true),
-          outputPath: entry.outputFile,
-          isError: false,
-        },
+        type: 'task_progress',
+        toolUseId: entry.toolUseId,
+        taskId,
+        description: entry.description,
+        ...(parsed.lastToolName ? { lastToolName: parsed.lastToolName } : {}),
+        ...(parsed.summary ? { summary: parsed.summary } : {}),
+        outputFile: entry.outputFile,
+        ...(parsed.toolEntries.length > 0 ? { toolEntries: parsed.toolEntries } : {}),
+        usage: { totalTokens: parsed.totalTokens, toolUses: parsed.toolUses, durationMs },
       })
+
+      if (!parsed.completed && !entry.emittedSavedImages && parsed.savedImagePaths.length > 0) {
+        entry.emittedSavedImages = true
+        ctx.emitEvent({
+          type: 'content_delta',
+          messageId: entry.messageId,
+          delta: {
+            type: 'tool_result',
+            toolUseId: entry.toolUseId,
+            summary: formatSubagentSummary(taskId, entry.outputFile, parsed.savedImagePaths),
+            outputPath: entry.outputFile,
+            isError: false,
+          },
+        })
+      }
     }
 
-    if (parsed.completed) {
+    if (parsed?.completed) {
       entry.completed = true
       ctx.emitEvent({
         type: 'content_delta',
@@ -214,7 +274,7 @@ export function syncTrackedSubagentEntries(
         delta: {
           type: 'tool_result',
           toolUseId: entry.toolUseId,
-          summary: formatSummary(parsed.savedImagePaths.length > 0),
+          summary: formatSubagentSummary(taskId, entry.outputFile, parsed.savedImagePaths),
           outputPath: entry.outputFile,
           isError: parsed.failed,
         },
@@ -224,10 +284,19 @@ export function syncTrackedSubagentEntries(
         toolUseId: entry.toolUseId,
         taskId,
         taskStatus: parsed.failed ? 'failed' : 'completed',
-        outputFile: entry.outputFile,
+        outputFile: entry.outputFile ?? '',
         ...(parsed.summary ? { summary: parsed.summary } : {}),
         ...(parsed.resultText ? { resultText: parsed.resultText } : {}),
         usage: { totalTokens: parsed.totalTokens, toolUses: parsed.toolUses, durationMs },
+      })
+      continue
+    }
+
+    if (parentFailed) {
+      emitFailedTrackedSubagent(ctx, entry, {
+        errorMessage: ref.errorMessage,
+        parsed,
+        durationMs,
       })
     }
   }

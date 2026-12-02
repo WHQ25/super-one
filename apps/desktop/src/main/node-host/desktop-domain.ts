@@ -16,7 +16,7 @@ import {
   type RpcExtensionDispatch,
 } from '@superone/runtime/server'
 import { openNodeDatabase, type NodeDatabase } from '@superone/runtime/db'
-import { meshRpcPort } from '@superone/runtime/mesh'
+import { meshRpcPort, meshStatus } from '@superone/runtime/mesh'
 import { openPeerArtifacts } from '@superone/runtime/mesh/peer-artifact'
 import { desktopMeshTargets } from './desktop-mesh-targets'
 import { setActiveMeshDomain } from './mesh-domain-ref'
@@ -260,6 +260,7 @@ export class DesktopDomain {
         nodeHome: paths.nodeHome,
         memberFingerprint: identity.publicKeyFingerprint,
         experimentalMeshEnabled: () => deps.agentSettings?.().experimentalMeshEnabled === true,
+        inMesh: () => meshStatus(paths.nodeHome).inMesh,
       })
       return new DesktopDomain(db, events, identity, auth, leases, sessions, recorder, unbindSessions, paths.nodeHome, context, deps.rows, deps.sessions, { terminals: deps.terminals, drafts: deps.drafts, beforeDraftOpen: deps.beforeDraftOpen, phoneMethods: deps.phoneMethods, catalog: deps.catalog, config: deps.config, resources: deps.resources, codex: deps.codex, projectEdits: deps.projectEdits, topicNotices: deps.topicNotices, rpcRouter: deps.rpcRouter }, () => deps.agentSettings?.().experimentalMeshEnabled === true)
     } catch (err) {

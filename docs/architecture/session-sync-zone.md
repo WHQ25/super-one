@@ -574,11 +574,12 @@ until the parent is deleted; then they are `missing`.
 producers (`ensureArtifactDir`, owner from the call scope), downloads and the
 simulator (`ensureZoneDir`, owner named explicitly), the mirror
 (`MirrorDeps.connectionId`, before the first `.part`), and the first tool call
-of a session. It only moves towards certainty. An unmarked directory takes the first id.
-`local` is written only where nothing was recorded. A marker that already
-names someone, `local` included, is not overwritten: the same id is left as
-it is, and a different id is refused with `forbidden`. No call scope
-(`undefined`) writes nothing. The local MCP dispatchers open an explicit local call scope
+of a session. It only moves towards certainty: a node id is written as given,
+`local` only over an unmarked directory, and no call scope (`undefined`)
+writes nothing. While experimental mesh is on and this desktop is in a mesh,
+the session host keeps its zone (§5.5): a marker that already names someone,
+`local` included, is not overwritten, and a different id is refused with
+`forbidden`. The local MCP dispatchers open an explicit local call scope
 (`runInLocalCallScope`, bound once per `McpServer` by `bindLocalCallScope`,
 which wraps `registerTool` / `tool` / `setRequestHandler`; a pass-through
 inside an existing Host Action scope), so a local session's zone is marked

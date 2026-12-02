@@ -14,6 +14,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ADHOC_SESSION_ID, sessionZoneDir, zoneRelativePath } from '../media-output-paths'
 import { currentCallOwner } from '../mcp/artifact-registry'
+import { meshActiveDomain } from '../node-host/mesh-domain-ref'
 
 export const OWNER_FILE = '.owner'
 
@@ -27,7 +28,10 @@ export type ZoneOwner = string | null
  * (a local session's call can reach a zone a node already claimed — the UI
  * capturing from a device a remote session holds — and must not turn the
  * node's directory into one the sweep will check against this database),
- * and `undefined` — no call running — writes nothing at all.
+ * and `undefined` — no call running — writes nothing at all. Failures are
+ * swallowed, with one exception: while this desktop is in a mesh, a marker
+ * that already names someone else is refused with `forbidden`, because the
+ * session host keeps its zone and a peer provider must not take it over.
  */
 export function markZoneOwner(sessionId: string, owner: ZoneOwner | undefined): void {
   if (owner === undefined) return
@@ -41,7 +45,7 @@ export function markZoneOwner(sessionId: string, owner: ZoneOwner | undefined): 
     if (existing === next) return
     // `local` does not clobber a node that already claimed the directory.
     if (existing !== null && next === 'local') return
-    if (existing !== null) {
+    if (existing !== null && meshActiveDomain()) {
       throw Object.assign(new Error(`zone owner is ${existing}`), { code: 'forbidden', owner: existing })
     }
     writeFileSync(marker, next, { mode: 0o600 })

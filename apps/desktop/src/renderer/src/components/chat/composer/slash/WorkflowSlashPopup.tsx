@@ -31,8 +31,8 @@ import {
   suggestCliKeys,
   tabOutOfValue,
   type CliApplyResult,
-} from '../../workflow/workflow-cli-args'
-import { setWorkflowArgSpecs } from '../../workflow/workflow-arg-specs-cache'
+} from '@/lib/workflow/workflow-cli-args'
+import { setWorkflowArgSpecs } from '@/lib/workflow/workflow-arg-specs-cache'
 
 export interface WorkflowApplyPayload {
   line: string

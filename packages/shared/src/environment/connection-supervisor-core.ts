@@ -26,6 +26,7 @@ export type BlockReason =
 /** Lifecycle wake that probes or preempts backoff without unblocking auth failures. */
 export type SupervisorWakeReason =
   | 'app-resume'
+  | 'app-suspend'
   | 'network-online'
   | 'network-offline'
   /** Self-scheduled liveness check while connected (see healthProbeIntervalMs). */
@@ -262,19 +263,19 @@ export class ConnectionSupervisorCore {
   private async doWake(reason?: SupervisorWakeReason): Promise<void> {
     if (this.disposed || this.state === 'blocked') return
 
-    if (reason === 'network-offline') {
-      // `blocked` already returned above; only `available` still needs a guard.
+    if (reason === 'network-offline' || reason === 'app-suspend') {
       if (this.state === 'available') return
-      // Bump generation so an in-flight runConnect cannot land on connected/backoff.
       this.generation += 1
       this.clearTimer()
       this.clearStableTimer()
+      this.nextRetryAt = undefined
+      const offlineReason = reason === 'app-suspend' ? 'system suspend' : 'network offline'
       try {
-        await this.opts.invalidateTransport?.('network offline')
+        await this.opts.invalidateTransport?.(offlineReason)
       } catch {
         /* best-effort */
       }
-      this.transition('offline', 'network offline')
+      this.transition('offline', offlineReason)
       return
     }
 
@@ -301,13 +302,18 @@ export class ConnectionSupervisorCore {
       if (this.state === 'connected') {
         this.transition('disconnected', failReason)
       }
+      if (reason === 'app-resume' || reason === 'network-online') {
+        this.attempt = 0
+      }
       await this.runConnect()
       return
     }
 
     if (this.state === 'connecting' || this.state === 'synchronizing') return
 
-    // Preempt backoff / leave offline and dial now without clearing the streak.
+    if (reason === 'app-resume' || reason === 'network-online') {
+      this.attempt = 0
+    }
     this.clearTimer()
     this.nextRetryAt = undefined
     await this.runConnect()

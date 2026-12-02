@@ -3,6 +3,7 @@ import {
   attachEnvironmentConnectivityMonitor,
   createNetworkChangeWatcher,
   createOnlineEdgeWatcher,
+  createSystemPowerLifecycle,
   networkAddressSignature,
 } from './environment-connectivity-monitor'
 
@@ -116,5 +117,34 @@ describe('environment-connectivity-monitor', () => {
     await new Promise((r) => setTimeout(r, 50))
     expect(seen).toEqual(['online'])
     watcher.stop()
+  })
+
+  it('createSystemPowerLifecycle settles on resume and cancels pending resume on suspend', () => {
+    vi.useFakeTimers()
+    try {
+      const onSuspend = vi.fn()
+      const onResume = vi.fn()
+      const lifecycle = createSystemPowerLifecycle({ onSuspend, onResume, settleMs: 1_500 })
+
+      lifecycle.handleResume()
+      vi.advanceTimersByTime(1_000)
+      expect(onResume).not.toHaveBeenCalled()
+
+      lifecycle.handleSuspend()
+      expect(onSuspend).toHaveBeenCalledTimes(1)
+      vi.advanceTimersByTime(2_000)
+      expect(onResume).not.toHaveBeenCalled()
+
+      lifecycle.handleResume()
+      lifecycle.handleResume()
+      vi.advanceTimersByTime(1_499)
+      expect(onResume).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(1)
+      expect(onResume).toHaveBeenCalledTimes(1)
+
+      lifecycle.dispose()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

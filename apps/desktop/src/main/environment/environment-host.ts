@@ -308,7 +308,7 @@ export class EnvironmentHost {
   private readonly hostActionPollWaitMs: number
   /** Coalesce concurrent app-resume / network storms; drain latest reason. */
   private wakeAllInFlight: Promise<void> | null = null
-  private pendingWakeReason: 'app-resume' | 'network-online' | 'network-offline' | null =
+  private pendingWakeReason: 'app-resume' | 'app-suspend' | 'network-online' | 'network-offline' | null =
     null
   /** When the last resume / network wake started; reused tunnels get a short check right after one. */
   private lifecycleWakeAt = 0
@@ -3286,7 +3286,7 @@ export class EnvironmentHost {
    * desired ones that are not live, and rebuild tunnels via connect() when needed.
    */
   async wakeDesiredConnections(
-    reason: 'app-resume' | 'network-online' | 'network-offline',
+    reason: 'app-resume' | 'app-suspend' | 'network-online' | 'network-offline',
   ): Promise<void> {
     this.pendingWakeReason = reason
     if (this.wakeAllInFlight) return this.wakeAllInFlight
@@ -3305,11 +3305,11 @@ export class EnvironmentHost {
   }
 
   private async doWakeDesiredConnections(
-    reason: 'app-resume' | 'network-online' | 'network-offline',
+    reason: 'app-resume' | 'app-suspend' | 'network-online' | 'network-offline',
   ): Promise<void> {
-    if (reason !== 'network-offline') this.lifecycleWakeAt = Date.now()
+    if (reason !== 'network-offline' && reason !== 'app-suspend') this.lifecycleWakeAt = Date.now()
     await this.connections.wakeLiveConnections(reason)
-    if (reason === 'network-offline') return
+    if (reason === 'network-offline' || reason === 'app-suspend') return
 
     // Supervisor-only recovery can reach connected without host.connect();
     // ensure Host Action consumer (and version policy) still attach.

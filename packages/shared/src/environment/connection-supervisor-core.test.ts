@@ -653,4 +653,85 @@ describe('ConnectionSupervisorCore', () => {
       expect(probes).toBe(after)
     })
   })
+
+  it('app-suspend cancels backoff, invalidates transport, and transitions to offline without escalating attempt', async () => {
+    const invalidated: string[] = []
+    let calls = 0
+    const supervisor = new ConnectionSupervisorCore({
+      environmentId: 'env-1',
+      connectionId: 'c-1',
+      baseDelayMs: 10_000,
+      maxDelayMs: 30_000,
+      random: () => 0,
+      stableAfterMs: 0,
+      connect: async () => {
+        calls += 1
+        if (calls === 1) throw new Error('down')
+      },
+      invalidateTransport: (reason) => {
+        invalidated.push(reason)
+      },
+    })
+    await supervisor.start()
+    expect(supervisor.getSnapshot().state).toBe('backoff')
+    expect(supervisor.getSnapshot().attempt).toBe(1)
+
+    await supervisor.wake('app-suspend')
+    expect(supervisor.getSnapshot().state).toBe('offline')
+    expect(supervisor.getSnapshot().attempt).toBe(1)
+    expect(supervisor.getSnapshot().nextRetryAt).toBeUndefined()
+    expect(invalidated).toEqual(['system suspend'])
+
+    await supervisor.wake('app-resume')
+    expect(supervisor.getSnapshot().state).toBe('connected')
+    expect(calls).toBe(2)
+    supervisor.dispose()
+  })
+
+  it('app-resume and network-online reset attempt so transient post-wake failure starts from baseDelayMs', async () => {
+    let fail = true
+    const supervisor = new ConnectionSupervisorCore({
+      environmentId: 'env-1',
+      connectionId: 'c-1',
+      baseDelayMs: 500,
+      maxDelayMs: 30_000,
+      random: () => 0,
+      stableAfterMs: 0,
+      connect: async () => {
+        if (fail) throw new Error('down')
+      },
+    })
+    await supervisor.start()
+    for (let i = 0; i < 4; i += 1) {
+      await supervisor.wake('health-probe')
+    }
+    expect(supervisor.getSnapshot().attempt).toBe(5)
+    supervisor.dispose()
+
+    let attemptCalls = 0
+    const supervisor2 = new ConnectionSupervisorCore({
+      environmentId: 'env-1',
+      connectionId: 'c-2',
+      baseDelayMs: 10_000,
+      maxDelayMs: 30_000,
+      random: () => 0,
+      stableAfterMs: 0,
+      connect: async () => {
+        attemptCalls += 1
+        throw new Error('tls settling')
+      },
+    })
+    await supervisor2.start()
+    expect(supervisor2.getSnapshot().attempt).toBe(1)
+    await supervisor2.retryNow()
+    expect(supervisor2.getSnapshot().attempt).toBe(1)
+    ;(supervisor2 as unknown as { attempt: number }).attempt = 8
+    await supervisor2.wake('app-resume')
+    expect(attemptCalls).toBe(3)
+    expect(supervisor2.getSnapshot().attempt).toBe(1)
+    ;(supervisor2 as unknown as { attempt: number }).attempt = 8
+    await supervisor2.wake('network-online')
+    expect(supervisor2.getSnapshot().attempt).toBe(1)
+    supervisor2.dispose()
+  })
 })

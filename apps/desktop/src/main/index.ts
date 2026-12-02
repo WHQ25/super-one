@@ -337,6 +337,7 @@ import { listAutomationsForProject, createAutomation as dbCreateAutomation, upda
 import { trace, closeTraceDb } from './agent/event-trace'
 import { forwardSessionWorktreeTrace, logWorktreeWrite, setSessionWorktreeLogEmitter } from '@superone/shared/session-worktree-log'
 import { RemoteControlService } from './remote/remote-control-service'
+import { createSystemPowerLifecycle } from './environment/environment-connectivity-monitor'
 import { readProjectPreferences, saveProjectPreferences } from './claude/claude-preferences-service'
 import { onAppSettingsSaved, readAppSettings, saveAppSettings } from './app-settings-service'
 import { getRemoteControlledSession } from './db/db-remote-controlled-sessions'
@@ -5547,19 +5548,35 @@ function registerIpcHandlers(): void {
       .catch((error) => log.warn('[node-host] startup reconcile failed: %s', error instanceof Error ? error.message : String(error)))
   }
 
-  powerMonitor.on('resume', () => {
-    log.info('[RemoteControl] System resumed, restarting channel')
-    remoteControlService.resume()
-    // Remote node supervisors: probe live sockets / re-dial desired connections.
-    void import('./environment')
-      .then(({ getEnvironmentHost }) => getEnvironmentHost().wakeDesiredConnections('app-resume'))
-      .catch((err) => {
-        log.warn(
-          '[environment] wakeDesiredConnections on resume failed: %s',
-          err instanceof Error ? err.message : String(err),
-        )
-      })
+  const powerLifecycle = createSystemPowerLifecycle({
+    onSuspend: () => {
+      log.info('[RemoteControl] System suspending, pausing channel')
+      remoteControlService.suspend()
+      void import('./environment')
+        .then(({ getEnvironmentHost }) => getEnvironmentHost().wakeDesiredConnections('app-suspend'))
+        .catch((err) => {
+          log.warn(
+            '[environment] wakeDesiredConnections on suspend failed: %s',
+            err instanceof Error ? err.message : String(err),
+          )
+        })
+    },
+    onResume: () => {
+      log.info('[RemoteControl] System resumed, restarting channel')
+      remoteControlService.resume()
+      // Remote node supervisors: probe live sockets / re-dial desired connections.
+      void import('./environment')
+        .then(({ getEnvironmentHost }) => getEnvironmentHost().wakeDesiredConnections('app-resume'))
+        .catch((err) => {
+          log.warn(
+            '[environment] wakeDesiredConnections on resume failed: %s',
+            err instanceof Error ? err.message : String(err),
+          )
+        })
+    },
   })
+  powerMonitor.on('suspend', powerLifecycle.handleSuspend)
+  powerMonitor.on('resume', powerLifecycle.handleResume)
 
   registerWindowLayoutIpc({ isMiniWindow: isSessionWindow })
 

@@ -145,8 +145,25 @@ export class RemoteControlService {
     private readonly callbacks: RemoteControlCallbacks,
   ) {}
 
+  suspend(): void {
+    if (!this.currentConfig) return
+    this.intentionallyClosed = true
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer)
+      this.reconnectTimer = null
+    }
+    this.reconnectDelay = 1_000
+    if (this.relayWs) {
+      this.relayWs.close(1000, 'system suspend')
+      this.relayWs = null
+      this.callbacks.onRelayStatusChanged?.(false)
+    }
+    this.dropRelayLinks()
+  }
+
   resume(): void {
-    if (this.currentConfig) this.start(this.currentConfig)
+    this.reconnectDelay = 1_000
+    if (this.currentConfig) void this.start(this.currentConfig)
   }
 
   getOnlineDevices(): Map<string, { name: string; transport: DeviceTransport }> {
@@ -307,6 +324,7 @@ export class RemoteControlService {
       this.fileTokenSigner = null
     }
     this.intentionallyClosed = false
+    this.reconnectDelay = 1_000
     await this.connectRelay()
     await this.startLanServer()
     log.info('[RemoteControl] Started for device:', config.deviceId)

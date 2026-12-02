@@ -12,7 +12,7 @@ export interface EnvironmentConnectivityDeps {
   onNetworkChange?: (handler: () => void) => () => void
   startDesiredConnections: () => Promise<void>
   wakeDesiredConnections: (
-    reason: 'app-resume' | 'network-online' | 'network-offline',
+    reason: 'app-resume' | 'app-suspend' | 'network-online' | 'network-offline',
   ) => Promise<void>
   log?: (message: string) => void
 }
@@ -166,6 +166,48 @@ export function createOnlineEdgeWatcher(
       clearInterval(timer)
       handlers.clear()
       offlineHandlers.clear()
+    },
+  }
+}
+
+export const DEFAULT_RESUME_SETTLE_MS = 1_500
+
+export function createSystemPowerLifecycle(opts: {
+  onSuspend: () => void
+  onResume: () => void
+  settleMs?: number
+}): {
+  handleSuspend: () => void
+  handleResume: () => void
+  dispose: () => void
+} {
+  const settleMs = opts.settleMs ?? DEFAULT_RESUME_SETTLE_MS
+  let resumeTimer: ReturnType<typeof setTimeout> | null = null
+  const clearResumeTimer = (): void => {
+    if (resumeTimer) {
+      clearTimeout(resumeTimer)
+      resumeTimer = null
+    }
+  }
+  return {
+    handleSuspend() {
+      clearResumeTimer()
+      opts.onSuspend()
+    },
+    handleResume() {
+      clearResumeTimer()
+      if (settleMs <= 0) {
+        opts.onResume()
+        return
+      }
+      resumeTimer = setTimeout(() => {
+        resumeTimer = null
+        opts.onResume()
+      }, settleMs)
+      ;(resumeTimer as { unref?: () => void }).unref?.()
+    },
+    dispose() {
+      clearResumeTimer()
     },
   }
 }

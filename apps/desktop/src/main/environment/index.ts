@@ -27,6 +27,8 @@ export {
 export {
   attachEnvironmentConnectivityMonitor,
   createOnlineEdgeWatcher,
+  createSystemPowerLifecycle,
+  DEFAULT_RESUME_SETTLE_MS,
 } from './environment-connectivity-monitor'
 export {
   listRemoteManagedSkills,

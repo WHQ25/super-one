@@ -507,6 +507,43 @@ describe('RemoteControlService hasReachableDevice', () => {
   })
 })
 
+describe('RemoteControlService suspend and resume', () => {
+  it('suspend closes relay socket without desktop_shutdown and resets reconnectDelay', () => {
+    const onRelayStatusChanged = vi.fn()
+    const service = new RemoteControlService('wss://relay.example', { onRelayStatusChanged })
+    const close = vi.fn()
+    const internals = service as unknown as {
+      currentConfig: Record<string, unknown> | null
+      relayWs: { close: (code?: number, reason?: string) => void } | null
+      reconnectDelay: number
+      reconnectTimer: ReturnType<typeof setTimeout> | null
+      intentionallyClosed: boolean
+    }
+    internals.currentConfig = { enabled: true, deviceId: 'd1', masterSecret: 's1' }
+    internals.relayWs = { close }
+    internals.reconnectDelay = 30_000
+    internals.reconnectTimer = setTimeout(() => {}, 10_000)
+    internals.intentionallyClosed = false
+
+    service.suspend()
+
+    expect(internals.intentionallyClosed).toBe(true)
+    expect(internals.reconnectTimer).toBeNull()
+    expect(internals.reconnectDelay).toBe(1_000)
+    expect(internals.relayWs).toBeNull()
+    expect(close).toHaveBeenCalledWith(1000, 'system suspend')
+    expect(onRelayStatusChanged).toHaveBeenCalledWith(false)
+  })
+
+  it('resume resets reconnectDelay even when no config is active', () => {
+    const service = new RemoteControlService('wss://relay.example', {})
+    const internals = service as unknown as { reconnectDelay: number }
+    internals.reconnectDelay = 30_000
+    service.resume()
+    expect(internals.reconnectDelay).toBe(1_000)
+  })
+})
+
 describe('stripEventForRemote permission_request', () => {
   function makePermissionEvent(toolName: string, input: Record<string, unknown>): AgentEvent {
     const request: PermissionRequest = { requestId: 'req-1', toolName, input, allowAlwaysAllow: false }

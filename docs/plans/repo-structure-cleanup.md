@@ -15,7 +15,8 @@ serve the UI coverage rule in the root `CLAUDE.md`.
 - Phase 2 move PRs land one at a time; each starts from the latest `main` after
   the previous one merged.
 - After a phase lands, add a ratchet test so the problem cannot grow back (no new
-  pure re-export files; `components/chat` root file count only decreases).
+  pure re-export files; `components/` and `components/chat` root file counts
+  only decrease).
 
 ## Phase 0 — conservative UI and story cleanup
 
@@ -59,9 +60,9 @@ serve the UI coverage rule in the root `CLAUDE.md`.
   slash) (#314); `prompts` (#317); `workflow`, `subagent`, `plan` (#318);
   `transcript`, `markdown`, `realtime`, and the sticky-note comment layer
   shared with coding and review into `components/annotations` (#319).
-- [ ] PR 13: `components/` root. Settings pages into `settings/pages` (absorbing
+- [x] PR 13: `components/` root. Settings pages into `settings/pages` (absorbing
   `preferences`, `harnesses-settings`, `providers`, `plugins`); usage into
-  `usage/`; window shells into `shell/`.
+  `usage/`; window shells into `shell/`; `AppSidebar` into `sidebar/`.
 - [ ] PR 14: move stores and IPC wrappers out of `components/` into `stores/` and
   `lib/`.
 - [ ] PRs 15–16: `src/main` root. `db/` first, then `lan/`, `storage/`, `media/`,

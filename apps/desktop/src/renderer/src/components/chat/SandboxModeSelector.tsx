@@ -11,14 +11,14 @@ import {
   harnessSandboxModes,
   harnessSandboxSupportLevel,
   sandboxModeFromInfo,
-} from './sandboxHarness'
+} from '@superone/shared/harness/harness-sandbox'
 
 export {
   coerceSandboxModeForHarness,
   harnessSandboxModes,
   harnessSandboxSupportLevel,
   harnessSupportsSandbox,
-} from './sandboxHarness'
+} from '@superone/shared/harness/harness-sandbox'
 
 export const sandboxModes: { id: SandboxMode; label: string; triggerLabel: string; description: string; icon: React.ReactNode; color: string; hoverBg: string; activeBg: string }[] = [
   {

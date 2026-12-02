@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { AgentStatus, ChatMessage, RealtimeTimelineSegment } from '@superone/shared/agent-types'
-import { buildRealtimeConversationTurns } from './realtime-conversation-turns'
+import type { AgentStatus, ChatMessage, RealtimeTimelineSegment } from './agent-types'
+import { buildRealtimeConversationTurns } from './realtime-transcript'
 import { buildRealtimeTranscriptLayout, mapRealtimeTurnActivities } from './realtime-turn-activities'
 
 const segment = (

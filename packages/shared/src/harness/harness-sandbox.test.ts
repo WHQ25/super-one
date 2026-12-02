@@ -3,6 +3,8 @@ import type { HarnessId, SandboxMode } from '../agent-types'
 import {
   coerceSandboxModeForHarness,
   harnessSandboxModes,
+  harnessSandboxSupportLevel,
+  harnessSupportsSandbox,
   resolveSandboxMode,
   sandboxModeFromInfo,
 } from './harness-sandbox'
@@ -66,5 +68,34 @@ describe('a harness SuperOne does not drive', () => {
 
   it('reports off for OpenCode, which has no sandbox mechanism at all', () => {
     expect(resolveSandboxMode({ harnessId: 'opencode', sandboxInfo: AUTO, permissionMode: 'plan' })).toBe('off')
+  })
+})
+
+describe('sandbox control per harness', () => {
+  it('supports sandbox for Claude and Cursor only', () => {
+    expect(harnessSupportsSandbox('claude')).toBe(true)
+    expect(harnessSupportsSandbox('cursor')).toBe(true)
+    expect(harnessSupportsSandbox('codex')).toBe(false)
+    expect(harnessSupportsSandbox('acp-grok')).toBe(false)
+    expect(harnessSupportsSandbox('opencode')).toBe(false)
+  })
+
+  it('offers off/on for Cursor and full set for Claude', () => {
+    expect(harnessSandboxModes('cursor')).toEqual(['off', 'on'])
+    expect(harnessSandboxModes('claude')).toEqual(['off', 'on', 'auto'])
+  })
+
+  it('coerces Cursor auto sandbox to on', () => {
+    expect(coerceSandboxModeForHarness('cursor', 'auto')).toBe('on')
+    expect(coerceSandboxModeForHarness('cursor', 'on')).toBe('on')
+    expect(coerceSandboxModeForHarness('cursor', 'off')).toBe('off')
+    expect(coerceSandboxModeForHarness('claude', 'auto')).toBe('auto')
+  })
+
+  it('ignores Claude Linux conditional probe for Cursor', () => {
+    expect(harnessSandboxSupportLevel('cursor', 'conditional')).toBe('always')
+    expect(harnessSandboxSupportLevel('cursor', 'unsupported')).toBe('unsupported')
+    expect(harnessSandboxSupportLevel('cursor', 'always')).toBe('always')
+    expect(harnessSandboxSupportLevel('claude', 'conditional')).toBe('conditional')
   })
 })

@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fireEvent, userEvent, waitFor } from 'storybook/test'
 import { cn } from '@superone/ui/lib/utils'
 import { ChatScrollIndicator } from './ChatScrollIndicator'
-import type { TurnOutlineEntry } from './turn-outline'
+import type { TurnOutlineEntry } from '@superone/shared/turn-outline'
 
 function buildEntries(count: number): TurnOutlineEntry[] {
   return Array.from({ length: count }, (_, index) => ({

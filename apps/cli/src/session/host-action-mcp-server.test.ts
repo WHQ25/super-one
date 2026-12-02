@@ -2,6 +2,9 @@
  * Host Action loopback HTTP MCP — browser_snapshot → requestHostAction.
  */
 import type { SessionAgentProfile } from '@superone/shared/agent-types'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
@@ -328,6 +331,32 @@ describe('Host Action MCP server', () => {
       expect(on(name), name).toContain('environmentId')
     }
     expect(on('read_manual')).not.toContain('environmentId')
+  })
+
+  it('answers read_manual for a session without a controller on the node only while in a mesh', async () => {
+    const nodeHome = mkdtempSync(join(tmpdir(), 'ha-mcp-local-'))
+    try {
+      for (const [mesh, local] of [[undefined, false], [{ hostOffers: ['agent'], members: [] }, true]] as const) {
+        const requested: string[] = []
+        const h = await startHostActionMcpServer({
+          masterToken: 'test-master-token',
+          nodeHome,
+          useLocalHostTools: () => true,
+          mesh: () => mesh,
+          requestHostAction: async (input) => {
+            requested.push(input.toolName)
+            return { actionId: 'x', state: 'failed', error: { code: 'failed_precondition', message: 'session has no controller binding' } }
+          },
+        })
+        handles.push(h)
+        const { client } = await connectClient(h, 'sess-local')
+        const result = (await client.callTool({ name: 'read_manual', arguments: { domain: 'product', topic: 'debug' } })) as { content: Array<{ text: string }>; isError?: boolean }
+        expect(requested).toEqual(local ? [] : ['read_manual'])
+        expect(!!result.isError).toBe(!local)
+      }
+    } finally {
+      rmSync(nodeHome, { recursive: true, force: true })
+    }
   })
 
   it('does not offer terminal_* where the host has no PTY runtime', async () => {

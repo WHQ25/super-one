@@ -226,8 +226,10 @@ export function registerHostActionTools(
       },
       async (args, extra) => {
         const argsRecord = args && typeof args === 'object' && !Array.isArray(args) ? args as Record<string, unknown> : {}
+        // In a mesh only: elsewhere a session with no controller keeps failing as before.
         if (
-          opts?.nodeHome &&
+          opts?.mesh &&
+          opts.nodeHome &&
           opts.useLocalHostTools?.(superoneSessionId) === true &&
           !argsRecord.environmentId &&
           (tool.name === 'read_manual' || tool.name === 'config_read')

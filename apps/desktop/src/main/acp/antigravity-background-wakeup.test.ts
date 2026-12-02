@@ -268,4 +268,80 @@ describe('antigravity background run_command live tracking', () => {
 
     expect(emitted).toHaveLength(0)
   })
+
+  it('completes Schedule tool block immediately once timer task is registered in transcript', () => {
+    const brainRoot = makeTempBrainRoot()
+    const parentSid = 'parent-sched-20'
+    const logsDir = join(brainRoot, parentSid, '.system_generated', 'logs')
+    mkdirSync(logsDir, { recursive: true })
+    const transcriptPath = join(logsDir, 'transcript_full.jsonl')
+    const nowIso = new Date().toISOString()
+
+    writeFileSync(
+      transcriptPath,
+      [
+        JSON.stringify({ step_index: 1, type: 'USER_INPUT', status: 'DONE', created_at: nowIso, content: 'check status later' }),
+        JSON.stringify({
+          step_index: 2,
+          type: 'PLANNER_RESPONSE',
+          status: 'DONE',
+          created_at: nowIso,
+          tool_calls: [{ id: 'call_sched_20', name: 'schedule', args: { DurationSeconds: 600, Prompt: 'Check workflow run status' } }],
+        }),
+        JSON.stringify({
+          step_index: 3,
+          type: 'GENERIC',
+          status: 'RUNNING',
+          created_at: nowIso,
+          content: `Created At: ${nowIso}\nTool is running as a background task with task id: ${parentSid}/task-20\nTask Description: Timer: 10m 0s, Prompt: Check workflow run status`,
+        }),
+      ].join('\n') + '\n',
+      'utf8',
+    )
+
+    const emitted: AgentEvent[] = []
+    noteAntigravitySubagentEvents(
+      parentSid,
+      'msg-sched-1',
+      [
+        {
+          type: 'content_delta',
+          messageId: 'msg-sched-1',
+          delta: {
+            type: 'tool_use',
+            toolUseId: 'call_sched_20',
+            toolName: 'Schedule',
+            input: JSON.stringify({ durationSeconds: 600, prompt: 'Check workflow run status' }),
+            status: 'streaming',
+          },
+        },
+      ],
+      (ev) => emitted.push(ev),
+      [brainRoot],
+    )
+
+    expect(emitted).toEqual([
+      {
+        type: 'content_delta',
+        messageId: 'msg-sched-1',
+        delta: {
+          type: 'tool_use',
+          toolUseId: 'call_sched_20',
+          toolName: 'Schedule',
+          input: JSON.stringify({ durationSeconds: 600, prompt: 'Check workflow run status' }),
+          status: 'complete',
+        },
+      },
+      {
+        type: 'content_delta',
+        messageId: 'msg-sched-1',
+        delta: {
+          type: 'tool_result',
+          toolUseId: 'call_sched_20',
+          summary: `Tool is running as a background task with task id: ${parentSid}/task-20\nTask Description: Check workflow run status`,
+          isError: false,
+        },
+      },
+    ])
+  })
 })

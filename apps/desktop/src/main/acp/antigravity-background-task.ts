@@ -55,6 +55,39 @@ function isTrackedBackgroundCandidateTool(toolName: string): boolean {
   return toolName === 'Bash' || toolName === 'Workflow' || toolName.toLowerCase() === 'schedule'
 }
 
+function completeScheduleWireBlock(
+  entry: TrackedBackgroundTask,
+  emitEvent: (event: AgentEvent) => void,
+): void {
+  if (entry.wireCompleted || entry.toolName.toLowerCase() !== 'schedule' || !entry.taskId) return
+  entry.wireCompleted = true
+  const summaryLines = [`Tool is running as a background task with task id: ${entry.taskId}`]
+  if (entry.description) summaryLines.push(`Task Description: ${entry.description}`)
+  if (entry.logFile) summaryLines.push(`Task logs are available at: file://${entry.logFile}`)
+  emitEvent({
+    type: 'content_delta',
+    messageId: entry.messageId,
+    delta: {
+      type: 'tool_use',
+      toolUseId: entry.toolUseId,
+      toolName: entry.toolName,
+      input: entry.rawInputJson,
+      status: 'complete',
+      ...(entry.toolSummary ? { toolSummary: entry.toolSummary } : {}),
+    },
+  })
+  emitEvent({
+    type: 'content_delta',
+    messageId: entry.messageId,
+    delta: {
+      type: 'tool_result',
+      toolUseId: entry.toolUseId,
+      summary: summaryLines.join('\n'),
+      isError: false,
+    },
+  })
+}
+
 function startTrackedBackgroundTask(
   entry: TrackedBackgroundTask,
   emitEvent: (event: AgentEvent) => void,
@@ -172,7 +205,7 @@ export function noteBackgroundTaskMappedEvents(
         if (entry.isDaemon) {
           entry.completed = true
         } else {
-          entry.wireCompleted = false
+          entry.wireCompleted = entry.toolName.toLowerCase() === 'schedule'
           entry.completed = false
           startTrackedBackgroundTask(entry, emitEvent, brainRoots)
         }
@@ -244,14 +277,19 @@ export function syncBackgroundTasks(
     tracker.boundTaskIds.add(match.taskId)
     entry.taskId = match.taskId
     entry.spawnStepIndex = match.stepIndex
+    if (match.description && (!entry.description || entry.description === entry.toolName)) {
+      entry.description = match.description
+    }
     if (match.logFile) entry.logFile = match.logFile
     if (match.isDaemon) entry.isDaemon = true
 
     if (match.cancelledInTurn || entry.isDaemon) {
+      completeScheduleWireBlock(entry, emitEvent)
       entry.completed = true
       continue
     }
 
+    completeScheduleWireBlock(entry, emitEvent)
     startTrackedBackgroundTask(entry, emitEvent, opts?.brainRoots)
   }
 

@@ -2,9 +2,9 @@ import { useDeferredToolDetail } from '@superone/chat-view/use-deferred-tool-det
 import { useEffect, useMemo, useState } from 'react'
 import type { ContentBlock } from '@superone/shared/agent-types'
 import { useActiveSession, useChatStore } from '@/stores/chat'
-import { formatTokens } from './chat-shared'
-import { useSubagentColors } from './use-subagent-colors'
-import { SubagentRetryBadge } from './SubagentRetryBadge'
+import { formatTokens } from '../chat-shared'
+import { useSubagentColors } from '../use-subagent-colors'
+import { SubagentRetryBadge } from '../SubagentRetryBadge'
 import {
   mergeWorkflowPhaseRows,
   normalizeWorkflowRun,
@@ -21,7 +21,7 @@ import { deriveWorkflowName, type ReplayResult } from './workflow-replay'
 import type { ChildWorkflowScript } from './use-workflow-graph'
 import { useWorkflowOutput } from './use-workflow-output'
 import { useWorkflowNavigation } from './workflow-navigation-context'
-import { StructuredOutputView } from './StructuredOutputView'
+import { StructuredOutputView } from '../StructuredOutputView'
 import {
   WorkflowBlockPresenter,
   type WorkflowStructuredOutputProps,

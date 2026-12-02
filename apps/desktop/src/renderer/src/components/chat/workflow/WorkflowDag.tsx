@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { Wrench } from 'lucide-react'
 import { layoutDag, NODE_W, NODE_H, type Dag, type DagNode, type DagGroup, type DagNodeStats } from './workflow-dag'
-import { formatTokens } from './chat-shared'
+import { formatTokens } from '../chat-shared'
 
 const GROUP_STROKE: Record<DagGroup, string> = {
   serial: '#1d9e75',

@@ -289,6 +289,7 @@ apps/desktop/src/renderer/src/components/
 │   │   ├── mentions/       — mention popup, chips and Tiptap @mention extension
 │   │   └── slash/          — slash command popups and Tiptap /command decoration
 │   ├── prompts/            — decision cards: permission, questions, plan approval, confirms, input requests
+│   ├── workflow/           — WorkflowBlock, WorkflowFullView, DAG canvas, workflow graph parsing and replay
 │   └── chat-shared.ts      — Streamdown plugins, formatting
 ├── coding/       — CodingLayout, ProjectSelector, StatusBar, TerminalPanel
 ├── miniapp/      — MiniAppWebview, MiniAppView, MiniAppIcon, MiniAppOverlayPortal

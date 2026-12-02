@@ -5,10 +5,10 @@ import { PlanFullscreenContext } from '../plan-fullscreen-context'
 import { CodexPlanFullscreenView } from '../CodexPlanFullscreenView'
 import { SubagentNavigationContext, type SubagentViewState } from '../subagent-navigation-context'
 import { SubagentFullView } from '../SubagentFullView'
-import { WorkflowNavigationContext, type WorkflowViewState } from '../workflow-navigation-context'
+import { WorkflowNavigationContext, type WorkflowViewState } from '../workflow/workflow-navigation-context'
 
 const WorkflowFullView = lazy(() =>
-  import('../WorkflowFullView').then((m) => ({ default: m.WorkflowFullView })),
+  import('../workflow/WorkflowFullView').then((m) => ({ default: m.WorkflowFullView })),
 )
 
 export interface FullscreenPlanState {

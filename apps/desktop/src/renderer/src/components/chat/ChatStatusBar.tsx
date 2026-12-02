@@ -31,7 +31,7 @@ import {
   resolveTaskProgressEntry,
 } from './subagent-utils'
 import { isWorkflowSmokeCheck, parseWorkflowInput, parseWorkflowLaunch, workflowToolTargetLabel } from '@superone/chat-view/presenters/workflow-utils'
-import { WorkflowBlock } from './WorkflowBlock'
+import { WorkflowBlock } from './workflow/WorkflowBlock'
 import type { ContentBlock, GitInfo, GitInfoResult } from '@superone/shared/agent-types'
 import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
 

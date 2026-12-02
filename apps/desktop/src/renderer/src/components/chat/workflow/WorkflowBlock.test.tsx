@@ -80,11 +80,11 @@ vi.mock('./use-workflow-output', () => ({
   useWorkflowOutput: () => null,
 }))
 
-vi.mock('./StructuredOutputView', () => ({
+vi.mock('../StructuredOutputView', () => ({
   StructuredOutputView: ({ data }: { data: string }) => <div data-testid="result-text">{data}</div>,
 }))
 
-vi.mock('./chat-shared', () => ({
+vi.mock('../chat-shared', () => ({
   formatTokens: (n: number) => String(n),
 }))
 

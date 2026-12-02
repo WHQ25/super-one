@@ -254,10 +254,10 @@ export async function sendMessageImpl(
     !(isAcpProtocolHarness(effectiveProvider) && isAntigravityAcpAgent(session.acpAgentId))
   ) {
     const { rewriteWorkflowCommandForAgent } = await import(
-      '../../../components/chat/workflow-cli-args'
+      '../../../components/chat/workflow/workflow-cli-args'
     )
     const { getWorkflowArgSpecs } = await import(
-      '../../../components/chat/workflow-arg-specs-cache'
+      '../../../components/chat/workflow/workflow-arg-specs-cache'
     )
     agentContent = rewriteWorkflowCommandForAgent(agentContent, getWorkflowArgSpecs)
   }

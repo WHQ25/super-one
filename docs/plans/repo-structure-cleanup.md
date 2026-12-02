@@ -45,6 +45,9 @@ serve the UI coverage rule in the root `CLAUDE.md`.
   modules in `packages/shared` to `@superone/runtime`; move the desktop model
   loader used by mobile into a package; fold renderer `utils/` into `lib/`;
   move build inputs out of `docs/logo` into `assets/brand`. (#306)
+- [x] PR 5b: drop per-theme and per-language story exports and exact
+  duplicates, delete the mobile `*.stories.tsx` nothing imports, and document
+  both rules.
 - [x] PR 7: move per-harness selectors from `components/chat` into
   `harness-ui/<id>/`; add harness-branch ratchets for `apps/mobile/src` and
   `packages/chat-view`.
@@ -80,7 +83,5 @@ the same domain.
 
 ## Open decisions
 
-- Mobile `*.stories.tsx`: no Storybook loads them; delete the ones nothing
-  imports, or turn them into a real catalog.
 - `packages/desktop-mocks` and `packages/video-compositions` stories: keep, or
   rely on the web `/demos` gallery and Remotion Studio.

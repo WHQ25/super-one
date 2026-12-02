@@ -98,7 +98,7 @@ async function denialMessage(method: string): Promise<string> {
     return result?.error?.message ?? ''
   }
   if (method === 'claude.listAccounts') {
-    const api = createClaudeAccountMethods(async () => [])
+    const api = createClaudeAccountMethods(async () => [], async () => undefined)
     const result = await api.dispatch(method, payload, { client: emptyClient })
     return result?.error?.message ?? ''
   }

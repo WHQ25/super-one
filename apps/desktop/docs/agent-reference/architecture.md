@@ -289,7 +289,7 @@ apps/desktop/src/renderer/src/components/
 │   └── chat-shared.ts      — Streamdown plugins, formatting
 ├── coding/       — CodingLayout, ProjectSelector, StatusBar, TerminalPanel
 ├── miniapp/      — MiniAppWebview, MiniAppView, MiniAppIcon, MiniAppOverlayPortal
-├── sidebar/      — FileTree, ProjectSidebarRow, AppsPanel (drag-and-drop .s1app install)
+├── sidebar/      — FileTree, ProjectSidebarRow, AppDrawer (drag-and-drop .s1app install)
 ├── AppSidebar    — Session list, folder tree, pending interaction badges
 └── *Page.tsx     — Settings pages (Agents, Skills, MCP, Plugins), Startup, Setup
 ```

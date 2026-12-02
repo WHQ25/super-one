@@ -1319,9 +1319,10 @@ export class AgentService {
       projectPath: string,
       agentId: string,
       force?: boolean,
+      apiProviderId?: string | null,
     ) => {
       const { getAcpRateLimits } = await import('../acp/acp-usage-service')
-      return getAcpRateLimits(agentId, force ?? false)
+      return getAcpRateLimits(agentId, force ?? false, apiProviderId)
     })
 
     windowIpc.handle(AgentIpcChannels.PLUGINS_RELOAD, async (_event, projectPath: string) => {

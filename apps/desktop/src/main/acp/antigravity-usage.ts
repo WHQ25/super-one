@@ -1,16 +1,27 @@
-import type { ClaudeRateLimitWindow, ProviderRateLimits } from '@superone/shared/agent-types'
+import type { ClaudeRateLimitWindow } from '@superone/shared/agent-types'
 export * from './antigravity-db-usage'
+export {
+  clearAntigravityUsageCache,
+  ensureAntigravityCliHome,
+  parseAntigravityCliUsageOutput,
+  readAntigravityRateLimits,
+  type AntigravityUsageReadDeps,
+} from './antigravity-cli-usage'
 
 export const ANTIGRAVITY_DAILY_ENDPOINT = 'https://daily-cloudcode-pa.googleapis.com'
 export const ANTIGRAVITY_PROD_ENDPOINT = 'https://cloudcode-pa.googleapis.com'
 
 interface QuotaBucket {
   bucketId?: string
+  id?: string
   window?: string
   displayName?: string
+  name?: string
   disabled?: boolean
   remainingFraction?: number
+  remaining_fraction?: number
   resetTime?: string
+  reset_time?: string
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -19,10 +30,18 @@ function asRecord(value: unknown): Record<string, unknown> | null {
     : null
 }
 
+function firstString(record: Record<string, unknown>, ...keys: string[]): string {
+  for (const key of keys) {
+    const val = record[key]
+    if (typeof val === 'string' && val.trim()) return val.trim()
+  }
+  return ''
+}
+
 function epochSeconds(iso: unknown): number | null {
   if (typeof iso !== 'string' || !iso.trim()) return null
   const ms = Date.parse(iso)
-  return Number.isFinite(ms) ? Math.floor(ms / 1000) : null
+  return Number.isFinite(ms) && ms > 0 ? Math.floor(ms / 1000) : null
 }
 
 function toWindow(
@@ -31,14 +50,17 @@ function toWindow(
   quota: Record<string, unknown>,
   windowDurationMins?: number,
 ): ClaudeRateLimitWindow | null {
-  const remaining = quota.remainingFraction
+  const remaining =
+    typeof quota.remainingFraction === 'number'
+      ? quota.remainingFraction
+      : quota.remaining_fraction
   if (typeof remaining !== 'number' || !Number.isFinite(remaining)) return null
   const clamped = Math.max(0, Math.min(1, remaining))
   return {
     id,
     label,
     usedPercent: (1 - clamped) * 100,
-    resetsAt: epochSeconds(quota.resetTime),
+    resetsAt: epochSeconds(quota.resetTime ?? quota.reset_time),
     ...(windowDurationMins !== undefined ? { windowDurationMins } : {}),
   }
 }
@@ -56,26 +78,28 @@ export function parseAntigravityQuotaSummary(raw: unknown): ClaudeRateLimitWindo
   for (const groupItem of groups) {
     const group = asRecord(groupItem)
     if (!group || !Array.isArray(group.buckets)) continue
-    const groupName = typeof group.displayName === 'string' ? group.displayName.trim() : ''
+    const groupName = firstString(group, 'displayName', 'name')
     for (const bucketItem of group.buckets) {
       const bucket = asRecord(bucketItem) as (QuotaBucket & Record<string, unknown>) | null
-      if (!bucket || bucket.disabled || typeof bucket.bucketId !== 'string' || !bucket.bucketId) continue
-      const family = bucket.bucketId.startsWith('gemini-argon-')
+      if (!bucket || bucket.disabled) continue
+      const bucketId = firstString(bucket, 'bucketId', 'id')
+      if (!bucketId) continue
+      const family = bucketId.startsWith('gemini-argon-')
         ? groupName || 'Gemini Argon'
-        : bucket.bucketId.startsWith('gemini') || /gemini/i.test(groupName)
+        : bucketId.startsWith('gemini') || /gemini/i.test(groupName)
           ? 'Gemini'
-          : bucket.bucketId.startsWith('3p-') || /claude|gpt/i.test(groupName)
+          : bucketId.startsWith('3p-') || /claude|gpt/i.test(groupName)
             ? 'Claude & GPT'
-            : groupName || bucket.bucketId
-      const displayName = typeof bucket.displayName === 'string' ? bucket.displayName.trim() : ''
+            : groupName || bucketId
+      const displayName = firstString(bucket, 'displayName', 'name')
       const weekly =
         bucket.window === 'weekly' ||
-        bucket.bucketId.endsWith('-weekly') ||
+        bucketId.endsWith('-weekly') ||
         /weekly/i.test(displayName)
       const session =
         bucket.window === '5h' ||
-        bucket.bucketId.endsWith('-5h') ||
-        /5h|5-hour|5 hours/i.test(displayName)
+        bucketId.endsWith('-5h') ||
+        /5h|5-hour|5 hours|five hour/i.test(displayName)
       const suffix = weekly ? 'Weekly' : session ? '5 Hours' : displayName || 'Quota'
       const duration = weekly ? 7 * 24 * 60 : session ? 5 * 60 : undefined
       const canonicalId =
@@ -83,7 +107,7 @@ export function parseAntigravityQuotaSummary(raw: unknown): ClaudeRateLimitWindo
           ? `gemini-${weekly ? 'weekly' : '5h'}`
           : family === 'Claude & GPT' && (weekly || session)
             ? `3p-${weekly ? 'weekly' : '5h'}`
-            : bucket.bucketId
+            : bucketId
       const win = toWindow(canonicalId, `${family} · ${suffix}`, bucket, duration)
       if (!win) continue
       const prev = windows.get(canonicalId)
@@ -196,10 +220,4 @@ export function parseAntigravityUserEmail(raw: unknown): string | null {
   if (!root) return null
   const email = typeof root.email === 'string' ? root.email.trim() : ''
   return email || null
-}
-
-export const ANTIGRAVITY_QUOTA_API_ENABLED: boolean = false
-
-export async function readAntigravityRateLimits(_force = false): Promise<ProviderRateLimits | null> {
-  return null
 }

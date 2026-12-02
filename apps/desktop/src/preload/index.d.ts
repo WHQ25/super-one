@@ -257,7 +257,7 @@ interface AppAPI extends WindowLayoutAPI {
   /** Signs the domain out and deletes it. */
   claudeRemoveAccount(credentialDir: string): Promise<void>
   providerGetRateLimits(apiProviderId: string, force?: boolean): Promise<ProviderRateLimits | null>
-  acpGetRateLimits(projectPath: string, agentId: string, force?: boolean): Promise<ProviderRateLimits | null>
+  acpGetRateLimits(projectPath: string, agentId: string, force?: boolean, apiProviderId?: string | null): Promise<ProviderRateLimits | null>
   /** Observe the sandbox Grok will apply; SuperOne never sets it, so this is read-only. */
   acpGetSandbox(): Promise<SandboxInfo>
   codexSetAuth(projectPath: string, request: CodexSetAuthRequest): Promise<CodexAuthStatus>

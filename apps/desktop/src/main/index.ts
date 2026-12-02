@@ -3034,9 +3034,9 @@ function registerIpcHandlers(): void {
         }
         return codexService.getAccountUsage(projectPath, apiProviderId, threadId, force)
       },
-      acpRateLimits: async (agentId, _request, force) => {
+      acpRateLimits: async (agentId, request, force) => {
         const { getAcpRateLimits } = await import('./acp/acp-usage-service')
-        return getAcpRateLimits(agentId, force)
+        return getAcpRateLimits(agentId, force, request.apiProviderId)
       },
     })
   })

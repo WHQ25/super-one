@@ -23,6 +23,7 @@ import {
   validateAntigravityLoginCodeResponse,
   validateAntigravityOAuthUrl,
 } from './antigravity-profile'
+import { clearAntigravityUsageCache } from './antigravity-cli-usage'
 
 export type {
   AntigravityAuthConnection,
@@ -73,15 +74,18 @@ export class AntigravityAuthService {
     this.hasRuntime = deps.hasRuntime ?? (() => Boolean(resolveDesktopAntigravityLaunch()))
     this.openExternal = deps.openExternal ?? ((url) => shell.openExternal(url))
     this.forwardCallback = deps.forwardCallback ?? forwardAntigravityCallbackUrl
-    this.onAuthChanged =
-      deps.onAuthChanged ??
-      (() => {
-        try {
-          probeDesktopHarness('acp-antigravity')
-        } catch {
-          void 0
-        }
-      })
+    this.onAuthChanged = () => {
+      clearAntigravityUsageCache()
+      if (deps.onAuthChanged) {
+        deps.onAuthChanged()
+        return
+      }
+      try {
+        probeDesktopHarness('acp-antigravity')
+      } catch {
+        void 0
+      }
+    }
   }
 
   private snapshot(): AntigravityAccountsSnapshot {

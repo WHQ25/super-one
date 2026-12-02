@@ -31,6 +31,7 @@ export interface ProviderMeterState {
   loading?: boolean
   limits?: ProviderRateLimits | null
 }
+import type { AntigravityAccountSummary } from '@superone/shared/antigravity-auth'
 import type { SubscriptionHarness, SubscriptionUsage } from '@superone/shared/environment'
 import { usageWindowTone, type UsageWindow } from '@superone/shared/subscription-usage'
 import { codexRowMatchesOmittedAccount } from '@/harness-ui/codex/node-account'
@@ -77,6 +78,21 @@ export function claudeHubKey(credentialDir: string | null | undefined): string {
 
 export function codexHubKey(apiProviderId: string | null | undefined): string {
   return `codex:${apiProviderId ?? '__default__'}`
+}
+
+export function antigravityHubKey(apiProviderId: string | null | undefined): string {
+  return apiProviderId ? `acp:antigravity:${apiProviderId}` : 'acp:antigravity'
+}
+
+export function isQuotaBearingAntigravityAccount(account: AntigravityAccountSummary): boolean {
+  return (
+    (account.authMethod === 'oauth-personal' || account.authMethod === 'oauth-business') &&
+    (account.signedIn || account.isCliDefault)
+  )
+}
+
+export function antigravityAccountTitle(account: AntigravityAccountSummary, t: TFunction): string {
+  return account.label || (account.isCliDefault ? t('antigravityAuth.cliAccountLabel') : account.email || account.id.slice(0, 8))
 }
 
 const SUBSCRIPTION_HUB_KEY: Record<SubscriptionHarness, (row: SubscriptionUsage) => string> = {

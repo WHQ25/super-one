@@ -962,4 +962,84 @@ describe('UsageStatusIcon rate-limit tip', () => {
     expect(acpGetRateLimits).not.toHaveBeenCalled()
     hoisted.chatState.activeProject = '/tmp/project'
   })
+
+  it('forwards Antigravity apiProviderId, refreshes on account changes, and supports multi-account cards', async () => {
+    const cliAccountId = 'cli'
+    const workAccountId = '11111111-1111-4111-8111-111111111111'
+    const cliProviderId = `antigravity-account:${cliAccountId}`
+    const workProviderId = `antigravity-account:${workAccountId}`
+    hoisted.sessionState.sessionProvider = 'acp-antigravity'
+    hoisted.sessionState.preferredProvider = 'acp-antigravity'
+    hoisted.sessionState.acpAgentId = 'antigravity'
+    hoisted.sessionState.apiProviderId = workProviderId
+
+    const acpGetRateLimits = vi.fn(async (_path: string, agentId: string, _force?: boolean, apiProviderId?: string | null) => {
+      if (agentId !== 'antigravity') return null
+      if (apiProviderId === workProviderId) {
+        return {
+          title: 'Antigravity',
+          account: 'work@google.test',
+          email: 'work@google.test',
+          planType: null,
+          windows: [
+            { id: 'gemini-5h', label: 'Gemini · 5 Hours', usedPercent: 20, resetsAt: null },
+            { id: 'gemini-weekly', label: 'Gemini · Weekly', usedPercent: 10, resetsAt: null },
+          ],
+          extraUsage: null,
+          fetchedAt: Date.now(),
+        }
+      }
+      return {
+        title: 'Antigravity',
+        account: 'personal@google.test',
+        email: 'personal@google.test',
+        planType: null,
+        windows: [
+          { id: 'gemini-5h', label: 'Gemini · 5 Hours', usedPercent: 65, resetsAt: null },
+        ],
+        extraUsage: null,
+        fetchedAt: Date.now(),
+      }
+    })
+    const antigravityAuth = vi.fn(async () => ({
+      runtimeAvailable: true,
+      defaultAccountId: cliAccountId,
+      accounts: [
+        { id: cliAccountId, authMethod: 'oauth-personal', signedIn: true, isDefault: true, isCliDefault: true, email: 'personal@google.test', hasApiKey: false },
+        { id: workAccountId, label: 'Work', authMethod: 'oauth-personal', signedIn: true, isDefault: false, isCliDefault: false, email: 'work@google.test', hasApiKey: false },
+      ],
+    }))
+    vi.stubGlobal('app', { ...window.app, acpGetRateLimits, antigravityAuth })
+
+    render(<UsageStatusIcon />)
+    await act(async () => {
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+
+    expect(acpGetRateLimits).toHaveBeenCalledWith('/tmp/project', 'antigravity', false, workProviderId)
+    expect(screen.getByRole('button', { name: 'Antigravity' })).toHaveTextContent('80%')
+    expect(screen.getByText('work@google.test')).toBeInTheDocument()
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Switch Subscription Account' }))
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+
+    expect(screen.getByText('personal@google.test')).toBeInTheDocument()
+    await act(async () => {
+      fireEvent.click(screen.getByText('personal@google.test').closest('button')!)
+      await Promise.resolve()
+    })
+
+    expect(screen.getByText('35% left')).toBeInTheDocument()
+
+    acpGetRateLimits.mockClear()
+    await act(async () => {
+      window.dispatchEvent(new Event('antigravity-accounts-changed'))
+      await Promise.resolve()
+    })
+    expect(acpGetRateLimits).toHaveBeenCalledWith('/tmp/project', 'antigravity', true, workProviderId)
+  })
 })

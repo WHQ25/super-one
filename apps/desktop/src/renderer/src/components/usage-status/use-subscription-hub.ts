@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { isAntigravityAcpAgent } from '@superone/shared/acp-brand'
+import { antigravityAccountProviderId, type AntigravityAccountSummary } from '@superone/shared/antigravity-auth'
 import { codexAccountProviderId, type CodexAccount } from '@superone/shared/codex-accounts'
 import type {
   ClaudeAccount,
@@ -9,10 +11,17 @@ import type {
 } from '@superone/shared/agent-types'
 import type { SubscriptionUsage } from '@superone/shared/environment'
 import { parseRemoteProjectKey } from '@/lib/remote-project-key'
-import { ACP_HUB_AGENTS, claudeHubKey, codexHubKey } from './usage-hub-shared'
+import {
+  ACP_HUB_AGENTS,
+  antigravityHubKey,
+  claudeHubKey,
+  codexHubKey,
+  isQuotaBearingAntigravityAccount,
+} from './usage-hub-shared'
 
 let cachedClaudeAccounts: ClaudeAccount[] = []
 let cachedCodexAccounts: CodexAccount[] = []
+let cachedAntigravityAccounts: AntigravityAccountSummary[] = []
 
 export function useSubscriptionHub(activeProject: string | null) {
   const remoteProject = activeProject ? parseRemoteProjectKey(activeProject) : null
@@ -32,6 +41,11 @@ export function useSubscriptionHub(activeProject: string | null) {
       : []
   ))
   const [codexMeters, setCodexMeters] = useState<Record<string, { loading?: boolean; limits?: CodexRateLimits | null; usage?: CodexAccountUsage | null }>>({})
+  const [antigravityAccounts, setAntigravityAccounts] = useState<AntigravityAccountSummary[]>(() => (
+    !isRemoteProject && typeof window !== 'undefined' && typeof window.app?.antigravityAuth === 'function'
+      ? cachedAntigravityAccounts
+      : []
+  ))
   const [acpMeters, setAcpMeters] = useState<Record<string, { loading?: boolean; limits?: ProviderRateLimits | null }>>({})
   const [nodeUsage, setNodeUsage] = useState<{
     accounts: SubscriptionUsage[]
@@ -123,12 +137,16 @@ export function useSubscriptionHub(activeProject: string | null) {
     }
   }, [localProjectPath])
 
-  const loadAcpMeter = useCallback(async (agentId: string, force: boolean) => {
+  const loadAcpMeter = useCallback(async (agentId: string, force: boolean, apiProviderId?: string | null) => {
     const scope = meterScopeVersion.current
-    const key = `acp:${agentId}`
+    const key = isAntigravityAcpAgent(agentId) ? antigravityHubKey(apiProviderId) : `acp:${agentId}`
     setAcpMeters((prev) => ({ ...prev, [key]: { ...prev[key], loading: true } }))
     try {
-      const limits = await window.app?.acpGetRateLimits?.(localProjectPath ?? '', agentId, force) ?? null
+      const limits = (
+        apiProviderId
+          ? await window.app?.acpGetRateLimits?.(localProjectPath ?? '', agentId, force, apiProviderId)
+          : await window.app?.acpGetRateLimits?.(localProjectPath ?? '', agentId, force)
+      ) ?? null
       if (scope !== meterScopeVersion.current) return
       setAcpMeters((prev) => ({ ...prev, [key]: { loading: false, limits } }))
     } catch {
@@ -141,6 +159,7 @@ export function useSubscriptionHub(activeProject: string | null) {
     if (isRemoteProject) {
       setClaudeAccounts((prev) => (prev.length === 0 ? prev : []))
       setCodexAccounts((prev) => (prev.length === 0 ? prev : []))
+      setAntigravityAccounts((prev) => (prev.length === 0 ? prev : []))
       return
     }
     let cancelled = false
@@ -174,12 +193,30 @@ export function useSubscriptionHub(activeProject: string | null) {
         })
         .catch(() => {})
     }
+    const refreshAntigravity = () => {
+      if (typeof window.app?.antigravityAuth !== 'function') {
+        cachedAntigravityAccounts = []
+        setAntigravityAccounts((prev) => (prev.length === 0 ? prev : []))
+        return
+      }
+      window.app.antigravityAuth({ action: 'list' })
+        .then((snapshot) => {
+          if (cancelled) return
+          const eligible = (snapshot?.accounts ?? []).filter(isQuotaBearingAntigravityAccount)
+          cachedAntigravityAccounts = eligible
+          setAntigravityAccounts(eligible)
+        })
+        .catch(() => {})
+    }
     refreshClaude()
     refreshCodex()
+    refreshAntigravity()
     window.addEventListener('codex-accounts-changed', refreshCodex)
+    window.addEventListener('antigravity-accounts-changed', refreshAntigravity)
     return () => {
       cancelled = true
       window.removeEventListener('codex-accounts-changed', refreshCodex)
+      window.removeEventListener('antigravity-accounts-changed', refreshAntigravity)
     }
   }, [isRemoteProject, localProjectPath])
 
@@ -194,6 +231,9 @@ export function useSubscriptionHub(activeProject: string | null) {
     }
     for (const account of codexAccounts) {
       void loadCodexMeter(account.id, false, true, false)
+    }
+    for (const account of antigravityAccounts) {
+      void loadAcpMeter('antigravity', false, antigravityAccountProviderId(account.id))
     }
     window.app?.claudeListAccounts?.(false)
       .then((accounts) => {
@@ -223,7 +263,26 @@ export function useSubscriptionHub(activeProject: string | null) {
         })
         .catch(() => {})
     }
+    if (typeof window.app?.antigravityAuth === 'function') {
+      window.app.antigravityAuth({ action: 'list' })
+        .then((snapshot) => {
+          const eligible = (snapshot?.accounts ?? []).filter(isQuotaBearingAntigravityAccount)
+          cachedAntigravityAccounts = eligible
+          setAntigravityAccounts(eligible)
+          for (const account of eligible) {
+            const providerId = antigravityAccountProviderId(account.id)
+            const key = antigravityHubKey(providerId)
+            if (!acpMeters[key]) {
+              void loadAcpMeter('antigravity', false, providerId)
+            }
+          }
+        })
+        .catch(() => {})
+    } else {
+      void loadAcpMeter('antigravity', false)
+    }
     for (const agent of ACP_HUB_AGENTS) {
+      if (agent.agentId === 'antigravity') continue
       void loadAcpMeter(agent.agentId, false)
     }
   }, [
@@ -231,8 +290,10 @@ export function useSubscriptionHub(activeProject: string | null) {
     localProjectPath,
     claudeAccounts,
     codexAccounts,
+    antigravityAccounts,
     claudeMeters,
     codexMeters,
+    acpMeters,
     loadClaudeMeter,
     loadCodexMeter,
     loadAcpMeter,
@@ -251,6 +312,7 @@ export function useSubscriptionHub(activeProject: string | null) {
     claudeMeters,
     codexAccounts,
     codexMeters,
+    antigravityAccounts,
     acpMeters,
     nodeUsage,
     loadNodeSubscriptions,

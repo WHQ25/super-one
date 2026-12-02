@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Gauge, RefreshCw } from 'lucide-react'
+import { antigravityAccountProviderId } from '@superone/shared/antigravity-auth'
 import { codexAccountProviderId } from '@superone/shared/codex-accounts'
 import { USAGE_POLL_MS, type UsageWindow } from '@superone/shared/subscription-usage'
 import { Popover, PopoverContent, PopoverTrigger } from '@superone/ui/components/ui/popover'
@@ -20,6 +21,8 @@ import { SubscriptionAccountList } from './subscription-account-list'
 import {
   AccountUsageSection,
   ACP_HUB_AGENTS,
+  antigravityAccountTitle,
+  antigravityHubKey,
   claudeHubKey,
   codexHubKey,
   CreditBalanceRow,
@@ -74,6 +77,7 @@ export function RateLimitGauge({
     claudeMeters,
     codexAccounts,
     codexMeters,
+    antigravityAccounts,
     acpMeters,
     nodeUsage,
     loadNodeSubscriptions,
@@ -118,7 +122,17 @@ export function RateLimitGauge({
     : null
   const selectedCodexMeter = selectedAccountKey ? codexMeters[selectedAccountKey] : undefined
 
-  const selectedAcpAgent = !isRemoteProject && selectedAccountKey?.startsWith('acp:')
+  const selectedAntigravityAccount = !isRemoteProject && selectedAccountKey?.startsWith('acp:antigravity:')
+    ? antigravityAccounts.find((a) => antigravityHubKey(antigravityAccountProviderId(a.id)) === selectedAccountKey) ?? null
+    : null
+  const selectedAntigravityProviderId = selectedAntigravityAccount
+    ? antigravityAccountProviderId(selectedAntigravityAccount.id)
+    : null
+  const selectedAntigravityMeter = selectedAntigravityAccount && selectedAccountKey
+    ? acpMeters[selectedAccountKey]
+    : undefined
+
+  const selectedAcpAgent = !isRemoteProject && !selectedAntigravityAccount && selectedAccountKey?.startsWith('acp:')
     ? ACP_HUB_AGENTS.find((a) => a.key === selectedAccountKey) ?? null
     : null
   const selectedAcpMeter = selectedAccountKey ? acpMeters[selectedAccountKey] : undefined
@@ -132,9 +146,11 @@ export function RateLimitGauge({
       ? (selectedClaudeMeter?.limits?.fetchedAt ?? null)
       : selectedCodexAccount
         ? (selectedCodexMeter?.limits?.fetchedAt ?? null)
-        : selectedAcpAgent
-          ? (selectedAcpMeter?.limits?.fetchedAt ?? null)
-          : fetchedAt
+        : selectedAntigravityAccount
+          ? (selectedAntigravityMeter?.limits?.fetchedAt ?? null)
+          : selectedAcpAgent
+            ? (selectedAcpMeter?.limits?.fetchedAt ?? null)
+            : fetchedAt
 
   useEffect(() => {
     if (!open || activeFetchedAt == null) return
@@ -167,45 +183,55 @@ export function RateLimitGauge({
       ? <ProviderLabel brandKey="claude" size={14} />
       : selectedCodexAccount
         ? <ProviderLabel brandKey="openai" size={14} />
-        : selectedAcpAgent
-          ? <ProviderLabel brandKey={selectedAcpAgent.brandKey} size={14} />
-          : title
+        : selectedAntigravityAccount
+          ? <ProviderLabel brandKey="antigravity" size={14} />
+          : selectedAcpAgent
+            ? <ProviderLabel brandKey={selectedAcpAgent.brandKey} size={14} />
+            : title
   const detailPlan = selectedNodeSubscription
     ? selectedNodeSubscription.planType
     : selectedClaudeAccount
       ? (selectedClaudeMeter?.limits?.planType ?? selectedClaudeAccount.subscriptionType ?? null)
       : selectedCodexAccount
         ? (selectedCodexMeter?.limits?.planType ?? selectedCodexAccount.planType ?? null)
-        : selectedAcpAgent
-          ? (selectedAcpMeter?.limits?.planType ?? null)
-          : planType
+        : selectedAntigravityAccount
+          ? (selectedAntigravityMeter?.limits?.planType ?? null)
+          : selectedAcpAgent
+            ? (selectedAcpMeter?.limits?.planType ?? null)
+            : planType
   const detailSubtitle = selectedNodeSubscription
     ? selectedNodeSubscription.account
     : selectedClaudeAccount
       ? [selectedClaudeAccount.email, selectedClaudeAccount.orgName].filter(Boolean).join(' · ')
       : selectedCodexAccount
         ? (selectedCodexAccount.email ?? null)
-        : selectedAcpAgent
-          ? (selectedAcpMeter?.limits?.account ?? selectedAcpMeter?.limits?.email ?? null)
-          : subtitle
+        : selectedAntigravityAccount
+          ? (selectedAntigravityAccount.email ?? selectedAntigravityMeter?.limits?.email ?? antigravityAccountTitle(selectedAntigravityAccount, t))
+          : selectedAcpAgent
+            ? (selectedAcpMeter?.limits?.account ?? selectedAcpMeter?.limits?.email ?? null)
+            : subtitle
   const detailRefreshing = selectedNodeSubscription
     ? nodeUsage.loading
     : selectedClaudeAccount
       ? Boolean(selectedClaudeMeter?.loading)
       : selectedCodexAccount
         ? Boolean(selectedCodexMeter?.loading)
-        : selectedAcpAgent
-          ? Boolean(selectedAcpMeter?.loading)
-          : refreshing
+        : selectedAntigravityAccount
+          ? Boolean(selectedAntigravityMeter?.loading)
+          : selectedAcpAgent
+            ? Boolean(selectedAcpMeter?.loading)
+            : refreshing
   const detailOnRefresh = selectedNodeSubscription
     ? () => { void loadNodeSubscriptions(true) }
     : selectedClaudeAccount
       ? () => { void loadClaudeMeter(selectedClaudeAccount.credentialDir, true, false) }
       : selectedCodexAccount
         ? () => { void loadCodexMeter(selectedCodexAccount.id, true, false, true) }
-        : selectedAcpAgent
-          ? () => { void loadAcpMeter(selectedAcpAgent.agentId, true) }
-          : onRefresh
+        : selectedAntigravityAccount
+          ? () => { void loadAcpMeter('antigravity', true, selectedAntigravityProviderId) }
+          : selectedAcpAgent
+            ? () => { void loadAcpMeter(selectedAcpAgent.agentId, true) }
+            : onRefresh
 
   const renderDetailBody = (): ReactNode => {
     if (selectedNodeSubscription) {
@@ -259,8 +285,8 @@ export function RateLimitGauge({
         </>
       )
     }
-    if (selectedAcpAgent) {
-      const limits = selectedAcpMeter?.limits
+    if (selectedAntigravityAccount || selectedAcpAgent) {
+      const limits = selectedAntigravityAccount ? selectedAntigravityMeter?.limits : selectedAcpMeter?.limits
       const hasData = Boolean(limits && (limits.windows.length > 0 || limits.extraUsage || limits.creditBalanceDollars != null))
       if (!hasData) return <EmptyUsageState />
       return (
@@ -280,8 +306,13 @@ export function RateLimitGauge({
   const isCodexActiveInList = codexAccounts.some(
     (a) => codexHubKey(codexAccountProviderId(a.id)) === activeAccountKey || (activeAccountKey === 'codex:__default__' && a.isDefault),
   )
-  const isAcpActiveInList = ACP_HUB_AGENTS.some(
-    (agent) => activeAccountKey === agent.key && (Boolean(acpMeters[agent.key]?.limits) || Boolean(acpMeters[agent.key]?.loading) || hasUsage),
+  const isAntigravityActiveInList = antigravityAccounts.some((a) => {
+    const key = antigravityHubKey(antigravityAccountProviderId(a.id))
+    const isCurrent = activeAccountKey === key || (activeAccountKey === 'acp:antigravity' && a.isDefault)
+    return isCurrent && (a.signedIn || Boolean(acpMeters[key]?.limits) || Boolean(acpMeters[key]?.loading) || hasUsage)
+  })
+  const isAcpActiveInList = isAntigravityActiveInList || ACP_HUB_AGENTS.some(
+    (agent) => (agent.agentId !== 'antigravity' || antigravityAccounts.length === 0) && activeAccountKey === agent.key && (Boolean(acpMeters[agent.key]?.limits) || Boolean(acpMeters[agent.key]?.loading) || hasUsage),
   )
   const isNodeActiveInList = isRemoteProject && nodeUsage.accounts.some((row) => nodeRowIsCurrentSession(row, activeAccountKey, nodeUsage.accounts))
   const showCurrentSessionGroup = isRemoteProject
@@ -358,6 +389,7 @@ export function RateLimitGauge({
             claudeMeters={claudeMeters}
             codexAccounts={codexAccounts}
             codexMeters={codexMeters}
+            antigravityAccounts={antigravityAccounts}
             acpMeters={acpMeters}
             nodeUsage={nodeUsage}
             showCurrentSessionGroup={showCurrentSessionGroup}

@@ -106,6 +106,14 @@ function mockRateLimitIpc(): void {
     }
     return null
   })
+  mockIpc('app', 'antigravityAuth', async () => ({
+    runtimeAvailable: true,
+    defaultAccountId: 'cli',
+    accounts: [
+      { id: 'cli', authMethod: 'oauth-personal', signedIn: true, isDefault: true, isCliDefault: true, email: 'dev@gmail.com', hasApiKey: false },
+      { id: '11111111-1111-4111-8111-111111111111', label: 'Work', authMethod: 'oauth-personal', signedIn: true, isDefault: false, isCliDefault: false, email: 'work@company.io', hasApiKey: false },
+    ],
+  }))
 }
 
 function seedSession(rateLimitInfo: RateLimitTipSeed): void {
@@ -466,3 +474,48 @@ function UntrackedProviderPreview() {
 }
 
 export const UntrackedProvider: Story = { name: 'Untracked provider (resident icon)', render: () => <UntrackedProviderPreview /> }
+
+function AntigravityUsagePreview() {
+  const [ready, setReady] = useState(false)
+  useEffect(() => {
+    mockRateLimitIpc()
+    mockIpc('app', 'acpGetRateLimits', async (_path, agentId, _force, apiProviderId) => {
+      if (agentId !== 'antigravity') return null
+      const isWork = apiProviderId === 'antigravity-account:11111111-1111-4111-8111-111111111111'
+      return {
+        title: 'Antigravity',
+        planType: null,
+        account: isWork ? 'work@company.io' : 'dev@gmail.com',
+        email: isWork ? 'work@company.io' : 'dev@gmail.com',
+        windows: [
+          { id: 'gemini-5h', label: 'Gemini · 5 Hours', usedPercent: isWork ? 42 : 12, resetsAt: Math.floor(Date.now() / 1000) + 3 * 3600 },
+          { id: 'gemini-weekly', label: 'Gemini · Weekly', usedPercent: isWork ? 25 : 2, resetsAt: Math.floor(Date.now() / 1000) + 5 * 86400 },
+          { id: '3p-5h', label: 'Claude & GPT · 5 Hours', usedPercent: 0, resetsAt: null },
+          { id: '3p-weekly', label: 'Claude & GPT · Weekly', usedPercent: 0, resetsAt: null },
+        ],
+        extraUsage: null,
+        fetchedAt: Date.now(),
+      }
+    })
+    const project = createDefaultProjectState()
+    project._activeSessionId = SB_SESSION
+    project._sessions = {
+      [SB_SESSION]: {
+        ...createDefaultPerSessionState(),
+        preferredProvider: 'acp-antigravity',
+        sessionProvider: 'acp-antigravity',
+        acpAgentId: 'antigravity',
+        apiProviderId: 'antigravity-account:11111111-1111-4111-8111-111111111111',
+        status: 'idle',
+      },
+    }
+    useChatStore.setState({ activeProject: SB_PROJECT, projectSessions: { [SB_PROJECT]: project } })
+    setReady(true)
+  }, [])
+  return <div className="flex h-screen overflow-hidden"><SidebarPreview>{ready && <UsageStatusIcon />}</SidebarPreview></div>
+}
+
+export const AntigravityMultiAccount: Story = {
+  name: 'Antigravity multi-account usage',
+  render: () => <AntigravityUsagePreview />,
+}

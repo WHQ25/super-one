@@ -23,6 +23,7 @@ import {
 } from './usage-status/rate-limit-tip'
 import {
   AccountUsageSection,
+  antigravityHubKey,
   claudeHubKey,
   codexHubKey,
   CreditBalanceRow,
@@ -244,12 +245,20 @@ function resolveAcpHarnessId(activeProvider: string | null | undefined, acpAgent
   return isAcpProtocolHarness(resolved) ? resolved : null
 }
 
-function AcpRateLimitIcon({ projectPath, harnessId, status, tip, highlight }: { projectPath: string; harnessId: AcpHarnessId; status: string; tip: RateLimitTipInfo | null; highlight: GaugeHighlight }) {
+function AcpRateLimitIcon({ projectPath, harnessId, apiProviderId, status, tip, highlight }: { projectPath: string; harnessId: AcpHarnessId; apiProviderId: string | null; status: string; tip: RateLimitTipInfo | null; highlight: GaugeHighlight }) {
   const { t } = useTranslation()
   const projectPathRef = useRef(projectPath)
   projectPathRef.current = projectPath
   const agentId = acpAgentIdForHarness(harnessId)
-  const load = useCallback((force: boolean) => window.app.acpGetRateLimits(projectPathRef.current, agentId, force), [agentId])
+  const antigravity = isAntigravityAcpAgent(agentId)
+  const load = useCallback(
+    (force: boolean) => (
+      antigravity && apiProviderId
+        ? window.app.acpGetRateLimits(projectPathRef.current, agentId, force, apiProviderId)
+        : window.app.acpGetRateLimits(projectPathRef.current, agentId, force)
+    ),
+    [agentId, antigravity, apiProviderId],
+  )
   const { limits, refreshing, fetchLimits, refresh, refreshIfStale } = useVersionedProviderLimits(load, status)
 
   useEffect(() => {
@@ -258,17 +267,23 @@ function AcpRateLimitIcon({ projectPath, harnessId, status, tip, highlight }: { 
     return () => { for (const id of timers) window.clearTimeout(id) }
   }, [limits, fetchLimits])
 
+  useEffect(() => {
+    if (!antigravity) return
+    const handleAccountsChanged = () => { refresh() }
+    window.addEventListener('antigravity-accounts-changed', handleAccountsChanged)
+    return () => { window.removeEventListener('antigravity-accounts-changed', handleAccountsChanged) }
+  }, [antigravity, refresh])
+
   const hasUsage = Boolean(limits && (limits.windows.length > 0 || limits.extraUsage || limits.creditBalanceDollars != null))
   const badgeWindow = limits?.windows[0]
   const badgeRemaining = badgeWindow ? remainingPercent(badgeWindow.usedPercent) : null
   const label = limits?.title ?? t('usageGauge.windowFallback')
 
-  const antigravity = isAntigravityAcpAgent(agentId)
   const titleNode = antigravity
     ? <ProviderLabel brandKey="antigravity" size={14} />
     : <ProviderLabel brandKey="grok" size={14} />
 
-  const activeAccountKey = antigravity ? 'acp:antigravity' : 'acp:grok-build'
+  const activeAccountKey = antigravity ? antigravityHubKey(apiProviderId) : 'acp:grok-build'
 
   return (
     <RateLimitTipHost tip={tip}>
@@ -380,7 +395,18 @@ export function UsageStatusIcon() {
 
   const acpHarnessId = resolveAcpHarnessId(activeProvider, acpAgentId)
   if (!remoteProject && acpHarnessId) {
-    return <AcpRateLimitIcon key={acpHarnessId} projectPath={activeProject} harnessId={acpHarnessId} status={status} tip={tip} highlight={highlight} />
+    const acpApiProviderId = acpHarnessId === 'acp-antigravity' ? (sessionApiProviderId ?? null) : null
+    return (
+      <AcpRateLimitIcon
+        key={`${acpHarnessId}:${acpApiProviderId ?? 'default'}`}
+        projectPath={activeProject}
+        harnessId={acpHarnessId}
+        apiProviderId={acpApiProviderId}
+        status={status}
+        tip={tip}
+        highlight={highlight}
+      />
+    )
   }
 
   const untrackedKey = acpHarnessId ?? `${activeProvider ?? 'none'}:${acpAgentId ?? 'none'}`

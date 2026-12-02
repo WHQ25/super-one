@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronLeft } from 'lucide-react'
 import type { ClaudeAccount } from '@superone/shared/agent-types'
+import { antigravityAccountProviderId, type AntigravityAccountSummary } from '@superone/shared/antigravity-auth'
 import { codexAccountProviderId, type CodexAccount } from '@superone/shared/codex-accounts'
 import type { SubscriptionHarness, SubscriptionUsage } from '@superone/shared/environment'
 import type { UsageWindow } from '@superone/shared/subscription-usage'
@@ -14,6 +15,8 @@ import { FORCE_REFRESH_ON_OPEN_STALE_MS } from './rate-limit-tip'
 import {
   AccountCardWindows,
   ACP_HUB_AGENTS,
+  antigravityAccountTitle,
+  antigravityHubKey,
   claudeHubKey,
   codexHubKey,
   EmptyUsageState,
@@ -44,6 +47,7 @@ export function SubscriptionAccountList({
   claudeMeters,
   codexAccounts,
   codexMeters,
+  antigravityAccounts,
   acpMeters,
   nodeUsage,
   showCurrentSessionGroup,
@@ -71,6 +75,7 @@ export function SubscriptionAccountList({
   claudeMeters: Record<string, ClaudeMeterState>
   codexAccounts: CodexAccount[]
   codexMeters: Record<string, CodexMeterState>
+  antigravityAccounts: AntigravityAccountSummary[]
   acpMeters: Record<string, ProviderMeterState>
   nodeUsage: { accounts: SubscriptionUsage[]; loading: boolean; error: boolean }
   showCurrentSessionGroup: boolean
@@ -80,7 +85,7 @@ export function SubscriptionAccountList({
   loadNodeSubscriptions: (force: boolean) => Promise<void>
   loadClaudeMeter: (credentialDir: string | null, force: boolean, background: boolean) => Promise<void>
   loadCodexMeter: (accountId: string, force: boolean, background: boolean, includeUsage?: boolean) => Promise<void>
-  loadAcpMeter: (agentId: string, force: boolean) => Promise<void>
+  loadAcpMeter: (agentId: string, force: boolean, apiProviderId?: string | null) => Promise<void>
 }) {
   const { t } = useTranslation()
 
@@ -274,7 +279,70 @@ export function SubscriptionAccountList({
                 </SubscriptionGroup>
               )}
 
+              {!isRemoteProject && antigravityAccounts.length > 0 && (() => {
+                const visibleAntigravity = antigravityAccounts.filter((account) => {
+                  const providerId = antigravityAccountProviderId(account.id)
+                  const key = antigravityHubKey(providerId)
+                  const isCurrent = activeAccountKey === key || (activeAccountKey === 'acp:antigravity' && account.isDefault)
+                  const meter = acpMeters[key]
+                  return account.signedIn || Boolean(meter?.limits) || Boolean(meter?.loading) || (isCurrent && hasUsage)
+                })
+                if (visibleAntigravity.length === 0) return null
+                return (
+                  <SubscriptionGroup
+                    title={<ProviderLabel brandKey="antigravity" size={12} />}
+                    count={visibleAntigravity.length}
+                    collapsed={Boolean(collapsedGroups['acp:antigravity'])}
+                    onToggle={() => onToggleGroup('acp:antigravity')}
+                  >
+                    {visibleAntigravity.map((account) => {
+                      const providerId = antigravityAccountProviderId(account.id)
+                      const key = antigravityHubKey(providerId)
+                      const isCurrent = activeAccountKey === key || (activeAccountKey === 'acp:antigravity' && account.isDefault)
+                      const isSelected = selectedAccountKey ? selectedAccountKey === key : isCurrent
+                      const meter = acpMeters[key]
+                      const limits = meter?.limits
+                      const windows = limits?.windows?.length ? limits.windows : (isCurrent ? sessionWindows : [])
+                      const plan = limits?.planType ?? (isCurrent ? planType : null)
+                      const meterLoading = meter ? Boolean(meter.loading) : !(isCurrent && sessionWindows.length > 0)
+                      const identity = account.email || limits?.email || antigravityAccountTitle(account, t)
+                      return (
+                        <button
+                          key={key}
+                          type="button"
+                          onClick={() => {
+                            if (isCurrent) {
+                              onSelectAccountKey(null)
+                            } else {
+                              onSelectAccountKey(key)
+                              const fetched = limits?.fetchedAt
+                              if (fetched == null || Date.now() - fetched > FORCE_REFRESH_ON_OPEN_STALE_MS) {
+                                void loadAcpMeter('antigravity', false, providerId)
+                              }
+                            }
+                            onBackToDetail()
+                          }}
+                          className={cn(
+                            'flex w-full flex-col gap-1.5 rounded-md border p-2 text-left transition-colors',
+                            isSelected
+                              ? 'border-primary/50 bg-accent/50'
+                              : 'border-border/60 bg-muted/20 hover:border-border hover:bg-muted/40',
+                          )}
+                        >
+                          <div className="flex h-4 items-center justify-between gap-2">
+                            <span className="truncate font-medium">{identity}</span>
+                            {plan && <span className="shrink-0 text-[11px] capitalize opacity-50">{plan}</span>}
+                          </div>
+                          <AccountCardWindows windows={windows} loading={meterLoading} />
+                        </button>
+                      )
+                    })}
+                  </SubscriptionGroup>
+                )
+              })()}
+
               {!isRemoteProject && ACP_HUB_AGENTS.map((agent) => {
+                if (agent.agentId === 'antigravity' && antigravityAccounts.length > 0) return null
                 const isCurrent = activeAccountKey === agent.key
                 const meter = acpMeters[agent.key]
                 const limits = meter?.limits

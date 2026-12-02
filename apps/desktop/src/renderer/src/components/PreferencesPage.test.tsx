@@ -3,7 +3,8 @@
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { BUILTIN_PLATFORMS, type Credential } from '@superone/shared/platform-registry'
-import type { ModelOption } from '@superone/shared/agent-types'
+import type { ClaudeAccount, ModelOption } from '@superone/shared/agent-types'
+import { codexAccountProviderId, type CodexAccount } from '@superone/shared/codex-accounts'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/stores/app'
 import { useChatStore } from '@/stores/chat'
@@ -58,6 +59,7 @@ beforeEach(() => {
   Object.assign(window.app, {
     getAppSettings: async () => ({ agentPreference: { claude: { ...claudePrefs } } }),
     saveAppSettings,
+    claudeListAccounts: async () => [],
   } as never)
   useAppStore.setState({
     currentFolder: null,
@@ -92,6 +94,9 @@ afterEach(() => {
   cleanup()
   delete (window.app as { getAppSettings?: unknown }).getAppSettings
   delete (window.app as { saveAppSettings?: unknown }).saveAppSettings
+  Reflect.deleteProperty(window.app, 'claudeListAccounts')
+  Reflect.deleteProperty(window.app, 'claudeSetDefaultAccount')
+  vi.unstubAllGlobals()
   useSettingsStore.setState({
     platforms: [],
     credentials: [],
@@ -157,5 +162,163 @@ describe('Claude preferences provider mapping', () => {
         },
       })
     })
+  })
+})
+
+describe('Claude default provider', () => {
+  const workDir = '/host/claude-accounts/work'
+  const signedIn = [
+    { credentialDir: null, email: 'personal@example.test', loggedIn: true, isDefault: true },
+    { credentialDir: workDir, email: 'work@example.test', loggedIn: true, isDefault: false },
+    { credentialDir: '/host/claude-accounts/old', email: 'signed-out@example.test', loggedIn: false, isDefault: false },
+  ] as ClaudeAccount[]
+
+  it('lists signed-in accounts and replaces the local API key default', async () => {
+    let accounts = signedIn
+    const setDefault = vi.fn(async (dir: string | null) => {
+      accounts = accounts.map((account) => ({ ...account, isDefault: account.credentialDir === dir }))
+    })
+    const clearBinding = vi.fn(async () => { useSettingsStore.setState({ bindings: [] }) })
+    const originalClearBinding = useSettingsStore.getState().clearBinding
+    useSettingsStore.setState({ clearBinding })
+    bindGlm()
+    Object.assign(window.app, {
+      claudeListAccounts: async () => accounts,
+      claudeSetDefaultAccount: setDefault,
+    })
+    const user = userEvent.setup()
+    try {
+      render(<PreferencesPage provider="claude" />)
+      await user.click(rowButton('Default Provider'))
+      expect(screen.queryByText('signed-out@example.test')).toBeNull()
+      await user.click(await screen.findByRole('menuitem', { name: 'work@example.test' }))
+      await waitFor(() => expect(rowButton('Default Provider')).toHaveTextContent('work@example.test'))
+      expect(setDefault).toHaveBeenCalledWith(workDir)
+      expect(clearBinding).toHaveBeenCalledWith('chat:claude')
+    } finally {
+      useSettingsStore.setState({ clearBinding: originalClearBinding })
+    }
+  })
+
+  it('writes the default to the selected remote host without an open project', async () => {
+    let accounts = signedIn
+    const localSetDefault = vi.fn()
+    const remoteSetDefault = vi.fn(async (_host: string, dir: string | null) => {
+      accounts = accounts.map((account) => ({ ...account, isDefault: account.credentialDir === dir }))
+    })
+    const listRemoteClaudeAccounts = vi.fn(async () => accounts)
+    vi.stubGlobal('environment', {
+      listRemoteClaudeAccounts,
+      setRemoteDefaultClaudeAccount: remoteSetDefault,
+      listItems: async () => [{ connectionId: 'remote-node', state: 'connected' }],
+      listProjects: async () => [],
+      onStatusEvent: () => () => {},
+      onProjectsChanged: () => () => {},
+    })
+    Object.assign(window.app, { claudeSetDefaultAccount: localSetDefault })
+    useAppStore.setState({ selectedHostConnectionId: 'remote-node' })
+    const user = userEvent.setup()
+    render(<PreferencesPage provider="claude" />)
+    await waitFor(() => expect(rowButton('Default Provider')).toHaveTextContent('personal@example.test'))
+    await user.click(rowButton('Default Provider'))
+    await user.click(screen.getByRole('menuitem', { name: 'work@example.test' }))
+
+    await waitFor(() => expect(rowButton('Default Provider')).toHaveTextContent('work@example.test'))
+    expect(remoteSetDefault).toHaveBeenCalledWith('remote-node', workDir)
+    expect(listRemoteClaudeAccounts).toHaveBeenLastCalledWith('remote-node', true)
+    expect(localSetDefault).not.toHaveBeenCalled()
+  })
+})
+
+describe('Codex default provider', () => {
+  const workId = 'b8d7e77f-8b8d-4bf6-8b97-9473f071402d'
+  const account = (id: string, email: string, isDefault = false): CodexAccount => ({
+    id, email, isDefault, signedIn: true, authMode: 'chatgpt', planType: 'Plus', requiresOpenaiAuth: true,
+  })
+  const accounts = [account('cli', 'personal@example.test', true), account(workId, 'work@example.test')]
+  const apiKey = { ...GLM_CREDENTIAL, id: 'openai-key', platformId: 'openai', planId: 'api' }
+  const appMethods = ['codexListAccounts', 'codexSetDefaultAccount', 'codexListModels', 'codexListRealtimeVoices', 'codexListRealtimeVoicePreviews', 'listPlatforms', 'listCredentials', 'listBindings', 'clearBinding', 'setBinding'] as const
+
+  afterEach(() => {
+    for (const method of appMethods) Reflect.deleteProperty(window.app, method)
+  })
+
+  function setup(projectPath: string | null, binding: string | null = null) {
+    let defaultId = 'cli'
+    const codexSetDefaultAccount = vi.fn(async (_path: string, id: string) => { defaultId = id })
+    const codexListModels = vi.fn(async () => [])
+    const clearBinding = vi.fn(async () => { binding = null })
+    const setBinding = vi.fn(async ({ credentialId }: { credentialId: string }) => { binding = credentialId })
+    Object.assign(window.app, {
+      getAppSettings: async () => ({ agentPreference: { codex: { defaultModel: '', defaultReasoningEffort: '', defaultPermissionPreset: '', defaultFastMode: false, realtimeVoice: '' } } }),
+      codexListAccounts: async () => [
+        ...accounts.map((entry) => ({ ...entry, isDefault: entry.id === defaultId })),
+        { ...account('signed-out', 'signed-out@example.test'), signedIn: false },
+        { ...account('unavailable', 'unavailable@example.test'), unavailable: true },
+      ],
+      codexSetDefaultAccount,
+      codexListModels,
+      codexListRealtimeVoices: async () => ({ voices: [], defaultVoice: '' }),
+      codexListRealtimeVoicePreviews: async () => ({}),
+      listPlatforms: async () => BUILTIN_PLATFORMS.filter((platform) => platform.id === 'openai'),
+      listCredentials: async () => [apiKey],
+      listBindings: async () => binding ? [{ consumer: 'chat:codex', credentialId: binding }] : [],
+      clearBinding,
+      setBinding,
+    })
+    useSettingsStore.setState({ fetchProviderData: originalFetchProviderData })
+    useAppStore.setState({ currentFolder: projectPath })
+    render(<PreferencesPage provider="codex" />)
+    return { codexSetDefaultAccount, codexListModels, clearBinding, setBinding }
+  }
+
+  it('shows the current subscription and saves a different account without an open project', async () => {
+    const { codexSetDefaultAccount, clearBinding } = setup(null)
+    const user = userEvent.setup()
+    const provider = rowButton('Default Provider')
+    await waitFor(() => expect(provider).toHaveTextContent('personal@example.test'))
+    await user.click(provider)
+    expect(screen.queryByText('signed-out@example.test')).not.toBeInTheDocument()
+    expect(screen.queryByText('unavailable@example.test')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('menuitem', { name: 'work@example.test' }))
+
+    await waitFor(() => expect(provider).toHaveTextContent('work@example.test'))
+    expect(codexSetDefaultAccount).toHaveBeenCalledWith('', workId)
+    expect(clearBinding).not.toHaveBeenCalled()
+  })
+
+  it('replaces an API key default with the selected subscription and reloads its models', async () => {
+    const { codexSetDefaultAccount, codexListModels, clearBinding, setBinding } = setup('/project', apiKey.id)
+    const user = userEvent.setup()
+    await waitFor(() => expect(codexListModels).toHaveBeenCalledWith('/project', apiKey.id, false))
+    await user.click(rowButton('Default Provider'))
+    await user.click(await screen.findByRole('menuitem', { name: 'work@example.test' }))
+
+    await waitFor(() => expect(codexListModels).toHaveBeenCalledWith('/project', codexAccountProviderId(workId), false))
+    expect(codexSetDefaultAccount).toHaveBeenCalledWith('', workId)
+    expect(clearBinding).toHaveBeenCalledWith('chat:codex')
+    expect(setBinding).not.toHaveBeenCalled()
+    expect(rowButton('Default Provider')).toHaveTextContent('work@example.test')
+
+    await user.click(rowButton('Default Provider'))
+    await user.click(screen.getByRole('menuitem', { name: /OpenAI/ }))
+    await waitFor(() => expect(setBinding).toHaveBeenCalledWith({ consumer: 'chat:codex', credentialId: apiKey.id }))
+    await waitFor(() => expect(rowButton('Default Provider')).not.toHaveTextContent('work@example.test'))
+  })
+
+  it('keeps the API key default if setting the subscription account fails', async () => {
+    const { codexSetDefaultAccount, clearBinding } = setup('/project', apiKey.id)
+    codexSetDefaultAccount.mockRejectedValueOnce(new Error('Account unavailable'))
+    const user = userEvent.setup()
+    await waitFor(() => expect(useSettingsStore.getState().bindings).toHaveLength(1))
+    await user.click(rowButton('Default Provider'))
+    await user.click(await screen.findByRole('menuitem', { name: 'work@example.test' }))
+
+    await waitFor(() => {
+      expect(codexSetDefaultAccount).toHaveBeenCalledWith('', workId)
+      expect(rowButton('Default Provider')).toBeEnabled()
+    })
+    expect(clearBinding).not.toHaveBeenCalled()
+    expect(useSettingsStore.getState().bindings).toEqual([{ consumer: 'chat:codex', credentialId: apiKey.id }])
   })
 })

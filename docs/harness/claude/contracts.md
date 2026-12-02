@@ -668,6 +668,10 @@ module that runs inside the CLI process. Upstream docs:
   approvals are inherited; OAuth profile fields remain account-local. Existing
   `claude-account:<directory>` IDs remain valid; `claude-account:cli` explicitly
   selects the external CLI, while a fresh session pins the chosen default.
+  On a headless node, the stored provider is resolved at session creation and
+  the runner uses that account's credential domain, including on resume.
+  The controller can save the node's default via the admin-scoped
+  `claude.setDefaultAccount` RPC.
 - **Identity:** The CLI's embedded `/api/oauth/profile` request uses a Bearer
   token and expects `account.uuid`, `account.email`, and `organization.uuid`.
   Identity/deduplication uses account UUID plus organization UUID. Profiles are
@@ -678,6 +682,7 @@ module that runs inside the CLI process. Upstream docs:
   re-login attempts; an unverified replacement token cannot spend quota under
   the previous owner. The account registry stores metadata, never tokens.
 - **Guard:** `claude-account-service.test.ts`, `claude-usage-service.test.ts`,
+  `claude-subscription-routing.test.ts`,
   session default/restore tests, account-card and sidebar tests, and
   `ClaudeAccountsPanel.stories.tsx` (default switch, narrow, dark, loading/error,
   browser login and signed-out states).

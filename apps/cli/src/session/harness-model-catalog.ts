@@ -7,6 +7,7 @@ import type { HarnessManager } from './harness-manager'
 import type { RpcHostHooks } from '@superone/runtime/server'
 import { isClaudeAccountProvider } from '@superone/shared/agent-types'
 import { isCodexAccountProvider } from '@superone/shared/codex-accounts'
+import { nodeClaudeProbeProviderId } from './claude-accounts'
 import { getNodeClaudeModelCatalog } from './claude-model-catalog'
 import { claudeAccountProbeEnv, claudeCatalogCacheScope } from './claude-probe-env'
 import { getNodeCodexModelCatalog } from './codex-model-catalog'
@@ -39,11 +40,12 @@ export async function listNodeLiveHarnessModels({ store, harness, apiProviderId,
       )
       return []
     }
+    const accountId = nodeClaudeProbeProviderId(apiProviderId ?? null, (store as ProviderStore).listBindings())
     const probed = await getNodeClaudeModelCatalog({
       cwd: homedir(),
       binaryPath,
-      env: claudeAccountProbeEnv(apiProviderId),
-      accountScope: claudeCatalogCacheScope(apiProviderId),
+      env: claudeAccountProbeEnv(accountId),
+      accountScope: claudeCatalogCacheScope(accountId),
       force,
     })
     if (probed.length === 0) {

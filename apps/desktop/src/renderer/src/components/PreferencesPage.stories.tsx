@@ -5,7 +5,8 @@
  */
 import { useLayoutEffect, useState, type ReactNode } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import type { ModelOption, SandboxCapability, SandboxProbeResult, SettingsProvider } from '@superone/shared/agent-types'
+import type { ClaudeAccount, ModelOption, SandboxCapability, SandboxProbeResult, SettingsProvider } from '@superone/shared/agent-types'
+import type { CodexAccount } from '@superone/shared/codex-accounts'
 import { BUILTIN_PLATFORMS, type ConsumerBinding, type Credential } from '@superone/shared/platform-registry'
 import { mockIpc } from '../../../../.storybook/mock-ipc'
 import { useAppStore } from '@/stores/app'
@@ -25,6 +26,18 @@ const CODEX_MODELS: ModelOption[] = [
   { id: 'gpt-5.5-codex', name: 'GPT-5.5 Codex', description: 'Default', supportedReasoningEfforts: [{ reasoningEffort: 'low', description: '' }, { reasoningEffort: 'medium', description: '' }, { reasoningEffort: 'high', description: '' }] },
   { id: 'gpt-5.5-mini', name: 'GPT-5.5 Mini', description: 'Fast' },
 ] as ModelOption[]
+
+const CLAUDE_ACCOUNTS = [
+  { credentialDir: null, email: 'personal@example.test', loggedIn: true, isDefault: true },
+  { credentialDir: '/demo/claude-accounts/work', email: 'work-team-subscription@example.test', loggedIn: true, isDefault: false },
+  { credentialDir: '/demo/claude-accounts/old', email: 'previous@example.test', loggedIn: false, isDefault: false },
+] as ClaudeAccount[]
+
+const CODEX_ACCOUNTS: CodexAccount[] = [
+  { id: 'cli', email: 'personal@example.test', planType: 'Plus', isDefault: true, signedIn: true, authMode: 'chatgpt', requiresOpenaiAuth: true },
+  { id: 'b8d7e77f-8b8d-4bf6-8b97-9473f071402d', email: 'codex-team-subscription@example.test', planType: 'Team', isDefault: false, signedIn: true, authMode: 'chatgpt', requiresOpenaiAuth: true },
+  { id: '2b47e4a5-8048-458b-b9d2-5c0003500072', email: 'previous@example.test', planType: null, isDefault: false, signedIn: false, authMode: null, requiresOpenaiAuth: true },
+]
 
 const GLM_PLATFORMS = BUILTIN_PLATFORMS.filter((platform) => platform.id === 'zhipu-cn')
 const GLM_CREDENTIAL: Credential = {
@@ -46,6 +59,8 @@ type Scenario = {
   noModels?: boolean
   /** chat:claude is bound to GLM, so the model list and effort follow that mapping. */
   claudeThirdParty?: boolean
+  claudeSubscriptions?: boolean
+  codexSubscriptions?: boolean
   sandbox?: { capability: SandboxCapability; probe: SandboxProbeResult | null }
   width?: number
 }
@@ -85,6 +100,16 @@ function Frame({ scenario, children }: { scenario: Scenario; children: ReactNode
     mockIpc('app', 'listPlatforms', async () => platforms)
     mockIpc('app', 'listCredentials', async () => credentials)
     mockIpc('app', 'listBindings', async () => bindings)
+    let claudeAccounts = scenario.claudeSubscriptions ? CLAUDE_ACCOUNTS : []
+    mockIpc('app', 'claudeListAccounts', async () => claudeAccounts)
+    mockIpc('app', 'claudeSetDefaultAccount', async (dir) => {
+      claudeAccounts = claudeAccounts.map((account) => ({ ...account, isDefault: account.credentialDir === dir }))
+    })
+    let codexAccounts = scenario.codexSubscriptions ? CODEX_ACCOUNTS : []
+    mockIpc('app', 'codexListAccounts', async () => codexAccounts)
+    mockIpc('app', 'codexSetDefaultAccount', async (_path, id) => {
+      codexAccounts = codexAccounts.map((account) => ({ ...account, isDefault: account.id === id }))
+    })
     mockIpc('app', 'codexListModels', async () => (scenario.noModels ? [] : CODEX_MODELS))
     mockIpc('app', 'codexListRealtimeVoices', async () => ({ voices: ['cove', 'juniper', 'ember'], defaultVoice: 'cove' }))
     mockIpc('app', 'codexListRealtimeVoicePreviews', async () => ({}))
@@ -94,6 +119,7 @@ function Frame({ scenario, children }: { scenario: Scenario; children: ReactNode
     useSettingsStore.setState({ platforms, credentials, bindings, providerScope: 'local' })
     useAppStore.setState({
       currentFolder: PROJECT,
+      selectedHostConnectionId: 'local',
       settingsProvider: scenario.provider,
       sandboxCapability: scenario.sandbox?.capability ?? null,
       sandboxProbe: scenario.sandbox?.probe ?? null,
@@ -101,6 +127,7 @@ function Frame({ scenario, children }: { scenario: Scenario; children: ReactNode
     } as never)
     const resources = useChatStore.getState().harnessResources
     useChatStore.setState({
+      activeProject: PROJECT,
       harnessResources: {
         ...resources,
         claude: {
@@ -142,6 +169,7 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 export const Claude: Story = { args: { provider: 'claude' } }
+export const ClaudeSubscriptions: Story = { args: { provider: 'claude', claudeSubscriptions: true, width: 420 } }
 export const ClaudeLoading: Story = { args: { provider: 'claude', loading: true } }
 export const ClaudeNoModels: Story = { args: { provider: 'claude', noModels: true } }
 export const ClaudeThirdPartyProvider: Story = { args: { provider: 'claude', claudeThirdParty: true } }
@@ -167,6 +195,7 @@ export const ClaudeSandboxUnsupported: Story = {
   },
 }
 export const Codex: Story = { args: { provider: 'codex' } }
+export const CodexSubscriptions: Story = { args: { provider: 'codex', codexSubscriptions: true, width: 420 } }
 export const DeepSeek: Story = { args: { provider: 'dsh' } }
 export const OpenCode: Story = { args: { provider: 'opencode' } }
 export const Narrow: Story = { args: { provider: 'claude', width: 420 } }

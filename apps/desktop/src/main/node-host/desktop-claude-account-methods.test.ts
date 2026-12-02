@@ -14,7 +14,7 @@ function client(scopes: string[]): AuthenticatedClient {
 describe('claude.listAccounts', () => {
   it('returns this desktop\'s accounts and refuses a client that cannot read the node', async () => {
     const listAccounts = vi.fn(async () => [account])
-    const api = createDesktopClaudeAccountMethods(listAccounts)
+    const api = createDesktopClaudeAccountMethods(listAccounts, async () => {})
     expect(api.methods.has('claude.listAccounts')).toBe(true)
 
     const allowed = await api.dispatch('claude.listAccounts', { force: true }, { client: client(['environment:read']) } as never)

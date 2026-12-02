@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
 import { Popover, PopoverContent, PopoverTrigger } from '@superone/ui/components/ui/popover'
 import { Switch } from '@superone/ui/components/ui/switch'
 import { cn } from '@superone/ui/lib/utils'
-import { DefaultProviderRow, ProviderOptionLabel } from '@/components/providers/DefaultProviderRow'
+import { DefaultProviderRow, ProviderOptionLabel, SubscriptionAccountOptionLabel } from '@/components/providers/DefaultProviderRow'
 import {
   ResourceScopeToolbar,
   type ResourceScopeView,
@@ -21,16 +21,25 @@ import { SettingsEmptyState } from '@/components/settings/SettingsEmptyState'
 import { settingsSelectTriggerClassName } from '@/components/settings/select-trigger-class'
 import { useSettingsStore } from '@/stores/settings'
 import { useAppStore } from '@/stores/app'
+import { codexProjectForScope } from '@/lib/provider-host'
 import { invalidateDefaultCodexPreferencesCache, resolveCodexReasoningEffort, useChatStore } from '@/stores/chat'
 import { codexSettingsDisplayedEffort } from '@/stores/chat-store/helpers/codex-helpers'
 import { DEFAULT_CODEX_PERMISSION_PRESET, type CodexPermissionPreset, type CodexReasoningEffort, type ModelOption } from '@superone/shared/agent-types'
+import { codexAccountProviderId, type CodexAccount } from '@superone/shared/codex-accounts'
 
 export function CodexPreferencesPage() {
   const { t } = useTranslation()
   const currentFolder = useAppStore((s) => s.currentFolder)
   const bindings = useSettingsStore((s) => s.bindings)
+  const providerScope = useSettingsStore((s) => s.providerScope)
   const loadCodexModels = useChatStore((s) => s.loadCodexModels)
-  const defaultProviderId = bindings.find((binding) => binding.consumer === 'chat:codex')?.credentialId ?? null
+  const accountPath = providerScope === 'local' ? '' : codexProjectForScope(currentFolder, providerScope)
+  const [accountList, setAccountList] = useState<{ path: string; accounts: CodexAccount[] }>()
+  const [savingAccount, setSavingAccount] = useState(false)
+  const accounts = accountList?.path === accountPath ? accountList.accounts : []
+  const defaultAccount = accounts.find((account) => account.isDefault && account.signedIn)
+  const boundProviderId = bindings.find((binding) => binding.consumer === 'chat:codex')?.credentialId
+  const defaultProviderId = boundProviderId ?? (defaultAccount ? codexAccountProviderId(defaultAccount.id) : null)
 
   const [scope, setScope] = useState<ResourceScopeView>('user')
   const [defaultModel, setDefaultModel] = useState('')
@@ -45,6 +54,25 @@ export function CodexPreferencesPage() {
   const [modelOpen, setModelOpen] = useState(false)
   const [effortOpen, setEffortOpen] = useState(false)
   const [permissionOpen, setPermissionOpen] = useState(false)
+  const modelRequest = useRef(0)
+
+  useEffect(() => {
+    if (accountPath === null) return
+    let request = 0
+    const refresh = async () => {
+      const current = ++request
+      try {
+        const result = await window.app.codexListAccounts(accountPath)
+        if (current === request) setAccountList({ path: accountPath, accounts: result ?? [] })
+      } catch { /* Keep the last known accounts when a refresh fails. */ }
+    }
+    void refresh()
+    window.addEventListener('codex-accounts-changed', refresh)
+    return () => {
+      request++
+      window.removeEventListener('codex-accounts-changed', refresh)
+    }
+  }, [accountPath])
 
   useEffect(() => {
     let mounted = true
@@ -64,25 +92,47 @@ export function CodexPreferencesPage() {
     return () => { mounted = false }
   }, [])
 
-  useEffect(() => {
-    let mounted = true
+  const refreshModels = useCallback(async (force = false) => {
+    const request = ++modelRequest.current
+    if (!force) setCodexModels([])
     if (!currentFolder) {
-      setCodexModels([])
       setModelsLoading(false)
-      return () => { mounted = false }
+      return
     }
     setModelsLoading(true)
-    loadCodexModels(currentFolder, defaultProviderId)
-      .then((models) => {
-        if (!mounted) return
-        setCodexModels(models)
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (mounted) setModelsLoading(false)
-      })
-    return () => { mounted = false }
+    try {
+      const models = await loadCodexModels(currentFolder, defaultProviderId, force)
+      if (request === modelRequest.current) setCodexModels(models)
+    } catch { /* Keep the model picker usable after a failed refresh. */ }
+    finally {
+      if (request === modelRequest.current) setModelsLoading(false)
+    }
   }, [currentFolder, defaultProviderId, loadCodexModels])
+
+  useEffect(() => {
+    void refreshModels()
+    return () => { modelRequest.current++ }
+  }, [refreshModels])
+
+  async function handleAccountSelect(id: string) {
+    if (accountPath === null || savingAccount || (!boundProviderId && defaultAccount?.id === id)) return
+    setSavingAccount(true)
+    try {
+      if (defaultAccount?.id !== id) {
+        await window.app.codexSetDefaultAccount(accountPath, id)
+        setAccountList((list) => list?.path === accountPath
+          ? { ...list, accounts: list.accounts.map((account) => ({ ...account, isDefault: account.id === id })) }
+          : list)
+        window.dispatchEvent(new Event('codex-accounts-changed'))
+      }
+      const { providerScope: activeScope, clearBinding } = useSettingsStore.getState()
+      if (boundProviderId && activeScope === providerScope) await clearBinding('chat:codex')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : String(error))
+    } finally {
+      setSavingAccount(false)
+    }
+  }
 
   const selectedModel = codexModels.find((entry) => entry.id === defaultModel)
   const supportedReasoningEfforts = selectedModel?.supportedReasoningEfforts ?? []
@@ -182,8 +232,17 @@ export function CodexPreferencesPage() {
             <DefaultProviderRow
               consumer="chat:codex"
               title={t('settings.preferences.defaultProvider.label')}
-              description={t('settings.preferences.defaultProvider.description')}
+              description={t('settings.preferences.defaultProvider.codexDescription')}
               fallback={<ProviderOptionLabel brandKey="openai" />}
+              disabled={savingAccount}
+              fallbackChoices={{
+                selectedId: defaultAccount?.id,
+                onSelect: (id) => { void handleAccountSelect(id) },
+                options: accounts.filter((account) => account.signedIn && !account.unavailable).map((account) => ({
+                  id: account.id,
+                  label: <SubscriptionAccountOptionLabel brandKey="openai" name={account.email || account.id} />,
+                })),
+              }}
             />
 
             <CodexRealtimeVoicePreference
@@ -245,14 +304,7 @@ export function CodexPreferencesPage() {
                     loading={modelsLoading}
                     loadingMessage={t('settings.preferences.defaultModel.loading')}
                     emptyMessage={emptyModelsMessage}
-                    onRefresh={() => {
-                      if (!currentFolder) return
-                      setModelsLoading(true)
-                      void loadCodexModels(currentFolder, defaultProviderId, true)
-                        .then((models) => setCodexModels(models))
-                        .catch(() => {})
-                        .finally(() => setModelsLoading(false))
-                    }}
+                    onRefresh={() => { void refreshModels(true) }}
                     refreshing={modelsLoading}
                   />
                 </PopoverContent>

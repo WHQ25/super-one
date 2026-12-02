@@ -1,3 +1,4 @@
+import { claudeSubscriptionAuthEnv } from '@superone/runtime/session/claude-account-auth'
 import {
   CLAUDE_CLI_ACCOUNT_PROVIDER_ID,
   claudeAccountCredentialDir,
@@ -16,19 +17,7 @@ export function claudeAccountProbeEnv(
   apiProviderId: string | null | undefined,
 ): Record<string, string | undefined> | undefined {
   if (!apiProviderId || !isClaudeAccountProvider(apiProviderId)) return undefined
-  const dir = claudeAccountCredentialDir(apiProviderId)
-  return {
-    ...process.env,
-    CLAUDE_SECURESTORAGE_CONFIG_DIR: dir ?? process.env.CLAUDE_SECURESTORAGE_CONFIG_DIR ?? process.env.CLAUDE_CONFIG_DIR ?? '',
-    ...(dir ? { CLAUDE_CONFIG_DIR: dir } : {}),
-    ANTHROPIC_API_KEY: '',
-    ANTHROPIC_AUTH_TOKEN: '',
-    ANTHROPIC_BASE_URL: '',
-    CLAUDE_CODE_OAUTH_TOKEN: dir ? '' : process.env.CLAUDE_CODE_OAUTH_TOKEN ?? '',
-    CLAUDE_CODE_USE_BEDROCK: '0',
-    CLAUDE_CODE_USE_VERTEX: '0',
-    CLAUDE_CODE_USE_FOUNDRY: '0',
-  }
+  return { ...process.env, ...claudeSubscriptionAuthEnv(claudeAccountCredentialDir(apiProviderId), process.env) }
 }
 
 /**

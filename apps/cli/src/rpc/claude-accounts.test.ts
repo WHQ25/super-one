@@ -5,9 +5,11 @@ import { tmpdir } from 'node:os'
 import type { ClaudeAccount } from '@superone/shared/agent-types'
 
 const listNodeClaudeAccounts = vi.hoisted(() => vi.fn(async () => [] as ClaudeAccount[]))
+const setNodeDefaultClaudeAccount = vi.hoisted(() => vi.fn(async (_dir: string | null) => {}))
 
 vi.mock('../session/claude-accounts', () => ({
   listNodeClaudeAccounts,
+  setNodeDefaultClaudeAccount,
 }))
 
 import { dispatchRpc, type RpcContext } from './handlers'
@@ -17,6 +19,7 @@ const dirs: string[] = []
 
 afterEach(() => {
   listNodeClaudeAccounts.mockReset()
+  setNodeDefaultClaudeAccount.mockClear()
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
 })
 
@@ -47,6 +50,11 @@ function ctx(scopes: AuthenticatedClient['scopes']): RpcContext {
   return {
     client: client(scopes),
     settingsConfigPath: join(dir, 'config.json'),
+    idempotencyKey: 'test-account-default',
+    idempotency: {
+      payloadHash: () => 'test',
+      runExclusive: async (_client: string, _method: string, _key: string, _hash: string, run: () => Promise<unknown>) => run(),
+    },
   } as unknown as RpcContext
 }
 
@@ -60,5 +68,19 @@ describe('claude.listAccounts', () => {
 
     const denied = await dispatchRpc('claude.listAccounts', {}, ctx([]))
     expect(denied.error).toMatchObject({ code: 'forbidden' })
+  })
+})
+
+describe('claude.setDefaultAccount', () => {
+  it('requires node admin and accepts the node CLI account without a project', async () => {
+    const denied = await dispatchRpc('claude.setDefaultAccount', { credentialDir: null }, ctx(['environment:read']))
+    expect(denied.error?.code).toBe('forbidden')
+    expect(setNodeDefaultClaudeAccount).not.toHaveBeenCalled()
+
+    const invalid = await dispatchRpc('claude.setDefaultAccount', {}, ctx(['node:admin']))
+    expect(invalid.error?.code).toBe('invalid_argument')
+    const selected = await dispatchRpc('claude.setDefaultAccount', { credentialDir: null }, ctx(['node:admin']))
+    expect(selected.result).toEqual({ ok: true })
+    expect(setNodeDefaultClaudeAccount).toHaveBeenCalledWith(null)
   })
 })

@@ -20,6 +20,7 @@ import type { HarnessManager } from '../session/harness-manager'
 import { listHarnessModels, listHarnessProviderModels } from '../provider/resolve-service'
 import { resolveClaudeBinaryPath } from '../session/claude-turn-runner'
 import { getNodeClaudeCatalog } from '../session/claude-model-catalog'
+import { nodeClaudeProbeProviderId } from '../session/claude-accounts'
 import { claudeAccountProbeEnv, claudeCatalogCacheScope } from '../session/claude-probe-env'
 import { getNodeCodexModelCatalog } from '../session/codex-model-catalog'
 import { EMPTY_CLAUDE_CATALOG, type ClaudeCatalogProbe } from '@superone/claude'
@@ -89,12 +90,13 @@ function claudeCatalogFor(
     )
     return async () => EMPTY_CLAUDE_CATALOG
   }
+  const accountId = nodeClaudeProbeProviderId(apiProviderId, ctx.providers.listBindings())
   let pending: Promise<ClaudeCatalogProbe> | null = null
   return () => (pending ??= getNodeClaudeCatalog({
     cwd,
     binaryPath,
-    env: claudeAccountProbeEnv(apiProviderId),
-    accountScope: claudeCatalogCacheScope(apiProviderId),
+    env: claudeAccountProbeEnv(accountId),
+    accountScope: claudeCatalogCacheScope(accountId),
     force,
   }))
 }
@@ -197,7 +199,9 @@ async function handleHarnessResources(
     }
 
     const force = p.force === true
-    const claudeCatalog = claudeCatalogFor(ctx, apiProviderId ?? null, project.path, force)
+    const claudeCatalog = !harnessId || harnessId === 'claude'
+      ? claudeCatalogFor(ctx, apiProviderId ?? null, project.path, force)
+      : null
 
     // No bound credential: ask the harness on this node what it serves. A
     // built-in slug table (Codex only) stands in when that probe comes back empty.

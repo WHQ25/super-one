@@ -35,10 +35,10 @@ import { CODEX_RPC_METHODS, dispatchCodexRpc } from './codex-handlers'
 import { dispatchSessionProviderRpc, SESSION_PROVIDER_RPC_METHODS } from '@superone/runtime/server/rpc-session-providers'
 import { dispatchHarnessResourcesRpc, HARNESS_RESOURCES_RPC_METHODS } from './harness-resources-handlers'
 import { createClaudeAccountMethods } from '@superone/runtime/server/rpc-claude-accounts'
-import { listNodeClaudeAccounts } from '../session/claude-accounts'
+import { listNodeClaudeAccounts, setNodeDefaultClaudeAccount } from '../session/claude-accounts'
 import { dispatchVoiceRpc, VOICE_RPC_METHODS } from './voice-handlers'
 
-const claudeAccounts = createClaudeAccountMethods(listNodeClaudeAccounts)
+const claudeAccounts = createClaudeAccountMethods(listNodeClaudeAccounts, setNodeDefaultClaudeAccount)
 
 export type { RpcResult }
 export { clearWatchBuffersForClient } from '@superone/runtime/server'

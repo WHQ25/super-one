@@ -2456,6 +2456,8 @@ export const zh: Messages = {
       defaultProvider: {
         label: '默认服务商',
         description: '新会话默认使用哪个 API 服务商。可在对话内用 /provider 单独切换。',
+        claudeDescription: '新建 Claude Code 会话使用的 Claude 订阅账号或 API 服务商。',
+        codexDescription: '新建 Codex 会话使用的 ChatGPT 账号或 API 服务商。',
       },
       outputStyle: {
         label: '输出风格',

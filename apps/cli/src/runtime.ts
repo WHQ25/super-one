@@ -1,4 +1,5 @@
 import { installNodeRemoteContent } from './session/remote-content'
+import { nodeDefaultClaudeProviderId } from './session/claude-accounts'
 import { nodeCodexAccountStore } from './session/codex-accounts'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { watchHarnessCatalogStamp } from './session/harness-catalog-watch'
@@ -276,10 +277,12 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
     identity.environmentId,
     turnRunner,
     {
-      defaultApiProviderId: (harness) => harness === 'codex'
-        ? providers.listBindings().find((b) => b.consumer === 'chat:codex')?.credentialId
+      defaultApiProviderId: (harness) => {
+        if (harness === 'claude') return nodeDefaultClaudeProviderId(providers.listBindings())
+        if (harness !== 'codex') return null
+        return providers.listBindings().find((binding) => binding.consumer === 'chat:codex')?.credentialId
           ?? nodeCodexAccountStore(paths.nodeHome).defaultProviderId()
-        : null,
+      },
       controllerLabel: (clientSessionId) =>
         auth.listClientSessions().find((c) => c.clientSessionId === clientSessionId)?.label ?? null,
       terminalTabsGate: terminalTools.gate,

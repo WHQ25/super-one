@@ -1163,6 +1163,10 @@ export class EnvironmentHost {
     return this.asRemoteProviderGw(connectionId).claudeListAccounts(force)
   }
 
+  async setRemoteDefaultClaudeAccount(connectionId: string, credentialDir: string | null): Promise<void> {
+    await this.asRemoteProviderGw(connectionId).claudeSetDefaultAccount(credentialDir)
+  }
+
   // --- Remote skills / MCP (skills.* / mcp.* on the node) ---
 
   async listRemoteSkills(

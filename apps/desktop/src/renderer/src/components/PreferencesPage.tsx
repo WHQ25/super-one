@@ -4,7 +4,7 @@ import { Button } from '@superone/ui/components/ui/button'
 import { IconButton } from '@superone/ui/components/ui/icon-button'
 import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
-import { DefaultProviderRow, ProviderOptionLabel } from '@/components/providers/DefaultProviderRow'
+import { DefaultProviderRow, ProviderOptionLabel, SubscriptionAccountOptionLabel } from '@/components/providers/DefaultProviderRow'
 import { CodexPreferencesPage } from '@/components/CodexPreferencesPage'
 import { resolveHarnessControls } from '@/harness-ui/controls'
 import { useAppStore } from '@/stores/app'
@@ -27,10 +27,12 @@ import {
   EffortList,
 } from '@/components/chat/ModelSelectorLists'
 import { checkAutoModePlanEligibility } from '@/lib/auto-mode-eligibility'
-import type { EffortLevel, PermissionMode, QuestionPreviewFormat, SandboxMode, SettingsProvider } from '@superone/shared/agent-types'
+import { claudeAccountProviderId, type EffortLevel, type PermissionMode, type QuestionPreviewFormat, type SandboxMode, type SettingsProvider } from '@superone/shared/agent-types'
 import { activeClaudeModelEnv, claudeEffortLevelsForProvider, resolveClaudeDisplayName } from '@superone/shared/claude-model-mapping'
 import { consumerForHarness, resolveEffective } from '@/lib/provider-resolve'
 import { useSettingsStore } from '@/stores/settings'
+import { claudeAccountKeyName, claudeAccountsChanged, useHostClaudeAccounts } from '@/hooks/useClaudeAccounts'
+import { useProviderScopeSync } from '@/hooks/useProviderScopeSync'
 import { HarnessPreferencesPage, SessionDefaultsSection } from '@/components/preferences/SessionDefaultsSection'
 import { DshSubagentModelsSettings } from '@/components/preferences/DshSubagentModelsSection'
 import { SettingsRow, SettingsSection } from '@/components/settings/SettingsSection'
@@ -50,6 +52,12 @@ function ClaudePreferencesPage() {
   const platforms = useSettingsStore((s) => s.platforms)
   const credentials = useSettingsStore((s) => s.credentials)
   const bindings = useSettingsStore((s) => s.bindings)
+  const providerScope = useSettingsStore((s) => s.providerScope)
+  useProviderScopeSync()
+  const connectionId = providerScope === 'local' ? null : providerScope
+  const accounts = useHostClaudeAccounts(connectionId)
+  const defaultAccount = accounts.find((account) => account.isDefault)
+  const boundProviderId = bindings.find((binding) => binding.consumer === 'chat:claude')?.credentialId
   const availableOutputStyles = useChatStore(selectClaudeOutputStyles)
   const availableModels = useChatStore(selectClaudeModels)
   const refreshClaudeResources = useChatStore((state) => state.refreshClaudeResources)
@@ -66,6 +74,7 @@ function ClaudePreferencesPage() {
   const [modDevFolders, setModDevFolders] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [savingAccount, setSavingAccount] = useState(false)
   const [modelOpen, setModelOpen] = useState(false)
   const [effortOpen, setEffortOpen] = useState(false)
 
@@ -87,6 +96,28 @@ function ClaudePreferencesPage() {
     }).finally(() => { if (mounted) setLoading(false) })
     return () => { mounted = false }
   }, [currentFolder])
+
+  async function selectDefaultAccount(id: string) {
+    const selected = accounts.find((account) => claudeAccountProviderId(account.credentialDir) === id && account.loggedIn)
+    if (!selected || savingAccount || (selected.isDefault && !boundProviderId)) return
+    setSavingAccount(true)
+    try {
+      if (!selected.isDefault) {
+        if (connectionId) await window.environment.setRemoteDefaultClaudeAccount(connectionId, selected.credentialDir)
+        else await window.app.claudeSetDefaultAccount(selected.credentialDir)
+        claudeAccountsChanged(providerScope)
+      }
+      const current = useSettingsStore.getState()
+      if (boundProviderId && current.providerScope === providerScope
+        && current.bindings.some((binding) => binding.consumer === 'chat:claude' && binding.credentialId === boundProviderId)) {
+        await current.clearBinding('chat:claude')
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : String(error))
+    } finally {
+      setSavingAccount(false)
+    }
+  }
 
   async function saveClaudeDefaults(patch: {
     defaultModel?: string
@@ -231,8 +262,19 @@ function ClaudePreferencesPage() {
           <DefaultProviderRow
             consumer="chat:claude"
             title={t('settings.preferences.defaultProvider.label')}
-            description={t('settings.preferences.defaultProvider.description')}
+            description={t('settings.preferences.defaultProvider.claudeDescription')}
             fallback={<ProviderOptionLabel brandKey="claude" />}
+            disabled={savingAccount}
+            fallbackChoices={{
+              selectedId: defaultAccount ? claudeAccountProviderId(defaultAccount.credentialDir) ?? undefined : undefined,
+              onSelect: (id) => { void selectDefaultAccount(id) },
+              options: accounts.flatMap((account) => {
+                const id = claudeAccountProviderId(account.credentialDir)
+                if (!id || !account.loggedIn) return []
+                const name = claudeAccountKeyName(account, accounts) ?? t('resources.providers.claudePendingAccount')
+                return [{ id, label: <SubscriptionAccountOptionLabel brandKey="claude" name={name} /> }]
+              }),
+            }}
           />
           {/* Permission mode and sandbox are per harness now, so both rows
               come from the shared section every harness page renders. Auto's

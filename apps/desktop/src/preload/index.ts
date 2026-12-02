@@ -638,6 +638,8 @@ const environmentAPI = {
     ipcRenderer.invoke(AgentIpcChannels.ENVIRONMENT_PROVIDER_LIST_CREDENTIALS, connectionId),
   listRemoteClaudeAccounts: (connectionId: string, force?: boolean) =>
     ipcRenderer.invoke(AgentIpcChannels.ENVIRONMENT_CLAUDE_LIST_ACCOUNTS, connectionId, force),
+  setRemoteDefaultClaudeAccount: (connectionId: string, credentialDir: string | null) =>
+    ipcRenderer.invoke(AgentIpcChannels.ENVIRONMENT_CLAUDE_SET_DEFAULT_ACCOUNT, connectionId, credentialDir),
   createRemoteCredential: (connectionId: string, input: Record<string, unknown>) =>
     ipcRenderer.invoke(AgentIpcChannels.ENVIRONMENT_PROVIDER_CREATE_CREDENTIAL, connectionId, input),
   updateRemoteCredential: (connectionId: string, input: Record<string, unknown>) =>

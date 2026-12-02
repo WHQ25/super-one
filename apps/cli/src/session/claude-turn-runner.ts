@@ -34,7 +34,9 @@ import {
 } from '@superone/claude'
 import { ClaudeMcpAppsCatalog, ClaudeToolApps, createClaudeMcpAppsProvider } from '@superone/claude/mcp-apps'
 import { mcpServerConfigFingerprint } from '@superone/runtime/mcp-apps/identity'
-import type { AgentEvent, PermissionMode } from '@superone/shared/agent-types'
+import { isClaudeAccountProvider, type AgentEvent, type PermissionMode } from '@superone/shared/agent-types'
+import { claudeAccountSessionEnv } from '@superone/runtime/session/claude-account-auth'
+import { nodeClaudeAccountStore } from './claude-accounts'
 import { isSystemNoticeEvent } from '@superone/shared/system-notice'
 import { McpAppsError } from '@superone/shared/mcp-apps'
 import { MOD_UI_MUTATING_OPS, MOD_UI_UNAVAILABLE } from '@superone/shared/mod-ui'
@@ -227,6 +229,7 @@ export function createNodeClaudeTurnRunner(opts: NodeClaudeRunnerOptions): TurnR
     live: ClaudeLiveSession
     hostActionDispose: (() => Promise<void>) | null
     cwd: string
+    apiProviderId: string | null
     /** Sorted disk MCP names at open time — rebuild when mcp.save changes allowlist. */
     mcpDiskKey: string
     /** Sorted directory set at open time — ACP-style: only changes on restart. */
@@ -338,18 +341,20 @@ export function createNodeClaudeTurnRunner(opts: NodeClaudeRunnerOptions): TurnR
       process.cwd()
     const cwd = p.session.cwd && p.session.cwd.trim() ? p.session.cwd.trim() : projectRoot
 
-    const providerEnv =
-      opts.providers
+    const apiProviderId = p.apiProviderId ?? p.session.apiProviderId ?? null
+    const baseEnv = { ...process.env, ...opts.env }
+    const providerEnv = apiProviderId && isClaudeAccountProvider(apiProviderId)
+      ? claudeAccountSessionEnv(nodeClaudeAccountStore(), apiProviderId, baseEnv)
+      : opts.providers
         ? await buildHarnessEnvWithProxy(
             'claude',
-            resolveHarnessService(opts.providers, 'claude', p.apiProviderId, {
+            resolveHarnessService(opts.providers, 'claude', apiProviderId, {
               experimentalClaudeOpenAiChatEnabled: opts.experimentalClaudeOpenAiChatEnabled?.() ?? false,
             }),
           )
         : {}
     const authEnv: NodeJS.ProcessEnv = {
-      ...process.env,
-      ...opts.env,
+      ...baseEnv,
       ...providerEnv,
       ...(p.sessionDir ? { SUPERONE_SESSION_DIR: p.sessionDir } : {}),
     }
@@ -363,7 +368,7 @@ export function createNodeClaudeTurnRunner(opts: NodeClaudeRunnerOptions): TurnR
       uid,
       env: authEnv as Record<string, string | undefined>,
     })
-    return { cwd, authEnv, uid, permissions }
+    return { cwd, authEnv, uid, permissions, apiProviderId }
   }
 
   const openEntry = (p: {
@@ -461,6 +466,7 @@ export function createNodeClaudeTurnRunner(opts: NodeClaudeRunnerOptions): TurnR
       live,
       hostActionDispose: hostActionMcp ? () => hostActionMcp.dispose() : null,
       cwd: p.cwd,
+      apiProviderId: p.apiProviderId ?? null,
       mcpDiskKey: mcpDiskKeyOf(merged.diskNames),
       additionalDirsKey: additionalDirsKeyOf(p.additionalDirectories?.filter(Boolean)),
       systemPromptAppend: p.systemPromptAppend,
@@ -526,7 +532,7 @@ export function createNodeClaudeTurnRunner(opts: NodeClaudeRunnerOptions): TurnR
         throw new Error('Cannot resume Claude: the provider resume ID is missing. Saved chat history is unchanged; recover the original session or start a new session explicitly.')
       }
 
-      const { cwd, authEnv, uid, permissions } = await prepare({
+      const { cwd, authEnv, uid, permissions, apiProviderId } = await prepare({
         session: input.session,
         apiProviderId: input.apiProviderId,
         permissionMode: input.permissionMode,
@@ -569,6 +575,7 @@ export function createNodeClaudeTurnRunner(opts: NodeClaudeRunnerOptions): TurnR
       if (
         entry
         && (entry.cwd !== cwd
+          || entry.apiProviderId !== apiProviderId
           || entry.mcpDiskKey !== nextMcpDiskKey
           || entry.additionalDirsKey !== nextAdditionalDirsKey
           || entry.systemPromptAppend !== systemPromptAppend
@@ -592,7 +599,7 @@ export function createNodeClaudeTurnRunner(opts: NodeClaudeRunnerOptions): TurnR
         systemPromptAppend,
         enabledSkills: input.enabledSkills,
         disabledSkills: input.disabledSkills,
-        apiProviderId: input.apiProviderId,
+        apiProviderId,
         ultracode,
         claudeFastMode,
       })
@@ -692,6 +699,9 @@ export function createNodeClaudeTurnRunner(opts: NodeClaudeRunnerOptions): TurnR
       throw new McpAppsError('inactive', 'MCP App session binding changed')
     }
     if (binding.account !== (session.apiProviderId ?? undefined)) throw new McpAppsError('not_connected', 'MCP App account changed')
+    if (entry && entry.apiProviderId !== (session.apiProviderId ?? null)) {
+      throw new McpAppsError('not_connected', 'Claude account changed')
+    }
     if (!entry) {
       // A View activated after the idle reaper released the process: reopen it
       // from the durable session defaults, as desktop revives its query.

@@ -5354,6 +5354,7 @@ export const AgentIpcChannels = {
   ENVIRONMENT_PROVIDER_LIST_CREDENTIALS: 'environment:providerListCredentials',
   /** Claude subscription accounts on the node, not the controller. */
   ENVIRONMENT_CLAUDE_LIST_ACCOUNTS: 'environment:claudeListAccounts',
+  ENVIRONMENT_CLAUDE_SET_DEFAULT_ACCOUNT: 'environment:claudeSetDefaultAccount',
   ENVIRONMENT_PROVIDER_CREATE_CREDENTIAL: 'environment:providerCreateCredential',
   ENVIRONMENT_PROVIDER_UPDATE_CREDENTIAL: 'environment:providerUpdateCredential',
   ENVIRONMENT_PROVIDER_DELETE_CREDENTIAL: 'environment:providerDeleteCredential',

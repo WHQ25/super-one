@@ -2366,7 +2366,7 @@ export type Messages = {
       }
       /** Empty state when Codex preferences has no project-scoped fields. */
       projectEmptyCodex: string
-      defaultProvider: { label: string; description: string }
+      defaultProvider: { label: string; description: string; claudeDescription: string; codexDescription: string }
       outputStyle: {
         label: string
         description: string
@@ -8624,6 +8624,8 @@ export const en: Messages = {
       defaultProvider: {
         label: 'Default Provider',
         description: 'Which API provider new sessions use by default. Switch per chat via /provider.',
+        claudeDescription: 'The Claude subscription account or API provider for new Claude Code sessions.',
+        codexDescription: 'The ChatGPT account or API provider for new Codex sessions.',
       },
       outputStyle: {
         label: 'Output Style',

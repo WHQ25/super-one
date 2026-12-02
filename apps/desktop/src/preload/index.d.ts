@@ -1264,6 +1264,7 @@ export interface EnvironmentAPI extends MediaComposerAPI {
   listRemoteCredentials(connectionId: string): Promise<unknown>
   /** Claude subscription accounts on that node. */
   listRemoteClaudeAccounts(connectionId: string, force?: boolean): Promise<ClaudeAccount[]>
+  setRemoteDefaultClaudeAccount(connectionId: string, credentialDir: string | null): Promise<void>
   createRemoteCredential(connectionId: string, input: Record<string, unknown>): Promise<unknown>
   updateRemoteCredential(connectionId: string, input: Record<string, unknown>): Promise<unknown>
   deleteRemoteCredential(connectionId: string, id: string): Promise<unknown>

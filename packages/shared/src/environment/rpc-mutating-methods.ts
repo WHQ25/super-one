@@ -139,6 +139,7 @@ const NODE_MUTATING_METHODS: ReadonlySet<string> = new Set([
   'sessionProviders.create',
   'sessionProviders.update',
   'sessionProviders.delete',
+  'claude.setDefaultAccount',
   'codex.setDefaultAccount',
   'codex.setAuth',
   'codex.accountLoginStart',

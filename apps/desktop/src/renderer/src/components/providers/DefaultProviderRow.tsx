@@ -30,10 +30,18 @@ export function ProviderOptionLabel({ brandKey, name, keyName, icon }: { brandKe
   )
 }
 
+export function SubscriptionAccountOptionLabel({ brandKey, name }: { brandKey: string; name: string }) {
+  return (
+    <span className="flex min-w-0 items-center gap-2" title={name}>
+      <span aria-hidden="true" className="shrink-0"><ProviderLabel brandKey={brandKey} iconOnly size={16} /></span>
+      <span className="truncate">{name}</span>
+    </span>
+  )
+}
+
 /**
  * Global default-provider selector for a resolvable consumer, backed by the `consumer_bindings` table.
- * `fallback` renders the cleared state (chat harnesses show their official brand; media shows an
- * "auto / first usable" hint).
+ * Consumers with selectable built-in accounts can supply those choices for the unbound state.
  */
 export function DefaultProviderRow({
   consumer,
@@ -41,12 +49,20 @@ export function DefaultProviderRow({
   description,
   fallback,
   allowClear = true,
+  fallbackChoices,
+  disabled,
 }: {
   consumer: ConsumerId
   title: string
   description: string
   fallback: ReactNode
   allowClear?: boolean
+  fallbackChoices?: {
+    options: { id: string; label: ReactNode }[]
+    selectedId?: string
+    onSelect: (id: string) => void
+  }
+  disabled?: boolean
 }) {
   const platforms = useSettingsStore((s) => s.platforms)
   const credentials = useSettingsStore((s) => s.credentials)
@@ -75,6 +91,7 @@ export function DefaultProviderRow({
   }, [candidates])
   const currentId = bindings.find((b) => b.consumer === consumer)?.credentialId ?? ''
   const current = candidates.find((c) => c.id === currentId) ?? (!allowClear ? candidates[0] : undefined)
+  const selectedFallback = fallbackChoices?.options.find((option) => option.id === fallbackChoices.selectedId)
   const currentKeyName = current && groups.some((group) => group.length > 1 && group.some((item) => item.id === current.id))
     ? current.name
     : undefined
@@ -88,20 +105,26 @@ export function DefaultProviderRow({
     <SettingsRow label={title} description={description} className="break-words">
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <button className={cn(settingsSelectTriggerClassName, 'max-w-64 shrink-0 gap-2 overflow-hidden')}>
+          <button disabled={disabled} className={cn(settingsSelectTriggerClassName, 'max-w-64 shrink-0 gap-2 overflow-hidden')}>
             <span className="min-w-0 flex-1 overflow-hidden">
-              {current ? <ProviderOptionLabel {...optionProps(current)} keyName={currentKeyName} /> : fallback}
+              {current ? <ProviderOptionLabel {...optionProps(current)} keyName={currentKeyName} /> : selectedFallback?.label ?? fallback}
             </span>
             <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-64">
-          {allowClear && (
+          {allowClear && !fallbackChoices?.options.length && (
             <DropdownMenuItem onClick={() => void clearBinding(consumer)} className="flex items-center justify-between gap-2">
               {fallback}
               {!currentId && <Check className="size-4 shrink-0 text-muted-foreground" />}
             </DropdownMenuItem>
           )}
+          {fallbackChoices?.options.map(({ id, label }) => (
+            <DropdownMenuItem key={id} onSelect={() => fallbackChoices.onSelect(id)} className="flex items-center justify-between gap-2">
+              {label}
+              {!currentId && id === fallbackChoices.selectedId && <Check className="size-4 shrink-0 text-muted-foreground" />}
+            </DropdownMenuItem>
+          ))}
           {groups.map((group) => {
             if (group.length === 1) {
               const c = group[0]

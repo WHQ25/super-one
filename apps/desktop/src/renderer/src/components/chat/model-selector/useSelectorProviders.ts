@@ -1,4 +1,4 @@
-import { useClaudeAccounts } from '@/hooks/useClaudeAccounts'
+import { claudeAccountKeyName, useHostClaudeAccounts } from '@/hooks/useClaudeAccounts'
 import { codexAccountProviderId, type CodexAccount } from '@superone/shared/codex-accounts'
 import {
   antigravityAccountProviderId,
@@ -8,7 +8,7 @@ import {
 import { useChatStore } from '@/stores/chat'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { claudeAccountProviderId, type ClaudeAccount, type HarnessId } from '@superone/shared/agent-types'
+import { claudeAccountProviderId, type HarnessId } from '@superone/shared/agent-types'
 import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
 import { type Credential } from '@superone/shared/platform-registry'
 import { useActiveSession, useScopedSessionActions } from '@/stores/chat'
@@ -21,50 +21,12 @@ import { useProviderScopeSync } from '@/hooks/useProviderScopeSync'
 import { apiKeyDefault } from '@/harness-ui/api-key-defaults'
 import type { SelectorProviderOption } from './GroupedModelEffortSelector'
 
+export { claudeAccountKeyName } from '@/hooks/useClaudeAccounts'
+
 function useChatProjectPath(): string | null {
   const scope = useSessionScope()
   const activeProject = useChatStore((s) => s.activeProject)
   return scope?.projectPath ?? activeProject
-}
-
-/** Claude accounts for the machine this chat runs on. A remote host never falls back to this desktop. */
-function useHostClaudeAccounts(connectionId: string | null, enabled: boolean): ClaudeAccount[] {
-  const local = useClaudeAccounts(enabled && !connectionId)
-  const [remoteAccounts, setRemoteAccounts] = useState<ClaudeAccount[]>([])
-  useEffect(() => {
-    if (!enabled || !connectionId) return
-    let cancelled = false
-    setRemoteAccounts([])
-    const load = (force = false) => {
-      void window.environment.listRemoteClaudeAccounts(connectionId, force)
-        .then((rows) => { if (!cancelled) setRemoteAccounts(Array.isArray(rows) ? rows : []) })
-        .catch(() => { if (!cancelled) setRemoteAccounts([]) })
-    }
-    load()
-    const refresh = (event: Event) => {
-      const detailId = event instanceof CustomEvent ? event.detail?.connectionId : undefined
-      if (typeof detailId === 'string' && detailId !== connectionId) return
-      load(true)
-    }
-    window.addEventListener('claude-accounts-changed', refresh)
-    return () => { cancelled = true; window.removeEventListener('claude-accounts-changed', refresh) }
-  }, [connectionId, enabled])
-  return connectionId ? remoteAccounts : local
-}
-
-/**
- * What goes in the row's key column for a Claude account. Email alone is not enough: plans are
- * org-scoped, so the same email can appear twice under different orgs — those are two accounts
- * with two separate usage pools, and two identical rows would be unpickable. The org is appended
- * only when it is actually needed to tell rows apart, to keep the common case short.
- */
-export function claudeAccountKeyName(account: ClaudeAccount, all: readonly ClaudeAccount[]): string | undefined {
-  const email = account.email?.trim()
-  if (!email) return account.orgName?.trim() || undefined
-  const sameEmail = all.filter((other) => other.email?.trim() === email)
-  if (sameEmail.length < 2) return email
-  const org = account.orgName?.trim()
-  return org ? `${email} · ${org}` : email
 }
 
 export function useResolvedProviderId(harness: HarnessId): string | null {

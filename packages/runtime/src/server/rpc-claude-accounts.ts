@@ -6,6 +6,8 @@ import { asRecord, mapThrown, requireScopes } from './rpc-helpers'
 /** Accounts on the host that signed in, as `listAccounts` returns them. */
 export type ListClaudeAccounts = (force?: boolean) => Promise<ClaudeAccount[]>
 
+type SetDefaultClaudeAccount = (dir: string | null) => Promise<void>
+
 type Handler = (p: Record<string, unknown>) => Promise<unknown>
 
 /** The lister only checks the caller's scopes. Hosts pass their own RPC context. */
@@ -15,7 +17,10 @@ type AccountRpcContext = Pick<RpcContext, 'client'>
  * Claude accounts live on the host that signed in, not on the controller.
  * Desktop and the CLI node serve the same method with their own lister.
  */
-export function createClaudeAccountMethods(listAccounts: ListClaudeAccounts): {
+export function createClaudeAccountMethods(
+  listAccounts: ListClaudeAccounts,
+  setDefaultAccount: SetDefaultClaudeAccount,
+): {
   dispatch: (method: string, payload: unknown, ctx: AccountRpcContext) => Promise<RpcResult | null>
   methods: ReadonlySet<string>
 } {
@@ -23,6 +28,17 @@ export function createClaudeAccountMethods(listAccounts: ListClaudeAccounts): {
     'claude.listAccounts': {
       scopes: OPERATION_SCOPES.readEnvironment,
       run: (p) => listAccounts(p.force === true),
+    },
+    'claude.setDefaultAccount': {
+      scopes: OPERATION_SCOPES.adminNode,
+      run: async (p) => {
+        const dir = p.credentialDir
+        if (dir !== null && (typeof dir !== 'string' || !dir.trim())) {
+          throw Object.assign(new Error('credentialDir must be a directory or null for the CLI login'), { code: 'invalid_argument' })
+        }
+        await setDefaultAccount(dir)
+        return { ok: true }
+      },
     },
   }
   const dispatch = async (method: string, payload: unknown, ctx: AccountRpcContext): Promise<RpcResult | null> => {

@@ -985,6 +985,11 @@ export class RemoteEnvironmentGateway implements EnvironmentGateway {
     )
   }
 
+  async claudeSetDefaultAccount(credentialDir: string | null): Promise<void> {
+    await this.client.rpc('claude.setDefaultAccount', { credentialDir })
+    this.invalidateHostCatalog()
+  }
+
   async providerGetCredentialDecrypted(id: string): Promise<unknown> {
     return this.client.rpc('provider.getCredentialDecrypted', { id })
   }

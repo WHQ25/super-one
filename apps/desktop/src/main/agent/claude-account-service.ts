@@ -3,12 +3,12 @@ import { mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import type { ClaudeAccount } from '@superone/shared/agent-types'
-import { isClaudeAccountProvider, claudeAccountCredentialDir } from '@superone/shared/agent-types'
+import { isClaudeAccountProvider } from '@superone/shared/agent-types'
 import { resolveSdkClaudeBinary } from './claude-binary'
 import { collectClaudeAccounts, invalidateClaudeAccountListCache, knownClaudeAccounts } from '@superone/runtime/session/claude-account-list'
 import { claudeAccountStore } from './claude-account-store'
 import { readClaudeAccount } from './claude-account-profile'
-import { loadClaudeCredentials } from '@superone/runtime/usage'
+import { claudeAccountSessionEnv } from '@superone/runtime/session/claude-account-auth'
 import { usageLog } from './usage-log'
 
 const STATUS_TIMEOUT_MS = 15_000
@@ -129,9 +129,11 @@ async function deleteAccountDir(dir: string): Promise<void> {
   notifyClaudeAccountsChanged()
 }
 export async function setDefaultAccount(dir: string | null): Promise<void> {
+  const store = claudeAccountStore()
+  if (dir) store.assertManaged(dir)
   const account = await readAccount(dir)
   if (!account.loggedIn) throw new Error('Sign in before selecting a default Claude account')
-  claudeAccountStore().setDefault(dir)
+  store.setDefault(dir)
   notifyClaudeAccountsChanged()
 }
 
@@ -141,22 +143,6 @@ export async function setDefaultAccount(dir: string | null): Promise<void> {
  * CLI withholds from SDK entrypoints by default; account flags and org policy still apply.
  */
 export function claudeAccountConfig(id: string | null): { extraEnv: Record<string, string> } | null {
-  if (!isClaudeAccountProvider(id)) return null
-  const dir = claudeAccountCredentialDir(id)
-  if (dir) {
-    const store = claudeAccountStore()
-    store.assertManaged(dir)
-    if (!loadClaudeCredentials(dir, usageLog)?.oauth.accessToken || store.get(dir)?.account.loggedIn === false) throw new Error('Please sign in to this Claude account before continuing')
-    const known = store.get(dir)
-    if (known?.ownerIdentity && !known.account.identityKey) throw new Error('Unable to verify this Claude account. Refresh accounts before continuing.')
-    store.prepareSessionHome(dir)
-  }
-  return { extraEnv: {
-    CLAUDE_SECURESTORAGE_CONFIG_DIR: dir ?? process.env.CLAUDE_SECURESTORAGE_CONFIG_DIR ?? process.env.CLAUDE_CONFIG_DIR ?? '',
-    ...(dir ? { CLAUDE_CONFIG_DIR: dir } : {}),
-    ANTHROPIC_API_KEY: '', ANTHROPIC_AUTH_TOKEN: '', ANTHROPIC_BASE_URL: '',
-    CLAUDE_CODE_OAUTH_TOKEN: dir ? '' : process.env.CLAUDE_CODE_OAUTH_TOKEN ?? '',
-    CLAUDE_CODE_USE_BEDROCK: '0', CLAUDE_CODE_USE_VERTEX: '0', CLAUDE_CODE_USE_FOUNDRY: '0',
-    CLAUDE_CODE_ARTIFACT: '1',
-  } }
+  if (!id || !isClaudeAccountProvider(id)) return null
+  return { extraEnv: { ...claudeAccountSessionEnv(claudeAccountStore(), id, process.env, usageLog), CLAUDE_CODE_ARTIFACT: '1' } }
 }

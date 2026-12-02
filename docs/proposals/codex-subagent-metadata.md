@@ -145,4 +145,4 @@ turns with distinct parents, and return to the immediate parent.
 - [Codex item translation](../../packages/shared/src/codex-content.ts),
   [shared subagent presenter](../../packages/chat-view/src/presenters/SubagentBlock.tsx),
   [portable adapter](../../packages/chat-view/src/PortableTurnAdapters.tsx),
-  [desktop subagent card](../../apps/desktop/src/renderer/src/components/chat/SubagentBlock.tsx).
+  [desktop subagent card](../../apps/desktop/src/renderer/src/components/chat/subagent/SubagentBlock.tsx).

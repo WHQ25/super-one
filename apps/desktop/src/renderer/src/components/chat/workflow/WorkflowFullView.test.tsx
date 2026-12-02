@@ -43,7 +43,7 @@ vi.mock('streamdown', () => ({
   Streamdown: ({ children }: { children: string }) => <div data-testid="streamdown">{children}</div>,
 }))
 
-vi.mock('../use-subagent-jsonl', () => ({
+vi.mock('../subagent/use-subagent-jsonl', () => ({
   useSubagentJsonl: (opts: { outputFile?: string; enabled: boolean; skipAuthoritativeRead?: boolean }) => {
     hoisted.subagentJsonlCalls.push(opts)
     if (opts.enabled && opts.outputFile && hoisted.subagentJsonlByFile[opts.outputFile]) {
@@ -53,7 +53,7 @@ vi.mock('../use-subagent-jsonl', () => ({
   },
 }))
 
-vi.mock('../subagent-activity', () => ({
+vi.mock('../subagent/subagent-activity', () => ({
   renderJsonlEntry: (entry: { type: string; toolName?: string; text?: string; result?: string; isError?: boolean }, index: number) => (
     <div
       key={`entry-${index}`}
@@ -98,7 +98,7 @@ vi.mock('./WorkflowDagCanvas', () => ({
   ),
 }))
 
-vi.mock('../StructuredOutputView', () => ({
+vi.mock('../subagent/StructuredOutputView', () => ({
   StructuredOutputView: ({ data }: { data: unknown }) => <div data-testid="structured-output">{String(data)}</div>,
 }))
 

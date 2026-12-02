@@ -138,7 +138,7 @@ vi.mock('./composer/ChatInput', () => ({ ChatInput: () => <div data-testid="chat
 vi.mock('./ChatStatusBar', () => ({ ChatStatusBar: () => <div data-testid="chat-status-bar" /> }))
 vi.mock('./ChatMessage', async () => {
   const { useWorkflowNavigation } = await import('./workflow/workflow-navigation-context')
-  const { useSubagentNavigation } = await import('./subagent-navigation-context')
+  const { useSubagentNavigation } = await import('./subagent/subagent-navigation-context')
   return {
     ChatMessage: ({ message, hideUserActions, hideCopyActions, pendingTurn, apiRetry }: {
       message?: { role?: string; content?: Array<{ type: string; text?: string }> }
@@ -195,7 +195,7 @@ vi.mock('./workflow/WorkflowFullView', () => ({
     <div data-testid="workflow-full-view">{view.name}</div>
   ),
 }))
-vi.mock('./SubagentFullView', () => ({
+vi.mock('./subagent/SubagentFullView', () => ({
   SubagentFullView: () => <div data-testid="subagent-full-view" />,
 }))
 vi.mock('./ChatSuggestions', async () => {

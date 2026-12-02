@@ -80,7 +80,7 @@ vi.mock('./use-workflow-output', () => ({
   useWorkflowOutput: () => null,
 }))
 
-vi.mock('../StructuredOutputView', () => ({
+vi.mock('../subagent/StructuredOutputView', () => ({
   StructuredOutputView: ({ data }: { data: string }) => <div data-testid="result-text">{data}</div>,
 }))
 

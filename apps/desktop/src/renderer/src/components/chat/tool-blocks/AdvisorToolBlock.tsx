@@ -3,8 +3,8 @@ import {
   type AdvisorToolBlockPresenterProps,
 } from '@superone/chat-view/presenters/AdvisorToolBlock'
 import { formatTokens } from '../chat-shared'
-import { DesktopSubagentMarkdown } from '../subagent-markdown'
-import { useSubagentColors } from '../use-subagent-colors'
+import { DesktopSubagentMarkdown } from '../subagent/subagent-markdown'
+import { useSubagentColors } from '../subagent/use-subagent-colors'
 
 export type AdvisorToolBlockProps = Omit<AdvisorToolBlockPresenterProps, 'colors' | 'formatTokens' | 'Markdown'>
 

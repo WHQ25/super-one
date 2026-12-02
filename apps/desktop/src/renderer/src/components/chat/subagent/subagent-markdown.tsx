@@ -6,7 +6,7 @@ import {
   streamdownLinkSafety,
   streamdownPlugins,
   streamdownRehypePlugins,
-} from './chat-shared'
+} from '../chat-shared'
 
 /** Markdown for a subagent-style card's output (subagents, the Claude advisor). */
 export function DesktopSubagentMarkdown({ text }: SubagentMarkdownProps) {

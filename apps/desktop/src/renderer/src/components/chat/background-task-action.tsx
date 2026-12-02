@@ -24,7 +24,7 @@ import {
   parseSubagentIdFromText,
   parseTaskInput,
   resolveTaskProgressEntry,
-} from './subagent-utils'
+} from './subagent/subagent-utils'
 
 export interface BackgroundTaskSessionSnapshot {
   messages?: ChatMessage[]

@@ -1,7 +1,7 @@
 import { app, ipcMain } from 'electron'
 import { AgentIpcChannels } from '@superone/shared/agent-types'
-import { ensureBrowserPartition, isBrowserPartition, isBrowserSession } from './browser/browser-profiles'
-import { isLoopbackRouteReady } from './browser/loopback-browser-route'
+import { ensureBrowserPartition, isBrowserPartition, isBrowserSession } from './browser-profiles'
+import { isLoopbackRouteReady } from './loopback-browser-route'
 
 function isBrowserWebview(wc: Electron.WebContents): boolean {
   return wc.getType() === 'webview' && isBrowserSession(wc.session)

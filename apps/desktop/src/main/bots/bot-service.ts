@@ -64,7 +64,7 @@ import { botNodeId, ensureBotNodeSession, isBotNodePaired, setNodeBotPaused } fr
 import { deleteNodeBotRoutines, queueNodeRoutineChange, syncNodeBotRoutines } from './bot-node-routines'
 import { getSandboxManager } from '../environment/managed-sandbox/sandbox-manager'
 import { getRoomFloor } from './bot-rooms'
-import { notifyBotList, notifySessionList, notifySessionsDeleted } from '../session-list-watch'
+import { notifyBotList, notifySessionList, notifySessionsDeleted } from '../session/session-list-watch'
 import log from '../logger'
 
 export const BOTS_DISABLED_MESSAGE = 'Bots are experimental. Enable them in Settings → General → Experimental to use them.'

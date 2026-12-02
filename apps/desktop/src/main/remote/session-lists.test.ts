@@ -7,7 +7,7 @@ vi.mock('../recent-folders', () => ({ getProjectId: () => 'project' }))
 vi.mock('../logger', () => ({ default: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 
 import { deleteScheduledSend, deleteScheduledSendBySource, ensureScheduledSendsSchema, upsertScheduledSend } from '../db/db-scheduled-sends'
-import { watchSessionList } from '../session-list-watch'
+import { watchSessionList } from '../session/session-list-watch'
 import { listSessionsForFolder, setSessionSeenReceipt } from '../db/db-sessions'
 import { readRemoteSessionList } from './session-lists'
 import type { Session } from '../session/types'

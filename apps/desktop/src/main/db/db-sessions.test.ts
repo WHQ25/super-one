@@ -30,7 +30,7 @@ vi.mock('../speech/session-cache', () => ({
 
 import { sessionTitleLikePatterns } from '@superone/shared/session-title-search'
 import { countMessagesForSessions, deleteSession, deleteSessionsOlderThan, listPinnedSessions, listSessionsForFolder, listSessionsForProjectId, listSettledSessions, saveSessionState, searchSessionsByTitle, settleSession, settleSpawnChildren } from './db-sessions'
-import { watchSessionDeletes } from '../session-list-watch'
+import { watchSessionDeletes } from '../session/session-list-watch'
 
 describe('db-sessions session query + mapping', () => {
   beforeEach(() => {

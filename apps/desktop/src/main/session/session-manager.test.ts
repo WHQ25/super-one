@@ -2,7 +2,7 @@ vi.mock('../app-settings-service', () => ({ readAppSettings: () => ({}) }))
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentEvent, ChatMessage, SendMessageRequest } from '@superone/shared/agent-types'
 import type { BackendStartOptions, HarnessId, SessionBackend, SessionProvider } from './types'
-import { watchSessionCloses } from '../session-list-watch'
+import { watchSessionCloses } from './session-list-watch'
 
 const hoisted = vi.hoisted(() => ({
   providers: new Map<string, SessionProvider>(),

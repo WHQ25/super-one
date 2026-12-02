@@ -24,7 +24,7 @@ import { closeSuperoneMcpHttpSessions } from '../mcp/superone-mcp-http-state'
 import type { MentionedSessionData } from '@superone/runtime/session/mention-context'
 import { readDesktopMentionedSession } from './mention-context'
 import { Session } from './session'
-import { notifySessionClosed } from '../session-list-watch'
+import { notifySessionClosed } from './session-list-watch'
 import {
   getRuntimeIdleTimeoutMs,
   SESSION_RUNTIME_REAPER_INTERVAL_MS,

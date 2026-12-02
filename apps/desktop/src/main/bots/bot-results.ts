@@ -7,7 +7,7 @@
 
 import { botDigestBlock, buildBotNoticeMessage } from '@superone/shared/bot'
 import { incrementBotUnread, insertBotDigest, takeBotDigests, type BotRow } from '../db/db-bots'
-import { notifyBotList } from '../session-list-watch'
+import { notifyBotList } from '../session/session-list-watch'
 import type { SessionManager } from '../session/types'
 import type { BotService } from './bot-service'
 

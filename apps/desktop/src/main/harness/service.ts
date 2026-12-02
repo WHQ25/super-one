@@ -33,7 +33,7 @@ import {
 import { desktopNetFetch } from '../desktop-net-fetch'
 import log from '../logger'
 import { scriptedHarnessEnabled } from '../session/scripted-harness-gate'
-import { notifyBotList } from '../session-list-watch'
+import { notifyBotList } from '../session/session-list-watch'
 import { refreshAntigravityInstallation } from './antigravity-installation'
 import { refreshGrokInstallation } from './grok-installation'
 import { refreshOpencodeInstallation } from './opencode-installation'

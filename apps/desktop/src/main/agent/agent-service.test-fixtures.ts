@@ -78,7 +78,7 @@ vi.mock('../db/db-sessions', () => ({
   readSessionHarnessId: vi.fn(() => null),
 }))
 
-vi.mock('../session-history', () => ({
+vi.mock('../claude/session-history', () => ({
   loadSessionMessages: vi.fn(),
 }))
 

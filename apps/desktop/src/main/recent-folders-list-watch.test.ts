@@ -7,7 +7,7 @@ vi.mock('./app-settings-service', () => ({ dropMiniAppOrderBucket: vi.fn() }))
 vi.mock('./mcp-apps/resource-store', () => ({ scheduleMcpAppResourceGc: vi.fn() }))
 
 import { addRecentFolder, getRecentFolders, listHiddenProjects, purgeHiddenProjects, removeRecentFolder, updateProject, waitForPendingProjectPurge } from './recent-folders'
-import { watchProjectList } from './session-list-watch'
+import { watchProjectList } from './session/session-list-watch'
 
 /** `existing` is the one registered project, or none. */
 function fakeDb(existing: { id: string; path: string } | null) {

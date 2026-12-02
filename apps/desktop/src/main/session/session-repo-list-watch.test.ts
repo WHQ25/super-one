@@ -21,8 +21,8 @@ vi.mock('../usage-stats-service', async (importOriginal) => {
 })
 
 import { forkSessionRecord, insertSessionRecord, saveSessionStateBySid } from './session-repo'
-import { watchSessionList } from '../session-list-watch'
-import { bindSessionListNotifications } from '../session-list-notifications'
+import { watchSessionList } from './session-list-watch'
+import { bindSessionListNotifications } from './session-list-notifications'
 
 /**
  * Only two reads decide anything here: whether the session already had a row,

@@ -4,7 +4,7 @@ import { ClipboardList, Paperclip } from 'lucide-react'
 import { IconButton } from '@superone/ui/components/ui/icon-button'
 import { cn } from '@superone/ui/lib/utils'
 import { ComposerModeChip } from './ComposerModeChip'
-import { modes } from '../PermissionModeList'
+import { modes } from '@/lib/permission-modes'
 import { useToolbarChipCompact } from './composer-toolbar-compact'
 
 const planMode = modes.find((mode) => mode.id === 'plan')!

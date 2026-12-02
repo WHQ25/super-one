@@ -5,7 +5,7 @@ import type { OpenCodeAgentOption } from '@superone/shared/agent-types'
 import { Popover, PopoverContent, PopoverTrigger } from '@superone/ui/components/ui/popover'
 import { IconButton } from '@superone/ui/components/ui/icon-button'
 import { selectOpenCodeAgents, useActiveSession, useChatStore, useScopedSessionActions } from '@/stores/chat'
-import { modes } from '@/components/chat/PermissionModeList'
+import { modes } from '@/lib/permission-modes'
 import { PERMISSION_POPOVER_CLASS } from '@/components/chat/permissionPopoverStyles'
 import { useOpenCodeResourceRefresh } from './use-opencode-resource-refresh'
 

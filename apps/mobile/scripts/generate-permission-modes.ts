@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import type { ReactElement } from 'react'
 import { en } from '../../../packages/shared/src/i18n/en'
-const permissionListPath = '../../../apps/desktop/src/renderer/src/components/chat/PermissionModeList'
+const permissionListPath = '../../../apps/desktop/src/renderer/src/lib/permission-modes'
 const { modes } = await import(permissionListPath) as { modes: { id: keyof typeof en.chat.permissionModes; icon: unknown; color: string }[] }
 import { cursorPermissionModeOptions } from '../../../apps/desktop/src/renderer/src/harness-ui/cursor/CursorPermissionModeList'
 import { acpPermissionModeOptions } from '../../../apps/desktop/src/renderer/src/harness-ui/acp/AcpPermissionModeList'

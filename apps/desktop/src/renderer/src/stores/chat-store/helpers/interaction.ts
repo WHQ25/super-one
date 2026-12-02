@@ -11,7 +11,7 @@ import type {
   SandboxMode,
 } from '@superone/shared/agent-types'
 import { useAppStore } from '../../app'
-import { PERMISSION_MODES } from '@/components/chat/PermissionModeList'
+import { PERMISSION_MODES } from '@/lib/permission-modes'
 import { HARNESS_STRATEGIES } from '@/harness-ui/strategies'
 import {
   coerceSandboxModeForHarness,

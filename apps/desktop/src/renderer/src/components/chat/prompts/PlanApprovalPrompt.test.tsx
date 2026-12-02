@@ -78,7 +78,7 @@ vi.mock('../chat-shared', () => ({
   getMathPluginSync: () => null,
   loadMathPlugin: () => Promise.resolve(null),
 }))
-vi.mock('@/components/chat/PermissionModeList', () => ({
+vi.mock('@/lib/permission-modes', () => ({
   PERMISSION_MODES: ['default', 'plan', 'auto', 'acceptEdits'],
 }))
 

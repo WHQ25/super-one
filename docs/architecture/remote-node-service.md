@@ -1553,7 +1553,7 @@ row in the renderer alone does not consume the node's durable draft.
 The Linux installation provides:
 
 - pinned `@super-one/cli` versions installed with npm (§15.2)
-- a `systemd` user unit (`apps/cli/src/systemd/unit.ts`)
+- a `systemd` user unit (`packages/runtime/src/server/systemd-unit.ts`)
 - linger detection
 - explicit Unix-account binding, data and log paths
 - preflight checks for runtime and native dependencies

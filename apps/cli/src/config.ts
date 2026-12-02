@@ -1,5 +1,5 @@
-import { defaultNodeRemotePort, nodeChannelForVariant } from '@superone/shared/environment/client-view'
 import { resolveSuperoneHome } from '@superone/runtime/fs/superone-home'
+import { DEFAULT_BIND_PORT } from '@superone/runtime/server/systemd-unit'
 import { join } from 'node:path'
 
 /** Default node home: ~/.superone/node */
@@ -7,7 +7,7 @@ export const DEFAULT_NODE_HOME = join(resolveSuperoneHome(), 'node')
 
 /** Default loopback bind for SSH-forward deployments. */
 export const DEFAULT_BIND_HOST = '127.0.0.1'
-export const DEFAULT_BIND_PORT = defaultNodeRemotePort(nodeChannelForVariant(process.env.SUPERONE_VARIANT))
+export { DEFAULT_BIND_PORT }
 
 export interface NodeRuntimeConfig {
   nodeHome: string

@@ -22,10 +22,11 @@ add harness packages only when that harness is enabled.
 
 ## Not in runtime (host / product)
 
-RPC route table, systemd units, Electron IPC, full git worktree product ops
-that log to desktop logger, harness backends, desktop-only request coalescing
-(`AsyncCoalescer`), local disk crawl (`fdir` + `.gitignore` in desktop
-`fuzzy-file-search`). Hosts inject `RpcHostHooks` into `startNodeServer`.
+RPC route table, systemd service install (`server/systemd-unit` only renders
+the unit text, which desktop SSH bootstrap also previews), Electron IPC, full
+git worktree product ops that log to desktop logger, harness backends,
+desktop-only request coalescing (`AsyncCoalescer`), local disk crawl (`fdir` +
+`.gitignore` in desktop `fuzzy-file-search`). Hosts inject `RpcHostHooks` into `startNodeServer`.
 
 Session **state** fork (`SessionRuntime.fork`) lives here; **SDK/thread** fork
 lives in harness packages (`forkClaudeTranscript`, `forkCodexThread`) so desktop

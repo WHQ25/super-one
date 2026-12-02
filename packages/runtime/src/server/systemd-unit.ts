@@ -1,10 +1,13 @@
-import { resolveSuperoneHome } from '@superone/runtime/fs/superone-home'
-import { nodeChannelForVariant, nodeCliName } from '@superone/shared/environment/client-view'
-import { DEFAULT_BIND_PORT } from '../config'
+import { defaultNodeRemotePort, nodeChannelForVariant, nodeCliName } from '@superone/shared/environment/client-view'
+import { resolveSuperoneHome } from '../fs/superone-home'
+
 /**
  * systemd-user unit generation for superone.
  * First managed installation profile: systemd-user.
  */
+
+/** Default node port for this build variant; the CLI config uses it too. */
+export const DEFAULT_BIND_PORT = defaultNodeRemotePort(nodeChannelForVariant(process.env.SUPERONE_VARIANT))
 
 export interface SystemdUnitOptions {
   /** Absolute path to the superone launcher/binary. */

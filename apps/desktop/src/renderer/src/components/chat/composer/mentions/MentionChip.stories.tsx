@@ -5,7 +5,7 @@ import { encodeMcpMentionValue, formatMcpResourceReminder, wrapMcpResourceMentio
 import { wrapEnvironmentMention } from '@superone/shared/environment-mention'
 import { wrapPathRefMention } from '@superone/shared/miniapp-prompt-tags'
 import { rememberMcpMentionIcons } from '@/components/mcp-apps/mention-icons'
-import { ChatMessage } from './ChatMessage'
+import { ChatMessage } from '../../ChatMessage'
 import { CAD_ICON, TRACKER_ICON } from '@/components/mcp-apps/story-fixture'
 
 // What a search answer from Bits & Bolts leaves behind; `no-icon-server` has never answered.

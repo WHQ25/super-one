@@ -7,8 +7,8 @@ import {
   streamdownComponents,
   streamdownLinkSafety,
   streamdownRehypePlugins,
-} from './chat-shared'
-import { createStreamdownCodeComponent } from './CodeBlock'
+} from '../../chat-shared'
+import { createStreamdownCodeComponent } from '../../CodeBlock'
 
 interface CategoryData {
   name: string

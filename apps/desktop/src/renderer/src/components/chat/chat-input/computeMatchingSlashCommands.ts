@@ -2,7 +2,7 @@ import type { SlashCommandInfo } from '@superone/shared/agent-types'
 import { matchAndRankSlashCommands, type MatchedSlashCommand } from '@superone/shared/slash-command-match'
 import type { ChatProvider } from '@/stores/chat'
 import { HARNESS_STRATEGIES } from '@/harness-ui/strategies'
-import { isWorkflowSlashArgsMode } from '../workflow-slash-suggest'
+import { isWorkflowSlashArgsMode } from '../composer/slash/workflow-slash-suggest'
 
 export type { MatchedSlashCommand }
 

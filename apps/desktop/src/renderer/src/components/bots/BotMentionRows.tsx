@@ -6,7 +6,7 @@ import { cn } from '@superone/ui/lib/utils'
 import { BotMascotAvatar } from '@superone/chat-view/presenters/BotMascotAvatar'
 import { RoomMentionAllIcon } from '@superone/chat-view/presenters/RoomMentionMembers'
 import { BotOfflineBadge } from '@superone/chat-view/presenters/BotChatTranscript'
-import { mentionRowClass, STACKED_BODY_CLASS, STACKED_DETAIL_CLASS, STACKED_ICON_CLASS, STACKED_ROW_CLASS } from '@/components/chat/mention-row-layout'
+import { mentionRowClass, STACKED_BODY_CLASS, STACKED_DETAIL_CLASS, STACKED_ICON_CLASS, STACKED_ROW_CLASS } from '@/components/chat/composer/mentions/mention-row-layout'
 import type { BotMentionFlatItem, BotMentionPortalId, ParsedBotMentionQuery } from './bot-mentions'
 
 function portalIcon(portal: BotMentionPortalId) {

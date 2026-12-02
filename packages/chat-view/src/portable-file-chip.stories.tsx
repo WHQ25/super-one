@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { PortableMarkdown } from './PortableMarkdown'
 import { PortableTurnContext } from './portable-turn-context'
+import { storyScheme } from './scheme.story-fixtures'
 
 /**
  * Project file citations as the phone renders them inside markdown prose.
@@ -16,7 +17,7 @@ const meta = {
   decorators: [(Story, context) => (
     <PortableTurnContext.Provider
       value={{
-        scheme: context.globals.theme === 'light' ? 'light' : 'dark',
+        scheme: storyScheme(context),
         pendingPermission: null,
         mcpIcons: {},
         projectPath: '/Users/me/proj',
@@ -25,7 +26,7 @@ const meta = {
       <div className="w-[390px] text-sm"><Story /></div>
     </PortableTurnContext.Provider>
   )],
-  render: (args, context) => <PortableMarkdown {...args} scheme={context.globals.theme === 'light' ? 'light' : 'dark'} />,
+  render: (args, context) => <PortableMarkdown {...args} scheme={storyScheme(context)} />,
   args: {
     text: 'See [ToolRow.tsx](src/components/ToolRow.tsx:42) for the presenter.',
     isStreaming: false,

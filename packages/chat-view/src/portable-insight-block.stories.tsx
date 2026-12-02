@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { PortableInsight } from './PortableMarkdown'
+import { storyScheme } from './scheme.story-fixtures'
 
 /**
  * The insight callout as the phone renders it.
@@ -15,7 +16,7 @@ const meta = {
   component: PortableInsight,
   parameters: { layout: 'padded' },
   decorators: [(Story) => <div className="w-[390px]"><Story /></div>],
-  render: (args, context) => <PortableInsight {...args} scheme={context.globals.theme === 'dark' ? 'dark' : 'light'} />,
+  render: (args, context) => <PortableInsight {...args} scheme={storyScheme(context)} />,
   args: {
     title: 'Insight',
     content: [

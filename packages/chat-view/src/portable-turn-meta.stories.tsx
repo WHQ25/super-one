@@ -4,6 +4,7 @@ import type { ChatMessage, ContentBlock } from '@superone/shared/agent-types'
 import { RecappingIndicator, TurnMetaIndicator } from './presenters/ChatMessageIndicators'
 import { initializeChatViewI18n } from './i18n'
 import { PortableMessage } from './PortableMessage'
+import { storyScheme } from './scheme.story-fixtures'
 
 void initializeChatViewI18n('en')
 
@@ -62,13 +63,13 @@ type Story = StoryObj
 
 export const WithoutSummary: Story = {
   name: 'Without summary',
-  render: () => (
+  render: (_args, context) => (
     <Phone>
       <PortableMessage
         message={assistant({
           metadata: { durationMs: 45_000, consumedTokens: { input: 18_400, output: 2_600 } },
         })}
-        scheme="dark"
+        scheme={storyScheme(context)}
         pendingPermission={null}
         isLastAssistant
         sessionStreaming={false}
@@ -79,17 +80,17 @@ export const WithoutSummary: Story = {
 
 export const TurnSummary: Story = {
   name: 'Turn summary above footer',
-  render: () => (
+  render: (_args, context) => (
     <Phone>
       <PortableMessage
         message={user('Does Grok ACP stream tool calls?')}
-        scheme="dark"
+        scheme={storyScheme(context)}
         pendingPermission={null}
         sessionStreaming={false}
       />
       <PortableMessage
         message={assistant()}
-        scheme="dark"
+        scheme={storyScheme(context)}
         pendingPermission={null}
         isLastAssistant
         sessionStreaming={false}
@@ -100,11 +101,11 @@ export const TurnSummary: Story = {
 
 export const AutoRecap: Story = {
   name: 'Session recap (auto)',
-  render: () => (
+  render: (_args, context) => (
     <Phone>
       <PortableMessage
         message={assistant()}
-        scheme="dark"
+        scheme={storyScheme(context)}
         pendingPermission={null}
         isLastAssistant
         sessionStreaming={false}
@@ -137,11 +138,11 @@ export const ManualRecap: Story = {
 
 export const GeneratingRecap: Story = {
   name: 'Generating recap',
-  render: () => (
+  render: (_args, context) => (
     <Phone>
       <PortableMessage
         message={assistant()}
-        scheme="dark"
+        scheme={storyScheme(context)}
         pendingPermission={null}
         isLastAssistant
         sessionStreaming={false}
@@ -153,17 +154,17 @@ export const GeneratingRecap: Story = {
 
 export const FullStack: Story = {
   name: 'Full turn stack',
-  render: () => (
+  render: (_args, context) => (
     <Phone>
       <PortableMessage
         message={user('The Grok turn summary placement looks off')}
-        scheme="dark"
+        scheme={storyScheme(context)}
         pendingPermission={null}
         sessionStreaming={false}
       />
       <PortableMessage
         message={assistant()}
-        scheme="dark"
+        scheme={storyScheme(context)}
         pendingPermission={null}
         isLastAssistant
         sessionStreaming={false}
@@ -196,7 +197,7 @@ export const LongRecap: Story = {
 
 export const Narrow: Story = {
   name: 'Narrow layout',
-  render: () => (
+  render: (_args, context) => (
     <Phone width={320}>
       <PortableMessage
         message={assistant({
@@ -206,7 +207,7 @@ export const Narrow: Story = {
             turnSummary: 'Investigate why the session search field sits a full status-bar height below the notch',
           },
         })}
-        scheme="dark"
+        scheme={storyScheme(context)}
         pendingPermission={null}
         isLastAssistant
         sessionStreaming={false}
@@ -233,11 +234,11 @@ function footerTurn(overrides: Partial<ChatMessage> = {}) {
 
 export const FooterSending: Story = {
   name: 'Footer · sending',
-  render: () => (
+  render: (_args, context) => (
     <Phone>
       <PortableMessage
         message={footerTurn({ status: 'streaming', createdAt: new Date().toISOString(), metadata: {} })}
-        scheme="dark"
+        scheme={storyScheme(context)}
         pendingPermission={null}
         isLastAssistant
         sessionStreaming
@@ -248,11 +249,11 @@ export const FooterSending: Story = {
 
 export const FooterLiveClock: Story = {
   name: 'Footer · live clock',
-  render: () => (
+  render: (_args, context) => (
     <Phone>
       <PortableMessage
         message={footerTurn({ status: 'streaming', metadata: {} })}
-        scheme="dark"
+        scheme={storyScheme(context)}
         pendingPermission={null}
         isLastAssistant
         sessionStreaming
@@ -263,11 +264,11 @@ export const FooterLiveClock: Story = {
 
 export const FooterSettled: Story = {
   name: 'Footer · settled with copy',
-  render: () => (
+  render: (_args, context) => (
     <Phone>
       <PortableMessage
         message={footerTurn()}
-        scheme="dark"
+        scheme={storyScheme(context)}
         pendingPermission={null}
         isLastAssistant
         sessionStreaming={false}
@@ -278,14 +279,14 @@ export const FooterSettled: Story = {
 
 export const FooterFailed: Story = {
   name: 'Footer · failed (expandable badge)',
-  render: () => (
+  render: (_args, context) => (
     <Phone>
       <PortableMessage
         message={footerTurn({
           status: 'error',
           metadata: { durationMs: 45_000, errorInfo: { raw: 'Overloaded', httpStatus: 529 } },
         })}
-        scheme="dark"
+        scheme={storyScheme(context)}
         pendingPermission={null}
         isLastAssistant
         sessionStreaming={false}
@@ -296,13 +297,13 @@ export const FooterFailed: Story = {
 
 export const FooterStopped: Story = {
   name: 'Footer · stopped by terminal reason',
-  render: () => (
+  render: (_args, context) => (
     <Phone>
       <PortableMessage
         message={footerTurn({
           metadata: { durationMs: 45_000, consumedTokens: { input: 18_400, output: 2_600 }, terminalReason: 'max_tokens' },
         })}
-        scheme="dark"
+        scheme={storyScheme(context)}
         pendingPermission={null}
         isLastAssistant
         sessionStreaming={false}

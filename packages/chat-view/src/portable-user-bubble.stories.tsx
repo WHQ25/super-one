@@ -6,6 +6,7 @@ import { installFakeNativeHost } from './fixtures/native-host'
 import { userBubbleGoalMessage, userBubbleLegacyPasteMessage, userBubbleMessage } from './fixtures/user-bubble'
 import { initializeChatViewI18n } from './i18n'
 import { PortableMessage } from './PortableMessage'
+import { storyScheme } from './scheme.story-fixtures'
 
 void initializeChatViewI18n('en')
 
@@ -43,7 +44,7 @@ const meta = {
   component: PhoneBubble,
   parameters: { layout: 'padded' },
   args: { message: userBubbleMessage() },
-  render: (args, context) => <PhoneBubble {...args} scheme={context.globals.theme === 'dark' ? 'dark' : 'light'} />,
+  render: (args, context) => <PhoneBubble {...args} scheme={storyScheme(context)} />,
 } satisfies Meta<typeof PhoneBubble>
 
 export default meta

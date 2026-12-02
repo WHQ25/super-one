@@ -1,7 +1,10 @@
+import type { IncomingHttpHeaders } from 'node:http'
 import { createRequire } from 'node:module'
+import { isAuthorizedInboundRequest } from '@superone/runtime/llm-proxy/inbound-auth'
 import { trace, traceReady } from '../agent/event-trace'
 import { CodexResponsesTransformer } from './codex-responses/transformer'
 import type { CodexChatReasoningConfig } from './codex-responses/reasoning'
+import { PROXY_API_KEY_ENV } from './llm-proxy-auth'
 import { normalizeAdaptiveThinkingRequest, OpenAiNormalizedTrace, OpenAiReasoningDiagnostic } from './openai-reasoning-diagnostic'
 
 const require = createRequire(import.meta.url)
@@ -14,6 +17,14 @@ if (!cfgRaw) {
   process.stderr.write('[llm-proxy-entry] SUPERONE_PROXY_CONFIG env not set\n')
   process.exit(1)
 }
+
+const proxyApiKey = process.env[PROXY_API_KEY_ENV]
+if (!proxyApiKey) {
+  process.stderr.write(`[llm-proxy-entry] ${PROXY_API_KEY_ENV} env not set\n`)
+  process.exit(1)
+}
+// Keep the key out of anything this process spawns.
+delete process.env[PROXY_API_KEY_ENV]
 
 let cfg: Record<string, unknown>
 try {
@@ -35,6 +46,24 @@ process.on('disconnect', () => process.exit(0))
 const reasoningConfig = cfg.superoneReasoningConfig as CodexChatReasoningConfig | undefined
 
 const server = new Server({ initialConfig: cfg as Record<string, unknown> })
+
+type HookReply = { code: (status: number) => HookReply; send: (payload: unknown) => void }
+
+// Registered before any other hook or route plugin, so unauthenticated requests do no work.
+// Rejected requests reply before being counted, so `onResponse` only decrements counted ones.
+const counted = new WeakSet<object>()
+server.app.addHook('onRequest', async (req: { headers: IncomingHttpHeaders }, reply: HookReply) => {
+  if (!isAuthorizedInboundRequest(req.headers, proxyApiKey)) {
+    reply.code(401).send({ error: { message: 'Unauthorized: missing or invalid proxy key', type: 'authentication_error' } })
+    return reply
+  }
+  counted.add(req)
+  notifyBusy(1)
+})
+server.app.addHook('onResponse', async (req: object) => {
+  if (counted.delete(req)) notifyBusy(-1)
+})
+
 await server.transformerService.initialize()
 await traceReady
 server.transformerService.removeTransformer('openai-responses')
@@ -79,9 +108,6 @@ function notifyBusy(delta: 1 | -1): void {
     // Parent IPC is already gone; the disconnect handler exits.
   }
 }
-
-server.app.addHook('onRequest', async () => { notifyBusy(1) })
-server.app.addHook('onResponse', async () => { notifyBusy(-1) })
 
 server.app.addHook('preValidation', async (req: { id?: string; method: string; body?: unknown }) => {
   if (req.method === 'POST') trace('llm-proxy.in', 'raw_request', req.body, req.id)

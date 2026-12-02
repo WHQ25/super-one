@@ -116,6 +116,7 @@ const {
   limitAppServerStderrDiagnostic,
 } = await import('./app-server-connection')
 const { resolveChatService } = await import('../providers/resolver')
+const { localProxyApiKey } = await import('../providers/llm-proxy-manager')
 
 function resolvedService(over: Partial<Record<string, unknown>> = {}) {
   return {
@@ -703,7 +704,7 @@ describe('buildAppServerEnv custom Codex provider', () => {
 
   it('injects CODEX_API_KEY and extra_env but never the unsupported OPENAI_BASE_URL', () => {
     vi.mocked(resolveChatService).mockReturnValue(
-      resolvedService({ baseUrl: 'https://gw.example.com/v1', apiKey: 'sk-test', extraEnv: { FOO: 'bar' } }),
+      resolvedService({ protocol: 'openai-responses', baseUrl: 'https://gw.example.com/v1', apiKey: 'sk-test', extraEnv: { FOO: 'bar' } }),
     )
 
     const env = buildAppServerEnv({ mode: 'apiKey' } as never)
@@ -711,6 +712,17 @@ describe('buildAppServerEnv custom Codex provider', () => {
     expect(env.CODEX_API_KEY).toBe('sk-test')
     expect(env.FOO).toBe('bar')
     expect(env.OPENAI_BASE_URL).toBeUndefined()
+  })
+
+  it('gives Codex the local proxy key instead of the upstream key for chat-only credentials', () => {
+    vi.mocked(resolveChatService).mockReturnValue(
+      resolvedService({ baseUrl: 'https://gw.example.com/v1', apiKey: 'sk-upstream', extraEnv: { CODEX_API_KEY: 'sk-extra' } }),
+    )
+
+    const env = buildAppServerEnv({ mode: 'apiKey' } as never)
+
+    expect(env.CODEX_API_KEY).toBe(localProxyApiKey())
+    expect(Object.values(env)).not.toContain('sk-upstream')
   })
 
   it('always includes loopback hosts in NO_PROXY for SuperOne MCP HTTP', () => {

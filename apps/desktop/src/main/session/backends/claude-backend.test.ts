@@ -220,11 +220,30 @@ describe('ClaudeBackend', () => {
   })
 
   describe('openai-chat proxy provider', () => {
+    it('authenticates to the sidecar with the key returned alongside its URL', async () => {
+      const backend = new ClaudeBackend()
+      await backend.start({
+        ...makeStartOpts(),
+        config: {
+          extraEnv: { ANTHROPIC_AUTH_TOKEN: 'user-token' },
+          proxy: { name: 'p', api_base_url: 'https://up/chat/completions', api_key: 'k', models: ['m'] },
+        },
+      })
+
+      const [, opts] = hoisted.captured.createSessionQueryMock.mock.calls[0]!
+      const env = (opts as { env?: Record<string, string | undefined> }).env
+      expect(env?.ANTHROPIC_BASE_URL).toBe('http://127.0.0.1:45001')
+      expect(env?.ANTHROPIC_API_KEY).toBe('local-proxy-key')
+      expect(env?.ANTHROPIC_AUTH_TOKEN).toBe('local-proxy-key')
+      hoisted.captured.iterationDone?.resolve()
+      await backend.close()
+    })
+
     it('stops routing through the sidecar after switching back to a provider without a proxy', async () => {
       const backend = new ClaudeBackend()
       await backend.start({
         ...makeStartOpts(),
-        config: { apiKey: 'sk-superone-proxy', proxy: { name: 'p', api_base_url: 'https://up/chat/completions', api_key: 'k', models: ['m'] } },
+        config: { proxy: { name: 'p', api_base_url: 'https://up/chat/completions', api_key: 'k', models: ['m'] } },
       })
       hoisted.captured.iterationDone?.resolve()
       await backend.close()

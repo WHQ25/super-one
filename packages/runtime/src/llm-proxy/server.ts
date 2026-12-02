@@ -10,48 +10,27 @@
  * x-api-key. The real upstream secret never leaves this process.
  */
 
-import { timingSafeEqual } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { ClaudeMessagesTransformer } from './claude-messages/transformer'
 import { CodexResponsesTransformer } from './codex-responses/transformer'
 import { PROXY_HARNESS_API_KEY } from './from-resolved'
+import { inboundApiKeys, inboundKeyMatches, isAuthorizedInboundRequest } from './inbound-auth'
 import type { ProxyUpstream } from './types'
 
 const MAX_BODY_BYTES = 32 * 1024 * 1024
 
-/** Extract candidate inbound API key from harness-style headers. */
+/** Extract the first candidate inbound API key from harness-style headers. */
 export function extractInboundApiKey(req: IncomingMessage): string | null {
-  const auth = req.headers.authorization
-  if (typeof auth === 'string') {
-    const m = /^Bearer\s+(\S+)/i.exec(auth.trim())
-    if (m?.[1]) return m[1]
-  }
-  const xApiKey = req.headers['x-api-key']
-  if (typeof xApiKey === 'string' && xApiKey.trim()) return xApiKey.trim()
-  if (Array.isArray(xApiKey) && typeof xApiKey[0] === 'string' && xApiKey[0].trim()) {
-    return xApiKey[0].trim()
-  }
-  // Some OpenAI-compatible clients use api-key
-  const apiKey = req.headers['api-key']
-  if (typeof apiKey === 'string' && apiKey.trim()) return apiKey.trim()
-  return null
+  return inboundApiKeys(req.headers)[0] ?? null
 }
 
 /** Timing-safe compare of inbound key to the harness placeholder. */
 export function isAuthorizedInboundKey(presented: string | null, expected = PROXY_HARNESS_API_KEY): boolean {
-  if (!presented || !expected) return false
-  const a = Buffer.from(presented)
-  const b = Buffer.from(expected)
-  if (a.length !== b.length) return false
-  try {
-    return timingSafeEqual(a, b)
-  } catch {
-    return false
-  }
+  return inboundKeyMatches(presented, expected)
 }
 
 function requireInboundAuth(req: IncomingMessage, res: ServerResponse): boolean {
-  if (isAuthorizedInboundKey(extractInboundApiKey(req))) return true
+  if (isAuthorizedInboundRequest(req.headers, PROXY_HARNESS_API_KEY)) return true
   json(res, 401, {
     error: {
       message: 'Unauthorized: present Authorization: Bearer sk-superone-proxy (or x-api-key)',

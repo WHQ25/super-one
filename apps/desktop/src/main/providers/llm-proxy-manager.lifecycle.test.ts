@@ -7,6 +7,7 @@ const harness = vi.hoisted(() => {
   class FakeProxyChild extends Emitter {
     killed = false
     exitCode: number | null = null
+    env: Record<string, string | undefined> = {}
     stderr = null
     stdout = null
     kill(): boolean {
@@ -22,8 +23,9 @@ const harness = vi.hoisted(() => {
 })
 
 vi.mock('child_process', () => ({
-  fork: vi.fn(() => {
+  fork: vi.fn((_path: string, _args: string[], opts: { env: Record<string, string | undefined> }) => {
     const child = new harness.FakeProxyChild()
+    child.env = opts.env
     harness.children.push(child)
     queueMicrotask(() => child.emit('message', { type: 'listening' }))
     return child
@@ -42,7 +44,9 @@ import { resolveChatService } from './resolver'
 import {
   clearCodexProxyCache,
   ensureCodexProxyUrl,
+  ensureProxy,
   getCodexProxyUrl,
+  localProxyApiKey,
   shutdownAll,
 } from './llm-proxy-manager'
 
@@ -127,5 +131,56 @@ describe('Codex llm-proxy lifetime', () => {
     expect(getCodexProxyUrl(null)).toBeUndefined()
     const next = await ensureCodexProxyUrl('cred-bailian')
     expect(next).not.toBe(url)
+  })
+})
+
+describe('llm-proxy key', () => {
+  const upstream = {
+    name: 'p',
+    api_base_url: 'https://up.example/v1/chat/completions',
+    api_key: 'sk-upstream',
+    models: ['m'],
+    transformerUse: [],
+  }
+
+  beforeEach(() => {
+    vi.mocked(resolveChatService).mockReturnValue(chatService() as ReturnType<typeof resolveChatService>)
+    vi.useFakeTimers()
+  })
+
+  afterEach(() => {
+    shutdownAll()
+    clearCodexProxyCache()
+    harness.children.length = 0
+    vi.useRealTimers()
+    vi.clearAllMocks()
+  })
+
+  it('returns the key the proxy child requires together with its URL', async () => {
+    const handle = await ensureProxy(upstream)
+
+    expect(handle.apiKey).toBe(localProxyApiKey())
+    expect(handle.apiKey).not.toBe(upstream.api_key)
+    expect(harness.children[0]!.env.SUPERONE_PROXY_KEY).toBe(handle.apiKey)
+  })
+
+  it('keeps the same key when a crashed proxy is restarted on its port', async () => {
+    const first = await ensureProxy(upstream)
+    harness.children[0]!.exitCode = 1
+    harness.children[0]!.emit('exit', 1, null)
+
+    expect(harness.children).toHaveLength(2)
+    expect(harness.children[1]!.env.SUPERONE_PROXY_KEY).toBe(first.apiKey)
+    expect(await ensureProxy(upstream)).toEqual(first)
+  })
+
+  it('keeps the same key when a swept Codex proxy is re-created', async () => {
+    await ensureCodexProxyUrl('cred-bailian')
+    await vi.advanceTimersByTimeAsync(IDLE_MS + SWEEP_MS)
+    await ensureCodexProxyUrl('cred-bailian')
+
+    expect(harness.children).toHaveLength(2)
+    expect(harness.children[1]!.env.SUPERONE_PROXY_KEY).toBe(harness.children[0]!.env.SUPERONE_PROXY_KEY)
+    expect(harness.children[1]!.env.SUPERONE_PROXY_KEY).toBe(localProxyApiKey())
   })
 })

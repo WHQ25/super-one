@@ -1,5 +1,5 @@
 import { fork, type ChildProcess, type ForkOptions } from 'child_process'
-import { createHash } from 'crypto'
+import { createHash, randomBytes } from 'crypto'
 import net from 'net'
 import { join } from 'path'
 import log from '../logger'
@@ -7,6 +7,7 @@ import { devRunFile } from '../dev-run-file'
 import { getNodeRuntime } from '../agent/resolve-cli'
 import { ProcessTitle } from '../process-titles'
 import { resolveCodexChatReasoning, type CodexChatReasoningConfig } from './codex-responses/reasoning'
+import { PROXY_API_KEY_ENV } from './llm-proxy-auth'
 import { resolveChatService } from './resolver'
 
 export interface ProxyUpstream {
@@ -35,6 +36,21 @@ const SWEEP_INTERVAL_MS = 60_000
 
 let sweepTimer: ReturnType<typeof setInterval> | null = null
 const instances = new Map<string, ProxyInstance>()
+
+/** Key every proxy child requires on inbound requests. Fixed for the main process lifetime
+ *  so long-lived harness processes keep working across proxy crash restarts and idle re-creates. */
+const PROXY_API_KEY = randomBytes(32).toString('base64url')
+
+/** Key a harness must send to the local proxy instead of the upstream credential. */
+export function localProxyApiKey(): string {
+  return PROXY_API_KEY
+}
+
+export interface ProxyHandle {
+  url: string
+  port: number
+  apiKey: string
+}
 
 function upstreamKey(u: ProxyUpstream): string {
   return createHash('sha256').update(JSON.stringify(u)).digest('hex').slice(0, 16)
@@ -76,6 +92,7 @@ export function buildProxyEnv(config: Record<string, unknown>, runtimeEnv?: Reco
     ...process.env,
     ...runtimeEnv,
     SUPERONE_PROXY_CONFIG: JSON.stringify(config),
+    [PROXY_API_KEY_ENV]: PROXY_API_KEY,
     SUPERONE_EVENT_TRACE_CHILD: '1',
     SUPERONE_EVENT_TRACE_DB: devRunFile('llm-proxy-event-trace', '.db'),
   }
@@ -83,6 +100,10 @@ export function buildProxyEnv(config: Record<string, unknown>, runtimeEnv?: Reco
 
 function proxyUrl(port: number): string {
   return `http://127.0.0.1:${port}`
+}
+
+function proxyHandle(port: number): ProxyHandle {
+  return { url: proxyUrl(port), port, apiKey: PROXY_API_KEY }
 }
 
 function dropInstance(key: string, inst: ProxyInstance): void {
@@ -179,13 +200,13 @@ function waitForReady(proc: ChildProcess, port: number): Promise<void> {
   })
 }
 
-export async function ensureProxy(upstream: ProxyUpstream): Promise<{ url: string; port: number }> {
+export async function ensureProxy(upstream: ProxyUpstream): Promise<ProxyHandle> {
   const key = upstreamKey(upstream)
   const existing = instances.get(key)
   if (existing && existing.proc.exitCode == null && !existing.proc.killed) {
     existing.lastUsed = Date.now()
     await existing.ready
-    return { url: proxyUrl(existing.port), port: existing.port }
+    return proxyHandle(existing.port)
   }
   if (existing) dropInstance(key, existing)
 
@@ -219,7 +240,7 @@ export async function ensureProxy(upstream: ProxyUpstream): Promise<{ url: strin
 
   await ready
   log.info('[llm-proxy] instance ready key=%s port=%d', key, port)
-  return { url: proxyUrl(port), port }
+  return proxyHandle(port)
 }
 
 export function shutdownAll(): void {

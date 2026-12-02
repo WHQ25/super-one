@@ -7,6 +7,7 @@ vi.mock("../agent/resolve-cli", () => ({
 import {
   buildProxyConfig,
   buildProxyEnv,
+  localProxyApiKey,
   type ProxyUpstream,
 } from "./llm-proxy-manager";
 
@@ -66,5 +67,13 @@ describe("buildProxyConfig", () => {
       SUPERONE_EVENT_TRACE_CHILD: "1",
       SUPERONE_EVENT_TRACE_DB: expect.stringMatching(/llm-proxy-event-trace\.db$/),
     });
+  });
+
+  it("hands the proxy key to the child through its environment", () => {
+    const env = buildProxyEnv({ PORT: 4321 }, { SUPERONE_PROXY_KEY: "inherited" });
+
+    expect(localProxyApiKey()).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(env.SUPERONE_PROXY_KEY).toBe(localProxyApiKey());
+    expect(env.SUPERONE_PROXY_CONFIG).not.toContain(localProxyApiKey());
   });
 });

@@ -14,7 +14,6 @@ import {
 import { readAccountUsage, readRateLimits, readCodexConfigRequirements, readCodexServerDiagnostics } from '@superone/codex'
 import {
   buildCodexAccountEnv,
-  buildCodexProviderCliOverridesFor,
   compactRecord,
   createAppServerConnection,
   getCodexProviderOverrideFor,
@@ -410,7 +409,7 @@ export class CodexExperimentService {
       auth,
       signal,
       undefined,
-      buildCodexProviderCliOverridesFor(apiProviderId),
+      undefined,
       apiProviderId,
     )
       .then((handle) => {

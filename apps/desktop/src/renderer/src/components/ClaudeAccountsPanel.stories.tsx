@@ -3,6 +3,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, within } from 'storybook/test'
 import { ClaudeAccountsPanel, type ClaudeAccountsPanelProps } from './ClaudeAccountsPanel'
 import type { ClaudeAccount } from '@superone/shared/agent-types'
+import { withWidth } from '@/components/story-helpers'
 const accounts: ClaudeAccount[] = [
   { credentialDir: '/accounts/personal', loggedIn: true, isDefault: true, identityStatus: 'verified', email: 'personal@example.com', identityKey: 'personal|org-a', orgId: 'org-a', orgName: 'Personal', subscriptionType: 'max', projectsDirectory: null },
   { credentialDir: '/accounts/work', loggedIn: true, isDefault: false, identityStatus: 'verified', email: 'work@example.com', identityKey: 'work|org-b', orgId: 'org-b', orgName: 'Acme', subscriptionType: 'pro', projectsDirectory: null },
@@ -38,7 +39,7 @@ export const UsageUnavailable: Story = { args: { meters: { '/accounts/personal':
 export const SignedOut: Story = { args: { accounts: [{ ...accounts[0]!, loggedIn: false, identityStatus: 'signedOut' }] } }
 export const BrowserLogin: Story = { args: { signingIn: true, busy: true } }
 export const Disabled: Story = { args: { busy: true } }
-export const Narrow: Story = { args: { accounts: [{ ...accounts[0]!, email: 'a-very-long-personal-account-address@example-company.com' }, accounts[1]!] }, decorators: [(Story) => <div style={{ width: 320 }}><Story /></div>] }
+export const Narrow: Story = { args: { accounts: [{ ...accounts[0]!, email: 'a-very-long-personal-account-address@example-company.com' }, accounts[1]!] }, decorators: [withWidth(320)] }
 export const Dark: Story = { decorators: [(Story) => <div className="dark bg-background text-foreground p-4"><Story /></div>] }
 function InteractivePanel(props: ClaudeAccountsPanelProps) {
   const [rows, setRows] = useState(props.accounts)

@@ -3,6 +3,7 @@ import { useState, type ReactNode } from 'react'
 import { ToolBlock } from './ToolBlock'
 import { useMiniAppStore } from '@/stores/miniapp'
 import type { MiniAppEntry } from '@superone/shared/miniapp-types'
+import { Note, Section } from '@/components/story-helpers'
 
 function StoryShell({ children, width = 720 }: { children: ReactNode; width?: number }) {
   return (
@@ -10,19 +11,6 @@ function StoryShell({ children, width = 720 }: { children: ReactNode; width?: nu
       {children}
     </div>
   )
-}
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="space-y-1.5">
-      <h3 className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{title}</h3>
-      <div className="space-y-1">{children}</div>
-    </section>
-  )
-}
-
-function Note({ children }: { children: ReactNode }) {
-  return <p className="text-xs leading-relaxed text-muted-foreground">{children}</p>
 }
 
 const APP: MiniAppEntry = {

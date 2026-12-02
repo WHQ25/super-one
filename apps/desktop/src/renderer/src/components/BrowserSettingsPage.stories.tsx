@@ -3,6 +3,7 @@ import type { ReactElement } from 'react'
 import type { WebmcpTrustedOrigin } from '@superone/shared/agent-types'
 import { mockIpc } from '../../../../.storybook/mock-ipc'
 import { BrowserSettingsPage } from './BrowserSettingsPage'
+import { withWidth } from '@/components/story-helpers'
 
 const BASE = {
   cdpEnabled: true,
@@ -117,10 +118,6 @@ export const CustomDownloadDir: Story = {
 export const Narrow: Story = {
   decorators: [
     withGrants,
-    (Story) => (
-      <div className="w-[420px]">
-        <Story />
-      </div>
-    ),
+    withWidth(420),
   ],
 }

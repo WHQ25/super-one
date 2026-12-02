@@ -10,6 +10,7 @@ import { CODEX_CURATED_REMOTE_MARKETPLACE } from '@superone/shared/codex-plugin-
 import { mockIpc } from '../../../../.storybook/mock-ipc'
 import { useAppStore } from '@/stores/app'
 import { CodexPluginDirectory } from './CodexPluginDirectory'
+import { withWidth } from '@/components/story-helpers'
 
 function card(index: number, overrides: Partial<CodexPluginShelfCard> = {}): CodexPluginShelfCard {
   return {
@@ -237,11 +238,7 @@ export const PluginDetailError: Story = {
 export const PluginDetailNarrow: Story = {
   decorators: [
     seed(DIRECTORY),
-    (Story) => (
-      <div className="w-[360px]">
-        <Story />
-      </div>
-    ),
+    withWidth(360),
   ],
   play: async ({ canvasElement }) => {
     const screen = await openHealthDetail(canvasElement)
@@ -320,11 +317,7 @@ export const LongContent: Story = {
 export const Narrow: Story = {
   decorators: [
     seed(DIRECTORY),
-    (Story) => (
-      <div className="w-[360px]">
-        <Story />
-      </div>
-    ),
+    withWidth(360),
   ],
   play: async ({ canvasElement }) => {
     await expect(await body(canvasElement).findByText('Health')).toBeInTheDocument()

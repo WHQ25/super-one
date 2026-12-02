@@ -4,6 +4,7 @@ import type { TerminalCommandRule } from '@superone/shared/terminal-command-rule
 import { mockIpc } from '../../../../.storybook/mock-ipc'
 import { useAppStore } from '@/stores/app'
 import { TerminalSettingsPage } from './TerminalSettingsPage'
+import { withWidth } from '@/components/story-helpers'
 
 type Source = { kind: 'ready'; rules: TerminalCommandRule[] } | { kind: 'error' } | { kind: 'pending' }
 
@@ -92,10 +93,6 @@ export const WithRules: Story = {
 export const Narrow: Story = {
   decorators: [
     withRules,
-    (Story) => (
-      <div className="w-[420px]">
-        <Story />
-      </div>
-    ),
+    withWidth(420),
   ],
 }

@@ -56,6 +56,11 @@ restores the `window.*` IPC objects before each story, so a top-level
 assigning `window.app` or `window.environment`: spreading the proxy copies
 nothing, and assigning a field on it has no effect.
 
+Shared story layout lives in `src/renderer/src/components/story-helpers.tsx`:
+`Section` and `Note` for galleries, `PopoverFrame` for menu content shown
+outside its popover, and the `withWidth(px)` decorator. Use them instead of
+local copies; add a helper there once a third story needs it.
+
 ### Testing desktop as a node on one machine
 
 Run your normal dev desktop as A and a second dev desktop as B, the node:

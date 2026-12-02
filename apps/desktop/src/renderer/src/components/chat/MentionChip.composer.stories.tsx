@@ -12,9 +12,9 @@ import { AttachmentNode } from './attachment-node'
 import { PasteChipNode } from './paste-chip-node'
 import { DesktopUserBubblePorts } from './user-bubble-ports'
 import { ChipSelection } from './chip-selection'
+import { CAD_ICON } from '@/components/mcp-apps/story-fixture'
 
 const PROJECT = '/storybook/mention-composer'
-const CAD_ICON = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><path fill="none" stroke="#27272a" stroke-width="3" stroke-linejoin="round" d="M9.5 4.75h13L29 16l-6.5 11.25h-13L3 16zM13 10.8h6l3 5.2-3 5.2h-6L10 16z"/></svg>')
 rememberMcpMentionIcons([{ server: 'bits-and-bolts', tool: 'search_mentions', title: 'Bits & Bolts', icon: CAD_ICON, items: [] }])
 
 type Answer = 'text' | 'binary' | 'failed'

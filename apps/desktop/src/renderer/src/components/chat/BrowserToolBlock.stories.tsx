@@ -11,6 +11,7 @@ import { RunSeed, SB_PROJECT, SB_SESSION, seedRun } from './run-story-seed'
 import { liveOf, longSegments, QUESTIONS, resume, runEnvelope, step } from './run-story-fixtures'
 import type { RunContinuation } from '@superone/chat-view/presenters/run-display'
 import { BROWSER_LEGACY_TOOL_NAMES } from '@superone/shared/superone-host-owned-tools'
+import { Note, Section } from '@/components/story-helpers'
 
 function StoryShell({ children, width = 720 }: { children: ReactNode; width?: number }) {
   return (
@@ -18,21 +19,6 @@ function StoryShell({ children, width = 720 }: { children: ReactNode; width?: nu
       {children}
     </div>
   )
-}
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="space-y-1.5">
-      <h3 className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-        {title}
-      </h3>
-      <div className="space-y-1">{children}</div>
-    </section>
-  )
-}
-
-function Note({ children }: { children: ReactNode }) {
-  return <p className="text-xs leading-relaxed text-muted-foreground">{children}</p>
 }
 
 function mcp(op: BrowserOp): string {

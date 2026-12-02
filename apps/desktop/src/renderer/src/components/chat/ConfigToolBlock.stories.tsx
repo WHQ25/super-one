@@ -13,6 +13,7 @@ import {
 import { mockIpc } from "../../../../../.storybook/mock-ipc";
 import { ConfigConfirmPrompt } from "./ConfigConfirmPrompt";
 import { ToolBlock } from "./ToolBlock";
+import { Note, Section } from "@/components/story-helpers";
 
 const RELAY: Platform = {
   id: "custom:relay",
@@ -131,23 +132,6 @@ function StoryShell({
     <div className="@container space-y-4" style={{ maxWidth: width }}>
       {children}
     </div>
-  );
-}
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="space-y-1.5">
-      <h3 className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-        {title}
-      </h3>
-      <div className="space-y-1">{children}</div>
-    </section>
-  );
-}
-
-function Note({ children }: { children: ReactNode }) {
-  return (
-    <p className="text-xs leading-relaxed text-muted-foreground">{children}</p>
   );
 }
 

@@ -6,6 +6,7 @@ import {
   type SessionArchiveToolName,
 } from './SessionArchiveToolBlock'
 import { ToolBlock } from './ToolBlock'
+import { Note, Section } from '@/components/story-helpers'
 
 /**
  * SuperOne session archive tool UI — design preview (Storybook only).
@@ -25,21 +26,6 @@ function StoryShell({ children, width = 640 }: { children: ReactNode; width?: nu
       {children}
     </div>
   )
-}
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="space-y-1.5">
-      <h3 className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-        {title}
-      </h3>
-      <div className="space-y-1">{children}</div>
-    </section>
-  )
-}
-
-function Note({ children }: { children: ReactNode }) {
-  return <p className="text-xs leading-relaxed text-muted-foreground">{children}</p>
 }
 
 function block(

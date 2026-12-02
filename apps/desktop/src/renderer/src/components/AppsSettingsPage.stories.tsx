@@ -6,6 +6,7 @@ import { mockIpc } from '../../../../.storybook/mock-ipc'
 import { useAppStore } from '@/stores/app'
 import { useMiniAppStore } from '@/stores/miniapp'
 import { AppsSettingsPage } from './AppsSettingsPage'
+import { withWidth } from '@/components/story-helpers'
 
 const PROJECT = '/Users/dev/super-one'
 
@@ -162,10 +163,6 @@ export const UninstallConfirm: Story = {
 export const Narrow: Story = {
   decorators: [
     populated,
-    (Story) => (
-      <div className="w-[480px]">
-        <Story />
-      </div>
-    ),
+    withWidth(480),
   ],
 }

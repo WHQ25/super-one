@@ -4,6 +4,7 @@ import { ChevronDown, Plus } from 'lucide-react'
 import { Button } from '@superone/ui/components/ui/button'
 import { Switch } from '@superone/ui/components/ui/switch'
 import { SettingsPage, SettingsRow, SettingsSection, SettingsSubheader } from './SettingsSection'
+import { withWidth } from '@/components/story-helpers'
 
 const meta: Meta<typeof SettingsPage> = {
   title: 'Settings/Primitives',
@@ -100,5 +101,5 @@ export const LongContent: Story = {
 
 export const Narrow: Story = {
   ...Basic,
-  decorators: [(Story) => <div className="w-[420px]"><Story /></div>],
+  decorators: [withWidth(420)],
 }

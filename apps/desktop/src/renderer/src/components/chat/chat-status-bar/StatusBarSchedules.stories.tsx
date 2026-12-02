@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, screen, userEvent, within } from 'storybook/test'
 import type { SessionSchedule } from '@superone/shared/agent-types'
 import { StatusBarSchedules } from './StatusBarSchedules'
+import { withWidth } from '@/components/story-helpers'
 
 /** Status bar chip for the timers that will wake the session (Claude `session_crons`, SDK 0.3.300 shapes). */
 const meta: Meta<typeof StatusBarSchedules> = {
@@ -42,6 +43,6 @@ export const LongPromptOpen: Story = { args: { schedules: [LONG, LOOP] }, play: 
 
 export const NarrowOpen: Story = {
   args: { schedules: [LONG, ONE_SHOT] },
-  decorators: [(Story) => <div style={{ width: 320 }}><Story /></div>],
+  decorators: [withWidth(320)],
   play: openPopover,
 }

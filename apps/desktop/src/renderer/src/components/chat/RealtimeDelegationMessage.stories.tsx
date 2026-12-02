@@ -132,8 +132,8 @@ export const MixedWithTyped: Story = {
   },
 }
 
-export const NarrowDarkChinese: Story = {
-  globals: { theme: 'dark', locale: 'zh', harness: 'codex' },
+export const NarrowWithTranscript: Story = {
+  globals: { harness: 'codex' },
   args: {
     width: 320,
     messages: [delegation('检查最近一次提交，总结实时设置同步里有风险的改动，并把结果写进 CHANGELOG。', { transcript: true })],

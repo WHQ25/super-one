@@ -36,7 +36,6 @@ export default meta
 type Story = StoryObj<typeof meta>
 export const Default: Story = {}
 export const Narrow: Story = {
-  globals: { locale: 'zh' },
   decorators: [(Story) => <div className="h-screen w-[640px] max-w-full"><Story /></div>],
 }
 export const Attachment: Story = { render: (args) => <AttachmentExample {...args} /> }

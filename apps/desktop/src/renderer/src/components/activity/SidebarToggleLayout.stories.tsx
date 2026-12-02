@@ -135,7 +135,6 @@ type Story = StoryObj<typeof meta>
 export const ActivityOnLeft: Story = {}
 export const ActivityOnRight: Story = {
   args: { side: 'right' },
-  globals: { theme: 'dark', locale: 'zh' },
 }
 export const NarrowLayout: Story = {
   args: { side: 'left', width: 1080 },

@@ -25,9 +25,8 @@ export const Resyncing: Story = {
   args: { loading: true, hasMore: false },
 }
 
-export const NarrowDarkChinese: Story = {
+export const Narrow: Story = {
   args: { loading: true, hasMore: true },
-  globals: { theme: 'dark', locale: 'zh' },
   render: (args) => (
     <div style={{ width: 280 }}>
       <RemoteTranscriptChromeView {...args} edge="top" />

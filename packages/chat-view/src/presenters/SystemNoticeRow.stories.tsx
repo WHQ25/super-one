@@ -20,10 +20,10 @@ export const StorageFailure: Story = {
     text: 'Could not save session transcripts and configuration because the disk quota is exhausted. Resuming affected sessions may omit part of the conversation.',
   },
 }
-export const NarrowDark: Story = {
-  ...StorageFailure, decorators: [Story => <div className="dark w-70 bg-background p-3 text-foreground"><Story /></div>],
+export const StorageFailureNarrow: Story = {
+  ...StorageFailure, decorators: [Story => <div className="w-70 bg-background p-3 text-foreground"><Story /></div>],
 }
-export const LongChinese: Story = {
+export const LongWarningNarrow: Story = {
   args: { meta: { source: 'Claude Code', level: 'warning' }, text: '权限钩子执行失败，已阻止本次操作。请检查钩子的配置和输出后重试。'.repeat(8) },
   decorators: [Story => <div className="w-70"><Story /></div>],
 }

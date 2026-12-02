@@ -52,4 +52,4 @@ export const Completed: Story = { args: { status: 'complete' } }
 export const Failed: Story = { args: { status: 'error' } }
 export const Narrow: Story = { args: { width: 320 } }
 /** The current task started seconds ago, despite hours of earlier delegated work. */
-export const LatestTurnAfterLongSession: Story = { args: { earlierTurn: true, width: 320 }, globals: { theme: 'dark' } }
+export const LatestTurnAfterLongSession: Story = { args: { earlierTurn: true, width: 320 } }

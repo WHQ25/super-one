@@ -109,8 +109,7 @@ export const Expanded: Story = {
     canvasElement.querySelector<HTMLButtonElement>('[data-context-ring] button')?.click()
   },
 }
-export const NarrowChinese: Story = {
+export const NarrowExpanded: Story = {
   ...Expanded,
   args: { tokens: 1359, narrow: true },
-  globals: { locale: 'zh' },
 }

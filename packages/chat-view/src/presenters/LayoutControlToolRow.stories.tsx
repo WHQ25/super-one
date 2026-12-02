@@ -81,10 +81,9 @@ export const ExitFullscreen: Story = {
   args: { params: projected({ action: 'exit_fullscreen' }) },
 }
 
-export const ResizeWindowChineseDark: Story = {
+export const ResizeWindowNarrow: Story = {
   ...ResizeWindow,
-  name: 'resize_window · narrow Chinese dark',
-  globals: { locale: 'zh', theme: 'dark' },
+  name: 'resize_window · narrow',
   decorators: [(Story) => <div className="w-[280px]"><Story /></div>],
 }
 
@@ -112,10 +111,9 @@ export const WindowModeDenied: Story = {
   args: { ...MiniWindow.args, isDenied: true, result: null },
 }
 
-export const WindowModeChineseDark: Story = {
+export const FullWindowNarrow: Story = {
   ...FullWindow,
-  name: 'window_mode · narrow Chinese dark',
-  globals: { locale: 'zh', theme: 'dark' },
+  name: 'window_mode · full, narrow',
   decorators: [(Story) => <div className="w-[280px]"><Story /></div>],
 }
 
@@ -144,10 +142,9 @@ export const ExplicitSessionLayout: Story = {
   }) },
 }
 
-export const ExplicitLayoutChineseDark: Story = {
+export const ExplicitSessionLayoutNarrow: Story = {
   ...ExplicitSessionLayout,
-  name: 'explicit layout · narrow Chinese dark',
-  globals: { locale: 'zh', theme: 'dark' },
+  name: 'split_session · explicit nested layout, narrow',
   decorators: [(Story) => <div className="w-[280px]"><Story /></div>],
 }
 
@@ -176,10 +173,9 @@ export const RestoreInsufficientSpace: Story = {
   args: { params: projected({ action: 'restore_splits' }), result: 'The proposed proportions cannot fit minimum tile sizes in the current space. Enlarge the window, hide the sidebar, close tiles, or adjust the divider ratios together.', isError: true },
 }
 
-export const BatchNarrowChineseDark: Story = {
+export const BatchSessionsNarrow: Story = {
   ...BatchSessions,
-  name: 'batch · narrow Chinese dark',
-  globals: { locale: 'zh', theme: 'dark' },
+  name: 'split_session · complete batch, narrow',
   decorators: [(Story) => <div className="w-[280px]"><Story /></div>],
 }
 

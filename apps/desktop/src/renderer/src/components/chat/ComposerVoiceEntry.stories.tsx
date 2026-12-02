@@ -62,5 +62,4 @@ export const StartingReturn: Story = { render: () => <Preview state="starting" /
 export const OtherCallReturn: Story = { render: () => <Preview state="active" otherSession /> }
 export const ActiveReturn: Story = { render: () => <Preview state="active" disabled /> }
 export const StoppingReturn: Story = { render: () => <Preview state="stopping" disabled /> }
-export const NarrowDarkTaskRunning: Story = { ...TaskRunningHidden, render: () => <Preview disabled width={180} />,
-  globals: { theme: 'dark', locale: 'zh' } }
+export const NarrowTaskRunning: Story = { ...TaskRunningHidden, render: () => <Preview disabled width={180} /> }

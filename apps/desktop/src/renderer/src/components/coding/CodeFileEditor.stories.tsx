@@ -205,7 +205,7 @@ export const NarrowLayout: Story = {
   ),
 }
 
-export const LiquidGlassDark: Story = {
+export const LiquidGlass: Story = {
   render: () => (
     <div className="liquid-glass dark rounded-xl bg-[linear-gradient(135deg,#1d2d44,#3e2c41)] p-5">
       <div className="overflow-hidden rounded-lg border border-border bg-transparent">

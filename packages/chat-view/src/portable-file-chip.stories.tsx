@@ -25,6 +25,7 @@ const meta = {
       <div className="w-[390px] text-sm"><Story /></div>
     </PortableTurnContext.Provider>
   )],
+  render: (args, context) => <PortableMarkdown {...args} scheme={context.globals.theme === 'light' ? 'light' : 'dark'} />,
   args: {
     text: 'See [ToolRow.tsx](src/components/ToolRow.tsx:42) for the presenter.',
     isStreaming: false,
@@ -37,11 +38,6 @@ type Story = StoryObj<typeof meta>
 
 export const Default: Story = {
   name: 'Default · file with line number',
-}
-
-export const Light: Story = {
-  name: 'Light scheme',
-  args: { scheme: 'light' },
 }
 
 export const LineRange: Story = {

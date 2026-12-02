@@ -123,6 +123,6 @@ export const PlaybackError: Story = {
   },
 }
 export const PreviewLoadError: Story = { render: () => <Preview state="previews-error" />, play: expand }
-export const NarrowDarkChinese: Story = {
-  render: () => <Preview width={320} />, globals: { theme: 'dark', locale: 'zh' }, play: expand,
+export const NarrowExpanded: Story = {
+  render: () => <Preview width={320} />, play: expand,
 }

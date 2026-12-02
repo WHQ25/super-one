@@ -15,6 +15,7 @@ const meta = {
   component: PortableInsight,
   parameters: { layout: 'padded' },
   decorators: [(Story) => <div className="w-[390px]"><Story /></div>],
+  render: (args, context) => <PortableInsight {...args} scheme={context.globals.theme === 'dark' ? 'dark' : 'light'} />,
   args: {
     title: 'Insight',
     content: [
@@ -31,11 +32,6 @@ type Story = StoryObj<typeof meta>
 
 export const Default: Story = {
   name: 'Default · bulleted body',
-}
-
-export const Light: Story = {
-  name: 'Light scheme',
-  args: { scheme: 'light' },
 }
 
 export const Streaming: Story = {

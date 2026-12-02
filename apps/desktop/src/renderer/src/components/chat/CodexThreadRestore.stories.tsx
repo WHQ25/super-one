@@ -92,15 +92,15 @@ type Story = StoryObj<typeof meta>
 
 /** Latest reply stays after compaction; expanding history reveals the steered reply once. */
 export const CompactionAndSteer: Story = {}
-export const NarrowDarkChinese: Story = {
-  args: { width: 320 }, globals: { theme: 'dark', locale: 'zh' },
+export const CompactionAndSteerNarrow: Story = {
+  args: { width: 320 },
 }
 export const AsyncAnswer: Story = { args: { scenario: 'async-answer' } }
-export const AsyncAnswerNarrowDarkChinese: Story = {
-  args: { scenario: 'async-answer', width: 320 }, globals: { theme: 'dark', locale: 'zh' },
+export const AsyncAnswerNarrow: Story = {
+  args: { scenario: 'async-answer', width: 320 },
 }
 /** System wakes disappear; the identical prompt pasted by a human remains visible once. */
 export const HostWakes: Story = { args: { scenario: 'host-wakes' } }
-export const HostWakesNarrowDarkChinese: Story = {
-  args: { scenario: 'host-wakes', width: 320 }, globals: { theme: 'dark', locale: 'zh' },
+export const HostWakesNarrow: Story = {
+  args: { scenario: 'host-wakes', width: 320 },
 }

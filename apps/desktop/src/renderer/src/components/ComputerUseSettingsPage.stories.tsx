@@ -102,9 +102,8 @@ export const CheckingPermissions: Story = {
   decorators: [seed({}, 'pending')],
 }
 
-export const Dark: Story = {
+export const ScreenRecordingMissing: Story = {
   decorators: [seed({}, { ...GRANTED, screenRecording: 'missing', reason: undefined })],
-  globals: { theme: 'dark' },
 }
 
 /** Long app names, bundle ids and helper paths truncate; controls keep their width. */

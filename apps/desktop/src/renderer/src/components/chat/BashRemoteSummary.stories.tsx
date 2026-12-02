@@ -58,6 +58,7 @@ const meta = {
   title: 'Tool UI/Claude Code/RemoteBashSummary',
   component: RemoteBashSummary,
   parameters: { layout: 'padded' },
+  render: (args, context) => <RemoteBashSummary {...args} scheme={context.globals.theme === 'dark' ? 'dark' : 'light'} />,
 } satisfies Meta<typeof RemoteBashSummary>
 export default meta
 type Story = StoryObj<typeof meta>
@@ -74,7 +75,7 @@ export const Expanded: Story = {
     }
   },
 }
-export const NarrowLight: Story = { args: { width: 320, scheme: 'light' } }
+export const Narrow: Story = { args: { width: 320 } }
 export const CommandOnly: Story = { args: { withDescription: false } }
 export const Loading: Story = {
   args: { detailState: 'loading' },

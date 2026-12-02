@@ -78,11 +78,6 @@ export const Default: Story = {
   name: 'Default · mermaid, math, table, code, frontmatter',
 }
 
-export const Light: Story = {
-  name: 'Light scheme',
-  args: { scheme: 'light' },
-}
-
 export const Empty: Story = {
   name: 'Empty file',
   args: { document: { text: '', directory: '/Users/me/proj' } },

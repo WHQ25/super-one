@@ -63,7 +63,7 @@ const openRestoredRow: Story['play'] = async ({ canvasElement, userEvent }) => {
 }
 export const RestoredSnapshotOpened: Story = { args: { state: 'inactive' }, play: openRestoredRow }
 export const RestoredActivationFails: Story = { args: { state: 'offline' }, play: async ({ canvas, userEvent }) => { await userEvent.click(await canvas.findByRole('button', { name: 'Activate' })) } }
-export const RestoredInactiveChineseNarrow: Story = { args: { state: 'inactive', narrow: true }, globals: { locale: 'zh' } }
+export const RestoredInactiveNarrow: Story = { args: { state: 'inactive', narrow: true } }
 export const RestoredWithoutSnapshot: Story = { args: { state: 'missing' } }
 export const Approval: Story = { args: { state: 'approval' } }
 export const AuthRequired: Story = { args: { state: 'auth' } }
@@ -78,7 +78,7 @@ export const OmittedResultNarrow: Story = { args: { resultOmitted: true, narrow:
 export const Light: Story = { globals: { theme: 'light' } }
 export const Dark: Story = { globals: { theme: 'dark' } }
 /** A one-colour dark-stroke server icon in the App header and the MCP tool row follows the text colour. */
-export const DarkStrokeIcon: Story = { args: { darkStrokeIcon: true }, globals: { theme: 'dark' } }
+export const DarkStrokeIcon: Story = { args: { darkStrokeIcon: true } }
 export const DisplayModes: Story = {}
 export const ScrollingTranscript: Story = { args: { scrolling: true } }
 export const Fullscreen: Story = { args: { initialMode: 'fullscreen' } }
@@ -94,6 +94,6 @@ export const CachedReferenceLoading: Story = { args: { state: 'loading', cachedR
 export const CachedReferenceRetry: Story = { args: { state: 'error', cachedReference: true } }
 export const PrefersBorder: Story = { args: { prefersBorder: true } }
 export const FullscreenOnlyLaunchCard: Story = { args: { fullscreenOnly: true } }
-export const FullscreenOnlyLaunchCardNarrow: Story = { args: { fullscreenOnly: true, narrow: true }, globals: { locale: 'zh' } }
+export const FullscreenOnlyLaunchCardNarrow: Story = { args: { fullscreenOnly: true, narrow: true } }
 export const AutoOpenFullscreenPanel: Story = { args: { preferredFullscreen: true } }
 

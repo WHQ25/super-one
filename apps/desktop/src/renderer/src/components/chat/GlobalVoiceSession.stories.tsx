@@ -116,4 +116,3 @@ export const AllHarnessesAndSplit: Story = {
     await waitFor(() => expect(canvas.getByRole('button', { name: 'Return to Voice Conversation' })).toBeVisible())
   },
 }
-export const DarkChinese: Story = { globals: { theme: 'dark', locale: 'zh' } }

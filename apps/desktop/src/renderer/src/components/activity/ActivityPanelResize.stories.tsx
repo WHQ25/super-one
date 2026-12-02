@@ -83,5 +83,4 @@ type Story = StoryObj<typeof meta>
 export const PanelOnLeft: Story = {}
 export const PanelOnRight: Story = {
   args: { side: 'right' },
-  globals: { theme: 'dark', locale: 'zh' },
 }

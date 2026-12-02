@@ -98,14 +98,14 @@ function AudioToSilencePreview() {
 }
 export const AudioToSilence: Story = { render: () => <AudioToSilencePreview /> }
 export const Paused: Story = { render: () => <Preview state="active" paused /> }
-export const AudioInterrupted: Story = { globals: { theme: 'dark', locale: 'zh' }, render: () => <Preview state="active" paused interrupted width={320} /> }
+export const AudioInterrupted: Story = { render: () => <Preview state="active" paused interrupted width={320} /> }
 export const TaskRunning: Story = { render: () => <ComposerVoiceEntry harness="codex" projectPath={projectPath} sessionId={sessionId} disabled /> }
 /** Muted channels turn their icon red so the state is visible at a glance. */
 export const Muted: Story = { render: () => <Preview state="active" muted /> }
 export const SpeakingWithCaptions: Story = { render: () => <Preview state="active" activity="user-speaking" captions /> }
 export const HangingUp: Story = { render: () => <Preview state="stopping" /> }
-export const NarrowDarkChinese: Story = {
-  globals: { theme: 'dark', locale: 'zh', harness: 'codex' },
+export const NarrowSpeakingWithCaptions: Story = {
+  globals: { harness: 'codex' },
   render: () => <Preview state="active" activity="assistant-speaking" captions width={320} />,
 }
 
@@ -114,4 +114,4 @@ export const MicrophoneShortcutAndOtherSession: Story = { render: () => <Preview
 
 /** The call bar stays bounded instead of stretching across a wide chat pane. */
 export const WideDesktop: Story = { render: () => <Preview state="active" activity="assistant-speaking" captions width={1120} /> }
-export const NarrowLightChinese: Story = { globals: { theme: 'light', locale: 'zh' }, render: () => <Preview state="active" width={320} /> }
+export const NarrowListening: Story = { render: () => <Preview state="active" width={320} /> }

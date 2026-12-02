@@ -21,4 +21,4 @@ type Story = StoryObj<typeof meta>
 export const MultipleCompactions: Story = {}
 export const AsyncAnswer: Story = { args: { codex: true } }
 export const ProcessAcrossCompaction: Story = { args: { process: true } }
-export const StreamingAsyncAnswer: Story = { args: { streaming: true }, globals: { theme: 'dark', locale: 'zh' } }
+export const StreamingAsyncAnswer: Story = { args: { streaming: true } }

@@ -46,9 +46,6 @@ type Story = StoryObj<typeof meta>
 /** Three days of turns: a start separator, then one per day. Hover the bubbles and footers. */
 export const AcrossDays: Story = { args: { messages: multiDay } }
 
-/** The same transcript in Chinese. */
-export const Chinese: Story = { args: { messages: multiDay }, globals: { locale: 'zh' } }
-
 /** A session started minutes ago has no start separator yet. */
 export const FreshSession: Story = { args: { messages: freshTranscript() } }
 

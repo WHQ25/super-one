@@ -75,4 +75,4 @@ export const PlaceholderWithApps: Story = { args: { surface: 'placeholder' } }
 export const PlaceholderNoApps: Story = { args: { surface: 'placeholder', lookup: 'none' } }
 /** Opening fails (server down): the error surfaces as a toast. */
 export const OpenFails: Story = { args: { surface: 'placeholder', lookup: 'failOpen' } }
-export const ChineseNarrow: Story = { args: { surface: 'placeholder', width: 300 }, globals: { locale: 'zh' } }
+export const PlaceholderNarrow: Story = { args: { surface: 'placeholder', width: 300 } }

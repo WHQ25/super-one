@@ -183,12 +183,6 @@ export const Settling: Story = {
   },
 }
 
-export const SettlingDark: Story = {
-  name: 'Settle spinner in dark',
-  globals: { theme: 'dark' },
-  render: () => <SettlingPreview />,
-}
-
 export const Unsettling: Story = {
   name: 'Unsettle shows a spinner',
   render: () => <SettlingPreview settled />,
@@ -247,15 +241,6 @@ export const LongTitleNarrow: Story = {
         folderPath={FOLDER}
         {...noop}
       />
-    </div>
-  ),
-}
-
-export const Dark: Story = {
-  globals: { theme: 'dark' },
-  render: () => (
-    <div className="w-[240px] bg-sidebar p-1.5 text-sidebar-foreground" data-sidebar-inner>
-      <SessionRow session={entry('dark', 'Dark sidebar row')} folderPath={FOLDER} {...noop} />
     </div>
   ),
 }

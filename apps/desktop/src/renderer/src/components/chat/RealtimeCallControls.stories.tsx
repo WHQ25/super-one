@@ -34,7 +34,3 @@ type Story = StoryObj<typeof RealtimeCallControls>
 export const Composer: Story = { render: () => <Preview /> }
 export const Toolbar: Story = { render: () => <Preview layout="toolbar" /> }
 export const Disabled: Story = { render: () => <Preview disabled /> }
-export const DarkChinese: Story = {
-  globals: { theme: 'dark', locale: 'zh', harness: 'codex' },
-  render: () => <Preview />,
-}

@@ -348,14 +348,6 @@ export const DirectoryAggregation: Story = {
   },
 }
 
-export const Dark: Story = {
-  name: 'Dark theme',
-  // Not an `args.dark` prop: `.storybook/preview.tsx`'s ThemeDecorator owns the `dark`
-  // class and re-applies it after the story's own effect, so only the global sticks.
-  globals: { theme: 'dark' },
-  args: { items: TREE },
-}
-
 /*
  * External file drag. Three layers can be on screen at once and they must stay
  * legible as one affordance, not stack into a mask: the dashed ring (this tree
@@ -368,6 +360,7 @@ export const DragOverRoot: Story = {
   args: { items: TREE, drag: {} },
 }
 
+/** Check dark too: the pill once sat on `--sidebar-accent`, which `.dark` makes near-black. */
 export const DragOverFolder: Story = {
   name: 'Drag · over an expanded folder',
   args: { items: TREE, drag: { over: 'src', expand: 'src' } },
@@ -376,14 +369,6 @@ export const DragOverFolder: Story = {
 export const DragMoveModifier: Story = {
   name: 'Drag · option held (move)',
   args: { items: TREE, drag: { over: 'src', expand: 'src', alt: true } },
-}
-
-/** The pill lived on `--sidebar-accent`, which `.dark` redefines to a near-black
- *  neutral — it painted dark-on-dark. Dark mode is the load-bearing case here. */
-export const DragOverFolderDark: Story = {
-  name: 'Drag · over a folder (dark)',
-  globals: { theme: 'dark' },
-  args: { items: TREE, drag: { over: 'src', expand: 'src' } },
 }
 
 /*
@@ -402,9 +387,8 @@ export const NewFolderInsideDir: Story = {
   args: { items: TREE, draft: { parentDir: 'src', kind: 'directory' } },
 }
 
-export const NewFileDark: Story = {
-  name: 'New file · dark',
-  globals: { theme: 'dark' },
+export const NewFileInsideDir: Story = {
+  name: 'New file · inside src',
   args: { items: TREE, draft: { parentDir: 'src', kind: 'file' } },
 }
 

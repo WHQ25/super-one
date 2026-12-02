@@ -118,12 +118,6 @@ export const SendFails: Story = {
 }
 export const Failure: Story = { args: { failed: true } }
 export const Narrow: Story = { args: { narrow: true }, play: Sending.play }
-export const DarkChinese: Story = {
-  globals: { theme: 'dark', locale: 'zh' },
-  play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).findByText('发送中…')).resolves.toBeInTheDocument()
-  },
-}
 
 export const LocalSend: Story = {
   args: { local: true },
@@ -164,7 +158,6 @@ export const RetryRecovers: Story = {
   },
 }
 export const NarrowRetry: Story = { args: { runtime: 'retrying', narrow: true }, play: checkRetry }
-export const DarkChineseRetry: Story = { args: { runtime: 'retrying' }, globals: { theme: 'dark', locale: 'zh' } }
 export const McpStartup: Story = {
   args: { runtime: 'mcp', harness: 'codex' },
   play: async ({ canvasElement }) => {

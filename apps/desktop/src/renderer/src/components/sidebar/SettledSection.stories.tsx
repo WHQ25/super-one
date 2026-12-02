@@ -223,21 +223,3 @@ export const ScrollForMore: Story = {
     await expect(list).toHaveClass('scroll-edge-fade-y')
   },
 }
-
-/** Same overflow, on the dark sidebar, so the mask still reads against that ground. */
-export const ScrollForMoreDark: Story = {
-  ...ScrollForMore,
-  globals: { theme: 'dark' },
-}
-
-export const Dark: Story = {
-  globals: { theme: 'dark' },
-  render: (args) => {
-    rememberOpen()
-    return (
-      <Frame>
-        <SettledSection {...args} />
-      </Frame>
-    )
-  },
-}

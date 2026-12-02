@@ -41,7 +41,7 @@ type Story = StoryObj<typeof config>
 export const AgentForm: Story = {}
 export const MiniAppForm: Story = { args: { meta: { ...META, title: 'Design preferences', submitLabel: 'Apply', origin: { kind: 'miniapp', appId: 'design', appName: 'Design' } } } }
 export const WidgetForm: Story = { args: { meta: { ...META, output: 'agent', origin: { kind: 'widget', messageId: 'widget-1' }, submitLabel: 'Send' } } }
-export const NarrowDarkChinese: Story = { args: { width: 300 }, globals: { theme: 'dark', locale: 'zh' } }
+export const Narrow: Story = { args: { width: 300 } }
 export const LongContent: Story = { args: { schema: { type: 'object', properties: { notes: { type: 'string', title: 'Notes', default: Array.from({ length: 12 }, (_, index) => `Line ${index + 1}: Keep the original layout and add enough detail to test wrapping in a narrow pane.`).join('\n') } } }, width: 320 } }
 const ONE_FIELD = { type: 'object', required: ['notes'], properties: { notes: { type: 'string', title: 'Notes' } } }
 export const SubmitRetry: Story = {

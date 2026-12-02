@@ -86,4 +86,4 @@ export const PanelClosed: Story = { args: { panel: 'closed' } }
 export const PanelMaximized: Story = { args: { panel: 'maximized' } }
 export const Settings: Story = { args: { workspace: false } }
 export const Glass: Story = { args: { glass: true } }
-export const NarrowChinese: Story = { args: { width: 360, sidebarOpen: false }, globals: { theme: 'dark', locale: 'zh' } }
+export const Narrow: Story = { args: { width: 360, sidebarOpen: false } }

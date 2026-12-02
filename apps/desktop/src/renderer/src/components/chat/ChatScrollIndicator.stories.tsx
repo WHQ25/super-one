@@ -75,14 +75,12 @@ export const FewTicks: Story = {
   args: { count: 8, glass: false },
 }
 
-export const ManyTicksLight: Story = {
+export const ManyTicks: Story = {
   args: { count: 60, glass: false },
-  globals: { theme: 'light' },
 }
 
-export const ManyTicksGlassDark: Story = {
+export const ManyTicksGlass: Story = {
   args: { count: 60, glass: true },
-  globals: { theme: 'dark' },
   play: async ({ canvasElement }) => {
     const rail = canvasElement.querySelector('[data-chat-scroll-indicator]') as HTMLElement
     const scroller = rail.querySelector('.scroll-edge-fade-y') as HTMLElement

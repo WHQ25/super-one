@@ -158,10 +158,9 @@ export const SteppedRequired: Story = {
   },
 }
 
-export const SteppedNarrowDarkChinese: Story = {
+export const SteppedNarrow: Story = {
   args: { schema: REVIEW },
   parameters: { shellWidth: 300 },
-  globals: { theme: 'dark', locale: 'zh' },
 }
 
 /** `cad.pickFile`: titled options with `x-openai-thumbnail` render as an image grid. */
@@ -323,9 +322,4 @@ export const Narrow: Story = {
 export const ThumbnailsNarrow: Story = {
   args: Thumbnails.args,
   parameters: { shellWidth: 300 },
-}
-
-export const UnsupportedDark: Story = {
-  args: Unsupported.args,
-  globals: { theme: 'dark' },
 }

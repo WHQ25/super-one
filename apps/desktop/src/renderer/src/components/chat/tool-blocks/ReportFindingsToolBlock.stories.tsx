@@ -73,7 +73,7 @@ const FINDINGS = [
     failure_scenario: 'device_act with text "登录" on a machine without LC_ALL set → the field receives "??" instead of the two characters.',
   },
   {
-    file: 'apps/desktop/src/renderer/src/components/chat/ToolBlock.tsx',
+    file: 'apps/desktop/src/renderer/src/components/chat/tool-blocks/ToolBlock.tsx',
     line: 1358,
     category: 'efficiency',
     verdict: 'PLAUSIBLE',

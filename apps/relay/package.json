@@ -1,6 +1,6 @@
 {
   "name": "@superone/relay",
-  "version": "0.87.0-alpha.4",
+  "version": "0.87.0-alpha.6",
   "private": true,
   "type": "module",
   "scripts": {

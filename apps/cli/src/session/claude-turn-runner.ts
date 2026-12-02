@@ -252,8 +252,10 @@ export function createNodeClaudeTurnRunner(opts: NodeClaudeRunnerOptions): TurnR
     permissionMode: string | undefined
     /** Servers the live process was opened with; MCP App bindings fingerprint them. */
     mcpServers: Record<string, unknown>
+    spawnMcpDiskKey: string
     spawnServerNames: Set<string>
     hasDynamicMcpServers: boolean
+    lastMcpSetErrors: Map<string, string>
     pendingBotMcpSync?: boolean
     hostActionServers?: Record<string, Record<string, unknown>>
     authEnv: NodeJS.ProcessEnv
@@ -406,6 +408,7 @@ export function createNodeClaudeTurnRunner(opts: NodeClaudeRunnerOptions): TurnR
       provider: 'claude',
       harnessId: 'claude',
       cwd: p.cwd,
+      skipUserScope: Boolean(botScope),
       hostActionServers,
       mode: opts.mcpMergeMode,
       env: p.authEnv,
@@ -418,6 +421,7 @@ export function createNodeClaudeTurnRunner(opts: NodeClaudeRunnerOptions): TurnR
           provider: 'claude',
           harnessId: 'claude',
           cwd: p.cwd,
+          skipUserScope: true,
           skipProjectScope: p.cwd === botScope.botHome,
           hostActionServers,
           mode: opts.mcpMergeMode,
@@ -500,8 +504,10 @@ export function createNodeClaudeTurnRunner(opts: NodeClaudeRunnerOptions): TurnR
       effort: trimmedOrUndefined(p.effort),
       permissionMode: p.permissionMode,
       mcpServers: merged.claudeMcpServers,
+      spawnMcpDiskKey: mcpDiskKeyOf(spawnMerged.diskNames),
       spawnServerNames,
       hasDynamicMcpServers: false,
+      lastMcpSetErrors: new Map(),
       pendingBotMcpSync: Boolean(botScope && Object.keys(merged.claudeMcpServers).some((k) => !spawnServerNames.has(k))),
       hostActionServers,
       authEnv: p.authEnv,
@@ -582,13 +588,27 @@ export function createNodeClaudeTurnRunner(opts: NodeClaudeRunnerOptions): TurnR
         provider: 'claude',
         harnessId: 'claude',
         cwd,
+        skipUserScope: Boolean(botScope),
         mode: opts.mcpMergeMode,
         env: authEnv,
         homeDir: opts.homeDir,
         botHome: botScope?.botHome,
         botSecrets: botScope?.secrets,
       })
+      const spawnProbe = botScope
+        ? ensureMcpMerge({
+            provider: 'claude',
+            harnessId: 'claude',
+            cwd,
+            skipUserScope: true,
+            skipProjectScope: cwd === botScope.botHome,
+            mode: opts.mcpMergeMode,
+            env: authEnv,
+            homeDir: opts.homeDir,
+          })
+        : mergedProbe
       const nextMcpDiskKey = mcpDiskKeyOf(mergedProbe.diskNames)
+      const nextSpawnMcpDiskKey = mcpDiskKeyOf(spawnProbe.diskNames)
       const nextAdditionalDirsKey = additionalDirsKeyOf(input.additionalDirectories?.filter(Boolean))
 
       // Another host send may have opened the process while prepare awaited.
@@ -604,17 +624,19 @@ export function createNodeClaudeTurnRunner(opts: NodeClaudeRunnerOptions): TurnR
       const canLiveReloadBotMcp = Boolean(
         botScope
         && entry
+        && entry.spawnMcpDiskKey === nextSpawnMcpDiskKey
         && typeof (entry.live.query as { setMcpServers?: unknown } | undefined)?.setMcpServers === 'function',
       )
-      // Restart live session if cwd changed (worktree switch), the MCP allowlist
-      // changed (unless bot-scoped live setMcpServers handles it), the directory
-      // set changed, the system prompt append changed (the SDK takes it only at
+      // Restart live session if cwd changed (worktree switch), the spawn-time
+      // MCP allowlist changed (or non-live dynamic change), the directory set
+      // changed, the system prompt append changed (the SDK takes it only at
       // launch), or the effort changed — an in-place effort change would turn
       // Ultracode off.
       if (
         entry
         && (entry.cwd !== cwd
           || entry.apiProviderId !== apiProviderId
+          || entry.spawnMcpDiskKey !== nextSpawnMcpDiskKey
           || (!canLiveReloadBotMcp && entry.mcpDiskKey !== nextMcpDiskKey)
           || entry.additionalDirsKey !== nextAdditionalDirsKey
           || entry.systemPromptAppend !== systemPromptAppend
@@ -643,8 +665,10 @@ export function createNodeClaudeTurnRunner(opts: NodeClaudeRunnerOptions): TurnR
         claudeFastMode,
       })
       if (entry.pendingBotMcpSync || (canLiveReloadBotMcp && entry.mcpDiskKey !== nextMcpDiskKey)) {
-        await extRunner.reloadMcpServers?.(sessionKey)
         entry.pendingBotMcpSync = false
+        await extRunner.reloadMcpServers?.(sessionKey).catch((err) => {
+          console.warn(`[claude-turn-runner] bot MCP sync failed for ${sessionKey}:`, err)
+        })
       }
       if (claudeFastMode !== undefined && claudeFastMode !== entry.claudeFastMode) {
         await entry.live.setClaudeFastMode(claudeFastMode)
@@ -824,6 +848,7 @@ export function createNodeClaudeTurnRunner(opts: NodeClaudeRunnerOptions): TurnR
       provider: 'claude',
       harnessId: 'claude',
       cwd: entry.cwd,
+      skipUserScope: Boolean(botScope),
       hostActionServers: entry.hostActionServers,
       mode: opts.mcpMergeMode,
       env: entry.authEnv,
@@ -832,7 +857,7 @@ export function createNodeClaudeTurnRunner(opts: NodeClaudeRunnerOptions): TurnR
       botSecrets: botScope?.secrets,
     })
     const q = entry.live.query as unknown as {
-      setMcpServers?: (servers: Record<string, unknown>) => Promise<unknown>
+      setMcpServers?: (servers: Record<string, unknown>) => Promise<{ errors?: Record<string, string> } | void>
       mcpServerStatus: () => Promise<McpServerInfo[]>
     }
     const dynamicServers: Record<string, unknown> = {}
@@ -845,14 +870,20 @@ export function createNodeClaudeTurnRunner(opts: NodeClaudeRunnerOptions): TurnR
       dynamicServers[name] = cfg
       hasBotEntries = true
     }
+    entry.lastMcpSetErrors.clear()
     if (hasBotEntries || entry.hasDynamicMcpServers) {
-      await q.setMcpServers?.(dynamicServers)
+      const result = await q.setMcpServers?.(dynamicServers)
+      if (result && typeof result === 'object' && 'errors' in result && result.errors) {
+        for (const [name, err] of Object.entries(result.errors)) {
+          entry.lastMcpSetErrors.set(name, err)
+        }
+      }
       entry.hasDynamicMcpServers = hasBotEntries
     }
     entry.mcpServers = merged.claudeMcpServers
     entry.mcpDiskKey = mcpDiskKeyOf(merged.diskNames)
     await entry.refreshMcpAppsCatalog(true)
-    return q.mcpServerStatus()
+    return extRunner.getMcpServerStatus!(sessionId)
   }
   extRunner.reloadSkills = async (sessionId: string) => {
     const entry = lives.get(sessionId)
@@ -873,7 +904,21 @@ export function createNodeClaudeTurnRunner(opts: NodeClaudeRunnerOptions): TurnR
   extRunner.getMcpServerStatus = async (sessionId: string) => {
     const entry = lives.get(sessionId)
     if (!entry?.live.query) return undefined
-    return (entry.live.query as unknown as { mcpServerStatus: () => Promise<McpServerInfo[]> }).mcpServerStatus()
+    const statuses = await (entry.live.query as unknown as { mcpServerStatus: () => Promise<McpServerInfo[]> }).mcpServerStatus()
+    const mapped = statuses.map((s) => {
+      const setErr = entry.lastMcpSetErrors.get(s.name)
+      return {
+        ...s,
+        status: setErr && s.status === 'pending' ? ('failed' as const) : s.status,
+        ...(s.error || setErr ? { error: s.error ?? setErr } : {}),
+      }
+    })
+    for (const [name, error] of entry.lastMcpSetErrors) {
+      if (!mapped.some((s) => s.name === name)) {
+        mapped.push({ name, status: 'failed', error })
+      }
+    }
+    return mapped
   }
 
   // Like the desktop: an op never revives a released process; views redraw

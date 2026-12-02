@@ -9,7 +9,7 @@
  * `withBotMcpServers` / `botMcpServersForSession`.
  */
 
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import type { HarnessId, McpServerConfig } from '@superone/shared/agent-types'
 import type { ResourceProvider } from '@superone/shared/environment/resource-rpc'
 import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
@@ -26,6 +26,7 @@ import {
   type BotToolInventoryCore,
 } from '@superone/runtime/fs/bot-tools'
 import { saveMcpConfig } from '@superone/runtime/fs/mcp-config'
+import { listClaudeScopeMcpConfigs } from '@superone/runtime/fs/mcp-config-claude'
 import { toClaudeSdkMcpEntry, toCodexThreadMcpEntry, type ClaudeSdkMcpEntry, type CodexThreadMcpEntry } from '@superone/runtime/fs/mcp-merge'
 import log from '../logger'
 import { projectSuperoneHome } from '../superone-home'
@@ -176,12 +177,20 @@ export function codexBotMcpServersForSession(sessionId: string | undefined): Rec
       for (const name of resolved.missingSecretsByServer.keys()) missingNames.add(name)
     }
   }
+  // Codex rejects mcp_servers.* entries without command or url as invalid transport.
   for (const name of missingNames) {
     if (!(name in entries)) {
       entries[name] = { command: 'superone-disabled-missing-secret', enabled: false }
     }
   }
   return entries
+}
+
+export function botClaudeProjectMcpServers(sessionId: string | undefined, cwd: string | undefined): Record<string, ClaudeSdkMcpEntry> {
+  const scope = sessionId ? sessionScope?.(sessionId) : null
+  if (!scope || !cwd || resolve(cwd) === resolve(scope.home)) return {}
+  const projectConfigs = listClaudeScopeMcpConfigs('project', cwd).filter((s) => !s.disabled && s.name !== 'superone')
+  return mcpServerEntries(resolveForScope(scope, projectConfigs), toClaudeSdkMcpEntry)
 }
 
 /** The bot's carried servers for one session; empty for a session no bot owns. */
@@ -204,6 +213,12 @@ export function withBotMcpServers(configs: readonly McpServerConfig[], sessionId
 }
 
 /** The bot's servers for a Claude launch; empty for any other session. */
-export function botMcpServersForSession(sessionId: string): Record<string, ClaudeSdkMcpEntry> {
-  return mcpServerEntries(botMcpConfigsForSession(sessionId), toClaudeSdkMcpEntry)
+export function botMcpServersForSession(sessionId: string, cwd?: string): Record<string, ClaudeSdkMcpEntry> {
+  const entries = mcpServerEntries(botMcpConfigsForSession(sessionId), toClaudeSdkMcpEntry)
+  if (cwd) {
+    for (const name of Object.keys(botClaudeProjectMcpServers(sessionId, cwd))) {
+      delete entries[name]
+    }
+  }
+  return entries
 }

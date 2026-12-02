@@ -78,9 +78,12 @@ export function botToolsProtocol(home: string, harnessId: HarnessId): string[] {
   const support = caps?.botToolServers ?? 'home-only'
   const reloadCaps = caps?.botToolReload ?? { mcp: 'rebuild', skill: 'rebuild', miniapp: 'instant' }
   const serversAt = harnessId === 'codex' ? join(home, '.codex', 'config.toml') : join(home, '.mcp.json')
+  const scopeNote = harnessId === 'claude'
+    ? 'Your own tools (isolated from the user\'s global MCP servers):'
+    : 'Your own tools (they are yours alone; the user\'s stay available too):'
   return [
     '',
-    'Your own tools (they are yours alone; the user\'s stay available too):',
+    scopeNote,
     support === 'none'
       ? '- MCP servers: this harness keeps them per user, so you cannot add servers of your own.'
       : `- MCP servers: add them to ${serversAt}${support === 'home-only' ? ' (they reach your Home Thread and routines, not work sessions)' : ''} (reload: ${reloadCaps.mcp}).`,

@@ -1318,8 +1318,9 @@ describe('createProductionTurnRunner multi-dispatch', () => {
     }
   })
 
-  it('attaches bot MCP servers via setMcpServers (not Options.mcpServers) without resending user servers', async () => {
+  it('isolates bot Claude sessions from user global MCP, keeps checkout project MCP, and records setMcpServers errors without failing the turn', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'cbr-claude-bot-'))
+    const repoDir = mkdtempSync(join(tmpdir(), 'cbr-claude-repo-'))
     const home = mkdtempSync(join(tmpdir(), 'cbr-claude-bot-home-'))
     const bin = join(dir, 'claude')
     writeFileSync(bin, '#!/bin/sh\n')
@@ -1334,8 +1335,18 @@ describe('createProductionTurnRunner multi-dispatch', () => {
       JSON.stringify({ mcpServers: { github: { command: 'gh-mcp' } } }),
       'utf8',
     )
+    writeFileSync(
+      join(repoDir, '.mcp.json'),
+      JSON.stringify({ mcpServers: { repo_srv: { command: 'repo-mcp' } } }),
+      'utf8',
+    )
 
-    const setMcpServers = vi.fn(async () => ({ added: [], removed: [], errors: {} }))
+    let setMcpResult: { added: string[]; removed: string[]; errors: Record<string, string> } = {
+      added: [],
+      removed: [],
+      errors: {},
+    }
+    const setMcpServers = vi.fn(async () => setMcpResult)
     const base = bridgeQuery(() => success('live-bot', 'ok'))
     const queryFn = vi.fn(((args: Parameters<ClaudeQueryFn>[0]) => Object.assign(base(args), {
       mcpServerStatus: async () => [],
@@ -1344,7 +1355,7 @@ describe('createProductionTurnRunner multi-dispatch', () => {
     const sdkInstance = { type: 'sdk', name: 'superone', instance: {} }
     const runner = createNodeClaudeTurnRunner({
       binaryPath: bin,
-      resolveProjectPath: () => dir,
+      resolveProjectPath: (pid) => (pid === 'repo-proj' ? repoDir : dir),
       queryFn,
       homeDir: home,
       allowSimulatedFallback: false,
@@ -1367,10 +1378,10 @@ describe('createProductionTurnRunner multi-dispatch', () => {
         signal: new AbortController().signal,
       })
 
-      const spawnCall = queryFn.mock.calls[0]?.[0] as { options?: { mcpServers?: Record<string, unknown> } }
+      const spawnCall = queryFn.mock.calls[0]?.[0] as { options?: { mcpServers?: Record<string, unknown>; strictMcpConfig?: boolean } }
+      expect(spawnCall.options?.strictMcpConfig).toBe(true)
       expect(spawnCall.options?.mcpServers).toEqual({
         superone: sdkInstance,
-        user_srv: { type: 'stdio', command: 'user-mcp' },
       })
       expect(setMcpServers).toHaveBeenCalledWith({
         superone: sdkInstance,
@@ -1378,12 +1389,32 @@ describe('createProductionTurnRunner multi-dispatch', () => {
       })
 
       writeFileSync(join(dir, '.mcp.json'), JSON.stringify({ mcpServers: {} }), 'utf8')
-      const ext = runner as typeof runner & { reloadMcpServers?: (id: string) => Promise<unknown> }
+      const ext = runner as typeof runner & {
+        reloadMcpServers?: (id: string) => Promise<unknown>
+        getMcpServerStatus?: (id: string) => Promise<Array<{ name: string; status: string; error?: string }> | undefined>
+      }
+      setMcpResult = { added: [], removed: [], errors: { broken: 'ENOENT' } }
       await ext.reloadMcpServers?.('bot-s')
       expect(setMcpServers).toHaveBeenLastCalledWith({ superone: sdkInstance })
+      expect(await ext.getMcpServerStatus?.('bot-s')).toEqual([
+        { name: 'broken', status: 'failed', error: 'ENOENT' },
+      ])
+
+      await runner({
+        session: session({ sessionId: 'bot-work', projectId: 'repo-proj' }),
+        text: 'work',
+        onDelta: () => {},
+        signal: new AbortController().signal,
+      })
+      const workSpawn = queryFn.mock.calls[1]?.[0] as { options?: { mcpServers?: Record<string, unknown> } }
+      expect(workSpawn.options?.mcpServers).toEqual({
+        superone: sdkInstance,
+        repo_srv: { type: 'stdio', command: 'repo-mcp' },
+      })
     } finally {
       await runner.disposeAll?.()
       rmSync(dir, { recursive: true, force: true })
+      rmSync(repoDir, { recursive: true, force: true })
       rmSync(home, { recursive: true, force: true })
     }
   })

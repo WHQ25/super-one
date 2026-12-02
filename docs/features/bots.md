@@ -433,9 +433,13 @@ A bot's MCP servers live in its harness's project config in `BOT_HOME`
 mini-apps in its home's app folder (`.superone/apps`, resolved alongside checkout
 work sessions in `mcp/superone-mcp-server.ts`), and custom CLI binaries in
 `BOT_HOME/.tools/bin` (prepended safely into session `PATH` across desktop and
-node runners). `botToolServers` in harness capabilities says how far servers
-carry (`any-cwd` adds carried servers via `withBotMcpServers` / `ensureMcpMerge`,
-`dsh` is `none`).
+node runners). Claude bot sessions run with `strictMcpConfig: true` on both
+desktop (`agent/claude-query.ts`) and node (`claude-turn-runner.ts`), isolating
+them from user-scope `~/.claude.json` MCP servers while keeping `superone`,
+`BOT_HOME/.mcp.json` (synced via `setMcpServers`), and checkout project
+`.mcp.json` entries in work sessions. `botToolServers` in harness capabilities
+says how far servers carry (`any-cwd` adds carried servers via
+`withBotMcpServers` / `ensureMcpMerge`, `dsh` is `none`).
 
 After installing, updating, or removing tools in `BOT_HOME` (auditing untrusted
 packages in `/tmp` before moving them into `BOT_HOME`), a bot's own session

@@ -66,6 +66,7 @@ export interface EnsureMcpMergeOptions extends McpManageOptions {
    */
   reservedNames?: string[]
   harnessId?: HarnessId
+  skipUserScope?: boolean
   skipProjectScope?: boolean
   botHome?: string
   botSecrets?: (name: string) => string | null
@@ -174,9 +175,11 @@ export function ensureMcpMerge(opts: EnsureMcpMergeOptions): EnsureMcpMergeResul
       homeDir: opts.homeDir,
       codexHome: opts.codexHome,
     })
-    const rawListed = opts.skipProjectScope
-      ? listedRaw.filter((cfg) => cfg.scope !== 'project')
-      : listedRaw
+    const rawListed = listedRaw.filter((cfg) => {
+      if (opts.skipUserScope && cfg.scope === 'user') return false
+      if (opts.skipProjectScope && cfg.scope === 'project') return false
+      return true
+    })
     const seenNames = new Set(rawListed.map((cfg) => cfg.name))
     const carried = opts.botHome
       ? botCarriedMcpServersCore(opts.botHome, opts.harnessId ?? opts.provider).filter((cfg) => !seenNames.has(cfg.name))
@@ -209,6 +212,7 @@ export function ensureMcpMerge(opts: EnsureMcpMergeOptions): EnsureMcpMergeResul
         diskNames.push(cfg.name)
       }
     }
+    // Codex rejects mcp_servers.* entries without command or url as invalid transport.
     for (const blocked of blockedCodexNames) {
       if (reserved.has(blocked.toLowerCase()) || blocked in codexMcpServers) continue
       codexMcpServers[blocked] = { command: 'superone-disabled-missing-secret', enabled: false }

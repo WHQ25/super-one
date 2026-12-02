@@ -90,6 +90,19 @@ describe('the user\'s Chrome', () => {
     // Nor are its downloads fetched with the user's Chrome cookies.
     expect(await sessionChromeCookieBrowser('sandbox-bot')).toBeNull()
   })
+
+  it('fails loudly instead of falling back to embedded when host is chrome and no extension is connected', async () => {
+    chrome.connected = false
+    const { sent } = fakeWindow()
+
+    await expect(browserAutomationCall('users-session', 'open', { host: 'chrome', url: 'https://example.com' })).rejects.toThrow(
+      /Chrome extension is not connected/,
+    )
+    await expect(browserAutomationCall('users-session', 'navigate', { tab: 'chrome:chrome:4', url: 'https://example.com' })).rejects.toThrow(
+      /Chrome extension is not connected/,
+    )
+    expect(sent).toHaveLength(0)
+  })
 })
 
 describe('browserAutomationCall', () => {

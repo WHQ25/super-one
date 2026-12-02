@@ -1,6 +1,7 @@
 import type { BrowserWindow, WebContents } from 'electron'
 import { randomUUID } from 'crypto'
 import { AgentIpcChannels } from '@superone/shared/agent-types'
+import { isChromeTabId } from '@superone/shared/chrome-bridge-protocol'
 import log from '../logger'
 import { currentHostActionConnection } from '../mcp/artifact-registry'
 import { rememberTabDriver } from './browser-tab-drivers'
@@ -169,8 +170,21 @@ function dispatchOwned(sessionId: string, op: BrowserAutomationOp, input: unknow
   return sessionPolicy(sessionId).then((policy) => send(policy?.profileId))
 }
 
+const CHROME_EXTENSION_NOT_CONNECTED_ERROR =
+  'Chrome extension is not connected. Connect the SuperOne Chrome extension in Chrome, or omit host to use the embedded browser.'
+
+function requiresChromeBridge(input: unknown): boolean {
+  if (!input || typeof input !== 'object') return false
+  const record = input as { host?: unknown; tab?: unknown }
+  if (record.host === 'chrome') return true
+  if (typeof record.tab === 'string' && isChromeTabId(record.tab)) return true
+  if (Array.isArray(record.tab) && record.tab.some((id) => typeof id === 'string' && isChromeTabId(id))) return true
+  return false
+}
+
 export function browserAutomationCall(sessionId: string, op: BrowserAutomationOp, input: unknown, signal?: AbortSignal): Promise<unknown> {
   if (chromeBridgeIsConnected()) return browserAutomationCallWithChrome(sessionId, op, input, signal)
+  if (requiresChromeBridge(input)) return Promise.reject(new Error(CHROME_EXTENSION_NOT_CONNECTED_ERROR))
   return dispatchLocal(sessionId, op, input, signal)
 }
 
@@ -180,12 +194,20 @@ async function mayUseUserChrome(sessionId: string): Promise<boolean> {
 }
 
 async function browserAutomationCallWithChrome(sessionId: string, op: BrowserAutomationOp, input: unknown, signal?: AbortSignal): Promise<unknown> {
-  if (!(await mayUseUserChrome(sessionId))) return dispatchLocal(sessionId, op, input, signal)
+  if (!(await mayUseUserChrome(sessionId))) {
+    if (requiresChromeBridge(input)) {
+      throw new Error('This session is not allowed to use the Chrome extension.')
+    }
+    return dispatchLocal(sessionId, op, input, signal)
+  }
   const { owner } = ownerFor(sessionId)
   const chrome = await tryChromeBrowserCall(owner, op, input, signal, (innerOp, innerInput, innerSignal) => (
     dispatchOwned(sessionId, innerOp as BrowserAutomationOp, innerInput, innerSignal)
   ))
   if (chrome.routed) return chrome.result
+  if (requiresChromeBridge(input)) {
+    throw new Error(CHROME_EXTENSION_NOT_CONNECTED_ERROR)
+  }
   return dispatchLocal(sessionId, op, input, signal)
 }
 

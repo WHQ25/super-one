@@ -374,6 +374,11 @@ export function authorizeMeshCall(input: {
   grants: readonly MeshGrantView[]
   binding?: boolean
   lookupHarness?: (sessionId: string) => string | null | undefined
+  /**
+   * The call runs in another environment, whose sessions this host cannot
+   * look up: a scoped capability then needs a grant that is not narrowed.
+   */
+  remote?: boolean
 }): MeshAuthz {
   const cases = methodCases(input.method, input.payload)
   if (cases.length === 0) return { ok: false, capability: '', reason: 'unmapped' }
@@ -417,6 +422,7 @@ function decideCase(
     binding?: boolean
     payload?: unknown
     lookupHarness?: (sessionId: string) => string | null | undefined
+    remote?: boolean
     topicIndex?: number
   },
 ): MeshAuthz {
@@ -428,6 +434,9 @@ function decideCase(
   if (grants.length === 0) return { ok: false, capability: row.capability, reason: 'not_granted' }
   if (row.scopeMode === 'unavailable' && grants.every((grant) => isNarrowed(grant, row.capability))) {
     return { ok: false, capability: row.capability, reason: 'unavailable' }
+  }
+  if (input.remote && grants.every((grant) => isNarrowed(grant, row.capability))) {
+    return { ok: false, capability: row.capability, reason: 'not_granted' }
   }
   if (row.scopeMode === 'input') {
     const value = scopeValue(row, input.payload, input.lookupHarness, input.topicIndex)

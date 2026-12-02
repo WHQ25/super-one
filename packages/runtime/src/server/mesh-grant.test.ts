@@ -431,6 +431,79 @@ describe('mesh grant gate', () => {
     }
   })
 
+  it("authorizes a member's call to another environment by its grants here before routing it", async () => {
+    const nodeHome = mkdtempSync(join(tmpdir(), 'superone-mesh-grant-'))
+    dirs.push(nodeHome)
+    const routed: string[] = []
+    const call = async (who: AuthenticatedClient, method: string, payload: unknown) => {
+      const replies: Array<{ requestId?: string; error?: { code?: string; message?: string } }> = []
+      const rpc = createConnectionRpc({
+        identity: { environmentId: 'env-1', aliases: [] },
+        client: who,
+        wire: {
+          reply: (message) => { replies.push(message as { requestId?: string; error?: { code?: string } }) },
+          push() {},
+          startFraming() {},
+          tunnel() {},
+          read: () => undefined,
+          flow: { congested: () => false, onDrain: () => () => {}, budgetBytes: 1024 },
+          close() {},
+        },
+        route: 'lan',
+        surface: 'phone',
+        context: { ...host(nodeHome), identity: { environmentId: 'env-1', aliases: [] } } as never,
+        dispatch: dispatchRpc,
+        routeRpc: async (environmentId, routedMethod) => {
+          routed.push(`${environmentId} ${routedMethod}`)
+          return { result: { ok: true } }
+        },
+        isRevoked: () => false,
+        close: () => {},
+      })
+      await rpc(() => ({
+        type: 'handshake',
+        requestId: 'h',
+        payload: { protocol: { ...PROTOCOL_GENERATION }, databaseSchema: { ...DATABASE_SCHEMA_GENERATION } },
+      }))
+      await rpc(() => ({
+        type: 'rpc',
+        requestId: 'r',
+        method,
+        protocolVersion: PROTOCOL_GENERATION.current,
+        environmentId: 'env-node',
+        idempotencyKey: 'k',
+        payload,
+      }))
+      rpc.dispose()
+      return replies.find((message) => message.requestId === 'r')
+    }
+    const port = meshRpcPort(nodeHome)
+    const write = { terminalId: 't1', data: 'id\n' }
+
+    expect((await call(client('member-a'), 'terminal.write', write))?.error).toMatchObject({ code: 'forbidden', message: 'not granted: agent' })
+    expect((await call(client('member-a'), 'session.list', {}))?.error).toMatchObject({ code: 'forbidden' })
+    expect(routed).toEqual([])
+
+    port.setGrants({ memberFingerprint: 'member-a', grants: [{ capability: 'agent', scope: { harness: ['codex'] } }] })
+    expect((await call(client('member-a'), 'session.list', {}))?.error).toMatchObject({ code: 'forbidden' })
+    // The node's session cannot be looked up here, so its harness cannot be checked against the narrowed grant.
+    expect((await call(client('member-a'), 'session.send', { sessionId: 'remote-claude', text: 'hi' }))?.error)
+      .toMatchObject({ code: 'forbidden', message: 'not granted: agent' })
+    expect((await call(client('member-a'), 'topic.subscribe', {
+      subscriptionId: 'sub',
+      topics: [{ kind: 'session', environmentId: 'env-node', sessionId: 'remote-claude' }],
+    }))?.error).toMatchObject({ code: 'forbidden', message: 'not granted: agent' })
+    expect(routed).toEqual([])
+
+    port.setGrants({ memberFingerprint: 'member-a', grants: [{ capability: 'agent' }] })
+    expect((await call(client('member-a'), 'terminal.write', write))?.error).toBeUndefined()
+    expect(routed).toEqual(['env-node terminal.write'])
+
+    // A paired (non-mesh) phone keeps routing as before.
+    expect((await call({ ...client('legacy'), mesh: false, meshFingerprint: undefined }, 'terminal.write', write))?.error).toBeUndefined()
+    expect(routed).toEqual(['env-node terminal.write', 'env-node terminal.write'])
+  })
+
   it('requires an agent grant matching the session harness to view session artifacts', async () => {
     const nodeHome = mkdtempSync(join(tmpdir(), 'superone-mesh-grant-'))
     dirs.push(nodeHome)

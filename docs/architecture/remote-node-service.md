@@ -1830,7 +1830,11 @@ one that covers the call. `speech.transcribe` is served when granted.
 
 The version-2 channel is [relay-crypto.md](relay-crypto.md#mesh-channel).
 An accepted member gets a mesh client session. The RPC surface is `phone`
-only when that entry's kind is `phone`. A desktop or node that offers a
+only when that entry's kind is `phone`. A member's call that a host routes
+to another environment with its own credentials (the desktop phone link) is
+checked against the member's grants on that host first, without that host's
+session bindings; a grant narrowed to some harnesses does not reach another
+environment. A desktop or node that offers a
 capability keeps its listener up with no controller. A phone does not.
 
 A CLI node serving a phone entry handles `session.restore`, `session.list`,

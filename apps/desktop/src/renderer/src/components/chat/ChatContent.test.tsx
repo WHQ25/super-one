@@ -213,7 +213,7 @@ vi.mock('./prompts/AskUserQuestionPrompt', () => ({ AskUserQuestionPrompt: () =>
 vi.mock('./CursorApiKeyDialog', () => ({ CursorApiKeyDialog: () => <div data-testid="cursor-api-key-dialog" /> }))
 vi.mock('./TodoPopup', () => ({ TodoPopup: () => <div data-testid="todo-popup" /> }))
 vi.mock('./prompts/PlanApprovalPrompt', () => ({ PlanApprovalPrompt: () => <div data-testid="plan-approval" /> }))
-vi.mock('./CodexPlanFullscreenView', () => ({ CodexPlanFullscreenView: () => <div data-testid="codex-plan-fullscreen" /> }))
+vi.mock('./plan/CodexPlanFullscreenView', () => ({ CodexPlanFullscreenView: () => <div data-testid="codex-plan-fullscreen" /> }))
 
 class MockResizeObserver {
   observe(): void {}

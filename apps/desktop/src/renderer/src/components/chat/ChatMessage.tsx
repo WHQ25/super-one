@@ -18,7 +18,7 @@ import { SubagentBlock } from './subagent/SubagentBlock'
 import { WorkflowBlock } from './workflow/WorkflowBlock'
 import { DesktopTranscriptFold } from './DesktopTranscriptFold'
 import { buildCompactTurn, turnDisplayContent } from '@superone/chat-view/presenters/turn-content'
-import { useTurnPlanApproval } from './use-turn-plan-approval'
+import { useTurnPlanApproval } from './plan/use-turn-plan-approval'
 import { GeneratedMediaGalleryBlock } from './GeneratedMediaGalleryBlock'
 import { FileIcon } from '@superone/ui/components/ui/FileIcon'
 import { getActiveSessionView, useActiveSession, useChatStore, useSessionScope } from '@/stores/chat'
@@ -63,7 +63,7 @@ import {
   type TurnBodyPresenterRuntime,
   type TurnTextPresenterProps,
 } from '@superone/chat-view/presenters/TurnBody'
-import { PlanBlock } from './PlanBlock'
+import { PlanBlock } from './plan/PlanBlock'
 import {
   groupContent,
   useGroupedContent,

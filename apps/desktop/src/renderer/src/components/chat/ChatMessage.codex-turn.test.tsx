@@ -8,7 +8,7 @@ import { withCodexContent } from '@superone/shared/codex-content'
 import { createDefaultPerSessionState, createDefaultProjectState, SessionScopeProvider, useChatStore } from '@/stores/chat'
 import { useAppStore } from '@/stores/app'
 import { useMiniAppStore } from '@/stores/miniapp'
-import { PlanFullscreenContext } from './plan-fullscreen-context'
+import { PlanFullscreenContext } from './plan/plan-fullscreen-context'
 
 vi.mock('./CopyableMarkdown', async (importOriginal) => ({
   ...await importOriginal<typeof import('./CopyableMarkdown')>(),

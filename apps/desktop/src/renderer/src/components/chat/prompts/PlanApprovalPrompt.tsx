@@ -13,8 +13,8 @@ import {
   formatApprovedPlanReviewMessage,
   formatPlanFeedback,
   type PlanLineComment,
-} from '../plan-feedback'
-import { PlanLineReview } from '../PlanLineReview'
+} from '../plan/plan-feedback'
+import { PlanLineReview } from '../plan/PlanLineReview'
 import { isFocusInChat, useChatRootRef } from '../is-focus-in-chat'
 import { claimDecisionFocus, leaveDecisionField, setDecisionKeyboardPolicy, shouldSuppressDecisionShortcut } from '../composer/composer-slot/decision-composer-policy'
 

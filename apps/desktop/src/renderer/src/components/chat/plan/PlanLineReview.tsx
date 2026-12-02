@@ -16,22 +16,22 @@ import {
   selectionTopRightViewport,
   type HighlightBand,
   type ViewportCorner,
-} from './plan-annotation-dom'
+} from '../plan-annotation-dom'
 import {
   stickyForComment,
   stickyForDraft,
   type StickySwatch,
-} from './plan-sticky-palette'
+} from '../plan-sticky-palette'
 import {
   MarkerStroke,
   StickyNoteEditor,
   StickyPinButton,
   markerBlendMode,
   strokeSeed,
-} from './plan-sticky-visuals'
+} from '../plan-sticky-visuals'
 import { useIsDark } from '@/hooks/use-is-dark'
 import { Z_CLASS } from '@/lib/z-layers'
-import { CopyableMarkdown } from './CopyableMarkdown'
+import { CopyableMarkdown } from '../CopyableMarkdown'
 
 export interface PlanLineReviewProps {
   planContent: string

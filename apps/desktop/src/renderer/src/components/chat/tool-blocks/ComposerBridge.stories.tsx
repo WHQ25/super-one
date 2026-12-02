@@ -3,8 +3,8 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { ComposerViewPorts, ComposerViewRequest } from '@superone/shared/composer-view-bridge'
 import type { SuperOneComposerOutcome } from '@superone/shared/composer-api'
 import { admitInputRequestSpec, inputRequestMessageText, inputRequestMeta } from '@superone/shared/input-request'
-import { InputRequestForm } from './prompts/InputRequestPrompt'
-import { WidgetBlock } from './tool-blocks/WidgetBlock'
+import { InputRequestForm } from '../prompts/InputRequestPrompt'
+import { WidgetBlock } from './WidgetBlock'
 
 type Form = { request: ComposerViewRequest; resolve: (outcome: SuperOneComposerOutcome) => void }
 

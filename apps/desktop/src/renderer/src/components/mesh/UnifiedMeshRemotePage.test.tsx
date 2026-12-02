@@ -200,6 +200,7 @@ describe('UnifiedMeshRemotePage', () => {
     expect(screen.getByRole('button', { name: 'Link Desktop Mesh' })).toBeInTheDocument()
     expect(screen.getByText('Capabilities Shared With This Device')).toBeInTheDocument()
     expect(document.querySelector('[data-mesh-incoming-summary]')).toHaveTextContent('GPU Node')
+    expect(document.querySelector('[data-mesh-node-drawer] .overflow-y-auto')).toHaveClass('[scrollbar-gutter:stable]')
   })
 
   it('renders unified category views for desktop, node, and phone', async () => {

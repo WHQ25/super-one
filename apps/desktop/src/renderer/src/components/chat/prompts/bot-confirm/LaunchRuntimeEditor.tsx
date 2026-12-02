@@ -5,7 +5,7 @@ import { launchDefaultsFromConfig } from '@superone/shared/agent-launch-defaults
 import { agentProfileOptionRows, agentProfileOptionsForModel, isModelBoundOption, setAgentProfileOptionRow, type AgentProfileOptionKey } from '@superone/shared/agent-launch-options'
 import { resolveHarnessControls } from '@/harness-ui/controls'
 import type { LaunchModelPatch } from '@/harness-ui/launch-model'
-import { LaunchSettingsBar } from '../chat/launch-settings-bar'
+import { LaunchSettingsBar } from '../../launch-settings-bar'
 
 const P = 'chat.permission.launchRuntime'
 

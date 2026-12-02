@@ -14,7 +14,7 @@ vi.mock('@/stores/chat', () => ({
   useScopedSessionActions: () => ({ respondToPermission: vi.fn() }),
 }))
 
-vi.mock('../../launch-runtime/LaunchRuntimeEditor', () => ({
+vi.mock('./bot-confirm/LaunchRuntimeEditor', () => ({
   LaunchRuntimeEditor: ({ catalogMode, editor, draft }: { catalogMode?: string; editor: { agent?: { id: string } }; draft: { model?: string } }) => (
     <div data-testid="launch-runtime-editor" data-catalog-mode={catalogMode} data-agent-id={editor.agent?.id ?? ''} data-model={draft.model ?? ''} />
   ),

@@ -13,6 +13,7 @@ import { ConnectionDelivery } from '../stream/delivery/connection-delivery'
 import { deliveryPolicy, type ClientSurface, type ConnectionRoute } from '../stream/delivery-policy'
 import type { ControlLeaseService } from '../lease/control-lease'
 import { watchMeshGrants } from '../mesh/grant-watch'
+import { authorizeMeshCall } from '@superone/shared/environment/capability-registry'
 import type { ControlLease } from '@superone/shared/environment'
 import { TRANSCRIPT_WINDOW_METHOD } from '@superone/shared/environment/transcript-window'
 
@@ -110,7 +111,18 @@ export function createConnectionRpc<C extends NodeRpcRequestContext>(opts: Conne
       }
     },
   }
-  const nodeHome = (opts.context as { mesh?: { nodeHome?: string } }).mesh?.nodeHome
+  const meshPort = (opts.context as {
+    mesh?: { nodeHome?: string; grantsFor?(fingerprint: string): Array<{ capability: string; scope?: Record<string, unknown> | null }> }
+  }).mesh
+  const nodeHome = meshPort?.nodeHome
+  // A mesh member holds every scope, so the host's scope check passes it. A
+  // tunnel reaches any local port, as a terminal here can, so it also needs
+  // the grant a terminal needs (`agent`), read again for every stream.
+  const meshTunnelGranted = (): boolean => {
+    if (client.mesh !== true) return true
+    const grants = client.meshFingerprint && meshPort?.grantsFor ? meshPort.grantsFor(client.meshFingerprint) : []
+    return authorizeMeshCall({ method: 'terminal.create', grants }).ok
+  }
   const stopGrantWatch = client.mesh === true && client.meshFingerprint && nodeHome
     ? watchMeshGrants(nodeHome, client.meshFingerprint, (reason) => {
         streams.fail?.(reason)
@@ -134,7 +146,7 @@ export function createConnectionRpc<C extends NodeRpcRequestContext>(opts: Conne
         if (!negotiatedGeneration) return
         tunnel ??= createLoopbackTunnelServer({
           send: wire.tunnel,
-          allowed: () => !opts.isRevoked(client.clientSessionId) && (opts.loopbackTunnel?.allowed(client) ?? false),
+          allowed: () => !opts.isRevoked(client.clientSessionId) && (opts.loopbackTunnel?.allowed(client) ?? false) && meshTunnelGranted(),
           blockedPorts: opts.loopbackTunnel?.blockedPorts,
         })
         tunnel.receive(received.bytes)

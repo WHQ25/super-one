@@ -1849,7 +1849,9 @@ refused. A provider confirmation is a `permission` interaction
 (`mesh_confirmation`) that the controller answers. The deadline does not run
 while that confirmation is pending. With no confirmation route the tool
 fails closed. `files_read` and `files_write` still require `workspace:read`
-and `workspace:write`. `terminal_*` still requires `terminal:operate`.
+and `workspace:write`. `terminal_*` still requires `terminal:operate`. A
+loopback tunnel stream from a member needs the `agent` grant, read again for
+each stream.
 
 `environment.descriptor` lists members with what they offer and what the
 caller holds. While the mesh is on, `environment_get_info` carries what each

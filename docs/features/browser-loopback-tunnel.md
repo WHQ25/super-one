@@ -148,6 +148,7 @@ retries the request.
 |---|---|
 | Capability `loopbackTunnelV1`; the desktop sends no tunnel frame without it | `capabilities.ts`, `EnvironmentHost.openLoopbackStream` |
 | `terminal:operate` scope; revoked clients are refused per stream | `node-server.ts` |
+| A device mesh member also needs the `agent` grant a terminal needs, read per stream | `connection-rpc.ts` |
 | Loopback only: SOCKS requests for other hosts are refused, and the node dials `127.0.0.1` then `::1` and nothing else | `loopback-proxy.ts`, `loopback-dial.ts` |
 | The HTTP/2 proxy answers 403 for a non-loopback `:authority`, a blocked port and a client that lost access, per request | `loopback-h2-proxy.ts` |
 | The node's own RPC port is not reachable through the tunnel | `node-server.ts` |
@@ -156,7 +157,9 @@ retries the request.
 | Both listeners bind `127.0.0.1` and serve only sockets of this OS user | `loopback-peer-owner.ts` |
 
 The scope is the terminal one because a client that may run a terminal on the
-node can already reach every local port there. Chromium's proxy clients do not
+node can already reach every local port there. A mesh member holds every
+scope, so for it the same reasoning applies to its grant: a stream opens only
+while it holds `agent`, the capability that covers terminals. Chromium's proxy clients do not
 authenticate here, so a listener identifies its peer by socket ownership:
 `/proc/net/tcp*` on Linux, `lsof` on macOS. A connection whose owner cannot be
 read is refused. Windows has no such lookup and is not checked: another local

@@ -1,12 +1,15 @@
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { createServer, type AddressInfo } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
+import { TunnelMux } from '@superone/shared/environment/loopback-tunnel'
 import { ALL_AUTH_SCOPES, DATABASE_SCHEMA_GENERATION, PROTOCOL_GENERATION } from '@superone/shared/environment'
 import { generateEd25519KeyPair } from '../crypto/crypto-util'
 import { addMeshMember, createMesh, meshRpcPort, meshStatus, removeMeshMember } from '../mesh'
 import type { AuthenticatedClient } from './auth-service'
 import { createConnectionRpc } from './connection-rpc'
+import { ReceivedTunnelFrame } from './connection-wire'
 import { dispatchRpc } from './rpc-dispatch'
 import type { HostRpcContext } from './rpc-context'
 
@@ -361,6 +364,71 @@ describe('mesh grant gate', () => {
     })
     expect(meshStatus(nodeHome).members?.some((entry) => entry.key === member.fingerprint)).toBe(true)
     expect(base.mesh?.grantsFor?.(member.fingerprint)).toEqual([])
+  })
+
+  it('opens a loopback tunnel stream for a member only while it holds the agent grant', async () => {
+    const nodeHome = mkdtempSync(join(tmpdir(), 'superone-mesh-grant-'))
+    dirs.push(nodeHome)
+    const target = createServer((socket) => { socket.on('error', () => {}); socket.end('ok') })
+    await new Promise<void>((resolve) => target.listen(0, '127.0.0.1', resolve))
+    const port = (target.address() as AddressInfo).port
+    const connect = (who: AuthenticatedClient) => {
+      let controller: TunnelMux | null = null
+      const rpc = createConnectionRpc({
+        identity: { environmentId: 'env-1', aliases: [] },
+        client: who,
+        wire: {
+          reply() {},
+          push() {},
+          startFraming() {},
+          tunnel: (frame) => { setImmediate(() => controller?.receive(frame)) },
+          read: () => undefined,
+          flow: { congested: () => false, onDrain: () => () => {}, budgetBytes: 1024 },
+          close() {},
+        },
+        route: 'lan',
+        surface: 'desktop',
+        context: { ...host(nodeHome), identity: { environmentId: 'env-1', aliases: [] } } as never,
+        dispatch: dispatchRpc,
+        isRevoked: () => false,
+        close: () => {},
+        loopbackTunnel: { allowed: () => true },
+      })
+      controller = new TunnelMux({ send: (frame) => { setImmediate(() => void rpc(() => new ReceivedTunnelFrame(frame))) } })
+      const open = () => new Promise<string>((resolve) => {
+        const stream = controller!.open({ port }, {
+          onOpened: () => { resolve('opened'); stream.end() },
+          onClose: (reason) => resolve(reason ?? 'closed'),
+        })
+      })
+      return { rpc, open }
+    }
+    try {
+      const member = connect(client('member-a'))
+      await member.rpc(() => ({
+        type: 'handshake',
+        requestId: 'h',
+        payload: { protocol: { ...PROTOCOL_GENERATION }, databaseSchema: { ...DATABASE_SCHEMA_GENERATION } },
+      }))
+      expect(await member.open()).toBe('forbidden')
+      expect(meshRpcPort(nodeHome).setGrants({ memberFingerprint: 'member-a', grants: [{ capability: 'agent' }] })).toEqual({ ok: true })
+      expect(await member.open()).toBe('opened')
+      expect(meshRpcPort(nodeHome).setGrants({ memberFingerprint: 'member-a', grants: [{ capability: 'browser' }] })).toEqual({ ok: true })
+      expect(await member.open()).toBe('forbidden')
+      member.rpc.dispose()
+
+      // A paired (non-mesh) client keeps the host's scope check alone.
+      const legacy = connect({ ...client('legacy'), mesh: false, meshFingerprint: undefined })
+      await legacy.rpc(() => ({
+        type: 'handshake',
+        requestId: 'h',
+        payload: { protocol: { ...PROTOCOL_GENERATION }, databaseSchema: { ...DATABASE_SCHEMA_GENERATION } },
+      }))
+      expect(await legacy.open()).toBe('opened')
+      legacy.rpc.dispose()
+    } finally {
+      await new Promise<void>((resolve) => target.close(() => resolve()))
+    }
   })
 
   it('requires an agent grant matching the session harness to view session artifacts', async () => {

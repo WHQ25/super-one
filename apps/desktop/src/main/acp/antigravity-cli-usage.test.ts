@@ -5,11 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { antigravityAccountProviderId } from '@superone/shared/antigravity-auth'
 import { antigravityAccountStore } from './antigravity-profile'
 import {
+  ANTIGRAVITY_USAGE_CLI_ARGS,
   clearAntigravityUsageCache,
   ensureAntigravityCliHome,
   parseAntigravityCliUsageOutput,
   readAntigravityRateLimits,
-} from './antigravity-usage'
+} from './antigravity-cli-usage'
 
 const SAMPLE_CLI_OUTPUT = JSON.stringify({
   conversation_id: '',
@@ -86,7 +87,8 @@ describe('antigravity-cli-usage', () => {
     clearAntigravityUsageCache()
   })
 
-  it('parses agy -p /usage JSON output, sorts 5h before weekly, and drops epoch zero reset times', () => {
+  it('parses agy usage --json output, sorts 5h before weekly, and drops epoch zero reset times', () => {
+    expect(ANTIGRAVITY_USAGE_CLI_ARGS).toEqual(['usage', '--json'])
     const windows = parseAntigravityCliUsageOutput(SAMPLE_CLI_OUTPUT)
     expect(windows).toEqual([
       {

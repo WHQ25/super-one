@@ -221,12 +221,12 @@ describe('Grok settings and launch resolution', () => {
         if (err instanceof HarnessNotReadyError) {
           expect(err.harnessId).toBe('acp-antigravity')
           expect(err.state).toBe('incompatible')
-          expect(err.message).toContain('1.5.16')
+          expect(err.message).toContain('1.5.22')
         }
       }
 
-      expect(() => assertExternalCliVersionCompatible('acp-antigravity', '1.5.15')).toThrow(HarnessNotReadyError)
-      expect(() => assertExternalCliVersionCompatible('acp-antigravity', '1.5.16')).not.toThrow()
+      expect(() => assertExternalCliVersionCompatible('acp-antigravity', '1.5.21')).toThrow(HarnessNotReadyError)
+      expect(() => assertExternalCliVersionCompatible('acp-antigravity', '1.5.22')).not.toThrow()
       expect(() => assertExternalCliVersionCompatible('acp-grok', '1.0.91')).toThrow(HarnessNotReadyError)
       expect(() => assertExternalCliVersionCompatible('acp-grok', '1.0.92')).not.toThrow()
       expect(() => assertExternalCliVersionCompatible('opencode', '1.9.9')).toThrow(HarnessNotReadyError)

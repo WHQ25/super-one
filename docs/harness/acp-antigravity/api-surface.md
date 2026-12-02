@@ -1,12 +1,12 @@
 # Antigravity (ACP) API surface
 
-Minimum CLI version: `agy >= 1.5.16` (`@agentclientprotocol/sdk` `^1.4.0`)
+Minimum CLI version: `agy >= 1.5.22` (`@agentclientprotocol/sdk` `^1.4.0`)
 
 ## Connection & Lifecycle
 
 | Name | Status | Usage | Code |
 |---|---|---|---|
-| `initialize` | `used` | Handshake with `protocolVersion: 1`; enforces `agentInfo.version >= 1.5.16` (`assertExternalCliVersionCompatible`), reads `authMethods`, and infers Streamable HTTP MCP support (`mcp.http`) from `_meta.antigravity` / `agentInfo` | `apps/desktop/src/main/acp/acp-runtime.ts`, `apps/desktop/src/main/acp/acp-capabilities.ts`, `apps/desktop/src/main/harness/resolve-runtime.ts` |
+| `initialize` | `used` | Handshake with `protocolVersion: 1`; enforces `agentInfo.version >= 1.5.22` (`assertExternalCliVersionCompatible`), reads `authMethods`, and infers Streamable HTTP MCP support (`mcp.http`) from `_meta.antigravity` / `agentInfo` | `apps/desktop/src/main/acp/acp-runtime.ts`, `apps/desktop/src/main/acp/acp-capabilities.ts`, `apps/desktop/src/main/harness/resolve-runtime.ts` |
 | `authenticate` | `used` | Authenticates using configured `methodId` (`oauth-personal`, `oauth-business`, `gemini-api-key`, `agent-platform`), reusing native `~/.gemini` and OS Keyring OAuth credentials while aborting interactive OAuth URL prompts during session startup | `apps/desktop/src/main/acp/antigravity-runtime-bridge.ts#authenticateAntigravityRuntime` |
 | `session/new` | `used` | Starts an Antigravity session with workspace `cwd`, `additionalDirectories`, Streamable HTTP `superone` + user MCP servers, and `_meta.antigravity.systemPrompt.append`; extracts `models`, `modes`, and `configOptions` (overlaying suffixed `models.availableModels` onto `configOptions` base models to derive per-model `supportsEffort` / `supportedEffortLevels`, while ignoring Antigravity's permission `mode` select) | `apps/desktop/src/main/acp/acp-runtime.ts`, `apps/desktop/src/main/acp/acp-config.ts`, `packages/shared/src/harness/acp-mode-catalog.ts` |
 | `session/resume` / `session/load` | `used` | Resumes an existing session by `sessionId` when supported, preserving `_meta.antigravity.systemPrompt.append` and `models.availableModels` metadata | `apps/desktop/src/main/acp/antigravity-runtime-bridge.ts#resumeAntigravitySession` |
@@ -16,6 +16,7 @@ Minimum CLI version: `agy >= 1.5.16` (`@agentclientprotocol/sdk` `^1.4.0`)
 | `session/set_mode` | `used` | Selects the active ACP session mode (`default` or `plan` only; `agy` `1.5.3` rejects `auto`/`bypassPermissions` with `-32602`, so `auto` and `bypassPermissions` use CLI launch flags `--sandbox` / `--dangerously-skip-permissions` plus runtime restart + `session/resume`) | `apps/desktop/src/main/acp/antigravity-runtime-bridge.ts`, `apps/desktop/src/main/session/backends/acp-backend.ts` |
 | `session/set_config_option` | `used` | Applies reasoning effort / thinking level (`category === 'thought_level'`) | `apps/desktop/src/main/acp/acp-runtime.ts` |
 | `logout`, `session/list`, `session/close` | `backlog` | Present in `(*ACPServer).handleRequest` (`1.5.3`); SuperOne manages auth sign-out and session archive/teardown via `AntigravityAuthService` and process lifecycle | `docs/harness/acp-antigravity/backlog.md` |
+| `agy usage --json` | `used` | Probes account quota windows via the native `agy usage --json` CLI subcommand (`>= 1.5.22`) instead of `-p /usage --output-format json` | `apps/desktop/src/main/acp/antigravity-cli-usage.ts`, `apps/desktop/src/main/acp/antigravity-usage.ts` |
 
 ## Session Updates & Permissions
 

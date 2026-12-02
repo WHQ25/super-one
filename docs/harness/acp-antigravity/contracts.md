@@ -88,14 +88,14 @@ Non-obvious upstream behaviors that SuperOne depends on.
 - **SuperOne code**: `apps/desktop/src/main/acp/antigravity-usage.ts`
 - **Guard**: `apps/desktop/src/main/acp/antigravity-protocol.test.ts`
 
-## 11. External CLI minimum version (`agy >= 1.5.16`), live background task/subagent tracking, and retirement of legacy `< 1.5.15` wakeup workaround
+## 11. External CLI minimum version (`agy >= 1.5.22`), live background task/subagent tracking, and retirement of legacy `< 1.5.15` wakeup workaround
 
 - **Behavior**:
   1. Asynchronous background execution in `agy` spans `invoke_subagent`, backgrounded `run_command` (when exceeding `WaitMsBeforeAsync`), `schedule`, `run_workflow`, and `swarm` (`action: "add"`).
   2. Upstream fixes:
      - In `agy` `1.5.15`, `agy acp` keeps `session/prompt` open across non-daemon background task and subagent wake-ups until that work finishes, streaming all wakeup steps and reporting combined token usage natively on the ACP wire (while daemon tasks such as dev servers still let the turn end immediately). `session/cancel` also closes in-progress tool calls cleanly.
      - In `agy` `1.5.16`, subagent and workflow permission requests, form prompts, and questions forward natively to the ACP client without stalling for 60 seconds.
-  3. SuperOne enforces a strict external CLI minimum version gate (`EXTERNAL_CLI_MIN_VERSIONS['acp-antigravity'] = '1.5.16'`, alongside `acp-grok >= 1.0.92` and `opencode >= 2.0.0`):
+  3. SuperOne enforces a strict external CLI minimum version gate (`EXTERNAL_CLI_MIN_VERSIONS['acp-antigravity'] = '1.5.22'`, alongside `acp-grok >= 1.0.92` and `opencode >= 2.0.0`):
      - Outdated CLIs are marked `state: 'incompatible'` (`diagnostic.code = 'incompatible'`) in harness discovery, readiness probes, and Settings → Harnesses (with an inline one-click upgrade block), and blocked fail-closed (`HarnessNotReadyError`) before process launch and on `initialize` `agentInfo.version`.
      - Because `agy >= 1.5.16` handles wakeups natively on the ACP wire, the legacy `< 1.5.15` transcript-replay wakeup workaround (`acp_wake_*` bubble synthesis, `idleWatchStepIndex` polling, `resumeInteractionStream`, and pre-`user_message_chunk` replay suppression) has been removed completely.
      - SuperOne retains live in-turn progress tracking for subagents, swarm workers, workflows, and background `Bash` tasks (`task_started`, `task_progress`, `subagent_usage`, `watchBashOutput`, `pollWorkflowTaskProgress`, `task_notification`, `Bash` `tool_result` + `outputPath` backfill from `<SYSTEM_MESSAGE>`, saved image paths, and kill reconciliation).

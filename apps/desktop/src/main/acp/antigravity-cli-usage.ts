@@ -17,6 +17,7 @@ import { parseAntigravityQuotaSummary } from './antigravity-usage'
 const CLI_USAGE_TIMEOUT_MS = 15_000
 const SUCCESS_CACHE_TTL_MS = 5 * 60_000
 const EMPTY_CACHE_TTL_MS = 60_000
+export const ANTIGRAVITY_USAGE_CLI_ARGS = ['usage', '--json'] as const
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' && !Array.isArray(value)
@@ -125,7 +126,7 @@ function defaultRunAntigravityUsageCli(opts: {
       resolvePromise(value)
     }
 
-    const child = spawn(opts.command, ['-p', '/usage', '--output-format', 'json'], {
+    const child = spawn(opts.command, [...ANTIGRAVITY_USAGE_CLI_ARGS], {
       cwd: opts.cwd,
       env: opts.env,
       stdio: ['ignore', 'pipe', 'pipe'],

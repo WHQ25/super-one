@@ -101,18 +101,18 @@ describe('external CLI version probe and compatibility gating', () => {
     expect(evaluateExternalCliCompatibility('acp-antigravity', bin)).toMatchObject({
       compatible: false,
       version: '1.5.10',
-      minVersion: '1.5.16',
+      minVersion: '1.5.22',
     })
 
-    writeFakeCli(dir, 'agy', 'agy 1.5.18')
+    writeFakeCli(dir, 'agy', 'agy 1.5.22')
     const future = new Date(Date.now() + 5_000)
     utimesSync(bin, future, future)
 
-    expect(probeExternalCliVersion(bin)).toBe('1.5.18')
+    expect(probeExternalCliVersion(bin)).toBe('1.5.22')
     expect(evaluateExternalCliCompatibility('acp-antigravity', bin)).toEqual({
       compatible: true,
-      version: '1.5.18',
-      minVersion: '1.5.16',
+      version: '1.5.22',
+      minVersion: '1.5.22',
     })
   })
 
@@ -129,7 +129,7 @@ describe('external CLI version probe and compatibility gating', () => {
     expect(agyStatus.state).toBe('incompatible')
     expect(agyStatus.runtimeVersion).toBe('1.5.3')
     expect(agyStatus.diagnostic?.code).toBe('incompatible')
-    expect(agyStatus.diagnostic?.message).toContain('1.5.16')
+    expect(agyStatus.diagnostic?.message).toContain('1.5.22')
     expect(agyStatus.diagnostic?.message).toContain('1.5.3')
 
     const grokStatus = enableAcpGrok(manager, { command: grokBin, args: [] })
@@ -155,7 +155,7 @@ describe('external CLI version probe and compatibility gating', () => {
 
     expect(assertSessionHarnessRuntimeReady('acp-antigravity', manager, resolver)).toMatchObject({
       ok: false,
-      reason: expect.stringContaining('1.5.16'),
+      reason: expect.stringContaining('1.5.22'),
     })
     expect(assertSessionHarnessRuntimeReady('acp-grok', manager, resolver)).toMatchObject({
       ok: false,
@@ -179,7 +179,7 @@ describe('external CLI version probe and compatibility gating', () => {
       state: 'incompatible',
     })
 
-    writeFakeCli(agyDir, 'agy', 'agy 1.5.18')
+    writeFakeCli(agyDir, 'agy', 'agy 1.5.22')
     writeFakeCli(grokDir, 'grok', 'grok 1.0.92')
     writeFakeCli(ocDir, 'opencode', 'opencode 2.0.1')
     clearExternalCliVersionCache()
@@ -189,7 +189,7 @@ describe('external CLI version probe and compatibility gating', () => {
       transitioned: true,
       state: 'ready',
     })
-    expect(manager.get('acp-antigravity').runtimeVersion).toBe('1.5.18')
+    expect(manager.get('acp-antigravity').runtimeVersion).toBe('1.5.22')
 
     expect(probeHarnessReadiness(manager, 'acp-grok', { resolver })).toMatchObject({
       ok: true,

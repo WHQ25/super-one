@@ -11,11 +11,14 @@ import { Toaster } from 'sonner'
 import i18n from 'i18next'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 
-mockIpc('app', 'getMediaServerPort', async () => 6006)
-mockIpc('app', 'getGitInfo', async () => null)
-mockIpc('app', 'collaborationMailbox', Object.assign(() => {}, { list: async () => [], onChanged: () => () => {} }))
-for (const method of ['listPlatforms', 'listCredentials', 'listBindings', 'claudeListAccounts']) mockIpc('app', method, async () => [])
-mockIpc('app', 'getScheduledSend', async () => null)
+/** Mocks every story in this file uses; registered per story because the preview resets them. */
+function mockStoryIpc(): void {
+  mockIpc('app', 'getMediaServerPort', async () => 6006)
+  mockIpc('app', 'getGitInfo', async () => null)
+  mockIpc('app', 'collaborationMailbox', Object.assign(() => {}, { list: async () => [], onChanged: () => () => {} }))
+  for (const method of ['listPlatforms', 'listCredentials', 'listBindings', 'claudeListAccounts']) mockIpc('app', method, async () => [])
+  mockIpc('app', 'getScheduledSend', async () => null)
+}
 
 const projectPath = '/storybook/shared-draft'
 const sessionId = 'draft-preview'
@@ -83,7 +86,7 @@ function DraftPreview({ narrow = false, busy = false, failure = false, attachmen
   </div>
 }
 
-const meta = { title: 'Chat/ChatComposerShell', component: ChatComposerShell, args: { showTodoPopup: false }, parameters: { layout: 'padded' } } satisfies Meta<typeof ChatComposerShell>
+const meta = { title: 'Chat/ChatComposerShell', beforeEach: mockStoryIpc, component: ChatComposerShell, args: { showTodoPopup: false }, parameters: { layout: 'padded' } } satisfies Meta<typeof ChatComposerShell>
 export default meta
 type Story = StoryObj<typeof meta>
 export const SharedDraft: Story = { render: () => <DraftPreview /> }

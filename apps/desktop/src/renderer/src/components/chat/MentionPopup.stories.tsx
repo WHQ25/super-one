@@ -105,18 +105,33 @@ const DEFAULT_MENTION_CATALOG: MentionCatalog = {
   ] }),
 }
 let catalogAnswer: () => Promise<MentionCatalog> = async () => DEFAULT_MENTION_CATALOG
-mockIpc('environment', 'getMentionCatalog', () => catalogAnswer())
-mockIpc('environment', 'listRemoteCollabProfiles', async () => [{ id: 'node-reviewer', name: 'Node reviewer', harnessId: 'codex' }])
 
-mockIpc('app', 'getAppSettings', async () => ({ computerUseEnabled: false, cdpEnabled: false }))
-mockIpc('app', 'onAppSettingsChange', () => () => {})
-mockIpc('app', 'getGitMentionCapabilities', async (_root: unknown, refresh?: unknown) => {
-  if (refresh === true && capabilities.repo === 'ready') capabilities = { repo: 'ready', github: true }
-  return capabilities
-})
-mockIpc('app', 'listGitMentionRefs', async (_root: unknown, kind: unknown, query: unknown) =>
-  refsResult(kind as GitMentionRef['kind'], String(query ?? '')))
-mockIpc('environment', 'listDirectory', async () => [])
+/** Mocks every story in this file uses; registered per story because the preview resets them. */
+function mockStoryIpc(): void {
+  mockIpc('environment', 'getMentionCatalog', () => catalogAnswer())
+  mockIpc('environment', 'listRemoteCollabProfiles', async () => [{ id: 'node-reviewer', name: 'Node reviewer', harnessId: 'codex' }])
+  mockIpc('app', 'getAppSettings', async () => ({ computerUseEnabled: false, cdpEnabled: false }))
+  mockIpc('app', 'onAppSettingsChange', () => () => {})
+  mockIpc('app', 'getGitMentionCapabilities', async (_root: unknown, refresh?: unknown) => {
+    if (refresh === true && capabilities.repo === 'ready') capabilities = { repo: 'ready', github: true }
+    return capabilities
+  })
+  mockIpc('app', 'listGitMentionRefs', async (_root: unknown, kind: unknown, query: unknown) =>
+    refsResult(kind as GitMentionRef['kind'], String(query ?? '')))
+  mockIpc('environment', 'listDirectory', async () => [])
+  mockIpc('environment', 'searchMentions', async (_root: unknown, needle: unknown) => filesFor(String(needle ?? '').toLowerCase()))
+  mockIpc('environment', 'searchSessionsByTitle', async (_connection: unknown, query: unknown, limit: unknown, projectPaths: unknown) =>
+    sessionsFor(String(query ?? ''), typeof limit === 'number' ? limit : undefined, Array.isArray(projectPaths) ? projectPaths.filter((path) => typeof path === 'string') : undefined))
+  mockIpc('app', 'listComputerUseInstalledApps', async () => [])
+  mockIpc('environment', 'listItems', async () => [
+    { kind: 'local', environmentId: 'local', label: 'This Mac', state: 'connected', installationProfile: 'local-electron', endpointProfiles: [] },
+    { kind: 'remote', environmentId: 'node-1', label: 'studio', state: 'connected', installationProfile: 'systemd-user', endpointProfiles: [] },
+    { kind: 'remote', environmentId: 'node-2', label: 'lab', state: 'connecting', installationProfile: 'container', endpointProfiles: [] },
+    { kind: 'remote', environmentId: 'node-3', label: 'tower', state: 'connected', installationProfile: 'manual', nodeUpgrade: { available: true }, endpointProfiles: [] },
+    { kind: 'remote', environmentId: 'desk-1', label: 'Mac mini', state: 'connected', desired: false, installationProfile: 'local-electron', endpointProfiles: [] },
+  ])
+}
+
 type StoryFile = { kind: 'file'; path: string; isDirectory: boolean; matchIndices: number[]; score: number }
 type FilesAnswer = (query: string) => StoryFile[]
 const defaultFiles: FilesAnswer = (query) => {
@@ -125,17 +140,6 @@ const defaultFiles: FilesAnswer = (query) => {
   return file.path.includes(query) ? [file] : []
 }
 let filesFor: FilesAnswer = defaultFiles
-mockIpc('environment', 'searchMentions', async (_root: unknown, needle: unknown) => filesFor(String(needle ?? '').toLowerCase()))
-mockIpc('environment', 'searchSessionsByTitle', async (_connection: unknown, query: unknown, limit: unknown, projectPaths: unknown) =>
-  sessionsFor(String(query ?? ''), typeof limit === 'number' ? limit : undefined, Array.isArray(projectPaths) ? projectPaths.filter((path) => typeof path === 'string') : undefined))
-mockIpc('app', 'listComputerUseInstalledApps', async () => [])
-mockIpc('environment', 'listItems', async () => [
-  { kind: 'local', environmentId: 'local', label: 'This Mac', state: 'connected', installationProfile: 'local-electron', endpointProfiles: [] },
-  { kind: 'remote', environmentId: 'node-1', label: 'studio', state: 'connected', installationProfile: 'systemd-user', endpointProfiles: [] },
-  { kind: 'remote', environmentId: 'node-2', label: 'lab', state: 'connecting', installationProfile: 'container', endpointProfiles: [] },
-  { kind: 'remote', environmentId: 'node-3', label: 'tower', state: 'connected', installationProfile: 'manual', nodeUpgrade: { available: true }, endpointProfiles: [] },
-  { kind: 'remote', environmentId: 'desk-1', label: 'Mac mini', state: 'connected', desired: false, installationProfile: 'local-electron', endpointProfiles: [] },
-])
 
 
 /** Bits & Bolts' real icon: one hard-coded dark stroke, tinted to the theme. */
@@ -238,6 +242,7 @@ function Preview({ remote = false, catalog, query, repo = true, github = true, r
 
 const meta = {
   title: 'Chat/MentionPopup',
+  beforeEach: mockStoryIpc,
   component: Preview,
   parameters: { layout: 'padded' },
 } satisfies Meta<typeof Preview>

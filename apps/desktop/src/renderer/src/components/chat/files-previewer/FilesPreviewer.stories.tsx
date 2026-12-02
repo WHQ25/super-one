@@ -14,7 +14,11 @@ import { mediaDataUrl } from '../__fixtures__/media-data-url'
  * are served by the `readProjectFile` mock keyed on the absolute path.
  */
 const ROOT = '/Users/dev/projects/super-one'
-mockIpc('app', 'getMediaServerPort', async () => 0)
+
+/** Mocks every story in this file uses; registered per story because the preview resets them. */
+function mockStoryIpc(): void {
+  mockIpc('app', 'getMediaServerPort', async () => 0)
+}
 
 const diagramSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" width="640" height="400">
   <rect width="640" height="400" fill="#f4f1ea"/>
@@ -128,6 +132,7 @@ function Fixtures({ children, delayMs = 0 }: { children: React.ReactNode; delayM
 
 const meta = {
   title: 'Chat/FilesPreviewer',
+  beforeEach: mockStoryIpc,
   component: FilesPreviewer,
   parameters: { layout: 'padded' },
   decorators: [(Story) => <Fixtures><div style={{ maxWidth: 720, containerType: 'inline-size' }}><Story /></div></Fixtures>],

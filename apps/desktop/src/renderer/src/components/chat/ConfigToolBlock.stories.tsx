@@ -84,9 +84,12 @@ function resourcePayload(
   };
 }
 
-mockIpc("app", "listPlatforms", () => Promise.resolve([RELAY]));
-mockIpc("app", "listCredentials", () => Promise.resolve([RELAY_KEY]));
-mockIpc("app", "listBindings", () => Promise.resolve([]));
+/** Mocks every story in this file uses; registered per story because the preview resets them. */
+function mockStoryIpc(): void {
+  mockIpc("app", "listPlatforms", () => Promise.resolve([RELAY]));
+  mockIpc("app", "listCredentials", () => Promise.resolve([RELAY_KEY]));
+  mockIpc("app", "listBindings", () => Promise.resolve([]));
+}
 
 function ConfigPermissionPrompt({
   payload,
@@ -170,6 +173,7 @@ function block(
 
 const meta: Meta = {
   title: "Tool UI/SuperOne MCP/Config",
+  beforeEach: mockStoryIpc,
   parameters: { layout: "padded" },
 };
 

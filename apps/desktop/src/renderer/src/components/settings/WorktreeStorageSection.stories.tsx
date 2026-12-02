@@ -25,23 +25,26 @@ let delay = 0
 let failing: string[] = []
 let reads = 0
 
-mockIpc('app', 'getStorageWorktrees', async () => {
-  reads += 1
-  if (mode === 'loading') await new Promise(() => {})
-  if (mode === 'error' && reads === 1) throw new Error('EACCES')
-  return worktrees
-})
-mockIpc('app', 'removeStorageWorktrees', async (paths: unknown) => {
-  await new Promise((resolve) => setTimeout(resolve, delay))
-  const targets = paths as string[]
-  const removed = targets.filter((path) => !failing.includes(path))
-  worktrees = worktrees.filter((worktree) => !removed.includes(worktree.path))
-  return {
-    removed,
-    failed: targets.filter((path) => failing.includes(path)).map((path) => ({ path, error: 'Worktree is in use' })),
-  }
-})
-mockIpc('app', 'revealFile', async () => undefined)
+/** Mocks every story in this file uses; registered per story because the preview resets them. */
+function mockStoryIpc(): void {
+  mockIpc('app', 'getStorageWorktrees', async () => {
+    reads += 1
+    if (mode === 'loading') await new Promise(() => {})
+    if (mode === 'error' && reads === 1) throw new Error('EACCES')
+    return worktrees
+  })
+  mockIpc('app', 'removeStorageWorktrees', async (paths: unknown) => {
+    await new Promise((resolve) => setTimeout(resolve, delay))
+    const targets = paths as string[]
+    const removed = targets.filter((path) => !failing.includes(path))
+    worktrees = worktrees.filter((worktree) => !removed.includes(worktree.path))
+    return {
+      removed,
+      failed: targets.filter((path) => failing.includes(path)).map((path) => ({ path, error: 'Worktree is in use' })),
+    }
+  })
+  mockIpc('app', 'revealFile', async () => undefined)
+}
 
 /** Point the mock at a story's data. The storage page stories call this too, since the page embeds the section. */
 export function seedWorktreeStorage(next: StorageWorktree[] = worktreeStorageFixture, options: SeedOptions = {}): void {
@@ -62,6 +65,7 @@ function seed(next: StorageWorktree[], options: SeedOptions = {}) {
 
 const meta: Meta<typeof WorktreeStorageSection> = {
   title: 'Settings/Storage/Worktrees',
+  beforeEach: mockStoryIpc,
   component: WorktreeStorageSection,
   parameters: { layout: 'padded' },
   decorators: [

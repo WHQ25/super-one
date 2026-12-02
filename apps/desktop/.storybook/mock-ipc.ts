@@ -2,7 +2,12 @@ type AnyFn = (...args: unknown[]) => unknown
 
 const overrides: Record<string, Record<string, AnyFn>> = {}
 
-/** Register a per-story mock for `window.<ns>.<key>()`. Call from a story decorator. */
+/**
+ * Register a mock for `window.<ns>.<key>()` for the current story. Call from a
+ * meta or story `beforeEach`, a decorator, or a render effect — never at module
+ * top level: `resetIpcMocks` clears every registration before each story, so a
+ * top-level call would only apply until the first story renders.
+ */
 export function mockIpc(ns: string, key: string, fn: AnyFn): void {
   ;(overrides[ns] ??= {})[key] = fn
 }
@@ -56,6 +61,9 @@ const proxyFor = (ns: string): Record<string, AnyFn> => {
   ) as Record<string, AnyFn>
 }
 
+const GLOBALS = ['agent', 'environment', 'app', 'miniapp', 'terminal', 'electron'] as const
+const baseline = new Map<string, unknown>()
+
 export function installIpcMocks(): void {
   const w = window as unknown as Record<string, unknown>
   if (!w.agent) w.agent = proxyFor('agent')
@@ -76,6 +84,18 @@ export function installIpcMocks(): void {
       process: { platform: 'darwin', versions: {} },
     }
   }
+  for (const key of GLOBALS) if (!baseline.has(key)) baseline.set(key, w[key])
+}
+
+/**
+ * Drop every `mockIpc` registration and put back the `window.*` IPC objects a
+ * story replaced, so no story sees mocks left behind by the one rendered before
+ * it. Runs from the preview's global `beforeEach`.
+ */
+export function resetIpcMocks(): void {
+  for (const ns of Object.keys(overrides)) delete overrides[ns]
+  const w = window as unknown as Record<string, unknown>
+  for (const [key, value] of baseline) w[key] = value
 }
 
 // Renderer modules subscribe to IPC at *module init* (e.g. chat-store's prefs cache calls

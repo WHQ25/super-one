@@ -5,10 +5,13 @@ import { createDefaultPerSessionState, createDefaultProjectState, useChatStore }
 import { mockIpc } from '../../../../../.storybook/mock-ipc'
 import { ContextUsage } from './ContextUsage'
 
-mockIpc('app', 'getModelCatalog', async () => ({ providers: [], generatedAt: '2026-10-05', source: 'snapshot' }))
-mockIpc('agent', 'resetSession', async () => null)
-mockIpc('agent', 'prewarm', async () => undefined)
-mockIpc('app', 'codexListSkills', async () => [])
+/** Mocks every story in this file uses; registered per story because the preview resets them. */
+function mockStoryIpc(): void {
+  mockIpc('app', 'getModelCatalog', async () => ({ providers: [], generatedAt: '2026-10-05', source: 'snapshot' }))
+  mockIpc('agent', 'resetSession', async () => null)
+  mockIpc('agent', 'prewarm', async () => undefined)
+  mockIpc('app', 'codexListSkills', async () => [])
+}
 
 const PROJECT = '/storybook/context-usage'
 const SID = 'context-usage'
@@ -89,6 +92,7 @@ function ContextUsagePreview({
 
 const meta = {
   title: 'Chat/ContextUsage',
+  beforeEach: mockStoryIpc,
   component: ContextUsagePreview,
   parameters: { layout: 'padded' },
 } satisfies Meta<typeof ContextUsagePreview>

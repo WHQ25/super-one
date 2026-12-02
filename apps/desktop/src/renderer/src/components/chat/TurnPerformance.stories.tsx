@@ -13,9 +13,12 @@ import { ChatContent } from './ChatContent'
 import { FileChip } from './FileChip'
 import { mockTranscriptIpc } from './chat-transcript-story-mocks'
 
-mockTranscriptIpc()
-mockIpc('app', 'getGitDiffFile', async () => ({ path: 'preview.txt', diff: '' }))
-mockIpc('app', 'readProjectFile', async () => ({ path: 'preview.txt', content: 'File preview is ready.', language: 'plaintext' }))
+/** Mocks every story in this file uses; registered per story because the preview resets them. */
+function mockStoryIpc(): void {
+  mockTranscriptIpc()
+  mockIpc('app', 'getGitDiffFile', async () => ({ path: 'preview.txt', diff: '' }))
+  mockIpc('app', 'readProjectFile', async () => ({ path: 'preview.txt', content: 'File preview is ready.', language: 'plaintext' }))
+}
 
 const PROJECT = '/transcript-performance'
 const SESSION = 'claude-performance'
@@ -94,7 +97,7 @@ function TurnPerformance({ activities = 612, streaming = true, detail = false, w
   </TooltipProvider>
 }
 
-const meta = { title: 'Chat/ContentBlock Turn Performance', component: TurnPerformance, parameters: { layout: 'padded' } } satisfies Meta<typeof TurnPerformance>
+const meta = { title: 'Chat/ContentBlock Turn Performance', beforeEach: mockStoryIpc, component: TurnPerformance, parameters: { layout: 'padded' } } satisfies Meta<typeof TurnPerformance>
 export default meta
 type Story = StoryObj<typeof meta>
 export const Streaming: Story = {}

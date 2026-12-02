@@ -85,19 +85,22 @@ type Source = { kind: 'ready'; apps: MiniAppEntry[] } | { kind: 'pending' }
 let source: Source = { kind: 'ready', apps: APPS }
 let preapproved: Record<string, string[]> = { notes: ['notes_search'] }
 
-mockIpc('miniapp', 'list', async () => (source.kind === 'pending' ? new Promise<never>(() => {}) : source.apps))
-mockIpc('miniapp', 'getPreapproved', async (appId: unknown) => preapproved[appId as string] ?? [])
-mockIpc('miniapp', 'setPreapproved', async (appId: unknown, tools: unknown) => {
-  preapproved = { ...preapproved, [appId as string]: tools as string[] }
-})
-// `devRegistry` is a namespace object on the preload bridge, not a call.
-mockIpc('miniapp', 'devRegistry', {
-  list: async () => DEV_APPS,
-  add: async () => null,
-  install: async () => undefined,
-  remove: async () => undefined,
-  revealSource: async () => undefined,
-} as unknown as (...args: unknown[]) => unknown)
+/** Mocks every story in this file uses; registered per story because the preview resets them. */
+function mockStoryIpc(): void {
+  mockIpc('miniapp', 'list', async () => (source.kind === 'pending' ? new Promise<never>(() => {}) : source.apps))
+  mockIpc('miniapp', 'getPreapproved', async (appId: unknown) => preapproved[appId as string] ?? [])
+  mockIpc('miniapp', 'setPreapproved', async (appId: unknown, tools: unknown) => {
+    preapproved = { ...preapproved, [appId as string]: tools as string[] }
+  })
+  // `devRegistry` is a namespace object on the preload bridge, not a call.
+  mockIpc('miniapp', 'devRegistry', {
+    list: async () => DEV_APPS,
+    add: async () => null,
+    install: async () => undefined,
+    remove: async () => undefined,
+    revealSource: async () => undefined,
+  } as unknown as (...args: unknown[]) => unknown)
+}
 
 /** Seeds the IPC mocks and stores during render, before the page's refresh effect runs. */
 function seed(next: Source) {
@@ -114,6 +117,7 @@ const populated = seed({ kind: 'ready', apps: APPS })
 
 const meta: Meta<typeof AppsSettingsPage> = {
   title: 'Settings/Apps',
+  beforeEach: mockStoryIpc,
   component: AppsSettingsPage,
   parameters: { layout: 'fullscreen' },
 }

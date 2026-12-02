@@ -45,6 +45,7 @@ function Stateful({ initial, models, width }: {
 
 const meta: Meta<typeof Stateful> = {
   title: 'Settings/Preferences/DeepSeek Subagent Models',
+  beforeEach: mockStoryIpc,
   component: Stateful,
   parameters: { layout: 'padded' },
   decorators: [(Story) => <div className="max-w-2xl"><Story /></div>],
@@ -103,14 +104,18 @@ export const TurnOnAndAllow: Story = {
 }
 
 let saved: DshSubagentModelSelection = { enabled: true, allowedModels: [{ provider: 'deepseek-official', model: 'deepseek-v4-pro' }] }
-mockIpc('app', 'getAppSettings', async () => ({ dshSubagentModelSelection: saved }))
-mockIpc('app', 'saveAppSettings', async (patch: unknown) => {
-  saved = (patch as { dshSubagentModelSelection: DshSubagentModelSelection }).dshSubagentModelSelection
-  return { dshSubagentModelSelection: saved }
-})
-mockIpc('app', 'connectDeepseek', async () => ({
-  models: CATALOG.map((route) => ({ id: route.model, name: route.name, description: route.provider, provider: route.provider })),
-}))
+
+/** Mocks every story in this file uses; registered per story because the preview resets them. */
+function mockStoryIpc(): void {
+  mockIpc('app', 'getAppSettings', async () => ({ dshSubagentModelSelection: saved }))
+  mockIpc('app', 'saveAppSettings', async (patch: unknown) => {
+    saved = (patch as { dshSubagentModelSelection: DshSubagentModelSelection }).dshSubagentModelSelection
+    return { dshSubagentModelSelection: saved }
+  })
+  mockIpc('app', 'connectDeepseek', async () => ({
+    models: CATALOG.map((route) => ({ id: route.model, name: route.name, description: route.provider, provider: route.provider })),
+  }))
+}
 
 /** Wired to app settings and the live catalog, as on the preferences page. */
 export const Wired: StoryObj = {

@@ -28,8 +28,11 @@ function buildServer(overrides: Partial<LspServerInfo> = {}): LspServerInfo {
   }
 }
 
-mockIpc('app', 'onLspStatusChange', () => () => {})
-mockIpc('app', 'stopLspWorkspace', async () => {})
+/** Mocks every story in this file uses; registered per story because the preview resets them. */
+function mockStoryIpc(): void {
+  mockIpc('app', 'onLspStatusChange', () => () => {})
+  mockIpc('app', 'stopLspWorkspace', async () => {})
+}
 
 function PillHarness({
   phase,
@@ -81,6 +84,7 @@ function PillHarness({
 
 const meta = {
   title: 'Coding/LspStatusPill',
+  beforeEach: mockStoryIpc,
   component: PillHarness,
   parameters: { layout: 'centered' },
 } satisfies Meta<typeof PillHarness>

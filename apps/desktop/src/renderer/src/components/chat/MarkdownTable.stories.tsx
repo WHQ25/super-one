@@ -3,7 +3,10 @@ import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { CopyableMarkdown } from './CopyableMarkdown'
 import { mockIpc } from '../../../../../.storybook/mock-ipc'
 
-mockIpc('app', 'getMediaServerPort', async () => 6007)
+/** Mocks every story in this file uses; registered per story because the preview resets them. */
+function mockStoryIpc(): void {
+  mockIpc('app', 'getMediaServerPort', async () => 6007)
+}
 
 const TABLE = [
   '| Name / 名称 | Role / 职责 | Status / 状态 |',
@@ -15,6 +18,7 @@ const TABLE = [
 
 const meta: Meta<typeof CopyableMarkdown> = {
   title: 'Chat/MarkdownTable',
+  beforeEach: mockStoryIpc,
   component: CopyableMarkdown,
   args: { text: `Table actions appear above the header on hover or keyboard focus.\n\n${TABLE}`, isStreaming: false },
   parameters: { layout: 'padded' },

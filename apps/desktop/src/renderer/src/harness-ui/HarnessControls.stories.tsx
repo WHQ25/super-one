@@ -9,8 +9,12 @@ import { mockIpc } from '../../../../.storybook/mock-ipc'
 
 const PROJECT = '/storybook/harness-controls'
 
-for (const method of ['listPlatforms', 'listCredentials', 'listBindings', 'claudeListAccounts', 'codexListAccounts']) {
-  mockIpc('app', method, async () => [])
+/** Mocks every story in this file uses; registered per story because the preview resets them. */
+function mockStoryIpc(): void {
+  for (const method of ['listPlatforms', 'listCredentials', 'listBindings', 'claudeListAccounts', 'codexListAccounts']) {
+    mockIpc('app', method, async () => [])
+  }
+  mockIpc('app', 'codexListModels', async () => CATALOGS.codex.models)
 }
 
 const model = (id: string, name: string, extra: Partial<ModelOption> = {}): ModelOption => ({ id, name, description: '', ...extra })
@@ -77,6 +81,7 @@ function Preview({ harness, empty = false, compact = false, scopedCatalog = fals
 
 const meta = {
   title: 'Harness UI/Controls',
+  beforeEach: mockStoryIpc,
   component: Preview,
   parameters: { layout: 'padded' },
 } satisfies Meta<typeof Preview>
@@ -118,8 +123,6 @@ const remoteProfile = (harnessId: HarnessId): SessionAgentProfile => ({
   efforts: ['low', 'high'],
   apiProviders: [],
 })
-
-mockIpc('app', 'codexListModels', async () => CATALOGS.codex.models)
 
 function LaunchRow({ harness, remote }: { harness: HarnessId; remote: boolean }) {
   const [config, setConfig] = useState<LaunchModelPatch>({})

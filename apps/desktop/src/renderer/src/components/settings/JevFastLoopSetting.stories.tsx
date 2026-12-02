@@ -9,17 +9,20 @@ let settings = { jevFastLoopEnabled: false }
 let jevKey: KeyStatus = { configured: false, masked: '' }
 let keyStoreFails = false
 
-mockIpc('app', 'getAppSettings', async () => settings)
-mockIpc('app', 'saveAppSettings', async (patch: unknown) => {
-  settings = { ...settings, ...(patch as Partial<typeof settings>) }
-  return settings
-})
-mockIpc('app', 'getJevApiKeyStatus', async () => jevKey)
-mockIpc('app', 'setJevApiKey', async (key: unknown) => {
-  if (keyStoreFails) throw new Error('Secure storage is unavailable on this machine')
-  jevKey = { configured: true, masked: `***${String(key).slice(-6)}` }
-  return jevKey
-})
+/** Mocks every story in this file uses; registered per story because the preview resets them. */
+function mockStoryIpc(): void {
+  mockIpc('app', 'getAppSettings', async () => settings)
+  mockIpc('app', 'saveAppSettings', async (patch: unknown) => {
+    settings = { ...settings, ...(patch as Partial<typeof settings>) }
+    return settings
+  })
+  mockIpc('app', 'getJevApiKeyStatus', async () => jevKey)
+  mockIpc('app', 'setJevApiKey', async (key: unknown) => {
+    if (keyStoreFails) throw new Error('Secure storage is unavailable on this machine')
+    jevKey = { configured: true, masked: `***${String(key).slice(-6)}` }
+    return jevKey
+  })
+}
 
 /** The rows read their state on mount, so a story seeds the mocks during render — before that effect runs. */
 function seed(enabled: boolean, key: KeyStatus = { configured: false, masked: '' }, opts: { keyStoreFails?: boolean } = {}) {
@@ -33,6 +36,7 @@ function seed(enabled: boolean, key: KeyStatus = { configured: false, masked: ''
 
 const meta: Meta<typeof JevFastLoopSetting> = {
   title: 'Settings/JevFastLoop',
+  beforeEach: mockStoryIpc,
   component: JevFastLoopSetting,
   parameters: { layout: 'padded' },
   decorators: [

@@ -53,14 +53,18 @@ const CATALOG: ModelCatalog = {
 }
 
 let credentials: Credential[] = []
-mockIpc('app', 'getModelCatalog', async () => CATALOG)
-mockIpc('app', 'refreshModelCatalog', async () => CATALOG)
-mockIpc('app', 'listPlatforms', async () => BUILTIN_PLATFORMS)
-mockIpc('app', 'listCredentials', async () => credentials)
-mockIpc('app', 'listBindings', async () => [])
-mockIpc('app', 'updateCredential', async (id: unknown, patch: unknown) => {
-  credentials = credentials.map((c) => (c.id === id ? { ...c, ...(patch as Partial<Credential>) } : c))
-})
+
+/** Mocks every story in this file uses; registered per story because the preview resets them. */
+function mockStoryIpc(): void {
+  mockIpc('app', 'getModelCatalog', async () => CATALOG)
+  mockIpc('app', 'refreshModelCatalog', async () => CATALOG)
+  mockIpc('app', 'listPlatforms', async () => BUILTIN_PLATFORMS)
+  mockIpc('app', 'listCredentials', async () => credentials)
+  mockIpc('app', 'listBindings', async () => [])
+  mockIpc('app', 'updateCredential', async (id: unknown, patch: unknown) => {
+    credentials = credentials.map((c) => (c.id === id ? { ...c, ...(patch as Partial<Credential>) } : c))
+  })
+}
 
 function key(platformId: string, planId: string, overrides?: Credential['overrides']): Credential {
   return { id: `${platformId}-${planId}`, platformId, planId, name: 'Key', secret: '***abcdef', notes: '', sortOrder: 0, overrides }
@@ -87,6 +91,7 @@ function Panel({ platformId, planId, creds, width }: { platformId: string; planI
 
 const meta: Meta<typeof Panel> = {
   title: 'Providers/PlatformModelsPanel',
+  beforeEach: mockStoryIpc,
   component: Panel,
   parameters: { layout: 'centered' },
 }

@@ -9,8 +9,6 @@ import { useAppStore } from '@/stores/app'
 import { createDefaultPerSessionState, createDefaultProjectState, useChatStore } from '@/stores/chat'
 import { ChatContent } from './ChatContent'
 
-mockTranscriptIpc()
-
 const PROJECT = '__session_switch__'
 const SESSION_IDS = ['session-a', 'session-b', 'session-empty'] as const
 
@@ -82,7 +80,7 @@ function SessionSwitchPreview({ narrow = false }: { narrow?: boolean }) {
   )
 }
 
-const meta = { title: 'Chat/Session Switching', component: SessionSwitchPreview, parameters: { layout: 'padded' } } satisfies Meta<typeof SessionSwitchPreview>
+const meta = { title: 'Chat/Session Switching', beforeEach: mockTranscriptIpc, component: SessionSwitchPreview, parameters: { layout: 'padded' } } satisfies Meta<typeof SessionSwitchPreview>
 export default meta
 type Story = StoryObj<typeof meta>
 

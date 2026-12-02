@@ -132,7 +132,7 @@ const devicePanel = (
   writeDeviceView3d(view3d)
   mockIpc('app', 'getAppSettings', async () => ({}))
   mockIpc('app', 'listDeviceModels', async () => [WITH_BODY.model, ANDROID_PHONE_REFERENCE_MODEL])
-  ;(window as unknown as { environment: unknown }).environment = {
+  const environment: Record<string, (...args: never[]) => unknown> = {
     iosSimulatorChrome: async () => chrome,
     onDeviceState: () => () => {},
     onDeviceFrame: (deviceId: string, listener: (frame: DeviceFrame) => void) => {
@@ -147,6 +147,7 @@ const devicePanel = (
     openDeviceStream: () => {},
     closeDeviceStream: () => {},
   }
+  for (const [key, fn] of Object.entries(environment)) mockIpc('environment', key, fn as (...args: unknown[]) => unknown)
   return <Story />
 }
 

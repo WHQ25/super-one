@@ -50,15 +50,18 @@ const byKind = async (option: CheckoutSourceOption): Promise<CheckoutSourceBranc
 
 const THIS_PC: CheckoutSourceOption = { id: 'node:local', group: 'node', label: 'This Mac', hostKind: 'local', source: { kind: 'node', connectionId: 'local', folderPath: '/Users/me/code/super-one' } }
 
-mockIpc('app', 'listCheckoutSourceBranches', (_folder: unknown, source: unknown, options: unknown) =>
-  listing([...OPTIONS, THIS_PC].find((option) => JSON.stringify(option.source) === JSON.stringify(source)) ?? NODE,
-    (options as { fetch?: boolean } | undefined)?.fetch === true))
-mockIpc('app', 'checkoutFromSource', (request: unknown) => landing(request as CheckoutFromSourceRequest))
-mockIpc('app', 'cancelCheckout', async () => {})
-mockIpc('app', 'onCheckoutProgress', (listener: unknown) => {
-  emitProgress = listener as (progress: CheckoutProgress) => void
-  return () => { emitProgress = null }
-})
+/** Mocks every story in this file uses; registered per story because the preview resets them. */
+function mockStoryIpc(): void {
+  mockIpc('app', 'listCheckoutSourceBranches', (_folder: unknown, source: unknown, options: unknown) =>
+    listing([...OPTIONS, THIS_PC].find((option) => JSON.stringify(option.source) === JSON.stringify(source)) ?? NODE,
+      (options as { fetch?: boolean } | undefined)?.fetch === true))
+  mockIpc('app', 'checkoutFromSource', (request: unknown) => landing(request as CheckoutFromSourceRequest))
+  mockIpc('app', 'cancelCheckout', async () => {})
+  mockIpc('app', 'onCheckoutProgress', (listener: unknown) => {
+    emitProgress = listener as (progress: CheckoutProgress) => void
+    return () => { emitProgress = null }
+  })
+}
 
 function Frame({ narrow, ...props }: CheckoutSourcePanelProps & { narrow?: boolean }) {
   return (
@@ -80,6 +83,7 @@ const meta = {
     onLanded: () => {},
   },
   beforeEach: () => {
+    mockStoryIpc()
     listing = byKind
     landing = async (request) => ({ ok: true, branch: request.localName, head: HEAD, status: 'created', snapshot: !!request.includeWorkingTree })
   },

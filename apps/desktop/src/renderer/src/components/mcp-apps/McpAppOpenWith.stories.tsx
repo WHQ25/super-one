@@ -4,6 +4,7 @@ import { ChevronRight, FileX2 } from 'lucide-react'
 import { FileIcon } from '@superone/ui/components/ui/FileIcon'
 import type { McpAppFileHandler } from '@superone/shared/mcp-app-files'
 import { McpAppOpenWithActions, McpAppOpenWithButton } from './McpAppOpenWith'
+import { mockIpc } from '../../../../../.storybook/mock-ipc'
 
 const CAD_ICON = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"%3E%3Cpath fill="%237c3aed" d="M2 1h12v14H2z"/%3E%3C/svg%3E'
 // One-colour black stroke: painted in the text colour so it stays visible on the dark theme.
@@ -20,14 +21,10 @@ let story = 0
 /** Each render is its own session, so the module-level handler cache never leaks between stories. */
 function useStoryScope(lookup: Lookup) {
   const [scope] = useState(() => ({ projectPath: '/work/cad', sessionId: `story-${lookup}-${++story}` }))
-  const env = (window as unknown as { environment?: Record<string, unknown> }).environment ?? {}
-  ;(window as unknown as { environment: Record<string, unknown> }).environment = {
-    ...env,
-    mcpAppFileHandlers: () => lookup === 'loading' ? new Promise(() => {}) : Promise.resolve({ ok: true, value: { handlers: lookup === 'none' ? [] : HANDLERS } }),
-    mcpAppOpenFile: () => Promise.resolve(lookup === 'failOpen'
-      ? { ok: false, error: { code: 'not_connected', message: 'The CAD server is not running' } }
-      : { ok: false, error: { code: 'cancelled', message: 'Storybook does not open Apps' } }),
-  }
+  mockIpc('environment', 'mcpAppFileHandlers', () => lookup === 'loading' ? new Promise(() => {}) : Promise.resolve({ ok: true, value: { handlers: lookup === 'none' ? [] : HANDLERS } }))
+  mockIpc('environment', 'mcpAppOpenFile', () => Promise.resolve(lookup === 'failOpen'
+    ? { ok: false, error: { code: 'not_connected', message: 'The CAD server is not running' } }
+    : { ok: false, error: { code: 'cancelled', message: 'Storybook does not open Apps' } }))
   return scope
 }
 

@@ -3,8 +3,11 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { MarkdownEditor } from './MarkdownEditor'
 import { mockIpc } from '../../../../../.storybook/mock-ipc'
 
-mockIpc('app', 'getMediaServerPort', async () => 6006)
-mockIpc('app', 'saveFile', async () => ({ ok: true }))
+/** Mocks every story in this file uses; registered per story because the preview resets them. */
+function mockStoryIpc(): void {
+  mockIpc('app', 'getMediaServerPort', async () => 6006)
+  mockIpc('app', 'saveFile', async () => ({ ok: true }))
+}
 
 const CONTENT = `# Markdown preview
 
@@ -66,6 +69,7 @@ function ResizablePreview(args: StoryArgs) {
 
 const meta = {
   title: 'Coding/MarkdownEditor',
+  beforeEach: mockStoryIpc,
   component: MarkdownEditor,
   parameters: { layout: 'fullscreen' },
   args: {

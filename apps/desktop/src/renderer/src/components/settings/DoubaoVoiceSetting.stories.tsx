@@ -18,24 +18,27 @@ let settings: DesktopVoiceSettings = {
 let keyStoreFails = false
 let pending = false
 
-mockIpc('app', 'getDoubaoVoiceSettings', () => pending ? new Promise(() => {}) : Promise.resolve(settings))
-mockIpc('app', 'setDoubaoVoiceSettings', async (patch: unknown) => {
-  if (keyStoreFails) throw new Error('Secure storage is unavailable on this machine')
-  const next = patch && typeof patch === 'object' ? patch as Partial<DesktopVoiceSettings> & { apiKey?: string; geminiApiKey?: string } : {}
-  const mask = (value: string | undefined, current: DesktopVoiceSettings['key']) => value === undefined
-    ? current
-    : value.trim()
-      ? { configured: true, masked: `***${value.slice(-6)}` }
-      : { configured: false, masked: '' }
-  settings = {
-    preference: next.preference ?? settings.preference,
-    speaker: next.speaker ?? settings.speaker,
-    geminiVoice: next.geminiVoice ?? settings.geminiVoice,
-    key: mask(next.apiKey, settings.key),
-    geminiKey: mask(next.geminiApiKey, settings.geminiKey),
-  }
-  return settings
-})
+/** Mocks every story in this file uses; registered per story because the preview resets them. */
+function mockStoryIpc(): void {
+  mockIpc('app', 'getDoubaoVoiceSettings', () => pending ? new Promise(() => {}) : Promise.resolve(settings))
+  mockIpc('app', 'setDoubaoVoiceSettings', async (patch: unknown) => {
+    if (keyStoreFails) throw new Error('Secure storage is unavailable on this machine')
+    const next = patch && typeof patch === 'object' ? patch as Partial<DesktopVoiceSettings> & { apiKey?: string; geminiApiKey?: string } : {}
+    const mask = (value: string | undefined, current: DesktopVoiceSettings['key']) => value === undefined
+      ? current
+      : value.trim()
+        ? { configured: true, masked: `***${value.slice(-6)}` }
+        : { configured: false, masked: '' }
+    settings = {
+      preference: next.preference ?? settings.preference,
+      speaker: next.speaker ?? settings.speaker,
+      geminiVoice: next.geminiVoice ?? settings.geminiVoice,
+      key: mask(next.apiKey, settings.key),
+      geminiKey: mask(next.geminiApiKey, settings.geminiKey),
+    }
+    return settings
+  })
+}
 
 function seed(next: DesktopVoiceSettings, opts: { keyStoreFails?: boolean; pending?: boolean } = {}) {
   return (Story: () => ReactElement) => {
@@ -48,6 +51,7 @@ function seed(next: DesktopVoiceSettings, opts: { keyStoreFails?: boolean; pendi
 
 const meta: Meta<typeof DoubaoVoiceSetting> = {
   title: 'Settings/DoubaoVoice',
+  beforeEach: mockStoryIpc,
   component: DoubaoVoiceSetting,
   parameters: { layout: 'padded' },
   decorators: [

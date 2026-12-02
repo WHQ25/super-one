@@ -8,8 +8,11 @@ import voiceMemo from './__fixtures__/voice-memo.mp3?url'
 import { mockIpc } from '../../../../../.storybook/mock-ipc'
 import { MarkdownAudioPlayer, MarkdownVideoPlayer } from './markdown-media-player'
 
-// No media server here: every fixture is served by Storybook itself.
-mockIpc('app', 'getMediaServerPort', async () => 0)
+/** Mocks every story in this file uses; registered per story because the preview resets them. */
+function mockStoryIpc(): void {
+  // No media server here: every fixture is served by Storybook itself.
+  mockIpc('app', 'getMediaServerPort', async () => 0)
+}
 
 function Column({ children, width = 720 }: { children: ReactNode; width?: number }) {
   return (
@@ -23,6 +26,7 @@ function Column({ children, width = 720 }: { children: ReactNode; width?: number
 
 const meta: Meta = {
   title: 'Chat/MarkdownMediaPlayer',
+  beforeEach: mockStoryIpc,
   parameters: { layout: 'padded' },
 }
 export default meta

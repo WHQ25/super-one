@@ -6,15 +6,19 @@ import { ChatComposerShell } from '../ChatComposerShell'
 import { ImageComposer } from './ImageComposer'
 import { LONG_PROMPT, MediaComposerStory, imageResult, storyReference, type MediaStoryArgs } from './media-composer-story-fixtures'
 
-mockIpc('app', 'getMediaServerPort', async () => 6006)
-mockIpc('app', 'connectClaude', async () => ({ models: [], account: {}, slashCommands: [], skills: [], commands: [], agents: [], outputStyles: [] }))
-mockIpc('app', 'getModelCatalog', async () => ({ providers: [] }))
-mockIpc('app', 'getScheduledSend', async () => null)
-mockIpc('app', 'collaborationMailbox', Object.assign(() => {}, { list: async () => [], onChanged: () => () => {} }))
-for (const method of ['listPlatforms', 'listCredentials', 'listBindings', 'claudeListAccounts']) mockIpc('app', method, async () => [])
+/** Mocks every story in this file uses; registered per story because the preview resets them. */
+function mockStoryIpc(): void {
+  mockIpc('app', 'getMediaServerPort', async () => 6006)
+  mockIpc('app', 'connectClaude', async () => ({ models: [], account: {}, slashCommands: [], skills: [], commands: [], agents: [], outputStyles: [] }))
+  mockIpc('app', 'getModelCatalog', async () => ({ providers: [] }))
+  mockIpc('app', 'getScheduledSend', async () => null)
+  mockIpc('app', 'collaborationMailbox', Object.assign(() => {}, { list: async () => [], onChanged: () => () => {} }))
+  for (const method of ['listPlatforms', 'listCredentials', 'listBindings', 'claudeListAccounts']) mockIpc('app', method, async () => [])
+}
 
 const meta = {
   title: 'Chat/Media Composer/Image',
+  beforeEach: mockStoryIpc,
   render: args => <MediaComposerStory kind="image" Component={ImageComposer} {...args} />,
   parameters: { layout: 'padded' },
 } satisfies Meta<MediaStoryArgs>

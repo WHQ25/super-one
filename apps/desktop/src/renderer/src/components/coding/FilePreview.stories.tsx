@@ -14,13 +14,16 @@ const CODE_BASE = 'export function sum(a: number, b: number) {\n  const debug = 
 const CODE_NEXT = 'export function sum(a: number, b: number, offset = 0) {\n  return a + b + offset\n}\n'
 const MD_DOC = '# Unified File Editor\n\nSwitch to **File** to inspect raw Markdown with gutter diff indicators.\n'
 
-mockIpc('app', 'getMediaServerPort', async () => 0)
-mockIpc('app', 'saveFileAs', async () => ({ ok: false, canceled: true }))
-mockIpc('app', 'clipboardWriteImage', async () => ({ ok: true }))
-mockIpc('app', 'revealFile', async () => {})
-mockIpc('app', 'saveFile', async () => ({ ok: true }))
-mockIpc('app', 'setUnsavedEditorBuffer', async () => {})
-mockIpc('environment', 'mcpAppFileHandlers', async () => ({ ok: true, value: { handlers: [] } }))
+/** Mocks every story in this file uses; registered per story because the preview resets them. */
+function mockStoryIpc(): void {
+  mockIpc('app', 'getMediaServerPort', async () => 0)
+  mockIpc('app', 'saveFileAs', async () => ({ ok: false, canceled: true }))
+  mockIpc('app', 'clipboardWriteImage', async () => ({ ok: true }))
+  mockIpc('app', 'revealFile', async () => {})
+  mockIpc('app', 'saveFile', async () => ({ ok: true }))
+  mockIpc('app', 'setUnsavedEditorBuffer', async () => {})
+  mockIpc('environment', 'mcpAppFileHandlers', async () => ({ ok: true, value: { handlers: [] } }))
+}
 
 function Preview({
   filePath,
@@ -61,6 +64,7 @@ function Preview({
 
 const meta = {
   title: 'Coding/FilePreview',
+  beforeEach: mockStoryIpc,
   component: FilePreview,
   parameters: { layout: 'padded' },
   render: (args) => <Preview {...args} />,

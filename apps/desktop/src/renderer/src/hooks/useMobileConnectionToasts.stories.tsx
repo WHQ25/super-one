@@ -10,11 +10,15 @@ import { mockIpc } from '../../../../.storybook/mock-ipc'
 import { useMobileConnectionToasts } from './useMobileConnectionToasts'
 
 const listeners = new Set<(status: RemoteDeviceStatus) => void>()
-mockIpc('app', 'onDeviceStatusChanged', (callback) => {
-  const listener = callback as (status: RemoteDeviceStatus) => void
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-})
+
+/** Mocks every story in this file uses; registered per story because the preview resets them. */
+function mockStoryIpc(): void {
+  mockIpc('app', 'onDeviceStatusChanged', (callback) => {
+    const listener = callback as (status: RemoteDeviceStatus) => void
+    listeners.add(listener)
+    return () => listeners.delete(listener)
+  })
+}
 
 function ConnectionPreview({ name = 'Phone', narrow = false }: { name?: string; narrow?: boolean }) {
   useMobileConnectionToasts()
@@ -34,6 +38,7 @@ function ConnectionPreview({ name = 'Phone', narrow = false }: { name?: string; 
 
 const meta = {
   title: 'Notifications/MobileConnection',
+  beforeEach: mockStoryIpc,
   component: ConnectionPreview,
   parameters: { layout: 'padded' },
 } satisfies Meta<typeof ConnectionPreview>

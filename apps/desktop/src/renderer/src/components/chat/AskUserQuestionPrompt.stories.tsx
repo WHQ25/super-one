@@ -5,7 +5,10 @@ import { useChatStore } from '@/stores/chat'
 import type { AskUserQuestionRequest } from '@superone/shared/agent-types'
 import { mockIpc } from '../../../../../.storybook/mock-ipc'
 
-mockIpc('app', 'getMediaServerPort', async () => 6006)
+/** Mocks every story in this file uses; registered per story because the preview resets them. */
+function mockStoryIpc(): void {
+  mockIpc('app', 'getMediaServerPort', async () => 6006)
+}
 
 function StoryShell({ children, width = 720 }: { children: ReactNode; width?: number }) {
   return (
@@ -50,6 +53,7 @@ function SeedQuestion({ request }: { request: AskUserQuestionRequest | null }) {
 
 const meta: Meta<typeof AskUserQuestionPrompt> = {
   title: 'Tool UI/General/Ask User Question',
+  beforeEach: mockStoryIpc,
   component: AskUserQuestionPrompt,
   parameters: { layout: 'padded' },
   decorators: [(Story) => <StoryShell width={820}><Story /></StoryShell>],

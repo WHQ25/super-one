@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useAppStore } from '@/stores/app'
 import { FileChip } from './FileChip'
+import { mockIpc } from '../../../../../.storybook/mock-ipc'
 
 const PHOTO = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 100"><rect width="160" height="100" fill="#34d399"/><circle cx="116" cy="32" r="14" fill="#fde047"/><path d="M0 100 50 45l40 40 20-20 50 35" fill="#15803d"/></svg>')
 
@@ -9,12 +10,11 @@ const PHOTO = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg xml
 function Fixture({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false)
   useEffect(() => {
-    const read = window.app.readProjectFile
     const folder = useAppStore.getState().currentFolder
-    window.app.readProjectFile = async (_root, path) => ({ path, language: 'image', content: path.includes('missing') ? '' : PHOTO })
+    mockIpc('app', 'readProjectFile', async (_root, path) => ({ path, language: 'image', content: String(path).includes('missing') ? '' : PHOTO }))
     useAppStore.setState({ currentFolder: 'remote:storybook:/project' })
     setReady(true)
-    return () => { window.app.readProjectFile = read; useAppStore.setState({ currentFolder: folder }) }
+    return () => { useAppStore.setState({ currentFolder: folder }) }
   }, [])
   return ready ? children : null
 }

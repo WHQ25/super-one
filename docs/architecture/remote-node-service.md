@@ -1794,8 +1794,10 @@ secrets.
 
 One experimental setting, `experimentalMeshEnabled`, gates the mesh on the
 desktop, the CLI node and the phone. It defaults off. The phone treats only
-the stored value `'1'` as on. While it is off, `mesh.*` is unserved, a
-version-2 hello is refused, and no tool schema carries `environmentId`. The desktop Devices settings tab and the phone settings
+the stored value `'1'` as on. While it is off, the shared runtime neither
+lists nor serves `mesh.*`, `access.*`, `client.markSeen`, `client.markUnseen`,
+`client.appendLog`, `speech.transcribe` or `invocation.*`, a version-2 hello
+is refused, and no tool schema carries `environmentId`. The desktop Devices settings tab and the phone settings
 section mount only while the setting is on.
 
 A member has an Ed25519 roster key distinct from the node instance key that
@@ -1834,8 +1836,9 @@ A CLI node serving a phone entry handles `session.restore`, `session.list`,
 `packages/runtime/src/mesh/phone-entry-methods.ts`. The other rows of that
 table (`client.pairNode`, composer, voice, MCP Apps, media providers, widget
 templates, and the rest marked `unavailable`) have no handler on the node.
-`client.markSeen`, `client.markUnseen` and `client.appendLog` are served from
-the shared runtime and stored on the session host.
+While the setting is on, `client.markSeen`, `client.markUnseen` and
+`client.appendLog` are served from the shared runtime and stored on the
+session host.
 
 While the setting is on and this host is in a mesh, a tool call may name
 another member with `environmentId`. The target is the only member that

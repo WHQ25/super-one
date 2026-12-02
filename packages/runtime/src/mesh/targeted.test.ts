@@ -339,7 +339,7 @@ describe('invocation and tool grants', () => {
         devicePublicKeyPem: 'pem',
       },
       identity: { environmentId: 'env', label: 'node', publicKeyFingerprint: 'fp' },
-      hooks: { connectInvocation: connect },
+      hooks: { experimentalMeshEnabled: () => true, connectInvocation: connect },
       mesh: { grantsFor: () => grants },
       capabilities: {},
       startedAt: 0,

@@ -138,9 +138,22 @@ function requiredPorts(method: string): readonly FamilyPort[] {
   }
 }
 
+/** Shared methods the device mesh added; with the setting off they are neither listed nor served. */
+const MESH_SETTING_METHODS: ReadonlySet<string> = new Set([
+  'access.listGrants',
+  'access.setGrants',
+  'client.markSeen',
+  'client.markUnseen',
+  'client.appendLog',
+  'speech.transcribe',
+  'invocation.wake',
+  'invocation.raiseInteraction',
+])
+
 function serves(ctx: HostRpcContext, method: string): boolean {
   if (ctx.unservedMethods?.has(method)) return false
   if (method.startsWith('mesh.') && (ctx.hooks.experimentalMeshEnabled?.() !== true || !ctx.mesh)) return false
+  if (MESH_SETTING_METHODS.has(method) && ctx.hooks.experimentalMeshEnabled?.() !== true) return false
   if (method === 'workspace.resolveCwd' && !ctx.workspaceFs?.atRoot) return false
   if (Object.hasOwn(SESSION_OPERATION_HANDLERS, method) && !ctx.sessions?.servedOperations?.has(method)) return false
   if (method === 'session.fork' && !ctx.sessions?.forkOnHost && !ctx.hooks.forkHarnessResume) return false

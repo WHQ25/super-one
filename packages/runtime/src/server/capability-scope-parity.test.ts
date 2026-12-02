@@ -28,6 +28,8 @@ function host(): RpcContext {
     leases: {},
     settingsConfigPath: '/tmp/none/config.json',
     hooks: {
+      // Serve the methods the mesh setting gates too, so each one's scope is checked.
+      experimentalMeshEnabled: () => true,
       isCodexBinaryOverrideRunnable: () => false,
       isClaudeBinaryOverrideRunnable: () => false,
       resolveReleaseVersion: () => '1.0.0',

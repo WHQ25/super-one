@@ -533,6 +533,28 @@ describe('mesh admission', () => {
     expect((hidden.result as ExecutionEnvironmentDescriptor).members).toBeUndefined()
   })
 
+  it('neither lists nor serves the methods the mesh added while the setting is off', async () => {
+    const nodeHome = tempHome('superone-admit-off-')
+    const legacy = { clientSessionId: 'legacy-desk', scopes: [...ALL_AUTH_SCOPES] } as AuthenticatedClient
+    const off = {
+      ...descriptorContext(nodeHome, 'node-fp', 'env-node', 'node'),
+      client: legacy,
+      hooks: { experimentalMeshEnabled: () => false, resolveReleaseVersion: () => 'test' },
+    } as HostRpcContext
+    const meshMethods = ['access.listGrants', 'access.setGrants', 'client.markSeen', 'client.markUnseen', 'client.appendLog',
+      'speech.transcribe', 'invocation.wake', 'invocation.raiseInteraction', 'mesh.roster', 'mesh.sync', 'mesh.deliverRemoval']
+    const listed = (await dispatchRpc('environment.descriptor', {}, off)).result as ExecutionEnvironmentDescriptor
+    for (const method of meshMethods) {
+      expect(listed.capabilities.methods, method).not.toContain(method)
+      const served = await dispatchRpc(method, { sessionId: 's1' }, idempotent(off, `off-${method}`))
+      expect(served.error, method).toMatchObject({ code: 'not_found', details: { unsupported: true } })
+    }
+
+    const on = { ...off, hooks: { experimentalMeshEnabled: () => true, resolveReleaseVersion: () => 'test' } } as HostRpcContext
+    const onListed = (await dispatchRpc('environment.descriptor', {}, on)).result as ExecutionEnvironmentDescriptor
+    expect(onListed.capabilities.methods).toEqual(expect.arrayContaining(meshMethods))
+  })
+
   it('lets a phone create and take control without re-addressing host actions', async () => {
     const nodeHome = tempHome('superone-admit-control-')
     createMesh(nodeHome, { name: 'owner' })

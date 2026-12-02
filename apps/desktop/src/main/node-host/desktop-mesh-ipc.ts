@@ -173,9 +173,7 @@ export async function joinDesktopMesh(input: MeshJoinInput): Promise<MeshDevices
   cancelActiveMeshAdmit()
   const nodeHome = desktopMeshNodeHome()
   const name = localDesktopName()
-  if (meshStatus(nodeHome).inMesh) {
-    leaveMesh(nodeHome)
-  }
+  // A mesh this desktop is in is replaced only once the join commits (`replaceMeshDocument`).
   await runDesktopMeshJoin({ nodeHome, localName: name, input })
   await ensureNodeHost().catch(() => {})
   return readMeshDevicesView(nodeHome, name)

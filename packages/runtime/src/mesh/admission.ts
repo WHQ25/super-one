@@ -8,7 +8,7 @@ import { resolveMeshDbPath } from './db-path'
 import { legacyIdsInRecords, rememberLegacyIds } from './legacy-refusals'
 import {
   addMeshMember,
-  installMeshDocument,
+  replaceMeshDocument,
   meshStatus,
   readMeshDocument,
   stageMeshEntry,
@@ -78,7 +78,7 @@ export function acceptMeshJoin(nodeHome: string, signed: MeshJoinBody & { signat
 }
 
 export function applyAcceptedJoin(nodeHome: string, document: MeshRosterDocument, adminFingerprint: string): MeshStatus {
-  const status = installMeshDocument(nodeHome, document)
+  const status = replaceMeshDocument(nodeHome, document)
   const adminKey = adminFingerprint.toLowerCase()
   const db = openNodeDatabase(resolveMeshDbPath(nodeHome))
   try {

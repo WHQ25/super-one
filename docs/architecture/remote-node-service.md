@@ -1812,7 +1812,9 @@ a first roster when this host has none.
 Joining reuses the pairing room. The new device signs the room transcript.
 The admitting admin is stored with only `access` on the new device and
 receives no grant on the admin. A code that does not match or is not six
-digits records nothing.
+digits records nothing. A device already in a mesh keeps it, roster key
+included, until the join commits; the joined roster then replaces it
+(`replaceMeshDocument`). Rejoining the same mesh keeps the roster key.
 
 Grants are rows in `capability_grants`, one member fingerprint at a time.
 `access` is stored only when it is named. A grant of `*` does not include

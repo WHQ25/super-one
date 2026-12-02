@@ -421,6 +421,27 @@ export function installMeshDocument(nodeHome: string, document: MeshRosterDocume
   return meshStatus(nodeHome)
 }
 
+/**
+ * Install the roster a join returned as this device's only mesh. A different
+ * mesh the device was in before is removed only now, once that roster was
+ * accepted: its roster row and its roster signing key, as `leaveMesh` would.
+ * Rejoining the same mesh keeps the roster key, which only that mesh's owner
+ * holds. A join that fails earlier leaves the current mesh as it was.
+ */
+export function replaceMeshDocument(nodeHome: string, document: MeshRosterDocument): MeshStatus {
+  const previous = readMeshDocument(nodeHome)
+  const status = installMeshDocument(nodeHome, document)
+  if (!previous || previous.meshId === document.meshId) return status
+  const db = openNodeDatabase(resolveMeshDbPath(nodeHome))
+  try {
+    db.prepare(`DELETE FROM mesh_roster WHERE mesh_id <> ?`).run(document.meshId)
+  } finally {
+    db.close()
+  }
+  deleteRosterKey(nodeHome)
+  return meshStatus(nodeHome)
+}
+
 export function mergeInAnyOrder(document: MeshRosterDocument, orders: MeshRecord[][]): string[] {
   const raw = hexToBytes(document.ownerRosterPublicKey)
   if (!raw) return []

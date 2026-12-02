@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import WebSocket from 'ws'
@@ -31,6 +31,7 @@ import {
   type MeshJoinBody,
 } from '../mesh/admission'
 import { startMeshAdmit, startMeshJoin } from '../mesh/join'
+import { replaceMeshDocument } from '../mesh/store'
 import { readSessionLog, readSessionSeen } from '../mesh/client-state'
 import { listCapabilityGrants, replaceCapabilityGrants } from '../mesh/grants'
 import { executeSessionHostTool } from '../mesh/host-tools'
@@ -407,6 +408,58 @@ describe('mesh admission', () => {
     applyAcceptedJoin(joinerHome, document!, accepted.entry.issuer)
     expect(listCapabilityGrants(joinerHome).map((grant) => grant.capability)).toEqual(['access'])
     expect(listCapabilityGrants(joinerHome, admin.publicKeyFingerprint)).toEqual([{ capability: 'access', scope: null }])
+  })
+
+  it('keeps the mesh a device is in until a join commits, then replaces it', async () => {
+    const adminHome = tempHome('superone-switch-admin-')
+    const joinerHome = tempHome('superone-switch-joiner-')
+    createMesh(adminHome, { name: 'new-owner' })
+    createMesh(joinerHome, { name: 'old-owner' })
+    const oldMeshId = meshStatus(joinerHome).meshId!
+    const newMeshId = meshStatus(adminHome).meshId!
+    const rosterKey = join(joinerHome, 'secrets', 'roster.key')
+    const rosterRows = () => {
+      const db = openNodeDatabase(join(joinerHome, 'state.sqlite'))
+      try {
+        return (db.prepare(`SELECT mesh_id FROM mesh_roster`).all() as Array<{ mesh_id: string }>).map((row) => row.mesh_id)
+      } finally {
+        db.close()
+      }
+    }
+
+    // Rejoining the mesh it owns keeps the owner's roster key.
+    replaceMeshDocument(joinerHome, readMeshDocument(joinerHome)!)
+    expect(meshStatus(joinerHome)).toMatchObject({ inMesh: true, meshId: oldMeshId })
+    expect(existsSync(rosterKey)).toBe(true)
+    expect(rosterRows()).toEqual([oldMeshId])
+
+    const join_ = (code: string, adminCode: string) => {
+      const keys = newPairRoomKeys()
+      const relay = fakePairRoom()
+      const admitted = startMeshAdmit(adminHome, {
+        relayUrl: 'http://127.0.0.1:9', channelId: keys.channelId, tempKeyHex: keys.tempKeyHex,
+        code: adminCode, meshId: newMeshId, openSocket: relay.open, timeoutMs: 2_000,
+      })
+      const joined = startMeshJoin(joinerHome, {
+        relayUrl: 'http://127.0.0.1:9', channelId: keys.channelId, tempKeyHex: keys.tempKeyHex,
+        code, meshId: newMeshId, openSocket: relay.open, timeoutMs: 2_000, name: 'joiner', kind: 'desktop',
+      })
+      relay.sockets.desktop?.onopen?.()
+      relay.sockets.mobile?.onopen?.()
+      return Promise.allSettled([joined.done, admitted.done])
+    }
+
+    const [refused] = await join_('111111', '222222')
+    expect(refused.status).toBe('rejected')
+    expect(meshStatus(joinerHome)).toMatchObject({ inMesh: true, meshId: oldMeshId })
+    expect(existsSync(rosterKey)).toBe(true)
+
+    const code = generatePairCode()
+    const [joined] = await join_(code, code)
+    expect(joined.status).toBe('fulfilled')
+    expect(meshStatus(joinerHome)).toMatchObject({ inMesh: true, meshId: newMeshId })
+    expect(existsSync(rosterKey)).toBe(false)
+    expect(rosterRows()).toEqual([newMeshId])
   })
 
   it('repairs the roster file from sqlite when publication is interrupted', () => {

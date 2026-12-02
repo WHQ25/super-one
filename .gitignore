@@ -77,7 +77,6 @@ storybook-static/
 # Locally installed remotion skill (not used by this repo)
 .agents/skills/remotion-best-practices
 .claude/skills/remotion-best-practices
-skills-lock.json
 
 # WorkBuddy 
 .workbuddy

@@ -1,7 +1,7 @@
 import { useEffect, type MutableRefObject, type RefObject } from 'react'
 import type { TerminalCommandRuleScope } from '@superone/shared/terminal-command-rules'
 import { canAutofocusInChatRoot, isFocusInChat } from '../is-focus-in-chat'
-import { leaveDecisionField, shouldSuppressDecisionShortcut, wasChatInputFocusedRecently } from '../composer-slot/decision-composer-policy'
+import { leaveDecisionField, shouldSuppressDecisionShortcut, wasChatInputFocusedRecently } from '../composer/composer-slot/decision-composer-policy'
 
 export function usePermissionPromptKeyboard({
   requestId,

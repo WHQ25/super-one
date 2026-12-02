@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { useChatStore, type SessionWriteTarget } from '@/stores/chat'
-import { noteChatInputFocused } from '@/components/chat/composer-slot/decision-composer-policy'
+import { noteChatInputFocused } from '@/components/chat/composer/composer-slot/decision-composer-policy'
 
 const CHAT_INPUT_SELECTOR = '[data-chat-input-editor]'
 

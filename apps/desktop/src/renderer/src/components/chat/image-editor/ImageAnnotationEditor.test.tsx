@@ -33,7 +33,7 @@ vi.mock('@/stores/app', () => ({
   selectEffectiveProjectRoot: () => '/workspace',
 }))
 
-vi.mock('../chat-input-api', () => ({
+vi.mock('../composer/chat-input-api', () => ({
   chatInputAPI: {
     addImageFromPath: mockAddImageFromPath,
     addImageFromBase64: mockAddImageFromBase64,

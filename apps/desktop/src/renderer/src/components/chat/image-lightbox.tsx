@@ -8,7 +8,7 @@ import { Dialog, DialogClose, DialogContent, DialogTitle } from '@superone/ui/co
 import { AdaptiveContextMenu } from '@/components/AdaptiveContextMenu'
 import type { AdaptiveMenuEntry } from '@/lib/native-context-menu'
 import { ImagePreview } from '@/components/coding/ImagePreview'
-import { chatInputAPI } from './chat-input-api'
+import { chatInputAPI } from './composer/chat-input-api'
 import { ImageAnnotationEditor } from './image-editor/ImageAnnotationEditor'
 
 const isWindows = window.app.platform === 'win32'

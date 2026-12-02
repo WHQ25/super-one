@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { createDefaultPerSessionState, createDefaultProjectState } from '@/stores/chat-store/defaults'
 import { useChatStore } from '@/stores/chat-store'
-import { serializeComposerDocument } from '@/components/chat/chat-input/serializeComposerDocument'
+import { serializeComposerDocument } from '@/components/chat/composer/chat-input/serializeComposerDocument'
 import { continuationDraft, handoffToNewSession } from './session-continuation'
 
 describe('continuationDraft', () => {

@@ -6,6 +6,11 @@ MCP App consent, app/widget input forms, an explicitly opened composer, realtime
 handoff offer, then the regular text composer. A decision pauses the lower-priority composer until it clears. Plan approval retains its
 original full-screen review in the chat pane.
 
+The renderer code lives in `apps/desktop/src/renderer/src/components/chat/composer/`:
+the slot in `composer-slot/`, the text composer's drafts in `chat-input/`,
+mentions and slash commands in `mentions/` and `slash/`, and the image and video
+composers in `media-composer/`.
+
 ## Opening native composers
 
 Native composers register with `registerComposer(id, Component)` and open through

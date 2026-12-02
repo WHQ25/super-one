@@ -23,9 +23,9 @@ import { parseRemoteProjectKey, projectSessionKey } from '@superone/shared/remot
 import { callSession } from '@/lib/session-client'
 import { failedMessageResend, withoutSendFailure } from '@superone/chat-core'
 import { isDuplicateSend } from '@superone/shared/send-failure'
-import { restoreSentDraft } from '@/components/chat/chat-input/restore-sent-draft'
+import { restoreSentDraft } from '@/components/chat/composer/chat-input/restore-sent-draft'
 import { keepEditedRemoteSend } from '@/lib/failed-remote-sends'
-import { messageDraft } from '@/components/chat/chat-input/message-draft'
+import { messageDraft } from '@/components/chat/composer/chat-input/message-draft'
 
 function assertCanRewind(result: RewindFilesResult): RewindFilesResult {
   if (result.canRewind === false) throw new Error(result.error || 'Cannot rewind')

@@ -4,7 +4,7 @@ import type { ReactElement } from 'react'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/stores/app'
-import { chatInputAPI } from './chat-input-api'
+import { chatInputAPI } from './composer/chat-input-api'
 import { MarkdownVideoPlayer, videoSelectionMarkdown } from './markdown-media-player'
 
 const CLIP = '/proj/clips/demo.mp4'

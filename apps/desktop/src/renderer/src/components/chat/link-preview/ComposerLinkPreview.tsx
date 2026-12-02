@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import type { Editor } from '@tiptap/core'
 import { Popover, PopoverAnchor, PopoverContent } from '@superone/ui/components/ui/popover'
 import { cn } from '@superone/ui/lib/utils'
-import { WEB_LINK_ATTR } from '../web-link-decoration'
+import { WEB_LINK_ATTR } from '../composer/web-link-decoration'
 import { LINK_PREVIEW_GAP, LINK_PREVIEW_SURFACE, LinkPreviewContent } from './WebLink'
 import { useLinkPreviewHover } from './use-link-preview-hover'
 

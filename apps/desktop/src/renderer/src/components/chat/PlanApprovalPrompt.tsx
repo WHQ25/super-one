@@ -16,7 +16,7 @@ import {
 } from './plan-feedback'
 import { PlanLineReview } from './PlanLineReview'
 import { isFocusInChat, useChatRootRef } from './is-focus-in-chat'
-import { claimDecisionFocus, leaveDecisionField, setDecisionKeyboardPolicy, shouldSuppressDecisionShortcut } from './composer-slot/decision-composer-policy'
+import { claimDecisionFocus, leaveDecisionField, setDecisionKeyboardPolicy, shouldSuppressDecisionShortcut } from './composer/composer-slot/decision-composer-policy'
 
 export function PlanApprovalPrompt() {
   const { t } = useTranslation()

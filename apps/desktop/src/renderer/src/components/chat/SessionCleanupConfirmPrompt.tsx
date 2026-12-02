@@ -19,7 +19,7 @@ import { useAppStore } from '@/stores/app'
 import { useChatStore, useScopedSessionActions } from '@/stores/chat'
 import { ApproveRejectBar } from './PermissionActionBar'
 import { canAutofocusInChatRoot, isFocusInChat, useChatRootRef } from './is-focus-in-chat'
-import { shouldSuppressDecisionShortcut, wasChatInputFocusedRecently } from './composer-slot/decision-composer-policy'
+import { shouldSuppressDecisionShortcut, wasChatInputFocusedRecently } from './composer/composer-slot/decision-composer-policy'
 
 /** Mosaic-aware open; resolve projectId → path in the host (not in agent payloads). */
 function openSessionFromConfirm(sessionId: string, projectId?: string | null) {

@@ -5,23 +5,13 @@ import {
   SessionArchiveToolBlock,
   type SessionArchiveToolName,
 } from './SessionArchiveToolBlock'
+import { Section } from '@/components/story-helpers'
 
 function StoryShell({ children, width = 680 }: { children: ReactNode; width?: number }) {
   return (
     <div className="@container space-y-4" style={{ maxWidth: width }}>
       {children}
     </div>
-  )
-}
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="space-y-1.5">
-      <h3 className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-        {title}
-      </h3>
-      <div className="space-y-1">{children}</div>
-    </section>
   )
 }
 

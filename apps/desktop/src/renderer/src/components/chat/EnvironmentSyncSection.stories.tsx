@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useTranslation } from 'react-i18next'
 import { EnvironmentSyncBody, EnvironmentSyncToggle, type IncomingBranchItem } from './CheckoutSourcePanel'
 import type { CheckoutSourceOption } from './checkout-sources'
+import { PopoverFrame } from '@/components/story-helpers'
 
 const HEAD = 'a'.repeat(40)
 
@@ -59,7 +60,7 @@ function Frame({
     'needs-upgrade': 'chat.git.sourceNeedsUpgrade',
   } as const
   return (
-    <div className="overflow-hidden rounded-lg border bg-popover text-popover-foreground" style={{ width }}>
+    <PopoverFrame width={width}>
       <EnvironmentSyncToggle
         open={open}
         sectionId="environment-sync"
@@ -77,7 +78,7 @@ function Frame({
           onLanded={() => {}}
         />
       )}
-    </div>
+    </PopoverFrame>
   )
 }
 

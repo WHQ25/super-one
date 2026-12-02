@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { CopyableMarkdown } from './CopyableMarkdown'
 import { mockIpc } from '../../../../../.storybook/mock-ipc'
+import { withWidth } from '@/components/story-helpers'
 
 /** Mocks every story in this file uses; registered per story because the preview resets them. */
 function mockStoryIpc(): void {
@@ -89,7 +90,7 @@ export const Default: Story = {
 
 export const Narrow: Story = {
   ...Default,
-  decorators: [(Story) => <div style={{ width: 320 }}><Story /></div>],
+  decorators: [withWidth(320)],
 }
 
 const WIDE = [
@@ -101,7 +102,7 @@ const WIDE = [
 
 export const Wide: Story = {
   args: { text: `A wide row becomes one column.\n\n${WIDE}`, isStreaming: false },
-  decorators: [(Story) => <div style={{ width: 360 }}><Story /></div>],
+  decorators: [withWidth(360)],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     const table = canvas.getByRole('table')

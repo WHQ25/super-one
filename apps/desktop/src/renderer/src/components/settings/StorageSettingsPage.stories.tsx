@@ -5,6 +5,7 @@ import type { StorageActionResult, StorageInventory } from '@superone/shared/des
 import { mockIpc } from '../../../../../.storybook/mock-ipc'
 import { StorageSettingsPage } from './StorageSettingsPage'
 import { seedWorktreeStorage } from './WorktreeStorageSection.stories'
+import { withWidth } from '@/components/story-helpers'
 
 const GB = 1024 ** 3
 const MB = 1024 ** 2
@@ -227,11 +228,7 @@ export const Compacting: Story = {
 export const Narrow: Story = {
   decorators: [
     seed(storageInventoryFixture),
-    (Story) => (
-      <div className="w-[420px]">
-        <Story />
-      </div>
-    ),
+    withWidth(420),
   ],
 }
 

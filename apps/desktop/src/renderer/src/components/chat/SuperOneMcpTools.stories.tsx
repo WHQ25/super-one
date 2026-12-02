@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { ReactNode } from 'react'
 import { MINIAPP_LIST_BARE_NAME } from '@superone/shared/superone-host-owned-tools'
 import { ToolBlock } from './ToolBlock'
+import { Note, Section } from '@/components/story-helpers'
 
 const HIDDEN_TOOLS = new Set([
   'session_rename',
@@ -15,21 +16,6 @@ function StoryShell({ children, width = 760 }: { children: ReactNode; width?: nu
     <div className="@container space-y-5" style={{ maxWidth: width }}>
       {children}
     </div>
-  )
-}
-
-function Note({ children }: { children: ReactNode }) {
-  return <p className="text-xs leading-relaxed text-muted-foreground">{children}</p>
-}
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="space-y-1.5">
-      <h3 className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-        {title}
-      </h3>
-      <div className="space-y-1">{children}</div>
-    </section>
   )
 }
 

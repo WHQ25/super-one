@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { CodexAccountsPanel, type CodexAccountsPanelProps } from './CodexAccountsPanel'
 import type { CodexAccount } from '@superone/shared/codex-accounts'
+import { withWidth } from '@/components/story-helpers'
 
 const accounts: CodexAccount[] = [
   { id: '11111111-1111-4111-8111-111111111111', signedIn: true, isDefault: true, email: 'personal@example.com', planType: 'plus', authMode: 'chatgpt', requiresOpenaiAuth: true },
@@ -30,7 +31,7 @@ export const BrowserLogin: Story = { args: { pending: { accountId: 'new', type: 
 export const DeviceCode: Story = { args: { pending: { accountId: 'new', type: 'chatgptDeviceCode', loginId: 'test', verificationUrl: 'https://example.com', userCode: 'ABCD-EFGH' } } }
 export const Narrow: Story = {
   args: { accounts: [{ ...accounts[0]!, email: 'a-very-long-personal-account-address@example-company.com' }, accounts[1]!] },
-  decorators: [(Story) => <div style={{ width: 320 }}><Story /></div>],
+  decorators: [withWidth(320)],
 }
 function InteractivePanel(props: CodexAccountsPanelProps) {
   const [rows, setRows] = useState(props.accounts)

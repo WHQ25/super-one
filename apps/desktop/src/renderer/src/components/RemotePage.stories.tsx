@@ -7,6 +7,7 @@ import { useAppStore } from '@/stores/app'
 import { RemotePage } from './RemotePage'
 import { ENVIRONMENT_ITEMS, mockEnvironmentApi } from './settings/environments/story-fixtures'
 import { STABLE_DOWNLOADS } from './settings/mobile-app-download-fixtures'
+import { withWidth } from '@/components/story-helpers'
 
 type Params = {
   devices?: PairedDevice[]
@@ -169,5 +170,5 @@ export const DesktopControllers: Story = {
 
 export const Narrow: Story = {
   parameters: { devices: DEVICES, remoteNodes: true },
-  decorators: [(Story) => <div className="w-[520px]"><Story /></div>],
+  decorators: [withWidth(520)],
 }

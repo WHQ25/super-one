@@ -8,6 +8,7 @@ import {
   createDefaultProjectState,
   useChatStore,
 } from "@/stores/chat";
+import { Note, Section } from "@/components/story-helpers";
 
 const SB_PROJECT = "__storybook__";
 const SB_SESSION = "sb";
@@ -44,23 +45,6 @@ function seedSession(videoGenStatuses: Record<string, unknown>): void {
     activeProject: SB_PROJECT,
     projectSessions: { [SB_PROJECT]: project },
   });
-}
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="space-y-1.5">
-      <h3 className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-        {title}
-      </h3>
-      <div className="space-y-1">{children}</div>
-    </section>
-  );
-}
-
-function Note({ children }: { children: ReactNode }) {
-  return (
-    <p className="text-xs leading-relaxed text-muted-foreground">{children}</p>
-  );
 }
 
 function block(

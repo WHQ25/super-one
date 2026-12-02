@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { GitBranchMenu, type GitBranchMenuProps } from './GitBranchMenu'
 import { CheckoutBranchExtras, CheckoutSourceFooter, RelationPill } from './CheckoutSourcePanel'
 import type { CheckoutSourceOption } from './checkout-sources'
+import { PopoverFrame } from '@/components/story-helpers'
 
 const SOURCES: CheckoutSourceOption[] = [
   { id: 'node:office', group: 'node', label: 'office', hostKind: 'cli-node', source: { kind: 'node', connectionId: 'office', folderPath: 'remote:office:/srv/app' } },
@@ -13,9 +14,9 @@ const local = ['main', 'feat/login']
 
 function Frame({ width = 288, ...props }: GitBranchMenuProps & { width?: number }) {
   return (
-    <div className="overflow-hidden rounded-lg border bg-popover text-popover-foreground" style={{ width }}>
+    <PopoverFrame width={width}>
       <GitBranchMenu {...props} />
-    </div>
+    </PopoverFrame>
   )
 }
 

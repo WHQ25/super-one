@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react'
 import { mockIpc } from '../../../../../.storybook/mock-ipc'
 import { ConfigConfirmPrompt } from './ConfigConfirmPrompt'
 import type { ConfigConfirmPayload } from '@superone/shared/agent-types'
+import { withWidth } from '@/components/story-helpers'
 
 const payload: ConfigConfirmPayload = { fields: [
   { key: 'name', domain: 'credential', label: 'Name', type: 'string', currentValue: 'Team', proposedValue: 'Build service' },
@@ -34,4 +35,4 @@ export default meta
 type Story = StoryObj<typeof meta>
 export const Default: Story = {}
 export const LongNotes: Story = { args: { longContent: true } }
-export const Narrow: Story = { ...LongNotes, decorators: [(Story) => <div style={{ width: 300 }}><Story /></div>] }
+export const Narrow: Story = { ...LongNotes, decorators: [withWidth(300)] }

@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react'
 import { useState } from 'react'
 import { RemoteComposerBanner } from './RemoteComposerBanner'
+import { withWidth } from '@/components/story-helpers'
 
 const meta = { title: 'Chat/RemoteComposerBanner', component: RemoteComposerBanner,
   args: { onDisconnect: () => {} }, parameters: { layout: 'padded' } } satisfies Meta<typeof RemoteComposerBanner>
@@ -8,7 +9,7 @@ export default meta
 type Story = StoryObj<typeof meta>
 export const ReadOnly: Story = {}
 export const Disconnecting: Story = { args: { busy: true } }
-export const Narrow: Story = { decorators: [(Story) => <div style={{ width: 280 }}><Story /></div>] }
+export const Narrow: Story = { decorators: [withWidth(280)] }
 export const ReclaimControl: Story = { render: () => {
   const [locked, setLocked] = useState(true)
   return locked ? <RemoteComposerBanner onDisconnect={() => setLocked(false)} />

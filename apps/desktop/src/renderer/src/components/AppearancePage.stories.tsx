@@ -4,6 +4,7 @@ import type { ThemeMode } from '@superone/shared/agent-types'
 import { mockIpc } from '../../../../.storybook/mock-ipc'
 import { useAppStore } from '@/stores/app'
 import { AppearancePage } from './AppearancePage'
+import { withWidth } from '@/components/story-helpers'
 
 let appSettings: Record<string, unknown> = { crispText: true, customAppIconPath: null }
 let theme: { mode: ThemeMode; dark: boolean } = { mode: 'system', dark: false }
@@ -85,10 +86,6 @@ export const Dark: Story = {
 export const Narrow: Story = {
   decorators: [
     seed(),
-    (Story) => (
-      <div className="w-[480px]">
-        <Story />
-      </div>
-    ),
+    withWidth(480),
   ],
 }

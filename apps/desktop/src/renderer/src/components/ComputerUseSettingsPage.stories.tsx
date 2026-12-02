@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { ReactElement } from 'react'
 import { mockIpc } from '../../../../.storybook/mock-ipc'
 import { ComputerUseSettingsPage } from './ComputerUseSettingsPage'
+import { withWidth } from '@/components/story-helpers'
 
 const BASE = {
   computerUseEnabled: true,
@@ -115,10 +116,6 @@ export const Narrow: Story = {
         { app: 'Preview', bundleId: 'com.apple.Preview' },
       ],
     }),
-    (Story) => (
-      <div className="w-[420px]">
-        <Story />
-      </div>
-    ),
+    withWidth(420),
   ],
 }

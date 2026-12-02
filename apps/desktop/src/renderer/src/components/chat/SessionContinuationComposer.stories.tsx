@@ -9,6 +9,7 @@ import { plainTextToTiptapDoc } from './chat-input/plainTextToTiptapDoc'
 import { SessionContinuationComposer, SessionHandoffPrompt } from './SessionContinuationComposer'
 import { SessionContinuationBanner } from './SessionContinuationBanner'
 import { useSessionContinuationOffer } from './session-continuation-offer'
+import { withWidth } from '@/components/story-helpers'
 
 const projectPath = '/storybook/long-session'
 const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60_000).toISOString()
@@ -81,7 +82,7 @@ export default meta
 type Story = StoryObj<typeof SessionHandoffPrompt>
 
 export const Handoff: Story = {}
-export const Narrow: Story = { decorators: [(Story) => <div style={{ width: 320 }}><Story /></div>] }
+export const Narrow: Story = { decorators: [withWidth(320)] }
 
 /** Approve opens a new session holding the mention and the moved draft. */
 export const ApproveHandoff: Story = {

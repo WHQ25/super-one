@@ -7,6 +7,7 @@ import {
   type AutomationConfirmResult,
 } from "./AutomationConfirmPrompt";
 import { AutomationToolBlockPresenter as AutomationToolBlock, type AutomationToolName } from '@superone/chat-view/presenters/AutomationToolBlock'
+import { Note, Section } from "@/components/story-helpers";
 
 /**
  * SuperOne automation tool UI — design preview (Storybook only).
@@ -30,23 +31,6 @@ function StoryShell({
     <div className="@container space-y-4" style={{ maxWidth: width }}>
       {children}
     </div>
-  );
-}
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="space-y-1.5">
-      <h3 className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-        {title}
-      </h3>
-      <div className="space-y-1">{children}</div>
-    </section>
-  );
-}
-
-function Note({ children }: { children: ReactNode }) {
-  return (
-    <p className="text-xs leading-relaxed text-muted-foreground">{children}</p>
   );
 }
 

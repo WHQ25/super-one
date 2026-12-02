@@ -20,6 +20,7 @@ import { mockIpc } from '../../../../.storybook/mock-ipc'
 import { useAppStore } from '@/stores/app'
 import { useSettingsStore } from '@/stores/settings'
 import { PluginsPage } from './PluginsPage'
+import { withWidth } from '@/components/story-helpers'
 
 // --- Fixtures ---
 
@@ -458,11 +459,7 @@ export const LongMarketplaceDetail: Story = {
 export const Narrow: Story = {
   decorators: [
     seed({ plugins: LONG_INSTALLED, marketplace: LONG_MARKETPLACE }),
-    (Story) => (
-      <div className="w-[420px]">
-        <Story />
-      </div>
-    ),
+    withWidth(420),
   ],
   play: async ({ canvasElement }) => {
     await openInstalledTab(canvasElement, LONG_INSTALLED.length)

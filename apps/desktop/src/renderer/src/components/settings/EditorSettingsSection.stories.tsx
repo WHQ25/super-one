@@ -3,6 +3,7 @@ import type { ReactElement } from 'react'
 import { mockIpc } from '../../../../../.storybook/mock-ipc'
 import { useAppStore } from '@/stores/app'
 import { EditorSettingsSection } from './EditorSettingsSection'
+import { withWidth } from '@/components/story-helpers'
 
 /** Mocks every story in this file uses; registered per story because the preview resets them. */
 function mockStoryIpc(): void {
@@ -62,10 +63,6 @@ export const Enabled: Story = {
 export const NarrowLayout: Story = {
   decorators: [
     seed(true),
-    (Story) => (
-      <div style={{ width: 320 }}>
-        <Story />
-      </div>
-    ),
+    withWidth(320),
   ],
 }

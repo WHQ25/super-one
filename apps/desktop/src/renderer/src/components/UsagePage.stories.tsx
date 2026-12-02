@@ -5,6 +5,7 @@ import { expect, userEvent, within } from 'storybook/test'
 import type { CatalogModel, ModelCatalog } from '@superone/shared/model-catalog-types'
 import { mockIpc } from '../../../../.storybook/mock-ipc'
 import { UsagePage } from './UsagePage'
+import { withWidth } from '@/components/story-helpers'
 
 type Harness = 'claude' | 'codex' | 'grok'
 interface Row {
@@ -162,5 +163,5 @@ export const Backfilling: Story = { decorators: [seed({ days: 3, backfilling: tr
 
 /** Settings pane squeezed by a narrow window: tiles go two-up and the table scrolls sideways. */
 export const Narrow: Story = {
-  decorators: [seed({ days: 120 }), (Story) => <div className="w-[560px]"><Story /></div>],
+  decorators: [seed({ days: 120 }), withWidth(560)],
 }

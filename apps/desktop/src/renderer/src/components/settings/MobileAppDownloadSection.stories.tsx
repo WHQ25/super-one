@@ -5,6 +5,7 @@ import { expect, userEvent, within } from 'storybook/test'
 import { mockIpc } from '../../../../../.storybook/mock-ipc'
 import { MobileAppDownloadPanel, MobileAppDownloadSection, type MobileAppDownloadsState } from './MobileAppDownloadSection'
 import { ALPHA_DOWNLOADS, STABLE_DOWNLOADS } from './mobile-app-download-fixtures'
+import { withWidth } from '@/components/story-helpers'
 
 function Panel({ state, alpha = false, initiallyExpanded = true }: {
   state: MobileAppDownloadsState
@@ -84,7 +85,7 @@ export const Collapsed: Story = {
 
 export const Narrow: Story = {
   args: { state: { status: 'ready', downloads: STABLE_DOWNLOADS } },
-  decorators: [(Story) => <div className="w-[360px]"><Story /></div>],
+  decorators: [withWidth(360)],
 }
 
 /** The connected section: loads over IPC, expanded with no phone paired. */

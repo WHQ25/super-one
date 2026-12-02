@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Eye, Loader2, Plus, X } from 'lucide-react'
-import { FileIcon } from '@superone/ui/components/ui/FileIcon'
+import { FileIcon } from '@superone/ui/components/icons/file-icon'
 import { formatBytes } from '@superone/shared/format-bytes'
 import { safeMcpAppImage } from '@superone/shared/mcp-apps-metadata'
 import type { McpAppReadResult } from '@superone/shared/mcp-apps'

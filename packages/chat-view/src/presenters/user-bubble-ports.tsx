@@ -3,9 +3,9 @@ import { Bot, ImageIcon } from 'lucide-react'
 import type { ImageAttachment } from '@superone/shared/agent-types'
 import type { ParsedFilePrefix } from '@superone/shared/file-quote-prefix'
 import type { UserMentionKind } from '@superone/shared/user-mention-parser'
-import { DefaultMiniAppIcon } from '@superone/ui/components/ui/DefaultMiniAppIcon'
-import { FileIcon } from '@superone/ui/components/ui/FileIcon'
-import { mcpResourceMentionIcon, staticMentionIcon } from '@superone/ui/components/ui/mention-icons'
+import { DefaultMiniAppIcon } from '@superone/ui/components/icons/default-mini-app-icon'
+import { FileIcon } from '@superone/ui/components/icons/file-icon'
+import { mcpResourceMentionIcon, staticMentionIcon } from '@superone/ui/components/icons/mention-icons'
 
 /** What a chip spreads for its host's actions: on the chip, and on its icon (a drag handle). */
 export interface ChipActions {

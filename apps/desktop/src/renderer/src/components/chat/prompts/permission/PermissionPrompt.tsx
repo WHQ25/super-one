@@ -8,7 +8,7 @@ import { useChatStore, useActiveSession, selectClaudeModels, selectClaudeAccount
 import { useMiniAppStore } from '@/stores/miniapp'
 import { resolveMiniAppToolIdentity } from '@/lib/miniapp-tool-identity'
 import { MiniAppIcon } from '@/components/miniapp/MiniAppIcon'
-import { McpAppIcon } from '@superone/ui/components/ui/mcp-app-icon'
+import { McpAppIcon } from '@superone/ui/components/icons/mcp-app-icon'
 import { ChevronDown, ChevronUp, ShieldAlert, SquareTerminal, FolderOpen } from 'lucide-react'
 import { ToolIcon } from '@superone/chat-view/presenters/ToolIcon'
 import { getToolDisplay, getToolLabel, parseMcpToolName } from '@superone/chat-view/presenters/tool-display'

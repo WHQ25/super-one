@@ -12,7 +12,7 @@ import {
   UnfoldVertical,
   X,
 } from "lucide-react"
-import { FileIcon } from "@superone/ui/components/ui/FileIcon"
+import { FileIcon } from "@superone/ui/components/icons/file-icon"
 import { IconButton } from "@superone/ui/components/ui/icon-button"
 import { Kbd } from "@superone/ui/components/ui/kbd"
 import { cn } from "@superone/ui/lib/utils"

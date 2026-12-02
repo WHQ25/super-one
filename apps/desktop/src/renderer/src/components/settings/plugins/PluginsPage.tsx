@@ -28,7 +28,7 @@ import {
   BookOpen,
   Blocks,
 } from 'lucide-react'
-import { GithubIcon } from '@superone/ui/components/ui/github-icon'
+import { GithubIcon } from '@superone/ui/components/icons/github-icon'
 import { motion, AnimatePresence } from 'motion/react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'

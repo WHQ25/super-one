@@ -3,7 +3,7 @@ import { StickyNote } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { ChatMessageReplyComment } from '@superone/shared/agent-types'
 import { expandLineRanges, parseFilePrefix, type ParsedFilePrefix } from '@superone/shared/file-quote-prefix'
-import { FileIcon } from '@superone/ui/components/ui/FileIcon'
+import { FileIcon } from '@superone/ui/components/icons/file-icon'
 import { Popover, PopoverContent, PopoverTrigger } from '@superone/ui/components/ui/popover'
 import { useUserBubblePorts } from './user-bubble-ports'
 

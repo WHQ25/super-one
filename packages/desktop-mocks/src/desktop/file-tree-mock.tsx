@@ -1,7 +1,7 @@
 "use client"
 
 import { ChevronRight } from "lucide-react"
-import { FileIcon, FolderIcon } from "@superone/ui/components/ui/FileIcon"
+import { FileIcon, FolderIcon } from "@superone/ui/components/icons/file-icon"
 import { cn } from "@superone/ui/lib/utils"
 import { useMockT } from "./i18n"
 

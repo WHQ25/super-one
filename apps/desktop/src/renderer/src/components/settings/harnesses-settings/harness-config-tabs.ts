@@ -1,6 +1,6 @@
 import type { ComponentType } from 'react'
 import { Blocks, Bot, Cloud, Cpu, KeyRound, Palette, Puzzle, Webhook } from 'lucide-react'
-import { McpIcon } from '@superone/ui/components/ui/McpIcon'
+import { McpIcon } from '@superone/ui/components/icons/mcp-icon'
 import { isAcpProtocolHarness } from '@superone/shared/acp-brand'
 import type { SettingsProvider } from '@superone/shared/agent-types'
 import type { HarnessConfigSection } from '@/stores/app'

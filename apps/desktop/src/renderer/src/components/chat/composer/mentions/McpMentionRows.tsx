@@ -5,11 +5,11 @@
  */
 import { useTranslation } from 'react-i18next'
 import { cn } from '@superone/ui/lib/utils'
-import { mcpResourceMentionIcon } from '@superone/ui/components/ui/mention-icons'
+import { mcpResourceMentionIcon } from '@superone/ui/components/icons/mention-icons'
 import { HighlightedText } from '@superone/ui/components/ui/highlighted-text'
 import { mcpMentionGroupKey, mcpMentionMatchIndices, parseMcpMentionValue, type McpMentionItem, type McpMentionSearchState, type McpMentionSource } from '@superone/shared/mcp-app-mentions'
 import { useMcpMentionIcon } from '@/components/mcp-apps/mention-icons'
-import { McpAppIcon } from '@superone/ui/components/ui/mcp-app-icon'
+import { McpAppIcon } from '@superone/ui/components/icons/mcp-app-icon'
 import { useMcpServerIcon } from '../../use-mcp-server-icon'
 import { PopupSectionHeader } from '../popup-groups'
 import { STACKED_BODY_CLASS, STACKED_DETAIL_CLASS, STACKED_ICON_CLASS, STACKED_ROW_CLASS, mentionRowClass } from './mention-row-layout'

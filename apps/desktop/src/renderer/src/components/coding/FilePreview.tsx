@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useRef, useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FileX2, ChevronRight, RefreshCw } from 'lucide-react'
-import { FileIcon } from '@superone/ui/components/ui/FileIcon'
+import { FileIcon } from '@superone/ui/components/icons/file-icon'
 import { Button } from '@superone/ui/components/ui/button'
 import { cn } from '@superone/ui/lib/utils'
 import { Tabs, TabsList, TabsTrigger } from '@superone/ui/components/ui/tabs'

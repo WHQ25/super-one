@@ -242,9 +242,9 @@ export const RemoteWithdraw: Story = {
 
 /** A steer still in flight: the spinning wheel and label replace the hover actions. */
 export const RemoteSteering: Story = { args: { provider: 'codex', remote: true, steering: true }, globals: { harness: 'codex' } }
-export const RemoteSteeringNarrowDarkChinese: Story = {
+export const RemoteSteeringNarrow: Story = {
   args: { provider: 'codex', remote: true, steering: true, narrow: true },
-  globals: { harness: 'codex', theme: 'dark', locale: 'zh' },
+  globals: { harness: 'codex' },
 }
 export const RemoteSlowSteer: Story = {
   args: { provider: 'codex', remote: true, steerLatencyMs: 800 },

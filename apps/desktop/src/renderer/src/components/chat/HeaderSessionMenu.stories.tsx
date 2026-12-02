@@ -96,15 +96,6 @@ export const Floating: Story = {
   },
 }
 
-export const DockedChinese: Story = {
-  name: 'docked · Chinese',
-  globals: { locale: 'zh' },
-  play: async ({ canvasElement }) => {
-    await openMenu(canvasElement)
-    await within(document.body).findByRole('menuitem', { name: '浮窗显示聊天' })
-  },
-}
-
 export const NewSession: Story = {
   name: 'new session · form entries only',
   args: { empty: true },

@@ -84,4 +84,4 @@ type Story = StoryObj<typeof config>
 export const CallerRoundTrip: Story = {}
 export const AgentRoundTrip: Story = { args: { output: 'agent' } }
 export const AdmissionDenied: Story = { args: { denied: true } }
-export const NarrowDarkChinese: Story = { args: { width: 300 }, globals: { theme: 'dark', locale: 'zh' } }
+export const Narrow: Story = { args: { width: 300 } }

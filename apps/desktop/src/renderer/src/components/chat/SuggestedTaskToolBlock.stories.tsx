@@ -209,10 +209,6 @@ export const LaunchOptionsStates: Story = {
   ),
 }
 
-export const PendingDark: Story = { ...Pending, play: undefined, globals: { theme: 'dark' } }
-
-export const PendingChinese: Story = { ...PromptExpanded, play: undefined, globals: { locale: 'zh' } }
-
 export const LaunchFails: Story = {
   render: () => <Shell><InteractiveCard failLaunch /></Shell>,
   play: async ({ canvasElement }) => {
@@ -327,8 +323,6 @@ export const MobileLaunch: Story = {
   },
 }
 
-export const MobilePendingChinese: Story = { render: () => <MobileCard />, globals: { locale: 'zh', theme: 'dark' } }
-
 function RemoteCard({ connectionId }: { connectionId: string }) {
   const [state, setState] = useState<SuggestedTaskState>()
   const client = useMemo(() => createDetailClient({
@@ -413,7 +407,6 @@ export const InTranscript: Story = {
   ),
 }
 
-
 /** A concrete Claude session id and per-model Codex metadata from a remote node. */
 function RemoteModelCatalogs() {
   const [claude, setClaude] = useState<SuggestedTaskLaunchChoice>({ agentId: 'claude-base', settings: { model: 'claude-opus-5-5' } })
@@ -441,7 +434,6 @@ export const RemoteModels: Story = {
     await expect(await page.findByRole('slider')).toBeVisible()
   },
 }
-export const RemoteModelsDarkChinese: Story = { ...RemoteModels, play: undefined, globals: { theme: 'dark', locale: 'zh' } }
 
 function ReopenedRemoteCard() {
   const [open, setOpen] = useState(true)

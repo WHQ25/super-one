@@ -77,11 +77,6 @@ export const CustomSchemes: Story = {
   ],
 }
 
-export const Dark: Story = {
-  decorators: [seed({}, 'dark')],
-  globals: { theme: 'dark' },
-}
-
 /** Theme cards shrink with the column; row controls keep their width. */
 export const Narrow: Story = {
   decorators: [

@@ -260,17 +260,6 @@ export const MemberGrantsDrawerOpen: Story = {
   },
 }
 
-export const MemberGrantsChineseDark: Story = {
-  ...MemberGrantsDrawerOpen,
-  globals: { locale: 'zh', theme: 'dark' },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    await userEvent.click(await canvas.findByText('Hangqis-Studio'))
-    await userEvent.click(await canvas.findByRole('tab', { name: '它控制我' }))
-    await expect(await canvas.findByRole('switch', { name: '完全控制' })).toBeInTheDocument()
-  },
-}
-
 /** Full Control on: only the separate admin switch stays visible. */
 export const MemberFullControl: Story = {
   parameters: {

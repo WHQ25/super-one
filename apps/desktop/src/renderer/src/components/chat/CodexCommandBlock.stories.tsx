@@ -99,7 +99,6 @@ export const MultiRead: Story = {
 export const MultiReadNarrow: Story = {
   ...MultiRead, decorators: [(Story) => <StoryShell width={320}><Story /></StoryShell>],
 }
-export const MultiReadLight: Story = { ...MultiRead, globals: { theme: 'light' } }
 export const MixedExploration: Story = {
   args: { item: { ...MultiRead.args!.item!, command: 'cat a.ts && rg TODO src', commandActions: [
     { type: 'read', path: '/repo/a.ts' }, { type: 'search', query: 'TODO', path: '/repo/src' },

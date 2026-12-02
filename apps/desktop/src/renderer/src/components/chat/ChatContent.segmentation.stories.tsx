@@ -50,5 +50,5 @@ export const AsyncAnswer: Story = { args: { codex: true } }
 export const NarrowCompactions: Story = { args: { narrow: true } }
 export const NarrowAsyncAnswer: Story = { args: { codex: true, narrow: true } }
 export const ProcessAcrossCompaction: Story = { args: { process: true, narrow: true } }
-export const StreamingAsyncAnswer: Story = { args: { streaming: true }, globals: { theme: 'dark', locale: 'zh' } }
-export const NarrowStreamingAsyncAnswer: Story = { args: { streaming: true, narrow: true }, globals: { theme: 'dark', locale: 'zh' } }
+export const StreamingAsyncAnswer: Story = { args: { streaming: true } }
+export const NarrowStreamingAsyncAnswer: Story = { args: { streaming: true, narrow: true } }

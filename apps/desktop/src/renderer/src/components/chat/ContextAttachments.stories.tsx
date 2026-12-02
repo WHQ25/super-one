@@ -39,7 +39,6 @@ export const DarkStrokeIcon: Story = {
     presentation: { toolTitle: 'cad.library', serverTitle: 'Bits & Bolts', icons: [{ src: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><path fill="none" stroke="#27272a" stroke-width="3" stroke-linejoin="round" d="M9.5 4.75h13L29 16l-6.5 11.25h-13L3 16zM13 10.8h6l3 5.2-3 5.2h-6L10 16z"/></svg>') }] },
     modelContext: { updateId: 'u', source: { appInstanceId: 'view', server: 'bits-and-bolts' }, content: [{ type: 'text', text: 'Bits & Bolts selected view: {"page":"viewer","dirty":false,"writable":false,"part":"part_keycap_openai"}' }] },
   }, 'm') },
-  globals: { theme: 'dark' },
 }
 
 export const WithoutSourceIcon: Story = { args: { initial: [{ id: 'plain', source: 'Fixture', title: 'Selected row' }] } }

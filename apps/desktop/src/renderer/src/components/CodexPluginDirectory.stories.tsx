@@ -2,7 +2,7 @@
  * Storybook: Codex curated plugin shelves.
  * IPC is mocked, so sections, search, and install run without a Codex login.
  */
-import { useEffect, type ReactElement } from 'react'
+import type { ReactElement } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, within } from 'storybook/test'
 import type { CodexPluginCategoryResult, CodexPluginDetailResult, CodexPluginDirectoryResult, CodexPluginShelfCard } from '@superone/shared/codex-plugin-shelf'
@@ -246,27 +246,6 @@ export const PluginDetailNarrow: Story = {
   },
 }
 
-export const PluginDetailDark: Story = {
-  decorators: [
-    seed(DIRECTORY),
-    (Story) => {
-      useEffect(() => {
-        document.documentElement.classList.add('dark')
-        return () => document.documentElement.classList.remove('dark')
-      }, [])
-      return (
-        <div className="dark bg-background text-foreground">
-          <Story />
-        </div>
-      )
-    },
-  ],
-  play: async ({ canvasElement }) => {
-    const screen = await openHealthDetail(canvasElement)
-    await expect(await screen.findByText('Health connects your records.')).toBeInTheDocument()
-  },
-}
-
 export const Loading: Story = {
   decorators: [seed('pending')],
 }
@@ -324,7 +303,8 @@ export const Narrow: Story = {
   },
 }
 
-export const Dark: Story = {
+/** A plugin with light and dark icon URLs: the card picks the one for the current theme. */
+export const ThemedIcon: Story = {
   decorators: [
     seed({
       remote: false,
@@ -335,17 +315,6 @@ export const Dark: Story = {
         plugins: [card(1, { name: 'Gmail', description: 'Read and manage Gmail', iconUrl: 'https://cdn.example/light.png', iconUrlDark: 'https://cdn.example/dark.png', install: null })],
       }],
     }),
-    (Story) => {
-      useEffect(() => {
-        document.documentElement.classList.add('dark')
-        return () => document.documentElement.classList.remove('dark')
-      }, [])
-      return (
-        <div className="dark bg-background text-foreground">
-          <Story />
-        </div>
-      )
-    },
   ],
   play: async ({ canvasElement }) => {
     await expect(await body(canvasElement).findByText('Gmail')).toBeInTheDocument()

@@ -6,7 +6,11 @@ const meta = {
   title: 'Chat/Portable/PortableToolRow/File Edit',
   component: PortableToolRow,
   parameters: { layout: 'padded' },
-  decorators: [(Story) => <div style={{ width: 360 }}><Story /></div>],
+  decorators: [(Story, context) => (
+    <PortableTurnContext.Provider value={{ scheme: context.globals.theme === 'light' ? 'light' : 'dark', pendingPermission: null, projectPath: null, mcpIcons: {} }}>
+      <div style={{ width: 360 }}><Story /></div>
+    </PortableTurnContext.Provider>
+  )],
 } satisfies Meta<typeof PortableToolRow>
 export default meta
 type Story = StoryObj<typeof meta>
@@ -97,12 +101,6 @@ export const FileChangeAddLong: Story = {
     hasDeferredDetails: true,
     autoExpand: true,
   },
-}
-
-export const FileChangeAddLight: Story = {
-  ...FileChangeAddLong,
-  decorators: [(Story) => <PortableTurnContext.Provider value={{ scheme: 'light', pendingPermission: null, projectPath: null, mcpIcons: {} }}><Story /></PortableTurnContext.Provider>],
-  globals: { theme: 'light' },
 }
 
 export const FileChangeDelete: Story = {

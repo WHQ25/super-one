@@ -66,5 +66,3 @@ const openIntoOverflowingStrip = (closeFirst: boolean): Story['play'] => async (
 export const OpenWhileClosed: Story = { play: openIntoOverflowingStrip(true) }
 
 export const OpenWhileShown: Story = { play: openIntoOverflowingStrip(false) }
-
-export const OpenWhileClosedLight: Story = { play: openIntoOverflowingStrip(true), globals: { theme: 'light' } }

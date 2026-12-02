@@ -157,12 +157,6 @@ export const Narrow: Story = {
   render: (args) => <Frame width={200}><EnvironmentSectionHeader {...args} /></Frame>,
 }
 
-export const Dark: Story = {
-  globals: { theme: 'dark' },
-  args: { connection: 'offline', label: 'build-box' },
-  render: (args) => <Frame><EnvironmentSectionHeader {...args} /></Frame>,
-}
-
 /** The card sits to the right of the row. The pencil opens environment settings. */
 export const HoverCard: Story = {
   args: {

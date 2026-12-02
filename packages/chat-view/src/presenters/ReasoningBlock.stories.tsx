@@ -90,8 +90,7 @@ export const RemoteAutoExpandWhileStreaming: Story = {
   args: { autoExpand: true, remote: true },
 }
 export const RemoteCompletionAfterRemount: Story = { args: { remote: true }, play: completeWhileHidden }
-export const NarrowLongDarkChinese: Story = {
+export const NarrowLong: Story = {
   args: { narrow: true, long: true },
-  globals: { theme: 'dark', locale: 'zh' },
   play: completeWhileHidden,
 }

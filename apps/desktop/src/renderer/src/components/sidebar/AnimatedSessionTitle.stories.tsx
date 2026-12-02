@@ -145,10 +145,10 @@ export const RemoteInitialTitle: Story = {
     }
   },
 }
-export const RemoteInitialTitleNarrowDark: Story = { ...RemoteInitialTitle,
-  render: () => <InitialMessagePreview remote width={200} />, globals: { theme: 'dark' } }
-export const InitialSlashTitleNarrowDark: Story = { ...InitialSlashTitle,
-  render: () => <InitialMessagePreview width={200} />, globals: { theme: 'dark' } }
+export const RemoteInitialTitleNarrow: Story = { ...RemoteInitialTitle,
+  render: () => <InitialMessagePreview remote width={200} /> }
+export const InitialSlashTitleNarrow: Story = { ...InitialSlashTitle,
+  render: () => <InitialMessagePreview width={200} /> }
 export const InitialPlainTextTitle: Story = {
   render: () => <InitialMessagePreview />,
   play: async ({ canvasElement }) => {

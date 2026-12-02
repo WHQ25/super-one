@@ -213,14 +213,6 @@ export const Levels: Story = {
   },
 }
 
-export const DarkLevels: Story = {
-  render: () => (
-    <div className="dark bg-sidebar">
-      <FocusChrome />
-    </div>
-  ),
-}
-
 export const FilledList: Story = {
   render: () => <FillList />,
   play: async ({ canvasElement }) => {
@@ -358,7 +350,6 @@ export const NewSessionFromEnvironment: Story = {
 export const NewSessionFromEnvironmentNarrow: Story = {
   ...NewSessionFromEnvironment,
   render: () => <CrossEnvironmentFocus narrow />,
-  globals: { locale: 'zh' },
 }
 
 export const EnvironmentActions: Story = {
@@ -426,7 +417,6 @@ export const SearchBuildServer: Story = {
 
 export const CrossEnvironmentNarrow: Story = {
   render: () => <CrossEnvironmentFocus narrow />,
-  globals: { locale: 'zh' },
 }
 
 export const CrossEnvironmentLoading: Story = {
@@ -565,7 +555,7 @@ export const ParentSessionOneEnvironment: Story = {
     await expect(within(children).queryByRole('button', { name: /This computer/ })).not.toBeInTheDocument()
   },
 }
-export const ParentSessionNarrow: Story = { render: () => <ParentSessionFocus narrow />, globals: { locale: 'zh' } }
+export const ParentSessionNarrow: Story = { render: () => <ParentSessionFocus narrow /> }
 export const ParentSessionOffline: Story = { render: () => <ParentSessionFocus state="offline" /> }
 export const ParentSessionEmpty: Story = { render: () => <ParentSessionFocus state="empty" /> }
 export const ParentSessionLoading: Story = { render: () => <ParentSessionFocus state="loading" /> }

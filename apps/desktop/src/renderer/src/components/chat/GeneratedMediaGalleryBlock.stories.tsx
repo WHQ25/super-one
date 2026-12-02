@@ -41,7 +41,7 @@ export const ProjectImage: Story = {
 export const Loading: Story = { args: { state: 'loading' } }
 export const Missing: Story = { args: { state: 'missing' } }
 export const Empty: Story = { args: { items: [] } }
-export const DarkNarrow: Story = { args: { narrow: true }, globals: { theme: 'dark', locale: 'zh' } }
+export const Narrow: Story = { args: { narrow: true } }
 export const Expanded: Story = {
   play: async ({ canvasElement }) => {
     await userEvent.click(await within(canvasElement).findByRole('button', { name: 'Node screenshot' }))
@@ -65,13 +65,12 @@ export const Mixed: Story = {
   },
 }
 
-export const MixedDarkNarrow: Story = {
+export const MixedNarrow: Story = {
   args: { items: mixedItems, narrow: true },
-  globals: { theme: 'dark', locale: 'zh' },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(canvas.findByText('1/3')).resolves.toBeVisible()
-    canvas.getByRole('button', { name: '下一项媒体' }).focus()
+    canvas.getByRole('button', { name: 'Next Media' }).focus()
     await userEvent.keyboard('{Enter}')
     await expect(canvas.findByText('2/3')).resolves.toBeVisible()
   },

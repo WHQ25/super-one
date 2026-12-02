@@ -77,4 +77,3 @@ export const PlanRejected: Story = { args: { planApproval: { status: 'rejected',
 export const EarlierTurn: Story = { args: { isLastAssistant: false }, play: openPlan }
 export const Streaming: Story = { args: { streaming: true } }
 export const Narrow: Story = { args: { width: 320 }, play: openPlan }
-export const DarkChinese: Story = { globals: { theme: 'dark', locale: 'zh' } }

@@ -268,17 +268,15 @@ export const RemoteLongNames: Story = {
   parameters: { remoteCatalog: 'long-names' },
 }
 
-/** Dark theme with the target's pickers and an unavailable-model warning. */
-export const RemoteDark: Story = {
+/** The target's pickers with local changes and an unavailable-model warning. */
+export const RemoteExistingCheckoutWithChanges: Story = {
   args: { payload: remotePayload({ unpushedCommits: 2, uncommittedChanges: 1 }, 'claude-3-opus-legacy') },
-  globals: { theme: 'dark' },
 }
 
-/** Chinese copy in a narrow chat, while the target's catalog fails to load. */
-export const RemoteChineseNarrow: Story = {
+/** A narrow chat, while the target's catalog fails to load. */
+export const RemoteCatalogErrorNarrow: Story = {
   args: { payload: remotePayload({}, 'claude-3-opus-legacy') },
   parameters: { remoteCatalog: 'error' },
-  globals: { locale: 'zh' },
   decorators: [(Story) => <StoryShell width={360}><Story /></StoryShell>],
 }
 

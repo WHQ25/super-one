@@ -164,9 +164,3 @@ export const LongLabel: Story = {
 export const Narrow: Story = {
   render: (args) => <Frame width={200}><EnvironmentHoverBody {...args} /></Frame>,
 }
-
-export const Dark: Story = {
-  globals: { theme: 'dark' },
-  args: { connection: 'offline', label: 'build-box', path: null, projectCount: null },
-  render: (args) => <Frame><EnvironmentHoverBody {...args} /></Frame>,
-}

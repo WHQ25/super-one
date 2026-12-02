@@ -30,7 +30,6 @@ export const Compact: Story = { args: { compact: true } }
 export const Empty: Story = {
   beforeEach: () => { useAppStore.setState({ currentFolder: null, recentFolders: [] }) },
 }
-export const Dark: Story = { decorators: [(Story) => <div className="dark bg-background p-6"><Story /></div>] }
 
 const manyFolders = Array.from({ length: 16 }, (_, index) => ({
   id: `project-${index}`,

@@ -52,7 +52,3 @@ export const Saving: Story = {
     await expect(body.getByRole('button', { name: 'Saving...' })).toBeDisabled()
   },
 }
-
-export const Dark: Story = {
-  globals: { theme: 'dark' },
-}

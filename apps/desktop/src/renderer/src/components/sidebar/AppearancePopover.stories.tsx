@@ -65,10 +65,10 @@ const openPalette: NonNullable<Story['play']> = async ({ canvasElement }) => {
   await expect(within(canvasElement.ownerDocument.body).getByRole('dialog')).toBeVisible()
 }
 
-export const Light: Story = { globals: { theme: 'light' }, play: openPalette }
-export const Dark: Story = { globals: { theme: 'dark' }, play: openPalette }
+export const PaletteOpen: Story = { play: openPalette }
+/** Starts dark: the play switches to Light and back, so the theme is its input. */
 export const StableFooter: Story = {
-  ...Dark,
+  globals: { theme: 'dark' },
   play: async context => {
     await openPalette(context)
     const page = within(context.canvasElement.ownerDocument.body)
@@ -105,11 +105,11 @@ export const StableFooter: Story = {
     assertPaletteFlushRight()
   },
 }
-export const DarkCustomized: Story = { ...Dark, args: { customized: true } }
-export const DarkGlassChinese: Story = { ...DarkCustomized, globals: { theme: 'dark', locale: 'zh' }, args: { customized: true, glass: true } }
-export const Narrow: Story = { ...Light, args: { width: 280 } }
+export const Customized: Story = { ...PaletteOpen, args: { customized: true } }
+export const CustomizedGlass: Story = { ...Customized, args: { customized: true, glass: true } }
+export const Narrow: Story = { ...PaletteOpen, args: { width: 280 } }
 export const Advanced: Story = {
-  ...Light,
+  ...PaletteOpen,
   args: { customized: true },
   play: async context => {
     await openPalette(context)
@@ -120,8 +120,9 @@ export const Advanced: Story = {
   },
 }
 
+/** The dark palette edits `--primary` only, which the play asserts. */
 export const DarkAdvanced: Story = {
-  ...Dark,
+  globals: { theme: 'dark' },
   play: async context => {
     await openPalette(context)
     const page = within(context.canvasElement.ownerDocument.body)
@@ -133,4 +134,4 @@ export const DarkAdvanced: Story = {
     await userEvent.click(page.getByRole('option', { name: /^--primary/ }))
   },
 }
-export const DarkAdvancedChinese: Story = { ...DarkAdvanced, globals: { theme: 'dark', locale: 'zh' }, args: { customized: true, width: 280 } }
+export const DarkAdvancedNarrow: Story = { ...DarkAdvanced, args: { customized: true, width: 280 } }

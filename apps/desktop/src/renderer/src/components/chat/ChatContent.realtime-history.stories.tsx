@@ -138,4 +138,4 @@ export const EndedWhileWorking: Story = {
 export const EndedCompleted: Story = { args: { completed: true } }
 export const RunningAfterEnd: Story = {}
 export const ActiveThenEnd: Story = { args: { active: true } }
-export const NarrowDarkChinese: Story = { args: { narrow: true }, globals: { theme: 'dark', locale: 'zh' }, play: EndedWhileWorking.play }
+export const Narrow: Story = { args: { narrow: true }, play: EndedWhileWorking.play }

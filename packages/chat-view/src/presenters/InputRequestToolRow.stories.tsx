@@ -11,7 +11,6 @@ export const Submitted: Story = { args: { result: '{"status":"submitted","values
 export const Cancelled: Story = { args: { result: '{"status":"cancelled","reason":"user"}' } }
 export const Failed: Story = { args: { isError: true, result: 'The requested schema contains an unsupported nested object.' } }
 export const UnknownOutcome: Story = {}
-export const NarrowDarkChinese: Story = { ...Cancelled, globals: { theme: 'dark', locale: 'zh' },
-  args: { ...Cancelled.args, title: '确认这些很长的设计说明，取消表单后不会自动重新打开' },
+export const CancelledNarrowLongTitle: Story = { ...Cancelled, args: { ...Cancelled.args, title: '确认这些很长的设计说明，取消表单后不会自动重新打开' },
   decorators: [Story => <div style={{ width: 280 }}><Story /></div>],
 }

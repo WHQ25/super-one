@@ -43,6 +43,7 @@ const meta = {
   component: PhoneBubble,
   parameters: { layout: 'padded' },
   args: { message: userBubbleMessage() },
+  render: (args, context) => <PhoneBubble {...args} scheme={context.globals.theme === 'dark' ? 'dark' : 'light'} />,
 } satisfies Meta<typeof PhoneBubble>
 
 export default meta
@@ -50,9 +51,6 @@ type Story = StoryObj<typeof meta>
 
 /** Every chip the desktop draws: mentions of each kind, keywords, attachments, a paste, quotes and contexts. */
 export const AllChips: Story = {}
-
-/** The same bubble on a dark page. */
-export const Dark: Story = { args: { scheme: 'dark' } }
 
 /** A narrow phone: chips wrap with the prose, the icon never strands at a line end. */
 export const Narrow: Story = { args: { width: 300 } }

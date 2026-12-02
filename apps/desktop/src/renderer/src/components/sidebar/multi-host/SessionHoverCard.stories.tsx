@@ -196,16 +196,6 @@ export const OpenTabsNarrow: Story = {
   ),
 }
 
-export const Dark: Story = {
-  args: { model: model(), children: null },
-  globals: { theme: 'dark' },
-  render: () => (
-    <Frame>
-      <SessionHoverBody model={model({ tags: ['mobile', 'sidebar'] })} />
-    </Frame>
-  ),
-}
-
 export const PinnedOpen: Story = {
   name: 'Open card beside the session row',
   args: { model: model(), children: null },

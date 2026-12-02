@@ -70,12 +70,10 @@ export const MultiReadDeferred: Story = {
 }
 export const MultiReadLoading: Story = { ...MultiReadDeferred, parameters: { detailMode: 'loading' } }
 export const MultiReadRetry: Story = { ...MultiReadDeferred, parameters: { detailMode: 'retry' } }
-export const MultiReadNarrowChinese: Story = {
+export const MultiReadNarrow: Story = {
   ...MultiRead,
-  globals: { locale: 'zh', theme: 'dark' },
   decorators: [(Story) => <div className="w-[320px] max-w-full"><Story /></div>],
 }
-export const MultiReadLight: Story = { ...MultiRead, globals: { theme: 'light' } }
 export const MultiReadLongPaths: Story = {
   ...MultiRead,
   args: { item: { ...meta.args.item, command: 'compound read commands', commandActions: Array.from({ length: 36 }, (_, index) => ({

@@ -142,8 +142,8 @@ type Story = StoryObj<typeof CodexRealtimeTranscript>
 
 export const RestoredStartupEcho: Story = { render: () => <Preview scenario="restored" /> }
 export const RepeatedLiveSpeech: Story = { render: () => <Preview scenario="repeated" /> }
-export const NarrowDarkChinese: Story = {
-  globals: { theme: 'dark', locale: 'zh', harness: 'codex' },
+export const RepeatedLiveSpeechNarrow: Story = {
+  globals: { harness: 'codex' },
   render: () => <Preview scenario="repeated" width={320} />,
 }
 export const Empty: Story = { render: () => <Preview scenario="empty" /> }
@@ -151,13 +151,13 @@ export const Connecting: Story = { render: () => <Preview scenario="loading" /> 
 export const FailedHistory: Story = { render: () => <Preview scenario="error" /> }
 /** Delegated Codex work is a status line: live timer while running, outcome once settled; click opens the thread. */
 export const DelegatedWork: Story = { render: () => <Preview scenario="delegation" /> }
-export const DelegatedWorkNarrowDark: Story = {
-  globals: { theme: 'dark', locale: 'zh', harness: 'codex' },
+export const DelegatedWorkNarrow: Story = {
+  globals: { harness: 'codex' },
   render: () => <Preview scenario="delegation" width={320} />,
 }
 /** Completed work from three hours ago must not inflate the latest turn's timer. */
 export const LatestDelegatedTurn: Story = {
-  globals: { theme: 'dark', harness: 'codex' },
+  globals: { harness: 'codex' },
   render: () => <Preview scenario="latest-turn" width={320} />,
 }
 /** A plan the delegated turn ended on is answered under the status line, without leaving the voice view. */

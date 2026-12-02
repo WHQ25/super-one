@@ -90,4 +90,3 @@ export const PermissionStyleComparison: Story = {
     <Preview />
   </div>,
 }
-export const Dark: Story = { render: () => <div className="dark"><Preview /></div> }

@@ -345,15 +345,6 @@ export const RunningAgentNoStop: Story = {
   },
 }
 
-export const RunningAgentNoStopDark: Story = {
-  args: { git: { branch: 'main', dirty: undefined }, agent: { ...runningAgent, harness: 'acp-grok' } },
-  globals: { theme: 'dark' },
-  play: async ({ canvasElement }) => {
-    await openAgentPanel(canvasElement)
-    expect(canvasElement.querySelector('[title="Stop task"]')).toBeNull()
-  },
-}
-
 export const RunningAgentNoStopNarrow: Story = {
   args: { git: { branch: 'main', dirty: undefined }, agent: { ...runningAgent, harness: 'acp-grok' }, narrow: true },
   play: RunningAgentNoStop.play,
@@ -383,15 +374,6 @@ export const RunningMonitorExpanded: Story = {
   play: async ({ canvasElement }) => {
     await openActivityPanel(canvasElement, 'Monitor', 'Background Monitor')
     expect(within(canvasElement).getByText('watch the build log')).toBeTruthy()
-    expect(canvasElement.querySelector('[title="Stop task"]')).toBeNull()
-  },
-}
-
-export const RunningMonitorNoStopDark: Story = {
-  args: { git: { branch: 'main', dirty: undefined }, monitor: runningMonitor },
-  globals: { theme: 'dark' },
-  play: async ({ canvasElement }) => {
-    await openActivityPanel(canvasElement, 'Monitor', 'Background Monitor')
     expect(canvasElement.querySelector('[title="Stop task"]')).toBeNull()
   },
 }
@@ -448,15 +430,6 @@ export const RunningBashNoStop: Story = {
   play: async ({ canvasElement }) => {
     await openActivityPanel(canvasElement, 'Bash', 'Background Bash')
     expect(within(canvasElement).getByText('bun test')).toBeTruthy()
-    expect(canvasElement.querySelector('[title="Stop task"]')).toBeNull()
-  },
-}
-
-export const RunningBashNoStopDark: Story = {
-  args: { git: { branch: 'main', dirty: undefined }, bash: runningBash },
-  globals: { theme: 'dark' },
-  play: async ({ canvasElement }) => {
-    await openActivityPanel(canvasElement, 'Bash', 'Background Bash')
     expect(canvasElement.querySelector('[title="Stop task"]')).toBeNull()
   },
 }

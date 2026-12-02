@@ -76,7 +76,7 @@ export const Queued: Story = { args: { queue: ['plain', 'rich', 'newConversation
 export const LongContent: Story = { args: { queue: ['long'] } }
 /** The collapsed floating chat opens its bubble into this composer; the panel draws the frame. */
 export const CollapsedChatBubble: Story = { args: { framed: false, width: 360 } }
-export const ChineseNarrow: Story = { args: { width: 360 }, globals: { locale: 'zh' } }
+export const Narrow: Story = { args: { width: 360 } }
 /** `openai/files/open` for a file outside the session's project. */
 export const OpenFileOutsideProject: Story = { args: { queue: ['openFile'] } }
 export const OpenFileLongPathNarrow: Story = { args: { queue: ['openFileLongPath'], width: 360 } }

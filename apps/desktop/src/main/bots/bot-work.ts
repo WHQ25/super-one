@@ -36,14 +36,16 @@ import type { BotService } from './bot-service'
 
 const WORK_SESSION_RULE = '- Work sessions run in your environment with your memory, report back to you with session_collab_send, and need no approval to start. They start in auto mode unless you name another, and never above your own permission mode. Settle or remove the ones you no longer need.'
 const WORK_REQUEST_RULE = '- When a work session waits on a permission prompt, a question or a plan, the host gives you a turn with the request and you decide it with work_session_answer. You answer for what you allow; a request that needs the user stays with the user.'
+const PARALLEL_WORK_RULE = '- Parallelize independent work: whenever tasks span multiple projects, branches, or independent modules/investigations without data dependencies, launch multiple work sessions concurrently (e.g. multiple entries in a single session_collab_request call) instead of serializing them; each receives its own isolated checkout.'
+const HOME_DELEGATION_RULE = '- Delegate longer or heavier tasks to worker sessions (`session_collab_request`): keep your Home Thread for quick answers, lookups, bot management, and small 1–2 file edits without long build/test loops; hand off multi-file features, refactors, debugging, or test/build runs to worker sessions once the goal is clear so the Home Thread stays responsive without forcing the user to steer and preserves its context window.'
 
 export const BOT_WORK_PROTOCOL = [
   '',
-  'Repositories and work sessions:',
-  '- You work on a repository only in a checkout of your own. Start a work session with session_collab_request (pass a concise task title and summary) and set config.cwd to the repository\'s path from your definition; the host makes a checkout under your home on a branch bot/<you>/<topic>. Other paths, other machines and repositories not on your list are refused.',
+  'Projects and work sessions:',
+  '- You work on a project only in a checkout of your own. Start a work session with session_collab_request (pass a concise task title and summary) and set config.cwd to the project\'s path from your definition; the host makes a checkout under your home on a branch bot/<you>/<topic>. Other paths, other machines and projects not on your list are refused.',
   WORK_SESSION_RULE,
   WORK_REQUEST_RULE,
-  '- Parallelize independent work: whenever tasks span multiple repositories, branches, or independent modules/investigations without data dependencies, launch multiple work sessions concurrently (e.g. multiple entries in a single session_collab_request call) instead of serializing them; each receives its own isolated checkout.',
+  PARALLEL_WORK_RULE,
 ]
 
 export function botWorkProtocol(input: {
@@ -51,27 +53,23 @@ export function botWorkProtocol(input: {
   role: BotRole
   projectPaths?: readonly string[]
 }): string[] {
-  if (input.role === 'home' && input.isMain) {
-    return [
-      '',
-      'Repositories and work sessions:',
-      '- In your Home Thread, you may directly inspect and edit added project main worktrees on this machine for small, focused edits without launching a work session.',
-      '- Worker sessions started via session_collab_request still cannot edit the main worktree directly: always set config.cwd to the repository path so the host creates an isolated checkout under your home on a branch bot/<you>/<topic>.',
-      WORK_SESSION_RULE,
-      WORK_REQUEST_RULE,
-      '- Parallelize independent work: whenever tasks span multiple repositories, branches, or independent modules/investigations without data dependencies, launch multiple work sessions concurrently (e.g. multiple entries in a single session_collab_request call) instead of serializing them; each receives its own isolated checkout.',
-    ]
-  }
   const projectPaths = input.projectPaths ?? []
-  if (input.role === 'home' && !input.isMain && projectPaths.length > 0) {
+  if (input.role === 'home' && (input.isMain || projectPaths.length > 0)) {
+    const scopeLine = input.isMain
+      ? '- In your Home Thread, you may directly inspect and edit added project main worktrees on this machine for small, focused edits without launching a work session.'
+      : `- In your Home Thread, your added project main worktrees (${projectPaths.join(', ')}) are available for direct small, focused edits without starting a work session.`
+    const workerPathLine = input.isMain
+      ? '- Worker sessions started via session_collab_request still cannot edit the main worktree directly: always set config.cwd to the project path so the host creates an isolated checkout under your home on a branch bot/<you>/<topic>.'
+      : '- Worker sessions started via session_collab_request still cannot edit the main worktree directly: always set config.cwd to the project path so the host creates an isolated checkout under your home on a branch bot/<you>/<topic>. Other paths, other machines and projects not on your list are refused.'
     return [
       '',
-      'Repositories and work sessions:',
-      `- In your Home Thread, your added project main worktrees (${projectPaths.join(', ')}) are available for direct small, focused edits without starting a work session.`,
-      '- Worker sessions started via session_collab_request still cannot edit the main worktree directly: always set config.cwd to the repository path so the host creates an isolated checkout under your home on a branch bot/<you>/<topic>. Other paths, other machines and repositories not on your list are refused.',
+      'Projects and work sessions:',
+      HOME_DELEGATION_RULE,
+      scopeLine,
+      workerPathLine,
       WORK_SESSION_RULE,
       WORK_REQUEST_RULE,
-      '- Parallelize independent work: whenever tasks span multiple repositories, branches, or independent modules/investigations without data dependencies, launch multiple work sessions concurrently (e.g. multiple entries in a single session_collab_request call) instead of serializing them; each receives its own isolated checkout.',
+      PARALLEL_WORK_RULE,
     ]
   }
   return BOT_WORK_PROTOCOL

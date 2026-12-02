@@ -166,11 +166,13 @@ describe('work sessions in the bot\'s environment', () => {
 
   it('builds role-aware work protocols for home, run and room sessions', () => {
     const mainHome = botWorkProtocol({ isMain: true, role: 'home' }).join('\n')
+    expect(mainHome).toContain('Delegate longer or heavier tasks to worker sessions')
     expect(mainHome).toContain('directly inspect and edit added project main worktrees')
     expect(mainHome).toContain('Worker sessions started via session_collab_request still cannot edit the main worktree directly')
     expect(mainHome).toContain('Parallelize independent work')
 
     const botHomeWithProjects = botWorkProtocol({ isMain: false, role: 'home', projectPaths: ['/repos/a', '/repos/b'] }).join('\n')
+    expect(botHomeWithProjects).toContain('Delegate longer or heavier tasks to worker sessions')
     expect(botHomeWithProjects).toContain('/repos/a, /repos/b')
     expect(botHomeWithProjects).toContain('direct small, focused edits without starting a work session')
     expect(botHomeWithProjects).toContain('Parallelize independent work')

@@ -38,6 +38,7 @@ const SESSION_READ = new Set([
   'session.suggestedTaskLaunchOptions', 'composer.await',
   'session.scheduledSend.get', 'session.previewRewind', 'session.contextUsage', 'session.mcpStatus',
   'session.inbox.list', 'session.connection.reconnect', 'session.catchUpPrompt', 'session.toolChunk',
+  'session.collaborationMailbox.list',
   'sessionList.scheduledSends', 'sessionList.page', 'sessionList.pinned', 'sessionList.settled',
   'sessionList.search', 'sessionList.find',
   'draft.list', 'collaboration.listProfiles',
@@ -179,7 +180,7 @@ function legacyOf(method: string): AuthScope | null {
   if (
     method.startsWith('session.') || method.startsWith('sessionList.')
     || method.startsWith('draft.') || method.startsWith('collaboration.')
-    || method.startsWith('composer.')
+    || method.startsWith('composer.') || method === 'bot.setPaused'
   ) {
     return 'session:operate'
   }
@@ -234,6 +235,7 @@ function capabilityOfName(method: string): CapabilityId | null {
     || method.startsWith('artifact.')
     || method === 'invocation.raiseInteraction'
     || method === 'topic.unsubscribe'
+    || method === 'bot.setPaused'
     || method === 'mesh.roster'
     || method === 'mesh.sync'
     || method === 'mesh.deliverRemoval'

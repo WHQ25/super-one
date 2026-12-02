@@ -82,9 +82,9 @@ export function RoomView({ roomId, api = window.app.bots, bots: providedBots, re
   }, [markRead, reading, messages, summary?.unread, api, roomId])
 
   return (
-    <div ref={containerRef} className="@container flex h-full min-h-0 min-w-0 flex-1 flex-col" style={densityStyle} data-room-view={roomId}>
+    <div ref={containerRef} className="chat-transcript-layout flex h-full min-h-0 min-w-0 flex-1 flex-col" style={densityStyle} data-room-view={roomId}>
       <div ref={viewportRef} className="min-h-0 flex-1 overflow-y-auto" data-room-viewport="">
-        <div ref={contentRef} className="mx-auto w-full max-w-4xl px-4 py-4">
+        <div ref={contentRef} className="mx-auto w-full max-w-4xl px-4 py-4 [--chat-reading-column:var(--container-4xl,56rem)]">
           {messages === null && error
             ? (
               <div className="flex flex-col items-center gap-2 py-12 text-sm text-muted-foreground" role="alert" data-room-load-error>

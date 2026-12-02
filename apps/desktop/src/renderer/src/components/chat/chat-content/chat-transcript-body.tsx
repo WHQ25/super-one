@@ -257,7 +257,7 @@ export function ChatTranscriptBody({
         ) : (
           <ScrollArea key={displayedSessionId ?? 'default'} className="chat-scroll-area h-full min-w-0" viewportRef={scrollViewportRef}>
             <RemoteTranscriptEdges>
-              <SelectionContextMenuZone className={`mx-auto flex w-full min-w-0 flex-col gap-1 p-3 @lg:gap-1.5 @lg:p-3.5 @2xl:gap-1.5 @2xl:p-4 ${isBotDm ? 'max-w-4xl' : 'max-w-3xl'}`}>
+              <SelectionContextMenuZone className={`mx-auto flex w-full min-w-0 flex-col gap-1 p-3 @lg:gap-1.5 @lg:p-3.5 @2xl:gap-1.5 @2xl:p-4 ${isBotDm ? 'max-w-4xl [--chat-reading-column:var(--container-4xl,56rem)]' : 'max-w-3xl'}`}>
                 <RemoteTranscriptChrome edge="top" />
                 <VirtualTranscriptList
                   key={displayedSessionId ?? 'default'}

@@ -13,8 +13,6 @@ const REPO = fileURLToPath(new URL('../../../../../', import.meta.url))
 const ROOT = 'apps/desktop/src'
 
 const ALLOWED = new Map([
-  // Moves with `@superone/shared/attachment-*` to `@superone/runtime` in its own change.
-  ['apps/desktop/src/main/agent/attachment-store.ts', 'attachment modules are moving packages'],
   // Renames the Claude MCP config API to the desktop names; about twenty tests mock it.
   ['apps/desktop/src/main/mcp-config-service.ts', 'renaming facade and test seam'],
 ])

@@ -12,8 +12,8 @@ import { ghRun } from '../git-run'
 export async function readDesktopMentionedSession(sessionId: string): Promise<MentionedSessionData | null> {
   try {
     const [{ getDb }, { loadSessionState }] = await Promise.all([
-      import('../database'),
-      import('../db-sessions'),
+      import('../db/database'),
+      import('../db/db-sessions'),
     ])
     const state = loadSessionState(sessionId)
     if (!state) return null

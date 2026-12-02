@@ -21,8 +21,8 @@ import { codexPresetForPermissionMode } from '@superone/shared/harness/harness-s
 import { baseSessionProviderId } from '@superone/shared/session-provider-definitions'
 import { BOT_MACHINE, BOT_SHARED_DIRNAME, BOT_SOUL, BOT_USER, botsRoot, botUserFile, ensureBotMachine, readBotText } from '@superone/runtime/fs/bot-home'
 import { buildBotMemoryIndex } from '@superone/runtime/fs/bot-memory'
-import type { BotRow } from '../db-bots'
-import { botForNodeSession, getBotRow, getBotSandboxRow, incrementBotNodeUnread, listBotRows, insertBotNodeSession, newestBotNodeSession, resetBotNodeUnread, type BotNodeSessionRow } from '../db-bots'
+import type { BotRow } from '../db/db-bots'
+import { botForNodeSession, getBotRow, getBotSandboxRow, incrementBotNodeUnread, listBotRows, insertBotNodeSession, newestBotNodeSession, resetBotNodeUnread, type BotNodeSessionRow } from '../db/db-bots'
 import { getSandboxManager } from '../environment/managed-sandbox/sandbox-manager'
 import type { SessionActivity } from '@superone/shared/session-activity'
 

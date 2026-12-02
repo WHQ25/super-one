@@ -20,7 +20,7 @@
  */
 import { AsyncLocalStorage, AsyncResource } from 'node:async_hooks'
 import { retireHolder } from '../environment/delivery-holders'
-import { abandonDelivery, releaseDelivery, type DeliveryHandle } from '../db-session-deliveries'
+import { abandonDelivery, releaseDelivery, type DeliveryHandle } from '../db/db-session-deliveries'
 import { randomUUID } from 'node:crypto'
 import log from '../logger'
 import type { ArtifactProducer } from '../media-output-paths'

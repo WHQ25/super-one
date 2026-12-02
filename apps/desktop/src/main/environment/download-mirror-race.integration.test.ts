@@ -16,12 +16,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
  */
 const state = vi.hoisted(() => ({ userData: '' }))
 vi.mock('electron', () => ({ app: { getPath: () => state.userData } }))
-vi.mock('../database', async () => (await import('../../test/fixtures/delivery-db')).deliveryDatabase())
+vi.mock('../db/database', async () => (await import('../../test/fixtures/delivery-db')).deliveryDatabase())
 vi.mock('../app-settings-service', () => ({ readAppSettings: () => ({}) }))
 
 import { registerDownload, reserveDownloadPath } from '../agent/browser-download-store'
 import { abandonZoneFile } from './zone-delivery'
-import { findDeliveryByPath } from '../db-session-deliveries'
+import { findDeliveryByPath } from '../db/db-session-deliveries'
 import { deliveryDb, resetDeliveryDatabase } from '../../test/fixtures/delivery-db'
 import { _resetHoldersForTests } from './delivery-holders'
 import { mirrorNodeDirectory } from './session-file-mirror'

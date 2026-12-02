@@ -15,7 +15,7 @@ import {
   type StorageNodeEvents,
   type StorageSyncIssues,
 } from '@superone/shared/desktop-storage'
-import { listBackups, type BackupEntry } from './db-backup'
+import { listBackups, type BackupEntry } from './db/db-backup'
 import {
   directoryBytes,
   entryBytes,

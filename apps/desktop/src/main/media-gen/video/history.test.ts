@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { MediaGenerationEntry, MediaGenerationRow } from '../../db-media-generations'
+import type { MediaGenerationEntry, MediaGenerationRow } from '../../db/db-media-generations'
 
 /**
  * The sqlite layer is mocked rather than exercised: better-sqlite3 is built against Electron's ABI
@@ -8,7 +8,7 @@ import type { MediaGenerationEntry, MediaGenerationRow } from '../../db-media-ge
  */
 const rows = new Map<string, MediaGenerationRow>()
 
-vi.mock('../../db-media-generations', () => ({
+vi.mock('../../db/db-media-generations', () => ({
   insertMediaGeneration: (row: MediaGenerationRow) => rows.set(row.id, { ...row }),
   updateMediaGeneration: (
     id: string,

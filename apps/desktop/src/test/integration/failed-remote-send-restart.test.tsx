@@ -5,8 +5,8 @@ import { join } from 'node:path'
 import Database from 'better-sqlite3'
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { runDatabaseMigrations } from '../../main/database-migrations'
-import { listFailedRemoteSends, listPendingDrafts, resolveFailedRemoteSend, saveFailedRemoteSend } from '../../main/db-drafts'
+import { runDatabaseMigrations } from '../../main/db/database-migrations'
+import { listFailedRemoteSends, listPendingDrafts, resolveFailedRemoteSend, saveFailedRemoteSend } from '../../main/db/db-drafts'
 import { mapRemoteSessionRow } from '../../main/environment/remote-session-row'
 import { startFailedRemoteSendRecovery } from '@/lib/failed-remote-sends'
 import { createDefaultPerSessionState, createDefaultProjectState, useChatStore } from '@/stores/chat'
@@ -16,7 +16,7 @@ import { dropSendReplay } from '@/stores/chat-store/helpers/send-replay'
 import { switchToProjectSession } from '@/stores/chat-store/helpers/switch-to-session'
 import { ProjectSidebarRow } from '@/components/sidebar/ProjectSidebarRow'
 
-vi.mock('../../main/database', () => ({ getDb: () => db }))
+vi.mock('../../main/db/database', () => ({ getDb: () => db }))
 vi.mock('../../main/logger', () => ({ default: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }))
 vi.mock('electron', () => ({ safeStorage: { isEncryptionAvailable: () => false } }))
 

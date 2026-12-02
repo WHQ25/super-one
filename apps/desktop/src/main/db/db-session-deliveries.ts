@@ -2,9 +2,9 @@ import { randomUUID } from 'node:crypto'
 import type Database from 'better-sqlite3'
 import { getDb } from './database'
 import { CONTENT_OWNING_PHASES } from './db-session-deliveries-schema'
-import { isHolderAlive } from './environment/delivery-holders'
-import { canonicalClaimPath } from './environment/sync-zone-paths'
-import log from './logger'
+import { isHolderAlive } from '../environment/delivery-holders'
+import { canonicalClaimPath } from '../environment/sync-zone-paths'
+import log from '../logger'
 
 /**
  * One row per delivery of one zone file to its node

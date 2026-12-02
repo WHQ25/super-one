@@ -12,7 +12,7 @@ const db = vi.hoisted(() => ({
   computeNextRunAt: vi.fn(() => '2099-01-01T00:00:00.000Z'),
   refreshAllNextRunAt: vi.fn(),
 }))
-vi.mock('./db-automations', () => db)
+vi.mock('./db/db-automations', () => db)
 vi.mock('./logger', () => ({ default: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 
 import { AutomationService, BOT_ROUTINE_MAX_FAILURES } from './automation-service'

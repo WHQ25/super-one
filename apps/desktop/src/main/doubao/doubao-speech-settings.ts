@@ -1,6 +1,6 @@
 import { DOUBAO_DEFAULT_SPEAKER, DOUBAO_O2_SPEAKERS, isDoubaoO2Speaker } from '@superone/shared/doubao-realtime'
 import { parseDesktopVoicePreference, type DesktopVoicePreference, type DesktopVoiceSettings } from '@superone/shared/desktop-voice-route'
-import { getDb, maskApiKey } from '../database'
+import { getDb, maskApiKey } from '../db/database'
 import { decryptSecret, encryptSecret } from '../crypto/secret-store'
 import { geminiSpeechKeyStatus, getGeminiVoice, setGeminiSpeechKey, setGeminiVoice } from '../gemini/gemini-speech-settings'
 

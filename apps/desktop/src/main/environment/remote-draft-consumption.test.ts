@@ -10,13 +10,13 @@ vi.mock('electron', () => ({
   app: { getPath: () => electron.userData, getVersion: () => '0.0.0-test' },
 }))
 const database = vi.hoisted(() => ({ getDb: vi.fn() }))
-vi.mock('../database', () => ({ getDb: database.getDb }))
+vi.mock('../db/database', () => ({ getDb: database.getDb }))
 vi.mock('electron-log', () => ({ default: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }))
 vi.mock('../logger', () => ({ default: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }, mobileLog: vi.fn() }))
 
 import { startNodeRuntime, type NodeRuntime } from '../../../../../apps/cli/src/runtime'
 import { RemoteEnvironmentGateway } from './remote-environment-gateway'
-import { enqueuePendingDraft } from '../db-drafts'
+import { enqueuePendingDraft } from '../db/db-drafts'
 import { EnvironmentHost, resetEnvironmentHostForTests } from './environment-host'
 
 let host: EnvironmentHost | undefined

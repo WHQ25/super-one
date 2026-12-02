@@ -76,7 +76,7 @@ import {
   finalizeCodexAssistantMessage,
   type CodexSessionRuntime,
 } from '../agent/codex-session-runtime'
-import { renameSession as dbRenameSession } from '../db-sessions'
+import { renameSession as dbRenameSession } from '../db/db-sessions'
 import { updateAcpAgentId as dbUpdateAcpAgentId } from './session-repo'
 import { rejectSessionAgentsConfirm, resolveSessionAgentsConfirm } from './session-collaboration-confirm'
 import { resolveMiniappCallConfirm, rejectMiniappCallConfirm } from '../mcp/miniapp-call-confirm'

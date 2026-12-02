@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto'
 import { getDb } from './database'
-import { getProjectId } from './recent-folders'
+import { getProjectId } from '../recent-folders'
 import { computeNextRunAt } from '@superone/runtime/automations'
 import type {
   Automation,

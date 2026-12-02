@@ -8,7 +8,7 @@ import { MediaComposerChannels as channels } from '@superone/shared/media-compos
 
 const f = vi.hoisted(() => ({ root: '', handlers: new Map<string, (...args: any[]) => any>(), generate: vi.fn(), status: vi.fn(), pending: vi.fn(), remoteSession: vi.fn(), put: vi.fn() }))
 vi.mock('electron', () => ({ app: { getPath: () => f.root }, ipcMain: { handle: (id: string, handler: (...args: any[]) => any) => f.handlers.set(id, handler) } }))
-vi.mock('../database', async () => (await import('../../test/fixtures/delivery-db')).deliveryDatabase())
+vi.mock('../db/database', async () => (await import('../../test/fixtures/delivery-db')).deliveryDatabase())
 vi.mock('./composer-service', () => ({ validateMediaTarget: vi.fn(), generateComposerMedia: f.generate, composerVideoStatus: f.status, pendingComposerVideos: f.pending }))
 vi.mock('../environment/environment-host', () => ({ getEnvironmentHost: () => ({
   getSession: f.remoteSession, getRemoteProjectPath: async () => '/repo',

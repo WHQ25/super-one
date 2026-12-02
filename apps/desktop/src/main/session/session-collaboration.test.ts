@@ -1,6 +1,6 @@
 import { registerDefaultProfileScenarios } from './default-agent-profile.test-scenarios'
 import { ensureAgentProfileApprovalSchema } from './agent-profile-approval-schema'
-import { ensureBotsSchema } from '../db-bots'
+import { ensureBotsSchema } from '../db/db-bots'
 import { collaborationStore, listUnreadCollaborationMessages, onCollaborationMailboxChanged } from './collaboration-mailbox'
 import Database from 'better-sqlite3'
 import { execFileSync } from 'child_process'
@@ -92,7 +92,7 @@ vi.mock('../app-settings-service', () => ({
   }),
 }))
 vi.mock('../logger', () => ({ default: { warn: vi.fn(), debug: vi.fn(), info: vi.fn() } }))
-vi.mock('../database', () => ({
+vi.mock('../db/database', () => ({
   getDb: () => state.db!,
   getCachedHarnessResources: (harnessId: string) => state.resourceCache[harnessId] ?? null,
 }))
@@ -170,7 +170,7 @@ function insertSessionRow(
   )
 }
 
-vi.mock('../db-sessions', () => ({
+vi.mock('../db/db-sessions', () => ({
   createSession: (
     projectPath: string,
     sessionId: string,

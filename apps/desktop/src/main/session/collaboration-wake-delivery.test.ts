@@ -6,7 +6,7 @@ import { FakeBackend } from './session-test-backend'
 import type { SendDelivery, SessionManager } from './types'
 
 let currentDb: NodeDatabase
-vi.mock('../database', () => ({ getDb: () => currentDb }))
+vi.mock('../db/database', () => ({ getDb: () => currentDb }))
 vi.mock('./collaboration-target', () => ({
   resolveLiveSession: (host: SessionManager, sessionId: string) => host.getSession(sessionId),
   isCollaborationTargetReadOnly: () => false,

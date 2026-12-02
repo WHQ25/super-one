@@ -8,7 +8,7 @@ import { BOT_DRAFT_FIELD } from '@superone/shared/bot'
 import { CORE_TABLES_DDL, memorySqlite } from '../test-utils/memory-sqlite'
 
 const { getDbMock } = vi.hoisted(() => ({ getDbMock: vi.fn() }))
-vi.mock('../database', () => ({ getDb: getDbMock }))
+vi.mock('../db/database', () => ({ getDb: getDbMock }))
 vi.mock('../logger', () => ({ default: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 vi.mock('../usage-stats-service', () => ({ activityHarnessKind: vi.fn(), recordSessionStarted: vi.fn(), recordMessageCounts: vi.fn() }))
 vi.mock('../session/launch-catalog', () => ({
@@ -27,8 +27,8 @@ vi.mock('../session/collaboration-remote', () => ({
   remoteAgentProfiles: remoteAgentProfilesMock,
 }))
 
-import { ensureBotsSchema } from '../db-bots'
-import { createRoomRow, ensureBotRoomsSchema } from '../db-bot-rooms'
+import { ensureBotsSchema } from '../db/db-bots'
+import { createRoomRow, ensureBotRoomsSchema } from '../db/db-bot-rooms'
 import { _resetBotServiceForTests, configureBotService, type BotService } from '../bots/bot-service'
 import { _resetBotConfirmsForTests, resolveBotConfirm } from './bot-confirm'
 import { botApplyHandler, botDeleteHandler, botListHandler, leftComputerNote } from './bot-tools'

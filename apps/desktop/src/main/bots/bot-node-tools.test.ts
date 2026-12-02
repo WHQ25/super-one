@@ -9,7 +9,7 @@ import { CORE_TABLES_DDL, memorySqlite } from '../test-utils/memory-sqlite'
 
 const { getDbMock } = vi.hoisted(() => ({ getDbMock: vi.fn() }))
 
-vi.mock('../database', () => ({ getDb: getDbMock }))
+vi.mock('../db/database', () => ({ getDb: getDbMock }))
 vi.mock('../logger', () => ({ default: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 vi.mock('electron', () => ({
   safeStorage: {
@@ -19,7 +19,7 @@ vi.mock('electron', () => ({
   },
 }))
 
-import { ensureBotsSchema, insertBotNodeSession, insertBotRow } from '../db-bots'
+import { ensureBotsSchema, insertBotNodeSession, insertBotRow } from '../db/db-bots'
 import { ensureBotSecretsSchema, getBotSecretValue } from './bot-secrets'
 import { configureBotService, _resetBotServiceForTests } from './bot-service'
 import { nodeBotToolsView, setBotNodePort, _resetNodeBotSessionsForTests, type BotNodePort } from './bot-node'
@@ -142,7 +142,7 @@ describe('bot-node tools and secret parity', () => {
     expect(getBotSecretValue('b-node', 'github_token')).toBe('ghp_remote_secret')
     expect(secretSyncs).toEqual([{ botId: 'b-node', secrets: { github_token: 'ghp_remote_secret' } }])
 
-    const row = (await import('../db-bots')).getBotRow('b-node')!
+    const row = (await import('../db/db-bots')).getBotRow('b-node')!
     const view = await nodeBotToolsView(row)
     expect(view.cliTools).toEqual(['gh-cli'])
     expect(view.secrets).toEqual([expect.objectContaining({ name: 'github_token', label: 'GitHub Token' })])

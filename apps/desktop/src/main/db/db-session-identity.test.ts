@@ -3,8 +3,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 const state = vi.hoisted(() => ({ db: null as Database.Database | null }))
 vi.mock('./database', () => ({ getDb: () => state.db }))
-vi.mock('./recent-folders', () => ({ getProjectId: () => 'project' }))
-vi.mock('./logger', () => ({ default: { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() } }))
+vi.mock('../recent-folders', () => ({ getProjectId: () => 'project' }))
+vi.mock('../logger', () => ({ default: { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() } }))
 
 import { createSession } from './db-sessions'
 

@@ -1,5 +1,5 @@
 import { botGreetingPrompt } from '@superone/shared/bot'
-import type { BotRow } from '../db-bots'
+import type { BotRow } from '../db/db-bots'
 import log from '../logger'
 import { runHostReaction } from '../session/control-context'
 import type { SessionManager } from '../session/types'

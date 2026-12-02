@@ -4,7 +4,7 @@ import type { ChatMessage } from '@superone/shared/agent-types'
 const { getDb } = vi.hoisted(() => ({
   getDb: vi.fn(() => { throw new Error('Native restore fixture accessed the real database') }),
 }))
-vi.mock('../database', () => ({ getDb }))
+vi.mock('../db/database', () => ({ getDb }))
 
 import { nativeSessionLoad } from './native-restore.test-fixtures'
 

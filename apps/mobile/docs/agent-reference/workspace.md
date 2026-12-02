@@ -141,7 +141,7 @@ the read fails. Without it a project added on the desktop — and every session 
 it — stayed invisible until the phone re-paired.
 
 The desktop half is wired at the **db layer** (`watchSessionList` in
-`db-sessions.ts`), not at the callers: the same seven mutations are reached from
+`db/db-sessions.ts`), not at the callers: the same seven mutations are reached from
 IPC, the session manager, automations and remote commands, so a notification hung
 off each call site would be missed by whichever one is added next. `deleteSession`
 resolves its project *before* the DELETE — afterwards there is no row to join

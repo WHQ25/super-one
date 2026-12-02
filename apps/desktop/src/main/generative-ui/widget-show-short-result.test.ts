@@ -4,7 +4,7 @@ import { join } from 'path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const USER_DATA = join(tmpdir(), 'widget-short-userdata')
-vi.mock('../database', async () => (await import('../../test/fixtures/delivery-db')).deliveryDatabase())
+vi.mock('../db/database', async () => (await import('../../test/fixtures/delivery-db')).deliveryDatabase())
 vi.mock('electron', () => ({
   app: { getPath: (name: string) => (name === 'userData' ? USER_DATA : tmpdir()), getVersion: () => '0.0.0-test' },
 }))

@@ -29,7 +29,7 @@ import {
 } from './collaboration-host'
 import type { SessionManager } from './types'
 import { getBotService } from '../bots/bot-service'
-import { getDb } from '../database'
+import { getDb } from '../db/database'
 
 export interface SessionSendArgs {
   /** Peer session id. Optional for a spawn child (its parent) or a caller with one peer. */

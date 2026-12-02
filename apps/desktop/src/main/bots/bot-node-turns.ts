@@ -7,8 +7,8 @@
 
 import { posix } from 'node:path'
 import { BOT_MACHINE, BOT_SHARED_DIRNAME, BOT_USER, botMachineFile, botsRoot, botUserFile, readBotText, writeBotText } from '@superone/runtime/fs/bot-home'
-import type { RoomRow } from '../db-bot-rooms'
-import { botNodeSessionById, deleteRoomNodeSessions, getBotRow, newestBotNodeSession, type BotRow } from '../db-bots'
+import type { RoomRow } from '../db/db-bot-rooms'
+import { botNodeSessionById, deleteRoomNodeSessions, getBotRow, newestBotNodeSession, type BotRow } from '../db/db-bots'
 import log from '../logger'
 import { botNodeId, ensureBotNodeSession, resolveBotNode, type BotNodePort } from './bot-node'
 import { isReviewedNote, noteState, snapshotBotFiles, type FileState, type ReviewThread } from './bot-review'

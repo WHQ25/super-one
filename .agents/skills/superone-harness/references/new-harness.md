@@ -53,7 +53,7 @@ Do this in one commit and let type errors drive you. Start with `HarnessResource
 | `apps/desktop/src/main/session/harness-registry.ts` | config zod schema + `Harness` object + registry map entry |
 | `apps/desktop/src/main/session/backends/xxx-backend.ts` | `SessionBackend` skeleton — required members only, throw/no-op bodies |
 | `apps/desktop/src/main/session/backends/xxx-fork.ts` | `forkTranscript` stub (can throw "not supported" initially) |
-| `apps/desktop/src/main/session/session-repo.ts`, `db-sessions.ts`, `database-migrations.ts` | seed/read the base provider, persist its id, and derive the Harness id; migrate aliases when renaming an id |
+| `apps/desktop/src/main/session/session-repo.ts`, `db/db-sessions.ts`, `db/database-migrations.ts` | seed/read the base provider, persist its id, and derive the Harness id; migrate aliases when renaming an id |
 | `apps/desktop/src/renderer/src/stores/app.ts` | `brandHues` / `tokenOverrides` records — in the initial state, in `loadBrandHues`, **and in the `onAppSettingsChange` handler**. The last one is the trap: it rebuilds both records wholesale, so a harness left at a hard-coded `null` there is reset on every settings broadcast |
 | `apps/desktop/src/renderer/src/harness-ui/xxx/strategy.ts` + `strategies.ts` | `HarnessStrategy`: neutral `selection`, `seed`/`missingDefaults`, `queuePolicy`, `slash: { hostCommands: [] }`, `resetFields`/`onSelect` — required slots are what typecheck lists; optional ones stay absent until wired |
 | `apps/desktop/src/renderer/src/harness-ui/xxx/controls.tsx` + `controls.ts` | `HarnessControls`: `ModelControl`, `PermissionControl`, `LaunchModelControl`, `PickerIcon` (wrap existing components; `launchPermission` only when it has modes) |

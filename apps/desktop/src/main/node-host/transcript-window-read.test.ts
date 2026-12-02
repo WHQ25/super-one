@@ -3,13 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ChatMessage, ContentBlock } from '@superone/shared/agent-types'
 import { windowBudget } from '@superone/shared/transcript-window/select-window'
 import { WindowViews } from '@superone/runtime/stream/delivery/window-views'
-import type { DesktopSessionRow } from '../db-remote-controlled-sessions'
+import type { DesktopSessionRow } from '../db/db-remote-controlled-sessions'
 import { serializeMessageContent } from '../session/session-repo'
 import { openColdTranscript } from '../session/cold-transcript'
 import { DesktopSessionReads } from './desktop-session-reads'
 
 const { getDbMock } = vi.hoisted(() => ({ getDbMock: vi.fn() }))
-vi.mock('../database', () => ({ getDb: getDbMock }))
+vi.mock('../db/database', () => ({ getDb: getDbMock }))
 
 let db: Database.Database
 

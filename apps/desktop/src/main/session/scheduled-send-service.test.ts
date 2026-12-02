@@ -21,7 +21,7 @@ const { store, attachments, remoteTargets, sessions, hidden, transcripts } = vi.
   transcripts: new Set<string>(),
 }))
 
-vi.mock('../db-scheduled-sends', () => ({
+vi.mock('../db/db-scheduled-sends', () => ({
   getScheduledSend: (sessionId: string) => store.get(sessionId) ?? null,
   getScheduledSendAttachments: (sessionId: string) => attachments.get(sessionId) ?? [],
   getScheduledSendRemoteTarget: (sessionId: string) => (store.has(sessionId) ? remoteTargets.get(sessionId) ?? null : null),
@@ -74,7 +74,7 @@ vi.mock('./session-repo', () => ({
   },
 }))
 
-vi.mock('../db-sessions', () => ({
+vi.mock('../db/db-sessions', () => ({
   hideSession: (sessionId: string, hide: boolean) => {
     if (hide) hidden.add(sessionId)
     else hidden.delete(sessionId)

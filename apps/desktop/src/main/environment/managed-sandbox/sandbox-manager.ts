@@ -21,7 +21,7 @@ import {
   touchBotSandbox,
   type BotRow,
   type BotSandboxRow,
-} from '../../db-bots'
+} from '../../db/db-bots'
 import type { NodeHealth, DirectPairingHost } from '../direct-node-pairing'
 import { pairNodeAt, probeNodeHealth } from '../direct-node-pairing'
 import { spawnProcess } from './process-runner'

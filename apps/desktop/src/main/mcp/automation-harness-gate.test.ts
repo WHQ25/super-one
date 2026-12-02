@@ -14,7 +14,7 @@ const mocks = vi.hoisted(() => ({
 }))
 
 const REMOTE_BOT = { id: 'bot-remote', name: 'Remote', homePath: '/bots/bot-remote', spec: { runtime: { harnessId: 'claude' }, computer: { kind: 'remote', environmentId: 'env-1' } } }
-vi.mock('../db-bots', () => ({ getBotRow: (id: string) => (id === 'bot-remote' ? REMOTE_BOT : null) }))
+vi.mock('../db/db-bots', () => ({ getBotRow: (id: string) => (id === 'bot-remote' ? REMOTE_BOT : null) }))
 vi.mock('../bots/bot-node', () => ({ botNodeId: () => 'env-1' }))
 vi.mock('../bots/bot-node-routines', () => ({
   listNodeBotRoutines: mocks.listNodeBotRoutines,
@@ -27,7 +27,7 @@ vi.mock('./superone-mcp-server', () => ({
   getSessionHost: mocks.getSessionHost,
 }))
 
-vi.mock('../db-automations', () => ({
+vi.mock('../db/db-automations', () => ({
   listAutomationsForProject: vi.fn(() => []),
   getAutomation: mocks.getAutomation,
   createAutomation: mocks.createAutomation,

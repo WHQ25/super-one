@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { getDbMock } = vi.hoisted(() => ({ getDbMock: vi.fn() }))
 
-vi.mock('./database', () => ({ getDb: getDbMock }))
+vi.mock('./db/database', () => ({ getDb: getDbMock }))
 vi.mock('./app-settings-service', () => ({ dropMiniAppOrderBucket: vi.fn() }))
 vi.mock('./mcp-apps/resource-store', () => ({ scheduleMcpAppResourceGc: vi.fn() }))
 

@@ -21,7 +21,7 @@ vi.mock('../../cursor/cursor-auth', () => ({
   mapPermissionToCursorLocal: () => ({ mode: 'agent', autoReview: true }),
 }))
 
-vi.mock('../../database', () => ({
+vi.mock('../../db/database', () => ({
   getCachedHarnessResources: () => null,
 }))
 

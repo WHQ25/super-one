@@ -4,9 +4,9 @@ import type { ChatMessage } from '@superone/shared/agent-types'
 import { CORE_TABLES_DDL, memorySqlite } from '../test-utils/memory-sqlite'
 
 const { getDbMock } = vi.hoisted(() => ({ getDbMock: vi.fn() }))
-vi.mock('../database', () => ({ getDb: getDbMock }))
+vi.mock('../db/database', () => ({ getDb: getDbMock }))
 
-import { ensureBotsSchema, homeThreadUnread, insertBotRow, markBotSession } from '../db-bots'
+import { ensureBotsSchema, homeThreadUnread, insertBotRow, markBotSession } from '../db/db-bots'
 import { botRunSummary as runSummary } from '@superone/shared/bot'
 import { postRunResult, takeDigestContext } from './bot-results'
 import type { BotService } from './bot-service'

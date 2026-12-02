@@ -9,7 +9,7 @@ import type {
   ServiceEndpoint,
 } from '@superone/shared/platform-registry'
 import { importProviderBundle, type ProviderBundle } from '@superone/shared/platform-registry'
-import { getDb, maskApiKey } from '../database'
+import { getDb, maskApiKey } from '../db/database'
 import { decryptSecret, encryptSecret, isEncryptedSecret } from '../crypto/secret-store'
 
 function safeParse<T>(text: string | null | undefined, fallback: T): T {

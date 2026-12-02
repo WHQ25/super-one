@@ -123,7 +123,7 @@ const electron = vi.hoisted(() => ({ userData: '' }))
 vi.mock('electron', () => ({ app: { getPath: () => electron.userData } }))
 // The mirror asks the delivery record before it writes a zone file; a table that
 // cannot be read protects everything (R5), which would refuse every upload below.
-vi.mock('../database', async () => (await import('../../test/fixtures/delivery-db')).deliveryDatabase())
+vi.mock('../db/database', async () => (await import('../../test/fixtures/delivery-db')).deliveryDatabase())
 
 import { decode as toonDecode } from '@toon-format/toon'
 import {

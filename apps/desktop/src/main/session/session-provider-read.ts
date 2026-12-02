@@ -1,5 +1,5 @@
 import { createSessionProviderStore, type SessionProviderStore } from '@superone/runtime/session'
-import { getDb } from '../database'
+import { getDb } from '../db/database'
 import type { HarnessId, SessionProvider } from './types'
 
 const stores = new WeakMap<object, SessionProviderStore>()

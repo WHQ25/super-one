@@ -26,7 +26,7 @@ const wire = vi.hoisted(() => ({
 }))
 const hostRef = vi.hoisted(() => ({ wake: (_c: string) => {} }))
 
-vi.mock('../database', async () => (await import('../../test/fixtures/delivery-db')).deliveryDatabase())
+vi.mock('../db/database', async () => (await import('../../test/fixtures/delivery-db')).deliveryDatabase())
 vi.mock('../logger', () => ({ default: { warn: () => {}, info: () => {}, error: () => {}, debug: () => {} } }))
 vi.mock('../media-file-grants', () => ({ mediaFileGrants: () => ({ add: () => {} }) }))
 vi.mock('../app-settings-service', () => ({ readAppSettings: () => ({}) }))
@@ -57,7 +57,7 @@ vi.mock('electron', () => ({
 }))
 
 import { resetDeliveryDatabase } from '../../test/fixtures/delivery-db'
-import { classifyDeliveryAt, findDeliveryByPath, listSessionDeliveries } from '../db-session-deliveries'
+import { classifyDeliveryAt, findDeliveryByPath, listSessionDeliveries } from '../db/db-session-deliveries'
 import { _resetHoldersForTests } from './delivery-holders'
 import { ArtifactTransferService } from './artifact-transfer-service'
 import { _resetZoneDeliveryForTests } from './zone-delivery'

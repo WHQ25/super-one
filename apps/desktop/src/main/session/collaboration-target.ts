@@ -1,5 +1,5 @@
 import { existsSync, statSync } from 'fs'
-import { getDb } from '../database'
+import { getDb } from '../db/database'
 import log from '../logger'
 import type { Session, SessionManager } from './types'
 

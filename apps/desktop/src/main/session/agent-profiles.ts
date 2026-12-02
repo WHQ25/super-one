@@ -46,7 +46,7 @@ import { findPlatform, type Credential } from '@superone/shared/platform-registr
 import { readAcpHarnessResources } from '../acp/acp-model-cache'
 import { deriveSessionCatalog } from '../acp/acp-config'
 import { readAppSettings } from '../app-settings-service'
-import { getCachedHarnessResources } from '../database'
+import { getCachedHarnessResources } from '../db/database'
 import { getHarnessInstallation, getHarnessManager, probeDesktopHarness } from '../harness/service'
 import { listCredentials } from '../providers/credential-store'
 import { getPlatforms } from '../providers/registry'

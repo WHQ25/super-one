@@ -10,7 +10,7 @@ import { HOST_ACTION_COMPUTER_DESCRIPTORS } from '@superone/shared/environment/h
 // Captures land in the session sync zone under userData; point it at a scratch dir.
 const userData = mkdtempSync(join(tmpdir(), 'superone-cu-contract-'))
 // The zone's delivery record: a table that cannot be read protects every zone file (R5).
-vi.mock('../../database', async () => (await import('../../../test/fixtures/delivery-db')).deliveryDatabase())
+vi.mock('../../db/database', async () => (await import('../../../test/fixtures/delivery-db')).deliveryDatabase())
 vi.mock('electron', () => ({
   app: { getPath: (name: string) => (name === 'userData' ? userData : tmpdir()), getVersion: () => '0.0.0-test' },
   BrowserWindow: class BrowserWindow {},

@@ -10,8 +10,8 @@ vi.mock('electron', () => ({
 }))
 
 const rows = vi.hoisted(() => ({ list: vi.fn() }))
-vi.mock('../db-sessions', async (importOriginal) => ({
-  ...await importOriginal<typeof import('../db-sessions')>(),
+vi.mock('../db/db-sessions', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../db/db-sessions')>(),
   listSessionsForProjectId: rows.list,
 }))
 vi.mock('../recent-folders', async (importOriginal) => ({

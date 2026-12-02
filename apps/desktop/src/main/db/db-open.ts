@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 
-import log from './logger'
+import log from '../logger'
 import {
   MIN_COMPATIBLE_SCHEMA_VERSION,
   SCHEMA_VERSION,

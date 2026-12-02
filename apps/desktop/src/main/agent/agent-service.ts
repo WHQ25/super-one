@@ -36,7 +36,7 @@ import { getProjectExtraDirs, updateProject } from '../recent-folders';
 import { readdir, mkdir } from 'fs/promises'
 import { existsSync, readdirSync, readFileSync } from 'fs';
 import { homedir } from 'os'
-import { getCachedHarnessResources } from '../database'
+import { getCachedHarnessResources } from '../db/database'
 import { resolveTestApiKey } from './provider-test-key'
 import { buildRemoteActiveService, platformDisplay, resolveChatService } from '../providers/resolver'
 import { syncDshPiAiProviders } from '../deepseek/deepseek-runtime-host'
@@ -80,7 +80,7 @@ function getGitRoot(cwd: string): string {
     return cwd // Fallback: not a git repo, use path itself
   }
 }
-import { createSession, createAutomationSession, loadSessionMessage, readSessionHarnessId } from '../db-sessions';
+import { createSession, createAutomationSession, loadSessionMessage, readSessionHarnessId } from '../db/db-sessions';
 import { updateAcpAgentId } from '../session/session-repo';
 import { getSessionRecord } from '../session/session-repo'
 import { worktreeExists } from '../git/worktree-alive'

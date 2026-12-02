@@ -38,7 +38,7 @@ import {
   type WorkspaceWriteInput,
 } from '@superone/shared/environment'
 import type { DraftStore } from '@superone/runtime/drafts'
-import { localDraftStore } from '../db-drafts'
+import { localDraftStore } from '../db/db-drafts'
 import { loadDesktopEnvironmentIdentity } from './local-identity'
 import { RemoteEnvironmentGateway } from './remote-environment-gateway'
 import type { EnvironmentRpcClient } from './environment-rpc-client'

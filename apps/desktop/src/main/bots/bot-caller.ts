@@ -5,7 +5,7 @@
  * node it runs on.
  */
 
-import { getBotRow, listBotSandboxRows, type BotRow } from '../db-bots'
+import { getBotRow, listBotSandboxRows, type BotRow } from '../db/db-bots'
 import { currentHostActionConnection } from '../mcp/artifact-registry'
 import { nodeBotSession } from './bot-node'
 import { getBotService } from './bot-service'

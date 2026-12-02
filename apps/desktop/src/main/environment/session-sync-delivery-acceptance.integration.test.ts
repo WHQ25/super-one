@@ -20,7 +20,7 @@ import type { ArtifactPutRequest } from '@superone/shared/environment'
 
 const zone = vi.hoisted(() => ({ userData: '' }))
 vi.mock('electron', () => ({ app: { getPath: () => zone.userData } }))
-vi.mock('../database', async () => (await import('../../test/fixtures/delivery-db')).deliveryDatabase())
+vi.mock('../db/database', async () => (await import('../../test/fixtures/delivery-db')).deliveryDatabase())
 vi.mock('../logger', () => ({ default: { warn: () => {}, info: () => {}, error: () => {}, debug: () => {} } }))
 
 import {
@@ -31,8 +31,8 @@ import {
   reserveDelivery,
   type DeliveryHandle,
   type DeliveryPhase,
-} from '../db-session-deliveries'
-import { ensureSessionFileDeliveriesSchema } from '../db-session-deliveries-schema'
+} from '../db/db-session-deliveries'
+import { ensureSessionFileDeliveriesSchema } from '../db/db-session-deliveries-schema'
 import { deliveryDb, resetDeliveryDatabase } from '../../test/fixtures/delivery-db'
 import { _resetHoldersForTests, isHolderAlive, mintHolder } from './delivery-holders'
 import { ArtifactTransferService } from './artifact-transfer-service'

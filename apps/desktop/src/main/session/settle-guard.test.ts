@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { ChildTurnView } from './settle-guard'
 
-vi.mock('../db-sessions', () => ({
+vi.mock('../db/db-sessions', () => ({
   spawnChildSessionIds: (parentId: string) => (parentId === 'parent' ? ['live', 'idle', 'away'] : []),
 }))
 

@@ -86,7 +86,7 @@ vi.mock('electron', () => ({
   app: { getPath: () => '/tmp', getVersion: () => '0.0.0-test', isReady: () => true, quit: vi.fn() },
   dialog: { showErrorBox: vi.fn(), showMessageBoxSync: vi.fn(() => 1) },
 }))
-vi.mock('./logger', () => ({ default: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
+vi.mock('../logger', () => ({ default: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 vi.mock('@electron-toolkit/utils', () => ({ is: { dev: false } }))
 vi.mock('better-sqlite3', () => ({ default: DatabaseCtor }))
 

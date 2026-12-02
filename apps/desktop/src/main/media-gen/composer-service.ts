@@ -1,5 +1,5 @@
 import type { MediaComposerRequest, MediaComposerResult, MediaComposerTarget } from '@superone/shared/media-composer'
-import { getMediaGeneration, listMediaGenerations } from '../db-media-generations'
+import { getMediaGeneration, listMediaGenerations } from '../db/db-media-generations'
 import { mediaComposerModels } from './composer-models'
 import { generateAndRecord } from './history'
 import { readVideoGeneration, submitVideoGeneration } from './video/history'

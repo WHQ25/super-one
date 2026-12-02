@@ -2,7 +2,7 @@ import { app, dialog, type App } from 'electron'
 import { join } from 'path'
 import Database from 'better-sqlite3'
 import type { HarnessId, HarnessResourcesMap } from '@superone/shared/agent-types'
-import log from './logger'
+import log from '../logger'
 import { runDatabaseMigrations } from './database-migrations'
 import { openAndPrepareDatabase, type DowngradeChoice } from './db-open'
 

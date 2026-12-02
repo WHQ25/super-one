@@ -6,13 +6,13 @@ import type Database from 'better-sqlite3'
 import { CORE_TABLES_DDL, memorySqlite } from '../../test-utils/memory-sqlite'
 
 const { getDbMock } = vi.hoisted(() => ({ getDbMock: vi.fn() }))
-vi.mock('../../database', () => ({ getDb: getDbMock }))
+vi.mock('../../db/database', () => ({ getDb: getDbMock }))
 vi.mock('../../logger', () => ({ default: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 vi.mock('../../usage-stats-service', () => ({ activityHarnessKind: vi.fn(), recordSessionStarted: vi.fn(), recordMessageCounts: vi.fn() }))
 
 import type { BotSpec } from '@superone/shared/bot'
 import { parseBotSpec } from '@superone/shared/bot'
-import { ensureBotsSchema, getBotSandboxRow, insertBotSandboxRow, setBotSandboxSchedule, type BotRow } from '../../db-bots'
+import { ensureBotsSchema, getBotSandboxRow, insertBotSandboxRow, setBotSandboxSchedule, type BotRow } from '../../db/db-bots'
 import { configureBotService, _resetBotServiceForTests, type BotService } from '../../bots/bot-service'
 import { botNodeId, setBotNodePort, type BotNodePort } from '../../bots/bot-node'
 import type { DirectPairingHost } from '../direct-node-pairing'

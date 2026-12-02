@@ -4,7 +4,7 @@ const { getDbMock } = vi.hoisted(() => ({
   getDbMock: vi.fn(),
 }))
 
-vi.mock('../database', () => ({
+vi.mock('../db/database', () => ({
   getDb: getDbMock,
   maskApiKey: (key: string) => (key.length <= 6 ? '***' : '***' + key.slice(-6)),
 }))

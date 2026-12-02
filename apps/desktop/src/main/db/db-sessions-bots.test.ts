@@ -1,16 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type Database from 'better-sqlite3'
-import { CORE_TABLES_DDL, memorySqlite } from './test-utils/memory-sqlite'
+import { CORE_TABLES_DDL, memorySqlite } from '../test-utils/memory-sqlite'
 
 const { getDbMock } = vi.hoisted(() => ({ getDbMock: vi.fn() }))
 vi.mock('./database', () => ({ getDb: getDbMock }))
-vi.mock('./logger', () => ({ default: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
-vi.mock('./usage-stats-service', () => ({ activityHarnessKind: vi.fn(), recordSessionStarted: vi.fn(), recordMessageCounts: vi.fn() }))
-vi.mock('./app-settings-service', () => ({ dropMiniAppOrderBucket: vi.fn() }))
+vi.mock('../logger', () => ({ default: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
+vi.mock('../usage-stats-service', () => ({ activityHarnessKind: vi.fn(), recordSessionStarted: vi.fn(), recordMessageCounts: vi.fn() }))
+vi.mock('../app-settings-service', () => ({ dropMiniAppOrderBucket: vi.fn() }))
 
 import { archiveBotRow, ensureBotsSchema, getBotSessionControl, homeThreadUnread, insertBotRow, markBotSession, setBotSessionControl } from './db-bots'
 import { clearSessionUnread, listPinnedSessions, listSessionsForProjectId, listSettledSessions, searchSessionsByTitle, setSessionSeenReceipt } from './db-sessions'
-import { getRecentFolders } from './recent-folders'
+import { getRecentFolders } from '../recent-folders'
 
 let db: Database.Database
 

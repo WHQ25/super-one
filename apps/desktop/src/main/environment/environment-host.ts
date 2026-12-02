@@ -119,7 +119,7 @@ import { readdirSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import type { ProjectExtraDirsPatch } from '@superone/shared/project-extra-dirs'
 import { getRecentFolders, addRecentFolder, removeRecentFolder, updateProject, getProjectId, getProjectPathById } from '../recent-folders'
-import { listSessionsForProjectId, listPinnedSessions as listLocalPinnedSessions, listSettledSessions as listLocalSettledSessions, searchSessionsByTitle as searchLocalSessionsByTitle } from '../db-sessions'
+import { listSessionsForProjectId, listPinnedSessions as listLocalPinnedSessions, listSettledSessions as listLocalSettledSessions, searchSessionsByTitle as searchLocalSessionsByTitle } from '../db/db-sessions'
 import type {
   ClonedProject,
   DraftListEntry,
@@ -131,7 +131,7 @@ import type {
 } from '@superone/shared/environment'
 import type { ScheduledSendPatch, ChatMessage, PinnedSessionEntry, SessionHistoryEntry, SettledSessionPage } from '@superone/shared/agent-types'
 import { SESSION_CALL_METHODS, SESSION_CALL_READS, type SessionCallMethod, type SessionCallMethods, type SessionForkRequestInput, type SessionPermissionAnswer, type SessionPlanAnswer, type SessionQuestionAnswer, type SessionSendRequest, type SessionSettingsPatch } from '@superone/shared/environment/session-requests'
-import { getScheduledSend, getScheduledSendRemoteTarget } from '../db-scheduled-sends'
+import { getScheduledSend, getScheduledSendRemoteTarget } from '../db/db-scheduled-sends'
 import { parseRemoteProjectKey, remoteProjectKey } from '@superone/shared/remote-resource-key'
 import { RoutedControlPresence } from '../node-host/routed-control-presence'
 import { mapRemoteSessionRow } from './remote-session-row'
@@ -143,7 +143,7 @@ import {
   listPendingDrafts,
   mergePendingIntoDrafts,
   recordPendingDraftFailure,
-} from '../db-drafts'
+} from '../db/db-drafts'
 import { flushPendingDraftItem } from '../pending-draft-flush'
 import { RemoteEnvironmentGateway } from './remote-environment-gateway'
 import {
@@ -831,7 +831,7 @@ export class EnvironmentHost {
   /** Take a draft's lease. Remote opens flush the host composer first (`draft.open`). */
   async openDraft(connectionId: string, draftId: string): Promise<DraftOpenResult> {
     if (connectionId === 'local') {
-      const { localDraftStore } = await import('../db-drafts')
+      const { localDraftStore } = await import('../db/db-drafts')
       return localDraftStore().open(draftId, 'window')
     }
     const drafts = this.remoteDrafts(connectionId)
@@ -842,7 +842,7 @@ export class EnvironmentHost {
   /** Release a lease this desktop holds so the host composer can edit again. */
   async closeDraft(connectionId: string, draftId: string, leaseId: string): Promise<void> {
     if (connectionId === 'local') {
-      const { localDraftStore } = await import('../db-drafts')
+      const { localDraftStore } = await import('../db/db-drafts')
       localDraftStore().close(draftId, 'window', leaseId)
       return
     }
@@ -853,7 +853,7 @@ export class EnvironmentHost {
 
   async disconnectDraft(connectionId: string, draftId: string): Promise<void> {
     if (connectionId !== 'local') throw new Error('Draft control is not supported by this environment')
-    const { localDraftStore } = await import('../db-drafts')
+    const { localDraftStore } = await import('../db/db-drafts')
     localDraftStore().disconnect(draftId)
   }
 

@@ -14,7 +14,7 @@ const {
   dbRenameSessionMock: vi.fn(),
 }))
 
-vi.mock('../database', () => ({ getDb: getDbMock }))
+vi.mock('../db/database', () => ({ getDb: getDbMock }))
 vi.mock('../logger', () => ({
   default: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }))
@@ -23,7 +23,7 @@ vi.mock('../recent-folders', () => ({
   getProjectPathById: (id: string) => (id === 'proj-1' ? '/tmp/proj' : null),
   getRecentFolders: () => [],
 }))
-vi.mock('../db-sessions', () => ({
+vi.mock('../db/db-sessions', () => ({
   getSessionTags: getSessionTagsMock,
   setSessionTags: setSessionTagsMock,
   isSessionUserRenamed: isSessionUserRenamedMock,

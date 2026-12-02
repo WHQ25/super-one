@@ -12,7 +12,7 @@ const electron = vi.hoisted(() => {
   }
 })
 
-vi.mock('../database', async () => (await import('../../test/fixtures/delivery-db')).deliveryDatabase())
+vi.mock('../db/database', async () => (await import('../../test/fixtures/delivery-db')).deliveryDatabase())
 
 vi.mock('electron', () => ({
   app: { getPath: () => tmpdir() },

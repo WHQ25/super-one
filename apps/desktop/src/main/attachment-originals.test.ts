@@ -6,9 +6,9 @@ import { AgentIpcChannels } from '@superone/shared/agent-types'
 
 const f = vi.hoisted(() => ({ root: '', session: vi.fn(), wake: vi.fn() }))
 vi.mock('electron', () => ({ app: { getPath: () => f.root }, ipcMain: { handle: vi.fn() } }))
-vi.mock('./database', async () => (await import('../test/fixtures/delivery-db')).deliveryDatabase())
+vi.mock('./db/database', async () => (await import('../test/fixtures/delivery-db')).deliveryDatabase())
 vi.mock('./environment/environment-host', () => ({ getEnvironmentHost: () => ({ getSession: f.session, artifactTransfers: { wake: f.wake } }) }))
-import { advanceDelivery, claimDelivery, findDeliveryByPath } from './db-session-deliveries'
+import { advanceDelivery, claimDelivery, findDeliveryByPath } from './db/db-session-deliveries'
 import { attachmentOriginalStatus, mirrorWindowMessageAttachments, nodeAttachmentOriginal, stageAttachmentOriginal } from './attachment-originals'
 import { mintHolder } from './environment/delivery-holders'
 import { resetDeliveryDatabase } from '../test/fixtures/delivery-db'

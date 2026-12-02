@@ -10,7 +10,7 @@ import { ROOM_FORWARDED_RULE, ROOM_READ_CHARS_MAX, ROOM_READ_LIMIT_DEFAULT, ROOM
 import { BOTS_DISABLED_MESSAGE, getBotService } from '../bots/bot-service'
 import { getRoomFloor } from '../bots/bot-rooms'
 import type { NodeBotSession } from '../bots/bot-node'
-import { getRoomRow, listRoomMessages, roomForSession, roomIdsForBot, type RoomRow } from '../db-bot-rooms'
+import { getRoomRow, listRoomMessages, roomForSession, roomIdsForBot, type RoomRow } from '../db/db-bot-rooms'
 import type { BuiltInSuperoneToolDeps } from './superone-mcp-builtins'
 
 type Deps = Pick<BuiltInSuperoneToolDeps, 'sessionId'>

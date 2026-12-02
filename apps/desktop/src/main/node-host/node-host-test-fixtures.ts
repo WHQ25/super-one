@@ -10,7 +10,7 @@ import { applyEventToSession, createDefaultChatCoreSession, type ChatCoreSession
 import { openNodeDatabase } from '@superone/runtime/db'
 import type { ProjectSnapshot } from '@superone/shared/environment'
 import { McpAppsError, type McpAppsBinding, type McpAppsProvider } from '@superone/shared/mcp-apps'
-import type { DesktopSessionRow, RemoteControllerRecord } from '../db-remote-controlled-sessions'
+import type { DesktopSessionRow, RemoteControllerRecord } from '../db/db-remote-controlled-sessions'
 import type { DesktopSessionRows } from './desktop-session-reads'
 import type { Session, BackendCommand } from '../session/types'
 import { harnessIdFromProviderId } from '../session/session-repo'

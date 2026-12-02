@@ -1,5 +1,5 @@
 import { getDb } from './database'
-import { deriveHarnessId, deriveAcpAgentId } from './session/session-repo'
+import { deriveHarnessId, deriveAcpAgentId } from '../session/session-repo'
 import { parseTagsJson } from '@superone/shared/session-tags'
 import type { HarnessId, SessionRemoteControllerInfo } from '@superone/shared/agent-types'
 

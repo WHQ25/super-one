@@ -8,7 +8,7 @@ const { getDbMock, sessionBotMock } = vi.hoisted(() => ({
   sessionBotMock: vi.fn(),
 }))
 
-vi.mock('../database', () => ({ getDb: getDbMock }))
+vi.mock('../db/database', () => ({ getDb: getDbMock }))
 vi.mock('electron', () => ({
   safeStorage: {
     isEncryptionAvailable: () => true,

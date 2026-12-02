@@ -3,8 +3,8 @@ import { resolveSessionLinkTarget, sessionEnvironmentId, sessionLinkMetadata } f
 const m = vi.hoisted(() => ({ list: vi.fn(), connect: vi.fn(), get: vi.fn(), metadata: vi.fn(), project: vi.fn(), headers: vi.fn(), find: vi.fn(), load: vi.fn() }))
 vi.mock('./environment-host', () => ({ getEnvironmentHost: () => ({ listEnvironments: m.list, connect: m.connect, getGateway: () => ({ sessions: { get: m.get, getMetadataBatch: m.metadata }, getProject: m.project }) }) }))
 vi.mock('./session-identity', () => ({ localSessionEnvironmentId: () => 'desktop' }))
-vi.mock('../database', () => ({ getDb: () => ({ prepare: () => ({ all: m.headers }) }) }))
-vi.mock('../db-sessions', () => ({ findSessionAcrossProjects: m.find, loadSessionState: m.load }))
+vi.mock('../db/database', () => ({ getDb: () => ({ prepare: () => ({ all: m.headers }) }) }))
+vi.mock('../db/db-sessions', () => ({ findSessionAcrossProjects: m.find, loadSessionState: m.load }))
 vi.mock('../session/session-repo', () => ({ deriveHarnessId: (row: { provider: string }) => row.provider }))
 beforeEach(() => {
   vi.clearAllMocks()

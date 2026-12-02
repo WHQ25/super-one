@@ -9,8 +9,8 @@ import { tmpdir, homedir } from 'node:os'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 
-import { runDatabaseMigrations, SCHEMA_VERSION } from '../src/main/database-migrations.ts'
-import { backupDatabase, backupDirFor, listBackups } from '../src/main/db-backup.ts'
+import { runDatabaseMigrations, SCHEMA_VERSION } from '../src/main/db/database-migrations.ts'
+import { backupDatabase, backupDirFor, listBackups } from '../src/main/db/db-backup.ts'
 
 const DEFAULT_SOURCE = join(
   homedir(),

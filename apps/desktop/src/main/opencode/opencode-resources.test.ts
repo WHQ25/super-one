@@ -6,7 +6,7 @@ const db = vi.hoisted(() => ({
   meta: null as { ageMs: number; cacheKey: string | null } | null,
 }))
 const probe = vi.hoisted(() => vi.fn())
-vi.mock('../database', () => ({
+vi.mock('../db/database', () => ({
   getCachedHarnessResources: () => db.resources,
   getHarnessResourceCacheMeta: () => db.meta,
   setCachedHarnessResources: (_id: string, resources: OpenCodeResources, cacheKey: string) => {

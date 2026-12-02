@@ -10,7 +10,7 @@
  * it is a handful of ids, and losing it costs one extra tool call.
  */
 
-import { getDb } from '../database'
+import { getDb } from '../db/database'
 
 export const DEVICE_RECENT_LIMIT = 5
 

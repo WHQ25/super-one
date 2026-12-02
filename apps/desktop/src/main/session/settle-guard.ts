@@ -1,5 +1,5 @@
 import type { AgentStatus } from '@superone/shared/agent-types'
-import { spawnChildSessionIds } from '../db-sessions'
+import { spawnChildSessionIds } from '../db/db-sessions'
 
 /**
  * A spawn child whose turn is still open. Idle and error are finished.

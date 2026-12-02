@@ -11,7 +11,7 @@ import { IdempotencyService, dispatchRpc, type RpcContext } from '@superone/runt
 import { EventLog, createSqliteHostActionStore } from '@superone/runtime/session'
 import type { NodeRpcClient } from '../environment/node-rpc-client'
 import { RemoteEnvironmentGateway } from '../environment/remote-environment-gateway'
-import type { RemoteControllerRecord } from '../db-remote-controlled-sessions'
+import type { RemoteControllerRecord } from '../db/db-remote-controlled-sessions'
 import { Session } from '../session/session'
 import { controlHolderOf } from '../session/session-lease'
 import type { SessionBackend } from '../session/types'

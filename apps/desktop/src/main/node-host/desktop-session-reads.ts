@@ -13,7 +13,7 @@ import { arrayTranscript } from '@superone/runtime/stream/delivery/transcript-ac
 import type { EventLog, NodeSessionRecord, PendingInteraction } from '@superone/runtime/session'
 import { chatMessageToSessionMessageBlock } from '@superone/shared/node-message-catalog'
 import { applyEventToSession, createDefaultChatCoreSession, withTranscriptTodos, type ChatCoreSession } from '@superone/chat-core'
-import type { DesktopSessionRow } from '../db-remote-controlled-sessions'
+import type { DesktopSessionRow } from '../db/db-remote-controlled-sessions'
 import type { Session } from '../session/types'
 import type { NodeHostSessionManager } from './desktop-session-host'
 import type { AgentEvent } from '@superone/shared/agent-types'

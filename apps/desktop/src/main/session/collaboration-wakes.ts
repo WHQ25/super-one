@@ -1,6 +1,6 @@
 import { CollaborationWakeQueue } from '@superone/runtime/collaboration'
 import { getBotService } from '../bots/bot-service'
-import { getDb } from '../database'
+import { getDb } from '../db/database'
 import log from '../logger'
 import { runHostReaction } from './control-context'
 import { isCollaborationTargetReadOnly, resolveLiveSession } from './collaboration-target'

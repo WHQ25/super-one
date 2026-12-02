@@ -18,7 +18,7 @@ import type { BrowserProfile } from '@superone/shared/agent-types'
 import { isBotBrowserProfileId } from '@superone/shared/bot'
 import type { BotAccessChange, BotAccessDevice, BotAccessView } from '@superone/shared/bot-management'
 import { listUserBrowserProfiles } from '../browser/browser-profile-policy'
-import { botGrantRows, botGrants, clearBotGrants, setBotGrant, type BotRow } from '../db-bots'
+import { botGrantRows, botGrants, clearBotGrants, setBotGrant, type BotRow } from '../db/db-bots'
 
 const BROWSER_PROFILE = 'browser-profile'
 const USER_CHROME = 'user-chrome'

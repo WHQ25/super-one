@@ -17,9 +17,9 @@ import { ARTIFACT_CHUNK_BYTES } from '@superone/shared/environment/artifact-rpc'
 
 const state = vi.hoisted(() => ({ userData: '' }))
 vi.mock('electron', () => ({ app: { getPath: () => state.userData } }))
-vi.mock('../database', async () => (await import('../../test/fixtures/delivery-db')).deliveryDatabase())
+vi.mock('../db/database', async () => (await import('../../test/fixtures/delivery-db')).deliveryDatabase())
 
-import { findDeliveryByPath, listSessionDeliveries, type DeliveryHandle } from '../db-session-deliveries'
+import { findDeliveryByPath, listSessionDeliveries, type DeliveryHandle } from '../db/db-session-deliveries'
 import type { ArtifactRef } from '../mcp/artifact-registry'
 import { collectArtifacts, takeArtifacts, takeHeldDeliveries } from '../mcp/artifact-registry'
 import { deliveryDb, resetDeliveryDatabase } from '../../test/fixtures/delivery-db'

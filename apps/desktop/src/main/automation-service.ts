@@ -9,7 +9,7 @@ import {
   refreshAllNextRunAt,
   recordAutomationFailure,
   resetAutomationFailures,
-} from './db-automations'
+} from './db/db-automations'
 import type { AwakeClock } from './awake-clock'
 import type { BotRoutineRunner } from './bots/bot-routines'
 import type { BrowserWindow } from 'electron'

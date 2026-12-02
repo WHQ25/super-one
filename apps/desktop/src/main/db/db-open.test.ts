@@ -7,7 +7,7 @@ import { backupDirFor } from './db-backup'
 import { openAndPrepareDatabase, type DatabaseBootDeps } from './db-open'
 import { SCHEMA_VERSION } from './database-migrations'
 
-vi.mock('./logger', () => ({
+vi.mock('../logger', () => ({
   default: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }))
 

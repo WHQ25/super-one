@@ -11,7 +11,7 @@ import { botRepositoryKey, botSlug, uniqueSlug, type BotProject, type BotSpec } 
 import { normalizeGitRemoteUrl } from '@superone/shared/git-remote-url'
 import { botProjectsDir } from '@superone/runtime/fs/bot-home'
 import { removeWorktree, worktreeGit } from '@superone/runtime/git/worktree-ops'
-import type { BotRow } from '../db-bots'
+import type { BotRow } from '../db/db-bots'
 import { activateWorktree } from '../git/worktree-ops'
 
 export interface BotCheckout {

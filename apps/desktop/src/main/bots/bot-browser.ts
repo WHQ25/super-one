@@ -9,7 +9,7 @@
 import { botBrowserProfileId } from '@superone/shared/bot'
 import type { BrowserProfile } from '@superone/shared/agent-types'
 import { listAgentBrowserProfiles, resolveProfileForAgent } from '../browser/browser-profile-policy'
-import type { BotRow } from '../db-bots'
+import type { BotRow } from '../db/db-bots'
 import type { BrowserSessionPolicy } from '../browser/browser-automation-bridge'
 import { botAccess, type BotAccess } from './bot-access'
 import { botCaller as browserCaller } from './bot-caller'

@@ -32,7 +32,7 @@ vi.mock('../../cursor/cursor-auth', async () => {
   return { mapPermissionToCursorLocal: cursor.mapPermissionToCursorLocal }
 })
 
-vi.mock('../../database', () => ({
+vi.mock('../../db/database', () => ({
   getCachedHarnessResources: () => null,
 }))
 

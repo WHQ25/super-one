@@ -32,7 +32,7 @@ import {
   releaseDelivery,
   type Delivery,
   type DeliveryHandle,
-} from '../db-session-deliveries'
+} from '../db/db-session-deliveries'
 import { isHolderAlive, mintHolder, retireHolder } from './delivery-holders'
 import { mirrorNodeArtifact, mirrorNodeDirectory } from './session-file-mirror'
 import { mapNodeZoneArgs, mentionsArtifactPath, nodeZonePath, rewriteArtifactPaths, type NodeSyncZone } from './sync-zone-paths'

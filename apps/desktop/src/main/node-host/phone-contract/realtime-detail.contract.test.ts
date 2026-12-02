@@ -3,7 +3,7 @@ import type { ChatMessage } from '@superone/shared/agent-types'
 import type { SessionLoadResult } from '@superone/shared/environment'
 
 const { stored } = vi.hoisted(() => ({ stored: { timeline: '' } }))
-vi.mock('../../database', () => ({ getDb: () => ({ prepare: (sql: string) => ({
+vi.mock('../../db/database', () => ({ getDb: () => ({ prepare: (sql: string) => ({
   get: () => sql.includes('session_realtime_timelines') ? { timeline_json: stored.timeline } : undefined,
 }) }) }))
 vi.mock('../../logger', () => ({ default: { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() } }))

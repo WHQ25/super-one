@@ -18,7 +18,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const zone = vi.hoisted(() => ({ userData: '' }))
 const { getDbMock } = vi.hoisted(() => ({ getDbMock: vi.fn() }))
-vi.mock('../database', () => ({ getDb: getDbMock }))
+vi.mock('../db/database', () => ({ getDb: getDbMock }))
 const wire = vi.hoisted(() => ({ handlers: new Map<string, (...args: unknown[]) => void>() }))
 vi.mock('electron', () => ({
   app: { getPath: () => zone.userData },
@@ -39,7 +39,7 @@ vi.mock('../app-settings-service', () => ({ readAppSettings: () => ({}) }))
 // vitest reports as an EnvironmentTeardownError on a slow runner.
 vi.mock('./environment-host', () => ({ getEnvironmentHost: () => ({ artifactTransfers: { wake: () => {} } }) }))
 
-import { advanceDelivery, claimDelivery, completeDelivery, dropSessionDeliveries, ensureSessionFileDeliveriesSchema, findDeliveryByPath, getDelivery, listSessionDeliveries } from '../db-session-deliveries'
+import { advanceDelivery, claimDelivery, completeDelivery, dropSessionDeliveries, ensureSessionFileDeliveriesSchema, findDeliveryByPath, getDelivery, listSessionDeliveries } from '../db/db-session-deliveries'
 import { isHolderAlive, mintHolder } from './delivery-holders'
 import { registerBrowserDownloadCapture } from '../browser/browser-downloads'
 import { rememberTabDriver } from '../browser/browser-tab-drivers'
@@ -134,7 +134,7 @@ describe('downloads: reserved before the first byte', () => {
     writeFileSync(oldPath, 'OLD')
     await asRemote(() => registerDownload(S, oldPath, true))
     const oldRow = findDeliveryByPath(S, oldPath)!
-    let h = (claimDelivery(oldRow.deliveryId, { holder: null, epoch: oldRow.epoch }, mintHolder()) as { handle: never }).handle as import('../db-session-deliveries').DeliveryHandle
+    let h = (claimDelivery(oldRow.deliveryId, { holder: null, epoch: oldRow.epoch }, mintHolder()) as { handle: never }).handle as import('../db/db-session-deliveries').DeliveryHandle
     for (const step of [['sealed', 'uploading'], ['uploading', 'committing'], ['committing', 'uploaded'], ['uploaded', 'notifying']] as const) {
       h = (advanceDelivery(h, { from: step[0], to: step[1] } as never) as { handle: typeof h }).handle
     }

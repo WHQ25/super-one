@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const { owner, rooms, post } = vi.hoisted(() => ({ owner: { value: null as unknown }, rooms: new Map<string, { id: string; name: string; lastSeq: number; members: Array<{ botId: string; name: string; slug: string }> }>(), post: vi.fn() }))
 vi.mock('../bots/bot-service', () => ({ BOTS_DISABLED_MESSAGE: 'off', getBotService: () => ({ isEnabled: () => true, sessionBot: () => owner.value }) }))
 vi.mock('../bots/bot-rooms', () => ({ getRoomFloor: () => ({ post }) }))
-vi.mock('../db-bot-rooms', () => ({
+vi.mock('../db/db-bot-rooms', () => ({
   getRoomRow: (id: string) => rooms.get(id) ?? null,
   roomIdsForBot: (botId: string) => [...rooms.values()].filter((room) => room.members.some((member) => member.botId === botId)).map((room) => room.id),
   roomForSession: () => null,

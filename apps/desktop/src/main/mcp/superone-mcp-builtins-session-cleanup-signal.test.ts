@@ -79,7 +79,7 @@ vi.mock('../miniapp/miniapp-templates', () => ({
   generateSuperoneDts: vi.fn(() => ''),
 }))
 
-vi.mock('../db-sessions', () => ({
+vi.mock('../db/db-sessions', () => ({
   renameSession: vi.fn(),
   isSessionUserRenamed: vi.fn(() => false),
 }))

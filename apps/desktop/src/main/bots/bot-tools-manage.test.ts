@@ -9,7 +9,7 @@ const { getDbMock } = vi.hoisted(() => ({ getDbMock: vi.fn() }))
 
 vi.mock('../logger', () => ({ default: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 vi.mock('../superone-home', () => ({ projectSuperoneHome: (root: string) => join(root, '.superone') }))
-vi.mock('../database', () => ({ getDb: getDbMock }))
+vi.mock('../db/database', () => ({ getDb: getDbMock }))
 vi.mock('electron', () => ({
   safeStorage: {
     isEncryptionAvailable: () => true,

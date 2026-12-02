@@ -3,7 +3,7 @@ import type { SessionLoadResult } from '@superone/shared/environment'
 import { ConnectionDelivery, deliveryPolicy } from '@superone/runtime/stream'
 import { deliverLoad } from '@superone/runtime/server/session-delivery'
 import { DesktopSessionReads } from '../node-host/desktop-session-reads'
-import type { DesktopSessionRow } from '../db-remote-controlled-sessions'
+import type { DesktopSessionRow } from '../db/db-remote-controlled-sessions'
 import type { Session } from './types'
 
 /** Run the production desktop atomic read and delivery boundary, with an in-memory catalog. */

@@ -5,7 +5,7 @@ const f = vi.hoisted(() => ({ models: vi.fn(), image: vi.fn(), video: vi.fn(), s
 vi.mock('./composer-models', () => ({ mediaComposerModels: f.models }))
 vi.mock('./history', () => ({ generateAndRecord: f.image }))
 vi.mock('./video/history', () => ({ submitVideoGeneration: f.video, readVideoGeneration: f.status }))
-vi.mock('../db-media-generations', () => ({ getMediaGeneration: f.get, listMediaGenerations: f.list }))
+vi.mock('../db/db-media-generations', () => ({ getMediaGeneration: f.get, listMediaGenerations: f.list }))
 import { generateComposerMedia, composerVideoStatus, pendingComposerVideos } from './composer-service'
 
 const target = { projectPath: '/repo', sessionId: 'session-a' }

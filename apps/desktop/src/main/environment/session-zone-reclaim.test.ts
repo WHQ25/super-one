@@ -9,17 +9,17 @@ const state = vi.hoisted(() => ({
   localSessions: new Set<string>(),
 }))
 vi.mock('electron', () => ({ app: { getPath: () => state.userData } }))
-vi.mock('../database', async () => (await import('../../test/fixtures/delivery-db')).deliveryDatabase())
+vi.mock('../db/database', async () => (await import('../../test/fixtures/delivery-db')).deliveryDatabase())
 vi.mock('./environment-host', () => ({
   getEnvironmentHost: () => ({
     artifactTransfers: { dropSession: (id: string) => state.dropped.push(id) },
     getSession: async () => null,
   }),
 }))
-vi.mock('../db-sessions', () => ({ sessionExists: (id: string) => state.localSessions.has(id) }))
+vi.mock('../db/db-sessions', () => ({ sessionExists: (id: string) => state.localSessions.has(id) }))
 
 import { ADHOC_MAX_AGE_MS, createReclaimScheduler, markZoneOwner, reclaimSyncZone, sweepSyncZone, removeSessionZone, syncZoneUsage } from './session-zone-reclaim'
-import { reserveDelivery, type DeliveryPhase } from '../db-session-deliveries'
+import { reserveDelivery, type DeliveryPhase } from '../db/db-session-deliveries'
 import { deliveryDb, resetDeliveryDatabase } from '../../test/fixtures/delivery-db'
 import { _resetHoldersForTests, mintHolder } from './delivery-holders'
 

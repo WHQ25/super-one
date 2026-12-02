@@ -1,8 +1,8 @@
 import type Database from 'better-sqlite3'
 import { getDb } from './database'
 import { projectPathOfSession, sessionExists } from './db-sessions'
-import { notifySessionList } from './session-list-watch'
-import log from './logger'
+import { notifySessionList } from '../session-list-watch'
+import log from '../logger'
 import type { ImageAttachment, ScheduledSend, ScheduledSendPatch, ScheduledSendRemoteTurn, ScheduledSendSource } from '@superone/shared/agent-types'
 
 /**

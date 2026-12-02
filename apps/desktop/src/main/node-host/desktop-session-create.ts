@@ -6,7 +6,7 @@ import { sanitizeGitRef } from '@superone/runtime/git'
 import { gitRun } from '../git-run'
 import { activateWorktree } from '../git/worktree-ops'
 import type { DesktopSessionHostDeps } from './desktop-session-host'
-import type { RemoteControllerRecord } from '../db-remote-controlled-sessions'
+import type { RemoteControllerRecord } from '../db/db-remote-controlled-sessions'
 import { applyDesktopSessionSettings } from './desktop-session-mutations'
 import log from '../logger'
 

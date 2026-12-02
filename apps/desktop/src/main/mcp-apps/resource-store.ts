@@ -5,7 +5,7 @@ import { createMcpAppResourceStore } from '@superone/runtime/mcp-apps/resource-s
 import { createMcpAppResourceGc } from '@superone/runtime/mcp-apps/resource-gc'
 import { mcpAppResourceHashes } from '@superone/shared/mcp-apps-state'
 import type { McpAppResourceStore } from '@superone/shared/mcp-app-resource'
-import { getDb } from '../database'
+import { getDb } from '../db/database'
 
 let store: McpAppResourceStore | undefined
 let gc: ReturnType<typeof createMcpAppResourceGc> | undefined

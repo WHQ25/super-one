@@ -4,7 +4,7 @@ import {
   getCachedHarnessResources,
   getHarnessResourceCacheMeta,
   setCachedHarnessResources,
-} from '../database'
+} from '../db/database'
 
 /** Default disk TTL for harness model/resource catalogs (24h). */
 export const HARNESS_RESOURCES_CACHE_TTL_MS = 24 * 60 * 60 * 1000

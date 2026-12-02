@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events'
 import type { CollaborationMailboxMessage } from '@superone/shared/collaboration-mailbox'
 import { CollaborationStore, listUnreadMailbox } from '@superone/runtime/collaboration'
-import { getDb } from '../database'
+import { getDb } from '../db/database'
 
 const events = new EventEmitter()
 

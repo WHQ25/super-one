@@ -9,7 +9,7 @@ vi.mock('../session/side-chat', () => ({ startSideChat, closeSideChat }))
 vi.mock('../logger', () => ({ default: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 
 import { BotReviewer, diffBotFiles, snapshotBotFiles, type BotReviewBaselines } from './bot-review'
-import type { BotRow } from '../db-bots'
+import type { BotRow } from '../db/db-bots'
 
 let home: string
 let botHome: string

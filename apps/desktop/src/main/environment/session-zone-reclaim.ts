@@ -277,7 +277,7 @@ async function givenUpUsage(): Promise<{
   const retryable = { files: 0, bytes: 0, lastError: null as string | null }
   const needsRedelivery = { files: 0, bytes: 0 }
   try {
-    const { listGivenUpDeliveries } = await import('../db-session-deliveries')
+    const { listGivenUpDeliveries } = await import('../db/db-session-deliveries')
     for (const row of listGivenUpDeliveries()) {
       const st = linkSafeStat(row.localPath)
       if (!st?.isFile) continue
@@ -299,7 +299,7 @@ async function givenUpUsage(): Promise<{
 /** Bytes of every file this desktop still owes a node and a worker will still try to send. */
 async function pendingUploadBytes(): Promise<number> {
   try {
-    const { listContentOwnedDeliveries } = await import('../db-session-deliveries')
+    const { listContentOwnedDeliveries } = await import('../db/db-session-deliveries')
     let bytes = 0
     for (const row of listContentOwnedDeliveries()) {
       if (row.gaveUpAt !== null) continue
@@ -315,8 +315,8 @@ async function pendingUploadBytes(): Promise<number> {
 async function runSyncZoneReclaim(opts: { dryRun?: boolean } = {}): Promise<SyncZoneReclaimResult> {
   try {
     const [{ sessionExists }, { listSessionDeliveries }, { getEnvironmentHost }] = await Promise.all([
-      import('../db-sessions'),
-      import('../db-session-deliveries'),
+      import('../db/db-sessions'),
+      import('../db/db-session-deliveries'),
       import('./environment-host'),
     ])
     const result = await reclaimSyncZone({

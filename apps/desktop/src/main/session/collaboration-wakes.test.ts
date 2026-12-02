@@ -3,7 +3,7 @@ import type Database from 'better-sqlite3'
 import { COLLABORATION_TABLES_DDL, CORE_TABLES_DDL, memorySqlite } from '../test-utils/memory-sqlite'
 
 const { getDbMock, held } = vi.hoisted(() => ({ getDbMock: vi.fn(), held: new Set<string>() }))
-vi.mock('../database', () => ({ getDb: getDbMock }))
+vi.mock('../db/database', () => ({ getDb: getDbMock }))
 vi.mock('../logger', () => ({ default: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 vi.mock('../bots/bot-service', () => ({ getBotService: () => ({ holdsTurns: (sessionId: string) => held.has(sessionId) }) }))
 

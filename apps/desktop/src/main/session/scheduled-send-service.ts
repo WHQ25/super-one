@@ -22,8 +22,8 @@ import {
   listScheduledSends,
   upsertScheduledSend,
   type ScheduledSendRemoteTarget,
-} from '../db-scheduled-sends'
-import { hideSession, sessionHasMessages } from '../db-sessions'
+} from '../db/db-scheduled-sends'
+import { hideSession, sessionHasMessages } from '../db/db-sessions'
 import { insertSessionRecord } from './session-repo'
 import type { SessionManagerImpl } from './session-manager'
 

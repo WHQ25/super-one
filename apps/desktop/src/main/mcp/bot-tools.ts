@@ -34,7 +34,7 @@ import { listKnownEnvironments, resolveCatalogAndEditor } from './bot-tools-cata
 import { botConfirms, type BotConfirmOutcome } from './bot-confirm'
 import type { BuiltInSuperoneToolDeps, SessionTitleSetter } from './superone-mcp-builtins'
 import log from '../logger'
-import { listRoomRows } from '../db-bot-rooms'
+import { listRoomRows } from '../db/db-bot-rooms'
 
 function toolResult(value: unknown, isError = false) {
   return {

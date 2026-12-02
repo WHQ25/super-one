@@ -11,7 +11,7 @@ import { localFileUrlToPath } from '@superone/shared/path-display'
 
 const state = vi.hoisted(() => ({ userData: '' }))
 vi.mock('electron', () => ({ app: { getPath: () => state.userData } }))
-vi.mock('../../main/database', async () => (await import('../fixtures/delivery-db')).deliveryDatabase())
+vi.mock('../../main/db/database', async () => (await import('../fixtures/delivery-db')).deliveryDatabase())
 vi.mock('../../main/logger', () => ({ default: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 vi.mock('../../main/recent-folders', () => ({ getRecentFolders: () => [] }))
 vi.mock('../../main/session/session-repo', () => ({ listWorktreePaths: () => [] }))

@@ -9,7 +9,7 @@ import type {
   ReviewTurnDiff,
 } from '@superone/shared/review-types'
 import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
-import { loadSessionState, projectPathOfSession } from '../db-sessions'
+import { loadSessionState, projectPathOfSession } from '../db/db-sessions'
 import log from '../logger'
 import type { SessionManagerImpl } from '../session/session-manager'
 import {

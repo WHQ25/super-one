@@ -1,14 +1,14 @@
 import { getDb } from './database'
 import { restartedTurnMessageIds } from '@superone/runtime/session/restart-resume'
-import { getProjectId } from './recent-folders'
-import { serializeMessageContent, rowToChatMessage, deriveHarnessId, deriveAcpAgentId, storedSelectedModel, harnessIdFromProviderId } from './session/session-repo'
-import { activityHarnessKind, recordSessionStarted, recordMessageCounts } from './usage-stats-service'
+import { getProjectId } from '../recent-folders'
+import { serializeMessageContent, rowToChatMessage, deriveHarnessId, deriveAcpAgentId, storedSelectedModel, harnessIdFromProviderId } from '../session/session-repo'
+import { activityHarnessKind, recordSessionStarted, recordMessageCounts } from '../usage-stats-service'
 import type { ChatMessage, EffortLevel, HarnessId, SessionBotSource, SessionHistoryEntry, PinnedSessionEntry, SettledSessionPage, SessionRemoteControllerInfo } from '@superone/shared/agent-types'
 import { readBotSpec } from '@superone/shared/bot'
 import { parseTagsJson } from '@superone/shared/session-tags'
 import { sessionTitleLikePatterns } from '@superone/shared/session-title-search'
-import log from './logger'
-import { notifyBotList, notifySessionList, notifySessionsDeleted } from './session-list-watch'
+import log from '../logger'
+import { notifyBotList, notifySessionList, notifySessionsDeleted } from '../session-list-watch'
 import { incrementBotUnread, isBotControlledSession, notBotOwnedSql, resetBotUnread } from './db-bots'
 import { REMOTE_CHILD_ENDPOINT_SQL, remoteControllerInfo } from './db-remote-controlled-sessions'
 
@@ -728,7 +728,7 @@ export function settleSession(sessionId: string, settled: boolean): void {
     return
   }
   if (messageIds.length === 0) return
-  void import('./speech/session-cache')
+  void import('../speech/session-cache')
     .then((mod) => mod.clearSpeechCache(messageIds))
     .catch((error: unknown) => {
       log.warn(`[speech-cache] failed to clear settled session ${sessionId}: ${error instanceof Error ? error.message : String(error)}`)

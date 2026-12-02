@@ -2,7 +2,7 @@ import type { ChatMessage, ContentBlock, CodexThreadItem } from '@superone/share
 import { contentKeys, resolveTranscriptBoundaries, type TranscriptBoundary } from '@superone/shared/transcript-boundary'
 import { HISTORY_PREVIEW_LENGTH } from '@superone/shared/session-history-index'
 import { CODEX_ASYNC_QUESTION_DISMISSED, isDismissedCodexAsyncAnswer } from '@superone/shared/codex-async-question'
-import { getDb } from '../database'
+import { getDb } from '../db/database'
 
 type Preview = { length: number; text: string }
 type Leaf = { index: number; type: string; id?: string; preview: Preview; toolUseId?: string; toolName?: string; parentToolUseId?: string; delivery?: string; command?: string; tool?: string }

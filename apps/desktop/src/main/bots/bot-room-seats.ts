@@ -8,8 +8,8 @@
 
 import type { ChatMessage } from '@superone/shared/agent-types'
 import { baseSessionProviderId } from '@superone/shared/session-provider-definitions'
-import { newestRoomSessionId, roomSessionIds, setSessionRoom, type RoomRow } from '../db-bot-rooms'
-import type { BotRow } from '../db-bots'
+import { newestRoomSessionId, roomSessionIds, setSessionRoom, type RoomRow } from '../db/db-bot-rooms'
+import type { BotRow } from '../db/db-bots'
 import { runHostReaction } from '../session/control-context'
 import type { SessionManager } from '../session/types'
 import { turnEnded } from './bot-review'

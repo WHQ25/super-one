@@ -11,7 +11,7 @@ vi.mock('electron', () => ({
     decryptString: (value: Buffer) => value.toString(),
   },
 }))
-vi.mock('./logger', () => ({ default: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }))
+vi.mock('../logger', () => ({ default: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }))
 vi.mock('@electron-toolkit/utils', () => ({ is: { dev: false } }))
 
 const profile = (name: string) => ({ version: 1, identity: { name, description: 'Reviews diffs.' }, instructions: 'Never edit files.' })

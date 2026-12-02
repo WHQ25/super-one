@@ -1,4 +1,4 @@
-import { getBotRow, grantBotParent, markBotSession } from '../db-bots'
+import { getBotRow, grantBotParent, markBotSession } from '../db/db-bots'
 import { isBotCheckoutPath } from '../bots/bot-checkouts'
 import { notifyBotList, notifySessionList } from '../session-list-watch'
 /**
@@ -30,9 +30,9 @@ import {
 } from '@superone/runtime/collaboration'
 import type { NodeSessionSettings } from '@superone/runtime/session'
 import { activateWorktree, getWorktreeInfo, rollbackUnusedDesktopWorktree } from '../git/worktree-ops'
-import { getDb } from '../database'
+import { getDb } from '../db/database'
 import { localSessionEnvironmentId } from '../environment/session-identity'
-import { createSession as createSessionRecord, hideSession } from '../db-sessions'
+import { createSession as createSessionRecord, hideSession } from '../db/db-sessions'
 import log from '../logger'
 import { applyDesktopSessionSettings } from '../node-host/desktop-session-mutations'
 import { findSessionAgentProfile, listSessionAgentProfiles, resolveProviderRowId } from './agent-profiles'

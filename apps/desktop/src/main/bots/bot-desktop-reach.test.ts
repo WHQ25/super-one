@@ -14,7 +14,7 @@ const { getDbMock, nodeRecords, node } = vi.hoisted(() => ({
 // This desktop's data directory, where each session's files from its node are mirrored.
 const USER_DATA = join(tmpdir(), `bot-reach-userdata-${process.pid}`)
 vi.mock('electron', () => ({ app: { getPath: () => USER_DATA } }))
-vi.mock('../database', () => ({ getDb: getDbMock }))
+vi.mock('../db/database', () => ({ getDb: getDbMock }))
 vi.mock('../logger', () => ({ default: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 vi.mock('../usage-stats-service', () => ({ activityHarnessKind: vi.fn(), recordSessionStarted: vi.fn(), recordMessageCounts: vi.fn() }))
 vi.mock('../mcp/artifact-registry', () => ({ currentHostActionConnection: () => null }))
@@ -35,14 +35,14 @@ vi.mock('../environment/environment-host', () => ({
 
 import type { BotSpec } from '@superone/shared/bot'
 import { LAYOUT_ACT_ACTIONS } from '@superone/shared/layout-control'
-import { ensureBotsSchema, insertBotNodeSession, insertBotSandboxRow, setBotSandboxNode } from '../db-bots'
+import { ensureBotsSchema, insertBotNodeSession, insertBotSandboxRow, setBotSandboxNode } from '../db/db-bots'
 import { hostToolReach, setHostToolReach } from '../mcp/host-tool-reach'
 import { configureBotService, _resetBotServiceForTests, type BotService } from './bot-service'
 import { _resetBotBrowserForTests } from './bot-browser'
 import { _resetNodeBotSessionsForTests } from './bot-node'
 import { botDesktopReach, botSessionRecordsRefusal, type BotReachDeps } from './bot-desktop-reach'
 import { botAccessView, setBotAccess } from './bot-access'
-import { getBotRow } from '../db-bots'
+import { getBotRow } from '../db/db-bots'
 import { sessionZoneDir } from '../media-output-paths'
 import { withinSessionZone } from '../environment/sync-zone-paths'
 

@@ -1,7 +1,7 @@
 import { randomUUID } from 'crypto'
 import { getBotService } from '../bots/bot-service'
 import { botLaunchParent, prepareBotLaunches } from '../bots/bot-work'
-import { getBotRow, grantBotParent, markGrantsBotParent } from '../db-bots'
+import { getBotRow, grantBotParent, markGrantsBotParent } from '../db/db-bots'
 import type {
   PermissionMode,
   SandboxMode,
@@ -28,7 +28,7 @@ import {
   START_APPROVED_LAUNCHES_HINT,
   type ApprovedLaunch,
 } from '@superone/runtime/collaboration'
-import { getDb } from '../database'
+import { getDb } from '../db/database'
 import { getWorktreeInfo } from '../git/worktree-ops'
 import { resolveExistingWorktreeLaunch } from '@superone/runtime/git'
 import {

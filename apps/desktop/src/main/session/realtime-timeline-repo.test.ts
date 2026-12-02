@@ -3,7 +3,7 @@ import type { RealtimeTimelineResult } from '@superone/shared/agent-types'
 
 const { getDbMock } = vi.hoisted(() => ({ getDbMock: vi.fn() }))
 
-vi.mock('../database', () => ({ getDb: getDbMock }))
+vi.mock('../db/database', () => ({ getDb: getDbMock }))
 
 import {
   applyRealtimeTimelineEvent,

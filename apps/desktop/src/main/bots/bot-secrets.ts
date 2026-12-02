@@ -7,7 +7,7 @@ import {
   substituteBotSecretRefs,
 } from '@superone/runtime/fs/bot-tools'
 import { decryptSecret, encryptSecret } from '../crypto/secret-store'
-import { getDb } from '../database'
+import { getDb } from '../db/database'
 
 export { BOT_SECRET_NAME_RE, botSecretRef }
 

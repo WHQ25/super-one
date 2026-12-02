@@ -17,7 +17,7 @@ const { getDbMock, connection, nodeRecords, node, policy } = vi.hoisted(() => ({
     listUserBrowserProfiles: vi.fn(() => [{ id: 'default', name: 'Default', shareWithAgent: true }, { id: 'a1b2c3d4', name: 'Work', shareWithAgent: false }]),
   },
 }))
-vi.mock('../database', () => ({ getDb: getDbMock }))
+vi.mock('../db/database', () => ({ getDb: getDbMock }))
 vi.mock('../logger', () => ({ default: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 vi.mock('../usage-stats-service', () => ({ activityHarnessKind: vi.fn(), recordSessionStarted: vi.fn(), recordMessageCounts: vi.fn() }))
 vi.mock('../mcp/artifact-registry', () => ({ currentHostActionConnection: () => connection.id }))
@@ -37,7 +37,7 @@ vi.mock('../environment/environment-host', () => ({
 }))
 
 import type { BotSpec } from '@superone/shared/bot'
-import { botGrants, ensureBotsSchema, getBotRow, insertBotNodeSession, insertBotSandboxRow, setBotGrant, setBotSandboxNode } from '../db-bots'
+import { botGrants, ensureBotsSchema, getBotRow, insertBotNodeSession, insertBotSandboxRow, setBotGrant, setBotSandboxNode } from '../db/db-bots'
 import { configureBotService, _resetBotServiceForTests, type BotService } from './bot-service'
 import { _resetBotBrowserForTests, browserCaller, browserSessionPolicy, listBrowserProfiles, mayUseUserChrome, resolveBrowserProfile } from './bot-browser'
 import { botAccessView, setBotAccess } from './bot-access'

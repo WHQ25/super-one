@@ -66,7 +66,7 @@ Work starts when the proposal is accepted.
   `expectedOffset` (`apps/desktop/src/main/environment/artifact-transfer.ts`).
 - `.owner` writes a node's id over any earlier marker, `local` included
   (`apps/desktop/src/main/environment/zone-owner.ts`). A session tombstone is
-  never deleted (`apps/desktop/src/main/db-session-deliveries.ts`).
+  never deleted (`apps/desktop/src/main/db/db-session-deliveries.ts`).
 - The session file resolver treats any path under the local zone root as a
   local file (`apps/desktop/src/main/environment/session-file-resolver.ts`).
 - The node server serves every client with `surface: 'desktop'`

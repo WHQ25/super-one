@@ -34,7 +34,7 @@ vi.mock('electron', () => ({
   },
 }))
 vi.mock('../logger', () => ({ default: { info: () => {}, warn: () => {}, debug: () => {}, error: () => {} } }))
-vi.mock('../database', () => ({
+vi.mock('../db/database', () => ({
   getDb: () => desktopDb.current,
   maskApiKey: (key: string) => (key.length <= 6 ? '***' : '***' + key.slice(-6)),
 }))

@@ -10,7 +10,7 @@ import {
   baseCatalog,
   interactiveScenario,
   type Scenario,
-} from './HarnessesSettingsPage.test-fixtures'
+} from './HarnessesSettingsPage.story-fixtures'
 
 const meta: Meta<typeof HarnessesSettingsPage> = {
   title: 'Settings/Harnesses',

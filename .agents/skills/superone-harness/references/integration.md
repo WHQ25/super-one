@@ -215,7 +215,7 @@ Ordered by how often they recur.
   list, and `HARNESS_LAUNCH_OPTIONS.defaultPermissionMode` is the one fallback; split them and
   they disagree.
 - **Sandbox ≠ permission.** Codex folds sandbox into presets and must return `false` from
-  `sandboxHarness.ts`.
+  `packages/shared/src/harness/harness-sandbox.ts`.
 - **Renderer defaults vs backend defaults.** The strategy's `seed`/`resetFields` and the
   backend must agree or the first turn uses one value while the UI shows the other.
 - **ACP / spawned cwd.** Grok binds cwd at `session/new`. Switching worktree after start does

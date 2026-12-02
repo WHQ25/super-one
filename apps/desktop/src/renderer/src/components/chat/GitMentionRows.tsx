@@ -26,7 +26,7 @@ import {
 } from './git-mention-query'
 import type { GitMentionAvailability } from './use-git-mention'
 import { STACKED_BODY_CLASS, STACKED_DETAIL_CLASS, STACKED_ICON_CLASS, STACKED_ROW_CLASS, mentionRowClass } from './mention-row-layout'
-import type { BuiltinMentionMatchRank } from './mention-capability-match'
+import type { BuiltinMentionMatchRank } from '@superone/shared/mention-capability-match'
 
 export type GitPortalEntryId = GitMentionPortal | 'issue' | 'pr'
 

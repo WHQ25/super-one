@@ -16,7 +16,7 @@ import { HARNESS_STRATEGIES } from '@/harness-ui/strategies'
 import {
   coerceSandboxModeForHarness,
   harnessSandboxSupportLevel,
-} from '@/components/chat/sandboxHarness'
+} from '@superone/shared/harness/harness-sandbox'
 import { extractModeFromSuggestions } from './chat-helpers'
 import {
   ChatStoreSet,

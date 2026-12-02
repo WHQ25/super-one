@@ -130,12 +130,12 @@ Sandbox is a **separate axis** from permission mode, and only some harnesses hav
 
 | Cell | File |
 |---|---|
-| Does this harness have a sandbox, and which modes | `R/components/chat/sandboxHarness.ts` |
+| Does this harness have a sandbox, and which modes | `packages/shared/src/harness/harness-sandbox.ts` |
 | Selector | `R/components/chat/SandboxModeSelector.tsx` |
 | Status bar | `R/components/chat/chat-status-bar/StatusBarSandbox.tsx` |
 | Backend | `SessionBackend.setSandbox(SandboxInfo)`, `BackendStartOptions.sandboxInfo` |
 
-`sandboxHarness.ts` carries three decisions: whether the control exists (`harnessSupportsSandbox`),
+`harness-sandbox.ts` carries three decisions: whether the control exists (`harnessSupportsSandbox`),
 which modes (`harnessSandboxModes` — Cursor has no `auto`), and how to coerce a stored mode the
 harness can't express (`coerceSandboxModeForHarness`). A harness that folds sandbox into permission
 presets (Codex) returns `false` and offers nothing — that's the correct answer, not a gap.
@@ -178,7 +178,7 @@ Set `supportsPlanMode` only when approve **and** reject both change what the age
 | Popups | `R/components/chat/{ProviderSlashPopup,McpSlashPopup,WorkflowsSlashPopup}.tsx` |
 | Placeholder text | `R/components/chat/chat-input/resolveChatInputPlaceholder.ts` (plan copy follows `inPlanMode`) |
 | Localized placeholder keys | `packages/shared/src/i18n/{en,zh}.ts` — ask and plan copy for every harness |
-| Mentions + capability gating | `R/components/chat/mention-capability-match.ts`, `MentionPopup.tsx` |
+| Mentions + capability gating | `packages/shared/src/mention-capability-match.ts`, `R/components/chat/MentionPopup.tsx` |
 | Source of the catalog | `init_ready` event (`skills`, `projectCommands`, `projectAgents`) or the harness's own list (ACP `available_commands_update` cached in `AcpAgentConfigCatalog.slashCommands`; `session_commands` with `scope: 'session'` → `sessionSlashCommands`; without a scope it rebuilds Claude's project catalog) |
 | OpenCode V2 skills and runtime gates | [`skill.list` and `session.prompt`](../../../../docs/harness/opencode/api-surface.md): sanitized native catalog + runtime capabilities cached/replayed in `session_agents`; native skill dispatch attaches stable IDs |
 | Regression tests | `R/components/chat/chat-input/{resolveChatInputPlaceholder,resolveSlashCommandsForProvider}.test.ts` |

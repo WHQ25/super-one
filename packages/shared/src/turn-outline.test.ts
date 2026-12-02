@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { extractTurnOutline } from './turn-outline'
-import type { ChatMessage, ContentBlock } from '@superone/shared/agent-types'
+import type { ChatMessage, ContentBlock } from './agent-types'
 
 function msg(over: Partial<ChatMessage>): ChatMessage {
   return {

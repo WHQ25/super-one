@@ -3,15 +3,14 @@ import { Fragment, useEffect, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ScrollArea } from '@superone/ui/components/ui/scroll-area'
 import type { AgentStatus, ChatMessage } from '@superone/shared/agent-types'
-import { segmentKey, suppressRealtimeStartupEcho } from '@superone/shared/realtime-transcript'
+import { buildRealtimeConversationTurns, segmentKey, suppressRealtimeStartupEcho } from '@superone/shared/realtime-transcript'
+import { buildRealtimeTranscriptLayout, mapRealtimeTurnActivities } from '@superone/shared/realtime-turn-activities'
 import {
   EMPTY_CODEX_REALTIME_SESSION_VIEW,
   restoreLocalCodexRealtimeTimeline,
   useCodexRealtimeViewStore,
 } from '@/stores/codex-realtime-view'
 import { realtimeSegmentsToMessage, selectRealtimeTranscript } from './codex-realtime-messages'
-import { buildRealtimeConversationTurns } from './realtime-conversation-turns'
-import { buildRealtimeTranscriptLayout, mapRealtimeTurnActivities } from './realtime-turn-activities'
 import { SelectionContextMenuZone } from './SelectionContextMenu'
 import { ChatMessage as ChatMessageView } from './ChatMessage'
 import { parseRemoteProjectKey } from '@/lib/remote-project-key'

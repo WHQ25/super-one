@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { AnimatePresence, motion } from 'motion/react'
 import { cn } from '@superone/ui/lib/utils'
 import { useScrollEdgeFade } from '@superone/ui/lib/use-scroll-edge-fade'
-import type { TurnOutlineEntry } from './turn-outline'
+import type { TurnOutlineEntry } from '@superone/shared/turn-outline'
 
 import { findActiveTurnId, tickWidth, TICK_MAX } from '@superone/shared/chat-scroll-indicator'
 export { findActiveTurnId } from '@superone/shared/chat-scroll-indicator'

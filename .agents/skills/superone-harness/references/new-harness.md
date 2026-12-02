@@ -136,7 +136,7 @@ The composer, status bar, launch rows, send and switch paths read the harness's
 Work through `experiences.md` row by row —
 model/effort, permission modes, sandbox, context usage, slash commands, mentions, placeholder,
 session icon, suggestion ordering, and order persistence. Do not skip the "deliberately absent"
-half: `sandboxHarness.ts` returning `false` is a real deliverable, not a gap.
+half: `harness-sandbox.ts` returning `false` is a real deliverable, not a gap.
 
 Placeholder and slash-command dispatch must contain an explicit entry for the harness through their
 `Record<ChatProvider, ...>` maps. Add localized ask/plan copy even when plan mode is currently hidden,

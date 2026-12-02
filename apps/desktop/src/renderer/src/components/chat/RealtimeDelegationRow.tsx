@@ -4,7 +4,7 @@ import { RealtimeDelegationStatus } from '@superone/chat-view/presenters/Realtim
 import { useActiveSession, useChatStore } from '@/stores/chat'
 import { usePlanFullscreen } from './plan-fullscreen-context'
 import { CodexPlanImplementFooter } from './CodexPlanImplementFooter'
-import type { RealtimeTurnActivity } from './realtime-turn-activities'
+import type { RealtimeTurnActivity } from '@superone/shared/realtime-turn-activities'
 import { useBackingAgentName } from './backing-agent-name'
 
 interface RealtimeDelegationRowProps {

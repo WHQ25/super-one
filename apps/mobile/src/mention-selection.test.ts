@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseUserMentions } from '../../desktop/src/renderer/src/components/chat/user-mention-parser'
+import { parseUserMentions } from '@superone/shared/user-mention-parser'
 import { parseMentionEditorSnapshot } from './mention-editor-state'
 import { nativeMentionSpans, nativeMentionText, replaceMentionRange, documentFromNativeMentions, serializeMentionDocument } from './mention-document'
 import { mentionTokenFromItem, selectNativeMention } from './mention-selection'

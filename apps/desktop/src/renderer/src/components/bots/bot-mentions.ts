@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { TFunction } from 'i18next'
 import type { BotAvatar, BotProject, BotSummary } from '@superone/shared/bot'
 import type { BotManagementAPI, BotMemoryNoteView } from '@superone/shared/bot-management'
-import { matchBuiltinMention, type BuiltinMentionMatchRank } from '@/components/chat/mention-capability-match'
+import { matchBuiltinMention, type BuiltinMentionMatchRank } from '@superone/shared/mention-capability-match'
 import { useBots } from '@/components/sidebar/use-bots'
 import { useAppStore } from '@/stores/app'
 

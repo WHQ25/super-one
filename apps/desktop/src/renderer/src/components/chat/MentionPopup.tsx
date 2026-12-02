@@ -39,7 +39,7 @@ import {
   compareBuiltinMentionMatches,
   matchBuiltinMention,
   type BuiltinMentionMatchRank,
-} from './mention-capability-match'
+} from '@superone/shared/mention-capability-match'
 import {
   GIT_MENTION_KEYWORD,
   GIT_MENTION_NAV_PREFIX,

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { ComposerDraftState } from './composer-draft-state'
 import { parseMentionEditorSnapshot } from './mention-editor-state'
 import { nativeMentionSpans, nativeMentionText } from './mention-document'
-import { parseUserMentions } from '../../desktop/src/renderer/src/components/chat/user-mention-parser'
+import { parseUserMentions } from '@superone/shared/user-mention-parser'
 
 function fileDraft(path: string, eventCount: number) {
   return parseMentionEditorSnapshot({ text: '\uFFFC ', tokens: [{ offset: 0, kind: 'file', value: path, displayName: path }], eventCount, start: 2, end: 2, composing: false })

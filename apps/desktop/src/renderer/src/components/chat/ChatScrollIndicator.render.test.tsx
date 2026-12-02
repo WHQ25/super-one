@@ -4,7 +4,7 @@ import { useRef } from 'react'
 import { render } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { ChatScrollIndicator } from './ChatScrollIndicator'
-import type { TurnOutlineEntry } from './turn-outline'
+import type { TurnOutlineEntry } from '@superone/shared/turn-outline'
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),

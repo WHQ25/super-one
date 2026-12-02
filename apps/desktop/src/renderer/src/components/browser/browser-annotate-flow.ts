@@ -3,7 +3,7 @@ import { browserTabCanvas, useBrowserStore, type AnnotateQuickMode } from '@/sto
 import { findSessionTarget, getScopedPerSession } from '@/stores/chat-store/helpers/store-helpers'
 import type { SessionWriteTarget } from '@/stores/chat-store/types'
 import { browserExecJs, browserCapture } from './browser-host-api'
-import { flattenBrowserCapture } from './browser-canvas'
+import { flattenBrowserCapture } from '@/lib/browser/browser-canvas'
 import {
   buildAnnotateScript,
   ANNOTATE_HIDE_AND_WAIT_SCRIPT,

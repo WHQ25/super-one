@@ -17,7 +17,7 @@ import {
   type ConsoleQuery,
 } from './browser-host-api'
 import { beginBrowserFocusIsolation, endBrowserFocusIsolation, withBrowserFocusIsolation } from './browser-focus-isolation'
-import { isBlankUrl } from './browser-url'
+import { isBlankUrl } from '@/lib/browser/browser-url'
 import { closeBrowserTab, openBrowserTab } from '@/lib/activity/activity-panel-api'
 import { recordDockOpener } from '@/lib/activity/dock-ownership'
 import { useAgentViewfinderStore } from '@/stores/agent-viewfinder'

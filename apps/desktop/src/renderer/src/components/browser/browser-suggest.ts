@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { BrowserHistoryEntry } from '@superone/shared/agent-types'
 import { useBrowserBookmarksStore } from '@/stores/browser-bookmarks'
-import { normalizeUrl } from './browser-url'
+import { normalizeUrl } from '@/lib/browser/browser-url'
 
 export type OmniboxKind = 'url' | 'search' | 'bookmark' | 'history'
 

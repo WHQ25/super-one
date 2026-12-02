@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { ShieldAlert } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@superone/ui/components/ui/button'
-import { hostOf } from './browser-url'
+import { hostOf } from '../../lib/browser/browser-url'
 
 interface BrowserCertWarningProps {
   error: { url: string; error: string }

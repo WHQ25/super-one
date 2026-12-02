@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { DEFAULT_BROWSER_PROFILE_ID } from '@superone/shared/agent-types'
 import { withoutKey } from '@/lib/record'
 import { roundedBounds } from '@/hooks/useSlotBounds'
-import { BROWSER_LIGHT_CANVAS } from '@/components/browser/browser-canvas'
+import { BROWSER_LIGHT_CANVAS } from '@/lib/browser/browser-canvas'
 
 export interface BrowserTabState {
   url: string

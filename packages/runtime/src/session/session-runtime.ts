@@ -316,6 +316,12 @@ export class SessionRuntime {
   private readonly activeTurnCounts = new Map<string, number>()
   private readonly ambientTurns = new Map<string, { messageId: string; text: string }>()
   /**
+   * Sessions whose harness reported `background`: a background Bash, Monitor or
+   * subagent outlives the turn. In memory only — those tasks die with the
+   * harness process, so a restarted node has none.
+   */
+  private readonly backgroundSessions = new Set<string>()
+  /**
    * Ephemeral system-prompt append (e.g. collaboration credential instructions).
    * Not durable in sessions table — reconstructed from grants on restart when needed.
    */
@@ -1028,6 +1034,17 @@ export class SessionRuntime {
   get(sessionId: string, options?: { includeTranscript?: boolean }): NodeSessionRecord | null {
     const s = this.live.get(sessionId)
     return s ? this.clone(s, options?.includeTranscript) : null
+  }
+
+  /** The harness still runs background work for this session after its turn. */
+  isBackground(sessionId: string): boolean {
+    return this.backgroundSessions.has(sessionId)
+  }
+
+  private noteBackgroundStatus(sessionId: string, event: AgentEvent): void {
+    if (event.type !== 'status_change') return
+    if (event.status === 'background') this.backgroundSessions.add(sessionId)
+    else this.backgroundSessions.delete(sessionId)
   }
 
   /**
@@ -1951,6 +1968,7 @@ export class SessionRuntime {
       this.events.appendSession({ sessionId, eventType: SESSION_DURABLE_EVENT.agentEvent, payload: { event } })
       return
     }
+    this.noteBackgroundStatus(sessionId, event)
     const activeUsers = this.activeTurnCounts.get(sessionId) ?? 0
     if (event.type === 'status_change' && event.status === 'idle' && activeUsers > 0) return
 
@@ -2083,6 +2101,7 @@ export class SessionRuntime {
         },
         onAgentEvent: (event) => {
           if (isAgentOutputEvent(event)) markStarted()
+          this.noteBackgroundStatus(session.sessionId, event)
           if (abort.signal.aborted) return
           this.appendAgentEvent(session.sessionId, event, requestId)
           if (session.harnessId === 'opencode' && event.type === 'message_interrupted' && event.messageId === assistantId) abort.abort()
@@ -2287,6 +2306,7 @@ export class SessionRuntime {
     if (!session) throw Object.assign(new Error('session not found'), { code: 'not_found' })
     if (session.closed) return
     this.ambientTurns.delete(sessionId)
+    this.backgroundSessions.delete(sessionId)
     const aborts = this.aborts.get(sessionId)
     for (const abort of aborts ?? []) abort.abort()
     if (!aborts?.size) void Promise.resolve(this.turnRunner.interruptSession?.(sessionId)).catch(() => {})

@@ -5,13 +5,13 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { wrapPathRefMention } from '@superone/shared/miniapp-prompt-tags'
 import { useAppStore } from '@/stores/app'
 import { SessionScopeProvider } from '@/stores/chat-store/session-scope'
-import { openFileTab, openNewFileTab } from '@/components/activity/activity-panel-api'
+import { openFileTab, openNewFileTab } from '@/lib/activity/activity-panel-api'
 import type { NodeViewProps } from '@tiptap/react'
 import { UserTextPresenter } from '@superone/chat-view/presenters/UserText'
 import { DesktopUserBubblePorts } from '../../transcript/user-bubble-ports'
 import { MentionChip } from './MentionChip'
 
-vi.mock('@/components/activity/activity-panel-api', async (importOriginal) => ({
+vi.mock('@/lib/activity/activity-panel-api', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   openBrowserTab: vi.fn(),
   openFileTab: vi.fn(),

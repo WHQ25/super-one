@@ -24,7 +24,7 @@ import {
   type LspClientPhase,
   type ResolvedLspServer,
 } from './lsp-status-store'
-import { openNewFileTab } from '@/components/activity/activity-panel-api'
+import { openNewFileTab } from '@/lib/activity/activity-panel-api'
 
 export {
   getLspClientStatus,

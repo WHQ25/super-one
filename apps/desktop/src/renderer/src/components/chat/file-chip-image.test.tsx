@@ -8,8 +8,8 @@ import { DesktopUserBubblePorts } from './transcript/user-bubble-ports'
 import { wrapPathRefMention } from '@superone/shared/miniapp-prompt-tags'
 import type { NodeViewProps } from '@tiptap/react'
 import { useAppStore } from '@/stores/app'
-import { openFileTab, openNewFileTab } from '@/components/activity/activity-panel-api'
-vi.mock('@/components/activity/activity-panel-api', async (original) => ({
+import { openFileTab, openNewFileTab } from '@/lib/activity/activity-panel-api'
+vi.mock('@/lib/activity/activity-panel-api', async (original) => ({
   ...(await original<Record<string, unknown>>()),
   openFileTab: vi.fn(),
   openNewFileTab: vi.fn(),

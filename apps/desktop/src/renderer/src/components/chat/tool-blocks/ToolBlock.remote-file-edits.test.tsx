@@ -24,7 +24,7 @@ vi.mock('@/stores/miniapp', () => ({
 }))
 // Assert the counter values without the rolling digit animation's hidden 0–9 strip.
 vi.mock('./RollingNumber', () => ({ RollingNumber: ({ value }: { value: number }) => <>{value}</> }))
-vi.mock('@/components/activity/activity-panel-api', async (importOriginal) => ({
+vi.mock('@/lib/activity/activity-panel-api', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()), openFileTab: vi.fn(),
 }))
 

@@ -8,7 +8,7 @@ import { useChatStore } from '@/stores/chat'
 import { WindowsTitleBar } from '@/components/shell/WindowsTitleBar'
 import { ActivityPanel } from './ActivityPanel'
 import { ChatFloatDropOverlay } from './ChatFloatDropOverlay'
-import { getDockApi, openNewFileTab, splitActivityTab, toggleMaximizedActivityGroup } from './activity-panel-api'
+import { getDockApi, openNewFileTab, splitActivityTab, toggleMaximizedActivityGroup } from '@/lib/activity/activity-panel-api'
 
 beforeEach(() => {
   Object.assign(window.app, { platform: 'darwin', getFullscreen: async () => false })

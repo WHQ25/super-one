@@ -4,8 +4,8 @@ import { parseRemoteProjectKey, parseRemoteTerminalKey } from '@superone/shared/
 import { useAppStore } from '@/stores/app'
 import { useTerminalStore } from '@/stores/terminal'
 import { useTerminalPanel } from './useTerminalPanel'
-import { dropActivityTerminalTab, revealTerminalTabInActivity } from '@/components/activity/activity-panel-api'
-import { forgetSessionTerminal, rememberSessionTerminal, terminalLayoutOwner } from '@/components/activity/session-terminals'
+import { dropActivityTerminalTab, revealTerminalTabInActivity } from '@/lib/activity/activity-panel-api'
+import { forgetSessionTerminal, rememberSessionTerminal, terminalLayoutOwner } from '@/lib/activity/session-terminals'
 
 export function tabBelongsToProject(item: Pick<TerminalListItem, 'cwd' | 'projectPath'>, projectPath: string): boolean {
   if (item.projectPath === projectPath) return true

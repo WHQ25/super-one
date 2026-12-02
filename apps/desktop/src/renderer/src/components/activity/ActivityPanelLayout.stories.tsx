@@ -6,7 +6,7 @@ import { WindowLayoutControls } from '@/components/coding/LayoutToggle'
 import { useAppStore } from '@/stores/app'
 import { useActivityPanelStore } from '@/stores/activity-panel'
 import { ActivityPanel } from './ActivityPanel'
-import { getDockApi, maximizeActivityTab, openNewFileTab, splitActivityTab } from './activity-panel-api'
+import { getDockApi, maximizeActivityTab, openNewFileTab, splitActivityTab } from '@/lib/activity/activity-panel-api'
 
 interface PreviewProps {
   platform?: 'darwin' | 'win32'

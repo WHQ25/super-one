@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => ({
   switchProject: vi.fn(async () => {}),
 }))
 
-vi.mock('@/components/activity/activity-panel-api', () => ({
+vi.mock('@/lib/activity/activity-panel-api', () => ({
   botSessionPanelId: (sessionId: string) => `bot-session:${sessionId}`,
   getDockApi: () => ({
     panels: [{ id: 'bot-session:work-1', api: { close: mocks.closePanel } }],

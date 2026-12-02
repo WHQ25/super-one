@@ -110,7 +110,7 @@ export function createKeybindingContextFromEvent(event: KeyboardEvent | null): K
 export function bindDesktopLayoutAdapter(kernel: ClientKernel): () => void {
   const adapter: LayoutAdapter = {
     async openPanel(request) {
-      const api = await import('@/components/activity/activity-panel-api')
+      const api = await import('@/lib/activity/activity-panel-api')
       const { useMosaicStore } = await import('@/stores/mosaic')
       if (useMosaicStore.getState().mode === 'mosaic') {
         return { ok: false, code: 'unavailable', message: 'Cannot open dock panels while split mosaic view is active' }
@@ -135,13 +135,13 @@ export function bindDesktopLayoutAdapter(kernel: ClientKernel): () => void {
       return { ok: true, data: { tab: api.pluginPanelId(request.panelKey) } }
     },
     async closePanel(panelIdOrKey) {
-      const api = await import('@/components/activity/activity-panel-api')
+      const api = await import('@/lib/activity/activity-panel-api')
       api.closePluginPanelTab(panelIdOrKey)
       api.closeActivityTab(panelIdOrKey)
       return { ok: true }
     },
     async focusPanel(panelIdOrKey) {
-      const api = await import('@/components/activity/activity-panel-api')
+      const api = await import('@/lib/activity/activity-panel-api')
       const focused = api.focusActivityTab(panelIdOrKey) || api.focusActivityTab(api.pluginPanelId(panelIdOrKey))
       return focused
         ? { ok: true }

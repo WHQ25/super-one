@@ -6,7 +6,7 @@ import {
   DefaultMentionIcon, UserBubblePortsProvider, type AttachmentViewerProps, type FileMentionProps, type GitMentionProps, type UserBubblePorts,
 } from '@superone/chat-view/presenters/user-bubble-ports'
 import { gitHubUrlForMentionValue } from '@superone/shared/git-mention-query'
-import { openBrowserTab } from '@/components/activity/activity-panel-api'
+import { openBrowserTab } from '@/lib/activity/activity-panel-api'
 import { requestOpenExternalLink } from '@/lib/external-link'
 import { useGitMentionCapabilities } from '../composer/mentions/use-git-mention-capabilities'
 import { ChipHoverCard } from '@superone/ui/components/ui/ChipHoverCard'

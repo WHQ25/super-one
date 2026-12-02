@@ -20,8 +20,8 @@ vi.mock('@/lib/lsp-client-service', () => ({
   queryLspDefinition: (...args: unknown[]) => mockQueryLspDefinition(...args),
 }))
 
-vi.mock('@/components/activity/activity-panel-api', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/components/activity/activity-panel-api')>()
+vi.mock('@/lib/activity/activity-panel-api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/activity/activity-panel-api')>()
   return {
     ...actual,
     openNewFileTab: vi.fn(),

@@ -30,8 +30,8 @@ import {
   openNewFileTab,
   restoreActivityPanel,
   terminalPanelId,
-} from '@/components/activity/activity-panel-api'
-import { sessionTerminals } from '@/components/activity/session-terminals'
+} from '@/lib/activity/activity-panel-api'
+import { sessionTerminals } from '@/lib/activity/session-terminals'
 import {
   dockOpener,
   forgetDockOpener,
@@ -40,7 +40,7 @@ import {
   recordDockOpener,
   type DockOpener,
   type QueuedDockChange,
-} from '@/components/activity/dock-ownership'
+} from '@/lib/activity/dock-ownership'
 import { useMosaicStore } from '@/stores/mosaic'
 import { collectLeaves, measureMin } from '@/lib/mosaic/mosaic-tree'
 import { miniAppPanelTargetId } from '@superone/shared/miniapp-automation-target'

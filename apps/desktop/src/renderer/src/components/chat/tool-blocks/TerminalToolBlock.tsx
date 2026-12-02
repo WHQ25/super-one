@@ -3,7 +3,7 @@ import {
   TerminalToolBlockPresenter,
   type TerminalToolBlockPresenterProps,
 } from '@superone/chat-view/presenters/TerminalToolBlock'
-import { revealTerminalTabInActivity } from '@/components/activity/activity-panel-api'
+import { revealTerminalTabInActivity } from '@/lib/activity/activity-panel-api'
 
 /** Desktop host adapter for the shared terminal presenter: expand can jump to the tab. */
 export function TerminalToolBlock(props: Omit<TerminalToolBlockPresenterProps, 'onRevealTab'>) {

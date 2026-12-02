@@ -7,7 +7,7 @@ import { selectActiveChatSessionId } from '@/stores/chat-store/selectors'
 import { instanceHolding, useDeviceInstanceStore } from '@/stores/device-instances'
 import { useDevicePipStore } from '@/stores/device-pip'
 import { selectViewfinderTarget, useAgentViewfinderStore } from '@/stores/agent-viewfinder'
-import { hasDeviceTab, openDeviceTab } from '@/components/activity/activity-panel-api'
+import { hasDeviceTab, openDeviceTab } from '@/lib/activity/activity-panel-api'
 import { useDevicePreview } from './use-device-preview'
 import { deviceLayoutRotation } from './device-layout-rotation'
 

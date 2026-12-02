@@ -8,7 +8,7 @@ import { useAppStore } from '@/stores/app'
 import { showNativeContextMenu } from '@/lib/native-context-menu'
 import { ContextMenuPopover, type ContextMenuAction, type ContextMenuEntry } from '../chat/SelectionContextMenu'
 import { useBrowserStore } from '@/stores/browser'
-import { openBrowserTab } from '@/components/activity/activity-panel-api'
+import { openBrowserTab } from '@/lib/activity/activity-panel-api'
 import { addBrowserImageToChat, saveBrowserImage } from './browser-image'
 
 type TranslateFn = ReturnType<typeof useTranslation>['t']

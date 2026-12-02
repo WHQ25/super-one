@@ -33,7 +33,7 @@ const {
   openAppsRef: { value: {} as Record<string, unknown> },
 }))
 
-vi.mock('@/components/activity/activity-panel-api', () => ({
+vi.mock('@/lib/activity/activity-panel-api', () => ({
   applyDockSnapshot: mockApplyDockSnapshot,
   getDockSnapshot: mockGetDockSnapshot,
   isDockReady: mockIsDockReady,

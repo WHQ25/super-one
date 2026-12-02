@@ -6,7 +6,7 @@ import type { TerminalEvent, TerminalListItem } from '@superone/shared/agent-typ
 
 const dropActivityTerminalTab = vi.fn()
 const revealTerminalTabInActivity = vi.fn()
-vi.mock('@/components/activity/activity-panel-api', () => ({ dropActivityTerminalTab, revealTerminalTabInActivity }))
+vi.mock('@/lib/activity/activity-panel-api', () => ({ dropActivityTerminalTab, revealTerminalTabInActivity }))
 vi.mock('./useTerminalPanel', () => ({ useTerminalPanel: () => ({ setOpen: vi.fn() }) }))
 vi.mock('@/stores/app', () => ({ useAppStore: { getState: () => ({ currentFolder: '/proj' }) } }))
 

@@ -3,7 +3,7 @@ import i18next from 'i18next'
 import { FileDiff } from 'lucide-react'
 import type { ClientKernel, KernelScope, MenuContext } from '@superone/client-kernel'
 import type { ReviewScope } from '@superone/shared/review-types'
-import { openReviewTab } from '@/components/activity/activity-panel-api'
+import { openReviewTab } from '@/lib/activity/activity-panel-api'
 
 function translateMenu(ctx: MenuContext, key: string): string {
   const t = ctx.extra?.t as ((k: string) => string) | undefined

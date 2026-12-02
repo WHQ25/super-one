@@ -3,7 +3,7 @@ import { SlotList } from '@superone/ui-slots/react'
 import '@/lib/ui-slots'
 import { cn } from '@superone/ui/lib/utils'
 import { useActivityLaunchTypes } from './activity-launch-types'
-import { launchInGroup } from './activity-panel-api'
+import { launchInGroup } from '@/lib/activity/activity-panel-api'
 
 /** `group` is absent when the watermark stands in for the whole empty dock. */
 export function ActivityLauncher({ group }: { group?: IDockviewGroupPanel }) {

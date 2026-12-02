@@ -3,10 +3,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { useAppStore } from '@/stores/app'
-import { openBrowserTab } from '@/components/activity/activity-panel-api'
+import { openBrowserTab } from '@/lib/activity/activity-panel-api'
 import { FileChip } from './FileChip'
 
-vi.mock('@/components/activity/activity-panel-api', async (importOriginal) => ({
+vi.mock('@/lib/activity/activity-panel-api', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   openBrowserTab: vi.fn(),
   openFileTab: vi.fn(),

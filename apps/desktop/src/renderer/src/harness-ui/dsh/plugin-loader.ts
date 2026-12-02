@@ -8,7 +8,7 @@ import {
 } from '@superone/plugin-sdk'
 import type { DshClientPluginEntry, DshClientPluginList } from '@superone/shared/dsh-plugin-client'
 import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
-import { closeGhostPluginPanels, closePluginPanelTab, openPluginPanelTab } from '@/components/activity/activity-panel-api'
+import { closeGhostPluginPanels, closePluginPanelTab, openPluginPanelTab } from '@/lib/activity/activity-panel-api'
 import { getAppClientKernel } from '@/lib/client-kernel'
 import { useChatStore } from '@/stores/chat'
 import { resolveProvider } from '@/stores/chat-store/helpers/provider-routing'

@@ -2,7 +2,7 @@
 
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-import { openFileTab } from '@/components/activity/activity-panel-api'
+import { openFileTab } from '@/lib/activity/activity-panel-api'
 import { sanitizeRemoteToolInput } from '@superone/shared/remote-tool-input'
 import { PortableToolRow } from '@superone/chat-view/PortableToolRow'
 import { groupContent } from '../transcript/chat-message/groupContent'
@@ -21,7 +21,7 @@ vi.mock('@/stores/miniapp', () => ({
   useMiniAppStore: (selector: (state: unknown) => unknown) => selector({ apps: [] }),
 }))
 vi.mock('@/lib/stall-utils', () => ({ useStallLevel: () => 0, getStallColor: () => '' }))
-vi.mock('@/components/activity/activity-panel-api', async (importOriginal) => ({
+vi.mock('@/lib/activity/activity-panel-api', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()), openFileTab: vi.fn(),
 }))
 

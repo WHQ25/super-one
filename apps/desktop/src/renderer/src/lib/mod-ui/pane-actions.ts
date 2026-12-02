@@ -1,5 +1,5 @@
-import type { ModPaneTabParams } from '@/components/activity/activity-panel-api'
-import { closeModPaneTab, openModPaneTab } from '@/components/activity/activity-panel-api'
+import type { ModPaneTabParams } from '@/lib/activity/activity-panel-api'
+import { closeModPaneTab, openModPaneTab } from '@/lib/activity/activity-panel-api'
 import { getModUiClient } from './registry'
 
 /**

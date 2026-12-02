@@ -3,7 +3,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { useActiveSession, useChatStore, useSessionScope } from '@/stores/chat'
 import { useSessionTitle } from '@/hooks/useSessionTitle'
 import { resolveProvider } from '@/stores/chat-store/helpers/provider-routing'
-import { closePluginPanelTab, openPluginPanelTab } from '@/components/activity/activity-panel-api'
+import { closePluginPanelTab, openPluginPanelTab } from '@/lib/activity/activity-panel-api'
 
 let initialized = false
 

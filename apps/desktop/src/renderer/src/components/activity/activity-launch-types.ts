@@ -9,8 +9,8 @@ import { useChatStore } from '@/stores/chat'
 import { resolveProvider } from '@/stores/chat-store/helpers/provider-routing'
 import { useActiveBot } from '@/components/bots/use-active-bot'
 import { useRooms } from '@/components/rooms/use-rooms'
-import { activityDockRevision, subscribeActivityDockRevision } from './activity-dock-revision'
-import { botHomePanelId, focusActivePanelContent, getDockApi, openBotHomeTab, openBrowserTab, openDeviceTab, openRoomHomeTab, openTerminalTab, roomHomePanelId, roomLayoutKey } from './activity-panel-api'
+import { activityDockRevision, subscribeActivityDockRevision } from '@/lib/activity/activity-dock-revision'
+import { botHomePanelId, focusActivePanelContent, getDockApi, openBotHomeTab, openBrowserTab, openDeviceTab, openRoomHomeTab, openTerminalTab, roomHomePanelId, roomLayoutKey } from '@/lib/activity/activity-panel-api'
 
 export interface ActivityLaunchType {
   id: string

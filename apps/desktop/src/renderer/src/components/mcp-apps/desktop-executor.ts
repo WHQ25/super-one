@@ -1,6 +1,6 @@
 import { McpAppsError, type McpAppApprovalPrompt, type McpAppHostOperation, type McpAppPreparedMessage, type McpAppsCallResult, type ToolAppAttachment } from '@superone/shared/mcp-apps'
 import { requestOpenExternalLink } from '@/lib/external-link'
-import { openFileTab } from '@/components/activity/activity-panel-api'
+import { openFileTab } from '@/lib/activity/activity-panel-api'
 import type { McpAppHostExecutor } from '@superone/shared/mcp-apps-host'
 import type { McpAppDocumentRegistration } from '@superone/shared/mcp-apps-desktop'
 

@@ -5,7 +5,7 @@ import { cleanup, render, screen } from '@testing-library/react'
 import { createSlotRegistry } from '@superone/ui-slots'
 import { SlotRegistryProvider } from '@superone/ui-slots/react'
 import { PluginDockPanel } from './PluginDockPanel'
-import { closeGhostPluginPanels, pluginPanelId, setDockApi } from './activity-panel-api'
+import { closeGhostPluginPanels, pluginPanelId, setDockApi } from '@/lib/activity/activity-panel-api'
 import '@/lib/ui-slots'
 
 afterEach(() => {

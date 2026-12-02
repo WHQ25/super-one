@@ -6,7 +6,7 @@ import { getAppClientKernel, createKeybindingContextFromEvent } from '@/lib/clie
 import { useAppStore } from '@/stores/app'
 import { useActivityPanelStore } from '@/stores/activity-panel'
 import { isBotDmSession, useActiveBot } from '@/components/bots/use-active-bot'
-import { openBrowserTab } from '@/components/activity/activity-panel-api'
+import { openBrowserTab } from '@/lib/activity/activity-panel-api'
 
 /**
  * The pane an event happened in.

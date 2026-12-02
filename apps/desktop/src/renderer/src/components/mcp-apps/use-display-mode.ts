@@ -9,7 +9,7 @@ export function useMcpAppDisplayMode(key: string) {
     if (signal.aborted) return 'inline'
     if (next === 'pip') useMcpAppLayout.getState().setMode(key, next)
     else {
-      const { closeMcpAppTab, openMcpAppTab } = await import('@/components/activity/activity-panel-api')
+      const { closeMcpAppTab, openMcpAppTab } = await import('@/lib/activity/activity-panel-api')
       if (signal.aborted) return 'inline'
       if (next === 'fullscreen') openMcpAppTab(key)
       else closeMcpAppTab(key)
@@ -18,7 +18,7 @@ export function useMcpAppDisplayMode(key: string) {
   }, [key])
   /** Host-initiated: the user's header action, not a View request. */
   const open = useCallback(async (maximized: boolean) => {
-    const { openMcpAppTab } = await import('@/components/activity/activity-panel-api')
+    const { openMcpAppTab } = await import('@/lib/activity/activity-panel-api')
     openMcpAppTab(key, maximized)
   }, [key])
   return { mode, surface, request, open }

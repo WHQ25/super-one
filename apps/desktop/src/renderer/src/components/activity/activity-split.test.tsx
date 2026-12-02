@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { useAppStore } from '@/stores/app'
 import { useActivityPanelStore } from '@/stores/activity-panel'
 import { ActivityPanel } from './ActivityPanel'
-import { getDockApi, openNewFileTab, splitActivityTab } from './activity-panel-api'
+import { getDockApi, openNewFileTab, splitActivityTab } from '@/lib/activity/activity-panel-api'
 
 type GridNode = { type: 'leaf'; data: { views: string[] } } | { type: 'branch'; data: GridNode[] }
 

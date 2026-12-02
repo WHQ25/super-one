@@ -9,10 +9,10 @@ import {
   closeToolUiPreviewTab,
   closeTrajectoryTab,
   getDockApi,
-} from '@/components/activity/activity-panel-api'
-import { bumpActivityDockRevision } from '@/components/activity/activity-dock-revision'
-import { clearDockChanges, forgetDockOpener } from '@/components/activity/dock-ownership'
-import { forgetSessionTerminal, sessionTerminals, terminalLayoutOwner } from '@/components/activity/session-terminals'
+} from '@/lib/activity/activity-panel-api'
+import { bumpActivityDockRevision } from '@/lib/activity/activity-dock-revision'
+import { clearDockChanges, forgetDockOpener } from '@/lib/activity/dock-ownership'
+import { forgetSessionTerminal, sessionTerminals, terminalLayoutOwner } from '@/lib/activity/session-terminals'
 import { listSessionActivityTabs, sessionDockIsLive, type SessionActivityTab } from '@/lib/layout-control'
 import { useActivityViewStateStore } from '@/stores/activity-view-state'
 import { useMiniAppStore } from '@/stores/miniapp'

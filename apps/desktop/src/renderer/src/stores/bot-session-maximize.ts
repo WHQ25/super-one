@@ -4,7 +4,7 @@ import {
   getDockApi,
   openBotHomeTab,
   openBotSessionTab,
-} from '@/components/activity/activity-panel-api'
+} from '@/lib/activity/activity-panel-api'
 import { setActivityPanelShown } from '@/lib/layout-actions'
 import { useChatStore } from './chat'
 import { switchToProjectSession } from './chat-store/helpers/switch-to-session'

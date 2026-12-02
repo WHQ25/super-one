@@ -58,7 +58,7 @@ serve the UI coverage rule in the root `CLAUDE.md`.
   per PR: `tool-blocks` (#313); `composer` (absorbing `chat-input`, mentions,
   slash) (#314); `prompts` (#317); `workflow`, `subagent`, `plan` (#318);
   `transcript`, `markdown`, `realtime`, and the sticky-note comment layer
-  shared with coding and review into `components/annotations` (this PR).
+  shared with coding and review into `components/annotations` (#319).
 - [ ] PR 13: `components/` root. Settings pages into `settings/pages` (absorbing
   `preferences`, `harnesses-settings`, `providers`, `plugins`); usage into
   `usage/`; window shells into `shell/`.

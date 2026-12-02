@@ -18,4 +18,6 @@ export interface ProxyUpstream {
 export interface ProxyHandle {
   url: string
   port: number
+  /** Key the harness sends to the proxy in place of the upstream credential. */
+  apiKey: string
 }

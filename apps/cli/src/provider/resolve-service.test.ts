@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { openNodeDatabase } from '../db/database'
 import { ProviderStore } from './provider-store'
-import { shutdownAll as shutdownAllProxies } from '@superone/runtime/llm-proxy'
+import { localProxyApiKey, shutdownAll as shutdownAllProxies } from '@superone/runtime/llm-proxy'
 import {
   buildHarnessEnv,
   buildHarnessEnvWithProxy,
@@ -189,7 +189,9 @@ describe('buildHarnessEnvWithProxy', () => {
       models: [{ id: 'm1' }],
     })
     expect(env.ANTHROPIC_BASE_URL).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/)
-    expect(env.ANTHROPIC_API_KEY).toBe('sk-superone-proxy')
+    expect(env.ANTHROPIC_API_KEY).toBe(localProxyApiKey())
+    const models = await fetch(`${env.ANTHROPIC_BASE_URL}/v1/models`, { headers: { 'x-api-key': env.ANTHROPIC_API_KEY } })
+    expect(models.ok).toBe(true)
     const health = await fetch(`${env.ANTHROPIC_BASE_URL}/health`)
     expect(health.ok).toBe(true)
   })
@@ -210,7 +212,8 @@ describe('buildHarnessEnvWithProxy', () => {
     })
     expect(env.OPENAI_BASE_URL).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/)
     expect(env.CODEX_BASE_URL).toBe(env.OPENAI_BASE_URL)
-    expect(env.CODEX_API_KEY).toBe('sk-superone-proxy')
+    expect(env.CODEX_API_KEY).toBe(localProxyApiKey())
+    expect(env.OPENAI_API_KEY).toBe(localProxyApiKey())
   })
 
   it('leaves native anthropic-messages base URL unchanged', async () => {
@@ -248,6 +251,6 @@ describe('buildHarnessEnvWithProxy', () => {
     expect(env.OPENAI_BASE_URL).toBe('https://api.openai.com/v1')
     expect(env.CODEX_BASE_URL).toBe('https://api.openai.com/v1')
     expect(env.CODEX_API_KEY).toBe('sk-openai-native')
-    expect(env.CODEX_API_KEY).not.toBe('sk-superone-proxy')
+    expect(env.CODEX_API_KEY).not.toBe(localProxyApiKey())
   })
 })

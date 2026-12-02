@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { ensureProxy, proxyInstanceCount, shutdownAll, buildProxyConfig } from './manager'
-import { proxyUpstreamFromResolved, PROXY_HARNESS_API_KEY } from './from-resolved'
+import { ensureProxy, localProxyApiKey, proxyInstanceCount, shutdownAll, buildProxyConfig } from './manager'
+import { proxyUpstreamFromResolved } from './from-resolved'
 import type { ProxyUpstream } from './types'
 import type { ResolvedService } from '@superone/shared/platform-registry'
 
@@ -77,10 +77,26 @@ describe('ensureProxy', () => {
     expect(proxyInstanceCount()).toBe(1)
   })
 
-  it('serves /v1/models when authorized with harness placeholder key', async () => {
-    const { url } = await ensureProxy(sampleUpstream())
+  it('returns the proxy key together with the URL', async () => {
+    const handle = await ensureProxy(sampleUpstream())
+    expect(handle.apiKey).toBe(localProxyApiKey())
+    expect(handle.apiKey).toMatch(/^[A-Za-z0-9_-]{43}$/)
+    expect(handle.apiKey).not.toBe(sampleUpstream().api_key)
+  })
+
+  it('keeps the same key when a closed proxy is re-created', async () => {
+    const first = await ensureProxy(sampleUpstream())
+    await shutdownAll()
+    const next = await ensureProxy(sampleUpstream())
+    expect(next.apiKey).toBe(first.apiKey)
+    const res = await fetch(`${next.url}/v1/models`, { headers: { 'x-api-key': first.apiKey } })
+    expect(res.ok).toBe(true)
+  })
+
+  it('serves /v1/models when authorized with the proxy key', async () => {
+    const { url, apiKey } = await ensureProxy(sampleUpstream())
     const res = await fetch(`${url}/v1/models`, {
-      headers: { Authorization: `Bearer ${PROXY_HARNESS_API_KEY}` },
+      headers: { Authorization: `Bearer ${apiKey}` },
     })
     expect(res.ok).toBe(true)
     const body = (await res.json()) as { data: Array<{ id: string }> }
@@ -96,9 +112,9 @@ describe('ensureProxy', () => {
   })
 
   it('accepts x-api-key for Anthropic-style harness clients', async () => {
-    const { url } = await ensureProxy(sampleUpstream())
+    const { url, apiKey } = await ensureProxy(sampleUpstream())
     const res = await fetch(`${url}/v1/models`, {
-      headers: { 'x-api-key': PROXY_HARNESS_API_KEY },
+      headers: { 'x-api-key': apiKey },
     })
     expect(res.ok).toBe(true)
   })
@@ -108,6 +124,12 @@ describe('ensureProxy', () => {
     const res = await fetch(`${url}/v1/models`, {
       headers: { Authorization: 'Bearer sk-not-the-proxy-key' },
     })
+    expect(res.status).toBe(401)
+  })
+
+  it('rejects the former fixed placeholder key', async () => {
+    const { url } = await ensureProxy(sampleUpstream())
+    const res = await fetch(`${url}/v1/models`, { headers: { 'x-api-key': 'sk-superone-proxy' } })
     expect(res.status).toBe(401)
   })
 })
@@ -132,11 +154,5 @@ describe('buildProxyConfig', () => {
       superoneReasoningConfig: { effortParam: 'reasoning.effort' },
     })
     expect((config.providers as Array<Record<string, unknown>>)[0].reasoningConfig).toBeUndefined()
-  })
-})
-
-describe('PROXY_HARNESS_API_KEY', () => {
-  it('is a non-empty placeholder for harness processes', () => {
-    expect(PROXY_HARNESS_API_KEY.startsWith('sk-')).toBe(true)
   })
 })

@@ -15,12 +15,12 @@
  * lifecycle with harness turns. Protocol transformers may be shared later
  * by importing from this package into desktop — process lifecycle stays split.
  *
- * Inbound auth: callers must present `PROXY_HARNESS_API_KEY` (`sk-superone-proxy`)
- * as Bearer / x-api-key. Harness env already injects that key via
- * `buildHarnessEnvWithProxy`; the real upstream secret stays inside the proxy.
+ * Inbound auth: callers must present `localProxyApiKey()` as Bearer / x-api-key.
+ * Harness env injects it via `buildHarnessEnvWithProxy`; the real upstream
+ * secret stays inside the proxy.
  */
 
-import { createHash } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import net from 'node:net'
 import { startLlmProxyServer, type LlmProxyServer } from './server'
 import type { ProxyHandle, ProxyUpstream } from './types'
@@ -38,6 +38,15 @@ interface ProxyInstance {
 }
 
 let sweepTimer: ReturnType<typeof setInterval> | null = null
+
+/** Key every proxy requires on inbound requests. Fixed for the process lifetime so
+ *  long-lived harness processes keep working after a proxy is swept and re-created. */
+const PROXY_API_KEY = randomBytes(32).toString('base64url')
+
+/** Key a harness must send to the local proxy instead of the upstream credential. */
+export function localProxyApiKey(): string {
+  return PROXY_API_KEY
+}
 const instances = new Map<string, ProxyInstance>()
 
 function upstreamKey(u: ProxyUpstream): string {
@@ -103,7 +112,7 @@ export async function ensureProxy(upstream: ProxyUpstream): Promise<ProxyHandle>
   const existing = instances.get(key)
   if (existing) {
     existing.lastUsed = Date.now()
-    return { url: existing.server.url, port: existing.port }
+    return { url: existing.server.url, port: existing.port, apiKey: PROXY_API_KEY }
   }
 
   const inflight = pendingEnsure.get(key)
@@ -114,10 +123,10 @@ export async function ensureProxy(upstream: ProxyUpstream): Promise<ProxyHandle>
     const raced = instances.get(key)
     if (raced) {
       raced.lastUsed = Date.now()
-      return { url: raced.server.url, port: raced.port }
+      return { url: raced.server.url, port: raced.port, apiKey: PROXY_API_KEY }
     }
     const port = await getFreePort()
-    const server = await startLlmProxyServer(upstream, port)
+    const server = await startLlmProxyServer(upstream, port, PROXY_API_KEY)
     const inst: ProxyInstance = {
       port,
       server,
@@ -126,7 +135,7 @@ export async function ensureProxy(upstream: ProxyUpstream): Promise<ProxyHandle>
     }
     instances.set(key, inst)
     startSweepIfNeeded()
-    return { url: server.url, port }
+    return { url: server.url, port, apiKey: PROXY_API_KEY }
   })().finally(() => {
     pendingEnsure.delete(key)
   })

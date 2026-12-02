@@ -20,7 +20,6 @@ import {
 } from '@superone/shared/platform-registry'
 import {
   ensureProxy,
-  PROXY_HARNESS_API_KEY,
   proxyUpstreamFromResolved,
 } from '@superone/runtime/llm-proxy'
 import type { ProviderStore } from './provider-store'
@@ -176,17 +175,17 @@ export async function buildHarnessEnvWithProxy(
   const upstream = proxyUpstreamFromResolved(resolved)
   if (!upstream) return env
 
-  const { url } = await ensureProxy(upstream)
+  const { url, apiKey } = await ensureProxy(upstream)
 
   if (harness === 'claude') {
     env.ANTHROPIC_BASE_URL = url
-    env.ANTHROPIC_API_KEY = PROXY_HARNESS_API_KEY
-    if ('ANTHROPIC_AUTH_TOKEN' in env) env.ANTHROPIC_AUTH_TOKEN = PROXY_HARNESS_API_KEY
+    env.ANTHROPIC_API_KEY = apiKey
+    if ('ANTHROPIC_AUTH_TOKEN' in env) env.ANTHROPIC_AUTH_TOKEN = apiKey
   } else if (harness === 'codex') {
     env.OPENAI_BASE_URL = url
     env.CODEX_BASE_URL = url
-    env.OPENAI_API_KEY = PROXY_HARNESS_API_KEY
-    env.CODEX_API_KEY = PROXY_HARNESS_API_KEY
+    env.OPENAI_API_KEY = apiKey
+    env.CODEX_API_KEY = apiKey
   }
   return env
 }

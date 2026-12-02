@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { uploadFileToRelay, type RelayFileUploadContext } from './relay-file-uploader'
 
 vi.mock('node:fs/promises', () => ({ readFile: vi.fn(async () => Buffer.from('file')) }))
-vi.mock('./remote/remote-control-crypto', () => ({
+vi.mock('./remote-control-crypto', () => ({
   chunkedEnvelopeSize: (length: number) => length,
   computeRoomId: vi.fn(async () => 'room'),
   computeHmacToken: vi.fn(async () => 'sig'),

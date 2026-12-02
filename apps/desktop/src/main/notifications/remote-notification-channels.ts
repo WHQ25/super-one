@@ -16,7 +16,7 @@ import {
 import type { NotificationIntent } from '@superone/shared/notifications'
 import log from '../logger'
 import type { NotificationChannel } from './notification-channel'
-import type { RelayPushTicket } from '../relay-push'
+import type { RelayPushTicket } from '../remote/relay-push'
 
 const TIMEOUT_MS = 15_000
 

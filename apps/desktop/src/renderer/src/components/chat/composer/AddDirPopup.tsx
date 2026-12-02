@@ -2,7 +2,7 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRe
 import { Folder, FolderPlus, X } from 'lucide-react'
 import { cn } from '@superone/ui/lib/utils'
 import { Kbd } from '@superone/ui/components/ui/kbd'
-import { HighlightedText } from '@superone/ui/components/ui/HighlightedText'
+import { HighlightedText } from '@superone/ui/components/ui/highlighted-text'
 import { useActiveSession } from '@/stores/chat'
 import { useEffectiveProjectRoot } from '@/stores/app'
 import { fuzzyMatch } from '@superone/shared/fuzzy-match'

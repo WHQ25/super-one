@@ -1,6 +1,6 @@
 import { BookOpen, Bot, FolderGit2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { HighlightedText } from '@superone/ui/components/ui/HighlightedText'
+import { HighlightedText } from '@superone/ui/components/ui/highlighted-text'
 import { Kbd } from '@superone/ui/components/ui/kbd'
 import { cn } from '@superone/ui/lib/utils'
 import { BotMascotAvatar } from '@superone/chat-view/presenters/BotMascotAvatar'

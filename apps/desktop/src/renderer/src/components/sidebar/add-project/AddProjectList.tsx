@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Search, Star, User } from 'lucide-react'
 import { cn } from '@superone/ui/lib/utils'
-import { HighlightedText } from '@superone/ui/components/ui/HighlightedText'
+import { HighlightedText } from '@superone/ui/components/ui/highlighted-text'
 import { formatStarCount } from '@/lib/format-star-count'
 
 export interface AddProjectListItem {

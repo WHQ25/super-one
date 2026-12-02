@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor, within } from 'storybook/test'
-import { mockIpc } from '../../../../.storybook/mock-ipc'
+import { mockIpc } from '../../../../../.storybook/mock-ipc'
 import { useAppStore } from '@/stores/app'
 import { useDraftsStore } from '@/stores/drafts'
 import type { DraftListEntry } from '@superone/shared/environment'

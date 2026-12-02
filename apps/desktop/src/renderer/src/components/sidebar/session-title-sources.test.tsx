@@ -9,7 +9,7 @@ import { createDefaultPerSessionState, createDefaultProjectState, useChatStore }
 import { useAppStore } from '@/stores/app'
 import { DEFAULT_SESSION_TITLE, selectSessionTitle } from '@/lib/session-title'
 import { mapRemoteSessionRow } from '../../../../main/environment/remote-session-row'
-import { MiniWindowHeader } from '@/components/MiniWindowApp'
+import { MiniWindowHeader } from '@/components/shell/MiniWindowApp'
 import { collectAllActiveRows } from '@/components/chat/SessionSwitcherPopup'
 import { SessionTitleAnimated } from './AnimatedSessionTitle'
 import { SessionRow } from './SessionRow'

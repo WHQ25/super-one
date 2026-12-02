@@ -55,10 +55,6 @@
     "count": 4,
     "reason": "onboarding pins the managed SDK harnesses"
   },
-  "components/session-delete-helpers.ts": {
-    "count": 2,
-    "reason": "transcript deletion per harness (settings/resource IPC per harness (separate track))"
-  },
   "components/settings/HarnessPreferencePicker.tsx": {
     "count": 4,
     "reason": "settings/resource IPC per harness (separate track)"
@@ -122,6 +118,10 @@
   "components/sidebar/SessionRow.tsx": {
     "count": 1,
     "reason": "Codex realtime voice"
+  },
+  "components/sidebar/session-delete-helpers.ts": {
+    "count": 2,
+    "reason": "transcript deletion per harness (settings/resource IPC per harness (separate track))"
   },
   "components/usage/UsageStatusIcon.tsx": {
     "count": 4,

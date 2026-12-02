@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useLayoutEffect, useState } from 'react'
 import { expect, waitFor, within } from 'storybook/test'
-import { WindowsTitleBar } from '@/components/WindowsTitleBar'
+import { WindowsTitleBar } from '@/components/shell/WindowsTitleBar'
 import { WindowLayoutControls } from '@/components/coding/LayoutToggle'
 import { useAppStore } from '@/stores/app'
 import { useActivityPanelStore } from '@/stores/activity-panel'

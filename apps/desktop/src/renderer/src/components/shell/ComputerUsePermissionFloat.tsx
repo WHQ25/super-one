@@ -2,8 +2,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { useTranslation } from 'react-i18next'
 import { CheckCircle2, X } from 'lucide-react'
 import { cn } from '@superone/ui/lib/utils'
-import computerUseBaseplate from '../assets/computer-use-baseplate.png'
-import computerUseCursor from '../assets/computer-use-cursor.png'
+import computerUseBaseplate from '../../assets/computer-use-baseplate.png'
+import computerUseCursor from '../../assets/computer-use-cursor.png'
 
 type PermissionPane = 'accessibility' | 'screenRecording'
 type Flow = 'guided' | 'single'

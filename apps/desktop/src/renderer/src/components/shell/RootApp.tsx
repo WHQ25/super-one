@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import App from '../App'
+import App from '../../App'
 import { beginUnfold, syncWindowMiniModeFromMain, useWindowMiniModeStore } from '@/stores/window-mini-mode'
 
 /**

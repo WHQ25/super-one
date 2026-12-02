@@ -307,9 +307,11 @@ apps/desktop/src/renderer/src/components/
 │   ├── preferences/        — per-harness preferences and session defaults
 │   ├── providers/          — provider credentials and models, official account panels
 │   └── environments/, node-access/
-├── sidebar/      — FileTree, ProjectSidebarRow, AppDrawer (drag-and-drop .s1app install)
+├── shell/        — window roots rendered by main.tsx (RootApp, MiniWindowApp, DragPreviewApp,
+│                   ComputerUsePermissionFloat), ErrorBoundary, WindowsTitleBar
+├── sidebar/      — AppSidebar (session list, folder tree, pending interaction badges), FileTree,
+│                   ProjectSidebarRow, AppDrawer (drag-and-drop .s1app install)
 ├── usage/        — subscription usage: UsageStatusIcon hub, rate-limit gauges, account meters
-├── AppSidebar    — Session list, folder tree, pending interaction badges
 └── *Page.tsx     — Startup, Setup
 ```
 

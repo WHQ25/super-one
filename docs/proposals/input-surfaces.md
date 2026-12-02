@@ -35,7 +35,7 @@ Related: [miniapp-event-api.md](miniapp-event-api.md),
 | Decision prompts | `DecisionComposer` (`PermissionPrompt`, `AskUserQuestionPrompt`) and `PlanApprovalPrompt` | Permissions and questions replace the base composer and run one at a time without a counter. Plan approval retains the original full-screen review after those decisions |
 | Tool intercepts | `manifest.tools[].renderer.intercept` | WebView input before a mini-app tool runs, rendered in the transcript |
 | Media generation | `media_*` MCP tools and native image/video composers | Users open native modes from the toolbar or `/image` / `/video`; results support caller and agent output. Models use the existing media-gen consumers |
-| Mini window | `apps/desktop/src/renderer/src/components/MiniWindowApp.tsx` | Mounts a full `SessionPane`; it is not session-less today |
+| Mini window | `apps/desktop/src/renderer/src/components/shell/MiniWindowApp.tsx` | Mounts a full `SessionPane`; it is not session-less today |
 | Declarative input | Frontend `window.superone.composer.open`, Node `context.composer.open` | Once-only Host-owned forms reuse schema validation and pending restore. Frontends share default caller output and explicit agent output |
 | Phone | `apps/mobile/src/navigation/mobile-app.tsx`, `InputRequestComposer`, `packages/chat-view/src/PortableDecisionCards.tsx`, and `pending-prompt-bar.tsx` | New local-host forms render in the native composer slot with growing text and bound file uploads. Permission/plan sheets and transcript questions retain their entry points |
 

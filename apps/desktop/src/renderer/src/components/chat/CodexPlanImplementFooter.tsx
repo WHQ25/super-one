@@ -3,8 +3,8 @@ import { Check, X } from 'lucide-react'
 import { Button } from '@superone/ui/components/ui/button'
 import { Kbd } from '@superone/ui/components/ui/kbd'
 import { isFocusInChat, useChatRootRef } from './is-focus-in-chat'
-import { PermissionFeedbackInput } from './PermissionActionBar'
-import { PermissionActionsLayout } from './PermissionActionsLayout'
+import { PermissionFeedbackInput } from './prompts/PermissionActionBar'
+import { PermissionActionsLayout } from './prompts/PermissionActionsLayout'
 
 interface CodexPlanImplementFooterProps {
   onApprove: () => void

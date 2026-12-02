@@ -54,8 +54,8 @@ From `apps/desktop` for renderer permission chrome:
 
 ```bash
 bunx vitest run \
-  src/renderer/src/components/chat/permission-prompt/permission-prompt-config.test.ts \
-  src/renderer/src/components/chat/PermissionPrompt.test.tsx
+  src/renderer/src/components/chat/prompts/permission/permission-prompt-config.test.ts \
+  src/renderer/src/components/chat/prompts/permission/PermissionPrompt.test.tsx
 ```
 
 | Feature | What the tests prove |

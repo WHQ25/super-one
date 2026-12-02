@@ -218,7 +218,7 @@ set up, and can send a test on each (`NotificationService.testChannel`).
 
 The main bot is seeded with the feature and cannot be deleted. Its Home Thread
 alone has `bot_list`, `bot_apply` and `bot_delete` (`mcp/bot-tools.ts`). Every
-write raises a confirm card (`chat/BotConfirmPrompt.tsx`) with the full
+write raises a confirm card (`chat/prompts/BotConfirmPrompt.tsx`) with the full
 definition or a field diff, widenings highlighted and the launch controls for
 the runtime; the card has no deadline and a decline is never retried. An
 edited card returns the definition as it shows it (`BotConfirmDraft`, every

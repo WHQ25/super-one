@@ -6,7 +6,7 @@ import { useHasMcpAppConsent } from '@/components/mcp-apps/consent-store'
 import { useDecisionComposerAvailability } from './composer-slot/useDecisionComposerAvailability'
 import { setDecisionKeyboardPolicy } from './composer-slot/decision-composer-policy'
 import { useChatRootRef } from '../is-focus-in-chat'
-import { InputRequestPrompt } from '../InputRequestPrompt'
+import { InputRequestPrompt } from '../prompts/InputRequestPrompt'
 
 /** App forms occupy the slot only after decisions, plans and app consent. */
 export function InputRequestComposer({ request }: { request?: PermissionRequest | null }) {

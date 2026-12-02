@@ -207,12 +207,12 @@ vi.mock('./ChatSuggestions', async () => {
     },
   }
 })
-vi.mock('./PermissionPrompt', () => ({ PermissionPrompt: ({ request }: { request?: PermissionRequest }) => <div data-testid="permission-prompt" data-request-tool={request?.toolName} /> }))
+vi.mock('./prompts/permission/PermissionPrompt', () => ({ PermissionPrompt: ({ request }: { request?: PermissionRequest }) => <div data-testid="permission-prompt" data-request-tool={request?.toolName} /> }))
 vi.mock('./RealtimeCallIndicator', () => ({ RealtimeCallIndicator: () => <div data-testid="realtime-call-indicator" /> }))
-vi.mock('./AskUserQuestionPrompt', () => ({ AskUserQuestionPrompt: () => <div data-testid="ask-user-question" /> }))
+vi.mock('./prompts/AskUserQuestionPrompt', () => ({ AskUserQuestionPrompt: () => <div data-testid="ask-user-question" /> }))
 vi.mock('./CursorApiKeyDialog', () => ({ CursorApiKeyDialog: () => <div data-testid="cursor-api-key-dialog" /> }))
 vi.mock('./TodoPopup', () => ({ TodoPopup: () => <div data-testid="todo-popup" /> }))
-vi.mock('./PlanApprovalPrompt', () => ({ PlanApprovalPrompt: () => <div data-testid="plan-approval" /> }))
+vi.mock('./prompts/PlanApprovalPrompt', () => ({ PlanApprovalPrompt: () => <div data-testid="plan-approval" /> }))
 vi.mock('./CodexPlanFullscreenView', () => ({ CodexPlanFullscreenView: () => <div data-testid="codex-plan-fullscreen" /> }))
 
 class MockResizeObserver {

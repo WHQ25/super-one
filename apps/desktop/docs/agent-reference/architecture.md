@@ -288,6 +288,7 @@ apps/desktop/src/renderer/src/components/
 │   ├── composer/           — ChatComposerShell, ChatInput, composer slot, drafts, media composers
 │   │   ├── mentions/       — mention popup, chips and Tiptap @mention extension
 │   │   └── slash/          — slash command popups and Tiptap /command decoration
+│   ├── prompts/            — decision cards: permission, questions, plan approval, confirms, input requests
 │   └── chat-shared.ts      — Streamdown plugins, formatting
 ├── coding/       — CodingLayout, ProjectSelector, StatusBar, TerminalPanel
 ├── miniapp/      — MiniAppWebview, MiniAppView, MiniAppIcon, MiniAppOverlayPortal

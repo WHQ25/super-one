@@ -5,7 +5,7 @@ import type { AutomationConfirmPayload } from "@superone/shared/agent-types";
 import {
   AutomationConfirmPrompt,
   type AutomationConfirmResult,
-} from "../AutomationConfirmPrompt";
+} from "../prompts/AutomationConfirmPrompt";
 import { AutomationToolBlockPresenter as AutomationToolBlock, type AutomationToolName } from '@superone/chat-view/presenters/AutomationToolBlock'
 import { Note, Section } from "@/components/story-helpers";
 

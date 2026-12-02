@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { CodexPlanApprovalState } from '@superone/shared/agent-types'
-import { PlanApprovalPrompt } from '../PlanApprovalPrompt'
+import { PlanApprovalPrompt } from '../prompts/PlanApprovalPrompt'
 import { PlanFullscreenContext } from '../plan-fullscreen-context'
 import { CodexPlanFullscreenView } from '../CodexPlanFullscreenView'
 import { SubagentNavigationContext, type SubagentViewState } from '../subagent-navigation-context'

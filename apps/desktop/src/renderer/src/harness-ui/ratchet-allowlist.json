@@ -59,21 +59,9 @@
     "count": 4,
     "reason": "usage sources per harness account (Claude OAuth, Codex, Grok)"
   },
-  "components/chat/AutomationConfirmPrompt.tsx": {
-    "count": 8,
-    "reason": "automation run config is the per-harness AgentRunConfig union"
-  },
   "components/chat/ChatContent.tsx": {
     "count": 5,
     "reason": "Codex realtime timeline and durable queue; Grok-only queued start"
-  },
-  "components/chat/PermissionPrompt.tsx": {
-    "count": 1,
-    "reason": "Codex MCP elicitation forms"
-  },
-  "components/chat/PlanApprovalPrompt.tsx": {
-    "count": 1,
-    "reason": "plan approval protocol differs (ACP feedback, Claude post-approval mode)"
   },
   "components/chat/chat-status-bar/StatusBarDerivedSandbox.tsx": {
     "count": 1,
@@ -95,7 +83,19 @@
     "count": 7,
     "reason": "Claude and Codex account rosters"
   },
-  "components/chat/permission-prompt/permission-prompt-config.ts": {
+  "components/chat/prompts/AutomationConfirmPrompt.tsx": {
+    "count": 8,
+    "reason": "automation run config is the per-harness AgentRunConfig union"
+  },
+  "components/chat/prompts/PlanApprovalPrompt.tsx": {
+    "count": 1,
+    "reason": "plan approval protocol differs (ACP feedback, Claude post-approval mode)"
+  },
+  "components/chat/prompts/permission/PermissionPrompt.tsx": {
+    "count": 1,
+    "reason": "Codex MCP elicitation forms"
+  },
+  "components/chat/prompts/permission/permission-prompt-config.ts": {
     "count": 1,
     "reason": "Codex and ACP permission prompt options"
   },

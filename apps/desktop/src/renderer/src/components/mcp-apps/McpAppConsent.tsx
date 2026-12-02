@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { FileSymlink, MessageSquareShare, Wrench } from 'lucide-react'
 import { ContextAttachments } from '@superone/ui/components/ui/context-attachments'
 import { cn } from '@superone/ui/lib/utils'
-import { PermissionActionButton } from '@/components/chat/PermissionActionBar'
+import { PermissionActionButton } from '@/components/chat/prompts/PermissionActionBar'
 import { useMcpAppConsents, type PendingMcpConsent } from './consent-store'
 
 interface McpAppConsentPromptProps {

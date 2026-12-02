@@ -107,8 +107,3 @@ type Story = StoryObj<typeof MiniAppPictureInPicture>
 export const PanelAspect: Story = {
   render: () => <PreviewScene />,
 }
-
-export const Dark: Story = {
-  render: () => <PreviewScene />,
-  globals: { theme: 'dark' },
-}

@@ -121,11 +121,9 @@ export const Handoff: Story = {
   },
 }
 export const Narrow: Story = { ...Handoff, args: { narrow: true } }
-export const Dark: Story = { ...Handoff, globals: { theme: 'dark' } }
 /** Empty pane: the landing keeps its place while other composers stand in. */
 export const Landing: Story = { args: { landing: true } }
 
 /** Continuous content growth exercises the same ResizeObserver follow path as token streaming. */
 export const Streaming: Story = { args: { streaming: true } }
 export const StreamingNarrow: Story = { args: { streaming: true, narrow: true } }
-export const StreamingDark: Story = { args: { streaming: true }, globals: { theme: 'dark' } }

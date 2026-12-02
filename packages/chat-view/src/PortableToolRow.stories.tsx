@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
-import { PortableMessage } from '@superone/chat-view/PortableMessage'
-import { PortableToolRow } from '@superone/chat-view/PortableToolRow'
+import { PortableMessage } from './PortableMessage'
+import { PortableToolRow } from './PortableToolRow'
 
 const meta = {
   title: 'Tool UI/Mobile/Command output',

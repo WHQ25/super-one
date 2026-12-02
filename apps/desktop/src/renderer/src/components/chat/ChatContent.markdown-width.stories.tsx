@@ -293,8 +293,6 @@ export const NarrowRail: Story = {
 // 700px is past @2xl padding but still inside the reading column, so the gutter stays zero.
 export const MediumRail: Story = { args: { width: 700, rail: true }, play: checkToolbarStacksAboveRail }
 export const WideRail: Story = { args: { rail: true }, play: checkToolbarStacksAboveRail }
-
-export const DarkChinese: Story = { globals: { theme: 'dark', locale: 'zh' }, play: checkExpanded }
 export const Streaming: Story = { args: { streaming: true }, play: checkWidth }
 export const MermaidError: Story = { args: { invalid: true }, play: checkWidth }
 export const VirtualHistory: Story = { args: { virtual: true }, play: checkExpanded }
@@ -376,7 +374,6 @@ export const NarrowModeTransition: Story = {
   args: { width: 390 },
   play: checkModeTransition,
 }
-export const DarkModeTransition: Story = { globals: { theme: 'dark' }, play: checkModeTransition }
 export const RapidModeToggle: Story = {
   play: async context => {
     await checkWidth(context)

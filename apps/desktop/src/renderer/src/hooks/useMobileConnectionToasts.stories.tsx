@@ -41,8 +41,6 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 export const Connected: Story = {}
-export const Dark: Story = { globals: { theme: 'dark' } }
-export const Chinese: Story = { globals: { locale: 'zh' } }
 export const LongNameNarrow: Story = {
   args: { name: 'Hangqi’s phone with a very long device name', narrow: true },
 }

@@ -102,4 +102,3 @@ export const CompletedDetails: Story = { args: { streaming: false, detail: true 
 export const CompletedCompact: Story = { args: { streaming: false } }
 export const ShortTurn: Story = { args: { activities: 8 } }
 export const Narrow: Story = { args: { width: 640 } }
-export const DarkChinese: Story = { globals: { theme: 'dark', locale: 'zh' } }

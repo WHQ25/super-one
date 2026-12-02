@@ -111,8 +111,3 @@ export const LongLabel: Story = {
 export const Narrow: Story = {
   render: (args) => <Frame {...args} width={180} />,
 }
-
-export const Dark: Story = {
-  globals: { theme: 'dark' },
-  render: (args) => <Frame {...args} />,
-}

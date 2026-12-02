@@ -80,7 +80,6 @@ export const Dark: Story = { globals: { theme: 'dark' } }
 /** A one-colour dark-stroke server icon in the App header and the MCP tool row follows the text colour. */
 export const DarkStrokeIcon: Story = { args: { darkStrokeIcon: true }, globals: { theme: 'dark' } }
 export const DisplayModes: Story = {}
-export const ChineseNarrow: Story = { args: { narrow: true }, globals: { locale: 'zh' } }
 export const ScrollingTranscript: Story = { args: { scrolling: true } }
 export const Fullscreen: Story = { args: { initialMode: 'fullscreen' } }
 export const PictureInPicture: Story = { args: { initialMode: 'pip' } }

@@ -28,7 +28,3 @@ export const Narrow: Story = {
 export const ShortError: Story = {
   args: { error: 'context too small' },
 }
-
-export const DarkChinese: Story = {
-  globals: { theme: 'dark', locale: 'zh' },
-}

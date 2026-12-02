@@ -109,8 +109,6 @@ export const General: Story = { decorators: [seed({})] }
 /** Experimental section with default launch pre-approval on. */
 export const DefaultLaunchPreapprovalOn: Story = { decorators: [seed({ defaultLaunchPreapprovalEnabled: true })] }
 
-export const DefaultLaunchPreapprovalChineseDark: Story = { ...DefaultLaunchPreapprovalOn, globals: { locale: 'zh', theme: 'dark' } }
-
 /** An update mid-download puts a progress bar under the update row. */
 export const UpdateDownloading: Story = {
   decorators: [seed({ updateStatus: 'downloading', updateVersion: '0.72.0', updateProgress: 42 })],
@@ -122,4 +120,3 @@ export const Narrow: Story = {
 }
 
 export const Devices: Story = { decorators: [seed({ settingsTab: 'remote', experimentalMeshEnabled: true })] }
-export const DevicesChineseDark: Story = { ...Devices, globals: { locale: 'zh', theme: 'dark' } }

@@ -32,7 +32,6 @@ export const OfficialApi: Story = {
     await expect(canvas.getByTestId('choice')).toHaveTextContent('Fast on')
   },
 }
-export const Dark: Story = { ...OfficialApi, globals: { theme: 'dark' } }
 export const UnsupportedModel: Story = { args: { model: 'sonnet' }, play: async ({ canvasElement }) => {
   await userEvent.click(within(canvasElement).getByRole('button', { name: /Sonnet/ }))
   await expect(within(canvasElement.ownerDocument.body).queryByRole('switch', { name: 'Fast mode' })).toBeNull()
@@ -42,4 +41,3 @@ export const CompatibleApi: Story = { ...UnsupportedModel, args: { provider: 'ga
   await expect(within(canvasElement.ownerDocument.body).queryByRole('switch', { name: 'Fast mode' })).toBeNull()
 } }
 export const Subscription: Story = { ...OfficialApi, args: { provider: 'claude-account:cli' } }
-export const SubscriptionDark: Story = { ...Subscription, globals: { theme: 'dark' } }

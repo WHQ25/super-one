@@ -148,13 +148,6 @@ export const Upgrading: Story = {
   },
 }
 
-export const UpgradingDark: Story = {
-  globals: { theme: 'dark' },
-  args: Upgrading.args,
-  render: Upgrading.render,
-  play: Upgrading.play,
-}
-
 export const LongLabel: Story = {
   args: { label: 'studio-macbook-pro-16-inch-in-the-other-room' },
   render: (args) => <Frame width={220}><EnvironmentSectionHeader {...args} /></Frame>,

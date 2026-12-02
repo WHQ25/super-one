@@ -282,12 +282,6 @@ export const RemoteChineseNarrow: Story = {
   decorators: [(Story) => <StoryShell width={360}><Story /></StoryShell>],
 }
 
-/** Chinese copy with the target's pickers loaded and an unavailable-model warning. */
-export const RemoteChinese: Story = {
-  args: { payload: remotePayload({}, 'claude-3-opus-legacy') },
-  globals: { locale: 'zh' },
-}
-
 /** The target lacks the repository and clones it; this checkout has unpushed and uncommitted work. */
 export const RemoteCloneWithUnpushedWork: Story = {
   args: {

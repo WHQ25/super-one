@@ -29,7 +29,5 @@ type Story = StoryObj<typeof meta>
 export const Off: Story = { args: { enabled: false } }
 export const On: Story = { args: { enabled: true } }
 export const Saving: Story = { args: { enabled: true, disabled: true } }
-export const Chinese: Story = { args: { enabled: false }, globals: { locale: 'zh' } }
 export const Narrow: Story = { args: { enabled: false, width: 320 } }
 export const ChineseNarrow: Story = { args: { enabled: true, width: 320 }, globals: { locale: 'zh' } }
-export const Dark: Story = { args: { enabled: true }, globals: { theme: 'dark' } }

@@ -155,16 +155,6 @@ export const UninstallConfirm: Story = {
   },
 }
 
-export const Dark: Story = {
-  decorators: [populated],
-  globals: { theme: 'dark' },
-}
-
-export const DarkDetail: Story = {
-  ...AppDetail,
-  globals: { theme: 'dark' },
-}
-
 export const Narrow: Story = {
   decorators: [
     populated,

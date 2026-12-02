@@ -150,8 +150,6 @@ export const StartedFromUnnamedDevice: Story = { render: () => <RemoteControlled
 export const StartedFromLongLabelNarrow: Story = {
   render: () => <RemoteControlledPreview label="Hangqi’s 16-inch MacBook Pro (Office, 3rd floor)" narrow />,
 }
-export const StartedFromAnotherDeviceDark: Story = { ...StartedFromAnotherDevice, globals: { theme: 'dark' } }
-export const StartedFromAnotherDeviceChinese: Story = { ...StartedFromAnotherDevice, globals: { locale: 'zh' } }
 
 /** Disconnect takes the session back: the banner leaves and this computer's composer opens. */
 export const DisconnectController: Story = {
@@ -198,8 +196,6 @@ function ReleasedPreview({ narrow = false, outcome = 'ok' }: { narrow?: boolean;
 
 export const TakenBackByHost: Story = { render: () => <ReleasedPreview /> }
 export const TakenBackByHostNarrow: Story = { render: () => <ReleasedPreview narrow /> }
-export const TakenBackByHostDark: Story = { ...TakenBackByHost, globals: { theme: 'dark' } }
-export const TakenBackByHostChinese: Story = { ...TakenBackByHost, globals: { locale: 'zh' } }
 export const ReconnectPending: Story = { render: () => <ReleasedPreview outcome="busy" /> }
 export const ReconnectError: Story = { render: () => <ReleasedPreview outcome="error" /> }
 
@@ -252,8 +248,6 @@ export const HeldByUnnamedController: Story = { render: () => <HeldByControllerP
 export const HeldByControllerLongLabelNarrow: Story = {
   render: () => <HeldByControllerPreview label="Hangqi’s 16-inch MacBook Pro (Office, 3rd floor)" narrow />,
 }
-export const HeldByControllerDark: Story = { ...HeldByController, globals: { theme: 'dark' } }
-export const HeldByControllerChinese: Story = { ...HeldByController, globals: { locale: 'zh' } }
 export const DisconnectHeldControllerPending: Story = { render: () => <HeldByControllerPreview label="MacBook Air" outcome="busy" /> }
 export const DisconnectHeldControllerError: Story = { render: () => <HeldByControllerPreview label="MacBook Air" outcome="error" /> }
 
@@ -302,8 +296,6 @@ function HeldOnHostPreview({ holder, narrow = false, outcome = 'ok' }: { holder:
 const hostWindow: Holder = { kind: 'window', label: null }
 export const UsedOnHost: Story = { render: () => <HeldOnHostPreview holder={hostWindow} /> }
 export const UsedOnHostNarrow: Story = { render: () => <HeldOnHostPreview holder={hostWindow} narrow /> }
-export const UsedOnHostDark: Story = { ...UsedOnHost, globals: { theme: 'dark' } }
-export const UsedOnHostChinese: Story = { ...UsedOnHost, globals: { locale: 'zh' } }
 export const TakeOverPending: Story = { render: () => <HeldOnHostPreview holder={hostWindow} outcome="busy" /> }
 export const TakeOverError: Story = { render: () => <HeldOnHostPreview holder={hostWindow} outcome="error" /> }
 
@@ -324,8 +316,6 @@ const otherController: Holder = { kind: 'controller', label: 'Studio iMac' }
 export const HeldByHostPhone: Story = { render: () => <HeldOnHostPreview holder={hostPhone} /> }
 export const HeldByUnnamedHostPhone: Story = { render: () => <HeldOnHostPreview holder={unnamedPhone} /> }
 export const HeldByHostPhoneLongLabelNarrow: Story = { render: () => <HeldOnHostPreview holder={longPhone} narrow /> }
-export const HeldByHostPhoneDark: Story = { ...HeldByHostPhone, globals: { theme: 'dark' } }
-export const HeldByHostPhoneChinese: Story = { ...HeldByHostPhone, globals: { locale: 'zh' } }
 export const HeldByAnotherController: Story = { render: () => <HeldOnHostPreview holder={otherController} /> }
 
 type Catalog = NonNullable<ReturnType<typeof useAppStore.getState>['harnessCatalog']>
@@ -377,7 +367,6 @@ export const HarnessDisabledHere: Story = {
   },
 }
 export const HarnessDisabledHereNarrow: Story = { render: () => <HarnessGatePreview local={claudeOff} narrow /> }
-export const HarnessDisabledHereDark: Story = { ...HarnessDisabledHere, globals: { theme: 'dark' } }
 
 /** Off on the node though on here: read-only, and nothing here can turn it on. */
 export const HarnessDisabledOnNode: Story = {
@@ -479,12 +468,4 @@ export const HarnessIncompatibleUpgrade: Story = {
     await canvas.findByTestId('harness-upgrade-composer')
     expect(canvasElement.querySelector('.ProseMirror')).toBeNull()
   },
-}
-export const HarnessIncompatibleUpgradeDark: Story = {
-  ...HarnessIncompatibleUpgrade,
-  globals: { theme: 'dark' },
-}
-export const HarnessIncompatibleUpgradeChinese: Story = {
-  ...HarnessIncompatibleUpgrade,
-  globals: { locale: 'zh' },
 }

@@ -81,13 +81,7 @@ export default meta
 type Story = StoryObj<typeof SessionHandoffPrompt>
 
 export const Handoff: Story = {}
-export const Dark: Story = { globals: { theme: 'dark' } }
-export const Chinese: Story = { globals: { locale: 'zh' } }
 export const Narrow: Story = { decorators: [(Story) => <div style={{ width: 320 }}><Story /></div>] }
-export const ChineseNarrowDark: Story = {
-  globals: { locale: 'zh', theme: 'dark' },
-  decorators: [(Story) => <div style={{ width: 320 }}><Story /></div>],
-}
 
 /** Approve opens a new session holding the mention and the moved draft. */
 export const ApproveHandoff: Story = {

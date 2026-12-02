@@ -94,11 +94,6 @@ export const EmulatedMobile: Story = {
   render: () => <PreviewScene mobile />,
 }
 
-export const Dark: Story = {
-  render: () => <PreviewScene />,
-  globals: { theme: 'dark' },
-}
-
 /** The target is ready before the chat; finishing loading must reveal the PiP. */
 export const LateChatMount: Story = {
   render: () => <PreviewScene lateChat />,

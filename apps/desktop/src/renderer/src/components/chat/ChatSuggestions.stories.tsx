@@ -108,8 +108,6 @@ export const SwitchHost: Story = {
     await canvas.findByRole('tab', { name: 'Antigravity' })
   },
 }
-export const SwitchHostDark: Story = { ...SwitchHost, globals: { theme: 'dark' } }
-export const SwitchHostChinese: Story = { ...SwitchHost, globals: { locale: 'zh' } }
 export const Narrow: Story = { render: () => <HostPreview narrow /> }
 export const EmptyNode: Story = { render: () => <HostPreview scenario="empty" /> }
 export const LoadingNode: Story = { render: () => <HostPreview scenario="loading" /> }

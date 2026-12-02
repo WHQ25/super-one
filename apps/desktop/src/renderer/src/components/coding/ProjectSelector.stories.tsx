@@ -66,8 +66,3 @@ export const ManyProjects: Story = {
     await expect(scroller!.contains(add)).toBe(false)
   },
 }
-
-export const ManyProjectsDark: Story = {
-  ...ManyProjects,
-  globals: { theme: 'dark' },
-}

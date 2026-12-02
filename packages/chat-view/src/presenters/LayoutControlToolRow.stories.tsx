@@ -252,15 +252,3 @@ export const AllActions: Story = {
     </div>
   ),
 }
-
-export const AllActionsChinese: Story = {
-  ...AllActions,
-  name: 'every action · Chinese',
-  globals: { locale: 'zh' },
-}
-
-export const AllActionsDark: Story = {
-  ...AllActions,
-  name: 'every action · dark',
-  globals: { theme: 'dark' },
-}

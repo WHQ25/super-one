@@ -85,11 +85,6 @@ export const WithRules: Story = {
   decorators: [withRules],
 }
 
-export const Dark: Story = {
-  decorators: [withRules],
-  globals: { theme: 'dark' },
-}
-
 export const Narrow: Story = {
   decorators: [
     withRules,

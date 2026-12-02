@@ -50,4 +50,3 @@ export const NarrowLongSummary: Story = {
   args: { input: JSON.stringify({ include: ['meta', 'screenshot'], description: 'Inspect checkout, verify all line items and totals, and capture the page before continuing to the payment step' }) },
   render: (args) => <div className="w-[320px]"><ToolBlock {...args} /></div>,
 }
-export const DarkChinese: Story = { globals: { theme: 'dark', locale: 'zh' }, play: Expanded.play }

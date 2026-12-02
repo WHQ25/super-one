@@ -43,5 +43,3 @@ export const DarkStrokeIcon: Story = {
 }
 
 export const WithoutSourceIcon: Story = { args: { initial: [{ id: 'plain', source: 'Fixture', title: 'Selected row' }] } }
-export const Dark: Story = { globals: { theme: 'dark' } }
-export const ChineseNarrow: Story = { args: { width: 280 }, globals: { locale: 'zh' } }

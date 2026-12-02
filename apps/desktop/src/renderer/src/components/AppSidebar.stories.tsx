@@ -87,9 +87,6 @@ export const WithoutPinned: Story = {
   },
 }
 
-export const PinnedDark: Story = { ...Pinned, globals: { theme: 'dark' } }
-export const PinnedChinese: Story = { ...Pinned, globals: { locale: 'zh' } }
-
 export const Drafts: Story = {
   parameters: { withoutPins: true, withDrafts: true },
   play: async ({ canvasElement }) => {
@@ -115,6 +112,3 @@ export const DraftsWithPinned: Story = {
     })
   },
 }
-
-export const DraftsDark: Story = { ...Drafts, globals: { theme: 'dark' } }
-export const DraftsChinese: Story = { ...Drafts, globals: { locale: 'zh' } }

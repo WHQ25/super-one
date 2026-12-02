@@ -454,11 +454,6 @@ export const OfflineGroupExpanded: Story = {
   },
 }
 
-export const OfflineGroupDark: Story = {
-  ...OfflineGroup,
-  globals: { theme: 'dark' },
-}
-
 export const OfflineGroupNarrow: Story = {
   ...OfflineGroup,
   render: (args) => {

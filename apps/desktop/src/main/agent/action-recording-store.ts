@@ -3,7 +3,7 @@ import { chmodSync, copyFileSync, writeFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import log from '../logger'
-import { producerDir, zoneRelativePath } from '../media-output-paths'
+import { producerDir, zoneRelativePath } from '../media/media-output-paths'
 import { abandonZoneFile, publishArtifact, reserveZoneFile } from '../environment/zone-delivery'
 
 export type ActionRecordingTarget = 'web' | 'device' | 'computer'

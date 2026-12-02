@@ -13,7 +13,7 @@
 import { lstatSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import { ADHOC_SESSION_ID, sessionZoneDir, syncZoneRoot } from '../media-output-paths'
+import { ADHOC_SESSION_ID, sessionZoneDir, syncZoneRoot } from '../media/media-output-paths'
 import { OWNER_FILE } from './zone-owner'
 import type { SyncZoneReclaimResult, SyncZoneUsage } from '@superone/shared/environment'
 

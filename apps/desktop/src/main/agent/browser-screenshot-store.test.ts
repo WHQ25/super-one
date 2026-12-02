@@ -9,7 +9,7 @@ afterAll(() => rmSync(userData, { recursive: true, force: true }))
 
 import { persistScreenshot, persistScreenshotArtifact } from './browser-screenshot-store'
 import { AGENT_SCREENSHOT_MAX_BYTES, type ScreenshotArtifactDeps, type AgentNativeImage } from './screenshot-artifact'
-import { producerDir } from '../media-output-paths'
+import { producerDir } from '../media/media-output-paths'
 import { collectArtifacts, takeArtifacts } from '../mcp/artifact-registry'
 import { markZoneOwner } from '../environment/zone-owner'
 

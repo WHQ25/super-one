@@ -12,7 +12,7 @@
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ADHOC_SESSION_ID, sessionZoneDir, zoneRelativePath } from '../media-output-paths'
+import { ADHOC_SESSION_ID, sessionZoneDir, zoneRelativePath } from '../media/media-output-paths'
 import { currentCallOwner } from '../mcp/artifact-registry'
 import { meshActiveDomain } from '../node-host/mesh-domain-ref'
 

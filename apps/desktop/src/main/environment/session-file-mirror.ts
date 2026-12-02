@@ -28,7 +28,7 @@ import type { ArtifactGetRequest, ArtifactGetResult, ArtifactListRequest, Artifa
 import { classifyDeliveriesUnder, classifyDeliveryAt, type DeliveryProtection } from '../db/db-session-deliveries'
 import { downloadArtifact } from './artifact-transfer'
 import { desktopMirrorPath, withinSessionZone } from './sync-zone-paths'
-import { sessionZoneDir } from '../media-output-paths'
+import { sessionZoneDir } from '../media/media-output-paths'
 import { markZoneOwner, OWNER_FILE } from './zone-owner'
 
 export interface MirrorDeps {

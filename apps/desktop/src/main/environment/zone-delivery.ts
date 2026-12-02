@@ -40,7 +40,7 @@ import {
   type DeliveryHandle,
   type DeliveryOrigin,
 } from '../db/db-session-deliveries'
-import { ADHOC_SESSION_ID, isUnderSyncZone, zoneArtifactRef, zoneRelativePath } from '../media-output-paths'
+import { ADHOC_SESSION_ID, isUnderSyncZone, zoneArtifactRef, zoneRelativePath } from '../media/media-output-paths'
 import { currentCallOwner, holdSealedDelivery, registerArtifact, type ArtifactRef } from '../mcp/artifact-registry'
 import { isHolderAlive, mintHolder, retireHolder } from './delivery-holders'
 import { canonicalClaimPath } from './sync-zone-paths'

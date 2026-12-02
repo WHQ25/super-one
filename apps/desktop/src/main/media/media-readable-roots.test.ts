@@ -1,18 +1,18 @@
 import { describe, expect, it, vi } from 'vitest'
 
-vi.mock('./acp/antigravity-profile', () => ({
+vi.mock('../acp/antigravity-profile', () => ({
   resolveAntigravityBrainRoots: () => [
     '/superoneHome/antigravity/profile/antigravity-acp/brain',
     '/superoneHome/antigravity/profile/brain',
   ],
 }))
-vi.mock('./media-gen/paths', () => ({
+vi.mock('../media-gen/paths', () => ({
   mediaGenOutputRoot: () => '/userData/media-gen/outputs',
 }))
-vi.mock('./recent-folders', () => ({
+vi.mock('../recent-folders', () => ({
   getRecentFolders: () => [{ path: '/projects/app' }],
 }))
-vi.mock('./session/session-repo', () => ({
+vi.mock('../session/session-repo', () => ({
   listWorktreePaths: () => ['/projects/app/.worktrees/x'],
 }))
 vi.mock('@superone/runtime/fs', async (importOriginal) => ({

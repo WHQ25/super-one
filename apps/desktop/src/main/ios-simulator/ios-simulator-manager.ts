@@ -45,7 +45,7 @@ import {
   type IosSimulatorRecording,
 } from './capture'
 import { captureFileName } from '../device/capture-path'
-import { producerDir } from '../media-output-paths'
+import { producerDir } from '../media/media-output-paths'
 import { abandonZoneFile, reserveZoneFile, sealZoneFile } from '../environment/zone-delivery'
 import { ensureZoneDir, type ZoneOwner } from '../environment/zone-owner'
 import { currentCallOwner } from '../mcp/artifact-registry'

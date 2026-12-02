@@ -9,7 +9,7 @@ import {
   SPEECH_VOICE_FIELD_DESCRIPTION,
   TRANSCRIBE_SPEECH_DESCRIPTION,
 } from '@superone/shared/superone-tool-descriptions'
-import { producerDir } from '../media-output-paths'
+import { producerDir } from '../media/media-output-paths'
 import { listSpeechProviders } from '../speech/providers'
 import { synthesizeSpeech, transcribeAudio } from '../speech/service'
 import type { BuiltInSuperoneToolDeps } from './superone-mcp-builtins'

@@ -23,7 +23,7 @@ import {
   type TouchDeviceBackend,
 } from './types'
 import { imageNote } from '../mcp/show-your-work-notes'
-import { zoneArtifactRef } from '../media-output-paths'
+import { zoneArtifactRef } from '../media/media-output-paths'
 import { publishArtifact } from '../environment/zone-delivery'
 
 /**

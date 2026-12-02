@@ -8,7 +8,7 @@
  * node's `C:\Users\…` must not be normalised by a macOS desktop.
  */
 import type { EnvironmentOs } from '@superone/shared/environment'
-import { sessionZoneDir, zoneRelativePath } from '../media-output-paths'
+import { sessionZoneDir, zoneRelativePath } from '../media/media-output-paths'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { lstatSync, realpathSync } from 'node:fs'
 

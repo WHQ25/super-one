@@ -8,7 +8,7 @@ const state = vi.hoisted(() => ({ userData: '' }))
 vi.mock('../db/database', async () => (await import('../../test/fixtures/delivery-db')).deliveryDatabase())
 vi.mock('electron', () => ({ app: { getPath: () => state.userData } }))
 
-import { ADHOC_SESSION_ID, producerDir } from '../media-output-paths'
+import { ADHOC_SESSION_ID, producerDir } from '../media/media-output-paths'
 import { collectArtifacts, resetArtifactRegistry, takeArtifacts } from '../mcp/artifact-registry'
 import { markZoneOwner } from '../environment/zone-owner'
 import {

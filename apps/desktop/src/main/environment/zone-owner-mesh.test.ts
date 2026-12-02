@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const state = vi.hoisted(() => ({ userData: '' }))
 vi.mock('electron', () => ({ app: { getPath: () => state.userData } }))
 
-import { producerDir } from '../media-output-paths'
+import { producerDir } from '../media/media-output-paths'
 import { setActiveMeshDomain } from '../node-host/mesh-domain-ref'
 import { markZoneOwner, readZoneOwner } from './zone-owner'
 

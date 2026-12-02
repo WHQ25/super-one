@@ -14,7 +14,7 @@ vi.mock('@superone/runtime/fs', async (importOriginal) => ({
   isPathWithinAllowed: () => true,
   getReadableAssetRoots: () => ['/projects'],
 }))
-vi.mock('../media-readable-roots', () => ({
+vi.mock('../media/media-readable-roots', () => ({
   isMediaPathReadable: () => true,
 }))
 vi.mock('../session/session-repo', () => ({ listWorktreePaths: () => [] }))

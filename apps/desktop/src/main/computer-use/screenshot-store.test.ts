@@ -14,7 +14,7 @@ import {
   CU_AGENT_MAX_BYTES,
   type ScreenshotStoreDeps,
 } from './screenshot-store'
-import { producerDir } from '../media-output-paths'
+import { producerDir } from '../media/media-output-paths'
 import type { AgentNativeImage } from '../agent/screenshot-artifact'
 import { markZoneOwner } from '../environment/zone-owner'
 

@@ -32,7 +32,7 @@ vi.mock('electron', () => ({
 }))
 vi.mock('../browser/browser-automation-bridge', () => ({ browserAutomationCall: vi.fn(async () => ({ webContentsIds: [] })) }))
 vi.mock('../logger', () => ({ default: { warn: () => {}, info: () => {}, error: () => {}, debug: () => {} } }))
-vi.mock('../media-file-grants', () => ({ mediaFileGrants: () => ({ add: () => {} }) }))
+vi.mock('../media/media-file-grants', () => ({ mediaFileGrants: () => ({ add: () => {} }) }))
 vi.mock('../app-settings-service', () => ({ readAppSettings: () => ({}) }))
 // wakeDownloadDelivery imports the host lazily and never awaits it; without a
 // mock the real module graph is still loading when the file finishes, which

@@ -57,7 +57,7 @@ vi.mock('electron', () => ({
   },
 }))
 vi.mock('../logger', () => ({ default: { warn: () => {}, info: () => {}, error: () => {}, debug: () => {} } }))
-vi.mock('../media-file-grants', () => ({ mediaFileGrants: () => ({ add: () => {} }) }))
+vi.mock('../media/media-file-grants', () => ({ mediaFileGrants: () => ({ add: () => {} }) }))
 vi.mock('../browser/browser-automation-bridge', () => ({
   browserAutomationCall: vi.fn(async () => ({ webContentsIds: [] })),
   sessionChromeCookieBrowser: vi.fn(async () => null),

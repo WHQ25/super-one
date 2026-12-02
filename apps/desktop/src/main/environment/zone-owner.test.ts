@@ -9,7 +9,7 @@ vi.mock('../logger', () => ({ default: { warn: vi.fn(), info: vi.fn(), error: vi
 
 import { collectArtifacts, runInLocalCallScope } from '../mcp/artifact-registry'
 import { persistTextArtifact } from '../agent/browser-artifact-store'
-import { producerDir } from '../media-output-paths'
+import { producerDir } from '../media/media-output-paths'
 import { ensureArtifactDir, ensureZoneDir } from './zone-owner'
 
 let root: string

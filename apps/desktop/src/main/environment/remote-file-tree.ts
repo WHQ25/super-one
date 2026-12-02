@@ -59,7 +59,7 @@ import { localRepoTwins, type LocalBlobSource } from './local-repo-twins'
 import { materializeRemoteProjectFile, resolveSessionFile, resolverDepsFor, type RemoteProjectFileSource } from './session-file-resolver'
 import { parseNodeZonePath } from './sync-zone-paths'
 import { toLocalFileUrl } from '@superone/shared/path-display'
-import { mediaFileGrants } from '../media-file-grants'
+import { mediaFileGrants } from '../media/media-file-grants'
 
 /** Coalesce status-bar + file-tree git.status RPCs (same as local 1.5s window). */
 const REMOTE_GIT_STATUS_TTL_MS = 1_500

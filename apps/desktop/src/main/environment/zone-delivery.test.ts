@@ -24,7 +24,7 @@ import { ensureSessionFileDeliveriesSchema, getDelivery, listSessionDeliveries }
 import { isHolderAlive } from './delivery-holders'
 import { collectArtifacts, releaseHeldDeliveries, resetArtifactRegistry, runInLocalCallScope, takeArtifacts, takeHeldDeliveries } from '../mcp/artifact-registry'
 import { ArtifactTransferService } from './artifact-transfer-service'
-import { ADHOC_SESSION_ID } from '../media-output-paths'
+import { ADHOC_SESSION_ID } from '../media/media-output-paths'
 import { markZoneOwner } from './zone-owner'
 import { abandonZoneFile, publishArtifact, publishZoneFileAt, reserveZoneFile, sealZoneFile, ZoneDeliveryRefused, zoneDestination } from './zone-delivery'
 

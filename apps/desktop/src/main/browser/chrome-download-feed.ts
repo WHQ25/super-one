@@ -1,6 +1,6 @@
 import { copyFileSync, unlinkSync } from 'fs'
 import log from '../logger'
-import { mediaFileGrants } from '../media-file-grants'
+import { mediaFileGrants } from '../media/media-file-grants'
 import { reserveDownloadPath, wakeDownloadDelivery } from '../agent/browser-download-store'
 import { abandonZoneFile, sealZoneFile } from '../environment/zone-delivery'
 import { tabDriver } from './browser-tab-drivers'

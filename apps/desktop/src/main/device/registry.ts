@@ -1,4 +1,4 @@
-import { captureDir } from '../media-output-paths'
+import { captureDir } from '../media/media-output-paths'
 /**
  * Every platform this machine can actually offer, assembled once for the panel.
  *

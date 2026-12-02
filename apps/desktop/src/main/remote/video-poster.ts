@@ -3,7 +3,7 @@ import { mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSy
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import log from '../logger'
-import { getMediaServerPort, mediaServerUrl } from '../media-server'
+import { getMediaServerPort, mediaServerUrl } from '../media/media-server'
 
 const requireElectron = createRequire(import.meta.url)
 

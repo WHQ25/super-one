@@ -65,7 +65,7 @@ import { packagedUserDataPath, resolveAndMigrateUserData } from './user-data-pat
 import { revealPrimaryWindow, takeSingleInstanceLock, watchSecondInstance } from './single-instance'
 import { macBundleIdentifier, variant, variantId, variantDownloadUrl } from './variant'
 import { getMobileAppDownloads, mobileTrackForVariant } from './mobile-app-downloads'
-import { startMediaServer, getMediaServerPort } from './media-server'
+import { startMediaServer, getMediaServerPort } from './media/media-server'
 import { getMediaProviderStatuses } from './media-gen/settings-service'
 import { reachableDevServer } from './miniapp/miniapp-dev-server'
 import { getProjectAppsDir, getAppBasePath, cacheAppEntry, generateCSP, discoverApps, discoverProjectApps, setAllowedMedia, clearAllowedMedia, isMediaAllowed, appIdFromUrl, listDevRegistryView, registerDevMiniApp, unregisterDevMiniApp, installDevPointer, removeDevPointer, setDevPointerEnabled } from './miniapp/miniapp-service'
@@ -5149,12 +5149,12 @@ function registerIpcHandlers(): void {
     const transfers = (await import('./environment/environment-host')).getEnvironmentHost().artifactTransfers
     return transfers?.retryGivenUp() ?? { retried: 0 }
   })
-  ipcMain.handle(AgentIpcChannels.STORAGE_INVENTORY_GET, async () => (await import('./storage-ipc')).getDesktopStorageInventory())
-  ipcMain.handle(AgentIpcChannels.STORAGE_ACTION, async (_e, action: unknown, harnessId: unknown) => (await import('./storage-ipc')).runDesktopStorageAction(action, harnessId))
-  ipcMain.handle(AgentIpcChannels.STORAGE_WORKTREES_GET, async () => (await import('./storage-ipc')).getDesktopStorageWorktrees())
-  ipcMain.handle(AgentIpcChannels.STORAGE_WORKTREES_REMOVE, async (_e, paths: unknown) => (await import('./storage-ipc')).removeDesktopStorageWorktrees(paths))
-  ipcMain.handle(AgentIpcChannels.STORAGE_ARCHIVED_PROJECTS_GET, async () => (await import('./storage-ipc')).getDesktopStorageArchivedProjects())
-  ipcMain.handle(AgentIpcChannels.STORAGE_ARCHIVED_PROJECTS_PURGE, async (_e, projectIds?: unknown) => (await import('./storage-ipc')).purgeDesktopStorageArchivedProjects(projectIds))
+  ipcMain.handle(AgentIpcChannels.STORAGE_INVENTORY_GET, async () => (await import('./storage/storage-ipc')).getDesktopStorageInventory())
+  ipcMain.handle(AgentIpcChannels.STORAGE_ACTION, async (_e, action: unknown, harnessId: unknown) => (await import('./storage/storage-ipc')).runDesktopStorageAction(action, harnessId))
+  ipcMain.handle(AgentIpcChannels.STORAGE_WORKTREES_GET, async () => (await import('./storage/storage-ipc')).getDesktopStorageWorktrees())
+  ipcMain.handle(AgentIpcChannels.STORAGE_WORKTREES_REMOVE, async (_e, paths: unknown) => (await import('./storage/storage-ipc')).removeDesktopStorageWorktrees(paths))
+  ipcMain.handle(AgentIpcChannels.STORAGE_ARCHIVED_PROJECTS_GET, async () => (await import('./storage/storage-ipc')).getDesktopStorageArchivedProjects())
+  ipcMain.handle(AgentIpcChannels.STORAGE_ARCHIVED_PROJECTS_PURGE, async (_e, projectIds?: unknown) => (await import('./storage/storage-ipc')).purgeDesktopStorageArchivedProjects(projectIds))
   ipcMain.handle(AgentIpcChannels.LSP_LIST_SERVERS, async () => {
     lspManagerLoaded = true
     return (await import('./lsp-manager')).listLspServers()

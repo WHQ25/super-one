@@ -43,7 +43,7 @@ import { _resetNodeBotSessionsForTests } from './bot-node'
 import { botDesktopReach, botSessionRecordsRefusal, type BotReachDeps } from './bot-desktop-reach'
 import { botAccessView, setBotAccess } from './bot-access'
 import { getBotRow } from '../db/db-bots'
-import { sessionZoneDir } from '../media-output-paths'
+import { sessionZoneDir } from '../media/media-output-paths'
 import { withinSessionZone } from '../environment/sync-zone-paths'
 
 let db: Database.Database

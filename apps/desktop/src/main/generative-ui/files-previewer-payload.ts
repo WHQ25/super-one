@@ -19,7 +19,7 @@ import {
 } from '@superone/shared/generative-ui/native-widgets'
 import { BINARY_SNIFF_BYTES, MODEL_PREVIEW_MAX_BYTES, OFFICE_PREVIEW_MAX_BYTES, fileKindFromName, looksBinary } from '@superone/shared/file-preview'
 import { maxReadableBytes } from '../file-read-limits'
-import { isMediaPathReadable } from '../media-readable-roots'
+import { isMediaPathReadable } from '../media/media-readable-roots'
 import { isPathWithinAllowed, resolveRealPath } from '@superone/runtime/fs'
 
 export interface FilesPreviewerDeps {

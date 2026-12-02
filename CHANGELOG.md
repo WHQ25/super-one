@@ -15,14 +15,14 @@ Every alpha release keeps its own notes on its GitHub Release.
 
 ### Added
 
-- Bots: first-class persistent bots with homes, custom tools, dedicated work checkouts, host main-worktree editing, per-machine `MACHINE.md` directives, scheduled routines/heartbeats (starting routine sandboxes on launch), multi-bot groups with home panels, closable group tabs, turn limits, and structured `@all` / member-avatar mentions, work session takeover/handback and request approval, self-learning reviews, managed sandboxes, portable home export/import with selective install, archive-and-restore deletion, per-bot browser/app/device grants, bubble chat UI with multi-select forwarding and per-actor sticker reactions (`message_react`), and remote node / mobile workspace integration.
+- Bots: first-class persistent bots with homes, custom tools, dedicated work checkouts, host main-worktree editing, per-machine `MACHINE.md` directives, scheduled routines/heartbeats (starting routine sandboxes on launch), three-step new bot creation dialog, multi-bot groups with home panels, closable group tabs, turn limits, and structured `@all` / member-avatar mentions, work session takeover/handback and request approval, self-learning reviews, managed sandboxes, portable home export/import with selective install, archive-and-restore deletion, per-bot browser/app/device grants, bubble chat UI with multi-select forwarding and per-actor sticker reactions (`message_react`), and remote node / mobile workspace integration.
 - Notifications & Relay: phone push notifications, webhook, text, and call delivery via `notify_user` with relay forwarding and deep-linking into pushed mobile sessions.
-- Browser: opt-in multi-profile isolation and agent sharing, loopback certificate trust in node partitions, unified omnibox security/localhost indicator, HTTPS suggestions for tunneled dev servers, and opening remote node localhost targets in the built-in browser.
+- Browser: opt-in multi-profile isolation and agent sharing, HTTP/2 loopback proxy tunneling for remote node dev servers, loopback certificate trust in node partitions, unified omnibox security/localhost indicator, HTTPS suggestions for tunneled dev servers, and opening remote node localhost targets in the built-in browser.
 - Terminal: run `terminal_*` agent tools on remote nodes.
 - Collaboration & MCP: `session_collab_detach` tool to release spawned child sessions, urgent mail delivery/abort for running peer turns, single `title` for collaboration launches, and harness permission gating for automation tools.
 - Chat & Harness: unified GitHub issue/PR links and mention chips, message-fork handoff to a new session, in-flight queued steer indicators, advisor run subagent cards, `/dsh` session skill slash menu, and numeric tool badges with zoom shortcuts in the image editor.
 - Session: Antigravity goal tracking and status indicators.
-- Desktop & Mobile: archive removed projects by default with asynchronous purging, share direct node pairing beyond the local lab, store activity panel side separately for bot and session modes, offer remote node checkouts' git remotes as checkout sources, and show/log platform reasons when mobile video playback fails.
+- Desktop & Mobile: seamless turn continuation across update restarts and node upgrades, paired-desktop version sync via `app.update`, multi-account Antigravity quota meters, peer attention badges on the workspace switcher, archive removed projects by default with asynchronous purging, share direct node pairing beyond the local lab, store activity panel side separately for bot and session modes, offer remote node checkouts' git remotes as checkout sources, and show/log platform reasons when mobile video playback fails.
 
 ### Changed
 
@@ -30,7 +30,7 @@ Every alpha release keeps its own notes on its GitHub Release.
 
 ### Fixed
 
-- Remote nodes & CLI: faster recovery after sleep or network changes, tolerance for slow SSH handshakes and health probes, preserved host action results across reconnects, large-frame socket stability, scheduled node event log compaction, wrong-libc pruning on remote node install, deleted-worktree read-only handling, and `systemPromptAppend` on node sessions.
+- Remote nodes & CLI: faster recovery after sleep or network changes, tolerance for slow SSH handshakes and health probes, preserved host action results across reconnects, large-frame socket stability, scheduled node event log compaction, wrong-libc pruning on remote node install, deleted-worktree read-only handling, `systemPromptAppend` on node sessions, and stopping nodes/desktop from serving fallback or cached empty Claude model catalogs.
 - Remote sessions: align remote harness defaults with desktop, adopt desktop top-ranked harness on mobile connect, enable built-in mention capabilities on headless nodes, preserve live child settings on wake, and link remote launch tasks to their parent.
 - Claude, Codex & Chat: handle interrupts and prompt responses for self-woken turns on remote nodes, forward `skip_transcript` on shared mapper `task_started`, name node slash output after the sent command, show remote background bash headers and signals in remote transcript projection, send streaming oversized tool calls as running headers, preserve restored remote tool bodies and paged window tails across live updates, keep long remote replies and answered `AskUserQuestion` cards whole, anchor running tool timers on `startedAt`, preserve ACP model catalog in side chat and automation prompts, clear prewarmed provider sessions on unsent `cwd` switches, read and install `SKILL.md` with a UTF-8 BOM, send a single selector when toggling Codex skills, forward namespaced MCP and subagent tools through the Codex chat proxy, and keep the scroll-to-bottom button above hovered transcript blocks.
 - Providers, Relay & Sidebar: hide third-party providers on non-API-key harnesses, spin session rows while remote sends are pending, suppress unseen state for bot-controlled sessions, disable renderer exception autocapture, stage relay files once per phone and conversation, and defer sidebar height rebalancing during toggle double-clicks.
@@ -38,6 +38,20 @@ Every alpha release keeps its own notes on its GitHub Release.
 ### Performance
 
 - Chat, Bots & Runtime: open remote chats on the visible screen first, skip redundant session state fetches on return, cache conditional remote file reads, share a single bots list between readers, deduplicate held transcript run manifests, and compress plain node WebSocket frames with `permessage-deflate`.
+
+## [0.87.0-alpha.5] - 2026-12-02
+
+### Added
+
+- Bots: replace the SuperBot creation entry with a three-step new bot dialog covering identity, harness/model/effort, and computer assignment.
+- Browser: serve remote node loopback pages over an HTTP/2 proxy tunnel (`loopbackH2ProxyV1`) to speed up unbundled dev server loads.
+- Desktop & CLI: continue in-flight turns seamlessly across desktop update restarts, desktop-initiated node upgrades, and paired-desktop updates without leaving an interrupted bubble, and let a controller keep paired desktops on its own version via `app.update`.
+- Desktop & Sidebar: read multi-account Antigravity quota via isolated `agy /usage` probes in the usage hub, and show a peer attention badge on the sidebar workspace switcher.
+
+### Fixed
+
+- Bots & Activity: render active bot group rooms and preserve bot DM chat views in the floating chat panel, close a lone bot or room home tab when collapsing the activity panel, ignore the new-session shortcut in the bots workspace, keep the main bot open to all projects with unified project terminology, and guide home threads to delegate heavy work to worker sessions.
+- Claude & Remote Nodes: stop serving a built-in fallback Claude model table from nodes and stop caching empty remote Claude catalogs (retrying after 30 seconds).
 
 ## [0.87.0-alpha.4] - 2026-12-02
 

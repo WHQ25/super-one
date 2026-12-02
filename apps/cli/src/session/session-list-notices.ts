@@ -35,6 +35,8 @@ export interface NodeSessionListNoticeDeps {
   listScheduledSends?(): ScheduledSend[]
   listSessions(): NodeSessionRecord[]
   getSession(sessionId: string): NodeSessionRecord | null
+  /** The harness still runs background work (Bash, Monitor, subagent) after the turn. */
+  isBackground?(sessionId: string): boolean
   projectPath(projectId: string): string | null
 }
 
@@ -81,7 +83,7 @@ export function createNodeSessionListNotices(deps: NodeSessionListNoticeDeps) {
     const rows: SessionActivity[] = []
     for (const session of deps.listSessions()) {
       const projectPath = pathOf(session, session.sessionId)
-      const activity = projectPath ? sessionActivity(session, projectPath) : null
+      const activity = projectPath ? sessionActivity(session, projectPath, deps.isBackground) : null
       if (activity) rows.push(activity)
     }
     return rows
@@ -144,10 +146,13 @@ export function createNodeSessionListNotices(deps: NodeSessionListNoticeDeps) {
       if (SESSION_LIST_EVENT_TYPES.has(envelope.eventType)) {
         publish({ type: 'session_list_changed', projectPath })
       }
-      if (session && ACTIVITY_EVENTS.has(envelope.eventType)) {
-        const activity = sessionActivity(session, projectPath)
+      const statusEvent = isStatusAgentEvent(envelope)
+      if (session && (ACTIVITY_EVENTS.has(envelope.eventType) || statusEvent)) {
+        const activity = sessionActivity(session, projectPath, deps.isBackground)
         if (activity) {
-          const completed = envelope.eventType === SESSION_DURABLE_EVENT.turnCompleted && activity.status === 'idle'
+          // Background work still running is not a finish; its last task settling idle is.
+          const completed = (envelope.eventType === SESSION_DURABLE_EVENT.turnCompleted || statusEvent)
+            && activity.status === 'idle'
           publish({ type: 'session_activity', activity, ...(completed ? { completed: true } : {}) })
         }
       }
@@ -157,12 +162,26 @@ export function createNodeSessionListNotices(deps: NodeSessionListNoticeDeps) {
   }
 }
 
-function sessionActivity(session: NodeSessionRecord, projectPath: string): SessionActivity | null {
+/**
+ * A harness `status_change` reaches the node only as an agent event. Background
+ * work starting or ending outside a turn changes the row through it alone.
+ */
+function isStatusAgentEvent(envelope: EnvironmentEventEnvelope): boolean {
+  if (envelope.eventType !== SESSION_DURABLE_EVENT.agentEvent) return false
+  const event = (envelope.payload as { event?: { type?: unknown } } | null)?.event
+  return event?.type === 'status_change'
+}
+
+function sessionActivity(
+  session: NodeSessionRecord,
+  projectPath: string,
+  isBackground?: (sessionId: string) => boolean,
+): SessionActivity | null {
   if (!SIDEBAR_HARNESSES.has(session.harnessId as HarnessId)) return null
   return summarizeSessionActivity({
     id: session.sessionId,
     projectPath,
-    status: sidebarStatus(session.status),
+    status: sidebarStatus(session.status, isBackground?.(session.sessionId) ?? false),
     harnessId: session.harnessId as HarnessId,
     acpAgentId: session.acpAgentId,
     title: session.title,
@@ -170,9 +189,9 @@ function sessionActivity(session: NodeSessionRecord, projectPath: string): Sessi
   }, pendingAgentEvents(session.pendingInteraction))
 }
 
-function sidebarStatus(status: string): AgentStatus {
-  if (status === 'streaming' || status === 'background' || status === 'error') return status
-  return 'idle'
+function sidebarStatus(status: string, background: boolean): AgentStatus {
+  if (status === 'streaming' || status === 'error') return status
+  return background ? 'background' : 'idle'
 }
 
 function pendingAgentEvents(pending: PendingInteraction | null): AgentEvent[] {

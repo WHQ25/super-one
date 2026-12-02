@@ -114,6 +114,24 @@ describe('SessionRuntime ambient Claude output', () => {
     expect(rt.get(created.sessionId)?.status).toBe('idle')
     expect(emitted.filter((type) => type === 'session.assistant_message')).toHaveLength(2)
   })
+
+  it('keeps the background state a turn reports until the harness settles idle', async () => {
+    const { store, events, leases } = memoryPorts()
+    let onAmbientEvent: ((event: AgentEvent) => void) | undefined
+    const runner: import('./types').TurnRunner = async (input) => {
+      onAmbientEvent = input.onAmbientEvent
+      input.onAgentEvent?.({ type: 'status_change', status: 'background' })
+      return { finalText: 'started', providerResume: 'claude-session:session' }
+    }
+    const rt = new SessionRuntime(store, events, leases, 'env-1', runner)
+    const created = rt.create({ projectId: 'p1', harnessId: 'claude' })
+    await rt.send({ sessionId: created.sessionId, text: 'Run tests in the background', client: { clientSessionId: 'c1' }, leaseId: 'l1', generation: '1' })
+    await vi.waitFor(() => expect(rt.get(created.sessionId)?.status).toBe('idle'))
+    expect(rt.isBackground(created.sessionId)).toBe(true)
+
+    onAmbientEvent?.({ type: 'status_change', status: 'idle' })
+    expect(rt.isBackground(created.sessionId)).toBe(false)
+  })
 })
 
 describe('SessionRuntime.list pagination', () => {

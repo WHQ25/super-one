@@ -30,7 +30,7 @@ function session(over: Partial<NodeSessionRecord> = {}): NodeSessionRecord {
   }
 }
 
-function envelope(eventType: string, sessionId = 'child'): EnvironmentEventEnvelope {
+function envelope(eventType: string, sessionId = 'child', payload: unknown = {}): EnvironmentEventEnvelope {
   return {
     eventId: 'e1',
     sequence: '1',
@@ -39,17 +39,19 @@ function envelope(eventType: string, sessionId = 'child'): EnvironmentEventEnvel
     aggregateId: sessionId,
     eventType,
     eventVersion: 1,
-    payload: {},
+    payload,
     environmentId: 'env-1',
   }
 }
 
 function harness() {
   const sessions = new Map<string, NodeSessionRecord>([['child', session({ status: 'streaming' })]])
+  const background = new Set<string>()
   const notices = createNodeSessionListNotices({
     environmentId: 'env-1',
     listSessions: () => [...sessions.values()],
     getSession: (sessionId) => sessions.get(sessionId) ?? null,
+    isBackground: (sessionId) => background.has(sessionId),
     projectPath: (projectId) => projectId === 'project-1' ? '/work/app' : null,
   })
   const frames: TopicNoticeFrame[] = []
@@ -60,7 +62,7 @@ function harness() {
     snapshot: () => ({ sessions: [] }),
     push: (frame) => frames.push(frame),
   })
-  return { sessions, notices, frames, topic, open }
+  return { sessions, background, notices, frames, topic, open }
 }
 
 describe('CLI session list notices', () => {
@@ -116,6 +118,28 @@ describe('CLI session list notices', () => {
       completed: true,
       activity: { status: 'idle' },
     })
+  })
+
+  it('keeps a finished turn with background work in the background state until the harness settles', () => {
+    const { sessions, background, notices, frames, open } = harness()
+    open()
+    frames.length = 0
+    background.add('child')
+    sessions.set('child', session({ status: 'idle' }))
+    notices.onSessionEvent(envelope(SESSION_DURABLE_EVENT.turnCompleted))
+    expect(frames.at(-1)?.events[0]).toMatchObject({
+      type: 'session_activity',
+      activity: { status: 'background' },
+    })
+    expect(frames.at(-1)?.events[0]).not.toHaveProperty('completed')
+
+    background.delete('child')
+    notices.onSessionEvent(envelope(SESSION_DURABLE_EVENT.agentEvent, 'child', { event: { type: 'status_change', status: 'idle' } }))
+    expect(frames.at(-1)?.events[0]).toMatchObject({ type: 'session_activity', completed: true, activity: { status: 'idle' } })
+
+    frames.length = 0
+    notices.onSessionEvent(envelope(SESSION_DURABLE_EVENT.agentEvent, 'child', { event: { type: 'tool_progress' } }))
+    expect(frames).toEqual([])
   })
 
   it('names the project of a removed session from the path it last published', () => {

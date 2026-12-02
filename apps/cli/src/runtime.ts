@@ -362,6 +362,7 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
     listSessions: () => sessions.list(),
     listScheduledSends: () => sessions.scheduledSends.list(),
     getSession: (sessionId) => sessions.get(sessionId),
+    isBackground: (sessionId) => sessions.isBackground(sessionId),
     projectPath: (projectId) => projects.get(projectId)?.path ?? null,
   })
   const stopSessionListNotices = sessions.onEventsAppended((envelope) => {

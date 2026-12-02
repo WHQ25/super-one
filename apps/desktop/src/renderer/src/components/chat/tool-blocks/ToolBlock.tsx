@@ -1,5 +1,5 @@
 import { lazy, Suspense, memo, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { useTranscriptState } from '@superone/ui/lib/transcript-state'
+import { useTranscriptState } from '@superone/ui/lib/chat/transcript-state'
 import { useTranslation } from 'react-i18next'
 import { ChevronRight } from 'lucide-react'
 import { diffLines } from 'diff'

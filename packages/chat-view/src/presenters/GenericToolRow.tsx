@@ -1,4 +1,4 @@
-import { useTranscriptState } from '@superone/ui/lib/transcript-state'
+import { useTranscriptState } from '@superone/ui/lib/chat/transcript-state'
 import type { McpAppPresentation } from '@superone/shared/mcp-apps'
 import { mcpAppPresentationIcon } from '@superone/shared/mcp-apps-metadata'
 import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'

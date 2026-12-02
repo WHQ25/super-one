@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ContentBlock } from '@superone/shared/agent-types'
-import { TranscriptStateProvider, useTranscriptState } from '@superone/ui/lib/transcript-state'
+import { TranscriptStateProvider, useTranscriptState } from '@superone/ui/lib/chat/transcript-state'
 import { groupContentPresenter } from '@superone/chat-view/presenters/groupContent'
 import { TurnBodyPresenter, type TurnBodyPresenterParts, type TurnBodyPresenterRuntime } from '@superone/chat-view/presenters/TurnBody'
 import { VirtualTurnSegment } from './VirtualTranscriptBlock'

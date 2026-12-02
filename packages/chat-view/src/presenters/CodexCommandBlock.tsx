@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { useTranscriptState } from '@superone/ui/lib/transcript-state'
+import { useTranscriptState } from '@superone/ui/lib/chat/transcript-state'
 import { useTranslation } from 'react-i18next'
 import { BookOpenText, FileText, Folder, Search, Terminal } from 'lucide-react'
 import type { CodexCommandExecutionItem } from '@superone/shared/agent-types'

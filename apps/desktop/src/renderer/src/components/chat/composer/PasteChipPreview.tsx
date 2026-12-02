@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Save } from 'lucide-react'
 import { IconButton } from '@superone/ui/components/ui/icon-button'
 import { PasteTextDialog } from '@superone/chat-view/presenters/PasteChip'
-import { PASTE_TEXT_DIALOG, PASTE_TEXT_EDITOR } from '@superone/ui/lib/paste-chip-presentation'
+import { PASTE_TEXT_DIALOG, PASTE_TEXT_EDITOR } from '@superone/ui/lib/chat/paste-chip-presentation'
 
 /** A composer paste chip's full text, editable; ⌘/Ctrl+Enter saves it back into the chip. */
 export function PasteChipPreview({ open, onOpenChange, text, onSave }: {

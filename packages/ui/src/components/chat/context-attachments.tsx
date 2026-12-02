@@ -1,6 +1,6 @@
 import { AppWindow, Loader2, X } from 'lucide-react'
 import { useState } from 'react'
-import { Popover, PopoverAnchor, PopoverContent } from './popover'
+import { Popover, PopoverAnchor, PopoverContent } from '../ui/popover'
 import { cn } from '../../lib/utils'
 import { McpAppIcon } from '../icons/mcp-app-icon'
 

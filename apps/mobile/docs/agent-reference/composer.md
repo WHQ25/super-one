@@ -97,7 +97,7 @@ on narrow editors instead of getting a second truncation.
 Tapping a paste opens the centered `PasteChipEditorDialog` to copy, edit/save or expand it to plain
 text. A save waits for the native snapshot to acknowledge the exact replacement;
 stale/composing edits retain the popup draft. Its top toolbar, unframed text area,
-typography and window dimensions use `@superone/ui/lib/paste-chip-presentation`,
+typography and window dimensions use `@superone/ui/lib/chat/paste-chip-presentation`,
 also used by desktop `PasteTextDialog` / `PasteChipPreview`. The native dialog uses
 the same-window menu host and shrinks above the keyboard without dismissing edits.
 Tapping a chip emits `onMentionPress` (kind, value, offset, frame in the editor) and

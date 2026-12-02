@@ -7,7 +7,7 @@ import { requestNative, requestNativeAsync, openNativeComposer, releaseNativeCom
 import { ComposerViewBridge } from '@superone/shared/composer-view-bridge'
 import { PortableTurnContext, TurnMessageIdContext } from './portable-turn-context'
 import { WidgetLayoutFrame } from './WidgetLayoutFrame'
-import { EmbeddedToolBody, EmbeddedToolView } from '@superone/ui/components/ui/embedded-tool-view'
+import { EmbeddedToolBody, EmbeddedToolView } from '@superone/ui/components/chat/embedded-tool-view'
 import { IconButton } from '@superone/ui/components/ui/icon-button'
 import { ToolIcon } from './presenters/ToolIcon'
 

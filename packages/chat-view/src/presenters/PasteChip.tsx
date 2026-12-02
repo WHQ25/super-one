@@ -6,7 +6,7 @@ import { Dialog, DialogClose, DialogContent, DialogTitle } from '@superone/ui/co
 import { IconButton } from '@superone/ui/components/ui/icon-button'
 import { MentionChipContent } from './MentionChipBody'
 import { cn } from '@superone/ui/lib/utils'
-import { PASTE_TEXT_DIALOG, PASTE_TEXT_EDITOR } from '@superone/ui/lib/paste-chip-presentation'
+import { PASTE_TEXT_DIALOG, PASTE_TEXT_EDITOR } from '@superone/ui/lib/chat/paste-chip-presentation'
 import { useUserBubblePorts } from './user-bubble-ports'
 
 /** `copied` flips on for a moment after a copy through the host succeeds. */

@@ -8,6 +8,7 @@
     "./styles/*": "./src/styles/*",
     "./components/ui/*": "./src/components/ui/*.tsx",
     "./components/icons/*": "./src/components/icons/*.tsx",
+    "./components/chat/*": "./src/components/chat/*.tsx",
     "./components/mesh/*": "./src/components/mesh/*.tsx",
     "./components/harness/*": "./src/components/harness/*.tsx",
     "./lib/*": "./src/lib/*.ts"

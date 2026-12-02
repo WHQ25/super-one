@@ -1,6 +1,6 @@
 import { defaultRangeExtractor, elementScroll, measureElement, useVirtualizer } from '@tanstack/react-virtual'
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref, type RefObject } from 'react'
-import { TranscriptStateProvider } from '@superone/ui/lib/transcript-state'
+import { TranscriptStateProvider } from '@superone/ui/lib/chat/transcript-state'
 import { isFollowingTail } from '@/hooks/useChatScroll'
 import { retainMcpAppTranscript } from '@/stores/mcp-app-layout'
 import { McpAppTranscriptRetention } from '../../mcp-apps/transcript-retention'

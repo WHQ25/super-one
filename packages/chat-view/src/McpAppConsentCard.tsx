@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { McpAppMessagePrompt, McpAppToolPrompt } from '@superone/shared/mcp-apps'
-import { ContextAttachments } from '@superone/ui/components/ui/context-attachments'
+import { ContextAttachments } from '@superone/ui/components/chat/context-attachments'
 
 export type McpAppConsentDecision = boolean | { approved: boolean; alwaysAllow?: boolean }
 

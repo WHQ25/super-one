@@ -50,7 +50,7 @@ import type { BackendCommand, BackendStartOptions, HarnessId, SendDelivery, Sess
 import { QueuedUserMessageQueue } from '../queued-user-message-queue'
 import { ClaudeGoalTracker } from './claude-goal-tracker'
 import { readAppSettings } from '../../app-settings-service'
-import { ensureProxy, type ProxyUpstream } from '../../providers/llm-proxy-manager'
+import { ensureProxy, type ProxyHandle, type ProxyUpstream } from '../../providers/llm-proxy-manager'
 import { getSandboxCapability } from '../../sandbox-platform'
 import { listSkills } from '../../skills-service'
 import { hasRunningDownloadTasks } from '../../browser/browser-download-tasks'
@@ -192,7 +192,7 @@ export class ClaudeBackend implements SessionBackend {
   private activeBackgroundTasks: Map<string, BackgroundTaskInfo> | null = null
   /** Crons the live CLI process still holds, as of the last turn end. */
   private readonly sessionSchedules = new SessionScheduleTracker((event) => this.emit(event))
-  private _proxyBaseUrl: string | null = null
+  private _proxy: ProxyHandle | null = null
   private _activeRuntimeKey: string | null = null
 
   hasActiveRuntime(): boolean {
@@ -238,8 +238,10 @@ export class ClaudeBackend implements SessionBackend {
     const config = (opts.config ?? {}) as ClaudeConfig
     const custom: Record<string, string | undefined> = { ...(config.extraEnv ?? {}) }
     if (config.apiKey) custom.ANTHROPIC_API_KEY = config.apiKey
-    if (this._proxyBaseUrl) {
-      custom.ANTHROPIC_BASE_URL = this._proxyBaseUrl
+    if (this._proxy) {
+      custom.ANTHROPIC_BASE_URL = this._proxy.url
+      custom.ANTHROPIC_API_KEY = this._proxy.apiKey
+      if ('ANTHROPIC_AUTH_TOKEN' in custom) custom.ANTHROPIC_AUTH_TOKEN = this._proxy.apiKey
     } else if (config.baseUrl) {
       custom.ANTHROPIC_BASE_URL = config.baseUrl
     }
@@ -368,7 +370,7 @@ export class ClaudeBackend implements SessionBackend {
     // backend instance is reused across provider switches, so a leftover url
     // would keep pointing ANTHROPIC_BASE_URL at the sidecar (possibly already
     // reaped by the idle sweep) after switching back to a direct provider.
-    this._proxyBaseUrl = config.proxy ? (await ensureProxy(config.proxy)).url : null
+    this._proxy = config.proxy ? await ensureProxy(config.proxy) : null
     this.bridge = new MessageBridge()
     this.bridge.onConsumed = (tag) => {
       if (this.steerTags.has(tag)) {

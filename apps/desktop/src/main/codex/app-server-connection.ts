@@ -19,7 +19,7 @@ import { trace } from '../agent/event-trace'
 import { CODEX_SYSTEM_PROMPT_APPEND } from '../agent/superone-system-prompt'
 import { resolveChatService } from '../providers/resolver'
 import { resolveCodexChatReasoning, supportsCodexChatReasoning } from '../providers/codex-responses/reasoning'
-import { ensureCodexProxyUrl, getCodexProxyUrl } from '../providers/llm-proxy-manager'
+import { ensureCodexProxyUrl, getCodexProxyUrl, localProxyApiKey } from '../providers/llm-proxy-manager'
 import { ProcessTitle } from '../process-titles'
 import { createCodexConnectionDiagnostics } from './connection-diagnostics'
 import { buildSafeEnv, mergeLoopbackNoProxy } from '@superone/runtime/spawn-env'
@@ -476,6 +476,8 @@ export function buildAppServerEnv(auth: CodexProjectAuth, apiProviderId?: string
     if (resolved.apiKey) env.CODEX_API_KEY = resolved.apiKey
     else delete env.CODEX_API_KEY
     if (resolved.extraEnv) Object.assign(env, resolved.extraEnv)
+    // Chat-only credentials go through the local proxy, which holds the upstream key itself.
+    if (resolved.protocol === 'openai-chat') env.CODEX_API_KEY = localProxyApiKey()
     return env
   }
   if (auth.mode === 'chatgpt') {

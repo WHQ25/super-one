@@ -548,7 +548,6 @@ function resolveBaseProviderConfig(provider: SessionProvider, apiProviderId: str
     }
     Object.assign(env, expandProviderModelEnv(prefixed))
     return {
-      apiKey: 'sk-superone-proxy',
       baseUrl: undefined,
       extraEnv: Object.keys(env).length > 0 ? env : undefined,
       proxy,

@@ -123,7 +123,7 @@ vi.mock('../../logger', () => ({
 }))
 
 const proxyHoisted = vi.hoisted(() => ({
-  ensureProxyMock: vi.fn(async () => ({ url: 'http://127.0.0.1:45001', port: 45001 })),
+  ensureProxyMock: vi.fn(async () => ({ url: 'http://127.0.0.1:45001', port: 45001, apiKey: 'local-proxy-key' })),
 }))
 
 vi.mock('../../providers/llm-proxy-manager', () => ({

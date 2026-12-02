@@ -9,9 +9,9 @@ import { DragPreviewApp } from './components/DragPreviewApp'
 import { ComputerUsePermissionFloat } from './components/ComputerUsePermissionFloat'
 import { initI18n } from './i18n'
 import './styles/index.css'
-import './utils/scroll-overlay'
-import './utils/selection-fill'
-import './utils/selection-copy'
+import './lib/scroll-overlay'
+import './lib/selection/selection-fill'
+import './lib/selection/selection-copy'
 import { markStartup } from '@superone/shared/startup-marks'
 
 markStartup('renderer-evaluated')

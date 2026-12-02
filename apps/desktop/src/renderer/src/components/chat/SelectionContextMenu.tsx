@@ -9,7 +9,7 @@ import { useAppStore } from '@/stores/app'
 import { showNativeContextMenu } from '@/lib/native-context-menu'
 import { requestSideChat, useCanOpenSideChat } from '@/lib/side-chat-actions'
 import { tryCopyRich } from '@/lib/clipboard'
-import { selectionCopy } from '@/utils/selection-copy'
+import { selectionCopy } from '@/lib/selection/selection-copy'
 import { ReplyCommentLayer, type ReplyCommentLayerHandle } from './ReplyCommentLayer'
 import { replyCommentAnchor } from './reply-comment-target'
 

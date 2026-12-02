@@ -13,6 +13,7 @@ import { ChatInput } from '../chat/composer/ChatInput'
 import { DesktopUserBubblePorts } from '../chat/transcript/user-bubble-ports'
 import { SpeakReplyButton } from '../chat/transcript/SpeakReplyButton'
 import { BotStickerReactions } from '../chat/transcript/chat-content/BotStickerReactions'
+import { useBotReactionsStore } from '../chat/transcript/chat-content/bot-reactions-store'
 import { useBotSelectionStore } from '../chat/transcript/chat-content/bot-selection-store'
 import { useChatDensityScale } from '../chat/transcript/chat-content/use-chat-density-scale'
 import { useBots } from '../sidebar/use-bots'
@@ -33,6 +34,10 @@ export function RoomView({ roomId, api = window.app.bots, bots: providedBots, re
   const loadedBots = useBots(providedBots === undefined, api)
   const bots = providedBots ?? loadedBots
   const [forwardOpen, setForwardOpen] = useState(false)
+  const [quotes, setQuotes] = useState<string[]>([])
+  useEffect(() => {
+    setQuotes([])
+  }, [roomId])
   const selectionScope = `room:${roomId}`
   const activeScopeId = useBotSelectionStore((s) => s.activeScopeId)
   const selectedIds = useBotSelectionStore((s) => s.selectedIds)
@@ -43,6 +48,11 @@ export function RoomView({ roomId, api = window.app.bots, bots: providedBots, re
   const openSingleForward = useBotSelectionStore((s) => s.openSingleForward)
   const closeSingleForward = useBotSelectionStore((s) => s.closeSingleForward)
   const selectionMode = activeScopeId === selectionScope
+  const roomReactions = useBotReactionsStore((s) => s.bySession[selectionScope])
+  const reactionMessageIds = useMemo(
+    () => new Set((roomReactions ?? []).map((r) => r.messageId)),
+    [roomReactions],
+  )
   const isSingleForwardOpen = singleForward?.scopeId === selectionScope
   const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds])
   const containerRef = useRef<HTMLDivElement>(null)
@@ -113,9 +123,10 @@ export function RoomView({ roomId, api = window.app.bots, bots: providedBots, re
                       messageExcerpt={message.content}
                       canUserReact={message.sender.kind !== 'user'}
                       disabled={selectionMode}
-                      placement={message.sender.kind === 'user' ? 'top-right' : 'bottom-right'}
+                      placement="top-right"
                     />
                   )}
+                  hasReactions={(message) => !selectionMode && reactionMessageIds.has(message.id)}
                   renderSpeakButton={(message) => <SpeakReplyButton messageId={message.id} text={message.content} />}
                   onCopy={tryCopy}
                   selectionMode={selectionMode}
@@ -123,6 +134,10 @@ export function RoomView({ roomId, api = window.app.bots, bots: providedBots, re
                   onToggleSelect={(id) => toggleSelection(selectionScope, id)}
                   onStartSelect={(id) => startSelection(selectionScope, id)}
                   onSingleForward={(id) => openSingleForward(selectionScope, id)}
+                  onQuote={(message) => {
+                    const text = roomMessagePlainText(message).trim()
+                    if (text) setQuotes((prev) => [...prev, text])
+                  }}
                 />
               </DesktopUserBubblePorts>
             )}
@@ -167,6 +182,9 @@ export function RoomView({ roomId, api = window.app.bots, bots: providedBots, re
               members,
               bots,
               replying: Boolean(summary?.replyingBotIds?.length),
+              quotes,
+              onRemoveQuoteAt: (index) => setQuotes((prev) => prev.filter((_, i) => i !== index)),
+              onClearQuotes: () => setQuotes([]),
               onSend: async (text, options) => {
                 await api.postRoomMessage(roomId, text, options)
               },

@@ -366,8 +366,8 @@ describe('RoomView', () => {
 
     const userBubble = container.querySelector('[data-room-message="user"] [data-bot-user-bubble]')
     expect(userBubble).not.toBeNull()
-    expect(userBubble?.className).toContain('px-3')
-    expect(userBubble?.className).toContain('py-1.5')
+    expect(userBubble?.className).toContain('px-4')
+    expect(userBubble?.className).toContain('py-2.5')
     expect(userBubble?.className).toContain('[&_.chat-md]:!my-0')
     expect(userBubble?.className).toContain('[&_.chat-md_p:first-child]:!mt-0')
 
@@ -439,9 +439,9 @@ describe('RoomView', () => {
     expect(botBubbleWrapper.contains(reactionAddBtn)).toBe(true)
     expect(proseBubble.parentElement?.contains(reactionAddBtn)).toBe(true)
     const reactionContainer = reactionAddBtn!.parentElement?.parentElement
-    expect(reactionContainer?.className).toContain('-bottom-2.5')
+    expect(reactionContainer?.className).toContain('-top-2.5')
     expect(reactionContainer?.className).toContain('-right-1.5')
-    expect(reactionContainer?.className).not.toContain('-top-2.5')
+    expect(reactionContainer?.className).not.toContain('-bottom-2.5')
 
     const botActions = botRow.querySelector('[data-room-message-actions="bot"]')!
     expect(botBubbleWrapper.contains(botActions)).toBe(true)
@@ -452,6 +452,7 @@ describe('RoomView', () => {
     expect(Array.from(botActions.children).map((el) => el.getAttribute('aria-label') ?? el.tagName.toLowerCase())).toEqual([
       'chat.messageMenu.copy',
       'chat.messageMenu.speak',
+      'chat.selectionMenu.addToChat',
       'bots.forward.select',
       'bots.forward.forward',
       'time',

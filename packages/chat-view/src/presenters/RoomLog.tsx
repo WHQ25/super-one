@@ -8,10 +8,11 @@
 import { Fragment, useCallback, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AnimatePresence, motion } from 'motion/react'
-import { Check, Copy, Forward, ListChecks } from 'lucide-react'
+import { Check, Copy, Forward, ListChecks, Quote } from 'lucide-react'
 import { roomDisplayText, roomMessagePlainText, type RoomForwardedMessage, type RoomMember, type RoomMessage, type RoomNotice } from '@superone/shared/bot-rooms'
 import { cn } from '@superone/ui/lib/utils'
 import {
+  BotBubbleWithReactions,
   BotChatBotBubble,
   BotChatMessageBubble,
   BotChatUserBubble,
@@ -97,6 +98,7 @@ export interface RoomLogPresenterProps {
   renderBody?: (message: RoomMessage) => ReactNode
   renderMarkdown?: (text: string) => ReactNode
   renderReactions?: (message: RoomMessage) => ReactNode
+  hasReactions?: (message: RoomMessage) => boolean
   renderSpeakButton?: (message: RoomMessage) => ReactNode
   onCopy?: (text: string) => Promise<boolean> | boolean | void
   selectionMode?: boolean
@@ -104,6 +106,7 @@ export interface RoomLogPresenterProps {
   onToggleSelect?: (messageId: string) => void
   onStartSelect?: (messageId: string) => void
   onSingleForward?: (messageId: string) => void
+  onQuote?: (message: RoomMessage) => void
 }
 
 export function RoomLogPresenter({
@@ -116,6 +119,7 @@ export function RoomLogPresenter({
   renderBody,
   renderMarkdown,
   renderReactions,
+  hasReactions,
   renderSpeakButton,
   onCopy,
   selectionMode = false,
@@ -123,6 +127,7 @@ export function RoomLogPresenter({
   onToggleSelect,
   onStartSelect,
   onSingleForward,
+  onQuote,
 }: RoomLogPresenterProps) {
   const { t } = useTranslation()
   const memberOf = (botId: string) => members.find((member) => member.botId === botId) ?? { botId, name: t('rooms.formerMember'), slug: '' }
@@ -216,16 +221,32 @@ export function RoomLogPresenter({
         const copyButton = onCopy && plainText ? (
           <RoomCopyButton text={plainText} onCopy={onCopy} label={t('chat.messageMenu.copy')} />
         ) : null
+        const quoteButton = onQuote && plainText ? (
+          <button
+            type="button"
+            aria-label={t('chat.selectionMenu.addToChat')}
+            title={t('chat.selectionMenu.addToChat')}
+            onClick={() => onQuote(message)}
+            className="cursor-pointer transition-colors hover:text-foreground"
+          >
+            <Quote className="size-3" />
+          </button>
+        ) : null
         const timestamp = message.createdAt ? (
           <MessageTimestamp iso={message.createdAt} className="inline-flex h-4 items-center" />
         ) : null
         const reactions = renderReactions?.(message)
+        const messageHasReactions = Boolean(hasReactions?.(message))
         if (message.sender.kind === 'user') {
           return (
             <Fragment key={message.id}>
               {separatorAt !== undefined && <MessageDateSeparator at={separatorAt} />}
-              <div
+              <motion.div
                 data-room-message="user"
+                initial={false}
+                animate={{ paddingTop: messageHasReactions ? 14 : 0 }}
+                transition={{ type: 'spring', stiffness: 420, damping: 28 }}
+                data-bot-reaction-headroom={messageHasReactions ? 'true' : undefined}
                 onClick={selectionMode ? () => onToggleSelect?.(message.id) : undefined}
                 className={cn(
                   'group/room-msg flex items-center',
@@ -234,10 +255,9 @@ export function RoomLogPresenter({
               >
                 {checkbox}
                 <div className={cn('flex min-w-0 flex-1 flex-col items-end gap-0.5', selectionMode && 'pointer-events-none select-none')}>
-                  <div className="relative w-fit min-w-0 max-w-[90%]">
+                  <BotBubbleWithReactions reactions={reactions}>
                     <BotChatUserBubble className="max-w-full">{userBody}</BotChatUserBubble>
-                    {reactions}
-                  </div>
+                  </BotBubbleWithReactions>
                   {!selectionMode && (
                     <div
                       data-room-message-actions="user"
@@ -250,7 +270,7 @@ export function RoomLogPresenter({
                     </div>
                   )}
                 </div>
-              </div>
+              </motion.div>
               {noticesAfter(message, messages[index + 1])}
             </Fragment>
           )
@@ -260,10 +280,9 @@ export function RoomLogPresenter({
         const segments = renderBody && !renderMarkdown ? null : splitMarkdownProseSegments(shown)
         const lastProseIndex = segments ? segments.findLastIndex((segment) => segment.kind === 'prose') : 0
         const proseWithReactions = (content: ReactNode, key?: number) => (
-          <div key={key} className="relative w-fit min-w-0 max-w-[90%]">
+          <BotBubbleWithReactions key={key} reactions={reactions}>
             <BotChatBotBubble className="max-w-full">{content}</BotChatBotBubble>
-            {reactions}
-          </div>
+          </BotBubbleWithReactions>
         )
         return (
           <Fragment key={message.id}>
@@ -308,6 +327,7 @@ export function RoomLogPresenter({
                       >
                         {copyButton}
                         {message.content ? renderSpeakButton?.(message) : null}
+                        {quoteButton}
                         {selectButton}
                         {forwardButton}
                         {timestamp}

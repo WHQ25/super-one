@@ -14,15 +14,15 @@ const STICKER_SHADOW =
   'drop-shadow(1px 0 0 #fff) drop-shadow(-1px 0 0 #fff) drop-shadow(0 1px 0 #fff) drop-shadow(0 -1px 0 #fff) drop-shadow(0 1.5px 3px rgba(0,0,0,0.28))'
 
 const RING_SLOTS: ReadonlyArray<{ x: number; y: number; rotate: number }> = [
-  { x: -30, y: 24, rotate: -10 },
-  { x: -37, y: -8, rotate: -6 },
-  { x: -16, y: -34, rotate: -3 },
-  { x: 16, y: -34, rotate: 3 },
-  { x: 37, y: -8, rotate: 6 },
-  { x: 30, y: 24, rotate: 10 },
+  { x: -36, y: 28, rotate: -10 },
+  { x: -45, y: -10, rotate: -6 },
+  { x: -20, y: -42, rotate: -3 },
+  { x: 20, y: -42, rotate: 3 },
+  { x: 45, y: -10, rotate: 6 },
+  { x: 36, y: 28, rotate: 10 },
 ]
 
-const MORE_SLOT = { x: 0, y: 38 }
+const MORE_SLOT = { x: 0, y: 44 }
 
 function isUserReaction(reaction: BotMessageReaction): boolean {
   return (reaction.reactorKind ?? 'user') === 'user' && (reaction.reactorId ?? 'user') === 'user'
@@ -36,7 +36,7 @@ export function BotStickerReactions({
   quickEmojis = DEFAULT_BOT_REACTION_EMOJIS,
   canUserReact = true,
   disabled = false,
-  placement = 'bottom-right',
+  placement = 'top-right',
   className,
 }: {
   botId: string
@@ -180,7 +180,7 @@ export function BotStickerReactions({
           data-bot-reactions=""
           title={`${group.emoji} ${group.actors.join(', ')}`}
           style={{ filter: STICKER_SHADOW }}
-          className="relative inline-flex size-6 select-none items-center justify-center text-base leading-none"
+          className="relative inline-flex size-7 select-none items-center justify-center text-2xl leading-none"
         >
           <span>{group.emoji}</span>
           {group.count > 1 && (
@@ -193,7 +193,7 @@ export function BotStickerReactions({
 
       {canUserReact && (
         <div
-          className="relative flex size-6 items-center justify-center"
+          className="relative flex size-7 items-center justify-center"
         onMouseEnter={() => {
           if (!moreOpen && Date.now() >= suppressUntilRef.current) {
             setPickerOpen(true)
@@ -230,7 +230,7 @@ export function BotStickerReactions({
                       handleSelectReaction(emoji, slot)
                     }}
                     style={{ filter: STICKER_SHADOW }}
-                    className="pointer-events-auto absolute cursor-pointer select-none bg-transparent p-0 text-lg leading-none"
+                    className="pointer-events-auto absolute cursor-pointer select-none bg-transparent p-0 text-2xl leading-none"
                   >
                     {emoji}
                   </motion.button>
@@ -255,15 +255,15 @@ export function BotStickerReactions({
                   setPickerOpen(false)
                   setHoveredSlot(null)
                 }}
-                className="pointer-events-auto absolute flex size-6 cursor-pointer items-center justify-center rounded-full border border-border/70 bg-popover text-muted-foreground shadow-sm transition-colors hover:text-foreground"
+                className="pointer-events-auto absolute flex size-7 cursor-pointer items-center justify-center rounded-full border border-border/70 bg-popover text-muted-foreground shadow-sm transition-colors hover:text-foreground"
               >
-                <Plus className="size-3.5" />
+                <Plus className="size-4" />
               </motion.button>
 
               <motion.div
-                initial={{ opacity: 0, y: 58, scale: 0.9 }}
-                animate={{ opacity: 1, y: 68, scale: 1 }}
-                exit={{ opacity: 0, y: 58, scale: 0.9 }}
+                initial={{ opacity: 0, y: 64, scale: 0.9 }}
+                animate={{ opacity: 1, y: 74, scale: 1 }}
+                exit={{ opacity: 0, y: 64, scale: 0.9 }}
                 transition={{ duration: 0.16 }}
                 className="pointer-events-none absolute whitespace-nowrap rounded-full border border-border/60 bg-popover/95 px-2 py-0.5 text-xs font-medium text-foreground shadow-sm backdrop-blur-sm"
               >
@@ -275,7 +275,7 @@ export function BotStickerReactions({
 
         <AnimatePresence>
           {moreOpen && (
-            <div className="absolute top-7 right-0 z-30">
+            <div className="absolute top-8 right-0 z-30">
               <BotEmojiPicker
                 activeEmoji={userReaction?.emoji}
                 onSelect={(emoji) => handleSelectReaction(emoji, MORE_SLOT)}
@@ -301,9 +301,9 @@ export function BotStickerReactions({
                 e.stopPropagation()
                 handleClearReaction()
               }}
-              className="inline-flex size-6 cursor-pointer items-center justify-center rounded-full border border-border/60 bg-card/95 text-muted-foreground shadow-sm transition-colors hover:text-foreground"
+              className="inline-flex size-7 cursor-pointer items-center justify-center rounded-full border border-border/60 bg-card/95 text-muted-foreground shadow-sm transition-colors hover:text-foreground"
             >
-              <X className="size-3.5" />
+              <X className="size-4" />
             </motion.button>
           ) : userReaction ? (
             <motion.button
@@ -341,7 +341,7 @@ export function BotStickerReactions({
                 handleClearReaction()
               }}
               style={{ filter: STICKER_SHADOW }}
-              className="relative inline-flex size-6 cursor-pointer select-none items-center justify-center bg-transparent p-0 text-base leading-none"
+              className="relative inline-flex size-7 cursor-pointer select-none items-center justify-center bg-transparent p-0 text-2xl leading-none"
             >
               <span>{userReaction.emoji}</span>
               {userStickerGroup && userStickerGroup.count > 1 && (
@@ -361,13 +361,13 @@ export function BotStickerReactions({
                 setPickerOpen((open) => !open)
               }}
               className={cn(
-                'inline-flex size-6 cursor-pointer items-center justify-center rounded-full border border-border/50 bg-card/95 text-muted-foreground shadow-sm transition-all hover:scale-105 hover:text-foreground',
+                'inline-flex size-7 cursor-pointer items-center justify-center rounded-full border border-border/50 bg-card/95 text-muted-foreground shadow-sm transition-all hover:scale-105 hover:text-foreground',
                 pickerOpen || moreOpen
                   ? 'opacity-100'
                   : 'opacity-0 group-hover/bot-msg:opacity-100 group-hover/room-msg:opacity-100 group-focus-within/bot-msg:opacity-100',
               )}
             >
-              <Smile className="size-3.5" />
+              <Smile className="size-4" />
             </button>
           )}
         </AnimatePresence>

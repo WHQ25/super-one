@@ -119,7 +119,7 @@ export function BotEmojiPicker({
       exit={{ opacity: 0, scale: 0.92, y: -4 }}
       transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
       onClick={(e) => e.stopPropagation()}
-      className="w-60 rounded-xl border border-border/80 bg-popover/98 p-2 shadow-lg backdrop-blur-md"
+      className="w-64 rounded-xl border border-border/80 bg-popover/98 p-2 shadow-lg backdrop-blur-md"
     >
       <div className="mb-1.5 flex items-center gap-1.5 rounded-lg border border-border/60 bg-background/70 px-2 py-1">
         <Search className="size-3 shrink-0 text-muted-foreground" />
@@ -141,7 +141,7 @@ export function BotEmojiPicker({
               key={item.emoji}
               type="button"
               onClick={() => onSelect(item.emoji)}
-              className={`flex size-7 cursor-pointer items-center justify-center rounded-md text-base leading-none transition-transform hover:scale-120 hover:bg-muted ${
+              className={`flex size-8 cursor-pointer items-center justify-center rounded-md text-xl leading-none transition-transform hover:scale-120 hover:bg-muted ${
                 activeEmoji === item.emoji ? 'bg-primary/15 ring-1 ring-primary/40' : ''
               }`}
             >

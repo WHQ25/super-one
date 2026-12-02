@@ -97,13 +97,30 @@ export function BotChatUserBubble({
       <div
         data-bot-user-bubble=""
         className={cn(
-          'min-w-0 max-w-[90%] rounded-2xl rounded-br-sm bg-muted/80 px-3 py-1.5 text-sm text-foreground',
+          'min-w-0 max-w-[90%] rounded-2xl rounded-br-sm bg-muted/80 px-4 py-2.5 text-sm text-foreground',
           ...COMPACT_PROSE_SPACING_CLASSES,
           className,
         )}
       >
         {children}
       </div>
+    </div>
+  )
+}
+
+export function BotBubbleWithReactions({
+  reactions,
+  children,
+  className,
+}: {
+  reactions?: ReactNode
+  children: ReactNode
+  className?: string
+}) {
+  return (
+    <div className={cn('relative w-fit min-w-0 max-w-[90%]', className)}>
+      {children}
+      {reactions}
     </div>
   )
 }
@@ -119,7 +136,7 @@ export function BotChatBotBubble({
     <div
       data-bot-prose-bubble=""
       className={cn(
-        'w-fit min-w-0 max-w-[90%] rounded-2xl rounded-bl-sm bg-muted/55 px-3 py-1.5 text-sm text-foreground',
+        'w-fit min-w-0 max-w-[90%] rounded-2xl rounded-bl-sm bg-muted/55 px-4 py-2.5 text-sm text-foreground',
         '[&_pre]:max-w-full [&_pre]:overflow-x-auto',
         ...COMPACT_PROSE_SPACING_CLASSES,
         className,

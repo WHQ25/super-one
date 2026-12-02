@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { IconButton } from '@superone/ui/components/ui/icon-button'
 import type { BotSummary } from '@superone/shared/bot'
 import { RoomMentionMembersProvider } from '@superone/chat-view/presenters/RoomMentionMembers'
+import { UserSelectionChip } from '@superone/chat-view/presenters/UserSelectionChip'
 import { ROOM_MESSAGE_MAX, type RoomMember, type RoomPostOptions } from '@superone/shared/bot-rooms'
 import { isComposerPasteChip } from '@superone/shared/user-message-parts'
 import { findMiniAppMentionMarkers } from '@superone/shared/miniapp-mention-marker'
@@ -37,6 +38,9 @@ export interface RoomComposerProps {
   onMounted?: () => void
   onSend: (text: string, options?: RoomPostOptions) => Promise<void>
   onStop: () => Promise<void> | void
+  quotes?: string[]
+  onRemoveQuoteAt?: (index: number) => void
+  onClearQuotes?: () => void
 }
 
 export function RoomChatInput({
@@ -47,6 +51,9 @@ export function RoomChatInput({
   onMounted,
   onSend,
   onStop,
+  quotes = [],
+  onRemoveQuoteAt,
+  onClearQuotes,
 }: RoomComposerProps) {
   const { t } = useTranslation()
   const placeholder = t('rooms.composerPlaceholder')
@@ -71,6 +78,10 @@ export function RoomChatInput({
   sendingRef.current = sending
   const onSendRef = useRef(onSend)
   onSendRef.current = onSend
+  const quotesRef = useRef(quotes)
+  quotesRef.current = quotes
+  const onClearQuotesRef = useRef(onClearQuotes)
+  onClearQuotesRef.current = onClearQuotes
   const editorRef = useRef<Editor | null>(null)
   const mentionRef = useRef<MentionPopupHandle>(null)
   const mentionInfoRef = useRef<{ atPos: number; query: string } | null>(null)
@@ -134,8 +145,19 @@ export function RoomChatInput({
     if (!ed || ed.isDestroyed || sendingRef.current) return
     const { segments, mentions: editorMentions } = serializeComposerDocument(ed.getJSON(), ed.getText(), [])
     const trimmed = segmentsText(segments).trim()
-    if (!trimmed) return
-    if (trimmed.length > ROOM_MESSAGE_MAX) {
+    const currentQuotes = quotesRef.current
+    if (!trimmed && currentQuotes.length === 0) return
+    let quoteSuffix = ''
+    if (currentQuotes.length === 1) {
+      quoteSuffix = `\n\n<quote>\n${currentQuotes[0]}\n</quote>`
+    } else if (currentQuotes.length > 1) {
+      const inner = currentQuotes
+        .map((q, i) => `<quote${i + 1}>\n${q}\n</quote${i + 1}>`)
+        .join('\n')
+      quoteSuffix = `\n\n<quote>\n${inner}\n</quote>`
+    }
+    const payload = trimmed ? `${trimmed}${quoteSuffix}` : quoteSuffix.trimStart()
+    if (payload.length > ROOM_MESSAGE_MAX) {
       toast.error(t('rooms.messageTooLong', { max: ROOM_MESSAGE_MAX }))
       return
     }
@@ -147,9 +169,10 @@ export function RoomChatInput({
           : m,
       )
       await onSendRef.current(
-        trimmed,
+        payload,
         mentions.length > 0 ? { mentions } : undefined,
       )
+      onClearQuotesRef.current?.()
       ed.commands.clearContent(true)
       setDraft('')
       setHasPasteChips(false)
@@ -355,11 +378,20 @@ export function RoomChatInput({
     onMounted?.()
   }, [autoFocusOnMount, editor, onMounted])
 
-  const hasContent = Boolean(draft.trim()) || hasPasteChips
+  const hasContent = Boolean(draft.trim()) || hasPasteChips || quotes.length > 0
 
   return (
     <DesktopUserBubblePorts>
       <ComposerBox constrainWidth data-room-composer="">
+        {quotes.length > 0 && onRemoveQuoteAt && onClearQuotes && (
+          <div className="mb-1.5 flex flex-wrap gap-1.5">
+            <UserSelectionChip
+              selections={quotes}
+              onRemoveAt={onRemoveQuoteAt}
+              onClear={onClearQuotes}
+            />
+          </div>
+        )}
         <RoomMentionMembersProvider members={members}>
           {mentionInfoRef.current && mentionActive && (
             <MentionPopup

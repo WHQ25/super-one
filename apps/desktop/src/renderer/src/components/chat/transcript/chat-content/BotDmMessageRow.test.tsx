@@ -221,14 +221,15 @@ describe('BotChatTranscript & BotDmMessageRow helpers', () => {
         <BotChatBotBubble>World</BotChatBotBubble>
       </div>,
     )
-    const userBubble = container.querySelector('[data-bot-chat-message="user"] > div')
+    const userBubble = container.querySelector('[data-bot-user-bubble]')
+    expect(userBubble?.className).toContain('px-4 py-2.5')
     expect(userBubble?.className).toContain('max-w-[90%]')
     expect(userBubble?.className).not.toContain('@xl:max-w-[92%]')
     expect(userBubble?.className).not.toContain('@2xl:max-w-[94%]')
 
     const botBubble = container.querySelector('[data-bot-prose-bubble]')
     expect(botBubble?.textContent).toBe('World')
-    expect(botBubble?.className).toContain('px-3 py-1.5')
+    expect(botBubble?.className).toContain('px-4 py-2.5')
     expect(botBubble?.className).toContain('max-w-[90%]')
     expect(botBubble?.className).not.toContain('@xl:max-w-[92%]')
     expect(botBubble?.className).not.toContain('@2xl:max-w-[94%]')
@@ -275,11 +276,12 @@ describe('BotChatTranscript & BotDmMessageRow helpers', () => {
     expect(bubble).not.toBeNull()
     expect(bubble!.compareDocumentPosition(actions!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 
+    expect(container.querySelector('[data-bot-reaction-headroom]')).toBeNull()
     const addReactionBtn = getByRole('button', { name: 'Add reaction' })
     const reactionContainer = addReactionBtn.parentElement?.parentElement
-    expect(reactionContainer?.className).toContain('-bottom-2.5')
+    expect(reactionContainer?.className).toContain('-top-2.5')
     expect(reactionContainer?.className).toContain('-right-1.5')
-    expect(reactionContainer?.className).not.toContain('-top-2.5')
+    expect(reactionContainer?.className).not.toContain('-bottom-2.5')
     fireEvent.click(addReactionBtn)
 
     const picker = container.querySelector('[data-bot-reaction-picker]')
@@ -310,6 +312,8 @@ describe('BotChatTranscript & BotDmMessageRow helpers', () => {
       })
     })
     expect(container.querySelector('[data-bot-reactions]')?.textContent).toContain('👍')
+    expect(container.querySelector('[data-bot-reaction-headroom]')?.getAttribute('data-bot-reaction-headroom')).toBe('true')
+    expect(getByRole('button', { name: 'Add to Chat' })).toBeTruthy()
   })
 
   it('displays bot + user stickers together and opens More emojis picker', async () => {

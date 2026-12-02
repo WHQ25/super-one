@@ -2,12 +2,13 @@ import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { AnimatePresence, motion } from 'motion/react'
-import { Check, Copy, Forward, ListChecks } from 'lucide-react'
+import { Check, Copy, Forward, ListChecks, Quote } from 'lucide-react'
 import type { AgentStatus, ChatMessage, ContentBlock } from '@superone/shared/agent-types'
 import type { BotSummary } from '@superone/shared/bot'
 import type { MiniAppEntry } from '@superone/shared/miniapp-types'
 import type { PromptKeyword } from '@superone/shared/prompt-keywords'
 import {
+  BotBubbleWithReactions,
   BotChatBotBubble,
   BotChatMessageBubble,
   BotChatUserBubble,
@@ -21,6 +22,7 @@ import { isWidgetShowTool } from '@superone/chat-view/presenters/media-generatio
 import { cn } from '@superone/ui/lib/utils'
 import { tryCopy } from '@/lib/clipboard'
 import { resolveMiniAppToolIdentity } from '@/lib/miniapp-tool-identity'
+import { useChatStore, useSessionScope } from '@/stores/chat'
 import { useMiniAppStore } from '@/stores/miniapp'
 import { CopyableMarkdown } from '../../markdown/CopyableMarkdown'
 import { GeneratedMediaGalleryBlock } from '../GeneratedMediaGalleryBlock'
@@ -33,6 +35,7 @@ import { groupContent } from '../chat-message/groupContent'
 import { collectGeneratedMedia, parseMcpToolName } from '@superone/chat-view/presenters/tool-display'
 import { DesktopUserBubblePorts } from '../user-bubble-ports'
 import { BotStickerReactions } from './BotStickerReactions'
+import { useBotMessageReactions } from './bot-reactions-store'
 import { useBotSelectionStore } from './bot-selection-store'
 
 const EMPTY_KEYWORDS: readonly PromptKeyword[] = []
@@ -129,9 +132,16 @@ export function BotDmMessageRow({
   const startSelection = useBotSelectionStore((s) => s.startSelection)
   const toggleSelection = useBotSelectionStore((s) => s.toggleSelection)
   const openSingleForward = useBotSelectionStore((s) => s.openSingleForward)
+  const sessionScope = useSessionScope()
+  const addUserSelection = useChatStore((s) => s.addUserSelection)
   const selectionMode = selectionScope === effectiveSessionId
   const isSelected = selectionMode && selectedIds.includes(message.id)
   const { copied, copy } = useCopyText()
+  const reactions = useBotMessageReactions(
+    (isUser ? selectionMode : isStreaming || selectionMode) ? null : effectiveSessionId,
+    message.id,
+  )
+  const hasReactions = reactions.length > 0
 
   const grouped = useMemo(
     () => (isUser ? null : groupContent(message.content, apps)),
@@ -189,7 +199,11 @@ export function BotDmMessageRow({
   if (isUser) {
     return (
       <DesktopUserBubblePorts>
-        <div
+        <motion.div
+          initial={false}
+          animate={{ paddingTop: hasReactions ? 14 : 0 }}
+          transition={{ type: 'spring', stiffness: 420, damping: 28 }}
+          data-bot-reaction-headroom={hasReactions ? 'true' : undefined}
           className={cn(
             'group/bot-msg flex items-center',
             selectionMode && '-mx-2 -my-1 cursor-pointer rounded-xl px-2 py-1 transition-colors hover:bg-muted/40',
@@ -198,7 +212,19 @@ export function BotDmMessageRow({
         >
           {selectionCheckbox}
           <div className={cn('flex min-w-0 flex-1 flex-col items-end gap-0.5', selectionMode && 'pointer-events-none select-none')}>
-            <div className="relative w-fit min-w-0 max-w-[90%]">
+            <BotBubbleWithReactions
+              reactions={(
+                <BotStickerReactions
+                  botId={bot.id}
+                  sessionId={effectiveSessionId}
+                  messageId={message.id}
+                  messageExcerpt={copyText}
+                  canUserReact={false}
+                  disabled={selectionMode}
+                  placement="top-right"
+                />
+              )}
+            >
               <BotChatUserBubble className="max-w-full">
                 <UserMessageContentPresenter
                   message={message}
@@ -206,16 +232,7 @@ export function BotDmMessageRow({
                   Block={EmptyUserBlock}
                 />
               </BotChatUserBubble>
-              <BotStickerReactions
-                botId={bot.id}
-                sessionId={effectiveSessionId}
-                messageId={message.id}
-                messageExcerpt={copyText}
-                canUserReact={false}
-                disabled={selectionMode}
-                placement="top-right"
-              />
-            </div>
+            </BotBubbleWithReactions>
             {!selectionMode && (
               <div className="flex h-3.5 items-center gap-1.5 text-xs leading-none text-muted-foreground opacity-0 transition-opacity group-hover/bot-msg:opacity-100 group-focus-within/bot-msg:opacity-100">
                 {message.createdAt && <MessageTimestamp iso={message.createdAt} />}
@@ -250,7 +267,7 @@ export function BotDmMessageRow({
               </div>
             )}
           </div>
-        </div>
+        </motion.div>
       </DesktopUserBubblePorts>
     )
   }
@@ -279,7 +296,11 @@ export function BotDmMessageRow({
   const lastProseIndex = renderedBlocks.findLastIndex((item) => item.segment.kind === 'prose')
 
   return (
-    <div
+    <motion.div
+      initial={false}
+      animate={{ paddingTop: hasReactions ? 14 : 0 }}
+      transition={{ type: 'spring', stiffness: 420, damping: 28 }}
+      data-bot-reaction-headroom={hasReactions ? 'true' : undefined}
       className={cn(
         'group/bot-msg flex items-center',
         selectionMode && '-mx-2 -my-1 cursor-pointer rounded-xl px-2 py-1 transition-colors hover:bg-muted/40',
@@ -330,10 +351,12 @@ export function BotDmMessageRow({
             }
             if (index === lastProseIndex) {
               return (
-                <div key={key} className="relative w-fit min-w-0 max-w-[90%]">
+                <BotBubbleWithReactions
+                  key={key}
+                  reactions={stickerReactions}
+                >
                   <BotChatBotBubble className="max-w-full">{markdown}</BotChatBotBubble>
-                  {stickerReactions}
-                </div>
+                </BotBubbleWithReactions>
               )
             }
             return <BotChatBotBubble key={key}>{markdown}</BotChatBotBubble>
@@ -356,6 +379,17 @@ export function BotDmMessageRow({
                 </button>
               )}
               {copyText && <SpeakReplyButton messageId={message.id} text={copyText} />}
+              {copyText && (
+                <button
+                  type="button"
+                  aria-label={t('chat.selectionMenu.addToChat')}
+                  title={t('chat.selectionMenu.addToChat')}
+                  onClick={() => addUserSelection(copyText, sessionScope ?? undefined)}
+                  className="cursor-pointer transition-colors hover:text-foreground"
+                >
+                  <Quote className="size-3" />
+                </button>
+              )}
               <button
                 type="button"
                 aria-label={t('bots.forward.select')}
@@ -380,6 +414,6 @@ export function BotDmMessageRow({
         </div>
       </BotChatMessageBubble>
       </div>
-    </div>
+    </motion.div>
   )
 }

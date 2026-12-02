@@ -316,7 +316,7 @@ export async function sendMessageImpl(
   // No session yet means no server answered a search either, so there is nothing to read.
   const mcpMentionSid = resolveWriteSid()
   const readMcpResources = async () => mcpMentionSid && mentions.some((m) => m.kind === 'mcp-resource')
-    ? import('../../../components/mcp-apps/mention-content').then(({ mcpMentionContentForModel }) =>
+    ? import('../../../lib/mcp-apps/mention-content').then(({ mcpMentionContentForModel }) =>
       mcpMentionContentForModel(projectPath, mcpMentionSid, mentions))
     : ''
   // Desktop-app and Chrome-extension reminders are appended after the host says which path each app took.
@@ -709,7 +709,7 @@ export async function sendMessageImpl(
 
     if (!resolvedSessionId) return
     if (!isCompactSlash && !isRecapSlash && (!resolvedCodexCommand || resolvedCodexCommand.kind === 'run')) {
-      const { mcpAppToolsContentForModel } = await import('../../../components/mcp-apps/mention-content')
+      const { mcpAppToolsContentForModel } = await import('../../../lib/mcp-apps/mention-content')
       const appToolsSuffix = await mcpAppToolsContentForModel(projectPath, resolvedSessionId)
       if (appToolsSuffix) {
         finalContent += appToolsSuffix

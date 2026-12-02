@@ -2,7 +2,7 @@ import { defaultRangeExtractor, elementScroll, measureElement, useVirtualizer } 
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref, type RefObject } from 'react'
 import { TranscriptStateProvider } from '@superone/ui/lib/transcript-state'
 import { isFollowingTail } from '@/hooks/useChatScroll'
-import { retainMcpAppTranscript } from '../../mcp-apps/layout-store'
+import { retainMcpAppTranscript } from '@/stores/mcp-app-layout'
 import { McpAppTranscriptRetention } from '../../mcp-apps/transcript-retention'
 import { VirtualTranscriptContext } from './virtual-transcript-context'
 import { transcriptInteractionSnapshot } from './transcript-interaction'

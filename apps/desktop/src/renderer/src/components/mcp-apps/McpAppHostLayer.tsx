@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect } from 'react'
-import { useMcpAppLayout } from './layout-store'
+import { useMcpAppLayout } from '../../stores/mcp-app-layout'
 const Controller = lazy(() => import('./McpAppController').then(module => ({ default: module.McpAppController })))
 
 /** Mounted outside the transcript; scrolling/virtualization never owns a bridge. */

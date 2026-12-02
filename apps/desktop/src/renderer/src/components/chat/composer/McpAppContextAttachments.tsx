@@ -4,7 +4,7 @@ import { mcpAppContextAttachments } from '@superone/shared/mcp-apps-state'
 import { ContextAttachments } from '@superone/ui/components/ui/context-attachments'
 import { useActiveSession, useChatStore, useSessionScope } from '@/stores/chat'
 import { useIsDark } from '@/hooks/use-is-dark'
-import { useMcpAppLayout } from '@/components/mcp-apps/layout-store'
+import { useMcpAppLayout } from '@/stores/mcp-app-layout'
 
 /** Producer wiring; the presentation remains generic for future agent.setContext callers. */
 export function McpAppContextAttachments() {

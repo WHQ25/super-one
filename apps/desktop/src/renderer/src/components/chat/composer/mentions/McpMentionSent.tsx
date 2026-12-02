@@ -8,7 +8,7 @@ import { mcpMentionPreviewState, type McpMentionCardState } from '@superone/shar
 import { McpMentionCard, useMcpMentionSent } from '@superone/chat-view/presenters/McpMentionCard'
 import { useSessionScope } from '@/stores/chat'
 import { useMcpAppFileRoute } from '@/components/mcp-apps/file-apps'
-import { previewMcpMention } from '@/components/mcp-apps/mention-content'
+import { previewMcpMention } from '@/lib/mcp-apps/mention-content'
 import { ChipHoverCard } from '@superone/ui/components/ui/ChipHoverCard'
 
 /** A chip in a sent message: exactly what went to the agent. */

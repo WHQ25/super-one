@@ -1,6 +1,6 @@
 import { useCallback } from 'react'
 import type { McpAppHostExecutor } from '@superone/shared/mcp-apps-host'
-import { useMcpAppLayout } from './layout-store'
+import { useMcpAppLayout } from '@/stores/mcp-app-layout'
 export type McpAppDisplayMode = 'inline' | 'fullscreen' | 'pip'
 export function useMcpAppDisplayMode(key: string) {
   const surface = useMcpAppLayout(state => state.views[key]?.mode ?? 'inline')

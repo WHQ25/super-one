@@ -343,7 +343,7 @@ describe('syncLiveSnapshots', () => {
   })
 
   it('refuses a missing host-created destination instead of restoring the default harness', async () => {
-    const { navigateMcpAppSession } = await import('../components/mcp-apps/session-navigation')
+    const { navigateMcpAppSession } = await import('../lib/mcp-apps/session-navigation')
     useChatStore.setState({ activeProject: '/p' })
     mockGetLiveSnapshots.mockResolvedValue([])
     mockLoadStoredSession.mockClear()
@@ -352,7 +352,7 @@ describe('syncLiveSnapshots', () => {
   })
 
   it('adopts a host-created empty Claude conversation without falling back to DB/default harness', async () => {
-    const { navigateMcpAppSession } = await import('../components/mcp-apps/session-navigation')
+    const { navigateMcpAppSession } = await import('../lib/mcp-apps/session-navigation')
     useChatStore.setState({ activeProject: '/p' })
     const entry = makeSnapshotEntry({ sid: 'host-created', harnessId: 'claude', isStreaming: false,
       messages: [], selectedModel: 'sonnet', selectedEffort: 'high', permissionMode: 'auto', apiProviderId: 'account' })

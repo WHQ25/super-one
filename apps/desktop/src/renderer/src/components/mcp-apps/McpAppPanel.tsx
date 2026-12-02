@@ -3,7 +3,7 @@ import type { IDockviewPanelProps } from 'dockview-core'
 import { parseMcpAppStandaloneSessionId } from '@superone/shared/mcp-app-entrypoints'
 import { McpAppConsentComposer } from './McpAppConsent'
 import { useHasMcpAppConsent } from './consent-store'
-import { useMcpAppLayout } from './layout-store'
+import { useMcpAppLayout } from '../../stores/mcp-app-layout'
 
 /** The document is owned outside Dockview; this panel only supplies a destination. */
 export function McpAppPanel({ params }: IDockviewPanelProps<{ appInstanceId: string }>) {

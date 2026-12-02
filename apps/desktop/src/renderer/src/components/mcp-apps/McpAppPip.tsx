@@ -11,7 +11,7 @@ import { PIP_RESIZE_CORNERS, usePipInteraction } from '@/hooks/use-pip-interacti
 import { MINIAPP_PIP_DIMENSIONS } from '@/components/miniapp/miniapp-pip-layout'
 import { Z } from '@/lib/z-layers'
 import type { McpAppDisplayMode } from './use-display-mode'
-import { useMcpAppLayout } from './layout-store'
+import { useMcpAppLayout } from '@/stores/mcp-app-layout'
 const PIP_DIMS = { ...MINIAPP_PIP_DIMENSIONS, margin: 42 }
 export function McpAppPip({ appInstanceId, title, toolName, viewport, onMode }: {
   appInstanceId: string; title: string; toolName: string; viewport: { width: number; height: number }

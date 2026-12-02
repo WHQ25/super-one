@@ -13,12 +13,12 @@ vi.mock('@/stores/chat', () => ({
 }))
 
 const navigateMock = vi.fn(async (..._args: unknown[]) => {})
-vi.mock('./session-navigation', () => ({
+vi.mock('@/lib/mcp-apps/session-navigation', () => ({
   navigateMcpAppSession: (...args: unknown[]) => navigateMock(...args),
 }))
 
 import { openMcpAppFromDrawer, type ActiveMcpAppDrawerContext } from './entrypoint-apps'
-import { useMcpAppLayout } from './layout-store'
+import { useMcpAppLayout } from '@/stores/mcp-app-layout'
 
 function buildApp(id: string, sessionId: string, server: string, toolName: string): ToolAppAttachment {
   return {

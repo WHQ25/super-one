@@ -34,7 +34,7 @@ import { useChatStore } from '@/stores/chat'
 import { ToolBrandIcon } from '@superone/chat-view/presenters/ToolIcon'
 import { useMcpServerIcon } from '@/components/chat/use-mcp-server-icon'
 import { getToolDisplay } from '@superone/chat-view/presenters/tool-display'
-import { useMcpAppLayout } from '@/components/mcp-apps/layout-store'
+import { useMcpAppLayout } from '@/stores/mcp-app-layout'
 
 /** Matches the edge fade on `.dv-tabs-container` in dockview-theme.css. */
 const TAB_STRIP_EDGE_FADE_PX = 24

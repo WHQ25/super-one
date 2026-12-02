@@ -3,7 +3,7 @@ import { MENTION_SEARCH_DEBOUNCE_MS } from '@superone/shared/mention-search-debo
 import {
   MCP_MENTION_SEARCH_IDLE, mcpMentionSearchAnswered, mcpMentionSearchFailed, mcpMentionSearchStarted, type McpMentionSearchState,
 } from '@superone/shared/mcp-app-mentions'
-import type { McpAppRoute } from './desktop-executor'
+import type { McpAppRoute } from '../../lib/mcp-apps/desktop-executor'
 import { rememberMcpMentionIcons } from './mention-icons'
 
 const routeKey = (route: McpAppRoute) => JSON.stringify([route.projectPath, route.sessionId])

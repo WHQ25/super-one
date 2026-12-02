@@ -8,8 +8,8 @@ import type { McpAppDocumentRegistration } from '@superone/shared/mcp-apps-deskt
 import { createMcpAppHost, createMcpAppHostSlot, type McpAppHost, type McpAppHostExecutor } from '@superone/shared/mcp-apps-host/host'
 import { createMcpAppDocument } from '@superone/shared/mcp-apps-host/document'
 import { createMcpAppTransport } from '@superone/shared/mcp-apps-host/transport'
-import type { McpAppDesktopApi } from './desktop-executor'
-import { useMcpAppLayout } from './layout-store'
+import type { McpAppDesktopApi } from '../../lib/mcp-apps/desktop-executor'
+import { useMcpAppLayout } from '../../stores/mcp-app-layout'
 
 export interface McpAppFrameProps {
   app: ToolAppAttachment

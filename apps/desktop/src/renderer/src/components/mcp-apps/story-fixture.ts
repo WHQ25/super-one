@@ -1,6 +1,6 @@
 import { mcpAppMessagePreview } from '@superone/shared/mcp-apps-content'
 import type { McpUiResourceMeta, ToolAppAttachment } from '@superone/shared/mcp-apps'
-import type { McpAppDesktopApi } from './desktop-executor'
+import type { McpAppDesktopApi } from '../../lib/mcp-apps/desktop-executor'
 import viewHtml from '../../../../test/fixtures/mcp-apps/fixture-view.html?raw'
 
 /** Bits & Bolts' real icon: one hard-coded dark stroke, tinted to the theme. */

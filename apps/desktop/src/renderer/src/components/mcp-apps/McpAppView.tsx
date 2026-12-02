@@ -1,8 +1,8 @@
 import { useContext, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
 import { boundedToolAppAttachment, type ToolAppAttachment } from '@superone/shared/mcp-apps'
 import { useChatStore, useSessionScope } from '@/stores/chat'
-import type { McpAppDesktopApi, McpAppRoute } from './desktop-executor'
-import { useMcpAppLayout } from './layout-store'
+import type { McpAppDesktopApi, McpAppRoute } from '@/lib/mcp-apps/desktop-executor'
+import { useMcpAppLayout } from '@/stores/mcp-app-layout'
 import { McpAppTranscriptRetention } from './transcript-retention'
 
 /** Transcript attachment. The persistent host owns its document and bridge. */

@@ -1,6 +1,6 @@
 import type { DockviewApi, IDockviewPanel } from 'dockview-core'
 import { useActivityPanelStore } from '@/stores/activity-panel'
-import { parkMcpAppFullscreenFrames, resumeMcpAppFullscreenFrames, useMcpAppLayout, type McpAppSurface } from '@/components/mcp-apps/layout-store'
+import { parkMcpAppFullscreenFrames, resumeMcpAppFullscreenFrames, useMcpAppLayout, type McpAppSurface } from '@/stores/mcp-app-layout'
 import { exitMaximizedDock } from './activity-panel-api'
 
 const panelId = (key: string) => `mcp-app:${key}`

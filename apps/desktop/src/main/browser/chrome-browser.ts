@@ -16,7 +16,7 @@ import {
   type PageScriptExecutor,
   type PageScriptInput,
 } from '@superone/shared/browser-automation-ops'
-import { resolveNavigateUrl } from '@superone/shared/browser-automation-scripts'
+import { elementExpression, resolveNavigateUrl } from '@superone/shared/browser-automation-scripts'
 import { chromeBridgeHub, type ChromeBridgeHub } from './chrome-bridge-hub'
 import { noteChromePageDownload, recordChromePageDownload } from './chrome-download-feed'
 import {
@@ -584,7 +584,7 @@ function readConsole(browser: string, tabId: number, query: unknown): ConsoleEnt
 async function screenshot(info: TrackedTab, exec: PageScriptExecutor, selector: unknown, signal?: AbortSignal): Promise<unknown> {
   let clip: { x: number; y: number; width: number; height: number; scale: number } | undefined
   if (typeof selector === 'string' && selector) {
-    const box = await exec(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return null; el.scrollIntoView({ block: 'center', inline: 'center' }); const b = el.getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width, height: b.height, vw: innerWidth, vh: innerHeight }; })()`) as { x: number; y: number; width: number; height: number; vw: number; vh: number } | null
+    const box = await exec(`(() => { const el = ${elementExpression(selector)}; if (!el) return null; el.scrollIntoView({ block: 'center', inline: 'center' }); const b = el.getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width, height: b.height, vw: innerWidth, vh: innerHeight }; })()`) as { x: number; y: number; width: number; height: number; vw: number; vh: number } | null
     if (!box) throw new Error(`No element matches selector: ${selector}`)
     const x = Math.max(0, Math.floor(box.x))
     const y = Math.max(0, Math.floor(box.y))

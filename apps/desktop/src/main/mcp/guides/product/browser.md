@@ -35,6 +35,26 @@ browser_memory_read   list topics or read one topic of personal website experien
 browser_memory_write  save, update, deprecate or restore one topic
 ```
 
+## Refs, diffs and waiting
+
+Snapshot elements and tree nodes carry a ref such as `@e12`. Any `selector`
+argument accepts a ref in place of CSS. A ref names one DOM node until that
+node leaves the page; a stale ref fails with a request to snapshot again.
+Refs reach into open shadow roots and same-origin iframes. Refs are not
+durable across page loads: saved flows and memory notes need CSS selectors.
+`browser_query` returns both.
+
+The `state` column lists what the agent cannot see from the name, for example
+`disabled`, `checked`, `expanded`, `focused`, `value="…"` or `offscreen`.
+After the first snapshot of a page, `diff:true` returns only the elements
+that were added or changed (`change` column), plus `removed` refs.
+
+Each `browser_act` action waits up to 5 seconds for its target to exist and
+to be visible, enabled and still. Trusted (CDP) pointer actions also wait
+until no overlay covers the target. On timeout the error names the reason,
+for example `button#save is disabled` or `covered by div.modal-backdrop`.
+Use `browser_wait_for` only for page states that are not an action's target.
+
 ## User's browser
 
 When a Chromium browser has the SuperOne extension connected, the same tools

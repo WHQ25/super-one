@@ -8,6 +8,7 @@ import {
   INSTALL_BROWSER_CAPTURE_PROBE_SCRIPT,
   REMOVE_BROWSER_CAPTURE_PROBE_SCRIPT,
 } from './browser-capture-readiness'
+import { elementExpression } from '@superone/shared/browser-automation-scripts'
 import { fitScreenshotWidth } from './screenshot-fit'
 import { CaptureBudget, nextPaint, settleWithin } from './browser-capture-budget'
 
@@ -127,7 +128,7 @@ export async function captureBrowserScreenshot(
       const target = (await budget.stage('selector', browserExecJs(
         id,
         `(() => {
-          const el = document.querySelector(${JSON.stringify(selector)});
+          const el = ${elementExpression(selector)};
           if (!el) return null;
           const b = el.getBoundingClientRect();
           return {

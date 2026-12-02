@@ -190,7 +190,7 @@ export function MultiHostProjectList(props: MultiHostProjectListProps) {
         onNewSession={props.onNewSession}
         offline={bucket.connection === 'offline'}
         repoIdentity={checkout.repoIdentity}
-        sessionPresentation={presenterFor(bucket, folder.name, folder.path)}
+        sessionPresentation={presenterFor(bucket, folder.name, folder.path, checkout.repoIdentity)}
         focusEnvironmentId={bucket.environmentId}
       />
     )

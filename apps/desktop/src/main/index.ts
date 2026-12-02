@@ -3614,6 +3614,19 @@ function registerIpcHandlers(): void {
     return resolveGitMentionCapabilities(folderPath, { refresh: refresh === true })
   })
 
+  ipcMain.handle(
+    AgentIpcChannels.GIT_REF_STATES,
+    async (
+      _event,
+      folderPath: string,
+      repoIdentity: string | null | undefined,
+      refs: Array<{ kind: 'issue' | 'pr'; number: string }>,
+    ) => {
+      const { resolveGitHubRefStates } = await import('./git/mention-refs')
+      return resolveGitHubRefStates(folderPath, repoIdentity, Array.isArray(refs) ? refs : [])
+    },
+  )
+
   ipcMain.handle(AgentIpcChannels.GIT_SWITCH_BRANCH, async (_event, folderPath: string, branch: string) => {
     try {
       if (parseRemoteProjectKey(folderPath)) {

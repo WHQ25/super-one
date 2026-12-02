@@ -16,9 +16,23 @@ export type SessionTagMatch = 'any' | 'all'
  * high-cardinality and one-off, unlike topic labels, so `session_tag_list`
  * keeps them out of the reuse vocabulary unless asked for.
  */
-export const SESSION_REF_TAG_PATTERN = /^(issue|pr)-\d+$/
+export const SESSION_REF_TAG_PATTERN = /^(issue|pr)-(\d+)$/
+
+export type SessionRefTagKind = 'issue' | 'pr'
+
+export interface ParsedSessionRefTag {
+  tag: string
+  kind: SessionRefTagKind
+  number: string
+}
 
 export type SessionTagKind = 'label' | 'ref' | 'all'
+
+export function parseSessionRefTag(tag: string): ParsedSessionRefTag | null {
+  const match = SESSION_REF_TAG_PATTERN.exec(tag)
+  if (!match) return null
+  return { tag, kind: match[1] as SessionRefTagKind, number: match[2]! }
+}
 
 export function isSessionRefTag(tag: string): boolean {
   return SESSION_REF_TAG_PATTERN.test(tag)

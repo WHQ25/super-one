@@ -501,7 +501,10 @@ function FocusResidentActions({
 
 function presenterForFolder(environments: EnvironmentBucket[], folder: RecentFolder, localHostLabel: string) {
   const bucket = environments.find((item) => item.checkouts.some((checkout) => checkout.pathKey === folder.path))
-  if (bucket) return presenterFor(bucket, folder.name, folder.path)
+  if (bucket) {
+    const checkout = bucket.checkouts.find((item) => item.pathKey === folder.path)
+    return presenterFor(bucket, folder.name, folder.path, checkout?.repoIdentity ?? null)
+  }
   return presenterFor(
     { label: localHostLabel, kind: 'local', connection: 'connected' },
     folder.name,

@@ -460,6 +460,7 @@ const HANDLERS: Readonly<Record<string, (payload: unknown, ctx: RpcContext, meth
   'git.createBranch': (payload, ctx) => handleGitCreateBranch(payload, ctx),
   'git.worktrees': (payload, ctx) => handleGitWorktrees(payload, ctx),
   'git.mentionRefs': (payload, ctx) => handleGitMentionRefs(payload, ctx),
+  'git.refStates': (payload, ctx) => handleGitRefStates(payload, ctx),
   'git.mentionCapabilities': (payload, ctx) => handleGitMentionCapabilities(payload, ctx),
   'git.worktreeActivate': (payload, ctx) => handleGitWorktreeActivate(payload, ctx),
   'git.worktreeRollback': (payload, ctx) => handleGitWorktreeRollback(payload, ctx),
@@ -1847,6 +1848,30 @@ async function handleGitMentionRefs(payload: unknown, ctx: RpcContext): Promise<
         String(p.projectId ?? ''),
         p.kind,
         typeof p.query === 'string' ? p.query : '',
+        typeof p.cwd === 'string' ? p.cwd : null,
+      ),
+    }
+  } catch (err) {
+    return mapThrown(err)
+  }
+}
+
+async function handleGitRefStates(payload: unknown, ctx: RpcContext): Promise<RpcResult> {
+  const denied = requireScopes(ctx.client, OPERATION_SCOPES.readWorkspace)
+  if (denied) return denied
+  const p = asRecord(payload)
+  const rawRefs = Array.isArray(p.refs) ? p.refs : []
+  const refs = rawRefs.flatMap((entry) => {
+    const item = asRecord(entry)
+    if ((item.kind !== 'issue' && item.kind !== 'pr') || typeof item.number !== 'string') return []
+    return [{ kind: item.kind as 'issue' | 'pr', number: item.number }]
+  })
+  try {
+    return {
+      result: await ctx.workspaceGit.refStates(
+        String(p.projectId ?? ''),
+        typeof p.repoIdentity === 'string' ? p.repoIdentity : null,
+        refs,
         typeof p.cwd === 'string' ? p.cwd : null,
       ),
     }

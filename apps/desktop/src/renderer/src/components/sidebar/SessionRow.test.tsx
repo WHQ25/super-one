@@ -5,7 +5,8 @@ import userEvent from '@testing-library/user-event'
 import i18n from 'i18next'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionHistoryEntry } from '@superone/shared/agent-types'
-import type { SessionHoverModel } from '@/lib/multi-host/session-hover'
+import { setExternalLinkHandler } from '@/lib/external-link'
+import { clearSessionRefStateCache, type SessionHoverModel } from '@/lib/multi-host/session-hover'
 import { createDefaultPerSessionState, createDefaultProjectState, useChatStore } from '@/stores/chat'
 import { useRealtimeCallStore } from '@/stores/realtime-call'
 import { useScheduledSendsStore } from '@/stores/scheduled-sends'
@@ -493,6 +494,104 @@ describe('SessionRow hover card', () => {
 
     rerender(<SessionHoverBody model={hoverModel} tabs={[]} />)
     expect(document.querySelector('[data-session-hover-tabs]')).toBeNull()
+  })
+
+  it('extracts issue and pr ref tags into separate rows with state styling and clickable links', async () => {
+    const opened: string[] = []
+    const cleanup = setExternalLinkHandler((url) => opened.push(url))
+    clearSessionRefStateCache()
+    try {
+      const { rerender } = render(
+        <SessionHoverBody
+          model={{
+            ...hoverModel,
+            tags: ['issue-123', 'issue-124', 'sidebar', 'pr-456', 'pr-457'],
+            repoIdentity: 'git:https://github.com/acme/super-one.git',
+          }}
+          refStates={{
+            'issue-123': 'open',
+            'issue-124': 'closed',
+            'pr-456': 'merged',
+            'pr-457': 'closed',
+          }}
+        />,
+      )
+      const issuesRow = document.querySelector('[data-session-hover-issues]')
+      const prsRow = document.querySelector('[data-session-hover-prs]')
+      const tagsRow = document.querySelector('[data-session-hover-tags]')
+      expect(issuesRow).not.toBeNull()
+      expect(prsRow).not.toBeNull()
+      expect(issuesRow?.contains(screen.getByRole('button', { name: '#123' }))).toBe(true)
+      expect(prsRow?.contains(screen.getByRole('button', { name: '#456' }))).toBe(true)
+      expect(tagsRow?.textContent).toBe('sidebar')
+
+      const issueBtn = screen.getByRole('button', { name: '#123' })
+      const closedIssueBtn = screen.getByRole('button', { name: '#124' })
+      const mergedPrBtn = screen.getByRole('button', { name: '#456' })
+      const closedPrBtn = screen.getByRole('button', { name: '#457' })
+      expect(issueBtn.getAttribute('data-ref-state')).toBe('open')
+      expect(issueBtn.querySelector('svg')?.getAttribute('class')).toContain('text-success')
+      expect(closedIssueBtn.getAttribute('data-ref-state')).toBe('closed')
+      expect(closedIssueBtn.querySelector('svg')?.getAttribute('class')).toContain('text-violet-600')
+      expect(mergedPrBtn.getAttribute('data-ref-state')).toBe('merged')
+      expect(mergedPrBtn.querySelector('svg')?.getAttribute('class')).toContain('text-violet-600')
+      expect(closedPrBtn.getAttribute('data-ref-state')).toBe('closed')
+      expect(closedPrBtn.querySelector('svg')?.getAttribute('class')).toContain('text-destructive')
+      expect(issueBtn.querySelector('span')?.className).toContain('group-hover/ref:underline')
+
+      fireEvent.click(issueBtn)
+      fireEvent.click(mergedPrBtn)
+      expect(opened).toEqual([
+        'https://github.com/acme/super-one/issues/123',
+        'https://github.com/acme/super-one/pull/456',
+      ])
+
+      rerender(
+        <SessionHoverBody
+          model={{
+            ...hoverModel,
+            tags: ['issue-42'],
+            repoIdentity: null,
+          }}
+        />,
+      )
+      expect(document.querySelector('[data-session-hover-prs]')).toBeNull()
+      expect(document.querySelector('[data-session-hover-tags]')).toBeNull()
+      expect(screen.queryByRole('button', { name: '#42' })).toBeNull()
+      expect(screen.getByText('#42')).toBeInTheDocument()
+
+      const previousGetStates = window.app.getGitHubRefStates
+      const getGitHubRefStates = vi.fn(async () => ({ 'pr-99': 'merged' as const }))
+      Object.assign(window.app, { getGitHubRefStates })
+      try {
+        render(
+          <SessionHoverCard
+            open
+            model={{
+              ...hoverModel,
+              projectPath: '/repo',
+              tags: ['pr-99'],
+              repoIdentity: 'git:https://github.com/acme/super-one.git',
+            }}
+          >
+            <SessionHoverCardTrigger>
+              <button type="button">row</button>
+            </SessionHoverCardTrigger>
+          </SessionHoverCard>,
+        )
+        const livePr = await screen.findByRole('button', { name: '#99' })
+        expect(getGitHubRefStates).toHaveBeenCalledWith(
+          '/repo',
+          'git:https://github.com/acme/super-one.git',
+          [{ kind: 'pr', number: '99' }],
+        )
+        await vi.waitFor(() => expect(livePr.getAttribute('data-ref-state')).toBe('merged'))
+      } finally {
+        Object.assign(window.app, { getGitHubRefStates: previousGetStates })
+      }
+    } finally {
+      cleanup()
+    }
   })
 })
 

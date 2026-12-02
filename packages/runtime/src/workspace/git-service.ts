@@ -10,8 +10,11 @@ import {
   fetchRemoteCommands,
   checkoutExistingBranch,
   readLocalBranchNames,
+  getGitHubRefStates,
   listGitMentionRefs,
+  parseGitHubOwnerRepo,
   probeGitMentionCapabilities,
+  type GitHubRefStateInput,
   type GitMentionRunners,
   activateWorktree as activateWorktreeAt,
   rollbackCollabWorktree,
@@ -43,7 +46,7 @@ import {
   type WorktreeGit,
 } from '@superone/runtime/git'
 import type { WorkspaceProjects } from './workspace-projects'
-import type { GitMentionCapabilities, GitMentionRefKind, GitMentionRefsResult } from '@superone/shared/git-mention-query'
+import type { GitHubItemState, GitMentionCapabilities, GitMentionRefKind, GitMentionRefsResult } from '@superone/shared/git-mention-query'
 import type { BranchImportConflictMode, BranchImportResult, BranchRelation, BranchTip, GitBundleExportResult } from '@superone/shared/agent-types'
 
 /** GitHub round-trips for `@gh`; a popup must never wait longer than this. */
@@ -281,6 +284,19 @@ export class WorkspaceGitService {
   /** What the `@git` / `@gh` portals may offer for the project (or one of its worktrees). */
   async mentionCapabilities(projectId: string, absolutePath?: string | null): Promise<GitMentionCapabilities> {
     return probeGitMentionCapabilities(await this.mentionRunners(projectId, absolutePath))
+  }
+
+  async refStates(
+    projectId: string,
+    repoIdentity: string | null | undefined,
+    refs: readonly GitHubRefStateInput[],
+    absolutePath?: string | null,
+  ): Promise<Record<string, GitHubItemState>> {
+    const repo = parseGitHubOwnerRepo(repoIdentity)
+    if (!repo || refs.length === 0) return {}
+    const { gh } = await this.mentionRunners(projectId, absolutePath)
+    if (!gh) return {}
+    return getGitHubRefStates(repo.owner, repo.name, refs, gh)
   }
 
   private async mentionRunners(projectId: string, absolutePath?: string | null): Promise<GitMentionRunners> {

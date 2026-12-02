@@ -4,6 +4,7 @@ import {
   isSessionRefTag,
   normalizeSessionTag,
   normalizeSessionTagList,
+  parseSessionRefTag,
   parseSessionTagKind,
   parseSessionTagMatch,
   parseSessionTagOp,
@@ -96,6 +97,9 @@ describe('isSessionRefTag / parseSessionTagKind', () => {
     expect(isSessionRefTag('issue')).toBe(false)
     expect(isSessionRefTag('mr-12')).toBe(false)
     expect(isSessionRefTag('oauth')).toBe(false)
+    expect(parseSessionRefTag('issue-123')).toEqual({ tag: 'issue-123', kind: 'issue', number: '123' })
+    expect(parseSessionRefTag('pr-7')).toEqual({ tag: 'pr-7', kind: 'pr', number: '7' })
+    expect(parseSessionRefTag('oauth')).toBeNull()
   })
 
   it('defaults kind to label and rejects unknown values', () => {

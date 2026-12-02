@@ -54,11 +54,14 @@ export { checkoutExistingBranch, localBranchList, localBranchNames, readLocalBra
 export type { LocalBranchList } from './branch-refs'
 export {
   filterRankGitMentionRefs,
+  getGitHubRefStates,
   gitMentionRefsFailure,
   listGitMentionRefs,
+  parseGitHubOwnerRepo,
   probeGitMentionCapabilities,
   rankGitMentionRefs,
   scanGitMentionRefs,
+  type GitHubRefStateInput,
   type GitMentionRunner,
   type GitMentionRunners,
   type GitMentionScanKind,

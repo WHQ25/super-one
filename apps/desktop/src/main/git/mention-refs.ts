@@ -4,12 +4,16 @@
  * RPC. Both the IPC handler and the phone's `list_git_mention_refs` command go
  * through this so the two surfaces cannot drift.
  */
+import { homedir } from 'node:os'
 import {
   filterRankGitMentionRefs,
+  getGitHubRefStates,
   gitMentionRefsFailure,
   listGitMentionRefs,
+  parseGitHubOwnerRepo,
   probeGitMentionCapabilities,
   scanGitMentionRefs,
+  type GitHubRefStateInput,
   type GitMentionRunners,
   type GitMentionScanKind,
   type GitRunOptions,
@@ -18,6 +22,7 @@ import { ghRun, gitRun } from './git-run'
 import {
   GIT_MENTION_CAPABILITIES_UNKNOWN,
   GIT_MENTION_REF_LIMIT,
+  type GitHubItemState,
   type GitMentionCapabilities,
   type GitMentionRefKind,
   type GitMentionRefsResult,
@@ -129,4 +134,21 @@ async function probeLocalGitMentionCapabilities(folderPath: string): Promise<Git
   } catch {
     return GIT_MENTION_CAPABILITIES_UNKNOWN
   }
+}
+
+export async function resolveGitHubRefStates(
+  folderPath: string,
+  repoIdentity: string | null | undefined,
+  refs: readonly GitHubRefStateInput[],
+): Promise<Record<string, GitHubItemState>> {
+  const repo = parseGitHubOwnerRepo(repoIdentity)
+  if (!repo || refs.length === 0) return {}
+  if (parseRemoteProjectKey(folderPath)) {
+    const { getEnvironmentHost } = await import('../environment')
+    const { getRemoteGitHubRefStates } = await import('../environment/remote-file-tree')
+    const remoteStates = await getRemoteGitHubRefStates(getEnvironmentHost(), folderPath, repoIdentity, refs)
+    if (remoteStates !== null) return remoteStates
+    return getGitHubRefStates(repo.owner, repo.name, refs, (args) => ghRun(homedir(), args, GH_TIMEOUT_MS))
+  }
+  return getGitHubRefStates(repo.owner, repo.name, refs, (args) => ghRun(folderPath, args, GH_TIMEOUT_MS))
 }

@@ -1,6 +1,9 @@
 import type { SessionHistoryEntry, WorktreeEntry } from '@superone/shared/agent-types'
 import type { NodeLinkPath } from '@superone/shared/environment/node-route'
+import type { GitHubItemState } from '@superone/shared/git-mention-query'
+import { repoIdentityRemote } from '@superone/shared/git-remote-url'
 import { hostPathsEqual, parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
+import { parseSessionRefTag, type ParsedSessionRefTag } from '@superone/shared/session-tags'
 import type { EnvironmentBucket, EnvironmentConnection, EnvironmentKind } from './types'
 
 export interface SessionHoverModel {
@@ -26,6 +29,7 @@ export interface SessionHoverModel {
   checkoutKind?: 'commit'
   lastActiveAt: string
   tags: string[]
+  repoIdentity?: string | null
 }
 
 export type WorktreeCheckoutLabel =
@@ -64,6 +68,98 @@ export function worktreeCheckoutLabel(
 
 type HoverEnvironment = Pick<EnvironmentBucket, 'label' | 'kind' | 'connection' | 'path'>
 
+export type SessionRefStateMap = Record<string, GitHubItemState>
+
+const REF_STATE_TTL_MS = 5 * 60 * 1000
+
+const refStateValues = new Map<string, { state: GitHubItemState; expiresAt: number }>()
+const refStateInFlight = new Map<string, Promise<SessionRefStateMap>>()
+
+export function clearSessionRefStateCache(): void {
+  refStateValues.clear()
+  refStateInFlight.clear()
+}
+
+export async function fetchSessionRefStates(
+  folderPath: string,
+  repoIdentity: string | null | undefined,
+  refs: readonly ParsedSessionRefTag[],
+): Promise<SessionRefStateMap> {
+  const remote = repoIdentityRemote(repoIdentity)
+  if (!remote || !remote.startsWith('github.com/') || refs.length === 0) return {}
+
+  const now = Date.now()
+  const result: SessionRefStateMap = {}
+  const missing: ParsedSessionRefTag[] = []
+  for (const ref of refs) {
+    const cached = refStateValues.get(`${remote}\n${ref.tag}`)
+    if (cached && cached.expiresAt > now) {
+      result[ref.tag] = cached.state
+    } else {
+      missing.push(ref)
+    }
+  }
+  if (missing.length === 0) return result
+
+  const batchKey = `${remote}\n${missing.map((r) => r.tag).sort().join(',')}`
+  let pending = refStateInFlight.get(batchKey)
+  if (!pending) {
+    pending = window.app
+      .getGitHubRefStates(
+        folderPath,
+        repoIdentity,
+        missing.map((r) => ({ kind: r.kind, number: r.number })),
+      )
+      .then((fetched) => {
+        const expiresAt = Date.now() + REF_STATE_TTL_MS
+        for (const [tag, state] of Object.entries(fetched)) {
+          refStateValues.set(`${remote}\n${tag}`, { state, expiresAt })
+        }
+        return fetched
+      })
+      .catch(() => ({}))
+      .finally(() => {
+        refStateInFlight.delete(batchKey)
+      })
+    refStateInFlight.set(batchKey, pending)
+  }
+
+  return { ...result, ...(await pending) }
+}
+
+export function splitSessionHoverTags(tags: readonly string[]): {
+  issues: ParsedSessionRefTag[]
+  prs: ParsedSessionRefTag[]
+  labels: string[]
+} {
+  const issues: ParsedSessionRefTag[] = []
+  const prs: ParsedSessionRefTag[] = []
+  const labels: string[] = []
+  for (const tag of tags) {
+    const parsed = parseSessionRefTag(tag)
+    if (parsed?.kind === 'issue') issues.push(parsed)
+    else if (parsed?.kind === 'pr') prs.push(parsed)
+    else labels.push(tag)
+  }
+  return { issues, prs, labels }
+}
+
+export function sessionRefTagUrl(
+  repoIdentity: string | null | undefined,
+  ref: Pick<ParsedSessionRefTag, 'kind' | 'number'>,
+): string | null {
+  const remote = repoIdentityRemote(repoIdentity)
+  if (!remote) return null
+  if (remote.startsWith('gitlab.com/')) {
+    return ref.kind === 'issue'
+      ? `https://${remote}/-/issues/${ref.number}`
+      : `https://${remote}/-/merge_requests/${ref.number}`
+  }
+  return ref.kind === 'issue'
+    ? `https://${remote}/issues/${ref.number}`
+    : `https://${remote}/pull/${ref.number}`
+}
+
 /**
  * Card contents from the session list and the environment bucket. Nothing
  * here issues an RPC.
@@ -73,6 +169,7 @@ export function buildSessionHover(input: {
   bucket: HoverEnvironment
   projectName?: string | null
   projectPath?: string | null
+  repoIdentity?: string | null
 }): SessionHoverModel {
   const { session } = input
   const onWorktree = Boolean(session.worktreePath) || session.isWorktree === true
@@ -90,6 +187,7 @@ export function buildSessionHover(input: {
     ...(input.projectPath ? { projectPath: input.projectPath } : {}),
     lastActiveAt: session.lastActiveAt,
     tags: session.tags ?? [],
+    ...(input.repoIdentity !== undefined ? { repoIdentity: input.repoIdentity } : {}),
   }
 }
 
@@ -98,8 +196,13 @@ export interface SessionPresentation {
   environmentOffline: boolean
 }
 
-function environmentKey(bucket: HoverEnvironment, projectName: string | null, projectPath: string | null): string {
-  return [bucket.label, bucket.kind, bucket.connection, bucket.path ?? '', projectName ?? '', projectPath ?? ''].join('\n')
+function environmentKey(
+  bucket: HoverEnvironment,
+  projectName: string | null,
+  projectPath: string | null,
+  repoIdentity: string | null,
+): string {
+  return [bucket.label, bucket.kind, bucket.connection, bucket.path ?? '', projectName ?? '', projectPath ?? '', repoIdentity ?? ''].join('\n')
 }
 
 const presentations = new WeakMap<SessionHistoryEntry, { key: string; value: SessionPresentation }>()
@@ -113,9 +216,10 @@ export function sessionPresentation(
   bucket: HoverEnvironment,
   projectName: string | null = null,
   projectPath: string | null = null,
+  repoIdentity: string | null = null,
 ): SessionPresentation {
   const key = [
-    environmentKey(bucket, projectName, projectPath),
+    environmentKey(bucket, projectName, projectPath, repoIdentity),
     session.gitBranch ?? '',
     session.worktreePath ?? '',
     session.isWorktree ? '1' : '0',
@@ -123,7 +227,7 @@ export function sessionPresentation(
   const hit = presentations.get(session)
   if (hit?.key === key) return hit.value
   const value = {
-    hover: buildSessionHover({ session, bucket, projectName, projectPath }),
+    hover: buildSessionHover({ session, bucket, projectName, projectPath, repoIdentity }),
     environmentOffline: bucket.connection === 'offline',
   }
   presentations.set(session, { key, value })
@@ -137,12 +241,13 @@ export function presenterFor(
   bucket: HoverEnvironment,
   projectName: string | null = null,
   projectPath: string | null = null,
+  repoIdentity: string | null = null,
 ): (session: SessionHistoryEntry) => SessionPresentation {
-  const key = environmentKey(bucket, projectName, projectPath)
+  const key = environmentKey(bucket, projectName, projectPath, repoIdentity)
   let presenter = presenters.get(key)
   if (!presenter) {
     const environment = { label: bucket.label, kind: bucket.kind, connection: bucket.connection, path: bucket.path }
-    presenter = (session) => sessionPresentation(session, environment, projectName, projectPath)
+    presenter = (session) => sessionPresentation(session, environment, projectName, projectPath, repoIdentity)
     presenters.set(key, presenter)
   }
   return presenter

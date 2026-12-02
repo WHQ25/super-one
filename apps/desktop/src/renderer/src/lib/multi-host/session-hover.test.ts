@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { SessionHistoryEntry } from '@superone/shared/agent-types'
-import { buildSessionHover, presenterFor, sessionPresentation, worktreeCheckoutLabel, worktreeInfoRoot } from './session-hover'
+import { buildSessionHover, presenterFor, sessionPresentation, sessionRefTagUrl, splitSessionHoverTags, worktreeCheckoutLabel, worktreeInfoRoot } from './session-hover'
 
 function session(extra?: Partial<SessionHistoryEntry>): SessionHistoryEntry {
   return {
@@ -125,5 +125,23 @@ describe('sessionPresentation', () => {
     expect(presenterFor(bucket, 'app')).not.toBe(presenterFor(bucket, 'web'))
     expect(presenterFor(bucket, 'app')(row).hover.projectName).toBe('app')
     expect(presenterFor(bucket, 'web')(row).hover.projectName).toBe('web')
+  })
+})
+
+describe('splitSessionHoverTags / sessionRefTagUrl', () => {
+  it('separates issue-N, pr-N, and regular label tags', () => {
+    expect(splitSessionHoverTags(['sidebar', 'issue-123', 'ui', 'pr-456'])).toEqual({
+      issues: [{ tag: 'issue-123', kind: 'issue', number: '123' }],
+      prs: [{ tag: 'pr-456', kind: 'pr', number: '456' }],
+      labels: ['sidebar', 'ui'],
+    })
+  })
+
+  it('builds GitHub and GitLab issue/PR URLs from repoIdentity', () => {
+    expect(sessionRefTagUrl('git:git@github.com:Acme/App.git', { kind: 'issue', number: '12' })).toBe('https://github.com/acme/app/issues/12')
+    expect(sessionRefTagUrl('git:https://github.com/Acme/App.git', { kind: 'pr', number: '34' })).toBe('https://github.com/acme/app/pull/34')
+    expect(sessionRefTagUrl('git:https://gitlab.com/Acme/App.git', { kind: 'issue', number: '5' })).toBe('https://gitlab.com/acme/app/-/issues/5')
+    expect(sessionRefTagUrl('git:https://gitlab.com/Acme/App.git', { kind: 'pr', number: '6' })).toBe('https://gitlab.com/acme/app/-/merge_requests/6')
+    expect(sessionRefTagUrl(null, { kind: 'issue', number: '12' })).toBeNull()
   })
 })

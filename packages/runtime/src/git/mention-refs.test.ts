@@ -4,7 +4,7 @@ import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gitRun } from './run'
-import { listGitMentionRefs, probeGitMentionCapabilities, scanGitMentionRefs } from './mention-refs'
+import { getGitHubRefStates, listGitMentionRefs, parseGitHubOwnerRepo, probeGitMentionCapabilities, scanGitMentionRefs } from './mention-refs'
 
 function git(cwd: string, ...args: string[]): string {
   return execFileSync('git', args, { cwd, encoding: 'utf8' }).trim()
@@ -244,5 +244,49 @@ describe('GitHub kinds through gh', () => {
     } finally {
       rmSync(plain, { recursive: true, force: true })
     }
+  })
+})
+
+describe('parseGitHubOwnerRepo / getGitHubRefStates', () => {
+  it('parses GitHub owner and repo from repoIdentity', () => {
+    expect(parseGitHubOwnerRepo('git:git@github.com:WHQ25/super-one.git')).toEqual({ owner: 'whq25', name: 'super-one' })
+    expect(parseGitHubOwnerRepo('git:https://gitlab.com/acme/app.git')).toBeNull()
+    expect(parseGitHubOwnerRepo(null)).toBeNull()
+  })
+
+  it('batches issue and PR states in a single gh api graphql call', async () => {
+    const calls: string[][] = []
+    const gh = async (args: string[]) => {
+      calls.push(args)
+      return JSON.stringify({
+        data: {
+          repository: {
+            r0: { state: 'OPEN' },
+            r1: { state: 'CLOSED' },
+            r2: { state: 'MERGED', isDraft: false },
+            r3: { state: 'OPEN', isDraft: true },
+          },
+        },
+      })
+    }
+    const states = await getGitHubRefStates(
+      'whq25',
+      'super-one',
+      [
+        { kind: 'issue', number: '12' },
+        { kind: 'issue', number: '34' },
+        { kind: 'pr', number: '56' },
+        { kind: 'pr', number: '78' },
+      ],
+      gh,
+    )
+    expect(calls).toHaveLength(1)
+    expect(calls[0]?.slice(0, 6)).toEqual(['api', 'graphql', '-F', 'owner=whq25', '-F', 'name=super-one'])
+    expect(states).toEqual({
+      'issue-12': 'open',
+      'issue-34': 'closed',
+      'pr-56': 'merged',
+      'pr-78': 'draft',
+    })
   })
 })

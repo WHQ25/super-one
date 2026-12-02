@@ -53,9 +53,9 @@ export function SessionFocusList({ folderPath, sessionId, props }: {
 
   const projectRows = (project: FocusChildProject, bucket: EnvironmentBucket) => {
     const page = pages[project.path]
-    const name = props.folders.find((folder) => folder.path === project.path)?.name
-      ?? bucket.checkouts.find((checkout) => checkout.pathKey === project.path)?.name ?? ''
-    const present = presenterFor(bucket, name, project.path)
+    const checkout = bucket.checkouts.find((item) => item.pathKey === project.path)
+    const name = props.folders.find((folder) => folder.path === project.path)?.name ?? checkout?.name ?? ''
+    const present = presenterFor(bucket, name, project.path, checkout?.repoIdentity ?? null)
     return page?.sessions.map((child) => {
       const presentation = present(child)
       return <SessionRow

@@ -18,6 +18,7 @@ import {
   type GitMentionRefKind,
   type GitMentionRefsResult,
 } from '@superone/shared/git-mention-query'
+import { repoIdentityRemote } from '@superone/shared/git-remote-url'
 import { compareMentionMatchKeys, gitMentionRefMatchKey } from '@superone/shared/mention-match-tier'
 import { isGhMissingError } from './gh-run'
 import { isNotGitRepoError } from './sanitize-ref'
@@ -224,6 +225,57 @@ async function listGitHubItems(kind: GitHubRefKind, needle: string, gh: GitMenti
   }
   const seen = new Set(exact.map((r) => r.id))
   return [...exact, ...searched.filter((r) => !seen.has(r.id))]
+}
+
+export interface GitHubRefStateInput {
+  kind: GitHubRefKind
+  number: string
+}
+
+export function parseGitHubOwnerRepo(repoIdentity: string | null | undefined): { owner: string; name: string } | null {
+  const remote = repoIdentityRemote(repoIdentity)
+  if (!remote || !remote.startsWith('github.com/')) return null
+  const parts = remote.slice('github.com/'.length).split('/').filter(Boolean)
+  if (parts.length !== 2) return null
+  return { owner: parts[0]!, name: parts[1]! }
+}
+
+export async function getGitHubRefStates(
+  owner: string,
+  name: string,
+  refs: readonly GitHubRefStateInput[],
+  gh: GitMentionRunner,
+): Promise<Record<string, GitHubItemState>> {
+  const unique = new Map<string, GitHubRefStateInput>()
+  for (const ref of refs) {
+    if (!/^\d+$/.test(ref.number)) continue
+    unique.set(`${ref.kind}-${ref.number}`, ref)
+  }
+  if (unique.size === 0) return {}
+
+  const entries = [...unique.entries()]
+  const fields = entries.map(([, ref], index) => (
+    ref.kind === 'issue'
+      ? `r${index}: issue(number: ${ref.number}) { state }`
+      : `r${index}: pullRequest(number: ${ref.number}) { state isDraft }`
+  ))
+  const query = `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${fields.join(' ')} } }`
+  const raw = await gh(['api', 'graphql', '-F', `owner=${owner}`, '-F', `name=${name}`, '-f', `query=${query}`])
+  const parsed = JSON.parse(raw || '{}') as {
+    data?: {
+      repository?: Record<string, { state?: string; isDraft?: boolean } | null>
+    }
+  }
+  const repo = parsed.data?.repository
+  if (!repo) return {}
+
+  const out: Record<string, GitHubItemState> = {}
+  entries.forEach(([tag], index) => {
+    const item = repo[`r${index}`]
+    if (!item?.state) return
+    out[tag] = ghItemState({ number: 0, title: '', state: item.state, isDraft: item.isDraft })
+  })
+  return out
 }
 
 async function scanBranches(run: GitMentionRunner): Promise<GitMentionRef[]> {

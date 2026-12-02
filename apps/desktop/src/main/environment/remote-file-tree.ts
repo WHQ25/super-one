@@ -949,6 +949,12 @@ type RemoteGitGateway = {
     opts?: { cwd?: string },
   ) => Promise<unknown>
   gitMentionCapabilities?: (projectId: string, opts?: { cwd?: string }) => Promise<unknown>
+  gitRefStates?: (
+    projectId: string,
+    repoIdentity: string | null | undefined,
+    refs: ReadonlyArray<{ kind: 'issue' | 'pr'; number: string }>,
+    opts?: { cwd?: string },
+  ) => Promise<unknown>
 }
 
 function asRemoteGitGateway(gw: unknown): RemoteGitGateway | null {
@@ -1206,6 +1212,48 @@ export async function getRemoteGitMentionRefs(
     // The node rejects unknown methods; treat that as an old node, not a repo error.
     if (/unknown method|not found|unsupported/i.test(message)) return { ok: false, reason: 'unsupported' }
     return { ok: false, reason: 'error', error: message }
+  }
+}
+
+export async function getRemoteGitHubRefStates(
+  host: EnvironmentHost,
+  folderPath: string,
+  repoIdentity: string | null | undefined,
+  refs: ReadonlyArray<{ kind: 'issue' | 'pr'; number: string }>,
+): Promise<Record<string, 'open' | 'closed' | 'merged' | 'draft'> | null> {
+  const remote = parseRemoteProjectKey(folderPath)
+  if (!remote) return null
+  const known = host.connections.listKnown().find((k) => k.connectionId === remote.connectionId)
+  if (!known) return null
+  const gw = asRemoteGitGateway(host.getGateway(known.environmentId))
+  if (!gw?.gitRefStates) return null
+
+  const asStateMap = (raw: unknown): Record<string, 'open' | 'closed' | 'merged' | 'draft'> => {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {}
+    const out: Record<string, 'open' | 'closed' | 'merged' | 'draft'> = {}
+    for (const [k, v] of Object.entries(raw)) {
+      if (v === 'open' || v === 'closed' || v === 'merged' || v === 'draft') out[k] = v
+    }
+    return out
+  }
+
+  try {
+    const ctx = await resolveRemoteProjectContext(host, folderPath, { registerIfMissing: false })
+    if (ctx) return asStateMap(await gw.gitRefStates(ctx.projectId, repoIdentity, refs))
+
+    const projects = await host.listProjects(remote.connectionId)
+    for (const p of projects) {
+      try {
+        return asStateMap(await gw.gitRefStates(p.projectId, repoIdentity, refs, { cwd: remote.path }))
+      } catch {
+        /* not a worktree of this project */
+      }
+    }
+    return {}
+  } catch (err) {
+    const message = (err as Error)?.message || ''
+    if (/unknown method|not found|unsupported/i.test(message)) return null
+    throw err
   }
 }
 

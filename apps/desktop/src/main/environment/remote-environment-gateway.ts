@@ -818,6 +818,20 @@ export class RemoteEnvironmentGateway implements EnvironmentGateway {
     })
   }
 
+  async gitRefStates(
+    projectId: string,
+    repoIdentity: string | null | undefined,
+    refs: ReadonlyArray<{ kind: 'issue' | 'pr'; number: string }>,
+    opts?: { cwd?: string },
+  ): Promise<unknown> {
+    return this.client.rpc('git.refStates', {
+      projectId,
+      repoIdentity: repoIdentity ?? null,
+      refs,
+      ...(opts?.cwd ? { cwd: opts.cwd } : {}),
+    })
+  }
+
   async gitSwitchBranch(
     projectId: string,
     branch: string,

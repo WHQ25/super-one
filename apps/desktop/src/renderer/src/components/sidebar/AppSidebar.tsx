@@ -715,8 +715,9 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
   const pinPresentation = (session: (typeof pinnedSessions)[number]) => {
     const bucket = environments.find((item) => projectBelongsToHost(session.folderPath, item.connectionId))
     if (bucket) {
-      const projectName = bucket.checkouts.find((checkout) => checkout.pathKey === session.folderPath)?.name ?? session.folderName
-      return presenterFor(bucket, projectName, session.folderPath)(session)
+      const checkout = bucket.checkouts.find((item) => item.pathKey === session.folderPath)
+      const projectName = checkout?.name ?? session.folderName
+      return presenterFor(bucket, projectName, session.folderPath, checkout?.repoIdentity ?? null)(session)
     }
     if (parseRemoteProjectKey(session.folderPath)) return null
     return presenterFor(localHoverEnvironment, session.folderName, session.folderPath)(session)
@@ -1269,7 +1270,12 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
                         onRenameSession={handleRequestRenameSession}
                         onDeleteSession={handleRequestDeleteSession}
                         onNewSession={handleNewSession}
-                        sessionPresentation={presenterFor(localHoverEnvironment, folder.name, folder.path)}
+                        sessionPresentation={presenterFor(
+                          localHoverEnvironment,
+                          folder.name,
+                          folder.path,
+                          environments.flatMap((b) => b.checkouts).find((c) => c.pathKey === folder.path)?.repoIdentity ?? null,
+                        )}
                       />
                     )
                   })}

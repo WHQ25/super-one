@@ -204,6 +204,12 @@ export interface WorkspaceGitPort {
     absolutePath?: string | null,
   ): Promise<unknown>
   mentionCapabilities(projectId: string, absolutePath?: string | null): Promise<unknown>
+  refStates(
+    projectId: string,
+    repoIdentity: string | null | undefined,
+    refs: ReadonlyArray<{ kind: 'issue' | 'pr'; number: string }>,
+    absolutePath?: string | null,
+  ): Promise<unknown>
   isAllowedSessionCwd(projectId: string, cwd: string | null | undefined): Promise<boolean>
 }
 

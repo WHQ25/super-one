@@ -13,7 +13,7 @@ import type { McpbInstallRequest } from '@superone/shared/mcpb-types'
 import type { MobileAppDownloads } from '@superone/shared/mobile-updates'
 import type { TerminalCommandRule } from '@superone/shared/terminal-command-rules'
 import type { AttachmentOriginalStatus, ControllerPairingEvent, NodePairingEvent, DshPluginInstallSource, StageAttachmentOriginalRequest, FileEntryKind, PinnedSessionEntry, ScheduledSend, SettledSessionPage, WindowFoldStep, WindowMiniMode } from '@superone/shared/agent-types'
-import type { GitMentionCapabilities, GitMentionRefKind, GitMentionRefsResult } from '@superone/shared/git-mention-query'
+import type { GitHubItemState, GitHubRefKind, GitMentionCapabilities, GitMentionRefKind, GitMentionRefsResult } from '@superone/shared/git-mention-query'
 import type { ConsumerBinding, ConsumerId, Credential, EndpointOverride, Platform, ServiceEndpoint } from '@superone/shared/platform-registry'
 import type { DraftListEntry, DraftUpsertRequest, EnvironmentUsageReport, ExternalCliHarnessId, ExternalCliInstallEvent, ExternalCliInstallResult, ExternalCliUpdateCheckOptions, ExternalCliUpdateInfo, PairRemoteInput, ProjectSnapshot, RepairPairingInput } from '@superone/shared/environment'
 import type { IosSimulatorChrome, IosSimulatorCreateRequest, IosSimulatorDevice, IosSimulatorRuntimeOption, IosSimulatorStatus } from '@superone/shared/ios-simulator'
@@ -2544,6 +2544,12 @@ const appAPI = {
     refresh
       ? ipcRenderer.invoke(AgentIpcChannels.GIT_MENTION_CAPABILITIES, folderPath, true)
       : ipcRenderer.invoke(AgentIpcChannels.GIT_MENTION_CAPABILITIES, folderPath),
+  getGitHubRefStates: (
+    folderPath: string,
+    repoIdentity: string | null | undefined,
+    refs: ReadonlyArray<{ kind: GitHubRefKind; number: string }>,
+  ): Promise<Record<string, GitHubItemState>> =>
+    ipcRenderer.invoke(AgentIpcChannels.GIT_REF_STATES, folderPath, repoIdentity, refs),
   getGitDiffFile: (folderPath: string, filePath: string, staged: boolean) =>
     ipcRenderer.invoke(AgentIpcChannels.GIT_DIFF_FILE, folderPath, filePath, staged),
   getReviewSession: (sessionId: string, folderPath: string, fallbackMessages?: unknown[]) =>

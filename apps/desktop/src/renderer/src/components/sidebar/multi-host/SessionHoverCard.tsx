@@ -1,17 +1,45 @@
 import { useEffect, useMemo, useState, useSyncExternalStore, type ComponentType, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AppWindow, Blocks, Bug, File, FileDiff, Folder, GitCommit, GitFork, Globe, MessageCirclePlus, Puzzle, Route, Smartphone, Terminal } from 'lucide-react'
+import {
+  AppWindow,
+  Blocks,
+  Bug,
+  CircleCheck,
+  CircleDot,
+  File,
+  FileDiff,
+  Folder,
+  GitCommit,
+  GitFork,
+  GitMerge,
+  GitPullRequest,
+  GitPullRequestClosed,
+  GitPullRequestDraft,
+  Globe,
+  MessageCirclePlus,
+  Puzzle,
+  Route,
+  Smartphone,
+  Terminal,
+} from 'lucide-react'
+import type { GitHubItemState } from '@superone/shared/git-mention-query'
 import type { LayoutTabKind } from '@superone/shared/layout-control'
 import { projectSessionKey } from '@superone/shared/remote-resource-key'
+import type { ParsedSessionRefTag } from '@superone/shared/session-tags'
 import { cn } from '@superone/ui/lib/utils'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@superone/ui/components/ui/tooltip'
 import { formatCompactAge } from '@superone/shared/relative-time'
 import { activityDockRevision, subscribeActivityDockRevision } from '@/lib/activity/activity-dock-revision'
 import { sessionTerminalRevision, subscribeSessionTerminals } from '@/lib/activity/session-terminals'
+import { requestOpenExternalLink } from '@/lib/external-link'
 import {
+  fetchSessionRefStates,
+  sessionRefTagUrl,
+  splitSessionHoverTags,
   worktreeCheckoutLabel,
   worktreeInfoRoot,
   type SessionHoverModel,
+  type SessionRefStateMap,
   type WorktreeCheckoutLabel,
 } from '@/lib/multi-host/session-hover'
 import { sessionTabCounts, type SessionTabCount } from '@/lib/session-bound-tabs'
@@ -117,10 +145,95 @@ export function SessionHoverTabs({ tabs }: { tabs: SessionTabCount[] }) {
   )
 }
 
-export function SessionHoverBody({ model, tabs }: { model: SessionHoverModel; tabs?: SessionTabCount[] }) {
+function refIcon(kind: ParsedSessionRefTag['kind'], state: GitHubItemState | undefined) {
+  if (kind === 'issue') {
+    if (state === 'closed') return CircleCheck
+    return CircleDot
+  }
+  if (state === 'merged') return GitMerge
+  if (state === 'closed') return GitPullRequestClosed
+  if (state === 'draft') return GitPullRequestDraft
+  return GitPullRequest
+}
+
+function refStateClass(kind: ParsedSessionRefTag['kind'], state: GitHubItemState | undefined): string {
+  if (state === 'open') return 'text-success'
+  if (state === 'merged') return 'text-violet-600 dark:text-violet-400'
+  if (state === 'closed') return kind === 'issue' ? 'text-violet-600 dark:text-violet-400' : 'text-destructive'
+  if (state === 'draft') return 'text-muted-foreground/75'
+  return 'text-muted-foreground'
+}
+
+function SessionRefRow({
+  refs,
+  repoIdentity,
+  refStates,
+  dataAttr,
+}: {
+  refs: readonly ParsedSessionRefTag[]
+  repoIdentity: string | null | undefined
+  refStates: SessionRefStateMap | undefined
+  dataAttr: 'issues' | 'prs'
+}) {
+  if (refs.length === 0) return null
+  return (
+    <div
+      className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-muted-foreground"
+      {...(dataAttr === 'issues' ? { 'data-session-hover-issues': '' } : { 'data-session-hover-prs': '' })}
+    >
+      {refs.map((ref) => {
+        const state = refStates?.[ref.tag]
+        const Icon = refIcon(ref.kind, state)
+        const stateColor = refStateClass(ref.kind, state)
+        const href = sessionRefTagUrl(repoIdentity, ref)
+        const content = (
+          <>
+            <Icon className={cn('size-3 shrink-0', stateColor)} />
+            <span className={cn('tabular-nums', state === 'merged' && stateColor, href && 'group-hover/ref:underline')}>
+              #{ref.number}
+            </span>
+          </>
+        )
+        if (!href) {
+          return (
+            <span key={ref.tag} className="inline-flex items-center gap-1" data-ref-state={state}>
+              {content}
+            </span>
+          )
+        }
+        return (
+          <button
+            key={ref.tag}
+            type="button"
+            title={state ? `${href} (${state})` : href}
+            data-ref-state={state}
+            className="group/ref inline-flex cursor-pointer items-center gap-1 transition-colors hover:text-foreground"
+            onClick={(event) => {
+              event.stopPropagation()
+              requestOpenExternalLink(href)
+            }}
+          >
+            {content}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+export function SessionHoverBody({
+  model,
+  tabs,
+  refStates,
+}: {
+  model: SessionHoverModel
+  tabs?: SessionTabCount[]
+  refStates?: SessionRefStateMap
+}) {
   const { i18n } = useTranslation()
   const age = formatCompactAge(model.lastActiveAt, { locale: i18n.language })
   const openTabs = useSessionTabCounts(model, tabs)
+  const { issues, prs, labels } = splitSessionHoverTags(model.tags)
   return (
     <div className={cn('flex flex-col gap-2 text-xs', model.connection === 'offline' && 'opacity-80')} data-session-hover>
       <div className="flex items-baseline gap-2">
@@ -145,9 +258,11 @@ export function SessionHoverBody({ model, tabs }: { model: SessionHoverModel; ta
         )}
       </div>
       <SessionHoverTabs tabs={openTabs} />
-      {model.tags.length > 0 && (
-        <div className="flex flex-wrap gap-1">
-          {model.tags.map((tag) => (
+      <SessionRefRow refs={issues} repoIdentity={model.repoIdentity} refStates={refStates} dataAttr="issues" />
+      <SessionRefRow refs={prs} repoIdentity={model.repoIdentity} refStates={refStates} dataAttr="prs" />
+      {labels.length > 0 && (
+        <div className="flex flex-wrap gap-1" data-session-hover-tags>
+          {labels.map((tag) => (
             <span key={tag} className="rounded bg-muted px-1.5 py-px text-[11px]">{tag}</span>
           ))}
         </div>
@@ -193,6 +308,26 @@ function checkoutText(live: WorktreeCheckoutLabel | null, storedBranch: string |
   return { text: storedBranch, commit: false }
 }
 
+function useSessionRefStates(model: SessionHoverModel, shown: boolean): SessionRefStateMap {
+  const folderPath = model.worktreePath ?? model.projectPath ?? null
+  const tagsKey = model.tags.join('\n')
+  const [states, setStates] = useState<SessionRefStateMap>({})
+  useEffect(() => {
+    if (!shown || !folderPath || !model.repoIdentity || model.connection === 'offline') return
+    if (typeof window.app?.getGitHubRefStates !== 'function') return
+    const { issues, prs } = splitSessionHoverTags(model.tags)
+    const refs = [...issues, ...prs]
+    if (refs.length === 0) return
+    let cancelled = false
+    void fetchSessionRefStates(folderPath, model.repoIdentity, refs).then((next) => {
+      if (cancelled || Object.keys(next).length === 0) return
+      setStates((prev) => ({ ...prev, ...next }))
+    })
+    return () => { cancelled = true }
+  }, [shown, folderPath, model.repoIdentity, model.connection, tagsKey])
+  return states
+}
+
 export function SessionHoverCard({
   model,
   open,
@@ -206,13 +341,15 @@ export function SessionHoverCard({
 }) {
   const { t } = useTranslation()
   const [hovered, setHovered] = useState(false)
-  const live = useLiveCheckout(model, open ?? hovered)
+  const shownCard = open ?? hovered
+  const live = useLiveCheckout(model, shownCard)
+  const refStates = useSessionRefStates(model, shownCard)
   const checkout = checkoutText(live, model.worktreeName, t('chat.worktree.detachedLabel'))
   const shown = checkout.text === model.worktreeName && checkout.commit === (model.checkoutKind === 'commit')
     ? model
     : { ...model, worktreeName: checkout.text, ...(checkout.commit ? { checkoutKind: 'commit' as const } : { checkoutKind: undefined }) }
   return (
-    <SidebarHoverCard open={open} onOpenChange={setHovered} content={<SessionHoverBody model={shown} />}>
+    <SidebarHoverCard open={open} onOpenChange={setHovered} content={<SessionHoverBody model={shown} refStates={refStates} />}>
       {children}
     </SidebarHoverCard>
   )

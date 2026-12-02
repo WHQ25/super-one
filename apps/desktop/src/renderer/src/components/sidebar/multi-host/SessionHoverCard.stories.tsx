@@ -196,6 +196,56 @@ export const OpenTabsNarrow: Story = {
   ),
 }
 
+export const Dark: Story = {
+  args: { model: model(), children: null },
+  globals: { theme: 'dark' },
+  render: () => (
+    <Frame>
+      <SessionHoverBody
+        model={model({ tags: ['mobile', 'sidebar', 'issue-123', 'issue-124', 'pr-456', 'pr-457'], repoIdentity: 'git:https://github.com/WHQ25/super-one.git' })}
+        refStates={{ 'issue-123': 'open', 'issue-124': 'closed', 'pr-456': 'merged', 'pr-457': 'draft' }}
+      />
+    </Frame>
+  ),
+}
+
+export const IssueAndPrRefs: Story = {
+  name: 'Issue and PR ref links with states',
+  args: { model: model(), children: null },
+  render: () => (
+    <Frame>
+      <SessionHoverBody
+        model={model({
+          tags: ['issue-123', 'issue-124', 'pr-456', 'pr-457', 'pr-458', 'sidebar', 'ui'],
+          repoIdentity: 'git:https://github.com/WHQ25/super-one.git',
+        })}
+        refStates={{
+          'issue-123': 'open',
+          'issue-124': 'closed',
+          'pr-456': 'open',
+          'pr-457': 'merged',
+          'pr-458': 'draft',
+        }}
+      />
+    </Frame>
+  ),
+}
+
+export const IssueAndPrRefsNoRemote: Story = {
+  name: 'Issue and PR refs without repo remote',
+  args: { model: model(), children: null },
+  render: () => (
+    <Frame>
+      <SessionHoverBody
+        model={model({
+          tags: ['issue-42', 'pr-99'],
+          repoIdentity: null,
+        })}
+      />
+    </Frame>
+  ),
+}
+
 export const PinnedOpen: Story = {
   name: 'Open card beside the session row',
   args: { model: model(), children: null },

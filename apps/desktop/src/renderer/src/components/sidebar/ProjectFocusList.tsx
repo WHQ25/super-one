@@ -144,7 +144,7 @@ function ActiveFocusSessions({
           onRenameSession={props.onRenameSession}
           onDeleteSession={props.onDeleteSession}
           onNewSession={props.onNewSession}
-          sessionPresentation={presenterFor(bucket, checkout.name, checkout.pathKey)}
+          sessionPresentation={presenterFor(bucket, checkout.name, checkout.pathKey, checkout.repoIdentity)}
         />
         )
       })}
@@ -169,7 +169,7 @@ function SettledFocusSessions({
         .filter((checkout) => props.settledHasMore?.[checkout.pathKey])
         .map((checkout) => props.onLoadMoreSettled?.(checkout.pathKey))).then(() => {})}
       openingSessionId={props.openingSession && paths.includes(props.openingSession.folderPath) ? props.openingSession.sessionId : null}
-      presentation={(session) => presenterFor(bucket, session.folderName, session.folderPath)(session)}
+      presentation={(session) => presenterFor(bucket, session.folderName, session.folderPath, checkouts.find((c) => c.pathKey === session.folderPath)?.repoIdentity ?? null)(session)}
       onSwitchSession={(folderPath, sessionId) => props.onSwitchSession(folderPath, sessionId, { revealProject: false })}
       onPinSession={props.onPinSession}
       onSettleSession={props.onSettleSession}
@@ -278,7 +278,7 @@ export function ProjectFocusList({
       presentation={(path, session) => {
         const bucket = sections.find((section) => section.checkouts.some((checkout) => checkout.pathKey === path))?.bucket
         const checkout = bucket?.checkouts.find((entry) => entry.pathKey === path)
-        return bucket && checkout ? presenterFor(bucket, checkout.name, path)(session) : {}
+        return bucket && checkout ? presenterFor(bucket, checkout.name, path, checkout.repoIdentity)(session) : {}
       }}
     />
   )

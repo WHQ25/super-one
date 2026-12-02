@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { ContentBlock } from '@superone/shared/agent-types'
-import { collectSessionWorkflows } from './collect-session-workflows'
+import { collectSessionWorkflows } from '@superone/chat-view/presenters/collect-session-workflows'
 
 function workflowTool(
   id: string,

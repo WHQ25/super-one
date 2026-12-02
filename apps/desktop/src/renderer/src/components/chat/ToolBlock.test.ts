@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { countUnifiedDiffDelta, countPrefixedDiffDelta, computeLineDelta, parseQAPairs } from './tool-block-utils'
+import { countUnifiedDiffDelta, countPrefixedDiffDelta, computeLineDelta, parseQAPairs } from '@superone/chat-view/presenters/tool-block-utils'
 
 describe('countUnifiedDiffDelta', () => {
   it('should return null for empty string', () => {

@@ -14,7 +14,7 @@ import { toast } from 'sonner'
 import { Button } from '@superone/ui/components/ui/button'
 import { cn } from '@superone/ui/lib/utils'
 import { acpAgentIdForHarness, isAcpProtocolHarness } from '@superone/shared/acp-brand'
-import { resolveSessionIcon } from '@/components/harness/resolve-session-icon'
+import { resolveSessionIcon } from '@superone/ui/components/harness/resolve-session-icon'
 import { useAppStore } from '@/stores/app'
 
 type CatalogId = 'claude' | 'codex' | 'opencode' | 'cursor' | 'acp-grok' | 'acp-antigravity'

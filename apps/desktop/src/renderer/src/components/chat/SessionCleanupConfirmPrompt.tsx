@@ -12,7 +12,7 @@ import type {
   SessionCleanupConfirmSession,
 } from '@superone/shared/agent-types'
 import { cn } from '@superone/ui/lib/utils'
-import { resolveSessionIcon } from '@/components/harness/resolve-session-icon'
+import { resolveSessionIcon } from '@superone/ui/components/harness/resolve-session-icon'
 import { useMosaicStore } from '@/components/mosaic/mosaic-store'
 import { resolveProjectNameFromFolders, resolveProjectPathForOpen } from '@/lib/resolve-project-path'
 import { useAppStore } from '@/stores/app'

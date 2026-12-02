@@ -3,7 +3,7 @@ import type { PermissionRequest } from "@superone/shared/agent-types";
 import type { ReactNode } from "react";
 import { ComputerUseGrantPrompt } from "./ComputerUseGrantPrompt";
 import { ToolBlock } from "./ToolBlock";
-import type { ComputerOp } from "./computer-tool-display";
+import type { ComputerOp } from "@superone/chat-view/presenters/computer-tool-display";
 import type { RunContinuation } from "@superone/chat-view/presenters/run-display";
 import { RunSeed, seedRun } from "./run-story-seed";
 import { NestedToolContext } from "./nested-tool-context";

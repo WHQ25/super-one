@@ -9,7 +9,7 @@ import { Loader2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@superone/ui/components/ui/button'
 import logoUrl from '@/assets/logo-text-inline.png'
-import { resolveSessionIcon } from '@/components/harness/resolve-session-icon'
+import { resolveSessionIcon } from '@superone/ui/components/harness/resolve-session-icon'
 import { useAppStore } from '@/stores/app'
 
 export type HarnessAlignProgress = {

@@ -20,13 +20,13 @@ import {
   CopyableMarkdownPresenter,
   InsightBlockPresenter,
   type CopyableMarkdownRuntime,
-} from './presenters/CopyableMarkdown'
+} from '@superone/chat-view/presenters/CopyableMarkdown'
 
 export {
   normalizeCodeFences,
   splitByCodeFences,
   splitByInsightBlocks,
-} from './presenters/CopyableMarkdown'
+} from '@superone/chat-view/presenters/CopyableMarkdown'
 
 function SessionMarkdownLink({ href, children }: ComponentProps<'a'> & { node?: unknown }) {
   return <SessionChip href={href ?? ''} label={sessionChipLabel(children)} />

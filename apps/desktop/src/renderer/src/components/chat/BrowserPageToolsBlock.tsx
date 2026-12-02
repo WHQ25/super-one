@@ -6,7 +6,7 @@ import {
 import { BrowserFavicon } from '@/components/browser/BrowserFavicon'
 import { getStallColor, type StallLevel } from '@/lib/stall-utils'
 import { useBrowserStore } from '@/stores/browser'
-import { ToolIcon } from './ToolIcon'
+import { ToolIcon } from '@superone/chat-view/presenters/ToolIcon'
 import { PrettyJSONCodeBlock } from './tool-result-views'
 
 export interface BrowserPageToolsBlockProps extends Omit<

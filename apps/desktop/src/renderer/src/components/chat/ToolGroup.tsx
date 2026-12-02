@@ -1,11 +1,11 @@
 import type { ReactElement } from 'react'
 import type { ContentBlock } from '@superone/shared/agent-types'
 import { ToolBlock } from './ToolBlock'
-import { getToolVerb } from './tool-display'
+import { getToolVerb } from '@superone/chat-view/presenters/tool-display'
 import {
   ToolGroupPresenter,
   type ToolGroupToolUse,
-} from './presenters/ToolGroup'
+} from '@superone/chat-view/presenters/ToolGroup'
 
 export interface ToolGroupProps {
   blocks: ContentBlock[]
@@ -42,5 +42,5 @@ export function ToolGroup({ blocks, sealed = false }: ToolGroupProps) {
   )
 }
 
-export { ToolGroupPresenter, generateToolGroupSummary } from './presenters/ToolGroup'
-export type { ToolGroupPresenterProps, ToolGroupToolUse } from './presenters/ToolGroup'
+export { ToolGroupPresenter, generateToolGroupSummary } from '@superone/chat-view/presenters/ToolGroup'
+export type { ToolGroupPresenterProps, ToolGroupToolUse } from '@superone/chat-view/presenters/ToolGroup'

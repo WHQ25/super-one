@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { ReactElement, ReactNode } from 'react'
 import { ToolBlock } from './ToolBlock'
-import type { BrowserOp } from './browser-tool-display'
+import type { BrowserOp } from '@superone/chat-view/presenters/browser-tool-display'
 import {
   createDefaultPerSessionState,
   createDefaultProjectState,

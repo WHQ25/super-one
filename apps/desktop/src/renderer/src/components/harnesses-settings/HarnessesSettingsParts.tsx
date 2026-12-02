@@ -21,7 +21,7 @@ import {
   type NodeHarnessId,
 } from '@superone/shared/environment/harness-installation'
 import type { HarnessId } from '@superone/shared/session-types'
-import { resolveSessionIcon } from '@/components/harness/resolve-session-icon'
+import { resolveSessionIcon } from '@superone/ui/components/harness/resolve-session-icon'
 import { SettingsCard, SettingsRow, settingsRowClassName } from '../settings/SettingsSection'
 import {
   ExternalCliInstallBlock,

@@ -5,7 +5,7 @@ import {
   parsePageToolCall,
   parsePageToolOutcome,
   parsePageToolsList,
-} from './page-tools-display'
+} from '@superone/chat-view/presenters/page-tools-display'
 
 describe('parsePageToolsList', () => {
   it('reads origin, count and tool defs', () => {

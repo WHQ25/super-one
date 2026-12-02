@@ -19,11 +19,11 @@ import {
   type HighlightedCodeBlockPresenterPorts,
   type HighlightResult,
   type StreamdownCodePresenterPorts,
-} from './presenters/CodeBlock'
+} from '@superone/chat-view/presenters/CodeBlock'
 
 const MermaidBlock = lazy(() => import('./MermaidBlock').then((module) => ({ default: module.MermaidBlock })))
 
-export { InlineCode } from './presenters/CodeBlock'
+export { InlineCode } from '@superone/chat-view/presenters/CodeBlock'
 
 export interface HighlightedCodeBlockProps {
   code: string

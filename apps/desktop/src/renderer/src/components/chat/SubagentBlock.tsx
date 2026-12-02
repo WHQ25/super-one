@@ -18,7 +18,7 @@ import {
 import { useSubagentJsonl } from './use-subagent-jsonl'
 import { AgentActivity, SubagentScrollArea } from './subagent-activity'
 import { SubagentRetryBadge } from './SubagentRetryBadge'
-import { SubagentBlockPresenter } from './presenters/SubagentBlock'
+import { SubagentBlockPresenter } from '@superone/chat-view/presenters/SubagentBlock'
 import { useSubagentCard } from './use-subagent-card'
 import { subagentRecordedSeconds } from '@superone/chat-view/presenters/subagent-run-state'
 
@@ -229,4 +229,4 @@ export function SubagentBlock({
 export {
   SubagentBlockPresenter,
   type SubagentBlockPresenterProps,
-} from './presenters/SubagentBlock'
+} from '@superone/chat-view/presenters/SubagentBlock'

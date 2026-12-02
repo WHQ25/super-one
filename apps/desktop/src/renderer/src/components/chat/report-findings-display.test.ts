@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { findingFileName, parseReportFindings, topFindingSummary } from './report-findings-display'
+import { findingFileName, parseReportFindings, topFindingSummary } from '@superone/chat-view/presenters/report-findings-display'
 
 const FINDING = {
   file: 'apps/desktop/src/main/session/session.ts',

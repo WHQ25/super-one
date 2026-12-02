@@ -1,5 +1,5 @@
-import type { ImageGenToolBlockPresenterProps } from './presenters/ImageGenToolBlock'
-import { ImageGenToolBlockPresenter } from './presenters/ImageGenToolBlock'
+import type { ImageGenToolBlockPresenterProps } from '@superone/chat-view/presenters/ImageGenToolBlock'
+import { ImageGenToolBlockPresenter } from '@superone/chat-view/presenters/ImageGenToolBlock'
 import { MediaImageRefThumb } from './media-tool-params'
 
 /** Desktop host adapter for the shared image-generation presenter. */

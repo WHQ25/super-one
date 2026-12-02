@@ -6,10 +6,7 @@ import {
   AutomationConfirmPrompt,
   type AutomationConfirmResult,
 } from "./AutomationConfirmPrompt";
-import {
-  AutomationToolBlock,
-  type AutomationToolName,
-} from "./AutomationToolBlock";
+import { AutomationToolBlockPresenter as AutomationToolBlock, type AutomationToolName } from '@superone/chat-view/presenters/AutomationToolBlock'
 
 /**
  * SuperOne automation tool UI — design preview (Storybook only).

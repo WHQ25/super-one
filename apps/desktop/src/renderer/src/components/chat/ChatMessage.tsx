@@ -7,12 +7,12 @@ import { Pencil } from 'lucide-react'
 import { ToolBlock } from './ToolBlock'
 import { ToolGroup } from './ToolGroup'
 import { AppToolGroup } from './AppToolGroup'
-import { parseToolInput, isHiddenToolBlock, collectGeneratedMedia } from './tool-display'
+import { parseToolInput, isHiddenToolBlock, collectGeneratedMedia } from '@superone/chat-view/presenters/tool-display'
 import {
   isClaudePinnedSegment,
 } from './compact-chat-mode'
-import { summarizeClaudeProcess } from './turn-process-stats'
-import { TurnDetailSection } from './TurnDetailSection'
+import { summarizeClaudeProcess } from '@superone/chat-view/presenters/turn-process-stats'
+import { TurnDetailSection } from '@superone/chat-view/TurnDetailSection'
 import { useMiniAppStore } from '@/stores/miniapp'
 import { SubagentBlock } from './SubagentBlock'
 import { WorkflowBlock } from './WorkflowBlock'
@@ -25,7 +25,7 @@ import { getActiveSessionView, useActiveSession, useChatStore, useSessionScope }
 import { codexAsyncAnswerCopyText, codexAsyncAnswerQuestions, codexAsyncReplyText, isCodexAsyncAnswer, isDismissedCodexAsyncAnswer } from '@superone/shared/codex-async-question'
 import { useAppStore } from '@/stores/app'
 import { parseRemoteProjectKey } from '@/lib/remote-project-key'
-import { getAssistantCopyText } from './chat-message/getAssistantCopyText'
+import { getAssistantCopyText } from '@superone/chat-view/presenters/getAssistantCopyText'
 import { resolveMarkdownFileLinks } from './chat-shared'
 import { RewindButton } from './RewindButton'
 import { SendFailureResendButton } from '@superone/chat-view/presenters/SendFailureResendButton'
@@ -45,7 +45,7 @@ import { DesktopUserBubblePorts } from './user-bubble-ports'
 import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
 import { useActiveHarness } from '@/hooks/useHarnessTheme'
 import { replaceMiniAppTagsWithMention } from '@superone/shared/miniapp-prompt-tags'
-import { TurnSummaryAboveFooter } from './presenters/ChatMessageIndicators'
+import { TurnSummaryAboveFooter } from '@superone/chat-view/presenters/ChatMessageIndicators'
 import type { PendingTurnPhase, TurnRetryInfo } from '@superone/chat-view/presenters/turn-footer-model'
 import { DurationFooter } from './ChatMessageFooter'
 import { VirtualTurnSegment } from './VirtualTranscriptBlock'
@@ -54,7 +54,7 @@ import { goalMessageObjective } from '@superone/shared/session-goal'
 import { parseRealtimeDelegation } from '@superone/shared/realtime-timeline'
 import { RealtimeDelegationBody } from '@superone/chat-view/presenters/RealtimeDelegationBody'
 import { useCodexRealtimeViewStore } from '@/stores/codex-realtime-view'
-import { ChatMessagePresenter } from './presenters/ChatMessage'
+import { ChatMessagePresenter } from '@superone/chat-view/presenters/ChatMessage'
 import {
   TurnBlockPresenter,
   TurnBodyPresenter,
@@ -62,7 +62,7 @@ import {
   type TurnBodyPresenterParts,
   type TurnBodyPresenterRuntime,
   type TurnTextPresenterProps,
-} from './presenters/TurnBody'
+} from '@superone/chat-view/presenters/TurnBody'
 import { PlanBlock } from './PlanBlock'
 import {
   groupContent,
@@ -70,7 +70,7 @@ import {
 } from './chat-message/groupContent'
 
 export { groupContent }
-export * from './presenters/ChatMessageIndicators'
+export * from '@superone/chat-view/presenters/ChatMessageIndicators'
 
 interface ChatMessageProps {
   message: ChatMessageType

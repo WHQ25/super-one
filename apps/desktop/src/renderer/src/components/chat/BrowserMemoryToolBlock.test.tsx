@@ -2,12 +2,12 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { BrowserToolBlockPresenter } from '@superone/chat-view/presenters/BrowserToolBlock'
-import { getBrowserOp } from './browser-tool-display'
+import { getBrowserOp } from '@superone/chat-view/presenters/browser-tool-display'
 import { sanitizeRemoteToolInput } from '@superone/shared/remote-tool-input'
 import { ComputerUseToolBlockPresenter } from '@superone/chat-view/presenters/ComputerUseToolBlock'
 import { DeviceToolBlockPresenter } from '@superone/chat-view/presenters/DeviceToolBlock'
-import { getComputerOp } from './computer-tool-display'
-import { getDeviceOp } from './device-tool-display'
+import { getComputerOp } from '@superone/chat-view/presenters/computer-tool-display'
+import { getDeviceOp } from '@superone/chat-view/presenters/device-tool-display'
 
 describe('browser memory presentation across desktop and mobile', () => {
   it('keeps the domain and topic on mobile without forwarding the saved content', () => {

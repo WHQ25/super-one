@@ -7,7 +7,7 @@ import {
   isReadComputerOp,
   parseComputerResult,
   resetComputerUseTargetCacheForTests,
-} from './computer-tool-display'
+} from '@superone/chat-view/presenters/computer-tool-display'
 
 beforeEach(() => {
   resetComputerUseTargetCacheForTests()

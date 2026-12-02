@@ -1,5 +1,5 @@
 import { BrowserListDownloadsViewPresenter } from '@superone/chat-view/presenters/BrowserListDownloadsView'
-import type { BrowserDownloadListItem } from './browser-tool-display'
+import type { BrowserDownloadListItem } from '@superone/chat-view/presenters/browser-tool-display'
 import { FileChip } from './ToolBlock'
 
 function renderFile(item: BrowserDownloadListItem) {

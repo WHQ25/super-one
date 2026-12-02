@@ -7,7 +7,8 @@ import { BeeIcon, SubagentIdentityTag, dedupeSubagentDescription } from '@supero
 import type { ContentBlock, ChatMessage } from '@superone/shared/agent-types'
 import { useActiveSession } from '@/stores/chat'
 import { useSubagentNavigation, type SubagentViewState } from './subagent-navigation-context'
-import { getSubagentColorClasses, type SubagentColorClasses } from './subagent-colors'
+import { getSubagentColorClasses } from '@superone/chat-view/presenters/subagent-colors'
+import { type SubagentColorClasses } from '@superone/chat-view/presenters/SubagentBlock'
 import { renderJsonlEntry } from './subagent-activity'
 import { NestedToolContext } from './nested-tool-context'
 import {

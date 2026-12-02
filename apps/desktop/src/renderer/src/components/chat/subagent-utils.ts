@@ -5,7 +5,7 @@ import {
   isSubagentToolName,
   normalizeTranscriptTool,
 } from '@superone/shared/tool-ui'
-import { parseToolInput } from './tool-display'
+import { parseToolInput } from '@superone/chat-view/presenters/tool-display'
 import {
   entriesFromAntigravityTranscript,
   isAntigravityTranscriptRecord,

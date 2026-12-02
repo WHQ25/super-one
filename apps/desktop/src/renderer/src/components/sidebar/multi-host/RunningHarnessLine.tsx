@@ -1,4 +1,4 @@
-import { resolveSessionIcon } from '@/components/harness/resolve-session-icon'
+import { resolveSessionIcon } from '@superone/ui/components/harness/resolve-session-icon'
 import type { RunningHarnessCount } from '@/lib/multi-host/running-sessions'
 
 /** In-progress sessions on one line: a running harness icon and its count. */

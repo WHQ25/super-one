@@ -7,7 +7,7 @@ import {
   formatDeviceCondition,
   getDeviceOp,
   parseDeviceResult,
-} from './device-tool-display'
+} from '@superone/chat-view/presenters/device-tool-display'
 
 describe('deviceToolVerbKey', () => {
   it('names our own device tools so the permission prompt can too', () => {

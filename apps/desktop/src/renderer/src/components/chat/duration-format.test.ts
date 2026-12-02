@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatCompactDuration } from './duration-format'
+import { formatCompactDuration } from '@superone/chat-view/presenters/duration-format'
 
 describe('formatCompactDuration', () => {
   it('localizes Chinese duration units', () => {

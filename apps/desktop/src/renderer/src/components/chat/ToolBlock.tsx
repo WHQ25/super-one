@@ -27,8 +27,8 @@ import { CanvasEditDiff } from './CanvasEditDiff'
 import { FileChip } from './FileChip'
 import { useNestedToolDefaults } from './nested-tool-context'
 import { StandaloneToolBlock } from './StandaloneToolBlock'
-import { ToolIcon } from './ToolIcon'
-import { ExitPlanModeBlockPresenter } from './presenters/PlanModeBlocks'
+import { ToolIcon } from '@superone/chat-view/presenters/ToolIcon'
+import { ExitPlanModeBlockPresenter } from '@superone/chat-view/presenters/PlanModeBlocks'
 import { DeferredDetailStatus, useDeferredToolDetail } from '@superone/chat-view/use-deferred-tool-detail'
 import {
   ToolBlockPresenter,
@@ -39,7 +39,7 @@ import {
   type ToolBlockProps,
   type ToolFamilyRenderResult,
 } from './ToolBlockPresenter'
-import { BashTerminalPresenter } from './tool-block-presenters/BashTerminalPresenter'
+import { BashTerminalPresenter } from '@superone/chat-view/presenters/BashTerminalPresenter'
 import type { BashEditToolUse } from '@superone/shared/bash-edit-diff'
 import { mcpAppToolFailed } from '@superone/shared/mcp-apps'
 import { isRemoteToolHeader } from '@superone/shared/remote-tool-header'
@@ -60,10 +60,10 @@ import {
   toolRowSurfaceClass,
   withStreamingEllipsis,
   type ToolRowTone,
-} from './tool-row'
+} from '@superone/chat-view/presenters/ToolRow'
 import { ToolRendererFrame } from './ToolRendererFrame'
-import { getToolLabel, parseMcpToolName } from './tool-display'
-import { unwrapMcpResultText } from './presenters/tool-block-utils'
+import { getToolLabel, parseMcpToolName } from '@superone/chat-view/presenters/tool-display'
+import { unwrapMcpResultText } from '@superone/chat-view/presenters/tool-block-utils'
 import { useMcpServerIcon } from './use-mcp-server-icon'
 import { useWidgetInputs } from './use-widget-input-request'
 

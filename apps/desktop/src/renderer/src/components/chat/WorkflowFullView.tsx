@@ -4,7 +4,7 @@ import { ArrowLeft, Workflow, Network, Code, Bot, List, Wrench } from 'lucide-re
 import { cn } from '@superone/ui/lib/utils'
 import { useWorkflowNavigation, type WorkflowViewState } from './workflow-navigation-context'
 import { useActiveSession } from '@/stores/chat'
-import { getSubagentColorClasses } from './subagent-colors'
+import { getSubagentColorClasses } from '@superone/chat-view/presenters/subagent-colors'
 import { HighlightedCodeBlock } from './CodeBlock'
 import { mergeLiveWorkflowAgents, useWorkflowAgents, type WorkflowAgentInfo } from './use-workflow-agents'
 import { useWorkflowAgentTranscripts } from './use-workflow-agent-transcripts'
@@ -22,7 +22,7 @@ import {
   detectWorkflowScriptLanguage,
   resolveWorkflowAdapter,
   workflowAgentIconClass,
-} from './workflow-utils'
+} from '@superone/chat-view/presenters/workflow-utils'
 import { codePlugin, formatTokens } from './chat-shared'
 
 export function WorkflowFullView({ view }: { view: WorkflowViewState }) {

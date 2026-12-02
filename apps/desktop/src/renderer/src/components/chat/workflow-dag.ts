@@ -1,5 +1,5 @@
 import type { WorkflowGraph, WorkflowBlock, WorkflowAgentSpec, FanoutItem } from './workflow-graph'
-import { normalizeWorkflowAgentState } from './workflow-utils'
+import { normalizeWorkflowAgentState } from '@superone/chat-view/presenters/workflow-utils'
 
 export interface DagRuntimeAgent {
   label: string

@@ -66,7 +66,8 @@ vi.mock('@/lib/diff-utils', () => ({
   buildUnifiedFileChangeDiffLines: () => [],
 }))
 
-vi.mock('./ToolIcon', () => ({
+vi.mock('@superone/chat-view/presenters/ToolIcon', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
   ToolIcon: () => <span>icon</span>,
 }))
 
@@ -74,10 +75,8 @@ vi.mock('./CodeBlock', () => ({
   HighlightedCodeBlock: ({ text }: { text: string }) => <pre>{text}</pre>,
 }))
 
-vi.mock('./tool-display', async (importOriginal) => ({
+vi.mock('@superone/chat-view/presenters/tool-display', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
-  getToolDisplay: () => ({ icon: 'file-edit', summary: 'foo.ts' }),
-  getToolVerb: (name: string) => name,
   parseToolInput: (input: string) => JSON.parse(input),
   extractPartialToolInput: () => ({}),
   parseMcpToolName: (name: string) => name.startsWith('mcp__superone__')
@@ -104,7 +103,7 @@ vi.mock('./chat-shared', () => ({
   streamdownRehypePlugins: [],
 }))
 
-vi.mock('./tool-block-utils', async (importOriginal) => ({
+vi.mock('@superone/chat-view/presenters/tool-block-utils', async (importOriginal) => ({
   countUnifiedDiffDelta: () => null,
   countPrefixedDiffDelta: () => null,
   computeLineDelta: () => null,
@@ -113,7 +112,7 @@ vi.mock('./tool-block-utils', async (importOriginal) => ({
   parseQAPairs: () => [],
   extractToolError: (text: string) => text,
   // Real: the MCP envelope unwrap is what every SuperOne tool row parses through.
-  unwrapMcpResultText: (await importOriginal<typeof import('./tool-block-utils')>()).unwrapMcpResultText,
+  unwrapMcpResultText: (await importOriginal<typeof import('@superone/chat-view/presenters/tool-block-utils')>()).unwrapMcpResultText,
 }))
 
 vi.mock('./WidgetBlock', () => ({

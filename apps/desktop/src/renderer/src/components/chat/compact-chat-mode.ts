@@ -1,8 +1,8 @@
-import { isWidgetShowTool } from './media-generation'
+import { isWidgetShowTool } from '@superone/chat-view/presenters/media-generation'
 import {
   isClaudePinnedSegment as isClaudePinnedSegmentPresenter,
   isPinnedToolName as isPinnedToolNamePresenter,
-} from './presenters/compact-chat-mode'
+} from '@superone/chat-view/presenters/compact-chat-mode'
 
 const desktopCompactChatModePorts = { isWidgetShowTool }
 
@@ -12,12 +12,12 @@ export {
   countVisibleClaudeProcessSegments,
   isVisibleClaudeProcessSegment,
   partitionTurnForCompactMode,
-} from './presenters/compact-chat-mode'
+} from '@superone/chat-view/presenters/compact-chat-mode'
 export type {
   ClaudeSegmentVisibilityOpts,
   CompactChatModePorts,
   TurnRun,
-} from './presenters/compact-chat-mode'
+} from '@superone/chat-view/presenters/compact-chat-mode'
 
 export function isPinnedToolName(toolName: string): boolean {
   return isPinnedToolNamePresenter(toolName, desktopCompactChatModePorts)

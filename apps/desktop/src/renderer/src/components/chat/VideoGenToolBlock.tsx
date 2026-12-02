@@ -5,7 +5,7 @@ import { MediaImageRefThumb } from './media-tool-params'
 import {
   VideoGenToolBlockPresenter,
   type VideoGenToolBlockPresenterProps,
-} from './presenters/VideoGenToolBlock'
+} from '@superone/chat-view/presenters/VideoGenToolBlock'
 
 function generationId(result?: string): string | undefined {
   if (!result) return undefined

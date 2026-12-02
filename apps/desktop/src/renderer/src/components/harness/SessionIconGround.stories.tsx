@@ -21,8 +21,8 @@ import {
   resolveTokenLCH,
 } from '@superone/shared/harness-brand'
 import type { LCHPartial } from '@superone/shared/harness-brand'
-import { resolveSessionIcon } from './resolve-session-icon'
-import type { SessionIconProps } from './resolve-session-icon'
+import { resolveSessionIcon } from '@superone/ui/components/harness/resolve-session-icon'
+import type { SessionIconProps } from '@superone/ui/components/harness/resolve-session-icon'
 
 /**
  * Bench for separating a harness mark from the row surface under it.

@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react'
-import type { WorkflowHarnessKind } from './workflow-utils'
+import type { WorkflowHarnessKind } from '@superone/chat-view/presenters/workflow-utils'
 
 export interface WorkflowViewState {
   toolUseId: string

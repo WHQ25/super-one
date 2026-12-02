@@ -6,7 +6,7 @@ import DOMPurify from 'dompurify'
 import { cn } from '@superone/ui/lib/utils'
 import { HighlightedCodeBlock } from './CodeBlock'
 import { codePlugin, streamdownPlugins, streamdownRehypePlugins, streamdownControls, streamdownComponents, streamdownLinkSafety } from './chat-shared'
-import { tryPrettifyJson } from './tool-block-utils'
+import { tryPrettifyJson } from '@superone/chat-view/presenters/tool-block-utils'
 import { AskUserQuestionResultPresenter } from '@superone/chat-view/presenters/AskUserQuestionResult'
 import type { QuestionAnnotations, QuestionPreviewFormat, UserQuestion } from '@superone/shared/agent-types'
 

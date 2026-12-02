@@ -1,7 +1,7 @@
 import type { ContentBlock, SlashCommandInfo } from '@superone/shared/agent-types'
 import { fuzzyMatch } from '@/lib/fuzzy-match'
-import { collectSessionWorkflows } from './collect-session-workflows'
-import { parseWorkflowInput, parseWorkflowLaunch } from './workflow-utils'
+import { collectSessionWorkflows } from '@superone/chat-view/presenters/collect-session-workflows'
+import { parseWorkflowInput, parseWorkflowLaunch } from '@superone/chat-view/presenters/workflow-utils'
 
 export const WORKFLOW_MANAGE_OPS = ['pause', 'resume', 'stop', 'save'] as const
 export type WorkflowManageOp = (typeof WORKFLOW_MANAGE_OPS)[number]

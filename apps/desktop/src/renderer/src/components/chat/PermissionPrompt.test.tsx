@@ -45,11 +45,11 @@ vi.mock('@/components/ui/kbd', () => ({
   Kbd: ({ children }: { children?: ReactNode }) => <span>{children}</span>,
 }))
 
-vi.mock('./ToolIcon', () => ({
+vi.mock('@superone/chat-view/presenters/ToolIcon', () => ({
   ToolIcon: () => <span>icon</span>,
 }))
 
-vi.mock('./tool-display', async (importOriginal) => ({
+vi.mock('@superone/chat-view/presenters/tool-display', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   getToolDisplay: () => ({ icon: 'terminal', summary: 'ls' }),
   extractPartialToolInput: () => ({}),

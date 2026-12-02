@@ -22,7 +22,7 @@ import {
   isCatalogHarnessEnabled,
   type HarnessCatalogStatus,
 } from '@/lib/harness-visibility'
-import { resolveSessionIcon } from '@/components/harness/resolve-session-icon'
+import { resolveSessionIcon } from '@superone/ui/components/harness/resolve-session-icon'
 import { useAppStore } from '@/stores/app'
 import { useChatStore } from '@/stores/chat'
 

@@ -7,7 +7,7 @@ import { TranscriptFoldPresenter } from '@superone/chat-view/presenters/Transcri
 import { isPortablePinnedSegment, PORTABLE_GROUP_PORTS } from '@superone/chat-core/turn-process/portable'
 import { summarizeClaudeProcess } from '@superone/chat-core/turn-process/process-stats'
 import { isHiddenToolBlock } from '@superone/chat-core/turn-process/media-tools'
-import { TurnBodyPresenter, type TurnBodyPresenterParts, type TurnDetailPresenterProps } from './presenters/TurnBody'
+import { TurnBodyPresenter, type TurnBodyPresenterParts, type TurnDetailPresenterProps } from '@superone/chat-view/presenters/TurnBody'
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 

@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { ReactNode } from 'react'
-import { ListAgentsToolBlock } from './ListAgentsToolBlock'
+import { ListAgentsToolBlockPresenter as ListAgentsToolBlock } from '@superone/chat-view/presenters/ListAgentsToolBlock'
 import { ToolBlock } from './ToolBlock'
 
 function StoryShell({ children, width = 720 }: { children: ReactNode; width?: number }) {

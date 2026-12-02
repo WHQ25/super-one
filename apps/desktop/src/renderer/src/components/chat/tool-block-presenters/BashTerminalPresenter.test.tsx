@@ -2,7 +2,7 @@
 
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-import { BashTerminalPresenter } from './BashTerminalPresenter'
+import { BashTerminalPresenter } from '@superone/chat-view/presenters/BashTerminalPresenter'
 
 const noopReadMore = vi.fn(async () => '')
 

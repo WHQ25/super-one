@@ -9,7 +9,7 @@ import { resolveMermaidThemeId } from './mermaid-themes'
 import {
   MermaidBlockPresenter,
   type MermaidBlockPresenterPorts,
-} from './presenters/MermaidBlock'
+} from '@superone/chat-view/presenters/MermaidBlock'
 
 export {
   computeLayout,
@@ -18,7 +18,7 @@ export {
   OVERFLOW_THRESHOLD,
   parseSize,
   MermaidPreview,
-} from './presenters/MermaidBlock'
+} from '@superone/chat-view/presenters/MermaidBlock'
 
 export interface MermaidBlockProps {
   code: string

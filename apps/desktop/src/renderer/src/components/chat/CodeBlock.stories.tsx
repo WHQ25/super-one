@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, within } from 'storybook/test'
-import { HighlightedCodeBlockPresenter } from './presenters/CodeBlock'
+import { HighlightedCodeBlockPresenter } from '@superone/chat-view/presenters/CodeBlock'
 import { codePlugin, codePluginLight } from './code-plugins'
 import { useIsDark } from '@/hooks/use-is-dark'
 

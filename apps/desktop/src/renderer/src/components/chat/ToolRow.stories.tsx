@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { Terminal } from 'lucide-react'
-import { ToolName, ToolRow, ToolSummary } from './tool-row'
+import { ToolName, ToolRow, ToolSummary } from '@superone/chat-view/presenters/ToolRow'
 
 const icon = <Terminal className="size-3 shrink-0 text-muted-foreground" />
 

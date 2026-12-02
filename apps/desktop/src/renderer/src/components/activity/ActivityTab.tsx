@@ -25,15 +25,15 @@ import { closeActivityTerminalTab, closeBrowserTab, closeDeviceTab, closeReviewT
 import { useTerminalAgentControl } from './activity-terminal'
 import { requestCloseSideChat } from '@/lib/side-chat-actions'
 import { useBotForSession } from '@/components/bots/use-active-bot'
-import { resolveSessionIcon } from '@/components/harness/resolve-session-icon'
+import { resolveSessionIcon } from '@superone/ui/components/harness/resolve-session-icon'
 import { harnessGlyphStatus, sessionRowStoreSlice } from '@/components/sidebar/session-state-utils'
 import { REALTIME_VOICE_GLYPH_SCALE } from '@/lib/realtime-voice-visuals'
 import { useRealtimeCallStore } from '@/stores/realtime-call'
 import { maximizeBotWorkSession } from '@/stores/bot-session-maximize'
 import { useChatStore } from '@/stores/chat'
-import { ToolBrandIcon } from '@/components/chat/ToolIcon'
+import { ToolBrandIcon } from '@superone/chat-view/presenters/ToolIcon'
 import { useMcpServerIcon } from '@/components/chat/use-mcp-server-icon'
-import { getToolDisplay } from '@/components/chat/tool-display'
+import { getToolDisplay } from '@superone/chat-view/presenters/tool-display'
 import { useMcpAppLayout } from '@/components/mcp-apps/layout-store'
 
 /** Matches the edge fade on `.dv-tabs-container` in dockview-theme.css. */

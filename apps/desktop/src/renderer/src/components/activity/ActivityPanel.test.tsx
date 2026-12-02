@@ -443,4 +443,75 @@ describe('bot panel tabs and empty state', () => {
       expect(getDockApi()!.getPanel('room-home:room-1')).toBeDefined()
     })
   })
+
+  it('closes a lone bot-home or room-home tab on collapse so hasPanels clears, but keeps it when other tabs exist', async () => {
+    const bot = { id: 'bot-1', name: 'SuperBot', homePath: '/bots/bot-1' }
+    Object.assign(window.app, {
+      bots: {
+        list: async () => [bot],
+        onChanged: () => () => {},
+        getHome: async () => ({}),
+        files: async () => [],
+        sessions: async () => [],
+        rooms: async () => [],
+        onRoomsChanged: () => () => {},
+      },
+    })
+    useAppStore.setState({ experimentalBotsEnabled: true, currentFolder: '/bots/bot-1', openRoomId: null })
+    useActivityPanelStore.getState().setShowPanel(true)
+
+    render(<ActivityPanel getMaxWidth={() => 1000} transitionMs={0} />)
+    await act(async () => {
+      getDockApi()!.layout(1000, 600)
+    })
+
+    await waitFor(() => {
+      expect(getDockApi()!.getPanel('bot-home:bot-1')).toBeDefined()
+    })
+
+    await act(async () => {
+      useActivityPanelStore.getState().setShowPanel(false)
+    })
+    await waitFor(() => {
+      expect(getDockApi()!.panels).toHaveLength(0)
+      expect(useActivityPanelStore.getState().hasPanels).toBe(false)
+    })
+
+    await act(async () => {
+      useActivityPanelStore.getState().setShowPanel(true)
+    })
+    await waitFor(() => {
+      expect(getDockApi()!.getPanel('bot-home:bot-1')).toBeDefined()
+    })
+
+    await act(async () => {
+      openNewFileTab('README.md')
+    })
+    expect(getDockApi()!.panels).toHaveLength(2)
+
+    await act(async () => {
+      useActivityPanelStore.getState().setShowPanel(false)
+    })
+    expect(getDockApi()!.getPanel('bot-home:bot-1')).toBeDefined()
+    expect(getDockApi()!.panels).toHaveLength(2)
+    expect(useActivityPanelStore.getState().hasPanels).toBe(true)
+
+    await act(async () => {
+      getDockApi()!.getPanel('file:README.md')!.api.close()
+      getDockApi()!.getPanel('bot-home:bot-1')!.api.close()
+      useAppStore.setState({ openRoomId: 'room-1' })
+      useActivityPanelStore.getState().setShowPanel(true)
+    })
+    await waitFor(() => {
+      expect(getDockApi()!.getPanel('room-home:room-1')).toBeDefined()
+    })
+
+    await act(async () => {
+      useActivityPanelStore.getState().setShowPanel(false)
+    })
+    await waitFor(() => {
+      expect(getDockApi()!.panels).toHaveLength(0)
+      expect(useActivityPanelStore.getState().hasPanels).toBe(false)
+    })
+  })
 })

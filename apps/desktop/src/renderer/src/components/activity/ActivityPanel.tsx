@@ -18,7 +18,7 @@ import { ActivityHeaderGroupProvider, ActivityHeaderPrefix } from './ActivityHea
 import { ResizeHandleLine } from '@/components/ResizeHandleLine'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuShortcut, DropdownMenuTrigger } from '@superone/ui/components/ui/dropdown-menu'
 import { useTranslation } from 'react-i18next'
-import { exitMaximizedDock, isLayoutSwapping, isModPanePanel, isPersonClosingModPane, launchInGroup, openBotHomeTab, openBotSettingsTab, openRoomHomeTab, restorePanelWidthAfterSideChat, setDockApi, SIDE_CHAT_PANEL_ID, toggleMaximizedActivityGroup, type ModPaneTabParams } from './activity-panel-api'
+import { BOT_HOME_PANEL_PREFIX, closeBotHomeTab, closeRoomHomeTab, exitMaximizedDock, isLayoutSwapping, isModPanePanel, isPersonClosingModPane, launchInGroup, openBotHomeTab, openBotSettingsTab, openRoomHomeTab, restorePanelWidthAfterSideChat, ROOM_HOME_PANEL_PREFIX, setDockApi, SIDE_CHAT_PANEL_ID, toggleMaximizedActivityGroup, type ModPaneTabParams } from './activity-panel-api'
 import { BotHomePanel } from '@/components/bots/BotHomePanel'
 import { RoomHomePanel } from '@/components/rooms/RoomHomePanel'
 import { leaveDeletedRoom, openRoomMemberHome } from '@/components/rooms/room-panel-actions'
@@ -371,6 +371,20 @@ export function ActivityPanel({ getMaxWidth, floatChatOnResizeOverflow, transiti
     }
     if (activeBot) openBotHomeTab(activeBot.id, activeBot.name, { reveal: false })
   }, [showPanel, activeBot?.id, activeBot?.name, headerApi, hasPanels, openRoomId, experimentalBotsEnabled, t])
+
+  useEffect(() => {
+    if (showPanel || !headerApi || !hasPanels || isLayoutSwapping()) return
+    if (headerApi.panels.length !== 1) return
+    const only = headerApi.panels[0]
+    if (!only) return
+    if (only.id.startsWith(BOT_HOME_PANEL_PREFIX)) {
+      closeBotHomeTab(only.id.slice(BOT_HOME_PANEL_PREFIX.length))
+      return
+    }
+    if (only.id.startsWith(ROOM_HOME_PANEL_PREFIX)) {
+      closeRoomHomeTab(only.id.slice(ROOM_HOME_PANEL_PREFIX.length))
+    }
+  }, [showPanel, headerApi, hasPanels])
 
   useEffect(() => {
     const vs = useActivityViewStateStore.getState()

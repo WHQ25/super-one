@@ -1217,6 +1217,9 @@ export type Messages = {
         remove: string
         secrets: string
         deleteSecret: string
+        confirmAction: string
+        cancelAction: string
+        retry: string
         missingSecrets: string
         toolsCount: string
         status: {
@@ -7625,6 +7628,9 @@ export const en: Messages = {
         remove: 'Uninstall {{name}}',
         secrets: 'Saved Secrets',
         deleteSecret: 'Remove {{name}}',
+        confirmAction: 'Confirm {{name}}',
+        cancelAction: 'Cancel',
+        retry: 'Retry',
         missingSecrets: 'Missing secrets: {{names}}',
         toolsCount: '{{count}} tools',
         status: {

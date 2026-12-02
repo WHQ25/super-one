@@ -1,13 +1,65 @@
 import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { delimiter, join } from 'node:path'
+import { delimiter, isAbsolute, join, relative, resolve } from 'node:path'
 import { homedir as osHomedir } from 'node:os'
-import type { HarnessId, McpServerConfig } from '@superone/shared/agent-types'
+import type { HarnessId, McpServerConfig, McpServerInfo } from '@superone/shared/agent-types'
 import type { ResourceProvider } from '@superone/shared/environment/resource-rpc'
-import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
+import { HARNESS_CAPABILITIES, type ToolReloadMode } from '@superone/shared/harness/harness-capabilities'
 import { botHomePath, botSkillsDir, botToolsBinDir, isBotPathLinked } from './bot-home'
 import { listMcpConfigs } from './mcp-config'
 import { resolveProjectSuperoneHome } from './superone-home'
+
+export const MAX_BOT_RELOAD_FAILED_ATTEMPTS = 2
+export type BotToolsReloadScope = 'all' | 'mcp' | 'skill' | 'miniapp'
+export type BotToolReloadKind = 'mcp' | 'skill'
+
+export interface BotToolsFingerprint {
+  servers: string
+  skills: string
+  apps: string
+}
+
+export interface BotServerProbeResult {
+  name: string
+  status: McpServerInfo['status'] | 'missing-secret' | 'disabled'
+  error?: string
+  tools?: string[]
+  missingSecrets?: string[]
+}
+
+export interface BotToolsReloadResult {
+  ok: boolean
+  status: 'reloaded' | 'pending_reload' | 'no_changes' | 'failed'
+  mode: ToolReloadMode
+  added: string[]
+  removed: string[]
+  changedApps?: string[]
+  servers: BotServerProbeResult[]
+  skills: string[]
+  apps: string[]
+  cliTools: string[]
+  hint?: string
+  error?: string
+}
+
+export function assertBotToolName(name: string): string {
+  const clean = typeof name === 'string' ? name.trim() : ''
+  if (!clean || clean === '.' || clean === '..' || clean.startsWith('.') || clean.includes('/') || clean.includes('\\')) {
+    throw new Error(`Invalid tool name: ${name}`)
+  }
+  return clean
+}
+
+export function safeBotToolChildPath(baseDir: string, name: string): string {
+  const segment = assertBotToolName(name)
+  const root = resolve(baseDir)
+  const target = resolve(root, segment)
+  const rel = relative(root, target)
+  if (!rel || isAbsolute(rel) || rel.startsWith('..') || rel !== segment) {
+    throw new Error(`Invalid tool path: ${name}`)
+  }
+  return target
+}
 
 export const BOT_SECRET_NAME_RE = /^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/
 const BOT_SECRET_PLACEHOLDER_RE = /\$\{superone:secret:([a-zA-Z][a-zA-Z0-9_-]{0,63})\}/g
@@ -66,12 +118,10 @@ export function substituteBotMcpSecrets(
   }
 
   const resolvedConfigs = configs.map((server) => {
-    const args = server.args ? server.args.map((arg) => (typeof arg === 'string' ? resolveString(server.name, arg) : arg)) : undefined
     const env = resolveRecord(server.name, server.env)
     const headers = resolveRecord(server.name, server.headers)
     return {
       ...server,
-      ...(args ? { args } : {}),
       ...(env ? { env } : {}),
       ...(headers ? { headers } : {}),
     }
@@ -82,6 +132,40 @@ export function substituteBotMcpSecrets(
     missingSecrets: [...missingSet],
     missingSecretsByServer,
   }
+}
+
+export function resolveReadyBotMcpConfigs(
+  configs: readonly McpServerConfig[],
+  lookup: (name: string) => string | null,
+): {
+  configs: McpServerConfig[]
+  missingSecrets: string[]
+  missingSecretsByServer: Map<string, string[]>
+} {
+  const resolved = substituteBotMcpSecrets(configs, lookup)
+  return {
+    ...resolved,
+    configs: resolved.configs.filter((server) => !resolved.missingSecretsByServer.has(server.name)),
+  }
+}
+
+export function referencedBotSecretNames(configs: readonly McpServerConfig[]): string[] {
+  const names = new Set<string>()
+  const scan = (record?: Record<string, string>) => {
+    if (!record) return
+    for (const value of Object.values(record)) {
+      if (typeof value !== 'string') continue
+      for (const match of value.matchAll(BOT_SECRET_PLACEHOLDER_RE)) {
+        if (match[1]) names.add(match[1])
+      }
+    }
+  }
+  for (const server of configs) {
+    if (server.disabled) continue
+    scan(server.env)
+    scan(server.headers)
+  }
+  return [...names].sort()
 }
 
 export function resourceProviderFor(harnessId: HarnessId): ResourceProvider {
@@ -167,9 +251,10 @@ export function nodeBotHomeDir(botId: string, homeDir = osHomedir()): string {
 
 export function botCarriedMcpServersCore(
   botHome: string,
-  harnessId: HarnessId,
+  harnessOrProvider: HarnessId | ResourceProvider,
   onWarn?: (message: string) => void,
 ): McpServerConfig[] {
+  const harnessId = harnessOrProvider as HarnessId
   if (HARNESS_CAPABILITIES[harnessId]?.botToolServers !== 'any-cwd') return []
   return botMcpServersFromHome(botHome, harnessId, onWarn).filter(
     (server) => !server.disabled && server.name !== 'superone',
@@ -187,7 +272,7 @@ export function mergeBotMcpConfigs(
     (server) => !ownNames.has(server.name),
   )
   const combined = [...cwdConfigs, ...carried]
-  return opts?.secretLookup ? substituteBotMcpSecrets(combined, opts.secretLookup).configs : combined
+  return opts?.secretLookup ? resolveReadyBotMcpConfigs(combined, opts.secretLookup).configs : combined
 }
 
 export interface BotToolInventoryCore {
@@ -226,13 +311,16 @@ function appEntryHash(appsDir: string, app: string): string {
       try {
         hash.update(String(statSync(join(appDir, parsed.main)).mtimeMs))
       } catch {
+        hash.update('missing-main')
       }
     }
   } catch {
+    hash.update('missing-manifest')
   }
   try {
     hash.update(String(statSync(appDir).mtimeMs))
   } catch {
+    hash.update('missing-dir')
   }
   return hash.digest('hex')
 }
@@ -248,12 +336,15 @@ export function botAppHashesCore(botHome: string, appsDir = defaultBotAppsDir(bo
 export function botToolsFingerprintsCore(
   botHome: string,
   harnessId: HarnessId,
-  opts?: { appsDir?: string; onWarn?: (message: string) => void },
-): { servers: string; skills: string; apps: string } {
+  opts?: { appsDir?: string; secretVersion?: (names: string[]) => string; onWarn?: (message: string) => void },
+): BotToolsFingerprint {
   const appsDir = opts?.appsDir ?? defaultBotAppsDir(botHome)
-  const servers = createHash('sha1')
-    .update(JSON.stringify(botMcpServersFromHome(botHome, harnessId, opts?.onWarn)))
-    .digest('hex')
+  const serversList = botMcpServersFromHome(botHome, harnessId, opts?.onWarn)
+  const serversHash = createHash('sha1').update(JSON.stringify(serversList))
+  if (opts?.secretVersion) {
+    serversHash.update(opts.secretVersion(referencedBotSecretNames(serversList)))
+  }
+  const servers = serversHash.digest('hex')
   const skillsHash = createHash('sha1')
   const skillsRoot = botSkillsDir(botHome)
   for (const skill of dirNames(skillsRoot)) {
@@ -263,6 +354,7 @@ export function botToolsFingerprintsCore(
       skillsHash.update(readFileSync(skillMd))
       skillsHash.update(String(statSync(skillMd).mtimeMs))
     } catch {
+      skillsHash.update('missing-skill-md')
     }
   }
   const appsHash = createHash('sha1')
@@ -273,5 +365,115 @@ export function botToolsFingerprintsCore(
     servers,
     skills: skillsHash.digest('hex'),
     apps: appsHash.digest('hex'),
+  }
+}
+
+export function botToolEntriesSet(inventory: BotToolInventoryCore): Set<string> {
+  return new Set([
+    ...inventory.servers.filter((server) => !server.disabled).map((server) => `server:${server.name}`),
+    ...inventory.skills.map((skill) => `skill:${skill}`),
+    ...inventory.apps.map((app) => `app:${app}`),
+  ])
+}
+
+export function combinedReloadMode(
+  harnessId: HarnessId,
+  serversChanged: boolean,
+  skillsChanged: boolean,
+  canLive?: { mcp?: boolean; skill?: boolean },
+): ToolReloadMode {
+  const caps = HARNESS_CAPABILITIES[harnessId]?.botToolReload ?? { mcp: 'rebuild', skill: 'rebuild', miniapp: 'instant' }
+  const resolveKind = (kind: BotToolReloadKind, raw: ToolReloadMode): ToolReloadMode => {
+    if ((raw === 'live' || raw === 'next-turn') && canLive?.[kind] === false) return 'rebuild'
+    return raw
+  }
+  const modes: ToolReloadMode[] = []
+  if (serversChanged && caps.mcp !== 'unsupported') modes.push(resolveKind('mcp', caps.mcp))
+  if (skillsChanged && caps.skill !== 'unsupported') modes.push(resolveKind('skill', caps.skill))
+  if (modes.includes('rebuild')) return 'rebuild'
+  if (modes.includes('next-turn')) return 'next-turn'
+  if (modes.includes('live')) return 'live'
+  return 'instant'
+}
+
+export function formatBotServerSummary(servers: readonly BotServerProbeResult[]): string[] {
+  return servers.map((server) => {
+    const tools = server.tools?.length ? ` (${server.tools.length} tools: ${server.tools.slice(0, 8).join(', ')})` : ''
+    const detail = server.error ? ` — ${server.error}` : ''
+    const missing = server.missingSecrets?.length ? ` [missing secret: ${server.missingSecrets.join(', ')}]` : ''
+    return `- ${server.name}: ${server.status}${tools}${missing}${detail}`
+  })
+}
+
+export function reloadTurnTextCore(
+  added: string[],
+  removed: string[],
+  available: Set<string>,
+  opts?: {
+    servers?: readonly BotServerProbeResult[]
+    continueWith?: string
+    error?: string
+  },
+): string {
+  const list = (items: Iterable<string>) => [...items].join(', ') || 'none'
+  const lines = [
+    '<superone-tools-reloaded>',
+    `Your own tools changed and were reloaded for your next turn. Added: ${list(added)}. Removed: ${list(removed)}.`,
+    `Now available from your home: ${list(available)}.`,
+  ]
+  if (opts?.servers && opts.servers.length > 0) {
+    lines.push('Verified MCP server status:')
+    lines.push(...formatBotServerSummary(opts.servers))
+  }
+  if (opts?.error) {
+    lines.push(`Reload warning: ${opts.error}`)
+  }
+  if (opts?.continueWith?.trim()) {
+    lines.push('<continue-with>')
+    lines.push(opts.continueWith.trim())
+    lines.push('</continue-with>')
+  }
+  lines.push('</superone-tools-reloaded>')
+  return lines.join('\n')
+}
+
+export function buildBotServerProbeResults(
+  inventory: BotToolInventoryCore,
+  missingSecretsByServer: ReadonlyMap<string, string[]> | undefined,
+  liveStatuses: readonly McpServerInfo[],
+): BotServerProbeResult[] {
+  const statusMap = new Map(liveStatuses.map((s) => [s.name, s]))
+  return inventory.servers.map((server) => {
+    if (server.disabled) return { name: server.name, status: 'disabled' }
+    const missing = missingSecretsByServer?.get(server.name)
+    if (missing && missing.length > 0) {
+      return {
+        name: server.name,
+        status: 'missing-secret',
+        missingSecrets: missing,
+        error: `Missing secret(s): ${missing.join(', ')}. Call bot_request_secret to collect them.`,
+      }
+    }
+    const live = statusMap.get(server.name)
+    if (!live) return { name: server.name, status: 'pending' }
+    return {
+      name: server.name,
+      status: live.status,
+      ...(live.error ? { error: live.error } : {}),
+      ...(live.tools ? { tools: live.tools.map((tool) => tool.name) } : {}),
+    }
+  })
+}
+
+export function resolveBotRetryFingerprint(
+  before: BotToolsFingerprint,
+  next: BotToolsFingerprint,
+  keepUnsealedForRetry: boolean,
+): BotToolsFingerprint {
+  if (!keepUnsealedForRetry) return next
+  return {
+    servers: before.servers,
+    skills: before.skills,
+    apps: next.apps,
   }
 }

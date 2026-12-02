@@ -28,6 +28,7 @@ import { existsSync } from 'node:fs'
 import {
   ensureCodexThread,
   openCodexAppServer,
+  readCodexMcpToolsError,
   runCodexAppServerTurn,
   steerCodexAppServerTurn,
   type CodexAppServerHandle,
@@ -107,6 +108,7 @@ export interface NodeProductionRunnerOptions extends NodeCodexRunnerOptions {
   getOpenCodeHostActionMcp?: (
     sessionId: string,
   ) => { url: string; headers: Record<string, string> } | null
+  getSessionHarness?: (sessionId: string) => string | undefined
 }
 
 /** Map SuperOne effort levels onto Codex app-server reasoning effort. */
@@ -686,14 +688,37 @@ export function createNodeCodexTurnRunner(opts: NodeCodexRunnerOptions): TurnRun
     if (!live) return undefined
     try {
       const res = (await live.client.request('mcpServerStatus/list', {})) as {
-        data?: Array<{ name?: string; tools?: Record<string, unknown>; authStatus?: string }>
+        data?: Array<{
+          name?: string
+          tools?: Record<string, unknown>
+          authStatus?: string
+          serverInfo?: unknown
+          runtimeStatus?: string
+          runtime_status?: string
+          toolsError?: unknown
+          tools_error?: unknown
+        }>
       }
       if (!Array.isArray(res?.data)) return []
-      return res.data.map((entry) => ({
-        name: String(entry.name ?? ''),
-        status: entry.authStatus === 'not_logged_in' ? 'needs-auth' : 'connected',
-        tools: entry.tools ? Object.keys(entry.tools).map((name) => ({ name })) : [],
-      }))
+      return res.data.map((entry) => {
+        const toolNames = entry.tools && typeof entry.tools === 'object' ? Object.keys(entry.tools) : []
+        const runtimeStatus = typeof (entry.runtimeStatus ?? entry.runtime_status) === 'string'
+          ? (entry.runtimeStatus ?? entry.runtime_status)
+          : undefined
+        const toolsError = readCodexMcpToolsError(entry.toolsError ?? entry.tools_error)
+        const hasServerInfo = Boolean(entry.serverInfo && typeof entry.serverInfo === 'object')
+        const status: McpServerInfo['status'] = entry.authStatus === 'notLoggedIn' || entry.authStatus === 'not_logged_in'
+          ? 'needs-auth'
+          : hasServerInfo || runtimeStatus === 'connected' || toolNames.length > 0
+            ? 'connected'
+            : 'failed'
+        return {
+          name: String(entry.name ?? ''),
+          status,
+          ...(toolsError ? { error: toolsError } : {}),
+          tools: toolNames.map((name) => ({ name })),
+        }
+      })
     } catch {
       return undefined
     }
@@ -986,16 +1011,47 @@ export function createProductionTurnRunner(opts: NodeProductionRunnerOptions): T
     getMcpServerStatus?: (sessionId: string) => Promise<McpServerInfo[] | undefined>
   }
   const prodExt = runner as TurnRunner & {
-    reloadMcpServers?: (sessionId: string) => Promise<McpServerInfo[] | undefined>
-    reloadSkills?: (sessionId: string) => Promise<void>
+    canLiveReload?: (sessionId: string, kind: 'mcp' | 'skill') => boolean
+    reloadMcpServers?: (sessionId: string) => Promise<McpServerInfo[] | 'unsupported' | undefined>
+    reloadSkills?: (sessionId: string) => Promise<boolean | void>
     getMcpServerStatus?: (sessionId: string) => Promise<McpServerInfo[] | undefined>
   }
-  prodExt.reloadMcpServers = (sessionId) => claudeExt.reloadMcpServers?.(sessionId) ?? Promise.resolve(undefined)
+  const activeHarness = (sessionId: string): string | undefined => {
+    const fromHost = opts.getSessionHarness?.(sessionId)
+    if (fromHost) return fromHost
+    if (claude.listActiveRuntimes?.().some((r) => r.sessionId === sessionId)) return 'claude'
+    if (codex.listActiveRuntimes?.().some((r) => r.sessionId === sessionId)) return 'codex'
+    return undefined
+  }
+  prodExt.canLiveReload = (sessionId, kind) => {
+    const harness = activeHarness(sessionId)
+    if (harness === 'claude') return true
+    if (harness === 'codex') return kind === 'skill'
+    return false
+  }
+  prodExt.reloadMcpServers = async (sessionId) => {
+    const harness = activeHarness(sessionId)
+    if (harness && harness !== 'claude') return 'unsupported'
+    return (await claudeExt.reloadMcpServers?.(sessionId)) ?? undefined
+  }
   prodExt.reloadSkills = async (sessionId) => {
-    await Promise.all([
-      claudeExt.reloadSkills?.(sessionId),
-      codexOnlyExt.reloadSkills?.(sessionId),
-    ])
+    const harness = activeHarness(sessionId)
+    if (harness === 'claude') {
+      await claudeExt.reloadSkills?.(sessionId)
+      return true
+    }
+    if (harness === 'codex') {
+      await codexOnlyExt.reloadSkills?.(sessionId)
+      return true
+    }
+    if (!harness) {
+      await Promise.all([
+        claudeExt.reloadSkills?.(sessionId),
+        codexOnlyExt.reloadSkills?.(sessionId),
+      ])
+      return true
+    }
+    return false
   }
   prodExt.getMcpServerStatus = async (sessionId) =>
     (await claudeExt.getMcpServerStatus?.(sessionId)) ?? (await codexOnlyExt.getMcpServerStatus?.(sessionId))

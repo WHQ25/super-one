@@ -225,6 +225,32 @@ export function authorizeProjectMcpServers(names: readonly string[], cwd: string
   writeJsonFile(filePath, data)
 }
 
+export function disableProjectMcpServers(names: readonly string[], cwd: string, opts?: ClaudeMcpOptions): void {
+  if (names.length === 0) return
+  const filePath = getUserConfigPath(opts)
+  const data = readJsonFile(filePath)
+  if (!data.projects || typeof data.projects !== 'object') {
+    data.projects = {}
+  }
+  const projects = data.projects as Record<string, Record<string, unknown>>
+  if (!projects[cwd] || typeof projects[cwd] !== 'object') {
+    projects[cwd] = {}
+  }
+  const project = projects[cwd]!
+  const nameSet = new Set(names)
+  project.enabledMcpjsonServers = Array.isArray(project.enabledMcpjsonServers)
+    ? (project.enabledMcpjsonServers as unknown[]).filter((n) => !nameSet.has(String(n)))
+    : []
+  const disabled = Array.isArray(project.disabledMcpjsonServers)
+    ? [...(project.disabledMcpjsonServers as string[])]
+    : []
+  for (const name of names) {
+    if (!disabled.includes(name)) disabled.push(name)
+  }
+  project.disabledMcpjsonServers = disabled
+  writeJsonFile(filePath, data)
+}
+
 export function saveClaudeMcpConfig(
   name: string,
   config: Partial<Pick<McpServerConfig, 'type' | 'command' | 'args' | 'env' | 'url' | 'headers' | 'bearerTokenFile'>>,

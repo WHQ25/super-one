@@ -38,9 +38,11 @@ describe('BotToolsPanel', () => {
     await waitFor(() => expect(screen.getByText('settings.bots.tools.status.disabled')).toBeTruthy())
 
     fireEvent.click(screen.getByRole('button', { name: 'settings.bots.tools.remove:triage' }))
+    fireEvent.click(screen.getByRole('button', { name: 'settings.bots.tools.confirmAction:triage' }))
     await waitFor(() => expect(screen.queryByText('triage')).toBeNull())
 
     fireEvent.click(screen.getByRole('button', { name: 'settings.bots.tools.deleteSecret:github_token' }))
+    fireEvent.click(screen.getByRole('button', { name: 'settings.bots.tools.confirmAction:github_token' }))
     await waitFor(() => expect(screen.queryByText('GitHub PAT')).toBeNull())
   })
 })

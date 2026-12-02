@@ -1,3 +1,14 @@
+/**
+ * A bot's own tools (docs/features/bots.md §A bot's own tools): MCP servers in
+ * its harness's project config in `BOT_HOME`, skills in
+ * `BOT_HOME/.agents/skills` (linked as `.claude/skills`), mini-apps in
+ * `BOT_HOME/.superone/apps`, and CLI binaries in `BOT_HOME/.tools/bin`.
+ * Sessions whose cwd is `BOT_HOME` read them the way any project's are read;
+ * where the host builds the harness's server list (`botToolServers: 'any-cwd'`),
+ * a work session whose cwd is a checkout gets them too, through
+ * `withBotMcpServers` / `botMcpServersForSession`.
+ */
+
 import { join } from 'node:path'
 import type { HarnessId, McpServerConfig } from '@superone/shared/agent-types'
 import type { ResourceProvider } from '@superone/shared/environment/resource-rpc'
@@ -21,10 +32,12 @@ import { projectSuperoneHome } from '../superone-home'
 export { botCliTools, resourceProviderFor }
 export type BotToolInventory = BotToolInventoryCore
 
+/** Where mini-apps of the bot's home project live (the project scope `getProjectAppsDir` reads). */
 export function botAppsDir(botHome: string): string {
   return join(projectSuperoneHome(botHome), 'apps')
 }
 
+/** The bot's own servers: its home's project scope only, never the user-level ones every session has. */
 export function botMcpServers(botHome: string, harnessId: HarnessId): McpServerConfig[] {
   return botMcpServersFromHome(botHome, harnessId, (msg) => log.warn('[bots] %s', msg))
 }
@@ -58,18 +71,21 @@ export function botAppHashes(botHome: string): Map<string, string> {
   return botAppHashesCore(botHome, botAppsDir(botHome))
 }
 
-export function botToolsFingerprints(botHome: string, harnessId: HarnessId): { servers: string; skills: string; apps: string } {
+export function botToolsFingerprints(botHome: string, harnessId: HarnessId, botId?: string): { servers: string; skills: string; apps: string } {
   return botToolsFingerprintsCore(botHome, harnessId, {
     appsDir: botAppsDir(botHome),
+    ...(botId && secretRevisionResolver ? { secretVersion: (names) => secretRevisionResolver!(botId, names) } : {}),
     onWarn: (msg) => log.warn('[bots] %s', msg),
   })
 }
 
-export function botToolsFingerprint(botHome: string, harnessId: HarnessId): string {
-  const { servers, skills, apps } = botToolsFingerprints(botHome, harnessId)
+/** Both parts as one hash. */
+export function botToolsFingerprint(botHome: string, harnessId: HarnessId, botId?: string): string {
+  const { servers, skills, apps } = botToolsFingerprints(botHome, harnessId, botId)
   return `${servers}:${skills}:${apps}`
 }
 
+/** A harness change keeps the bot's servers: they are copied into the new harness's project config. */
 export function copyBotMcpServers(botHome: string, from: HarnessId, to: HarnessId): string[] {
   const fromProvider = resourceProviderFor(from)
   const toProvider = resourceProviderFor(to)
@@ -93,17 +109,24 @@ type BotScope = { botId?: string; home: string; harnessId: HarnessId }
 type BotMcpSecretResolver = (
   botId: string,
   configs: readonly McpServerConfig[],
-) => { configs: McpServerConfig[]; missingSecrets: string[] }
+) => { configs: McpServerConfig[]; missingSecrets: string[]; missingSecretsByServer?: Map<string, string[]> }
+type BotSecretRevisionResolver = (botId: string, names: readonly string[]) => string
 
 let sessionScope: ((sessionId: string) => BotScope | null) | null = null
 let secretResolver: BotMcpSecretResolver | null = null
+let secretRevisionResolver: BotSecretRevisionResolver | null = null
 
+/** Bound from main: the bot home and harness of a bot's session. */
 export function setBotToolScopeResolver(resolver: typeof sessionScope): void {
   sessionScope = resolver
 }
 
 export function setBotMcpSecretResolver(resolver: BotMcpSecretResolver | null): void {
   secretResolver = resolver
+}
+
+export function setBotSecretRevisionResolver(resolver: BotSecretRevisionResolver | null): void {
+  secretRevisionResolver = resolver
 }
 
 export function botHomeForSession(sessionId: string | undefined): string | null {
@@ -128,15 +151,24 @@ function resolveForScope(scope: BotScope, configs: readonly McpServerConfig[]): 
   if (resolved.missingSecrets.length > 0) {
     log.warn('[bots] missing secrets for bot %s MCP servers: %s', scope.botId, resolved.missingSecrets.join(', '))
   }
-  return resolved.configs
+  if (!resolved.missingSecretsByServer || resolved.missingSecretsByServer.size === 0) {
+    return resolved.configs
+  }
+  return resolved.configs.filter((server) => !resolved.missingSecretsByServer!.has(server.name))
 }
 
+/** The bot's carried servers for one session; empty for a session no bot owns. */
 export function botMcpConfigsForSession(sessionId: string | undefined): McpServerConfig[] {
   const scope = sessionId ? sessionScope?.(sessionId) : null
   if (!scope) return []
   return resolveForScope(scope, botCarriedMcpServers(scope.home, scope.harnessId))
 }
 
+/**
+ * A harness's server list read from the cwd, plus the session's bot servers it
+ * does not name yet: the cwd's own config wins on a shared name (in `BOT_HOME`
+ * they are the same entries).
+ */
 export function withBotMcpServers(configs: readonly McpServerConfig[], sessionId: string | undefined): McpServerConfig[] {
   const scope = sessionId ? sessionScope?.(sessionId) : null
   const resolvedDisk = scope ? resolveForScope(scope, configs) : configs
@@ -144,6 +176,7 @@ export function withBotMcpServers(configs: readonly McpServerConfig[], sessionId
   return [...resolvedDisk, ...botMcpConfigsForSession(sessionId).filter((server) => !names.has(server.name))]
 }
 
+/** The bot's servers for a Claude launch; empty for any other session. */
 export function botMcpServersForSession(sessionId: string): Record<string, ClaudeSdkMcpEntry> {
   return mcpServerEntries(botMcpConfigsForSession(sessionId), toClaudeSdkMcpEntry)
 }

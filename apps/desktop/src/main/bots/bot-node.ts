@@ -12,6 +12,7 @@
  */
 
 import { join, posix } from 'node:path'
+import log from '../logger'
 import type { ConfigConfirmPayload, HarnessId } from '@superone/shared/agent-types'
 import type { BotToolKind, BotToolsView } from '@superone/shared/bot-management'
 import { botPermissionMode, botSystemPrompt, type BotRole } from '@superone/shared/bot'
@@ -214,7 +215,9 @@ export async function prepareNodeLaunch(bot: BotRow, role: BotRole, superoneHome
       await p.writeFile(node.connectionId, { environmentId, projectId: home.projectId, relativePath, content })
     }
   }
-  await syncNodeBotSecrets(bot, environmentId, p, node.connectionId).catch(() => undefined)
+  await syncNodeBotSecrets(bot, environmentId, p, node.connectionId).catch((err) =>
+    log.warn('[bots] syncing secrets for %s on launch to %s failed: %s', bot.id, environmentId, String(err)),
+  )
   const systemPromptAppend = botSystemPrompt({
     spec: bot.spec,
     isMain: false,
@@ -313,7 +316,8 @@ export async function syncNodeBotSecrets(
   try {
     const { listBotSecretValues } = await import('./bot-secrets')
     secrets = listBotSecretValues(bot.id)
-  } catch {
+  } catch (err) {
+    log.warn('[bots] reading secrets for %s failed: %s', bot.id, String(err))
     return
   }
   const p = knownPort ?? await nodePort()
@@ -366,7 +370,9 @@ export async function nodeBotToolsView(bot: BotRow): Promise<BotToolsView> {
 }
 
 export async function nodeReloadBotTools(bot: BotRow): Promise<BotToolsView> {
-  await syncNodeBotSecrets(bot).catch(() => undefined)
+  await syncNodeBotSecrets(bot).catch((err) =>
+    log.warn('[bots] syncing secrets for %s before reload failed: %s', bot.id, String(err)),
+  )
   const node = await resolveBotNode(bot)
   if (!node.p.reloadBotTools) {
     throw failed('This node version does not support remote bot tool reload yet.')
@@ -375,7 +381,9 @@ export async function nodeReloadBotTools(bot: BotRow): Promise<BotToolsView> {
 }
 
 export async function nodeToggleBotMcpServer(bot: BotRow, name: string, disabled: boolean): Promise<BotToolsView> {
-  await syncNodeBotSecrets(bot).catch(() => undefined)
+  await syncNodeBotSecrets(bot).catch((err) =>
+    log.warn('[bots] syncing secrets for %s before toggle failed: %s', bot.id, String(err)),
+  )
   const node = await resolveBotNode(bot)
   if (!node.p.toggleBotMcpServer) {
     throw failed('This node version does not support toggling MCP servers remotely.')

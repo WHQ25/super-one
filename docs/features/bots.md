@@ -447,21 +447,26 @@ paired nodes) tracks 3-part fingerprints (`servers`, `skills`, `apps`):
   restart.
 - Harnesses with `live` / `next-turn` capability apply MCP and skill updates via
   native hot-reload (`ClaudeBackend` `setMcpServers` / `reloadSkills`,
-  `CodexBackend` `skills/list { forceReload: true }`, `OpenCode`, `DeepSeek`,
-  `Cursor`, `ACP-Grok`) and return live `mcpServerStatus` probe results.
+  `CodexBackend` `skills/list { forceReload: true }`, `OpenCode` idle
+  `location.reload`, `DeepSeek`, `Cursor`, `ACP-Grok`) and return live
+  `mcpServerStatus` probe results.
 - Harnesses or changes requiring `rebuild` return `status: 'pending_reload'`
   mid-turn and automatically rebuild + resume with `continueWith` once the turn
   reaches `idle` (also acting as a turn-end fallback if `bot_tools_reload` was
-  omitted, guarded against retry loops and synced across sibling sessions via
-  `bot.toolsGeneration`).
+  omitted, guarded against retry loops and propagated to idle/running sibling
+  sessions by `BotToolsReloader` / `NodeBotToolsReloader`).
 
 Credentials needed by bot MCP servers use `bot_request_secret` (`mcp/bot-secret-tools.ts`),
 which opens a masked `config_confirm` prompt (handled on desktop and synced in
 memory over authenticated RPC to paired nodes via `bot.syncSecrets` without
 writing secrets to node disks or session event logs). Secrets are stored
 encrypted in desktop SQLite `bot_secrets` (`bots/bot-secrets.ts`), excluded from
-exports, and referenced in MCP `env`/`headers`/`args` via `${superone:secret:<name>}`
-for in-memory substitution. The Bots page Tools panel (`BotToolsPanel.tsx`)
+exports, and referenced in MCP `env`/`headers` via `${superone:secret:<name>}`
+for in-memory substitution (servers referencing missing secrets are withheld
+from launch, and substitution intentionally avoids `args` to keep secrets off
+process command lines). This keeps secret values out of chat transcripts,
+on-disk configs, and exports, though a bot's own child processes still run under
+its session uid and can read environment variables passed to MCP servers. The Bots page Tools panel (`BotToolsPanel.tsx`)
 surfaces live server status/errors, skills, mini-apps, CLI binaries, saved
 secret metadata, and manual reload, enable/disable, uninstall, and secret
 deletion controls (`BOT_CHANNELS` / `bot.*` node RPCs). A harness change copies

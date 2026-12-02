@@ -82,6 +82,7 @@ export interface NodeRuntime {
   automations: AutomationStore
   automationService: AutomationService
   sessionProviders: SessionProviderStore
+  /** Loopback Host Action MCP (browser_snapshot → desktop). Null when disabled. */
   hostActionMcp: HostActionMcpServerHandle | null
   botToolsReloader: NodeBotToolsReloader
   server: NodeServerHandle
@@ -311,6 +312,7 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
             return { url: cfg.url, headers: cfg.headers }
           },
           resolveBotTools: (sessionId) => botToolsReloaderRef?.resolveBotToolsForSession(sessionId) ?? null,
+          getSessionHarness: (sessionId) => sessionsRef?.get(sessionId)?.harnessId,
         })),
     paths.syncRoot,
   )

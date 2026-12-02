@@ -183,7 +183,7 @@ interface AgentsConfirmWaiter {
     content?: Record<string, unknown>
     reason: 'responded' | 'timeout' | 'aborted'
   }) => void
-  timer: ReturnType<typeof setTimeout>
+  timer: ReturnType<typeof setTimeout> | null
 }
 
 /** Options for one harness turn (active or queued). */
@@ -2692,9 +2692,12 @@ export class SessionRuntime {
       if (input.cancel === true) action = 'cancel'
       else if (input.decision === 'deny') action = 'decline'
       else action = 'accept'
+      const hasSecretField =
+        pending.kind === 'config_confirm' &&
+        pending.configConfirm?.fields?.some((f) => f.secret === true) === true
       waiter.settle({
         action,
-        content: input.formAnswers,
+        content: hasSecretField ? undefined : input.formAnswers,
         reason: 'responded',
       })
       return
@@ -2865,7 +2868,7 @@ export class SessionRuntime {
         settled = true
         const waiter = this.agentsConfirmWaiters.get(interaction.interactionId)
         if (waiter) {
-          clearTimeout(waiter.timer)
+          if (waiter.timer) clearTimeout(waiter.timer)
           this.agentsConfirmWaiters.delete(interaction.interactionId)
         }
         if (session.pendingInteraction?.interactionId === interaction.interactionId) {
@@ -2978,7 +2981,7 @@ export class SessionRuntime {
         settled = true
         const waiter = this.agentsConfirmWaiters.get(interaction.interactionId)
         if (waiter) {
-          clearTimeout(waiter.timer)
+          if (waiter.timer) clearTimeout(waiter.timer)
           this.agentsConfirmWaiters.delete(interaction.interactionId)
         }
         if (session.pendingInteraction?.interactionId === interaction.interactionId) {
@@ -3084,7 +3087,7 @@ export class SessionRuntime {
         settled = true
         const waiter = this.agentsConfirmWaiters.get(interaction.interactionId)
         if (waiter) {
-          clearTimeout(waiter.timer)
+          if (waiter.timer) clearTimeout(waiter.timer)
           this.agentsConfirmWaiters.delete(interaction.interactionId)
         }
         if (session.pendingInteraction?.interactionId === interaction.interactionId) {
@@ -3115,9 +3118,8 @@ export class SessionRuntime {
       }
 
       const timer = session.botOwner
-        ? (setTimeout(() => {}, 0) as ReturnType<typeof setTimeout>)
+        ? null
         : setTimeout(() => finish({ action: 'cancel', reason: 'timeout' }), this.cleanupConfirmTimeoutMs)
-      if (session.botOwner) clearTimeout(timer)
 
       this.agentsConfirmWaiters.set(interaction.interactionId, {
         sessionId: session.sessionId,

@@ -1137,14 +1137,14 @@ export class ClaudeBackend implements SessionBackend {
   }
 
   async reloadMcpServers(): Promise<void> {
-    const query = await this.ensureQuery()
+    const query = this.query
     const sid = this._lastStartOpts?.sessionId
     if (!query || !sid) return
     await this.syncBotMcpServers(query, sid)
   }
 
   async reloadSkills(): Promise<void> {
-    const query = await this.ensureQuery()
+    const query = this.query
     if (!query || typeof query.reloadSkills !== 'function') return
     await query.reloadSkills()
     const commands = typeof query.supportedCommands === 'function'

@@ -1258,4 +1258,54 @@ url = "https://mcp.linear.app/mcp"
     await runner.disposeAll?.()
     rmSync(dir, { recursive: true, force: true })
   })
+
+  it('maps Codex mcpServerStatus/list failures and auth statuses accurately', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cbr-mcp-status-'))
+    const bin = join(dir, 'codex')
+    writeFileSync(bin, '#!/bin/sh\n')
+    chmodSync(bin, 0o755)
+    const child = createFakeChild()
+    const lines: string[] = []
+    child.stdin.on('data', (b: Buffer) => {
+      for (const line of b.toString().split('\n')) if (line.trim()) lines.push(line.trim())
+    })
+    const runner = createNodeCodexTurnRunner({
+      binaryPath: bin, resolveProjectPath: () => dir, spawnFn: () => asSpawnChild(child), allowSimulatedFallback: false,
+    })
+    const host = {
+      messages: [] as ChatMessage[], assertControl() {}, onEvent() {},
+      onQuestion: async () => ({}), onPermission: async () => 'allow' as const,
+    }
+    const pending = runner.callOperation!(session({ status: 'idle', providerResume: 'thread:t-mcp' }), 'session.catchUpPrompt', {}, host)
+    await pump()
+    const init = JSON.parse(lines.find(line => line.includes('"initialize"'))!)
+    child.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', id: init.id, result: {} })}\n`)
+    await pump()
+    const resume = JSON.parse(lines.find(line => line.includes('thread/resume'))!)
+    child.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', id: resume.id, result: { thread: { id: 't-mcp' }, collaborationMode: { mode: 'plan' } } })}\n`)
+    await pending
+
+    const ext = runner as unknown as { getMcpServerStatus?: (sid: string) => Promise<unknown> }
+    const statusPromise = ext.getMcpServerStatus!('s1')
+    await pump()
+    const req = JSON.parse(lines.find(line => line.includes('mcpServerStatus/list'))!)
+    child.stdout.write(`${JSON.stringify({
+      jsonrpc: '2.0',
+      id: req.id,
+      result: {
+        data: [
+          { name: 'ok', serverInfo: { name: 'ok' }, tools: { ping: {} }, authStatus: 'unsupported' },
+          { name: 'oauth', serverInfo: null, authStatus: 'notLoggedIn' },
+          { name: 'broken', serverInfo: null, tools: {}, toolsError: 'spawn ENOENT', authStatus: 'unsupported' },
+        ],
+      },
+    })}\n`)
+    await expect(statusPromise).resolves.toEqual([
+      { name: 'ok', status: 'connected', tools: [{ name: 'ping' }] },
+      { name: 'oauth', status: 'needs-auth', tools: [] },
+      { name: 'broken', status: 'failed', error: 'spawn ENOENT', tools: [] },
+    ])
+    await runner.disposeAll?.()
+    rmSync(dir, { recursive: true, force: true })
+  })
 })

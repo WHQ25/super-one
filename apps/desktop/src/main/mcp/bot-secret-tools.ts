@@ -3,6 +3,7 @@ import {
   BOT_REQUEST_SECRET_DESCRIPTION_MAX,
   BOT_REQUEST_SECRET_LABEL_MAX,
 } from '@superone/shared/environment/host-action-bot-descriptors'
+import log from '../logger'
 import {
   botSecretRef,
   hasBotSecret,
@@ -294,6 +295,8 @@ export async function botSecretRequestFromNode(input: {
           rejectBotSecretConfirm(event.request.requestId, res.reason === 'aborted' ? 'Secret request aborted' : 'User cancelled')
         } else if (res.action === 'decline') {
           rejectBotSecretConfirm(event.request.requestId, 'User declined')
+        } else if (res.action === 'accept') {
+          rejectBotSecretConfirm(event.request.requestId, 'Secret response bypassed desktop host')
         }
       }).catch((err) => {
         rejectBotSecretConfirm(event.request.requestId, err instanceof Error ? err.message : String(err))
@@ -302,7 +305,9 @@ export async function botSecretRequestFromNode(input: {
   }
   const outcome = await requestBotSecretForBot(bot.id, input.args, remoteEmitter, input.signal)
   if (outcome.value.status === 'saved' || outcome.value.status === 'already_exists') {
-    await syncNodeBotSecrets(bot, input.environmentId).catch(() => undefined)
+    await syncNodeBotSecrets(bot, input.environmentId).catch((err) =>
+      log.warn('[bots] syncing secrets for bot %s to node %s failed: %s', bot.id, input.environmentId, String(err)),
+    )
   }
   return reply(outcome.value, outcome.isError)
 }

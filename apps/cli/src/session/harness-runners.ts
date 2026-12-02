@@ -22,7 +22,7 @@ import {
 import {
   botCarriedMcpServersCore,
   prependBotCliPath,
-  substituteBotMcpSecrets,
+  resolveReadyBotMcpConfigs,
 } from '@superone/runtime/fs/bot-tools'
 
 /**
@@ -139,7 +139,7 @@ export function createAcpOpenCodeProductionRouter(opts?: {
           if (!botScope || (harnessId !== 'acp-grok' && harnessId !== 'acp-antigravity')) return base
           const carried = botCarriedMcpServersCore(botScope.botHome, harnessId)
           if (!carried.length) return base
-          const resolved = substituteBotMcpSecrets(carried, botScope.secrets).configs
+          const resolved = resolveReadyBotMcpConfigs(carried, botScope.secrets).configs
           const botEntries = resolved.map((s) =>
             s.type === 'http' || s.type === 'sse'
               ? {

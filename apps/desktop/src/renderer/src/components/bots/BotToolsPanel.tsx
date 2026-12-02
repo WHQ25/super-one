@@ -33,21 +33,25 @@ export function BotToolsPanel({ botId, api }: { botId: string; api: BotManagemen
   const [tools, setTools] = useState<BotToolsView | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [confirmKey, setConfirmKey] = useState<string | null>(null)
+  const [loadSeq, setLoadSeq] = useState(0)
 
   useEffect(() => {
     let alive = true
     setError('')
+    setConfirmKey(null)
     void api.tools(botId)
       .then((value) => { if (alive) setTools(value) })
       .catch((err) => { if (alive) setError(err instanceof Error ? err.message : String(err)) })
     return () => { alive = false }
-  }, [api, botId])
+  }, [api, botId, loadSeq])
 
   const runMutation = async (fn: (() => Promise<BotToolsView>) | undefined) => {
     if (!fn || busy) return
     setBusy(true)
     try {
       setTools(await fn())
+      setConfirmKey(null)
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err))
     } finally {
@@ -55,12 +59,64 @@ export function BotToolsPanel({ botId, api }: { botId: string; api: BotManagemen
     }
   }
 
-  if (error) return <p className="px-3 py-2 text-xs text-destructive">{error}</p>
+  if (error) {
+    return (
+      <div className="flex items-center justify-between gap-2 px-3 py-2 text-xs text-destructive">
+        <p className="min-w-0 truncate">{error}</p>
+        <Button type="button" variant="outline" size="sm" className="h-6 px-2 text-xs" onClick={() => setLoadSeq((n) => n + 1)}>
+          {t(`${P}.retry`)}
+        </Button>
+      </div>
+    )
+  }
   if (!tools) return <p className="px-3 py-2 text-xs text-muted-foreground">{t('common.loading')}</p>
 
   const cliTools = tools.cliTools ?? []
   const secrets = tools.secrets ?? []
   const empty = !tools.servers.length && !tools.skills.length && !tools.apps.length && !cliTools.length && !secrets.length
+
+  const renderDeleteControls = (key: string, label: string, onConfirm: () => void) => {
+    if (confirmKey === key) {
+      return (
+        <div className="flex shrink-0 items-center gap-1">
+          <Button
+            type="button"
+            variant="destructive"
+            size="sm"
+            className="h-6 px-2 text-[10px]"
+            disabled={busy}
+            aria-label={t(`${P}.confirmAction`, { name: label })}
+            onClick={onConfirm}
+          >
+            {t('common.confirm')}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-6 px-2 text-[10px]"
+            disabled={busy}
+            onClick={() => setConfirmKey(null)}
+          >
+            {t(`${P}.cancelAction`)}
+          </Button>
+        </div>
+      )
+    }
+    return (
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        className="size-6 shrink-0 text-muted-foreground hover:text-destructive"
+        disabled={busy}
+        aria-label={t(`${P}.remove`, { name: label })}
+        onClick={() => setConfirmKey(key)}
+      >
+        <Trash2 className="size-3" />
+      </Button>
+    )
+  }
 
   const remove = (kind: BotToolKind, name: string) =>
     void runMutation(api.removeTool ? () => api.removeTool!(botId, kind, name) : undefined)
@@ -112,19 +168,7 @@ export function BotToolsPanel({ botId, api }: { botId: string; api: BotManagemen
                     }
                   />
                 )}
-                {api.removeTool && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    className="size-6 shrink-0 text-muted-foreground hover:text-destructive"
-                    disabled={busy}
-                    aria-label={t(`${P}.remove`, { name: server.name })}
-                    onClick={() => remove('mcp', server.name)}
-                  >
-                    <Trash2 className="size-3" />
-                  </Button>
-                )}
+                {api.removeTool && renderDeleteControls(`mcp:${server.name}`, server.name, () => remove('mcp', server.name))}
               </div>
               {server.missingSecrets && server.missingSecrets.length > 0 && (
                 <p className="mt-1 pl-5 text-xs text-destructive">
@@ -141,19 +185,7 @@ export function BotToolsPanel({ botId, api }: { botId: string; api: BotManagemen
               <Sparkles className="size-3.5 shrink-0 text-muted-foreground" />
               <span className="min-w-0 flex-1 truncate">{skill}</span>
               <Badge variant="outline" className="h-5 text-[10px]">{t(`${P}.skill`)}</Badge>
-              {api.removeTool && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  className="size-6 shrink-0 text-muted-foreground hover:text-destructive"
-                  disabled={busy}
-                  aria-label={t(`${P}.remove`, { name: skill })}
-                  onClick={() => remove('skill', skill)}
-                >
-                  <Trash2 className="size-3" />
-                </Button>
-              )}
+              {api.removeTool && renderDeleteControls(`skill:${skill}`, skill, () => remove('skill', skill))}
             </li>
           ))}
           {tools.apps.map((app) => (
@@ -161,19 +193,7 @@ export function BotToolsPanel({ botId, api }: { botId: string; api: BotManagemen
               <AppWindow className="size-3.5 shrink-0 text-muted-foreground" />
               <span className="min-w-0 flex-1 truncate">{app}</span>
               <Badge variant="outline" className="h-5 text-[10px]">{t(`${P}.app`)}</Badge>
-              {api.removeTool && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  className="size-6 shrink-0 text-muted-foreground hover:text-destructive"
-                  disabled={busy}
-                  aria-label={t(`${P}.remove`, { name: app })}
-                  onClick={() => remove('miniapp', app)}
-                >
-                  <Trash2 className="size-3" />
-                </Button>
-              )}
+              {api.removeTool && renderDeleteControls(`miniapp:${app}`, app, () => remove('miniapp', app))}
             </li>
           ))}
           {cliTools.map((cli) => (
@@ -181,19 +201,7 @@ export function BotToolsPanel({ botId, api }: { botId: string; api: BotManagemen
               <Terminal className="size-3.5 shrink-0 text-muted-foreground" />
               <span className="min-w-0 flex-1 truncate">{cli}</span>
               <Badge variant="outline" className="h-5 text-[10px]">{t(`${P}.cli`)}</Badge>
-              {api.removeTool && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  className="size-6 shrink-0 text-muted-foreground hover:text-destructive"
-                  disabled={busy}
-                  aria-label={t(`${P}.remove`, { name: cli })}
-                  onClick={() => remove('cli', cli)}
-                >
-                  <Trash2 className="size-3" />
-                </Button>
-              )}
+              {api.removeTool && renderDeleteControls(`cli:${cli}`, cli, () => remove('cli', cli))}
             </li>
           ))}
         </ul>
@@ -214,17 +222,43 @@ export function BotToolsPanel({ botId, api }: { botId: string; api: BotManagemen
                   {secret.description && <p className="truncate text-[11px] text-muted-foreground">{secret.description}</p>}
                 </div>
                 {api.deleteSecret && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    className="size-6 shrink-0 text-muted-foreground hover:text-destructive"
-                    disabled={busy}
-                    aria-label={t(`${P}.deleteSecret`, { name: secret.name })}
-                    onClick={() => void runMutation(() => api.deleteSecret!(botId, secret.name))}
-                  >
-                    <Trash2 className="size-3" />
-                  </Button>
+                  confirmKey === `secret:${secret.name}` ? (
+                    <div className="flex shrink-0 items-center gap-1">
+                      <Button
+                        type="button"
+                        variant="destructive"
+                        size="sm"
+                        className="h-6 px-2 text-[10px]"
+                        disabled={busy}
+                        aria-label={t(`${P}.confirmAction`, { name: secret.name })}
+                        onClick={() => void runMutation(() => api.deleteSecret!(botId, secret.name))}
+                      >
+                        {t('common.confirm')}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-6 px-2 text-[10px]"
+                        disabled={busy}
+                        onClick={() => setConfirmKey(null)}
+                      >
+                        {t(`${P}.cancelAction`)}
+                      </Button>
+                    </div>
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      className="size-6 shrink-0 text-muted-foreground hover:text-destructive"
+                      disabled={busy}
+                      aria-label={t(`${P}.deleteSecret`, { name: secret.name })}
+                      onClick={() => setConfirmKey(`secret:${secret.name}`)}
+                    >
+                      <Trash2 className="size-3" />
+                    </Button>
+                  )
                 )}
               </li>
             ))}

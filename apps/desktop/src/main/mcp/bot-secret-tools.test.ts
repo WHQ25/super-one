@@ -185,4 +185,29 @@ describe('botRequestSecretHandler', () => {
     expect(JSON.parse(replaced.content[0]!.text)).toMatchObject({ status: 'saved', name: 'rot_key' })
     expect(getBotSecretValue('b1', 'rot_key')).toBe('new-val')
   })
+
+  it('does not hang when a remote secret confirm accepts without settling through desktop', async () => {
+    const botNode = await import('../bots/bot-node')
+    const nodeSessionSpy = vi.spyOn(botNode, 'nodeBotSession').mockResolvedValueOnce({
+      bot: { id: 'b1' } as never,
+      role: 'home',
+      roomId: null,
+      bound: true,
+    })
+    const confirmSpy = vi.spyOn(botNode, 'requestNodeBotSecretConfirm').mockResolvedValueOnce({ action: 'accept' })
+    const { botSecretRequestFromNode } = await import('./bot-secret-tools')
+    const outcome = await botSecretRequestFromNode({
+      environmentId: 'env-node',
+      connectionId: 'conn-1',
+      sessionId: 's-node',
+      args: { name: 'bypass_key', label: 'Bypass Key' },
+    })
+    expect(outcome.isError).toBeUndefined()
+    expect(JSON.parse(outcome.content[0]!.text)).toMatchObject({
+      status: 'cancelled',
+      message: 'Secret response bypassed desktop host',
+    })
+    nodeSessionSpy.mockRestore()
+    confirmSpy.mockRestore()
+  })
 })

@@ -1,0 +1,94 @@
+{
+  "model-picker-state.ts": {
+    "count": 9,
+    "reason": "pre-existing harness-id branch; move to HARNESS_CAPABILITIES or harness data"
+  },
+  "model-selection-state.ts": {
+    "count": 4,
+    "reason": "pre-existing harness-id branch; move to HARNESS_CAPABILITIES or harness data"
+  },
+  "navigation/mobile-app.tsx": {
+    "count": 14,
+    "reason": "pre-existing harness-id branch; move to HARNESS_CAPABILITIES or harness data"
+  },
+  "navigation/session-creation-options.ts": {
+    "count": 2,
+    "reason": "pre-existing harness-id branch; move to HARNESS_CAPABILITIES or harness data"
+  },
+  "navigation/use-harness-selection.ts": {
+    "count": 11,
+    "reason": "pre-existing harness-id branch; move to HARNESS_CAPABILITIES or harness data"
+  },
+  "navigation/use-mobile-draft-session.ts": {
+    "count": 3,
+    "reason": "pre-existing harness-id branch; move to HARNESS_CAPABILITIES or harness data"
+  },
+  "preview/ComposerModeGallery.tsx": {
+    "count": 2,
+    "reason": "pre-existing harness-id branch; move to HARNESS_CAPABILITIES or harness data"
+  },
+  "preview/ShellPreview.tsx": {
+    "count": 1,
+    "reason": "pre-existing harness-id branch; move to HARNESS_CAPABILITIES or harness data"
+  },
+  "prompts/AgentConfigFields.tsx": {
+    "count": 2,
+    "reason": "pre-existing harness-id branch; move to HARNESS_CAPABILITIES or harness data"
+  },
+  "prompts/permission-edit-state.ts": {
+    "count": 1,
+    "reason": "pre-existing harness-id branch; move to HARNESS_CAPABILITIES or harness data"
+  },
+  "provider-state.ts": {
+    "count": 3,
+    "reason": "pre-existing harness-id branch; move to HARNESS_CAPABILITIES or harness data"
+  },
+  "queued-send.ts": {
+    "count": 4,
+    "reason": "pre-existing harness-id branch; move to HARNESS_CAPABILITIES or harness data"
+  },
+  "recap-command.ts": {
+    "count": 1,
+    "reason": "pre-existing harness-id branch; move to HARNESS_CAPABILITIES or harness data"
+  },
+  "remote-draft-codec.ts": {
+    "count": 1,
+    "reason": "pre-existing harness-id branch; move to HARNESS_CAPABILITIES or harness data"
+  },
+  "screens/collab-request-screen.tsx": {
+    "count": 1,
+    "reason": "pre-existing harness-id branch; move to HARNESS_CAPABILITIES or harness data"
+  },
+  "session-restore-selection.ts": {
+    "count": 3,
+    "reason": "pre-existing harness-id branch; move to HARNESS_CAPABILITIES or harness data"
+  },
+  "slash-catalog.ts": {
+    "count": 3,
+    "reason": "pre-existing harness-id branch; move to HARNESS_CAPABILITIES or harness data"
+  },
+  "slash.ts": {
+    "count": 1,
+    "reason": "pre-existing harness-id branch; move to HARNESS_CAPABILITIES or harness data"
+  },
+  "suggested-task-launch-state.ts": {
+    "count": 7,
+    "reason": "pre-existing harness-id branch; move to HARNESS_CAPABILITIES or harness data"
+  },
+  "ui/composer-suggestions.tsx": {
+    "count": 7,
+    "reason": "pre-existing harness-id branch; move to HARNESS_CAPABILITIES or harness data"
+  },
+  "ui/harness-icon.tsx": {
+    "count": 2,
+    "reason": "pre-existing harness-id branch; move to HARNESS_CAPABILITIES or harness data"
+  },
+  "ui/permission-mode-data.ts": {
+    "count": 4,
+    "reason": "pre-existing harness-id branch; move to HARNESS_CAPABILITIES or harness data"
+  },
+  "ui/usage-panel.tsx": {
+    "count": 2,
+    "reason": "pre-existing harness-id branch; move to HARNESS_CAPABILITIES or harness data"
+  }
+}

@@ -15,7 +15,7 @@ import { getBinding } from '../providers/credential-store'
 import { resolveChatService } from '../providers/resolver'
 import { cachedHarnessModels } from '../session/agent-profiles'
 import { ensureShellPath } from '../shell-path'
-import { buildSafeEnv } from '../spawn-env'
+import { buildSafeEnv } from '@superone/runtime/spawn-env'
 import { connectWithHarnessResourceCache, getFreshHarnessResources, harnessRuntimeCacheKey } from './resource-cache'
 import { tryResolveHarnessRuntime } from './resolve-runtime'
 

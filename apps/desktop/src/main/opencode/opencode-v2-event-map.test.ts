@@ -5,8 +5,8 @@ import {
   openCodeV2FormAnswer,
   OpenCodeV2TurnTranslator,
   type OpenCodeV2TurnAction,
-} from './opencode-v2-event-map'
-import type { OpenCodeV2Event, OpenCodeV2Form } from './opencode-v2-types'
+} from '@superone/opencode/opencode-v2-event-map'
+import type { OpenCodeV2Event, OpenCodeV2Form } from '@superone/opencode/opencode-v2-types'
 import { applyEventToSession, createDefaultChatCoreSession, createStreamingToolInputStore, type ChatCoreSession, type ChatCorePorts } from '@superone/chat-core'
 
 const S = 'ses_1'

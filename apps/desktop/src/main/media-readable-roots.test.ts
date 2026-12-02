@@ -15,7 +15,8 @@ vi.mock('./recent-folders', () => ({
 vi.mock('./session/session-repo', () => ({
   listWorktreePaths: () => ['/projects/app/.worktrees/x'],
 }))
-vi.mock('./path-security', () => ({
+vi.mock('@superone/runtime/fs', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@superone/runtime/fs')>(),
   getReadableAssetRoots: (projectRoots: string[]) => [
     ...projectRoots,
     '/Users/alice/.grok/sessions',

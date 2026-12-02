@@ -136,7 +136,7 @@ const MUST_SHIP_IN_ASAR = [
   'node_modules/@cursor/sdk/package.json',
   'node_modules/ws/package.json',
   'node_modules/sharp/package.json', // dep of @deepseek-ai/dsh-attachment-local
-  'node_modules/shiki/package.json', // src/main/remote-highlighter.ts
+  'node_modules/shiki/package.json', // @superone/runtime/stream/delivery/highlight
   'node_modules/@shikijs/langs/package.json',
   'node_modules/@deepseek-ai/cordis/package.json',
   'node_modules/@deepseek-ai/cordis-plugin-loader/package.json',

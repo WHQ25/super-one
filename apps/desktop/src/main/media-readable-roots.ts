@@ -4,7 +4,7 @@ import { resolveAntigravityBrainRoots } from './acp/antigravity-profile'
 import { builtInCaptureRoots, syncZoneRoot } from './media-output-paths'
 import { mediaFileGrants } from './media-file-grants'
 import { mediaGenOutputRoot } from './media-gen/paths'
-import { getReadableAssetRoots, isPathWithinAllowed } from './path-security'
+import { getReadableAssetRoots, isPathWithinAllowed } from '@superone/runtime/fs'
 import { getRecentFolders } from './recent-folders'
 import { listWorktreePaths } from './session/session-repo'
 

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { OpenCodeInbox } from './opencode-inbox'
-import type { OpenCodeV2Inbox } from './opencode-v2-types'
+import { OpenCodeInbox } from '@superone/opencode/opencode-inbox'
+import type { OpenCodeV2Inbox } from '@superone/opencode/opencode-v2-types'
 
 const input = { id: 'input', type: 'user', delivery: 'queue', payload: { text: 'next', files: [{ uri: 'private', name: 'attachment' }] }, time: { created: 1 } } as OpenCodeV2Inbox
 function fixture() {

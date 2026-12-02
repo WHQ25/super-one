@@ -21,7 +21,7 @@ import { resolveComputerUseGrant, rejectComputerUseGrant } from '../../computer-
 import { gateTerminalTabsCall } from '../../mcp/terminal-tabs-harness-gate'
 import { gateAutomationCall } from '../../mcp/automation-harness-gate'
 import { dispatchOpenCodeRequest } from '../../opencode/opencode-command'
-import { openCodeSteerWasRejected } from '../../opencode/opencode-steer'
+import { openCodeSteerWasRejected } from '@superone/opencode/steer-rejection'
 import {
   commonPrefixLength,
   mapOpenCodePermissionRequest,
@@ -35,7 +35,7 @@ import {
   isOpenCodeTerminalTabsPermission,
   openCodeAutomationToolName,
   textFromOpenCodePart,
-} from '../../opencode/opencode-event-map'
+} from '@superone/opencode/event-helpers'
 import {
   createOpenCodeRuntime,
   type OpenCodeRuntime,
@@ -43,7 +43,7 @@ import {
   type OpenCodeRuntimeEvent,
   type OpenCodeRuntimeOptions,
 } from '../../opencode/opencode-runtime'
-import { OpenCodeV2TurnTranslator, type OpenCodeV2TurnAction } from '../../opencode/opencode-v2-event-map'
+import { OpenCodeV2TurnTranslator, type OpenCodeV2TurnAction } from '@superone/opencode/opencode-v2-event-map'
 import {
   TaskNotificationFlush,
   TaskNotificationQueue,

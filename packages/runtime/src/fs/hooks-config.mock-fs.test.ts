@@ -1,4 +1,5 @@
 import { join } from 'path'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   existsSync: vi.fn<(p: string) => boolean>(() => false),
@@ -19,7 +20,7 @@ vi.mock('os', () => ({
   homedir: mocks.homedir,
 }))
 
-import { listHooks, saveHook, deleteHook } from './hooks-config-service'
+import { listHooks, saveHook, deleteHook } from './hooks-config'
 
 const CWD = '/test/project'
 const USER_SETTINGS = join('/mock-home', '.claude', 'settings.json')

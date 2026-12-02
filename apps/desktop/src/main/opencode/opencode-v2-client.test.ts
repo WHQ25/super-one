@@ -15,7 +15,7 @@ import {
   parseOpenCodeV2Commands,
   toOpenCodeV2McpConfig,
   toOpenCodeV2Ruleset,
-} from './opencode-v2-client'
+} from '@superone/opencode/opencode-v2-client'
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })

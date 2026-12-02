@@ -1,6 +1,6 @@
 import { resolve } from 'path'
 import { describe, it, expect } from 'vitest'
-import { getReadableAssetRoots, resolveRealPath, isPathWithinAllowed, sanitizeGitRef } from './path-security'
+import { getReadableAssetRoots, resolveRealPath, isPathWithinAllowed } from './path-security'
 
 describe('resolveRealPath', () => {
   it('resolves relative path to absolute', () => {
@@ -43,35 +43,6 @@ describe('isPathWithinAllowed', () => {
 
   it('rejects when allowed roots is empty', () => {
     expect(isPathWithinAllowed('/any/path', [])).toBe(false)
-  })
-})
-
-describe('sanitizeGitRef', () => {
-  it('passes valid branch names through', () => {
-    expect(sanitizeGitRef('main')).toBe('main')
-    expect(sanitizeGitRef('feature/my-branch')).toBe('feature/my-branch')
-    expect(sanitizeGitRef('v1.0.0')).toBe('v1.0.0')
-    expect(sanitizeGitRef('HEAD~1')).toBe('HEAD~1')
-  })
-
-  it('throws on dash-prefixed ref (flag injection)', () => {
-    expect(() => sanitizeGitRef('--orphan')).toThrow()
-    expect(() => sanitizeGitRef('-u')).toThrow()
-    expect(() => sanitizeGitRef('--no-verify')).toThrow()
-  })
-
-  it('throws on empty string', () => {
-    expect(() => sanitizeGitRef('')).toThrow()
-  })
-
-  it('throws on control characters', () => {
-    expect(() => sanitizeGitRef('branch\x00name')).toThrow()
-    expect(() => sanitizeGitRef('branch\nname')).toThrow()
-    expect(() => sanitizeGitRef('branch\x7f')).toThrow()
-  })
-
-  it('throws on whitespace-only', () => {
-    expect(() => sanitizeGitRef('   ')).toThrow()
   })
 })
 

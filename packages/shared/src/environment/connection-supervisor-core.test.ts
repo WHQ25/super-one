@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
-import { ConnectionSupervisor } from './connection-supervisor'
+import { ConnectionSupervisorCore } from './connection-supervisor-core'
 
-describe('ConnectionSupervisor', () => {
+describe('ConnectionSupervisorCore', () => {
   it('transitions available -> connecting -> synchronizing -> connected', async () => {
     const states: string[] = []
-    const supervisor = new ConnectionSupervisor({
+    const supervisor = new ConnectionSupervisorCore({
       environmentId: 'env-1',
       connectionId: 'c-1',
       connect: async () => {},
@@ -17,7 +17,7 @@ describe('ConnectionSupervisor', () => {
 
   it('backs off on transient failure then reconnects', async () => {
     let calls = 0
-    const supervisor = new ConnectionSupervisor({
+    const supervisor = new ConnectionSupervisorCore({
       environmentId: 'env-1',
       connectionId: 'c-1',
       baseDelayMs: 10,
@@ -39,7 +39,7 @@ describe('ConnectionSupervisor', () => {
   })
 
   it('blocks on explicit credential-family revocation without retry', async () => {
-    const supervisor = new ConnectionSupervisor({
+    const supervisor = new ConnectionSupervisorCore({
       environmentId: 'env-1',
       connectionId: 'c-1',
       connect: async () => {
@@ -52,7 +52,7 @@ describe('ConnectionSupervisor', () => {
   })
 
   it('blocks on identity conflict', async () => {
-    const supervisor = new ConnectionSupervisor({
+    const supervisor = new ConnectionSupervisorCore({
       environmentId: 'env-1',
       connectionId: 'c-1',
       connect: async () => {
@@ -66,7 +66,7 @@ describe('ConnectionSupervisor', () => {
 
   it('notifyDisconnected from connected schedules one backoff reconnect', async () => {
     let calls = 0
-    const supervisor = new ConnectionSupervisor({
+    const supervisor = new ConnectionSupervisorCore({
       environmentId: 'env-1',
       connectionId: 'c-1',
       baseDelayMs: 10,
@@ -100,7 +100,7 @@ describe('ConnectionSupervisor', () => {
     const gate = new Promise<void>((resolve) => {
       release = resolve
     })
-    const supervisor = new ConnectionSupervisor({
+    const supervisor = new ConnectionSupervisorCore({
       environmentId: 'env-1',
       connectionId: 'c-1',
       connect: async () => {
@@ -122,7 +122,7 @@ describe('ConnectionSupervisor', () => {
 
   it('dispose prevents a pending backoff retry', async () => {
     let calls = 0
-    const supervisor = new ConnectionSupervisor({
+    const supervisor = new ConnectionSupervisorCore({
       environmentId: 'env-1',
       connectionId: 'c-1',
       baseDelayMs: 50,
@@ -142,7 +142,7 @@ describe('ConnectionSupervisor', () => {
 
   it('keeps failure attempt across a short successful connection until stable window', async () => {
     let calls = 0
-    const supervisor = new ConnectionSupervisor({
+    const supervisor = new ConnectionSupervisorCore({
       environmentId: 'env-1',
       connectionId: 'c-1',
       baseDelayMs: 10,
@@ -172,7 +172,7 @@ describe('ConnectionSupervisor', () => {
 
   it('resets attempt after continuous connected stable window', async () => {
     let calls = 0
-    const okSupervisor = new ConnectionSupervisor({
+    const okSupervisor = new ConnectionSupervisorCore({
       environmentId: 'env-1',
       connectionId: 'c-2',
       baseDelayMs: 10,
@@ -197,7 +197,7 @@ describe('ConnectionSupervisor', () => {
   it('wake on connected healthy probe retains the connection', async () => {
     let connectCalls = 0
     let probeCalls = 0
-    const supervisor = new ConnectionSupervisor({
+    const supervisor = new ConnectionSupervisorCore({
       environmentId: 'env-1',
       connectionId: 'c-1',
       stableAfterMs: 0,
@@ -220,7 +220,7 @@ describe('ConnectionSupervisor', () => {
 
   it('passes the wake reason to the health probe', async () => {
     const reasons: string[] = []
-    const supervisor = new ConnectionSupervisor({
+    const supervisor = new ConnectionSupervisorCore({
       environmentId: 'env-1',
       connectionId: 'c-1',
       stableAfterMs: 0,
@@ -241,7 +241,7 @@ describe('ConnectionSupervisor', () => {
   it('wake on connected failed probe invalidates and re-dials immediately', async () => {
     let connectCalls = 0
     const invalidate = vi.fn()
-    const supervisor = new ConnectionSupervisor({
+    const supervisor = new ConnectionSupervisorCore({
       environmentId: 'env-1',
       connectionId: 'c-1',
       baseDelayMs: 10_000,
@@ -269,7 +269,7 @@ describe('ConnectionSupervisor', () => {
     const gate = new Promise<void>((r) => {
       release = r
     })
-    const supervisor = new ConnectionSupervisor({
+    const supervisor = new ConnectionSupervisorCore({
       environmentId: 'env-1',
       connectionId: 'c-1',
       stableAfterMs: 0,
@@ -295,7 +295,7 @@ describe('ConnectionSupervisor', () => {
   describe('explicit retry out of blocked', () => {
     async function blockedOn(code: string, connect?: () => Promise<void>) {
       let attempts = 0
-      const supervisor = new ConnectionSupervisor({
+      const supervisor = new ConnectionSupervisorCore({
         environmentId: 'env-1',
         connectionId: 'c-1',
         stableAfterMs: 0,
@@ -345,7 +345,7 @@ describe('ConnectionSupervisor', () => {
 
     it('backs off non-terminal unauthorized so Connect can re-try the stored credential', async () => {
       let calls = 0
-      const supervisor = new ConnectionSupervisor({
+      const supervisor = new ConnectionSupervisorCore({
         environmentId: 'env-1',
         connectionId: 'c-1',
         baseDelayMs: 10,
@@ -374,7 +374,7 @@ describe('ConnectionSupervisor', () => {
     })
 
     it('classifies legacy unauthorized+revoked messages as terminal auth blocks', async () => {
-      const supervisor = new ConnectionSupervisor({
+      const supervisor = new ConnectionSupervisorCore({
         environmentId: 'env-1',
         connectionId: 'c-1',
         connect: async () => {
@@ -392,7 +392,7 @@ describe('ConnectionSupervisor', () => {
       // These reasons are not currently produced by runConnect error codes, but
       // isUserRecoverableBlock advertises them — exercise the policy directly.
       for (const reason of ['invalid_config', 'user'] as const) {
-        const supervisor = new ConnectionSupervisor({
+        const supervisor = new ConnectionSupervisorCore({
           environmentId: 'env-1',
           connectionId: 'c-1',
           stableAfterMs: 0,
@@ -415,7 +415,7 @@ describe('ConnectionSupervisor', () => {
     })
 
     it('re-blocks when the explicit retry hits the same failure', async () => {
-      const supervisor = new ConnectionSupervisor({
+      const supervisor = new ConnectionSupervisorCore({
         environmentId: 'env-1',
         connectionId: 'c-1',
         connect: async () => {
@@ -433,7 +433,7 @@ describe('ConnectionSupervisor', () => {
   })
 
   it('wake does not unblock revoked blocked state', async () => {
-    const supervisor = new ConnectionSupervisor({
+    const supervisor = new ConnectionSupervisorCore({
       environmentId: 'env-1',
       connectionId: 'c-1',
       connect: async () => {
@@ -450,7 +450,7 @@ describe('ConnectionSupervisor', () => {
 
   it('network-offline suspends retry and network-online dials again', async () => {
     let calls = 0
-    const supervisor = new ConnectionSupervisor({
+    const supervisor = new ConnectionSupervisorCore({
       environmentId: 'env-1',
       connectionId: 'c-1',
       baseDelayMs: 10_000,
@@ -477,7 +477,7 @@ describe('ConnectionSupervisor', () => {
       release = r
     })
     let calls = 0
-    const supervisor = new ConnectionSupervisor({
+    const supervisor = new ConnectionSupervisorCore({
       environmentId: 'env-1',
       connectionId: 'c-1',
       stableAfterMs: 0,
@@ -503,7 +503,7 @@ describe('ConnectionSupervisor', () => {
   it('isCurrent is false after dispose and after the generation moves on', async () => {
     let release!: () => void
     const gate = new Promise<void>((resolve) => { release = resolve })
-    const supervisor = new ConnectionSupervisor({
+    const supervisor = new ConnectionSupervisorCore({
       environmentId: 'env-1',
       connectionId: 'c-1',
       stableAfterMs: 0,
@@ -526,7 +526,7 @@ describe('ConnectionSupervisor', () => {
     const gate = new Promise<void>((r) => {
       release = r
     })
-    const supervisor = new ConnectionSupervisor({
+    const supervisor = new ConnectionSupervisorCore({
       environmentId: 'env-1',
       connectionId: 'c-1',
       stableAfterMs: 0,
@@ -551,7 +551,7 @@ describe('ConnectionSupervisor', () => {
 
   it('retryNow resets attempt and starts a dial from backoff', async () => {
     let calls = 0
-    const supervisor = new ConnectionSupervisor({
+    const supervisor = new ConnectionSupervisorCore({
       environmentId: 'env-1',
       connectionId: 'c-1',
       baseDelayMs: 10_000,
@@ -581,7 +581,7 @@ describe('ConnectionSupervisor', () => {
   describe('periodic health probing', () => {
     it('probes on an interval while connected and stays connected when healthy', async () => {
       let probes = 0
-      const supervisor = new ConnectionSupervisor({
+      const supervisor = new ConnectionSupervisorCore({
         environmentId: 'env-1',
         connectionId: 'c-1',
         stableAfterMs: 0,
@@ -605,7 +605,7 @@ describe('ConnectionSupervisor', () => {
       let healthy = true
       let connects = 0
       const invalidated: string[] = []
-      const supervisor = new ConnectionSupervisor({
+      const supervisor = new ConnectionSupervisorCore({
         environmentId: 'env-1',
         connectionId: 'c-1',
         stableAfterMs: 0,
@@ -634,7 +634,7 @@ describe('ConnectionSupervisor', () => {
 
     it('stops probing once disposed', async () => {
       let probes = 0
-      const supervisor = new ConnectionSupervisor({
+      const supervisor = new ConnectionSupervisorCore({
         environmentId: 'env-1',
         connectionId: 'c-1',
         stableAfterMs: 0,

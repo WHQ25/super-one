@@ -1,6 +1,6 @@
 import { execFile } from 'child_process'
 import log from './logger'
-import { sanitizePathEnv } from './spawn-env'
+import { sanitizePathEnv } from '@superone/runtime/spawn-env'
 
 const PATH_OUTPUT_START = '__SUPERONE_PATH_OUTPUT_START__'
 const PATH_OUTPUT_END = '__SUPERONE_PATH_OUTPUT_END__'

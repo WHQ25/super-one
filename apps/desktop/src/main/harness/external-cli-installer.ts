@@ -19,7 +19,7 @@ import {
 import log from '../logger'
 import { ProcessTitle } from '../process-titles'
 import { ensureShellPath, refreshShellPath } from '../shell-path'
-import { buildSafeEnv } from '../spawn-env'
+import { buildSafeEnv } from '@superone/runtime/spawn-env'
 import { clearExternalCliLatestVersionCache } from './external-cli-updates'
 import { enableDesktopHarness, getHarnessManager } from './service'
 

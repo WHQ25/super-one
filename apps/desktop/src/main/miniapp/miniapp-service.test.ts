@@ -27,8 +27,11 @@ vi.mock('electron', () => ({ app: { getPath: () => '/mock-home' } }))
 vi.mock('@electron-toolkit/utils', () => ({ is: { dev: true } }))
 vi.mock('../logger', () => ({ default: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 vi.mock('../git-run', () => ({ gitRun: vi.fn() }))
-vi.mock('../path-security', () => ({ sanitizeGitRef: vi.fn((s: string) => s) }))
-vi.mock('../git-status-utils', () => ({ parseGitStatusFiles: vi.fn(() => []) }))
+vi.mock('@superone/runtime/git', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@superone/runtime/git')>(),
+  sanitizeGitRef: vi.fn((s: string) => s),
+  parseGitStatusFiles: vi.fn(() => []),
+}))
 
 const mockDevRegistryLookup = vi.fn()
 const mockDevRegistryUpsert = vi.fn()

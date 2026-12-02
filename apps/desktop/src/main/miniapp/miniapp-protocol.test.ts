@@ -8,7 +8,8 @@ vi.mock('fs/promises', () => ({
   readFile: (...args: unknown[]) => mockReadFile(...args),
 }))
 vi.mock('../logger', () => ({ default: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
-vi.mock('../path-security', () => ({
+vi.mock('@superone/runtime/fs', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@superone/runtime/fs')>(),
   resolveRealPath: (p: string) => p,
   isPathWithinAllowed: () => true,
   getReadableAssetRoots: () => ['/projects'],

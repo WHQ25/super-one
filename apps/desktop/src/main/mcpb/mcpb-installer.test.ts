@@ -20,7 +20,8 @@ vi.mock('../mcp-config-service', () => ({
   deleteMcpConfig: deleteMcpConfigMock,
 }))
 
-vi.mock('../codex-config-service', () => ({
+vi.mock('@superone/runtime/fs', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@superone/runtime/fs')>(),
   saveCodexMcpConfig: saveCodexMcpConfigMock,
   deleteCodexMcpConfig: deleteCodexMcpConfigMock,
 }))

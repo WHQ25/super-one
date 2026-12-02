@@ -11,7 +11,7 @@ vi.mock('../mcp/superone-mcp-stdio-state', () => ({
 vi.mock('electron', () => ({ shell: { openExternal: vi.fn(async () => undefined) } }))
 
 import { createOpenCodeV2Runtime } from './opencode-v2-runtime'
-import { OpenCodeV2TurnTranslator } from './opencode-v2-event-map'
+import { OpenCodeV2TurnTranslator } from '@superone/opencode/opencode-v2-event-map'
 
 const sessionID = 'ses_sdk'
 const model = { id: 'm1', providerID: 'p', name: 'Model', enabled: true, variants: [{ id: 'high' }], limit: { context: 1000 } }

@@ -20,7 +20,7 @@ import {
 import { BINARY_SNIFF_BYTES, MODEL_PREVIEW_MAX_BYTES, OFFICE_PREVIEW_MAX_BYTES, fileKindFromName, looksBinary } from '@superone/shared/file-preview'
 import { maxReadableBytes } from '../file-read-limits'
 import { isMediaPathReadable } from '../media-readable-roots'
-import { isPathWithinAllowed, resolveRealPath } from '../path-security'
+import { isPathWithinAllowed, resolveRealPath } from '@superone/runtime/fs'
 
 export interface FilesPreviewerDeps {
   /** The session's working directory (its worktree when it has one), never the project identity. */

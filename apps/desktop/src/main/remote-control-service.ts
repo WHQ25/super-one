@@ -13,7 +13,7 @@ import { createRelayHeartbeat } from '@superone/shared/relay-heartbeat'
 
 export type { RemoteDeviceConfig }
 import { trace } from './agent/event-trace'
-import { initHighlighter } from './remote-highlighter'
+import { initHighlighter } from '@superone/runtime/stream/delivery/highlight'
 
 /**
  * Machine name published over mDNS. The default variant advertises the bare

@@ -1,5 +1,5 @@
 import { isAbsolute } from 'path'
-import { isPathAtOrWithinAllowed } from '../path-security'
+import { isPathAtOrWithinAllowed } from '@superone/runtime/fs'
 import { getAppBasePath, getAppInstallDir, getUserAppDir } from './miniapp-service'
 import { peekMiniAppStoragePaths } from './miniapp-state'
 

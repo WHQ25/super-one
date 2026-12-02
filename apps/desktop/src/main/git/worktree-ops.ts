@@ -4,8 +4,8 @@ import { existsSync } from 'fs'
 import { join } from 'path'
 import { gitRun } from '../git-run'
 import { logGitFailure } from '../git-diagnostics'
-import { sanitizeGitRef } from '../path-security'
 import {
+  sanitizeGitRef,
   gitErrorMessage as runtimeGitErrorMessage,
   worktreeGit,
   activateWorktree as activateWorktreeAt,

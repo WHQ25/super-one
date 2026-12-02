@@ -2,7 +2,7 @@ import type { PermissionRequest } from '@superone/shared/agent-types'
 import { elicitationFormRequest, type SchemaForm, type SchemaFormResource } from '@superone/shared/schema-form'
 import { McpAppsError, type McpAppsBinding, type McpAppOrigin } from '@superone/shared/mcp-apps'
 import { mcpServerConfigFingerprint } from '@superone/runtime/mcp-apps/identity'
-import { listCodexMcpConfigs } from '../codex-config-service'
+import { listCodexMcpConfigs } from '@superone/runtime/fs'
 import type { AppServerNotification } from './app-server-connection'
 import type { CodexSession } from './codex-session'
 

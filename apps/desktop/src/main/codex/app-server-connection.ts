@@ -22,7 +22,7 @@ import { resolveCodexChatReasoning, supportsCodexChatReasoning } from '../provid
 import { ensureCodexProxyUrl, getCodexProxyUrl } from '../providers/llm-proxy-manager'
 import { ProcessTitle } from '../process-titles'
 import { createCodexConnectionDiagnostics } from './connection-diagnostics'
-import { buildSafeEnv, mergeLoopbackNoProxy } from '../spawn-env'
+import { buildSafeEnv, mergeLoopbackNoProxy } from '@superone/runtime/spawn-env'
 import {
   CODEX_PERMISSION_PRESETS,
   DEFAULT_CODEX_PERMISSION_PRESET,

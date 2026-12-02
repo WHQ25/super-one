@@ -229,7 +229,7 @@ fork a fourth shape without a reason.
 | Tool kind → existing ToolBlock | event mapper + `packages/shared/src/tool-ui.ts` (ACP: `M/acp/acp-event-map.ts`) |
 | Settings registry | `M/mcp/settings-registry.ts` |
 
-OpenCode V2 OAuth uses `M/opencode/opencode-oauth.ts`: exact MCP integration IDs,
+OpenCode V2 OAuth uses `packages/opencode/src/opencode-oauth.ts`: exact MCP integration IDs,
 native attempt/status/code/cancel, local browser launch, shared controller forms
 and exact-server reconnection. See [OAuth and catalog contracts](../../../../docs/harness/opencode/upgrades/oauth-catalog-2.0.27.md).
 
@@ -427,7 +427,7 @@ needs an explicit exemption or the mobile view degrades silently.
 
 ### OpenCode V2 observation and native pending input
 
-`M/opencode/opencode-recovery.ts` restores facts from an exclusive durable cursor,
+`packages/opencode/src/opencode-recovery.ts` restores facts from an exclusive durable cursor,
 with a bounded current-turn projection fallback for native 2.0.24 replay gaps.
 It never retries prompts or tool effects. Pending inputs use native inbox controls
 and shared desktop/WebView state. Capture frontend mutation proofs before entering
@@ -438,7 +438,7 @@ See [recovery and inbox contracts](../../../../docs/harness/opencode/upgrades/re
 ### OpenCode V2 on headless nodes
 
 The desktop V2 client, translator and recovery are shared under
-`packages/opencode/src`; desktop files re-export them. The node runner uses
+`packages/opencode/src`; desktop imports them from `@superone/opencode/*`. The node runner uses
 native cold catalogs and persists its resume ID and agent in SQLite. Resolve
 catalog launch settings on every turn, including endpoint-only configurations.
 Keep native permission scopes in durable waiters; node once/reject approval must

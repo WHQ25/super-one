@@ -1,4 +1,4 @@
-vi.mock('./remote-highlighter', () => ({
+vi.mock('@superone/runtime/stream/delivery/highlight', () => ({
   initHighlighter: vi.fn(),
   highlightCodeSync: vi.fn(() => null),
   highlightCodeByLang: vi.fn(() => null),

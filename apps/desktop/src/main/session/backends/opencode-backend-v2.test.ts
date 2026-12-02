@@ -1,7 +1,7 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentEvent } from '@superone/shared/agent-types'
 import type { OpenCodeRuntime, OpenCodeRuntimeEvent, OpenCodeRuntimeOptions } from '../../opencode/opencode-runtime'
-import type { OpenCodeV2Event } from '../../opencode/opencode-v2-types'
+import type { OpenCodeV2Event } from '@superone/opencode/opencode-v2-types'
 
 vi.mock('../../logger', () => ({ default: { debug: vi.fn(), warn: vi.fn() } }))
 vi.mock('../../mcp-config-service', () => ({ listMcpConfigs: () => [] }))

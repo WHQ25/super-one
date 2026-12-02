@@ -3,7 +3,7 @@ import { PassThrough, Readable, Writable } from 'stream'
 import type { Stream } from '@agentclientprotocol/sdk'
 import { ndJsonStream } from '@agentclientprotocol/sdk'
 import log from '../logger'
-import { sanitizeEnv } from '../spawn-env'
+import { sanitizeEnv } from '@superone/runtime/spawn-env'
 import type { ResolvedAcpLaunch } from './agent-catalog'
 
 let killEscalateMs = 1500

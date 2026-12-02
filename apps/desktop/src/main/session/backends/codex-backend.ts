@@ -6,7 +6,7 @@ import { withCodexMcpAppElicitation, cancelCodexMcpAppInvocations } from '@super
 import { McpAppsError, type McpAppsBinding, type McpAppOrigin, type McpAppsProvider } from '@superone/shared/mcp-apps'
 import { mcpServerConfigFingerprint } from '@superone/runtime/mcp-apps/identity'
 import { assertMcpAppsBindingIdentity } from '@superone/shared/mcp-app-binding'
-import { listCodexMcpConfigs } from '../../codex-config-service'
+import { listCodexMcpConfigs } from '@superone/runtime/fs'
 import { codexAccountProviderId, CODEX_CLI_ACCOUNT_ID } from '@superone/shared/codex-accounts'
 import { applyCodexBackendSelection, resolveCodexBackendSelection, type CodexBackendSelectionPatch } from './codex-backend-selection'
 import type {

@@ -26,7 +26,7 @@ not change. Desktop now supports both runtimes; the remote node package stays 1.
 ## 3. Surface diff
 
 The 1.x ledger is not started, so there are no rows to map. The 2.x routes SuperOne
-calls are the methods of `apps/desktop/src/main/opencode/opencode-v2-client.ts`.
+calls are the methods of `packages/opencode/src/opencode-v2-client.ts`.
 
 ## 4. Required changes
 

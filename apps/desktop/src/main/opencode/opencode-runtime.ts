@@ -24,7 +24,7 @@ import {
   type OpenCodeEvent,
   type OpenCodeServerHandle,
 } from './opencode-client'
-import type { OpenCodeV2Event } from './opencode-v2-types'
+import type { OpenCodeV2Event } from '@superone/opencode/opencode-v2-types'
 import { startOpenCodeSessionServer } from '@superone/opencode/owned-service'
 import { startOpenCodeCatalogServer } from '@superone/opencode/launch'
 import { resolveExternalCommand } from '@superone/runtime/harness'
@@ -326,7 +326,7 @@ export async function probeOpenCodeResources(config: OpenCodeRuntimeConfig & { c
   const server = await startOpenCodeCatalogServer({ ...config, cwd: config.cwd, timeoutMs: config.startupTimeoutMs })
   try {
     if (server.protocol === 'v2') {
-      const { OpenCodeV2Client } = await import('./opencode-v2-client')
+      const { OpenCodeV2Client } = await import('@superone/opencode/opencode-v2-client')
       return await new OpenCodeV2Client({ baseUrl: server.url, directory: config.cwd, password: server.password }).resources()
     }
     const client = new OpenCodeClient({ baseUrl: server.url, directory: config.cwd, password: server.password })
@@ -364,7 +364,7 @@ export async function withOpenCodeSessionAdmin<T>(
   try {
     const clientOptions = { baseUrl: server.url, directory: cwd, password: server.password }
     if (server.protocol === 'v2') {
-      const { OpenCodeV2Client } = await import('./opencode-v2-client')
+      const { OpenCodeV2Client } = await import('@superone/opencode/opencode-v2-client')
       const client = new OpenCodeV2Client(clientOptions)
       return await fn({ forkSession: async (id, anchor) => client.forkSession(id, nativeForkBoundary(await client.messages(id, { order: 'asc' }), anchor)),
         moveSession: (id, directory) => client.moveSession(id, directory), deleteSession: id => client.deleteSession(id) })

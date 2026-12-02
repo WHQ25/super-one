@@ -11,7 +11,7 @@ import baseline from './fixtures/wire-baseline.json'
 import baselineEvents from './fixtures/wire-baseline-events.json'
 vi.mock('../logger', () => ({ default: { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() } }))
 vi.mock('../agent/event-trace', () => ({ trace: vi.fn() }))
-vi.mock('../remote-highlighter', () => ({ initHighlighter: vi.fn(), whenHighlighterReady: async () => {}, highlightCodeSync: () => null,
+vi.mock('@superone/runtime/stream/delivery/highlight', () => ({ initHighlighter: vi.fn(), whenHighlighterReady: async () => {}, highlightCodeSync: () => null,
   highlightCodeByLang: () => null, parseAnsiTokens: () => [] }))
 import { nativePhoneWire } from './native-phone-wire-fixture'
 import { publishHubEvent } from './desktop-topics'

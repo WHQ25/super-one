@@ -140,8 +140,8 @@ re-reads `list_projects` on it and after every redial, keeping the shown rows if
 the read fails. Without it a project added on the desktop — and every session in
 it — stayed invisible until the phone re-paired.
 
-The desktop half is wired at the **db layer** (`watchSessionList` in
-`db/db-sessions.ts`), not at the callers: the same seven mutations are reached from
+The desktop half is wired at the **db layer** (`db/db-sessions.ts` notifies
+`watchSessionList` from `session-list-watch.ts`), not at the callers: the same seven mutations are reached from
 IPC, the session manager, automations and remote commands, so a notification hung
 off each call site would be missed by whichever one is added next. `deleteSession`
 resolves its project *before* the DELETE — afterwards there is no row to join

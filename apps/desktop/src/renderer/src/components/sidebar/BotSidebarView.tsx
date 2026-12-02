@@ -1,17 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Bot, MessagesSquare, Plus, Search, Upload, X } from 'lucide-react'
-import { toast } from 'sonner'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@superone/ui/components/ui/dropdown-menu'
+import { MessagesSquare, Plus, Search, X } from 'lucide-react'
 import { ScrollArea } from '@superone/ui/components/ui/scroll-area'
 import { cn } from '@superone/ui/lib/utils'
 import type { BotSummary } from '@superone/shared/bot'
-import type { BotImportPreview, BotManagementAPI, BotMessageSearchHit } from '@superone/shared/bot-management'
+import type { BotManagementAPI, BotMessageSearchHit } from '@superone/shared/bot-management'
 import type { RoomSummary } from '@superone/shared/bot-rooms'
 import { formatCompactAge } from '@superone/shared/relative-time'
-import { BotImportDialog } from '../bots/BotImportDialog'
-import { RoomEditorDialog, type RoomDraft } from '../rooms/RoomDialogs'
 import { BotMascotAvatar } from '@superone/chat-view/presenters/BotMascotAvatar'
+import { BotActionsMenu } from './BotActionsMenu'
 import { BotRow } from './BotRow'
 import { botViewLocation, useOpenBot } from './use-open-bot'
 import { RoomRow } from './BotsSection'
@@ -43,109 +40,57 @@ export function BotSidebarSearchBar({
   className,
 }: BotSidebarSearchBarProps) {
   const { t } = useTranslation()
-  const [creatingRoom, setCreatingRoom] = useState<RoomDraft | null>(null)
-  const [importing, setImporting] = useState<BotImportPreview | null>(null)
-  const main = useMemo(() => bots.find((bot) => bot.isMain) ?? null, [bots])
-
-  const { open: openBot } = useOpenBot({ openHome, onSwitchSession, onClearRoom, location })
-
-  const startImport = async () => {
-    if (!api) return
-    try {
-      const preview = await api.importPreview()
-      if (preview) setImporting(preview)
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err))
-    }
-  }
 
   return (
-    <>
-      <div className={cn('mb-1 flex items-center gap-1.5', className)}>
-        <div className="relative min-w-0 flex-1">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-sidebar-foreground/45" />
-          <input
-            type="text"
-            value={query}
-            onChange={(event) => onQueryChange(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Escape' && query) {
-                event.preventDefault()
-                onQueryChange('')
-              }
-            }}
-            placeholder={t('bots.sidebar.searchPlaceholder')}
-            aria-label={t('bots.sidebar.searchPlaceholder')}
-            className="h-8 w-full rounded-md border border-sidebar-border bg-sidebar pl-8 pr-7 text-xs text-sidebar-foreground placeholder:text-sidebar-foreground/45 outline-none transition-colors focus:border-sidebar-foreground/25"
-          />
-          {query && (
-            <button
-              type="button"
-              aria-label={t('bots.sidebar.clearSearch')}
-              onClick={() => onQueryChange('')}
-              className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-sidebar-foreground/45 hover:bg-sidebar-hover hover:text-sidebar-foreground"
-            >
-              <X className="size-3.5" />
-            </button>
-          )}
-        </div>
-        {api && (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button
-                type="button"
-                aria-label={t('bots.actions.menuLabel')}
-                className="flex size-8 shrink-0 items-center justify-center rounded-md border border-sidebar-border bg-sidebar text-sidebar-foreground/75 transition-colors hover:border-sidebar-foreground/25 hover:bg-sidebar-hover hover:text-sidebar-foreground"
-              >
-                <Plus className="size-4" />
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              {main && (
-                <DropdownMenuItem onSelect={() => void openBot(main)}>
-                  <Bot className="size-4" />
-                  {t('bots.actions.askMain', { name: main.name })}
-                </DropdownMenuItem>
-              )}
-              <DropdownMenuItem onSelect={() => setCreatingRoom({ name: '', botIds: [] })}>
-                <MessagesSquare className="size-4" />
-                {t('bots.actions.newRoom')}
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => void startImport()}>
-                <Upload className="size-4" />
-                {t('bots.actions.importBot')}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
-      </div>
-
-      {api && (
-        <RoomEditorDialog
-          draft={creatingRoom}
-          bots={bots}
-          api={api}
-          onClose={() => setCreatingRoom(null)}
-          onSaved={(room) => onOpenRoom?.(room.id)}
-        />
-      )}
-      {api && importing && (
-        <BotImportDialog
-          preview={importing}
-          onCancel={() => { void api.importCancel(importing.token); setImporting(null) }}
-          onImport={async (spec, choices) => {
-            try {
-              const created = await api.importBot({ token: importing.token, spec, ...choices })
-              setImporting(null)
-              toast.success(t('settings.bots.import.done', { name: created.name }))
-              await openBot(created)
-            } catch (err) {
-              toast.error(err instanceof Error ? err.message : String(err))
+    <div className={cn('mb-1 flex items-center gap-1.5', className)}>
+      <div className="relative min-w-0 flex-1">
+        <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-sidebar-foreground/45" />
+        <input
+          type="text"
+          value={query}
+          onChange={(event) => onQueryChange(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape' && query) {
+              event.preventDefault()
+              onQueryChange('')
             }
           }}
+          placeholder={t('bots.sidebar.searchPlaceholder')}
+          aria-label={t('bots.sidebar.searchPlaceholder')}
+          className="h-8 w-full rounded-md border border-sidebar-border bg-sidebar pl-8 pr-7 text-xs text-sidebar-foreground placeholder:text-sidebar-foreground/45 outline-none transition-colors focus:border-sidebar-foreground/25"
+        />
+        {query && (
+          <button
+            type="button"
+            aria-label={t('bots.sidebar.clearSearch')}
+            onClick={() => onQueryChange('')}
+            className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-sidebar-foreground/45 hover:bg-sidebar-hover hover:text-sidebar-foreground"
+          >
+            <X className="size-3.5" />
+          </button>
+        )}
+      </div>
+      {api && (
+        <BotActionsMenu
+          bots={bots}
+          openHome={openHome}
+          onSwitchSession={onSwitchSession}
+          onOpenRoom={onOpenRoom}
+          onClearRoom={onClearRoom}
+          location={location}
+          api={api}
+          trigger={(
+            <button
+              type="button"
+              aria-label={t('bots.actions.menuLabel')}
+              className="flex size-8 shrink-0 items-center justify-center rounded-md border border-sidebar-border bg-sidebar text-sidebar-foreground/75 transition-colors hover:border-sidebar-foreground/25 hover:bg-sidebar-hover hover:text-sidebar-foreground"
+            >
+              <Plus className="size-4" />
+            </button>
+          )}
         />
       )}
-    </>
+    </div>
   )
 }
 

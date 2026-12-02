@@ -418,7 +418,7 @@ export function BotProfilePanel({ botId, api = window.app.bots, onClose, onTitle
           )}
           <DialogFooter>
             <Button variant="outline" onClick={() => setEditing(null)} disabled={busy}>{t('common.cancel')}</Button>
-            <Button onClick={() => void save()} disabled={busy || !editing?.name.trim() || !editing?.description.trim()}>
+            <Button onClick={() => void save()} disabled={busy || !editing?.name.trim()}>
               {busy && <Loader2 className="size-4 animate-spin" />}
               {t('common.save')}
             </Button>

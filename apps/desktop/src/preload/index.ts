@@ -1710,6 +1710,8 @@ const appAPI = {
 
   bots: {
     list: () => ipcRenderer.invoke(BOT_CHANNELS.list),
+    agentProfiles: () => ipcRenderer.invoke(BOT_CHANNELS.agentProfiles),
+    create: (input) => ipcRenderer.invoke(BOT_CHANNELS.create, input),
     openHome: (botId) => ipcRenderer.invoke(BOT_CHANNELS.openHome, botId),
     rotateHome: (botId) => ipcRenderer.invoke(BOT_CHANNELS.rotateHome, botId),
     update: (input) => ipcRenderer.invoke(BOT_CHANNELS.update, input),

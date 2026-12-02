@@ -510,9 +510,39 @@ export type Messages = {
     }
     actions: {
       menuLabel: string
+      newBot: string
       newRoom: string
       importBot: string
-      askMain: string
+    }
+    create: {
+      title: string
+      stepProgress: string
+      steps: {
+        identity: string
+        runtime: string
+        computer: string
+      }
+      identityHint: string
+      nameLabel: string
+      namePlaceholder: string
+      nameDuplicate: string
+      avatarLabel: string
+      runtimeHint: string
+      runtimeField: string
+      runtimeLoading: string
+      runtimeEmpty: string
+      computerHint: string
+      computerOptions: {
+        hostDescription: string
+        sandboxDescription: string
+        sandboxGuiDescription: string
+        remoteSection: string
+        remoteEmpty: string
+      }
+      remoteRuntimeIncompatible: string
+      back: string
+      next: string
+      submit: string
     }
     sidebar: {
       searchPlaceholder: string
@@ -6663,9 +6693,39 @@ export const en: Messages = {
     },
     actions: {
       menuLabel: 'Bot Actions',
+      newBot: 'New Bot',
       newRoom: 'New Bot Group',
       importBot: 'Import Bot',
-      askMain: 'Create Bot with {{name}}',
+    },
+    create: {
+      title: 'New Bot',
+      stepProgress: 'Step {{current}} of {{total}}',
+      steps: {
+        identity: 'Identity',
+        runtime: 'Harness & Model',
+        computer: 'Computer',
+      },
+      identityHint: 'Choose a name and avatar for this bot.',
+      nameLabel: 'Name',
+      namePlaceholder: 'e.g. Code Reviewer',
+      nameDuplicate: 'A bot with this name already exists.',
+      avatarLabel: 'Avatar',
+      runtimeHint: 'Choose the harness, default model, and effort.',
+      runtimeField: 'Harness & Model',
+      runtimeLoading: 'Loading available harnesses…',
+      runtimeEmpty: 'No local harness is ready yet. You can still configure a preset or assign a sandbox or remote computer.',
+      computerHint: 'Choose where this bot runs.',
+      computerOptions: {
+        hostDescription: 'Runs directly on this computer with local workspace access.',
+        sandboxDescription: 'Runs in an isolated local container with its own environment.',
+        sandboxGuiDescription: 'Runs in an isolated container with a virtual display for GUI apps.',
+        remoteSection: 'Remote Computers',
+        remoteEmpty: 'No remote computers paired yet.',
+      },
+      remoteRuntimeIncompatible: '{{harness}} is not available on {{machine}}. Adjust the runtime below before creating.',
+      back: 'Back',
+      next: 'Next',
+      submit: 'Create Bot',
     },
     sidebar: {
       searchPlaceholder: 'Search bots & messages…',

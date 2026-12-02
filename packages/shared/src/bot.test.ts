@@ -64,11 +64,17 @@ describe('parseBotSpec', () => {
     })
   })
 
+  it('allows omitted or blank description and defaults to empty string', () => {
+    const { description: _omitted, ...withoutDesc } = base
+    expect(parseBotSpec(withoutDesc)).toEqual({ ok: true, value: { ...base, description: '' } })
+    expect(parseBotSpec({ ...base, description: '   ' })).toEqual({ ok: true, value: { ...base, description: '' } })
+  })
+
   it.each([
     [{ ...base, version: 2 }, 'bot.version must be 1.'],
     [{ ...base, extra: 1 }, 'bot has unknown field(s): extra.'],
     [{ ...base, name: '' }, 'name must be a non-empty string.'],
-    [{ ...base, description: ' ' }, 'description must be a non-empty string.'],
+    [{ ...base, description: 123 }, 'description must be a string.'],
     [{ ...base, runtime: { harnessId: 'nope' } }, 'runtime.harnessId must be one of'],
     [{ ...base, runtime: { harnessId: 'opencode', permissionMode: 'auto' } }, 'not supported by opencode'],
     [{ ...base, runtime: { harnessId: 'codex', permissionMode: 'plan' } }, 'is not a codex mode'],

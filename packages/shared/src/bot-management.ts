@@ -1,9 +1,12 @@
+import type { SessionAgentProfile } from './agent-types'
 import type { BotConfirmEnvironmentOption, BotMessageReaction, BotSpec, BotSummary, DeletedBotSummary } from './bot'
 import type { RoomMessage, RoomPostOptions, RoomSummary } from './bot-rooms'
 
 /** Desktop UI only: these channels are not agent tools or node RPC. */
 export const BOT_CHANNELS = {
   list: 'bots:list',
+  agentProfiles: 'bots:agent-profiles',
+  create: 'bots:create',
   openHome: 'bots:open-home',
   rotateHome: 'bots:rotate-home',
   update: 'bots:update',
@@ -120,6 +123,8 @@ export interface BotToolsView {
 
 export interface BotManagementAPI {
   list(): Promise<BotSummary[]>
+  agentProfiles?(): Promise<SessionAgentProfile[]>
+  create?(input: { spec: BotSpec }): Promise<BotSummary>
   /** The bot's Home Thread, created when it has none. */
   openHome(botId: string): Promise<BotHomeThreadRef>
   /** `/new`: start a fresh Home Thread. */

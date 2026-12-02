@@ -244,8 +244,10 @@ export function parseBotSpec(raw: unknown): Parsed<BotSpec> {
   const name = text(raw.name)
   if (!name) return { ok: false, error: 'name must be a non-empty string.' }
   if (name.length > BOT_NAME_MAX) return { ok: false, error: `name must be at most ${BOT_NAME_MAX} characters.` }
-  const description = text(raw.description)
-  if (!description) return { ok: false, error: 'description must be a non-empty string.' }
+  if (raw.description !== undefined && typeof raw.description !== 'string') {
+    return { ok: false, error: 'description must be a string.' }
+  }
+  const description = typeof raw.description === 'string' ? raw.description.trim() : ''
   if (description.length > BOT_DESCRIPTION_MAX) return { ok: false, error: `description must be at most ${BOT_DESCRIPTION_MAX} characters.` }
   let avatar: BotAvatar | undefined
   if (raw.avatar !== undefined) {

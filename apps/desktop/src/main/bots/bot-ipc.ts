@@ -2,7 +2,7 @@ import type { IpcMain } from 'electron'
 import { randomUUID } from 'node:crypto'
 import type { RoomPostOptions } from '@superone/shared/bot-rooms'
 import { BOT_CHANNELS } from '@superone/shared/bot-management'
-import { parseBotSpec, type BotConfirmEnvironmentOption } from '@superone/shared/bot'
+import { BOT_HARNESS_IDS, parseBotSpec, type BotConfirmEnvironmentOption } from '@superone/shared/bot'
 import { isEnvironment } from '@superone/shared/environment/client-view'
 import type { BotAccessChange, BotFileRef, BotImportContents } from '@superone/shared/bot-management'
 import { getBotService, type BotService } from './bot-service'
@@ -51,6 +51,46 @@ export function registerBotIpc(ipc: Pick<IpcMain, 'handle'>): void {
   ipc.handle(BOT_CHANNELS.list, () => {
     const bots = getBotService()
     return bots?.isEnabled() ? bots.list() : []
+  })
+  ipc.handle(BOT_CHANNELS.agentProfiles, async () => {
+    service()
+    const { listRunnableSessionAgentProfiles } = await import('../session/agent-profiles')
+    return listRunnableSessionAgentProfiles().filter((profile) =>
+      (BOT_HARNESS_IDS as readonly string[]).includes(profile.harnessId),
+    )
+  })
+  ipc.handle(BOT_CHANNELS.create, async (_event, input: { spec: unknown }) => {
+    const bots = service()
+    const parsed = parseBotSpec(input?.spec)
+    if (!parsed.ok) throw new Error(parsed.error)
+    const spec = parsed.value
+    const collision = bots.list().find((bot) => bot.name.toLowerCase() === spec.name.toLowerCase())
+    if (collision) throw new Error(`A bot named "${collision.name}" already exists.`)
+    const [{ resolveCatalogAndEditor }, { validateAgentProfileRuntime }, { HARNESS_CAPABILITIES }] = await Promise.all([
+      import('../mcp/bot-tools-catalog'),
+      import('@superone/shared/agent-launch-defaults'),
+      import('@superone/shared/harness/harness-capabilities'),
+    ])
+    const resolved = await resolveCatalogAndEditor(spec, {
+      name: spec.name,
+      description: spec.description,
+      ...(spec.runtime.model ? { model: spec.runtime.model } : {}),
+      ...(spec.runtime.effort ? { effort: spec.runtime.effort } : {}),
+      ...(spec.runtime.permissionMode ? { permissionMode: spec.runtime.permissionMode } : {}),
+      ...(spec.runtime.options ? { options: spec.runtime.options } : {}),
+    })
+    if (!resolved.ok) throw new Error(resolved.error)
+    if (resolved.validateCatalog) {
+      const { model, effort, options } = spec.runtime
+      const errors = validateAgentProfileRuntime(
+        { ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(options ? { options } : {}) },
+        resolved.catalog,
+        { id: spec.runtime.harnessId, name: HARNESS_CAPABILITIES[spec.runtime.harnessId]?.displayName ?? spec.runtime.harnessId },
+      )
+      if (errors.length) throw new Error(errors.join(' '))
+    }
+    const row = bots.create({ spec })
+    return bots.get(row.id)
   })
   ipc.handle(BOT_CHANNELS.openHome, (_event, botId: string) => service().openHome(botId))
   ipc.handle(BOT_CHANNELS.forwardToBot, (_event, botId: string, content: string) => {

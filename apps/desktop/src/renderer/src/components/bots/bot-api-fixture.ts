@@ -1,3 +1,4 @@
+import type { SessionAgentProfile } from '@superone/shared/agent-types'
 import type { BotSummary } from '@superone/shared/bot'
 import type { BotAccessChange, BotAccessDevice, BotAccessView, BotFileRef, BotFilesView, BotManagementAPI, BotMemoryNoteView } from '@superone/shared/bot-management'
 import { parseRoomMentions, type RoomMessage, type RoomSummary } from '@superone/shared/bot-rooms'
@@ -28,6 +29,10 @@ export interface BotRoutinesFixture {
   deleted?: import('@superone/shared/bot').DeletedBotSummary[]
   /** `deleted`, `restore` and `purge` fail with this message. */
   deletedError?: string
+  /** Available local runnable agent profiles for manual bot creation. */
+  agentProfiles?: SessionAgentProfile[]
+  /** `create` fails with this message. */
+  createError?: string
 }
 
 export interface BotFilesFixture extends BotRoutinesFixture {
@@ -108,6 +113,28 @@ export function botApiFixture(initial: BotSummary[], files: BotFilesFixture = {}
   }
   return {
     list: async () => bots,
+    agentProfiles: async () => files.agentProfiles ?? [],
+    create: async ({ spec }) => {
+      if (files.createError) throw new Error(files.createError)
+      const created: BotSummary = {
+        id: `bot-${bots.length + 1}`,
+        slug: spec.name.toLowerCase().replace(/[^a-z0-9]+/g, '-') || `bot-${bots.length + 1}`,
+        name: spec.name,
+        description: spec.description,
+        ...(spec.avatar ? { avatar: spec.avatar } : {}),
+        isMain: false,
+        harnessId: spec.runtime.harnessId,
+        ...(spec.runtime.acpAgentId ? { acpAgentId: spec.runtime.acpAgentId } : {}),
+        homePath: `/Users/me/.superone/bots/bot-${bots.length + 1}`,
+        state: 'idle',
+        unread: 0,
+        reviewEnabled: true,
+        spec,
+      }
+      bots = [...bots, created]
+      changed()
+      return created
+    },
     openHome: async (botId) => ({ botId, sessionId: `home-${botId}`, projectPath: `/bots/${botId}` }),
     rotateHome: async (botId) => ({ botId, sessionId: `home-${botId}-2`, projectPath: `/bots/${botId}` }),
     update: async ({ id, spec }) => {

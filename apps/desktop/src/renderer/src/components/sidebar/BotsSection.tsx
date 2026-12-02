@@ -1,15 +1,11 @@
-import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Bot, MessageSquare, MessagesSquare, Plus, Upload } from 'lucide-react'
-import { toast } from 'sonner'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@superone/ui/components/ui/dropdown-menu'
+import { Bot, Plus } from 'lucide-react'
 import { IconButton } from '@superone/ui/components/ui/icon-button'
 import type { BotSummary } from '@superone/shared/bot'
-import type { BotImportPreview, BotManagementAPI } from '@superone/shared/bot-management'
+import type { BotManagementAPI } from '@superone/shared/bot-management'
 import type { RoomSummary } from '@superone/shared/bot-rooms'
 import { cn } from '@superone/ui/lib/utils'
-import { BotImportDialog } from '../bots/BotImportDialog'
-import { RoomEditorDialog, type RoomDraft } from '../rooms/RoomDialogs'
+import { BotActionsMenu } from './BotActionsMenu'
 import { SidebarCollapse } from './SidebarCollapse'
 import { SidebarSectionLabel } from './SidebarSectionLabel'
 import { sidebarSectionPanelId, useSidebarSectionCollapsed } from './sidebar-section-collapse'
@@ -82,47 +78,25 @@ export function BotsSection({
 }: BotsSectionProps) {
   const { t } = useTranslation()
   const [collapsed, toggle] = useSidebarSectionCollapsed('bots')
-  const [creatingRoom, setCreatingRoom] = useState<RoomDraft | null>(null)
-  const [importing, setImporting] = useState<BotImportPreview | null>(null)
-  const { open, openingId } = useOpenBot({ openHome, onSwitchSession, location: botViewLocation(activeRoomId, activeSessionId) })
+  const location = botViewLocation(activeRoomId, activeSessionId)
+  const { open, openingId } = useOpenBot({ openHome, onSwitchSession, location })
   if (bots.length === 0) return null
   const unreadTotal = bots.reduce((sum, bot) => sum + bot.unread, 0)
-  const main = bots.find((bot) => bot.isMain) ?? null
-
-  const startImport = async () => {
-    if (!api) return
-    try {
-      const preview = await api.importPreview()
-      if (preview) setImporting(preview)
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err))
-    }
-  }
 
   const actions = api ? (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
+    <BotActionsMenu
+      bots={bots}
+      openHome={openHome}
+      onSwitchSession={onSwitchSession}
+      onOpenRoom={onOpenRoom}
+      location={location}
+      api={api}
+      trigger={(
         <IconButton size="xs" variant="nested" aria-label={t('bots.actions.menuLabel')}>
           <Plus />
         </IconButton>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        <DropdownMenuItem onSelect={() => setCreatingRoom({ name: '', botIds: [] })}>
-          <MessagesSquare className="size-4" />
-          {t('bots.actions.newRoom')}
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => void startImport()}>
-          <Upload className="size-4" />
-          {t('bots.actions.importBot')}
-        </DropdownMenuItem>
-        {main && (
-          <DropdownMenuItem onSelect={() => void open(main)}>
-            <MessageSquare className="size-4" />
-            {t('bots.actions.askMain', { name: main.name })}
-          </DropdownMenuItem>
-        )}
-      </DropdownMenuContent>
-    </DropdownMenu>
+      )}
+    />
   ) : undefined
 
   return (
@@ -155,31 +129,6 @@ export function BotsSection({
           </div>
         )}
       </SidebarCollapse>
-      {api && (
-        <RoomEditorDialog
-          draft={creatingRoom}
-          bots={bots}
-          api={api}
-          onClose={() => setCreatingRoom(null)}
-          onSaved={(room) => onOpenRoom?.(room.id)}
-        />
-      )}
-      {api && importing && (
-        <BotImportDialog
-          preview={importing}
-          onCancel={() => { void api.importCancel(importing.token); setImporting(null) }}
-          onImport={async (spec, choices) => {
-            try {
-              const created = await api.importBot({ token: importing.token, spec, ...choices })
-              setImporting(null)
-              toast.success(t('settings.bots.import.done', { name: created.name }))
-              await open(created)
-            } catch (err) {
-              toast.error(err instanceof Error ? err.message : String(err))
-            }
-          }}
-        />
-      )}
     </div>
   )
 }

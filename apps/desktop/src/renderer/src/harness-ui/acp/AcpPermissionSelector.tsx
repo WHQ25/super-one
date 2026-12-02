@@ -7,8 +7,8 @@ import { isAntigravityAcpAgent } from '@superone/shared/acp-brand'
 import { useActiveSession, useScopedSessionActions } from '@/stores/chat'
 import { noteAcpAutoFailClosed } from '@/lib/acp-auto-honesty'
 import { AcpPermissionModeList, acpPermissionModeOption } from './AcpPermissionModeList'
-import { acpPermissionModesForAgent, type AcpPermissionModeId } from './acpPermissionModes'
-import { PERMISSION_POPOVER_CLASS } from './permissionPopoverStyles'
+import { acpPermissionModesForAgent, type AcpPermissionModeId } from './acp-permission-modes'
+import { PERMISSION_POPOVER_CLASS } from '@/components/chat/permissionPopoverStyles'
 
 export function AcpPermissionSelector({ compact = false }: { compact?: boolean }) {
   const { t } = useTranslation()

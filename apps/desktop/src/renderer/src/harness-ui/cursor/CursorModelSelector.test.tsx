@@ -14,7 +14,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, cleanup } from '@testing-library/react'
 
-vi.mock('./GroupedModelEffortSelector', () => ({
+vi.mock('@/components/chat/model-selector/GroupedModelEffortSelector', () => ({
   GroupedModelEffortSelector: () => <div data-testid="model-selector" />,
 }))
 

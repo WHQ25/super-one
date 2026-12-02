@@ -6,7 +6,7 @@ import type { PermissionMode } from '@superone/shared/agent-types'
 import { HARNESS_LAUNCH_OPTIONS } from '@superone/shared/launch-options'
 import { useActiveSession, useScopedSessionActions } from '@/stores/chat'
 import { DeepseekPermissionModeList, deepseekPermissionModeOption } from './DeepseekPermissionModeList'
-import { PERMISSION_POPOVER_CLASS } from './permissionPopoverStyles'
+import { PERMISSION_POPOVER_CLASS } from '@/components/chat/permissionPopoverStyles'
 
 const { permissionModes: DSH_MODES, defaultPermissionMode: DSH_DEFAULT_MODE } = HARNESS_LAUNCH_OPTIONS.dsh
 

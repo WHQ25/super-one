@@ -7,7 +7,7 @@ import {
   ANTIGRAVITY_PERMISSION_MODE_META,
   type AcpPermissionModeId,
   type AcpPermissionModeMeta,
-} from './acpPermissionModes'
+} from './acp-permission-modes'
 
 export type AcpPermissionModeOption = AcpPermissionModeMeta & { icon: ReactNode }
 

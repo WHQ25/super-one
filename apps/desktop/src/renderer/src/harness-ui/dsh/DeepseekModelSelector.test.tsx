@@ -22,7 +22,7 @@ const { groupedSelectorSpy } = vi.hoisted(() => ({
   groupedSelectorSpy: vi.fn(),
 }))
 
-vi.mock('./GroupedModelEffortSelector', () => ({
+vi.mock('@/components/chat/model-selector/GroupedModelEffortSelector', () => ({
   GroupedModelEffortSelector: (props: SelectorProps) => {
     groupedSelectorSpy(props)
     return (

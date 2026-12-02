@@ -2,13 +2,13 @@ import { useMemo } from 'react'
 import type { EffortLevel } from '@superone/shared/agent-types'
 import { formatEffortLabel } from '@superone/shared/effort-labels'
 import { useActiveSession, useChatStore, useScopedSessionActions } from '@/stores/chat'
-import { groupModelsBySlashPrefix, resolveSlashModelLabel, splitSlashModelId } from '../ModelSelectorLists'
-import { useOpenCodeResourceRefresh } from '../useOpenCodeResourceRefresh'
-import { openCodeSessionModels } from '@/harness-ui/opencode/session-resources'
+import { groupModelsBySlashPrefix, resolveSlashModelLabel, splitSlashModelId } from '@/components/chat/ModelSelectorLists'
+import { useOpenCodeResourceRefresh } from './use-opencode-resource-refresh'
+import { openCodeSessionModels } from './session-resources'
 import {
   GroupedModelEffortSelector,
   type SelectorModelGroup,
-} from './GroupedModelEffortSelector'
+} from '@/components/chat/model-selector/GroupedModelEffortSelector'
 
 function resolveEffortForModel(
   levels: EffortLevel[],

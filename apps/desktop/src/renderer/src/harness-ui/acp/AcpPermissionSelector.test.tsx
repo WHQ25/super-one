@@ -5,7 +5,7 @@ import {
   ANTIGRAVITY_PERMISSION_MODES,
   ANTIGRAVITY_PERMISSION_MODE_META,
   acpPermissionModesForAgent,
-} from './acpPermissionModes'
+} from './acp-permission-modes'
 
 describe('ACP_PERMISSION_MODES', () => {
   it('exposes Grok-wireable permission + plan modes', () => {

@@ -91,10 +91,6 @@
     "count": 1,
     "reason": "ACP observed sandbox and Codex preset-derived chip"
   },
-  "components/chat/model-selector/ClaudeModelSelector.tsx": {
-    "count": 1,
-    "reason": "Claude selector's own catalog refresh guard"
-  },
   "components/chat/model-selector/useSelectorProviders.ts": {
     "count": 7,
     "reason": "Claude and Codex account rosters"

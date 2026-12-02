@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import type { OpenCodeResources } from '@superone/shared/agent-types'
 const { success, error } = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
 vi.mock('sonner', () => ({ toast: { success, error } }))
-vi.mock('./GroupedModelEffortSelector', () => ({
+vi.mock('@/components/chat/model-selector/GroupedModelEffortSelector', () => ({
   GroupedModelEffortSelector: (props: { onRefreshModels: () => void; modelsLoading: boolean }) => (
     <button disabled={props.modelsLoading} onClick={props.onRefreshModels}>Refresh models</button>
   ),

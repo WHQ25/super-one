@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CURSOR_DEFAULT_PERMISSION_MODE, CURSOR_PERMISSION_MODES, resolveCursorPermissionMode } from './cursorPermissionModes'
+import { CURSOR_DEFAULT_PERMISSION_MODE, CURSOR_PERMISSION_MODES, resolveCursorPermissionMode } from './cursor-permission-modes'
 
 describe('CURSOR_PERMISSION_MODES', () => {
   it('offers Agent / Plan / Full Access only', () => {

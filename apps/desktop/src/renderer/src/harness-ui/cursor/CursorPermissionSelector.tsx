@@ -7,9 +7,9 @@ import {
   CURSOR_DEFAULT_PERMISSION_MODE,
   CURSOR_PERMISSION_MODES,
   resolveCursorPermissionMode,
-} from './cursorPermissionModes'
+} from './cursor-permission-modes'
 import { CursorPermissionModeList, cursorPermissionModeOption } from './CursorPermissionModeList'
-import { PERMISSION_POPOVER_CLASS } from './permissionPopoverStyles'
+import { PERMISSION_POPOVER_CLASS } from '@/components/chat/permissionPopoverStyles'
 
 /**
  * Status-bar permission control for Cursor sessions.

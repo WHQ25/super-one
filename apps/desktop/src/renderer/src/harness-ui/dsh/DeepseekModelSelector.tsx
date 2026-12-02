@@ -8,14 +8,14 @@ import {
   deepseekPresetCopy,
   deepseekPresetIcon,
   useDeepseekPresetSelection,
-} from '../DeepseekPresetSelector'
+} from './DeepseekPresetSelector'
 import {
   GroupedModelEffortSelector,
   type SelectorEffortOption,
   type SelectorModeOption,
   type SelectorModelOption,
-} from './GroupedModelEffortSelector'
-import { useSelectorProviders } from './useSelectorProviders'
+} from '@/components/chat/model-selector/GroupedModelEffortSelector'
+import { useSelectorProviders } from '@/components/chat/model-selector/useSelectorProviders'
 
 const DEFAULT_MODEL = 'deepseek-v4-pro'
 

@@ -1,7 +1,7 @@
 import { FastForward, PenLine, ShieldOff } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { PermissionMode } from '@superone/shared/agent-types'
-import { CURSOR_PERMISSION_MODES } from './cursorPermissionModes'
+import { CURSOR_PERMISSION_MODES } from './cursor-permission-modes'
 
 export interface CursorPermissionModeOption {
   id: PermissionMode

@@ -4,8 +4,8 @@ import { act, cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { OpenCodeResources } from '@superone/shared/agent-types'
 import { useChatStore } from '@/stores/chat'
-import { StatusBarPermission } from './chat-status-bar/StatusBarPermission'
-import { OpenCodeModelSelector } from './model-selector/OpenCodeModelSelector'
+import { StatusBarPermission } from '@/components/chat/chat-status-bar/StatusBarPermission'
+import { OpenCodeModelSelector } from './OpenCodeModelSelector'
 
 const catalog: OpenCodeResources = {
   models: [{ id: 'openai/gpt', name: 'GPT', description: '', supportedEffortLevels: ['low', 'high'] }],

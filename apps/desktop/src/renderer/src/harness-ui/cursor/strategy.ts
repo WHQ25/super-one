@@ -1,4 +1,4 @@
-import { CURSOR_DEFAULT_PERMISSION_MODE, CURSOR_PERMISSION_MODES } from '@/components/chat/cursorPermissionModes'
+import { CURSOR_DEFAULT_PERMISSION_MODE, CURSOR_PERMISSION_MODES } from './cursor-permission-modes'
 import { enabledCursorModels, resolveDefaultCursorSelection } from '@/stores/chat-store/harness/cursor-handler'
 import { findCursorEffortParam, normalizeEffortValue } from '@superone/cursor/cursor-model-selection'
 import { ensureCursorHarnessModelPrefsLoaded, resolveCursorHarnessModelParams } from '@/stores/chat-store/helpers/cursor-model-prefs'

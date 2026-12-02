@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { Eye, ShieldCheck, ShieldOff } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { PermissionMode } from '@superone/shared/agent-types'
-import { DEEPSEEK_PERMISSION_MODE_META, type DeepseekPermissionModeMeta } from './deepseekPermissionModes'
+import { DEEPSEEK_PERMISSION_MODE_META, type DeepseekPermissionModeMeta } from './deepseek-permission-modes'
 
 export type DeepseekPermissionModeOption = DeepseekPermissionModeMeta & {
   icon: ReactNode

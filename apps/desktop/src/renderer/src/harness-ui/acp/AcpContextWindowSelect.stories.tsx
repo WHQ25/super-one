@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import {
   GroupedModelEffortSelector,
   type SelectorCatalogParam,
-} from './GroupedModelEffortSelector'
+} from '@/components/chat/model-selector/GroupedModelEffortSelector'
 
 const WINDOWS = [
   { value: '256000', label: '256K' },

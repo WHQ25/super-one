@@ -16,7 +16,7 @@ import {
   type SelectorCatalogParam,
   type SelectorEffortOption,
   type SelectorModelOption,
-} from './GroupedModelEffortSelector'
+} from '@/components/chat/model-selector/GroupedModelEffortSelector'
 
 /**
  * Whether picking this catalog model should keep the menu open so the user

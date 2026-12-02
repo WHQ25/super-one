@@ -19,7 +19,7 @@ import {
 import type { McpFormResourceActions } from '@superone/shared/mcp-form-resources'
 import { PermissionActionButton } from '../chat/PermissionActionBar'
 import { canAutofocusInChatRoot, isFocusInChat, useChatRootRef } from '../chat/is-focus-in-chat'
-import { wasChatInputFocusedRecently } from '../chat/composer-slot/decision-composer-policy'
+import { wasChatInputFocusedRecently } from '../chat/composer/composer-slot/decision-composer-policy'
 import { numberedChoiceCount, pickNumberedChoice, SchemaFormFields } from './SchemaFormFields'
 import { NUMBERED_PICK_WAIT_MS, readNumberedPick, typeNumberedPick } from './numbered-pick'
 

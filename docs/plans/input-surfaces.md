@@ -14,7 +14,7 @@ wait for the full MiniappAgentAPI/EventAPI or to migrate existing phone sheets.
 
 Facts the proposal's "current state" table does not yet reflect:
 
-- `ComposerSwitch` (`components/chat/ComposerSwitch.tsx`) is already generic over
+- `ComposerSwitch` (`components/chat/composer/ComposerSwitch.tsx`) is already generic over
   a string union and owns the drop/rise hand-off, height pinning and `align`.
   It has three kinds: `text`, `voice`, `app-consent`. The kind is derived inline
   in `ChatContent.tsx` (`appConsent ? … : showRealtimeComposer ? … : 'text'`).
@@ -51,7 +51,7 @@ Each step is one commit and leaves the app shippable.
 
 ### 1.1 Composer resolution, no behavior change
 
-- Add `components/chat/composer-slot/resolve-composer.ts`: a pure function from
+- Add `components/chat/composer/composer-slot/resolve-composer.ts`: a pure function from
   slot inputs (`needsDecision`, `appConsent`, `voiceEngaged`, …) to a composer
   id, with tiers `decision > app > mode > base`. `text` is the base entry, not a
   special case.

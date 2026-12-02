@@ -1,7 +1,7 @@
 import type { SessionWriteTarget } from '@/stores/chat'
 import { useChatStore } from '@/stores/chat'
 import { useAppStore } from '@/stores/app'
-import { buildChatImageFromBase64 } from '../chat/attachment-originals'
+import { buildChatImageFromBase64 } from '../chat/composer/attachment-originals'
 
 function imageNameFromUrl(url: string, mimeType: string): string {
   const ext = mimeType.split('/')[1]?.split('+')[0] || 'png'

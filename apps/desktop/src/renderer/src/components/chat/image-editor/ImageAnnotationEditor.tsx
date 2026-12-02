@@ -37,7 +37,7 @@ import {
 } from '@superone/ui/components/ui/tooltip'
 import { cn } from '@superone/ui/lib/utils'
 import { useAppStore } from '@/stores/app'
-import { chatInputAPI } from '../chat-input-api'
+import { chatInputAPI } from '../composer/chat-input-api'
 import {
   clearHistory,
   createHistoryState,

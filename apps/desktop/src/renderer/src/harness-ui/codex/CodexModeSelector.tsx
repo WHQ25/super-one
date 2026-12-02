@@ -3,8 +3,8 @@ import { useTranslation } from 'react-i18next'
 import { useActiveSession, useScopedSessionActions } from '@/stores/chat'
 import { modes } from '@/components/chat/PermissionModeList'
 import { cn } from '@superone/ui/lib/utils'
-import { ComposerModeChip } from '@/components/chat/ComposerModeChip'
-import { useComposerToolbarCompact } from '@/components/chat/composer-toolbar-compact'
+import { ComposerModeChip } from '@/components/chat/composer/ComposerModeChip'
+import { useComposerToolbarCompact } from '@/components/chat/composer/composer-toolbar-compact'
 
 const planMode = modes.find((mode) => mode.id === 'plan')!
 

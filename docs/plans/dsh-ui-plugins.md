@@ -35,7 +35,7 @@ Long-term docs affected: `docs/harness/dsh/deepseek-harness-integration.md`, `ap
 1. Create `packages/runtime/src/plugin-kernel/` (`DisposableScope`, `ServiceRegistry` with fail-fast `require()`, `HookBus` supporting `waterfall`/`pipeline`/`broadcast` + `AbortSignal`), strictly Electron-free.
 2. Create `apps/desktop/src/main/kernel/main-plugin-host.ts` (`scope.registerIpc`, `onAppShutdown`).
 3. De-privilege **`Trajectory`** (`apps/desktop/src/renderer/src/components/trajectory/`): register via `ClientKernel` (`activity.panel`, `activity.launcher`, `commands`, `layout`) and remove the hardcoded `=== 'dsh'` branch in `activity-launch-types.ts`.
-4. De-privilege **`Review`** (`apps/desktop/src/main/review/` + `apps/desktop/src/renderer/src/components/review/ReviewPanel.tsx`, leaving Codex inline `components/chat/ReviewPanel.tsx` untouched): convert into a symmetric `Main + Renderer` built-in plugin registered on `MainPluginHost` + `ClientKernel`, preserving the `React.lazy` `ReviewPanel` chunk split.
+4. De-privilege **`Review`** (`apps/desktop/src/main/review/` + `apps/desktop/src/renderer/src/components/review/ReviewPanel.tsx`, leaving Codex inline `components/chat/composer/ReviewPanel.tsx` untouched): convert into a symmetric `Main + Renderer` built-in plugin registered on `MainPluginHost` + `ClientKernel`, preserving the `React.lazy` `ReviewPanel` chunk split.
 
 ### Step 4 — Upgrade `@superone/plugin-sdk` & Full Microkernel `dsh` Sample Plugin
 1. Expose `commands`, `keybindings`, `menus`, `layout`, and `theme` on `SuperoneClientPluginContext` in `packages/plugin-sdk` (all bound to `ctx.scope` disposers) and include `@superone/client-kernel` in `SUPERONE_SHARED_MODULES` + lazy `shared-runtime.ts`.

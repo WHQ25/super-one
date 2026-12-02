@@ -9,7 +9,7 @@ import type { PreviewerFile } from '@superone/shared/generative-ui/native-widget
 import { FullscreenGlassDialog } from '@/components/chat/FullscreenGlassDialog'
 import type { ModelPreviewViewState } from '@/components/coding/ModelPreview'
 import { localFileUrlToPath } from '@/lib/path-utils'
-import { chatInputAPI } from '../chat-input-api'
+import { chatInputAPI } from '../composer/chat-input-api'
 import { ImageAnnotationEditor } from '../image-editor/ImageAnnotationEditor'
 import { PreviewerStage } from './PreviewerStage'
 import { PreviewerDots, PreviewerFileChip } from './previewer-chrome'

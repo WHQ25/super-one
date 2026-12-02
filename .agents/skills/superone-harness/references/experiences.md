@@ -173,15 +173,15 @@ Set `supportsPlanMode` only when approve **and** reject both change what the age
 
 | Cell | File |
 |---|---|
-| Catalog dispatch | `R/components/chat/chat-input/resolveSlashCommandsForProvider.ts` |
+| Catalog dispatch | `R/components/chat/composer/chat-input/resolveSlashCommandsForProvider.ts` |
 | What `/name` does | `R/harness-ui/<id>/strategy.ts` `slash` — `hostCommands` the desktop runs instead of sending, `spacedCommands`, `enterPlan`, `reviewCommand`, `expandsPromptBody`, `run` (RPC commands like Grok `/recap`). One policy for the popup and typed sends |
-| Popups | `R/components/chat/{ProviderSlashPopup,McpSlashPopup,WorkflowsSlashPopup}.tsx` |
-| Placeholder text | `R/components/chat/chat-input/resolveChatInputPlaceholder.ts` (plan copy follows `inPlanMode`) |
+| Popups | `R/components/chat/composer/slash/{ProviderSlashPopup,McpSlashPopup,WorkflowsSlashPopup}.tsx` |
+| Placeholder text | `R/components/chat/composer/chat-input/resolveChatInputPlaceholder.ts` (plan copy follows `inPlanMode`) |
 | Localized placeholder keys | `packages/shared/src/i18n/{en,zh}.ts` — ask and plan copy for every harness |
 | Mentions + capability gating | `packages/shared/src/mention-capability-match.ts`, `R/components/chat/composer/mentions/MentionPopup.tsx` |
 | Source of the catalog | `init_ready` event (`skills`, `projectCommands`, `projectAgents`) or the harness's own list (ACP `available_commands_update` cached in `AcpAgentConfigCatalog.slashCommands`; `session_commands` with `scope: 'session'` → `sessionSlashCommands`; without a scope it rebuilds Claude's project catalog) |
 | OpenCode V2 skills and runtime gates | [`skill.list` and `session.prompt`](../../../../docs/harness/opencode/api-surface.md): sanitized native catalog + runtime capabilities cached/replayed in `session_agents`; native skill dispatch attaches stable IDs |
-| Regression tests | `R/components/chat/chat-input/{resolveChatInputPlaceholder,resolveSlashCommandsForProvider}.test.ts` |
+| Regression tests | `R/components/chat/composer/chat-input/{resolveChatInputPlaceholder,resolveSlashCommandsForProvider}.test.ts` |
 
 Both dispatches must be exhaustive over `ChatProvider`; do not add a `default` branch. A harness must
 **never** fall through to Claude's placeholder or project-level skills. Cursor lists host `/mcp`
@@ -245,7 +245,7 @@ renders as generic `use tool` is not done.
 
 | Cell | File |
 |---|---|
-| Context gauge | `R/components/chat/ContextUsage.tsx` + `SessionBackend.getContextUsage()`, gated by `HARNESS_CAPABILITIES.supportsContextUsage` |
+| Context gauge | `R/components/chat/composer/ContextUsage.tsx` + `SessionBackend.getContextUsage()`, gated by `HARNESS_CAPABILITIES.supportsContextUsage` |
 | Account limits gauge | `SessionBackend.getRateLimits?()` — optional, omit when the provider has none |
 | Per-turn accounting | `message_usage` event (tokens, cost, contextWindow) |
 | Usage page | `M/usage-stats-service.ts` (`HarnessKind`, provider→kind mapping), `R/components/UsagePage.tsx`, `R/components/usage-model-presentation.ts` |

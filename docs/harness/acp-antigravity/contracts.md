@@ -45,7 +45,7 @@ Non-obvious upstream behaviors that SuperOne depends on.
 - **Behavior**:
   1. `AgyAdapter.new_session` and `_restore_session` schedule `_send_available_commands_update` with `asyncio.sleep(0)`, which can flush in the same stdout chunk as `NewSessionResponse` before `@agentclientprotocol/sdk` attaches the session on the client side, and only advertises `plan`, `logout`, `usage` without `SKILL.md` skills.
   2. Antigravity disables `run_workflow` in `antigravitySessionMeta` and does not support Grok `/workflows`.
-- **SuperOne code**: `apps/desktop/src/main/acp/antigravity-slash-commands.ts`, `apps/desktop/src/main/acp/antigravity-site-customize.ts`, `apps/desktop/src/main/acp/antigravity-profile.ts`, `apps/desktop/src/main/session/backends/acp-backend.ts`, `apps/desktop/src/renderer/src/components/chat/ChatInput.tsx`, `apps/desktop/src/renderer/src/stores/chat-store/helpers/send-message.ts`
+- **SuperOne code**: `apps/desktop/src/main/acp/antigravity-slash-commands.ts`, `apps/desktop/src/main/acp/antigravity-site-customize.ts`, `apps/desktop/src/main/acp/antigravity-profile.ts`, `apps/desktop/src/main/session/backends/acp-backend.ts`, `apps/desktop/src/renderer/src/components/chat/composer/ChatInput.tsx`, `apps/desktop/src/renderer/src/stores/chat-store/helpers/send-message.ts`
 - **Guard**: `apps/desktop/src/main/acp/antigravity-slash-and-usage.test.ts`
 
 ## 7. MCP, `run_command`, and `edit_file` tool `step.content` timestamp header, `.system_generated/steps/<N>/output.txt` spill files, and full input/output/diff preservation (observed in 1.4.5 / 1.5.3 / 1.23.2)

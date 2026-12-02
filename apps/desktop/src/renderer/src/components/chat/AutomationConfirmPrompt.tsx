@@ -38,7 +38,7 @@ import {
   streamdownPlugins,
 } from './chat-shared'
 import { canAutofocusInChatRoot, isFocusInChat, useChatRootRef } from './is-focus-in-chat'
-import { shouldSuppressDecisionShortcut, wasChatInputFocusedRecently } from './composer-slot/decision-composer-policy'
+import { shouldSuppressDecisionShortcut, wasChatInputFocusedRecently } from './composer/composer-slot/decision-composer-policy'
 
 /** Editable agent knobs — same surface as collab launch confirm. */
 type EditableAgent = Pick<

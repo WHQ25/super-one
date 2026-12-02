@@ -67,14 +67,6 @@
     "count": 5,
     "reason": "Codex realtime timeline and durable queue; Grok-only queued start"
   },
-  "components/chat/ChatInput.tsx": {
-    "count": 7,
-    "reason": "owning features: Codex thread, realtime voice, plan reject hint, dirs-next-turn and review; Claude agent mentions; ACP agent name and lazy slash load"
-  },
-  "components/chat/ContextUsage.tsx": {
-    "count": 1,
-    "reason": "context window sources differ (Cursor, ACP, Claude fallback)"
-  },
   "components/chat/PermissionPrompt.tsx": {
     "count": 1,
     "reason": "Codex MCP elicitation forms"
@@ -86,6 +78,14 @@
   "components/chat/chat-status-bar/StatusBarDerivedSandbox.tsx": {
     "count": 1,
     "reason": "ACP observed sandbox and Codex preset-derived chip"
+  },
+  "components/chat/composer/ChatInput.tsx": {
+    "count": 7,
+    "reason": "owning features: Codex thread, realtime voice, plan reject hint, dirs-next-turn and review; Claude agent mentions; ACP agent name and lazy slash load"
+  },
+  "components/chat/composer/ContextUsage.tsx": {
+    "count": 1,
+    "reason": "context window sources differ (Cursor, ACP, Claude fallback)"
   },
   "components/chat/composer/slash/McpSlashPopup.tsx": {
     "count": 3,

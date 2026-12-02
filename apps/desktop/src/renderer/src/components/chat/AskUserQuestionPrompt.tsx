@@ -4,7 +4,7 @@ import { AskUserQuestionForm } from '@superone/chat-view/presenters/AskUserQuest
 import { useActiveSession, useScopedSessionActions } from '@/stores/chat'
 import { QuestionPreviewContent } from './tool-blocks/tool-result-views'
 import { isFocusInChat, useChatRootRef } from './is-focus-in-chat'
-import { shouldSuppressDecisionShortcut } from './composer-slot/decision-composer-policy'
+import { shouldSuppressDecisionShortcut } from './composer/composer-slot/decision-composer-policy'
 
 /**
  * The active session's pending question, with the desktop's keyboard shortcuts.

@@ -5,7 +5,7 @@ import { mockIpc } from '../../../../../.storybook/mock-ipc'
 import { createDefaultPerSessionState, createDefaultProjectState, useChatStore } from '@/stores/chat'
 import { useCodexRealtimeViewStore } from '@/stores/codex-realtime-view'
 import { realtimeVoiceAudioLevels, resetRealtimeCallForTests, useRealtimeCallStore, type RealtimeCallActivity, type RealtimeCallState } from '@/stores/realtime-call'
-import { ComposerVoiceEntry } from './ComposerVoiceEntry'
+import { ComposerVoiceEntry } from './composer/ComposerVoiceEntry'
 import { CodexRealtimeTranscript } from './CodexRealtimeTranscript'
 import { RealtimeCallComposer } from './RealtimeCallComposer'
 

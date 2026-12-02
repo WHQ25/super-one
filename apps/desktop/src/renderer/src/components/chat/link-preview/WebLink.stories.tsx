@@ -9,7 +9,7 @@ import { UserTextPresenter } from '@superone/chat-view/presenters/UserText'
 import { mockIpc } from '../../../../../../.storybook/mock-ipc'
 import { DesktopUserBubblePorts } from '../user-bubble-ports'
 import { MentionNode } from '../composer/mentions/mention-node'
-import { WebLinkDecoration } from '../web-link-decoration'
+import { WebLinkDecoration } from '../composer/web-link-decoration'
 import { ComposerLinkPreview } from './ComposerLinkPreview'
 import { WebLink } from './WebLink'
 

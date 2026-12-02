@@ -9,7 +9,7 @@ import { ROOM_MEMBERS_MIN, roomMessagePlainText } from '@superone/shared/bot-roo
 import { RoomLogPresenter } from '@superone/chat-view/presenters/RoomLog'
 import { tryCopy } from '@/lib/clipboard'
 import { BotForwardDialog, BotSelectionBar } from '../bots/BotForwardDialog'
-import { ChatInput } from '../chat/ChatInput'
+import { ChatInput } from '../chat/composer/ChatInput'
 import { DesktopUserBubblePorts } from '../chat/user-bubble-ports'
 import { SpeakReplyButton } from '../chat/SpeakReplyButton'
 import { BotStickerReactions } from '../chat/chat-content/BotStickerReactions'

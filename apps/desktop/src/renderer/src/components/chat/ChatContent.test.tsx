@@ -134,7 +134,7 @@ vi.mock('@superone/ui/components/ui/icon-button', () => ({
   ),
 }))
 
-vi.mock('./ChatInput', () => ({ ChatInput: () => <div data-testid="chat-input" /> }))
+vi.mock('./composer/ChatInput', () => ({ ChatInput: () => <div data-testid="chat-input" /> }))
 vi.mock('./ChatStatusBar', () => ({ ChatStatusBar: () => <div data-testid="chat-status-bar" /> }))
 vi.mock('./ChatMessage', async () => {
   const { useWorkflowNavigation } = await import('./workflow-navigation-context')

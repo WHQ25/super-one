@@ -269,7 +269,7 @@ This one list drives, on all harnesses at once:
 | Codex elicitation rewrite + auto-approve | `apps/desktop/src/main/codex/codex-turn.ts` |
 | ACP pre-approve | `apps/desktop/src/main/acp/acp-permission-preapprove.ts` |
 | OpenCode allow rules | `listOpenCodeAutoAllowSuperoneBareNames()` in `apps/desktop/src/main/mcp/superone-host-owned-tools.ts` |
-| Claude permission layer | `apps/desktop/src/main/agent/claude-permissions.ts` |
+| Claude permission layer | `apps/desktop/src/main/claude/claude-permissions.ts` |
 
 It lives in `packages/shared` (not desktop) so a remote CLI node can make the same judgement without
 Electron. The desktop module of the same name re-exports it and layers computer-use feature gating on

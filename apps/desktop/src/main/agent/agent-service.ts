@@ -21,7 +21,7 @@ import { resolve, join } from 'path';
 import { ipcMain, type BrowserWindow, type IpcMainEvent } from 'electron'
 import { windowControlIpc } from '../session/control-context'
 import { WarmupManager } from './warmup-manager'
-import { fetchModels } from './claude-models'
+import { fetchModels } from '../claude/claude-models'
 import { AgentIpcChannels, type AgentEvent, type AgentPrewarmHint, type CodexPermissionPreset, type CodexReasoningEffort, type McpToolPermission, type ModelOption, type PermissionMode, type ResourceScope, type SandboxMode, type SendMessageRequest } from '@superone/shared/agent-types';
 import { acpAgentIdForHarness, isAcpProtocolHarness, resolveLegacyHarnessId } from '@superone/shared/acp-brand'
 import { baseSessionProviderId } from '@superone/shared/session-provider-definitions'
@@ -63,7 +63,7 @@ import { type Session as SessionContract } from '../session/types';
 import { installAcpRecapFocus } from '../acp/acp-recap-focus';
 import { harnessProviderCatalog } from './remote-selector-catalog'
 import { defaultChatProviderId } from './default-chat-provider'
-import { listAccounts as listClaudeAccounts } from './claude-account-service'
+import { listAccounts as listClaudeAccounts } from '../claude/claude-account-service'
 import { getCurrentLocale } from '../i18n'
 import { buildRemoteHarnessSystemInfo } from './remote-harness-system-info'
 import { sessionDefaultsForHarness } from '@superone/shared/harness/session-defaults'

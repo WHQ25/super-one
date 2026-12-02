@@ -134,7 +134,7 @@ The agent must actually see the `superone` server.
 
 | | How it is attached | Files |
 |---|---|---|
-| **Claude** | SDK `mcpServers.superone = createSuperoneMcpServer(sessionId)` | `M/agent/claude-query.ts` |
+| **Claude** | SDK `mcpServers.superone = createSuperoneMcpServer(sessionId)` | `M/claude/claude-query.ts` |
 | **Codex** | Thread config `mcp_servers.superone` (HTTP). Snapshot of `tools/list` is **once** — register the whole fixed surface before handshake. Never "solve" this with a server-wide approval default. | `packages/codex` thread config; HTTP helper in `M/mcp/` |
 | **Grok** | `session/new` via `buildSuperoneAcpMcpServer` (HTTP if the agent advertises it, else stdio) | `M/acp/acp-mcp.ts` |
 

@@ -134,7 +134,7 @@ Harness reuse rule: when a harness exists on desktop, the node runs the same
 provider integration through the shared core, with host concerns in thin
 adapters. Node Claude turns use `ClaudeLiveSession` from `@superone/claude`
 (`apps/cli/src/session/claude-turn-runner.ts`); the desktop still drives the SDK
-through its own `apps/desktop/src/main/agent/claude-query.ts` and imports only
+through its own `apps/desktop/src/main/claude/claude-query.ts` and imports only
 helpers from the core. `apps/cli/src/session/claude-print-client.ts` (print-mode
 stream-json) is a test reference, not a product path.
 

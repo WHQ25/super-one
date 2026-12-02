@@ -87,7 +87,7 @@ const hoisted = vi.hoisted(() => {
   return { captured }
 })
 
-vi.mock('../../agent/claude-query', () => ({
+vi.mock('../../claude/claude-query', () => ({
   createSessionQuery: hoisted.captured.createSessionQueryMock,
   buildClaudeOptions: hoisted.captured.buildClaudeOptionsMock,
   buildUserMessage: vi.fn((request: SendMessageRequest, sessionId: string) => ({
@@ -140,7 +140,7 @@ const permissionHoisted = vi.hoisted(() => ({
   rejectAllPendingMock: vi.fn(),
 }))
 
-vi.mock('../../agent/claude-permissions', () => ({
+vi.mock('../../claude/claude-permissions', () => ({
   createCanUseTool: permissionHoisted.createCanUseToolMock,
   createOnElicitation: vi.fn(() => vi.fn()),
   respondToElicitation: vi.fn(),

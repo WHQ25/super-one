@@ -31,7 +31,7 @@ vi.mock('../agent/discover-resources', () => ({
   discoverProjectAgents: vi.fn(() => []),
 }))
 
-vi.mock('../agent/claude-permissions', () => ({
+vi.mock('../claude/claude-permissions', () => ({
   createCanUseTool: vi.fn(() => ({ canUseTool: vi.fn(), trackPlanFile: vi.fn() })),
   createOnElicitation: vi.fn(() => vi.fn()),
   respondToElicitation: vi.fn(),
@@ -58,7 +58,7 @@ hoisted.createSessionQueryMock.mockImplementation(
   }
 )
 
-vi.mock('../agent/claude-query', () => ({
+vi.mock('../claude/claude-query', () => ({
   createSessionQuery: hoisted.createSessionQueryMock,
   buildClaudeOptions: vi.fn((opts: unknown) => opts),
   buildUserMessage: vi.fn((req: SendMessageRequest, sid: string) => ({

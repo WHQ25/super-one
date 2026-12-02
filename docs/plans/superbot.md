@@ -144,7 +144,7 @@ No product code. They can run beside the early phases.
 | S1 | Does a parked permission prompt survive for days on each harness, with the provider stream idle? | Whether "never expires" holds per harness; one that drops the turn shows it as interrupted (phase 6) |
 | S2 | Does `pmset -g systemstate` reporting `Graphics` separate a full wake from a Dark Wake under Electron on current macOS? (Orca ships this check.) | The awake clock's input (phase 5) |
 | S3 | Does an ephemeral fork (`session/side-chat.ts`; every harness has `supportsFork`) reuse the cached prompt and run with no tab attached? What does one review cost? | How the review fork is driven; the review threshold (phase 4) |
-| S4 | Per harness: can a session whose cwd is a checkout be given another directory's project-scope MCP servers and skills? Known: Claude takes `mcpServers` at launch (`agent/claude-query.ts`) and its `reloadMcpServers` is a no-op for external servers; dsh has no project layer (`mcp-config-dsh.ts`). Open: Codex, ACP, OpenCode, Cursor, and whether Claude can add a server without a restart. | Tool support per harness; hot reload or restart (phase 8) |
+| S4 | Per harness: can a session whose cwd is a checkout be given another directory's project-scope MCP servers and skills? Known: Claude takes `mcpServers` at launch (`claude/claude-query.ts`) and its `reloadMcpServers` is a no-op for external servers; dsh has no project layer (`mcp-config-dsh.ts`). Open: Codex, ACP, OpenCode, Cursor, and whether Claude can add a server without a restart. | Tool support per harness; hot reload or restart (phase 8) |
 | S5 | Can `sbx` host a SuperOne node (custom kit, published port, SSH agent off, its own model and forge login)? Does an `Xvfb` + `noVNC` image run in it? | Sandbox backend and GUI target (phase 11) |
 
 ## Phase 1 — Bot core and the main bot
@@ -507,7 +507,7 @@ Depends on S4.
   `getSkillDirs`) and mini-apps (`miniapp/miniapp-service.ts`
   `getProjectAppsDir`) resolves from `BOT_HOME`, whatever the session's cwd.
 - **Hand-over.** Claude: the bot's servers join `mcpServers` in
-  `agent/claude-query.ts`; the other harnesses per S4, with a capability
+  `claude/claude-query.ts`; the other harnesses per S4, with a capability
   entry in `packages/shared/src/harness/harness-capabilities.ts` for those
   that cannot (dsh: no project layer). From this phase a work session also
   gets the bot's tools.

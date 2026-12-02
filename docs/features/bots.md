@@ -434,7 +434,7 @@ mini-apps in its home's app folder (`.superone/apps`, resolved alongside checkou
 work sessions in `mcp/superone-mcp-server.ts`), and custom CLI binaries in
 `BOT_HOME/.tools/bin` (prepended safely into session `PATH` across desktop and
 node runners). Claude bot sessions (including the main bot) run with `strictMcpConfig: true` on both
-desktop (`agent/claude-query.ts`) and node (`claude-turn-runner.ts`), isolating
+desktop (`claude/claude-query.ts`) and node (`claude-turn-runner.ts`), isolating
 them from user-scope (`~/.claude.json`), local-scope (`projects[cwd].mcpServers`),
 and plugin-provided MCP servers while keeping `superone`, `BOT_HOME/.mcp.json`
 (synced via `setMcpServers`), and checkout project `.mcp.json` entries already

@@ -5,7 +5,7 @@ import { claudeCredentialFingerprint, claudePlanType, loadClaudeCredentials, rea
 import log from '../logger'
 import { claudeAccountStore } from './claude-account-store'
 import { installClaudeUsageFetch } from './claude-usage-fetch'
-import { usageLog } from './usage-log'
+import { usageLog } from '../agent/usage-log'
 
 installClaudeUsageFetch()
 

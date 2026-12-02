@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentEvent, ChatMessage } from '@superone/shared/agent-types'
 import { ADVISOR_REDACTED_RESULT } from '@superone/shared/claude-advisor'
 import { ADVISOR_CALL_ID, advisorCapturedTurn } from '@superone/claude/advisor-fixtures'
-import type { MessageBridge } from './message-bridge'
+import type { MessageBridge } from '../agent/message-bridge'
 
 const state = vi.hoisted(() => ({
   messages: [] as Array<Record<string, unknown>>,
@@ -37,16 +37,16 @@ vi.mock('../harness/resolve-runtime', () => ({
   HarnessNotReadyError: class HarnessNotReadyError extends Error { code = 'HARNESS_NOT_READY' as const },
   isHarnessNotReadyError: () => false,
 }))
-vi.mock('./event-trace', () => ({ trace: vi.fn() }))
+vi.mock('../agent/event-trace', () => ({ trace: vi.fn() }))
 vi.mock('../mcp/superone-mcp-server', () => ({
   createSuperoneMcpServer: vi.fn(() => ({ type: 'sdk', name: 'superone', instance: {} })),
 }))
 
 import { createSessionQuery } from './claude-query'
-import { applyClaudeEventToRuntime, createClaudeRuntime } from './claude-session-runtime'
+import { applyClaudeEventToRuntime, createClaudeRuntime } from '../agent/claude-session-runtime'
 
 import { createSessionQuery } from './claude-query'
-import { applyClaudeEventToRuntime, createClaudeRuntime } from './claude-session-runtime'
+import { applyClaudeEventToRuntime, createClaudeRuntime } from '../agent/claude-session-runtime'
 
 const TURN_ID = 'msg-turn'
 

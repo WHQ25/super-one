@@ -225,7 +225,7 @@ fork a fourth shape without a reason.
 |---|---|
 | Panel data | `SessionBackend.getMcpServerStatus()` |
 | Controls | `reconnectMcp` / `toggleMcpServer` / `reloadMcpServers` / `authenticateMcp?` |
-| Host MCP injection | `M/mcp/superone-mcp-server.ts`; Claude: `M/agent/claude-query.ts`; Codex: thread `mcp_servers`; Grok: `M/acp/acp-mcp.ts` `session/new` |
+| Host MCP injection | `M/mcp/superone-mcp-server.ts`; Claude: `M/claude/claude-query.ts`; Codex: thread `mcp_servers`; Grok: `M/acp/acp-mcp.ts` `session/new` |
 | Tool kind → existing ToolBlock | event mapper + `packages/shared/src/tool-ui.ts` (ACP: `M/acp/acp-event-map.ts`) |
 | Settings registry | `M/mcp/settings-registry.ts` |
 
@@ -283,7 +283,7 @@ Per-harness sources, all funnelled through `buildAgentErrorInfo`:
 
 | Harness | Structured signal | Where |
 |---|---|---|
-| claude | `assistant.error` enum, `api_error_status`, `terminal_reason`, `system/api_retry` ladder | `M/agent/claude-query.ts` |
+| claude | `assistant.error` enum, `api_error_status`, `terminal_reason`, `system/api_retry` ladder | `M/claude/claude-query.ts` |
 | codex | error text + `willRetry` flag counted into `retries.attempts` | `packages/codex/src/agent-event-mapper.ts` |
 | acp | JSON-RPC code (`-32003` = rate limit) + the HTTP status inside `API error (status NNN)` | `M/acp/acp-request-error.ts` → `describeAcpRequestFailure()` |
 | opencode | `error.name` (`ProviderAuthError`, `MessageOutputLengthError`) | `packages/opencode/src/agent-event-mapper.ts` |

@@ -217,7 +217,7 @@ are retained after a switch.
 
 ### Gate
 
-Desktop spawn sites (`apps/desktop/src/main/agent/claude-binary.ts`,
+Desktop spawn sites (`apps/desktop/src/main/claude/claude-binary.ts`,
 `apps/desktop/src/main/codex/app-server-connection.ts`) go through
 `resolveHarnessRuntime(id)` (`apps/desktop/src/main/harness/resolve-runtime.ts`),
 which returns an absolute path or throws `HarnessNotReadyError`

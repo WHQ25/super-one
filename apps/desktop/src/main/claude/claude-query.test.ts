@@ -1,7 +1,7 @@
 import { PNG_ATTACHMENT } from '@superone/shared/test-fixtures/attachments'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentEvent, SendMessageRequest } from '@superone/shared/agent-types'
-import type { MessageBridge } from './message-bridge'
+import type { MessageBridge } from '../agent/message-bridge'
 
 const state = vi.hoisted(() => ({
   messages: [] as Array<Record<string, unknown>>,
@@ -46,7 +46,7 @@ vi.mock('../harness/resolve-runtime', () => ({
     typeof err === 'object' && err !== null && (err as { code?: string }).code === 'HARNESS_NOT_READY',
 }))
 
-vi.mock('./event-trace', () => ({
+vi.mock('../agent/event-trace', () => ({
   trace: vi.fn(),
 }))
 

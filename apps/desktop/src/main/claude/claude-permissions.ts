@@ -12,7 +12,7 @@ import type { AgentEvent, PermissionMode, QuestionAnnotations } from '@superone/
 import { answeredQuestionDelta, buildAnsweredQuestionInput } from '@superone/shared/ask-user-question'
 import { acceptedElicitationContent } from '@superone/shared/schema-form'
 import { claudeElicitationRequest } from '@superone/claude/elicitation'
-import { trace } from './event-trace'
+import { trace } from '../agent/event-trace'
 
 export interface PendingPermission {
   resolve: (result: { allow: boolean; alwaysAllow?: boolean; reason?: string; selectedSuggestions?: number[] }) => void

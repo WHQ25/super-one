@@ -12,7 +12,7 @@ vi.mock('../logger', () => ({
   default: { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() },
 }))
 
-vi.mock('../agent/claude-permissions', () => ({
+vi.mock('../claude/claude-permissions', () => ({
   createCanUseTool: vi.fn(() => ({ canUseTool: vi.fn(), trackPlanFile: vi.fn() })),
   createOnElicitation: vi.fn(() => vi.fn()),
   respondToElicitation: vi.fn(),
@@ -23,7 +23,7 @@ vi.mock('../agent/claude-permissions', () => ({
   rejectAllPending: vi.fn(),
 }))
 
-vi.mock('../agent/claude-query', () => ({
+vi.mock('../claude/claude-query', () => ({
   createSessionQuery: vi.fn(),
   buildUserMessage: vi.fn(),
 }))

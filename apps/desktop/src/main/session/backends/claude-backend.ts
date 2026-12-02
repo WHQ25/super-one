@@ -10,7 +10,7 @@ import { assertMcpAppsBindingIdentity } from '@superone/shared/mcp-app-binding'
 import { HostClients } from '../../mcp-apps/host-client'
 import { readClaudeMcpToken } from '../../mcp-apps/claude-mcp-token'
 import { claudeHostClientConfig } from '../../mcp-apps/claude-host-config'
-import { buildClaudeOptions, createSessionQuery, buildUserMessage, type SessionQueryOptions, type BackgroundTaskInfo } from '../../agent/claude-query'
+import { buildClaudeOptions, createSessionQuery, buildUserMessage, type SessionQueryOptions, type BackgroundTaskInfo } from '../../claude/claude-query'
 import { getGlobalWarmupManager, WarmupManager } from '../../agent/warmup-manager'
 import {
   createCanUseTool,
@@ -25,7 +25,7 @@ import {
   type PendingPermission,
   type PendingQuestion,
   type PendingPlanApproval,
-} from '../../agent/claude-permissions'
+} from '../../claude/claude-permissions'
 import { resolveVideoConfirm, rejectVideoConfirm } from '../../mcp/media-tools'
 import { resolveConfigConfirm, rejectConfigConfirm } from '../../mcp/config-tools'
 import { resolveComputerUseGrant, rejectComputerUseGrant } from '../../computer-use/grant-request'

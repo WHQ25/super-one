@@ -2,7 +2,7 @@ import { Check, Monitor, Server } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '@superone/ui/lib/utils'
 import { useBrowserStore } from '@/stores/browser'
-import { shouldShowLoopbackTarget, useLoopbackTargetOptions, type LoopbackTargetOption } from './browser-loopback-target'
+import { shouldShowLoopbackTarget, useLoopbackTargetOptions, type LoopbackTargetOption } from '@/lib/browser/browser-loopback-target'
 
 export interface LoopbackTargetState {
   /** The node the tab targets by connection id; `null` for this desktop. */

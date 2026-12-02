@@ -5,7 +5,7 @@ import { returnFocusToActivityPanel } from '@/components/activity/activity-focus
 import { BrowserChrome } from './BrowserChrome'
 import { BrowserNewTab } from './BrowserNewTab'
 import { BrowserCertWarning } from './BrowserCertWarning'
-import { normalizeUrl, isBlankUrl, hostOf } from './browser-url'
+import { normalizeUrl, isBlankUrl, hostOf } from '@/lib/browser/browser-url'
 import { browserNavigate, browserGoBack, browserGoForward, browserReload } from './browser-host-api'
 import { cn } from '@superone/ui/lib/utils'
 

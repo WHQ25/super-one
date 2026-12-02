@@ -1,6 +1,6 @@
 import { browserTabCanvas, useBrowserStore } from '@/stores/browser'
 import { browserCapture } from './browser-host-api'
-import { decodeCaptureImage } from './browser-canvas'
+import { decodeCaptureImage } from '@/lib/browser/browser-canvas'
 import { CaptureBudget, nextPaint } from './browser-capture-budget'
 
 // Video, not stills: this bounds the canvas the MediaRecorder encodes at 2 Mbps,

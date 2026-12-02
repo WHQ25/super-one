@@ -28,8 +28,8 @@ vi.mock('./browser-host-api', () => ({
 }))
 // Compositing the canvas colour is covered in browser-canvas.test.ts; here it would
 // only re-encode the fixture and obscure what this file is about.
-vi.mock('./browser-canvas', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./browser-canvas')>()),
+vi.mock('@/lib/browser/browser-canvas', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/browser/browser-canvas')>()),
   flattenBrowserCapture: (image: Electron.NativeImage) => Promise.resolve(image.toDataURL()),
 }))
 

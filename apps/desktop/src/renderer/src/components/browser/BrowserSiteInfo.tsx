@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { cn } from '@superone/ui/lib/utils'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@superone/ui/components/ui/hover-card'
 import { useBrowserStore } from '@/stores/browser'
-import { hostOf, isSecureScheme } from './browser-url'
+import { hostOf, isSecureScheme } from '@/lib/browser/browser-url'
 import { LoopbackTargetSection, useLoopbackTarget, useLoopbackTargetSummary, type LoopbackTargetState } from './BrowserLoopbackTarget'
 
 function certReasonKey(error: string): string {

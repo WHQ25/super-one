@@ -1,6 +1,6 @@
 import { browserTabCanvas, useBrowserStore } from '@/stores/browser'
 import { browserCapture, browserExecJs } from './browser-host-api'
-import { decodeCaptureImage, flattenBrowserCapture } from './browser-canvas'
+import { decodeCaptureImage, flattenBrowserCapture } from '@/lib/browser/browser-canvas'
 import {
   analyzeBrowserCaptureProbe,
   BROWSER_CAPTURE_PROBE_RECT,

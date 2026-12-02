@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { SiteInfoMenu } from './BrowserSiteInfo'
-import type { LoopbackTargetOption } from './browser-loopback-target'
+import type { LoopbackTargetOption } from '../../lib/browser/browser-loopback-target'
 
 const NODES: LoopbackTargetOption[] = [
   { connectionId: 'node-a', label: 'gcp-dev', connected: true },

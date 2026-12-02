@@ -12,6 +12,7 @@ import {
 } from '@superone/relay-client/secure-channel'
 import { generateEd25519KeyPair, signPayload, verifyPayload } from '../crypto/crypto-util'
 import { openNodeDatabase } from '../db/database'
+import { createMeshChannelAccept, type MeshChannelAccept } from '../mesh/channel-accept'
 import { AuthService } from './auth-service'
 import { loadOrCreateChannelRoot, loadOrCreateIdentity } from './identity'
 import { startNodeServer, type NodeServerHandle } from './node-server'
@@ -29,12 +30,13 @@ afterEach(async () => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
 })
 
-async function setup() {
+async function setup(opts: { mesh?: (nodeHome: string, privateKeyPem: string) => MeshChannelAccept } = {}) {
   const nodeHome = mkdtempSync(join(tmpdir(), 'superone-channel-'))
   dirs.push(nodeHome)
   const identity = loadOrCreateIdentity(nodeHome, 'channel-test')
   const auth = new AuthService(openNodeDatabase(join(nodeHome, 'state.sqlite')), identity)
   const root = loadOrCreateChannelRoot(nodeHome)
+  const mesh = opts.mesh?.(nodeHome, identity.privateKeyPem)
   const server = await startNodeServer({
     identity,
     auth,
@@ -44,7 +46,7 @@ async function setup() {
     createRpcContext: () => ({}) as never,
     onClientDisconnected: () => {},
     verifyDeviceProof: verifyPayload,
-    secureChannel: { resolveSecret: (keyId) => deriveIssuedChannelSecret(root, keyId) },
+    secureChannel: { resolveSecret: (keyId) => deriveIssuedChannelSecret(root, keyId), ...(mesh ? { mesh } : {}) },
   })
   servers.push(server)
   const pairing = auth.createPairingToken()
@@ -247,6 +249,30 @@ describe('node server encrypted channel', () => {
       payload: { protocol: { ...PROTOCOL_GENERATION }, databaseSchema: { ...DATABASE_SCHEMA_GENERATION } },
     }))
     expect(await nextSealed(ws, channel)).toMatchObject({ type: 'handshake_ok', requestId: 'h1' })
+  })
+
+  it('answers a mesh roster frame on a version-1 channel as any pre-attach frame while the mesh is off', async () => {
+    const rosters: unknown[][] = []
+    const { wsUrl, credential } = await setup({
+      mesh: (nodeHome, privateKeyPem) => createMeshChannelAccept({
+        nodeHome,
+        privateKeyPem,
+        enabled: () => false,
+        onClientRoster: (roster) => { rosters.push(roster) },
+      }),
+    })
+    const { ws, channel } = await openChannel(wsUrl, credential)
+    const replies: Array<Record<string, unknown>> = []
+    const last = new Promise<void>((resolve) => ws.on('message', (data) => {
+      const reply = channel.open(data as Buffer) as Record<string, unknown>
+      replies.push(reply)
+      if (reply.requestId === 'after') resolve()
+    }))
+    ws.send(channel.seal({ type: 'mesh_roster', requestId: 'roster', roster: [{ key: 'forged' }] }))
+    ws.send(channel.seal({ type: 'rpc', requestId: 'after' }))
+    await last
+    expect(rosters).toEqual([])
+    expect(replies.map((reply) => [reply.type, reply.requestId])).toEqual([['rpc_error', 'roster'], ['rpc_error', 'after']])
   })
 
   it('closes a socket that sends a tampered frame', async () => {

@@ -149,7 +149,9 @@ function pairingKeyId(msg: unknown): string | null {
   return typeof keyId === 'string' ? keyId : null
 }
 
+/** A member's roster frame. With the mesh setting off it is not one, and reaches the frame handler as before. */
 function takeClientRoster(payload: unknown, channelOpts: NodeSecureChannelOptions): boolean {
+  if (channelOpts.mesh?.enabled() !== true) return false
   if (!payload || typeof payload !== 'object') return false
   const frame = payload as { type?: unknown; roster?: unknown }
   if (frame.type !== 'mesh_roster' || !Array.isArray(frame.roster)) return false

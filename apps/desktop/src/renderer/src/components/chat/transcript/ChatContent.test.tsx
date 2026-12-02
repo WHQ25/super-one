@@ -208,7 +208,7 @@ vi.mock('../ChatSuggestions', async () => {
   }
 })
 vi.mock('../prompts/permission/PermissionPrompt', () => ({ PermissionPrompt: ({ request }: { request?: PermissionRequest }) => <div data-testid="permission-prompt" data-request-tool={request?.toolName} /> }))
-vi.mock('../RealtimeCallIndicator', () => ({ RealtimeCallIndicator: () => <div data-testid="realtime-call-indicator" /> }))
+vi.mock('../realtime/RealtimeCallIndicator', () => ({ RealtimeCallIndicator: () => <div data-testid="realtime-call-indicator" /> }))
 vi.mock('../prompts/AskUserQuestionPrompt', () => ({ AskUserQuestionPrompt: () => <div data-testid="ask-user-question" /> }))
 vi.mock('../CursorApiKeyDialog', () => ({ CursorApiKeyDialog: () => <div data-testid="cursor-api-key-dialog" /> }))
 vi.mock('../TodoPopup', () => ({ TodoPopup: () => <div data-testid="todo-popup" /> }))

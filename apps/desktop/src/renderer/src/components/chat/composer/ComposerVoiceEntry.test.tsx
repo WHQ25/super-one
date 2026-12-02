@@ -9,9 +9,9 @@ import { pauseRealtimeCall, resetRealtimeCallForTests, useRealtimeCallStore } fr
 import { VOICE_READY_CUE_MIC_GUARD_MS } from '@superone/shared/audio-cue'
 import { prepareComposerSession } from '@/lib/prepare-composer-session'
 import { ComposerVoiceEntry } from './ComposerVoiceEntry'
-import { RealtimeCallControls } from '../RealtimeCallControls'
-import { RealtimeCallComposer } from '../RealtimeCallComposer'
-import { mergeCodexRealtimeMessages } from '../codex-realtime-messages'
+import { RealtimeCallControls } from '../realtime/RealtimeCallControls'
+import { RealtimeCallComposer } from '../realtime/RealtimeCallComposer'
+import { mergeCodexRealtimeMessages } from '../realtime/codex-realtime-messages'
 
 vi.mock('@/lib/prepare-composer-session', () => ({ prepareComposerSession: vi.fn(async (_project: string, target: { sessionId: string }) => target.sessionId) }))
 

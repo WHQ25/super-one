@@ -11,8 +11,8 @@ import {
   useCodexRealtimeViewStore,
 } from '@/stores/codex-realtime-view'
 import { realtimeSegmentsToMessage, selectRealtimeTranscript } from './codex-realtime-messages'
-import { SelectionContextMenuZone } from './SelectionContextMenu'
-import { ChatMessage as ChatMessageView } from './transcript/ChatMessage'
+import { SelectionContextMenuZone } from '../SelectionContextMenu'
+import { ChatMessage as ChatMessageView } from '../transcript/ChatMessage'
 import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { useRealtimeCallStore } from '@/stores/realtime-call'
 import { RealtimeDelegationRow } from './RealtimeDelegationRow'

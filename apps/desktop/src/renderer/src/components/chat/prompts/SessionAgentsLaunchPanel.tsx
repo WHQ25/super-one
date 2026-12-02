@@ -25,7 +25,7 @@ import type {
 import { DesktopSessionLinkScope } from '@/lib/session-links'
 import { resolveHarnessControls } from '@/harness-ui/controls'
 import { LaunchSettingsBar } from '../launch-settings-bar'
-import { WorkDirLabel, workDirTitle, type WorkDirState } from '../work-dir-label'
+import { WorkDirLabel, workDirTitle, type WorkDirState } from '../workdir/work-dir-label'
 import { type RemoteAgentCatalog } from '../model-selector/useRemoteAgentCatalogs'
 
 export type EditableLaunchConfig = SessionAgentLaunchSettings

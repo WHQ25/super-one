@@ -296,6 +296,7 @@ apps/desktop/src/renderer/src/components/
 │   ├── plan/               — PlanBlock, plan line review and feedback, Codex plan fullscreen and implement footer
 │   ├── subagent/           — SubagentBlock, SubagentFullView, subagent JSONL activity, Codex collab agents
 │   ├── workflow/           — WorkflowBlock, WorkflowFullView, DAG canvas, workflow graph parsing and replay
+│   ├── workdir/            — WorkDirIndicator, environment, branch and worktree menus, checkout sources, composer location
 │   └── chat-shared.ts      — Streamdown plugins, formatting
 ├── coding/       — CodingLayout, ProjectSelector, StatusBar, TerminalPanel
 ├── miniapp/      — MiniAppWebview, MiniAppView, MiniAppIcon, MiniAppOverlayPortal

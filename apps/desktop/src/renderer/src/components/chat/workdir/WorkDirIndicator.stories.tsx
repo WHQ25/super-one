@@ -7,7 +7,7 @@ import { useAppStore } from '@/stores/app'
 import { useChatStore } from '@/stores/chat'
 import { useMultiHostSidebarStore } from '@/stores/multi-host-sidebar'
 import { WorkDirIndicator } from './WorkDirIndicator'
-import { mockIpc } from '../../../../../.storybook/mock-ipc'
+import { mockIpc } from '../../../../../../.storybook/mock-ipc'
 
 const PROJECT = '/storybook/work-dir'
 const HEAD = '6a6563d0deadbeefcafe'

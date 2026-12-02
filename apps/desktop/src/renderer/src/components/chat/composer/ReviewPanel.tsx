@@ -5,7 +5,7 @@ import { X, GitCommitHorizontal, GitBranch, FileDiff, Search, Loader2 } from 'lu
 import type { CodexReviewTarget } from '@superone/shared/agent-types'
 import { remoteActiveFileRoot } from '@superone/shared/remote-resource-key'
 import { fuzzyMatch } from '@superone/shared/fuzzy-match'
-import { readBranchLists } from '../git-branch-lists'
+import { readBranchLists } from '../workdir/git-branch-lists'
 
 type ReviewMode = 'uncommitted' | 'branch' | 'commit'
 type ReviewCommit = { sha: string; message: string }

@@ -3,7 +3,7 @@ import { expect, userEvent, within } from 'storybook/test'
 import type { BranchImportResult, CheckoutFromSourceRequest, CheckoutProgress, CheckoutSourceBranch, CheckoutSourceBranchesResult } from '@superone/shared/agent-types'
 import { CheckoutSourcePanel, type CheckoutSourcePanelProps } from './CheckoutSourcePanel'
 import type { CheckoutSourceOption } from './checkout-sources'
-import { mockIpc } from '../../../../../.storybook/mock-ipc'
+import { mockIpc } from '../../../../../../.storybook/mock-ipc'
 
 const HEAD = '6a6563d0deadbeefcafe6a6563d0deadbeefcafe'
 const HOUR = 3_600_000

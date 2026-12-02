@@ -57,7 +57,7 @@ export function worktreeSelectionError(
 /**
  * Every way the working-directory chip can describe where a session will run.
  * Mirrors the desktop `WorkDirState` in
- * `apps/desktop/src/renderer/src/components/chat/work-dir-label.tsx` — keep the
+ * `apps/desktop/src/renderer/src/components/chat/workdir/work-dir-label.tsx` — keep the
  * two speaking one language. The desktop's `local.host` axis has no mobile
  * counterpart: every project a phone sees lives on the paired desktop.
  */

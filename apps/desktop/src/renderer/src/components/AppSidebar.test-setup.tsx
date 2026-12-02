@@ -328,7 +328,7 @@ vi.mock('@/components/sidebar/ProjectHistoryList', () => ({
 vi.mock('@/components/AutomationDialog', () => ({
   AutomationDialog: () => null,
 }))
-vi.mock('@/components/UsageStatusIcon', () => ({
+vi.mock('@/components/usage/UsageStatusIcon', () => ({
   UsageStatusIcon: () => null,
 }))
 vi.mock('@/components/UpdateStatusIcon', () => ({

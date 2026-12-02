@@ -1,4 +1,4 @@
-import { useResolvedProviderId } from './chat/model-selector/useSelectorProviders'
+import { useResolvedProviderId } from '../chat/model-selector/useSelectorProviders'
 import { isCodexAccountProvider } from '@superone/shared/codex-accounts'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -8,7 +8,7 @@ import { claudeLimitsFromSubscription, claudeSubscriptionFromReport, unavailable
 import { claudeAccountCredentialDir, isClaudeAccountProvider } from '@superone/shared/agent-types'
 import type { ClaudeRateLimits } from '@superone/shared/agent-types'
 import { acpAgentIdForHarness, isAcpProtocolHarness, isAntigravityAcpAgent, resolveLegacyHarnessId } from '@superone/shared/acp-brand'
-import { ProviderLabel } from './ProviderLabel'
+import { ProviderLabel } from '../ProviderLabel'
 import { ExtraUsageBar, formatWindowLabel, GroupedWindowBars, ResetGrantsRow, WindowBar as WindowRow } from './provider-usage'
 import type { UsageWindow } from '@superone/shared/subscription-usage'
 import { useSubscriptionAlert } from './use-subscription-alert'
@@ -20,7 +20,7 @@ import {
   useRateLimitTip,
   type GaugeHighlight,
   type RateLimitTipInfo,
-} from './usage-status/rate-limit-tip'
+} from './rate-limit-tip'
 import {
   AccountUsageSection,
   antigravityHubKey,
@@ -29,9 +29,9 @@ import {
   CreditBalanceRow,
   ResetCreditsRow,
   UNTRACKED_PROVIDER_BRAND,
-} from './usage-status/usage-hub-shared'
-import { RateLimitGauge } from './usage-status/rate-limit-gauge'
-import { useRefetchOnTurnEnd, useVersionedProviderLimits } from './usage-status/use-versioned-provider-limits'
+} from './usage-hub-shared'
+import { RateLimitGauge } from './rate-limit-gauge'
+import { useRefetchOnTurnEnd, useVersionedProviderLimits } from './use-versioned-provider-limits'
 
 const ACP_BILLING_RETRY_MS = [2_000, 6_000] as const
 

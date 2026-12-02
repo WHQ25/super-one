@@ -9,10 +9,10 @@ import { Skeleton } from '@superone/ui/components/ui/skeleton'
 import { SettingsEmptyState } from '../SettingsEmptyState'
 import { ProviderLabel } from '../../ProviderLabel'
 import { ProviderAccountCard, ProviderAccountHeader } from './ProviderAccountHeader'
-import { ExtraUsageBar, ResetGrantsRow, WindowBar } from '../../provider-usage'
+import { ExtraUsageBar, ResetGrantsRow, WindowBar } from '../../usage/provider-usage'
 import { claudeAccountsChanged } from '@/hooks/useClaudeAccounts'
-import { AccountUsageRefreshButton } from '../../AccountUsageRefreshButton'
-import { useProviderAccountMeters } from '../../use-provider-account-meters'
+import { AccountUsageRefreshButton } from '../../usage/AccountUsageRefreshButton'
+import { useProviderAccountMeters } from '../../usage/use-provider-account-meters'
 import { useSettingsStore } from '@/stores/settings'
 
 type Meter = { loading?: boolean; limits?: ClaudeRateLimits | null; error?: boolean }

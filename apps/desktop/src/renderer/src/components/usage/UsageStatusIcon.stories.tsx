@@ -4,14 +4,14 @@ import { userEvent, within } from 'storybook/test'
 import i18n from 'i18next'
 import type { EnvironmentUsageReport } from '@superone/shared/environment'
 import { Settings, Wifi } from 'lucide-react'
-import { mockIpc } from '../../../../.storybook/mock-ipc'
+import { mockIpc } from '../../../../../.storybook/mock-ipc'
 import {
   createDefaultPerSessionState,
   createDefaultProjectState,
   useChatStore,
 } from '@/stores/chat'
 import { IconButton } from '@superone/ui/components/ui/icon-button'
-import { SidebarFrame } from './sidebar/SidebarFrame'
+import { SidebarFrame } from '../sidebar/SidebarFrame'
 import { UsageStatusIcon } from './UsageStatusIcon'
 
 /** Must match `.storybook/preview.tsx` applyHarness() so the global harness toolbar does not stomp a different project key. */

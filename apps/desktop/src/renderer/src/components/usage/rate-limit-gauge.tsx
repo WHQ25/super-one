@@ -15,7 +15,7 @@ import {
   GroupedWindowBars,
   ResetGrantsRow,
   WindowBar as WindowRow,
-} from '../provider-usage'
+} from './provider-usage'
 import type { GaugeHighlight } from './rate-limit-tip'
 import { SubscriptionAccountList } from './subscription-account-list'
 import {

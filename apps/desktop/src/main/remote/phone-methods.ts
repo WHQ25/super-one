@@ -272,7 +272,7 @@ function createHandlers(host: PhoneMethodHost): Record<string, Handler> {
     // Live status of the project's running servers; `mcp.list` is their config.
     'mcp.status': (p, ctx) => host.agent.remoteMcpServers(projectPath(ctx, text(p, 'projectId'))),
     'mcp.icons': async (p, ctx) => {
-      const { collectMcpServerIconMap, probeMcpIconsForAllHarnesses } = await import('../mcp-server-icons')
+      const { collectMcpServerIconMap, probeMcpIconsForAllHarnesses } = await import('../mcp/mcp-server-icons')
       const projectId = optionalText(p, 'projectId')
       void probeMcpIconsForAllHarnesses(projectId ? projectPath(ctx, projectId) : '')
       return { icons: await collectMcpServerIconMap() }

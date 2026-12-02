@@ -17,7 +17,7 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('../logger', () => ({ default: { debug: vi.fn(), warn: vi.fn(), info: vi.fn(), error: vi.fn() } }))
-vi.mock('../mcp-config-service', () => ({ listMcpConfigs: () => [] }))
+vi.mock('../mcp/mcp-config-service', () => ({ listMcpConfigs: () => [] }))
 vi.mock('../mcp/superone-mcp-stdio-state', () => ({
   getSuperoneMcpHttpConfig: () => null,
   getSuperoneMcpStdioConfig: () => null,

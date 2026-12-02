@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const gitRun = vi.hoisted(() => vi.fn())
 const ghRun = vi.hoisted(() => vi.fn())
-vi.mock('../git-run', () => ({
+vi.mock('./git-run', () => ({
   gitRun,
   ghRun,
 }))

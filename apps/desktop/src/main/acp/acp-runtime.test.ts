@@ -56,7 +56,7 @@ vi.mock('../agent/resolve-cli', () => ({
 }))
 
 // Isolate session/new MCP list from the developer's real ~/.claude.json MCP configs.
-vi.mock('../mcp-config-service', () => ({
+vi.mock('../mcp/mcp-config-service', () => ({
   listMcpConfigs: vi.fn(() => []),
 }))
 
@@ -2194,7 +2194,7 @@ describe('ACP host integration (MCP + system prompt)', () => {
   })
 
   it('appends user MCP configs after superone when listMcpConfigs returns servers', async () => {
-    const { listMcpConfigs } = await import('../mcp-config-service')
+    const { listMcpConfigs } = await import('../mcp/mcp-config-service')
     vi.mocked(listMcpConfigs).mockReturnValueOnce([
       {
         name: 'github',
@@ -2241,7 +2241,7 @@ describe('ACP host integration (MCP + system prompt)', () => {
     ['omit', 'grok-build', ['superone', 'user-gh'], null],
     ['trust', 'opencode', ['superone', 'user-gh', 'repo-local'], null],
   ] as const)('gates project MCP for %s on %s', async (trust, agentId, initialNames, updatedNames) => {
-    const { listMcpConfigs } = await import('../mcp-config-service')
+    const { listMcpConfigs } = await import('../mcp/mcp-config-service')
     vi.mocked(listMcpConfigs).mockImplementation(() => [
       { name: 'user-gh', type: 'stdio', scope: 'user', command: 'gh-mcp', args: [] },
       { name: 'repo-local', type: 'stdio', scope: 'project', command: 'repo-mcp', args: [] },
@@ -2315,7 +2315,7 @@ describe('ACP host integration (MCP + system prompt)', () => {
   })
 
   it('omits project MCP from grok session/load and a later refresh', async () => {
-    const { listMcpConfigs } = await import('../mcp-config-service')
+    const { listMcpConfigs } = await import('../mcp/mcp-config-service')
     vi.mocked(listMcpConfigs).mockImplementation(() => [
       { name: 'user-gh', type: 'stdio', scope: 'user', command: 'gh-mcp', args: [] },
       { name: 'repo-local', type: 'stdio', scope: 'project', command: 'repo-mcp', args: [] },

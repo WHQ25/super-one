@@ -1,4 +1,4 @@
-import { listMcpConfigs } from '../mcp-config-service'
+import { listMcpConfigs } from '../mcp/mcp-config-service'
 import { hostClientConfig, type HostClientConfig } from './host-client'
 
 /**

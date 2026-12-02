@@ -21,7 +21,7 @@ vi.mock('../mcp/superone-mcp-stdio-state', () => ({
   getSuperoneMcpStdioConfig: () => null,
   getSuperoneMcpHttpConfig: () => httpConfig,
 }))
-vi.mock('../mcp-config-service', () => ({
+vi.mock('../mcp/mcp-config-service', () => ({
   listMcpConfigs: () => configs,
 }))
 

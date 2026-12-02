@@ -1,6 +1,6 @@
 import type { WorkspaceGitPort } from '@superone/runtime/server'
 import { WorkspaceGitService, type WorkspaceProjects } from '@superone/runtime/workspace'
-import { ghRun, gitRun } from '../git-run'
+import { ghRun, gitRun } from '../git/git-run'
 
 /**
  * `git.*` for every client of this desktop (its window, phones and controller

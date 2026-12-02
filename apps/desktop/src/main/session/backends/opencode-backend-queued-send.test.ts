@@ -3,7 +3,7 @@ import type { AgentEvent } from '@superone/shared/agent-types'
 import type { OpenCodeRuntime, OpenCodeRuntimeEvent, OpenCodeRuntimeOptions } from '../../opencode/opencode-runtime'
 
 vi.mock('../../logger', () => ({ default: { debug: vi.fn(), warn: vi.fn() } }))
-vi.mock('../../mcp-config-service', () => ({ listMcpConfigs: () => [] }))
+vi.mock('../../mcp/mcp-config-service', () => ({ listMcpConfigs: () => [] }))
 vi.mock('../../mcp/superone-mcp-stdio-state', () => ({ getSuperoneMcpStdioConfig: () => null }))
 
 import { OpenCodeBackend, setOpenCodeRuntimeFactory } from './opencode-backend'

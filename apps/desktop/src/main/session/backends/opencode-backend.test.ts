@@ -3,7 +3,7 @@ import type { AgentEvent } from '@superone/shared/agent-types'
 import type { OpenCodeRuntime, OpenCodeRuntimeEvent, OpenCodeRuntimeOptions } from '../../opencode/opencode-runtime'
 
 vi.mock('../../logger', () => ({ default: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
-vi.mock('../../mcp-config-service', () => ({ listMcpConfigs: () => [] }))
+vi.mock('../../mcp/mcp-config-service', () => ({ listMcpConfigs: () => [] }))
 vi.mock('../../shell-path', async (original) => ({ ...(await original<typeof import('../../shell-path')>()), ensureShellPath: async () => {}, isShellPathReady: () => true }))
 vi.mock('../../mcp/superone-mcp-stdio-state', () => ({ getSuperoneMcpStdioConfig: () => null }))
 const mockGateTerminalTabsCall = vi.fn()

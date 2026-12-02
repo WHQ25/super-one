@@ -14,7 +14,7 @@ import {
   type GitMentionScanKind,
   type GitRunOptions,
 } from '@superone/runtime/git'
-import { ghRun, gitRun } from '../git-run'
+import { ghRun, gitRun } from './git-run'
 import {
   GIT_MENTION_CAPABILITIES_UNKNOWN,
   GIT_MENTION_REF_LIMIT,

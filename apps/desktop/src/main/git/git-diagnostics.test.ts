@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const warn = vi.fn()
-vi.mock('./logger', () => ({ default: { info: vi.fn(), warn, debug: vi.fn(), error: vi.fn() } }))
+vi.mock('../logger', () => ({ default: { info: vi.fn(), warn, debug: vi.fn(), error: vi.fn() } }))
 
 const { describeGitError, logGitFailure, logSlowGit } = await import('./git-diagnostics')
 

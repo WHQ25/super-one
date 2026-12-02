@@ -84,7 +84,7 @@ import { createSession, createAutomationSession, loadSessionMessage, readSession
 import { updateAcpAgentId } from '../session/session-repo';
 import { getSessionRecord } from '../session/session-repo'
 import { worktreeExists } from '../git/worktree-alive'
-import { listMcpConfigs, saveMcpConfig, deleteMcpConfig, toggleMcpConfig, listMcpToolPermissions, setMcpToolPermission } from '../mcp-config-service'
+import { listMcpConfigs, saveMcpConfig, deleteMcpConfig, toggleMcpConfig, listMcpToolPermissions, setMcpToolPermission } from '../mcp/mcp-config-service'
 import {
   deleteDshMcpConfig,
   listDshMcpConfigs,
@@ -95,8 +95,8 @@ import {
   deleteHook,
   listCodexMcpConfigs,
 } from '@superone/runtime/fs'
-import { checkMcpServers, readMcpMetaCache } from '../mcp-probe-service'
-import { authorizeHttpMcpServer } from '../mcp-oauth'
+import { checkMcpServers, readMcpMetaCache } from '../mcp/mcp-probe-service'
+import { authorizeHttpMcpServer } from '../mcp/mcp-oauth'
 import { listSkills, readSkillContent, readSkillFile, installSkill, deleteSkill, readCodexSkillContent, readCodexSkillFile, deleteCodexSkill } from '../skills-service'
 import { getSharedCodexSkillsService } from '../codex/codex-skills-rpc-singleton'
 import { readAppSettings, saveAppSettings } from '../app-settings-service'
@@ -106,7 +106,7 @@ import { listPlugins, readPluginContent, readPluginFile, deletePlugin, setPlugin
 import { cacheRemoteImage } from '../image-cache'
 import { resolveFavicon, cacheCapturedFavicon } from '../favicon'
 import { resolveSiteIdentity } from '../site-identity'
-import { backupMcpServers, listLibrary, deleteLibraryEntry, getLibraryEntry } from '../mcp-library-service'
+import { backupMcpServers, listLibrary, deleteLibraryEntry, getLibraryEntry } from '../mcp/mcp-library-service'
 import { uninstallMcpbBundle } from '../mcpb/mcpb-installer'
 import type { PluginModReview, HookSavePayload, SessionForkRequest, HarnessId, DshPluginInstallSource } from '@superone/shared/agent-types'
 import { tryResolveHarnessRuntime } from '../harness/resolve-runtime'
@@ -2115,7 +2115,7 @@ export class AgentService {
     })
 
     windowIpc.handle(AgentIpcChannels.MCP_PROBE_ICONS, async (_event, projectPath: string) => {
-      const { probeMcpIconsForAllHarnesses } = await import('../mcp-server-icons')
+      const { probeMcpIconsForAllHarnesses } = await import('../mcp/mcp-server-icons')
       await probeMcpIconsForAllHarnesses(typeof projectPath === 'string' ? projectPath : '')
     })
 

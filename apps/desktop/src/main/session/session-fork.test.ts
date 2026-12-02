@@ -44,7 +44,7 @@ vi.mock('./backends/opencode-backend', () => ({ OpenCodeBackend: class {} }))
 import { forkSession } from './session-fork'
 
 const gitRunMock = vi.hoisted(() => vi.fn(async () => ''))
-vi.mock('../git-run', () => ({ gitRun: gitRunMock }))
+vi.mock('../git/git-run', () => ({ gitRun: gitRunMock }))
 
 let tmpRoot: string
 let configDir: string

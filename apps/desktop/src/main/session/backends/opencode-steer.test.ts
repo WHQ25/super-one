@@ -5,7 +5,7 @@ import { queuedSteerCommand } from '../session-queue'
 import { createDefaultChatCoreSession, applyEventToSession, type ChatCoreSession } from '@superone/chat-core'
 
 vi.mock('../../logger', () => ({ default: { debug: vi.fn(), warn: vi.fn() } }))
-vi.mock('../../mcp-config-service', () => ({ listMcpConfigs: () => [] }))
+vi.mock('../../mcp/mcp-config-service', () => ({ listMcpConfigs: () => [] }))
 vi.mock('../../mcp/superone-mcp-stdio-state', () => ({ getSuperoneMcpStdioConfig: () => null }))
 
 import { OpenCodeBackend, setOpenCodeRuntimeFactory } from './opencode-backend'

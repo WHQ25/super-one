@@ -26,7 +26,7 @@ vi.mock('fs', () => ({ watch: vi.fn() }))
 vi.mock('electron', () => ({ app: { getPath: () => '/mock-home' } }))
 vi.mock('@electron-toolkit/utils', () => ({ is: { dev: true } }))
 vi.mock('../logger', () => ({ default: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
-vi.mock('../git-run', () => ({ gitRun: vi.fn() }))
+vi.mock('../git/git-run', () => ({ gitRun: vi.fn() }))
 vi.mock('@superone/runtime/git', async (importOriginal) => ({
   ...await importOriginal<typeof import('@superone/runtime/git')>(),
   sanitizeGitRef: vi.fn((s: string) => s),

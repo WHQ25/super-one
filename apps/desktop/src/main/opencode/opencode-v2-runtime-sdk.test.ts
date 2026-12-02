@@ -3,7 +3,7 @@ import type { OpenCodeServerHandle } from './opencode-client'
 import type { OpenCodeRuntimeEvent } from './opencode-runtime'
 
 vi.mock('../logger', () => ({ default: { debug: vi.fn(), warn: vi.fn(), info: vi.fn() } }))
-vi.mock('../mcp-config-service', () => ({ listMcpConfigs: () => [] }))
+vi.mock('../mcp/mcp-config-service', () => ({ listMcpConfigs: () => [] }))
 vi.mock('../mcp/superone-mcp-stdio-state', () => ({
   getSuperoneMcpHttpConfig: () => ({ url: 'http://host.invalid/mcp', headers: { Authorization: 'Bearer mock' } }),
   getSuperoneMcpStdioConfig: () => null,

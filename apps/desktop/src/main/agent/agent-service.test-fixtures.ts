@@ -82,19 +82,19 @@ vi.mock('../session-history', () => ({
   loadSessionMessages: vi.fn(),
 }))
 
-vi.mock('../mcp-config-service', () => ({
+vi.mock('../mcp/mcp-config-service', () => ({
   listMcpConfigs: vi.fn(),
   saveMcpConfig: vi.fn(),
   deleteMcpConfig: vi.fn(),
   toggleMcpConfig: vi.fn(),
 }))
 
-vi.mock('../mcp-probe-service', () => ({
+vi.mock('../mcp/mcp-probe-service', () => ({
   checkMcpServers: vi.fn(),
   readMcpMetaCache: vi.fn(() => ({})),
 }))
 
-vi.mock('../mcp-oauth', () => ({
+vi.mock('../mcp/mcp-oauth', () => ({
   authorizeHttpMcpServer: vi.fn(),
 }))
 
@@ -117,7 +117,7 @@ vi.mock('../codex/codex-skills-rpc-singleton', () => ({
 }))
 
 const gitRunMock = vi.hoisted(() => vi.fn())
-vi.mock('../git-run', () => ({ gitRun: gitRunMock }))
+vi.mock('../git/git-run', () => ({ gitRun: gitRunMock }))
 
 vi.mock('@superone/runtime/fs', () => ({
   listCodexMcpConfigs: vi.fn(),
@@ -163,13 +163,13 @@ vi.mock('../plugins-service', () => ({
   listMyGithubRepos: vi.fn(async () => ({ repos: [], hasMore: false, unavailable: true })),
 }))
 
-vi.mock('../mcp-library-service', () => ({
+vi.mock('../mcp/mcp-library-service', () => ({
   backupMcpServers: vi.fn(),
   listLibrary: vi.fn(),
   deleteLibraryEntry: vi.fn(),
 }))
 
-vi.mock('../mcp-server-icons', () => ({
+vi.mock('../mcp/mcp-server-icons', () => ({
   collectMcpServerIconMap: vi.fn(async () => ({ github: 'https://example.com/g.png' })),
   probeMcpIconsForAllHarnesses: vi.fn(async () => undefined),
 }))

@@ -14,7 +14,7 @@ const ROOT = 'apps/desktop/src'
 
 const ALLOWED = new Map([
   // Renames the Claude MCP config API to the desktop names; about twenty tests mock it.
-  ['apps/desktop/src/main/mcp-config-service.ts', 'renaming facade and test seam'],
+  ['apps/desktop/src/main/mcp/mcp-config-service.ts', 'renaming facade and test seam'],
 ])
 
 const COMMENTS = /\/\*[\s\S]*?\*\/|\/\/.*$/gm

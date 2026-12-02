@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { McpServerConfig } from '@superone/shared/agent-types'
 
 const { files } = vi.hoisted(() => ({ files: [] as McpServerConfig[] }))
-vi.mock('../mcp-config-service', () => ({ listMcpConfigs: () => files }))
+vi.mock('../mcp/mcp-config-service', () => ({ listMcpConfigs: () => files }))
 import { claudeHostClientConfig } from './claude-host-config'
 
 const stdio = (patch: Partial<McpServerConfig> = {}): McpServerConfig =>

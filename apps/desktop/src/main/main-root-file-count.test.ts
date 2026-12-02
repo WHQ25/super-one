@@ -8,7 +8,7 @@ import { readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { expect, it } from 'vitest'
 
-const MAX_ROOT_FILES = 144
+const MAX_ROOT_FILES = 131
 
 it('does not add files to the src/main root', () => {
   const rootFiles = readdirSync(fileURLToPath(new URL('./', import.meta.url)), { withFileTypes: true }).filter((entry) => entry.isFile())

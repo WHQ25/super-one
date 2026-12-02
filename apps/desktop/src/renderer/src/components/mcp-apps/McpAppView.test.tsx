@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ToolAppAttachment } from '@superone/shared/mcp-apps'
 import { McpAppsError, MCP_APP_RESULT_MAX_BYTES } from '@superone/shared/mcp-apps'
 import type { McpAppFrameProps } from './McpAppFrame'
-import type { McpAppDesktopApi } from './desktop-executor'
+import type { McpAppDesktopApi } from '@/lib/mcp-apps/desktop-executor'
 const frame = vi.hoisted(() => ({ props: null as McpAppFrameProps | null, initialized: [] as McpAppFrameProps[], modes: ['inline', 'fullscreen', 'pip'] as Array<'inline' | 'fullscreen' | 'pip'> }))
 const panel = vi.hoisted(() => ({ openMcpAppTab: vi.fn(), closeMcpAppTab: vi.fn() }))
 vi.mock('@/lib/activity/activity-panel-api', () => panel)
@@ -19,7 +19,7 @@ vi.mock('./McpAppFrame', () => ({ default: (props: McpAppFrameProps) => { frame.
 import McpAppView from './McpAppView'
 import { McpAppHostLayer } from './McpAppHostLayer'
 import { McpAppConsentComposer } from './McpAppConsent'
-import { retainMcpAppTranscript, useMcpAppLayout } from './layout-store'
+import { retainMcpAppTranscript, useMcpAppLayout } from '@/stores/mcp-app-layout'
 import { McpAppTranscriptRetention } from './transcript-retention'
 vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
 vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ width: 600, height: 240 } as DOMRect)

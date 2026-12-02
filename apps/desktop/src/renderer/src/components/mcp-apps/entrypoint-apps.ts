@@ -18,9 +18,9 @@ import {
 import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { useChatStore } from '@/stores/chat'
 import { resolveProvider } from '@/stores/chat-store/helpers/provider-routing'
-import type { McpAppRoute } from './desktop-executor'
-import { navigateMcpAppSession } from './session-navigation'
-import { useMcpAppLayout } from './layout-store'
+import type { McpAppRoute } from '@/lib/mcp-apps/desktop-executor'
+import { navigateMcpAppSession } from '@/lib/mcp-apps/session-navigation'
+import { useMcpAppLayout } from '@/stores/mcp-app-layout'
 
 export type McpAppThreadEntrypointsState =
   | { status: 'loading' }

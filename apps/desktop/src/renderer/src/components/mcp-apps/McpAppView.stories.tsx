@@ -9,7 +9,7 @@ import { useSettingsStore } from '@/stores/settings'
 import { ActivityPanel } from '@/components/activity/ActivityPanel'
 import { useActivityPanelStore } from '@/stores/activity-panel'
 import { McpAppHostLayer } from './McpAppHostLayer'
-import { useMcpAppLayout, type McpAppSurface } from './layout-store'
+import { useMcpAppLayout, type McpAppSurface } from '@/stores/mcp-app-layout'
 import McpAppView from './McpAppView'
 import { createMcpAppStoryFixture, type McpAppStoryState } from './story-fixture'
 

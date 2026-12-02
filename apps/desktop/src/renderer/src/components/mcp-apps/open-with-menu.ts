@@ -6,7 +6,7 @@ import { McpIcon } from '@superone/ui/components/ui/McpIcon'
 import type { AdaptiveMenuEntry } from '@/lib/native-context-menu'
 import type { SessionScope } from '@/stores/chat-store/session-scope'
 import { openFileWithMcpApp, prefetchMcpAppFileHandlers, useMcpAppFileHandlers, useMcpAppFileRoute } from './file-apps'
-import type { McpAppRoute } from './desktop-executor'
+import type { McpAppRoute } from '@/lib/mcp-apps/desktop-executor'
 
 /** Open a file in an App and report failure; the shared action behind every "Open With" entry. */
 export function useOpenFileWithMcpApp(): (handler: McpAppFileHandler, absolutePath: string, route: McpAppRoute | null) => void {

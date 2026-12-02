@@ -78,7 +78,7 @@ import {
   type EnvironmentMentionStatus,
 } from '@superone/shared/environment-mention'
 import { useMcpMentionSearch } from '@/components/mcp-apps/mention-search'
-import type { McpAppRoute } from '@/components/mcp-apps/desktop-executor'
+import type { McpAppRoute } from '@/lib/mcp-apps/desktop-executor'
 import { McpMentionRow, McpMentionStatus, mcpMentionFlatItems, type McpMentionFlatItem } from './McpMentionRows'
 import { botIsOffline, type BotSummary } from '@superone/shared/bot'
 import { ROOM_MENTION_ALL, type RoomMember } from '@superone/shared/bot-rooms'

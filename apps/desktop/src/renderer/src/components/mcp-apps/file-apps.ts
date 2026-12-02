@@ -3,7 +3,7 @@ import { McpAppsError } from '@superone/shared/mcp-apps'
 import { mcpAppFileExtension, type McpAppFileHandler, type McpAppFileHandlersResult } from '@superone/shared/mcp-app-files'
 import { useChatStore } from '@/stores/chat'
 import type { SessionScope } from '@/stores/chat-store/session-scope'
-import type { McpAppRoute } from './desktop-executor'
+import type { McpAppRoute } from '@/lib/mcp-apps/desktop-executor'
 
 export type McpAppFileHandlersState =
   | { status: 'loading' }
@@ -76,7 +76,7 @@ export async function openFileWithMcpApp(route: McpAppRoute, handler: McpAppFile
   if (!result.ok) throw new McpAppsError(result.error.code, result.error.message)
   const app = result.value
   // The View host is loaded only when a file is actually opened, not by every chip that offers it.
-  const { useMcpAppLayout } = await import('./layout-store')
+  const { useMcpAppLayout } = await import('@/stores/mcp-app-layout')
   useMcpAppLayout.getState().openHost({
     app, route, api, title: handler.title, toolName: `mcp__${handler.server}__${handler.tool}`,
     onClose: () => { void api.mcpAppCloseFile(route.projectPath, route.sessionId, app.appInstanceId).catch(() => {}) },

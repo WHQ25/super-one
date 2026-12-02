@@ -8,7 +8,7 @@ import { IconButton } from '@superone/ui/components/ui/icon-button'
 import { McpAppIcon } from '@superone/ui/components/ui/mcp-app-icon'
 import type { SessionScope } from '@/stores/chat-store/session-scope'
 import { prefetchMcpAppFileHandlers, useMcpAppFileHandlers, useMcpAppFileRoute, type McpAppFileHandlersState } from './file-apps'
-import type { McpAppRoute } from './desktop-executor'
+import type { McpAppRoute } from '@/lib/mcp-apps/desktop-executor'
 import { useOpenFileWithMcpApp } from './open-with-menu'
 
 interface OpenWithProps {

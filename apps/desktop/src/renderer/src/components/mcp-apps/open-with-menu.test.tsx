@@ -9,7 +9,7 @@ vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
 import { toast } from 'sonner'
 import { useOpenWithMenu } from './open-with-menu'
 import { McpAppOpenWithButton } from './McpAppOpenWith'
-import { useMcpAppLayout } from './layout-store'
+import { useMcpAppLayout } from '@/stores/mcp-app-layout'
 
 const handler: McpAppFileHandler = { server: 'cad', tool: 'cad.open', title: 'CAD viewer' }
 const app: ToolAppAttachment = { appInstanceId: 'host-file:1', binding: { node: 'local', session: 's1', server: 'cad', configGeneration: 0, configFingerprint: 'c' },

@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "React DOM chat renderer hosted in a mobile WebView. Receives pre-reduced patches only.",
+  "description": "Shared React DOM transcript renderer used by desktop and the mobile WebView.",
   "exports": {
     "./EdgeLoader": "./src/EdgeLoader.tsx",
     "./SessionProviderState": "./src/SessionProviderState.tsx",

@@ -18,7 +18,7 @@ super-one/
     shared/          — Neutral types, harness-brand, i18n, miniapp runtime (no Electron deps)
     relay-client/    — Pure-TS relay/LAN crypto, ACK, buffer-first, RPC
     chat-core/       — shared chat reducer (applyEventToSession); desktop re-exports it
-    chat-view/       — WebView DOM chat renderer (pre-reduced patches)
+    chat-view/       — shared DOM transcript renderer (desktop + mobile WebView)
     ui/              — shadcn primitives + OKLch theme CSS, shared by desktop + web
     runtime/         — @superone/runtime — session/fs/git/lease/spawn-env/crypto (always needed)
     claude/          — @superone/claude — Claude harness (opt-in)

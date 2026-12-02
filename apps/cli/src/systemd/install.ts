@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { renderSystemdUserUnit, SYSTEMD_USER_UNIT_NAME, systemdUserUnitPath, type SystemdUnitOptions } from './unit'
+import { renderSystemdUserUnit, SYSTEMD_USER_UNIT_NAME, systemdUserUnitPath, type SystemdUnitOptions } from '@superone/runtime/server/systemd-unit'
 
 export interface InstallResult {
   unitPath: string

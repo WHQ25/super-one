@@ -12,7 +12,7 @@ it.each(['stable', 'alpha', 'dev'] as const)('uses %s roots for node, memory, ha
   const { resolveNodeHome, DEFAULT_BIND_PORT } = await import('./config')
   const { resolveSuperoneHome } = await import('@superone/runtime/fs/superone-home')
   const { resolveHarnessHomeRoot } = await import('@superone/runtime/harness/home-path')
-  const { renderSystemdUserUnit, SYSTEMD_USER_UNIT_NAME } = await import('./systemd/unit')
+  const { renderSystemdUserUnit, SYSTEMD_USER_UNIT_NAME } = await import('@superone/runtime/server/systemd-unit')
   const root = join(homedir(), '.superone', variant === 'stable' ? '' : variant)
   expect(resolveSuperoneHome()).toBe(root)
   expect(resolveNodeHome()).toBe(join(root, 'node'))

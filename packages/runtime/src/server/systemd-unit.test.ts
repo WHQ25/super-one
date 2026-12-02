@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { renderSystemdUserUnit } from './unit'
+import { renderSystemdUserUnit } from './systemd-unit'
 
 describe('renderSystemdUserUnit', () => {
   it('emits a hardened user unit with explicit HOME and loopback bind', () => {

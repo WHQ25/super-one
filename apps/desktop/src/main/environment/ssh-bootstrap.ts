@@ -1,6 +1,6 @@
 import { remoteSuperoneHome, remoteNodePort, remoteSystemdUnitName } from './remote-data-path'
 import { RESTART_INTENT_FILE } from '@superone/runtime/session/restart-resume'
-import { renderSystemdUserUnit } from '../../../../cli/src/systemd/unit'
+import { renderSystemdUserUnit } from '@superone/runtime/server/systemd-unit'
 import {
   findFreePort,
   sshCapture,

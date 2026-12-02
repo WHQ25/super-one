@@ -16,19 +16,19 @@ import {
   selectionTopRightViewport,
   type HighlightBand,
   type ViewportCorner,
-} from '../plan-annotation-dom'
+} from '../../annotations/annotation-dom'
 import {
   stickyForComment,
   stickyForDraft,
   type StickySwatch,
-} from '../plan-sticky-palette'
+} from '../../annotations/sticky-palette'
 import {
   MarkerStroke,
   StickyNoteEditor,
   StickyPinButton,
   markerBlendMode,
   strokeSeed,
-} from '../plan-sticky-visuals'
+} from '../../annotations/sticky-visuals'
 import { useIsDark } from '@/hooks/use-is-dark'
 import { Z_CLASS } from '@/lib/z-layers'
 import { CopyableMarkdown } from '../markdown/CopyableMarkdown'

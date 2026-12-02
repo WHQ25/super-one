@@ -2,7 +2,7 @@
 
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { closeCodeCommentNote, getCodeCommentNote } from '@/components/chat/code-comment-note'
+import { closeCodeCommentNote, getCodeCommentNote } from '@/components/annotations/code-comment-note'
 import {
   FileSelectionContextMenuZone,
   captureFileSelection,

@@ -283,6 +283,7 @@ packages/ui/src/components/ui/  — shadcn/ui primitives (New York style) + Luci
                                   consumed via `@superone/ui/components/ui/<name>`
 
 apps/desktop/src/renderer/src/components/
+├── annotations/  — sticky-note comment layer shared by chat, coding and review
 ├── chat/         — ChatPanel, SessionPane, side chat, status bar and shared chat utilities
 │   ├── transcript/         — ChatContent, ChatMessage, turn rows, notices, user bubbles, transcript virtualization
 │   ├── markdown/           — CopyableMarkdown, CodeBlock, Mermaid, tables, media embeds, link safety, rhai grammar

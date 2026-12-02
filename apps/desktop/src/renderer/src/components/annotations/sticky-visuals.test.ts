@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { STICKY_PALETTE } from './plan-sticky-palette'
-import { markerBlendMode, markerStrokeStyle } from './plan-sticky-visuals'
+import { STICKY_PALETTE } from './sticky-palette'
+import { markerBlendMode, markerStrokeStyle } from './sticky-visuals'
 
 describe('markerStrokeStyle', () => {
   const swatch = STICKY_PALETTE[0]!

@@ -2,12 +2,12 @@ import { useRef, useState } from 'react'
 import { StickyNote, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Popover, PopoverContent, PopoverTrigger } from '@superone/ui/components/ui/popover'
-import { openCodeCommentEdit } from '../code-comment-note'
+import { openCodeCommentEdit } from '../../annotations/code-comment-note'
 import { CommentQuote } from './comment-quote'
 import { useSessionScope, type ReplyComment } from '@/stores/chat'
 import { useIsDark } from '@/hooks/use-is-dark'
-import { stickyForIndex } from '../plan-sticky-palette'
-import { StickyPinFace } from '../plan-sticky-visuals'
+import { stickyForIndex } from '../../annotations/sticky-palette'
+import { StickyPinFace } from '../../annotations/sticky-visuals'
 
 interface ReplyCommentChipsProps {
   comments: ReplyComment[]

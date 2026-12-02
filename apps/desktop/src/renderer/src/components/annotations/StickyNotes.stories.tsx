@@ -1,14 +1,14 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { ReactNode } from 'react'
 import { useIsDark } from '@/hooks/use-is-dark'
-import { STICKY_PALETTE, stickyForIndex, type StickySwatch } from './plan-sticky-palette'
+import { STICKY_PALETTE, stickyForIndex, type StickySwatch } from './sticky-palette'
 import {
   MARKER_OVERSHOOT,
   StickyPaper,
   StickyPinFace,
   markerStrokeStyle,
   strokeSeed,
-} from './plan-sticky-visuals'
+} from './sticky-visuals'
 
 /**
  * Visual reference for plan comment annotations: chisel-tip marker strokes and

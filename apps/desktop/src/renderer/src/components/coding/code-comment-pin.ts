@@ -1,4 +1,4 @@
-import { firstLineTopRight, type ViewportCorner } from '@/components/chat/plan-annotation-dom'
+import { firstLineTopRight, type ViewportCorner } from '@/components/annotations/annotation-dom'
 
 export interface PinBox {
   left: number

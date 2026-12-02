@@ -95,7 +95,7 @@ interface AgentNode {
 }
 
 interface LaunchOptions {
-  agentId?: string              // Agent Profile, see agent-profile.md
+  agentId?: string              // named agent; Bots replaced Agent Profiles, see superbot.md
   task: string
   cwd?: string
   worktree?: boolean

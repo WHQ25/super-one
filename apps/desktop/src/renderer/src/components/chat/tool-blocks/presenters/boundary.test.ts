@@ -4,22 +4,16 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
 const DIR = dirname(fileURLToPath(import.meta.url))
-const CHAT_DIR = join(DIR, '..')
 
 describe('ToolBlock presenter boundary', () => {
   it('keeps stores, IPC, and Desktop-only renderers in the adapter shell', () => {
-    const files = [
-      join(CHAT_DIR, 'tool-blocks', 'ToolBlockPresenter.tsx'),
-      ...readdirSync(DIR)
-        .filter((name) => /\.tsx?$/.test(name) && !name.endsWith('.test.ts') && !name.endsWith('.test.tsx'))
-        .sort()
-        .map((name) => join(DIR, name)),
-    ]
+    const files = readdirSync(DIR)
+      .filter((name) => /\.tsx?$/.test(name) && !name.endsWith('.test.ts') && !name.endsWith('.test.tsx'))
+      .sort()
     const hits: string[] = []
 
-    for (const file of files) {
-      const source = readFileSync(file, 'utf8')
-      const name = file.slice(CHAT_DIR.length + 1)
+    for (const name of files) {
+      const source = readFileSync(join(DIR, name), 'utf8')
       if (/from\s+['"]@\//.test(source)) hits.push(`${name}:desktop-alias`)
       if (/from\s+['"](?:zustand|electron)/.test(source)) hits.push(`${name}:desktop-runtime`)
       if (/\bwindow\s*\./.test(source)) hits.push(`${name}:window`)
@@ -31,6 +25,7 @@ describe('ToolBlock presenter boundary', () => {
       }
     }
 
+    expect(files).toContain('ToolBlockPresenter.tsx')
     expect(hits).toEqual([])
   })
 })

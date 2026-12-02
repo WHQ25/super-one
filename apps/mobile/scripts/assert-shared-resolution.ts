@@ -26,7 +26,7 @@ const ALLOWED = [
   'mobile-updates',
 ] as const
 
-const FORBIDDEN = ['terminal-command-rules'] as const
+const FORBIDDEN = ['terminal-command-rules', 'testing/harness-branch-ratchet'] as const
 
 const sharedPkg = JSON.parse(
   readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../../packages/shared/package.json'), 'utf8'),

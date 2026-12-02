@@ -37,6 +37,7 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
 const block = config.resolver.blockList
 const extraBlock = [
   /packages[/\\]shared[/\\]src[/\\]terminal-command-rules\.ts$/,
+  /packages[/\\]shared[/\\]src[/\\]testing[/\\]harness-branch-ratchet\.ts$/,
 ]
 config.resolver.blockList = Array.isArray(block) ? [...block, ...extraBlock] : extraBlock
 

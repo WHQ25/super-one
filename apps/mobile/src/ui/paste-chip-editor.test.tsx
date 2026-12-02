@@ -3,7 +3,7 @@ import { act, fireEvent, screen } from '@testing-library/react-native'
 import { renderWithTheme } from '../test-render'
 import { PasteChipEditor } from './paste-chip-editor'
 import * as Clipboard from 'expo-clipboard'
-import { PASTE_TEXT_DIALOG, PASTE_TEXT_EDITOR } from '@superone/ui/lib/paste-chip-presentation'
+import { PASTE_TEXT_DIALOG, PASTE_TEXT_EDITOR } from '@superone/ui/lib/chat/paste-chip-presentation'
 
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => {}) }))
 

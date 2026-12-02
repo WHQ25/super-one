@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import type { ChatMessageContext } from '@superone/shared/agent-types'
-import { ContextAttachments } from '@superone/ui/components/ui/context-attachments'
+import { ContextAttachments } from '@superone/ui/components/chat/context-attachments'
 import { Popover, PopoverContent, PopoverTrigger } from '@superone/ui/components/ui/popover'
-import { deriveColors } from '@superone/ui/lib/context-colors'
+import { deriveColors } from '@superone/ui/lib/chat/context-colors'
 import { useUserBubblePorts } from './user-bubble-ports'
 
 /** What a mini-app context hands the agent: its app, summary and content. */

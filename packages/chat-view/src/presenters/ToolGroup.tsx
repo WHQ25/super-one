@@ -1,4 +1,4 @@
-import { useTranscriptState } from '@superone/ui/lib/transcript-state'
+import { useTranscriptState } from '@superone/ui/lib/chat/transcript-state'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { ChevronRight, BookOpenText } from 'lucide-react'
 import { cn } from '@superone/ui/lib/utils'

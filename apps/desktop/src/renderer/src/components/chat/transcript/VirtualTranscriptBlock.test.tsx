@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { TranscriptStateProvider, useTranscriptState } from '@superone/ui/lib/transcript-state'
+import { TranscriptStateProvider, useTranscriptState } from '@superone/ui/lib/chat/transcript-state'
 import { VirtualMarkdownBlock } from './VirtualMarkdownBlock'
 import { VirtualTranscriptBlock } from './VirtualTranscriptBlock'
 import { blockStaysVisible } from './virtual-block-anchor'

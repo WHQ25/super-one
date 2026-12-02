@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { ContextAttachments, type ContextAttachmentItem } from '@superone/ui/components/ui/context-attachments'
+import { ContextAttachments, type ContextAttachmentItem } from '@superone/ui/components/chat/context-attachments'
 import { mcpAppContextItems } from '@superone/shared/mcp-app-model-context'
 
 const icon = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"%3E%3Crect width="20" height="20" rx="5" fill="%23ea580c"/%3E%3Cpath d="M6 10h8M10 6v8" stroke="white" stroke-width="2"/%3E%3C/svg%3E'

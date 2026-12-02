@@ -2,7 +2,7 @@
 
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { TranscriptStateProvider } from '@superone/ui/lib/transcript-state'
+import { TranscriptStateProvider } from '@superone/ui/lib/chat/transcript-state'
 import { useAppStore } from '@/stores/app'
 import { ReasoningBlock } from './ReasoningBlock'
 

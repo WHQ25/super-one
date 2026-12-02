@@ -1,6 +1,6 @@
 import { Block, type BlockProps } from 'streamdown'
 import { memo, useLayoutEffect, useRef, useState } from 'react'
-import { TranscriptStateScope, useTranscriptState } from '@superone/ui/lib/transcript-state'
+import { TranscriptStateScope, useTranscriptState } from '@superone/ui/lib/chat/transcript-state'
 import { useVirtualTranscript } from './virtual-transcript-context'
 import { usePlaceholderMargins, useVirtualBlockAnchor } from './virtual-block-anchor'
 

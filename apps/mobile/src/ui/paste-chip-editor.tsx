@@ -3,7 +3,7 @@ import { BackHandler, Keyboard, Platform, Pressable, TextInput, View, useWindowD
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import * as Clipboard from 'expo-clipboard'
 import { Check, Copy, Save, UnfoldVertical, X } from 'lucide-react-native'
-import { PASTE_TEXT_DIALOG as dialog, PASTE_TEXT_EDITOR as editor } from '@superone/ui/lib/paste-chip-presentation'
+import { PASTE_TEXT_DIALOG as dialog, PASTE_TEXT_EDITOR as editor } from '@superone/ui/lib/chat/paste-chip-presentation'
 import { useMobileTheme } from '../theme/context'
 import { useMobileLocale } from '../i18n/context'
 import { monospace } from '../prompts/styles'

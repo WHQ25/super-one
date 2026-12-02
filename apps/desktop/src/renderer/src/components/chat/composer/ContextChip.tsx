@@ -1,6 +1,6 @@
 import { X, Check, Square } from 'lucide-react'
 import { cn } from '@superone/ui/lib/utils'
-import { deriveColors } from '@superone/ui/lib/context-colors'
+import { deriveColors } from '@superone/ui/lib/chat/context-colors'
 import { MiniAppIcon } from '@/components/miniapp/MiniAppIcon'
 import { useIsDark } from '@/hooks/use-is-dark'
 import type { MiniAppContextSlot } from '@/stores/chat'

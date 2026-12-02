@@ -1,4 +1,4 @@
-import { TranscriptStateScope } from '@superone/ui/lib/transcript-state'
+import { TranscriptStateScope } from '@superone/ui/lib/chat/transcript-state'
 import { Fragment, memo, useMemo, type ComponentType, type ReactNode } from 'react'
 import { ImageIcon } from 'lucide-react'
 import type { BashEditDiff, CodexPlanApprovalState, ContentBlock, McpResourceLink } from '@superone/shared/agent-types'

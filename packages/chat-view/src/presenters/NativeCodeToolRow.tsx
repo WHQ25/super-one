@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react'
-import { useTranscriptState } from '@superone/ui/lib/transcript-state'
+import { useTranscriptState } from '@superone/ui/lib/chat/transcript-state'
 import { useTranslation } from 'react-i18next'
 import { patchToolFiles, summarizePatchToolFiles, type PatchToolFile } from '@superone/shared/patch-tool'
 import type { ReactNode } from 'react'

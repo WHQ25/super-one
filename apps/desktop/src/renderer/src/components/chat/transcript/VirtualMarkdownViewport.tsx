@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
-import { TranscriptStateProvider } from '@superone/ui/lib/transcript-state'
+import { TranscriptStateProvider } from '@superone/ui/lib/chat/transcript-state'
 import { VirtualTranscriptContext, type VirtualTranscriptContextValue } from './virtual-transcript-context'
 
 interface VirtualMarkdownViewportProps {

@@ -1,4 +1,4 @@
-import { useTranscriptState } from '@superone/ui/lib/transcript-state'
+import { useTranscriptState } from '@superone/ui/lib/chat/transcript-state'
 import {
   useCallback,
   useEffect,

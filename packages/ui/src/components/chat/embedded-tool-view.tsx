@@ -1,6 +1,6 @@
 import type { ReactNode } from "react"
 import { ChevronDown } from "lucide-react"
-import { IconButton } from "./icon-button"
+import { IconButton } from "../ui/icon-button"
 import { cn } from "../../lib/utils"
 
 const MORPH = "duration-200 ease-out motion-reduce:transition-none"

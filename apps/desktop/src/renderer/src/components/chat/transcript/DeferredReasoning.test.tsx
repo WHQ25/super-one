@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createDetailClient } from '@superone/chat-core'
 import { DetailScopeProvider } from '@superone/chat-view/detail-scope'
-import { TranscriptStateProvider } from '@superone/ui/lib/transcript-state'
+import { TranscriptStateProvider } from '@superone/ui/lib/chat/transcript-state'
 import { useAppStore } from '@/stores/app'
 import { DesktopReasoning } from './ReasoningBlock'
 

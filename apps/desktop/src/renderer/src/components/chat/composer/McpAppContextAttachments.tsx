@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { mcpAppContextAttachments } from '@superone/shared/mcp-apps-state'
-import { ContextAttachments } from '@superone/ui/components/ui/context-attachments'
+import { ContextAttachments } from '@superone/ui/components/chat/context-attachments'
 import { useActiveSession, useChatStore, useSessionScope } from '@/stores/chat'
 import { useIsDark } from '@/hooks/use-is-dark'
 import { useMcpAppLayout } from '@/stores/mcp-app-layout'

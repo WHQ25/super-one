@@ -23,10 +23,10 @@ binary are chosen by SuperOne, not by the SDK's own lookup.
 
 | Runtime | Entry | Notes |
 |---|---|---|
-| Desktop sessions | `apps/desktop/src/main/session/backends/claude-backend.ts` → `apps/desktop/src/main/agent/claude-query.ts` | `buildClaudeOptions` builds every `Options`; the message loop in `createSessionQuery` maps SDK messages to `AgentEvent`. Permissions and elicitation in `claude-permissions.ts`. |
+| Desktop sessions | `apps/desktop/src/main/session/backends/claude-backend.ts` → `apps/desktop/src/main/claude/claude-query.ts` | `buildClaudeOptions` builds every `Options`; the message loop in `createSessionQuery` maps SDK messages to `AgentEvent`. Permissions and elicitation in `claude-permissions.ts`. |
 | Desktop warm start | `apps/desktop/src/main/agent/warmup-manager.ts` | `startup()` pre-spawns a process; `keyOf` decides reuse (see [contracts](contracts.md#warmup-reuse-key)). |
 | Remote node (`apps/cli`) | `apps/cli/src/session/claude-turn-runner.ts` → `packages/claude` | `ClaudeLiveSession` / `runClaudeSdkTurn`; `createClaudeAgentEventMapper` is the node-side mapper. |
-| Catalog probes | `apps/desktop/src/main/index.ts` (`CONNECT_CLAUDE`), `apps/desktop/src/main/agent/claude-models.ts`, `packages/claude/src/fetch-models.ts` | `maxTurns: 0` queries that read models, commands, account without a paid turn. |
+| Catalog probes | `apps/desktop/src/main/index.ts` (`CONNECT_CLAUDE`), `apps/desktop/src/main/claude/claude-models.ts`, `packages/claude/src/fetch-models.ts` | `maxTurns: 0` queries that read models, commands, account without a paid turn. |
 | Fork and transcripts | `packages/claude/src/fork-session.ts`, `apps/desktop/src/main/agent/subagent-transcript.ts` | Pure-fs SDK helpers, no process. |
 
 SDK messages are mapped in two places: desktop `claude-query.ts` and

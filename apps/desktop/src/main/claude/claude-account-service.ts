@@ -9,7 +9,7 @@ import { collectClaudeAccounts, invalidateClaudeAccountListCache, knownClaudeAcc
 import { claudeAccountStore } from './claude-account-store'
 import { readClaudeAccount } from './claude-account-profile'
 import { claudeAccountSessionEnv } from '@superone/runtime/session/claude-account-auth'
-import { usageLog } from './usage-log'
+import { usageLog } from '../agent/usage-log'
 
 const STATUS_TIMEOUT_MS = 15_000
 const LOGIN_TIMEOUT_MS = 5 * 60_000

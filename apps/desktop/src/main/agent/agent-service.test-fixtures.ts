@@ -209,7 +209,7 @@ vi.mock('../providers/resolver', () => ({
   platformDisplay: vi.fn((id: string) => ({ name: id })),
 }))
 
-vi.mock('./claude-models', () => ({
+vi.mock('../claude/claude-models', () => ({
   fetchModels: vi.fn(async () => []),
 }))
 
@@ -295,10 +295,10 @@ const { AgentIpcChannels } = await import('@superone/shared/agent-types')
 const { ipcMain } = await import('electron')
 const dbSessions = await import('../db/db-sessions')
 const appSettings = await import('../app-settings-service')
-const claudeModels = await import('./claude-models')
+const claudeModels = await import('../claude/claude-models')
 const database = await import('../db/database')
-const claudeAccounts = await import('./claude-account-service')
-const { claudeAccountStore } = await import('./claude-account-store')
+const claudeAccounts = await import('../claude/claude-account-service')
+const { claudeAccountStore } = await import('../claude/claude-account-store')
 const usage = await import('@superone/runtime/usage')
 type MockSessionExtras = { lease: SessionLease; onLifecycle: SessionLease['onLifecycle'] }
 function makeMockSession<T extends Record<string, unknown>>(props: T): T & MockSessionExtras {

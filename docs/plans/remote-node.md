@@ -56,7 +56,7 @@ Long-term docs affected: [remote-node-service.md](../architecture/remote-node-se
 ## Harness and collaboration parity
 
 - Desktop thin-wrap onto `@superone/claude` (`ClaudeLiveSession`) instead of
-  `apps/desktop/src/main/agent/claude-query.ts`.
+  `apps/desktop/src/main/claude/claude-query.ts`.
 - Remote resource/provider-setup UI wiring on desktop.
 - Cross-environment collaboration spawn (local agent launching a child Session
   on a node, controller-owned grant and mailbox via Host Actions).

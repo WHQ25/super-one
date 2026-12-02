@@ -1,6 +1,6 @@
 import { codexAccountStore } from '../codex/codex-account-store'
 import { resolveChatService } from '../providers/resolver'
-import { claudeAccountStore } from './claude-account-store'
+import { claudeAccountStore } from '../claude/claude-account-store'
 
 /**
  * The `apiProviderId` a new chat on this harness runs on when none is picked:

@@ -44,7 +44,7 @@ vi.mock('../../main/harness/resolve-runtime', () => ({
     typeof err === 'object' && err !== null && (err as { code?: string }).code === 'HARNESS_NOT_READY',
 }))
 
-const { createSessionQuery } = await import('../../main/agent/claude-query')
+const { createSessionQuery } = await import('../../main/claude/claude-query')
 
 const TURN1_ID = 'msg_turn1'
 

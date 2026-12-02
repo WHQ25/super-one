@@ -46,7 +46,7 @@ vi.mock('./home', () => ({
   resolveHarnessHomeRoot: () => harnessHome.current,
 }))
 
-vi.mock('../agent/claude-binary', () => ({
+vi.mock('../claude/claude-binary', () => ({
   resolveSdkClaudeBinary: vi.fn(() => undefined),
 }))
 

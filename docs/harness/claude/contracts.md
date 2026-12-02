@@ -47,10 +47,10 @@ re-check an entry when an upgrade touches its area.
   which returns an `app.asar/...` path in packaged Electron; spawning it fails with
   `ENOTDIR`. Electron's asar rewrite does not apply.
 - **Observed:** 0.2.114+ (native binary packages), packaged 0.21.5-alpha.
-- **Depends on it:** `apps/desktop/src/main/agent/claude-binary.ts`,
+- **Depends on it:** `apps/desktop/src/main/claude/claude-binary.ts`,
   `packages/claude/src/resolve-sdk-binary.ts` (rewrite to `app.asar.unpacked`,
   both separators).
-- **Guard:** `apps/desktop/src/main/agent/claude-binary.test.ts`.
+- **Guard:** `apps/desktop/src/main/claude/claude-binary.test.ts`.
 
 ### Bundled Linux binary must match the host libc
 
@@ -73,7 +73,7 @@ re-check an entry when an upgrade touches its area.
   helper, and libc detection starts no subprocess.
 - **Guard:** `packages/claude/src/resolve-sdk-binary.test.ts` (glibc/musl,
   mismatched/missing packages, report fallbacks, architectures and macOS/Windows
-  asar paths), `apps/desktop/src/main/agent/claude-binary.test.ts` (both variants,
+  asar paths), `apps/desktop/src/main/claude/claude-binary.test.ts` (both variants,
   precedence, packaged gating and installation races). The opt-in native hook
   test uses the resolved binary explicitly and passes on real glibc Linux;
   musl/macOS/Windows behavior has fixture coverage, not native acceptance here.
@@ -100,10 +100,10 @@ re-check an entry when an upgrade touches its area.
 - **Behavior:** Since 0.3.277 the first `result` after resume or fork carries the
   transcript's cumulative `total_cost_usd` and `modelUsage`, not a delta from zero.
 - **Observed:** 0.3.277, changelog and usage-stats audit.
-- **Depends on it:** `apps/desktop/src/main/agent/claude-query.ts`
+- **Depends on it:** `apps/desktop/src/main/claude/claude-query.ts`
   (`modelUsageBaseline` treats the first result as a baseline), fed from both
   `Session` start options and `ClaudeBackend` idle/interrupt revive.
-- **Guard:** `apps/desktop/src/main/agent/claude-query-usage-baseline.test.ts`.
+- **Guard:** `apps/desktop/src/main/claude/claude-query-usage-baseline.test.ts`.
 
 ### Resume and fork are scoped to the cwd
 
@@ -148,7 +148,7 @@ re-check an entry when an upgrade touches its area.
   caller clears the fork target and does a full resume. Both options are plumbed
   through desktop `buildClaudeOptions` and `packages/claude`, but no production
   path sets them today.
-- **Guard:** `apps/desktop/src/main/agent/claude-query.test.ts`.
+- **Guard:** `apps/desktop/src/main/claude/claude-query.test.ts`.
 
 ### System prompt snapshots are disabled
 
@@ -172,7 +172,7 @@ re-check an entry when an upgrade touches its area.
 - **Observed:** 0.2.114 (task messages), 0.3.274 (merged completions).
 - **Depends on it:** `activeBackgroundTasks` in desktop `claude-query.ts` and
   `packages/claude/src/agent-event-mapper.ts`.
-- **Guard:** `apps/desktop/src/main/agent/claude-query.test.ts` (background task
+- **Guard:** `apps/desktop/src/main/claude/claude-query.test.ts` (background task
   cases); the empty-`result` case is unguarded.
 
 ### Session crons live in the CLI process and are reported only to Stop
@@ -263,7 +263,7 @@ re-check an entry when an upgrade touches its area.
 - **Observed:** 0.3.x, a subagent renamed the session under bypass.
 - **Depends on it:** `denySubagentSessionRename` in desktop `claude-query.ts`
   (main-thread-only SuperOne tools).
-- **Guard:** `apps/desktop/src/main/agent/claude-query.test.ts`.
+- **Guard:** `apps/desktop/src/main/claude/claude-query.test.ts`.
 
 ### MCP tool permission rule names
 
@@ -363,7 +363,7 @@ re-check an entry when an upgrade touches its area.
   an `advisor` tool call, pairs iterations with calls in order), used by both
   mappers.
 - **Guard:** `packages/claude/src/advisor.test.ts`,
-  `apps/desktop/src/main/agent/claude-advisor-run.test.ts`.
+  `apps/desktop/src/main/claude/claude-advisor-run.test.ts`.
 
 ## Mods
 
@@ -383,7 +383,7 @@ module that runs inside the CLI process. Upstream docs:
   directory when it loads one.
 - **Observed:** 0.3.287 live probe.
 - **Depends on it:** `plugin_notice` mapping in both mappers.
-- **Guard:** `apps/desktop/src/main/agent/claude-query.test.ts`,
+- **Guard:** `apps/desktop/src/main/claude/claude-query.test.ts`,
   `packages/claude/src/plugin-notice-wire.test.ts`.
 
 ### A mod can approve a tool call without `canUseTool`
@@ -405,7 +405,7 @@ module that runs inside the CLI process. Upstream docs:
   (`resultSeen || !turnMessageId` mints a message) and the ambient turn in
   `packages/claude/src/claude-live-session.ts`, the same paths a background
   task's wake takes.
-- **Guard:** `apps/desktop/src/main/agent/claude-query.test.ts` (a turn a mod
+- **Guard:** `apps/desktop/src/main/claude/claude-query.test.ts` (a turn a mod
   submits after the result).
 
 ### A hooks module that fails to load is not in `plugin_errors`
@@ -507,7 +507,7 @@ module that runs inside the CLI process. Upstream docs:
 - **Depends on it:** slash output in desktop `claude-query.ts`, wrapped as the
   `CommandOutput` site. Commands a mod registers `immediate` still queue behind
   a running turn in SuperOne.
-- **Guard:** `apps/desktop/src/main/agent/claude-query.test.ts` (slash output).
+- **Guard:** `apps/desktop/src/main/claude/claude-query.test.ts` (slash output).
 
 ### `Client` modules run on the host
 
@@ -601,10 +601,10 @@ module that runs inside the CLI process. Upstream docs:
 - **Observed:** SDK 0.3.302–0.3.310 `sdk.d.ts`; Claude Code 2.1.281 / 2.1.287
   changelog and 2.1.302 / 2.1.310 binary strings. Not run against a live server.
 - **Depends on it:** `packages/claude/src/elicitation.ts#claudeElicitationRequest`
-  (`elicitationAcceptOnOpen`), `apps/desktop/src/main/agent/claude-permissions.ts#createOnElicitation`
+  (`elicitationAcceptOnOpen`), `apps/desktop/src/main/claude/claude-permissions.ts#createOnElicitation`
   (abort withdraws the card with `interaction_resolved`),
   `packages/claude/src/claude-live-session.ts` (node declines between turns).
-- **Guard:** `apps/desktop/src/main/agent/elicitation.test.ts`,
+- **Guard:** `apps/desktop/src/main/claude/elicitation.test.ts`,
   `packages/claude/src/elicitation.test.ts`, `packages/claude/src/claude-live-session.test.ts`.
 
 ### OAuth with a host redirect needs a reconnect

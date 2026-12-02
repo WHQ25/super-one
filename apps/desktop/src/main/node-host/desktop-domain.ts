@@ -41,7 +41,7 @@ import { createClaudeAccountMethods } from '@superone/runtime/server/rpc-claude-
 import { createDesktopBotMethods } from './desktop-bot-methods'
 import { createDesktopAppUpdateMethods } from './desktop-app-update-methods'
 import { getBotService } from '../bots/bot-service'
-import { listAccounts as listClaudeAccounts, setDefaultAccount as setDefaultClaudeAccount } from '../agent/claude-account-service'
+import { listAccounts as listClaudeAccounts, setDefaultAccount as setDefaultClaudeAccount } from '../claude/claude-account-service'
 import { reconcileRunsAfterRestart } from './reconcile-runs'
 import {
   ArtifactZoneService,

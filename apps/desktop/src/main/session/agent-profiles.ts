@@ -54,7 +54,7 @@ import { resolveServiceFromCredential } from '../providers/resolver'
 import { listSessionProviders } from './session-provider-repo'
 import { readDefaultSessionPrefs } from './session-preferences'
 import { subscriptionAccountProviders } from '../agent/remote-selector-catalog'
-import { listKnownAccounts as listKnownClaudeAccounts } from '../agent/claude-account-service'
+import { listKnownAccounts as listKnownClaudeAccounts } from '../claude/claude-account-service'
 import { defaultChatProviderId } from '../agent/default-chat-provider'
 import { codexAccountStore } from '../codex/codex-account-store'
 

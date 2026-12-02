@@ -101,7 +101,7 @@ vi.mock('../providers/credential-store', () => ({
   getBinding: () => undefined,
   getCredentialDecrypted: (id: string) => state.credentials.find((credential) => credential.id === id),
 }))
-vi.mock('../agent/claude-account-service', () => ({
+vi.mock('../claude/claude-account-service', () => ({
   listKnownAccounts: () => state.claudeAccounts,
 }))
 vi.mock('../codex/codex-account-store', () => ({

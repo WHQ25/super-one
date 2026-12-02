@@ -1,7 +1,7 @@
 import { desktopNetFetch } from '../desktop-net-fetch'
 import { readClaudeAccount as readShared, type ReadClaudeAccountOptions } from '@superone/runtime/session/claude-account-profile'
 import type { ClaudeAccount } from '@superone/shared/agent-types'
-import { usageLog } from './usage-log'
+import { usageLog } from '../agent/usage-log'
 import { claudeAccountStore, type ClaudeAccountStore } from './claude-account-store'
 
 export { parseClaudeProfile } from '@superone/runtime/session/claude-account-profile'

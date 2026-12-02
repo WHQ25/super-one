@@ -14,7 +14,7 @@ vi.mock('../logger', () => ({
   default: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }))
 
-vi.mock('./event-trace', () => ({ trace: vi.fn() }))
+vi.mock('../agent/event-trace', () => ({ trace: vi.fn() }))
 
 import { iterateMessages } from './claude-query'
 

@@ -22,7 +22,7 @@ describe('attachment delivery', () => {
   it('preserves GIF bytes and the order of multiple inline images', () => {
     const gif = { name: 'pixel.gif', mimeType: 'image/gif', base64: 'R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7' }
     const turn = buildAttachmentTurn([gif, PNG_ATTACHMENT], { inlineImages: true, requirePaths: true })
-    expect(turn.inlineBlocks.map(block => block.type === 'image' ? block.source.data : '')).toEqual([gif.base64, PNG_ATTACHMENT.base64])
+    expect(turn.inlineBlocks.map(block => block.type === 'image' ? (block.source as { data: string }).data : '')).toEqual([gif.base64, PNG_ATTACHMENT.base64])
     expect(readFileSync(turn.attachments[0].path!).toString('base64')).toBe(gif.base64)
     const codex = buildCodexAttachmentInput('look', [gif, PNG_ATTACHMENT])
     expect(codex.slice(1)).toEqual(turn.attachments.map(attachment => ({ type: 'localImage', path: attachment.path })))

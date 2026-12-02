@@ -1,4 +1,4 @@
-import { attachmentPrompt, buildAttachmentTurn } from '@superone/shared/attachment-turn'
+import { attachmentPrompt, buildAttachmentTurn } from '@superone/runtime/session/attachment-turn'
 import { validateTurnAttachments } from '@superone/shared/attachment-validation'
 import type { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'

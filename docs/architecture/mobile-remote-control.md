@@ -314,7 +314,7 @@ GIF, WebP or PDF and match the declared MIME type. The phone runs the same check
 before sending.
 
 The native dispatcher checks access and the admitted control proof, then
-`admitTurnAttachments` (`packages/shared/src/attachment-turn.ts`) validates and
+`admitTurnAttachments` (`packages/runtime/src/session/attachment-turn.ts`) validates and
 writes every file under `$TMPDIR/super-one-attachments` before the turn is
 recorded or queued. The receipt `{ ok: true }` is sent when the session admits the
 turn, not when the provider finishes. A refusal before admission answers the

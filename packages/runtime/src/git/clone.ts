@@ -10,8 +10,8 @@
 import { execFileSync, spawn } from 'node:child_process'
 import { existsSync, mkdirSync, realpathSync } from 'node:fs'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
-import { repoNameFromGitUrl, validateCloneRemoteUrl } from './git-remote'
-import { normalizeGitRemoteUrl } from './git-remote-url'
+import { repoNameFromGitUrl, validateCloneRemoteUrl } from '@superone/shared/git-remote'
+import { normalizeGitRemoteUrl } from '@superone/shared/git-remote-url'
 
 /** A clone of a large repo over a slow link still has to finish. */
 const CLONE_TIMEOUT_MS = 15 * 60 * 1000

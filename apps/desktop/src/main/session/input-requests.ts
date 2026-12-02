@@ -14,7 +14,7 @@ import { rm } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { AgentEvent, ChatMessage, ComposerOpenResult, ContentBlock, PermissionRequest, SendMessageRequest } from '@superone/shared/agent-types'
-import { resolveAttachmentsDir } from '@superone/shared/attachment-store'
+import { resolveAttachmentsDir } from '@superone/runtime/session/attachment-store'
 import {
   admitInputRequestSpec,
   INPUT_REQUEST_HOST_TOOL_NAME,

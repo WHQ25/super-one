@@ -3,8 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { buildAttachmentTurn, buildCodexAttachmentInput } from './attachment-turn'
-import { MAX_ATTACHMENT_BYTES, MAX_TURN_ATTACHMENTS, validateTurnAttachments } from './attachment-validation'
-import { PNG_ATTACHMENT, PDF_ATTACHMENT } from './test-fixtures/attachments'
+import { MAX_ATTACHMENT_BYTES, MAX_TURN_ATTACHMENTS, validateTurnAttachments } from '@superone/shared/attachment-validation'
+import { PNG_ATTACHMENT, PDF_ATTACHMENT } from '@superone/shared/test-fixtures/attachments'
 
 let directory: string
 const previous = process.env.SUPERONE_ATTACHMENTS_DIR

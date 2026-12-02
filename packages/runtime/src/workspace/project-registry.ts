@@ -5,7 +5,7 @@ import type { SqliteDatabase } from '../sqlite'
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { parseProjectExtraDirs, resolveProjectExtraDirs, type ProjectExtraDirsPatch } from '@superone/shared/project-extra-dirs'
-import { normalizeProjectExtraDirs } from '@superone/shared/project-extra-dirs-node'
+import { normalizeProjectExtraDirs } from './project-extra-dirs'
 
 export class ProjectRegistry {
   constructor(private readonly db: SqliteDatabase) {}

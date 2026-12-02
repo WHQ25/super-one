@@ -19,7 +19,7 @@ import {
   type ImageAttachment,
   type StageAttachmentOriginalRequest,
 } from '@superone/shared/agent-types'
-import { persistAttachmentBytes, safeFileBase } from '@superone/shared/attachment-store'
+import { persistAttachmentBytes, safeFileBase } from '@superone/runtime/session/attachment-store'
 import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { findDeliveryByPath, retryGivenUpDeliveries } from './db-session-deliveries'
 import { sealZoneFile } from './environment/zone-delivery'

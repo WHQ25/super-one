@@ -1,7 +1,7 @@
 import { OpenCodeApiError, openCodeAuthorization, openCodeEffortLevels, detectOpenCodeProtocol } from '@superone/opencode/client-common'
 export { OpenCodeApiError, openCodeAuthorization, openCodeEffortLevels } from '@superone/opencode/client-common'
 import { ensureShellPath } from '../shell-path'
-import { attachmentPrompt, buildAttachmentTurn } from '@superone/shared/attachment-turn'
+import { attachmentPrompt, buildAttachmentTurn } from '@superone/runtime/session/attachment-turn'
 import { validateTurnAttachments } from '@superone/shared/attachment-validation'
 import { execFile, spawn, type ChildProcessWithoutNullStreams } from 'child_process'
 import { randomBytes } from 'crypto'

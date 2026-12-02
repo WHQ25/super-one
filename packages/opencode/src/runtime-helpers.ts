@@ -1,5 +1,5 @@
 import type { ContextUsageInfo, ImageAttachment, ModelOption, SlashCommandInfo } from '@superone/shared/agent-types'
-import { attachmentPrompt, buildAttachmentTurn } from '@superone/shared/attachment-turn'
+import { attachmentPrompt, buildAttachmentTurn } from '@superone/runtime/session/attachment-turn'
 import { validateTurnAttachments } from '@superone/shared/attachment-validation'
 import type { OpenCodeServerHandle } from './server'
 export { OpenCodeApiError } from './client-common'

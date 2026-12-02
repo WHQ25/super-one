@@ -245,7 +245,7 @@ describe('EnvironmentHost local clone', () => {
     const projectDir = mkdtempSync(join(tmpdir(), 'eh-clone-proj-'))
     electron.setUserData(ud)
     dirs.push(ud, projectDir)
-    const gitClone = await import('@superone/shared/git-clone')
+    const gitClone = await import('@superone/runtime/git/clone')
     const spy = vi.spyOn(gitClone, 'cloneRepository').mockResolvedValue({
       path: projectDir,
       name: 'app',

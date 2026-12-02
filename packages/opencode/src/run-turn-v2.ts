@@ -1,6 +1,6 @@
 import { superoneSystemPrompt } from '@superone/shared/superone-system-prompt'
 import { waitForOpenCodeTurn } from './turn-settlement'
-import { attachmentPrompt, buildAttachmentTurn } from '@superone/shared/attachment-turn'
+import { attachmentPrompt, buildAttachmentTurn } from '@superone/runtime/session/attachment-turn'
 import type { TurnRunner } from '@superone/runtime/session'
 import { OpenCodeV2Client, toOpenCodeV2Ruleset } from './opencode-v2-client'
 import { buildOpenCodeHostPermissionRules, reconcileOpenCodePermissions } from './permissions'

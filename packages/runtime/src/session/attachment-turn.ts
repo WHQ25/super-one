@@ -1,6 +1,6 @@
 import { accessSync, constants } from 'node:fs'
 import { buildInlineAttachmentBlocks, persistAttachment, type AttachmentInput } from './attachment-store'
-import { AttachmentError, attachmentBase64, validateTurnAttachments } from './attachment-validation'
+import { AttachmentError, attachmentBase64, validateTurnAttachments } from '@superone/shared/attachment-validation'
 
 // Reuse the admission write in the adapter without retaining attachments beyond their turn.
 const savedInputs = new WeakMap<AttachmentInput, { base64: string; mimeType: string; name: string; path: string }>()

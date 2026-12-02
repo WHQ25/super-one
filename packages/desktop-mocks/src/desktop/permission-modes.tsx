@@ -23,7 +23,7 @@ export interface PermissionModeDescriptor {
 }
 
 /**
- * Mirrors the desktop's `PermissionModeList` descriptors. Mode colours are
+ * Mirrors the desktop's permission mode descriptors (`lib/permission-modes.tsx`). Mode colours are
  * identity colours, not status colours, so — like the desktop — they stay as
  * bare palette steps rather than semantic tokens.
  */

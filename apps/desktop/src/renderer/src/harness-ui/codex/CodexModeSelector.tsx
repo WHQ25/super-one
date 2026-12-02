@@ -1,7 +1,7 @@
 import { ClipboardList } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useActiveSession, useScopedSessionActions } from '@/stores/chat'
-import { modes } from '@/components/chat/PermissionModeList'
+import { modes } from '@/lib/permission-modes'
 import { cn } from '@superone/ui/lib/utils'
 import { ComposerModeChip } from '@/components/chat/composer/ComposerModeChip'
 import { useComposerToolbarCompact } from '@/components/chat/composer/composer-toolbar-compact'

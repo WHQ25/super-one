@@ -14,7 +14,7 @@ import {
   PopoverTrigger,
 } from '@superone/ui/components/ui/popover'
 import { cn } from '@superone/ui/lib/utils'
-import { modes } from '../PermissionModeList'
+import { modes } from '@/lib/permission-modes'
 import { useComposerToolbarCompact } from './composer-toolbar-compact'
 
 // Same colouring as the Codex plan chip: both are "the next send means

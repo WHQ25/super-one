@@ -4,7 +4,8 @@ import { useTranslation } from 'react-i18next'
 import type { PermissionMode } from '@superone/shared/agent-types'
 import { Popover, PopoverContent, PopoverTrigger } from '@superone/ui/components/ui/popover'
 import type { AutoModeEligibility } from '@/lib/auto-mode-eligibility'
-import { modes, PermissionModeList } from './PermissionModeList'
+import { PermissionModeList } from './PermissionModeList'
+import { modes } from '@/lib/permission-modes'
 import { PERMISSION_POPOVER_CLASS } from './permissionPopoverStyles'
 
 export function PermissionModePopover({

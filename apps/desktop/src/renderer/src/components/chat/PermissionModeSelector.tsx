@@ -1,7 +1,7 @@
 import { useChatStore, useActiveSession, selectClaudeModels, selectClaudeAccount, useScopedSessionActions } from '@/stores/chat'
 import { useMemo } from 'react'
 import { eligibilityFromStore } from '@/lib/auto-mode-eligibility'
-import { modes, PERMISSION_MODES } from './PermissionModeList'
+import { modes, PERMISSION_MODES } from '@/lib/permission-modes'
 import { PermissionModePopover } from './PermissionModePopover'
 
 export { modes, PERMISSION_MODES }

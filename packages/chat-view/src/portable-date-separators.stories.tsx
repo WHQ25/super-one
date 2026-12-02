@@ -45,8 +45,6 @@ type Story = StoryObj<typeof meta>
 
 export const AcrossDays: Story = { args: { messages: multiDayTranscript() } }
 
-export const Chinese: Story = { args: { messages: multiDayTranscript() }, globals: { locale: 'zh' } }
-
 export const FreshSession: Story = { args: { messages: freshTranscript() } }
 
 export const Narrow: Story = { args: { messages: multiDayTranscript(), width: 300 } }

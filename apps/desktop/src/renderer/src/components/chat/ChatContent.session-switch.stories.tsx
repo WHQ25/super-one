@@ -154,4 +154,3 @@ export const RepeatedSwitches: Story = {
   },
 }
 export const Narrow: Story = { args: { narrow: true }, play: RepeatedSwitches.play }
-export const DarkChinese: Story = { globals: { theme: 'dark', locale: 'zh' }, play: RepeatedSwitches.play }

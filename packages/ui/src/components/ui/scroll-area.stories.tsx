@@ -33,11 +33,6 @@ export const Overflow: Story = {
   },
 }
 
-export const OverflowDark: Story = {
-  ...Overflow,
-  globals: { theme: 'dark' },
-}
-
 export const Fits: Story = {
   args: { children: rows(2) },
 }

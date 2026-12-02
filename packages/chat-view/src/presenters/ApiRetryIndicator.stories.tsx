@@ -46,7 +46,3 @@ export const Failed: Story = {
     onRetry: () => {},
   },
 }
-
-export const DarkChinese: Story = {
-  ...ShortReason, globals: { theme: 'dark', locale: 'zh' },
-}

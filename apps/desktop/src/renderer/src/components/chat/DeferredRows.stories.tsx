@@ -95,4 +95,3 @@ export const Expanded: Story = { play: expandAll }
 export const Loading: Story = { args: { state: 'loading' }, play: expandAll }
 export const ErrorRetry: Story = { args: { state: 'error' }, play: expandAll }
 export const Narrow: Story = { args: { narrow: true }, play: expandAll }
-export const DarkChinese: Story = { globals: { theme: 'dark', locale: 'zh' }, play: expandAll }

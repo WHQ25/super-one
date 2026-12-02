@@ -161,8 +161,3 @@ export const LongNames: Story = {
 }
 
 export const Narrow: Story = { args: { open: true, width: 180, items: officeBranches } }
-
-export const Dark: Story = {
-  args: { open: true, items: officeBranches },
-  globals: { theme: 'dark' },
-}

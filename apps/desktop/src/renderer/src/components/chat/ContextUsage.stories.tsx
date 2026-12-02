@@ -110,4 +110,3 @@ export const NarrowChinese: Story = {
   args: { tokens: 1359, narrow: true },
   globals: { locale: 'zh' },
 }
-export const Dark: Story = { ...Expanded, globals: { theme: 'dark' } }

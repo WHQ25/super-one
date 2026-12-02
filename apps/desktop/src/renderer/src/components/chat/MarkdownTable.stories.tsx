@@ -83,8 +83,6 @@ export const Default: Story = {
   },
 }
 
-export const DarkChinese: Story = { ...Default, globals: { theme: 'dark', locale: 'zh' } }
-
 export const Narrow: Story = {
   ...Default,
   decorators: [(Story) => <div style={{ width: 320 }}><Story /></div>],

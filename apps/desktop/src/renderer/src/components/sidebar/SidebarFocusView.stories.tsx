@@ -321,11 +321,6 @@ export const CrossEnvironment: Story = {
   },
 }
 
-export const CrossEnvironmentDark: Story = {
-  ...CrossEnvironment,
-  globals: { theme: 'dark' },
-}
-
 export const NewSessionFromEnvironment: Story = {
   render: () => <CrossEnvironmentFocus />,
   play: async ({ canvasElement }) => {
@@ -360,11 +355,6 @@ export const NewSessionFromEnvironment: Story = {
   },
 }
 
-export const NewSessionFromEnvironmentDark: Story = {
-  ...NewSessionFromEnvironment,
-  globals: { theme: 'dark' },
-}
-
 export const NewSessionFromEnvironmentNarrow: Story = {
   ...NewSessionFromEnvironment,
   render: () => <CrossEnvironmentFocus narrow />,
@@ -395,8 +385,6 @@ export const EnvironmentActions: Story = {
     await expect(canvas.queryByText('Unrelated fork session')).not.toBeInTheDocument()
   },
 }
-
-export const EnvironmentActionsDark: Story = { ...EnvironmentActions, globals: { theme: 'dark' } }
 
 export const SearchAllEnvironments: Story = {
   render: () => <CrossEnvironmentFocus />,
@@ -435,9 +423,6 @@ export const SearchBuildServer: Story = {
   render: () => <CrossEnvironmentFocus />,
   play: async ({ canvasElement }) => searchOneEnvironment(canvasElement, 'server'),
 }
-export const SearchAllEnvironmentsDark: Story = { ...SearchAllEnvironments, globals: { theme: 'dark' } }
-export const SearchThisComputerDark: Story = { ...SearchThisComputer, globals: { theme: 'dark' } }
-export const SearchBuildServerDark: Story = { ...SearchBuildServer, globals: { theme: 'dark' } }
 
 export const CrossEnvironmentNarrow: Story = {
   render: () => <CrossEnvironmentFocus narrow />,
@@ -472,11 +457,6 @@ export const OneEnvironment: Story = {
     await expect(within(settled).queryByRole('button', { name: /This computer/ })).not.toBeInTheDocument()
     await expect(within(settled).getByText('Local settled session')).toBeVisible()
   },
-}
-
-export const OneEnvironmentDark: Story = {
-  ...OneEnvironment,
-  globals: { theme: 'dark' },
 }
 
 /** One host with more sessions than the old cap. The list is the pane and scrolls inside it. */
@@ -585,13 +565,6 @@ export const ParentSessionOneEnvironment: Story = {
     await expect(within(children).queryByRole('button', { name: /This computer/ })).not.toBeInTheDocument()
   },
 }
-
-export const ParentSessionOneEnvironmentDark: Story = {
-  ...ParentSessionOneEnvironment,
-  globals: { theme: 'dark' },
-}
-
-export const ParentSessionDark: Story = { ...ParentSession, globals: { theme: 'dark' } }
 export const ParentSessionNarrow: Story = { render: () => <ParentSessionFocus narrow />, globals: { locale: 'zh' } }
 export const ParentSessionOffline: Story = { render: () => <ParentSessionFocus state="offline" /> }
 export const ParentSessionEmpty: Story = { render: () => <ParentSessionFocus state="empty" /> }

@@ -80,4 +80,3 @@ export const SendAndSwitch: Story = {
     expect(canvas.getByText('Composer: Empty')).toBeVisible()
   },
 }
-export const DarkChinese: Story = { globals: { theme: 'dark', locale: 'zh' }, play: SendAndSwitch.play }

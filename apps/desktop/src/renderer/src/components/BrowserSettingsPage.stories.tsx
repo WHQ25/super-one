@@ -109,11 +109,6 @@ export const CustomDownloadDir: Story = {
   decorators: [seed({ browserDownloadDir: '/Users/dev/Library/Mobile Documents/com~apple~CloudDocs/Downloads/SuperOne Browser' })],
 }
 
-export const Dark: Story = {
-  decorators: [withGrants],
-  globals: { theme: 'dark' },
-}
-
 /** Long origins and paths truncate; controls keep their width. */
 export const Narrow: Story = {
   decorators: [

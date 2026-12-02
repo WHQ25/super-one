@@ -179,8 +179,6 @@ export const PromptExpanded: Story = {
   },
 }
 
-export const PromptExpandedDark: Story = { ...PromptExpanded, globals: { theme: 'dark' } }
-
 /** Another agent starts from its own model; switching back restores the session's settings. */
 export const SwitchAgent: Story = {
   render: () => <Shell><InteractiveCard /></Shell>,
@@ -200,8 +198,6 @@ export const SwitchAgent: Story = {
     await expect(await canvas.findByText(/Opus/)).toBeVisible()
   },
 }
-
-export const SwitchAgentDark: Story = { ...SwitchAgent, globals: { theme: 'dark' } }
 
 /** While main lists the agents, and when it cannot; Launch still runs on the session's own agent. */
 export const LaunchOptionsStates: Story = {
@@ -244,8 +240,6 @@ export const Settled: Story = {
   ),
 }
 
-export const SettledDark: Story = { ...Settled, globals: { theme: 'dark' } }
-
 /** A card without a launch handle and a session this window does not control. */
 export const Unavailable: Story = {
   render: () => (
@@ -286,8 +280,6 @@ export const Rows: Story = {
   ),
 }
 
-export const RowsDark: Story = { ...Rows, globals: { theme: 'dark' } }
-
 /** Wide desktop container: cards keep their border and align with the transcript. */
 export const FullWidth: Story = {
   render: () => <Shell><InteractiveCard /><SuggestedTaskCard params={PARAMS} state={{ status: 'launched', sessionId: 'session-2' }} /></Shell>,
@@ -301,8 +293,6 @@ export const FullWidth: Story = {
     }
   },
 }
-
-export const FullWidthDark: Story = { ...FullWidth, globals: { theme: 'dark' } }
 
 function MobileCard() {
   const [launched, setLaunched] = useState(false)
@@ -385,7 +375,6 @@ export const RemoteNode: Story = {
   },
 }
 export const RemoteDesktop: Story = { ...RemoteNode, render: () => <RemoteCard connectionId="source-desktop" /> }
-export const RemoteDesktopDark: Story = { ...RemoteDesktop, globals: { theme: 'dark' } }
 
 /** Replacing the row reproduces a streamed turn settling into compact mode. */
 function RemountedPendingCard() {

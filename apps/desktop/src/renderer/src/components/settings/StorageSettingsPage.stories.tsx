@@ -234,10 +234,6 @@ export const Narrow: Story = {
 /** Paths stay off the page. A long database path does not widen the card. */
 export const LongPath: Story = { decorators: [seed(longPathInventory)] }
 
-export const Dark: Story = { decorators: [seed(storageInventoryFixture)], globals: { theme: 'dark' } }
-
-export const Chinese: Story = { decorators: [seed(storageInventoryFixture)], globals: { locale: 'zh' } }
-
 export const SyncUploadIssues: Story = {
   decorators: [seed({
     ...storageInventoryFixture,

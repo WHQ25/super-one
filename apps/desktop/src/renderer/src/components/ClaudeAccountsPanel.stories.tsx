@@ -39,7 +39,6 @@ export const SignedOut: Story = { args: { accounts: [{ ...accounts[0]!, loggedIn
 export const BrowserLogin: Story = { args: { signingIn: true, busy: true } }
 export const Disabled: Story = { args: { busy: true } }
 export const Narrow: Story = { args: { accounts: [{ ...accounts[0]!, email: 'a-very-long-personal-account-address@example-company.com' }, accounts[1]!] }, decorators: [(Story) => <div style={{ width: 320 }}><Story /></div>] }
-export const Chinese: Story = { globals: { locale: 'zh' } }
 export const Dark: Story = { decorators: [(Story) => <div className="dark bg-background text-foreground p-4"><Story /></div>] }
 function InteractivePanel(props: ClaudeAccountsPanelProps) {
   const [rows, setRows] = useState(props.accounts)

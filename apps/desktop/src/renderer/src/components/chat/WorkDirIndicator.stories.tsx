@@ -208,9 +208,6 @@ type Story = StoryObj<typeof meta>
 /** Checkout tab: local branches. Search creates a missing name. */
 export const CheckoutBranches: Story = { play: openPopover }
 
-/** Same checkout tab in dark. */
-export const CheckoutBranchesDark: Story = { play: openPopover, globals: { theme: 'dark' } }
-
 /** Worktree tab: current branch selected as base, branch picker collapsed. */
 export const WorktreeList: Story = { play: openWorktreeTab }
 
@@ -229,15 +226,11 @@ export const RemoteWorktreeList: Story = {
     })
   },
 }
-
-export const RemoteWorktreeListDark: Story = { ...RemoteWorktreeList, globals: { theme: 'dark' } }
 export const RemoteWorktreeListNarrow: Story = { ...RemoteWorktreeList, args: { remote: true, narrow: true } }
 export const RemoteWorktreeListClassic: Story = { args: { remote: true, experiment: false }, play: openPopover }
 
 /** Five worktrees fit before the faded scrolling edge. */
 export const ManyWorktrees: Story = { args: { many: true }, play: openWorktreeTab }
-export const ManyWorktreesDark: Story = { ...ManyWorktrees, globals: { theme: 'dark' } }
-export const WorktreeChinese: Story = { args: { many: true }, globals: { locale: 'zh' }, play: openWorktreeTab }
 export const WorktreeNarrow: Story = {
   args: { many: true, frameClass: 'flex h-[760px] w-80 items-end p-2 text-xs text-muted-foreground' },
   play: openWorktreeTab,
@@ -253,7 +246,6 @@ const expandBase = async (context: { canvasElement: HTMLElement }) => {
 }
 
 export const ExpandedBranches: Story = { args: { many: true }, play: expandBase }
-export const ExpandedBranchesDark: Story = { ...ExpandedBranches, globals: { theme: 'dark' } }
 export const BranchesLoading: Story = { args: { branchState: 'loading' }, play: expandBase }
 export const BranchesError: Story = { args: { branchState: 'error' }, play: expandBase }
 

@@ -52,8 +52,6 @@ export const LongNames: Story = {
 
 export const Narrow: Story = { args: { width: 180 } }
 
-export const Dark: Story = { globals: { theme: 'dark' } }
-
 /** Branches checked out from a source carry its badge; the footer opens a source. */
 export const WithSources: Story = {
   args: {

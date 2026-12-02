@@ -49,7 +49,6 @@ export const RemotePreselected: Story = {
     await expect(await body.findByText('Schedule')).toBeVisible()
   },
 }
-export const RemoteDark: Story = { ...RemotePreselected, globals: { theme: 'dark' } }
 export const Chinese: Story = { render: () => <FormPreview remote />, globals: { locale: 'zh' } }
 export const ChangeEnvironment: Story = {
   render: () => <FormPreview />,

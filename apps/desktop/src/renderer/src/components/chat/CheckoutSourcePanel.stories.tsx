@@ -169,8 +169,6 @@ export const LongNamesNarrow: Story = {
   args: { narrow: true, selected: { ...NODE, label: 'build-server-in-the-third-floor-lab' } },
 }
 
-export const Dark: Story = { globals: { theme: 'dark' } }
-
 export const Transferring: Story = {
   beforeEach: () => {
     landing = (request) => {

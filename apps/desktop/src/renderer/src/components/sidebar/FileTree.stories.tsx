@@ -472,18 +472,6 @@ export const FocusedFolderNarrow: Story = {
   args: { items: FOCUS_TREE, focusPath: 'src/components-with-a-very-long-directory-name', narrow: true },
 }
 
-export const FocusedFolderDark: Story = {
-  name: 'Focus · dark',
-  globals: { theme: 'dark' },
-  args: { items: FOCUS_TREE, focusPath: 'src/components' },
-}
-
-export const FocusedFolderZh: Story = {
-  name: 'Focus · Chinese',
-  globals: { locale: 'zh' },
-  args: { items: FOCUS_TREE, focusPath: 'src/components' },
-}
-
 export const ChangedFiles: Story = {
   name: 'Changes · project root',
   args: { items: FOCUS_TREE, changedFiles: CHANGED_FILES, changesOnly: true },
@@ -499,18 +487,6 @@ export const ChangedFilesEmpty: Story = {
   args: { items: FOCUS_TREE, changedFiles: [], changesOnly: true },
 }
 
-export const ChangedFilesEmptyZh: Story = {
-  name: 'Changes · none in this folder, Chinese',
-  globals: { locale: 'zh' },
-  args: { items: FOCUS_TREE, changedFiles: [], changesOnly: true },
-}
-
-export const ChangedFilesDark: Story = {
-  name: 'Changes · dark',
-  globals: { theme: 'dark' },
-  args: { items: FOCUS_TREE, changedFiles: CHANGED_FILES, changesOnly: true },
-}
-
 /*
  * A remote project. Its node advertises the methods it serves; one that does not
  * serve `workspace.listDir` says so instead of showing an empty tree.
@@ -523,11 +499,5 @@ export const RemoteServesFiles: Story = {
 
 export const RemoteNoFiles: Story = {
   name: 'Remote · node does not share files',
-  args: { items: TREE, remoteMethods: [] },
-}
-
-export const RemoteNoFilesDark: Story = {
-  name: 'Remote · node does not share files (dark)',
-  globals: { theme: 'dark' },
   args: { items: TREE, remoteMethods: [] },
 }

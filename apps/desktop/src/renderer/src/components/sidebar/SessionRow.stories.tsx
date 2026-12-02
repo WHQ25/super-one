@@ -451,12 +451,6 @@ export const StartedFromAnotherDeviceNarrow: Story = {
   ),
 }
 
-export const StartedFromAnotherDeviceDark: Story = {
-  ...StartedFromAnotherDevice,
-  name: 'Started from another device (dark)',
-  globals: { theme: 'dark' },
-}
-
 export const RemoteScheduledSend: Story = {
   render: () => <Preview folderPath="remote:lab:/work" scheduledIds={['queued']}
     rows={[{ session: entry('queued', 'Review the overnight build') }]} />,

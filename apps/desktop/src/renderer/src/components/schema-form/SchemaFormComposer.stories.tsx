@@ -325,11 +325,6 @@ export const ThumbnailsNarrow: Story = {
   parameters: { shellWidth: 300 },
 }
 
-export const DarkChinese: Story = {
-  args: AllInputKinds.args,
-  globals: { theme: 'dark', locale: 'zh' },
-}
-
 export const UnsupportedDark: Story = {
   args: Unsupported.args,
   globals: { theme: 'dark' },

@@ -122,12 +122,6 @@ export const MiniAppOpenNotInstalled: Story = {
   },
 }
 
-export const MiniAppOpenChinese: Story = {
-  ...MiniAppOpen,
-  name: 'miniapp_open · Chinese',
-  globals: { locale: 'zh' },
-}
-
 export const WidgetTemplates: Story = {
   name: 'widget_list_templates · label with no subject',
   args: { mcpToolName: 'widget_list_templates', params: {}, result: null },

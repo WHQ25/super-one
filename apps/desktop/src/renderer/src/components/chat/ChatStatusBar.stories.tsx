@@ -245,11 +245,6 @@ export const RemoteWorktreeNarrow: Story = {
   args: { ...RemoteWorktree.args, narrow: true },
 }
 
-export const RemoteWorktreeDark: Story = {
-  args: RemoteWorktree.args,
-  globals: { theme: 'dark' },
-}
-
 /** Folder is not a repo (`null`): the one chip says Git is not initialized. */
 export const NotARepo: Story = { args: { git: null } }
 
@@ -302,11 +297,6 @@ export const RunningMonitorLongTitle: Story = {
       command: 'tail -f /var/log/superone-release.log',
     },
   },
-}
-
-export const RunningMonitorDark: Story = {
-  args: { git: { branch: 'main', dirty: undefined }, monitor: runningMonitor },
-  globals: { theme: 'dark' },
 }
 
 const runningAgent = {

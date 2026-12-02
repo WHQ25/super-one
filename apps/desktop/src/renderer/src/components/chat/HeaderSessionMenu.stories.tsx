@@ -105,12 +105,6 @@ export const DockedChinese: Story = {
   },
 }
 
-export const FloatingDark: Story = {
-  ...Floating,
-  name: 'floating · dark',
-  globals: { theme: 'dark' },
-}
-
 export const NewSession: Story = {
   name: 'new session · form entries only',
   args: { empty: true },

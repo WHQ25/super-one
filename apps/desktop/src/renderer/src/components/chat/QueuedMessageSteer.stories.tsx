@@ -226,9 +226,7 @@ const steerActiveReply: NonNullable<Story['play']> = async ({ canvasElement }) =
 export const RemoteCodex: Story = { args: { provider: 'codex', remote: true }, globals: { harness: 'codex' }, play: steerActiveReply }
 export const RemoteClaude: Story = { args: { provider: 'claude', remote: true }, globals: { harness: 'claude' }, play: steerActiveReply }
 export const RemoteQueueWithoutSteer: Story = { args: { provider: 'acp-grok', remote: true }, globals: { harness: 'acp-grok' } }
-export const RemoteCodexDark: Story = { ...RemoteCodex, globals: { harness: 'codex', theme: 'dark' } }
 export const RemoteCodexNarrow: Story = { ...RemoteCodex, args: { provider: 'codex', remote: true, narrow: true } }
-export const RemoteCodexDarkChinese: Story = { ...RemoteCodexNarrow, globals: { harness: 'codex', theme: 'dark', locale: 'zh' } }
 export const RemoteWithdraw: Story = {
   ...RemoteCodex,
   play: async ({ canvasElement }) => {

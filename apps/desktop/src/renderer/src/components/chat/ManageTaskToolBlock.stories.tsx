@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { ReactNode } from 'react'
-import { ManageTaskToolBlock } from './ManageTaskToolBlock'
+import { ManageTaskToolBlockPresenter as ManageTaskToolBlock } from '@superone/chat-view/presenters/ManageTaskToolBlock'
 import { ToolBlock } from './ToolBlock'
 
 function StoryShell({ children, width = 720 }: { children: ReactNode; width?: number }) {

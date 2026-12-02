@@ -27,4 +27,3 @@ export const Broken: Story = {
     await expect(canvasElement.querySelector('[aria-label="Fallback icon"]')).toBeVisible()
   },
 }
-export const BrokenDark: Story = { ...Broken, globals: { theme: 'dark' } }

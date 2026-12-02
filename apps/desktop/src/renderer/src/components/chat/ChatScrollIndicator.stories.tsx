@@ -80,11 +80,6 @@ export const ManyTicksLight: Story = {
   globals: { theme: 'light' },
 }
 
-export const ManyTicksDark: Story = {
-  args: { count: 60, glass: false },
-  globals: { theme: 'dark' },
-}
-
 export const ManyTicksGlassDark: Story = {
   args: { count: 60, glass: true },
   globals: { theme: 'dark' },

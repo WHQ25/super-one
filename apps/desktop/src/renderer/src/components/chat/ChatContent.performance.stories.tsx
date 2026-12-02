@@ -171,7 +171,6 @@ export const LongHistory: Story = {}
 export const ShortHistory: Story = { args: { paragraphs: 1 } }
 export const HugeReply: Story = { args: { count: 2, paragraphs: 360 } }
 export const ManyTurns: Story = { args: { count: 2000, paragraphs: 1 } }
-export const DarkChinese: Story = { globals: { theme: 'dark', locale: 'zh' } }
 export const ChineseHistory: Story = { args: { chinese: true }, globals: { theme: 'dark', locale: 'zh' } }
 export const SparseCodeHistory: Story = { args: { sparseCode: true } }
 export const ClaudeToolTurns: Story = { args: { count: 16, claudeTools: true } }

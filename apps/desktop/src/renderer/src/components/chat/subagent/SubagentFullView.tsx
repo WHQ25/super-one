@@ -219,8 +219,8 @@ function SubagentFullViewBody({ segment: shell }: { segment: SubagentSegment }) 
                   <span className="rounded bg-muted px-1 py-px text-xs normal-case">{taskInput.model}</span>
                 )}
               </div>
-              <div className={cn('whitespace-pre-wrap rounded border-l-2 bg-muted/30 px-3 py-2 text-xs leading-relaxed text-foreground', colors.borderL)}>
-                {taskInput.prompt}
+              <div className={cn('rounded border-l-2 bg-muted/30 px-3 py-2 text-xs leading-relaxed text-foreground', colors.borderL)}>
+                <SubagentViewMarkdown text={taskInput.prompt} className="[&>*:first-child]:mt-0 [&>*:last-child]:mb-0" />
               </div>
             </div>
           )}
@@ -264,16 +264,7 @@ function SubagentFullViewBody({ segment: shell }: { segment: SubagentSegment }) 
               <div className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">
                 {t('chat.subagent.output')}
               </div>
-              <Streamdown
-                className="chat-md text-xs"
-                plugins={streamdownPlugins}
-                rehypePlugins={streamdownRehypePlugins}
-                components={streamdownComponents}
-                controls={streamdownControls}
-                linkSafety={streamdownLinkSafety}
-              >
-                {outputText}
-              </Streamdown>
+              <SubagentViewMarkdown text={outputText} />
             </div>
           )}
         </div>
@@ -309,6 +300,26 @@ function ViewShell({ colors, title, onClose, children }: {
   )
 }
 
+function SubagentViewMarkdown({ text, isAnimating, className }: {
+  text: string
+  isAnimating?: boolean
+  className?: string
+}) {
+  return (
+    <Streamdown
+      className={cn('chat-md text-xs', className)}
+      plugins={streamdownPlugins}
+      rehypePlugins={streamdownRehypePlugins}
+      components={streamdownComponents}
+      controls={streamdownControls}
+      linkSafety={streamdownLinkSafety}
+      isAnimating={isAnimating}
+    >
+      {text}
+    </Streamdown>
+  )
+}
+
 /** Render a sync subagent child block (text / thinking / tool). */
 function renderFullViewBlock(
   block: ContentBlock,
@@ -320,20 +331,7 @@ function renderFullViewBlock(
 ) {
   switch (block.type) {
     case 'text':
-      return (
-        <Streamdown
-          key={index}
-          className="chat-md text-xs"
-          plugins={streamdownPlugins}
-          rehypePlugins={streamdownRehypePlugins}
-          components={streamdownComponents}
-          controls={streamdownControls}
-          linkSafety={streamdownLinkSafety}
-          isAnimating={isStreaming}
-        >
-          {block.text}
-        </Streamdown>
-      )
+      return <SubagentViewMarkdown key={index} text={block.text} isAnimating={isStreaming} />
     case 'thinking':
       return (
         <ReasoningBlock

@@ -297,4 +297,19 @@ describe('SubagentFullView', () => {
     hoisted.bashOutput = undefined
     hoisted.sessionState.status = 'idle'
   })
+
+  it('renders the subagent prompt as markdown via Streamdown', () => {
+    hoisted.sessionState.messages = [{
+      role: 'assistant',
+      content: [
+        { type: 'tool_use', toolUseId: 'task-1', toolName: 'Agent', input: taskInput({ prompt: '## Workspace rules\n- item 1', description: 'Run audit' }) },
+        { type: 'tool_result', toolUseId: 'task-1', summary: 'done' },
+      ],
+    }]
+
+    render(<SubagentFullView view={{ toolUseId: 'task-1' }} />)
+
+    const markdownBlocks = screen.getAllByTestId('streamdown')
+    expect(markdownBlocks.some((el) => el.textContent === '## Workspace rules\n- item 1')).toBe(true)
+  })
 })

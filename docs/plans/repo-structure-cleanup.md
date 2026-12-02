@@ -72,8 +72,10 @@ serve the UI coverage rule in the root `CLAUDE.md`.
 - [x] PR 16: `src/main` root. `lan/`, `storage/`, `media/`, `claude/`, and the
   `remote` (with the phone relay modules), `mcp`, `git`, `session` and
   `browser` clusters into their folders; the root cap drops to 118.
-- [ ] PR 17: split `packages/ui` into primitives and icons; move its chat and MCP
-  domain components into `packages/chat-view`; kebab-case file names.
+- [x] PR 17: split `packages/ui` into primitives (`components/ui`) and icons
+  (`components/icons`); move the chat and MCP domain components chat-view mainly
+  imports into `packages/chat-view`, and keep the ones desktop or mobile native
+  import as much under `components/chat` and `lib/chat`; kebab-case file names.
 
 File naming fixes (camelCase `.ts`, hook names) ride along with the PR that moves
 the same domain.

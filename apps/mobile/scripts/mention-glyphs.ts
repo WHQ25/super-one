@@ -50,7 +50,7 @@ export function desktopPastePresentation() {
   }
   visit(source)
   if (!icon) throw new Error('Desktop paste chip icon changed shape; adapt the generator')
-  const body = readFileSync(resolve(import.meta.dirname, '../../../packages/ui/src/components/ui/MentionChipBody.tsx'), 'utf8')
+  const body = readFileSync(resolve(import.meta.dirname, '../../../packages/chat-view/src/presenters/MentionChipBody.tsx'), 'utf8')
   const classes = body.slice(body.indexOf('export function MentionChipContent')).match(/className=\{cn\('([^']+)'/)?.[1].split(/\s+/)
   const kind = classes?.find(name => name.startsWith('mention-chip--'))
   const css = readFileSync(resolve(import.meta.dirname, '../../../packages/ui/src/styles/mention-chip.css'), 'utf8')

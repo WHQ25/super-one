@@ -1,5 +1,5 @@
 import type { ComponentPropsWithoutRef, ComponentPropsWithRef, ReactNode } from 'react'
-import { cn } from '../../lib/utils'
+import { cn } from '@superone/ui/lib/utils'
 
 /**
  * Icon + label of a `.mention-chip`. The label wraps like prose, so the icon is

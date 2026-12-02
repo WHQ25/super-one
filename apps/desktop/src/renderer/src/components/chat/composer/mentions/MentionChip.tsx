@@ -1,6 +1,6 @@
 import { NodeViewWrapper } from '@tiptap/react'
 import type { NodeViewProps } from '@tiptap/react'
-import { MentionChipBody } from '@superone/ui/components/ui/MentionChipBody'
+import { MentionChipBody } from '@superone/chat-view/presenters/MentionChipBody'
 import { MentionChipIcon } from '@superone/chat-view/presenters/UserText'
 import { McpMentionPreviewHover } from './McpMentionSent'
 import type { MentionNodeAttrs } from './mention-node'

@@ -38,6 +38,7 @@
     "./host-html": "./src/host-html.ts",
     "./markdown": "./src/markdown.ts",
     "./mcp-app-document": "./src/mcp-app-document.ts",
+    "./mcp-app-state": "./src/mcp-app-state.tsx",
     "./portable-turn-context": "./src/portable-turn-context.ts",
     "./presenters/AdvisorToolBlock": "./src/presenters/AdvisorToolBlock.tsx",
     "./presenters/AppToolBlock": "./src/presenters/AppToolBlock.tsx",
@@ -85,6 +86,7 @@
     "./presenters/McpResourceToolBlock": "./src/presenters/McpResourceToolBlock.tsx",
     "./presenters/MediaProvidersBlock": "./src/presenters/MediaProvidersBlock.tsx",
     "./presenters/McpMentionCard": "./src/presenters/McpMentionCard.tsx",
+    "./presenters/MentionChipBody": "./src/presenters/MentionChipBody.tsx",
     "./presenters/MermaidBlock": "./src/presenters/MermaidBlock.tsx",
     "./presenters/PlanModeBlocks": "./src/presenters/PlanModeBlocks.tsx",
     "./presenters/ReasoningBlock": "./src/presenters/ReasoningBlock.tsx",
@@ -161,6 +163,7 @@
     "./presenters/UserMessageContent": "./src/presenters/UserMessageContent.tsx",
     "./presenters/UserSelectionChip": "./src/presenters/UserSelectionChip.tsx",
     "./presenters/UserText": "./src/presenters/UserText.tsx",
+    "./presenters/prompt-keyword-text": "./src/presenters/prompt-keyword-text.tsx",
     "./presenters/user-bubble-ports": "./src/presenters/user-bubble-ports.tsx",
     "./presenters/session-link-cache": "./src/presenters/session-link-cache.ts"
   },

@@ -3,7 +3,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNo
 import { useTranslation } from 'react-i18next'
 import { Loader2, Power, RotateCw } from 'lucide-react'
 import { McpAppsError, mcpAppOmittedMessage, type ToolAppAttachment } from '@superone/shared/mcp-apps'
-import { McpAppStateButton, type McpAppState } from '@superone/ui/components/ui/mcp-app-state'
+import { McpAppStateButton, type McpAppState } from './mcp-app-state'
 import { McpAppChrome } from './McpAppChrome'
 import { markMcpAppActivated, mcpAppAwaitsLiveActivation, mcpAppNeedsActivation, startMcpApp } from './mcp-app-document'
 import { runMcpAppOperation, type McpAppConsent } from './mcp-app-executor'

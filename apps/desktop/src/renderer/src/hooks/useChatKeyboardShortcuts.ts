@@ -99,6 +99,7 @@ export function useChatKeyboardShortcuts(enabled = true) {
     if (!enabled) return
     const handler = (e: KeyboardEvent): void => {
       if (e.key === 'n' && (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey) {
+        if (useAppStore.getState().sidebarWorkspace === 'bots') return
         e.preventDefault()
         void import('@/lib/new-session-from-focus').then(({ startNewSessionFromFocus }) => startNewSessionFromFocus())
       }

@@ -12,13 +12,18 @@ import { render, cleanup, fireEvent } from '@testing-library/react'
 
 const togglePlanModeShortcut = vi.fn()
 const callSession = vi.fn(async () => true)
-const appState = { view: 'main' as string }
+const startNewSessionFromFocus = vi.fn(async () => undefined)
+const appState = { view: 'main' as string, sidebarWorkspace: 'sessions' as 'sessions' | 'bots' }
 
 /** Sessions the fake store knows about; a test can delete one to simulate a close. */
 const liveSessions: Record<string, Record<string, unknown>> = {}
 
 vi.mock('@/lib/session-client', () => ({
   callSession,
+}))
+
+vi.mock('@/lib/new-session-from-focus', () => ({
+  startNewSessionFromFocus,
 }))
 
 vi.mock('@/stores/app', () => ({
@@ -76,6 +81,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   _resetLastTouchedPane()
   appState.view = 'main'
+  appState.sidebarWorkspace = 'sessions'
   for (const key of Object.keys(liveSessions)) delete liveSessions[key]
   liveSessions[SCOPE.sessionId] = {}
 })
@@ -213,5 +219,25 @@ describe('Ctrl+B background tasks shortcut', () => {
     const preventedWhenIdle = !fireEvent.keyDown(getByTestId('in-pane'), { key: 'b', code: 'KeyB', ctrlKey: true })
     expect(preventedWhenIdle).toBe(false)
     expect(callSession).not.toHaveBeenCalled()
+  })
+})
+
+describe('Cmd/Ctrl+N new session shortcut', () => {
+  it('starts a new session when sidebarWorkspace is sessions', async () => {
+    const { getByTestId } = render(<Harness />)
+    const prevented = !fireEvent.keyDown(getByTestId('in-pane'), { key: 'n', metaKey: true })
+
+    expect(prevented).toBe(true)
+    await vi.waitFor(() => expect(startNewSessionFromFocus).toHaveBeenCalledTimes(1))
+  })
+
+  it('ignores Cmd/Ctrl+N when sidebarWorkspace is bots', async () => {
+    appState.sidebarWorkspace = 'bots'
+    const { getByTestId } = render(<Harness />)
+    const prevented = !fireEvent.keyDown(getByTestId('in-pane'), { key: 'n', metaKey: true })
+
+    expect(prevented).toBe(false)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(startNewSessionFromFocus).not.toHaveBeenCalled()
   })
 })

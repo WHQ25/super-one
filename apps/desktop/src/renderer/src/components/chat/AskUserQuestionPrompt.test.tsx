@@ -3,7 +3,7 @@
 import { createRef, type RefObject } from 'react'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ButtonHTMLAttributes, ReactElement, ReactNode } from 'react'
+import type { ReactElement } from 'react'
 import type { AskUserQuestionRequest } from '@superone/shared/agent-types'
 import { ChatRootContext } from './is-focus-in-chat'
 
@@ -32,14 +32,6 @@ vi.mock('@/stores/chat', () => ({
     selector({ requestChatInputFocusRestore: vi.fn() }),
   useActiveSession: (selector: (state: typeof activeSessionState) => unknown) => selector(activeSessionState),
   useScopedSessionActions: () => chatState,
-}))
-
-vi.mock('@/components/ui/button', () => ({
-  Button: ({ children, ...props }: ButtonHTMLAttributes<HTMLButtonElement>) => <button {...props}>{children}</button>,
-}))
-
-vi.mock('@/components/ui/kbd', () => ({
-  Kbd: ({ children }: { children?: ReactNode }) => <span>{children}</span>,
 }))
 
 import { AskUserQuestionPrompt } from './AskUserQuestionPrompt'

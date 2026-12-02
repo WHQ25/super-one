@@ -2,7 +2,6 @@
 
 import { render, screen, act, fireEvent, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ReactNode, ButtonHTMLAttributes } from 'react'
 import type { AgentEvent } from '@superone/shared/agent-types'
 import { elicitationFormRequest } from '@superone/shared/schema-form'
 
@@ -68,18 +67,6 @@ Object.assign(window.environment, mockWindowEnvironment)
 Object.defineProperty(window, 'app', { value: mockWindowApp, configurable: true })
 Object.defineProperty(window, 'localStorage', { value: mockLocalStorage, configurable: true })
 
-vi.mock('@/components/ui/button', () => ({
-  Button: ({ children, ...props }: ButtonHTMLAttributes<HTMLButtonElement>) => <button {...props}>{children}</button>,
-}))
-vi.mock('@/components/ui/kbd', () => ({
-  Kbd: ({ children }: { children?: ReactNode }) => <span>{children}</span>,
-}))
-vi.mock('@/components/ui/tooltip', () => ({
-  Tooltip: ({ children }: { children: ReactNode }) => <>{children}</>,
-  TooltipContent: ({ children }: { children: ReactNode }) => <>{children}</>,
-  TooltipProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
-  TooltipTrigger: ({ children }: { children: ReactNode }) => <>{children}</>,
-}))
 vi.mock('@superone/chat-view/presenters/ToolIcon', () => ({ ToolIcon: () => <span>icon</span> }))
 vi.mock('@superone/chat-view/presenters/tool-display', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),

@@ -24,10 +24,6 @@ vi.mock('@/stores/chat', () => ({
   useActiveSession: (selector: (state: typeof activeSessionState) => unknown) => selector(activeSessionState),
 }))
 
-vi.mock('@/components/ui/kbd', () => ({
-  Kbd: ({ children }: { children?: ReactNode }) => <span>{children}</span>,
-}))
-
 // shadcn kbd path used by TodoPopup
 vi.mock('@superone/ui/components/ui/kbd', () => ({
   Kbd: ({ children }: { children?: ReactNode }) => <span>{children}</span>,

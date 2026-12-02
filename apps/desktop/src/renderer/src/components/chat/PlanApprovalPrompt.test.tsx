@@ -2,7 +2,7 @@
 
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ReactElement, ReactNode, ButtonHTMLAttributes } from 'react'
+import type { ReactElement, ReactNode } from 'react'
 
 const localStorageState = new Map<string, string>()
 const mockLocalStorage = {
@@ -78,10 +78,6 @@ vi.mock('./chat-shared', () => ({
   getMathPluginSync: () => null,
   loadMathPlugin: () => Promise.resolve(null),
 }))
-vi.mock('@/components/ui/button', () => ({
-  Button: ({ children, ...props }: ButtonHTMLAttributes<HTMLButtonElement>) => <button {...props}>{children}</button>,
-}))
-vi.mock('@/components/ui/kbd', () => ({ Kbd: ({ children }: { children?: ReactNode }) => <span>{children}</span> }))
 vi.mock('@/components/chat/PermissionModeList', () => ({
   PERMISSION_MODES: ['default', 'plan', 'auto', 'acceptEdits'],
 }))

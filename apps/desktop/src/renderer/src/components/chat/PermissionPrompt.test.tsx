@@ -3,7 +3,7 @@
 import { createRef, type RefObject } from 'react'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ButtonHTMLAttributes, ReactElement, ReactNode } from 'react'
+import type { ReactElement } from 'react'
 import type { PermissionRequest } from '@superone/shared/agent-types'
 import { elicitationFormRequest } from '@superone/shared/schema-form'
 import { ChatRootContext } from './is-focus-in-chat'
@@ -35,14 +35,6 @@ vi.mock('@/stores/chat', () => ({
   useScopedSessionActions: () => chatState,
   selectClaudeModels: () => [],
   selectClaudeAccount: () => ({}),
-}))
-
-vi.mock('@/components/ui/button', () => ({
-  Button: ({ children, ...props }: ButtonHTMLAttributes<HTMLButtonElement>) => <button {...props}>{children}</button>,
-}))
-
-vi.mock('@/components/ui/kbd', () => ({
-  Kbd: ({ children }: { children?: ReactNode }) => <span>{children}</span>,
 }))
 
 vi.mock('@superone/chat-view/presenters/ToolIcon', () => ({

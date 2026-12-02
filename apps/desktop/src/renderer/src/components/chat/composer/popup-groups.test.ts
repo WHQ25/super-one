@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { BUILTIN_CAPABILITIES } from '@superone/shared/capability-prompt-tags'
-import { MENTION_GROUP_ORDER } from './MentionPopup'
+import { MENTION_GROUP_ORDER } from './mentions/MentionPopup'
 
 // `groupItems` itself now lives in `@superone/shared/popup-groups` and is
 // tested there. What stays here is the desktop's own ordering claim, which the

@@ -23,7 +23,7 @@ import { BUILTIN_CAPABILITIES, type BuiltinCapabilityId } from '@superone/shared
 import { desktopMentionScope, includeDesktopMention } from '@superone/shared/chrome-browser-apps'
 import { useAgentMentionTargets } from '@/lib/agent-mention-targets'
 import { resolveSessionIconFromBrandKey } from '@superone/ui/components/harness/resolve-session-icon'
-import { groupItems, PopupSectionHeader } from './popup-groups'
+import { groupItems, PopupSectionHeader } from '../popup-groups'
 import {
   SESSION_MENTION_NAV_PREFIX,
   SESSION_MENTION_KEYWORD,

@@ -285,8 +285,8 @@ packages/ui/src/components/ui/  — shadcn/ui primitives (New York style) + Luci
 apps/desktop/src/renderer/src/components/
 ├── chat/         — ChatPanel, ChatContent, ChatMessage, ChatInput, SubagentBlock
 │   ├── tool-blocks/        — ToolBlock and per-tool blocks, rows and result views
-│   ├── mention-node.ts     — Tiptap @mention extension
-│   ├── slash-decoration.ts — Tiptap /command decoration
+│   ├── composer/mentions/  — mention popup, chips and Tiptap @mention extension
+│   ├── composer/slash/     — slash command popups and Tiptap /command decoration
 │   └── chat-shared.ts      — Streamdown plugins, formatting
 ├── coding/       — CodingLayout, ProjectSelector, StatusBar, TerminalPanel
 ├── miniapp/      — MiniAppWebview, MiniAppView, MiniAppIcon, MiniAppOverlayPortal

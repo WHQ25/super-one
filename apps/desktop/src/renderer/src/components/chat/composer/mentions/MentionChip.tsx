@@ -5,14 +5,14 @@ import { MentionChipIcon } from '@superone/chat-view/presenters/UserText'
 import { McpMentionPreviewHover } from './McpMentionSent'
 import type { MentionNodeAttrs } from './mention-node'
 import { AdaptiveContextMenu } from '@/components/AdaptiveContextMenu'
-import { absoluteFilePath, useFileChipActions } from './file-chip-context-menu'
-import { useFileDragProps } from './DraggableFileIcon'
+import { absoluteFilePath, useFileChipActions } from '../../file-chip-context-menu'
+import { useFileDragProps } from '../../DraggableFileIcon'
 import { hasTextSelection } from '@/lib/file-link'
 import { useMentionContext } from './use-mention-context'
 import { remoteActiveFileRoot } from '@superone/shared/remote-resource-key'
 import { gitHubUrlForMentionValue } from '@superone/shared/git-mention-query'
 import { useGitMentionCapabilities } from './use-git-mention-capabilities'
-import { WebLinkHoverCard } from './link-preview/WebLink'
+import { WebLinkHoverCard } from '../../link-preview/WebLink'
 
 /**
  * A file mention, in the composer or a sent bubble, acts like FileChip: click

@@ -6,7 +6,7 @@ import {
 import {
   createMentionArgumentHintExtension,
   type MentionArgumentHintStorage,
-} from '@/components/chat/mention-argument-hint-decoration'
+} from '@/components/chat/composer/mentions/mention-argument-hint-decoration'
 
 export type BotMentionDecorationStorage = MentionArgumentHintStorage<boolean>
 

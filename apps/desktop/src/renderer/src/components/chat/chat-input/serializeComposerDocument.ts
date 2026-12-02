@@ -8,7 +8,7 @@ import { wrapEnvironmentMention } from '@superone/shared/environment-mention'
 import { wrapSessionMention } from '@superone/shared/miniapp-prompt-tags'
 import { wrapPathRefMention } from '@superone/shared/user-mention-parser'
 import type { InputSegment } from '@/stores/chat-store/types'
-import type { MentionNodeAttrs } from '../mention-node'
+import type { MentionNodeAttrs } from '../composer/mentions/mention-node'
 
 function mentionText(attrs: MentionNodeAttrs): string {
   const { kind, value, displayName, upToMessageId } = attrs

@@ -879,7 +879,7 @@ parsing and the `<superone-mcp-resource>` tag in
 `packages/shared/src/mcp-app-mentions.ts`; main in `mcp-apps/mention-search-ipc.ts`,
 which shares discovery with file entrypoints through `mcp-apps/host-tools.ts`;
 renderer in `components/mcp-apps/mention-search.ts` and
-`components/chat/McpMentionRows.tsx` (stories `Chat/MentionPopup` `Mcp*`,
+`components/chat/composer/mentions/McpMentionRows.tsx` (stories `Chat/MentionPopup` `Mcp*`,
 `Chat/MentionChip`). Typing `@` may start the harness. Each server tool is a
 popup section before files; items are resource links or OpenAI resources,
 capped at 50 per server. A picked item becomes an `mcp-resource` chip whose

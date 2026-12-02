@@ -7,7 +7,7 @@ import {
   type ParsedGitHubItemUrl,
 } from '@superone/shared/git-mention-query'
 import { loadGitMentionRefs } from './git-mention-query'
-import { loadLinkPreview } from './link-preview/link-preview-loader'
+import { loadLinkPreview } from '../../link-preview/link-preview-loader'
 import type { MentionNodeAttrs } from './mention-node'
 
 export interface PastedGitHubLinkItem {

@@ -4,8 +4,8 @@ import { Workflow, X } from 'lucide-react'
 import { cn } from '@superone/ui/lib/utils'
 import { useActiveSession, useSessionScope, getActiveSessionView } from '@/stores/chat'
 import { collectSessionWorkflows } from '@superone/chat-view/presenters/collect-session-workflows'
-import { WorkflowBlock } from './WorkflowBlock'
-import { computeBackgroundActivitySignature } from './ChatStatusBar'
+import { WorkflowBlock } from '../../WorkflowBlock'
+import { computeBackgroundActivitySignature } from '../../ChatStatusBar'
 
 export function WorkflowsSlashPopup({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation()

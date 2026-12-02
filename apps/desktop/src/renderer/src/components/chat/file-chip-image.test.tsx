@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { FileChip } from './FileChip'
-import { MentionChip } from './MentionChip'
+import { MentionChip } from './composer/mentions/MentionChip'
 import { UserTextPresenter } from '@superone/chat-view/presenters/UserText'
 import { DesktopUserBubblePorts } from './user-bubble-ports'
 import { wrapPathRefMention } from '@superone/shared/miniapp-prompt-tags'

@@ -10,8 +10,8 @@ import { HighlightedText } from '@superone/ui/components/ui/HighlightedText'
 import { mcpMentionGroupKey, mcpMentionMatchIndices, parseMcpMentionValue, type McpMentionItem, type McpMentionSearchState, type McpMentionSource } from '@superone/shared/mcp-app-mentions'
 import { useMcpMentionIcon } from '@/components/mcp-apps/mention-icons'
 import { McpAppIcon } from '@superone/ui/components/ui/mcp-app-icon'
-import { useMcpServerIcon } from './use-mcp-server-icon'
-import { PopupSectionHeader } from './popup-groups'
+import { useMcpServerIcon } from '../../use-mcp-server-icon'
+import { PopupSectionHeader } from '../popup-groups'
 import { STACKED_BODY_CLASS, STACKED_DETAIL_CLASS, STACKED_ICON_CLASS, STACKED_ROW_CLASS, mentionRowClass } from './mention-row-layout'
 
 export interface McpMentionFlatItem {

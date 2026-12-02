@@ -330,7 +330,7 @@ vi.mock('@tiptap/extension-placeholder', () => ({
   default: { configure: () => ({}) },
 }))
 
-vi.mock('./mention-node', () => ({
+vi.mock('./composer/mentions/mention-node', () => ({
   MentionNode: {},
 }))
 
@@ -344,7 +344,7 @@ vi.mock('./paste-chip-node', () => ({
   liftBlockPasteChips: (doc: unknown) => doc,
 }))
 
-vi.mock('./slash-decoration', () => ({
+vi.mock('./composer/slash/slash-decoration', () => ({
   SlashDecoration: { configure: () => ({}) },
 }))
 
@@ -378,7 +378,7 @@ vi.mock('./ContextUsage', () => ({
   ContextUsage: () => null,
 }))
 
-vi.mock('./MentionPopup', () => ({
+vi.mock('./composer/mentions/MentionPopup', () => ({
   MentionPopup: (props: { query: string; onResultState?: (q: string, isEmpty: boolean) => void }) => {
     mentionPopup.props = props
     return <div data-testid="mention-popup" data-query={props.query} />
@@ -426,7 +426,7 @@ vi.mock('./GoalIndicator', () => ({
   ),
 }))
 
-vi.mock('./ProviderSlashPopup', () => ({
+vi.mock('./composer/slash/ProviderSlashPopup', () => ({
   ProviderSlashPopup: () => null,
 }))
 

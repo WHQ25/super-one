@@ -13,7 +13,7 @@ import { useChatStore } from '@/stores/chat'
 import { MentionPopup, type MentionPopupHandle } from './MentionPopup'
 import { clearMentionCatalogCache } from '@/lib/mention-catalog'
 import { clearAgentMentionTargetsCache } from '@/lib/agent-mention-targets'
-import { mockIpc } from '../../../../../.storybook/mock-ipc'
+import { mockIpc } from '../../../../../../../.storybook/mock-ipc'
 import { CAD_ICON, TRACKER_ICON } from '@/components/mcp-apps/story-fixture'
 
 const PROJECT = '/storybook/mention-popup'

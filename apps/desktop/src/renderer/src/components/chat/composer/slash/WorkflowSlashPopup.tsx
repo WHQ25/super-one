@@ -20,7 +20,7 @@ import {
   type WorkflowSuggestItem,
 } from './workflow-slash-suggest'
 import type { WorkflowArgSpec } from '@superone/shared/workflow-args'
-import { computeBackgroundActivitySignature } from './ChatStatusBar'
+import { computeBackgroundActivitySignature } from '../../ChatStatusBar'
 import {
   applyKeyWithDefault,
   extractArgsTail,
@@ -31,8 +31,8 @@ import {
   suggestCliKeys,
   tabOutOfValue,
   type CliApplyResult,
-} from './workflow-cli-args'
-import { setWorkflowArgSpecs } from './workflow-arg-specs-cache'
+} from '../../workflow-cli-args'
+import { setWorkflowArgSpecs } from '../../workflow-arg-specs-cache'
 
 export interface WorkflowApplyPayload {
   line: string

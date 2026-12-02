@@ -6,7 +6,8 @@ Plan: [superbot.md](../plans/superbot.md) (drafted alongside; execution starts o
 A **Bot** is a persistent digital worker: an agent with a personality, a
 memory, a home of its own and the means to act without being asked. Bots are
 the one kind of named agent in SuperOne and replace saved Agent Profiles
-([agent-profile.md](agent-profile.md)).
+(what remains of them is
+[agent-profile-preapproval.md](../features/agent-profile-preapproval.md)).
 
 ## 1. What the user gets
 

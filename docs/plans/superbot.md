@@ -262,7 +262,7 @@ Nothing is converted. Independent of the bots flag and of the other phases.
     on the node `apps/cli/src/runtime.ts`, `rpc/handlers.ts`,
     `session/collaboration-context.ts`.
 - **Docs.** Rewrite `docs/features/agent-profile-preapproval.md` to what
-  remains; mark `docs/proposals/agent-profile.md` superseded.
+  remains; retire the Agent Profile proposal.
 
 ```bash
 bunx vitest run src/main/database-migration.test.ts src/main/session/session-provider-repo.test.ts

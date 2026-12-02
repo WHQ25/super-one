@@ -70,7 +70,7 @@ async function runArk(apiKey: string): Promise<void> {
   // The regression this adapter exists for: the generic openai-compatible model posts multipart to
   // /images/edits, which Ark does not have, so every reference-image call 404'd.
   await step('ark · image-to-image with a reference image (used to be a hard 404)', async () => {
-    const iconPath = join(import.meta.dirname, '..', '..', '..', 'docs', 'logo', 'app-icon.png')
+    const iconPath = join(import.meta.dirname, '..', '..', '..', 'assets', 'brand', 'app-icon.png')
     const res = await generateMedia(
       {
         provider,

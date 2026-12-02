@@ -63,9 +63,9 @@ def main():
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("src", nargs="?", type=Path, default=DEFAULT_SRC,
-                        help="source baseplate (defaults to docs/logo/baseplate.png)")
+                        help="source baseplate (defaults to assets/brand/baseplate.png)")
     parser.add_argument("dst", nargs="?", type=Path, default=DEFAULT_DST,
-                        help="output (defaults to docs/logo/baseplate-rounded.png)")
+                        help="output (defaults to assets/brand/baseplate-rounded.png)")
     parser.add_argument("-r", "--radius", type=int,
                         help="set all four corner radii at once")
     for corner in CORNER_RADII:

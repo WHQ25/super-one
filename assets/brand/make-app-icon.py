@@ -26,7 +26,7 @@ def make_icon(src, dst, body_size):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("src", nargs="?", type=Path, default=DEFAULT_SRC,
-                        help="source image (defaults to docs/logo/app-icon.png)")
+                        help="source image (defaults to assets/brand/app-icon.png)")
     parser.add_argument("dst", nargs="?", type=Path, default=DEFAULT_DST,
                         help="output icon (defaults to apps/desktop/build/icon.png)")
     parser.add_argument("-b", "--body", type=int, default=BODY_SIZE,

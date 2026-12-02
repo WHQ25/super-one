@@ -31,7 +31,7 @@ export {
   getCodexCompletionEventMeta,
   getCodexContextTokens,
   getCodexUsageStepTokens,
-} from '../event-reducer/codex-pure'
+} from '@superone/chat-core'
 
 export function removeCodexItem(items: CodexThreadItem[], itemId: string): CodexThreadItem[] {
   return items.filter((item) => item.id !== itemId)

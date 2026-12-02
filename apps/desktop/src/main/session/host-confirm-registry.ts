@@ -4,7 +4,7 @@
  *
  * Why this is a shared primitive rather than four hand-rolled Maps: the renderer keeps the prompt
  * in `pendingPermissions` until it sees an `interaction_resolved` carrying the same requestId
- * (`event-reducer/permission.ts`). So *every* terminal path — user answer, external cancel,
+ * (`packages/chat-core/src/permission.ts`). So *every* terminal path — user answer, external cancel,
  * timeout — has to emit one, or the tool call ends while a dead dialog stays on screen. Each
  * copy of the pattern had its own timeout branch that settled the promise and forgot the event.
  *

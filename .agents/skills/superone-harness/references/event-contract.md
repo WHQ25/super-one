@@ -8,7 +8,7 @@ That is the leverage in the whole architecture: **you do not write UI to light u
 the event and the existing UI appears.** When a feature is missing for your harness, the first
 question is always "which event am I not emitting?", not "which component do I need to fork?".
 
-The event reducer that consumes these lives in `apps/desktop/src/renderer/src/stores/chat-store/event-reducer/`,
+The event reducer that consumes these lives in `packages/chat-core/src/`,
 split by concern (`content.ts`, `tool.ts`, `permission.ts`, `todos.ts`, `usage.ts`, …). Reading the
 reducer file for a feature is the fastest way to learn exactly what shape it expects.
 

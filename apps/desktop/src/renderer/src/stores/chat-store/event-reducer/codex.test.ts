@@ -20,7 +20,7 @@ vi.stubGlobal('window', {
 // SUBAGENT_COLOR_POOL_SIZE at module scope) races and TDZ-throws.
 await import('../index')
 const { createDefaultPerSessionState } = await import('../defaults')
-const { reduceCodex } = await import('./codex')
+const { reduceCodex } = await import('@superone/chat-core')
 
 function makeMessage(id: string, codex?: Partial<NonNullable<ChatMessage['metadata']>['codex']>): ChatMessage {
   return {

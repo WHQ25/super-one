@@ -16,7 +16,7 @@ vi.stubGlobal('window', {
 
 await import('../index')
 const { createDefaultPerSessionState } = await import('../defaults')
-const { reduceSlash, parseTurnMetaText } = await import('./slash')
+const { reduceSlash, parseTurnMetaText } = await import('@superone/chat-core')
 
 function makeMessage(id: string, overrides: Partial<ChatMessage> = {}): ChatMessage {
   return {

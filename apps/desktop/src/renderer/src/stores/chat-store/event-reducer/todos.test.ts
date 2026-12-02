@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PerSessionState } from '../types'
-import { reduceTodosUpdated } from './todos'
+import { reduceTodosUpdated } from '@superone/chat-core'
 
 describe('reduceTodosUpdated', () => {
   it('replaces the OpenCode todo snapshot and opens the todo panel', () => {

@@ -9,7 +9,7 @@ import { readPrimedSuggestionHarness } from '@/lib/suggestion-preferences-memory
 import { buildSlashCommands } from './chat-helpers'
 import type { ChatStoreSet } from './lifecycle'
 import { applyCachedCodexPermissionPreset, sandboxModeToInfo, sessionDefaultsFor } from './prefs-cache'
-import { DEFAULT_PROVIDER } from '../event-reducer/transformers'
+import { DEFAULT_PROVIDER } from '@superone/chat-core'
 import {
   commitPerSession,
   getActivePerSession,

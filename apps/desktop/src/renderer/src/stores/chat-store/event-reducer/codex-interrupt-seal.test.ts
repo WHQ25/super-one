@@ -18,7 +18,7 @@ vi.stubGlobal('window', {
 // when the store index has not evaluated first.
 await import('../index')
 const { createDefaultPerSessionState } = await import('../defaults')
-const { reduceLifecycle } = await import('./lifecycle')
+const { reduceLifecycle } = await import('@superone/chat-core')
 
 /** The tool row from the reported bug: computer_act still pressing when Stop landed. */
 const runningComputerAct = {

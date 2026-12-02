@@ -31,11 +31,10 @@ import {
 } from './helpers/provider-routing'
 import { clearUnseenCompleted } from './helpers/unseen-completed'
 import { PERMISSION_MODES } from '@/components/chat/PermissionModeList'
-import { extractPartialToolInput } from './event-reducer/partial-tool-input'
+import { extractPartialToolInput, DEFAULT_PROVIDER } from '@superone/chat-core'
 import type { AccountInfo, AgentEvent, AgentInfo, AgentPrewarmHint, AgentStatus, AskUserQuestionRequest, ChatMessage, ChatMessageContext, ClaudeResources, CodexAgentMessageItem, CodexAuthMode, CodexAuthStatus, CodexCollaborationMode, CodexPermissionPreset, CodexPlanApprovalState, CodexReasoningEffort, CodexResources, CodexReviewTarget, CodexThreadItem, CodexUsageInfo, ContentBlock, ContextUsageInfo, EffortLevel, HarnessId, HarnessResourcesMap, ImageAttachment, ModelOption, PlanApprovalRequest, PermissionMode, PermissionRequest, QuestionAnnotations, RewindFilesResult, SandboxInfo, SandboxMode, SessionHistoryEntry, SessionInfo, SkillInfo, SlashCommandInfo, TodoItem, UserQuestion } from '@superone/shared/agent-types'
 import { acpAgentIdForHarness, isAcpProtocolHarness, resolveLegacyHarnessId } from '@superone/shared/acp-brand'
 import { stripMiniAppMarkup } from '@superone/shared/miniapp-prompt-tags'
-import { DEFAULT_PROVIDER } from './event-reducer/transformers'
 import { logWorktreeWrite, registerWorktreeSessionReader } from '@superone/shared/session-worktree-log'
 import { isUnsentSession } from './helpers/session-liveness'
 
@@ -106,7 +105,7 @@ export async function runClaudeInterceptedCommand(name: string): Promise<void> {
 import { createDefaultPerSessionState, createDefaultProjectState, createSessionId, freshSubagentColorPool, getDefaultEffortForModel } from './defaults'
 export { createDefaultPerSessionState, createDefaultProjectState, createSessionId, getDefaultEffortForModel } from './defaults'
 export { applyEventToSession } from './event-reducer'
-export { markMessageEventApplied, persistStreamingToolInput } from './event-reducer/transformers'
+export { markMessageEventApplied, persistStreamingToolInput } from '@superone/chat-core'
 
 // PerSessionState / ProjectState / ActiveSessionView are now defined in ./types
 // createSessionId / createDefaultPerSessionState / getDefaultEffortForModel moved to ./defaults

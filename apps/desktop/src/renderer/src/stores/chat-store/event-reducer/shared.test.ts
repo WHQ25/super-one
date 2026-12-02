@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { ChatMessage, ContentBlock } from '@superone/shared/agent-types'
-import { _patchAgentBlock, mapMessagesStructural, sealStreamingTools } from './shared'
+import { _patchAgentBlock, mapMessagesStructural, sealStreamingTools } from '@superone/chat-core'
 
 function toolUse(toolUseId: string, toolName: string, extra: Record<string, unknown> = {}): ContentBlock {
   return { type: 'tool_use', toolUseId, toolName, input: '', ...extra } as ContentBlock

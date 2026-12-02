@@ -12,7 +12,7 @@ vi.stubGlobal('window', {
 
 await import('../index')
 const { createDefaultPerSessionState } = await import('../defaults')
-const { reduceLifecycle } = await import('./lifecycle')
+const { reduceLifecycle } = await import('@superone/chat-core')
 
 function msg(id: string, role: 'user' | 'assistant', status: ChatMessage['status'] = 'complete'): ChatMessage {
   return { id, role, status, content: [], createdAt: '', providerId: 'acp-grok' }

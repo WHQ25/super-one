@@ -27,14 +27,13 @@ the reducer (framing, coalescing, progressive loading, attachments) is in
 |---|---|
 | `packages/chat-core` | `applyEventToSession` (`src/reducer.ts`) and every reducer family (`lifecycle`, `content`, `tool`, `permission`, `question-plan`, `slash`, `codex`, `usage`, `message-complete`, `todos`, `send-failure`); `ChatCoreSession` / `ChatCorePatch` (`src/types.ts`); `createDefaultChatCoreSession` (`src/defaults.ts`); ports (`src/ports.ts`); the hidden-detail client `createDetailClient` (`src/detail.ts`, see [Hidden detail](mobile-remote-control.md#hidden-detail)) |
 | `packages/chat-view` | Shared presenters (`src/presenters/*`), the phone document (`ChatView.tsx`, `main.tsx`), the host protocol (`src/protocol.ts`, `src/bridge.ts`), the detail scope rows read (`src/detail-scope.tsx`), the separate terminal document (`terminal-main.ts`) |
-| `apps/desktop/src/renderer/src/stores/chat-store/event-reducer/*` | Re-export shims plus the desktop ports adapter in `index.ts` |
+| `apps/desktop/src/renderer/src/stores/chat-store/event-reducer/index.ts` | The desktop ports adapter; desktop imports reducer families from `@superone/chat-core` |
 | `apps/desktop/src/renderer/src/components/chat/*` | Desktop containers that import presenters from `@superone/chat-view` |
 | `apps/mobile/src/runtime.ts` (`ChatRuntime`) | The phone's session state, reduced through chat-core |
 
 Reducer and presenter fixes go in `packages/chat-core` and `packages/chat-view`,
-with their tests there. Never patch a desktop shim: `event-reducer/*.ts` files only
-re-export `@superone/chat-core`, and a fix applied there is lost or forks the
-reducer.
+with their tests there. Desktop imports reducer families from `@superone/chat-core`
+directly; a desktop copy or wrapper of a reducer forks it.
 
 ## Desktop session commands
 
@@ -170,7 +169,7 @@ Enforced by source-scanning tests; a violation fails the suite.
 | `packages/chat-core/src/boundary.test.ts` | Imports of `zustand`, `electron`, the desktop `@/` alias, any `apps/desktop` path, parent (`../`) imports; `window.` access; a module-scope `new Map` (no hidden module state; state shared across sessions comes through ports) |
 | `packages/chat-view/src/boundary.test.ts` | Across the package: `@/` alias, `zustand`, `electron`, desktop preload bridges (`window.agent`, `window.app`, `window.browserHost`, `window.electron`, `window.environment`, `window.miniapp`, `window.terminal`), and any composer (`ChatInput`, `<textarea>`). Also asserts phone assistant turns render through the shared `TurnBodyPresenter` and `ToolGroupPresenter` rather than local copies |
 | `packages/chat-view/src/presenters/boundary.test.ts` | In presenters: `@/` alias, `zustand`, `electron`, parent imports, desktop `ToolBlock` imports, desktop preload bridges |
-| `apps/desktop/src/renderer/src/stores/chat-store/event-reducer/boundary.spike.test.ts` | In the desktop shims: `../index`, `zustand`, `../slices/`, `@/stores/`, `@/components/`; `window.` anywhere but `index.ts`; any family file that does not re-export from `@superone/chat-core` |
+| `apps/desktop/src/renderer/src/stores/chat-store/event-reducer/boundary.spike.test.ts` | In the desktop adapter: `../index`, `zustand`, `../slices/`, `@/stores/`, `@/components/`; `window.` anywhere but `index.ts`; any implementation file besides `index.ts` |
 
 DOM `window` (scroll, resize) is allowed in chat-view: it is that renderer's own
 document.

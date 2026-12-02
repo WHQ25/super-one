@@ -1,5 +1,6 @@
 import type { AskUserQuestionRequest, ChatMessage, PermissionRequest, PlanApprovalRequest } from '@superone/shared/agent-types'
 import {
+  countBotAttention,
   getPendingReason,
   inputProjectPathKey,
   isLiveSession,
@@ -409,5 +410,24 @@ describe('resolveSessionTitle', () => {
     expect(resolveSessionTitle(null, undefined, 'DB', 'term')).toBe('DB')
     expect(resolveSessionTitle(null, undefined, null, 'term')).toBe('term')
     expect(resolveSessionTitle(null, undefined, null)).toBe(DEFAULT_SESSION_TITLE)
+  })
+})
+
+describe('countBotAttention', () => {
+  it('counts unread replies and waiting bots/rooms without double-counting a waiting item with unread', () => {
+    expect(countBotAttention(
+      [
+        { unread: 2, state: 'idle' },
+        { unread: 0, state: 'waiting' },
+        { unread: 3, state: 'waiting' },
+        { unread: 0, state: 'working' },
+      ],
+      [
+        { unread: 1, waitingForUser: false },
+        { unread: 0, waitingForUser: true },
+        { unread: 0, waitingForUser: false },
+      ],
+    )).toBe(8)
+    expect(countBotAttention([{ unread: 0, state: 'idle' }], [{ unread: 0, waitingForUser: false }])).toBe(0)
   })
 })

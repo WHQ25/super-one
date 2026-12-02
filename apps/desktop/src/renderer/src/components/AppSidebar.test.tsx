@@ -1406,4 +1406,63 @@ describe('AppSidebar interactions', () => {
 
     expect(await screen.findByText('Persisted Expanded Session')).toBeInTheDocument()
   })
+
+  it('shows peer attention bell badge behind the workspace switch icon for both Sessions and Bots views', async () => {
+    appState.experimentalBotsEnabled = true
+    mockBots.list.mockResolvedValue([
+      { ...MAIN_BOT_FIXTURE, unread: 2, state: 'idle' },
+      botFixture({ unread: 0, state: 'waiting' }),
+    ])
+    mockBots.rooms.mockResolvedValue([
+      {
+        id: 'room-1',
+        name: 'Release',
+        unread: 1,
+        waitingForUser: false,
+        members: [],
+      },
+    ])
+    chatState.projectSessions = {
+      '/project-a': {
+        _activeSessionId: 'sid-1',
+        _sessions: {
+          'sid-1': { status: 'idle', messages: [], pendingPermissions: [{ requestId: 'p1' }] },
+        },
+        unseenCompletedSessions: new Set(['sid-2']),
+      },
+    }
+
+    const { AppSidebar } = await import('./AppSidebar')
+    render(<AppSidebar />)
+
+    const sessionsTab = await screen.findByRole('tab', { name: /Sessions/ })
+    await waitFor(() => {
+      const badge = sessionsTab.querySelector('[data-slot="workspace-attention-count"]')
+      expect(badge).toBeInTheDocument()
+      expect(badge?.querySelector('.lucide-bell')).toBeInTheDocument()
+      expect(badge).toHaveTextContent('4')
+      expect(sessionsTab.querySelector('.lucide-arrow-left-right')).toBeNull()
+    })
+
+    fireEvent.mouseDown(sessionsTab)
+    fireEvent.click(sessionsTab, { detail: 1 })
+
+    const botsTab = await screen.findByRole('tab', { name: /Bots/ })
+    await waitFor(() => {
+      const badge = botsTab.querySelector('[data-slot="workspace-attention-count"]')
+      expect(badge).toBeInTheDocument()
+      expect(badge?.querySelector('.lucide-bell')).toBeInTheDocument()
+      expect(badge).toHaveTextContent('2')
+      expect(botsTab.querySelector('.lucide-arrow-left-right')).toBeNull()
+    })
+
+    const { useChatStore } = await import('@/stores/chat')
+    act(() => {
+      useChatStore.setState({ projectSessions: {} })
+    })
+    await waitFor(() => {
+      expect(botsTab.querySelector('[data-slot="workspace-attention-count"]')).toBeNull()
+      expect(botsTab.querySelector('.lucide-arrow-left-right')).toBeInTheDocument()
+    })
+  })
 })

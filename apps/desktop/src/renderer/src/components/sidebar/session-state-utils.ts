@@ -160,6 +160,15 @@ export function countEnvironmentAttentionSessions(
   return count
 }
 
+export function countBotAttention(
+  bots: ReadonlyArray<{ unread: number; state: string }>,
+  rooms: ReadonlyArray<{ unread: number; waitingForUser?: boolean }>,
+): number {
+  const botCount = bots.reduce((sum, bot) => sum + Math.max(bot.unread, bot.state === 'waiting' ? 1 : 0), 0)
+  const roomCount = rooms.reduce((sum, room) => sum + Math.max(room.unread, room.waitingForUser ? 1 : 0), 0)
+  return botCount + roomCount
+}
+
 export function isLiveSession(
   session: InputSession,
   isUnseen: boolean | undefined,

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowDownUp, Bell, Plus, RotateCw, TriangleAlert } from 'lucide-react'
+import { ArrowDownUp, Plus, RotateCw, TriangleAlert } from 'lucide-react'
 import type { NodeLinkPath } from '@superone/shared/environment/node-route'
 import { useTranslation } from 'react-i18next'
 import {
@@ -13,6 +13,7 @@ import { cn } from '@superone/ui/lib/utils'
 import type { EnvironmentConnection, EnvironmentKind, LoadStatus, SidebarSort } from '@/lib/multi-host/types'
 import { environmentUnreachable } from '@/lib/multi-host/unreachable-error'
 import { HostConnectionToggle } from '@/components/sidebar/HostConnectionToggle'
+import { SidebarAttentionBadge } from '@/components/sidebar/SidebarAttentionBadge'
 import { SidebarHoverChevron, sidebarRowActionsClass } from '@/components/sidebar/hover-disclosure'
 import { recordSidebarFocusClick, shouldAllowSidebarFocusDoubleClick } from '@/components/sidebar/sidebar-double-click'
 import { EnvironmentKindIcon, EnvironmentUpgradingIcon } from './EnvironmentKindIcon'
@@ -193,15 +194,7 @@ export function EnvironmentSectionHeader({
           : <EnvironmentKindIcon kind={kind} connection={connection} path={path} unreachable={unreachable} />}
       />
       <span className="truncate">{label}</span>
-      {!open && attentionCount > 0 && (
-        <span
-          data-slot="environment-attention-count"
-          className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-sidebar-foreground/10 px-1.5 py-0.5 text-[11px] font-medium leading-none text-sidebar-foreground/80 tabular-nums"
-        >
-          <Bell className="size-3 shrink-0" />
-          <span>{attentionCount}</span>
-        </span>
-      )}
+      {!open && <SidebarAttentionBadge count={attentionCount} />}
       {connection === 'needs-upgrade' && !upgrading && !unreachable && (
         <TriangleAlert className="size-3 shrink-0 text-warning" aria-label={t('sidebar.hover.needsUpgrade')} />
       )}

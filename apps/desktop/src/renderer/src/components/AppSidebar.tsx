@@ -60,7 +60,9 @@ import { MultiHostEnvironmentScroll } from '@/components/sidebar/multi-host/Mult
 import { useLoadMultiHostCatalog } from '@/components/sidebar/multi-host/use-load-multi-host-catalog'
 import { RenameSessionDialog } from '@/components/sidebar/RenameSessionDialog'
 import { SidebarCollapse } from '@/components/sidebar/SidebarCollapse'
+import { SidebarAttentionBadge } from '@/components/sidebar/SidebarAttentionBadge'
 import { SidebarSectionLabel } from '@/components/sidebar/SidebarSectionLabel'
+import { countBotAttention, countEnvironmentAttentionSessions } from '@/components/sidebar/session-state-utils'
 import { sidebarSectionPanelId, useSidebarSectionCollapsed } from '@/components/sidebar/sidebar-section-collapse'
 import { EditProjectDialog } from '@/components/sidebar/EditProjectDialog'
 import { AddProjectDialog } from '@/components/sidebar/add-project/AddProjectDialog'
@@ -740,6 +742,28 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
   const hasBots = bots.length > 0
   const isBotMode = hasBots && sidebarWorkspace === 'bots'
   const showBotList = isBotMode && activeSidebarTab === 'sessions'
+  const sessionAttentionCheckouts = useMemo(() => {
+    const botHomePaths = new Set(bots.map((bot) => bot.homePath))
+    const keys = new Set<string>()
+    for (const bucket of environments) {
+      for (const checkout of bucket.checkouts) {
+        if (!botHomePaths.has(checkout.pathKey)) keys.add(checkout.pathKey)
+      }
+    }
+    for (const project of sessionProjects) {
+      if (!botHomePaths.has(project.path)) keys.add(project.path)
+    }
+    return [...keys].map((pathKey) => ({ pathKey }))
+  }, [bots, environments, sessionProjects])
+  const sessionAttentionCount = useChatStore((state) => (
+    isBotMode
+      ? countEnvironmentAttentionSessions(state.projectSessions, sessionAttentionCheckouts, folderSessions, folderChildSessions)
+      : 0
+  ))
+  const botAttentionCount = useMemo(() => (
+    hasBots && !isBotMode ? countBotAttention(bots, rooms) : 0
+  ), [hasBots, isBotMode, bots, rooms])
+  const workspaceAttentionCount = isBotMode ? sessionAttentionCount : botAttentionCount
   const [botSearchQuery, setBotSearchQuery] = useState('')
   const togglePrimaryOnClickRef = useRef(false)
 
@@ -977,7 +1001,11 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
           >
             {isBotMode ? <Bot className="size-3.5 shrink-0" /> : <MessageSquare className="size-3.5 shrink-0" />}
             <span>{isBotMode ? t('sidebar.bots') : t('sidebar.tabs.sessions')}</span>
-            {hasBots && <ArrowLeftRight className="size-3 shrink-0 opacity-50" />}
+            {hasBots && (
+              workspaceAttentionCount > 0
+                ? <SidebarAttentionBadge count={workspaceAttentionCount} slot="workspace-attention-count" />
+                : <ArrowLeftRight className="size-3 shrink-0 opacity-50" />
+            )}
           </TabsTrigger>
           <TabsTrigger value="files" className="py-2">
             <FolderClosed className="size-3.5" />

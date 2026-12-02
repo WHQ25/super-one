@@ -66,6 +66,23 @@ Shared story layout lives in `src/renderer/src/components/story-helpers.tsx`:
 outside its popover, and the `withWidth(px)` decorator. Use them instead of
 local copies; add a helper there once a third story needs it.
 
+Story titles read `<Area>/[<Group>/]<Component>[/<Scenario>]`:
+
+- Area is the product area the component lives in: its renderer folder
+  (`Chat`, `Mini Apps`, `Settings`; app chrome is `Shell`) or package
+  (`UI`, `Desktop Mocks`, `Video Compositions`). `packages/chat-view` is
+  `Chat/Portable`, except shared `presenters/` rows (`Chat`, `Tool UI`).
+  Tool blocks are `Tool UI/<harness or tool family>`.
+- Groups are Title Case. The leaf is the component's PascalCase name; in
+  `Tool UI` it may name the tool (`AskUserQuestion`), and files for one tool
+  may share a title as long as their export names differ.
+- A file covering one scenario of a component is `<Component>/<Scenario>`,
+  scenario in Title Case: `Chat/ChatContent/Transcript Performance`.
+
+A title change changes story IDs (`iframe.html?id=<title>--<story>`, both
+sanitized). Update their users in `e2e/`, `scripts/`,
+`apps/web/mock-screenshots/` and docs in the same change.
+
 ### Testing desktop as a node on one machine
 
 Run your normal dev desktop as A and a second dev desktop as B, the node:

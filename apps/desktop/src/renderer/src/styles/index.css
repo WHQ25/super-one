@@ -745,7 +745,7 @@ html:not(.dark) [data-sidebar-inner] .is-scrolling::-webkit-scrollbar-thumb:hove
   margin-inline: 0;
 }
 /* Chips the native highlight skips or leaves gaps around are filled by hand:
-   ChipSelection in the composer, utils/selection-fill.ts in read-only chat.
+   ChipSelection in the composer, lib/selection/selection-fill.ts in read-only chat.
    Text and chips share one colour so a selection reads continuous. */
 ::selection,
 [data-chat-input-editor] .mention-chip-wrapper.chip-in-selection,

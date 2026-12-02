@@ -56,6 +56,11 @@ Consult its deployment documentation when preparing a self-hosted instance.
 
 Inside a package, prefer relative paths (`./X`, `../lib/utils`) over `@/` aliases to keep the package bundler-agnostic.
 
+**Agent skills**: each repository skill's files live in `.agents/skills/<name>/`.
+`.claude/skills/<name>` is a relative symlink to `../../.agents/skills/<name>` so
+Claude Code loads the same copy. `skills-lock.json` at the root records skills
+installed with the `skills` CLI.
+
 
 ## Cross-Package Resolution & TypeScript
 

@@ -4,6 +4,7 @@ import type { ChatMessage, ContentBlock } from '@superone/shared/agent-types'
 import { initializeChatViewI18n } from './i18n'
 import { PortableMessage } from './PortableMessage'
 import { TurnDetailSection } from './TurnDetailSection'
+import { storyScheme } from './scheme.story-fixtures'
 
 void initializeChatViewI18n('en')
 
@@ -125,11 +126,11 @@ function progressiveTurn(): ChatMessage {
 
 export const ProgressiveTurn: Story = {
   name: 'Phone turn · stripped edits still show +/−',
-  render: () => (
+  render: (_args, context) => (
     <Phone>
       <PortableMessage
         message={progressiveTurn()}
-        scheme="dark"
+        scheme={storyScheme(context)}
         pendingPermission={null}
         isLastAssistant
         sessionStreaming={false}

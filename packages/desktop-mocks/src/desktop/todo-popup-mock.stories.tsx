@@ -39,13 +39,6 @@ export const Collapsed: Story = {
   },
 }
 
-export const CollapsedInProgress: Story = {
-  args: {
-    items: refactorItems,
-    expanded: false,
-  },
-}
-
 export const AllCompleted: Story = {
   args: {
     items: refactorItems.map((item) => ({ ...item, status: "completed" as const })),

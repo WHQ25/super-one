@@ -1,13 +1,14 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { PortableToolRow } from './PortableToolRow'
 import { PortableTurnContext } from './portable-turn-context'
+import { storyScheme } from './scheme.story-fixtures'
 
 const meta = {
   title: 'Chat/Portable/PortableToolRow/File Edit',
   component: PortableToolRow,
   parameters: { layout: 'padded' },
   decorators: [(Story, context) => (
-    <PortableTurnContext.Provider value={{ scheme: context.globals.theme === 'light' ? 'light' : 'dark', pendingPermission: null, projectPath: null, mcpIcons: {} }}>
+    <PortableTurnContext.Provider value={{ scheme: storyScheme(context), pendingPermission: null, projectPath: null, mcpIcons: {} }}>
       <div style={{ width: 360 }}><Story /></div>
     </PortableTurnContext.Provider>
   )],

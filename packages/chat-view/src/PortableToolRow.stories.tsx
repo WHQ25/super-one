@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { PortableMessage } from './PortableMessage'
 import { PortableToolRow } from './PortableToolRow'
+import { storyScheme } from './scheme.story-fixtures'
 
 const meta = {
   title: 'Chat/Portable/PortableToolRow',
@@ -41,11 +42,11 @@ export const ExpandedCommandOnce: Story = {
 }
 
 export const CodexStreamingCommand: Story = {
-  render: function Preview() {
+  render: function Preview(_args, context) {
     const [step, setStep] = useState(0)
     return <>
       <button onClick={() => setStep((value) => (value + 1) % 3)}>Next Codex output</button>
-      <PortableMessage scheme="dark" pendingPermission={null} isLastAssistant sessionStreaming
+      <PortableMessage scheme={storyScheme(context)} pendingPermission={null} isLastAssistant sessionStreaming
         message={{
           id: 'codex-command-turn', role: 'assistant', status: 'streaming', createdAt: '', providerId: 'codex', content: [],
           metadata: { codex: { threadId: 'preview', usage: null, items: [{

@@ -7,6 +7,7 @@ import { DeferredTool } from './DeferredTool'
 import { withCodexContent } from '@superone/shared/codex-content'
 import type { CodexFileChangeItem } from '@superone/shared/agent-types'
 import { PortableMessage } from './PortableMessage'
+import { storyScheme } from './scheme.story-fixtures'
 
 function ProgressiveLoading({ state = 'ready' }: { state?: 'ready' | 'loading' | 'error' | 'long' | 'edit' }) {
   useEffect(() => {
@@ -73,7 +74,7 @@ export const GrokBashExpanded: Story = {
 export const EditHeaderDelta: Story = { args: { state: 'edit' } }
 export const BrowserScreenshot: Story = {
   name: 'Browser screenshot · collapsed desktop row',
-  render: () => (
+  render: (_args, context) => (
     <div className="mx-auto max-w-[390px] p-4">
       <PortableMessage
         message={{
@@ -98,7 +99,7 @@ export const BrowserScreenshot: Story = {
             },
           ],
         }}
-        scheme="dark"
+        scheme={storyScheme(context)}
         pendingPermission={null}
         isLastAssistant
         sessionStreaming={false}
@@ -111,7 +112,7 @@ export const BrowserScreenshot: Story = {
  * A projected SuperOne session_list: the dedicated archive row is the chrome.
  * There must be no generic `superone · session list` shell wrapping it.
  */
-function ProgressiveSessionList() {
+function ProgressiveSessionList({ scheme = 'light' }: { scheme?: 'light' | 'dark' }) {
   useEffect(() => {
     const host = globalThis as typeof globalThis & { ReactNativeWebView?: { postMessage(raw: string): void }; __applyHost?: (value: unknown) => void }
     const previous = host.ReactNativeWebView
@@ -157,7 +158,7 @@ function ProgressiveSessionList() {
             { type: 'tool_result', toolUseId: 'list', summary: JSON.stringify({ remoteRows: 1, count: 1 }) },
           ],
         }}
-        scheme="dark"
+        scheme={scheme}
         pendingPermission={null}
         isLastAssistant
         sessionStreaming={false}
@@ -168,7 +169,7 @@ function ProgressiveSessionList() {
 
 export const SessionListDedicated: Story = {
   name: 'session_list · dedicated row, no generic shell',
-  render: () => <ProgressiveSessionList />,
+  render: (_args, context) => <ProgressiveSessionList scheme={storyScheme(context)} />,
 }
 
 export const EditExpandedDiff: Story = {
@@ -184,7 +185,7 @@ export const EditExpandedDiff: Story = {
  * arrive when the card itself is expanded. There must be exactly one card — no
  * generic tool row wrapping it.
  */
-function ProgressiveSubagent({ state = 'ready', running = false }: { state?: 'ready' | 'loading' | 'error'; running?: boolean }) {
+function ProgressiveSubagent({ state = 'ready', running = false, scheme = 'light' }: { state?: 'ready' | 'loading' | 'error'; running?: boolean; scheme?: 'light' | 'dark' }) {
   useEffect(() => {
     const host = globalThis as typeof globalThis & { ReactNativeWebView?: { postMessage(raw: string): void }; __applyHost?: (value: unknown) => void }
     const previous = host.ReactNativeWebView
@@ -226,7 +227,7 @@ function ProgressiveSubagent({ state = 'ready', running = false }: { state?: 're
             ...(running ? [] : [{ type: 'tool_result' as const, toolUseId: 'task', summary: '' }]),
           ],
         }}
-        scheme="dark"
+        scheme={scheme}
         pendingPermission={null}
         isLastAssistant
         sessionStreaming={running}
@@ -241,26 +242,26 @@ const expandSubagent = async ({ canvasElement }: { canvasElement: HTMLElement })
 
 export const SubagentCollapsed: StoryObj<typeof ProgressiveSubagent> = {
   name: 'Subagent · collapsed shell (single card)',
-  render: (args) => <ProgressiveSubagent {...args} />,
+  render: (args, context) => <ProgressiveSubagent {...args} scheme={storyScheme(context)} />,
 }
 export const SubagentExpanded: StoryObj<typeof ProgressiveSubagent> = {
   name: 'Subagent · expanded loads prompt, child rows, output',
-  render: (args) => <ProgressiveSubagent {...args} />,
+  render: (args, context) => <ProgressiveSubagent {...args} scheme={storyScheme(context)} />,
   play: expandSubagent,
 }
 export const SubagentRunning: StoryObj<typeof ProgressiveSubagent> = {
   name: 'Subagent · running, expanded',
-  render: (args) => <ProgressiveSubagent {...args} running />,
+  render: (args, context) => <ProgressiveSubagent {...args} scheme={storyScheme(context)} running />,
   play: expandSubagent,
 }
 export const SubagentLoading: StoryObj<typeof ProgressiveSubagent> = {
   name: 'Subagent · detail loading',
-  render: (args) => <ProgressiveSubagent {...args} state="loading" />,
+  render: (args, context) => <ProgressiveSubagent {...args} scheme={storyScheme(context)} state="loading" />,
   play: expandSubagent,
 }
 export const SubagentFailureAndRetry: StoryObj<typeof ProgressiveSubagent> = {
   name: 'Subagent · detail failed, retry',
-  render: (args) => <ProgressiveSubagent {...args} state="error" />,
+  render: (args, context) => <ProgressiveSubagent {...args} scheme={storyScheme(context)} state="error" />,
   play: expandSubagent,
 }
 
@@ -285,7 +286,7 @@ const GENERIC_DEFERRED_TOOLS = {
   },
 } as const
 
-function ProgressiveGenericTool({ tool }: { tool: keyof typeof GENERIC_DEFERRED_TOOLS }) {
+function ProgressiveGenericTool({ tool, scheme = 'light' }: { tool: keyof typeof GENERIC_DEFERRED_TOOLS; scheme?: 'light' | 'dark' }) {
   const { toolName, detail } = GENERIC_DEFERRED_TOOLS[tool]
   useEffect(() => {
     const host = globalThis as typeof globalThis & { ReactNativeWebView?: { postMessage(raw: string): void }; __applyHost?: (value: unknown) => void }
@@ -314,7 +315,7 @@ function ProgressiveGenericTool({ tool }: { tool: keyof typeof GENERIC_DEFERRED_
             { type: 'tool_use', toolName, toolUseId: `generic-${tool}`, input: '', status: 'complete', remoteDetail: `story-generic-${tool}` },
           ],
         }}
-        scheme="dark"
+        scheme={scheme}
         pendingPermission={null}
         isLastAssistant
         sessionStreaming={false}
@@ -329,21 +330,21 @@ const expandToolRow = async ({ canvasElement }: { canvasElement: HTMLElement }) 
 
 export const GenericToolCollapsed: StoryObj<typeof ProgressiveGenericTool> = {
   name: 'Generic tool · collapsed shell (ReadLints)',
-  render: () => <ProgressiveGenericTool tool="readLints" />,
+  render: (_args, context) => <ProgressiveGenericTool scheme={storyScheme(context)} tool="readLints" />,
 }
 export const GenericToolExpanded: StoryObj<typeof ProgressiveGenericTool> = {
   name: 'Generic tool · expanded shows result in the same row',
-  render: () => <ProgressiveGenericTool tool="readLints" />,
+  render: (_args, context) => <ProgressiveGenericTool scheme={storyScheme(context)} tool="readLints" />,
   play: expandToolRow,
 }
 export const McpToolExpanded: StoryObj<typeof ProgressiveGenericTool> = {
   name: 'Third-party MCP tool · expanded, single row',
-  render: () => <ProgressiveGenericTool tool="mcp" />,
+  render: (_args, context) => <ProgressiveGenericTool scheme={storyScheme(context)} tool="mcp" />,
   play: expandToolRow,
 }
 export const DedicatedPresenterExpanded: StoryObj<typeof ProgressiveGenericTool> = {
   name: 'ListAgents · expanded mounts its own presenter',
-  render: () => <ProgressiveGenericTool tool="listAgents" />,
+  render: (_args, context) => <ProgressiveGenericTool scheme={storyScheme(context)} tool="listAgents" />,
   play: expandToolRow,
 }
 
@@ -357,7 +358,7 @@ const CODEX_PATCH = {
   ],
 } as const
 
-function ProgressiveCodexFileChange({ files, state = 'ready' }: { files: 1 | 2; state?: 'ready' | 'error' }) {
+function ProgressiveCodexFileChange({ files, state = 'ready', scheme = 'light' }: { files: 1 | 2; state?: 'ready' | 'error'; scheme?: 'light' | 'dark' }) {
   const changes = CODEX_PATCH.changes.slice(0, files)
   useEffect(() => {
     const host = globalThis as typeof globalThis & { ReactNativeWebView?: { postMessage(raw: string): void }; __applyHost?: (value: unknown) => void }
@@ -395,7 +396,7 @@ function ProgressiveCodexFileChange({ files, state = 'ready' }: { files: 1 | 2; 
           content: [],
           metadata: { codex: { threadId: 'thread', usage: null, items: [patch] } },
         })}
-        scheme="dark"
+        scheme={scheme}
         pendingPermission={null}
         isLastAssistant
         sessionStreaming={false}
@@ -406,15 +407,15 @@ function ProgressiveCodexFileChange({ files, state = 'ready' }: { files: 1 | 2; 
 
 export const CodexFileChangeCollapsed: StoryObj<typeof ProgressiveCodexFileChange> = {
   name: 'Codex patch · one row per file',
-  render: () => <ProgressiveCodexFileChange files={2} />,
+  render: (_args, context) => <ProgressiveCodexFileChange scheme={storyScheme(context)} files={2} />,
 }
 export const CodexFileChangeExpanded: StoryObj<typeof ProgressiveCodexFileChange> = {
   name: 'Codex patch · expanded diff stays in its row',
-  render: () => <ProgressiveCodexFileChange files={1} />,
+  render: (_args, context) => <ProgressiveCodexFileChange scheme={storyScheme(context)} files={1} />,
   play: expandToolRow,
 }
 export const CodexFileChangeFailure: StoryObj<typeof ProgressiveCodexFileChange> = {
   name: 'Codex patch · detail failed, retry',
-  render: () => <ProgressiveCodexFileChange files={1} state="error" />,
+  render: (_args, context) => <ProgressiveCodexFileChange scheme={storyScheme(context)} files={1} state="error" />,
   play: expandToolRow,
 }

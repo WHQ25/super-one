@@ -119,7 +119,6 @@ const meta = {
   title: 'Chat/ComposerStageGap',
   component: StageGapPreview,
   parameters: { layout: 'padded' },
-  globals: { theme: 'dark' },
 } satisfies Meta<typeof StageGapPreview>
 
 export default meta

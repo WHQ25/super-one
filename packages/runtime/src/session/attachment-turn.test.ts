@@ -79,6 +79,13 @@ describe('attachment delivery', () => {
   it('does not claim PDF-only content was inlined', () => {
     expect(buildAttachmentTurn([PDF_ATTACHMENT], { inlineImages: true }).note).not.toContain('inline')
   })
+  it('appends attachment note metadata into the injected prompt note', () => {
+    const turn = buildAttachmentTurn(
+      [{ ...PNG_ATTACHMENT, note: 'Video frame: clips/demo.mp4 @ 0:12.34 / 1:05.00, frame 371/1950, 30fps, 1920×1080' }],
+      { inlineImages: true },
+    )
+    expect(turn.note).toContain('(Video frame: clips/demo.mp4 @ 0:12.34 / 1:05.00, frame 371/1950, 30fps, 1920×1080)')
+  })
 })
 
 describe('portable attachment admission', () => {

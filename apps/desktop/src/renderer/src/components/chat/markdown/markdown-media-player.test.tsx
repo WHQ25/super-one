@@ -12,6 +12,7 @@ const CLIP = '/proj/clips/demo.mp4'
 beforeEach(() => {
   useAppStore.setState({ currentFolder: '/proj', liquidGlass: false, _worktrees: {} })
   chatInputAPI.insertMention = vi.fn()
+  chatInputAPI.addImageFromBase64 = vi.fn()
 })
 
 function videoOf(ui: ReactElement): HTMLVideoElement {
@@ -87,5 +88,50 @@ describe('markdown video player', () => {
     document.dispatchEvent(new MouseEvent('mouseup'))
     fireEvent.click(video)
     expect(play).not.toHaveBeenCalled()
+  })
+
+  it('captures the current frame image and injects frame metadata into the image note', async () => {
+    const drawImage = vi.fn()
+    const getContext = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      drawImage,
+    } as unknown as CanvasRenderingContext2D)
+    const toDataURL = vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,ZnJhbWU=')
+    const getVideoFrameInfo = vi.fn().mockResolvedValue({ frameNumber: 371, totalFrames: 1950, fps: 30 })
+    Object.assign(window.app, { getVideoFrameInfo })
+
+    try {
+      const video = videoOf(<MarkdownVideoPlayer src="http://127.0.0.1/demo.mp4" filePath={CLIP} />)
+      Object.defineProperty(video, 'videoWidth', { value: 1920, configurable: true })
+      Object.defineProperty(video, 'videoHeight', { value: 1080, configurable: true })
+      Object.defineProperty(video, 'currentTime', { value: 12.34, configurable: true })
+      Object.defineProperty(video, 'duration', { value: 65, configurable: true })
+
+      fireEvent.contextMenu(video)
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Add Frame to Chat' }))
+
+      await waitFor(() => {
+        expect(chatInputAPI.addImageFromBase64).toHaveBeenCalledWith(
+          'ZnJhbWU=',
+          'image/png',
+          'demo-frame-12.34s.png',
+          'Video frame: clips/demo.mp4 @ 0:12.34 / 1:05.00, frame 371/1950, 30fps, 1920×1080',
+        )
+      })
+      expect(getVideoFrameInfo).toHaveBeenCalledWith(CLIP, 12.34)
+      expect(drawImage).toHaveBeenCalledWith(video, 0, 0, 1920, 1080)
+    } finally {
+      getContext.mockRestore()
+      toDataURL.mockRestore()
+    }
+  })
+
+  it('skips adding frame when video metadata is not loaded', async () => {
+    const video = videoOf(<MarkdownVideoPlayer src="http://127.0.0.1/demo.mp4" filePath={CLIP} />)
+    fireEvent.contextMenu(video)
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Add Frame to Chat' }))
+
+    await waitFor(() => {
+      expect(chatInputAPI.addImageFromBase64).not.toHaveBeenCalled()
+    })
   })
 })

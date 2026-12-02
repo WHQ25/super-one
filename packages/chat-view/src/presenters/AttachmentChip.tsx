@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AlertCircle, Check, Copy, ImageIcon, Maximize2, Pencil, RotateCw } from 'lucide-react'
 import type { AttachmentOriginalStatus, ImageAttachment } from '@superone/shared/agent-types'
@@ -40,11 +40,20 @@ export function AttachmentChipPresenter({ att, document, messageId, selectable, 
   const { ChipCard, AttachmentViewer, copyImage, localAttachmentSrc } = useUserBubblePorts()
   const [open, setOpen] = useState(false)
   const [initialEditing, setInitialEditing] = useState(false)
+  const [dimensions, setDimensions] = useState<{ width: number; height: number } | null>(null)
   const { copied, run } = useCopiedFlag()
   const isPdf = document || att.mimeType === 'application/pdf'
   // Bytes when the window carried a thumbnail. Otherwise the host may still
   // have the file (the desktop mirror of a picture this machine uploaded).
   const src = isPdf ? null : att.base64 ? `data:${att.mimeType};base64,${att.base64}` : localAttachmentSrc?.(att) ?? null
+  useEffect(() => {
+    setDimensions(null)
+  }, [src])
+  const byteSize = isPdf ? 0 : base64ByteSize(att.base64)
+  const sizeParts: string[] = []
+  if (dimensions) sizeParts.push(`${dimensions.width}×${dimensions.height}`)
+  if (byteSize > 0) sizeParts.push(formatByteSize(byteSize))
+  const sizeLabel = sizeParts.length > 0 ? sizeParts.join(' · ') : null
   const upload = original?.status
   const uploading = upload?.state === 'uploading'
   const failed = upload?.state === 'failed'
@@ -87,8 +96,25 @@ export function AttachmentChipPresenter({ att, document, messageId, selectable, 
         )}
         card={isPdf || !src ? undefined : (
           <>
-            <img src={src} alt={att.name} className="max-h-64 w-full rounded-md object-contain" />
-            {uploadNote && <p className={cn('mt-1.5 text-xs', failed ? 'text-error' : 'text-muted-foreground')}>{uploadNote}</p>}
+            <img
+              src={src}
+              alt={att.name}
+              onLoad={(e) => {
+                const { naturalWidth, naturalHeight } = e.currentTarget
+                if (naturalWidth > 0 && naturalHeight > 0) {
+                  setDimensions({ width: naturalWidth, height: naturalHeight })
+                }
+              }}
+              className="max-h-64 w-full rounded-md object-contain"
+            />
+            {(sizeLabel || att.originalPath || att.note || uploadNote) && (
+              <div className="mt-1.5 space-y-1 text-xs text-muted-foreground">
+                {sizeLabel && <p className="tabular-nums">{sizeLabel}</p>}
+                {att.originalPath && <p className="break-all font-mono text-[11px]">{att.originalPath}</p>}
+                {att.note && <p className="break-words text-foreground/80">{att.note}</p>}
+                {uploadNote && <p className={cn(failed && 'text-error')}>{uploadNote}</p>}
+              </div>
+            )}
           </>
         )}
       >
@@ -130,6 +156,18 @@ export function AttachmentChipPresenter({ att, document, messageId, selectable, 
 
 const RING_RADIUS = 5.5
 const RING_LENGTH = 2 * Math.PI * RING_RADIUS
+
+function base64ByteSize(base64: string): number {
+  if (!base64) return 0
+  const padding = base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0
+  return Math.max(0, Math.floor((base64.length * 3) / 4) - padding)
+}
+
+function formatByteSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}
 
 /**
  * The thumbnail, dimmed, with the upload's progress ring over it. Progress moves a chunk at a time,

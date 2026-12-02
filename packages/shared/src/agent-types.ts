@@ -34,6 +34,7 @@ export interface ImageAttachment {
    * this machine; a remote send rewrites it to the node's copy.
    */
   originalPath?: string
+  note?: string
   /**
    * Set on the copy a transcript window carries: `base64` then holds a small
    * JPEG thumbnail, or nothing when that thumbnail would not fit (or the host
@@ -4883,6 +4884,7 @@ export const AgentIpcChannels = {
   ATTACHMENT_ORIGINAL_STATUS: 'app:attachment-original-status',
   RETRY_ATTACHMENT_ORIGINAL: 'app:retry-attachment-original',
   SAVE_FILE_AS: 'app:save-file-as',
+  GET_VIDEO_FRAME_INFO: 'app:get-video-frame-info',
   CLIPBOARD_WRITE_IMAGE: 'app:clipboard-write-image',
   BROWSER_FETCH_IMAGE: 'app:browser-fetch-image',
   BROWSER_SAVE_IMAGE: 'app:browser-save-image',

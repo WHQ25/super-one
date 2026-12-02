@@ -42,7 +42,7 @@ export interface SessionSendRequest extends MessageDisplayFields, SessionSendSel
   enabledSkills?: string[]
   disabledSkills?: string[]
   /** Image/document attachments (base64); `originalPath` is a full-size copy in the sync zone. */
-  images?: Array<{ id?: string; name?: string; mimeType: string; base64: string; originalPath?: string }>
+  images?: Array<{ id?: string; name?: string; mimeType: string; base64: string; originalPath?: string; note?: string }>
   apiProviderId?: string | null
   /** Codex turn kind. */
   turnKind?: 'run' | 'steer' | 'review' | 'compact' | null

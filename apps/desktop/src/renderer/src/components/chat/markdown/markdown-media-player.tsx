@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type DragEvent, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Copy, Ellipsis, FolderOpen, Maximize2, MessageSquarePlus, MicVocal, Minimize2, Music, Pause, Play, Save, Volume1, Volume2, VolumeX } from 'lucide-react'
+import { Copy, Ellipsis, FolderOpen, ImagePlus, Maximize2, MessageSquarePlus, MicVocal, Minimize2, Music, Pause, Play, Save, Volume1, Volume2, VolumeX } from 'lucide-react'
 import { toast } from 'sonner'
 import { IconButton } from '@superone/ui/components/ui/icon-button'
 import {
@@ -246,8 +246,41 @@ export function videoSelectionMarkdown(alt: string | undefined, filePath: string
   return `![${(alt ?? '').replace(/\r?\n/g, ' ')}](${dest})`
 }
 
+function formatFrameTimestamp(seconds: number): string {
+  const safe = Number.isFinite(seconds) && seconds >= 0 ? seconds : 0
+  const hours = Math.floor(safe / 3600)
+  const minutes = Math.floor((safe % 3600) / 60)
+  const secs = (safe % 60).toFixed(2).padStart(5, '0')
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return hours > 0 ? `${hours}:${pad(minutes)}:${secs}` : `${minutes}:${secs}`
+}
+
+function frameFileName(filePath: string, currentTime: number): string {
+  const base = fileBasename(filePath)
+  const dot = base.lastIndexOf('.')
+  const stem = dot > 0 ? base.slice(0, dot) : base
+  const safeTime = Number.isFinite(currentTime) && currentTime >= 0 ? currentTime.toFixed(2) : '0.00'
+  return `${stem}-frame-${safeTime}s.png`
+}
+
+function captureVideoFrame(video: HTMLVideoElement): string | null {
+  if (video.videoWidth <= 0 || video.videoHeight <= 0) return null
+  try {
+    const canvas = document.createElement('canvas')
+    canvas.width = video.videoWidth
+    canvas.height = video.videoHeight
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return null
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
+    const dataUrl = canvas.toDataURL('image/png')
+    return dataUrl.split(',')[1] || null
+  } catch {
+    return null
+  }
+}
+
 /** Same file actions as a chat image, plus copying the path a video can actually be pasted as. */
-function useVideoFileMenu(filePath: string | undefined): AdaptiveMenuEntry[] {
+function useVideoFileMenu(filePath: string | undefined, videoRef: RefObject<HTMLVideoElement | null>): AdaptiveMenuEntry[] {
   const { t } = useTranslation()
   if (!filePath) return []
   const saveAs = async () => {
@@ -255,6 +288,35 @@ function useVideoFileMenu(filePath: string | undefined): AdaptiveMenuEntry[] {
     const res = await window.app.saveFileAs(filePath, fileBasename(filePath), defaultDir)
     if (res.ok) toast.success(t('chat.image.savedAs', { path: res.savedPath }))
     else if (!res.canceled) toast.error(t('chat.image.saveAsFailed', { error: res.error ?? '' }))
+  }
+  const addFrameToChat = async () => {
+    const video = videoRef.current
+    const base64 = video ? captureVideoFrame(video) : null
+    if (!video || !base64) {
+      toast.error(t('mediaPlayer.frameCaptureFailed'))
+      return
+    }
+    const currentTime = video.currentTime
+    const duration = video.duration
+    const width = video.videoWidth
+    const height = video.videoHeight
+    const root = selectEffectiveProjectRoot(useAppStore.getState())
+    const mentionPath = toMentionPath(filePath, root)
+    const currentLabel = formatFrameTimestamp(currentTime)
+    const timeLabel = Number.isFinite(duration) && duration > 0
+      ? `${currentLabel} / ${formatFrameTimestamp(duration)}`
+      : currentLabel
+    const meta = await window.app.getVideoFrameInfo?.(filePath, currentTime).catch(() => null)
+    const details: string[] = []
+    if (meta?.frameNumber) {
+      details.push(meta.totalFrames ? `frame ${meta.frameNumber}/${meta.totalFrames}` : `frame ${meta.frameNumber}`)
+    }
+    if (meta?.fps) {
+      details.push(`${Number(meta.fps.toFixed(2))}fps`)
+    }
+    details.push(`${width}×${height}`)
+    const frameInfo = `Video frame: ${mentionPath} @ ${timeLabel}, ${details.join(', ')}`
+    await chatInputAPI.addImageFromBase64?.(base64, 'image/png', frameFileName(filePath, currentTime), frameInfo)
   }
   return [
     {
@@ -280,6 +342,13 @@ function useVideoFileMenu(filePath: string | undefined): AdaptiveMenuEntry[] {
         const root = selectEffectiveProjectRoot(useAppStore.getState())
         chatInputAPI.insertMention?.('file', toMentionPath(filePath, root), fileBasename(filePath))
       },
+    },
+    {
+      kind: 'item',
+      id: 'addFrameToChat',
+      label: t('mediaPlayer.addFrameToChat'),
+      icon: ImagePlus,
+      onSelect: () => { void addFrameToChat() },
     },
     { kind: 'item', id: 'openFolder', label: t('chat.image.openFolder'), icon: FolderOpen, onSelect: () => { void window.app.revealFile(filePath) } },
   ]
@@ -314,13 +383,13 @@ interface MarkdownVideoPlayerProps extends Omit<ComponentProps<'video'>, 'src'> 
   copyText?: string
 }
 
-export function MarkdownVideoPlayer({ className, style, controls: _controls, fitToContainer = false, showPlayOverlay = false, allowFullscreen = true, filePath, copyText, ...props }: MarkdownVideoPlayerProps) {
+export function MarkdownVideoPlayer({ className, style, controls: _controls, fitToContainer = false, showPlayOverlay = false, allowFullscreen = true, filePath, copyText, crossOrigin, ...props }: MarkdownVideoPlayerProps) {
   const { t } = useTranslation()
   const rootRef = useRef<HTMLSpanElement>(null)
   const videoRef = useRef<HTMLVideoElement>(null)
   const dragEndRef = useRef(0)
   const playback = usePlayback(videoRef)
-  const menu = useVideoFileMenu(filePath)
+  const menu = useVideoFileMenu(filePath, videoRef)
   const [fullscreen, setFullscreen] = useState(false)
   const bounded = fitToContainer || fullscreen
 
@@ -343,6 +412,7 @@ export function MarkdownVideoPlayer({ className, style, controls: _controls, fit
         <video
           ref={videoRef}
           preload="metadata"
+          crossOrigin={crossOrigin ?? (filePath ? 'anonymous' : undefined)}
           {...props}
           draggable={Boolean(filePath)}
           style={style}

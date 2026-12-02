@@ -6153,6 +6153,8 @@ export const zh: Messages = {
     hideLyrics: '隐藏歌词',
     untitledAudio: '音频',
     pathCopied: '路径已复制',
+    addFrameToChat: '添加当前帧到聊天',
+    frameCaptureFailed: '无法捕获视频帧',
   },
   filePreview: {
     loadFailed: '无法读取该文件',

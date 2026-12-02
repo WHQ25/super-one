@@ -66,6 +66,7 @@ import { revealPrimaryWindow, takeSingleInstanceLock, watchSecondInstance } from
 import { macBundleIdentifier, variant, variantId, variantDownloadUrl } from './variant'
 import { getMobileAppDownloads, mobileTrackForVariant } from './mobile-app-downloads'
 import { startMediaServer, getMediaServerPort } from './media/media-server'
+import { getVideoFrameInfo } from './video-frame-info'
 import { getMediaProviderStatuses } from './media-gen/settings-service'
 import { reachableDevServer } from './miniapp/miniapp-dev-server'
 import { getProjectAppsDir, getAppBasePath, cacheAppEntry, generateCSP, discoverApps, discoverProjectApps, setAllowedMedia, clearAllowedMedia, isMediaAllowed, appIdFromUrl, listDevRegistryView, registerDevMiniApp, unregisterDevMiniApp, installDevPointer, removeDevPointer, setDevPointerEnabled } from './miniapp/miniapp-service'
@@ -4779,6 +4780,10 @@ function registerIpcHandlers(): void {
       return { ok: false, error: (err as Error).message }
     }
   })
+
+  ipcMain.handle(AgentIpcChannels.GET_VIDEO_FRAME_INFO, (_event, filePath: string, currentTime: number) =>
+    getVideoFrameInfo(filePath, currentTime),
+  )
 
   ipcMain.handle(
     AgentIpcChannels.SAVE_TEXT_AS,

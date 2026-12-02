@@ -29,6 +29,7 @@ export interface AttachmentInput {
    * the agent's own view stays on the copy.
    */
   originalPath?: string
+  note?: string
 }
 
 export interface PersistedAttachment {

@@ -507,6 +507,10 @@ interface AppAPI extends WindowLayoutAPI {
     defaultName: string,
     defaultDir?: string,
   ): Promise<{ ok: true; savedPath: string } | { ok: false; canceled?: boolean; error?: string }>
+  getVideoFrameInfo(
+    filePath: string,
+    currentTime: number,
+  ): Promise<{ frameNumber: number; totalFrames: number | null; fps: number | null } | null>
   showInFolder(folderPath: string, relPath: string): Promise<void>
   showContextMenu(items: NativeContextMenuItemSpec[]): Promise<string | null>
   openExternalLink(url: string): Promise<void>

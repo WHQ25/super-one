@@ -6093,6 +6093,8 @@ export type Messages = {
     hideLyrics: string
     untitledAudio: string
     pathCopied: string
+    addFrameToChat: string
+    frameCaptureFailed: string
   }
   filePreview: {
     loadFailed: string
@@ -12568,6 +12570,8 @@ export const en: Messages = {
     hideLyrics: 'Hide Lyrics',
     untitledAudio: 'Audio',
     pathCopied: 'Path copied',
+    addFrameToChat: 'Add Frame to Chat',
+    frameCaptureFailed: 'Could not capture video frame',
   },
   filePreview: {
     loadFailed: 'Could not read this file',

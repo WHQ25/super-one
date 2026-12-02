@@ -1881,6 +1881,8 @@ const appAPI = {
 
   saveFileAs: (sourcePath: string, defaultName: string, defaultDir?: string) =>
     ipcRenderer.invoke(AgentIpcChannels.SAVE_FILE_AS, sourcePath, defaultName, defaultDir),
+  getVideoFrameInfo: (filePath: string, currentTime: number) =>
+    ipcRenderer.invoke(AgentIpcChannels.GET_VIDEO_FRAME_INFO, filePath, currentTime),
   showInFolder: (folderPath: string, relPath: string) =>
     ipcRenderer.invoke(AgentIpcChannels.FILE_SHOW_IN_FOLDER, folderPath, relPath),
   showContextMenu: (items: NativeContextMenuItemSpec[]) =>

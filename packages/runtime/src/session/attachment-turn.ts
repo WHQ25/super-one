@@ -48,12 +48,13 @@ export function buildAttachmentTurn(
 
 function notePath(attachment: PreparedAttachment): string {
   const name = JSON.stringify(attachment.name)
-  if (!attachment.originalPath) return `${name} → ${attachment.path ?? '(not saved locally)'}`
+  const suffix = attachment.note ? ` (${attachment.note})` : ''
+  if (!attachment.originalPath) return `${name} → ${attachment.path ?? '(not saved locally)'}${suffix}`
   // A missing original would send tools to a dead path; the user re-attaches instead.
   try { accessSync(attachment.originalPath, constants.R_OK) } catch {
     throw new AttachmentError(`The original of ${attachment.name} is no longer available. Remove it and attach it again.`)
   }
-  return `${name} → ${attachment.originalPath} (full-size original; what you see is a downscaled copy)`
+  return `${name} → ${attachment.originalPath} (full-size original; what you see is a downscaled copy)${suffix}`
 }
 
 export function attachmentPrompt(text: string, note: string): string {

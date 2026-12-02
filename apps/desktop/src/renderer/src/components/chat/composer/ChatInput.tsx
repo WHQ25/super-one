@@ -1732,10 +1732,10 @@ function SessionChatInput({
     chatInputAPI.addImageFromPath = addImageFromPath
 
     const addImageFromBase64 = useCallback(
-      async (base64: string, mimeType: string, name: string) => {
+      async (base64: string, mimeType: string, name: string, note?: string) => {
         const raw = base64.includes(',') ? base64.split(',').pop()! : base64
         const image = await buildChatImageFromBase64(raw, mimeType, name, sessionScope ?? undefined)
-        if (image) attachFile(image.attachment, image.target)
+        if (image) attachFile(note ? { ...image.attachment, note } : image.attachment, image.target)
       },
       [attachFile, sessionScope],
     )

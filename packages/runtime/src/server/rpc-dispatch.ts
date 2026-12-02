@@ -3030,6 +3030,7 @@ async function handleSessionSend(payload: unknown, ctx: RpcContext): Promise<Rpc
           ...(typeof row.name === 'string' ? { name: row.name } : {}),
           ...(typeof row.id === 'string' ? { id: row.id } : {}),
           ...(row.originalPath !== undefined ? { originalPath: row.originalPath as string } : {}),
+          ...(typeof row.note === 'string' && row.note ? { note: row.note } : {}),
         }
       })
       .filter((x): x is NonNullable<typeof x> => x != null)

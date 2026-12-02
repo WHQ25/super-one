@@ -77,6 +77,7 @@ export const VideoFileMenu: Story = {
     await expect(menu.findByRole('menuitem', { name: 'Save As' })).resolves.toBeVisible()
     await expect(menu.findByRole('menuitem', { name: 'Copy Path' })).resolves.toBeVisible()
     await expect(menu.findByRole('menuitem', { name: 'Add to Chat' })).resolves.toBeVisible()
+    await expect(menu.findByRole('menuitem', { name: 'Add Frame to Chat' })).resolves.toBeVisible()
     await expect(menu.findByRole('menuitem', { name: 'Open Folder' })).resolves.toBeVisible()
   },
 }

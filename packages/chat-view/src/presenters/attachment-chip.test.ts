@@ -68,5 +68,30 @@ describe('AttachmentChipPresenter', () => {
 
     expect(html).toContain('data-testid="attachment-chip-edit-button"')
   })
+
+  it('shows byte size, originalPath, and note in the image hover preview card', () => {
+    const html = renderToStaticMarkup(createElement(
+      UserBubblePortsProvider,
+      {
+        value: {
+          ...DEFAULT_USER_BUBBLE_PORTS,
+          ChipCard: ({ card, children }) => createElement('div', null, card, children),
+        },
+      },
+      createElement(AttachmentChipPresenter, {
+        att: {
+          name: 'demo-frame-12.34s.png',
+          mimeType: 'image/png',
+          base64: 'A'.repeat(2048),
+          originalPath: '/sync/s1/attachment/demo-frame-12.34s.png',
+          note: 'Video frame: clips/demo.mp4 @ 0:12.34 / 1:05.00, frame 371/1950, 30fps, 1920×1080',
+        },
+      }),
+    ))
+
+    expect(html).toContain('1.5 KB')
+    expect(html).toContain('/sync/s1/attachment/demo-frame-12.34s.png')
+    expect(html).toContain('Video frame: clips/demo.mp4 @ 0:12.34 / 1:05.00, frame 371/1950, 30fps, 1920×1080')
+  })
 })
 

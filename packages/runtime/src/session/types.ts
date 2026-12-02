@@ -174,6 +174,7 @@ export interface TurnImageAttachment {
   base64: string
   /** The node's copy of the full-size original when `base64` is downscaled. */
   originalPath?: string
+  note?: string
 }
 
 export interface TranscriptBlock extends MessageDisplayFields {

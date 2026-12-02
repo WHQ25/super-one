@@ -32,7 +32,7 @@ function RefreshStory({ empty = false, fail = false, narrow = false }) {
   </div>
 }
 const meta: Meta<typeof OpenCodeModelSelector> = {
-  title: 'Chat/OpenCodeModelSelector', component: OpenCodeModelSelector, parameters: { layout: 'padded' },
+  title: 'Harness/OpenCode/OpenCodeModelSelector', component: OpenCodeModelSelector, parameters: { layout: 'padded' },
 }
 export default meta
 type Story = StoryObj<typeof OpenCodeModelSelector>

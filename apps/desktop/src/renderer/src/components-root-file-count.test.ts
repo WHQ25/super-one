@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url'
 import { expect, it } from 'vitest'
 
 const MAX_ROOT_FILES: Record<string, number> = {
-  'components/': 25,
+  'components/': 23,
   'components/chat/': 58,
 }
 

@@ -8,7 +8,7 @@ import { normalizeNodeAgentSettings } from '@superone/runtime/settings'
  * window's clone dialog defaults for this machine.
  */
 export function desktopAgentSettings(
-  settings: Pick<AppSettings, 'agentPreference' | 'experimentalClaudeOpenAiChatEnabled' | 'defaultLaunchPreapprovalEnabled' | 'defaultClonePaths' | 'sessionContinuationHint'>,
+  settings: Pick<AppSettings, 'agentPreference' | 'experimentalClaudeOpenAiChatEnabled' | 'experimentalMeshEnabled' | 'defaultLaunchPreapprovalEnabled' | 'defaultClonePaths' | 'sessionContinuationHint'>,
 ): NodeAgentSettings {
   const { claude, codex } = settings.agentPreference
   const agent = normalizeNodeAgentSettings({
@@ -26,6 +26,8 @@ export function desktopAgentSettings(
       permissionPreset: codex.defaultPermissionPreset,
     },
     experimentalClaudeOpenAiChatEnabled: settings.experimentalClaudeOpenAiChatEnabled,
+    // The desktop domain's mesh gate reads this; without it the mesh never turns on here.
+    experimentalMeshEnabled: settings.experimentalMeshEnabled,
     defaultLaunchPreapprovalEnabled: settings.defaultLaunchPreapprovalEnabled,
     projectsDir: settings.defaultClonePaths.local ?? '',
   })

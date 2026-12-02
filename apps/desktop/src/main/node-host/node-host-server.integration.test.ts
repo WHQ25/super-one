@@ -413,6 +413,15 @@ const B_APP_SETTINGS = {
 } as unknown as Parameters<typeof desktopAgentSettings>[0]
 
 describe('DesktopNodeHost configuration', () => {
+  it("turns the mesh on from B's app setting through the production agent settings", async () => {
+    const { client } = await pairedDesktops(fakeCatalog(), {
+      agentSettings: () => desktopAgentSettings({ ...B_APP_SETTINGS, experimentalMeshEnabled: true }),
+    })
+    const described = await client.rpc<ExecutionEnvironmentDescriptor>('environment.descriptor')
+    expect(described.capabilities.methods).toEqual(expect.arrayContaining(['mesh.roster', 'mesh.sync', 'access.listGrants']))
+    expect(await client.rpc('mesh.roster')).toEqual({ inMesh: false, message: 'not in a mesh' })
+  })
+
   it("lets a controller edit B's session providers and automations, read its agent settings and manage its harnesses", async () => {
     const db = new Database(':memory:')
     ensureAutomationsTable(db)
@@ -432,6 +441,7 @@ describe('DesktopNodeHost configuration', () => {
         expect(described.capabilities.methods).toContain(method)
       }
       expect(described.capabilities.methods).not.toContain('settings.patch')
+      expect(described.capabilities.methods).not.toContain('mesh.roster')
 
       // Session provider profiles: the store B's window edits.
       const { provider } = await client.rpc<{ provider: { id: string } }>('sessionProviders.create', { harnessId: 'claude', name: 'Team', config: { model: 'claude-opus', apiKey: 'sk-b' } })

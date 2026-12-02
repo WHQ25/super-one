@@ -1,4 +1,3 @@
-import { MESH_ENVIRONMENT_ID_DESCRIPTION } from '@superone/shared/environment/mesh-tool-schema'
 import { z, toJSONSchema, type ZodTypeAny } from 'zod'
 import { BROWSER_LOCALHOST_DESCRIPTION } from '@superone/shared/superone-tool-descriptions'
 import type { SuperoneMcpToolDescriptor } from './superone-mcp-types'
@@ -10,7 +9,6 @@ export const browserDescriptionField = {
   description: z.string().trim().min(1).max(BROWSER_DESCRIPTION_MAX_LENGTH).describe(
     "A short, human-friendly explanation of what this action accomplishes, phrased for the end user watching. Shown in the UI in place of the raw selector. Write it in the conversation's language.",
   ),
-  environmentId: z.string().optional().describe(MESH_ENVIRONMENT_ID_DESCRIPTION),
 }
 
 export const browserTabField = {
@@ -47,18 +45,15 @@ export function makeBrowserCapturingServer(internal = false): {
   const handlers = new Map<string, BrowserToolHandler>()
   const server: CapturingServer = {
     registerTool: (name, config, handler) => {
-      const rawDesc = config.inputSchema?.description
-      const shape: Record<string, ZodTypeAny> = {
-        ...(config.inputSchema ?? {}),
-        ...(config.inputSchema && 'environmentId' in config.inputSchema ? {} : {
-          environmentId: z.string().optional().describe(MESH_ENVIRONMENT_ID_DESCRIPTION),
-        }),
-      }
+      const shape = config.inputSchema ?? {}
       const schema = z.object(shape)
       const { $schema: _schema, ...inputSchema } = toJSONSchema(schema)
       descriptors.push({ name, description: config.description, inputSchema })
-      const executionSchema = internal && rawDesc && name !== 'browser_action_save'
-        ? schema.extend({ description: rawDesc.optional() })
+      // Internal primitives serve a single agent-facing call and are not chat
+      // rows. Saved action definitions also predate narration. Keep all effect
+      // validation, including the persisted description on action_save.
+      const executionSchema = internal && shape.description && name !== 'browser_action_save'
+        ? schema.extend({ description: shape.description.optional() })
         : schema
       handlers.set(name, async (args) => {
         try {

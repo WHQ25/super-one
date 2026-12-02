@@ -1,7 +1,6 @@
 import type { HostActionSuperoneToolDescriptor } from './host-action-superone-descriptors'
-import { withMeshEnvironmentId } from './mesh-tool-schema'
 
-const HOST_ACTION_BROWSER_PERF_DESCRIPTORS_RAW: HostActionSuperoneToolDescriptor[] = [
+export const HOST_ACTION_BROWSER_PERF_DESCRIPTORS: HostActionSuperoneToolDescriptor[] = [
   {
     "name": "browser_perf",
     "description": "Profile what a page (or SuperOne itself) burns CPU on: hotspot functions by self time, plus layout/style/heap deltas. Pass `action` to measure ONE interaction: the window opens and closes around it, and a ~1s ambient baseline is subtracted. Omit `action` to profile steady state for `sampleMs` (no baseline; the only mode for target='app'). The reply flags a truncated window or a non-script bottleneck when either applies.",
@@ -87,5 +86,3 @@ const HOST_ACTION_BROWSER_PERF_DESCRIPTORS_RAW: HostActionSuperoneToolDescriptor
     }
   }
 ]
-
-export const HOST_ACTION_BROWSER_PERF_DESCRIPTORS = withMeshEnvironmentId(HOST_ACTION_BROWSER_PERF_DESCRIPTORS_RAW)

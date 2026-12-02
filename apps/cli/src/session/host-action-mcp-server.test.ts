@@ -309,6 +309,27 @@ describe('Host Action MCP server', () => {
     expect(haCalls).toEqual([])
   })
 
+  it('advertises the mesh member selector only while the host is in a mesh', async () => {
+    const terminal = { call: async () => ({ content: [{ type: 'text' as const, text: '{}' }] }) }
+    const requestHostAction = async () => ({ actionId: 'x', state: 'succeeded' as const, result: { content: [] } })
+    const properties = async (mesh: Parameters<typeof startHostActionMcpServer>[0]['mesh']) => {
+      const h = await startHostActionMcpServer({ masterToken: 'test-master-token', requestHostAction, terminal, mesh })
+      handles.push(h)
+      const { client } = await connectClient(h, 'sess-mesh')
+      const tools = (await client.listTools()).tools
+      return (name: string) => Object.keys(tools.find((tool) => tool.name === name)?.inputSchema.properties ?? {})
+    }
+    const off = await properties(() => undefined)
+    for (const name of ['browser_snapshot', 'computer_act', 'miniapp_call', 'terminal_tabs', 'read_manual']) {
+      expect(off(name), name).not.toContain('environmentId')
+    }
+    const on = await properties(() => ({ hostOffers: ['browser', 'computer', 'agent', 'ai.provider'], members: [] }))
+    for (const name of ['browser_snapshot', 'computer_act', 'miniapp_call', 'terminal_tabs']) {
+      expect(on(name), name).toContain('environmentId')
+    }
+    expect(on('read_manual')).not.toContain('environmentId')
+  })
+
   it('does not offer terminal_* where the host has no PTY runtime', async () => {
     const h = await boot(async () => ({ actionId: 'x', state: 'failed', error: { code: 'unexpected', message: 'unused' } }))
     const { client } = await connectClient(h, 'sess-no-terminal')

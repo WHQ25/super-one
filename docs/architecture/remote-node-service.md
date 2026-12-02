@@ -1795,8 +1795,7 @@ secrets.
 One experimental setting, `experimentalMeshEnabled`, gates the mesh on the
 desktop, the CLI node and the phone. It defaults off. The phone treats only
 the stored value `'1'` as on. While it is off, `mesh.*` is unserved, a
-version-2 hello is refused, and `environmentId` on a tool call stays an
-ordinary argument. The desktop Devices settings tab and the phone settings
+version-2 hello is refused, and no tool schema carries `environmentId`. The desktop Devices settings tab and the phone settings
 section mount only while the setting is on.
 
 A member has an Ed25519 roster key distinct from the node instance key that
@@ -1848,5 +1847,6 @@ fails closed. `files_read` and `files_write` still require `workspace:read`
 and `workspace:write`. `terminal_*` still requires `terminal:operate`.
 
 `environment.descriptor` lists members with what they offer and what the
-caller holds. `environment_get_info` carries that list as text so the
-hardware table stays one table.
+caller holds. While the mesh is on, `environment_get_info` carries what each
+environment offers and that member list as text columns, so the hardware
+table stays one table; otherwise its rows are unchanged.

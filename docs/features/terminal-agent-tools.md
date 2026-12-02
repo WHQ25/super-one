@@ -65,8 +65,8 @@ While experimental mesh is on and this host is in a mesh, a call may name
 another member with `environmentId`. The terminal still requires
 `terminal:operate` on that member
 ([remote-node-service.md §19](../architecture/remote-node-service.md#19-device-mesh)).
-While the setting is off, or this host is not in a mesh, `environmentId` is
-an ordinary argument and the terminal stays on this host.
+While the setting is off, or this host is not in a mesh, the tools carry no
+`environmentId` property and the terminal stays on this host.
 
 `run` types into a login shell so the tab remains usable when the command ends.
 Its initial size defaults to 120×40, `yieldMs` to 5000 (maximum 30000). It cannot

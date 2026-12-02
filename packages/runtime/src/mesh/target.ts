@@ -1,4 +1,5 @@
 import { capabilityOfTool, type CapabilityId } from '@superone/shared/environment/capability-registry'
+import { withMeshTargets } from '@superone/shared/environment/host-action-superone-descriptors'
 
 export interface MeshTargetMember {
   id: string
@@ -83,7 +84,12 @@ export function advertiseMeshTool(input: {
   }
 }
 
-export function advertisedHostTools<T extends { name: string; description?: string }>(
+/**
+ * The host tools an agent sees. Without `mesh` (setting off, or not in a
+ * mesh) they are `tools` unchanged; with it, targeted tools take
+ * `environmentId` and a tool only a member offers says it is required.
+ */
+export function advertisedHostTools<T extends { name: string; description?: string; inputSchema: Record<string, unknown> }>(
   tools: readonly T[],
   mesh?: {
     hostOffers: readonly string[]
@@ -92,7 +98,7 @@ export function advertisedHostTools<T extends { name: string; description?: stri
 ): Array<T & { description?: string }> {
   if (!mesh) return [...tools]
   const listed: Array<T & { description?: string }> = []
-  for (const tool of tools) {
+  for (const tool of withMeshTargets(tools)) {
     const capability = capabilityForTargetedTool(tool.name)
     const baseDescription = tool.description ?? ''
     const ad = advertiseMeshTool({

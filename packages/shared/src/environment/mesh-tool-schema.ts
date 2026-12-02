@@ -12,12 +12,12 @@ interface Schemed {
   inputSchema: Record<string, unknown>
 }
 
-export function withMeshEnvironmentId<T extends Schemed>(descriptors: readonly T[], force = false): T[] {
+export function withMeshEnvironmentId<T extends Schemed>(descriptors: readonly T[]): T[] {
   return descriptors.map((descriptor) => {
     const schema = descriptor.inputSchema
     if (!schema || schema.type !== 'object' || !schema.properties || typeof schema.properties !== 'object') return descriptor
     const properties = schema.properties as Record<string, unknown>
-    if (!force && Object.prototype.hasOwnProperty.call(properties, 'environmentId')) return descriptor
+    if (Object.prototype.hasOwnProperty.call(properties, 'environmentId')) return descriptor
     return {
       ...descriptor,
       inputSchema: {

@@ -1,5 +1,4 @@
 import type { HostActionSuperoneToolDescriptor } from './host-action-superone-descriptors'
-import { withMeshEnvironmentId } from './mesh-tool-schema'
 import {
   MINIAPP_CALL_APP_ID_DESCRIPTION,
   MINIAPP_CALL_DESCRIPTION,
@@ -13,7 +12,7 @@ import {
 } from '../superone-tool-descriptions'
 
 /** The fixed mini-app tools. Defined once: the desktop registrations reuse these descriptors. */
-const HOST_ACTION_MINIAPP_DESCRIPTORS_RAW: HostActionSuperoneToolDescriptor[] = [
+export const HOST_ACTION_MINIAPP_DESCRIPTORS: HostActionSuperoneToolDescriptor[] = [
   {
     name: 'miniapp_list',
     description: MINIAPP_LIST_DESCRIPTION,
@@ -53,5 +52,3 @@ const HOST_ACTION_MINIAPP_DESCRIPTORS_RAW: HostActionSuperoneToolDescriptor[] = 
     },
   },
 ]
-
-export const HOST_ACTION_MINIAPP_DESCRIPTORS = withMeshEnvironmentId(HOST_ACTION_MINIAPP_DESCRIPTORS_RAW)

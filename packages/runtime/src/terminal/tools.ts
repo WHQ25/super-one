@@ -135,7 +135,9 @@ function unknownArgsError(tool: string, args: object, actions?: unknown): Return
     }
     return null
   }
-  const top = check(args, TERMINAL_ARG_NAMES.get(tool) ?? [], ` for ${tool}`)
+  // The mesh member selector reaches a terminal tool only where it was advertised.
+  const { environmentId: _member, ...rest } = args as Record<string, unknown>
+  const top = check(rest, TERMINAL_ARG_NAMES.get(tool) ?? [], ` for ${tool}`)
   if (top) return top
   if (Array.isArray(actions)) {
     for (const [i, action] of actions.entries()) {

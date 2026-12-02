@@ -34,7 +34,7 @@ import { collabAgentDetail, collabAgentSummary, unknownCollabAgentMessage } from
 import { SESSION_CLEANUP_HOST_ACTION_DEADLINE_MS } from '@superone/shared/session-cleanup'
 import { HOST_ACTION_TERMINAL_DESCRIPTORS } from '@superone/shared/environment/host-action-terminal-descriptors'
 import { HOST_ACTION_BOT_NOTIFY_DESCRIPTORS } from '@superone/shared/environment/host-action-bot-descriptors'
-import type { HostActionSuperoneToolDescriptor } from '@superone/shared/environment/host-action-superone-descriptors'
+import { withMeshTargets, type HostActionSuperoneToolDescriptor } from '@superone/shared/environment/host-action-superone-descriptors'
 import { WIDGET_SAVE_DESCRIPTOR } from '@superone/shared/environment/host-action-widget-descriptors'
 import type { SessionBotOwner } from '@superone/runtime/session'
 import { executeSessionHostTool } from '@superone/runtime/mesh'
@@ -153,11 +153,12 @@ export function createHostActionMcpServer(
 ): McpServer {
   const server = new McpServer({ name: 'superone-host-action', version: '1.0.0' })
   const memory = opts?.memory ?? new InteractionMemoryStore()
+  const mesh = opts?.mesh?.()
   registerHostActionTools(server, superoneSessionId, requestHostAction, {
     resolveHarnessId: opts?.resolveHarnessId,
     memory,
     resolveProjectPath: opts?.resolveProjectPath,
-    mesh: opts?.mesh?.(),
+    mesh,
     nodeHome: opts?.nodeHome,
     useLocalHostTools: opts?.useLocalHostTools,
   })
@@ -170,7 +171,7 @@ export function createHostActionMcpServer(
     server.registerTool(def.name, { description: def.description, inputSchema: jsonSchemaToZodShape(def.inputSchema) },
       (args, extra) => executeInteractionMemoryTool(def.name, args, memoryFor(), extra.signal))
   }
-  if (opts?.terminal) registerNodeTerminalTools(server, superoneSessionId, opts.terminal)
+  if (opts?.terminal) registerNodeTerminalTools(server, superoneSessionId, opts.terminal, mesh !== undefined)
   const owner = opts?.resolveBotOwner?.(superoneSessionId)
   if (owner && owner.role !== 'work') {
     registerBotHostTools(server, superoneSessionId, requestHostAction)
@@ -362,8 +363,9 @@ export function registerNodeTerminalTools(
   server: McpServer,
   superoneSessionId: string,
   terminal: NodeTerminalToolHandlers,
+  inMesh = false,
 ): void {
-  for (const descriptor of HOST_ACTION_TERMINAL_DESCRIPTORS) {
+  for (const descriptor of inMesh ? withMeshTargets(HOST_ACTION_TERMINAL_DESCRIPTORS) : HOST_ACTION_TERMINAL_DESCRIPTORS) {
     server.registerTool(
       descriptor.name,
       { description: descriptor.description, inputSchema: jsonSchemaToZodShape(descriptor.inputSchema) },

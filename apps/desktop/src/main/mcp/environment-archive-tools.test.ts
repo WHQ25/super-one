@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { decode } from '@toon-format/toon'
 import { createEnvironmentArchiveTools, environmentRow, setOtherMachinesPolicy } from './environment-archive-tools'
 import type { EnvironmentListItem } from '@superone/shared/environment'
+import { setActiveMeshDomain } from '../node-host/mesh-domain-ref'
 
 const mocks = vi.hoisted(() => ({ list: vi.fn(), connect: vi.fn(), archive: vi.fn(), owner: vi.fn(), liveStatus: vi.fn(), localContext: vi.fn(), usage: vi.fn(), localUsage: vi.fn() }))
 vi.mock('./artifact-registry', () => ({ currentCallOwner: mocks.owner }))
@@ -30,8 +31,8 @@ describe('environment archive tools', () => {
       state: 'connected',
       endpointProfiles: [],
       meshMembers: members,
-    } as EnvironmentListItem, true)
-    expect(row.members).toEqual(members)
+    } as EnvironmentListItem, true, true)
+    expect(row).toHaveProperty('members', members)
     expect(environmentRow({
       connectionId: 'local',
       environmentId: 'desktop',
@@ -39,7 +40,16 @@ describe('environment archive tools', () => {
       kind: 'local',
       state: 'connected',
       endpointProfiles: [],
-    } as EnvironmentListItem, true)).not.toHaveProperty('members')
+    } as EnvironmentListItem, true, true)).not.toHaveProperty('members')
+    expect(environmentRow({
+      connectionId: 'local',
+      environmentId: 'desktop',
+      label: 'Desktop',
+      kind: 'local',
+      state: 'connected',
+      endpointProfiles: [],
+      meshMembers: members,
+    } as EnvironmentListItem, true)).toEqual({ environmentId: 'desktop', label: 'Desktop', isLocal: true, state: 'connected', searchable: true })
   })
 
   it('uses the Host Action caller as localhost, rather than the desktop executor', async () => {
@@ -80,8 +90,6 @@ describe('environment archive tools', () => {
     expect(value.sessions[0].isSelf).toBe(false)
   })
   it('lists hardware and free memory as flat rows, null where a node cannot say', async () => {
-    // Browser and computer use are offered only with a display; pin one so a headless CI host matches a desktop.
-    vi.stubEnv('DISPLAY', ':0')
     mocks.list.mockResolvedValue([
       { connectionId: 'local', environmentId: 'desktop', kind: 'local', label: 'Desktop', state: 'connected', platform: { os: 'darwin', arch: 'arm64' } },
       { connectionId: 'old', environmentId: 'old', kind: 'remote', label: 'Old node', state: 'connected', platform: { os: 'linux', arch: 'x64' }, capabilities: { harnessIds: ['codex'] } },
@@ -93,7 +101,7 @@ describe('environment archive tools', () => {
     const text = (await createEnvironmentArchiveTools('local-session').environmentGetInfo()).content[0].text
     expect(text).toMatch(/^environments\[4\]\{/)
     const rows = (decode(text) as { environments: Array<Record<string, unknown>> }).environments
-    expect(rows[0]).toEqual({ environmentId: 'desktop', label: 'Desktop', isLocal: true, state: 'connected', searchable: true, os: 'macOS 26.0', arch: 'arm64', cpu: 'Apple M3 Max, 16 cores', gpus: 'Apple M3 Max', memoryGb: 64, freeMemoryGb: 8, offered: 'agent,browser,computer,access', members: '' })
+    expect(rows[0]).toEqual({ environmentId: 'desktop', label: 'Desktop', isLocal: true, state: 'connected', searchable: true, os: 'macOS 26.0', arch: 'arm64', cpu: 'Apple M3 Max, 16 cores', gpus: 'Apple M3 Max', memoryGb: 64, freeMemoryGb: 8 })
     expect(rows[1]).toMatchObject({ environmentId: 'old', os: 'linux', cpu: null, memoryGb: null, freeMemoryGb: null })
     expect(rows[2]).toMatchObject({ environmentId: 'gpu', os: 'Ubuntu 24.04 LTS', cpu: '32 cores', gpus: 'NVIDIA GA102 [GeForce RTX 3090]', memoryGb: 128, freeMemoryGb: 100 })
     expect(rows[3]).toMatchObject({ environmentId: 'off', state: 'disconnected', os: null, freeMemoryGb: null })
@@ -120,9 +128,20 @@ describe('environment archive tools', () => {
   it('reads only the named environments, and only their identity when include is empty', async () => {
     const tools = createEnvironmentArchiveTools('local-session')
     const one = decode((await tools.environmentGetInfo({ environmentIds: ['node'], include: [] })).content[0].text) as { environments: Array<Record<string, unknown>> }
-    expect(one.environments).toEqual([{ environmentId: 'node', label: 'Node', isLocal: false, state: 'connected', searchable: true, offered: '', members: '' }])
+    expect(one.environments).toEqual([{ environmentId: 'node', label: 'Node', isLocal: false, state: 'connected', searchable: true }])
     expect(mocks.localContext).not.toHaveBeenCalled()
     expect(mocks.liveStatus).not.toHaveBeenCalled()
+
+    // Browser and computer use are offered only with a display; pin one so a headless CI host matches a desktop.
+    vi.stubEnv('DISPLAY', ':0')
+    setActiveMeshDomain({ nodeHome: '/unused', memberFingerprint: 'self', experimentalMeshEnabled: () => true, inMesh: () => true })
+    try {
+      const both = decode((await tools.environmentGetInfo({ include: [] })).content[0].text) as { environments: Array<Record<string, unknown>> }
+      expect(both.environments[0]).toEqual({ environmentId: 'desktop', label: 'Desktop', isLocal: true, state: 'connected', searchable: true, offered: 'agent,browser,computer,access', members: '' })
+      expect(both.environments[1]).toEqual({ environmentId: 'node', label: 'Node', isLocal: false, state: 'connected', searchable: true, offered: '', members: '' })
+    } finally {
+      setActiveMeshDomain(null)
+    }
     const missing = await tools.environmentGetInfo({ environmentIds: ['nope'] })
     expect(missing.isError).toBe(true)
     expect(missing.content[0].text).toMatch(/Unknown environment: nope/)

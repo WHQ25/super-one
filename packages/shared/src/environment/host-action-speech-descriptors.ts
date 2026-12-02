@@ -1,5 +1,4 @@
 import type { HostActionSuperoneToolDescriptor } from './host-action-superone-descriptors'
-import { withMeshEnvironmentId } from './mesh-tool-schema'
 import {
   GENERATE_SPEECH_DESCRIPTION,
   LIST_SPEECH_PROVIDERS_DESCRIPTION,
@@ -7,7 +6,7 @@ import {
   TRANSCRIBE_SPEECH_DESCRIPTION,
 } from '../superone-tool-descriptions'
 
-const HOST_ACTION_SPEECH_DESCRIPTORS_RAW: HostActionSuperoneToolDescriptor[] = [
+export const HOST_ACTION_SPEECH_DESCRIPTORS: HostActionSuperoneToolDescriptor[] = [
   {
     name: 'speech_list_providers',
     description: LIST_SPEECH_PROVIDERS_DESCRIPTION,
@@ -54,5 +53,3 @@ const HOST_ACTION_SPEECH_DESCRIPTORS_RAW: HostActionSuperoneToolDescriptor[] = [
     },
   },
 ]
-
-export const HOST_ACTION_SPEECH_DESCRIPTORS = withMeshEnvironmentId(HOST_ACTION_SPEECH_DESCRIPTORS_RAW)

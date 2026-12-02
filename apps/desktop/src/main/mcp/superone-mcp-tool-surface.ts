@@ -1,4 +1,6 @@
 import { getConfigResourceServices } from './config-resource-services'
+import { withMeshTargets } from '@superone/shared/environment/host-action-superone-descriptors'
+import { meshActiveDomain } from '../node-host/mesh-domain-ref'
 import { hostToolReach } from './host-tool-reach'
 import { createEnvironmentArchiveTools } from './environment-archive-tools'
 import { logToolFailure } from './tool-error-log'
@@ -95,7 +97,7 @@ export function listSuperoneMcpTools(sessionId: string): SuperoneMcpToolDescript
   }
   // Mini-app tools are no longer listed per-app — fixed miniapp_list / miniapp_call only.
   void sessionId
-  return tools
+  return meshActiveDomain() ? withMeshTargets(tools) : tools
 }
 
 /**

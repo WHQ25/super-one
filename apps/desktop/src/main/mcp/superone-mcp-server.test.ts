@@ -81,6 +81,7 @@ import {
   setCodexManagedCapabilityPolicy,
 } from '../codex/codex-managed-capability-policy'
 import { LAUNCH_PERMISSION_MODE_DESCRIPTION } from './superone-mcp-builtin-defs'
+import { setActiveMeshDomain } from '../node-host/mesh-domain-ref'
 import type { ZodArray, ZodObject, ZodOptional, ZodRawShape, ZodTypeAny } from 'zod'
 import { AgentIpcChannels } from '@superone/shared/agent-types'
 import type { MiniAppToolDefinition, MiniAppToolInterceptOpenRequest } from '@superone/shared/miniapp-types'
@@ -462,6 +463,44 @@ describe('tool handler rejects closed app', () => {
       expect.any(String),
     )
     expect(result.content[0].text).toContain('"ok":true')
+  })
+})
+
+describe('mesh member selector', () => {
+  const targeted = ['browser_snapshot', 'miniapp_call', 'terminal_tabs', 'media_generate_image', 'speech_transcribe']
+  const listedProperties = (name: string) => {
+    const tool = listSuperoneMcpTools(PROJ_A).find((item) => item.name === name)
+    expect(tool, name).toBeTruthy()
+    return Object.keys((tool!.inputSchema as { properties?: object }).properties ?? {})
+  }
+  const registeredProperties = (name: string) => {
+    const call = mockRegisterTool.mock.calls.find(([registered]) => registered === name)
+    expect(call, `${name} was never registered`).toBeTruthy()
+    return Object.keys((call![1] as { inputSchema?: Record<string, ZodTypeAny> }).inputSchema ?? {})
+  }
+  const recreate = () => {
+    disposeSuperoneMcpServer(PROJ_A)
+    mockRegisterTool.mockClear()
+    createSuperoneMcpServer(PROJ_A)
+  }
+  afterEach(() => setActiveMeshDomain(null))
+
+  it('is not advertised while the mesh setting is off or this desktop is in no mesh', () => {
+    for (const [enabled, inMesh] of [[false, true], [true, false]] as const) {
+      setActiveMeshDomain({ nodeHome: '/unused', memberFingerprint: 'self', experimentalMeshEnabled: () => enabled, inMesh: () => inMesh })
+      recreate()
+      for (const name of targeted) expect(listedProperties(name), name).not.toContain('environmentId')
+      for (const name of ['browser_snapshot', 'miniapp_call']) expect(registeredProperties(name), name).not.toContain('environmentId')
+    }
+  })
+
+  it('is advertised on targeted tools only while this desktop is in a mesh', () => {
+    setActiveMeshDomain({ nodeHome: '/unused', memberFingerprint: 'self', experimentalMeshEnabled: () => true, inMesh: () => true })
+    recreate()
+    for (const name of targeted) expect(listedProperties(name), name).toContain('environmentId')
+    for (const name of ['browser_snapshot', 'miniapp_call']) expect(registeredProperties(name), name).toContain('environmentId')
+    expect(listedProperties('read_manual')).not.toContain('environmentId')
+    expect(registeredProperties('session_collab_request')).not.toContain('environmentId')
   })
 })
 

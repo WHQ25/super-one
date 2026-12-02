@@ -1,7 +1,6 @@
 import type { HostActionSuperoneToolDescriptor } from './host-action-superone-descriptors'
-import { withMeshEnvironmentId } from './mesh-tool-schema'
 
-const HOST_ACTION_DEVICE_DESCRIPTORS_RAW: HostActionSuperoneToolDescriptor[] = [
+export const HOST_ACTION_DEVICE_DESCRIPTORS: HostActionSuperoneToolDescriptor[] = [
   {
     "name": "device_list",
     "description": "Browse the devices this machine can offer, one tier at a time. No arguments: what is running, what this project used before, and which kinds exist. kind: its models. model: its devices, one per runtime, with ids. Prefer a running or recent one — attaching is instant, a cold boot costs ~20s. Free: it grants nothing and boots nothing.",
@@ -631,5 +630,3 @@ const HOST_ACTION_DEVICE_DESCRIPTORS_RAW: HostActionSuperoneToolDescriptor[] = [
     }
   }
 ]
-
-export const HOST_ACTION_DEVICE_DESCRIPTORS = withMeshEnvironmentId(HOST_ACTION_DEVICE_DESCRIPTORS_RAW)

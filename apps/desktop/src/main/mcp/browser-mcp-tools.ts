@@ -43,7 +43,6 @@ import {
   rememberWebMcpTrust,
   type WebMcpToolBody,
 } from './webmcp-trust'
-import { withMeshEnvironmentId } from '@superone/shared/environment/mesh-tool-schema'
 import { jsonSchemaToZodShape } from './json-schema-zod'
 import {
   BROWSER_TOOLS_CALL_DESCRIPTION,
@@ -651,9 +650,8 @@ export function getBrowserToolDescriptors(): SuperoneMcpToolDescriptor[] {
   const captured = surface === 'compact'
     ? captureCompactTools('__descriptor__', webMcpEnabled, jevEnabled)
     : captureLegacyTools('__descriptor__', webMcpEnabled, jevEnabled)
-  const descriptors = withMeshEnvironmentId(captured.descriptors, true)
-  browserToolDescriptors.set(cacheKey, descriptors)
-  return descriptors
+  browserToolDescriptors.set(cacheKey, captured.descriptors)
+  return captured.descriptors
 }
 
 export async function executeBrowserTool(

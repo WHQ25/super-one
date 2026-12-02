@@ -1,5 +1,4 @@
 import type { HostActionSuperoneToolDescriptor } from './host-action-superone-descriptors'
-import { withMeshEnvironmentId } from './mesh-tool-schema'
 import {
   LIST_MEDIA_PROVIDERS_DESCRIPTION,
   GENERATE_IMAGE_DESCRIPTION,
@@ -7,7 +6,7 @@ import {
   VIDEO_STATUS_DESCRIPTION
 } from '../superone-tool-descriptions'
 
-const HOST_ACTION_MEDIA_DESCRIPTORS_RAW: HostActionSuperoneToolDescriptor[] = [
+export const HOST_ACTION_MEDIA_DESCRIPTORS: HostActionSuperoneToolDescriptor[] = [
   {
     "name": "media_list_providers",
     "description": LIST_MEDIA_PROVIDERS_DESCRIPTION,
@@ -170,5 +169,3 @@ const HOST_ACTION_MEDIA_DESCRIPTORS_RAW: HostActionSuperoneToolDescriptor[] = [
     }
   }
 ]
-
-export const HOST_ACTION_MEDIA_DESCRIPTORS = withMeshEnvironmentId(HOST_ACTION_MEDIA_DESCRIPTORS_RAW)

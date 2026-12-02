@@ -16,6 +16,7 @@ import { HOST_ACTION_BROWSER_PERF_DESCRIPTORS } from './host-action-browser-perf
 import { HOST_ACTION_TERMINAL_DESCRIPTORS } from './host-action-terminal-descriptors'
 import { HOST_ACTION_LAYOUT_DESCRIPTORS } from './host-action-layout-descriptors'
 import { HOST_ACTION_MCP_APP_DESCRIPTORS } from './host-action-mcp-app-descriptors'
+import { withMeshEnvironmentId } from './mesh-tool-schema'
 
 export interface HostActionSuperoneToolDescriptor {
   name: string
@@ -43,3 +44,28 @@ export const HOST_ACTION_SUPERONE_TOOL_DESCRIPTORS: HostActionSuperoneToolDescri
   ...HOST_ACTION_DEVICE_DESCRIPTORS,
   ...HOST_ACTION_BROWSER_PERF_DESCRIPTORS,
 ]
+
+/** Tools a mesh member can run for another member (`remote-node-service.md` §19). */
+const MESH_TARGETED_TOOL_NAMES: ReadonlySet<string> = new Set([
+  ...HOST_ACTION_MEDIA_DESCRIPTORS,
+  ...HOST_ACTION_SPEECH_DESCRIPTORS,
+  ...HOST_ACTION_BROWSER_DESCRIPTORS,
+  ...HOST_ACTION_MINIAPP_DESCRIPTORS,
+  ...HOST_ACTION_COMPUTER_DESCRIPTORS,
+  ...HOST_ACTION_TERMINAL_DESCRIPTORS,
+  ...HOST_ACTION_DEVICE_DESCRIPTORS,
+  ...HOST_ACTION_BROWSER_PERF_DESCRIPTORS,
+].map((descriptor) => descriptor.name))
+
+export function isMeshTargetedTool(name: string): boolean {
+  return MESH_TARGETED_TOOL_NAMES.has(name)
+}
+
+/**
+ * `descriptors` with the `environmentId` member selector on each mesh-targeted
+ * tool. Only for a host where the mesh setting is on and that is in a mesh;
+ * everywhere else the schemas carry no such property.
+ */
+export function withMeshTargets<T extends { name: string; inputSchema: Record<string, unknown> }>(descriptors: readonly T[]): T[] {
+  return descriptors.map((descriptor) => (isMeshTargetedTool(descriptor.name) ? withMeshEnvironmentId([descriptor])[0]! : descriptor))
+}

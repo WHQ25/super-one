@@ -1,4 +1,5 @@
 import { isEnvironment } from '@superone/shared/environment/client-view'
+import { meshActiveDomain } from '../node-host/mesh-domain-ref'
 import { defaultHostProbes, deriveOffered, servesMethod } from '@superone/shared/environment'
 import { decode, encode } from '@toon-format/toon'
 import type { ArchiveToolResult, SessionArchiveTool } from '@superone/shared/session-archive'
@@ -53,10 +54,11 @@ export function createEnvironmentArchiveTools(sessionId: string, connectionId?: 
           if (refusal && args.environmentIds) throw new Error(refusal)
           if (refusal) selected = selected.filter(item => item.environmentId === source.environmentId)
         }
+        const mesh = meshActiveDomain() !== null
         const rows = await Promise.all(selected.map(async (item) => {
-          const row = environmentRow(item, item.environmentId === source.environmentId)
+          const row = environmentRow(item, item.environmentId === source.environmentId, mesh)
           const full = include.has('hardware') ? { ...row, ...hardwareColumns(await readHardware(host, item)) } : row
-          return flattenInfoRow(full)
+          return mesh ? flattenInfoRow(full) : full
         }))
         const usage = include.has('usage') ? (await Promise.all(selected.map(item => readUsage(host, item)))).flat() : null
         return { content: [{ type: 'text', text: encode({ environments: rows, ...(usage ? { usage } : {}) }) }] }
@@ -121,14 +123,22 @@ function flattenInfoRow(row: { offered?: ReadonlyArray<{ id?: string; state?: st
   }
 }
 
-/** Identity columns every `environment_get_info` row carries. */
-export function environmentRow(item: EnvironmentListItem, isLocal: boolean) {
-  return {
+/**
+ * Identity columns every `environment_get_info` row carries; with `mesh` (the
+ * setting is on and this desktop is in a mesh) also what each environment
+ * offers and its mesh members.
+ */
+export function environmentRow(item: EnvironmentListItem, isLocal: boolean, mesh = false) {
+  const identity = {
     environmentId: item.environmentId,
     label: item.label,
     isLocal,
     state: item.state,
     searchable: item.kind === 'local' || servesMethod(item.capabilities, 'session.archive'),
+  }
+  if (!mesh) return identity
+  return {
+    ...identity,
     offered: item.capabilities?.offered ?? (isLocal
       ? deriveOffered({ methods: item.capabilities?.methods ?? [], inProcess: true, probes: defaultHostProbes() })
       : []),

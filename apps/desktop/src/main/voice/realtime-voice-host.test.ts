@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentEvent } from '@superone/shared/agent-types'
-import type { Session } from './types'
+import type { Session } from '../session/types'
 import { RealtimeVoiceHost, type VoiceEndpoint } from './realtime-voice-host'
 
 const offer = { sdp: 'v=0\r\na=ice-pwd:private-offer' }

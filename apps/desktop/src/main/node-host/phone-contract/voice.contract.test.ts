@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentEvent } from '@superone/shared/agent-types'
 import type { VoiceStatus } from '@superone/shared/realtime-voice'
-import { RealtimeVoiceHost } from '../../session/realtime-voice-host'
+import { RealtimeVoiceHost } from '../../voice/realtime-voice-host'
 import { createPhoneMethods } from '../../remote/phone-methods'
 import type { Session } from '../../session/types'
 import { connectPhone, phoneDomain } from '../phone-endpoint-test-fixtures'

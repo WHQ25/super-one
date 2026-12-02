@@ -1,6 +1,6 @@
 import { registerBotIpc, unregisterBotIpc } from '../bots/bot-ipc'
 import { readDefaultSessionPrefs } from '../session/session-preferences'
-import { preferredVoiceRequest, readyWindowVoice, windowVoiceEndpoint, windowVoiceSeat } from './realtime-voice-control'
+import { preferredVoiceRequest, readyWindowVoice, windowVoiceEndpoint, windowVoiceSeat } from '../voice/realtime-voice-control'
 import { codexAccountStore } from '../codex/codex-account-store'
 import { resolveProjectExtraDirs } from '@superone/shared/project-extra-dirs'
 import { findAttachment } from '../remote/attachment-thumbnail'

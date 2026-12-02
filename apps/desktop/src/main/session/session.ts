@@ -1,6 +1,6 @@
 import { isAcpProtocolHarness } from '@superone/shared/acp-brand'
 import { isAcpEffortConfigId } from '@superone/shared/effort-labels'
-import { RealtimeVoiceInterest } from './realtime-voice-interest'
+import { RealtimeVoiceInterest } from '../voice/realtime-voice-interest'
 import { extractSpokenSummary, visibleAssistantText } from '@superone/shared/voice-delegation'
 import { assertVoiceAccount } from '@superone/shared/realtime-voice'
 import { McpAppsError, type McpAppsBinding, type McpAppOrigin, type McpAppsProvider } from '@superone/shared/mcp-apps'

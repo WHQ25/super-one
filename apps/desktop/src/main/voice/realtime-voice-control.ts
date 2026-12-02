@@ -4,7 +4,7 @@ import type { VoiceIdentity } from '@superone/shared/realtime-voice'
 import type { SessionManagerImpl } from '../session/session-manager'
 import type { Session } from '../session/types'
 import type { VoiceSeat } from '@superone/shared/realtime-voice-admission'
-import type { VoiceEndpoint } from '../session/realtime-voice-host'
+import type { VoiceEndpoint } from './realtime-voice-host'
 
 export function preferredVoiceRequest(request: RealtimeVoiceStartRequest, preferred: string): RealtimeVoiceStartRequest {
   return request.voice || !preferred ? request : { ...request, voice: preferred }

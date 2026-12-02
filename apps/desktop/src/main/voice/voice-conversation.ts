@@ -10,9 +10,9 @@ import {
 } from '@superone/shared/voice-delegation'
 import log from '../logger'
 import { getEnvironmentHost } from '../environment/environment-host'
-import { enqueueSessionQueueOp, queuedSteerCommand } from './session-queue'
+import { enqueueSessionQueueOp, queuedSteerCommand } from '../session/session-queue'
 import { subscribeVoiceRemoteEvents } from './voice-remote-events'
-import type { Session } from './types'
+import type { Session } from '../session/types'
 
 export type { VoiceMirrorMessage }
 

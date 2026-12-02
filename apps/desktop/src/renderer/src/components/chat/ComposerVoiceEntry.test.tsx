@@ -6,7 +6,7 @@ import type { AgentEvent, RealtimeVoiceStartRequest } from '@superone/shared/age
 import type { VoiceStatus } from '@superone/shared/realtime-voice'
 import { useCodexRealtimeViewStore } from '@/stores/codex-realtime-view'
 import { pauseRealtimeCall, resetRealtimeCallForTests, useRealtimeCallStore } from '@/stores/realtime-call'
-import { VOICE_READY_CUE_MIC_GUARD_MS } from '@/lib/audio-cue'
+import { VOICE_READY_CUE_MIC_GUARD_MS } from '@superone/shared/audio-cue'
 import { prepareComposerSession } from '@/lib/prepare-composer-session'
 import { ComposerVoiceEntry } from './ComposerVoiceEntry'
 import { RealtimeCallControls } from './RealtimeCallControls'
@@ -20,8 +20,8 @@ const playback = vi.hoisted(() => ({ connect: vi.fn(async () => {}), pause: vi.f
 vi.mock('@/lib/realtime-audio', () => ({ BufferedVoicePlayback: class {
   connect = playback.connect; pause = playback.pause; resume = playback.resume; close = playback.close
 } }))
-vi.mock('@/lib/audio-cue', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/lib/audio-cue')>()),
+vi.mock('@superone/shared/audio-cue', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@superone/shared/audio-cue')>()),
   playVoiceReadyCue,
 }))
 

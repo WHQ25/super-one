@@ -8,7 +8,7 @@ import { bundleViewerScript } from './viewer-page'
 
 // Render the real desktop synthesis offline; no recording, service or live playback.
 const root = resolve(import.meta.dirname, '../../..')
-const source = await bundleViewerScript('../desktop/src/renderer/src/lib/audio-cue.ts', [], 'voice cue')
+const source = await bundleViewerScript('../../packages/shared/src/audio-cue.ts', [], 'voice cue')
 const browser = await chromium.launch()
 try {
   const page = await browser.newPage()

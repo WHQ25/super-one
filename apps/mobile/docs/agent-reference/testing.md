@@ -69,6 +69,11 @@ A local Wrangler relay has no R2 and answers `503 R2 not configured` to file-tra
 URL requests (`apps/relay/src/index.ts`). Relay-staged downloads and uploads (past the
 512 KiB inline RPC) therefore need an R2-enabled relay to succeed; LAN transfers do not.
 
+## Previews and stories
+
+The native preview (`src/preview`, see [README.preview.md](../../README.preview.md))
+is the mobile UI catalog. No Storybook loads `*.stories.tsx` here, so add one only
+for fixtures that the preview or tests import.
 
 ## Maestro
 

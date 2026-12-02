@@ -66,6 +66,15 @@ Shared story layout lives in `src/renderer/src/components/story-helpers.tsx`:
 outside its popover, and the `withWidth(px)` decorator. Use them instead of
 local copies; add a helper there once a third story needs it.
 
+The preview's Theme and Language toolbars render every story in light, dark,
+English and Chinese, so do not add per-theme or per-language exports, `dark`
+wrappers or `globals.theme`/`globals.locale` pins; Playwright sets them in the
+URL (`&globals=theme:dark;locale:zh`). A component that takes `scheme` or
+`locale` as a prop reads it from `context.globals` in the meta `render`. Add a
+separate story only for a distinct state, or for a layout risk the toolbar
+languages cannot show, named for that risk. Pin a theme only when the play
+function asserts theme-specific behaviour.
+
 Story titles read `<Area>/[<Group>/]<Component>[/<Scenario>]`:
 
 - Area is the product area the component lives in: its renderer folder

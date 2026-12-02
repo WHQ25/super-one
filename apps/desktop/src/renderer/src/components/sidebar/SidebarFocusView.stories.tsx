@@ -17,7 +17,7 @@ import {
   sidebarFocusCrumbs,
   useSidebarFocusStore,
   type SidebarFocus,
-} from './sidebar-focus'
+} from '@/stores/sidebar-focus'
 
 import { focusEnvironments, focusFork, focusLocal, focusRemote, focusSessions, focusSessionEntry, focusSettled } from './project-focus.fixtures'
 

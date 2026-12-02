@@ -8,7 +8,7 @@ import { PinnedSessionRow } from '@/components/sidebar/PinnedSessionRow'
 import { SidebarCollapse } from '@/components/sidebar/SidebarCollapse'
 import { SidebarFocusView } from '@/components/sidebar/SidebarFocusView'
 import { SidebarSectionLabel } from '@/components/sidebar/SidebarSectionLabel'
-import { applySidebarFocus, useSidebarFocusStore } from '@/components/sidebar/sidebar-focus'
+import { applySidebarFocus, useSidebarFocusStore } from '@/stores/sidebar-focus'
 import { MultiHostEnvironmentScroll } from './MultiHostEnvironmentScroll'
 
 function makeCheckout(

@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RecentFolder, SessionHistoryEntry } from '@superone/shared/agent-types'
 import { ProjectSidebarRow } from './ProjectSidebarRow'
-import { useSidebarFocusStore } from './sidebar-focus'
+import { useSidebarFocusStore } from '../../stores/sidebar-focus'
 
 const folder: RecentFolder = {
   id: 'local',

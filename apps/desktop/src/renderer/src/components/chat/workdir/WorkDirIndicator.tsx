@@ -31,7 +31,7 @@ import {
   switchComposerToCheckout,
   useComposerLocation,
   writeFocusedSelection,
-} from './composer-location'
+} from '@/lib/composer/composer-location'
 import { EnvironmentKindIcon } from '@/components/sidebar/multi-host/EnvironmentSectionHeader'
 import type { EnvironmentConnection, EnvironmentKind } from '@/lib/multi-host/types'
 import type { NodeLinkPath } from '@superone/shared/environment/node-route'

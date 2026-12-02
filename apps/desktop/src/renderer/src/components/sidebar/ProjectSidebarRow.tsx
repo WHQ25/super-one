@@ -31,7 +31,7 @@ import { SettledSection } from './SettledSection'
 import { SidebarCollapse, SidebarHeightMorph } from './SidebarCollapse'
 import { foldProjectSettled } from './sidebar-section-collapse'
 import { recordSidebarFocusClick, shouldAllowSidebarFocusDoubleClick } from './sidebar-double-click'
-import { focusProject } from './sidebar-focus'
+import { focusProject } from '@/stores/sidebar-focus'
 
 const EMPTY_SETTLED_SESSIONS: PinnedSessionEntry[] = []
 

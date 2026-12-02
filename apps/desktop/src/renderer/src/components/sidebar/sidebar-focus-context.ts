@@ -3,7 +3,7 @@ import type { PinnedSessionEntry } from '@superone/shared/agent-types'
 import { parseRemoteProjectKey, projectBelongsToHost } from '@superone/shared/remote-resource-key'
 import { projectFocusPaths } from '@/lib/multi-host/project-focus'
 import type { HostCheckout } from '@/lib/multi-host/types'
-import type { SidebarFocus } from './sidebar-focus'
+import type { SidebarFocus } from '@/stores/sidebar-focus'
 
 interface FocusEnvironment {
   environmentId: string

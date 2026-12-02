@@ -32,7 +32,7 @@ import { ProjectHoverCard } from '@/components/sidebar/multi-host/ProjectHoverCa
 import { SessionHoverCardTrigger, sidebarHoverCardRowClass } from '@/components/sidebar/multi-host/SessionHoverCard'
 import { SidebarHoverChevron, sidebarRowActionsClass } from '@/components/sidebar/hover-disclosure'
 import { EnvironmentSectionHeader } from './EnvironmentSectionHeader'
-import { focusEnvironment } from '@/components/sidebar/sidebar-focus'
+import { focusEnvironment } from '@/stores/sidebar-focus'
 import { chainSessionListWheel, heightSections, multiHostProjectListMaxHeights, SESSION_LIST_SCROLL_CLASS, type MultiHostHeights, type MultiHostSectionMeasure, type ProjectFocusListMax } from '@/components/sidebar/session-list-scroll'
 
 export const MultiHostListMountContext = createContext<(() => void) | null>(null)

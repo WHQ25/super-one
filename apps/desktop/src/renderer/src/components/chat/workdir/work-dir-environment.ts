@@ -5,7 +5,7 @@ import { repoIdentityRemote } from '@superone/shared/git-remote-url'
 import type { NodeLinkPath } from '@superone/shared/environment/node-route'
 import { parseRemoteProjectKey, remoteProjectKey } from '@superone/shared/remote-resource-key'
 import { environmentIdForProjectKey } from '@superone/shared/session-location'
-import { switchComposerToCheckout } from './composer-location'
+import { switchComposerToCheckout } from '@/lib/composer/composer-location'
 
 export type WorkDirEnvironmentRowKind =
   | 'current'

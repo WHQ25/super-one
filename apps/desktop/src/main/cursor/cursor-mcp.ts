@@ -20,7 +20,7 @@ export function buildCursorMcpServers(
 ): Record<string, CursorMcpServerConfig> {
   const servers: Record<string, CursorMcpServerConfig> = {}
 
-  for (const config of withBotMcpServers(listMcpConfigs(cwd), superoneSessionId)) {
+  for (const config of withBotMcpServers(listMcpConfigs(cwd), superoneSessionId, cwd)) {
     if (config.disabled) continue
     if (config.name === SUPERONE_MCP_NAME || getCompatSession(superoneSessionId)?.omittedServers.has(config.name)) continue
     const mapped = toCursorMcpConfig(config)

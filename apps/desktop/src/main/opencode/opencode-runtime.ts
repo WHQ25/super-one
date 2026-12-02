@@ -81,7 +81,7 @@ export async function syncMcpServers<T>(
   previousNames: Set<string>,
 ): Promise<Set<string>> {
   const configs = new Map(
-    withBotMcpServers(listMcpConfigs(cwd), sessionId).flatMap((config) => {
+    withBotMcpServers(listMcpConfigs(cwd), sessionId, cwd).flatMap((config) => {
       if (config.name === SUPERONE_MCP_NAME) return []
       const mapped = registrar.toConfig(config, false)
       return mapped ? [[config.name, mapped] as const] : []

@@ -1,6 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, userEvent, within } from 'storybook/test'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { RoomView } from './RoomView'
+import { CopyableMarkdown } from '../chat/CopyableMarkdown'
+import { fileLinkComponents } from '../chat/chat-markdown-components'
 import { botApiFixture } from '../bots/bot-api-fixture'
 import { botFixture } from '../sidebar/bot-fixtures'
 import { liveRoomApi, ROOM_CONVERSATION, ROOM_MEMBERS, roomFixture, roomMessage } from './room-fixtures'
@@ -287,6 +289,47 @@ export const MentionChipsWithAvatars: Story = {
     const input = within(canvasElement).getByRole('textbox')
     await userEvent.type(input, '@')
     await expect((await within(canvasElement).findAllByRole('option'))[0]).toHaveTextContent('all')
+  },
+}
+
+const WIDE_BLOCKS = [
+  'Where each stage of a turn lives:',
+  '',
+  '| Stage | Desktop owner | Mobile owner | Request | Response | Persistence | Recovery | Notes |',
+  '| --- | --- | --- | --- | --- | --- | --- | --- |',
+  '| Compose | Chat composer | Native composer | sendMessage | accepted | message history | restore draft | Preserve user input |',
+  '| Execute | Session backend | Remote transport | startTurn | content delta | event stream | reconnect | Keep the active turn visible |',
+  '',
+  '```mermaid',
+  'flowchart LR',
+  '  A[Compose message] --> B[Validate request] --> C[Start session turn] --> D[Run agent tools] --> E[Stream response] --> F[Persist history] --> G[Render transcript]',
+  '```',
+].join('\n')
+
+/** Tables and diagrams a bot posts grow into the room's side margins, centered on the message column. */
+export const WideTableAndDiagram: Story = {
+  args: {
+    roomId: 'room-release',
+    api: botApiFixture([], { rooms: [roomFixture()], roomMessages: { 'room-release': [roomMessage({ kind: 'bot', botId: 'bot-ops' }, WIDE_BLOCKS)] } }),
+    renderMarkdown: (text) => <CopyableMarkdown text={text} isStreaming={false} components={fileLinkComponents} />,
+  },
+  render: (args) => <div className="h-[560px] w-[1200px] max-w-full border border-border"><RoomView {...args} /></div>,
+  play: async ({ canvasElement }) => {
+    await waitFor(() => {
+      const view = (canvasElement.querySelector('[data-room-view]') as HTMLElement).getBoundingClientRect()
+      const columns = [...canvasElement.querySelectorAll<HTMLElement>('[data-bot-standalone-block]')]
+      expect(columns).toHaveLength(2)
+      expect(columns[1]!.querySelector('[data-chat-mermaid]')).toHaveAttribute('data-chat-mermaid', 'preview')
+      for (const column of columns) {
+        const block = column.querySelector('[data-streamdown="table-wrapper"], [data-chat-mermaid="preview"]') as HTMLElement
+        const wide = block.getBoundingClientRect()
+        const box = column.getBoundingClientRect()
+        expect(wide.width).toBeGreaterThan(box.width + 1)
+        expect(wide.left).toBeGreaterThanOrEqual(view.left - 1)
+        expect(wide.right).toBeLessThanOrEqual(view.right - 28)
+        expect((wide.left + wide.right) / 2).toBeCloseTo((box.left + box.right) / 2, 0)
+      }
+    }, { timeout: 10_000 })
   },
 }
 

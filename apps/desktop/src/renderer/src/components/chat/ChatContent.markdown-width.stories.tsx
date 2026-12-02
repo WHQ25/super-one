@@ -5,13 +5,20 @@ import type { ChatMessage } from '@superone/shared/agent-types'
 import { TooltipProvider } from '@superone/ui/components/ui/tooltip'
 import { createDefaultPerSessionState, createDefaultProjectState, useChatStore } from '@/stores/chat'
 import { useAppStore } from '@/stores/app'
+import { SessionScopeProvider } from '@/stores/chat-store/session-scope'
+import { mockIpc } from '../../../../../.storybook/mock-ipc'
+import { botApiFixture } from '../bots/bot-api-fixture'
+import { botFixture } from '../sidebar/bot-fixtures'
 import { ChatContent } from './ChatContent'
 import { mockTranscriptIpc } from './chat-transcript-story-mocks'
 
-mockTranscriptIpc()
-
 const PROJECT = '__markdown_width__'
 const SESSION = 'markdown-width'
+const BOT_SCOPE = { projectPath: PROJECT, sessionId: SESSION }
+
+mockTranscriptIpc()
+// Read only while a story turns bots on: the bot's home is this session, so it renders as a bot DM.
+mockIpc('app', 'bots', botApiFixture([botFixture({ homePath: PROJECT, homeSessionId: SESSION })]) as never)
 const TEXT = [
   'This paragraph keeps the normal reading width while the table and diagram use the space on both sides. Resize the chat pane to check how they adapt.',
   '',
@@ -45,7 +52,7 @@ const COMPACT_TEXT = [
   '```',
 ].join('\n')
 
-function MarkdownWidthPreview({ width = 1200, compact = false, streaming = false, invalid = false, virtual = false, codex = false, rail = false }: {
+function MarkdownWidthPreview({ width = 1200, compact = false, streaming = false, invalid = false, virtual = false, codex = false, rail = false, bot = false }: {
   width?: number
   compact?: boolean
   streaming?: boolean
@@ -53,6 +60,7 @@ function MarkdownWidthPreview({ width = 1200, compact = false, streaming = false
   virtual?: boolean
   codex?: boolean
   rail?: boolean
+  bot?: boolean
 }) {
   const [ready, setReady] = useState(false)
   const [paneWidth, setPaneWidth] = useState(width)
@@ -110,7 +118,7 @@ function MarkdownWidthPreview({ width = 1200, compact = false, streaming = false
         },
       },
     })
-    useAppStore.setState({ harnessCatalog: null })
+    useAppStore.setState({ harnessCatalog: null, experimentalBotsEnabled: bot })
     setReady(true)
     return () => {
       useChatStore.setState(previous)
@@ -127,7 +135,9 @@ function MarkdownWidthPreview({ width = 1200, compact = false, streaming = false
           <span>{paneWidth}px</span>
         </label>
         <div className="@container flex h-[700px] min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-card">
-          {ready && <ChatContent scrollViewportRef={scrollRef} foreground={false} />}
+          {ready && (bot
+            ? <SessionScopeProvider value={BOT_SCOPE}><ChatContent scrollViewportRef={scrollRef} foreground={false} /></SessionScopeProvider>
+            : <ChatContent scrollViewportRef={scrollRef} foreground={false} />)}
         </div>
       </div>
     </TooltipProvider>
@@ -188,6 +198,35 @@ export const FitsReadingColumn: Story = {
   },
 }
 export const Narrow: Story = { args: { width: 390 }, play: checkWidth }
+
+/** A bot DM shows tables and diagrams outside the prose bubble; they grow into the margins of its wider column. */
+const checkBotWidth = (expanded: boolean): NonNullable<Story['play']> => async ({ canvasElement }) => {
+  await waitFor(() => {
+    const pane = canvasElement.querySelector('.chat-transcript-layout') as HTMLElement
+    const columns = [...canvasElement.querySelectorAll<HTMLElement>('[data-message-id="wide-markdown"] [data-bot-standalone-block]')]
+    expect(columns).toHaveLength(2)
+    const mermaid = columns[1]!.querySelector('[data-chat-mermaid]') as HTMLElement
+    expect(mermaid?.dataset.chatMermaid).toBe('preview')
+    const bounds = pane.getBoundingClientRect()
+    for (const column of columns) {
+      const block = column.querySelector('[data-streamdown="table-wrapper"], [data-chat-mermaid="preview"]') as HTMLElement
+      const wide = block.getBoundingClientRect()
+      const box = column.getBoundingClientRect()
+      expect(wide.left).toBeGreaterThanOrEqual(bounds.left - 1)
+      expect(wide.right).toBeLessThanOrEqual(bounds.right + 1)
+      expect((wide.left + wide.right) / 2).toBeCloseTo((box.left + box.right) / 2, 0)
+      if (expanded) {
+        expect(wide.width).toBeGreaterThan(box.width + 1)
+        // A block grown past the column clears the turn scroll indicator (w-7).
+        expect(wide.right).toBeLessThanOrEqual(bounds.right - 28)
+      } else {
+        expect(wide.width).toBeCloseTo(box.width, 0)
+      }
+    }
+  }, { timeout: 10_000 })
+}
+export const BotDm: Story = { args: { bot: true }, play: checkBotWidth(true) }
+export const BotDmNarrow: Story = { args: { bot: true, width: 390 }, play: checkBotWidth(false) }
 
 const toolbarSelector = '[data-table-toolbar], [data-chat-mermaid="preview"] [data-mermaid-toolbar]'
 

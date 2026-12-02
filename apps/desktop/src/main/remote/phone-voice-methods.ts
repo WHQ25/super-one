@@ -1,10 +1,10 @@
 import type { RpcContext } from '@superone/runtime/server'
 import type { RealtimeVoiceStartRequest } from '@superone/shared/agent-types'
 import { redactVoiceText, type VoiceIdentity } from '@superone/shared/realtime-voice'
-import { preferredVoiceRequest } from '../agent/realtime-voice-control'
+import { preferredVoiceRequest } from '../voice/realtime-voice-control'
 import { runFencedSessionControl } from '../session/control-context'
 import type { SessionManagerImpl } from '../session/session-manager'
-import type { VoiceEndpoint } from '../session/realtime-voice-host'
+import type { VoiceEndpoint } from '../voice/realtime-voice-host'
 import { phoneMethodText as text, invalidPhoneArgument as invalid } from './phone-method-input'
 
 export interface PhoneVoiceHost {

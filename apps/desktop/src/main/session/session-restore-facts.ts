@@ -5,7 +5,7 @@ import type { DesktopSessionRow } from '../db/db-remote-controlled-sessions'
 import type { StoredSessionState } from '../db/db-sessions'
 import type { Session } from './types'
 import { existsSync } from 'node:fs'
-import { voiceCapability } from './realtime-voice-host'
+import { voiceCapability } from '../voice/realtime-voice-host'
 
 export interface DesktopRestorePorts {
   /** Complete asynchronous preparation before reading state and its cursor. */

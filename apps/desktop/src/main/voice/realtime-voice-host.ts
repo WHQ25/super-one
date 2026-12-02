@@ -1,8 +1,8 @@
 import { VoiceAdmissionHost, voiceSupport, type VoiceLink, type VoiceSeat } from '@superone/shared/realtime-voice-admission'
 import { VOICE_DISCONNECT_GRACE_MS, type VoiceIdentity, type VoiceSignal, type VoiceStatus } from '@superone/shared/realtime-voice'
 import type { RealtimeVoiceStartRequest } from '@superone/shared/agent-types'
-import type { Session } from './types'
-import { runHostReaction } from './control-context'
+import type { Session } from '../session/types'
+import { runHostReaction } from '../session/control-context'
 
 export type VoiceEndpoint = { id: string; deviceId?: string; onDisconnect?: (listener: () => void) => () => void; send(signal: VoiceSignal): void }
 

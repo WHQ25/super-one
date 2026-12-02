@@ -6,9 +6,9 @@ import { mapRealtimeTurnActivities } from '@superone/shared/realtime-turn-activi
 import { buildRealtimeConversationTurns } from '@superone/shared/realtime-transcript'
 import { openNodeDatabase } from '@superone/runtime/db'
 import { createSqliteHostActionStore } from '@superone/runtime/session'
-import type { DoubaoConnection, DoubaoSocket } from '../doubao/doubao-socket'
-import type { GeminiSocket } from '../gemini/gemini-socket'
-import type { Session } from './types'
+import type { DoubaoConnection, DoubaoSocket } from './doubao/doubao-socket'
+import type { GeminiSocket } from './gemini/gemini-socket'
+import type { Session } from '../session/types'
 
 const hoisted = vi.hoisted(() => ({
   holdSession: vi.fn(),
@@ -30,12 +30,12 @@ vi.mock('../environment/environment-host', () => ({
   }),
 }))
 
-vi.mock('../doubao/doubao-speech-settings', () => ({
+vi.mock('./doubao/doubao-speech-settings', () => ({
   getDoubaoSpeechKey: () => 'doubao-key',
   getDoubaoSpeaker: () => 'zh_female_vv_jupiter_bigtts',
 }))
 
-vi.mock('../gemini/gemini-speech-settings', () => ({
+vi.mock('./gemini/gemini-speech-settings', () => ({
   getGeminiSpeechKey: () => 'gemini-key',
   getGeminiVoice: () => 'Aoede',
 }))

@@ -21,13 +21,13 @@ import { DoubaoCallController, type DoubaoCallCommand, type DoubaoPlaybackFrame 
 import type { VoiceIdentity, VoiceStatus } from '@superone/shared/realtime-voice'
 import type { VoiceLink } from '@superone/shared/realtime-voice-admission'
 import log from '../logger'
-import { loadRealtimeTimeline } from './realtime-timeline-repo'
-import { getDoubaoSpeaker, getDoubaoSpeechKey } from '../doubao/doubao-speech-settings'
-import { connectDoubaoSocket, type DoubaoConnection, type DoubaoSocket } from '../doubao/doubao-socket'
-import { voiceSeatFor, windowVoiceEndpoint } from '../agent/realtime-voice-control'
+import { loadRealtimeTimeline } from '../session/realtime-timeline-repo'
+import { getDoubaoSpeaker, getDoubaoSpeechKey } from './doubao/doubao-speech-settings'
+import { connectDoubaoSocket, type DoubaoConnection, type DoubaoSocket } from './doubao/doubao-socket'
+import { voiceSeatFor, windowVoiceEndpoint } from './realtime-voice-control'
 import type { RealtimeVoiceHost, VoiceEndpoint } from './realtime-voice-host'
 import { LocalVoiceConversation, RemoteVoiceConversation, type VoiceConversation } from './voice-conversation'
-import type { Session } from './types'
+import type { Session } from '../session/types'
 
 const MAX_AUDIO_CHUNK = 64 * 1024
 /** A late timer may send a few due frames. A larger burst is faster than realtime. */

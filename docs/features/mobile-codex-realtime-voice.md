@@ -146,10 +146,10 @@ Native changes require a rebuilt mobile binary, not an OTA-only update.
 | Responsibility | Implementation |
 |---|---|
 | Typed capability, identity and signals | `packages/shared/src/realtime-voice.ts` |
-| Host-wide reservation and directed signaling | `apps/desktop/src/main/session/realtime-voice-host.ts` |
-| Session-owned call interest | `apps/desktop/src/main/session/realtime-voice-interest.ts` |
+| Host-wide reservation and directed signaling | `apps/desktop/src/main/voice/realtime-voice-host.ts` |
+| Session-owned call interest | `apps/desktop/src/main/voice/realtime-voice-interest.ts` |
 | Authenticated native phone RPCs | `apps/desktop/src/main/remote/phone-voice-methods.ts` |
-| Renderer ingress and directed window signaling | `apps/desktop/src/main/agent/realtime-voice-control.ts` |
+| Renderer ingress and directed window signaling | `apps/desktop/src/main/voice/realtime-voice-control.ts` |
 | Codex start/stop and closure barrier | `apps/desktop/src/main/codex/codex-realtime.ts` |
 | Phone call lifecycle and transport adapter | `apps/mobile/src/voice/voice-service.ts`, `relay-voice-control.ts` |
 | Native microphone, playback, mute and audio focus | `apps/mobile/src/voice/native-voice-media.ts` |

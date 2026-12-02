@@ -1,6 +1,6 @@
 import { GEMINI_DEFAULT_VOICE, isGeminiLiveVoice } from '@superone/shared/gemini-realtime'
-import { decryptSecret, encryptSecret } from '../crypto/secret-store'
-import { getDb, maskApiKey } from '../db/database'
+import { decryptSecret, encryptSecret } from '../../crypto/secret-store'
+import { getDb, maskApiKey } from '../../db/database'
 
 const KEY = 'gemini.speechKey'
 const VOICE = 'gemini.voice'

@@ -34,12 +34,12 @@ import {
 import type { VoiceIdentity, VoiceStatus } from '@superone/shared/realtime-voice'
 import type { VoiceLink } from '@superone/shared/realtime-voice-admission'
 import log from '../logger'
-import { getGeminiSpeechKey, getGeminiVoice } from '../gemini/gemini-speech-settings'
-import { connectGeminiSocket, type GeminiSocket } from '../gemini/gemini-socket'
-import { voiceSeatFor, windowVoiceEndpoint } from '../agent/realtime-voice-control'
+import { getGeminiSpeechKey, getGeminiVoice } from './gemini/gemini-speech-settings'
+import { connectGeminiSocket, type GeminiSocket } from './gemini/gemini-socket'
+import { voiceSeatFor, windowVoiceEndpoint } from './realtime-voice-control'
 import type { RealtimeVoiceHost, VoiceEndpoint } from './realtime-voice-host'
 import { LocalVoiceConversation, RemoteVoiceConversation, type VoiceConversation } from './voice-conversation'
-import type { Session } from './types'
+import type { Session } from '../session/types'
 
 const MAX_AUDIO_CHUNK = 64 * 1024
 

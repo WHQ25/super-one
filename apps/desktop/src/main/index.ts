@@ -212,7 +212,7 @@ import { PresenceCoordinator } from './remote/presence-coordinator'
 import { setSessionSeenReceipt } from './db/db-sessions'
 import { clearSessionForkPreamble, getSessionRecord, listWorktreePaths, loadSessionStateBySid, resolveProviderSessionIdForResume, saveSessionStateBySid, updateProviderSessionId } from './session/session-repo'
 import { applyRealtimeTimelineEvent } from './session/realtime-timeline-repo'
-import { publishVoiceRemoteEvent } from './session/voice-remote-events'
+import { publishVoiceRemoteEvent } from './voice/voice-remote-events'
 import { SessionEventHub } from './stream/session-event-hub'
 import { recordHubEvents } from './stream/hub-recorder'
 import { deepseekTrajectorySource } from './deepseek/trajectory-source'
@@ -5136,10 +5136,10 @@ function registerIpcHandlers(): void {
   ipcMain.handle(AgentIpcChannels.APP_DEFAULT_DOWNLOAD_DIR, () => systemDownloadDir())
   ipcMain.handle(AgentIpcChannels.JEV_API_KEY_STATUS, async () => (await import('./jev/jev-api-key')).getJevApiKeyStatus())
   ipcMain.handle(AgentIpcChannels.JEV_API_KEY_SET, async (_e, key: string) => (await import('./jev/jev-api-key')).setJevApiKey(String(key ?? '')))
-  ipcMain.handle(AgentIpcChannels.DOUBAO_VOICE_SETTINGS_GET, async () => (await import('./doubao/doubao-speech-settings')).getDoubaoVoiceSettings())
+  ipcMain.handle(AgentIpcChannels.DOUBAO_VOICE_SETTINGS_GET, async () => (await import('./voice/doubao/doubao-speech-settings')).getDoubaoVoiceSettings())
   ipcMain.handle(AgentIpcChannels.DOUBAO_VOICE_SETTINGS_SET, async (_e, patch: unknown) => {
     const body = patch && typeof patch === 'object' ? patch as { preference?: 'doubao' | 'gemini'; speaker?: string; geminiVoice?: string; apiKey?: string; geminiApiKey?: string } : {}
-    return (await import('./doubao/doubao-speech-settings')).setDoubaoVoiceSettings(body)
+    return (await import('./voice/doubao/doubao-speech-settings')).setDoubaoVoiceSettings(body)
   })
   ipcMain.handle(AgentIpcChannels.SYNC_ZONE_USAGE_GET, async () => (await import('./environment/session-zone-reclaim')).syncZoneUsage())
   ipcMain.handle(AgentIpcChannels.SYNC_ZONE_RECLAIM, async () => (await import('./environment/session-zone-reclaim')).sweepSyncZone())

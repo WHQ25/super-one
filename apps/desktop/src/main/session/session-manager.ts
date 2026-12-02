@@ -1,6 +1,6 @@
-import { DoubaoVoiceHost } from './doubao-voice-host'
-import { GeminiVoiceHost } from './gemini-voice-host'
-import { RealtimeVoiceHost } from './realtime-voice-host'
+import { DoubaoVoiceHost } from '../voice/doubao-voice-host'
+import { GeminiVoiceHost } from '../voice/gemini-voice-host'
+import { RealtimeVoiceHost } from '../voice/realtime-voice-host'
 import { randomUUID } from 'crypto'
 import { homedir } from 'os'
 import type {

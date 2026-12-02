@@ -289,6 +289,7 @@ apps/desktop/src/renderer/src/components/
 │   │   ├── mentions/       — mention popup, chips and Tiptap @mention extension
 │   │   └── slash/          — slash command popups and Tiptap /command decoration
 │   ├── prompts/            — decision cards: permission, questions, plan approval, confirms, input requests
+│   ├── plan/               — PlanBlock, plan line review and feedback, Codex plan fullscreen and implement footer
 │   ├── subagent/           — SubagentBlock, SubagentFullView, subagent JSONL activity, Codex collab agents
 │   ├── workflow/           — WorkflowBlock, WorkflowFullView, DAG canvas, workflow graph parsing and replay
 │   └── chat-shared.ts      — Streamdown plugins, formatting

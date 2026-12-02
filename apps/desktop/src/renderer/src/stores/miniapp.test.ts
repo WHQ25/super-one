@@ -77,7 +77,7 @@ vi.mock('./activity-panel', () => ({
   },
 }))
 
-vi.mock('@/components/activity/activity-panel-api', () => ({
+vi.mock('@/lib/activity/activity-panel-api', () => ({
   openMiniAppTab: mockOpenMiniAppTab,
   closeMiniAppTab: mockCloseMiniAppTab,
 }))

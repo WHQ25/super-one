@@ -1,13 +1,13 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { setDockApi } from '@/components/activity/activity-panel-api'
+import { setDockApi } from '@/lib/activity/activity-panel-api'
 import { useAppStore } from '@/stores/app'
 import { useChatStore } from '@/stores/chat'
 import { useActivityViewStateStore } from '@/stores/activity-view-state'
 import { useMosaicStore } from '@/stores/mosaic'
 import { collectLeaves } from '@/lib/mosaic/mosaic-tree'
 import { layoutSnapshotForTarget, layoutActForTarget } from './layout-session'
-import { queuedDockChanges, _resetDockOwnershipForTest } from '@/components/activity/dock-ownership'
+import { queuedDockChanges, _resetDockOwnershipForTest } from '@/lib/activity/dock-ownership'
 import { useWindowMiniModeStore } from '@/stores/window-mini-mode'
 import { nativeWindowLayoutFixture } from '../../../test/fixtures/native-window-layout'
 

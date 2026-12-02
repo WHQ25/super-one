@@ -29,7 +29,7 @@ const hoisted = vi.hoisted(() => ({
   } as Record<string, unknown>,
 }))
 
-vi.mock('./activity-panel-api', () => ({
+vi.mock('@/lib/activity/activity-panel-api', () => ({
   botHomePanelId: (botId: string) => `bot-home:${botId}`,
   focusActivePanelContent: hoisted.focusActivePanelContent,
   getDockApi: () => ({ panels: hoisted.dockPanels }),
@@ -190,7 +190,7 @@ describe('activity launcher entries', () => {
     })
     vi.resetModules()
     const { act, waitFor } = await import('@testing-library/react')
-    const { bumpActivityDockRevision } = await import('./activity-dock-revision')
+    const { bumpActivityDockRevision } = await import('@/lib/activity/activity-dock-revision')
     const { useActivityLaunchTypes } = await import('./activity-launch-types')
     const { result } = renderHook(() => useActivityLaunchTypes())
 
@@ -242,7 +242,7 @@ describe('activity launcher entries', () => {
       },
     })
     const { act, waitFor } = await import('@testing-library/react')
-    const { bumpActivityDockRevision } = await import('./activity-dock-revision')
+    const { bumpActivityDockRevision } = await import('@/lib/activity/activity-dock-revision')
     const { useActivityLaunchTypes } = await import('./activity-launch-types')
     const { result } = renderHook(() => useActivityLaunchTypes())
 

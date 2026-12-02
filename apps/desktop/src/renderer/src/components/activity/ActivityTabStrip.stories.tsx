@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor } from 'storybook/test'
 import { Button } from '@superone/ui/components/ui/button'
 import { ActivityPanel } from '@/components/activity/ActivityPanel'
-import { isDockReady, openNewFileTab } from '@/components/activity/activity-panel-api'
+import { isDockReady, openNewFileTab } from '@/lib/activity/activity-panel-api'
 import { useActivityPanelStore } from '@/stores/activity-panel'
 
 /**

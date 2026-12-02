@@ -22,7 +22,7 @@ import {
   iosSimulatorRect,
   stubIosSimulatorEnvironment as stubEnvironment,
 } from '../../../../test/fixtures/ios-simulator'
-import { setDockApi } from '@/components/activity/activity-panel-api'
+import { setDockApi } from '@/lib/activity/activity-panel-api'
 import { useActivityPanelStore } from '@/stores/activity-panel'
 import { useWindowMiniModeStore } from '@/stores/window-mini-mode'
 import { useChatStore } from '@/stores/chat'

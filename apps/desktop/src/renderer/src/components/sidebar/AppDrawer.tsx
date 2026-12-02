@@ -4,7 +4,7 @@ import { Blocks, ChevronDown, ChevronRight, Maximize, PackagePlus, Plus, Store }
 import { ScrollArea } from '@superone/ui/components/ui/scroll-area'
 import { useAppStore } from '@/stores/app'
 import { useMiniAppStore } from '@/stores/miniapp'
-import { maximizeActivityPanel } from '@/components/activity/activity-panel-api'
+import { maximizeActivityPanel } from '@/lib/activity/activity-panel-api'
 import { useChatStore } from '@/stores/chat'
 import { useShallow } from 'zustand/react/shallow'
 import { cn } from '@superone/ui/lib/utils'

@@ -89,7 +89,7 @@ vi.mock('@superone/chat-view/presenters/tool-display', async (importOriginal) =>
   ...(await importOriginal<Record<string, unknown>>()),
 }))
 
-vi.mock('@/components/activity/activity-panel-api', async (importOriginal) => ({
+vi.mock('@/lib/activity/activity-panel-api', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   openFileTab: vi.fn(),
 }))

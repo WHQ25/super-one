@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { DiffTokenEventBaseProps } from '@pierre/diffs'
 import type { LSPClient } from '@codemirror/lsp-client'
 import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
-import { openNewFileTab } from '@/components/activity/activity-panel-api'
+import { openNewFileTab } from '@/lib/activity/activity-panel-api'
 import {
   getOrCreateLspClientEntry,
   pathToFileUri,

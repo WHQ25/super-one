@@ -1,5 +1,5 @@
 import { toast } from 'sonner'
-import { closeRoomLayoutPanels, roomLayoutKey } from '@/components/activity/activity-panel-api'
+import { closeRoomLayoutPanels, roomLayoutKey } from '@/lib/activity/activity-panel-api'
 import { useActivityViewStateStore } from '@/stores/activity-view-state'
 import { useAppStore } from '@/stores/app'
 import { useChatStore } from '@/stores/chat'

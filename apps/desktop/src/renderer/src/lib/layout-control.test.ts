@@ -2,8 +2,8 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LayoutControlCaller } from '@superone/shared/layout-control'
-import { setDockApi } from '@/components/activity/activity-panel-api'
-import { _resetDockOwnershipForTest, dockOpener, recordDockOpener } from '@/components/activity/dock-ownership'
+import { setDockApi } from '@/lib/activity/activity-panel-api'
+import { _resetDockOwnershipForTest, dockOpener, recordDockOpener } from '@/lib/activity/dock-ownership'
 import { miniAppPanelTargetId } from '@superone/shared/miniapp-automation-target'
 import { mosaicTileId, useMosaicStore } from '@/stores/mosaic'
 import { collectLeaves } from '@/lib/mosaic/mosaic-tree'

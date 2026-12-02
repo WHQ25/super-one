@@ -130,7 +130,7 @@ export async function requestSideChat(opts: OpenSideChatOptions = {}): Promise<v
 async function deliverToSideChat(projectPath: string, sessionId: string, quote?: string): Promise<void> {
   // Imported at call time, not at module scope: this file is pulled in by chat
   // components, and the dock API's own store imports reach back into them.
-  const { focusActivePanelContent, openSideChatTab } = await import('@/components/activity/activity-panel-api')
+  const { focusActivePanelContent, openSideChatTab } = await import('@/lib/activity/activity-panel-api')
   openSideChatTab(projectPath, sessionId, i18n.t('sideChat.title'))
   if (quote?.trim()) {
     useChatStore.getState().addUserSelection(quote, { projectPath, sessionId })
@@ -165,7 +165,7 @@ export async function handleSideChatTabRemoved(sessionId: string | undefined): P
  */
 export async function requestCloseSideChat(): Promise<void> {
   const { closeSideChat, shouldSkipCloseConfirm, useSideChatStore } = await import('@/stores/side-chat')
-  const { closeSideChatTab } = await import('@/components/activity/activity-panel-api')
+  const { closeSideChatTab } = await import('@/lib/activity/activity-panel-api')
   if (!useSideChatStore.getState().current) {
     closeSideChatTab()
     return

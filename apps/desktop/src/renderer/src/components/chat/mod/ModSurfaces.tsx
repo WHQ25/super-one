@@ -10,7 +10,7 @@ import { MOD_ABOVE_PROMPT_INSTANCE, type ModPane } from '@superone/shared/mod-ui
 import { useActivityPanelStore } from '@/stores/activity-panel'
 import { useChatStore } from '@/stores/chat'
 import { cn } from '@superone/ui/lib/utils'
-import { closeModPaneTab, isModPaneTabOpen, listModPaneTabs, openModPaneTab } from '@/components/activity/activity-panel-api'
+import { closeModPaneTab, isModPaneTabOpen, listModPaneTabs, openModPaneTab } from '@/lib/activity/activity-panel-api'
 import { publishModChrome } from './mod-chrome-tint'
 import { forgetModTheme, getModThemeCache, recallModTheme, rememberModTheme, subscribeModThemeCache, type ModThemeKey, type ModThemeKind, type ModThemeValues } from './mod-theme-cache'
 

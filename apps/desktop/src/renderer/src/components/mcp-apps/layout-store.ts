@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import type { McpAppHostUpdate, ToolAppAttachment } from '@superone/shared/mcp-apps'
 import { applyMcpAppHostUpdate } from '@superone/shared/mcp-apps-state'
 import type { McpAppDesktopApi, McpAppRoute } from './desktop-executor'
-import { syncMcpAppTab } from '@/components/activity/mcp-app-tabs'
+import { syncMcpAppTab } from '@/lib/activity/mcp-app-tabs'
 
 export type McpAppSurface = 'inline' | 'fullscreen' | 'pip'
 export interface McpAppOwner {

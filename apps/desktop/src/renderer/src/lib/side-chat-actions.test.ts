@@ -47,7 +47,7 @@ vi.mock('@/stores/side-chat', () => ({
 
 const openSideChatTab = vi.fn()
 const closeSideChatTab = vi.fn()
-vi.mock('@/components/activity/activity-panel-api', () => ({
+vi.mock('@/lib/activity/activity-panel-api', () => ({
   openSideChatTab: (...args: unknown[]) => openSideChatTab(...args),
   closeSideChatTab: () => closeSideChatTab(),
   focusActivePanelContent: vi.fn(),

@@ -21,8 +21,8 @@ vi.mock('@tanstack/react-virtual', () => ({
 }))
 
 const { openFileTab } = vi.hoisted(() => ({ openFileTab: vi.fn() }))
-vi.mock('@/components/activity/activity-panel-api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/components/activity/activity-panel-api')>()),
+vi.mock('@/lib/activity/activity-panel-api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/activity/activity-panel-api')>()),
   openFileTab,
 }))
 

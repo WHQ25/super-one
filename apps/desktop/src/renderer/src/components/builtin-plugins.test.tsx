@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createClientKernel } from '@superone/client-kernel'
 
-vi.mock('@/components/activity/activity-panel-api', () => ({
+vi.mock('@/lib/activity/activity-panel-api', () => ({
   openReviewTab: vi.fn(),
   openTrajectoryTab: vi.fn(),
 }))

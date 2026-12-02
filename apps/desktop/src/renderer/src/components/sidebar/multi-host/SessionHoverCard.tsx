@@ -6,8 +6,8 @@ import { projectSessionKey } from '@superone/shared/remote-resource-key'
 import { cn } from '@superone/ui/lib/utils'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@superone/ui/components/ui/tooltip'
 import { formatCompactAge } from '@superone/shared/relative-time'
-import { activityDockRevision, subscribeActivityDockRevision } from '@/components/activity/activity-dock-revision'
-import { sessionTerminalRevision, subscribeSessionTerminals } from '@/components/activity/session-terminals'
+import { activityDockRevision, subscribeActivityDockRevision } from '@/lib/activity/activity-dock-revision'
+import { sessionTerminalRevision, subscribeSessionTerminals } from '@/lib/activity/session-terminals'
 import {
   worktreeCheckoutLabel,
   worktreeInfoRoot,

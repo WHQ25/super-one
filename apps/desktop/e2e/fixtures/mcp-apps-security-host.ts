@@ -12,7 +12,7 @@ import type { Root } from 'react-dom/client'
 import { DockviewReact } from 'dockview-react'
 import type { DockviewApi, IDockviewPanelHeaderProps } from 'dockview-core'
 import { McpAppPanel } from '../../src/renderer/src/components/mcp-apps/McpAppPanel'
-import { connectMcpAppTabs } from '../../src/renderer/src/components/activity/mcp-app-tabs'
+import { connectMcpAppTabs } from '../../src/renderer/src/lib/activity/mcp-app-tabs'
 import { useActivityPanelStore } from '../../src/renderer/src/stores/activity-panel'
 
 declare global {

@@ -6,8 +6,8 @@ const { openMiniAppTab, openToolUiPreviewTab } = vi.hoisted(() => ({
   openMiniAppTab: vi.fn(),
   openToolUiPreviewTab: vi.fn(),
 }))
-vi.mock('@/components/activity/activity-panel-api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/components/activity/activity-panel-api')>()),
+vi.mock('@/lib/activity/activity-panel-api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/activity/activity-panel-api')>()),
   openMiniAppTab,
   openToolUiPreviewTab,
 }))
@@ -15,7 +15,7 @@ vi.mock('@/components/activity/activity-panel-api', async (importOriginal) => ({
 import { useChatStore } from '@/stores/chat'
 import { useMiniAppStore } from '@/stores/miniapp'
 import { useToolUiPreviewStore } from '@/stores/miniapp-tool-preview'
-import { setCurrentSessionIdGetter } from '@/components/activity/activity-panel-api'
+import { setCurrentSessionIdGetter } from '@/lib/activity/activity-panel-api'
 import { useActivityPanelStore } from '@/stores/activity-panel'
 import { useAgentViewfinderStore } from '@/stores/agent-viewfinder'
 import { useMiniAppPipStore } from '@/stores/miniapp-pip'

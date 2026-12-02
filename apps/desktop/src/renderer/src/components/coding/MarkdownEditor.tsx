@@ -12,7 +12,7 @@ import { useAppStore, useEffectiveProjectRoot } from '@/stores/app'
 import { showNativeContextMenu } from '@/lib/native-context-menu'
 import { LinkSafetyModal } from '@/components/chat/markdown/LinkSafetyModal'
 import { requestOpenExternalLink } from '@/lib/external-link'
-import { openBrowserTab } from '@/components/activity/activity-panel-api'
+import { openBrowserTab } from '@/lib/activity/activity-panel-api'
 import { getMarkdownLowlight, htmlToProseMirrorDoc, markdownToDoc } from './markdown-codec'
 import {
   LARGE_MARKDOWN_CHAR_THRESHOLD,

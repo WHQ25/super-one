@@ -22,8 +22,8 @@ vi.mock('@/components/bots/use-active-bot', async (importOriginal) => {
   }
 })
 
-vi.mock('@/components/activity/activity-panel-api', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/components/activity/activity-panel-api')>()
+vi.mock('@/lib/activity/activity-panel-api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/activity/activity-panel-api')>()
   return {
     ...actual,
     openBotSettingsTab: mockState.openBotSettingsTab,

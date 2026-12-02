@@ -10,7 +10,7 @@ import { Switch } from '@superone/ui/components/ui/switch'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@superone/ui/components/ui/tooltip'
 import { SettingsFootnote } from '@/components/settings/SettingsFootnote'
 import { SettingsRow, SettingsSection, settingsRowClassName } from '@/components/settings/SettingsSection'
-import { closeBrowserTab } from '@/components/activity/activity-panel-api'
+import { closeBrowserTab } from '@/lib/activity/activity-panel-api'
 import { useBrowserStore } from '@/stores/browser'
 import { profileInitial, useBrowserProfilesStore } from '@/stores/browser-profiles'
 

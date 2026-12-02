@@ -1,7 +1,7 @@
 import { useState, useCallback, useEffect } from 'react'
 import { LinkSafetyModal } from '@/components/chat/markdown/LinkSafetyModal'
 import { setExternalLinkHandler } from '@/lib/external-link'
-import { openBrowserTab } from '@/components/activity/activity-panel-api'
+import { openBrowserTab } from '@/lib/activity/activity-panel-api'
 
 export function ExternalLinkConfirm({ enableInApp = true }: { enableInApp?: boolean } = {}) {
   const [pendingUrl, setPendingUrl] = useState<string | null>(null)

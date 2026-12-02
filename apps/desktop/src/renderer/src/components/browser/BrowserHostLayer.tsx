@@ -20,7 +20,7 @@ import { ANNOTATE_CANCEL_SCRIPT, ANNOTATE_CTX_TRACKER_SCRIPT, ANNOTATE_MSG_PREFI
 import { isBlankUrl, sameOrigin } from './browser-url'
 import { BROWSER_CANVAS_PROBE, BROWSER_LIGHT_CANVAS, browserCanvasColor, isBrowserCanvasProbe } from './browser-canvas'
 import { useBrowserContextMenu } from './browser-context-menu'
-import { openBrowserTab } from '@/components/activity/activity-panel-api'
+import { openBrowserTab } from '@/lib/activity/activity-panel-api'
 import { ACTIVITY_PANEL_TRANSITION } from '@/lib/layout-constants'
 import { Z } from '@/lib/z-layers'
 import { BrowserPictureInPicture } from './BrowserPictureInPicture'

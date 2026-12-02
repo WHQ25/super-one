@@ -31,7 +31,7 @@ vi.mock('@/stores/miniapp', () => ({
   useMiniAppStore: (selector: (state: { apps: never[] }) => unknown) => selector({ apps: [] }),
 }))
 
-vi.mock('@/components/activity/activity-panel-api', async (importOriginal) => ({
+vi.mock('@/lib/activity/activity-panel-api', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   openFileTab: vi.fn(),
 }))

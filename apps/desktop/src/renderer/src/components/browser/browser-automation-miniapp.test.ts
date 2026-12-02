@@ -2,8 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MiniAppEntry } from '@superone/shared/miniapp-types'
 
-vi.mock('@/components/activity/activity-panel-api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/components/activity/activity-panel-api')>()),
+vi.mock('@/lib/activity/activity-panel-api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/activity/activity-panel-api')>()),
   openMiniAppTab: vi.fn(),
   openBrowserTab: vi.fn(),
 }))
@@ -14,7 +14,7 @@ vi.mock('./browser-recording', async (importOriginal) => ({
   startBrowserRecording,
 }))
 
-import { openBrowserTab } from '@/components/activity/activity-panel-api'
+import { openBrowserTab } from '@/lib/activity/activity-panel-api'
 import { useAgentViewfinderStore } from '@/stores/agent-viewfinder'
 import { useBrowserStore } from '@/stores/browser'
 import { useChatStore } from '@/stores/chat'
@@ -121,7 +121,7 @@ describe('browser ops on a mini-app view', () => {
   })
 
   it('resolves the guest id for a CDP driver without revealing the view', async () => {
-    const openMiniAppTab = vi.mocked((await import('@/components/activity/activity-panel-api')).openMiniAppTab)
+    const openMiniAppTab = vi.mocked((await import('@/lib/activity/activity-panel-api')).openMiniAppTab)
     openMiniAppTab.mockClear()
 
     await expect(runBrowserOp('session-a', 'resolveWebContentsId', { tab: 'miniapp:tasks' })).resolves.toEqual({ webContentsId: 7 })

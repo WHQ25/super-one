@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useActivityPanelStore } from '@/stores/activity-panel'
 import { useAgentViewfinderStore } from '@/stores/agent-viewfinder'
 import { useBrowserStore } from '@/stores/browser'
-import { setDockApi } from '@/components/activity/activity-panel-api'
+import { setDockApi } from '@/lib/activity/activity-panel-api'
 
 const chatState = {
   activeProject: '/project',

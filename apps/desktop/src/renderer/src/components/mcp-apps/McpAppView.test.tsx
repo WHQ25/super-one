@@ -8,7 +8,7 @@ import type { McpAppFrameProps } from './McpAppFrame'
 import type { McpAppDesktopApi } from './desktop-executor'
 const frame = vi.hoisted(() => ({ props: null as McpAppFrameProps | null, initialized: [] as McpAppFrameProps[], modes: ['inline', 'fullscreen', 'pip'] as Array<'inline' | 'fullscreen' | 'pip'> }))
 const panel = vi.hoisted(() => ({ openMcpAppTab: vi.fn(), closeMcpAppTab: vi.fn() }))
-vi.mock('@/components/activity/activity-panel-api', () => panel)
+vi.mock('@/lib/activity/activity-panel-api', () => panel)
 vi.mock('@/stores/chat', () => ({ useChatStore: (fn: (s: unknown) => unknown) => fn({ projectSessions: {} }), useSessionScope: () => null }))
 vi.mock('@/hooks/use-is-dark', () => ({ useIsDark: () => false }))
 // Lifecycle tests exercise preparation/activation/consent, independent of the

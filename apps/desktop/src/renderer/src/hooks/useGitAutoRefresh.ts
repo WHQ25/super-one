@@ -4,7 +4,7 @@ import { useActivityPanelStore } from '@/stores/activity-panel'
 import { useActiveSession } from '@/stores/chat'
 import { useSourceControlStore } from '@/stores/source-control'
 import { useFileTreeStore } from '@/stores/file-tree'
-import { getDockApi } from '@/components/activity/activity-panel-api'
+import { getDockApi } from '@/lib/activity/activity-panel-api'
 
 function hasFileTab() {
   const api = getDockApi()

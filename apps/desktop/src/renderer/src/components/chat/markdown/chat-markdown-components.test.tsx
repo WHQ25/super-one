@@ -4,15 +4,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { useAppStore } from '@/stores/app'
 import { chatInputAPI } from '@/components/chat/composer/chat-input-api'
-import { openBrowserTab } from '@/components/activity/activity-panel-api'
+import { openBrowserTab } from '@/lib/activity/activity-panel-api'
 import { fileLinkComponents } from './chat-markdown-components'
 
 vi.mock('@/components/chat/composer/chat-input-api', () => ({
   chatInputAPI: { insertMention: vi.fn() },
 }))
 
-vi.mock('@/components/activity/activity-panel-api', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@/components/activity/activity-panel-api')>(),
+vi.mock('@/lib/activity/activity-panel-api', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/lib/activity/activity-panel-api')>(),
   openBrowserTab: vi.fn(),
   openFileTab: vi.fn(),
 }))

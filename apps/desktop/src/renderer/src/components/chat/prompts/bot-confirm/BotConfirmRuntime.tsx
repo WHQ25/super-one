@@ -6,7 +6,7 @@ import { botPermissionMode, type BotSpec } from '@superone/shared/bot'
 import { HARNESS_LAUNCH_OPTIONS } from '@superone/shared/launch-options'
 import { baseSessionProviderId } from '@superone/shared/session-provider-definitions'
 import { IconButton } from '@superone/ui/components/ui/icon-button'
-import { LaunchRuntimeEditor, type LaunchRuntimeDraft } from '../../../launch-runtime/LaunchRuntimeEditor'
+import { LaunchRuntimeEditor, type LaunchRuntimeDraft } from './LaunchRuntimeEditor'
 import type { RemoteAgentCatalog } from '../../model-selector/useRemoteAgentCatalogs'
 
 const P = 'chat.permission.bot'

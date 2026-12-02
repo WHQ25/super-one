@@ -43,7 +43,7 @@ function ContextMenu({ selected }: { selected: string }) {
 }
 
 const meta = {
-  title: 'Chat/ACP context window',
+  title: 'Harness/ACP/AcpContextWindowSelect',
   component: GroupedModelEffortSelector,
   args: {
     selectedModelId: 'grok-4.7',

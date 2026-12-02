@@ -44,7 +44,7 @@ function Preview({ empty = false, fail = false, compact = false, long = false, p
 }
 
 const meta: Meta<typeof OpenCodeAgentPicker> = {
-  title: 'Chat/OpenCodeAgentSelector', component: OpenCodeAgentPicker, parameters: { layout: 'padded' },
+  title: 'Harness/OpenCode/OpenCodeAgentSelector', component: OpenCodeAgentPicker, parameters: { layout: 'padded' },
 }
 export default meta
 type Story = StoryObj<typeof OpenCodeAgentPicker>

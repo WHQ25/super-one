@@ -1,11 +1,11 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { ReactNode } from 'react'
 import { expect, userEvent, within } from 'storybook/test'
-import sampleVideo from '../../../../../../mobile/assets/preview/sample-clip.mp4?url'
-import sampleAudio from '../../../../../../mobile/assets/audio/incallmanager_ringback.mp3?url'
-import songWithCover from './__fixtures__/song-with-cover.mp3?url'
-import voiceMemo from './__fixtures__/voice-memo.mp3?url'
-import { mockIpc } from '../../../../../.storybook/mock-ipc'
+import sampleVideo from '../../../../../../../mobile/assets/preview/sample-clip.mp4?url'
+import sampleAudio from '../../../../../../../mobile/assets/audio/incallmanager_ringback.mp3?url'
+import songWithCover from '../__fixtures__/song-with-cover.mp3?url'
+import voiceMemo from '../__fixtures__/voice-memo.mp3?url'
+import { mockIpc } from '../../../../../../.storybook/mock-ipc'
 import { MarkdownAudioPlayer, MarkdownVideoPlayer } from './markdown-media-player'
 
 /** Mocks every story in this file uses; registered per story because the preview resets them. */

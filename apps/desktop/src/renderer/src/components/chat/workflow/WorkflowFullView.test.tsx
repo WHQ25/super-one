@@ -32,7 +32,7 @@ vi.mock('./workflow-navigation-context', () => ({
   useWorkflowNavigation: () => ({ current: null, open: vi.fn(), close: hoisted.navClose }),
 }))
 
-vi.mock('../CodeBlock', () => ({
+vi.mock('../markdown/CodeBlock', () => ({
   HighlightedCodeBlock: ({ code, language }: { code: string; language: string }) => {
     hoisted.codeBlockCalls.push({ code, language })
     return <pre data-testid="highlighted-code" data-language={language}>{code}</pre>

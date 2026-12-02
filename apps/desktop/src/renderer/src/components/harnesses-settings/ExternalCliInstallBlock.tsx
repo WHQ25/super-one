@@ -5,7 +5,7 @@ import {
   getExternalCliInstallSpec,
   type ExternalCliHarnessId,
 } from '@superone/shared/environment/external-cli-install'
-import { codePlugin, codePluginLight } from '@/components/chat/code-plugins'
+import { codePlugin, codePluginLight } from '@/components/chat/markdown/code-plugins'
 import {
   HighlightedCodeBlockPresenter,
   type HighlightedCodeBlockPresenterPorts,

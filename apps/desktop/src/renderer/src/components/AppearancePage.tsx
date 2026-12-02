@@ -24,7 +24,7 @@ import {
   type TerminalScheme,
   TERMINAL_FONT_SIZES,
 } from '@/components/coding/terminal-palettes'
-import { type MermaidScheme } from '@/components/chat/mermaid-themes'
+import { type MermaidScheme } from '@/components/chat/markdown/mermaid-themes'
 import { TerminalPalettePicker } from '@/components/settings/TerminalPalettePicker'
 import { MermaidThemePicker } from '@/components/settings/MermaidThemePicker'
 import { ThemeModeCards } from '@/components/settings/ThemeModeCards'

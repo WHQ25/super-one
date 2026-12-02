@@ -16,9 +16,9 @@ vi.mock('rehype-sanitize', () => ({
 vi.mock('@streamdown/code', () => ({ createCodePlugin: () => ({}) }))
 vi.mock('@streamdown/math', () => ({ createMathPlugin: () => ({ rehypePlugin: [{}, {}] }) }))
 vi.mock('katex/dist/katex.min.css', () => ({}))
-vi.mock('./CodeBlock', () => ({ createStreamdownCodeComponent: () => ({}) }))
-vi.mock('./LinkSafetyModal', () => ({ LinkSafetyModal: () => null }))
-vi.mock('./markdown-image', () => ({ MarkdownImage: () => null }))
+vi.mock('./markdown/CodeBlock', () => ({ createStreamdownCodeComponent: () => ({}) }))
+vi.mock('./markdown/LinkSafetyModal', () => ({ LinkSafetyModal: () => null }))
+vi.mock('./markdown/markdown-image', () => ({ MarkdownImage: () => null }))
 
 import { rebaseMarkdownSrc, resolveMarkdownMediaSrc, resolveMarkdownFileLinks, formatTokens } from './chat-shared'
 

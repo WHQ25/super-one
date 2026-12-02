@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect, useRef, useMemo } from 'react'
 import { Kbd } from '@superone/ui/components/ui/kbd'
-import { FullscreenGlassDialog } from './FullscreenGlassDialog'
+import { FullscreenGlassDialog } from '../FullscreenGlassDialog'
 
 const MINIMAP_SIZE = { width: 180, height: 135 }
 const ZOOM_MIN = 0.25

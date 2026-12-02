@@ -60,7 +60,7 @@ vi.mock('./extensions/slash-command', async () => {
 vi.mock('./extensions/math', () => ({ createMathExtensions: () => [] }))
 vi.mock('./extensions/MathEditDialog', () => ({ MathEditDialog: () => null }))
 vi.mock('./extensions/TableContextMenu', () => ({ TableContextMenu: () => null, TABLE_MENU_ENTRIES: [] }))
-vi.mock('@/components/chat/LinkSafetyModal', () => ({ LinkSafetyModal: () => null }))
+vi.mock('@/components/chat/markdown/LinkSafetyModal', () => ({ LinkSafetyModal: () => null }))
 
 const { MarkdownEditor } = await import('./MarkdownEditor')
 const { htmlSchemas } = await import('./markdown-schemas')

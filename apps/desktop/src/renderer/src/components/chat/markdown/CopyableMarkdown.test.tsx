@@ -20,7 +20,7 @@ vi.mock('streamdown', () => ({
   ),
 }))
 
-vi.mock('./chat-shared', () => ({
+vi.mock('../chat-shared', () => ({
   codePlugin: {},
   streamdownPlugins: {},
   streamdownRehypePlugins: [],

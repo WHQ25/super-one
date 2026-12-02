@@ -9,9 +9,9 @@ import { toHtml } from 'hast-util-to-html'
 import { tryCopy } from '@/lib/clipboard'
 import { useIsDark } from '@/hooks/use-is-dark'
 import { useAppStore } from '@/stores/app'
-import { MermaidPreview } from '@/components/chat/MermaidBlock'
-import { MermaidFullscreen } from '@/components/chat/MermaidFullscreen'
-import { resolveMermaidThemeId, type MermaidThemeId } from '@/components/chat/mermaid-themes'
+import { MermaidPreview } from '@/components/chat/markdown/MermaidBlock'
+import { MermaidFullscreen } from '@/components/chat/markdown/MermaidFullscreen'
+import { resolveMermaidThemeId, type MermaidThemeId } from '@/components/chat/markdown/mermaid-themes'
 import type { MermaidOptions } from './mermaid-node'
 
 const lowlight = createLowlight()

@@ -1,19 +1,19 @@
 import { createElement, type ComponentProps } from 'react'
 import type { Components, LinkSafetyConfig, MathPlugin } from 'streamdown'
 import type { PluggableList } from 'unified'
-import { createStreamdownCodeComponent } from './CodeBlock'
-import { codePlugin, codePluginLight } from './code-plugins'
+import { createStreamdownCodeComponent } from './markdown/CodeBlock'
+import { codePlugin, codePluginLight } from './markdown/code-plugins'
 import { localFileUrlToPath, toMediaUrl } from '@/lib/path-utils'
 import {
   resolveMediaSrcForProject,
   isRemoteMediaUrl,
   decodeRemoteMediaUrl,
 } from '@/lib/remote-media-url'
-import { LinkSafetyModal } from './LinkSafetyModal'
-import { MarkdownImage } from './markdown-image'
-import { MarkdownTable } from './MarkdownTable'
-import { MarkdownRemoteMedia } from './markdown-remote-media'
-import { MarkdownAudioPlayer, MarkdownVideoPlayer, videoSelectionMarkdown } from './markdown-media-player'
+import { LinkSafetyModal } from './markdown/LinkSafetyModal'
+import { MarkdownImage } from './markdown/markdown-image'
+import { MarkdownTable } from './markdown/MarkdownTable'
+import { MarkdownRemoteMedia } from './markdown/markdown-remote-media'
+import { MarkdownAudioPlayer, MarkdownVideoPlayer, videoSelectionMarkdown } from './markdown/markdown-media-player'
 import { openBrowserTab } from '@/components/activity/activity-panel-api'
 import { resolveMarkdownFileLinks } from '@superone/chat-view/presenters/markdown-file-links'
 import { createMarkdownRehypePlugins } from '@superone/chat-view/presenters/markdown-media'

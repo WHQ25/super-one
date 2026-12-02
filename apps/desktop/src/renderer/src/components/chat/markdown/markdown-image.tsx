@@ -5,9 +5,9 @@ import { cn } from '@superone/ui/lib/utils'
 import { toMediaUrl } from '@/lib/path-utils'
 import { isRemoteMediaUrl } from '@/lib/remote-media-url'
 import { useResolvedMediaSrc } from '@/hooks/use-resolved-media-src'
-import { ImageInteractive, useImageMenuItems } from './image-shared'
+import { ImageInteractive, useImageMenuItems } from '../image-shared'
 import { mediaStyleFor } from './markdown-media-style'
-import { ImageLightbox, lightboxButtonPosition } from './image-lightbox'
+import { ImageLightbox, lightboxButtonPosition } from '../image-lightbox'
 
 const isWindows = window.app.platform === 'win32'
 

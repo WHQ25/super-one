@@ -19,7 +19,7 @@ vi.mock('@/stores/app', () => ({
 vi.mock('@/components/coding/TerminalThemePreview', () => ({
   TerminalThemePreview: () => <div data-testid="terminal-theme-preview" />,
 }))
-vi.mock('@/components/chat/MermaidThemePreview', () => ({
+vi.mock('@/components/chat/markdown/MermaidThemePreview', () => ({
   MermaidThemePreview: () => <div data-testid="mermaid-theme-preview" />,
 }))
 

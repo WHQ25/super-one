@@ -10,7 +10,7 @@ import {
   streamdownLinkSafety,
   streamdownRehypePlugins,
 } from '../../chat-shared'
-import { createStreamdownCodeComponent } from '../../CodeBlock'
+import { createStreamdownCodeComponent } from '../../markdown/CodeBlock'
 
 const MARKDOWN_COMMANDS = new Set(['usage', 'cost', 'share', 'unshare'])
 

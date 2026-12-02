@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, fn, screen, userEvent, waitFor } from 'storybook/test'
-import { FullscreenGlassDialog } from './FullscreenGlassDialog'
+import { FullscreenGlassDialog } from '../FullscreenGlassDialog'
 import { LinkSafetyModal } from './LinkSafetyModal'
 
 const meta = {

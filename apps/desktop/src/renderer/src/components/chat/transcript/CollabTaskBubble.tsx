@@ -2,8 +2,8 @@ import type { ReactNode } from 'react'
 import type { CollaborationMessageMeta } from '@superone/shared/agent-types'
 import { CollabTaskBubblePresenter } from '@superone/chat-view/presenters/CollabTaskBubble'
 import { DesktopSessionLinkScope } from '@/lib/session-links'
-import { CopyableMarkdown } from '../CopyableMarkdown'
-import { fileLinkComponents } from '../chat-markdown-components'
+import { CopyableMarkdown } from '../markdown/CopyableMarkdown'
+import { fileLinkComponents } from '../markdown/chat-markdown-components'
 
 /**
  * Desktop host for the parent-handed launch task: the shared presenter owns the

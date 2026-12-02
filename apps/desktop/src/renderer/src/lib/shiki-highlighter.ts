@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useMemo, startTransition } from 'react'
 import { createHighlighter, type Highlighter, type ThemedToken, type GrammarState, type BundledLanguage, type BundledTheme, type LanguageRegistration } from 'shiki'
 import { createJavaScriptRegexEngine } from 'shiki/engine/javascript'
 import { codePlugin, codePluginLight } from '@/components/chat/chat-shared'
-import { isRhaiLanguage, rhaiLanguageRegistration } from '@/components/chat/rhai-highlight'
+import { isRhaiLanguage, rhaiLanguageRegistration } from '@/components/chat/markdown/rhai-highlight'
 import { useIsDark } from '@/hooks/use-is-dark'
 import { buildHighlightKey, type HighlightCache } from './highlight-cache'
 

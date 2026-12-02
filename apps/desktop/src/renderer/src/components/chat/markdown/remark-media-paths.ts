@@ -1,5 +1,5 @@
 import { remarkImageDestinations } from '@superone/chat-view/presenters/markdown-media'
-import { resolveMarkdownMediaSrc } from './chat-shared'
+import { resolveMarkdownMediaSrc } from '../chat-shared'
 
 function remarkProjectMediaPaths({ projectPath }: { projectPath: string }) {
   return remarkImageDestinations((src) => resolveMarkdownMediaSrc(src, projectPath))()

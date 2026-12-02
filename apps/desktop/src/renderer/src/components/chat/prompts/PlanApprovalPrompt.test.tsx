@@ -66,7 +66,7 @@ vi.mock('streamdown', () => ({
   ),
 }))
 vi.mock('@streamdown/code', () => ({ createCodePlugin: () => ({}) }))
-vi.mock('../CodeBlock', () => ({ createStreamdownCodeComponent: () => () => null }))
+vi.mock('../markdown/CodeBlock', () => ({ createStreamdownCodeComponent: () => () => null }))
 vi.mock('../chat-shared', () => ({
   streamdownLinkSafety: undefined,
   streamdownRehypePlugins: [],

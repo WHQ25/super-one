@@ -17,8 +17,8 @@ import { AdaptiveContextMenu } from '@/components/AdaptiveContextMenu'
 import type { AdaptiveMenuEntry } from '@/lib/native-context-menu'
 import { hasTextSelection } from '@/lib/file-link'
 import { useAppStore, selectEffectiveProjectRoot } from '@/stores/app'
-import { chatInputAPI } from './composer/chat-input-api'
-import { toMentionPath } from './chat-input-utils'
+import { chatInputAPI } from '../composer/chat-input-api'
+import { toMentionPath } from '../chat-input-utils'
 import { mediaFileName, readAudioDetails, type AudioDetails, type Lyrics } from './audio-metadata'
 
 const PLAYBACK_RATES = [0.5, 0.75, 1, 1.25, 1.5, 2]

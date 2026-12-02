@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { expect, it } from 'vitest'
 
 const CHAT_DIR = fileURLToPath(new URL('./components/chat/', import.meta.url))
-const MAX_ROOT_FILES = 168
+const MAX_ROOT_FILES = 125
 
 it('does not add files to the components/chat root', () => {
   const rootFiles = readdirSync(CHAT_DIR, { withFileTypes: true }).filter((entry) => entry.isFile())

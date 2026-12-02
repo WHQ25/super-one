@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { CopyableMarkdown } from './CopyableMarkdown'
-import { mockIpc } from '../../../../../.storybook/mock-ipc'
+import { mockIpc } from '../../../../../../.storybook/mock-ipc'
 import { withWidth } from '@/components/story-helpers'
 
 /** Mocks every story in this file uses; registered per story because the preview resets them. */

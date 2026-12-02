@@ -6,7 +6,7 @@ import type { ILyricsTag } from 'music-metadata'
 import { encodeRemoteMediaUrl } from '@/lib/remote-media-url'
 import { decodeLyricsBytes, mediaFileName, parseLrc, pickEmbeddedLyrics, readAudioDetails } from './audio-metadata'
 
-const fixture = (name: string) => readFileSync(join(__dirname, '__fixtures__', name))
+const fixture = (name: string) => readFileSync(join(__dirname, '..', '__fixtures__', name))
 
 describe('parseLrc', () => {
   it('reads every stamp of a line, drops metadata tags and sorts by time', () => {

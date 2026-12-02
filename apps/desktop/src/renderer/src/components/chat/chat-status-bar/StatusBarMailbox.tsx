@@ -7,7 +7,7 @@ import type { CollaborationMailboxMessage } from '@superone/shared/collaboration
 import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { useEnvironmentServes } from '@/hooks/use-environment-serves'
 import { callSession } from '@/lib/session-client'
-import { CopyableMarkdown } from '../CopyableMarkdown'
+import { CopyableMarkdown } from '../markdown/CopyableMarkdown'
 
 const NODE_MAILBOX = 'session.collaborationMailbox.list'
 

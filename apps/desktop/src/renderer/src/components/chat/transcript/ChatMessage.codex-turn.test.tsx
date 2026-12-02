@@ -10,8 +10,8 @@ import { useAppStore } from '@/stores/app'
 import { useMiniAppStore } from '@/stores/miniapp'
 import { PlanFullscreenContext } from '../plan/plan-fullscreen-context'
 
-vi.mock('../CopyableMarkdown', async (importOriginal) => ({
-  ...await importOriginal<typeof import('../CopyableMarkdown')>(),
+vi.mock('../markdown/CopyableMarkdown', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../markdown/CopyableMarkdown')>(),
   CopyableMarkdown: ({ text, projectPath }: { text: string; projectPath?: string | null }) => <div data-markdown-project={projectPath}>{text}</div>,
 }))
 

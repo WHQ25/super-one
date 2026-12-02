@@ -1,6 +1,6 @@
 import type { ConfigFieldType } from '@superone/shared/agent-types'
 import { PROTOCOL_FAMILY, type EndpointModel, type PlanCapabilities, type ProtocolFamily, type WireProtocol } from '@superone/shared/platform-registry'
-import { getMermaidThemeOption } from '@/components/chat/mermaid-themes'
+import { getMermaidThemeOption } from '@/components/chat/markdown/mermaid-themes'
 import { mermaidThemeSchemeForKey } from '@/components/settings/MermaidThemePicker'
 import { getTerminalPalette } from '@/components/coding/terminal-palettes'
 import { terminalPaletteSchemeForKey } from '@/components/settings/TerminalPalettePicker'

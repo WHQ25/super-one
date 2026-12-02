@@ -283,7 +283,8 @@ packages/ui/src/components/ui/  — shadcn/ui primitives (New York style) + Luci
                                   consumed via `@superone/ui/components/ui/<name>`
 
 apps/desktop/src/renderer/src/components/
-├── chat/         — ChatPanel, ChatContent, ChatMessage, ChatInput, ToolBlock, SubagentBlock
+├── chat/         — ChatPanel, ChatContent, ChatMessage, ChatInput, SubagentBlock
+│   ├── tool-blocks/        — ToolBlock and per-tool blocks, rows and result views
 │   ├── mention-node.ts     — Tiptap @mention extension
 │   ├── slash-decoration.ts — Tiptap /command decoration
 │   └── chat-shared.ts      — Streamdown plugins, formatting

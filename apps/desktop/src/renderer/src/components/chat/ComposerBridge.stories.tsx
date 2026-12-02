@@ -4,7 +4,7 @@ import type { ComposerViewPorts, ComposerViewRequest } from '@superone/shared/co
 import type { SuperOneComposerOutcome } from '@superone/shared/composer-api'
 import { admitInputRequestSpec, inputRequestMessageText, inputRequestMeta } from '@superone/shared/input-request'
 import { InputRequestForm } from './InputRequestPrompt'
-import { WidgetBlock } from './WidgetBlock'
+import { WidgetBlock } from './tool-blocks/WidgetBlock'
 
 type Form = { request: ComposerViewRequest; resolve: (outcome: SuperOneComposerOutcome) => void }
 

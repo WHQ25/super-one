@@ -13,14 +13,14 @@ import { cn } from '@superone/ui/lib/utils'
 import { ToolScreenshotViewPresenter } from '@superone/chat-view/presenters/ToolScreenshotView'
 import { AdaptiveContextMenu } from '@/components/AdaptiveContextMenu'
 import { ImagePreview } from '@/components/coding/ImagePreview'
-import { chatInputAPI } from './chat-input-api'
-import { lightboxButtonPosition } from './image-lightbox'
-import { ImageAnnotationEditor } from './image-editor/ImageAnnotationEditor'
+import { chatInputAPI } from '../chat-input-api'
+import { lightboxButtonPosition } from '../image-lightbox'
+import { ImageAnnotationEditor } from '../image-editor/ImageAnnotationEditor'
 import {
   ImageInteractive,
   useImageDataUri,
   useImageMenuItems,
-} from './image-shared'
+} from '../image-shared'
 
 const isWindows = window.app.platform === 'win32'
 

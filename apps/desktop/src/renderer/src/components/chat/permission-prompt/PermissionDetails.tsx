@@ -4,7 +4,7 @@ import type { PermissionRequest } from '@superone/shared/agent-types'
 import { permissionDetailMessage, permissionDetailSections } from '@superone/shared/permission-details'
 import { permissionPresentation } from '@superone/shared/permission-presentation'
 import { ModDiff } from '@superone/chat-view/mod-ui/ModDiff'
-import { EditDiff } from '../ToolBlock'
+import { EditDiff } from '../tool-blocks/ToolBlock'
 
 /** Scope is always visible before the decision; long values wrap and remain selectable. */
 export function PermissionDetails({ request, summary, remembering = false }: { request: PermissionRequest; summary?: string; remembering?: boolean }) {

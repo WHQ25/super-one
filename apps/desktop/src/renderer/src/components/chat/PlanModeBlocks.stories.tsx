@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { ReactNode } from 'react'
-import { ToolBlock } from './ToolBlock'
+import { ToolBlock } from './tool-blocks/ToolBlock'
 
 function StoryShell({ children, width = 640 }: { children: ReactNode; width?: number }) {
   return (

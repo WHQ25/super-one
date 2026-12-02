@@ -4,7 +4,7 @@ import { render, screen, fireEvent, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { PortableToolRow } from '@superone/chat-view/PortableToolRow'
 import { PortableMessage } from '@superone/chat-view/PortableMessage'
-import { FileChip } from './FileChip'
+import { FileChip } from '../FileChip'
 
 /**
  * The WebView row the phone renders. It is the same presenter the desktop runs, so what

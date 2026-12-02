@@ -9,7 +9,7 @@ const CHAT_DIR = join(DIR, '..')
 describe('ToolBlock presenter boundary', () => {
   it('keeps stores, IPC, and Desktop-only renderers in the adapter shell', () => {
     const files = [
-      join(CHAT_DIR, 'ToolBlockPresenter.tsx'),
+      join(CHAT_DIR, 'tool-blocks', 'ToolBlockPresenter.tsx'),
       ...readdirSync(DIR)
         .filter((name) => /\.tsx?$/.test(name) && !name.endsWith('.test.ts') && !name.endsWith('.test.tsx'))
         .sort()

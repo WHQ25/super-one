@@ -8,7 +8,7 @@ import { HighlightedCodeBlock } from './CodeBlock'
 import type { WorkflowAgentInfo } from './use-workflow-agents'
 import { useSubagentJsonl } from './use-subagent-jsonl'
 import { renderJsonlEntry } from './subagent-activity'
-import { NestedToolContext } from './nested-tool-context'
+import { NestedToolContext } from './tool-blocks/nested-tool-context'
 import { StructuredOutputView } from './StructuredOutputView'
 import {
   detectWorkflowScriptLanguage,

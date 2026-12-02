@@ -28,7 +28,7 @@ vi.mock('react-i18next', () => ({
 vi.mock('./use-subagent-jsonl', () => ({ useSubagentJsonl: () => hoisted.jsonl }))
 vi.mock('./subagent-navigation-context', () => ({ useSubagentNavigation: () => ({ open: vi.fn() }) }))
 
-vi.mock('./ToolBlock', () => ({
+vi.mock('./tool-blocks/ToolBlock', () => ({
   ToolBlock: (props: { toolName: string }) => <div data-testid="tool-block" data-tool={props.toolName}>{props.toolName}</div>,
 }))
 

@@ -10,7 +10,7 @@ import { useSubagentNavigation, type SubagentViewState } from './subagent-naviga
 import { getSubagentColorClasses } from '@superone/chat-view/presenters/subagent-colors'
 import { type SubagentColorClasses } from '@superone/chat-view/presenters/SubagentBlock'
 import { renderJsonlEntry } from './subagent-activity'
-import { NestedToolContext } from './nested-tool-context'
+import { NestedToolContext } from './tool-blocks/nested-tool-context'
 import {
   buildToolResultMap,
   buildToolErrorMaps,

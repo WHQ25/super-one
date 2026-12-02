@@ -70,7 +70,7 @@ import { VideoGenToolBlock } from './VideoGenToolBlock'
 import { SuggestedTaskToolBlock } from './SuggestedTaskToolBlock'
 import { WidgetBlock } from './WidgetBlock'
 import type { ComposerViewPorts } from '@superone/shared/composer-view-bridge'
-import { FilesPreviewer } from './files-previewer/FilesPreviewer'
+import { FilesPreviewer } from '../files-previewer/FilesPreviewer'
 import { isWorkflowSmokeCheck } from '@superone/chat-view/presenters/workflow-utils'
 import type { RunContinuation } from '@superone/chat-view/presenters/run-display'
 import type { BashEditDiff, McpResourceLink } from '@superone/shared/agent-types'
@@ -78,7 +78,7 @@ import { EnterPlanModeBlock } from '@superone/chat-view/presenters/PlanModeBlock
 import {
   COLLAB_TOOLS,
   SessionCollabToolBlock,
-} from './tool-block-presenters/SessionCollabToolBlock'
+} from '../tool-block-presenters/SessionCollabToolBlock'
 import { ConfigApplyBlockPresenter as ConfigApplyBlock } from '@superone/chat-view/presenters/ConfigApplyBlock'
 import { SetupMiniAppDevBlockPresenter as SetupMiniAppDevBlock } from '@superone/chat-view/presenters/SetupMiniAppDevBlock'
 import { SuperoneCompactToolRowPresenter } from '@superone/chat-view/presenters/SuperoneCompactToolRow'

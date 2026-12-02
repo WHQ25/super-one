@@ -22,8 +22,8 @@ import { useAppStore } from '@/stores/app'
 import { callSession } from '@/lib/session-client'
 import { connectionIdForProjectKey } from '@/lib/session-list-ops'
 import { useSessionScope } from '@/stores/chat-store/session-scope'
-import { LaunchAgentPicker, LaunchBarDivider, LaunchSettingsBar } from './launch-settings-bar'
-import { renderToolMarkdown } from './tool-block-presenters/tool-markdown'
+import { LaunchAgentPicker, LaunchBarDivider, LaunchSettingsBar } from '../launch-settings-bar'
+import { renderToolMarkdown } from '../tool-block-presenters/tool-markdown'
 
 type Props = Omit<SuggestedTaskCardProps, 'actions' | 'unavailableReason' | 'launchControls' | 'renderMarkdown'> & { result?: string }
 

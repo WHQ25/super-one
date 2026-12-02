@@ -48,7 +48,7 @@ vi.mock('./chat-shared', () => ({
   formatTokens: (n: number) => String(n),
 }))
 
-vi.mock('./ToolBlock', () => ({
+vi.mock('./tool-blocks/ToolBlock', () => ({
   ToolBlock: (props: { toolName: string; remoteDetail?: string; status?: string; isError?: boolean; isTimedOut?: boolean }) => (
     <div
       data-testid="tool-block"

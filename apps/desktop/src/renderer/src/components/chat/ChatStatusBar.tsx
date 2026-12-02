@@ -20,7 +20,7 @@ import { ClassicBranchChip } from './ClassicBranchChip'
 import { useComposerLocation } from './composer-location'
 import { useOnTurnCompleted } from '@/hooks/useOnTurnCompleted'
 import { parseToolInput } from '@superone/chat-view/presenters/tool-display'
-import { ToolBlock } from './ToolBlock'
+import { ToolBlock } from './tool-blocks/ToolBlock'
 import { SubagentBlock } from './SubagentBlock'
 import {
   collectSubagentSubtree,

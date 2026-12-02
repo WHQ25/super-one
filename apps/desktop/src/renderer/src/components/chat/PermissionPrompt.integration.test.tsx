@@ -77,7 +77,7 @@ vi.mock('@superone/chat-view/presenters/tool-display', async (importOriginal) =>
     return m ? { serverName: m[1], mcpToolName: m[2] } : null
   },
 }))
-vi.mock('./ToolBlock', () => ({ EditDiff: () => <span>edit-diff</span>, WriteDiff: () => <span>write-diff</span> }))
+vi.mock('./tool-blocks/ToolBlock', () => ({ EditDiff: () => <span>edit-diff</span>, WriteDiff: () => <span>write-diff</span> }))
 vi.mock('./PermissionModeSelector', () => ({ modes: [], PermissionModeSelector: () => null }))
 vi.mock('@/stores/miniapp', () => ({
   useMiniAppStore: (selector: (s: { apps: Array<{ id: string; manifest: Record<string, unknown> }> }) => unknown) =>

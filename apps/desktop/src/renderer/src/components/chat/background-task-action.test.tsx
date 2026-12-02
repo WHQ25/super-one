@@ -95,7 +95,7 @@ vi.mock('@/components/activity/activity-panel-api', async (importOriginal) => ({
 }))
 
 import { BackgroundTaskActionButton, hasForegroundBackgroundableTask } from './background-task-action'
-import { ToolBlock } from './ToolBlock'
+import { ToolBlock } from './tool-blocks/ToolBlock'
 
 beforeEach(() => {
   vi.clearAllMocks()

@@ -29,7 +29,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { IconButton } from '@superone/ui/components/ui/icon-button'
 import { Input } from '@superone/ui/components/ui/input'
 import { cn } from '@superone/ui/lib/utils'
-import { SuggestedTaskLaunchControls, type LaunchOptionsState } from '../chat/SuggestedTaskToolBlock'
+import { SuggestedTaskLaunchControls, type LaunchOptionsState } from '../chat/tool-blocks/SuggestedTaskToolBlock'
 import { useRemoteAgentCatalogs } from '../chat/model-selector/useRemoteAgentCatalogs'
 import { BotAvatarPicker } from './BotAvatarPicker'
 

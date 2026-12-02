@@ -122,7 +122,7 @@ async function executeNativeWidget(
   }
 
   const { mediaGenOutputDir } = await import('../media-gen/paths')
-  const { mediaFileGrants } = await import('../media-file-grants')
+  const { mediaFileGrants } = await import('../media/media-file-grants')
   const { buildNativeWidgetPayload } = await import('./native-widget-payload')
   const built = buildNativeWidgetPayload(nativeType, title, data, {
     outputDir: mediaGenOutputDir(opts?.sessionId),

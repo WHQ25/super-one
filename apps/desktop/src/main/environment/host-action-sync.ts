@@ -19,7 +19,7 @@ import { isCreateOnlyConflict } from '@superone/runtime/mesh/peer-artifact'
 import type { ArtifactGetRequest, ArtifactGetResult, ArtifactListRequest, ArtifactListResult, ArtifactPutRequest, ArtifactPutResult, ArtifactStatResult } from '@superone/shared/environment'
 import type { ArtifactRef } from '../mcp/artifact-registry'
 import { releaseHeldDeliveries } from '../mcp/artifact-registry'
-import { zoneRelativePath } from '../media-output-paths'
+import { zoneRelativePath } from '../media/media-output-paths'
 import { uploadArtifact, type TransferOutcome } from './artifact-transfer'
 import {
   abandonDelivery,

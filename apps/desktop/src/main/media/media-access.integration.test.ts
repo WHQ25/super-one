@@ -5,27 +5,27 @@ import { dirname, join } from 'node:path'
 
 const state = vi.hoisted(() => ({ userData: '', downloads: '' }))
 // The zone's delivery record: a table that cannot be read protects every zone file (R5).
-vi.mock('./db/database', async () => (await import('../test/fixtures/delivery-db')).deliveryDatabase())
+vi.mock('../db/database', async () => (await import('../../test/fixtures/delivery-db')).deliveryDatabase())
 vi.mock('electron', () => ({ app: { getPath: (key: string) => key === 'downloads' ? state.downloads : state.userData } }))
-vi.mock('./recent-folders', () => ({ getRecentFolders: () => [] }))
-vi.mock('./session/session-repo', () => ({ listWorktreePaths: () => [] }))
+vi.mock('../recent-folders', () => ({ getRecentFolders: () => [] }))
+vi.mock('../session/session-repo', () => ({ listWorktreePaths: () => [] }))
 // Isolate the host-owned roots from ambient user projects and the legacy /tmp allowance.
 vi.mock('@superone/runtime/fs', async (original) => ({
   ...await original<typeof import('@superone/runtime/fs')>(),
   getReadableAssetRoots: (roots: string[]) => roots,
 }))
-vi.mock('./logger', () => ({ default: { info: vi.fn(), debug: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
-vi.mock('./agent/event-trace', () => ({ trace: vi.fn() }))
-vi.mock('./app-settings-service', () => ({ readAppSettings: () => ({}) }))
-vi.mock('./browser/browser-automation-bridge', () => ({ browserAutomationCall: vi.fn() }))
-vi.mock('./miniapp/miniapp-service', () => ({
+vi.mock('../logger', () => ({ default: { info: vi.fn(), debug: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
+vi.mock('../agent/event-trace', () => ({ trace: vi.fn() }))
+vi.mock('../app-settings-service', () => ({ readAppSettings: () => ({}) }))
+vi.mock('../browser/browser-automation-bridge', () => ({ browserAutomationCall: vi.fn() }))
+vi.mock('../miniapp/miniapp-service', () => ({
   getAppBasePath: () => '', generateCSP: () => '', readManifest: vi.fn(), validatePath: vi.fn(),
 }))
 
 import { builtInCaptureRoots } from './media-output-paths'
-import { mediaGenOutputRoot } from './media-gen/paths'
-import { registerMiniAppProtocolHandlers } from './miniapp/miniapp-protocol'
-import { downloadUrl } from './browser/browser-downloads'
+import { mediaGenOutputRoot } from '../media-gen/paths'
+import { registerMiniAppProtocolHandlers } from '../miniapp/miniapp-protocol'
+import { downloadUrl } from '../browser/browser-downloads'
 import { startMediaServer, stopMediaServer, getMediaServerPort, mediaServerUrl } from './media-server'
 import { urlPathnameToFilePath } from '@superone/shared/path-display'
 

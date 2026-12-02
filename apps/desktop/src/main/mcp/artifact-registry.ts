@@ -23,7 +23,7 @@ import { retireHolder } from '../environment/delivery-holders'
 import { abandonDelivery, releaseDelivery, type DeliveryHandle } from '../db/db-session-deliveries'
 import { randomUUID } from 'node:crypto'
 import log from '../logger'
-import type { ArtifactProducer } from '../media-output-paths'
+import type { ArtifactProducer } from '../media/media-output-paths'
 
 export interface ArtifactRef {
   /** Absolute desktop path. */

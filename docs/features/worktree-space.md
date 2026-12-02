@@ -92,5 +92,5 @@ A bot's own checkouts live under its home (`BOT_HOME/projects/<repository>/`,
 total per bot and never removes them; the bot removes its own.
 `planNewWorktreePaths` and `activateWorktree` take that `root`.
 
-Code: `apps/desktop/src/main/storage-worktrees.ts`,
+Code: `apps/desktop/src/main/storage/storage-worktrees.ts`,
 `apps/desktop/src/renderer/src/components/settings/WorktreeStorageSection.tsx`.

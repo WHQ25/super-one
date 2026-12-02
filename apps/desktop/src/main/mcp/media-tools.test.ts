@@ -84,7 +84,7 @@ describe('videoStatusToolHandler', () => {
     // A second status call answers from the record; the Host Action executor
     // still has to push and rewrite those paths for a remote agent.
     const { collectArtifacts, takeArtifacts, resetArtifactRegistry } = await import('./artifact-registry')
-    const { syncZoneRoot } = await import('../media-output-paths')
+    const { syncZoneRoot } = await import('../media/media-output-paths')
     const { join } = await import('node:path')
     resetArtifactRegistry()
     const saved = join(syncZoneRoot(), 'sess-test', 'media-gen', 'clip.mp4')

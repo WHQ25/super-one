@@ -58,7 +58,7 @@ node:     <nodeHome>/sync/<sessionId>/<producer>/<file>
 - `producer` ∈ `browser | computer-use | ios-simulator | android | ios-mirror`
   (`CaptureProducer`) plus `recording`, `media-gen`, `download`, and `agent`
   (files the agent writes there on purpose); `ArtifactProducer` in
-  `apps/desktop/src/main/media-output-paths.ts`. Captures taken with no
+  `apps/desktop/src/main/media/media-output-paths.ts`. Captures taken with no
   session (manual UI) go under the reserved `adhoc` session id.
 - A zone session id is exactly one path component (`assertZoneSessionId`);
   anything that could climb is refused, not sanitised.

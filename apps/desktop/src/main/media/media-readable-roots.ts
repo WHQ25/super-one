@@ -1,12 +1,12 @@
 import { app } from 'electron'
 import { join } from 'node:path'
-import { resolveAntigravityBrainRoots } from './acp/antigravity-profile'
+import { resolveAntigravityBrainRoots } from '../acp/antigravity-profile'
 import { builtInCaptureRoots, syncZoneRoot } from './media-output-paths'
 import { mediaFileGrants } from './media-file-grants'
-import { mediaGenOutputRoot } from './media-gen/paths'
+import { mediaGenOutputRoot } from '../media-gen/paths'
 import { getReadableAssetRoots, isPathWithinAllowed } from '@superone/runtime/fs'
-import { getRecentFolders } from './recent-folders'
-import { listWorktreePaths } from './session/session-repo'
+import { getRecentFolders } from '../recent-folders'
+import { listWorktreePaths } from '../session/session-repo'
 
 /**
  * Roots the chat gallery may stream: project folders, worktrees, Grok/Codex

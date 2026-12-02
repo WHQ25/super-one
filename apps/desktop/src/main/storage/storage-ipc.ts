@@ -10,17 +10,17 @@ import {
   type StorageWorktreeRemoval,
 } from '@superone/shared/desktop-storage'
 import { worktreeGit } from '@superone/runtime/git'
-import { getDb } from './db/database'
-import { listHiddenProjects, purgeHiddenProjects } from './recent-folders'
-import { listSessionDeliveries } from './db/db-session-deliveries'
-import { previewSyncZoneReclaim, sweepSyncZone, syncZoneUploadIssues } from './environment/session-zone-reclaim'
-import { canonicalClaimPath } from './environment/sync-zone-paths'
-import { gitRun } from './git-run'
-import { resolveHarnessHomeRoot } from './harness/home'
-import { busyHarnessInstallIds } from './harness/service'
-import log from './logger'
-import { compactDesktopNodeEventLog, readDesktopNodeEventStats } from './node-host/node-host-controller'
-import { readAppSettings } from './app-settings-service'
+import { getDb } from '../db/database'
+import { listHiddenProjects, purgeHiddenProjects } from '../recent-folders'
+import { listSessionDeliveries } from '../db/db-session-deliveries'
+import { previewSyncZoneReclaim, sweepSyncZone, syncZoneUploadIssues } from '../environment/session-zone-reclaim'
+import { canonicalClaimPath } from '../environment/sync-zone-paths'
+import { gitRun } from '../git-run'
+import { resolveHarnessHomeRoot } from '../harness/home'
+import { busyHarnessInstallIds } from '../harness/service'
+import log from '../logger'
+import { compactDesktopNodeEventLog, readDesktopNodeEventStats } from '../node-host/node-host-controller'
+import { readAppSettings } from '../app-settings-service'
 import { applyStorageAction } from './storage-actions'
 import { measureStorageInventory, type StorageRoots } from './storage-inventory'
 import { listBotCheckouts, listManagedWorktrees, removeUnusedWorktrees, type WorktreeStorageContext } from './storage-worktrees'
@@ -148,7 +148,7 @@ function worktreeStorageContext(): WorktreeStorageContext {
 export async function getDesktopStorageWorktrees(): Promise<StorageWorktree[]> {
   try {
     const ctx = worktreeStorageContext()
-    const { listBotRows } = await import('./db/db-bots')
+    const { listBotRows } = await import('../db/db-bots')
     const { botProjectsDir } = await import('@superone/runtime/fs/bot-home')
     const bots = listBotRows().flatMap((bot) => (bot.homePath ? [{ id: bot.id, name: bot.name, root: botProjectsDir(bot.homePath) }] : []))
     return [...await listManagedWorktrees(ctx), ...await listBotCheckouts(ctx.git, bots)]

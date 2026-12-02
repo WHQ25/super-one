@@ -22,7 +22,7 @@ vi.mock('@superone/runtime/fs', async original => ({
 }))
 
 import { readRemoteProjectFile } from '../../main/environment/remote-file-tree'
-import { startMediaServer, stopMediaServer, mediaServerUrl } from '../../main/media-server'
+import { startMediaServer, stopMediaServer, mediaServerUrl } from '../../main/media/media-server'
 import { GeneratedMediaGalleryBlock } from '../../renderer/src/components/chat/transcript/GeneratedMediaGalleryBlock'
 
 const root = 'remote:gallery-node:/work/project'

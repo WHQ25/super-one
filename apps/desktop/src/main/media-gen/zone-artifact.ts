@@ -1,4 +1,4 @@
-import { zoneRelativePath } from '../media-output-paths'
+import { zoneRelativePath } from '../media/media-output-paths'
 import { publishArtifact } from '../environment/zone-delivery'
 
 /**

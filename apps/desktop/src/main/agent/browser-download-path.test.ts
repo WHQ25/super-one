@@ -15,7 +15,7 @@ vi.mock('../app-settings-service', () => ({
   readAppSettings: () => ({ browserDownloadDir: state.configuredDir }),
 }))
 
-import { producerDir, sessionZoneDir } from '../media-output-paths'
+import { producerDir, sessionZoneDir } from '../media/media-output-paths'
 import { collectArtifacts, resetArtifactRegistry, takeArtifacts } from '../mcp/artifact-registry'
 import { adoptCapturedDownload, reserveDownloadPath, resolveDownloadDir, systemDownloadDir } from './browser-download-store'
 

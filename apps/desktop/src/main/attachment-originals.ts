@@ -25,7 +25,7 @@ import { findDeliveryByPath, retryGivenUpDeliveries } from './db/db-session-deli
 import { sealZoneFile } from './environment/zone-delivery'
 import { ensureZoneDir, readZoneOwner } from './environment/zone-owner'
 import { desktopMirrorPath, nodeZonePath, parseNodeZonePath, type NodeSyncZone } from './environment/sync-zone-paths'
-import { assertZoneSessionId, producerDir, zoneRelativePath } from './media-output-paths'
+import { assertZoneSessionId, producerDir, zoneRelativePath } from './media/media-output-paths'
 
 export async function stageAttachmentOriginal(request: StageAttachmentOriginalRequest): Promise<{ path: string }> {
   const { projectPath, sessionId, name, mimeType, sourcePath, bytes } = request ?? {}

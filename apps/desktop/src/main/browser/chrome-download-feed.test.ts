@@ -19,7 +19,7 @@ vi.mock('../environment/zone-delivery', () => ({
 }))
 
 const grants = vi.hoisted(() => ({ add: vi.fn() }))
-vi.mock('../media-file-grants', () => ({ mediaFileGrants: () => grants }))
+vi.mock('../media/media-file-grants', () => ({ mediaFileGrants: () => grants }))
 
 vi.mock('../logger', () => ({ default: { warn: vi.fn(), info: vi.fn(), error: vi.fn() } }))
 

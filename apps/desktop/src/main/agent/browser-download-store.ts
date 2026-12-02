@@ -6,11 +6,11 @@ import { basename, extname, isAbsolute, join } from 'path'
 import { randomUUID } from 'crypto'
 import { app } from 'electron'
 import { readAppSettings } from '../app-settings-service'
-import { isUnderSyncZone, producerDir, zoneRelativePath } from '../media-output-paths'
+import { isUnderSyncZone, producerDir, zoneRelativePath } from '../media/media-output-paths'
 import { currentCallOwner, currentHostActionConnection, registerArtifact } from '../mcp/artifact-registry'
 import log from '../logger'
 
-import { BROWSER_DOWNLOAD_FALLBACK_DIR as FALLBACK_DIR } from '../media-output-paths'
+import { BROWSER_DOWNLOAD_FALLBACK_DIR as FALLBACK_DIR } from '../media/media-output-paths'
 
 const MIME_EXT: Record<string, string> = {
   'image/jpeg': 'jpg',

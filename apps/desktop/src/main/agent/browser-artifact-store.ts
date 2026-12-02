@@ -3,7 +3,7 @@ import { writeFileSync } from 'fs'
 import { join } from 'path'
 import { randomUUID } from 'crypto'
 import log from '../logger'
-import { producerDir } from '../media-output-paths'
+import { producerDir } from '../media/media-output-paths'
 import { publishArtifact } from '../environment/zone-delivery'
 
 /**

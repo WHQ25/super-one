@@ -33,7 +33,7 @@ describe('device snapshot artifacts', () => {
     // remote node that path only resolves if the executor pushed the file
     // (docs/architecture/session-sync-zone.md §3).
     const { collectArtifacts, resetArtifactRegistry, takeArtifacts } = await import('../mcp/artifact-registry')
-    const { producerDir } = await import('../media-output-paths')
+    const { producerDir } = await import('../media/media-output-paths')
     resetArtifactRegistry()
     const shot = `${producerDir('s1', 'android')}/dev-1/shot.png`
     const session = new DeviceAgentSession(new FakeBackend([screen([node('@e1')])], false, undefined, shot), 's1')

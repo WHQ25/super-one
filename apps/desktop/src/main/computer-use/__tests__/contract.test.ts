@@ -22,7 +22,7 @@ import { ComputerUseService, resetComputerUseIds } from '../computer-use-service
 import { findNode, searchOutline } from '../outline'
 import { boundText, clearContinuations, getContinuationRaw, readContinuation } from '../result-view'
 import { ComputerUseError } from '../types'
-import { producerDir } from '../../media-output-paths'
+import { producerDir } from '../../media/media-output-paths'
 import { markZoneOwner } from '../../environment/zone-owner'
 import {
   COMPUTER_USE_TOOL_NAMES,

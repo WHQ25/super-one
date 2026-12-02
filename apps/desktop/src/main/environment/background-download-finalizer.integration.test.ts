@@ -28,7 +28,7 @@ const hostRef = vi.hoisted(() => ({ wake: (_c: string) => {} }))
 
 vi.mock('../db/database', async () => (await import('../../test/fixtures/delivery-db')).deliveryDatabase())
 vi.mock('../logger', () => ({ default: { warn: () => {}, info: () => {}, error: () => {}, debug: () => {} } }))
-vi.mock('../media-file-grants', () => ({ mediaFileGrants: () => ({ add: () => {} }) }))
+vi.mock('../media/media-file-grants', () => ({ mediaFileGrants: () => ({ add: () => {} }) }))
 vi.mock('../app-settings-service', () => ({ readAppSettings: () => ({}) }))
 // The finalizer wakes the worker through the environment host; here that is the
 // test's own service.

@@ -1,6 +1,6 @@
 import { app } from 'electron'
 import { join } from 'path'
-import { producerDir } from '../media-output-paths'
+import { producerDir } from '../media/media-output-paths'
 
 export function mediaGenRoot(): string {
   return join(app.getPath('userData'), 'media-gen')

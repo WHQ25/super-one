@@ -3,7 +3,7 @@ import { createRequire } from 'module'
 import { writeFileSync, renameSync, statSync } from 'fs'
 import { join, dirname, basename, extname } from 'path'
 import { randomUUID } from 'crypto'
-import { producerDir, type CaptureProducer } from '../media-output-paths'
+import { producerDir, type CaptureProducer } from '../media/media-output-paths'
 import { publishArtifact } from '../environment/zone-delivery'
 
 /**

@@ -1,4 +1,4 @@
-import { producerDir } from '../media-output-paths'
+import { producerDir } from '../media/media-output-paths'
 import { app } from 'electron'
 import type { AgentEvent } from '@superone/shared/agent-types'
 import { formatDeviceId, parseDeviceId, type DeviceDescriptor, type DeviceViewfinderClaim } from '@superone/shared/device'

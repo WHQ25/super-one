@@ -485,7 +485,7 @@ A local bot is not sandboxed. This phase gives it its own checkouts.
 # from packages/runtime
 bunx vitest run src/git/worktree-plan.test.ts src/git/worktree-ops.test.ts
 # from apps/desktop
-bunx vitest run src/main/bots/bot-checkouts.test.ts src/main/storage-worktrees.test.ts
+bunx vitest run src/main/bots/bot-checkouts.test.ts src/main/storage/storage-worktrees.test.ts
 bunx vitest run src/main/session/session-collaboration.test.ts src/main/session/collaboration-lifecycle.test.ts
 # from packages/runtime
 bunx vitest run src/collaboration

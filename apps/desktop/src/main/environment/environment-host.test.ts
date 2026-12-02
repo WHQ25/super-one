@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
-import { watchSessionCloses } from '../session-list-watch'
+import { watchSessionCloses } from '../session/session-list-watch'
 
 const electron = vi.hoisted(() => {
   const store = new Map<string, string>()

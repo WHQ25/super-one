@@ -4,7 +4,7 @@ import {
   type ConsumerId,
 } from '@superone/shared/platform-registry'
 import { readAppSettings } from '../../app-settings-service'
-import { readProjectPreferences, saveProjectPreferences } from '../../claude-preferences-service'
+import { readProjectPreferences, saveProjectPreferences } from '../../claude/claude-preferences-service'
 import { getJevApiKeyStatus, setJevApiKey } from '../../jev/jev-api-key'
 import { deleteBinding, getBinding, listCredentials, setBinding } from '../../providers/credential-store'
 import { getPlatforms } from '../../providers/registry'

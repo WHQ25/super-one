@@ -1,4 +1,4 @@
-import { getDb } from './db/database'
+import { getDb } from '../db/database'
 import type { BrowserHistoryEntry } from '@superone/shared/agent-types'
 
 function isRecordableUrl(url: string): boolean {

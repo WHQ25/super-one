@@ -19,7 +19,7 @@ import {
   pinSession,
   renameSession,
 } from './db-sessions'
-import { watchSessionList } from '../session-list-watch'
+import { watchSessionList } from '../session/session-list-watch'
 
 /**
  * A session row's project is resolved by joining `projects`; every other

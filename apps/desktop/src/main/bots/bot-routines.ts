@@ -14,7 +14,7 @@ import type { AgentEvent, Automation, ChatMessage, SendMessageRequest } from '@s
 import { baseSessionProviderId } from '@superone/shared/session-provider-definitions'
 import { decrementBotUnread, getBotRow, type BotRow } from '../db/db-bots'
 import log from '../logger'
-import { notifyBotList } from '../session-list-watch'
+import { notifyBotList } from '../session/session-list-watch'
 import { runHostReaction } from '../session/control-context'
 import type { SessionManager } from '../session/types'
 import { postRunResult } from './bot-results'

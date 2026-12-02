@@ -1,6 +1,6 @@
 import { getBotRow, grantBotParent, markBotSession } from '../db/db-bots'
 import { isBotCheckoutPath } from '../bots/bot-checkouts'
-import { notifyBotList, notifySessionList } from '../session-list-watch'
+import { notifyBotList, notifySessionList } from './session-list-watch'
 /**
  * session_collab_start: create (spawn/handoff) or bind (link) the approved
  * session and deliver its opening task.

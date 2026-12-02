@@ -8,7 +8,7 @@ import { readBotSpec } from '@superone/shared/bot'
 import { parseTagsJson } from '@superone/shared/session-tags'
 import { sessionTitleLikePatterns } from '@superone/shared/session-title-search'
 import log from '../logger'
-import { notifyBotList, notifySessionList, notifySessionsDeleted } from '../session-list-watch'
+import { notifyBotList, notifySessionList, notifySessionsDeleted } from '../session/session-list-watch'
 import { incrementBotUnread, isBotControlledSession, notBotOwnedSql, resetBotUnread } from './db-bots'
 import { REMOTE_CHILD_ENDPOINT_SQL, remoteControllerInfo } from './db-remote-controlled-sessions'
 

@@ -25,7 +25,7 @@ import {
 } from '../db/db-bots'
 import { clearSessionUnread, projectPathOfSession } from '../db/db-sessions'
 import { addRecentFolder, getProjectId } from '../recent-folders'
-import { notifyBotList, notifySessionList } from '../session-list-watch'
+import { notifyBotList, notifySessionList } from '../session/session-list-watch'
 import { notifyCollaborationSessionsChanged, sessionTitle } from '../session/collaboration-host'
 import { collaborationStore, notifyCollaborationMailboxChanged } from '../session/collaboration-mailbox'
 import { startedCollaborationWakeQueue } from '../session/collaboration-wakes'

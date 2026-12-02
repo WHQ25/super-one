@@ -18,7 +18,7 @@ vi.mock('../environment/environment-host', () => ({ getEnvironmentHost: () => ({
   getSession: mocks.remoteSession, createSession: mocks.createRemoteSession, sendSessionMessage: mocks.remoteSend,
 }) }))
 import { executeMcpAppHostRequest, initializeMcpAppExecutor, isMcpAppHostActive, observeRemoteMcpAppEvent, releaseMcpAppRequester, resolveMcpAppHostAttachment } from './executor'
-import { notifySessionClosed, notifySessionsDeleted } from '../session-list-watch'
+import { notifySessionClosed, notifySessionsDeleted } from '../session/session-list-watch'
 import { SessionEventHub } from '../stream/session-event-hub'
 
 const app: ToolAppAttachment = { appInstanceId: 'view', binding: { node: 'local', session: 's', server: 'fixture', configGeneration: 0, configFingerprint: 'config' },

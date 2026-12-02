@@ -11,7 +11,7 @@ vi.mock('../logger', () => ({ default: { debug: vi.fn(), info: vi.fn(), warn: vi
 vi.mock('../usage-stats-service', () => ({ activityHarnessKind: vi.fn(), recordSessionStarted: vi.fn(), recordMessageCounts: vi.fn() }))
 
 import { ensureBotsSchema } from '../db/db-bots'
-import { watchBotList } from '../session-list-watch'
+import { watchBotList } from '../session/session-list-watch'
 import { BotService, MAIN_BOT_SOUL, type BotServiceDeps } from './bot-service'
 import { botRuntimeOnHarness, type BotSpec } from '@superone/shared/bot'
 

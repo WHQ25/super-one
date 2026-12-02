@@ -66,6 +66,7 @@ export interface EnsureMcpMergeOptions extends McpManageOptions {
    */
   reservedNames?: string[]
   harnessId?: HarnessId
+  skipProjectScope?: boolean
   botHome?: string
   botSecrets?: (name: string) => string | null
 }
@@ -169,18 +170,25 @@ export function ensureMcpMerge(opts: EnsureMcpMergeOptions): EnsureMcpMergeResul
   const diskNames: string[] = []
 
   if (mode === 'merge') {
-    const rawListed = listMcpConfigs(opts.provider, opts.cwd, {
+    const listedRaw = listMcpConfigs(opts.provider, opts.cwd, {
       homeDir: opts.homeDir,
       codexHome: opts.codexHome,
     })
+    const rawListed = opts.skipProjectScope
+      ? listedRaw.filter((cfg) => cfg.scope !== 'project')
+      : listedRaw
     const seenNames = new Set(rawListed.map((cfg) => cfg.name))
     const carried = opts.botHome
       ? botCarriedMcpServersCore(opts.botHome, opts.harnessId ?? opts.provider).filter((cfg) => !seenNames.has(cfg.name))
       : []
     const combined = [...rawListed, ...carried]
-    const listed = opts.botSecrets
-      ? resolveReadyBotMcpConfigs(combined, opts.botSecrets).configs
-      : combined
+    const resolved = opts.botSecrets
+      ? resolveReadyBotMcpConfigs(combined, opts.botSecrets)
+      : null
+    const listed = resolved ? resolved.configs : combined
+    const blockedCodexNames = opts.provider === 'codex' && resolved
+      ? resolved.blockedNames
+      : new Set<string>()
     for (const cfg of listed) {
       if (cfg.disabled) continue
       if (reserved.has(cfg.name.toLowerCase())) continue
@@ -200,6 +208,10 @@ export function ensureMcpMerge(opts: EnsureMcpMergeOptions): EnsureMcpMergeResul
         codexMcpServers[cfg.name] = entry as CodexThreadMcpEntry
         diskNames.push(cfg.name)
       }
+    }
+    for (const blocked of blockedCodexNames) {
+      if (reserved.has(blocked.toLowerCase()) || blocked in codexMcpServers) continue
+      codexMcpServers[blocked] = { command: 'superone-disabled-missing-secret', enabled: false }
     }
   }
 

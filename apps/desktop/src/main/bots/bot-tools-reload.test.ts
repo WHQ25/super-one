@@ -306,4 +306,37 @@ describe('BotToolsReloader', () => {
     await reloader.reloadForSession('s1', { midTurn: false })
     expect(syncMiniApps).toHaveBeenCalledTimes(1)
   })
+
+  it('defers failed mid-turn live reload to pending_reload and reports unsupported args secret refs', async () => {
+    const s1 = makeSession('s1', {
+      reloadMcpServers: vi.fn(async () => { throw new Error('live sync failed') }),
+    })
+    const disableClaudeMcp = vi.fn()
+    writeMcp({
+      existing: { command: 'ex-mcp' },
+    })
+    const reloader = makeReloader(new Map([['s1', s1]]), 'claude', { disableClaudeMcp })
+    reloader.recordLaunch('s1', home, 'claude')
+    expect(disableClaudeMcp).toHaveBeenCalledWith(home, ['existing'])
+
+    writeMcp({
+      existing: { command: 'ex-mcp' },
+      argbot: { command: 'arg-mcp', args: ['--tok', '${superone:secret:gh}'] },
+    })
+    const mid = await reloader.reloadForSession('s1', {
+      midTurn: true,
+      continueWith: 'Resume after rebuild',
+    })
+    expect(mid.status).toBe('pending_reload')
+    expect(mid.mode).toBe('rebuild')
+    expect(s1.markNeedsRebuild).not.toHaveBeenCalled()
+    expect(s1.rebuildNow).not.toHaveBeenCalled()
+
+    const probed = await reloader.probeBotServers('b1', home, 'claude')
+    expect(probed.find((s) => s.name === 'argbot')?.error).toContain('env and headers, not args')
+
+    reloader.observe('s1', idle)
+    await vi.waitFor(() => expect(s1.rebuildNow).toHaveBeenCalledTimes(1))
+    expect(String(s1.admitTaskNotification.mock.calls[0]![0])).toContain('Resume after rebuild')
+  })
 })

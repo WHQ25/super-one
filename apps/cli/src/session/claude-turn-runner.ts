@@ -252,6 +252,8 @@ export function createNodeClaudeTurnRunner(opts: NodeClaudeRunnerOptions): TurnR
     permissionMode: string | undefined
     /** Servers the live process was opened with; MCP App bindings fingerprint them. */
     mcpServers: Record<string, unknown>
+    spawnServerNames: Set<string>
+    hasDynamicMcpServers: boolean
     pendingBotMcpSync?: boolean
     hostActionServers?: Record<string, Record<string, unknown>>
     authEnv: NodeJS.ProcessEnv
@@ -415,7 +417,8 @@ export function createNodeClaudeTurnRunner(opts: NodeClaudeRunnerOptions): TurnR
       ? ensureMcpMerge({
           provider: 'claude',
           harnessId: 'claude',
-          cwd: p.cwd === botScope.botHome ? '' : p.cwd,
+          cwd: p.cwd,
+          skipProjectScope: p.cwd === botScope.botHome,
           hostActionServers,
           mode: opts.mcpMergeMode,
           env: p.authEnv,
@@ -423,6 +426,7 @@ export function createNodeClaudeTurnRunner(opts: NodeClaudeRunnerOptions): TurnR
         })
       : merged
     const spawnServers = botScope ? spawnMerged.claudeMcpServers : merged.claudeMcpServers
+    const spawnServerNames = new Set(Object.keys(spawnServers))
     const mcpOptions =
       merged.strictMcpConfig || Object.keys(spawnServers).length > 0
         ? {
@@ -496,7 +500,9 @@ export function createNodeClaudeTurnRunner(opts: NodeClaudeRunnerOptions): TurnR
       effort: trimmedOrUndefined(p.effort),
       permissionMode: p.permissionMode,
       mcpServers: merged.claudeMcpServers,
-      pendingBotMcpSync: Boolean(botScope && Object.keys(merged.claudeMcpServers).length > 0),
+      spawnServerNames,
+      hasDynamicMcpServers: false,
+      pendingBotMcpSync: Boolean(botScope && Object.keys(merged.claudeMcpServers).some((k) => !spawnServerNames.has(k))),
       hostActionServers,
       authEnv: p.authEnv,
       mcpAppsCatalog,
@@ -829,7 +835,20 @@ export function createNodeClaudeTurnRunner(opts: NodeClaudeRunnerOptions): TurnR
       setMcpServers?: (servers: Record<string, unknown>) => Promise<unknown>
       mcpServerStatus: () => Promise<McpServerInfo[]>
     }
-    await q.setMcpServers?.(merged.claudeMcpServers)
+    const dynamicServers: Record<string, unknown> = {}
+    if (entry.hostActionServers?.superone) {
+      dynamicServers.superone = entry.hostActionServers.superone
+    }
+    let hasBotEntries = false
+    for (const [name, cfg] of Object.entries(merged.claudeMcpServers)) {
+      if (entry.spawnServerNames.has(name)) continue
+      dynamicServers[name] = cfg
+      hasBotEntries = true
+    }
+    if (hasBotEntries || entry.hasDynamicMcpServers) {
+      await q.setMcpServers?.(dynamicServers)
+      entry.hasDynamicMcpServers = hasBotEntries
+    }
     entry.mcpServers = merged.claudeMcpServers
     entry.mcpDiskKey = mcpDiskKeyOf(merged.diskNames)
     await entry.refreshMcpAppsCatalog(true)

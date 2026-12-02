@@ -282,5 +282,44 @@ describe('ensureMcpMerge', () => {
       botSecrets: () => 'ghp_resolved',
     })
     expect(unsupported.claudeMcpServers.github).toBeUndefined()
+
+    const codexMissing = ensureMcpMerge({
+      provider: 'codex',
+      harnessId: 'codex',
+      cwd: worktree,
+      homeDir: home,
+      botHome,
+      botSecrets: () => null,
+    })
+    expect(codexMissing.codexMcpServers).toBeDefined()
+  })
+
+  it('disables Codex carried servers with missing secrets or arg refs in codexMcpServers', () => {
+    const botHome = join(home, 'codex-bot')
+    mkdirSync(botHome, { recursive: true })
+    saveMcpConfig(
+      'codex',
+      'sec_srv',
+      { type: 'stdio', command: 'sec-mcp', env: { KEY: '${superone:secret:k}' } },
+      'project',
+      botHome,
+    )
+    saveMcpConfig(
+      'codex',
+      'arg_srv',
+      { type: 'stdio', command: 'arg-mcp', args: ['${superone:secret:k}'] },
+      'project',
+      botHome,
+    )
+    const res = ensureMcpMerge({
+      provider: 'codex',
+      harnessId: 'codex',
+      cwd: botHome,
+      homeDir: home,
+      botHome,
+      botSecrets: () => null,
+    })
+    expect(res.codexMcpServers.sec_srv).toEqual({ command: 'superone-disabled-missing-secret', enabled: false })
+    expect(res.codexMcpServers.arg_srv).toEqual({ command: 'superone-disabled-missing-secret', enabled: false })
   })
 })

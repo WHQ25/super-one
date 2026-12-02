@@ -5,7 +5,6 @@ import { buildBotNoticeMessage } from '@superone/shared/bot'
 import type { BotToolKind, BotToolServerView, BotToolsView } from '@superone/shared/bot-management'
 import type { EnvironmentEventEnvelope } from '@superone/shared/environment'
 import { HARNESS_CAPABILITIES, type ToolReloadMode } from '@superone/shared/harness/harness-capabilities'
-import { disableProjectMcpServers } from '@superone/runtime/fs/mcp-config-claude'
 import { deleteMcpConfig, toggleMcpConfig } from '@superone/runtime/fs/mcp-config'
 import { botSkillsDir, botToolsBinDir } from '@superone/runtime/fs/bot-home'
 import {
@@ -27,6 +26,7 @@ import {
   resourceProviderFor,
   safeBotToolChildPath,
   substituteBotMcpSecrets,
+  unsupportedBotSecretArgRefs,
   type BotServerProbeResult,
   type BotToolInventoryCore,
   type BotToolsFingerprint,
@@ -181,6 +181,7 @@ export class NodeBotToolsReloader {
   ): Promise<NodeBotServerProbeResult[]> {
     const configs = botMcpServersFromHome(home, harnessId)
     const { missingSecretsByServer } = substituteBotMcpSecrets(configs, this.getSecretLookup(botId))
+    const unsupportedArgRefsByServer = unsupportedBotSecretArgRefs(configs)
     let liveStatuses: McpServerInfo[] = []
     if (sessionId && this.deps.runner.getMcpServerStatus) {
       try {
@@ -190,7 +191,7 @@ export class NodeBotToolsReloader {
       }
     }
     const unsynced = referencedBotSecretNames(configs).length > 0 && !this.syncedSecretBots.has(botId)
-    return buildBotServerProbeResults(inventory, missingSecretsByServer, liveStatuses).map((entry) => {
+    return buildBotServerProbeResults(inventory, missingSecretsByServer, liveStatuses, unsupportedArgRefsByServer).map((entry) => {
       if (unsynced && entry.status === 'missing-secret') {
         return {
           ...entry,
@@ -356,14 +357,6 @@ export class NodeBotToolsReloader {
       return prev !== undefined && prev !== appHashes.get(app)
     })
 
-    if (serversChanged && resourceProviderFor(harnessId) === 'claude') {
-      try {
-        disableProjectMcpServers(inventory.servers.map((s) => s.name), home)
-      } catch (err) {
-        console.warn('[node-bot-tools] disabling auto project MCP failed:', err)
-      }
-    }
-
     if (!serversChanged && !skillsChanged && !appsChanged) {
       if (opts.force) {
         await this.deps.runner.reloadMcpServers?.(sessionId)
@@ -440,6 +433,33 @@ export class NodeBotToolsReloader {
           reloadError = err instanceof Error ? err.message : String(err)
           actualMode = 'rebuild'
         }
+      }
+    }
+
+    if (opts.midTurn && actualMode === 'rebuild') {
+      if (appsChanged) {
+        before.fingerprint = { ...before.fingerprint, apps: fp.apps }
+        before.appHashes = appHashes
+      }
+      const changedKinds = new Set(before.pendingReload?.changedKinds ?? [])
+      if (serversChanged) changedKinds.add('mcp')
+      if (skillsChanged) changedKinds.add('skill')
+      before.pendingReload = {
+        ...(opts.continueWith ? { continueWith: opts.continueWith } : {}),
+        changedKinds,
+      }
+      return {
+        ok: true,
+        status: 'pending_reload',
+        mode: 'rebuild',
+        added,
+        removed,
+        ...(changedApps.length ? { changedApps } : {}),
+        servers: await this.probeServers(sessionId, botId, home, harnessId, inventory),
+        skills: inventory.skills,
+        apps: inventory.apps,
+        cliTools,
+        hint: `Live reload fell back to rebuild. End your current turn now and the host will automatically rebuild and wake you to continue.`,
       }
     }
 

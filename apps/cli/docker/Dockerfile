@@ -1,7 +1,7 @@
 # Local-only remote Linux node: OpenSSH + Bun (install) + Node (runtime).
 # better-sqlite3 NAPI crashes under Bun — CLI runs on Node via tsx.
 # superone binds 127.0.0.1 inside the container; host reaches it via SSH -L.
-FROM oven/bun:1.3-debian
+FROM oven/bun:1.4-debian
 
 USER root
 

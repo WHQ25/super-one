@@ -10,6 +10,7 @@ import { botFixture } from '../sidebar/bot-fixtures'
 import { liveRoomApi, ROOM_CONVERSATION, roomFixture, roomMessage } from './room-fixtures'
 import type { RoomMessage } from '@superone/shared/bot-rooms'
 import { RoomView } from './RoomView'
+import { useBotReactionsStore } from '../chat/transcript/chat-content/bot-reactions-store'
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { resolvedLanguage: 'en', language: 'en' } }),
@@ -537,7 +538,9 @@ describe('RoomView', () => {
     }
   })
 
-  it('anchors emoji reactions to the last prose bubble when a bot reply has multiple prose segments', async () => {
+  it('renders per-segment reactions and action bars when a bot reply has multiple segments, and anchors legacy reactions to last prose', async () => {
+    useBotReactionsStore.getState().reset()
+    const prevApp = (window as unknown as { app?: unknown }).app
     const api = botApiFixture([], {
       rooms: [roomFixture()],
       roomMessages: {
@@ -554,19 +557,51 @@ describe('RoomView', () => {
         ],
       },
     })
-    const { container } = render(<RoomView roomId="room-release" api={api} bots={[]} />)
+    ;(window as unknown as { app?: unknown }).app = {
+      bots: {
+        reactions: vi.fn(async () => [
+          {
+            id: 'r-bot-legacy',
+            botId: 'bot-qa',
+            sessionId: 'room:room-release',
+            messageId: 'msg-multi-prose-bot',
+            emoji: '🎉',
+            reactorKind: 'bot',
+            reactorId: 'bot-qa',
+            reactorName: 'QA',
+            createdAt: '2026-04-02T10:06:00.000Z',
+          },
+        ]),
+        toggleReaction: api.toggleReaction,
+      },
+    }
+    try {
+      const { container } = render(<RoomView roomId="room-release" api={api} bots={[]} />)
 
-    expect(await screen.findByText('Last paragraph')).toBeTruthy()
-    const botRow = container.querySelector('[data-room-message="bot"]')!
-    const proseBubbles = botRow.querySelectorAll('[data-bot-prose-bubble]')
-    expect(proseBubbles).toHaveLength(2)
-    const reactionAddBtn = botRow.querySelector('button[aria-label="bots.chat.addReaction"]')
-    expect(reactionAddBtn).not.toBeNull()
-    const reactionWrapper = reactionAddBtn!.parentElement?.parentElement?.parentElement
-    expect(reactionWrapper).not.toBeNull()
-    expect(reactionWrapper?.contains(proseBubbles[0]!)).toBe(false)
-    expect(reactionWrapper?.contains(proseBubbles[1]!)).toBe(true)
-    expect(proseBubbles[1]!.parentElement).toBe(reactionWrapper)
+      expect(await screen.findByText('Last paragraph')).toBeTruthy()
+      const botRow = container.querySelector('[data-room-message="bot"]')!
+      const segments = botRow.querySelectorAll('[data-bot-segment-id]')
+      expect(segments).toHaveLength(3)
+      expect(botRow.querySelectorAll('button[aria-label="bots.chat.addReaction"]')).toHaveLength(3)
+
+      const actionBars = botRow.querySelectorAll('[data-room-message-actions="bot"]')
+      expect(actionBars).toHaveLength(3)
+      expect(actionBars[0]!.querySelector('[aria-label="chat.messageMenu.speak"]')).not.toBeNull()
+      expect(actionBars[1]!.querySelector('[aria-label="chat.messageMenu.speak"]')).toBeNull()
+      expect(actionBars[2]!.querySelector('[aria-label="chat.messageMenu.speak"]')).not.toBeNull()
+      for (const bar of actionBars) {
+        expect(bar.lastElementChild?.tagName.toLowerCase()).toBe('time')
+      }
+
+      await waitFor(() => {
+        expect(segments[2]!.querySelector('[data-bot-reactions]')?.textContent).toContain('🎉')
+      })
+      expect(segments[0]!.querySelector('[data-bot-reactions]')).toBeNull()
+      expect(segments[1]!.querySelector('[data-bot-reactions]')).toBeNull()
+    } finally {
+      ;(window as unknown as { app?: unknown }).app = prevApp
+      useBotReactionsStore.getState().reset()
+    }
   })
 
   it('adds mt-2 spacing between consecutive same-day bot messages but not after user messages or date separators', async () => {

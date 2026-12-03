@@ -443,7 +443,7 @@ describe('BotChatTranscript & BotDmMessageRow helpers', () => {
     useBotSelectionStore.getState().clearSelection()
   })
 
-  it('anchors emoji reactions to the last prose bubble in multi-bubble replies', () => {
+  it('gives each segment its own reactions, action bar, and checkbox in multi-bubble replies', () => {
     const bot = botFixture({ id: 'b1', name: 'SuperBot', isMain: true })
     const message: ChatMessage = {
       id: 'a-multi-prose',
@@ -462,18 +462,21 @@ describe('BotChatTranscript & BotDmMessageRow helpers', () => {
       ],
       createdAt: '2026-01-01T00:00:00Z',
     }
-    const { container, getByRole } = render(
+    const { container, getAllByRole } = render(
       <BotDmMessageRow bot={bot} message={message} sessionId="s-multi-prose" isStreaming={false} />,
     )
 
     const proseBubbles = container.querySelectorAll('[data-bot-prose-bubble]')
     expect(proseBubbles).toHaveLength(2)
-    const addReactionBtn = getByRole('button', { name: 'Add reaction' })
-    const reactionWrapper = addReactionBtn.parentElement?.parentElement?.parentElement
-    expect(reactionWrapper).not.toBeNull()
-    expect(reactionWrapper?.contains(proseBubbles[0]!)).toBe(false)
-    expect(reactionWrapper?.contains(proseBubbles[1]!)).toBe(true)
-    expect(proseBubbles[1]!.parentElement).toBe(reactionWrapper)
+    const addReactionBtns = getAllByRole('button', { name: 'Add reaction' })
+    expect(addReactionBtns).toHaveLength(3)
+    const actionBars = container.querySelectorAll('[data-bot-message-actions]')
+    expect(actionBars).toHaveLength(3)
+    for (const bar of actionBars) {
+      expect(bar.lastElementChild?.tagName.toLowerCase()).toBe('time')
+    }
+    const speakButtons = container.querySelectorAll('button[aria-label="Speak"], button[aria-label="chat.messageMenu.speak"]')
+    expect(speakButtons.length).toBeLessThanOrEqual(2)
   })
 
   it('removes turn-end media gallery and gallery widget_show rows in Bot DM while keeping files-previewer', () => {
@@ -630,15 +633,15 @@ describe('BotChatTranscript & BotDmMessageRow helpers', () => {
       ],
       createdAt: '2026-01-01T00:00:00Z',
     }
-    const { container, getByRole } = render(
+    const { container, getAllByRole } = render(
       <BotDmMessageRow bot={bot} message={mediaOnlyMsg} sessionId="s-media-only" isStreaming={false} />,
     )
     expect(container.querySelectorAll('[data-bot-prose-bubble]')).toHaveLength(0)
     expect(container.querySelectorAll('[data-bot-standalone-block]')).toHaveLength(3)
-    expect(getByRole('button', { name: 'Add reaction' })).toBeTruthy()
+    expect(getAllByRole('button', { name: 'Add reaction' })).toHaveLength(3)
   })
 
-  it('renders [text1, widget_show, text2] in exact chronological DOM order with reactions anchored to text2', () => {
+  it('renders [text1, widget_show, text2] in exact chronological DOM order with per-segment reactions', () => {
     const bot = botFixture({ id: 'b1', name: 'SuperBot', isMain: true })
     const filesPreviewerResult = JSON.stringify({
       kind: 'native',
@@ -662,7 +665,7 @@ describe('BotChatTranscript & BotDmMessageRow helpers', () => {
       ],
       createdAt: '2026-01-01T00:00:00Z',
     }
-    const { container, getByRole } = render(
+    const { container, getAllByRole } = render(
       <BotDmMessageRow bot={bot} message={message} sessionId="s-order-widget" isStreaming={false} />,
     )
 
@@ -676,10 +679,7 @@ describe('BotChatTranscript & BotDmMessageRow helpers', () => {
     expect(proseBubbles[0]!.compareDocumentPosition(widgetNode!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(widgetNode!.compareDocumentPosition(proseBubbles[1]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 
-    const addReactionBtn = getByRole('button', { name: 'Add reaction' })
-    const reactionWrapper = addReactionBtn.parentElement?.parentElement?.parentElement
-    expect(reactionWrapper?.contains(proseBubbles[0]!)).toBe(false)
-    expect(reactionWrapper?.contains(proseBubbles[1]!)).toBe(true)
+    expect(getAllByRole('button', { name: 'Add reaction' })).toHaveLength(3)
   })
 
   it('merges adjacent prose around hidden non-rich tool_use without breaking reactions or copy', () => {
@@ -763,5 +763,60 @@ describe('BotChatTranscript & BotDmMessageRow helpers', () => {
     expect(proseBubbles[0]!.compareDocumentPosition(standaloneBlocks[0]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(standaloneBlocks[0]!.compareDocumentPosition(widgetNode!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(widgetNode!.compareDocumentPosition(proseBubbles[1]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('displays legacy message.id reactions on the fallback prose segment and clears them cleanly', async () => {
+    useBotReactionsStore.getState().reset()
+    const toggleReaction = vi.fn(async () => ({ added: false, reactions: [] }))
+    ;(window as unknown as { app?: unknown }).app = {
+      bots: {
+        reactions: vi.fn(async () => [
+          {
+            id: 'r-legacy',
+            botId: 'b1',
+            sessionId: 's-legacy',
+            messageId: 'a-legacy',
+            emoji: '👍',
+            reactorKind: 'user',
+            reactorId: 'user',
+            createdAt: '2026-01-01T00:00:00Z',
+          },
+        ]),
+        toggleReaction,
+      },
+    }
+
+    const bot = botFixture({ id: 'b1', name: 'SuperBot', isMain: true })
+    const message: ChatMessage = {
+      id: 'a-legacy',
+      role: 'assistant',
+      status: 'complete',
+      providerId: 'claude',
+      content: [
+        { type: 'text', text: 'First paragraph\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\nLast paragraph' },
+      ],
+      createdAt: '2026-01-01T00:00:00Z',
+    }
+    const { container } = render(
+      <BotDmMessageRow bot={bot} message={message} sessionId="s-legacy" isStreaming={false} />,
+    )
+
+    await waitFor(() => {
+      expect(container.querySelectorAll('[data-bot-reactions]')).toHaveLength(1)
+    })
+
+    const segs = container.querySelectorAll('[data-bot-segment-id]')
+    expect(segs).toHaveLength(3)
+    expect(segs[0]!.querySelector('[data-bot-reactions]')).toBeNull()
+    expect(segs[1]!.querySelector('[data-bot-reactions]')).toBeNull()
+    const clearBtn = segs[2]!.querySelector<HTMLButtonElement>('[data-bot-reactions]')!
+    expect(clearBtn.textContent).toContain('👍')
+
+    fireEvent.click(clearBtn)
+    await waitFor(() => {
+      expect(toggleReaction).toHaveBeenCalledWith(
+        expect.objectContaining({ messageId: 'a-legacy', emoji: '👍', mode: 'toggle' }),
+      )
+    })
   })
 })

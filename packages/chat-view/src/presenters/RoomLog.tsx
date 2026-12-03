@@ -7,7 +7,7 @@
 
 import { Fragment, useCallback, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AnimatePresence, motion } from 'motion/react'
+import { motion } from 'motion/react'
 import { Check, Copy, Forward, ListChecks, Quote } from 'lucide-react'
 import { roomDisplayText, roomMessagePlainText, type RoomForwardedMessage, type RoomMember, type RoomMessage, type RoomNotice } from '@superone/shared/bot-rooms'
 import { cn } from '@superone/ui/lib/utils'
@@ -16,9 +16,10 @@ import {
   BotChatBotBubble,
   BotChatMessageBubble,
   BotChatUserBubble,
+  BotSelectionCheckbox,
   BotWorkingStatusBubble,
-  splitMarkdownProseSegments,
 } from './BotChatTranscript'
+import { buildRoomBotSegments, type BotRoomSegmentItem } from './bot-segments'
 import { BotMascotAvatar } from './BotMascotAvatar'
 import { dateSeparators } from './message-time'
 import { MessageDateSeparator, MessageTimestamp } from './MessageTime'
@@ -85,6 +86,24 @@ function RoomForwardedBlock({ items, renderText }: { items: readonly RoomForward
   )
 }
 
+export interface RoomReactionTarget {
+  message: RoomMessage
+  targetId: string
+  legacyMessageId?: string
+  excerpt: string
+}
+
+export interface RoomSpeakTarget {
+  message: RoomMessage
+  targetId: string
+  text: string
+}
+
+export interface RoomQuoteTarget {
+  message: RoomMessage
+  text: string
+}
+
 export interface RoomLogPresenterProps {
   messages: readonly RoomMessage[]
   members: readonly RoomMember[]
@@ -97,16 +116,16 @@ export interface RoomLogPresenterProps {
   notices?: readonly RoomNotice[]
   renderBody?: (message: RoomMessage) => ReactNode
   renderMarkdown?: (text: string) => ReactNode
-  renderReactions?: (message: RoomMessage) => ReactNode
-  hasReactions?: (message: RoomMessage) => boolean
-  renderSpeakButton?: (message: RoomMessage) => ReactNode
+  renderReactions?: (target: RoomReactionTarget) => ReactNode
+  hasReactions?: (target: RoomReactionTarget) => boolean
+  renderSpeakButton?: (target: RoomSpeakTarget) => ReactNode
   onCopy?: (text: string) => Promise<boolean> | boolean | void
   selectionMode?: boolean
   selectedIds?: ReadonlySet<string>
   onToggleSelect?: (messageId: string) => void
   onStartSelect?: (messageId: string) => void
   onSingleForward?: (messageId: string) => void
-  onQuote?: (message: RoomMessage) => void
+  onQuote?: (target: RoomQuoteTarget) => void
 }
 
 export function RoomLogPresenter({
@@ -165,68 +184,35 @@ export function RoomLogPresenter({
           ? <>{userNote}<RoomForwardedBlock items={message.forwarded} renderText={renderText} /></>
           : userNote
         const plainText = roomMessagePlainText(message)
-        const isSelected = selectionMode && Boolean(selectedIds?.has(message.id))
-        const checkbox = (
-          <AnimatePresence initial={false}>
-            {selectionMode && (
-              <motion.div
-                initial={{ width: 0, opacity: 0, scale: 0.7 }}
-                animate={{ width: 32, opacity: 1, scale: 1 }}
-                exit={{ width: 0, opacity: 0, scale: 0.7 }}
-                transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-                className="flex shrink-0 items-center justify-start overflow-hidden"
-              >
-                <button
-                  type="button"
-                  data-bot-select-checkbox=""
-                  aria-pressed={isSelected}
-                  aria-label={t('bots.forward.select')}
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    onToggleSelect?.(message.id)
-                  }}
-                  className={cn(
-                    'flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-full border-[1.5px] transition-colors',
-                    isSelected
-                      ? 'border-primary bg-primary text-primary-foreground'
-                      : 'border-muted-foreground/45 bg-transparent hover:border-primary/70',
-                  )}
-                >
-                  {isSelected && <Check className="size-2.5 stroke-[2.5]" />}
-                </button>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        )
-        const selectButton = onStartSelect ? (
+        const renderSelectButton = (targetId: string) => onStartSelect ? (
           <button
             type="button"
             aria-label={t('bots.forward.select')}
-            onClick={() => onStartSelect(message.id)}
+            onClick={() => onStartSelect(targetId)}
             className="cursor-pointer transition-colors hover:text-foreground"
           >
             <ListChecks className="size-3" />
           </button>
         ) : null
-        const forwardButton = onSingleForward && plainText ? (
+        const renderForwardButton = (targetId: string, text: string) => onSingleForward && text ? (
           <button
             type="button"
             aria-label={t('bots.forward.forward')}
-            onClick={() => onSingleForward(message.id)}
+            onClick={() => onSingleForward(targetId)}
             className="cursor-pointer transition-colors hover:text-foreground"
           >
             <Forward className="size-3" />
           </button>
         ) : null
-        const copyButton = onCopy && plainText ? (
-          <RoomCopyButton text={plainText} onCopy={onCopy} label={t('chat.messageMenu.copy')} />
+        const renderCopyButton = (text: string) => onCopy && text ? (
+          <RoomCopyButton text={text} onCopy={onCopy} label={t('chat.messageMenu.copy')} />
         ) : null
-        const quoteButton = onQuote && plainText ? (
+        const renderQuoteButton = (text: string) => onQuote && text ? (
           <button
             type="button"
             aria-label={t('chat.selectionMenu.addToChat')}
             title={t('chat.selectionMenu.addToChat')}
-            onClick={() => onQuote(message)}
+            onClick={() => onQuote({ message, text })}
             className="cursor-pointer transition-colors hover:text-foreground"
           >
             <Quote className="size-3" />
@@ -235,9 +221,15 @@ export function RoomLogPresenter({
         const timestamp = message.createdAt ? (
           <MessageTimestamp iso={message.createdAt} className="inline-flex h-4 items-center" />
         ) : null
-        const reactions = renderReactions?.(message)
-        const messageHasReactions = Boolean(hasReactions?.(message))
         if (message.sender.kind === 'user') {
+          const isSelected = selectionMode && Boolean(selectedIds?.has(message.id))
+          const userReactionTarget: RoomReactionTarget = {
+            message,
+            targetId: message.id,
+            excerpt: message.content,
+          }
+          const reactions = renderReactions?.(userReactionTarget)
+          const messageHasReactions = Boolean(hasReactions?.(userReactionTarget))
           return (
             <Fragment key={message.id}>
               {separatorAt !== undefined && <MessageDateSeparator at={separatorAt} />}
@@ -254,7 +246,12 @@ export function RoomLogPresenter({
                   selectionMode && '-mx-2 -my-1 cursor-pointer rounded-xl px-2 py-1 transition-colors hover:bg-muted/40',
                 )}
               >
-                {checkbox}
+                <BotSelectionCheckbox
+                  visible={selectionMode}
+                  selected={isSelected}
+                  label={t('bots.forward.select')}
+                  onToggle={() => onToggleSelect?.(message.id)}
+                />
                 <div className={cn('flex min-w-0 flex-1 flex-col items-end gap-0.5', selectionMode && 'pointer-events-none select-none')}>
                   <BotBubbleWithReactions reactions={reactions}>
                     <BotChatUserBubble className="max-w-full">{userBody}</BotChatUserBubble>
@@ -265,9 +262,9 @@ export function RoomLogPresenter({
                       className="flex h-3.5 flex-nowrap items-center gap-1.5 text-xs leading-none text-muted-foreground opacity-0 transition-opacity group-hover/room-msg:opacity-100 group-focus-within/room-msg:opacity-100"
                     >
                       {timestamp}
-                      {forwardButton}
-                      {selectButton}
-                      {copyButton}
+                      {renderForwardButton(message.id, plainText)}
+                      {renderSelectButton(message.id)}
+                      {renderCopyButton(plainText)}
                     </div>
                   )}
                 </div>
@@ -278,63 +275,98 @@ export function RoomLogPresenter({
         }
         // Bots address each other by handle; the user reads the member's name.
         const shown = roomDisplayText(message.content, members)
-        const segments = renderBody && !renderMarkdown ? null : splitMarkdownProseSegments(shown)
-        const lastProseIndex = segments ? segments.findLastIndex((segment) => segment.kind === 'prose') : 0
-        const proseWithReactions = (content: ReactNode, key?: number) => (
-          <BotBubbleWithReactions key={key} reactions={reactions}>
-            <BotChatBotBubble className="max-w-full">{content}</BotChatBotBubble>
-          </BotBubbleWithReactions>
-        )
+        const useSegments = !(renderBody && !renderMarkdown)
+        const builtSegments = useSegments ? buildRoomBotSegments(message.id, shown, message.content) : []
+        const segmentEntries: Array<{ seg: BotRoomSegmentItem; content: ReactNode }> =
+          builtSegments.length > 0
+            ? builtSegments.map((seg) => ({ seg, content: renderText(seg.text) }))
+            : [{
+                seg: {
+                  segmentId: message.id,
+                  kind: 'prose',
+                  text: shown,
+                  copyText: plainText,
+                  quoteText: plainText,
+                  forwardContent: plainText,
+                  speakText: message.content || undefined,
+                  excerpt: message.content,
+                },
+                content: useSegments ? renderText(shown) : renderBody!(message),
+              }]
         return (
           <Fragment key={message.id}>
             {separatorAt !== undefined && <MessageDateSeparator at={separatorAt} />}
             <div
               data-room-message="bot"
               data-message-id={message.id}
-              onClick={selectionMode ? () => onToggleSelect?.(message.id) : undefined}
               className={cn(
-                'group/room-msg flex items-center',
+                'flex items-center',
                 prev?.sender.kind === 'bot' && message.sender.kind === 'bot' && separatorAt === undefined && 'mt-2',
-                selectionMode && '-mx-2 -my-1 cursor-pointer rounded-xl px-2 py-1 transition-colors hover:bg-muted/40',
               )}
             >
-              {checkbox}
-              <div className={cn('min-w-0 flex-1', selectionMode && 'pointer-events-none select-none')}>
+              <div className="min-w-0 flex-1">
                 <BotChatMessageBubble bot={memberOf(message.sender.botId)} offlineLabel={offlineBotIds?.has(message.sender.botId) ? t('rooms.offline') : undefined}>
-                  <div className="relative space-y-1 [&>*:first-child]:!mt-0">
-                    {segments !== null && segments.length > 0 && lastProseIndex === -1 && reactions}
-                    {segments === null ? (
-                      proseWithReactions(renderBody!(message))
-                    ) : segments.length > 0 ? (
-                      segments.map((segment, index) => {
-                        if (segment.kind !== 'prose') {
-                          return (
-                            <div key={index} data-bot-standalone-block="" className="min-w-0 max-w-full">
-                              {renderText(segment.text)}
-                            </div>
-                          )
-                        }
-                        if (index === lastProseIndex) {
-                          return proseWithReactions(renderText(segment.text), index)
-                        }
-                        return <BotChatBotBubble key={index}>{renderText(segment.text)}</BotChatBotBubble>
-                      })
-                    ) : (
-                      proseWithReactions(renderText(shown))
-                    )}
-                    {!selectionMode && (
-                      <div
-                        data-room-message-actions="bot"
-                        className="!mt-0.5 flex h-3.5 flex-nowrap items-center gap-1.5 text-xs leading-none text-muted-foreground opacity-0 transition-opacity group-hover/room-msg:opacity-100 group-focus-within/room-msg:opacity-100"
-                      >
-                        {copyButton}
-                        {message.content ? renderSpeakButton?.(message) : null}
-                        {quoteButton}
-                        {selectButton}
-                        {forwardButton}
-                        {timestamp}
-                      </div>
-                    )}
+                  <div className="space-y-1 [&>*:first-child]:!mt-0">
+                    {segmentEntries.map(({ seg, content }) => {
+                      const reactionTarget: RoomReactionTarget = {
+                        message,
+                        targetId: seg.segmentId,
+                        legacyMessageId: seg.legacyMessageId,
+                        excerpt: seg.excerpt,
+                      }
+                      const segReactions = renderReactions?.(reactionTarget)
+                      const segHasReactions = Boolean(hasReactions?.(reactionTarget))
+                      const segSelected = selectionMode && Boolean(selectedIds?.has(seg.segmentId))
+                      return (
+                        <motion.div
+                          key={seg.segmentId}
+                          initial={false}
+                          animate={{ paddingTop: segHasReactions ? 14 : 0 }}
+                          transition={{ type: 'spring', stiffness: 420, damping: 28 }}
+                          data-bot-reaction-headroom={segHasReactions ? 'true' : undefined}
+                          data-bot-segment-id={seg.segmentId}
+                          onClick={selectionMode ? () => onToggleSelect?.(seg.segmentId) : undefined}
+                          className={cn(
+                            'group/bot-segment flex items-center',
+                            selectionMode && '-mx-2 -my-1 cursor-pointer rounded-xl px-2 py-1 transition-colors hover:bg-muted/40',
+                          )}
+                        >
+                          <BotSelectionCheckbox
+                            visible={selectionMode}
+                            selected={segSelected}
+                            label={t('bots.forward.select')}
+                            onToggle={() => onToggleSelect?.(seg.segmentId)}
+                          />
+                          <div className={cn('flex min-w-0 flex-1 flex-col items-start gap-0.5', selectionMode && 'pointer-events-none select-none')}>
+                            <BotBubbleWithReactions
+                              reactions={segReactions}
+                              className={seg.kind !== 'prose' ? 'w-full max-w-full' : undefined}
+                            >
+                              {seg.kind === 'prose' ? (
+                                <BotChatBotBubble className="max-w-full">{content}</BotChatBotBubble>
+                              ) : (
+                                <div data-bot-standalone-block="" className="min-w-0 max-w-full">
+                                  {content}
+                                </div>
+                              )}
+                            </BotBubbleWithReactions>
+                            {!selectionMode && (
+                              <div
+                                data-room-message-actions="bot"
+                                className="!mt-0.5 flex h-3.5 flex-nowrap items-center gap-1.5 text-xs leading-none text-muted-foreground opacity-0 transition-opacity group-hover/bot-segment:opacity-100 group-focus-within/bot-segment:opacity-100"
+                              >
+                                {renderCopyButton(seg.copyText)}
+                                {seg.speakText ? renderSpeakButton?.({ message, targetId: seg.segmentId, text: seg.speakText }) : null}
+                                {renderQuoteButton(seg.quoteText)}
+                                {renderSelectButton(seg.segmentId)}
+                                {renderForwardButton(seg.segmentId, seg.forwardContent)}
+                                {timestamp}
+                              </div>
+                            )}
+                          </div>
+                        </motion.div>
+                      )
+                    })}
                   </div>
                 </BotChatMessageBubble>
               </div>

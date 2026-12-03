@@ -26,6 +26,8 @@ import { ChatStatusBar } from '../chat-status-bar/ChatStatusBar'
 import { BotStatusBar } from '@/components/bots/BotStatusBar'
 import { BotForwardDialog, BotSelectionBar } from '@/components/bots/BotForwardDialog'
 import { isBotDmSession, useBotForProject } from '@/components/bots/use-active-bot'
+import { useMiniAppStore } from '@/stores/miniapp'
+import { buildDesktopBotDmSegments } from '../transcript/chat-content/BotDmMessageRow'
 import { useBotSelectionStore } from '../transcript/chat-content/bot-selection-store'
 import { HarnessUpgradeComposer } from './HarnessUpgradeComposer'
 import { RemoteComposerBanner } from './RemoteComposerBanner'
@@ -80,6 +82,7 @@ export const ChatComposerShell = memo(function ChatComposerShell({
     if (!projectPath || !currentSessionId) return undefined
     return s.projectSessions[projectPath]?.sessions.find((entry) => entry.sessionId === currentSessionId)
   })
+  const apps = useMiniAppStore((s) => s.apps)
   const selectionScope = useBotSelectionStore((s) => s.activeScopeId)
   const selectedIds = useBotSelectionStore((s) => s.selectedIds)
   const singleForward = useBotSelectionStore((s) => s.singleForward)
@@ -99,22 +102,36 @@ export const ChatComposerShell = memo(function ChatComposerShell({
     const selectedSet = new Set(activeIds)
     const result: ForwardableMessage[] = []
     for (const msg of view.messages) {
-      if (!selectedSet.has(msg.id)) continue
-      const content = msg.content
-        .filter((b): b is { type: 'text'; text: string } => b.type === 'text')
-        .map((b) => b.text.trim())
-        .filter(Boolean)
-        .join('\n\n')
-      if (!content) continue
-      result.push({
-        id: msg.id,
-        senderName: msg.role === 'user' ? t('bots.forward.you') : (activeBot?.name ?? 'Bot'),
-        content,
-        createdAt: msg.createdAt,
-      })
+      if (msg.role === 'user') {
+        if (!selectedSet.has(msg.id)) continue
+        const content = msg.content
+          .filter((b): b is { type: 'text'; text: string } => b.type === 'text')
+          .map((b) => b.text.trim())
+          .filter(Boolean)
+          .join('\n\n')
+        if (!content) continue
+        result.push({
+          id: msg.id,
+          senderName: t('bots.forward.you'),
+          content,
+          createdAt: msg.createdAt,
+        })
+        continue
+      }
+      const segments = buildDesktopBotDmSegments(msg, apps, projectPath)
+      for (const seg of segments) {
+        if (!selectedSet.has(seg.segmentId)) continue
+        if (!seg.forwardContent.trim()) continue
+        result.push({
+          id: seg.segmentId,
+          senderName: activeBot?.name ?? 'Bot',
+          content: seg.forwardContent,
+          createdAt: msg.createdAt,
+        })
+      }
     }
     return result
-  }, [forwardOpen, isBotSelectionActive, isSingleForwardOpen, singleForward, scope, selectedIds, activeBot?.name, t])
+  }, [forwardOpen, isBotSelectionActive, isSingleForwardOpen, singleForward, scope, selectedIds, activeBot?.name, apps, projectPath, t])
 
   const provider = resolveProvider({ sessionProvider, preferredProvider })
   const catalogId = catalogIdForSessionProvider(provider, acpAgentId)

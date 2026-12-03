@@ -32,6 +32,7 @@ export function BotStickerReactions({
   botId,
   sessionId,
   messageId,
+  legacyMessageId,
   messageExcerpt,
   quickEmojis = DEFAULT_BOT_REACTION_EMOJIS,
   canUserReact = true,
@@ -42,6 +43,7 @@ export function BotStickerReactions({
   botId: string
   sessionId: string
   messageId: string
+  legacyMessageId?: string
   messageExcerpt?: string
   quickEmojis?: readonly string[]
   canUserReact?: boolean
@@ -50,7 +52,7 @@ export function BotStickerReactions({
   className?: string
 }) {
   const { t } = useTranslation()
-  const reactions = useBotMessageReactions(disabled ? null : sessionId, messageId)
+  const reactions = useBotMessageReactions(disabled ? null : sessionId, messageId, legacyMessageId)
   const toggleReaction = useBotReactionsStore((s) => s.toggleReaction)
 
   const [pickerOpen, setPickerOpen] = useState(false)
@@ -134,14 +136,26 @@ export function BotStickerReactions({
     setMoreOpen(false)
     if (userReaction?.emoji === emoji) return
     flyingOriginRef.current = origin ? { x: origin.x, y: origin.y, emoji } : null
-    void toggleReaction({
-      botId,
-      sessionId,
-      messageId,
-      emoji,
-      messageExcerpt: messageExcerpt || undefined,
-      mode: 'set',
-    })
+    const run = async () => {
+      if (userReaction && userReaction.messageId !== messageId) {
+        await toggleReaction({
+          botId,
+          sessionId,
+          messageId: userReaction.messageId,
+          emoji: userReaction.emoji,
+          mode: 'toggle',
+        })
+      }
+      await toggleReaction({
+        botId,
+        sessionId,
+        messageId,
+        emoji,
+        messageExcerpt: messageExcerpt || undefined,
+        mode: 'set',
+      })
+    }
+    void run()
   }
 
   const handleClearReaction = () => {
@@ -154,7 +168,7 @@ export function BotStickerReactions({
     void toggleReaction({
       botId,
       sessionId,
-      messageId,
+      messageId: userReaction.messageId,
       emoji: userReaction.emoji,
       messageExcerpt: messageExcerpt || undefined,
       mode: 'toggle',
@@ -364,7 +378,7 @@ export function BotStickerReactions({
                 'inline-flex size-7 cursor-pointer items-center justify-center rounded-full border border-border/50 bg-card/95 text-muted-foreground shadow-sm transition-all hover:scale-105 hover:text-foreground',
                 pickerOpen || moreOpen
                   ? 'opacity-100'
-                  : 'opacity-0 group-hover/bot-msg:opacity-100 group-hover/room-msg:opacity-100 group-focus-within/bot-msg:opacity-100',
+                  : 'opacity-0 group-hover/bot-msg:opacity-100 group-hover/room-msg:opacity-100 group-hover/bot-segment:opacity-100 group-focus-within/bot-msg:opacity-100 group-focus-within/room-msg:opacity-100 group-focus-within/bot-segment:opacity-100',
               )}
             >
               <Smile className="size-4" />

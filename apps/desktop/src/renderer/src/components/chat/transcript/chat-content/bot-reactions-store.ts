@@ -111,6 +111,7 @@ export const useBotReactionsStore = create<BotReactionsState>((set, get) => ({
 export function useBotMessageReactions(
   sessionId: string | null | undefined,
   messageId: string,
+  legacyMessageId?: string,
 ): BotMessageReaction[] {
   const loadSession = useBotReactionsStore((s) => s.loadSession)
   const sessionReactions = useBotReactionsStore((s) =>
@@ -122,5 +123,9 @@ export function useBotMessageReactions(
     if (sessionId) void loadSession(sessionId)
   }, [sessionId, loadSession])
 
-  return sessionReactions.filter((item) => item.messageId === messageId)
+  return sessionReactions.filter(
+    (item) =>
+      item.messageId === messageId ||
+      (legacyMessageId !== undefined && item.messageId === legacyMessageId),
+  )
 }

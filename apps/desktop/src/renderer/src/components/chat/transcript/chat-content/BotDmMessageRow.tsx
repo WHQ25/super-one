@@ -1,11 +1,10 @@
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
-import { AnimatePresence, motion } from 'motion/react'
+import { motion } from 'motion/react'
 import { Check, Copy, Forward, ListChecks, Quote } from 'lucide-react'
 import type { AgentStatus, ChatMessage, ContentBlock } from '@superone/shared/agent-types'
 import type { BotSummary } from '@superone/shared/bot'
-import { parseNativeWidgetResult } from '@superone/shared/generative-ui/native-widgets'
 import type { MiniAppEntry } from '@superone/shared/miniapp-types'
 import type { PromptKeyword } from '@superone/shared/prompt-keywords'
 import {
@@ -13,13 +12,16 @@ import {
   BotChatBotBubble,
   BotChatMessageBubble,
   BotChatUserBubble,
-  splitMarkdownProseSegments,
+  BotSelectionCheckbox,
 } from '@superone/chat-view/presenters/BotChatTranscript'
-import { MCP_APP_MCP_TOOL_NAMES } from '@superone/chat-view/presenters/McpAppToolsBlock'
+import {
+  buildBotDmSegments,
+  type BotSegmentItem,
+  type MiniAppToolResolution,
+} from '@superone/chat-view/presenters/bot-segments'
 import { MessageErrorBadge } from '@superone/chat-view/presenters/MessageErrorBadge'
 import { MessageTimestamp } from '@superone/chat-view/presenters/MessageTime'
 import { UserMessageContentPresenter } from '@superone/chat-view/presenters/UserMessageContent'
-import { isWidgetShowTool } from '@superone/chat-view/presenters/media-generation'
 import { cn } from '@superone/ui/lib/utils'
 import { tryCopy } from '@/lib/clipboard'
 import { resolveMiniAppToolIdentity } from '@/lib/miniapp-tool-identity'
@@ -31,8 +33,7 @@ import { ToolBlock } from '../../tool-blocks/ToolBlock'
 import { fileLinkComponents } from '../../markdown/chat-markdown-components'
 import { useCopyText } from '../chat-message/copy-button'
 import { resolveMarkdownFileLinks } from '../../chat-shared'
-import { groupContent } from '../chat-message/groupContent'
-import { parseMcpToolName } from '@superone/chat-view/presenters/tool-display'
+import { groupContent, type GroupContentResult } from '../chat-message/groupContent'
 import { DesktopUserBubblePorts } from '../user-bubble-ports'
 import { BotStickerReactions } from './BotStickerReactions'
 import { useBotMessageReactions } from './bot-reactions-store'
@@ -42,36 +43,6 @@ const EMPTY_KEYWORDS: readonly PromptKeyword[] = []
 
 function EmptyUserBlock() {
   return null
-}
-
-function isRichUiToolBlock(
-  block: Extract<ContentBlock, { type: 'tool_use' }>,
-  toolAppMap: ReadonlyMap<string, unknown>,
-  apps: MiniAppEntry[],
-  toolResultMap: ReadonlyMap<string, string>,
-): boolean {
-  if (isWidgetShowTool(block.toolName)) {
-    const result = block.toolUseId ? toolResultMap.get(block.toolUseId) : undefined
-    const nativeWidget = parseNativeWidgetResult(result)
-    if (!nativeWidget) return true
-    return (
-      nativeWidget.nativeType !== 'add-to-gallery' &&
-      nativeWidget.nativeType !== 'image-gallery' &&
-      nativeWidget.nativeType !== 'video-gallery'
-    )
-  }
-  if (block.app || (block.toolUseId && toolAppMap.has(block.toolUseId))) return true
-  const mcp = parseMcpToolName(block.toolName)
-  if (mcp && MCP_APP_MCP_TOOL_NAMES.has(mcp.mcpToolName)) return true
-  if (mcp && mcp.serverName === 'superone' && apps.length > 0) {
-    try {
-      const parsed = JSON.parse(block.input)
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-        if (resolveMiniAppToolIdentity(mcp.mcpToolName, parsed as Record<string, unknown>, apps)) return true
-      }
-    } catch {}
-  }
-  return false
 }
 
 function extractTextBlocks(content: readonly ContentBlock[]): string[] {
@@ -84,19 +55,39 @@ function extractTextBlocks(content: readonly ContentBlock[]): string[] {
   return parts
 }
 
+function createMiniAppToolResolver(apps: MiniAppEntry[]) {
+  if (apps.length === 0) return undefined
+  return (mcpToolName: string, params: Record<string, unknown>): MiniAppToolResolution | null => {
+    const resolved = resolveMiniAppToolIdentity(mcpToolName, params, apps)
+    if (!resolved) return null
+    return { appName: resolved.app.manifest.name, toolName: resolved.toolName }
+  }
+}
+
+export function buildDesktopBotDmSegments(
+  message: ChatMessage,
+  apps: MiniAppEntry[] = [],
+  projectPath?: string | null,
+  grouped?: GroupContentResult,
+): BotSegmentItem[] {
+  if (message.role === 'user') return []
+  const resolvedGrouped = grouped ?? groupContent(message.content, apps)
+  return buildBotDmSegments({
+    messageId: message.id,
+    content: message.content,
+    grouped: resolvedGrouped,
+    resolveMarkdown: projectPath ? (text) => resolveMarkdownFileLinks(text, projectPath) : undefined,
+    resolveMiniAppTool: createMiniAppToolResolver(apps),
+  })
+}
+
 export function hasBotDmVisibleContent(
   message: ChatMessage,
   apps: MiniAppEntry[] = [],
 ): boolean {
   if (message.role === 'user') return true
   if (message.metadata?.errorInfo) return true
-  if (extractTextBlocks(message.content).length > 0) return true
-  const grouped = groupContent(message.content, apps)
-  for (const block of message.content) {
-    if (block.type !== 'tool_use') continue
-    if (isRichUiToolBlock(block, grouped.toolAppMap, apps, grouped.toolResultMap)) return true
-  }
-  return false
+  return buildDesktopBotDmSegments(message, apps).length > 0
 }
 
 export function botDmExecutionStatus(
@@ -117,6 +108,179 @@ export function botDmExecutionStatus(
     if (block.type === 'thinking' || block.type === 'tool_use') return t('bots.chat.thinking')
   }
   return t('bots.chat.thinking')
+}
+
+function BotDmSegmentRow({
+  botId,
+  sessionId,
+  segment,
+  grouped,
+  projectPath,
+  isStreaming,
+  isLastMarkdown,
+  selectionMode,
+  isSelected,
+  replyTimestamp,
+  onToggleSelect,
+  onStartSelect,
+  onSingleForward,
+  onQuote,
+}: {
+  botId: string
+  sessionId: string
+  segment: BotSegmentItem
+  grouped: GroupContentResult
+  projectPath?: string | null
+  isStreaming: boolean
+  isLastMarkdown: boolean
+  selectionMode: boolean
+  isSelected: boolean
+  replyTimestamp?: string
+  onToggleSelect: (id: string) => void
+  onStartSelect: (id: string) => void
+  onSingleForward: (id: string) => void
+  onQuote: (text: string) => void
+}) {
+  const { t } = useTranslation()
+  const { copied, copy } = useCopyText()
+  const reactions = useBotMessageReactions(
+    isStreaming || selectionMode ? null : sessionId,
+    segment.segmentId,
+    segment.legacyMessageId,
+  )
+  const hasReactions = reactions.length > 0
+
+  const stickerReactions = (
+    <BotStickerReactions
+      botId={botId}
+      sessionId={sessionId}
+      messageId={segment.segmentId}
+      legacyMessageId={segment.legacyMessageId}
+      messageExcerpt={segment.excerpt}
+      disabled={isStreaming || selectionMode}
+    />
+  )
+
+  let body: React.ReactNode
+  let fullWidthBubble = false
+  if (segment.kind === 'tool') {
+    const block = segment.block
+    const result = block.toolUseId ? grouped.toolResultMap.get(block.toolUseId) : undefined
+    const toolIsStreaming = isStreaming && result === undefined
+    fullWidthBubble = true
+    body = (
+      <ToolBlock
+        toolName={block.toolName}
+        toolUseId={block.toolUseId}
+        input={block.input}
+        toolSummary={block.toolSummary}
+        status={toolIsStreaming ? 'streaming' : 'complete'}
+        elapsedSeconds={block.elapsedSeconds}
+        result={result}
+        isTimedOut={Boolean(block.toolUseId && grouped.timedOutToolIds.has(block.toolUseId))}
+        isError={Boolean(block.toolUseId && grouped.errorToolIds.has(block.toolUseId))}
+        resultOutputPath={block.toolUseId ? grouped.outputPathMap.get(block.toolUseId) : undefined}
+        bashEditDiff={block.toolUseId ? grouped.bashEditDiffMap.get(block.toolUseId) : undefined}
+        app={block.app ?? (block.toolUseId ? grouped.toolAppMap.get(block.toolUseId) : undefined)}
+        exitCode={block.toolUseId ? grouped.exitCodeMap.get(block.toolUseId) : undefined}
+        resultTitle={block.toolUseId ? grouped.resultTitleMap.get(block.toolUseId) : undefined}
+        resourceLinks={block.toolUseId ? grouped.resourceLinksMap.get(block.toolUseId) : undefined}
+      />
+    )
+  } else {
+    const markdown = (
+      <CopyableMarkdown
+        projectPath={projectPath ?? undefined}
+        text={segment.segment.text}
+        isStreaming={isStreaming && isLastMarkdown}
+        components={fileLinkComponents}
+      />
+    )
+    if (segment.segment.kind === 'prose') {
+      body = <BotChatBotBubble className="max-w-full">{markdown}</BotChatBotBubble>
+    } else {
+      fullWidthBubble = true
+      body = <div data-bot-standalone-block="" className="min-w-0 max-w-full">{markdown}</div>
+    }
+  }
+
+  return (
+    <motion.div
+      initial={false}
+      animate={{ paddingTop: hasReactions ? 14 : 0 }}
+      transition={{ type: 'spring', stiffness: 420, damping: 28 }}
+      data-bot-reaction-headroom={hasReactions ? 'true' : undefined}
+      data-bot-segment-id={segment.segmentId}
+      className={cn(
+        'group/bot-segment flex items-center',
+        selectionMode && !isStreaming && '-mx-2 -my-1 cursor-pointer rounded-xl px-2 py-1 transition-colors hover:bg-muted/40',
+      )}
+      onClick={selectionMode && !isStreaming ? () => onToggleSelect(segment.segmentId) : undefined}
+    >
+      <BotSelectionCheckbox
+        visible={selectionMode && !isStreaming}
+        selected={isSelected}
+        label={t('bots.forward.select')}
+        onToggle={() => onToggleSelect(segment.segmentId)}
+      />
+      <div className={cn('flex min-w-0 flex-1 flex-col items-start gap-0.5', selectionMode && !isStreaming && 'pointer-events-none select-none')}>
+        <BotBubbleWithReactions
+          reactions={stickerReactions}
+          className={fullWidthBubble ? 'w-full max-w-full' : undefined}
+        >
+          {body}
+        </BotBubbleWithReactions>
+        {!isStreaming && !selectionMode && (
+          <div
+            data-bot-message-actions=""
+            className="!mt-0.5 flex h-3.5 flex-nowrap items-center gap-1.5 text-xs leading-none text-muted-foreground opacity-0 transition-opacity group-hover/bot-segment:opacity-100 group-focus-within/bot-segment:opacity-100"
+          >
+            {segment.copyText && (
+              <button
+                type="button"
+                aria-label={t('chat.messageMenu.copy')}
+                onClick={() => void copy(segment.copyText)}
+                className="cursor-pointer transition-colors hover:text-foreground"
+              >
+                {copied ? <Check className="size-3 text-success" /> : <Copy className="size-3" />}
+              </button>
+            )}
+            {segment.speakText && <SpeakReplyButton messageId={segment.segmentId} text={segment.speakText} />}
+            {segment.quoteText && (
+              <button
+                type="button"
+                aria-label={t('chat.selectionMenu.addToChat')}
+                title={t('chat.selectionMenu.addToChat')}
+                onClick={() => onQuote(segment.quoteText)}
+                className="cursor-pointer transition-colors hover:text-foreground"
+              >
+                <Quote className="size-3" />
+              </button>
+            )}
+            <button
+              type="button"
+              aria-label={t('bots.forward.select')}
+              onClick={() => onStartSelect(segment.segmentId)}
+              className="cursor-pointer transition-colors hover:text-foreground"
+            >
+              <ListChecks className="size-3" />
+            </button>
+            {segment.forwardContent && (
+              <button
+                type="button"
+                aria-label={t('bots.forward.forward')}
+                onClick={() => onSingleForward(segment.segmentId)}
+                className="cursor-pointer transition-colors hover:text-foreground"
+              >
+                <Forward className="size-3" />
+              </button>
+            )}
+            {replyTimestamp && <MessageTimestamp iso={replyTimestamp} className="inline-flex h-3.5 items-center" />}
+          </div>
+        )}
+      </div>
+    </motion.div>
+  )
 }
 
 export function BotDmMessageRow({
@@ -147,7 +311,7 @@ export function BotDmMessageRow({
   const isSelected = selectionMode && selectedIds.includes(message.id)
   const { copied, copy } = useCopyText()
   const reactions = useBotMessageReactions(
-    (isUser ? selectionMode : isStreaming || selectionMode) ? null : effectiveSessionId,
+    isUser && !selectionMode ? effectiveSessionId : null,
     message.id,
   )
   const hasReactions = reactions.length > 0
@@ -157,96 +321,15 @@ export function BotDmMessageRow({
     [isUser, message.content, apps],
   )
   const textBlocks = useMemo(
-    () => extractTextBlocks(message.content),
-    [message.content],
+    () => (isUser ? extractTextBlocks(message.content) : []),
+    [isUser, message.content],
   )
-  const renderItems = useMemo(() => {
-    if (isUser || !grouped) return []
-    const items: Array<
-      | {
-          kind: 'markdown'
-          key: string
-          segment: ReturnType<typeof splitMarkdownProseSegments>[number]
-        }
-      | {
-          kind: 'tool'
-          key: string
-          block: Extract<ContentBlock, { type: 'tool_use' }>
-        }
-    > = []
-    let pendingTexts: string[] = []
-    let textRunIndex = 0
-
-    const flushTexts = () => {
-      if (pendingTexts.length === 0) return
-      const merged = pendingTexts.join('\n\n')
-      pendingTexts = []
-      const resolved = projectPath ? resolveMarkdownFileLinks(merged, projectPath) : merged
-      const segments = splitMarkdownProseSegments(resolved)
-      const runIndex = textRunIndex++
-      segments.forEach((segment, segIndex) => {
-        items.push({
-          kind: 'markdown',
-          key: `md-${runIndex}-${segIndex}`,
-          segment,
-        })
-      })
-    }
-
-    message.content.forEach((block, blockIndex) => {
-      if (block.type === 'text') {
-        if (block.text.trim()) {
-          pendingTexts.push(block.text)
-        }
-        return
-      }
-      if (block.type === 'tool_use' && isRichUiToolBlock(block, grouped.toolAppMap, apps, grouped.toolResultMap)) {
-        flushTexts()
-        items.push({
-          kind: 'tool',
-          key: block.toolUseId ?? `tool-${blockIndex}`,
-          block,
-        })
-      }
-    })
-
-    flushTexts()
-    return items
-  }, [isUser, grouped, message.content, apps, projectPath])
+  const segments = useMemo(
+    () => (isUser || !grouped ? [] : buildDesktopBotDmSegments(message, apps, projectPath, grouped)),
+    [isUser, grouped, message, apps, projectPath],
+  )
 
   const copyText = useMemo(() => textBlocks.join('\n\n'), [textBlocks])
-  const selectionCheckbox = (
-    <AnimatePresence initial={false}>
-      {selectionMode && (
-        <motion.div
-          initial={{ width: 0, opacity: 0, scale: 0.7 }}
-          animate={{ width: 32, opacity: 1, scale: 1 }}
-          exit={{ width: 0, opacity: 0, scale: 0.7 }}
-          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-          className="flex shrink-0 items-center justify-start overflow-hidden"
-        >
-          <button
-            type="button"
-            data-bot-select-checkbox=""
-            aria-pressed={isSelected}
-            aria-label={t('bots.forward.select')}
-            onClick={(e) => {
-              e.stopPropagation()
-              toggleSelection(effectiveSessionId, message.id)
-            }}
-            className={cn(
-              'flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-full border-[1.5px] transition-colors',
-              isSelected
-                ? 'border-primary bg-primary text-primary-foreground'
-                : 'border-muted-foreground/45 bg-transparent hover:border-primary/70',
-            )}
-          >
-            {isSelected && <Check className="size-2.5 stroke-[2.5]" />}
-          </button>
-        </motion.div>
-      )}
-    </AnimatePresence>
-  )
 
   if (isUser) {
     return (
@@ -262,7 +345,12 @@ export function BotDmMessageRow({
           )}
           onClick={selectionMode ? () => toggleSelection(effectiveSessionId, message.id) : undefined}
         >
-          {selectionCheckbox}
+          <BotSelectionCheckbox
+            visible={selectionMode}
+            selected={isSelected}
+            label={t('bots.forward.select')}
+            onToggle={() => toggleSelection(effectiveSessionId, message.id)}
+          />
           <div className={cn('flex min-w-0 flex-1 flex-col items-end gap-0.5', selectionMode && 'pointer-events-none select-none')}>
             <BotBubbleWithReactions
               reactions={(
@@ -326,147 +414,40 @@ export function BotDmMessageRow({
 
   const agentError = message.metadata?.errorInfo
   const replyTimestamp = message.metadata?.completedAt ?? message.createdAt
-  const stickerReactions = (
-    <BotStickerReactions
-      botId={bot.id}
-      sessionId={effectiveSessionId}
-      messageId={message.id}
-      messageExcerpt={copyText}
-      disabled={isStreaming || selectionMode}
-    />
-  )
-
-  let lastProseIndex = -1
   let lastMarkdownIndex = -1
-  for (let i = renderItems.length - 1; i >= 0; i--) {
-    const item = renderItems[i]!
-    if (item.kind === 'markdown') {
-      if (lastMarkdownIndex === -1) lastMarkdownIndex = i
-      if (lastProseIndex === -1 && item.segment.kind === 'prose') {
-        lastProseIndex = i
-      }
+  for (let i = segments.length - 1; i >= 0; i--) {
+    if (segments[i]!.kind === 'markdown') {
+      lastMarkdownIndex = i
+      break
     }
-    if (lastProseIndex !== -1 && lastMarkdownIndex !== -1) break
   }
 
   return (
-    <motion.div
-      initial={false}
-      animate={{ paddingTop: hasReactions ? 14 : 0 }}
-      transition={{ type: 'spring', stiffness: 420, damping: 28 }}
-      data-bot-reaction-headroom={hasReactions ? 'true' : undefined}
-      className={cn(
-        'group/bot-msg flex items-center',
-        selectionMode && '-mx-2 -my-1 cursor-pointer rounded-xl px-2 py-1 transition-colors hover:bg-muted/40',
-      )}
-      onClick={selectionMode ? () => toggleSelection(effectiveSessionId, message.id) : undefined}
-    >
-      {selectionCheckbox}
-      <div className={cn('min-w-0 flex-1', selectionMode && 'pointer-events-none select-none')}>
-        <BotChatMessageBubble bot={bot} state={isStreaming ? 'working' : 'idle'} hideAvatar>
-        <div className="relative space-y-1 [&>*:first-child]:!mt-0">
-          {lastProseIndex === -1 && stickerReactions}
-          {renderItems.map((item, index) => {
-            if (item.kind === 'tool') {
-              const block = item.block
-              const result = block.toolUseId ? grouped?.toolResultMap.get(block.toolUseId) : undefined
-              const toolIsStreaming = isStreaming && result === undefined
-              return (
-                <ToolBlock
-                  key={item.key}
-                  toolName={block.toolName}
-                  toolUseId={block.toolUseId}
-                  input={block.input}
-                  toolSummary={block.toolSummary}
-                  status={toolIsStreaming ? 'streaming' : 'complete'}
-                  elapsedSeconds={block.elapsedSeconds}
-                  result={result}
-                  isTimedOut={Boolean(block.toolUseId && grouped?.timedOutToolIds.has(block.toolUseId))}
-                  isError={Boolean(block.toolUseId && grouped?.errorToolIds.has(block.toolUseId))}
-                  resultOutputPath={block.toolUseId ? grouped?.outputPathMap.get(block.toolUseId) : undefined}
-                  bashEditDiff={block.toolUseId ? grouped?.bashEditDiffMap.get(block.toolUseId) : undefined}
-                  app={block.app ?? (block.toolUseId ? grouped?.toolAppMap.get(block.toolUseId) : undefined)}
-                  exitCode={block.toolUseId ? grouped?.exitCodeMap.get(block.toolUseId) : undefined}
-                  resultTitle={block.toolUseId ? grouped?.resultTitleMap.get(block.toolUseId) : undefined}
-                  resourceLinks={block.toolUseId ? grouped?.resourceLinksMap.get(block.toolUseId) : undefined}
-                />
-              )
-            }
-            const markdown = (
-              <CopyableMarkdown
-                projectPath={projectPath ?? undefined}
-                text={item.segment.text}
-                isStreaming={isStreaming && index === lastMarkdownIndex}
-                components={fileLinkComponents}
-              />
-            )
-            if (item.segment.kind !== 'prose') {
-              return <div key={item.key} data-bot-standalone-block="" className="min-w-0 max-w-full">{markdown}</div>
-            }
-            if (index === lastProseIndex) {
-              return (
-                <BotBubbleWithReactions
-                  key={item.key}
-                  reactions={stickerReactions}
-                >
-                  <BotChatBotBubble className="max-w-full">{markdown}</BotChatBotBubble>
-                </BotBubbleWithReactions>
-              )
-            }
-            return <BotChatBotBubble key={item.key}>{markdown}</BotChatBotBubble>
-          })}
+    <div className="min-w-0">
+      <BotChatMessageBubble bot={bot} state={isStreaming ? 'working' : 'idle'} hideAvatar>
+        <div className="space-y-1 [&>*:first-child]:!mt-0">
+          {grouped && segments.map((segment, index) => (
+            <BotDmSegmentRow
+              key={segment.key}
+              botId={bot.id}
+              sessionId={effectiveSessionId}
+              segment={segment}
+              grouped={grouped}
+              projectPath={projectPath}
+              isStreaming={isStreaming}
+              isLastMarkdown={index === lastMarkdownIndex}
+              selectionMode={selectionMode}
+              isSelected={selectionMode && selectedIds.includes(segment.segmentId)}
+              replyTimestamp={replyTimestamp}
+              onToggleSelect={(id) => toggleSelection(effectiveSessionId, id)}
+              onStartSelect={(id) => startSelection(effectiveSessionId, id)}
+              onSingleForward={(id) => openSingleForward(effectiveSessionId, id)}
+              onQuote={(text) => addUserSelection(text, sessionScope ?? undefined)}
+            />
+          ))}
           {agentError && <MessageErrorBadge info={agentError} onCopy={tryCopy} />}
-          {!isStreaming && !selectionMode && (
-            <div
-              data-bot-message-actions=""
-              className="!mt-0.5 flex h-3.5 flex-nowrap items-center gap-1.5 text-xs leading-none text-muted-foreground opacity-0 transition-opacity group-hover/bot-msg:opacity-100 group-focus-within/bot-msg:opacity-100"
-            >
-              {copyText && (
-                <button
-                  type="button"
-                  aria-label={t('chat.messageMenu.copy')}
-                  onClick={() => void copy(copyText)}
-                  className="cursor-pointer transition-colors hover:text-foreground"
-                >
-                  {copied ? <Check className="size-3 text-success" /> : <Copy className="size-3" />}
-                </button>
-              )}
-              {copyText && <SpeakReplyButton messageId={message.id} text={copyText} />}
-              {copyText && (
-                <button
-                  type="button"
-                  aria-label={t('chat.selectionMenu.addToChat')}
-                  title={t('chat.selectionMenu.addToChat')}
-                  onClick={() => addUserSelection(copyText, sessionScope ?? undefined)}
-                  className="cursor-pointer transition-colors hover:text-foreground"
-                >
-                  <Quote className="size-3" />
-                </button>
-              )}
-              <button
-                type="button"
-                aria-label={t('bots.forward.select')}
-                onClick={() => startSelection(effectiveSessionId, message.id)}
-                className="cursor-pointer transition-colors hover:text-foreground"
-              >
-                <ListChecks className="size-3" />
-              </button>
-              {copyText && (
-                <button
-                  type="button"
-                  aria-label={t('bots.forward.forward')}
-                  onClick={() => openSingleForward(effectiveSessionId, message.id)}
-                  className="cursor-pointer transition-colors hover:text-foreground"
-                >
-                  <Forward className="size-3" />
-                </button>
-              )}
-              {replyTimestamp && <MessageTimestamp iso={replyTimestamp} className="inline-flex h-3.5 items-center" />}
-            </div>
-          )}
         </div>
       </BotChatMessageBubble>
-      </div>
-    </motion.div>
+    </div>
   )
 }

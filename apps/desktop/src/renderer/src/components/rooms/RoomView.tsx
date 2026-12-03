@@ -5,8 +5,9 @@ import { Button } from '@superone/ui/components/ui/button'
 import { cn } from '@superone/ui/lib/utils'
 import { botIsOffline, type BotSummary, type ForwardableMessage } from '@superone/shared/bot'
 import type { BotManagementAPI } from '@superone/shared/bot-management'
-import { ROOM_MEMBERS_MIN, roomMessagePlainText } from '@superone/shared/bot-rooms'
+import { ROOM_MEMBERS_MIN, roomDisplayText, roomMessagePlainText } from '@superone/shared/bot-rooms'
 import { RoomLogPresenter } from '@superone/chat-view/presenters/RoomLog'
+import { buildRoomBotSegments } from '@superone/chat-view/presenters/bot-segments'
 import { tryCopy } from '@/lib/clipboard'
 import type { ReplyComment } from '@/stores/chat'
 import { SelectionContextMenuZone } from '../chat/SelectionContextMenu'
@@ -80,21 +81,44 @@ export function RoomView({ roomId, api = window.app.bots, bots: providedBots, re
         ? selectedSet
         : null
     if (!activeIds) return []
-    return messages
-      .filter((message) => activeIds.has(message.id))
-      .map((message) => {
-        const sender = message.sender
-        const senderName =
-          sender.kind === 'user'
-            ? t('bots.forward.you')
-            : (members.find((m) => m.botId === sender.botId)?.name ?? t('rooms.formerMember'))
-        return {
+    const result: ForwardableMessage[] = []
+    for (const message of messages) {
+      const sender = message.sender
+      if (sender.kind === 'user') {
+        if (!activeIds.has(message.id)) continue
+        result.push({
+          id: message.id,
+          senderName: t('bots.forward.you'),
+          content: roomMessagePlainText(message),
+          createdAt: message.createdAt,
+        })
+        continue
+      }
+      const senderName = members.find((m) => m.botId === sender.botId)?.name ?? t('rooms.formerMember')
+      const shown = roomDisplayText(message.content, members)
+      const segments = buildRoomBotSegments(message.id, shown, message.content)
+      if (segments.length === 0) {
+        if (!activeIds.has(message.id)) continue
+        result.push({
           id: message.id,
           senderName,
           content: roomMessagePlainText(message),
           createdAt: message.createdAt,
-        }
-      })
+        })
+        continue
+      }
+      for (const seg of segments) {
+        if (!activeIds.has(seg.segmentId)) continue
+        if (!seg.forwardContent.trim()) continue
+        result.push({
+          id: seg.segmentId,
+          senderName,
+          content: seg.forwardContent,
+          createdAt: message.createdAt,
+        })
+      }
+    }
+    return result
   }, [forwardOpen, selectionMode, isSingleForwardOpen, singleForward, messages, selectedSet, members, t])
 
   // Read means seen: the user is at the end of the log, in a window that has focus.
@@ -132,28 +156,33 @@ export function RoomView({ roomId, api = window.app.bots, bots: providedBots, re
                     waitingForUser={summary?.waitingForUser}
                     notices={summary?.notices}
                     renderMarkdown={renderMarkdown}
-                    renderReactions={(message) => (
+                    renderReactions={({ message, targetId, legacyMessageId, excerpt }) => (
                       <BotStickerReactions
                         botId={message.sender.kind === 'bot' ? message.sender.botId : (members[0]?.botId ?? roomId)}
                         sessionId={`room:${roomId}`}
-                        messageId={message.id}
-                        messageExcerpt={message.content}
+                        messageId={targetId}
+                        legacyMessageId={legacyMessageId}
+                        messageExcerpt={excerpt}
                         canUserReact={message.sender.kind !== 'user'}
                         disabled={selectionMode}
                         placement="top-right"
                       />
                     )}
-                    hasReactions={(message) => !selectionMode && reactionMessageIds.has(message.id)}
-                    renderSpeakButton={(message) => <SpeakReplyButton messageId={message.id} text={message.content} />}
+                    hasReactions={({ targetId, legacyMessageId }) =>
+                      !selectionMode &&
+                      (reactionMessageIds.has(targetId) ||
+                        (legacyMessageId !== undefined && reactionMessageIds.has(legacyMessageId)))
+                    }
+                    renderSpeakButton={({ targetId, text }) => <SpeakReplyButton messageId={targetId} text={text} />}
                     onCopy={tryCopy}
                     selectionMode={selectionMode}
                     selectedIds={selectedSet}
                     onToggleSelect={(id) => toggleSelection(selectionScope, id)}
                     onStartSelect={(id) => startSelection(selectionScope, id)}
                     onSingleForward={(id) => openSingleForward(selectionScope, id)}
-                    onQuote={(message) => {
-                      const text = roomMessagePlainText(message).trim()
-                      if (text) setQuotes((prev) => [...prev, text])
+                    onQuote={({ text }) => {
+                      const trimmed = text.trim()
+                      if (trimmed) setQuotes((prev) => [...prev, trimmed])
                     }}
                   />
                 </SelectionContextMenuZone>

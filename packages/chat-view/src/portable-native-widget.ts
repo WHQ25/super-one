@@ -14,9 +14,11 @@ export function parsePortableNativeWidgetResult(result: string | undefined): Nat
   }
 }
 
-/** The two turn-end gallery types; anything else renders in place or not at all. */
+/** Turn-end gallery types; anything else renders in place or not at all. */
 export function isGalleryPayload(payload: NativeWidgetPayload): boolean {
-  return payload.nativeType === 'image-gallery' || payload.nativeType === 'video-gallery'
+  return payload.nativeType === 'add-to-gallery'
+    || payload.nativeType === 'image-gallery'
+    || payload.nativeType === 'video-gallery'
 }
 
 export function portableFileName(path: string): string {

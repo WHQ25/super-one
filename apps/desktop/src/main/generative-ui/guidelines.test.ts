@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { NATIVE_WIDGET_TYPES } from '@superone/shared/generative-ui/native-widgets'
+import { NATIVE_PRIMARY_TEMPLATE_IDS } from '@superone/shared/generative-ui/native-widgets'
 import { AVAILABLE_MODULES, getGuidelines } from './guidelines'
 import { NATIVE_TEMPLATE_CATALOG } from './native-widget-payload'
 
@@ -16,9 +16,9 @@ describe('the native UI widget module', () => {
     for (const { id } of NATIVE_TEMPLATE_CATALOG) expect(text, id).toContain(id)
   })
 
-  it('covers every native widget type, so a new surface cannot ship undocumented', () => {
+  it('covers every primary native template id, so a new surface cannot ship undocumented', () => {
     const text = getGuidelines(['native'])
-    for (const type of NATIVE_WIDGET_TYPES) expect(text, type).toContain(`@native/${type}`)
+    for (const id of NATIVE_PRIMARY_TEMPLATE_IDS) expect(text, id).toContain(id)
   })
 
   it('skips the HTML design system, which does not apply when you author no markup', () => {

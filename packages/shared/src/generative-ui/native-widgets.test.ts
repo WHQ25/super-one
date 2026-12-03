@@ -8,6 +8,8 @@ import {
 
 describe('native widget template ids', () => {
   it('recognizes the reserved @native/ namespace', () => {
+    expect(isNativeTemplateId('@native/action/add-to-gallery')).toBe(true)
+    expect(isNativeTemplateId('@native/ui/files-previewer')).toBe(true)
     expect(isNativeTemplateId('@native/image-gallery')).toBe(true)
     expect(isNativeTemplateId('@native/video-gallery')).toBe(true)
   })
@@ -18,10 +20,13 @@ describe('native widget template ids', () => {
     expect(isNativeTemplateId('native/image-gallery')).toBe(false)
   })
 
-  it('resolves only known native types, so a typo does not silently render nothing', () => {
+  it('resolves primary and legacy native template IDs and rejects unknown suffixes', () => {
+    expect(nativeTypeFromTemplateId('@native/action/add-to-gallery')).toBe('add-to-gallery')
+    expect(nativeTypeFromTemplateId('@native/ui/files-previewer')).toBe('files-previewer')
     expect(nativeTypeFromTemplateId('@native/image-gallery')).toBe('image-gallery')
     expect(nativeTypeFromTemplateId('@native/video-gallery')).toBe('video-gallery')
     expect(nativeTypeFromTemplateId('@native/files-previewer')).toBe('files-previewer')
+    expect(nativeTypeFromTemplateId('@native/add-to-gallery')).toBeNull()
     expect(nativeTypeFromTemplateId('@native/image_gallery')).toBeNull()
     expect(nativeTypeFromTemplateId('@native/table')).toBeNull()
   })
@@ -60,6 +65,19 @@ describe('parseNativeWidgetResult — the single hide/collect predicate', () => 
   it('drops items that are not render-ready, so hiding never trades a row for nothing', () => {
     const noPath = JSON.stringify({ ...payload, images: [{ id: 'x', type: 'image_generation', status: 'completed' }] })
     expect(parseNativeWidgetResult(noPath)).toBeNull()
+  })
+
+  it('parses add-to-gallery payloads with images, videos, or both', () => {
+    const mixed = {
+      kind: 'native',
+      nativeType: 'add-to-gallery',
+      title: 'mixed media',
+      images: [{ id: 'i1', type: 'image_generation', status: 'completed', savedPath: '/tmp/a.png' }],
+      videos: [{ id: 'v1', type: 'video_generation', status: 'completed', savedPath: '/tmp/b.mp4' }],
+    }
+    expect(parseNativeWidgetResult(JSON.stringify(mixed))).toEqual(mixed)
+    const empty = { kind: 'native', nativeType: 'add-to-gallery', title: 'empty', images: [], videos: [] }
+    expect(parseNativeWidgetResult(JSON.stringify(empty))).toBeNull()
   })
 })
 

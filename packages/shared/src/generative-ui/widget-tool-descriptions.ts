@@ -5,12 +5,10 @@
  * older contract with nothing failing. All three import this string.
  */
 export const WIDGET_SHOW_DESCRIPTION =
-  'Render SVG, diagrams, charts, interactive HTML, or a SuperOne native surface (media gallery, files previewer) inline in chat. '
-  + 'Pass widget_code for new content, or template + data to reuse a saved template. '
-  + 'To show media you produced yourself, pass a @native/* template so it renders in SuperOne\'s own gallery '
-  + '(viewer, download, drag-out) instead of a lookalike you build in widget_code — call widget_list_templates for the list. '
-  + 'To hand the user several files to look at one after another (screenshots, reports, changed sources), '
-  + 'pass @native/files-previewer with data.files. '
+  'Render SVG, diagrams, charts, interactive HTML, or call a SuperOne native template (Native Actions or Native UI). '
+  + 'Pass widget_code for new content, or template + data to reuse a saved template or call a @native/* template. '
+  + 'Native Actions (e.g. @native/action/add-to-gallery) append images and/or videos you produced yourself to an ordinary session\'s turn-end media gallery instead of rendering an inline card — call widget_list_templates for the list. '
+  + 'Native UI (e.g. @native/ui/files-previewer with data.files) renders an inline SuperOne surface at the call site, such as a multi-file / mixed-media previewer card. '
   + 'Before the first new widget in a session, load the relevant design modules with read_manual({ domain: "widget", modules: [...] }).'
 
 /**

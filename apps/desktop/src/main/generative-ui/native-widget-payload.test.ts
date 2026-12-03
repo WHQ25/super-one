@@ -118,4 +118,38 @@ describe('native widget payload', () => {
       expect(buildNativeWidgetPayload('video-gallery', 't', { images: [] }, deps()).error).toMatch(/videos/)
     })
   })
+
+  describe('add-to-gallery', () => {
+    it('supports images only, videos only, or both in one call', () => {
+      const png = Buffer.from('89504e470d0a1a0a', 'hex').toString('base64')
+      const mp4 = Buffer.from('mp4').toString('base64')
+      const built = buildNativeWidgetPayload('add-to-gallery', 'mixed', {
+        images: [{ base64: png, mediaType: 'image/png' }],
+        videos: [{ base64: mp4, mediaType: 'video/mp4' }],
+        prompt: 'a cat',
+      }, deps())
+
+      expect(built.error).toBeUndefined()
+      expect(built.payload?.nativeType).toBe('add-to-gallery')
+      expect(existsSync(built.payload!.images![0].savedPath!)).toBe(true)
+      expect(existsSync(built.payload!.videos![0].savedPath!)).toBe(true)
+    })
+
+    it('validates all entries before writing any bytes when either array has an invalid entry', () => {
+      const outDir = join(dir, 'out')
+      const png = Buffer.from('89504e470d0a1a0a', 'hex').toString('base64')
+      const built = buildNativeWidgetPayload('add-to-gallery', 'bad', {
+        images: [{ base64: png, mediaType: 'image/png' }],
+        videos: [{ path: join(dir, 'missing.mp4') }],
+      }, deps())
+
+      expect(built.error).toMatch(/missing\.mp4/)
+      expect(existsSync(outDir)).toBe(false)
+    })
+
+    it('errors when neither images nor videos is provided', () => {
+      expect(buildNativeWidgetPayload('add-to-gallery', 't', {}, deps()).error).toMatch(/images.*videos/)
+      expect(buildNativeWidgetPayload('add-to-gallery', 't', undefined, deps()).error).toMatch(/images.*videos/)
+    })
+  })
 })

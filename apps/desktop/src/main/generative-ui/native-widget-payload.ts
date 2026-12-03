@@ -23,39 +23,58 @@ import type { SavedImage } from '../media-gen/types'
  * native surfaces are discovered the same way a saved one is — the tool description only has to
  * say the namespace exists.
  */
-export const NATIVE_TEMPLATE_CATALOG: { id: string; type: NativeWidgetType; description: string }[] = [
+export interface NativeTemplateCatalogEntry {
+  id: string
+  category: 'action' | 'ui'
+  type: NativeWidgetType
+  description: string
+}
+
+export const NATIVE_TEMPLATE_CATALOG: NativeTemplateCatalogEntry[] = [
   {
-    id: '@native/image-gallery',
-    type: 'image-gallery',
+    id: '@native/action/add-to-gallery',
+    category: 'action',
+    type: 'add-to-gallery',
     description:
-      'SuperOne\'s own image gallery — the surface media_generate_image renders into (viewer, download, drag to Finder). '
-      + 'data: { images: [{ path } | { base64, mediaType }], prompt?, params?: { [label]: string | number }, warnings?: string[] }. '
-      + 'Use this for images you produced yourself (a custom provider, a script) instead of rebuilding a gallery in widget_code.',
+      'Appends images and/or videos you produced (from a custom provider, script, or adapter) to an ordinary session\'s turn-end media gallery (viewer, download, drag to Finder). '
+      + 'Not an inline UI card, and not shown automatically in Bot chats (in Bot chats, embed media directly in your reply or use @native/ui/files-previewer). '
+      + 'data: { images?: [{ path } | { base64, mediaType }], videos?: [{ path } | { base64, mediaType }], prompt?, params?: { [label]: string | number }, warnings?: string[] }.',
   },
   {
-    id: '@native/video-gallery',
-    type: 'video-gallery',
-    description:
-      'SuperOne\'s own video gallery — the surface finished media_generate_video jobs render into. '
-      + 'data: { videos: [{ path } | { base64, mediaType }], prompt?, params?: { [label]: string | number }, warnings?: string[] }.',
-  },
-  {
-    id: '@native/files-previewer',
+    id: '@native/ui/files-previewer',
+    category: 'ui',
     type: 'files-previewer',
     description:
-      'A fixed-height carousel of files with a note under each — arrows on desktop, swipe on the phone, '
-      + 'tap to open the real viewer. Anything the activity panel can preview: images, PDF, video, audio, '
-      + 'Markdown, notebooks, source and text. '
-      + 'data: { files: [{ path, note? }] } — path relative to your working directory or absolute, note is plain text. '
-      + 'Use this when you hand the user several artifacts to look at one after another; '
-      + 'for one image an ordinary ![](<path>) is enough.',
+      'Renders an inline multi-file / mixed-media previewer card at the call site — a fixed-height carousel of files with a note under each (arrows on desktop, swipe on the phone, tap to open the real viewer). '
+      + 'Anything the activity panel can preview: images, PDF, video, audio, Markdown, notebooks, source and text. '
+      + 'data: { files: [{ path, note? }] } — path relative to your working directory or absolute, note is plain text.',
   },
 ]
 
 export function formatNativeTemplateList(): string {
-  const lines = NATIVE_TEMPLATE_CATALOG.map(({ id, description }) => `- \`${id}\` — ${description}`)
-  return `# Built-in native templates\n\nThese render SuperOne's own UI instead of HTML in a frame. `
-    + `Pass one as \`widget_show({ template })\`; the tool row is replaced by the native surface itself.\n\n${lines.join('\n')}`
+  const formatSection = (category: NativeTemplateCatalogEntry['category']) =>
+    NATIVE_TEMPLATE_CATALOG
+      .filter((entry) => entry.category === category)
+      .map(({ id, description }) => `- \`${id}\` — ${description}`)
+      .join('\n')
+
+  return [
+    '# Built-in native templates',
+    '',
+    'Pass one as `widget_show({ template })`.',
+    '',
+    '## Native Actions',
+    '',
+    'Actions feed SuperOne\'s turn-end media gallery in ordinary sessions rather than rendering an inline card.',
+    '',
+    formatSection('action'),
+    '',
+    '## Native UI',
+    '',
+    'UI templates render an inline SuperOne surface directly at the call site.',
+    '',
+    formatSection('ui'),
+  ].join('\n')
 }
 
 export interface NativeWidgetBuildDeps {
@@ -160,55 +179,45 @@ function materialize(
   return resolved.map((entry) => entry.kind === 'path' ? entry.path : written[cursor++].path)
 }
 
-export function buildNativeWidgetPayload(
-  nativeType: Exclude<NativeWidgetType, 'files-previewer'>,
-  title: string,
-  data: Record<string, unknown> | undefined,
+interface SharedMediaMeta {
+  status: 'completed'
+  params?: { key: string; value: string }[]
+  warnings?: string[]
+}
+
+function buildImageItems(
+  resolved: ResolvedEntry[],
   deps: NativeWidgetBuildDeps,
-): BuiltNativeWidgetPayload {
-  const fileExists = deps.fileExists ?? existsSync
-  const field = nativeType === 'image-gallery' ? 'images' : 'videos'
-  const { resolved, error } = resolveEntries(data?.[field], field, fileExists)
-  if (!resolved) return { error }
+  shared: SharedMediaMeta,
+  prompt: string | undefined,
+): ImageGenerationItem[] {
+  const paths = materialize(resolved, persistImages, deps)
+  let previews: SavedImage[] = []
+  try {
+    previews = attachImagePreviews(paths.map((path) => ({ path, mediaType: 'image/png' })), deps.previewDeps)
+  } catch { /* fall back to the originals */ }
+  return paths.map((savedPath, index) => {
+    const previewPath = previews[index]?.previewPath
+    deps.grantFile?.(savedPath)
+    if (previewPath && previewPath !== savedPath) deps.grantFile?.(previewPath)
+    return {
+      id: `${deps.generationId}-${index}`,
+      type: 'image_generation',
+      ...shared,
+      savedPath,
+      ...(previewPath && previewPath !== savedPath ? { previewPath } : {}),
+      ...(prompt ? { revisedPrompt: prompt } : {}),
+    }
+  })
+}
 
-  const prompt = typeof data?.prompt === 'string' && data.prompt.trim() ? data.prompt.trim() : undefined
-  const params = toParams(data?.params)
-  const warnings = toWarnings(data?.warnings)
-  const shared = {
-    status: 'completed' as const,
-    ...(params.length > 0 ? { params } : {}),
-    ...(warnings ? { warnings } : {}),
-  }
-
-  if (nativeType === 'image-gallery') {
-    const paths = materialize(resolved, persistImages, deps)
-    // Previews keep a large original out of the gallery thumb and out of the agent's Read path;
-    // `attachImagePreviews` reuses the original when it is already small enough. Unlike SDK output,
-    // these bytes came from arbitrary agent code, so a decoder that cannot read them must cost the
-    // thumbnail and nothing more — the full-size image still renders from `savedPath`.
-    let previews: SavedImage[] = []
-    try {
-      previews = attachImagePreviews(paths.map((path) => ({ path, mediaType: 'image/png' })), deps.previewDeps)
-    } catch { /* fall back to the originals */ }
-    const images: ImageGenerationItem[] = paths.map((savedPath, index) => {
-      const previewPath = previews[index]?.previewPath
-      deps.grantFile?.(savedPath)
-      if (previewPath && previewPath !== savedPath) deps.grantFile?.(previewPath)
-      return {
-        id: `${deps.generationId}-${index}`,
-        type: 'image_generation',
-        ...shared,
-        savedPath,
-        ...(previewPath && previewPath !== savedPath ? { previewPath } : {}),
-        ...(prompt ? { revisedPrompt: prompt } : {}),
-      }
-    })
-    return { payload: { kind: 'native', nativeType, title, images } }
-  }
-
-  // Videos deliberately skip previews: the renderer plays the file from disk and a second copy of a
-  // multi-megabyte clip buys nothing.
-  const videos: VideoGenerationItem[] = materialize(resolved, persistVideos, deps).map((savedPath, index) => {
+function buildVideoItems(
+  resolved: ResolvedEntry[],
+  deps: NativeWidgetBuildDeps,
+  shared: SharedMediaMeta,
+  prompt: string | undefined,
+): VideoGenerationItem[] {
+  return materialize(resolved, persistVideos, deps).map((savedPath, index) => {
     deps.grantFile?.(savedPath)
     return {
       id: `${deps.generationId}-${index}`,
@@ -218,5 +227,67 @@ export function buildNativeWidgetPayload(
       ...(prompt ? { prompt } : {}),
     }
   })
-  return { payload: { kind: 'native', nativeType, title, videos } }
+}
+
+export function buildNativeWidgetPayload(
+  nativeType: Exclude<NativeWidgetType, 'files-previewer'>,
+  title: string,
+  data: Record<string, unknown> | undefined,
+  deps: NativeWidgetBuildDeps,
+): BuiltNativeWidgetPayload {
+  const fileExists = deps.fileExists ?? existsSync
+  const prompt = typeof data?.prompt === 'string' && data.prompt.trim() ? data.prompt.trim() : undefined
+  const params = toParams(data?.params)
+  const warnings = toWarnings(data?.warnings)
+  const shared: SharedMediaMeta = {
+    status: 'completed',
+    ...(params.length > 0 ? { params } : {}),
+    ...(warnings ? { warnings } : {}),
+  }
+
+  if (nativeType === 'add-to-gallery') {
+    const hasImages = data?.images !== undefined
+    const hasVideos = data?.videos !== undefined
+    if (!hasImages && !hasVideos) {
+      return {
+        error: '[Error] widget_show with @native/action/add-to-gallery requires a non-empty `data.images` and/or `data.videos` array, where each entry is { path } for a file already on disk or { base64, mediaType } for bytes you just fetched.',
+      }
+    }
+
+    let resolvedImages: ResolvedEntry[] | undefined
+    if (hasImages) {
+      const result = resolveEntries(data.images, 'images', fileExists)
+      if (!result.resolved) return { error: result.error }
+      resolvedImages = result.resolved
+    }
+
+    let resolvedVideos: ResolvedEntry[] | undefined
+    if (hasVideos) {
+      const result = resolveEntries(data.videos, 'videos', fileExists)
+      if (!result.resolved) return { error: result.error }
+      resolvedVideos = result.resolved
+    }
+
+    const images = resolvedImages ? buildImageItems(resolvedImages, deps, shared, prompt) : undefined
+    const videos = resolvedVideos ? buildVideoItems(resolvedVideos, deps, shared, prompt) : undefined
+    return {
+      payload: {
+        kind: 'native',
+        nativeType,
+        title,
+        ...(images ? { images } : {}),
+        ...(videos ? { videos } : {}),
+      },
+    }
+  }
+
+  const field = nativeType === 'image-gallery' ? 'images' : 'videos'
+  const { resolved, error } = resolveEntries(data?.[field], field, fileExists)
+  if (!resolved) return { error }
+
+  if (nativeType === 'image-gallery') {
+    return { payload: { kind: 'native', nativeType, title, images: buildImageItems(resolved, deps, shared, prompt) } }
+  }
+
+  return { payload: { kind: 'native', nativeType, title, videos: buildVideoItems(resolved, deps, shared, prompt) } }
 }

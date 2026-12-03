@@ -58,17 +58,20 @@ export function PortableNativeGallery(props: {
   toolUseId?: string
 }) {
   const { payload } = props
-  const items = payload.nativeType === 'image-gallery' ? payload.images ?? [] : payload.videos ?? []
-  const kind = payload.nativeType === 'image-gallery' ? 'image' : 'video'
+  const images = payload.images ?? []
+  const videos = payload.videos ?? []
+  const kind = images.length > 0 ? 'image' : 'video'
+  const fallbackTitle = images.length > 0 && videos.length > 0 ? 'Generated media' : `Generated ${kind}s`
   return (
     <div className="my-2" data-native-widget={payload.nativeType} data-tool-use-id={props.toolUseId}>
-      <PortableGalleryHeader kind={kind}>{payload.title || `Generated ${kind}s`}</PortableGalleryHeader>
+      <PortableGalleryHeader kind={kind}>{payload.title || fallbackTitle}</PortableGalleryHeader>
       <div className="flex flex-wrap gap-2">
-        {items.map((item) => {
-          const path = item.savedPath!
-          if (kind === 'image') return <PortableGalleryImage key={item.id || path} item={item as ImageGenerationItem} />
-          return <PortableHostVideo key={item.id || path} path={path} label={portableFileName(path)} className={GALLERY_CHIP} />
-        })}
+        {images.map((item) => (
+          <PortableGalleryImage key={item.id || item.savedPath!} item={item} />
+        ))}
+        {videos.map((item) => (
+          <PortableHostVideo key={item.id || item.savedPath!} path={item.savedPath!} label={portableFileName(item.savedPath!)} className={GALLERY_CHIP} />
+        ))}
       </div>
     </div>
   )

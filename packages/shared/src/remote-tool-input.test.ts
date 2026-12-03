@@ -2,9 +2,15 @@ import { describe, expect, it } from 'vitest'
 import { sanitizeRemoteToolInput, shouldKeepRemoteToolInput } from './remote-tool-input'
 
 describe('remote tool input exemptions', () => {
-  it.each(['image-gallery', 'video-gallery', 'files-previewer'])('keeps only the %s header because its result owns the native surface', (type) => {
-    const input = JSON.stringify({ title: 'Files', template: `@native/${type}`, data: { images: [{ base64: 'a'.repeat(56_604) }] } })
-    expect(JSON.parse(sanitizeRemoteToolInput('mcp__superone__widget_show', input))).toEqual({ title: 'Files', template: `@native/${type}` })
+  it.each([
+    '@native/action/add-to-gallery',
+    '@native/ui/files-previewer',
+    '@native/image-gallery',
+    '@native/video-gallery',
+    '@native/files-previewer',
+  ])('keeps only the %s header because its result owns the native surface', (template) => {
+    const input = JSON.stringify({ title: 'Files', template, data: { images: [{ base64: 'a'.repeat(56_604) }] } })
+    expect(JSON.parse(sanitizeRemoteToolInput('mcp__superone__widget_show', input))).toEqual({ title: 'Files', template })
   })
 
   it('preserves code widgets, saved templates, unknown native templates and partial inputs', () => {

@@ -37,13 +37,13 @@ one you reconstructed.
 One capture goes inline as above. When the evidence is **two or more files** —
 a screenshot per breakpoint, before and after, a recording plus the frame that
 matters, the changed sources next to the page they changed — do not stack
-`![]()` embeds. Put them in one `@native/files-previewer` card and give each
+`![]()` embeds. Put them in one `@native/ui/files-previewer` card and give each
 file its one-line note:
 
 ```js
 widget_show({
   title: 'drawer at three widths',
-  template: '@native/files-previewer',
+  template: '@native/ui/files-previewer',
   data: {
     files: [
       { path: '/var/folders/xx/T/super-one-captures/browser/375.png', note: 'Drawer collapses to icons below 400px' },
@@ -113,7 +113,7 @@ what would have been different before.
 
 - Embed the file in the reply that reports the result, not in a later one, and
   put it next to the claim it supports. One file at most once per reply. Two
-  or more files go in one `@native/files-previewer` card (above), not in a
+  or more files go in one `@native/ui/files-previewer` card (above), not in a
   column of embeds.
 - Say what to look at. A screenshot of a full phone screen has a hundred things
   on it; the sentence under it names the one that matters ("the spinner sits in

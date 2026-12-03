@@ -18,8 +18,18 @@ import type { ImageGenerationItem, VideoGenerationItem } from '../agent-types'
 
 export const NATIVE_TEMPLATE_PREFIX = '@native/'
 
-export const NATIVE_WIDGET_TYPES = ['image-gallery', 'video-gallery', 'files-previewer'] as const
+export const NATIVE_WIDGET_TYPES = ['add-to-gallery', 'files-previewer', 'image-gallery', 'video-gallery'] as const
 export type NativeWidgetType = (typeof NATIVE_WIDGET_TYPES)[number]
+
+export const NATIVE_PRIMARY_TEMPLATE_IDS = ['@native/action/add-to-gallery', '@native/ui/files-previewer'] as const
+
+const TEMPLATE_ID_TO_NATIVE_TYPE: Record<string, NativeWidgetType> = {
+  '@native/action/add-to-gallery': 'add-to-gallery',
+  '@native/ui/files-previewer': 'files-previewer',
+  '@native/image-gallery': 'image-gallery',
+  '@native/video-gallery': 'video-gallery',
+  '@native/files-previewer': 'files-previewer',
+}
 
 /**
  * How one `@native/files-previewer` entry renders. The name-derived kinds mirror
@@ -56,9 +66,9 @@ export interface NativeWidgetPayload {
   kind: 'native'
   nativeType: NativeWidgetType
   title: string
-  /** Present for `image-gallery`. */
+  /** Present for `image-gallery` and `add-to-gallery`. */
   images?: ImageGenerationItem[]
-  /** Present for `video-gallery`. */
+  /** Present for `video-gallery` and `add-to-gallery`. */
   videos?: VideoGenerationItem[]
   /** Present for `files-previewer`: the root every `absolutePath` was resolved against. */
   root?: string
@@ -76,8 +86,7 @@ export function isNativeTemplateId(template: string): boolean {
 
 export function nativeTypeFromTemplateId(template: string): NativeWidgetType | null {
   if (!isNativeTemplateId(template)) return null
-  const suffix = template.slice(NATIVE_TEMPLATE_PREFIX.length)
-  return (NATIVE_WIDGET_TYPES as readonly string[]).includes(suffix) ? suffix as NativeWidgetType : null
+  return Object.hasOwn(TEMPLATE_ID_TO_NATIVE_TYPE, template) ? TEMPLATE_ID_TO_NATIVE_TYPE[template]! : null
 }
 
 function renderableItems<T extends { savedPath?: string }>(value: unknown): T[] {
@@ -108,11 +117,25 @@ export function parseNativeWidgetResult(resultText: string | undefined): NativeW
 
   const record = parsed as Record<string, unknown>
   if (record.kind !== 'native') return null
-  const nativeType = typeof record.nativeType === 'string' ? nativeTypeFromTemplateId(NATIVE_TEMPLATE_PREFIX + record.nativeType) : null
+  const nativeType = typeof record.nativeType === 'string' && (NATIVE_WIDGET_TYPES as readonly string[]).includes(record.nativeType)
+    ? (record.nativeType as NativeWidgetType)
+    : null
   if (!nativeType) return null
 
   const title = typeof record.title === 'string' ? record.title : ''
 
+  if (nativeType === 'add-to-gallery') {
+    const images = renderableItems<ImageGenerationItem>(record.images)
+    const videos = renderableItems<VideoGenerationItem>(record.videos)
+    if (images.length === 0 && videos.length === 0) return null
+    return {
+      kind: 'native',
+      nativeType,
+      title,
+      ...(images.length > 0 ? { images } : {}),
+      ...(videos.length > 0 ? { videos } : {}),
+    }
+  }
   if (nativeType === 'image-gallery') {
     const images = renderableItems<ImageGenerationItem>(record.images)
     return images.length > 0 ? { kind: 'native', nativeType, title, images } : null

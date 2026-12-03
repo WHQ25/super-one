@@ -22,25 +22,36 @@ A widget cannot implement any of these, because they live outside the frame.
 
 ### Templates
 
+Native templates fall into two categories:
+
+#### Native Actions
+
 | Template | Use for |
 |---|---|
-| `@native/image-gallery` | Generated or fetched **images** |
-| `@native/video-gallery` | Generated or fetched **video** |
-| `@native/files-previewer` | **Several files** to look at in turn — screenshots, reports, changed sources — each with a note |
+| `@native/action/add-to-gallery` | Append generated or fetched **images and/or videos** to an ordinary session's turn-end media gallery (not an inline card; not shown automatically in Bot chats) |
+
+#### Native UI
+
+| Template | Use for |
+|---|---|
+| `@native/ui/files-previewer` | Render an inline **multi-file / mixed-media** carousel card at the call site — screenshots, reports, changed sources — each with a note |
 
 Call `widget_list_templates` for each one's exact `data` shape — that list is generated from the
 running build, so it is authoritative and this page is not.
 
-### Shape of a call
+### Shape of a Native Action (`@native/action/add-to-gallery`)
 
 ```js
 widget_show({
   title: 'seedream results',
-  template: '@native/image-gallery',
+  template: '@native/action/add-to-gallery',
   data: {
     images: [
       { base64: '<raw bytes you fetched>', mediaType: 'image/png' },
       { path: '/abs/path/already-on-disk.png' },
+    ],
+    videos: [
+      { path: '/abs/path/clip.mp4' },
     ],
     prompt: 'a cat on a bike',
     params: { provider: 'my-provider', model: 'seedream-4' },
@@ -48,17 +59,17 @@ widget_show({
 })
 ```
 
-Each entry is either `{ path }` for a file that already exists, or `{ base64, mediaType }` for bytes
+You may pass `images`, `videos`, or both in one call. Each entry is either `{ path }` for a file that already exists, or `{ base64, mediaType }` for bytes
 you are holding. The host writes the bytes to disk, generates thumbnails, and returns items
 indistinguishable from a built-in generation. `prompt` and `params` are optional captions shown on
 the card.
 
-### The files previewer
+### Shape of a Native UI (`@native/ui/files-previewer`)
 
 ```js
 widget_show({
   title: 'changed_files',
-  template: '@native/files-previewer',
+  template: '@native/ui/files-previewer',
   data: {
     files: [
       { path: 'docs/design/architecture.png', note: 'Three layers; arrows are IPC direction' },

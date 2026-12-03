@@ -72,8 +72,8 @@ describe('manualReadHandler', () => {
     expect(prose).toMatch(/Screenshots needed to inspect content are allowed/)
     expect(prose).toMatch(/Reuse.*inspection capture/)
     // Two or more files go through the previewer card, one still goes inline.
-    expect(text).toMatch(/template: '@native\/files-previewer'/)
-    expect(prose).toMatch(/two or more files.*@native\/files-previewer/i)
+    expect(text).toMatch(/template: '@native\/ui\/files-previewer'/)
+    expect(prose).toMatch(/two or more files.*@native\/ui\/files-previewer/i)
     expect(prose).toMatch(/single capture still goes inline/)
     // Agent-written deliverables go in the session zone's agent/ directory (session-sync-zone.md §5.4).
     expect(text).toMatch(/\$SUPERONE_SESSION_DIR\/agent\//)

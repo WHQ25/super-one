@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { collectGeneratedImages, coordinationToolBody, getToolDisplay, getToolVerb, isHiddenToolBlock } from './tool-display'
+import { collectGeneratedImages, collectGeneratedMedia, coordinationToolBody, getToolDisplay, getToolVerb, isHiddenToolBlock } from './tool-display'
 import type { ContentBlock } from '@superone/shared/agent-types'
 
 describe('getToolVerb', () => {
@@ -43,6 +43,17 @@ describe('native widget_show results — hide/collect contract', () => {
     const results = new Map([['g', gallery], ['p', previewer]])
     const items = collectGeneratedImages([call('g'), call('p')], results)
     expect(items.map((i) => i.savedPath)).toEqual(['/tmp/a.png'])
+  })
+
+  it('hides and collects both images and videos from add-to-gallery', () => {
+    const mixed = JSON.stringify({
+      kind: 'native', nativeType: 'add-to-gallery', title: 'm',
+      images: [{ id: 'm-img', type: 'image_generation', status: 'completed', savedPath: '/tmp/m.png' }],
+      videos: [{ id: 'm-vid', type: 'video_generation', status: 'completed', savedPath: '/tmp/m.mp4' }],
+    })
+    expect(isHiddenToolBlock(tool, mixed)).toBe(true)
+    const items = collectGeneratedMedia([call('m')], new Map([['m', mixed]]))
+    expect(items.map((i) => i.savedPath)).toEqual(['/tmp/m.png', '/tmp/m.mp4'])
   })
 
   it('collects generated images from an Agent subagent block without hiding the SubagentBlock', () => {

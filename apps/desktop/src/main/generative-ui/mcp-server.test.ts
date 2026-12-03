@@ -117,13 +117,34 @@ describe('widget_show rendering a native SuperOne surface', () => {
     created.push(dirname(payload!.videos![0].savedPath!))
   })
 
+  it('routes @native/action/add-to-gallery with images and/or videos', async () => {
+    const result = await executeWidgetShowTool({
+      title: 'mixed',
+      template: '@native/action/add-to-gallery',
+      data: {
+        images: [{ base64: png, mediaType: 'image/png' }],
+        videos: [{ base64: Buffer.from('mp4').toString('base64'), mediaType: 'video/mp4' }],
+        prompt: 'a cat',
+      },
+    }, { skipWidgetGate: true, sessionId: 'sess-native' })
+
+    expect(result.isError).toBeUndefined()
+    const payload = parseNativeWidgetResult(result.content[0].text)
+    expect(payload?.nativeType).toBe('add-to-gallery')
+    expect(payload?.images).toHaveLength(1)
+    expect(payload?.videos).toHaveLength(1)
+    created.push(dirname(payload!.images![0].savedPath!))
+    created.push(dirname(payload!.videos![0].savedPath!))
+  })
+
   it('reports an unknown native template rather than falling back to the saved-template lookup', async () => {
     const result = await executeWidgetShowTool(
       { title: 't', template: '@native/table', data: {} },
       { skipWidgetGate: true },
     )
     expect(result.isError).toBe(true)
-    expect(result.content[0].text).toContain('@native/image-gallery')
+    expect(result.content[0].text).toContain('@native/action/add-to-gallery')
+    expect(result.content[0].text).toContain('@native/ui/files-previewer')
   })
 
   it('reports a bad data shape so the agent can fix the call, and renders nothing', async () => {
@@ -150,9 +171,12 @@ describe('widget_show rendering a native SuperOne surface', () => {
     expect(result.content[0].text).toContain('card')
   })
 
-  it('advertises the native templates in the template list so they are discoverable', async () => {
+  it('advertises the native templates in the template list grouped into Native Actions and Native UI', async () => {
     const listed = await listWidgetTemplatesHandler({})
-    expect(listed.content[0].text).toContain('@native/image-gallery')
-    expect(listed.content[0].text).toContain('@native/video-gallery')
+    const text = listed.content[0].text
+    expect(text).toContain('## Native Actions')
+    expect(text).toContain('@native/action/add-to-gallery')
+    expect(text).toContain('## Native UI')
+    expect(text).toContain('@native/ui/files-previewer')
   })
 })

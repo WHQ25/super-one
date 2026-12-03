@@ -3,7 +3,7 @@ import { randomUUID } from 'crypto'
 import { existsSync } from 'node:fs'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { checkCdnViolations } from '@superone/shared/generative-ui/cdn-allowlist'
-import { isNativeTemplateId, nativeTypeFromTemplateId, NATIVE_WIDGET_TYPES } from '@superone/shared/generative-ui/native-widgets'
+import { isNativeTemplateId, nativeTypeFromTemplateId, NATIVE_PRIMARY_TEMPLATE_IDS } from '@superone/shared/generative-ui/native-widgets'
 import { readWidgetShowArgs, widgetCdnWarning, widgetShowShortContent } from '@superone/shared/generative-ui/widget-data'
 import { HOST_ACTION_WIDGET_DESCRIPTORS, WIDGET_SAVE_DESCRIPTOR } from '@superone/shared/environment/host-action-widget-descriptors'
 import { jsonObjectRecord } from '@superone/shared/json-object-string'
@@ -97,7 +97,7 @@ async function executeNativeWidget(
 ) {
   const nativeType = nativeTypeFromTemplateId(template)
   if (!nativeType) {
-    const known = NATIVE_WIDGET_TYPES.map((t) => `@native/${t}`).join(', ')
+    const known = NATIVE_PRIMARY_TEMPLATE_IDS.join(', ')
     return {
       content: [{ type: 'text' as const, text: `[Error] Unknown native template "${template}". Available: ${known}.` }],
       isError: true as const,
@@ -110,7 +110,7 @@ async function executeNativeWidget(
     const root = remoteContext?.root ?? opts?.resolveSessionRoot?.() ?? opts?.projectPath
     if (!root) {
       return {
-        content: [{ type: 'text' as const, text: '[Error] @native/files-previewer needs a session working directory to resolve paths against; none is available here.' }],
+        content: [{ type: 'text' as const, text: '[Error] @native/ui/files-previewer needs a session working directory to resolve paths against; none is available here.' }],
         isError: true as const,
       }
     }

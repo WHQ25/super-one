@@ -328,7 +328,6 @@ function remoteLinkPayload(label = 'Studio Mac'): SessionAgentRequestPayload {
         title: 'Nightly build investigation',
         config: {
           title: 'Nightly build investigation',
-          summary: 'Compare the failing nightly build with the local repro and agree on one fix',
           remotePeer: { environmentId: 'env-b', label, projectPath: '/Users/build/code/app' },
         },
       },

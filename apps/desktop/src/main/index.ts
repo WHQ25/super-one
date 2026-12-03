@@ -66,7 +66,7 @@ import { revealPrimaryWindow, takeSingleInstanceLock, watchSecondInstance } from
 import { macBundleIdentifier, variant, variantId, variantDownloadUrl } from './variant'
 import { getMobileAppDownloads, mobileTrackForVariant } from './mobile-app-downloads'
 import { startMediaServer, getMediaServerPort } from './media/media-server'
-import { getVideoFrameInfo } from './video-frame-info'
+import { getVideoFrameInfo } from './media/video-frame-info'
 import { getMediaProviderStatuses } from './media-gen/settings-service'
 import { reachableDevServer } from './miniapp/miniapp-dev-server'
 import { getProjectAppsDir, getAppBasePath, cacheAppEntry, generateCSP, discoverApps, discoverProjectApps, setAllowedMedia, clearAllowedMedia, isMediaAllowed, appIdFromUrl, listDevRegistryView, registerDevMiniApp, unregisterDevMiniApp, installDevPointer, removeDevPointer, setDevPointerEnabled } from './miniapp/miniapp-service'

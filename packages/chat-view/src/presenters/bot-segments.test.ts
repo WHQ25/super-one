@@ -59,7 +59,7 @@ describe('bot-segments', () => {
       { type: 'text', text: 'Intro text\n\n| A | B |\n| --- | --- |\n| 1 | 2 |' },
       { type: 'tool_use', toolUseId: 't-fp', toolName: 'mcp__superone__widget_show', input: '{}' },
       { type: 'tool_use', toolUseId: 't-mg', toolName: 'mcp__superone__widget_show', input: '{}' },
-      { type: 'tool_use', toolName: 'mcp__superone__widget_show', input: JSON.stringify({ title: 'Status Chart' }) },
+      { type: 'tool_use', toolName: 'mcp__superone__widget_show', input: JSON.stringify({ title: 'Status Chart' }) } as unknown as ContentBlock,
       { type: 'text', text: 'Closing summary' },
     ]
 

@@ -7,11 +7,11 @@ import type { AgentEvent, ChatMessage, RealtimeTimelineSegment } from '@superone
 import { COLLABORATION_TABLES_DDL, CORE_TABLES_DDL, memorySqlite } from '../test-utils/memory-sqlite'
 
 const { getDbMock } = vi.hoisted(() => ({ getDbMock: vi.fn() }))
-vi.mock('../database', () => ({ getDb: getDbMock }))
+vi.mock('../db/database', () => ({ getDb: getDbMock }))
 vi.mock('../logger', () => ({ default: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 vi.mock('../usage-stats-service', () => ({ activityHarnessKind: vi.fn(), recordSessionStarted: vi.fn(), recordMessageCounts: vi.fn() }))
 
-import { ensureBotsSchema, homeThreadUnread } from '../db-bots'
+import { ensureBotsSchema, homeThreadUnread } from '../db/db-bots'
 import { CollaborationStore } from '@superone/runtime/collaboration'
 import { BotService } from './bot-service'
 import { takeDigestContext } from './bot-results'

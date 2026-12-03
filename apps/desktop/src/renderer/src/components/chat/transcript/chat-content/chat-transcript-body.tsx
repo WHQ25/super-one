@@ -18,7 +18,7 @@ import { IconButton } from '@superone/ui/components/ui/icon-button'
 import type { ChatStore, PerSessionState, SessionWriteTarget } from '@/stores/chat-store/types'
 import { restoreLocalCodexRealtimeTimeline, useCodexRealtimeViewStore } from '@/stores/codex-realtime-view'
 import { useRealtimeCallStore } from '@/stores/realtime-call'
-import { openBotSessionTab } from '@/components/activity/activity-panel-api'
+import { openBotSessionTab } from '@/lib/activity/activity-panel-api'
 import { useQueuedSteeringStore } from '@/stores/queued-steering'
 import {
   ChatMessage,

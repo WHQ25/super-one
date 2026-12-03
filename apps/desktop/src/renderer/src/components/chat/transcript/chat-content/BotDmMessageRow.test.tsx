@@ -467,14 +467,13 @@ describe('BotChatTranscript & BotDmMessageRow helpers', () => {
     )
 
     const proseBubbles = container.querySelectorAll('[data-bot-prose-bubble]')
-    expect(proseBubbles).toHaveLength(3)
+    expect(proseBubbles).toHaveLength(2)
     const addReactionBtn = getByRole('button', { name: 'Add reaction' })
     const reactionWrapper = addReactionBtn.parentElement?.parentElement?.parentElement
     expect(reactionWrapper).not.toBeNull()
     expect(reactionWrapper?.contains(proseBubbles[0]!)).toBe(false)
-    expect(reactionWrapper?.contains(proseBubbles[1]!)).toBe(false)
-    expect(reactionWrapper?.contains(proseBubbles[2]!)).toBe(true)
-    expect(proseBubbles[2]!.parentElement).toBe(reactionWrapper)
+    expect(reactionWrapper?.contains(proseBubbles[1]!)).toBe(true)
+    expect(proseBubbles[1]!.parentElement).toBe(reactionWrapper)
   })
 
   it('removes turn-end media gallery and gallery widget_show rows in Bot DM while keeping files-previewer', () => {
@@ -637,5 +636,132 @@ describe('BotChatTranscript & BotDmMessageRow helpers', () => {
     expect(container.querySelectorAll('[data-bot-prose-bubble]')).toHaveLength(0)
     expect(container.querySelectorAll('[data-bot-standalone-block]')).toHaveLength(3)
     expect(getByRole('button', { name: 'Add reaction' })).toBeTruthy()
+  })
+
+  it('renders [text1, widget_show, text2] in exact chronological DOM order with reactions anchored to text2', () => {
+    const bot = botFixture({ id: 'b1', name: 'SuperBot', isMain: true })
+    const filesPreviewerResult = JSON.stringify({
+      kind: 'native',
+      nativeType: 'files-previewer',
+      title: 'Deliverables',
+      root: '/tmp',
+      files: [
+        { path: 'shot.png', absolutePath: '/tmp/shot.png', name: 'shot.png', kind: 'image', size: 128 },
+      ],
+    })
+    const message: ChatMessage = {
+      id: 'a-order-widget',
+      role: 'assistant',
+      status: 'complete',
+      providerId: 'claude',
+      content: [
+        { type: 'text', text: 'First text block' },
+        { type: 'tool_use', toolUseId: 't-fp', toolName: 'mcp__superone__widget_show', input: '{}' },
+        { type: 'tool_result', toolUseId: 't-fp', summary: filesPreviewerResult },
+        { type: 'text', text: 'Second text block' },
+      ],
+      createdAt: '2026-01-01T00:00:00Z',
+    }
+    const { container, getByRole } = render(
+      <BotDmMessageRow bot={bot} message={message} sessionId="s-order-widget" isStreaming={false} />,
+    )
+
+    const proseBubbles = container.querySelectorAll('[data-bot-prose-bubble]')
+    expect(proseBubbles).toHaveLength(2)
+    expect(proseBubbles[0]!.textContent).toContain('First text block')
+    expect(proseBubbles[1]!.textContent).toContain('Second text block')
+
+    const widgetNode = container.querySelector('[data-testid="files-previewer"]')
+    expect(widgetNode).not.toBeNull()
+    expect(proseBubbles[0]!.compareDocumentPosition(widgetNode!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(widgetNode!.compareDocumentPosition(proseBubbles[1]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+    const addReactionBtn = getByRole('button', { name: 'Add reaction' })
+    const reactionWrapper = addReactionBtn.parentElement?.parentElement?.parentElement
+    expect(reactionWrapper?.contains(proseBubbles[0]!)).toBe(false)
+    expect(reactionWrapper?.contains(proseBubbles[1]!)).toBe(true)
+  })
+
+  it('merges adjacent prose around hidden non-rich tool_use without breaking reactions or copy', () => {
+    const writeText = vi.fn(async () => {})
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    })
+
+    const bot = botFixture({ id: 'b1', name: 'SuperBot', isMain: true })
+    const message: ChatMessage = {
+      id: 'a-hidden-tool-merge',
+      role: 'assistant',
+      status: 'complete',
+      providerId: 'claude',
+      content: [
+        { type: 'text', text: 'Before tool' },
+        { type: 'tool_use', toolUseId: 't-bash', toolName: 'Bash', input: JSON.stringify({ command: 'ls' }) },
+        { type: 'tool_result', toolUseId: 't-bash', summary: 'ok' },
+        { type: 'text', text: 'After tool' },
+      ],
+      createdAt: '2026-01-01T00:00:00Z',
+    }
+    const { container, getByRole } = render(
+      <BotDmMessageRow bot={bot} message={message} sessionId="s-hidden-tool" isStreaming={false} />,
+    )
+
+    const proseBubbles = container.querySelectorAll('[data-bot-prose-bubble]')
+    expect(proseBubbles).toHaveLength(1)
+    expect(proseBubbles[0]!.textContent).toContain('Before tool')
+    expect(proseBubbles[0]!.textContent).toContain('After tool')
+    expect(container.querySelector('[data-tool-block]')).toBeNull()
+
+    const addReactionBtn = getByRole('button', { name: 'Add reaction' })
+    const reactionWrapper = addReactionBtn.parentElement?.parentElement?.parentElement
+    expect(reactionWrapper?.contains(proseBubbles[0]!)).toBe(true)
+
+    fireEvent.click(getByRole('button', { name: 'Copy' }))
+    expect(writeText).toHaveBeenCalledWith('Before tool\n\nAfter tool')
+  })
+
+  it('renders [text1, standalone-image-markdown, widget_show, text2] in exact chronological order', () => {
+    const bot = botFixture({ id: 'b1', name: 'SuperBot', isMain: true })
+    const filesPreviewerResult = JSON.stringify({
+      kind: 'native',
+      nativeType: 'files-previewer',
+      title: 'Deliverables',
+      root: '/tmp',
+      files: [
+        { path: 'shot.png', absolutePath: '/tmp/shot.png', name: 'shot.png', kind: 'image', size: 128 },
+      ],
+    })
+    const message: ChatMessage = {
+      id: 'a-order-mixed',
+      role: 'assistant',
+      status: 'complete',
+      providerId: 'claude',
+      content: [
+        { type: 'text', text: 'Intro text\n\n![photo](/tmp/photo.png)' },
+        { type: 'tool_use', toolUseId: 't-fp-mixed', toolName: 'mcp__superone__widget_show', input: '{}' },
+        { type: 'tool_result', toolUseId: 't-fp-mixed', summary: filesPreviewerResult },
+        { type: 'text', text: 'Closing text' },
+      ],
+      createdAt: '2026-01-01T00:00:00Z',
+    }
+    const { container } = render(
+      <BotDmMessageRow bot={bot} message={message} sessionId="s-order-mixed" isStreaming={false} />,
+    )
+
+    const proseBubbles = container.querySelectorAll('[data-bot-prose-bubble]')
+    const standaloneBlocks = container.querySelectorAll('[data-bot-standalone-block]')
+    const widgetNode = container.querySelector('[data-testid="files-previewer"]')
+
+    expect(proseBubbles).toHaveLength(2)
+    expect(standaloneBlocks).toHaveLength(1)
+    expect(widgetNode).not.toBeNull()
+
+    expect(proseBubbles[0]!.textContent).toContain('Intro text')
+    expect(proseBubbles[1]!.textContent).toContain('Closing text')
+
+    expect(proseBubbles[0]!.compareDocumentPosition(standaloneBlocks[0]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(standaloneBlocks[0]!.compareDocumentPosition(widgetNode!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(widgetNode!.compareDocumentPosition(proseBubbles[1]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 })

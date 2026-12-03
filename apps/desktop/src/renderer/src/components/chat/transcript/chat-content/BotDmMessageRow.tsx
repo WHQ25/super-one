@@ -53,7 +53,12 @@ function isRichUiToolBlock(
   if (isWidgetShowTool(block.toolName)) {
     const result = block.toolUseId ? toolResultMap.get(block.toolUseId) : undefined
     const nativeWidget = parseNativeWidgetResult(result)
-    return !nativeWidget || nativeWidget.nativeType === 'files-previewer'
+    if (!nativeWidget) return true
+    return (
+      nativeWidget.nativeType !== 'add-to-gallery' &&
+      nativeWidget.nativeType !== 'image-gallery' &&
+      nativeWidget.nativeType !== 'video-gallery'
+    )
   }
   if (block.app || (block.toolUseId && toolAppMap.has(block.toolUseId))) return true
   const mcp = parseMcpToolName(block.toolName)
@@ -155,12 +160,59 @@ export function BotDmMessageRow({
     () => extractTextBlocks(message.content),
     [message.content],
   )
-  const toolBlocks = useMemo(() => {
+  const renderItems = useMemo(() => {
     if (isUser || !grouped) return []
-    return message.content.filter((block): block is Extract<ContentBlock, { type: 'tool_use' }> => (
-      block.type === 'tool_use' && isRichUiToolBlock(block, grouped.toolAppMap, apps, grouped.toolResultMap)
-    ))
-  }, [isUser, grouped, message.content, apps])
+    const items: Array<
+      | {
+          kind: 'markdown'
+          key: string
+          segment: ReturnType<typeof splitMarkdownProseSegments>[number]
+        }
+      | {
+          kind: 'tool'
+          key: string
+          block: Extract<ContentBlock, { type: 'tool_use' }>
+        }
+    > = []
+    let pendingTexts: string[] = []
+    let textRunIndex = 0
+
+    const flushTexts = () => {
+      if (pendingTexts.length === 0) return
+      const merged = pendingTexts.join('\n\n')
+      pendingTexts = []
+      const resolved = projectPath ? resolveMarkdownFileLinks(merged, projectPath) : merged
+      const segments = splitMarkdownProseSegments(resolved)
+      const runIndex = textRunIndex++
+      segments.forEach((segment, segIndex) => {
+        items.push({
+          kind: 'markdown',
+          key: `md-${runIndex}-${segIndex}`,
+          segment,
+        })
+      })
+    }
+
+    message.content.forEach((block, blockIndex) => {
+      if (block.type === 'text') {
+        if (block.text.trim()) {
+          pendingTexts.push(block.text)
+        }
+        return
+      }
+      if (block.type === 'tool_use' && isRichUiToolBlock(block, grouped.toolAppMap, apps, grouped.toolResultMap)) {
+        flushTexts()
+        items.push({
+          kind: 'tool',
+          key: block.toolUseId ?? `tool-${blockIndex}`,
+          block,
+        })
+      }
+    })
+
+    flushTexts()
+    return items
+  }, [isUser, grouped, message.content, apps, projectPath])
 
   const copyText = useMemo(() => textBlocks.join('\n\n'), [textBlocks])
   const selectionCheckbox = (
@@ -284,16 +336,18 @@ export function BotDmMessageRow({
     />
   )
 
-  const renderedBlocks = textBlocks.flatMap((text, blockIndex) => {
-    const resolved = projectPath ? resolveMarkdownFileLinks(text, projectPath) : text
-    const segments = splitMarkdownProseSegments(resolved)
-    return segments.map((segment, segIndex) => ({
-      key: `${blockIndex}-${segIndex}`,
-      segment,
-      isLast: blockIndex === textBlocks.length - 1 && segIndex === segments.length - 1,
-    }))
-  })
-  const lastProseIndex = renderedBlocks.findLastIndex((item) => item.segment.kind === 'prose')
+  let lastProseIndex = -1
+  let lastMarkdownIndex = -1
+  for (let i = renderItems.length - 1; i >= 0; i--) {
+    const item = renderItems[i]!
+    if (item.kind === 'markdown') {
+      if (lastMarkdownIndex === -1) lastMarkdownIndex = i
+      if (lastProseIndex === -1 && item.segment.kind === 'prose') {
+        lastProseIndex = i
+      }
+    }
+    if (lastProseIndex !== -1 && lastMarkdownIndex !== -1) break
+  }
 
   return (
     <motion.div
@@ -312,54 +366,54 @@ export function BotDmMessageRow({
         <BotChatMessageBubble bot={bot} state={isStreaming ? 'working' : 'idle'} hideAvatar>
         <div className="relative space-y-1 [&>*:first-child]:!mt-0">
           {lastProseIndex === -1 && stickerReactions}
-          {toolBlocks.map((block, index) => {
-            const id = block.toolUseId ?? `tool-${index}`
-            const result = block.toolUseId ? grouped?.toolResultMap.get(block.toolUseId) : undefined
-            const toolIsStreaming = isStreaming && result === undefined
-            return (
-              <ToolBlock
-                key={id}
-                toolName={block.toolName}
-                toolUseId={block.toolUseId}
-                input={block.input}
-                toolSummary={block.toolSummary}
-                status={toolIsStreaming ? 'streaming' : 'complete'}
-                elapsedSeconds={block.elapsedSeconds}
-                result={result}
-                isTimedOut={Boolean(block.toolUseId && grouped?.timedOutToolIds.has(block.toolUseId))}
-                isError={Boolean(block.toolUseId && grouped?.errorToolIds.has(block.toolUseId))}
-                resultOutputPath={block.toolUseId ? grouped?.outputPathMap.get(block.toolUseId) : undefined}
-                bashEditDiff={block.toolUseId ? grouped?.bashEditDiffMap.get(block.toolUseId) : undefined}
-                app={block.app ?? (block.toolUseId ? grouped?.toolAppMap.get(block.toolUseId) : undefined)}
-                exitCode={block.toolUseId ? grouped?.exitCodeMap.get(block.toolUseId) : undefined}
-                resultTitle={block.toolUseId ? grouped?.resultTitleMap.get(block.toolUseId) : undefined}
-                resourceLinks={block.toolUseId ? grouped?.resourceLinksMap.get(block.toolUseId) : undefined}
-              />
-            )
-          })}
-          {renderedBlocks.map(({ key, segment, isLast }, index) => {
+          {renderItems.map((item, index) => {
+            if (item.kind === 'tool') {
+              const block = item.block
+              const result = block.toolUseId ? grouped?.toolResultMap.get(block.toolUseId) : undefined
+              const toolIsStreaming = isStreaming && result === undefined
+              return (
+                <ToolBlock
+                  key={item.key}
+                  toolName={block.toolName}
+                  toolUseId={block.toolUseId}
+                  input={block.input}
+                  toolSummary={block.toolSummary}
+                  status={toolIsStreaming ? 'streaming' : 'complete'}
+                  elapsedSeconds={block.elapsedSeconds}
+                  result={result}
+                  isTimedOut={Boolean(block.toolUseId && grouped?.timedOutToolIds.has(block.toolUseId))}
+                  isError={Boolean(block.toolUseId && grouped?.errorToolIds.has(block.toolUseId))}
+                  resultOutputPath={block.toolUseId ? grouped?.outputPathMap.get(block.toolUseId) : undefined}
+                  bashEditDiff={block.toolUseId ? grouped?.bashEditDiffMap.get(block.toolUseId) : undefined}
+                  app={block.app ?? (block.toolUseId ? grouped?.toolAppMap.get(block.toolUseId) : undefined)}
+                  exitCode={block.toolUseId ? grouped?.exitCodeMap.get(block.toolUseId) : undefined}
+                  resultTitle={block.toolUseId ? grouped?.resultTitleMap.get(block.toolUseId) : undefined}
+                  resourceLinks={block.toolUseId ? grouped?.resourceLinksMap.get(block.toolUseId) : undefined}
+                />
+              )
+            }
             const markdown = (
               <CopyableMarkdown
                 projectPath={projectPath ?? undefined}
-                text={segment.text}
-                isStreaming={isStreaming && isLast}
+                text={item.segment.text}
+                isStreaming={isStreaming && index === lastMarkdownIndex}
                 components={fileLinkComponents}
               />
             )
-            if (segment.kind !== 'prose') {
-              return <div key={key} data-bot-standalone-block="" className="min-w-0 max-w-full">{markdown}</div>
+            if (item.segment.kind !== 'prose') {
+              return <div key={item.key} data-bot-standalone-block="" className="min-w-0 max-w-full">{markdown}</div>
             }
             if (index === lastProseIndex) {
               return (
                 <BotBubbleWithReactions
-                  key={key}
+                  key={item.key}
                   reactions={stickerReactions}
                 >
                   <BotChatBotBubble className="max-w-full">{markdown}</BotChatBotBubble>
                 </BotBubbleWithReactions>
               )
             }
-            return <BotChatBotBubble key={key}>{markdown}</BotChatBotBubble>
+            return <BotChatBotBubble key={item.key}>{markdown}</BotChatBotBubble>
           })}
           {agentError && <MessageErrorBadge info={agentError} onCopy={tryCopy} />}
           {!isStreaming && !selectionMode && (

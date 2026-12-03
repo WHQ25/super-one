@@ -907,10 +907,10 @@ export class EnvironmentHost {
       control: sessionId => this.ensureSessionLease(connectionId, sessionId),
       setCwd: (sessionId, cwd) => this.setSessionCwd(connectionId, sessionId, cwd),
     }) as Promise<{ sessionId: string }>
-    // A spawn child this desktop launched on that machine: this desktop holds its channel.
+    // A spawn child this desktop launched on that machine, or a peer it linked there: this desktop holds its channels.
     if (connectionId !== 'local' && input.continuesFrom) {
-      const { remoteChildTarget } = await import('../session/collaboration-remote')
-      if (remoteChildTarget(input.continuesFrom)) {
+      const { remoteCollabTarget } = await import('../session/collaboration-remote')
+      if (remoteCollabTarget(input.continuesFrom)) {
         const { continueRemoteChild } = await import('../session/collaboration-remote-continuation')
         return this.mapRemoteSessionEntry(await continueRemoteChild(connectionId, input.continuesFrom, create))
       }
@@ -1695,6 +1695,16 @@ export class EnvironmentHost {
       leaseId: control.leaseId,
       generation: control.generation,
     })
+  }
+
+  /** `collaboration.linkExternalPeer` under this desktop's lease on the linked session. */
+  async linkCollaborationPeer(
+    connectionId: string,
+    input: { sessionId: string; peerSessionId: string; grantId: string },
+  ): Promise<void> {
+    const { gateway } = this.resolveSession(connectionId)
+    const control = await this.ensureSessionLease(connectionId, input.sessionId)
+    await gateway.collaborationLinkExternalPeer({ ...input, leaseId: control.leaseId, generation: control.generation })
   }
 
   /** One pushed event stream per connected node, shared by every follower there. */

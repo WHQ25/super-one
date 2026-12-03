@@ -1,8 +1,10 @@
 /**
- * Spawn children on another machine. The parent's mailbox stays here: the
- * child is created through the environment gateway with an external parent,
- * its mailbox tools come back as Host Actions, and the parent reaches it with
- * `session.send` under the control lease this desktop holds.
+ * Collaboration with sessions on another machine. A spawn child or handoff is
+ * created there through the environment gateway; a link binds a session that
+ * already runs there. The mailbox stays here: a spawn child (created with an
+ * external parent) and a linked peer send their mailbox tools back as Host
+ * Actions, and this desktop reaches them with `session.send` under the
+ * control lease it holds.
  */
 
 import { baseSessionProviderId } from '@superone/shared/session-provider-definitions'
@@ -12,6 +14,7 @@ import type {
   SessionAgentLaunchConfig,
   SessionAgentProfile,
   SessionAgentRemoteLaunch,
+  SessionAgentRemotePeer,
 } from '@superone/shared/agent-types'
 import type { CollaborationGrantRow } from '@superone/runtime/collaboration'
 import { describeLaunchedPeer, parseGrantConfig } from '@superone/runtime/collaboration'
@@ -32,10 +35,15 @@ export interface RemoteCollabEnvironment {
   harnessIds: string[]
 }
 
-/** Remote session state the parent reads for retrieve and stall checks. */
+/** Remote session state the parent reads for retrieve and stall checks, and a link reads to describe its peer. */
 export interface RemoteSessionState {
   status: string
   pendingInteraction: unknown
+  title?: string | null
+  projectId?: string
+  harnessId?: string
+  providerId?: string
+  acpAgentId?: string | null
 }
 
 /** What remote collaboration needs from the environment layer; production adapts EnvironmentHost. */
@@ -80,8 +88,10 @@ export interface RemoteCollaborationPort {
     harnessId: string
     title: string
     cwd: string
-    systemPromptAppend: string
-    externalParentSessionId: string
+    /** A spawn child's collaboration prompt; a handoff has none. */
+    systemPromptAppend?: string
+    /** A spawn child's parent here; a handoff has none. */
+    externalParentSessionId?: string
     externalParentGrantId?: string
     options: Record<string, unknown>
     /** Stable idempotency key. A lost reply replays the first session. */
@@ -102,6 +112,11 @@ export interface RemoteCollaborationPort {
     collaboration?: MessageDisplayFields['collaboration']
   }): Promise<void>
   getSession(connectionId: string, sessionId: string): Promise<RemoteSessionState | null>
+  /**
+   * `peerSessionId` here linked `sessionId` there: its mailbox tools come here
+   * from now on. Rejects unsupported on a machine that cannot (a desktop node).
+   */
+  linkExternalPeer(connectionId: string, input: { sessionId: string; peerSessionId: string; grantId: string }): Promise<void>
   /** Head of the node's durable event log (inclusive). */
   eventHead(connectionId: string): Promise<string>
   /** Node events strictly after `afterSequence`, one page. */
@@ -317,15 +332,17 @@ export interface StartedRemoteChild {
 }
 
 /**
- * Create the approved remote child: clone when the target still lacks the
- * repository, cut a grant-owned worktree branch, and create the session with
- * the collaboration prompt and its external parent. The task is sent separately.
- * A retry of the same grant joins the checkout already recorded on the grant.
+ * Create the approved remote session: clone when the target still lacks the
+ * repository, cut a grant-owned worktree branch, and create the session. A
+ * spawn child gets the collaboration prompt and its external parent; a handoff
+ * gets neither. The task is sent separately. A retry of the same grant joins
+ * the checkout already recorded on the grant.
  */
 export async function startRemoteChild(input: RemoteChildInput & {
   harnessId: string
   title: string
-  systemPromptAppend: string
+  /** Spawn only: the child's collaboration prompt. Its parent is the grant's. */
+  systemPromptAppend?: string
 }): Promise<StartedRemoteChild> {
   const { remote } = input.config
   const env = await connectedEnvironment(remote.environmentId)
@@ -352,8 +369,9 @@ export async function startRemoteChild(input: RemoteChildInput & {
   }
   // Taken before the worktree: a cursor read after the session exists would skip
   // its events. Once a checkout is stored, keep the cursor already saved with it.
+  // Only a spawn child is followed from the event log.
   let eventCursor = remote.eventCursor
-  if (!eventCursor && !remote.cwd) {
+  if (input.systemPromptAppend && !eventCursor && !remote.cwd) {
     eventCursor = await p.eventHead(env.connectionId)
     rememberRemote(input, { eventCursor })
   }
@@ -394,9 +412,13 @@ export async function startRemoteChild(input: RemoteChildInput & {
       harnessId: input.harnessId,
       title: input.title,
       cwd,
-      systemPromptAppend: input.systemPromptAppend,
-      externalParentSessionId: input.grant.parent_session_id,
-      externalParentGrantId: grantId,
+      ...(input.systemPromptAppend
+        ? {
+            systemPromptAppend: input.systemPromptAppend,
+            externalParentSessionId: input.grant.parent_session_id,
+            externalParentGrantId: grantId,
+          }
+        : {}),
       commandKey: `collab-session:${grantId}`,
       options: {
         harnessId: input.harnessId,
@@ -450,10 +472,43 @@ async function rollbackRejectedWorktree(
   }
 }
 
+/** Where a collaboration endpoint on another machine lives, and the provider a spawn child runs. */
+export interface RemoteCollabTarget {
+  environmentId: string
+  label: string
+  projectPath?: string
+  /** A spawn child's provider; a link peer keeps its own. */
+  providerId?: string
+}
+
 /** The remote target of a spawn child, or null for a local child or any other session. */
 export function remoteChildTarget(childSessionId: string): SessionAgentRemoteLaunch | null {
   const grant = collaborationStore().spawnGrantForChild(childSessionId)
   return grant ? parseGrantConfig(grant.config_json).remote ?? null : null
+}
+
+/** The link grants that bind `sessionId`, a peer on another machine. */
+function remoteLinkGrants(sessionId: string): Array<{ grant: CollaborationGrantRow; peer: SessionAgentRemotePeer }> {
+  return collaborationStore().channelsFor(sessionId).flatMap((grant) => {
+    const peer = grant.kind === 'link' && grant.child_session_id === sessionId
+      ? parseGrantConfig(grant.config_json).remotePeer
+      : undefined
+    return peer ? [{ grant, peer }] : []
+  })
+}
+
+/**
+ * Where `sessionId` runs when it is a collaboration endpoint on another
+ * machine (a spawn child launched there or a linked peer); null otherwise.
+ */
+export function remoteCollabTarget(sessionId: string): RemoteCollabTarget | null {
+  const grant = collaborationStore().spawnGrantForChild(sessionId)
+  const remote = grant ? parseGrantConfig(grant.config_json).remote : undefined
+  if (grant && remote) {
+    return { environmentId: remote.environmentId, label: remote.label, projectPath: remote.projectPath, providerId: grant.agent_id }
+  }
+  const peer = remoteLinkGrants(sessionId)[0]?.peer
+  return peer ? { environmentId: peer.environmentId, label: peer.label, projectPath: peer.projectPath } : null
 }
 
 export function remoteChildLabel(childSessionId: string): string | null {
@@ -462,33 +517,96 @@ export function remoteChildLabel(childSessionId: string): string | null {
   return grant && remote ? `${describeLaunchedPeer(grant).title} · ${remote.label}` : null
 }
 
-/** Start a turn in a remote child (its task or a wake) under this desktop's lease, on its live settings. */
-export async function sendToRemoteChild(
-  childSessionId: string,
+type RemoteSendOptions = {
+  clientMessageId?: string
+  source?: 'task-notification'
+  collaboration?: MessageDisplayFields['collaboration']
+}
+
+/** Start a turn in `sessionId` on `target` under this desktop's lease, on the session's live settings. */
+export async function sendToRemoteSession(
+  target: RemoteCollabTarget,
+  sessionId: string,
   text: string,
-  options: { clientMessageId?: string; source?: 'task-notification'; collaboration?: MessageDisplayFields['collaboration'] } = {},
+  options: RemoteSendOptions = {},
 ): Promise<void> {
-  const grant = collaborationStore().spawnGrantForChild(childSessionId)
-  const config = grant ? parseGrantConfig(grant.config_json) : null
-  if (!grant || !config?.remote) throw failed(`${childSessionId} is not a remote collaboration child`)
-  const env = await connectedEnvironment(config.remote.environmentId)
+  const env = await connectedEnvironment(target.environmentId)
   const { remoteProjectKey } = await import('@superone/shared/remote-resource-key')
   await (await remotePort()).send(env.connectionId, {
-    sessionId: childSessionId,
+    sessionId,
     text,
     ...(options.clientMessageId ? { clientMessageId: options.clientMessageId } : {}),
     ...(options.source ? { source: options.source } : {}),
     ...(options.collaboration ? { collaboration: options.collaboration } : {}),
-    projectPath: remoteProjectKey(env.connectionId, config.remote.projectPath ?? ''),
-    providerId: grant.agent_id,
+    projectPath: remoteProjectKey(env.connectionId, target.projectPath ?? ''),
+    ...(target.providerId ? { providerId: target.providerId } : {}),
     // No launch settings: createSession stored them, and the node falls back to
     // the session's current ones, so a mode the user switched there stays.
   })
 }
 
-/** Status of a remote child as its node reports it; null when the node cannot be reached. */
+/** Start a turn in a remote collaboration endpoint (its task or a wake) under this desktop's lease. */
+export async function sendToRemoteChild(
+  sessionId: string,
+  text: string,
+  options: RemoteSendOptions = {},
+): Promise<void> {
+  const target = remoteCollabTarget(sessionId)
+  if (!target) throw failed(`${sessionId} is not a remote collaboration session`)
+  await sendToRemoteSession(target, sessionId, text, options)
+}
+
+/** A link peer on another machine as the confirm card and the link grant show it. */
+export interface RemoteLinkPeer {
+  remotePeer: SessionAgentRemotePeer
+  title: string | null
+  harnessId?: string
+  providerId?: string
+  acpAgentId?: string | null
+}
+
+/** Read the session a link names on `environmentId`; throws when that machine does not have it. */
+export async function describeRemoteLinkPeer(environmentId: string, sessionId: string): Promise<RemoteLinkPeer> {
+  const env = await connectedEnvironment(environmentId)
+  const p = await remotePort()
+  const session = await p.getSession(env.connectionId, sessionId)
+  if (!session) throw failed(`Unknown sessionId for link on ${env.label}: ${sessionId}`)
+  const project = session.projectId
+    ? (await p.listProjects(env.connectionId)).find((item) => item.projectId === session.projectId)
+    : undefined
+  return {
+    remotePeer: { environmentId, label: env.label, ...(project?.path ? { projectPath: project.path } : {}) },
+    title: session.title ?? null,
+    ...(session.harnessId ? { harnessId: session.harnessId } : {}),
+    ...(session.providerId ? { providerId: session.providerId } : {}),
+    ...(session.acpAgentId ? { acpAgentId: session.acpAgentId } : {}),
+  }
+}
+
+/**
+ * Move the mailbox of the linked peer to this desktop: the peer's machine
+ * forwards its mailbox tools here from now on. Idempotent per grant.
+ */
+export async function bindRemoteLinkPeer(grant: CollaborationGrantRow, peer: SessionAgentRemotePeer): Promise<void> {
+  if (!grant.child_session_id) throw failed('Link grant is missing peer session id')
+  const env = await connectedEnvironment(peer.environmentId)
+  try {
+    await (await remotePort()).linkExternalPeer(env.connectionId, {
+      sessionId: grant.child_session_id,
+      peerSessionId: grant.parent_session_id,
+      grantId: grant.grant_id,
+    })
+  } catch (error) {
+    if (isUnsupported(error)) {
+      throw failed(`${env.label} cannot link its sessions to another machine's; update SuperOne there, or link from a session on ${env.label}.`)
+    }
+    throw error
+  }
+}
+
+/** Status of a remote collaboration endpoint as its node reports it; null when the node cannot be reached. */
 export async function remoteChildState(childSessionId: string): Promise<RemoteSessionState | null> {
-  const target = remoteChildTarget(childSessionId)
+  const target = remoteCollabTarget(childSessionId)
   if (!target) return null
   try {
     const env = await connectedEnvironment(target.environmentId)

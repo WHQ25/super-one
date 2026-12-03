@@ -194,7 +194,10 @@ export async function startNodeRuntime(partial: StartNodeRuntimeOptions = {}): P
           }),
       }
     },
-    hasExternalParent: (sessionId) => !!sessionsRef?.get(sessionId)?.externalParent,
+    externalMailbox: (sessionId) => {
+      const session = sessionsRef?.get(sessionId)
+      return session?.externalParent ? 'parent' : session?.externalLinks?.length ? 'link' : null
+    },
     terminal: terminalTools,
     resolveBotOwner: (sessionId) => sessionsRef?.get(sessionId)?.botOwner,
     botWork: (sessionId, args) => {

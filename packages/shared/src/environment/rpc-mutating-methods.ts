@@ -113,6 +113,7 @@ const NODE_MUTATING_METHODS: ReadonlySet<string> = new Set([
   'collaboration.request',
   'collaboration.start',
   'collaboration.send',
+  'collaboration.linkExternalPeer',
   'provider.createCredential',
   'provider.updateCredential',
   'provider.deleteCredential',

@@ -60,6 +60,7 @@ export function recordApprovedLaunch(
       peerSessionId,
       peerTitle: launch.peerTitle,
       peerProjectPath: launch.peerProjectPath,
+      ...(launch.config.remotePeer ? { remotePeer: launch.config.remotePeer } : {}),
     }
     const grantId = store.createGrant({
       kind: 'link', parentSessionId, childSessionId: peerSessionId, agentId: '', config: linkConfig,

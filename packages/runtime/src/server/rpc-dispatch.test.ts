@@ -632,6 +632,38 @@ describe('git.clone into an existing folder', () => {
   })
 })
 
+describe('collaboration.linkExternalPeer', () => {
+  const host = (assertValid: () => void) => {
+    const linkExternalPeer = vi.fn(() => ({ sessionId: 's1' }))
+    const ctx = projectsOnlyHost({
+      leases: { assertValid } as unknown as RpcContext['leases'],
+      collaboration: { linkExternalPeer } as unknown as RpcContext['collaboration'],
+    })
+    return { ctx, linkExternalPeer }
+  }
+  const payload = { sessionId: 's1', peerSessionId: 'desktop-peer', grantId: 'g1', leaseId: 'l1', generation: '1' }
+
+  it('links the session for the client that holds its lease', async () => {
+    const assertValid = vi.fn()
+    const { ctx, linkExternalPeer } = host(assertValid)
+    expect(await dispatchRpc('collaboration.linkExternalPeer', payload, ctx)).toEqual({ result: { sessionId: 's1' } })
+    expect(assertValid).toHaveBeenCalledWith(expect.objectContaining({
+      resource: { environmentId: 'env-1', sessionId: 's1' }, leaseId: 'l1', holderClientId: 'c1',
+    }))
+    expect(linkExternalPeer).toHaveBeenCalledWith({ sessionId: 's1', peerSessionId: 'desktop-peer', grantId: 'g1' })
+  })
+
+  it('refuses a caller without the lease, without every id, or that answers no Host Actions', async () => {
+    const { ctx, linkExternalPeer } = host(() => { throw Object.assign(new Error('lease expired'), { code: 'failed_precondition' }) })
+    expect((await dispatchRpc('collaboration.linkExternalPeer', payload, ctx)).error).toMatchObject({ message: 'lease expired' })
+    expect((await dispatchRpc('collaboration.linkExternalPeer', { ...payload, grantId: '' }, ctx)).error)
+      .toMatchObject({ code: 'invalid_argument' })
+    const mesh = { ...ctx, client: { ...ctx.client, mesh: true } }
+    expect((await dispatchRpc('collaboration.linkExternalPeer', payload, mesh)).error).toBeTruthy()
+    expect(linkExternalPeer).not.toHaveBeenCalled()
+  })
+})
+
 describe('a partial collaboration port', () => {
   const profiles = [{ id: 'claude-base', name: 'Claude', harnessId: 'claude', defaultConfig: {}, models: [], efforts: [], apiProviders: [] }]
   const ctx = () => projectsOnlyHost({
@@ -658,6 +690,9 @@ describe('a partial collaboration port', () => {
     expect(await dispatchRpc('collaboration.listProfiles', {}, ctx())).toEqual({ result: profiles })
     const send = await dispatchRpc('collaboration.send', {}, ctx())
     expect(send.error).toMatchObject({ code: 'not_found', details: { method: 'collaboration.send', unsupported: true } })
+    // A desktop node cannot link its sessions out.
+    const link = await dispatchRpc('collaboration.linkExternalPeer', { sessionId: 's', peerSessionId: 'p', grantId: 'g' }, ctx())
+    expect(link.error).toMatchObject({ details: { method: 'collaboration.linkExternalPeer', unsupported: true } })
   })
 
   it('advertises exactly the methods a partial port serves, and its extensions', async () => {

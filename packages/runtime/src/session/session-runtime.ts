@@ -68,6 +68,7 @@ import {
   type CleanupConfirmOutcome,
   type ElicitationDecision,
   type NodeSessionRecord,
+  type SessionExternalLink,
   type SessionExternalParent,
   type SessionBotOwner,
   type NodeSessionSettings,
@@ -751,21 +752,41 @@ export class SessionRuntime {
   }
 
   /**
-   * `to` continues `from`, a collaboration child of a session on another
-   * machine: `to` becomes that child, with its parent and prompt, and `from`
-   * a plain session. No-op when `from` has no such parent.
+   * `to` continues `from`, a collaboration endpoint of sessions on another
+   * machine: `to` takes over its parent (with the child prompt) and its links,
+   * and `from` becomes a plain session. No-op when `from` has neither.
    */
-  moveExternalParent(from: string, to: string): void {
+  moveExternalChannels(from: string, to: string): void {
     const source = this.live.get(from)
     const target = this.live.get(to)
     const parent = source?.externalParent
-    if (!source || !target || !parent) return
-    target.externalParent = { ...parent }
-    source.externalParent = null
-    this.systemPromptAppends.set(to, collaborationSystemPrompt(parent.sessionId))
-    this.systemPromptAppends.delete(from)
+    const links = source?.externalLinks ?? []
+    if (!source || !target || (!parent && links.length === 0)) return
+    if (parent) {
+      target.externalParent = { ...parent }
+      source.externalParent = null
+      this.systemPromptAppends.set(to, collaborationSystemPrompt(parent.sessionId))
+      this.systemPromptAppends.delete(from)
+    }
+    if (links.length > 0) {
+      target.externalLinks = links.map((link) => ({ ...link }))
+      source.externalLinks = []
+    }
     this.persist(target)
     this.persist(source)
+  }
+
+  /**
+   * A session on the controlling machine linked `sessionId`: its mailbox lives
+   * there from now on. Idempotent per grant.
+   */
+  addExternalLink(sessionId: string, link: SessionExternalLink): void {
+    const session = this.live.get(sessionId)
+    if (!session) throw Object.assign(new Error('session not found'), { code: 'not_found' })
+    const links = session.externalLinks ?? []
+    if (links.some((item) => item.grantId === link.grantId)) return
+    session.externalLinks = [...links, { sessionId: link.sessionId, grantId: link.grantId }]
+    this.persist(session)
   }
 
   /** Set agent cwd (project root or worktree). Null clears to project default. */

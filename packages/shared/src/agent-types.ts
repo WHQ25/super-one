@@ -1272,6 +1272,17 @@ export interface SessionAgentLaunchConfig {
   role?: string
   /** Host-resolved target when the child runs on another machine. Not agent- or user-editable. */
   remote?: SessionAgentRemoteLaunch
+  /** Host-resolved machine of a link peer on another machine. Not agent- or user-editable. */
+  remotePeer?: SessionAgentRemotePeer
+}
+
+/** Where a link peer on another machine lives; its mailbox stays with the initiator. */
+export interface SessionAgentRemotePeer {
+  environmentId: string
+  /** Name of the peer's machine. */
+  label: string
+  /** The peer's project directory on that machine. */
+  projectPath?: string
 }
 
 /** How a launch runs: the part of its config the user may retune before it starts. */
@@ -1281,7 +1292,7 @@ export type SessionAgentLaunchSettings = Pick<
 >
 
 /**
- * Where a spawn child launched on another machine runs. The host resolves it
+ * Where a spawn child or handoff launched on another machine runs. The host resolves it
  * at request time so the confirm card shows the machine, whether it clones,
  * and what the child will not see.
  */

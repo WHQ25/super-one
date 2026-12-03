@@ -39,6 +39,7 @@ import {
 import {
   createHostActionMcpServer,
   HOST_ACTION_MCP_NAME,
+  type ExternalMailboxLookup,
   type HostActionRequestFn,
   type NodeBotWorkHandler,
   type MeshToolAdvertisement,
@@ -61,8 +62,8 @@ export interface HostActionMcpServerOptions {
   /** Node-local `work_session_answer` for a bot's own sessions. */
   botWork?: NodeBotWorkHandler
   botToolsReload?: (sessionId: string, args: Record<string, unknown>) => Promise<unknown>
-  /** Collaboration children of another machine's session forward their mailbox tools. */
-  hasExternalParent?: (sessionId: string) => boolean
+  /** Sessions whose mailbox another machine holds forward their mailbox tools there. */
+  externalMailbox?: ExternalMailboxLookup
   /** The bot a session belongs to; a bot's own sessions get `notify_user` and the room tools. */
   resolveBotOwner?: (sessionId: string) => SessionBotOwner | null | undefined
   /** OKF actor for interaction-memory notes (harness + model of the session). */
@@ -225,7 +226,7 @@ export async function startHostActionMcpServer(
           botWork: opts.botWork,
           botToolsReload: opts.botToolsReload,
           terminal: opts.terminal,
-          hasExternalParent: opts.hasExternalParent,
+          externalMailbox: opts.externalMailbox,
           resolveBotOwner: opts.resolveBotOwner,
           resolveActor: opts.resolveActor,
           resolveHarnessId: opts.resolveHarnessId,
@@ -322,7 +323,7 @@ export async function startHostActionMcpServer(
         botWork: opts.botWork,
         botToolsReload: opts.botToolsReload,
         terminal: opts.terminal,
-        hasExternalParent: opts.hasExternalParent,
+        externalMailbox: opts.externalMailbox,
         resolveBotOwner: opts.resolveBotOwner,
         resolveActor: opts.resolveActor,
         resolveHarnessId: opts.resolveHarnessId,

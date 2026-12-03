@@ -15,6 +15,7 @@ import {
   assertContinuable,
   BOT_PAUSE_STOP_STATUS,
   childStoppedWakeText,
+  CollaborationError,
   CollaborationStore,
   CollaborationWakeDeferredError,
   CollaborationWakeQueue,
@@ -281,6 +282,29 @@ export class CollaborationService {
     return detachCollaborationChild(this.ctx, input)
   }
 
+  /**
+   * `collaboration.linkExternalPeer`: a session on the controlling machine
+   * linked `sessionId`, and its mailbox moves there. Refused while the session
+   * has channels here, whose mail would then go unread.
+   */
+  linkExternalPeer(input: { sessionId: string; peerSessionId: string; grantId: string }): { sessionId: string } {
+    const session = this.deps.sessions.get(input.sessionId)
+    if (!session) throw new CollaborationError(`Unknown session: ${input.sessionId}`, 'not_found')
+    if (session.botOwner) {
+      throw new CollaborationError('A bot\'s session cannot be linked from another machine.', 'failed_precondition')
+    }
+    const alreadyExternal = session.externalParent || session.externalLinks?.length
+    if (!alreadyExternal && this.ctx.store.channelsFor(input.sessionId).length > 0) {
+      throw new CollaborationError(
+        `Session ${input.sessionId} already collaborates with sessions on its own machine; `
+        + 'link it from one of them, or from a session there.',
+        'failed_precondition',
+      )
+    }
+    this.deps.sessions.addExternalLink(input.sessionId, { sessionId: input.peerSessionId, grantId: input.grantId })
+    return { sessionId: input.sessionId }
+  }
+
   /** The session `sessionId` was continued in; null when it was not. */
   successorOf(sessionId: string): string | null { return this.ctx.store.successorOf(sessionId) }
 
@@ -296,7 +320,7 @@ export class CollaborationService {
   continueSession(from: string, to: string): void {
     continueCollaboration(this.ctx.store, this.ctx.wakes, from, to, this.continuedState(from))
     // A child of a session on another machine: that machine holds the channel and moves it.
-    this.deps.sessions.moveExternalParent(from, to)
+    this.deps.sessions.moveExternalChannels(from, to)
     const grant = this.ctx.store.spawnGrantForChild(to)
     if (grant) {
       this.deps.sessions.setSystemPromptAppend(to, launchedSessionPromptAppend(grant))

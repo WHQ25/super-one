@@ -58,11 +58,15 @@ export function environmentHostCollaborationPort(): RemoteCollaborationPort {
         providerId: input.providerId,
         title: input.title,
         cwd: input.cwd,
-        systemPromptAppend: input.systemPromptAppend,
-        externalParent: {
-          sessionId: input.externalParentSessionId,
-          ...(input.externalParentGrantId ? { grantId: input.externalParentGrantId } : {}),
-        },
+        ...(input.systemPromptAppend ? { systemPromptAppend: input.systemPromptAppend } : {}),
+        ...(input.externalParentSessionId
+          ? {
+              externalParent: {
+                sessionId: input.externalParentSessionId,
+                ...(input.externalParentGrantId ? { grantId: input.externalParentGrantId } : {}),
+              },
+            }
+          : {}),
         options: input.options,
         commandKey: input.commandKey,
       })
@@ -84,8 +88,26 @@ export function environmentHostCollaborationPort(): RemoteCollaborationPort {
     watchEvents: (connectionId, sessionId, onEvent) => host.watchRemoteSessionEvents(connectionId, sessionId, onEvent),
     onConnectionChange: (listener) => host.onStatusChange(() => listener()),
     async getSession(connectionId, sessionId) {
-      const record = await host.getSession(connectionId, sessionId) as { status?: string; pendingInteraction?: unknown } | null
-      return record ? { status: record.status ?? 'idle', pendingInteraction: record.pendingInteraction ?? null } : null
+      const record = await host.getSession(connectionId, sessionId, { includeTranscript: false }) as {
+        status?: string
+        pendingInteraction?: unknown
+        title?: string | null
+        projectId?: string
+        harnessId?: string
+        providerId?: string
+        acpAgentId?: string | null
+      } | null
+      if (!record) return null
+      return {
+        status: record.status ?? 'idle',
+        pendingInteraction: record.pendingInteraction ?? null,
+        title: record.title ?? null,
+        ...(record.projectId ? { projectId: record.projectId } : {}),
+        ...(record.harnessId ? { harnessId: record.harnessId } : {}),
+        ...(record.providerId ? { providerId: record.providerId } : {}),
+        ...(record.acpAgentId ? { acpAgentId: record.acpAgentId } : {}),
+      }
     },
+    linkExternalPeer: (connectionId, input) => host.linkCollaborationPeer(connectionId, input),
   }
 }

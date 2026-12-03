@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronRight, Inbox, Send, Unlink, Users } from 'lucide-react'
 import { cn } from '@superone/ui/lib/utils'
-import { localSessionLink } from '@superone/shared/session-link'
+import { sessionLinkOn } from '@superone/shared/session-link'
 import { SessionChip } from './SessionChip'
 import {
   ToolName,
@@ -95,15 +95,18 @@ function peerSessionIdFromRecord(rec: Record<string, unknown> | null | undefined
 /** Peer title, as a session chip when the payload names the session. */
 function PeerTitle({
   sessionId,
+  environmentId,
   title,
   className,
 }: {
   sessionId?: string
+  /** The machine the session runs on, when it is not this host. */
+  environmentId?: string
   title: string
   className?: string
 }) {
   return sessionId
-    ? <SessionChip href={localSessionLink(sessionId)} label={title} className={cn('min-w-0 translate-y-0', className)} />
+    ? <SessionChip href={sessionLinkOn(sessionId, environmentId)} label={title} className={cn('min-w-0 translate-y-0', className)} />
     : <span className={cn('min-w-0 truncate', className)}>{title}</span>
 }
 
@@ -243,7 +246,7 @@ export function SessionCollabToolBlockPresenter({
   /** Plain summary when no session link is available. */
   let summary = ''
   /** Optional peer title + session id for clickable navigation in the header. */
-  let summaryPeer: { title: string; sessionId?: string } | null = null
+  let summaryPeer: { title: string; sessionId?: string; environmentId?: string } | null = null
   /** Optional trailing text after the peer title (e.g. send prompt). */
   let summarySuffix = ''
   let detailRows: CollabDetailRow[] = []
@@ -284,8 +287,10 @@ export function SessionCollabToolBlockPresenter({
         ? parsed.name.trim()
         : ''
     const sid = typeof parsed?.sessionId === 'string' ? parsed.sessionId : undefined
+    // A session started or linked on another machine opens there.
+    const environmentId = typeof parsed?.environmentId === 'string' && parsed.environmentId ? parsed.environmentId : undefined
     if (title) {
-      summaryPeer = { title, sessionId: sid }
+      summaryPeer = { title, sessionId: sid, ...(environmentId ? { environmentId } : {}) }
       headerSessionId = sid
     } else {
       summary = t('chat.toolBlock.collab.agentSession')
@@ -437,6 +442,7 @@ export function SessionCollabToolBlockPresenter({
       {summaryPeer && (
         <PeerTitle
           sessionId={summaryPeer.sessionId ?? headerSessionId}
+          environmentId={summaryPeer.environmentId}
           title={summaryPeer.title}
           // A plain title stays a muted summary; a chip reads like every other session chip.
           className={cn('shrink', !(summaryPeer.sessionId ?? headerSessionId) && 'text-muted-foreground')}

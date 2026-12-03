@@ -2896,6 +2896,9 @@ export const zh: Messages = {
       clientFault: '{{plugin}} 的这部分已停止：{{message}}',
       spinnerWord: '处理中',
       copiedToClipboard: '{{plugin}} 已将文本复制到剪贴板',
+      drawnBy: '由 {{plugins}} 绘制',
+      resultRewritten: '已改写',
+      resultRewrittenHint: 'Claude 读取前，有 mod 改写了这个结果',
     },
     realtimeVoice: {
       scrollToBottom: '滚动到底部',

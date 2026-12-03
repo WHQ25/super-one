@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { ModCommandOutputSite, ModQuestionSite, ModSite, ModSurfaceFrame, ModUiClient, ModUiProvider, commandOutputProps, sessionModeProps, spinnerProps, userMessageProps, stringProp, type ModUiTransport } from '@superone/chat-view/mod-ui'
+import { ModCommandOutputSite, ModCommandRow, ModQuestionSite, ModSite, ModSurfaceFrame, ModUiClient, ModUiProvider, commandOutputProps, sessionModeProps, spinnerProps, userMessageProps, stringProp, type ModUiTransport } from '@superone/chat-view/mod-ui'
 import { AskUserQuestionForm } from '@superone/chat-view/presenters/AskUserQuestionForm'
 import type { AgentEvent, AskUserQuestionRequest, ChatMessage } from '@superone/shared/agent-types'
 import { EMPTY_MOD_PANE_ROSTER, MOD_ABOVE_PROMPT_INSTANCE, MOD_SESSION_MODE_INSTANCE, type ModChild, type ModClientModuleBundle, type ModElement, type ModPaneRoster, type ModRenderResult, type ModUiOp } from '@superone/shared/mod-ui'
@@ -9,7 +9,7 @@ import { useActivityPanelStore } from '@/stores/activity-panel'
 import { UserTextPresenter } from '@superone/chat-view/presenters/UserText'
 import { DesktopUserBubblePorts } from '../transcript/user-bubble-ports'
 import { DurationFooter } from '../transcript/ChatMessageFooter'
-import { ModAbovePrompt, ModChatThemeLayer, ModPaneBody } from './ModSurfaces'
+import { ModAbovePrompt, ModBesidePrompt, ModChatThemeLayer, ModPaneBody } from './ModSurfaces'
 import { ModSessionMode } from './ModStatusSites'
 import { cn } from '@superone/ui/lib/utils'
 
@@ -516,7 +516,7 @@ export const ThemeAndBackdrop: Story = {
           },
           hooked: true,
         },
-        Backdrop: drawn(
+        'Theme:backdrop': drawn(
           {
             type: 'Svg',
             props: {
@@ -605,7 +605,7 @@ export const ThemeBehindTitle: Story = {
   render: () => (
     <Session
       answers={{
-        Backdrop: drawn(
+        'Theme:backdrop': drawn(
           {
             type: 'Svg',
             props: {
@@ -632,7 +632,7 @@ function TintedSurfaces({ tint, scheme }: { tint: string; scheme: 'light' | 'dar
   return (
     <Session
       answers={{
-        Backdrop: drawn(
+        'Theme:backdrop': drawn(
           {
             type: 'Svg',
             props: {
@@ -667,3 +667,76 @@ export const ThemeChromeTintLight: Story = { render: () => <ChromeTintFrame sche
 export const ThemeChromeTintDark: Story = { render: () => <ChromeTintFrame scheme="dark" /> }
 
 export const ThemeChromeTintNarrow: Story = { render: () => <ChromeTintFrame scheme="dark" narrow /> }
+
+/** A chat pane with the composer column centred in it, as `ChatContent` lays it out: the gutter right of the box is the cell's room. */
+function BesidePromptPane({ answer, width = 1100 }: { answer: Answer; width?: number }) {
+  const answers = useMemo(() => ({ BesidePrompt: answer }), [answer])
+  return (
+    <Session answers={answers}>
+      <div data-chat-root="" className="relative flex h-[260px] flex-col justify-end overflow-clip rounded-lg border border-border bg-background" style={{ width, maxWidth: '100%' }}>
+        <div className="px-6 pb-24 text-sm text-muted-foreground">Transcript</div>
+        <div className="relative mx-auto mb-3 w-full max-w-3xl">
+          <ModBesidePrompt isWorking={false} />
+          <div className="mx-3 rounded-xl border border-border px-3 py-2 text-sm text-muted-foreground">Ask Claude anything…</div>
+        </div>
+      </div>
+    </Session>
+  )
+}
+
+const BESIDE_CELL: ModElement = { type: 'Box', children: [{ type: 'Box', children: [T('◔ 42% ctx', { color: 'cyan' }), T(' ▲ build ok', { color: 'success' })] }] }
+const BESIDE_FLOATING: ModElement = {
+  type: 'Box',
+  children: [{
+    type: 'Box',
+    children: [
+      T('(=^･ω･^=)', { color: 'magenta' }),
+      { type: 'Box', props: { position: 'absolute', bottom: 1.5, right: 0.5, borderStyle: 'round', borderColor: 'magenta', paddingX: 1 }, children: [T('turn done!', { color: 'magenta' })] },
+    ],
+  }],
+}
+
+/** A meter in the gutter right of the composer (`BesidePrompt`), standing on the box's foot. */
+export const BesidePromptCell: Story = { render: () => <BesidePromptPane answer={drawn(BESIDE_CELL)} /> }
+
+/** A cell with a box floating above it (fractional offsets, `PartCell`) over the transcript; the chat pane clips it. */
+export const BesidePromptFloating: Story = { render: () => <BesidePromptPane answer={drawn(BESIDE_FLOATING)} /> }
+
+/** A pane too narrow for a gutter: the mod is told `maxColumns: 0` and passes, so nothing draws. */
+export const BesidePromptNoRoom: Story = { render: () => <BesidePromptPane answer={{ tree: { type: 'engine', ref: 0 }, props: {}, hooked: true }} width={640} /> }
+
+function SlashRows({ answers, off }: { answers: Record<string, Answer>; off?: boolean }) {
+  const commands = [
+    { name: 'compact', description: 'Free up context by summarizing the conversation so far' },
+    { name: 'deploy', description: 'Ship the current branch to staging' },
+    { name: 'help', description: 'Show help and available commands' },
+  ]
+  return (
+    <Session answers={answers} off={off}>
+      <div className="w-[420px] max-w-full rounded-lg border border-border bg-popover p-1">
+        {commands.map((cmd) => (
+          <div key={cmd.name} className="flex flex-col gap-0.5 rounded px-2 py-1.5 text-xs hover:bg-muted/40">
+            <span className="flex min-w-0 items-center gap-1.5 font-medium">
+              <ModCommandRow name={cmd.name}><span className="shrink-0 whitespace-nowrap">/{cmd.name}</span></ModCommandRow>
+            </span>
+            <span className="line-clamp-2 leading-snug text-muted-foreground">{cmd.description}</span>
+          </div>
+        ))}
+      </div>
+    </Session>
+  )
+}
+
+const COMMAND_ROWS: Record<string, Answer> = {
+  // The label spells the name: drawn alone, with the plugin mark.
+  'CommandRow:site:command-row:compact': { ...drawn({ type: 'Text', children: [T('/compact', { color: 'magenta', bold: true })] }, { name: 'compact', source: 'builtin' }), drawnBy: ['probe-mod'] },
+  // A badge label: the name follows it.
+  'CommandRow:site:command-row:deploy': { ...drawn({ type: 'Text', children: [T(' PROD ', { backgroundColor: 'red', color: 'white', bold: true })] }, { name: 'deploy', source: 'plugin' }), drawnBy: ['release-guard'] },
+}
+
+/** Slash menu rows a mod labels (`CommandRow`): a colored name, a badge before the name, and an untouched row. */
+export const CommandRowLabels: Story = { render: () => <SlashRows answers={COMMAND_ROWS} /> }
+
+/** Mods drawing turned off: every row is SuperOne's own. */
+export const CommandRowModsOff: Story = { render: () => <SlashRows answers={COMMAND_ROWS} off /> }
+

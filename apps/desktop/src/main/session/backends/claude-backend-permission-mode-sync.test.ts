@@ -57,6 +57,16 @@ describe('ClaudeBackend follows the permission mode the CLI reports', () => {
     expect((opts as { permissionMode?: string }).permissionMode).toBe('default')
   })
 
+  it('resolves with the mode the CLI settles on', async () => {
+    const { backend } = await startedBackend('default')
+    hoisted.captured.mockQuerySetPermissionMode.mockResolvedValueOnce({ mode: 'acceptEdits' })
+    await expect(backend.setPermissionMode('auto')).resolves.toBe('acceptEdits')
+    // `agent` is sent as `default`; a confirming answer keeps the host name.
+    hoisted.captured.mockQuerySetPermissionMode.mockResolvedValueOnce({ mode: 'default' })
+    await expect(backend.setPermissionMode('agent')).resolves.toBe('agent')
+    expect(hoisted.captured.mockQuerySetPermissionMode.mock.calls.map(([mode]) => mode)).toEqual(['auto', 'default'])
+  })
+
   it('ignores status frames that carry no mode', async () => {
     const { applied } = await startedBackend('auto')
     hoisted.captured.emit?.({ type: 'status_indicator', indicator: 'compacting' })

@@ -19,6 +19,7 @@ import { artifactResultTitle } from './artifact-result'
 import { mapClaudeSystemNotice } from './system-notice'
 import { mcpResourceLinks, toolResultResourceLinks } from './resource-links'
 import { advisorUpdateDelta, createAdvisorTracker, normalizeAdvisorFrame, type AdvisorRunUpdate } from './advisor'
+import { rewrittenToolResultIds } from './tool-result-meta'
 
 type Raw = Record<string, any>
 
@@ -272,7 +273,7 @@ export function createClaudeAgentEventMapper(
     sdkIsError: boolean,
     toolUseResult: unknown,
     parentToolUseId: string | null,
-    flags?: { isSynthetic?: boolean; isReplay?: boolean },
+    flags?: { isSynthetic?: boolean; isReplay?: boolean; isRewritten?: boolean },
   ) => {
     const toolName = toolIdToName.get(toolUseId)
     const text = extractClaudeToolResultText(content)
@@ -299,6 +300,7 @@ export function createClaudeAgentEventMapper(
         ...(taskCreateTodo ?? {}),
         ...(resultTitle ? { resultTitle } : {}),
         ...(resourceLinks ? { resourceLinks } : {}),
+        ...(flags?.isRewritten ? { rewrittenByPlugin: true } : {}),
         parentToolUseId,
         ...(app ? { app } : {}),
       },
@@ -571,6 +573,7 @@ export function createClaudeAgentEventMapper(
         if (Array.isArray(content)) {
           if (!parentToolUseId) retractions.recordToolResultFrame(raw.uuid, messageId, content)
           let hasTopLevelToolResult = false
+          const rewritten = rewrittenToolResultIds(raw)
           for (const block of content) {
             if (block?.type !== 'tool_result' || !block.tool_use_id) continue
             emitToolResult(
@@ -579,7 +582,7 @@ export function createClaudeAgentEventMapper(
               block.is_error === true,
               raw.tool_use_result,
               parentToolUseId,
-              { isSynthetic, isReplay },
+              { isSynthetic, isReplay, isRewritten: rewritten.has(block.tool_use_id) },
             )
             if (!parentToolUseId) hasTopLevelToolResult = true
           }

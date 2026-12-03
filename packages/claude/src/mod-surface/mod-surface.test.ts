@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { AgentEvent } from '@superone/shared/agent-types'
 import type { ModUiOp, ModUiRequest } from '@superone/shared/mod-ui'
 import recording from './__recordings__/cli-2.1.287-desktop.json'
+import recording335 from './__recordings__/cli-2.1.335-desktop.json'
 import { ModSurface, isModUiUnavailable, type ModSurfaceQuery } from './mod-surface'
 import { mapModSystemMessage } from './wire'
 
@@ -9,8 +10,8 @@ type Exchange = { request: Record<string, unknown>; response: Record<string, unk
 const exchanges = recording.exchanges as Exchange[]
 
 /** A query that answers each control request with the next recorded response of its subtype. */
-function replayQuery(overrides: Partial<ModSurfaceQuery> = {}) {
-  const queue = [...exchanges]
+function replayQuery(overrides: Partial<ModSurfaceQuery> = {}, recorded: Exchange[] = exchanges) {
+  const queue = [...recorded]
   const sent: Record<string, unknown>[] = []
   let uiHost: Parameters<NonNullable<ModSurfaceQuery['setUiHost']>>[0] | undefined
   const query: ModSurfaceQuery = {
@@ -208,8 +209,8 @@ describe('ModSurface theme and backdrop', () => {
       setUiHost: () => {},
     })
 
-    await surface.call('attach', { surface: 'desktop', clientId: CLIENT, draws: ['Backdrop'] })
-    expect(sent.at(-1)).toMatchObject({ subtype: 'ui_attach', surface: 'desktop', client_id: CLIENT, draws: ['Backdrop'] })
+    await surface.call('attach', { surface: 'desktop', clientId: CLIENT, draws: ['Theme', 'PartCell', 'Audio'] })
+    expect(sent.at(-1)).toMatchObject({ subtype: 'ui_attach', surface: 'desktop', client_id: CLIENT, draws: ['Theme', 'PartCell', 'Audio'] })
 
     const roster = await surface.call('panes', { clientId: CLIENT })
     expect(roster.panes[0]?.backgroundColor).toBe('#1a1b26')
@@ -284,5 +285,70 @@ describe('ModSurface theme and backdrop', () => {
     surface.resetTurnModActivity()
     expect(surface.isModSlashCommand('custom-theme', sysCommands)).toBe(true)
     expect(surface.isModSlashCommand('compact', sysCommands)).toBe(false)
+  })
+})
+
+describe('ModSurface against the 2.1.335 recording', () => {
+  const recorded = recording335.exchanges as Exchange[]
+  const hostRequests = recording335.hostRequests as Record<string, unknown>[]
+
+  it('asks the backdrop as Theme, draws the new sites, and reads drawn_by', async () => {
+    const { query } = replayQuery({}, recorded)
+    const { surface } = await ready(query)
+    await surface.call('attach', { surface: 'desktop', clientId: CLIENT, draws: ['Theme', 'PartCell', 'Audio'] })
+
+    const backdrop = await surface.call('render', { surface: 'desktop', clientId: CLIENT, component: 'Theme', instanceId: 'backdrop', props: {} })
+    expect(backdrop.props).toMatchObject({ scene: 'night', plugin: 'probe-mod' })
+    expect(backdrop.drawnBy).toEqual(['probe-mod'])
+    await expect(surface.call('render', { surface: 'desktop', clientId: CLIENT, component: 'Backdrop', instanceId: 'backdrop', props: {} })).rejects.toThrow(/a scene is Theme under instance_id backdrop/)
+
+    const cell = await surface.call('render', { surface: 'desktop', clientId: CLIENT, component: 'BesidePrompt', instanceId: 'site:beside-prompt', props: {} })
+    expect(cell.tree.type).toBe('Box')
+    expect(cell.drawnBy).toEqual(['probe-mod'])
+
+    const row = await surface.call('render', { surface: 'desktop', clientId: CLIENT, component: 'CommandRow', instanceId: 'site:command-row:compact', props: {} })
+    expect(row.props).toMatchObject({ name: 'compact', source: 'builtin' })
+    expect(row.tree.type).toBe('Text')
+  })
+
+  it('sends a press with its press_id', async () => {
+    const { query, sent } = replayQuery({}, recorded)
+    const { surface } = await ready(query)
+    await surface.call('press', { plugin: 'probe-mod', handle: 1, key: 'view', pressId: 'press-1', surface: 'desktop', clientId: CLIENT })
+    expect(sent.at(-1)).toMatchObject({ subtype: 'ui_press', press_id: 'press-1', client_id: CLIENT })
+  })
+
+  it('relays ui_view to the client that answers it, with the press it answers', async () => {
+    const { query, host } = replayQuery({}, recorded)
+    const { surface, events } = await ready(query)
+    const { subtype: _s, ...viewReq } = hostRequests[0]!
+
+    // A client that did not name `view` is never asked: the plugin hears no.
+    expect(await host().view!(viewReq)).toEqual({ shown: false })
+
+    await surface.call('attach', { surface: 'desktop', clientId: CLIENT, answers: ['view'] })
+    const answer = host().view!(viewReq)
+    await vi.waitFor(() => expect(events.at(-1)?.type).toBe('mod_host_request'))
+    const req = events.at(-1) as Extract<AgentEvent, { type: 'mod_host_request' }>
+    expect(req.request).toEqual({ kind: 'view', plugin: 'probe-mod', pressId: 'press-1' })
+    await surface.call('hostReply', { requestId: req.requestId, clientId: CLIENT, reply: { kind: 'view', shown: true } })
+    expect(await answer).toEqual({ shown: true })
+
+    const { subtype: _t, ...unpressed } = hostRequests[1]!
+    void host().view!({ ...unpressed, agent_id: 'task-7' })
+    await vi.waitFor(() => expect((events.at(-1) as { requestId?: string }).requestId).not.toBe(req.requestId))
+    expect((events.at(-1) as Extract<AgentEvent, { type: 'mod_host_request' }>).request).toEqual({ kind: 'view', plugin: 'probe-mod', agentId: 'task-7' })
+  })
+
+  it('maps ui_audio frames', () => {
+    const audio = (recording335.pushes as Record<string, unknown>[]).filter((p) => p.subtype === 'ui_audio')
+    const mapped = audio.map((p) => mapModSystemMessage(p))
+    expect(mapped[0]).toEqual({
+      type: 'mod_audio',
+      frame: expect.objectContaining({ op: 'start', plugin: 'probe-mod', bytes: 132344, durationMs: 3000, loop: false, gain: 0.5 }),
+    })
+    expect(mapped.slice(1).map((e) => (e as Extract<AgentEvent, { type: 'mod_audio' }>).frame)).toEqual([0, 1, 2, 3].map((index) => expect.objectContaining({ op: 'piece', index, of: 4 })))
+    expect(mapModSystemMessage({ subtype: 'ui_audio', op: 'stop', play_id: 'p1' })).toEqual({ type: 'mod_audio', frame: { op: 'stop', playId: 'p1' } })
+    expect(mapModSystemMessage({ subtype: 'ui_audio', op: 'start' })).toBeNull()
   })
 })

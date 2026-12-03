@@ -1,5 +1,6 @@
 import type { AgentEvent } from '@superone/shared/agent-types'
 import type {
+  ModAudioFrame,
   ModHostReply,
   ModHostRequest,
   ModHostRequestKind,
@@ -11,7 +12,8 @@ import type {
 } from '@superone/shared/mod-ui'
 
 /**
- * Wire spelling of the Claude Code remote-surface protocol (CLI 2.1.287).
+ * Wire spelling of the Claude Code remote-surface protocol (CLI 2.1.287;
+ * `ui_view`, `ui_audio`, `press_id` and `drawn_by` from 2.1.335).
  *
  * The CLI marks every one of these messages `@internal`; none is in `sdk.d.ts`.
  * Shapes were read from the native binary's schemas and verified live; the
@@ -43,6 +45,7 @@ export const OP_SUBTYPE: Record<Exclude<ModUiOp, 'hostReply'>, string> = {
 /** The `ui_attach.answers` entry for each CLI → host request a client answers. */
 export const HOST_REQUEST_SUBTYPE: Record<ModHostRequestKind, string> = {
   copy: 'ui_copy',
+  view: 'ui_view',
   promptRead: 'ui_prompt_read',
   promptFill: 'ui_prompt_fill',
   promptPaint: 'ui_prompt_paint',
@@ -61,6 +64,7 @@ const WIRE_KEY: Record<string, string> = {
   contentRows: 'content_rows',
   bodyRows: 'body_rows',
   isHeld: 'is_held',
+  pressId: 'press_id',
 }
 const LOCAL_KEY: Record<string, string> = {
   shown_id: 'shownId',
@@ -71,6 +75,7 @@ const LOCAL_KEY: Record<string, string> = {
   close_on_escape: 'closeOnEscape',
   hold_toasts: 'holdToasts',
   background_color: 'backgroundColor',
+  drawn_by: 'drawnBy',
 }
 
 function renameKeys(obj: Record<string, unknown>, names: Record<string, string>): Record<string, unknown> {
@@ -152,6 +157,10 @@ export function mapModSystemMessage(sys: Record<string, unknown>): AgentEvent | 
         offset: sys.offset,
         ...(sys.follow_end === true ? { followEnd: true } : {}),
       }
+    case 'ui_audio': {
+      const frame = toAudioFrame(sys)
+      return frame ? { type: 'mod_audio', frame } : null
+    }
     case 'ui_focus':
       if (typeof sys.client_id !== 'string' || typeof sys.instance_id !== 'string' || typeof sys.plugin !== 'string' || typeof sys.key !== 'string') return null
       return {
@@ -167,11 +176,46 @@ export function mapModSystemMessage(sys: Record<string, unknown>): AgentEvent | 
   }
 }
 
+const isText = (v: unknown): v is string => typeof v === 'string' && v !== ''
+const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0
+
+function toAudioFrame(sys: Record<string, unknown>): ModAudioFrame | null {
+  switch (sys.op) {
+    case 'start':
+      if (!isText(sys.play_id) || !isText(sys.clip_id) || !isCount(sys.bytes)) return null
+      return {
+        op: 'start',
+        playId: sys.play_id,
+        plugin: String(sys.plugin ?? ''),
+        clipId: sys.clip_id,
+        hash: String(sys.hash ?? ''),
+        bytes: sys.bytes,
+        durationMs: typeof sys.duration_ms === 'number' ? sys.duration_ms : 0,
+        loop: sys.loop === true,
+        gain: typeof sys.gain === 'number' ? sys.gain : 1,
+      }
+    case 'stop':
+      return isText(sys.play_id) ? { op: 'stop', playId: sys.play_id } : null
+    case 'piece':
+      if (!isText(sys.clip_id) || !isCount(sys.index) || !isCount(sys.of) || typeof sys.data !== 'string') return null
+      return { op: 'piece', clipId: sys.clip_id, index: sys.index, of: sys.of, data: sys.data }
+    default:
+      return null
+  }
+}
+
 /** A CLI → host request (`setUiHost` handler argument) as a host-neutral request. */
 export function toHostRequest(kind: ModHostRequestKind, req: Record<string, unknown>): ModHostRequest {
   switch (kind) {
     case 'copy':
       return { kind, plugin: String(req.plugin ?? ''), text: String(req.text ?? '') }
+    case 'view':
+      return {
+        kind,
+        plugin: String(req.plugin ?? ''),
+        ...(isText(req.agent_id) ? { agentId: req.agent_id } : {}),
+        ...(isText(req.answers_press) ? { pressId: req.answers_press } : {}),
+      }
     case 'promptRead':
       return { kind }
     case 'promptFill': {
@@ -200,6 +244,8 @@ export function toWireHostReply(kind: ModHostRequestKind, reply: ModHostReply | 
   switch (kind) {
     case 'copy':
       return { copied: reply?.kind === 'copy' && reply.copied }
+    case 'view':
+      return { shown: reply?.kind === 'view' && reply.shown }
     case 'promptRead':
       return reply?.kind === 'promptRead' ? { text: reply.text, cursor: reply.cursor } : { text: '', cursor: 0 }
     case 'promptFill':

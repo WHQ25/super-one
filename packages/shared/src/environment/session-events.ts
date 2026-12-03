@@ -175,6 +175,17 @@ export function streamingEventKey(eventType: string, payload: unknown): Streamin
 }
 
 /**
+ * Whether a session event only matters to the readers connected as it is
+ * made: published live, never stored, kept in the streaming ring or replayed.
+ * A mod's audio clip (`mod_audio`) is heard now or not at all, and its pieces
+ * are up to 1 MiB.
+ */
+export function isLiveOnlySessionEvent(eventType: string, payload: unknown): boolean {
+  if (eventType !== SESSION_DURABLE_EVENT.agentEvent) return false
+  return ((payload ?? {}) as { event?: AgentEvent }).event?.type === 'mod_audio'
+}
+
+/**
  * The streaming events a durable session event commits: one message's (its
  * completion, interruption or error), every one of the turn's (`null`, the turn
  * ended), or none (`undefined`).

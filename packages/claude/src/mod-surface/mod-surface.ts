@@ -77,6 +77,7 @@ export class ModSurface {
     if (typeof query.request !== 'function' || typeof query.setUiHost !== 'function') return
     query.setUiHost({
       copy: (req) => this.relayHostRequest('copy', req),
+      view: (req) => this.relayHostRequest('view', req),
       promptRead: (req) => this.relayHostRequest('promptRead', req),
       promptFill: (req) => this.relayHostRequest('promptFill', req),
       promptPaint: (req) => this.relayHostRequest('promptPaint', req),

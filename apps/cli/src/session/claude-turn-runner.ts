@@ -542,7 +542,8 @@ export function createNodeClaudeTurnRunner(opts: NodeClaudeRunnerOptions): TurnR
         emit: (event) => {
           if (lives.get(sessionKey) !== entry) return
           if (entry.onAmbientEvent) entry.onAmbientEvent(event)
-          else entry.modBacklog.push(event)
+          // A clip is heard as it plays or not at all.
+          else if (event.type !== 'mod_audio') entry.modBacklog.push(event)
         },
       })
     }
@@ -677,11 +678,12 @@ export function createNodeClaudeTurnRunner(opts: NodeClaudeRunnerOptions): TurnR
       }
       const requestedMode = permissions.permissionMode
       if (requestedMode !== undefined && requestedMode !== entry.permissionMode) {
-        // A mode the model cannot take is refused; the turn runs in the mode the
+        // A mode the model cannot take is refused, and the CLI may settle on
+        // another mode than the one asked for; the turn runs in the mode the
         // process is in, and the client is told which one that is.
-        const switched = await entry.live.setPermissionMode(requestedMode).then(() => true, () => false)
-        if (switched) entry.permissionMode = requestedMode
-        else if (entry.permissionMode) {
+        const settled = await entry.live.setPermissionMode(requestedMode).catch(() => null)
+        if (settled) entry.permissionMode = settled
+        if (entry.permissionMode && entry.permissionMode !== requestedMode) {
           input.onAgentEvent?.({ type: 'agent_setting_change', patch: { permissionMode: entry.permissionMode as PermissionMode } })
         }
       }

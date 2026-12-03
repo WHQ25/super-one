@@ -117,9 +117,12 @@ export class FakeBackend implements SessionBackend {
   }
   setPermissionModeCalls: import('@superone/shared/agent-types').PermissionMode[] = []
   setPermissionModeError: Error | null = null
-  async setPermissionMode(mode: import('@superone/shared/agent-types').PermissionMode): Promise<void> {
+  /** Mode the backend reports in effect instead of the requested one. */
+  setPermissionModeSettled: import('@superone/shared/agent-types').PermissionMode | undefined
+  async setPermissionMode(mode: import('@superone/shared/agent-types').PermissionMode): Promise<import('@superone/shared/agent-types').PermissionMode | void> {
     this.setPermissionModeCalls.push(mode)
     if (this.setPermissionModeError) throw this.setPermissionModeError
+    return this.setPermissionModeSettled
   }
   setSandboxCalls: import('@superone/shared/agent-types').SandboxInfo[] = []
   async setSandbox(info: import('@superone/shared/agent-types').SandboxInfo): Promise<void> {

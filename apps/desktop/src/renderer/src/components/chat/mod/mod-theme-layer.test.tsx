@@ -12,12 +12,16 @@ vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => k
 const UNHOOKED: ModRenderResult = { tree: { type: 'engine', ref: 0 }, props: {}, hooked: false }
 const PORTS = { renderMarkdown: (t: string) => t, renderCode: ({ source }: { source: string }) => source, openLink: () => {}, renderLink: (_h: string, children: unknown) => children }
 
-/** A live session whose mod answers the Theme and Backdrop sites. */
+const THEME_UNSET: ModRenderResult = { tree: { type: 'engine', ref: 0 }, props: {}, hooked: true }
+
+/** A live session whose mod answers the theme colors and the backdrop, both asked as `Theme` (by instance). */
 async function liveClient(answers: { Theme?: ModRenderResult; Backdrop?: ModRenderResult }): Promise<ModUiClient> {
-  const transport = (async (op: ModUiOp, request: { component?: 'Theme' | 'Backdrop' }) => {
+  const transport = (async (op: ModUiOp, request: { component?: string; instanceId?: string }) => {
     if (op === 'attach') return { surfaces: ['desktop'] }
     if (op === 'panes') return { panes: [], shownId: null, focusedId: null, focusRequestedId: null }
-    if (op === 'render') return (request.component && answers[request.component]) ?? UNHOOKED
+    // The CLI answers `Theme` itself, hooked or not: an engine node while nothing stands.
+    if (op === 'render' && request.component === 'Theme') return (request.instanceId === 'backdrop' ? answers.Backdrop : answers.Theme) ?? THEME_UNSET
+    if (op === 'render') return UNHOOKED
     return {}
   }) as unknown as ModUiTransport
   const client = new ModUiClient({ transport, surface: 'desktop', clientId: 'test' })

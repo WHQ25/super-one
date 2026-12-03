@@ -385,7 +385,8 @@ export interface SessionBackend {
   setSessionMode(modeId: string): Promise<void>
   /** Sync a live provider session title when the harness exposes one. */
   setTitle?(title: string): Promise<void>
-  setPermissionMode(mode: PermissionMode): Promise<void>
+  /** Resolves with the mode in effect when the harness settles on another one than asked for. */
+  setPermissionMode(mode: PermissionMode): Promise<PermissionMode | void>
   /**
    * Grok ACP auto/manual session recap (`x.ai/recap`). Optional — only ACP/Grok.
    * Returns true when the RPC was sent (false = skipped: no runtime / busy / not advertised).

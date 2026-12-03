@@ -6,6 +6,7 @@ import { PluginSlotErrorBoundary, useSlotChain, useSlotRegistry, useSlotScope } 
 import { useTranslation } from 'react-i18next'
 import { Ban, ChevronRight, TriangleAlert } from 'lucide-react'
 import { cn } from '@superone/ui/lib/utils'
+import { ResultRewrittenBadge } from '@superone/chat-view/presenters/ResultRewrittenBadge'
 import { resolveWidgetCall } from '@superone/shared/generative-ui/widget-data'
 import { parseNativeWidgetResult } from '@superone/shared/generative-ui/native-widgets'
 import { isAskUserQuestionToolName, isSuperoneMcpServerName } from '@superone/shared/tool-ui'
@@ -124,6 +125,8 @@ export interface ToolBlockProps extends Pick<GenericToolRowProps, 'filePath' | '
   result?: string
   isTimedOut?: boolean
   isError?: boolean
+  /** A plugin rewrote the result before the model read it. */
+  isRewritten?: boolean
   resultOutputPath?: string
   /** Bash only: the working-tree diff the command produced (see BashTerminalPresenter). */
   bashEditDiff?: BashEditDiff
@@ -276,6 +279,7 @@ export const ToolBlockPresenter = memo(function ToolBlockPresenter({
   result,
   isTimedOut,
   isError,
+  isRewritten,
   resultOutputPath,
   bashEditDiff,
   resultTitle,
@@ -337,6 +341,7 @@ export const ToolBlockPresenter = memo(function ToolBlockPresenter({
   }
 
   if (isHiddenToolBlock(toolName, result)) return null
+  const markedTrailingAction = isRewritten ? <><ResultRewrittenBadge />{trailingAction}</> : trailingAction
 
   const renderBuiltin = (): ReactNode => {
     if (toolName === 'Bash') {
@@ -357,7 +362,7 @@ export const ToolBlockPresenter = memo(function ToolBlockPresenter({
       autoExpand: bashEditDiff ? shouldAutoExpandDiff : effectiveAutoExpand,
       allowExpand,
       backgroundActivity,
-      trailingAction,
+      trailingAction: markedTrailingAction,
       ...deferred,
     })
   }
@@ -754,7 +759,7 @@ export const ToolBlockPresenter = memo(function ToolBlockPresenter({
   return (
     <GenericToolRowPresenter
       presentation={app?.presentation}
-      trailing={trailing ?? trailingAction}
+      trailing={trailing ?? markedTrailingAction}
       toolName={toolName}
       toolUseId={toolUseId}
       input={input}

@@ -1214,10 +1214,10 @@ export class Session implements SessionContract {
       backendStarted: this.backendStarted, backend: this.backend,
     })
     if (!patch) return
-    this.permissionMode = mode
+    this.permissionMode = patch.permissionMode ?? mode
     this.markSelectionPicked(selectionFieldsOf(patch))
     this.mergeUiSettings(patch)
-    this.forwardEvent({ type: 'permission_mode_change', mode })
+    this.forwardEvent({ type: 'permission_mode_change', mode: this.permissionMode })
     this.forwardEvent({ type: 'agent_setting_change', patch } as AgentEvent)
   }
 

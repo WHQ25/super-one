@@ -90,7 +90,8 @@ describe('ModBackdropLayer', () => {
     expect(container.querySelector('[data-mod-backdrop="true"]')?.textContent).toContain('reef')
 
     answer = { tree: { type: 'engine', ref: 0 }, props: {}, hooked: true }
-    await act(async () => client.handleEvent({ type: 'mod_invalidate', instances: [{ surface: 'desktop', component: 'Backdrop', instanceId: 'backdrop' }] } as never))
+    // The CLI names the scene's site as it answers it: `Theme` under `backdrop` (2.1.335).
+    await act(async () => client.handleEvent({ type: 'mod_invalidate', instances: [{ surface: 'desktop', component: 'Theme', instanceId: 'backdrop' }] } as never))
     await settle()
     expect(container.querySelector('[data-mod-backdrop="true"]')).toBeNull()
   })

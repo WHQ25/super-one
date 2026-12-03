@@ -8,6 +8,7 @@
     "./EdgeLoader": "./src/EdgeLoader.tsx",
     "./SessionProviderState": "./src/SessionProviderState.tsx",
     "./presenters/RealtimeDelegationStatus": "./src/presenters/RealtimeDelegationStatus.tsx",
+    "./presenters/ResultRewrittenBadge": "./src/presenters/ResultRewrittenBadge.tsx",
     "./mod-ui/ModDiff": "./src/mod-ui/ModDiff.tsx",
     ".": "./src/index.ts",
     "./mermaid-preview": "./src/mermaid-preview.ts",

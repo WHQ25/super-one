@@ -20,6 +20,7 @@ const hoisted = vi.hoisted(() => {
     mockQueryCancelAsyncMessage: ReturnType<typeof vi.fn>
     mockQueryClose: ReturnType<typeof vi.fn>
     mockQuerySetModel: ReturnType<typeof vi.fn>
+    mockQuerySetPermissionMode: ReturnType<typeof vi.fn>
     mockQueryRewindFiles: ReturnType<typeof vi.fn>
     mockQueryGetContextUsage: ReturnType<typeof vi.fn>
     mockQueryMcpServerStatus: ReturnType<typeof vi.fn>
@@ -45,6 +46,7 @@ const hoisted = vi.hoisted(() => {
     mockQueryCancelAsyncMessage: vi.fn(async () => true),
     mockQueryClose: vi.fn(),
     mockQuerySetModel: vi.fn(async () => {}),
+    mockQuerySetPermissionMode: vi.fn(async (): Promise<{ mode?: string } | undefined> => undefined),
     mockQueryRewindFiles: vi.fn(async () => ({ canRewind: true, filesChanged: ['a.ts'], insertions: 1, deletions: 0 })),
     mockQueryGetContextUsage: vi.fn(async () => ({ categories: [{ name: 'system', tokens: 5, color: '#fff' }], totalTokens: 5, maxTokens: 100, percentage: 5, model: 'claude' })),
     mockQueryMcpServerStatus: vi.fn(async () => []),
@@ -72,6 +74,7 @@ const hoisted = vi.hoisted(() => {
           cancelAsyncMessage: captured.mockQueryCancelAsyncMessage,
           close: captured.mockQueryClose,
           setModel: captured.mockQuerySetModel,
+          setPermissionMode: captured.mockQuerySetPermissionMode,
           rewindFiles: captured.mockQueryRewindFiles,
           getContextUsage: captured.mockQueryGetContextUsage,
           mcpServerStatus: captured.mockQueryMcpServerStatus,

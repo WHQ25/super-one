@@ -4,9 +4,9 @@ import { X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { IconButton } from '@superone/ui/components/ui/icon-button'
 import { Tabs, TabsList, TabsTrigger } from '@superone/ui/components/ui/tabs'
-import { ModBackdropView, ModPlacedRows, ModSurfaceFrame, isDrawableModBackdrop, modBackdropTint, modLiveSiteValue, modPaneBackground, parseModBackdropProps, parseModThemeStyle, pressModHotkey, useModBackdrop, useModThemeSite, useModUi, useModUiState, windowViewport, type ModLiveSite } from '@superone/chat-view/mod-ui'
+import { MOD_PALETTE_STYLE, ModBackdropView, ModPlacedRows, ModSite, ModSurfaceFrame, isDrawableModBackdrop, measureCell, modBackdropTint, modLiveSiteValue, modPaneBackground, parseModBackdropProps, parseModThemeStyle, pressModHotkey, useModBackdrop, useModThemeSite, useModUi, useModUiState, windowViewport, type ModLiveSite } from '@superone/chat-view/mod-ui'
 import { PaneColorSchemeContext, useIsDark } from '@/hooks/use-is-dark'
-import { MOD_ABOVE_PROMPT_INSTANCE, type ModPane } from '@superone/shared/mod-ui'
+import { MOD_ABOVE_PROMPT_INSTANCE, MOD_BESIDE_PROMPT_INSTANCE, type ModPane } from '@superone/shared/mod-ui'
 import { useActivityPanelStore } from '@/stores/activity-panel'
 import { useChatStore } from '@/stores/chat'
 import { cn } from '@superone/ui/lib/utils'
@@ -119,10 +119,10 @@ function useReturnKeyboard() {
 export function ModPaneBody({ paneId, placement, className, style, focusOnMount }: { paneId: string; placement: 'dock' | 'inline'; className?: string; style?: CSSProperties; focusOnMount?: boolean }) {
   const { t } = useTranslation()
   const ctx = useModUi()
-  const { roster } = useModUiState()
+  const { roster, view } = useModUiState()
   const returnKeyboard = useReturnKeyboard()
   const pane = roster.panes.find((p) => p.id === paneId)
-  const props = useMemo(() => ({ title: pane?.title ?? paneId, placement, view: {} }), [pane?.title, paneId, placement])
+  const props = useMemo(() => ({ title: pane?.title ?? paneId, placement, view }), [pane?.title, paneId, placement, view])
   const paneBg = modPaneBackground(pane?.backgroundColor)
   const mergedStyle = useMemo(
     () => (paneBg ? { backgroundColor: paneBg, ...style } : style),
@@ -308,14 +308,14 @@ export function ModInlinePanes({ panes, shownId }: { panes: ModPane[]; shownId: 
  */
 export function ModAbovePrompt({ isWorking, sessionId, isComposerEmpty }: { isWorking: boolean; sessionId: string | null; isComposerEmpty: () => boolean }) {
   const ctx = useModUi()
-  const { available, roster } = useModUiState()
+  const { available, roster, view } = useModUiState()
   const dockShown = useActivityPanelStore((s) => s.showPanel)
   const [drawn, setDrawn] = useState(false)
   const returnKeyboard = useReturnKeyboard()
   const wrapper = useRef<HTMLDivElement>(null)
   const composerRoot = useCallback(() => wrapper.current?.parentElement, [])
   useModComposerKeys({ root: composerRoot, sessionId, isEmpty: isComposerEmpty, returnKeyboard })
-  const props = useMemo(() => ({ hasSurvey: false, isWorking, maxRows: BAND_MAX_ROWS, view: {} }), [isWorking])
+  const props = useMemo(() => ({ hasSurvey: false, isWorking, maxRows: BAND_MAX_ROWS, view }), [isWorking, view])
   if (!ctx || !available) return null
   const inline = !dockShown && roster.panes.length > 0
   return (
@@ -332,6 +332,68 @@ export function ModAbovePrompt({ isWorking, sessionId, isComposerEmpty }: { isWo
         // instead of breaking each text mid-word (a mod's own `flexWrap` wins).
         className={drawn ? 'max-h-[calc(8*var(--mod-row,18px))] rounded-lg px-1 [&_div]:flex-wrap' : 'max-h-0 overflow-hidden'}
       />
+    </div>
+  )
+}
+
+/** The room a `BesidePrompt` cell has, in cells of the code font. */
+interface BesideRoom {
+  maxColumns: number
+  floatRows: number
+  floatColumns: number
+}
+
+const NO_ROOM: BesideRoom = { maxColumns: 0, floatRows: 0, floatColumns: 0 }
+
+/** The free gutter right of the composer column, up to the chat pane's edge. */
+export function besidePromptRoom(column: DOMRect, pane: DOMRect, cell: { width: number; height: number }): BesideRoom {
+  return {
+    maxColumns: Math.max(0, Math.floor((pane.right - column.right) / cell.width) - 1),
+    floatRows: Math.max(0, Math.floor((column.top - pane.top) / cell.height)),
+    floatColumns: Math.max(0, Math.floor(pane.width / cell.width)),
+  }
+}
+
+/**
+ * The cells mods draw beside the composer (`BesidePrompt`): in the free gutter
+ * right of the message box, standing on its foot, which gives the composer
+ * nothing up. A floating box may rise over the transcript; the chat pane clips
+ * it. Mount inside the composer column (its parent is measured).
+ */
+export function ModBesidePrompt({ isWorking }: { isWorking: boolean }) {
+  const ctx = useModUi()
+  const { available, view } = useModUiState()
+  const ref = useRef<HTMLDivElement>(null)
+  const [room, setRoom] = useState<BesideRoom>(NO_ROOM)
+  const cell = measureCell()
+
+  useLayoutEffect(() => {
+    const column = ref.current?.parentElement
+    const pane = column?.closest<HTMLElement>('[data-chat-root]')
+    if (!column || !pane || typeof ResizeObserver === 'undefined') return
+    const measure = () => {
+      const next = besidePromptRoom(column.getBoundingClientRect(), pane.getBoundingClientRect(), cell)
+      setRoom((prev) => (prev.maxColumns === next.maxColumns && prev.floatRows === next.floatRows && prev.floatColumns === next.floatColumns ? prev : next))
+    }
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(column)
+    ro.observe(pane)
+    return () => ro.disconnect()
+  }, [cell])
+
+  const props = useMemo(() => ({ ...room, isWorking, view }), [room, isWorking, view])
+  if (!ctx || !available) return <div ref={ref} hidden />
+  return (
+    <div
+      ref={ref}
+      data-mod-site="BesidePrompt"
+      aria-hidden="true"
+      // Every Box draws monospaced here; blank parts let the pointer through.
+      className="pointer-events-none absolute bottom-1 left-full flex select-none items-end font-mono text-xs leading-[var(--mod-row)]"
+      style={{ ...MOD_PALETTE_STYLE, width: `${room.maxColumns}ch`, ['--mod-row' as string]: `${cell.height}px` }}
+    >
+      <ModSite component="BesidePrompt" instanceId={MOD_BESIDE_PROMPT_INSTANCE} props={props} clip={false} />
     </div>
   )
 }

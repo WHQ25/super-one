@@ -60,6 +60,7 @@ export function projectToolHeaders(message: ChatMessage, windowHeaders: boolean)
       summary: denied ? '[denied] ' : header ?? compactMediaToolResult(block.summary) ?? '',
       ...(windowHeaders && block.isTimedOut ? { isTimedOut: true } : {}),
       isError: block.isError,
+      ...(block.rewrittenByPlugin ? { rewrittenByPlugin: true } : {}),
       ...(block.exitCode !== undefined ? { exitCode: block.exitCode } : {}),
       parentToolUseId: block.parentToolUseId,
       ...(call.toolName === 'Bash' && block.bashEditDiff ? { bashEditDiff: projectBashEditDiff(block.bashEditDiff) } : {}),

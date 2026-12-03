@@ -12,10 +12,12 @@ export interface HostRequestContext {
   setDraft(text: string): void
   suggest(text: string): void
   copy(text: string): Promise<boolean>
+  /** Shows the agent's transcript (the CLI's task id), or the main one; whether a window showing the session did. */
+  showAgent(agentId: string | undefined): boolean
 }
 
 /**
- * The desktop's answer to a plugin's request (`$.prompt.*`, `$.ui.copy`).
+ * The desktop's answer to a plugin's request (`$.prompt.*`, `$.ui.copy`, `$.ui.view`).
  * Never throws: a request it cannot honour answers `false`, so the CLI never
  * waits out its timeout. `ctx` null: the session is not in this window.
  */
@@ -41,5 +43,7 @@ export async function replyToHostRequest(ctx: HostRequestContext | null, request
       return { kind: 'promptPaint', painted: false }
     case 'copy':
       return { kind: 'copy', copied: await ctx?.copy(request.text).catch(() => false) ?? false }
+    case 'view':
+      return { kind: 'view', shown: !!ctx && !ctx.isDeciding && ctx.showAgent(request.agentId) }
   }
 }

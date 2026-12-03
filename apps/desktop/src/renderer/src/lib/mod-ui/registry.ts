@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import i18n from 'i18next'
 import { toast } from 'sonner'
-import { ModUiClient, windowViewport } from '@superone/chat-view/mod-ui'
+import { ModUiClient, webAudioOutput, windowViewport } from '@superone/chat-view/mod-ui'
 import type { AgentEvent, AppSettings } from '@superone/shared/agent-types'
 import { MOD_UI_UNAVAILABLE, type ModHostReply, type ModHostRequest, type ModUiRequest, type ModUiResult } from '@superone/shared/mod-ui'
 import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
@@ -17,6 +17,17 @@ import { replyToHostRequest } from './host-requests'
  */
 
 const CLIENT_ID = 'superone-desktop'
+/** Window events the chat overlays answer: a subagent's full view, opened or closed for a session. */
+export const OPEN_SUBAGENT_VIEW_EVENT = 'superone:open-subagent-full-view'
+export const CLOSE_SUBAGENT_VIEW_EVENT = 'superone:close-subagent-full-view'
+/** What those events carry; a window showing the session sets `handled`. */
+export interface SubagentViewEventDetail {
+  sessionId: string
+  toolUseId?: string
+  handled?: boolean
+}
+/** One Web Audio context for every session this window shows. */
+const audio = webAudioOutput()
 const clients = new Map<string, ModUiClient>()
 const sessionProject = new Map<string, string>()
 const heldToasts = new Map<string, Array<() => void>>()
@@ -95,8 +106,9 @@ export function getModUiClient(projectPath: string, sessionId: string): ModUiCli
   client = new ModUiClient({
     surface: 'desktop',
     clientId: CLIENT_ID,
-    answers: ['copy', 'promptRead', 'promptFill', 'promptSuggest'],
-    draws: ['Backdrop'],
+    answers: ['copy', 'view', 'promptRead', 'promptFill', 'promptSuggest'],
+    draws: ['Theme', 'PartCell', 'Audio'],
+    audio,
     transport: (op, request) => window.environment.modUi(connectionId, sessionId, op, request),
     viewport: () => windowViewport(true),
     hostHandler: (request) => answerHostRequest(projectPath, sessionId, request),
@@ -176,6 +188,29 @@ function flushHeldToasts(sessionId: string): void {
   for (const show of queue) show()
 }
 
+function taskProgressOf(sessionId: string) {
+  const projectPath = sessionProject.get(sessionId)
+  return (projectPath ? useChatStore.getState().projectSessions[projectPath]?._sessions[sessionId]?.taskProgress : undefined) ?? {}
+}
+
+/**
+ * Puts an agent's transcript (by the CLI's task id), or the main conversation,
+ * in the view of a window showing the session; false when none did.
+ */
+function showAgentView(sessionId: string, agentId: string | undefined): boolean {
+  const toolUseId = agentId ? Object.entries(taskProgressOf(sessionId)).find(([, task]) => task.taskId === agentId)?.[0] : undefined
+  if (agentId && !toolUseId) return false
+  const detail: SubagentViewEventDetail = { sessionId, toolUseId, handled: false }
+  window.dispatchEvent(new CustomEvent(agentId ? OPEN_SUBAGENT_VIEW_EVENT : CLOSE_SUBAGENT_VIEW_EVENT, { detail }))
+  return detail.handled === true
+}
+
+/** The subagent a window shows full view (by its launching tool call), as the session's mod sites read the view. */
+export function noteSubagentView(sessionId: string, toolUseId: string | null): void {
+  const agentId = toolUseId ? taskProgressOf(sessionId)[toolUseId]?.taskId : undefined
+  clients.get(sessionId)?.setView(agentId ? { agentId } : {})
+}
+
 /** The live facts and actions `replyToHostRequest` decides with. */
 function answerHostRequest(projectPath: string, sessionId: string, request: ModHostRequest): Promise<ModHostReply> {
   const store = useChatStore.getState()
@@ -193,6 +228,7 @@ function answerHostRequest(projectPath: string, sessionId: string, request: ModH
       if (copied) toast(i18n.t('chat.mods.copiedToClipboard', { plugin }))
       return copied
     },
+    showAgent: (agentId) => showAgentView(sessionId, agentId),
   } : null, request)
 }
 

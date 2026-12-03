@@ -1,10 +1,10 @@
 # Codex API surface
 
-Ledger version: `0.171.0` · Check: `bun scripts/harness-api-inventory.ts codex`
+Ledger version: `0.173.0` · Check: `bun scripts/harness-api-inventory.ts codex`
 
 Inventoried from the pinned npm binary, with and without `--experimental`. The
 checker covers RPC method names; field-level changes and feature flags are
-reviewed in [the upgrade record](upgrades/0.171.0.md). A notification appearing
+reviewed in [the upgrade record](upgrades/0.173.0.md). A notification appearing
 in the stable generated schema does not make its underlying feature stable.
 
 Statuses describe actual SuperOne integration, not every upstream field. `used`
@@ -131,8 +131,8 @@ voices still come from
 | `threadSection/list` | n/a | SuperOne owns projects, remote hosts, sidebar sections and filesystem operations. | — |
 | `threadSection/update` | n/a | SuperOne owns projects, remote hosts, sidebar sections and filesystem operations. | — |
 | `turn/interrupt` | used | Calls the app-server RPC. | `apps/desktop/src/main/codex/codex-turn.ts`, `apps/desktop/src/main/codex/connection-diagnostics.ts` |
-| `turn/start` | used | Accepts explicit provider parentTurnId/rootTurnId; records returned rootTurnId separately from requested attribution. Direct user work supplies neither by default. Node text turns pass the effective speed as `serviceTierForTurn` (`default` for explicit Standard), preserving the native thread default when unset. | `packages/codex/src/app-server-client.ts`, `apps/cli/src/session/codex-live-turn.ts` |
-| `turn/steer` | used | Steers the live desktop or node turn; node queue promotion rechecks control before input handoff. | `packages/codex/src/app-server-client.ts`, `apps/desktop/src/main/codex/codex-turn.ts`, `apps/cli/src/session/codex-turn-runner.ts`, `packages/runtime/src/session/queued-controls.ts` |
+| `turn/start` | used | Accepts explicit provider parentTurnId/rootTurnId and records returned rootTurnId separately. Direct user work supplies neither by default. Desktop sends a staged instruction once as `additionalContext` and clears the active map on later input. Node text turns pass the effective speed as `serviceTierForTurn` (`default` for explicit Standard), preserving the native thread default when unset. | `apps/desktop/src/main/codex/codex-turn.ts`, `packages/codex/src/app-server-client.ts`, `apps/cli/src/session/codex-live-turn.ts` |
+| `turn/steer` | used | Steers the live turn. Desktop clears the active `additionalContext` map. Node queue promotion rechecks control before input handoff. | `packages/codex/src/app-server-client.ts`, `apps/desktop/src/main/codex/codex-turn.ts`, `apps/cli/src/session/codex-turn-runner.ts`, `packages/runtime/src/session/queued-controls.ts` |
 | `windowsSandbox/readiness` | unused | No client call or dedicated handler. | — |
 | `windowsSandbox/setupStart` | unused | No client call or dedicated handler. | — |
 
@@ -204,7 +204,7 @@ voices still come from
 | `thread/realtime/listVoices` | partial | Desktop/phone official-account voice catalog prefers v3, falls back to v1, and validates defaultV1. | `apps/desktop/src/main/codex/codex-realtime.ts` |
 | `thread/realtime/start` | partial | Desktop and paired-phone official-account WebRTC; backendReasoningStatus, voiceSessionId, and custom-provider audio are unused. | `apps/desktop/src/main/codex/codex-realtime.ts` |
 | `thread/realtime/stop` | partial | Host-owned desktop/paired-phone voice lifecycle; stop preserves delegated turns. | `apps/desktop/src/main/codex/codex-realtime.ts` |
-| `thread/sample` | used | After a successful root turn, and when an idle composer shows a thread whose latest turn already completed, desktop and node request one prompt suggestion at `effort: low`. Plan mode, custom providers, child threads, and in-flight turns are skipped. `allowInProgressTurn` is not sent. The server keeps the parent effort when a cache-preserving change is unsupported. Unreadable text leaves the composer unchanged. | `packages/codex/src/prompt-sample.ts`, `packages/codex/src/prompt-prediction.ts` |
+| `thread/sample` | used | After a successful root turn, and when an idle composer shows a thread whose latest turn already completed, desktop and node request one prompt suggestion at `effort: low`. Plan mode, custom providers, child threads, and in-flight turns are skipped. `allowInProgressTurn` and `model` are omitted. The server uses the parent model and keeps the parent effort when a cache-preserving change is unsupported. Unreadable text leaves the composer unchanged. | `packages/codex/src/prompt-sample.ts`, `packages/codex/src/prompt-prediction.ts` |
 | `thread/sample/cancel` | used | Abort or the 30s sample timeout cancels that request id. | `packages/codex/src/app-server-client.ts`, `apps/desktop/src/main/codex/app-server-connection.ts` |
 | `thread/search` | unused | No client call or dedicated handler. | — |
 | `thread/search/cancel` | unused | No client call or dedicated handler. | — |

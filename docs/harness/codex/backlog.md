@@ -55,6 +55,9 @@ reason). Behavior these rows rely on: [contracts.md](contracts.md).
 | 45 | `agentMessage.moderation` | 0.169.0 / 0.171.0 | Apply Chat presentation (`show` / `hide` / `block`) to a final answer | 0.171.0 replaces open `display.action` with a `version: 1` `mode` union. The mapper keeps `text` without hiding or blocking | open; do not hide text on this pin; see [0.171.0](upgrades/0.171.0.md) |
 | 46 | `thread/realtime/list` | 0.171.0 | Paginated voice-only transcript query with `coverage` state and `observedAt` ordering | Desktop timeline currently uses `thread/timeline/list` to interleave voice and Codex turns; switching requires client-side merge or a separate voice-only view and pending-coverage UI | open; deferred in [0.171.0](upgrades/0.171.0.md) |
 | 47 | `thread/search/stream`, `thread/search/partial`, `thread/search/cancel`, `thread/search/stream/cancel` | 0.171.0 | Incremental streaming thread search with cancellation | SuperOne owns cross-harness session search; adopting requires replacing provisional partial rows with the authoritative final response to avoid list jumps | open; deferred in [0.171.0](upgrades/0.171.0.md) |
+| 48 | `thread/sample.model` | 0.172.0 | Use a different model for one composer suggestion | Measure latency, cost and quality before departing from the thread model | open |
+| 49 | Bedrock `providerId` on `account/bedrock/setup` and `account/login/start` | 0.172.0 | Choose Bedrock Runtime during sign-in or setup | Requires a Bedrock provider and credential UI | open |
+| 50 | `AppToolConfig.approvals_reviewer` and hook `onFailure` policy | 0.172.0 / 0.173.0 | Per-tool reviewers and fail-closed checks for supported synchronous hooks | Runtime handles configured policy; editor changes need separate design for scope and policy provenance | open |
 
 The 0.159.0 review also includes runtime-native transparent image generation and
 file-backed image edits (0.158.0). Existing attachment/image-result paths can carry

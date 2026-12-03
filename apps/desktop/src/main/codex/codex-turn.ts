@@ -2112,13 +2112,7 @@ export async function streamTurnEvents(
         if (startedTurnId) {
           observedTurnId = startedTurnId
           session.activeTurnId = startedTurnId
-          session.steerFn = async (input: CodexSteerInput) => {
-            await connection.request('turn/steer', {
-              threadId: session.threadId,
-              input: typeof input === 'string' ? [{ type: 'text', text: input }] : input,
-              expectedTurnId: startedTurnId,
-            })
-          }
+          session.steerFn = (input) => requestCodexSteer(connection, session.threadId, startedTurnId, input)
           session.interruptFn = async () => {
             await connection.request('turn/interrupt', {
               threadId: session.threadId,
@@ -2529,12 +2523,9 @@ function buildTurnStartParams(
     session.modelReasoningEffort,
   )
   syncCodexPromptSampling(session, request.collaborationMode)
-  // Consumed by this turn only. `kind: 'application'` makes the app server
-  // render it as a developer-role message inserted immediately BEFORE the
-  // user input — inside the conversation, at the tail. `developer_instructions`
-  // would land at `input[0]` instead (codex's
-  // `includes_developer_instructions_message_in_request` asserts exactly that),
-  // moving the cached prefix this fork exists to reuse.
+  // Application context lands before the user input, preserving the fork's cached
+  // prefix. Since 0.173, omission retains the active map. Clear it on the next
+  // input while keeping the developer message already recorded in the history.
   const pendingInstruction = session.pendingInstruction
   session.pendingInstruction = null
   return compactRecord({
@@ -2546,9 +2537,9 @@ function buildTurnStartParams(
     // view keys local user rows by id, so without it every typed turn
     // renders twice once a voice timeline exists.
     ...(request.clientMessageId ? { clientUserMessageId: request.clientMessageId } : {}),
-    ...(pendingInstruction
-      ? { additionalContext: { superone: { value: pendingInstruction, kind: 'application' } } }
-      : {}),
+    additionalContext: pendingInstruction
+      ? { superone: { value: pendingInstruction, kind: 'application' } }
+      : {},
     ...(session.model ? { model: session.model } : {}),
     ...(session.serviceTier ? { serviceTier: session.serviceTier } : {}),
     ...(session.modelReasoningEffort
@@ -2558,6 +2549,20 @@ function buildTurnStartParams(
     approvalsReviewer: permissionProfile.approvalsReviewer,
     sandboxPolicy: buildTurnSandboxPolicy(cwd, permissionProfile, request.additionalDirectories),
     ...(collaborationMode ? { collaborationMode } : {}),
+  })
+}
+
+async function requestCodexSteer(
+  connection: AppServerConnection,
+  threadId: string | null,
+  expectedTurnId: string | null,
+  input: CodexSteerInput,
+): Promise<void> {
+  await connection.request('turn/steer', {
+    threadId,
+    input: typeof input === 'string' ? [{ type: 'text', text: input }] : input,
+    expectedTurnId,
+    additionalContext: {},
   })
 }
 
@@ -2641,15 +2646,7 @@ export async function runCodexTurn(
           request.parentTurnId || request.rootTurnId ? { ...(request.parentTurnId ? { parentTurnId: request.parentTurnId } : {}), ...(request.rootTurnId ? { rootTurnId: request.rootTurnId } : {}) } : undefined)
 
         session.activeTurnId = activeTurnId
-        let steerSeq = 9000
-        session.steerFn = async (input: CodexSteerInput) => {
-          steerSeq += 1
-          await connection.request('turn/steer', {
-            threadId: resolvedThreadId,
-            input: typeof input === 'string' ? [{ type: 'text', text: input }] : input,
-            expectedTurnId: activeTurnId,
-          })
-        }
+        session.steerFn = (input) => requestCodexSteer(connection, resolvedThreadId, activeTurnId, input)
         session.interruptFn = activeTurnId
           ? async () => {
               await connection.request('turn/interrupt', {

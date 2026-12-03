@@ -797,3 +797,21 @@ these checks.
 - `ThreadRealtimeItem` gained `frame`, `turnInputAccepted`, `sessionEndInputSaved`,
   and optional `observedAtMs`. `apps/desktop/src/main/codex/codex-realtime.ts`
   maps only `transcriptSegment` and ignores non-transcript realtime items.
+
+## 0.173.0 input delivery and approval replay
+
+- On `turn/start` and `turn/steer`, omitting `additionalContext` or sending `null`
+  preserves the active map. A map replaces it after the submitted input passes
+  its hooks. `{}` clears the map and leaves history intact. Desktop sends its
+  staged side-chat instruction before the first user message and supplies `{}`
+  for subsequent start and steer input. Connection reuse and steer tests verify
+  the outgoing payloads, and an isolated 0.173.0 smoke verifies that the
+  prior developer message appears once in the follow-up model input.
+- Resume sends its response before replaying pending requests. Each outstanding
+  replay write must drain before the next request is sent. The desktop and node
+  install persistent handlers before resume and deduplicate by request ID.
+  The isolated 0.173.0 smoke exercised command approval replay, decline, and
+  the resulting `serverRequest/resolved` notification.
+- `sessionInputSaved` replaces the realtime `sessionEndInputSaved` item and adds
+  `reason: 'chunk' | 'sessionEnd'`. The `transcriptSegment` projection still
+  filters it out.

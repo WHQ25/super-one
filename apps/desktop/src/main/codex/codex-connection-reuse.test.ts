@@ -148,7 +148,7 @@ describe('Codex session connection reuse', () => {
     await runCodexTurn(session, { mode: 'auto' }, '/project', { prompt: 'second', model: 'gpt-5.4', permissionPreset: 'default' })
 
     const secondTurn = handle.connection.request.mock.calls.find(([method]) => method === 'turn/start')
-    expect((secondTurn?.[1] as Record<string, unknown>).additionalContext).toBeUndefined()
+    expect(secondTurn?.[1]?.additionalContext).toEqual({})
   })
 
   it('tears down and respawns the connection when the session is reset', async () => {

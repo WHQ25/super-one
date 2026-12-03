@@ -21,6 +21,7 @@ Every alpha release keeps its own notes on its GitHub Release.
 
 ### Fixed
 
+- Codex: upgrade the desktop and managed App Server runtime to 0.173.0 and clear the active side-chat instructions after the first input.
 - Security & Runtime: require a per-process random API key on inbound local model proxy requests across desktop and CLI nodes.
 - Sessions & Environment: resume interrupted background tasks after upgrade restarts, publish `background` status for remote node sessions in the sidebar, and pause/settle environment connections across system sleep/resume.
 - Browser, Bots & ACP: fail loudly when the Chrome extension is disconnected, keep embedded browser opens off Chrome extension tabs, complete Antigravity `Schedule` tool blocks once registered, hydrate scoped bot panel session metadata, preserve block ordering in `BotDmMessageRow`, and align `BotControlBanner` baseline alignment.

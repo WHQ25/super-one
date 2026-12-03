@@ -3118,11 +3118,13 @@ describe('streamTurnEvents finalizes stale in_progress items on turn/completed',
       threadId: 'main-thread',
       input: [{ type: 'text', text: 'Continue' }],
       expectedTurnId: 'automatic-turn',
+      additionalContext: {},
     })
     expect(mockConnection.request).toHaveBeenNthCalledWith(2, 'turn/steer', {
       threadId: 'main-thread',
       input: [{ type: 'text', text: 'Queued follow-up', text_elements: [] }],
       expectedTurnId: 'automatic-turn',
+      additionalContext: {},
     })
     expect(mockConnection.request).toHaveBeenNthCalledWith(3, 'turn/interrupt', {
       threadId: 'main-thread',

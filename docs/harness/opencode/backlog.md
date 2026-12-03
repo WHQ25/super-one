@@ -17,3 +17,5 @@ Unused upstream capabilities and the decision on each. Decisions: `open`,
 | 10 | Native inbox list/cancel/delivery update | 2.0 | Manage already-accepted pending input from desktop or paired phone | Native acceptance differs from the host queue; preserve input identity and leased admission | adopt: [recovery and inbox](upgrades/recovery-inbox-2.0.27.md) |
 | 11 | Remote native Steer/inbox/OAuth, live reload and rewind/fork | 2.0 | Same leased controls on desktop and paired phone for a node session | Preserve original proofs, accepted input identity and native history | adopt: [completion](upgrades/completion-2.0.27.md) |
 | 12 | Node provider-store binding | 2.0 | Select node API credentials and models in native OpenCode | API-key compatible packages only; explicit failures cannot fall back to another account | adopt: [completion](upgrades/completion-2.0.27.md) |
+| 13 | Model speed tiers (`ModelInfo.experimental.speed`) | 2.4 | Feed service-tier selection | Only when the server enables `experimental.model_speeds` | open |
+| 14 | Blob CRUD and `skill.file` | 2.4 | Media references and skill files | `experimental.*`, may move | open |

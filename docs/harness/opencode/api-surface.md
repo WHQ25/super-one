@@ -1,8 +1,8 @@
 # OpenCode API surface
 
-Ledger version: `@opencode/client` 2.3.2 (desktop and node V2)
+Ledger version: `@opencode/client` 2.4.4 (desktop and node V2)
 
-The generated Promise client's native methods are inventoried below (base 2.0.27 inventory updated for 2.3.2 `experimental.*` moves on used routes).
+The generated Promise client's native methods are inventoried below (base 2.0.27 inventory updated for 2.3.2 `experimental.*` moves on used routes; 2.4.x adds only `experimental.*` methods, see [client-2.4.4](upgrades/client-2.4.4.md)).
 Checked manually from the published `dist/promise/generated/client.d.ts`; the
 shared inventory script has no OpenCode extractor. The raw HTTP API also has
 WebSocket upgrade operations that are not generated Promise methods. This

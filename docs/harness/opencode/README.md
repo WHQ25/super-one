@@ -1,13 +1,13 @@
 # OpenCode integration
 
-V2 client pin: `@opencode/client` `2.3.2` · V2 ledger: 2.3.2 ·
-Legacy SDK: `@opencode-ai/sdk` `^1.18.26` (installed 1.18.26) ·
-Last updated: 2026-11-22
+V2 client pin: `@opencode/client` `2.4.4` · V2 ledger: 2.4.4 ·
+Legacy SDK: `@opencode-ai/sdk` `^1.19.6` (installed 1.19.6) ·
+Last updated: 2026-12-03
 
 ## Upstream
 
 - Desktop and node V2 client: [`@opencode/client`](https://opencode.ai/v2/docs/build/client/)
-  `2.0.27`, imported lazily through the Promise entrypoint. The thin adapter keeps
+  `2.4.4`, imported lazily through the Promise entrypoint. The thin adapter keeps
   SuperOne's resource conversions, canonical directories and catalog settlement.
 - Legacy client: [`@opencode-ai/sdk`](https://www.npmjs.com/package/@opencode-ai/sdk),
   with `@opencode-ai/models` `^0.0.62` for the 1.x model catalog.
@@ -115,7 +115,7 @@ runtime scope rather than mutating an unrelated live session.
 
 | Location | What |
 |---|---|
-| `packages/opencode/package.json` | `@opencode/client` 2.3.2, `@opencode-ai/sdk` |
+| `packages/opencode/package.json` | `@opencode/client` 2.4.4, `@opencode-ai/sdk` |
 | `apps/desktop/package.json` | `@opencode/client`, `@opencode-ai/sdk`, `@opencode-ai/models` |
 
 Event-source disconnects now recover the same V2 session through a durable cursor
@@ -144,7 +144,8 @@ database and cannot resume unrelated native executions.
   [upgrades/remote-node-2.0.27.md](upgrades/remote-node-2.0.27.md),
   [upgrades/completion-2.0.27.md](upgrades/completion-2.0.27.md),
   [upgrades/review-fixes-2.0.27.md](upgrades/review-fixes-2.0.27.md),
-  [upgrades/client-2.3.2.md](upgrades/client-2.3.2.md)
+  [upgrades/client-2.3.2.md](upgrades/client-2.3.2.md),
+  [upgrades/client-2.4.4.md](upgrades/client-2.4.4.md)
 
 ## Version history
 
@@ -159,3 +160,4 @@ database and cannot resume unrelated native executions.
 | Completion (client 2.0.27) | 2026-10-13 | executed | [completion-2.0.27.md](upgrades/completion-2.0.27.md) | |
 | Review fixes (client 2.0.27) | 2026-10-13 | executed | [review-fixes-2.0.27.md](upgrades/review-fixes-2.0.27.md) | |
 | client 2.3.2 (desktop & node V2) | 2026-11-22 | executed | [client-2.3.2.md](upgrades/client-2.3.2.md) | |
+| client 2.4.4, legacy SDK 1.19.6 | 2026-12-03 | executed | [client-2.4.4.md](upgrades/client-2.4.4.md) | |

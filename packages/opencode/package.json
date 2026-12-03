@@ -14,10 +14,10 @@
   },
   "dependencies": {
     "better-sqlite3": "^13.0.1",
-    "@opencode-ai/sdk": "^1.18.26",
+    "@opencode-ai/sdk": "^1.19.6",
     "@superone/runtime": "workspace:*",
     "@superone/shared": "workspace:*",
-    "@opencode/client": "2.3.2"
+    "@opencode/client": "2.4.4"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^9.6.0",

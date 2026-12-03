@@ -1,5 +1,5 @@
 import { defaultRangeExtractor, elementScroll, measureElement, useVirtualizer } from '@tanstack/react-virtual'
-import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref, type RefObject } from 'react'
+import { memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref, type RefObject } from 'react'
 import { TranscriptStateProvider } from '@superone/ui/lib/chat/transcript-state'
 import { isFollowingTail } from '@/hooks/useChatScroll'
 import { retainMcpAppTranscript } from '@/stores/mcp-app-layout'
@@ -39,7 +39,7 @@ function inTransientClip({ boundingClientRect: box, rootBounds: root, target }: 
 }
 
 /** All rows share the existing chat viewport; the list owns only mounted content and geometry. */
-export function VirtualTranscriptList({ items, viewportRef, apiRef }: {
+export const VirtualTranscriptList = memo(function VirtualTranscriptList({ items, viewportRef, apiRef }: {
   items: readonly VirtualTranscriptItem[]
   viewportRef: RefObject<HTMLDivElement | null>
   apiRef: Ref<VirtualTranscriptHandle>
@@ -70,12 +70,17 @@ export function VirtualTranscriptList({ items, viewportRef, apiRef }: {
       const index = instance.indexFromElement(element)
       return instance.itemSizeCache.get(instance.options.getItemKey(index)) ?? instance.options.estimateSize(index)
     },
-    overscan: 2,
+    overscan: 4,
     scrollMargin,
-    rangeExtractor: range => [...new Set([...defaultRangeExtractor(range), ...pinnedIds.flatMap(id => {
-      const index = indexById.get(id)
-      return index === undefined ? [] : [index]
-    })])].sort((a, b) => a - b),
+    rangeExtractor: range => {
+      const indices = new Set(defaultRangeExtractor(range))
+      if (range.count > 0) indices.add(range.count - 1)
+      for (const id of pinnedIds) {
+        const index = indexById.get(id)
+        if (index !== undefined) indices.add(index)
+      }
+      return [...indices].sort((a, b) => a - b)
+    },
     enabled: !small,
     anchorTo: 'end',
     initialOffset: 1e12,
@@ -271,4 +276,4 @@ export function VirtualTranscriptList({ items, viewportRef, apiRef }: {
       </VirtualTranscriptContext.Provider>
     </McpAppTranscriptRetention.Provider>
   )
-}
+})

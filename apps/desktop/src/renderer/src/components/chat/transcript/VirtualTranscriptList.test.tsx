@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 
-import { render } from '@testing-library/react'
+import { act, render } from '@testing-library/react'
 import { useRef } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { VirtualTranscriptBlock } from './VirtualTranscriptBlock'
@@ -39,5 +39,21 @@ describe('VirtualTranscriptList scroll anchoring', () => {
     // The observer reports a frame later; until then the placeholder would paint empty.
     rerender(<Host count={1} settled />)
     expect(queryByText('settled reply')).not.toBeNull()
+  })
+
+  it('keeps the tail row mounted while scrolled to the top of a virtualized list', () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 640, 400))
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(400)
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(640)
+    const { container, rerender } = render(<Host count={20} />)
+    rerender(<Host count={20} />)
+    const viewport = container.firstElementChild as HTMLElement
+    act(() => {
+      viewport.scrollTop = 0
+      viewport.dispatchEvent(new Event('scroll'))
+    })
+    expect(container.querySelector('[data-virtual-message="m0"]')).not.toBeNull()
+    expect(container.querySelector('[data-virtual-message="m12"]')).toBeNull()
+    expect(container.querySelector('[data-virtual-message="m19"]')).not.toBeNull()
   })
 })

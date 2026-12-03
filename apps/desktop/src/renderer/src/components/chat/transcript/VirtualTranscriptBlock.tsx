@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { useTranscriptState } from '@superone/ui/lib/chat/transcript-state'
+import { useTranscriptCache, useTranscriptState } from '@superone/ui/lib/chat/transcript-state'
 import { useVirtualTranscript } from './virtual-transcript-context'
 import { usePlaceholderMargins, useVirtualBlockAnchor } from './virtual-block-anchor'
 
@@ -14,6 +14,7 @@ export function VirtualTranscriptBlock({ children, cacheKey, estimate = 48, id }
   const element = useRef<HTMLDivElement>(null)
   const [visible, setVisible] = useState(!transcript)
   const [height, setHeight] = useTranscriptState(cacheKey, estimate)
+  const persistHeight = useTranscriptCache<number>(cacheKey)
   const margins = usePlaceholderMargins(`${cacheKey}-margins`, visible)
   const measured = useRef(height)
   useVirtualBlockAnchor(element, visible, height)
@@ -32,13 +33,14 @@ export function VirtualTranscriptBlock({ children, cacheKey, estimate = 48, id }
     if (!node || !visible || !transcript) return
     const observer = new ResizeObserver(([entry]) => {
       const next = entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height
-      // Width animations can resize every visible block on every frame. Geometry
-      // belongs in a ref until eviction; it must not cause another React commit.
-      if (next > 0) measured.current = next
+      if (next > 0) {
+        measured.current = next
+        persistHeight(next)
+      }
     })
     observer.observe(node)
     return () => observer.disconnect()
-  }, [visible, transcript])
+  }, [visible, transcript, persistHeight])
 
   useLayoutEffect(() => {
     if (!visible) setHeight(previous => Math.abs(previous - measured.current) < 0.5 ? previous : measured.current)

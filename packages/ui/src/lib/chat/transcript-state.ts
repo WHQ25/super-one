@@ -15,7 +15,14 @@ export function TranscriptStateScope({ id, children }: { id: string; children: R
   return createElement(Context.Provider, { value }, children)
 }
 
-/** Behaves like useState outside a virtual transcript. Keys name logical content, never DOM positions. */
+export function useTranscriptCache<T>(name: string): (value: T) => void {
+  const context = useContext(Context)
+  const key = context ? `${context.scope}\0${name}` : name
+  return useCallback((value: T) => {
+    context?.values.set(key, value)
+  }, [context, key])
+}
+
 export function useTranscriptState<T>(name: string, initial: T | (() => T)): [T, Dispatch<SetStateAction<T>>, boolean] {
   const context = useContext(Context)
   const key = context ? `${context.scope}\0${name}` : name

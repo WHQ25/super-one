@@ -40,13 +40,18 @@ function createDesktopGroupContentPorts(apps: MiniAppEntry[]): GroupContentPorts
   }
 }
 
-/** Desktop adapter for the host-agnostic content grouping pass. */
+const groupedContentCache = new WeakMap<ContentBlock[], { apps: MiniAppEntry[]; result: GroupContentResult }>()
+
 export function groupContent(
   content: ContentBlock[],
   apps: MiniAppEntry[],
   previous?: GroupedContent,
 ): GroupContentResult {
-  return groupContentPresenter(content, createDesktopGroupContentPorts(apps), previous)
+  const cached = groupedContentCache.get(content)
+  if (cached && cached.apps === apps) return cached.result
+  const result = groupContentPresenter(content, createDesktopGroupContentPorts(apps), previous)
+  groupedContentCache.set(content, { apps, result })
+  return result
 }
 
 /** A turn's grouping, carried from one streamed delta to the next. */

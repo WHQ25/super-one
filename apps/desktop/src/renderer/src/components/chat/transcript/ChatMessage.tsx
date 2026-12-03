@@ -169,9 +169,10 @@ export const ChatMessage = memo(function ChatMessage({
   // Parent-handed launch task: right-aligned markdown bubble (see CollabTaskBubble).
   // Mailbox traffic keeps the compact left-aligned label + plain-text bubble below.
   const isInitialTask = isCollab && message.metadata?.collaboration?.kind === 'initial_task'
-  // Copy text is only needed once the turn settles (the copy button is hidden while streaming),
-  // so skip deriving the full concatenated text on every delta of the live message.
-  const assistantCopyText = isStreaming || hideCopyActions ? undefined : getAssistantCopyText(sourceMessage)
+  const assistantCopyText = useMemo(
+    () => (isStreaming || hideCopyActions ? undefined : getAssistantCopyText(sourceMessage)),
+    [isStreaming, hideCopyActions, sourceMessage],
+  )
 
   const apps = useMiniAppStore((s) => s.apps)
   const turnContent = useMemo(() => isUser ? null : turnDisplayContent(message), [isUser, message.content, message.status])

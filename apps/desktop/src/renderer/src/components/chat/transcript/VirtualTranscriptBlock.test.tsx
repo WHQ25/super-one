@@ -107,4 +107,31 @@ describe('virtual turn blocks', () => {
     })
     expect(screen.getByText('Final agent reply')).toBeVisible()
   })
+
+  it('persists measured height across outer row unmount while visible', () => {
+    let visible: (value: boolean) => void = () => {}
+    let resize: ResizeObserverCallback = () => {}
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: ResizeObserverCallback) { resize = callback }
+      observe() {}
+      disconnect() {}
+    })
+    const values = new Map<string, unknown>()
+    const tree = () => (
+      <TranscriptStateProvider values={values} scope="turn">
+        <VirtualTranscriptContext.Provider value={{ viewportRef: { current: null }, preserveBlockAnchor: vi.fn(), observeBlock: (_node, callback) => { visible = callback; return () => {} } }}>
+          <VirtualTranscriptBlock cacheKey="tail-reply" estimate={48}><p>Tail reply</p></VirtualTranscriptBlock>
+        </VirtualTranscriptContext.Provider>
+      </TranscriptStateProvider>
+    )
+    const first = render(tree())
+    act(() => visible(true))
+    act(() => {
+      resize([{ borderBoxSize: [{ blockSize: 215, inlineSize: 480 }] } as unknown as ResizeObserverEntry], {} as ResizeObserver)
+    })
+    first.unmount()
+
+    const second = render(tree())
+    expect(second.container.querySelector('[data-virtual-block="tail-reply"]')).toHaveStyle({ height: '215px' })
+  })
 })

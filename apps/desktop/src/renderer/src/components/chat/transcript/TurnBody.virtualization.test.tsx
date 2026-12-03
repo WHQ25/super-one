@@ -152,4 +152,47 @@ describe('shared ContentBlock turn virtualization', () => {
     expect(screen.getByText(/^Thought/)).toBeVisible()
     expect(screen.queryByText('reasoning delta')).not.toBeInTheDocument()
   })
+
+  it('renders pinned prose directly and caches compact analysis across remounts', () => {
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+    const observed = new Map<string, (visible: boolean) => void>()
+    const summarizeProcess = vi.fn(() => ({ toolCalls: 96, filesChanged: 0, added: 0, removed: 0 }))
+    const cachedRuntime: TurnBodyPresenterRuntime = { ...runtime, summarizeProcess }
+    const collapsedParts: typeof parts = {
+      ...parts,
+      TurnDetail: ({ runs }) => <>{runs.filter(run => !run.collapsible).map(run => <div key={run.key}>{run.content}</div>)}</>,
+    }
+    const grouped = group([...content, { type: 'text', text: 'Final summary' }])
+    const tree = () => (
+      <TranscriptStateProvider values={new Map()} scope="turn">
+        <VirtualTranscriptContext.Provider value={{
+          viewportRef: { current: null },
+          preserveBlockAnchor: vi.fn(),
+          observeBlock: (node, callback) => {
+            observed.set(node.dataset.virtualSegment!, callback)
+            return () => { observed.delete(node.dataset.virtualSegment!) }
+          },
+        }}>
+          <TurnBodyPresenter
+            grouped={grouped}
+            isStreaming={false}
+            detailChatMode={false}
+            projectPath={null}
+            parts={collapsedParts}
+            runtime={cachedRuntime}
+          />
+        </VirtualTranscriptContext.Provider>
+      </TranscriptStateProvider>
+    )
+
+    const first = render(tree())
+    expect(screen.getByText('Final summary')).toBeVisible()
+    expect(observed.size).toBe(0)
+    expect(summarizeProcess).toHaveBeenCalledTimes(1)
+    first.unmount()
+
+    render(tree())
+    expect(screen.getByText('Final summary')).toBeVisible()
+    expect(summarizeProcess).toHaveBeenCalledTimes(1)
+  })
 })

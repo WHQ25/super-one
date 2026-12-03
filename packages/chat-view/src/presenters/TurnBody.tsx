@@ -5,13 +5,10 @@ import type { BashEditDiff, CodexPlanApprovalState, ContentBlock, McpResourceLin
 import type { ToolAppAttachment } from '@superone/shared/mcp-apps'
 import type { SuggestedTaskState } from '@superone/shared/suggested-task'
 import {
-  collapsibleItems,
-  compactTurnRuns,
-  countVisibleClaudeProcessSegments,
   MIN_PROCESS_SEGMENTS_TO_COLLAPSE,
-  partitionTurnForCompactMode,
   type ClaudeSegmentVisibilityOpts,
 } from './compact-chat-mode'
+import { analyzeCompactTurn, COMPACT_PINNED_VIRTUAL_THRESHOLD } from './turn-compact-analysis'
 import type { GroupContentResult, RenderSegment } from './groupContent'
 import type { RunContinuation } from './run-display'
 import { ModSite, useModMessageId } from '../mod-ui/react'
@@ -655,6 +652,14 @@ function renderBlocks(blocks: ContentBlock[], startIndex: number, options: Rende
   ))
 }
 
+function TurnRunSegments({ segments, options, range }: {
+  segments: RenderSegment[]
+  options: RenderOptions
+  range: { start: number; end: number }
+}) {
+  return <>{renderSegments(segments, options, range)}</>
+}
+
 export function TurnBodyPresenter({
   grouped,
   isStreaming,
@@ -695,35 +700,22 @@ export function TurnBodyPresenter({
     runtime,
   }
   if (!detailChatMode && !isStreaming) {
-    const runs = compactTurnRuns(segments, runtime.isPinnedSegment, compactTurn
-      ? { source: compactTurn.grouped.segments, following: compactTurn.following?.segments }
-      : undefined)
-    const turnGrouped = compactTurn?.grouped ?? grouped
-    const processOptions = {
-      toolResultAt: (id: string) => turnGrouped.toolResultMap.get(id),
-      isHiddenTool: runtime.isHiddenTool,
-      isErrorTool: (id: string) => turnGrouped.errorToolIds.has(id),
-      bashEditDiffAt: (id: string) => turnGrouped.bashEditDiffMap?.get(id),
-    }
-    // The whole turn decides whether process collapses, so a cut does not leave a
-    // short stretch of it drawn in full. Each row then discloses its own process.
-    const process = collapsibleItems(runs)
-    const visibleCount = countVisibleClaudeProcessSegments(process, processOptions)
-    const turnVisibleCount = compactTurn
-      ? countVisibleClaudeProcessSegments(collapsibleItems(partitionTurnForCompactMode(turnGrouped.segments, runtime.isPinnedSegment)), processOptions)
-      : visibleCount
+    const analysis = analyzeCompactTurn(grouped, runtime, compactTurn)
     const sealedOptions = { ...options, forceSealed: true }
-    if (visibleCount === 0) return <>{renderSegments(segments, sealedOptions)}</>
-    if (turnVisibleCount < MIN_PROCESS_SEGMENTS_TO_COLLAPSE) {
+    const pinnedOptions = analysis.pinnedCount < COMPACT_PINNED_VIRTUAL_THRESHOLD && sealedOptions.parts.Segment
+      ? { ...sealedOptions, parts: { ...sealedOptions.parts, Segment: undefined } }
+      : sealedOptions
+    if (analysis.visibleCount === 0) return <>{renderSegments(segments, pinnedOptions)}</>
+    if (analysis.turnVisibleCount < MIN_PROCESS_SEGMENTS_TO_COLLAPSE) {
       return (
         <>
-          {runs.map((run, index) => run.collapsible ? (
+          {analysis.runs.map((run, index) => run.collapsible ? (
             <div key={`run-${index}`} className="turn-process">
               {renderSegments(segments, sealedOptions, runRange(run))}
             </div>
           ) : (
             <Fragment key={`run-${index}`}>
-              {renderSegments(segments, sealedOptions, runRange(run))}
+              {renderSegments(segments, pinnedOptions, runRange(run))}
             </Fragment>
           ))}
         </>
@@ -732,11 +724,13 @@ export function TurnBodyPresenter({
     return (
       <parts.TurnDetail
         turnId={compactTurn?.id}
-        stats={runtime.summarizeProcess(process, processOptions)}
-        runs={runs.map((run, index) => ({
+        stats={analysis.stats}
+        runs={analysis.runs.map((run, index) => ({
           key: `run-${index}`,
           collapsible: run.collapsible,
-          content: renderSegments(segments, sealedOptions, runRange(run)),
+          content: run.collapsible
+            ? <TurnRunSegments segments={segments} options={sealedOptions} range={runRange(run)} />
+            : renderSegments(segments, pinnedOptions, runRange(run)),
         }))}
       />
     )

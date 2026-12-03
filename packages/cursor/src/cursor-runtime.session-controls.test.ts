@@ -193,6 +193,47 @@ describe('cursor runtime session controls', () => {
     await pending
   })
 
+  it('keeps cloud steer text with the caller instead of letting the server queue a run', async () => {
+    const steer = vi.fn(async () => ({ outcome: 'queued' as const }))
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    agentState.send.mockImplementation(async () => mockRun({
+      steer,
+      wait: async () => {
+        await gate
+        return { id: 'run-1', status: 'finished' as const, durationMs: 1 }
+      },
+    }))
+    const runtime = await createCursorRuntime(baseOpts(() => undefined, {
+      config: { apiKey: 'cursor_test_key', runtime: 'cloud' },
+    }))
+    const pending = runtime.send('m1', 'hello')
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(await runtime.steer('follow up')).toBe('revert_to_followup')
+    expect(steer).not.toHaveBeenCalled()
+    release()
+    await pending
+  })
+
+  it('treats a queued steer outcome as delivered so the text is never resent', async () => {
+    const steer = vi.fn(async () => ({ outcome: 'queued' as const }))
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    agentState.send.mockImplementation(async () => mockRun({
+      steer,
+      wait: async () => {
+        await gate
+        return { id: 'run-1', status: 'finished' as const, durationMs: 1 }
+      },
+    }))
+    const runtime = await createCursorRuntime(baseOpts(() => undefined))
+    const pending = runtime.send('m1', 'hello')
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(await runtime.steer('follow up')).toBe('complete_delivered')
+    release()
+    await pending
+  })
+
   it('turns an automatic summary on the send stream into a compact boundary and drops delta text', async () => {
     const events: AgentEvent[] = []
     agentState.send.mockImplementation(async (_message, options) => {

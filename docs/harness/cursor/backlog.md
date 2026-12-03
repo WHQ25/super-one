@@ -10,6 +10,10 @@
 | `AgentOptions.teamId` | 1.3.1 types | Pin a multi-team login | Not persisted by the SDK; single-team logins omit it | open; header stays off |
 | No-repo cloud agents | 1.3.1 README | Cloud VM with `repos: []` | Account-gated, and repository-scoped keys cannot create them | open; not created |
 | Manual compaction, queued steering, additional directories | 1.2.0 / by 1.0.31 / 1.0.30 | Desktop local parity | Cloud cannot summarize or take extra roots. Node one-shot turns do not steer, compact, or take extra roots | adopt; landed in [1.3.1](upgrades/1.3.1.md) |
+| Exact per-call usage | 1.4.x types | Replace the `CursorTurnUsage` estimate with `model-call-completed` totals | Mapper and usage solver rework | open |
+| Live shell output | 1.4.x types | Stream Bash output by `callId` from `shell-tool-call-delta` | Tool-block streaming path for Cursor | open |
+| Cloud steer | 1.4.0 | Inject into a running cloud agent | `queued` starts a server run the runtime would have to attach to | open; cloud steer stays a host follow-up ([1.5.3](upgrades/1.5.3.md)) |
+| Rate-limit retry / MCP policy fallback | 1.5.0 | Honor `RateLimitError.retryAfterMs`; retry without policy-blocked inline MCP servers | Silent loss of host tools on fallback | open |
 | Dedicated cloud-management UI | Initial integration | Expose more existing host APIs | Local/cloud support and billing differ | open; API helpers alone are not complete UI |
 | Utility-process isolation | Initial integration | Reduce host-process coupling | Extra transport/lifetime machinery | open; justify with measured runtime problems |
 | Unified logout semantics | SDK browser-login integration | Make removal of credentials explicit | SDK auth store and vault copy have separate lifetimes | open; decide whether logout also clears the provider key |

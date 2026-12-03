@@ -109,6 +109,22 @@
   `cursor-backend.session-controls.test.ts`. Live account and cloud runs are
   not covered.
 
+## Cloud steer and team MCP policy (SDK 1.5.3)
+
+- **Behavior:** Since 1.4.0 a cloud `Run.steer` calls the REST `steerRun` and can
+  return `{ outcome: "queued", run? }`: the server starts a follow-up run that a
+  runtime streaming the original run never observes. Local runs still return
+  only the two strings. Since 1.5.0 a team MCP policy that rejects inline
+  `mcpServers` throws `InlineMcpServersBlockedError` while loading MCP for a
+  local run (message lists each server and reason) instead of skipping them.
+- **Observed:** Installed `@cursor/sdk` `1.5.3` `run.d.ts`, `errors.d.ts`, and
+  `dist/esm/448.js` / `931.js`; changelog <https://cursor.com/docs/sdk/changelog>.
+- **Depends on it:** `CursorRuntime.steer` never steers a cloud run, so the
+  queued item goes out as the next ordinary send; the blocked-MCP error reaches
+  the user through `formatCursorError` unchanged.
+- **Guard:** `cursor-runtime.session-controls.test.ts` (cloud steer and queued
+  outcome cases). The MCP policy path has no test or live coverage.
+
 ## Fork and context claims
 
 - **Behavior:** The adapter's weak fork creates a blank provider agent, so it

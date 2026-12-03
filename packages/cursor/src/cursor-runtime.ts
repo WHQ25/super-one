@@ -7,7 +7,6 @@ import type {
   SDKArtifact,
   SDKUserMessage,
   SendOptions,
-  SteerAckOutcome,
 } from '@cursor/sdk'
 import { isCursorSdkError, loadCursorSdk } from './cursor-sdk'
 import type {
@@ -89,6 +88,9 @@ function formatCursorError(error: unknown): Error {
   if (error instanceof Error) return error
   return new Error(String(error))
 }
+
+/** `Run.steer` outcomes a caller acts on; see `CursorRuntime.steer`. */
+export type CursorSteerOutcome = 'complete_delivered' | 'revert_to_followup'
 
 /**
  * Host-driven interactions the runtime can raise (see `cursor-interactions.ts`).
@@ -189,7 +191,7 @@ export interface CursorRuntime {
    * Inject text into the active local run. `revert_to_followup` means the
    * caller still owns the text and should send it as the next ordinary message.
    */
-  steer(text: string): Promise<SteerAckOutcome>
+  steer(text: string): Promise<CursorSteerOutcome>
   cancel(): Promise<void>
   close(): Promise<void>
   /** Update model id and/or params for the next send. */
@@ -534,8 +536,13 @@ export async function createCursorRuntime(opts: CursorRuntimeOptions): Promise<C
 
     async steer(text) {
       const run = currentRun
-      if (!run?.steer) return 'revert_to_followup'
-      return run.steer(text)
+      // A cloud steer can answer `{ outcome: 'queued', run }`: the server starts
+      // a follow-up run this runtime never streams, so its reply would be lost.
+      // Keep the text with the caller; it goes out as the next ordinary send.
+      if (isCloud || !run?.steer) return 'revert_to_followup'
+      const outcome = await run.steer(text)
+      // Only cloud runs return `queued`; it transfers ownership, never resend.
+      return typeof outcome === 'string' ? outcome : 'complete_delivered'
     },
 
     async send(messageId, text, sendOpts) {

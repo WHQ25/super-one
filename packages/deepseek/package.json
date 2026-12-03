@@ -153,7 +153,7 @@
     "@deepseek-ai/dsh-workspace": "0.2.2-rc.5",
     "@deepseek-ai/dsh-workspace-changes": "0.2.2-rc.5",
     "@deepseek-ai/schemastery": "3.19.0",
-    "tar": "^7.5.24",
+    "tar": "^8.1.2",
     "semver": "7.8.6",
     "@superone/runtime": "workspace:*",
     "@superone/shared": "workspace:*",

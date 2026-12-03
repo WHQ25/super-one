@@ -169,7 +169,7 @@ Both variants install side-by-side and auto-update from `dl.super-one.dev`.
 
 ## Development
 
-**Prerequisites:** [Bun](https://bun.sh) 1.3.9+ and Node.js 20+. This is a bun workspaces monorepo; npm and pnpm are not supported.
+**Prerequisites:** [Bun](https://bun.sh) 1.4.5+ and Node.js 20+. This is a bun workspaces monorepo; npm and pnpm are not supported.
 
 ```bash
 git clone https://github.com/WHQ25/super-one.git

@@ -169,7 +169,7 @@ Claude 会话派生一个 Codex 审查者；Codex 把迁移工作移交给 DeepS
 
 ## 开发
 
-**前置依赖：**[Bun](https://bun.sh) 1.3.9+ 与 Node.js 20+。本仓库是 bun workspaces monorepo，不支持 npm / pnpm。
+**前置依赖：**[Bun](https://bun.sh) 1.4.5+ 与 Node.js 20+。本仓库是 bun workspaces monorepo，不支持 npm / pnpm。
 
 ```bash
 git clone https://github.com/WHQ25/super-one.git

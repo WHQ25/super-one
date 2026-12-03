@@ -286,6 +286,7 @@ export const SESSION_RETRIEVE_FROM_DESCRIPTION =
 export const SESSION_DETACH_DESCRIPTION =
   'Stop supervising one of your spawn children, e.g. when the user takes it over or no longer needs your oversight. ' +
   'Its stops and messages no longer wake you and neither side can message the other; the child keeps running for the user. ' +
+  'Do not use this to clean up or archive a finished worker session — call session_cleanup instead. ' +
   'Returns any unread messages from it. To reconnect later, request a link launch (mode "link") with session_collab_request.'
 
 export const SESSION_DETACH_SESSION_ID_DESCRIPTION =

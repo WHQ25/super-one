@@ -67,6 +67,17 @@ log directory. Read the actual path for that variant rather than assuming
 `SuperOne` for a dev or alpha build. `src/main/logger.ts` owns file logging;
 `src/main/variant.ts` and `variants.json` own identity.
 
+### UI freezes in production
+
+Search the main log for `[stall]` (500 ms threshold, packaged builds included).
+`main event loop blocked` means the main process stopped every window's input.
+`renderer frame` names the longest scripts as `function@chunk:charPosition` with
+their invoker. `renderer <event> on <target>` splits a slow input into `input`
+(thread busy before the handler), `handler`, and `paint`. No `[stall]` lines
+around a freeze point away from both threads, for example toward a remount or a
+blocked control. Main: `src/main/diagnostics/stall-monitor.ts`; renderer:
+`src/renderer/src/lib/stall-monitor.ts`.
+
 ### Codex can chat but has no SuperOne tools
 
 Packaged builds persist the following metadata in the normal application log;

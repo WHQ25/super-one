@@ -61,6 +61,7 @@ import { is } from '@electron-toolkit/utils'
 import type { EnvironmentHost } from './environment/environment-host'
 import type { DraftUpsertRequest, PairRemoteInput, RepairPairingInput } from '@superone/shared/environment'
 import log from './logger'
+import { startMainStallMonitor } from './diagnostics/stall-monitor'
 import { packagedUserDataPath, resolveAndMigrateUserData } from './user-data-path'
 import { revealPrimaryWindow, takeSingleInstanceLock, watchSecondInstance } from './single-instance'
 import { macBundleIdentifier, variant, variantId, variantDownloadUrl } from './variant'
@@ -338,6 +339,7 @@ import { createPowerManagementService, resolveLegacyRemotePowerMode } from './po
 import { listAutomationsForProject, createAutomation as dbCreateAutomation, updateAutomation as dbUpdateAutomation, deleteAutomation as dbDeleteAutomation, getAutomation as dbGetAutomation } from './db/db-automations'
 import { trace, closeTraceDb } from './agent/event-trace'
 import { forwardSessionWorktreeTrace, logWorktreeWrite, setSessionWorktreeLogEmitter } from '@superone/shared/session-worktree-log'
+import { forwardUiStallTrace } from '@superone/shared/ui-stall-trace'
 import { RemoteControlService } from './remote/remote-control-service'
 import { createSystemPowerLifecycle } from './environment/environment-connectivity-monitor'
 import { readProjectPreferences, saveProjectPreferences } from './claude/claude-preferences-service'
@@ -3088,6 +3090,8 @@ function registerIpcHandlers(): void {
   ipcMain.on(AgentIpcChannels.TRACE, (_e, source: string, type: string, data: unknown, tag?: string) => {
     const worktreeLine = forwardSessionWorktreeTrace(source, data)
     if (worktreeLine) log.debug(worktreeLine)
+    const stallLine = forwardUiStallTrace(source, data)
+    if (stallLine) log.warn(stallLine)
     trace(source, type, data, tag)
   })
 
@@ -6446,6 +6450,7 @@ function registerIpcHandlers(): void {
 
 app.whenReady().then(async () => {
   markStartup('app-ready')
+  startMainStallMonitor()
   // Windows ties toast notifications to the Start Menu shortcut's
   // AppUserModelID, which electron-builder's NSIS target sets to `appId`. The
   // running process must declare the same id or Windows drops the toast (or

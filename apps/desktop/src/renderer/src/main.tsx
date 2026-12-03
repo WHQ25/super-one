@@ -13,8 +13,10 @@ import './lib/scroll-overlay'
 import './lib/selection/selection-fill'
 import './lib/selection/selection-copy'
 import { markStartup } from '@superone/shared/startup-marks'
+import { startRendererStallMonitor } from './lib/stall-monitor'
 
 markStartup('renderer-evaluated')
+startRendererStallMonitor()
 
 const params = new URLSearchParams(window.location.search)
 const mode = params.get('mode')

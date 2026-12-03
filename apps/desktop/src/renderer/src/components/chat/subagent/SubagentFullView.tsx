@@ -5,6 +5,9 @@ import { cn } from '@superone/ui/lib/utils'
 import { Streamdown } from 'streamdown'
 import { BeeIcon, SubagentIdentityTag, dedupeSubagentDescription } from '@superone/chat-view/presenters/SubagentBlock'
 import type { ContentBlock, ChatMessage } from '@superone/shared/agent-types'
+import { isOrchestratorDispatchToolName } from '@superone/shared/orchestrator-tools'
+import { isHiddenToolBlock } from '@superone/chat-core/turn-process/media-tools'
+import { findOrchestratorSpan } from '@superone/chat-core/turn-process/orchestrator-span'
 import { useActiveSession } from '@/stores/chat'
 import { useSubagentNavigation, type SubagentViewState } from './subagent-navigation-context'
 import { getSubagentColorClasses } from '@superone/chat-view/presenters/subagent-colors'
@@ -52,6 +55,9 @@ function findSubagentSegment(messages: ChatMessage[], toolUseId: string): Subage
       }
     }
     if (!taskBlock) continue
+    if (isOrchestratorDispatchToolName(taskBlock.toolName)) {
+      return findOrchestratorSpan(msg.content, toolUseId, isHiddenToolBlock)
+    }
     const childBlocks = collectSubagentSubtree(msg.content, toolUseId)
     let resultBlock: (ContentBlock & { type: 'tool_result' }) | undefined
     for (const b of msg.content) {

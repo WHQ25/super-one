@@ -1473,5 +1473,67 @@ describe('antigravity-protocol', () => {
       },
     ])
   })
+
+  it('maps Antigravity exit_plan_mode and enter_plan_mode into orchestrator handoff tools', () => {
+    const dispatchStart = normalizeAntigravitySessionUpdate({
+      sessionUpdate: 'tool_call',
+      toolCallId: 'orch_dispatch_1',
+      title: 'Running exit_plan_mode',
+      kind: 'other',
+      status: 'in_progress',
+      rawInput: { plan: '## Step 1\nUpdate bot-voice.ts' },
+    } as unknown as SessionUpdate)
+    const dispatchEvents = mapSessionUpdate(dispatchStart, { messageId: 'msg_orch_1' })
+    expect(dispatchEvents).toEqual([
+      {
+        type: 'content_delta',
+        messageId: 'msg_orch_1',
+        delta: {
+          type: 'tool_use',
+          toolUseId: 'orch_dispatch_1',
+          toolName: 'OrchestratorDispatch',
+          toolFilePath: undefined,
+          toolSummary: undefined,
+          input: JSON.stringify({ plan: '## Step 1\nUpdate bot-voice.ts', variant: 'OrchestratorDispatch' }),
+          status: 'streaming',
+        },
+      },
+    ])
+
+    const dispatchDone = normalizeAntigravitySessionUpdate({
+      sessionUpdate: 'tool_call_update',
+      toolCallId: 'orch_dispatch_1',
+      status: 'completed',
+    } as unknown as SessionUpdate)
+    const dispatchDoneEvents = mapSessionUpdate(dispatchDone, { messageId: 'msg_orch_1' })
+    expect(dispatchDoneEvents.find((e) => e.type === 'content_delta' && e.delta.type === 'tool_use')).toMatchObject({
+      delta: { toolName: 'OrchestratorDispatch', status: 'complete' },
+    })
+
+    const reportStart = normalizeAntigravitySessionUpdate({
+      sessionUpdate: 'tool_call',
+      toolCallId: 'orch_report_1',
+      title: 'Running enter_plan_mode',
+      kind: 'other',
+      status: 'in_progress',
+      rawInput: { reason: 'Status report:\n- Step 1: Done.' },
+    } as unknown as SessionUpdate)
+    const reportEvents = mapSessionUpdate(reportStart, { messageId: 'msg_orch_1' })
+    expect(reportEvents).toEqual([
+      {
+        type: 'content_delta',
+        messageId: 'msg_orch_1',
+        delta: {
+          type: 'tool_use',
+          toolUseId: 'orch_report_1',
+          toolName: 'OrchestratorReport',
+          toolFilePath: undefined,
+          toolSummary: undefined,
+          input: JSON.stringify({ reason: 'Status report:\n- Step 1: Done.', variant: 'OrchestratorReport' }),
+          status: 'streaming',
+        },
+      },
+    ])
+  })
 })
 

@@ -5018,6 +5018,10 @@ export const zh: Messages = {
       redacted: '建议已加密，只有模型能读取。',
       error: '顾问调用失败：{{code}}',
     },
+    orchestrator: {
+      executor: '执行器',
+      statusReport: '进度汇报',
+    },
     codexCollab: {
       openFullView: '查看完整对话',
       backToMain: '返回主线',

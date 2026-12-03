@@ -4,6 +4,7 @@ import { bashEditFileChanges } from '@superone/shared/bash-edit-diff'
 import { compactToolHeader, SHELL_INPUT_MAX } from './tool-header'
 import { fileMutationPath, isFileMutationTool } from '@superone/shared/file-mutation'
 import { sanitizeRemoteToolInput, shouldKeepRemoteToolInput } from '@superone/shared/remote-tool-input'
+import { extractOrchestratorPlan, isOrchestratorDispatchToolName, orchestratorSummaryFromText } from '@superone/shared/orchestrator-tools'
 import { isAlwaysHiddenToolName, isSubagentToolName, normalizeTranscriptTool } from '@superone/shared/tool-ui'
 import { isPatchToolCall, isPatchToolName, patchToolFiles } from '@superone/shared/patch-tool'
 import { mcpAppMessageAttachments } from '@superone/shared/mcp-apps-state'
@@ -35,6 +36,10 @@ function shellInput(toolName: string, input: string, windowHeaders: boolean): st
     })
   }
   if (input.length <= SHELL_INPUT_MAX) return input
+  if (isOrchestratorDispatchToolName(toolName)) {
+    const description = orchestratorSummaryFromText(extractOrchestratorPlan(input))
+    return description ? JSON.stringify({ description }) : '{}'
+  }
   if (!isSubagentToolName(toolName)) return '{}'
   try {
     const { prompt: _prompt, ...header } = JSON.parse(input) as Record<string, unknown>

@@ -4958,6 +4958,10 @@ export type Messages = {
       redacted: string
       error: string
     }
+    orchestrator: {
+      executor: string
+      statusReport: string
+    }
     codexCollab: {
       openFullView: string
       backToMain: string
@@ -11434,6 +11438,10 @@ export const en: Messages = {
       reviewed: 'Reviewed the conversation',
       redacted: 'The advice is encrypted; only the model can read it.',
       error: 'Advisor failed: {{code}}',
+    },
+    orchestrator: {
+      executor: 'Executor',
+      statusReport: 'Status Report',
     },
     codexCollab: {
       openFullView: 'Open full view',

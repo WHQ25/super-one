@@ -2,6 +2,11 @@ import { formatClaudeModelId } from '@superone/shared/claude-model-name'
 import type { ContentBlock, ImageGenerationItem, VideoGenerationItem } from '@superone/shared/agent-types'
 import { shortenPath } from '@superone/shared/path-display'
 import { coordinationToolSummary } from '@superone/shared/coordination-tool-summary'
+import {
+  extractOrchestratorPlan,
+  extractOrchestratorReport,
+  orchestratorSummaryFromText,
+} from '@superone/shared/orchestrator-tools'
 import { isAlwaysHiddenToolName, isSubagentToolName, isSuperoneMcpServerName, normalizeTranscriptTool, parseMcpToolName } from '@superone/shared/tool-ui'
 import { CODEX_IMAGE_GENERATION_TOOL } from '@superone/shared/codex-content'
 import { DEVICE_AGENT_TOOL_NAMES } from '@superone/shared/superone-host-owned-tools'
@@ -311,6 +316,10 @@ export function getToolDisplay(toolName: string, input: Record<string, unknown>,
       return { icon: 'wrench', summary: 'Entered plan mode' }
     case 'ExitPlanMode':
       return { icon: 'wrench', summary: 'Exited plan mode' }
+    case 'OrchestratorDispatch':
+      return { icon: 'wrench', summary: orchestratorSummaryFromText(extractOrchestratorPlan(input)) }
+    case 'OrchestratorReport':
+      return { icon: 'wrench', summary: orchestratorSummaryFromText(extractOrchestratorReport(input)) }
     case 'Finish':
     case 'finish':
       return { icon: 'check-circle', summary: finishToolSummary(input) }

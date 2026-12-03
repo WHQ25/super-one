@@ -1,3 +1,4 @@
+import { ORCHESTRATOR_DISPATCH_TOOL, ORCHESTRATOR_REPORT_TOOL } from '@superone/shared/orchestrator-tools'
 import { normalizeCustomBuiltinInput, normalizeSwarmTool, normalizeToolIdKey, uiToolNameFromId } from '@superone/shared/tool-ui'
 export {
   isAntigravityTranscriptOutputTool,
@@ -77,10 +78,25 @@ export function inferAntigravityWireTool(
   mutateInput = false,
 ): { mappedUiName: string | null; inferredTitle?: string } {
   const swarmCandidate = strippedToolName ?? title
-  if (swarmCandidate && normalizeToolIdKey(swarmCandidate) === 'swarm') {
+  const normalizedCandidate = swarmCandidate ? normalizeToolIdKey(swarmCandidate) : ''
+  if (normalizedCandidate === 'swarm') {
     const swarm = normalizeSwarmTool(inObj)
     if (mutateInput) Object.assign(inObj, swarm.input)
     return { mappedUiName: swarm.toolName, inferredTitle: swarm.toolName }
+  }
+  if (
+    normalizedCandidate === 'exit_plan_mode'
+    || normalizedCandidate === 'orchestrator_dispatch'
+    || normalizedCandidate === 'orchestratordispatch'
+  ) {
+    return { mappedUiName: ORCHESTRATOR_DISPATCH_TOOL, inferredTitle: ORCHESTRATOR_DISPATCH_TOOL }
+  }
+  if (
+    normalizedCandidate === 'enter_plan_mode'
+    || normalizedCandidate === 'orchestrator_report'
+    || normalizedCandidate === 'orchestratorreport'
+  ) {
+    return { mappedUiName: ORCHESTRATOR_REPORT_TOOL, inferredTitle: ORCHESTRATOR_REPORT_TOOL }
   }
   const direct =
     uiToolNameFromId(strippedToolName ?? title) ??

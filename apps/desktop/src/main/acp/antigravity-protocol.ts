@@ -4,6 +4,7 @@ import type { SessionUpdate } from '@agentclientprotocol/sdk'
 import type { PermissionMode } from '@superone/shared/agent-types'
 import { looksLikeComputerUseOutline } from '@superone/shared/computer-use-result-shape'
 import { looksLikeSessionArchiveToon } from '@superone/shared/session-archive-result-shape'
+import { isOrchestratorDispatchToolName, isOrchestratorReportToolName } from '@superone/shared/orchestrator-tools'
 import { claudeMcpToolRuleName, formatAgentToolOutput, isSuperoneMcpServerName, parseMcpToolName, SUPERONE_KNOWN_MCP_BARE_TOOLS } from '@superone/shared/tool-ui'
 import {
   applyAntigravityBuiltinToolInput, compactDiffPair, inferAntigravityWireTool,
@@ -340,7 +341,8 @@ export function normalizeAntigravityRawInput(
   setStringIfMissing(inObj, 'query', pickNonEmptyString(inObj, ['query', 'Query', 'q', 'search']))
   setStringIfMissing(inObj, 'url', pickNonEmptyString(inObj, ['url', 'Url', 'Uri', 'uri']))
 
-  const normalizedTitle = strippedToolName ?? inferredTitle ??
+  const useInferredTitle = isOrchestratorDispatchToolName(inferredTitle) || isOrchestratorReportToolName(inferredTitle)
+  const normalizedTitle = (useInferredTitle ? inferredTitle : strippedToolName) ?? inferredTitle ??
     (typeof title === 'string' && (title === 'Run command' || title === 'Run command?') && summaryDesc ? summaryDesc : title)
   return {
     rawInput: inObj,

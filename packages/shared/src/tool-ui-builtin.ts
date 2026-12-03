@@ -26,6 +26,8 @@ const CUSTOM_VARIANT_TOOLS = new Set([
   'ReadBoard',
   'PostMessage',
   'SwarmWait',
+  'OrchestratorDispatch',
+  'OrchestratorReport',
 ])
 
 export function resolveCustomVariantToolName(variant: string): string | null {

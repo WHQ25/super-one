@@ -1,4 +1,5 @@
 import type { BashEditDiff, ContentBlock } from '@superone/shared/agent-types'
+import { isOrchestratorDispatchToolName, orchestratorTaskDisplayInput } from '@superone/shared/orchestrator-tools'
 import {
   applyDescriptionPersonaLabel,
   formatTranscriptToolResult as formatSharedTranscriptToolResult,
@@ -337,7 +338,14 @@ export function resolveTaskProgressEntry<T extends { taskId?: string }>(
 }
 
 /** Parse Task/Agent tool input to extract display info. */
-export function parseTaskInput(input: string): ParsedTaskInput {
+export function parseTaskInput(
+  input: string,
+  toolName?: string,
+  fallbackSubagentType = 'Executor',
+): ParsedTaskInput {
+  if (isOrchestratorDispatchToolName(toolName)) {
+    return orchestratorTaskDisplayInput(input, fallbackSubagentType)
+  }
   const params = parseToolInput(input, 'Task')
   const labeled = applyDescriptionPersonaLabel(
     String(params.description ?? ''),
@@ -404,7 +412,10 @@ export function groupSubagentChildren(blocks: ContentBlock[], ownerToolUseId: st
       continue
     }
     const parentId = blockParentToolUseId(block)
-    if (parentId === ownerToolUseId) {
+    if (
+      parentId === ownerToolUseId
+      || (parentId === null && block.type === 'tool_use' && isSubagentToolName(block.toolName))
+    ) {
       if (block.type === 'tool_use' && isSubagentToolName(block.toolName)) {
         const segment: NestedSubagentSegment = { taskBlock: block, childBlocks: [] }
         items.push({ kind: 'subagent', segment })

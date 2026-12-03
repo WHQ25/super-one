@@ -1,7 +1,9 @@
 import { useDeferredToolDetail } from '@superone/chat-view/use-deferred-tool-detail'
 import { subagentRunState } from '@superone/chat-view/presenters/subagent-run-state'
 import { useMemo, useRef } from 'react'
+import { useTranslation } from 'react-i18next'
 import type { ContentBlock } from '@superone/shared/agent-types'
+import { isOrchestratorDispatchToolName } from '@superone/shared/orchestrator-tools'
 import { useActiveSession } from '@/stores/chat'
 import {
   looksLikeBackgroundSubagentAck,
@@ -50,16 +52,25 @@ export function useSubagentCard({ taskBlock: shellTaskBlock, childBlocks: childB
     : shellResultBlock
   const childBlocks = useStableArray(remoteDetail ? deferred.detail.childBlocks ?? EMPTY_BLOCKS : childBlocksProp)
 
+  const { t } = useTranslation()
+  const isOrchestrator = isOrchestratorDispatchToolName(shellTaskBlock.toolName)
   const rawResultText = resultBlock?.type === 'tool_result' ? resultBlock.summary : undefined
   const taskIdHint = useMemo(
-    () => parseSubagentIdFromText(rawResultText) ?? parseSubagentIdFromText(taskBlock.taskResultText),
-    [rawResultText, taskBlock.taskResultText],
+    () => (isOrchestrator ? undefined : parseSubagentIdFromText(rawResultText) ?? parseSubagentIdFromText(taskBlock.taskResultText)),
+    [isOrchestrator, rawResultText, taskBlock.taskResultText],
   )
-  const progress = useActiveSession((state) =>
+  const liveProgress = useActiveSession((state) =>
     resolveTaskProgressEntry(state.taskProgress, taskBlock.toolUseId, taskIdHint),
   )
-  const taskInput = useMemo(() => parseTaskInput(taskBlock.input), [taskBlock.input])
-  const isAsync = taskInput.runInBackground || !!taskBlock.runInBackground || looksLikeBackgroundSubagentAck(rawResultText)
+  const progress = isOrchestrator ? undefined : liveProgress
+  const executorLabel = t('chat.orchestrator.executor', 'Executor')
+  const taskInput = useMemo(
+    () => parseTaskInput(taskBlock.input, taskBlock.toolName, executorLabel),
+    [taskBlock.input, taskBlock.toolName, executorLabel],
+  )
+  const isAsync = isOrchestrator
+    ? false
+    : taskInput.runInBackground || !!taskBlock.runInBackground || looksLikeBackgroundSubagentAck(rawResultText)
   const { isRunning, isComplete } = subagentRunState({
     tracked: !!progress || isAsync,
     // Without live progress (a reload), the block's task facts decide, as on the phone.

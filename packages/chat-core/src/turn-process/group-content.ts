@@ -3,6 +3,8 @@ import type { ToolAppAttachment } from '@superone/shared/mcp-apps'
 import { isToolResultBlock, replacedBlockIndex } from '@superone/shared/content-delta'
 import { isJevRunToolName } from '@superone/shared/jev-run-result-shape'
 import { isReadOnlyParsedCommand } from '@superone/shared/codex-command-actions'
+import { isOrchestratorDispatchToolName, isOrchestratorReportToolName } from '@superone/shared/orchestrator-tools'
+import { closeOrchestratorSegment, isOrchestratorSpanBoundary } from './orchestrator-span'
 
 /** Host-specific classification needed by the otherwise pure grouping pass. */
 export interface GroupContentPorts {
@@ -84,7 +86,8 @@ export interface GroupedContent {
 function groupsAlike(from: ContentBlock, to: ContentBlock): boolean {
   if (from.type !== to.type) return false
   if (('parentToolUseId' in from ? from.parentToolUseId ?? null : null) !== ('parentToolUseId' in to ? to.parentToolUseId ?? null : null)) return false
-  if (to.type === 'text' || to.type === 'thinking') return true
+  if (to.type === 'text') return from.type === 'text' && (from.text.trim().length > 0) === (to.text.trim().length > 0)
+  if (to.type === 'thinking') return true
   // A run's resumes are held by `runContinuations` as well as by a segment.
   return from.type === 'tool_use' && to.type === 'tool_use' && from.toolUseId === to.toolUseId
     && from.toolName === to.toolName && from.input === to.input && !isJevRunToolName(to.toolName)
@@ -226,6 +229,10 @@ export function groupContentPresenter(
   const activeSubagents = new Map<string, RenderSegment & { kind: 'subagent' }>()
   const activeWorkflows = new Map<string, RenderSegment & { kind: 'workflow' }>()
   const agentToParent = new Map<string, string | null>()
+  const orchestratorControlIds = new Set<string>()
+  const hiddenInOrchestratorIds = new Set<string>()
+  const orchestratorChildToolIds = new Set<string>()
+  let activeOrchestrator: (RenderSegment & { kind: 'subagent' }) | null = null
 
   const topAncestorSubagent = (parentId: string | null): string | null => {
     let current = parentId
@@ -279,8 +286,72 @@ export function groupContentPresenter(
       && taskToolUseIds.has(block.toolUseId)
       && activeSubagents.has(block.toolUseId)
     ) {
-      activeSubagents.get(block.toolUseId)!.resultBlock = block
+      const target = activeSubagents.get(block.toolUseId)!
+      if (target.taskBlock.toolUseId === block.toolUseId) target.resultBlock = block
+      else target.childBlocks.push(block)
       continue
+    }
+
+    if (
+      isToolResultBlock(block)
+      && (orchestratorControlIds.has(block.toolUseId) || hiddenInOrchestratorIds.has(block.toolUseId))
+    ) {
+      continue
+    }
+
+    if (block.type === 'tool_use' && isOrchestratorDispatchToolName(block.toolName)) {
+      flush()
+      flushAppGroup()
+      if (activeOrchestrator) closeOrchestratorSegment(activeOrchestrator)
+      orchestratorControlIds.add(block.toolUseId)
+      const segment: RenderSegment & { kind: 'subagent' } = {
+        kind: 'subagent',
+        taskBlock: block,
+        childBlocks: [],
+        startIndex: index,
+      }
+      segments.push(segment)
+      activeOrchestrator = segment
+      continue
+    }
+
+    if (block.type === 'tool_use' && isOrchestratorReportToolName(block.toolName) && activeOrchestrator) {
+      orchestratorControlIds.add(block.toolUseId)
+      closeOrchestratorSegment(activeOrchestrator, block)
+      activeOrchestrator = null
+      continue
+    }
+
+    if (activeOrchestrator) {
+      if (isOrchestratorSpanBoundary(block)) {
+        closeOrchestratorSegment(activeOrchestrator)
+        activeOrchestrator = null
+      } else {
+        if (isToolResultBlock(block)) {
+          if (orchestratorChildToolIds.has(block.toolUseId)) {
+            activeOrchestrator.childBlocks.push(block)
+            continue
+          }
+          if (toolNameMap.has(block.toolUseId)) continue
+        }
+        if (block.type === 'tool_use' && ports.isSubagentToolName(block.toolName)) {
+          orchestratorChildToolIds.add(block.toolUseId)
+          activeOrchestrator.childBlocks.push(block)
+          activeSubagents.set(block.toolUseId, activeOrchestrator)
+          agentToParent.set(block.toolUseId, null)
+          continue
+        }
+        if (
+          block.type === 'tool_use'
+          && ports.isHiddenToolBlock(block.toolName, toolResultMap.get(block.toolUseId))
+        ) {
+          hiddenInOrchestratorIds.add(block.toolUseId)
+          continue
+        }
+        if (block.type === 'tool_use') orchestratorChildToolIds.add(block.toolUseId)
+        activeOrchestrator.childBlocks.push(block)
+        continue
+      }
     }
 
     if (block.type === 'tool_use' && ports.isSubagentToolName(block.toolName)) {

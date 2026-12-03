@@ -337,3 +337,33 @@ export const Narrow: Story = {
   args: UserAndThreeBots.args,
   render: (args) => <div className="h-[560px] w-80 border border-border"><RoomView {...args} /></div>,
 }
+
+export const SelectionMenuAndReplyComments: Story = {
+  args: {
+    roomId: 'room-release',
+    api: botApiFixture([], {
+      rooms: [roomFixture()],
+      roomMessages: { 'room-release': ROOM_CONVERSATION },
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const target = await canvas.findByText(/Ready when you are/)
+    const selection = document.getSelection()!
+    selection.removeAllRanges()
+    const walker = document.createTreeWalker(target, NodeFilter.SHOW_TEXT)
+    const node = walker.nextNode()!
+    const range = document.createRange()
+    range.setStart(node, 0)
+    range.setEnd(node, Math.min(18, node.textContent?.length ?? 0))
+    selection.addRange(range)
+    target.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 120, clientY: 160 }))
+    await expect(within(document.body).getByText('Add Comment')).toBeVisible()
+    await userEvent.click(within(document.body).getByText('Add Comment'))
+    const draft = canvasElement.querySelector<HTMLTextAreaElement>('textarea[data-plan-draft]')!
+    await expect(draft).toBeVisible()
+    await userEvent.type(draft, 'Verify before release')
+    draft.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true }))
+    await expect(await canvas.findByText('1 comment')).toBeVisible()
+  },
+}

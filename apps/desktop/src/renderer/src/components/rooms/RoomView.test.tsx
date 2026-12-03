@@ -15,6 +15,22 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { resolvedLanguage: 'en', language: 'en' } }),
 }))
 
+function selectTextIn(root: HTMLElement, text: string) {
+  const selection = document.getSelection()!
+  selection.removeAllRanges()
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const at = node.textContent!.indexOf(text)
+    if (at < 0) continue
+    const range = document.createRange()
+    range.setStart(node, at)
+    range.setEnd(node, at + text.length)
+    selection.addRange(range)
+    return
+  }
+  throw new Error(`no text ${text}`)
+}
+
 describe('RoomView', () => {
   beforeEach(() => {
     Element.prototype.scrollIntoView = vi.fn()
@@ -636,5 +652,112 @@ describe('RoomView', () => {
 
     rerender(<RoomView roomId="room-release" api={api} bots={[]} markRead />)
     await waitFor(() => expect(markRoomRead).toHaveBeenCalledWith('room-release'))
+  })
+
+  it('opens selection context menu with Copy, Add to Chat, and Add Comment (without Ask in Side Chat), and disables it in selectionMode', async () => {
+    const api = botApiFixture([], { rooms: [roomFixture()], roomMessages: { 'room-release': ROOM_CONVERSATION } })
+    const { container } = render(<RoomView roomId="room-release" api={api} bots={[]} />)
+
+    const botText = await screen.findByText(/Ready when you are/)
+    expect(container.querySelector('[data-room-message="user"]')?.getAttribute('data-message-id')).toBe(ROOM_CONVERSATION[0]!.id)
+    expect(container.querySelector('[data-room-message="bot"]')?.getAttribute('data-message-id')).toBe(ROOM_CONVERSATION[1]!.id)
+
+    selectTextIn(botText, 'Ready when you are')
+    fireEvent.contextMenu(botText, { clientX: 50, clientY: 60 })
+
+    expect(screen.getByText('chat.selectionMenu.copy')).toBeTruthy()
+    expect(screen.getByText('chat.selectionMenu.addToChat')).toBeTruthy()
+    expect(screen.getByText('chat.selectionMenu.addComment')).toBeTruthy()
+    expect(screen.queryByText('chat.selectionMenu.askInSideChat')).toBeNull()
+
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByText('chat.selectionMenu.copy')).toBeNull()
+
+    const selectBtn = container.querySelector('[data-room-message="bot"] button[aria-label="bots.forward.select"]')!
+    fireEvent.click(selectBtn)
+    const cancelBtn = await screen.findByRole('button', { name: 'bots.forward.cancel' })
+
+    const evt = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 50, clientY: 60 })
+    botText.dispatchEvent(evt)
+    expect(evt.defaultPrevented).toBe(false)
+    expect(screen.queryByText('chat.selectionMenu.copy')).toBeNull()
+
+    fireEvent.click(cancelBtn)
+  })
+
+  it('appends a quote chip to RoomChatInput when Add to Chat is clicked from the selection menu', async () => {
+    const api = botApiFixture([], { rooms: [roomFixture()], roomMessages: { 'room-release': ROOM_CONVERSATION } })
+    const postRoomMessage = vi.spyOn(api, 'postRoomMessage')
+    const { container } = render(<RoomView roomId="room-release" api={api} bots={[]} />)
+
+    const botText = await screen.findByText(/Ready when you are/)
+    selectTextIn(botText, 'Ready when you are')
+    fireEvent.contextMenu(botText, { clientX: 50, clientY: 60 })
+    act(() => {
+      screen.getByText('chat.selectionMenu.addToChat').click()
+    })
+
+    const composer = container.querySelector('[data-room-composer]')!
+    expect(composer.textContent).toContain('Ready when you are')
+    const sendBtn = screen.getByRole('button', { name: 'rooms.send' })
+    expect((sendBtn as HTMLButtonElement).disabled).toBe(false)
+
+    await userEvent.click(sendBtn)
+    await waitFor(() => expect(postRoomMessage).toHaveBeenCalledWith(
+      'room-release',
+      '<quote>\nReady when you are\n</quote>',
+      undefined,
+    ))
+  })
+
+  it('creates sticky-note reply comments, re-opens editor from chips, sends <reply_comments>, and clears comments', async () => {
+    vi.spyOn(Range.prototype, 'getClientRects').mockImplementation(() => {
+      const rect = new DOMRect(12, 24, 90, 16)
+      return { length: 1, item: (i: number) => (i === 0 ? rect : null), [Symbol.iterator]: function* () { yield rect } } as DOMRectList
+    })
+    const api = botApiFixture([], { rooms: [roomFixture()], roomMessages: { 'room-release': ROOM_CONVERSATION } })
+    const postRoomMessage = vi.spyOn(api, 'postRoomMessage')
+    const { container } = render(<RoomView roomId="room-release" api={api} bots={[]} />)
+
+    const botText = await screen.findByText(/Ready when you are/)
+    selectTextIn(botText, 'Ready when you are')
+    fireEvent.contextMenu(botText, { clientX: 50, clientY: 60 })
+    act(() => {
+      screen.getByText('chat.selectionMenu.addComment').click()
+    })
+
+    const textarea = container.querySelector<HTMLTextAreaElement>('textarea[data-plan-draft]')
+    expect(textarea).toBeTruthy()
+    fireEvent.change(textarea!, { target: { value: 'Check this line' } })
+    fireEvent.keyDown(textarea!, { key: 'Enter', metaKey: true })
+
+    await waitFor(() => {
+      expect(screen.getByText('chat.replyComments.count')).toBeTruthy()
+      expect(container.querySelectorAll('svg')).toBeTruthy()
+    })
+    const pinButton = container.querySelector('button[aria-label*="chat.plan.comments"]')
+    expect(pinButton).toBeTruthy()
+
+    await userEvent.click(screen.getByText('chat.replyComments.count'))
+    const commentBtn = await screen.findByText('Check this line')
+    await userEvent.click(commentBtn)
+
+    await waitFor(() => {
+      const reopened = container.querySelector<HTMLTextAreaElement>('textarea[data-plan-draft]')
+      expect(reopened).toBeTruthy()
+      expect(reopened!.value).toBe('Check this line')
+    })
+    fireEvent.keyDown(container.querySelector('textarea[data-plan-draft]')!, { key: 'Escape' })
+
+    const sendBtn = screen.getByRole('button', { name: 'rooms.send' })
+    expect((sendBtn as HTMLButtonElement).disabled).toBe(false)
+    await userEvent.click(sendBtn)
+
+    await waitFor(() => expect(postRoomMessage).toHaveBeenCalledWith(
+      'room-release',
+      '<reply_comments>\nThe user commented on passages of this conversation:\n\n1. On this passage:\n> Ready when you are\nComment: Check this line\n</reply_comments>',
+      undefined,
+    ))
+    await waitFor(() => expect(screen.queryByText('chat.replyComments.count')).toBeNull())
   })
 })

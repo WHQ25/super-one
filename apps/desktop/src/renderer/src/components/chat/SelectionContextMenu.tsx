@@ -10,7 +10,7 @@ import { showNativeContextMenu } from '@/lib/native-context-menu'
 import { requestSideChat, useCanOpenSideChat } from '@/lib/side-chat-actions'
 import { tryCopyRich } from '@/lib/clipboard'
 import { selectionCopy } from '@/lib/selection/selection-copy'
-import { ReplyCommentLayer, type ReplyCommentLayerHandle } from './transcript/ReplyCommentLayer'
+import { ReplyCommentLayer, type ReplyCommentAdapter, type ReplyCommentLayerHandle } from './transcript/ReplyCommentLayer'
 import { replyCommentAnchor } from './transcript/reply-comment-target'
 
 export interface SelectionMenuPos {
@@ -131,13 +131,29 @@ interface MenuState {
   onAddComment?: () => void
 }
 
-export function useSelectionMenu(target?: SessionWriteTarget) {
+export interface UseSelectionMenuOptions {
+  target?: SessionWriteTarget
+  onAddToChat?: (text: string) => void
+  allowSideChat?: boolean
+}
+
+function normalizeSelectionMenuOptions(
+  targetOrOptions?: SessionWriteTarget | UseSelectionMenuOptions,
+): UseSelectionMenuOptions {
+  if (!targetOrOptions) return {}
+  if ('sessionId' in targetOrOptions) return { target: targetOrOptions }
+  return targetOrOptions
+}
+
+export function useSelectionMenu(targetOrOptions?: SessionWriteTarget | UseSelectionMenuOptions) {
+  const { target, onAddToChat, allowSideChat = true } = normalizeSelectionMenuOptions(targetOrOptions)
   const { t } = useTranslation()
   const [menu, setMenu] = useState<MenuState | null>(null)
   const addUserSelection = useChatStore((s) => s.addUserSelection)
   const liquidGlass = useAppStore((s) => s.liquidGlass)
-  const canSideChat = useCanOpenSideChat()
-  const addToChat = (text: string) => addUserSelection(text, target)
+  const canOpenSideChat = useCanOpenSideChat()
+  const canSideChat = allowSideChat && canOpenSideChat
+  const addToChat = (text: string) => (onAddToChat ? onAddToChat(text) : addUserSelection(text, target))
   // Lands the quote in the side chat's composer, so the selection never touches
   // the main chat's input on the way. `reuseOpen` keeps a running side chat: a
   // second question about a second selection is a follow-up, not a new thread.
@@ -188,16 +204,32 @@ export function useSelectionMenu(target?: SessionWriteTarget) {
 interface SelectionContextMenuZoneProps {
   children: React.ReactNode
   className?: string
+  onAddToChat?: (text: string) => void
+  allowSideChat?: boolean
+  replyCommentStore?: ReplyCommentAdapter
+  disabled?: boolean
 }
 
 /** A transcript whose selections can be copied, quoted into chat, or commented on with sticky notes drawn over it. */
-export function SelectionContextMenuZone({ children, className }: SelectionContextMenuZoneProps) {
+export function SelectionContextMenuZone({
+  children,
+  className,
+  onAddToChat,
+  allowSideChat = true,
+  replyCommentStore,
+  disabled = false,
+}: SelectionContextMenuZoneProps) {
   const sessionScope = useSessionScope()
-  const { openMenu, menuNode } = useSelectionMenu(sessionScope ?? undefined)
+  const { openMenu, menuNode } = useSelectionMenu({
+    target: sessionScope ?? undefined,
+    onAddToChat,
+    allowSideChat,
+  })
   const zoneRef = useRef<HTMLDivElement>(null)
   const commentLayerRef = useRef<ReplyCommentLayerHandle>(null)
 
   const handleContextMenu = (event: React.MouseEvent<HTMLDivElement>) => {
+    if (disabled) return
     event.preventDefault()
     const selection = window.getSelection()
     // Same text Cmd+C would copy: a reply as Markdown, chips as what they stand for.
@@ -219,8 +251,8 @@ export function SelectionContextMenuZone({ children, className }: SelectionConte
   return (
     <div ref={zoneRef} className={cn('relative', className)} onContextMenu={handleContextMenu}>
       {children}
-      {menuNode}
-      <ReplyCommentLayer rootRef={zoneRef} ref={commentLayerRef} />
+      {!disabled && menuNode}
+      <ReplyCommentLayer rootRef={zoneRef} ref={commentLayerRef} replyCommentStore={replyCommentStore} />
     </div>
   )
 }

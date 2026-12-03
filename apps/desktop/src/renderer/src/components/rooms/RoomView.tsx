@@ -8,6 +8,8 @@ import type { BotManagementAPI } from '@superone/shared/bot-management'
 import { ROOM_MEMBERS_MIN, roomMessagePlainText } from '@superone/shared/bot-rooms'
 import { RoomLogPresenter } from '@superone/chat-view/presenters/RoomLog'
 import { tryCopy } from '@/lib/clipboard'
+import type { ReplyComment } from '@/stores/chat'
+import { SelectionContextMenuZone } from '../chat/SelectionContextMenu'
 import { BotForwardDialog, BotSelectionBar } from '../bots/BotForwardDialog'
 import { ChatInput } from '../chat/composer/ChatInput'
 import { DesktopUserBubblePorts } from '../chat/transcript/user-bubble-ports'
@@ -35,9 +37,18 @@ export function RoomView({ roomId, api = window.app.bots, bots: providedBots, re
   const bots = providedBots ?? loadedBots
   const [forwardOpen, setForwardOpen] = useState(false)
   const [quotes, setQuotes] = useState<string[]>([])
+  const [replyComments, setReplyComments] = useState<ReplyComment[]>([])
   useEffect(() => {
     setQuotes([])
+    setReplyComments([])
   }, [roomId])
+  const replyCommentStore = useMemo(() => ({
+    comments: replyComments,
+    add: (comment: ReplyComment) => setReplyComments((prev) => [...prev, comment]),
+    update: (id: string, text: string) =>
+      setReplyComments((prev) => prev.map((c) => (c.id === id ? { ...c, text } : c))),
+    remove: (id: string) => setReplyComments((prev) => prev.filter((c) => c.id !== id)),
+  }), [replyComments])
   const selectionScope = `room:${roomId}`
   const activeScopeId = useBotSelectionStore((s) => s.activeScopeId)
   const selectedIds = useBotSelectionStore((s) => s.selectedIds)
@@ -107,38 +118,45 @@ export function RoomView({ roomId, api = window.app.bots, bots: providedBots, re
             ? <div className="flex justify-center py-12 text-muted-foreground"><Loader2 className="size-5 animate-spin" /></div>
             : (
               <DesktopUserBubblePorts>
-                <RoomLogPresenter
-                  messages={messages}
-                  members={members}
-                  offlineBotIds={offlineBotIds}
-                  replyingBotIds={summary?.replyingBotIds}
-                  waitingForUser={summary?.waitingForUser}
-                  notices={summary?.notices}
-                  renderMarkdown={renderMarkdown}
-                  renderReactions={(message) => (
-                    <BotStickerReactions
-                      botId={message.sender.kind === 'bot' ? message.sender.botId : (members[0]?.botId ?? roomId)}
-                      sessionId={`room:${roomId}`}
-                      messageId={message.id}
-                      messageExcerpt={message.content}
-                      canUserReact={message.sender.kind !== 'user'}
-                      disabled={selectionMode}
-                      placement="top-right"
-                    />
-                  )}
-                  hasReactions={(message) => !selectionMode && reactionMessageIds.has(message.id)}
-                  renderSpeakButton={(message) => <SpeakReplyButton messageId={message.id} text={message.content} />}
-                  onCopy={tryCopy}
-                  selectionMode={selectionMode}
-                  selectedIds={selectedSet}
-                  onToggleSelect={(id) => toggleSelection(selectionScope, id)}
-                  onStartSelect={(id) => startSelection(selectionScope, id)}
-                  onSingleForward={(id) => openSingleForward(selectionScope, id)}
-                  onQuote={(message) => {
-                    const text = roomMessagePlainText(message).trim()
-                    if (text) setQuotes((prev) => [...prev, text])
-                  }}
-                />
+                <SelectionContextMenuZone
+                  disabled={selectionMode}
+                  allowSideChat={false}
+                  onAddToChat={(text) => setQuotes((prev) => [...prev, text])}
+                  replyCommentStore={replyCommentStore}
+                >
+                  <RoomLogPresenter
+                    messages={messages}
+                    members={members}
+                    offlineBotIds={offlineBotIds}
+                    replyingBotIds={summary?.replyingBotIds}
+                    waitingForUser={summary?.waitingForUser}
+                    notices={summary?.notices}
+                    renderMarkdown={renderMarkdown}
+                    renderReactions={(message) => (
+                      <BotStickerReactions
+                        botId={message.sender.kind === 'bot' ? message.sender.botId : (members[0]?.botId ?? roomId)}
+                        sessionId={`room:${roomId}`}
+                        messageId={message.id}
+                        messageExcerpt={message.content}
+                        canUserReact={message.sender.kind !== 'user'}
+                        disabled={selectionMode}
+                        placement="top-right"
+                      />
+                    )}
+                    hasReactions={(message) => !selectionMode && reactionMessageIds.has(message.id)}
+                    renderSpeakButton={(message) => <SpeakReplyButton messageId={message.id} text={message.content} />}
+                    onCopy={tryCopy}
+                    selectionMode={selectionMode}
+                    selectedIds={selectedSet}
+                    onToggleSelect={(id) => toggleSelection(selectionScope, id)}
+                    onStartSelect={(id) => startSelection(selectionScope, id)}
+                    onSingleForward={(id) => openSingleForward(selectionScope, id)}
+                    onQuote={(message) => {
+                      const text = roomMessagePlainText(message).trim()
+                      if (text) setQuotes((prev) => [...prev, text])
+                    }}
+                  />
+                </SelectionContextMenuZone>
               </DesktopUserBubblePorts>
             )}
         </div>
@@ -185,6 +203,9 @@ export function RoomView({ roomId, api = window.app.bots, bots: providedBots, re
               quotes,
               onRemoveQuoteAt: (index) => setQuotes((prev) => prev.filter((_, i) => i !== index)),
               onClearQuotes: () => setQuotes([]),
+              replyComments,
+              onRemoveReplyComment: (id) => setReplyComments((prev) => prev.filter((c) => c.id !== id)),
+              onClearReplyComments: () => setReplyComments([]),
               onSend: async (text, options) => {
                 await api.postRoomMessage(roomId, text, options)
               },

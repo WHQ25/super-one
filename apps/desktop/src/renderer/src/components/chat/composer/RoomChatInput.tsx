@@ -10,7 +10,8 @@ import { UserSelectionChip } from '@superone/chat-view/presenters/UserSelectionC
 import { ROOM_MESSAGE_MAX, type RoomMember, type RoomPostOptions } from '@superone/shared/bot-rooms'
 import { isComposerPasteChip } from '@superone/shared/user-message-parts'
 import { findMiniAppMentionMarkers } from '@superone/shared/miniapp-mention-marker'
-import type { MentionKind } from '@/stores/chat'
+import type { MentionKind, ReplyComment } from '@/stores/chat'
+import { buildReplyCommentsText } from '@/stores/chat-store/helpers/reply-comments'
 import { useAppStore } from '@/stores/app'
 import { useMiniAppStore } from '@/stores/miniapp'
 import { cachedEnvironmentMentionLabels, loadEnvironmentMentionCandidates } from '@/lib/environment-mention-catalog'
@@ -28,6 +29,8 @@ import { SessionMentionDecoration, syncPortalMentionDismissed } from './mentions
 import { mentionQueryAllowsSpaces, sessionProjectsOnHost } from './mentions/session-mention-query'
 import { useMentionContext } from './mentions/use-mention-context'
 import { DesktopUserBubblePorts } from '../transcript/user-bubble-ports'
+import { requestReplyCommentEdit } from '../transcript/reply-comment-target'
+import { ReplyCommentChips } from './ReplyCommentChips'
 import { WebLinkDecoration } from './web-link-decoration'
 
 export interface RoomComposerProps {
@@ -41,6 +44,9 @@ export interface RoomComposerProps {
   quotes?: string[]
   onRemoveQuoteAt?: (index: number) => void
   onClearQuotes?: () => void
+  replyComments?: ReplyComment[]
+  onRemoveReplyComment?: (id: string) => void
+  onClearReplyComments?: () => void
 }
 
 export function RoomChatInput({
@@ -54,6 +60,9 @@ export function RoomChatInput({
   quotes = [],
   onRemoveQuoteAt,
   onClearQuotes,
+  replyComments = [],
+  onRemoveReplyComment,
+  onClearReplyComments,
 }: RoomComposerProps) {
   const { t } = useTranslation()
   const placeholder = t('rooms.composerPlaceholder')
@@ -82,6 +91,10 @@ export function RoomChatInput({
   quotesRef.current = quotes
   const onClearQuotesRef = useRef(onClearQuotes)
   onClearQuotesRef.current = onClearQuotes
+  const replyCommentsRef = useRef(replyComments)
+  replyCommentsRef.current = replyComments
+  const onClearReplyCommentsRef = useRef(onClearReplyComments)
+  onClearReplyCommentsRef.current = onClearReplyComments
   const editorRef = useRef<Editor | null>(null)
   const mentionRef = useRef<MentionPopupHandle>(null)
   const mentionInfoRef = useRef<{ atPos: number; query: string } | null>(null)
@@ -146,7 +159,8 @@ export function RoomChatInput({
     const { segments, mentions: editorMentions } = serializeComposerDocument(ed.getJSON(), ed.getText(), [])
     const trimmed = segmentsText(segments).trim()
     const currentQuotes = quotesRef.current
-    if (!trimmed && currentQuotes.length === 0) return
+    const currentReplyComments = replyCommentsRef.current
+    if (!trimmed && currentQuotes.length === 0 && currentReplyComments.length === 0) return
     let quoteSuffix = ''
     if (currentQuotes.length === 1) {
       quoteSuffix = `\n\n<quote>\n${currentQuotes[0]}\n</quote>`
@@ -156,7 +170,10 @@ export function RoomChatInput({
         .join('\n')
       quoteSuffix = `\n\n<quote>\n${inner}\n</quote>`
     }
-    const payload = trimmed ? `${trimmed}${quoteSuffix}` : quoteSuffix.trimStart()
+    const replyCommentText = buildReplyCommentsText(currentReplyComments)
+    const replyCommentSuffix = replyCommentText ? `\n\n${replyCommentText}` : ''
+    const suffix = `${quoteSuffix}${replyCommentSuffix}`
+    const payload = trimmed ? `${trimmed}${suffix}` : suffix.trimStart()
     if (payload.length > ROOM_MESSAGE_MAX) {
       toast.error(t('rooms.messageTooLong', { max: ROOM_MESSAGE_MAX }))
       return
@@ -173,6 +190,7 @@ export function RoomChatInput({
         mentions.length > 0 ? { mentions } : undefined,
       )
       onClearQuotesRef.current?.()
+      onClearReplyCommentsRef.current?.()
       ed.commands.clearContent(true)
       setDraft('')
       setHasPasteChips(false)
@@ -378,11 +396,19 @@ export function RoomChatInput({
     onMounted?.()
   }, [autoFocusOnMount, editor, onMounted])
 
-  const hasContent = Boolean(draft.trim()) || hasPasteChips || quotes.length > 0
+  const hasContent = Boolean(draft.trim()) || hasPasteChips || quotes.length > 0 || replyComments.length > 0
 
   return (
     <DesktopUserBubblePorts>
       <ComposerBox constrainWidth data-room-composer="">
+        {replyComments.length > 0 && onRemoveReplyComment && onClearReplyComments && (
+          <ReplyCommentChips
+            comments={replyComments}
+            onOpen={requestReplyCommentEdit}
+            onRemove={onRemoveReplyComment}
+            onClear={onClearReplyComments}
+          />
+        )}
         {quotes.length > 0 && onRemoveQuoteAt && onClearQuotes && (
           <div className="mb-1.5 flex flex-wrap gap-1.5">
             <UserSelectionChip

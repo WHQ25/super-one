@@ -243,6 +243,7 @@ export function RoomLogPresenter({
               {separatorAt !== undefined && <MessageDateSeparator at={separatorAt} />}
               <motion.div
                 data-room-message="user"
+                data-message-id={message.id}
                 initial={false}
                 animate={{ paddingTop: messageHasReactions ? 14 : 0 }}
                 transition={{ type: 'spring', stiffness: 420, damping: 28 }}
@@ -289,6 +290,7 @@ export function RoomLogPresenter({
             {separatorAt !== undefined && <MessageDateSeparator at={separatorAt} />}
             <div
               data-room-message="bot"
+              data-message-id={message.id}
               onClick={selectionMode ? () => onToggleSelect?.(message.id) : undefined}
               className={cn(
                 'group/room-msg flex items-center',

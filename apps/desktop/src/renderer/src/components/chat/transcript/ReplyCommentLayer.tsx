@@ -16,6 +16,13 @@ import { MarkerStroke, STICKY_UI_ATTR, StickyNoteEditor, StickyPinButton, marker
 import { newReplyCommentId } from '@/stores/chat-store/helpers/reply-comments'
 import { onReplyCommentEditRequest, type ReplyCommentAnchor } from './reply-comment-target'
 
+export interface ReplyCommentAdapter {
+  comments: ReplyComment[]
+  add: (comment: ReplyComment) => void
+  update: (id: string, text: string) => void
+  remove: (id: string) => void
+}
+
 /** A selection about to be commented on: where it is, and how it quotes. */
 export type ReplyCommentDraft = ReplyCommentAnchor & { quote: string }
 
@@ -91,16 +98,25 @@ function localRects(range: Range, origin: DOMRect): DOMRect[] {
  * sits in the transcript's own coordinate space, so it scrolls with it and only
  * re-measures when content or size changes.
  */
-export function ReplyCommentLayer({ rootRef, ref }: { rootRef: RefObject<HTMLElement | null>; ref: Ref<ReplyCommentLayerHandle> }) {
+export function ReplyCommentLayer({
+  rootRef,
+  ref,
+  replyCommentStore,
+}: {
+  rootRef: RefObject<HTMLElement | null>
+  ref: Ref<ReplyCommentLayerHandle>
+  replyCommentStore?: ReplyCommentAdapter
+}) {
   const { t } = useTranslation()
   const isDark = useIsDark()
   const scope = useSessionScope()
-  const comments = useActiveSession((s) => s.replyComments ?? EMPTY_COMMENTS)
-  const actions = useChatStore(useShallow((s) => ({
+  const sessionComments = useActiveSession((s) => s.replyComments ?? EMPTY_COMMENTS)
+  const storeActions = useChatStore(useShallow((s) => ({
     add: s.addReplyComment,
     update: s.updateReplyComment,
     remove: s.removeReplyComment,
   })))
+  const comments = replyCommentStore?.comments ?? sessionComments
   const layerRef = useRef<HTMLDivElement>(null)
   const [note, setNote] = useState<Note | null>(null)
   const [layout, setLayout] = useState<Layout>(EMPTY_LAYOUT)
@@ -200,22 +216,44 @@ export function ReplyCommentLayer({ rootRef, ref }: { rootRef: RefObject<HTMLEle
   }, [comments, openSaved, rootRef])
 
   const target = scope ?? undefined
+  const addComment = useCallback(
+    (comment: ReplyComment) => {
+      if (replyCommentStore) replyCommentStore.add(comment)
+      else storeActions.add(comment, target)
+    },
+    [replyCommentStore, storeActions, target],
+  )
+  const updateComment = useCallback(
+    (id: string, text: string) => {
+      if (replyCommentStore) replyCommentStore.update(id, text)
+      else storeActions.update(id, text, target)
+    },
+    [replyCommentStore, storeActions, target],
+  )
+  const removeComment = useCallback(
+    (id: string) => {
+      if (replyCommentStore) replyCommentStore.remove(id)
+      else storeActions.remove(id, target)
+    },
+    [replyCommentStore, storeActions, target],
+  )
+
   const save = useCallback((current: Note) => {
     const text = current.text.trim()
     if (current.id) {
-      if (text) actions.update(current.id, text, target)
-      else actions.remove(current.id, target)
+      if (text) updateComment(current.id, text)
+      else removeComment(current.id)
     } else if (text) {
-      actions.add({
+      addComment({
         id: newReplyCommentId(),
         messageId: current.messageId,
         anchorText: current.anchorText,
         quote: current.quote,
         text,
-      }, target)
+      })
     }
     setNote(null)
-  }, [actions, target])
+  }, [addComment, removeComment, updateComment])
 
   useEffect(() => {
     if (!note) return
@@ -291,7 +329,7 @@ export function ReplyCommentLayer({ rootRef, ref }: { rootRef: RefObject<HTMLEle
             dismissLabel={note.id ? t('chat.plan.removeComment') : t('chat.plan.cancelComment')}
             onChange={(text) => setNote((n) => (n ? { ...n, text } : n))}
             onDismiss={() => {
-              if (note.id) actions.remove(note.id, target)
+              if (note.id) removeComment(note.id)
               setNote(null)
             }}
             onCommit={() => {

@@ -5,11 +5,17 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SelectionContextMenuZone } from './SelectionContextMenu'
 
 const addUserSelection = vi.fn()
+const canOpenSideChat = vi.fn(() => false)
 vi.mock('@/stores/chat', () => ({
   useChatStore: (selector: (state: { addUserSelection: typeof addUserSelection }) => unknown) =>
     selector({ addUserSelection }),
   useSessionScope: () => null,
   useActiveSession: (selector: (state: { replyComments: [] }) => unknown) => selector({ replyComments: [] }),
+}))
+
+vi.mock('@/lib/side-chat-actions', () => ({
+  requestSideChat: vi.fn(),
+  useCanOpenSideChat: () => canOpenSideChat(),
 }))
 
 vi.mock('react-i18next', () => ({
@@ -19,6 +25,7 @@ vi.mock('react-i18next', () => ({
         'chat.selectionMenu.copy': '复制',
         'chat.selectionMenu.addToChat': '添加到聊天',
         'chat.selectionMenu.addComment': '添加评论',
+        'chat.selectionMenu.askInSideChat': '在侧边聊天中询问',
       }
       return map[key] ?? key
     },
@@ -51,6 +58,7 @@ describe('SelectionContextMenuZone', () => {
   afterEach(() => {
     vi.restoreAllMocks()
     addUserSelection.mockClear()
+    canOpenSideChat.mockReturnValue(false)
   })
 
   it('does not render any menu by default', () => {
@@ -148,5 +156,81 @@ describe('SelectionContextMenuZone', () => {
 
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith('hello')
     expect(screen.queryByText('复制')).toBeNull()
+  })
+
+  it('uses onAddToChat override and hides askInSideChat when allowSideChat is false', () => {
+    canOpenSideChat.mockReturnValue(true)
+    const onAddToChat = vi.fn()
+    render(
+      <SelectionContextMenuZone onAddToChat={onAddToChat} allowSideChat={false}>
+        <p>hello world</p>
+      </SelectionContextMenuZone>,
+    )
+
+    mockSelection('hello')
+    fireEvent.contextMenu(screen.getByText('hello world'), { clientX: 0, clientY: 0 })
+
+    expect(screen.queryByText('在侧边聊天中询问')).toBeNull()
+    act(() => {
+      screen.getByText('添加到聊天').click()
+    })
+
+    expect(onAddToChat).toHaveBeenCalledWith('hello')
+    expect(addUserSelection).not.toHaveBeenCalled()
+  })
+
+  it('does not intercept contextmenu when disabled', () => {
+    render(
+      <SelectionContextMenuZone disabled>
+        <p>hello world</p>
+      </SelectionContextMenuZone>,
+    )
+
+    mockSelection('hello')
+    const evt = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 0, clientY: 0 })
+    screen.getByText('hello world').dispatchEvent(evt)
+
+    expect(evt.defaultPrevented).toBe(false)
+    expect(screen.queryByText('复制')).toBeNull()
+  })
+
+  it('uses external replyCommentStore when provided', () => {
+    const origGetClientRects = Range.prototype.getClientRects
+    Range.prototype.getClientRects = () => {
+      const rect = new DOMRect(10, 20, 80, 16)
+      return { length: 1, item: (i: number) => (i === 0 ? rect : null), [Symbol.iterator]: function* () { yield rect } } as DOMRectList
+    }
+    try {
+      const add = vi.fn()
+      const update = vi.fn()
+      const remove = vi.fn()
+      render(
+        <SelectionContextMenuZone replyCommentStore={{ comments: [], add, update, remove }}>
+          <div data-message-id="m1">
+            <p>hello world</p>
+          </div>
+        </SelectionContextMenuZone>,
+      )
+
+      mockSelection('hello')
+      fireEvent.contextMenu(screen.getByText('hello world'), { clientX: 0, clientY: 0 })
+      act(() => {
+        screen.getByText('添加评论').click()
+      })
+
+      const textarea = document.querySelector<HTMLTextAreaElement>('textarea[data-plan-draft]')
+      expect(textarea).toBeTruthy()
+      fireEvent.change(textarea!, { target: { value: 'looks good' } })
+      fireEvent.keyDown(textarea!, { key: 'Enter', metaKey: true })
+
+      expect(add).toHaveBeenCalledWith(expect.objectContaining({
+        messageId: 'm1',
+        anchorText: 'hello',
+        quote: 'hello',
+        text: 'looks good',
+      }))
+    } finally {
+      Range.prototype.getClientRects = origGetClientRects
+    }
   })
 })

@@ -153,8 +153,8 @@
     "@deepseek-ai/dsh-workspace": "0.2.2-rc.5",
     "@deepseek-ai/dsh-workspace-changes": "0.2.2-rc.5",
     "@deepseek-ai/schemastery": "3.19.0",
-    "tar": "^7.5.7",
-    "semver": "7.8.5",
+    "tar": "^7.5.24",
+    "semver": "7.8.6",
     "@superone/runtime": "workspace:*",
     "@superone/shared": "workspace:*",
     "diff": "^9.0.0",
@@ -163,7 +163,7 @@
   "devDependencies": {
     "@types/semver": "^7.7.1",
     "typescript": "^7.0.2",
-    "vitest": "^4.1.11",
+    "vitest": "^4.1.12",
     "@types/js-yaml": "^4.0.9"
   },
   "engines": {

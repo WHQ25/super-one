@@ -43,7 +43,7 @@
     "build-storybook": "node ./.storybook/run.mjs build"
   },
   "dependencies": {
-    "@agentclientprotocol/sdk": "^1.4.0",
+    "@agentclientprotocol/sdk": "2.12.1",
     "@ai-sdk/elevenlabs": "^3.0.80",
     "@ai-sdk/google": "^4.0.62",
     "@ai-sdk/openai": "^4.0.56",

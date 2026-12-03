@@ -17,7 +17,7 @@
     "@superone/runtime": "workspace:*",
     "@superone/shared": "workspace:*",
     "better-sqlite3": "^13.2.0",
-    "zod": "4.4.3"
+    "zod": "4.6.7"
   },
   "optionalDependencies": {
     "@cursor/sdk-darwin-arm64": "1.5.3",

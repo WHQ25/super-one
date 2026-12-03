@@ -15,6 +15,56 @@ Every alpha release keeps its own notes on its GitHub Release.
 
 ### Added
 
+- Bots & Rooms: isolate bot voice calls in dedicated sessions with an inline IM bubble, live captions, and a read-only transcript tab; support per-segment sticker reactions, actions, forwarding, standalone bot media, and `@native/ui/media-gallery` cards in Bot DMs; add dynamic tool hot-reload (`bot_tools_reload`), encrypted secret tools (`bot_request_secret`) with bot-home-scoped substitution, strict Claude MCP isolation with approval-gated checkout `.mcp.json`, and selection context menu / reply comments in `RoomView`.
+- Chat & Antigravity: render Antigravity orchestrator handoffs as default-collapsed inline subagent cards (with markdown prompt full view), add video frame capture and attachment metadata preview, pause video playback on context-menu open, and switch Antigravity quota probing to `agy usage --json` (requiring `agy >= 1.5.22`).
+- Browser, Sidebar & Voice: allow configuring embedded browser User-Agent globally and per profile (stripping the `Electron` token by default), render `issue-N` / `pr-N` sidebar tags as status-styled GitHub links on hover, and upgrade Gemini Live voice to `gemini-4-live`.
+
+### Fixed
+
+- Security & Runtime: require a per-process random API key on inbound local model proxy requests across desktop and CLI nodes.
+- Sessions & Environment: resume interrupted background tasks after upgrade restarts, publish `background` status for remote node sessions in the sidebar, and pause/settle environment connections across system sleep/resume.
+- Browser, Bots & ACP: fail loudly when the Chrome extension is disconnected, keep embedded browser opens off Chrome extension tabs, complete Antigravity `Schedule` tool blocks once registered, hydrate scoped bot panel session metadata, preserve block ordering in `BotDmMessageRow`, and align `BotControlBanner` baseline alignment.
+
+### Performance
+
+- Desktop & Chat: lazy-load `@xterm/xterm` out of the renderer startup chunk, keep the tail transcript row warm, persist measured block heights across unmounts, and cache compact turn analysis.
+
+## [0.88.0-alpha] - 2026-12-03
+
+### Added
+
+- Bots: isolate bot voice calls in dedicated sessions with an inline IM status bubble, live captions in `RealtimeCallComposer`, and a read-only transcript tab.
+- Bots & Chat: support per-segment sticker reactions, actions, and forwarding in Bot DM views; render standalone bot media outside prose bubbles and add the inline `@native/ui/media-gallery` template (split from native action templates); refine bot message reactions, padding, and quoting.
+- Bots: add dynamic tool hot-reload (`bot_tools_reload`) across harnesses and encrypted bot secret management (`bot_request_secret`) with bot-home-scoped substitution; isolate Claude bot sessions (`strictMcpConfig`) from user global MCPs while gating checkout `.mcp.json` servers on approval.
+- Bots (Rooms): add text-selection context menu and reply comments in `RoomView`.
+- Chat & Antigravity: render Antigravity orchestrator handoffs (`OrchestratorDispatch` / `OrchestratorReport`) as default-collapsed inline subagent cards (with markdown prompt full view) instead of plan-approval prompts.
+- Chat: add video frame capture (`getVideoFrameInfo`) and attachment metadata preview, and pause video playback when opening the context menu.
+- Browser: allow configuring the embedded browser User-Agent globally and per profile (stripping the `Electron` token by default while preserving `SuperOne` identification).
+- Sidebar: render `issue-N` and `pr-N` ref tags as status-styled GitHub links in `SessionHoverCard` using batched GraphQL lookups with a 5-minute TTL cache.
+- Voice & ACP: upgrade Gemini Live model to `gemini-4-live`, and switch Antigravity quota probing to `agy usage --json` (requiring `agy >= 1.5.22`).
+
+### Fixed
+
+- Security & Runtime: require a per-process random API key on inbound requests to local desktop and node model proxies.
+- Session & CLI: resume sessions between turns whose background commands, monitors, or subagents were stopped by an upgrade restart, and publish `background` status for remote node sessions in the sidebar.
+- Environment: pause remote connections on system suspend and settle them on resume.
+- Browser: fail loudly when the Chrome extension is disconnected, and route embedded browser open calls away from Chrome extension tabs.
+- ACP: mark Antigravity `Schedule` tool blocks complete once the task registers.
+- Bots & Desktop: hydrate scoped session metadata for bot panel tabs, preserve chronological block order in `BotDmMessageRow`, align `BotControlBanner` icon and text baseline, defer failed mid-turn tool reloads, and tighten Claude/Codex MCP scoping.
+
+### Performance
+
+- Desktop: keep `@xterm/xterm` out of the renderer startup chunk by lazy-loading terminal panels and previews.
+- Chat: keep the tail transcript row warm with higher overscan, persist measured block heights across unmounts, and cache compact turn analysis.
+
+### Tests
+
+- Repository & Specs: add structure and layering ratchets (main/components/chat root file counts, renderer layering, startup xterm import guard, and harness-branch ratchets) and update bot secret, app-settings contract, agy 1.5.22, and voice layout specs.
+
+## [0.87.0] - 2026-12-02
+
+### Added
+
 - Bots: first-class persistent bots with homes, custom tools, dedicated work checkouts, host main-worktree editing, per-machine `MACHINE.md` directives, scheduled routines/heartbeats (starting routine sandboxes on launch), three-step new bot creation dialog, multi-bot groups with home panels, closable group tabs, turn limits, and structured `@all` / member-avatar mentions, work session takeover/handback and request approval, self-learning reviews, managed sandboxes, portable home export/import with selective install, archive-and-restore deletion, per-bot browser/app/device grants, bubble chat UI with multi-select forwarding and per-actor sticker reactions (`message_react`), and remote node / mobile workspace integration.
 - Mesh: opt-in device mesh for cross-device capabilities with radial remote UI, admission controls, and per-member capability grants.
 - Notifications & Relay: phone push notifications, webhook, text, and call delivery via `notify_user` with relay forwarding and deep-linking into pushed mobile sessions.
@@ -39,148 +89,6 @@ Every alpha release keeps its own notes on its GitHub Release.
 ### Performance
 
 - Chat, Bots & Runtime: open remote chats on the visible screen first, skip redundant session state fetches on return, cache conditional remote file reads, share a single bots list between readers, deduplicate held transcript run manifests, reuse mesh stream grant decisions, and compress plain node WebSocket frames with `permessage-deflate`.
-
-## [0.87.0-alpha.6] - 2026-12-02
-
-### Added
-
-- Mesh: add an opt-in device mesh for cross-device capabilities, with a unified remote radial mesh UI, admission controls, and a simplified two-tab node drawer with Full Control.
-- Browser: add snapshot element refs, snapshot diffs, and actionability waits.
-
-### Fixed
-
-- Mesh: enforce opt-in mesh gating across node agent settings, roster frames, capability RPCs, local host tool execution, `environmentId` advertisement, and zone file/owner handling; authorize routed calls and loopback tunnel streams by member grants, keep the current mesh until a new join commits, keep queueing host actions for away legacy controllers, keep the mesh hello check out of the desktop startup chunk, inject mesh credential storage into mobile side connections, and stabilize the node drawer scrollbar gutter.
-- Providers: support default subscription account selection.
-- UI & Bots: let bot tables and Mermaid diagrams use the full pane margins, and bump light mode base font-weight to 440.
-
-### Performance
-
-- Runtime: reuse a mesh stream's grant decision for a second.
-
-### Tests
-
-- Mesh & Runtime: align mesh test fixtures with the capability catalog, test refused mux tunnel stream handling, and pass the `setDefaultAccount` stub in `capability-scope-parity.test.ts`.
-
-## [0.87.0-alpha.5] - 2026-12-02
-
-### Added
-
-- Bots: replace the SuperBot creation entry with a three-step new bot dialog covering identity, harness/model/effort, and computer assignment.
-- Browser: serve remote node loopback pages over an HTTP/2 proxy tunnel (`loopbackH2ProxyV1`) to speed up unbundled dev server loads.
-- Desktop & CLI: continue in-flight turns seamlessly across desktop update restarts, desktop-initiated node upgrades, and paired-desktop updates without leaving an interrupted bubble, and let a controller keep paired desktops on its own version via `app.update`.
-- Desktop & Sidebar: read multi-account Antigravity quota via isolated `agy /usage` probes in the usage hub, and show a peer attention badge on the sidebar workspace switcher.
-
-### Fixed
-
-- Bots & Activity: render active bot group rooms and preserve bot DM chat views in the floating chat panel, close a lone bot or room home tab when collapsing the activity panel, ignore the new-session shortcut in the bots workspace, keep the main bot open to all projects with unified project terminology, and guide home threads to delegate heavy work to worker sessions.
-- Claude & Remote Nodes: stop serving a built-in fallback Claude model table from nodes and stop caching empty remote Claude catalogs (retrying after 30 seconds).
-
-## [0.87.0-alpha.4] - 2026-12-02
-
-### Added
-
-- Bots: archive deleted bots for restoration (preserving conversations by default), add `@all` and member-grid avatars to Bot Group mentions and rows, add per-group turn limits and closable group tabs, grant browser profiles/Chrome/apps/devices per bot, let remote node bots use room tools, share sessions/media/widgets, and decide work session requests, start routine sandboxes on app startup, and let users choose what parts to install on bot home import.
-- Browser: merge address-bar security and localhost icons into one, trust loopback certificates in node partitions, and suggest HTTPS for dev servers reached through a tunnel.
-- Chat & Claude: show advisor runs as a subagent-style card, display in-flight queued steer messages, and list session skills in the `/dsh` slash menu.
-- Collaboration: deliver urgent mail to a running peer turn and stop a desktop turn that refuses an urgent steer.
-- Mobile: show and log the platform reason when a video fails to play.
-
-### Fixed
-
-- Bots & Sandboxes: give each bot its own browser profile, slug, checkout branch, and isolated sandbox network; stop idle or orphaned sandboxes; preserve imported skills symlinks; keep paused bots' work sessions stopped and synced with nodes; hold work sessions to the bot's permission mode and sandbox setting; keep group unread counts accurate, mark offline/main members, and refine group home, mention, and forward UI.
-- Chat, Collaboration & Skills: read and install `SKILL.md` with a UTF-8 BOM, send a single selector when toggling Codex skills, forward namespaced MCP and subagent tools through the Codex chat proxy, keep shared file edits made before the editor settles, preserve unread mail indicators on node sessions, disable renderer exception autocapture, and fix location tab/popover layout and mention popup translations.
-- Relay: stage each file once per phone and conversation.
-
-### Performance
-
-- Bots: share a single bots list between readers.
-
-### Tests & CI
-
-- Cover sandbox bot sessions, Codex node presets, bot-open mocks, and bot-archive symlink cleanup; ignore `jest.setup.ts` in the mobile OTA fingerprint-input diff guard.
-
-## [0.87.0-alpha.3] - 2026-12-01
-
-### Added
-
-- Bots: redesign Bot Group chat view (renamed from Room) with group home panel, unified composer, structured mentions, message actions, reactions, and date separators; add minimal header menu for bot DM sessions, per-machine `MACHINE.md` directives, main-worktree editing for host home sessions, work session takeover and handback, live harness icons in session tabs and working bubbles, remote catalogs and full editing in bot confirmation, updated panel tab controls, and unified sidebar group rows with unread badges.
-- MCP & Collaboration: route automation tools through the harness permission gate, and replace collaboration launch `name` and `role` with a single `title`.
-- Runtime & CLI: schedule node event log compaction with bounded window retention, and answer `workspace.readFile` conditionally on git blob IDs.
-- Sidebar & Mobile: spin open or remote session rows while a send is pending, and request `cutRows` on every phone transcript window read.
-
-### Fixed
-
-- Bots & Chat: suppress unseen state for bot-controlled sessions, anchor bot emoji reactions cleanly, preserve group avatar contrast, align Bot DM font scaling and bubble spacing, keep code blocks inside bot bubbles, resolve ACP harness controls in automation prompts, mark unhydrated scoped session stubs before loading transcripts, and stop scaling `--container-4xl` on wide transcripts.
-- Chat & Runtime: hold streaming replies and compacted tails in place across paged and out-of-order window updates, keep long remote replies and answered `AskUserQuestion` cards whole, anchor running tool timers on `startedAt`, follow remote terminal topics from the node head, bound every topic catch-up read, treat deleted node worktrees as read-only, prune wrong-libc packages after remote node install, and stop the source-control store from reloading opened files.
-- Tests & CI: shard desktop tests across four runners, and fix stale collaboration/bot test expectations and scoped session leaks.
-
-### Performance
-
-- Desktop & Chat: cache conditional remote project file reads and name held transcript runs by a single manifest.
-
-## [0.87.0-alpha.2] - 2026-11-30
-
-### Added
-
-- Bots: add bubble chat layout, multi-select and message forwarding to bots or rooms, per-actor sticker emoji reactions with radial ring picker, `More emojis` picker, and `message_react` tool.
-- Bots: authorize main bot projects, add SVG avatars, render full work sessions in bot panel tabs with maximize/restore, list bot work sessions under target projects in the sidebar, open session chips inside bot panel tabs, and encourage parallel work sessions.
-- Layout: store activity panel side separately for bot and session modes, and restore the terminal panel defaulting to `~`.
-- Runtime: offer a remote node checkout's git remotes as checkout sources.
-
-### Fixed
-
-- Bots: refine bubble spacing, reaction ring hover/cooldown behavior, avatar corner status/unread badges, non-closable home tab, collapsed tasks header, enabled harness filtering, and disallow reacting to own messages.
-- Remote & Chat: keep background bash signals in remote transcript projection, send streaming oversized tool calls as running headers, and preserve restored remote tool bodies across live row updates.
-- Tests: update `database-migrations-policy` allowlist for `bot_message_reactions` constraint rebuild and align `WorkDirIndicator` test with remote checkout sources.
-
-## [0.87.0-alpha.1] - 2026-11-29
-
-### Added
-
-- Bots: add the main bot, bot homes, custom bot tools, checkouts/work sessions, routines/heartbeats with result cards, multi-bot rooms, fork-based self-learning reviews, pre-compaction memory saving, managed sandboxes, portable home export/import, and a redesigned desktop bot sidebar, panel, and composer UX.
-- Bots (Remote & Mobile): run bot home threads, routines, and work sessions on paired nodes, carry bot MCP servers across harnesses, show desktop bots in the phone workspace, and manage node bot routines and unread state from the desktop.
-- Notifications & Relay: add phone push notifications (`expo-notifications`), webhook, text, and call delivery via `notify_user`, forward desktop pushes to phones through the relay, and open pushed sessions directly on mobile.
-
-### Changed
-
-- Collaboration: remove saved agent profiles (`BREAKING CHANGE`).
-- Desktop: share direct node pairing beyond the local lab.
-
-### Fixed
-
-- Remote & CLI: keep slow SSH links alive through health probes, forward `systemPromptAppend` on node sessions, keep bot tool descriptors aligned with the host-action catalog, and forward `skip_transcript` on shared Claude mapper `task_started` events.
-- Chat: name node slash command output after the sent command and show remote background bash headers in the activity panel.
-
-### Performance
-
-- Chat & Runtime: open remote chats on the visible screen first, skip redundant session state fetches on return, and compress plain node WebSocket frames with `permessage-deflate`.
-
-### Tests
-
-- Desktop & CLI: add a first-paint payload benchmark for remote chats, and align bot, app settings, density, and environment management tests with current behavior.
-
-## [0.87.0-alpha] - 2026-11-29
-
-### Added
-
-- Browser: add opt-in multi-profile isolation and agent sharing, open remote node localhost targets in the built-in browser, and move the loopback target indicator into the omnibox icon.
-- Terminal: support running `terminal_*` agent tools on remote nodes.
-- Collaboration: add `session_collab_detach` to release a spawned child session.
-- Chat: unify GitHub issue/PR links and mention chips, add a handoff-to-new-session action in the message fork menu, and add numeric tool badges and zoom shortcuts to the image editor.
-- Session: add Antigravity goal tracking and indicator support.
-- Desktop: archive removed projects by default and purge asynchronously.
-
-### Fixed
-
-- Remote nodes: tolerate slow SSH handshakes, share one-shot connections, recover faster after sleep or network changes, keep sockets open while receiving large frames, and preserve host action results across reconnects.
-- Remote sessions: align remote harness defaults with desktop, adopt the desktop top-ranked harness on mobile connect, enable built-in mention capabilities on headless nodes, keep remote child live settings on wake, and name/link remote launch tasks to their parent.
-- Claude: interrupt and answer prompts raised by self-woken turns on remote nodes.
-- Chat & Session: preserve the ACP model catalog in side chat, clear prewarmed provider sessions on unsent `cwd` switches, and raise the scroll-to-bottom button above hovered transcript blocks.
-- Providers & Sidebar: hide third-party providers on non-API-key harnesses, and defer sidebar height rebalancing during toggle double-clicks.
-
-### Tests
-
-- Desktop & CLI: add browser profile contract fixtures, update `mention-refs` and browser legacy tool count expectations, and mock the ACP model catalog in `suggested-task` integration tests.
 
 ## [0.86.0] - 2026-11-27
 

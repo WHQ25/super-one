@@ -1,6 +1,6 @@
 # Cursor SDK integration
 
-Pin: `@cursor/sdk` `1.3.1` · Ledger version: `1.3.1` partial · Last updated: 2026-11-15
+Pin: `@cursor/sdk` `1.5.3` · Ledger version: `1.5.3` partial · Last updated: 2026-12-03
 
 ## Upstream
 
@@ -37,6 +37,7 @@ local custom SDK tool is the question bridge.
 
 | Version | Date | Status | Upgrade doc | Commit |
 |---|---|---|---|---|
+| 1.5.3 | 2026-12-03 | executed | [1.5.3.md](upgrades/1.5.3.md) | |
 | 1.3.1 | 2026-11-15 | executed | [1.3.1.md](upgrades/1.3.1.md) | uncommitted |
 | 1.0.30 | 2026-09-05 | executed | — | `8dbf37fd7` (dependency group bump) |
 | 1.0.27 | 2026-08-12 | executed | — | `91ce4bff0` |

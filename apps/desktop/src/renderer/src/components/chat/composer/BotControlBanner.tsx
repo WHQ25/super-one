@@ -19,9 +19,9 @@ function BotLinkButton({
       type="button"
       disabled={busy}
       onClick={onOpenBot}
-      className="inline-flex min-w-0 max-w-full cursor-pointer items-center gap-x-1.5 align-middle font-medium text-foreground/90 underline-offset-2 hover:text-foreground hover:underline disabled:cursor-default disabled:opacity-50"
+      className="inline-flex min-w-0 max-w-full cursor-pointer items-baseline gap-x-1.5 align-baseline font-medium text-foreground/90 underline-offset-2 hover:text-foreground hover:underline disabled:cursor-default disabled:opacity-50"
     >
-      <BotMascotAvatar bot={botSource} size="xs" interactive={false} className="size-4 shrink-0 rounded-sm" />
+      <BotMascotAvatar bot={botSource} size="xs" interactive={false} className="size-4 shrink-0 self-center rounded-sm" />
       <span className="min-w-0 break-words">{children}</span>
     </button>
   )
@@ -40,7 +40,7 @@ export function BotControlBanner({
 }) {
   const { t } = useTranslation()
   return (
-    <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 px-4 py-3 text-center text-sm text-muted-foreground" role="status">
+    <div className="flex flex-wrap items-baseline justify-center gap-x-2 gap-y-0.5 px-4 py-3 text-center text-sm text-muted-foreground" role="status">
       <span className="min-w-0 max-w-full break-words">
         <Trans
           i18nKey="chat.botControl.controlling"

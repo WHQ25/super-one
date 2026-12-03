@@ -147,6 +147,7 @@ import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilit
 import { BotReviewer } from './bots/bot-review'
 import { BotRoutineRunner } from './bots/bot-routines'
 import { BotToolsReloader } from './bots/bot-tools-reload'
+import { BotVoiceCoordinator, setBotVoiceCoordinator } from './bots/bot-voice'
 import { syncBotMiniApps } from './bots/bot-miniapp-sync'
 import { getRoomFloor, RoomFloor, setRoomFloor } from './bots/bot-rooms'
 import { BotWorkRequests, getBotWorkRequests, setBotWorkRequests } from './bots/bot-work-requests'
@@ -775,6 +776,16 @@ configureBotService({
   },
 })
 botReviewer = new BotReviewer({ sessions: sessionManager, bots: getBotService()!, superoneHome, remoteThread: (bot, sessionId) => nodeReviewThread(bot, sessionId, superoneHome), baselines: { get: botReviewBaseline, set: setBotReviewBaseline } })
+const botVoiceCoordinator = new BotVoiceCoordinator({
+  sessions: sessionManager,
+  bots: getBotService()!,
+  reviewer: botReviewer,
+})
+setBotVoiceCoordinator(botVoiceCoordinator)
+sessionManager.realtimeVoice.onCallLifecycle((ev) => {
+  if (ev.type === 'started') botVoiceCoordinator.handleCallStarted(ev.sessionId)
+  else botVoiceCoordinator.handleCallEnded(ev.sessionId)
+})
 botToolsReloader = new BotToolsReloader({
   bots: getBotService()!,
   sessions: sessionManager,

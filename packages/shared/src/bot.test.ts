@@ -316,4 +316,62 @@ describe('heartbeat folding and digests', () => {
     expect(formatForwardedTranscript([{ id: '1', senderName: 'You', content: 'Hi' }]))
       .toBe('[Forwarded messages]\n\n**You**:\nHi')
   })
+
+  it('includes voice instructions in botSystemPrompt for voice role', async () => {
+    const { botSystemPrompt: promptFn } = await import('./bot')
+    const prompt = promptFn({
+      spec: { name: 'Ops', description: 'Keeps CI green.' },
+      isMain: false,
+      role: 'voice',
+      homePath: '/b/1',
+      soulPath: '/b/1/SOUL.md',
+      userPath: '/b/shared/USER.md',
+      memoryPath: '/b/1/memory',
+    })
+    expect(prompt).toContain('live voice call')
+  })
+
+  it('builds a bounded Home Thread context preamble and skips system/botNotice rows', async () => {
+    const { botVoiceContextPreamble } = await import('./bot')
+    expect(botVoiceContextPreamble([])).toBeUndefined()
+    const preamble = botVoiceContextPreamble([
+      { id: 'n1', role: 'assistant', status: 'complete', providerId: 'system', createdAt: '', content: [{ type: 'text', text: 'Learned' }], metadata: { botNotice: { kind: 'learned', botId: 'b1', notes: [] } } },
+      { id: 'u1', role: 'user', status: 'complete', providerId: 'claude', createdAt: '', content: [{ type: 'text', text: 'Check main branch' }] },
+      { id: 'a1', role: 'assistant', status: 'complete', providerId: 'claude', createdAt: '', content: [{ type: 'text', text: 'Main is green.' }] },
+    ])
+    expect(preamble).toContain('<superone-bot-home-context>')
+    expect(preamble).toContain('- User: Check main branch')
+    expect(preamble).toContain('- Assistant: Main is green.')
+    expect(preamble).not.toContain('Learned')
+  })
+
+  it('summarizes voice calls and formats durations', async () => {
+    const { formatVoiceCallDuration, summarizeBotVoiceCall } = await import('./bot')
+    expect(formatVoiceCallDuration(5_000)).toBe('00:05')
+    expect(formatVoiceCallDuration(138_000)).toBe('02:18')
+    expect(formatVoiceCallDuration(3_912_000)).toBe('1:05:12')
+
+    const withMessages = summarizeBotVoiceCall({
+      segments: [
+        { role: 'user', text: 'How is CI?' },
+        { role: 'user', text: 'Check release too.' },
+        { role: 'assistant', text: 'Let me check.' },
+      ],
+      messages: [
+        { id: 'u1', role: 'user', status: 'complete', providerId: 'claude', createdAt: '', content: [{ type: 'text', text: 'delegated' }] },
+        { id: 'a1', role: 'assistant', status: 'complete', providerId: 'claude', createdAt: '', content: [{ type: 'text', text: '<spoken>CI is green.</spoken> Main and release both passed.' }] },
+      ],
+      durationMs: 65_000,
+    })
+    expect(withMessages.turns).toBe(1)
+    expect(withMessages.cardSummary).toBe('Main and release both passed.')
+    expect(withMessages.digestSummary).toContain('Duration 01:05')
+    expect(withMessages.digestSummary).toContain('User: How is CI? Check release too.')
+    expect(withMessages.digestSummary).toContain('Outcome: Main and release both passed.')
+
+    const emptyCall = summarizeBotVoiceCall({ segments: [], messages: [], durationMs: 3_000 })
+    expect(emptyCall.turns).toBe(0)
+    expect(emptyCall.cardSummary).toBeUndefined()
+    expect(emptyCall.digestSummary).toBe('Voice call ended with no transcript.')
+  })
 })

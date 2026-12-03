@@ -549,6 +549,7 @@ export interface Session {
    * content for human observers). Dedupes by message id.
    */
   appendTranscriptMessage(message: import('@superone/shared/agent-types').ChatMessage): void
+  upsertTranscriptMessage(message: import('@superone/shared/agent-types').ChatMessage): void
   injectTaskNotification(content: string): Promise<void>
   /** Resolves once the wake is admitted and rejects when it is not; does not wait for its turn. */
   admitTaskNotification(content: string, opts?: TaskNotificationAdmissionOptions): Promise<void>

@@ -644,7 +644,7 @@ export function isBotControlledSession(sessionId: string): boolean {
     .get(sessionId) as { bot_id: string | null; bot_role: string | null; bot_control: string | null } | undefined
   if (!row?.bot_id) return false
   if (row.bot_role === 'work') return row.bot_control !== 'user'
-  return row.bot_role === 'run' || row.bot_role === 'room'
+  return row.bot_role === 'run' || row.bot_role === 'room' || row.bot_role === 'voice'
 }
 
 export function setBotSessionControl(sessionId: string, control: 'bot' | 'user'): void {

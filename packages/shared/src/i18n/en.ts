@@ -3583,6 +3583,13 @@ export type Messages = {
         quiet: string
         ran: string
       }
+      voice: {
+        title: string
+        live: string
+        durationLabel: string
+        open: string
+        emptyThread: string
+      }
       changes: {
         added: string
         updated: string
@@ -10090,6 +10097,13 @@ export const en: Messages = {
       heartbeat: {
         quiet: 'nothing to report',
         ran: 'ran in this thread',
+      },
+      voice: {
+        title: 'Voice Call',
+        live: 'In Call',
+        durationLabel: 'Voice Call',
+        open: 'View Transcript',
+        emptyThread: 'No session activity recorded.',
       },
       changes: {
         added: 'new',

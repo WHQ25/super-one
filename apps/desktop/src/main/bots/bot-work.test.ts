@@ -158,6 +158,12 @@ describe('work sessions in the bot\'s environment', () => {
     expect(parallelRule).toContain('session_collab_request')
   })
 
+  it('instructs the bot to settle finished worker sessions with session_cleanup rather than detaching', () => {
+    const joined = BOT_WORK_PROTOCOL.join('\n')
+    expect(joined).toContain('session_cleanup')
+    expect(joined).toContain('do not use `session_collab_detach` for cleanup')
+  })
+
   it('strips additionalDirectories from worker launch configs', async () => {
     const [prepared] = await prepareBotLaunches(bot, [launch({ cwd: repo, additionalDirectories: ['/etc', repo] } as never)])
     expect('additionalDirectories' in prepared!.config).toBe(false)
@@ -180,5 +186,9 @@ describe('work sessions in the bot\'s environment', () => {
     expect(botWorkProtocol({ isMain: false, role: 'home', projectPaths: [] })).toEqual(BOT_WORK_PROTOCOL)
     expect(botWorkProtocol({ isMain: true, role: 'run', projectPaths: ['/repos/a'] })).toEqual(BOT_WORK_PROTOCOL)
     expect(botWorkProtocol({ isMain: false, role: 'room', projectPaths: ['/repos/a'] })).toEqual(BOT_WORK_PROTOCOL)
+
+    const mainVoice = botWorkProtocol({ isMain: true, role: 'voice' }).join('\n')
+    expect(mainVoice).toContain('Delegate longer or heavier tasks to worker sessions')
+    expect(mainVoice).toContain('directly inspect and edit added project main worktrees')
   })
 })

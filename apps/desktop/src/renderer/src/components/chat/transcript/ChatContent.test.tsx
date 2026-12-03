@@ -55,7 +55,15 @@ const hoisted = vi.hoisted(() => {
     preferredProvider: 'claude',
     acpAgentId: null,
   }
-  const scope: { value: { projectPath: string; sessionId: string } | null } = { value: null }
+  const scope: {
+    value: {
+      projectPath: string
+      sessionId: string
+      plainSession?: boolean
+      preferVoiceView?: boolean
+      readOnly?: boolean
+    } | null
+  } = { value: null }
   // Counts distinct scroll-area DOM nodes ever mounted. A key change forces React
   // to unmount the old node and mount a new one, so a fresh node = a remount.
   const seenScrollNodes = new WeakSet<object>()
@@ -271,6 +279,7 @@ it('discards the outgoing approval snapshot when switching sessions, even if req
 })
 
 afterEach(() => {
+  hoisted.scope.value = null
   hoisted.sessionState.draftRemoteDeviceId = null
   hoisted.isRemoteLocked.value = false
   useCodexRealtimeViewStore.setState({ sessions: {} })
@@ -1534,6 +1543,54 @@ describe('ChatContent scroll indicator height and action stacking context', () =
     const scrollBtn = container.querySelector('svg.lucide-arrow-down')?.closest('[data-motion-tag="button"]')
     expect(scrollBtn).not.toBeNull()
     expect(scrollBtn).toHaveClass('z-40')
+  })
+
+  it('keeps readOnly voice sessions free of any composer across both voice and thread views', async () => {
+    hoisted.sessionState._worktreeRemoved = false
+    hoisted.sessionState.messages = []
+    hoisted.sessionState.session = { sessionId: 'sid-1' }
+    hoisted.sessionState._historyHydrated = true
+    hoisted.sessionState.sessionProvider = 'codex'
+    hoisted.sessionState.preferredProvider = 'codex'
+    hoisted.scope.value = {
+      projectPath: '/tmp/project',
+      sessionId: 'sid-1',
+      plainSession: true,
+      preferVoiceView: true,
+      readOnly: true,
+    }
+    const timeline = {
+      segments: [{
+        id: 'voice-1', realtimeSessionId: 'rt-1', role: 'user' as const,
+        text: 'Voice request', localOrder: 10,
+      }],
+      threadMessages: [{
+        id: 'thread-msg-1',
+        role: 'assistant' as const,
+        status: 'complete' as const,
+        content: [{ type: 'text' as const, text: 'Thread delegation note' }],
+        createdAt: '',
+        providerId: 'codex',
+      }],
+      activeRealtimeSessionId: null,
+      hasTimeline: true,
+    }
+    useCodexRealtimeViewStore.getState().setTimeline('sid-1', timeline)
+    Object.assign(window.agent, {
+      loadRealtimeTimeline: vi.fn(async () => timeline),
+      getRealtimeTimeline: vi.fn(async () => timeline),
+    })
+
+    const { rerender } = renderContent()
+    expect(await screen.findByText('Voice request')).toBeInTheDocument()
+    expect(screen.queryByTestId('composer-slot')).toBeNull()
+    expect(screen.queryByTestId('chat-input')).toBeNull()
+
+    act(() => useCodexRealtimeViewStore.getState().setView('sid-1', 'thread'))
+    rerender(<ChatContent scrollViewportRef={createRef<HTMLDivElement>()} />)
+    expect(screen.getByText('Thread delegation note')).toBeInTheDocument()
+    expect(screen.queryByTestId('composer-slot')).toBeNull()
+    expect(screen.queryByTestId('chat-input')).toBeNull()
   })
 })
 

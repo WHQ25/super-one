@@ -89,20 +89,42 @@ export function reduceLifecycle(
       const pendingAsyncQuestions = session.pendingAsyncQuestions?.filter(q => q.request.requestId !== event.message.id)
       if (session.messages.some((m) => m.id === event.message.id)) {
         const incomingMeta = event.message.metadata
+        const hasModelPatch = Boolean(incomingMeta && (incomingMeta.model !== undefined || incomingMeta.modelChange !== undefined))
+        const hasBotNotice = Boolean(incomingMeta?.botNotice)
         let mergedMessages: typeof session.messages | undefined
-        if (incomingMeta && (incomingMeta.model !== undefined || incomingMeta.modelChange !== undefined)) {
-          mergedMessages = session.messages.map((m) => {
+        if (hasModelPatch || hasBotNotice) {
+          let changed = false
+          const nextMessages = session.messages.map((m) => {
             if (m.id !== event.message.id) return m
-            if (m.metadata?.model === incomingMeta.model && m.metadata?.modelChange === incomingMeta.modelChange) return m
-            return {
-              ...m,
-              metadata: {
-                ...m.metadata,
-                ...(incomingMeta.model !== undefined ? { model: incomingMeta.model } : {}),
-                ...(incomingMeta.modelChange !== undefined ? { modelChange: incomingMeta.modelChange } : {}),
-              },
+            let next = m
+            if (hasModelPatch && (m.metadata?.model !== incomingMeta?.model || m.metadata?.modelChange !== incomingMeta?.modelChange)) {
+              changed = true
+              next = {
+                ...next,
+                metadata: {
+                  ...next.metadata,
+                  ...(incomingMeta?.model !== undefined ? { model: incomingMeta.model } : {}),
+                  ...(incomingMeta?.modelChange !== undefined ? { modelChange: incomingMeta.modelChange } : {}),
+                },
+              }
             }
+            if (hasBotNotice && (
+              JSON.stringify(m.metadata?.botNotice) !== JSON.stringify(incomingMeta?.botNotice)
+              || JSON.stringify(m.content) !== JSON.stringify(event.message.content)
+            )) {
+              changed = true
+              next = {
+                ...next,
+                content: event.message.content,
+                metadata: {
+                  ...next.metadata,
+                  botNotice: incomingMeta!.botNotice,
+                },
+              }
+            }
+            return next
           })
+          if (changed) mergedMessages = nextMessages
         }
         return {
           ...(pendingAsyncQuestions ? { pendingAsyncQuestions } : {}),

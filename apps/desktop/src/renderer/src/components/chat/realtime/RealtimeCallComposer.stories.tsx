@@ -16,6 +16,9 @@ interface PreviewProps {
   state: RealtimeCallState
   activity?: RealtimeCallActivity
   captions?: boolean
+  showLiveCaptions?: boolean
+  userCaption?: string
+  assistantCaption?: string
   muted?: boolean
   width?: number
   otherSession?: boolean
@@ -23,7 +26,19 @@ interface PreviewProps {
   interrupted?: boolean
 }
 
-function Preview({ state, activity = 'listening', captions = false, muted = false, width = 620, otherSession = false, paused = false, interrupted = false }: PreviewProps) {
+function Preview({
+  state,
+  activity = 'listening',
+  captions = false,
+  showLiveCaptions = false,
+  userCaption,
+  assistantCaption,
+  muted = false,
+  width = 620,
+  otherSession = false,
+  paused = false,
+  interrupted = false,
+}: PreviewProps) {
   useMemo(() => {
     mockIpc('app', 'getMediaServerPort', async () => 7792)
     mockIpc('app', 'trace', () => {})
@@ -52,10 +67,20 @@ function Preview({ state, activity = 'listening', captions = false, muted = fals
       paused, pauseReason: paused ? interrupted ? 'interrupted' : 'manual' : null, resuming: false,
     })
     realtimeVoiceAudioLevels.publish({ input: activity === 'user-speaking' ? 0.08 : 0, output: activity === 'assistant-speaking' ? 0.12 : 0 })
-    if (captions) {
+    if (captions || userCaption || assistantCaption) {
       const store = useCodexRealtimeViewStore.getState()
-      store.startTranscriptItem(sessionId, { itemId: 'u', realtimeSessionId: 'rt', role: 'user', text: 'Please check the changes and keep me updated. 请帮我检查改动，并告诉我进展。' })
-      store.startTranscriptItem(sessionId, { itemId: 'a', realtimeSessionId: 'rt', role: 'assistant', text: 'I am checking the changes. I will let you know when it is ready. 正在检查这些改动，完成后会告诉你。' })
+      const resolvedUser = userCaption ?? (captions ? 'Please check the changes and keep me updated. 请帮我检查改动，并告诉我进展。' : undefined)
+      const resolvedAssistant = assistantCaption ?? (captions ? 'I am checking the changes. I will let you know when it is ready. 正在检查这些改动，完成后会告诉你。' : undefined)
+      if (resolvedUser !== undefined) {
+        if (resolvedAssistant !== undefined && showLiveCaptions) {
+          store.completeTranscriptItem(sessionId, { itemId: 'u', realtimeSessionId: 'rt', role: 'user', text: resolvedUser })
+        } else {
+          store.startTranscriptItem(sessionId, { itemId: 'u', realtimeSessionId: 'rt', role: 'user', text: resolvedUser })
+        }
+      }
+      if (resolvedAssistant !== undefined) {
+        store.startTranscriptItem(sessionId, { itemId: 'a', realtimeSessionId: 'rt', role: 'assistant', text: resolvedAssistant })
+      }
     }
     setReady(true)
     return () => {
@@ -63,13 +88,16 @@ function Preview({ state, activity = 'listening', captions = false, muted = fals
       useCodexRealtimeViewStore.setState({ sessions: {} })
       useChatStore.setState(previous)
     }
-  }, [activity, captions, muted, state, paused, interrupted])
+  }, [activity, assistantCaption, captions, muted, showLiveCaptions, state, paused, interrupted, userCaption])
   return (
     <div data-testid="voice-ui-preview" className="@container flex max-w-full flex-col bg-card" style={{ width, height: captions ? 420 : undefined }}>
       {ready && <TooltipProvider>
-        {captions && <CodexRealtimeTranscript sessionId={sessionId} scrollViewportRef={viewportRef} liquidGlass={false} threadMessages={[]} sessionStatus="idle" needsDecision={false} />}
-        <RealtimeCallComposer onPlayback={() => useRealtimeCallStore.setState(current => ({ paused: !current.paused, pauseReason: current.paused ? null : 'manual' }))}
-          onStop={() => useRealtimeCallStore.setState({ state: 'stopping' })} />
+        {captions && !showLiveCaptions && <CodexRealtimeTranscript sessionId={sessionId} scrollViewportRef={viewportRef} liquidGlass={false} threadMessages={[]} sessionStatus="idle" needsDecision={false} />}
+        <RealtimeCallComposer
+          showLiveCaptions={showLiveCaptions}
+          onPlayback={() => useRealtimeCallStore.setState(current => ({ paused: !current.paused, pauseReason: current.paused ? null : 'manual' }))}
+          onStop={() => useRealtimeCallStore.setState({ state: 'stopping' })}
+        />
         {otherSession && <ComposerVoiceEntry harness="codex" projectPath={projectPath} sessionId="new-session" />}
       </TooltipProvider>}
     </div>
@@ -115,3 +143,36 @@ export const MicrophoneShortcutAndOtherSession: Story = { render: () => <Preview
 /** The call bar stays bounded instead of stretching across a wide chat pane. */
 export const WideDesktop: Story = { render: () => <Preview state="active" activity="assistant-speaking" captions width={1120} /> }
 export const NarrowListening: Story = { render: () => <Preview state="active" width={320} /> }
+export const BotVoiceLiveCaptions: Story = {
+  render: () => (
+    <Preview
+      state="active"
+      activity="assistant-speaking"
+      showLiveCaptions
+      userCaption="帮我看看今天有哪些未完成的任务？"
+      assistantCaption="正在帮你查看今天的待办事项，请稍等。"
+    />
+  ),
+}
+export const BotVoiceUserSpeakingCaption: Story = {
+  render: () => (
+    <Preview
+      state="active"
+      activity="user-speaking"
+      showLiveCaptions
+      userCaption="把刚才那个接口改成支持分页…"
+    />
+  ),
+}
+export const BotVoiceLiveCaptionsNarrow: Story = {
+  render: () => (
+    <Preview
+      state="active"
+      activity="assistant-speaking"
+      showLiveCaptions
+      userCaption="帮我看看今天有哪些未完成的任务？"
+      assistantCaption="正在帮你查看今天的待办事项，目前有三个任务需要处理。"
+      width={320}
+    />
+  ),
+}

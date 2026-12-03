@@ -34,7 +34,8 @@ import { createBotCheckout, isBotCheckoutPath } from './bot-checkouts'
 import { getBotWorkRequests } from './bot-work-requests'
 import type { BotService } from './bot-service'
 
-const WORK_SESSION_RULE = '- Work sessions run in your environment with your memory, report back to you with session_collab_send, and need no approval to start. They start in auto mode unless you name another, and never above your own permission mode. Settle or remove the ones you no longer need.'
+const WORK_SESSION_RULE =
+  '- Work sessions run in your environment with your memory, report back to you with session_collab_send, and need no approval to start. They start in auto mode unless you name another, and never above your own permission mode. When a finished work session is no longer needed, settle it with `session_cleanup({ action: "settle", sessionIds: [...] })` (or remove it with `action: "delete"`) so it leaves the active session list; do not use `session_collab_detach` for cleanup, as detaching only stops supervision and leaves the session active for the user.'
 const WORK_REQUEST_RULE = '- When a work session waits on a permission prompt, a question or a plan, the host gives you a turn with the request and you decide it with work_session_answer. You answer for what you allow; a request that needs the user stays with the user.'
 const PARALLEL_WORK_RULE = '- Parallelize independent work: whenever tasks span multiple projects, branches, or independent modules/investigations without data dependencies, launch multiple work sessions concurrently (e.g. multiple entries in a single session_collab_request call) instead of serializing them; each receives its own isolated checkout.'
 const HOME_DELEGATION_RULE = '- Delegate longer or heavier tasks to worker sessions (`session_collab_request`): keep your Home Thread for quick answers, lookups, bot management, and small 1–2 file edits without long build/test loops; hand off multi-file features, refactors, debugging, or test/build runs to worker sessions once the goal is clear so the Home Thread stays responsive without forcing the user to steer and preserves its context window.'
@@ -54,7 +55,7 @@ export function botWorkProtocol(input: {
   projectPaths?: readonly string[]
 }): string[] {
   const projectPaths = input.projectPaths ?? []
-  if (input.role === 'home' && (input.isMain || projectPaths.length > 0)) {
+  if ((input.role === 'home' || input.role === 'voice') && (input.isMain || projectPaths.length > 0)) {
     const scopeLine = input.isMain
       ? '- In your Home Thread, you may directly inspect and edit added project main worktrees on this machine for small, focused edits without launching a work session.'
       : `- In your Home Thread, your added project main worktrees (${projectPaths.join(', ')}) are available for direct small, focused edits without starting a work session.`

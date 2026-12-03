@@ -24,8 +24,8 @@ vi.mock('@/components/bots/use-active-bot', async (importOriginal) => {
 })
 
 vi.mock('../ChatMessage', () => ({
-  ChatMessage: ({ message }: { message: ChatMessage }) => (
-    <div data-testid="plain-chat-message">{message.id}</div>
+  ChatMessage: ({ message, hideUserActions }: { message: ChatMessage; hideUserActions?: boolean }) => (
+    <div data-testid="plain-chat-message" data-hide-user-actions={hideUserActions ? 'true' : 'false'}>{message.id}</div>
   ),
   CompactingIndicator: () => null,
   CompactIndicator: () => null,
@@ -197,5 +197,29 @@ describe('ChatTranscriptBody bot DM fallback outside SessionScopeProvider', () =
 
     expect(screen.getAllByTestId('plain-chat-message')).toHaveLength(2)
     expect(screen.queryByTestId('bot-dm-message')).toBeNull()
+  })
+
+  it('shows read-only empty state instead of suggestions and hides user actions when readOnly is true', () => {
+    render(
+      <SessionScopeProvider value={{ projectPath: BOT_HOME, sessionId: 'voice-1', plainSession: true, readOnly: true }}>
+        {renderBody([], 'voice-1')}
+      </SessionScopeProvider>,
+    )
+
+    expect(screen.getByRole('status')).toHaveTextContent('No session activity recorded.')
+    expect(screen.queryByTestId('chat-suggestions')).toBeNull()
+    expect(screen.queryByTestId('bot-empty-state')).toBeNull()
+
+    cleanup()
+
+    render(
+      <SessionScopeProvider value={{ projectPath: BOT_HOME, sessionId: 'voice-1', plainSession: true, readOnly: true }}>
+        {renderBody(makeMessages(), 'voice-1')}
+      </SessionScopeProvider>,
+    )
+
+    for (const row of screen.getAllByTestId('plain-chat-message')) {
+      expect(row).toHaveAttribute('data-hide-user-actions', 'true')
+    }
   })
 })

@@ -5,6 +5,8 @@ import type { Session } from '../session/types'
 import { runHostReaction } from '../session/control-context'
 
 export type VoiceEndpoint = { id: string; deviceId?: string; onDisconnect?: (listener: () => void) => () => void; send(signal: VoiceSignal): void }
+export type VoiceCallLifecycleEvent = { type: 'started' | 'ended'; sessionId: string; projectPath: string }
+export type VoiceCallLifecycleListener = (event: VoiceCallLifecycleEvent) => void
 
 export function voiceCapability(session: { snapshot: Pick<Session['snapshot'], 'harnessId'>; getApiProviderId: Session['getApiProviderId'] } | null | undefined) {
   if (!session) return voiceSupport(null)
@@ -17,10 +19,25 @@ export function voiceCapability(session: { snapshot: Pick<Session['snapshot'], '
  */
 export class RealtimeVoiceHost {
   private readonly admission = new VoiceAdmissionHost()
+  private readonly lifecycleListeners = new Set<VoiceCallLifecycleListener>()
   private bound: { session: Session | null; endpoint: VoiceEndpoint; attemptId: string } | null = null
   private disconnectTimer?: ReturnType<typeof setTimeout>
 
   get epoch(): string { return this.admission.epoch }
+
+  onCallLifecycle(listener: VoiceCallLifecycleListener): () => void {
+    this.lifecycleListeners.add(listener)
+    return () => { this.lifecycleListeners.delete(listener) }
+  }
+
+  private emitCallLifecycle(event: VoiceCallLifecycleEvent): void {
+    for (const listener of this.lifecycleListeners) {
+      try {
+        listener(event)
+      } catch {
+      }
+    }
+  }
 
   private clearDisconnect(): void {
     clearTimeout(this.disconnectTimer)
@@ -46,6 +63,7 @@ export class RealtimeVoiceHost {
   start(session: Session, endpoint: VoiceEndpoint, attemptId: string, request: RealtimeVoiceStartRequest): VoiceStatus {
     return this.admission.start(this.seat(session, endpoint), attemptId, request, (control) => {
       this.bound = { session, endpoint, attemptId }
+      this.emitCallLifecycle({ type: 'started', sessionId: session.id, projectPath: session.projectPath })
       const release = session.retainRealtimeVoice(endpoint.deviceId)
       const proof = session.lease.current
       const unsubscribe = session.onRealtimeSignal((event) => control.receive(event))
@@ -66,6 +84,7 @@ export class RealtimeVoiceHost {
           lifecycle()
           windowCleanup?.()
           release()
+          this.emitCallLifecycle({ type: 'ended', sessionId: session.id, projectPath: session.projectPath })
         },
       }
     })
@@ -78,6 +97,7 @@ export class RealtimeVoiceHost {
   startShell(session: Session, endpoint: VoiceEndpoint, attemptId: string, link: VoiceLink): VoiceStatus {
     return this.admission.startShell(this.seat(session, endpoint), attemptId, () => {
       this.bound = { session, endpoint, attemptId }
+      this.emitCallLifecycle({ type: 'started', sessionId: session.id, projectPath: session.projectPath })
       const release = session.retainRealtimeVoice(endpoint.deviceId)
       const proof = session.lease.current
       const lifecycle = session.onLifecycle((event) => {
@@ -97,6 +117,7 @@ export class RealtimeVoiceHost {
           windowCleanup?.()
           release()
           link.release?.()
+          this.emitCallLifecycle({ type: 'ended', sessionId: session.id, projectPath: session.projectPath })
         },
       }
     })

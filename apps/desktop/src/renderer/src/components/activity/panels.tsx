@@ -98,8 +98,8 @@ function BotHomeDockPanel(props: IDockviewPanelProps<{ botId: string }>) {
   )
 }
 
-function BotSessionDockPanel(props: IDockviewPanelProps<{ projectPath: string; sessionId: string }>) {
-  const { projectPath, sessionId } = props.params
+function BotSessionDockPanel(props: IDockviewPanelProps<{ projectPath: string; sessionId: string; preferVoiceView?: boolean; readOnly?: boolean }>) {
+  const { projectPath, sessionId, preferVoiceView, readOnly } = props.params
   const liveTitle = useChatStore((s) => (
     s.projectSessions[projectPath]?.sessions?.find((x) => x.sessionId === sessionId)?.title
   ))
@@ -116,7 +116,18 @@ function BotSessionDockPanel(props: IDockviewPanelProps<{ projectPath: string; s
     }
   }, [props.api, resolvedTitle])
 
-  return <SessionPane scope={{ projectPath, sessionId, plainSession: true }} className="h-full" />
+  return (
+    <SessionPane
+      scope={{
+        projectPath,
+        sessionId,
+        plainSession: true,
+        ...(preferVoiceView ? { preferVoiceView: true } : {}),
+        ...(readOnly ? { readOnly: true } : {}),
+      }}
+      className="h-full"
+    />
+  )
 }
 
 function BotSettingsDockPanel(props: IDockviewPanelProps<{ botId: string }>) {

@@ -279,6 +279,8 @@ function ChatComposerSlot({
   openedComposer,
   continuation,
   showRealtimeComposer,
+  showRealtimeLiveCaptions,
+  microphoneShortcutEnabled,
   publishComposerOverhang,
 }: {
   containerRef: React.RefObject<HTMLDivElement | null>
@@ -293,6 +295,8 @@ function ChatComposerSlot({
   openedComposer: Parameters<typeof renderComposer>[2]['openedComposer']
   continuation: Parameters<typeof renderComposer>[2]['continuation']
   showRealtimeComposer: boolean
+  showRealtimeLiveCaptions: boolean
+  microphoneShortcutEnabled: boolean
   publishComposerOverhang: (px: number) => void
 }) {
   const activeBot = useBotForProject(projectPath)
@@ -330,7 +334,8 @@ function ChatComposerSlot({
         showTodoPopup: !activeBot,
         autoFocusOnMount: composerFocus.autoFocusOnMount,
         onBaseComposerMounted: composerFocus.onBaseComposerMounted,
-        microphoneShortcutEnabled: showRealtimeComposer && !appConsent,
+        microphoneShortcutEnabled,
+        showLiveCaptions: showRealtimeLiveCaptions,
         decision,
         appConsent: consentHead,
         appInput,
@@ -374,7 +379,13 @@ export function ChatContent({ scrollViewportRef, showScrollButton = false, scrol
     : null, [remoteConnectionId, displayedSessionId])
   const sessionHarness = resolveProvider({ sessionProvider, preferredProvider })
   const isCodexSession = sessionHarness === 'codex'
-  useCodexConversationActivation({ sessionId: displayedSessionId, projectPath, enabled: true, foreground })
+  useCodexConversationActivation({
+    sessionId: displayedSessionId,
+    projectPath,
+    enabled: true,
+    foreground,
+    preferVoiceView: scope?.preferVoiceView,
+  })
   const drawsMods = HARNESS_CAPABILITIES[sessionHarness].modUi
   const supportsUiPlugins = HARNESS_CAPABILITIES[sessionHarness].supportsUiPlugins
   const realtime = useCodexRealtimeViewStore(
@@ -424,7 +435,14 @@ export function ChatContent({ scrollViewportRef, showScrollButton = false, scrol
   const callEngaged = useRealtimeCallStore((store) => (
     store.sessionId !== null && store.sessionId === displayedSessionId && store.state !== 'idle'
   ))
-  const showRealtimeComposer = showRealtime && callEngaged
+  const botVoiceCallEngaged = useRealtimeCallStore((store) => (
+    store.ownerHomeSessionId !== null && store.ownerHomeSessionId === displayedSessionId && store.state !== 'idle'
+  ))
+  const callHasOwnerHome = useRealtimeCallStore((store) => (
+    store.ownerHomeSessionId !== null && store.state !== 'idle'
+  ))
+  const showRealtimeComposer = (showRealtime && callEngaged) || botVoiceCallEngaged
+  const showRealtimeLiveCaptions = botVoiceCallEngaged && !showRealtime
   const decision = buildDecisionQueue(pendingPermissions ?? [], pendingQuestion ?? null, messages, pendingAsyncQuestions)[0] ?? null
   const appInput = groupPendingPermissions(pendingPermissions ?? []).appInputs[0] ?? null
   const needsDecision = decision != null || pendingPlanApproval != null
@@ -433,6 +451,8 @@ export function ChatContent({ scrollViewportRef, showScrollButton = false, scrol
   // decision composer, keep consent hidden too, matching the old composer gates.
   const consentHead = useMcpAppConsents(state => state.pending.find(item => item.sessionId === displayedSessionId))
   const appConsent = Boolean(consentHead) && (!needsDecision || decisionAvailable)
+  const readOnly = Boolean(scope?.readOnly)
+  const microphoneShortcutEnabled = showRealtimeComposer && !appConsent && !readOnly && !(scope?.plainSession && callHasOwnerHome)
   // Draft edits stay inside the opened composer; the transcript only follows identity changes.
   const openedComposer = useComposerStacks(useShallow(state => {
     const entry = projectPath && displayedSessionId ? topComposer({ projectPath, sessionId: displayedSessionId }, state) : null
@@ -444,11 +464,11 @@ export function ChatContent({ scrollViewportRef, showScrollButton = false, scrol
   // restores it; only the provider reconcile waits for the thread id, because
   // reaching Codex would otherwise start a backend just to read history.
   useEffect(() => {
-    if (!displayedSessionId || !isCodexSession) return
+    if (!displayedSessionId || (!isCodexSession && !scope?.preferVoiceView)) return
     // Remote timelines arrive with session.load. The local snapshot is this machine's SQLite.
     if (parseRemoteProjectKey(projectPath ?? '')) return
     void restoreLocalCodexRealtimeTimeline(displayedSessionId)
-  }, [displayedSessionId, isCodexSession, projectPath])
+  }, [displayedSessionId, isCodexSession, projectPath, scope?.preferVoiceView])
   useEffect(() => {
     if (
       !displayedSessionId
@@ -536,7 +556,7 @@ export function ChatContent({ scrollViewportRef, showScrollButton = false, scrol
           <div
             key={transcriptFrameKey}
             data-transcript-frame=""
-            className="flex min-h-0 min-w-0 flex-1 flex-col -mb-3 animate-[fade-in_150ms_ease-out]"
+            className={readOnly ? 'flex min-h-0 min-w-0 flex-1 flex-col animate-[fade-in_150ms_ease-out]' : 'flex min-h-0 min-w-0 flex-1 flex-col -mb-3 animate-[fade-in_150ms_ease-out]'}
           >
             <PluginSlotErrorBoundary
               resetKey={displayedSessionId ?? 'transcript'}
@@ -595,33 +615,9 @@ export function ChatContent({ scrollViewportRef, showScrollButton = false, scrol
               />
             </PluginSlotErrorBoundary>
           </div>
-          <PluginSlotErrorBoundary
-            resetKey={displayedSessionId ?? 'composer'}
-            fallback={() => (
-              <ChatComposerSlot
-                containerRef={containerRef}
-                displayedSessionId={displayedSessionId}
-                projectPath={projectPath}
-                needsDecision={needsDecision}
-                decision={decision}
-                decisionAvailable={decisionAvailable}
-                appConsent={appConsent}
-                consentHead={consentHead}
-                appInput={appInput}
-                openedComposer={openedComposer}
-                continuation={continuation}
-                showRealtimeComposer={showRealtimeComposer}
-                publishComposerOverhang={publishComposerOverhang}
-              />
-            )}
-          >
-            <SlotChain
-              name="chat.composer"
-              props={{
-                sessionId: displayedSessionId ?? null,
-                projectPath: projectPath ?? null,
-                composerKind: showRealtimeComposer ? 'voice' : 'text',
-              }}
+          {!readOnly && (
+            <PluginSlotErrorBoundary
+              resetKey={displayedSessionId ?? 'composer'}
               fallback={() => (
                 <ChatComposerSlot
                   containerRef={containerRef}
@@ -636,11 +632,41 @@ export function ChatContent({ scrollViewportRef, showScrollButton = false, scrol
                   openedComposer={openedComposer}
                   continuation={continuation}
                   showRealtimeComposer={showRealtimeComposer}
+                  showRealtimeLiveCaptions={showRealtimeLiveCaptions}
+                  microphoneShortcutEnabled={microphoneShortcutEnabled}
                   publishComposerOverhang={publishComposerOverhang}
                 />
               )}
-            />
-          </PluginSlotErrorBoundary>
+            >
+              <SlotChain
+                name="chat.composer"
+                props={{
+                  sessionId: displayedSessionId ?? null,
+                  projectPath: projectPath ?? null,
+                  composerKind: showRealtimeComposer ? 'voice' : 'text',
+                }}
+                fallback={() => (
+                  <ChatComposerSlot
+                    containerRef={containerRef}
+                    displayedSessionId={displayedSessionId}
+                    projectPath={projectPath}
+                    needsDecision={needsDecision}
+                    decision={decision}
+                    decisionAvailable={decisionAvailable}
+                    appConsent={appConsent}
+                    consentHead={consentHead}
+                    appInput={appInput}
+                    openedComposer={openedComposer}
+                    continuation={continuation}
+                    showRealtimeComposer={showRealtimeComposer}
+                    showRealtimeLiveCaptions={showRealtimeLiveCaptions}
+                    microphoneShortcutEnabled={microphoneShortcutEnabled}
+                    publishComposerOverhang={publishComposerOverhang}
+                  />
+                )}
+              />
+            </PluginSlotErrorBoundary>
+          )}
         </>
       )}
       </ModChatThemeLayer>

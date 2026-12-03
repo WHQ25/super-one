@@ -3267,6 +3267,17 @@ export class Session implements SessionContract {
     this.forwardEvent({ type: 'user_message_appended', message } as AgentEvent)
   }
 
+  upsertTranscriptMessage(message: ChatMessage): void {
+    if (this._status === 'disposed') return
+    const index = this._messages.findIndex((m) => m.id === message.id)
+    this._messages = index >= 0
+      ? this._messages.map((m, i) => (i === index ? message : m))
+      : [...this._messages, message]
+    this._dirtyMessageIds.add(message.id)
+    this.notifyStateChange()
+    this.forwardEvent({ type: 'user_message_appended', message } as AgentEvent)
+  }
+
   /**
    * Wake the agent after a host background task settles.
    * Mid-turn: backend hook (Claude SDK push, Codex steer, or queue).

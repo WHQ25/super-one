@@ -13,7 +13,7 @@ export function isMainBotHomeSession(sessionId: string): boolean {
   const service = getBotService()
   if (!service?.isEnabled()) return false
   const owner = service.sessionBot(sessionId)
-  return owner?.bot.isMain === true && owner.role === 'home' && !owner.review
+  return owner?.bot.isMain === true && (owner.role === 'home' || owner.role === 'voice') && !owner.review
 }
 
 /** A session of the bot itself — its Home Thread, a routine run or a room seat — never a work session or a review. */

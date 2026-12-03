@@ -107,7 +107,7 @@ import { pastePartsFromHtml, type PastePart } from '@/lib/clipboard'
 import { resolveSlashCommandsForProvider } from './chat-input/resolveSlashCommandsForProvider'
 import { requestSideChat, useCanOpenSideChat } from '@/lib/side-chat-actions'
 import { resolveChatInputPlaceholder } from './chat-input/resolveChatInputPlaceholder'
-import { useBotForProject } from '@/components/bots/use-active-bot'
+import { isBotDmSession, useBotForProject } from '@/components/bots/use-active-bot'
 import { executeBotSlashCommand, isLocalBotSlashCommand, useBotSlashCommands } from '@/components/bots/bot-slash-commands'
 import { botMentionAllowsSpaces, useBotMentionSpaceLabels } from '@/components/bots/bot-mentions'
 import { BotMentionDecoration } from '@/components/bots/bot-mention-decoration'
@@ -648,6 +648,12 @@ function SessionChatInput({
     // `/add-dir` is the one exception: it is a host command over a harness-neutral
     // folder set, so it is offered from a single gate rather than copied into
     const activeBot = useBotForProject(sessionProject)
+    const botVoiceId = isBotDmSession(activeBot, displayedSessionId, sessionScope)
+      && activeBot?.spec?.computer?.kind === 'host'
+      && !activeBot.pausedAt
+      && !activeBot.harnessDisabled
+      ? activeBot.id
+      : undefined
     const botMentionSpaceLabels = useBotMentionSpaceLabels(activeBot)
     const activeBotRef = useRef(activeBot)
     activeBotRef.current = activeBot
@@ -2481,7 +2487,8 @@ function SessionChatInput({
                 projectPath={sessionProject}
                 sessionId={displayedSessionId}
                 additionalDirs={additionalDirs}
-                disabled={isStreaming && !realtimeVoiceEngaged}
+                botVoiceId={botVoiceId}
+                disabled={isStreaming && !realtimeVoiceEngaged && !botVoiceId}
                 codexProviderId={resolvedCodexProviderId}
                 allowDoubao={!isRemoteLocked}
               />

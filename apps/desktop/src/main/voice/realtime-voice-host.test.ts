@@ -124,4 +124,28 @@ describe('host-wide voice ownership', () => {
     expect(() => f.host.start(f.session, f.b, 'two', offer)).toThrow(/Another voice/)
     f.raw.stopRealtimeVoice.mockResolvedValue(undefined); await f.host.stop(f.session, f.a, 'one')
   })
+
+  it('emits onCallLifecycle started and ended for start and startShell', async () => {
+    const f = fixture()
+    const events: Array<{ type: string; sessionId: string; projectPath: string }> = []
+    const unsub = f.host.onCallLifecycle((ev) => { events.push(ev) })
+
+    f.host.start(f.session, f.a, 'one', offer)
+    f.complete(); await Promise.resolve()
+    await f.host.stop(f.session, f.a, 'one')
+
+    const shellStart = vi.fn(async () => {})
+    const shellStop = vi.fn(async () => {})
+    f.host.startShell(f.session, f.b, 'two', { start: shellStart, stop: shellStop })
+    await Promise.resolve()
+    await f.host.stop(f.session, f.b, 'two')
+
+    unsub()
+    expect(events).toEqual([
+      { type: 'started', sessionId: 'sid', projectPath: '/repo' },
+      { type: 'ended', sessionId: 'sid', projectPath: '/repo' },
+      { type: 'started', sessionId: 'sid', projectPath: '/repo' },
+      { type: 'ended', sessionId: 'sid', projectPath: '/repo' },
+    ])
+  })
 })

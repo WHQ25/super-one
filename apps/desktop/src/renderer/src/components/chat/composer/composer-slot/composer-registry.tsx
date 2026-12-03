@@ -93,6 +93,7 @@ export interface ComposerRenderOptions {
   autoFocusOnMount: boolean
   onBaseComposerMounted: () => void
   microphoneShortcutEnabled: boolean
+  showLiveCaptions?: boolean
   decision?: DecisionQueueItem | null
   appConsent?: PendingMcpConsent
   appInput?: PermissionRequest | null
@@ -109,7 +110,10 @@ const composerRegistry: Record<BuiltinComposerId, ComposerFactory> = {
   'app-input': (_sessionId, options) => <InputRequestComposer request={options.appInput} />,
   'mod-placed': (_sessionId, options) => <ModPlacedComposer onDismiss={options.onDismissModPlaced} />,
   voice: (_sessionId, options) => (
-    <RealtimeCallComposer microphoneShortcutEnabled={options.microphoneShortcutEnabled} />
+    <RealtimeCallComposer
+      microphoneShortcutEnabled={options.microphoneShortcutEnabled}
+      showLiveCaptions={options.showLiveCaptions}
+    />
   ),
   continuation: (_sessionId, options) => options.continuation
     ? <SessionContinuationComposer offer={options.continuation} />

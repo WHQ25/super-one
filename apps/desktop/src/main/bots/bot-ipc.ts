@@ -6,6 +6,7 @@ import { BOT_HARNESS_IDS, parseBotSpec, type BotConfirmEnvironmentOption } from 
 import { isEnvironment } from '@superone/shared/environment/client-view'
 import type { BotAccessChange, BotFileRef, BotImportContents, BotToolKind } from '@superone/shared/bot-management'
 import { getBotService, type BotService } from './bot-service'
+import { getBotVoiceCoordinator } from './bot-voice'
 import { getRoomFloor } from './bot-rooms'
 import { botNodeId } from './bot-node'
 import { listNodeBotRoutines, setNodeBotRoutineEnabled } from './bot-node-routines'
@@ -113,6 +114,13 @@ export function registerBotIpc(ipc: Pick<IpcMain, 'handle'>): void {
     }
     const { handbackBotWorkSession } = await import('./bot-work')
     return handbackBotWorkSession(service(), sessionId.trim(), typeof messageId === 'string' && messageId.trim() ? messageId.trim() : undefined)
+  })
+  ipc.handle(BOT_CHANNELS.startVoiceSession, (_event, botId: string) => {
+    service()
+    const coordinator = getBotVoiceCoordinator()
+    if (!coordinator) throw new Error('Bot voice is not ready yet.')
+    if (typeof botId !== 'string' || !botId.trim()) throw new Error('Invalid botId')
+    return coordinator.startVoiceSession(botId.trim())
   })
   ipc.handle(BOT_CHANNELS.rotateHome, (_event, botId: string) => service().newHome(botId))
   ipc.handle(BOT_CHANNELS.update, async (_event, input: { id: string; spec: unknown }) => {

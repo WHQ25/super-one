@@ -280,16 +280,23 @@ export function openBotSessionTab(
   projectPath: string,
   sessionId: string,
   title: string,
-  opts?: { reveal?: boolean; activate?: boolean },
+  opts?: { reveal?: boolean; activate?: boolean; preferVoiceView?: boolean; readOnly?: boolean },
 ): void {
   if (opts?.reveal !== false) ensureVisible()
   const id = botSessionPanelId(sessionId)
   recordMosaicOpen(id, () => openBotSessionTab(projectPath, sessionId, title, opts))
   execOrDefer(() => {
     if (!dockApi) return
+    const extraParams = {
+      ...(opts?.preferVoiceView ? { preferVoiceView: true } : {}),
+      ...(opts?.readOnly ? { readOnly: true } : {}),
+    }
     const existing = dockApi.panels.find((p) => p.id === id)
     if (existing) {
       if (existing.title !== title) existing.api.setTitle(title)
+      if (opts?.preferVoiceView || opts?.readOnly) {
+        existing.api.updateParameters?.({ projectPath, sessionId, ...extraParams })
+      }
       if (opts?.activate !== false) activateInMaximizedGroup(existing)
       return
     }
@@ -299,7 +306,7 @@ export function openBotSessionTab(
       component: 'bot-session',
       tabComponent: 'bot-session-tab',
       title,
-      params: { projectPath, sessionId },
+      params: { projectPath, sessionId, ...extraParams },
       ...(position ? { position } : {}),
     })
   })

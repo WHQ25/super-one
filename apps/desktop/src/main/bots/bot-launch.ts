@@ -67,7 +67,7 @@ export function botAdditionalDirectories(input: {
   const home = input.bot.homePath
   if (!home || !input.bot.spec) return []
   const base = [home, botSharedDir(input.superoneHome), botMachineDir(input.superoneHome, input.bot.spec.computer)]
-  if (input.role !== 'home' || input.review || input.bot.spec.computer.kind !== 'host') {
+  if ((input.role !== 'home' && input.role !== 'voice') || input.review || input.bot.spec.computer.kind !== 'host') {
     return base
   }
   return [...base, ...hostHomeProjectPaths(input.bot, input.mainProjectPaths, base)]
@@ -113,12 +113,12 @@ export function buildBotLaunch(input: BotLaunchInput): BotLaunch | null {
   } catch (err) {
     log.warn('[bots] memory index for %s failed: %s', bot.id, String(err))
   }
-  const projectPaths = role === 'home' ? hostHomeProjectPaths(bot, input.mainProjectPaths) : []
+  const projectPaths = role === 'home' || role === 'voice' ? hostHomeProjectPaths(bot, input.mainProjectPaths) : []
   const systemPromptAppend = role === 'work'
     ? BOT_WORK_BOUNDARY
     : botSystemPrompt({
         spec: bot.spec,
-        isMain: bot.isMain && role === 'home',
+        isMain: bot.isMain && (role === 'home' || role === 'voice'),
         role,
         homePath: home,
         soulPath,

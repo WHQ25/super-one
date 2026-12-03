@@ -51,6 +51,7 @@ export const BOT_CHANNELS = {
   forwardToBot: 'bots:forward-to-bot',
   takeOverWorkSession: 'bots:take-over-work-session',
   handbackWorkSession: 'bots:handback-work-session',
+  startVoiceSession: 'bots:start-voice-session',
   gitOrigin: 'bots:git-origin',
   /** main → renderer: a room's log or state changed (payload: roomId). */
   roomsChanged: 'bots:rooms-changed',
@@ -63,6 +64,13 @@ export interface BotHomeThreadRef {
   botId: string
   sessionId: string
   projectPath: string
+}
+
+export interface BotVoiceSessionRef {
+  botId: string
+  sessionId: string
+  projectPath: string
+  homeSessionId: string
 }
 
 /**
@@ -225,6 +233,7 @@ export interface BotManagementAPI {
   forwardToBot?(botId: string, content: string): Promise<BotHomeThreadRef>
   takeOverWorkSession?(sessionId: string): Promise<{ botControl: 'user' }>
   handbackWorkSession?(sessionId: string, messageId?: string): Promise<{ botControl: 'bot' }>
+  startVoiceSession?(botId: string): Promise<BotVoiceSessionRef>
   gitOrigin?(path: string): Promise<string | null>
 }
 

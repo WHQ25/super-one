@@ -5,11 +5,12 @@
  * never part of the model's context.
  */
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { BellRing, ChevronRight, CircleAlert, CircleCheck, HeartPulse, NotebookPen, Wrench } from 'lucide-react'
-import type { BotNoticeMeta } from '@superone/shared/bot'
+import { BellRing, ChevronRight, CircleAlert, CircleCheck, HeartPulse, NotebookPen, Phone, PhoneCall, Wrench } from 'lucide-react'
+import { formatVoiceCallDuration, type BotNoticeMeta } from '@superone/shared/bot'
 import { cn } from '@superone/ui/lib/utils'
+import { BotChatUserBubble } from './BotChatTranscript'
 
 type Notice<K extends BotNoticeMeta['kind']> = Extract<BotNoticeMeta, { kind: K }>
 
@@ -136,7 +137,103 @@ export function BotToolsReloadedRow({ meta }: { meta: Notice<'tools'> }) {
   )
 }
 
-export function BotNoticeRow({ meta, onOpenSession }: { meta: BotNoticeMeta; onOpenSession?: (sessionId: string) => void }) {
+export function BotVoiceCard({
+  meta,
+  activeVoiceSessionId,
+  onOpenSession,
+}: {
+  meta: Notice<'voice'>
+  activeVoiceSessionId?: string | null
+  onOpenSession?: (sessionId: string) => void
+}) {
+  const { t } = useTranslation()
+  const isLive = meta.status === 'active'
+    && (activeVoiceSessionId === undefined ? true : activeVoiceSessionId === meta.voiceSessionId)
+  const [elapsedMs, setElapsedMs] = useState(() => {
+    const start = Date.parse(meta.startedAt)
+    return Number.isFinite(start) ? Math.max(0, Date.now() - start) : 0
+  })
+
+  useEffect(() => {
+    if (!isLive) return
+    const start = Date.parse(meta.startedAt)
+    if (!Number.isFinite(start)) return
+    const update = () => setElapsedMs(Math.max(0, Date.now() - start))
+    update()
+    const timer = window.setInterval(update, 1000)
+    return () => window.clearInterval(timer)
+  }, [isLive, meta.startedAt])
+
+  const computedMs = meta.durationMs !== undefined
+    ? meta.durationMs
+    : meta.endedAt && Number.isFinite(Date.parse(meta.startedAt)) && Number.isFinite(Date.parse(meta.endedAt))
+      ? Math.max(0, Date.parse(meta.endedAt) - Date.parse(meta.startedAt))
+      : undefined
+  const durationLabel = isLive
+    ? formatVoiceCallDuration(elapsedMs)
+    : computedMs !== undefined
+      ? formatVoiceCallDuration(computedMs)
+      : null
+
+  if (isLive) {
+    return (
+      <div className="my-0.5" role="note" data-bot-notice="voice" data-voice-status="active">
+        <BotChatUserBubble className="px-3.5 py-2">
+          <span className="inline-flex items-center gap-2">
+            <PhoneCall
+              className="size-4 shrink-0 text-primary animate-pulse motion-reduce:animate-none"
+              aria-hidden="true"
+              data-voice-live-icon=""
+            />
+            <span className="font-medium">{t('chat.botNotice.voice.live')}</span>
+            {durationLabel && <span className="tabular-nums text-muted-foreground">{durationLabel}</span>}
+          </span>
+        </BotChatUserBubble>
+      </div>
+    )
+  }
+
+  const content = (
+    <span className="inline-flex items-center gap-2">
+      <Phone className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+      <span>{durationLabel ? t('chat.botNotice.voice.durationLabel') : t('chat.botNotice.voice.title')}</span>
+      {durationLabel && <span className="tabular-nums text-muted-foreground">{durationLabel}</span>}
+    </span>
+  )
+
+  return (
+    <div className="my-0.5" role="note" data-bot-notice="voice" data-voice-status="completed">
+      {onOpenSession ? (
+        <BotChatUserBubble className="p-0">
+          <button
+            type="button"
+            onClick={() => onOpenSession(meta.voiceSessionId)}
+            title={t('chat.botNotice.voice.open')}
+            className="inline-flex cursor-pointer items-center rounded-2xl rounded-br-sm px-3.5 py-2 text-left transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {content}
+          </button>
+        </BotChatUserBubble>
+      ) : (
+        <BotChatUserBubble className="px-3.5 py-2">
+          {content}
+        </BotChatUserBubble>
+      )}
+    </div>
+  )
+}
+
+export function BotNoticeRow({
+  meta,
+  activeVoiceSessionId,
+  onOpenSession,
+  onOpenVoiceSession,
+}: {
+  meta: BotNoticeMeta
+  activeVoiceSessionId?: string | null
+  onOpenSession?: (sessionId: string) => void
+  onOpenVoiceSession?: (sessionId: string) => void
+}) {
   switch (meta.kind) {
     case 'learned':
       return <BotLearnedRow meta={meta} />
@@ -148,5 +245,13 @@ export function BotNoticeRow({ meta, onOpenSession }: { meta: BotNoticeMeta; onO
       return <BotNotificationRow meta={meta} />
     case 'tools':
       return <BotToolsReloadedRow meta={meta} />
+    case 'voice':
+      return (
+        <BotVoiceCard
+          meta={meta}
+          activeVoiceSessionId={activeVoiceSessionId}
+          onOpenSession={onOpenVoiceSession ?? onOpenSession}
+        />
+      )
   }
 }

@@ -48,8 +48,10 @@ export function SessionPane({ scope, className, foreground = true }: SessionPane
       projectPath: scope.projectPath,
       sessionId: scope.sessionId,
       ...(scope.plainSession ? { plainSession: true } : {}),
+      ...(scope.preferVoiceView ? { preferVoiceView: true } : {}),
+      ...(scope.readOnly ? { readOnly: true } : {}),
     } : null),
-    [scope?.projectPath, scope?.sessionId, scope?.plainSession],
+    [scope?.projectPath, scope?.sessionId, scope?.plainSession, scope?.preferVoiceView, scope?.readOnly],
   )
   return (
     <SessionPaneForeground.Provider value={foreground}>

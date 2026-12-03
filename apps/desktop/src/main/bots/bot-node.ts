@@ -57,7 +57,7 @@ export interface BotNodePort {
     providerId: string
     title: string
     systemPromptAppend: string
-    bot: { botId: string; role: BotRole }
+    bot: { botId: string; role: Exclude<BotRole, 'voice'> }
     options: Record<string, unknown>
   }): Promise<{ sessionId: string }>
   /** The project key the renderer opens a session of this node's project by. */
@@ -196,7 +196,7 @@ interface NodeLaunch {
  * home and the shared folder, so its files are the real ones and the host's
  * memory index holds.
  */
-export async function prepareNodeLaunch(bot: BotRow, role: BotRole, superoneHome: string, known?: { p: BotNodePort; env: BotNodeEnvironment; environmentId: string }): Promise<NodeLaunch> {
+export async function prepareNodeLaunch(bot: BotRow, role: Exclude<BotRole, 'voice'>, superoneHome: string, known?: { p: BotNodePort; env: BotNodeEnvironment; environmentId: string }): Promise<NodeLaunch> {
   if (!botNodeId(bot) || !bot.spec || !bot.homePath) throw failed(`${bot.name} runs on this machine.`)
   const sandboxed = bot.spec.computer.kind === 'sandbox'
   const environmentId = known?.environmentId ?? (await botEnvironmentId(bot))!
@@ -241,7 +241,7 @@ export async function prepareNodeLaunch(bot: BotRow, role: BotRole, superoneHome
  * registered, the soul and user file copied there, and the session created
  * with the bot's prompt and owner so the node gives it `notify_user`.
  */
-export async function ensureBotNodeSession(bot: BotRow, role: BotRole, opts: { superoneHome: string; fresh?: boolean; title?: string; scope?: string }): Promise<BotNodeThread> {
+export async function ensureBotNodeSession(bot: BotRow, role: Exclude<BotRole, 'voice'>, opts: { superoneHome: string; fresh?: boolean; title?: string; scope?: string }): Promise<BotNodeThread> {
   if (!botNodeId(bot) || !bot.spec || !bot.homePath) throw failed(`${bot.name} runs on this machine.`)
   const sandboxed = bot.spec.computer.kind === 'sandbox'
   const environmentId = (await botEnvironmentId(bot))!

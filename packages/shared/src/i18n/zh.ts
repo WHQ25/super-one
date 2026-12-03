@@ -3673,6 +3673,13 @@ export const zh: Messages = {
         quiet: '没有需要汇报的',
         ran: '在此对话中运行',
       },
+      voice: {
+        title: '语音通话',
+        live: '通话中',
+        durationLabel: '通话时长',
+        open: '查看记录',
+        emptyThread: '本次通话暂无会话执行记录',
+      },
       changes: {
         added: '新增',
         updated: '更新',

@@ -16,8 +16,10 @@ export type RealtimeCallActivity = 'listening' | 'user-speaking' | 'thinking' | 
 interface RealtimeCallStore {
   /** Session the live call belongs to; null while idle. */
   sessionId: string | null
+  ownerHomeSessionId: string | null
   projectPath: string | null
   state: RealtimeCallState
+  startedAtMs: number | null
   microphoneMuted: boolean
   paused: boolean
   pauseReason: 'manual' | 'interrupted' | null
@@ -38,8 +40,10 @@ export const realtimeVoiceAudioLevels = new VoiceAudioLevelStore()
 
 export const useRealtimeCallStore = create<RealtimeCallStore>(() => ({
   sessionId: null,
+  ownerHomeSessionId: null,
   projectPath: null,
   state: 'idle',
+  startedAtMs: null,
   microphoneMuted: false,
   paused: false, pauseReason: null, resuming: false,
   activity: 'listening',
@@ -138,8 +142,10 @@ function finishCall(sessionId: string, projectPath: string): void {
   releaseMedia()
   useRealtimeCallStore.setState({
     sessionId: null,
+    ownerHomeSessionId: null,
     projectPath: null,
     state: 'idle',
+    startedAtMs: null,
     microphoneMuted: false,
     paused: false, pauseReason: null, resuming: false,
     activity: 'listening',
@@ -292,6 +298,7 @@ function markDoubaoReady(current: CallMedia): void {
 export interface StartRealtimeCallOptions {
   projectPath: string
   sessionId: string
+  ownerHomeSessionId?: string
   additionalDirs?: string[]
   /** Apply composer selections and create the backing session before opening the microphone. */
   prepareSession?: () => Promise<string | null>
@@ -301,6 +308,7 @@ export interface StartRealtimeCallOptions {
 export async function startRealtimeCall({
   projectPath,
   sessionId,
+  ownerHomeSessionId,
   additionalDirs,
   prepareSession,
   messages,
@@ -308,8 +316,10 @@ export async function startRealtimeCall({
   if (useRealtimeCallStore.getState().state !== 'idle') return
   useRealtimeCallStore.setState({
     sessionId,
+    ownerHomeSessionId: ownerHomeSessionId ?? null,
     projectPath,
     state: 'starting',
+    startedAtMs: Date.now(),
     microphoneMuted: false,
     paused: false, pauseReason: null, resuming: false,
     activity: 'listening',
@@ -468,7 +478,7 @@ export async function startRealtimeCall({
         if (media !== callMedia || useRealtimeCallStore.getState().state !== 'starting') return
         void stopAdmitted(callMedia).catch(() => {})
         releaseMedia()
-        useRealtimeCallStore.setState({ sessionId: null, projectPath: null, state: 'idle' })
+        useRealtimeCallStore.setState({ sessionId: null, ownerHomeSessionId: null, projectPath: null, state: 'idle', startedAtMs: null })
         view().setRealtimeStarting(sessionId, false)
         toast.error(messages.connectionTimedOut)
       }, NEGOTIATION_TIMEOUT_MS)
@@ -477,7 +487,7 @@ export async function startRealtimeCall({
     if (media !== callMedia) return
     void stopAdmitted(callMedia).catch(() => {})
     releaseMedia()
-    useRealtimeCallStore.setState({ sessionId: null, projectPath: null, state: 'idle' })
+    useRealtimeCallStore.setState({ sessionId: null, ownerHomeSessionId: null, projectPath: null, state: 'idle', startedAtMs: null })
     view().setRealtimeStarting(sessionId, false)
     reportError(error)
   }
@@ -503,14 +513,17 @@ export function startGeminiCall(options: StartRealtimeCallOptions): Promise<void
 async function startPcmCall(transport: 'doubao' | 'gemini', {
   projectPath,
   sessionId,
+  ownerHomeSessionId,
   prepareSession,
   messages,
 }: StartRealtimeCallOptions): Promise<void> {
   if (useRealtimeCallStore.getState().state !== 'idle') return
   useRealtimeCallStore.setState({
     sessionId,
+    ownerHomeSessionId: ownerHomeSessionId ?? null,
     projectPath,
     state: 'starting',
+    startedAtMs: Date.now(),
     microphoneMuted: false,
     paused: false, pauseReason: null, resuming: false,
     activity: 'listening',
@@ -615,7 +628,7 @@ async function startPcmCall(transport: 'doubao' | 'gemini', {
       if (media !== callMedia || useRealtimeCallStore.getState().state !== 'starting') return
       void stopAdmitted(callMedia).catch(() => {})
       releaseMedia()
-      useRealtimeCallStore.setState({ sessionId: null, projectPath: null, state: 'idle' })
+      useRealtimeCallStore.setState({ sessionId: null, ownerHomeSessionId: null, projectPath: null, state: 'idle', startedAtMs: null })
       view().setRealtimeStarting(sessionId, false)
       toast.error(messages.connectionTimedOut)
     }, NEGOTIATION_TIMEOUT_MS)
@@ -623,7 +636,7 @@ async function startPcmCall(transport: 'doubao' | 'gemini', {
     if (media !== callMedia) return
     void stopAdmitted(callMedia).catch(() => {})
     releaseMedia()
-    useRealtimeCallStore.setState({ sessionId: null, projectPath: null, state: 'idle' })
+    useRealtimeCallStore.setState({ sessionId: null, ownerHomeSessionId: null, projectPath: null, state: 'idle', startedAtMs: null })
     view().setRealtimeStarting(sessionId, false)
     reportError(error)
   }
@@ -688,8 +701,10 @@ export function resetRealtimeCallForTests(): void {
   timelineLoadedFor = null
   useRealtimeCallStore.setState({
     sessionId: null,
+    ownerHomeSessionId: null,
     projectPath: null,
     state: 'idle',
+    startedAtMs: null,
     microphoneMuted: false,
     paused: false, pauseReason: null, resuming: false,
     activity: 'listening',

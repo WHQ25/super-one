@@ -4,6 +4,8 @@ export interface SessionScope {
   projectPath: string
   sessionId: string
   plainSession?: boolean
+  preferVoiceView?: boolean
+  readOnly?: boolean
 }
 
 const SessionScopeContext = createContext<SessionScope | null>(null)

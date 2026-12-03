@@ -3,11 +3,12 @@ import { EMPTY_CODEX_REALTIME_SESSION_VIEW, useCodexRealtimeViewStore } from '@/
 import { useRealtimeCallStore } from '@/stores/realtime-call'
 
 /** Choose a view once per entry, then leave explicit navigation in the user's hands. */
-export function useCodexConversationActivation({ sessionId, projectPath, enabled, foreground }: {
+export function useCodexConversationActivation({ sessionId, projectPath, enabled, foreground, preferVoiceView = false }: {
   sessionId: string | null
   projectPath: string | null
   enabled: boolean
   foreground: boolean
+  preferVoiceView?: boolean
 }): void {
   const realtime = useCodexRealtimeViewStore(state => sessionId
     ? state.sessions[sessionId] ?? EMPTY_CODEX_REALTIME_SESSION_VIEW
@@ -22,10 +23,10 @@ export function useCodexConversationActivation({ sessionId, projectPath, enabled
     // History can arrive after the pane opens. Wait for it before choosing a
     // resting view; an active call can select its view immediately.
     const voiceEngaged = callEngaged || realtime.starting || realtime.realtimeSessionId !== null
-    if (!realtime.hasTimeline && !voiceEngaged) return
+    if (!realtime.hasTimeline && !voiceEngaged && !preferVoiceView) return
     activation.current.applied = true
     // A Details/back-link jump explicitly chose a destination before mounting.
     if (realtime.pendingJump) return
-    useCodexRealtimeViewStore.getState().setView(sessionId, voiceEngaged ? 'realtime' : 'thread')
-  }, [callEngaged, key, realtime.hasTimeline, realtime.pendingJump, realtime.realtimeSessionId, realtime.starting, sessionId])
+    useCodexRealtimeViewStore.getState().setView(sessionId, voiceEngaged || preferVoiceView ? 'realtime' : 'thread')
+  }, [callEngaged, key, preferVoiceView, realtime.hasTimeline, realtime.pendingJump, realtime.realtimeSessionId, realtime.starting, sessionId])
 }

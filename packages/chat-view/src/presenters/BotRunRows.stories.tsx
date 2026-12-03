@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, within } from 'storybook/test'
-import { BotHeartbeatRow, BotNotificationRow, BotResultCard, BotToolsReloadedRow } from './BotNoticeRow'
+import { BotHeartbeatRow, BotNotificationRow, BotResultCard, BotToolsReloadedRow, BotVoiceCard } from './BotNoticeRow'
 
 const LONG = 'Checked the nightly build on main and the two release branches. main is green; release/2.4 failed in the e2e shard because the login fixture timed out twice in a row, which matches the flaky-login playbook, so I re-ran it once and it passed; release/2.3 is still red on a real type error introduced in a1b2c3d that nobody has picked up yet.'
 
@@ -59,4 +59,98 @@ export const ToolsRemoved: StoryObj<typeof BotToolsReloadedRow> = {
 }
 export const ToolsChangedNarrow: StoryObj<typeof BotToolsReloadedRow> = {
   render: () => <div className="w-48"><BotToolsReloadedRow meta={{ kind: 'tools', botId: 'bot-ci', added: ['server:linear', 'app:dashboard'], removed: ['server:jira'] }} /></div>,
+}
+
+const voiceStartedAt = '2026-02-01T10:00:00.000Z'
+const onVoiceCompletedOpen = fn()
+
+export const VoiceActive: StoryObj<typeof BotVoiceCard> = {
+  render: () => (
+    <div className="w-[28rem]">
+      <BotVoiceCard
+        meta={{ kind: 'voice', botId: 'bot-ci', voiceSessionId: 'voice-1', status: 'active', startedAt: new Date(Date.now() - 18_000).toISOString() }}
+        activeVoiceSessionId="voice-1"
+        onOpenSession={fn()}
+      />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).queryByRole('button')).toBeNull()
+  },
+}
+
+export const VoiceCompleted: StoryObj<typeof BotVoiceCard> = {
+  render: () => (
+    <div className="w-[28rem]">
+      <BotVoiceCard
+        meta={{
+          kind: 'voice',
+          botId: 'bot-ci',
+          voiceSessionId: 'voice-2',
+          status: 'completed',
+          startedAt: voiceStartedAt,
+          endedAt: '2026-02-01T10:02:18.000Z',
+          durationMs: 138_000,
+        }}
+        onOpenSession={onVoiceCompletedOpen}
+      />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole('button', { name: /Voice Call.*02:18/ }))
+    await expect(onVoiceCompletedOpen).toHaveBeenCalledWith('voice-2')
+  },
+}
+
+export const VoiceNoDuration: StoryObj<typeof BotVoiceCard> = {
+  render: () => (
+    <div className="w-[28rem]">
+      <BotVoiceCard
+        meta={{
+          kind: 'voice',
+          botId: 'bot-ci',
+          voiceSessionId: 'voice-4',
+          status: 'completed',
+          startedAt: voiceStartedAt,
+        }}
+        onOpenSession={fn()}
+      />
+    </div>
+  ),
+}
+
+export const VoiceLongDuration: StoryObj<typeof BotVoiceCard> = {
+  render: () => (
+    <div className="w-[28rem]">
+      <BotVoiceCard
+        meta={{
+          kind: 'voice',
+          botId: 'bot-ci',
+          voiceSessionId: 'voice-5',
+          status: 'completed',
+          startedAt: voiceStartedAt,
+          durationMs: 3_725_000,
+        }}
+        onOpenSession={fn()}
+      />
+    </div>
+  ),
+}
+
+export const VoiceNarrow: StoryObj<typeof BotVoiceCard> = {
+  render: () => (
+    <div className="w-56">
+      <BotVoiceCard
+        meta={{
+          kind: 'voice',
+          botId: 'bot-ci',
+          voiceSessionId: 'voice-6',
+          status: 'completed',
+          startedAt: voiceStartedAt,
+          durationMs: 75_000,
+        }}
+        onOpenSession={fn()}
+      />
+    </div>
+  ),
 }

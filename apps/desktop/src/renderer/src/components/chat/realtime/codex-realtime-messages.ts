@@ -1,5 +1,6 @@
 import type { ChatMessage, RealtimeTimelineSegment } from '@superone/shared/agent-types'
 import {
+  buildRealtimeConversationTurns,
   isRealtimeDelegationMessage,
   isRealtimeVoiceMessage,
   realtimeSegmentsToMessage,
@@ -54,4 +55,47 @@ export function mergeCodexRealtimeMessages(
 ): ChatMessage[] {
   return suppressRealtimeStartupEcho(messages, selectRealtimeTranscript(realtime))
     .map(realtimeSegmentToMessage)
+}
+
+export interface LiveVoiceCaptionLine {
+  text: string
+  streaming: boolean
+}
+
+export interface LiveVoiceCaptions {
+  user: LiveVoiceCaptionLine | null
+  assistant: LiveVoiceCaptionLine | null
+}
+
+export function selectLiveVoiceCaptions(realtime: CodexRealtimeSessionViewState): LiveVoiceCaptions {
+  const segments = selectRealtimeTranscript(realtime, true)
+  if (segments.length === 0) return { user: null, assistant: null }
+
+  const turns = buildRealtimeConversationTurns(segments)
+  const lastTurn = turns[turns.length - 1]
+  if (!lastTurn) return { user: null, assistant: null }
+
+  const committed = new Set(realtime.segments.map(segmentKey))
+  const liveIds = new Set(
+    realtime.liveItems
+      .filter((item) => !item.done && !committed.has(item.itemId))
+      .map((item) => item.itemId),
+  )
+
+  const userText = lastTurn.user?.text.trim() ?? ''
+  const user: LiveVoiceCaptionLine | null = lastTurn.user && userText
+    ? { text: userText, streaming: liveIds.has(segmentKey(lastTurn.user)) }
+    : null
+
+  let assistant: LiveVoiceCaptionLine | null = null
+  for (let i = lastTurn.assistant.length - 1; i >= 0; i -= 1) {
+    const segment = lastTurn.assistant[i]
+    const text = segment.text.trim()
+    if (text) {
+      assistant = { text, streaming: liveIds.has(segmentKey(segment)) }
+      break
+    }
+  }
+
+  return { user, assistant }
 }

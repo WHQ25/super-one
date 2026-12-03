@@ -61,18 +61,20 @@ afterEach(() => {
 })
 
 describe('botAdditionalDirectories and buildBotLaunch', () => {
-  it('grants host home sessions access to existing bot project dirs and deduplicates main project paths', () => {
+  it('grants host home and voice sessions access to existing bot project dirs and deduplicates main project paths', () => {
     const shared = botSharedDir(superoneHome)
     const machine = botMachineDir(superoneHome, { kind: 'host' })
     const bot = makeBot()
-    expect(
-      botAdditionalDirectories({
-        bot,
-        role: 'home',
-        superoneHome,
-        mainProjectPaths: [repoB],
-      }),
-    ).toEqual([botHome, shared, machine, repoA])
+    for (const role of ['home', 'voice'] as const) {
+      expect(
+        botAdditionalDirectories({
+          bot,
+          role,
+          superoneHome,
+          mainProjectPaths: [repoB],
+        }),
+      ).toEqual([botHome, shared, machine, repoA])
+    }
 
     const mainBot = makeBot({ isMain: true })
     expect(
@@ -161,5 +163,15 @@ describe('botAdditionalDirectories and buildBotLaunch', () => {
     expect(reviewLaunch?.systemPromptAppend).toBe(homeLaunch?.systemPromptAppend)
     expect(reviewLaunch?.additionalDirectories).toEqual([botHome, botSharedDir(superoneHome), hostMachine])
     expect(reviewLaunch?.unattended).toBe(true)
+
+    const voiceLaunch = buildBotLaunch({
+      bot: makeBot({ isMain: true }),
+      role: 'voice',
+      superoneHome,
+      mainProjectPaths: [repoB],
+    })
+    expect(voiceLaunch?.systemPromptAppend).toContain('live voice call')
+    expect(voiceLaunch?.systemPromptAppend).toContain('bot_apply')
+    expect(voiceLaunch?.additionalDirectories).toEqual([botHome, botSharedDir(superoneHome), hostMachine, repoA, repoB])
   })
 })

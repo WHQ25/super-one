@@ -11,8 +11,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@remotion/cli": "^4.0.520",
-    "@remotion/tailwind-v4": "^4.0.520",
+    "@remotion/cli": "^4.0.547",
+    "@remotion/tailwind-v4": "^4.0.547",
     "@superone/desktop-mocks": "workspace:*",
     "@superone/ui": "workspace:*",
     "@superone/video-compositions": "workspace:*",

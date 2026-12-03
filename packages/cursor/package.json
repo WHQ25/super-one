@@ -16,7 +16,7 @@
     "@cursor/sdk": "1.5.3",
     "@superone/runtime": "workspace:*",
     "@superone/shared": "workspace:*",
-    "better-sqlite3": "^13.0.1",
+    "better-sqlite3": "^13.2.0",
     "zod": "4.4.3"
   },
   "optionalDependencies": {
@@ -29,7 +29,7 @@
   "devDependencies": {
     "@types/better-sqlite3": "^9.6.0",
     "typescript": "^7.0.2",
-    "vitest": "^4.1.11"
+    "vitest": "^4.1.12"
   },
   "engines": {
     "node": ">=22.13.0"

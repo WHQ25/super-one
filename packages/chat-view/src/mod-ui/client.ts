@@ -1,6 +1,7 @@
 import type { AgentEvent } from '@superone/shared/agent-types'
 import {
   EMPTY_MOD_PANE_ROSTER,
+  modAudioClipInstance,
   type ModClientModuleBundle,
   type ModDrawFeature,
   type ModHostReply,
@@ -19,6 +20,7 @@ import {
   type ModUiResult,
   type ModViewport,
 } from '@superone/shared/mod-ui'
+import { ModAudioPlayer, type ModAudioOutput } from './audio'
 
 /** How a view reaches its session's mod surface (desktop IPC, phone relay). */
 export type ModUiTransport = <O extends ModUiOp>(op: O, request: ModUiRequest<O>) => Promise<ModUiResult<O>>
@@ -51,8 +53,10 @@ export interface ModUiClientOptions {
   clientId: string
   /** CLI → client requests this client answers (clipboard, composer). */
   answers?: ModHostRequestKind[]
-  /** Extra mod features this client draws (`Backdrop`, `Input`, `Select`). */
+  /** Extra mod features this client draws (`Theme`, `Input`, `Select`, `PartCell`, `Audio`). */
   draws?: ModDrawFeature[]
+  /** Where this client hears the clips plugins play; required for the `Audio` draw. */
+  audio?: ModAudioOutput
   hostHandler?: (request: ModHostRequest) => Promise<ModHostReply>
   /** The client's whole drawing area in cells, sent with attach. */
   viewport?: () => ModViewport | undefined
@@ -74,15 +78,27 @@ interface Entry {
 
 type SiteSignal = { type: 'scroll'; offset: number; followEnd?: boolean } | { type: 'focus'; plugin: string; key: string }
 
+/** Which transcript the view shows: an agent's (the CLI's task id), or the main one. Sites read it as `props.view`. */
+export interface ModSiteView {
+  agentId?: string
+}
+
 export interface ModUiClientState {
   available: boolean
   roster: ModPaneRoster
   placed: ModPlacedRow[]
+  view: ModSiteView
 }
 
 const OFF: ModSiteSnapshot = { status: 'off', result: null, props: {} }
 
 const entryKey = (component: ModRenderComponent, instanceId: string) => `${component}\u0000${instanceId}`
+
+/**
+ * How long a press may answer a plugin's `$.ui.view`: a `ui.view` hook can hold
+ * the call past the press, so a little longer than the CLI's own 5 s ask.
+ */
+const PRESS_VIEW_WINDOW_MS = 30_000
 
 /**
  * One client of one session's mod surface: attaches when the session can draw
@@ -100,7 +116,8 @@ export class ModUiClient {
   private attached = false
   private roster: ModPaneRoster = EMPTY_MOD_PANE_ROSTER
   private placed: ModPlacedRow[] = []
-  private state: ModUiClientState = { available: false, roster: EMPTY_MOD_PANE_ROSTER, placed: [] }
+  private view: ModSiteView = {}
+  private state: ModUiClientState = { available: false, roster: EMPTY_MOD_PANE_ROSTER, placed: [], view: {} }
   private readonly unhooked = new Set<ModRenderComponent>()
   /** Components known hooked since the last un-narrowed invalidation. */
   private readonly hooked = new Set<ModRenderComponent>()
@@ -115,10 +132,21 @@ export class ModUiClient {
   private generation = 0
   /** Per plugin, its `Client` modules for the hash a tree named. */
   private readonly bundles = new Map<string, { hash: string; bundle: Promise<ModClientModuleBundle | null> }>()
+  /** This client's own presses, by `pressId`, while one may still move the view. */
+  private readonly presses = new Map<string, number>()
+  private pressSeq = 0
+  private readonly audio: ModAudioPlayer | null
 
   constructor(private readonly opts: ModUiClientOptions) {
     this.surface = opts.surface
     this.clientId = opts.clientId
+    this.audio = opts.audio && opts.draws?.includes('Audio')
+      ? new ModAudioPlayer({
+        output: opts.audio,
+        fetchClip: (clipId) => this.act('render', { surface: this.surface, clientId: this.clientId, component: 'Theme', instanceId: modAudioClipInstance(clipId), props: {} }),
+        onError: (err) => opts.onError?.('render', err),
+      })
+      : null
   }
 
   get isAvailable(): boolean {
@@ -168,6 +196,9 @@ export class ModUiClient {
       case 'mod_host_request':
         if (event.clientId === this.clientId) void this.answerHost(event.requestId, event.request)
         return
+      case 'mod_audio':
+        if (this.isAvailable) this.audio?.handle(event.frame)
+        return
     }
   }
 
@@ -201,6 +232,8 @@ export class ModUiClient {
     this.roster = EMPTY_MOD_PANE_ROSTER
     this.placed = []
     this.forgetHooks()
+    this.audio?.stopAll()
+    this.presses.clear()
     for (const entry of this.entries.values()) this.setSnapshot(entry, OFF)
     this.notifyState()
   }
@@ -208,9 +241,17 @@ export class ModUiClient {
   dispose(): void {
     if (this.disposed) return
     this.disposed = true
+    this.audio?.dispose()
     if (this.attached) void this.opts.transport('detach', { clientId: this.clientId }).catch(() => {})
     this.entries.clear()
     this.stateListeners.clear()
+  }
+
+  /** The transcript the view now shows; sites that read `props.view` are asked again. */
+  setView(view: ModSiteView): void {
+    if (view.agentId === this.view.agentId) return
+    this.view = view.agentId ? { agentId: view.agentId } : {}
+    this.notifyState()
   }
 
   /**
@@ -277,8 +318,10 @@ export class ModUiClient {
    */
   async act<O extends ModUiOp>(op: O, request: ModUiRequest<O>, redraw?: { component: ModRenderComponent; instanceId: string }): Promise<ModUiResult<O> | null> {
     if (!this.isAvailable) return null
+    // A press carries this client's own id, so a `view` its handler asks for can be told from one nobody pressed for.
+    const sent = op === 'press' && !(request as ModUiRequest<'press'>).pressId ? { ...request, pressId: this.notePress() } : request
     try {
-      return await this.opts.transport(op, request)
+      return await this.opts.transport(op, sent)
     } catch (err) {
       this.opts.onError?.(op, err)
       return null
@@ -387,12 +430,29 @@ export class ModUiClient {
     for (const listener of this.signalListeners.get(entryKey(component, instanceId)) ?? []) listener(signal)
   }
 
+  private notePress(): string {
+    const now = Date.now()
+    for (const [id, at] of this.presses) if (now - at > PRESS_VIEW_WINDOW_MS) this.presses.delete(id)
+    const id = `p${now.toString(36)}-${(++this.pressSeq).toString(36)}`
+    this.presses.set(id, now)
+    return id
+  }
+
+  /** Whether `pressId` is one of this client's recent presses; each moves the view once. */
+  private takePress(pressId: string | undefined): boolean {
+    const at = pressId ? this.presses.get(pressId) : undefined
+    if (at === undefined) return false
+    this.presses.delete(pressId!)
+    return Date.now() - at <= PRESS_VIEW_WINDOW_MS
+  }
+
   private async answerHost(requestId: string, request: ModHostRequest): Promise<void> {
     const handler = this.opts.hostHandler
     if (!handler) return
     let reply: ModHostReply
     try {
-      reply = await handler(request)
+      // Only the person's own press moves the view; a plugin acting on its own is refused.
+      reply = request.kind === 'view' && !this.takePress(request.pressId) ? { kind: 'view', shown: false } : await handler(request)
     } catch (err) {
       this.opts.onError?.('hostReply', err)
       return
@@ -401,7 +461,7 @@ export class ModUiClient {
   }
 
   private notifyState(): void {
-    this.state = { available: this.isAvailable, roster: this.roster, placed: this.placed }
+    this.state = { available: this.isAvailable, roster: this.roster, placed: this.placed, view: this.view }
     for (const listener of this.stateListeners) listener()
   }
 }

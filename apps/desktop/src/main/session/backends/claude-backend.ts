@@ -30,6 +30,7 @@ import { resolveVideoConfirm, rejectVideoConfirm } from '../../mcp/media-tools'
 import { resolveConfigConfirm, rejectConfigConfirm } from '../../mcp/config-tools'
 import { resolveComputerUseGrant, rejectComputerUseGrant } from '../../computer-use/grant-request'
 import { inspectClaudeTranscript, providerSettingsEnv } from '@superone/claude'
+import { settledClaudePermissionMode } from '@superone/claude/permission-mode'
 import { buildSafeEnv } from '@superone/runtime/spawn-env'
 import { botCliEnvForSession, botMcpServersForSession, botToolsBinPath } from '../../bots/bot-tools-scope'
 import type {
@@ -858,7 +859,7 @@ export class ClaudeBackend implements SessionBackend {
     await this.query.setModel(model)
   }
 
-  async setPermissionMode(mode: PermissionMode): Promise<void> {
+  async setPermissionMode(mode: PermissionMode): Promise<PermissionMode | void> {
     if (this._lastStartOpts) this._lastStartOpts.permissionMode = mode
     if (!this.query) {
       trace('permission.flow', 'backend_setMode_no_query', { mode })
@@ -866,8 +867,11 @@ export class ClaudeBackend implements SessionBackend {
     }
     trace('permission.flow', 'backend_setMode_sdk_call', { mode })
     try {
-      await this.query.setPermissionMode(mode === 'agent' ? 'default' : mode)
-      trace('permission.flow', 'backend_setMode_sdk_done', { mode })
+      const sent = mode === 'agent' ? 'default' : mode
+      const settled = settledClaudePermissionMode(mode, sent, await this.query.setPermissionMode(sent))
+      if (this._lastStartOpts) this._lastStartOpts.permissionMode = settled
+      trace('permission.flow', 'backend_setMode_sdk_done', { mode, settled })
+      return settled
     } catch (err) {
       trace('permission.flow', 'backend_setMode_sdk_error', { mode, err: (err as Error)?.message })
       throw err

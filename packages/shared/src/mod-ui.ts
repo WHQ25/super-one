@@ -32,6 +32,8 @@ export const MOD_RENDER_COMPONENTS = [
   'SessionMode',
   'PromptHint',
   'AbovePrompt',
+  'BesidePrompt',
+  'CommandRow',
   'Pane',
   'Placed',
   'Backdrop',
@@ -39,10 +41,14 @@ export const MOD_RENDER_COMPONENTS = [
 ] as const
 export type ModRenderComponent = (typeof MOD_RENDER_COMPONENTS)[number]
 
-/** Sites each remote surface draws (the CLI raises the rest on the terminal only). */
+/**
+ * Sites each remote surface asks (the CLI raises the rest on the terminal only).
+ * A backdrop is asked as `Theme` under `MOD_BACKDROP_INSTANCE`; `Backdrop` is
+ * only the hook a plugin draws it with.
+ */
 export const MOD_SITES_BY_SURFACE: Record<ModSurface, readonly ModRenderComponent[]> = {
-  desktop: ['AskUserQuestion', 'UserMessage', 'AssistantMessage', 'ToolUse', 'ToolResult', 'ToolGroup', 'CommandOutput', 'Spinner', 'SessionMode', 'PromptHint', 'AbovePrompt', 'Pane', 'Placed', 'Backdrop', 'Theme'],
-  mobile: ['AskUserQuestion', 'UserMessage', 'AssistantMessage', 'ToolUse', 'ToolResult', 'ToolGroup', 'CommandOutput', 'Pane', 'Placed', 'Backdrop', 'Theme'],
+  desktop: ['AskUserQuestion', 'UserMessage', 'AssistantMessage', 'ToolUse', 'ToolResult', 'ToolGroup', 'CommandOutput', 'Spinner', 'SessionMode', 'PromptHint', 'AbovePrompt', 'BesidePrompt', 'CommandRow', 'Pane', 'Placed', 'Theme'],
+  mobile: ['AskUserQuestion', 'UserMessage', 'AssistantMessage', 'ToolUse', 'ToolResult', 'ToolGroup', 'CommandOutput', 'Pane', 'Placed', 'Theme'],
   vscode: ['AskUserQuestion', 'UserMessage', 'AssistantMessage', 'ToolUse', 'ToolResult', 'ToolGroup', 'CommandOutput', 'Pane'],
 }
 
@@ -52,13 +58,29 @@ export const MOD_ABOVE_PROMPT_INSTANCE = 'above-prompt'
 export const MOD_SESSION_MODE_INSTANCE = 'session-mode'
 /** Instance id the terminal uses for the hint line; remote surfaces reuse it. */
 export const MOD_PROMPT_HINT_INSTANCE = 'prompt-hint'
-/** Instance id the CLI uses for the session backdrop. */
+/** `Theme` instance id the CLI answers the session backdrop under. */
 export const MOD_BACKDROP_INSTANCE = 'backdrop'
-/** Instance id the CLI uses for the session theme colors. */
+/** `Theme` instance id the CLI answers the session theme colors under. */
 export const MOD_THEME_INSTANCE = 'theme'
+/** Instance id of the cells beside the composer. */
+export const MOD_BESIDE_PROMPT_INSTANCE = 'site:beside-prompt'
 
-/** Optional features a client declares in `ui_attach.draws`. */
-export type ModDrawFeature = 'Backdrop' | 'Input' | 'Select'
+/** The `CommandRow` instance id of a slash command's row in the menu. */
+export function modCommandRowInstance(name: string): string {
+  return `site:command-row:${name}`
+}
+
+/** The `Theme` instance id that asks the CLI to stream an audio clip's pieces from `index`. */
+export function modAudioClipInstance(clipId: string, index = 0): string {
+  return `clip:${clipId}:${index}`
+}
+
+/**
+ * Optional features a client declares in `ui_attach.draws`: `Theme` (themes
+ * and backdrops), `Input` / `Select` (mobile fields), `PartCell` (fractional
+ * Box offsets), `Audio` (clips a plugin plays, sent as `mod_audio`).
+ */
+export type ModDrawFeature = 'Theme' | 'Input' | 'Select' | 'PartCell' | 'Audio'
 
 /** The size a surface draws into, in character cells of its code font. */
 export interface ModViewport {
@@ -183,6 +205,8 @@ export interface ModRenderResult {
   hooked: boolean
   /** Per plugin, the hash of its `Client` surface modules carried by this tree. */
   clientModules?: Record<string, string>
+  /** The plugins whose hooks drew something of this answer, in chain order. */
+  drawnBy?: string[]
 }
 
 /** One placed pane, as the CLI holds it. */
@@ -237,6 +261,12 @@ export interface ModDecoration {
 /** CLI → client requests a client answers on a plugin's behalf. */
 export type ModHostRequest =
   | { kind: 'copy'; plugin: string; text: string }
+  /**
+   * Show `agentId`'s transcript in the main view, or the main conversation when
+   * absent. `pressId` is the press whose own handler asked; a client honours
+   * only its own recent presses.
+   */
+  | { kind: 'view'; plugin: string; agentId?: string; pressId?: string }
   | { kind: 'promptRead' }
   | { kind: 'promptFill'; text: string; mode: 'replace' | 'append' | 'insert'; decorations?: ModDecoration[] }
   | { kind: 'promptPaint'; layer: string; text?: string; decorations?: ModDecoration[] }
@@ -244,12 +274,24 @@ export type ModHostRequest =
 
 export type ModHostReply =
   | { kind: 'copy'; copied: boolean }
+  | { kind: 'view'; shown: boolean }
   | { kind: 'promptRead'; text: string; cursor: number }
   | { kind: 'promptFill'; filled: boolean }
   | { kind: 'promptPaint'; painted: boolean }
   | { kind: 'promptSuggest'; shown: boolean }
 
 export type ModHostRequestKind = ModHostRequest['kind']
+
+/**
+ * A clip a plugin plays (`$.audio.play`), PCM WAV of at most 1 MiB. `start`
+ * names the clip; a client that lacks it asks the `Theme` site under
+ * `modAudioClipInstance(clipId)` and the CLI streams its `piece`s to every
+ * client. `stop` ends one play (a loop, or the plugin aborted it).
+ */
+export type ModAudioFrame =
+  | { op: 'start'; playId: string; plugin: string; clipId: string; hash: string; bytes: number; durationMs: number; loop: boolean; gain: number }
+  | { op: 'stop'; playId: string }
+  | { op: 'piece'; clipId: string; index: number; of: number; data: string }
 
 export interface ModClientModuleBundle {
   plugin: string
@@ -282,7 +324,8 @@ export interface ModUiOps {
   detach: { request: { clientId: string }; result: { detached: boolean } }
   render: { request: ModRenderRequest; result: ModRenderResult }
   press: {
-    request: { plugin: string; handle: number; key?: string; href?: string; surface: ModSurface; clientId: string }
+    /** `pressId`: this client's own id for the press, named back by a `view` request its handler makes. */
+    request: { plugin: string; handle: number; key?: string; href?: string; pressId?: string; surface: ModSurface; clientId: string }
     result: { handled: boolean }
   }
   input: {

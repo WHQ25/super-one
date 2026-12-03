@@ -1,6 +1,6 @@
 # Claude Agent SDK API surface
 
-Ledger version: `0.3.330` · Check: `bun scripts/harness-api-inventory.ts claude`
+Ledger version: `0.3.335` · Check: `bun scripts/harness-api-inventory.ts claude`
 
 Every upstream interface of `@anthropic-ai/claude-agent-sdk` and how SuperOne uses it. Runtimes: **desktop** (local sessions), **node** (remote node CLI through `packages/claude`), **probe** (catalog queries with `maxTurns: 0`). Status vocabulary and row format: [docs/harness/README.md](../README.md#ledger-api-surfacemd). Undeclared messages and methods SuperOne relies on are in [contracts.md](contracts.md#typed-messages-may-not-be-emitted-untyped-ones-may-be).
 
@@ -95,7 +95,7 @@ Fields of `Options` passed to `query()` / `startup()`. "(warmup key)" marks fiel
 | `maxThinkingTokens` | deprecated | Deprecated upstream in favor of `thinking`, which we use. | — |
 | `maxTurns` | partial | Set to `0` only in the metadata probes (`/help` prompt), never in chat sessions. | `packages/claude/src/fetch-models.ts`, `apps/desktop/src/main/claude/claude-models.ts`, `apps/desktop/src/main/index.ts` |
 | `mcpServers` | used | Desktop passes `{superone: in-process sdk McpServer}`; node passes the merged disk MCP plus the host-action sdk server. No entry sets `tools[].permission_policy`; per-tool MCP permissions are settings rules (backlog #20). | `apps/desktop/src/main/claude/claude-query.ts`, `apps/cli/src/session/claude-turn-runner.ts` |
-| `mcpServersDelivery` | unused | Controls whether `mcpServers` config rides on argv (`'argv'`) or stdin initialize (`'initialize'`); backlog #35. | — |
+| `mcpServersDelivery` | used | Left at its `'initialize'` default (0.3.333): stdio/HTTP/SSE `mcpServers` reach the CLI over stdin, so their `env` and `headers` stay off argv. Needs Claude Code 2.1.326+; see [contracts](contracts.md#mcpservers-ride-the-initialize-request). | `apps/desktop/src/main/claude/claude-query.ts#buildClaudeOptions`, `packages/claude/src/claude-live-session.ts` |
 | `model` | used | Desktop and the node live session map it via `resolveMappedClaudeModelId`; `runClaudeSdkTurn` passes the raw value (warmup key). | `apps/desktop/src/main/claude/claude-query.ts`, `packages/claude/src/claude-live-session.ts`, `packages/claude/src/run-sdk-turn.ts` |
 | `onElicitation` | used | Form and URL requests become the shared permission card through `claudeElicitationRequest` (`title` / `displayName` / `description` head it; a URL request answers `accept` when the link opens). Desktop: `createOnElicitation`, which withdraws the card when `signal` aborts. Node: bound per turn in the live session and parked on the runtime's `onElicitation`; a request between turns is declined. | `packages/claude/src/elicitation.ts`, `apps/desktop/src/main/claude/claude-permissions.ts`, `packages/claude/src/claude-live-session.ts`, `apps/cli/src/session/claude-turn-runner.ts` |
 | `onUserDialog` | unused | Would render CLI dialogs such as `refusal_fallback_prompt`. | — |
@@ -161,7 +161,7 @@ Methods of the `Query` returned by `query()`.
 | `setMcpPermissionModeOverride` | unused | Would pin a stricter per-MCP-server permission mode (`default`/`auto`). | — |
 | `setMcpServers` | used | Replaces the live dynamic MCP server set (`{ superone, ...botServers }`) on session start/reload while retaining the in-process `superone` transport (`ClaudeBackend.reloadMcpServers`, `claude-turn-runner.ts`). | `apps/desktop/src/main/session/backends/claude-backend.ts`, `apps/cli/src/session/claude-turn-runner.ts` |
 | `setModel` | used | Switches the model on a live desktop session, from the model picker and from each turn's `request.model`. | `apps/desktop/src/main/session/backends/claude-backend.ts` |
-| `setPermissionMode` | used | Changes permission mode on a live desktop session (plan toggle, mode picker, remote command); SuperOne's `agent` mode is sent as `default`. | `apps/desktop/src/main/session/backends/claude-backend.ts` |
+| `setPermissionMode` | used | Changes permission mode on a live desktop or node session (plan toggle, mode picker, remote command); SuperOne's `agent` mode is sent as `default`. The answer's `mode` (0.3.332) is recorded as the mode in effect. | `apps/desktop/src/main/session/backends/claude-backend.ts`, `packages/claude/src/claude-live-session.ts`, `packages/claude/src/permission-mode.ts` |
 | `stopTask` | used | Stops a single background task from the desktop status bar (`ChatStatusBar` → `Session` stop-task command). | `apps/desktop/src/main/session/backends/claude-backend.ts`, `apps/desktop/src/main/session/session.ts` |
 | `streamInput` | unused | Not called directly. Desktop and node pass a `MessageBridge` AsyncIterable as `prompt` instead (claude-query.ts, claude-live-session.ts). | — |
 | `supportedAgents` | unused | Would list the session's subagents. SuperOne finds agents on disk instead. | — |
@@ -235,6 +235,7 @@ Members of the `SDKMessage` union as `type` or `type/subtype`. Desktop maps them
 | `FileChanged` | unused | Would watch file changes. Listed only in the settings.json hook editor. | — |
 | `InstructionsLoaded` | unused | Would observe CLAUDE.md / instruction loading. | — |
 | `MessageDisplay` | unused | Would transform displayed messages. Missing from the shared `HookEventName` type. | — |
+| `Interrupt` | unused | Would observe interrupts with their source (user, session, system) and reason (stop, permission denied, rewind); backlog #38. | — |
 | `Notification` | unused | Would capture CLI notifications for toasts. | — |
 | `PermissionDenied` | unused | Would observe auto-denials. SuperOne reads `result.permission_denials` instead. | — |
 | `PermissionRequest` | unused | Would decide permissions in a hook. SuperOne uses `canUseTool` instead. | — |
@@ -245,6 +246,7 @@ Members of the `SDKMessage` union as `type` or `type/subtype`. Desktop maps them
 | `PostToolUseFailure` | unused | Would handle failed tool calls. | — |
 | `PreCompact` | unused | Would add custom instructions or veto before compaction. | — |
 | `PreModelSwitch` | unused | Would gate model switches. Missing from the shared `HookEventName` type. | — |
+| `PreSkillShellCommand` | unused | Would allow, deny or rewrite the shell commands a skill or slash command runs before they start; backlog #39. | — |
 | `PreToolUse` | used | Desktop only: `denySubagentSessionRename` denies main-thread-only SuperOne tools when `agent_id` is set. | `apps/desktop/src/main/claude/claude-query.ts` |
 | `SessionEnd` | unused | Would run cleanup at session end. | — |
 | `SessionStart` | unused | No callback is registered. Its `hook_started` / `hook_response` messages (always emitted) are mapped but not keyed on the event name, and the reducer ignores them. | — |

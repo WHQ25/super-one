@@ -37,7 +37,7 @@ export function useModMessageId(): string | null {
   return useContext(ModMessageContext)
 }
 
-const OFF_STATE: ModUiClientState = { available: false, roster: EMPTY_MOD_PANE_ROSTER, placed: [] }
+const OFF_STATE: ModUiClientState = { available: false, roster: EMPTY_MOD_PANE_ROSTER, placed: [], view: {} }
 const noopSubscribe = () => () => {}
 
 /** Whether the session draws mods, and its pane roster. */
@@ -93,6 +93,11 @@ export interface ModSiteProps {
    * a tree without exactly one `engine` node draws SuperOne's own instead.
    */
   engineOnce?: boolean
+  /**
+   * Keeps a mod's absolute boxes inside the site (default). Off where the CLI
+   * lets them float past it (a `BesidePrompt` cell); what holds the site clips.
+   */
+  clip?: boolean
 }
 
 /**
@@ -100,7 +105,7 @@ export interface ModSiteProps {
  * unless) a plugin drew something: an `engine` node in the plugin's tree is
  * SuperOne's component again, with the plugin's props for the first one.
  */
-export function ModSite({ component, instanceId, props, layout, children, engineOnce }: ModSiteProps) {
+export function ModSite({ component, instanceId, props, layout, children, engineOnce, clip = true }: ModSiteProps) {
   const ctx = useModUi()
   const snapshot = useModSite(component, instanceId, props, layout)
   const slot = useEngineSlot(engineOnce === true && !!children)
@@ -129,7 +134,7 @@ export function ModSite({ component, instanceId, props, layout, children, engine
   const placed = component === 'Placed'
   return (
     <>
-      <div className="relative min-w-0" data-mod-placed-clip={placed ? '' : undefined} style={placed ? undefined : SITE_CLIP}>
+      <div className="relative min-w-0" data-mod-placed-clip={placed ? '' : undefined} style={placed || !clip ? undefined : SITE_CLIP}>
         <TreeBoundary tree={result.tree} fallback={own}>
           <ModTree tree={result.tree} env={env} />
         </TreeBoundary>
@@ -453,7 +458,8 @@ export function useModBackdrop(viewport?: ModSiteLayout['viewport']): {
     [box.columns, box.bodyRows],
   )
   const layout = useMemo(() => ({ viewport }), [viewport])
-  const snapshot = useModSite('Backdrop', MOD_BACKDROP_INSTANCE, siteProps, layout)
+  // The CLI answers the scene under `Theme` (2.1.335 refuses a `Backdrop` ask).
+  const snapshot = useModSite('Theme', MOD_BACKDROP_INSTANCE, siteProps, layout)
   return { live: useLiveSite(snapshot, backdropOf), measureRef: setEl }
 }
 

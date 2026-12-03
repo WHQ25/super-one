@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { slashCommandKey, type MatchedSlashCommand } from '@superone/shared/slash-command-match'
 import { HighlightedText } from '@superone/ui/components/ui/highlighted-text'
+import { ModCommandRow } from '@superone/chat-view/mod-ui'
 import { groupItems, PopupSectionHeader } from '../popup-groups'
 
 interface SlashCommandSuggestionsProps {
@@ -45,12 +46,15 @@ export function SlashCommandSuggestions({ commands, selectedIndex, onSelect, ite
             }`}
           >
             <span className="flex min-w-0 items-center gap-1.5 font-medium">
-              <HighlightedText
-                text={`/${cmd.name}`}
-                indices={[0, ...cmd.matchIndices.map((idx) => idx + 1)]}
-                highlightClassName="text-highlighted font-semibold"
-                className="shrink-0 whitespace-nowrap"
-              />
+              {/* A mod may label the row (`CommandRow`); the name keeps its match highlight. */}
+              <ModCommandRow name={cmd.name}>
+                <HighlightedText
+                  text={`/${cmd.name}`}
+                  indices={[0, ...cmd.matchIndices.map((idx) => idx + 1)]}
+                  highlightClassName="text-highlighted font-semibold"
+                  className="shrink-0 whitespace-nowrap"
+                />
+              </ModCommandRow>
               {cmd.argumentHint && (
                 <span className="min-w-0 flex-1 truncate text-muted-foreground font-normal">{cmd.argumentHint}</span>
               )}

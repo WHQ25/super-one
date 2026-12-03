@@ -46,6 +46,8 @@ export interface GroupContentResult {
   toolResultMap: Map<string, string>
   timedOutToolIds: Set<string>
   errorToolIds: Set<string>
+  /** Calls whose result a plugin rewrote before the model read it. */
+  rewrittenToolIds: Set<string>
   outputPathMap: Map<string, string>
   /** Bash calls whose result carried a working-tree diff, keyed by toolUseId. */
   bashEditDiffMap: Map<string, BashEditDiff>
@@ -152,6 +154,7 @@ export function groupContentPresenter(
   const toolNameMap = new Map<string, string>()
   const toolResultMap = new Map<string, string>()
   const timedOutToolIds = new Set<string>()
+  const rewrittenToolIds = new Set<string>()
   const errorToolIds = new Set<string>()
   const outputPathMap = new Map<string, string>()
   const bashEditDiffMap = new Map<string, BashEditDiff>()
@@ -182,6 +185,7 @@ export function groupContentPresenter(
       if (block.summary) toolResultMap.set(block.toolUseId, block.summary)
       if ('isTimedOut' in block && block.isTimedOut) timedOutToolIds.add(block.toolUseId)
       if ('isError' in block && block.isError) errorToolIds.add(block.toolUseId)
+      if ('rewrittenByPlugin' in block && block.rewrittenByPlugin) rewrittenToolIds.add(block.toolUseId)
       if ('outputPath' in block && block.outputPath) outputPathMap.set(block.toolUseId, block.outputPath)
       if ('bashEditDiff' in block && block.bashEditDiff) bashEditDiffMap.set(block.toolUseId, block.bashEditDiff)
       if ('exitCode' in block && block.exitCode !== undefined) exitCodeMap.set(block.toolUseId, block.exitCode)
@@ -443,6 +447,7 @@ export function groupContentPresenter(
     toolResultMap,
     timedOutToolIds,
     errorToolIds,
+    rewrittenToolIds,
     outputPathMap,
     bashEditDiffMap,
     exitCodeMap,

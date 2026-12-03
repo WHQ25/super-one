@@ -764,6 +764,17 @@ describe('Session state machine', () => {
     expect(session.permissionMode).toBe('plan')
   })
 
+  it('setPermissionMode records the mode the backend settles on', async () => {
+    ;({ session, backend } = makeSession({ permissionMode: 'default' }))
+    const events: import('@superone/shared/agent-types').AgentEvent[] = []
+    session.on((event) => events.push(event))
+    backend.setPermissionModeSettled = 'acceptEdits'
+    await session.setPermissionMode('auto')
+    expect(session.permissionMode).toBe('acceptEdits')
+    expect(session.getUiSettings().permissionMode).toBe('acceptEdits')
+    expect(events).toContainEqual(expect.objectContaining({ type: 'permission_mode_change', mode: 'acceptEdits' }))
+  })
+
   it('setPermissionMode leaves the chip when the backend rejects', async () => {
     ;({ session, backend } = makeSession({ permissionMode: 'default' }))
     const events: import('@superone/shared/agent-types').AgentEvent[] = []

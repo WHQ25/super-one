@@ -25,7 +25,7 @@ function fakeQuery(systemFor: (turnIndex: number) => Array<Record<string, unknow
   const users: SDKUserMessage[] = []
   const applyFlagSettings = vi.fn(async () => {})
   const setModel = vi.fn(async (_model?: string) => {})
-  const setPermissionMode = vi.fn(async (_mode: string) => {})
+  const setPermissionMode = vi.fn(async (_mode: string): Promise<{ mode?: string } | undefined> => undefined)
   const queryFn = vi.fn((({ prompt }) => {
     const stream = (async function* () {
       for await (const user of prompt as AsyncIterable<SDKUserMessage>) {
@@ -129,6 +129,20 @@ describe('node Claude runner: model, effort and permission mode', () => {
 
     expect(queryFn).toHaveBeenCalledTimes(1)
     expect(events).toContainEqual({ type: 'agent_setting_change', patch: { permissionMode: 'default' } })
+  })
+
+  it('records the mode the CLI settles on when it answers with another one', async () => {
+    const { queryFn, setPermissionMode } = fakeQuery()
+    setPermissionMode.mockResolvedValueOnce({ mode: 'acceptEdits' })
+    const { turn, events } = runnerWith(queryFn)
+
+    await turn('one', { model: 'haiku', permissionMode: 'default' })
+    await turn('two', { model: 'haiku', permissionMode: 'auto' })
+    await turn('three', { model: 'haiku', permissionMode: 'acceptEdits' })
+
+    expect(events).toContainEqual({ type: 'agent_setting_change', patch: { permissionMode: 'acceptEdits' } })
+    // Already in acceptEdits: no second switch.
+    expect(setPermissionMode).toHaveBeenCalledExactlyOnceWith('auto')
   })
 })
 

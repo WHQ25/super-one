@@ -1,0 +1,779 @@
+{
+  "cli": "2.1.335",
+  "note": "Scrubbed from a live SDK 0.3.335 session (a probe mod drawing BesidePrompt, CommandRow, a Pane whose buttons call $.ui.view and $.audio.play, and a session.append hook rewriting tool results). Audio piece data is scrubbed; the live clip was 132344 bytes in 4 pieces. See docs/harness/claude/contracts.md.",
+  "exchanges": [
+    {
+      "request": {
+        "subtype": "ui_attach",
+        "surface": "desktop",
+        "client_id": "superone-spike",
+        "viewport": {
+          "columns": 120,
+          "rows": 40,
+          "isFullscreen": true
+        },
+        "answers": [
+          "ui_copy",
+          "ui_view"
+        ],
+        "draws": [
+          "Theme",
+          "Audio",
+          "PartCell",
+          "Backdrop"
+        ]
+      },
+      "response": {
+        "surfaces": [
+          "desktop"
+        ]
+      }
+    },
+    {
+      "request": {
+        "subtype": "ui_render",
+        "surface": "desktop",
+        "client_id": "superone-spike",
+        "component": "Theme",
+        "instance_id": "theme",
+        "props": {},
+        "viewport": {
+          "columns": 120,
+          "rows": 40,
+          "isFullscreen": true
+        }
+      },
+      "response": {
+        "tree": {
+          "type": "engine",
+          "ref": 0
+        },
+        "props": {
+          "plugin": "probe-mod",
+          "colors": {
+            "claude": "#ff8800"
+          }
+        },
+        "rewritten": false,
+        "hooked": true,
+        "drawn_by": []
+      }
+    },
+    {
+      "request": {
+        "subtype": "ui_render",
+        "surface": "desktop",
+        "client_id": "superone-spike",
+        "component": "Theme",
+        "instance_id": "backdrop",
+        "props": {
+          "bodyColumns": 120,
+          "scroll": {
+            "offset": 0,
+            "bodyRows": 40
+          }
+        },
+        "viewport": {
+          "columns": 120,
+          "rows": 40,
+          "isFullscreen": true
+        }
+      },
+      "response": {
+        "tree": {
+          "type": "Box",
+          "props": {
+            "backgroundColor": "#123456"
+          },
+          "children": [
+            {
+              "type": "Text",
+              "children": [
+                "scene \"night\""
+              ]
+            }
+          ],
+          "part": {
+            "plugin": "probe-mod"
+          }
+        },
+        "props": {
+          "scene": "night",
+          "plugin": "probe-mod",
+          "glass": {
+            "blur": 2,
+            "opacity": 0.6
+          }
+        },
+        "rewritten": false,
+        "hooked": true,
+        "drawn_by": [
+          "probe-mod"
+        ]
+      }
+    },
+    {
+      "request": {
+        "subtype": "ui_render",
+        "surface": "desktop",
+        "client_id": "superone-spike",
+        "component": "Backdrop",
+        "instance_id": "backdrop",
+        "props": {},
+        "viewport": {
+          "columns": 120,
+          "rows": 40,
+          "isFullscreen": true
+        }
+      },
+      "response": {
+        "error": "ui_render: surface must be \"desktop\", \"mobile\" or \"vscode\", component a render site name (a scene is Theme under instance_id backdrop, not Backdrop), instance_id a string, props an object, client_id (when given) 1-64 safe characters, viewport (when given) positive integer columns and rows with isFullscreen (when given) a boolean, and on_screen (when given) null or integers first <= last < of"
+      }
+    },
+    {
+      "request": {
+        "subtype": "ui_render",
+        "surface": "desktop",
+        "client_id": "superone-spike",
+        "component": "BesidePrompt",
+        "instance_id": "site:beside-prompt",
+        "props": {
+          "maxColumns": 30,
+          "floatRows": 6,
+          "floatColumns": 60,
+          "isWorking": false,
+          "view": {}
+        },
+        "viewport": {
+          "columns": 120,
+          "rows": 40,
+          "isFullscreen": true
+        }
+      },
+      "response": {
+        "tree": {
+          "type": "Box",
+          "children": [
+            {
+              "type": "Box",
+              "part": {
+                "plugin": "probe-mod"
+              },
+              "children": [
+                {
+                  "type": "Text",
+                  "props": {
+                    "color": "green"
+                  },
+                  "children": [
+                    "[probe 30]"
+                  ],
+                  "part": {
+                    "plugin": "probe-mod"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "props": {
+          "maxColumns": 30,
+          "floatRows": 6,
+          "floatColumns": 60,
+          "isWorking": false,
+          "view": {}
+        },
+        "rewritten": false,
+        "hooked": true,
+        "drawn_by": [
+          "probe-mod"
+        ]
+      }
+    },
+    {
+      "request": {
+        "subtype": "ui_render",
+        "surface": "mobile",
+        "client_id": "superone-spike",
+        "component": "BesidePrompt",
+        "instance_id": "site:beside-prompt",
+        "props": {
+          "maxColumns": 30,
+          "floatRows": 6,
+          "floatColumns": 60,
+          "isWorking": false,
+          "view": {}
+        },
+        "viewport": {
+          "columns": 120,
+          "rows": 40,
+          "isFullscreen": true
+        }
+      },
+      "response": {
+        "error": "ui_render: surface must be \"desktop\", \"mobile\" or \"vscode\", component a render site name (a scene is Theme under instance_id backdrop, not Backdrop), instance_id a string, props an object, client_id (when given) 1-64 safe characters, viewport (when given) positive integer columns and rows with isFullscreen (when given) a boolean, and on_screen (when given) null or integers first <= last < of"
+      }
+    },
+    {
+      "request": {
+        "subtype": "ui_render",
+        "surface": "desktop",
+        "client_id": "superone-spike",
+        "component": "CommandRow",
+        "instance_id": "site:command-row:compact",
+        "props": {},
+        "viewport": {
+          "columns": 120,
+          "rows": 40,
+          "isFullscreen": true
+        }
+      },
+      "response": {
+        "tree": {
+          "type": "Text",
+          "children": [
+            {
+              "type": "Text",
+              "props": {
+                "color": "magenta"
+              },
+              "children": [
+                "/compact \u2605"
+              ]
+            }
+          ]
+        },
+        "props": {
+          "name": "compact",
+          "description": "Free up context by summarizing the conversation so far",
+          "source": "builtin"
+        },
+        "rewritten": false,
+        "hooked": true,
+        "drawn_by": [
+          "probe-mod"
+        ]
+      }
+    },
+    {
+      "request": {
+        "subtype": "ui_render",
+        "surface": "desktop",
+        "client_id": "superone-spike",
+        "component": "CommandRow",
+        "instance_id": "site:command-row:help",
+        "props": {},
+        "viewport": {
+          "columns": 120,
+          "rows": 40,
+          "isFullscreen": true
+        }
+      },
+      "response": {
+        "tree": {
+          "type": "engine",
+          "ref": 0
+        },
+        "props": {},
+        "rewritten": false,
+        "hooked": true,
+        "drawn_by": []
+      }
+    },
+    {
+      "request": {
+        "subtype": "ui_render",
+        "surface": "mobile",
+        "client_id": "superone-spike",
+        "component": "CommandRow",
+        "instance_id": "site:command-row:compact",
+        "props": {},
+        "viewport": {
+          "columns": 120,
+          "rows": 40,
+          "isFullscreen": true
+        }
+      },
+      "response": {
+        "error": "ui_render: surface must be \"desktop\", \"mobile\" or \"vscode\", component a render site name (a scene is Theme under instance_id backdrop, not Backdrop), instance_id a string, props an object, client_id (when given) 1-64 safe characters, viewport (when given) positive integer columns and rows with isFullscreen (when given) a boolean, and on_screen (when given) null or integers first <= last < of"
+      }
+    },
+    {
+      "request": {
+        "subtype": "ui_render",
+        "surface": "desktop",
+        "client_id": "superone-spike",
+        "component": "Pane",
+        "instance_id": "probe",
+        "props": {
+          "title": "Probe",
+          "isFocused": true,
+          "bodyColumns": 50,
+          "placement": "dock",
+          "scroll": {
+            "offset": 0,
+            "bodyRows": 12
+          },
+          "view": {}
+        },
+        "viewport": {
+          "columns": 120,
+          "rows": 40,
+          "isFullscreen": true
+        }
+      },
+      "response": {
+        "tree": {
+          "type": "Box",
+          "props": {
+            "flexDirection": "column"
+          },
+          "children": [
+            {
+              "type": "Text",
+              "children": [
+                "view={} surface=desktop"
+              ]
+            },
+            {
+              "type": "Button",
+              "props": {
+                "key": "view",
+                "label": "View main"
+              },
+              "press": {
+                "plugin": "probe-mod",
+                "handle": 485579513
+              }
+            },
+            {
+              "type": "Button",
+              "props": {
+                "key": "view-agent",
+                "label": "View agent"
+              },
+              "press": {
+                "plugin": "probe-mod",
+                "handle": 485579514
+              }
+            },
+            {
+              "type": "Button",
+              "props": {
+                "key": "cell",
+                "label": "Anchored cell"
+              },
+              "press": {
+                "plugin": "probe-mod",
+                "handle": 485579515
+              }
+            },
+            {
+              "type": "Button",
+              "props": {
+                "key": "beep",
+                "label": "Beep"
+              },
+              "press": {
+                "plugin": "probe-mod",
+                "handle": 485579516
+              }
+            },
+            {
+              "type": "Box",
+              "props": {
+                "position": "relative",
+                "height": 2
+              },
+              "children": [
+                {
+                  "type": "Box",
+                  "props": {
+                    "position": "absolute",
+                    "top": 0.5,
+                    "left": 1.5
+                  },
+                  "children": [
+                    {
+                      "type": "Text",
+                      "children": [
+                        "part"
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "part": {
+            "plugin": "probe-mod"
+          }
+        },
+        "props": {
+          "title": "Probe",
+          "isFocused": true,
+          "bodyColumns": 50,
+          "placement": "dock",
+          "scroll": {
+            "offset": 0,
+            "bodyRows": 12
+          },
+          "view": {}
+        },
+        "rewritten": false,
+        "hooked": true,
+        "drawn_by": [
+          "probe-mod"
+        ]
+      }
+    },
+    {
+      "request": {
+        "subtype": "ui_press",
+        "plugin": "probe-mod",
+        "handle": 485579513,
+        "key": "view",
+        "surface": "desktop",
+        "client_id": "superone-spike",
+        "press_id": "press-1"
+      },
+      "response": {
+        "handled": true,
+        "element": "view"
+      }
+    },
+    {
+      "request": {
+        "subtype": "ui_press",
+        "plugin": "probe-mod",
+        "handle": 485579514,
+        "key": "view-agent",
+        "surface": "desktop",
+        "client_id": "superone-spike",
+        "press_id": "press-2"
+      },
+      "response": {
+        "handled": true,
+        "element": "view-agent"
+      }
+    },
+    {
+      "request": {
+        "subtype": "ui_press",
+        "plugin": "probe-mod",
+        "handle": 485579513,
+        "key": "view",
+        "surface": "desktop",
+        "client_id": "superone-spike"
+      },
+      "response": {
+        "handled": true,
+        "element": "view"
+      }
+    },
+    {
+      "request": {
+        "subtype": "ui_press",
+        "plugin": "probe-mod",
+        "handle": 485579516,
+        "key": "beep",
+        "surface": "desktop",
+        "client_id": "superone-spike",
+        "press_id": "press-3"
+      },
+      "response": {
+        "handled": true,
+        "element": "beep"
+      }
+    },
+    {
+      "request": {
+        "subtype": "ui_render",
+        "surface": "desktop",
+        "client_id": "superone-spike",
+        "component": "Theme",
+        "instance_id": "clip:2c86092c844442ed2321cb88084a50b0a4262dc2f2e8d16986ada2d904421254:0",
+        "props": {},
+        "viewport": {
+          "columns": 120,
+          "rows": 40,
+          "isFullscreen": true
+        }
+      },
+      "response": {
+        "tree": {
+          "type": "engine",
+          "ref": 0
+        },
+        "props": {
+          "of": 4
+        },
+        "rewritten": false,
+        "hooked": true,
+        "drawn_by": []
+      }
+    },
+    {
+      "request": {
+        "subtype": "ui_press",
+        "plugin": "probe-mod",
+        "handle": 485579515,
+        "key": "cell",
+        "surface": "desktop",
+        "client_id": "superone-spike",
+        "press_id": "press-4"
+      },
+      "response": {
+        "handled": true,
+        "element": "cell"
+      }
+    },
+    {
+      "request": {
+        "subtype": "ui_render",
+        "surface": "desktop",
+        "client_id": "superone-spike",
+        "component": "BesidePrompt",
+        "instance_id": "site:beside-prompt",
+        "props": {
+          "maxColumns": 30,
+          "floatRows": 6,
+          "floatColumns": 60,
+          "isWorking": false,
+          "view": {}
+        },
+        "viewport": {
+          "columns": 120,
+          "rows": 40,
+          "isFullscreen": true
+        }
+      },
+      "response": {
+        "tree": {
+          "type": "engine",
+          "ref": 2
+        },
+        "props": {
+          "maxColumns": 30,
+          "floatRows": 6,
+          "floatColumns": 60,
+          "isWorking": false,
+          "view": {}
+        },
+        "rewritten": false,
+        "hooked": true,
+        "drawn_by": [
+          "probe-mod"
+        ]
+      }
+    },
+    {
+      "request": {
+        "subtype": "ui_detach",
+        "client_id": "superone-spike"
+      },
+      "response": {
+        "detached": true,
+        "surfaces": []
+      }
+    }
+  ],
+  "pushes": [
+    {
+      "type": "system",
+      "subtype": "ui_panes",
+      "panes": [
+        {
+          "id": "probe",
+          "title": "Probe",
+          "plugin": "probe-mod"
+        }
+      ],
+      "shown_id": "probe",
+      "focused_id": null,
+      "focus_requested_id": null
+    },
+    {
+      "type": "system",
+      "subtype": "ui_invalidate",
+      "event": "ui.render",
+      "prompts_screened": true,
+      "instances": [
+        {
+          "surface": "desktop",
+          "component": "Theme",
+          "instance_id": "backdrop"
+        },
+        {
+          "surface": "desktop",
+          "component": "Theme",
+          "instance_id": "theme"
+        },
+        {
+          "surface": "mobile",
+          "component": "Theme",
+          "instance_id": "backdrop"
+        },
+        {
+          "surface": "mobile",
+          "component": "Theme",
+          "instance_id": "theme"
+        }
+      ]
+    },
+    {
+      "type": "system",
+      "subtype": "ui_invalidate",
+      "event": "ui.render",
+      "prompts_screened": true,
+      "instances": [
+        {
+          "surface": "desktop",
+          "component": "Theme",
+          "instance_id": "backdrop"
+        },
+        {
+          "surface": "desktop",
+          "component": "Theme",
+          "instance_id": "theme"
+        },
+        {
+          "surface": "mobile",
+          "component": "Theme",
+          "instance_id": "backdrop"
+        },
+        {
+          "surface": "mobile",
+          "component": "Theme",
+          "instance_id": "theme"
+        }
+      ]
+    },
+    {
+      "type": "system",
+      "subtype": "ui_panes",
+      "panes": [
+        {
+          "id": "probe",
+          "title": "Probe",
+          "plugin": "probe-mod"
+        }
+      ],
+      "shown_id": "probe",
+      "focused_id": null,
+      "focus_requested_id": null
+    },
+    {
+      "type": "system",
+      "subtype": "ui_toast",
+      "plugin": "probe-mod",
+      "text": "view:{}",
+      "timeout_ms": 4000
+    },
+    {
+      "type": "system",
+      "subtype": "ui_toast",
+      "plugin": "probe-mod",
+      "text": "view-agent:{\"deny\":\"no agent under that id\"}",
+      "timeout_ms": 4000
+    },
+    {
+      "type": "system",
+      "subtype": "ui_toast",
+      "plugin": "probe-mod",
+      "text": "view:{}",
+      "timeout_ms": 4000
+    },
+    {
+      "type": "system",
+      "subtype": "ui_audio",
+      "play_id": "7382c2d1-a6cb-4cd2-a653-2444d71653ab",
+      "op": "start",
+      "plugin": "probe-mod",
+      "clip_id": "2c86092c844442ed2321cb88084a50b0a4262dc2f2e8d16986ada2d904421254",
+      "hash": "a13f2acf9c939b46226b32d842fb74493675de70eff29f25048d086385858c17",
+      "bytes": 132344,
+      "duration_ms": 3000,
+      "loop": false,
+      "gain": 0.5
+    },
+    {
+      "type": "system",
+      "subtype": "ui_audio",
+      "op": "piece",
+      "clip_id": "2c86092c844442ed2321cb88084a50b0a4262dc2f2e8d16986ada2d904421254",
+      "index": 0,
+      "of": 4,
+      "data": "<piece 0 scrubbed>"
+    },
+    {
+      "type": "system",
+      "subtype": "ui_audio",
+      "op": "piece",
+      "clip_id": "2c86092c844442ed2321cb88084a50b0a4262dc2f2e8d16986ada2d904421254",
+      "index": 1,
+      "of": 4,
+      "data": "<piece 1 scrubbed>"
+    },
+    {
+      "type": "system",
+      "subtype": "ui_audio",
+      "op": "piece",
+      "clip_id": "2c86092c844442ed2321cb88084a50b0a4262dc2f2e8d16986ada2d904421254",
+      "index": 2,
+      "of": 4,
+      "data": "<piece 2 scrubbed>"
+    },
+    {
+      "type": "system",
+      "subtype": "ui_audio",
+      "op": "piece",
+      "clip_id": "2c86092c844442ed2321cb88084a50b0a4262dc2f2e8d16986ada2d904421254",
+      "index": 3,
+      "of": 4,
+      "data": "<piece 3 scrubbed>"
+    },
+    {
+      "type": "system",
+      "subtype": "ui_toast",
+      "plugin": "probe-mod",
+      "text": "played",
+      "timeout_ms": 4000
+    },
+    {
+      "type": "system",
+      "subtype": "ui_invalidate",
+      "event": "ui.render",
+      "prompts_screened": true
+    }
+  ],
+  "hostRequests": [
+    {
+      "subtype": "ui_view",
+      "surface": "desktop",
+      "client_id": "superone-spike",
+      "plugin": "probe-mod",
+      "answers_press": "press-1"
+    },
+    {
+      "subtype": "ui_view",
+      "surface": "desktop",
+      "client_id": "superone-spike",
+      "plugin": "probe-mod"
+    }
+  ],
+  "toolResultMeta": [
+    [
+      {
+        "id": "toolu_013LSKtiFnkPJDNnJZk3Ye5f",
+        "rewritten_by_plugin": true,
+        "screened_by_plugin": true,
+        "permission_decision": {
+          "decision": "accept",
+          "source": "config",
+          "reason_type": "subcommandResults"
+        }
+      }
+    ]
+  ]
+}

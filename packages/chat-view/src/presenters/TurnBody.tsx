@@ -61,6 +61,8 @@ export interface TurnToolPresenterProps {
   result?: string
   isTimedOut?: boolean
   isError?: boolean
+  /** A plugin rewrote the result before the model read it. */
+  isRewritten?: boolean
   resultOutputPath?: string
   /** Bash only: the working-tree diff the command produced, drawn as file rows under it. */
   bashEditDiff?: BashEditDiff
@@ -199,6 +201,7 @@ interface RenderOptions {
   toolResultMap: Map<string, string>
   timedOutToolIds: Set<string>
   errorToolIds: Set<string>
+  rewrittenToolIds?: Set<string>
   outputPathMap: Map<string, string>
   bashEditDiffMap?: Map<string, BashEditDiff>
   exitCodeMap?: Map<string, number>
@@ -232,6 +235,7 @@ export function TurnBlockPresenter({
   toolResultMap,
   timedOutToolIds,
   errorToolIds,
+  rewrittenToolIds,
   outputPathMap,
   bashEditDiffMap,
   exitCodeMap,
@@ -253,6 +257,7 @@ export function TurnBlockPresenter({
   toolResultMap?: Map<string, string>
   timedOutToolIds?: Set<string>
   errorToolIds?: Set<string>
+  rewrittenToolIds?: Set<string>
   outputPathMap?: Map<string, string>
   bashEditDiffMap?: Map<string, BashEditDiff>
   exitCodeMap?: Map<string, number>
@@ -317,6 +322,7 @@ export function TurnBlockPresenter({
           result={toolResultMap?.get(block.toolUseId)}
           isTimedOut={timedOutToolIds?.has(block.toolUseId)}
           isError={errorToolIds?.has(block.toolUseId)}
+          isRewritten={rewrittenToolIds?.has(block.toolUseId)}
           resultOutputPath={outputPathMap?.get(block.toolUseId)}
           bashEditDiff={bashEditDiffMap?.get(block.toolUseId)}
           app={toolAppMap?.get(block.toolUseId) ?? block.app}
@@ -472,6 +478,7 @@ function renderSegment(segments: RenderSegment[], segmentIndex: number, options:
         toolResultMap={options.toolResultMap}
         timedOutToolIds={options.timedOutToolIds}
         errorToolIds={options.errorToolIds}
+        rewrittenToolIds={options.rewrittenToolIds}
         outputPathMap={options.outputPathMap}
         bashEditDiffMap={options.bashEditDiffMap}
         exitCodeMap={options.exitCodeMap}
@@ -635,6 +642,7 @@ function renderBlocks(blocks: ContentBlock[], startIndex: number, options: Rende
       toolResultMap={options.toolResultMap}
       timedOutToolIds={options.timedOutToolIds}
       errorToolIds={options.errorToolIds}
+      rewrittenToolIds={options.rewrittenToolIds}
       outputPathMap={options.outputPathMap}
       bashEditDiffMap={options.bashEditDiffMap}
       exitCodeMap={options.exitCodeMap}
@@ -685,6 +693,7 @@ export function TurnBodyPresenter({
     toolResultMap: grouped.toolResultMap,
     timedOutToolIds: grouped.timedOutToolIds,
     errorToolIds: grouped.errorToolIds,
+    rewrittenToolIds: grouped.rewrittenToolIds,
     outputPathMap: grouped.outputPathMap,
     bashEditDiffMap: grouped.bashEditDiffMap,
     exitCodeMap: grouped.exitCodeMap,

@@ -19,6 +19,7 @@ import { advisorUpdateDelta, createAdvisorTracker, normalizeAdvisorFrame, type A
 import { withMcpAppsHostEnv, type ClaudeToolApps } from '@superone/claude/mcp-apps'
 import { mapPluginErrors, mapPluginUiMessage } from '@superone/claude/plugin-notice-wire'
 import { mapClaudeSystemNotice } from '@superone/claude/system-notice'
+import { rewrittenToolResultIds } from '@superone/claude/tool-result-meta'
 import { buildClaudeThrownFailure } from '@superone/claude/result-failure'
 import { worktreeCwdChange } from '@superone/claude/worktree-cwd'
 import { logWorktreeWrite } from '@superone/shared/session-worktree-log'
@@ -589,6 +590,7 @@ export async function iterateMessages(q: Query, opts: IterateMessagesOptions): P
         if (Array.isArray(msgContent)) {
           if (!parentToolUseId) retractions.recordToolResultFrame(userMsg.uuid, messageId, msgContent)
           let hasToolResult = false
+          const rewritten = rewrittenToolResultIds(userMsg)
           for (const block of msgContent) {
             if (block.type === 'tool_result' && block.tool_use_id) {
               hasToolResult = true
@@ -620,6 +622,7 @@ export async function iterateMessages(q: Query, opts: IterateMessagesOptions): P
                   ...(taskCreateTodo ?? {}),
                   ...(resultTitle ? { resultTitle } : {}),
                   ...(resourceLinks ? { resourceLinks } : {}),
+                  ...(rewritten.has(block.tool_use_id) ? { rewrittenByPlugin: true } : {}),
                   parentToolUseId,
                   ...(app ? { app } : {}),
                 },

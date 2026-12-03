@@ -55,7 +55,7 @@ import { MOD_PROMPT_HINT_INSTANCE } from '@superone/shared/mod-ui'
 import { PromptSuggestionChips } from './PromptSuggestionChips'
 import { PluginStatusLines } from '../transcript/PluginNotice'
 import { SessionContinuationBanner } from './SessionContinuationBanner'
-import { ModAbovePrompt } from '../mod/ModSurfaces'
+import { ModAbovePrompt, ModBesidePrompt } from '../mod/ModSurfaces'
 import { addBrowserImageToChat, extractDraggedImageUrl } from '../../browser/browser-image'
 import type { MentionNodeAttrs } from './mentions/mention-node'
 import type { SlashCommandInfo, ImageAttachment } from '@superone/shared/agent-types'
@@ -2280,6 +2280,7 @@ function SessionChatInput({
           <PromptSuggestionChips suggestions={alternateSuggestions} onSelect={applySuggestion} />
         )}
         <ModAbovePrompt isWorking={status === 'streaming'} sessionId={displayedSessionId ?? null} isComposerEmpty={isComposerEmpty} />
+        <ModBesidePrompt isWorking={status === 'streaming'} />
         <SessionContinuationBanner />
         <PluginStatusLines statuses={pluginStatus} />
         <ComposerBox

@@ -31,16 +31,18 @@ export async function changeSessionPermissionMode(
   // Prewarmed runtimes may already exist before backendStarted becomes true.
   // A rejected RPC must leave both the generic mode and native preset intact.
   trace('permission.flow', 'session_setMode_fast_path', { sid, prev, next: mode, backendStarted: target.backendStarted })
+  let settled: PermissionMode
   try {
-    await target.backend.setPermissionMode(mode)
-    trace('permission.flow', 'session_setMode_fast_done', { sid, mode })
+    // The backend may settle on another mode than the one asked for.
+    settled = (await target.backend.setPermissionMode(mode)) || mode
+    trace('permission.flow', 'session_setMode_fast_done', { sid, mode, settled })
   } catch (error) {
     trace('permission.flow', 'session_setMode_fast_error', { sid, mode, err: (error as Error)?.message })
     throw error
   }
   return {
-    permissionMode: mode,
+    permissionMode: settled,
     // Sends carry this session-owned preset, ahead of the backend's mode.
-    ...(target.harnessId === 'codex' ? { selectedCodexPermissionPreset: mapCodexPermissionMode(mode, target.sandboxInfo) } : {}),
+    ...(target.harnessId === 'codex' ? { selectedCodexPermissionPreset: mapCodexPermissionMode(settled, target.sandboxInfo) } : {}),
   }
 }

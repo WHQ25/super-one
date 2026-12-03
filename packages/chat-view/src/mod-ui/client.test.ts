@@ -149,3 +149,63 @@ describe('ModUiClient', () => {
     expect(client.snapshot('Backdrop', 'backdrop').status).toBe('ready')
   })
 })
+
+describe('ModUiClient views and clips', () => {
+  function viewSetup(audio?: boolean) {
+    const calls: Array<{ op: ModUiOp; request: Record<string, unknown> }> = []
+    const transport = vi.fn(async (op: ModUiOp, request: Record<string, unknown>) => {
+      calls.push({ op, request })
+      if (op === 'attach') return { surfaces: ['desktop'] }
+      if (op === 'panes') return { panes: [], shownId: null, focusedId: null, focusRequestedId: null }
+      if (op === 'render') return { tree: { type: 'engine', ref: 0 }, props: { of: 1 }, hooked: true }
+      return { handled: true, accepted: true }
+    }) as unknown as ModUiTransport
+    const hostHandler = vi.fn(async () => ({ kind: 'view' as const, shown: true }))
+    const play = vi.fn(async () => ({ stop: () => {} }))
+    const client = new ModUiClient({
+      transport, surface: 'desktop', clientId: 'test', answers: ['view'], hostHandler,
+      ...(audio ? { draws: ['Audio' as const], audio: { play } } : {}),
+    })
+    const replies = () => calls.filter((c) => c.op === 'hostReply').map((c) => (c.request as { reply: unknown }).reply)
+    return { client, calls, hostHandler, replies, play }
+  }
+
+  it('stamps each press with its own id and moves the view only for that press, once', async () => {
+    const { client, calls, hostHandler, replies } = viewSetup()
+    await client.attach()
+    await client.act('press', { plugin: 'p', handle: 1, surface: 'desktop', clientId: 'test' })
+    const pressId = (calls.find((c) => c.op === 'press')!.request as { pressId?: string }).pressId
+    expect(pressId).toBeTruthy()
+
+    client.handleEvent({ type: 'mod_host_request', clientId: 'test', requestId: 'r1', request: { kind: 'view', plugin: 'p', pressId } })
+    await vi.waitFor(() => expect(replies()).toHaveLength(1))
+    expect(hostHandler).toHaveBeenCalledTimes(1)
+    expect(replies()[0]).toEqual({ kind: 'view', shown: true })
+
+    // The same press named again, or no press at all: refused without asking the view.
+    client.handleEvent({ type: 'mod_host_request', clientId: 'test', requestId: 'r2', request: { kind: 'view', plugin: 'p', pressId } })
+    client.handleEvent({ type: 'mod_host_request', clientId: 'test', requestId: 'r3', request: { kind: 'view', plugin: 'p' } })
+    await vi.waitFor(() => expect(replies()).toHaveLength(3))
+    expect(hostHandler).toHaveBeenCalledTimes(1)
+    expect(replies().slice(1)).toEqual([{ kind: 'view', shown: false }, { kind: 'view', shown: false }])
+  })
+
+  it('asks the Theme site for a clip it lacks and plays it once its pieces are in', async () => {
+    const { client, calls, play } = viewSetup(true)
+    await client.attach()
+    client.handleEvent({ type: 'mod_audio', frame: { op: 'start', playId: 'p1', plugin: 'p', clipId: 'c1', hash: 'h', bytes: 2, durationMs: 1000, loop: false, gain: 1 } })
+    await vi.waitFor(() => expect(calls.some((c) => c.op === 'render')).toBe(true))
+    expect(calls.find((c) => c.op === 'render')!.request).toMatchObject({ component: 'Theme', instanceId: 'clip:c1:0' })
+    client.handleEvent({ type: 'mod_audio', frame: { op: 'piece', clipId: 'c1', index: 0, of: 1, data: btoa('ab') } })
+    await vi.waitFor(() => expect(play).toHaveBeenCalledTimes(1))
+  })
+
+  it('ignores clips without the Audio draw', async () => {
+    const { client, calls } = viewSetup(false)
+    await client.attach()
+    client.handleEvent({ type: 'mod_audio', frame: { op: 'start', playId: 'p1', plugin: 'p', clipId: 'c1', hash: 'h', bytes: 2, durationMs: 1000, loop: false, gain: 1 } })
+    await tick()
+    expect(calls.some((c) => c.op === 'render')).toBe(false)
+  })
+})
+

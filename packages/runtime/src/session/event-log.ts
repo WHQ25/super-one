@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import {
   committedStreamingMessage,
+  isLiveOnlySessionEvent,
   streamingEventKey,
   type EnvironmentAggregateType,
   type EnvironmentEventEnvelope,
@@ -69,6 +70,7 @@ export class EventLog {
   }): EnvironmentEventEnvelope {
     const isSession = input.aggregateType === 'session'
     const streaming = isSession ? streamingEventKey(input.eventType, input.payload) : null
+    const liveOnly = isSession && !streaming && isLiveOnlySessionEvent(input.eventType, input.payload)
     const envelope: EnvironmentEventEnvelope = {
       eventId: randomUUID(),
       sequence: '0',
@@ -82,11 +84,11 @@ export class EventLog {
       environmentId: this.environmentId,
     }
 
-    if (streaming) {
+    if (streaming || liveOnly) {
       envelope.sequence = this.headSequence()
       envelope.sessionVersion = this.nextVersion(input.aggregateId)
       envelope.ephemeral = true
-      this.ring.add(envelope, streaming)
+      if (streaming) this.ring.add(envelope, streaming)
       this.applier?.(envelope)
     } else {
       try {

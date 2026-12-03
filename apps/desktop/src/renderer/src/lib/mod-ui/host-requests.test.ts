@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { replyToHostRequest, type HostRequestContext } from './host-requests'
 
 function ctx(over: Partial<HostRequestContext> = {}): HostRequestContext {
-  return { draftText: '', isIdle: true, isDeciding: false, setDraft: vi.fn(), suggest: vi.fn(), copy: vi.fn(async () => true), ...over }
+  return { draftText: '', isIdle: true, isDeciding: false, setDraft: vi.fn(), suggest: vi.fn(), copy: vi.fn(async () => true), showAgent: vi.fn(() => true), ...over }
 }
 
 describe('replyToHostRequest', () => {
@@ -43,5 +43,16 @@ describe('replyToHostRequest', () => {
   it('answers copy false when the clipboard write fails instead of throwing', async () => {
     const reply = await replyToHostRequest(ctx({ copy: async () => { throw new Error('denied') } }), { kind: 'copy', plugin: 'p', text: 't' })
     expect(reply).toEqual({ kind: 'copy', copied: false })
+  })
+
+  it('moves the view through the window showing the session, unless a decision prompt holds it', async () => {
+    const c = ctx()
+    expect(await replyToHostRequest(c, { kind: 'view', plugin: 'p', agentId: 'task-1' })).toEqual({ kind: 'view', shown: true })
+    expect(c.showAgent).toHaveBeenCalledWith('task-1')
+    expect(await replyToHostRequest(ctx({ showAgent: () => false }), { kind: 'view', plugin: 'p' })).toEqual({ kind: 'view', shown: false })
+    const deciding = ctx({ isDeciding: true })
+    expect(await replyToHostRequest(deciding, { kind: 'view', plugin: 'p' })).toEqual({ kind: 'view', shown: false })
+    expect(deciding.showAgent).not.toHaveBeenCalled()
+    expect(await replyToHostRequest(null, { kind: 'view', plugin: 'p' })).toEqual({ kind: 'view', shown: false })
   })
 })

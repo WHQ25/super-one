@@ -78,6 +78,24 @@ re-check an entry when an upgrade touches its area.
   test uses the resolved binary explicitly and passes on real glibc Linux;
   musl/macOS/Windows behavior has fixture coverage, not native acceptance here.
 
+### `mcpServers` ride the initialize request
+
+- **Behavior:** Since 0.3.333 the SDK defaults `mcpServersDelivery` to
+  `'initialize'`: stdio, HTTP and SSE `mcpServers` go to the CLI over stdin
+  instead of a `--mcp-config` argument, for `query()` and `startup()` alike.
+  `initializationResult().mcp_servers_applied` reports whether the CLI took
+  them. A CLI older than 2.1.326 fails at startup. In-process SDK servers
+  (`superone`) are not affected.
+- **Observed:** 0.3.335, live fixture server through `query()`
+  (`check-claude-mcp-apps.ts`, every verdict true) and warmup `startup()`
+  (`mcp_servers_applied: true`, fixture connected with 8 tools).
+- **Depends on it:** every spawn site passing `mcpServers` with the managed or
+  bundled binary, which is always the pinned version. A node whose
+  `harness enable claude` install predates 2.1.326 and an old
+  `SUPERONE_CLAUDE_BINARY` are the exceptions; desktop aligns the managed
+  runtime to the pin at startup, the node does not.
+- **Guard:** `apps/desktop/scripts/check-claude-mcp-apps.ts` (live).
+
 ## Sessions, resume and fork
 
 ### Native identity must survive an interrupted first turn
@@ -254,6 +272,20 @@ re-check an entry when an upgrade touches its area.
   rebuild when a spawn-time directory is removed).
 - **Guard:** unguarded at the backend; `apps/desktop/src/main/session/session.test.ts`
   only covers the session calling `setAdditionalDirectories`.
+
+### `setPermissionMode` answers the mode in effect
+
+- **Behavior:** Since 0.3.332 `setPermissionMode` resolves with `{ mode }`,
+  the mode now in effect, which can differ from the one asked for, or with
+  `undefined` when the CLI names none. It still rejects a refused mode.
+- **Observed:** 0.3.335 `sdk.d.ts`; no live case of a different mode seen yet.
+- **Depends on it:** `packages/claude/src/permission-mode.ts#settledClaudePermissionMode`,
+  used by desktop `ClaudeBackend.setPermissionMode` and node
+  `ClaudeLiveSession.setPermissionMode`; SuperOne `agent` is kept when the CLI
+  confirms `default`.
+- **Guard:** `packages/claude/src/permission-mode.test.ts`,
+  `claude-backend-permission-mode-sync.test.ts`, `session.test.ts`,
+  `claude-turn-runner-turn-options.test.ts`.
 
 ### `canUseTool` does not run in auto or bypass mode
 
@@ -579,7 +611,7 @@ module that runs inside the CLI process. Upstream docs:
   rejects the request with `control_request_failed`, indistinguishable from
   "could not run". An `AbortSignal` sends `control_cancel_request`, and the
   server gets `notifications/cancelled`.
-- **Observed:** 0.3.287 and 0.3.289, live fixture server.
+- **Observed:** 0.3.287, 0.3.289 and 0.3.335, live fixture server.
 - **Depends on it:** the dispatch gate in
   `packages/runtime/src/mcp-apps/provider-rpc.ts` enforces app visibility
   before the provider; `createClaudeMcpAppsProvider` reports a rejected call
@@ -831,8 +863,10 @@ module that runs inside the CLI process. Upstream docs:
 - **Behavior:** `ui_attach` adds optional `draws` for Backdrop and mobile
   Input/Select opt-ins. Omission on first attach advertises none; it retains
   existing opt-ins on repeated attach. `ui_prompt_paint` is a new opt-in host
-  request. SuperOne advertises `draws: ['Backdrop']` on desktop and Backdrop,
+  request. SuperOne advertised `draws: ['Backdrop']` on desktop and Backdrop,
   Input and Select on the phone; it does not answer `ui_prompt_paint`.
+  Retired in 2.1.335 for `draws`: the name is `Theme` (see "Mod UI changes in
+  2.1.335").
   Existing mapped request schema keys are otherwise unchanged from 2.1.310.
 - **Observed:** both native binaries' schema text; existing recording replay;
   2.1.318 loaded Anthropic's token-weather, blast-radius and replay-theater
@@ -856,3 +890,54 @@ module that runs inside the CLI process. Upstream docs:
 - **Depends on it:** nothing yet. `mapPluginUiMessage` still accepts only
   `ui_log`, `ui_toast` and `ui_status`.
 - **Guard:** existing plugin-notice tests. Adoption is backlog #34.
+
+### Mod UI changes in 2.1.335
+
+- **Behavior:**
+  - A backdrop is asked as `Theme` under instance `backdrop`; a `Backdrop`
+    ask is refused ("a scene is Theme under instance_id backdrop"). `Theme`
+    is always answered `hooked: true`, an engine node while nothing stands.
+    Invalidations name `{ component: 'Theme', instance_id: 'backdrop' }`.
+  - `ui_attach.draws` names `Theme` (themes and backdrops; `Backdrop` is an
+    unknown name and ignored), `Input`, `Select`, `Progress`, `Shader`,
+    `PartCell` (fractional Box offsets) and the undocumented `Audio`.
+  - `ui_view` is a CLI→host request (`setUiHost({ view })`, SDK 0.3.335):
+    `{ surface, client_id, plugin, agent_id?, answers_press? }` →
+    `{ shown }`. It goes only to the client named on the press, and only if
+    that client's `answers` lists `ui_view`. `answers_press` echoes the
+    press's `press_id`; it is absent when the press sent none, and the
+    request still comes. The engine itself denies an agent id it does not
+    hold. `agent_id` is the `task_id` of `task_started`; absent means "back
+    to the main conversation".
+  - `$.audio.play` reaches a host only when the CLI is not on local macOS
+    (there `afplay` plays it) and a client draws `Audio`. It arrives as
+    `system/ui_audio` frames: `start { play_id, plugin, clip_id, hash, bytes,
+    duration_ms, loop, gain }`, then `stop { play_id }` for a loop or abort.
+    A client lacking the clip asks `Theme` under `clip:<clip_id>:<index>`
+    (answer `props: { of }`). The CLI then streams `piece { clip_id, index,
+    of, data }` frames of 40 KiB of base64 WAV to every client. A clip is a
+    PCM WAV of at most 1 MiB; the CLI keeps the last 8.
+  - `BesidePrompt` (desktop only, instance `site:beside-prompt`, props
+    `maxColumns`, `floatRows`, `floatColumns`, `isWorking`, `view`) answers a
+    Box of each plugin's cell. A cell the engine refuses comes back as an
+    engine node.
+  - `CommandRow` (desktop only, instance `site:command-row:<name>`, no
+    props) answers one line of Text and fills `props` with
+    `{ name, description, source }`. An unhooked name gets an engine node.
+  - Answers carry `drawn_by` (plugins whose hooks drew), and elements may
+    carry `part: { plugin }`.
+  - A tool result a `session.append` hook changed comes with
+    `tool_result_meta: [{ id, rewritten_by_plugin: true }]` on the SDK `user`
+    frame.
+- **Observed:** live probe mod against SDK 0.3.335 / native 2.1.335 on
+  linux-x64 (recording `cli-2.1.335-desktop.json`); the mod API declarations
+  embedded in the binary (`claude-code.d.ts`).
+- **Depends on it:** `packages/claude/src/mod-surface/wire.ts`,
+  `packages/chat-view/src/mod-ui/` (`client.ts`, `audio.ts`, `react.tsx`,
+  `command-row.tsx`), desktop `lib/mod-ui/registry.ts` and
+  `components/chat/mod/ModSurfaces.tsx`, `packages/claude/src/tool-result-meta.ts`.
+  `mod_audio` is live-only: `isLiveOnlySessionEvent` keeps it out of the
+  node event log, the streaming ring and replay.
+- **Guard:** `mod-surface.test.ts` (2.1.335 recording), `audio.test.ts`,
+  `client.test.ts`, `command-row.test.ts`, `event-log-live-only.test.ts`,
+  `tool-result-meta.test.ts`.

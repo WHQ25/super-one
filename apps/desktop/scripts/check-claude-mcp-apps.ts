@@ -37,7 +37,7 @@ const q = query({
     settingSources: [],
     env: withMcpAppsHostEnv(undefined),
     mcpServers: {
-      fixture: { type: 'stdio', command: 'node', args: [join(root, 'apps/desktop/src/test/fixtures/mcp-apps/fixture-server.ts'), '--stdio'], env: { MCP_APPS_FIXTURE_LOG: wire } },
+      fixture: { type: 'stdio', command: process.execPath, args: [join(root, 'apps/desktop/src/test/fixtures/mcp-apps/fixture-server.ts'), '--stdio'], env: { MCP_APPS_FIXTURE_LOG: wire } },
     },
     canUseTool: async (_name, input) => ({ behavior: 'allow', updatedInput: input }),
     maxTurns: 4,

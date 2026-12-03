@@ -17,6 +17,7 @@ import type { SessionTurnEvent } from '@superone/shared/environment'
 import { MessageBridge } from './message-bridge'
 import { claudeMessageOrigin } from './claude-message-origin'
 import { createClaudeAgentEventMapper } from './agent-event-mapper'
+import { settledClaudePermissionMode } from './permission-mode'
 import { applySdkMessage, createSdkMapState } from './map-sdk-message'
 import { withMcpAppsHostEnv, type ClaudeToolApps } from './mcp-apps'
 import { providerSettingsEnv } from './provider-settings-env'
@@ -600,9 +601,14 @@ export class ClaudeLiveSession {
     await this.query?.setModel(resolveMappedClaudeModelId(model, env))
   }
 
-  /** Switches the permission mode in place; rejects one the model cannot take (auto). */
-  async setPermissionMode(mode: string): Promise<void> {
-    await this.query?.setPermissionMode(mode as NonNullable<Options['permissionMode']>)
+  /**
+   * Switches the permission mode in place and resolves with the mode now in
+   * effect; rejects one the model cannot take (auto).
+   */
+  async setPermissionMode(mode: string): Promise<string> {
+    if (!this.query) return mode
+    const sent = mode as NonNullable<Options['permissionMode']>
+    return settledClaudePermissionMode(mode, sent, await this.query.setPermissionMode(sent))
   }
 
   /**

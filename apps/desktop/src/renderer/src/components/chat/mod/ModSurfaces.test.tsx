@@ -4,7 +4,7 @@ import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ModUiClient, ModUiProvider, type ModUiTransport } from '@superone/chat-view/mod-ui'
 import type { ModElement, ModPaneRoster, ModUiOp } from '@superone/shared/mod-ui'
-import { ModAbovePrompt } from './ModSurfaces'
+import { ModAbovePrompt, besidePromptRoom } from './ModSurfaces'
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 
@@ -107,3 +107,18 @@ describe('mod composer keys', () => {
     expect(key(composer, { key: 'x', ctrlKey: true }).event.defaultPrevented).toBe(true)
   })
 })
+
+describe('besidePromptRoom', () => {
+  const rect = (left: number, top: number, width: number, height: number) => ({ left, top, width, height, right: left + width, bottom: top + height }) as DOMRect
+  const cell = { width: 8, height: 16 }
+
+  it('gives a cell the gutter right of the composer column, less one blank', () => {
+    // A 1100px pane with the 768px column centred: 166px of gutter, 20 cells.
+    expect(besidePromptRoom(rect(166, 200, 768, 60), rect(0, 0, 1100, 260), cell)).toEqual({ maxColumns: 19, floatRows: 12, floatColumns: 137 })
+  })
+
+  it('gives none when the column fills the pane', () => {
+    expect(besidePromptRoom(rect(0, 200, 640, 60), rect(0, 0, 640, 260), cell).maxColumns).toBe(0)
+  })
+})
+

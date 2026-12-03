@@ -17,7 +17,7 @@ import type { SchemaForm } from './schema-form'
 import type { MediaVideoCapabilities } from './media-composer'
 import type { SuperOneComposerOutcome } from './composer-api'
 import type { InputRequestMeta, InputRequestOutput, InputRequestSpec, InputRequestSubmission } from './input-request'
-import type { ModHostRequest, ModInstanceRef, ModPaneRoster, ModPlacedRow, ModScrollComponent, ModUiOp, ModUiRequest } from './mod-ui'
+import type { ModAudioFrame, ModHostRequest, ModInstanceRef, ModPaneRoster, ModPlacedRow, ModScrollComponent, ModUiOp, ModUiRequest } from './mod-ui'
 import type { CodexRequestedTurnProvenance, CodexSubagentActivity, CodexSubagentConfiguration, CodexSubagentMetadata, CodexTurnProvenance } from './codex-metadata'
 import type { BotAvatar } from './bot'
 
@@ -308,7 +308,7 @@ type ContentBlockData =
   | { type: 'insight'; title: string; content: string; parentToolUseId?: string | null; codeBlockTokens?: Array<{ language: string; tokens: DiffTokenLine[] | null }> }
   | { type: 'tool_use' } & ToolUseBase & ToolMeta & AgentTaskData & WorkflowData
   | { type: RemoteToolType } & ToolUseBase & ToolMeta & AgentTaskData & WorkflowData
-  | { type: 'tool_result'; toolUseId: string; app?: ToolAppAttachment; summary: string; remoteBody?: import('./transcript-window/tool-body').BodyVersion; outputPath?: string; isTimedOut?: boolean; isError?: boolean; /** Process exit code of a command; non-zero is an outcome, not a tool error. */ exitCode?: number; parentToolUseId?: string | null; outputTokens?: DiffTokenLine[]; todoToolName?: string; toolTodos?: TodoToolItem[]; bashEditDiff?: BashEditDiff; /** Title of the page an Artifact call names, from the structured result the model never sees. */ resultTitle?: string; /** Files an MCP tool returned by reference. */ resourceLinks?: McpResourceLink[] }
+  | { type: 'tool_result'; toolUseId: string; app?: ToolAppAttachment; summary: string; remoteBody?: import('./transcript-window/tool-body').BodyVersion; outputPath?: string; isTimedOut?: boolean; isError?: boolean; /** Process exit code of a command; non-zero is an outcome, not a tool error. */ exitCode?: number; parentToolUseId?: string | null; outputTokens?: DiffTokenLine[]; todoToolName?: string; toolTodos?: TodoToolItem[]; bashEditDiff?: BashEditDiff; /** Title of the page an Artifact call names, from the structured result the model never sees. */ resultTitle?: string; /** Files an MCP tool returned by reference. */ resourceLinks?: McpResourceLink[]; /** A plugin (a Claude mod's `session.append` hook) changed the result the model read; `summary` is the changed text. */ rewrittenByPlugin?: true }
   | { type: 'bash_result'; toolUseId: string; summary: string; isError?: boolean; isTimedOut?: boolean; exitCode?: number; parentToolUseId?: string | null; outputTokens?: DiffTokenLine[]; bashEditDiff?: BashEditDiff }
   | { type: 'todo_result'; toolUseId: string; summary: string; parentToolUseId?: string | null; todoToolName?: string; toolTodos?: TodoToolItem[] }
   /** A proposed plan the agent wrote in plan mode; approval is the harness's own decision flow. */
@@ -2455,6 +2455,8 @@ export type AgentEventBase =
   | { type: 'mod_focus'; clientId: string; component: ModScrollComponent; instanceId: string; plugin: string; key: string }
   /** The CLI asks `clientId` to act for a plugin; that client answers with the `hostReply` op. */
   | { type: 'mod_host_request'; clientId: string; requestId: string; request: ModHostRequest }
+  /** A plugin's audio clip for every client that draws `Audio`; never stored or replayed. */
+  | { type: 'mod_audio'; frame: ModAudioFrame }
   /**
    * Blocks the harness retracted from one of our messages (SDK
    * `retracted_message_uuids` / `supersedes` on a refusal fallback). One SDK

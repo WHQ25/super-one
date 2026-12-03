@@ -6,6 +6,7 @@ import { CodexPlanFullscreenView } from '../../plan/CodexPlanFullscreenView'
 import { SubagentNavigationContext, type SubagentViewState } from '../../subagent/subagent-navigation-context'
 import { SubagentFullView } from '../../subagent/SubagentFullView'
 import { WorkflowNavigationContext, type WorkflowViewState } from '../../workflow/workflow-navigation-context'
+import { CLOSE_SUBAGENT_VIEW_EVENT, OPEN_SUBAGENT_VIEW_EVENT, noteSubagentView, type SubagentViewEventDetail } from '@/lib/mod-ui/registry'
 
 const WorkflowFullView = lazy(() =>
   import('../../workflow/WorkflowFullView').then((m) => ({ default: m.WorkflowFullView })),
@@ -42,15 +43,34 @@ export function useChatOverlays(displayedSessionId: string | null | undefined) {
 
   const [subagentView, setSubagentView] = useState<SubagentViewState | null>(null)
   useEffect(() => {
-    const handler = (event: Event) => {
-      const detail = (event as CustomEvent<{ sessionId?: string; toolUseId?: string }>).detail
+    const detailOf = (event: Event) => (event as CustomEvent<Partial<SubagentViewEventDetail> | undefined>).detail
+    const open = (event: Event) => {
+      const detail = detailOf(event)
       if (!detail?.toolUseId) return
       if (detail.sessionId && detail.sessionId !== displayedSessionId) return
       setSubagentView({ toolUseId: detail.toolUseId })
+      detail.handled = true
     }
-    window.addEventListener('superone:open-subagent-full-view', handler)
-    return () => window.removeEventListener('superone:open-subagent-full-view', handler)
+    const close = (event: Event) => {
+      const detail = detailOf(event)
+      if (!detail?.sessionId || detail.sessionId !== displayedSessionId) return
+      setSubagentView(null)
+      detail.handled = true
+    }
+    window.addEventListener(OPEN_SUBAGENT_VIEW_EVENT, open)
+    window.addEventListener(CLOSE_SUBAGENT_VIEW_EVENT, close)
+    return () => {
+      window.removeEventListener(OPEN_SUBAGENT_VIEW_EVENT, open)
+      window.removeEventListener(CLOSE_SUBAGENT_VIEW_EVENT, close)
+    }
   }, [displayedSessionId])
+  // Mod sites read which transcript is on screen (`props.view`).
+  const viewedToolUseId = subagentView?.toolUseId ?? null
+  useEffect(() => {
+    if (!displayedSessionId) return
+    noteSubagentView(displayedSessionId, viewedToolUseId)
+    return () => noteSubagentView(displayedSessionId, null)
+  }, [displayedSessionId, viewedToolUseId])
   const subagentNav = useMemo(
     () => ({
       current: subagentView,

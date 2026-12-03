@@ -25,6 +25,11 @@ Every alpha release keeps its own notes on its GitHub Release.
 - Sessions & Environment: resume interrupted background tasks after upgrade restarts, publish `background` status for remote node sessions in the sidebar, and pause/settle environment connections across system sleep/resume.
 - Browser, Bots & ACP: fail loudly when the Chrome extension is disconnected, keep embedded browser opens off Chrome extension tabs, complete Antigravity `Schedule` tool blocks once registered, hydrate scoped bot panel session metadata, preserve block ordering in `BotDmMessageRow`, and align `BotControlBanner` baseline alignment.
 
+### Changed
+
+- Upgrade `@anthropic-ai/claude-agent-sdk` from `0.3.330` to `0.3.335` (Claude Code `2.1.335`). Claude sessions now pass MCP server configuration over stdin instead of the command line, and record the permission mode the CLI actually applies. Upstream auto-compact now triggers near 400K tokens on most 1M-context models.
+- Claude mods: adapt to Claude Code 2.1.335. Backdrops keep drawing (the CLI now answers them under `Theme` and refuses the old `Backdrop` ask). Mods can open a subagent's transcript from a button (`$.ui.view`), play sounds on remote-node, Linux and Windows sessions (`$.audio.play`), draw cells beside the composer (`BesidePrompt`) and label slash commands (`CommandRow`). Tool results a mod rewrote are marked "Rewritten".
+
 ### Performance
 
 - Desktop & Chat: lazy-load `@xterm/xterm` out of the renderer startup chunk, keep the tail transcript row warm, persist measured block heights across unmounts, and cache compact turn analysis.

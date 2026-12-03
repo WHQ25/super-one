@@ -25,6 +25,8 @@ is private to the CLI; what SuperOne relies on is in the Claude
 | `AskUserQuestion` | Around the question prompt; a tree without exactly one engine ref draws SuperOne's own | Same, around the question form above the composer |
 | `Spinner` | The working word in the message footer, shown only when rewritten | — |
 | `SessionMode` | In the composer toolbar, left of the context ring. The terminal footer shows session-state labels there ("memory paused", "account memory: off"); SuperOne has none, so only a mod draws there | — |
+| `BesidePrompt` | Cells in the free gutter right of the message box, standing on its foot; a floating box may rise over the transcript and is clipped by the chat pane. `maxColumns` is the gutter, so a pane without one gets 0 | — |
+| `CommandRow` | The name of a slash command in the composer menu: a plugin's label, the name after it unless the label spells it, and a mark naming the plugins | — |
 | `PromptHint` | The composer placeholder: SuperOne's own placeholder is the `hint` a mod reads, and a mod's hint replaces it. Under a prompt suggestion it is the ghost's second line (Tab takes only the suggestion). The terminal footer shows it while typing too; SuperOne shows it only while the composer is empty | — |
 | `Client` | Runs in a sandboxed frame (below) | Stripped by the CLI |
 
@@ -37,15 +39,17 @@ attributes dropped, drawn as an image) and Client. Each element's props are
 checked against what the renderer reads before anything draws; string sizes
 must be percents, and a wrapped transcript site clips the tree to its own
 box, so a mod cannot draw over SuperOne's cards or composer. Plugin requests are answered too: `$.prompt.read` / `fill` (with
-decoration runs) / `suggest` and `$.ui.copy` on desktop; `copy` and a
-replacing `fill` on the phone. Toasts are held while a `holdToasts` pane is
+decoration runs) / `suggest`, `$.ui.copy` and `$.ui.view` on desktop; `copy`
+and a replacing `fill` on the phone. Toasts are held while a `holdToasts` pane is
 shown, as in the terminal; a hotkey draws its button pressed for a moment so
 a press whose only effect is a held toast still shows. `$.ui.ask` and the dev-folder consent use the existing question prompt.
 
 ## Themes and backdrops
 
 `Theme` (color tokens) and `Backdrop` (a picture behind the chat) are
-session-wide sites. The mod that sets them owns the choice and where it
+session-wide sites. Both are asked as `Theme`: the colors under instance
+`theme`, the scene under `backdrop` (a plugin still draws it with a
+`Backdrop` hook), and a client declares `Theme` in `ui_attach.draws`. The mod that sets them owns the choice and where it
 applies: Anthropic's `theme-examples` keeps a project and a session choice in
 its own store and sets each session again at its start and at each turn. The
 CLI carries no scope, so SuperOne keeps no scope model of its own and never
@@ -71,6 +75,27 @@ reads a mod's buttons to guess one.
   activity panel, cards, popovers, inputs and borders become opaque tint mixes
   (`[data-mod-tint-surface]` in `apps/desktop/src/renderer/src/styles/index.css`);
   a mod's own Theme colors still win.
+
+## Views, sound and rewritten results
+
+- **`$.ui.view`.** A mod button can put a subagent's transcript in the main
+  view, or go back to the main conversation. Desktop opens or closes the
+  subagent full view of a window showing the session (keyed by the agent's
+  `task_id`, found through the session's task progress). It honours only its
+  own presses: each press carries a fresh `press_id`, and a view request
+  naming none, someone else's or one already used, or arriving more than
+  30 s later, is declined. Nothing moves while a permission, question or plan
+  prompt is open. The viewed agent is every site's `props.view`. The phone
+  declines.
+- **`$.audio.play`.** On a local Mac the CLI plays a clip itself. Elsewhere (a
+  remote node, Linux or Windows) it hands the clip to clients that draw
+  `Audio`. Desktop and the phone fetch a clip once, assemble and check its
+  pieces, keep the last 8, and play them through Web Audio with the
+  plugin's gain and loop. A one-shot that arrives after its length has
+  passed is not played late. Clips are live-only events: the node never
+  stores or replays them.
+- **Rewritten results.** A tool row whose result a mod's `session.append`
+  hook changed is marked "Rewritten". The row shows the text the model read.
 
 ## Surfaces and clients
 
@@ -166,6 +191,7 @@ the phone do not relay edits.
 ## Not supported
 
 - Button `action` keybindings and the `onScreen` window for transcript sites.
+- `ContextMenu`, `AgentRow` and the terminal-only `Underlay` (backlog #46).
 - `TurnDuration` and other terminal-only sites (the CLI reports them unhooked).
 - Commands registered `immediate: true` queue behind a running turn: the SDK
   command list does not carry the flag.
@@ -184,7 +210,11 @@ band hotkeys / empty, session mode labels and long, pane closed, footer
 spinner original and rewritten, user-message wrap / rewrite / replace / off,
 question wrapped (keyboard and touch) or refused, command output rewritten or
 wrapped, theme and backdrop, theme colors only, theme behind the title, tinted
-surfaces light / dark, shell tint light / dark / narrow), `packages/chat-view/src/bottom-dock.stories.tsx` (Chat/Mobile bottom
+surfaces light / dark, shell tint light / dark / narrow, beside-prompt cell /
+floating / no room, command row labels / mods off),
+`apps/desktop/src/renderer/src/components/chat/tool-blocks/ToolBlock.ModRewritten.stories.tsx`
+(Tool UI/General/ModRewrittenResult: rewritten, rewritten error, not
+rewritten, narrow), `packages/chat-view/src/bottom-dock.stories.tsx` (Chat/Mobile bottom
 dock: the phone's question and command output cards) and
 `apps/desktop/src/renderer/src/components/settings/plugins/PluginsPage.stories.tsx` (installed
 mods, review and options, review loading and unavailable).

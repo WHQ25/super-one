@@ -2804,6 +2804,9 @@ export type Messages = {
       clientFault: string
       spinnerWord: string
       copiedToClipboard: string
+      drawnBy: string
+      resultRewritten: string
+      resultRewrittenHint: string
     }
     realtimeVoice: {
       scrollToBottom: string
@@ -9320,6 +9323,9 @@ export const en: Messages = {
       clientFault: 'This part of {{plugin}} stopped: {{message}}',
       spinnerWord: 'Working',
       copiedToClipboard: '{{plugin}} copied text to the clipboard',
+      drawnBy: 'Drawn by {{plugins}}',
+      resultRewritten: 'Rewritten',
+      resultRewrittenHint: 'A mod changed this result before Claude read it',
     },
     realtimeVoice: {
       scrollToBottom: 'Scroll to Bottom',

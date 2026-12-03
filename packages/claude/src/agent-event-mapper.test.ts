@@ -121,6 +121,20 @@ describe('createClaudeAgentEventMapper', () => {
     ]))
   })
 
+  it('marks a tool result a plugin rewrote (tool_result_meta.rewritten_by_plugin)', () => {
+    const events: AgentEvent[] = []
+    const mapper = createClaudeAgentEventMapper({ messageId: 'm1', emit: (event) => events.push(event) })
+    mapper.apply({ type: 'assistant', uuid: 'u-tool', message: { content: [{ type: 'tool_use', id: 'tu1', name: 'Bash', input: {} }, { type: 'tool_use', id: 'tu2', name: 'Read', input: {} }] } })
+    mapper.apply({
+      type: 'user',
+      uuid: 'u-result',
+      tool_result_meta: [{ id: 'tu1', rewritten_by_plugin: true, screened_by_plugin: true }, { id: 'tu2', screened_by_plugin: true }],
+      message: { content: [{ type: 'tool_result', tool_use_id: 'tu1', content: 'hi\n[rewritten]' }, { type: 'tool_result', tool_use_id: 'tu2', content: 'file' }] },
+    })
+    const results = events.flatMap((e) => (e.type === 'content_delta' && e.delta.type === 'tool_result' ? [e.delta] : []))
+    expect(results.map((r) => [r.toolUseId, 'rewrittenByPlugin' in r ? r.rewrittenByPlugin : undefined])).toEqual([['tu1', true], ['tu2', undefined]])
+  })
+
   it('evicts only the refused partial on a refusal fallback, never the turn\'s earlier work', () => {
     const events: AgentEvent[] = []
     const mapper = createClaudeAgentEventMapper({ messageId: 'm1', emit: (event) => events.push(event) })

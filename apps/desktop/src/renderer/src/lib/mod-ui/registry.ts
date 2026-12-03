@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import i18n from 'i18next'
 import { toast } from 'sonner'
-import { ModUiClient, webAudioOutput, windowViewport } from '@superone/chat-view/mod-ui'
+import { ModUiClient, webAudioOutput, windowViewport, type ModAudioOutput } from '@superone/chat-view/mod-ui'
 import type { AgentEvent, AppSettings } from '@superone/shared/agent-types'
 import { MOD_UI_UNAVAILABLE, type ModHostReply, type ModHostRequest, type ModUiRequest, type ModUiResult } from '@superone/shared/mod-ui'
 import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
@@ -26,8 +26,8 @@ export interface SubagentViewEventDetail {
   toolUseId?: string
   handled?: boolean
 }
-/** One Web Audio context for every session this window shows. */
-const audio = webAudioOutput()
+/** One Web Audio output for every session this window shows, made with the first client. */
+let audio: ModAudioOutput | null = null
 const clients = new Map<string, ModUiClient>()
 const sessionProject = new Map<string, string>()
 const heldToasts = new Map<string, Array<() => void>>()
@@ -108,7 +108,7 @@ export function getModUiClient(projectPath: string, sessionId: string): ModUiCli
     clientId: CLIENT_ID,
     answers: ['copy', 'view', 'promptRead', 'promptFill', 'promptSuggest'],
     draws: ['Theme', 'PartCell', 'Audio'],
-    audio,
+    audio: (audio ??= webAudioOutput()),
     transport: (op, request) => window.environment.modUi(connectionId, sessionId, op, request),
     viewport: () => windowViewport(true),
     hostHandler: (request) => answerHostRequest(projectPath, sessionId, request),

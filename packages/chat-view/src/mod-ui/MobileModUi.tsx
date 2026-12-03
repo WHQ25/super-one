@@ -5,7 +5,7 @@ import type { AgentEvent } from '@superone/shared/agent-types'
 import type { ModHostReply, ModHostRequest, ModUiOp, ModUiRequest, ModUiResult } from '@superone/shared/mod-ui'
 import { requestNative, requestNativeAsync } from '../bridge'
 import { NativeWebLink, PlainCode, PortableMarkdown } from '../PortableMarkdown'
-import { webAudioOutput } from './audio'
+import { webAudioOutput, type ModAudioOutput } from './audio'
 import { ModUiClient } from './client'
 import { measureCell } from './cells'
 import type { ModUiPorts } from './ModTree'
@@ -42,8 +42,8 @@ async function answerOnPhone(request: ModHostRequest): Promise<ModHostReply> {
   }
 }
 
-/** One Web Audio context for every session the document shows. */
-const phoneAudio = webAudioOutput()
+/** One Web Audio output for every session the document shows, made with the first client. */
+let phoneAudio: ModAudioOutput | null = null
 
 export function createMobileModClient(clientId: string): ModUiClient {
   return new ModUiClient({
@@ -51,7 +51,7 @@ export function createMobileModClient(clientId: string): ModUiClient {
     clientId,
     answers: ['copy', 'promptFill'],
     draws: ['Theme', 'Input', 'Select', 'PartCell', 'Audio'],
-    audio: phoneAudio,
+    audio: (phoneAudio ??= webAudioOutput()),
     transport: async <O extends ModUiOp>(op: O, request: ModUiRequest<O>) => {
       const result = await requestNativeAsync('modUi', { op, request }, MOD_UI_TIMEOUT_MS) as { response?: ModUiResult<O> }
       return result.response as ModUiResult<O>

@@ -8,6 +8,12 @@
  * the component that would render it as a file chip. Rewriting first means
  * harden only ever sees an absolute path.
  *
+ * Windows drive paths get the same treatment. Sanitize reads `F:/x` as an
+ * unknown `f:` scheme and drops the href, so they are rewritten to the
+ * slash-led `/F:/x` form a `file:///F:/x` URL also has, which survives as a
+ * path. Backslashes become `/` first, or `\_` and friends read as markdown
+ * escapes. `resolveProjectFileHref` strips the leading slash again.
+ *
  * The media half of this deliberately lives on the desktop side: a WebView has
  * no transport that could fetch a host file, so rewriting an image `src` there
  * would only trade one broken image for another.
@@ -15,11 +21,17 @@
 const MD_FILE_LINK_RE =
   /(?<!!)\[([^\]]*)\]\((?!https?:\/\/|mailto:|data:|#|local-file:\/\/|remote-media:\/\/)([^)\s]+)([^)]*)\)/g
 
-/** Absolute filesystem path or a URL scheme. Those destinations are already resolvable. */
+const DRIVE_PATH_RE = /^[A-Za-z]:[\\/]/
+
+/** Absolute POSIX path or a URL scheme. Those destinations are already resolvable. */
 function isUntouchedDestination(destination: string): boolean {
   return destination.startsWith('/')
-    || /^[A-Za-z]:[\\/]/.test(destination)
     || /^[a-zA-Z][a-zA-Z0-9+.-]+:/.test(destination)
+}
+
+/** `F:\x` / `F:/x` → `/F:/x`; anything else unchanged. */
+function slashLedDrivePath(path: string): string {
+  return DRIVE_PATH_RE.test(path) ? `/${path.replace(/\\/g, '/')}` : path
 }
 
 /**
@@ -46,7 +58,7 @@ export function resolveMarkdownFileLinks(text: string, projectPath: string): str
     if (isUntouchedDestination(destination)) return match
     const cleanSrc = destination.replace(/^\.\//, '')
     if (!cleanSrc) return match
-    const absolute = `${projectPath}/${cleanSrc}`
+    const absolute = slashLedDrivePath(DRIVE_PATH_RE.test(cleanSrc) ? cleanSrc : `${projectPath}/${cleanSrc}`)
     const rendered = angled ? `<${absolute}>` : absolute
     return `[${label}](${rendered}${suffix})`
   })

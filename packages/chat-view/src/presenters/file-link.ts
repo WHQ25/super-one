@@ -151,8 +151,6 @@ export function resolveProjectFileHref(
         // file:// URLs legitimately percent-encode; decode the pathname safely
         // (same Grok-%2F guard as bare paths — do not invent separators).
         href = safeDecodeFilePath(url.pathname)
-        // Windows file URLs look like file:///C:/Users/... → pathname /C:/Users/...
-        if (/^\/[A-Za-z]:\//.test(href)) href = href.slice(1)
       } else {
         // mailto:, javascript:, data:, etc.
         return null
@@ -163,7 +161,10 @@ export function resolveProjectFileHref(
   }
 
   const { filePath: rawPath, lineNumber, endLine } = parseFileLinkTarget(href)
-  const filePath = expandHomeInPath(safeDecodeFilePath(rawPath), homeDir)
+  // A drive path led by a slash — `file:///C:/x` has pathname `/C:/x`, and
+  // `resolveMarkdownFileLinks` writes `/C:/x` so it survives sanitize. Windows
+  // would resolve that against the current drive (`D:\C:\x`).
+  const filePath = expandHomeInPath(safeDecodeFilePath(rawPath), homeDir).replace(/^\/(?=[A-Za-z]:[\\/])/, '')
 
   // Absolute local paths open in the editor whether or not they sit under the
   // current project (e.g. ~/.grok workflow artifacts, dependency sources).

@@ -168,6 +168,16 @@ describe('resolveMarkdownFileLinks', () => {
     )
   })
 
+  it('rewrites Windows drive paths to the slash-led form sanitize keeps', () => {
+    expect(resolveMarkdownFileLinks('[x](F:/proj/docs/x.md)', project)).toBe('[x](/F:/proj/docs/x.md)')
+    expect(resolveMarkdownFileLinks('[x](F:\\proj\\docs\\x.md#L3)', project)).toBe('[x](/F:/proj/docs/x.md#L3)')
+    expect(resolveMarkdownFileLinks('[x](</F:/proj/a b.md>)', project)).toBe('[x](</F:/proj/a b.md>)')
+  })
+
+  it('joins relative links onto a Windows project root', () => {
+    expect(resolveMarkdownFileLinks('[x](docs/中文/x.md)', 'F:\\A_KUAI\\proj')).toBe('[x](/F:/A_KUAI/proj/docs/中文/x.md)')
+  })
+
   it('leaves http links unchanged', () => {
     const input = '[docs](https://example.com/path)'
     expect(resolveMarkdownFileLinks(input, project)).toBe(input)

@@ -207,6 +207,11 @@ describe('resolveProjectFileHref', () => {
     })
   })
 
+  it('strips the slash before a drive letter (file URLs, pre-resolved chat links)', () => {
+    expect(resolveProjectFileHref('/F:/proj/docs/x.md#L3', PROJECT)).toEqual({ filePath: 'F:/proj/docs/x.md', lineNumber: 3 })
+    expect(resolveProjectFileHref('file:///F:/proj/x.md', PROJECT)).toEqual({ filePath: 'F:/proj/x.md' })
+  })
+
   it('does not decode percent-encoded path separators (Grok session dirs)', () => {
     const grokPath =
       '/Users/me/.grok/sessions/%2FUsers%2Fme%2Fproj/019f/workflows/wf_1/scratch/report.md'

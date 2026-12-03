@@ -39,6 +39,13 @@ describe('chat markdown link hardening', () => {
     expect(html).toContain('href="/apps/desktop/src/main/mcp/superone-mcp-server.ts"')
   })
 
+  it('keeps Windows drive-path links as anchors after pre-resolve', () => {
+    for (const md of ['[x](F:/p/x.md)', '[x](F:\\p\\x.md)', '[x](x.md)']) {
+      const html = renderMarkdown(resolveMarkdownFileLinks(md, 'F:\\p'))
+      expect(html).toContain('href="/F:/p/x.md"')
+    }
+  })
+
   it('preserves an absolute project-style path as an anchor', () => {
     const html = renderMarkdown('[file](/Users/me/repo/x.ts)')
     expect(html).not.toContain('[blocked]')

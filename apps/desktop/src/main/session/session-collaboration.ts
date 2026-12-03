@@ -29,6 +29,7 @@ import {
   type ApprovedLaunch,
 } from '@superone/runtime/collaboration'
 import { getDb } from '../db/database'
+import { createSession as createSessionRecord, hideSession, projectPathOfSession } from '../db/db-sessions'
 import { getWorktreeInfo } from '../git/worktree-ops'
 import { resolveExistingWorktreeLaunch } from '@superone/runtime/git'
 import {
@@ -43,9 +44,11 @@ import {
   isLocalEnvironment,
   listRemoteAgentEnvironments,
   planRemoteLaunch,
+  describeRemoteLinkPeer,
   remoteAgentProfiles,
-  remoteChildTarget,
+  remoteCollabTarget,
   remoteProviderId,
+  type RemoteLinkPeer,
 } from './collaboration-remote'
 import { codexLaunchPinsSpeed, resolveCodexServiceTier, toolResult } from './collaboration-host'
 import type { Session, SessionManager } from './types'
@@ -136,7 +139,10 @@ export interface RequestSessionAgentsArgs {
     agentId?: string
     /** Required for link: existing SuperOne session id. */
     sessionId?: string
-    /** Spawn only: environmentId of another connected machine to run the child on. */
+    /**
+     * environmentId of another connected machine: where a spawn or handoff
+     * runs, or where a link's `sessionId` lives.
+     */
     environment?: string
     /** What the launch is for; the user approves this. The brief goes to session_collab_start. */
     summary?: string
@@ -183,17 +189,56 @@ interface PlannedRemoteLaunch {
   defaults?: Pick<SessionAgentLaunchConfig, 'permissionMode' | 'sandboxMode'>
 }
 
+/** Launches that involve another machine, by launch index. */
+interface PlannedRemotes {
+  launches: ReadonlyMap<number, PlannedRemoteLaunch>
+  links: ReadonlyMap<number, RemoteLinkPeer>
+}
+
+const NO_REMOTES: PlannedRemotes = { launches: new Map(), links: new Map() }
+
+/** The fields of a link peer the confirm card shows, from its local row or its machine. */
+interface LinkPeerFacts {
+  title: string | null
+  projectPath: string
+  harness: string | null
+  providerId: string | null
+  acpAgentId: string | null
+}
+
+function localLinkPeer(peerSessionId: string): LinkPeerFacts | undefined {
+  const row = getDb().prepare(`
+    SELECT s.title, p.path AS project_path, s.provider, s.provider_id, s.acp_agent_id
+    FROM sessions s
+    JOIN projects p ON p.id = s.project_id
+    WHERE s.id = ?
+  `).get(peerSessionId) as {
+    title: string | null
+    project_path: string
+    provider: string | null
+    provider_id: string | null
+    acp_agent_id: string | null
+  } | undefined
+  return row && {
+    title: row.title,
+    projectPath: row.project_path,
+    harness: row.provider,
+    providerId: row.provider_id,
+    acpAgentId: row.acp_agent_id,
+  }
+}
+
 function normalizeLaunches(
   args: RequestSessionAgentsArgs,
   parent: Session,
-  remotes: ReadonlyMap<number, PlannedRemoteLaunch> = new Map(),
+  remotes: PlannedRemotes = NO_REMOTES,
 ): SessionAgentLaunchProposal[] {
   if (!Array.isArray(args.launches)) throw new Error('launches must contain at least one proposed session')
   assertLaunchCount(args.launches.length)
   const profileList = listSessionAgentProfiles()
   const profiles = new Map(profileList.map((profile) => [profile.id, profile]))
   return args.launches.map((launch, index) => {
-    if (['profileApproval', 'handoffSessionId', 'codexServiceTier', 'codexPermissionPreset'].some((key) => launch.config && Object.hasOwn(launch.config, key))) {
+    if (['profileApproval', 'handoffSessionId', 'codexServiceTier', 'codexPermissionPreset', 'remote', 'remotePeer'].some((key) => launch.config && Object.hasOwn(launch.config, key))) {
       throw new Error('Launch bookkeeping is host-owned and cannot be supplied in launch config.')
     }
     const mode = resolveLaunchMode(launch.mode)
@@ -203,38 +248,35 @@ function normalizeLaunches(
       const peerSessionId = launch.sessionId?.trim()
       if (!peerSessionId) throw new Error('Link launches require sessionId of an existing SuperOne session')
       if (peerSessionId === parent.id) throw new Error('Cannot link a session to itself')
-      const peerRow = getDb().prepare(`
-        SELECT s.id, s.title, p.path AS project_path, s.provider, s.provider_id, s.acp_agent_id
-        FROM sessions s
-        JOIN projects p ON p.id = s.project_id
-        WHERE s.id = ?
-      `).get(peerSessionId) as {
-        id: string
-        title: string | null
-        project_path: string
-        provider: string | null
-        provider_id: string | null
-        acp_agent_id: string | null
-      } | undefined
-      if (!peerRow) throw new Error(`Unknown sessionId for link: ${peerSessionId}`)
+      const remotePeer = remotes.links.get(index)
+      const peer: LinkPeerFacts | undefined = remotePeer
+        ? {
+            title: remotePeer.title,
+            projectPath: remotePeer.remotePeer.projectPath ?? '',
+            harness: remotePeer.harnessId ?? null,
+            providerId: remotePeer.providerId ?? null,
+            acpAgentId: remotePeer.acpAgentId ?? null,
+          }
+        : localLinkPeer(peerSessionId)
+      if (!peer) throw new Error(`Unknown sessionId for link: ${peerSessionId}`)
       assertNotPeeredElsewhere(store(), parent.id, peerSessionId)
-      const peerTitle = peerRow.title?.trim() || peerSessionId.slice(0, 8)
+      const peerTitle = peer.title?.trim() || peerSessionId.slice(0, 8)
       const { summary, title } = normalizeLaunchLabels('link', launch, peerTitle)
-      const rawPeerHarness = (peerRow.provider?.trim()
-        || peerRow.provider_id?.replace(/-base$/, '')
+      const rawPeerHarness = (peer.harness?.trim()
+        || peer.providerId?.replace(/-base$/, '')
         || 'claude').toLowerCase()
       const peerHarnessId = resolveLegacyHarnessId(rawPeerHarness, {
-        acpAgentId: peerRow.acp_agent_id,
-        providerId: peerRow.provider_id,
+        acpAgentId: peer.acpAgentId,
+        providerId: peer.providerId,
       }) ?? rawPeerHarness
-      const peerAcpAgentId = peerRow.acp_agent_id?.trim() || undefined
+      const peerAcpAgentId = peer.acpAgentId?.trim() || undefined
       const peerBrandKey = resolveHarnessBrandKey(peerHarnessId, peerAcpAgentId)
-      const matchedProfile = peerRow.provider_id
+      const matchedProfile = peer.providerId
         ? (profileList.find(
             (p) =>
-              resolveProviderRowId(p.id) === peerRow.provider_id
+              resolveProviderRowId(p.id) === peer.providerId
               && (!peerAcpAgentId || p.acpAgentId === peerAcpAgentId),
-          ) ?? profiles.get(peerRow.provider_id))
+          ) ?? profiles.get(peer.providerId))
         : profileList.find((p) => p.harnessId === peerHarnessId
           && (!peerAcpAgentId || p.acpAgentId === peerAcpAgentId))
       const peerHarnessName = matchedProfile?.name
@@ -247,14 +289,14 @@ function normalizeLaunches(
         agentId: '',
         sessionId: peerSessionId,
         peerTitle,
-        peerProjectPath: peerRow.project_path,
+        ...(peer.projectPath ? { peerProjectPath: peer.projectPath } : {}),
         peerHarnessId,
         ...(peerAcpAgentId ? { peerAcpAgentId } : {}),
         peerHarnessName,
         peerBrandKey,
         summary,
         title,
-        config: { title, summary },
+        config: { title, summary, ...(remotePeer ? { remotePeer: remotePeer.remotePeer } : {}) },
       }
     }
 
@@ -264,8 +306,8 @@ function normalizeLaunches(
     if (!profile) throw new Error(`Unknown agent profile: ${rawAgentId}`)
     const agentId = profile.id
     const { summary, title } = normalizeLaunchLabels(mode, launch)
-    const planned = remotes.get(index)
-    if (planned) return remoteLaunchProposal(launch, { launchId, profile, summary, title, ...planned })
+    const planned = remotes.launches.get(index)
+    if (planned) return remoteLaunchProposal(launch, { launchId, mode, profile, summary, title, ...planned })
     assertKnownApiProviderId(launch.config, profile)
     return {
       launchId,
@@ -321,20 +363,26 @@ async function resolveExistingWorktreeLaunches(
 }
 
 /**
- * Resolve the launches that target another machine, by launch index. Only
- * spawn launches of a base profile can, and a provider key must be one of the
- * target's own: it has its own bindings and none of this machine's keys.
+ * Resolve the launches that target another machine, by launch index. A link
+ * reads its peer there. A spawn or handoff must use a base profile, and a
+ * provider key must be one of the target's own: it has its own bindings and
+ * none of this machine's keys.
  */
 async function planRemoteLaunches(
   args: RequestSessionAgentsArgs,
   parent: Session,
-): Promise<Map<number, PlannedRemoteLaunch>> {
+): Promise<PlannedRemotes> {
   const localEnvironmentId = await localCollabEnvironmentId()
   const profiles = new Map(listSessionAgentProfiles().map((profile) => [profile.id, profile]))
   const plans = new Map<number, PlannedRemoteLaunch>()
+  const links = new Map<number, RemoteLinkPeer>()
   await Promise.all(args.launches.map(async (launch, index) => {
     if (isLocalEnvironment(launch.environment, localEnvironmentId)) return
-    if (resolveLaunchMode(launch.mode) !== 'spawn') throw new Error('Only spawn launches can run on another machine')
+    if (resolveLaunchMode(launch.mode) === 'link') {
+      const peerSessionId = launch.sessionId?.trim()
+      if (peerSessionId) links.set(index, await describeRemoteLinkPeer(launch.environment!.trim(), peerSessionId))
+      return
+    }
     const agentId = launch.agentId?.trim() ?? ''
     const profile = profiles.get(agentId)
     if (profile && profile.id !== remoteProviderId(profile.harnessId)) {
@@ -369,7 +417,7 @@ async function planRemoteLaunches(
       ...(defaults ? { defaults } : {}),
     })
   }))
-  return plans
+  return { launches: plans, links }
 }
 
 /** `agentId` in the target's own catalog; null when the target is too old to list one. */
@@ -415,14 +463,15 @@ async function localCollabEnvironmentId(): Promise<string | undefined> {
 }
 
 /**
- * A spawn child on another machine. It runs that machine's base provider for
- * the harness in a fresh worktree of the same repository; this checkout's
- * cwd, worktree and third-party keys do not apply there.
+ * A spawn child or handoff on another machine. It runs that machine's base
+ * provider for the harness in a fresh worktree of the same repository; this
+ * checkout's cwd, worktree and third-party keys do not apply there.
  */
 function remoteLaunchProposal(
   launch: RequestSessionAgentsArgs['launches'][number],
   input: {
     launchId: string
+    mode: 'spawn' | 'handoff'
     profile: SessionAgentProfile
     summary: string
     title: string
@@ -443,7 +492,7 @@ function remoteLaunchProposal(
   }
   return {
     launchId: input.launchId,
-    mode: 'spawn',
+    mode: input.mode,
     agentId: profile.id,
     summary: input.summary,
     title: input.title,
@@ -469,8 +518,15 @@ export function createGrants(parentSessionId: string, launches: SessionAgentLaun
     let launch = original
     if (resolveLaunchMode(launch.mode) === 'link') {
       const peerSessionId = launch.sessionId?.trim()
-      if (peerSessionId && !getDb().prepare('SELECT 1 FROM sessions WHERE id = ?').get(peerSessionId)) {
-        throw new Error(`Unknown sessionId for link: ${peerSessionId}`)
+      const known = peerSessionId && getDb().prepare('SELECT 1 FROM sessions WHERE id = ?').get(peerSessionId)
+      if (peerSessionId && !known) {
+        if (!launch.config.remotePeer) throw new Error(`Unknown sessionId for link: ${peerSessionId}`)
+        // The mailbox keys its endpoints by local session rows; this hidden row is
+        // the peer's endpoint here (the sidebar lists the peer under its machine).
+        const projectPath = projectPathOfSession(parentSessionId)
+        if (!projectPath) throw new Error('Parent session is not available')
+        createSessionRecord(projectPath, peerSessionId, launch.peerTitle)
+        hideSession(peerSessionId, true)
       }
       return recordApprovedLaunch(grants, parentSessionId, launch, {}).approved
     }
@@ -576,8 +632,9 @@ export async function requestSessionAgents(
 
 /**
  * A mailbox tool call of a spawn child this desktop launched on another
- * machine, arriving as a Host Action from `environmentId`. The child acts on
- * this desktop's mailbox exactly like a local child would.
+ * machine, or of a peer there one of its sessions linked, arriving as a Host
+ * Action from `environmentId`. It acts on this desktop's mailbox exactly like
+ * a local session would.
  */
 export async function runRemoteChildMailboxTool(
   environmentId: string | null,
@@ -589,9 +646,9 @@ export async function runRemoteChildMailboxTool(
   /** Commits a retrieve: run once the child's node accepted the reply. */
   onResponded?: () => void
 }> {
-  const target = remoteChildTarget(childSessionId)
+  const target = remoteCollabTarget(childSessionId)
   if (!target || !environmentId || target.environmentId !== environmentId) {
-    return { reply: toolResult({ status: 'error', message: `${childSessionId} is not a collaboration child launched from here` }, true) }
+    return { reply: toolResult({ status: 'error', message: `${childSessionId} is not a collaboration peer of a session here` }, true) }
   }
   const { getSessionHost } = await import('../mcp/superone-mcp-server')
   const host = getSessionHost() as SessionManager | null

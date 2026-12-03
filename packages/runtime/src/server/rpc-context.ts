@@ -267,6 +267,11 @@ export interface CollaborationPort {
   }): Promise<unknown>
   send(input: { sessionId: string; to?: string; content: string; clientMessageId?: string; urgent?: boolean }): unknown
   retrieve(input: { sessionId: string; from?: string[]; max?: number }): unknown
+  /**
+   * `collaboration.linkExternalPeer`: `peerSessionId` on the calling controller
+   * linked `sessionId`, whose mailbox tools then run there as Host Actions.
+   */
+  linkExternalPeer?(input: { sessionId: string; peerSessionId: string; grantId: string }): unknown
   /** Throws when the session cannot be continued in a new one now (session.create `continuesFrom`). */
   assertContinuable?(from: string): void
   /** Hand `from`'s collaboration channels to `to`, created to continue it. */

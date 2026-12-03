@@ -16,6 +16,7 @@ import { WorkspaceGitService } from '@superone/runtime/workspace/git-service'
 import { normalizeNodeAgentSettings } from '@superone/runtime/settings'
 import { createSessionProviderStore, type TurnRunner } from '@superone/runtime/session'
 import { CollaborationService } from './collaboration'
+import { createSqliteSessionStore } from '@superone/runtime/session'
 import type { NodeDatabase } from '../db/database'
 
 function grantIdFor(db: NodeDatabase, launchId: string): string {
@@ -722,6 +723,61 @@ describe('collaboration grants + mailbox', () => {
   })
 })
 
+describe('a session linked from another machine', () => {
+  function boot() {
+    const booted = bootCollab()
+    const projectDir = mkdtempSync(join(tmpdir(), 'collab-proj-'))
+    dirs.push(projectDir)
+    const projectId = booted.projects.open(projectDir).projectId
+    return { ...booted, projectDir, projectId }
+  }
+
+  it('records each link once and keeps it across a restart', () => {
+    const { collab, sessions, projectId, nodeHome } = boot()
+    const session = sessions.create({ projectId, harnessId: 'claude' })
+    collab.linkExternalPeer({ sessionId: session.sessionId, peerSessionId: 'desktop-a', grantId: 'grant-a' })
+    collab.linkExternalPeer({ sessionId: session.sessionId, peerSessionId: 'desktop-a', grantId: 'grant-a' })
+    collab.linkExternalPeer({ sessionId: session.sessionId, peerSessionId: 'desktop-b', grantId: 'grant-b' })
+    const expected = [
+      { sessionId: 'desktop-a', grantId: 'grant-a' },
+      { sessionId: 'desktop-b', grantId: 'grant-b' },
+    ]
+    expect(sessions.get(session.sessionId)?.externalLinks).toEqual(expected)
+    expect(createSqliteSessionStore(openNodeDatabase(join(nodeHome, 'state.sqlite'))).loadAll()
+      .find((row) => row.sessionId === session.sessionId)?.externalLinks).toEqual(expected)
+  })
+
+  it('refuses a session with channels on its own machine, an unknown one and a bot\'s', async () => {
+    const { collab, sessions, projectId, projectDir } = boot()
+    const parent = sessions.create({ projectId, harnessId: 'claude', title: 'parent' })
+    const req = await collab.request({
+      parentSessionId: parent.sessionId,
+      launches: [{ agentId: 'claude', title: 'Worker', summary: 'Do it.', config: { cwd: projectDir } }],
+    })
+    if (req.status !== 'approved') throw new Error('expected approved')
+    await collab.start({ callerSessionId: parent.sessionId, launchId: req.launches[0].launchId, task: 'Do it' })
+
+    expect(() => collab.linkExternalPeer({ sessionId: parent.sessionId, peerSessionId: 'desktop', grantId: 'g' }))
+      .toThrow(/already collaborates with sessions on its own machine/)
+    expect(() => collab.linkExternalPeer({ sessionId: 'missing', peerSessionId: 'desktop', grantId: 'g' }))
+      .toThrow(/Unknown session/)
+    const bot = sessions.create({ projectId, harnessId: 'claude', botOwner: { botId: 'bot-1', role: 'home' } })
+    expect(() => collab.linkExternalPeer({ sessionId: bot.sessionId, peerSessionId: 'desktop', grantId: 'g' }))
+      .toThrow(/bot's session/)
+  })
+
+  it('cannot be linked from this machine: its mailbox is elsewhere', async () => {
+    const { collab, sessions, projectId } = boot()
+    const linked = sessions.create({ projectId, harnessId: 'claude' })
+    collab.linkExternalPeer({ sessionId: linked.sessionId, peerSessionId: 'desktop', grantId: 'g' })
+    const local = sessions.create({ projectId, harnessId: 'claude' })
+    await expect(collab.request({
+      parentSessionId: local.sessionId,
+      launches: [{ mode: 'link', sessionId: linked.sessionId, summary: 'Sync' }],
+    })).rejects.toThrow(/holds its mailbox/)
+  })
+})
+
 describe('continuing a session in a new one', () => {
   async function spawnChild() {
     const booted = bootCollab()
@@ -770,6 +826,23 @@ describe('continuing a session in a new one', () => {
     expect(sessions.getSystemPromptAppend(successor.sessionId)).toContain('desktop-parent')
     expect(sessions.get(child.sessionId)?.externalParent).toBeNull()
     expect(sessions.getSystemPromptAppend(child.sessionId)).toBeUndefined()
+  })
+
+  it('moves the links of a session on another machine to its successor', () => {
+    const { collab, sessions, projects } = bootCollab()
+    const projectDir = mkdtempSync(join(tmpdir(), 'collab-proj-'))
+    dirs.push(projectDir)
+    const projectId = projects.open(projectDir).projectId
+    const linked = sessions.create({ projectId, harnessId: 'claude' })
+    collab.linkExternalPeer({ sessionId: linked.sessionId, peerSessionId: 'desktop-peer', grantId: 'grant-1' })
+    const successor = sessions.create({ projectId, harnessId: 'claude' })
+
+    collab.continueSession(linked.sessionId, successor.sessionId)
+
+    expect(sessions.get(successor.sessionId)?.externalLinks).toEqual([{ sessionId: 'desktop-peer', grantId: 'grant-1' }])
+    expect(sessions.get(linked.sessionId)?.externalLinks).toEqual([])
+    // A link never brings a collaboration prompt.
+    expect(sessions.getSystemPromptAppend(successor.sessionId)).toBeUndefined()
   })
 
   it('refuses a session that no longer exists', async () => {

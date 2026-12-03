@@ -4,7 +4,7 @@ import { getDb } from '../db/database'
 import log from '../logger'
 import { runHostReaction } from './control-context'
 import { isCollaborationTargetReadOnly, resolveLiveSession } from './collaboration-target'
-import { remoteChildTarget, sendToRemoteChild } from './collaboration-remote'
+import { remoteCollabTarget, sendToRemoteChild } from './collaboration-remote'
 import { admitUrgentTaskNotification } from './urgent-task-notification'
 import type { SessionManager } from './types'
 
@@ -25,7 +25,7 @@ export function collaborationWakeQueue(host: SessionManager): CollaborationWakeQ
       return !session || (session.activityStatus() !== 'error' && (urgent || !session.isStreaming()) && session.getPendingInteractions().length === 0)
     },
     admit: (sessionId, content, notificationId, onInputAccepted, beforeInput, admission) => runHostReaction(async () => {
-      if (remoteChildTarget(sessionId)) {
+      if (remoteCollabTarget(sessionId)) {
         await sendToRemoteChild(sessionId, content, { clientMessageId: notificationId, source: 'task-notification' })
         return
       }

@@ -1232,15 +1232,21 @@ would make and the window refreshes as after its own IPC:
   controller that launches a child (below).
 
 Agent collaboration runs within one environment, except that a desktop may
-spawn a child on a node it controls (desktop or CLI). The mailbox stays with
-the parent's desktop: the child is created with `externalParent` and the
-collaboration prompt (`session.create`), its `session_collab_send/retrieve` go
-to the controller as Host Actions in the `superone` group, it may not launch
-children itself, and the parent reaches it with `session.send` under the
-control lease. `session.create { continuesFrom }` creates a session that
+spawn a child or hand off to a session on a node it controls (desktop or CLI),
+and link a session that runs on a CLI node. The mailbox stays with the
+initiator's desktop: a spawn child is created with `externalParent` and the
+collaboration prompt (`session.create`); a handoff gets neither, only its task.
+A link binds the existing session with `collaboration.linkExternalPeer` under
+the session's control lease, which records the desktop peer in the session's
+`externalLinks`; the node refuses it while the session has collaboration
+channels of its own there, and a desktop node does not serve it. A child or
+linked session sends `session_collab_send/retrieve` to the controller as Host
+Actions in the `superone` group, may not launch sessions itself, cannot be
+linked from its own machine, and the desktop reaches it with `session.send`
+under the control lease. `session.create { continuesFrom }` creates a session that
 continues another and takes over its collaboration channels on that host; for
 such a child the controller passes the parent link and prompt, and the node
-moves `externalParent` from the old child to the new one
+moves `externalParent` and `externalLinks` from the old session to the new one
 ([session-continuation.md](../features/session-continuation.md)). A child's retrieve is at least once: its messages are marked
 read only after the node accepted the Host Action response, so a lost
 response returns them again. The parent's desktop follows the child's runs

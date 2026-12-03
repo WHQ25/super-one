@@ -415,4 +415,25 @@ describe('session agents confirm prompt', () => {
     // No model / permission editors for link.
     expect(screen.queryByRole('button', { name: /Claude Sonnet/ })).toBeNull()
   })
+
+  it('names the machine of a link peer there and opens the peer on it', () => {
+    const linkPayload: SessionAgentRequestPayload = {
+      profiles: payload().profiles,
+      launches: [{
+        launchId: 'link-remote',
+        mode: 'link',
+        agentId: '',
+        sessionId: 'remote-peer',
+        peerTitle: 'Nightly build',
+        summary: 'Compare notes',
+        title: 'Nightly build',
+        config: { title: 'Nightly build', remotePeer: { environmentId: 'env-b', label: 'Studio Mac' } },
+      }],
+    }
+
+    renderInChat(<SessionAgentsConfirmPrompt payload={linkPayload} onConfirm={vi.fn()} onReject={vi.fn()} />)
+
+    expect(screen.getByText('Studio Mac')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Nightly build' })).toHaveAttribute('href', 'session://env-b/remote-peer')
+  })
 })

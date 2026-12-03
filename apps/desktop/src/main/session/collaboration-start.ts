@@ -38,7 +38,13 @@ import { applyDesktopSessionSettings } from '../node-host/desktop-session-mutati
 import { findSessionAgentProfile, listSessionAgentProfiles, resolveProviderRowId } from './agent-profiles'
 import { collaborationStore as store, notifyCollaborationMailboxChanged } from './collaboration-mailbox'
 import { ensureChildProject, isManagedWorktreePath, resolveBotWorkProjectPath, resolveCwd } from './collaboration-child-project'
-import { sendToRemoteChild, startRemoteChild, type StartedRemoteChild } from './collaboration-remote'
+import {
+  bindRemoteLinkPeer,
+  sendToRemoteChild,
+  sendToRemoteSession,
+  startRemoteChild,
+  type StartedRemoteChild,
+} from './collaboration-remote'
 import {
   codexLaunchPinsSpeed,
   errorResult,
@@ -242,8 +248,17 @@ async function startSessionAgentImpl(
       return toolResult({ status: 'error', message: `Peer session no longer exists: ${peerSessionId}` }, true)
     }
     const alreadyStarted = Boolean(grant.started_at)
-    const livePeer = host.getSession(peerSessionId)
-    if (isCollaborationTargetReadOnly(peerSessionId, livePeer)) {
+    const remotePeer = parseConfig(grant.config_json).remotePeer
+    if (remotePeer) {
+      // Before any mail: from here on the peer's machine sends its mailbox tools here.
+      try {
+        await bindRemoteLinkPeer(grant, remotePeer)
+      } catch (error) {
+        return errorResult(error)
+      }
+    }
+    const livePeer = remotePeer ? null : host.getSession(peerSessionId)
+    if (!remotePeer && isCollaborationTargetReadOnly(peerSessionId, livePeer)) {
       return toolResult({
         status: 'error',
         message: collaborationTargetReadOnlyMessage(peerSessionId),
@@ -269,6 +284,7 @@ async function startSessionAgentImpl(
       mode: 'link',
       sessionId: peerSessionId,
       peerSessionId,
+      ...(remotePeer ? { environmentId: remotePeer.environmentId, machine: remotePeer.label } : {}),
       reused: alreadyStarted,
       title: peer.title,
       config: peer.config,
@@ -286,6 +302,8 @@ async function startSessionAgentImpl(
   const existingHandoffSessionId = isHandoff
     ? (parseConfig(grant.config_json) as { handoffSessionId?: string }).handoffSessionId
     : undefined
+  const remote = parseConfig(grant.config_json).remote
+  if (remote && isHandoff) return startRemoteHandoff(grant, host)
   if (existingHandoffSessionId) {
     // Unlike a spawn child, a handoff session is not FK-linked to the grant, so
     // deleting it leaves this row behind. resolveLiveSession swallows the resume
@@ -315,7 +333,6 @@ async function startSessionAgentImpl(
       config: peer.config,
     })
   }
-  const remote = parseConfig(grant.config_json).remote
   if (remote && grant.kind === 'spawn') return startRemoteSpawn(grant, callerSessionId, host)
   if (grant.child_session_id) {
     const liveChild = host.getSession(grant.child_session_id)
@@ -581,6 +598,87 @@ async function startRemoteSpawn(grant: GrantRow, callerSessionId: string, host: 
       sandboxMode: config.sandboxMode,
       ...(cwd ? { cwd } : {}),
       ...(branch ? { branch } : {}),
+      title: peer.title,
+    },
+  })
+}
+
+/**
+ * A handoff on another machine: created there like a spawn child, but without
+ * a parent or collaboration prompt, and it gets only its task. A retry after
+ * the session exists only redelivers an undelivered task.
+ */
+async function startRemoteHandoff(grant: GrantRow, host: SessionManager) {
+  let config = parseConfig(grant.config_json) as SessionAgentLaunchConfig & {
+    remote: SessionAgentRemoteLaunch
+    handoffSessionId?: string
+  }
+  const peer = describeLaunchedPeer(grant)
+  const reused = Boolean(config.handoffSessionId)
+  let sessionId = config.handoffSessionId
+  if (!sessionId) {
+    if (!host.getSession(grant.parent_session_id)) {
+      return toolResult({ status: 'error', message: 'Parent session is not available' }, true)
+    }
+    let started: StartedRemoteChild
+    try {
+      started = await startRemoteChild({
+        grant,
+        config,
+        harnessId: listSessionAgentProfiles().find((item) => item.id === grant.agent_id)?.harnessId
+          ?? grant.agent_id.replace(/-base$/, ''),
+        title: peer.title,
+      })
+    } catch (error) {
+      return errorResult(error)
+    }
+    sessionId = started.sessionId
+    config = {
+      ...config,
+      remote: { ...config.remote, projectPath: started.projectPath, cwd: started.cwd, branch: started.branch },
+    }
+    store().bindStartedSession(grant, sessionId, config)
+    config = { ...config, handoffSessionId: sessionId }
+    notifyCollaborationSessionsChanged()
+  }
+  if (grant.task_sent !== 1) {
+    const parentTitle = parentSessionInfo(grant).title
+    try {
+      await sendToRemoteSession(
+        { environmentId: config.remote.environmentId, label: config.remote.label, projectPath: config.remote.projectPath, providerId: grant.agent_id },
+        sessionId,
+        initialTaskContent(grant),
+        {
+          clientMessageId: `collaboration-task-${grant.grant_id.slice(0, 16)}`,
+          collaboration: {
+            kind: 'initial_task',
+            fromSessionId: grant.parent_session_id,
+            fromEnvironmentId: localSessionEnvironmentId(),
+            ...(parentTitle ? { fromSessionTitle: parentTitle } : {}),
+          },
+        },
+      )
+    } catch (error) {
+      return errorResult(error)
+    }
+    store().markTaskSent(grant.grant_id)
+  }
+  return toolResult({
+    status: 'started',
+    mode: 'handoff',
+    sessionId,
+    environmentId: config.remote.environmentId,
+    machine: config.remote.label,
+    reused,
+    note: HANDOFF_NOTE,
+    title: peer.title,
+    config: {
+      model: config.model,
+      effort: config.effort,
+      permissionMode: config.permissionMode,
+      sandboxMode: config.sandboxMode,
+      ...(config.remote.cwd ? { cwd: config.remote.cwd } : {}),
+      ...(config.remote.branch ? { branch: config.remote.branch } : {}),
       title: peer.title,
     },
   })

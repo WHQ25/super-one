@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { IconButton } from '@superone/ui/components/ui/icon-button'
 import { cn } from '@superone/ui/lib/utils'
 import { useAppStore } from '@/stores/app'
-import { localSessionLink } from '@superone/shared/session-link'
+import { sessionLinkOn } from '@superone/shared/session-link'
 import { SessionChip } from '@superone/chat-view/presenters/SessionChip'
 import {
   isHandoffLaunch,
@@ -193,7 +193,7 @@ export function SessionAgentsLaunchPanel({
             <span className="shrink-0 text-muted-foreground">{t('chat.sessionAgentsConfirm.workWith')}</span>
             {launch.sessionId ? (
               <DesktopSessionLinkScope>
-                <SessionChip href={localSessionLink(launch.sessionId)} label={peerTitle} className="min-w-0 translate-y-0" />
+                <SessionChip href={sessionLinkOn(launch.sessionId, config.remotePeer?.environmentId)} label={peerTitle} className="min-w-0 translate-y-0" />
               </DesktopSessionLinkScope>
             ) : (
               <span className="min-w-0 truncate">{peerTitle}</span>
@@ -223,8 +223,15 @@ export function SessionAgentsLaunchPanel({
       )}
 
       {link ? (
-        (sessionShort || peerProject) ? (
+        (sessionShort || peerProject || config.remotePeer) ? (
           <div className="mt-1.5 flex shrink-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+            {config.remotePeer && (
+              <MetaChip
+                icon={Server}
+                label={config.remotePeer.label}
+                title={t('chat.sessionAgentsConfirm.remoteMachine', { machine: config.remotePeer.label })}
+              />
+            )}
             {sessionShort && (
               <MetaChip
                 icon={MessageSquare}

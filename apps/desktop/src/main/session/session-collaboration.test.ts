@@ -194,6 +194,9 @@ vi.mock('../db/db-sessions', () => ({
   hideSession: (sessionId: string, hidden: boolean) => {
     state.db!.prepare('UPDATE sessions SET is_hidden = ? WHERE id = ?').run(hidden ? 1 : 0, sessionId)
   },
+  projectPathOfSession: (sessionId: string) => (state.db!.prepare(
+    'SELECT p.path AS path FROM sessions s JOIN projects p ON p.id = s.project_id WHERE s.id = ?',
+  ).get(sessionId) as { path: string } | undefined)?.path ?? null,
 }))
 vi.mock('../recent-folders', () => ({
   getRecentFolders: () => state.projects,
@@ -2178,7 +2181,9 @@ describe('spawning a child on another machine', () => {
   let order: string[]
   let remoteProjects: Array<{ projectId: string; path: string; name: string; extraDirs: string[]; repoIdentity: string | null }>
   let cloneReuses: boolean
-  let remoteSession: { status: string; pendingInteraction: unknown }
+  let remoteSession: { status: string; pendingInteraction: unknown; title?: string; projectId?: string; harnessId?: string; providerId?: string }
+  /** Rejects `collaboration.linkExternalPeer` like a node that does not serve it. */
+  let linkUnsupported: boolean
   /** The target's own agent catalog; 'unsupported' is a node too old to serve one. */
   let remoteProfiles: SessionAgentProfile[] | 'unsupported'
   /** Thrown by createSession after the call is recorded. Null creates `remote-child`. */
@@ -2198,7 +2203,8 @@ describe('spawning a child on another machine', () => {
     git('-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'local only')
     git('remote', 'add', 'origin', ORIGIN)
     state.projects.push({ path: repo })
-    calls = { clone: [], fetch: [], activateWorktree: [], createSession: [], send: [], rollback: [], eventHead: [], grantAtCreate: [] }
+    calls = { clone: [], fetch: [], activateWorktree: [], createSession: [], send: [], rollback: [], eventHead: [], grantAtCreate: [], link: [] }
+    linkUnsupported = false
     order = []
     cloneReuses = false
     remoteProjects = []
@@ -2251,6 +2257,12 @@ describe('spawning a child on another machine', () => {
       fetch: async (_connectionId, projectId) => { calls.fetch.push(projectId) },
       send: async (_connectionId, input) => { calls.send.push(input) },
       getSession: async () => remoteSession,
+      linkExternalPeer: async (_connectionId, input) => {
+        calls.link.push(input)
+        if (linkUnsupported) {
+          throw Object.assign(new Error('unsupported method: collaboration.linkExternalPeer'), { code: 'not_found', details: { unsupported: true } })
+        }
+      },
       eventHead: async () => {
         order.push('eventHead')
         calls.eventHead.push('41')
@@ -2279,10 +2291,10 @@ describe('spawning a child on another machine', () => {
     parent: Session,
     host: SessionManager,
     environment = 'env-b',
-    options: { config?: Record<string, unknown>; confirm?: Record<string, unknown> } = {},
+    options: { config?: Record<string, unknown>; confirm?: Record<string, unknown>; launch?: Record<string, unknown> } = {},
   ) {
     const promise = requestSessionAgents(parent.id, {
-      launches: [{ launchId: 'remote', agentId: 'claude-base', environment, summary: 'Build it', title: 'Builder', ...(options.config ? { config: options.config } : {}) }],
+      launches: [{ launchId: 'remote', agentId: 'claude-base', environment, summary: 'Build it', title: 'Builder', ...(options.config ? { config: options.config } : {}), ...options.launch }],
     }, host)
     await vi.waitFor(() => expect(parent.emitHostEvent).toHaveBeenCalled())
     const event = (parent.emitHostEvent as ReturnType<typeof vi.fn>).mock.calls[0][0] as AgentEvent
@@ -2722,6 +2734,104 @@ describe('spawning a child on another machine', () => {
     // Another machine cannot act as this child.
     const forged = await runRemoteChildMailboxTool('env-other', 'remote-child', 'session_collab_send', { content: 'x' })
     expect(forged.reply.isError).toBe(true)
+  })
+
+  it('hands off to a session on another machine: no parent there, only the task', async () => {
+    const { parent, host } = remoteParent()
+    const proposed = await requestRemote(parent, host, 'env-b', { launch: { mode: 'handoff' } })
+    expect(proposed).toMatchObject({ mode: 'handoff', config: { remote: { environmentId: 'env-b', label: 'Studio Mac' } } })
+
+    const result = resultJson(await startSessionAgent('parent', { launchId: 'remote', task: 'Ship the export' }, host))
+    expect(result).toMatchObject({ status: 'started', mode: 'handoff', sessionId: 'remote-child', environmentId: 'env-b', machine: 'Studio Mac' })
+    expect(calls.createSession).toHaveLength(1)
+    expect(calls.createSession[0]).not.toHaveProperty('externalParentSessionId')
+    expect(calls.createSession[0]).not.toHaveProperty('systemPromptAppend')
+    expect(calls.send).toEqual([expect.objectContaining({
+      sessionId: 'remote-child',
+      text: expect.stringContaining('Ship the export'),
+      collaboration: expect.objectContaining({ kind: 'initial_task', fromSessionId: 'parent' }),
+    })])
+    // Not a channel: no mailbox endpoint here, and the parent cannot message it.
+    expect(state.db!.prepare('SELECT 1 FROM sessions WHERE id = ?').get('remote-child')).toBeUndefined()
+    expect(resultJson(await sendSessionMessage('parent', { to: 'remote-child', content: 'more' }, host)).status).toBe('error')
+
+    // A retry neither creates nor sends again.
+    const retried = resultJson(await startSessionAgent('parent', { launchId: 'remote', task: 'Ship the export' }, host))
+    expect(retried).toMatchObject({ status: 'started', sessionId: 'remote-child', reused: true })
+    expect(calls.createSession).toHaveLength(1)
+    expect(calls.send).toHaveLength(1)
+  })
+
+  async function requestRemoteLink(parent: Session, host: SessionManager) {
+    remoteSession = { status: 'idle', pendingInteraction: null, title: 'Studio build', projectId: 'p-studio', harnessId: 'codex', providerId: 'codex-base' }
+    remoteProjects.push({ projectId: 'p-studio', path: '/Users/b/app', name: 'app', extraDirs: [], repoIdentity: null })
+    const promise = requestSessionAgents(parent.id, {
+      launches: [{ launchId: 'peer', mode: 'link', sessionId: 'remote-peer', environment: 'env-b', summary: 'Compare notes' }],
+    }, host)
+    await vi.waitFor(() => expect(parent.emitHostEvent).toHaveBeenCalled())
+    const event = (parent.emitHostEvent as ReturnType<typeof vi.fn>).mock.calls[0][0] as AgentEvent
+    if (event.type !== 'permission_request') throw new Error('Expected permission request')
+    const launches = event.request.sessionAgentsConfirm!.launches
+    resolveSessionAgentsConfirm(event.request.requestId, 'accept', { [SESSION_AGENT_LAUNCHES_FIELD]: JSON.stringify(launches) })
+    await promise
+    return launches[0]
+  }
+
+  it('links a session on another machine and moves its mailbox here', async () => {
+    const { parent, host } = remoteParent()
+    const proposed = await requestRemoteLink(parent, host)
+    expect(proposed).toMatchObject({
+      mode: 'link',
+      sessionId: 'remote-peer',
+      peerTitle: 'Studio build',
+      peerProjectPath: '/Users/b/app',
+      peerHarnessId: 'codex',
+      config: { remotePeer: { environmentId: 'env-b', label: 'Studio Mac', projectPath: '/Users/b/app' } },
+    })
+    // A hidden row is the peer's mailbox endpoint here.
+    expect(state.db!.prepare('SELECT is_hidden FROM sessions WHERE id = ?').get('remote-peer')).toEqual({ is_hidden: 1 })
+
+    const result = resultJson(await startSessionAgent('parent', { launchId: 'peer', task: 'Can you share the build log?' }, host))
+    expect(result).toMatchObject({ status: 'linked', sessionId: 'remote-peer', environmentId: 'env-b', machine: 'Studio Mac' })
+    const grant = state.db!.prepare(
+      "SELECT credential_hash FROM session_collaboration_grants WHERE kind = 'link' AND child_session_id = 'remote-peer'",
+    ).get() as { credential_hash: string }
+    expect(calls.link).toEqual([{ sessionId: 'remote-peer', peerSessionId: 'parent', grantId: grant.credential_hash }])
+    // The opening wakes the peer through its machine, on its own provider.
+    await vi.waitFor(() => expect(calls.send).toHaveLength(1))
+    expect(calls.send[0]).toMatchObject({ sessionId: 'remote-peer', source: 'task-notification' })
+    expect(calls.send[0]).not.toHaveProperty('providerId')
+
+    const opening = await runRemoteChildMailboxTool('env-b', 'remote-peer', 'session_collab_retrieve', {})
+    expect(resultJson(opening.reply).messages.map((m: { content: string }) => m.content)).toEqual(['Can you share the build log?'])
+    opening.onResponded!()
+    const reply = await runRemoteChildMailboxTool('env-b', 'remote-peer', 'session_collab_send', { content: 'Attached.' })
+    expect(resultJson(reply.reply).status).toBe('sent')
+    const parentRead = resultJson(await retrieveSessionMessages('parent', {}, host))
+    expect(parentRead.messages.map((m: { content: string }) => m.content)).toEqual(['Attached.'])
+    expect(parentRead.peers[0]).toMatchObject({ sessionId: 'remote-peer', relation: 'link' })
+    expect((await runRemoteChildMailboxTool('env-other', 'remote-peer', 'session_collab_send', { content: 'x' })).reply.isError).toBe(true)
+  })
+
+  it('reports a machine that cannot link its sessions out, and links once it can', async () => {
+    const { parent, host } = remoteParent()
+    await requestRemoteLink(parent, host)
+    linkUnsupported = true
+    const refused = resultJson(await startSessionAgent('parent', { launchId: 'peer', task: 'hi' }, host))
+    expect(refused).toMatchObject({ status: 'error', message: expect.stringMatching(/Studio Mac cannot link its sessions/) })
+    expect(calls.send).toEqual([])
+    linkUnsupported = false
+    expect(resultJson(await startSessionAgent('parent', { launchId: 'peer', task: 'hi' }, host))).toMatchObject({ status: 'linked' })
+    // The opening's wake reaches the peer through its machine.
+    await vi.waitFor(() => expect(calls.send).toHaveLength(1))
+  })
+
+  it('refuses a link to a session its machine does not have', async () => {
+    const { parent, host } = remoteParent()
+    remoteSession = null as unknown as typeof remoteSession
+    await expect(requestSessionAgents(parent.id, {
+      launches: [{ mode: 'link', sessionId: 'missing', environment: 'env-b', summary: 'x' }],
+    }, host)).rejects.toThrow(/Unknown sessionId for link on Studio Mac/)
   })
 
   it('keeps the remote child out of the local sidebar list', async () => {

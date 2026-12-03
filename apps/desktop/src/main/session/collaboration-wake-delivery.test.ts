@@ -12,7 +12,7 @@ vi.mock('./collaboration-target', () => ({
   isCollaborationTargetReadOnly: () => false,
 }))
 vi.mock('./collaboration-remote', () => ({
-  remoteChildTarget: () => null,
+  remoteCollabTarget: () => null,
   sendToRemoteChild: vi.fn(),
 }))
 vi.mock('../logger', () => ({ default: { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() } }))

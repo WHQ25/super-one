@@ -230,9 +230,9 @@ export const LAUNCH_PERMISSION_MODE_DESCRIPTION =
   'Per-harness mode names: See read_manual({ domain: "product", topic: "collaboration" }).'
 
 export const LAUNCH_ENVIRONMENT_DESCRIPTION =
-  'Spawn only. environmentId of another connected machine (session_collab_list_agents → environments[]) to run the ' +
-  'child there; omit for this machine. The child works in a fresh worktree and branch of the same repository on that ' +
-  'machine (cloned when missing), so it sees only what is pushed. cwd and worktree are ignored.'
+  'environmentId of another connected machine (session_collab_list_agents → environments[]); omit for this machine. ' +
+  'Spawn/handoff: runs the session there in a fresh worktree and branch of the same repository (cloned when missing), ' +
+  'so it sees only what is pushed; cwd and worktree are ignored. Link: the machine sessionId lives on.'
 
 export const LAUNCH_CWD_DESCRIPTION =
   'Only for a genuinely different project root; omit for the current project. ' +

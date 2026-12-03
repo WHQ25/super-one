@@ -299,3 +299,50 @@ export const RemoteNarrow: Story = {
   args: { payload: remotePayload({ projectId: undefined, projectPath: undefined, cloneInto: '~/SuperOne/Projects', unpushedCommits: 1, uncommittedChanges: 0 }) },
   decorators: [(Story) => <StoryShell width={360}><Story /></StoryShell>],
 }
+
+/** A handoff on another machine: the handoff label above the same machine, checkout and branch chips. */
+export const RemoteHandoff: Story = {
+  args: {
+    payload: (() => {
+      const payload = remotePayload({ unpushedCommits: 1, uncommittedChanges: 0 })
+      return { ...payload, launches: payload.launches.map((launch) => ({ ...launch, mode: 'handoff' as const })) }
+    })(),
+  },
+}
+
+function remoteLinkPayload(label = 'Studio Mac'): SessionAgentRequestPayload {
+  return {
+    profiles: [CLAUDE_PROFILE],
+    launches: [
+      {
+        launchId: 'link-studio',
+        mode: 'link',
+        agentId: '',
+        sessionId: '7f3c2a91-4b0e-4c55-9e7a-0d4f1e2b3c4d',
+        peerTitle: 'Nightly build investigation',
+        peerProjectPath: '/Users/build/code/app',
+        peerHarnessId: 'codex',
+        peerHarnessName: 'Codex',
+        peerBrandKey: 'codex',
+        summary: 'Compare the failing nightly build with the local repro and agree on one fix',
+        title: 'Nightly build investigation',
+        config: {
+          title: 'Nightly build investigation',
+          summary: 'Compare the failing nightly build with the local repro and agree on one fix',
+          remotePeer: { environmentId: 'env-b', label, projectPath: '/Users/build/code/app' },
+        },
+      },
+    ],
+  }
+}
+
+/** A link to a session on another machine: its machine chip leads, and the session chip opens it there. */
+export const RemoteLink: Story = {
+  args: { payload: remoteLinkPayload() },
+}
+
+/** Narrow chat with a long machine name: the machine, session and project chips wrap. */
+export const RemoteLinkNarrow: Story = {
+  args: { payload: remoteLinkPayload('Build Farm Mac Studio (Rack 3, Shanghai office, nightly agents)') },
+  decorators: [(Story) => <StoryShell width={360}><Story /></StoryShell>],
+}

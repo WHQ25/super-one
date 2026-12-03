@@ -44,6 +44,12 @@ export interface SessionExternalParent {
   grantId?: string
 }
 
+/** A session on another machine that linked this one. `grantId` names that machine's link grant. */
+export interface SessionExternalLink {
+  sessionId: string
+  grantId: string
+}
+
 /**
  * A session a bot owns, created by the desktop the bot lives on
  * (docs/features/bots.md §On a paired node). `notify_user` reaches that
@@ -146,6 +152,12 @@ export interface NodeSessionRecord {
    * controller as Host Actions, and the child may not launch children itself.
    */
   externalParent?: SessionExternalParent | null
+  /**
+   * Sessions on the controlling machine that linked this one. As with
+   * {@link externalParent}, its mailbox then lives there: the mailbox tools go
+   * to the controller as Host Actions and it launches nothing here.
+   */
+  externalLinks?: SessionExternalLink[]
   /** Set for a session of a bot that lives on the controlling desktop. */
   botOwner?: SessionBotOwner | null
   botSource?: SessionBotSource

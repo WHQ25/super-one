@@ -43,6 +43,17 @@ export function detachedChildMessage(childSessionId: string): string {
 export const NESTED_COLLABORATION_UNSUPPORTED =
   'Nested collaboration is not supported. Only top-level (non-collaboration-child) sessions may request agents.'
 
+/** Request/start refusal for a session whose mailbox another machine holds through a link. */
+export const EXTERNALLY_LINKED_LAUNCH_UNSUPPORTED =
+  'A session on another machine linked this session and holds its collaboration mailbox, so it cannot launch '
+  + 'sessions here. Ask that peer to launch them.'
+
+/** A link to `sessionId` would split its mailbox: another machine already holds it. */
+export function externalMailboxLinkMessage(sessionId: string): string {
+  return `Session ${sessionId} collaborates with a session on another machine, which holds its mailbox; `
+    + 'link it from that session instead.'
+}
+
 export function collaborationSystemPrompt(parentSessionId: string, parentBot?: { name: string }): string {
   return (
     '<superone-session-collaboration>\n'

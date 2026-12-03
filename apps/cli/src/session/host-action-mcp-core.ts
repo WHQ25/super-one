@@ -28,7 +28,7 @@ import {
 } from '@superone/shared/environment'
 import { supportsShortWidgetResult } from '@superone/shared/harness/harness-capabilities'
 import { readWidgetShowArgs, widgetShowShortContent } from '@superone/shared/generative-ui/widget-data'
-import { NESTED_COLLABORATION_UNSUPPORTED } from '@superone/runtime/collaboration'
+import { EXTERNALLY_LINKED_LAUNCH_UNSUPPORTED, NESTED_COLLABORATION_UNSUPPORTED } from '@superone/runtime/collaboration'
 import type { SessionAgentProfile } from '@superone/shared/agent-types'
 import { collabAgentDetail, collabAgentSummary, unknownCollabAgentMessage } from '@superone/shared/collab-agent-catalog'
 import { SESSION_CLEANUP_HOST_ACTION_DEADLINE_MS } from '@superone/shared/session-cleanup'
@@ -97,10 +97,12 @@ export interface CreateHostActionMcpServerOptions {
   /** Terminal tabs on this node; absent where the host has no PTY runtime. */
   terminal?: NodeTerminalToolHandlers
   /**
-   * True for a collaboration child whose parent runs on another machine: its
-   * mailbox tools go to the controller as Host Actions and it launches nothing.
+   * Where another machine holds a session's mailbox: `parent` for a
+   * collaboration child launched from there, `link` for a session linked from
+   * there; null when its mailbox is here. Such a session's mailbox tools go to
+   * the controller as Host Actions and it launches nothing.
    */
-  hasExternalParent?: (sessionId: string) => boolean
+  externalMailbox?: ExternalMailboxLookup
   /**
    * The bot a session belongs to (docs/features/bots.md §On a paired node).
    * A bot's own sessions get `notify_user` and the room tools, answered by the
@@ -182,11 +184,11 @@ export function createHostActionMcpServer(
   // A bot keeps widget templates of its own in its home here, so every session of a bot may save one.
   if (owner) registerHostTool(server, superoneSessionId, requestHostAction, WIDGET_SAVE_DESCRIPTOR, 'unsafe')
   if (opts?.collab) {
-    const external = opts.hasExternalParent
+    const external = opts.externalMailbox
     registerNodeCollabTools(
       server,
       superoneSessionId,
-      external ? forwardExternalChildCollab(opts.collab, requestHostAction, external) : opts.collab,
+      external ? forwardExternalMailboxCollab(opts.collab, requestHostAction, external) : opts.collab,
     )
   }
   return server
@@ -341,18 +343,25 @@ function registerHostTool(
   )
 }
 
+/** See {@link HostActionMcpCoreOptions.externalMailbox}. */
+export type ExternalMailboxLookup = (sessionId: string) => 'parent' | 'link' | null
+
 /**
- * Collab handlers of a session whose collaboration parent may live on another
- * machine. For such a child, send and retrieve run on the controller (which
- * owns the mailbox) and launching is refused like any nested collaboration.
+ * Collab handlers of a session whose mailbox may live on another machine (a
+ * child launched from there, or a session linked from there). For such a
+ * session, send and retrieve run on the controller (which owns the mailbox)
+ * and launching is refused: its children's mail would land here, unread.
  */
-function forwardExternalChildCollab(
+function forwardExternalMailboxCollab(
   local: NodeCollabToolHandlers,
   requestHostAction: HostActionRequestFn,
-  hasExternalParent: (sessionId: string) => boolean,
+  externalMailbox: ExternalMailboxLookup,
 ): NodeCollabToolHandlers {
-  const refuse = (): never => {
-    throw Object.assign(new Error(NESTED_COLLABORATION_UNSUPPORTED), { code: 'failed_precondition' })
+  const refuse = (relation: 'parent' | 'link'): never => {
+    throw Object.assign(
+      new Error(relation === 'parent' ? NESTED_COLLABORATION_UNSUPPORTED : EXTERNALLY_LINKED_LAUNCH_UNSUPPORTED),
+      { code: 'failed_precondition' },
+    )
   }
   const forward = async (toolName: string, sessionId: string, args: unknown) =>
     new ForwardedReply(hostActionToolReply(await requestHostAction({
@@ -363,18 +372,23 @@ function forwardExternalChildCollab(
       // A replayed send is deduplicated by clientMessageId; a replayed retrieve would drain twice.
       replayPolicy: 'unsafe',
     })))
+  const guard = <A extends unknown[], R>(run: (id: string, ...args: A) => R) =>
+    (id: string, ...args: A): R => {
+      const relation = externalMailbox(id)
+      return relation ? refuse(relation) : run(id, ...args)
+    }
   return {
-    ...(local.suggestTask ? { suggestTask: (id: string, args: unknown) => hasExternalParent(id) ? refuse() : local.suggestTask!(id, args) } : {}),
+    ...(local.suggestTask ? { suggestTask: guard(local.suggestTask) } : {}),
     listAgents: local.listAgents,
-    request: (id, args, signal) => (hasExternalParent(id) ? refuse() : local.request(id, args, signal)),
-    start: (id, args) => (hasExternalParent(id) ? refuse() : local.start(id, args)),
-    send: (id, args) => (hasExternalParent(id) ? forward('session_collab_send', id, args) : local.send(id, args)),
+    request: guard(local.request),
+    start: guard(local.start),
+    send: (id, args) => (externalMailbox(id) ? forward('session_collab_send', id, args) : local.send(id, args)),
     retrieve: (id, args) =>
-      hasExternalParent(id) ? forward('session_collab_retrieve', id, args) : local.retrieve(id, args),
-    // A child of another machine has no children of its own to detach.
+      externalMailbox(id) ? forward('session_collab_retrieve', id, args) : local.retrieve(id, args),
+    // Its children would be this machine's; it has none to detach.
     ...(local.detach ? {
       detach: (id: string, args: unknown) => {
-        if (!hasExternalParent(id)) return local.detach!(id, args)
+        if (!externalMailbox(id)) return local.detach!(id, args)
         throw Object.assign(new Error('You have no spawn children to detach.'), { code: 'failed_precondition' })
       },
     } : {}),

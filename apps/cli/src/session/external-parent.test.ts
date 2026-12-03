@@ -76,10 +76,11 @@ describe('a collaboration child whose parent runs on another machine', () => {
       retrieve: vi.fn(async () => ({ status: 'empty' })),
     }
     const external = new Set(['child'])
+    const linked = new Set<string>()
     const call = async (sessionId: string, name: string, args: Record<string, unknown>) => {
       const server = createHostActionMcpServer(sessionId, requestHostAction, {
         collab: local,
-        hasExternalParent: (id) => external.has(id),
+        externalMailbox: (id) => (external.has(id) ? 'parent' : linked.has(id) ? 'link' : null),
       })
       const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
       await server.connect(serverTransport)
@@ -104,6 +105,15 @@ describe('a collaboration child whose parent runs on another machine', () => {
     expect(refused.isError).toBe(true)
     expect(refused.content[0]!.text).toMatch(/Nested collaboration is not supported/)
     expect(local.request).not.toHaveBeenCalled()
+
+    // A session linked from another machine forwards too, and says why it launches nothing.
+    external.delete('child')
+    linked.add('child')
+    expect(await call('child', 'session_collab_retrieve', {})).toMatchObject(reply)
+    const linkedRefusal = await call('child', 'session_collab_start', { launchId: 'l1', task: 't' }) as { isError?: boolean; content: Array<{ text: string }> }
+    expect(linkedRefusal.isError).toBe(true)
+    expect(linkedRefusal.content[0]!.text).toMatch(/linked this session and holds its collaboration mailbox/)
+    expect(local.start).not.toHaveBeenCalled()
 
     // A session of this node keeps its local mailbox.
     expect(await call('local-parent', 'session_collab_send', { content: 'hi' })).toMatchObject({

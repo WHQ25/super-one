@@ -8,6 +8,7 @@ import type {
 import {
   CollaborationError,
   NESTED_COLLABORATION_UNSUPPORTED,
+  externalMailboxLinkMessage,
   assertLaunchCount,
   assertNotPeeredElsewhere,
   mergeConfirmedLaunches,
@@ -86,6 +87,9 @@ async function normalizeLaunches(
       }
       const peer = ctx.deps.sessions.get(peerSessionId)
       if (!peer) throw new CollaborationError(`Unknown sessionId for link: ${peerSessionId}`, 'not_found')
+      if (peer.externalParent || peer.externalLinks?.length) {
+        throw new CollaborationError(externalMailboxLinkMessage(peerSessionId), 'failed_precondition')
+      }
       assertNotPeeredElsewhere(ctx.store, input.parentSessionId, peerSessionId)
       const peerTitle = peer.title?.trim() || peerSessionId.slice(0, 8)
       const { summary, title } = normalizeLaunchLabels('link', launch, peerTitle)

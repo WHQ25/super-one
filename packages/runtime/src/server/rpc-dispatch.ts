@@ -532,6 +532,7 @@ const HANDLERS: Readonly<Record<string, (payload: unknown, ctx: RpcContext, meth
   'collaboration.start': (payload, ctx) => handleCollaborationStart(payload, ctx),
   'collaboration.send': (payload, ctx) => handleCollaborationSend(payload, ctx),
   'collaboration.retrieve': (payload, ctx) => handleCollaborationRetrieve(payload, ctx),
+  'collaboration.linkExternalPeer': (payload, ctx) => handleCollaborationLinkExternalPeer(payload, ctx),
   'provider.listCredentials': (_payload, ctx) => handleProviderListCredentials(ctx),
   'provider.getCredentialDecrypted': (payload, ctx) => handleProviderGetCredentialDecrypted(payload, ctx),
   'provider.createCredential': (payload, ctx) => handleProviderCreateCredential(payload, ctx),
@@ -3696,6 +3697,34 @@ function handleCollaborationSend(payload: unknown, ctx: RpcContext): RpcResult {
         urgent: p.urgent === true,
       }),
     }
+  } catch (err) {
+    return mapThrown(err)
+  }
+}
+
+/**
+ * A session on the calling controller linked `sessionId`: its mailbox tools run
+ * there from now on. The caller must hold the session's lease, which also makes
+ * it the Host Action controller those tools reach.
+ */
+function handleCollaborationLinkExternalPeer(payload: unknown, ctx: RpcContext): RpcResult {
+  const denied = requireScopes(ctx.client, OPERATION_SCOPES.operateSession)
+  if (denied) return denied
+  if (!ctx.collaboration.linkExternalPeer) return unsupported('collaboration.linkExternalPeer')
+  if (!clientDeclaresHostActionConsumer(ctx.client)) {
+    return { error: { code: 'failed_precondition', message: 'Only a controller that answers Host Actions can link a session' } }
+  }
+  const p = asRecord(payload)
+  const sessionId = typeof p.sessionId === 'string' ? p.sessionId.trim() : ''
+  const peerSessionId = typeof p.peerSessionId === 'string' ? p.peerSessionId.trim() : ''
+  const grantId = typeof p.grantId === 'string' ? p.grantId.trim() : ''
+  if (!sessionId || !peerSessionId || !grantId) {
+    return { error: { code: 'invalid_argument', message: 'sessionId, peerSessionId and grantId are required' } }
+  }
+  const leaseDenied = assertMailboxLease(p, sessionId, ctx)
+  if (leaseDenied) return leaseDenied
+  try {
+    return { result: ctx.collaboration.linkExternalPeer({ sessionId, peerSessionId, grantId }) }
   } catch (err) {
     return mapThrown(err)
   }

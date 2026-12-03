@@ -1247,6 +1247,16 @@ export class RemoteEnvironmentGateway implements EnvironmentGateway {
     return this.client.rpc('collaboration.listProfiles', force ? { force: true } : {})
   }
 
+  async collaborationLinkExternalPeer(input: {
+    sessionId: string
+    peerSessionId: string
+    grantId: string
+    leaseId: string
+    generation: string
+  }): Promise<unknown> {
+    return this.client.rpc('collaboration.linkExternalPeer', input)
+  }
+
   async sessionProvidersList(harnessId?: string): Promise<unknown> {
     return this.client.rpc('sessionProviders.list', harnessId ? { harnessId } : {})
   }

@@ -210,7 +210,7 @@ export function formatEnvironmentMentionReminder(
   if (remote.length > 0) {
     if (local.length > 0) lines.push('')
     lines.push(
-      'Other machines. Pass environmentId to session_collab_request (environment field, spawn only) and to environment-scoped tools such as session_list and session_search. Read read_manual({ domain: "product", topic: "collaboration" }) before the first launch in a session.',
+      'Other machines. Pass environmentId to session_collab_request (environment field: where a spawn or handoff runs, or where a linked session lives) and to environment-scoped tools such as session_list and session_search. Read read_manual({ domain: "product", topic: "collaboration" }) before the first launch in a session.',
       ...remote,
     )
   }

@@ -1,6 +1,6 @@
 # Antigravity (ACP) API surface
 
-Minimum CLI version: `agy >= 1.5.22` (`@agentclientprotocol/sdk` `^1.4.0`)
+Minimum CLI version: `agy >= 1.5.22` (`@agentclientprotocol/sdk` `2.12.1`)
 
 ## Connection & Lifecycle
 

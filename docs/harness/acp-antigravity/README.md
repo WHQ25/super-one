@@ -1,7 +1,7 @@
 # Antigravity (ACP) integration
 
-Minimum external CLI version: `agy >= 1.5.22` (`@agentclientprotocol/sdk` `^1.4.0`) ·
-Last updated: 2026-12-02
+Minimum external CLI version: `agy >= 1.5.22` (`@agentclientprotocol/sdk` `2.12.1`) ·
+Last updated: 2026-12-03
 
 ## Upstream
 
@@ -38,3 +38,4 @@ Last updated: 2026-12-02
 | 1.3.0 | 2026-11-03 | executed | — | Initial Antigravity ACP harness integration |
 | >= 1.5.16 | 2026-11-27 | executed | — | Enforced external CLI minimum version gate and retired legacy `< 1.5.15` transcript-wakeup workaround |
 | >= 1.5.22 | 2026-12-02 | executed | — | Switched quota probe to `agy usage --json` and bumped minimum external CLI version to `1.5.22` |
+| ACP SDK 2.12.1 | 2026-12-03 | executed | [acp-grok sdk-2.12.1](../acp-grok/upgrades/sdk-2.12.1.md) | Shared ACP SDK bump; `agy` minimum unchanged |

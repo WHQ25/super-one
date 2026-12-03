@@ -1,7 +1,7 @@
 # Grok (ACP) integration
 
-Pin: `@agentclientprotocol/sdk` `^1.4.0` (installed 1.4.0) · Ledger version: not started ·
-Last updated: 2026-10-04
+Pin: `@agentclientprotocol/sdk` `2.12.1` · Ledger version: not started ·
+Last updated: 2026-12-03
 
 ## Upstream
 
@@ -42,6 +42,7 @@ Last updated: 2026-10-04
 
 | Version | Date | Status | Upgrade doc | Commit |
 |---|---|---|---|---|
+| ACP SDK 2.12.1 | 2026-12-03 | executed | [sdk-2.12.1](upgrades/sdk-2.12.1.md) | |
 | grok 1.0.46 installed | 2026-10-04 | not in the public source | — | `2765805b9442` is not in the local clone or on `origin` |
 | grok 1.0.45 (2bdd1d6a) | 2026-10-04 | executed | [1.0.45+2bdd1d6a](upgrades/1.0.45+2bdd1d6a.md) | public `origin/main` that was read; crate `1.0.45`; `SOURCE_REV` `559751fd` |
 | grok 1.0.32 (48271133) | 2026-10-04 | planned | [1.0.32+48271133](upgrades/1.0.32+48271133.md) | stale checkout that was read; 6 commits behind `origin/main` |

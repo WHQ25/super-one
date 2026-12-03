@@ -1,6 +1,6 @@
 # Grok (ACP) API surface
 
-Ledger version: `@agentclientprotocol/sdk` 1.4.0, model discovery/control only.
+Ledger version: `@agentclientprotocol/sdk` 2.12.1, model discovery/control only.
 The rest of the surface has not been inventoried.
 
 ## Models

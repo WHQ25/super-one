@@ -78,6 +78,7 @@ export const MixedNarrow: Story = {
 
 export const MediaGalleryWithNotes: Story = {
   args: {
+    hideHeader: true,
     title: 'Campaign Showcase',
     items: [
       { id: 'cover', type: 'image_generation', status: 'completed', savedPath: nodePath, revisedPrompt: 'Node screenshot', note: 'Hero banner capture' },

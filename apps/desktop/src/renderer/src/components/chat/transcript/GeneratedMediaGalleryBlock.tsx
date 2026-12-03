@@ -141,10 +141,11 @@ function AudioPreview({ item, source }: { item: AudioGenerationItem; source?: st
   )
 }
 
-export function GeneratedMediaGalleryBlock({ items, projectPath, title }: {
+export function GeneratedMediaGalleryBlock({ items, projectPath, title, hideHeader }: {
   items: GeneratedMediaItem[]
   projectPath?: string | null
   title?: string
+  hideHeader?: boolean
 }) {
   const sourceImages = items.filter((item): item is ImageGenerationItem => item.type === 'image_generation')
   const images = useGalleryImagePaths(sourceImages, projectPath)
@@ -153,6 +154,7 @@ export function GeneratedMediaGalleryBlock({ items, projectPath, title }: {
     <GeneratedMediaGallery
       items={items}
       title={title}
+      hideHeader={hideHeader}
       renderPreview={(item) => {
         if (item.type === 'image_generation') {
           return <ImagePreview items={images} index={imageIndices.get(item)!} />

@@ -10,6 +10,7 @@ import { LONG_PRESS_DELAY_MS } from '../long-press'
 interface GalleryProps {
   items: readonly GeneratedMediaItem[]
   title?: string
+  hideHeader?: boolean
   renderPreview: (item: GeneratedMediaItem) => ReactNode
   renderThumbnail: (item: GeneratedMediaItem) => ReactNode
 }
@@ -77,7 +78,7 @@ function MediaSidebar({ items, selected, select, renderThumbnail }: {
   )
 }
 
-export function GeneratedMediaGallery({ items, title, renderPreview, renderThumbnail }: GalleryProps) {
+export function GeneratedMediaGallery({ items, title, hideHeader, renderPreview, renderThumbnail }: GalleryProps) {
   const { t } = useTranslation()
   const id = useId()
   const sectionRef = useRef<HTMLElement>(null)
@@ -110,19 +111,29 @@ export function GeneratedMediaGallery({ items, title, renderPreview, renderThumb
     if (next) select(next)
   }
 
+  const hasFooter = Boolean(selected.note) || Boolean(hideHeader && carousel)
+
   return (
-    <section ref={sectionRef} aria-labelledby={`${id}-label`} className="@container my-2 min-w-0">
-      <div className="mb-2 flex items-center gap-1.5 text-xs">
-        <Images aria-hidden className="size-3.5 text-muted-foreground" />
-        <span id={`${id}-label`} className="font-medium">{title || t('generatedMedia.title')}</span>
-        <span aria-live={carousel ? 'polite' : undefined} className="text-muted-foreground tabular-nums" data-generated-media-counter={carousel || undefined}>
-          {carousel ? `${index + 1}/${items.length}` : items.length}
-        </span>
-      </div>
+    <section
+      ref={sectionRef}
+      aria-labelledby={hideHeader ? undefined : `${id}-label`}
+      aria-label={hideHeader ? (title || t('generatedMedia.title')) : undefined}
+      className="@container my-2 min-w-0"
+    >
+      {!hideHeader && (
+        <div className="mb-2 flex items-center gap-1.5 text-xs">
+          <Images aria-hidden className="size-3.5 text-muted-foreground" />
+          <span id={`${id}-label`} className="font-medium">{title || t('generatedMedia.title')}</span>
+          <span aria-live={carousel ? 'polite' : undefined} className="text-muted-foreground tabular-nums" data-generated-media-counter={carousel || undefined}>
+            {carousel ? `${index + 1}/${items.length}` : items.length}
+          </span>
+        </div>
+      )}
       <div className="flex min-w-0 gap-2 @min-[520px]:rounded-lg @min-[520px]:bg-muted/40 @min-[520px]:p-2">
-        <div
-          className={cn('group/carousel relative h-[clamp(17rem,85cqw,23rem)] min-w-0 flex-1 rounded-lg @min-[520px]:h-[clamp(20rem,57cqw,25rem)]', carousel && 'touch-pan-y')}
-          data-generated-media-carousel={carousel || undefined}
+        <div className="flex min-w-0 flex-1 flex-col">
+          <div
+            className={cn('group/carousel relative h-[clamp(17rem,85cqw,23rem)] min-w-0 shrink-0 rounded-lg @min-[520px]:h-[clamp(20rem,57cqw,25rem)]', carousel && 'touch-pan-y')}
+            data-generated-media-carousel={carousel || undefined}
           onPointerDownCapture={event => {
             suppressClick.current = false
             if (!carousel || !event.isPrimary || event.pointerType === 'mouse') return
@@ -199,16 +210,38 @@ export function GeneratedMediaGallery({ items, title, renderPreview, renderThumb
               </IconButton>
             </div>
           )}
+          </div>
+          {hasFooter && (
+            <div className="flex flex-col items-center gap-2 px-2 pt-2 @min-[520px]:pb-1">
+              {selected.note ? (
+                <p className="text-center text-xs leading-relaxed text-muted-foreground" data-generated-media-note>
+                  {selected.note}
+                </p>
+              ) : null}
+              {hideHeader && carousel ? (
+                <div className="flex items-center justify-center gap-1.5" data-generated-media-dots>
+                  {items.map((item, i) => (
+                    <button
+                      key={mediaKey(item)}
+                      type="button"
+                      aria-label={t('generatedMedia.item', { number: i + 1 })}
+                      aria-current={i === index}
+                      onClick={() => select(item)}
+                      className={cn(
+                        'h-1.5 rounded-full transition-all',
+                        i === index ? 'w-4 bg-foreground' : 'w-1.5 bg-border hover:bg-muted-foreground',
+                      )}
+                    />
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          )}
         </div>
         {sidebar && (
           <MediaSidebar items={items} selected={selected} select={select} renderThumbnail={renderThumbnail} />
         )}
       </div>
-      {selected.note ? (
-        <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground" data-generated-media-note>
-          {selected.note}
-        </p>
-      ) : null}
     </section>
   )
 }

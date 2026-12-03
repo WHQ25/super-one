@@ -734,7 +734,7 @@ export const ToolBlockPresenter = memo(function ToolBlockPresenter({
       return <FilesPreviewer payload={nativeWidget} />
     }
     if (nativeWidget?.nativeType === 'media-gallery' && nativeWidget.media) {
-      return <GeneratedMediaGalleryBlock items={nativeWidget.media} title={nativeWidget.title || undefined} />
+      return <GeneratedMediaGalleryBlock items={nativeWidget.media} title={nativeWidget.title || undefined} hideHeader />
     }
     const widgetData = resolveWidgetCall(input, result, !isStreaming)
     // Interrupted while its input streamed, a call drew no widget and keeps the default row.

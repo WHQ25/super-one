@@ -715,7 +715,7 @@ describe('ToolBlock widget_show native previewer', () => {
     expect(screen.queryByTestId('files-previewer')).toBeNull()
   })
 
-  it('mounts GeneratedMediaGalleryBlock inline for media-gallery with title and per-item note', () => {
+  it('mounts GeneratedMediaGalleryBlock inline for media-gallery without visible header and with per-item note', () => {
     const mediaGallery = JSON.stringify({
       kind: 'native',
       nativeType: 'media-gallery',
@@ -727,8 +727,11 @@ describe('ToolBlock widget_show native previewer', () => {
     const { container } = render(
       <ToolBlock toolName="mcp__superone__widget_show" input="{}" status="complete" result={mediaGallery} />,
     )
-    expect(screen.getByText('Campaign Media')).not.toBeNull()
-    expect(container.querySelector('[data-generated-media-note]')?.textContent).toBe('Hero shot')
+    expect(screen.queryByText('Campaign Media')).toBeNull()
+    expect(screen.getByRole('region', { name: 'Campaign Media' })).toBeVisible()
+    const note = container.querySelector('[data-generated-media-note]')
+    expect(note?.textContent).toBe('Hero shot')
+    expect(note?.className).toContain('text-center')
   })
 })
 

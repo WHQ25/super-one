@@ -32,16 +32,18 @@ function VideoThumbnail({ path, root }: { path: string; root?: string }) {
     : <Video aria-hidden className="size-4" />
 }
 
-export function PortableGeneratedMediaGallery({ items, projectPath, title }: {
+export function PortableGeneratedMediaGallery({ items, projectPath, title, hideHeader }: {
   items: GeneratedMediaItem[]
   projectPath?: string | null
   title?: string
+  hideHeader?: boolean
 }) {
   const root = projectPath ?? undefined
   return (
     <GeneratedMediaGallery
       items={items}
       title={title}
+      hideHeader={hideHeader}
       renderPreview={(item) => {
         if (item.status === 'failed') return <GeneratedMediaPlaceholder pending={false} />
         const path = item.savedPath

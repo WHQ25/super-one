@@ -346,7 +346,7 @@ export function PortableToolRow({ allowExpand = true, inSubagent = false, ...pro
     if (nativeWidget.nativeType === 'media-gallery' && nativeWidget.media) {
       return (
         <div className="my-2" data-native-widget="media-gallery" data-tool-use-id={props.toolUseId}>
-          <PortableGeneratedMediaGallery items={nativeWidget.media} title={nativeWidget.title || undefined} />
+          <PortableGeneratedMediaGallery items={nativeWidget.media} title={nativeWidget.title || undefined} hideHeader />
         </div>
       )
     }

@@ -5,6 +5,7 @@ describe('remote tool input exemptions', () => {
   it.each([
     '@native/action/add-to-gallery',
     '@native/ui/files-previewer',
+    '@native/ui/media-gallery',
     '@native/image-gallery',
     '@native/video-gallery',
     '@native/files-previewer',

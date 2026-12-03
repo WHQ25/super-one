@@ -5,6 +5,7 @@ import { requestNative } from './bridge'
 import { stripLegacyCommandEcho } from './codex-command-detail'
 import { NativeWebLink, PortableMarkdown } from './PortableMarkdown'
 import { PortableFilesPreviewer } from './PortableFilesPreviewer'
+import { PortableGeneratedMediaGallery } from './PortableMediaGalleries'
 import { PortableNativeGallery } from './PortableNativeGallery'
 import { PortableWidgetBlock } from './PortableWidgetBlock'
 import { isGalleryPayload, parsePortableNativeWidgetResult } from './portable-native-widget'
@@ -342,6 +343,13 @@ export function PortableToolRow({ allowExpand = true, inSubagent = false, ...pro
   if (nativeWidget && props.status !== 'streaming' && !props.isError) {
     if (isGalleryPayload(nativeWidget)) return <PortableNativeGallery payload={nativeWidget} toolUseId={props.toolUseId} />
     if (nativeWidget.nativeType === 'files-previewer') return <PortableFilesPreviewer payload={nativeWidget} toolUseId={props.toolUseId} />
+    if (nativeWidget.nativeType === 'media-gallery' && nativeWidget.media) {
+      return (
+        <div className="my-2" data-native-widget="media-gallery" data-tool-use-id={props.toolUseId}>
+          <PortableGeneratedMediaGallery items={nativeWidget.media} title={nativeWidget.title || undefined} />
+        </div>
+      )
+    }
   }
   if (codeWidget && !props.isError && !isDenied) return <PortableWidgetBlock data={codeWidget} />
   // The phone never receives the streamed input (`tool_input_delta` stays on the desktop),

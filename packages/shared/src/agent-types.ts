@@ -562,6 +562,7 @@ export interface ImageGenerationItem {
    * Falls back to `savedPath` when absent (older tool results / small images).
    */
   previewPath?: string
+  note?: string
   referenceImagePaths?: string[]
   generationMs?: number
   params?: { key: string; value: string }[]
@@ -593,8 +594,20 @@ export interface VideoGenerationItem {
   type: 'video_generation'
   status: 'in_progress' | 'completed' | 'failed' | string
   prompt?: string
+  note?: string
   savedPath?: string
   frameImagePaths?: string[]
+  params?: { key: string; value: string }[]
+  warnings?: string[]
+}
+
+export interface AudioGenerationItem {
+  id: string
+  type: 'audio_generation'
+  status: 'in_progress' | 'completed' | 'failed' | string
+  savedPath?: string
+  prompt?: string
+  note?: string
   params?: { key: string; value: string }[]
   warnings?: string[]
 }

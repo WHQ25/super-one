@@ -14,18 +14,19 @@
  * the tool row is hidden and the gallery collects the items from the same call, so the two can
  * never drift into either a double render or a blank turn.
  */
-import type { ImageGenerationItem, VideoGenerationItem } from '../agent-types'
+import type { AudioGenerationItem, ImageGenerationItem, VideoGenerationItem } from '../agent-types'
 
 export const NATIVE_TEMPLATE_PREFIX = '@native/'
 
-export const NATIVE_WIDGET_TYPES = ['add-to-gallery', 'files-previewer', 'image-gallery', 'video-gallery'] as const
+export const NATIVE_WIDGET_TYPES = ['add-to-gallery', 'files-previewer', 'media-gallery', 'image-gallery', 'video-gallery'] as const
 export type NativeWidgetType = (typeof NATIVE_WIDGET_TYPES)[number]
 
-export const NATIVE_PRIMARY_TEMPLATE_IDS = ['@native/action/add-to-gallery', '@native/ui/files-previewer'] as const
+export const NATIVE_PRIMARY_TEMPLATE_IDS = ['@native/action/add-to-gallery', '@native/ui/files-previewer', '@native/ui/media-gallery'] as const
 
 const TEMPLATE_ID_TO_NATIVE_TYPE: Record<string, NativeWidgetType> = {
   '@native/action/add-to-gallery': 'add-to-gallery',
   '@native/ui/files-previewer': 'files-previewer',
+  '@native/ui/media-gallery': 'media-gallery',
   '@native/image-gallery': 'image-gallery',
   '@native/video-gallery': 'video-gallery',
   '@native/files-previewer': 'files-previewer',
@@ -74,6 +75,7 @@ export interface NativeWidgetPayload {
   root?: string
   /** Present for `files-previewer`. */
   files?: PreviewerFile[]
+  media?: Array<ImageGenerationItem | VideoGenerationItem | AudioGenerationItem>
 }
 
 /**
@@ -95,6 +97,28 @@ function renderableItems<T extends { savedPath?: string }>(value: unknown): T[] 
     if (!item || typeof item !== 'object') return false
     const path = (item as { savedPath?: unknown }).savedPath
     return typeof path === 'string' && path.trim().length > 0
+  })
+}
+
+const MEDIA_GALLERY_ITEM_TYPES: ReadonlySet<string> = new Set([
+  'image_generation',
+  'video_generation',
+  'audio_generation',
+])
+
+function renderableMediaItems(
+  value: unknown,
+): Array<ImageGenerationItem | VideoGenerationItem | AudioGenerationItem> {
+  if (!Array.isArray(value)) return []
+  return value.filter((item): item is ImageGenerationItem | VideoGenerationItem | AudioGenerationItem => {
+    if (!item || typeof item !== 'object') return false
+    const record = item as { savedPath?: unknown; type?: unknown }
+    return (
+      typeof record.type === 'string' &&
+      MEDIA_GALLERY_ITEM_TYPES.has(record.type) &&
+      typeof record.savedPath === 'string' &&
+      record.savedPath.trim().length > 0
+    )
   })
 }
 
@@ -147,6 +171,11 @@ export function parseNativeWidgetResult(resultText: string | undefined): NativeW
     const files = previewerFiles(record.files)
     const root = typeof record.root === 'string' ? record.root : ''
     return files.length > 0 && root ? { kind: 'native', nativeType, title, root, files } : null
+  }
+  if (nativeType === 'media-gallery') {
+    if (record.images !== undefined || record.videos !== undefined) return null
+    const media = renderableMediaItems(record.media)
+    return media.length > 0 ? { kind: 'native', nativeType, title, media } : null
   }
   const videos = renderableItems<VideoGenerationItem>(record.videos)
   return videos.length > 0 ? { kind: 'native', nativeType, title, videos } : null

@@ -152,4 +152,62 @@ describe('native widget payload', () => {
       expect(buildNativeWidgetPayload('add-to-gallery', 't', undefined, deps()).error).toMatch(/images.*videos/)
     })
   })
+
+  describe('media-gallery', () => {
+    it('builds mixed image, video, and audio items preserving exact order and per-item notes', () => {
+      const imgPath = join(dir, 'shot.png')
+      const audPath = join(dir, 'voice.mp3')
+      writeFileSync(imgPath, 'img')
+      writeFileSync(audPath, 'aud')
+      const granted: string[] = []
+      const mp4 = Buffer.from('mp4').toString('base64')
+      const built = buildNativeWidgetPayload('media-gallery', 'Showcase', {
+        items: [
+          { path: audPath, note: '  opening voiceover  ' },
+          { base64: mp4, mediaType: 'video/mp4', note: 'demo clip' },
+          { path: imgPath },
+        ],
+        prompt: 'campaign assets',
+        params: { provider: 'custom' },
+        warnings: ['preview only'],
+      }, { ...deps(), grantFile: (p) => granted.push(p) })
+
+      expect(built.error).toBeUndefined()
+      expect(built.payload?.nativeType).toBe('media-gallery')
+      expect(built.payload?.title).toBe('Showcase')
+      const media = built.payload!.media!
+      expect(media).toHaveLength(3)
+      expect(media.map((m) => m.type)).toEqual(['audio_generation', 'video_generation', 'image_generation'])
+      expect(media.map((m) => m.id)).toEqual(['gen1-0', 'gen1-1', 'gen1-2'])
+      expect(media[0].note).toBe('opening voiceover')
+      expect(media[1].note).toBe('demo clip')
+      expect(media[2].note).toBeUndefined()
+      expect(existsSync(media[1].savedPath!)).toBe(true)
+      expect(granted).toContain(audPath)
+      expect(granted).toContain(imgPath)
+      expect(granted).toContain(media[1].savedPath!)
+    })
+
+    it('validates all entries before persisting any bytes', () => {
+      const outDir = join(dir, 'out')
+      const png = Buffer.from('89504e470d0a1a0a', 'hex').toString('base64')
+      const built = buildNativeWidgetPayload('media-gallery', 'bad', {
+        items: [
+          { base64: png, mediaType: 'image/png' },
+          { path: join(dir, 'missing.mp3') },
+        ],
+      }, deps())
+
+      expect(built.error).toMatch(/missing\.mp3/)
+      expect(existsSync(outDir)).toBe(false)
+    })
+
+    it('rejects non-media files, missing mediaType on base64, and overlong notes', () => {
+      const txtPath = join(dir, 'readme.txt')
+      writeFileSync(txtPath, 'hello')
+      expect(buildNativeWidgetPayload('media-gallery', 't', { items: [{ path: txtPath }] }, deps()).error).toMatch(/not a supported/)
+      expect(buildNativeWidgetPayload('media-gallery', 't', { items: [{ base64: Buffer.from('x').toString('base64'), mediaType: 'text/plain' }] }, deps()).error).toMatch(/mediaType/)
+      expect(buildNativeWidgetPayload('media-gallery', 't', { items: [{ base64: Buffer.from('x').toString('base64'), mediaType: 'audio/mpeg', note: 'a'.repeat(501) }] }, deps()).error).toMatch(/note/)
+    })
+  })
 })

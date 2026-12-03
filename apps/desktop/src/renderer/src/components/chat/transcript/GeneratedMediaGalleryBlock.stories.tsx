@@ -75,3 +75,14 @@ export const MixedNarrow: Story = {
     await expect(canvas.findByText('2/3')).resolves.toBeVisible()
   },
 }
+
+export const MediaGalleryWithNotes: Story = {
+  args: {
+    title: 'Campaign Showcase',
+    items: [
+      { id: 'cover', type: 'image_generation', status: 'completed', savedPath: nodePath, revisedPrompt: 'Node screenshot', note: 'Hero banner capture' },
+      { id: 'preview', type: 'video_generation', status: 'completed', savedPath: nodeVideo, note: 'Walkthrough clip' },
+      { id: 'audio', type: 'audio_generation', status: 'completed', savedPath: '/home/node/sync/story/media-gen/voiceover.mp3', note: 'Voiceover track' },
+    ],
+  },
+}

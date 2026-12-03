@@ -80,3 +80,23 @@ it('lists mixed media in order and swaps the preview from the sidebar', () => {
   expect(screen.getByRole('button', { name: 'Screenshot' })).toBeVisible()
   expect(within(list).getByRole('button', { name: 'screenshot.png' })).toHaveAttribute('aria-pressed', 'true')
 })
+
+it('renders custom title, audio player, and per-item note when provided', () => {
+  const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(640)
+  const { container } = render(
+    <GeneratedMediaGalleryBlock
+      title="Campaign Showcase"
+      items={[
+        { id: 'aud-1', type: 'audio_generation', status: 'completed', savedPath: '/tmp/voiceover.mp3', note: 'Opening voiceover' },
+        { id: 'img-1', type: 'image_generation', status: 'completed', savedPath: '/tmp/cover.png' },
+      ]}
+    />,
+  )
+  width.mockRestore()
+  expect(screen.getByText('Campaign Showcase')).toBeVisible()
+  expect(container.querySelector('audio')).not.toBeNull()
+  expect(container.querySelector('[data-generated-media-note]')?.textContent).toBe('Opening voiceover')
+  const list = screen.getByRole('list', { name: 'Media List' })
+  fireEvent.click(within(list).getByRole('button', { name: 'cover.png' }))
+  expect(container.querySelector('[data-generated-media-note]')).toBeNull()
+})

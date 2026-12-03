@@ -84,6 +84,7 @@ describe('SUPERONE_SYSTEM_PROMPT_APPEND', () => {
     // with spaces is not a CommonMark destination and renders as literal text.
     expect(SUPERONE_SYSTEM_PROMPT_APPEND).toMatch(/angle brackets/)
     expect(SUPERONE_SYSTEM_PROMPT_APPEND).toMatch(/!\[screenshot\]\(<\/Users\/me\/Library\/Application Support\/SuperOne\/shot\.png>\)/)
+    expect(SUPERONE_SYSTEM_PROMPT_APPEND).toContain('@native/ui/media-gallery')
     expect(SUPERONE_SYSTEM_PROMPT_APPEND).toContain('@native/ui/files-previewer')
   })
 })

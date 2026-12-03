@@ -10,6 +10,7 @@ describe('native widget template ids', () => {
   it('recognizes the reserved @native/ namespace', () => {
     expect(isNativeTemplateId('@native/action/add-to-gallery')).toBe(true)
     expect(isNativeTemplateId('@native/ui/files-previewer')).toBe(true)
+    expect(isNativeTemplateId('@native/ui/media-gallery')).toBe(true)
     expect(isNativeTemplateId('@native/image-gallery')).toBe(true)
     expect(isNativeTemplateId('@native/video-gallery')).toBe(true)
   })
@@ -23,6 +24,7 @@ describe('native widget template ids', () => {
   it('resolves primary and legacy native template IDs and rejects unknown suffixes', () => {
     expect(nativeTypeFromTemplateId('@native/action/add-to-gallery')).toBe('add-to-gallery')
     expect(nativeTypeFromTemplateId('@native/ui/files-previewer')).toBe('files-previewer')
+    expect(nativeTypeFromTemplateId('@native/ui/media-gallery')).toBe('media-gallery')
     expect(nativeTypeFromTemplateId('@native/image-gallery')).toBe('image-gallery')
     expect(nativeTypeFromTemplateId('@native/video-gallery')).toBe('video-gallery')
     expect(nativeTypeFromTemplateId('@native/files-previewer')).toBe('files-previewer')
@@ -107,5 +109,35 @@ describe('parseNativeWidgetResult — files-previewer renders in place', () => {
 
   it('rejects a payload that also carries gallery items, which the turn-end collectors would show twice', () => {
     expect(parseNativeWidgetResult(JSON.stringify({ ...payload, images: [] }))).toBeNull()
+  })
+})
+
+describe('parseNativeWidgetResult — media-gallery renders in place', () => {
+  const image = { id: 'm1', type: 'image_generation', status: 'completed', savedPath: '/tmp/a.png', note: 'first frame' }
+  const video = { id: 'm2', type: 'video_generation', status: 'completed', savedPath: '/tmp/b.mp4', note: 'clip' }
+  const audio = { id: 'm3', type: 'audio_generation', status: 'completed', savedPath: '/tmp/c.mp3', note: 'narration' }
+  const payload = {
+    kind: 'native',
+    nativeType: 'media-gallery',
+    title: 'media showcase',
+    media: [image, video, audio],
+  }
+
+  it('parses mixed image, video, and audio items in exact order', () => {
+    expect(parseNativeWidgetResult(JSON.stringify(payload))).toEqual(payload)
+  })
+
+  it('drops items without savedPath or with unknown item types and returns null when empty', () => {
+    const parsed = parseNativeWidgetResult(JSON.stringify({
+      ...payload,
+      media: [image, { id: 'bad', type: 'image_generation', status: 'completed' }, { id: 'u', type: 'unknown', status: 'completed', savedPath: '/tmp/x' }, audio],
+    }))
+    expect(parsed?.media).toEqual([image, audio])
+    expect(parseNativeWidgetResult(JSON.stringify({ ...payload, media: [] }))).toBeNull()
+  })
+
+  it('rejects a payload that also carries turn-end gallery fields', () => {
+    expect(parseNativeWidgetResult(JSON.stringify({ ...payload, images: [] }))).toBeNull()
+    expect(parseNativeWidgetResult(JSON.stringify({ ...payload, videos: [] }))).toBeNull()
   })
 })

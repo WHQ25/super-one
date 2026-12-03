@@ -1,5 +1,5 @@
 import { formatClaudeModelId } from '@superone/shared/claude-model-name'
-import type { ContentBlock, ImageGenerationItem, VideoGenerationItem } from '@superone/shared/agent-types'
+import type { AudioGenerationItem, ContentBlock, ImageGenerationItem, VideoGenerationItem } from '@superone/shared/agent-types'
 import { shortenPath } from '@superone/shared/path-display'
 import { coordinationToolSummary } from '@superone/shared/coordination-tool-summary'
 import {
@@ -353,7 +353,7 @@ export function parseToolInput(input: string, toolName?: string): Record<string,
 
 export { extractPartialToolInput }
 
-export type GeneratedMediaItem = ImageGenerationItem | VideoGenerationItem
+export type GeneratedMediaItem = ImageGenerationItem | VideoGenerationItem | AudioGenerationItem
 
 /** Keep the turn's tool order, and update repeated video status results in place. */
 export function collectGeneratedMedia(

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { ImageIcon, Video } from 'lucide-react'
+import { AudioLines, ImageIcon, Video } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import type { ImageGenerationItem, VideoGenerationItem } from '@superone/shared/agent-types'
+import type { AudioGenerationItem, ImageGenerationItem, VideoGenerationItem } from '@superone/shared/agent-types'
 import type { GeneratedMediaItem } from '@superone/chat-view/presenters/tool-display'
 import { GeneratedMediaGallery, GeneratedMediaPlaceholder } from '@superone/chat-view/presenters/GeneratedMediaGallery'
 import { useResolvedMediaSrc } from '@/hooks/use-resolved-media-src'
@@ -9,7 +9,7 @@ import { toLocalFileUrl } from '@/lib/path-utils'
 import { encodeRemoteMediaUrl } from '@/lib/remote-media-url'
 import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { ImageInteractive, ImageViewer, imageFullPath, imageThumbPath, useImageMediaSrc } from '../image-shared'
-import { MarkdownVideoPlayer } from '../markdown/markdown-media-player'
+import { MarkdownAudioPlayer, MarkdownVideoPlayer } from '../markdown/markdown-media-player'
 import { useGalleryImagePaths } from './use-gallery-image-paths'
 
 function ImageThumbnail({ item }: { item: ImageGenerationItem }) {
@@ -114,19 +114,63 @@ function VideoPreview({ item, source }: { item: VideoGenerationItem; source?: st
   )
 }
 
-export function GeneratedMediaGalleryBlock({ items, projectPath }: { items: GeneratedMediaItem[]; projectPath?: string | null }) {
+function AudioThumbnail() {
+  return (
+    <span aria-hidden className="flex size-full items-center justify-center">
+      <AudioLines className="size-4" />
+    </span>
+  )
+}
+
+function AudioPreview({ item, source }: { item: AudioGenerationItem; source?: string }) {
+  const { t } = useTranslation()
+  const [loadError, setLoadError] = useState(false)
+  const { displaySrc, failed, loading } = useResolvedMediaSrc(source)
+  if (item.status === 'failed' || failed || loadError) return <GeneratedMediaPlaceholder pending={false} />
+  if (!displaySrc || loading) return <GeneratedMediaPlaceholder pending />
+  return (
+    <div className="flex min-h-0 flex-1 items-center justify-center p-4">
+      <MarkdownAudioPlayer
+        src={displaySrc}
+        source={source}
+        aria-label={item.prompt ?? item.savedPath?.split(/[\\/]/).pop() ?? t('mediaPlayer.untitledAudio')}
+        onError={() => setLoadError(true)}
+        className="my-0 w-full max-w-lg"
+      />
+    </div>
+  )
+}
+
+export function GeneratedMediaGalleryBlock({ items, projectPath, title }: {
+  items: GeneratedMediaItem[]
+  projectPath?: string | null
+  title?: string
+}) {
   const sourceImages = items.filter((item): item is ImageGenerationItem => item.type === 'image_generation')
   const images = useGalleryImagePaths(sourceImages, projectPath)
   const imageIndices = new Map(sourceImages.map((item, index) => [item, index]))
   return (
     <GeneratedMediaGallery
       items={items}
-      renderPreview={(item) => item.type === 'image_generation'
-        ? <ImagePreview items={images} index={imageIndices.get(item)!} />
-        : <VideoPreview item={item} source={videoSource(item.savedPath, projectPath)} />}
-      renderThumbnail={(item) => item.type === 'image_generation'
-        ? <ImageThumbnail item={images[imageIndices.get(item)!]} />
-        : <VideoThumbnail key={item.savedPath} source={videoSource(item.savedPath, projectPath)} />}
+      title={title}
+      renderPreview={(item) => {
+        if (item.type === 'image_generation') {
+          return <ImagePreview items={images} index={imageIndices.get(item)!} />
+        }
+        if (item.type === 'audio_generation') {
+          return <AudioPreview item={item} source={videoSource(item.savedPath, projectPath)} />
+        }
+        return <VideoPreview item={item} source={videoSource(item.savedPath, projectPath)} />
+      }}
+      renderThumbnail={(item) => {
+        if (item.type === 'image_generation') {
+          return <ImageThumbnail item={images[imageIndices.get(item)!]} />
+        }
+        if (item.type === 'audio_generation') {
+          return <AudioThumbnail />
+        }
+        return <VideoThumbnail key={item.savedPath} source={videoSource(item.savedPath, projectPath)} />
+      }}
     />
   )
 }

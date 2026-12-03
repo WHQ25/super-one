@@ -34,7 +34,8 @@ Native templates fall into two categories:
 
 | Template | Use for |
 |---|---|
-| `@native/ui/files-previewer` | Render an inline **multi-file / mixed-media** carousel card at the call site — screenshots, reports, changed sources — each with a note |
+| `@native/ui/media-gallery` | **Prefer for images, videos, and audio** — render an inline media showcase / carousel at the call site with lightbox/players and an optional per-item `note` caption |
+| `@native/ui/files-previewer` | **General file previewer** — render an inline carousel for code, PDFs, Markdown, notebooks, Office files, 3D models, or mixed code+docs+screenshots, each with a note |
 
 Call `widget_list_templates` for each one's exact `data` shape — that list is generated from the
 running build, so it is authoritative and this page is not.
@@ -63,6 +64,24 @@ You may pass `images`, `videos`, or both in one call. Each entry is either `{ pa
 you are holding. The host writes the bytes to disk, generates thumbnails, and returns items
 indistinguishable from a built-in generation. `prompt` and `params` are optional captions shown on
 the card.
+
+### Shape of a Native UI (`@native/ui/media-gallery`)
+
+```js
+widget_show({
+  title: 'campaign assets',
+  template: '@native/ui/media-gallery',
+  data: {
+    items: [
+      { path: 'renders/hero.png', note: 'Final hero shot at 16:9' },
+      { base64: '<raw bytes you fetched>', mediaType: 'video/mp4', note: 'Intro animation' },
+      { path: 'audio/voiceover.mp3', note: 'Opening narration' },
+    ],
+  },
+})
+```
+
+Prefer `@native/ui/media-gallery` whenever you are showing multiple **images, videos, and/or audio** files. Each entry in `data.items` is `{ path, note? }` or `{ base64, mediaType, note? }`, rendered in exact input order with optional per-item `note` captions underneath.
 
 ### Shape of a Native UI (`@native/ui/files-previewer`)
 

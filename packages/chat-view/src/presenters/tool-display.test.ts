@@ -56,6 +56,20 @@ describe('native widget_show results — hide/collect contract', () => {
     expect(items.map((i) => i.savedPath)).toEqual(['/tmp/m.png', '/tmp/m.mp4'])
   })
 
+  it('keeps media-gallery visible in place and excludes it from turn-end collection', () => {
+    const mediaGallery = JSON.stringify({
+      kind: 'native',
+      nativeType: 'media-gallery',
+      title: 'showcase',
+      media: [
+        { id: 'mg-0', type: 'image_generation', status: 'completed', savedPath: '/tmp/mg.png', note: 'shot' },
+        { id: 'mg-1', type: 'audio_generation', status: 'completed', savedPath: '/tmp/mg.mp3', note: 'voice' },
+      ],
+    })
+    expect(isHiddenToolBlock(tool, mediaGallery)).toBe(false)
+    expect(collectGeneratedMedia([call('mg')], new Map([['mg', mediaGallery]]))).toEqual([])
+  })
+
   it('collects generated images from an Agent subagent block without hiding the SubagentBlock', () => {
     const subagentBlock: ContentBlock = {
       type: 'tool_use',

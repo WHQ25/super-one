@@ -714,6 +714,22 @@ describe('ToolBlock widget_show native previewer', () => {
     )
     expect(screen.queryByTestId('files-previewer')).toBeNull()
   })
+
+  it('mounts GeneratedMediaGalleryBlock inline for media-gallery with title and per-item note', () => {
+    const mediaGallery = JSON.stringify({
+      kind: 'native',
+      nativeType: 'media-gallery',
+      title: 'Campaign Media',
+      media: [
+        { id: 'm-0', type: 'image_generation', status: 'completed', savedPath: '/tmp/a.png', note: 'Hero shot' },
+      ],
+    })
+    const { container } = render(
+      <ToolBlock toolName="mcp__superone__widget_show" input="{}" status="complete" result={mediaGallery} />,
+    )
+    expect(screen.getByText('Campaign Media')).not.toBeNull()
+    expect(container.querySelector('[data-generated-media-note]')?.textContent).toBe('Hero shot')
+  })
 })
 
 describe('ToolBlock MCP App calls', () => {

@@ -241,6 +241,7 @@ describe('botSystemPrompt', () => {
     expect(prompt).toContain('Media & attachments:')
     expect(prompt).toContain('do NOT automatically display generated images, videos, or audio at the end of a turn')
     expect(prompt).toContain('@native/action/add-to-gallery')
+    expect(prompt).toContain('@native/ui/media-gallery')
     expect(prompt).toContain('@native/ui/files-previewer')
     expect(prompt).not.toContain('main bot')
   })

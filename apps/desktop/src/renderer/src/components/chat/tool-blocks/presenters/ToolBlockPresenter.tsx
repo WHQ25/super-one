@@ -71,6 +71,7 @@ import { SuggestedTaskToolBlock } from '../SuggestedTaskToolBlock'
 import { WidgetBlock } from '../WidgetBlock'
 import type { ComposerViewPorts } from '@superone/shared/composer-view-bridge'
 import { FilesPreviewer } from '../../files-previewer/FilesPreviewer'
+import { GeneratedMediaGalleryBlock } from '../../transcript/GeneratedMediaGalleryBlock'
 import { isWorkflowSmokeCheck } from '@superone/chat-view/presenters/workflow-utils'
 import type { RunContinuation } from '@superone/chat-view/presenters/run-display'
 import type { BashEditDiff, McpResourceLink } from '@superone/shared/agent-types'
@@ -731,6 +732,9 @@ export const ToolBlockPresenter = memo(function ToolBlockPresenter({
     const nativeWidget = result && !isStreaming && allowExpand ? parseNativeWidgetResult(result) : null
     if (nativeWidget?.nativeType === 'files-previewer') {
       return <FilesPreviewer payload={nativeWidget} />
+    }
+    if (nativeWidget?.nativeType === 'media-gallery' && nativeWidget.media) {
+      return <GeneratedMediaGalleryBlock items={nativeWidget.media} title={nativeWidget.title || undefined} />
     }
     const widgetData = resolveWidgetCall(input, result, !isStreaming)
     // Interrupted while its input streamed, a call drew no widget and keeps the default row.

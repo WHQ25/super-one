@@ -12,10 +12,11 @@
  * renderable in it would erase the call from the transcript entirely.
  */
 import { existsSync } from 'fs'
-import type { ImageGenerationItem, VideoGenerationItem } from '@superone/shared/agent-types'
-import type { NativeWidgetPayload, NativeWidgetType } from '@superone/shared/generative-ui/native-widgets'
+import type { AudioGenerationItem, ImageGenerationItem, VideoGenerationItem } from '@superone/shared/agent-types'
+import { fileKindFromName } from '@superone/shared/file-preview'
+import { FILES_PREVIEWER_MAX_NOTE_CHARS, type NativeWidgetPayload, type NativeWidgetType } from '@superone/shared/generative-ui/native-widgets'
 import { attachImagePreviews, type ImagePreviewDeps } from '../media-gen/image-preview'
-import { persistImages, persistVideos, type PersistableFile } from '../media-gen/storage'
+import { persistAudios, persistImages, persistVideos, type PersistableFile } from '../media-gen/storage'
 import type { SavedImage } from '../media-gen/types'
 
 /**
@@ -36,17 +37,24 @@ export const NATIVE_TEMPLATE_CATALOG: NativeTemplateCatalogEntry[] = [
     category: 'action',
     type: 'add-to-gallery',
     description:
-      'Appends images and/or videos you produced (from a custom provider, script, or adapter) to an ordinary session\'s turn-end media gallery (viewer, download, drag to Finder). '
-      + 'Not an inline UI card, and not shown automatically in Bot chats (in Bot chats, embed media directly in your reply or use @native/ui/files-previewer). '
+      'Appends images and/or videos you produced (from a custom provider, script, or adapter) to an ordinary (non-bot) session\'s turn-end media gallery (viewer, download, drag to Finder). '
+      + 'Not an inline UI card, and not shown automatically in Bot chats (in Bot chats, embed media directly in your reply or use @native/ui/media-gallery). '
       + 'data: { images?: [{ path } | { base64, mediaType }], videos?: [{ path } | { base64, mediaType }], prompt?, params?: { [label]: string | number }, warnings?: string[] }.',
+  },
+  {
+    id: '@native/ui/media-gallery',
+    category: 'ui',
+    type: 'media-gallery',
+    description:
+      'Prefer for images, videos, and audio — renders an inline media showcase / carousel at the call site with lightbox/players and an optional per-item `note` caption. '
+      + 'data: { items: [{ path, note? } | { base64, mediaType, note? }], prompt?, params?: { [label]: string | number }, warnings?: string[] }.',
   },
   {
     id: '@native/ui/files-previewer',
     category: 'ui',
     type: 'files-previewer',
     description:
-      'Renders an inline multi-file / mixed-media previewer card at the call site — a fixed-height carousel of files with a note under each (arrows on desktop, swipe on the phone, tap to open the real viewer). '
-      + 'Anything the activity panel can preview: images, PDF, video, audio, Markdown, notebooks, source and text. '
+      'General file previewer for code, PDFs, Markdown, notebooks, Office files, 3D models, or mixed code+docs+screenshots — renders a fixed-height inline carousel with a note under each file. '
       + 'data: { files: [{ path, note? }] } — path relative to your working directory or absolute, note is plain text.',
   },
 ]
@@ -96,6 +104,15 @@ interface MediaEntryInput {
   path?: unknown
   base64?: unknown
   mediaType?: unknown
+  note?: unknown
+}
+
+type MediaKind = 'image' | 'video' | 'audio'
+
+interface ResolvedMediaGalleryEntry {
+  kind: MediaKind
+  entry: ResolvedEntry
+  note?: string
 }
 
 type ResolvedEntry = { kind: 'path'; path: string } | { kind: 'bytes'; file: PersistableFile }
@@ -229,6 +246,125 @@ function buildVideoItems(
   })
 }
 
+function buildAudioItems(
+  resolved: ResolvedEntry[],
+  deps: NativeWidgetBuildDeps,
+  shared: SharedMediaMeta,
+  prompt: string | undefined,
+): AudioGenerationItem[] {
+  return materialize(resolved, persistAudios, deps).map((savedPath, index) => {
+    deps.grantFile?.(savedPath)
+    return {
+      id: `${deps.generationId}-${index}`,
+      type: 'audio_generation',
+      ...shared,
+      savedPath,
+      ...(prompt ? { prompt } : {}),
+    }
+  })
+}
+
+function classifyMediaType(mediaType: unknown): MediaKind | null {
+  if (typeof mediaType !== 'string') return null
+  const normalized = mediaType.trim().toLowerCase()
+  if (normalized.startsWith('image/')) return 'image'
+  if (normalized.startsWith('video/')) return 'video'
+  if (normalized.startsWith('audio/')) return 'audio'
+  return null
+}
+
+function resolveMediaGalleryEntries(
+  entries: unknown,
+  fileExists: (path: string) => boolean,
+): { resolved?: ResolvedMediaGalleryEntry[]; error?: string } {
+  if (!Array.isArray(entries) || entries.length === 0) {
+    return { error: '[Error] widget_show with @native/ui/media-gallery requires a non-empty `data.items` array, where each entry is { path, note? } or { base64, mediaType, note? }.' }
+  }
+
+  const resolved: ResolvedMediaGalleryEntry[] = []
+  for (const [index, raw] of entries.entries()) {
+    const entry = (asRecord(raw) ?? {}) as MediaEntryInput
+    const at = `items[${index}]`
+
+    const note = typeof entry.note === 'string' ? entry.note.trim() : ''
+    if (note.length > FILES_PREVIEWER_MAX_NOTE_CHARS) {
+      return { error: `[Error] ${at}.note is ${note.length} characters; keep notes under ${FILES_PREVIEWER_MAX_NOTE_CHARS}.` }
+    }
+
+    if (typeof entry.path === 'string' && entry.path.trim()) {
+      const path = entry.path.trim()
+      if (!fileExists(path)) return { error: `[Error] ${at} points at a file that does not exist: ${path}` }
+      const byName = fileKindFromName(path)
+      const kind: MediaKind | null =
+        byName === 'image' || byName === 'video' || byName === 'audio'
+          ? byName
+          : classifyMediaType(entry.mediaType)
+      if (!kind) {
+        return { error: `[Error] ${at} is not a supported image, video, or audio file: ${path}` }
+      }
+      resolved.push({ kind, entry: { kind: 'path', path }, ...(note ? { note } : {}) })
+      continue
+    }
+
+    if (typeof entry.base64 === 'string' && entry.base64.trim()) {
+      const kind = classifyMediaType(entry.mediaType)
+      if (!kind) {
+        return { error: `[Error] ${at}.mediaType must be an image/*, video/*, or audio/* MIME type.` }
+      }
+      const bytes = Buffer.from(entry.base64, 'base64')
+      if (bytes.length === 0) return { error: `[Error] ${at}.base64 did not decode to any bytes.` }
+      resolved.push({
+        kind,
+        entry: {
+          kind: 'bytes',
+          file: {
+            uint8Array: new Uint8Array(bytes),
+            mediaType: (entry.mediaType as string).trim(),
+          },
+        },
+        ...(note ? { note } : {}),
+      })
+      continue
+    }
+
+    return { error: `[Error] ${at} needs either \`path\` (a file on disk) or \`base64\` (raw bytes); neither was set.` }
+  }
+  return { resolved }
+}
+
+function buildMediaGalleryItems(
+  resolved: ResolvedMediaGalleryEntry[],
+  deps: NativeWidgetBuildDeps,
+  shared: SharedMediaMeta,
+  prompt: string | undefined,
+): Array<ImageGenerationItem | VideoGenerationItem | AudioGenerationItem> {
+  const imageEntries = resolved.filter((r) => r.kind === 'image').map((r) => r.entry)
+  const videoEntries = resolved.filter((r) => r.kind === 'video').map((r) => r.entry)
+  const audioEntries = resolved.filter((r) => r.kind === 'audio').map((r) => r.entry)
+
+  const images = imageEntries.length > 0 ? buildImageItems(imageEntries, deps, shared, prompt) : []
+  const videos = videoEntries.length > 0 ? buildVideoItems(videoEntries, deps, shared, prompt) : []
+  const audios = audioEntries.length > 0 ? buildAudioItems(audioEntries, deps, shared, prompt) : []
+
+  let imgIdx = 0
+  let vidIdx = 0
+  let audIdx = 0
+
+  return resolved.map((item, index) => {
+    const built =
+      item.kind === 'image'
+        ? images[imgIdx++]
+        : item.kind === 'video'
+          ? videos[vidIdx++]
+          : audios[audIdx++]
+    return {
+      ...built,
+      id: `${deps.generationId}-${index}`,
+      ...(item.note ? { note: item.note } : {}),
+    }
+  })
+}
+
 export function buildNativeWidgetPayload(
   nativeType: Exclude<NativeWidgetType, 'files-previewer'>,
   title: string,
@@ -277,6 +413,19 @@ export function buildNativeWidgetPayload(
         title,
         ...(images ? { images } : {}),
         ...(videos ? { videos } : {}),
+      },
+    }
+  }
+
+  if (nativeType === 'media-gallery') {
+    const { resolved, error } = resolveMediaGalleryEntries(data?.items, fileExists)
+    if (!resolved) return { error }
+    return {
+      payload: {
+        kind: 'native',
+        nativeType,
+        title,
+        media: buildMediaGalleryItems(resolved, deps, shared, prompt),
       },
     }
   }

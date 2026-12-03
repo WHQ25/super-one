@@ -137,6 +137,29 @@ describe('widget_show rendering a native SuperOne surface', () => {
     created.push(dirname(payload!.videos![0].savedPath!))
   })
 
+  it('routes @native/ui/media-gallery with mixed media and optional notes', async () => {
+    const result = await executeWidgetShowTool({
+      title: 'showcase',
+      template: '@native/ui/media-gallery',
+      data: {
+        items: [
+          { base64: png, mediaType: 'image/png', note: 'cover image' },
+          { base64: Buffer.from('mp3').toString('base64'), mediaType: 'audio/mpeg', note: 'voiceover' },
+        ],
+      },
+    }, { skipWidgetGate: true, sessionId: 'sess-native' })
+
+    expect(result.isError).toBeUndefined()
+    const payload = parseNativeWidgetResult(result.content[0].text)
+    expect(payload?.nativeType).toBe('media-gallery')
+    expect(payload?.media).toHaveLength(2)
+    expect(payload?.media?.[0].type).toBe('image_generation')
+    expect(payload?.media?.[0].note).toBe('cover image')
+    expect(payload?.media?.[1].type).toBe('audio_generation')
+    expect(payload?.media?.[1].note).toBe('voiceover')
+    created.push(dirname(payload!.media![0].savedPath!))
+  })
+
   it('reports an unknown native template rather than falling back to the saved-template lookup', async () => {
     const result = await executeWidgetShowTool(
       { title: 't', template: '@native/table', data: {} },
@@ -177,6 +200,7 @@ describe('widget_show rendering a native SuperOne surface', () => {
     expect(text).toContain('## Native Actions')
     expect(text).toContain('@native/action/add-to-gallery')
     expect(text).toContain('## Native UI')
+    expect(text).toContain('@native/ui/media-gallery')
     expect(text).toContain('@native/ui/files-previewer')
   })
 })

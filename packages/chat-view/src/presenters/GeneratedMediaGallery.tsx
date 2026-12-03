@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { ChevronLeft, ChevronRight, ImageIcon, Images, Loader2, Play, TriangleAlert, Video } from 'lucide-react'
+import { AudioLines, ChevronLeft, ChevronRight, ImageIcon, Images, Loader2, Play, TriangleAlert, Video } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { IconButton } from '@superone/ui/components/ui/icon-button'
 import { cn } from '@superone/ui/lib/utils'
@@ -9,6 +9,7 @@ import { LONG_PRESS_DELAY_MS } from '../long-press'
 
 interface GalleryProps {
   items: readonly GeneratedMediaItem[]
+  title?: string
   renderPreview: (item: GeneratedMediaItem) => ReactNode
   renderThumbnail: (item: GeneratedMediaItem) => ReactNode
 }
@@ -46,7 +47,8 @@ function MediaSidebar({ items, selected, select, renderThumbnail }: {
           const pending = item.status === 'in_progress' && !item.savedPath
           const failed = item.status === 'failed'
           const video = item.type === 'video_generation'
-          const FallbackIcon = failed ? TriangleAlert : pending ? Loader2 : video ? Video : ImageIcon
+          const audio = item.type === 'audio_generation'
+          const FallbackIcon = failed ? TriangleAlert : pending ? Loader2 : video ? Video : audio ? AudioLines : ImageIcon
           const thumbnail = failed || pending ? null : renderThumbnail(item)
           return (
             <li key={mediaKey(item)}>
@@ -75,7 +77,7 @@ function MediaSidebar({ items, selected, select, renderThumbnail }: {
   )
 }
 
-export function GeneratedMediaGallery({ items, renderPreview, renderThumbnail }: GalleryProps) {
+export function GeneratedMediaGallery({ items, title, renderPreview, renderThumbnail }: GalleryProps) {
   const { t } = useTranslation()
   const id = useId()
   const sectionRef = useRef<HTMLElement>(null)
@@ -112,7 +114,7 @@ export function GeneratedMediaGallery({ items, renderPreview, renderThumbnail }:
     <section ref={sectionRef} aria-labelledby={`${id}-label`} className="@container my-2 min-w-0">
       <div className="mb-2 flex items-center gap-1.5 text-xs">
         <Images aria-hidden className="size-3.5 text-muted-foreground" />
-        <span id={`${id}-label`} className="font-medium">{t('generatedMedia.title')}</span>
+        <span id={`${id}-label`} className="font-medium">{title || t('generatedMedia.title')}</span>
         <span aria-live={carousel ? 'polite' : undefined} className="text-muted-foreground tabular-nums" data-generated-media-counter={carousel || undefined}>
           {carousel ? `${index + 1}/${items.length}` : items.length}
         </span>
@@ -202,6 +204,11 @@ export function GeneratedMediaGallery({ items, renderPreview, renderThumbnail }:
           <MediaSidebar items={items} selected={selected} select={select} renderThumbnail={renderThumbnail} />
         )}
       </div>
+      {selected.note ? (
+        <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground" data-generated-media-note>
+          {selected.note}
+        </p>
+      ) : null}
     </section>
   )
 }

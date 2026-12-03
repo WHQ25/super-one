@@ -17,6 +17,18 @@ const VIDEO_EXT_BY_MEDIA_TYPE: Record<string, string> = {
   'video/quicktime': 'mov',
 }
 
+const AUDIO_EXT_BY_MEDIA_TYPE: Record<string, string> = {
+  'audio/mpeg': 'mp3',
+  'audio/mp3': 'mp3',
+  'audio/wav': 'wav',
+  'audio/x-wav': 'wav',
+  'audio/flac': 'flac',
+  'audio/aac': 'aac',
+  'audio/mp4': 'm4a',
+  'audio/m4a': 'm4a',
+  'audio/ogg': 'ogg',
+}
+
 /**
  * What persisting actually reads. Narrower than `GeneratedFile` so a caller that produced bytes
  * itself — the video drivers, which no longer go through the SDK — can persist them without having
@@ -71,4 +83,12 @@ export function persistVideos(
   generationId: string,
 ): SavedImage[] {
   return persistFiles(videos, outputDir, generationId, VIDEO_EXT_BY_MEDIA_TYPE, 'video/mp4', false)
+}
+
+export function persistAudios(
+  audios: readonly PersistableFile[],
+  outputDir: string,
+  generationId: string,
+): SavedImage[] {
+  return persistFiles(audios, outputDir, generationId, AUDIO_EXT_BY_MEDIA_TYPE, 'audio/mpeg', false)
 }

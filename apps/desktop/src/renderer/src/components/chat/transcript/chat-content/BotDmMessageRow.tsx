@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { Check, Copy, Forward, ListChecks, Quote } from 'lucide-react'
 import type { AgentStatus, ChatMessage, ContentBlock } from '@superone/shared/agent-types'
 import type { BotSummary } from '@superone/shared/bot'
+import { parseNativeWidgetResult } from '@superone/shared/generative-ui/native-widgets'
 import type { MiniAppEntry } from '@superone/shared/miniapp-types'
 import type { PromptKeyword } from '@superone/shared/prompt-keywords'
 import {
@@ -25,14 +26,13 @@ import { resolveMiniAppToolIdentity } from '@/lib/miniapp-tool-identity'
 import { useChatStore, useSessionScope } from '@/stores/chat'
 import { useMiniAppStore } from '@/stores/miniapp'
 import { CopyableMarkdown } from '../../markdown/CopyableMarkdown'
-import { GeneratedMediaGalleryBlock } from '../GeneratedMediaGalleryBlock'
 import { SpeakReplyButton } from '../SpeakReplyButton'
 import { ToolBlock } from '../../tool-blocks/ToolBlock'
 import { fileLinkComponents } from '../../markdown/chat-markdown-components'
 import { useCopyText } from '../chat-message/copy-button'
 import { resolveMarkdownFileLinks } from '../../chat-shared'
 import { groupContent } from '../chat-message/groupContent'
-import { collectGeneratedMedia, parseMcpToolName } from '@superone/chat-view/presenters/tool-display'
+import { parseMcpToolName } from '@superone/chat-view/presenters/tool-display'
 import { DesktopUserBubblePorts } from '../user-bubble-ports'
 import { BotStickerReactions } from './BotStickerReactions'
 import { useBotMessageReactions } from './bot-reactions-store'
@@ -48,8 +48,13 @@ function isRichUiToolBlock(
   block: Extract<ContentBlock, { type: 'tool_use' }>,
   toolAppMap: ReadonlyMap<string, unknown>,
   apps: MiniAppEntry[],
+  toolResultMap: ReadonlyMap<string, string>,
 ): boolean {
-  if (isWidgetShowTool(block.toolName)) return true
+  if (isWidgetShowTool(block.toolName)) {
+    const result = block.toolUseId ? toolResultMap.get(block.toolUseId) : undefined
+    const nativeWidget = parseNativeWidgetResult(result)
+    return !nativeWidget || nativeWidget.nativeType === 'files-previewer'
+  }
   if (block.app || (block.toolUseId && toolAppMap.has(block.toolUseId))) return true
   const mcp = parseMcpToolName(block.toolName)
   if (mcp && MCP_APP_MCP_TOOL_NAMES.has(mcp.mcpToolName)) return true
@@ -82,10 +87,9 @@ export function hasBotDmVisibleContent(
   if (message.metadata?.errorInfo) return true
   if (extractTextBlocks(message.content).length > 0) return true
   const grouped = groupContent(message.content, apps)
-  if (collectGeneratedMedia(message.content, grouped.toolResultMap).length > 0) return true
   for (const block of message.content) {
     if (block.type !== 'tool_use') continue
-    if (isRichUiToolBlock(block, grouped.toolAppMap, apps)) return true
+    if (isRichUiToolBlock(block, grouped.toolAppMap, apps, grouped.toolResultMap)) return true
   }
   return false
 }
@@ -147,10 +151,6 @@ export function BotDmMessageRow({
     () => (isUser ? null : groupContent(message.content, apps)),
     [isUser, message.content, apps],
   )
-  const generatedMedia = useMemo(
-    () => (grouped ? collectGeneratedMedia(message.content, grouped.toolResultMap) : []),
-    [grouped, message.content],
-  )
   const textBlocks = useMemo(
     () => extractTextBlocks(message.content),
     [message.content],
@@ -158,7 +158,7 @@ export function BotDmMessageRow({
   const toolBlocks = useMemo(() => {
     if (isUser || !grouped) return []
     return message.content.filter((block): block is Extract<ContentBlock, { type: 'tool_use' }> => (
-      block.type === 'tool_use' && isRichUiToolBlock(block, grouped.toolAppMap, apps)
+      block.type === 'tool_use' && isRichUiToolBlock(block, grouped.toolAppMap, apps, grouped.toolResultMap)
     ))
   }, [isUser, grouped, message.content, apps])
 
@@ -361,7 +361,6 @@ export function BotDmMessageRow({
             }
             return <BotChatBotBubble key={key}>{markdown}</BotChatBotBubble>
           })}
-          {generatedMedia.length > 0 && <GeneratedMediaGalleryBlock items={generatedMedia} />}
           {agentError && <MessageErrorBadge info={agentError} onCopy={tryCopy} />}
           {!isStreaming && !selectionMode && (
             <div

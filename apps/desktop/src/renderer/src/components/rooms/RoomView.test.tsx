@@ -760,4 +760,50 @@ describe('RoomView', () => {
     ))
     await waitFor(() => expect(screen.queryByText('chat.replyComments.count')).toBeNull())
   })
+
+  it('renders standalone image, video, and audio attachments outside prose bubbles in room bot messages', async () => {
+    const mediaReply: RoomMessage = {
+      id: 'm-media',
+      roomId: 'room-release',
+      seq: 60,
+      sender: { kind: 'bot', botId: 'bot-qa' },
+      content: [
+        'Rendered attachments:',
+        '',
+        '![shot](/tmp/shot.png)',
+        '',
+        '![clip](/tmp/clip.mp4)',
+        '',
+        '![voice](/tmp/voice.mp3)',
+        '',
+        '<video src="/tmp/demo.webm" controls></video>',
+      ].join('\n'),
+      mentions: [],
+      createdAt: new Date(0).toISOString(),
+    }
+    const mediaOnlyReply: RoomMessage = {
+      id: 'm-media-only',
+      roomId: 'room-release',
+      seq: 61,
+      sender: { kind: 'bot', botId: 'bot-ops' },
+      content: '![only](/tmp/only.png)',
+      mentions: [],
+      createdAt: new Date(0).toISOString(),
+    }
+    const api = botApiFixture([], {
+      rooms: [roomFixture()],
+      roomMessages: { 'room-release': [mediaReply, mediaOnlyReply] },
+    })
+    const { container } = render(<RoomView roomId="room-release" api={api} bots={[]} />)
+
+    await screen.findByText('Rendered attachments:')
+    const msgEl = container.querySelector('[data-message-id="m-media"]')!
+    expect(msgEl.querySelectorAll('[data-bot-prose-bubble]')).toHaveLength(1)
+    expect(msgEl.querySelectorAll('[data-bot-standalone-block]')).toHaveLength(4)
+
+    const mediaOnlyEl = container.querySelector('[data-message-id="m-media-only"]')!
+    expect(mediaOnlyEl.querySelectorAll('[data-bot-prose-bubble]')).toHaveLength(0)
+    expect(mediaOnlyEl.querySelectorAll('[data-bot-standalone-block]')).toHaveLength(1)
+    expect(mediaOnlyEl.querySelector('button[aria-label="bots.chat.addReaction"]')).toBeTruthy()
+  })
 })

@@ -11,15 +11,201 @@ export interface MarkdownSegment {
 const FENCE_OPEN_RE = /^\s*(`{3,}|~{3,})(.*)$/
 const MERMAID_INFO_RE = /^mermaid(?:\s|$)/i
 const TABLE_SEP_RE = /^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$/
+const LINK_DEF_RE = /^\s{0,3}\[([^\]\n]+)\]:\s*\S/
+const HTML_MEDIA_OPEN_RE = /^<(video|audio)(?=[\s/>]|$)/i
 
 function isTableRow(line: string): boolean {
   const trimmed = line.trim()
   return trimmed.includes('|') && trimmed.length > 1
 }
 
+function scanBracketed(text: string, start: number): { content: string; end: number } | null {
+  if (text[start] !== '[') return null
+  let depth = 0
+  for (let i = start; i < text.length; i++) {
+    const ch = text[i]!
+    if (ch === '\\') {
+      i += 1
+      continue
+    }
+    if (ch === '[') {
+      depth += 1
+    } else if (ch === ']') {
+      depth -= 1
+      if (depth === 0) {
+        return { content: text.slice(start + 1, i), end: i }
+      }
+    }
+  }
+  return null
+}
+
+function isStandaloneInlineImage(trimmed: string): boolean {
+  if (!trimmed.startsWith('![')) return false
+  const alt = scanBracketed(trimmed, 1)
+  if (!alt) return false
+  let i = alt.end + 1
+  if (trimmed[i] !== '(') return false
+  i += 1
+  while (i < trimmed.length && /\s/.test(trimmed[i]!)) i += 1
+  if (i >= trimmed.length) return false
+
+  if (trimmed[i] === '<') {
+    i += 1
+    while (i < trimmed.length && trimmed[i] !== '>') {
+      if (trimmed[i] === '\\') i += 1
+      i += 1
+    }
+    if (i >= trimmed.length || trimmed[i] !== '>') return false
+    i += 1
+  } else {
+    let parenDepth = 0
+    const urlStart = i
+    while (i < trimmed.length) {
+      const ch = trimmed[i]!
+      if (ch === '\\') {
+        i += 2
+        continue
+      }
+      if (ch === '(') {
+        parenDepth += 1
+        i += 1
+        continue
+      }
+      if (ch === ')') {
+        if (parenDepth === 0) break
+        parenDepth -= 1
+        i += 1
+        continue
+      }
+      if (/\s/.test(ch)) break
+      i += 1
+    }
+    if (i === urlStart || parenDepth !== 0) return false
+  }
+
+  while (i < trimmed.length && /\s/.test(trimmed[i]!)) i += 1
+  if (i < trimmed.length && (trimmed[i] === '"' || trimmed[i] === '\'')) {
+    const quote = trimmed[i]!
+    i += 1
+    while (i < trimmed.length && trimmed[i] !== quote) {
+      if (trimmed[i] === '\\') i += 1
+      i += 1
+    }
+    if (i >= trimmed.length || trimmed[i] !== quote) return false
+    i += 1
+    while (i < trimmed.length && /\s/.test(trimmed[i]!)) i += 1
+  }
+
+  return i === trimmed.length - 1 && trimmed[i] === ')'
+}
+
+function matchStandaloneRefImage(trimmed: string): string | null {
+  if (!trimmed.startsWith('![')) return null
+  const alt = scanBracketed(trimmed, 1)
+  if (!alt) return null
+  const ref = scanBracketed(trimmed, alt.end + 1)
+  if (!ref || ref.end !== trimmed.length - 1) return null
+  const key = (ref.content.trim() || alt.content.trim()).toLowerCase()
+  return key || null
+}
+
+function matchStandaloneHtmlMedia(lines: readonly string[], startIndex: number): { endIndex: number; text: string } | null {
+  const firstTrimmed = lines[startIndex]!.trim()
+  const openMatch = HTML_MEDIA_OPEN_RE.exec(firstTrimmed)
+  if (!openMatch) return null
+  const tag = openMatch[1]!.toLowerCase()
+  const closeRe = new RegExp(`</${tag}>`, 'i')
+  const closeEndRe = new RegExp(`</${tag}>\\s*$`, 'i')
+  if (closeEndRe.test(firstTrimmed) || firstTrimmed.endsWith('/>')) {
+    return { endIndex: startIndex, text: firstTrimmed }
+  }
+  if (closeRe.test(firstTrimmed)) return null
+  for (let j = startIndex + 1; j < lines.length; j++) {
+    const lineTrimmed = lines[j]!.trim()
+    if (closeEndRe.test(lineTrimmed)) {
+      return { endIndex: j, text: lines.slice(startIndex, j + 1).join('\n').trim() }
+    }
+    if (closeRe.test(lineTrimmed)) return null
+  }
+  return null
+}
+
+function scanFencedBlock(
+  lines: readonly string[],
+  startIndex: number,
+): { nextIndex: number; isMermaid: boolean; blockLines: string[] } | null {
+  const line = lines[startIndex]!
+  const fenceMatch = FENCE_OPEN_RE.exec(line)
+  if (!fenceMatch) return null
+  const fenceChar = fenceMatch[1]![0]!
+  const fenceLen = fenceMatch[1]!.length
+  const isMermaid = MERMAID_INFO_RE.test(fenceMatch[2]!.trim())
+  const fenceCloseRe = new RegExp(`^\\s*${fenceChar}{${fenceLen},}\\s*$`)
+  const blockLines = [line]
+  let i = startIndex + 1
+  while (i < lines.length) {
+    const nextLine = lines[i]!
+    blockLines.push(nextLine)
+    i += 1
+    if (fenceCloseRe.test(nextLine)) break
+  }
+  return { nextIndex: i, isMermaid, blockLines }
+}
+
 export function splitMarkdownProseSegments(markdown: string): MarkdownSegment[] {
   if (!markdown.trim()) return []
   const lines = markdown.split('\n')
+  const refDefs = new Map<string, { lineIndex: number; text: string }>()
+  const defLineKeys = new Map<number, string>()
+
+  let scanIndex = 0
+  while (scanIndex < lines.length) {
+    const fenced = scanFencedBlock(lines, scanIndex)
+    if (fenced) {
+      scanIndex = fenced.nextIndex
+      continue
+    }
+    const line = lines[scanIndex]!
+    const defMatch = LINK_DEF_RE.exec(line)
+    if (defMatch) {
+      const key = defMatch[1]!.trim().toLowerCase()
+      if (!refDefs.has(key)) {
+        refDefs.set(key, { lineIndex: scanIndex, text: line.trim() })
+        defLineKeys.set(scanIndex, key)
+      }
+    }
+    scanIndex += 1
+  }
+
+  const standaloneRefLineIndices = new Set<number>()
+  const usedStandaloneDefKeys = new Set<string>()
+  const proseReferencedKeys = new Set<string>()
+  if (refDefs.size > 0) {
+    let passIndex = 0
+    while (passIndex < lines.length) {
+      const fenced = scanFencedBlock(lines, passIndex)
+      if (fenced) {
+        passIndex = fenced.nextIndex
+        continue
+      }
+      if (!defLineKeys.has(passIndex)) {
+        const line = lines[passIndex]!
+        const refKey = matchStandaloneRefImage(line.trim())
+        if (refKey && refDefs.has(refKey)) {
+          standaloneRefLineIndices.add(passIndex)
+          usedStandaloneDefKeys.add(refKey)
+        } else {
+          for (const match of line.matchAll(/\[([^\]\n]+)\]/g)) {
+            const candidate = match[1]!.trim().toLowerCase()
+            if (refDefs.has(candidate)) proseReferencedKeys.add(candidate)
+          }
+        }
+      }
+      passIndex += 1
+    }
+  }
+
   const segments: MarkdownSegment[] = []
   let proseLines: string[] = []
 
@@ -31,30 +217,19 @@ export function splitMarkdownProseSegments(markdown: string): MarkdownSegment[] 
 
   let i = 0
   while (i < lines.length) {
-    const line = lines[i]!
-    const fenceMatch = FENCE_OPEN_RE.exec(line)
-    if (fenceMatch) {
-      const fenceChar = fenceMatch[1]![0]!
-      const fenceLen = fenceMatch[1]!.length
-      const isMermaid = MERMAID_INFO_RE.test(fenceMatch[2]!.trim())
-      const fenceCloseRe = new RegExp(`^\\s*${fenceChar}{${fenceLen},}\\s*$`)
-      const blockLines = [line]
-      i += 1
-      while (i < lines.length) {
-        const nextLine = lines[i]!
-        blockLines.push(nextLine)
-        i += 1
-        if (fenceCloseRe.test(nextLine)) break
-      }
-      if (isMermaid) {
+    const fenced = scanFencedBlock(lines, i)
+    if (fenced) {
+      if (fenced.isMermaid) {
         flushProse()
-        segments.push({ kind: 'standalone', text: blockLines.join('\n') })
+        segments.push({ kind: 'standalone', text: fenced.blockLines.join('\n') })
       } else {
-        proseLines.push(...blockLines)
+        proseLines.push(...fenced.blockLines)
       }
+      i = fenced.nextIndex
       continue
     }
 
+    const line = lines[i]!
     if (i + 1 < lines.length && isTableRow(line) && TABLE_SEP_RE.test(lines[i + 1]!)) {
       flushProse()
       const tableLines = [line, lines[i + 1]!]
@@ -64,6 +239,37 @@ export function splitMarkdownProseSegments(markdown: string): MarkdownSegment[] 
         i += 1
       }
       segments.push({ kind: 'standalone', text: tableLines.join('\n') })
+      continue
+    }
+
+    const trimmed = line.trim()
+    if (isStandaloneInlineImage(trimmed)) {
+      flushProse()
+      segments.push({ kind: 'standalone', text: trimmed })
+      i += 1
+      continue
+    }
+
+    if (standaloneRefLineIndices.has(i)) {
+      const refKey = matchStandaloneRefImage(trimmed)!
+      const def = refDefs.get(refKey)!
+      flushProse()
+      segments.push({ kind: 'standalone', text: `${trimmed}\n\n${def.text}` })
+      i += 1
+      continue
+    }
+
+    const defKey = defLineKeys.get(i)
+    if (defKey !== undefined && usedStandaloneDefKeys.has(defKey) && !proseReferencedKeys.has(defKey)) {
+      i += 1
+      continue
+    }
+
+    const htmlMedia = matchStandaloneHtmlMedia(lines, i)
+    if (htmlMedia) {
+      flushProse()
+      segments.push({ kind: 'standalone', text: htmlMedia.text })
+      i = htmlMedia.endIndex + 1
       continue
     }
 

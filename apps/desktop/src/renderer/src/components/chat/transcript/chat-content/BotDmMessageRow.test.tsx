@@ -476,4 +476,166 @@ describe('BotChatTranscript & BotDmMessageRow helpers', () => {
     expect(reactionWrapper?.contains(proseBubbles[2]!)).toBe(true)
     expect(proseBubbles[2]!.parentElement).toBe(reactionWrapper)
   })
+
+  it('removes turn-end media gallery and gallery widget_show rows in Bot DM while keeping files-previewer', () => {
+    const bot = botFixture({ id: 'b1', name: 'SuperBot', isMain: true })
+    const imageGenResult = JSON.stringify({
+      images: [{ savedPath: '/tmp/generated.png', prompt: 'sunset' }],
+    })
+    const videoGenResult = JSON.stringify({
+      videos: [{ savedPath: '/tmp/generated.mp4', prompt: 'ocean' }],
+    })
+    const imageGalleryWidgetResult = JSON.stringify({
+      kind: 'native',
+      nativeType: 'image-gallery',
+      title: 'Gallery',
+      images: [{ savedPath: '/tmp/gallery.png', prompt: 'art' }],
+    })
+    const videoGalleryWidgetResult = JSON.stringify({
+      kind: 'native',
+      nativeType: 'video-gallery',
+      title: 'Videos',
+      videos: [{ savedPath: '/tmp/gallery.mp4', prompt: 'clip' }],
+    })
+
+    const hiddenMediaOnly: ChatMessage = {
+      id: 'a-hidden-media',
+      role: 'assistant',
+      status: 'complete',
+      providerId: 'claude',
+      content: [
+        { type: 'tool_use', toolUseId: 't-img', toolName: 'mcp__superone__media_generate_image', input: '{}' },
+        { type: 'tool_result', toolUseId: 't-img', summary: imageGenResult },
+        { type: 'tool_use', toolUseId: 't-vid', toolName: 'mcp__superone__media_generate_video', input: '{}' },
+        { type: 'tool_result', toolUseId: 't-vid', summary: videoGenResult },
+        { type: 'tool_use', toolUseId: 't-sub', toolName: 'Agent', input: JSON.stringify({ subagent_type: 'image-generator' }) },
+        { type: 'tool_result', toolUseId: 't-sub', summary: 'Saved /tmp/sub.png' },
+        { type: 'tool_use', toolUseId: 't-ig', toolName: 'mcp__superone__widget_show', input: '{}' },
+        { type: 'tool_result', toolUseId: 't-ig', summary: imageGalleryWidgetResult },
+        { type: 'tool_use', toolUseId: 't-vg', toolName: 'mcp__superone__widget_show', input: '{}' },
+        { type: 'tool_result', toolUseId: 't-vg', summary: videoGalleryWidgetResult },
+      ],
+      createdAt: '2026-01-01T00:00:00Z',
+    }
+    expect(hasBotDmVisibleContent(hiddenMediaOnly)).toBe(false)
+
+    const { container } = render(
+      <BotDmMessageRow bot={bot} message={hiddenMediaOnly} sessionId="s-media-hidden" isStreaming={false} />,
+    )
+    expect(container.querySelector('[data-generated-media-gallery]')).toBeNull()
+    expect(container.querySelector('[data-tool-block]')).toBeNull()
+    expect(container.textContent).not.toContain('generated.png')
+    expect(container.textContent).not.toContain('Gallery')
+
+    const filesPreviewerResult = JSON.stringify({
+      kind: 'native',
+      nativeType: 'files-previewer',
+      title: 'Deliverables',
+      root: '/tmp',
+      files: [
+        { path: 'shot.png', absolutePath: '/tmp/shot.png', name: 'shot.png', kind: 'image', size: 128 },
+      ],
+    })
+    const filesPreviewerMsg: ChatMessage = {
+      id: 'a-files-previewer',
+      role: 'assistant',
+      status: 'complete',
+      providerId: 'claude',
+      content: [
+        { type: 'tool_use', toolUseId: 't-fp', toolName: 'mcp__superone__widget_show', input: '{}' },
+        { type: 'tool_result', toolUseId: 't-fp', summary: filesPreviewerResult },
+        { type: 'text', text: 'Here is the file.' },
+      ],
+      createdAt: '2026-01-01T00:00:01Z',
+    }
+    expect(hasBotDmVisibleContent(filesPreviewerMsg)).toBe(true)
+
+    const { container: fpContainer } = render(
+      <BotDmMessageRow bot={bot} message={filesPreviewerMsg} sessionId="s-fp" isStreaming={false} />,
+    )
+    const proseBubble = fpContainer.querySelector('[data-bot-prose-bubble]')
+    const previewerCard = fpContainer.querySelector('[data-testid="files-previewer"]')
+    expect(proseBubble).not.toBeNull()
+    expect(previewerCard).not.toBeNull()
+    expect(proseBubble!.contains(previewerCard)).toBe(false)
+  })
+
+  it('extracts standalone images, videos, audio, and reference media outside prose bubbles while keeping inline and fenced media in prose', () => {
+    const md = [
+      'Here is ![inline](inline.png) and [![badge](badge.png)](https://example.com) and <video src="inline.mp4"></video> inline.',
+      '',
+      '![photo](/tmp/photo.png)',
+      '',
+      '![spaced](</tmp/my shot (1).png> "Preview")',
+      '',
+      '![clip](/tmp/clip.mp4)',
+      '',
+      '![voice](/tmp/voice.mp3)',
+      '',
+      '![chart][ref-chart]',
+      '',
+      '![collapsed][]',
+      '',
+      '<video src="/tmp/demo.webm" controls></video>',
+      '',
+      '<audio controls>',
+      '  <source src="/tmp/song.wav" type="audio/wav" />',
+      '</audio>',
+      '',
+      '```md',
+      '![fenced](/tmp/fenced.png)',
+      '<video src="/tmp/fenced.mp4"></video>',
+      '```',
+      '',
+      '[ref-chart]: /tmp/chart.png',
+      '[collapsed]: /tmp/collapsed.png',
+    ].join('\n')
+
+    const segments = splitMarkdownProseSegments(md)
+    expect(segments).toEqual([
+      {
+        kind: 'prose',
+        text: 'Here is ![inline](inline.png) and [![badge](badge.png)](https://example.com) and <video src="inline.mp4"></video> inline.',
+      },
+      { kind: 'standalone', text: '![photo](/tmp/photo.png)' },
+      { kind: 'standalone', text: '![spaced](</tmp/my shot (1).png> "Preview")' },
+      { kind: 'standalone', text: '![clip](/tmp/clip.mp4)' },
+      { kind: 'standalone', text: '![voice](/tmp/voice.mp3)' },
+      { kind: 'standalone', text: '![chart][ref-chart]\n\n[ref-chart]: /tmp/chart.png' },
+      { kind: 'standalone', text: '![collapsed][]\n\n[collapsed]: /tmp/collapsed.png' },
+      { kind: 'standalone', text: '<video src="/tmp/demo.webm" controls></video>' },
+      { kind: 'standalone', text: '<audio controls>\n  <source src="/tmp/song.wav" type="audio/wav" />\n</audio>' },
+      {
+        kind: 'prose',
+        text: '```md\n![fenced](/tmp/fenced.png)\n<video src="/tmp/fenced.mp4"></video>\n```',
+      },
+    ])
+
+    const bot = botFixture({ id: 'b1', name: 'SuperBot', isMain: true })
+    const mediaOnlyMsg: ChatMessage = {
+      id: 'a-media-only',
+      role: 'assistant',
+      status: 'complete',
+      providerId: 'claude',
+      content: [
+        {
+          type: 'text',
+          text: [
+            '![photo](/tmp/photo.png)',
+            '',
+            '![clip](/tmp/clip.mp4)',
+            '',
+            '![voice](/tmp/voice.mp3)',
+          ].join('\n'),
+        },
+      ],
+      createdAt: '2026-01-01T00:00:00Z',
+    }
+    const { container, getByRole } = render(
+      <BotDmMessageRow bot={bot} message={mediaOnlyMsg} sessionId="s-media-only" isStreaming={false} />,
+    )
+    expect(container.querySelectorAll('[data-bot-prose-bubble]')).toHaveLength(0)
+    expect(container.querySelectorAll('[data-bot-standalone-block]')).toHaveLength(3)
+    expect(getByRole('button', { name: 'Add reaction' })).toBeTruthy()
+  })
 })

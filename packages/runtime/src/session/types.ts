@@ -1,7 +1,7 @@
 import type { McpAppsBinding, McpAppOrigin, McpAppsProvider } from '@superone/shared/mcp-apps'
 import type { SessionControlHolder, SessionTurnEvent } from '@superone/shared/environment'
 import type { MessageDisplayFields } from '@superone/shared/message-display'
-import type { AgentEvent, ChatMessageSource, ConfigConfirmPayload, PermissionRequest, SendFailure, SessionCleanupConfirmPayload } from '@superone/shared/agent-types'
+import type { AgentEvent, ChatMessageSource, ConfigConfirmPayload, PermissionRequest, SendFailure, SessionBotSource, SessionCleanupConfirmPayload } from '@superone/shared/agent-types'
 import type { ModUiOp, ModUiRequest, ModUiResult } from '@superone/shared/mod-ui'
 
 export type SessionStatus =
@@ -148,6 +148,11 @@ export interface NodeSessionRecord {
   externalParent?: SessionExternalParent | null
   /** Set for a session of a bot that lives on the controlling desktop. */
   botOwner?: SessionBotOwner | null
+  botSource?: SessionBotSource
+  botControl?: 'bot' | 'user'
+  worktreePath?: string
+  isWorktree?: boolean
+  gitBranch?: string
   /**
    * Spawn parent on this host (`session_collaboration_grants`). Absent for a
    * root session and for a mailbox row whose child lives on another machine.

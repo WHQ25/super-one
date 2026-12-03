@@ -4,13 +4,12 @@ import { getProjectId } from '../recent-folders'
 import { serializeMessageContent, rowToChatMessage, deriveHarnessId, deriveAcpAgentId, storedSelectedModel, harnessIdFromProviderId } from '../session/session-repo'
 import { activityHarnessKind, recordSessionStarted, recordMessageCounts } from '../usage-stats-service'
 import type { ChatMessage, EffortLevel, HarnessId, SessionBotSource, SessionHistoryEntry, PinnedSessionEntry, SettledSessionPage, SessionRemoteControllerInfo } from '@superone/shared/agent-types'
-import { readBotSpec } from '@superone/shared/bot'
 import { parseTagsJson } from '@superone/shared/session-tags'
 import { sessionTitleLikePatterns } from '@superone/shared/session-title-search'
 import log from '../logger'
 import { notifyBotList, notifySessionList, notifySessionsDeleted } from '../session/session-list-watch'
 import { incrementBotUnread, isBotControlledSession, notBotOwnedSql, resetBotUnread } from './db-bots'
-import { REMOTE_CHILD_ENDPOINT_SQL, remoteControllerInfo } from './db-remote-controlled-sessions'
+import { REMOTE_CHILD_ENDPOINT_SQL, loadBotSourcesMap, remoteControllerInfo, resolveRowBotControl, resolveRowBotSource } from './db-remote-controlled-sessions'
 
 interface DbSession {
   id: string
@@ -72,50 +71,6 @@ type ListedSessionRow = {
   bot_id?: string | null
   bot_role?: string | null
   bot_control?: string | null
-}
-
-function loadBotSourcesMap(
-  db: ReturnType<typeof getDb>,
-  rows: ReadonlyArray<{ bot_id?: string | null; bot_role?: string | null }>,
-): Map<string, SessionBotSource> {
-  const botIds = [...new Set(
-    rows
-      .filter((r) => r.bot_role === 'work' && typeof r.bot_id === 'string' && r.bot_id.length > 0)
-      .map((r) => r.bot_id as string),
-  )]
-  const map = new Map<string, SessionBotSource>()
-  if (botIds.length === 0) return map
-  try {
-    const botRows = db.prepare(
-      `SELECT id, name, is_main, spec_json FROM bots WHERE id IN (${botIds.map(() => '?').join(',')})`,
-    ).all(...botIds) as Array<{ id: string; name: string; is_main: number; spec_json: string }>
-    for (const bot of botRows) {
-      const spec = readBotSpec(bot.spec_json)
-      map.set(bot.id, {
-        botId: bot.id,
-        name: bot.name,
-        ...(spec?.avatar ? { avatar: spec.avatar } : {}),
-        ...(bot.is_main === 1 ? { isMain: true } : {}),
-      })
-    }
-  } catch {
-  }
-  return map
-}
-
-function resolveRowBotSource(
-  r: { bot_id?: string | null; bot_role?: string | null },
-  botSources: ReadonlyMap<string, SessionBotSource>,
-): SessionBotSource | undefined {
-  if (r.bot_role !== 'work' || !r.bot_id) return undefined
-  return botSources.get(r.bot_id)
-}
-
-function resolveRowBotControl(
-  r: { bot_id?: string | null; bot_role?: string | null; bot_control?: string | null },
-): 'bot' | 'user' | undefined {
-  if (r.bot_role !== 'work' || !r.bot_id) return undefined
-  return r.bot_control === 'user' ? 'user' : 'bot'
 }
 
 function mapListedSession(r: ListedSessionRow, botSources: ReadonlyMap<string, SessionBotSource>): SessionHistoryEntry {

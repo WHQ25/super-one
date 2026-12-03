@@ -2,7 +2,8 @@
 
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createDefaultPerSessionState, createDefaultProjectState, useChatStore } from '@/stores/chat'
+import { createDefaultPerSessionState, createDefaultProjectState, hydrateScopedSession, useChatStore } from '@/stores/chat'
+import { SessionScopeProvider } from '@/stores/chat-store/session-scope'
 import { useAppStore } from '@/stores/app'
 import { BotControlBanner } from './BotControlBanner'
 import { ChatComposerShell } from './ChatComposerShell'
@@ -126,6 +127,32 @@ describe('ChatComposerShell bot control lock', () => {
       expect(useAppStore.getState().lastBotTarget).toEqual({ kind: 'bot', botId: 'b1' })
     } finally {
       Object.assign(window.app, { bots: previousBots })
+    }
+  })
+
+  it('hides the composer behind BotControlBanner on first open of a scoped bot-controlled session on an unvisited project', async () => {
+    const previousGetSession = window.environment.getSession
+    const getSessionMock = vi.fn().mockResolvedValue({
+      sessionId: 'work-unvisited',
+      title: 'Fix CI',
+      harnessId: 'claude',
+      updatedAt: Date.parse('2026-02-01T00:00:00.000Z'),
+      botSource: { botId: 'b1', name: 'CI Bot', avatar: { preset: 'orb', color: '#10b981' } },
+      botControl: 'bot',
+    })
+    window.environment.getSession = getSessionMock
+    try {
+      hydrateScopedSession('/unvisited/project', 'work-unvisited')
+      render(
+        <SessionScopeProvider value={{ projectPath: '/unvisited/project', sessionId: 'work-unvisited', plainSession: true }}>
+          <ChatComposerShell showTodoPopup={false} autoFocusOnMount={false} />
+        </SessionScopeProvider>,
+      )
+
+      await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('CI Bot is currently using this session.'))
+      expect(screen.getByRole('button', { name: 'Take over' })).toBeInTheDocument()
+    } finally {
+      window.environment.getSession = previousGetSession
     }
   })
 })

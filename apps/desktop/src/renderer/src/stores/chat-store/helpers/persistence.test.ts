@@ -6,6 +6,7 @@ import { pendingCodexAsyncQuestions } from '@superone/shared/codex-async-questio
 import { withCodexContent } from '@superone/shared/codex-content'
 
 const loadStoredSession = vi.fn()
+const getSession = vi.fn()
 
 vi.mock('@/lib/session-client', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/lib/session-client')>(),
@@ -19,6 +20,9 @@ vi.stubGlobal('window', {
   app: {
     trace: vi.fn(),
     getAppSettings: vi.fn().mockResolvedValue({ agentPreference: {} }),
+  },
+  environment: {
+    getSession: (...args: unknown[]) => getSession(...args),
   },
 })
 
@@ -42,6 +46,7 @@ function makeMessage(id: string, role: 'user' | 'assistant'): ChatMessage {
 
 beforeEach(() => {
   loadStoredSession.mockReset()
+  getSession.mockReset().mockResolvedValue(null)
 })
 
 it('keeps questions received during hydration and removes answers accepted while it was in flight', () => {
@@ -455,5 +460,119 @@ describe('_hydrateSessionState', () => {
     expect(hydrated?._historyHydrated).toBe(true)
     expect(hydrated?._title).toBe('Scoped work')
     expect(hydrated?.messages.map((m) => m.id)).toEqual(['u1', 'a1'])
+  })
+
+  it('hydrateScopedSession populates missing sessions metadata for unvisited local and remote projects', async () => {
+    useChatStore.setState({ projectSessions: {} })
+    loadStoredSession.mockResolvedValue({
+      messages: [],
+      totalCostUsd: 0,
+      contextTokens: 0,
+      isWorktree: false,
+      gitBranch: null,
+      worktreePath: null,
+      provider: 'claude',
+    })
+    getSession.mockResolvedValueOnce({
+      sessionId: 'work-local',
+      title: 'Fix CI',
+      harnessId: 'claude',
+      updatedAt: Date.parse('2026-02-01T00:00:00.000Z'),
+      botSource: { botId: 'b1', name: 'CI Bot' },
+      botControl: 'bot',
+    })
+
+    hydrateScopedSession('/p-unvisited', 'work-local')
+    await flushMicrotasks()
+
+    expect(getSession).toHaveBeenCalledWith('local', 'work-local', { includeTranscript: false })
+    expect(useChatStore.getState().projectSessions['/p-unvisited']?.sessions).toEqual([
+      expect.objectContaining({
+        sessionId: 'work-local',
+        title: 'Fix CI',
+        botSource: { botId: 'b1', name: 'CI Bot' },
+        botControl: 'bot',
+      }),
+    ])
+
+    getSession.mockResolvedValueOnce({
+      sessionId: 'work-remote',
+      title: 'Remote work',
+      harnessId: 'codex',
+      updatedAt: Date.parse('2026-02-02T00:00:00.000Z'),
+      botSource: { botId: 'b2', name: 'Remote Bot' },
+      botControl: 'bot',
+    })
+
+    hydrateScopedSession('remote:env-9:/repo', 'work-remote')
+    await flushMicrotasks()
+
+    expect(getSession).toHaveBeenCalledWith('env-9', 'work-remote', { includeTranscript: false })
+    expect(useChatStore.getState().projectSessions['remote:env-9:/repo']?.sessions).toEqual([
+      expect.objectContaining({
+        sessionId: 'work-remote',
+        provider: 'codex',
+        botSource: { botId: 'b2', name: 'Remote Bot' },
+        botControl: 'bot',
+      }),
+    ])
+  })
+
+  it('hydrateScopedSession hydrates missing sessions entry even when _historyHydrated is true without clobbering existing entries', async () => {
+    const proj = createDefaultProjectState()
+    const hydratedSession = createDefaultPerSessionState()
+    hydratedSession._historyHydrated = true
+    proj._sessions['work-1'] = hydratedSession
+    useChatStore.setState({ projectSessions: { '/p-hydrated': proj } })
+    getSession.mockResolvedValueOnce({
+      sessionId: 'work-1',
+      title: 'Hydrated work',
+      harnessId: 'claude',
+      botSource: { botId: 'b1', name: 'CI Bot' },
+      botControl: 'bot',
+    })
+
+    hydrateScopedSession('/p-hydrated', 'work-1')
+    await flushMicrotasks()
+
+    expect(loadStoredSession).not.toHaveBeenCalled()
+    expect(useChatStore.getState().projectSessions['/p-hydrated']?.sessions).toEqual([
+      expect.objectContaining({ sessionId: 'work-1', botControl: 'bot' }),
+    ])
+
+    let resolveRace!: (value: unknown) => void
+    loadStoredSession.mockResolvedValueOnce(null)
+    getSession.mockReturnValueOnce(new Promise((resolve) => { resolveRace = resolve }))
+    const projRace = createDefaultProjectState()
+    useChatStore.setState({ projectSessions: { '/p-race': projRace } })
+    hydrateScopedSession('/p-race', 'work-race')
+
+    useChatStore.setState((s) => ({
+      projectSessions: {
+        ...s.projectSessions,
+        '/p-race': {
+          ...s.projectSessions['/p-race']!,
+          sessions: [{
+            sessionId: 'work-race',
+            title: 'Live title',
+            lastActiveAt: '2026-02-01T00:00:00.000Z',
+            messageCount: 1,
+            botSource: { botId: 'b1', name: 'CI Bot' },
+            botControl: 'user',
+          }],
+        },
+      },
+    }))
+    resolveRace({
+      sessionId: 'work-race',
+      title: 'Stale title',
+      botSource: { botId: 'b1', name: 'CI Bot' },
+      botControl: 'bot',
+    })
+    await flushMicrotasks()
+
+    expect(useChatStore.getState().projectSessions['/p-race']?.sessions).toEqual([
+      expect.objectContaining({ sessionId: 'work-race', title: 'Live title', botControl: 'user' }),
+    ])
   })
 })

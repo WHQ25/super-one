@@ -259,6 +259,13 @@ export abstract class DesktopSessionReads<Row extends DesktopSessionRow> impleme
       ...(row.parentSessionId ? { parentSessionId: row.parentSessionId } : {}),
       // Live agent wins; a cold row still names the agent the sidebar icon needs.
       acpAgentId: live?.snapshot.acpAgentId || row.acpAgentId || null,
+      ...(row.isAutomation ? { isAutomation: true } : {}),
+      ...(row.automationId ? { automationId: row.automationId } : {}),
+      ...(row.worktreePath ? { worktreePath: row.worktreePath } : {}),
+      ...(row.isWorktree ? { isWorktree: true } : {}),
+      ...(row.gitBranch ? { gitBranch: row.gitBranch } : {}),
+      ...(row.botSource ? { botSource: row.botSource } : {}),
+      ...(row.botControl ? { botControl: row.botControl } : {}),
     }
   }
 

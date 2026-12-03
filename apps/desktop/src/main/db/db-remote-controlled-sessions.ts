@@ -1,7 +1,8 @@
 import { getDb } from './database'
 import { deriveHarnessId, deriveAcpAgentId } from '../session/session-repo'
+import { readBotSpec } from '@superone/shared/bot'
 import { parseTagsJson } from '@superone/shared/session-tags'
-import type { HarnessId, SessionRemoteControllerInfo } from '@superone/shared/agent-types'
+import type { HarnessId, SessionBotSource, SessionRemoteControllerInfo } from '@superone/shared/agent-types'
 
 /**
  * Sessions another device started on this host through the node surface
@@ -59,6 +60,10 @@ export interface DesktopSessionRow {
   parentSessionId?: string | null
   /** ACP agent this session runs, so a cold snapshot can name its models. */
   acpAgentId?: string | null
+  isAutomation?: boolean
+  automationId?: string | null
+  botSource?: SessionBotSource
+  botControl?: 'bot' | 'user'
 }
 
 /** A session another device started here through the node surface. */
@@ -91,8 +96,9 @@ export function setSessionRemoteController(sessionId: string, controller: Remote
 const SESSION_COLUMNS = `
   s.id, s.project_id, p.path AS project_path, s.title, s.provider, s.provider_id, s.api_provider_id, s.provider_session_id,
   s.worktree_path, s.is_worktree, s.git_branch, s.context_tokens, s.total_cost_usd,
-  s.is_pinned, s.is_hidden, s.is_settled, s.is_user_renamed, s.tags_json, s.created_at, s.seen_completed_message_id,
-  COALESCE(s.last_user_message_at, s.created_at) AS updated_at, s.remote_controller_json, s.acp_agent_id`
+  s.is_pinned, s.is_hidden, s.is_settled, s.is_automation, s.automation_id, s.is_user_renamed, s.tags_json, s.created_at, s.seen_completed_message_id,
+  COALESCE(s.last_user_message_at, s.created_at) AS updated_at, s.remote_controller_json, s.acp_agent_id,
+  s.bot_id, s.bot_role, s.bot_control`
 
 /**
  * Spawn grants only. A child that lives on another machine keeps a row here as
@@ -149,10 +155,61 @@ interface Row {
   seen_completed_message_id?: string | null
   parent_session_id?: string | null
   acp_agent_id?: string | null
+  is_automation?: number | null
+  automation_id?: string | null
+  bot_id?: string | null
+  bot_role?: string | null
+  bot_control?: string | null
 }
 
-function toRow(r: Row): DesktopSessionRow {
+export function loadBotSourcesMap(
+  db: ReturnType<typeof getDb>,
+  rows: ReadonlyArray<{ bot_id?: string | null; bot_role?: string | null }>,
+): Map<string, SessionBotSource> {
+  const botIds = [...new Set(
+    rows
+      .filter((r) => r.bot_role === 'work' && typeof r.bot_id === 'string' && r.bot_id.length > 0)
+      .map((r) => r.bot_id as string),
+  )]
+  const map = new Map<string, SessionBotSource>()
+  if (botIds.length === 0) return map
+  try {
+    const botRows = db.prepare(
+      `SELECT id, name, is_main, spec_json FROM bots WHERE id IN (${botIds.map(() => '?').join(',')})`,
+    ).all(...botIds) as Array<{ id: string; name: string; is_main: number; spec_json: string }>
+    for (const bot of botRows) {
+      const spec = readBotSpec(bot.spec_json)
+      map.set(bot.id, {
+        botId: bot.id,
+        name: bot.name,
+        ...(spec?.avatar ? { avatar: spec.avatar } : {}),
+        ...(bot.is_main === 1 ? { isMain: true } : {}),
+      })
+    }
+  } catch {
+  }
+  return map
+}
+
+export function resolveRowBotSource(
+  r: { bot_id?: string | null; bot_role?: string | null },
+  botSources: ReadonlyMap<string, SessionBotSource>,
+): SessionBotSource | undefined {
+  if (r.bot_role !== 'work' || !r.bot_id) return undefined
+  return botSources.get(r.bot_id)
+}
+
+export function resolveRowBotControl(
+  r: { bot_id?: string | null; bot_role?: string | null; bot_control?: string | null },
+): 'bot' | 'user' | undefined {
+  if (r.bot_role !== 'work' || !r.bot_id) return undefined
+  return r.bot_control === 'user' ? 'user' : 'bot'
+}
+
+function toRow(r: Row, botSources: ReadonlyMap<string, SessionBotSource>): DesktopSessionRow {
   const acpAgentId = deriveAcpAgentId(r)
+  const botSource = resolveRowBotSource(r, botSources)
+  const botControl = resolveRowBotControl(r)
   return {
     sessionId: r.id,
     projectId: r.project_id,
@@ -170,6 +227,8 @@ function toRow(r: Row): DesktopSessionRow {
     isPinned: !!r.is_pinned,
     isHidden: !!r.is_hidden,
     ...(r.is_settled ? { isSettled: true } : {}),
+    ...(r.is_automation ? { isAutomation: true } : {}),
+    ...(r.automation_id ? { automationId: r.automation_id } : {}),
     ...(r.seen_completed_message_id === '' ? { unread: true } : {}),
     isUserRenamed: !!r.is_user_renamed,
     tags: parseTagsJson(r.tags_json),
@@ -178,6 +237,8 @@ function toRow(r: Row): DesktopSessionRow {
     controller: parseRemoteController(r.remote_controller_json),
     ...(r.parent_session_id ? { parentSessionId: r.parent_session_id } : {}),
     ...(acpAgentId ? { acpAgentId } : {}),
+    ...(botSource ? { botSource } : {}),
+    ...(botControl ? { botControl } : {}),
   }
 }
 
@@ -187,8 +248,10 @@ function controlled(row: DesktopSessionRow): row is RemoteControlledSessionRow {
 
 /** Any session of this desktop, controlled or not. */
 export function getDesktopSessionRow(sessionId: string): DesktopSessionRow | null {
-  const row = getDb().prepare(`${SELECT} WHERE s.id = ?`).get(sessionId) as Row | undefined
-  return row ? toRow(row) : null
+  const db = getDb()
+  const row = db.prepare(`${SELECT} WHERE s.id = ?`).get(sessionId) as Row | undefined
+  if (!row) return null
+  return toRow(row, loadBotSourcesMap(db, [row]))
 }
 
 /**
@@ -218,10 +281,12 @@ export function listDesktopSessionRows(projectId?: string): DesktopSessionRow[] 
     ORDER BY group_last_active_at DESC,
              CASE WHEN parent_session_id IS NULL THEN 0 ELSE 1 END,
              updated_at DESC`
+  const db = getDb()
   const rows = (projectId
-    ? getDb().prepare(sql).all(projectId)
-    : getDb().prepare(sql).all()) as Row[]
-  return rows.map(toRow)
+    ? db.prepare(sql).all(projectId)
+    : db.prepare(sql).all()) as Row[]
+  const botSources = loadBotSourcesMap(db, rows)
+  return rows.map((row) => toRow(row, botSources))
 }
 
 export function getRemoteControlledSession(sessionId: string): RemoteControlledSessionRow | null {

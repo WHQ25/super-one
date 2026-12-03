@@ -8,6 +8,8 @@
  * Lists use the same paginated environment route as individual session commands.
  */
 import type { SessionHistoryEntry } from '@superone/shared/agent-types'
+import { resolveLegacyHarnessId } from '@superone/shared/acp-brand'
+import { providerSessionIdFromResume } from '@superone/shared/environment'
 import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 
 export type ListSessionsPageOptions = {
@@ -85,6 +87,67 @@ export function mapEnvironmentSessionRow(row: EnvironmentSessionRow): SessionHis
       ? { tags: row.tags.filter((t): t is string => typeof t === 'string') }
       : {}),
   }
+}
+
+export function mapEnvironmentSessionRecord(raw: unknown, fallbackSessionId: string): SessionHistoryEntry | null {
+  if (!raw || typeof raw !== 'object') return null
+  const r = raw as Record<string, unknown>
+  const sessionId = typeof r.sessionId === 'string' && r.sessionId ? r.sessionId : fallbackSessionId
+  if (!sessionId) return null
+  const title = typeof r.title === 'string' && r.title.trim() ? r.title.trim() : 'Untitled'
+  const ts = typeof r.updatedAt === 'number' && Number.isFinite(r.updatedAt)
+    ? r.updatedAt
+    : typeof r.createdAt === 'number' && Number.isFinite(r.createdAt)
+      ? r.createdAt
+      : null
+  const lastActiveAt = typeof r.lastActiveAt === 'string' && r.lastActiveAt
+    ? r.lastActiveAt
+    : new Date(ts ?? Date.now()).toISOString()
+  const acpAgentId = typeof r.acpAgentId === 'string' && r.acpAgentId.trim() ? r.acpAgentId.trim() : undefined
+  const providerId = typeof r.providerId === 'string' ? r.providerId : null
+  const rawProvider = typeof r.provider === 'string' && r.provider
+    ? r.provider
+    : typeof r.harnessId === 'string' && r.harnessId
+      ? r.harnessId
+      : providerId ?? 'claude'
+  const provider = resolveLegacyHarnessId(rawProvider, { acpAgentId: acpAgentId ?? null, providerId }) ?? rawProvider
+  const messageCount = typeof r.messageCount === 'number' && Number.isFinite(r.messageCount)
+    ? r.messageCount
+    : Array.isArray(r.transcript)
+      ? r.transcript.length
+      : 0
+  const providerSessionId = (typeof r.providerSessionId === 'string' && r.providerSessionId ? r.providerSessionId : undefined)
+    ?? providerSessionIdFromResume(typeof r.providerResume === 'string' ? r.providerResume : null)
+    ?? undefined
+  const worktreePath = typeof r.worktreePath === 'string' && r.worktreePath ? r.worktreePath : undefined
+  const botSource = r.botSource && typeof r.botSource === 'object'
+    && typeof (r.botSource as { botId?: unknown }).botId === 'string'
+    && typeof (r.botSource as { name?: unknown }).name === 'string'
+    ? (r.botSource as SessionHistoryEntry['botSource'])
+    : undefined
+  const botControl = r.botControl === 'bot' || r.botControl === 'user' ? r.botControl : undefined
+  return mapEnvironmentSessionRow({
+    sessionId,
+    title,
+    lastActiveAt,
+    provider,
+    messageCount,
+    isPinned: typeof r.isPinned === 'boolean' ? r.isPinned : undefined,
+    isHidden: typeof r.isHidden === 'boolean' ? r.isHidden : undefined,
+    isSettled: typeof r.isSettled === 'boolean' ? r.isSettled : undefined,
+    worktreePath: worktreePath ?? null,
+    isWorktree: typeof r.isWorktree === 'boolean' ? r.isWorktree : Boolean(worktreePath),
+    parentSessionId: typeof r.parentSessionId === 'string' && r.parentSessionId ? r.parentSessionId : undefined,
+    childCount: typeof r.childCount === 'number' ? r.childCount : undefined,
+    gitBranch: typeof r.gitBranch === 'string' && r.gitBranch ? r.gitBranch : undefined,
+    isAutomation: typeof r.isAutomation === 'boolean' ? r.isAutomation : undefined,
+    automationId: typeof r.automationId === 'string' && r.automationId ? r.automationId : null,
+    acpAgentId,
+    providerSessionId,
+    tags: Array.isArray(r.tags) ? r.tags.filter((t): t is string => typeof t === 'string') : undefined,
+    botSource,
+    botControl,
+  })
 }
 
 /**

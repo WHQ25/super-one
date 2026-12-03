@@ -4,7 +4,7 @@
  * Every current harness id is listed on purpose: a new HarnessId fails this
  * file's typecheck until it is mapped. Incoming `acp` resolves to a concrete id.
  */
-import type { HarnessId, SessionHistoryEntry } from '@superone/shared/agent-types'
+import type { HarnessId, SessionBotSource, SessionHistoryEntry } from '@superone/shared/agent-types'
 import { acpAgentIdForHarness, isAcpProtocolHarness, resolveLegacyHarnessId } from '@superone/shared/acp-brand'
 import { providerSessionIdFromResume } from '@superone/shared/environment'
 import { parseTagsJson } from '@superone/shared/session-tags'
@@ -52,6 +52,13 @@ export function mapRemoteSessionRow(raw: unknown): SessionHistoryEntry {
     childCount?: number
     /** Present only when the owning host stored an explicit unread receipt. */
     unread?: boolean
+    worktreePath?: string | null
+    isWorktree?: boolean
+    gitBranch?: string | null
+    isAutomation?: boolean
+    automationId?: string | null
+    botSource?: SessionBotSource
+    botControl?: 'bot' | 'user'
   }
   const sessionId = String(s.sessionId ?? '')
   const ts = s.updatedAt ?? s.createdAt ?? Date.now()
@@ -77,6 +84,7 @@ export function mapRemoteSessionRow(raw: unknown): SessionHistoryEntry {
   const parentSessionId = typeof s.parentSessionId === 'string' && s.parentSessionId.trim()
     ? s.parentSessionId.trim()
     : null
+  const worktreePath = typeof s.worktreePath === 'string' && s.worktreePath.trim() ? s.worktreePath.trim() : cwd
   return {
     sessionId,
     title: (s.title && String(s.title).trim()) || 'New session',
@@ -86,13 +94,18 @@ export function mapRemoteSessionRow(raw: unknown): SessionHistoryEntry {
     isPinned: Boolean(s.isPinned),
     isHidden: Boolean(s.isHidden),
     ...(s.isSettled ? { isSettled: true } : {}),
-    worktreePath: cwd ?? undefined,
-    isWorktree: Boolean(cwd),
+    worktreePath: worktreePath ?? undefined,
+    isWorktree: typeof s.isWorktree === 'boolean' ? s.isWorktree : Boolean(worktreePath),
+    ...(typeof s.gitBranch === 'string' && s.gitBranch ? { gitBranch: s.gitBranch } : {}),
+    ...(s.isAutomation ? { isAutomation: true } : {}),
+    ...(typeof s.automationId === 'string' && s.automationId ? { automationId: s.automationId } : {}),
     ...(providerSessionId ? { providerSessionId } : {}),
     ...(acpAgentId ? { acpAgentId } : {}),
     ...(parentSessionId ? { parentSessionId } : {}),
     ...(typeof s.childCount === 'number' && s.childCount > 0 ? { childCount: s.childCount } : {}),
     ...(tags.length ? { tags } : {}),
     ...(s.unread === true ? { unread: true } : {}),
+    ...(s.botSource ? { botSource: s.botSource } : {}),
+    ...(s.botControl ? { botControl: s.botControl } : {}),
   }
 }

@@ -1,4 +1,5 @@
 import { callSession, patchSessionSettings } from '@/lib/session-client'
+import { connectionIdForProjectKey, mapEnvironmentSessionRecord } from '@/lib/session-list-ops'
 import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { hasFailedFirstSend } from './helpers/session-liveness'
 import { create } from 'zustand'
@@ -1191,11 +1192,44 @@ export { selectOpenCodeAgents, selectOpenCodeCommands } from './opencode-selecto
 export { SessionScopeProvider, useSessionScope, markPaneTouched, lastTouchedPane, _resetLastTouchedPane, type SessionScope } from './session-scope'
 export { useScopedSessionActions } from './use-scoped-session-actions'
 
+const pendingScopedSessionMetadata = new Set<string>()
+
+function _hydrateScopedSessionMetadata(projectPath: string, sessionId: string): void {
+  if (typeof window === 'undefined' || typeof window.environment?.getSession !== 'function') return
+  const key = `${projectPath}\0${sessionId}`
+  if (pendingScopedSessionMetadata.has(key)) return
+  pendingScopedSessionMetadata.add(key)
+  void Promise.resolve(
+    window.environment.getSession(connectionIdForProjectKey(projectPath), sessionId, { includeTranscript: false }),
+  )
+    .then((raw) => {
+      const entry = mapEnvironmentSessionRecord(raw, sessionId)
+      if (!entry) return
+      useChatStore.setState((s) => {
+        const proj = s.projectSessions[projectPath]
+        if (!proj || proj.sessions.some((existing) => existing.sessionId === sessionId)) return {}
+        return {
+          projectSessions: {
+            ...s.projectSessions,
+            [projectPath]: {
+              ...proj,
+              sessions: [...proj.sessions, entry],
+            },
+          },
+        }
+      })
+    })
+    .catch((err) => console.warn('[scopedSessionMetadata] failed:', err))
+    .finally(() => {
+      pendingScopedSessionMetadata.delete(key)
+    })
+}
+
 export function hydrateScopedSession(projectPath: string, sessionId: string): void {
   const state = useChatStore.getState()
   const existingProj = state.projectSessions[projectPath]
   const existingSess = existingProj?._sessions[sessionId]
-  if (existingSess?._historyHydrated) return
+  const hasSessionEntry = existingProj?.sessions.some((entry) => entry.sessionId === sessionId) ?? false
   if (!existingSess) {
     useChatStore.setState((s) => {
       const proj = s.projectSessions[projectPath] ?? createDefaultProjectState()
@@ -1214,7 +1248,12 @@ export function hydrateScopedSession(projectPath: string, sessionId: string): vo
       }
     })
   }
-  _hydrateSessionState(useChatStore.setState, projectPath, sessionId)
+  if (!existingSess?._historyHydrated) {
+    _hydrateSessionState(useChatStore.setState, projectPath, sessionId)
+  }
+  if (!hasSessionEntry) {
+    _hydrateScopedSessionMetadata(projectPath, sessionId)
+  }
 }
 
 export {

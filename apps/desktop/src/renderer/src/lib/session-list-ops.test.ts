@@ -87,6 +87,45 @@ describe('session-list-ops', () => {
     expect(mapped.botSource).toEqual({ botId: 'b1', name: 'CI Bot', avatar: { preset: 'visor', color: '#6366f1' } })
   })
 
+  it('mapEnvironmentSessionRecord normalizes getSession records and returns null for empty input', async () => {
+    const { mapEnvironmentSessionRecord } = await import('./session-list-ops')
+    expect(mapEnvironmentSessionRecord(null, 's1')).toBeNull()
+    const mapped = mapEnvironmentSessionRecord(
+      {
+        sessionId: 'work-1',
+        title: 'Fix CI',
+        updatedAt: Date.parse('2026-02-01T12:00:00.000Z'),
+        harnessId: 'claude',
+        providerResume: 'claude-session:sdk-from-node',
+        acpAgentId: null,
+        isAutomation: true,
+        automationId: 'auto-1',
+        worktreePath: '/work/wt',
+        isWorktree: true,
+        gitBranch: 'fix/ci',
+        tags: ['ci'],
+        botSource: { botId: 'b1', name: 'CI Bot', avatar: { preset: 'orb', color: '#10b981' } },
+        botControl: 'bot',
+      },
+      'work-1',
+    )
+    expect(mapped).toMatchObject({
+      sessionId: 'work-1',
+      title: 'Fix CI',
+      lastActiveAt: '2026-02-01T12:00:00.000Z',
+      provider: 'claude',
+      providerSessionId: 'sdk-from-node',
+      isAutomation: true,
+      automationId: 'auto-1',
+      worktreePath: '/work/wt',
+      isWorktree: true,
+      gitBranch: 'fix/ci',
+      tags: ['ci'],
+      botSource: { botId: 'b1', name: 'CI Bot', avatar: { preset: 'orb', color: '#10b981' } },
+      botControl: 'bot',
+    })
+  })
+
   it('listSessionsPage for remote resolves projectId then lists', async () => {
     listProjects.mockResolvedValueOnce([
       { projectId: 'pid-1', path: '/work/app', name: 'app' },

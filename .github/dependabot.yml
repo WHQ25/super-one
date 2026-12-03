@@ -50,6 +50,30 @@ updates:
       # explains why and fails the build if either moves.
       - dependency-name: vite
       - dependency-name: rolldown
+      # Harness SDK pins move only through the upgrade workflow in
+      # docs/harness/README.md (upgrade doc, ledger, smoke test), even for a
+      # patch.
+      - dependency-name: "@anthropic-ai/claude-agent-sdk*"
+      - dependency-name: "@openai/codex*"
+      - dependency-name: "@cursor/sdk*"
+      - dependency-name: "@opencode/client"
+      - dependency-name: "@opencode-ai/sdk"
+      - dependency-name: "@agentclientprotocol/sdk"
+      - dependency-name: "@deepseek-ai/*"
+      # Native runtimes ship only with a new binary. Electron moves with the
+      # desktop release (and @types/node below). The mobile app uses the
+      # fingerprint runtimeVersion, so any native module bump strands OTA
+      # updates until a new store build; raise these with a native release.
+      - dependency-name: electron
+      - dependency-name: "expo"
+      - dependency-name: "expo-*"
+      - dependency-name: "jest-expo"
+      - dependency-name: "react-native"
+      - dependency-name: "react-native-*"
+      # Carry a patch in patches/ keyed to an exact version; a bump silently
+      # drops it. Port the patch (or drop it if fixed upstream) by hand.
+      - dependency-name: three
+      - dependency-name: "@xterm/addon-webgl"
       # The entries below are majors, so the blanket rule already covers them.
       # They are kept because they record WHY, and they keep protecting if that
       # rule is ever relaxed. zod is the exception that needs its own rule: its

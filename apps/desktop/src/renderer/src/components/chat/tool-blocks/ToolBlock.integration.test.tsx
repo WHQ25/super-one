@@ -458,6 +458,26 @@ describe('ToolBlock error auto-collapse', () => {
     expect(screen.getByText('Review the diff and report issues only.')).not.toBeNull()
     expect(screen.getByText('claude-sonnet')).not.toBeNull()
   })
+
+  it('links a session started or linked on another machine to that machine', () => {
+    render(
+      <ToolBlock
+        toolName="mcp__superone__session_collab_start"
+        input={JSON.stringify({ launchId: 'peer', task: 'Compare notes.' })}
+        status="complete"
+        result={JSON.stringify({
+          status: 'linked',
+          mode: 'link',
+          sessionId: 'remote-peer',
+          environmentId: 'env-b',
+          machine: 'Studio Mac',
+          title: 'Nightly build',
+        })}
+      />,
+    )
+
+    expect(screen.getByRole('link', { name: 'Nightly build' })).toHaveAttribute('href', 'session://env-b/remote-peer')
+  })
 })
 
 describe('widget_show error and denied states', () => {

@@ -11,7 +11,7 @@ import {
 import type { HarnessManager } from './manager'
 import type { HarnessCatalogReader } from './types'
 
-function createExecutable(filePath: string, content = '#!/bin/sh\necho agy 1.5.18\n'): void {
+function createExecutable(filePath: string, content = '#!/bin/sh\necho agy 1.5.22\n'): void {
   mkdirSync(join(filePath, '..'), { recursive: true })
   writeFileSync(filePath, content, 'utf8')
   chmodSync(filePath, 0o755)

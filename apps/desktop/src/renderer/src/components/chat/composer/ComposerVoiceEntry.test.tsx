@@ -304,7 +304,7 @@ describe('realtime voice surfaces', () => {
   it('places the waveform between microphone and playback, with hangup last', async () => {
     render(<VoiceSurfaces />)
     await reachConnectedCall()
-    const bar = screen.getByTestId('realtime-call-composer')
+    const bar = screen.getByTestId('realtime-call-composer').lastElementChild!
     expect(bar.querySelector('[data-testid="voice-waveform"]')).not.toBeNull()
     expect([...bar.children].map(node => node.getAttribute('aria-label') ?? node.getAttribute('data-testid')))
       .toEqual(['Mute microphone', 'Listening…', 'Pause Voice', 'Stop Voice Conversation'])

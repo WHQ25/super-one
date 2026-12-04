@@ -960,6 +960,7 @@ export const zh: Messages = {
       settling: '正在结束关注…',
       unsettling: '正在恢复关注…',
       settleBlocked: '有子会话仍在运行，无法结束关注',
+      settleAllIdleSessions: '结束全部闲置会话',
       markAsRead: '标为已读',
       markAsUnread: '标为未读',
       tags: '标签',

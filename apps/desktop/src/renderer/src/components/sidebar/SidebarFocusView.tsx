@@ -64,6 +64,7 @@ export interface SidebarFocusViewProps extends Pick<
   | 'onEditProject'
   | 'onRemoveProject'
   | 'onNewSession'
+  | 'onSettleAllIdleSessions'
   | 'onRefreshEnvironment'
   | 'onToggleConnection'
   | 'onAddProject'
@@ -643,6 +644,7 @@ export function SidebarFocusView(props: SidebarFocusViewProps) {
             onEditProject={props.onEditProject}
             onRemoveProject={props.onRemoveProject}
             onNewSession={props.onNewSession}
+            onSettleAllIdleSessions={props.onSettleAllIdleSessions}
             onRefreshEnvironment={props.onRefreshEnvironment}
             onToggleConnection={props.onToggleConnection}
             onAddProject={props.onAddProject}
@@ -690,6 +692,7 @@ export function SidebarFocusView(props: SidebarFocusViewProps) {
           onRenameSession={props.onRenameSession}
           onDeleteSession={props.onDeleteSession}
           onNewSession={props.onNewSession}
+          onSettleAllIdleSessions={props.onSettleAllIdleSessions}
           offline={bucket?.connection === 'offline'}
           sessionPresentation={presenterForFolder(props.environments, folder, props.localHostLabel)}
         />

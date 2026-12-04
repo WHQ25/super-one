@@ -66,6 +66,7 @@ const callbacks = {
   onEditProject: () => {},
   onRemoveProject: () => {},
   onNewSession: () => {},
+  onSettleAllIdleSessions: () => {},
   onRefreshEnvironment: () => {},
   onToggleConnection: () => {},
   onAddProject: () => {},

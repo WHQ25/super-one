@@ -145,6 +145,7 @@ function ActiveFocusSessions({
           onRenameSession={props.onRenameSession}
           onDeleteSession={props.onDeleteSession}
           onNewSession={props.onNewSession}
+          onSettleAllIdleSessions={props.onSettleAllIdleSessions}
           sessionPresentation={presenterFor(bucket, checkout.name, checkout.pathKey, checkout.repoIdentity)}
         />
         )

@@ -2,7 +2,7 @@ import { createContext, useContext, useId, useLayoutEffect, useMemo, useRef, use
 import { useTranslation } from 'react-i18next'
 import { useShallow } from 'zustand/react/shallow'
 import { toast } from 'sonner'
-import { CalendarClock, CloudOff, Folder, FolderOpen, Pencil, Search, SquarePen, Trash2 } from 'lucide-react'
+import { CalendarClock, CircleCheck, CloudOff, Folder, FolderOpen, Pencil, Search, SquarePen, Trash2 } from 'lucide-react'
 import type { PinnedSessionEntry, RecentFolder, SessionHistoryEntry } from '@superone/shared/agent-types'
 import { IconButton } from '@superone/ui/components/ui/icon-button'
 import { ScrollArea } from '@superone/ui/components/ui/scroll-area'
@@ -77,6 +77,7 @@ export interface MultiHostProjectListProps {
   onEditProject: (folder: RecentFolder) => void
   onRemoveProject: (folder: RecentFolder) => void
   onNewSession: (folderPath: string) => void
+  onSettleAllIdleSessions?: (folderPaths: string | readonly string[]) => void
   onRefreshEnvironment: (connectionId: string) => void
   onToggleConnection: (connectionId: string, connection: EnvironmentBucket['connection']) => void
   onAddProject: (connectionId: string) => void
@@ -188,6 +189,7 @@ export function MultiHostProjectList(props: MultiHostProjectListProps) {
         onRenameSession={props.onRenameSession}
         onDeleteSession={props.onDeleteSession}
         onNewSession={props.onNewSession}
+        onSettleAllIdleSessions={props.onSettleAllIdleSessions}
         offline={bucket.connection === 'offline'}
         repoIdentity={checkout.repoIdentity}
         sessionPresentation={presenterFor(bucket, folder.name, folder.path, checkout.repoIdentity)}
@@ -395,6 +397,7 @@ export function MultiHostProjectList(props: MultiHostProjectListProps) {
               }
             }}
             onNewSession={() => props.onNewSession(target.pathKey)}
+            onSettleAllIdleSessions={props.onSettleAllIdleSessions}
             onEdit={props.onEditProject}
             onRemove={props.onRemoveProject}
             onSwitchSession={props.onSwitchSession}
@@ -594,7 +597,7 @@ export function EnvironmentHeader({
 
 function RepoGroupHeader({
   name, open, locked = false, checkouts, environments,
-  onToggle, onNewSession, onEdit, onRemove,
+  onToggle, onNewSession, onSettleAllIdleSessions, onEdit, onRemove,
   onSwitchSession, onPinSession, onSettleSession, onRenameSession, onDeleteSession,
   openingSessionId, initialSessions, children,
 }: {
@@ -606,6 +609,7 @@ function RepoGroupHeader({
   environments: EnvironmentBucket[]
   onToggle: () => void
   onNewSession: () => void
+  onSettleAllIdleSessions?: MultiHostProjectListProps['onSettleAllIdleSessions']
   onEdit: (folder: RecentFolder) => void
   onRemove: (folder: RecentFolder) => void
   onSwitchSession: MultiHostProjectListProps['onSwitchSession']
@@ -626,8 +630,24 @@ function RepoGroupHeader({
     return t('sidebar.actionTarget', { environment: bucket?.label ?? checkout.connectionId, path: checkout.hostPath })
   }
   const localCheckouts = checkouts.filter((checkout) => checkout.connectionId === 'local' && !checkout.missing)
+  const onlineCheckoutPaths = checkouts
+    .filter((checkout) => {
+      if (checkout.missing) return false
+      const bucket = environments.find((item) => item.environmentId === checkout.environmentId)
+      return bucket?.connection !== 'offline'
+    })
+    .map((checkout) => checkout.pathKey)
   const openCheckout = (checkout: HostCheckout) => window.app.showInFolder(checkout.hostPath, '')
   const items: AdaptiveMenuEntry[] = [
+    ...(!locked && onSettleAllIdleSessions && onlineCheckoutPaths.length > 0
+      ? [{
+          kind: 'item' as const,
+          id: 'settle-all-idle',
+          label: t('sidebar.contextMenu.settleAllIdleSessions'),
+          icon: CircleCheck,
+          onSelect: () => onSettleAllIdleSessions(onlineCheckoutPaths),
+        }]
+      : []),
     {
       kind: 'submenu',
       id: 'edit-project',

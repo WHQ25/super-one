@@ -30,6 +30,7 @@ const callbacks = {
   onEditProject: vi.fn(),
   onRemoveProject: vi.fn(),
   onNewSession: vi.fn(),
+  onSettleAllIdleSessions: vi.fn(),
 }
 
 describe('project row menu', () => {
@@ -70,6 +71,47 @@ describe('project row menu', () => {
     fireEvent.contextMenu(container.querySelector('[data-slot="hover-card-trigger"]')!)
     expect(screen.queryByText('Open Folder')).toBeNull()
     expect(screen.getByText('Edit Project')).toBeInTheDocument()
+  })
+
+  it('offers Settle All Idle Sessions for online projects and hides it when offline or missing', () => {
+    callbacks.onSettleAllIdleSessions.mockClear()
+    const { container, rerender } = render(
+      <ProjectSidebarRow
+        {...callbacks}
+        folder={local}
+        sessions={[]}
+        isExpanded={false}
+        repoIdentity={null}
+      />,
+    )
+    fireEvent.contextMenu(container.querySelector('[data-slot="hover-card-trigger"]')!)
+    fireEvent.click(screen.getByText('Settle All Idle Sessions'))
+    expect(callbacks.onSettleAllIdleSessions).toHaveBeenCalledWith(local.path)
+
+    rerender(
+      <ProjectSidebarRow
+        {...callbacks}
+        folder={local}
+        sessions={[]}
+        isExpanded={false}
+        offline
+        repoIdentity={null}
+      />,
+    )
+    fireEvent.contextMenu(container.querySelector('[data-slot="hover-card-trigger"]')!)
+    expect(screen.queryByText('Settle All Idle Sessions')).toBeNull()
+
+    rerender(
+      <ProjectSidebarRow
+        {...callbacks}
+        folder={{ ...local, missing: true }}
+        sessions={[]}
+        isExpanded={false}
+        repoIdentity={null}
+      />,
+    )
+    fireEvent.contextMenu(container.querySelector('[data-slot="hover-card-trigger"]')!)
+    expect(screen.queryByText('Settle All Idle Sessions')).toBeNull()
   })
 })
 

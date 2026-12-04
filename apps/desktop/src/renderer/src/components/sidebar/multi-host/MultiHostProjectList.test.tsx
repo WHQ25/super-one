@@ -61,6 +61,7 @@ const callbacks = {
   onEditProject: vi.fn(),
   onRemoveProject: vi.fn(),
   onNewSession: vi.fn(),
+  onSettleAllIdleSessions: vi.fn(),
   onRefreshEnvironment: vi.fn(),
   onToggleConnection: vi.fn(),
   onAddProject: vi.fn(),
@@ -478,5 +479,32 @@ describe('environment sections', () => {
     } finally {
       globalThis.ResizeObserver = OriginalResizeObserver
     }
+  })
+
+  it('offers Settle All Idle Sessions on a repo group menu with only online checkouts', () => {
+    callbacks.onSettleAllIdleSessions.mockClear()
+    const repo = 'git:https://github.com/acme/repo.git'
+    renderList({
+      groupBy: 'project',
+      environments: [
+        bucket({
+          environmentId: 'desktop',
+          connectionId: 'local',
+          label: 'This Mac',
+          kind: 'local',
+          checkouts: [checkout({ environmentId: 'desktop', connectionId: 'local', projectId: 'p1', name: 'repo', pathKey: '/src/repo', hostPath: '/src/repo', repoIdentity: repo })],
+        }),
+        bucket({
+          environmentId: 'node-1',
+          connectionId: 'cli-1',
+          label: 'build',
+          connection: 'offline',
+          checkouts: [checkout({ environmentId: 'node-1', connectionId: 'cli-1', projectId: 'p2', name: 'repo', pathKey: 'remote:cli-1:/srv/repo', hostPath: '/srv/repo', repoIdentity: repo })],
+        }),
+      ],
+    })
+    fireEvent.contextMenu(screen.getByText('repo'))
+    fireEvent.click(screen.getByText('Settle All Idle Sessions'))
+    expect(callbacks.onSettleAllIdleSessions).toHaveBeenCalledWith(['/src/repo'])
   })
 })

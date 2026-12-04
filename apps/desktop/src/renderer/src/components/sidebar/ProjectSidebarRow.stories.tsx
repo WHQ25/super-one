@@ -21,6 +21,7 @@ const callbacks = {
   onSwitchSession: () => {}, onPinSession: () => {}, onSettleSession: () => {},
   onRenameSession: () => {}, onDeleteSession: () => {}, onToggleExpand: () => {},
   onEditProject: () => {}, onRemoveProject: () => {}, onNewSession: () => {},
+  onSettleAllIdleSessions: () => {},
 }
 
 function Preview({ width = 280 }: { width?: number }) {

@@ -12,8 +12,11 @@ import { consumeDraftForSession } from '@/stores/chat-store/helpers/draft-promot
 import { hasFailedFirstSend } from '@/stores/chat-store/helpers/session-liveness'
 import { closeSessionBoundTabs } from '@/lib/session-bound-tabs'
 import { isRunningChildSettleError, removeSession, setSessionFlags, setSessionRead } from '@/lib/session-client'
+import { canSettleSession } from '@/lib/session-menu-items'
 import { withSessionSettlePending } from '@/lib/session-settle-pending'
+import { spawnChildTurnOpen } from '@/lib/spawn-child-turn'
 import { ACTIVE_SESSION_PAGE_SIZE, isListedSession } from '@/lib/session-list-ops'
+import { useRealtimeCallStore } from '@/stores/realtime-call'
 import { noteListedUnread, setUnseenCompleted } from '@/stores/chat-store/helpers/unseen-completed'
 import { traceSidebar } from './sidebar-trace'
 
@@ -623,21 +626,24 @@ export function useSidebarSessions({ currentFolder, selectedHostConnectionId, ho
     refreshFolderSessions(folderPath)
   }, [refreshPinned, refreshFolderSessions])
 
+  const applySettleSession = useCallback(async (folderPath: string, sessionId: string, settled: boolean) => {
+    await setSessionFlags(folderPath, sessionId, { isSettled: settled })
+    if (!settled) return
+    closeSessionBoundTabs(projectSessionKey(folderPath, sessionId))
+    useChatStore.setState((state) => setUnseenCompleted(state, folderPath, sessionId, false))
+    try {
+      await setSessionRead(folderPath, sessionId, true)
+    } catch (err) {
+      console.warn('[sidebar] setSessionRead failed:', err)
+    }
+  }, [])
+
   const handleSettleSession = useCallback(async (sessionId: string, settled: boolean, folderPath: string) => {
     // The spinner stays up through the list refresh. Clearing it when the flag
     // RPC returns would flash the check back while a remote list is still stale.
     await withSessionSettlePending(folderPath, sessionId, async () => {
       try {
-        await setSessionFlags(folderPath, sessionId, { isSettled: settled })
-        if (settled) {
-          closeSessionBoundTabs(projectSessionKey(folderPath, sessionId))
-          useChatStore.setState((state) => setUnseenCompleted(state, folderPath, sessionId, false))
-          try {
-            await setSessionRead(folderPath, sessionId, true)
-          } catch (err) {
-            console.warn('[sidebar] setSessionRead failed:', err)
-          }
-        }
+        await applySettleSession(folderPath, sessionId, settled)
       } catch (err) {
         console.warn('[sidebar] settle failed:', err)
         toast.error(isRunningChildSettleError(err) ? t('sidebar.contextMenu.settleBlocked') : (err instanceof Error ? err.message : String(err)))
@@ -646,7 +652,82 @@ export function useSidebarSessions({ currentFolder, selectedHostConnectionId, ho
       refreshPinned()
       refreshSettled()
     })
-  }, [refreshFolderSessions, refreshPinned, refreshSettled, t])
+  }, [applySettleSession, refreshFolderSessions, refreshPinned, refreshSettled, t])
+
+  const handleSettleAllIdleSessions = useCallback(async (folderPathsInput: string | readonly string[]) => {
+    const folderPaths = Array.from(new Set(
+      (typeof folderPathsInput === 'string' ? [folderPathsInput] : folderPathsInput).filter(Boolean),
+    ))
+    if (folderPaths.length === 0) return
+
+    const { listSessionsPage } = await import('@/lib/session-list-ops')
+    const realtimeCall = useRealtimeCallStore.getState()
+    const chatSessionsByProject = useChatStore.getState().projectSessions
+
+    let blockedCount = 0
+    let firstError: unknown = null
+
+    await Promise.all(folderPaths.map(async (folderPath) => {
+      try {
+        const projectId = hostProjectsRef.current.find((project) => project.path === folderPath)?.id ?? null
+        const allRoots: SessionHistoryEntry[] = []
+        let offset = 0
+        for (;;) {
+          const page = await listSessionsPage(folderPath, {
+            limit: ACTIVE_SESSION_PAGE_SIZE,
+            offset,
+            projectId,
+            rootsOnly: true,
+          })
+          allRoots.push(...page)
+          if (page.length < ACTIVE_SESSION_PAGE_SIZE) break
+          offset += page.length
+        }
+
+        const projSessions = chatSessionsByProject[folderPath]?._sessions
+        const realtimeChildId = realtimeCall.projectPath === folderPath && realtimeCall.sessionId && realtimeCall.state !== 'idle'
+          ? realtimeCall.sessionId
+          : null
+
+        const targets = dedupeSessions(allRoots).filter((session) => {
+          if (!isListedSession(session) || session.isPinned) return false
+          const entry = projSessions?.[session.sessionId]
+          const realtimeVoice = session.provider === 'codex'
+            && realtimeCall.projectPath === folderPath
+            && realtimeCall.sessionId === session.sessionId
+            && realtimeCall.state !== 'idle'
+          const childTurnOpen = spawnChildTurnOpen(projSessions, session.sessionId, realtimeChildId)
+          return canSettleSession(entry?.status, { realtimeVoice, childTurnOpen })
+        })
+
+        if (targets.length === 0) return
+
+        await Promise.all(targets.map((session) => withSessionSettlePending(folderPath, session.sessionId, async () => {
+          try {
+            await applySettleSession(folderPath, session.sessionId, true)
+          } catch (err) {
+            console.warn('[sidebar] settle all failed for session:', session.sessionId, err)
+            if (isRunningChildSettleError(err)) blockedCount += 1
+            else if (!firstError) firstError = err
+          }
+        })))
+
+        await refreshFolderSessions(folderPath)
+      } catch (err) {
+        console.warn('[sidebar] settle all failed for project:', folderPath, err)
+        if (!firstError) firstError = err
+      }
+    }))
+
+    refreshPinned()
+    refreshSettled()
+
+    if (firstError) {
+      toast.error(firstError instanceof Error ? firstError.message : String(firstError))
+    } else if (blockedCount > 0) {
+      toast.error(t('sidebar.contextMenu.settleBlocked'))
+    }
+  }, [applySettleSession, refreshFolderSessions, refreshPinned, refreshSettled, t])
 
   const executeDeleteSession = useCallback(async (target: { sessionId: string; folderPath: string }) => {
     const remote = parseRemoteProjectKey(target.folderPath)
@@ -732,6 +813,6 @@ export function useSidebarSessions({ currentFolder, selectedHostConnectionId, ho
     loadingFolders, folderSessionsRef,
     pinnedSessions, pinnedStatuses, settledSessions, settledHasMore, settledCounts, loadFolderSessions,
     loadMoreFolderSessions, loadChildSessions, loadMoreChildSessions, loadMoreSettledSessions, refreshFolderSessions, refreshPinned, handlePinSession,
-    handleSettleSession, executeDeleteSession,
+    handleSettleSession, handleSettleAllIdleSessions, executeDeleteSession,
   }
 }

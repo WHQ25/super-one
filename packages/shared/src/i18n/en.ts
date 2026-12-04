@@ -950,6 +950,7 @@ export type Messages = {
       unsettling: string
       /** Shown when settle is refused because a spawn child still has an open turn. */
       settleBlocked: string
+      settleAllIdleSessions: string
       markAsRead: string
       markAsUnread: string
       tags: string
@@ -7471,6 +7472,7 @@ export const en: Messages = {
       settling: 'Settling…',
       unsettling: 'Unsettling…',
       settleBlocked: 'Cannot settle while a child session is still running',
+      settleAllIdleSessions: 'Settle All Idle Sessions',
       markAsRead: 'Mark as Read',
       markAsUnread: 'Mark as Unread',
       tags: 'Tags',

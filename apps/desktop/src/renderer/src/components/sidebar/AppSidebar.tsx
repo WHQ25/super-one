@@ -264,7 +264,7 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
     loadingFolders, folderSessionsRef,
     pinnedSessions, pinnedStatuses, settledSessions, settledHasMore, settledCounts, loadFolderSessions,
     loadMoreFolderSessions, loadChildSessions, loadMoreChildSessions, loadMoreSettledSessions, refreshFolderSessions, refreshPinned, handlePinSession,
-    handleSettleSession, executeDeleteSession,
+    handleSettleSession, handleSettleAllIdleSessions, executeDeleteSession,
   } = useSidebarSessions({
     currentFolder,
     selectedHostConnectionId,
@@ -1109,6 +1109,7 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
           onEditProject={setEditProjectTarget}
           onRemoveProject={handleRemoveProject}
           onNewSession={handleNewSession}
+          onSettleAllIdleSessions={handleSettleAllIdleSessions}
           onRefreshEnvironment={refreshOneEnvironment}
           onToggleConnection={toggleEnvironmentConnection}
           onAddProject={(connectionId) => {
@@ -1214,6 +1215,7 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
                 onEditProject={setEditProjectTarget}
                 onRemoveProject={handleRemoveProject}
                 onNewSession={handleNewSession}
+                onSettleAllIdleSessions={handleSettleAllIdleSessions}
                 onRefreshEnvironment={refreshOneEnvironment}
                 onToggleConnection={toggleEnvironmentConnection}
                 onAddProject={(connectionId) => {
@@ -1286,6 +1288,7 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
                         onRenameSession={handleRequestRenameSession}
                         onDeleteSession={handleRequestDeleteSession}
                         onNewSession={handleNewSession}
+                        onSettleAllIdleSessions={handleSettleAllIdleSessions}
                         sessionPresentation={presenterFor(
                           localHoverEnvironment,
                           folder.name,

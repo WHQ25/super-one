@@ -2,7 +2,7 @@ import { listProjectAutomations, deleteProjectAutomation, runProjectAutomation, 
 import { memo, useMemo, useState, useEffect, useCallback, useRef, type RefObject } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useTranslation } from 'react-i18next'
-import { CalendarClock, ChevronRight, Folder, FolderOpen, FolderX, Loader2, Pencil, Play, Search, SquarePen, Trash2 } from 'lucide-react'
+import { CalendarClock, ChevronRight, CircleCheck, Folder, FolderOpen, FolderX, Loader2, Pencil, Play, Search, SquarePen, Trash2 } from 'lucide-react'
 import { IconButton } from '@superone/ui/components/ui/icon-button'
 import { AdaptiveContextMenu } from '@/components/AdaptiveContextMenu'
 import type { AdaptiveMenuEntry } from '@/lib/native-context-menu'
@@ -199,6 +199,7 @@ interface ProjectSidebarRowProps extends SessionRowCallbacks {
   onEditProject: (folder: RecentFolder) => void
   onRemoveProject: (folder: RecentFolder) => void
   onNewSession: (folderPath: string) => void
+  onSettleAllIdleSessions?: (folderPaths: string | readonly string[]) => void
   /** Dims the checkout and its sessions when that environment is offline. */
   offline?: boolean
   /**
@@ -283,6 +284,7 @@ export const ProjectSidebarRow = memo(function ProjectSidebarRow({
   onRenameSession,
   onDeleteSession,
   onNewSession,
+  onSettleAllIdleSessions,
   offline = false,
   repoIdentity,
   sessionPresentation,
@@ -643,6 +645,9 @@ export const ProjectSidebarRow = memo(function ProjectSidebarRow({
           ...(!offline
             ? [
                 { kind: 'item' as const, id: 'history', label: t('sidebar.contextMenu.sessionHistory'), icon: Search, onSelect: openHistory },
+                ...(onSettleAllIdleSessions
+                  ? [{ kind: 'item' as const, id: 'settle-all-idle', label: t('sidebar.contextMenu.settleAllIdleSessions'), icon: CircleCheck, onSelect: () => onSettleAllIdleSessions(folder.path) }]
+                  : []),
               ]
             : []),
           // Gated on !missing: with the root gone there is nothing

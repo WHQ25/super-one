@@ -321,3 +321,33 @@ it('marks a remote folder loading until its session list returns', async () => {
   await act(async () => { pending.resolve(sessionFixtures.byFolder[FOLDER]); await load })
   expect(result.current.loadingFolders[REMOTE]).toBeUndefined()
 })
+
+it('settles all idle non-pinned sessions in a project and skips pinned and running ones', async () => {
+  const { result } = setup()
+  const sessions = [
+    { sessionId: 'idle-1', title: 'Idle 1', lastActiveAt: '2026-10-10T00:00:00.000Z', messageCount: 1, provider: 'claude' as const },
+    { sessionId: 'pinned-1', title: 'Pinned', lastActiveAt: '2026-10-10T00:00:00.000Z', messageCount: 1, provider: 'claude' as const, isPinned: true },
+    { sessionId: 'running-1', title: 'Running', lastActiveAt: '2026-10-10T00:00:00.000Z', messageCount: 1, provider: 'claude' as const },
+    { sessionId: 'parent-1', title: 'Parent', lastActiveAt: '2026-10-10T00:00:00.000Z', messageCount: 1, provider: 'claude' as const },
+    { sessionId: 'idle-2', title: 'Idle 2', lastActiveAt: '2026-10-10T00:00:00.000Z', messageCount: 1, provider: 'claude' as const },
+  ]
+  mockEnvironment.listSessions.mockResolvedValue(sessions)
+  mockEnvironment.setSessionUiFlags.mockClear()
+  mockEnvironment.setSessionRead.mockClear()
+
+  const project = chatState.projectSessions[FOLDER] as {
+    _sessions: Record<string, { status: string; _parentSessionId?: string | null }>
+  }
+  project._sessions['running-1'] = { status: 'streaming' }
+  project._sessions['child-1'] = { status: 'streaming', _parentSessionId: 'parent-1' }
+
+  await act(async () => {
+    await result.current.handleSettleAllIdleSessions(FOLDER)
+  })
+
+  expect(mockEnvironment.setSessionUiFlags).toHaveBeenCalledTimes(2)
+  expect(mockEnvironment.setSessionUiFlags).toHaveBeenCalledWith('local', 'idle-1', { isSettled: true })
+  expect(mockEnvironment.setSessionUiFlags).toHaveBeenCalledWith('local', 'idle-2', { isSettled: true })
+  expect(mockEnvironment.setSessionRead).toHaveBeenCalledWith('local', 'idle-1', true)
+  expect(mockEnvironment.setSessionRead).toHaveBeenCalledWith('local', 'idle-2', true)
+})

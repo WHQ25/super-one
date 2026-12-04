@@ -1,7 +1,4 @@
 import { generatePairCode, newPairRoomKeys, readPairQr, type PairRoom } from '@superone/relay-client'
-import { openNodeDatabase } from '@superone/runtime/db/database'
-import { convertLegacyPairing } from '@superone/runtime/mesh/admission'
-import { resolveMeshDbPath } from '@superone/runtime/mesh/db-path'
 import { startMeshAdmit, startMeshJoin } from '@superone/runtime/mesh/join'
 import { rawPublicKeyFromPem } from '@superone/runtime/mesh/sign'
 import { meshStatus } from '@superone/runtime/mesh/store'
@@ -165,36 +162,4 @@ export async function runDesktopMeshJoin(opts: {
     openSocket: openPairRoomSocket,
   })
   await room.done
-}
-
-export function convertLegacyControllerById(nodeHome: string, clientSessionId: string, fallbackName: string): boolean {
-  const db = openNodeDatabase(resolveMeshDbPath(nodeHome))
-  let row: {
-    client_session_id: string
-    device_public_key_pem: string
-    device_public_key_fingerprint: string
-    label: string | null
-    revoked_at: number | null
-  } | undefined
-  try {
-    row = db.prepare(
-      `SELECT client_session_id, device_public_key_pem, device_public_key_fingerprint, label, revoked_at
-       FROM client_sessions WHERE client_session_id = ?`,
-    ).get(clientSessionId) as typeof row
-  } finally {
-    db.close()
-  }
-  if (!row || row.revoked_at != null) return false
-  const publicKeyHex = Buffer.from(rawPublicKeyFromPem(row.device_public_key_pem)).toString('hex')
-  const key = row.device_public_key_fingerprint.toLowerCase()
-  const result = convertLegacyPairing(nodeHome, {
-    key,
-    publicKey: publicKeyHex,
-    environmentId: `desktop-${key.slice(0, 12)}`,
-    name: row.label?.trim() || fallbackName || key.slice(0, 8),
-    kind: 'desktop',
-    legacy: [row.device_public_key_fingerprint],
-    clientSessionId: row.client_session_id,
-  })
-  return result.committed
 }

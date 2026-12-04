@@ -103,7 +103,6 @@ export interface PhoneMeshAccept {
   admits?(fingerprint: string): boolean
   onAccepted?(decision: MeshClientDecision): void
   onClientRoster?(roster: unknown[]): void
-  refuseLegacyKey?(keyId: string): boolean
 }
 
 export class PhoneHandshake {
@@ -149,7 +148,6 @@ export class PhoneHandshake {
       const found: { device: PhoneKey | null } = { device: null }
       try {
         const accept = acceptClientHello(msg, (keyId) => {
-          if (this.mesh?.refuseLegacyKey?.(keyId)) return null
           const device = this.resolve(keyId)
           found.device = device && (this.expectedDeviceId === undefined || device.deviceId === this.expectedDeviceId) ? device : null
           return found.device?.secretHex ?? null

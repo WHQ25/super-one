@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { AlertTriangle, Download, LayoutGrid, Link2, Monitor, Orbit, Plus, QrCode, Smartphone, Sparkles, Terminal } from 'lucide-react'
+import { AlertTriangle, Download, LayoutGrid, Link2, Monitor, Orbit, Plus, QrCode, Smartphone, Terminal } from 'lucide-react'
 import type { EnvironmentListItem } from '@superone/shared/environment'
 import type { NodeHostController, PairedDevice } from '@superone/shared/agent-types'
 import type { MeshDevicesSnapshot, MeshJoinInput } from '@superone/shared/mesh/devices-view'
@@ -101,15 +101,14 @@ export function UnifiedMeshRemotePage() {
         toast.success(t('settings.remote.mesh.admit.admittedSuccess'))
         void refreshAll(true)
       } else {
-        setAdmitState((prev) => ({
+        setAdmitState({
           step: 'failed',
-          hint: prev.step !== 'idle' ? prev.hint : undefined,
           message: event.reason === 'expired'
             ? t('settings.remote.mesh.admit.expired')
             : event.reason === 'rejected'
               ? t('settings.remote.mesh.admit.rejected')
               : t('settings.remote.mesh.admit.failed', { message: event.message ?? '' }),
-        }))
+        })
       }
     })
     return () => {
@@ -154,15 +153,14 @@ export function UnifiedMeshRemotePage() {
     }
   }, [])
 
-  const openAdmitDialog = useCallback(async (hint?: string) => {
-    setAdmitState({ step: 'starting', hint })
+  const openAdmitDialog = useCallback(async () => {
+    setAdmitState({ step: 'starting' })
     try {
       const session = await window.app.startMeshAdmit()
-      setAdmitState({ step: 'ready', session, hint })
+      setAdmitState({ step: 'ready', session })
     } catch (err) {
       setAdmitState({
         step: 'failed',
-        hint,
         message: err instanceof Error ? err.message : String(err),
       })
     }
@@ -172,32 +170,6 @@ export function UnifiedMeshRemotePage() {
     void window.app.cancelMeshAdmit?.()
     setAdmitState({ step: 'idle' })
   }, [])
-
-  const handleUpgradeLegacy = useCallback(async (node: MeshTreeNode) => {
-    if (node.nodeKind !== 'legacy-phone' && node.nodeKind !== 'legacy-controller') return
-    const source = node.nodeKind === 'legacy-phone' ? 'phone' : 'controller'
-    const id = node.nodeKind === 'legacy-phone' ? node.pairedPhone?.id : node.controller?.id
-    if (!id) return
-    setBusy(true)
-    try {
-      const result = await window.app.upgradeLegacyDeviceToMesh({ source, id, name: node.name })
-      setMesh(result.snapshot)
-      if (result.mode === 'converted') {
-        toast.success(t('settings.remote.mesh.upgradeConverted', { name: node.name }))
-        await refreshAll(true)
-      } else {
-        setAdmitState({
-          step: 'ready',
-          session: result.admit,
-          hint: t('settings.remote.mesh.upgradeAdmitHint', { name: node.name }),
-        })
-      }
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err))
-    } finally {
-      setBusy(false)
-    }
-  }, [refreshAll, t])
 
   const handleJoinSubmit = useCallback(async (input: MeshJoinInput) => {
     setBusy(true)
@@ -330,22 +302,6 @@ export function UnifiedMeshRemotePage() {
         )}
       </div>
 
-      {tree.onlineLegacyUpgradeCandidates.length > 0 && (
-        <Button
-          data-mesh-upgrade-banner=""
-          size="sm"
-          className="pointer-events-auto absolute right-4 bottom-15 z-20 gap-1.5 shadow-md"
-          disabled={busy}
-          onClick={() => {
-            const first = tree.allNodes.get(tree.onlineLegacyUpgradeCandidates[0]!.nodeId)
-            if (first) void handleUpgradeLegacy(first)
-          }}
-        >
-          <Sparkles className="size-3.5" />
-          {t('settings.remote.mesh.upgradeBannerAction')}
-        </Button>
-      )}
-
       {viewMode === 'grid' ? (
         <MeshDeviceGridView
           tree={tree}
@@ -364,7 +320,6 @@ export function UnifiedMeshRemotePage() {
           lanActive={remoteStatus.lanActive}
           busy={busy}
           onSelect={setSelectedNodeId}
-          onUpgradeLegacy={(node) => void handleUpgradeLegacy(node)}
           onInviteMesh={() => void openAdmitDialog()}
           onJoinMesh={() => setJoinOpen(true)}
         />
@@ -400,7 +355,6 @@ export function UnifiedMeshRemotePage() {
           },
           onRequestRemoveMember: (node) => setConfirmAction({ type: 'remove', node }),
           onRequestHandover: (node) => setConfirmAction({ type: 'handover', node }),
-          onUpgradeLegacy: (node) => void handleUpgradeLegacy(node),
           onSetLegacyPhoneEnabled: (id, enabled) => {
             void window.app.setPairedDeviceEnabled(id, enabled).then(() => refreshAll())
           },
@@ -447,7 +401,7 @@ export function UnifiedMeshRemotePage() {
       <MeshAdmitDialog
         state={admitState}
         onClose={closeAdmitDialog}
-        onRetry={() => void openAdmitDialog(admitState.step !== 'idle' ? admitState.hint : undefined)}
+        onRetry={() => void openAdmitDialog()}
       />
 
       <MeshJoinDialog

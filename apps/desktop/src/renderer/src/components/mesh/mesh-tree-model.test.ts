@@ -9,7 +9,7 @@ const STUDIO_KEY = 'bb'.repeat(32)
 const GPU_KEY = 'cc'.repeat(32)
 
 describe('buildReachableDeviceTree', () => {
-  it('centers on this device, nests multi-hop members, deduplicates matched environments, and surfaces online legacy upgrade candidates', () => {
+  it('centers on this device, nests multi-hop members, and deduplicates matched environments', () => {
     const mesh: MeshDevicesSnapshot = {
       inMesh: true,
       meshId: SELF_KEY,
@@ -86,7 +86,5 @@ describe('buildReachableDeviceTree', () => {
     const studioNode = tree.allNodes.get(`mesh:${STUDIO_KEY}`)!
     expect(studioNode.name).toBe('Mac Studio Live')
     expect(studioNode.children.map((c) => c.name)).toEqual(['GPU Node', 'Whisper Box'])
-
-    expect(tree.onlineLegacyUpgradeCandidates.map((c) => c.id)).toEqual(['phone-1', 'ctrl-1'])
   })
 })

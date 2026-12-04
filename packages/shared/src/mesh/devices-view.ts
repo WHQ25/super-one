@@ -51,16 +51,6 @@ export interface MeshJoinInput {
   code?: string
 }
 
-export interface MeshLegacyUpgradeInput {
-  source: 'phone' | 'controller'
-  id: string
-  name: string
-}
-
-export type MeshLegacyUpgradeResult =
-  | { mode: 'converted'; snapshot: MeshDevicesSnapshot }
-  | { mode: 'admit-room'; admit: MeshAdmitSession; snapshot: MeshDevicesSnapshot }
-
 export interface MeshAdminRemoval {
   admin: string
   admitted: string[]
@@ -100,7 +90,7 @@ export interface MeshDeniedCapability {
   reason: string
 }
 
-export type MeshAdmissionStep = 'create' | 'join' | 'offer' | 'confirm'
+export type MeshAdmissionStep = 'create' | 'join' | 'confirm'
 export type MeshAdmissionState = 'ready' | 'error' | 'expired-code'
 
 export interface MeshAdmissionView {

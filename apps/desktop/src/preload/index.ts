@@ -2034,8 +2034,6 @@ const appAPI = {
     ipcRenderer.invoke(AgentIpcChannels.MESH_JOIN, input),
   handoverMesh: (toFingerprint: string) =>
     ipcRenderer.invoke(AgentIpcChannels.MESH_HANDOVER, toFingerprint),
-  upgradeLegacyDeviceToMesh: (input: { source: 'phone' | 'controller'; id: string; name: string }) =>
-    ipcRenderer.invoke(AgentIpcChannels.MESH_UPGRADE_LEGACY, input),
   listNodeHostControllers: () =>
     ipcRenderer.invoke(AgentIpcChannels.NODE_HOST_CONTROLLERS),
   removeNodeHostController: (id: string) =>

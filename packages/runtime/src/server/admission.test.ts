@@ -1,32 +1,21 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import WebSocket from 'ws'
 import { afterEach, describe, expect, it } from 'vitest'
-import { setCryptoBackend } from '@superone/relay-client'
-import { nodeChannelCrypto } from '@superone/relay-client/node-crypto'
 import { generatePairCode, joinPairRoom, newPairRoomKeys } from '@superone/relay-client/pair-room'
-import {
-  deriveIssuedChannelSecret,
-  issueChannelCredential,
-  type ChannelCredential,
-} from '@superone/relay-client/secure-channel'
 import {
   ALL_AUTH_SCOPES,
   builtinToolClass,
-  capabilitiesInEverything,
   HOST_ACTION_TOOL_GROUPS,
   type BuiltinToolClass,
   type ExecutionEnvironmentDescriptor,
 } from '@superone/shared/environment'
 import { HOST_ACTION_SUPERONE_TOOL_DESCRIPTORS } from '@superone/shared/environment/host-action-superone-descriptors'
-import { generateEd25519KeyPair, verifyPayload } from '../crypto/crypto-util'
+import { generateEd25519KeyPair } from '../crypto/crypto-util'
 import { openNodeDatabase } from '../db/database'
 import {
   acceptMeshJoin,
   applyAcceptedJoin,
-  convertLegacyPairing,
-  learnMeshRecords,
   signMeshJoin,
   type MeshJoinBody,
 } from '../mesh/admission'
@@ -35,36 +24,27 @@ import { replaceMeshDocument } from '../mesh/store'
 import { readSessionLog, readSessionSeen } from '../mesh/client-state'
 import { listCapabilityGrants, replaceCapabilityGrants } from '../mesh/grants'
 import { executeSessionHostTool } from '../mesh/host-tools'
-import { legacyKeyRefused } from '../mesh/legacy-refusals'
 import { meshMemberKeepsListener, nodeHostStaysUp } from '../mesh/listener'
 import { pathIsLocalToMember, producerOfPath, recordProducedPath } from '../mesh/produced-path'
-import { createMeshChannelAccept } from '../mesh/channel-accept'
 import {
   addMeshMember,
   createMesh,
-  installMeshDocument,
   meshStatus,
   readMeshDocument,
-  removeMeshMember,
 } from '../mesh/store'
 import { EventLog } from '../session/event-log'
 import { createSqliteHostActionStore } from '../session/host-action-store'
 import { createSimulatedTurnRunner, SessionRuntime, type LeaseGuard } from '../session/session-runtime'
 import { createSqliteSessionStore } from '../session/sqlite-session-store'
 import { AuthService, type AuthenticatedClient } from './auth-service'
-import { loadOrCreateChannelRoot, loadOrCreateIdentity } from './identity'
+import { loadOrCreateIdentity } from './identity'
 import { dispatchRpc } from './rpc-dispatch'
 import type { HostRpcContext } from './rpc-context'
-import { rpcSurface, startNodeServer, type NodeServerHandle } from './node-server'
-import { establishSecureChannel } from './secure-channel-client'
+import { rpcSurface } from './node-server'
 
 const dirs: string[] = []
-const servers: NodeServerHandle[] = []
-const sockets: WebSocket[] = []
 
-afterEach(async () => {
-  for (const ws of sockets.splice(0)) ws.terminate()
-  while (servers.length) await servers.pop()?.close()
+afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
 })
 
@@ -183,7 +163,6 @@ async function forgedJoin(adminHome: string, meshId: string): Promise<Error> {
     name: 'forged',
     kind: 'node',
     environmentId: 'env-forged',
-    legacy: [],
   }
   const signature = signMeshJoin(joiner.privateKeyPem, body)
   const forged = signature.slice(0, 8) + (signature[8] === 'A' ? 'B' : 'A') + signature.slice(9)
@@ -219,156 +198,7 @@ function idempotent(ctx: HostRpcContext, key: string): HostRpcContext {
   } as HostRpcContext
 }
 
-async function handshake(url: string, credential: ChannelCredential) {
-  const ws = new WebSocket(url)
-  sockets.push(ws)
-  await new Promise<void>((resolve, reject) => {
-    ws.once('open', () => resolve())
-    ws.once('error', reject)
-  })
-  try {
-    return await establishSecureChannel(ws, credential, 5_000)
-  } finally {
-    ws.close()
-  }
-}
-
 describe('mesh admission', () => {
-  it('converts a legacy pairing in one commit and refuses the pairing secret afterwards', async () => {
-    setCryptoBackend(nodeChannelCrypto())
-    const homeA = tempHome('superone-admit-a-')
-    const homeB = tempHome('superone-admit-b-')
-    const identityA = loadOrCreateIdentity(homeA, 'owner-a')
-    const identityB = loadOrCreateIdentity(homeB, 'owner-b')
-    const authA = new AuthService(openNodeDatabase(join(homeA, 'state.sqlite')), identityA)
-    const authB = new AuthService(openNodeDatabase(join(homeB, 'state.sqlite')), identityB)
-    const rootA = loadOrCreateChannelRoot(homeA)
-    const rootB = loadOrCreateChannelRoot(homeB)
-    const device = generateEd25519KeyPair()
-    const pairingA = authA.createPairingToken()
-    const pairingB = authB.createPairingToken()
-    const sessionA = authA.exchangePairingToken({ pairingToken: pairingA.token, devicePublicKeyPem: device.publicKeyPem, label: 'phone' })
-    const sessionB = authB.exchangePairingToken({ pairingToken: pairingB.token, devicePublicKeyPem: device.publicKeyPem, label: 'phone' })
-    const credentialA = issueChannelCredential(rootA, pairingA.tokenId)
-    const credentialB = issueChannelCredential(rootB, pairingB.tokenId)
-    let meshOnB = true
-    const serverA = await startNodeServer({
-      identity: identityA,
-      auth: authA,
-      bindHost: '127.0.0.1',
-      bindPort: 0,
-      dispatchRpc: async () => ({ result: { ok: true } }),
-      createRpcContext: () => ({}) as never,
-      onClientDisconnected: () => {},
-      verifyDeviceProof: verifyPayload,
-      secureChannel: {
-        resolveSecret: (keyId) => deriveIssuedChannelSecret(rootA, keyId),
-        mesh: createMeshChannelAccept({
-          nodeHome: homeA,
-          privateKeyPem: identityA.privateKeyPem,
-          enabled: () => true,
-        }),
-      },
-    })
-    const serverB = await startNodeServer({
-      identity: identityB,
-      auth: authB,
-      bindHost: '127.0.0.1',
-      bindPort: 0,
-      dispatchRpc: async () => ({ result: { ok: true } }),
-      createRpcContext: () => ({}) as never,
-      onClientDisconnected: () => {},
-      verifyDeviceProof: verifyPayload,
-      secureChannel: {
-        resolveSecret: (keyId) => deriveIssuedChannelSecret(rootB, keyId),
-        mesh: createMeshChannelAccept({
-          nodeHome: homeB,
-          privateKeyPem: identityB.privateKeyPem,
-          enabled: () => meshOnB,
-        }),
-      },
-    })
-    servers.push(serverA, serverB)
-    const urlA = `${serverA.url.replace(/^http/, 'ws')}/ws`
-    const urlB = `${serverB.url.replace(/^http/, 'ws')}/ws`
-
-    expect((await handshake(urlA, credentialA)).ready).toMatchObject({ type: 'channel_ready' })
-    expect((await handshake(urlB, credentialB)).ready).toMatchObject({ type: 'channel_ready' })
-    expect(deriveIssuedChannelSecret(rootA, pairingA.tokenId)).toBeTruthy()
-    expect(deriveIssuedChannelSecret(rootB, pairingB.tokenId)).toBeTruthy()
-
-    createMesh(homeA, { name: 'owner' })
-    const db = openNodeDatabase(join(homeA, 'state.sqlite'))
-    db.prepare(
-      `INSERT INTO sessions (
-        session_id, project_id, harness_id, provider_id, status, transcript_json, created_at, updated_at, controller_client_session_id
-      ) VALUES ('s1', 'p1', 'codex', 'default', 'idle', '[]', ?, ?, ?)`,
-    ).run(1, 1, sessionA.clientSessionId)
-    db.prepare(
-      `INSERT INTO control_leases (
-        resource_key, lease_id, resource_json, holder_client_id, generation, expires_at, epoch
-      ) VALUES ('env:s1', 'L', '{}', ?, 'g', ?, '1')`,
-    ).run(sessionA.clientSessionId, Date.now() + 60_000)
-    db.close()
-
-    const conversion = {
-      key: device.fingerprint,
-      publicKey: device.publicKeyRaw.toString('hex'),
-      environmentId: 'env-converted-phone',
-      name: 'phone',
-      kind: 'phone',
-      legacy: [pairingA.tokenId, pairingB.tokenId, device.fingerprint],
-      clientSessionId: sessionA.clientSessionId,
-    }
-    expect(convertLegacyPairing(homeA, conversion, { interruptBeforeCommit: true })).toEqual({ committed: false })
-    expect(meshStatus(homeA).members).toHaveLength(1)
-    expect(authA.isRevoked(sessionA.clientSessionId)).toBe(false)
-    expect(legacyKeyRefused(homeA, pairingA.tokenId)).toBe(false)
-    expect((await handshake(urlA, credentialA)).ready).toMatchObject({ type: 'channel_ready' })
-
-    const converted = convertLegacyPairing(homeA, conversion)
-    expect(converted.committed).toBe(true)
-    if (!converted.committed) return
-    const grants = listCapabilityGrants(homeA, device.fingerprint)
-    expect(grants).toHaveLength(capabilitiesInEverything().length)
-    expect(grants.map((grant) => grant.capability)).toContain('agent')
-    expect(grants.map((grant) => grant.capability)).not.toContain('access')
-    const check = openNodeDatabase(join(homeA, 'state.sqlite'))
-    const movedSession = check.prepare(`SELECT controller_client_session_id FROM sessions WHERE session_id = 's1'`).get() as { controller_client_session_id: string }
-    const movedLease = check.prepare(`SELECT holder_client_id FROM control_leases WHERE lease_id = 'L'`).get() as { holder_client_id: string }
-    check.close()
-    expect(movedSession.controller_client_session_id).toBe(converted.clientSessionId)
-    expect(movedLease.holder_client_id).toBe(converted.clientSessionId)
-    expect(authA.isRevoked(sessionA.clientSessionId)).toBe(true)
-    expect(meshStatus(homeA).members?.some((member) => member.key === device.fingerprint)).toBe(true)
-    await expect(handshake(urlA, credentialA)).rejects.toMatchObject({ code: 'unauthorized' })
-    await expect(handshake(urlA, credentialA)).rejects.toThrow(/channel_auth_failed/)
-    expect(deriveIssuedChannelSecret(rootA, pairingA.tokenId)).toBeTruthy()
-
-    expect((await handshake(urlB, credentialB)).ready).toMatchObject({ type: 'channel_ready' })
-    const learned = readMeshDocument(homeA)
-    expect(learned).toBeTruthy()
-    installMeshDocument(homeB, learned!)
-    expect(legacyKeyRefused(homeB, pairingB.tokenId)).toBe(true)
-    expect(authB.isRevoked(sessionB.clientSessionId)).toBe(true)
-    await expect(handshake(urlB, credentialB)).rejects.toThrow(/channel_auth_failed/)
-
-    meshOnB = false
-    expect((await handshake(urlB, credentialB)).ready).toMatchObject({ type: 'channel_ready' })
-    meshOnB = true
-    await expect(handshake(urlB, credentialB)).rejects.toThrow(/channel_auth_failed/)
-
-    const before = readMeshDocument(homeA)!.records.length
-    removeMeshMember(homeA, { key: device.fingerprint, epoch: 1 })
-    const removal = readMeshDocument(homeA)!.records.slice(before)
-    expect(removal.some((record) => record.typ === 'removal')).toBe(true)
-    learnMeshRecords(homeB, removal)
-    expect(legacyKeyRefused(homeA, pairingA.tokenId)).toBe(true)
-    expect(legacyKeyRefused(homeB, pairingB.tokenId)).toBe(true)
-    await expect(handshake(urlA, credentialA)).rejects.toThrow(/channel_auth_failed/)
-    await expect(handshake(urlB, credentialB)).rejects.toThrow(/channel_auth_failed/)
-  }, 30_000)
-
   it('admits a joiner from the pairing-room confirmation and grants the admin only access', () => {
     const adminHome = tempHome('superone-join-admin-')
     const joinerHome = tempHome('superone-join-device-')
@@ -389,7 +219,6 @@ describe('mesh admission', () => {
       name: 'new-desktop',
       kind: 'desktop',
       environmentId: 'env-joined-desktop',
-      legacy: [],
     }
     const signature = signMeshJoin(joiner.privateKeyPem, body)
     expect(() => acceptMeshJoin(adminHome, { ...body, code: '12', signature })).toThrow(/six digits/)
@@ -462,34 +291,24 @@ describe('mesh admission', () => {
     expect(rosterRows()).toEqual([newMeshId])
   })
 
-  it('repairs the roster file from sqlite when publication is interrupted', () => {
-    const home = tempHome('superone-convert-crash-')
+  it('repairs a stale roster file from sqlite', () => {
+    const home = tempHome('superone-roster-repair-')
     createMesh(home, { name: 'owner' })
+    const rosterPath = join(home, 'secrets', 'mesh-roster.json')
+    const stale = readFileSync(rosterPath, 'utf8')
     const device = generateEd25519KeyPair()
-    const legacy = 'legacy-crash-token'
-    const crashed = convertLegacyPairing(home, {
+    addMeshMember(home, {
       key: device.fingerprint,
       publicKey: device.publicKeyRaw.toString('hex'),
-      environmentId: 'env-crash-phone',
+      environmentId: 'env-repaired-phone',
       name: 'phone',
       kind: 'phone',
-      legacy: [legacy],
-      clientSessionId: 'old-session',
-    }, { interruptBeforeRosterFile: true })
-    expect(crashed).toMatchObject({ committed: true, published: false })
-    const rosterPath = join(home, 'secrets', 'mesh-roster.json')
+    })
+    writeFileSync(rosterPath, stale)
+    utimesSync(rosterPath, new Date(0), new Date(0))
     expect(readFileSync(rosterPath, 'utf8')).not.toContain(device.fingerprint)
-    const db = openNodeDatabase(join(home, 'state.sqlite'))
-    const row = db.prepare(`SELECT records_json FROM mesh_roster`).get() as { records_json: string }
-    db.close()
-    expect(row.records_json).toContain(device.fingerprint)
-    const grants = listCapabilityGrants(home, device.fingerprint).map((grant) => grant.capability)
-    expect(grants).toHaveLength(capabilitiesInEverything().length)
-    expect(grants).not.toContain('access')
-    expect(legacyKeyRefused(home, legacy)).toBe(false)
     expect(readMeshDocument(home)?.records.some((record) => record.typ === 'entry' && record.key === device.fingerprint)).toBe(true)
     expect(readFileSync(rosterPath, 'utf8')).toContain(device.fingerprint)
-    expect(legacyKeyRefused(home, legacy)).toBe(true)
     expect(meshStatus(home).members?.some((member) => member.key === device.fingerprint)).toBe(true)
   })
 

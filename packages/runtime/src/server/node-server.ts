@@ -143,12 +143,6 @@ function surfaceForEntryKind(kind: string | null | undefined): ClientSurface {
   return kind === 'phone' ? 'phone' : 'desktop'
 }
 
-function pairingKeyId(msg: unknown): string | null {
-  if (!msg || typeof msg !== 'object') return null
-  const keyId = (msg as { keyId?: unknown }).keyId
-  return typeof keyId === 'string' ? keyId : null
-}
-
 /** A member's roster frame. With the mesh setting off it is not one, and reaches the frame handler as before. */
 function takeClientRoster(payload: unknown, channelOpts: NodeSecureChannelOptions): boolean {
   if (channelOpts.mesh?.enabled() !== true) return false
@@ -396,10 +390,6 @@ export async function startNodeServer<C extends NodeRpcRequestContext = RpcConte
               accept = { v: 2, finish: mesh.finish }
               ws.send(JSON.stringify(mesh.challenge))
               return
-            }
-            const keyId = pairingKeyId(msg)
-            if (keyId && channelOpts.mesh?.refuseLegacyKey?.(keyId)) {
-              throw new SecureChannelError('channel_auth_failed', 'pairing secret refused')
             }
             const pairing = acceptClientHello(msg, (keyIdOf) => channelOpts.resolveSecret(keyIdOf))
             accept = { v: 1, finish: pairing.finish }

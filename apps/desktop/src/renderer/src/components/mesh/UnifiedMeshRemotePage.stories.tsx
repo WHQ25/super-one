@@ -154,24 +154,6 @@ const meta: Meta<typeof UnifiedMeshRemotePage> = {
     mockIpc('app', 'onMeshAdmitEvent', () => () => {})
     mockIpc('app', 'joinMesh', async () => currentMesh)
     mockIpc('app', 'handoverMesh', async () => ({ ...currentMesh, isOwner: false }))
-    mockIpc('app', 'upgradeLegacyDeviceToMesh', async (raw: unknown) => {
-      const input = raw as { source: 'phone' | 'controller'; id: string; name: string }
-      if (input.source === 'controller') {
-        controllers = controllers.filter((c) => c.id !== input.id)
-        return { mode: 'converted', snapshot: currentMesh }
-      }
-      return {
-        mode: 'admit-room',
-        admit: {
-          qrUrl: `superone://mesh?channel=up-1&key=${'ab'.repeat(32)}&relay=wss://relay.superone.dev&mesh=${SELF_KEY}&to=${SELF_KEY}&server=${STUDIO_KEY}&code=619204`,
-          code: '619204',
-          cliCommand: `superone mesh join --relay wss://relay.superone.dev --room up-1 --temp-key ${'ab'.repeat(32)} --mesh-id ${SELF_KEY} --code 619204`,
-          channelId: 'up-1',
-          relayUrl: 'wss://relay.superone.dev',
-        },
-        snapshot: currentMesh,
-      }
-    })
     mockIpc('app', 'listPairedDevices', async () => devices)
     mockIpc('app', 'setPairedDeviceEnabled', async () => undefined)
     mockIpc('app', 'removePairedDevice', async (id: unknown) => { devices = devices.filter((d) => d.id !== id) })

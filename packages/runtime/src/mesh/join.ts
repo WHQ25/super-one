@@ -32,7 +32,6 @@ function parseIncomingJoinBody(raw: Record<string, unknown>): (MeshJoinBody & { 
   ) {
     return null
   }
-  const legacy = Array.isArray(raw.legacy) ? raw.legacy.filter((item): item is string => typeof item === 'string') : []
   return {
     meshId: raw.meshId,
     roomId: raw.roomId,
@@ -42,12 +41,11 @@ function parseIncomingJoinBody(raw: Record<string, unknown>): (MeshJoinBody & { 
     name: raw.name,
     kind: raw.kind,
     environmentId: raw.environmentId,
-    legacy,
     signature: raw.signature,
   }
 }
 
-function roomBody(nodeHome: string, room: MeshJoinRoom, legacy: string[]): MeshJoinBody & { signature: string } {
+function roomBody(nodeHome: string, room: MeshJoinRoom): MeshJoinBody & { signature: string } {
   const identity = loadOrCreateIdentity(nodeHome)
   const body: MeshJoinBody = {
     meshId: room.meshId,
@@ -58,17 +56,16 @@ function roomBody(nodeHome: string, room: MeshJoinRoom, legacy: string[]): MeshJ
     name: identity.label || 'device',
     kind: 'node',
     environmentId: identity.environmentId,
-    legacy,
   }
   return { ...body, signature: signMeshJoin(identity.privateKeyPem, body) }
 }
 
 export function startMeshJoin(
   nodeHome: string,
-  room: MeshJoinRoom & { name?: string; kind?: string; legacy?: string[] },
+  room: MeshJoinRoom & { name?: string; kind?: string },
 ): PairRoom<{ document: ReturnType<typeof readMeshDocument>; adminFingerprint: string; status: MeshStatus }> {
   const identity = loadOrCreateIdentity(nodeHome)
-  const signed = roomBody(nodeHome, room, room.legacy ?? [])
+  const signed = roomBody(nodeHome, room)
   if (room.name) signed.name = room.name
   if (room.kind) signed.kind = room.kind
   signed.signature = signMeshJoin(identity.privateKeyPem, {
@@ -80,7 +77,6 @@ export function startMeshJoin(
     name: signed.name,
     kind: signed.kind,
     environmentId: signed.environmentId,
-    legacy: signed.legacy,
   })
   const joined = joinPairRoom<{ document: MeshRosterDocument; adminFingerprint: string }>({
     relayUrl: room.relayUrl,

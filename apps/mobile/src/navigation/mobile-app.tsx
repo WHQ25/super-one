@@ -1393,15 +1393,11 @@ export function MobileApp() {
         const qr = parsePhoneMeshJoinQr(raw)
         const activeDeviceId = deviceId || await loadOrCreateMobileId()
         if (!deviceId) setDeviceId(activeDeviceId)
-        const legacyIds = (await loadPairings(kv))
-          .map((row) => row.keyId)
-          .filter((id): id is string => typeof id === 'string' && id.length > 0 && !id.startsWith('mesh:'))
         pairingCancelledRef.current = false
         const { code: c, done } = await startPhoneMeshJoin({
           qr,
           name: getMobileDeviceName(),
           environmentId: activeDeviceId,
-          legacy: legacyIds,
           openSocket: (url) => {
             const socket = new WebSocket(url)
             pairingSocketRef.current = socket

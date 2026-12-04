@@ -2,7 +2,6 @@ import { createPublicKey } from 'node:crypto'
 import type { MeshClientDecision } from '@superone/relay-client/mesh-channel'
 import { fingerprintPublicKey, loadPrivateKey, publicKeyToRaw } from '../crypto/crypto-util'
 import { decideMeshClient, type MeshProof, type MeshSessionHold } from './channel-decision'
-import { legacyKeyRefused } from './legacy-refusals'
 import { rawPrivateKeyFromPem } from './sign'
 import { meshStatus, readMeshDocument } from './store'
 
@@ -19,7 +18,6 @@ export interface MeshChannelAccept {
   admits(fingerprint: string): boolean
   onAccepted?(decision: MeshClientDecision): void
   onClientRoster?(roster: unknown[]): void
-  refuseLegacyKey?(keyId: string): boolean
 }
 
 export function createMeshChannelAccept(input: {
@@ -73,9 +71,5 @@ export function createMeshChannelAccept(input: {
     },
     onAccepted: input.onAccepted,
     onClientRoster: input.onClientRoster,
-    refuseLegacyKey(keyId) {
-      if (!input.enabled()) return false
-      return legacyKeyRefused(input.nodeHome, keyId)
-    },
   }
 }

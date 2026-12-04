@@ -80,7 +80,6 @@ export function MeshRadialGraph(props: {
   lanActive: boolean
   busy: boolean
   onSelect: (id: string | null) => void
-  onUpgradeLegacy?: (node: MeshTreeNode) => void
   onInviteMesh?: () => void
   onJoinMesh?: () => void
 }) {
@@ -414,10 +413,8 @@ export function MeshRadialGraph(props: {
                 dimmed={dimmed}
                 relayConnected={props.relayConnected}
                 lanActive={props.lanActive}
-                busy={props.busy}
                 onSelect={() => props.onSelect(item.node.id)}
                 onHover={setHoveredId}
-                onUpgradeLegacy={props.onUpgradeLegacy}
               />
             )
           })}

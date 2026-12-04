@@ -2,7 +2,6 @@ import { useTranslation } from 'react-i18next'
 import type { MeshDevicesSnapshot } from '@superone/shared/mesh/devices-view'
 import { Switch } from '@superone/ui/components/ui/switch'
 import {
-  LegacyUpgradeCard,
   MemberSharingPanel,
   type MeshNodeInspectorActions,
 } from './MeshInspectorShared'
@@ -31,12 +30,6 @@ export function MeshPhoneInspector(props: {
 
   return (
     <div className="space-y-4" data-mesh-inspector="legacy" data-mesh-category="phone">
-      <LegacyUpgradeCard
-        name={node.name}
-        busy={busy}
-        onUpgrade={() => actions.onUpgradeLegacy(node)}
-      />
-
       {node.pairedPhone && (
         <div className="flex items-center justify-between gap-3 rounded-lg border border-border/50 bg-muted/20 px-3 py-2.5">
           <div className="min-w-0">

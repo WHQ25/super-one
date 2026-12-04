@@ -17,7 +17,6 @@ import { patchNodeAgentSettings } from '../settings/node-agent-settings'
 import { resolveMeshDbPath } from './db-path'
 import { deleteCapabilityGrants } from './grants'
 import { notifyMeshGrantsRevoked } from './grant-watch'
-import { legacyIdsInRecords, rememberLegacyIds } from './legacy-refusals'
 import { openPeerArtifacts } from './peer-artifact'
 import { nodeMeshVerifier, rawPublicKeyFromPem, signMeshRecord } from './sign'
 
@@ -129,20 +128,18 @@ export function readMeshDocument(nodeHome: string): MeshRosterDocument | null {
   const stored = readRosterSqlite(nodeHome)
   if (stored && (!file || (!sameRoster(file.document, stored.document) && stored.updatedAt >= file.mtimeMs))) {
     writeRosterFile(nodeHome, stored.document)
-    const merged = mergeMeshDocument(stored.document)
-    if (merged) rememberLegacyIds(nodeHome, legacyIdsInRecords(merged.records))
     return stored.document
   }
   return file?.document ?? null
 }
 
-export function writeRosterFile(nodeHome: string, document: MeshRosterDocument): void {
+function writeRosterFile(nodeHome: string, document: MeshRosterDocument): void {
   const file = paths(nodeHome).meshRoster
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 })
   writeFileSync(file, `${JSON.stringify(document, null, 2)}\n`, { encoding: 'utf8', mode: 0o600 })
 }
 
-export function upsertRosterRow(db: ReturnType<typeof openNodeDatabase>, document: MeshRosterDocument, merged: MergedRoster): void {
+function upsertRosterRow(db: ReturnType<typeof openNodeDatabase>, document: MeshRosterDocument, merged: MergedRoster): void {
   db.prepare(`
     INSERT INTO mesh_roster (mesh_id, records_json, roster_hash, updated_at)
     VALUES (?, ?, ?, ?)
@@ -211,7 +208,6 @@ export function createMesh(nodeHome: string, input: { name?: string; kind?: stri
     admin: true,
     epoch: 1,
     rosterKey: rosterHex,
-    legacy: [] as string[],
   })
   const document: MeshRosterDocument = {
     meshId: identity.publicKeyFingerprint,
@@ -270,10 +266,9 @@ export interface MeshMemberInput {
   kind?: string
   admin?: boolean
   rosterKey?: string
-  legacy?: string[]
 }
 
-export function stageMeshEntry(nodeHome: string, input: MeshMemberInput): { document: MeshRosterDocument; merged: MergedRoster } {
+function stageMeshEntry(nodeHome: string, input: MeshMemberInput): { document: MeshRosterDocument; merged: MergedRoster } {
   const { document, merged, rosterPem } = requireDocument(nodeHome)
   const identity = loadOrCreateIdentity(nodeHome)
   const self = merged.members.find((member) => member.key === identity.publicKeyFingerprint)
@@ -297,7 +292,6 @@ export function stageMeshEntry(nodeHome: string, input: MeshMemberInput): { docu
     admin: input.admin === true,
     epoch: nextEntryEpoch(document.records, normalizedKey),
     ...(input.admin && input.rosterKey ? { rosterKey: input.rosterKey.toLowerCase() } : {}),
-    ...(input.legacy ? { legacy: input.legacy } : {}),
   })
   const next = { ...document, records: [...document.records, record] }
   const staged = mergeMeshDocument(next)
@@ -404,7 +398,6 @@ function commit(nodeHome: string, document: MeshRosterDocument, records: MeshRec
     records: merged.records,
   }
   writeDocument(nodeHome, sanitized, merged)
-  rememberLegacyIds(nodeHome, legacyIdsInRecords(merged.records))
   return meshStatus(nodeHome)
 }
 
@@ -417,7 +410,6 @@ export function installMeshDocument(nodeHome: string, document: MeshRosterDocume
     records: merged.records,
   }
   writeDocument(nodeHome, sanitized, merged)
-  rememberLegacyIds(nodeHome, legacyIdsInRecords(merged.records))
   return meshStatus(nodeHome)
 }
 

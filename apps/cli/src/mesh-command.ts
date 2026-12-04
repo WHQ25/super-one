@@ -57,7 +57,6 @@ const VALUE_FLAGS = new Set([
   '--temp-key',
   '--code',
   '--mesh-id',
-  '--legacy',
 ])
 
 function positionalArgs(args: string[]): string[] {
@@ -158,7 +157,6 @@ export async function runMeshCommand(argv: string[]): Promise<void> {
         openSocket: openPairSocket,
         ...(argValue(argv, '--name') ? { name: argValue(argv, '--name') } : {}),
         ...(argValue(argv, '--kind') ? { kind: argValue(argv, '--kind') } : {}),
-        ...(argValue(argv, '--legacy') ? { legacy: argValue(argv, '--legacy')!.split(',') } : {}),
       }
       if (argv.includes('--admit')) {
         const admitted = await startMeshAdmit(home, room).done

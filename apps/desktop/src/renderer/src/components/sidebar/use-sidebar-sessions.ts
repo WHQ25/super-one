@@ -17,6 +17,7 @@ import { withSessionSettlePending } from '@/lib/session-settle-pending'
 import { spawnChildTurnOpen } from '@/lib/spawn-child-turn'
 import { ACTIVE_SESSION_PAGE_SIZE, isListedSession } from '@/lib/session-list-ops'
 import { useRealtimeCallStore } from '@/stores/realtime-call'
+import { HARNESS_CAPABILITIES } from '@superone/shared/harness/harness-capabilities'
 import { noteListedUnread, setUnseenCompleted } from '@/stores/chat-store/helpers/unseen-completed'
 import { traceSidebar } from './sidebar-trace'
 
@@ -692,7 +693,7 @@ export function useSidebarSessions({ currentFolder, selectedHostConnectionId, ho
         const targets = dedupeSessions(allRoots).filter((session) => {
           if (!isListedSession(session) || session.isPinned) return false
           const entry = projSessions?.[session.sessionId]
-          const realtimeVoice = session.provider === 'codex'
+          const realtimeVoice = !!(session.provider && HARNESS_CAPABILITIES[session.provider]?.supportsRealtimeVoice)
             && realtimeCall.projectPath === folderPath
             && realtimeCall.sessionId === session.sessionId
             && realtimeCall.state !== 'idle'

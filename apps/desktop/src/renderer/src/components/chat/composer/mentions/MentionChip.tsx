@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { NodeViewWrapper } from '@tiptap/react'
 import type { NodeViewProps } from '@tiptap/react'
 import { MentionChipBody } from '@superone/chat-view/presenters/MentionChipBody'
@@ -7,7 +8,7 @@ import type { MentionNodeAttrs } from './mention-node'
 import { AdaptiveContextMenu } from '@/components/AdaptiveContextMenu'
 import { absoluteFilePath, useFileChipActions } from '../../file-chip-context-menu'
 import { useFileDragProps } from '../../DraggableFileIcon'
-import { hasTextSelection } from '@/lib/file-link'
+import { hasSelectionOutsideElement } from '@/lib/file-link'
 import { useMentionContext } from './use-mention-context'
 import { remoteActiveFileRoot } from '@superone/shared/remote-resource-key'
 import { gitHubUrlForMentionValue } from '@superone/shared/git-mention-query'
@@ -18,10 +19,14 @@ import { WebLinkHoverCard } from '../../link-preview/WebLink'
  * A file mention, in the composer or a sent bubble, acts like FileChip: click
  * opens the file, the icon drags it out, right-click shows the file menu.
  */
-export function useFileMentionActions(value: string, label: string) {
+export function useFileMentionActions(
+  value: string,
+  label: string,
+  options?: { ignoreSelection?: boolean },
+) {
   const { fileRoot } = useMentionContext()
   const filePath = absoluteFilePath(value, fileRoot)
-  const { dragEndRef, menu, handleClick } = useFileChipActions(filePath, undefined, fileRoot)
+  const { dragEndRef, menu, handleClick } = useFileChipActions(filePath, undefined, fileRoot, options)
   const dragProps = useFileDragProps(label, fileRoot ? remoteActiveFileRoot(fileRoot, filePath) : filePath, dragEndRef)
   return {
     menu,
@@ -31,10 +36,14 @@ export function useFileMentionActions(value: string, label: string) {
 }
 
 function FileMentionNodeView({ value, label }: { value: string; label: string }) {
-  const { menu, chipProps, iconProps } = useFileMentionActions(value, label)
+  const chipRef = useRef<HTMLSpanElement>(null)
+  const { menu, chipProps, iconProps } = useFileMentionActions(value, label, { ignoreSelection: true })
+  const yieldToExternalSelection = () =>
+    hasSelectionOutsideElement(chipRef.current?.closest('.mention-chip-wrapper') ?? chipRef.current)
   return (
-    <AdaptiveContextMenu items={menu.items} onOpen={menu.onOpen} yieldWhen={hasTextSelection}>
+    <AdaptiveContextMenu items={menu.items} onOpen={menu.onOpen} yieldWhen={yieldToExternalSelection}>
       <NodeViewWrapper
+        ref={chipRef}
         as="span"
         contentEditable={false}
         data-mention=""

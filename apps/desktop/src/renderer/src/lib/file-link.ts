@@ -17,3 +17,17 @@ export function clickReleasedOnSelection(target: EventTarget | null): boolean {
 export function hasTextSelection(): boolean {
   return (window.getSelection()?.toString().trim() ?? '').length > 0
 }
+
+export function hasSelectionOutsideElement(el: Element | null): boolean {
+  const sel = window.getSelection()
+  if (!sel || sel.isCollapsed || sel.rangeCount === 0) return false
+  if (sel.toString().trim().length === 0) return false
+  if (!el) return true
+  const range = sel.getRangeAt(0)
+  if (el.contains(range.commonAncestorContainer)) return false
+  if (range.startContainer === range.endContainer && range.endOffset - range.startOffset === 1) {
+    const only = range.startContainer.childNodes[range.startOffset]
+    if (only && (only === el || only.contains(el) || el.contains(only))) return false
+  }
+  return true
+}

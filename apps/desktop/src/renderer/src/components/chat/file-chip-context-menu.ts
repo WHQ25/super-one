@@ -85,14 +85,17 @@ export function useFileChipContextMenu(filePath: string | undefined, openInSuper
  * (tool rows, markdown links, sent @-mentions). A click right after a drag or one
  * released on a text selection is not an open.
  */
-export function useFileChipActions(filePath: string | undefined, lineNumber?: number, root?: string | null) {
+export function useFileChipActions(
+  filePath: string | undefined,
+  lineNumber?: number,
+  root?: string | null,
+  options?: { ignoreSelection?: boolean },
+) {
   const dragEndRef = useRef(0)
   const projectRoot = root ?? selectEffectiveProjectRoot(useAppStore.getState())
   const open = (): void => {
     if (!filePath) return
     const openPath = toProjectRelativePath(filePath, projectRoot)
-    // Only project files take part in source-control selection; external
-    // absolute paths open without highlight or jump-to-line.
     if (projectRoot) useSourceControlStore.getState().selectFile(openPath, lineNumber)
     if (root) openNewFileTab(absoluteFilePath(filePath, root), { fileRoot: root })
     else openFileTab(openPath)
@@ -100,7 +103,7 @@ export function useFileChipActions(filePath: string | undefined, lineNumber?: nu
   const menu = useFileChipContextMenu(filePath, open, root)
   const handleClick = (e: MouseEvent): void => {
     if (Date.now() - dragEndRef.current < 200) return
-    if (clickReleasedOnSelection(e.currentTarget)) return
+    if (!options?.ignoreSelection && clickReleasedOnSelection(e.currentTarget)) return
     e.stopPropagation()
     open()
   }

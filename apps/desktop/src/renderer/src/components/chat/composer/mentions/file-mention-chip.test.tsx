@@ -80,6 +80,32 @@ describe('composer file mention chip', () => {
     expect(chip.querySelector('.mention-chip__icon')).toHaveAttribute('draggable', 'true')
   })
 
+  it('opens the file tab and keeps context menu when ProseMirror selects the atom node before click', () => {
+    render(
+      <DesktopUserBubblePorts>
+        <p>
+          <span className="mention-chip-wrapper">
+            <MentionChip {...({ node: { attrs: { kind: 'file', value: 'src/app.ts', displayName: 'app.ts' } } } as unknown as NodeViewProps)} />
+          </span>
+        </p>
+      </DesktopUserBubblePorts>,
+    )
+    const chip = screen.getByRole('button')
+    const wrapper = chip.closest('.mention-chip-wrapper')!
+    const range = document.createRange()
+    range.selectNode(wrapper)
+    const sel = window.getSelection()!
+    sel.removeAllRanges()
+    sel.addRange(range)
+
+    fireEvent.click(chip)
+    expect(openNewFileTab).toHaveBeenCalledWith(`${PROJECT}/src/app.ts`, { fileRoot: PROJECT })
+
+    fireEvent.contextMenu(chip)
+    expect(screen.getByText('Copy Path')).toBeInTheDocument()
+    sel.removeAllRanges()
+  })
+
   it('leaves non-file mentions inert', () => {
     renderComposerChip('directory', 'src', 'src')
     expect(screen.queryByRole('button')).toBeNull()

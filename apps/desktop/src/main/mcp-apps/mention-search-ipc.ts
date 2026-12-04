@@ -51,14 +51,48 @@ async function readMention(session: Session, bindings: Array<Omit<HostToolCandid
  * Composer @-mention search: every server tool that declares `mentions/search`, asked in parallel.
  * The desktop composer and paired devices both search through here.
  */
+const HOST_TOOLS_TTL_MS = 15_000
+const cachedHostTools = new WeakMap<Session, { at: number; candidates: HostToolCandidate[] }>()
+const activeSearchControllers = new WeakMap<Session, Map<string, AbortController>>()
+
+async function resolveMentionToolCandidates(
+  session: Session,
+  signal: AbortSignal,
+): Promise<{ candidates: HostToolCandidate[]; incomplete: boolean }> {
+  const cached = cachedHostTools.get(session)
+  if (cached && Date.now() - cached.at < HOST_TOOLS_TTL_MS) {
+    return { candidates: cached.candidates, incomplete: false }
+  }
+  const found = await findHostTools(session, isMcpMentionSearchTool, signal)
+  if (!found.incomplete && !signal.aborted) {
+    cachedHostTools.set(session, { at: Date.now(), candidates: found.candidates })
+  }
+  return found
+}
+
 export async function searchMcpMentions(session: Session | null, projectPath: string, query: string): Promise<McpMentionSearchResult> {
   if (parseRemoteProjectKey(projectPath)) return { sources: [], unavailable: 'remote' }
   if (!session || !(await session.getMcpAppsHostBindings?.({ start: true }))?.length) return { sources: [] }
-  const signal = AbortSignal.timeout(15_000)
-  const { candidates, incomplete } = await findHostTools(session, isMcpMentionSearchTool, signal)
-  const text = typeof query === 'string' ? query.slice(0, MCP_MENTION_QUERY_MAX_CHARS) : ''
-  const sources = await Promise.all(candidates.map(candidate => searchSource(session, candidate, text, signal)))
-  return { sources, ...(incomplete ? { incomplete: true as const } : {}) }
+  let perProject = activeSearchControllers.get(session)
+  if (!perProject) {
+    perProject = new Map()
+    activeSearchControllers.set(session, perProject)
+  }
+  perProject.get(projectPath)?.abort()
+  const controller = new AbortController()
+  perProject.set(projectPath, controller)
+  const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)])
+  try {
+    const { candidates, incomplete } = await resolveMentionToolCandidates(session, signal)
+    if (controller.signal.aborted || candidates.length === 0) {
+      return { sources: [], ...(incomplete ? { incomplete: true as const } : {}) }
+    }
+    const text = typeof query === 'string' ? query.slice(0, MCP_MENTION_QUERY_MAX_CHARS) : ''
+    const sources = await Promise.all(candidates.map(candidate => searchSource(session, candidate, text, signal)))
+    return { sources, ...(incomplete ? { incomplete: true as const } : {}) }
+  } finally {
+    if (perProject.get(projectPath) === controller) perProject.delete(projectPath)
+  }
 }
 
 /**

@@ -14,8 +14,10 @@ import { AgentIpcChannels, type AgentMentionTarget, type HarnessId } from '@supe
 import { buildAgentMentionTargets } from '@superone/shared/agent-mention-tags'
 import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 
+const TARGETS_FRESH_TTL_MS = 15_000
 const EMPTY_AGENT_TARGETS: AgentMentionTarget[] = []
 const targetsByProject = new Map<string, AgentMentionTarget[]>()
+const targetsAtByProject = new Map<string, number>()
 const pendingTargetsByProject = new Map<string, Promise<AgentMentionTarget[]>>()
 const latestTargetRequestByProject = new Map<string, number>()
 const targetListeners = new Set<() => void>()
@@ -53,6 +55,7 @@ function sameAgentTargets(a: readonly AgentMentionTarget[] | undefined, b: reado
 }
 
 function storeAgentTargets(key: string, targets: AgentMentionTarget[]): void {
+  targetsAtByProject.set(key, Date.now())
   if (sameAgentTargets(targetsByProject.get(key), targets)) return
   targetsByProject.set(key, targets)
   for (const listener of targetListeners) listener()
@@ -175,6 +178,11 @@ export function loadAgentMentionTargets(
 ): Promise<AgentMentionTarget[]> {
   const key = targetCacheKey(projectPath)
   if (!opts?.fresh) {
+    const cached = targetsByProject.get(key)
+    const cachedAt = targetsAtByProject.get(key)
+    if (cached !== undefined && cachedAt !== undefined && Date.now() - cachedAt < TARGETS_FRESH_TTL_MS) {
+      return Promise.resolve(cached)
+    }
     const existing = pendingTargetsByProject.get(key)
     if (existing) return existing
   }
@@ -213,6 +221,7 @@ export function useAgentMentionTargets(
 
 export function clearAgentMentionTargetsCache(): void {
   targetsByProject.clear()
+  targetsAtByProject.clear()
   pendingTargetsByProject.clear()
   latestTargetRequestByProject.clear()
   for (const listener of targetListeners) listener()

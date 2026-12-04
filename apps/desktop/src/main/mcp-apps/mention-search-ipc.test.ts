@@ -82,6 +82,28 @@ describe('MCP mention search IPC', () => {
     const result = await handlers.get(AgentIpcChannels.MCP_APP_MENTION_SEARCH)!({ senderFrame: 'child', sender: { mainFrame: 'main' } }, '/work', 's', 'a')
     expect(result).toMatchObject({ ok: false, error: { code: 'denied' } })
   })
+
+  it('caches discovered mention tools across queries on the same session', async () => {
+    let toolsCalls = 0
+    const target = {
+      getMcpAppsHostBindings: vi.fn(async () => [{ binding: { server: 'bits' }, origin: { providerSessionId: 't' } }]),
+      getMcpAppsProvider: vi.fn(async () => ({
+        tools: async () => {
+          toolsCalls += 1
+          return new Map([[mentionTool.name, mentionTool]])
+        },
+        callTool: async ({ args }: { args: { query: string } }) => ({
+          result: { content: [], structuredContent: { items: [{ type: 'resource_link', uri: `cad://${args.query}`, name: args.query }] } },
+          outcome: 'completed',
+        }),
+        dispose: () => {},
+      })),
+    } as unknown as Session
+
+    await search(target, 'a')
+    await search(target, 'ab')
+    expect(toolsCalls).toBe(1)
+  })
 })
 
 describe('MCP mention read IPC', () => {

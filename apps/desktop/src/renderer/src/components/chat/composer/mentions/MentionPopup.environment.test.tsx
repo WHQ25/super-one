@@ -1,12 +1,13 @@
 /** @vitest-environment jsdom */
-import { render, waitFor } from '@testing-library/react'
+import { createRef } from 'react'
+import { act, render, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/stores/app'
 import { useChatStore } from '@/stores/chat'
 import { SessionScopeProvider } from '@/stores/chat-store/session-scope'
 import { clearMentionCatalogCache, loadMentionCatalog } from '@/lib/mention-catalog'
 import { clearAgentMentionTargetsCache } from '@/lib/agent-mention-targets'
-import { MentionPopup } from './MentionPopup'
+import { MentionPopup, type MentionPopupHandle } from './MentionPopup'
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 const PROJECT = 'remote:node-b:/srv/repo'
@@ -133,5 +134,42 @@ describe('mention resources in a remote session pane', () => {
       expect(updated.find((b) => b.textContent?.includes('chat.mentionPopup.capabilityComputer'))?.disabled).toBe(true)
       expect(updated.find((b) => b.textContent?.includes('chat.mentionPopup.capabilityBrowser'))?.disabled).toBe(true)
     })
+  })
+
+  it('resolves desktop app icons on demand for local sessions and supports uncontrolled selection', async () => {
+    const localProject = '/local/repo'
+    const iconUri = 'data:image/png;base64,LOCALICON'
+    const resolveIcon = vi.fn(async () => iconUri)
+    vi.mocked(window.environment.getMentionCatalog).mockResolvedValue({
+      capabilityIds: ['computer'],
+      apps: [
+        { kind: 'desktop-app', path: 'com.apple.Safari', label: 'Safari' },
+        { kind: 'desktop-app', path: 'com.apple.Notes', label: 'Notes' },
+      ],
+      environments: [],
+    })
+    Object.assign(window.app, { resolveComputerUseAppIcon: resolveIcon })
+    const onSelect = vi.fn()
+    const popupRef = createRef<MentionPopupHandle>()
+    const localScope = { projectPath: localProject, sessionId: 'local-chat' }
+    const view = render(
+      <SessionScopeProvider value={localScope}>
+        <MentionPopup ref={popupRef} query="com.apple." onSelect={onSelect} onClose={() => {}} />
+      </SessionScopeProvider>,
+    )
+
+    await waitFor(() => {
+      const img = view.container.querySelector('img')
+      expect(img?.getAttribute('src')).toBe(iconUri)
+    })
+    expect(resolveIcon).toHaveBeenCalledWith('com.apple.Safari')
+
+    act(() => {
+      popupRef.current?.moveSelection?.(1)
+    })
+    act(() => {
+      popupRef.current?.confirmEnter()
+    })
+    expect(onSelect).toHaveBeenCalledWith('com.apple.Notes', 'select', 'desktop-app', 'Notes')
   })
 })

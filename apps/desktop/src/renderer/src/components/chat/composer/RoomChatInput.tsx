@@ -81,7 +81,6 @@ export function RoomChatInput({
   const [draft, setDraft] = useState('')
   const [hasPasteChips, setHasPasteChips] = useState(false)
   const [mentionActive, setMentionActive] = useState(false)
-  const [mentionIndex, setMentionIndex] = useState(0)
   const [sending, setSending] = useState(false)
   const sendingRef = useRef(sending)
   sendingRef.current = sending
@@ -116,7 +115,7 @@ export function RoomChatInput({
           .insertContentAt(info.atPos + 1, [{ type: 'text', text: value }])
           .run()
         mentionInfoRef.current = { atPos: info.atPos, query: value }
-        setMentionIndex(0)
+        mentionRef.current?.resetSelection?.()
         return
       }
 
@@ -130,7 +129,6 @@ export function RoomChatInput({
         .run()
 
       setMentionActive(false)
-      setMentionIndex(0)
       mentionInfoRef.current = null
       mentionEmptyByAtRef.current.clear()
       mentionDismissedAtRef.current.clear()
@@ -138,6 +136,14 @@ export function RoomChatInput({
     },
     [],
   )
+
+  const handleMentionClose = useCallback(() => {
+    const dismissedAt = mentionInfoRef.current?.atPos
+    if (dismissedAt !== undefined) mentionDismissedAtRef.current.add(dismissedAt)
+    syncPortalMentionDismissed(editorRef.current, mentionDismissedAtRef.current)
+    setMentionActive(false)
+    mentionInfoRef.current = null
+  }, [])
 
   const handleMentionResultState = useCallback((q: string, isEmpty: boolean) => {
     const info = mentionInfoRef.current
@@ -195,7 +201,6 @@ export function RoomChatInput({
       setDraft('')
       setHasPasteChips(false)
       setMentionActive(false)
-      setMentionIndex(0)
       mentionInfoRef.current = null
       mentionEmptyByAtRef.current.clear()
       mentionDismissedAtRef.current.clear()
@@ -214,12 +219,12 @@ export function RoomChatInput({
       if (count > 0) {
         if (e.key === 'ArrowDown') {
           e.preventDefault()
-          setMentionIndex((i) => (i + 1) % count)
+          mentionRef.current?.moveSelection?.(1)
           return true
         }
         if (e.key === 'ArrowUp') {
           e.preventDefault()
-          setMentionIndex((i) => (i <= 0 ? count - 1 : i - 1))
+          mentionRef.current?.moveSelection?.(-1)
           return true
         }
         if (e.key === 'Tab') {
@@ -239,7 +244,6 @@ export function RoomChatInput({
         if (dismissedAt !== undefined) mentionDismissedAtRef.current.add(dismissedAt)
         syncPortalMentionDismissed(editorRef.current, mentionDismissedAtRef.current)
         setMentionActive(false)
-        setMentionIndex(0)
         mentionInfoRef.current = null
         return true
       }
@@ -343,7 +347,7 @@ export function RoomChatInput({
           }
           if (dismissChanged) syncPortalMentionDismissed(ed, mentionDismissedAtRef.current)
           if (ed.view.composing) {
-            if (!mentionActiveRef.current) setMentionIndex(0)
+            if (!mentionActiveRef.current) mentionRef.current?.resetSelection?.()
             setMentionActive(true)
             mentionInfoRef.current = { atPos, query: afterAt }
             return
@@ -357,7 +361,7 @@ export function RoomChatInput({
             setMentionActive(false)
             mentionInfoRef.current = null
           } else {
-            if (!mentionActiveRef.current) setMentionIndex(0)
+            if (!mentionActiveRef.current) mentionRef.current?.resetSelection?.()
             setMentionActive(true)
             mentionInfoRef.current = { atPos, query: afterAt }
           }
@@ -425,18 +429,9 @@ export function RoomChatInput({
               roomMembers={members}
               roomBots={bots}
               query={mentionInfoRef.current.query}
-              selectedIndex={mentionIndex}
               onSelect={handleMentionSelect}
-              onSetSelectedIndex={setMentionIndex}
               onResultState={handleMentionResultState}
-              onClose={() => {
-                const dismissedAt = mentionInfoRef.current?.atPos
-                if (dismissedAt !== undefined) mentionDismissedAtRef.current.add(dismissedAt)
-                syncPortalMentionDismissed(editorRef.current, mentionDismissedAtRef.current)
-                setMentionActive(false)
-                setMentionIndex(0)
-                mentionInfoRef.current = null
-              }}
+              onClose={handleMentionClose}
               showAgents={false}
               mcpRoute={null}
             />

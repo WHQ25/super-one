@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { MENTION_SEARCH_DEBOUNCE_MS } from '@superone/shared/mention-search-debounce'
+import { mentionSearchDebounceMs } from '@superone/shared/mention-search-debounce'
 import {
   enabledGitMentionPortals,
   gitMentionSearchKinds,
+  isGitHubRefKind,
   PLAIN_GIT_MENTION_KINDS,
   type GitMentionPortal,
 } from '@superone/shared/git-mention-query'
+import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { PLAIN_MENTION_GROUP_LIMIT, shouldDirectSearch } from '@superone/shared/mention-direct-search'
 import {
   loadGitMentionRefsForKinds,
@@ -106,6 +108,8 @@ export function useGitMention(query: string, fileRoot: string | null): GitMentio
     // emptied the git groups on every keystroke.
     setLoading(true)
     setSettledFor(null)
+    const isNetworkLookup = Boolean(parseRemoteProjectKey(fileRoot)) || kinds.some(isGitHubRefKind)
+    const delayMs = refQuery ? mentionSearchDebounceMs(isNetworkLookup) : 0
     const timer = setTimeout(() => {
       void loadGitMentionRefsForKinds(fileRoot, kinds, refQuery, { perKindLimit })
         .then((result) => {
@@ -129,7 +133,7 @@ export function useGitMention(query: string, fileRoot: string | null): GitMentio
           setLoading(false)
           setSettledFor(query)
         })
-    }, refQuery ? MENTION_SEARCH_DEBOUNCE_MS : 0)
+    }, delayMs)
     return () => clearTimeout(timer)
   }, [query, fileRoot, caps, portals])
 

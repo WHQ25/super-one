@@ -1,13 +1,16 @@
-import { readFile, stat } from 'node:fs/promises'
+import { readdir, readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fdir } from 'fdir'
 import ignore, { type Ignore } from 'ignore'
-import type { FileSearchResult } from '@superone/shared/agent-types'
+import type { FileSearchResult, MentionSearchItem } from '@superone/shared/agent-types'
 import { AsyncCoalescer } from '@superone/runtime/async-coalescer'
 import {
   EXCLUDED_DIRS,
   createFileSearchIndex,
+  createMentionSearchIndex,
+  type AgentEntry,
   type FileSearchIndex,
+  type MentionSearchIndex,
 } from '@superone/runtime/fs'
 
 const INVENTORY_TTL_MS = 30_000
@@ -24,8 +27,15 @@ interface CachedInventory {
   indexByScope: Map<string, FileSearchIndex>
 }
 
+interface CachedMentionInventory {
+  index: MentionSearchIndex
+  entryCount: number
+}
+
 const inventoryCache = new AsyncCoalescer<CachedInventory>(INVENTORY_TTL_MS)
 const cachedKeyOrder: string[] = []
+const mentionInventoryCache = new AsyncCoalescer<CachedMentionInventory>(INVENTORY_TTL_MS)
+const cachedMentionKeyOrder: string[] = []
 
 async function loadIgnoreAsync(root: string): Promise<Ignore> {
   const ig = ignore()
@@ -86,14 +96,88 @@ async function collectFilesAsync(
   return result
 }
 
-function trackKey(key: string): void {
-  const existingIdx = cachedKeyOrder.indexOf(key)
-  if (existingIdx !== -1) cachedKeyOrder.splice(existingIdx, 1)
-  cachedKeyOrder.push(key)
-  while (cachedKeyOrder.length > MAX_CACHED_KEYS) {
-    const oldest = cachedKeyOrder.shift()
-    if (oldest) inventoryCache.invalidate(oldest)
+async function listScopeChildrenAsync(roots: string[], scopeDir?: string): Promise<CollectedEntry[]> {
+  const result: CollectedEntry[] = []
+  const prefix = scopeDir?.replace(/\\/g, '/') ?? ''
+  const prefixNorm = prefix && !prefix.endsWith('/') ? `${prefix}/` : prefix
+
+  for (const root of roots) {
+    const absDir = prefixNorm ? join(root, prefixNorm) : root
+    let entries
+    try {
+      entries = await readdir(absDir, { withFileTypes: true })
+    } catch {
+      continue
+    }
+    for (const entry of entries) {
+      if (EXCLUDED_DIRS.has(entry.name) || entry.name === '.DS_Store') continue
+      let isDirectory = entry.isDirectory()
+      if (entry.isSymbolicLink()) {
+        try {
+          isDirectory = (await stat(join(absDir, entry.name))).isDirectory()
+        } catch {
+          continue
+        }
+      }
+      const path = prefixNorm ? `${prefixNorm}${entry.name}` : entry.name
+      result.push({ path, isDirectory, root })
+    }
   }
+  return result
+}
+
+async function collectScopeTreeAsync(
+  roots: string[],
+  scopeDir: string,
+  maxDepth = 10,
+  maxFiles = 50_000,
+): Promise<CollectedEntry[]> {
+  const result: CollectedEntry[] = []
+  const prefixNorm = scopeDir.replace(/\\/g, '/').replace(/\/?$/, '/')
+  if (!prefixNorm) return result
+
+  for (const root of roots) {
+    if (result.length >= maxFiles) break
+    const absBase = join(root, prefixNorm)
+    try {
+      if (!(await stat(absBase)).isDirectory()) continue
+    } catch {
+      continue
+    }
+    const remaining = maxFiles - result.length
+    const paths = await new fdir()
+      .withRelativePaths()
+      .withDirs()
+      .withPathSeparator('/')
+      .withMaxDepth(maxDepth)
+      .withMaxFiles(remaining)
+      .exclude((name) => EXCLUDED_DIRS.has(name))
+      .crawl(absBase)
+      .withPromise()
+    for (const p of paths) {
+      if (!p) continue
+      const isDir = p.endsWith('/')
+      const clean = isDir ? p.slice(0, -1) : p
+      if (!clean) continue
+      result.push({ path: `${prefixNorm}${clean}`, isDirectory: isDir, root })
+      if (result.length >= maxFiles) break
+    }
+  }
+  return result
+}
+
+function trackKeyIn(order: string[], cache: AsyncCoalescer<unknown>, key: string): void {
+  const existingIdx = order.indexOf(key)
+  if (existingIdx !== -1) order.splice(existingIdx, 1)
+  order.push(key)
+  while (order.length > MAX_CACHED_KEYS) {
+    const oldest = order.shift()
+    if (oldest) cache.invalidate(oldest)
+  }
+}
+
+function trackKey(key: string): void {
+  trackKeyIn(cachedKeyOrder, inventoryCache, key)
 }
 
 export async function searchFilesCached(
@@ -128,11 +212,68 @@ export async function searchFilesCached(
   return results.map((r) => ({ ...r, rootPath: undefined }))
 }
 
+export async function searchMentionsCached(
+  roots: string[],
+  query: string,
+  agents: AgentEntry[],
+  limit = 20,
+  scopeDir?: string,
+): Promise<MentionSearchItem[]> {
+  const normalizedRoots = roots.filter((r) => r.length > 0)
+  if (normalizedRoots.length === 0) return []
+  const normalizedScope = scopeDir ? scopeDir.replace(/\\/g, '/').replace(/\/?$/, '/') : ''
+  const rootsKey = normalizedRoots.join('\0')
+  const mentionKey = `${rootsKey}\x01${normalizedScope}`
+  trackKeyIn(cachedMentionKeyOrder, mentionInventoryCache, mentionKey)
+
+  const cached = await mentionInventoryCache.get(
+    mentionKey,
+    async () => {
+      const byKey = new Map<string, CollectedEntry>()
+      const put = (f: CollectedEntry) => { byKey.set(`${f.root}\0${f.path}`, f) }
+      if (normalizedScope) {
+        const [tree, children] = await Promise.all([
+          collectScopeTreeAsync(normalizedRoots, normalizedScope),
+          listScopeChildrenAsync(normalizedRoots, normalizedScope),
+        ])
+        for (const f of tree) put(f)
+        for (const f of children) put(f)
+      } else {
+        trackKey(rootsKey)
+        const [baseInventory, children] = await Promise.all([
+          inventoryCache.get(
+            rootsKey,
+            async () => ({
+              entries: await collectFilesAsync(normalizedRoots),
+              indexByScope: new Map(),
+            }),
+            { cacheIf: (value) => value.entries.length > 0 },
+          ),
+          listScopeChildrenAsync(normalizedRoots, undefined),
+        ])
+        for (const f of baseInventory.entries) put(f)
+        for (const f of children) put(f)
+      }
+      const entries = [...byKey.values()]
+      return {
+        index: createMentionSearchIndex(entries, scopeDir, normalizedRoots.length > 1),
+        entryCount: entries.length,
+      }
+    },
+    { cacheIf: (value) => value.entryCount > 0 },
+  )
+
+  return cached.index.search(query, agents, limit)
+}
+
 export function clearFileSearchCache(rootPrefix?: string): void {
   if (!rootPrefix) {
     inventoryCache.clear()
     cachedKeyOrder.length = 0
+    mentionInventoryCache.clear()
+    cachedMentionKeyOrder.length = 0
     return
   }
   inventoryCache.invalidateMatching((key) => key.includes(rootPrefix))
+  mentionInventoryCache.invalidateMatching((key) => key.includes(rootPrefix))
 }

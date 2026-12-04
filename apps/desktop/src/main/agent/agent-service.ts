@@ -58,8 +58,8 @@ import {
 } from '../providers/credential-store'
 import type { CapabilityTask, ConsumerBinding, ConsumerId, Platform, ServiceEndpoint } from '@superone/shared/platform-registry'
 import { coerceSandboxModeForCapability, getSandboxCapability } from '../sandbox-platform'
-import { searchFiles, searchMentions, EXCLUDED_DIRS, type AgentEntry } from './fuzzy-file-search'
-import { searchFilesCached } from './file-search-cache'
+import { EXCLUDED_DIRS, type AgentEntry } from './fuzzy-file-search'
+import { searchFilesCached, searchMentionsCached } from './file-search-cache'
 import { type Session as SessionContract } from '../session/types';
 import { installAcpRecapFocus } from '../acp/acp-recap-focus';
 import { harnessProviderCatalog } from './remote-selector-catalog'
@@ -1354,9 +1354,8 @@ export class AgentService {
       const cwd = projectPath
       const target = resolve(cwd, relativePath)
       if (!target.startsWith(cwd)) return []
-      if (!existsSync(target)) return []
       try {
-        const entries = readdirSync(target, { withFileTypes: true })
+        const entries = await readdir(target, { withFileTypes: true })
         const result: Array<{ name: string; isDirectory: boolean }> = []
         for (const entry of entries) {
           if (EXCLUDED_DIRS.has(entry.name)) continue
@@ -1431,7 +1430,7 @@ export class AgentService {
       }
       const cwd = projectPath
       const roots = [cwd, ...(additionalDirs || [])]
-      return searchMentions(roots, query, agents, 20, scopeDir)
+      return searchMentionsCached(roots, query, agents, 20, scopeDir)
     })
 
     // --- Plugins (session-scoped — need cwd) ---

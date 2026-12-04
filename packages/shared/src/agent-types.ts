@@ -4858,6 +4858,7 @@ export const AgentIpcChannels = {
   GIT_STATUS_FILES: 'app:git-status-files',
   GIT_LOG: 'app:git-log',
   GIT_MENTION_REFS: 'app:git-mention-refs',
+  GIT_MENTION_REFS_BATCH: 'app:git-mention-refs-batch',
   GIT_MENTION_CAPABILITIES: 'app:git-mention-capabilities',
   GIT_REF_STATES: 'app:git-ref-states',
   GIT_FILE_TREE: 'app:git-file-tree',

@@ -2564,6 +2564,13 @@ const appAPI = {
     ipcRenderer.invoke(AgentIpcChannels.GIT_LOG, folderPath, query),
   listGitMentionRefs: (folderPath: string, kind: GitMentionRefKind, query?: string): Promise<GitMentionRefsResult> =>
     ipcRenderer.invoke(AgentIpcChannels.GIT_MENTION_REFS, folderPath, kind, query),
+  listGitMentionRefsBatch: (
+    folderPath: string,
+    kinds: readonly GitMentionRefKind[],
+    query?: string,
+    perKindLimit?: number,
+  ): Promise<GitMentionRefsResult> =>
+    ipcRenderer.invoke(AgentIpcChannels.GIT_MENTION_REFS_BATCH, folderPath, kinds, query, perKindLimit),
   getGitMentionCapabilities: (folderPath: string, refresh?: boolean): Promise<GitMentionCapabilities> =>
     refresh
       ? ipcRenderer.invoke(AgentIpcChannels.GIT_MENTION_CAPABILITIES, folderPath, true)

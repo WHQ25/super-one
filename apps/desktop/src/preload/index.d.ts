@@ -840,6 +840,12 @@ interface AppAPI extends WindowLayoutAPI {
   getGitLog(folderPath: string, query?: string): Promise<GitLogEntry[]>
   /** `@git` popup rows for a local folder / worktree or a remote project key. */
   listGitMentionRefs(folderPath: string, kind: GitMentionRefKind, query?: string): Promise<GitMentionRefsResult>
+  listGitMentionRefsBatch?(
+    folderPath: string,
+    kinds: readonly GitMentionRefKind[],
+    query?: string,
+    perKindLimit?: number,
+  ): Promise<GitMentionRefsResult>
   /**
    * What `@git` / `@gh` may offer for this folder (repo present, gh reachable).
    * `refresh` drops the remembered answer and probes again.

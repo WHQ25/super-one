@@ -60,6 +60,9 @@ export function loadGitMentionRefsForKinds(
   query: string,
   options?: { perKindLimit?: number },
 ): Promise<GitMentionRefsResult> {
+  if (kinds.length > 1 && typeof window.app?.listGitMentionRefsBatch === 'function') {
+    return window.app.listGitMentionRefsBatch(folderPath, kinds, query, options?.perKindLimit)
+  }
   return loadGitMentionRefsForKindsWith(
     kinds,
     query,

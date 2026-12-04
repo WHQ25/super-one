@@ -22,6 +22,7 @@ import { ghRun, gitRun } from './git-run'
 import {
   GIT_MENTION_CAPABILITIES_UNKNOWN,
   GIT_MENTION_REF_LIMIT,
+  loadGitMentionRefsForKinds,
   type GitHubItemState,
   type GitMentionCapabilities,
   type GitMentionRefKind,
@@ -66,6 +67,20 @@ export async function resolveGitMentionRefs(
     }
   }
   return listGitMentionRefs(kind, query, localRunners(folderPath))
+}
+
+export async function resolveGitMentionRefsForKinds(
+  folderPath: string,
+  kinds: readonly GitMentionRefKind[],
+  query: string,
+  perKindLimit?: number,
+): Promise<GitMentionRefsResult> {
+  return loadGitMentionRefsForKinds(
+    kinds,
+    query,
+    (kind, refQuery) => resolveGitMentionRefs(folderPath, kind, refQuery),
+    perKindLimit !== undefined ? { perKindLimit } : undefined,
+  )
 }
 
 /**

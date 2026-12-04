@@ -85,9 +85,11 @@ export {
   searchMentionsInEntries,
   searchFilesInEntries,
   createFileSearchIndex,
+  createMentionSearchIndex,
   type AgentEntry,
   type FuzzyMatchResult,
   type FileSearchIndex,
+  type MentionSearchIndex,
 } from './fuzzy'
 export {
   listPlugins,

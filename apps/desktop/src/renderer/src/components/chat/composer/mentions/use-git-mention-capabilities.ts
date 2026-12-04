@@ -13,7 +13,9 @@ import { loadGitMentionCapabilities } from './git-mention-query'
  * reads the same map so its grammar gate agrees with the popup. A manual
  * recheck publishes here too, so the row and the grammar update together.
  */
+const CAPABILITIES_FRESH_TTL_MS = 15_000
 const capabilitiesByRoot = new Map<string, GitMentionCapabilities>()
+const capabilitiesAtByRoot = new Map<string, number>()
 const recheckingRoots = new Set<string>()
 const loadGeneration = new Map<string, number>()
 const listeners = new Set<() => void>()
@@ -58,6 +60,7 @@ function snapshotFor(fileRoot: string | null): GitMentionCapabilitySnapshot {
 }
 
 function storeGitMentionCapabilities(fileRoot: string, caps: GitMentionCapabilities): void {
+  capabilitiesAtByRoot.set(fileRoot, Date.now())
   const prev = capabilitiesByRoot.get(fileRoot)
   if (prev && prev.repo === caps.repo && prev.github === caps.github && prev.githubRepo === caps.githubRepo) return
   capabilitiesByRoot.set(fileRoot, caps)
@@ -92,8 +95,16 @@ export function useGitMentionCapabilities(fileRoot: string | null): GitMentionCa
   const snap = useSyncExternalStore(subscribeGitMentionCapabilities, getSnapshot, () => EMPTY_SNAPSHOT)
   useEffect(() => {
     if (!fileRoot) return
-    // Don't bump: the composer and the popup both load, and closing the popup
-    // must not drop the composer's answer. A recheck bumps so this result loses.
+    const cachedAt = capabilitiesAtByRoot.get(fileRoot)
+    const cachedCaps = capabilitiesByRoot.get(fileRoot)
+    if (
+      cachedCaps
+      && cachedCaps.repo !== 'unsupported'
+      && cachedAt !== undefined
+      && Date.now() - cachedAt < CAPABILITIES_FRESH_TTL_MS
+    ) {
+      return
+    }
     const generation = loadGeneration.get(fileRoot) ?? 0
     let cancelled = false
     loadGitMentionCapabilities(fileRoot)

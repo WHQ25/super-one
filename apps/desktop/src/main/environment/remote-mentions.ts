@@ -12,9 +12,10 @@ import type {
 import {
   EXCLUDED_DIRS,
   createFileSearchIndex,
-  searchMentionsInEntries,
+  createMentionSearchIndex,
   type AgentEntry,
   type FileSearchIndex,
+  type MentionSearchIndex,
 } from '@superone/runtime/fs'
 import { AsyncCoalescer } from '@superone/runtime/async-coalescer'
 import type { EnvironmentHost } from './environment-host'
@@ -66,6 +67,7 @@ const REMOTE_INVENTORY_TTL_MS = 45_000
 interface CachedRemoteInventory {
   entries: Array<{ path: string; isDirectory: boolean }>
   indexByScope: Map<string, FileSearchIndex>
+  mentionIndexByScope: Map<string, MentionSearchIndex>
 }
 
 const remoteInventoryCaches = new WeakMap<object, AsyncCoalescer<CachedRemoteInventory | null>>()
@@ -102,7 +104,7 @@ async function fetchRemoteFileInventoryCached(
       const ctx = await resolveRemoteProjectContext(host, folderPath)
       if (!ctx) return null
       const gw = asRemoteGw(host, ctx.environmentId)
-      if (!gw) return { entries: [], indexByScope: new Map() }
+      if (!gw) return { entries: [], indexByScope: new Map(), mentionIndexByScope: new Map() }
       try {
         const relativePath = normalizedScope || undefined
         const result = await gw.workspaceListFiles(ctx.projectId, {
@@ -118,9 +120,9 @@ async function fetchRemoteFileInventoryCached(
             path: f.path.replace(/\\/g, '/'),
             isDirectory: Boolean(f.isDirectory),
           }))
-        return { entries, indexByScope: new Map() }
+        return { entries, indexByScope: new Map(), mentionIndexByScope: new Map() }
       } catch {
-        return { entries: [], indexByScope: new Map() }
+        return { entries: [], indexByScope: new Map(), mentionIndexByScope: new Map() }
       }
     },
     { cacheIf: (value) => value !== null && value.entries.length > 0 },
@@ -137,7 +139,13 @@ export async function searchRemoteMentions(
 ): Promise<MentionSearchItem[] | null> {
   const cached = await fetchRemoteFileInventoryCached(host, folderPath, scopeDir)
   if (cached === null) return null
-  return searchMentionsInEntries(cached.entries, query, agents, limit, scopeDir)
+  const scopeKey = scopeDir ?? ''
+  let index = cached.mentionIndexByScope.get(scopeKey)
+  if (!index) {
+    index = createMentionSearchIndex(cached.entries, scopeDir)
+    cached.mentionIndexByScope.set(scopeKey, index)
+  }
+  return index.search(query, agents, limit)
 }
 
 export async function searchRemoteFiles(

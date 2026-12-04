@@ -43,14 +43,15 @@ function indicesFromPositions(positions: Set<number>): number[] {
 /**
  * Fuzzy @-mention over a pre-collected path list.
  */
-export function searchMentionsInEntries(
+export interface MentionSearchIndex {
+  search(query: string, agents: AgentEntry[], limit?: number): MentionSearchItem[]
+}
+
+export function createMentionSearchIndex(
   entries: Array<{ path: string; isDirectory: boolean; root?: string }>,
-  query: string,
-  agents: AgentEntry[],
-  limit = 20,
   scopeDir?: string,
   multiRoot = false,
-): MentionSearchItem[] {
+): MentionSearchIndex {
   const scoped = scopeDir
     ? entries.filter((f) => {
         const p = f.path.replace(/\\/g, '/')
@@ -60,68 +61,84 @@ export function searchMentionsInEntries(
     : entries
   const hasMultipleRoots =
     multiRoot || new Set(entries.map((e) => e.root).filter(Boolean)).size > 1
-
-  if (!query) {
-    const items: MentionSearchItem[] = []
-    for (const f of scoped.slice(0, limit)) {
-      items.push({
-        kind: 'file',
-        path: f.path,
-        isDirectory: f.isDirectory,
-        matchIndices: [],
-        score: 0,
-        rootPath: hasMultipleRoots ? f.root : undefined,
-      })
-    }
-    if (!scopeDir) {
-      for (const a of agents) {
-        items.push({ kind: 'agent', name: a.name, model: a.model, matchIndices: [], score: 0 })
-      }
-    }
-    return items
-  }
-
   const prefixLen = scopeDir?.length ?? 0
-  const fileFzf = new Fzf(scoped, {
-    selector: (f) => (scopeDir ? f.path.slice(prefixLen) : f.path),
-    casing: 'case-insensitive',
-    tiebreakers: [byLengthAsc],
-    limit,
-  })
-  const fileMatches = fileFzf.find(query) as FzfResultItem<(typeof scoped)[number]>[]
+  let fileFzf: Fzf<typeof scoped> | null = null
 
-  const fileItems: MentionSearchItem[] = fileMatches.map((m) => {
-    const local = indicesFromPositions(m.positions)
-    const indices = scopeDir ? local.map((i) => i + prefixLen) : local
-    return {
-      kind: 'file' as const,
-      path: m.item.path,
-      isDirectory: m.item.isDirectory,
-      matchIndices: indices,
-      score: m.score,
-      rootPath: hasMultipleRoots ? m.item.root : undefined,
-    }
-  })
+  return {
+    search(query: string, agents: AgentEntry[], limit = 20): MentionSearchItem[] {
+      if (!query) {
+        const items: MentionSearchItem[] = []
+        for (const f of scoped.slice(0, limit)) {
+          items.push({
+            kind: 'file',
+            path: f.path,
+            isDirectory: f.isDirectory,
+            matchIndices: [],
+            score: 0,
+            rootPath: hasMultipleRoots ? f.root : undefined,
+          })
+        }
+        if (!scopeDir) {
+          for (const a of agents) {
+            items.push({ kind: 'agent', name: a.name, model: a.model, matchIndices: [], score: 0 })
+          }
+        }
+        return items
+      }
 
-  let agentItems: MentionSearchItem[] = []
-  if (!scopeDir && agents.length > 0) {
-    const agentFzf = new Fzf(agents, {
-      selector: (a) => a.name,
-      casing: 'case-insensitive',
-    })
-    const matches = agentFzf.find(query) as FzfResultItem<AgentEntry>[]
-    agentItems = matches.map((m) => ({
-      kind: 'agent' as const,
-      name: m.item.name,
-      model: m.item.model,
-      matchIndices: indicesFromPositions(m.positions),
-      score: m.score,
-    }))
+      const matcher = fileFzf ?? new Fzf(scoped, {
+        selector: (f) => (scopeDir ? f.path.slice(prefixLen) : f.path),
+        casing: 'case-insensitive',
+        tiebreakers: [byLengthAsc],
+      })
+      fileFzf = matcher
+      const fileMatches = (matcher.find(query) as FzfResultItem<(typeof scoped)[number]>[]).slice(0, limit)
+
+      const fileItems: MentionSearchItem[] = fileMatches.map((m) => {
+        const local = indicesFromPositions(m.positions)
+        const indices = scopeDir ? local.map((i) => i + prefixLen) : local
+        return {
+          kind: 'file' as const,
+          path: m.item.path,
+          isDirectory: m.item.isDirectory,
+          matchIndices: indices,
+          score: m.score,
+          rootPath: hasMultipleRoots ? m.item.root : undefined,
+        }
+      })
+
+      let agentItems: MentionSearchItem[] = []
+      if (!scopeDir && agents.length > 0) {
+        const agentFzf = new Fzf(agents, {
+          selector: (a) => a.name,
+          casing: 'case-insensitive',
+        })
+        const matches = agentFzf.find(query) as FzfResultItem<AgentEntry>[]
+        agentItems = matches.map((m) => ({
+          kind: 'agent' as const,
+          name: m.item.name,
+          model: m.item.model,
+          matchIndices: indicesFromPositions(m.positions),
+          score: m.score,
+        }))
+      }
+
+      const all = [...fileItems, ...agentItems]
+      all.sort((a, b) => b.score - a.score)
+      return all.slice(0, limit)
+    },
   }
+}
 
-  const all = [...fileItems, ...agentItems]
-  all.sort((a, b) => b.score - a.score)
-  return all.slice(0, limit)
+export function searchMentionsInEntries(
+  entries: Array<{ path: string; isDirectory: boolean; root?: string }>,
+  query: string,
+  agents: AgentEntry[],
+  limit = 20,
+  scopeDir?: string,
+  multiRoot = false,
+): MentionSearchItem[] {
+  return createMentionSearchIndex(entries, scopeDir, multiRoot).search(query, agents, limit)
 }
 
 export interface FileSearchIndex {

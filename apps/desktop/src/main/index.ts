@@ -3639,6 +3639,17 @@ function registerIpcHandlers(): void {
     },
   )
 
+  ipcMain.handle(
+    AgentIpcChannels.GIT_MENTION_REFS_BATCH,
+    async (_event, folderPath: string, kinds: GitMentionRefKind[], query?: string, perKindLimit?: number) => {
+      if (!Array.isArray(kinds) || kinds.some((k) => !isGitMentionRefKind(k))) {
+        return { ok: false, reason: 'error', error: 'invalid ref kinds' }
+      }
+      const { resolveGitMentionRefsForKinds } = await import('./git/mention-refs')
+      return resolveGitMentionRefsForKinds(folderPath, kinds, query ?? '', perKindLimit)
+    },
+  )
+
   ipcMain.handle(AgentIpcChannels.GIT_MENTION_CAPABILITIES, async (_event, folderPath: string, refresh?: boolean) => {
     const { resolveGitMentionCapabilities } = await import('./git/mention-refs')
     return resolveGitMentionCapabilities(folderPath, { refresh: refresh === true })

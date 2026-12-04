@@ -11,6 +11,8 @@ import { botPauseMessage } from './bot-pause'
 import { switchToProjectSession } from '@/stores/chat-store/helpers/switch-to-session'
 
 const LOCAL_BOT_COMMANDS = new Set(['new', 'home', 'settings', 'pause', 'resume'])
+// Shared so resetting to empty bails out of a re-render instead of looping when `api` changes identity.
+const NO_SKILLS: string[] = []
 
 export function isLocalBotSlashCommand(name: string): boolean {
   return LOCAL_BOT_COMMANDS.has(name)
@@ -55,17 +57,17 @@ export function useBotSlashCommands(
   api: BotManagementAPI | undefined = window.app?.bots,
 ): SlashCommandInfo[] {
   const { t } = useTranslation()
-  const [skills, setSkills] = useState<string[]>([])
+  const [skills, setSkills] = useState<string[]>(NO_SKILLS)
 
   useEffect(() => {
     if (!bot || !api) {
-      setSkills([])
+      setSkills(NO_SKILLS)
       return
     }
     let alive = true
     void api.tools(bot.id)
       .then((view) => { if (alive) setSkills(view.skills ?? []) })
-      .catch(() => { if (alive) setSkills([]) })
+      .catch(() => { if (alive) setSkills(NO_SKILLS) })
     return () => { alive = false }
   }, [bot?.id, api])
 

@@ -1,6 +1,6 @@
-import { useScopedSessionActions } from '@/stores/chat'
 import { CONFIG_APPLY_FIELD, type PermissionRequest } from '@superone/shared/agent-types'
 import { ConfigConfirmPrompt } from './ConfigConfirmPrompt'
+import { usePermissionDecision } from './use-decision-action'
 
 /**
  * Bridges a `config_confirm` PermissionRequest to the self-contained
@@ -12,33 +12,17 @@ import { ConfigConfirmPrompt } from './ConfigConfirmPrompt'
  * - reject  → allow=false, formAnswers={ feedback }
  */
 export function ConfigConfirmPromptContainer({ request }: { request: PermissionRequest }) {
-  const { respondToPermission } = useScopedSessionActions()
+  const { pending, respond } = usePermissionDecision(request.requestId)
   const payload = request.configConfirm
   if (!payload) return null
 
   const handleConfirm = (values: Record<string, unknown>): void => {
-    void respondToPermission(
-      request.requestId,
-      true,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      { [CONFIG_APPLY_FIELD]: JSON.stringify(values) },
-    )
+    void respond(true, { formAnswers: { [CONFIG_APPLY_FIELD]: JSON.stringify(values) } })
   }
 
   const handleReject = (feedback: string): void => {
-    void respondToPermission(
-      request.requestId,
-      false,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      { feedback },
-    )
+    void respond(false, { formAnswers: { feedback } })
   }
 
-  return <ConfigConfirmPrompt payload={payload} onConfirm={handleConfirm} onReject={handleReject} />
+  return <ConfigConfirmPrompt payload={payload} pending={pending} onConfirm={handleConfirm} onReject={handleReject} />
 }

@@ -2770,6 +2770,7 @@ export type Messages = {
     stopGeneration: string
     stoppingGeneration: string
     interruptFailed: string
+    decisionFailed: string
     sessionContinuation: {
       title: string
       lead: string
@@ -3269,6 +3270,7 @@ export type Messages = {
     }
     runningCommand: string
     sending: string
+    submitting: string
     creatingSession: string
     opencode: {
       modelsRefreshed: string
@@ -9289,6 +9291,7 @@ export const en: Messages = {
     stopGeneration: 'Stop Generation',
     stoppingGeneration: 'Stopping…',
     interruptFailed: 'Could not confirm the stop. Try again.',
+    decisionFailed: 'Could not send your answer. Try again.',
     sessionContinuation: {
       title: 'Hand Off to New Session',
       lead: 'This session has a long context and its cache has expired. Continuing here re-uploads the entire context, which is slow and expensive, and uses up your usage limit faster. Handing off to a new session will:',
@@ -9806,6 +9809,7 @@ export const en: Messages = {
     },
     runningCommand: 'Running /{{command}}…',
     sending: 'Sending…',
+    submitting: 'Submitting…',
     creatingSession: 'Creating session…',
     opencode: {
       agent: 'Agent',

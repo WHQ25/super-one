@@ -41,6 +41,8 @@ export interface SchemaFormComposerProps {
   /** False while the card is collapsed: answers are kept, keys go elsewhere. */
   active?: boolean
   disabled?: boolean
+  /** The answer in flight: disables the form and marks the submit or decline button as sending. */
+  pending?: 'submit' | 'decline' | (string & {}) | null
   submitLabel?: string
   /** A request-owned draft survives a higher-priority composer taking this slot. */
   draft?: SchemaFormComposerDraft
@@ -64,8 +66,9 @@ function isEditable(element: Element | null): element is HTMLElement {
  * A form SuperOne cannot fully render is reported, never partially shown; the only
  * action left is to dismiss it, which tells the server the form was cancelled.
  */
-export function SchemaFormComposer({ form: requestedForm, requester, onSubmit, onDecline, onCancel, resources, active = true, disabled = false, submitLabel, draft, onDraftChange }: SchemaFormComposerProps) {
+export function SchemaFormComposer({ form: requestedForm, requester, onSubmit, onDecline, onCancel, resources, active = true, disabled: disabledProp = false, pending = null, submitLabel, draft, onDraftChange }: SchemaFormComposerProps) {
   const { t } = useTranslation()
+  const disabled = disabledProp || pending != null
   const chatRootRef = useChatRootRef()
   const rootRef = useRef<HTMLDivElement>(null)
   const form = useMemo(() => schemaFormForResourceHost(requestedForm, Boolean(resources)), [requestedForm, resources])
@@ -260,8 +263,8 @@ export function SchemaFormComposer({ form: requestedForm, requester, onSubmit, o
           {pickField && <><Kbd className="tabular-nums">{typed ? `${typed}_` : 'num'}</Kbd>{t('chat.schemaForm.hintSelect')}<span className="opacity-40">·</span></>}
           {cancelHint}
         </span>
-        {onDecline && <PermissionActionButton tone="neutral" onClick={onDecline}>{t('chat.permission.decline')}</PermissionActionButton>}
-        <PermissionActionButton tone="primary" disabled={disabled || picking > 0} onClick={next} kbd="↵">
+        {onDecline && <PermissionActionButton tone="neutral" disabled={disabled} pending={pending === 'decline'} onClick={onDecline}>{t('chat.permission.decline')}</PermissionActionButton>}
+        <PermissionActionButton tone="primary" disabled={disabled || picking > 0} pending={pending === 'submit'} onClick={next} kbd="↵">
           {lastStep ? submitLabel ?? t('chat.schemaForm.submit') : t('chat.schemaForm.next')}
         </PermissionActionButton>
       </div>

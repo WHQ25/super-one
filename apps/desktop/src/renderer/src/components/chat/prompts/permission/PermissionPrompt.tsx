@@ -27,6 +27,7 @@ import { permissionDetailSummary } from '@superone/shared/permission-details'
 import { canRememberPermission, permissionPresentation } from '@superone/shared/permission-presentation'
 import { shortenPath } from '@superone/shared/path-display'
 import { ApproveRejectBar, PermissionActionButton } from '../PermissionActionBar'
+import { useDecisionAction } from '../use-decision-action'
 import { useChatRootRef } from '../../is-focus-in-chat'
 
 interface MiniAppToolInfo {
@@ -72,6 +73,7 @@ export function PermissionPrompt({ request }: { request?: PermissionRequest }) {
   const chatRootRef = useChatRootRef()
 
   const requestId = pendingPermission?.requestId
+  const decision = useDecisionAction(requestId)
   const toolName = pendingPermission?.toolName
   const allowAlwaysAllow = !pendingPermission?.requiresHumanApproval && (pendingPermission?.allowAlwaysAllow ?? false)
   const isScopedPermission = !!pendingPermission?.permissionDetails && !pendingPermission.requestKind
@@ -158,19 +160,19 @@ export function PermissionPrompt({ request }: { request?: PermissionRequest }) {
   const handleDeny = useCallback(() => {
     if (!requestId) return
     if (rememberPreview) { setRememberRequestId(null); return }
-    respondToPermission(
+    void decision.run('reject', () => respondToPermission(
       requestId,
       false,
       undefined,
       isCodexDecisionPrompt ? undefined : (feedback.trim() || undefined),
-    )
-  }, [requestId, respondToPermission, feedback, isCodexDecisionPrompt, rememberPreview])
+    ))
+  }, [requestId, respondToPermission, feedback, isCodexDecisionPrompt, rememberPreview, decision.run])
 
   const handleAcceptEdit = useCallback(() => {
     if (!requestId) return
-    respondToPermission(requestId, true)
+    void decision.run('approve', () => respondToPermission(requestId, true))
     setPermissionMode(fastMode)
-  }, [requestId, respondToPermission, setPermissionMode, fastMode])
+  }, [requestId, respondToPermission, setPermissionMode, fastMode, decision.run])
 
   const handleAlwaysAllow = useCallback(() => {
     if (!requestId) return
@@ -178,13 +180,13 @@ export function PermissionPrompt({ request }: { request?: PermissionRequest }) {
       if (hasScopedAlways) setRememberRequestId(requestId)
       return
     }
-    respondToPermission(requestId, true, true)
-  }, [requestId, respondToPermission, isScopedPermission, hasScopedAlways])
+    void decision.run('always', () => respondToPermission(requestId, true, true))
+  }, [requestId, respondToPermission, isScopedPermission, hasScopedAlways, decision.run])
 
   const handleCancel = useCallback(() => {
     if (!requestId) return
-    respondToPermission(requestId, false, undefined, undefined, undefined, 'cancel')
-  }, [requestId, respondToPermission])
+    void decision.run('cancel', () => respondToPermission(requestId, false, undefined, undefined, undefined, 'cancel'))
+  }, [requestId, respondToPermission, decision.run])
 
   const toggleSuggestion = useCallback((idx: number) => {
     setSelectedSuggestions(prev => {
@@ -197,14 +199,15 @@ export function PermissionPrompt({ request }: { request?: PermissionRequest }) {
 
   const handleAllow = useCallback(() => {
     if (!requestId) return
-    if (rememberPreview && hasScopedAlways) { respondToPermission(requestId, true, true); return }
+    const approve = (respond: () => Promise<boolean>) => { void decision.run('approve', respond) }
+    if (rememberPreview && hasScopedAlways) { approve(() => respondToPermission(requestId, true, true)); return }
     if (isElicitation) {
-      respondToPermission(requestId, true)
+      approve(() => respondToPermission(requestId, true))
       return
     }
     if (terminalRule && rememberRule) {
       // `alwaysAllow` stays the generic "remember" flag; the lifetime rides in formAnswers.
-      respondToPermission(requestId, true, rememberRule === 'project', undefined, undefined, undefined, { scope: rememberRule })
+      approve(() => respondToPermission(requestId, true, rememberRule === 'project', undefined, undefined, undefined, { scope: rememberRule }))
       return
     }
     if (selectedSuggestions.size > 0) {
@@ -217,15 +220,15 @@ export function PermissionPrompt({ request }: { request?: PermissionRequest }) {
         : undefined
       if (upgradeIdx !== undefined) {
         const rest = [...selectedSuggestions].filter((i) => i !== upgradeIdx)
-        respondToPermission(requestId, true, undefined, undefined, rest.length ? rest : undefined)
+        approve(() => respondToPermission(requestId, true, undefined, undefined, rest.length ? rest : undefined))
         setPermissionMode('auto')
         return
       }
-      respondToPermission(requestId, true, undefined, undefined, [...selectedSuggestions])
+      approve(() => respondToPermission(requestId, true, undefined, undefined, [...selectedSuggestions]))
     } else {
-      respondToPermission(requestId, true)
+      approve(() => respondToPermission(requestId, true))
     }
-  }, [requestId, respondToPermission, selectedSuggestions, isElicitation, autoEligible, pendingPermission, setPermissionMode, terminalRule, rememberRule, rememberPreview, hasScopedAlways])
+  }, [requestId, respondToPermission, selectedSuggestions, isElicitation, autoEligible, pendingPermission, setPermissionMode, terminalRule, rememberRule, rememberPreview, hasScopedAlways, decision.run])
 
   usePermissionPromptKeyboard({
     requestId,
@@ -257,7 +260,7 @@ export function PermissionPrompt({ request }: { request?: PermissionRequest }) {
   if (!pendingPermission) return null
 
   if (isHostConfirm) {
-    return <SelfManagedConfirmPrompt request={pendingPermission} onRespond={respondToPermission} />
+    return <SelfManagedConfirmPrompt request={pendingPermission} />
   }
 
   if (isElicitation) {
@@ -271,6 +274,7 @@ export function PermissionPrompt({ request }: { request?: PermissionRequest }) {
         onRespond={respondToPermission}
         onAllow={handleAllow}
         onCancel={handleCancel}
+        decision={decision}
       />
     )
   }
@@ -471,6 +475,8 @@ export function PermissionPrompt({ request }: { request?: PermissionRequest }) {
                       ref={(el) => { btnRefs.current[0] = el }}
                       tone="approve"
                       kbd="⏎"
+                      disabled={decision.pending != null}
+                      pending={decision.pending === 'approve'}
                       onClick={handleAllow}
                     >
                       {t('chat.permission.allow')}
@@ -479,6 +485,8 @@ export function PermissionPrompt({ request }: { request?: PermissionRequest }) {
                       ref={(el) => { btnRefs.current[1] = el }}
                       tone="primary"
                       kbd="⇧↵"
+                      disabled={decision.pending != null}
+                      pending={decision.pending === 'always'}
                       onClick={handleAlwaysAllow}
                     >
                       {t('chat.permission.allowForSession')}
@@ -487,6 +495,8 @@ export function PermissionPrompt({ request }: { request?: PermissionRequest }) {
                       ref={(el) => { btnRefs.current[2] = el }}
                       tone="reject"
                       kbd="esc"
+                      disabled={decision.pending != null}
+                      pending={decision.pending === 'reject'}
                       onClick={handleDeny}
                     >
                       {t('chat.permission.decline')}
@@ -494,6 +504,8 @@ export function PermissionPrompt({ request }: { request?: PermissionRequest }) {
                     <PermissionActionButton
                       ref={(el) => { btnRefs.current[3] = el }}
                       tone="neutral"
+                      disabled={decision.pending != null}
+                      pending={decision.pending === 'cancel'}
                       onClick={handleCancel}
                     >
                       {t('common.cancel')}
@@ -506,6 +518,7 @@ export function PermissionPrompt({ request }: { request?: PermissionRequest }) {
                     feedbackRef={feedbackRef}
                     onApprove={handleAllow}
                     onReject={handleDeny}
+                    pending={decision.pending}
                     enterApproves={!defaultToNo}
                     // Two answers that differ only in lifetime read as the same word
                     // unless both say theirs. "Allow" next to "Always Allow" invites
@@ -521,6 +534,8 @@ export function PermissionPrompt({ request }: { request?: PermissionRequest }) {
                         ref={(el) => { btnRefs.current[1] = el }}
                         tone="primary"
                         kbd="⇧⏎"
+                        disabled={decision.pending != null}
+                        pending={decision.pending === 'always'}
                         onClick={handleAlwaysAllow}
                       >
                         {t(hasScopedAlways ? 'chat.permission.scoped.remember' : 'chat.permission.alwaysAllowDevice')}

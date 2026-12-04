@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next'
 import { Bot } from 'lucide-react'
 import { VIDEO_GEN_PARAMS_FIELD, type PermissionRequest, type VideoGenConfirmPayload, type VideoGenParams } from '@superone/shared/agent-types'
 import type { MediaComposerModel } from '@superone/shared/media-composer'
-import { useScopedSessionActions } from '@/stores/chat'
+import { PendingLabel } from '@superone/ui/components/ui/pending-label'
+import { usePermissionDecision } from '../../prompts/use-decision-action'
 import { PermissionFeedbackInput } from '../../prompts/PermissionActionBar'
 import { MediaComposerFrame, MediaGenerateButton } from './MediaComposerFrame'
 import { StatusAction } from './MediaComposerStatus'
@@ -27,7 +28,7 @@ function fitParams(params: VideoGenParams, model: MediaComposerModel | undefined
  */
 export function VideoConfirmComposer({ request }: { request: PermissionRequest & { videoGenConfirm: VideoGenConfirmPayload } }) {
   const { t } = useTranslation()
-  const { respondToPermission } = useScopedSessionActions()
+  const { pending, respond } = usePermissionDecision(request.requestId)
   const payload = request.videoGenConfirm
   const [feedback, setFeedback] = useState('')
   const [thumbnails, setThumbnails] = useState<Record<string, string>>({})
@@ -63,9 +64,9 @@ export function VideoConfirmComposer({ request }: { request: PermissionRequest &
   const valid = !!form.prompt.trim() && !!form.provider && !!form.model
   const confirm = () => {
     if (!valid) return
-    void respondToPermission(request.requestId, true, undefined, undefined, undefined, undefined, { [VIDEO_GEN_PARAMS_FIELD]: JSON.stringify(form) })
+    void respond(true, { formAnswers: { [VIDEO_GEN_PARAMS_FIELD]: JSON.stringify(form) } })
   }
-  const reject = () => void respondToPermission(request.requestId, false, undefined, undefined, undefined, undefined, { feedback: feedback.trim() })
+  const reject = () => void respond(false, { formAnswers: { feedback: feedback.trim() } })
   const selectModel = (model: MediaComposerModel) => setForm(previous => fitParams({ ...previous, provider: model.providerId, model: model.model }, model))
   const controls = useVideoControls({ models, selected, onSelectModel: selectModel, settings: form, allowAuto: false,
     onChange: (patch: VideoSettings) => setForm(previous => ({ ...previous, ...patch,
@@ -80,8 +81,10 @@ export function VideoConfirmComposer({ request }: { request: PermissionRequest &
       references={<MediaReferenceStrip items={references} />}
       controls={controls}
       actions={<>
-        <StatusAction className="h-6 px-2" onClick={reject}>{t('mediaComposer.reject')}</StatusAction>
-        <MediaGenerateButton disabled={!valid} onClick={confirm} />
+        <StatusAction className="h-6 px-2" disabled={pending != null} aria-busy={pending === 'reject' || undefined} onClick={reject}>
+          <PendingLabel pending={pending === 'reject'} label={t(feedback.trim() ? 'chat.sending' : 'chat.submitting')}>{t('mediaComposer.reject')}</PendingLabel>
+        </StatusAction>
+        <MediaGenerateButton disabled={!valid || pending != null} busy={pending === 'approve'} label={pending === 'approve' ? t('chat.submitting') : undefined} onClick={confirm} />
       </>}
       status={<>
         <Bot className="size-3.5 shrink-0" />

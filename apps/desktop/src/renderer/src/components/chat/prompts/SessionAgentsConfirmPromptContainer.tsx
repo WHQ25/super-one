@@ -1,20 +1,20 @@
-import { useScopedSessionActions } from '@/stores/chat'
 import {
   SESSION_AGENT_LAUNCHES_FIELD,
   type PermissionRequest,
   type SessionAgentLaunchProposal,
 } from '@superone/shared/agent-types'
 import { SessionAgentsConfirmPrompt } from './SessionAgentsConfirmPrompt'
+import { usePermissionDecision } from './use-decision-action'
 
 export function SessionAgentsConfirmPromptContainer({ request }: { request: PermissionRequest }) {
-  const { respondToPermission } = useScopedSessionActions()
+  const { pending, respond: answer } = usePermissionDecision(request.requestId)
   const payload = request.sessionAgentsConfirm
   if (!payload) return null
 
   // `formAnswers` (the 7th arg) is the channel session.ts hands to resolveSessionAgentsConfirm
   // as `outcome.content` — the plain `reason` arg never reaches the collaboration tool.
   const respond = (allow: boolean, content: Record<string, unknown>): void => {
-    void respondToPermission(request.requestId, allow, undefined, undefined, undefined, undefined, content)
+    void answer(allow, { formAnswers: content })
   }
 
   const handleConfirm = (launches: SessionAgentLaunchProposal[]): void => {
@@ -25,5 +25,5 @@ export function SessionAgentsConfirmPromptContainer({ request }: { request: Perm
     respond(false, feedback ? { feedback } : {})
   }
 
-  return <SessionAgentsConfirmPrompt payload={payload} onConfirm={handleConfirm} onReject={handleReject} />
+  return <SessionAgentsConfirmPrompt payload={payload} pending={pending} onConfirm={handleConfirm} onReject={handleReject} />
 }

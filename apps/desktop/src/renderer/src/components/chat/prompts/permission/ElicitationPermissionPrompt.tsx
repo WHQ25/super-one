@@ -8,6 +8,7 @@ import { requestOpenExternalLink } from '@/lib/external-link'
 import { SchemaFormComposer } from '../../../schema-form/SchemaFormComposer'
 import type { useMcpFormResources } from '../../../schema-form/use-mcp-form-resources'
 import { PermissionActionButton } from '../PermissionActionBar'
+import type { DecisionAction } from '../use-decision-action'
 import { ToolIcon } from '@superone/chat-view/presenters/ToolIcon'
 
 export function ElicitationPermissionPrompt({
@@ -19,6 +20,7 @@ export function ElicitationPermissionPrompt({
   onRespond,
   onAllow,
   onCancel,
+  decision,
 }: {
   request: PermissionRequest
   mcpIconSrc: string | undefined
@@ -33,9 +35,11 @@ export function ElicitationPermissionPrompt({
     selectedSuggestions?: number[],
     decision?: 'cancel',
     formAnswers?: Record<string, unknown>,
-  ) => void
+  ) => Promise<boolean>
   onAllow: () => void
   onCancel: () => void
+  /** The prompt's in-flight answer, shared with `onAllow` / `onCancel`. */
+  decision: DecisionAction
 }) {
   const { t } = useTranslation()
   const requestId = request.requestId
@@ -43,6 +47,8 @@ export function ElicitationPermissionPrompt({
   const schemaForm = request.schemaForm
   const supportsAlwaysPersist = request.supportsAlwaysPersist ?? false
   const elicitationAcceptOnOpen = request.elicitationAcceptOnOpen === true
+  const { pending, run } = decision
+  const busy = pending != null
   const [urlOpened, setUrlOpened] = useState(false)
 
   useEffect(() => { setUrlOpened(false) }, [requestId])
@@ -51,9 +57,9 @@ export function ElicitationPermissionPrompt({
     if (!elicitationUrl) return
     requestOpenExternalLink(elicitationUrl)
     // Opening is the consent the harness waits for; otherwise the card waits for completion.
-    if (elicitationAcceptOnOpen) onRespond(requestId, true)
+    if (elicitationAcceptOnOpen) void run('approve', () => onRespond(requestId, true))
     else setUrlOpened(true)
-  }, [elicitationUrl, elicitationAcceptOnOpen, requestId, onRespond])
+  }, [elicitationUrl, elicitationAcceptOnOpen, requestId, onRespond, run])
 
   const copyElicitationUrl = useCallback(() => {
     if (!elicitationUrl) return
@@ -61,16 +67,16 @@ export function ElicitationPermissionPrompt({
   }, [elicitationUrl])
 
   const handleAlwaysAllow = useCallback(() => {
-    onRespond(requestId, true, true)
-  }, [requestId, onRespond])
+    void run('always', () => onRespond(requestId, true, true))
+  }, [requestId, onRespond, run])
 
   const handleFormSubmit = useCallback((content: Record<string, unknown>) => {
-    onRespond(requestId, true, false, undefined, undefined, undefined, content)
-  }, [requestId, onRespond])
+    void run('submit', () => onRespond(requestId, true, false, undefined, undefined, undefined, content))
+  }, [requestId, onRespond, run])
 
   const handleDecline = useCallback(() => {
-    onRespond(requestId, false)
-  }, [requestId, onRespond])
+    void run('decline', () => onRespond(requestId, false))
+  }, [requestId, onRespond, run])
 
   const requester = request.serverLabel ?? request.serverName
   const message = request.message ?? `Allow ${requester ?? 'tool'}?`
@@ -130,7 +136,7 @@ export function ElicitationPermissionPrompt({
         </button>
         {isUrlElicit ? (
           <div className="grid shrink-0 grid-cols-2 gap-2 @xl:grid-cols-3">
-            <PermissionActionButton tone="approve" onClick={openElicitationUrl}>
+            <PermissionActionButton tone="approve" disabled={busy} pending={pending === 'approve'} onClick={openElicitationUrl}>
               <span className="inline-flex items-center gap-1">
                 <ExternalLink className="size-3" />
                 {urlOpened ? t('chat.permission.reopenUrl') : t('chat.permission.openUrl')}
@@ -142,7 +148,7 @@ export function ElicitationPermissionPrompt({
                 {t('chat.permission.copyUrl')}
               </span>
             </PermissionActionButton>
-            <PermissionActionButton tone="reject" onClick={onCancel}>
+            <PermissionActionButton tone="reject" disabled={busy} pending={pending === 'cancel'} onClick={onCancel}>
               {t('common.cancel')}
             </PermissionActionButton>
           </div>
@@ -155,22 +161,23 @@ export function ElicitationPermissionPrompt({
             onSubmit={handleFormSubmit}
             onDecline={handleDecline}
             onCancel={onCancel}
+            pending={pending}
             active={!isCollapsed}
           />
         ) : (
           <div className="grid shrink-0 grid-cols-2 gap-2 @4xl:grid-cols-4">
-            <PermissionActionButton tone="approve" onClick={onAllow}>
+            <PermissionActionButton tone="approve" disabled={busy} pending={pending === 'approve'} onClick={onAllow}>
               {t('chat.permission.allow')}
             </PermissionActionButton>
             {supportsAlwaysPersist && (
-              <PermissionActionButton tone="primary" onClick={handleAlwaysAllow}>
+              <PermissionActionButton tone="primary" disabled={busy} pending={pending === 'always'} onClick={handleAlwaysAllow}>
                 {t('chat.permission.alwaysAllow')}
               </PermissionActionButton>
             )}
-            <PermissionActionButton tone="reject" onClick={handleDecline}>
+            <PermissionActionButton tone="reject" disabled={busy} pending={pending === 'decline'} onClick={handleDecline}>
               {t('chat.permission.decline')}
             </PermissionActionButton>
-            <PermissionActionButton tone="neutral" onClick={onCancel}>
+            <PermissionActionButton tone="neutral" disabled={busy} pending={pending === 'cancel'} onClick={onCancel}>
               {t('common.cancel')}
             </PermissionActionButton>
           </div>

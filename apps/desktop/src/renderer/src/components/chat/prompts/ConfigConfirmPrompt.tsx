@@ -1,10 +1,8 @@
 import { useState, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, ChevronUp, SlidersHorizontal } from 'lucide-react'
-import { Button } from '@superone/ui/components/ui/button'
-import { PermissionFeedbackInput } from './PermissionActionBar'
+import { PermissionActionButton, PermissionFeedbackInput } from './PermissionActionBar'
 import { PermissionActionsLayout } from './PermissionActionsLayout'
-import { Kbd } from '@superone/ui/components/ui/kbd'
 import type { ConfigConfirmPayload } from '@superone/shared/agent-types'
 import { SettingField, type SettingFieldValue } from '../../settings/SettingField'
 import { isStructuredFieldType, StructuredSettingField } from '../../settings/StructuredSettingField'
@@ -32,6 +30,8 @@ type ConfigValue = unknown
 
 export interface ConfigConfirmPromptProps {
   payload: ConfigConfirmPayload
+  /** The answer in flight (`approve` / `reject`); disables the decision row. */
+  pending?: string | null
   onConfirm: (values: Record<string, ConfigValue>) => void
   onReject: (feedback: string) => void
 }
@@ -51,7 +51,7 @@ function asNullableString(value: unknown): string | null {
   return String(value)
 }
 
-export function ConfigConfirmPrompt({ payload, onConfirm, onReject }: ConfigConfirmPromptProps) {
+export function ConfigConfirmPrompt({ payload, pending = null, onConfirm, onReject }: ConfigConfirmPromptProps) {
   const { t } = useTranslation()
   const resource = payload.resource
   const isDelete = resource?.operation === 'delete'
@@ -276,31 +276,26 @@ export function ConfigConfirmPrompt({ payload, onConfirm, onReject }: ConfigConf
             onEscape={() => onReject(feedback.trim())}
           />
         }>
-          <Button
+          <PermissionActionButton
             ref={confirmBtnRef}
-            size="sm"
-            className={
-              isDelete
-                ? 'h-7 cursor-pointer bg-destructive px-3 text-xs text-destructive-foreground hover:bg-destructive/90 focus:ring-2 focus:ring-destructive focus:outline-none'
-                : 'h-7 cursor-pointer bg-success px-3 text-xs text-success-foreground hover:bg-success/90 focus:ring-2 focus:ring-success focus:outline-none'
-            }
+            tone={isDelete ? 'reject' : 'approve'}
+            disabled={pending != null}
+            pending={pending === 'approve'}
             onClick={() => onConfirm(values)}
+            kbd={isFeedbackFocused ? undefined : '⏎'}
           >
             {isDelete ? t('chat.configConfirm.deleteConfirm') : t('chat.configConfirm.confirm')}
-            {!isFeedbackFocused && (
-              <Kbd variant="inline" className={isDelete ? 'ml-1 text-destructive-foreground/70' : 'ml-1 text-success-foreground/70'}>⏎</Kbd>
-            )}
-          </Button>
-          <Button
-            size="sm"
-            className="h-7 cursor-pointer bg-destructive px-3 text-xs text-destructive-foreground hover:bg-destructive/90 focus:ring-2 focus:ring-destructive focus:outline-none"
+          </PermissionActionButton>
+          <PermissionActionButton
+            tone="reject"
+            disabled={pending != null}
+            pending={pending === 'reject'}
+            pendingLabel={feedback.trim() ? t('chat.sending') : undefined}
             onClick={() => onReject(feedback.trim())}
+            kbd={isFeedbackFocused ? '↵' : 'esc'}
           >
             {t('chat.configConfirm.reject')}
-            <Kbd variant="inline" className="ml-1 text-destructive-foreground/70">
-              {isFeedbackFocused ? '↵' : 'esc'}
-            </Kbd>
-          </Button>
+          </PermissionActionButton>
         </PermissionActionsLayout>
         </div>
       </div>

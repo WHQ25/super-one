@@ -683,7 +683,7 @@ describe('ChatRuntime', () => {
     runtime.respondPermission('perm', true, formAnswers, true, 'approved on mobile', [1, 3])
     runtime.respondPlan('plan', false, 'change it')
     runtime.respondCodexPlan('assistant-1', 'rejected', 'revise it')
-    runtime.answerQuestion('question', { Scope: 'All' }, { Scope: { notes: 'Include tests' } })
+    await runtime.answerQuestion('question', { Scope: 'All' }, { Scope: { notes: 'Include tests' } })
     expect(runtime.session.pendingQuestion).toBeNull()
     expect(client.sent).toEqual(expect.arrayContaining([
       expect.objectContaining({
@@ -708,7 +708,7 @@ describe('ChatRuntime', () => {
     ]))
   })
 
-  it('closes the native question sheet as soon as the phone answers or dismisses', async () => {
+  it('closes the native question sheet once the desktop accepts the answer or dismissal', async () => {
     vi.useFakeTimers()
     const paint = vi.fn()
     const runtime = new ChatRuntime(fakeClient() as never, paint)
@@ -722,7 +722,10 @@ describe('ChatRuntime', () => {
     vi.advanceTimersByTime(33)
     paint.mockClear()
 
-    runtime.answerQuestion('question', { Scope: 'All' })
+    // The question stays, its answer sending, until the desktop accepts it.
+    const answered = runtime.answerQuestion('question', { Scope: 'All' })
+    expect(runtime.session.pendingQuestion?.requestId).toBe('question')
+    await answered
     expect(runtime.session.pendingQuestion).toBeNull()
     expect(paint).toHaveBeenCalled()
 
@@ -734,7 +737,7 @@ describe('ChatRuntime', () => {
     vi.advanceTimersByTime(33)
     expect(runtime.session.pendingQuestion?.requestId).toBe('question-2')
     paint.mockClear()
-    runtime.dismissQuestion('question-2')
+    await runtime.dismissQuestion('question-2')
     expect(runtime.session.pendingQuestion).toBeNull()
     expect(paint).toHaveBeenCalled()
   })

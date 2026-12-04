@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactElement, ReactNode } from 'react'
 
@@ -86,7 +86,7 @@ vi.mock('lucide-react', () => {
   const Stub = () => null
   return {
     PenLine: Stub, Check: Stub, X: Stub, FastForward: Stub, Zap: Stub,
-    Circle: Stub, CheckCircle2: Stub, MessageSquarePlus: Stub, Trash2: Stub,
+    Circle: Stub, CheckCircle2: Stub, MessageSquarePlus: Stub, Trash2: Stub, Loader2: Stub,
   }
 })
 
@@ -141,7 +141,11 @@ function activeSession() {
   return proj._sessions[proj._activeSessionId!]
 }
 
-function expectPlanAnswer(decision: 'approve' | 'reject', feedback?: unknown) {
+/** The prompt waits for the host to accept the verdict before it clears and switches modes. */
+const settle = () => act(async () => {})
+
+async function expectPlanAnswer(decision: 'approve' | 'reject', feedback?: unknown) {
+  await settle()
   expect(mockWindowEnvironment.respondSessionPlan).toHaveBeenCalledWith('local', {
     sessionId: expect.any(String),
     interactionId: 'plan-req-1',
@@ -164,14 +168,14 @@ beforeEach(() => {
 })
 
 describe('PlanApprovalPrompt — integration', () => {
-  it('scenario: user in plan mode approves with Auto toggle → both IPCs fire and store reflects auto', () => {
+  it('scenario: user in plan mode approves with Auto toggle → both IPCs fire and store reflects auto', async () => {
     seedPlanApprovalState('plan')
     renderInChat(<PlanApprovalPrompt />)
 
     fireEvent.keyDown(window, { key: '1' })
     fireEvent.keyDown(window, { key: 'Enter' })
 
-    expectPlanAnswer('approve')
+    await expectPlanAnswer('approve')
     expect(mockWindowEnvironment.patchSessionSettings).toHaveBeenCalledWith('local', expect.any(String), { permissionMode: 'auto' })
 
     const session = activeSession()
@@ -180,35 +184,35 @@ describe('PlanApprovalPrompt — integration', () => {
     expect(session.planApprovalOutcome).toEqual({ approved: true, feedback: undefined })
   })
 
-  it('scenario: Shift+Tab shortcut approves with auto directly', () => {
+  it('scenario: Shift+Tab shortcut approves with auto directly', async () => {
     seedPlanApprovalState('plan')
     renderInChat(<PlanApprovalPrompt />)
 
     fireEvent.keyDown(window, { key: 'Tab', shiftKey: true })
 
-    expectPlanAnswer('approve')
+    await expectPlanAnswer('approve')
     expect(mockWindowEnvironment.patchSessionSettings).toHaveBeenCalledWith('local', expect.any(String), { permissionMode: 'auto' })
     expect(activeSession().permissionMode).toBe('auto')
   })
 
-  it('scenario: user approves without acceptEdits toggle → setPermissionMode falls back to default', () => {
+  it('scenario: user approves without acceptEdits toggle → setPermissionMode falls back to default', async () => {
     seedPlanApprovalState('plan')
     renderInChat(<PlanApprovalPrompt />)
 
     fireEvent.keyDown(window, { key: 'Enter' })
 
-    expectPlanAnswer('approve')
+    await expectPlanAnswer('approve')
     expect(mockWindowEnvironment.patchSessionSettings).toHaveBeenCalledWith('local', expect.any(String), { permissionMode: 'default' })
     expect(activeSession().permissionMode).toBe('default')
   })
 
-  it('scenario: user rejects plan → respondToPlanApproval(false) fires, setPermissionMode is NOT called, session stays in plan mode', () => {
+  it('scenario: user rejects plan → respondToPlanApproval(false) fires, setPermissionMode is NOT called, session stays in plan mode', async () => {
     seedPlanApprovalState('plan')
     renderInChat(<PlanApprovalPrompt />)
 
     fireEvent.keyDown(window, { key: 'Escape' })
 
-    expectPlanAnswer('reject')
+    await expectPlanAnswer('reject')
     expect(mockWindowEnvironment.patchSessionSettings).not.toHaveBeenCalled()
     const session = activeSession()
     expect(session.permissionMode).toBe('plan')
@@ -216,7 +220,7 @@ describe('PlanApprovalPrompt — integration', () => {
     expect(session.planApprovalOutcome).toEqual({ approved: false, feedback: undefined })
   })
 
-  it('scenario: toggle state persists across re-renders within one pending approval', () => {
+  it('scenario: toggle state persists across re-renders within one pending approval', async () => {
     seedPlanApprovalState('plan')
     const { rerender, container } = renderInChat(<PlanApprovalPrompt />)
 
@@ -225,10 +229,11 @@ describe('PlanApprovalPrompt — integration', () => {
     ;(container.querySelector('[data-chat-root]') as HTMLElement).focus()
     fireEvent.keyDown(window, { key: 'Enter' })
 
+    await settle()
     expect(mockWindowEnvironment.patchSessionSettings).toHaveBeenCalledWith('local', expect.any(String), { permissionMode: 'auto' })
   })
 
-  it('scenario: account+model support auto mode → toggle switches post-approval mode to "auto"', () => {
+  it('scenario: account+model support auto mode → toggle switches post-approval mode to "auto"', async () => {
     useChatStore.setState({
       harnessResources: {
         claude: {
@@ -257,12 +262,12 @@ describe('PlanApprovalPrompt — integration', () => {
     fireEvent.keyDown(window, { key: '1' })
     fireEvent.keyDown(window, { key: 'Enter' })
 
-    expectPlanAnswer('approve')
+    await expectPlanAnswer('approve')
     expect(mockWindowEnvironment.patchSessionSettings).toHaveBeenCalledWith('local', expect.any(String), { permissionMode: 'auto' })
     expect(activeSession().permissionMode).toBe('auto')
   })
 
-  it('scenario: auto-supported session + Shift+Tab approves directly into auto mode', () => {
+  it('scenario: auto-supported session + Shift+Tab approves directly into auto mode', async () => {
     useChatStore.setState({
       harnessResources: {
         claude: {
@@ -290,11 +295,12 @@ describe('PlanApprovalPrompt — integration', () => {
 
     fireEvent.keyDown(window, { key: 'Tab', shiftKey: true })
 
+    await settle()
     expect(mockWindowEnvironment.patchSessionSettings).toHaveBeenCalledWith('local', expect.any(String), { permissionMode: 'auto' })
     expect(activeSession().permissionMode).toBe('auto')
   })
 
-  it('scenario: freeform feedback is included when rejecting (Claude)', () => {
+  it('scenario: freeform feedback is included when rejecting (Claude)', async () => {
     seedPlanApprovalState('plan', { sessionProvider: 'claude' })
     render(<PlanApprovalPrompt />)
 
@@ -303,11 +309,11 @@ describe('PlanApprovalPrompt — integration', () => {
     // Click Reject rather than Enter — Enter without feedback-focus approves.
     fireEvent.click(screen.getAllByRole('button', { name: /Reject|拒绝/ })[0])
 
-    expectPlanAnswer('reject', 'add error handling')
+    await expectPlanAnswer('reject', 'add error handling')
     expect(mockWindowEnvironment.patchSessionSettings).not.toHaveBeenCalled()
   })
 
-  it.each([{ shiftKey: true }, { altKey: true }])('keeps plan feedback newlines without approving or rejecting %j', (modifier) => {
+  it.each([{ shiftKey: true }, { altKey: true }])('keeps plan feedback newlines without approving or rejecting %j', async (modifier) => {
     seedPlanApprovalState('plan', { sessionProvider: 'claude' })
     render(<PlanApprovalPrompt />)
     const input = screen.getAllByPlaceholderText(/Reject feedback|拒绝反馈/)[0] as HTMLTextAreaElement
@@ -318,7 +324,7 @@ describe('PlanApprovalPrompt — integration', () => {
     fireEvent.change(input, { target: { value: `${input.value}Preserve the original data` } })
     expect(mockWindowEnvironment.respondSessionPlan).not.toHaveBeenCalled()
     fireEvent.keyDown(input, { key: 'Enter' })
-    expectPlanAnswer('reject', 'Add error handling\nPreserve the original data')
+    await expectPlanAnswer('reject', 'Add error handling\nPreserve the original data')
   })
 
   it('scenario: sticky line comment is serialized into reject feedback', async () => {
@@ -370,7 +376,7 @@ describe('PlanApprovalPrompt — integration', () => {
     })
     fireEvent.click(screen.getAllByRole('button', { name: /Reject|拒绝/ })[0])
 
-    expectPlanAnswer('reject', expect.stringMatching(/Proposed plan line|Comment:\nmake this async/))
+    await expectPlanAnswer('reject', expect.stringMatching(/Proposed plan line|Comment:\nmake this async/))
     const feedback = (mockWindowEnvironment.respondSessionPlan.mock.calls[0][1] as { options: { feedback: string } }).options.feedback
     expect(feedback).toContain('make this async')
     expect(feedback).toMatch(/step A/)
@@ -389,7 +395,7 @@ describe('PlanApprovalPrompt — integration', () => {
     ;(document.querySelector('[data-chat-root]') as HTMLElement).focus()
     fireEvent.keyDown(window, { key: 'Enter' })
 
-    expectPlanAnswer('approve')
+    await expectPlanAnswer('approve')
     // The follow-up is now addressed to the pane's own session; outside a
     // SessionScopeProvider that resolves to undefined (= the active session).
     expect(sendSpy).toHaveBeenCalledWith(
@@ -402,7 +408,7 @@ describe('PlanApprovalPrompt — integration', () => {
     expect(sendSpy.mock.calls[0][0]).toContain('ship after tests')
   })
 
-  it('scenario: Claude approve does not send follow-up even if freeform was typed', () => {
+  it('scenario: Claude approve does not send follow-up even if freeform was typed', async () => {
     seedPlanApprovalState('plan', { sessionProvider: 'claude' })
     const sendSpy = vi.fn().mockResolvedValue(undefined)
     useChatStore.setState({ sendMessage: sendSpy })
@@ -414,7 +420,7 @@ describe('PlanApprovalPrompt — integration', () => {
     ;(document.querySelector('[data-chat-root]') as HTMLElement).focus()
     fireEvent.keyDown(window, { key: 'Enter' })
 
-    expectPlanAnswer('approve')
+    await expectPlanAnswer('approve')
     expect(sendSpy).not.toHaveBeenCalled()
   })
 })

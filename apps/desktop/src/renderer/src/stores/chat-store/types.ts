@@ -559,10 +559,10 @@ export interface ChatStore {
   togglePlanModeShortcut: (target?: SessionWriteTarget) => void
   setSandboxMode: (mode: SandboxMode, target?: SessionWriteTarget) => Promise<void>
 
-  answerQuestion: (requestId: string, answers: Record<string, string>, annotations?: QuestionAnnotations, target?: SessionWriteTarget) => void
-  dismissQuestion: (requestId: string, target?: SessionWriteTarget) => void
+  answerQuestion: (requestId: string, answers: Record<string, string>, annotations?: QuestionAnnotations, target?: SessionWriteTarget) => Promise<void>
+  dismissQuestion: (requestId: string, target?: SessionWriteTarget) => Promise<void>
 
-  respondToPlanApproval: (requestId: string, approved: boolean, feedback?: string, postApprovalMode?: PermissionMode, target?: SessionWriteTarget) => void
+  respondToPlanApproval: (requestId: string, approved: boolean, feedback?: string, postApprovalMode?: PermissionMode, target?: SessionWriteTarget) => Promise<boolean>
 
   dismissSlashCommandOutput: (target?: SessionWriteTarget) => void
   dismissCompactError: () => void

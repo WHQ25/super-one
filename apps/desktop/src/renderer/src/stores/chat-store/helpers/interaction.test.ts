@@ -298,10 +298,9 @@ describe('answerQuestionImpl: remote node (issue #21)', () => {
       pendingQuestion: { ...PENDING_QUESTION } as never,
     })
 
-    useChatStore.getState().answerQuestion('q1', { 'Pick one?': 'A' })
+    // The refusal reaches the form, which re-enables for a retry.
+    await expect(useChatStore.getState().answerQuestion('q1', { 'Pick one?': 'A' })).rejects.toThrow('no matching pending question')
 
-    await vi.waitFor(() => expect(mockEnvRespondSessionQuestion).toHaveBeenCalled())
-    await flushMicrotasks()
     expect(activeSession().pendingQuestion?.requestId).toBe('q1')
   })
   it('does not clear pendingQuestion while respondSessionQuestion is still in flight', async () => {
@@ -442,10 +441,8 @@ describe('dismissQuestionImpl: remote node (issue #21)', () => {
       pendingQuestion: { ...PENDING_QUESTION } as never,
     })
 
-    useChatStore.getState().dismissQuestion('q1')
+    await expect(useChatStore.getState().dismissQuestion('q1')).rejects.toThrow('lease expired')
 
-    await vi.waitFor(() => expect(mockEnvRespondSessionQuestion).toHaveBeenCalled())
-    await flushMicrotasks()
     expect(activeSession().pendingQuestion?.requestId).toBe('q1')
   })
   it('does not clear pendingQuestion while dismiss RPC is still in flight', async () => {
@@ -504,14 +501,14 @@ describe('dismissQuestionImpl: remote node (issue #21)', () => {
 })
 
 describe('respondToPlanApprovalImpl', () => {
-  it('approve=true clears pending, stores outcome, and switches permission mode', () => {
+  it('approve=true clears pending, stores outcome, and switches permission mode', async () => {
     seedSession('sid-1', {
       permissionMode: 'plan',
       hostSessionOwned: true,
       pendingPlanApproval: { requestId: 'p1', planContent: 'plan', planFilePath: '/plan', allowedPrompts: [] } as never,
     })
 
-    useChatStore.getState().respondToPlanApproval('p1', true, undefined, 'acceptEdits')
+    await expect(useChatStore.getState().respondToPlanApproval('p1', true, undefined, 'acceptEdits')).resolves.toBe(true)
 
     expect(mockEnvRespondSessionPlan).toHaveBeenCalledWith('local', { sessionId: 'sid-1', interactionId: 'p1', decision: 'approve', options: undefined })
     expect(mockEnvPatchSessionSettings).toHaveBeenCalledWith('local', 'sid-1', { permissionMode: 'acceptEdits' })
@@ -521,14 +518,14 @@ describe('respondToPlanApprovalImpl', () => {
     expect(sess.permissionMode).toBe('acceptEdits')
   })
 
-  it('approve=false with feedback stores feedback in planApprovalOutcome and skips setPermissionMode', () => {
+  it('approve=false with feedback stores feedback in planApprovalOutcome and skips setPermissionMode', async () => {
     seedSession('sid-1', {
       permissionMode: 'plan',
       hostSessionOwned: true,
       pendingPlanApproval: { requestId: 'p1', planContent: 'plan', planFilePath: '/plan', allowedPrompts: [] } as never,
     })
 
-    useChatStore.getState().respondToPlanApproval('p1', false, 'no thanks')
+    await useChatStore.getState().respondToPlanApproval('p1', false, 'no thanks')
 
     expect(mockEnvRespondSessionPlan).toHaveBeenCalledWith('local', { sessionId: 'sid-1', interactionId: 'p1', decision: 'reject', options: { feedback: 'no thanks' } })
     expect(mockEnvPatchSessionSettings).not.toHaveBeenCalled()
@@ -538,7 +535,7 @@ describe('respondToPlanApprovalImpl', () => {
     expect(sess.permissionMode).toBe('plan')
   })
 
-  it('does not reset ACP permissionMode to default on approve', () => {
+  it('does not reset ACP permissionMode to default on approve', async () => {
     seedSession('sid-1', {
       sessionProvider: 'acp-grok',
       permissionMode: 'plan',
@@ -546,7 +543,7 @@ describe('respondToPlanApprovalImpl', () => {
       pendingPlanApproval: { requestId: 'p1', planContent: 'plan', planFilePath: '/plan', allowedPrompts: [] } as never,
     })
 
-    useChatStore.getState().respondToPlanApproval('p1', true)
+    await useChatStore.getState().respondToPlanApproval('p1', true)
 
     expect(mockEnvRespondSessionPlan).toHaveBeenCalledWith('local', { sessionId: 'sid-1', interactionId: 'p1', decision: 'approve', options: undefined })
     expect(mockEnvPatchSessionSettings).not.toHaveBeenCalled()

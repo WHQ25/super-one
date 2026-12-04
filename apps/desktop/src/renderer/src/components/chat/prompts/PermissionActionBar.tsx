@@ -2,6 +2,7 @@ import { forwardRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@superone/ui/components/ui/button'
 import { Kbd } from '@superone/ui/components/ui/kbd'
+import { PENDING_BUTTON_CLASS, PendingLabel } from '@superone/ui/components/ui/pending-label'
 import { AutoResizeTextarea } from '@superone/ui/components/ui/auto-resize-textarea'
 import { cn } from '@superone/ui/lib/utils'
 import { PermissionActionsLayout } from './PermissionActionsLayout'
@@ -37,23 +38,34 @@ export const PermissionActionButton = forwardRef<
     /** Shortcut hint rendered inside the button; omit to hide it. */
     kbd?: ReactNode
     disabled?: boolean
+    /**
+     * This button's answer is in flight: shows `pendingLabel` and disables it. The default is
+     * `Submitting…`; an answer carrying text the user typed (feedback) reads `Sending…`.
+     */
+    pending?: boolean
+    pendingLabel?: string
     className?: string
   }
->(function PermissionActionButton({ tone, onClick, children, kbd, disabled, className }, ref) {
+>(function PermissionActionButton({ tone, onClick, children, kbd, disabled, pending = false, pendingLabel, className }, ref) {
+  const { t } = useTranslation()
   return (
     <Button
       ref={ref}
       size="sm"
-      disabled={disabled}
+      disabled={disabled || pending}
+      aria-busy={pending || undefined}
       onClick={onClick}
       className={cn(
         'h-7 cursor-pointer px-3 text-xs focus:ring-2 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50',
+        PENDING_BUTTON_CLASS,
         TONE_CLASS[tone],
         className,
       )}
     >
-      {children}
-      {kbd !== undefined && <Kbd variant="inline" className={cn('ml-1', TONE_KBD_CLASS[tone])}>{kbd}</Kbd>}
+      <PendingLabel pending={pending} label={pendingLabel ?? t('chat.submitting')}>
+        {children}
+        {kbd !== undefined && <Kbd variant="inline" className={cn('ml-1', TONE_KBD_CLASS[tone])}>{kbd}</Kbd>}
+      </PendingLabel>
     </Button>
   )
 })
@@ -107,6 +119,7 @@ export function ApproveRejectBar({
   approveLabel,
   rejectLabel,
   approveDisabled,
+  pending = null,
   approveTone = 'approve',
   rejectTone = 'reject',
   enterApproves = true,
@@ -122,6 +135,11 @@ export function ApproveRejectBar({
   approveLabel?: string
   rejectLabel?: string
   approveDisabled?: boolean
+  /**
+   * The action whose answer is in flight. Any value disables both buttons;
+   * `approve` / `reject` also mark that button as sending.
+   */
+  pending?: string | null
   /** A remember-confirm step escalates with brand tone and cancels neutrally. */
   approveTone?: PermissionActionTone
   rejectTone?: PermissionActionTone
@@ -168,7 +186,8 @@ export function ApproveRejectBar({
       <PermissionActionButton
         ref={approveRef}
         tone={approveTone}
-        disabled={approveDisabled}
+        disabled={approveDisabled || pending != null}
+        pending={pending === 'approve'}
         onClick={onApprove}
         kbd={enterRejects ? undefined : '⏎'}
       >
@@ -176,7 +195,15 @@ export function ApproveRejectBar({
         {approveSuffix}
       </PermissionActionButton>
       {extraActions}
-      <PermissionActionButton ref={rejectRef} tone={rejectTone} onClick={onReject} kbd={enterRejects ? '↵' : 'esc'}>
+      <PermissionActionButton
+        ref={rejectRef}
+        tone={rejectTone}
+        disabled={pending != null}
+        pending={pending === 'reject'}
+        pendingLabel={feedback?.value.trim() ? t('chat.sending') : undefined}
+        onClick={onReject}
+        kbd={enterRejects ? '↵' : 'esc'}
+      >
         {rejectLabel ?? t('chat.permission.deny')}
       </PermissionActionButton>
     </>

@@ -1,6 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useEffect, type ReactNode } from 'react'
+import { expect, userEvent, within } from 'storybook/test'
 import { PlanApprovalPrompt } from './PlanApprovalPrompt'
+import { mockIpc } from '../../../../../../.storybook/mock-ipc'
 import { useChatStore } from '@/stores/chat'
 import type { PlanApprovalRequest } from '@superone/shared/agent-types'
 
@@ -158,4 +160,30 @@ export const NoPending: Story = {
       <Story />
     </>
   )],
+}
+
+const SENDING_PLAN = { requestId: 'pa-sending', planContent: SHORT_PLAN, planFilePath: '/tmp/super-one-plans/short-plan.md', allowedPrompts: [] }
+
+/** A remote host has not acknowledged the verdict yet: Approve reads Submitting… and both buttons are disabled. */
+export const Submitting: Story = {
+  name: 'Approval Prompt · submitting',
+  beforeEach: () => { mockIpc('environment', 'respondSessionPlan', () => new Promise(() => {})) },
+  decorators: [(Story) => <><SeedPlanApproval request={SENDING_PLAN} /><Story /></>],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click((await canvas.findAllByRole('button', { name: /approve/i }))[0]!)
+    await expect((await canvas.findAllByRole('button', { name: /submitting/i }))[0]).toBeDisabled()
+  },
+}
+
+/** The host refused the verdict: the prompt stays, re-enabled, and a toast reports it. */
+export const SendFailed: Story = {
+  name: 'Approval Prompt · send failed',
+  beforeEach: () => { mockIpc('environment', 'respondSessionPlan', async () => { throw new Error('The machine went offline') }) },
+  decorators: [(Story) => <><SeedPlanApproval request={{ ...SENDING_PLAN, requestId: 'pa-failed' }} /><Story /></>],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click((await canvas.findAllByRole('button', { name: /reject/i }))[0]!)
+    await expect((await canvas.findAllByRole('button', { name: /reject/i }))[0]).toBeEnabled()
+  },
 }

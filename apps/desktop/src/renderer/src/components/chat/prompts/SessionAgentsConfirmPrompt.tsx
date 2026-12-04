@@ -19,11 +19,13 @@ import {
 
 interface Props {
   payload: SessionAgentRequestPayload
+  /** The answer in flight (`approve` / `reject`); disables the decision row. */
+  pending?: string | null
   onConfirm: (launches: SessionAgentLaunchProposal[]) => void
   onReject: (feedback?: string) => void
 }
 
-export function SessionAgentsConfirmPrompt({ payload, onConfirm, onReject }: Props) {
+export function SessionAgentsConfirmPrompt({ payload, pending = null, onConfirm, onReject }: Props) {
   const { t } = useTranslation()
   const [overrides, setOverrides] = useState<Record<string, EditableLaunchConfig>>({})
   const [activeTab, setActiveTab] = useState(0)
@@ -219,6 +221,7 @@ export function SessionAgentsConfirmPrompt({ payload, onConfirm, onReject }: Pro
           feedbackRef={feedbackRef}
           onApprove={handleConfirm}
           onReject={handleReject}
+          pending={pending}
           approveLabel={t('chat.sessionAgentsConfirm.approve')}
           rejectLabel={t('chat.sessionAgentsConfirm.reject')}
           feedback={{

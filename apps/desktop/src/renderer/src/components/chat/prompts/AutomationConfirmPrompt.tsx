@@ -24,7 +24,8 @@ import { Switch } from '@superone/ui/components/ui/switch'
 import { cn } from '@superone/ui/lib/utils'
 import { resolveHarnessControls } from '@/harness-ui/controls'
 import { useAppStore } from '@/stores/app'
-import { useChatStore, useScopedSessionActions } from '@/stores/chat'
+import { useChatStore } from '@/stores/chat'
+import { usePermissionDecision } from './use-decision-action'
 import { hasOpenRadixOverlay } from '@/lib/radix-overlay'
 import { modes } from '@/lib/permission-modes'
 import { harnessSupportsSandbox, harnessSandboxModes, harnessSandboxSupportLevel, coerceSandboxModeForHarness, sandboxModes, SandboxModePopover } from '../SandboxModeSelector'
@@ -486,10 +487,13 @@ export type AutomationConfirmResult = {
 
 export function AutomationConfirmPrompt({
   payload,
+  pending = null,
   onConfirm,
   onReject,
 }: {
   payload: AutomationConfirmPayload
+  /** The answer in flight (`approve` / `reject`); disables the decision row. */
+  pending?: string | null
   onConfirm: (result?: AutomationConfirmResult) => void
   onReject: (feedback?: string) => void
 }) {
@@ -652,6 +656,7 @@ export function AutomationConfirmPrompt({
           approveRef={approveRef}
           rejectRef={rejectRef}
           feedbackRef={feedbackRef}
+          pending={pending}
           onApprove={handleConfirm}
           onReject={() => onReject(feedback.trim() || undefined)}
           approveLabel={t('chat.permission.allow')}
@@ -674,21 +679,13 @@ export function AutomationConfirmPromptContainer({
 }: {
   request: PermissionRequest
 }) {
-  const { respondToPermission } = useScopedSessionActions()
+  const { pending, respond: answer } = usePermissionDecision(request.requestId)
   const payload = request.automationConfirm
 
-  // formAnswers is the 7th arg — session.ts hands it to resolveAutomationConfirm as content.
+  // formAnswers reaches resolveAutomationConfirm as content.
   const respond = useCallback((allow: boolean, content: Record<string, unknown>, feedback?: string) => {
-    void respondToPermission(
-      request.requestId,
-      allow,
-      undefined,
-      feedback,
-      undefined,
-      undefined,
-      content,
-    )
-  }, [request.requestId, respondToPermission])
+    void answer(allow, { reason: feedback, formAnswers: content })
+  }, [answer])
 
   const handleConfirm = useCallback((result?: AutomationConfirmResult) => {
     const content: Record<string, unknown> = {}
@@ -706,6 +703,7 @@ export function AutomationConfirmPromptContainer({
   return (
     <AutomationConfirmPrompt
       payload={payload}
+      pending={pending}
       onConfirm={handleConfirm}
       onReject={handleReject}
     />

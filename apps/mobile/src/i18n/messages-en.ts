@@ -12,6 +12,7 @@ export const mobileEnglish: Record<string, string> = {
   'Add files…': 'Add Files…',
   'Uploading…': 'Uploading…',
   'Submitting…': 'Submitting…',
+  'Sending…': 'Sending…',
   'This form cannot be completed on this phone.': 'This form cannot be completed on this phone.',
   'Reconnect to submit this form.': 'Reconnect to submit this form.',
   'Could not submit. Please try again.': 'Could not submit. Please try again.',

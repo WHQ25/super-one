@@ -8,6 +8,7 @@ import { VideoConfirmComposer } from '../../composer/media-composer/VideoConfirm
 import { SessionAgentsConfirmPromptContainer } from '../SessionAgentsConfirmPromptContainer'
 import { SessionCleanupConfirmPromptContainer } from '../SessionCleanupConfirmPrompt'
 import { WebMcpTrustPrompt } from '../WebMcpTrustPrompt'
+import { usePermissionDecision } from '../use-decision-action'
 
 export function isHostConfirmRequest(request: PermissionRequest | undefined): boolean {
   const kind = request?.requestKind
@@ -22,22 +23,9 @@ export function isHostConfirmRequest(request: PermissionRequest | undefined): bo
     || kind === 'bot_confirm'
 }
 
-export function SelfManagedConfirmPrompt({
-  request,
-  onRespond,
-}: {
-  request: PermissionRequest
-  onRespond: (
-    requestId: string,
-    allow: boolean,
-    alwaysAllow?: boolean,
-    feedback?: string,
-    selectedSuggestions?: number[],
-    decision?: 'cancel',
-    formAnswers?: Record<string, unknown>,
-  ) => void
-}) {
+export function SelfManagedConfirmPrompt({ request }: { request: PermissionRequest }) {
   const { requestId, requestKind } = request
+  const { pending, respond } = usePermissionDecision(requestId)
 
   switch (requestKind) {
     case 'input_request':
@@ -60,17 +48,19 @@ export function SelfManagedConfirmPrompt({
       return (
         <WebMcpTrustPrompt
           request={request}
-          onTrust={(scope) => onRespond(requestId, true, scope === 'always', undefined, undefined, undefined, { scope })}
-          onDeny={() => onRespond(requestId, false)}
+          pending={pending}
+          onTrust={(scope) => void respond(true, { alwaysAllow: scope === 'always', formAnswers: { scope }, action: scope })}
+          onDeny={() => void respond(false)}
         />
       )
     case 'computer_use_grant':
       return (
         <ComputerUseGrantPrompt
           request={request}
-          onSessionAllow={() => onRespond(requestId, true, false)}
-          onAlwaysAllow={() => onRespond(requestId, true, true)}
-          onDeny={() => onRespond(requestId, false)}
+          pending={pending}
+          onSessionAllow={() => void respond(true, { alwaysAllow: false, action: 'session' })}
+          onAlwaysAllow={() => void respond(true, { alwaysAllow: true, action: 'always' })}
+          onDeny={() => void respond(false)}
         />
       )
     default:

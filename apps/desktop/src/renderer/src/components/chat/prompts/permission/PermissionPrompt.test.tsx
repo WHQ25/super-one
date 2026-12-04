@@ -107,13 +107,31 @@ describe('PermissionPrompt', () => {
     expect(screen.getByText(/"fileSystem"/)).toHaveTextContent('/outside')
     expect(screen.getByText(/"fileSystem"/)).toHaveTextContent('network')
   })
+  it('shows the chosen answer as sending, ignores repeats, and re-enables after a refusal', async () => {
+    let settle!: (handled: boolean) => void
+    chatState.respondToPermission.mockReturnValueOnce(new Promise<boolean>((resolve) => { settle = resolve }))
+    renderInChat(<PermissionPrompt />)
+    fireEvent.click(screen.getAllByRole('button', { name: /^allow/i })[0])
+
+    const sending = screen.getByRole('button', { name: /submitting/i })
+    expect(sending).toBeDisabled()
+    expect(sending).toHaveAttribute('aria-busy', 'true')
+    expect(screen.getByRole('button', { name: /decline/i })).toBeDisabled()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(chatState.respondToPermission).toHaveBeenCalledTimes(1)
+
+    await act(async () => settle(false))
+    expect(screen.getAllByRole('button', { name: /^allow/i })[0]).toBeEnabled()
+    expect(screen.queryByRole('button', { name: /submitting/i })).toBeNull()
+  })
+
   it('offers only a one-time decision for a human checkpoint even with stale remember metadata', () => {
     activeSessionState.pendingPermissions[0].requiresHumanApproval = true
     renderInChat(<PermissionPrompt />)
     expect(screen.queryByRole('button', { name: /allow for this session/i })).toBeNull()
+    // Shift+Enter has no "always" to reach, so it answers the one-time Allow.
     fireEvent.keyDown(window, { key: 'Enter', shiftKey: true })
     expect(chatState.respondToPermission).not.toHaveBeenCalledWith('req-1', true, true)
-    fireEvent.click(screen.getByRole('button', { name: /^allow/i }))
     expect(chatState.respondToPermission).toHaveBeenCalledWith('req-1', true)
   })
 

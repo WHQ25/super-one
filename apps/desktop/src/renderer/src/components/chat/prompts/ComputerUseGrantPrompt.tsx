@@ -10,6 +10,8 @@ import { shouldSuppressDecisionShortcut, wasChatInputFocusedRecently } from '@/l
 
 interface Props {
   request: PermissionRequest
+  /** The answer in flight; disables the buttons and marks that one as sending. */
+  pending?: string | null
   onSessionAllow: () => void
   onAlwaysAllow: () => void
   onDeny: () => void
@@ -74,6 +76,7 @@ function MetaChip({ children, title }: { children: ReactNode; title?: string }) 
  */
 export function ComputerUseGrantPrompt({
   request,
+  pending = null,
   onSessionAllow,
   onAlwaysAllow,
   onDeny,
@@ -212,6 +215,8 @@ export function ComputerUseGrantPrompt({
             }}
             tone="approve"
             kbd="⏎"
+            disabled={pending != null}
+            pending={pending === 'session'}
             onClick={onSessionAllow}
           >
             {t('chat.computerUseGrant.allowSession')}
@@ -222,6 +227,8 @@ export function ComputerUseGrantPrompt({
             }}
             tone="primary"
             kbd="⇧⏎"
+            disabled={pending != null}
+            pending={pending === 'always'}
             onClick={onAlwaysAllow}
           >
             {t('chat.computerUseGrant.alwaysAllow')}
@@ -232,6 +239,8 @@ export function ComputerUseGrantPrompt({
             }}
             tone="reject"
             kbd="esc"
+            disabled={pending != null}
+            pending={pending === 'reject'}
             onClick={onDeny}
           >
             {t('chat.computerUseGrant.deny')}

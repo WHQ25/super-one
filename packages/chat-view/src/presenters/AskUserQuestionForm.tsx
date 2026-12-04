@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } fro
 import { useTranslation } from 'react-i18next'
 import { Button } from '@superone/ui/components/ui/button'
 import { Kbd, NewlineKeys } from '@superone/ui/components/ui/kbd'
+import { PENDING_BUTTON_CLASS, PendingLabel } from '@superone/ui/components/ui/pending-label'
 import { cn } from '@superone/ui/lib/utils'
 import type { AskUserQuestionRequest, QuestionAnnotations, QuestionPreviewFormat, UserQuestion } from '@superone/shared/agent-types'
 import {
@@ -269,17 +270,19 @@ export function AskUserQuestionForm({ request, onSubmit, onDismiss, renderPrevie
 
   const allAnswered = questions.every((q) => isAnswered(q, selections, otherTexts))
   // The card outlives its answer until the host's resolution arrives: one response per request.
-  const [settled, setSettled] = useState(false)
+  // An answer with text the user typed (Other, notes) reads as sent; a picked option as submitted.
+  const [sending, setSending] = useState<'submit' | 'submit-typed' | 'dismiss' | null>(null)
+  const settled = sending !== null
   const [error, setError] = useState<string | null>(null)
   const settledRef = useRef(false)
-  const settle = useCallback((respond: () => void | Promise<void>) => {
+  const settle = useCallback((kind: 'submit' | 'submit-typed' | 'dismiss', respond: () => void | Promise<void>) => {
     if (settledRef.current) return
     settledRef.current = true
-    setSettled(true)
+    setSending(kind)
     setError(null)
     const failed = (cause: unknown) => {
       settledRef.current = false
-      setSettled(false)
+      setSending(null)
       setError(cause instanceof Error ? cause.message : String(cause))
     }
     try {
@@ -288,9 +291,11 @@ export function AskUserQuestionForm({ request, onSubmit, onDismiss, renderPrevie
     } catch (cause) { failed(cause) }
   }, [])
   const submit = useCallback(() => {
-    settle(() => onSubmit(buildAnswers(questions, selections, otherTexts), buildAnnotations(questions, selections, notesTexts)))
+    const annotations = buildAnnotations(questions, selections, notesTexts)
+    const typed = annotations !== undefined || questions.some((q) => otherTexts[questionKey(q)]?.trim())
+    settle(typed ? 'submit-typed' : 'submit', () => onSubmit(buildAnswers(questions, selections, otherTexts), annotations))
   }, [settle, onSubmit, questions, selections, otherTexts, notesTexts])
-  const dismiss = useCallback(() => settle(onDismiss), [settle, onDismiss])
+  const dismiss = useCallback(() => settle('dismiss', onDismiss), [settle, onDismiss])
 
   const handleKeyDown = useCallback((e: KeyboardEvent) => {
     // A key something else already took (a mod's hotkey band) is not ours.
@@ -447,13 +452,19 @@ export function AskUserQuestionForm({ request, onSubmit, onDismiss, renderPrevie
         <Button
           size="sm"
           disabled={!allAnswered || settled}
-          className={cn('cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50', keys ? 'h-7 px-4 text-xs' : 'h-10 flex-1 text-sm')}
+          aria-busy={sending === 'submit' || sending === 'submit-typed' || undefined}
+          className={cn('cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50', PENDING_BUTTON_CLASS, keys ? 'h-7 px-4 text-xs' : 'h-10 flex-1 text-sm')}
           onClick={submit}
         >
-          {t('chat.askUser.submit')}
-          {keys && <Kbd variant="inline" className="ml-1 text-primary-foreground/70 dark:text-white/70">↵</Kbd>}
+          <PendingLabel pending={sending === 'submit' || sending === 'submit-typed'} label={t(sending === 'submit-typed' ? 'chat.sending' : 'chat.submitting')}>
+            {t('chat.askUser.submit')}
+            {keys && <Kbd variant="inline" className="ml-1 text-primary-foreground/70 dark:text-white/70">↵</Kbd>}
+          </PendingLabel>
         </Button>
-        {keys ? (
+        {keys && sending === 'dismiss' ? (
+          // Esc dismisses without a button: the hint row reports the answer in flight.
+          <span role="status" className="text-xs text-muted-foreground">{t('chat.submitting')}</span>
+        ) : keys ? (
           <span className="text-xs text-muted-foreground">
             {!singleQuestion && <><Kbd>⇥</Kbd><span className="ml-0.5">{t('chat.askUser.hintSwitch')}</span>{separator}</>}
             {isPreview && selections[questionKey(activeQuestion)] && <><Kbd>n</Kbd><span className="ml-0.5">{t('chat.askUser.hintNote')}</span>{separator}</>}
@@ -464,8 +475,8 @@ export function AskUserQuestionForm({ request, onSubmit, onDismiss, renderPrevie
             <Kbd>esc</Kbd><span className="ml-0.5">{t('chat.askUser.hintDismiss')}</span>
           </span>
         ) : (
-          <Button size="sm" variant="outline" disabled={settled} className="h-10 flex-1 text-sm" onClick={dismiss}>
-            {t('chat.askUser.dismiss')}
+          <Button size="sm" variant="outline" disabled={settled} aria-busy={sending === 'dismiss' || undefined} className={cn('h-10 flex-1 text-sm', PENDING_BUTTON_CLASS)} onClick={dismiss}>
+            <PendingLabel pending={sending === 'dismiss'} label={t('chat.submitting')}>{t('chat.askUser.dismiss')}</PendingLabel>
           </Button>
         )}
       </div>

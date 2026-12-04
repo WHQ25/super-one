@@ -14,19 +14,23 @@ export function errorMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback
 }
 
-/** Captures both synchronous native/send failures and rejected RPC promises. */
+/**
+ * Captures both synchronous native/send failures and rejected RPC promises.
+ * Resolves whether the action succeeded, so a prompt can leave its sending state.
+ */
 export function runUiAction(
   action: () => unknown | PromiseLike<unknown>,
   onError: (message: string) => void,
   fallback = 'action failed',
-): void {
+): Promise<boolean> {
   const report = (error: unknown) => {
     const message = errorMessage(error, fallback)
     if (message) onError(message)
+    return false
   }
   try {
-    void Promise.resolve(action()).catch(report)
+    return Promise.resolve(action()).then(() => true, report)
   } catch (error) {
-    report(error)
+    return Promise.resolve(report(error))
   }
 }

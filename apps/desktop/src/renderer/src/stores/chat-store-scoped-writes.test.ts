@@ -369,9 +369,9 @@ describe('interaction replies: answering a pane must reach that pane', () => {
     expect(mockWindowEnvironment.respondSessionQuestion).toHaveBeenCalledWith('local', { sessionId: PANE, interactionId: 'q-2', answers: {}, dismiss: true })
   })
 
-  it('respondToPlanApproval acks the scoped session and clears only its prompt', () => {
+  it('respondToPlanApproval acks the scoped session and clears only its prompt', async () => {
     seed({ pendingPlanApproval: { requestId: 'plan-1' } })
-    useChatStore.getState().respondToPlanApproval('plan-1', true, undefined, 'default', TARGET)
+    await useChatStore.getState().respondToPlanApproval('plan-1', true, undefined, 'default', TARGET)
     expect(mockWindowEnvironment.respondSessionPlan).toHaveBeenCalledWith('local', { sessionId: PANE, interactionId: 'plan-1', decision: 'approve', options: undefined })
     expect(sessionOf(PANE).pendingPlanApproval).toBeNull()
     expect(sessionOf(ACTIVE).pendingPlanApproval).not.toBeNull()

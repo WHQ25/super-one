@@ -135,8 +135,8 @@ interface ProjectSelectionOptions {
   connectionId?: string
   projectId?: string
   carryOpenDraft?: boolean
-  /** Open a conversation already held by this window even if its node is unavailable. */
   useCachedProject?: boolean
+  targetSessionId?: string
 }
 
 interface AppState extends HarnessThemeState {
@@ -515,49 +515,44 @@ async function prewarmActiveSessionHarness(): Promise<void> {
   void chat.initializeHarness(resolveProvider(session))
 }
 
+let projectSelectionGeneration = 0
+
 async function applyProjectSelection(
   folderPath: string,
   set: (partial: Partial<AppState>) => void,
   options?: ProjectSelectionOptions,
 ): Promise<boolean> {
+  const selectionGen = ++projectSelectionGeneration
   const connectionId =
     options?.connectionId ?? useAppStore.getState().selectedHostConnectionId ?? 'local'
 
   if (connectionId !== 'local') {
-    // Remote host: do not call local openFolder (path is not on this machine).
-    // Ensure the project is registered on the node, then bind chat to a host-scoped key.
     try {
       const parsed = parseRemoteProjectKey(folderPath)
       const hostPath = parsed?.path ?? folderPath
       const project = options?.useCachedProject
         ? { path: hostPath, projectId: options.projectId ?? null }
         : await window.environment.openProject(connectionId, hostPath)
+      if (selectionGen !== projectSelectionGeneration) return false
       const { useChatStore } = await import('./chat')
       const { useSettingsStore } = await import('./settings')
-      // Chat suggestions + model selector read settings.credentials for "powered by".
-      useSettingsStore.getState().setProviderScope(connectionId)
+      if (selectionGen !== projectSelectionGeneration) return false
       const projectKey = remoteProjectKey(connectionId, project.path || hostPath)
       const projectId = options?.projectId ?? project.projectId
-      // Match local: ensureSession seeds a draft "New session" row. Do not
-      // auto-switch to the latest node history entry — sidebar history /
-      // explicit New session owns that. First send materializes a real node
-      // session via ensureHostSession.
-      // focusProject (not bare activeProject set) so an open unsent draft is
-      // carried across projects instead of left behind as a blank session.
       useChatStore.getState().ensureSession(projectKey)
-      // Hydrate before any session can mount: a send composed without these
-      // would read as a *removal* against the previous set and cost a running
-      // Claude backend a needless rebuild.
       void useChatStore.getState().refreshProjectExtraDirs(projectKey)
       await useChatStore.getState().focusProject(projectKey, {
         carryOpenDraft: options?.carryOpenDraft === true,
+        ...(options?.targetSessionId ? { targetSessionId: options.targetSessionId } : {}),
       })
+      if (selectionGen !== projectSelectionGeneration) return false
       set({
         currentFolder: projectKey,
         currentProjectId: projectId,
         selectedHostConnectionId: connectionId,
         view: useAppStore.getState().view === 'startup' ? 'main' : useAppStore.getState().view,
       })
+      useSettingsStore.getState().setProviderScope(connectionId)
       return true
     } catch (error) {
       console.error('[app] failed to select remote project', {
@@ -570,18 +565,20 @@ async function applyProjectSelection(
   }
 
   const ok = await window.app.openFolder(folderPath)
-  if (!ok) return false
+  if (!ok || selectionGen !== projectSelectionGeneration) return false
   useAppStore.getState().fetchRecentFolders()
   const { useChatStore } = await import('./chat')
   const { useSettingsStore } = await import('./settings')
-  useSettingsStore.getState().setProviderScope('local')
+  if (selectionGen !== projectSelectionGeneration) return false
   useChatStore.getState().ensureSession(folderPath)
   void useChatStore.getState().refreshProjectExtraDirs(folderPath)
-  // currentFolder / currentProjectId mirror chat.activeProject — see subscription at file end.
   await useChatStore.getState().focusProject(folderPath, {
     carryOpenDraft: options?.carryOpenDraft === true,
+    ...(options?.targetSessionId ? { targetSessionId: options.targetSessionId } : {}),
   })
+  if (selectionGen !== projectSelectionGeneration) return false
   set({ selectedHostConnectionId: 'local' })
+  useSettingsStore.getState().setProviderScope('local')
   if (useAppStore.getState().view === 'startup') set({ view: 'main' })
   return true
 }
@@ -683,6 +680,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
 
     const generation = ++hostSwitchGeneration
+    projectSelectionGeneration++
     // Keep the transition explicit until the target host's default project has
     // opened or the host has been confirmed empty.
     set({

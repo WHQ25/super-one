@@ -18,7 +18,7 @@ describe('cross-project session navigation', () => {
       if (options?.connectionId === 'cli-lab') state.activeProject = path
     })
     await switchToProjectSession(() => state, target, 'target')
-    expect(app.selectProject).toHaveBeenCalledWith(target, { connectionId: 'cli-lab' })
+    expect(app.selectProject).toHaveBeenCalledWith(target, { connectionId: 'cli-lab', targetSessionId: 'target' })
     expect(state.switchSession).toHaveBeenCalledWith('target')
   })
 
@@ -29,7 +29,7 @@ describe('cross-project session navigation', () => {
       if (options?.connectionId === 'local') state.activeProject = path
     })
     await switchToProjectSession(() => state, '/source', 'source')
-    expect(app.selectProject).toHaveBeenCalledWith('/source', { connectionId: 'local' })
+    expect(app.selectProject).toHaveBeenCalledWith('/source', { connectionId: 'local', targetSessionId: 'source' })
     expect(state.switchSession).toHaveBeenCalledWith('source')
   })
 
@@ -41,7 +41,7 @@ describe('cross-project session navigation', () => {
     } } } as unknown as NavigationState['projectSessions'][string]
     app.selectProject.mockImplementation(async path => { state.activeProject = path })
     await switchToProjectSession(() => state, target, 'failed', 'project')
-    expect(app.selectProject).toHaveBeenCalledWith(target, { connectionId: 'cli-lab', projectId: 'project', useCachedProject: true })
+    expect(app.selectProject).toHaveBeenCalledWith(target, { connectionId: 'cli-lab', projectId: 'project', targetSessionId: 'failed', useCachedProject: true })
     expect(state.switchSession).toHaveBeenCalledWith('failed')
   })
 

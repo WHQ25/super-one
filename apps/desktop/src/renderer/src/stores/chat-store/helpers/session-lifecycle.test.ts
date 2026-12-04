@@ -84,6 +84,7 @@ const mockWindowAgent = {
 const mockWindowApp = {
   trace: vi.fn(),
   unwatchBashOutput: vi.fn(),
+  worktreeExists: vi.fn().mockResolvedValue(true),
   getAppSettings: vi.fn().mockResolvedValue({
     analyticsEnabled: true,
     agentPreference: {
@@ -406,6 +407,211 @@ describe('focusProjectImpl', () => {
       harnessUserChosen: true,
       rateLimitInfo: null,
     })
+  })
+
+  it('switches directly from a remote session to a warm local target session without exposing or activating the prior local session', async () => {
+    const localPath = '/local-repo'
+    const remotePath = 'remote:env-1:/work/repo'
+    useChatStore.getState().ensureSession(localPath)
+    useChatStore.setState((s) => ({
+      projectSessions: {
+        ...s.projectSessions,
+        [localPath]: {
+          ...s.projectSessions[localPath]!,
+          _activeSessionId: 'ses-a',
+          _sessions: {
+            'ses-a': {
+              ...s.projectSessions[localPath]!._sessions[s.projectSessions[localPath]!._activeSessionId!]!,
+              messages: [userMsg('msg-a')],
+              sessionProvider: 'claude',
+              preferredProvider: 'claude',
+              _worktreePath: '/wt/a',
+              _historyHydrated: true,
+            },
+            'ses-b': {
+              ...s.projectSessions[localPath]!._sessions[s.projectSessions[localPath]!._activeSessionId!]!,
+              messages: [userMsg('msg-b')],
+              sessionProvider: 'claude',
+              preferredProvider: 'claude',
+              _worktreePath: '/wt/b',
+              _historyHydrated: true,
+            },
+          },
+        },
+      },
+    }))
+    useChatStore.getState().ensureSession(remotePath)
+    useChatStore.setState((s) => ({
+      activeProject: remotePath,
+      projectSessions: {
+        ...s.projectSessions,
+        [remotePath]: {
+          ...s.projectSessions[remotePath]!,
+          _activeSessionId: 'ses-c',
+          _sessions: {
+            'ses-c': {
+              ...s.projectSessions[remotePath]!._sessions[s.projectSessions[remotePath]!._activeSessionId!]!,
+              messages: [userMsg('msg-c')],
+              status: 'streaming',
+              hostSessionOwned: true,
+              _historyHydrated: true,
+            },
+          },
+        },
+      },
+    }))
+
+    mockWindowAgent.activateSession.mockClear()
+    mockWindowAgent.parkSession.mockClear()
+    mockSetActiveWorktree.mockClear()
+    const observed: Array<[string | null, string | null]> = []
+    const unsub = useChatStore.subscribe((state) => {
+      const sid = state.activeProject ? state.projectSessions[state.activeProject]?._activeSessionId ?? null : null
+      observed.push([state.activeProject, sid])
+    })
+
+    try {
+      await useChatStore.getState().focusProject(localPath, { targetSessionId: 'ses-b' })
+      await useChatStore.getState().switchSession('ses-b')
+    } finally {
+      unsub()
+    }
+
+    expect(observed).not.toContainEqual([localPath, 'ses-a'])
+    expect(observed.at(-1)).toEqual([localPath, 'ses-b'])
+    expect(mockWindowAgent.activateSession).not.toHaveBeenCalledWith(localPath, 'ses-a', expect.anything())
+    expect(mockWindowAgent.activateSession).toHaveBeenCalledTimes(1)
+    expect(mockWindowAgent.activateSession).toHaveBeenCalledWith(localPath, 'ses-b', '/wt/b')
+    expect(mockWindowAgent.parkSession).not.toHaveBeenCalled()
+    expect(mockSetActiveWorktree).not.toHaveBeenCalledWith(localPath, '/wt/a')
+    expect(mockSetActiveWorktree).toHaveBeenCalledWith(localPath, '/wt/b')
+    expect(useChatStore.getState()._previousFocusedSession).toEqual({
+      projectPath: remotePath,
+      sessionId: 'ses-c',
+    })
+  })
+
+  it('restores a cold local target session before committing activeProject so the prior local session never flashes', async () => {
+    const localPath = '/local-cold'
+    const remotePath = 'remote:env-1:/work/repo'
+    useChatStore.getState().ensureSession(localPath)
+    useChatStore.setState((s) => ({
+      projectSessions: {
+        ...s.projectSessions,
+        [localPath]: {
+          ...s.projectSessions[localPath]!,
+          _activeSessionId: 'ses-a',
+          _sessions: {
+            'ses-a': {
+              ...s.projectSessions[localPath]!._sessions[s.projectSessions[localPath]!._activeSessionId!]!,
+              messages: [userMsg('msg-a')],
+              sessionProvider: 'claude',
+              preferredProvider: 'claude',
+              _historyHydrated: true,
+            },
+          },
+        },
+      },
+    }))
+    useChatStore.getState().ensureSession(remotePath)
+    useChatStore.setState((s) => ({
+      activeProject: remotePath,
+      projectSessions: {
+        ...s.projectSessions,
+        [remotePath]: {
+          ...s.projectSessions[remotePath]!,
+          _activeSessionId: 'ses-c',
+          _sessions: {
+            'ses-c': {
+              ...s.projectSessions[remotePath]!._sessions[s.projectSessions[remotePath]!._activeSessionId!]!,
+              messages: [userMsg('msg-c')],
+              hostSessionOwned: true,
+              _historyHydrated: true,
+            },
+          },
+        },
+      },
+    }))
+
+    mockLoadStoredSession.mockClear()
+    mockLoadStoredSession.mockResolvedValueOnce({
+      messages: [userMsg('msg-b-cold')],
+      totalCostUsd: 0,
+      contextTokens: 0,
+      gitBranch: null,
+      worktreePath: null,
+      provider: 'claude',
+      apiProviderId: null,
+      acpAgentId: null,
+      title: 'Cold B',
+    })
+    mockWindowAgent.activateSession.mockClear()
+
+    const observed: Array<{ project: string | null; sid: string | null; msgCount: number }> = []
+    const unsub = useChatStore.subscribe((state) => {
+      const proj = state.activeProject ? state.projectSessions[state.activeProject] : null
+      const sid = proj?._activeSessionId ?? null
+      const msgCount = sid ? proj?._sessions[sid]?.messages.length ?? 0 : 0
+      observed.push({ project: state.activeProject, sid, msgCount })
+    })
+
+    try {
+      await useChatStore.getState().focusProject(localPath, { targetSessionId: 'ses-b' })
+      await useChatStore.getState().switchSession('ses-b')
+    } finally {
+      unsub()
+    }
+
+    expect(observed.some((entry) => entry.project === localPath && entry.sid === 'ses-a')).toBe(false)
+    expect(observed.some((entry) => entry.project === localPath && entry.sid === 'ses-b' && entry.msgCount === 0)).toBe(false)
+    expect(observed.at(-1)).toEqual({ project: localPath, sid: 'ses-b', msgCount: 1 })
+    expect(mockLoadStoredSession).toHaveBeenCalledTimes(1)
+    expect(mockWindowAgent.activateSession).toHaveBeenCalledTimes(1)
+    expect(mockWindowAgent.activateSession).toHaveBeenCalledWith(localPath, 'ses-b', localPath)
+  })
+
+  it('switches directly from local to a remote target session without flashing or following the prior remote session', async () => {
+    const localPath = '/local-src'
+    const remotePath = 'remote:env-1:/work/repo'
+    useChatStore.getState().ensureSession(remotePath)
+    useChatStore.setState((s) => ({
+      projectSessions: {
+        ...s.projectSessions,
+        [remotePath]: {
+          ...s.projectSessions[remotePath]!,
+          _activeSessionId: 'ses-c',
+          _sessions: {
+            'ses-c': {
+              ...s.projectSessions[remotePath]!._sessions[s.projectSessions[remotePath]!._activeSessionId!]!,
+              messages: [userMsg('msg-c')],
+              hostSessionOwned: true,
+              _historyHydrated: true,
+            },
+          },
+        },
+      },
+    }))
+    useChatStore.getState().ensureSession(localPath)
+    useChatStore.setState({ activeProject: localPath })
+
+    mockWindowAgent.activateSession.mockClear()
+    mockWindowEnvironment.resumeRemoteSessionEvents.mockClear()
+    const observed: Array<[string | null, string | null]> = []
+    const unsub = useChatStore.subscribe((state) => {
+      const sid = state.activeProject ? state.projectSessions[state.activeProject]?._activeSessionId ?? null : null
+      observed.push([state.activeProject, sid])
+    })
+
+    try {
+      await useChatStore.getState().focusProject(remotePath, { targetSessionId: 'ses-d' })
+    } finally {
+      unsub()
+    }
+
+    expect(observed).not.toContainEqual([remotePath, 'ses-c'])
+    expect(observed.at(-1)).toEqual([remotePath, 'ses-d'])
+    expect(mockWindowEnvironment.resumeRemoteSessionEvents).not.toHaveBeenCalled()
+    expect(mockWindowAgent.activateSession).not.toHaveBeenCalled()
   })
 })
 

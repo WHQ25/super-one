@@ -147,9 +147,17 @@
     "count": 2,
     "reason": "Codex helpers"
   },
+  "stores/chat-store/helpers/cold-session-restore.ts": {
+    "count": 1,
+    "reason": "OpenCode agent restore on cold session load"
+  },
   "stores/chat-store/helpers/draft-promote.ts": {
     "count": 1,
     "reason": "Codex draft settings"
+  },
+  "stores/chat-store/helpers/focus-project.ts": {
+    "count": 2,
+    "reason": "Codex and Cursor resource refresh on project focus"
   },
   "stores/chat-store/helpers/interaction.ts": {
     "count": 2,
@@ -164,12 +172,12 @@
     "reason": "Codex commands, login and MCP tool sync; Grok and Antigravity ACP provider ids"
   },
   "stores/chat-store/helpers/session-lifecycle.ts": {
-    "count": 3,
-    "reason": "Codex and Cursor resource refresh on session switch"
+    "count": 1,
+    "reason": "Codex resource refresh on session lifecycle"
   },
   "stores/chat-store/index.ts": {
-    "count": 2,
-    "reason": "ACP model probe refresh, Codex cwd, ACP and OpenCode agent restore"
+    "count": 1,
+    "reason": "ACP model probe refresh and Codex cwd"
   },
   "stores/chat-store/slices/claude-slice.ts": {
     "count": 5,

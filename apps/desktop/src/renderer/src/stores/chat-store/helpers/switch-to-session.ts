@@ -18,12 +18,11 @@ export async function switchToProjectSession(get: () => NavigationState, project
   const cached = state.projectSessions[projectPath]?._sessions?.[sessionId]
   await useAppStore.getState().selectProject(projectPath, {
     connectionId,
+    targetSessionId: sessionId,
     ...(projectId ? { projectId } : {}),
     ...(connectionId !== 'local' && hasCachedFirstSend(cached) ? { useCachedProject: true } : {}),
   })
   const fresh = get()
   if (fresh.activeProject !== projectPath) throw new Error('Session project could not be opened')
-  // Remote sessions may have advanced on another client while this project was
-  // unfocused. Its remembered active id is not evidence of a current transcript.
-  if (connectionId !== 'local' || fresh.projectSessions[projectPath]?._activeSessionId !== sessionId) await fresh.switchSession(sessionId)
+  await fresh.switchSession(sessionId)
 }

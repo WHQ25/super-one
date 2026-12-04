@@ -22,6 +22,8 @@ function getProjectPath(): string {
   return useAppStore.getState().currentFolder ?? ''
 }
 
+let inFlightProviderFetch: { scope: string; promise: Promise<void> } | null = null
+
 function settingsProvider(): 'claude' | 'codex' | 'dsh' {
   const provider = useAppStore.getState().settingsProvider
   return provider === 'codex' || provider === 'dsh' ? provider : 'claude'
@@ -783,73 +785,78 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   },
 
   setProviderScope: (scope) => {
+    if (get().providerScope === scope) return
     set({ providerScope: scope })
     void get().fetchProviderData().catch(() => {})
   },
 
   fetchProviderData: async () => {
     const scope = get().providerScope
-    if (scope === 'local') {
-      const [platforms, credentials, bindings] = await Promise.all([
-        window.app.listPlatforms(),
-        window.app.listCredentials(),
-        window.app.listBindings(),
-      ])
-      // A host switch that started while this read was in flight owns the store now.
-      if (get().providerScope !== scope) return
-      // Same guard as the remote branch. A missing IPC result must not replace
-      // the arrays speech and provider rows iterate.
-      set({
-        platforms: Array.isArray(platforms) ? platforms : [],
-        credentials: Array.isArray(credentials) ? credentials : [],
-        bindings: Array.isArray(bindings) ? bindings : [],
-      })
-      return
+    if (inFlightProviderFetch && inFlightProviderFetch.scope === scope) {
+      return inFlightProviderFetch.promise
     }
-    // Remote host may be disconnected / revoked while UI still holds the scope.
-    // Never throw — callers fire-and-forget and uncaught rejections spam the console.
-    try {
-      const [platforms, credentials, customPlatforms, bindings] = await Promise.all([
-        window.app.listPlatforms(),
-        window.environment.listRemoteCredentials(scope) as Promise<Credential[]>,
-        window.environment.listRemoteCustomPlatforms(scope) as Promise<Platform[]>,
-        window.environment.listRemoteBindings(scope) as Promise<ConsumerBinding[]>,
-      ])
-      // Stale response after host switch — discard.
-      if (get().providerScope !== scope) return
-      const custom = Array.isArray(customPlatforms) ? customPlatforms : []
-      const byId = new Map(platforms.map((p) => [p.id, p]))
-      for (const p of custom) byId.set(p.id, p)
-      set({
-        platforms: [...byId.values()],
-        credentials: Array.isArray(credentials) ? credentials : [],
-        bindings: Array.isArray(bindings) ? bindings : [],
-      })
-    } catch (err) {
-      if (get().providerScope !== scope) return
-      const msg = err instanceof Error ? err.message : String(err)
-      // Offline / revoked / unknown connection: show empty remote catalogs, keep local platforms.
-      console.warn('[settings] fetchProviderData remote failed (%s): %s', scope, msg)
-      try {
-        const platforms = await window.app.listPlatforms()
+    const promise = (async () => {
+      if (scope === 'local') {
+        const [platforms, credentials, bindings] = await Promise.all([
+          window.app.listPlatforms(),
+          window.app.listCredentials(),
+          window.app.listBindings(),
+        ])
         if (get().providerScope !== scope) return
-        set({ platforms, credentials: [], bindings: [] })
-      } catch {
-        if (get().providerScope === scope) {
-          set({ credentials: [], bindings: [] })
+        set({
+          platforms: Array.isArray(platforms) ? platforms : [],
+          credentials: Array.isArray(credentials) ? credentials : [],
+          bindings: Array.isArray(bindings) ? bindings : [],
+        })
+        return
+      }
+      try {
+        const [platforms, credentials, customPlatforms, bindings] = await Promise.all([
+          window.app.listPlatforms(),
+          window.environment.listRemoteCredentials(scope) as Promise<Credential[]>,
+          window.environment.listRemoteCustomPlatforms(scope) as Promise<Platform[]>,
+          window.environment.listRemoteBindings(scope) as Promise<ConsumerBinding[]>,
+        ])
+        if (get().providerScope !== scope) return
+        const custom = Array.isArray(customPlatforms) ? customPlatforms : []
+        const byId = new Map(platforms.map((p) => [p.id, p]))
+        for (const p of custom) byId.set(p.id, p)
+        set({
+          platforms: [...byId.values()],
+          credentials: Array.isArray(credentials) ? credentials : [],
+          bindings: Array.isArray(bindings) ? bindings : [],
+        })
+      } catch (err) {
+        if (get().providerScope !== scope) return
+        const msg = err instanceof Error ? err.message : String(err)
+        console.warn('[settings] fetchProviderData remote failed (%s): %s', scope, msg)
+        try {
+          const platforms = await window.app.listPlatforms()
+          if (get().providerScope !== scope) return
+          set({ platforms, credentials: [], bindings: [] })
+        } catch {
+          if (get().providerScope === scope) {
+            set({ credentials: [], bindings: [] })
+          }
         }
       }
-    }
+    })().finally(() => {
+      if (inFlightProviderFetch?.promise === promise) inFlightProviderFetch = null
+    })
+    inFlightProviderFetch = { scope, promise }
+    return promise
   },
 
   createCredential: async (input) => {
     const scope = get().providerScope
     if (scope === 'local') {
       const created = await window.app.createCredential(input)
+      inFlightProviderFetch = null
       await get().fetchProviderData()
       return created
     }
     const created = (await window.environment.createRemoteCredential(scope, input)) as Credential
+    inFlightProviderFetch = null
     await get().fetchProviderData()
     return created
   },
@@ -861,6 +868,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     } else {
       await window.environment.updateRemoteCredential(scope, { id, ...patch })
     }
+    inFlightProviderFetch = null
     await get().fetchProviderData()
   },
 
@@ -871,6 +879,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     } else {
       await window.environment.deleteRemoteCredential(scope, id)
     }
+    inFlightProviderFetch = null
     await get().fetchProviderData()
   },
 
@@ -878,6 +887,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     const scope = get().providerScope
     if (scope === 'local') {
       const created = await window.app.createCustomPlatform(def)
+      inFlightProviderFetch = null
       await get().fetchProviderData()
       return created
     }
@@ -885,6 +895,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       scope,
       def as unknown as Record<string, unknown>,
     )) as Platform
+    inFlightProviderFetch = null
     await get().fetchProviderData()
     return created
   },
@@ -899,6 +910,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
         def as unknown as Record<string, unknown>,
       )
     }
+    inFlightProviderFetch = null
     await get().fetchProviderData()
   },
 
@@ -909,6 +921,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     } else {
       await window.environment.deleteRemoteCustomPlatform(scope, id)
     }
+    inFlightProviderFetch = null
     await get().fetchProviderData()
   },
 
@@ -919,6 +932,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     } else {
       await window.environment.setRemoteBinding(scope, binding as unknown as Record<string, unknown>)
     }
+    inFlightProviderFetch = null
     await get().fetchProviderData()
   },
 
@@ -929,6 +943,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     } else {
       await window.environment.clearRemoteBinding(scope, consumer)
     }
+    inFlightProviderFetch = null
     await get().fetchProviderData()
   },
 
@@ -936,6 +951,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     const scope = get().providerScope
     if (scope === 'local') throw new Error('select a remote host first')
     const result = await window.environment.pushLocalProvidersToRemote(scope, opts)
+    inFlightProviderFetch = null
     await get().fetchProviderData()
     return result
   },
@@ -944,6 +960,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     const scope = get().providerScope
     if (scope === 'local') throw new Error('select a remote host first')
     const result = await window.environment.pullRemoteProvidersToLocal(scope, opts)
+    inFlightProviderFetch = null
     await get().fetchProviderData()
     return result
   },

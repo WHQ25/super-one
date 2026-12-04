@@ -41,19 +41,17 @@ export function useStandaloneSessionBoot(projectPath: string, sessionId: string)
         await useChatStore.getState().syncLiveSnapshots()
         if (cancelled) return
 
-        // Remote mini window: must bind host connection + projectId (not only focusProject).
         const remote = parseRemoteProjectKey(projectPath)
         if (remote) {
           await useAppStore.getState().selectProject(projectPath, {
             connectionId: remote.connectionId,
+            targetSessionId: sessionId,
           })
         } else {
-          await focusProject(projectPath)
+          await focusProject(projectPath, { targetSessionId: sessionId })
         }
         if (cancelled) return
-        if (useChatStore.getState().projectSessions[projectPath]?._activeSessionId !== sessionId) {
-          await switchSession(sessionId)
-        }
+        await switchSession(sessionId)
         if (cancelled) return
         // Mount also fills persisted history/title for sessions that arrived via
         // live message events rather than a complete snapshot.

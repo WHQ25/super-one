@@ -471,7 +471,7 @@ export interface ChatStore {
   handleAgentEvent: (event: AgentEvent) => void
   syncLiveSnapshots: (options?: { adoptSession?: { projectPath: string; sessionId: string } }) => Promise<void>
 
-  focusProject: (projectPath: string, opts?: { carryOpenDraft?: boolean }) => Promise<void>
+  focusProject: (projectPath: string, opts?: { carryOpenDraft?: boolean; targetSessionId?: string }) => Promise<void>
   ensureSession: (projectPath: string) => void
 
   sendMessage: (content: string, segments?: InputSegment[], explicitMentions?: Mention[], attachments?: ImageAttachment[], target?: SessionWriteTarget, options?: SendMessageOptions) => Promise<void>

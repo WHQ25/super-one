@@ -3,9 +3,6 @@ import type { PermissionMode, SandboxInfo } from '@superone/shared/agent-types'
 import { seedNewSession } from '@/harness-ui/strategies'
 import { useAppStore } from '../../app'
 import {
-  captureOpenDraft,
-  commitCarriedDraftMaps,
-  computeCarriedDraftSessions,
   hasDraftContent,
   promoteDraftIfUnsent,
 } from './draft-promote'
@@ -16,11 +13,6 @@ import {
   _parkActiveSession,
   resetLock,
 } from './lifecycle'
-import {
-  _getSessionCwd,
-  _getSessionWorktreePath,
-  _hydrateSessionState,
-} from './persistence'
 import { applyCachedCodexPermissionPreset, sessionDefaultsFor } from './prefs-cache'
 import {
   getActivePerSession,
@@ -36,9 +28,8 @@ import { isRemoteSession } from '../index'
 import type { ChatStore } from '../types'
 import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { logWorktreeWrite } from '@superone/shared/session-worktree-log'
-import { isUnsentSession } from './session-liveness'
 import { environmentIdForProjectKey, selectionForNewSession } from '@superone/shared/session-location'
-import { hydrateAcpCatalogForSession } from './harness-selection'
+import { focusProjectImpl } from './focus-project'
 import {
   clearMessagesImpl,
   disconnectRemoteSessionImpl,
@@ -51,160 +42,8 @@ export {
   clearMessagesImpl,
   disconnectRemoteSessionImpl,
   ensureSessionImpl,
+  focusProjectImpl,
   interruptImpl,
-}
-
-export async function focusProjectImpl(
-  set: ChatStoreSet,
-  get: () => ChatStore,
-  projectPath: string,
-  opts?: { carryOpenDraft?: boolean },
-): Promise<void> {
-  const currentProject = get().activeProject
-  // Carry is opt-in (ProjectSelector on the new-session / draft surface).
-  // Sidebar / session hops must park the draft so its project + worktree stay
-  // on the draft instead of following the user and being cleared.
-  const allowCarry = opts?.carryOpenDraft === true
-  const carried =
-    allowCarry && currentProject && currentProject !== projectPath
-      ? captureOpenDraft(
-          get(),
-          currentProject,
-          get().projectSessions[currentProject]?._activeSessionId ?? null,
-        )
-      : null
-
-  if (currentProject && currentProject !== projectPath) {
-    const project = get().projectSessions[currentProject]
-    if (project) {
-      const outgoingSid = project._activeSessionId
-      if (!carried) {
-        void promoteDraftIfUnsent(get(), currentProject, outgoingSid)
-      }
-      const activeSession = outgoingSid ? project._sessions[outgoingSid] : null
-      const isRemote = isRemoteSession(get(), currentProject, outgoingSid)
-      if ((activeSession && (_isBusyStatus(activeSession.status) || activeSession.awaitingAssistantReply)) && !isRemote) {
-        await _parkActiveSession(currentProject, outgoingSid)
-      }
-      if (outgoingSid) {
-        // B1: hold the outgoing session in _sessions so Ctrl+Tab can bounce back to it even when
-        // it's an idle history session that hasn't been opened in this run yet. Stub now, hydrate async.
-        if (!project._sessions[outgoingSid]) {
-          set((s) => {
-            const proj = s.projectSessions[currentProject]
-            if (!proj || proj._sessions[outgoingSid]) return {}
-            const stub = applyCachedCodexPermissionPreset(createDefaultPerSessionState())
-            stub.cwd = currentProject
-            return {
-              projectSessions: {
-                ...s.projectSessions,
-                [currentProject]: { ...proj, _sessions: { ...proj._sessions, [outgoingSid]: stub } },
-              },
-            }
-          })
-          _hydrateSessionState(set, currentProject, outgoingSid)
-        } else if (!project._sessions[outgoingSid]._historyHydrated) {
-          _hydrateSessionState(set, currentProject, outgoingSid)
-        }
-        set({ _previousFocusedSession: { projectPath: currentProject, sessionId: outgoingSid } })
-      }
-    }
-  }
-  let carriedToSid = ''
-  set((s) => {
-    const updates: Partial<ChatStore> = { activeProject: projectPath }
-    let nextProjectSessions = s.projectSessions
-    if (carried) {
-      const carriedResult = computeCarriedDraftSessions(nextProjectSessions, projectPath, carried)
-      nextProjectSessions = carriedResult.projectSessions
-      carriedToSid = carriedResult.toSessionId
-    }
-    const project = nextProjectSessions[projectPath]
-    if (project) {
-      let { unseenCompletedSessions } = project
-      const activeSid = project._activeSessionId
-      const nextSession = activeSid ? project._sessions[activeSid] : undefined
-      if (nextSession && isUnsentSession(nextSession)) {
-        logWorktreeWrite('focusProject.cwd', {
-          projectPath,
-          sessionId: activeSid,
-          before: nextSession.cwd,
-          after: _getSessionCwd(projectPath, nextSession),
-          unsent: true,
-        })
-      }
-      const nextSessions = activeSid && nextSession
-        ? {
-            ...project._sessions,
-            [activeSid]: { ...nextSession, cwd: _getSessionCwd(projectPath, nextSession) },
-          }
-        : project._sessions
-      if (activeSid && unseenCompletedSessions.has(activeSid)) {
-        unseenCompletedSessions = new Set(unseenCompletedSessions)
-        unseenCompletedSessions.delete(activeSid)
-      }
-      updates.projectSessions = {
-        ...nextProjectSessions,
-        [projectPath]: { ...project, _sessions: nextSessions, hasUnseenActivity: false, unseenCompletedSessions },
-      }
-    } else if (nextProjectSessions !== s.projectSessions) {
-      updates.projectSessions = nextProjectSessions
-    }
-    return updates
-  })
-
-  if (carried) {
-    commitCarriedDraftMaps(carried, carriedToSid)
-    if (carriedToSid) {
-      void import('@/stores/mosaic').then(({ useMosaicStore }) => {
-        useMosaicStore.getState().focusOrReplaceFocused(projectPath, carriedToSid)
-      })
-    }
-  }
-  const focusedSid = get().projectSessions[projectPath]?._activeSessionId
-  if (focusedSid) {
-    hydrateAcpCatalogForSession(set, get, projectPath, focusedSid)
-  }
-  const focusedSession = focusedSid ? get().projectSessions[projectPath]?._sessions[focusedSid] : null
-  const focusedWorktree = _getSessionWorktreePath(focusedSession)
-  logWorktreeWrite('focusProject.setActiveWorktree', {
-    projectPath,
-    sessionId: focusedSid ?? null,
-    before: useAppStore.getState().getWorktreeState(projectPath).activePath,
-    after: focusedWorktree,
-    unsent: isUnsentSession(focusedSession ?? undefined),
-  })
-  useAppStore.getState().setActiveWorktree(projectPath, focusedWorktree)
-  if (focusedSid) {
-    if (focusedSession?.hostSessionOwned) {
-      const { followRemoteSessionEvents } = await import('@/lib/remote-session-ops')
-      followRemoteSessionEvents(projectPath, focusedSid, focusedSession)
-    }
-    try {
-      await window.agent.activateSession(projectPath, focusedSid, _getSessionCwd(projectPath, focusedSession ?? undefined))
-    } catch (err) {
-      console.warn('[chat] activateSession failed:', err)
-    }
-  }
-  const switchedProject = get().projectSessions[projectPath]
-  const switchedSid = switchedProject?._activeSessionId
-  const switchedSession = switchedSid ? switchedProject?._sessions[switchedSid] : undefined
-  const isCodexActive = (switchedSession?.sessionProvider ?? switchedSession?.preferredProvider) === 'codex'
-  if (isCodexActive && switchedProject && switchedProject._codexSkills.length === 0 && !switchedProject._codexSkillsLoading) {
-    void get().refreshCodexSkills(projectPath)
-  }
-  const isCursorActive = (switchedSession?.sessionProvider ?? switchedSession?.preferredProvider) === 'cursor'
-  if (isCursorActive && switchedProject && !switchedProject._cursorSlashItemsLoading) {
-    void get().refreshCursorSlashItems(projectPath)
-  }
-  // Remote: warm node model catalogs once on focus (ensureSession may have already
-  // kicked this off — refresh paths no-op when cache is warm / in-flight).
-  if (parseRemoteProjectKey(projectPath)) {
-    void Promise.all([
-      get().refreshCodexModels(false),
-      get().refreshClaudeResources(false),
-    ])
-  }
 }
 
 export function resetSessionForWorktreeSwitchImpl(

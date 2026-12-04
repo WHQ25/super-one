@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { describe, expect, it } from 'vitest'
-import { composerLocationOf } from './composer-location'
+import { composerLocationOf, resolveLocationGitPath } from './composer-location'
 
 const PROJECT = '/repo'
 const MIRROR = {
@@ -87,5 +87,35 @@ describe('composerLocationOf', () => {
     })
     expect(existing.cwd).toBe('/repo/.wt/saved')
     expect(existing.selection.kind).toBe('existing')
+  })
+})
+
+describe('resolveLocationGitPath', () => {
+  it('returns null when location environment disagrees with folder environment', () => {
+    expect(
+      resolveLocationGitPath(
+        '/Users/dev/super-one',
+        { environmentId: 'remote-node-1' },
+        '/home/dev/.worktrees/super-one/feat',
+      ),
+    ).toBeNull()
+  })
+
+  it('returns the rooted path when location and folder share the same environment', () => {
+    expect(
+      resolveLocationGitPath(
+        '/Users/dev/super-one',
+        { environmentId: 'local' },
+        '/Users/dev/.worktrees/super-one/feat',
+      ),
+    ).toBe('/Users/dev/.worktrees/super-one/feat')
+
+    expect(
+      resolveLocationGitPath(
+        'remote:node-1:/home/dev/super-one',
+        { environmentId: 'node-1' },
+        '/home/dev/.worktrees/super-one/feat',
+      ),
+    ).toBe('remote:node-1:/home/dev/.worktrees/super-one/feat')
   })
 })

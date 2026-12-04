@@ -497,6 +497,29 @@ describe('selectProject', () => {
     expect(mockSwitchSession).not.toHaveBeenCalled()
     expect(mockEnsureSession).toHaveBeenCalledWith('remote:env-remote:/work/remote-app')
   })
+
+  it('forwards targetSessionId to focusProject and drops a stale slow remote selection', async () => {
+    let resolveRemote!: (value: { projectId: string; path: string; name: string }) => void
+    mockEnvironment.openProject.mockImplementationOnce(
+      () => new Promise((resolve) => { resolveRemote = resolve }),
+    )
+    mockWindowApp.openFolder.mockResolvedValue(true)
+    resetStore({ selectedHostConnectionId: 'local' })
+
+    const slowRemote = useAppStore.getState().selectProject('remote:env-remote:/work/remote-app', {
+      connectionId: 'env-remote',
+      targetSessionId: 'ses-c',
+    })
+    await useAppStore.getState().selectProject('/local', {
+      connectionId: 'local',
+      targetSessionId: 'ses-b',
+    })
+    resolveRemote({ projectId: 'p1', path: '/work/remote-app', name: 'remote-app' })
+    await slowRemote
+
+    expect(useChatStore.getState().activeProject).toBe('/local')
+    expect(useAppStore.getState().selectedHostConnectionId).toBe('local')
+  })
 })
 
 describe('setSelectedHostConnectionId', () => {

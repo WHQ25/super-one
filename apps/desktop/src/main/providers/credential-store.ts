@@ -10,7 +10,7 @@ import type {
 } from '@superone/shared/platform-registry'
 import { importProviderBundle, type ProviderBundle } from '@superone/shared/platform-registry'
 import { getDb, maskApiKey } from '../db/database'
-import { decryptSecret, encryptSecret, isEncryptedSecret } from '../crypto/secret-store'
+import { decryptSecret, decryptSecretAsync, encryptSecret, isEncryptedSecret } from '../crypto/secret-store'
 
 function safeParse<T>(text: string | null | undefined, fallback: T): T {
   if (!text) return fallback
@@ -54,9 +54,48 @@ function rowToCredential(row: CredentialRow): Credential {
   }
 }
 
-/** Masked view for the renderer: the secret becomes `***last6`, never the plaintext. */
+const MAX_MASKED_SECRET_CACHE = 256
+const maskedSecretCache = new Map<string, string>()
+
+function cacheMaskedSecret(ciphertext: string, masked: string): void {
+  if (!masked || !isEncryptedSecret(ciphertext)) return
+  if (maskedSecretCache.size >= MAX_MASKED_SECRET_CACHE && !maskedSecretCache.has(ciphertext)) {
+    const oldest = maskedSecretCache.keys().next().value
+    if (oldest !== undefined) maskedSecretCache.delete(oldest)
+  }
+  maskedSecretCache.set(ciphertext, masked)
+}
+
+function maskStoredSecret(stored: string): string {
+  if (!stored) return ''
+  if (!isEncryptedSecret(stored)) return maskApiKey(stored)
+  const cached = maskedSecretCache.get(stored)
+  if (cached !== undefined) return cached
+  const masked = maskApiKey(decryptSecret(stored))
+  cacheMaskedSecret(stored, masked)
+  return masked
+}
+
+async function maskStoredSecretAsync(stored: string): Promise<string> {
+  if (!stored) return ''
+  if (!isEncryptedSecret(stored)) return maskApiKey(stored)
+  const cached = maskedSecretCache.get(stored)
+  if (cached !== undefined) return cached
+  const masked = maskApiKey(await decryptSecretAsync(stored))
+  cacheMaskedSecret(stored, masked)
+  return masked
+}
+
+export function clearMaskedSecretCacheForTests(): void {
+  maskedSecretCache.clear()
+}
+
 function maskCredential(cred: Credential): Credential {
-  return { ...cred, secret: maskApiKey(decryptSecret(cred.secret)) }
+  return { ...cred, secret: maskStoredSecret(cred.secret) }
+}
+
+async function maskCredentialAsync(cred: Credential): Promise<Credential> {
+  return { ...cred, secret: await maskStoredSecretAsync(cred.secret) }
 }
 
 export interface CreateCredentialInput {
@@ -93,6 +132,11 @@ export function listCredentials(): Credential[] {
   return (getDb().prepare('SELECT * FROM credentials ORDER BY sort_order, created_at').all() as CredentialRow[])
     .map(rowToCredential)
     .map(maskCredential)
+}
+
+export async function listCredentialsAsync(): Promise<Credential[]> {
+  const rows = getDb().prepare('SELECT * FROM credentials ORDER BY sort_order, created_at').all() as CredentialRow[]
+  return Promise.all(rows.map(rowToCredential).map(maskCredentialAsync))
 }
 
 /** Main-only: credential with its secret decrypted for backend injection. Never send to the renderer. */
@@ -168,13 +212,15 @@ export function updateCredential(id: string, patch: UpdateCredentialInput): Cred
       new Date().toISOString(),
       id,
     )
+  if (existing.secret !== nextSecret) maskedSecretCache.delete(existing.secret)
   return maskCredential(rowToCredential(getCredentialRow(id)!))
 }
 
 export function deleteCredential(id: string): boolean {
   const db = getDb()
+  const existing = getCredentialRow(id)
   const changed = db.prepare('DELETE FROM credentials WHERE id = ?').run(id).changes > 0
-  // Bindings pointing at a deleted credential fall back to nothing; drop the dangling rows.
+  if (existing?.secret) maskedSecretCache.delete(existing.secret)
   db.prepare('DELETE FROM consumer_bindings WHERE credential_id = ?').run(id)
   return changed
 }
@@ -282,6 +328,7 @@ export function importBundle(
         setBinding,
         upsertCustomPlatform,
         clear: (keep) => {
+          maskedSecretCache.clear()
           db.exec('DELETE FROM consumer_bindings; DELETE FROM custom_platforms')
           db.prepare('DELETE FROM credentials WHERE id NOT IN (SELECT value FROM json_each(?))').run(JSON.stringify([...keep]))
         },

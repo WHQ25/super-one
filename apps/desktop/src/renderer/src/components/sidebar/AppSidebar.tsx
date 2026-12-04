@@ -443,11 +443,13 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
     // hydrate, which sits beside the title long enough to read as loading.
     if (remote) setOpeningSession({ folderPath, sessionId })
     try {
-      await selectProject(folderPath, {
-        connectionId: remote?.connectionId ?? 'local',
-        projectId: project?.id,
-      })
-      // switchSession handles remote hydrate (session.get) and local SQLite resume.
+      if (folderPath !== currentFolder || folderPath !== useChatStore.getState().activeProject) {
+        await selectProject(folderPath, {
+          connectionId: remote?.connectionId ?? 'local',
+          projectId: project?.id,
+          targetSessionId: sessionId,
+        })
+      }
       await switchSession(sessionId)
     } finally {
       setOpeningSession((current) => (

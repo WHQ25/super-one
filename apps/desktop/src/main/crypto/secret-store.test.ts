@@ -2,12 +2,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const safeStorage = vi.hoisted(() => ({
   isEncryptionAvailable: vi.fn(() => true),
+  isAsyncEncryptionAvailable: vi.fn(async () => true),
   encryptString: vi.fn((s: string) => Buffer.from(`enc(${s})`)),
   decryptString: vi.fn((b: Buffer) => b.toString().replace(/^enc\((.*)\)$/, '$1')),
+  decryptStringAsync: vi.fn(async (b: Buffer) => ({
+    result: b.toString().replace(/^enc\((.*)\)$/, '$1'),
+    shouldReEncrypt: false,
+  })),
 }))
 vi.mock('electron', () => ({ safeStorage }))
 
-import { decryptSecret, encryptSecret, encryptSecretIfAvailable, SecureStorageUnavailableError } from './secret-store'
+import { decryptSecret, decryptSecretAsync, encryptSecret, encryptSecretIfAvailable, SecureStorageUnavailableError } from './secret-store'
 
 const platform = process.platform
 const setPlatform = (value: string) => Object.defineProperty(process, 'platform', { value })
@@ -16,6 +21,7 @@ describe('secret-store', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     safeStorage.isEncryptionAvailable.mockReturnValue(true)
+    safeStorage.isAsyncEncryptionAvailable.mockResolvedValue(true)
   })
   afterEach(() => setPlatform(platform))
 
@@ -48,5 +54,26 @@ describe('secret-store', () => {
     expect(encryptSecretIfAvailable('legacy-plain')).toBe('legacy-plain')
     safeStorage.isEncryptionAvailable.mockReturnValue(true)
     expect(encryptSecretIfAvailable('legacy-plain').startsWith('enc:v1:')).toBe(true)
+  })
+
+  it('decrypts asynchronously via safeStorage.decryptStringAsync when available', async () => {
+    const stored = encryptSecret('sk-async-live')
+    await expect(decryptSecretAsync(stored)).resolves.toBe('sk-async-live')
+    expect(safeStorage.isAsyncEncryptionAvailable).toHaveBeenCalledTimes(1)
+    expect(safeStorage.decryptStringAsync).toHaveBeenCalledTimes(1)
+    expect(safeStorage.decryptString).not.toHaveBeenCalled()
+  })
+
+  it('returns empty string from decryptSecretAsync when async encryption is unavailable', async () => {
+    safeStorage.isAsyncEncryptionAvailable.mockResolvedValueOnce(false)
+    await expect(decryptSecretAsync('enc:v1:AAAA')).resolves.toBe('')
+    expect(safeStorage.decryptStringAsync).not.toHaveBeenCalled()
+  })
+
+  it('passes through empty and plaintext values in decryptSecretAsync without touching safeStorage', async () => {
+    await expect(decryptSecretAsync('')).resolves.toBe('')
+    await expect(decryptSecretAsync('plain-key')).resolves.toBe('plain-key')
+    expect(safeStorage.isAsyncEncryptionAvailable).not.toHaveBeenCalled()
+    expect(safeStorage.decryptStringAsync).not.toHaveBeenCalled()
   })
 })

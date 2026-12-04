@@ -811,6 +811,7 @@ describe('AppSidebar interactions', () => {
     await waitFor(() => {
       expect(chatState.switchSession).toHaveBeenCalledWith('sid-b')
     })
+    expect(appState.selectProject).not.toHaveBeenCalled()
     expect(screen.queryByLabelText('Loading...')).toBeNull()
     await act(async () => { release() })
   })

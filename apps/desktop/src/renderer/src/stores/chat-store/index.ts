@@ -34,7 +34,7 @@ import { clearUnseenCompleted } from './helpers/unseen-completed'
 import { PERMISSION_MODES } from '@/lib/permission-modes'
 import { extractPartialToolInput, DEFAULT_PROVIDER } from '@superone/chat-core'
 import type { AccountInfo, AgentEvent, AgentInfo, AgentPrewarmHint, AgentStatus, AskUserQuestionRequest, ChatMessage, ChatMessageContext, ClaudeResources, CodexAgentMessageItem, CodexAuthMode, CodexAuthStatus, CodexCollaborationMode, CodexPermissionPreset, CodexPlanApprovalState, CodexReasoningEffort, CodexResources, CodexReviewTarget, CodexThreadItem, CodexUsageInfo, ContentBlock, ContextUsageInfo, EffortLevel, HarnessId, HarnessResourcesMap, ImageAttachment, ModelOption, PlanApprovalRequest, PermissionMode, PermissionRequest, QuestionAnnotations, RewindFilesResult, SandboxInfo, SandboxMode, SessionHistoryEntry, SessionInfo, SkillInfo, SlashCommandInfo, TodoItem, UserQuestion } from '@superone/shared/agent-types'
-import { acpAgentIdForHarness, isAcpProtocolHarness, resolveLegacyHarnessId } from '@superone/shared/acp-brand'
+import { isAcpProtocolHarness } from '@superone/shared/acp-brand'
 import { stripMiniAppMarkup } from '@superone/shared/miniapp-prompt-tags'
 import { logWorktreeWrite, registerWorktreeSessionReader } from '@superone/shared/session-worktree-log'
 import { isUnsentSession } from './helpers/session-liveness'
@@ -215,7 +215,6 @@ import {
   _hydrateSessionState,
   _isLocalCodexSessionId,
   _mergeHydratedSessionState,
-  _mergePersistedSessionState,
 } from './helpers/persistence'
 
 export {
@@ -229,7 +228,6 @@ export {
 
 import {
   _clearDefaultPrefsCache,
-  _getDefaultPermissionMode,
   _loadDefaultSessionPrefs,
   applyCachedCodexPermissionPreset,
   defaultPrefsCache,
@@ -311,6 +309,7 @@ import {
   setSessionApiProviderIdImpl,
   togglePlanModeShortcutImpl,
 } from './helpers/interaction'
+import { prepareRemoteSessionStub, restoreColdLocalSession } from './helpers/cold-session-restore'
 import { resetLock } from './helpers/lifecycle'
 import { loadStoredSession, pushSettings } from '@/lib/session-client'
 
@@ -356,7 +355,6 @@ export const addMountedSession = addSessionToRegistry
 export const removeMountedSession = removeSessionFromRegistry
 
 import type { HarnessHandler, HarnessHandlerMap } from './harness/harness-handler'
-import { HARNESS_STRATEGIES } from '@/harness-ui/strategies'
 import { applyAcpResources, connectAcpResources, refreshAcpModels } from './harness/acp-handler'
 import { applyClaudeResources } from './harness/claude-handler'
 import { applyCodexResources } from './harness/codex-handler'
@@ -697,19 +695,7 @@ export const useChatStore = create<ChatStore>((set, get, store) => ({
       const cached = prev?._historyHydrated === true ? prev : null
       set((s) => {
         const proj = getProject(s, activeProject)
-        const current = proj._sessions[sessionId]
-        const listed = proj.sessions.find((entry) => entry.sessionId === sessionId)
-        const base = current ?? createDefaultPerSessionState()
-        // The list already knows the branch. Painting a blank stub first made the
-        // status chip flash "Local Checkout" until the snapshot arrived.
-        const next = current?._historyHydrated
-          ? current
-          : {
-              ...base,
-              _historyHydrated: false,
-              _gitBranch: base._gitBranch ?? listed?.gitBranch ?? null,
-              _worktreePath: base._worktreePath ?? listed?.worktreePath ?? null,
-            }
+        const next = prepareRemoteSessionStub(proj, sessionId)
         return {
           projectSessions: {
             ...s.projectSessions,
@@ -791,10 +777,9 @@ export const useChatStore = create<ChatStore>((set, get, store) => ({
       return
     }
 
-    // Case A: Session already in _sessions (background streaming or parked)
     if (project._sessions[sessionId]) {
       const activeSession = getActivePerSession(get())
-      if (_isBusyStatus(activeSession.status) || activeSession.awaitingAssistantReply) {
+      if (project._activeSessionId !== sessionId && (_isBusyStatus(activeSession.status) || activeSession.awaitingAssistantReply)) {
         await _parkActiveSession(activeProject, project._activeSessionId)
       }
 
@@ -930,78 +915,19 @@ export const useChatStore = create<ChatStore>((set, get, store) => ({
       return
     }
 
-    // Case B: Load from DB
-    let savedMessages: ChatMessage[] = []
-    let savedCost = 0
-    let savedTokens = 0
-    let savedGitBranch: string | null = null
-    let savedWorktreePath: string | undefined
-    let savedProvider: string | null = null
-    let savedApiProviderId: string | null = null
-    let savedAcpAgentId: string | null = null
-    let savedOpenCodeAgentId: string | null = null
-    let savedTitle: string | null = null
-    let savedState: PersistedSessionState | null = null
-    try {
-      const saved = await loadStoredSession(activeProject, sessionId)
-      if (saved) {
-        savedState = saved
-        savedMessages = saved.messages
-        savedCost = saved.totalCostUsd
-        savedTokens = saved.contextTokens
-        savedGitBranch = saved.gitBranch
-        savedProvider = saved.provider
-        savedWorktreePath = saved.worktreePath ?? undefined
-        savedApiProviderId = saved.apiProviderId ?? null
-        savedAcpAgentId = saved.acpAgentId ?? null
-        savedOpenCodeAgentId = saved.messages.findLast((message) => message.role === 'assistant')?.metadata?.agent ?? null
-        savedTitle = saved.title ?? null
+    const {
+      restoredSession,
+      restoredProvider,
+      savedWorktreePath,
+      savedGitBranch,
+      savedMessages,
+    } = await restoreColdLocalSession(get, activeProject, sessionId, async () => {
+      const freshProject = getProject(get())
+      const freshActiveSession = getActivePerSession(get())
+      if (freshProject._activeSessionId !== sessionId && _isBusyStatus(freshActiveSession.status)) {
+        await _parkActiveSession(activeProject, freshProject._activeSessionId)
       }
-    } catch (err) { console.warn('[chat] loadStoredSession failed:', err) }
-
-    const restoredProvider: ChatProvider = resolveLegacyHarnessId(savedProvider, { acpAgentId: savedAcpAgentId }) ?? DEFAULT_PROVIDER
-
-    const freshProject = getProject(get())
-    const freshActiveSession = getActivePerSession(get())
-    if (_isBusyStatus(freshActiveSession.status)) {
-      await _parkActiveSession(activeProject, freshProject._activeSessionId)
-    }
-
-    const defaultPermissionMode = await _getDefaultPermissionMode(restoredProvider, savedAcpAgentId)
-    const baseSession: PerSessionState = {
-      ...applyCachedCodexPermissionPreset(createDefaultPerSessionState()),
-      permissionMode: defaultPermissionMode,
-      cwd: _getSessionCwd(activeProject, { _worktreePath: savedWorktreePath ?? null, _worktreeRemoved: false }),
-    }
-    // ONE restore path. Everything derived from the persisted row + its messages
-    // (messages, cost, tokens, title, model/effort, codex usage + todo list,
-    // videoGenStatuses, …) is owned by _mergePersistedSessionState, shared with the
-    // lazy-hydration path in Case A. Building this object by hand is what let the
-    // two paths drift field by field. Only fields this call site alone can know
-    // stay below: the provider fallback and the provider-gated agent ids.
-    const restoredSession: PerSessionState = savedState
-      ? {
-          ..._mergePersistedSessionState(baseSession, savedState),
-          preferredProvider: restoredProvider,
-          sessionProvider: restoredProvider,
-          acpAgentId: isAcpProtocolHarness(restoredProvider)
-            ? (savedAcpAgentId ?? acpAgentIdForHarness(restoredProvider))
-            : null,
-          openCodeAgentId: restoredProvider === 'opencode'
-            ? savedOpenCodeAgentId
-            : null,
-        }
-      : {
-          ...baseSession,
-          preferredProvider: restoredProvider,
-          sessionProvider: restoredProvider,
-          _historyHydrated: true,
-        }
-    const restoreStrategy = HARNESS_STRATEGIES[restoredProvider]
-    const claudeModels = get().harnessResources.claude?.models ?? []
-    Object.assign(restoredSession, restoreStrategy.restore
-      ? restoreStrategy.restore(restoredSession, { state: get(), project: freshProject, claudeModels })
-      : restoreStrategy.missingDefaults(restoredSession, freshProject, claudeModels))
+    })
 
     set((s) => {
       const proj = getProject(s, activeProject)

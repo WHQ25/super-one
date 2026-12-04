@@ -1,8 +1,9 @@
 import { useAppStore } from '@/stores/app'
-import { useActiveSession, useChatStore } from '@/stores/chat'
+import { useActiveSession, useChatStore, useSessionScope } from '@/stores/chat'
 import { updatePerSession } from '@/stores/chat-store/helpers/store-helpers'
 import type { PerSessionState } from '@/stores/chat-store/types'
 import type { WorktreeMode } from '@superone/shared/agent-types'
+import { remoteActiveFileRoot } from '@superone/shared/remote-resource-key'
 import {
   environmentIdForProjectKey,
   selectionForNewSession,
@@ -115,8 +116,21 @@ export function composerLocationOf(input: {
   }
 }
 
+export function resolveLocationGitPath(
+  folderPath: string | null,
+  location: Pick<ComposerLocation, 'environmentId'>,
+  candidatePath: string | null,
+): string | null {
+  if (!folderPath || !candidatePath) return null
+  if (location.environmentId !== environmentIdForProjectKey(folderPath)) return null
+  return remoteActiveFileRoot(folderPath, candidatePath)
+}
+
 export function useComposerLocation(): ComposerLocation {
-  const projectPath = useAppStore((s) => s.currentFolder)
+  const scope = useSessionScope()
+  const activeProject = useChatStore((s) => s.activeProject)
+  const currentFolder = useAppStore((s) => s.currentFolder)
+  const projectPath = scope?.projectPath ?? activeProject ?? currentFolder
   const mirror = useAppStore((s) => (projectPath ? s._worktrees[projectPath] : undefined))
   const environmentSelection = useActiveSession((s) => s.environmentSelection ?? null)
   const worktreePath = useActiveSession((s) => s._worktreePath)

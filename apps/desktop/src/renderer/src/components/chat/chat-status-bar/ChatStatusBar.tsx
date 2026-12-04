@@ -11,13 +11,12 @@ import { Activity, ChevronDown, Square, SquareTerminal, Bot, Workflow, TriangleA
 import { AnimatePresence, motion } from 'motion/react'
 import { useActiveSession, useChatStore, useSessionScope, getActiveSessionView } from '@/stores/chat'
 import { useAppStore } from '@/stores/app'
-import { remoteActiveFileRoot } from '@superone/shared/remote-resource-key'
 import { StatusBarPermission } from './StatusBarPermission'
 import { StatusBarSandbox } from './StatusBarSandbox'
 import { StatusBarPip, useHiddenPipTarget } from './StatusBarPip'
 import { WorkDirIndicator } from '../workdir/WorkDirIndicator'
 import { ClassicBranchChip } from '../workdir/ClassicBranchChip'
-import { useComposerLocation } from '@/lib/composer/composer-location'
+import { resolveLocationGitPath, useComposerLocation } from '@/lib/composer/composer-location'
 import { useOnTurnCompleted } from '@/hooks/useOnTurnCompleted'
 import { parseToolInput } from '@superone/chat-view/presenters/tool-display'
 import { ToolBlock } from '../tool-blocks/ToolBlock'
@@ -286,7 +285,7 @@ export function ChatStatusBar() {
   // the open project folder, which is what the separate branch chip reads.
   // Restored node sessions carry a host cwd, not a renderer remote key.
   const gitFolder = experimentalRemoteNodesEnabled && currentFolder
-    ? remoteActiveFileRoot(currentFolder, location.cwd)
+    ? resolveLocationGitPath(currentFolder, location, location.cwd) ?? currentFolder
     : currentFolder
   const sessionGitBranch = useActiveSession((s) => s._gitBranch)
   const isInWorktree = computeIsInWorktree(currentFolder ? worktrees[currentFolder] : undefined)

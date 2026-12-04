@@ -28,10 +28,12 @@ import { WorktreeEntryRow, WorktreeStatusHeader } from './WorktreeEntryRow'
 import { DiffStat, UncommittedDetail, sameDirty } from './DiffStat'
 import {
   patchFocusedCreate,
+  resolveLocationGitPath,
   switchComposerToCheckout,
   useComposerLocation,
   writeFocusedSelection,
 } from '@/lib/composer/composer-location'
+import { environmentIdForProjectKey } from '@superone/shared/session-location'
 import { EnvironmentKindIcon } from '@/components/sidebar/multi-host/EnvironmentSectionHeader'
 import type { EnvironmentConnection, EnvironmentKind } from '@/lib/multi-host/types'
 import type { NodeLinkPath } from '@superone/shared/environment/node-route'
@@ -569,8 +571,12 @@ function WorkDirIndicatorExperiment({ compact = false, isGitRepo, onRepositoryRe
   const [sourceNotices, setSourceNotices] = useState<Array<{ id: string; text: string }>>([])
   const [incomingNonce, setIncomingNonce] = useState(0)
 
-  const activePath = location.selection.kind === 'existing' ? location.selection.path : null
-  const activeGitPath = currentFolder && activePath ? remoteActiveFileRoot(currentFolder, activePath) : null
+  const activePath =
+    location.selection.kind === 'existing'
+    && (!currentFolder || location.environmentId === environmentIdForProjectKey(currentFolder))
+      ? location.selection.path
+      : null
+  const activeGitPath = resolveLocationGitPath(currentFolder, location, activePath)
   const isRemoteProject = Boolean(currentFolder && parseRemoteProjectKey(currentFolder))
   const fallbackEnvironment = typeof window !== 'undefined' && window.app.platform === 'darwin'
     ? t('sidebar.thisMac')

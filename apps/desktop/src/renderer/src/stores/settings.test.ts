@@ -43,10 +43,17 @@ const mockWindowApp = {
   codexReadPlugin: vi.fn().mockResolvedValue(null),
   readPluginFile: vi.fn().mockResolvedValue(null),
   codexReadPluginFile: vi.fn().mockResolvedValue(null),
+  listPlatforms: vi.fn().mockResolvedValue([]),
+  listCredentials: vi.fn().mockResolvedValue([]),
+  listBindings: vi.fn().mockResolvedValue([]),
+  createCredential: vi.fn().mockResolvedValue({ id: 'cred-1' }),
 }
 
 const mockWindowAgent = {
   reloadPlugins: vi.fn().mockResolvedValue(true),
+  listRemoteCredentials: vi.fn().mockResolvedValue([]),
+  listRemoteCustomPlatforms: vi.fn().mockResolvedValue([]),
+  listRemoteBindings: vi.fn().mockResolvedValue([]),
 }
 
 vi.stubGlobal('window', { app: mockWindowApp, environment: mockWindowAgent })
@@ -460,5 +467,45 @@ describe('ensureMcpIconSources', () => {
     await vi.waitFor(() => {
       expect(mockWindowApp.probeMcpIcons).toHaveBeenCalledWith('/project')
     })
+  })
+})
+
+describe('providerScope and fetchProviderData', () => {
+  it('skips redundant fetches when setProviderScope receives the current scope', () => {
+    store.setState({ providerScope: 'local' })
+
+    store.getState().setProviderScope('local')
+
+    expect(mockWindowApp.listCredentials).not.toHaveBeenCalled()
+  })
+
+  it('coalesces concurrent fetchProviderData calls for the same scope', async () => {
+    store.setState({ providerScope: 'local' })
+    let resolveCreds!: (value: unknown[]) => void
+    mockWindowApp.listCredentials.mockImplementationOnce(
+      () => new Promise<unknown[]>((resolve) => { resolveCreds = resolve }),
+    )
+
+    const p1 = store.getState().fetchProviderData()
+    const p2 = store.getState().fetchProviderData()
+    const p3 = store.getState().fetchProviderData()
+
+    expect(mockWindowApp.listCredentials).toHaveBeenCalledTimes(1)
+    resolveCreds([{ id: 'c1', platformId: 'openai', planId: 'api', name: 'Key', secret: '***123456', overrides: {}, notes: '', sortOrder: 0 }])
+    await Promise.all([p1, p2, p3])
+    expect(store.getState().credentials).toHaveLength(1)
+  })
+
+  it('runs a fresh fetch after a credential mutation', async () => {
+    store.setState({ providerScope: 'local' })
+    mockWindowApp.listCredentials.mockResolvedValueOnce([]).mockResolvedValueOnce([
+      { id: 'c1', platformId: 'openai', planId: 'api', name: 'New', secret: '***123456', overrides: {}, notes: '', sortOrder: 0 },
+    ])
+
+    await store.getState().fetchProviderData()
+    await store.getState().createCredential({ platformId: 'openai', planId: 'api', name: 'New', secret: 'sk-123456' })
+
+    expect(mockWindowApp.listCredentials).toHaveBeenCalledTimes(2)
+    expect(store.getState().credentials).toHaveLength(1)
   })
 })

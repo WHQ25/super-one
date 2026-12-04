@@ -50,6 +50,7 @@ import {
   deleteCustomPlatform,
   listBindings,
   listCredentials,
+  listCredentialsAsync,
   setBinding,
   updateCredential,
   upsertCustomPlatform,
@@ -2174,7 +2175,7 @@ export class AgentService {
       return ok
     })
 
-    windowIpc.handle(AgentIpcChannels.CREDENTIALS_LIST, () => listCredentials())
+    windowIpc.handle(AgentIpcChannels.CREDENTIALS_LIST, () => listCredentialsAsync())
     windowIpc.handle(AgentIpcChannels.CREDENTIALS_CREATE, (_event, input: CreateCredentialInput) => createCredential(input))
     windowIpc.handle(AgentIpcChannels.CREDENTIALS_UPDATE, (_event, id: string, patch: UpdateCredentialInput) => {
       const result = updateCredential(id, patch)

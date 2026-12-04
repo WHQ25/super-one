@@ -68,3 +68,27 @@ export function decryptSecret(stored: string): string {
     return ''
   }
 }
+
+export async function decryptSecretAsync(stored: string): Promise<string> {
+  if (!stored) return ''
+  if (!isEncryptedSecret(stored)) return stored
+  const asyncStorage = safeStorage as typeof safeStorage & {
+    isAsyncEncryptionAvailable?: () => Promise<boolean>
+    decryptStringAsync?: (encrypted: Buffer) => Promise<{ result: string }>
+  }
+  if (
+    typeof asyncStorage.isAsyncEncryptionAvailable === 'function' &&
+    typeof asyncStorage.decryptStringAsync === 'function'
+  ) {
+    try {
+      if (!(await asyncStorage.isAsyncEncryptionAvailable())) return ''
+      const { result } = await asyncStorage.decryptStringAsync(
+        Buffer.from(stored.slice(ENC_PREFIX.length), 'base64'),
+      )
+      return result
+    } catch {
+      return ''
+    }
+  }
+  return decryptSecret(stored)
+}

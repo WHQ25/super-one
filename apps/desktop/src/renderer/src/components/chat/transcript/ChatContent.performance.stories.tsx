@@ -70,7 +70,7 @@ function claudeToolHistory(count: number): ChatMessage[] {
   })
 }
 
-function PerformancePreview({ count = 120, paragraphs = 60, tools = false, compact = false, syntax = false, codex = false, reasoning = false, chinese = false, sparseCode = false, claudeTools = false }: { count?: number; paragraphs?: number; tools?: boolean; compact?: boolean; syntax?: boolean; codex?: boolean; reasoning?: boolean; chinese?: boolean; sparseCode?: boolean; claudeTools?: boolean }) {
+function PerformancePreview({ count = 120, paragraphs = 60, tools = false, compact = false, syntax = false, codex = false, reasoning = false, chinese = false, sparseCode = false, codeLanguage = 'text', claudeTools = false }: { count?: number; paragraphs?: number; tools?: boolean; compact?: boolean; syntax?: boolean; codex?: boolean; reasoning?: boolean; chinese?: boolean; sparseCode?: boolean; codeLanguage?: string; claudeTools?: boolean }) {
   const [ready, setReady] = useState(false)
   const [panelOpen, setPanelOpen] = useState(false)
   const viewportRef = useRef<HTMLDivElement>(null)
@@ -101,7 +101,7 @@ function PerformancePreview({ count = 120, paragraphs = 60, tools = false, compa
     ].join('\n\n') }]
     if (sparseCode) messages[messages.length - 1].content = [{ type: 'text', text: Array.from({ length: paragraphs }, (_, index) => [
       `Paragraph ${index}: A reading anchor beside a tall code block.`,
-      '```text\n' + Array.from({ length: 30 }, (_, line) => `line ${line}`).join('\n') + '\n```',
+      `\`\`\`${codeLanguage}\n` + Array.from({ length: 30 }, (_, line) => codeLanguage === 'text' ? `line ${line}` : `export const step${line} = await run(${line}, { label: 'step-${line}', retry: ${line % 3 === 0} }) // ${index}`).join('\n') + '\n```',
     ].join('\n\n')).join('\n\n') + '\n\nFinal reading anchor.' }]
     const project = createDefaultProjectState()
     project._activeSessionId = 'performance'
@@ -118,7 +118,7 @@ function PerformancePreview({ count = 120, paragraphs = 60, tools = false, compa
       useAppStore.setState(app)
       useCodexRealtimeViewStore.getState().clearJump('performance')
     }
-  }, [count, paragraphs, tools, compact, syntax, codex, reasoning, chinese, sparseCode, claudeTools])
+  }, [count, paragraphs, tools, compact, syntax, codex, reasoning, chinese, sparseCode, codeLanguage, claudeTools])
 
   const appendChunk = () => useChatStore.setState(state => {
     const project = state.projectSessions.__performance__
@@ -171,6 +171,8 @@ export const HugeReply: Story = { args: { count: 2, paragraphs: 360 } }
 export const ManyTurns: Story = { args: { count: 2000, paragraphs: 1 } }
 export const ChineseHistory: Story = { args: { chinese: true } }
 export const SparseCodeHistory: Story = { args: { sparseCode: true } }
+/** Code blocks that go through the syntax highlighter as they scroll into range. */
+export const HighlightedCodeHistory: Story = { args: { sparseCode: true, codeLanguage: 'ts' } }
 export const ClaudeToolTurns: Story = { args: { count: 16, claudeTools: true } }
 export const StatefulTools: Story = { args: { paragraphs: 1, tools: true } }
 export const CompactedHistory: Story = { args: { paragraphs: 1, compact: true } }

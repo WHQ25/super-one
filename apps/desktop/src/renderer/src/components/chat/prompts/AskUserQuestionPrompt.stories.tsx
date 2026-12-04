@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useEffect, type ReactNode } from 'react'
+import { expect, userEvent, within } from 'storybook/test'
 import { AskUserQuestionPrompt } from './AskUserQuestionPrompt'
 import { useChatStore } from '@/stores/chat'
 import type { AskUserQuestionRequest } from '@superone/shared/agent-types'
@@ -219,4 +220,53 @@ export const NoPending: Story = {
       <Story />
     </>
   )],
+}
+
+const SUBMIT_QUESTION: AskUserQuestionRequest = {
+  requestId: 'q-submitting',
+  questions: [{
+    question: 'Which provider should bootstrap the new session?',
+    header: 'Provider',
+    multiSelect: false,
+    options: [
+      { label: 'Claude', description: 'Anthropic Claude via the Agent SDK (default).' },
+      { label: 'Codex', description: 'OpenAI Codex experimental backend.' },
+    ],
+  }],
+}
+
+async function answerAndSubmit(canvasElement: HTMLElement): Promise<ReturnType<typeof within>> {
+  const canvas = within(canvasElement)
+  await userEvent.click(await canvas.findByText('Claude'))
+  await userEvent.click(await canvas.findByRole('button', { name: /submit/i }))
+  return canvas
+}
+
+/** A remote host has not acknowledged the answer yet: Submit reads Submitting… and the form is locked. */
+export const Submitting: Story = {
+  name: 'Prompt · submitting',
+  beforeEach: () => {
+    mockStoryIpc()
+    mockIpc('environment', 'respondSessionQuestion', () => new Promise(() => {}))
+  },
+  decorators: [(Story) => <><SeedQuestion request={SUBMIT_QUESTION} /><Story /></>],
+  play: async ({ canvasElement }) => {
+    const canvas = await answerAndSubmit(canvasElement)
+    await expect(await canvas.findByRole('button', { name: /submitting/i })).toBeDisabled()
+  },
+}
+
+/** The host refused the answer: the form re-enables with the selection kept and says why. */
+export const SubmitFailed: Story = {
+  name: 'Prompt · submit failed',
+  beforeEach: () => {
+    mockStoryIpc()
+    mockIpc('environment', 'respondSessionQuestion', async () => { throw new Error('The machine went offline') })
+  },
+  decorators: [(Story) => <><SeedQuestion request={{ ...SUBMIT_QUESTION, requestId: 'q-submit-failed' }} /><Story /></>],
+  play: async ({ canvasElement }) => {
+    const canvas = await answerAndSubmit(canvasElement)
+    await expect(await canvas.findByRole('alert')).toBeVisible()
+    await expect(canvas.getByRole('button', { name: /submit/i })).toBeEnabled()
+  },
 }

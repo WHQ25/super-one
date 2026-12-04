@@ -176,11 +176,12 @@ function sendQuestionResponse(
   requestId: string,
   response: { answers: unknown; dismiss?: boolean; annotations?: QuestionAnnotations },
   codexQaItem: ReturnType<typeof _buildQuestionAnswerItem> | null,
-): void {
+): Promise<void> {
   const flightKey = remoteQuestionFlightKey(owner.projectPath, owner.sessionId, requestId)
-  if (remoteQuestionInFlight.has(flightKey)) return
+  if (remoteQuestionInFlight.has(flightKey)) return Promise.resolve()
   remoteQuestionInFlight.add(flightKey)
-  void respondQuestion(owner.projectPath, {
+  // The question stays until the host accepts the answer; a refusal reaches the form to retry.
+  return respondQuestion(owner.projectPath, {
     sessionId: owner.sessionId,
     interactionId: requestId,
     answers: response.answers,
@@ -190,7 +191,10 @@ function sendQuestionResponse(
     .then(() => {
       clearLocalPendingQuestion(set, owner.projectPath, codexQaItem, owner)
     })
-    .catch((err) => console.warn('[chat] question response failed:', err))
+    .catch((err) => {
+      console.warn('[chat] question response failed:', err)
+      throw err
+    })
     .finally(() => remoteQuestionInFlight.delete(flightKey))
 }
 
@@ -229,20 +233,20 @@ export function answerQuestionImpl(
   answers: Record<string, string>,
   annotations?: QuestionAnnotations,
   target?: SessionWriteTarget,
-): void {
+): Promise<void> {
   const { projectPath: activeProject, sessionId: targetSid, session } = resolveWriteScope(get(), target)
-  if (!activeProject) return
-  if (session.pendingQuestion && session.pendingQuestion.requestId !== requestId) return
+  if (!activeProject) return Promise.resolve()
+  if (session.pendingQuestion && session.pendingQuestion.requestId !== requestId) return Promise.resolve()
   const codexQaItem =
     session.sessionProvider === 'codex' && session.pendingQuestion
       ? _buildQuestionAnswerItem(session.pendingQuestion.questions, answers)
       : null
 
   if (targetSid) {
-    sendQuestionResponse(set, { projectPath: activeProject, sessionId: targetSid }, requestId, { answers, annotations }, codexQaItem)
-    return
+    return sendQuestionResponse(set, { projectPath: activeProject, sessionId: targetSid }, requestId, { answers, annotations }, codexQaItem)
   }
   clearLocalPendingQuestion(set, activeProject, codexQaItem, target)
+  return Promise.resolve()
 }
 
 export function dismissQuestionImpl(
@@ -250,20 +254,20 @@ export function dismissQuestionImpl(
   get: () => ChatStore,
   requestId: string,
   target?: SessionWriteTarget,
-): void {
+): Promise<void> {
   const { projectPath: activeProject, sessionId: targetSid, session } = resolveWriteScope(get(), target)
-  if (!activeProject) return
-  if (session.pendingQuestion && session.pendingQuestion.requestId !== requestId) return
+  if (!activeProject) return Promise.resolve()
+  if (session.pendingQuestion && session.pendingQuestion.requestId !== requestId) return Promise.resolve()
 
   if (targetSid) {
     // A host without a dedicated dismiss takes the empty answers as one.
-    sendQuestionResponse(set, { projectPath: activeProject, sessionId: targetSid }, requestId, { answers: {}, dismiss: true }, null)
-    return
+    return sendQuestionResponse(set, { projectPath: activeProject, sessionId: targetSid }, requestId, { answers: {}, dismiss: true }, null)
   }
   clearLocalPendingQuestion(set, activeProject, null, target)
+  return Promise.resolve()
 }
 
-export function respondToPlanApprovalImpl(
+export async function respondToPlanApprovalImpl(
   set: ChatStoreSet,
   get: () => ChatStore,
   requestId: string,
@@ -271,16 +275,22 @@ export function respondToPlanApprovalImpl(
   feedback: string | undefined,
   postApprovalMode: PermissionMode | undefined,
   target?: SessionWriteTarget,
-): void {
+): Promise<boolean> {
   const { projectPath: activeProject, sessionId: targetSid, session } = resolveWriteScope(get(), target)
-  if (!activeProject) return
+  if (!activeProject) return false
   if (targetSid) {
-    void respondPlan(activeProject, {
-      sessionId: targetSid,
-      interactionId: requestId,
-      decision: approved ? 'approve' : 'reject',
-      options: feedback ? { feedback } : undefined,
-    }).catch((error) => console.warn('[chat] plan approval response failed:', error))
+    // The review stays until the host accepts the verdict; a refusal leaves it to retry.
+    try {
+      await respondPlan(activeProject, {
+        sessionId: targetSid,
+        interactionId: requestId,
+        decision: approved ? 'approve' : 'reject',
+        options: feedback ? { feedback } : undefined,
+      })
+    } catch (error) {
+      console.warn('[chat] plan approval response failed:', error)
+      return false
+    }
     // ACP plan exit is independent of yolo baseline. Forcing `default` here
     // would notify Grok `permission_mode: ask` and wipe Auto / Always Approve.
     // Claude still leaves plan into acceptEdits / default via the post-approve toggle.
@@ -290,8 +300,12 @@ export function respondToPlanApprovalImpl(
         .catch((error) => console.warn('[chat] setPermissionMode after plan approval failed:', error))
     }
   }
+  // Pin the answered session: the active one may have changed while the verdict was in flight.
+  const owner = targetSid ? { projectPath: activeProject, sessionId: targetSid } : target
   set((s) => {
-    const perSessionUpdate = commitPerSession(s, target, () => ({
+    // Answered asynchronously: the session may be gone by now.
+    if (owner && !s.projectSessions[owner.projectPath]?._sessions[owner.sessionId]) return {}
+    const perSessionUpdate = commitPerSession(s, owner, (prev) => prev.pendingPlanApproval && prev.pendingPlanApproval.requestId !== requestId ? {} : ({
       pendingPlanApproval: null,
       planApprovalOutcome: { approved, feedback },
       ...(approved && !isAcpProtocolHarness(session.sessionProvider) && {
@@ -309,6 +323,7 @@ export function respondToPlanApprovalImpl(
     }
     return perSessionUpdate
   })
+  return true
 }
 
 export async function setSandboxModeImpl(

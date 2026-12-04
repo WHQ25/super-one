@@ -14,8 +14,9 @@ export interface CodexPlanMarkdownProps {
 }
 
 export interface CodexPlanApprovalActions {
-  onApprove: () => void
-  onReject: (feedback?: string) => void
+  /** A returned promise keeps the chosen action sending until it settles. */
+  onApprove: () => unknown
+  onReject: (feedback?: string) => unknown
 }
 
 export interface CodexPlanBlockPresenterProps {

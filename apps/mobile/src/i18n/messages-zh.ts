@@ -11,6 +11,7 @@ export const mobileChinese: Record<string, string> = {
   'Add files…': '添加文件…',
   'Uploading…': '正在上传…',
   'Submitting…': '正在提交…',
+  'Sending…': '发送中…',
   'This form cannot be completed on this phone.': '此表单暂时无法在手机上完成。',
   'Reconnect to submit this form.': '重新连接后可以提交表单。',
   'Could not submit. Please try again.': '未能提交，请重试。',

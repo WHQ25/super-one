@@ -98,6 +98,8 @@ it('answers once: after Submit neither Submit nor Dismiss responds again', async
   })
   expect(onSubmit).toHaveBeenCalledOnce()
   expect(onDismiss).not.toHaveBeenCalled()
+  // A picked option is submitted; only typed text reads as sent.
+  expect(button('chat.submitting').disabled).toBe(true)
 })
 
 it('retains the input and permits retry when an asynchronous response fails', async () => {
@@ -110,7 +112,9 @@ it('retains the input and permits retry when an asynchronous response fails', as
   expect(button('chat.askUser.submit').disabled).toBe(false)
   await act(async () => button('chat.askUser.submit').click())
   expect(onSubmit).toHaveBeenCalledTimes(2)
-  expect(button('chat.askUser.submit').disabled).toBe(true)
+  // The typed answer in flight reads as sent until the host clears the question.
+  expect(button('chat.sending').disabled).toBe(true)
+  expect(button('chat.sending').getAttribute('aria-busy')).toBe('true')
 })
 
 it('keeps repeated question text independent when requests provide stable answer keys', async () => {

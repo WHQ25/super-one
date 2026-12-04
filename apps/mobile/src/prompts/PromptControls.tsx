@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { Pressable, TextInput, View, type TextInputProps } from 'react-native'
+import { ActivityIndicator, Pressable, TextInput, View, type TextInputProps } from 'react-native'
 import { Text } from '../ui/text'
 import { Check, CheckCircle2, ChevronLeft, Circle, Square, SquareCheck, X, type LucideIcon } from 'lucide-react-native'
 import { useMobileTheme } from '../theme/context'
@@ -43,12 +43,17 @@ export function PromptPill({ label, selected, onPress, multi = false }: { label:
  */
 export type PromptActionsTone = 'decision' | 'submit'
 
-export function PromptActions({ onApprove, onReject, onBack, approveLabel, rejectLabel, disabled, rejectDisabled, tone = 'decision', feedback, children }: {
+export function PromptActions({ onApprove, onReject, onBack, approveLabel, rejectLabel, disabled, rejectDisabled, pending = null, tone = 'decision', feedback, children }: {
   onApprove: () => void; onReject: () => void; approveLabel: string; rejectLabel: string
   /** A stepped prompt's way back, first in the action row; omit on the first step. */
   onBack?: () => void
   disabled?: boolean; tone?: PromptActionsTone
   rejectDisabled?: boolean
+  /**
+   * The answer in flight: both actions disable and that one reads `Submitting…`,
+   * or `Sending…` for a rejection carrying the user's typed feedback.
+   */
+  pending?: 'approve' | 'reject' | null
   feedback?: { value: string; onChange: (text: string) => void; placeholder?: string }
   children?: ReactNode
 }) {
@@ -63,13 +68,13 @@ export function PromptActions({ onApprove, onReject, onBack, approveLabel, rejec
         style={({ pressed }) => [styles.action, { flex: 0, width: 44, paddingHorizontal: 0, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background }, pressed && styles.pressed]}>
         <ChevronLeft size={18} color={colors.mutedForeground} />
       </Pressable> : null}
-      <Action testID="prompt-approve" label={t(approveLabel)} icon={Check} onPress={onApprove} disabled={disabled} tone={tone === 'decision' ? 'approve' : 'primary'} />
-      <Action testID="prompt-reject" label={t(rejectLabel)} icon={X} onPress={onReject} disabled={rejectDisabled} tone={tone === 'decision' ? 'reject' : 'neutral'} />
+      <Action testID="prompt-approve" label={t(pending === 'approve' ? 'Submitting…' : approveLabel)} icon={Check} busy={pending === 'approve'} onPress={onApprove} disabled={disabled || pending != null} tone={tone === 'decision' ? 'approve' : 'primary'} />
+      <Action testID="prompt-reject" label={t(pending === 'reject' ? feedback?.value.trim() ? 'Sending…' : 'Submitting…' : rejectLabel)} icon={X} busy={pending === 'reject'} onPress={onReject} disabled={rejectDisabled || pending != null} tone={tone === 'decision' ? 'reject' : 'neutral'} />
     </View>
   </View>
 }
 
-function Action({ testID, label, icon: Icon, onPress, disabled, tone }: { testID: string; label: string; icon: LucideIcon; onPress: () => void; disabled?: boolean; tone: 'approve' | 'reject' | 'primary' | 'neutral' }) {
+function Action({ testID, label, icon: Icon, onPress, disabled, busy = false, tone }: { testID: string; label: string; icon: LucideIcon; onPress: () => void; disabled?: boolean; busy?: boolean; tone: 'approve' | 'reject' | 'primary' | 'neutral' }) {
   const styles = usePromptStyles()
   const { tokens: { colors } } = useMobileTheme()
   const fill = {
@@ -79,7 +84,8 @@ function Action({ testID, label, icon: Icon, onPress, disabled, tone }: { testID
     neutral: [colors.background, colors.mutedForeground],
   }[tone]
   const [backgroundColor, color] = fill
-  return <Pressable testID={testID} accessibilityRole="button" accessibilityState={{ disabled }} disabled={disabled} onPress={onPress} style={({ pressed }) => [styles.action, { backgroundColor, borderWidth: tone === 'neutral' ? 1 : 0, borderColor: colors.border }, disabled && styles.disabled, pressed && styles.pressed]}>
-    <Icon size={14} color={color} /><Text style={[styles.actionText, { color }]}>{label}</Text>
+  // A sending action stays at full strength: it is the one the user chose.
+  return <Pressable testID={testID} accessibilityRole="button" accessibilityState={{ disabled, busy }} disabled={disabled} onPress={onPress} style={({ pressed }) => [styles.action, { backgroundColor, borderWidth: tone === 'neutral' ? 1 : 0, borderColor: colors.border }, disabled && !busy && styles.disabled, pressed && styles.pressed]}>
+    {busy ? <ActivityIndicator size="small" color={color} /> : <Icon size={14} color={color} />}<Text style={[styles.actionText, { color }]}>{label}</Text>
   </Pressable>
 }

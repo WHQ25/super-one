@@ -943,9 +943,8 @@ export function PortableTurn({
   const canRespond = !isStreaming && isLastAssistant
   // The latest plan answers through the native approval sheet.
   const planApproval = useMemo((): TurnPlanApproval => {
-    const respond = (status: 'approved' | 'rejected', feedback?: string): void => {
-      requestNative('codexPlanApproval', { messageId: message.id, status, ...(feedback ? { feedback } : {}) })
-    }
+    const respond = (status: 'approved' | 'rejected', feedback?: string) =>
+      requestNativeAsync('codexPlanApproval', { messageId: message.id, status, ...(feedback ? { feedback } : {}) })
     return { state, canRespond, onApprove: () => respond('approved'), onReject: feedback => respond('rejected', feedback) }
   }, [message.id, state, canRespond])
   return (

@@ -2862,6 +2862,7 @@ export const zh: Messages = {
     stopGeneration: '停止生成',
     stoppingGeneration: '正在停止…',
     interruptFailed: '未能确认停止，请重试。',
+    decisionFailed: '回答未能送达，请重试。',
     sessionContinuation: {
       title: '移交到新会话',
       lead: '该会话较长且缓存已过期，在同一会话继续对话会重新上传整段上下文，速度慢，费用更高，会消耗大量订阅用量。移交到新会话将：',
@@ -3378,6 +3379,7 @@ export const zh: Messages = {
     },
     runningCommand: '正在执行 /{{command}}…',
     sending: '发送中…',
+    submitting: '提交中…',
     creatingSession: '正在创建会话…',
     opencode: {
       agent: '智能体',

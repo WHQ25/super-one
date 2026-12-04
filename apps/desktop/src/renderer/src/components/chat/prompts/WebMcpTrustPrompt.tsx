@@ -11,6 +11,8 @@ export type WebMcpTrustScope = 'session' | 'always'
 
 interface Props {
   request: PermissionRequest
+  /** The answer in flight; disables the buttons and marks that one as sending. */
+  pending?: string | null
   onTrust: (scope: WebMcpTrustScope) => void
   onDeny: () => void
 }
@@ -60,7 +62,7 @@ function readConfirm(request: PermissionRequest): WebmcpTrustConfirmPayload {
  * reach it, so it lists everything the site published and marks what the site claims about each.
  * All of that text is page-authored and labelled as such.
  */
-export function WebMcpTrustPrompt({ request, onTrust, onDeny }: Props) {
+export function WebMcpTrustPrompt({ request, pending = null, onTrust, onDeny }: Props) {
   const { t } = useTranslation()
   const [isCollapsed, setIsCollapsed] = useState(false)
   const btnRefs = useRef<(HTMLButtonElement | null)[]>([])
@@ -225,6 +227,8 @@ export function WebMcpTrustPrompt({ request, onTrust, onDeny }: Props) {
             }}
             tone="approve"
             kbd="⏎"
+            disabled={pending != null}
+            pending={pending === 'session'}
             onClick={() => onTrust('session')}
           >
             {t('chat.webmcpTrust.trustSession')}
@@ -235,6 +239,8 @@ export function WebMcpTrustPrompt({ request, onTrust, onDeny }: Props) {
             }}
             tone="primary"
             kbd="⇧⏎"
+            disabled={pending != null}
+            pending={pending === 'always'}
             onClick={() => onTrust('always')}
           >
             {t('chat.webmcpTrust.trustAlways')}
@@ -245,6 +251,8 @@ export function WebMcpTrustPrompt({ request, onTrust, onDeny }: Props) {
             }}
             tone="reject"
             kbd="esc"
+            disabled={pending != null}
+            pending={pending === 'reject'}
             onClick={onDeny}
           >
             {t('chat.webmcpTrust.deny')}

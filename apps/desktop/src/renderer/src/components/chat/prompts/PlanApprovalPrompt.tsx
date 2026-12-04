@@ -1,10 +1,12 @@
-import { useRef, useState, useEffect, useLayoutEffect, useCallback, useMemo, useId } from 'react'
+import { useRef, useState, useEffect, useLayoutEffect, useCallback, useMemo, useId, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@superone/ui/components/ui/button'
+import { PENDING_BUTTON_CLASS, PendingLabel } from '@superone/ui/components/ui/pending-label'
 import { useChatStore, useActiveSession, useSessionScope, selectClaudeModels, selectClaudeAccount, useScopedSessionActions } from '@/stores/chat'
 import { PenLine, Check, X, FastForward, Zap, Circle, CheckCircle2 } from 'lucide-react'
 import { PermissionFeedbackInput } from './PermissionActionBar'
 import { PermissionActionsLayout } from './PermissionActionsLayout'
+import { useDecisionAction } from './use-decision-action'
 import { Kbd } from '@superone/ui/components/ui/kbd'
 import { checkAutoModeEligibility } from '@/lib/auto-mode-eligibility'
 import type { PermissionMode } from '@superone/shared/agent-types'
@@ -42,6 +44,8 @@ export function PlanApprovalPrompt() {
   const [isFeedbackFocused, setIsFeedbackFocused] = useState(false)
   const [switchAfterApproval, setSwitchAfterApproval] = useState(false)
   const requestId = pending?.requestId
+  const decision = useDecisionAction<'approve' | 'reject'>(requestId)
+  const sending = decision.pending
   const idPrefix = useId()
   const planContent = pending?.planContent ?? ''
   const planFilePath = pending?.planFilePath ?? ''
@@ -50,6 +54,10 @@ export function PlanApprovalPrompt() {
 
   /** Grok/ACP: approve may carry review comments via a follow-up user turn. Claude: reject only. */
   const approveCanCarryFeedback = isAcpProtocolHarness(sessionProvider)
+  // A verdict carrying the user's own words reads as sent; a bare verdict as submitted.
+  const typedFeedback = Boolean(freeform.trim()) || comments.length > 0
+  const approveSendingLabel = t(approveCanCarryFeedback && typedFeedback ? 'chat.sending' : 'chat.submitting')
+  const rejectSendingLabel = t(typedFeedback ? 'chat.sending' : 'chat.submitting')
   /** Claude-only post-approve permission switch. */
   const showPostApprovalModeToggle = sessionProvider === 'claude' || sessionProvider == null
 
@@ -80,12 +88,14 @@ export function PlanApprovalPrompt() {
     if (!requestId) return
     const feedback = composedFeedback()
     const postMode = showPostApprovalModeToggle && switchAfterApproval ? fastModeTarget : undefined
-    respond(requestId, true, undefined, postMode)
-    if (approveCanCarryFeedback && feedback) {
-      const msg = formatApprovedPlanReviewMessage(feedback)
+    void decision.run('approve', async () => {
+      const ok = await respond(requestId, true, undefined, postMode)
+      const msg = ok && approveCanCarryFeedback && feedback ? formatApprovedPlanReviewMessage(feedback) : null
       if (msg) void sendMessage(msg)
-    }
+      return ok
+    })
   }, [
+    decision.run,
     requestId,
     composedFeedback,
     showPostApprovalModeToggle,
@@ -102,12 +112,14 @@ export function PlanApprovalPrompt() {
       return
     }
     const feedback = composedFeedback()
-    respond(requestId, true, undefined, fastModeTarget)
-    if (approveCanCarryFeedback && feedback) {
-      const msg = formatApprovedPlanReviewMessage(feedback)
+    void decision.run('approve', async () => {
+      const ok = await respond(requestId, true, undefined, fastModeTarget)
+      const msg = ok && approveCanCarryFeedback && feedback ? formatApprovedPlanReviewMessage(feedback) : null
       if (msg) void sendMessage(msg)
-    }
+      return ok
+    })
   }, [
+    decision.run,
     requestId,
     showPostApprovalModeToggle,
     handleApprove,
@@ -121,8 +133,8 @@ export function PlanApprovalPrompt() {
   const handleReject = useCallback(() => {
     if (!requestId) return
     const feedback = composedFeedback()
-    respond(requestId, false, feedback || undefined)
-  }, [composedFeedback, requestId, respond])
+    void decision.run('reject', () => respond(requestId, false, feedback || undefined))
+  }, [composedFeedback, requestId, respond, decision.run])
 
   useLayoutEffect(() => {
     const root = chatRootRef?.current ?? containerRef.current?.closest<HTMLElement>('[data-chat-root]')
@@ -284,9 +296,11 @@ export function PlanApprovalPrompt() {
               switchAfterApproval={switchAfterApproval && showPostApprovalModeToggle}
               isAutoTarget={isAutoTarget}
               showKbd={!isFeedbackFocused}
+              sending={sending}
+              sendingLabel={approveSendingLabel}
               onClick={handleApprove}
             />
-            <RejectButton showKbd showEnterWhenFocused={isFeedbackFocused} onClick={handleReject} />
+            <RejectButton showKbd showEnterWhenFocused={isFeedbackFocused} sending={sending} sendingLabel={rejectSendingLabel} onClick={handleReject} />
           </div>
 
           <div className="flex w-full items-center gap-2 @xl:hidden">
@@ -295,9 +309,11 @@ export function PlanApprovalPrompt() {
               switchAfterApproval={switchAfterApproval && showPostApprovalModeToggle}
               isAutoTarget={isAutoTarget}
               showKbd={false}
+              sending={sending}
+              sendingLabel={approveSendingLabel}
               onClick={handleApprove}
             />
-            <RejectButton className="flex-1" showKbd={false} onClick={handleReject} />
+            <RejectButton className="flex-1" showKbd={false} sending={sending} sendingLabel={rejectSendingLabel} onClick={handleReject} />
           </div>
         </PermissionActionsLayout>
 
@@ -339,49 +355,64 @@ function ApproveButton({
   switchAfterApproval,
   isAutoTarget,
   showKbd,
+  sending,
+  sendingLabel,
   onClick,
   className = '',
 }: {
   switchAfterApproval: boolean
   isAutoTarget: boolean
   showKbd: boolean
+  /** The verdict in flight: disables the button; `approve` also marks it as sending. */
+  sending: string | null
+  sendingLabel: string
   onClick: () => void
   className?: string
 }) {
   const { t } = useTranslation()
+  const busy = sending === 'approve'
+  const label = (content: ReactNode) => <PendingLabel pending={busy} label={sendingLabel}>{content}</PendingLabel>
   if (switchAfterApproval) {
     return (
       <Button
         size="sm"
-        className={`h-7 cursor-pointer gap-1 px-3 text-xs text-white ${className} ${
+        disabled={sending != null}
+        aria-busy={busy || undefined}
+        className={`h-7 cursor-pointer gap-1 px-3 text-xs text-white ${PENDING_BUTTON_CLASS} ${className} ${
           isAutoTarget
             ? 'bg-amber-600 hover:bg-amber-500'
             : 'bg-purple-600 hover:bg-purple-500'
         }`}
         onClick={onClick}
       >
-        {isAutoTarget ? <Zap className="size-3" /> : <FastForward className="size-3" />}
-        {t(isAutoTarget ? 'chat.plan.approveAuto' : 'chat.plan.approveAccept')}
-        {showKbd && (
-          <Kbd
-            variant="inline"
-            className={`ml-1 ${isAutoTarget ? 'text-amber-200/80' : 'text-purple-200/80'}`}
-          >↵</Kbd>
-        )}
+        {label(<>
+          {isAutoTarget ? <Zap className="size-3" /> : <FastForward className="size-3" />}
+          {t(isAutoTarget ? 'chat.plan.approveAuto' : 'chat.plan.approveAccept')}
+          {showKbd && (
+            <Kbd
+              variant="inline"
+              className={`ml-1 ${isAutoTarget ? 'text-amber-200/80' : 'text-purple-200/80'}`}
+            >↵</Kbd>
+          )}
+        </>)}
       </Button>
     )
   }
   return (
     <Button
       size="sm"
-      className={`h-7 cursor-pointer gap-1 bg-success px-3 text-xs text-success-foreground hover:bg-success/90 ${className}`}
+      disabled={sending != null}
+      aria-busy={busy || undefined}
+      className={`h-7 cursor-pointer gap-1 bg-success px-3 text-xs text-success-foreground hover:bg-success/90 ${PENDING_BUTTON_CLASS} ${className}`}
       onClick={onClick}
     >
-      <Check className="size-3" />
-      {t('chat.plan.approve')}
-      {showKbd && (
-        <Kbd variant="inline" className="ml-1 text-success-foreground/70">↵</Kbd>
-      )}
+      {label(<>
+        <Check className="size-3" />
+        {t('chat.plan.approve')}
+        {showKbd && (
+          <Kbd variant="inline" className="ml-1 text-success-foreground/70">↵</Kbd>
+        )}
+      </>)}
     </Button>
   )
 }
@@ -389,28 +420,37 @@ function ApproveButton({
 function RejectButton({
   showKbd,
   showEnterWhenFocused = false,
+  sending,
+  sendingLabel,
   onClick,
   className = '',
 }: {
   showKbd: boolean
   showEnterWhenFocused?: boolean
+  sending: string | null
+  sendingLabel: string
   onClick: () => void
   className?: string
 }) {
   const { t } = useTranslation()
+  const busy = sending === 'reject'
   return (
     <Button
       size="sm"
-      className={`h-7 cursor-pointer gap-1 bg-destructive px-3 text-xs text-destructive-foreground hover:bg-destructive/90 ${className}`}
+      disabled={sending != null}
+      aria-busy={busy || undefined}
+      className={`h-7 cursor-pointer gap-1 bg-destructive px-3 text-xs text-destructive-foreground hover:bg-destructive/90 ${PENDING_BUTTON_CLASS} ${className}`}
       onClick={onClick}
     >
-      <X className="size-3" />
-      {t('chat.plan.reject')}
-      {showKbd && (
-        <Kbd variant="inline" className="ml-1 text-destructive-foreground/70">
-          {showEnterWhenFocused ? '↵' : 'esc'}
-        </Kbd>
-      )}
+      <PendingLabel pending={busy} label={sendingLabel}>
+        <X className="size-3" />
+        {t('chat.plan.reject')}
+        {showKbd && (
+          <Kbd variant="inline" className="ml-1 text-destructive-foreground/70">
+            {showEnterWhenFocused ? '↵' : 'esc'}
+          </Kbd>
+        )}
+      </PendingLabel>
     </Button>
   )
 }

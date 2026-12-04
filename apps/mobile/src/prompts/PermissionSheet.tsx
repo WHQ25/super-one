@@ -3,6 +3,7 @@ import { Linking, View } from 'react-native'
 import { Text } from '../ui/text'
 import type { HarnessId, RemoteSystemInfo, PermissionRequest } from '@superone/shared/agent-types'
 import { canRememberPermission } from '@superone/shared/permission-presentation'
+import { usePendingAction } from '@superone/ui/lib/use-pending-action'
 import { schemaFormContent } from '@superone/shared/schema-form'
 import { permissionSchemaForm, permissionSheetPresentation, permissionSuggestionLabel } from '../permission-sheet-state'
 import { permissionPromptTitle } from '../pending-prompt-state'
@@ -23,8 +24,9 @@ import { useMobileTheme } from '../theme/context'
 export function PermissionSheet(props: {
   perm: PermissionRequest | null
   loadSystemInfo?: (harness: HarnessId) => Promise<RemoteSystemInfo>
-  onAllow: (id: string, formAnswers?: Record<string, unknown>, alwaysAllow?: boolean, selectedSuggestions?: number[]) => void
-  onDeny: (id: string, reason?: string) => void
+  /** Each answer resolves `false` when it failed (already reported), returning the sheet to idle. */
+  onAllow: (id: string, formAnswers?: Record<string, unknown>, alwaysAllow?: boolean, selectedSuggestions?: number[]) => unknown
+  onDeny: (id: string, reason?: string) => unknown
   /** Put away behind a strip rather than denied; see `PromptSheet`. */
   collapsed?: boolean
   onCollapse?: (id: string) => void
@@ -49,6 +51,8 @@ export function PermissionSheet(props: {
   useEffect(() => {
     setFeedback(''); setRemember(null); setSuggestions(new Set())
   }, [fields, perm?.requestId])
+  // The sheet stays, showing the chosen answer as sending, until the host accepts it.
+  const { pending, run } = usePendingAction<'approve' | 'reject'>(perm?.requestId)
   // Earlier steps were valid to move on, and only this step's fields can change.
   if (!perm) return null
   const unsupportedForm = form && !form.supported ? form : null
@@ -60,7 +64,7 @@ export function PermissionSheet(props: {
   const title = rememberingScoped ? t('Remember Permission in This Project?') : permissionPromptTitle(perm, t)
   const deny = () => {
     if (rememberingScoped) { setRemember(null); setRememberRequestId(null); return }
-    props.onDeny(perm.requestId, feedback.trim() || undefined)
+    void run('reject', () => props.onDeny(perm.requestId, feedback.trim() || undefined))
   }
   const toggleRemember = (choice: 'always' | 'session') => {
     setRememberRequestId(perm.requestId)
@@ -72,7 +76,7 @@ export function PermissionSheet(props: {
       : perm.requestKind === 'terminal_command_confirm' ? (remember ? { scope: remember === 'always' ? 'project' : 'session' } : undefined)
         : perm.requestKind === 'mcp_elicitation' ? schemaFormContent(fields, values)
           : editedPermissionAnswers(perm)
-    props.onAllow(perm.requestId, formAnswers, allowRemember && remember === 'always' && (!isScoped || rememberingScoped), suggestions.size ? [...suggestions].sort((a, b) => a - b) : undefined)
+    void run('approve', () => props.onAllow(perm.requestId, formAnswers, allowRemember && remember === 'always' && (!isScoped || rememberingScoped), suggestions.size ? [...suggestions].sort((a, b) => a - b) : undefined))
   }
   const stepping = !lastStep && fields.length > 0
   const approveLabel = isScoped ? rememberingScoped ? 'Confirm & Remember' : 'Allow once'
@@ -84,6 +88,7 @@ export function PermissionSheet(props: {
     rejectLabel={rememberingScoped ? 'Cancel' : unsupportedForm ? 'Dismiss' : feedback.trim() ? `${presentation.denyLabel} with feedback` : presentation.denyLabel}
     // A form's answer is not a verdict: brand submit beside a neutral decline, as on the desktop.
     tone={rememberingScoped || fields.length ? 'submit' : 'decision'}
+    pending={pending}
     onApprove={stepping ? () => setStepIndex(stepIndex + 1) : approve}
     onBack={stepIndex > 0 ? () => setStepIndex(stepIndex - 1) : undefined} onReject={deny} disabled={Boolean(unsupportedForm) || Object.keys(stepErrors).length > 0 || !permissionEditsValid(perm) || Object.values(invalidFields).some(Boolean)}
     // An MCP decline carries no reason, so an elicitation asks for none, as on the desktop.
@@ -97,7 +102,7 @@ export function PermissionSheet(props: {
         onPress={() => {
           void Linking.openURL(perm.elicitationUrl!)
           // Opening is the consent the harness waits for, as on the desktop.
-          if (perm.elicitationAcceptOnOpen) props.onAllow(perm.requestId)
+          if (perm.elicitationAcceptOnOpen) void run('approve', () => props.onAllow(perm.requestId))
         }}
       />
     ) : null}

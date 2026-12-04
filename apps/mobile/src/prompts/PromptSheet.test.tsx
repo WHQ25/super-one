@@ -115,7 +115,8 @@ const terminal: PermissionRequest = {
 }
 
 test('a terminal command remembers its rule for the session or the project, one at a time', async () => {
-  const onAllow = jest.fn()
+  // A refused answer returns the sheet to idle, so the second choice can be sent.
+  const onAllow = jest.fn(() => false)
   await renderSheet(<PermissionSheet perm={terminal} onAllow={onAllow} onDeny={() => {}} />)
   const session = () => screen.getByTestId('prompt-option-Allow for Session')
   const project = () => screen.getByTestId('prompt-option-Always Allow')
@@ -134,6 +135,22 @@ test('a terminal command remembers its rule for the session or the project, one 
   await act(async () => { fireEvent.press(session()) })
   await act(async () => { fireEvent.press(screen.getByTestId('prompt-approve')) })
   expect(onAllow).toHaveBeenLastCalledWith('perm-term', { scope: 'session' }, false, undefined)
+})
+
+test('the chosen answer shows as sending and blocks a second answer until it settles', async () => {
+  let settle!: (ok: boolean) => void
+  const onAllow = jest.fn(() => new Promise<boolean>((resolve) => { settle = resolve }))
+  const onDeny = jest.fn()
+  await renderSheet(<PermissionSheet perm={terminal} onAllow={onAllow} onDeny={onDeny} />)
+  await act(async () => { fireEvent.press(screen.getByTestId('prompt-approve')) })
+  expect(screen.getByText('Submitting…')).toBeTruthy()
+  expect(screen.getByTestId('prompt-approve').props.accessibilityState).toMatchObject({ disabled: true, busy: true })
+  await act(async () => { fireEvent.press(screen.getByTestId('prompt-reject')) })
+  expect(onDeny).not.toHaveBeenCalled()
+  await act(async () => { settle(false) })
+  expect(screen.queryByText('Submitting…')).toBeNull()
+  await act(async () => { fireEvent.press(screen.getByTestId('prompt-reject')) })
+  expect(onDeny).toHaveBeenCalledTimes(1)
 })
 
 test('a plain terminal approve carries no rule', async () => {

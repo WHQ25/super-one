@@ -25,13 +25,13 @@ export interface InputRequestFormProps {
 /** Production form body, also used by stories without a session or host side effects. */
 export function InputRequestForm({ meta, form, onSubmit, onCancel, error: hostError, ...props }: InputRequestFormProps) {
   const { t } = useTranslation()
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState<'submit' | 'cancel' | null>(null)
   const [error, setError] = useState<string | null>(null)
   const inFlight = useRef(false)
-  const run = async (action: () => Promise<boolean>) => {
+  const run = async (kind: 'submit' | 'cancel', action: () => Promise<boolean>) => {
     if (inFlight.current || props.active === false) return
     inFlight.current = true
-    setBusy(true)
+    setBusy(kind)
     setError(null)
     try {
       if (!await action()) setError(t('chat.inputRequest.submitFailed'))
@@ -39,7 +39,7 @@ export function InputRequestForm({ meta, form, onSubmit, onCancel, error: hostEr
       setError(reason instanceof Error ? reason.message : t('chat.inputRequest.submitFailed'))
     } finally {
       inFlight.current = false
-      setBusy(false)
+      setBusy(null)
     }
   }
   return (
@@ -56,9 +56,9 @@ export function InputRequestForm({ meta, form, onSubmit, onCancel, error: hostEr
         form={form}
         requester={meta.origin.kind === 'miniapp' ? meta.origin.appName ?? meta.origin.appId : meta.title}
         submitLabel={meta.submitLabel}
-        disabled={busy}
-        onSubmit={values => { void run(() => onSubmit(values)) }}
-        onCancel={() => { void run(onCancel) }}
+        pending={busy}
+        onSubmit={values => { void run('submit', () => onSubmit(values)) }}
+        onCancel={() => { void run('cancel', onCancel) }}
       />
       {(error || hostError) && <p role="alert" className="shrink-0 break-words text-xs text-destructive">{error || hostError}</p>}
     </section>

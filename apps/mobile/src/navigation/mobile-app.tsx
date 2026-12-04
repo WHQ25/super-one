@@ -822,17 +822,17 @@ export function MobileApp() {
       suggestions.applyProgrammatic(restoredDraft.text)
       if (originals.length) setAttachments(originals)
     }, setStatus, action === 'edit' ? 'edit failed' : 'steer failed'),
-    // The document's form fires and forgets; a failed send shows in the status line.
-    answerQuestion: async (requestId, answers, annotations) => runUiAction(
-      () => runtimeRef.current?.answerQuestion(requestId, answers, annotations),
-      setStatus,
-      'question response failed',
-    ),
-    dismissQuestion: async (requestId) => runUiAction(
-      () => runtimeRef.current?.dismissQuestion(requestId),
-      setStatus,
-      'question response failed',
-    ),
+    // The document's form shows its answer as sending until this settles, and a refusal inline.
+    answerQuestion: async (requestId, answers, annotations) => {
+      const runtime = runtimeRef.current
+      if (!runtime) throw new Error('no active session')
+      await runtime.answerQuestion(requestId, answers, annotations)
+    },
+    dismissQuestion: async (requestId) => {
+      const runtime = runtimeRef.current
+      if (!runtime) throw new Error('no active session')
+      await runtime.dismissQuestion(requestId)
+    },
     dismissSlashOutput: async () => { runtimeRef.current?.clearSlashCommandOutput() },
     documentInputFocus: async (focused) => { setDocumentInputFocused(focused) },
     codexAsyncQuestionAnswer: async (messageId, itemId, answers) => {
@@ -843,7 +843,7 @@ export function MobileApp() {
     codexPlanApproval: async (messageId, status, feedback) => {
       const runtime = runtimeRef.current
       if (!runtime) throw new Error('no active session')
-      runtime.respondCodexPlan(messageId, status, feedback)
+      await runtime.respondCodexPlan(messageId, status, feedback)
     },
     sessionLinkError: message => setStatus(message),
     sessionLinkMetadata: async refs => {

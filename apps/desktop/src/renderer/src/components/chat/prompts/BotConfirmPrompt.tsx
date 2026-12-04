@@ -19,7 +19,7 @@ import {
 import { acpAgentIdForHarness, isAcpProtocolHarness } from '@superone/shared/acp-brand'
 import { isEnvironment } from '@superone/shared/environment/client-view'
 import { cn } from '@superone/ui/lib/utils'
-import { useScopedSessionActions } from '@/stores/chat'
+import { usePermissionDecision } from './use-decision-action'
 import { hasOpenRadixOverlay } from '@/lib/radix-overlay'
 import { catalogFromHarnessIds, isCatalogHarnessEnabled, type HarnessCatalogStatus } from '@/lib/harness-visibility'
 import type { LaunchRuntimeDraft } from './bot-confirm/LaunchRuntimeEditor'
@@ -73,10 +73,13 @@ function ChangeRow({ change }: { change: BotSpecChange }) {
 
 export function BotConfirmPrompt({
   payload,
+  pending = null,
   onConfirm,
   onReject,
 }: {
   payload: BotConfirmPayload
+  /** The answer in flight (`approve` / `reject`); disables the decision row. */
+  pending?: string | null
   onConfirm: (draft?: BotConfirmDraft | BotDeleteDraft) => void
   onReject: (feedback?: string) => void
 }) {
@@ -437,6 +440,7 @@ export function BotConfirmPrompt({
             feedbackRef={feedbackRef}
             onApprove={confirm}
             onReject={reject}
+            pending={pending}
             approveLabel={t('chat.permission.allow')}
             rejectLabel={t('chat.permission.deny')}
             feedback={{ value: feedback, onChange: setFeedback, focused: feedbackFocused, onFocusChange: setFeedbackFocused }}
@@ -448,15 +452,15 @@ export function BotConfirmPrompt({
 }
 
 export function BotConfirmPromptContainer({ request }: { request: PermissionRequest }) {
-  const { respondToPermission } = useScopedSessionActions()
+  const { pending, respond } = usePermissionDecision(request.requestId)
   const payload = request.botConfirm
   const handleConfirm = useCallback((draft?: BotConfirmDraft | BotDeleteDraft) => {
     const content = draft ? { [BOT_DRAFT_FIELD]: JSON.stringify(draft) } : {}
-    void respondToPermission(request.requestId, true, undefined, undefined, undefined, undefined, content)
-  }, [request.requestId, respondToPermission])
+    void respond(true, { formAnswers: content })
+  }, [respond])
   const handleReject = useCallback((feedback?: string) => {
-    void respondToPermission(request.requestId, false, undefined, feedback, undefined, undefined, feedback ? { feedback } : {})
-  }, [request.requestId, respondToPermission])
+    void respond(false, { reason: feedback, formAnswers: feedback ? { feedback } : {} })
+  }, [respond])
   if (!payload) return null
-  return <BotConfirmPrompt payload={payload} onConfirm={handleConfirm} onReject={handleReject} />
+  return <BotConfirmPrompt payload={payload} pending={pending} onConfirm={handleConfirm} onReject={handleReject} />
 }

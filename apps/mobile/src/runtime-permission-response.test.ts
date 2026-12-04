@@ -32,18 +32,22 @@ function openPermission() {
 it.each([
   ['allow', true],
   ['deny', false],
-] as const)('clears the native permission sheet immediately on %s before desktop confirmation', (_action, decision) => {
+] as const)('keeps the native permission sheet sending on %s until the desktop accepts it', async (_action, decision) => {
   const { runtime, send, paint } = openPermission()
   try {
-    runtime.respondPermission(permission.requestId, decision)
+    const reply = runtime.respondPermission(permission.requestId, decision)
 
     expect(send).toHaveBeenCalledTimes(1)
     expect(send).toHaveBeenCalledWith(expect.objectContaining({
       method: 'session.respondPermission', interactionId: permission.requestId, decision: decision ? 'allow' : 'deny',
       environmentId: 'desktop', sessionId: 'continuous-session',
     }))
-    // No time advance and no interaction_resolved: both local state and the rendered sheet must clear.
-    expect.soft(runtime.pendingPermission).toBeUndefined()
+    // The sheet shows the answer as sending while it is in flight.
+    expect(runtime.pendingPermission?.requestId).toBe(permission.requestId)
+    expect(paint).not.toHaveBeenCalledWith(null)
+    // Accepted: local state and the rendered sheet clear without waiting for interaction_resolved.
+    await reply
+    expect(runtime.pendingPermission).toBeUndefined()
     expect(paint).toHaveBeenLastCalledWith(null)
   } finally {
     runtime.dispose()
@@ -74,8 +78,8 @@ it('keeps a permission actionable when sending the decision fails', async () => 
     send.mockRejectedValueOnce(new Error('connection closed'))
     await expect(runtime.respondPermission(permission.requestId, true)).rejects.toThrow('connection closed')
     expect(runtime.pendingPermission).toEqual(permission)
-    expect(paint).toHaveBeenLastCalledWith(permission)
-    runtime.respondPermission(permission.requestId, true)
+    expect(paint).not.toHaveBeenCalledWith(null)
+    await runtime.respondPermission(permission.requestId, true)
     expect(runtime.pendingPermission).toBeUndefined()
     expect(paint).toHaveBeenLastCalledWith(null)
   } finally { runtime.dispose() }

@@ -16,7 +16,8 @@ import { resolveSessionIcon } from '@superone/ui/components/harness/resolve-sess
 import { useMosaicStore } from '@/stores/mosaic'
 import { resolveProjectNameFromFolders, resolveProjectPathForOpen } from '@/lib/resolve-project-path'
 import { useAppStore } from '@/stores/app'
-import { useChatStore, useScopedSessionActions } from '@/stores/chat'
+import { useChatStore } from '@/stores/chat'
+import { usePermissionDecision } from './use-decision-action'
 import { ApproveRejectBar } from './PermissionActionBar'
 import { canAutofocusInChatRoot, isFocusInChat, useChatRootRef } from '../is-focus-in-chat'
 import { shouldSuppressDecisionShortcut, wasChatInputFocusedRecently } from '@/lib/composer/decision-composer-policy'
@@ -146,10 +147,13 @@ function ProjectGroupHeader({ projectId }: { projectId: string | null }) {
 
 export function SessionCleanupConfirmPrompt({
   payload,
+  pending = null,
   onConfirm,
   onReject,
 }: {
   payload: SessionCleanupConfirmPayload
+  /** The answer in flight (`approve` / `reject`); disables the decision row. */
+  pending?: string | null
   onConfirm: () => void
   /** Optional deny reason (same channel as tool permission feedback). */
   onReject: (feedback?: string) => void
@@ -245,6 +249,7 @@ export function SessionCleanupConfirmPrompt({
           feedbackRef={feedbackRef}
           onApprove={onConfirm}
           onReject={() => onReject(feedback.trim() || undefined)}
+          pending={pending}
           // Same labels as the standard permission prompt
           approveLabel={t('chat.permission.allow')}
           rejectLabel={t('chat.permission.deny')}
@@ -266,21 +271,22 @@ export function SessionCleanupConfirmPromptContainer({
 }: {
   request: PermissionRequest
 }) {
-  const { respondToPermission } = useScopedSessionActions()
+  const { pending, respond } = usePermissionDecision(request.requestId)
   const payload = request.sessionCleanupConfirm
-  if (!payload) return null
 
   const handleConfirm = useCallback(() => {
-    void respondToPermission(request.requestId, true)
-  }, [request.requestId, respondToPermission])
+    void respond(true)
+  }, [respond])
 
   const handleReject = useCallback((feedback?: string) => {
-    void respondToPermission(request.requestId, false, undefined, feedback)
-  }, [request.requestId, respondToPermission])
+    void respond(false, { reason: feedback })
+  }, [respond])
 
+  if (!payload) return null
   return (
     <SessionCleanupConfirmPrompt
       payload={payload}
+      pending={pending}
       onConfirm={handleConfirm}
       onReject={handleReject}
     />

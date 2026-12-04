@@ -1141,28 +1141,21 @@ export class ChatRuntime {
     selectedSuggestions?: number[],
   ): Promise<void> {
     if (this.resolvedPermissionIds.has(requestId) || this.answering.has(requestId)) return
-    const generation = this.restoreGeneration
     const pending = this.session.pendingPermissions.find(request => request.requestId === requestId)
-    const receipt = this.control('session.respondPermission', {
-      interactionId: requestId, decision: decision ? (alwaysAllow ? 'allow_always' : 'allow') : 'deny',
-      ...(reason ? { reason } : {}), ...(selectedSuggestions?.length ? { selectedSuggestions } : {}),
-      ...(formAnswers ? { formAnswers } : {}),
-    })
+    // The prompt stays, showing the answer as sending, until the host accepts it;
+    // a refused answer leaves it in place to retry.
     this.answering.add(requestId)
+    try {
+      await this.control('session.respondPermission', {
+        interactionId: requestId, decision: decision ? (alwaysAllow ? 'allow_always' : 'allow') : 'deny',
+        ...(reason ? { reason } : {}), ...(selectedSuggestions?.length ? { selectedSuggestions } : {}),
+        ...(formAnswers ? { formAnswers } : {}),
+      })
+    } finally { this.answering.delete(requestId) }
     if (pending?.requestKind !== 'input_request') {
       this.ingest([{ type: 'interaction_resolved', interactionType: 'permission', requestId }])
       this.flush()
     }
-    try { await receipt }
-    catch (error) {
-      if (generation === this.restoreGeneration && pending && !this.session.pendingPermissions.some(item => item.requestId === requestId)) {
-        this.resolvedPermissionIds.delete(requestId)
-        this.session = { ...this.session, pendingPermissions: [...this.session.pendingPermissions, pending] }
-        this.dirty = true
-        this.flush()
-      }
-      throw error
-    } finally { this.answering.delete(requestId) }
   }
 
   async respondPlan(requestId: string, approved: boolean, feedback?: string): Promise<void> {
@@ -1182,24 +1175,13 @@ export class ChatRuntime {
   }
 
   private async questionResponse(requestId: string, response: Record<string, unknown>): Promise<void> {
-    if (this.resolvedQuestionIds.has(requestId)) return
-    const generation = this.restoreGeneration
-    const pending = this.session.pendingQuestion
-    const receipt = this.control('session.respondQuestion', { interactionId: requestId, ...response })
+    if (this.resolvedQuestionIds.has(requestId) || this.answering.has(requestId)) return
+    // The question stays, showing the answer as sending, until the host accepts it.
+    this.answering.add(requestId)
+    try { await this.control('session.respondQuestion', { interactionId: requestId, ...response }) }
+    finally { this.answering.delete(requestId) }
     this.ingest([{ type: 'interaction_resolved', interactionType: 'question', requestId }])
     this.flush()
-    try { await receipt }
-    catch (error) {
-      if (generation === this.restoreGeneration && pending?.requestId === requestId) {
-        this.resolvedQuestionIds.delete(requestId)
-        if (!this.session.pendingQuestion) {
-          this.session = { ...this.session, pendingQuestion: pending }
-          this.dirty = true
-          this.flush()
-        }
-      }
-      throw error
-    }
   }
 
   get pendingPermission(): PermissionRequest | undefined {

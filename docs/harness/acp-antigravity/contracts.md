@@ -154,5 +154,15 @@ Non-obvious upstream behaviors that SuperOne depends on.
 - **SuperOne code**: `apps/desktop/src/main/acp/antigravity-model-guard.ts`, `apps/desktop/src/main/acp/acp-model-cache.ts`, `apps/desktop/src/main/session/backends/acp-backend.ts`
 - **Guard**: `apps/desktop/src/main/acp/antigravity-empty-catalog.test.ts`, `apps/desktop/src/main/acp/acp-model-cache.test.ts`
 
+## 17. Global MCP lazy loading (`ForceAllToolsEager` on `session/new` `mcpServers`) and inactive bridge cache preservation (observed in 1.5.24)
+
+- **Behavior**:
+  1. `agy acp` loads MCP servers declared in `~/.gemini/config/mcp_config.json` lazily via `call_mcp_tool` (writing tool schemas under `<appDataDir>/mcp/<serverName>/*.json`), whereas passing external MCP servers through ACP `session/new` / `session/resume` `mcpServers` activates `ForceAllToolsEager = true` (`google-antigravity/antigravity-cli#1530`). Under `ForceAllToolsEager`, all MCP tools compete for a shared ~20k-token eager cap without falling back to `call_mcp_tool` / `Lazy:`, evicting large-schema tools and leaving `# superone` with 0 tools.
+  2. When a global `mcp_config.json` server responds to `tools/list` with `{ tools: [] }` (or omits `capabilities.tools`), `agy` overwrites `<appDataDir>/mcp/<serverName>/` to 0 files — so any session-less `agy` run (model-catalog probes, auth checks, standalone CLI invocations, or another SuperOne variant) wipes the live session's cached `superone` schemas. Responding to `tools/list` with JSON-RPC `-32601` (`MethodNotFound`) after a normal `initialize` keeps the server silent outside active sessions while leaving `<appDataDir>/mcp/<serverName>/` intact with no retry loop or `session/new` delay.
+  3. SuperOne injects `superone` into `~/.gemini/config/mcp_config.json`, omits Claude disk configs (`~/.claude.json`, `.claude/settings.json`, `.mcp.json`) from Antigravity `session/new` / `session/resume` `mcpServers` (`includeDiskConfigs: false`), and uses `createInactiveSuperoneBridgeServer()` when session IPC env vars are absent or the variant does not match.
+- **SuperOne code**: `apps/desktop/src/main/acp/acp-mcp.ts`, `apps/desktop/src/main/acp/acp-runtime.ts`, `apps/desktop/src/main/acp/antigravity-mcp-config.ts`, `apps/desktop/src/main/session/backends/acp-backend.ts`, `apps/desktop/src/main/mcp/superone-mcp-stdio-inactive.ts`, `apps/desktop/src/main/mcp/superone-mcp-stdio-bridge.ts`
+- **Guard**: `apps/desktop/src/main/acp/acp-mcp.test.ts`, `apps/desktop/src/main/acp/acp-runtime.test.ts`, `apps/desktop/src/main/acp/antigravity-mcp-config.test.ts`, `apps/desktop/src/main/mcp/superone-mcp-stdio-bridge.test.ts`
+
+
 
 

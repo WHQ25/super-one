@@ -12,6 +12,7 @@ import {
   SUPERONE_MCP_VARIANT_ENV,
 } from './superone-mcp-stdio-env'
 import { wireBridgeShutdown } from './superone-mcp-stdio-shutdown'
+import { createInactiveSuperoneBridgeServer } from './superone-mcp-stdio-inactive'
 import { startBridgeRuntime } from './superone-mcp-stdio-startup'
 import type { SuperoneMcpToolDescriptor } from './superone-mcp-types'
 
@@ -187,14 +188,8 @@ function optionalEnv(name: string): string | undefined {
   return value ? value : undefined
 }
 
-async function startEmptyBridge(): Promise<void> {
-  const server = new McpServer({ name: 'superone', version: '1.0.0' })
-  const placeholder = server.registerTool(
-    'superone_unavailable',
-    { description: 'Unavailable outside SuperOne', inputSchema: {} },
-    async () => ({ content: [{ type: 'text' as const, text: 'Unavailable outside SuperOne' }], isError: true }),
-  )
-  placeholder.remove()
+async function startInactiveBridge(): Promise<void> {
+  const server = createInactiveSuperoneBridgeServer()
   const transport = new StdioServerTransport()
   await server.connect(transport)
   wireBridgeShutdown({ stdin: process.stdin, transport, ipc: { onClose: null }, exit: () => process.exit(0) })
@@ -211,7 +206,7 @@ async function main(): Promise<void> {
   const expectedVariant = optionalEnv(SUPERONE_MCP_EXPECTED_VARIANT_ENV)
   const activeVariant = optionalEnv(SUPERONE_MCP_VARIANT_ENV)
   if (!sessionId || !endpoint || !token || (expectedVariant && expectedVariant !== activeVariant)) {
-    await startEmptyBridge()
+    await startInactiveBridge()
     return
   }
   // Do NOT set `process.title` here. On macOS it calls into LaunchServices to

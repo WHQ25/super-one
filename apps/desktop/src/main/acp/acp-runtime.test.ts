@@ -2469,4 +2469,56 @@ describe('ACP host integration (MCP + system prompt)', () => {
     await runAntigravityResume({ sessionCapabilities: {} })
     expect(resumeCalls[1]?.additionalDirectories).toBeUndefined()
   })
+
+  it('does not forward disk MCP configs on antigravity session/new or session/resume', async () => {
+    const { listMcpConfigs } = await import('../mcp/mcp-config-service')
+    vi.mocked(listMcpConfigs).mockImplementation(() => [
+      { name: 'user-gh', type: 'stdio', scope: 'user', command: 'gh-mcp', args: [] },
+      { name: 'repo-local', type: 'stdio', scope: 'project', command: 'repo-mcp', args: [] },
+    ])
+    const newCalls: Array<Record<string, unknown>> = []
+    const resumeCalls: Array<Record<string, unknown>> = []
+    const resumeMethod =
+      (methods.agent.session as Record<string, unknown>).resume ?? 'session/resume'
+    const runSession = async (resumeSessionId?: string) => {
+      const agentApp = agent({ name: 'antigravity-no-disk-mcp' })
+        .onRequest(methods.agent.initialize, async () => ({
+          protocolVersion: PROTOCOL_VERSION,
+          agentCapabilities: {},
+        }))
+        .onRequest(methods.agent.authenticate, async () => ({}))
+        .onRequest(resumeMethod as never, async (ctx: { params: Record<string, unknown> }) => {
+          resumeCalls.push(ctx.params)
+          return {}
+        })
+        .onRequest(methods.agent.session.new, async (ctx) => {
+          newCalls.push(ctx.params as Record<string, unknown>)
+          return { sessionId: 'agy-new' }
+        })
+        .onNotification(methods.agent.session.cancel, async () => {})
+
+      const clientToAgent = new TransformStream<Uint8Array>()
+      const agentToClient = new TransformStream<Uint8Array>()
+      agentApp.connect(ndJsonStream(agentToClient.writable, clientToAgent.readable))
+      const runtime = await createAcpRuntime({
+        launch: { agentId: 'antigravity', command: 'unused', defaultCwd: '/tmp/proj' },
+        permission: { request: async () => ({ outcome: { outcome: 'cancelled' } }) },
+        resumeSessionId,
+        streamFactory: async () => ({
+          stream: ndJsonStream(clientToAgent.writable, agentToClient.readable),
+          dispose: () => {},
+        }),
+      })
+      await runtime.close()
+    }
+
+    try {
+      await runSession()
+      await runSession('prior-agy-session')
+      expect(newCalls[0]?.mcpServers).toEqual([])
+      expect(resumeCalls[0]?.mcpServers).toEqual([])
+    } finally {
+      vi.mocked(listMcpConfigs).mockImplementation(() => [])
+    }
+  })
 })

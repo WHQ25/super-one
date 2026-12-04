@@ -124,6 +124,7 @@ export function buildAcpSessionMcpServers(opts: {
    * Default true keeps non-Grok sessions unchanged.
    */
   includeProjectScope?: boolean
+  includeDiskConfigs?: boolean
   omitSuperone?: boolean
 }): McpServer[] {
   const servers: McpServer[] = []
@@ -141,9 +142,11 @@ export function buildAcpSessionMcpServers(opts: {
   }
 
   const list = opts.listConfigs ?? listMcpConfigs
+  const includeDisk = opts.includeDiskConfigs !== false
   const includeProject = opts.includeProjectScope !== false
-  // A bot's own servers ride its sessions in any cwd; the project gate is for the cwd's config.
-  const disk = list(opts.cwd).filter((cfg) => includeProject || cfg.scope !== 'project')
+  const disk = includeDisk
+    ? list(opts.cwd).filter((cfg) => includeProject || cfg.scope !== 'project')
+    : []
   for (const cfg of withBotMcpServers(disk, opts.superoneSessionId, opts.cwd)) {
     if (reserved.has(cfg.name)) continue
     const mapped = toAcpMcpServer(cfg, caps)

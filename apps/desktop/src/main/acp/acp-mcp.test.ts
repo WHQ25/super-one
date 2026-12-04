@@ -171,6 +171,39 @@ describe('buildAcpSessionMcpServers', () => {
     expect(servers.map((s) => s.name)).toEqual(['github'])
   })
 
+  it('omits disk MCP configs when includeDiskConfigs is false while keeping bot servers', () => {
+    botServers.set('bot-agy', [stdio('bot-only', { scope: 'project', command: 'bot' })])
+    try {
+      const normal = buildAcpSessionMcpServers({
+        cwd: '/proj',
+        superoneSessionId: 'sid-agy',
+        agentId: 'antigravity',
+        omitSuperone: true,
+        includeDiskConfigs: false,
+        listConfigs: () => [
+          stdio('user-gh'),
+          stdio('repo-local', { scope: 'project' }),
+        ],
+      })
+      expect(normal).toEqual([])
+
+      const bot = buildAcpSessionMcpServers({
+        cwd: '/proj',
+        superoneSessionId: 'bot-agy',
+        agentId: 'antigravity',
+        omitSuperone: true,
+        includeDiskConfigs: false,
+        listConfigs: () => [
+          stdio('user-gh'),
+          stdio('repo-local', { scope: 'project' }),
+        ],
+      })
+      expect(bot.map((s) => s.name)).toEqual(['bot-only'])
+    } finally {
+      botServers.clear()
+    }
+  })
+
   it('uses Streamable HTTP MCP for antigravity even when mcpCapabilities is omitted', () => {
     const servers = buildAcpSessionMcpServers({
       cwd: '/proj',

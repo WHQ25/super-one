@@ -935,6 +935,7 @@ export async function createAcpRuntime(opts: AcpRuntimeOptions): Promise<AcpRunt
       agentCapabilities,
       agentId: launch.agentId,
       includeProjectScope: launch.agentId !== 'grok-build',
+      includeDiskConfigs: launch.agentId !== 'antigravity',
       omitSuperone: antigravityGlobalMcpReady,
     })
     mcpAttached = antigravityGlobalMcpReady || mcpServers.some((s) => s.name === 'superone')

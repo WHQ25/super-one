@@ -2341,7 +2341,9 @@ export class AcpBackend implements SessionBackend {
       cwd: this.effectiveCwd(this.startOpts),
       superoneSessionId: this.startOpts.sessionId,
       agentCapabilities: runtime.getAgentCapabilities(),
+      agentId: this.config.agentId,
       includeProjectScope: runtime.allowsProjectMcp(),
+      includeDiskConfigs: this.config.agentId !== 'antigravity',
     })
     const named = servers.filter((server) => {
       const name = server && typeof server === 'object' && 'name' in server ? server.name : undefined
@@ -2371,7 +2373,9 @@ export class AcpBackend implements SessionBackend {
       cwd: this.effectiveCwd(this.startOpts),
       superoneSessionId: this.startOpts.sessionId,
       agentCapabilities: runtime.getAgentCapabilities(),
+      agentId: this.config.agentId,
       includeProjectScope: runtime.allowsProjectMcp(),
+      includeDiskConfigs: this.config.agentId !== 'antigravity',
     })
     await runtime.updateMcpServers(servers)
   }

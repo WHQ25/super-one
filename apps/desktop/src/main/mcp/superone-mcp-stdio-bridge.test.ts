@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { McpServer, type RegisteredTool } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { ErrorCode } from '@modelcontextprotocol/sdk/types.js'
+import { createInactiveSuperoneBridgeServer } from './superone-mcp-stdio-inactive'
 import {
   HOST_ACTION_WIDGET_DESCRIPTORS,
   WIDGET_SAVE_DESCRIPTOR,
@@ -103,6 +105,22 @@ describe('superone-mcp-stdio-bridge tool registration parity', () => {
     })
     expect(rejected.isError).toBe(true)
     expect((rejected.content[0] as { text: string }).text).toMatch(/expected record, received boolean/)
+
+    await client.close()
+    await server.close()
+  })
+
+  it('rejects tools/list on the inactive bridge so agy preserves cached tool schemas', async () => {
+    const server = createInactiveSuperoneBridgeServer()
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
+    const client = new Client({ name: 'test-client', version: '1.0.0' })
+    await server.connect(serverTransport)
+    await client.connect(clientTransport)
+
+    expect(client.getServerCapabilities()?.tools).toEqual({ listChanged: true })
+    await expect(client.listTools()).rejects.toMatchObject({
+      code: ErrorCode.MethodNotFound,
+    })
 
     await client.close()
     await server.close()

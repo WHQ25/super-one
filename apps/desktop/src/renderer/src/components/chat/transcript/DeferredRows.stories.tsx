@@ -54,7 +54,7 @@ function storyClient(state: LoadState) {
   }, { newId: () => crypto.randomUUID() })
 }
 
-function Scenario({ state = 'loaded', narrow = false }: { state?: LoadState; narrow?: boolean }) {
+function Scenario({ state = 'loaded', narrow = false, streaming = false }: { state?: LoadState; narrow?: boolean; streaming?: boolean }) {
   const [scope] = useState(() => {
     useAppStore.setState({ detailChatMode: true })
     useChatStore.setState({ activeProject: '/storybook/deferred', projectSessions: { '/storybook/deferred': {
@@ -64,7 +64,7 @@ function Scenario({ state = 'loaded', narrow = false }: { state?: LoadState; nar
   return (
     <DetailScopeProvider scope={scope}>
       <div data-chat-root className="@container mx-auto w-full space-y-1 p-4" style={{ maxWidth: narrow ? 340 : 720 }}>
-        <DesktopReasoning text="" blockDone showContent remoteDetails={['think']} />
+        <DesktopReasoning text="" blockDone={!streaming} showContent autoExpand={streaming || undefined} remoteDetails={['think']} />
         <ToolBlock toolName="Bash" toolUseId="bash" input={JSON.stringify({ command: 'bun run test' })} status="complete" remoteDetail="bash" />
         <ToolBlock toolName="Grep" toolUseId="grep" input={JSON.stringify({ pattern: 'greet' })} status="complete" remoteDetail="grep" />
         <ToolBlock toolName="Edit" toolUseId="edit" input={JSON.stringify({ file_path: '/repo/src/greet.ts' })} toolLineDelta={{ added: 1, removed: 1 }} status="complete" remoteDetail="edit" />
@@ -95,3 +95,7 @@ export const Expanded: Story = { play: expandAll }
 export const Loading: Story = { args: { state: 'loading' }, play: expandAll }
 export const ErrorRetry: Story = { args: { state: 'error' }, play: expandAll }
 export const Narrow: Story = { args: { narrow: true }, play: expandAll }
+/** Live reasoning with auto-expand opens once its detail text arrives. */
+export const StreamingAutoExpand: Story = { args: { streaming: true } }
+/** Live reasoning whose detail has not arrived stays collapsed instead of showing a loading placeholder. */
+export const StreamingAwaitingDetail: Story = { args: { streaming: true, state: 'loading' } }

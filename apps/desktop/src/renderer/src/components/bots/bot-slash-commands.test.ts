@@ -1,9 +1,11 @@
+/** @vitest-environment jsdom */
+import { renderHook } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { TFunction } from 'i18next'
 import { botApiFixture } from './bot-api-fixture'
 import { botFixture } from '@/components/sidebar/bot-fixtures'
 import { botPauseMessage } from './bot-pause'
-import { buildBotSlashCommands, executeBotSlashCommand, isLocalBotSlashCommand } from './bot-slash-commands'
+import { buildBotSlashCommands, executeBotSlashCommand, isLocalBotSlashCommand, useBotSlashCommands } from './bot-slash-commands'
 
 vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
@@ -64,5 +66,21 @@ describe('bot-slash-commands', () => {
     await executeBotSlashCommand('resume', bot, say, deps)
     expect(toast.success).toHaveBeenLastCalledWith('bots.slash.resumed')
     expect(botPauseMessage(say, 'CI Watcher', true, { stoppedWorkSessions: 0 })).toBe('bots.slash.paused')
+  })
+
+  it('settles without a bot even when the api changes identity every render', () => {
+    const tools = vi.fn()
+    const base = botApiFixture([])
+    let api = { ...base, tools }
+    let renders = 0
+    const { result } = renderHook(() => {
+      renders += 1
+      // Fresh identity per render, capped so a regression fails instead of hanging the worker.
+      if (renders < 50) api = { ...base, tools }
+      return useBotSlashCommands(null, api)
+    })
+    expect(result.current).toEqual([])
+    expect(tools).not.toHaveBeenCalled()
+    expect(renders).toBeLessThan(5)
   })
 })

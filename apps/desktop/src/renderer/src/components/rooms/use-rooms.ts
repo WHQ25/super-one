@@ -2,12 +2,15 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { RoomMessage, RoomSummary } from '@superone/shared/bot-rooms'
 import type { BotManagementAPI } from '@superone/shared/bot-management'
 
+// Shared so resetting to empty bails out of a re-render instead of looping when `api` changes identity.
+const NO_ROOMS: RoomSummary[] = []
+
 /** Every room, re-read when any room changes. Empty while bots are off. */
 export function useRooms(enabled: boolean, api: BotManagementAPI | undefined = window.app?.bots): RoomSummary[] {
-  const [rooms, setRooms] = useState<RoomSummary[]>([])
+  const [rooms, setRooms] = useState<RoomSummary[]>(NO_ROOMS)
   useEffect(() => {
     if (!enabled || !api) {
-      setRooms([])
+      setRooms(NO_ROOMS)
       return
     }
     let alive = true

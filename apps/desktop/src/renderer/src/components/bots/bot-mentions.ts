@@ -189,19 +189,23 @@ export function useBotMentionSpaceLabels(
   }, [activeBot, allBots, recentFolders])
 }
 
+// Shared so resetting to empty bails out of a re-render instead of looping when `api` changes identity.
+const NO_BOTS: BotSummary[] = []
+const NO_NOTES: BotMemoryNoteView[] = []
+
 export function useBotMentionData(
   activeBot: BotSummary | null | undefined,
   api: BotManagementAPI | undefined = window.app?.bots,
 ): BotMentionData {
   const recentFolders = useAppStore((s) => s.recentFolders)
-  const [allBots, setAllBots] = useState<BotSummary[]>([])
+  const [allBots, setAllBots] = useState<BotSummary[]>(NO_BOTS)
   const [botsSettled, setBotsSettled] = useState(!activeBot || !api)
-  const [notes, setNotes] = useState<BotMemoryNoteView[]>([])
+  const [notes, setNotes] = useState<BotMemoryNoteView[]>(NO_NOTES)
   const [notesSettled, setNotesSettled] = useState(!activeBot || !api)
 
   useEffect(() => {
     if (!activeBot || !api) {
-      setAllBots([])
+      setAllBots(NO_BOTS)
       setBotsSettled(true)
       return
     }
@@ -216,7 +220,7 @@ export function useBotMentionData(
         })
         .catch(() => {
           if (!alive) return
-          setAllBots([])
+          setAllBots(NO_BOTS)
           setBotsSettled(true)
         })
     }
@@ -230,7 +234,7 @@ export function useBotMentionData(
 
   useEffect(() => {
     if (!activeBot || !api) {
-      setNotes([])
+      setNotes(NO_NOTES)
       setNotesSettled(true)
       return
     }
@@ -245,7 +249,7 @@ export function useBotMentionData(
       })
       .catch(() => {
         if (!alive) return
-        setNotes([])
+        setNotes(NO_NOTES)
         setNotesSettled(true)
       })
     return () => { alive = false }

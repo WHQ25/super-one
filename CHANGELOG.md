@@ -15,6 +15,28 @@ Every alpha release keeps its own notes on its GitHub Release.
 
 ### Added
 
+- Global Search (`Cmd+K`): add multi-select `-e`/`--env` and `-p`/`--project` filter flags with inline completion, consolidate environment and project selection into a keyboard-driven filter popover (`Selected`, `Environments`, `Projects`), show an empty-query CLI help guide, move the result count to the tab bar, and adapt footer shortcuts per panel mode.
+- Sidebar: add a "Settle all idle sessions" action to project context menus (skipping pinned, running, active-child, and active-voice sessions); simplify environment section headers by removing redundant refresh and sort action icons.
+
+### Fixed
+
+- Desktop & Navigation: pass `targetSessionId` through `selectProject`/`focusProject` to avoid cross-project session flashes; decrypt credentials asynchronously with a bounded masked-secret cache, remove provider-scope ping-pong, and coalesce concurrent provider data loads to prevent main-thread stalls on remote-to-local switches; guard composer git location resolution by `environmentId`.
+
+## [0.88.1-alpha] - 2026-12-04
+
+### Added
+
+- Global Search (`Cmd+K`): add multi-select `-e`/`--env` and `-p`/`--project` filter flags with inline completion, unify environment and project selection into a keyboard-driven filter popover (`Selected`, `Environments`, `Projects`), show a CLI help guide on empty queries, move the result count to the tab bar, and adapt footer shortcuts per mode.
+- Sidebar: add a "Settle all idle sessions" action to project context menus (skipping pinned, running, active-child, and active-voice sessions); remove redundant refresh and sort icons from environment section headers.
+
+### Fixed
+
+- Desktop & Navigation: eliminate cross-project session flash by forwarding `targetSessionId` through `selectProject`/`focusProject`; prevent main-thread stalls on remote-to-local switches by decrypting credentials asynchronously (`safeStorage.decryptStringAsync`) with a bounded masked-secret cache, removing provider-scope ping-pong, and coalescing concurrent provider data loads; scope composer git location lookups by `environmentId`.
+
+## [0.88.0] - 2026-12-04
+
+### Added
+
 - Global Search (`Cmd+K`): add unified command-palette global search across sessions and bot messages backed by a dedicated SQLite worker thread, and align `AddProjectDialog` and the sidebar search header with the palette.
 - Bots & Rooms: isolate bot voice calls in dedicated sessions with an inline IM bubble, live captions, and a read-only transcript tab; support per-segment sticker reactions, actions, forwarding, standalone bot media, and `@native/ui/media-gallery` cards in Bot DMs; add dynamic tool hot-reload (`bot_tools_reload`), encrypted secret tools (`bot_request_secret`) with bot-home-scoped substitution, strict Claude MCP isolation with approval-gated checkout `.mcp.json`, and selection context menu / reply comments in `RoomView`.
 - Collaboration: support linking and handing off to sessions on remote machines (`collaboration.linkExternalPeer`), and route `session_collab_start` peer chips to the target `environmentId`.
@@ -39,65 +61,6 @@ Every alpha release keeps its own notes on its GitHub Release.
 ### Performance
 
 - Desktop & Chat: lazy-load `@xterm/xterm` out of the renderer startup chunk, switch local mention search and directory listing to async cached I/O with reusable Fzf indexes and virtualized `MentionPopup` rows, batch git ref IPC lookups, keep the tail transcript row warm, persist measured block heights across unmounts, and cache compact turn analysis.
-
-## [0.88.0-alpha.1] - 2026-12-04
-
-### Added
-
-- Global Search (`Cmd+K`): add unified command-palette global search across sessions and bot messages backed by a dedicated SQLite worker thread, and restyle `AddProjectDialog` and the sidebar search header to match.
-- Collaboration: support linking and handing off to sessions on remote machines (`collaboration.linkExternalPeer`), and route `session_collab_start` peer chips to the session's target `environmentId`.
-- Chat & Antigravity: render Antigravity Planner <-> Executor orchestrator transitions as compact expandable handoff blocks with Markdown preview across desktop and mobile while keeping executor activity visible in the main transcript.
-- Chat UI (Desktop & Mobile): unify assistant turn footer notices into expandable popovers and redesign `ModelFallbackRow` as a single-line amber warning bar; display `Submitting…` / `Sending…` pending states on permission, host confirm, question, and plan review cards while awaiting host acknowledgement; prefetch streamed remote reasoning before auto-expanding.
-- Diagnostics: log main-process event-loop blocks and renderer long frames / slow input stalls (500 ms threshold) to `main.log`.
-
-### Changed
-
-- Upgrade `@anthropic-ai/claude-agent-sdk` from `0.3.330` to `0.3.335` (Claude Code `2.1.335`), passing MCP configuration over stdin, recording settled permission modes, and adopting the new mod surface (`Theme` backdrops, `$.ui.view`, `$.audio.play`, `BesidePrompt`, `CommandRow`, `PartCell`, and "Rewritten" tool marks).
-- Upgrade the Bun toolchain pin (`packageManager` and EAS build image) to `1.4.5` and refresh minor/patch dependencies.
-
-### Fixed
-
-- Codex: upgrade desktop and managed App Server runtime to `0.173.0` and clear active side-chat instructions after the first input.
-- Cursor: upgrade `@cursor/sdk` to `1.5.3` and keep cloud steer as a follow-up so server-queued runs are never lost or resent.
-- OpenCode & ACP: upgrade `@opencode/client` to `2.4.4`, `@opencode-ai/sdk` to `1.19.6`, and `@agentclientprotocol/sdk` to `2.12.1`; fail stuck Antigravity subagents when parent transcript error signals occur.
-- Chat & Desktop: keep `ActivityPanel` `dockApi` live across React StrictMode and HMR so file preview tabs open reliably; open composer file mention chips cleanly under ProseMirror `NodeSelection`; resolve Windows drive-path file links cleanly from chat; fetch local desktop app mention icons asynchronously on demand; display uncommitted file and line diff stats under the checked-out branch in `WorkDirIndicator`; avoid eager Web Audio initialization on mod-registry import.
-- Dependencies & Security: upgrade `tar` to `8.1.2` and `zod` to `4.6.7`.
-
-### Performance
-
-- Chat Mentions: switch local mention file search and directory listing to async cached I/O with reusable Fzf indexes, batch git ref IPC lookups, cache and cancel in-flight MCP mention probes, and virtualize `MentionPopup` lists.
-
-## [0.88.0-alpha] - 2026-12-03
-
-### Added
-
-- Bots: isolate bot voice calls in dedicated sessions with an inline IM status bubble, live captions in `RealtimeCallComposer`, and a read-only transcript tab.
-- Bots & Chat: support per-segment sticker reactions, actions, and forwarding in Bot DM views; render standalone bot media outside prose bubbles and add the inline `@native/ui/media-gallery` template (split from native action templates); refine bot message reactions, padding, and quoting.
-- Bots: add dynamic tool hot-reload (`bot_tools_reload`) across harnesses and encrypted bot secret management (`bot_request_secret`) with bot-home-scoped substitution; isolate Claude bot sessions (`strictMcpConfig`) from user global MCPs while gating checkout `.mcp.json` servers on approval.
-- Bots (Rooms): add text-selection context menu and reply comments in `RoomView`.
-- Chat & Antigravity: render Antigravity orchestrator handoffs (`OrchestratorDispatch` / `OrchestratorReport`) as default-collapsed inline subagent cards (with markdown prompt full view) instead of plan-approval prompts.
-- Chat: add video frame capture (`getVideoFrameInfo`) and attachment metadata preview, and pause video playback when opening the context menu.
-- Browser: allow configuring the embedded browser User-Agent globally and per profile (stripping the `Electron` token by default while preserving `SuperOne` identification).
-- Sidebar: render `issue-N` and `pr-N` ref tags as status-styled GitHub links in `SessionHoverCard` using batched GraphQL lookups with a 5-minute TTL cache.
-- Voice & ACP: upgrade Gemini Live model to `gemini-4-live`, and switch Antigravity quota probing to `agy usage --json` (requiring `agy >= 1.5.22`).
-
-### Fixed
-
-- Security & Runtime: require a per-process random API key on inbound requests to local desktop and node model proxies.
-- Session & CLI: resume sessions between turns whose background commands, monitors, or subagents were stopped by an upgrade restart, and publish `background` status for remote node sessions in the sidebar.
-- Environment: pause remote connections on system suspend and settle them on resume.
-- Browser: fail loudly when the Chrome extension is disconnected, and route embedded browser open calls away from Chrome extension tabs.
-- ACP: mark Antigravity `Schedule` tool blocks complete once the task registers.
-- Bots & Desktop: hydrate scoped session metadata for bot panel tabs, preserve chronological block order in `BotDmMessageRow`, align `BotControlBanner` icon and text baseline, defer failed mid-turn tool reloads, and tighten Claude/Codex MCP scoping.
-
-### Performance
-
-- Desktop: keep `@xterm/xterm` out of the renderer startup chunk by lazy-loading terminal panels and previews.
-- Chat: keep the tail transcript row warm with higher overscan, persist measured block heights across unmounts, and cache compact turn analysis.
-
-### Tests
-
-- Repository & Specs: add structure and layering ratchets (main/components/chat root file counts, renderer layering, startup xterm import guard, and harness-branch ratchets) and update bot secret, app-settings contract, agy 1.5.22, and voice layout specs.
 
 ## [0.87.0] - 2026-12-02
 

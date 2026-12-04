@@ -11,8 +11,11 @@ describe('provider system notices', () => {
     await i18n.changeLanguage('zh')
     try {
       render(<SystemNoticeRow meta={{ source: 'Claude Code', kind: 'storage', level: 'warning', code: 'EDQUOT', details: { lost: ['transcript'] } }} text="Stored English fallback" />)
-      expect(screen.getByRole('note')).toHaveTextContent('磁盘配额已用完')
-      expect(screen.getByRole('note')).toHaveTextContent('会话记录')
+      const trigger = screen.getByRole('button', { name: '存储警告' })
+      expect(screen.getByRole('note')).toHaveAttribute('data-system-notice', 'warning')
+      fireEvent.click(trigger)
+      expect(screen.getByRole('dialog')).toHaveTextContent('磁盘配额已用完')
+      expect(screen.getByRole('dialog')).toHaveTextContent('会话记录')
       expect(screen.queryByText('Stored English fallback')).toBeNull()
     } finally { await i18n.changeLanguage('en') }
   })
@@ -20,12 +23,17 @@ describe('provider system notices', () => {
   it('shows warning text literally and makes affected-session diagnostics expandable', () => {
     const { container } = render(<SystemNoticeRow meta={{ source: 'Claude Code', level: 'warning', code: 'ENOSPC', details: { transcriptSessionIds: ['old-session'] } }} text={'<b>not markup</b> [not a link](https://example.com)'} />)
     expect(screen.getByRole('note')).toHaveAttribute('data-system-notice', 'warning')
-    expect(screen.getByText(/<b>not markup<\/b>/)).toBeInTheDocument()
+    const trigger = screen.getByRole('button', { name: 'Claude Code Warning' })
+    fireEvent.click(trigger)
+    const dialog = screen.getByRole('dialog')
+    expect(dialog).toHaveTextContent('<b>not markup</b>')
+    expect(dialog.querySelector('b, a')).toBeNull()
     expect(container.querySelector('b, a')).toBeNull()
-    const details = container.querySelector('details')!
-    expect(details.open).toBe(false)
-    fireEvent.click(container.querySelector('summary')!)
-    expect(details.open).toBe(true)
+    const detailsToggle = screen.getByRole('button', { name: 'Details' })
+    expect(detailsToggle).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByText(/old-session/)).toBeNull()
+    fireEvent.click(detailsToggle)
+    expect(detailsToggle).toHaveAttribute('aria-expanded', 'true')
     expect(screen.getByText(/old-session/)).toBeInTheDocument()
   })
 

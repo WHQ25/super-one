@@ -3,7 +3,7 @@ import { SystemNoticeRow } from './SystemNoticeRow'
 
 const meta: Meta<typeof SystemNoticeRow> = {
   title: 'Chat/SystemNotice', component: SystemNoticeRow, parameters: { layout: 'padded' },
-  args: { meta: { source: 'Claude Code', level: 'warning' }, text: 'A hook callback failed. The requested action was blocked.' },
+  args: { meta: { source: 'Claude Code', level: 'warning' }, text: 'A hook callback failed. The requested action was blocked.', onCopy: () => true },
 }
 export default meta
 type Story = StoryObj<typeof meta>

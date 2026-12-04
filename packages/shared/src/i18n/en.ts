@@ -3114,12 +3114,18 @@ export type Messages = {
     modelChange: string
     /** Automatic model swap row (SDK `model_fallback`). */
     modelFallback: {
+      title: string
       switchedTo: string
       switched: string
       localOnly: string
+      localBadge: string
+      localBadgeGeneric: string
+      localBody: string
       declined: string
       declinedNoModel: string
       noFallback: string
+      declinedBody: string
+      declinedBodyWithReason: string
       reason: {
         overloaded: string
         server_error: string
@@ -3202,6 +3208,13 @@ export type Messages = {
       writeFailed: string
       storageFailure: string
       resumeWarning: string
+      storageBadge: string
+      warningBadge: string
+      suggestionBadge: string
+      noticeBadge: string
+    }
+    pluginNotice: {
+      errorBadge: string
     }
     error: {
       detailsToggle: string
@@ -3301,6 +3314,8 @@ export type Messages = {
       mcpSignIn: string
       mcpStartupFailed: string
       mcpReauthenticating: string
+      mcpReauthBadge: string
+      mcpFailedBadge: string
       mcpReauthSuccess: string
       mcpReauthFailed: string
       runningInline: string
@@ -9664,12 +9679,18 @@ export const en: Messages = {
     },
     modelChange: 'Model changed from <from/> to <to/>',
     modelFallback: {
+      title: 'Model Fallback',
       switchedTo: 'Switched to {{model}}',
       switched: 'Switched model',
       localOnly: 'This response came from {{model}}',
+      localBadge: 'Fallback · {{model}}',
+      localBadgeGeneric: 'Local fallback',
+      localBody: 'Only this response used a fallback model ({{reason}}). Your session model is unchanged.',
       declined: '{{model}} declined',
       declinedNoModel: 'The model declined',
       noFallback: 'no fallback available',
+      declinedBody: 'No fallback model was available.',
+      declinedBodyWithReason: 'No fallback model was available ({{reason}}).',
       reason: {
         overloaded: 'primary model overloaded',
         server_error: 'a server error',
@@ -9747,6 +9768,13 @@ export const en: Messages = {
       diskFull: 'the disk is full', quotaFull: 'the disk quota is exhausted', writeFailed: 'a storage write failed',
       storageFailure: 'Could not save {{targets}} because {{reason}}.',
       resumeWarning: 'Resuming affected sessions may omit part of the conversation.',
+      storageBadge: 'Storage Warning',
+      warningBadge: '{{source}} Warning',
+      suggestionBadge: '{{source}} Suggestion',
+      noticeBadge: '{{source}} Notice',
+    },
+    pluginNotice: {
+      errorBadge: 'Plugin Error',
     },
     error: {
       detailsToggle: 'Error Details',
@@ -9846,6 +9874,8 @@ export const en: Messages = {
       mcpSignIn: 'Sign in to {{name}}',
       mcpStartupFailed: 'MCP server {{name}} failed to start',
       mcpReauthenticating: 'Waiting for authorization…',
+      mcpReauthBadge: 'MCP Sign-in Required',
+      mcpFailedBadge: 'MCP Startup Failed',
       mcpReauthSuccess: 'Re-authenticated {{name}}',
       mcpReauthFailed: 'Re-authentication failed for {{name}}',
       runningInline: 'Running…',

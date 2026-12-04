@@ -18,25 +18,27 @@ export { parseCompactMarker, parseTurnMetaMarker, isRedundantTurnSummaryMarker, 
  * render as standalone indicators. They must never take `isLastAssistant` from
  * the actual reply, regardless of where snapshot reconciliation places them.
  */
+export function isAssistantTurnMessage(message: ChatMessage): boolean {
+  return message.role === 'assistant'
+    && !parseCompactMarker(message)
+    && !parseTurnMetaMarker(message)
+    // A model-fallback notice is appended mid-turn, below the reply that is
+    // still streaming; letting it claim the tail renders that reply as done.
+    && !message.metadata?.modelFallback
+    // A plugin's notice can land below a reply that is still streaming.
+    && !message.metadata?.pluginNotice
+    && !message.metadata?.systemNotice
+    // A bot's host rows (learned, results) land between turns, never as one.
+    && !message.metadata?.botNotice
+    // A spoken reply is complete the moment it is transcribed. Letting one at the
+    // tail claim this would take the spinner off the Codex turn actually running.
+    && !isRealtimeVoiceMessage(message)
+}
+
 export function findLastAssistantMessageId(
   messages: readonly ChatMessage[],
 ): string | undefined {
-  return messages.findLast(
-    (message) => message.role === 'assistant'
-      && !parseCompactMarker(message)
-      && !parseTurnMetaMarker(message)
-      // A model-fallback notice is appended mid-turn, below the reply that is
-      // still streaming; letting it claim the tail renders that reply as done.
-      && !message.metadata?.modelFallback
-      // A plugin's notice can land below a reply that is still streaming.
-      && !message.metadata?.pluginNotice
-      && !message.metadata?.systemNotice
-      // A bot's host rows (learned, results) land between turns, never as one.
-      && !message.metadata?.botNotice
-      // A spoken reply is complete the moment it is transcribed. Letting one at the
-      // tail claim this would take the spinner off the Codex turn actually running.
-      && !isRealtimeVoiceMessage(message),
-  )?.id
+  return messages.findLast(isAssistantTurnMessage)?.id
 }
 
 /** Shared “Summary:” / “Recap:” chrome — same label weight and colon on both surfaces. */

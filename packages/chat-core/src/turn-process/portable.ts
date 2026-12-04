@@ -10,16 +10,15 @@ import { isHiddenToolBlock } from './media-tools'
  * is exactly what the view collapses.
  */
 
-function isOffTranscript(block: ContentBlock, failed: boolean): boolean {
+function isOffTranscript(block: ContentBlock): boolean {
   // The decision queue asks an async question; the answer bubble keeps it.
   if (block.type === 'text') return Boolean(block.codexAsyncQuestions?.length)
-  // A failed turn's footer reports its error once.
-  return failed && block.type === 'notice' && block.level === 'error'
+  return block.type === 'notice' && block.level === 'error'
 }
 
 /** Whether an assistant turn leaves `block` out of its body. */
-export function isOffTranscriptBlock(block: ContentBlock, message: Pick<ChatMessage, 'status'>): boolean {
-  return isOffTranscript(block, message.status === 'error')
+export function isOffTranscriptBlock(block: ContentBlock, _message?: Pick<ChatMessage, 'status'>): boolean {
+  return isOffTranscript(block)
 }
 
 /**
@@ -27,9 +26,8 @@ export function isOffTranscriptBlock(block: ContentBlock, message: Pick<ChatMess
  * so memoized grouping keeps its identity.
  */
 export function turnDisplayContent(message: Pick<ChatMessage, 'content' | 'status'>): ContentBlock[] {
-  const failed = message.status === 'error'
-  return message.content.some(block => isOffTranscript(block, failed))
-    ? message.content.filter(block => !isOffTranscript(block, failed))
+  return message.content.some(isOffTranscript)
+    ? message.content.filter(block => !isOffTranscript(block))
     : message.content
 }
 

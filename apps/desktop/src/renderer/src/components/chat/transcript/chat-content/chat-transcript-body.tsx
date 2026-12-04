@@ -23,9 +23,11 @@ import { useQueuedSteeringStore } from '@/stores/queued-steering'
 import {
   ChatMessage,
   CompactingIndicator,
-  CompactErrorIndicator,
   RecappingIndicator,
 } from '../ChatMessage'
+import { OrphanFooterNoticeRow } from '@superone/chat-view/presenters/FooterNoticeBadge'
+import { buildCompactErrorFooterItem, partitionFooterNotices } from '@superone/chat-view/presenters/footer-notices'
+import { tryCopy } from '@/lib/clipboard'
 import { ChatSuggestions } from '../../chat-suggestions/ChatSuggestions'
 import { SideChatEmptyState } from '../SideChatEmptyState'
 import { BotEmptyState } from '@/components/bots/BotEmptyState'
@@ -216,6 +218,14 @@ export function ChatTranscriptBody({
     return partitionPlacedRows(placed, ids)
   }, [modUiAvailable, placed, rows])
 
+  const footerNoticePlan = useMemo(
+    () => partitionFooterNotices(displayMessages, {
+      compactError: !isCompacting ? compactError : null,
+      disabled: isBotDm,
+    }),
+    [displayMessages, isCompacting, compactError, isBotDm],
+  )
+
   const virtualItems = useMemo(
     () => buildVirtualTranscriptItems({
       rows,
@@ -238,6 +248,9 @@ export function ChatTranscriptBody({
       retryTargetMessageId,
       apiRetry,
       onRetry,
+      footerNoticePlan,
+      compactError,
+      dismissCompactError,
     }),
     [
       rows,
@@ -260,6 +273,9 @@ export function ChatTranscriptBody({
       retryTargetMessageId,
       apiRetry,
       onRetry,
+      footerNoticePlan,
+      compactError,
+      dismissCompactError,
     ],
   )
 
@@ -340,7 +356,9 @@ export function ChatTranscriptBody({
                   </div>
                 ))}
                 {isCompacting && <CompactingIndicator startedAt={compactingStartedAt} />}
-                {!isCompacting && compactError && <CompactErrorIndicator error={compactError} onDismiss={dismissCompactError} />}
+                {!isBotDm && !isCompacting && compactError && footerNoticePlan.compactErrorTargetId === null && (
+                  <OrphanFooterNoticeRow items={[buildCompactErrorFooterItem(compactError, t, dismissCompactError)]} onCopy={tryCopy} />
+                )}
                 {isRecapping && <RecappingIndicator />}
                 <InlineModPlaced rows={[...placedStart, ...anchoredPlacedTail]} />
                 <RemoteTranscriptChrome edge="bottom" />

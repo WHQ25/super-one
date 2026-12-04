@@ -1,14 +1,18 @@
 import { type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { BotNoticeRow } from '@superone/chat-view/presenters/BotNoticeRow'
 import { BotDmMessageRow, hasBotDmVisibleContent } from './BotDmMessageRow'
 import { SlotHoc } from '@superone/ui-slots/react'
 import type { ChatMessageRowSlotProps } from '@/lib/ui-slots'
 import { ModPlacedRows } from '@superone/chat-view/mod-ui'
 import type { ModPlacedRow } from '@superone/shared/mod-ui'
-import type { ChatMessage as ChatMessageModel, ModelOption } from '@superone/shared/agent-types'
+import type { ChatMessage as ChatMessageModel, ModelOption, PluginNoticeMeta } from '@superone/shared/agent-types'
 import type { TranscriptRow } from '@superone/shared/transcript-segments'
 import { SystemNoticeRow } from '@superone/chat-view/presenters/SystemNoticeRow'
+import { OrphanFooterNoticeRow } from '@superone/chat-view/presenters/FooterNoticeBadge'
+import { buildPluginErrorFooterItem, type PartitionedFooterNotices } from '@superone/chat-view/presenters/footer-notices'
 import { MessageDateSeparator } from '@superone/chat-view/presenters/MessageTime'
+import { tryCopy } from '@/lib/clipboard'
 import type { PerSessionState } from '@/stores/chat-store/types'
 import type { BotSummary } from '@superone/shared/bot'
 import {
@@ -37,6 +41,17 @@ function PassthroughMessageRow({ children }: ChatMessageRowSlotProps): ReactNode
   return children
 }
 
+function OrphanPluginErrorNoticeRow({ meta, text, messageId }: { meta: PluginNoticeMeta; text: string; messageId: string }) {
+  const { t } = useTranslation()
+  return (
+    <OrphanFooterNoticeRow
+      items={[buildPluginErrorFooterItem(messageId, meta, text, t)]}
+      onCopy={tryCopy}
+      dataAttr={{ 'data-plugin-notice': meta.plugin }}
+    />
+  )
+}
+
 export interface BuildVirtualItemsParams {
   rows: TranscriptRow[]
   foldedBotReplies: ReadonlySet<string>
@@ -58,6 +73,9 @@ export interface BuildVirtualItemsParams {
   retryTargetMessageId?: string
   apiRetry: PerSessionState['apiRetry']
   onRetry: () => void
+  footerNoticePlan: PartitionedFooterNotices
+  compactError: string | null
+  dismissCompactError: () => void
 }
 
 export function buildVirtualTranscriptItems({
@@ -81,25 +99,16 @@ export function buildVirtualTranscriptItems({
   retryTargetMessageId,
   apiRetry,
   onRetry,
+  footerNoticePlan,
+  compactError,
+  dismissCompactError,
 }: BuildVirtualItemsParams): VirtualTranscriptItem[] {
   const result: VirtualTranscriptItem[] = []
   for (const row of rows) {
-    if (foldedBotReplies.has(row.source.id)) continue
+    if (foldedBotReplies.has(row.source.id) || footerNoticePlan.foldedIds.has(row.source.id)) continue
     const msg = row.message
     let content: ReactNode = null
-    if (msg.metadata?.systemNotice) {
-      content = (
-        <div key={msg.id} data-message-id={row.id} className="chat-message-wrapper">
-          <SystemNoticeRow meta={msg.metadata.systemNotice} text={msg.content[0]?.type === 'text' ? msg.content[0].text : ''} />
-        </div>
-      )
-    } else if (msg.metadata?.modelFallback) {
-      content = (
-        <div key={msg.id} data-message-id={row.id} className="chat-message-wrapper">
-          <ModelFallbackRow meta={msg.metadata.modelFallback} models={modelCatalog} />
-        </div>
-      )
-    } else if (msg.metadata?.botNotice) {
+    if (msg.metadata?.botNotice) {
       content = (
         <div key={msg.id} data-message-id={row.id} className="chat-message-wrapper">
           <BotNoticeRow
@@ -110,11 +119,25 @@ export function buildVirtualTranscriptItems({
           />
         </div>
       )
+    } else if (msg.metadata?.systemNotice) {
+      content = (
+        <div key={msg.id} data-message-id={row.id} className="chat-message-wrapper">
+          <SystemNoticeRow meta={msg.metadata.systemNotice} text={msg.content[0]?.type === 'text' ? msg.content[0].text : ''} onCopy={tryCopy} />
+        </div>
+      )
+    } else if (msg.metadata?.modelFallback) {
+      content = (
+        <div key={msg.id} data-message-id={row.id} className="chat-message-wrapper">
+          <ModelFallbackRow id={msg.id} meta={msg.metadata.modelFallback} models={modelCatalog} onCopy={tryCopy} />
+        </div>
+      )
     } else if (msg.metadata?.pluginNotice) {
       const text = msg.content[0]?.type === 'text' ? msg.content[0].text : ''
       content = (
         <div key={msg.id} data-message-id={row.id} className="chat-message-wrapper">
-          <PluginNoticeRow meta={msg.metadata.pluginNotice} text={text} />
+          {msg.metadata.pluginNotice.level === 'error'
+            ? <OrphanPluginErrorNoticeRow meta={msg.metadata.pluginNotice} text={text} messageId={msg.id} />
+            : <PluginNoticeRow meta={msg.metadata.pluginNotice} text={text} />}
         </div>
       )
     } else {
@@ -193,6 +216,10 @@ export function buildVirtualTranscriptItems({
                     followingMessage={row.following}
                     segmentId={row.id}
                     anchors={row.anchors}
+                    attachedNotices={row.final ? footerNoticePlan.attachedByAssistantId.get(row.source.id) : undefined}
+                    modelCatalog={modelCatalog}
+                    compactError={row.final && footerNoticePlan.compactErrorTargetId === row.source.id ? compactError : null}
+                    onDismissCompactError={row.final && footerNoticePlan.compactErrorTargetId === row.source.id ? dismissCompactError : undefined}
                   />
                 </SlotHoc>
                 {placedAfterRow && <InlineModPlaced rows={placedAfterRow} />}

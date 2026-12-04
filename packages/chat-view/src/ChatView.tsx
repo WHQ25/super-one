@@ -20,23 +20,25 @@ import {
   type ErrorInfo,
   type ReactNode,
 } from 'react'
+import { useTranslation } from 'react-i18next'
 import type { AgentStatus, ChatMessage, Locale } from '@superone/shared/agent-types'
 import { Loader2 } from 'lucide-react'
 import {
-  CompactErrorIndicator,
   CompactIndicator,
   CompactingIndicator,
   findLastAssistantMessageId,
   RecappingIndicator,
   TurnMetaIndicator,
 } from './presenters/ChatMessageIndicators'
+import { OrphanFooterNoticeRow } from './presenters/FooterNoticeBadge'
+import { buildCompactErrorFooterItem, partitionFooterNotices } from './presenters/footer-notices'
 import { transcriptRow } from './transcript-rows'
 import { dateSeparators } from './presenters/message-time'
 import { MessageDateSeparator } from './presenters/MessageTime'
 import { pendingTurnMessage, sessionFooterTarget, ZERO_TURN_TOKENS } from './presenters/turn-footer-model'
 import { CHAT_WINDOW, initialChatWindow, loadPreviousChatWindow, loadNextChatWindow, normalizeChatWindow, type ChatWindowRange } from './chat-window'
 import { exitMcpAppFullscreen, forgetMcpAppArrivals, noteMcpAppArrivals } from './mcp-app-document'
-import { installHostBridge, postHost, requestNativeAsync } from './bridge'
+import { installHostBridge, postHost, requestNative, requestNativeAsync } from './bridge'
 import { MobileModBackdrop, MobileModPanes, MobileModUiProvider, useMobileModClient } from './mod-ui/MobileModUi'
 import { ModPlacedRows, partitionPlacedRows, useModUiState } from './mod-ui'
 import { BottomDock } from './BottomDock'
@@ -235,7 +237,13 @@ function needsEarlierPage(view: ViewState): boolean {
 
 }
 
+function copyNativeText(text: string): boolean {
+  requestNative('copyText', { text })
+  return true
+}
+
 export function ChatView() {
+  const { t } = useTranslation()
   const [scheduledSend, setScheduledSend] = useState<ScheduledSendView | null>(null)
   const [state, setState] = useState<ViewState>(() => ({ ...EMPTY_STATE, scheme: initialDocumentScheme(document.documentElement) }))
   useEffect(invalidateSessionLinkMetadata, [state.session.sourceEnvironmentId])
@@ -734,6 +742,17 @@ export function ChatView() {
     const index = sourcePositions.get(row.source.id)!
     return index >= state.range.start && index < shownEnd
   })
+  const mountedAssistantIds = useMemo(
+    () => new Set(visible.filter(row => row.final).map(row => row.source.id)),
+    [visible],
+  )
+  const footerNoticePlan = useMemo(
+    () => partitionFooterNotices(state.messages, {
+      compactError: !state.session.isCompacting ? state.session.compactError : null,
+      mountedAssistantIds,
+    }),
+    [state.messages, state.session.isCompacting, state.session.compactError, mountedAssistantIds],
+  )
   const asyncQuestion = useMemo(() => codexAsyncQuestionQueue({ messages: state.messages, pendingAsyncQuestions: state.session.pendingAsyncQuestions })[0], [state.messages, state.session.pendingAsyncQuestions])
   // Compact / turn-meta markers do not own the current turn's status.
   const lastAssistantId = findLastAssistantMessageId(state.messages)
@@ -804,6 +823,7 @@ export function ChatView() {
           ? <div className="flex justify-center py-12 text-muted-foreground" role="status" data-testid="initial-loading"><Loader2 className="size-5 animate-spin" aria-hidden /></div>
           : <TranscriptEmptyState state={state.emptyState} locale={state.locale} />)
         : visible.map((row) => {
+          if (footerNoticePlan.foldedIds.has(row.source.id)) return null
           const message = row.message
           const display = transcriptRow(message, state.messages)
           if (display.kind === 'hidden') return null
@@ -834,6 +854,8 @@ export function ChatView() {
               sessionStreaming={sessionStreaming}
               streamingTokens={state.session.streamingTokens}
               apiRetry={row.source.id === retryTarget?.message.id && row.final ? state.session.apiRetry : undefined}
+              attachedNotices={row.final ? footerNoticePlan.attachedByAssistantId.get(row.source.id) : undefined}
+              compactError={row.final && footerNoticePlan.compactErrorTargetId === row.source.id ? state.session.compactError : null}
               projectPath={state.session.projectPath} sourceEnvironmentId={state.session.sourceEnvironmentId}
               hideCopyActions={isRealtimeVoiceMessage(message)}
               promptKeywords={promptKeywords}
@@ -864,7 +886,9 @@ export function ChatView() {
           scheme={state.scheme} mentionArtwork={state.mentionArtwork} projectPath={state.session.projectPath} />
       )}
       {state.session.isCompacting && <CompactingIndicator startedAt={state.session.compactingStartedAt} />}
-      {state.session.compactError && <CompactErrorIndicator error={state.session.compactError} />}
+      {!state.session.isCompacting && state.session.compactError && footerNoticePlan.compactErrorTargetId === null && (
+        <OrphanFooterNoticeRow items={[buildCompactErrorFooterItem(state.session.compactError, t)]} onCopy={copyNativeText} />
+      )}
       {state.session.isRecapping && <RecappingIndicator />}
       {!moreAfter && <PortableScheduledResumeCard state={scheduledSend} locale={state.locale} />}
       <MobilePlacedTranscriptRows visibleIds={visible.map((r) => r.source.id)} />

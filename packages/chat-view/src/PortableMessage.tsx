@@ -4,7 +4,7 @@ import { memo, useMemo } from 'react'
 import { isCodexAsyncAnswer, isDismissedCodexAsyncAnswer } from '@superone/shared/codex-async-question'
 import { useTranslation } from 'react-i18next'
 import type { ChatMessage, CodexAsyncUserInputQuestion, ContentBlock } from '@superone/shared/agent-types'
-import { CircleStop, Puzzle, RefreshCw, TriangleAlert } from 'lucide-react'
+import { CircleStop, Puzzle } from 'lucide-react'
 import { ChatMessagePresenter } from './presenters/ChatMessage'
 import { TurnSummaryAboveFooter } from './presenters/ChatMessageIndicators'
 import { collaborationLabelKey, isModelOnlyWakeMessage } from './presenters/collaboration-label'
@@ -34,6 +34,14 @@ import { useUserMessageMenu } from './use-user-message-menu'
 import { SendFailureResendButton } from './presenters/SendFailureResendButton'
 import { requestNative } from './bridge'
 import { SystemNoticeRow } from './presenters/SystemNoticeRow'
+import { OrphanFooterNoticeRow } from './presenters/FooterNoticeBadge'
+import { buildPluginErrorFooterItem } from './presenters/footer-notices'
+import { ModelFallbackRow } from './presenters/ModelFallbackRow'
+
+function copyNativeText(text: string): boolean {
+  requestNative('copyText', { text })
+  return true
+}
 
 type PendingPermission = NonNullable<ReductionProjection['pendingPermission']>
 
@@ -107,6 +115,8 @@ export const PortableMessage = memo(function PortableMessage({
   hideCopyActions = false,
   promptKeywords = NO_KEYWORDS,
   asyncQuestions,
+  attachedNotices,
+  compactError,
 }: {
   message: ChatMessage
   segmentId?: string
@@ -133,6 +143,8 @@ export const PortableMessage = memo(function PortableMessage({
   /** The prompt keywords the session's harness acts on. */
   promptKeywords?: readonly PromptKeyword[]
   asyncQuestions?: CodexAsyncUserInputQuestion[]
+  attachedNotices?: readonly ChatMessage[]
+  compactError?: string | null
 }) {
   const { t } = useTranslation()
   const isUser = message.role === 'user'
@@ -170,31 +182,28 @@ export const PortableMessage = memo(function PortableMessage({
   const body = botNotice
     ? <BotNoticeRow meta={botNotice} />
     : systemNotice
-    ? <SystemNoticeRow meta={systemNotice} text={message.content[0]?.type === 'text' ? message.content[0].text : ''} />
+    ? <SystemNoticeRow meta={systemNotice} text={message.content[0]?.type === 'text' ? message.content[0].text : ''} onCopy={copyNativeText} />
     : fallback
-    ? (
-      <div className="my-1 flex items-start gap-2 rounded-md border border-border/60 bg-muted/30 px-2 py-1.5 text-xs">
-        <RefreshCw className="mt-0.5 size-3 shrink-0" />
-        <span>
-          {fallback.outcome === 'declined' ? 'Model declined' : 'Model switched'}
-          {fallback.fromModel ? ` from ${fallback.fromModel}` : ''}
-          {fallback.toModel ? ` to ${fallback.toModel}` : ''}
-        </span>
-      </div>
-    )
+    ? <ModelFallbackRow id={message.id} meta={fallback} onCopy={copyNativeText} />
     : pluginNotice
-    ? (
-      <div className="my-1 flex items-start gap-2 px-0.5 text-xs text-muted-foreground" role="note">
-        {pluginNotice.level === 'error'
-          ? <TriangleAlert className="mt-0.5 size-3 shrink-0 text-error" />
-          : <Puzzle className="mt-0.5 size-3 shrink-0" />}
-        <span className="min-w-0 break-words">
-          <span className="font-medium">{pluginNotice.plugin}</span>
-          {' '}
-          {message.content[0]?.type === 'text' ? message.content[0].text : ''}
-        </span>
-      </div>
-    )
+    ? pluginNotice.level === 'error'
+      ? (
+        <OrphanFooterNoticeRow
+          items={[buildPluginErrorFooterItem(message.id, pluginNotice, message.content[0]?.type === 'text' ? message.content[0].text : '', t)]}
+          onCopy={copyNativeText}
+          dataAttr={{ 'data-plugin-notice': pluginNotice.plugin }}
+        />
+      )
+      : (
+        <div className="my-1 flex items-start gap-2 px-0.5 text-xs text-muted-foreground" role="note">
+          <Puzzle className="mt-0.5 size-3 shrink-0" />
+          <span className="min-w-0 break-words">
+            <span className="font-medium">{pluginNotice.plugin}</span>
+            {' '}
+            {message.content[0]?.type === 'text' ? message.content[0].text : ''}
+          </span>
+        </div>
+      )
     : delegation
       ? <RealtimeDelegationBody delegation={delegation} />
       : isUser
@@ -254,11 +263,14 @@ export const PortableMessage = memo(function PortableMessage({
           turnSummary={showFooter && message.metadata?.turnSummary
             ? <TurnSummaryAboveFooter summary={message.metadata.turnSummary} />
             : undefined}
-          assistantFooter={isUser || systemNotice || !showFooter
+          assistantFooter={isUser || systemNotice || pluginNotice || fallback || botNotice || !showFooter
             ? undefined
             : (
               <PortableTurnFooter
                 message={message}
+                sourceMessage={sourceMessage}
+                attachedNotices={attachedNotices}
+                compactError={compactError}
                 isStreaming={isStreaming}
                 pendingTurn={pendingTurn}
                 apiRetry={apiRetry}

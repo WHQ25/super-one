@@ -29,7 +29,6 @@ vi.mock('../ChatMessage', () => ({
   ),
   CompactingIndicator: () => null,
   CompactIndicator: () => null,
-  CompactErrorIndicator: () => null,
   parseCompactMarker: () => null,
   parseTurnMetaMarker: () => null,
   isRedundantTurnSummaryMarker: () => false,

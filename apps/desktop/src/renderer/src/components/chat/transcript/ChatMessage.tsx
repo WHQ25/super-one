@@ -1,4 +1,4 @@
-import type { ChatMessage as ChatMessageType, AgentStatus, ContentBlock, ImageGenerationItem, VideoGenerationItem } from '@superone/shared/agent-types'
+import type { ChatMessage as ChatMessageType, AgentStatus, ContentBlock, ImageGenerationItem, ModelOption, VideoGenerationItem } from '@superone/shared/agent-types'
 import { ModMessageScope } from '@superone/chat-view/mod-ui'
 import { useMemo, memo } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -87,6 +87,10 @@ interface ChatMessageProps {
   hideCopyActions?: boolean
   /** Transcript segments opening inside this row (see `transcriptView`). */
   anchors?: ReadonlyMap<ContentBlock, string>
+  attachedNotices?: readonly ChatMessageType[]
+  modelCatalog?: readonly ModelOption[]
+  compactError?: string | null
+  onDismissCompactError?: () => void
 }
 
 // Keep file-link resolution and parsed media rendering scoped to this text block.
@@ -155,6 +159,10 @@ export const ChatMessage = memo(function ChatMessage({
   hideUserActions,
   hideCopyActions,
   anchors,
+  attachedNotices,
+  modelCatalog,
+  compactError,
+  onDismissCompactError,
 }: ChatMessageProps) {
   const { t } = useTranslation()
   const scope = useSessionScope()
@@ -228,6 +236,11 @@ export const ChatMessage = memo(function ChatMessage({
   const assistantFooter = !isUser && showFooter ? (
     <DurationFooter
       message={message}
+      sourceMessage={sourceMessage}
+      attachedNotices={attachedNotices}
+      models={modelCatalog}
+      compactError={compactError}
+      onDismissCompactError={onDismissCompactError}
       copyText={assistantCopyText}
       parentIsStreaming={isStreaming}
       pendingTurn={pendingTurn}

@@ -172,4 +172,40 @@ describe('portable session runtime footer', () => {
     expect(html).not.toContain('271.3k')
     expect(html).not.toContain('17.2k')
   })
+
+  it('renders Codex failed MCP server, inline error notice, attached systemNotice, and compactError in the portable footer', () => {
+    const message = turn({
+      status: 'complete',
+      content: [
+        { type: 'text', text: 'Answer text' },
+        { type: 'notice', id: 'inline-1', level: 'error', text: 'strict review required' },
+      ],
+      metadata: {
+        codex: {
+          threadId: 't',
+          usage: null,
+          items: [],
+          mcpStartup: [{ name: 'linear', status: 'failed', failureReason: 'reauthenticationRequired' }],
+        },
+      },
+    })
+    const attachedNotice: ChatMessage = {
+      id: 'sn-1',
+      role: 'assistant',
+      status: 'complete',
+      providerId: 'system',
+      createdAt: '2026-09-14T00:00:00.000Z',
+      content: [{ type: 'text', text: 'disk full' }],
+      metadata: { systemNotice: { source: 'Claude Code', kind: 'storage', level: 'warning', code: 'ENOSPC', details: { lost: ['transcript'] } } },
+    }
+    const html = render(message, {
+      attachedNotices: [attachedNotice],
+      compactError: 'context too small',
+    })
+    expect(html).not.toContain('strict review required')
+    expect(html).toContain('Error')
+    expect(html).toContain('MCP Sign-in Required')
+    expect(html).toContain('Storage Warning')
+    expect(html).toContain('Compaction failed')
+  })
 })

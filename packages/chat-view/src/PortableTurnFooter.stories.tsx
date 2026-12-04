@@ -82,3 +82,62 @@ export const WithoutUsage: Story = {
   args: { withUsage: false },
   play: CodexExpanded.play,
 }
+
+export const WithUnifiedNotices: Story = {
+  render: (_args, context) => {
+    const scheme = context.globals.theme ?? 'light'
+    const message: ChatMessage = {
+      id: 'unified-turn',
+      role: 'assistant',
+      status: 'complete',
+      providerId: 'codex',
+      createdAt: '2026-09-14T00:00:00.000Z',
+      content: [
+        { type: 'text', text: 'I finished applying the patch, though several runtime notices were emitted.' },
+        { type: 'notice', id: 'inline-1', level: 'error', text: 'Codex requires strict safety review for this turn.' },
+      ],
+      metadata: {
+        durationMs: 24_000,
+        consumedTokens: { input: 540, output: 738 },
+        codex: {
+          threadId: 'thread',
+          usage: null,
+          items: [],
+          mcpStartup: [{ name: 'linear', status: 'failed', failureReason: 'reauthenticationRequired' }],
+        },
+      },
+    }
+    const attached: ChatMessage[] = [
+      {
+        id: 'sn-storage',
+        role: 'assistant',
+        status: 'complete',
+        providerId: 'system',
+        createdAt: '2026-09-14T00:00:01.000Z',
+        content: [{ type: 'text', text: 'disk full' }],
+        metadata: {
+          systemNotice: {
+            source: 'Claude Code',
+            kind: 'storage',
+            level: 'warning',
+            code: 'ENOSPC',
+            details: { lost: ['transcript'], transcriptSessionIds: ['current-session'] },
+          },
+        },
+      },
+    ]
+    return (
+      <div className="max-w-full p-3" style={{ width: 390 }}>
+        <PortableMessage
+          message={message}
+          attachedNotices={attached}
+          compactError="context too small"
+          scheme={scheme}
+          pendingPermission={null}
+          isLastAssistant
+          sessionStreaming={false}
+        />
+      </div>
+    )
+  },
+}

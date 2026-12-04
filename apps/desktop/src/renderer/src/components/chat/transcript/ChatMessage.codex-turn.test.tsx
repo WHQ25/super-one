@@ -172,7 +172,7 @@ describe('Codex turns in the shared turn body', () => {
     expect(screen.getByText('Waiting for your pick.')).toBeTruthy()
   })
 
-  it('keeps non-terminal Codex error items visible', () => {
+  it('moves non-terminal Codex error items into the footer badge popover', () => {
     render(
       <CodexTurn
         message={createMessage({
@@ -192,6 +192,8 @@ describe('Codex turns in the shared turn body', () => {
       />,
     )
 
+    expect(screen.queryByText('strict review required')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Error' }))
     expect(screen.getByText('strict review required')).toBeTruthy()
   })
 

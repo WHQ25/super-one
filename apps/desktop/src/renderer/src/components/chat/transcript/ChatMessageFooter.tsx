@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { SlotList } from '@superone/ui-slots/react'
 import '@/lib/ui-slots'
 import { ModSite, spinnerProps, stringProp, type SpinnerMode } from '@superone/chat-view/mod-ui'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, ArrowDown, ArrowUp, Check, Clock, Copy, Loader2 } from 'lucide-react'
 import { SpeakReplyButton } from './SpeakReplyButton'
-import type { ChatMessage } from '@superone/shared/agent-types'
+import type { ChatMessage, ModelOption } from '@superone/shared/agent-types'
 import { cn } from '@superone/ui/lib/utils'
 import { toast } from 'sonner'
 import { useShallow } from 'zustand/react/shallow'
@@ -16,6 +16,8 @@ import { isRealtimeVoiceMessage } from '../realtime/codex-realtime-messages'
 import { useStallLevel, getStallColor } from '@/lib/stall-utils'
 import { tryCopy } from '@/lib/clipboard'
 import { ApiRetryIndicator } from '@superone/chat-view/presenters/ChatMessageIndicators'
+import { FooterNoticeBadge } from '@superone/chat-view/presenters/FooterNoticeBadge'
+import { collectTurnFooterNotices } from '@superone/chat-view/presenters/footer-notices'
 import { MessageErrorBadge } from './MessageErrorBadge'
 import { MessageTimestamp } from '@superone/chat-view/presenters/MessageTime'
 import {
@@ -72,6 +74,11 @@ const STATIC_FOOTER = { isCompacting: false, pendingApproval: false, streamingTo
 
 export function DurationFooter({
   message,
+  sourceMessage,
+  attachedNotices,
+  models,
+  compactError,
+  onDismissCompactError,
   copyText,
   parentIsStreaming,
   pendingTurn,
@@ -80,6 +87,11 @@ export function DurationFooter({
   className,
 }: {
   message: ChatMessage
+  sourceMessage?: ChatMessage
+  attachedNotices?: readonly ChatMessage[]
+  models?: readonly ModelOption[]
+  compactError?: string | null
+  onDismissCompactError?: () => void
   copyText?: string
   parentIsStreaming: boolean
   pendingTurn?: PendingTurnPhase
@@ -87,7 +99,7 @@ export function DurationFooter({
   onRetry?: () => void
   className?: string
 }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const activeProject = useChatStore((s) => s.activeProject)
   const sessionApiProviderId = useActiveSession((s) => s.apiProviderId)
   const runningSlashCommand = useActiveSession((s) => s.runningSlashCommand)
@@ -187,8 +199,6 @@ export function DurationFooter({
   const { errorInfo, terminalReason } = footer
   const showError = footer.showError && !apiRetry
   const showTerminalReason = footer.showTerminalReason && !apiRetry
-  const mcpStartup = message.metadata?.codex?.mcpStartup
-  const mcpServers = mcpStartup ?? []
   // A local slash command (/code-review) can run for minutes emitting nothing at
   // all — no text, no tools — so without this the turn is indistinguishable from
   // a hang. The footer already owns this "nothing to show yet, but work is
@@ -197,10 +207,20 @@ export function DurationFooter({
   // count: a streaming turn opens with an empty block before the first token lands.
   const hasTurnOutput = turnHasOutput(message)
   const startup = mcpStartupProgress(message, isStreaming)
-  const failedMcp = mcpServers.filter((s) => s.status === 'failed')
-  const showMcpFailure = !isStreaming && failedMcp.length > 0
+  const footerNotices = collectTurnFooterNotices({
+    message,
+    sourceMessage,
+    isStreaming,
+    attachedMessages: attachedNotices,
+    models,
+    compactError,
+    onDismissCompactError,
+    mcpReauth: { busy: reauthBusy, onReauth: handleReauth },
+    t,
+    language: i18n.language,
+  })
   const showSlashCommand = !apiRetry && !pendingTurn && isStreaming && !!runningSlashCommand && !hasTurnOutput
-  if (!apiRetry && !showActivity && !showDuration && !hasTokens && !showCopy && !showTerminalReason && !showError && !startup && !showMcpFailure && !showSlashCommand) return null
+  if (!apiRetry && !showActivity && !showDuration && !hasTokens && !showCopy && !showTerminalReason && !showError && !startup && footerNotices.length === 0 && !showSlashCommand) return null
 
   if (apiRetry) {
     return (
@@ -284,33 +304,16 @@ export function DurationFooter({
         {showTerminalReason && (
           <>
             {(showDuration || hasTokens) && <span>·</span>}
-            <AlertTriangle className="size-3" />
+            <AlertTriangle className="size-3 text-warning" />
             <span>{formatTerminalReason(terminalReason!)}</span>
           </>
         )}
-        {showMcpFailure && (() => {
-          const reauthServers = failedMcp.filter((s) => s.failureReason === 'reauthenticationRequired')
-          return (
-            <>
-              {(showDuration || hasTokens || showTerminalReason || showError) && <span>·</span>}
-              <AlertTriangle className="size-3 text-warning" />
-              {reauthServers.length > 0 ? (
-                <button
-                  type="button"
-                  disabled={reauthBusy}
-                  onClick={() => handleReauth(reauthServers.map((s) => s.name))}
-                  className="text-warning underline-offset-2 hover:underline disabled:opacity-60"
-                >
-                  {reauthBusy
-                    ? t('chat.codex.mcpReauthenticating')
-                    : t('chat.codex.mcpNeedsReauth', { name: reauthServers.map((s) => s.name).join(', ') })}
-                </button>
-              ) : (
-                <span className="text-warning">{t('chat.codex.mcpStartupFailed', { name: failedMcp.map((s) => s.name).join(', ') })}</span>
-              )}
-            </>
-          )
-        })()}
+        {footerNotices.map((item, index) => (
+          <Fragment key={item.id}>
+            {(showActivity || showDuration || showSlashCommand || hasTokens || showError || showTerminalReason || index > 0) && <span>·</span>}
+            <FooterNoticeBadge item={item} onCopy={tryCopy} />
+          </Fragment>
+        ))}
         {!isStreaming && (showFork || message.metadata?.completedAt) && (
           <span className="pointer-events-none absolute top-0 left-full hidden h-4 items-center gap-1.5 pl-1.5 whitespace-nowrap group-hover/footer:pointer-events-auto group-hover/footer:flex has-[[data-state=open]]:pointer-events-auto has-[[data-state=open]]:flex">
             <MessageTimestamp iso={message.metadata?.completedAt} className="inline-flex h-4 items-center" />

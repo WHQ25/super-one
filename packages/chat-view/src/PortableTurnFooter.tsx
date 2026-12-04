@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, ArrowDown, ArrowUp, Check, Clock, Copy, Loader2 } from 'lucide-react'
 import type { ChatMessage } from '@superone/shared/agent-types'
 import { formatTokens } from '@superone/shared/format-tokens'
 import { cn } from '@superone/ui/lib/utils'
 import { MessageErrorBadge } from './presenters/MessageErrorBadge'
+import { FooterNoticeBadge } from './presenters/FooterNoticeBadge'
+import { collectTurnFooterNotices } from './presenters/footer-notices'
 import {
   formatTerminalReason,
   turnFooterModel,
@@ -59,6 +61,9 @@ function useElapsedMs(message: ChatMessage, isStreaming: boolean): number {
 
 export interface PortableTurnFooterProps {
   message: ChatMessage
+  sourceMessage?: ChatMessage
+  attachedNotices?: readonly ChatMessage[]
+  compactError?: string | null
   /** This turn is live AND the session is still producing it. */
   isStreaming: boolean
   pendingTurn?: PendingTurnPhase
@@ -79,6 +84,9 @@ export interface PortableTurnFooterProps {
  */
 export function PortableTurnFooter({
   message,
+  sourceMessage,
+  attachedNotices,
+  compactError,
   isStreaming: turnStreaming,
   pendingTurn,
   apiRetry,
@@ -86,7 +94,7 @@ export function PortableTurnFooter({
   streamingTokens,
   copyText,
 }: PortableTurnFooterProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const terminalRetry = !!apiRetry && apiRetry.phase !== undefined && apiRetry.phase !== 'retrying'
   const isStreaming = turnStreaming && !terminalRetry
   const showActivity = isStreaming || (!!apiRetry && !terminalRetry)
@@ -103,9 +111,18 @@ export function PortableTurnFooter({
     frozenTokens: frozenRef.current,
     elapsedMs: pendingTurn ? 0 : elapsedMs,
   })
+  const footerNotices = collectTurnFooterNotices({
+    message,
+    sourceMessage,
+    isStreaming,
+    attachedMessages: attachedNotices,
+    compactError,
+    t,
+    language: i18n.language,
+  })
   const [copied, setCopied] = useState<'copied' | 'copying' | 'failed' | false>(false)
   const showCopy = !isStreaming && Boolean(copyText)
-  if (footer.isEmpty && !showCopy && !showActivity && !apiRetry) return null
+  if (footer.isEmpty && footerNotices.length === 0 && !showCopy && !showActivity && !apiRetry) return null
 
   if (apiRetry) {
     return (
@@ -119,6 +136,7 @@ export function PortableTurnFooter({
   }
 
   const separator = <span aria-hidden>·</span>
+  const hasPrecedingMeta = showActivity || footer.showDuration || footer.hasTokens || footer.showError || footer.showTerminalReason
 
   return (
     <div data-pending-turn={pendingTurn} role={pendingTurn ? 'status' : undefined} aria-live={pendingTurn ? 'polite' : undefined} className={cn('mt-2 flex flex-wrap items-start gap-1.5 text-xs text-muted-foreground', message.metadata?.turnSummary && 'mt-1')}>
@@ -169,11 +187,17 @@ export function PortableTurnFooter({
         <>
           {(footer.showDuration || footer.hasTokens) && separator}
           <Meta>
-            <AlertTriangle className="size-3" />
+            <AlertTriangle className="size-3 text-warning" />
             <span>{formatTerminalReason(footer.terminalReason!)}</span>
           </Meta>
         </>
       )}
+      {footerNotices.map((item, index) => (
+        <Fragment key={item.id}>
+          {(hasPrecedingMeta || index > 0) && separator}
+          <FooterNoticeBadge item={item} onCopy={copyErrorText} />
+        </Fragment>
+      ))}
     </div>
   )
 }

@@ -1,11 +1,14 @@
 import type Database from 'better-sqlite3'
 import type { ChatMessage } from '@superone/shared/agent-types'
+import { normalizeSearchPhrase, stripMarkdownForSearch } from '@superone/shared/search-match'
 import { messageSearchText } from '@superone/shared/session-transcript-view'
 
 type SqliteLike = Pick<Database.Database, 'exec' | 'prepare'>
 
 const BACKFILL_DONE_KEY = 'search_index_backfill_done'
 const BACKFILL_CURSOR_KEY = 'search_index_backfill_cursor'
+const INDEX_VERSION_KEY = 'search_index_version'
+export const SEARCH_INDEX_VERSION = '2'
 const BACKFILL_BATCH_SIZE = 200
 const BACKFILL_TICK_MS = 25
 const BACKFILL_START_DELAY_MS = 1500
@@ -94,21 +97,28 @@ export function hasSearchFtsTable(db: SqliteLike): boolean {
   }
 }
 
-export function isSearchIndexBackfillComplete(db: SqliteLike): boolean {
+function readMetaValue(db: SqliteLike, key: string): string | undefined {
   try {
     const row = db
       .prepare('SELECT value FROM app_meta WHERE key = ?')
-      .get(BACKFILL_DONE_KEY) as { value?: string } | undefined
-    return row?.value === '1'
+      .get(key) as { value?: string } | undefined
+    return row?.value
   } catch {
-    return false
+    return undefined
   }
+}
+
+export function isSearchIndexBackfillComplete(db: SqliteLike): boolean {
+  return (
+    readMetaValue(db, BACKFILL_DONE_KEY) === '1'
+    && readMetaValue(db, INDEX_VERSION_KEY) === SEARCH_INDEX_VERSION
+  )
 }
 
 export function extractIndexedMessageBody(msg: ChatMessage): string {
   if (msg.role !== 'user' && msg.role !== 'assistant') return ''
   if (msg.providerId === 'system') return ''
-  const text = messageSearchText(msg).replace(/\s+/g, ' ').trim()
+  const text = stripMarkdownForSearch(messageSearchText(msg))
   if (!text) return ''
   return text.length > MAX_INDEXED_BODY_CHARS ? text.slice(0, MAX_INDEXED_BODY_CHARS) : text
 }
@@ -121,14 +131,16 @@ export function extractIndexedBodyFromJson(
   try {
     const parsed = JSON.parse(row.content_json) as { content?: ChatMessage['content'] } | ChatMessage['content']
     const content = Array.isArray(parsed) ? parsed : parsed?.content ?? []
-    const text = messageSearchText({
-      id: row.id,
-      role: row.role,
-      status: 'complete',
-      content,
-      createdAt: row.created_at,
-      providerId: row.provider_id ?? '',
-    }).replace(/\s+/g, ' ').trim()
+    const text = stripMarkdownForSearch(
+      messageSearchText({
+        id: row.id,
+        role: row.role,
+        status: 'complete',
+        content,
+        createdAt: row.created_at,
+        providerId: row.provider_id ?? '',
+      }),
+    )
     if (!text) return ''
     return text.length > MAX_INDEXED_BODY_CHARS ? text.slice(0, MAX_INDEXED_BODY_CHARS) : text
   } catch {
@@ -161,10 +173,8 @@ export function backfillSearchIndexBatch(
   if (!hasSearchIndexTable(db)) return { processed: 0, done: true }
   if (isSearchIndexBackfillComplete(db)) return { processed: 0, done: true }
 
-  const cursorRow = db
-    .prepare('SELECT value FROM app_meta WHERE key = ?')
-    .get(BACKFILL_CURSOR_KEY) as { value?: string } | undefined
-  const cursor = Number.parseInt(cursorRow?.value ?? '0', 10) || 0
+  const versionMismatch = readMetaValue(db, INDEX_VERSION_KEY) !== SEARCH_INDEX_VERSION
+  const cursor = versionMismatch ? 0 : (Number.parseInt(readMetaValue(db, BACKFILL_CURSOR_KEY) ?? '0', 10) || 0)
 
   const rows = db.prepare(`
     SELECT m.rowid AS row_num, m.id, m.session_id, m.role, m.created_at, m.content_json, m.provider_id
@@ -189,13 +199,21 @@ export function backfillSearchIndexBatch(
   `)
 
   if (rows.length === 0) {
-    upsertMeta.run(BACKFILL_DONE_KEY, '1')
+    db.transaction(() => {
+      upsertMeta.run(INDEX_VERSION_KEY, SEARCH_INDEX_VERSION)
+      upsertMeta.run(BACKFILL_DONE_KEY, '1')
+    })()
     return { processed: 0, done: true }
   }
 
-  const insert = db.prepare(`
-    INSERT OR IGNORE INTO search_message_texts (message_id, session_id, role, created_at, body)
+  const upsertIndex = db.prepare(`
+    INSERT INTO search_message_texts (message_id, session_id, role, created_at, body)
     VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT(message_id) DO UPDATE SET
+      role = excluded.role,
+      created_at = excluded.created_at,
+      body = excluded.body
+    WHERE search_message_texts.body <> excluded.body
   `)
 
   const lastRowId = rows[rows.length - 1]!.row_num
@@ -205,10 +223,11 @@ export function backfillSearchIndexBatch(
     for (const row of rows) {
       const body = extractIndexedBodyFromJson(row)
       if (!body) continue
-      insert.run(row.id, row.session_id, row.role, row.created_at, body)
+      upsertIndex.run(row.id, row.session_id, row.role, row.created_at, body)
     }
+    upsertMeta.run(INDEX_VERSION_KEY, SEARCH_INDEX_VERSION)
     upsertMeta.run(BACKFILL_CURSOR_KEY, String(lastRowId))
-    if (done) upsertMeta.run(BACKFILL_DONE_KEY, '1')
+    upsertMeta.run(BACKFILL_DONE_KEY, done ? '1' : '0')
   })
 
   tx()
@@ -237,8 +256,125 @@ export function scheduleSearchIndexBackfill(db: Database.Database): void {
   starter.unref?.()
 }
 
-export function buildFtsTrigramQuery(terms: readonly string[]): string | null {
+export function escapeSearchLike(value: string): string {
+  return value.replace(/[\\%_]/g, (ch) => `\\${ch}`)
+}
+
+function escapeFtsTerm(term: string): string {
+  return `"${term.replace(/"/g, '""')}"`
+}
+
+export function buildFtsPhraseQuery(phrase: string): string | null {
+  const normalized = normalizeSearchPhrase(phrase)
+  if (normalized.length < 3) return null
+  return escapeFtsTerm(normalized)
+}
+
+export function buildFtsTrigramQuery(
+  terms: readonly string[],
+  mode: 'and' | 'or' = 'and',
+): string | null {
   const ftsTerms = terms.filter((term) => term.length >= 3)
   if (ftsTerms.length === 0) return null
-  return ftsTerms.map((term) => `"${term.replace(/"/g, '""')}"`).join(' AND ')
+  const op = mode === 'or' ? ' OR ' : ' AND '
+  return ftsTerms.map(escapeFtsTerm).join(op)
+}
+
+export function canUseFtsForAllTerms(terms: readonly string[]): boolean {
+  return terms.length > 0 && terms.every((term) => term.length >= 3)
+}
+
+export function runFtsTieredQuery<T extends { message_id: string; fts_rank?: number }>(
+  terms: readonly string[],
+  fullQuery: string,
+  limit: number,
+  fetchCap: number,
+  execQuery: (ftsQuery: string, cap: number) => T[],
+): T[] {
+  const merged = new Map<string, T>()
+  const addRows = (rows: T[]) => {
+    for (const row of rows) {
+      const existing = merged.get(row.message_id)
+      if (!existing) {
+        merged.set(row.message_id, row)
+        continue
+      }
+      if (
+        typeof row.fts_rank === 'number'
+        && (typeof existing.fts_rank !== 'number' || row.fts_rank < existing.fts_rank)
+      ) {
+        merged.set(row.message_id, { ...existing, fts_rank: row.fts_rank })
+      }
+    }
+  }
+
+  if (terms.length > 1) {
+    const phraseQuery = buildFtsPhraseQuery(fullQuery)
+    if (phraseQuery) {
+      addRows(execQuery(phraseQuery, Math.min(fetchCap, limit * 2)))
+    }
+    const andQuery = buildFtsTrigramQuery(terms, 'and')
+    if (andQuery) {
+      addRows(execQuery(andQuery, Math.min(fetchCap, limit * 3)))
+    }
+  }
+
+  const orQuery = buildFtsTrigramQuery(terms, 'or')
+  if (orQuery) {
+    addRows(execQuery(orQuery, fetchCap))
+  }
+
+  return Array.from(merged.values())
+}
+
+export function buildLikeOrMatchSql(
+  columns: readonly string[],
+  terms: readonly string[],
+  fullQuery?: string,
+): {
+  whereClause: string
+  orderExpr: string
+  whereParams: string[]
+  orderParams: string[]
+} {
+  const perTermClauses: string[] = []
+  const whereParams: string[] = []
+
+  const buildSinglePatternClause = (pattern: string, targetParams: string[]): string => {
+    if (columns.length === 1) {
+      targetParams.push(pattern)
+      return `${columns[0]} LIKE ? ESCAPE '\\'`
+    }
+    for (let i = 0; i < columns.length; i += 1) targetParams.push(pattern)
+    return `(${columns.map((col) => `${col} LIKE ? ESCAPE '\\'`).join(' OR ')})`
+  }
+
+  for (const term of terms) {
+    const pattern = `%${escapeSearchLike(term)}%`
+    perTermClauses.push(buildSinglePatternClause(pattern, whereParams))
+  }
+
+  const whereClause = `(${perTermClauses.join(' OR ')})`
+  const orderParts: string[] = []
+  const orderParams: string[] = []
+
+  const normalizedFull = fullQuery ? normalizeSearchPhrase(fullQuery) : ''
+  if (terms.length > 1 && normalizedFull) {
+    const phraseClause = buildSinglePatternClause(`%${escapeSearchLike(normalizedFull)}%`, orderParams)
+    orderParts.push(`CASE WHEN ${phraseClause} THEN 1000 ELSE 0 END`)
+  }
+
+  for (let i = 0; i < terms.length; i += 1) {
+    const pattern = `%${escapeSearchLike(terms[i]!)}%`
+    const clause = buildSinglePatternClause(pattern, orderParams)
+    orderParts.push(`CASE WHEN ${clause} THEN 1 ELSE 0 END`)
+  }
+
+  const orderExpr = `(${orderParts.join(' + ')})`
+  return {
+    whereClause,
+    orderExpr,
+    whereParams,
+    orderParams,
+  }
 }

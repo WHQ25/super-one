@@ -56,4 +56,40 @@ describe('VirtualTranscriptList scroll anchoring', () => {
     expect(container.querySelector('[data-virtual-message="m12"]')).toBeNull()
     expect(container.querySelector('[data-virtual-message="m19"]')).not.toBeNull()
   })
+
+  it('highlights the row matching highlightedId or sourceId and supports centered jumpTo', () => {
+    const scrollIntoView = vi.fn()
+    Element.prototype.scrollIntoView = scrollIntoView
+
+    function JumpHost({ highlightedId, highlightPhase }: { highlightedId?: string | null; highlightPhase?: 'a' | 'b' }) {
+      const viewportRef = useRef<HTMLDivElement>(null)
+      const apiRef = useRef<VirtualTranscriptHandle>(null)
+      const items = [
+        { id: 'm0', content: <div data-message-id="m0">first</div> },
+        { id: 'm1#seg0', sourceId: 'm1', content: <div data-message-id="m1#seg0">second</div> },
+      ]
+      return (
+        <div>
+          <button type="button" onClick={() => apiRef.current?.jumpTo('m1', { align: 'center' })}>jump</button>
+          <div ref={viewportRef}>
+            <VirtualTranscriptList
+              items={items}
+              viewportRef={viewportRef}
+              apiRef={apiRef}
+              highlightedId={highlightedId}
+              highlightPhase={highlightPhase}
+            />
+          </div>
+        </div>
+      )
+    }
+
+    const { container, getByText } = render(<JumpHost highlightedId="m1" highlightPhase="a" />)
+    const highlighted = container.querySelector('[data-virtual-message="m1#seg0"] [data-message-highlighted="a"]')
+    expect(highlighted).not.toBeNull()
+    expect(container.querySelector('[data-virtual-message="m0"] [data-message-highlighted]')).toBeNull()
+
+    act(() => { getByText('jump').click() })
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: 'center' })
+  })
 })

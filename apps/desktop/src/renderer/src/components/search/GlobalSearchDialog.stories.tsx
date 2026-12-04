@@ -295,3 +295,48 @@ export const EmptyInitial: Story = {
     />
   ),
 }
+
+export const MultiTermHighlights: Story = {
+  render: () => (
+    <InteractiveStory
+      query="实现 高亮"
+      results={{
+        ...emptyResults,
+        sessionContents: [
+          {
+            kind: 'session-content',
+            key: 'sc-multi-1',
+            sessionId: 's-multi-1',
+            title: '实现全局搜索与统一侧边栏头部',
+            folderPath: '/work/super-one',
+            folderName: 'super-one',
+            connectionId: 'local',
+            environmentLabel: 'This Mac',
+            provider: 'claude',
+            messageId: 'm-multi-1',
+            role: 'assistant',
+            snippet: '…实现跳转后平滑滚动与临时高亮，再次实现高亮校验…',
+            createdAt: new Date(Date.now() - 10 * 60_000).toISOString(),
+            score: 2400,
+          },
+          {
+            kind: 'session-content',
+            key: 'sc-multi-2',
+            sessionId: 's-multi-2',
+            title: '仅命中单个词的较新消息',
+            folderPath: '/work/super-one',
+            folderName: 'super-one',
+            connectionId: 'local',
+            environmentLabel: 'This Mac',
+            provider: 'codex',
+            messageId: 'm-multi-2',
+            role: 'user',
+            snippet: '…调整了代码块的语法高亮主题配色…',
+            createdAt: new Date(Date.now() - 2 * 60_000).toISOString(),
+            score: 1080,
+          },
+        ],
+      }}
+    />
+  ),
+}

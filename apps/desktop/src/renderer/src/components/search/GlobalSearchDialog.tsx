@@ -1,6 +1,7 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { Search, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { tokenizeSearchQuery } from '@superone/shared/search-match'
 import {
   Dialog,
   DialogContent,
@@ -118,11 +119,7 @@ export function GlobalSearchDialogView({
 
   const textQuery = effective.textQuery.trim()
 
-  const highlightTerm = useMemo(() => {
-    const lower = textQuery.toLowerCase()
-    if (!lower) return ''
-    return lower.split(/\s+/)[0] ?? ''
-  }, [textQuery])
+  const highlightTerms = useMemo(() => tokenizeSearchQuery(textQuery), [textQuery])
 
   const groups = useMemo<GlobalSearchResultGroup[]>(() => {
     if (!textQuery) return []
@@ -357,7 +354,8 @@ export function GlobalSearchDialogView({
             anyLoading={anyLoading}
             hasTextQuery={Boolean(textQuery)}
             filterUnmatched={effective.filterUnmatched}
-            highlightTerm={highlightTerm}
+            highlightTerms={highlightTerms}
+            highlightQuery={textQuery}
             selectedIndex={selectedIndex}
             showEnvironment={showEnvironment}
             onSelectItem={onActivate}

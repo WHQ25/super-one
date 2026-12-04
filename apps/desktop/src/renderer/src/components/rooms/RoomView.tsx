@@ -9,7 +9,9 @@ import { ROOM_MEMBERS_MIN, roomDisplayText, roomMessagePlainText } from '@supero
 import { RoomLogPresenter } from '@superone/chat-view/presenters/RoomLog'
 import { buildRoomBotSegments } from '@superone/chat-view/presenters/bot-segments'
 import { tryCopy } from '@/lib/clipboard'
+import { escapeCssAttrValue, useMessageHighlight } from '@/hooks/useMessageHighlight'
 import type { ReplyComment } from '@/stores/chat'
+import { useMessageJumpStore } from '@/stores/message-jump'
 import { SelectionContextMenuZone } from '../chat/SelectionContextMenu'
 import { BotForwardDialog, BotSelectionBar } from '../bots/BotForwardDialog'
 import { ChatInput } from '../chat/composer/ChatInput'
@@ -69,7 +71,31 @@ export function RoomView({ roomId, api = window.app.bots, bots: providedBots, re
   const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds])
   const containerRef = useRef<HTMLDivElement>(null)
   const densityStyle = useChatDensityScale(containerRef)
-  const { viewportRef, contentRef, atBottom, reading, newCount, scrollToBottom } = useRoomScroll(messages)
+  const pendingSearchJump = useMessageJumpStore((s) => s.pending)
+  const clearSearchJump = useMessageJumpStore((s) => s.clearJump)
+  const hasPendingRoomJump = pendingSearchJump?.kind === 'room'
+    && pendingSearchJump.roomId === roomId
+    && (messages === null || messages.some((message) => message.id === pendingSearchJump.messageId))
+  const { viewportRef, contentRef, atBottom, reading, newCount, scrollToBottom, pauseAutoScroll } = useRoomScroll(messages, {
+    suppressInitialScroll: hasPendingRoomJump,
+  })
+  const { highlightedMessageId, highlightPhase, highlightMessage } = useMessageHighlight(roomId)
+
+  useEffect(() => {
+    if (!pendingSearchJump || pendingSearchJump.kind !== 'room' || pendingSearchJump.roomId !== roomId) return
+    if (messages === null) return
+    if (!messages.some((message) => message.id === pendingSearchJump.messageId)) {
+      clearSearchJump(pendingSearchJump.nonce)
+      return
+    }
+    pauseAutoScroll()
+    const target = contentRef.current?.querySelector<HTMLElement>(
+      `[data-message-id="${escapeCssAttrValue(pendingSearchJump.messageId)}"]`,
+    )
+    target?.scrollIntoView({ block: 'center' })
+    highlightMessage(pendingSearchJump.messageId)
+    clearSearchJump(pendingSearchJump.nonce)
+  }, [clearSearchJump, contentRef, highlightMessage, messages, pauseAutoScroll, pendingSearchJump, roomId])
   const members = useMemo(() => summary?.members ?? [], [summary])
   // From the live bot list, so a member paused while the room is open is marked at once.
   const offlineBotIds = useMemo(() => new Set(bots.filter(botIsOffline).map((bot) => bot.id)), [bots])
@@ -184,6 +210,8 @@ export function RoomView({ roomId, api = window.app.bots, bots: providedBots, re
                       const trimmed = text.trim()
                       if (trimmed) setQuotes((prev) => [...prev, trimmed])
                     }}
+                    highlightedMessageId={highlightedMessageId}
+                    highlightPhase={highlightPhase}
                   />
                 </SelectionContextMenuZone>
               </DesktopUserBubblePorts>

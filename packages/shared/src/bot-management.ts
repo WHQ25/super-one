@@ -239,6 +239,7 @@ export interface BotManagementAPI {
 
 export interface BotMessageSearchHit {
   kind: 'bot' | 'room'
+  messageId?: string
   botId?: string
   botName?: string
   sessionId?: string
@@ -248,6 +249,7 @@ export interface BotMessageSearchHit {
   role?: 'user' | 'assistant'
   snippet: string
   createdAt: string
+  score?: number
 }
 
 /** An MCP server an archive carries, as the import dialog lists it. */

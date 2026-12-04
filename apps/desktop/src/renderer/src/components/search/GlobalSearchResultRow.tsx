@@ -4,7 +4,6 @@ import {
   Bot,
   Brain,
   Code2,
-  CornerDownLeft,
   Cpu,
   Globe,
   HardDrive,
@@ -23,6 +22,7 @@ import { FileIcon, FolderIcon } from '@superone/ui/components/icons/file-icon'
 import { HighlightedText } from '@superone/ui/components/ui/highlighted-text'
 import { BotMascotAvatar } from '@superone/chat-view/presenters/BotMascotAvatar'
 import { formatCompactAge } from '@superone/shared/relative-time'
+import { findAllHighlightIndices } from '@superone/shared/search-match'
 import { cn } from '@superone/ui/lib/utils'
 import type { GlobalSearchResultItem, SettingsIconKey } from '@/lib/global-search/types'
 
@@ -42,17 +42,11 @@ const SETTINGS_ICONS: Record<SettingsIconKey, typeof Settings> = {
   remote: Smartphone,
 }
 
-function findSubstringIndices(text: string, firstTermLower: string): number[] {
-  if (!firstTermLower) return []
-  const idx = text.toLowerCase().indexOf(firstTermLower)
-  if (idx === -1) return []
-  return Array.from({ length: firstTermLower.length }, (_, offset) => idx + offset)
-}
-
 export interface GlobalSearchResultRowProps {
   item: GlobalSearchResultItem
   index: number
-  highlightTerm: string
+  highlightTerms: readonly string[]
+  highlightQuery: string
   selected: boolean
   showEnvironment: boolean
   onSelectItem: (item: GlobalSearchResultItem) => void
@@ -63,7 +57,8 @@ export interface GlobalSearchResultRowProps {
 export const GlobalSearchResultRow = memo(function GlobalSearchResultRow({
   item,
   index,
-  highlightTerm,
+  highlightTerms,
+  highlightQuery,
   selected,
   showEnvironment,
   onSelectItem,
@@ -102,10 +97,6 @@ export const GlobalSearchResultRow = memo(function GlobalSearchResultRow({
       : 'border-border/55 bg-background/85 text-muted-foreground dark:border-transparent dark:bg-muted/70',
   )
 
-  const enterCue = selected ? (
-    <CornerDownLeft className="ml-1 size-3.5 shrink-0 text-muted-foreground/70" aria-hidden />
-  ) : null
-
   if (item.kind === 'setting') {
     const Icon = SETTINGS_ICONS[item.iconKey] ?? Settings
     return (
@@ -130,7 +121,7 @@ export const GlobalSearchResultRow = memo(function GlobalSearchResultRow({
             )}
             <HighlightedText
               text={item.title}
-              indices={findSubstringIndices(item.title, highlightTerm)}
+              indices={findAllHighlightIndices(item.title, highlightTerms, highlightQuery)}
               highlightClassName="font-semibold text-primary"
               className="min-w-0 truncate text-[13px] font-medium"
             />
@@ -138,13 +129,12 @@ export const GlobalSearchResultRow = memo(function GlobalSearchResultRow({
           {item.description && (
             <HighlightedText
               text={item.description}
-              indices={findSubstringIndices(item.description, highlightTerm)}
+              indices={findAllHighlightIndices(item.description, highlightTerms, highlightQuery)}
               highlightClassName="font-semibold text-primary"
               className="mt-0.5 block truncate text-xs text-muted-foreground"
             />
           )}
         </div>
-        {enterCue}
       </button>
     )
   }
@@ -167,7 +157,7 @@ export const GlobalSearchResultRow = memo(function GlobalSearchResultRow({
           <div className="flex min-w-0 items-center gap-2">
             <HighlightedText
               text={item.title}
-              indices={findSubstringIndices(item.title, highlightTerm)}
+              indices={findAllHighlightIndices(item.title, highlightTerms, highlightQuery)}
               highlightClassName="font-semibold text-primary"
               className="min-w-0 flex-1 truncate text-[13px] font-medium"
             />
@@ -183,7 +173,6 @@ export const GlobalSearchResultRow = memo(function GlobalSearchResultRow({
           </div>
         </div>
         {age && <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">{age}</span>}
-        {enterCue}
       </button>
     )
   }
@@ -213,14 +202,11 @@ export const GlobalSearchResultRow = memo(function GlobalSearchResultRow({
           </div>
           <HighlightedText
             text={item.snippet}
-            indices={findSubstringIndices(item.snippet, highlightTerm)}
+            indices={findAllHighlightIndices(item.snippet, highlightTerms, highlightQuery)}
             highlightClassName="font-semibold text-primary"
             className="mt-0.5 block line-clamp-2 break-words text-xs leading-4 text-muted-foreground"
           />
         </div>
-        {selected && (
-          <CornerDownLeft className="mt-1 ml-1 size-3.5 shrink-0 text-muted-foreground/70" aria-hidden />
-        )}
       </button>
     )
   }
@@ -258,7 +244,6 @@ export const GlobalSearchResultRow = memo(function GlobalSearchResultRow({
         <span className="max-w-36 shrink-0 truncate rounded border border-border/55 bg-background/85 px-1.5 py-0.5 text-[10px] text-muted-foreground dark:border-transparent dark:bg-muted/60">
           {showEnvironment ? `${item.projectName} · ${item.environmentLabel}` : item.projectName}
         </span>
-        {enterCue}
       </button>
     )
   }
@@ -282,7 +267,7 @@ export const GlobalSearchResultRow = memo(function GlobalSearchResultRow({
         <div className="min-w-0 flex-1">
           <HighlightedText
             text={item.name}
-            indices={findSubstringIndices(item.name, highlightTerm)}
+            indices={findAllHighlightIndices(item.name, highlightTerms, highlightQuery)}
             highlightClassName="font-semibold text-primary"
             className="block truncate text-[13px] font-medium"
           />
@@ -290,7 +275,6 @@ export const GlobalSearchResultRow = memo(function GlobalSearchResultRow({
             <span className="block truncate text-xs text-muted-foreground">{item.description}</span>
           )}
         </div>
-        {enterCue}
       </button>
     )
   }
@@ -311,7 +295,7 @@ export const GlobalSearchResultRow = memo(function GlobalSearchResultRow({
         <div className="min-w-0 flex-1">
           <HighlightedText
             text={item.name}
-            indices={findSubstringIndices(item.name, highlightTerm)}
+            indices={findAllHighlightIndices(item.name, highlightTerms, highlightQuery)}
             highlightClassName="font-semibold text-primary"
             className="block truncate text-[13px] font-medium"
           />
@@ -321,7 +305,6 @@ export const GlobalSearchResultRow = memo(function GlobalSearchResultRow({
             </span>
           )}
         </div>
-        {enterCue}
       </button>
     )
   }
@@ -356,14 +339,11 @@ export const GlobalSearchResultRow = memo(function GlobalSearchResultRow({
         </div>
         <HighlightedText
           text={item.snippet}
-          indices={findSubstringIndices(item.snippet, highlightTerm)}
+          indices={findAllHighlightIndices(item.snippet, highlightTerms, highlightQuery)}
           highlightClassName="font-semibold text-primary"
           className="mt-0.5 block line-clamp-2 break-words text-xs leading-4 text-muted-foreground"
         />
       </div>
-      {selected && (
-        <CornerDownLeft className="mt-1 ml-1 size-3.5 shrink-0 text-muted-foreground/70" aria-hidden />
-      )}
     </button>
   )
 })

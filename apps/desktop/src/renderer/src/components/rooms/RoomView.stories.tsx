@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { RoomView } from './RoomView'
+import { useMessageJumpStore } from '@/stores/message-jump'
 import { CopyableMarkdown } from '../chat/markdown/CopyableMarkdown'
 import { fileLinkComponents } from '../chat/markdown/chat-markdown-components'
 import { botApiFixture } from '../bots/bot-api-fixture'
@@ -365,5 +366,30 @@ export const SelectionMenuAndReplyComments: Story = {
     await userEvent.type(draft, 'Verify before release')
     draft.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true }))
     await expect(await canvas.findByText('1 comment')).toBeVisible()
+  },
+}
+
+const JUMP_LOG = Array.from({ length: 18 }, (_, i) => roomMessage(
+  i % 3 === 0 ? { kind: 'user' } : { kind: 'bot', botId: i % 3 === 1 ? 'bot-qa' : 'bot-ops' },
+  i % 3 === 0 ? `@qa @ops review checkpoint ${i / 3 + 1}` : `Checkpoint ${Math.floor(i / 3) + 1} verified with zero regressions.`,
+))
+
+export const JumpToHighlightedMessage: Story = {
+  args: {
+    roomId: 'room-jump',
+    api: botApiFixture([], {
+      rooms: [roomFixture({ id: 'room-jump', name: 'Release Room' })],
+      roomMessages: { 'room-jump': JUMP_LOG },
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(await canvas.findByText(/review checkpoint 6/)).toBeVisible()
+    const target = JUMP_LOG[4]!
+    useMessageJumpStore.getState().requestRoomMessageJump('room-jump', target.id)
+    await waitFor(() => {
+      const el = canvasElement.querySelector(`[data-message-id="${target.id}"]`)
+      expect(el).toHaveAttribute('data-message-highlighted')
+    })
   },
 }

@@ -17,7 +17,9 @@ import { ScrollArea } from '@superone/ui/components/ui/scroll-area'
 import { IconButton } from '@superone/ui/components/ui/icon-button'
 import type { ChatStore, PerSessionState, SessionWriteTarget } from '@/stores/chat-store/types'
 import { restoreLocalCodexRealtimeTimeline, useCodexRealtimeViewStore } from '@/stores/codex-realtime-view'
+import { useMessageJumpStore } from '@/stores/message-jump'
 import { useRealtimeCallStore } from '@/stores/realtime-call'
+import { resolveVisibleMessageTargetId, useMessageHighlight, type MessageHighlightPhase } from '@/hooks/useMessageHighlight'
 import { openBotSessionTab } from '@/lib/activity/activity-panel-api'
 import { useQueuedSteeringStore } from '@/stores/queued-steering'
 import {
@@ -44,24 +46,28 @@ export function useTranscriptJump({
   displayedSessionId,
   displayMessages,
   pendingJump,
+  historyHydrated,
   stopAutoScroll,
 }: {
   displayedSessionId: string | null | undefined
   displayMessages: readonly ChatMessageModel[]
   pendingJump: { view: string; turnId?: string; messageId?: string } | null | undefined
+  historyHydrated?: boolean
   stopAutoScroll?: () => void
 }) {
   const transcriptRef = useRef<VirtualTranscriptHandle>(null)
   const messageTop = useCallback((id: string) => transcriptRef.current?.topOf(id) ?? null, [])
   const [jumpNonce, setJumpNonce] = useState(0)
-  const pendingScrollIdRef = useRef<string | null>(null)
+  const pendingScrollRef = useRef<{ id: string; align: 'start' | 'center' } | null>(null)
+  const { highlightedMessageId, highlightPhase, highlightMessage } = useMessageHighlight(displayedSessionId)
   const jumpToMessage = useCallback(
-    (id: string) => {
+    (id: string, options?: { align?: 'start' | 'center'; highlight?: boolean }) => {
       stopAutoScroll?.()
-      pendingScrollIdRef.current = id
+      pendingScrollRef.current = { id, align: options?.align ?? 'start' }
+      if (options?.highlight) highlightMessage(id)
       setJumpNonce((n) => n + 1)
     },
-    [stopAutoScroll],
+    [highlightMessage, stopAutoScroll],
   )
 
   const clearJump = useCodexRealtimeViewStore((state) => state.clearJump)
@@ -79,14 +85,30 @@ export function useTranscriptJump({
     clearJump(displayedSessionId)
   }, [clearJump, displayMessages, displayedSessionId, jumpToMessage, pendingJump])
 
+  const pendingSearchJump = useMessageJumpStore((state) => state.pending)
+  const clearSearchJump = useMessageJumpStore((state) => state.clearJump)
   useEffect(() => {
-    const id = pendingScrollIdRef.current
-    if (!id) return
-    transcriptRef.current?.jumpTo(id)
-    pendingScrollIdRef.current = null
+    if (!pendingSearchJump || pendingSearchJump.kind !== 'session' || !displayedSessionId) return
+    if (pendingSearchJump.sessionId !== displayedSessionId) return
+    const targetId = resolveVisibleMessageTargetId(displayMessages, pendingSearchJump.messageId)
+    if (targetId) {
+      jumpToMessage(targetId, { align: 'center', highlight: true })
+      clearSearchJump(pendingSearchJump.nonce)
+      return
+    }
+    if (historyHydrated) {
+      clearSearchJump(pendingSearchJump.nonce)
+    }
+  }, [clearSearchJump, displayMessages, displayedSessionId, historyHydrated, jumpToMessage, pendingSearchJump])
+
+  useEffect(() => {
+    const scroll = pendingScrollRef.current
+    if (!scroll) return
+    transcriptRef.current?.jumpTo(scroll.id, { align: scroll.align })
+    pendingScrollRef.current = null
   }, [jumpNonce])
 
-  return { transcriptRef, messageTop, jumpToMessage }
+  return { transcriptRef, messageTop, jumpToMessage, highlightedMessageId, highlightPhase }
 }
 
 export interface ChatTranscriptBodyProps {
@@ -103,6 +125,8 @@ export interface ChatTranscriptBodyProps {
   outline: TurnOutlineEntry[]
   messageTop: (id: string) => number | null
   jumpToMessage: (id: string) => void
+  highlightedMessageId?: string | null
+  highlightPhase?: MessageHighlightPhase
   historyHydrated: boolean
   hasRealtimeTimeline: boolean
   sessionStatus: PerSessionState['status']
@@ -145,6 +169,8 @@ export function ChatTranscriptBody({
   outline,
   messageTop,
   jumpToMessage,
+  highlightedMessageId,
+  highlightPhase,
   historyHydrated,
   hasRealtimeTimeline,
   sessionStatus,
@@ -315,6 +341,8 @@ export function ChatTranscriptBody({
                   viewportRef={scrollViewportRef}
                   apiRef={transcriptRef}
                   items={virtualItems}
+                  highlightedId={highlightedMessageId}
+                  highlightPhase={highlightPhase}
                 />
                 {!isBotDm && !isReadOnly && <SessionProviderState />}
                 {isBotDm && activeBot && botStatusText && (

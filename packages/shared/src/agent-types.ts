@@ -3429,6 +3429,7 @@ export interface SessionContentSearchHit {
   role: 'user' | 'assistant'
   snippet: string
   createdAt: string
+  score?: number
 }
 
 /** One page of a project's settled sessions, plus how many that project has in total. */

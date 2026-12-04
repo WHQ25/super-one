@@ -15,7 +15,8 @@ export interface GlobalSearchResultsListProps {
   anyLoading: boolean
   hasTextQuery: boolean
   filterUnmatched: boolean
-  highlightTerm: string
+  highlightTerms: readonly string[]
+  highlightQuery: string
   selectedIndex: number
   showEnvironment: boolean
   onSelectItem: (item: GlobalSearchResultItem) => void
@@ -77,7 +78,8 @@ export function GlobalSearchResultsList({
   anyLoading,
   hasTextQuery,
   filterUnmatched,
-  highlightTerm,
+  highlightTerms,
+  highlightQuery,
   selectedIndex,
   showEnvironment,
   onSelectItem,
@@ -135,7 +137,8 @@ export function GlobalSearchResultsList({
                       key={item.key}
                       item={item}
                       index={index}
-                      highlightTerm={highlightTerm}
+                      highlightTerms={highlightTerms}
+                      highlightQuery={highlightQuery}
                       selected={index === selectedIndex}
                       showEnvironment={showEnvironment}
                       onSelectItem={onSelectItem}

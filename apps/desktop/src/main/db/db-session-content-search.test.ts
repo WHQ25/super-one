@@ -48,7 +48,7 @@ describe('searchLocalSessionContent', () => {
     getDbMock.mockReset()
   })
 
-  it('finds matching user/assistant messages, supports multi-term AND, filters projects, and excludes hidden/bot rows', () => {
+  it('ranks messages with more matched terms ahead of newer partial hits, filters projects, and excludes hidden/bot rows', () => {
     const db = createTestDb()
     getDbMock.mockReturnValue(db)
 
@@ -76,7 +76,12 @@ describe('searchLocalSessionContent', () => {
     expect(scopedHits.map((h) => h.sessionId)).toEqual(['s1'])
 
     const multiTerm = searchLocalSessionContent('oauth middleware', 10)
-    expect(multiTerm.map((h) => h.sessionId)).toEqual(['s1'])
+    expect(multiTerm.map((h) => h.sessionId)).toEqual(['s1', 's2'])
+    expect((multiTerm[0]?.score ?? 0)).toBeGreaterThan(multiTerm[1]?.score ?? 0)
+
+    const partialSecondOnly = searchLocalSessionContent('nonexistent webhook', 10)
+    expect(partialSecondOnly.map((h) => h.sessionId)).toEqual(['s2'])
+    expect(partialSecondOnly[0]?.snippet).toContain('webhook')
 
     expect(searchLocalSessionContent('   ')).toEqual([])
   })

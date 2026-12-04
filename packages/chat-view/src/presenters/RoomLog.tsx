@@ -126,6 +126,8 @@ export interface RoomLogPresenterProps {
   onStartSelect?: (messageId: string) => void
   onSingleForward?: (messageId: string) => void
   onQuote?: (target: RoomQuoteTarget) => void
+  highlightedMessageId?: string | null
+  highlightPhase?: 'a' | 'b'
 }
 
 export function RoomLogPresenter({
@@ -147,6 +149,8 @@ export function RoomLogPresenter({
   onStartSelect,
   onSingleForward,
   onQuote,
+  highlightedMessageId,
+  highlightPhase,
 }: RoomLogPresenterProps) {
   const { t } = useTranslation()
   const memberOf = (botId: string) => members.find((member) => member.botId === botId) ?? { botId, name: t('rooms.formerMember'), slug: '' }
@@ -236,6 +240,7 @@ export function RoomLogPresenter({
               <motion.div
                 data-room-message="user"
                 data-message-id={message.id}
+                data-message-highlighted={highlightedMessageId === message.id ? highlightPhase : undefined}
                 initial={false}
                 animate={{ paddingTop: messageHasReactions ? 14 : 0 }}
                 transition={{ type: 'spring', stiffness: 420, damping: 28 }}
@@ -299,6 +304,7 @@ export function RoomLogPresenter({
             <div
               data-room-message="bot"
               data-message-id={message.id}
+              data-message-highlighted={highlightedMessageId === message.id ? highlightPhase : undefined}
               className={cn(
                 'flex items-center',
                 prev?.sender.kind === 'bot' && message.sender.kind === 'bot' && separatorAt === undefined && 'mt-2',

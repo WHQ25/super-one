@@ -41,6 +41,7 @@ import {
   restoreLocalCodexRealtimeTimeline,
   useCodexRealtimeViewStore,
 } from '@/stores/codex-realtime-view'
+import { useMessageJumpStore } from '@/stores/message-jump'
 import { useRealtimeCallStore } from '@/stores/realtime-call'
 import { useMcpAppConsents } from '@/components/mcp-apps/consent-store'
 import { ChatOverlayProviders, renderActiveChatOverlay, useChatOverlays } from './chat-content/chat-overlays'
@@ -214,10 +215,11 @@ function ChatTranscript({
   )
 
   const outline = useTurnOutline(displayMessages, segments)
-  const { transcriptRef, messageTop, jumpToMessage } = useTranscriptJump({
+  const { transcriptRef, messageTop, jumpToMessage, highlightedMessageId, highlightPhase } = useTranscriptJump({
     displayedSessionId,
     displayMessages,
     pendingJump: realtime.pendingJump,
+    historyHydrated,
     stopAutoScroll,
   })
 
@@ -236,6 +238,8 @@ function ChatTranscript({
       outline={outline}
       messageTop={messageTop}
       jumpToMessage={jumpToMessage}
+      highlightedMessageId={highlightedMessageId}
+      highlightPhase={highlightPhase}
       historyHydrated={historyHydrated}
       hasRealtimeTimeline={hasRealtimeTimeline}
       sessionStatus={sessionStatus}
@@ -493,6 +497,13 @@ export function ChatContent({ scrollViewportRef, showScrollButton = false, scrol
   useEffect(() => {
     void useSettingsStore.getState().ensureMcpIconSources()
   }, [])
+
+  const pendingSearchJump = useMessageJumpStore((s) => s.pending)
+  useEffect(() => {
+    if (!showRealtime || !displayedSessionId) return
+    if (pendingSearchJump?.kind !== 'session' || pendingSearchJump.sessionId !== displayedSessionId) return
+    useCodexRealtimeViewStore.getState().setView(displayedSessionId, 'thread')
+  }, [showRealtime, displayedSessionId, pendingSearchJump])
 
   const liquidGlass = useAppStore((s) => s.liquidGlass)
   const {

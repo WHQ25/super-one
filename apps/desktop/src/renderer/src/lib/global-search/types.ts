@@ -72,6 +72,7 @@ export type GlobalSearchResultItem =
       role: 'user' | 'assistant'
       snippet: string
       createdAt: string
+      score?: number
     }
   | {
       kind: 'file'
@@ -109,6 +110,7 @@ export type GlobalSearchResultItem =
       kind: 'bot-message'
       key: string
       targetKind: 'bot' | 'room'
+      messageId?: string
       botId?: string
       botName?: string
       botAvatar?: BotAvatar
@@ -120,6 +122,7 @@ export type GlobalSearchResultItem =
       roomName?: string
       snippet: string
       createdAt: string
+      score?: number
     }
 
 export type SettingsIconKey =

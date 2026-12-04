@@ -223,23 +223,23 @@ export function useChatScroll({ scrollViewportRef }: UseChatScrollOptions): UseC
 
   const viewportMounted = !pendingPlanApproval && (showRealtime || messages.length > 0)
 
-  const pauseAutoScroll = useCallback((allowStationaryBottomResume: boolean) => {
+  const pauseAutoScroll = useCallback((allowStationaryBottomResume: boolean, force = false) => {
     const el = scrollViewportRef.current
-    if (el && el.scrollHeight <= el.clientHeight) return
+    const overflows = !el || el.scrollHeight > el.clientHeight
+    if (!force && !overflows) return
     followRef.current = false
     revealedRef.current = false
     pausedScrollTopRef.current = el?.scrollTop ?? 0
     allowStationaryBottomResumeRef.current = allowStationaryBottomResume
-    // Drop a stale downward latch. The caller arms a new one when this pause is itself a gesture.
     gestureRef.current = null
     clearTimeout(gestureTimerRef.current)
     sessionSwitchRef.current = false
     clearTimeout(sessionSwitchTimerRef.current)
-    setShowScrollButton(true)
+    setShowScrollButton(overflows)
   }, [scrollViewportRef])
 
   const stopAutoScroll = useCallback(() => {
-    pauseAutoScroll(true)
+    pauseAutoScroll(true, true)
   }, [pauseAutoScroll])
 
   useEffect(() => {

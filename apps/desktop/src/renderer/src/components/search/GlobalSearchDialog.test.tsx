@@ -296,4 +296,106 @@ describe('GlobalSearchDialogView', () => {
     expect(screen.getByTestId('global-search-footer')).toHaveAttribute('data-mode', 'search')
     expect(onOpenChange).not.toHaveBeenCalledWith(false)
   })
+
+  it('highlights all matched whitespace-separated terms and repeated occurrences in message snippets', () => {
+    const contentResults: GlobalSearchResults = {
+      ...baseResults,
+      settings: [],
+      sessionTitles: [],
+      files: [],
+      bots: [],
+      sessionContents: [
+        {
+          kind: 'session-content',
+          key: 'sc-1',
+          sessionId: 'sid-1',
+          title: '实现全局搜索',
+          folderPath: '/work/super-one',
+          folderName: 'super-one',
+          connectionId: 'local',
+          environmentLabel: 'This Mac',
+          provider: 'claude',
+          messageId: 'm-1',
+          role: 'assistant',
+          snippet: '实现跳转后平滑滚动与临时高亮，并再次实现高亮校验',
+          createdAt: '2026-12-04T00:00:00.000Z',
+        },
+      ],
+    }
+
+    render(
+      <GlobalSearchDialogView
+        open
+        onOpenChange={vi.fn()}
+        query="实现 高亮"
+        onQueryChange={vi.fn()}
+        scope="all"
+        onScopeChange={vi.fn()}
+        environmentId="all"
+        onEnvironmentChange={vi.fn()}
+        projectPath="default"
+        onProjectChange={vi.fn()}
+        botsEnabled={false}
+        environments={multiEnvironments}
+        projects={multiProjects}
+        currentProject={multiProjects[0]!}
+        results={contentResults}
+        onActivate={vi.fn()}
+      />,
+    )
+
+    const highlightedNodes = Array.from(document.body.querySelectorAll('span.font-semibold.text-primary'))
+    expect(highlightedNodes.map((node) => node.textContent)).toEqual(['实现', '高亮', '实现高亮'])
+  })
+
+  it('highlights exact spaced query phrases continuously alongside individual occurrences', () => {
+    const contentResults: GlobalSearchResults = {
+      ...baseResults,
+      settings: [],
+      sessionTitles: [],
+      files: [],
+      bots: [],
+      sessionContents: [
+        {
+          kind: 'session-content',
+          key: 'sc-phrase',
+          sessionId: 'sid-1',
+          title: 'Git workflow',
+          folderPath: '/work/super-one',
+          folderName: 'super-one',
+          connectionId: 'local',
+          environmentLabel: 'This Mac',
+          provider: 'claude',
+          messageId: 'm-phrase',
+          role: 'assistant',
+          snippet: 'Run git push safely after git check',
+          createdAt: '2026-12-04T00:00:00.000Z',
+        },
+      ],
+    }
+
+    render(
+      <GlobalSearchDialogView
+        open
+        onOpenChange={vi.fn()}
+        query="git push"
+        onQueryChange={vi.fn()}
+        scope="all"
+        onScopeChange={vi.fn()}
+        environmentId="all"
+        onEnvironmentChange={vi.fn()}
+        projectPath="default"
+        onProjectChange={vi.fn()}
+        botsEnabled={false}
+        environments={multiEnvironments}
+        projects={multiProjects}
+        currentProject={multiProjects[0]!}
+        results={contentResults}
+        onActivate={vi.fn()}
+      />,
+    )
+
+    const highlightedNodes = Array.from(document.body.querySelectorAll('span.font-semibold.text-primary'))
+    expect(highlightedNodes.map((node) => node.textContent)).toEqual(['git push', 'git'])
+  })
 })

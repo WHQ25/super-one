@@ -2,6 +2,7 @@ import { defaultRangeExtractor, elementScroll, measureElement, useVirtualizer } 
 import { memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref, type RefObject } from 'react'
 import { TranscriptStateProvider } from '@superone/ui/lib/chat/transcript-state'
 import { isFollowingTail } from '@/hooks/useChatScroll'
+import { escapeCssAttrValue } from '@/hooks/useMessageHighlight'
 import { retainMcpAppTranscript } from '@/stores/mcp-app-layout'
 import { McpAppTranscriptRetention } from '../../mcp-apps/transcript-retention'
 import { VirtualTranscriptContext } from './virtual-transcript-context'
@@ -16,8 +17,11 @@ export interface VirtualTranscriptItem {
   content: ReactNode
   estimate?: number
 }
+export interface VirtualTranscriptJumpOptions {
+  align?: 'start' | 'center'
+}
 export interface VirtualTranscriptHandle {
-  jumpTo: (id: string) => void
+  jumpTo: (id: string, options?: VirtualTranscriptJumpOptions) => void
   topOf: (id: string) => number | null
 }
 
@@ -39,10 +43,18 @@ function inTransientClip({ boundingClientRect: box, rootBounds: root, target }: 
 }
 
 /** All rows share the existing chat viewport; the list owns only mounted content and geometry. */
-export const VirtualTranscriptList = memo(function VirtualTranscriptList({ items, viewportRef, apiRef }: {
+export const VirtualTranscriptList = memo(function VirtualTranscriptList({
+  items,
+  viewportRef,
+  apiRef,
+  highlightedId,
+  highlightPhase,
+}: {
   items: readonly VirtualTranscriptItem[]
   viewportRef: RefObject<HTMLDivElement | null>
   apiRef: Ref<VirtualTranscriptHandle>
+  highlightedId?: string | null
+  highlightPhase?: 'a' | 'b'
 }) {
   const listRef = useRef<HTMLDivElement>(null)
   const states = useRef(new Map<string, unknown>()).current
@@ -224,22 +236,28 @@ export const VirtualTranscriptList = memo(function VirtualTranscriptList({ items
   }, [small])
 
   useImperativeHandle(apiRef, () => ({
-    jumpTo(id) {
+    jumpTo(id, options) {
       const index = indexById.get(id)
       if (index === undefined) return
-      const target = () => listRef.current?.querySelector(`[data-message-id="${CSS.escape(id)}"]`)
-        ?? listRef.current?.querySelector(`[data-message-id="${CSS.escape(items[index].id)}"]`)
-      if (small) { target()?.scrollIntoView({ block: 'start' }); return }
-      virtualizerRef.current.scrollToIndex(index, { align: 'start' })
-      // An anchor inside the row is reachable once the row has mounted at its place.
-      if (id !== items[index].id) requestAnimationFrame(() => requestAnimationFrame(() => target()?.scrollIntoView({ block: 'start' })))
+      const align = options?.align ?? 'start'
+      const target = () => listRef.current?.querySelector(`[data-message-id="${escapeCssAttrValue(id)}"]`)
+        ?? listRef.current?.querySelector(`[data-message-id="${escapeCssAttrValue(items[index].id)}"]`)
+      if (small) { target()?.scrollIntoView({ block: align }); return }
+      virtualizerRef.current.scrollToIndex(index, { align })
+      if (id !== items[index].id || align === 'center') {
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          const el = target()
+          if (el) el.scrollIntoView({ block: align })
+          else virtualizerRef.current.scrollToIndex(index, { align })
+        }))
+      }
     },
     topOf(id) {
       const viewport = viewportRef.current
       if (!viewport) return null
       const index = indexById.get(id)
-      const element = listRef.current?.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(id)}"]`)
-        ?? (index === undefined ? null : listRef.current?.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(items[index].id)}"]`))
+      const element = listRef.current?.querySelector<HTMLElement>(`[data-message-id="${escapeCssAttrValue(id)}"]`)
+        ?? (index === undefined ? null : listRef.current?.querySelector<HTMLElement>(`[data-message-id="${escapeCssAttrValue(items[index].id)}"]`))
       if (element) return element.getBoundingClientRect().top
       if (index === undefined) return null
       // Unmounted suffix rows still have real logical positions. The scroll-to
@@ -247,7 +265,13 @@ export const VirtualTranscriptList = memo(function VirtualTranscriptList({ items
       const offset = virtualizerRef.current.measurementsCache[index]?.start
       return offset === undefined ? null : viewport.getBoundingClientRect().top + offset - viewport.scrollTop
     },
-  }), [indexById, small, viewportRef])
+  }), [indexById, items, small, viewportRef])
+
+  const highlightedRowId = useMemo(() => {
+    if (!highlightedId) return null
+    const index = indexById.get(highlightedId)
+    return index === undefined ? null : items[index]?.id ?? null
+  }, [highlightedId, indexById, items])
 
   const renderItem = (index: number) => <TranscriptStateProvider values={states} scope={items[index].id}>{items[index].content}</TranscriptStateProvider>
   const visible = virtualizer.getVirtualItems()
@@ -257,7 +281,9 @@ export const VirtualTranscriptList = memo(function VirtualTranscriptList({ items
         <div ref={listRef} data-virtual-transcript className="relative w-full" style={small ? { overflowAnchor: 'none' } : { height: virtualizer.getTotalSize(), overflowAnchor: 'none' }}>
           {small ? items.map((item, index) => (
             <div key={item.id} data-virtual-message={item.id} style={{ paddingBottom: ROW_GAP }}>
-              {renderItem(index)}
+              <div data-message-highlighted={highlightedRowId === item.id ? highlightPhase : undefined}>
+                {renderItem(index)}
+              </div>
             </div>
           )) : visible.map(row => (
             <div
@@ -269,7 +295,9 @@ export const VirtualTranscriptList = memo(function VirtualTranscriptList({ items
               className="absolute left-0 w-full"
               style={{ top: row.start - scrollMargin, paddingBottom: ROW_GAP }}
             >
-              {renderItem(row.index)}
+              <div data-message-highlighted={highlightedRowId === items[row.index].id ? highlightPhase : undefined}>
+                {renderItem(row.index)}
+              </div>
             </div>
           ))}
         </div>

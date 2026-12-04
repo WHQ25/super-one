@@ -4,6 +4,7 @@ import type { BotSummary } from '@superone/shared/bot'
 import type { BotMessageSearchHit } from '@superone/shared/bot-management'
 import type { RoomSummary } from '@superone/shared/bot-rooms'
 import { isComputerUseSupportedPlatform } from '@superone/shared/mention-capabilities'
+import { scoreTextMatch, stripMarkdownForSearch, tokenizeSearchQuery } from '@superone/shared/search-match'
 import { useAppStore } from '@/stores/app'
 import { searchSettingsCatalog } from './settings-catalog'
 import {
@@ -315,13 +316,19 @@ export function useGlobalSearch({
             role: row.role,
             snippet: row.snippet,
             createdAt: row.createdAt,
+            score: row.score,
           }))
         }),
       ).then((results) => {
         if (gen !== contentGenRef.current) return
+        const terms = tokenizeSearchQuery(trimmed)
         const merged = results
           .flatMap((r) => (r.status === 'fulfilled' ? r.value : []))
-          .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+          .map((item) => ({
+            ...item,
+            score: item.score ?? scoreTextMatch(stripMarkdownForSearch(item.snippet), terms, trimmed)?.score ?? 0,
+          }))
+          .sort((a, b) => (b.score ?? 0) - (a.score ?? 0) || b.createdAt.localeCompare(a.createdAt))
         const sliced = merged.slice(0, scope === 'sessions' ? 24 : 10)
         writeLru(contentCacheRef.current, cacheKey, sliced)
         setSessionContentSlice({ items: sliced, loading: false })
@@ -409,8 +416,9 @@ export function useGlobalSearch({
             const bot = hit.botId ? botsById.get(hit.botId) : undefined
             return {
               kind: 'bot-message',
-              key: `bot-msg:${hit.kind}:${hit.sessionId ?? hit.roomId ?? idx}:${idx}`,
+              key: `bot-msg:${hit.kind}:${hit.sessionId ?? hit.roomId ?? idx}:${hit.messageId ?? idx}`,
               targetKind: hit.kind,
+              messageId: hit.messageId,
               botId: hit.botId,
               botName: hit.botName ?? bot?.name,
               botAvatar: bot?.avatar,
@@ -422,6 +430,7 @@ export function useGlobalSearch({
               roomName: hit.roomName,
               snippet: hit.snippet,
               createdAt: hit.createdAt,
+              score: hit.score,
             }
           })
           writeLru(botMsgCacheRef.current, cacheKey, mapped)

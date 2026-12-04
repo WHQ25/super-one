@@ -115,5 +115,50 @@ describe('db-search-index FTS5 & backfill', () => {
 
     expect(searchLocalSessionContent('electron', 10, undefined, db as never).map((h) => h.messageId)).toEqual(['m3'])
     expect(searchLocalSessionContent('webpack', 10, undefined, db as never).map((h) => h.messageId)).toEqual(['m1'])
+
+    const multiFts = searchLocalSessionContent('historical webpack', 10, undefined, db as never)
+    expect(multiFts.map((h) => h.messageId)).toEqual(['m1', 'm3'])
+    expect((multiFts[0]?.score ?? 0)).toBeGreaterThan(multiFts[1]?.score ?? 0)
+  })
+
+  it('strips Markdown during indexing, ranks exact spaced phrase ahead of scattered all-terms and newer partial hits, and reindexes stale v1 rows', () => {
+    const db = createDb()
+    const txDb = Object.assign(db, {
+      transaction: <T,>(fn: () => T) => () => {
+        db.exec('BEGIN')
+        try {
+          const result = fn()
+          db.exec('COMMIT')
+          return result
+        } catch (err) {
+          db.exec('ROLLBACK')
+          throw err
+        }
+      },
+    })
+
+    db.prepare('INSERT INTO projects VALUES (?, ?, ?, ?)').run('p1', '/work/app', 'app', null)
+    db.prepare('INSERT INTO sessions VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run('s1', 'p1', 'One', 'claude', 'claude', null, 0, null, null)
+    db.prepare('INSERT INTO sessions VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run('s2', 'p1', 'Two', 'claude', 'claude', null, 0, null, null)
+    db.prepare('INSERT INTO sessions VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run('s3', 'p1', 'Three', 'claude', 'claude', null, 0, null, null)
+
+    const insert = db.prepare('INSERT INTO chat_messages VALUES (?, ?, ?, ?, ?, ?)')
+    insert.run('m-exact', 's1', 'assistant', 'claude', JSON.stringify([{ type: 'text', text: 'Run **git push** after [tests](https://secret.invalid/url)' }]), '2026-12-01T00:00:00.000Z')
+    insert.run('m-all', 's2', 'assistant', 'claude', JSON.stringify([{ type: 'text', text: 'Use git status and git diff before you push changes' }]), '2026-12-02T00:00:00.000Z')
+    insert.run('m-partial', 's3', 'assistant', 'claude', JSON.stringify([{ type: 'text', text: 'Remember to push tags to origin' }]), '2026-12-03T00:00:00.000Z')
+
+    db.prepare("INSERT INTO app_meta (key, value) VALUES ('search_index_backfill_done', '1')").run()
+    db.prepare("INSERT INTO search_message_texts VALUES ('m-exact', 's1', 'assistant', '2026-12-01T00:00:00.000Z', 'Run **git push** after [tests](https://secret.invalid/url)')").run()
+
+    expect(isSearchIndexBackfillComplete(db as never)).toBe(false)
+    expect(backfillSearchIndexBatch(txDb as never, 10)).toEqual({ processed: 3, done: true })
+    expect(isSearchIndexBackfillComplete(db as never)).toBe(true)
+
+    const ranked = searchLocalSessionContent('git push', 10, undefined, db as never)
+    expect(ranked.map((h) => h.messageId)).toEqual(['m-exact', 'm-all', 'm-partial'])
+    expect(ranked[0]!.snippet).toContain('git push')
+    expect(ranked[0]!.snippet).not.toContain('**')
+    expect(ranked[0]!.snippet).not.toContain('secret.invalid')
+    expect(searchLocalSessionContent('secret.invalid', 10, undefined, db as never)).toEqual([])
   })
 })

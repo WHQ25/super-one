@@ -10,16 +10,20 @@ const AT_BOTTOM_PX = 24
  * put and counts what arrived. The user's own message always jumps to the end.
  * `reading` is what "read" means: at the end, in a window that has focus.
  */
-export function useRoomScroll(messages: readonly RoomMessage[] | null) {
+export function useRoomScroll(
+  messages: readonly RoomMessage[] | null,
+  options?: { suppressInitialScroll?: boolean },
+) {
   const viewportRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
   const atBottomRef = useRef(true)
   const [atBottom, setAtBottom] = useState(true)
   const [focused, setFocused] = useState(() => document.hasFocus())
-  // The newest message the user had on screen at the end of the log.
   const [seenSeq, setSeenSeq] = useState(0)
   const loadedRef = useRef(false)
   const lastSeqRef = useRef(0)
+  const suppressInitialScrollRef = useRef(Boolean(options?.suppressInitialScroll))
+  suppressInitialScrollRef.current = Boolean(options?.suppressInitialScroll)
   const lastSeq = messages?.at(-1)?.seq ?? 0
 
   const setBottom = useCallback((value: boolean) => {
@@ -34,6 +38,12 @@ export function useRoomScroll(messages: readonly RoomMessage[] | null) {
     pin()
     setBottom(true)
   }, [pin, setBottom])
+  const pauseAutoScroll = useCallback(() => {
+    loadedRef.current = true
+    atBottomRef.current = false
+    const el = viewportRef.current
+    if (!el || el.scrollHeight > el.clientHeight) setAtBottom(false)
+  }, [])
 
   useEffect(() => {
     const el = viewportRef.current
@@ -43,7 +53,6 @@ export function useRoomScroll(messages: readonly RoomMessage[] | null) {
     return () => el.removeEventListener('scroll', onScroll)
   }, [setBottom])
 
-  // A window in the background is not being read, whatever it shows.
   useEffect(() => {
     const sync = () => setFocused(document.hasFocus())
     window.addEventListener('focus', sync)
@@ -58,13 +67,17 @@ export function useRoomScroll(messages: readonly RoomMessage[] | null) {
     if (!messages) return
     const last = messages.at(-1)
     const own = last?.sender.kind === 'user' && last.seq > lastSeqRef.current
-    if (!loadedRef.current || own || atBottomRef.current) scrollToBottom()
+    if (!loadedRef.current && suppressInitialScrollRef.current) {
+      atBottomRef.current = false
+      const el = viewportRef.current
+      if (!el || el.scrollHeight > el.clientHeight) setAtBottom(false)
+    } else if (!loadedRef.current || own || atBottomRef.current) {
+      scrollToBottom()
+    }
     loadedRef.current = true
     lastSeqRef.current = last?.seq ?? 0
-  }, [messages, scrollToBottom])
+  }, [messages, scrollToBottom, setBottom])
 
-  // What changes the end without a new message keeps it in view too: content that grows (a reply
-  // bubble, a notice, late layout) and a viewport that shrinks (a taller composer).
   useEffect(() => {
     const content = contentRef.current
     const viewport = viewportRef.current
@@ -80,5 +93,5 @@ export function useRoomScroll(messages: readonly RoomMessage[] | null) {
   }, [atBottom, lastSeq])
 
   const newCount = atBottom || !messages ? 0 : messages.filter((message) => message.seq > seenSeq).length
-  return { viewportRef, contentRef, atBottom, reading: atBottom && focused, newCount, scrollToBottom }
+  return { viewportRef, contentRef, atBottom, reading: atBottom && focused, newCount, scrollToBottom, pauseAutoScroll }
 }

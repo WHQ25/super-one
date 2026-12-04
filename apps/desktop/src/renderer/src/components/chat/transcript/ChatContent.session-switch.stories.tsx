@@ -7,6 +7,7 @@ import { TooltipProvider } from '@superone/ui/components/ui/tooltip'
 import { mockTranscriptIpc } from './chat-transcript-story-mocks'
 import { useAppStore } from '@/stores/app'
 import { createDefaultPerSessionState, createDefaultProjectState, useChatStore } from '@/stores/chat'
+import { useMessageJumpStore } from '@/stores/message-jump'
 import { ChatContent } from './ChatContent'
 
 const PROJECT = '__session_switch__'
@@ -152,3 +153,16 @@ export const RepeatedSwitches: Story = {
   },
 }
 export const Narrow: Story = { args: { narrow: true }, play: RepeatedSwitches.play }
+
+export const JumpToMessageHighlight: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await canvas.findByText('Conversation A: please check this session.')
+    useMessageJumpStore.getState().requestSessionMessageJump('session-b', 'B-assistant')
+    await userEvent.click(canvas.getByRole('button', { name: 'Session B' }))
+    await waitFor(() => {
+      const highlighted = canvasElement.querySelector('[data-virtual-message="B-assistant"] [data-message-highlighted]')
+      expect(highlighted).not.toBeNull()
+    })
+  },
+}

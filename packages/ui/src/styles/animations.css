@@ -116,3 +116,52 @@
 .bot-working-dot {
   animation: bot-working-dot-bounce 1.2s ease-in-out infinite;
 }
+
+@keyframes message-jump-highlight-a {
+  0% {
+    background-color: color-mix(in oklch, var(--highlighted) 18%, transparent);
+    box-shadow: 0 0 0 4px color-mix(in oklch, var(--highlighted) 18%, transparent);
+  }
+  70% {
+    background-color: color-mix(in oklch, var(--highlighted) 10%, transparent);
+    box-shadow: 0 0 0 4px color-mix(in oklch, var(--highlighted) 10%, transparent);
+  }
+  100% {
+    background-color: transparent;
+    box-shadow: 0 0 0 4px transparent;
+  }
+}
+
+@keyframes message-jump-highlight-b {
+  0% {
+    background-color: color-mix(in oklch, var(--highlighted) 18%, transparent);
+    box-shadow: 0 0 0 4px color-mix(in oklch, var(--highlighted) 18%, transparent);
+  }
+  70% {
+    background-color: color-mix(in oklch, var(--highlighted) 10%, transparent);
+    box-shadow: 0 0 0 4px color-mix(in oklch, var(--highlighted) 10%, transparent);
+  }
+  100% {
+    background-color: transparent;
+    box-shadow: 0 0 0 4px transparent;
+  }
+}
+
+[data-message-highlighted='a'] {
+  border-radius: 10px;
+  animation: message-jump-highlight-a 2.2s ease-out forwards;
+}
+
+[data-message-highlighted='b'] {
+  border-radius: 10px;
+  animation: message-jump-highlight-b 2.2s ease-out forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-message-highlighted='a'],
+  [data-message-highlighted='b'] {
+    animation: none;
+    background-color: color-mix(in oklch, var(--highlighted) 14%, transparent);
+    box-shadow: 0 0 0 4px color-mix(in oklch, var(--highlighted) 14%, transparent);
+  }
+}

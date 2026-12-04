@@ -1,12 +1,15 @@
 import type Database from 'better-sqlite3'
 import type { BotMessageSearchHit } from '@superone/shared/bot-management'
 import { readRoomForwarded, roomMessagePlainText } from '@superone/shared/bot-rooms'
+import { buildMultiTermSnippet, tokenizeSearchQuery } from '@superone/shared/search-match'
 import { getDb } from '../db/database'
 import {
-  buildFtsTrigramQuery,
+  buildLikeOrMatchSql,
+  canUseFtsForAllTerms,
   hasSearchFtsTable,
   hasSearchIndexTable,
   isSearchIndexBackfillComplete,
+  runFtsTieredQuery,
 } from '../db/db-search-index'
 
 type SqliteLike = Pick<Database.Database, 'exec' | 'prepare'>
@@ -15,12 +18,8 @@ const SNIPPET_RADIUS = 40
 const MAX_LIMIT = 50
 const DEFAULT_LIMIT = 20
 
-function escapeLike(value: string): string {
-  return value.replace(/[\\%_]/g, (ch) => `\\${ch}`)
-}
-
 function extractMessageText(raw: unknown): string {
-  if (typeof raw === 'string') return raw.replace(/\s+/g, ' ').trim()
+  if (typeof raw === 'string') return raw
   const blocks = Array.isArray(raw)
     ? raw
     : raw && typeof raw === 'object' && Array.isArray((raw as { content?: unknown }).content)
@@ -32,9 +31,7 @@ function extractMessageText(raw: unknown): string {
         ? [(block as { text: string }).text]
         : []
     ))
-    .join(' ')
-    .replace(/\s+/g, ' ')
-    .trim()
+    .join('\n')
 }
 
 function roomRowText(row: { content: string; forwarded_json: string | null }): string {
@@ -47,14 +44,9 @@ function roomRowText(row: { content: string; forwarded_json: string | null }): s
 }
 
 export function buildMatchSnippet(text: string, needle: string): string | null {
-  const lower = text.toLowerCase()
-  const idx = lower.indexOf(needle.toLowerCase())
-  if (idx === -1) return null
-  const start = Math.max(0, idx - SNIPPET_RADIUS)
-  const end = Math.min(text.length, idx + needle.length + SNIPPET_RADIUS)
-  const prefix = start > 0 ? '…' : ''
-  const suffix = end < text.length ? '…' : ''
-  return `${prefix}${text.slice(start, end).trim()}${suffix}`
+  const terms = tokenizeSearchQuery(needle)
+  if (terms.length === 0) return null
+  return buildMultiTermSnippet(text, terms, { fullQuery: needle, radius: SNIPPET_RADIUS })?.snippet ?? null
 }
 
 interface IndexedBotRow {
@@ -66,40 +58,52 @@ interface IndexedBotRow {
   bot_id: string
   bot_name: string
   project_path: string
+  fts_rank?: number
 }
 
-function queryIndexedBotMessages(db: SqliteLike, needle: string, limit: number): IndexedBotRow[] {
-  const terms = needle.toLowerCase().split(/\s+/).filter(Boolean)
-  const ftsQuery = buildFtsTrigramQuery(terms)
+function queryIndexedBotMessages(
+  db: SqliteLike,
+  terms: string[],
+  fullQuery: string,
+  limit: number,
+): IndexedBotRow[] {
   const fetchCap = Math.min(160, limit * 4)
 
-  if (ftsQuery && hasSearchFtsTable(db)) {
+  if (canUseFtsForAllTerms(terms) && hasSearchFtsTable(db)) {
+    const stmt = db.prepare(`
+      SELECT
+        t.message_id,
+        t.role,
+        t.body,
+        t.created_at,
+        s.id AS session_id,
+        b.id AS bot_id,
+        b.name AS bot_name,
+        p.path AS project_path,
+        bm25(search_messages_fts) AS fts_rank
+      FROM search_messages_fts
+      JOIN search_message_texts t ON t.rowid = search_messages_fts.rowid
+      JOIN sessions s ON s.id = t.session_id
+      JOIN bots b ON b.id = s.bot_id
+      JOIN projects p ON p.id = b.home_project_id
+      WHERE search_messages_fts MATCH ?
+        AND s.bot_id IS NOT NULL
+      ORDER BY fts_rank ASC, t.created_at DESC
+      LIMIT ?
+    `)
     try {
-      return db.prepare(`
-        SELECT
-          t.message_id,
-          t.role,
-          t.body,
-          t.created_at,
-          s.id AS session_id,
-          b.id AS bot_id,
-          b.name AS bot_name,
-          p.path AS project_path
-        FROM search_messages_fts f
-        JOIN search_message_texts t ON t.rowid = f.rowid
-        JOIN sessions s ON s.id = t.session_id
-        JOIN bots b ON b.id = s.bot_id
-        JOIN projects p ON p.id = b.home_project_id
-        WHERE f.body MATCH ?
-          AND s.bot_id IS NOT NULL
-        ORDER BY t.created_at DESC
-        LIMIT ?
-      `).all(ftsQuery, fetchCap) as IndexedBotRow[]
+      return runFtsTieredQuery(
+        terms,
+        fullQuery,
+        limit,
+        fetchCap,
+        (ftsQuery, cap) => stmt.all(ftsQuery, cap) as IndexedBotRow[],
+      )
     } catch {
     }
   }
 
-  const pattern = `%${escapeLike(needle)}%`
+  const likeSql = buildLikeOrMatchSql(['t.body'], terms, fullQuery)
   return db.prepare(`
     SELECT
       t.message_id,
@@ -115,10 +119,10 @@ function queryIndexedBotMessages(db: SqliteLike, needle: string, limit: number):
     JOIN bots b ON b.id = s.bot_id
     JOIN projects p ON p.id = b.home_project_id
     WHERE s.bot_id IS NOT NULL
-      AND t.body LIKE ? ESCAPE '\\'
-    ORDER BY t.created_at DESC
+      AND ${likeSql.whereClause}
+    ORDER BY ${likeSql.orderExpr} DESC, t.created_at DESC
     LIMIT ?
-  `).all(pattern, fetchCap) as IndexedBotRow[]
+  `).all(...likeSql.whereParams, ...likeSql.orderParams, fetchCap) as IndexedBotRow[]
 }
 
 export function searchBotMessages(
@@ -128,37 +132,43 @@ export function searchBotMessages(
 ): BotMessageSearchHit[] {
   const needle = query.trim()
   if (!needle) return []
+  const terms = tokenizeSearchQuery(needle)
+  if (terms.length === 0) return []
   const limit = Math.max(1, Math.min(MAX_LIMIT, Math.floor(rawLimit) || DEFAULT_LIMIT))
-  const pattern = `%${escapeLike(needle)}%`
   const db = dbOverride ?? getDb()
   const hits: BotMessageSearchHit[] = []
   const seenMessageIds = new Set<string>()
 
   try {
     const indexed = hasSearchIndexTable(db)
-    let botHitCount = 0
     if (indexed) {
-      const indexedRows = queryIndexedBotMessages(db, needle, limit)
+      const indexedRows = queryIndexedBotMessages(db, terms, needle, limit)
       for (const row of indexedRows) {
-        const snippet = buildMatchSnippet(row.body, needle)
-        if (!snippet) continue
+        if (seenMessageIds.has(row.message_id)) continue
+        const match = buildMultiTermSnippet(row.body, terms, {
+          fullQuery: needle,
+          radius: SNIPPET_RADIUS,
+          ftsRank: row.fts_rank,
+        })
+        if (!match) continue
         seenMessageIds.add(row.message_id)
         hits.push({
           kind: 'bot',
+          messageId: row.message_id,
           botId: row.bot_id,
           botName: row.bot_name,
           sessionId: row.session_id,
           projectPath: row.project_path,
           role: row.role,
-          snippet,
+          snippet: match.snippet,
           createdAt: row.created_at,
+          score: match.score,
         })
-        botHitCount += 1
-        if (botHitCount >= limit) break
       }
     }
 
-    if (!indexed || (!isSearchIndexBackfillComplete(db) && botHitCount < limit)) {
+    if (!indexed || !isSearchIndexBackfillComplete(db)) {
+      const likeSql = buildLikeOrMatchSql(['m.content_json'], terms, needle)
       const botRows = db.prepare(`
         SELECT
           m.id AS message_id,
@@ -176,10 +186,10 @@ export function searchBotMessages(
         WHERE s.bot_id IS NOT NULL
           AND m.role IN ('user', 'assistant')
           AND COALESCE(m.provider_id, '') <> 'system'
-          AND m.content_json LIKE ? ESCAPE '\\'
-        ORDER BY m.created_at DESC
+          AND ${likeSql.whereClause}
+        ORDER BY ${likeSql.orderExpr} DESC, m.created_at DESC
         LIMIT ?
-      `).all(pattern, limit * 4) as Array<{
+      `).all(...likeSql.whereParams, ...likeSql.orderParams, limit * 4) as Array<{
         message_id: string
         role: 'user' | 'assistant'
         content_json: string
@@ -197,28 +207,31 @@ export function searchBotMessages(
         } catch {
           continue
         }
-        const snippet = buildMatchSnippet(text, needle)
-        if (!snippet) continue
+        const match = buildMultiTermSnippet(text, terms, { fullQuery: needle, radius: SNIPPET_RADIUS })
+        if (!match) continue
+        seenMessageIds.add(row.message_id)
         hits.push({
           kind: 'bot',
+          messageId: row.message_id,
           botId: row.bot_id,
           botName: row.bot_name,
           sessionId: row.session_id,
           projectPath: row.project_path,
           role: row.role,
-          snippet,
+          snippet: match.snippet,
           createdAt: row.created_at,
+          score: match.score,
         })
-        botHitCount += 1
-        if (botHitCount >= limit) break
       }
     }
   } catch {
   }
 
   try {
+    const roomLikeSql = buildLikeOrMatchSql(['m.content', 'm.forwarded_json'], terms, needle)
     const roomRows = db.prepare(`
       SELECT
+        m.id AS message_id,
         m.content,
         m.forwarded_json,
         m.created_at,
@@ -226,10 +239,11 @@ export function searchBotMessages(
         r.name AS room_name
       FROM bot_room_messages m
       JOIN bot_rooms r ON r.id = m.room_id
-      WHERE m.content LIKE ? ESCAPE '\\' OR m.forwarded_json LIKE ? ESCAPE '\\'
-      ORDER BY m.created_at DESC
+      WHERE ${roomLikeSql.whereClause}
+      ORDER BY ${roomLikeSql.orderExpr} DESC, m.created_at DESC
       LIMIT ?
-    `).all(pattern, pattern, limit * 2) as Array<{
+    `).all(...roomLikeSql.whereParams, ...roomLikeSql.orderParams, limit * 3) as Array<{
+      message_id: string
       content: string
       forwarded_json: string | null
       created_at: string
@@ -237,19 +251,21 @@ export function searchBotMessages(
       room_name: string
     }>
     for (const row of roomRows) {
-      const snippet = buildMatchSnippet(roomRowText(row).replace(/\s+/g, ' ').trim(), needle)
-      if (!snippet) continue
+      const match = buildMultiTermSnippet(roomRowText(row), terms, { fullQuery: needle, radius: SNIPPET_RADIUS })
+      if (!match) continue
       hits.push({
         kind: 'room',
+        messageId: row.message_id,
         roomId: row.room_id,
         roomName: row.room_name,
-        snippet,
+        snippet: match.snippet,
         createdAt: row.created_at,
+        score: match.score,
       })
     }
   } catch {
   }
 
-  hits.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+  hits.sort((a, b) => (b.score ?? 0) - (a.score ?? 0) || b.createdAt.localeCompare(a.createdAt))
   return hits.slice(0, limit)
 }

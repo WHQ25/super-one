@@ -44,6 +44,11 @@ const config: StorybookConfig = {
     cfg.define = { ...(cfg.define ?? {}), __POSTHOG_PROJECT_TOKEN__: '""', __POSTHOG_HOST__: '""' }
     cfg.esbuild = { ...(cfg.esbuild || {}), jsx: 'automatic', jsxImportSource: 'react' }
     cfg.plugins = [...(cfg.plugins ?? []), tailwindcss()]
+    // Same prebundle setting as the renderer's electron-vite config, see there.
+    cfg.optimizeDeps = {
+      ...(cfg.optimizeDeps ?? {}),
+      esbuildOptions: { ...(cfg.optimizeDeps?.esbuildOptions ?? {}), ignoreAnnotations: false },
+    }
     return cfg
   },
 }

@@ -112,6 +112,13 @@ export default defineConfig(({ mode }) => {
       // topojson-client is included for the same reason. Restart the dev server
       // after changing this list so Vite rebuilds the dep cache.
       include: ['utif', 'regl', 'topojson-client'],
+      // Vite prebundles with `ignoreAnnotations`, so one named import from a
+      // barrel keeps every module behind it. `@lobehub/icons` reaches the
+      // `@lobehub/ui` barrel that way and its static styles added over a
+      // thousand <style> elements to each window, which made every style
+      // recalculation several times slower than in a packaged build. Honoring
+      // `sideEffects` matches what the production build already does.
+      esbuildOptions: { ignoreAnnotations: false },
     },
     plugins: [
       // Vite bundles `new Worker(new URL(..., import.meta.url))` as an iife.

@@ -116,7 +116,7 @@ const terminal: PermissionRequest = {
 
 test('a terminal command remembers its rule for the session or the project, one at a time', async () => {
   // A refused answer returns the sheet to idle, so the second choice can be sent.
-  const onAllow = jest.fn(() => false)
+  const onAllow = jest.fn((..._args: unknown[]) => false)
   await renderSheet(<PermissionSheet perm={terminal} onAllow={onAllow} onDeny={() => {}} />)
   const session = () => screen.getByTestId('prompt-option-Allow for Session')
   const project = () => screen.getByTestId('prompt-option-Always Allow')

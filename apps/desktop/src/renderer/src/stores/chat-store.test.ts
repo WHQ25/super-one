@@ -6000,7 +6000,7 @@ describe('interaction response routing', () => {
     expect(mockWindowEnvironment.respondSessionPlan).toHaveBeenCalledWith('local', { sessionId: 'a', interactionId: 'p1', decision: 'approve', options: { feedback: 'ok' } })
   })
 
-  it('respondToPlanApproval(approved=true, postApprovalMode="acceptEdits") also tells main to switch mode', () => {
+  it('respondToPlanApproval(approved=true, postApprovalMode="acceptEdits") also tells main to switch mode', async () => {
     setupProject('/test')
     const proj = useChatStore.getState().projectSessions['/test']
     useChatStore.setState({
@@ -6021,12 +6021,12 @@ describe('interaction response routing', () => {
       },
     })
 
-    useChatStore.getState().respondToPlanApproval('p1', true, undefined, 'acceptEdits')
+    await useChatStore.getState().respondToPlanApproval('p1', true, undefined, 'acceptEdits')
 
     expect(mockWindowEnvironment.patchSessionSettings).toHaveBeenCalledWith('local', 'a', { permissionMode: 'acceptEdits' })
   })
 
-  it('respondToPlanApproval(approved=true, no postApprovalMode) defaults to switching main to "default"', () => {
+  it('respondToPlanApproval(approved=true, no postApprovalMode) defaults to switching main to "default"', async () => {
     setupProject('/test')
     const proj = useChatStore.getState().projectSessions['/test']
     useChatStore.setState({
@@ -6047,12 +6047,12 @@ describe('interaction response routing', () => {
       },
     })
 
-    useChatStore.getState().respondToPlanApproval('p1', true)
+    await useChatStore.getState().respondToPlanApproval('p1', true)
 
     expect(mockWindowEnvironment.patchSessionSettings).toHaveBeenCalledWith('local', 'a', { permissionMode: 'default' })
   })
 
-  it('respondToPlanApproval on ACP does not call setPermissionMode(default)', () => {
+  it('respondToPlanApproval on ACP does not call setPermissionMode(default)', async () => {
     setupProject('/test')
     const proj = useChatStore.getState().projectSessions['/test']
     useChatStore.setState({
@@ -6074,7 +6074,7 @@ describe('interaction response routing', () => {
       },
     })
 
-    useChatStore.getState().respondToPlanApproval('p1', true)
+    await useChatStore.getState().respondToPlanApproval('p1', true)
 
     expect(mockWindowEnvironment.patchSessionSettings).not.toHaveBeenCalled()
     expect(useChatStore.getState().projectSessions['/test']._sessions.a.permissionMode).toBe('plan')

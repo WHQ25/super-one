@@ -7,7 +7,7 @@ import type { MarkdownDocumentPorts } from '../markdown-document-requests'
 import type { MediaPorts } from '../media-ports'
 import type { ChatRuntime } from '../runtime'
 import { PermissionSheet, PlanSheet } from '../sheets'
-import { runUiAction } from '../ui-action'
+import { runUiActionResult } from '../ui-action'
 import { FilePreviewModal } from '../ui/file-preview'
 import type { useFilePreview } from './use-file-preview'
 import { WorkspaceDrawer, type WorkspaceDrawerProps } from './workspace-drawer'
@@ -42,12 +42,12 @@ export function MobileOverlays(props: {
           if (!active) throw new Error("No active connection")
           return active.loadSystemInfo(harness)
         }}
-        onAllow={(id, formAnswers, alwaysAllow, selectedSuggestions) => runUiAction(
+        onAllow={(id, formAnswers, alwaysAllow, selectedSuggestions) => runUiActionResult(
           () => runtime()?.respondPermission(id, true, formAnswers, alwaysAllow, undefined, selectedSuggestions),
           props.setStatus,
           'permission response failed',
         )}
-        onDeny={(id, reason) => runUiAction(
+        onDeny={(id, reason) => runUiActionResult(
           () => runtime()?.respondPermission(id, false, undefined, undefined, reason),
           props.setStatus,
           'permission response failed',
@@ -58,17 +58,17 @@ export function MobileOverlays(props: {
         collapsed={!!props.plan && props.collapsedPrompts.has(props.plan.requestId)}
         onCollapse={props.onCollapsePrompt}
         continueMode={props.planContinueMode}
-        onApprove={(id) => runUiAction(
+        onApprove={(id) => runUiActionResult(
           () => runtime()?.respondPlan(id, true),
           props.setStatus,
           'plan response failed',
         )}
-        onApproveAndContinue={(id, mode) => runUiAction(async () => {
+        onApproveAndContinue={(id, mode) => runUiActionResult(async () => {
           await runtime()?.respondPlan(id, true)
           runtime()?.setPermissionMode(mode)
           props.onPlanContinueMode(mode)
         }, props.setStatus, 'plan response failed')}
-        onReject={(id, feedback) => runUiAction(
+        onReject={(id, feedback) => runUiActionResult(
           () => runtime()?.respondPlan(id, false, feedback),
           props.setStatus,
           'plan response failed',

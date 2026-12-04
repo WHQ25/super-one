@@ -565,7 +565,7 @@ describe('SessionSwitcherPopup commit routing', () => {
     })
     await act(async () => { await Promise.resolve() })
 
-    expect(selectProjectMock).toHaveBeenCalledWith('/b', { connectionId: 'local' })
+    expect(selectProjectMock).toHaveBeenCalledWith('/b', { connectionId: 'local', targetSessionId: 'b1' })
     // Cross-project path must NOT call useChatStore.focusProject directly — that would skip sidebar sync.
     expect(focusProjectMock).not.toHaveBeenCalled()
   })

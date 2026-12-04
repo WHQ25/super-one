@@ -95,6 +95,7 @@ afterEach(async () => {
     rmSync(dir, { recursive: true, force: true })
   }
   electron.store.clear()
+  credentialStore.clearMaskedSecretCacheForTests()
 })
 
 /** B's window catalogs: what its composer offers, without probing a real harness. */

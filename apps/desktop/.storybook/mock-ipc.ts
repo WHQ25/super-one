@@ -12,11 +12,25 @@ export function mockIpc(ns: string, key: string, fn: AnyFn): void {
   ;(overrides[ns] ??= {})[key] = fn
 }
 
-const warn = (ns: string, key: string) => {
-  return (...args: unknown[]) => {
-    console.warn(`[storybook] window.${ns}.${key}() called without mock`, args)
-    return Promise.resolve(undefined)
+const warnCache = new Map<string, AnyFn>()
+
+/**
+ * The unmocked fallback for `window.<ns>.<key>`, one function per key. A stable
+ * identity matters: hooks default a parameter to `window.app.<ns>` and list it
+ * as an effect dependency, so a fresh function per read re-runs the effect on
+ * every render.
+ */
+const warn = (ns: string, key: string): AnyFn => {
+  const id = `${ns}.${key}`
+  let fn = warnCache.get(id)
+  if (!fn) {
+    fn = (...args: unknown[]) => {
+      console.warn(`[storybook] window.${id}() called without mock`, args)
+      return Promise.resolve(undefined)
+    }
+    warnCache.set(id, fn)
   }
+  return fn
 }
 
 const offNoop = () => {}
@@ -37,6 +51,9 @@ const values: Record<string, Record<string, unknown>> = {
     collaborationMailbox: { list: async () => [], onChanged: () => offNoop },
     // Every expanded project row lists its automations.
     listAutomations: async () => [],
+    // A namespace, not a call: bot hooks treat a missing `bots` as "feature off".
+    // Stories that need bots register one with `mockIpc('app', 'bots', ...)`.
+    bots: undefined,
   },
   environment: { callAutomation: async (_connection: unknown, method: unknown) => method === 'automation.list' ? { automations: [] } : Promise.reject(new Error('No automation mutation mock')) },
   // The mini-app store reads this at module init, before any story mock runs,

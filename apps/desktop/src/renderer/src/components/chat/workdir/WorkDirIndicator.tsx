@@ -25,7 +25,7 @@ import { WorktreeHandoffSection } from './WorktreeHandoffSection'
 import { WorktreeAssignBranchSection } from './WorktreeAssignBranchSection'
 import { WorktreeForkSection } from './WorktreeForkSection'
 import { WorktreeEntryRow, WorktreeStatusHeader } from './WorktreeEntryRow'
-import { DiffStat, sameDirty } from './DiffStat'
+import { DiffStat, UncommittedDetail, sameDirty } from './DiffStat'
 import {
   patchFocusedCreate,
   switchComposerToCheckout,
@@ -148,6 +148,7 @@ function CheckoutPanel({
   isGitRepo,
   environment,
   branch,
+  dirty,
   local,
   loading,
   emptyLabel,
@@ -161,6 +162,7 @@ function CheckoutPanel({
   isGitRepo?: boolean | null
   environment: string
   branch: string | null
+  dirty?: GitDirtyStatus
   local: string[]
   loading: boolean
   emptyLabel?: string | null
@@ -191,6 +193,7 @@ function CheckoutPanel({
   return (
     <GitBranchMenu
       current={branch}
+      currentDetail={dirty && dirty.files > 0 ? <UncommittedDetail stat={dirty} /> : null}
       local={local}
       loading={loading}
       emptyLabel={emptyLabel}
@@ -1244,6 +1247,7 @@ function WorkDirIndicatorExperiment({ compact = false, isGitRepo, onRepositoryRe
                         isGitRepo={isGitRepo}
                         environment={environmentName}
                         branch={!lowerQuery || (mainBranch ?? '').toLowerCase().includes(lowerQuery) ? mainBranch : null}
+                        dirty={mainDirty}
                         local={filteredLocal}
                         loading={branchesLoading}
                         emptyLabel={directIncoming.length > 0 || query

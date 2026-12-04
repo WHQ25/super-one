@@ -1,5 +1,5 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
-import { Loader2, Search, X } from 'lucide-react'
+import { Search, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import {
   Dialog,
@@ -8,12 +8,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@superone/ui/components/ui/dialog'
-import { Kbd } from '@superone/ui/components/ui/kbd'
 import { useAppStore } from '@/stores/app'
 import { useGlobalSearchStore } from '@/stores/global-search'
 import { useGlobalSearchCatalog } from '@/lib/global-search/use-global-search-catalog'
 import { useGlobalSearch, type GlobalSearchResults } from '@/lib/global-search/use-global-search'
 import { executeGlobalSearchResult } from '@/lib/global-search/execute-result'
+import { resolveEffectiveFilters } from '@/lib/global-search/query-flags'
 import type {
   EnvironmentFilterValue,
   GlobalSearchEnvironmentOption,
@@ -22,15 +22,12 @@ import type {
   GlobalSearchScope,
   ProjectFilterValue,
 } from '@/lib/global-search/types'
+import { GlobalSearchCompletionList } from './GlobalSearchCompletionList'
+import { GlobalSearchFilterPopover } from './GlobalSearchFilterPopover'
 import { GlobalSearchFilters } from './GlobalSearchFilters'
-import { GlobalSearchResultRow } from './GlobalSearchResultRow'
-
-interface ResultGroup {
-  id: string
-  label: string
-  loading?: boolean
-  items: GlobalSearchResultItem[]
-}
+import { GlobalSearchFooter } from './GlobalSearchFooter'
+import { GlobalSearchResultsList, type GlobalSearchResultGroup } from './GlobalSearchResultsList'
+import { useGlobalSearchCompletion } from './useGlobalSearchCompletion'
 
 export interface GlobalSearchDialogViewProps {
   open: boolean
@@ -74,23 +71,71 @@ export function GlobalSearchDialogView({
   const itemRefs = useRef<Map<number, HTMLButtonElement>>(new Map())
   const inputRef = useRef<HTMLInputElement>(null)
 
-  const highlightTerm = useMemo(() => {
-    const trimmed = query.trim().toLowerCase()
-    if (!trimmed) return ''
-    return trimmed.split(/\s+/)[0] ?? ''
-  }, [query])
+  const {
+    effective,
+    completionContext,
+    completionSuggestions,
+    completionIndex,
+    completionOpen,
+    showFilterControl,
+    filterOpen,
+    filterGroup,
+    filterEntries,
+    filterActiveIndex,
+    activeEnvCount,
+    activeProjectCount,
+    footerMode,
+    canEnterFilter,
+    hasFilterItems,
+    canRemoveActiveFilter,
+    canClearActiveGroupFilters,
+    setCompletionIndex,
+    setCursorPos,
+    setFilterGroup,
+    setFilterActiveIndex,
+    toggleFilterOpen,
+    closeFilter,
+    dismissCompletion,
+    handleQueryInputChange,
+    handleClearQuery,
+    handleAcceptCompletion,
+    handleToggleFilterEntry,
+    handleClearActiveGroupFilters,
+    handleInputBarKeyDown,
+  } = useGlobalSearchCompletion({
+    query,
+    onQueryChange,
+    scope,
+    environmentId,
+    onEnvironmentChange,
+    projectPath,
+    onProjectChange,
+    environments,
+    projects,
+    currentProject,
+    inputRef,
+  })
 
-  const groups = useMemo<ResultGroup[]>(() => {
-    const list: ResultGroup[] = []
+  const textQuery = effective.textQuery.trim()
+
+  const highlightTerm = useMemo(() => {
+    const lower = textQuery.toLowerCase()
+    if (!lower) return ''
+    return lower.split(/\s+/)[0] ?? ''
+  }, [textQuery])
+
+  const groups = useMemo<GlobalSearchResultGroup[]>(() => {
+    if (!textQuery) return []
+    const list: GlobalSearchResultGroup[] = []
     if (results.sessionTitles.length > 0 || (results.loadingSessions && scope === 'sessions')) {
       list.push({
         id: 'sessions',
-        label: query.trim() ? t('globalSearch.groups.sessions') : t('globalSearch.groups.recentSessions'),
+        label: t('globalSearch.groups.sessions'),
         loading: results.loadingSessions,
         items: results.sessionTitles,
       })
     }
-    if (results.sessionContents.length > 0 || (results.loadingSessionContent && query.trim().length > 0)) {
+    if (results.sessionContents.length > 0 || (results.loadingSessionContent && textQuery.length > 0)) {
       list.push({
         id: 'session-content',
         label: t('globalSearch.groups.sessionContent'),
@@ -98,7 +143,7 @@ export function GlobalSearchDialogView({
         items: results.sessionContents,
       })
     }
-    if (results.files.length > 0 || (results.loadingFiles && query.trim().length > 0)) {
+    if (results.files.length > 0 || (results.loadingFiles && textQuery.length > 0)) {
       list.push({
         id: 'files',
         label: t('globalSearch.groups.files'),
@@ -113,7 +158,7 @@ export function GlobalSearchDialogView({
         items: results.bots,
       })
     }
-    if (botsEnabled && (results.botMessages.length > 0 || (results.loadingBotMessages && query.trim().length > 0))) {
+    if (botsEnabled && (results.botMessages.length > 0 || (results.loadingBotMessages && textQuery.length > 0))) {
       list.push({
         id: 'bot-messages',
         label: t('globalSearch.groups.botMessages'),
@@ -129,7 +174,7 @@ export function GlobalSearchDialogView({
       })
     }
     return list
-  }, [results, query, scope, botsEnabled, t])
+  }, [results, textQuery, scope, botsEnabled, t])
 
   const flatItems = useMemo(() => groups.flatMap((group) => group.items), [groups])
 
@@ -175,6 +220,7 @@ export function GlobalSearchDialogView({
 
   const handleKeyDown = useCallback((event: React.KeyboardEvent) => {
     if (event.nativeEvent.isComposing) return
+    if (handleInputBarKeyDown(event)) return
     if (event.key === 'ArrowDown') {
       event.preventDefault()
       setSelectedIndex((prev) => (flatItems.length === 0 ? 0 : (prev + 1) % flatItems.length))
@@ -199,16 +245,34 @@ export function GlobalSearchDialogView({
       const next = scopesOrder[(idx + delta + scopesOrder.length) % scopesOrder.length]!
       onScopeChange(next)
     }
-  }, [flatItems, selectedIndex, onActivate, scopesOrder, scope, onScopeChange])
+  }, [
+    handleInputBarKeyDown,
+    flatItems,
+    selectedIndex,
+    onActivate,
+    scopesOrder,
+    scope,
+    onScopeChange,
+  ])
 
   const showEnvironment = environments.length > 1
-  let runningIndex = 0
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         showCloseButton={false}
         onKeyDown={handleKeyDown}
+        onEscapeKeyDown={(event) => {
+          if (completionOpen) {
+            event.preventDefault()
+            dismissCompletion()
+            return
+          }
+          if (filterOpen) {
+            event.preventDefault()
+            closeFilter()
+          }
+        }}
         className="top-[12%] flex h-[min(540px,74vh)] w-[min(680px,calc(100vw-2rem))] max-w-[min(680px,calc(100vw-2rem))] translate-y-0 flex-col gap-0 overflow-hidden rounded-xl border border-border/75 bg-popover p-0 shadow-[0_24px_60px_-14px_rgba(0,0,0,0.16),0_4px_16px_-4px_rgba(0,0,0,0.06)] sm:max-w-[680px] dark:border-border/80 dark:shadow-2xl"
       >
         <DialogHeader className="sr-only">
@@ -216,13 +280,22 @@ export function GlobalSearchDialogView({
           <DialogDescription>{t('globalSearch.placeholder')}</DialogDescription>
         </DialogHeader>
 
-        <div className="flex h-13 shrink-0 items-center gap-3 border-b border-border/60 px-4">
+        <div className="relative flex h-13 shrink-0 items-center gap-3 border-b border-border/60 px-4">
           <Search className="size-[17px] shrink-0 text-muted-foreground/70" />
           <input
             ref={inputRef}
             type="text"
             value={query}
-            onChange={(event) => onQueryChange(event.target.value)}
+            onChange={(event) => handleQueryInputChange(event.target.value, event.target.selectionStart)}
+            onClick={(event) => {
+              closeFilter()
+              setCursorPos(event.currentTarget.selectionStart ?? query.length)
+            }}
+            onKeyUp={(event) => {
+              if (event.key === 'ArrowLeft' || event.key === 'ArrowRight' || event.key === 'Home' || event.key === 'End') {
+                setCursorPos(event.currentTarget.selectionStart ?? query.length)
+              }
+            }}
             placeholder={t('globalSearch.placeholder')}
             aria-label={t('globalSearch.title')}
             spellCheck={false}
@@ -234,108 +307,77 @@ export function GlobalSearchDialogView({
               type="button"
               aria-label={t('globalSearch.clear')}
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => onQueryChange('')}
+              onClick={handleClearQuery}
               className="flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             >
               <X className="size-3.5" />
             </button>
           )}
-          <Kbd>esc</Kbd>
+          {showFilterControl && (
+            <GlobalSearchFilterPopover
+              open={filterOpen}
+              activeGroup={filterGroup}
+              entries={filterEntries}
+              activeIndex={filterActiveIndex}
+              activeEnvCount={activeEnvCount}
+              activeProjectCount={activeProjectCount}
+              showEnvironmentLabel={showEnvironment}
+              onToggleOpen={toggleFilterOpen}
+              onGroupChange={setFilterGroup}
+              onHoverIndex={setFilterActiveIndex}
+              onToggleEntry={handleToggleFilterEntry}
+              onClearActiveGroup={handleClearActiveGroupFilters}
+            />
+          )}
         </div>
 
         <GlobalSearchFilters
           scope={scope}
-          onScopeChange={onScopeChange}
+          onScopeChange={(nextScope) => {
+            closeFilter()
+            onScopeChange(nextScope)
+          }}
           botsEnabled={botsEnabled}
-          environmentId={environmentId}
-          onEnvironmentChange={onEnvironmentChange}
-          projectPath={projectPath}
-          onProjectChange={onProjectChange}
-          environments={environments}
-          projects={projects}
-          currentProject={currentProject}
+          selectedIndex={completionOpen ? completionIndex : selectedIndex}
+          totalCount={completionOpen ? completionSuggestions.length : flatItems.length}
         />
 
-        <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-2 py-2 [scrollbar-gutter:stable]">
-          {groups.length === 0 ? (
-            <div className="flex h-full min-h-60 flex-col items-center justify-center gap-2 px-6 text-center">
-              <span className="flex size-10 items-center justify-center rounded-full border border-border/60 bg-background text-muted-foreground dark:border-transparent dark:bg-muted/60">
-                {anyLoading
-                  ? <Loader2 className="size-4 animate-spin" />
-                  : <Search className="size-4" />}
-              </span>
-              <p className="text-sm text-muted-foreground">
-                {anyLoading
-                  ? t('common.loading')
-                  : query.trim()
-                    ? t('globalSearch.noResults')
-                    : t('globalSearch.emptyHint')}
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {groups.map((group) => (
-                <div key={group.id} className="space-y-0.5">
-                  <div className="flex items-center justify-between px-2.5 pt-1 pb-1 text-[11px] font-medium text-muted-foreground">
-                    <span className="flex items-center gap-1.5">
-                      <span>{group.label}</span>
-                      {group.items.length > 0 && (
-                        <span className="text-muted-foreground/55 tabular-nums">· {group.items.length}</span>
-                      )}
-                    </span>
-                    {group.loading && <Loader2 className="size-3 animate-spin opacity-70" />}
-                  </div>
-                  {group.items.length === 0 && group.loading ? (
-                    <div className="px-2.5 py-2 text-xs text-muted-foreground">
-                      {t('common.loading')}
-                    </div>
-                  ) : (
-                    group.items.map((item) => {
-                      const index = runningIndex++
-                      return (
-                        <GlobalSearchResultRow
-                          key={item.key}
-                          item={item}
-                          index={index}
-                          highlightTerm={highlightTerm}
-                          selected={index === selectedIndex}
-                          showEnvironment={showEnvironment}
-                          onSelectItem={onActivate}
-                          onHoverIndex={handleHoverIndex}
-                          onRowRef={handleRowRef}
-                        />
-                      )
-                    })
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+        {completionOpen && completionContext ? (
+          <GlobalSearchCompletionList
+            context={completionContext}
+            suggestions={completionSuggestions}
+            activeIndex={completionIndex}
+            showEnvironmentLabel={showEnvironment}
+            onHoverIndex={setCompletionIndex}
+            onSelect={handleAcceptCompletion}
+          />
+        ) : (
+          <GlobalSearchResultsList
+            groups={groups}
+            anyLoading={anyLoading}
+            hasTextQuery={Boolean(textQuery)}
+            filterUnmatched={effective.filterUnmatched}
+            highlightTerm={highlightTerm}
+            selectedIndex={selectedIndex}
+            showEnvironment={showEnvironment}
+            onSelectItem={onActivate}
+            onHoverIndex={handleHoverIndex}
+            onRowRef={handleRowRef}
+            onInteractOutsideFilter={() => {
+              if (filterOpen) closeFilter()
+            }}
+          />
+        )}
 
-        <div className="flex h-9 shrink-0 items-center justify-between border-t border-border/60 bg-background/60 px-3.5 text-[11px] text-muted-foreground dark:bg-muted/15">
-          <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1">
-              <Kbd>↑↓</Kbd>
-              <span>{t('globalSearch.hints.navigate')}</span>
-            </span>
-            <span className="opacity-40">·</span>
-            <span className="inline-flex items-center gap-1">
-              <Kbd>↵</Kbd>
-              <span>{t('globalSearch.hints.open')}</span>
-            </span>
-            <span className="opacity-40">·</span>
-            <span className="inline-flex items-center gap-1">
-              <Kbd>tab</Kbd>
-              <span>{t('globalSearch.hints.switchScope')}</span>
-            </span>
-          </div>
-          {flatItems.length > 0 && (
-            <span className="tabular-nums text-muted-foreground/65">
-              {selectedIndex + 1} / {flatItems.length}
-            </span>
-          )}
-        </div>
+        <GlobalSearchFooter
+          mode={footerMode}
+          filterGroup={filterGroup}
+          hasResults={flatItems.length > 0}
+          canEnterFilter={canEnterFilter}
+          hasFilterItems={hasFilterItems}
+          canRemoveActiveFilter={canRemoveActiveFilter}
+          canClearActiveGroupFilters={canClearActiveGroupFilters}
+        />
       </DialogContent>
     </Dialog>
   )
@@ -366,12 +408,17 @@ function GlobalSearchActive() {
 
   const deferredQuery = useDeferredValue(query)
   const { environments, projects, currentProject } = useGlobalSearchCatalog(true)
+  const effective = useMemo(
+    () => resolveEffectiveFilters(deferredQuery, environmentId, projectPath, environments, projects),
+    [deferredQuery, environmentId, projectPath, environments, projects],
+  )
   const results = useGlobalSearch({
     open: true,
-    query: deferredQuery,
+    query: effective.textQuery,
     scope,
-    environmentId,
-    projectPath,
+    environmentId: effective.environmentId,
+    projectPath: effective.projectPath,
+    filterUnmatched: effective.filterUnmatched,
     environments,
     projects,
     currentProject,

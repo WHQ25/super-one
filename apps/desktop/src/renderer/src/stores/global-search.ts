@@ -1,4 +1,8 @@
 import { create } from 'zustand'
+import {
+  normalizeEnvironmentFilter,
+  normalizeProjectFilter,
+} from '@/lib/global-search/query-flags'
 import type {
   EnvironmentFilterValue,
   GlobalSearchOpenOptions,
@@ -31,8 +35,8 @@ export const useGlobalSearchStore = create<GlobalSearchState>((set, get) => ({
       open: true,
       nonce: get().nonce + 1,
       scope: options?.scope ?? 'all',
-      environmentId: options?.environmentId ?? 'all',
-      projectPath: options?.projectPath ?? 'default',
+      environmentId: normalizeEnvironmentFilter(options?.environmentId),
+      projectPath: normalizeProjectFilter(options?.projectPath),
       initialQuery: options?.query ?? '',
     })
   },

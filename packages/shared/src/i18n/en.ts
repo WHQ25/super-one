@@ -6457,6 +6457,30 @@ export type Messages = {
       smartScope: string
       clearEnvironment: string
       clearProject: string
+      selectedCount: string
+      activeFilters: string
+      expandBadgeHint: string
+      clear: string
+      clearAll: string
+      currentTag: string
+      selectedTab: string
+      emptySelected: string
+      emptySelectedHint: string
+      emptyGroup: string
+    }
+    help: {
+      envOption: string
+      projectOption: string
+      exampleEnv: string
+      exampleProject: string
+      exampleCombined: string
+    }
+    completion: {
+      flags: string
+      environments: string
+      projects: string
+      envFlagHint: string
+      projectFlagHint: string
     }
     groups: {
       recentSessions: string
@@ -6471,6 +6495,14 @@ export type Messages = {
       navigate: string
       open: string
       switchScope: string
+      close: string
+      complete: string
+      dismiss: string
+      enterFilter: string
+      toggleFilter: string
+      removeFilter: string
+      switchFilterGroup: string
+      exitFilter: string
     }
   }
 }
@@ -13008,7 +13040,7 @@ export const en: Messages = {
     title: 'Global Search',
     triggerLabel: 'Search',
     triggerPlaceholder: 'Search…',
-    placeholder: 'Search sessions, messages, files, settings…',
+    placeholder: 'Search everything…',
     clear: 'Clear search',
     noResults: 'No matching results found',
     emptyHint: 'Type to search sessions, files, folders, and settings',
@@ -13027,6 +13059,30 @@ export const en: Messages = {
       smartScope: 'Default Scope',
       clearEnvironment: 'Clear environment filter',
       clearProject: 'Clear project filter',
+      selectedCount: '{{count}} selected',
+      activeFilters: 'Filters',
+      expandBadgeHint: 'Press → to open filters',
+      clear: 'Clear',
+      clearAll: 'Clear all',
+      currentTag: 'Current',
+      selectedTab: 'Selected',
+      emptySelected: 'No filters selected',
+      emptySelectedHint: 'Press → or Tab to browse environments or projects',
+      emptyGroup: 'No available items',
+    },
+    help: {
+      envOption: 'Filter by environment (comma-separated)',
+      projectOption: 'Filter by project (comma-separated)',
+      exampleEnv: 'Search "auth" on this machine',
+      exampleProject: 'Search "route" in multiple projects',
+      exampleCombined: 'Combine environment and project filters',
+    },
+    completion: {
+      flags: 'Filters',
+      environments: 'Environments',
+      projects: 'Projects',
+      envFlagHint: 'Filter by environment',
+      projectFlagHint: 'Filter by project',
     },
     groups: {
       recentSessions: 'Recent Sessions',
@@ -13041,6 +13097,14 @@ export const en: Messages = {
       navigate: 'Navigate',
       open: 'Open',
       switchScope: 'Switch Tab',
+      close: 'Close',
+      complete: 'Complete',
+      dismiss: 'Back',
+      enterFilter: 'Filters',
+      toggleFilter: 'Select',
+      removeFilter: 'Remove',
+      switchFilterGroup: 'Switch Group',
+      exitFilter: 'Back',
     },
   },
 }

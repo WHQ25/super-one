@@ -1,12 +1,24 @@
 // @vitest-environment jsdom
+import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { GlobalSearchDialogView } from './GlobalSearchDialog'
+import type {
+  EnvironmentFilterValue,
+  GlobalSearchEnvironmentOption,
+  GlobalSearchProjectOption,
+  GlobalSearchScope,
+  ProjectFilterValue,
+} from '@/lib/global-search/types'
 import type { GlobalSearchResults } from '@/lib/global-search/use-global-search'
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key: string) => key,
+    t: (key: string, params?: Record<string, unknown>) => (
+      key === 'globalSearch.filters.selectedCount' && params?.count !== undefined
+        ? `${params.count} selected`
+        : key
+    ),
     i18n: { language: 'en' },
   }),
 }))
@@ -29,8 +41,8 @@ const baseResults: GlobalSearchResults = {
       key: 'st-1',
       sessionId: 'sid-1',
       title: 'Fix search keyboard navigation',
-      folderPath: '/work/app',
-      folderName: 'app',
+      folderPath: '/work/super-one',
+      folderName: 'super-one',
       connectionId: 'local',
       environmentLabel: 'This Mac',
       provider: 'claude',
@@ -47,8 +59,8 @@ const baseResults: GlobalSearchResults = {
       parentDir: 'src',
       isDirectory: false,
       matchIndices: [0, 1, 2, 3, 4, 5],
-      projectPath: '/work/app',
-      projectName: 'app',
+      projectPath: '/work/super-one',
+      projectName: 'super-one',
       connectionId: 'local',
       environmentLabel: 'This Mac',
     },
@@ -69,8 +81,72 @@ const baseResults: GlobalSearchResults = {
   loadingBotMessages: false,
 }
 
+const multiEnvironments: GlobalSearchEnvironmentOption[] = [
+  { connectionId: 'local', label: 'This Mac', kind: 'local', connected: true },
+  { connectionId: 'env1', label: 'env1', kind: 'cli-node', connected: true },
+  { connectionId: 'env2', label: 'env2', kind: 'remote-desktop', connected: true },
+]
+
+const multiProjects: GlobalSearchProjectOption[] = [
+  {
+    pathKey: '/work/super-one',
+    hostPath: '/work/super-one',
+    name: 'super-one',
+    connectionId: 'local',
+    environmentLabel: 'This Mac',
+  },
+  {
+    pathKey: '/work/super-one-test',
+    hostPath: '/work/super-one-test',
+    name: 'super-one-test',
+    connectionId: 'local',
+    environmentLabel: 'This Mac',
+  },
+  {
+    pathKey: 'remote:env1:/srv/api-gateway',
+    hostPath: '/srv/api-gateway',
+    name: 'api-gateway',
+    connectionId: 'env1',
+    environmentLabel: 'env1',
+  },
+]
+
+function StatefulDialog({
+  initialQuery = '',
+  onOpenChange = vi.fn(),
+}: {
+  initialQuery?: string
+  onOpenChange?: (open: boolean) => void
+}) {
+  const [query, setQuery] = useState(initialQuery)
+  const [scope, setScope] = useState<GlobalSearchScope>('all')
+  const [environmentId, setEnvironmentId] = useState<EnvironmentFilterValue>('all')
+  const [projectPath, setProjectPath] = useState<ProjectFilterValue>('default')
+
+  return (
+    <GlobalSearchDialogView
+      open
+      onOpenChange={onOpenChange}
+      query={query}
+      onQueryChange={setQuery}
+      scope={scope}
+      onScopeChange={setScope}
+      environmentId={environmentId}
+      onEnvironmentChange={setEnvironmentId}
+      projectPath={projectPath}
+      onProjectChange={setProjectPath}
+      botsEnabled
+      environments={multiEnvironments}
+      projects={multiProjects}
+      currentProject={multiProjects[0]!}
+      results={baseResults}
+      onActivate={vi.fn()}
+    />
+  )
+}
+
 describe('GlobalSearchDialogView', () => {
-  it('supports keyboard navigation, Enter activation, Tab scope switching, and gates Bots tab', () => {
+  it('supports keyboard navigation, Enter activation, Tab scope switching, result count in tab bar, and gates Bots tab', () => {
     const onActivate = vi.fn()
     const onScopeChange = vi.fn()
 
@@ -88,7 +164,7 @@ describe('GlobalSearchDialogView', () => {
         onProjectChange={vi.fn()}
         botsEnabled={false}
         environments={[{ connectionId: 'local', label: 'This Mac', kind: 'local', connected: true }]}
-        projects={[{ pathKey: '/work/app', hostPath: '/work/app', name: 'app', connectionId: 'local', environmentLabel: 'This Mac' }]}
+        projects={[multiProjects[0]!]}
         currentProject={null}
         results={baseResults}
         onActivate={onActivate}
@@ -97,9 +173,11 @@ describe('GlobalSearchDialogView', () => {
 
     expect(screen.queryByRole('tab', { name: 'globalSearch.scopes.bots' })).toBeNull()
     expect(screen.queryByText('CI Watcher')).toBeNull()
+    expect(screen.getByTestId('global-search-result-count')).toHaveTextContent('1 / 3')
 
     const input = screen.getByRole('textbox')
     fireEvent.keyDown(input, { key: 'ArrowDown' })
+    expect(screen.getByTestId('global-search-result-count')).toHaveTextContent('2 / 3')
     fireEvent.keyDown(input, { key: 'Enter' })
     expect(onActivate).toHaveBeenCalledWith(baseResults.files[0])
 
@@ -119,11 +197,8 @@ describe('GlobalSearchDialogView', () => {
         projectPath="default"
         onProjectChange={vi.fn()}
         botsEnabled
-        environments={[
-          { connectionId: 'local', label: 'This Mac', kind: 'local', connected: true },
-          { connectionId: 'node-1', label: 'build-box', kind: 'cli-node', connected: true },
-        ]}
-        projects={[{ pathKey: '/work/app', hostPath: '/work/app', name: 'app', connectionId: 'local', environmentLabel: 'This Mac' }]}
+        environments={multiEnvironments}
+        projects={multiProjects}
         currentProject={null}
         results={baseResults}
         onActivate={onActivate}
@@ -132,7 +207,93 @@ describe('GlobalSearchDialogView', () => {
 
     expect(screen.getByRole('tab', { name: 'globalSearch.scopes.bots' })).toBeInTheDocument()
     expect(screen.getByText('CI Watcher')).toBeInTheDocument()
-    expect(screen.getByTestId('global-search-env-filter')).toBeInTheDocument()
-    expect(screen.getByTestId('global-search-project-filter')).toBeInTheDocument()
+    expect(screen.getByTestId('global-search-filter-trigger')).toBeInTheDocument()
+    expect(screen.getByTestId('global-search-result-count')).toHaveTextContent('2 / 4')
+  })
+
+  it('shows Linux help guide on empty query, defaults filter popover to Selected group, and switches 3 groups with Tab', () => {
+    const onOpenChange = vi.fn()
+    render(<StatefulDialog onOpenChange={onOpenChange} />)
+    const input = screen.getByRole('textbox') as HTMLInputElement
+
+    expect(screen.getByTestId('global-search-help')).toBeInTheDocument()
+    expect(screen.getByTestId('global-search-help')).toHaveTextContent('Usage: <query> [options]')
+    expect(screen.getByTestId('global-search-help')).toHaveTextContent('-e, --env')
+    expect(screen.getByTestId('global-search-help')).toHaveTextContent('-p, --project')
+    expect(screen.queryByTestId('global-search-result-count')).toBeNull()
+    expect(screen.getByTestId('global-search-footer')).toHaveAttribute('data-mode', 'search')
+    expect(screen.getByTestId('global-search-footer')).not.toHaveTextContent('globalSearch.hints.open')
+    expect(screen.getByTestId('global-search-footer')).toHaveTextContent('globalSearch.hints.enterFilter')
+
+    fireEvent.change(input, { target: { value: '-e ', selectionStart: 3 } })
+    expect(screen.getByTestId('global-search-completion')).toBeInTheDocument()
+    expect(screen.queryByTestId('global-search-help')).toBeNull()
+    expect(screen.getByTestId('global-search-footer')).toHaveAttribute('data-mode', 'completion')
+    fireEvent.keyDown(input, { key: 'Tab' })
+    expect(input.value).toBe('')
+    expect(screen.queryByTestId('global-search-completion')).toBeNull()
+    expect(screen.getByTestId('global-search-filter-trigger')).toHaveTextContent('1')
+
+    fireEvent.change(input, { target: { value: '-e env2 ', selectionStart: 8 } })
+    expect(input.value).toBe('')
+    expect(screen.getByTestId('global-search-filter-trigger')).toHaveTextContent('2')
+
+    fireEvent.change(input, { target: { value: 'auth', selectionStart: 4 } })
+    expect(screen.queryByTestId('global-search-help')).toBeNull()
+    expect(screen.getByTestId('global-search-result-count')).toHaveTextContent('1 / 4')
+
+    input.setSelectionRange(4, 4)
+    fireEvent.keyDown(input, { key: 'ArrowRight' })
+
+    expect(screen.getByTestId('global-search-filter-popover')).toHaveAttribute('data-group', 'selected')
+    expect(screen.getByTestId('global-search-footer')).toHaveAttribute('data-mode', 'filter')
+    expect(screen.getByTestId('global-search-footer')).toHaveTextContent('globalSearch.hints.switchFilterGroup')
+    expect(screen.getByTestId('global-search-footer')).toHaveTextContent('globalSearch.hints.removeFilter')
+
+    let options = screen.getAllByTestId('global-search-filter-option')
+    expect(options.map((o) => o.textContent)).toEqual(['env1', 'env2'])
+    expect(options[0]).toHaveAttribute('data-active', 'true')
+
+    fireEvent.keyDown(input, { key: 'Backspace' })
+    expect(input.value).toBe('auth')
+    expect(screen.getByTestId('global-search-filter-trigger')).toHaveTextContent('1')
+    options = screen.getAllByTestId('global-search-filter-option')
+    expect(options.map((o) => o.textContent)).toEqual(['env2'])
+
+    fireEvent.keyDown(input, { key: 'ArrowRight' })
+    expect(screen.getByTestId('global-search-filter-popover')).toHaveAttribute('data-group', 'environments')
+    options = screen.getAllByTestId('global-search-filter-option')
+    expect(options.map((o) => o.textContent)).toEqual(['This Mac', 'env1', 'env2'])
+
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(screen.getByTestId('global-search-filter-trigger')).toHaveTextContent('2')
+
+    fireEvent.keyDown(input, { key: 'ArrowRight' })
+    expect(screen.getByTestId('global-search-filter-popover')).toHaveAttribute('data-group', 'projects')
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(screen.getByTestId('global-search-filter-trigger')).toHaveTextContent('3')
+    expect(screen.getByTestId('global-search-footer')).toHaveTextContent('globalSearch.filters.clear')
+
+    fireEvent.keyDown(input, { key: 'Backspace', metaKey: true })
+    expect(screen.getByTestId('global-search-filter-trigger')).toHaveTextContent('2')
+
+    fireEvent.keyDown(input, { key: 'ArrowRight' })
+    expect(screen.getByTestId('global-search-filter-popover')).toHaveAttribute('data-group', 'selected')
+    expect(screen.getByTestId('global-search-footer')).toHaveTextContent('globalSearch.filters.clearAll')
+
+    fireEvent.keyDown(input, { key: 'ArrowRight' })
+    expect(screen.getByTestId('global-search-filter-popover')).toHaveAttribute('data-group', 'environments')
+    fireEvent.keyDown(input, { key: 'ArrowLeft' })
+    expect(screen.getByTestId('global-search-filter-popover')).toHaveAttribute('data-group', 'selected')
+
+    fireEvent.keyDown(input, { key: 'Backspace', metaKey: true })
+    expect(input.value).toBe('auth')
+    expect(screen.getByTestId('global-search-filter-trigger')).not.toHaveTextContent('2')
+    expect(screen.getByTestId('global-search-filter-empty')).toBeInTheDocument()
+
+    fireEvent.keyDown(input, { key: 'ArrowLeft' })
+    expect(screen.queryByTestId('global-search-filter-popover')).toBeNull()
+    expect(screen.getByTestId('global-search-footer')).toHaveAttribute('data-mode', 'search')
+    expect(onOpenChange).not.toHaveBeenCalledWith(false)
   })
 })

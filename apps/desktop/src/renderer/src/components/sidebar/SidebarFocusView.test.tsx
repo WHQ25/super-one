@@ -245,8 +245,8 @@ describe('project focus across origins', () => {
     expect(useGlobalSearchStore.getState()).toMatchObject({
       open: true,
       scope: 'all',
-      environmentId: 'node-1',
-      projectPath: focusRemote.pathKey,
+      environmentId: ['node-1'],
+      projectPath: [focusRemote.pathKey],
     })
 
     useGlobalSearchStore.getState().closeSearch()
@@ -254,8 +254,8 @@ describe('project focus across origins', () => {
     expect(useGlobalSearchStore.getState()).toMatchObject({
       open: true,
       scope: 'all',
-      environmentId: 'local',
-      projectPath: focusLocal.pathKey,
+      environmentId: ['local'],
+      projectPath: [focusLocal.pathKey],
     })
     useGlobalSearchStore.getState().closeSearch()
   })

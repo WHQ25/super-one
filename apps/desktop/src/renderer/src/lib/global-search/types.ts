@@ -4,8 +4,8 @@ import type { SettingsTab } from '@/stores/app'
 
 export type GlobalSearchScope = 'all' | 'sessions' | 'files' | 'settings' | 'bots'
 
-export type EnvironmentFilterValue = 'all' | string
-export type ProjectFilterValue = 'default' | 'current' | 'all' | string
+export type EnvironmentFilterValue = 'all' | string[]
+export type ProjectFilterValue = 'default' | 'current' | 'all' | string[]
 
 export interface GlobalSearchEnvironmentOption {
   connectionId: string
@@ -26,8 +26,8 @@ export interface GlobalSearchProjectOption {
 
 export interface GlobalSearchOpenOptions {
   scope?: GlobalSearchScope
-  environmentId?: EnvironmentFilterValue
-  projectPath?: ProjectFilterValue
+  environmentId?: 'all' | string | string[]
+  projectPath?: 'default' | 'current' | 'all' | string | string[]
   query?: string
 }
 

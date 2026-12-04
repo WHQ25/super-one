@@ -62,6 +62,7 @@ export interface UseGlobalSearchParams {
   scope: GlobalSearchScope
   environmentId: EnvironmentFilterValue
   projectPath: ProjectFilterValue
+  filterUnmatched?: boolean
   environments: GlobalSearchEnvironmentOption[]
   projects: GlobalSearchProjectOption[]
   currentProject: GlobalSearchProjectOption | null
@@ -73,6 +74,7 @@ export function useGlobalSearch({
   scope,
   environmentId,
   projectPath,
+  filterUnmatched = false,
   environments,
   projects,
   currentProject,
@@ -138,8 +140,8 @@ export function useGlobalSearch({
   const includeBots = botsEnabled && (scope === 'all' || scope === 'bots')
 
   const settings = useMemo(() => {
-    if (!open || !includeSettings) return []
-    const limit = scope === 'settings' ? 40 : trimmed ? 6 : 5
+    if (!open || !includeSettings || !trimmed) return []
+    const limit = scope === 'settings' ? 40 : 6
     return searchSettingsCatalog(trimmed, t, { botsEnabled, computerUseSupported, limit })
   }, [open, includeSettings, scope, trimmed, t, botsEnabled, computerUseSupported])
 
@@ -147,7 +149,7 @@ export function useGlobalSearch({
   botsByIdRef.current = useMemo(() => new Map(botList.map((b) => [b.id, b])), [botList])
 
   const bots = useMemo<Array<Extract<GlobalSearchResultItem, { kind: 'bot' | 'bot-room' }>>>(() => {
-    if (!open || !includeBots) return []
+    if (!open || !includeBots || !trimmed) return []
     const needle = trimmed.toLowerCase()
     const matchedBots = botList
       .filter((bot) => (
@@ -187,8 +189,8 @@ export function useGlobalSearch({
   }, [open, includeBots, trimmed, botList, roomList, scope])
 
   const targetSessionEnvs = useMemo(
-    () => resolveTargetSessionEnvs(environments, environmentId, projectPath, currentProject),
-    [environments, environmentId, projectPath, currentProject],
+    () => resolveTargetSessionEnvs(environments, environmentId, projectPath, currentProject, filterUnmatched),
+    [environments, environmentId, projectPath, currentProject, filterUnmatched],
   )
 
   const targetSessionEnvsKey = useMemo(
@@ -199,8 +201,8 @@ export function useGlobalSearch({
   targetSessionEnvsRef.current = targetSessionEnvs
 
   const targetFileProjects = useMemo(
-    () => resolveTargetFileProjects(environments, projects, environmentId, projectPath, currentProject),
-    [environments, projects, environmentId, projectPath, currentProject],
+    () => resolveTargetFileProjects(environments, projects, environmentId, projectPath, currentProject, filterUnmatched),
+    [environments, projects, environmentId, projectPath, currentProject, filterUnmatched],
   )
 
   const targetFileProjectsKey = useMemo(
@@ -213,7 +215,7 @@ export function useGlobalSearch({
   useEffect(() => {
     const gen = ++sessionGenRef.current
     const targets = targetSessionEnvsRef.current
-    if (!open || !includeSessions || targets.length === 0) {
+    if (!open || !includeSessions || !trimmed || targets.length === 0) {
       setSessionTitleSlice((prev) => (prev.items.length === 0 && !prev.loading ? prev : { items: [], loading: false }))
       return
     }

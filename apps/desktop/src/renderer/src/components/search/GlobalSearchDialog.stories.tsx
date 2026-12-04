@@ -225,12 +225,41 @@ export const BotsDisabled: Story = {
 export const ScopedToProjectAndRemoteEnv: Story = {
   render: () => (
     <InteractiveStory
-      environmentId="node-prod"
-      projectPath="remote:node-prod:/srv/api-gateway"
+      environmentId={['node-prod']}
+      projectPath={['remote:node-prod:/srv/api-gateway']}
       results={{
         ...emptyResults,
         sessionTitles: [mixedResults.sessionTitles[1]!],
       }}
+    />
+  ),
+}
+
+export const MultiSelectFlags: Story = {
+  render: () => (
+    <InteractiveStory
+      query="search"
+      environmentId={['local', 'node-prod']}
+      projectPath={['/work/super-one', 'remote:node-prod:/srv/api-gateway']}
+      results={mixedResults}
+    />
+  ),
+}
+
+export const EnvironmentCompletion: Story = {
+  render: () => (
+    <InteractiveStory
+      query="-e "
+      results={mixedResults}
+    />
+  ),
+}
+
+export const ProjectCompletion: Story = {
+  render: () => (
+    <InteractiveStory
+      query="-p super"
+      results={mixedResults}
     />
   ),
 }

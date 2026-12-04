@@ -47,22 +47,43 @@ export function resolveTargetSessionEnvs(
   environmentId: EnvironmentFilterValue,
   projectPath: ProjectFilterValue,
   currentProject: GlobalSearchProjectOption | null,
+  filterUnmatched = false,
 ): SessionSearchTarget[] {
+  if (filterUnmatched) return []
   const connected = environments.filter((env) => env.connected)
-  if (projectPath !== 'default' && projectPath !== 'all' && projectPath !== 'current') {
-    const remote = parseRemoteProjectKey(projectPath)
-    const connId = remote?.connectionId ?? 'local'
-    const matched = connected.find((env) => env.connectionId === connId)
-    return matched ? [{ env: matched, hostPaths: [remote?.path ?? projectPath] }] : []
+  const allowedEnvIds = environmentId === 'all' ? null : new Set(environmentId)
+  const scopedEnvs = allowedEnvIds
+    ? connected.filter((env) => allowedEnvIds.has(env.connectionId))
+    : connected
+
+  if (Array.isArray(projectPath)) {
+    const byConn = new Map<string, string[]>()
+    for (const key of projectPath) {
+      const remote = parseRemoteProjectKey(key)
+      const connId = remote?.connectionId ?? 'local'
+      if (allowedEnvIds && !allowedEnvIds.has(connId)) continue
+      const hostPath = remote?.path ?? key
+      const existing = byConn.get(connId)
+      if (existing) {
+        if (!existing.includes(hostPath)) existing.push(hostPath)
+      } else {
+        byConn.set(connId, [hostPath])
+      }
+    }
+    const targets: SessionSearchTarget[] = []
+    for (const env of scopedEnvs) {
+      const hostPaths = byConn.get(env.connectionId)
+      if (hostPaths && hostPaths.length > 0) {
+        targets.push({ env, hostPaths })
+      }
+    }
+    return targets
   }
   if (projectPath === 'current') {
     if (!currentProject) return []
-    const matched = connected.find((env) => env.connectionId === currentProject.connectionId)
+    const matched = scopedEnvs.find((env) => env.connectionId === currentProject.connectionId)
     return matched ? [{ env: matched, hostPaths: [currentProject.hostPath] }] : []
   }
-  const scopedEnvs = environmentId === 'all'
-    ? connected
-    : connected.filter((env) => env.connectionId === environmentId)
   return scopedEnvs.map((env) => ({ env, hostPaths: undefined }))
 }
 
@@ -72,34 +93,37 @@ export function resolveTargetFileProjects(
   environmentId: EnvironmentFilterValue,
   projectPath: ProjectFilterValue,
   currentProject: GlobalSearchProjectOption | null,
+  filterUnmatched = false,
 ): GlobalSearchProjectOption[] {
+  if (filterUnmatched) return []
   const connectedIds = new Set(environments.filter((e) => e.connected).map((e) => e.connectionId))
-  const activeProjects = projects.filter((p) => !p.missing && connectedIds.has(p.connectionId))
+  const allowedEnvIds = environmentId === 'all' ? null : new Set(environmentId)
+  const activeProjects = projects.filter(
+    (p) => !p.missing && connectedIds.has(p.connectionId) && (!allowedEnvIds || allowedEnvIds.has(p.connectionId)),
+  )
 
-  if (projectPath !== 'default' && projectPath !== 'all' && projectPath !== 'current') {
-    const exact = activeProjects.find((p) => p.pathKey === projectPath)
-    return exact ? [exact] : []
+  if (Array.isArray(projectPath)) {
+    const selectedKeys = new Set(projectPath)
+    return activeProjects.filter((p) => selectedKeys.has(p.pathKey))
   }
   if (projectPath === 'current') {
-    return currentProject && connectedIds.has(currentProject.connectionId) ? [currentProject] : []
+    if (!currentProject || !connectedIds.has(currentProject.connectionId)) return []
+    if (allowedEnvIds && !allowedEnvIds.has(currentProject.connectionId)) return []
+    return [currentProject]
   }
   if (projectPath === 'default') {
     if (environmentId === 'all') {
       if (currentProject && connectedIds.has(currentProject.connectionId)) return [currentProject]
       return activeProjects.slice(0, 1)
     }
-    const envProjects = activeProjects.filter((p) => p.connectionId === environmentId)
-    if (currentProject && currentProject.connectionId === environmentId) {
-      return [currentProject, ...envProjects.filter((p) => p.pathKey !== currentProject.pathKey)].slice(0, MAX_MULTI_PROJECT_FILE_SEARCH)
+    if (currentProject && activeProjects.some((p) => p.pathKey === currentProject.pathKey)) {
+      return [currentProject, ...activeProjects.filter((p) => p.pathKey !== currentProject.pathKey)].slice(0, MAX_MULTI_PROJECT_FILE_SEARCH)
     }
-    return envProjects.slice(0, MAX_MULTI_PROJECT_FILE_SEARCH)
+    return activeProjects.slice(0, MAX_MULTI_PROJECT_FILE_SEARCH)
   }
 
-  const pool = environmentId === 'all'
-    ? activeProjects
-    : activeProjects.filter((p) => p.connectionId === environmentId)
-  if (currentProject && pool.some((p) => p.pathKey === currentProject.pathKey)) {
-    return [currentProject, ...pool.filter((p) => p.pathKey !== currentProject.pathKey)].slice(0, MAX_MULTI_PROJECT_FILE_SEARCH)
+  if (currentProject && activeProjects.some((p) => p.pathKey === currentProject.pathKey)) {
+    return [currentProject, ...activeProjects.filter((p) => p.pathKey !== currentProject.pathKey)].slice(0, MAX_MULTI_PROJECT_FILE_SEARCH)
   }
-  return pool.slice(0, MAX_MULTI_PROJECT_FILE_SEARCH)
+  return activeProjects.slice(0, MAX_MULTI_PROJECT_FILE_SEARCH)
 }

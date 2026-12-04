@@ -212,49 +212,45 @@ export function ActivityPanel({ getMaxWidth, floatChatOnResizeOverflow, transiti
   })
 
   const onReady = useCallback((event: DockviewReadyEvent) => {
-    apiRef.current = event.api
     setHeaderApi(event.api)
-    observeDockview(event.api)
-    setDockApi(event.api)
-    connectMcpAppTabs(event.api, toggleMaximizedActivityGroup)
+  }, [])
 
-    const syncHasPanels = () => useActivityPanelStore.getState().setHasPanels(event.api.panels.length > 0)
+  useEffect(() => {
+    if (!headerApi) return
+    const api = headerApi
+    apiRef.current = api
+    observeDockview(api)
+    connectMcpAppTabs(api, toggleMaximizedActivityGroup)
+
+    const syncHasPanels = () => useActivityPanelStore.getState().setHasPanels(api.panels.length > 0)
     syncHasPanels()
 
-    const dAdd = event.api.onDidAddPanel(() => {
+    const dAdd = api.onDidAddPanel(() => {
       syncHasPanels()
       bumpActivityDockRevision()
     })
-    const d1 = event.api.onDidRemovePanel((panel) => {
+    const d1 = api.onDidRemovePanel((panel) => {
       syncHasPanels()
       bumpActivityDockRevision()
-      // A side chat lives exactly as long as its tab. Ignored mid-swap: parking a
-      // session's layout removes every panel, and that is a stash, not a close.
       if (panel.id === SIDE_CHAT_PANEL_ID && !isLayoutSwapping()) {
         const { sessionId } = (panel.params ?? {}) as { sessionId?: string }
-        // Opening the side chat pinned the panel to its minimum width; a real
-        // close is what hands that width back.
         restorePanelWidthAfterSideChat()
         void import('@/lib/side-chat-actions').then((m) => m.handleSideChatTabRemoved(sessionId))
       }
-      // A mod pane lives as long as the plugin keeps it: the person's close asks
-      // the CLI, and a `ui.close` hook that keeps it open puts the tab back.
       if (isPersonClosingModPane(panel.id)) {
         void import('@/lib/mod-ui/pane-actions').then((m) => m.handleModPaneTabClosed(panel.params as ModPaneTabParams, panel.title ?? ''))
       }
-      if (event.api.panels.length === 0) {
+      if (api.panels.length === 0) {
         useActivityPanelStore.getState().setShowPanel(false)
       }
     })
 
-    // The person picking a mod's tab shows that pane; the roster sync's own
-    // `setActive` is an `api` change and never echoes back.
-    const dActive = event.api.onDidActivePanelChange(({ panel, origin }) => {
+    const dActive = api.onDidActivePanelChange(({ panel, origin }) => {
       if (origin !== 'user' || !panel || !isModPanePanel(panel.id) || isLayoutSwapping()) return
       void import('@/lib/mod-ui/pane-actions').then((m) => m.handleModPaneTabActivated(panel.params as ModPaneTabParams))
     })
 
-    const d2 = event.api.onWillShowOverlay((e) => {
+    const d2 = api.onWillShowOverlay((e) => {
       if (useActivityPanelStore.getState().maximized) {
         useActivityDropStore.getState().setIndicator(null)
         e.preventDefault()
@@ -321,19 +317,32 @@ export function ActivityPanel({ getMaxWidth, floatChatOnResizeOverflow, transiti
     const rootEl = innerRef.current
     const container = rootEl?.querySelector<HTMLElement>('.dockview-theme-superone')
     const updateSingleGroupClass = () => {
-      container?.classList.toggle('single-group', event.api.groups.length <= 1)
+      container?.classList.toggle('single-group', api.groups.length <= 1)
     }
     updateSingleGroupClass()
-    const d3 = event.api.onDidAddGroup(updateSingleGroupClass)
-    const d4 = event.api.onDidRemoveGroup(updateSingleGroupClass)
-    const d5 = event.api.onDidMaximizedGroupChange(({ group, isMaximized }) => {
+    const d3 = api.onDidAddGroup(updateSingleGroupClass)
+    const d4 = api.onDidRemoveGroup(updateSingleGroupClass)
+    const d5 = api.onDidMaximizedGroupChange(({ group, isMaximized }) => {
       useActivityPanelStore.getState().setMaximizedGroup(isMaximized ? group.id : null)
     })
 
+    const vs = useActivityViewStateStore.getState()
+    if (vs._currentSessionId && !vs.pendingRestore) {
+      useActivityViewStateStore.setState({ pendingRestore: vs._currentSessionId })
+    }
+    setDockApi(api)
+
     return () => {
       dAdd.dispose(); d1.dispose(); dActive.dispose(); d2.dispose(); d3.dispose(); d4.dispose(); d5.dispose()
+      resizeObserverRef.current?.disconnect()
+      resizeObserverRef.current = null
+      const cur = useActivityViewStateStore.getState()._currentSessionId
+      if (cur) useActivityViewStateStore.getState().park(cur)
+      connectMcpAppTabs(null)
+      setDockApi(null)
+      apiRef.current = null
     }
-  }, [observeDockview])
+  }, [headerApi, observeDockview])
 
   useEffect(() => {
     const root = innerRef.current
@@ -385,21 +394,6 @@ export function ActivityPanel({ getMaxWidth, floatChatOnResizeOverflow, transiti
       closeRoomHomeTab(only.id.slice(ROOM_HOME_PANEL_PREFIX.length))
     }
   }, [showPanel, headerApi, hasPanels])
-
-  useEffect(() => {
-    const vs = useActivityViewStateStore.getState()
-    const sid = vs._currentSessionId
-    if (sid) vs.restore(sid)
-    return () => {
-      resizeObserverRef.current?.disconnect()
-      resizeObserverRef.current = null
-      const cur = useActivityViewStateStore.getState()._currentSessionId
-      if (cur) useActivityViewStateStore.getState().park(cur)
-      connectMcpAppTabs(null)
-      setDockApi(null)
-      apiRef.current = null
-    }
-  }, [])
 
   const ActivityOverride = useSlot('shell.activity.content')
   const activitySlotVersion = useSlotVersion('shell.activity.content')

@@ -104,14 +104,15 @@ export function dockSessionId(): string | null {
 }
 
 export function setDockApi(api: DockviewApi | null) {
+  if (api && dockApi === api) return
   dockApi = api
   if (!api) useActivityPanelStore.getState().setMaximizedGroup(null)
+  if (api) onDockReadyCb?.()
   if (api && pendingAction) {
     const action = pendingAction
     pendingAction = null
     action()
   }
-  if (api) onDockReadyCb?.()
 }
 
 export function getDockApi() {

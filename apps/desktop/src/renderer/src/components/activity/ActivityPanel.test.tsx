@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 
+import { StrictMode } from 'react'
 import { act, cleanup, fireEvent, render, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/stores/app'
@@ -513,5 +514,26 @@ describe('bot panel tabs and empty state', () => {
       expect(getDockApi()!.panels).toHaveLength(0)
       expect(useActivityPanelStore.getState().hasPanels).toBe(false)
     })
+  })
+
+  it('keeps dockApi live under React StrictMode so openNewFileTab opens file preview', async () => {
+    useActivityPanelStore.setState({ showPanel: false, hasPanels: false })
+    render(
+      <StrictMode>
+        <ActivityPanel getMaxWidth={() => 1000} transitionMs={0} />
+      </StrictMode>,
+    )
+
+    await waitFor(() => {
+      expect(getDockApi()).not.toBeNull()
+    })
+
+    await act(async () => {
+      getDockApi()!.layout(1000, 600)
+      openNewFileTab('/proj/src/app.ts', { fileRoot: '/proj' })
+    })
+
+    expect(useActivityPanelStore.getState().showPanel).toBe(true)
+    expect(getDockApi()!.getPanel('file:/proj/src/app.ts')).toBeDefined()
   })
 })

@@ -15,23 +15,40 @@ Every alpha release keeps its own notes on its GitHub Release.
 
 ### Added
 
+- Global Search (`Cmd+K`): jump directly to matched messages across sessions, bot DMs, and rooms with transient row highlighting; index stripped Markdown text, rank hits in tiered order (exact phrase, all terms, partial terms) with SQLite FTS5 BM25 tie-breaking, and highlight all matched terms.
+
+### Fixed
+
+- ACP / Antigravity: skip forwarding Claude disk MCP configs to Antigravity sessions so MCP tools stay lazy while preserving bot servers (#343, #344), and return JSON-RPC `-32601` on unattached bridge `tools/list` calls to preserve cached tool schemas.
+
+### Performance
+
+- Chat: move Shiki code-block tokenization in Markdown rendering to a Web Worker with main-thread fallback, narrow scroll-frame turn-outline lookups to the target row, and track playing media from playback events instead of DOM scans.
+
+## [0.88.2-alpha] - 2026-12-05
+
+### Added
+
+- Global Search (`Cmd+K`): jump to matched messages across session, bot DM, and room transcripts with transient row highlighting; strip Markdown during indexing (with in-place backfill), rank hits in tiers (exact phrase, all terms, partial terms) using SQLite FTS5 BM25 tie-breaking, highlight all matched occurrences, and remove the redundant enter glyph from result rows.
+
+### Fixed
+
+- ACP / Antigravity: skip forwarding Claude disk MCP configs (`~/.claude.json`, `.mcp.json`) to Antigravity sessions so MCP tools stay lazy and preserve bot-carried servers (#343, #344); return JSON-RPC `-32601` on `tools/list` when `superone-mcp-stdio-bridge` runs outside an active session so cached tool schemas are not cleared.
+
+### Performance
+
+- Chat: offload Shiki code-block tokenization in Markdown rendering to a Web Worker with caching and main-thread fallback; avoid scanning all mounted transcript rows when resolving turn outline positions on scroll frames, and track playing media via playback events instead of DOM queries.
+
+## [0.88.1] - 2026-12-04
+
+### Added
+
 - Global Search (`Cmd+K`): add multi-select `-e`/`--env` and `-p`/`--project` filter flags with inline completion, consolidate environment and project selection into a keyboard-driven filter popover (`Selected`, `Environments`, `Projects`), show an empty-query CLI help guide, move the result count to the tab bar, and adapt footer shortcuts per panel mode.
 - Sidebar: add a "Settle all idle sessions" action to project context menus (skipping pinned, running, active-child, and active-voice sessions); simplify environment section headers by removing redundant refresh and sort action icons.
 
 ### Fixed
 
 - Desktop & Navigation: pass `targetSessionId` through `selectProject`/`focusProject` to avoid cross-project session flashes; decrypt credentials asynchronously with a bounded masked-secret cache, remove provider-scope ping-pong, and coalesce concurrent provider data loads to prevent main-thread stalls on remote-to-local switches; guard composer git location resolution by `environmentId`.
-
-## [0.88.1-alpha] - 2026-12-04
-
-### Added
-
-- Global Search (`Cmd+K`): add multi-select `-e`/`--env` and `-p`/`--project` filter flags with inline completion, unify environment and project selection into a keyboard-driven filter popover (`Selected`, `Environments`, `Projects`), show a CLI help guide on empty queries, move the result count to the tab bar, and adapt footer shortcuts per mode.
-- Sidebar: add a "Settle all idle sessions" action to project context menus (skipping pinned, running, active-child, and active-voice sessions); remove redundant refresh and sort icons from environment section headers.
-
-### Fixed
-
-- Desktop & Navigation: eliminate cross-project session flash by forwarding `targetSessionId` through `selectProject`/`focusProject`; prevent main-thread stalls on remote-to-local switches by decrypting credentials asynchronously (`safeStorage.decryptStringAsync`) with a bounded masked-secret cache, removing provider-scope ping-pong, and coalescing concurrent provider data loads; scope composer git location lookups by `environmentId`.
 
 ## [0.88.0] - 2026-12-04
 

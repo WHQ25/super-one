@@ -256,8 +256,12 @@ export const VirtualTranscriptList = memo(function VirtualTranscriptList({
       const viewport = viewportRef.current
       if (!viewport) return null
       const index = indexById.get(id)
-      const element = listRef.current?.querySelector<HTMLElement>(`[data-message-id="${escapeCssAttrValue(id)}"]`)
-        ?? (index === undefined ? null : listRef.current?.querySelector<HTMLElement>(`[data-message-id="${escapeCssAttrValue(items[index].id)}"]`))
+      const scope = index === undefined ? listRef.current
+        : small ? listRef.current?.children[index]
+        : virtualizerRef.current.elementsCache.get(items[index].id)
+      const element = !scope?.isConnected ? null
+        : scope.querySelector<HTMLElement>(`[data-message-id="${escapeCssAttrValue(id)}"]`)
+          ?? (index === undefined ? null : scope.querySelector<HTMLElement>(`[data-message-id="${escapeCssAttrValue(items[index].id)}"]`))
       if (element) return element.getBoundingClientRect().top
       if (index === undefined) return null
       // Unmounted suffix rows still have real logical positions. The scroll-to

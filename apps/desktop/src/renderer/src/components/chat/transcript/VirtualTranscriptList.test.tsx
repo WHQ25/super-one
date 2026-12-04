@@ -1,21 +1,22 @@
 /** @vitest-environment jsdom */
 
 import { act, render } from '@testing-library/react'
-import { useRef } from 'react'
+import { createRef, useRef, type RefObject } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { VirtualTranscriptBlock } from './VirtualTranscriptBlock'
 import { VirtualTranscriptList, type VirtualTranscriptHandle } from './VirtualTranscriptList'
 
 afterEach(() => vi.restoreAllMocks())
 
-function Host({ count, settled = false }: { count: number; settled?: boolean }) {
+function Host({ count, settled = false, api }: { count: number; settled?: boolean; api?: RefObject<VirtualTranscriptHandle | null> }) {
   const viewportRef = useRef<HTMLDivElement>(null)
-  const apiRef = useRef<VirtualTranscriptHandle>(null)
+  const ownApi = useRef<VirtualTranscriptHandle>(null)
+  const apiRef = api ?? ownApi
   const items = Array.from({ length: count }, (_, index) => ({
     id: `m${index}`,
     content: settled
       ? <VirtualTranscriptBlock cacheKey="reply"><p>settled reply</p></VirtualTranscriptBlock>
-      : <span>row {index}</span>,
+      : <span data-message-id={`m${index}`}>row {index}</span>,
   }))
   return (
     <div ref={viewportRef}>
@@ -91,5 +92,35 @@ describe('VirtualTranscriptList scroll anchoring', () => {
 
     act(() => { getByText('jump').click() })
     expect(scrollIntoView).toHaveBeenCalledWith({ block: 'center' })
+  })
+
+  it('finds a turn top without searching the rows that do not draw it', () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 40, 640, 400))
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(400)
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(640)
+    const api = createRef<VirtualTranscriptHandle>()
+    const { container, rerender } = render(<Host count={20} api={api} />)
+    rerender(<Host count={20} api={api} />)
+    const viewport = container.firstElementChild as HTMLElement
+    act(() => {
+      viewport.scrollTop = 0
+      viewport.dispatchEvent(new Event('scroll'))
+    })
+    const list = container.querySelector('[data-virtual-transcript]') as HTMLElement
+    const search = vi.spyOn(list, 'querySelector')
+    // A mounted row answers from its element, an unmounted one from the measured layout.
+    expect(api.current!.topOf('m0')).toBe(40)
+    expect(container.querySelector('[data-virtual-message="m12"]')).toBeNull()
+    expect(api.current!.topOf('m12')).toBeGreaterThan(40)
+    expect(api.current!.topOf('missing')).toBeNull()
+    expect(search).toHaveBeenCalledTimes(1)
+  })
+
+  it('finds a turn top in a short list', () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 40, 640, 400))
+    const api = createRef<VirtualTranscriptHandle>()
+    render(<Host count={3} api={api} />)
+    expect(api.current!.topOf('m2')).toBe(40)
+    expect(api.current!.topOf('missing')).toBeNull()
   })
 })

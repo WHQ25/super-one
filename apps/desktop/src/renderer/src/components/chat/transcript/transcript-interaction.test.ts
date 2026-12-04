@@ -20,3 +20,33 @@ it('pins selected, focused and playing content with one selection read per batch
   for (let index = 0; index < 1000; index++) expect(hasInteraction(document.querySelector('#other')!)).toBe(false)
   expect(selection).toHaveBeenCalledTimes(1)
 })
+
+it('follows playback events without searching the document again', () => {
+  document.body.innerHTML = '<div id="clip"><audio></audio></div>'
+  const clip = document.querySelector('#clip')!
+  const audio = document.querySelector('audio')!
+  let paused = true
+  Object.defineProperty(audio, 'paused', { get: () => paused })
+  expect(transcriptInteractionSnapshot(document)(clip)).toBe(false)
+  const search = vi.spyOn(document, 'querySelectorAll')
+
+  // A snapshot taken by a document listener for the same event already sees the change.
+  const seen: boolean[] = []
+  const onPlayback = () => { seen.push(transcriptInteractionSnapshot(document)(clip)) }
+  document.addEventListener('play', onPlayback, true)
+  document.addEventListener('pause', onPlayback, true)
+  paused = false
+  audio.dispatchEvent(new Event('play'))
+  paused = true
+  audio.dispatchEvent(new Event('pause'))
+  document.removeEventListener('play', onPlayback, true)
+  document.removeEventListener('pause', onPlayback, true)
+  expect(seen).toEqual([true, false])
+
+  // An element removed while playing no longer pins anything.
+  paused = false
+  audio.dispatchEvent(new Event('play'))
+  audio.remove()
+  expect(transcriptInteractionSnapshot(document)(clip)).toBe(false)
+  expect(search).not.toHaveBeenCalled()
+})

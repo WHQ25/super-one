@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
-import { Loader2, Plug, RefreshCw, Sparkles, Unplug, type LucideIcon } from 'lucide-react'
+import { Loader2, Plug, RefreshCw, Unplug, type LucideIcon } from 'lucide-react'
 import type { EnvironmentListItem } from '@superone/shared/environment'
 import { CAPABILITY_IDS, type CapabilityId } from '@superone/shared/environment/capability-catalog'
 import type { MeshDevicesSnapshot, MeshGrantRow } from '@superone/shared/mesh/devices-view'
@@ -22,7 +22,6 @@ export interface MeshNodeInspectorActions {
   onToggleSuspendMember: (memberFingerprint: string, suspended: boolean) => void
   onRequestRemoveMember: (node: MeshTreeNode) => void
   onRequestHandover: (node: MeshTreeNode) => void
-  onUpgradeLegacy: (node: MeshTreeNode) => void
   onSetLegacyPhoneEnabled: (id: string, enabled: boolean) => void
   onRemoveLegacyPhone: (id: string) => void
   onSetLegacyControllerEnabled: (id: string, enabled: boolean) => void
@@ -53,31 +52,6 @@ export function DrawerSection(props: {
       </div>
       {props.children}
     </section>
-  )
-}
-
-export function LegacyUpgradeCard(props: {
-  name: string
-  busy: boolean
-  onUpgrade: () => void
-}) {
-  const { t } = useTranslation()
-  return (
-    <div className="space-y-2 rounded-lg border border-primary/30 bg-primary/5 p-3">
-      <div className="min-w-0">
-        <p className="flex items-center gap-1.5 text-xs font-medium text-foreground">
-          <Sparkles className="size-3.5 text-primary" />
-          {t('settings.remote.mesh.inspector.legacyUpgradeTitle')}
-        </p>
-        <p className="mt-0.5 text-[11px] text-muted-foreground">
-          {t('settings.remote.mesh.inspector.legacyUpgradeDescription', { name: props.name })}
-        </p>
-      </div>
-      <Button size="sm" className="h-7 gap-1.5 text-xs" disabled={props.busy} onClick={props.onUpgrade}>
-        <Sparkles className="size-3.5" />
-        {t('settings.remote.mesh.upgradeNow')}
-      </Button>
-    </div>
   )
 }
 

@@ -71,7 +71,6 @@ export async function startPhoneMeshJoin(opts: {
   openSocket: OpenPairRoomSocket
   name?: string
   environmentId?: string
-  legacy?: string[]
   kv?: Kv
   timeoutMs?: number
 }): Promise<{ code: string; done: Promise<void> }> {
@@ -88,7 +87,6 @@ export async function startPhoneMeshJoin(opts: {
     name: opts.name || 'phone',
     kind: 'phone',
     environmentId: opts.environmentId || `phone-${key.slice(0, 12)}`,
-    legacy: opts.legacy ?? [],
   }
   const signature = bytesToBase64Url(ed25519Key().sign(meshSigningBytes({ typ: 'join', ...body }), member.secretKey))
   const room = joinPairRoom<void>({

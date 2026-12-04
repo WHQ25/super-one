@@ -65,7 +65,6 @@ beforeEach(() => {
     onMeshAdmitEvent: vi.fn(() => () => {}),
     joinMesh: vi.fn().mockResolvedValue(BASE_MESH),
     handoverMesh: vi.fn().mockResolvedValue(BASE_MESH),
-    upgradeLegacyDeviceToMesh: vi.fn().mockResolvedValue({ mode: 'converted', snapshot: BASE_MESH }),
     listPairedDevices: vi.fn().mockResolvedValue([
       { id: 'phone-1', name: 'Online iPhone', pairedAt: '2026-01-01', lastSeenAt: '2026-01-02', online: true, transport: 'relay', enabled: true },
     ]),
@@ -176,19 +175,6 @@ describe('UnifiedMeshRemotePage', () => {
       })
     })
     vi.mocked(loadEnvironmentItems).mockResolvedValue([])
-  })
-
-  it('triggers seamless legacy upgrade from the floating banner', async () => {
-    render(<UnifiedMeshRemotePage />)
-    const upgradeButton = await screen.findByRole('button', { name: 'Upgrade Now' })
-    fireEvent.click(upgradeButton)
-    await waitFor(() => {
-      expect(window.app.upgradeLegacyDeviceToMesh).toHaveBeenCalledWith({
-        source: 'phone',
-        id: 'phone-1',
-        name: 'Online iPhone',
-      })
-    })
   })
 
   it('centers self desktop view on mesh hub and incoming capability summary', async () => {

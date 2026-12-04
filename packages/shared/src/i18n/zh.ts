@@ -1818,13 +1818,6 @@ export const zh: Messages = {
         fullControlCount: '完全控制',
         suspendedStatus: '已暂停',
         needsUpgradeStatus: '需要升级',
-        readyToUpgrade: '已在线 · 可无缝升级到设备网络',
-        upgradeNow: '升级到 Mesh',
-        upgradeBannerTitle: '发现可无缝升级的在线设备',
-        upgradeBannerDescription: '{{names}} 当前通过旧版配对在线，一键升级即可并入设备网络，享受细粒度授权与多设备协同。',
-        upgradeBannerAction: '一键升级',
-        upgradeConverted: '{{name}} 已无缝升级到设备网络',
-        upgradeAdmitHint: '请使用 {{name}} 扫描下方二维码完成设备网络升级。',
         emptyTree: '当前设备网络中只有这台设备。点击右上角邀请手机、其他电脑或 CLI 节点加入。',
         addMenu: {
           button: '添加设备',
@@ -1894,8 +1887,6 @@ export const zh: Messages = {
           removeButton: '从网络中移除',
           removeConfirmTitle: '移除 {{name}}',
           removeConfirmDescription: '将立即断开活跃连接、删除本机授予它的全部权限，并拒绝该设备的旧版配对凭证。',
-          legacyUpgradeTitle: '升级到设备网络',
-          legacyUpgradeDescription: '将 {{name}} 迁移到 v2 加密通道，获得细粒度能力授权与跨设备路由能力。',
         },
         grants: {
           title: '能力授权矩阵',

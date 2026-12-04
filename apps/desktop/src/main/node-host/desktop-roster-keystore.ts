@@ -1,8 +1,7 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { safeStorage } from 'electron'
-import { onLegacyIdsRemembered, registerRosterKeyStore } from '@superone/runtime/mesh'
-import { deletePairedDevice, findPairedPhone } from '../db/database'
+import { registerRosterKeyStore } from '@superone/runtime/mesh'
 
 let installed = false
 
@@ -50,13 +49,5 @@ export function installDesktopMeshHooks(): void {
       const target = encryptedRosterKeyPath(nodeHome)
       if (existsSync(target)) rmSync(target, { force: true })
     },
-  })
-  onLegacyIdsRemembered((_nodeHome, ids) => {
-    for (const id of ids) {
-      try {
-        const phone = findPairedPhone({ keyId: id }) ?? findPairedPhone({ id })
-        if (phone) deletePairedDevice(phone.deviceId)
-      } catch {}
-    }
   })
 }

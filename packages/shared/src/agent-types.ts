@@ -4980,7 +4980,6 @@ export const AgentIpcChannels = {
   MESH_ADMIT_EVENT: 'mesh:admitEvent',
   MESH_JOIN: 'mesh:join',
   MESH_HANDOVER: 'mesh:handover',
-  MESH_UPGRADE_LEGACY: 'mesh:upgradeLegacy',
   NODE_HOST_CONTROLLERS: 'nodeHost:controllers',
   NODE_HOST_REMOVE_CONTROLLER: 'nodeHost:removeController',
   NODE_HOST_SET_CONTROLLER_ENABLED: 'nodeHost:setControllerEnabled',

@@ -10,13 +10,10 @@ import type {
   MeshAdmitSession,
   MeshDevicesSnapshot,
   MeshJoinInput,
-  MeshLegacyUpgradeInput,
-  MeshLegacyUpgradeResult,
 } from '@superone/shared/mesh/devices-view'
 import { readAppSettings } from '../app-settings-service'
 import {
   cancelActiveMeshAdmit,
-  convertLegacyControllerById,
   openDesktopMeshAdmitRoom,
   runDesktopMeshJoin,
 } from './desktop-mesh-admit'
@@ -189,34 +186,4 @@ export function handoverDesktopMesh(toFingerprint: string): MeshDevicesSnapshot 
   if (!target.rosterKey) throw new Error('Target member must be an admin with a roster key')
   handoverMesh(nodeHome, { to: key, toRosterKey: target.rosterKey })
   return readMeshDevicesView(nodeHome, localDesktopName())
-}
-
-export async function upgradeLegacyDeviceToMesh(opts: {
-  input: MeshLegacyUpgradeInput
-  relayUrl: string
-  onEvent: (event: MeshAdmitEvent) => void
-}): Promise<MeshLegacyUpgradeResult> {
-  assertMeshFeatureEnabled()
-  const nodeHome = desktopMeshNodeHome()
-  const name = localDesktopName()
-  if (!meshStatus(nodeHome).inMesh) {
-    createMesh(nodeHome, { name, kind: 'desktop' })
-  }
-  await ensureNodeHost().catch(() => {})
-  if (opts.input.source === 'controller') {
-    const converted = convertLegacyControllerById(nodeHome, opts.input.id, opts.input.name)
-    if (converted) {
-      await reconcileNodeHost().catch(() => {})
-      return { mode: 'converted', snapshot: readMeshDevicesView(nodeHome, name) }
-    }
-  }
-  const admit = openDesktopMeshAdmitRoom({
-    nodeHome,
-    relayUrl: opts.relayUrl,
-    onEvent: opts.onEvent,
-    onAdmitted: () => {
-      void ensureNodeHost().catch(() => {})
-    },
-  })
-  return { mode: 'admit-room', admit, snapshot: readMeshDevicesView(nodeHome, name) }
 }

@@ -5,7 +5,6 @@ import {
   Link2,
   Network,
   Shield,
-  Sparkles,
   Terminal,
   Wifi,
   type LucideIcon,
@@ -13,7 +12,6 @@ import {
 import { capabilitiesInEverything } from '@superone/shared/environment/capability-catalog'
 import type { NodeLinkPath } from '@superone/shared/environment/node-route'
 import { Badge } from '@superone/ui/components/ui/badge'
-import { Button } from '@superone/ui/components/ui/button'
 import { cn } from '@superone/ui/lib/utils'
 import { MeshDeviceIcon } from './MeshDeviceIcon'
 import type { MeshGraphEdge, PositionedGraphNode } from './mesh-graph-layout'
@@ -110,19 +108,13 @@ export function GraphNodeCard(props: {
   dimmed: boolean
   relayConnected: boolean
   lanActive: boolean
-  busy: boolean
   onSelect: () => void
   onHover: (id: string | null) => void
-  onUpgradeLegacy?: (node: MeshTreeNode) => void
 }) {
   const { t } = useTranslation()
   const { item, selected, dimmed } = props
   const { node } = item
   const isSelf = node.nodeKind === 'self'
-  const canQuickUpgrade =
-    (node.nodeKind === 'legacy-phone' || node.nodeKind === 'legacy-controller') &&
-    node.online &&
-    Boolean(props.onUpgradeLegacy)
 
   return (
     <div
@@ -219,23 +211,6 @@ export function GraphNodeCard(props: {
         </div>
       )}
 
-      {canQuickUpgrade && (
-        <div className="mt-2 border-t border-border/50 pt-1.5">
-          <Button
-            size="sm"
-            variant="outline"
-            className="h-6 w-full gap-1 border-warning/45 bg-warning/10 px-2 text-[11px] text-warning hover:bg-warning/20"
-            disabled={props.busy}
-            onClick={(e) => {
-              e.stopPropagation()
-              props.onUpgradeLegacy?.(node)
-            }}
-          >
-            <Sparkles className="size-3" />
-            {t('settings.remote.mesh.upgradeNow')}
-          </Button>
-        </div>
-      )}
     </div>
   )
 }

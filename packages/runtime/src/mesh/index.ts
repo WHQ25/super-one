@@ -20,7 +20,6 @@ export { nodeMeshVerifier, pemFromRawPublicKey, rawPrivateKeyFromPem, rawPublicK
 export { startMeshAdmit, startMeshJoin, type MeshJoinRoom } from './join'
 export { createMeshChannelAccept, type MeshChannelAccept } from './channel-accept'
 export { decideMeshClient, type MeshProof, type MeshSessionHold } from './channel-decision'
-export { onLegacyIdsRemembered, legacyKeyRefused, rememberLegacyIds } from './legacy-refusals'
 export {
   listCapabilityActivity,
   listCapabilityGrants,

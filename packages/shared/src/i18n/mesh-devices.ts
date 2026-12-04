@@ -45,7 +45,6 @@ export interface MeshDevicesMessages {
   admission: {
     create: string
     join: string
-    offer: string
     confirm: string
     ownerLoss: string
     error: string
@@ -113,7 +112,6 @@ export const meshDevicesEn: MeshDevicesMessages = {
   admission: {
     create: 'Create a Mesh',
     join: 'Join a Mesh',
-    offer: 'Offer Membership',
     confirm: 'Confirm the Code',
     ownerLoss: 'This device becomes the owner. There is no recovery key, so losing this device loses the mesh.',
     error: 'Could not finish.',
@@ -181,7 +179,6 @@ export const meshDevicesZh: MeshDevicesMessages = {
   admission: {
     create: '创建设备网格',
     join: '加入设备网格',
-    offer: '邀请加入',
     confirm: '确认配对码',
     ownerLoss: '这台设备将成为所有者。设备网格没有恢复密钥，丢失这台设备将无法恢复该设备网格。',
     error: '未能完成操作。',

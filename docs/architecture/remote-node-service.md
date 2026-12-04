@@ -1811,12 +1811,13 @@ section mount only while the setting is on.
 
 A member has an Ed25519 roster key distinct from the node instance key that
 signs access tokens. The roster document lives in sqlite `mesh_roster` and in
-a file. A legacy conversion writes the signed entry, the grants, the
-controller move and the credential revoke in one transaction, then publishes
-the file. A crash before that commit writes nothing. A crash after the commit
-and before the publish is repaired by the next roster read, which writes the
-file from the sqlite row. Receiving another member's roster does not install
+a file. When the sqlite row is newer than the file, the next roster read
+rewrites the file from it. Receiving another member's roster does not install
 a first roster when this host has none.
+
+Every device enters a mesh by joining with a code; there is no conversion of
+a Remote Control pairing. A device's pairings are independent of its
+membership: joining neither revokes them nor moves their sessions.
 
 Joining reuses the pairing room. The new device signs the room transcript.
 The admitting admin is stored with only `access` on the new device and

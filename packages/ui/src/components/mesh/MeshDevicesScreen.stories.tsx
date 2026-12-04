@@ -100,7 +100,6 @@ const toolFiles = [
 
 export const AdmissionCreate: Story = { args: { admission: { step: 'create', state: 'ready' } } }
 export const AdmissionJoin: Story = { args: { admission: { step: 'join', state: 'ready', code: '482913' } } }
-export const AdmissionOffer: Story = { args: { admission: { step: 'offer', state: 'ready' } } }
 export const AdmissionConfirm: Story = { args: { admission: { step: 'confirm', state: 'ready', code: '482913' } } }
 export const AdmissionError: Story = { args: { admission: { step: 'join', state: 'error', message: 'Join signature failed' } } }
 export const AdmissionExpiredCode: Story = { args: { admission: { step: 'confirm', state: 'expired-code', code: '482913' } } }

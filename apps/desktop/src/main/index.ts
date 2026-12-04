@@ -5168,12 +5168,6 @@ function registerIpcHandlers(): void {
     (await import('./node-host/desktop-mesh-ipc')).joinDesktopMesh(input as never))
   ipcMain.handle(AgentIpcChannels.MESH_HANDOVER, async (_e, toFingerprint: unknown) =>
     (await import('./node-host/desktop-mesh-ipc')).handoverDesktopMesh(String(toFingerprint ?? '')))
-  ipcMain.handle(AgentIpcChannels.MESH_UPGRADE_LEGACY, async (_e, input: unknown) =>
-    (await import('./node-host/desktop-mesh-ipc')).upgradeLegacyDeviceToMesh({
-      input: input as never,
-      relayUrl: readRemoteConfig()?.relayUrl || __CF_RELAY_URL__,
-      onEvent: (event) => safeSend(AgentIpcChannels.MESH_ADMIT_EVENT, event),
-    }))
   ipcMain.handle(AgentIpcChannels.NODE_HOST_CONTROLLERS, async () => (await desktopPairing()).listControllers())
   ipcMain.handle(AgentIpcChannels.NODE_HOST_REMOVE_CONTROLLER, async (_e, id: unknown) => (await desktopPairing()).removeController(String(id)))
   ipcMain.handle(AgentIpcChannels.NODE_HOST_SET_CONTROLLER_ENABLED, async (_e, id: unknown, enabled: unknown) =>

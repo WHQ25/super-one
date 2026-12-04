@@ -30,7 +30,6 @@ export interface MeshEntry extends MeshSigned {
   kind: string
   admin: boolean
   epoch: number
-  legacy?: string[]
   rosterKey?: string
   routes?: MeshRouteHint[]
 }
@@ -70,7 +69,6 @@ export interface RosterMember {
   admin: boolean
   owner: boolean
   epoch: number
-  legacy: string[]
   rosterKey?: string
   routes: MeshRouteHint[]
   entryId: string
@@ -210,7 +208,6 @@ export function validateMeshRecord(record: MeshRecord, meshId: string): string |
     if (typeof record.admin !== 'boolean' || !Number.isInteger(record.epoch) || record.epoch < 1) return 'malformed'
     if (record.admin && !isHex64(record.rosterKey ?? '')) return 'malformed'
     if (record.rosterKey && record.rosterKey.toLowerCase() === record.publicKey.toLowerCase()) return 'malformed'
-    if (record.legacy && (!Array.isArray(record.legacy) || record.legacy.some((item) => typeof item !== 'string'))) return 'malformed'
     if (record.routes && (!Array.isArray(record.routes) || record.routes.some((item) => !isRecord(item) || typeof item.url !== 'string'))) {
       return 'malformed'
     }

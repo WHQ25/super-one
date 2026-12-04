@@ -90,7 +90,7 @@ method list, the Host Action tool groups and the auth scopes.
 - **Mesh key.** Every member has one Ed25519 key, used only for signing, that
   identifies it on the channel. For a desktop or a CLI node it is the instance
   key it already has. The phone gains one in its secure store. The per-pairing
-  device keys of today's controller desktops are legacy credentials, not mesh
+  device keys of today's controller desktops are pairing credentials, not mesh
   keys.
 - **Roster key.** An owner or admin signs roster records with a second key,
   named in its entry. The instance key is a plain file that any process of
@@ -102,14 +102,11 @@ method list, the Host Action tool groups and the auth scopes.
 - **One mesh per device.** A device leaves its mesh before it joins another.
   Two meshes merge by one side leaving and joining.
 - **Membership entry.** `{ typ, meshId, key, rosterKey?, environmentId, name,
-  kind, admin, epoch, legacy, issuer, issuedAt }`, signed by its issuer.
+  kind, admin, epoch, issuer, issuedAt }`, signed by its issuer.
   Signatures cover a typed domain prefix (`superone-mesh/v1|entry|…`), so a
   mesh signature can never be read as an access token or a connection proof,
-  and the reverse. `legacy` lists the identifiers the device holds from
-  earlier pairings (a phone's device id, a desktop's per-pairing key
-  fingerprints), which the device signs at admission, so every member can find
-  its own pairing rows for that device. An `environmentId` that a valid entry
-  with another key already uses is refused.
+  and the reverse. An `environmentId` that a valid entry with another key
+  already uses is refused.
 - **Owner.** The device that creates the mesh is its owner, and `meshId` is its
   key fingerprint. Only the owner issues admin entries and removes admins. An
   admin admits and removes ordinary members. The owner can hand ownership to
@@ -140,19 +137,14 @@ method list, the Host Action tool groups and the auth scopes.
   the room transcript to prove it holds the key it presents. The admin signs
   the entry and returns the roster. A CLI node prints or accepts the code on
   the command line.
-- **Existing pairings.** A device already paired with a member is offered
-  membership over that authenticated link, without a new scan. On acceptance,
-  in one transaction: its entry is recorded, its current access becomes a full
-  set of grants on that member, its controller records and leases move to its
-  member session, and its legacy credential is revoked (client session,
-  `paired_devices` key id). A member refuses a pairing-secret channel from a
-  device that is a member. Pairing tokens and pairing-secret channels remain
-  only for devices outside the mesh.
+- **Existing pairings.** There is no conversion. A device already paired with
+  a member joins with a code like any other device. Its Remote Control
+  pairings stay independent of its membership and are removed in Remote
+  Control settings.
 - **Removal.** The removing device delivers the roster to every member,
   dialing each by its route hints; a phone asks its entry to do it. Each
-  member closes the removed device's sockets and leases, deletes the grants it
-  gave it, and revokes its pairing rows by the `legacy` list. A device
-  admitted again later starts with no grants. The Devices screen shows which
+  member closes the removed device's sockets and leases and deletes the grants
+  it gave it. A device admitted again later starts with no grants. The Devices screen shows which
   members have not confirmed a removal yet. A member refuses a passed-on call
   whose chain names a removed device.
 
@@ -711,7 +703,7 @@ offline, denied, needs-upgrade, long-roster and narrow states.
 |---|---|
 | Membership | Device-signed mesh. No account, works on a LAN with no cloud. One mesh per device. |
 | Channel | Version 2: signed ephemeral Diffie-Hellman over mesh keys; frames unchanged. It also authenticates the member, so mesh connections carry no tokens. |
-| Legacy credentials | Revoked when a device becomes a member; a member device cannot fall back to a pairing-secret channel. |
+| Pairing credentials | Independent of membership. Every device joins by code; nothing is converted or revoked on joining. |
 | Relay rooms | The relay authenticates a room's owner by its mesh key. |
 | Reach | Direct first; any member that offers `forward` carries frames as a fallback. |
 | Who picks the provider for an agent call | The agent, with `environmentId`. Omitted means the session's host. No binding table. |
@@ -765,7 +757,7 @@ Superseded when this is accepted:
 ## 15. Phases
 
 1. **Foundation.** Capability registry, mesh keys, roster, the version 2
-   channel, mesh sessions, grants, admission with legacy conversion, and the
+   channel, mesh sessions, grants, admission by code, and the
    built-in tools that move to the session host.
 2. **Phone multi-device control.** The phone connects to any one desktop
    member, passing on, forwarding between members, the grouped workspace, the

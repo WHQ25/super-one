@@ -46,7 +46,6 @@ function member(row: Key, name: string, kind: string): RosterMember {
     admin: false,
     owner: false,
     epoch: 1,
-    legacy: [],
     routes: [],
     entryId: `entry-${name}`,
   }

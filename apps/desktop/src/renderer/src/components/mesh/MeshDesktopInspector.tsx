@@ -18,7 +18,6 @@ import {
   ControlledPanel,
   DangerFooter,
   DrawerSection,
-  LegacyUpgradeCard,
   OFFERABLE_CAPABILITIES,
   type MeshNodeInspectorActions,
 } from './MeshInspectorShared'
@@ -307,23 +306,16 @@ export function MeshDesktopInspector(props: {
   return (
     <div className="space-y-4" data-mesh-inspector="legacy" data-mesh-category="desktop">
       {node.nodeKind === 'legacy-controller' && node.controller && (
-        <>
-          <LegacyUpgradeCard
-            name={node.name}
-            busy={busy}
-            onUpgrade={() => actions.onUpgradeLegacy(node)}
-          />
-          <div className="flex items-center justify-between gap-3 rounded-lg border border-border/50 bg-muted/20 px-3 py-2.5">
-            <div className="text-xs font-medium text-foreground">
-              {t('settings.remote.thisDevice.desktop.allow', { name: node.name })}
-            </div>
-            <Switch
-              checked={node.controller.enabled && props.controlAllowed}
-              disabled={!props.controlAllowed || busy}
-              onCheckedChange={(enabled) => actions.onSetLegacyControllerEnabled(node.controller!.id, enabled)}
-            />
+        <div className="flex items-center justify-between gap-3 rounded-lg border border-border/50 bg-muted/20 px-3 py-2.5">
+          <div className="text-xs font-medium text-foreground">
+            {t('settings.remote.thisDevice.desktop.allow', { name: node.name })}
           </div>
-        </>
+          <Switch
+            checked={node.controller.enabled && props.controlAllowed}
+            disabled={!props.controlAllowed || busy}
+            onCheckedChange={(enabled) => actions.onSetLegacyControllerEnabled(node.controller!.id, enabled)}
+          />
+        </div>
       )}
 
       {node.nodeKind === 'legacy-environment' && node.environment && (

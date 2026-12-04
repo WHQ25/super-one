@@ -56,19 +56,9 @@ export interface MeshTreeNode {
   children: MeshTreeNode[]
 }
 
-export interface LegacyUpgradeCandidate {
-  nodeId: string
-  source: 'phone' | 'controller'
-  id: string
-  name: string
-  online: boolean
-  routePath?: NodeLinkPath | null
-}
-
 export interface ReachableDeviceTree {
   root: MeshTreeNode
   allNodes: Map<string, MeshTreeNode>
-  onlineLegacyUpgradeCandidates: LegacyUpgradeCandidate[]
   totalReachableCount: number
 }
 
@@ -203,12 +193,9 @@ export function buildReachableDeviceTree(input: {
     child.passedOnGrants.push(grant)
   }
 
-  const onlineLegacyUpgradeCandidates: LegacyUpgradeCandidate[] = []
-
   for (const phone of pairedDevices) {
-    const nodeId = `legacy-phone:${phone.id}`
     const node: MeshTreeNode = {
-      id: nodeId,
+      id: `legacy-phone:${phone.id}`,
       nodeKind: 'legacy-phone',
       name: phone.name,
       deviceKind: 'phone',
@@ -221,23 +208,12 @@ export function buildReachableDeviceTree(input: {
       children: [],
     }
     directChildren.push(node)
-    if (phone.online) {
-      onlineLegacyUpgradeCandidates.push({
-        nodeId,
-        source: 'phone',
-        id: phone.id,
-        name: phone.name,
-        online: true,
-        routePath: phone.transport ?? null,
-      })
-    }
   }
 
   for (const controller of controllers) {
-    const nodeId = `legacy-controller:${controller.id}`
     const online = controller.path !== null
     const node: MeshTreeNode = {
-      id: nodeId,
+      id: `legacy-controller:${controller.id}`,
       nodeKind: 'legacy-controller',
       name: controller.label || 'Desktop',
       deviceKind: osToDeviceKind(controller.platform, 'desktop'),
@@ -249,16 +225,6 @@ export function buildReachableDeviceTree(input: {
       children: [],
     }
     directChildren.push(node)
-    if (online) {
-      onlineLegacyUpgradeCandidates.push({
-        nodeId,
-        source: 'controller',
-        id: controller.id,
-        name: node.name,
-        online: true,
-        routePath: controller.path,
-      })
-    }
   }
 
   for (const env of remoteEnvs) {
@@ -307,7 +273,6 @@ export function buildReachableDeviceTree(input: {
   return {
     root,
     allNodes,
-    onlineLegacyUpgradeCandidates,
     totalReachableCount: Math.max(0, allNodes.size - 1),
   }
 }

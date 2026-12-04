@@ -1773,13 +1773,6 @@ export type Messages = {
         fullControlCount: string
         suspendedStatus: string
         needsUpgradeStatus: string
-        readyToUpgrade: string
-        upgradeNow: string
-        upgradeBannerTitle: string
-        upgradeBannerDescription: string
-        upgradeBannerAction: string
-        upgradeConverted: string
-        upgradeAdmitHint: string
         emptyTree: string
         addMenu: {
           button: string
@@ -1849,8 +1842,6 @@ export type Messages = {
           removeButton: string
           removeConfirmTitle: string
           removeConfirmDescription: string
-          legacyUpgradeTitle: string
-          legacyUpgradeDescription: string
         }
         grants: {
           title: string
@@ -8332,13 +8323,6 @@ export const en: Messages = {
         fullControlCount: 'Full Control',
         suspendedStatus: 'Suspended',
         needsUpgradeStatus: 'Needs Upgrade',
-        readyToUpgrade: 'Online · Ready to upgrade to Mesh',
-        upgradeNow: 'Upgrade to Mesh',
-        upgradeBannerTitle: 'Seamless Mesh Upgrade Ready',
-        upgradeBannerDescription: '{{names}} is online on a legacy pairing. Upgrade now to bring it into your Device Mesh without starting over.',
-        upgradeBannerAction: 'Upgrade Now',
-        upgradeConverted: '{{name}} upgraded to Device Mesh',
-        upgradeAdmitHint: 'Scan this code on {{name}} to finish upgrading into Device Mesh.',
         emptyTree: 'Only this device is in your mesh right now. Invite a phone, desktop, or CLI node to get started.',
         addMenu: {
           button: 'Add Device',
@@ -8408,8 +8392,6 @@ export const en: Messages = {
           removeButton: 'Remove from Mesh',
           removeConfirmTitle: 'Remove {{name}}',
           removeConfirmDescription: 'Close active sockets, revoke all local grants, and refuse legacy credentials from this device.',
-          legacyUpgradeTitle: 'Upgrade to Device Mesh',
-          legacyUpgradeDescription: 'Move {{name}} onto encrypted v2 mesh channels with granular capability grants and multi-device routing.',
         },
         grants: {
           title: 'Capability Grants',

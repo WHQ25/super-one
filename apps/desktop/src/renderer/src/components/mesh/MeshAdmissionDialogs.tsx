@@ -17,9 +17,9 @@ import { PairingQrPanel } from '../PairingQrPanel'
 
 export type MeshAdmitDialogState =
   | { step: 'idle' }
-  | { step: 'starting'; hint?: string }
-  | { step: 'ready'; session: MeshAdmitSession; hint?: string }
-  | { step: 'failed'; message: string; hint?: string }
+  | { step: 'starting' }
+  | { step: 'ready'; session: MeshAdmitSession }
+  | { step: 'failed'; message: string }
 
 export function MeshAdmitDialog(props: {
   state: MeshAdmitDialogState
@@ -49,11 +49,11 @@ export function MeshAdmitDialog(props: {
       )}
 
       {props.state.step === 'ready' && (() => {
-        const { session, hint } = props.state
+        const { session } = props.state
         return (
           <div className="space-y-3">
             <PairingQrPanel
-              hint={hint ?? t('settings.remote.mesh.admit.description')}
+              hint={t('settings.remote.mesh.admit.description')}
               value={session.qrUrl}
               onCancel={props.onClose}
               status={(

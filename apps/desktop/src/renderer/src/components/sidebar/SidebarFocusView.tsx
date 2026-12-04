@@ -67,7 +67,6 @@ export interface SidebarFocusViewProps extends Pick<
   | 'onRefreshEnvironment'
   | 'onToggleConnection'
   | 'onAddProject'
-  | 'onSort'
   | 'connectionBusyId'
   | 'refreshingConnectionId'
   | 'upgradingLabels'
@@ -476,17 +475,13 @@ function FocusResidentActions({
         offline={bucket.connection === 'offline'}
         remote={remote}
         connection={bucket.connection}
-        refreshing={props.refreshingConnectionId === bucket.connectionId}
         connectionBusy={props.connectionBusyId === bucket.connectionId}
-        sort={props.sort}
-        onSort={props.onSort}
         onSearch={() => useGlobalSearchStore.getState().openSearch({
           scope: 'all',
           environmentId: bucket.connectionId,
           projectPath: 'all',
         })}
         onAddProject={() => props.onAddProject(bucket.connectionId)}
-        onRefresh={remote ? () => props.onRefreshEnvironment(bucket.connectionId) : undefined}
         onToggleConnection={remote ? () => props.onToggleConnection(bucket.connectionId, bucket.connection) : undefined}
         upgrading={Boolean(props.upgradingLabels?.[bucket.connectionId])}
         unreachable={environmentUnreachable(bucket)}
@@ -651,7 +646,6 @@ export function SidebarFocusView(props: SidebarFocusViewProps) {
             onRefreshEnvironment={props.onRefreshEnvironment}
             onToggleConnection={props.onToggleConnection}
             onAddProject={props.onAddProject}
-            onSort={props.onSort}
             connectionBusyId={props.connectionBusyId}
             refreshingConnectionId={props.refreshingConnectionId}
             flat

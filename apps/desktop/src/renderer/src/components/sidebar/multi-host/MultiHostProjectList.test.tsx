@@ -134,7 +134,7 @@ describe('environment sections', () => {
     expect(screen.queryByText(/not connected/i)).toBeNull()
     if (groupBy === 'environment') {
       expect(document.querySelector('.lucide-cloud-off')?.getAttribute('class')).toContain('text-error')
-      expect(screen.getByRole('button', { name: 'Refresh', hidden: true })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Refresh', hidden: true })).toBeNull()
       expect(screen.getByRole('button', { name: 'Disconnect', hidden: true })).toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'Add Project', hidden: true })).toBeNull()
     }

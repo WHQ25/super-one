@@ -173,7 +173,7 @@ function InteractiveSpaceHarness({
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(initialExpandedProjects))
   const [collapsedEnvs, setCollapsedEnvs] = useState<string[]>(initialCollapsedEnvironments)
   const [pinnedCollapsed, setPinnedCollapsed] = useState(true)
-  const [sort, setSort] = useState<SidebarSort>('recent')
+  const sort: SidebarSort = 'recent'
   const [activeSession, setActiveSession] = useState<{ folderPath: string; sessionId: string } | null>(null)
   const focusTarget = useSidebarFocusStore((state) => state.target)
 
@@ -232,7 +232,6 @@ function InteractiveSpaceHarness({
     onRefreshEnvironment: () => {},
     onToggleConnection: () => {},
     onAddProject: () => {},
-    onSort: setSort,
     connectionBusyId: null,
     refreshingConnectionId: null,
   }

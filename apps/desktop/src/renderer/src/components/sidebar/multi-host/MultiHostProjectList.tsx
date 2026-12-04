@@ -80,7 +80,6 @@ export interface MultiHostProjectListProps {
   onRefreshEnvironment: (connectionId: string) => void
   onToggleConnection: (connectionId: string, connection: EnvironmentBucket['connection']) => void
   onAddProject: (connectionId: string) => void
-  onSort?: (sort: SidebarSort) => void
   connectionBusyId: string | null
   refreshingConnectionId: string | null
   /** connectionId → sentence for the leading spinner while that node's CLI installs. */
@@ -284,14 +283,11 @@ export function MultiHostProjectList(props: MultiHostProjectListProps) {
               <EnvironmentHeader
                 bucket={bucket}
                 expanded={!collapsed}
-                refreshing={props.refreshingConnectionId === bucket.connectionId}
                 connectionBusy={props.connectionBusyId === bucket.connectionId}
-                sort={sort}
                 onToggle={() => props.onToggleEnvironment(bucket.environmentId)}
                 onRefresh={() => props.onRefreshEnvironment(bucket.connectionId)}
                 onToggleConnection={() => props.onToggleConnection(bucket.connectionId, bucket.connection)}
                 onAddProject={() => props.onAddProject(bucket.connectionId)}
-                onSort={props.onSort}
                 obscured={props.obscuredEnvironmentIds?.includes(bucket.environmentId) ?? false}
                 upgradingLabel={props.upgradingLabels?.[bucket.connectionId]}
                 folderSessions={props.folderSessions}
@@ -444,7 +440,6 @@ export function OfflineEnvironmentGroup({
   onRefreshEnvironment,
   onToggleConnection,
   onAddProject,
-  onSort,
 }: {
   sections: readonly EnvironmentSection[]
   sort: SidebarSort
@@ -455,7 +450,6 @@ export function OfflineEnvironmentGroup({
   onRefreshEnvironment: (connectionId: string) => void
   onToggleConnection: (connectionId: string, connection: EnvironmentBucket['connection']) => void
   onAddProject: (connectionId: string) => void
-  onSort?: (sort: SidebarSort) => void
 }) {
   const { t } = useTranslation()
   const [collapsed, toggle] = useSidebarSectionCollapsed('offline')
@@ -491,14 +485,11 @@ export function OfflineEnvironmentGroup({
               <EnvironmentHeader
                 bucket={bucket}
                 expanded={false}
-                refreshing={refreshingConnectionId === bucket.connectionId}
                 connectionBusy={connectionBusyId === bucket.connectionId}
-                sort={sort}
                 onToggle={() => {}}
                 onRefresh={() => onRefreshEnvironment(bucket.connectionId)}
                 onToggleConnection={() => onToggleConnection(bucket.connectionId, bucket.connection)}
                 onAddProject={() => onAddProject(bucket.connectionId)}
-                onSort={onSort}
                 obscured={obscuredEnvironmentIds?.includes(bucket.environmentId) ?? false}
                 upgradingLabel={upgradingLabels?.[bucket.connectionId]}
               />
@@ -546,18 +537,15 @@ async function renameEnvironment(connectionId: string, name: string): Promise<vo
 }
 
 export function EnvironmentHeader({
-  bucket, expanded, refreshing, connectionBusy, sort, onToggle, onRefresh, onToggleConnection, onAddProject, onSort, obscured = false, upgradingLabel, folderSessions, childSessions,
+  bucket, expanded, connectionBusy, onToggle, onRefresh, onToggleConnection, onAddProject, obscured = false, upgradingLabel, folderSessions, childSessions,
 }: {
   bucket: EnvironmentBucket
   expanded: boolean
-  refreshing: boolean
   connectionBusy: boolean
-  sort: SidebarSort
   onToggle: () => void
   onRefresh: () => void
   onToggleConnection: () => void
   onAddProject: () => void
-  onSort?: (sort: SidebarSort) => void
   obscured?: boolean
   /** Sentence announced by the leading spinner while this node's CLI installs. */
   upgradingLabel?: string
@@ -583,9 +571,7 @@ export function EnvironmentHeader({
       expanded={expanded}
       projectsStatus={bucket.projectsStatus}
       projectsError={bucket.projectsError}
-      refreshing={refreshing}
       connectionBusy={connectionBusy}
-      sort={sort}
       onToggle={onToggle}
       onRefresh={bucket.kind === 'local' ? undefined : onRefresh}
       onToggleConnection={bucket.kind === 'local' ? undefined : onToggleConnection}
@@ -595,7 +581,6 @@ export function EnvironmentHeader({
         environmentId: bucket.connectionId,
         projectPath: 'all',
       })}
-      onSort={onSort}
       obscured={obscured}
       connectionId={bucket.connectionId}
       projectCount={bucket.projectsStatus === 'ready' ? bucket.checkouts.length : null}

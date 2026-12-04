@@ -50,7 +50,6 @@ describe('disconnected environment header', () => {
         onRefresh={() => {}}
         onToggleConnection={() => {}}
         onAddProject={() => {}}
-        onSort={() => {}}
       />,
     )
     expect(document.querySelector('.lucide-unplug')).toBeNull()
@@ -76,7 +75,7 @@ describe('disconnected environment header', () => {
 describe('unreachable environment header', () => {
   const projectsError = "Error invoking remote method 'environment:listProjects': Error: not connected"
 
-  it('hides the socket error and keeps only refresh and disconnect', () => {
+  it('hides the socket error and keeps only disconnect', () => {
     const onToggle = vi.fn()
     render(
       <EnvironmentSectionHeader
@@ -90,7 +89,6 @@ describe('unreachable environment header', () => {
         onRefresh={() => {}}
         onToggleConnection={() => {}}
         onAddProject={() => {}}
-        onSort={() => {}}
         cardOpen
       />,
     )
@@ -101,7 +99,7 @@ describe('unreachable environment header', () => {
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Add Project', hidden: true })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Sort Projects', hidden: true })).toBeNull()
-    expect(screen.getByRole('button', { name: 'Refresh', hidden: true })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Refresh', hidden: true })).toBeNull()
     expect(screen.getByRole('button', { name: 'Disconnect', hidden: true })).toBeInTheDocument()
     expect(screen.getByText('Node · Offline')).toBeInTheDocument()
     const header = document.querySelector('[data-slot="environment-section-header"]')
@@ -147,7 +145,6 @@ describe('environment upgrade', () => {
         onRefresh={() => {}}
         onToggleConnection={() => {}}
         onAddProject={() => {}}
-        onSort={() => {}}
         upgradingLabel="Upgrading vps from SuperOne CLI 0.76.0-alpha.2 to 0.76.0-alpha.3…"
         cardOpen
       />,
@@ -275,19 +272,17 @@ describe('environment focus entry', () => {
         offline={false}
         remote={false}
         connection="connected"
-        refreshing={false}
         connectionBusy={false}
-        sort="recent"
-        onSort={() => {}}
+        onSearch={() => {}}
         onAddProject={() => {}}
       />,
     )
     const actions = document.querySelector('[data-slot="environment-row-actions"]')
     expect(actions?.className).not.toContain('opacity-0')
     expect(actions?.className).not.toContain('invisible')
-    const sort = screen.getByRole('button', { name: 'Sort Projects' })
-    expect(sort).toBeVisible()
-    expect(sort.closest('[data-slot="tooltip-trigger"]')).toBeNull()
+    const search = screen.getByRole('button', { name: 'Search Environment' })
+    expect(search).toBeVisible()
+    expect(search.closest('[data-slot="tooltip-trigger"]')).toBeNull()
     expect(screen.getByRole('button', { name: 'Add Project' }).closest('[data-slot="tooltip-trigger"]')).toBeNull()
   })
 

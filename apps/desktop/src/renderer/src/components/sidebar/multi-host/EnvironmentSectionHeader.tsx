@@ -1,16 +1,9 @@
-import { useState } from 'react'
-import { ArrowDownUp, Plus, RotateCw, Search, TriangleAlert } from 'lucide-react'
+import { Plus, Search, TriangleAlert } from 'lucide-react'
 import type { NodeLinkPath } from '@superone/shared/environment/node-route'
 import { useTranslation } from 'react-i18next'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@superone/ui/components/ui/dropdown-menu'
 import { IconButton } from '@superone/ui/components/ui/icon-button'
 import { cn } from '@superone/ui/lib/utils'
-import type { EnvironmentConnection, EnvironmentKind, LoadStatus, SidebarSort } from '@/lib/multi-host/types'
+import type { EnvironmentConnection, EnvironmentKind, LoadStatus } from '@/lib/multi-host/types'
 import { environmentUnreachable } from '@/lib/multi-host/unreachable-error'
 import { HostConnectionToggle } from '@/components/sidebar/HostConnectionToggle'
 import { SidebarAttentionBadge } from '@/components/sidebar/SidebarAttentionBadge'
@@ -26,13 +19,9 @@ export function EnvironmentRowActions({
   offline,
   remote,
   connection,
-  refreshing,
   connectionBusy,
-  sort,
-  onSort,
   onSearch,
   onAddProject,
-  onRefresh,
   onToggleConnection,
   upgrading = false,
   unreachable = false,
@@ -41,73 +30,31 @@ export function EnvironmentRowActions({
   offline: boolean
   remote: boolean
   connection: EnvironmentConnection
-  refreshing: boolean
   connectionBusy: boolean
-  sort?: SidebarSort
-  onSort?: (sort: SidebarSort) => void
   onSearch?: () => void
   onAddProject?: () => void
-  onRefresh?: () => void
   onToggleConnection?: () => void
-  /** The CLI install owns this node. Hide connect, refresh, and add until it finishes. */
   upgrading?: boolean
-  /**
-   * The socket is down while the supervisor still lists the host as live.
-   * Keep refresh and disconnect; hide catalog actions.
-   */
   unreachable?: boolean
-  /** Focus mode keeps these icons on screen. The row still reveals them on hover. */
   resident?: boolean
 }) {
   const { t } = useTranslation()
-  const [sortOpen, setSortOpen] = useState(false)
   const unavailable = offline || upgrading
   const catalog = !unavailable && !unreachable
   return (
     <div
       data-slot="environment-row-actions"
       onDoubleClick={(event) => event.stopPropagation()}
-      className={cn(
-        resident ? 'flex shrink-0 items-center gap-0.5' : sidebarRowActionsClass,
-        !resident && sortOpen && 'pointer-events-auto visible w-auto opacity-100',
-      )}
+      className={resident ? 'flex shrink-0 items-center gap-0.5' : sidebarRowActionsClass}
     >
       {catalog && onSearch && (
         <IconButton size="sm" variant="nested" aria-label={t('globalSearch.searchEnvironment')} onClick={onSearch}>
           <Search />
         </IconButton>
       )}
-      {catalog && onSort && (
-        <DropdownMenu open={sortOpen} onOpenChange={setSortOpen}>
-          <DropdownMenuTrigger asChild>
-            <IconButton size="sm" variant="nested" aria-label={t('sidebar.sort.title')}>
-              <ArrowDownUp />
-            </IconButton>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-40">
-            <DropdownMenuItem onClick={() => onSort('recent')} className="text-xs">
-              {sort === 'recent' ? '✓ ' : '   '}{t('sidebar.sort.recent')}
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => onSort('added')} className="text-xs">
-              {sort === 'added' ? '✓ ' : '   '}{t('sidebar.sort.added')}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      )}
       {catalog && onAddProject && (
         <IconButton size="sm" variant="nested" aria-label={t('sidebar.addProject.title')} onClick={onAddProject}>
           <Plus />
-        </IconButton>
-      )}
-      {remote && !unavailable && onRefresh && (
-        <IconButton
-          size="sm"
-          variant="nested"
-          aria-label={t('common.refresh')}
-          disabled={refreshing}
-          onClick={onRefresh}
-        >
-          <RotateCw className={cn(refreshing && 'animate-spin')} />
         </IconButton>
       )}
       {remote && !upgrading && onToggleConnection && (
@@ -132,15 +79,12 @@ export function EnvironmentSectionHeader({
   expanded,
   projectsStatus,
   projectsError,
-  refreshing = false,
   connectionBusy = false,
   onToggle,
   onRefresh,
   onToggleConnection,
   onAddProject,
   onSearch,
-  sort,
-  onSort,
   onEnterFocus,
   obscured = false,
   connectionId,
@@ -158,15 +102,12 @@ export function EnvironmentSectionHeader({
   expanded: boolean
   projectsStatus: LoadStatus
   projectsError: string | null
-  refreshing?: boolean
   connectionBusy?: boolean
   onToggle: () => void
   onRefresh?: () => void
   onToggleConnection?: () => void
   onAddProject?: () => void
   onSearch?: () => void
-  sort?: SidebarSort
-  onSort?: (sort: SidebarSort) => void
   /** Double-click gives this environment the list pane under the app drawer. */
   onEnterFocus?: () => void
   /** The scrolling copy is covered by the unpainted pinned name. */
@@ -263,13 +204,9 @@ export function EnvironmentSectionHeader({
           offline={offline}
           remote={remote}
           connection={connection}
-          refreshing={refreshing}
           connectionBusy={connectionBusy}
-          sort={sort}
-          onSort={onSort}
           onSearch={onSearch}
           onAddProject={onAddProject}
-          onRefresh={onRefresh}
           onToggleConnection={onToggleConnection}
           upgrading={upgrading}
           unreachable={unreachable}

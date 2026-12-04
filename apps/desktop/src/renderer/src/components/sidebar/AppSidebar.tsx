@@ -1115,7 +1115,6 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
             setAddConnectionId(connectionId)
             setOpenProjectDialogOpen(true)
           }}
-          onSort={setSortMode}
           connectionBusyId={connectionBusyId}
           refreshingConnectionId={refreshingConnectionId}
           upgradingLabels={upgradingLabels}
@@ -1190,7 +1189,6 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
                 environments={environments}
                 groupBy="environment"
                 sort={sortMode}
-                onSort={setSortMode}
                 expandedProjectKeys={expandedFolders}
                 collapsedEnvironmentIds={collapsedEnvironmentIds}
                 folderSessions={folderSessions}

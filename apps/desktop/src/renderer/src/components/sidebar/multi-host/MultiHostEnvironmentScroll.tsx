@@ -353,7 +353,6 @@ export function MultiHostEnvironmentScroll(props: ListProps) {
           onRefreshEnvironment={props.onRefreshEnvironment}
           onToggleConnection={props.onToggleConnection}
           onAddProject={props.onAddProject}
-          onSort={props.onSort}
         />
       )}
       {pinned && (
@@ -374,9 +373,7 @@ function PinnedHeader({ bucket, ...props }: ListProps & { bucket: EnvironmentBuc
     <EnvironmentHeader
       bucket={bucket}
       expanded={!offline && !collapsed}
-      refreshing={props.refreshingConnectionId === bucket.connectionId}
       connectionBusy={props.connectionBusyId === bucket.connectionId}
-      sort={props.sort}
       onToggle={() => {
         if (offline) return
         props.onToggleEnvironment(bucket.environmentId)
@@ -384,7 +381,6 @@ function PinnedHeader({ bucket, ...props }: ListProps & { bucket: EnvironmentBuc
       onRefresh={() => props.onRefreshEnvironment(bucket.connectionId)}
       onToggleConnection={() => props.onToggleConnection(bucket.connectionId, bucket.connection)}
       onAddProject={() => props.onAddProject(bucket.connectionId)}
-      onSort={props.onSort}
       upgradingLabel={props.upgradingLabels?.[bucket.connectionId]}
       folderSessions={props.folderSessions}
       childSessions={props.childSessions}

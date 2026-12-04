@@ -567,7 +567,7 @@ export const Unreachable: Story = {
     await expect(canvasElement.querySelector('.lucide-cloud-off')).toHaveClass('text-error')
     await expect(canvas.queryByText(/Could not load projects/)).not.toBeInTheDocument()
     await expect(canvas.queryByText(/not connected/i)).not.toBeInTheDocument()
-    await expect(canvas.getByRole('button', { name: 'Refresh', hidden: true })).toBeInTheDocument()
+    await expect(canvas.queryByRole('button', { name: 'Refresh', hidden: true })).not.toBeInTheDocument()
     await expect(canvas.getByRole('button', { name: 'Disconnect', hidden: true })).toBeInTheDocument()
     await expect(canvas.queryByRole('button', { name: 'Add Project', hidden: true })).not.toBeInTheDocument()
   },

@@ -169,6 +169,7 @@ export function StorageSettingsPage() {
         return (
           <SettingsSection
             key={section.id}
+            sectionId={`storage-${section.id}`}
             title={t(`storageSettings.sections.${section.id}`)}
             actions={(
               <SpacePair

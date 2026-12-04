@@ -13,7 +13,7 @@ import { listNodeBotRoutines, setNodeBotRoutineEnabled } from './bot-node-routin
 import type { Automation } from '@superone/shared/agent-types'
 import { createRoomRow, listRoomMessages, markRoomRead, updateRoomRow, type RoomRowInput } from '../db/db-bot-rooms'
 import { getBotRow } from '../db/db-bots'
-import { searchBotMessages } from './bot-message-search'
+import { searchBotMessagesAsync } from '../search-worker-client'
 import { readRoomTurnLimit, ROOM_MEMBERS_MAX, ROOM_MEMBERS_MIN, ROOM_NAME_MAX } from '@superone/shared/bot-rooms'
 import { botFilePath, botFilesView, copyBotNoteToMachine, readBotFile, writeBotFile } from './bot-files'
 import { getSandboxManager, type SandboxManager } from '../environment/managed-sandbox/sandbox-manager'
@@ -145,7 +145,7 @@ export function registerBotIpc(ipc: Pick<IpcMain, 'handle'>): void {
   ipc.handle(BOT_CHANNELS.searchMessages, (_event, query: string, limit?: number) => {
     const bots = getBotService()
     if (!bots?.isEnabled() || typeof query !== 'string') return []
-    return searchBotMessages(query, typeof limit === 'number' ? limit : undefined)
+    return searchBotMessagesAsync(query, typeof limit === 'number' ? limit : undefined)
   })
   ipc.handle(BOT_CHANNELS.reactions, async (_event, sessionId: string) => {
     service()

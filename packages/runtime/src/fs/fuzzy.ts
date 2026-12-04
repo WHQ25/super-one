@@ -124,44 +124,58 @@ export function searchMentionsInEntries(
   return all.slice(0, limit)
 }
 
+export interface FileSearchIndex {
+  search(query: string, limit?: number): FileSearchResult[]
+}
+
+export function createFileSearchIndex(
+  entries: Array<{ path: string; isDirectory: boolean; root?: string }>,
+  scopeDir?: string,
+): FileSearchIndex {
+  const scope = scopeDir?.replace(/\\/g, '/').replace(/\/+$/, '') ?? ''
+  const prefix = scope ? `${scope}/` : ''
+  const scoped = prefix
+    ? entries.filter((entry) => entry.path.replace(/\\/g, '/').startsWith(prefix))
+    : entries
+  let fzf: Fzf<typeof scoped> | null = null
+
+  return {
+    search(query: string, limit = 20): FileSearchResult[] {
+      if (!query) {
+        return scoped.slice(0, limit).map((f) => ({
+          path: f.path,
+          isDirectory: f.isDirectory,
+          matchIndices: [],
+          score: 0,
+          rootPath: f.root,
+        }))
+      }
+      const matcher = fzf ?? new Fzf(scoped, {
+        selector: (f) => (prefix ? f.path.replace(/\\/g, '/').slice(scope.length) : f.path),
+        casing: 'case-insensitive',
+        tiebreakers: [byLengthAsc],
+      })
+      fzf = matcher
+      const matches = matcher.find(query) as FzfResultItem<(typeof scoped)[number]>[]
+      return matches.slice(0, limit).map((m) => {
+        const local = indicesFromPositions(m.positions)
+        return {
+          path: m.item.path,
+          isDirectory: m.item.isDirectory,
+          matchIndices: prefix ? local.map((index) => index + scope.length) : local,
+          score: m.score,
+          rootPath: m.item.root,
+        }
+      })
+    },
+  }
+}
+
 export function searchFilesInEntries(
   entries: Array<{ path: string; isDirectory: boolean; root?: string }>,
   query: string,
   limit = 20,
   scopeDir?: string,
 ): FileSearchResult[] {
-  // Rank inside the folder first. A project-wide top-N drops every in-folder
-  // hit once files outside the folder fill the limit.
-  const scope = scopeDir?.replace(/\\/g, '/').replace(/\/+$/, '') ?? ''
-  const prefix = scope ? `${scope}/` : ''
-  const scoped = prefix
-    ? entries.filter((entry) => entry.path.replace(/\\/g, '/').startsWith(prefix))
-    : entries
-  if (!query) {
-    return scoped.slice(0, limit).map((f) => ({
-      path: f.path,
-      isDirectory: f.isDirectory,
-      matchIndices: [],
-      score: 0,
-      rootPath: f.root,
-    }))
-  }
-  const fzf = new Fzf(scoped, {
-    // Score the path under the folder. Indices are shifted back onto the full path.
-    selector: (f) => (prefix ? f.path.replace(/\\/g, '/').slice(scope.length) : f.path),
-    casing: 'case-insensitive',
-    tiebreakers: [byLengthAsc],
-    limit,
-  })
-  const matches = fzf.find(query) as FzfResultItem<(typeof scoped)[number]>[]
-  return matches.map((m) => {
-    const local = indicesFromPositions(m.positions)
-    return {
-      path: m.item.path,
-      isDirectory: m.item.isDirectory,
-      matchIndices: prefix ? local.map((index) => index + scope.length) : local,
-      score: m.score,
-      rootPath: m.item.root,
-    }
-  })
+  return createFileSearchIndex(entries, scopeDir).search(query, limit)
 }

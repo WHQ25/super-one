@@ -59,6 +59,7 @@ import {
 import type { CapabilityTask, ConsumerBinding, ConsumerId, Platform, ServiceEndpoint } from '@superone/shared/platform-registry'
 import { coerceSandboxModeForCapability, getSandboxCapability } from '../sandbox-platform'
 import { searchFiles, searchMentions, EXCLUDED_DIRS, type AgentEntry } from './fuzzy-file-search'
+import { searchFilesCached } from './file-search-cache'
 import { type Session as SessionContract } from '../session/types';
 import { installAcpRecapFocus } from '../acp/acp-recap-focus';
 import { harnessProviderCatalog } from './remote-selector-catalog'
@@ -1405,7 +1406,7 @@ export class AgentService {
         ? projectPath
         : (this.sessionManager?.getActiveSession(projectPath)?.snapshot.cwd ?? projectPath)
       const roots = [cwd, ...(additionalDirs || [])]
-      return searchFiles(roots, query, 20, scope)
+      return searchFilesCached(roots, query, 20, scope)
     })
 
     windowIpc.handle(AgentIpcChannels.SEARCH_MENTIONS, async (_event, projectPath: string, query: string, agents: AgentEntry[], additionalDirs?: string[], scopeDir?: string) => {

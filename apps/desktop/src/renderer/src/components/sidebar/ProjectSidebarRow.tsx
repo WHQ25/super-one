@@ -32,6 +32,7 @@ import { SidebarCollapse, SidebarHeightMorph } from './SidebarCollapse'
 import { foldProjectSettled } from './sidebar-section-collapse'
 import { recordSidebarFocusClick, shouldAllowSidebarFocusDoubleClick } from './sidebar-double-click'
 import { focusProject } from '@/stores/sidebar-focus'
+import { useGlobalSearchStore } from '@/stores/global-search'
 
 const EMPTY_SETTLED_SESSIONS: PinnedSessionEntry[] = []
 
@@ -717,7 +718,12 @@ export const ProjectSidebarRow = memo(function ProjectSidebarRow({
                   aria-label={t('sidebar.contextMenu.searchSessions')}
                   onClick={(e) => {
                     e.stopPropagation()
-                    openHistory()
+                    const remote = parseRemoteProjectKey(folder.path)
+                    useGlobalSearchStore.getState().openSearch({
+                      scope: 'all',
+                      environmentId: remote?.connectionId ?? 'local',
+                      projectPath: folder.path,
+                    })
                   }}
                 >
                   <Search />

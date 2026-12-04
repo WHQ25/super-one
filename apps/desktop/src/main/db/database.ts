@@ -4,6 +4,7 @@ import Database from 'better-sqlite3'
 import type { HarnessId, HarnessResourcesMap } from '@superone/shared/agent-types'
 import log from '../logger'
 import { runDatabaseMigrations } from './database-migrations'
+import { scheduleSearchIndexBackfill } from './db-search-index'
 import { openAndPrepareDatabase, type DowngradeChoice } from './db-open'
 
 export { runDatabaseMigrations }
@@ -27,7 +28,12 @@ export function getDb(): Database.Database {
     },
   )
 
+  scheduleSearchIndexBackfill(db)
   return db
+}
+
+export function getDbPath(): string {
+  return join(app.getPath('userData'), 'superone.db')
 }
 
 function openSqlite(dbPath: string): Database.Database {

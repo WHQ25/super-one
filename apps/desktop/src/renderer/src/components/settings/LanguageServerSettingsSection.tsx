@@ -453,7 +453,7 @@ export function LanguageServerSettingsSection() {
   }
 
   return (
-    <SettingsSection title={t('settings.editor.lsp.title')}>
+    <SettingsSection sectionId="editor-lsp" title={t('settings.editor.lsp.title')}>
       <div className="border-b border-border/60 px-3 py-3">
         <div className="flex items-center justify-between gap-4">
           <div className="text-sm font-medium">{t('settings.editor.lsp.projectLabel')}</div>

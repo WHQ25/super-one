@@ -616,6 +616,19 @@ const environmentAPI = {
       limit,
       projectPaths,
     ) as Promise<PinnedSessionEntry[]>,
+  searchSessionContent: (
+    connectionId: string,
+    query: string,
+    limit?: number,
+    projectPaths?: string[],
+  ) =>
+    ipcRenderer.invoke(
+      AgentIpcChannels.ENVIRONMENT_SEARCH_SESSION_CONTENT,
+      connectionId,
+      query,
+      limit,
+      projectPaths,
+    ) as Promise<import('@superone/shared/agent-types').SessionContentSearchHit[]>,
   createSession: (
     connectionId: string,
     input: SessionCreateRequest,
@@ -2393,6 +2406,14 @@ const appAPI = {
     ipcRenderer.on(AgentIpcChannels.BROWSER_NEW_TAB_SHORTCUT, handler)
     return () => {
       ipcRenderer.removeListener(AgentIpcChannels.BROWSER_NEW_TAB_SHORTCUT, handler)
+    }
+  },
+
+  onGlobalSearchShortcut: (callback: () => void) => {
+    const handler = (): void => callback()
+    ipcRenderer.on(AgentIpcChannels.GLOBAL_SEARCH_SHORTCUT, handler)
+    return () => {
+      ipcRenderer.removeListener(AgentIpcChannels.GLOBAL_SEARCH_SHORTCUT, handler)
     }
   },
 

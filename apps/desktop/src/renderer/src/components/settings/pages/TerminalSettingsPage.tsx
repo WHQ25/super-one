@@ -71,7 +71,7 @@ export function TerminalSettingsPage() {
   return (
     <SettingsPage title={t('settings.terminal.title')}>
       <div>
-        <SettingsSection title={t('settings.terminal.rules.title')}>
+        <SettingsSection sectionId="terminal-rules" title={t('settings.terminal.rules.title')}>
           {state.status === 'loading' && (
             <div className="flex items-center justify-center py-6">
               <Loader2 className="size-4 animate-spin text-muted-foreground" />

@@ -558,10 +558,12 @@ describe('AppSidebar interactions', () => {
     expect(await screen.findByText('CI Watcher')).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: /Bots/ })).toHaveAttribute('data-workspace-mode', 'bots')
 
-    const search = screen.getByPlaceholderText('Search bots & messages…')
-    fireEvent.change(search, { target: { value: 'deploy' } })
-    expect(await screen.findByText('Fixed the flaky deploy test')).toBeInTheDocument()
-    fireEvent.change(search, { target: { value: '' } })
+    const searchTrigger = screen.getByRole('button', { name: 'Search bots & messages…' })
+    fireEvent.click(searchTrigger)
+    const { useGlobalSearchStore } = await import('@/stores/global-search')
+    expect(useGlobalSearchStore.getState().open).toBe(true)
+    expect(useGlobalSearchStore.getState().scope).toBe('bots')
+    useGlobalSearchStore.getState().closeSearch()
 
     const ciRow = screen.getByRole('button', { name: /CI Watcher/ })
     const avatarSlot = ciRow.querySelector('[data-bot-avatar-slot]')!

@@ -18,6 +18,7 @@ import { SidebarSectionLabel } from './SidebarSectionLabel'
 import { projectFocusSessionListMaxHeights, syncProjectFocusHeightsToDom, type ProjectFocusListMax } from './session-list-scroll'
 import type { SidebarFocusViewProps } from './SidebarFocusView'
 import { cn } from '@superone/ui/lib/utils'
+import { useGlobalSearchStore } from '@/stores/global-search'
 
 /** Compact section styling for focus, distinct from the full environment rows. */
 export function FocusEnvironmentGroup({
@@ -304,7 +305,11 @@ export function ProjectFocusList({
         fill={fillSection}
         revealKey={search && (search.environmentId === null || search.environmentId === bucket.environmentId) ? search.revealKey : 0}
         upgradingLabel={props.upgradingLabels?.[bucket.connectionId]}
-        onSearch={() => setSearch((prev) => ({ environmentId: bucket.environmentId, revealKey: (prev?.revealKey ?? 0) + 1, query: prev?.query ?? '' }))}
+        onSearch={() => useGlobalSearchStore.getState().openSearch({
+          scope: 'all',
+          environmentId: bucket.connectionId,
+          projectPath: target?.pathKey ?? checkouts[0]?.pathKey ?? 'all',
+        })}
         onNewAutomation={target ? () => setAutomationTarget({ path: target.pathKey, environmentId: bucket.environmentId }) : undefined}
         onNewSession={target ? () => props.onNewSession(target.pathKey) : undefined}
       >

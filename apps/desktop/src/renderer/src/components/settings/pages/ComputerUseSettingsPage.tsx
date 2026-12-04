@@ -369,6 +369,7 @@ export function ComputerUseSettingsPage() {
       {!(enabled && allowAll) && (
         <div>
           <SettingsSection
+            sectionId="computer-use-always-allow"
             title={t('settings.computerUse.alwaysAllow.title')}
             actions={(
               <Button
@@ -450,6 +451,7 @@ export function ComputerUseSettingsPage() {
 
       <div>
         <SettingsSection
+          sectionId="computer-use-permissions"
           title={t('settings.computerUse.permissions.title')}
           actions={(
             <Button

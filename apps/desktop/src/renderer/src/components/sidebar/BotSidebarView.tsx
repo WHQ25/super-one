@@ -1,76 +1,55 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { MessagesSquare, Plus, Search, X } from 'lucide-react'
+import { MessagesSquare, Plus } from 'lucide-react'
 import { ScrollArea } from '@superone/ui/components/ui/scroll-area'
-import { cn } from '@superone/ui/lib/utils'
+import { Button } from '@superone/ui/components/ui/button'
 import type { BotSummary } from '@superone/shared/bot'
 import type { BotManagementAPI, BotMessageSearchHit } from '@superone/shared/bot-management'
 import type { RoomSummary } from '@superone/shared/bot-rooms'
 import { formatCompactAge } from '@superone/shared/relative-time'
 import { BotMascotAvatar } from '@superone/chat-view/presenters/BotMascotAvatar'
+import { useGlobalSearchStore } from '@/stores/global-search'
 import { BotActionsMenu } from './BotActionsMenu'
 import { BotRow } from './BotRow'
 import { botViewLocation, useOpenBot } from './use-open-bot'
 import { RoomRow } from './BotsSection'
+import { SIDEBAR_HEADER_BUTTON_CLASS, SidebarSearchHeader } from './SidebarSearchHeader'
 
 export interface BotSidebarSearchBarProps {
-  query: string
-  onQueryChange: (next: string) => void
   bots: BotSummary[]
   openHome: (botId: string) => Promise<{ sessionId: string; projectPath: string }>
   onSwitchSession: (folderPath: string, sessionId: string) => void | Promise<void>
   onOpenRoom?: (roomId: string) => void
   onClearRoom?: () => void
-  /** Where the user is (`botViewLocation`), so a slow open does not pull them back. */
+  onSearchClick?: () => void
   location?: string | null
   api?: BotManagementAPI
   className?: string
 }
 
 export function BotSidebarSearchBar({
-  query,
-  onQueryChange,
   bots,
   openHome,
   onSwitchSession,
   onOpenRoom,
   onClearRoom,
+  onSearchClick,
   location,
   api = window.app?.bots,
   className,
 }: BotSidebarSearchBarProps) {
   const { t } = useTranslation()
+  const isMac = window.app?.platform === 'darwin'
+  const handleSearch = onSearchClick ?? (() => useGlobalSearchStore.getState().openSearch({ scope: 'bots' }))
 
   return (
-    <div className={cn('mb-1 flex items-center gap-1.5', className)}>
-      <div className="relative min-w-0 flex-1">
-        <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-sidebar-foreground/45" />
-        <input
-          type="text"
-          value={query}
-          onChange={(event) => onQueryChange(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Escape' && query) {
-              event.preventDefault()
-              onQueryChange('')
-            }
-          }}
-          placeholder={t('bots.sidebar.searchPlaceholder')}
-          aria-label={t('bots.sidebar.searchPlaceholder')}
-          className="h-8 w-full rounded-md border border-sidebar-border bg-sidebar pl-8 pr-7 text-xs text-sidebar-foreground placeholder:text-sidebar-foreground/45 outline-none transition-colors focus:border-sidebar-foreground/25"
-        />
-        {query && (
-          <button
-            type="button"
-            aria-label={t('bots.sidebar.clearSearch')}
-            onClick={() => onQueryChange('')}
-            className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-sidebar-foreground/45 hover:bg-sidebar-hover hover:text-sidebar-foreground"
-          >
-            <X className="size-3.5" />
-          </button>
-        )}
-      </div>
-      {api && (
+    <SidebarSearchHeader
+      label={t('globalSearch.triggerLabel')}
+      ariaLabel={t('bots.sidebar.searchPlaceholder')}
+      shortcutHint={isMac ? '⌘K' : 'Ctrl+K'}
+      onSearchClick={handleSearch}
+      className={className}
+      action={api ? (
         <BotActionsMenu
           bots={bots}
           openHome={openHome}
@@ -80,17 +59,19 @@ export function BotSidebarSearchBar({
           location={location}
           api={api}
           trigger={(
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="icon-sm"
               aria-label={t('bots.actions.menuLabel')}
-              className="flex size-8 shrink-0 items-center justify-center rounded-md border border-sidebar-border bg-sidebar text-sidebar-foreground/75 transition-colors hover:border-sidebar-foreground/25 hover:bg-sidebar-hover hover:text-sidebar-foreground"
+              className={SIDEBAR_HEADER_BUTTON_CLASS}
             >
               <Plus className="size-4" />
-            </button>
+            </Button>
           )}
         />
-      )}
-    </div>
+      ) : undefined}
+    />
   )
 }
 
@@ -308,13 +289,10 @@ export function BotSidebarList({
 export type BotSidebarViewProps = Omit<BotSidebarListProps, 'query'>
 
 export function BotSidebarView(props: BotSidebarViewProps) {
-  const [query, setQuery] = useState('')
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="mx-2 mb-1 shrink-0">
         <BotSidebarSearchBar
-          query={query}
-          onQueryChange={setQuery}
           bots={props.bots}
           openHome={props.openHome}
           onSwitchSession={props.onSwitchSession}
@@ -324,7 +302,7 @@ export function BotSidebarView(props: BotSidebarViewProps) {
           api={props.api}
         />
       </div>
-      <BotSidebarList {...props} query={query} />
+      <BotSidebarList {...props} query="" />
     </div>
   )
 }

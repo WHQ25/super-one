@@ -53,6 +53,7 @@ import { useMiniAppContextConsumedRelay } from '@/hooks/useContextConsumedEvent'
 import { useMobileUploadToasts } from '@/hooks/useMobileUploadToasts'
 import { useMobileConnectionToasts } from '@/hooks/useMobileConnectionToasts'
 import { useAppStore, startProjectMirror } from '@/stores/app'
+import { useGlobalSearchStore } from '@/stores/global-search'
 import { FOLD_PANEL_MS, selectMiniDriven, selectPanelsFolded, useWindowMiniModeStore } from '@/stores/window-mini-mode'
 import { useDevToolsStore } from '@/stores/dev-tools'
 import { selectPanelFillsWindow, useActivityPanelStore } from '@/stores/activity-panel'
@@ -86,6 +87,7 @@ import { projectSessionKey } from '@superone/shared/remote-resource-key'
 export { LAYOUT }
 
 const SettingsLayout = lazy(() => import('@/components/settings/SettingsLayout').then((m) => ({ default: m.SettingsLayout })))
+const GlobalSearchDialog = lazy(() => import('@/components/search/GlobalSearchDialog').then((m) => ({ default: m.GlobalSearchDialog })))
 
 function AppContent(): React.JSX.Element {
   useAgentEvents()
@@ -316,6 +318,29 @@ function AppContent(): React.JSX.Element {
       offIpc()
     }
   }, [isMac, isBotSession])
+
+  useEffect(() => {
+    const triggerSearch = () => {
+      const currentView = useAppStore.getState().view
+      if (currentView !== 'main' && currentView !== 'settings') return
+      useGlobalSearchStore.getState().toggleSearch()
+    }
+    const handler = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return
+      const mod = isMac ? e.metaKey : e.ctrlKey
+      if (!mod || e.shiftKey || e.altKey || e.code !== 'KeyK') return
+      const currentView = useAppStore.getState().view
+      if (currentView !== 'main' && currentView !== 'settings') return
+      e.preventDefault()
+      triggerSearch()
+    }
+    window.addEventListener('keydown', handler)
+    const offIpc = window.app.onGlobalSearchShortcut?.(triggerSearch)
+    return () => {
+      window.removeEventListener('keydown', handler)
+      offIpc?.()
+    }
+  }, [isMac])
 
   // ⌘B (Cmd/Ctrl+B) collapses/expands the activity panel; ⌘⌥B toggles the sidebar.
   // Uses e.code since Option remaps e.key to a symbol on macOS.
@@ -977,10 +1002,23 @@ function HeaderTitle({ sessionId, folderPath, roomName }: { sessionId: string; f
   )
 }
 
+function GlobalSearchHost() {
+  const open = useGlobalSearchStore((s) => s.open)
+  const [everOpened, setEverOpened] = useState(false)
+  if (open && !everOpened) setEverOpened(true)
+  if (!everOpened) return null
+  return (
+    <Suspense fallback={null}>
+      <GlobalSearchDialog />
+    </Suspense>
+  )
+}
+
 function App(): React.JSX.Element {
   return (
     <ClientKernelProvider kernel={getAppClientKernel()}>
       <AppContent />
+      <GlobalSearchHost />
     </ClientKernelProvider>
   )
 }

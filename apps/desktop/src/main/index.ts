@@ -2563,6 +2563,19 @@ function registerIpcHandlers(): void {
       return getEnvironmentHost().searchSessionsByTitle(connectionId, query, limit, projectPaths)
     },
   )
+  ipcMain.handle(
+    AgentIpcChannels.ENVIRONMENT_SEARCH_SESSION_CONTENT,
+    async (
+      _e,
+      connectionId: string,
+      query: string,
+      limit?: number,
+      projectPaths?: string[],
+    ) => {
+      const { getEnvironmentHost } = await import('./environment')
+      return getEnvironmentHost().searchSessionContent(connectionId, query, limit, projectPaths)
+    },
+  )
   ipcMain.handle(AgentIpcChannels.ENVIRONMENT_LIST_FAILED_REMOTE_SENDS, () => listFailedRemoteSends())
   ipcMain.handle(AgentIpcChannels.ENVIRONMENT_SAVE_FAILED_REMOTE_SEND, (_e, record) => saveFailedRemoteSend(record))
   ipcMain.handle(AgentIpcChannels.ENVIRONMENT_RESOLVE_FAILED_REMOTE_SEND, (_e, projectPath, messageId, draft) => {

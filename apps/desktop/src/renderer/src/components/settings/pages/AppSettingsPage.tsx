@@ -156,8 +156,9 @@ export function AppSettingsPage() {
 
   return (
     <SettingsPage title={t('settings.general.title')}>
-      <SettingsSection title={t('settings.general.languageRegion')}>
+      <SettingsSection sectionId="language" title={t('settings.general.languageRegion')}>
         <SettingsRow
+          rowId="general-language"
           label={t('settings.general.language.label')}
           description={t('settings.general.language.description')}
         >
@@ -185,7 +186,7 @@ export function AppSettingsPage() {
         </SettingsRow>
       </SettingsSection>
 
-      <SettingsSection title={t('settings.general.updates')}>
+      <SettingsSection sectionId="updates" title={t('settings.general.updates')}>
         <UpdateCheckRow version={appVersion} />
         {appVariant === 'stable' && alphaDownloadUrl !== '' && (
           <SettingsRow
@@ -204,7 +205,7 @@ export function AppSettingsPage() {
         )}
       </SettingsSection>
 
-      <SettingsSection title={t('settings.general.media')}>
+      <SettingsSection sectionId="media" title={t('settings.general.media')}>
         <DefaultProviderRow
           consumer="media:image"
           title={t('settings.general.imageProvider.label')}
@@ -229,8 +230,9 @@ export function AppSettingsPage() {
 
       <NotificationSettingsSection />
 
-      <SettingsSection title={t('settings.general.privacy')}>
+      <SettingsSection sectionId="privacy" title={t('settings.general.privacy')}>
         <SettingsRow
+          rowId="general-analytics"
           label={t('settings.general.analytics.label')}
           description={t('settings.general.analytics.description')}
         >
@@ -242,7 +244,7 @@ export function AppSettingsPage() {
         </SettingsRow>
       </SettingsSection>
 
-      <SettingsSection title={t('settings.general.power')}>
+      <SettingsSection sectionId="power" title={t('settings.general.power')}>
         <div
           role="radiogroup"
           aria-label={t('settings.general.powerMode.label')}
@@ -283,12 +285,13 @@ export function AppSettingsPage() {
         </div>
       </SettingsSection>
 
-      <SettingsSection title={t('settings.general.voice')}>
+      <SettingsSection sectionId="voice" title={t('settings.general.voice')}>
         <DoubaoVoiceSetting />
       </SettingsSection>
 
-      <SettingsSection title={t('settings.general.experimental')}>
+      <SettingsSection sectionId="experimental" title={t('settings.general.experimental')}>
         <SettingsRow
+          rowId="general-preapproval"
           label={t('settings.general.defaultLaunchPreapproval.label')}
           description={t('settings.general.defaultLaunchPreapproval.description')}
         >
@@ -305,6 +308,7 @@ export function AppSettingsPage() {
           />
         </SettingsRow>
         <SettingsRow
+          rowId="general-experimental-bots"
           label={t('settings.general.experimentalBots.label')}
           description={t('settings.general.experimentalBots.description')}
         >
@@ -321,6 +325,7 @@ export function AppSettingsPage() {
           />
         </SettingsRow>
         <SettingsRow
+          rowId="general-experimental-claude-openai"
           label={t('settings.general.experimentalClaudeOpenAiChat.label')}
           description={t('settings.general.experimentalClaudeOpenAiChat.description')}
         >
@@ -331,6 +336,7 @@ export function AppSettingsPage() {
           />
         </SettingsRow>
         <SettingsRow
+          rowId="general-experimental-remote-nodes"
           label={t('settings.general.experimentalRemoteNodes.label')}
           description={t('settings.general.experimentalRemoteNodes.description')}
         >
@@ -341,6 +347,7 @@ export function AppSettingsPage() {
           />
         </SettingsRow>
         <SettingsRow
+          rowId="general-experimental-mesh"
           label={t('settings.general.experimentalMesh.label')}
           description={t('settings.general.experimentalMesh.description')}
         >

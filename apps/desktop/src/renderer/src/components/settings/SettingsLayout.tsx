@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useEffect, useRef } from 'react'
 import { SlotList, useSlotList, useSlotVersion } from '@superone/ui-slots/react'
 import { PluginSlotErrorBoundary } from '@/lib/ui-slots'
 import { ArrowLeft, BarChart3, Bot, Brain, Code2, Cpu, Globe, HardDrive, LayoutGrid, Loader2, MousePointer2, Paintbrush, Settings, Smartphone, SquareTerminal } from 'lucide-react'
@@ -62,9 +62,12 @@ const tabGroups = [
 export function SettingsLayout() {
   const { t } = useTranslation()
   const settingsTab = useAppStore((s) => s.settingsTab)
+  const pendingSettingsSection = useAppStore((s) => s.pendingSettingsSection)
+  const clearPendingSettingsSection = useAppStore((s) => s.clearPendingSettingsSection)
   const botsEnabled = useAppStore((s) => s.experimentalBotsEnabled)
   const setSettingsTab = useAppStore((s) => s.setSettingsTab)
   const navigateTo = useAppStore((s) => s.navigateTo)
+  const contentRef = useRef<HTMLDivElement>(null)
   const computerUseSupported = isComputerUseSupportedPlatform(window.app.platform)
   const settingsPageEntries = useSlotList('shell.settings.pages')
   const settingsSlotVersion = useSlotVersion('shell.settings.pages')
@@ -77,6 +80,47 @@ export function SettingsLayout() {
       || (!builtInTabs.has(resolvedSettingsTab) && settingsPageEntries.length === 0)
       ? 'app-settings'
       : resolvedSettingsTab
+
+  useEffect(() => {
+    if (!pendingSettingsSection) return
+    let cancelled = false
+    let attempts = 0
+    let highlightTimer: ReturnType<typeof setTimeout> | undefined
+    let highlightedEl: HTMLElement | null = null
+
+    const tryScroll = () => {
+      if (cancelled) return
+      const container = contentRef.current
+      const escaped = CSS.escape(pendingSettingsSection)
+      const row = container?.querySelector<HTMLElement>(`[data-settings-row="${escaped}"]`)
+      const section = row ?? container?.querySelector<HTMLElement>(`[data-settings-section="${escaped}"]`)
+      if (section) {
+        section.scrollIntoView({ behavior: 'smooth', block: 'center' })
+        const target = row ?? section.querySelector<HTMLElement>('[data-settings-card]') ?? section
+        target.classList.add('ring-2', 'ring-primary/60', 'rounded-md', 'transition-shadow', 'duration-300')
+        highlightedEl = target
+        clearPendingSettingsSection()
+        highlightTimer = setTimeout(() => {
+          target.classList.remove('ring-2', 'ring-primary/60', 'rounded-md')
+        }, 1600)
+        return
+      }
+      attempts += 1
+      if (attempts < 20) {
+        requestAnimationFrame(tryScroll)
+      } else {
+        clearPendingSettingsSection()
+      }
+    }
+
+    const frame = requestAnimationFrame(tryScroll)
+    return () => {
+      cancelled = true
+      cancelAnimationFrame(frame)
+      if (highlightTimer) clearTimeout(highlightTimer)
+      highlightedEl?.classList.remove('ring-2', 'ring-primary/60', 'rounded-md')
+    }
+  }, [activeSettingsTab, pendingSettingsSection, clearPendingSettingsSection])
 
   return (
     <div className="flex flex-1 overflow-hidden">
@@ -112,7 +156,7 @@ export function SettingsLayout() {
         </nav>
       </div>
 
-      <div className="min-w-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
+      <div ref={contentRef} className="min-w-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
         <PluginSlotErrorBoundary resetKey={`${activeSettingsTab}:${settingsSlotVersion}`} fallback={null}>
           <SlotList name="shell.settings.pages" props={{ area: 'content', activeTab: activeSettingsTab, onSelectTab: (tabId) => setSettingsTab(tabId as SettingsTab) }} />
         </PluginSlotErrorBoundary>

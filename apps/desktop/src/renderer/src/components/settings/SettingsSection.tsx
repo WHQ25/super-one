@@ -32,7 +32,8 @@ export function SettingsPage({ title, description, actions, className, children 
   )
 }
 
-export function SettingsSection({ title, description, actions, className, children }: {
+export function SettingsSection({ sectionId, title, description, actions, className, children }: {
+  sectionId?: string
   title?: ReactNode
   description?: ReactNode
   actions?: ReactNode
@@ -40,7 +41,7 @@ export function SettingsSection({ title, description, actions, className, childr
   children?: ReactNode
 }) {
   return (
-    <section className={className}>
+    <section data-settings-section={sectionId} className={className}>
       {(title || actions) && (
         <div className="mb-1.5 ml-1 flex min-h-7 flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
           <div className="min-w-0 text-sm">
@@ -50,7 +51,7 @@ export function SettingsSection({ title, description, actions, className, childr
           {actions && <div className="ml-auto flex max-w-full min-w-0 items-center gap-2">{actions}</div>}
         </div>
       )}
-      <SettingsCard>{children}</SettingsCard>
+      <SettingsCard data-settings-card="">{children}</SettingsCard>
     </section>
   )
 }
@@ -71,16 +72,15 @@ export function SettingsSubheader({ className, ...props }: ComponentProps<'div'>
 /** Row chrome without the label layout, for rows that lay out their own content. */
 export const settingsRowClassName = 'px-3 py-2.5 first:rounded-t-[inherit] last:rounded-b-[inherit]'
 
-export function SettingsRow({ label, description, children, footer, className, ...props }: Omit<ComponentProps<'div'>, 'children'> & {
+export function SettingsRow({ rowId, label, description, children, footer, className, ...props }: Omit<ComponentProps<'div'>, 'children'> & {
+  rowId?: string
   label: ReactNode
   description?: ReactNode
-  /** The control, aligned to the trailing edge. */
   children?: ReactNode
-  /** Full-width content under the label and control, e.g. a progress bar or inline form. */
   footer?: ReactNode
 }) {
   return (
-    <div className={cn(settingsRowClassName, className)} {...props}>
+    <div data-settings-row={rowId} className={cn(settingsRowClassName, className)} {...props}>
       <div className="flex items-center justify-between gap-4">
         <div className="min-w-0">
           <div className="text-sm">{label}</div>

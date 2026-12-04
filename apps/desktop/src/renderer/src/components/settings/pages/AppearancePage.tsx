@@ -198,7 +198,7 @@ export function AppearancePage() {
 
   return (
     <SettingsPage title={t('settings.appearance.title')}>
-      <SettingsSection title={t('settings.appearance.theme.label')}>
+      <SettingsSection sectionId="theme" title={t('settings.appearance.theme.label')}>
         <div className="p-2">
           <ThemeModeCards
             value={themeMode}
@@ -208,8 +208,9 @@ export function AppearancePage() {
         </div>
       </SettingsSection>
 
-      <SettingsSection title={t('settings.appearance.interface')}>
+      <SettingsSection sectionId="interface" title={t('settings.appearance.interface')}>
         <SettingsRow
+          rowId="appearance-ui-font"
           label={t('settings.general.uiFont.label')}
           description={t('settings.general.uiFont.description')}
         >
@@ -223,6 +224,7 @@ export function AppearancePage() {
           />
         </SettingsRow>
         <SettingsRow
+          rowId="appearance-auto-expand-diffs"
           label={t('settings.general.autoExpandFileDiffs.label')}
           description={t('settings.general.autoExpandFileDiffs.description')}
         >
@@ -233,6 +235,7 @@ export function AppearancePage() {
           />
         </SettingsRow>
         <SettingsRow
+          rowId="appearance-auto-expand-reasoning"
           label={t('settings.general.autoExpandReasoning.label')}
           description={t('settings.general.autoExpandReasoning.description')}
         >
@@ -243,6 +246,7 @@ export function AppearancePage() {
           />
         </SettingsRow>
         <SettingsRow
+          rowId="appearance-detail-chat"
           label={t('settings.general.detailChatMode.label')}
           description={t('settings.general.detailChatMode.description')}
         >
@@ -253,6 +257,7 @@ export function AppearancePage() {
           />
         </SettingsRow>
         <SettingsRow
+          rowId="appearance-continuation-hint"
           label={t('settings.general.sessionContinuationHint.label')}
           description={t('settings.general.sessionContinuationHint.description')}
         >
@@ -263,6 +268,7 @@ export function AppearancePage() {
           />
         </SettingsRow>
         <SettingsRow
+          rowId="appearance-continuation-threshold"
           label={t('settings.general.sessionContinuationThreshold.label')}
           description={t('settings.general.sessionContinuationThreshold.description')}
         >
@@ -289,6 +295,7 @@ export function AppearancePage() {
         </SettingsRow>
         {isMac && (
           <SettingsRow
+            rowId="appearance-crisp-text"
             label={t('settings.general.crispText.label')}
             description={t('settings.general.crispText.description')}
           >
@@ -301,6 +308,7 @@ export function AppearancePage() {
         )}
         {supportsLiquidGlass && (
           <SettingsRow
+            rowId="appearance-liquid-glass"
             label={t('settings.general.liquidGlass.label')}
             description={t('settings.general.liquidGlass.description')}
           >
@@ -343,7 +351,7 @@ export function AppearancePage() {
         )}
       </SettingsSection>
 
-      <SettingsSection title={t('settings.general.terminal')}>
+      <SettingsSection sectionId="terminal-appearance" title={t('settings.general.terminal')}>
         {(['light', 'dark'] as TerminalScheme[]).map((scheme) => (
           <div key={scheme} className={settingsRowClassName}>
             <TerminalPalettePicker
@@ -361,6 +369,7 @@ export function AppearancePage() {
           </div>
         ))}
         <SettingsRow
+          rowId="appearance-terminal-font"
           label={t('settings.general.terminalFont.label')}
           description={t('settings.general.terminalFont.description')}
         >
@@ -374,6 +383,7 @@ export function AppearancePage() {
           />
         </SettingsRow>
         <SettingsRow
+          rowId="appearance-terminal-font-size"
           label={t('settings.general.terminalFontSize.label')}
           description={t('settings.general.terminalFontSize.description')}
         >
@@ -400,7 +410,7 @@ export function AppearancePage() {
         </SettingsRow>
       </SettingsSection>
 
-      <SettingsSection title={t('settings.general.mermaid')}>
+      <SettingsSection sectionId="mermaid" title={t('settings.general.mermaid')}>
         {(['light', 'dark'] as MermaidScheme[]).map((scheme) => (
           <div key={scheme} className={settingsRowClassName}>
             <MermaidThemePicker

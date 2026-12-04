@@ -30,8 +30,9 @@ export function EditorSettingsSection() {
   }
 
   return (
-    <SettingsSection title={t('settings.general.editor')}>
+    <SettingsSection sectionId="editor-general" title={t('settings.general.editor')}>
       <SettingsRow
+        rowId="editor-vim-mode"
         label={t('settings.general.editorVimMode.label')}
         description={t('settings.general.editorVimMode.description')}
       >
@@ -42,6 +43,7 @@ export function EditorSettingsSection() {
         />
       </SettingsRow>
       <SettingsRow
+        rowId="editor-relative-line-numbers"
         label={t('settings.general.editorRelativeLineNumbers.label')}
         description={t('settings.general.editorRelativeLineNumbers.description')}
       >

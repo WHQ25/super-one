@@ -56,6 +56,7 @@ export default defineConfig(({ mode }) => {
           'superone-mcp-stdio-bridge': resolve('src/main/mcp/superone-mcp-stdio-bridge.ts'),
           'llm-proxy-entry': resolve('src/main/providers/llm-proxy-entry.ts'),
           'miniapp-host-entry': resolve('src/main/miniapp/miniapp-host-entry.ts'),
+          'search-worker': resolve('src/main/search-worker.ts'),
         },
         output: {
           format: 'es',

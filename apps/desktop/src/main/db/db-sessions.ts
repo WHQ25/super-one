@@ -9,6 +9,7 @@ import { sessionTitleLikePatterns } from '@superone/shared/session-title-search'
 import log from '../logger'
 import { notifyBotList, notifySessionList, notifySessionsDeleted } from '../session/session-list-watch'
 import { incrementBotUnread, isBotControlledSession, notBotOwnedSql, resetBotUnread } from './db-bots'
+import { syncSessionSearchIndex } from './db-search-index'
 import { REMOTE_CHILD_ENDPOINT_SQL, loadBotSourcesMap, remoteControllerInfo, resolveRowBotControl, resolveRowBotSource } from './db-remote-controlled-sessions'
 
 interface DbSession {
@@ -400,6 +401,8 @@ export function saveSessionState(
         newlyCountedMessages.push({ role: msg.role, createdAt: msg.createdAt })
       }
     }
+
+    syncSessionSearchIndex(db, sessionId, data.messages)
 
     if (data.title) {
       updateSession.run(data.totalCostUsd, data.contextTokens, provider, lastUserMessageAt, data.title, sessionId)

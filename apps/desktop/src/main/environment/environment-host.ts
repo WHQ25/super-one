@@ -120,6 +120,8 @@ import { homedir } from 'node:os'
 import type { ProjectExtraDirsPatch } from '@superone/shared/project-extra-dirs'
 import { getRecentFolders, addRecentFolder, removeRecentFolder, updateProject, getProjectId, getProjectPathById } from '../recent-folders'
 import { listSessionsForProjectId, listPinnedSessions as listLocalPinnedSessions, listSettledSessions as listLocalSettledSessions, searchSessionsByTitle as searchLocalSessionsByTitle } from '../db/db-sessions'
+import { searchLocalSessionContentAsync } from '../search-worker-client'
+import { parseRemoteSessionContentHits } from './session-content-search'
 import type {
   ClonedProject,
   DraftListEntry,
@@ -129,7 +131,7 @@ import type {
   DraftUpsertRequest,
   ProjectSnapshot,
 } from '@superone/shared/environment'
-import type { ScheduledSendPatch, ChatMessage, PinnedSessionEntry, SessionHistoryEntry, SettledSessionPage } from '@superone/shared/agent-types'
+import type { ScheduledSendPatch, ChatMessage, PinnedSessionEntry, SessionContentSearchHit, SessionHistoryEntry, SettledSessionPage } from '@superone/shared/agent-types'
 import { SESSION_CALL_METHODS, SESSION_CALL_READS, type SessionCallMethod, type SessionCallMethods, type SessionForkRequestInput, type SessionPermissionAnswer, type SessionPlanAnswer, type SessionQuestionAnswer, type SessionSendRequest, type SessionSettingsPatch } from '@superone/shared/environment/session-requests'
 import { getScheduledSend, getScheduledSendRemoteTarget } from '../db/db-scheduled-sends'
 import { parseRemoteProjectKey, remoteProjectKey } from '@superone/shared/remote-resource-key'
@@ -734,6 +736,39 @@ export class EnvironmentHost {
         }
       })
       .filter((r) => r.sessionId && r.folderPath)
+  }
+
+  async searchSessionContent(
+    connectionId: string,
+    query: string,
+    limit?: number,
+    projectPaths?: string[],
+  ): Promise<SessionContentSearchHit[]> {
+    const trimmed = query.trim()
+    if (!trimmed) return []
+    const paths = projectPaths?.filter((path) => path.length > 0)
+    if (connectionId === 'local') return searchLocalSessionContentAsync(trimmed, limit, paths)
+
+    const { gateway } = this.resolveRemote(connectionId)
+    if (typeof gateway.sessions.archive !== 'function') return []
+    const projects = await this.listProjects(connectionId).catch(() => [])
+    if (projects.length === 0) return []
+    const cap = typeof limit === 'number' && Number.isFinite(limit) ? Math.max(1, Math.min(50, Math.floor(limit))) : 20
+    const singleMatchedProject = paths && paths.length === 1
+      ? projects.find((project) => project.path === paths[0])
+      : undefined
+    const archiveArgs: Record<string, unknown> = singleMatchedProject
+      ? { query: trimmed, projectId: singleMatchedProject.projectId, limit: cap }
+      : { query: trimmed, allProjects: true, limit: cap }
+    try {
+      const archiveResult = await gateway.sessions.archive({
+        tool: 'session_search',
+        args: archiveArgs,
+      })
+      return parseRemoteSessionContentHits(archiveResult, connectionId, projects, paths, cap)
+    } catch {
+      return []
+    }
   }
 
   // --- Drafts (environment-scoped; remote writes go through the local outbox) ---

@@ -294,8 +294,9 @@ export function BrowserSettingsPage() {
 
   return (
     <SettingsPage title={t('settings.browser.title')}>
-      <SettingsSection title={t('settings.browser.preferences.title', 'Preferences')}>
+      <SettingsSection sectionId="browser-preferences" title={t('settings.browser.preferences.title', 'Preferences')}>
         <SettingsRow
+          rowId="browser-download-dir"
           label={t('settings.browser.downloadDir.label')}
           description={(
             <>
@@ -325,6 +326,7 @@ export function BrowserSettingsPage() {
           </Button>
         </SettingsRow>
         <SettingsRow
+          rowId="browser-user-agent"
           label={t('settings.browser.userAgent.label')}
           description={t('settings.browser.userAgent.description')}
         >
@@ -345,6 +347,7 @@ export function BrowserSettingsPage() {
           />
         </SettingsRow>
         <SettingsRow
+          rowId="browser-cdp"
           label={t('settings.browser.cdp.label')}
           description={t('settings.browser.cdp.description')}
         >
@@ -357,7 +360,7 @@ export function BrowserSettingsPage() {
       </SettingsSection>
       <BrowserProfilesSettingsSection />
       {chromeConnected && (
-        <SettingsSection title={t('settings.browser.ownBrowser.title')}>
+        <SettingsSection sectionId="own-browser" title={t('settings.browser.ownBrowser.title')}>
           {connectedBrowsers.length > 0 ? (
             connectedBrowsers.map((id) => {
               const info = extensionBrowserById(id)
@@ -394,7 +397,7 @@ export function BrowserSettingsPage() {
         </SettingsSection>
       )}
 
-      <SettingsSection title={t('settings.browser.ownBrowser.installTitle')}>
+      <SettingsSection sectionId="browser-install" title={t('settings.browser.ownBrowser.installTitle')}>
         {chromeStatus && remainingBrowsers.length > 0 ? (
           <div className={settingsRowClassName}>
             <ExtensionInstallSteps dir={chromeStatus.extensionDir} excludeBrowsers={connectedBrowsers} />
@@ -414,8 +417,9 @@ export function BrowserSettingsPage() {
         )}
       </SettingsSection>
 
-      <SettingsSection>
+      <SettingsSection sectionId="browser-webmcp">
         <SettingsRow
+          rowId="browser-webmcp-toggle"
           label={t('settings.browser.webmcp.title')}
           description={(
             <>
@@ -463,6 +467,7 @@ export function BrowserSettingsPage() {
 
       <div>
         <SettingsSection
+          sectionId="browser-experimental"
           title={t('settings.browser.experimental.title')}
           description={!cdpEnabled ? t('settings.browser.experimental.requiresCdp') : undefined}
         >

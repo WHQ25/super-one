@@ -11,10 +11,12 @@ import type {
 } from '@superone/shared/agent-types'
 import {
   EXCLUDED_DIRS,
-  searchFilesInEntries,
+  createFileSearchIndex,
   searchMentionsInEntries,
   type AgentEntry,
+  type FileSearchIndex,
 } from '@superone/runtime/fs'
+import { AsyncCoalescer } from '@superone/runtime/async-coalescer'
 import type { EnvironmentHost } from './environment-host'
 import { RemoteEnvironmentGateway } from './remote-environment-gateway'
 import { resolveRemoteProjectContext } from './remote-file-tree'
@@ -59,36 +61,70 @@ export async function listRemoteDirectoryForMentions(
   }
 }
 
-async function fetchRemoteFileInventory(
+const REMOTE_INVENTORY_TTL_MS = 45_000
+
+interface CachedRemoteInventory {
+  entries: Array<{ path: string; isDirectory: boolean }>
+  indexByScope: Map<string, FileSearchIndex>
+}
+
+const remoteInventoryCaches = new WeakMap<object, AsyncCoalescer<CachedRemoteInventory | null>>()
+
+function cacheForHost(host: EnvironmentHost): AsyncCoalescer<CachedRemoteInventory | null> {
+  let cache = remoteInventoryCaches.get(host)
+  if (!cache) {
+    cache = new AsyncCoalescer<CachedRemoteInventory | null>(REMOTE_INVENTORY_TTL_MS)
+    remoteInventoryCaches.set(host, cache)
+  }
+  return cache
+}
+
+export function clearRemoteFileInventoryCache(host: EnvironmentHost, connectionId?: string): void {
+  const cache = remoteInventoryCaches.get(host)
+  if (!cache) return
+  if (!connectionId) {
+    cache.clear()
+    return
+  }
+  cache.invalidateMatching((key) => key.startsWith(`remote:${connectionId}:`))
+}
+
+async function fetchRemoteFileInventoryCached(
   host: EnvironmentHost,
   folderPath: string,
   scopeDir?: string,
-): Promise<Array<{ path: string; isDirectory: boolean }> | null> {
-  const ctx = await resolveRemoteProjectContext(host, folderPath)
-  if (!ctx) return null
-  const gw = asRemoteGw(host, ctx.environmentId)
-  if (!gw) return []
-  try {
-    const relativePath =
-      scopeDir && scopeDir.trim()
-        ? scopeDir.replace(/\\/g, '/').replace(/\/$/, '')
-        : undefined
-    const result = await gw.workspaceListFiles(ctx.projectId, {
-      ...(ctx.cwd ? { cwd: ctx.cwd } : {}),
-      relativePath,
-      maxDepth: 10,
-      maxFiles: 20_000,
-    })
-    const files = Array.isArray(result?.files) ? result.files : []
-    return files
-      .filter((f) => f && typeof f.path === 'string')
-      .map((f) => ({
-        path: f.path.replace(/\\/g, '/'),
-        isDirectory: Boolean(f.isDirectory),
-      }))
-  } catch {
-    return []
-  }
+): Promise<CachedRemoteInventory | null> {
+  const normalizedScope = scopeDir?.replace(/\\/g, '/').replace(/\/+$/, '') ?? ''
+  const cacheKey = `${folderPath}\0${normalizedScope}`
+  return cacheForHost(host).get(
+    cacheKey,
+    async () => {
+      const ctx = await resolveRemoteProjectContext(host, folderPath)
+      if (!ctx) return null
+      const gw = asRemoteGw(host, ctx.environmentId)
+      if (!gw) return { entries: [], indexByScope: new Map() }
+      try {
+        const relativePath = normalizedScope || undefined
+        const result = await gw.workspaceListFiles(ctx.projectId, {
+          ...(ctx.cwd ? { cwd: ctx.cwd } : {}),
+          relativePath,
+          maxDepth: 10,
+          maxFiles: 20_000,
+        })
+        const files = Array.isArray(result?.files) ? result.files : []
+        const entries = files
+          .filter((f) => f && typeof f.path === 'string')
+          .map((f) => ({
+            path: f.path.replace(/\\/g, '/'),
+            isDirectory: Boolean(f.isDirectory),
+          }))
+        return { entries, indexByScope: new Map() }
+      } catch {
+        return { entries: [], indexByScope: new Map() }
+      }
+    },
+    { cacheIf: (value) => value !== null && value.entries.length > 0 },
+  )
 }
 
 export async function searchRemoteMentions(
@@ -99,9 +135,9 @@ export async function searchRemoteMentions(
   scopeDir?: string,
   limit = 20,
 ): Promise<MentionSearchItem[] | null> {
-  const inventory = await fetchRemoteFileInventory(host, folderPath, scopeDir)
-  if (inventory === null) return null
-  return searchMentionsInEntries(inventory, query, agents, limit, scopeDir)
+  const cached = await fetchRemoteFileInventoryCached(host, folderPath, scopeDir)
+  if (cached === null) return null
+  return searchMentionsInEntries(cached.entries, query, agents, limit, scopeDir)
 }
 
 export async function searchRemoteFiles(
@@ -111,9 +147,15 @@ export async function searchRemoteFiles(
   limit = 20,
   scopeDir?: string,
 ): Promise<FileSearchResult[] | null> {
-  const inventory = await fetchRemoteFileInventory(host, folderPath, scopeDir)
-  if (inventory === null) return null
-  return searchFilesInEntries(inventory, query, limit, scopeDir)
+  const cached = await fetchRemoteFileInventoryCached(host, folderPath, scopeDir)
+  if (cached === null) return null
+  const scopeKey = scopeDir?.replace(/\\/g, '/').replace(/\/+$/, '') ?? ''
+  let index = cached.indexByScope.get(scopeKey)
+  if (!index) {
+    index = createFileSearchIndex(cached.entries, scopeKey || undefined)
+    cached.indexByScope.set(scopeKey, index)
+  }
+  return index.search(query, limit)
 }
 
 export async function listRemoteSkillsAndCommands(

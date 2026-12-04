@@ -41,6 +41,9 @@ describe('environment preload ↔ Main IPC contract', () => {
     expect(AgentIpcChannels.ENVIRONMENT_SEARCH_SESSIONS).toBe(
       'environment:searchSessionsByTitle',
     )
+    expect(AgentIpcChannels.ENVIRONMENT_SEARCH_SESSION_CONTENT).toBe(
+      'environment:searchSessionContent',
+    )
     expect(AgentIpcChannels.ENVIRONMENT_CREATE_SESSION).toBe('environment:createSession')
     expect(AgentIpcChannels.ENVIRONMENT_GET_SESSION).toBe('environment:getSession')
     expect(AgentIpcChannels.ENVIRONMENT_SEND_SESSION_MESSAGE).toBe('environment:sendSessionMessage')
@@ -100,6 +103,7 @@ describe('environment preload ↔ Main IPC contract', () => {
       'ENVIRONMENT_LIST_PINNED_SESSIONS',
       'ENVIRONMENT_LIST_SETTLED_SESSIONS',
       'ENVIRONMENT_SEARCH_SESSIONS',
+      'ENVIRONMENT_SEARCH_SESSION_CONTENT',
       'ENVIRONMENT_CREATE_SESSION',
       'ENVIRONMENT_GET_SESSION',
       'ENVIRONMENT_SEND_SESSION_MESSAGE',

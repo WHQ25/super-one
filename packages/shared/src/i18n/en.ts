@@ -6432,6 +6432,45 @@ export type Messages = {
       retry: string
     }
   }
+  globalSearch: {
+    title: string
+    triggerLabel: string
+    triggerPlaceholder: string
+    placeholder: string
+    clear: string
+    noResults: string
+    emptyHint: string
+    searchEnvironment: string
+    scopes: {
+      all: string
+      sessions: string
+      files: string
+      settings: string
+      bots: string
+    }
+    filters: {
+      allEnvironments: string
+      allProjects: string
+      currentProject: string
+      smartScope: string
+      clearEnvironment: string
+      clearProject: string
+    }
+    groups: {
+      recentSessions: string
+      sessions: string
+      sessionContent: string
+      files: string
+      bots: string
+      botMessages: string
+      settings: string
+    }
+    hints: {
+      navigate: string
+      open: string
+      switchScope: string
+    }
+  }
 }
 
 export const en: Messages = {
@@ -12959,6 +12998,45 @@ export const en: Messages = {
     error: {
       loadFailed: 'Failed to load review diff',
       retry: 'Retry',
+    },
+  },
+  globalSearch: {
+    title: 'Global Search',
+    triggerLabel: 'Search',
+    triggerPlaceholder: 'Search…',
+    placeholder: 'Search sessions, messages, files, settings…',
+    clear: 'Clear search',
+    noResults: 'No matching results found',
+    emptyHint: 'Type to search sessions, files, folders, and settings',
+    searchEnvironment: 'Search Environment',
+    scopes: {
+      all: 'All',
+      sessions: 'Sessions',
+      files: 'Files',
+      settings: 'Settings',
+      bots: 'Bots',
+    },
+    filters: {
+      allEnvironments: 'All Environments',
+      allProjects: 'All Projects',
+      currentProject: 'Current Project',
+      smartScope: 'Default Scope',
+      clearEnvironment: 'Clear environment filter',
+      clearProject: 'Clear project filter',
+    },
+    groups: {
+      recentSessions: 'Recent Sessions',
+      sessions: 'Sessions',
+      sessionContent: 'Session Messages',
+      files: 'Files & Folders',
+      bots: 'Bots & Rooms',
+      botMessages: 'Bot Messages',
+      settings: 'Settings',
+    },
+    hints: {
+      navigate: 'Navigate',
+      open: 'Open',
+      switchScope: 'Switch Tab',
     },
   },
 }

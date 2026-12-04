@@ -194,6 +194,7 @@ interface AppState extends HarnessThemeState {
   // Settings
   settingsProvider: SettingsProvider
   settingsTab: SettingsTab
+  pendingSettingsSection: string | null
   settingsProviderTabs: Record<SettingsProvider, SettingsTab>
   /** When on harnesses tab, optional nested page (preferences / mcp / …). */
   harnessConfigSection: HarnessConfigSection | null
@@ -235,6 +236,8 @@ interface AppState extends HarnessThemeState {
   continueToMain: () => Promise<void>
   navigateTo: (view: AppView) => void
   setSettingsTab: (tab: SettingsTab) => void
+  openSettingsSection: (tab: SettingsTab, sectionId?: string | null) => void
+  clearPendingSettingsSection: () => void
 
   // Update
   handleUpdateEvent: (event: UpdateEvent) => void
@@ -764,6 +767,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   remoteConfig: null,
   settingsProvider: 'claude',
   settingsTab: FIRST_SETTINGS_SECTION,
+  pendingSettingsSection: null,
   settingsProviderTabs: {
     claude: FIRST_PROVIDER_TAB,
     codex: FIRST_PROVIDER_TAB,
@@ -1077,6 +1081,16 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
     // Switching any top-level settings section clears nested harness config.
     set({ settingsTab: tab, harnessConfigSection: null })
+  },
+  openSettingsSection: (tab, sectionId = null) => {
+    get().setSettingsTab(tab)
+    set({ pendingSettingsSection: sectionId })
+    get().navigateTo('settings')
+  },
+  clearPendingSettingsSection: () => {
+    if (get().pendingSettingsSection !== null) {
+      set({ pendingSettingsSection: null })
+    }
   },
 
   // Worktree management

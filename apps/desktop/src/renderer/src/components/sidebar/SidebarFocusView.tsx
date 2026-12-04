@@ -34,6 +34,8 @@ import {
   useSidebarFocusStore,
   type SidebarFocus,
 } from '@/stores/sidebar-focus'
+import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
+import { useGlobalSearchStore } from '@/stores/global-search'
 
 export interface SidebarFocusViewProps extends Pick<
   MultiHostProjectListProps,
@@ -441,7 +443,19 @@ function FocusResidentActions({
   if (target.kind === 'project') {
     return (
       <>
-        <IconButton size="sm" variant="nested" aria-label={t('sidebar.contextMenu.searchSessions')} onClick={() => projectActionsRef.current?.openHistory()}>
+        <IconButton
+          size="sm"
+          variant="nested"
+          aria-label={t('sidebar.contextMenu.searchSessions')}
+          onClick={() => {
+            const remote = parseRemoteProjectKey(target.folderPath)
+            useGlobalSearchStore.getState().openSearch({
+              scope: 'all',
+              environmentId: remote?.connectionId ?? 'local',
+              projectPath: target.folderPath,
+            })
+          }}
+        >
           <Search />
         </IconButton>
         <IconButton size="sm" variant="nested" aria-label={t('tooltips.newAutomation')} onClick={() => projectActionsRef.current?.openAutomation()}>
@@ -466,6 +480,11 @@ function FocusResidentActions({
         connectionBusy={props.connectionBusyId === bucket.connectionId}
         sort={props.sort}
         onSort={props.onSort}
+        onSearch={() => useGlobalSearchStore.getState().openSearch({
+          scope: 'all',
+          environmentId: bucket.connectionId,
+          projectPath: 'all',
+        })}
         onAddProject={() => props.onAddProject(bucket.connectionId)}
         onRefresh={remote ? () => props.onRefreshEnvironment(bucket.connectionId) : undefined}
         onToggleConnection={remote ? () => props.onToggleConnection(bucket.connectionId, bucket.connection) : undefined}

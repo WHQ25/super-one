@@ -234,51 +234,30 @@ describe('project focus across origins', () => {
     expect(active.compareDocumentPosition(settled) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
-  it('searches all environments from the project bar and only one from its host action', async () => {
-    const listSessions = vi.fn(async () => [])
-    Object.assign(window.environment, {
-      listSessions,
-      listProjects: vi.fn(async () => [{ projectId: focusRemote.projectId, path: focusRemote.hostPath }]),
-    })
+  it('opens global search scoped to the clicked project or host action', async () => {
+    const { useGlobalSearchStore } = await import('@/stores/global-search')
+    useGlobalSearchStore.getState().closeSearch()
     const { container } = renderProject()
     const active = container.querySelector('[data-project-focus-active]')! as HTMLElement
     const remote = active.querySelector('[data-focus-environment="server"]')! as HTMLElement
-    const heading = remote.querySelector('[data-sidebar-section="environment"]')!
-    fireEvent.click(heading)
+
     fireEvent.click(within(remote).getByRole('button', { name: /Search sessions/, hidden: true }))
-    await waitFor(() => expect(listSessions).toHaveBeenCalledWith('node-1', focusRemote.projectId, expect.objectContaining({ includeSettled: true })))
-    expect(heading).toHaveAttribute('aria-expanded', 'true')
-    const scopedInput = screen.getByPlaceholderText('Search sessions…')
-    expect(remote).toContainElement(scopedInput)
-    expect(heading.compareDocumentPosition(scopedInput) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(listSessions).not.toHaveBeenCalledWith('local', expect.anything(), expect.anything())
-    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
-    listSessions.mockClear()
-    const localHeading = within(active).getByRole('button', { name: 'This computer' })
-    fireEvent.click(localHeading)
-    expect(localHeading).toHaveAttribute('aria-expanded', 'false')
+    expect(useGlobalSearchStore.getState()).toMatchObject({
+      open: true,
+      scope: 'all',
+      environmentId: 'node-1',
+      projectPath: focusRemote.pathKey,
+    })
+
+    useGlobalSearchStore.getState().closeSearch()
     fireEvent.click(within(container.querySelector('[data-sidebar-focus-actions]')! as HTMLElement).getByRole('button', { name: /Search sessions/ }))
-    const allInput = screen.getByPlaceholderText('Search sessions…')
-    expect(active).not.toContainElement(allInput)
-    expect(allInput.compareDocumentPosition(active) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(within(active).getByRole('button', { name: 'This computer' })).toBeInTheDocument()
-    expect(within(active).getByRole('button', { name: 'Build server' })).toBeInTheDocument()
-    expect(screen.getAllByPlaceholderText('Search sessions…')).toHaveLength(1)
-    expect(localHeading).toHaveAttribute('aria-expanded', 'true')
-    await waitFor(() => expect(listSessions).toHaveBeenCalledWith('local', focusLocal.pathKey, expect.anything()))
-    await waitFor(() => expect(listSessions).toHaveBeenCalledWith('node-1', focusRemote.projectId, expect.anything()))
-    expect(listSessions).not.toHaveBeenCalledWith('node-1', focusFork.projectId, expect.anything())
-    fireEvent.change(allInput, { target: { value: 'review' } })
-    fireEvent.click(within(remote).getByRole('button', { name: /Search sessions/, hidden: true }))
-    const movedInput = screen.getByPlaceholderText('Search sessions…')
-    expect(remote).toContainElement(movedInput)
-    expect(movedInput).toHaveValue('review')
-    expect(container.querySelector('[data-project-focus-search="all"]')).toBeNull()
-    expect(screen.getAllByPlaceholderText('Search sessions…')).toHaveLength(1)
-    fireEvent.keyDown(movedInput, { key: 'Escape' })
-    expect(movedInput).toHaveValue('')
-    fireEvent.keyDown(movedInput, { key: 'Escape' })
-    expect(screen.queryByPlaceholderText('Search sessions…')).toBeNull()
+    expect(useGlobalSearchStore.getState()).toMatchObject({
+      open: true,
+      scope: 'all',
+      environmentId: 'local',
+      projectPath: focusLocal.pathKey,
+    })
+    useGlobalSearchStore.getState().closeSearch()
   })
 
   it('preselects the clicked host when opening automation from its hover action', () => {

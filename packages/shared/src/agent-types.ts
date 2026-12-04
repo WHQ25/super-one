@@ -3418,6 +3418,19 @@ export interface PinnedSessionEntry extends SessionHistoryEntry {
   folderName: string
 }
 
+export interface SessionContentSearchHit {
+  sessionId: string
+  title: string
+  folderPath: string
+  folderName: string
+  provider: HarnessId
+  acpAgentId?: string
+  messageId: string
+  role: 'user' | 'assistant'
+  snippet: string
+  createdAt: string
+}
+
 /** One page of a project's settled sessions, plus how many that project has in total. */
 export interface SettledSessionPage {
   sessions: PinnedSessionEntry[]
@@ -4864,6 +4877,7 @@ export const AgentIpcChannels = {
   BROWSER_ANNOTATE_SHORTCUT: 'app:browser-annotate-shortcut',
   BROWSER_BOOKMARK_SHORTCUT: 'app:browser-bookmark-shortcut',
   BROWSER_NEW_TAB_SHORTCUT: 'app:browser-new-tab-shortcut',
+  GLOBAL_SEARCH_SHORTCUT: 'app:global-search-shortcut',
   BROWSER_OPEN_TAB: 'app:browser-open-tab',
   CLOSE_TAB_SHORTCUT: 'app:close-tab-shortcut',
   CLOSE_WINDOW: 'app:close-window',
@@ -5314,6 +5328,7 @@ export const AgentIpcChannels = {
   ENVIRONMENT_LIST_SETTLED_SESSIONS: 'environment:listSettledSessions',
   /** Cross-project session title search for one environment (`@session`, plain `@`). */
   ENVIRONMENT_SEARCH_SESSIONS: 'environment:searchSessionsByTitle',
+  ENVIRONMENT_SEARCH_SESSION_CONTENT: 'environment:searchSessionContent',
   /** Unsent composer drafts, stored in the environment that owns the project. */
   ENVIRONMENT_LIST_DRAFTS: 'environment:listDrafts',
   ENVIRONMENT_LIST_FAILED_REMOTE_SENDS: 'environment:listFailedRemoteSends',

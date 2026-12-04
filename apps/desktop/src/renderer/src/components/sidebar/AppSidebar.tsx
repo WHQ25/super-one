@@ -44,6 +44,8 @@ import { CloningProjectRow } from '@/components/sidebar/CloningProjectRow'
 import { useBackgroundCloneStore } from '@/stores/background-clones'
 import { PinnedSessionRow } from '@/components/sidebar/PinnedSessionRow'
 import { BotSidebarList, BotSidebarSearchBar } from '@/components/sidebar/BotSidebarView'
+import { SIDEBAR_HEADER_BUTTON_CLASS, SidebarSearchHeader } from '@/components/sidebar/SidebarSearchHeader'
+import { useGlobalSearchStore } from '@/stores/global-search'
 import { botViewLocation } from '@/components/sidebar/use-open-bot'
 import { useBots } from '@/components/sidebar/use-bots'
 import { useRooms } from '@/components/rooms/use-rooms'
@@ -765,7 +767,6 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
     hasBots && !isBotMode ? countBotAttention(bots, rooms) : 0
   ), [hasBots, isBotMode, bots, rooms])
   const workspaceAttentionCount = isBotMode ? sessionAttentionCount : botAttentionCount
-  const [botSearchQuery, setBotSearchQuery] = useState('')
   const togglePrimaryOnClickRef = useRef(false)
 
   const prevNavRef = useRef<{ roomId: string | null; folder: string | null; botsReady: boolean }>({
@@ -830,7 +831,6 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
       return
     }
 
-    setBotSearchQuery('')
     setSidebarWorkspace('sessions')
     setCustomSidebarTab(null)
     setSidebarTab('sessions')
@@ -961,8 +961,6 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
       <div className={cn('mx-2 mb-1 shrink-0', !isMac && 'pt-2')}>
         {isBotMode ? (
           <BotSidebarSearchBar
-            query={botSearchQuery}
-            onQueryChange={setBotSearchQuery}
             bots={bots}
             openHome={(botId) => window.app.bots.openHome(botId)}
             onSwitchSession={handleSwitchSession}
@@ -971,15 +969,33 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
             location={botViewLocation(openRoomId, currentActiveSid)}
           />
         ) : (
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => void startNewSessionFromFocus()}
-            className="mb-1 w-full justify-center gap-1.5 border-sidebar-border bg-sidebar text-sidebar-foreground hover:bg-sidebar hover:border-sidebar-foreground/25"
-          >
-            <SquarePen className="size-3.5" />
-            {t('sidebar.newSession')}
-          </Button>
+          <SidebarSearchHeader
+            label={t('globalSearch.triggerLabel')}
+            shortcutHint={isMac ? '⌘K' : 'Ctrl+K'}
+            onSearchClick={() => useGlobalSearchStore.getState().openSearch({ scope: 'all' })}
+            action={(
+              <TooltipProvider delayDuration={300}>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon-sm"
+                      aria-label={t('sidebar.newSession')}
+                      onClick={() => void startNewSessionFromFocus()}
+                      className={SIDEBAR_HEADER_BUTTON_CLASS}
+                    >
+                      <SquarePen className="size-3.5" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent side="bottom">
+                    <span>{t('sidebar.newSession')}</span>{' '}
+                    <CommandShortcut>{isMac ? '⌘N' : 'Ctrl+N'}</CommandShortcut>
+                  </TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
+            )}
+          />
         )}
       </div>
       <Tabs value={activeSidebarTab} onValueChange={handleSelectSidebarTab} className="mx-1.5 mb-1 shrink-0">
@@ -1028,7 +1044,7 @@ const DefaultAppSidebar = memo(function DefaultAppSidebar() {
 
       {showBotList ? (
         <BotSidebarList
-          query={botSearchQuery}
+          query=""
           bots={bots}
           activeFolder={currentFolder}
           activeSessionId={currentActiveSid ?? null}

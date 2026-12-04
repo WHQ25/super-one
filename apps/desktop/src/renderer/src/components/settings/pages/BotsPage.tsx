@@ -190,7 +190,7 @@ export function BotsPage({ api = window.app.bots, onOpenNotifications }: BotsPag
       <DeletedBotsSection api={api} />
 
       {onOpenNotifications && (
-        <SettingsSection title={t(`${P}.notificationsTitle`)}>
+        <SettingsSection sectionId="bots-notifications" title={t(`${P}.notificationsTitle`)}>
           <SettingsRow
             label={t(`${P}.notificationsTitle`)}
             description={t(`${P}.notificationsDescription`)}

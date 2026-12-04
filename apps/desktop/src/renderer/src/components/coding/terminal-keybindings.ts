@@ -50,6 +50,10 @@ export function createTerminalKeyEventHandler(
       return false
     }
 
+    if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && key === 'k') {
+      return false
+    }
+
     if (event.metaKey && !event.altKey && !event.ctrlKey && !event.shiftKey) {
       if (key === 'arrowleft' || key === 'arrowright') {
         event.preventDefault()

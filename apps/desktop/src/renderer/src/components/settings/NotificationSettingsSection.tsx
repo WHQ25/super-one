@@ -48,7 +48,7 @@ export function NotificationSettingsSection({ channelsApi = window.app.notificat
   const selected = NOTIFICATION_KINDS.filter((kind) => settings?.kinds[kind] !== false).length
 
   return (
-    <SettingsSection title={t('settings.general.notifications.section')}>
+    <SettingsSection sectionId="notifications" title={t('settings.general.notifications.section')}>
       <SettingsRow
         label={t('settings.general.notifications.enabled.label')}
         description={t('settings.general.notifications.enabled.description')}

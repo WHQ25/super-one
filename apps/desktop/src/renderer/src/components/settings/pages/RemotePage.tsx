@@ -266,6 +266,7 @@ function ThisDevicePanel() {
           </TooltipProvider>
         </div>
         <SettingsRow
+          rowId="remote-enable"
           label={t('resources.remote.enableLabel')}
           description={t('resources.remote.enableDescription')}
         >
@@ -280,6 +281,7 @@ function ThisDevicePanel() {
 
       {/* Mobile controllers */}
       <SettingsSection
+        sectionId="remote-mobile"
         title={t('settings.remote.thisDevice.mobile.title')}
         actions={(
           <IconButton
@@ -345,6 +347,7 @@ function ThisDevicePanel() {
 
       {import.meta.env.DEV && (
         <SettingsSection
+          sectionId="remote-relay"
           title={t('resources.remote.customRelay')}
           actions={(
             <Button

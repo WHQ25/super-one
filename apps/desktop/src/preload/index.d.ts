@@ -782,6 +782,7 @@ interface AppAPI extends WindowLayoutAPI {
   onBrowserBookmarkShortcut(callback: (webContentsId: number) => void): () => void
 
   onBrowserNewTabShortcut(callback: () => void): () => void
+  onGlobalSearchShortcut(callback: () => void): () => void
 
   closeWindow(): void
 
@@ -1271,6 +1272,12 @@ export interface EnvironmentAPI extends MediaComposerAPI {
     limit?: number,
     projectPaths?: string[],
   ): Promise<PinnedSessionEntry[]>
+  searchSessionContent(
+    connectionId: string,
+    query: string,
+    limit?: number,
+    projectPaths?: string[],
+  ): Promise<import('@superone/shared/agent-types').SessionContentSearchHit[]>
   /** Create a session on its host environment. */
   createSession(
     connectionId: string,

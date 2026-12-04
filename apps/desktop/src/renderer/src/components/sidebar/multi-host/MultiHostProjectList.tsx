@@ -21,6 +21,7 @@ import { ProjectHistoryList } from '@/components/sidebar/ProjectHistoryList'
 import { ProjectSidebarRow } from '@/components/sidebar/ProjectSidebarRow'
 import { countEnvironmentAttentionSessions, inputProjectPathKey } from '@/components/sidebar/session-state-utils'
 import { useChatStore } from '@/stores/chat'
+import { useGlobalSearchStore } from '@/stores/global-search'
 import { hasFailedFirstSend } from '@/stores/chat-store/helpers/session-liveness'
 import { parseRemoteProjectKey } from '@superone/shared/remote-resource-key'
 import { CloningProjectRow } from '@/components/sidebar/CloningProjectRow'
@@ -589,6 +590,11 @@ export function EnvironmentHeader({
       onRefresh={bucket.kind === 'local' ? undefined : onRefresh}
       onToggleConnection={bucket.kind === 'local' ? undefined : onToggleConnection}
       onAddProject={onAddProject}
+      onSearch={() => useGlobalSearchStore.getState().openSearch({
+        scope: 'all',
+        environmentId: bucket.connectionId,
+        projectPath: 'all',
+      })}
       onSort={onSort}
       obscured={obscured}
       connectionId={bucket.connectionId}
@@ -748,7 +754,11 @@ function RepoGroupHeader({
               aria-label={t('sidebar.contextMenu.searchSessions')}
               onClick={(event) => {
                 event.stopPropagation()
-                setHistory(true)
+                useGlobalSearchStore.getState().openSearch({
+                  scope: 'all',
+                  environmentId: target.connectionId,
+                  projectPath: target.pathKey,
+                })
               }}
             >
               <Search />

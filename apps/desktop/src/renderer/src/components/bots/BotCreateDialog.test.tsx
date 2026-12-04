@@ -178,8 +178,6 @@ describe('Sidebar Bot Actions Menu', () => {
 
     const sidebarView = render(
       <BotSidebarSearchBar
-        query=""
-        onQueryChange={vi.fn()}
         bots={[MAIN_BOT_FIXTURE]}
         openHome={openHome}
         onSwitchSession={vi.fn()}

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowDownUp, Plus, RotateCw, TriangleAlert } from 'lucide-react'
+import { ArrowDownUp, Plus, RotateCw, Search, TriangleAlert } from 'lucide-react'
 import type { NodeLinkPath } from '@superone/shared/environment/node-route'
 import { useTranslation } from 'react-i18next'
 import {
@@ -30,6 +30,7 @@ export function EnvironmentRowActions({
   connectionBusy,
   sort,
   onSort,
+  onSearch,
   onAddProject,
   onRefresh,
   onToggleConnection,
@@ -44,6 +45,7 @@ export function EnvironmentRowActions({
   connectionBusy: boolean
   sort?: SidebarSort
   onSort?: (sort: SidebarSort) => void
+  onSearch?: () => void
   onAddProject?: () => void
   onRefresh?: () => void
   onToggleConnection?: () => void
@@ -70,6 +72,11 @@ export function EnvironmentRowActions({
         !resident && sortOpen && 'pointer-events-auto visible w-auto opacity-100',
       )}
     >
+      {catalog && onSearch && (
+        <IconButton size="sm" variant="nested" aria-label={t('globalSearch.searchEnvironment')} onClick={onSearch}>
+          <Search />
+        </IconButton>
+      )}
       {catalog && onSort && (
         <DropdownMenu open={sortOpen} onOpenChange={setSortOpen}>
           <DropdownMenuTrigger asChild>
@@ -131,6 +138,7 @@ export function EnvironmentSectionHeader({
   onRefresh,
   onToggleConnection,
   onAddProject,
+  onSearch,
   sort,
   onSort,
   onEnterFocus,
@@ -156,6 +164,7 @@ export function EnvironmentSectionHeader({
   onRefresh?: () => void
   onToggleConnection?: () => void
   onAddProject?: () => void
+  onSearch?: () => void
   sort?: SidebarSort
   onSort?: (sort: SidebarSort) => void
   /** Double-click gives this environment the list pane under the app drawer. */
@@ -258,6 +267,7 @@ export function EnvironmentSectionHeader({
           connectionBusy={connectionBusy}
           sort={sort}
           onSort={onSort}
+          onSearch={onSearch}
           onAddProject={onAddProject}
           onRefresh={onRefresh}
           onToggleConnection={onToggleConnection}

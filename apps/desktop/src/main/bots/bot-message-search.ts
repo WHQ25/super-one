@@ -1,6 +1,15 @@
+import type Database from 'better-sqlite3'
 import type { BotMessageSearchHit } from '@superone/shared/bot-management'
 import { readRoomForwarded, roomMessagePlainText } from '@superone/shared/bot-rooms'
 import { getDb } from '../db/database'
+import {
+  buildFtsTrigramQuery,
+  hasSearchFtsTable,
+  hasSearchIndexTable,
+  isSearchIndexBackfillComplete,
+} from '../db/db-search-index'
+
+type SqliteLike = Pick<Database.Database, 'exec' | 'prepare'>
 
 const SNIPPET_RADIUS = 40
 const MAX_LIMIT = 50
@@ -28,7 +37,6 @@ function extractMessageText(raw: unknown): string {
     .trim()
 }
 
-/** A room message as searched: the user's note and what it forwards. */
 function roomRowText(row: { content: string; forwarded_json: string | null }): string {
   if (!row.forwarded_json) return row.content
   try {
@@ -49,62 +57,161 @@ export function buildMatchSnippet(text: string, needle: string): string | null {
   return `${prefix}${text.slice(start, end).trim()}${suffix}`
 }
 
-export function searchBotMessages(query: string, rawLimit = DEFAULT_LIMIT): BotMessageSearchHit[] {
+interface IndexedBotRow {
+  message_id: string
+  role: 'user' | 'assistant'
+  body: string
+  created_at: string
+  session_id: string
+  bot_id: string
+  bot_name: string
+  project_path: string
+}
+
+function queryIndexedBotMessages(db: SqliteLike, needle: string, limit: number): IndexedBotRow[] {
+  const terms = needle.toLowerCase().split(/\s+/).filter(Boolean)
+  const ftsQuery = buildFtsTrigramQuery(terms)
+  const fetchCap = Math.min(160, limit * 4)
+
+  if (ftsQuery && hasSearchFtsTable(db)) {
+    try {
+      return db.prepare(`
+        SELECT
+          t.message_id,
+          t.role,
+          t.body,
+          t.created_at,
+          s.id AS session_id,
+          b.id AS bot_id,
+          b.name AS bot_name,
+          p.path AS project_path
+        FROM search_messages_fts f
+        JOIN search_message_texts t ON t.rowid = f.rowid
+        JOIN sessions s ON s.id = t.session_id
+        JOIN bots b ON b.id = s.bot_id
+        JOIN projects p ON p.id = b.home_project_id
+        WHERE f.body MATCH ?
+          AND s.bot_id IS NOT NULL
+        ORDER BY t.created_at DESC
+        LIMIT ?
+      `).all(ftsQuery, fetchCap) as IndexedBotRow[]
+    } catch {
+    }
+  }
+
+  const pattern = `%${escapeLike(needle)}%`
+  return db.prepare(`
+    SELECT
+      t.message_id,
+      t.role,
+      t.body,
+      t.created_at,
+      s.id AS session_id,
+      b.id AS bot_id,
+      b.name AS bot_name,
+      p.path AS project_path
+    FROM search_message_texts t
+    JOIN sessions s ON s.id = t.session_id
+    JOIN bots b ON b.id = s.bot_id
+    JOIN projects p ON p.id = b.home_project_id
+    WHERE s.bot_id IS NOT NULL
+      AND t.body LIKE ? ESCAPE '\\'
+    ORDER BY t.created_at DESC
+    LIMIT ?
+  `).all(pattern, fetchCap) as IndexedBotRow[]
+}
+
+export function searchBotMessages(
+  query: string,
+  rawLimit = DEFAULT_LIMIT,
+  dbOverride?: SqliteLike,
+): BotMessageSearchHit[] {
   const needle = query.trim()
   if (!needle) return []
   const limit = Math.max(1, Math.min(MAX_LIMIT, Math.floor(rawLimit) || DEFAULT_LIMIT))
   const pattern = `%${escapeLike(needle)}%`
-  const db = getDb()
+  const db = dbOverride ?? getDb()
   const hits: BotMessageSearchHit[] = []
+  const seenMessageIds = new Set<string>()
 
   try {
-    const botRows = db.prepare(`
-      SELECT
-        m.role,
-        m.content_json,
-        m.created_at,
-        s.id AS session_id,
-        b.id AS bot_id,
-        b.name AS bot_name,
-        p.path AS project_path
-      FROM chat_messages m
-      JOIN sessions s ON s.id = m.session_id
-      JOIN bots b ON b.id = s.bot_id
-      JOIN projects p ON p.id = b.home_project_id
-      WHERE s.bot_id IS NOT NULL
-        AND m.role IN ('user', 'assistant')
-        AND COALESCE(m.provider_id, '') <> 'system'
-        AND m.content_json LIKE ? ESCAPE '\\'
-      ORDER BY m.created_at DESC, m.rowid DESC
-      LIMIT ?
-    `).all(pattern, limit * 4) as Array<{
-      role: 'user' | 'assistant'
-      content_json: string
-      created_at: string
-      session_id: string
-      bot_id: string
-      bot_name: string
-      project_path: string
-    }>
-    for (const row of botRows) {
-      let text = ''
-      try {
-        text = extractMessageText(JSON.parse(row.content_json))
-      } catch {
-        continue
+    const indexed = hasSearchIndexTable(db)
+    let botHitCount = 0
+    if (indexed) {
+      const indexedRows = queryIndexedBotMessages(db, needle, limit)
+      for (const row of indexedRows) {
+        const snippet = buildMatchSnippet(row.body, needle)
+        if (!snippet) continue
+        seenMessageIds.add(row.message_id)
+        hits.push({
+          kind: 'bot',
+          botId: row.bot_id,
+          botName: row.bot_name,
+          sessionId: row.session_id,
+          projectPath: row.project_path,
+          role: row.role,
+          snippet,
+          createdAt: row.created_at,
+        })
+        botHitCount += 1
+        if (botHitCount >= limit) break
       }
-      const snippet = buildMatchSnippet(text, needle)
-      if (!snippet) continue
-      hits.push({
-        kind: 'bot',
-        botId: row.bot_id,
-        botName: row.bot_name,
-        sessionId: row.session_id,
-        projectPath: row.project_path,
-        role: row.role,
-        snippet,
-        createdAt: row.created_at,
-      })
+    }
+
+    if (!indexed || (!isSearchIndexBackfillComplete(db) && botHitCount < limit)) {
+      const botRows = db.prepare(`
+        SELECT
+          m.id AS message_id,
+          m.role,
+          m.content_json,
+          m.created_at,
+          s.id AS session_id,
+          b.id AS bot_id,
+          b.name AS bot_name,
+          p.path AS project_path
+        FROM chat_messages m
+        JOIN sessions s ON s.id = m.session_id
+        JOIN bots b ON b.id = s.bot_id
+        JOIN projects p ON p.id = b.home_project_id
+        WHERE s.bot_id IS NOT NULL
+          AND m.role IN ('user', 'assistant')
+          AND COALESCE(m.provider_id, '') <> 'system'
+          AND m.content_json LIKE ? ESCAPE '\\'
+        ORDER BY m.created_at DESC
+        LIMIT ?
+      `).all(pattern, limit * 4) as Array<{
+        message_id: string
+        role: 'user' | 'assistant'
+        content_json: string
+        created_at: string
+        session_id: string
+        bot_id: string
+        bot_name: string
+        project_path: string
+      }>
+      for (const row of botRows) {
+        if (seenMessageIds.has(row.message_id)) continue
+        let text = ''
+        try {
+          text = extractMessageText(JSON.parse(row.content_json))
+        } catch {
+          continue
+        }
+        const snippet = buildMatchSnippet(text, needle)
+        if (!snippet) continue
+        hits.push({
+          kind: 'bot',
+          botId: row.bot_id,
+          botName: row.bot_name,
+          sessionId: row.session_id,
+          projectPath: row.project_path,
+          role: row.role,
+          snippet,
+          createdAt: row.created_at,
+        })
+        botHitCount += 1
+        if (botHitCount >= limit) break
+      }
     }
   } catch {
   }
@@ -120,7 +227,7 @@ export function searchBotMessages(query: string, rawLimit = DEFAULT_LIMIT): BotM
       FROM bot_room_messages m
       JOIN bot_rooms r ON r.id = m.room_id
       WHERE m.content LIKE ? ESCAPE '\\' OR m.forwarded_json LIKE ? ESCAPE '\\'
-      ORDER BY m.created_at DESC, m.rowid DESC
+      ORDER BY m.created_at DESC
       LIMIT ?
     `).all(pattern, pattern, limit * 2) as Array<{
       content: string

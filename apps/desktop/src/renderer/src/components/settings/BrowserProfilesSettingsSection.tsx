@@ -131,6 +131,7 @@ export function BrowserProfilesSettingsSection() {
   return (
     <div>
       <SettingsSection
+        sectionId="browser-profiles"
         title={t('settings.browser.profiles.title', 'Profiles')}
         actions={enabled ? (
           <Button

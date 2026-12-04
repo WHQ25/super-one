@@ -7,9 +7,14 @@ type Props = ReasoningBlockProps & { remoteDetails?: string[] }
 export function DeferredReasoning({ remoteDetails, ...props }: Props) {
   const { t } = useTranslation()
   const [expanded, setExpanded] = useState(false)
-  const { text, error, loading, retry } = useDeferredText(remoteDetails, expanded, props.blockDone)
+  const deferred = Boolean(remoteDetails?.length)
+  // Auto-expand prefetches live detail and opens only once text arrives, so a
+  // streaming row never opens onto a loading placeholder.
+  const prefetch = deferred && Boolean(props.autoExpand) && !props.blockDone
+  const { text, error, loading, retry } = useDeferredText(remoteDetails, expanded || prefetch, props.blockDone)
   return <ReasoningBlock {...props}
-    showContent={Boolean(remoteDetails?.length) || props.showContent}
+    autoExpand={deferred ? props.autoExpand && Boolean(text) : props.autoExpand}
+    showContent={deferred || props.showContent}
     onExpandedChange={setExpanded} onRetry={error ? retry : undefined}
-    text={remoteDetails?.length ? (error || (loading && !text ? t('common.loading') : text)) : props.text} />
+    text={deferred ? (error || (loading && !text ? t('common.loading') : text)) : props.text} />
 }

@@ -59,6 +59,16 @@ describe('remote reasoning completion', () => {
     await screen.findByText(TEXT)
   })
 
+  it('auto-expands a streaming row only after its detail text arrives', async () => {
+    useAppStore.setState({ autoExpandReasoning: true })
+    const view = scenario()
+    const { container } = render(view(false))
+    expect(container.querySelector('.thinking-content')).toBeNull()
+    expect(screen.queryByText('Loading...')).toBeNull()
+
+    await waitFor(() => expect(screen.getByText(TEXT)).toBeVisible())
+  })
+
   it('keeps a completed row collapsed until opened and stays open when its detail loads', async () => {
     useAppStore.setState({ autoExpandReasoning: true })
     const view = scenario()

@@ -802,6 +802,8 @@ export type Messages = {
       hintTab: string
       hintNav: string
       hintBack: string
+      hintCancel: string
+      clear: string
     }
     sort: {
       title: string
@@ -7300,6 +7302,8 @@ export const en: Messages = {
       hintTab: 'autocomplete',
       hintNav: 'navigate',
       hintBack: 'back',
+      hintCancel: 'cancel',
+      clear: 'Clear input',
     },
     sort: {
       title: 'Sort Projects',

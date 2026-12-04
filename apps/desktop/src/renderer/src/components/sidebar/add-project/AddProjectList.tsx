@@ -8,21 +8,12 @@ export interface AddProjectListItem {
   key: string
   icon: ReactNode
   label: string
-  /** Fuzzy-match positions to highlight, as produced by `fuzzyMatch`. */
   matchIndices?: number[]
   hint?: string
-  /**
-   * When true, the label is shown in full and may wrap (used for the
-   * create-missing-path row which needs the entire absolute path visible).
-   */
   wrapLabel?: boolean
-  /** Two-line row: description under the title (source picker, GitHub repos). */
   subtitle?: string
-  /** Star count shown on the right of the title row. */
   stars?: number | null
-  /** Larger leading avatar (repo rows). */
   largeIcon?: boolean
-  /** Larger icon + label for the source picker. */
   prominent?: boolean
 }
 
@@ -30,11 +21,8 @@ export interface AddProjectListSection {
   key: string
   label: string
   items: AddProjectListItem[]
-  /** Public-repo group: append the cycling ellipsis to the title. */
   searching?: boolean
-  /** Leading icon on the section header. */
   icon?: 'search' | 'user'
-  /** Trailing control on the section header (e.g. native folder browse). */
   headerAction?: ReactNode
 }
 
@@ -54,17 +42,19 @@ function AddProjectSectionHeader({ section }: { section: AddProjectListSection }
   return (
     <div
       onMouseDown={(e) => e.preventDefault()}
-      className="mb-1.5 flex select-none items-center gap-1.5 px-2 pb-0.5 pt-2 text-xs font-medium text-muted-foreground"
+      className="flex select-none items-center justify-between px-2.5 pt-1 pb-1 text-[11px] font-medium text-muted-foreground"
     >
-      {Icon ? <Icon className="size-3 shrink-0" aria-hidden /> : null}
-      <span>
-        {section.label}
-        {section.searching ? <SearchingEllipsis /> : null}
+      <span className="flex items-center gap-1.5">
+        {Icon ? <Icon className="size-3 shrink-0" aria-hidden /> : null}
+        <span>
+          {section.label}
+          {section.searching ? <SearchingEllipsis /> : null}
+        </span>
+        {section.searching ? null : (
+          <span className="text-muted-foreground/55 tabular-nums">· {section.items.length}</span>
+        )}
       </span>
-      {section.searching ? null : (
-        <span className="text-muted-foreground/60">· {section.items.length}</span>
-      )}
-      {section.headerAction ? <span className="ml-auto">{section.headerAction}</span> : null}
+      {section.headerAction ? <span className="shrink-0">{section.headerAction}</span> : null}
     </div>
   )
 }
@@ -76,12 +66,6 @@ interface AddProjectListProps {
   onHover: (index: number) => void
 }
 
-/**
- * Keyboard-driven result list shared by every step of the add-project dialog —
- * same row shape as MentionPopup / AddDirPopup so the two feel like one system.
- *
- * `selectedIndex` is global across sections (flattened in section order).
- */
 export function AddProjectList({
   sections,
   selectedIndex,
@@ -98,15 +82,16 @@ export function AddProjectList({
 
   let offset = 0
   return (
-    <>
+    <div className="space-y-3">
       {sections.map((section) => {
         const start = offset
         offset += section.items.length
         return (
-          <div key={section.key}>
+          <div key={section.key} className="space-y-0.5">
             <AddProjectSectionHeader section={section} />
             {section.items.map((item, localIndex) => {
               const index = start + localIndex
+              const selected = index === selectedIndex
               return (
                 <button
                   key={item.key}
@@ -115,42 +100,46 @@ export function AddProjectList({
                     else itemRefs.current.delete(index)
                   }}
                   type="button"
-                  // Keep focus in the input so typing never breaks mid-navigation.
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => onActivate(index)}
                   onMouseEnter={() => onHover(index)}
                   className={cn(
-                    'flex w-full gap-2 rounded px-2 text-left text-xs transition-colors',
-                    item.prominent ? 'py-2' : 'py-1.5',
+                    'group flex w-full min-w-0 gap-2.5 overflow-hidden rounded-lg px-2.5 py-2 text-left transition-colors',
                     item.wrapLabel ? 'items-start' : 'items-center',
-                    index === selectedIndex
-                      ? 'bg-accent text-accent-foreground'
-                      : 'text-foreground hover:bg-accent/40',
+                    selected
+                      ? 'bg-muted/55 text-foreground dark:bg-accent dark:text-accent-foreground'
+                      : 'text-foreground hover:bg-muted/30 dark:hover:bg-accent/45',
                   )}
                 >
                   <span
                     className={cn(
-                      'flex shrink-0 items-center justify-center text-muted-foreground',
-                      item.largeIcon ? 'size-8' : item.prominent ? 'size-[18px]' : 'size-4',
+                      'flex shrink-0 items-center justify-center overflow-hidden rounded-md border transition-colors',
+                      item.largeIcon
+                        ? 'size-7 border-border/55 bg-background/85 dark:border-transparent dark:bg-muted/70'
+                        : cn(
+                            'size-7',
+                            selected
+                              ? 'border-border/70 bg-popover text-foreground shadow-2xs dark:border-transparent dark:bg-background/70 dark:shadow-none'
+                              : 'border-border/55 bg-background/85 text-muted-foreground dark:border-transparent dark:bg-muted/70',
+                          ),
                       item.wrapLabel && 'mt-0.5',
                     )}
                   >
                     {item.icon}
                   </span>
                   {item.wrapLabel ? (
-                    // Create-path row: full absolute path, wrap freely; hint under it.
-                    <span className="min-w-0 flex-1 flex flex-col gap-0.5">
-                      <span className="font-mono font-medium break-all whitespace-normal">
+                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <span className="font-mono text-[13px] font-medium break-all whitespace-normal">
                         {item.label}
                       </span>
                       {item.hint ? (
-                        <span className="text-[11px] text-muted-foreground">{item.hint}</span>
+                        <span className="text-xs text-muted-foreground">{item.hint}</span>
                       ) : null}
                     </span>
                   ) : item.subtitle != null || item.stars != null ? (
-                    <span className="min-w-0 flex-1 flex flex-col gap-0.5">
+                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                       <span className="flex min-w-0 items-center gap-2">
-                        <span className="min-w-0 truncate text-sm font-medium">
+                        <span className="min-w-0 truncate text-[13px] font-medium">
                           {item.matchIndices && item.matchIndices.length > 0 ? (
                             <HighlightedText text={item.label} indices={item.matchIndices} />
                           ) : (
@@ -158,26 +147,21 @@ export function AddProjectList({
                           )}
                         </span>
                         {item.stars != null ? (
-                          <span className="ml-auto inline-flex shrink-0 items-center gap-0.5 text-[11px] text-muted-foreground">
+                          <span className="ml-auto inline-flex shrink-0 items-center gap-0.5 text-[11px] tabular-nums text-muted-foreground">
                             <Star className="size-3 shrink-0" aria-hidden />
                             {formatStarCount(item.stars)}
                           </span>
                         ) : null}
                       </span>
                       {item.subtitle ? (
-                        <span className="truncate text-[11px] text-muted-foreground">
+                        <span className="truncate text-xs text-muted-foreground">
                           {item.subtitle}
                         </span>
                       ) : null}
                     </span>
                   ) : (
                     <>
-                      {/*
-                        Prefer the full label (repo name / folder name). Description/hint
-                        is secondary and absorbs overflow so long GitHub blurbs don't
-                        crush the name.
-                      */}
-                      <span className="min-w-0 shrink truncate text-sm font-medium">
+                      <span className="min-w-0 flex-1 truncate text-[13px] font-medium">
                         {item.matchIndices && item.matchIndices.length > 0 ? (
                           <HighlightedText text={item.label} indices={item.matchIndices} />
                         ) : (
@@ -185,7 +169,7 @@ export function AddProjectList({
                         )}
                       </span>
                       {item.hint && (
-                        <span className="min-w-0 flex-1 truncate text-right text-[11px] text-muted-foreground">
+                        <span className="max-w-48 shrink-0 truncate text-right text-[11px] text-muted-foreground">
                           {item.hint}
                         </span>
                       )}
@@ -197,6 +181,6 @@ export function AddProjectList({
           </div>
         )
       })}
-    </>
+    </div>
   )
 }

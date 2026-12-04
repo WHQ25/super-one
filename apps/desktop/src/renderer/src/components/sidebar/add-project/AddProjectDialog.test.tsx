@@ -48,7 +48,7 @@ const rowTexts = () => screen.getAllByRole('button').map((b) => b.textContent ??
 const highlightedText = (row: HTMLElement) =>
   [...row.querySelectorAll('.text-highlighted')].map((el) => el.textContent ?? '').join('')
 const footerText = () =>
-  document.querySelector('.shrink-0.border-t.border-border.px-2')?.textContent ?? ''
+  document.querySelector('[data-testid="add-project-footer"]')?.textContent ?? ''
 
 describe('add-project dialog', () => {
   beforeEach(() => {

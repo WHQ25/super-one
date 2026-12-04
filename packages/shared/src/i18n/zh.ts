@@ -824,6 +824,8 @@ export const zh: Messages = {
       hintTab: '补全路径',
       hintNav: '导航',
       hintBack: '返回',
+      hintCancel: '取消',
+      clear: '清空输入',
     },
     sort: {
       title: '排序项目',

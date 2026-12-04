@@ -14,6 +14,7 @@ import { Dialog, DialogClose, DialogContent, DialogTitle } from '@superone/ui/co
 import { IconButton } from '@superone/ui/components/ui/icon-button'
 import { AdaptiveContextMenu } from '@/components/AdaptiveContextMenu'
 import { useMentionAppIcon } from '@/lib/mention-catalog'
+import { useAppIcon } from '@/hooks/use-app-icon'
 import { useIsDark } from '@/hooks/use-is-dark'
 import { tryCopy, tryCopyImage } from '@/lib/clipboard'
 import { toLocalFileUrl } from '@/lib/path-utils'
@@ -31,7 +32,10 @@ import { WebLink, WebLinkHoverCard } from '../link-preview/WebLink'
 
 function HostMentionAppIcon({ kind, value, label }: { kind: string; value: string; label: string }) {
   const { projectPath } = useMentionContext()
-  const uri = useMentionAppIcon(projectPath, kind, value)
+  const catalogUri = useMentionAppIcon(projectPath, kind, value)
+  const isLocalDesktopApp = kind === 'desktop-app' && !catalogUri && !(projectPath && parseRemoteProjectKey(projectPath))
+  const localAppIcon = useAppIcon(isLocalDesktopApp ? value : null)
+  const uri = catalogUri ?? localAppIcon
   return uri ? <img src={uri} alt="" draggable={false} className="size-3.5 rounded object-contain" />
     : <DefaultMentionIcon kind={kind} value={value} label={label} />
 }

@@ -1,17 +1,13 @@
-import { execFile, execFileSync } from 'node:child_process'
+import { execFile } from 'node:child_process'
 import { createRequire } from 'node:module'
-import {
-  existsSync,
-  readdirSync,
-  readFileSync,
-  mkdtempSync,
-  rmSync,
-  statSync,
-} from 'node:fs'
+import { existsSync } from 'node:fs'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import type { NativeImage } from 'electron'
+import { findIcnsPathAsync, findIcnsPathSync, isRegularFileAsync } from './app-icon-icns'
+import { peekInstalledAppPath } from './resolve-installed-app'
 
 const execFileAsync = promisify(execFile)
 const require = createRequire(import.meta.url)
@@ -69,15 +65,6 @@ const ICON_CACHE_EPOCH = 4
  * icons and failed multi-res .icns loads often land around 1.5–2KB.
  */
 const MIN_USEFUL_DATA_URI_CHARS = 2500
-
-/** True only for regular files — rejects dirs that collide on case-insensitive APFS. */
-function isRegularFile(path: string): boolean {
-  try {
-    return existsSync(path) && statSync(path).isFile()
-  } catch {
-    return false
-  }
-}
 
 /**
  * Best-effort macOS app icon lookup for a bundle id, as a data: URI PNG.
@@ -147,8 +134,11 @@ function isUsefulDataUri(uri: string | null | undefined): boolean {
 
 async function lookupIcon(bundleId: string): Promise<string | null> {
   const t0 = Date.now()
+  const cachedPath = peekInstalledAppPath(bundleId)
   const appPath =
-    (await resolveAppPath(bundleId)) ?? (await resolveAppPathViaOsascript(bundleId))
+    (cachedPath && existsSync(cachedPath) ? cachedPath : null)
+    ?? (await resolveAppPath(bundleId))
+    ?? (await resolveAppPathViaOsascript(bundleId))
   if (!appPath) {
     iconLog(
       'warn',
@@ -251,7 +241,7 @@ async function iconViaGetFileIcon(appPath: string): Promise<string | null> {
  * Prefer sips — nativeImage.createFromPath often fails on multi-representation .icns.
  */
 async function iconViaIcns(appPath: string): Promise<string | null> {
-  const icnsPath = findIcnsPath(appPath)
+  const icnsPath = await findIcnsPathAsync(appPath)
   if (!icnsPath) {
     iconLog('warn', 'app-icon no .icns under %s', appPath)
     return null
@@ -292,123 +282,29 @@ async function iconViaIcns(appPath: string): Promise<string | null> {
   return fromSips // may be small/null
 }
 
-function readPlistIconName(appPath: string): string | null {
-  const infoPath = join(appPath, 'Contents', 'Info.plist')
-  if (!existsSync(infoPath)) return null
-  for (const key of ['CFBundleIconFile', 'CFBundleIconName'] as const) {
-    try {
-      const raw = execFileSync(
-        'defaults',
-        ['read', join(appPath, 'Contents', 'Info'), key],
-        { encoding: 'utf8', timeout: 800 },
-      ).trim()
-      if (raw) return raw
-    } catch {
-      // try next
-    }
-  }
-  // plutil JSON fallback (binary plists)
-  try {
-    const raw = execFileSync('plutil', ['-convert', 'json', '-o', '-', infoPath], {
-      encoding: 'utf8',
-      timeout: 800,
-    })
-    const obj = JSON.parse(raw) as Record<string, unknown>
-    for (const key of ['CFBundleIconFile', 'CFBundleIconName'] as const) {
-      const v = obj[key]
-      if (typeof v === 'string' && v.trim()) return v.trim()
-    }
-  } catch {
-    // ignore
-  }
-  return null
-}
-
-/**
- * Locate the app icon .icns under Contents/Resources.
- *
- * Important on default macOS APFS (case-insensitive): CFBundleIconFile often
- * omits the extension (e.g. "Ghostty"). A bare path
- * `Resources/Ghostty` can resolve to a *directory* named `ghostty/` and steal
- * the match from `Ghostty.icns`. Always prefer the .icns file and require a
- * regular file (not a directory).
- */
-function findIcnsPath(appPath: string): string | null {
-  const resources = join(appPath, 'Contents', 'Resources')
-  if (!existsSync(resources)) return null
-
-  const iconName = readPlistIconName(appPath)
-  if (iconName) {
-    const base = iconName.replace(/\.icns$/i, '')
-    // Prefer explicit .icns before bare name so dirs never win over Ghostty.icns.
-    const candidates = [
-      join(resources, `${base}.icns`),
-      join(resources, iconName.endsWith('.icns') ? iconName : `${iconName}.icns`),
-      join(resources, iconName),
-    ]
-    for (const c of candidates) {
-      if (isRegularFile(c)) return c
-    }
-  }
-
-  try {
-    const entries = readdirSync(resources).filter((e) => e.toLowerCase().endsWith('.icns'))
-    if (entries.length === 0) return null
-
-    // Prefer real app icons; avoid document-type glyphs like icon_file-csv-*.icns
-    // which match a naive /icon/i filter and look blank/wrong in the UI.
-    const score = (name: string): number => {
-      const n = name.toLowerCase()
-      if (n === 'app.icns' || n === 'appicon.icns') return 100
-      if (n.startsWith('appicon')) return 90
-      if (n === 'icon.icns') return 80
-      if (n.includes('appicon') || n.includes('application')) return 70
-      if (n.includes('file') || n.includes('doc') || n.includes('document')) return 0
-      if (n.startsWith('icon_')) return 10
-      if (n.includes('icon')) return 40
-      return 20
-    }
-    entries.sort((a, b) => score(b) - score(a) || a.localeCompare(b))
-    const best = entries[0]
-    if (score(best) <= 0 && entries.length > 1) {
-      // All look like document icons — still try the first non-file name if any.
-      const nonDoc = entries.find((e) => score(e) > 0)
-      const pick = nonDoc ?? best
-      const path = join(resources, pick)
-      return isRegularFile(path) ? path : null
-    }
-    const path = join(resources, best)
-    return isRegularFile(path) ? path : null
-  } catch {
-    return null
-  }
-}
-
-/** @internal test helper — path only, no conversion. */
 export function findAppIcnsPathForTests(appPath: string): string | null {
-  return findIcnsPath(appPath)
+  return findIcnsPathSync(appPath)
 }
 
 async function iconViaSips(icnsPath: string): Promise<string | null> {
-  if (!isRegularFile(icnsPath)) {
+  if (!(await isRegularFileAsync(icnsPath))) {
     iconLog('warn', 'app-icon sips skip non-file %s', icnsPath)
     return null
   }
   let dir: string | null = null
   try {
-    dir = mkdtempSync(join(tmpdir(), 'superone-app-icon-'))
+    dir = await mkdtemp(join(tmpdir(), 'superone-app-icon-'))
     const outPng = join(dir, 'icon.png')
     await execFileAsync(
       'sips',
       ['-z', '64', '64', '-s', 'format', 'png', icnsPath, '--out', outPng],
       { timeout: LOOKUP_TIMEOUT_MS },
     )
-    if (!existsSync(outPng)) {
+    const buf = await readFile(outPng).catch(() => null)
+    if (!buf || buf.byteLength === 0) {
       iconLog('warn', 'app-icon sips produced no file for %s', icnsPath)
       return null
     }
-    const buf = readFileSync(outPng)
-    if (buf.byteLength === 0) return null
     return `data:image/png;base64,${buf.toString('base64')}`
   } catch (err) {
     iconLog(
@@ -420,11 +316,7 @@ async function iconViaSips(icnsPath: string): Promise<string | null> {
     return null
   } finally {
     if (dir) {
-      try {
-        rmSync(dir, { recursive: true, force: true })
-      } catch {
-        // ignore cleanup
-      }
+      await rm(dir, { recursive: true, force: true }).catch(() => {})
     }
   }
 }

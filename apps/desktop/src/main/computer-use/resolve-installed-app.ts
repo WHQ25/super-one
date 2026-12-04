@@ -190,6 +190,14 @@ function startInstalledAppsScan(isRefresh: boolean): Promise<ResolvedInstalledAp
   return inFlightScan
 }
 
+export function peekInstalledAppPath(bundleId: string): string | null {
+  if (!bundleId) return null
+  const list = testCatalog ?? cache?.apps
+  if (!list) return null
+  const match = list.find((a) => a.bundleId === bundleId)
+  return match?.path ?? null
+}
+
 export async function listInstalledApps(): Promise<ResolvedInstalledApp[]> {
   if (testCatalog) return testCatalog
   if (cache) {

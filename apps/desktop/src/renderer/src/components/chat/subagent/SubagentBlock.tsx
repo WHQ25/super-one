@@ -1,7 +1,6 @@
 import { DeferredDetailStatus } from '@superone/chat-view/use-deferred-tool-detail'
 import { useMemo, useState, type ReactNode } from 'react'
 import type { ContentBlock } from '@superone/shared/agent-types'
-import { isOrchestratorDispatchToolName } from '@superone/shared/orchestrator-tools'
 import { ToolBlock } from '../tool-blocks/ToolBlock'
 import { BackgroundTaskActionButton } from '../background-task-action'
 import { useActiveSession } from '@/stores/chat'
@@ -115,8 +114,7 @@ export function SubagentBlock({
   const isPendingPermission = useActiveSession((state) => (
     state.pendingPermissions?.some((permission) => permission.toolUseId === taskBlock.toolUseId) ?? false
   ))
-  const isOrchestrator = isOrchestratorDispatchToolName(taskBlock.toolName)
-  const canBackground = !isOrchestrator && !isAsync && isRunning && !isFailed && !isStopped && !isPendingPermission
+  const canBackground = !isAsync && isRunning && !isFailed && !isStopped && !isPendingPermission
   const nav = useSubagentNavigation()
 
   const toolResultMap = useMemo(() => buildToolResultMap(childBlocks), [childBlocks])

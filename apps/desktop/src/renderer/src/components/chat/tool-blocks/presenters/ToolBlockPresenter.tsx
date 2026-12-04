@@ -28,6 +28,7 @@ import { ImageGenToolBlock } from '../ImageGenToolBlock'
 import { ListAgentsToolBlockPresenter as ListAgentsToolBlock } from '@superone/chat-view/presenters/ListAgentsToolBlock'
 import { AdvisorToolBlock } from '../AdvisorToolBlock'
 import { ADVISOR_TOOL_NAME } from '@superone/shared/claude-advisor'
+import { isOrchestratorDispatchToolName, isOrchestratorReportToolName } from '@superone/shared/orchestrator-tools'
 import { renderAntigravityBuiltinToolBlock } from '@superone/chat-view/presenters/AntigravityBuiltinToolBlocks'
 import { MediaProvidersBlockPresenter as MediaProvidersBlock } from '@superone/chat-view/presenters/MediaProvidersBlock'
 import { isMediaToolErrorResult } from '@superone/chat-view/presenters/media-generation'
@@ -171,6 +172,8 @@ export function hasDedicatedToolRow(toolName: string): boolean {
   if (
     toolName === 'EnterPlanMode' ||
     toolName === 'ExitPlanMode' ||
+    isOrchestratorDispatchToolName(toolName) ||
+    isOrchestratorReportToolName(toolName) ||
     toolName === 'ReportFindings' ||
     toolName === 'ListAgents' ||
     toolName === ADVISOR_TOOL_NAME ||

@@ -5031,8 +5031,14 @@ export const zh: Messages = {
       error: '顾问调用失败：{{code}}',
     },
     orchestrator: {
-      executor: '执行器',
+      executor: '执行者',
       statusReport: '进度汇报',
+      handoffToExecutor: '转交执行',
+      handingOffToExecutor: '正在转交执行',
+      handoffToPlanner: '返回规划',
+      handingBackToPlanner: '正在返回规划',
+      planLabel: '执行计划',
+      reportLabel: '状态汇报',
     },
     codexCollab: {
       openFullView: '查看完整对话',

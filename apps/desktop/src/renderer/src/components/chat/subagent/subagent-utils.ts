@@ -1,5 +1,4 @@
 import type { BashEditDiff, ContentBlock } from '@superone/shared/agent-types'
-import { isOrchestratorDispatchToolName, orchestratorTaskDisplayInput } from '@superone/shared/orchestrator-tools'
 import {
   applyDescriptionPersonaLabel,
   formatTranscriptToolResult as formatSharedTranscriptToolResult,
@@ -338,14 +337,7 @@ export function resolveTaskProgressEntry<T extends { taskId?: string }>(
 }
 
 /** Parse Task/Agent tool input to extract display info. */
-export function parseTaskInput(
-  input: string,
-  toolName?: string,
-  fallbackSubagentType = 'Executor',
-): ParsedTaskInput {
-  if (isOrchestratorDispatchToolName(toolName)) {
-    return orchestratorTaskDisplayInput(input, fallbackSubagentType)
-  }
+export function parseTaskInput(input: string): ParsedTaskInput {
   const params = parseToolInput(input, 'Task')
   const labeled = applyDescriptionPersonaLabel(
     String(params.description ?? ''),

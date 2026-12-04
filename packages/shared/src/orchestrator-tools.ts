@@ -52,31 +52,8 @@ export function orchestratorSummaryFromText(text: string, maxChars = 120): strin
   return ''
 }
 
-export function orchestratorTaskDisplayInput(
-  input: string,
-  subagentType: string,
-  toolSummary?: string,
-): {
-  name: string
-  teamName: string
-  description: string
-  subagentType: string
-  prompt: string
-  model?: string
-  runInBackground: boolean
-  isSwarmWorker: boolean
-} {
+export function extractOrchestratorDescription(input: string | Record<string, unknown>): string {
   const params = parseInputObject(input)
-  const plan = extractOrchestratorPlan(params)
-  const explicitDesc = typeof params.description === 'string' ? params.description.trim() : ''
-  const description = explicitDesc || orchestratorSummaryFromText(plan) || toolSummary?.trim() || ''
-  return {
-    name: '',
-    teamName: '',
-    description,
-    subagentType,
-    prompt: plan,
-    runInBackground: false,
-    isSwarmWorker: false,
-  }
+  const raw = params.description ?? params.Description
+  return typeof raw === 'string' ? raw.trim() : ''
 }

@@ -281,33 +281,4 @@ describe('SubagentBlock activity surface', () => {
     )
     expect(screen.queryByRole('button', { name: 'chat.toolBlock.runInBackgroundShortcut' })).not.toBeInTheDocument()
   })
-
-  it('renders OrchestratorDispatch collapsed by default with Executor tag, plan summary, and no Run in Background button', () => {
-    const taskBlock = {
-      type: 'tool_use',
-      toolUseId: 'orch-1',
-      toolName: 'OrchestratorDispatch',
-      input: JSON.stringify({ plan: '## Step 1: Fix waitForIdle\nReplace turnEnded.' }),
-      status: 'complete',
-    } as ContentBlock & { type: 'tool_use' }
-
-    render(
-      <SubagentBlock
-        taskBlock={taskBlock}
-        childBlocks={[
-          { type: 'tool_use', toolUseId: 'e1', toolName: 'Edit', input: '{}', status: 'complete' } as ContentBlock,
-          { type: 'tool_result', toolUseId: 'e1', summary: 'updated' } as ContentBlock,
-        ]}
-        isStreaming
-      />,
-    )
-
-    expect(screen.getByText('Executor')).toBeInTheDocument()
-    expect(screen.getByText('Step 1: Fix waitForIdle')).toBeInTheDocument()
-    expect(screen.queryByTestId('tool-block')).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'chat.toolBlock.runInBackgroundShortcut' })).not.toBeInTheDocument()
-
-    fireEvent.click(screen.getByRole('button'))
-    expect(screen.getByTestId('tool-block').getAttribute('data-tool')).toBe('Edit')
-  })
 })

@@ -3,6 +3,7 @@ import type { AudioGenerationItem, ContentBlock, ImageGenerationItem, VideoGener
 import { shortenPath } from '@superone/shared/path-display'
 import { coordinationToolSummary } from '@superone/shared/coordination-tool-summary'
 import {
+  extractOrchestratorDescription,
   extractOrchestratorPlan,
   extractOrchestratorReport,
   orchestratorSummaryFromText,
@@ -317,9 +318,15 @@ export function getToolDisplay(toolName: string, input: Record<string, unknown>,
     case 'ExitPlanMode':
       return { icon: 'wrench', summary: 'Exited plan mode' }
     case 'OrchestratorDispatch':
-      return { icon: 'wrench', summary: orchestratorSummaryFromText(extractOrchestratorPlan(input)) }
+      return {
+        icon: 'wrench',
+        summary: orchestratorSummaryFromText(extractOrchestratorPlan(input)) || extractOrchestratorDescription(input),
+      }
     case 'OrchestratorReport':
-      return { icon: 'wrench', summary: orchestratorSummaryFromText(extractOrchestratorReport(input)) }
+      return {
+        icon: 'wrench',
+        summary: orchestratorSummaryFromText(extractOrchestratorReport(input)) || extractOrchestratorDescription(input),
+      }
     case 'Finish':
     case 'finish':
       return { icon: 'check-circle', summary: finishToolSummary(input) }

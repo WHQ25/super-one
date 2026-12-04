@@ -1,9 +1,11 @@
 import type { ReactNode } from 'react'
+import { isOrchestratorDispatchToolName, isOrchestratorReportToolName } from '@superone/shared/orchestrator-tools'
 import { DefineSubagentToolBlockPresenter } from './DefineSubagentToolBlock'
 import { ManageSubagentsToolBlockPresenter } from './ManageSubagentsToolBlock'
 import { ManageTaskToolBlockPresenter } from './ManageTaskToolBlock'
 import { McpResourceToolBlockPresenter } from './McpResourceToolBlock'
 import { isMcpResourceToolName } from './mcp-resource-display'
+import { OrchestratorHandoffBlockPresenter } from './OrchestratorHandoffBlock'
 import { ScheduleToolBlockPresenter } from './ScheduleToolBlock'
 import {
   PostMessageToolBlockPresenter,
@@ -30,6 +32,32 @@ export function renderAntigravityBuiltinToolBlock({
   isDenied,
   allowExpand = true,
 }: AntigravityBuiltinToolRenderInput): ReactNode | null {
+  if (isOrchestratorDispatchToolName(toolName)) {
+    return (
+      <OrchestratorHandoffBlockPresenter
+        direction="to-executor"
+        params={params}
+        result={result}
+        isStreaming={isStreaming}
+        isError={isError}
+        isDenied={isDenied}
+        allowExpand={allowExpand}
+      />
+    )
+  }
+  if (isOrchestratorReportToolName(toolName)) {
+    return (
+      <OrchestratorHandoffBlockPresenter
+        direction="to-planner"
+        params={params}
+        result={result}
+        isStreaming={isStreaming}
+        isError={isError}
+        isDenied={isDenied}
+        allowExpand={allowExpand}
+      />
+    )
+  }
   if (toolName === 'ManageTask' || toolName === 'manage_task') {
     return (
       <ManageTaskToolBlockPresenter

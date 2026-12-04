@@ -7,7 +7,6 @@ import { DeferredTool, DeferredDetailStatus, useDeferredToolDetail } from './Def
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ChatMessage, ContentBlock, ProcessFold } from '@superone/shared/agent-types'
-import { isOrchestratorDispatchToolName, orchestratorTaskDisplayInput } from '@superone/shared/orchestrator-tools'
 import { applyDescriptionPersonaLabel, isAlwaysHiddenToolName, isSuperoneMcpServerName, parseMcpToolName } from '@superone/shared/tool-ui'
 import { SUGGEST_TASK_TOOL_NAME, suggestedTaskIdFromResult } from '@superone/shared/suggested-task'
 import { resolveMcpServerIconFromMap } from '@superone/shared/mcp-server-icon'
@@ -713,10 +712,7 @@ function PortableSubagent({
   const { t } = useTranslation()
   const [expanded, setExpanded] = useState(false)
   const colors = usePortableSubagentColors(taskBlock.toolUseId)
-  const isOrchestrator = isOrchestratorDispatchToolName(taskBlock.toolName)
-  const isAsync = isOrchestrator
-    ? false
-    : taskBlock.runInBackground === true || parseRecord(taskBlock.input).run_in_background === true
+  const isAsync = taskBlock.runInBackground === true || parseRecord(taskBlock.input).run_in_background === true
   // The phone has no `taskProgress`; the task facts patched onto the block stand
   // in for it. A background run's `tool_result` is only its launch receipt.
   const runFacts = {
@@ -768,9 +764,7 @@ function PortableSubagent({
   return (
     <SubagentBlockPresenter
       toolUseId={taskBlock.toolUseId}
-      taskInput={isOrchestrator
-        ? orchestratorTaskDisplayInput(input, t('chat.orchestrator.executor', 'Executor'), taskBlock.toolSummary)
-        : portableTaskInput(input, taskBlock.toolSummary)}
+      taskInput={portableTaskInput(input, taskBlock.toolSummary)}
       colors={colors}
       isAsync={isAsync}
       isRunning={isRunning}

@@ -170,8 +170,8 @@ describe('regrouping a streamed turn', () => {
   })
 })
 
-describe('groupContentPresenter: orchestrator execution spans', () => {
-  it('folds tools and thinking between OrchestratorDispatch and OrchestratorReport into a subagent segment', () => {
+describe('groupContentPresenter: orchestrator handoff blocks', () => {
+  it('keeps OrchestratorDispatch, executor output, and OrchestratorReport in the main chat flow', () => {
     const turn: ContentBlock[] = [
       toolUse('r0', 'Read'),
       toolResult('r0', 'read'),
@@ -182,56 +182,31 @@ describe('groupContentPresenter: orchestrator execution spans', () => {
       toolResult('todo1', 'ok'),
       toolUse('e1', 'Edit'),
       toolResult('e1', 'updated'),
+      { type: 'text', text: 'Updated the file and verified tests.' },
       { ...toolUse('rep1', 'OrchestratorReport'), input: JSON.stringify({ reason: 'Status report:\n- Step 1 done' }), startedAt: 26000 },
       toolResult('rep1', 'done'),
       { type: 'thinking', thinking: 'Planner review', startedAt: 27000, endedAt: 55000 },
       { type: 'text', text: 'All done.' },
     ]
     const result = groupContentPresenter(turn, ports)
-    expect(result.segments.map((s) => s.kind)).toEqual(['tools', 'subagent', 'thinking', 'block'])
-    const exec = result.segments[1]
-    expect(exec.kind).toBe('subagent')
-    if (exec.kind === 'subagent') {
-      expect(exec.taskBlock.toolUseId).toBe('d1')
-      expect(exec.taskBlock.elapsedSeconds).toBe(25)
-      expect(exec.childBlocks.map((b) => b.type === 'tool_use' ? b.toolName : b.type)).toEqual(['thinking', 'Edit', 'tool_result'])
-      expect(exec.resultBlock).toEqual({
-        type: 'tool_result',
-        toolUseId: 'd1',
-        summary: 'Status report:\n- Step 1 done',
-      })
-    }
+    expect(result.segments.map((s) => s.kind)).toEqual([
+      'tools',
+      'block',
+      'thinking',
+      'block',
+      'block',
+      'block',
+      'thinking',
+      'block',
+    ])
+    expect(result.segments[1]).toMatchObject({ kind: 'block', block: { type: 'tool_use', toolUseId: 'd1', toolName: 'OrchestratorDispatch' } })
+    expect(result.segments[3]).toMatchObject({ kind: 'block', block: { type: 'tool_use', toolUseId: 'e1', toolName: 'Edit' } })
+    expect(result.segments[4]).toMatchObject({ kind: 'block', block: { type: 'text', text: 'Updated the file and verified tests.' } })
+    expect(result.segments[5]).toMatchObject({ kind: 'block', block: { type: 'tool_use', toolUseId: 'rep1', toolName: 'OrchestratorReport' } })
+    expect(result.segments[7]).toMatchObject({ kind: 'block', block: { type: 'text', text: 'All done.' } })
   })
 
-  it('keeps an open OrchestratorDispatch segment running until report or boundary arrives', () => {
-    const runningTurn: ContentBlock[] = [
-      { ...toolUse('d1', 'OrchestratorDispatch'), input: JSON.stringify({ plan: 'Step 1' }) },
-      toolResult('d1', 'done'),
-      toolUse('e1', 'Edit'),
-    ]
-    const running = groupContentPresenter(runningTurn, ports)
-    expect(running.segments).toHaveLength(1)
-    expect(running.segments[0]).toMatchObject({
-      kind: 'subagent',
-      taskBlock: { toolUseId: 'd1' },
-    })
-    if (running.segments[0].kind === 'subagent') {
-      expect(running.segments[0].resultBlock).toBeUndefined()
-    }
-
-    const closedByText = groupContentPresenter([
-      ...runningTurn,
-      toolResult('e1', 'updated'),
-      { type: 'text', text: 'Finished directly.' },
-    ], ports)
-    expect(closedByText.segments.map((s) => s.kind)).toEqual(['subagent', 'block'])
-    expect(closedByText.segments[0]).toMatchObject({
-      kind: 'subagent',
-      resultBlock: { type: 'tool_result', toolUseId: 'd1', summary: '' },
-    })
-  })
-
-  it('keeps nested real subagents and their parentToolUseId children inside the orchestrator segment', () => {
+  it('keeps real subagents spawned during executor work as top-level subagent segments', () => {
     const turn: ContentBlock[] = [
       { ...toolUse('d1', 'OrchestratorDispatch'), input: JSON.stringify({ plan: 'Delegate check' }) },
       toolResult('d1', 'done'),
@@ -243,22 +218,9 @@ describe('groupContentPresenter: orchestrator execution spans', () => {
       toolResult('rep1', 'done'),
     ]
     const result = groupContentPresenter(turn, ports)
-    expect(result.segments).toHaveLength(1)
-    const exec = result.segments[0]
-    if (exec.kind === 'subagent') {
-      expect(exec.childBlocks.map((b) => (
-        b.type === 'tool_use'
-          ? b.toolUseId
-          : b.type === 'tool_result'
-            ? `tool_result:${b.toolUseId}`
-            : b.type
-      ))).toEqual([
-        'sub1',
-        'sub1-read',
-        'tool_result:sub1-read',
-        'tool_result:sub1',
-      ])
-      expect(exec.resultBlock).toEqual({ type: 'tool_result', toolUseId: 'd1', summary: 'Done' })
-    }
+    expect(result.segments.map((s) => s.kind)).toEqual(['block', 'subagent', 'block'])
+    expect(result.segments[0]).toMatchObject({ kind: 'block', block: { toolUseId: 'd1' } })
+    expect(result.segments[1]).toMatchObject({ kind: 'subagent', taskBlock: { toolUseId: 'sub1' } })
+    expect(result.segments[2]).toMatchObject({ kind: 'block', block: { toolUseId: 'rep1' } })
   })
 })

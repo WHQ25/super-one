@@ -312,27 +312,4 @@ describe('SubagentFullView', () => {
     const markdownBlocks = screen.getAllByTestId('streamdown')
     expect(markdownBlocks.some((el) => el.textContent === '## Workspace rules\n- item 1')).toBe(true)
   })
-
-  it('renders OrchestratorDispatch span plan, tools, and report in full view', () => {
-    hoisted.sessionState.messages = [{
-      role: 'assistant',
-      content: [
-        { type: 'tool_use', toolUseId: 'orch-1', toolName: 'OrchestratorDispatch', input: JSON.stringify({ plan: '## Step 1\nFix bot-voice.ts' }) },
-        { type: 'tool_result', toolUseId: 'orch-1', summary: 'done' },
-        { type: 'tool_use', toolUseId: 'e1', toolName: 'Edit', input: '{}', status: 'complete' },
-        { type: 'tool_result', toolUseId: 'e1', summary: 'updated' },
-        { type: 'tool_use', toolUseId: 'rep-1', toolName: 'OrchestratorReport', input: JSON.stringify({ reason: 'Status report:\n- Step 1 complete.' }) },
-        { type: 'tool_result', toolUseId: 'rep-1', summary: 'done' },
-      ],
-    }]
-
-    render(<SubagentFullView view={{ toolUseId: 'orch-1' }} />)
-
-    const tools = screen.getAllByTestId('tool-block')
-    expect(tools).toHaveLength(1)
-    expect(tools[0].getAttribute('data-tool')).toBe('Edit')
-    const markdownBlocks = screen.getAllByTestId('streamdown')
-    expect(markdownBlocks.some((el) => el.textContent === '## Step 1\nFix bot-voice.ts')).toBe(true)
-    expect(markdownBlocks.some((el) => el.textContent === 'Status report:\n- Step 1 complete.')).toBe(true)
-  })
 })

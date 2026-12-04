@@ -90,6 +90,7 @@
     "./presenters/McpMentionCard": "./src/presenters/McpMentionCard.tsx",
     "./presenters/MentionChipBody": "./src/presenters/MentionChipBody.tsx",
     "./presenters/MermaidBlock": "./src/presenters/MermaidBlock.tsx",
+    "./presenters/OrchestratorHandoffBlock": "./src/presenters/OrchestratorHandoffBlock.tsx",
     "./presenters/PlanModeBlocks": "./src/presenters/PlanModeBlocks.tsx",
     "./presenters/ReasoningBlock": "./src/presenters/ReasoningBlock.tsx",
     "./presenters/ReportFindingsToolBlock": "./src/presenters/ReportFindingsToolBlock.tsx",

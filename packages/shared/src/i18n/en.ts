@@ -4973,6 +4973,12 @@ export type Messages = {
     orchestrator: {
       executor: string
       statusReport: string
+      handoffToExecutor: string
+      handingOffToExecutor: string
+      handoffToPlanner: string
+      handingBackToPlanner: string
+      planLabel: string
+      reportLabel: string
     }
     codexCollab: {
       openFullView: string
@@ -11466,6 +11472,12 @@ export const en: Messages = {
     orchestrator: {
       executor: 'Executor',
       statusReport: 'Status Report',
+      handoffToExecutor: 'Handed off to Executor',
+      handingOffToExecutor: 'Handing off to Executor',
+      handoffToPlanner: 'Handed back to Planner',
+      handingBackToPlanner: 'Handing back to Planner',
+      planLabel: 'Handoff plan',
+      reportLabel: 'Status report',
     },
     codexCollab: {
       openFullView: 'Open full view',

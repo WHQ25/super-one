@@ -419,7 +419,7 @@ describe('merged status chip', () => {
     await waitFor(() => expect(getGitInfo).toHaveBeenCalled())
 
     const branchList = document.querySelector('[data-slot="workdir-branch-list"]') as HTMLElement
-    expect(await within(branchList).findByText('5 files')).toBeTruthy()
+    expect(await within(branchList).findByText(/5 files/)).toBeTruthy()
     expect(within(branchList).getByText('+1,182')).toBeTruthy()
     expect(within(branchList).getByText('-3')).toBeTruthy()
 

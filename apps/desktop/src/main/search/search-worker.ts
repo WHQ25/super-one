@@ -1,7 +1,7 @@
 import { parentPort, workerData } from 'node:worker_threads'
 import Database from 'better-sqlite3'
-import { searchLocalSessionContent } from './db/db-session-content-search'
-import { searchBotMessages } from './bots/bot-message-search'
+import { searchLocalSessionContent } from '../db/db-session-content-search'
+import { searchBotMessages } from '../bots/bot-message-search'
 
 type WorkerRequest =
   | { id: number; kind: 'session-content'; query: string; limit?: number; projectPaths?: string[] }

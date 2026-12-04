@@ -120,7 +120,7 @@ import { homedir } from 'node:os'
 import type { ProjectExtraDirsPatch } from '@superone/shared/project-extra-dirs'
 import { getRecentFolders, addRecentFolder, removeRecentFolder, updateProject, getProjectId, getProjectPathById } from '../recent-folders'
 import { listSessionsForProjectId, listPinnedSessions as listLocalPinnedSessions, listSettledSessions as listLocalSettledSessions, searchSessionsByTitle as searchLocalSessionsByTitle } from '../db/db-sessions'
-import { searchLocalSessionContentAsync } from '../search-worker-client'
+import { searchLocalSessionContentAsync } from '../search/search-worker-client'
 import { parseRemoteSessionContentHits } from './session-content-search'
 import type {
   ClonedProject,

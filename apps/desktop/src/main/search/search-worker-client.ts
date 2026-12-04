@@ -4,10 +4,10 @@ import { fileURLToPath } from 'node:url'
 import { Worker } from 'node:worker_threads'
 import type { SessionContentSearchHit } from '@superone/shared/agent-types'
 import type { BotMessageSearchHit } from '@superone/shared/bot-management'
-import { getDb, getDbPath } from './db/database'
-import { scheduleSearchIndexBackfill } from './db/db-search-index'
-import { searchLocalSessionContent } from './db/db-session-content-search'
-import { searchBotMessages } from './bots/bot-message-search'
+import { getDb, getDbPath } from '../db/database'
+import { scheduleSearchIndexBackfill } from '../db/db-search-index'
+import { searchLocalSessionContent } from '../db/db-session-content-search'
+import { searchBotMessages } from '../bots/bot-message-search'
 
 interface PendingCall {
   resolve: (value: unknown) => void

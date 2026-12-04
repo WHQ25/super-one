@@ -13,7 +13,7 @@ import { listNodeBotRoutines, setNodeBotRoutineEnabled } from './bot-node-routin
 import type { Automation } from '@superone/shared/agent-types'
 import { createRoomRow, listRoomMessages, markRoomRead, updateRoomRow, type RoomRowInput } from '../db/db-bot-rooms'
 import { getBotRow } from '../db/db-bots'
-import { searchBotMessagesAsync } from '../search-worker-client'
+import { searchBotMessagesAsync } from '../search/search-worker-client'
 import { readRoomTurnLimit, ROOM_MEMBERS_MAX, ROOM_MEMBERS_MIN, ROOM_NAME_MAX } from '@superone/shared/bot-rooms'
 import { botFilePath, botFilesView, copyBotNoteToMachine, readBotFile, writeBotFile } from './bot-files'
 import { getSandboxManager, type SandboxManager } from '../environment/managed-sandbox/sandbox-manager'

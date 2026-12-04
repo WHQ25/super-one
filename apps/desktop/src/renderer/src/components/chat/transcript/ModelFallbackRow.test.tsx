@@ -2,7 +2,7 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import type { ModelOption } from '@superone/shared/agent-types'
 import { describe, expect, it } from 'vitest'
-import { ModelFallbackRow, resolveModelDisplayName, shortModelName } from './ModelFallbackRow'
+import { ModelFallbackRow, resolveModelDisplayName, shortModelName } from '@superone/chat-view/presenters/ModelFallbackRow'
 
 const CATALOG = [
   { id: 'claude-opus-5', name: 'Opus 5', description: '' },

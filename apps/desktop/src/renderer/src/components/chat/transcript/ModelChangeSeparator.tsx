@@ -3,7 +3,7 @@ import type { ModelChangeMeta, ModelOption } from '@superone/shared/agent-types'
 import { ArrowRight } from 'lucide-react'
 import { cn } from '@superone/ui/lib/utils'
 import { ModelGlyph } from '@/components/settings/providers/ModelGlyph'
-import { resolveModelDisplayName } from './ModelFallbackRow'
+import { resolveModelDisplayName } from '@superone/chat-view/presenters/ModelFallbackRow'
 
 function ModelChip({ modelId, models }: { modelId: string; models: readonly ModelOption[] }) {
   const displayName = resolveModelDisplayName(modelId, models) ?? modelId

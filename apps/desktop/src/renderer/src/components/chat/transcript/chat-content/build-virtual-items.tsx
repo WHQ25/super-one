@@ -23,7 +23,7 @@ import {
   isRedundantTurnSummaryMarker,
   TurnMetaIndicator,
 } from '../ChatMessage'
-import { ModelFallbackRow } from '../ModelFallbackRow'
+import { ModelFallbackRow } from '@superone/chat-view/presenters/ModelFallbackRow'
 import { ModelChangeSeparator } from '../ModelChangeSeparator'
 import { PluginNoticeRow } from '../PluginNotice'
 import type { VirtualTranscriptItem } from '../VirtualTranscriptList'

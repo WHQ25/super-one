@@ -16,6 +16,7 @@ import { OWN_FILE_ARGS } from './bot-desktop-reach'
 const NEEDS_NO_RULE: Record<string, string> = {
   'session_collab_request.launches[].config.cwd': 'collaboration runs on the node that hosts the session',
   'session_suggest_task.cwd': 'runs on the node that hosts the session; its card launches there',
+  'automation_apply.agentConfig.worktree.path': 'automations run on the node that hosts the session and never reach this desktop',
   'terminal_tabs.cwd': 'terminals are the node\'s own',
   'bot_apply.projects[].path': 'bot tools are the main bot\'s, which runs on this desktop',
   'bot_request_secret.helpUrl': 'must be an https:// reference link shown in the secret prompt, never opens a file of this desktop',

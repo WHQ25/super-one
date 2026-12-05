@@ -37,7 +37,7 @@ vi.mock('electron', () => ({
   },
 }))
 
-vi.mock('./i18n', () => ({
+vi.mock('../i18n', () => ({
   t: (key: string) => key,
 }))
 

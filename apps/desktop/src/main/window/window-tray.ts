@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { BrowserWindow, Menu, Tray, dialog, nativeImage } from 'electron'
 import type { CloseAction, WindowClosePromptRequest, WindowClosePromptResponse } from '@superone/shared/agent-types'
-import { t } from './i18n'
+import { t } from '../i18n'
 
 export interface TrayIconPathInput {
   isPackaged: boolean

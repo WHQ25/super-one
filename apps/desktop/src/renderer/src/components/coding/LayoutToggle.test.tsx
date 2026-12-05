@@ -74,7 +74,7 @@ describe('WindowLayoutControls', () => {
     expect(overlays[0]).not.toHaveAttribute('data-on-sidebar')
   })
 
-  it('anchors once to the card on Linux and renders nothing on Windows', () => {
+  it('anchors once to the card on Linux and Windows (and skips sidebar on Windows)', () => {
     Object.assign(window.app, { platform: 'linux' })
     const { container, rerender } = render(<>
       <WindowLayoutControls scope="window" />
@@ -86,9 +86,16 @@ describe('WindowLayoutControls', () => {
     Object.assign(window.app, { platform: 'win32' })
     rerender(<>
       <WindowLayoutControls scope="window" />
-      <WindowLayoutControls scope="card" />
+      <WindowLayoutControls scope="card" onSidebar />
     </>)
     expect(container.querySelectorAll('[data-window-layout-controls]')).toHaveLength(0)
+
+    rerender(<>
+      <WindowLayoutControls scope="window" />
+      <WindowLayoutControls scope="card" />
+    </>)
+    expect(container.querySelectorAll('[data-window-layout-controls]')).toHaveLength(1)
+    expect(container.querySelector('[data-window-layout-controls]')).toHaveClass('top-0', 'left-2', 'h-9')
   })
 
   it('reports avoidance width matching single and double control states', () => {

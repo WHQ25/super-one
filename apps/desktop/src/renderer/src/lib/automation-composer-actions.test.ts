@@ -1,12 +1,35 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { projectRef } from '@superone/shared/environment'
 import type { Automation } from '@superone/shared/agent-types'
 import { useAppStore } from '@/stores/app'
 import { useAutomationComposerStore } from '@/stores/automation-composer'
 import { useChatStore } from '@/stores/chat'
 import { useMultiHostSidebarStore } from '@/stores/multi-host-sidebar'
-import { focusEnvironments, focusLocal, focusRemote } from '@/components/sidebar/project-focus.fixtures'
+import type { EnvironmentBucket, HostCheckout } from '@/lib/multi-host/types'
 import { HARNESS_STRATEGIES } from '@/harness-ui/strategies'
+
+function makeCheckout(environmentId: string, connectionId: string, projectId: string, path: string, repoIdentity: string): HostCheckout {
+  return {
+    ref: projectRef(environmentId, projectId),
+    environmentId,
+    connectionId,
+    projectId,
+    name: 'super-one',
+    hostPath: path,
+    pathKey: connectionId === 'local' ? path : `remote:${connectionId}:${path}`,
+    repoIdentity,
+    addedAt: 1,
+    lastOpened: 2,
+  }
+}
+
+const focusLocal = makeCheckout('desktop', 'local', 'local-project', '/src/super-one', 'git:git@github.com:WHQ25/super-one.git')
+const focusRemote = makeCheckout('server', 'node-1', 'remote-project', '/srv/super-one', 'git:https://github.com/whq25/super-one')
+const focusEnvironments: EnvironmentBucket[] = [
+  { environmentId: 'desktop', connectionId: 'local', label: 'This computer', kind: 'local', connection: 'connected', projectsStatus: 'ready', projectsError: null, checkouts: [focusLocal] },
+  { environmentId: 'server', connectionId: 'node-1', label: 'Build server', kind: 'cli-node', connection: 'connected', projectsStatus: 'ready', projectsError: null, checkouts: [focusRemote] },
+]
 import {
   cancelAutomationEdit,
   closeAutomationComposer,

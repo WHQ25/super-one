@@ -25,7 +25,7 @@ vi.mock('electron', () => ({
 export type AppSettingCase = { path: string; value: unknown; initial: unknown; patch: AppSettingsPatch }
 
 const samples: Record<string, unknown> = {
-  powerMode: 'prevent-idle-sleep', locale: 'zh', themeMode: 'dark', remoteNodeAccessPort: 7799,
+  powerMode: 'prevent-idle-sleep', closeAction: 'ask', locale: 'zh', themeMode: 'dark', remoteNodeAccessPort: 7799,
   notificationsPrimedAt: 123, onboardingCompletedAt: 123,
   terminalLightPalette: 'github-light', terminalDarkPalette: 'nord',
   terminalFontFamily: 'Contract Mono', uiFontFamily: 'Contract Sans',

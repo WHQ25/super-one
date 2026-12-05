@@ -1,3 +1,4 @@
+import { stripFileUri } from '@superone/shared/path-display'
 import { extractJsonStringValue } from '@superone/shared/partial-json'
 import type {
   WorkflowAgentGroup,
@@ -9,6 +10,8 @@ import type {
   WorkflowPhaseSection,
   WorkflowSubworkflowInfo,
 } from './types'
+
+export { stripFileUri }
 
 export function strField(o: Record<string, unknown>, ...keys: string[]): string | undefined {
   for (const k of keys) {
@@ -28,23 +31,6 @@ export function parseJsonObject(input: string): Record<string, unknown> | null {
     return null
   }
   return null
-}
-
-export function stripFileUri(rawPath: string): string {
-  const trimmed = rawPath.trim()
-  if (!/^file:\/\//i.test(trimmed)) return trimmed
-  let rest = trimmed.replace(/^file:\/\//i, '')
-  if (/^localhost\//i.test(rest)) {
-    rest = rest.slice('localhost'.length)
-  }
-  if (/^\/[A-Za-z]:\//.test(rest)) {
-    rest = rest.slice(1)
-  }
-  try {
-    return decodeURIComponent(rest)
-  } catch {
-    return rest
-  }
 }
 
 export function mergeWorkflowPhaseRows(

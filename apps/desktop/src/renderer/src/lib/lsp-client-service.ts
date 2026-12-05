@@ -1,3 +1,4 @@
+import { fileUriToPath } from '@superone/shared/path-display'
 import { ChangeSet, Text } from '@codemirror/state'
 import { keymap, type EditorView } from '@codemirror/view'
 import {
@@ -44,15 +45,6 @@ export function pathToFileUri(filePath: string): string {
     return `file://${encodeURI(normalized)}`
   }
   return `file:///${encodeURI(normalized)}`
-}
-
-export function fileUriToPath(uri: string): string {
-  if (!uri.startsWith('file://')) return uri
-  let path = decodeURIComponent(uri.slice('file://'.length))
-  if (/^\/[A-Za-z]:\//.test(path)) {
-    path = path.slice(1)
-  }
-  return path
 }
 
 export function toWorkspaceRelativePath(workspaceRoot: string, fsPath: string): string {
@@ -175,7 +167,7 @@ export class SharedLspWorkspace extends Workspace {
   }
 
   async displayFile(uri: string): Promise<EditorView | null> {
-    const fsPath = fileUriToPath(uri)
+    const fsPath = fileUriToPath(uri) ?? uri
     const relativePath = toWorkspaceRelativePath(this.workspaceRoot, fsPath)
     const existing = this.files.find((f) => f.uri === uri && f.view)
     if (existing?.view) {
@@ -423,7 +415,7 @@ export async function queryLspDefinition(
     })
     const best = pickBestDefinitionLocation(result, uri)
     if (!best) return null
-    const fsPath = fileUriToPath(best.uri)
+    const fsPath = fileUriToPath(best.uri) ?? best.uri
     return {
       uri: best.uri,
       fsPath,

@@ -1,4 +1,5 @@
 import { cleanAntigravityStepContent } from '@superone/shared/antigravity-chunks'
+import { stripFileUri } from '@superone/shared/path-display'
 import { formatTranscriptToolResult } from '@superone/shared/tool-ui'
 import type { JsonlEntry, JsonlToolEntry } from './subagent-utils'
 
@@ -67,16 +68,6 @@ export function unwrapAntigravityArgValues(rawArgs: unknown): Record<string, unk
     out[key] = val
   }
   return out
-}
-
-function stripFileUri(rawPath: string): string {
-  const trimmed = rawPath.trim()
-  if (!trimmed.toLowerCase().startsWith('file://')) return trimmed
-  try {
-    return decodeURIComponent(new URL(trimmed).pathname).replace(/^\/([A-Za-z]:)/, '$1')
-  } catch {
-    return trimmed.replace(/^file:\/\//i, '')
-  }
 }
 
 export function entriesFromAntigravityTranscript(

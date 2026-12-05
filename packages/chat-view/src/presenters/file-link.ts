@@ -1,3 +1,4 @@
+import { stripLeadingWindowsDriveSlash } from '@superone/shared/path-display'
 import { displayHostPath } from '@superone/shared/remote-resource-key'
 
 export type FileLinkTarget = { filePath: string; lineNumber?: number; endLine?: number }
@@ -164,7 +165,7 @@ export function resolveProjectFileHref(
   // A drive path led by a slash — `file:///C:/x` has pathname `/C:/x`, and
   // `resolveMarkdownFileLinks` writes `/C:/x` so it survives sanitize. Windows
   // would resolve that against the current drive (`D:\C:\x`).
-  const filePath = expandHomeInPath(safeDecodeFilePath(rawPath), homeDir).replace(/^\/(?=[A-Za-z]:[\\/])/, '')
+  const filePath = stripLeadingWindowsDriveSlash(expandHomeInPath(safeDecodeFilePath(rawPath), homeDir))
 
   // Absolute local paths open in the editor whether or not they sit under the
   // current project (e.g. ~/.grok workflow artifacts, dependency sources).

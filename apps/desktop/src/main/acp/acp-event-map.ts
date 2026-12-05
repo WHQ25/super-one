@@ -16,6 +16,7 @@ import {
 } from '@superone/shared/computer-use-result-shape'
 import { isJevRunToolName, looksLikeJevRunResult } from '@superone/shared/jev-run-result-shape'
 import { withGrokAutoDenyPrefix } from '@superone/shared/grok-auto-deny'
+import { stripFileUri } from '@superone/shared/path-display'
 import {
   FULL_RESULT_TOOL_NAMES,
   applyDescriptionPersonaLabel,
@@ -811,16 +812,6 @@ export function formatAcpRawOutput(raw: unknown): string {
  * (`status` + `savedPaths`). Normalize here so the renderer can show the file
  * without special-casing every agent.
  */
-function stripFileUri(rawPath: string): string {
-  const trimmed = rawPath.trim()
-  if (!trimmed.toLowerCase().startsWith('file://')) return trimmed
-  try {
-    return decodeURIComponent(new URL(trimmed).pathname).replace(/^\/([A-Za-z]:)/, '$1')
-  } catch {
-    return trimmed.replace(/^file:\/\//i, '')
-  }
-}
-
 function mediaGenGallerySummary(raw: unknown, content?: AcpToolLike['content'], toolName?: string): string | null {
   if (typeof raw === 'string') {
     const match = /Generated image is saved at\s+([^\r\n]+?)\.?\s*$/i.exec(raw.trim())

@@ -2,6 +2,7 @@ import type { ImageGenerationItem, VideoGenerationItem } from '@superone/shared/
 import { CODEX_AGENT_WAIT_TOOL, CODEX_IMAGE_GENERATION_TOOL } from '@superone/shared/codex-content'
 import { parseNativeWidgetResult } from '@superone/shared/generative-ui/native-widgets'
 import { isAlwaysHiddenToolName } from '@superone/shared/tool-ui'
+import { stripFileUri } from '@superone/shared/path-display'
 import { isMediaGenerateVideoTool, isMediaVideoStatusTool } from '../media-predicates'
 
 const MEDIA_GENERATE_IMAGE_TOOL = 'mcp__superone__media_generate_image'
@@ -93,7 +94,7 @@ function coerceGenerationResult(parsed: GenerationResult): GenerationResult | nu
       generationId: parsed.generationId,
     }
   }
-  const imagePath = typeof parsed.imagePath === 'string' ? parsed.imagePath.trim().replace(/^file:\/\//i, '') : ''
+  const imagePath = typeof parsed.imagePath === 'string' ? stripFileUri(parsed.imagePath) : ''
   if (imagePath) {
     return {
       status: 'generated',

@@ -113,11 +113,11 @@ export function MermaidFullscreen({ svg, open, onOpenChange }: MermaidFullscreen
   const [isKeyPanning, setIsKeyPanning] = useState(false)
   const [dragStart, setDragStart] = useState<Point>({ x: 0, y: 0 })
   const [containerSize, setContainerSize] = useState<Size>({ width: 0, height: 0 })
-  const baseScaleRef = useRef(1)
+  const [baseScale, setBaseScale] = useState(1)
   const containerRef = useRef<HTMLDivElement>(null)
   const svgRef = useRef<HTMLDivElement>(null)
 
-  const effectiveScale = baseScaleRef.current * zoom
+  const effectiveScale = baseScale * zoom
 
   const tx = svgSize.width > 0
     ? (containerSize.width - svgSize.width * effectiveScale) / 2 + pan.x
@@ -126,15 +126,19 @@ export function MermaidFullscreen({ svg, open, onOpenChange }: MermaidFullscreen
     ? (containerSize.height - svgSize.height * effectiveScale) / 2 + pan.y
     : 0
 
-  useEffect(() => {
-    if (!open) return
-    setZoom(1)
-    setPan({ x: 0, y: 0 })
-  }, [open])
+  // Every opening starts from the fitted view.
+  const [wasOpen, setWasOpen] = useState(open)
+  if (wasOpen !== open) {
+    setWasOpen(open)
+    if (open) {
+      setZoom(1)
+      setPan({ x: 0, y: 0 })
+    }
+  }
 
   const constrainPan = useCallback((newPan: Point) => {
     if (!svgSize.width || !containerSize.width) return newPan
-    const s = baseScaleRef.current * zoom
+    const s = baseScale * zoom
     const scaledW = svgSize.width * s
     const scaledH = svgSize.height * s
     const maxPanX = Math.max(0, (scaledW - containerSize.width) / 2 + PAN_MARGIN)
@@ -143,7 +147,7 @@ export function MermaidFullscreen({ svg, open, onOpenChange }: MermaidFullscreen
       x: Math.max(-maxPanX, Math.min(maxPanX, newPan.x)),
       y: Math.max(-maxPanY, Math.min(maxPanY, newPan.y)),
     }
-  }, [svgSize, containerSize, zoom])
+  }, [svgSize, containerSize, zoom, baseScale])
 
   const handlePan = useCallback((dx: number, dy: number) => {
     setPan((prev) => constrainPan({ x: prev.x + dx, y: prev.y + dy }))
@@ -185,7 +189,7 @@ export function MermaidFullscreen({ svg, open, onOpenChange }: MermaidFullscreen
         (cw * 0.5) / svgSize.width,
         (ch * 0.5) / svgSize.height,
       )
-      baseScaleRef.current = Math.max(fitScale, minDimScale)
+      setBaseScale(Math.max(fitScale, minDimScale))
       setZoom(1)
     }, 50)
     const handleResize = () => {
@@ -198,7 +202,7 @@ export function MermaidFullscreen({ svg, open, onOpenChange }: MermaidFullscreen
     }
     window.addEventListener('resize', handleResize)
     return () => { clearTimeout(timer); window.removeEventListener('resize', handleResize) }
-  }, [open, svg])
+  }, [open, svg, svgSize.width, svgSize.height])
 
   useEffect(() => {
     if (!open) return

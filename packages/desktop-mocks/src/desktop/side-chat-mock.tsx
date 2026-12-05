@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { GitFork, MessageCirclePlus, MessagesSquare } from "lucide-react"
 import { Badge } from "@superone/ui/components/ui/badge"
 import { Button } from "@superone/ui/components/ui/button"
@@ -16,6 +16,7 @@ import {
 import { cn } from "@superone/ui/lib/utils"
 import { ChatInputMock } from "./chat-input-mock"
 import type { Harness } from "./icons"
+import { usePropState } from "./use-prop-state"
 
 export interface SideChatMockProps {
   parentTitle?: string
@@ -47,16 +48,15 @@ export function SideChatMock({
   onConfirmClose,
   className,
 }: SideChatMockProps) {
-  const [confirmOpen, setConfirmOpen] = useState(closeConfirmationOpen)
+  const [confirmOpen, setConfirmOpen] = usePropState(closeConfirmationOpen)
   const [dontAskAgain, setDontAskAgain] = useState(false)
 
-  useEffect(() => {
-    setConfirmOpen(closeConfirmationOpen)
-  }, [closeConfirmationOpen])
-
-  useEffect(() => {
+  // Each opening of the confirmation starts unchecked.
+  const [wasConfirmOpen, setWasConfirmOpen] = useState(confirmOpen)
+  if (wasConfirmOpen !== confirmOpen) {
+    setWasConfirmOpen(confirmOpen)
     if (confirmOpen) setDontAskAgain(false)
-  }, [confirmOpen])
+  }
 
   const setOpen = (open: boolean) => {
     setConfirmOpen(open)

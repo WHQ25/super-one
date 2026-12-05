@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef, useEffect, isValidElement, type RefObject } from 'react'
+import { useState, useCallback, useRef, useEffect, isValidElement } from 'react'
 import { Check, Copy } from 'lucide-react'
 import type { CodeHighlighterPlugin } from '@streamdown/code'
 import { MermaidBlock } from './MermaidBlock'
@@ -16,8 +16,7 @@ export function InlineCode({ children, className, ...props }: React.ComponentPro
 }
 
 export interface StreamingCtx {
-  textRef: RefObject<string>
-  isStreamingRef: RefObject<boolean>
+  isStreaming: boolean
 }
 
 // --- Highlighted code block ---
@@ -63,19 +62,25 @@ export function HighlightedCodeBlock({ code, language, codePlugin }: Highlighted
     return value || 'md'
   }, [])
 
+  // An unsupported language shows the plain code; drop tokens from an earlier language.
+  const supported = codePlugin.supportsLanguage(normalizeLanguage(language) as never)
+  const [wasSupported, setWasSupported] = useState(supported)
+  if (wasSupported !== supported) {
+    setWasSupported(supported)
+    if (!supported) setLines(null)
+  }
+
   useEffect(() => {
     const themes = codePlugin.getThemes()
     const normalizedLanguage = normalizeLanguage(language)
-    if (!codePlugin.supportsLanguage(normalizedLanguage as never)) {
-      setLines(null)
-      return
-    }
+    if (!codePlugin.supportsLanguage(normalizedLanguage as never)) return
 
     const result = codePlugin.highlight(
       { code, language: normalizedLanguage as never, themes },
       (res) => applyHighlightResult(res)
     )
     if (result) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- the highlighter answers synchronously when its grammar is cached
       applyHighlightResult(result)
     }
   }, [code, language, codePlugin, applyHighlightResult, normalizeLanguage])
@@ -172,7 +177,7 @@ export function createStreamdownCodeComponent(codePlugin: CodeHighlighterPlugin,
     if (language === 'mermaid') {
       const codeLineCount = code.split('\n').length
       const isComplete = !streamingCtx
-        || !streamingCtx.isStreamingRef.current
+        || !streamingCtx.isStreaming
         || (startLine !== undefined && endLine !== undefined && (endLine - startLine) > codeLineCount)
       return <MermaidBlock code={code} isComplete={isComplete} codePlugin={codePlugin} />
     }

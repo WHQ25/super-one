@@ -219,6 +219,7 @@ export function ToolBlockMock({
 }: ToolBlockMockProps) {
   const [internalExpanded, setInternalExpanded] = useState(defaultExpanded)
   const t = useMockT()
+  const fullLineDelta = useMemo(() => (spec.variant === "banner" ? null : computeMockLineDelta(spec)), [spec])
   if (spec.variant === "banner") {
     return <BannerBlock kind={spec.kind} feedback={spec.feedback} />
   }
@@ -233,7 +234,6 @@ export function ToolBlockMock({
   }
   const isControlled = expandedProp !== undefined || (isFrameDriven && expandAtSec !== undefined)
 
-  const fullLineDelta = useMemo(() => computeMockLineDelta(spec), [spec])
   const hasDiffStyleHeader = fullLineDelta !== null
 
   const streamProgress =

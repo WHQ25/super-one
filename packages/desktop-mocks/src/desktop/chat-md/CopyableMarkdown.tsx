@@ -1,4 +1,4 @@
-import { useState, useRef, useMemo, useCallback } from 'react'
+import { useState, useMemo, useCallback } from 'react'
 import { Streamdown } from 'streamdown'
 import { Check, Copy } from 'lucide-react'
 import {
@@ -86,12 +86,8 @@ export function normalizeCodeFences(text: string): string {
 function InsightBlock({ title, content, isStreaming, components }: { title: string; content: string; isStreaming: boolean; components?: Record<string, React.ComponentType<never>> }) {
   const [copied, setCopied] = useState(false)
   const normalized = useMemo(() => normalizeCodeFences(content), [content])
-  const textRef = useRef(normalized)
-  textRef.current = normalized
-  const isStreamingRef = useRef(isStreaming)
-  isStreamingRef.current = isStreaming
   const codeComponent = useMemo(
-    () => createStreamdownCodeComponent(codePlugin, { textRef, isStreamingRef }),
+    () => createStreamdownCodeComponent(codePlugin, { isStreaming }),
     [isStreaming],
   )
   const merged = useMemo(
@@ -137,12 +133,8 @@ function InsightBlock({ title, content, isStreaming, components }: { title: stri
 
 function MarkdownRenderer({ text, isStreaming, components }: { text: string; isStreaming: boolean; components?: Record<string, React.ComponentType<never>> }) {
   const normalized = useMemo(() => normalizeCodeFences(text), [text])
-  const textRef = useRef(normalized)
-  textRef.current = normalized
-  const isStreamingRef = useRef(isStreaming)
-  isStreamingRef.current = isStreaming
   const streamingCodeComponent = useMemo(
-    () => createStreamdownCodeComponent(codePlugin, { textRef, isStreamingRef }),
+    () => createStreamdownCodeComponent(codePlugin, { isStreaming }),
     [isStreaming],
   )
   const merged = useMemo(

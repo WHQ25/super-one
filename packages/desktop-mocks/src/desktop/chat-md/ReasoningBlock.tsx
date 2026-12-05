@@ -22,33 +22,35 @@ export function ReasoningBlock({
 }) {
   const t = useMockT()
   const [elapsed, setElapsed] = useState(0)
-  const startRef = useRef(!blockDone ? Date.now() : 0)
+  // Mount time when the block started live; 0 for a block that mounted done.
+  const [startedAt] = useState(() => (!blockDone ? Date.now() : 0))
   const [expanded, setExpanded] = useState(showContent && (!blockDone || !collapseOnDone))
-  const autoExpandedRef = useRef(showContent && !blockDone)
+  const [autoExpanded, setAutoExpanded] = useState(showContent && !blockDone)
   const scrollRef = useRef<HTMLDivElement>(null)
   const rafRef = useRef(0)
 
   useEffect(() => {
-    if (blockDone || !startRef.current) return
-    const id = setInterval(() => {
-      setElapsed(Math.round((Date.now() - startRef.current) / 1000))
-    }, 1000)
-    return () => clearInterval(id)
-  }, [blockDone])
-
-  useEffect(() => {
-    if (showContent && !blockDone && !autoExpandedRef.current) {
-      autoExpandedRef.current = true
-      setExpanded(true)
+    if (blockDone || !startedAt) return
+    const tick = () => setElapsed(Math.round((Date.now() - startedAt) / 1000))
+    const id = setInterval(tick, 1000)
+    // Finishing stops the clock on the exact duration rather than the last tick.
+    return () => {
+      clearInterval(id)
+      tick()
     }
-  }, [showContent, blockDone])
+  }, [blockDone, startedAt])
 
-  useEffect(() => {
-    if (!showContent) return
-    if (!blockDone) return
-    if (startRef.current) setElapsed(Math.round((Date.now() - startRef.current) / 1000))
-    if (collapseOnDone) setExpanded(false)
-  }, [blockDone, showContent, collapseOnDone])
+  // Streaming content opens once; finishing collapses it unless told otherwise.
+  if (showContent && !blockDone && !autoExpanded) {
+    setAutoExpanded(true)
+    setExpanded(true)
+  }
+  const collapseKey = `${showContent}:${blockDone}:${collapseOnDone}`
+  const [seenCollapseKey, setSeenCollapseKey] = useState(collapseKey)
+  if (seenCollapseKey !== collapseKey) {
+    setSeenCollapseKey(collapseKey)
+    if (showContent && blockDone && collapseOnDone) setExpanded(false)
+  }
 
   useEffect(() => {
     if (!showContent) return
@@ -63,7 +65,7 @@ export function ReasoningBlock({
   const active = !blockDone
   const label = active
     ? (elapsed >= 1 ? t("chat.reasoning.thinkingSeconds", { count: elapsed }) : t("chat.reasoning.thinking"))
-    : (startRef.current > 0 && elapsed >= 1 ? t("chat.reasoning.thoughtSeconds", { count: elapsed }) : t("chat.reasoning.thought"))
+    : (startedAt > 0 && elapsed >= 1 ? t("chat.reasoning.thoughtSeconds", { count: elapsed }) : t("chat.reasoning.thought"))
 
   const frameDriven = frame !== undefined && fps !== undefined && fps > 0
   const breathingOpacity = frameDriven

@@ -1,18 +1,19 @@
-import { useState, useEffect } from "react"
+import { useSyncExternalStore } from "react"
+
+function subscribe(onChange: () => void): () => void {
+  const observer = new MutationObserver(onChange)
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] })
+  return () => observer.disconnect()
+}
+
+function isDarkSnapshot(): boolean {
+  return document.documentElement.classList.contains("dark")
+}
+
+function isDarkOnServer(): boolean {
+  return false
+}
 
 export function useIsDark(): boolean {
-  const [isDark, setIsDark] = useState(() =>
-    typeof document !== "undefined" && document.documentElement.classList.contains("dark"),
-  )
-  useEffect(() => {
-    if (typeof document === "undefined") return
-    const root = document.documentElement
-    setIsDark(root.classList.contains("dark"))
-    const observer = new MutationObserver(() => {
-      setIsDark(root.classList.contains("dark"))
-    })
-    observer.observe(root, { attributes: true, attributeFilter: ["class"] })
-    return () => observer.disconnect()
-  }, [])
-  return isDark
+  return useSyncExternalStore(subscribe, isDarkSnapshot, isDarkOnServer)
 }

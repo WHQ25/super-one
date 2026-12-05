@@ -18,13 +18,13 @@ export function useLayoutControlsWidth(): number {
   return useShowSideToggle() ? LAYOUT_CONTROLS_WIDTH.DOUBLE : LAYOUT_CONTROLS_WIDTH.SINGLE
 }
 
-export function LayoutToggle({ placement = 'content' }: { placement?: 'content' | 'titlebar' | 'overlay' }) {
+export function LayoutToggle({ placement = 'content' }: { placement?: 'content' | 'sidebar' | 'overlay' }) {
   const { t } = useTranslation()
   const showSidebar = useAppStore((s) => s.showSidebar)
   const side = useActivityPanelStore((s) => s.side)
   const showSideToggle = useShowSideToggle()
   const platform = window.app.platform
-  if ((platform === 'win32') !== (placement === 'titlebar')) return null
+  if (placement === 'sidebar' && platform !== 'win32') return null
 
   return (
     <div className={cn('flex items-center gap-0.5', placement === 'content' && 'mr-2')} style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
@@ -63,9 +63,8 @@ export function WindowLayoutControls({
   onSidebar?: boolean
 }) {
   const platform = window.app.platform
-  if (platform === 'win32') return null
   if (scope === 'window' && platform !== 'darwin') return null
-  if (scope === 'card' && platform === 'darwin') return null
+  if (scope === 'card' && (platform === 'darwin' || (platform === 'win32' && onSidebar))) return null
 
   const positionClass = scope === 'window'
     ? (isFullscreen ? 'top-0 left-2' : 'top-[5px] left-[84px]')

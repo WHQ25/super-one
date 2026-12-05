@@ -75,6 +75,8 @@ import type { RecentFolder, SessionHistoryEntry } from '@superone/shared/agent-t
 import type { EnvironmentListItem } from '@superone/shared/environment'
 import { getDeleteSessionRecovery, shouldSkipDeleteConfirm, setSkipDeleteConfirm } from './session-delete-helpers'
 import { CARD_HEADER_CHROME } from '@/lib/layout-constants'
+import { LayoutToggle } from '@/components/coding/LayoutToggle'
+import { WindowsTitlebarBrand } from '@/components/shell/WindowsTitleBar'
 import { useMiniAppStore } from '@/stores/miniapp'
 import { AppDrawer } from '@/components/sidebar/AppDrawer'
 import { SidebarFocusView } from '@/components/sidebar/SidebarFocusView'
@@ -1569,6 +1571,7 @@ function RemoteStatusIcon() {
 export const AppSidebar = memo(function AppSidebar() {
   const isFullscreen = useFullscreen()
   const sidebarSlotVersion = useSlotVersion('shell.sidebar.content')
+  const isWindows = window.app?.platform === 'win32'
   return (
     <div className="flex h-full w-full shrink-0 select-none flex-col bg-sidebar text-sidebar-foreground">
       {isMac && (
@@ -1576,6 +1579,16 @@ export const AppSidebar = memo(function AppSidebar() {
           className={cn('shrink-0', isFullscreen ? CARD_HEADER_CHROME.HEIGHT : 'h-11')}
           style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
         />
+      )}
+      {isWindows && (
+        <div
+          data-windows-sidebar-header=""
+          className={cn('flex shrink-0 items-center gap-3 pl-3 pr-2', isFullscreen ? CARD_HEADER_CHROME.HEIGHT : 'h-11')}
+          style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
+        >
+          <WindowsTitlebarBrand showLayoutControls />
+          <LayoutToggle placement="sidebar" />
+        </div>
       )}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         <PluginSlotErrorBoundary resetKey={String(sidebarSlotVersion)} fallback={() => <DefaultAppSidebar />}>

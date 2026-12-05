@@ -64,6 +64,14 @@ function resizeBounds(state: NativeWindowLayoutState, size: WindowResizeRequest)
 
 export function registerWindowLayoutIpc(deps: { isMiniWindow: (win: BrowserWindow) => boolean }): void {
   ipcMain.handle(AgentIpcChannels.GET_FULLSCREEN, event => senderWindow(event).isFullScreen())
+  ipcMain.handle(AgentIpcChannels.GET_MAXIMIZED, event => senderWindow(event).isMaximized())
+  ipcMain.handle(AgentIpcChannels.MINIMIZE_WINDOW, event => { senderWindow(event).minimize() })
+  ipcMain.handle(AgentIpcChannels.TOGGLE_MAXIMIZE_WINDOW, event => {
+    const win = senderWindow(event)
+    if (win.isFullScreen()) win.setFullScreen(false)
+    else if (win.isMaximized()) win.unmaximize()
+    else win.maximize()
+  })
   ipcMain.handle(AgentIpcChannels.GET_WINDOW_LAYOUT_STATE, event => readState(senderWindow(event)))
   ipcMain.handle(AgentIpcChannels.RESIZE_WINDOW, async (event, size: WindowResizeRequest) => {
     validateSize(size)

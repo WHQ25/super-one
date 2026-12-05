@@ -29,8 +29,6 @@ export function imageFullPath(item: ImageGenerationItem): string | undefined {
   return item.savedPath ?? item.previewPath
 }
 
-const isWindows = window.app.platform === 'win32'
-
 export function buildImageFileName(item: ImageGenerationItem): string {
   const slugSource = item.revisedPrompt?.trim() || `image-${item.id}`
   const slug = slugSource
@@ -521,10 +519,7 @@ export function ImageViewer({ items, index, open, onOpenChange, onIndexChange }:
                 >
                   <ChevronRight className="size-5" />
                 </IconButton>
-                <div className={cn(
-                  "absolute left-1/2 z-20 -translate-x-1/2 rounded-full border border-border/50 bg-background/80 px-3 py-1 text-xs text-muted-foreground shadow-sm backdrop-blur-sm",
-                  isWindows ? "top-12" : "top-3"
-                )}>
+                <div className="absolute left-1/2 top-3 z-20 -translate-x-1/2 rounded-full border border-border/50 bg-background/80 px-3 py-1 text-xs text-muted-foreground shadow-sm backdrop-blur-sm">
                   {index + 1} / {items.length}
                 </div>
               </>
@@ -596,10 +591,7 @@ export function ImageViewer({ items, index, open, onOpenChange, onIndexChange }:
             </DialogClose>
 
             {infoOpen && (
-              <div className={cn(
-                "absolute right-3 z-20 max-h-[80vh] w-80 overflow-y-auto rounded-md border border-border/50 bg-popover p-4 text-xs text-popover-foreground shadow-md",
-                isWindows ? "top-[84px]" : "top-14"
-              )}>
+              <div className="absolute right-3 top-14 z-20 max-h-[80vh] w-80 overflow-y-auto rounded-md border border-border/50 bg-popover p-4 text-xs text-popover-foreground shadow-md">
                 <div className="flex flex-col gap-2">
                   <div className="flex items-center gap-2 text-muted-foreground">
                     {dims && <span>{dims.width} × {dims.height}</span>}
@@ -675,10 +667,7 @@ export function ImageViewer({ items, index, open, onOpenChange, onIndexChange }:
             )}
 
             {downloadStatus && (
-              <div className={cn(
-                "absolute right-3 z-20 max-w-70 truncate rounded-md border border-border/50 bg-background/90 px-3 py-1.5 text-xs text-muted-foreground shadow-sm backdrop-blur-sm",
-                isWindows ? "top-[84px]" : "top-14"
-              )}>
+              <div className="absolute right-3 top-14 z-20 max-w-70 truncate rounded-md border border-border/50 bg-background/90 px-3 py-1.5 text-xs text-muted-foreground shadow-sm backdrop-blur-sm">
                 {downloadStatus}
               </div>
             )}

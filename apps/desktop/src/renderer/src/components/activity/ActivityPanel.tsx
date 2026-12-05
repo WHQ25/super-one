@@ -13,8 +13,9 @@ import { useActivityPanelOnScreen } from '@/hooks/useActivityPanelOnScreen'
 import { useResizeHandle } from '@/hooks/useResizeHandle'
 import { registerBeforeSlotMeasure, roundedBounds, useSlotBounds } from '@/hooks/useSlotBounds'
 import { setChatFloating } from '@/lib/layout-actions'
-import { ACTIVITY_PANEL_TRANSITION, LAYOUT } from '@/lib/layout-constants'
-import { ActivityHeaderGroupProvider, ActivityHeaderPrefix } from './ActivityHeaderPrefix'
+import { ACTIVITY_PANEL_TRANSITION, CARD_HEADER_CHROME, LAYOUT } from '@/lib/layout-constants'
+import { ActivityHeaderGroupProvider, ActivityHeaderPrefix, ActivityHeaderRightActions, useActivityHeaderLayout } from './ActivityHeaderPrefix'
+import { WindowsCaptionControls } from '@/components/shell/WindowsCaptionControls'
 import { ResizeHandleLine } from '@/components/ResizeHandleLine'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuShortcut, DropdownMenuTrigger } from '@superone/ui/components/ui/dropdown-menu'
 import { useTranslation } from 'react-i18next'
@@ -60,6 +61,11 @@ interface ActivityPanelProps {
 function ActivityPrefixActions({ group, panels }: IDockviewHeaderActionsProps) {
   if (panels.length === 0) return null
   return <ActivityHeaderPrefix group={group} />
+}
+
+function ActivityRightActions({ group, panels }: IDockviewHeaderActionsProps) {
+  if (panels.length === 0) return null
+  return <ActivityHeaderRightActions group={group} />
 }
 
 function ActivityWatermark({ group }: IWatermarkPanelProps) {
@@ -397,14 +403,14 @@ export function ActivityPanel({ getMaxWidth, floatChatOnResizeOverflow, transiti
 
   const ActivityOverride = useSlot('shell.activity.content')
   const activitySlotVersion = useSlotVersion('shell.activity.content')
+  const { hostsWindowsCaptionControls } = useActivityHeaderLayout()
+  const showOverlayCaptionControls = visible && hostsWindowsCaptionControls && (!hasPanels || Boolean(ActivityOverride))
   const dockContent = (
     <ActivityHeaderGroupProvider api={headerApi}>
       <DockviewReact
         theme={SUPERONE_DOCKVIEW_THEME}
         disableAutoResizing
         disableDnd
-        // Shift-dragging a tab out into a floating group is off: not every tab kind
-        // (webview hosts, terminals, devices) follows a group outside the grid.
         disableFloatingGroups
         scrollbars="native"
         disableTabsOverflowList
@@ -414,6 +420,7 @@ export function ActivityPanel({ getMaxWidth, floatChatOnResizeOverflow, transiti
         watermarkComponent={ActivityWatermark}
         prefixHeaderActionsComponent={ActivityPrefixActions}
         leftHeaderActionsComponent={ActivityNewTabAction}
+        rightHeaderActionsComponent={ActivityRightActions}
       />
     </ActivityHeaderGroupProvider>
   )
@@ -445,6 +452,13 @@ export function ActivityPanel({ getMaxWidth, floatChatOnResizeOverflow, transiti
               <PluginSlotErrorBoundary resetKey={String(activitySlotVersion)} fallback={dockContent}>
                 <ActivityOverride visible={visible} />
               </PluginSlotErrorBoundary>
+            )}
+            {showOverlayCaptionControls && (
+              <div className={cn('pointer-events-none absolute top-0 right-2 z-20 flex items-center', CARD_HEADER_CHROME.HEIGHT)}>
+                <div className="pointer-events-auto">
+                  <WindowsCaptionControls />
+                </div>
+              </div>
             )}
           </div>
         </div>

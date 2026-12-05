@@ -1420,10 +1420,7 @@ export function ImageAnnotationEditor({
       {/* Top Toolbar */}
       <div
         style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-        className={cn(
-          'absolute left-1/2 z-30 flex max-w-[96%] -translate-x-1/2 flex-col items-center gap-1.5',
-          isWindows ? 'top-12' : 'top-3',
-        )}
+        className="absolute left-1/2 top-3 z-30 flex max-w-[96%] -translate-x-1/2 flex-col items-center gap-1.5"
         onClick={(e) => e.stopPropagation()}
         onMouseDown={(e) => e.stopPropagation()}
         data-testid="image-editor-toolbar"

@@ -97,7 +97,7 @@ describe('browser picture-in-picture layout', () => {
     expect(resolveBrowserPipViewport(null, display, 'darwin'))
       .toEqual({ width: 1500, height: 910 })
     expect(resolveBrowserPipViewport(null, display, 'win32'))
-      .toEqual({ width: 1500, height: 875 })
+      .toEqual({ width: 1500, height: 910 })
     expect(resolveBrowserPipViewport(null, null)).toEqual(BROWSER_FALLBACK_VIEWPORT)
     expect(resolveBrowserPipViewport(null, { availWidth: 0, availHeight: 0 }))
       .toEqual(BROWSER_FALLBACK_VIEWPORT)

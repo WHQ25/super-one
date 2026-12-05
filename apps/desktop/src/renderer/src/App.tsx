@@ -24,6 +24,8 @@ import { measureMin } from '@/lib/mosaic/mosaic-tree'
 import { AppSidebar } from '@/components/sidebar/AppSidebar'
 import { SidebarFrame } from '@/components/sidebar/SidebarFrame'
 import { WindowsTitleBar } from '@/components/shell/WindowsTitleBar'
+import { WindowsCaptionControls } from '@/components/shell/WindowsCaptionControls'
+import { useWindowChromeSync } from '@/hooks/useWindowChromeSync'
 import { StartupPage } from '@/components/onboarding/StartupPage'
 import { SetupPage } from '@/components/onboarding/SetupPage'
 import { OnboardingPage } from '@/components/onboarding/OnboardingPage'
@@ -129,9 +131,9 @@ function AppContent(): React.JSX.Element {
   const isFullscreen = useFullscreen()
   const isMac = window.app.platform === 'darwin'
   const isWindows = window.app.platform === 'win32'
-  // Windowed mode floats the main card a few px off the chrome for a glass
-  // inset. Fullscreen drops the inset so the card flushes to the screen edges.
-  const cardTopMargin = isFullscreen || isWindows ? 'mt-0' : 'mt-[5px]'
+  const cardTopMargin = isFullscreen ? 'mt-0' : 'mt-[5px]'
+  const shellRef = useRef<HTMLDivElement>(null)
+  useWindowChromeSync(shellRef)
   const initialTransition = useRef(true)
 
   // Collapse/expand the activity panel while keeping browsers & mini-apps mounted
@@ -613,7 +615,7 @@ function AppContent(): React.JSX.Element {
 
   const hasLeftPanel = showSidebar || (showActivityPanel && activitySide === 'left')
   const layoutControlsWidth = useLayoutControlsWidth()
-  const chatHeaderAvoidControls = !isWindows && !(showActivityPanel && activitySide === 'left') && (!isMac || !showSidebar)
+  const chatHeaderAvoidControls = !(showActivityPanel && activitySide === 'left') && !((isMac || isWindows) && showSidebar)
   const chatHeaderAvoidTrafficLights = isMac && !isFullscreen && !hasLeftPanel
   const chatHeaderSpacerWidth = (chatHeaderAvoidTrafficLights ? CARD_HEADER_CHROME.TRAFFIC_LIGHT_SPACER_PX : 0) + (chatHeaderAvoidControls ? layoutControlsWidth : 0)
 
@@ -681,7 +683,7 @@ function AppContent(): React.JSX.Element {
       <>
         <div className="flex h-screen flex-col bg-background text-foreground" style={enterAnimation}>
           <SlotScopeProvider active={false}>
-            <WindowsTitleBar />
+            <WindowsTitleBar actions={<MiniAppMediaIndicator />} />
           </SlotScopeProvider>
           {isMac && (
             <div className="flex h-11 shrink-0 items-center justify-between px-3" style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}>
@@ -715,6 +717,7 @@ function AppContent(): React.JSX.Element {
   return (
     <>
     <div
+      ref={shellRef}
       data-has-mod-tint={modChromeTint ? 'true' : undefined}
       data-mod-tint-scheme={modChromeTint ? modChromeScheme || undefined : undefined}
       className={cn(
@@ -723,11 +726,6 @@ function AppContent(): React.JSX.Element {
       )}
       style={modChromeTint ? { ...enterAnimation, '--mod-backdrop-tint': modChromeTint } as React.CSSProperties : enterAnimation}
     >
-      {!compactMiniShell && (
-        <SlotScopeProvider active={activeSessionSupportsUiPlugins} scope={{ supportsUiPlugins: activeSessionSupportsUiPlugins }}>
-          <WindowsTitleBar showLayoutControls />
-        </SlotScopeProvider>
-      )}
       <div className="group/coding relative flex min-h-0 flex-1 overflow-hidden">
       <GitAutoRefresh />
       <>
@@ -916,6 +914,7 @@ function AppContent(): React.JSX.Element {
             )}
               </>
             )}
+            {!(activityOnScreen && activitySide === 'right') && <WindowsCaptionControls showDivider />}
           </div>
         </div>
         )}
@@ -933,7 +932,7 @@ function AppContent(): React.JSX.Element {
         </div>
         {draggingSession && mosaicMode === 'mosaic' && <MosaicDropPreview />}
       </div>
-      {!compactMiniShell && <WindowLayoutControls scope="card" isFullscreen={isFullscreen} />}
+      {!compactMiniShell && <WindowLayoutControls scope="card" isFullscreen={isFullscreen} onSidebar={showSidebar && !panelsFolded} />}
       </div>
       </>
       {!compactMiniShell && (

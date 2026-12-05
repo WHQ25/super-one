@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/stores/app'
 import { useActivityPanelStore } from '@/stores/activity-panel'
 import { useChatStore } from '@/stores/chat'
-import { WindowsTitleBar } from '@/components/shell/WindowsTitleBar'
+import { LayoutToggle, WindowLayoutControls } from '@/components/coding/LayoutToggle'
 import { ActivityPanel } from './ActivityPanel'
 import { ChatFloatDropOverlay } from './ChatFloatDropOverlay'
 import { getDockApi, openNewFileTab, splitActivityTab, toggleMaximizedActivityGroup } from '@/lib/activity/activity-panel-api'
@@ -295,31 +295,44 @@ describe('activity split header controls', () => {
     expectMacControls(view, 'file:EMPTY.md')
   })
 
-  it.each(['left', 'right'] as const)('keeps Windows controls only in the title bar with the panel on the %s', async (side) => {
-    Object.assign(window.app, { platform: 'win32' })
+  it.each(['left', 'right'] as const)('places Windows controls cleanly in split activity groups when panel is on the %s', async (side) => {
+    Object.assign(window.app, {
+      platform: 'win32',
+      getMaximized: async () => false,
+      onMaximizedChanged: () => () => {},
+    })
     useActivityPanelStore.setState({ side })
-    const view = render(<><WindowsTitleBar showLayoutControls /><ActivityPanel getMaxWidth={() => 1000} transitionMs={0} /></>)
+    const view = render(<>
+      <LayoutToggle placement="sidebar" />
+      <ActivityPanel getMaxWidth={() => 1000} transitionMs={0} />
+      <WindowLayoutControls scope="card" onSidebar={false} />
+    </>)
     await act(async () => {
       getDockApi()!.layout(1000, 600)
       openNewFileTab('README.md')
       openNewFileTab('CLAUDE.md')
       splitActivityTab('file:CLAUDE.md', 'right')
     })
-    const titlebar = view.container.querySelector<HTMLElement>('[data-windows-titlebar]')!
-    const activity = view.container.querySelector<HTMLElement>('[data-activity-outer]')!
-    const expectTitlebarOnly = () => {
-      expect(view.getAllByRole('button', { name: /toggle sidebar/i })).toHaveLength(1)
-      expect(within(titlebar).getByRole('button', { name: /toggle sidebar/i })).toBeInTheDocument()
-      expect(within(activity).queryByRole('button', { name: /toggle sidebar/i })).not.toBeInTheDocument()
-      expect(view.container.querySelector('[data-traffic-light-padding]')).not.toBeInTheDocument()
+    const api = getDockApi()!
+    const leftGroup = api.getPanel('file:README.md')!.group
+    const rightGroup = api.getPanel('file:CLAUDE.md')!.group
+    expect(view.container.querySelector('[data-traffic-light-padding]')).not.toBeInTheDocument()
+    if (side === 'left') {
+      expect(leftGroup.element.querySelectorAll('[data-activity-controls-spacer]')).toHaveLength(1)
+      expect(rightGroup.element.querySelectorAll('[data-activity-controls-spacer]')).toHaveLength(0)
+      expect(view.container.querySelectorAll('[data-windows-caption-controls]')).toHaveLength(0)
+    } else {
+      expect(view.container.querySelectorAll('[data-activity-controls-spacer]')).toHaveLength(0)
+      expect(leftGroup.element.querySelectorAll('[data-windows-caption-controls]')).toHaveLength(0)
+      expect(rightGroup.element.querySelectorAll('[data-windows-caption-controls]')).toHaveLength(1)
     }
-    expectTitlebarOnly()
     await act(async () => { useAppStore.setState({ showSidebar: true }) })
-    expectTitlebarOnly()
-    await act(async () => { getDockApi()!.getPanel('file:CLAUDE.md')!.api.maximize() })
-    expectTitlebarOnly()
-    await act(async () => { getDockApi()!.getPanel('file:CLAUDE.md')!.api.exitMaximized() })
-    expectTitlebarOnly()
+    expect(view.container.querySelectorAll('[data-activity-controls-spacer]')).toHaveLength(0)
+    await act(async () => { api.getPanel('file:CLAUDE.md')!.api.maximize() })
+    if (side === 'right') {
+      expect(rightGroup.element.querySelectorAll('[data-windows-caption-controls]')).toHaveLength(1)
+    }
+    await act(async () => { api.getPanel('file:CLAUDE.md')!.api.exitMaximized() })
   })
 
   it('drags tabs horizontally without collapsing and swaps past midpoint threshold', async () => {

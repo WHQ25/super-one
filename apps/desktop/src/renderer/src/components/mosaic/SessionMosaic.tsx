@@ -13,15 +13,14 @@ import { CARD_HEADER_CHROME } from '@/lib/layout-constants'
 import { useMosaicStore } from '@/stores/mosaic'
 import { MosaicDivider } from './MosaicDivider'
 import { MosaicDropZone } from './MosaicDropZone'
-import { measureMin, topLeftLeafId, type MosaicLeaf, type MosaicNode, type MosaicPath } from '@/lib/mosaic/mosaic-tree'
+import { measureMin, topLeftLeafId, topRightLeafId, type MosaicLeaf, type MosaicNode, type MosaicPath } from '@/lib/mosaic/mosaic-tree'
+import { WindowsCaptionControls } from '@/components/shell/WindowsCaptionControls'
 import { VisibleSessionSplitContext } from './visible-session-split'
 import { registerMosaicDom } from '@/lib/mosaic/mosaic-dom'
 
-const isMac = window.app.platform === 'darwin'
-const isWindows = window.app.platform === 'win32'
-
 interface RenderCtx {
   topLeftId: string
+  topRightId: string
   reserveTrafficLights: boolean
   isFullscreen: boolean
   showSidebar: boolean
@@ -35,11 +34,15 @@ interface SessionMosaicProps {
 
 function MosaicTile({ tile, ctx }: { tile: MosaicLeaf; ctx: RenderCtx }) {
   const { t } = useTranslation()
+  const platform = window.app.platform
+  const isMac = platform === 'darwin'
+  const isWindows = platform === 'win32'
   const focused = useMosaicStore((s) => s.focusedTileId === tile.id)
   const dragging = useMosaicStore((s) => s.draggingSession)
   const controlsWidth = useLayoutControlsWidth()
   const isTopLeft = tile.id === ctx.topLeftId
-  const avoidControls = isTopLeft && !isWindows && (!isMac || !ctx.showSidebar)
+  const isTopRight = tile.id === ctx.topRightId
+  const avoidControls = isTopLeft && !((isMac || isWindows) && ctx.showSidebar)
   const avoidTrafficLights = isTopLeft && ctx.reserveTrafficLights
   const headerSpacerWidth = (avoidTrafficLights ? CARD_HEADER_CHROME.TRAFFIC_LIGHT_SPACER_PX : 0) + (avoidControls ? controlsWidth : 0)
   const headerPaddingLeft = !isMac || (isTopLeft && ctx.isFullscreen && !ctx.showSidebar) ? 'pl-2' : CARD_HEADER_CHROME.MAC_PADDING_LEFT
@@ -63,6 +66,7 @@ function MosaicTile({ tile, ctx }: { tile: MosaicLeaf; ctx: RenderCtx }) {
           <IconButton size="xs" variant="nested" tooltip={t('tooltips.close')} onClick={(e) => { e.stopPropagation(); useMosaicStore.getState().removeTile(tile.id) }}>
             <X className="size-3.5" />
           </IconButton>
+          {isTopRight && <WindowsCaptionControls showDivider />}
         </div>
       </div>
       <div className="relative z-10 flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -112,8 +116,10 @@ export function SessionMosaic({ foreground = true }: SessionMosaicProps) {
     if (root && containerRef.current) return registerMosaicDom(root, containerRef.current, foreground)
   }, [root, foreground])
   if (!root) return null
+  const isMac = window.app.platform === 'darwin'
   const ctx: RenderCtx = {
     topLeftId: topLeftLeafId(root),
+    topRightId: topRightLeafId(root),
     reserveTrafficLights: isMac && !showSidebar && !isFullscreen,
     isFullscreen,
     showSidebar,

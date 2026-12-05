@@ -9,8 +9,6 @@ import { ImageInteractive, useImageMenuItems } from '../image-shared'
 import { mediaStyleFor } from './markdown-media-style'
 import { ImageLightbox, lightboxButtonPosition } from '../image-lightbox'
 
-const isWindows = window.app.platform === 'win32'
-
 /**
  * An image wrapped in a link belongs to the link — GitHub navigates, it does
  * not zoom. Opening the lightbox as well would stack our viewer on top of
@@ -85,10 +83,7 @@ function MarkdownImageLightbox({ src, alt, savedPath, open, onOpenChange }: Ligh
         {downloading ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />}
       </IconButton>
       {downloadStatus && (
-        <div className={cn(
-          "absolute right-3 z-20 max-w-70 truncate rounded-md border border-border/50 bg-background/90 px-3 py-1.5 text-xs text-muted-foreground shadow-sm backdrop-blur-sm",
-          isWindows ? "top-[84px]" : "top-14"
-        )}>
+        <div className="absolute right-3 top-14 z-20 max-w-70 truncate rounded-md border border-border/50 bg-background/90 px-3 py-1.5 text-xs text-muted-foreground shadow-sm backdrop-blur-sm">
           {downloadStatus}
         </div>
       )}

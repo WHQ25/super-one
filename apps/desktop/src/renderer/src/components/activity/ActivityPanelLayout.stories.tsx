@@ -1,8 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useLayoutEffect, useState } from 'react'
 import { expect, waitFor, within } from 'storybook/test'
-import { WindowsTitleBar } from '@/components/shell/WindowsTitleBar'
-import { WindowLayoutControls } from '@/components/coding/LayoutToggle'
+import { WindowsTitlebarBrand } from '@/components/shell/WindowsTitleBar'
+import { LayoutToggle, WindowLayoutControls } from '@/components/coding/LayoutToggle'
 import { useAppStore } from '@/stores/app'
 import { useActivityPanelStore } from '@/stores/activity-panel'
 import { ActivityPanel } from './ActivityPanel'
@@ -27,6 +27,8 @@ function Preview({ platform = 'darwin', fullscreen = false, sidebarOpen = false,
       get(target, key, receiver) {
         if (key === 'platform') return platform
         if (key === 'getFullscreen') return async () => fullscreen
+        if (key === 'getMaximized') return async () => false
+        if (key === 'onMaximizedChanged') return () => () => {}
         if (key === 'getGitDiffFile') return async (_root: string, path: string) => ({ path, diff: '' })
         if (key === 'getMediaServerPort') return async () => 6016
         if (key === 'readProjectFile') return async (_root: string, path: string) => ({
@@ -49,10 +51,22 @@ function Preview({ platform = 'darwin', fullscreen = false, sidebarOpen = false,
   if (!ready) return null
   return (
     <div data-split-header-preview="" className="flex h-[520px] w-full flex-col overflow-hidden rounded-lg border border-border bg-card" style={{ maxWidth: width }}>
-      <WindowsTitleBar showLayoutControls />
       <div className="relative flex min-h-0 flex-1">
-        {showSidebar && <aside className="w-[180px] shrink-0 bg-sidebar p-3 text-sidebar-foreground">Sidebar</aside>}
-        <ActivityPanel getMaxWidth={() => width} transitionMs={0} />
+        {showSidebar && (
+          <aside className="flex w-[180px] shrink-0 flex-col bg-sidebar text-sidebar-foreground">
+            {platform === 'win32' && (
+              <div className="flex h-11 items-center gap-3 pl-3 pr-2">
+                <WindowsTitlebarBrand showLayoutControls />
+                <LayoutToggle placement="sidebar" />
+              </div>
+            )}
+            <div className="p-3">Sidebar</div>
+          </aside>
+        )}
+        <div className="relative flex min-w-0 flex-1">
+          <ActivityPanel getMaxWidth={() => width} transitionMs={0} />
+          <WindowLayoutControls scope="card" isFullscreen={fullscreen} onSidebar={showSidebar} />
+        </div>
         <WindowLayoutControls scope="window" isFullscreen={fullscreen} onSidebar={showSidebar} />
       </div>
     </div>
@@ -70,20 +84,14 @@ const meta = {
     splitActivityTab('file:CLAUDE.md', args.direction ?? 'right')
     if (args.maximized) maximizeActivityTab('file:CLAUDE.md')
     const canvas = within(canvasElement)
-    const expectedSpacers = args.sidebarOpen || args.platform === 'win32' ? 0 : 1
+    const expectedSpacers = args.sidebarOpen ? 0 : 1
     await waitFor(() => expect(canvas.queryAllByRole('button', { name: /toggle sidebar|切换侧边栏/i })).toHaveLength(1))
-    if (args.platform === 'win32') {
-      expect(within(canvasElement.querySelector<HTMLElement>('[data-activity-outer]')!).queryByRole('button', { name: /toggle sidebar|切换侧边栏/i })).toBeNull()
-      expect(canvasElement.querySelector('[data-traffic-light-padding]')).toBeNull()
-      expect(canvasElement.querySelector('[data-activity-controls-spacer]')).toBeNull()
-    } else {
-      const api = getDockApi()!
-      const owner = api.getPanel(args.maximized ? 'file:CLAUDE.md' : 'file:README.md')!.group
-      for (const group of api.groups) {
-        expect(group.element.querySelectorAll('[data-activity-controls-spacer]')).toHaveLength(group === owner ? expectedSpacers : 0)
-      }
-      expect(canvasElement.querySelectorAll('[data-traffic-light-padding]')).toHaveLength(args.fullscreen ? 0 : expectedSpacers)
+    const api = getDockApi()!
+    const owner = api.getPanel(args.maximized ? 'file:CLAUDE.md' : 'file:README.md')!.group
+    for (const group of api.groups) {
+      expect(group.element.querySelectorAll('[data-activity-controls-spacer]')).toHaveLength(group === owner ? expectedSpacers : 0)
     }
+    expect(canvasElement.querySelectorAll('[data-traffic-light-padding]')).toHaveLength(args.platform === 'win32' || args.fullscreen ? 0 : expectedSpacers)
     canvasElement.querySelector<HTMLElement>('[data-split-header-preview]')!.dataset.verified = 'true'
   },
 } satisfies Meta<typeof Preview>

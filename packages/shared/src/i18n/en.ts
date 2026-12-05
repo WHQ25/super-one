@@ -6218,6 +6218,10 @@ export type Messages = {
   }
   tooltips: {
     toggleSidebar: string
+    minimizeWindow: string
+    maximizeWindow: string
+    restoreWindow: string
+    closeWindow: string
     moveChatLeft: string
     moveChatRight: string
     toggleActivityPanel: string
@@ -12851,6 +12855,10 @@ export const en: Messages = {
   },
   tooltips: {
     toggleSidebar: 'Toggle Sidebar',
+    minimizeWindow: 'Minimize',
+    maximizeWindow: 'Maximize',
+    restoreWindow: 'Restore',
+    closeWindow: 'Close',
     moveChatLeft: 'Move Chat to Left',
     moveChatRight: 'Move Chat to Right',
     toggleActivityPanel: 'Toggle Activity Panel',

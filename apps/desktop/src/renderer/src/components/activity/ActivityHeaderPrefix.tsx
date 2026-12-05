@@ -4,39 +4,60 @@ import { useAppStore } from '@/stores/app'
 import { selectPanelFillsWindow, useActivityPanelStore } from '@/stores/activity-panel'
 import { useFullscreen } from '@/hooks/useFullscreen'
 import { useLayoutControlsWidth } from '@/components/coding/LayoutToggle'
+import { WindowsCaptionControls } from '@/components/shell/WindowsCaptionControls'
 import { CARD_HEADER_CHROME } from '@/lib/layout-constants'
 import { cn } from '@superone/ui/lib/utils'
 
-const HeaderGroupContext = createContext<string | null>(null)
+interface HeaderGroups {
+  topLeft: string | null
+  topRight: string | null
+}
 
-/** macOS window controls belong to the visible top-left group, not every tab strip. */
-export function ActivityHeaderGroupProvider({ api: dockApi, children }: { api: DockviewApi | null; children: ReactNode }) {
-  const api = window.app.platform !== 'win32' ? dockApi : null
+const HeaderGroupContext = createContext<HeaderGroups>({ topLeft: null, topRight: null })
+
+interface GridNodeLike {
+  visible?: boolean
+  data: GridNodeLike[] | { id: string }
+}
+
+function findCornerGroupId(root: GridNodeLike, horizontal: boolean, corner: 'topLeft' | 'topRight'): string | null {
+  let node: GridNodeLike | undefined = root
+  let isHorizontal = horizontal
+  while (node && Array.isArray(node.data)) {
+    const visible: GridNodeLike[] = node.data.filter((entry) => entry.visible !== false)
+    if (visible.length === 0) return null
+    node = corner === 'topRight' && isHorizontal ? visible[visible.length - 1] : visible[0]
+    isHorizontal = !isHorizontal
+  }
+  return node && !Array.isArray(node.data) ? node.data.id : null
+}
+
+export function ActivityHeaderGroupProvider({ api, children }: { api: DockviewApi | null; children: ReactNode }) {
   const subscribe = useCallback((onChange: () => void) => {
     if (!api) return () => {}
     const subscriptions = [api.onDidLayoutChange(onChange), api.onDidMaximizedGroupChange(onChange)]
     return () => subscriptions.forEach((subscription) => subscription.dispose())
   }, [api])
-  const getGroupId = useCallback(() => {
-    if (!api) return null
+  const getSnapshot = useCallback(() => {
+    if (!api) return ''
     const maximized = api.groups.find((group) => group.api.isMaximized())
-    if (maximized) return maximized.id
-
-    // The first visible child on either split axis leads to the top-left leaf.
-    // Group creation order and the active group need not match this position.
-    let node = api.toJSON().grid.root
-    while (Array.isArray(node.data)) {
-      const child = node.data.find((entry) => entry.visible !== false)
-      if (!child) return null
-      node = child
-    }
-    return node.data.id
+    if (maximized) return `${maximized.id}|${maximized.id}`
+    const grid = api.toJSON().grid
+    const root = grid.root as unknown as GridNodeLike
+    const horizontal = grid.orientation === 'HORIZONTAL'
+    const topLeft = findCornerGroupId(root, horizontal, 'topLeft') ?? ''
+    const topRight = findCornerGroupId(root, horizontal, 'topRight') ?? ''
+    return `${topLeft}|${topRight}`
   }, [api])
-  const groupId = useSyncExternalStore(subscribe, getGroupId)
-  return <HeaderGroupContext.Provider value={groupId}>{children}</HeaderGroupContext.Provider>
+  const snapshot = useSyncExternalStore(subscribe, getSnapshot)
+  const [rawLeft, rawRight] = snapshot.split('|')
+  const value: HeaderGroups = {
+    topLeft: rawLeft || null,
+    topRight: rawRight || null,
+  }
+  return <HeaderGroupContext.Provider value={value}>{children}</HeaderGroupContext.Provider>
 }
 
-/** Centralizes the activity tab header and empty-panel chrome placement. */
 export function useActivityHeaderLayout() {
   const showSidebar = useAppStore(s => s.showSidebar)
   const side = useActivityPanelStore(s => s.side)
@@ -46,16 +67,18 @@ export function useActivityHeaderLayout() {
   const isWin = window.app.platform === 'win32'
   return {
     isMac,
-    hostsLayoutToggle: !isWin && (fillsWindow || side === 'left') && !(isMac && showSidebar),
+    isWin,
+    hostsLayoutToggle: (fillsWindow || side === 'left') && !((isMac || isWin) && showSidebar),
     needsTrafficLightPadding: isMac && !isFullscreen && !showSidebar && (fillsWindow || side === 'left'),
+    hostsWindowsCaptionControls: isWin && (fillsWindow || side === 'right'),
   }
 }
 
 export function ActivityHeaderPrefix({ group }: { group?: IDockviewGroupPanel }) {
-  const headerGroupId = useContext(HeaderGroupContext)
+  const { topLeft } = useContext(HeaderGroupContext)
   const { hostsLayoutToggle, needsTrafficLightPadding } = useActivityHeaderLayout()
   const controlsWidth = useLayoutControlsWidth()
-  if (!hostsLayoutToggle || (group && group.id !== headerGroupId)) return null
+  if (!hostsLayoutToggle || (group && group.id !== topLeft)) return null
   return (
     <div
       data-activity-controls-spacer=""
@@ -63,6 +86,17 @@ export function ActivityHeaderPrefix({ group }: { group?: IDockviewGroupPanel })
     >
       {needsTrafficLightPadding && <div data-traffic-light-padding className={cn('h-full shrink-0', CARD_HEADER_CHROME.TRAFFIC_LIGHT_SPACER)} />}
       <div data-layout-controls-spacer="" className="h-full shrink-0" style={{ width: controlsWidth }} />
+    </div>
+  )
+}
+
+export function ActivityHeaderRightActions({ group }: { group?: IDockviewGroupPanel }) {
+  const { topRight } = useContext(HeaderGroupContext)
+  const { hostsWindowsCaptionControls } = useActivityHeaderLayout()
+  if (!hostsWindowsCaptionControls || (group && group.id !== topRight)) return null
+  return (
+    <div className="flex h-full shrink-0 items-center pr-2">
+      <WindowsCaptionControls />
     </div>
   )
 }

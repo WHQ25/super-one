@@ -6278,6 +6278,10 @@ export const zh: Messages = {
   },
   tooltips: {
     toggleSidebar: '切换侧边栏',
+    minimizeWindow: '最小化',
+    maximizeWindow: '最大化',
+    restoreWindow: '还原',
+    closeWindow: '关闭',
     moveChatLeft: '将对话移至左侧',
     moveChatRight: '将对话移至右侧',
     toggleActivityPanel: '活动面板开关',

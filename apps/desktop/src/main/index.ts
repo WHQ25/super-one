@@ -1744,15 +1744,10 @@ function applyWindowChromeColors(
     backgroundColor: colors.backgroundColor,
   })
   win.setBackgroundColor(chromeBg)
-  try {
-    win.setTitleBarOverlay({ color: chromeBg, symbolColor: colors.symbolColor })
-  } catch {
-    // Frameless windows (drag preview, permission float) have no overlay.
-  }
 }
 
-function windowsChromeOptions(overlayHeight: number, surface: ChromeSurface): Electron.BrowserWindowConstructorOptions {
-  const { backgroundColor, symbolColor } = windowChromeColors(surface)
+function windowsChromeOptions(surface: ChromeSurface): Electron.BrowserWindowConstructorOptions {
+  const { backgroundColor } = windowChromeColors(surface)
   const chromeBg = windowsChromeBackground({
     glassActive: isGlassEnabled(),
     backgroundColor,
@@ -1760,11 +1755,6 @@ function windowsChromeOptions(overlayHeight: number, surface: ChromeSurface): El
   return {
     backgroundColor: chromeBg,
     titleBarStyle: 'hidden',
-    titleBarOverlay: {
-      color: chromeBg,
-      symbolColor,
-      height: overlayHeight,
-    },
   }
 }
 
@@ -1814,7 +1804,7 @@ function createWindow(): void {
     minHeight: 700,
     ...(process.platform === 'darwin'
       ? { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 16, y: 16 }, ...glassWindowOptions() }
-      : { ...windowsChromeOptions(40, 'sidebar'), ...glassWindowOptions() }),
+      : { ...windowsChromeOptions('sidebar'), ...glassWindowOptions() }),
     icon: getAppIcon() ?? undefined,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
@@ -1921,6 +1911,12 @@ function createWindow(): void {
   mainWindow.on('leave-full-screen', () => {
     safeSend(AgentIpcChannels.FULLSCREEN_CHANGED, false)
   })
+  mainWindow.on('maximize', () => {
+    safeSend(AgentIpcChannels.MAXIMIZED_CHANGED, true)
+  })
+  mainWindow.on('unmaximize', () => {
+    safeSend(AgentIpcChannels.MAXIMIZED_CHANGED, false)
+  })
 
   if (is.dev && !process.env.SUPERONE_E2E && process.argv.includes('--devtools')) {
     mainWindow.webContents.openDevTools({ mode: 'detach' })
@@ -2014,7 +2010,6 @@ function applyMiniChrome(win: BrowserWindow, mini: boolean): void {
     win.setWindowButtonPosition(mini ? { x: 12, y: 12 } : { x: 16, y: 16 })
   } else if (process.platform === 'win32') {
     applyWindowChromeColors(win, windowChromeColors(mini ? 'card' : 'sidebar'))
-    win.setTitleBarOverlay({ height: mini ? 36 : 40 })
   }
 }
 
@@ -2036,7 +2031,7 @@ function createSessionWindow(projectPath: string, sessionId: string, title?: str
     title: title ?? 'Session',
     ...(process.platform === 'darwin'
       ? { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 12, y: 12 }, ...glassWindowOptions() }
-      : { ...windowsChromeOptions(36, 'card'), ...glassWindowOptions() }),
+      : { ...windowsChromeOptions('card'), ...glassWindowOptions() }),
     icon: getAppIcon() ?? undefined,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
@@ -2072,6 +2067,12 @@ function createSessionWindow(projectPath: string, sessionId: string, title?: str
   allWindows.add(win)
   attachRendererDiagnostics(win, 'mini')
   sessionWindows.set(key, win)
+  win.on('maximize', () => {
+    if (!win.isDestroyed()) win.webContents.send(AgentIpcChannels.MAXIMIZED_CHANGED, true)
+  })
+  win.on('unmaximize', () => {
+    if (!win.isDestroyed()) win.webContents.send(AgentIpcChannels.MAXIMIZED_CHANGED, false)
+  })
   win.on('closed', () => {
     allWindows.delete(win)
     if (sessionWindows.get(key) === win) sessionWindows.delete(key)
@@ -3153,8 +3154,9 @@ function registerIpcHandlers(): void {
     return tmpPath
   })
 
-  ipcMain.on(AgentIpcChannels.CLOSE_WINDOW, () => {
-    mainWindow?.close()
+  ipcMain.on(AgentIpcChannels.CLOSE_WINDOW, (event) => {
+    const target = BrowserWindow.fromWebContents(event.sender) ?? mainWindow
+    if (target && !target.isDestroyed()) target.close()
   })
 
   ipcMain.handle(AgentIpcChannels.CLOSE_PROJECT, async (_event, folderPath: string) => {

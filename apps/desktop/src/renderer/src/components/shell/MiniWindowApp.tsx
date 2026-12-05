@@ -9,6 +9,7 @@ import { useHarnessTheme } from '@/hooks/useHarnessTheme'
 import { bindMiniWindowLayoutAdapter, getMiniWindowClientKernel } from '@/lib/client-kernel'
 import { exitMiniWindow } from '@/stores/window-mini-mode'
 import { useWindowChromeSync } from '@/hooks/useWindowChromeSync'
+import { WindowsCaptionControls } from '@/components/shell/WindowsCaptionControls'
 import { ExternalLinkConfirm } from '@/components/ExternalLinkConfirm'
 import { SessionTitleAnimated } from '@/components/sidebar/AnimatedSessionTitle'
 import { useSessionTitle } from '@/hooks/useSessionTitle'
@@ -43,7 +44,6 @@ export function MiniWindowHeader({ initialTitle, canRestore, transparentBackgrou
   const activeSessionId = useActiveSession((s) => s._activeSessionId ?? s.session?.sessionId)
   const displayTitle = useSessionTitle(projectPath, activeSessionId, initialTitle)
   const isMac = window.app.platform === 'darwin'
-  const isWindows = window.app.platform === 'win32'
 
   // A converted window swaps back to the full app in place, so the window title has
   // to be handed back — nothing else in the app writes document.title.
@@ -130,7 +130,7 @@ export function MiniWindowHeader({ initialTitle, canRestore, transparentBackgrou
           </TooltipContent>
         </Tooltip>
       </TooltipProvider>
-      {isWindows && <div className="w-[138px] shrink-0" />}
+      <WindowsCaptionControls showDivider />
     </div>
   )
 }

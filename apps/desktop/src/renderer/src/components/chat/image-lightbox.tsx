@@ -11,8 +11,6 @@ import { ImagePreview } from '@/components/coding/ImagePreview'
 import { chatInputAPI } from './composer/chat-input-api'
 import { ImageAnnotationEditor } from './image-editor/ImageAnnotationEditor'
 
-const isWindows = window.app.platform === 'win32'
-
 export type LightboxButtonOffset = 'close' | 'second' | 'third' | 'fourth' | 'fifth'
 
 const OFFSET_CLASS: Record<LightboxButtonOffset, string> = {
@@ -29,9 +27,8 @@ const OFFSET_CLASS: Record<LightboxButtonOffset, string> = {
  */
 export function lightboxButtonPosition(offset: LightboxButtonOffset): string {
   return cn(
-    'absolute z-20',
+    'absolute top-3 z-20',
     OFFSET_CLASS[offset],
-    isWindows ? 'top-12' : 'top-3',
   )
 }
 

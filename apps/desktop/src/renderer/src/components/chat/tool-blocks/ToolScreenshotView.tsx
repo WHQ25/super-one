@@ -22,8 +22,6 @@ import {
   useImageMenuItems,
 } from '../image-shared'
 
-const isWindows = window.app.platform === 'win32'
-
 function basename(path: string): string {
   const slash = path.lastIndexOf('/')
   return slash >= 0 ? path.slice(slash + 1) : path
@@ -203,12 +201,7 @@ export function ToolScreenshotView({
               </DialogClose>
 
               {downloadStatus && (
-                <div
-                  className={cn(
-                    'absolute right-3 z-20 max-w-70 truncate rounded-md border border-border/50 bg-background/90 px-3 py-1.5 text-xs text-muted-foreground shadow-sm backdrop-blur-sm',
-                    isWindows ? 'top-[84px]' : 'top-14',
-                  )}
-                >
+                <div className="absolute right-3 top-14 z-20 max-w-70 truncate rounded-md border border-border/50 bg-background/90 px-3 py-1.5 text-xs text-muted-foreground shadow-sm backdrop-blur-sm">
                   {downloadStatus}
                 </div>
               )}

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { useAppStore } from '@/stores/app'
 import { useActivityPanelStore } from '@/stores/activity-panel'
-import { LayoutToggle } from '../coding/LayoutToggle'
+import { LayoutToggle, WindowLayoutControls } from '../coding/LayoutToggle'
 import { ActivityHeaderPrefix } from '../activity/ActivityHeaderPrefix'
 import { WindowsTitleBar } from './WindowsTitleBar'
 
@@ -18,11 +18,14 @@ function setPlatform(platform: string): void {
   window.app = new Proxy(originalApp, {
     get: (target, key, receiver) => key === 'platform' ? platform
       : key === 'getFullscreen' ? async () => false
+      : key === 'onFullscreenChanged' ? () => () => {}
+      : key === 'getMaximized' ? async () => false
+      : key === 'onMaximizedChanged' ? () => () => {}
       : Reflect.get(target, key, receiver),
   })
 }
 
-describe('Windows title bar layout controls', () => {
+describe('Windows title bar and layout controls', () => {
   beforeEach(() => {
     setPlatform('win32')
     useAppStore.setState({ showSidebar: true })
@@ -34,53 +37,53 @@ describe('Windows title bar layout controls', () => {
     window.app = originalApp
   })
 
-  it('hosts both controls only in the title bar, including a left activity header', () => {
-    const { container } = render(<>
-      <WindowsTitleBar showLayoutControls />
-      <LayoutToggle />
-      <ActivityHeaderPrefix />
-    </>)
+  it('renders brand and compact caption controls for non-main views', () => {
+    const { container } = render(<WindowsTitleBar />)
     const titleBar = container.querySelector('[data-windows-titlebar]') as HTMLElement
     expect(titleBar).not.toBeNull()
-    expect(within(titleBar).getAllByRole('button')).toHaveLength(2)
-    expect(screen.getAllByRole('button')).toHaveLength(2)
+    expect(screen.getByAltText('SuperOne')).toBeVisible()
+    expect(within(titleBar).getByRole('button', { name: 'tooltips.minimizeWindow' })).toBeVisible()
+    expect(within(titleBar).getByRole('button', { name: 'tooltips.maximizeWindow' })).toBeVisible()
+    expect(within(titleBar).getByRole('button', { name: 'tooltips.closeWindow' })).toBeVisible()
+    expect(within(titleBar).queryByRole('button', { name: 'tooltips.toggleSidebar' })).not.toBeInTheDocument()
   })
 
-  it('keeps the title bar controls connected to sidebar and panel layout state', () => {
-    render(<WindowsTitleBar showLayoutControls />)
+  it('hosts sidebar controls in the sidebar when open and in the card overlay when collapsed', () => {
+    const { container, rerender } = render(<>
+      <LayoutToggle placement="sidebar" />
+      <WindowLayoutControls scope="card" onSidebar />
+      <ActivityHeaderPrefix />
+    </>)
+    expect(container.querySelector('[data-window-layout-controls]')).not.toBeInTheDocument()
+    expect(container.querySelector('[data-activity-controls-spacer]')).not.toBeInTheDocument()
     const sidebar = screen.getByRole('button', { name: 'tooltips.toggleSidebar' })
     expect(sidebar).toHaveAttribute('aria-pressed', 'true')
     fireEvent.click(sidebar)
     expect(useAppStore.getState().showSidebar).toBe(false)
-    expect(sidebar).toHaveAttribute('aria-pressed', 'false')
-    fireEvent.click(sidebar)
-    expect(useAppStore.getState().showSidebar).toBe(true)
 
+    rerender(<>
+      <WindowLayoutControls scope="card" onSidebar={false} />
+      <ActivityHeaderPrefix />
+    </>)
+    expect(container.querySelector('[data-window-layout-controls]')).toBeInTheDocument()
+    expect(container.querySelector('[data-activity-controls-spacer]')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'tooltips.moveChatLeft' }))
     expect(useActivityPanelStore.getState().side).toBe('right')
-    fireEvent.click(screen.getByRole('button', { name: 'tooltips.moveChatRight' }))
-    expect(useActivityPanelStore.getState().side).toBe('left')
   })
 
   it.each([
     { showPanel: true, maximized: true },
     { showPanel: false, maximized: false },
   ])('hides the side switch when it has no docked panel: %j', (state) => {
-    render(<WindowsTitleBar showLayoutControls />)
+    render(<LayoutToggle placement="sidebar" />)
     act(() => useActivityPanelStore.setState(state))
     expect(screen.getAllByRole('button')).toHaveLength(1)
     expect(screen.getByRole('button', { name: 'tooltips.toggleSidebar' })).toBeVisible()
   })
 
-  it('keeps settings and startup title bars free of workspace controls', () => {
-    render(<WindowsTitleBar />)
-    expect(screen.getByAltText('SuperOne')).toBeVisible()
-    expect(screen.queryByRole('button')).not.toBeInTheDocument()
-  })
-
-  it.each(['darwin', 'linux'])('retains content controls without a Windows title bar on %s', (platform) => {
+  it.each(['darwin', 'linux'])('omits WindowsTitleBar on %s while retaining LayoutToggle', (platform) => {
     setPlatform(platform)
-    const { container } = render(<><WindowsTitleBar showLayoutControls /><LayoutToggle /></>)
+    const { container } = render(<><WindowsTitleBar /><LayoutToggle /></>)
     expect(container.querySelector('[data-windows-titlebar]')).not.toBeInTheDocument()
     expect(screen.getAllByRole('button')).toHaveLength(2)
   })

@@ -33,7 +33,10 @@ class NativeWindow extends EventEmitter {
   isMaximized = () => this.maximized
   setMinimumSize = vi.fn((w: number, h: number) => { this.minimum = [w, h] })
   setBounds = vi.fn((bounds: typeof this.bounds) => { this.bounds = bounds; this.emit('resize') })
+  minimize = vi.fn()
+  maximize = vi.fn(() => { this.maximized = true; this.emit('maximize') })
   unmaximize = vi.fn(() => { this.maximized = false; this.emit('unmaximize') })
+  close = vi.fn()
   setFullScreen = vi.fn((value: boolean) => {
     if (!this.autoEvents) return
     this.fullscreen = value
@@ -138,5 +141,23 @@ describe('native layout commands from a renderer', () => {
       expect(call('GET_WINDOW_LAYOUT_STATE').transitioning).toBe(false)
       expect(win.listenerCount('enter-full-screen')).toBe(0)
     } finally { vi.useRealTimers() }
+  })
+
+  it('handles minimize and toggle maximize/restore/fullscreen exit for the sender window', () => {
+    expect(call('GET_MAXIMIZED')).toBe(false)
+    call('MINIMIZE_WINDOW')
+    expect(win.minimize).toHaveBeenCalledOnce()
+
+    call('TOGGLE_MAXIMIZE_WINDOW')
+    expect(win.maximize).toHaveBeenCalledOnce()
+    expect(call('GET_MAXIMIZED')).toBe(true)
+
+    call('TOGGLE_MAXIMIZE_WINDOW')
+    expect(win.unmaximize).toHaveBeenCalledOnce()
+    expect(call('GET_MAXIMIZED')).toBe(false)
+
+    win.fullscreen = true
+    call('TOGGLE_MAXIMIZE_WINDOW')
+    expect(win.setFullScreen).toHaveBeenCalledWith(false)
   })
 })

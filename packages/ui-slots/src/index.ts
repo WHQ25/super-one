@@ -59,7 +59,7 @@ export function createSlotRegistry<M = SlotMap>(): SlotRegistry<M> {
   const listCache = new Map<string, readonly ResolvedListEntry[]>()
   const keyedCache = new Map<string, Map<string, unknown | null>>()
   const keyedKeysCache = new Map<string, readonly string[]>()
-  const chainCache = new Map<string, readonly ResolvedChainEntry<any, any>[]>()
+  const chainCache = new Map<string, readonly ResolvedChainEntry<never, unknown>[]>()
   const hocCache = new Map<string, readonly ResolvedHocEntry[]>()
 
   function invalidateSlot(slot: string) {
@@ -272,7 +272,7 @@ export function createSlotRegistry<M = SlotMap>(): SlotRegistry<M> {
       }
       entries.sort((a, b) => (b.priority - a.priority) || (a.seq - b.seq))
       const resolved = entries.map((e) => {
-        const raw = e.payload as ChainSlotEntry<any, any>
+        const raw = e.payload as ChainSlotEntry<never, unknown>
         return {
           id: e.id,
           priority: e.priority,
@@ -295,7 +295,7 @@ export function createSlotRegistry<M = SlotMap>(): SlotRegistry<M> {
       }
       entries.sort((a, b) => (b.priority - a.priority) || (a.seq - b.seq))
       const resolved: readonly ResolvedHocEntry[] = entries.map((e) => {
-        const raw = e.payload as HocSlotEntry<any, any>
+        const raw = e.payload as HocSlotEntry<never, unknown>
         return {
           id: e.id,
           priority: e.priority,

@@ -1,3 +1,5 @@
+import type { ComponentType, ReactNode } from 'react'
+
 export type SlotKind = 'single' | 'list' | 'keyed' | 'chain' | 'hoc'
 
 export interface SlotScopeMeta {
@@ -6,6 +8,8 @@ export interface SlotScopeMeta {
   supportsUiPlugins?: boolean
 }
 
+// Hosts declare their slots by augmenting this interface, so it must stay an empty interface.
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type -- declaration-merging target for `declare module` augmentation
 export interface SlotMap {}
 
 export interface SlotDefinition<
@@ -18,9 +22,7 @@ export interface SlotDefinition<
   key?: Key
 }
 
-export type SlotComponent<P = Record<string, unknown>> =
-  | ((props: P) => any)
-  | (new (props: P) => any)
+export type SlotComponent<P = Record<string, unknown>> = ComponentType<P>
 
 export type SlotsOfKind<M, Kind extends SlotKind> = keyof M extends never
   ? string
@@ -68,7 +70,7 @@ export interface KeyedSlotEntry<P = Record<string, unknown>, C = SlotComponent<P
   _brand?: (props: P) => void
 }
 
-export interface ChainSlotEntry<P = Record<string, unknown>, R = any> {
+export interface ChainSlotEntry<P = Record<string, unknown>, R = ReactNode> {
   id?: string
   priority?: number
   when?: (scope: SlotScopeMeta) => boolean

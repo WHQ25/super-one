@@ -28,12 +28,17 @@ interface SlotScopeContextValue {
   scope?: SlotScopeMeta
 }
 
-const SlotRegistryContext = createContext<SlotRegistry<any> | null>(null)
+/**
+ * Slot props are generic over the augmentable SlotMap, so TypeScript cannot prove they fit the
+ * resolved component's JSX attributes; the registry's slot typing already ties them together.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- generic slot props cannot be spread into JSX without erasure
+type ErasedSlotProps = any
+
+const SlotRegistryContext = createContext<SlotRegistry | null>(null)
 const SlotScopeContext = createContext<SlotScopeContextValue>({ active: true })
 
-const EMPTY_LIST: readonly ResolvedListEntry<ComponentType<any>>[] = []
-const EMPTY_CHAIN: readonly ResolvedChainEntry<any, ReactNode>[] = []
-const EMPTY_HOC: readonly ResolvedHocEntry<ComponentType<any>>[] = []
+const EMPTY_ENTRIES: readonly never[] = []
 
 function subscribeNoop(): () => void {
   return () => {}
@@ -43,23 +48,15 @@ function getNull(): null {
   return null
 }
 
-function getEmptyList(): readonly ResolvedListEntry<ComponentType<any>>[] {
-  return EMPTY_LIST
-}
-
-function getEmptyChain(): readonly ResolvedChainEntry<any, ReactNode>[] {
-  return EMPTY_CHAIN
-}
-
-function getEmptyHoc(): readonly ResolvedHocEntry<ComponentType<any>>[] {
-  return EMPTY_HOC
+function getEmptyEntries(): readonly never[] {
+  return EMPTY_ENTRIES
 }
 
 export function SlotRegistryProvider({
   registry,
   children,
 }: {
-  registry: SlotRegistry<any> | null
+  registry: SlotRegistry | null
   children?: ReactNode
 }) {
   return <SlotRegistryContext.Provider value={registry}>{children}</SlotRegistryContext.Provider>
@@ -88,7 +85,7 @@ export function useSlotScope(): SlotScopeContextValue {
 
 function useSlotSubscription<T>(
   slot: string,
-  read: (registry: SlotRegistry<any>) => T,
+  read: (registry: SlotRegistry) => T,
   inactiveValue: () => T,
 ): T {
   const registry = useContext(SlotRegistryContext)
@@ -122,7 +119,7 @@ export function useSlot<K extends SlotsOfKind<SlotMap, 'single'>>(
 ): ComponentType<SlotPropsOf<SlotMap, K>> | null {
   const { scope } = useContext(SlotScopeContext)
   const read = useCallback(
-    (registry: SlotRegistry<any>) =>
+    (registry: SlotRegistry) =>
       registry.getSingle(slot as never, scope) as ComponentType<SlotPropsOf<SlotMap, K>> | null,
     [slot, scope],
   )
@@ -134,11 +131,11 @@ export function useSlotList<K extends SlotsOfKind<SlotMap, 'list'>>(
 ): readonly ResolvedListEntry<ComponentType<SlotPropsOf<SlotMap, K>>>[] {
   const { scope } = useContext(SlotScopeContext)
   const read = useCallback(
-    (registry: SlotRegistry<any>) =>
+    (registry: SlotRegistry) =>
       registry.getList(slot as never) as readonly ResolvedListEntry<ComponentType<SlotPropsOf<SlotMap, K>>>[],
     [slot],
   )
-  const entries = useSlotSubscription(slot, read, getEmptyList)
+  const entries = useSlotSubscription(slot, read, getEmptyEntries)
   return useMemo(() => {
     if (entries.length === 0 || !entries.some((entry) => entry.when)) return entries
     const meta = scope ?? {}
@@ -152,7 +149,7 @@ export function useSlotKeyed<K extends SlotsOfKind<SlotMap, 'keyed'>>(
 ): ComponentType<SlotPropsOf<SlotMap, K>> | null {
   const { scope } = useContext(SlotScopeContext)
   const read = useCallback(
-    (registry: SlotRegistry<any>) =>
+    (registry: SlotRegistry) =>
       registry.getKeyed(slot as never, key as never, scope) as ComponentType<SlotPropsOf<SlotMap, K>> | null,
     [slot, key, scope],
   )
@@ -166,11 +163,11 @@ export function useSlotChain<K extends SlotsOfKind<SlotMap, 'chain'>>(
 ): ReactNode {
   const { scope } = useContext(SlotScopeContext)
   const read = useCallback(
-    (registry: SlotRegistry<any>) =>
+    (registry: SlotRegistry) =>
       registry.getChain(slot as never) as readonly ResolvedChainEntry<SlotPropsOf<SlotMap, K>, ReactNode>[],
     [slot],
   )
-  const entries = useSlotSubscription(slot, read, getEmptyChain)
+  const entries = useSlotSubscription(slot, read, getEmptyEntries)
   if (entries.length === 0) return fallback(props)
 
   const meta = scope ?? {}
@@ -206,11 +203,11 @@ export function useSlotHoc<K extends SlotsOfKind<SlotMap, 'hoc'>>(
 ): ComponentType<SlotPropsOf<SlotMap, K>> {
   const { scope } = useContext(SlotScopeContext)
   const read = useCallback(
-    (registry: SlotRegistry<any>) =>
+    (registry: SlotRegistry) =>
       registry.getHoc(slot as never) as readonly ResolvedHocEntry<ComponentType<SlotPropsOf<SlotMap, K>>>[],
     [slot],
   )
-  const entries = useSlotSubscription(slot, read, getEmptyHoc)
+  const entries = useSlotSubscription(slot, read, getEmptyEntries)
 
   return useMemo(() => {
     if (entries.length === 0) return BaseComponent
@@ -237,7 +234,8 @@ export function SlotSingle<K extends SlotsOfKind<SlotMap, 'single'>>({
 }) {
   const Resolved = useSlot(name) ?? Fallback
   if (!Resolved) return null
-  return <Resolved {...(props as any)} />
+  // eslint-disable-next-line react-hooks/static-components -- the registry caches resolved components, so identity is stable
+  return <Resolved {...(props as ErasedSlotProps)} />
 }
 
 export function SlotList<K extends SlotsOfKind<SlotMap, 'list'>>({
@@ -253,7 +251,7 @@ export function SlotList<K extends SlotsOfKind<SlotMap, 'list'>>({
     <>
       {items.map((item) => {
         const Item = item.component
-        return <Item key={item.id} {...(props as any)} />
+        return <Item key={item.id} {...(props as ErasedSlotProps)} />
       })}
     </>
   )
@@ -273,7 +271,8 @@ export function SlotHoc<K extends SlotsOfKind<SlotMap, 'hoc'>>({
   children?: ReactNode
 }) {
   const Wrapped = useSlotHoc(name, component, filterKey)
-  const mergedProps = children !== undefined ? { ...(props as any), children } : (props as any)
+  const mergedProps = children !== undefined ? { ...(props as ErasedSlotProps), children } : (props as ErasedSlotProps)
+  // eslint-disable-next-line react-hooks/static-components -- useSlotHoc memoizes the wrapped component per registry change
   return <Wrapped {...mergedProps} />
 }
 

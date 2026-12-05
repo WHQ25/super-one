@@ -11,6 +11,8 @@ import {
   pemFromRawPublicKey,
   syncMeshRecords,
 } from '@superone/runtime/mesh'
+import { runInstructedJoin } from '@superone/runtime/mesh/move'
+import { openPairSocket } from '../mesh-command'
 import type { AuthService } from '../auth/auth-service'
 import type { NodeIdentity } from '../identity'
 import type { NodeTerminalManager } from '../terminal/manager'
@@ -72,7 +74,10 @@ export interface NodeServerOptions {
 export async function startNodeServer(opts: NodeServerOptions): Promise<NodeServerHandle> {
   const hooks = createCliRpcHostHooks(opts.settingsConfigPath)
   const startedAt = opts.startedAt ?? Date.now()
-  const meshPort = meshRpcPort(opts.identity.nodeHome)
+  const meshPort = meshRpcPort(opts.identity.nodeHome, {
+    // An admin may have this node join another mesh by itself (docs/proposals/device-mesh.md §5.2).
+    runMovedJoin: (instruction) => runInstructedJoin(opts.identity.nodeHome, instruction, { openSocket: openPairSocket }),
+  })
   const meshChannel = createMeshChannelAccept({
     nodeHome: opts.identity.nodeHome,
     privateKeyPem: opts.identity.privateKeyPem,

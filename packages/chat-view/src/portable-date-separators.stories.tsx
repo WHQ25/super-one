@@ -1,4 +1,4 @@
-import { Fragment } from 'react'
+import { Fragment, useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { ChatMessage } from '@superone/shared/agent-types'
 import { freshTranscript, multiDayTranscript } from './fixtures/message-time'
@@ -11,7 +11,8 @@ void initializeChatViewI18n('en')
 
 /** The phone transcript the way ChatView draws it: the separator sits in front of the turn that opens a day. */
 function PhoneTranscript({ messages, width = 390 }: { messages: ChatMessage[]; width?: number }) {
-  const separators = dateSeparators(messages, Date.now())
+  const [now] = useState(() => Date.now())
+  const separators = dateSeparators(messages, now)
   return (
     <div className="space-y-2 p-3" style={{ width }}>
       {messages.map((message) => {

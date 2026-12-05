@@ -2,13 +2,14 @@ import { mcpAppMessagePreview } from '@superone/shared/mcp-apps-content'
 import type { McpAppMessageParams } from '@superone/shared/mcp-apps'
 import { richMcpAppMessage } from '../../../apps/desktop/src/test/fixtures/mcp-apps/rich-message'
 import { McpAppConsentCard } from './McpAppConsentCard'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useState, type ReactNode } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { waitFor } from 'storybook/test'
 import type { McpAppHostResult, ToolAppAttachment } from '@superone/shared/mcp-apps'
 // The same View the fixture MCP server serves, so the stories drive the real wire protocol.
 import FIXTURE_VIEW_HTML from '../../../apps/desktop/src/test/fixtures/mcp-apps/fixture-view.html?raw'
 import { installFakeNativeHost } from './fixtures/native-host'
+import { useFakeNativeHost } from './fixtures/use-fake-native-host'
 import { noteMcpAppArrivals } from './mcp-app-document'
 import { PortableMcpAppView } from './PortableMcpAppView'
 import { PortableTurnContext } from './portable-turn-context'
@@ -82,17 +83,12 @@ function answer(mode: HostMode, request: Record<string, unknown>): McpAppHostRes
 }
 
 function MockHost({ mode, children }: { mode: HostMode; children: ReactNode }) {
-  const [ready, setReady] = useState(false)
-  useEffect(() => {
-    const uninstall = installFakeNativeHost((message, reply) => {
-      if (message.action !== 'mcpApp') { console.info('[native]', message.action, message.payload); return }
-      if (mode === 'slow') return
-      const result = answer(mode, message.payload ?? {})
-      setTimeout(() => reply({ result: { ok: true, response: result } }), 150)
-    })
-    setReady(true)
-    return uninstall
-  }, [mode])
+  const ready = useFakeNativeHost(useCallback(() => installFakeNativeHost((message, reply) => {
+    if (message.action !== 'mcpApp') { console.info('[native]', message.action, message.payload); return }
+    if (mode === 'slow') return
+    const result = answer(mode, message.payload ?? {})
+    setTimeout(() => reply({ result: { ok: true, response: result } }), 150)
+  }), [mode]))
   return ready ? <>{children}</> : null
 }
 

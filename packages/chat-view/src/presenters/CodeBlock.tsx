@@ -3,6 +3,7 @@ import {
   isValidElement,
   useCallback,
   useEffect,
+  useEffectEvent,
   useRef,
   useState,
   type ReactNode,
@@ -136,13 +137,17 @@ export function HighlightedCodeBlockPresenter({ code, language, codePlugin, isCo
     if (!isComplete) setFg(fallbackFg)
   }
 
+  // Read the latest ports without re-highlighting when only their identity changes.
+  const highlightRhai = useEffectEvent((themes: readonly unknown[]) =>
+    ports.highlightRhai(code, themes, (res) => applyHighlightResult(res)))
+
   useEffect(() => {
     if (plainMode) return
     const themes = activePlugin.getThemes()
     /* eslint-disable react-hooks/set-state-in-effect -- the highlighter answers synchronously
        when its grammar is cached; applying that here avoids painting plain code first */
     if (isRhai) {
-      const result = ports.highlightRhai(code, themes, (res) => applyHighlightResult(res))
+      const result = highlightRhai(themes)
       if (result) applyHighlightResult(result)
       else {
         // Keep monochrome until async grammar load finishes (avoid flash of wrong lang).
@@ -160,7 +165,7 @@ export function HighlightedCodeBlockPresenter({ code, language, codePlugin, isCo
       applyHighlightResult(result)
     }
     /* eslint-enable react-hooks/set-state-in-effect */
-  }, [code, normalizedLanguage, isRhai, plainMode, activePlugin, applyHighlightResult, fallbackFg, ports])
+  }, [code, normalizedLanguage, isRhai, plainMode, activePlugin, applyHighlightResult, fallbackFg])
 
   const handleCopy = useCallback(async () => {
     if (!(await ports.copyText(code))) return

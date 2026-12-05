@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useCallback } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { VideoGenerationItem } from '@superone/shared/agent-types'
 import { installFakeNativeHost } from './fixtures/native-host'
+import { useFakeNativeHost } from './fixtures/use-fake-native-host'
 import { PortableHostVideo } from './PortableHostVideo'
 import { PortableGeneratedMediaGallery } from './PortableMediaGalleries'
 import { PortableMarkdown } from './PortableMarkdown'
@@ -39,26 +40,21 @@ function samplePoster(seed: string, width: number, height: number): string {
  * relay confirmation — only "here is the frame" or "I could not cut one".
  */
 function MockHost({ mode, children }: { mode: HostMode; children: React.ReactNode }) {
-  const [ready, setReady] = useState(false)
-  useEffect(() => {
-    const uninstall = installFakeNativeHost((message, reply) => {
-      if (message.action !== 'loadVideoPoster') return
-      const path = String(message.payload?.path ?? '')
-      if (mode === 'unavailable') { reply({ error: 'loadVideoPoster is not available on mobile' }); return }
-      if (mode === 'pending') return
-      if (mode === 'undecodable') { reply({ result: { ok: true, poster: null } }); return }
-      const [width, height] = mode === 'portrait' ? [288, 512] : [512, 288]
-      const poster = {
-        dataUri: samplePoster(path, width, height),
-        width,
-        height,
-        ...(mode === 'no-duration' ? {} : { durationMs: 8_400 + (path.length % 7) * 1000 }),
-      }
-      setTimeout(() => reply({ result: { ok: true, poster } }), mode === 'slow' ? 2500 : 120)
-    })
-    setReady(true)
-    return uninstall
-  }, [mode])
+  const ready = useFakeNativeHost(useCallback(() => installFakeNativeHost((message, reply) => {
+    if (message.action !== 'loadVideoPoster') return
+    const path = String(message.payload?.path ?? '')
+    if (mode === 'unavailable') { reply({ error: 'loadVideoPoster is not available on mobile' }); return }
+    if (mode === 'pending') return
+    if (mode === 'undecodable') { reply({ result: { ok: true, poster: null } }); return }
+    const [width, height] = mode === 'portrait' ? [288, 512] : [512, 288]
+    const poster = {
+      dataUri: samplePoster(path, width, height),
+      width,
+      height,
+      ...(mode === 'no-duration' ? {} : { durationMs: 8_400 + (path.length % 7) * 1000 }),
+    }
+    setTimeout(() => reply({ result: { ok: true, poster } }), mode === 'slow' ? 2500 : 120)
+  }), [mode]))
   return ready ? <>{children}</> : null
 }
 

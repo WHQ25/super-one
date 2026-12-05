@@ -15,6 +15,7 @@ import { createStreamFadePlugin, FadeBlockInnerContext } from './stream-fade'
 import type { PluggableList } from 'unified'
 import { splitByInsightBlocks } from '@superone/shared/insight-markers'
 import { parseMarkdownBlocksFast } from './markdown-blocks'
+import { useLatestRef } from '../use-latest-ref'
 
 export interface CopyableMarkdownRuntime {
   components: Components
@@ -137,12 +138,12 @@ function useThrottledStreamingText(text: string, isStreaming: boolean): string {
   const [throttled, setThrottled] = useState(text)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const lastCommitRef = useRef(0)
-  const latestTextRef = useRef(text)
-  latestTextRef.current = text
+  const latestTextRef = useLatestRef(text)
   // Only an append is a stream delta. Any other change (an earlier part paged
   // into a windowed reply) commits with the render that brought it, so the
   // transcript's scroll anchor measures the text it is anchoring around.
-  if (isStreaming && throttled !== text && !text.startsWith(throttled)) setThrottled(text)
+  // Outside a stream the text is followed as is, so the next stream starts from it.
+  if (throttled !== text && (!isStreaming || !text.startsWith(throttled))) setThrottled(text)
 
   useEffect(() => {
     if (!isStreaming) {
@@ -150,7 +151,6 @@ function useThrottledStreamingText(text: string, isStreaming: boolean): string {
         clearTimeout(timerRef.current)
         timerRef.current = null
       }
-      setThrottled(text)
       return
     }
     const elapsed = performance.now() - lastCommitRef.current
@@ -164,7 +164,7 @@ function useThrottledStreamingText(text: string, isStreaming: boolean): string {
         setThrottled(latestTextRef.current)
       }, STREAMING_THROTTLE_MS - elapsed)
     }
-  }, [text, isStreaming])
+  }, [text, isStreaming, latestTextRef])
 
   useEffect(() => () => {
     if (timerRef.current != null) clearTimeout(timerRef.current)

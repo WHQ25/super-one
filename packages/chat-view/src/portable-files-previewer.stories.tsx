@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useCallback } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { NativeWidgetPayload, PreviewerFile } from '@superone/shared/generative-ui/native-widgets'
 import { installFakeNativeHost } from './fixtures/native-host'
+import { useFakeNativeHost } from './fixtures/use-fake-native-host'
 import { PortableFilesPreviewer } from './PortableFilesPreviewer'
 
 type HostMode = 'lan' | 'relay' | 'slow' | 'unavailable'
@@ -51,33 +52,28 @@ const TEXTS: Record<string, string> = {
  * console so a tap can be seen to reach `previewFile`.
  */
 function MockHost({ mode, children }: { mode: HostMode; children: React.ReactNode }) {
-  const [ready, setReady] = useState(false)
-  useEffect(() => {
-    const uninstall = installFakeNativeHost((message, reply) => {
-      const path = String(message.payload?.path ?? '')
-      const delay = mode === 'slow' ? 2500 : 120
-      if (mode === 'unavailable') { reply({ error: `${message.action} is not available on mobile` }); return }
-      switch (message.action) {
-        case 'loadImage':
-          if (mode === 'relay' && !message.payload?.confirmed) { reply({ result: { ok: true, confirmRequired: true, size: 412_000 } }); return }
-          setTimeout(() => reply({ result: { ok: true, dataUri: samplePng(path) } }), delay)
-          return
-        case 'loadVideoPoster':
-          setTimeout(() => reply({ result: { ok: true, poster: { dataUri: samplePng(path), width: 640, height: 400, durationMs: 27_051 } } }), delay)
-          return
-        case 'loadTextFile': {
-          const text = TEXTS[path]
-          setTimeout(() => reply(text === undefined ? { result: { ok: true, tooLarge: true } } : { result: { ok: true, text } }), delay)
-          return
-        }
-        default:
-          console.info('[native]', message.action, message.payload)
-          reply({ result: { ok: true } })
+  const ready = useFakeNativeHost(useCallback(() => installFakeNativeHost((message, reply) => {
+    const path = String(message.payload?.path ?? '')
+    const delay = mode === 'slow' ? 2500 : 120
+    if (mode === 'unavailable') { reply({ error: `${message.action} is not available on mobile` }); return }
+    switch (message.action) {
+      case 'loadImage':
+        if (mode === 'relay' && !message.payload?.confirmed) { reply({ result: { ok: true, confirmRequired: true, size: 412_000 } }); return }
+        setTimeout(() => reply({ result: { ok: true, dataUri: samplePng(path) } }), delay)
+        return
+      case 'loadVideoPoster':
+        setTimeout(() => reply({ result: { ok: true, poster: { dataUri: samplePng(path), width: 640, height: 400, durationMs: 27_051 } } }), delay)
+        return
+      case 'loadTextFile': {
+        const text = TEXTS[path]
+        setTimeout(() => reply(text === undefined ? { result: { ok: true, tooLarge: true } } : { result: { ok: true, text } }), delay)
+        return
       }
-    })
-    setReady(true)
-    return uninstall
-  }, [mode])
+      default:
+        console.info('[native]', message.action, message.payload)
+        reply({ result: { ok: true } })
+    }
+  }), [mode]))
   return ready ? <>{children}</> : null
 }
 

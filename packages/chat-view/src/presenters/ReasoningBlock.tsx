@@ -51,7 +51,7 @@ export const ReasoningBlock = memo(function ReasoningBlock({
   const end = startedAt != null ? endedAt : (fallbackEnd || undefined)
   useEffect(() => {
     if (!blockDone && !fallbackStart && startedAt == null) setFallbackStart(Date.now())
-  }, [blockDone, fallbackStart, startedAt])
+  }, [blockDone, fallbackStart, startedAt, setFallbackStart])
   const elapsed = start == null
     ? 0
     : Math.max(0, Math.round(((blockDone ? (end ?? now) : now) - start) / 1000))
@@ -76,7 +76,7 @@ export const ReasoningBlock = memo(function ReasoningBlock({
     }
     if (collapseOnDone && !previousDone) setExpanded(false)
     if (!previousDone) setPreviousDone(true)
-  }, [blockDone, collapseOnDone, startedAt, start, fallbackEnd, previousDone])
+  }, [blockDone, collapseOnDone, startedAt, start, fallbackEnd, previousDone, setExpanded, setFallbackEnd, setPreviousDone])
 
   useEffect(() => {
     if (!autoExpand || !showContent || blockDone || userChose || expanded) return

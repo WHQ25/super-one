@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffectEvent, useLayoutEffect, useMemo, useRef } from 'react'
 import type { PointerEvent as ReactPointerEvent, MouseEvent as ReactMouseEvent } from 'react'
 
 /** How long a finger has to rest before the press counts as a long press. */
@@ -101,29 +101,33 @@ export interface LongPressHandlers {
  * is stopped before it reaches anything inside the bubble.
  */
 export function useLongPress(onLongPress: (point: LongPressPoint) => void): LongPressHandlers {
-  const callbackRef = useRef(onLongPress)
-  callbackRef.current = onLongPress
-  const tracker = useMemo(
-    () => createLongPressTracker({ onLongPress: (point) => callbackRef.current(point) }),
-    [],
-  )
-  useEffect(() => () => tracker.dispose(), [tracker])
+  const fire = useEffectEvent((point: LongPressPoint) => onLongPress(point))
+  const trackerRef = useRef<LongPressTracker | null>(null)
+  // A layout effect arms the tracker before the element can receive a pointer.
+  useLayoutEffect(() => {
+    const tracker = createLongPressTracker({ onLongPress: (point) => fire(point) })
+    trackerRef.current = tracker
+    return () => {
+      tracker.dispose()
+      trackerRef.current = null
+    }
+  }, [])
 
   return useMemo<LongPressHandlers>(() => ({
     onPointerDown: (event) => {
       // Only the primary touch/mouse button arms a press.
       if (!event.isPrimary || (event.pointerType === 'mouse' && event.button !== 0)) return
-      tracker.down({ x: event.clientX, y: event.clientY })
+      trackerRef.current?.down({ x: event.clientX, y: event.clientY })
     },
-    onPointerMove: (event) => tracker.move({ x: event.clientX, y: event.clientY }),
-    onPointerUp: () => tracker.cancel(),
-    onPointerCancel: () => tracker.cancel(),
-    onPointerLeave: () => tracker.cancel(),
+    onPointerMove: (event) => trackerRef.current?.move({ x: event.clientX, y: event.clientY }),
+    onPointerUp: () => trackerRef.current?.cancel(),
+    onPointerCancel: () => trackerRef.current?.cancel(),
+    onPointerLeave: () => trackerRef.current?.cancel(),
     onContextMenu: (event) => event.preventDefault(),
     onClickCapture: (event) => {
-      if (!tracker.didFire()) return
+      if (!trackerRef.current?.didFire()) return
       event.preventDefault()
       event.stopPropagation()
     },
-  }), [tracker])
+  }), [])
 }

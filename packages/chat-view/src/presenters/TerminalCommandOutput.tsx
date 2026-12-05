@@ -42,10 +42,7 @@ export function TerminalCommandOutput({
   }
 
   useLayoutEffect(() => {
-    if (!command) {
-      setCommandClippable(false)
-      return
-    }
+    if (!command) return
     const el = commandRef.current
     if (!el) return
     if (commandExpanded) {
@@ -56,16 +53,14 @@ export function TerminalCommandOutput({
   }, [command, commandExpanded])
 
   useLayoutEffect(() => {
-    if (outputFull || !hasOutput) {
-      if (!hasOutput) setOutputOverflows(false)
-      return
-    }
+    // Without output nothing is expandable, so a stale measurement never shows.
+    if (outputFull || !hasOutput) return
     const el = resolvedOutputRef.current
     if (!el) return
     setOutputOverflows(el.scrollHeight > el.clientHeight + 1)
   }, [hasOutput, outputFull, outputVersion, resolvedOutputRef])
 
-  const commandExpandable = commandClippable || commandExpanded
+  const commandExpandable = (!!command && commandClippable) || commandExpanded
   const outputExpandable = (outputOverflows || outputFull) && hasOutput
 
   return (

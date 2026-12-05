@@ -37,7 +37,7 @@ export function ToolGroupPresenter({
   useEffect(() => {
     if (sealed && !wasSealed.current) setExpanded(false)
     wasSealed.current = sealed
-  }, [sealed])
+  }, [sealed, setExpanded])
 
   useEffect(() => {
     const el = scrollRef.current

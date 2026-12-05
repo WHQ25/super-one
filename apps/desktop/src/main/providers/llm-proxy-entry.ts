@@ -1,9 +1,9 @@
 import type { IncomingHttpHeaders } from 'node:http'
 import { createRequire } from 'node:module'
+import type { CodexChatReasoningConfig } from '@superone/runtime/llm-proxy/codex-responses/reasoning'
+import { CodexResponsesTransformer } from '@superone/runtime/llm-proxy/codex-responses/transformer'
 import { isAuthorizedInboundRequest } from '@superone/runtime/llm-proxy/inbound-auth'
 import { trace, traceReady } from '../agent/event-trace'
-import { CodexResponsesTransformer } from './codex-responses/transformer'
-import type { CodexChatReasoningConfig } from './codex-responses/reasoning'
 import { PROXY_API_KEY_ENV } from './llm-proxy-auth'
 import { normalizeAdaptiveThinkingRequest, OpenAiNormalizedTrace, OpenAiReasoningDiagnostic } from './openai-reasoning-diagnostic'
 
@@ -87,6 +87,9 @@ for (const provider of server.providerService.getProviders()) {
 for (const endpoint of ['/responses', '/v1/responses', '/responses/compact']) {
   const t = new CodexResponsesTransformer(reasoningConfig)
   t.endPoint = endpoint
+  // llm-proxy-manager persists this sidecar's stderr in packaged builds. The
+  // counts carry no prompts, tool names, schemas, arguments or credentials.
+  t.onToolSummary = (summary) => process.stderr.write(`[codex-mcp-tools] ${JSON.stringify(summary)}\n`)
   server.transformerService.registerTransformer(`codex-responses-${endpoint.replace(/\//g, '-')}`, t)
 }
 

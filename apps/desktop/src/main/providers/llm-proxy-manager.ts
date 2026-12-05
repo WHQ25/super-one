@@ -6,7 +6,7 @@ import log from '../logger'
 import { devRunFile } from '../dev-run-file'
 import { getNodeRuntime } from '../agent/resolve-cli'
 import { ProcessTitle } from '../process-titles'
-import { resolveCodexChatReasoning, type CodexChatReasoningConfig } from './codex-responses/reasoning'
+import { resolveCodexChatReasoning, type CodexChatReasoningConfig } from '@superone/runtime/llm-proxy/codex-responses/reasoning'
 import { PROXY_API_KEY_ENV } from './llm-proxy-auth'
 import { resolveChatService } from './resolver'
 

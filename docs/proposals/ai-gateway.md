@@ -29,7 +29,7 @@ ordering and metering.
 | Endpoint choice | `selectEndpoint` | Credential-aware: a media consumer needs an enabled model tagged for the task |
 | Enabled models / mapping | `credentials.overrides_json[endpointId].models`, `modelMapping` | Per-credential enabled set; harness model routing |
 | Catalog | models.dev (`@opencode-ai/models`) | Keyed by provider; same model appears under several ids |
-| Chat proxy | `apps/desktop/src/main/providers/llm-proxy-manager.ts`, transformers in `providers/claude-messages`, `providers/codex-responses` | On-demand sidecar per upstream, idle after 5 min; serves harnesses only |
+| Chat proxy | `apps/desktop/src/main/providers/llm-proxy-manager.ts` (sidecar) and `packages/runtime/src/llm-proxy/manager.ts` (node); transformers in `packages/runtime/src/llm-proxy/{claude-messages,codex-responses}` | On-demand sidecar per upstream, idle after 5 min; serves harnesses only |
 | Media generation | `apps/desktop/src/main/media-gen/` | Uses AI SDK (`ai` 7, `@ai-sdk/openai`, `@ai-sdk/google`, `@ai-sdk/openai-compatible`); reached by agents through `media_*` MCP tools |
 | Remote credentials | `apps/desktop/src/main/environment/node-credential-store.ts` | Credentials held on a remote node |
 

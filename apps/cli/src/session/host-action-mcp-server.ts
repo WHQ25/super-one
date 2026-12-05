@@ -237,7 +237,8 @@ export async function startHostActionMcpServer(
           nodeHome: opts.nodeHome,
           useLocalHostTools: opts.useLocalHostTools,
         })
-        let sessionRef: HttpMcpSession | undefined
+        // Initialized: the transport callbacks guard against running before the assignment below.
+        let sessionRef: HttpMcpSession | undefined = undefined
         const transport = new StreamableHTTPServerTransport({
           sessionIdGenerator: randomUUID,
           onsessioninitialized: (id) => {

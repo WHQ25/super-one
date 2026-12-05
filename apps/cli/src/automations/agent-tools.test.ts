@@ -22,12 +22,21 @@ afterEach(() => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
 })
 
+/** The fields these tests read from automation tool replies. */
+interface AutomationReply {
+  automation: { id: string; enabled: boolean; agentConfig: unknown }
+  automations: unknown[]
+  total: number
+  deleted: unknown
+  message: string
+}
+
 function parse(reply: { content: Array<{ text: string }>; isError?: boolean }) {
   const text = reply.content[0]?.text ?? ''
   try {
-    return { parsed: JSON.parse(text) as Record<string, any>, isError: !!reply.isError }
+    return { parsed: JSON.parse(text) as AutomationReply, isError: !!reply.isError }
   } catch {
-    return { parsed: toonDecode(text) as Record<string, any>, isError: !!reply.isError }
+    return { parsed: toonDecode(text) as unknown as AutomationReply, isError: !!reply.isError }
   }
 }
 

@@ -6,6 +6,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import { SessionRuntime, type NodeSessionRecord, type SessionStore, type SessionEventLog } from '@superone/runtime/session'
+
+/** The JSON-RPC fields these tests read from what the runner wrote to Codex. */
+interface WrittenRpc {
+  id?: string | number
+  method?: string
+  result?: unknown
+  params: { threadId?: string; capabilities: { requiredHumanApproval?: boolean } }
+}
 import { createNodeCodexTurnRunner } from './codex-turn-runner'
 
 const client = { clientSessionId: 'controller' }
@@ -15,7 +23,7 @@ async function fixture(resume = false, voiceOnly = false) {
   const bin = join(dir, 'codex')
   writeFileSync(bin, '#!/bin/sh\n'); chmodSync(bin, 0o755)
   const events = new EventEmitter(), stdin = new PassThrough(), stdout = new PassThrough()
-  const output: Array<Record<string, any>> = []
+  const output: WrittenRpc[] = []
   const emit = (message: Record<string, unknown>) => { if (!stdout.writableEnded) stdout.write(`${JSON.stringify(message)}\n`) }
   const child = { stdin, stdout, stderr: new PassThrough(), killed: false,
     kill() { child.killed = true; stdout.end(); queueMicrotask(() => events.emit('exit', 0, null)); return true },
@@ -33,7 +41,7 @@ async function fixture(resume = false, voiceOnly = false) {
     }
   })
   const runner = createNodeCodexTurnRunner({ binaryPath: bin, resolveProjectPath: () => dir, spawnFn: () => child as unknown as ChildProcessWithoutNullStreams })
-  const rows = new Map<string, NodeSessionRecord>(), log: Array<{ eventType: string; payload: any }> = []
+  const rows = new Map<string, NodeSessionRecord>(), log: Array<{ eventType: string; payload: unknown }> = []
   const store: SessionStore = { loadAll: () => [], save: row => { rows.set(row.sessionId, structuredClone(row)) }, delete: id => { rows.delete(id) } }
   const eventLog: SessionEventLog = { headSequence: () => String(log.length), epoch: 'test', streaming: () => [], streamingAfter: () => [], onAppend: () => () => {}, listAfter: () => [], appendSession: event => { log.push(event) } }
   const runtime = new SessionRuntime(store, eventLog, { assertValid: input => { if (input.holderClientId !== client.clientSessionId || input.leaseId !== lease.leaseId || input.generation !== lease.generation) throw new Error('invalid lease') } }, 'node', runner)

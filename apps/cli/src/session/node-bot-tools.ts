@@ -4,7 +4,7 @@ import type { HarnessId, McpServerInfo } from '@superone/shared/agent-types'
 import { buildBotNoticeMessage } from '@superone/shared/bot'
 import type { BotToolKind, BotToolServerView, BotToolsView } from '@superone/shared/bot-management'
 import type { EnvironmentEventEnvelope } from '@superone/shared/environment'
-import { HARNESS_CAPABILITIES, type ToolReloadMode } from '@superone/shared/harness/harness-capabilities'
+import type { ToolReloadMode } from '@superone/shared/harness/harness-capabilities'
 import { deleteMcpConfig, toggleMcpConfig } from '@superone/runtime/fs/mcp-config'
 import { botSkillsDir, botToolsBinDir } from '@superone/runtime/fs/bot-home'
 import {

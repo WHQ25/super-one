@@ -20,8 +20,7 @@
 
 import { homedir } from 'node:os'
 import { resolve } from 'node:path'
-import { loadNodeAgentSettings, patchNodeAgentSettings } from '@superone/runtime/settings'
-import { DEFAULT_BIND_HOST, DEFAULT_BIND_PORT, nodePaths, resolveNodeHome } from './config'
+import { DEFAULT_BIND_HOST, DEFAULT_BIND_PORT, resolveNodeHome } from './config'
 import { resolveCliReleaseVersion } from './cli-release-version'
 import { loadOrCreateIdentity, regenerateIdentity } from './identity'
 import { createLocalPairingToken, readRuntimeStatus, startNodeRuntime } from './runtime'

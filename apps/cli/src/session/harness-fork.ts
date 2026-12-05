@@ -90,10 +90,6 @@ export async function forkNodeHarnessResume(
         'Codex binary not available for thread fork: enable harness codex or set SUPERONE_CODEX_BINARY',
       )
     }
-    const projectRoot =
-      opts.resolveProjectPath(source.projectId) ||
-      process.env.SUPERONE_DEFAULT_CWD ||
-      process.cwd()
     // openai-chat → loopback proxy; native openai-responses → real base URL.
     const providerEnv = opts.providers
       ? await buildHarnessEnvWithProxy(

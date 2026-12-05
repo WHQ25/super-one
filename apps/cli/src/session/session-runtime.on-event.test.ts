@@ -78,7 +78,7 @@ describe('SessionRuntime onEvent durable projection (Stage 5-A)', () => {
       resolveProjectPath: () => projectDir,
       queryFn,
     })
-    const { db, events, leases, runtime, envId, published } = boot(runner)
+    const { db, leases, runtime, envId, published } = boot(runner)
     const session = runtime.create({ projectId: 'p1', harnessId: 'claude' })
     const lease = leases.acquire({
       resource: { environmentId: envId, sessionId: session.sessionId },
@@ -123,7 +123,7 @@ describe('SessionRuntime onEvent durable projection (Stage 5-A)', () => {
       onAgentEvent?.({ type: 'status_change', status: 'idle' })
       return { finalText: 'done' }
     }
-    const { db, events, leases, runtime, envId, published } = boot(runner)
+    const { db, leases, runtime, envId, published } = boot(runner)
     const session = runtime.create({ projectId: 'p1', harnessId: 'claude' })
     const lease = leases.acquire({
       resource: { environmentId: envId, sessionId: session.sessionId },
@@ -233,7 +233,7 @@ describe('SessionRuntime onEvent durable projection (Stage 5-A)', () => {
       const finalText = project(messageId!, onAgentEvent!)
       return { finalText }
     }
-    const { db, events, leases, runtime, envId, published } = boot(runner)
+    const { db, leases, runtime, envId, published } = boot(runner)
     const session = runtime.create({ projectId: 'p1', harnessId })
     const lease = leases.acquire({
       resource: { environmentId: envId, sessionId: session.sessionId },
@@ -262,7 +262,7 @@ describe('SessionRuntime onEvent durable projection (Stage 5-A)', () => {
   })
 
   it('projects structured text/tool/status events into the durable log', async () => {
-    const { db, events, leases, runtime, envId, published } = boot(
+    const { db, leases, runtime, envId, published } = boot(
       createSimulatedCodexRunner({
         delayMs: 5,
         chunks: ['Hi', '!'],
@@ -320,7 +320,7 @@ describe('SessionRuntime onEvent durable projection (Stage 5-A)', () => {
       if (signal.aborted) throw new Error('aborted')
       return { finalText: 'codex-only', providerResume: 'thread:x' }
     }
-    const { db, events, leases, runtime, envId, published } = boot(codexOnly)
+    const { db, leases, runtime, envId, published } = boot(codexOnly)
     const session = runtime.create({ projectId: 'p1', harnessId: 'codex' })
     const lease = leases.acquire({
       resource: { environmentId: envId, sessionId: session.sessionId },

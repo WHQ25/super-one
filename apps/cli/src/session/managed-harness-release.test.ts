@@ -119,9 +119,6 @@ describe('managed harness release (Stage 3)', () => {
     const nodeHome = makeNodeHome()
     const payload = Buffer.from('codex-runtime-bytes-v1')
     const digest = sha(payload)
-    const platform = currentHostPlatform()
-    const arch = currentHostArch()
-
     writeFileSync(
       join(nodeHome, 'release-manifest.json'),
       JSON.stringify(hostManifest('0.49.4-test', digest)),

@@ -717,29 +717,6 @@ function buildPublicConfigSummary(
 
 // --- path / URL / arg validation ---
 
-function requireRegularReadableFile(path: string): string {
-  if (!isAbsolute(path)) {
-    throw new Error(`path must be absolute: ${path}`)
-  }
-  if (!existsSync(path)) {
-    throw new Error(`artifact not found: ${path}`)
-  }
-  const st = statSync(path)
-  if (!st.isFile()) {
-    throw new Error(`artifact is not a regular file: ${path}`)
-  }
-  try {
-    accessSync(path, constants.R_OK)
-  } catch {
-    throw new Error(`artifact not readable: ${path}`)
-  }
-  try {
-    return realpathSync(path)
-  } catch {
-    return path
-  }
-}
-
 /** Resolve an external command to an absolute regular executable file, or null. */
 function resolveExternalCommand(
   explicit: string | undefined,

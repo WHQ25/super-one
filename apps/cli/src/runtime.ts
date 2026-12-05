@@ -22,7 +22,6 @@ import { EventLog } from './session/event-log'
 import { ControlLeaseService } from './session/control-lease'
 import {
   SessionRuntime,
-  createSimulatedCodexRunner,
   type TurnRunner,
 } from './session/session-runtime'
 import { createMultiHarnessRouter } from './session/harness-runners'

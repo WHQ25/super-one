@@ -11,7 +11,7 @@ import { startNodeRuntime, type NodeRuntime } from '../runtime'
 import { connectAuthedRpc } from '../test/ws-rpc'
 import { createSimulatedTurnRunner, type TurnRunner } from './session-runtime'
 import WebSocket from 'ws'
-import { generateEd25519KeyPair, signPayload } from '../crypto-util'
+import { signPayload } from '../crypto-util'
 
 const dirs: string[] = []
 const runtimes: NodeRuntime[] = []

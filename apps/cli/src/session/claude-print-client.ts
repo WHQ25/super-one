@@ -213,7 +213,7 @@ export function applyClaudeNdjsonRecord(
   },
   emit: (event: SessionTurnEvent) => void,
 ): { textDelta: string | null; sessionId: string | null; isResult: boolean; resultIsError: boolean; resultText: string | null; resultError: string | null } {
-  let sessionId: string | null =
+  const sessionId: string | null =
     typeof record.session_id === 'string' && record.session_id.length > 0
       ? record.session_id
       : null

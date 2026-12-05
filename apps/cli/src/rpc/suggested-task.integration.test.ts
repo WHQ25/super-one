@@ -23,7 +23,7 @@ afterEach(async () => {
   vi.restoreAllMocks()
   while (clients.length) await clients.pop()!.close().catch(() => {})
   while (runtimes.length) await runtimes.pop()!.stop().catch(() => {})
-  for (const { root, path } of worktrees.splice(0)) { if (!existsSync(path)) continue; try { execFileSync('git', ['-C', root, 'worktree', 'remove', '--force', path]) } catch {} }
+  for (const { root, path } of worktrees.splice(0)) { if (!existsSync(path)) continue; try { execFileSync('git', ['-C', root, 'worktree', 'remove', '--force', path]) } catch { /* best effort: the directories are removed below */ } }
   for (const dir of dirs.splice(0)) {
     rmSync(join(homedir(), '.worktrees', basename(dir)), { recursive: true, force: true })
     rmSync(dir, { recursive: true, force: true })

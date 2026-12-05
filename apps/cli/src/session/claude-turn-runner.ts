@@ -471,7 +471,8 @@ export function createNodeClaudeTurnRunner(opts: NodeClaudeRunnerOptions): TurnR
       providerSessionId: () => lives.get(sessionKey)?.live.sessionId,
       onCatalogMiss: () => { void refreshCatalog() },
     })
-    let eventEntry: LiveEntry | undefined
+    // Initialized: the live session's callbacks may run before the entry is assigned below.
+    let eventEntry: LiveEntry | undefined = undefined
     const live = ClaudeLiveSession.open({
       cwd: p.cwd,
       onSessionId: (id) => lives.get(sessionKey)?.onProviderResume?.(formatClaudeSessionResume(id)!),

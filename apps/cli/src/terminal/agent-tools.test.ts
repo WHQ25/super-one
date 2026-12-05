@@ -59,7 +59,22 @@ function fakePtys() {
   return { ptys, spawn }
 }
 
-function parse(reply: { content: Array<{ text: string }> }): Record<string, any> {
+/** The fields these tests read from terminal tool replies. */
+interface TerminalReply {
+  status: string
+  reason: string
+  tab: string
+  control: string
+  foreground: string
+  screen: string[]
+  stepsExecuted: number
+  met: boolean
+  meta: { openedBy: string; control: string }
+  closed: string[]
+  skipped: unknown[]
+}
+
+function parse(reply: { content: Array<{ text: string }> }): TerminalReply {
   return JSON.parse(reply.content[0]!.text)
 }
 

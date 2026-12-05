@@ -32,7 +32,7 @@ session stream (child calls stream under the child session id). Always-approve
 parent calls therefore still pass. Ordinary built-ins can prefer
 an offered always-allow option. Mini-app preapproval remains argument-specific.
 
-`acp-permission-map.ts` preserves option IDs from the request. Always-allow
+`packages/acp/src/permission-map.ts` preserves option IDs from the request. Always-allow
 prefers Grok's `allow-always-mcp` when offered; otherwise it selects the matching
 option kind. Denial selects a reject option, and cancellation/no usable option
 returns a cancelled outcome. The host does not invent an option ID.
@@ -99,7 +99,8 @@ settles them on interruption/disposal. Permission baseline changes do not
 restart the agent process. Switching the ACP agent identity rebuilds the runtime.
 
 Relevant checks are `acp-permission-preapprove.test.ts`,
-`acp-permission-map.test.ts`, `acp-runtime.test.ts` and ACP backend tests. They
+`packages/acp/src/permission-map.test.ts`, `acp-runtime.test.ts` and ACP
+backend tests. They
 cover normalized identities, main-thread guards, offered options, explicit
 create-time booleans and plan-mode failure. Live behavior still depends on the
 user-installed Grok binary; mock tests do not certify every upstream version.

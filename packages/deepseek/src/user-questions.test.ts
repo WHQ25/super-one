@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto'
 import type { AskUserQuestionAnswer } from '@deepseek-ai/dsh-user-questions'
 import { DeepseekRuntime } from './runtime'
 import { TEST_PRESET_OPTIONS } from './test-presets'
-import { useToolCallAdapter } from './test-adapters'
+import { installToolCallAdapter } from './test-adapters'
 import { presentQuestions, type DeepseekQuestion } from './user-questions'
 
 describe('presentQuestions', () => {
@@ -86,7 +86,7 @@ async function session(askUser: (question: DeepseekQuestion) => Promise<AskUserQ
   dirs.push(cwd)
   const runtime = await DeepseekRuntime.create({ ...TEST_PRESET_OPTIONS, persona: 'test agent' })
   disposers.push(() => runtime.dispose())
-  const model = useToolCallAdapter(runtime)
+  const model = installToolCallAdapter(runtime)
   const sessionId = randomUUID()
   const agent = await runtime.createAgent({
     sessionId,

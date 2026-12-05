@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto'
 import type { AgentEvent } from '@superone/shared/agent-types'
 import { DeepseekRuntime } from './runtime'
 import { TEST_PRESET_OPTIONS } from './test-presets'
-import { useToolCallAdapter } from './test-adapters'
+import { installToolCallAdapter } from './test-adapters'
 
 const dirs: string[] = []
 const disposers: Array<() => Promise<void>> = []
@@ -21,7 +21,7 @@ async function session() {
   dirs.push(cwd)
   const runtime = await DeepseekRuntime.create({ ...TEST_PRESET_OPTIONS, persona: 'test agent' })
   disposers.push(() => runtime.dispose())
-  useToolCallAdapter(runtime)
+  installToolCallAdapter(runtime)
   const sessionId = randomUUID()
   const events: AgentEvent[] = []
   const agent = await runtime.createAgent({

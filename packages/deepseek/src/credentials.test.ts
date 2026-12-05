@@ -25,7 +25,7 @@ describe('SuperOne credential seam', () => {
   })
 
   it('re-reads the store per resolution so a re-bound key reaches the next request', async () => {
-    let current: string | undefined
+    let current: string | undefined = undefined
     const credentials = await credentialsOf(() => current)
 
     await expect(credentials.resolve(credentialRef('DEEPSEEK_API_KEY'))).resolves.toBeUndefined()

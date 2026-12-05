@@ -7,7 +7,7 @@ import type { AgentEvent } from '@superone/shared/agent-types'
 import { DeepseekRuntime } from './runtime'
 import type { ToolApprovalDecision } from './tool-plane'
 import { TEST_PRESET_OPTIONS } from './test-presets'
-import { useToolCallAdapter } from './test-adapters'
+import { installToolCallAdapter } from './test-adapters'
 
 const dirs: string[] = []
 const disposers: Array<() => Promise<void>> = []
@@ -22,7 +22,7 @@ function workspace(files: Record<string, string>): string {
 async function bootRuntime() {
   const runtime = await DeepseekRuntime.create({ ...TEST_PRESET_OPTIONS, persona: 'test agent' })
   disposers.push(() => runtime.dispose())
-  useToolCallAdapter(runtime)
+  installToolCallAdapter(runtime)
   return runtime
 }
 

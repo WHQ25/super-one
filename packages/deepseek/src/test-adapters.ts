@@ -54,7 +54,7 @@ export class ToolCallAdapter extends LlmAdapter {
  * @param runtime - the runtime under test.
  * @returns the adapter, for reading what the model was sent.
  */
-export function useToolCallAdapter(runtime: DeepseekRuntime): ToolCallAdapter {
+export function installToolCallAdapter(runtime: DeepseekRuntime): ToolCallAdapter {
   const adapter = new ToolCallAdapter()
   ;(runtime.context as unknown as {
     llm: { registerAdapter(providers: string[], adapter: LlmAdapter): void }

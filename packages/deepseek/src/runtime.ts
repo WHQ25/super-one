@@ -63,7 +63,6 @@ import {
   updateSubagentModelSelection,
   type DeepseekAdapterOptions,
   type DeepseekTreeOptions,
-  type DisposableFiber,
 } from './tree'
 
 export type ApprovalDecision = 'allowed-once' | 'rejected' | 'cancelled'
@@ -817,17 +816,16 @@ export class DeepseekRuntime {
     }
     this.records.set(options.sessionId, record)
 
-    const runtime = this
     return {
       sessionId: options.sessionId,
-      async sendText(text, images) {
+      sendText: async (text, images) => {
         // followup() queues a turn of its own and wakes the driver. The backend
         // holds messages typed mid-turn in SuperOne's queue until the agent is
         // idle, so this is only reached between turns.
-        record.agent.followup(await runtime.userMessage(record, options, text, images))
+        record.agent.followup(await this.userMessage(record, options, text, images))
       },
-      async steerText(text, images) {
-        record.agent.steer(await runtime.userMessage(record, options, text, images))
+      steerText: async (text, images) => {
+        record.agent.steer(await this.userMessage(record, options, text, images))
       },
       cancel() {
         record.agent.cancel({ kind: 'user' })
@@ -843,10 +841,10 @@ export class DeepseekRuntime {
       },
       whenIdle: () => record.agent.whenIdle(),
       status: () => record.agent.status,
-      async dispose() {
-        await runtime.releaseBackgroundWork(record)
-        runtime.records.delete(options.sessionId)
-        runtime.dropSubagentRunsOf(record)
+      dispose: async () => {
+        await this.releaseBackgroundWork(record)
+        this.records.delete(options.sessionId)
+        this.dropSubagentRunsOf(record)
         await record.dispose()
       },
     }

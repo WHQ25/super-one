@@ -4913,49 +4913,6 @@
       "count": 2
     }
   },
-  "packages/deepseek/src/background-work.test.ts": {
-    "react-hooks/rules-of-hooks": {
-      "count": 1
-    }
-  },
-  "packages/deepseek/src/credentials.test.ts": {
-    "prefer-const": {
-      "count": 1
-    }
-  },
-  "packages/deepseek/src/runtime.ts": {
-    "@typescript-eslint/no-this-alias": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "packages/deepseek/src/sandbox.test.ts": {
-    "react-hooks/rules-of-hooks": {
-      "count": 1
-    }
-  },
-  "packages/deepseek/src/tool-plane.test.ts": {
-    "react-hooks/rules-of-hooks": {
-      "count": 1
-    }
-  },
-  "packages/deepseek/src/tool-plane.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 4
-    }
-  },
-  "packages/deepseek/src/user-questions.test.ts": {
-    "react-hooks/rules-of-hooks": {
-      "count": 1
-    }
-  },
-  "packages/deepseek/src/workspace-changes.test.ts": {
-    "react-hooks/rules-of-hooks": {
-      "count": 1
-    }
-  },
   "packages/desktop-mocks/src/desktop/activity-panel-mock.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 4

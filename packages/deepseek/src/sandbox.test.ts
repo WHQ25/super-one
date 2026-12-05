@@ -7,7 +7,7 @@ import type { AgentEvent } from '@superone/shared/agent-types'
 import { DeepseekRuntime } from './runtime'
 import type { DshPermissionPreset } from './permission-presets'
 import { TEST_PRESET_OPTIONS } from './test-presets'
-import { useToolCallAdapter } from './test-adapters'
+import { installToolCallAdapter } from './test-adapters'
 
 const dirs: string[] = []
 const disposers: Array<() => Promise<void>> = []
@@ -44,7 +44,7 @@ async function session(preset?: DshPermissionPreset) {
 
   const runtime = await DeepseekRuntime.create({ ...TEST_PRESET_OPTIONS, persona: 'test agent' })
   disposers.push(() => runtime.dispose())
-  useToolCallAdapter(runtime)
+  installToolCallAdapter(runtime)
 
   const events: AgentEvent[] = []
   const sessionId = randomUUID()

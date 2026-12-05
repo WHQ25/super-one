@@ -15,7 +15,6 @@ import type {
   KeybindingDefinition,
   LayoutActionResult,
   LayoutOpenPanelRequest,
-  MenuContext,
   MenuId,
   MenuItemDefinition,
   ThemeLayerDefinition,
@@ -126,7 +125,7 @@ export interface PluginSidebarDrawerProps {
   open?: boolean
 }
 
-export interface PluginSidebarFooterActionProps {}
+export type PluginSidebarFooterActionProps = Record<string, never>
 
 export interface PluginSidebarSessionRowTrailingProps {
   sessionId: string

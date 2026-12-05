@@ -22,6 +22,7 @@ export interface CommandDefinition {
   title?: string
   category?: string
   priority?: number
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- each handler declares its own parameter types; the bus forwards untyped invocation args
   handler: CommandHandler<any, any>
 }
 

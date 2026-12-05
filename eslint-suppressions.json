@@ -4903,16 +4903,6 @@
       "count": 1
     }
   },
-  "packages/client-kernel/src/react.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
-  "packages/client-kernel/src/types.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    }
-  },
   "packages/desktop-mocks/src/desktop/activity-panel-mock.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 4
@@ -4998,14 +4988,6 @@
   },
   "packages/desktop-mocks/src/desktop/use-is-dark.ts": {
     "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "packages/plugin-sdk/src/index.ts": {
-    "@typescript-eslint/no-empty-object-type": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },

@@ -67,8 +67,14 @@ export function useThemeOverrides(scope?: ThemeScope): ResolvedThemeOverrides | 
     () => (kernel ? kernel.theme.getVersion(scope) : -1),
     () => -1,
   )
+  // Key on the scope's fields, not the caller's (often inline) object.
+  const hasScope = scope !== undefined
+  const projectPath = scope?.projectPath
+  const sessionId = scope?.sessionId
+  const harness = scope?.harness
   return useMemo(() => {
     void version
-    return kernel ? kernel.theme.getOverrides(scope) : null
-  }, [kernel, scope?.projectPath, scope?.sessionId, scope?.harness, version])
+    if (!kernel) return null
+    return kernel.theme.getOverrides(hasScope ? { projectPath, sessionId, harness } : undefined)
+  }, [kernel, hasScope, projectPath, sessionId, harness, version])
 }

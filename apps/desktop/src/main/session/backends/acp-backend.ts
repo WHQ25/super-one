@@ -53,7 +53,8 @@ import { createAcpRuntime, type AcpRuntime, type AcpRuntimeOptions } from '../..
 import type { FolderTrustRequest } from '../../acp/folder-trust'
 import { describeAcpRequestFailure } from '../../acp/acp-request-error'
 import { notifySessionRecapReceived } from '../../acp/acp-recap-focus'
-import { mapPermissionDecision, mapPermissionRequest, type PendingPermissionOptions } from '../../acp/acp-permission-map'
+import { mapPermissionDecision, mapPermissionRequest, type PendingPermissionOptions } from '@superone/acp/permission-map'
+import { antigravityPermissionRequestOptions } from '../../acp/antigravity-protocol'
 import { decideAcpPermission } from '../../acp/acp-permission-preapprove'
 import { gateTerminalTabsCall } from '../../mcp/terminal-tabs-harness-gate'
 import { gateAutomationCall } from '../../mcp/automation-harness-gate'
@@ -1069,7 +1070,7 @@ export class AcpBackend implements SessionBackend {
   }
 
   private handlePermissionRequest(params: RequestPermissionRequest): Promise<RequestPermissionResponse> {
-    const { request, options } = mapPermissionRequest(params)
+    const { request, options } = mapPermissionRequest(params, antigravityPermissionRequestOptions)
     const mainSessionId = this.runtime?.sessionId ?? null
     const decision = decideAcpPermission(params, mainSessionId)
     if (decision.kind === 'deny') {

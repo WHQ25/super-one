@@ -1,6 +1,7 @@
 import { readFileSync, statSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import type { SessionUpdate } from '@agentclientprotocol/sdk'
+import type { SessionUpdate, ToolCallUpdate } from '@agentclientprotocol/sdk'
+import type { MapPermissionRequestOptions } from '@superone/acp/permission-map'
 import type { PermissionMode } from '@superone/shared/agent-types'
 import { looksLikeComputerUseOutline } from '@superone/shared/computer-use-result-shape'
 import { looksLikeSessionArchiveToon } from '@superone/shared/session-archive-result-shape'
@@ -350,6 +351,32 @@ export function normalizeAntigravityRawInput(
     ...(inferredTitle ? { wasWireInferred: true } : {}),
     ...(normalizedTitle !== undefined ? { normalizedTitle } : {}),
   }
+}
+
+/**
+ * Desktop hooks for `@superone/acp/permission-map`: normalize Antigravity raw
+ * input, title and MCP meta before the generic tool normalization, and append
+ * the PolicyGuardian security warning to the decision reason. Desktop applies
+ * them to every ACP agent.
+ */
+export const antigravityPermissionRequestOptions: MapPermissionRequestOptions = {
+  prepareToolCall: (toolCall: ToolCallUpdate): ToolCallUpdate => {
+    const normalizedRaw = normalizeAntigravityRawInput(
+      toolCall.rawInput,
+      toolCall.rawOutput,
+      typeof toolCall.title === 'string' ? toolCall.title : undefined,
+      (toolCall as { _meta?: unknown })._meta,
+      toolCall.kind,
+    )
+    return {
+      ...toolCall,
+      ...(normalizedRaw.inferredKind && !toolCall.kind ? { kind: normalizedRaw.inferredKind } : {}),
+      ...(normalizedRaw.normalizedTitle !== undefined ? { title: normalizedRaw.normalizedTitle } : {}),
+      ...(normalizedRaw.normalizedMeta !== undefined ? { _meta: normalizedRaw.normalizedMeta } : {}),
+      rawInput: normalizedRaw.rawInput,
+    }
+  },
+  securityWarning: extractAntigravitySecurityWarning,
 }
 
 const knownAntigravityMcpCalls = new Set<string>()

@@ -4,12 +4,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const spawn = vi.hoisted(() => vi.fn())
 
-vi.mock('child_process', () => ({ spawn }))
-vi.mock('../logger', () => ({
-  default: { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() },
-}))
+vi.mock('node:child_process', () => ({ spawn }))
 
-import { setAcpKillEscalateMsForTests, spawnAcpProcess } from './acp-process'
+import { setAcpKillEscalateMsForTests, spawnAcpProcess } from './process'
 
 type FakeChild = EventEmitter & {
   stdin: PassThrough
@@ -58,6 +55,7 @@ describe('spawnAcpProcess kill escalation', () => {
     const closed = handle.closed
     await handle.kill()
     const info = await closed
+    expect(spawn).toHaveBeenCalledTimes(1)
     expect(info.signal).toBe('SIGKILL')
   })
 
@@ -74,6 +72,7 @@ describe('spawnAcpProcess kill escalation', () => {
     const closed = handle.closed
     await handle.kill()
     const info = await closed
+    expect(spawn).toHaveBeenCalledTimes(1)
     expect(info.signal).toBe('SIGTERM')
   })
 })

@@ -8,13 +8,13 @@ import type { AgentEvent, ContentBlock } from '@superone/shared/agent-types'
 import { applyContentDelta, retractContentBlocks } from '@superone/shared/content-delta'
 import { projectAntigravityModels } from '../../renderer/src/harness-ui/acp/model-options'
 import { mapSessionUpdate } from '@superone/acp/agent-event-mapper'
-import { mapPermissionRequest } from './acp-permission-map'
+import { mapPermissionRequest } from '@superone/acp/permission-map'
 import { decideAcpPermission, shouldAutoAllowAcpPermission } from './acp-permission-preapprove'
 import { createXaiCorrelationState } from '@superone/acp/xai-state'
 import { ensureAntigravityAutoBootstrap } from './antigravity-auto-bootstrap'
 import { closeAntigravityThinkingStep, finalizeAntigravityTurnThinking, openAntigravityThinkingStep, stampAntigravityThoughtDeltas, type AntigravityTurnThinkingScope } from './antigravity-runtime-bridge'
 import { ANTIGRAVITY_SYSTEM_PROMPT_APPEND, antigravitySystemPromptAppend } from '../agent/superone-system-prompt'
-import { antigravityPermissionDisposition, antigravityPermissionMode, antigravitySessionMeta, extractAntigravitySecurityWarning, extractAntigravityToolNameFromTitle, extractAntigravityUserInputQuestion, isAntigravityUserInputRequest, makeAntigravityUserInputResponse, normalizeAntigravitySessionUpdate, sanitizeAntigravityToolPayload, selectAntigravityAutoApprovedOptionId } from './antigravity-protocol'
+import { antigravityPermissionDisposition, antigravityPermissionRequestOptions, antigravityPermissionMode, antigravitySessionMeta, extractAntigravitySecurityWarning, extractAntigravityToolNameFromTitle, extractAntigravityUserInputQuestion, isAntigravityUserInputRequest, makeAntigravityUserInputResponse, normalizeAntigravitySessionUpdate, sanitizeAntigravityToolPayload, selectAntigravityAutoApprovedOptionId } from './antigravity-protocol'
 import {
   ANTIGRAVITY_DAILY_ENDPOINT,
   ANTIGRAVITY_PROD_ENDPOINT,
@@ -376,7 +376,7 @@ describe('antigravity-protocol', () => {
       'Allowing all shell commands can modify files outside the workspace.',
     )
 
-    const mapped = mapPermissionRequest(request)
+    const mapped = mapPermissionRequest(request, antigravityPermissionRequestOptions)
     expect(mapped.request.toolName).toBe('Bash')
     expect(mapped.request.input.command).toBe('rm -rf dist')
     expect(mapped.request.decisionReason).toContain(

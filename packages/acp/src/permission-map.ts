@@ -1,17 +1,31 @@
 import type { PermissionRequest } from '@superone/shared/agent-types'
 import type {
+  PermissionOption,
   PermissionOptionKind,
   RequestPermissionRequest,
   RequestPermissionResponse,
+  ToolCallUpdate,
 } from '@agentclientprotocol/sdk'
+import { normalizeAcpTool } from './tool-normalization'
 
 export interface PendingPermissionOptions {
   optionId: string
   kind: PermissionOptionKind
 }
 
+/** Host hooks for agent-specific permission payloads. */
+export interface MapPermissionRequestOptions {
+  /** Rewrite the tool call before normalization (desktop: Antigravity raw input). */
+  prepareToolCall?: (toolCall: ToolCallUpdate) => ToolCallUpdate
+  /** Advisory appended to the decision reason (desktop: Antigravity security warning). */
+  securityWarning?: (options: PermissionOption[]) => string | undefined
+}
+
 /** Map ACP requestPermission params → SuperOne PermissionRequest (no Electron). */
-export function mapPermissionRequest(params: RequestPermissionRequest): {
+export function mapPermissionRequest(
+  params: RequestPermissionRequest,
+  opts?: MapPermissionRequestOptions,
+): {
   request: PermissionRequest
   options: PendingPermissionOptions[]
 } {
@@ -19,30 +33,36 @@ export function mapPermissionRequest(params: RequestPermissionRequest): {
     optionId: o.optionId,
     kind: o.kind,
   }))
-  const raw = params.toolCall.rawInput
+  const toolCall = opts?.prepareToolCall?.(params.toolCall) ?? params.toolCall
+  const normalized = normalizeAcpTool(toolCall)
+  const raw = toolCall.rawInput
   const fallbackInput =
     raw && typeof raw === 'object' && !Array.isArray(raw)
       ? (raw as Record<string, unknown>)
       : {}
-  const title =
-    typeof params.toolCall.title === 'string' && params.toolCall.title.trim()
-      ? params.toolCall.title.trim()
-      : 'tool'
+  const title = typeof params.toolCall.title === 'string' ? params.toolCall.title : undefined
+  const warning = opts?.securityWarning?.(params.options)
+  const baseReason = normalized?.toolSummary ?? title
+  const decisionReason =
+    warning && baseReason
+      ? `${baseReason} — ${warning}`
+      : warning ?? baseReason
 
   return {
     options,
     request: {
       requestId: params.toolCall.toolCallId,
-      toolName: title,
+      toolName: normalized?.toolName ?? (title?.trim() || 'tool'),
       toolUseId: params.toolCall.toolCallId,
-      input: fallbackInput,
+      input: normalized?.input ?? fallbackInput,
       allowAlwaysAllow: options.some((o) => o.kind === 'allow_always'),
-      decisionReason: title,
-      blockedPath: params.toolCall.locations?.[0]?.path,
+      decisionReason,
+      blockedPath: normalized?.toolFilePath ?? params.toolCall.locations?.[0]?.path,
     },
   }
 }
 
+/** Grok Desktop/TUI MCP option id — carries server/tool scope meta on the agent. */
 export const ALLOW_ALWAYS_MCP_OPTION_ID = 'allow-always-mcp'
 
 export function mapPermissionDecision(
@@ -55,6 +75,8 @@ export function mapPermissionDecision(
     return { outcome: { outcome: 'cancelled' } }
   }
   if (allow && alwaysAllow) {
+    // Prefer Grok's MCP-scoped always option so the agent grants tool/server
+    // session allow-lists instead of only a one-shot allow.
     const mcpAlways = options.find((o) => o.optionId === ALLOW_ALWAYS_MCP_OPTION_ID)
     if (mcpAlways) {
       return { outcome: { outcome: 'selected', optionId: mcpAlways.optionId } }

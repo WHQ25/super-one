@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import { browserPartitionForProfile } from '@superone/shared/agent-types'
 import { useChatStore } from '@/stores/chat'
 import { useAppStore } from '@/stores/app'
+import { shouldUseNativeContextMenu } from '@/lib/liquid-glass-platform'
 import { showNativeContextMenu } from '@/lib/native-context-menu'
 import { ContextMenuPopover, type ContextMenuAction, type ContextMenuEntry } from '../chat/SelectionContextMenu'
 import { useBrowserStore } from '@/stores/browser'
@@ -85,7 +86,7 @@ export function useBrowserContextMenu(browserId: string) {
     if (useBrowserStore.getState().annotatingId === browserId) return
     const entries = buildEntries(t, wv, e, browserId)
     if (entries.length === 0) return
-    if (liquidGlass) {
+    if (shouldUseNativeContextMenu(liquidGlass, window.app)) {
       void showNativeContextMenu(
         entries.map((entry) =>
           'separator' in entry

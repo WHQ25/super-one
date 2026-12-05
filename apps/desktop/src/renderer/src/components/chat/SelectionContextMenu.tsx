@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { useChatStore, useSessionScope } from '@/stores/chat'
 import type { SessionWriteTarget } from '@/stores/chat'
 import { useAppStore } from '@/stores/app'
+import { shouldUseNativeContextMenu } from '@/lib/liquid-glass-platform'
 import { showNativeContextMenu } from '@/lib/native-context-menu'
 import { requestSideChat, useCanOpenSideChat } from '@/lib/side-chat-actions'
 import { tryCopyRich } from '@/lib/clipboard'
@@ -171,7 +172,7 @@ export function useSelectionMenu(targetOrOptions?: SessionWriteTarget | UseSelec
   const openMenu = (text: string, x: number, y: number, html?: string, onAddComment?: () => void) => {
     const selText = text.trim()
     if (!selText) return
-    if (liquidGlass) {
+    if (shouldUseNativeContextMenu(liquidGlass, window.app)) {
       void showNativeContextMenu([
         { id: 'copy', label: t('chat.selectionMenu.copy'), icon: Copy, onSelect: () => copy(selText, html) },
         { id: 'addToChat', label: t('chat.selectionMenu.addToChat'), icon: MessageSquarePlus, onSelect: () => addToChat(selText) },

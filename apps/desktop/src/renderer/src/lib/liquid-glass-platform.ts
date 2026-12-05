@@ -10,3 +10,9 @@ export function shouldApplyLiquidGlassClass(liquidGlass: boolean, app?: GlassHos
   if (typeof app.supportsLiquidGlass === 'boolean') return app.supportsLiquidGlass
   return app.platform === 'darwin'
 }
+
+export function shouldUseNativeContextMenu(liquidGlass: boolean, app?: GlassHost): boolean {
+  if (!liquidGlass) return false
+  if (!app || app.platform === undefined) return true
+  return app.platform === 'darwin'
+}

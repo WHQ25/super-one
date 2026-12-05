@@ -9,6 +9,7 @@ import { Placeholder } from '@tiptap/extension-placeholder'
 import { splitFrontmatter } from '@superone/shared/markdown-frontmatter'
 import { cn } from '@superone/ui/lib/utils'
 import { useAppStore, useEffectiveProjectRoot } from '@/stores/app'
+import { shouldUseNativeContextMenu } from '@/lib/liquid-glass-platform'
 import { showNativeContextMenu } from '@/lib/native-context-menu'
 import { LinkSafetyModal } from '@/components/chat/markdown/LinkSafetyModal'
 import { requestOpenExternalLink } from '@/lib/external-link'
@@ -197,7 +198,7 @@ export function MarkdownEditor({ content, filePath, onDirtyChange, onContentChan
           event.preventDefault()
           event.stopPropagation()
           view.dispatch(view.state.tr.setSelection(TextSelection.near($pos)))
-          if (useAppStore.getState().liquidGlass) {
+          if (shouldUseNativeContextMenu(useAppStore.getState().liquidGlass, window.app)) {
             const ed = editorRef.current
             if (ed) {
               void showNativeContextMenu(

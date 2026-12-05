@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { openCodeCommentDraft } from '@/components/annotations/code-comment-note'
 import { useChatStore } from '@/stores/chat'
 import { useAppStore } from '@/stores/app'
+import { shouldUseNativeContextMenu } from '@/lib/liquid-glass-platform'
 import { showNativeContextMenu } from '@/lib/native-context-menu'
 import { SelectionMenu } from '@/components/chat/SelectionContextMenu'
 import { compressLineRanges, formatFilePrefix, lineKindToMarker, type LineKind } from '@superone/shared/file-quote-prefix'
@@ -208,7 +209,7 @@ export function FileSelectionContextMenuZone({ filePath, fileContent, captureSel
     if (!captured.copyText && !captured.quoteText) return
     const quote = captured.quoteText
     const addComment = () => openCodeCommentDraft(quote, event.clientX, event.clientY)
-    if (liquidGlass) {
+    if (shouldUseNativeContextMenu(liquidGlass, window.app)) {
       void showNativeContextMenu([
         { id: 'copy', label: t('chat.selectionMenu.copy'), icon: Copy, onSelect: () => navigator.clipboard.writeText(captured.copyText) },
         { id: 'addToChat', label: t('chat.selectionMenu.addToChat'), icon: MessageSquarePlus, onSelect: () => addUserSelection(quote) },

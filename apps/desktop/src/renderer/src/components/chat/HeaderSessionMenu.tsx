@@ -33,6 +33,7 @@ import { isBotDmSession, useActiveBot } from '@/components/bots/use-active-bot'
 import { useSpawnChildTurnOpen } from '@/lib/spawn-child-turn'
 import { setUnseenCompleted } from '@/stores/chat-store/helpers/unseen-completed'
 import { requestSideChat, useCanOpenSideChat } from '@/lib/side-chat-actions'
+import { shouldUseNativeContextMenu } from '@/lib/liquid-glass-platform'
 import { showNativeContextMenu, toNativeMenu, type AdaptiveMenuEntry } from '@/lib/native-context-menu'
 import { RenameSessionDialog, type RenameSessionTarget } from '@/components/sidebar/RenameSessionDialog'
 
@@ -268,7 +269,7 @@ export function HeaderSessionMenu({ sessionId, folderPath }: { sessionId: string
     <RenameSessionDialog target={renameTarget} onClose={() => setRenameTarget(null)} onRenamed={() => void afterMutate()} />
   )
 
-  if (liquidGlass) {
+  if (shouldUseNativeContextMenu(liquidGlass, window.app)) {
     return (
       <>
         <IconButton

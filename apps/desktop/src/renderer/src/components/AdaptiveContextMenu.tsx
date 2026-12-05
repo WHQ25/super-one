@@ -10,6 +10,7 @@ import {
   ContextMenuTrigger,
 } from '@superone/ui/components/ui/context-menu'
 import { useAppStore } from '@/stores/app'
+import { shouldUseNativeContextMenu } from '@/lib/liquid-glass-platform'
 import { showNativeContextMenu, toNativeMenu, type AdaptiveMenuEntry } from '@/lib/native-context-menu'
 
 interface AdaptiveContextMenuProps {
@@ -56,7 +57,7 @@ function ContextMenuEntries({ items }: { items: AdaptiveMenuEntry[] }) {
 export function AdaptiveContextMenu({ items, children, contentClassName, yieldWhen, onOpen }: AdaptiveContextMenuProps) {
   const liquidGlass = useAppStore((s) => s.liquidGlass)
 
-  if (liquidGlass) {
+  if (shouldUseNativeContextMenu(liquidGlass, window.app)) {
     const open = (e: MouseEvent) => {
       if (yieldWhen?.()) return
       e.preventDefault()

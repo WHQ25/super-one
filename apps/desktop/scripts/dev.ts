@@ -20,7 +20,7 @@ const env = { ...process.env }
 delete env.SUPERONE_HOME
 delete env.SUPERONE_VARIANT
 const child = Bun.spawn(
-  ['electron-vite', 'dev', ...viteArgs, ...(devtools ? ['--', '--devtools'] : [])],
+  [process.execPath, 'run', 'electron-vite', 'dev', ...viteArgs, ...(devtools ? ['--', '--devtools'] : [])],
   { env, stdin: 'inherit', stdout: 'inherit', stderr: 'inherit' },
 )
 process.exit(await child.exited)

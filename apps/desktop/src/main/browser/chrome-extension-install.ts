@@ -80,6 +80,14 @@ export function linkDevChromeExtension(desktopDir: string, userHome = homedir())
 
 function place(src: string, dest: string, link: boolean): void {
   rmSync(dest, { recursive: true, force: true })
-  if (link) symlinkSync(src, dest, statSync(src).isDirectory() ? 'dir' : 'file')
-  else cpSync(src, dest, { recursive: true })
+  if (link) {
+    try {
+      const isDir = statSync(src).isDirectory()
+      symlinkSync(src, dest, isDir ? (process.platform === 'win32' ? 'junction' : 'dir') : 'file')
+      return
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'EPERM') throw err
+    }
+  }
+  cpSync(src, dest, { recursive: true })
 }

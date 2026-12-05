@@ -108,7 +108,6 @@ async function record(scenario: Scenario, binaryPath: string, version: string): 
     for (const turn of scenario.turns) {
       current = []
       activeTurnId = null
-      const abort = new AbortController()
       if (turn.interruptAfterCommandMs !== undefined || turn.steer) {
         onCommandStarted = () => {
           setTimeout(() => {

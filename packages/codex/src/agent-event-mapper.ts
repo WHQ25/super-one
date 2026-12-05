@@ -88,20 +88,6 @@ function readBoolean(value: unknown): boolean | null {
   return typeof value === 'boolean' ? value : null
 }
 
-function readStringArray(value: unknown): string[] {
-  if (!Array.isArray(value)) return []
-  return value.map(readString).filter((entry): entry is string => entry !== null)
-}
-
-function uniqueStrings(values: Array<string | null | undefined>): string[] {
-  const result: string[] = []
-  for (const value of values) {
-    if (!value || result.includes(value)) continue
-    result.push(value)
-  }
-  return result
-}
-
 function readTextPart(value: unknown): string | null {
   const direct = readString(value)
   if (direct !== null) return direct

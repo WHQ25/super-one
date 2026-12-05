@@ -136,6 +136,9 @@ export function HighlightedCodeBlockPresenter({ code, language, codePlugin, isCo
     if (plainMode) setLines(null)
     if (!isComplete) setFg(fallbackFg)
   }
+  // A late highlight of an earlier state never paints over plain code.
+  const shownLines = plainMode ? null : lines
+  const shownFg = isComplete ? fg : fallbackFg
 
   // Read the latest ports without re-highlighting when only their identity changes.
   const highlightRhai = useEffectEvent((themes: readonly unknown[]) =>
@@ -219,11 +222,11 @@ export function HighlightedCodeBlockPresenter({ code, language, codePlugin, isCo
       <pre
         ref={preRef}
         className="overflow-x-auto px-3 pb-3 text-xs leading-relaxed"
-        style={{ color: fg }}
+        style={{ color: shownFg }}
       >
         <code>
-          {lines
-            ? lines.map((line, i) => (
+          {shownLines
+            ? shownLines.map((line, i) => (
                 <span key={i}>
                   {line.tokens.map((t, j) => (
                     <span
@@ -239,7 +242,7 @@ export function HighlightedCodeBlockPresenter({ code, language, codePlugin, isCo
                       {t.content}
                     </span>
                   ))}
-                  {i < lines.length - 1 && '\n'}
+                  {i < shownLines.length - 1 && '\n'}
                 </span>
               ))
             : code

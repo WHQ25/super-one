@@ -87,8 +87,17 @@ export function compareMentionMatchKeys(
  * order, which for sessions is the host's recency order.
  */
 export function sortByMentionMatch<T>(items: readonly T[], query: string, text: (item: T) => string): T[] {
+  return sortByBestMentionMatch(items, query, (item) => [text(item)])
+}
+
+/** {@link sortByMentionMatch} over several texts per item, by {@link bestMentionMatchKey}. */
+export function sortByBestMentionMatch<T>(
+  items: readonly T[],
+  query: string,
+  texts: (item: T) => readonly (string | null | undefined)[],
+): T[] {
   return items
-    .map((item, index) => ({ item, index, key: mentionMatchKey(text(item), query) }))
+    .map((item, index) => ({ item, index, key: bestMentionMatchKey(texts(item), query) }))
     .sort((a, b) => compareMentionMatchKeys(a.key, b.key) || a.index - b.index)
     .map((entry) => entry.item)
 }
@@ -101,12 +110,44 @@ export function mentionMatchTier(text: string, query: string): MentionMatchTier 
  * File rows score the basename. A miss falls through to the full path so a
  * directory segment can still match (`src/feat/index.ts` vs `feat`). A
  * trailing slash is not part of the basename (`docs/features/` → `features`).
+ *
+ * The key ranks a file against other files and against other sections:
+ * - A nested basename that starts with the query is tier 1, not 0. In the
+ *   full path it starts after a separator, so a branch or title that starts
+ *   with the query ranks above `scripts/perf-report.ts`.
+ * - A path-only hit is at least tier 2, below every basename prefix or word
+ *   hit, so `perf-old/deep/x.ts` does not outrank `src/perf.ts`. A query that
+ *   contains a separator names a path, and keeps the path's own tier.
  */
 export function fileMentionMatchKey(path: string, query: string): MentionMatchKey | null {
   const base = path.split(/[/\\]/).filter(Boolean).pop() ?? path
   const byName = mentionMatchKey(base, query)
-  if (byName != null || base === path) return byName
-  return mentionMatchKey(path, query)
+  if (byName != null) {
+    const nested = base !== path.replace(/[/\\]+$/, '')
+    return nested && byName.tier === 0 ? { ...byName, tier: 1 } : byName
+  }
+  if (base === path) return null
+  const byPath = mentionMatchKey(path, query)
+  if (byPath == null || /[/\\]/.test(query) || byPath.tier >= 2) return byPath
+  return { ...byPath, tier: 2 }
+}
+
+/**
+ * Best key over every text a row is matched by: a keyword and its translated
+ * label, an app's name, id and aliases. Scoring the label alone would miss a
+ * row that only its keyword matched, and sink its section.
+ */
+export function bestMentionMatchKey(
+  texts: readonly (string | null | undefined)[],
+  query: string,
+): MentionMatchKey | null {
+  let best: MentionMatchKey | null = null
+  for (const text of texts) {
+    if (!text) continue
+    const key = mentionMatchKey(text, query)
+    if (compareMentionMatchKeys(key, best) < 0) best = key
+  }
+  return best
 }
 
 export function fileMentionMatchTier(path: string, query: string): MentionMatchTier | null {

@@ -19,6 +19,7 @@ import { getNavigatePath, getSelectPath, isDirItem } from './mention-popup-types
 
 type MentionCatalogApp = MentionCatalog['apps'][number]
 import { compareBuiltinMentionMatches, matchBuiltinMention } from '@superone/shared/mention-capability-match'
+import { sortByBestMentionMatch } from '@superone/shared/mention-match-tier'
 import { botIsOffline, type BotSummary } from '@superone/shared/bot'
 import { ROOM_MENTION_ALL, type RoomMember } from '@superone/shared/bot-rooms'
 import { fuzzyIndices, matchBotMentionPortals } from '@/components/bots/bot-mentions'
@@ -244,27 +245,27 @@ export function matchDesktopApps(
   desktopScope: DesktopMentionScope,
   connectedBrowsers?: readonly string[],
 ): FlatItem[] {
-  const matches: FlatItem[] = []
-  for (const app of installedDesktopApps) {
-    const nameMatch = fuzzyMatchIndices(app.label, query)
-    const idMatch = fuzzyMatchIndices(app.path, query)
-    let aliasMatch: number[] | null = null
-    for (const alias of app.aliases ?? []) {
-      aliasMatch = fuzzyMatchIndices(alias, query)
-      if (aliasMatch !== null) break
-    }
-    if (nameMatch === null && idMatch === null && aliasMatch === null) continue
-    if (!includeDesktopMention(app.path, desktopScope, connectedBrowsers)) continue
-    matches.push({
-      kind: 'desktop-app',
+  const matched = installedDesktopApps.filter((app) =>
+    desktopAppMatchTexts(app).some((text) => fuzzyMatchIndices(text, query) !== null)
+    && includeDesktopMention(app.path, desktopScope, connectedBrowsers))
+  // Rank before the cap, or a better match past the first twelve is cut.
+  return sortByBestMentionMatch(matched, query, desktopAppMatchTexts)
+    .slice(0, DESKTOP_APP_MENTION_LIMIT)
+    .map((app) => ({
+      kind: 'desktop-app' as const,
       bundleId: app.path,
+      ...(app.aliases?.length ? { aliases: app.aliases } : {}),
       iconDataUri: app.iconDataUri,
       displayName: app.label,
-      matchIndices: nameMatch ?? aliasMatch ?? idMatch ?? [],
-    })
-    if (matches.length >= DESKTOP_APP_MENTION_LIMIT) break
-  }
-  return matches
+      matchIndices: fuzzyMatchIndices(app.label, query)
+        ?? (app.aliases ?? []).map((alias) => fuzzyMatchIndices(alias, query)).find((indices) => indices !== null)
+        ?? fuzzyMatchIndices(app.path, query)
+        ?? [],
+    }))
+}
+
+function desktopAppMatchTexts(app: MentionCatalogApp): string[] {
+  return [app.label, app.path, ...(app.aliases ?? [])]
 }
 
 export function toSessionFlatItems(

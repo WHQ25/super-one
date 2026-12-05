@@ -8,6 +8,8 @@ import {
   mentionMatchKey,
   mentionMatchTier,
   sortByMentionMatch,
+  sortByBestMentionMatch,
+  bestMentionMatchKey,
 } from './mention-match-tier'
 
 describe('mentionMatchTier', () => {
@@ -73,9 +75,42 @@ describe('mentionMatchKey', () => {
 
 describe('fileMentionMatchKey', () => {
   it('scores a directory basename and falls through when only the path matches', () => {
-    expect(fileMentionMatchKey('docs/features/', 'feat')).toMatchObject({ tier: 0, wholeSegment: 1, segmentLength: 8 })
+    expect(fileMentionMatchKey('docs/features/', 'feat')).toMatchObject({ tier: 1, wholeSegment: 1, segmentLength: 8 })
+    expect(fileMentionMatchKey('features/', 'feat')).toMatchObject({ tier: 0, wholeSegment: 1, segmentLength: 8 })
     expect(fileMentionMatchKey('src/components', 'src/')).toMatchObject({ tier: 0, wholeSegment: 1, segmentLength: 3 })
-    expect(fileMentionMatchKey('src/feat/index.ts', 'feat')).toMatchObject({ tier: 1, wholeSegment: 0, segmentLength: 4 })
+    expect(fileMentionMatchKey('src/feat/index.ts', 'feat')).toMatchObject({ tier: 2, wholeSegment: 0, segmentLength: 4 })
+  })
+
+  it('ranks a path-only hit below a nested basename hit, unless the query is a path', () => {
+    const pathOnly = fileMentionMatchKey('perf-old/deep/x.ts', 'perf')
+    expect(pathOnly).toMatchObject({ tier: 2 })
+    expect(compareMentionMatchKeys(fileMentionMatchKey('src/perf.ts', 'perf'), pathOnly)).toBeLessThan(0)
+    expect(fileMentionMatchKey('perf-old/deep/x.ts', 'perf-old/')).toMatchObject({ tier: 0 })
+  })
+
+  it('ranks a nested basename below a name that starts with the query', () => {
+    const file = fileMentionMatchKey('apps/desktop/scripts/perf-report.ts', 'perf')
+    expect(compareMentionMatchKeys(mentionMatchKey('perf/chat-scroll-smoothness', 'perf'), file)).toBeLessThan(0)
+    expect(compareMentionMatchKeys(fileMentionMatchKey('perf-report.ts', 'perf'), file)).toBeLessThan(0)
+  })
+})
+
+describe('bestMentionMatchKey', () => {
+  it('scores the best of a keyword, a translated label, and aliases', () => {
+    expect(bestMentionMatchKey(['computer', '使用电脑'], 'comp')).toEqual(mentionMatchKey('computer', 'comp'))
+    expect(bestMentionMatchKey([undefined, 'Super Browser', 'browser'], 'brow')).toMatchObject({ tier: 0 })
+    expect(bestMentionMatchKey(['使用电脑', ''], 'comp')).toBeNull()
+  })
+})
+
+describe('sortByBestMentionMatch', () => {
+  it('ranks by any text and keeps the incoming order on a tie', () => {
+    const apps = [
+      { at: 1, texts: ['Notes', 'com.apple.Notes'] },
+      { at: 2, texts: ['谷歌浏览器', 'com.google.Chrome', 'Chrome'] },
+      { at: 3, texts: ['Chromium', 'org.chromium'] },
+    ]
+    expect(sortByBestMentionMatch(apps, 'chrom', (app) => app.texts).map((app) => app.at)).toEqual([2, 3, 1])
   })
 })
 
@@ -93,9 +128,11 @@ describe('gitMentionRefMatchKey', () => {
 
 describe('fileMentionMatchTier', () => {
   it('prefers the basename and falls back to the path', () => {
-    expect(fileMentionMatchTier('src/feat-flag.ts', 'feat')).toBe(0)
-    expect(fileMentionMatchTier('src/feat/index.ts', 'feat')).toBe(1)
-    expect(fileMentionMatchTier('src/index.ts', 'src')).toBe(0)
+    expect(fileMentionMatchTier('feat-flag.ts', 'feat')).toBe(0)
+    expect(fileMentionMatchTier('src/feat-flag.ts', 'feat')).toBe(1)
+    expect(fileMentionMatchTier('src/feat/index.ts', 'feat')).toBe(2)
+    expect(fileMentionMatchTier('src', 'src')).toBe(0)
+    expect(fileMentionMatchTier('src/index.ts', 'src')).toBe(2)
     expect(fileMentionMatchTier('notes.ts', 'zzz')).toBeNull()
   })
 })

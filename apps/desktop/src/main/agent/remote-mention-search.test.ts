@@ -70,6 +70,19 @@ describe('remote mention app results', () => {
     ])
   })
 
+  it('ranks desktop apps by name, id, or alias before cutting the list', async () => {
+    mocks.listInstalledApps.mockResolvedValue([
+      ...Array.from({ length: 12 }, (_, index) => ({ app: `Rechrome ${index}`, bundleId: `com.example.r${index}`, aliases: [] })),
+      { app: '谷歌浏览器', bundleId: 'com.google.Chrome', aliases: ['Chrome'] },
+    ])
+
+    const result = await searchRemoteMentions('/project', '/project', 'chrome')
+    const apps = result.items.filter((item) => item.kind === 'desktop-app')
+
+    expect(apps).toHaveLength(12)
+    expect(apps[0]).toMatchObject({ path: 'com.google.Chrome' })
+  })
+
   it('keeps file search available when app discovery and icon lookup fail', async () => {
     mocks.discoverApps.mockRejectedValue(new Error('miniapps unavailable'))
     mocks.discoverProjectApps.mockRejectedValue(new Error('project unavailable'))

@@ -141,6 +141,19 @@ describe('buildMentionRows', () => {
       .toEqual(['capability', 'agent-profile', 'agent', 'miniapp', 'file'])
   })
 
+  it('ranks an app by its alias and puts the best file on top of its section', () => {
+    const mention = (item: MentionItem): MentionRow => ({
+      item, label: item.label ?? item.path, labelIndices: [], inlineIndices: [],
+    })
+    const groups = groupMentionRows([
+      mention({ kind: 'file', path: 'chrome-old/deep/x.ts' }),
+      mention({ kind: 'file', path: 'src/chrome.ts' }),
+      mention({ kind: 'desktop-app', path: 'com.google.Chrome', label: '谷歌浏览器', aliases: ['Chrome'] }),
+    ], 'chrome')
+    expect(groups.map((group) => group.key)).toEqual(['desktop-app', 'file'])
+    expect(groups[1]!.items.map((row) => row.item.path)).toEqual(['src/chrome.ts', 'chrome-old/deep/x.ts'])
+  })
+
   it('ranks a plain query by match key and puts a whole-segment branch ahead of a prefix file', () => {
     const mention = (item: MentionItem): MentionRow => ({
       item, label: item.label ?? item.path, labelIndices: [], inlineIndices: [],
@@ -152,8 +165,9 @@ describe('buildMentionRows', () => {
       mention({ kind: 'file', path: 'src/refeature.ts', label: 'src/refeature.ts' }),
       mention({ kind: 'agent', path: 'reviewer', label: 'reviewer' }),
     ]
+    // `reviewer` does not match `feat`: a section with no match sorts last.
     expect(groupMentionRows(rows, 'feat').map((group) => group.key)).toEqual([
-      'agent', 'git-branch', 'git-worktree', 'file', 'session',
+      'git-branch', 'git-worktree', 'file', 'session', 'agent',
     ])
     const leadingFile = [
       mention({ kind: 'file', path: 'feat-flag.ts', label: 'feat-flag.ts' }),

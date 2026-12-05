@@ -226,7 +226,7 @@ fork a fourth shape without a reason.
 | Panel data | `SessionBackend.getMcpServerStatus()` |
 | Controls | `reconnectMcp` / `toggleMcpServer` / `reloadMcpServers` / `authenticateMcp?` |
 | Host MCP injection | `M/mcp/superone-mcp-server.ts`; Claude: `M/claude/claude-query.ts`; Codex: thread `mcp_servers`; Grok: `M/acp/acp-mcp.ts` `session/new` |
-| Tool kind → existing ToolBlock | event mapper + `packages/shared/src/tool-ui.ts` (ACP: `M/acp/acp-event-map.ts`) |
+| Tool kind → existing ToolBlock | event mapper + `packages/shared/src/tool-ui.ts` (ACP: `packages/acp/src/tool-normalization.ts`) |
 | Settings registry | `M/mcp/settings-registry.ts` |
 
 OpenCode V2 OAuth uses `packages/opencode/src/opencode-oauth.ts`: exact MCP integration IDs,

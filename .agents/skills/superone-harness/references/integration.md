@@ -161,7 +161,7 @@ Do not copy the name list into a backend. Do not approve the whole `superone` se
 ACP tool-call kinds, Codex tool names, and Claude tool names must map onto the ToolBlocks
 chat already has (edit diff, bash stdout, AskUserQuestion, widget, …). A successful MCP
 call that paints `use tool` is not done. Mapping lives in the event mapper
-(`packages/claude/src/agent-event-mapper.ts`, Codex mapper, `M/acp/acp-event-map.ts`) plus
+(`packages/claude/src/agent-event-mapper.ts`, Codex mapper, `packages/acp/src/tool-normalization.ts`) plus
 `packages/shared/src/tool-ui.ts`. Per-file cells: `experiences.md` §7.
 
 ### 4. Authorize the effect (Layer B)

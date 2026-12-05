@@ -1,7 +1,7 @@
 import { acpTodoItems, todosUpdatedEvent, todosUpdatedFromAcpTool } from '@superone/shared/acp-todos'
 import { extractAntigravityApiRetryEvent, isAntigravityCancelledChunk } from '@superone/shared/antigravity-chunks'
 import { MonitorSessionHold } from '@superone/shared/monitor-session-hold'
-import type { AgentErrorInfo, AgentEvent, SlashCommandInfo } from '@superone/shared/agent-types'
+import type { AgentErrorInfo, AgentEvent, PermissionMode, SlashCommandInfo } from '@superone/shared/agent-types'
 import { buildAgentErrorInfo } from '@superone/shared/agent-error'
 import type { SessionConfigOption, SessionUpdate } from '@agentclientprotocol/sdk'
 import { readArgumentHintFromMarkdownFile } from '@superone/runtime/fs'
@@ -88,6 +88,29 @@ export interface MapSessionUpdateOptions {
    * the opening call's name and summary. Omit for stateless mapping.
    */
   knownToolCalls?: AcpKnownToolCalls
+  /**
+   * Last Ask/Auto/Always baseline to restore when Grok leaves plan
+   * (`current_mode_update` id `default` / `ask`). Plan ≠ yolo.
+   */
+  yoloBaseline?: PermissionMode
+}
+
+/** Grok `session/prompt` `_meta.mode` from the tracked ACP session mode. */
+export function grokPromptMetaMode(acpSessionMode: string): 'plan' | 'agent' {
+  return acpSessionMode === 'plan' ? 'plan' : 'agent'
+}
+
+export function permissionModeFromAcpCurrentMode(
+  currentModeId: string | undefined,
+  yoloBaseline: PermissionMode = 'default',
+): PermissionMode {
+  if (currentModeId === 'plan') return 'plan'
+  if (currentModeId === 'auto') return 'auto'
+  if (currentModeId === 'auto_edit' || currentModeId === 'accept-edits') {
+    return yoloBaseline === 'auto' ? 'auto' : 'acceptEdits'
+  }
+  if (currentModeId === 'yolo') return 'bypassPermissions'
+  return yoloBaseline
 }
 
 /** Map one ACP session update into zero or more SuperOne AgentEvents. */
@@ -125,10 +148,11 @@ export function mapSessionUpdate(
     case 'agent_thought_chunk': {
       const text = textFromContent(update.content)
       if (!text) return []
+      const now = Date.now()
       return [{
         type: 'content_delta',
         messageId: ctx.messageId,
-        delta: { type: 'thinking', thinking: text },
+        delta: { type: 'thinking', thinking: text, startedAt: now, endedAt: now },
       }]
     }
     case 'tool_call':
@@ -206,14 +230,37 @@ export function mapSessionUpdate(
         cost && typeof cost.amount === 'number' && (cost.currency === 'USD' || !cost.currency)
           ? cost.amount
           : undefined
+      const meta = (update as { _meta?: Record<string, unknown> | null })._meta
+      const agyTurn =
+        meta && typeof meta.antigravityTurnUsage === 'object' && meta.antigravityTurnUsage !== null
+          ? (meta.antigravityTurnUsage as Record<string, unknown>)
+          : null
+      const inputTokens =
+        agyTurn && typeof agyTurn.inputTokens === 'number' && agyTurn.inputTokens > 0
+          ? agyTurn.inputTokens
+          : 0
+      const outputTokens =
+        agyTurn && typeof agyTurn.outputTokens === 'number' && agyTurn.outputTokens > 0
+          ? agyTurn.outputTokens
+          : 0
+      const cacheReadTokens =
+        agyTurn && typeof agyTurn.cacheReadTokens === 'number' && agyTurn.cacheReadTokens > 0
+          ? agyTurn.cacheReadTokens
+          : undefined
+      const model =
+        agyTurn && typeof agyTurn.model === 'string' && agyTurn.model.trim()
+          ? agyTurn.model.trim()
+          : undefined
       return [{
         type: 'message_usage',
         messageId: ctx.messageId,
-        inputTokens: 0,
-        outputTokens: 0,
+        inputTokens,
+        outputTokens,
+        ...(cacheReadTokens != null ? { cacheReadTokens } : {}),
         contextTokens: used,
         ...(size != null ? { contextWindow: size } : {}),
         ...(costUsd != null ? { costUsd } : {}),
+        ...(model ? { model } : {}),
       }]
     }
     case 'config_option_update': {
@@ -264,15 +311,17 @@ export function mapSessionUpdate(
           c.input && typeof c.input === 'object' && typeof c.input.hint === 'string'
             ? c.input.hint.trim()
             : ''
-        // Grok only advertises input.hint for skills that use `argument-hint:`.
-        // Skills that still use Claude's `arguments:` send input:null — re-read
-        // the skill path when present so SuperOne's slash menu supports both keys.
+        // Grok only fills input.hint for `argument-hint:`. Skills that still use
+        // Claude's `arguments:` arrive with input:null — re-read the skill path
+        // so SuperOne slash menus accept both frontmatter keys.
         if (!hint && c._meta && typeof c._meta === 'object' && typeof c._meta.path === 'string') {
           hint = readArgumentHintFromMarkdownFile(c._meta.path)
         }
         const isSkill = Boolean(
-          c._meta && typeof c._meta === 'object' && typeof c._meta.path === 'string' &&
-          /SKILL\.md$/i.test(c._meta.path),
+          c._meta &&
+            typeof c._meta === 'object' &&
+            ((c._meta as { isSkill?: unknown }).isSkill === true ||
+              (typeof c._meta.path === 'string' && /SKILL\.md$/i.test(c._meta.path))),
         )
         const workflowSource =
           c._meta && typeof c._meta === 'object' && typeof c._meta.workflowSource === 'string'
@@ -299,6 +348,13 @@ export function mapSessionUpdate(
         })
       }
       return [{ type: 'acp_commands', commands }]
+    }
+    case 'current_mode_update': {
+      const modeId = (update as { currentModeId?: string }).currentModeId
+      return [{
+        type: 'permission_mode_change',
+        mode: permissionModeFromAcpCurrentMode(modeId, opts?.yoloBaseline),
+      }]
     }
     default:
       return []

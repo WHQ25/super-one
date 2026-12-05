@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { SessionUpdate } from '@agentclientprotocol/sdk'
 import type { AgentEvent } from '@superone/shared/agent-types'
-import { mapSessionUpdate } from './acp-event-map'
+import { mapSessionUpdate } from '@superone/acp/agent-event-mapper'
 import {
   extractAntigravityElicitationQuestion,
   makeAntigravityElicitationResponse,

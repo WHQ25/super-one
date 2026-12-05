@@ -73,7 +73,9 @@ Search the main log for `[stall]` (500 ms threshold, packaged builds included).
 `main event loop blocked` means the main process stopped every window's input.
 `renderer frame` names the longest scripts as `function@chunk:charPosition` with
 their invoker. `renderer <event> on <target>` splits a slow input into `input`
-(thread busy before the handler), `handler`, and `paint`. No `[stall]` lines
+(thread busy before the handler), `handler`, and `paint`. `renderer scroll on <target>`
+summarizes a janky scroll burst (slow frames over 50 ms, max frame gap, and top scripts)
+with a 5 s cooldown. No `[stall]` lines
 around a freeze point away from both threads, for example toward a remount or a
 blocked control. Main: `src/main/diagnostics/stall-monitor.ts`; renderer:
 `src/renderer/src/lib/stall-monitor.ts`.

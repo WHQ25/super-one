@@ -19,9 +19,32 @@ Last updated: 2026-12-03
 
 | Runtime | Entry | Notes |
 |---|---|---|
-| Desktop sessions | `apps/desktop/src/main/session/backends/acp-backend.ts` | |
-| Core | `packages/acp/src` | `agent-event-mapper.ts`, `permission-map.ts`, `xai-event-map.ts`, `xai-elicit.ts` |
+| Desktop sessions | `apps/desktop/src/main/session/backends/acp-backend.ts`, `apps/desktop/src/main/acp/acp-runtime.ts` | Resident session: steer, fork, cancel fallback, host fs/terminals |
+| Node turns | `packages/acp/src/run-turn.ts` | Spawns one agent process per turn |
+| Protocol layer (both hosts) | `packages/acp/src` | `agent-event-mapper.ts`, `tool-normalization.ts`, `tool-result-map.ts`, `config-map.ts`, `permission-map.ts`, `process.ts`, `xai-event-map.ts`, `xai-state.ts`, `xai-elicit.ts` |
 | Runtime discovery | `packages/runtime/src/harness/grok-runtime.ts` | Resolves `grok` |
+
+### Protocol layer ownership
+
+`packages/acp` owns ACP mapping, tool normalization, config parsing, permission
+mapping, process spawn and xAI notification state. Desktop deep-imports these
+modules (`@superone/acp/<file>`) and keeps only its driver and Electron glue.
+Change ACP protocol behaviour in the package, not in desktop.
+
+Host differences are options, not copies:
+
+| Option | Desktop | Node |
+|---|---|---|
+| `AcpKnownToolCalls` (`MapSessionUpdateOptions.knownToolCalls`) | One per runtime, spanning turn and wake scopes | One per `createAcpAgentEventMapper` |
+| `yoloBaseline` | Tracked Ask/Auto/Always mode | The turn's permission mode |
+| `hostHandlesModelsUpdate`, `hostHandlesInterjections` | `true`: the runtime refreshes the model cache, the backend echoes interjections | unset: the mapper emits `acp_models` and `user_message_appended` |
+| `MapPermissionRequestOptions` | Antigravity raw-input rewrite and security warning (`antigravityPermissionRequestOptions`) | none |
+| `SpawnAcpProcessOptions.log`, `createXaiCorrelationState({ debug })` | Main-process logger | none |
+
+The Antigravity protocol modules, `acp-fs` and `acp-terminals` are still
+desktop-only, so node has no Antigravity runtime bridge, stdout filtering,
+transcripts or usage, and advertises no fs/terminal client capabilities to
+non-Grok agents.
 
 ## Pin locations
 

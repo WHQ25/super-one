@@ -7,6 +7,7 @@ import {
 } from './xai-event-map'
 import {
   XAI_FOLLOW_UPS,
+  XAI_SESSION_INTERJECTION,
   XAI_SESSION_NOTIFICATION,
   XAI_TASK_BACKGROUNDED,
   XAI_TASK_COMPLETED,
@@ -26,6 +27,30 @@ describe('ACP xAI AgentEvent mapping', () => {
       selectedModelId: 'full', models: [
         { id: 'fast', name: 'Fast', description: '' }, { id: 'full', name: 'Full', description: '' },
       ] }])
+  })
+
+  it('echoes a session interjection as a user message', () => {
+    const events = mapXaiStandaloneNotification(XAI_SESSION_INTERJECTION, {
+      sessionId: 's1', text: 'also check the tests', interjectionId: 'ij-1',
+    }, createXaiCorrelationState())
+    expect(events).toEqual([{
+      type: 'user_message_appended',
+      message: expect.objectContaining({
+        id: 'ij-1',
+        role: 'user',
+        content: [{ type: 'text', text: 'also check the tests' }],
+      }),
+    }])
+  })
+
+  it('leaves models/update and interjections to a host that handles them', () => {
+    const ctx = { hostHandlesModelsUpdate: true, hostHandlesInterjections: true }
+    expect(mapXaiStandaloneNotification('x.ai/models/update', {
+      sessionId: 's1', availableModels: [{ modelId: 'fast', name: 'Fast' }],
+    }, createXaiCorrelationState(), ctx)).toEqual([])
+    expect(mapXaiStandaloneNotification(XAI_SESSION_INTERJECTION, {
+      sessionId: 's1', text: 'also check the tests',
+    }, createXaiCorrelationState(), ctx)).toEqual([])
   })
 
   it('parses session notification envelopes and rejects malformed payloads', () => {

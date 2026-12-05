@@ -232,6 +232,12 @@ export interface RelayNodeHostOptions {
     signChallenge(roomId: string, nonceHex: string): string
   }
   onSocket: (socket: NodeSocket) => void
+  onPhoneFrame?: (
+    frame: Record<string, unknown>,
+    send: (payload: unknown) => boolean,
+    bufferedAmount: () => number,
+  ) => void
+  onPhoneDisconnected?: (deviceId?: string) => void
   onStatus?: (connected: boolean) => void
   log?: { info: (message: string) => void; warn: (message: string) => void }
   minDelayMs?: number
@@ -268,6 +274,7 @@ export class RelayNodeHost {
     this.timer = null
     for (const slot of [...this.slots.values()]) slot.close(1001, 'node_stopping')
     this.slots.clear()
+    this.opts.onPhoneDisconnected?.()
     const ws = this.ws
     this.ws = null
     ws?.close(1000, 'stopping')
@@ -306,6 +313,7 @@ export class RelayNodeHost {
       this.ws = null
       for (const slot of this.slots.values()) slot.remoteClose(1006, 'relay_closed')
       this.slots.clear()
+      this.opts.onPhoneDisconnected?.()
       this.opts.onStatus?.(false)
       if (!this.stopped) this.scheduleReconnect()
     })
@@ -333,7 +341,15 @@ export class RelayNodeHost {
         return
       }
       case 'channel': {
-        if (!slotId?.startsWith(NODE_RELAY_SLOT_PREFIX)) return
+        if (!slotId) return
+        if (!slotId.startsWith(NODE_RELAY_SLOT_PREFIX)) {
+          this.opts.onPhoneFrame?.(
+            frame as Record<string, unknown>,
+            (payload) => this.sendPayload(payload),
+            () => this.ws?.bufferedAmount ?? 0,
+          )
+          return
+        }
         let slot = this.slots.get(slotId)
         if (!slot) {
           const hello = frame.msg as { type?: unknown; v?: unknown; meshId?: unknown } | undefined
@@ -343,25 +359,40 @@ export class RelayNodeHost {
         slot.receive(frame as NodeRelayEnvelope)
         return
       }
+      case 'command':
+        if (slotId && !slotId.startsWith(NODE_RELAY_SLOT_PREFIX)) {
+          this.opts.onPhoneFrame?.(
+            frame as Record<string, unknown>,
+            (payload) => this.sendPayload(payload),
+            () => this.ws?.bufferedAmount ?? 0,
+          )
+        }
+        return
       case 'peer_connected':
       case 'peer_disconnected':
         if (slotId) {
           this.slots.get(slotId)?.remoteClose(1001, 'client_left_relay')
           this.slots.delete(slotId)
+          if (frame.type === 'peer_disconnected' && !slotId.startsWith(NODE_RELAY_SLOT_PREFIX)) {
+            this.opts.onPhoneDisconnected?.(slotId)
+          }
         } else if (frame.type === 'peer_disconnected') {
           for (const slot of this.slots.values()) slot.remoteClose(1001, 'client_left_relay')
           this.slots.clear()
+          this.opts.onPhoneDisconnected?.()
         }
     }
   }
 
+  private sendPayload(payload: unknown): boolean {
+    const ws = this.ws
+    if (!ws || ws.readyState !== WebSocket.OPEN) return false
+    ws.send(JSON.stringify(payload))
+    return true
+  }
+
   private openSlot(slotId: string): RelaySlotSocket {
-    const send = (payload: unknown): boolean => {
-      const ws = this.ws
-      if (!ws || ws.readyState !== WebSocket.OPEN) return false
-      ws.send(JSON.stringify(payload))
-      return true
-    }
+    const send = (payload: unknown): boolean => this.sendPayload(payload)
     const slot = new RelaySlotSocket(
       (envelope) => send({ ...envelope, mobileDeviceId: slotId }),
       (code, reason) => {

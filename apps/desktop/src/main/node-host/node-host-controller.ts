@@ -100,7 +100,16 @@ function tailscaleAddress(): string | undefined {
 export function applyNodeHostSettings(
   settings: NodeHostSettings,
   sessions: NodeHostSessionManager,
-  options: { relayUrl?: string; phonePorts?: PhonePorts } = {},
+  options: {
+    relayUrl?: string
+    phonePorts?: PhonePorts
+    onPhoneFrame?: (
+      frame: Record<string, unknown>,
+      send: (payload: unknown) => boolean,
+      bufferedAmount: () => number,
+    ) => void
+    onPhoneDisconnected?: (deviceId?: string) => void
+  } = {},
 ): Promise<NodeHostStatus> {
   const next = transition.then(async () => {
     // The domain serves this desktop's phones too, so it opens whether or not controllers may connect.
@@ -116,7 +125,10 @@ export function applyNodeHostSettings(
       lastError = null
       return nodeHostStatus()
     }
-    if (host && hostPort === port && hostRelayUrl === relayUrl) return nodeHostStatus()
+    if (host && hostPort === port && hostRelayUrl === relayUrl) {
+      host.syncMeshRelay()
+      return nodeHostStatus()
+    }
     await stopHost()
     try {
       void getMachineInfo()
@@ -129,6 +141,8 @@ export function applyNodeHostSettings(
           tailscaleHost: tailscaleAddress(),
           allowRemoteAddress: isPrivateNetworkAddress,
           ...(relayUrl ? { relayUrl } : {}),
+          ...(options.onPhoneFrame ? { onPhoneFrame: options.onPhoneFrame } : {}),
+          ...(options.onPhoneDisconnected ? { onPhoneDisconnected: options.onPhoneDisconnected } : {}),
           onControllersChanged: notifyChanged,
           log: { info: (m) => log.info(m), warn: (m) => log.warn(m) },
         },
@@ -369,6 +383,7 @@ export async function ensureNodeHost(): Promise<void> {
 export async function reconcileNodeHost(): Promise<void> {
   await transition
   if (!host || !setHostEnabled) return
+  host.syncMeshRelay()
   if (nodeHostStaysUp({
     holdOpen: holdOpen(),
     controllerCount: host.controllers().length,

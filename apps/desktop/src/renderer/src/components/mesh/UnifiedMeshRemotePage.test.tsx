@@ -111,6 +111,17 @@ describe('UnifiedMeshRemotePage', () => {
     expect(screen.getByText('123456')).toBeInTheDocument()
   })
 
+  it('adds a phone with a QR code and without showing the confirmation code', async () => {
+    const user = userEvent.setup()
+    render(<UnifiedMeshRemotePage />)
+    await screen.findByText('My Mac')
+    await user.click(screen.getByRole('button', { name: 'Add Device' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Add Phone' }))
+
+    await waitFor(() => expect(window.app.startMeshAdmit).toHaveBeenCalledWith('phone'))
+    expect(screen.queryByText('123456')).not.toBeInTheDocument()
+  })
+
   it('joins an SSH host to the mesh after adding it', async () => {
     const user = userEvent.setup()
     render(<UnifiedMeshRemotePage />)

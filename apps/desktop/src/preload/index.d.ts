@@ -597,7 +597,7 @@ interface AppAPI extends WindowLayoutAPI {
   /** Make an archived mesh profile active; the active mesh is archived. */
   switchMeshProfile(meshId: string): Promise<import('@superone/shared/mesh/devices-view').MeshDevicesSnapshot>
   forgetMeshProfile(meshId: string): Promise<import('@superone/shared/mesh/devices-view').MeshDevicesSnapshot>
-  startMeshAdmit(): Promise<import('@superone/shared/mesh/devices-view').MeshAdmitSession>
+  startMeshAdmit(kind?: 'phone' | 'desktop'): Promise<import('@superone/shared/mesh/devices-view').MeshAdmitSession>
   cancelMeshAdmit(): Promise<void>
   onMeshAdmitEvent(callback: (event: import('@superone/shared/mesh/devices-view').MeshAdmitEvent) => void): () => void
   joinMesh(input: import('@superone/shared/mesh/devices-view').MeshJoinInput): Promise<import('@superone/shared/mesh/devices-view').MeshDevicesSnapshot>

@@ -66,7 +66,7 @@ export async function savePairings(kv: Kv, pairings: SavedPairing[]): Promise<vo
 }
 
 export function upsertPairing(list: SavedPairing[], next: SavedPairing): SavedPairing[] {
-  const i = list.findIndex((p) => p.id === next.id || (p.relayUrl === next.relayUrl && p.secret === next.secret))
+  const i = list.findIndex((p) => p.id === next.id || (p.secret !== '' && p.relayUrl === next.relayUrl && p.secret === next.secret))
   if (i < 0) return [...list, next]
   const copy = list.slice()
   copy[i] = { ...copy[i], ...next }

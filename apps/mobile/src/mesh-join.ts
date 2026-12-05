@@ -1,8 +1,12 @@
 import {
   ed25519Key,
+  joinOrderedPairRoom,
   joinPairRoom,
+  orderedPairJoinCandidates,
+  parsePairQrEndpoints,
   readPairQr,
   sha256Hex,
+  type HostPortEndpoint,
   type Kv,
   type OpenPairRoomSocket,
 } from '@superone/relay-client'
@@ -18,6 +22,8 @@ export interface PhoneMeshJoinQr {
   to: string
   serverPublicKey: Uint8Array
   code: string
+  lans: HostPortEndpoint[]
+  tailscale: HostPortEndpoint[]
 }
 
 export function parsePhoneMeshJoinQr(raw: string): PhoneMeshJoinQr {
@@ -29,8 +35,9 @@ export function parsePhoneMeshJoinQr(raw: string): PhoneMeshJoinQr {
   if (!meshId || !to) throw new Error('QR is missing the mesh')
   const serverPublicKey = /^[0-9a-f]{64}$/i.test(server) ? hexToBytes(server) : null
   if (!serverPublicKey || serverPublicKey.length !== 32) throw new Error('QR server key is invalid')
-  if (!/^\d{6}$/.test(code)) throw new Error('confirmation code must be six digits')
-  return { channelId, tempKeyHex, relayUrl, meshId, to, serverPublicKey, code }
+  if (!/^[A-Za-z0-9_-]{6,128}$/.test(code)) throw new Error('confirmation code is invalid')
+  const { lans, tailscale } = parsePairQrEndpoints(params)
+  return { channelId, tempKeyHex, relayUrl, meshId, to, serverPublicKey, code, lans, tailscale }
 }
 
 /** A desktop of the joined mesh, which this phone can dial by its relay room. */
@@ -83,7 +90,8 @@ export async function startPhoneMeshJoin(opts: {
   environmentId?: string
   kv?: Kv
   timeoutMs?: number
-}): Promise<{ code: string; done: Promise<{ desktops: PhoneMeshDesktop[] }> }> {
+  checkLan?: (host: string, port: number) => Promise<boolean>
+}): Promise<{ code: string; done: Promise<{ desktops: PhoneMeshDesktop[]; lanHostPort?: string }> }> {
   const existing = await readStoredPhoneMeshKeyPair(opts.qr.meshId, opts.kv)
   const member = existing ?? ed25519Key().keygen()
   // Offered so the owner can make this phone an admin; kept in the secure store.
@@ -102,8 +110,8 @@ export async function startPhoneMeshJoin(opts: {
     rosterKey: bytesToHex(rosterKeyPair.publicKey),
   }
   const signature = bytesToBase64Url(ed25519Key().sign(meshSigningBytes({ typ: 'join', ...body }), member.secretKey))
-  const room = joinPairRoom<{ desktops: PhoneMeshDesktop[] }>({
-    relayUrl: opts.qr.relayUrl,
+  const dialRoom = (baseUrl: string, lanHostPort?: string) => joinPairRoom<{ desktops: PhoneMeshDesktop[]; lanHostPort?: string }>({
+    relayUrl: baseUrl,
     channelId: opts.qr.channelId,
     tempKeyHex: opts.qr.tempKeyHex,
     role: 'mobile',
@@ -134,10 +142,22 @@ export async function startPhoneMeshJoin(opts: {
         rosterKeyPair,
         ...(rosterHead ? { rosterHead } : {}),
       }, opts.kv).then(
-        () => settle({ ok: true, value: { desktops: (verified.desktops ?? []).filter((desktop) => desktop.publicKey !== publicKey) } }),
+        () => settle({
+          ok: true,
+          value: {
+            desktops: (verified.desktops ?? []).filter((desktop) => desktop.publicKey !== publicKey),
+            ...(lanHostPort ? { lanHostPort } : {}),
+          },
+        }),
         (error) => settle({ ok: false, error }),
       )
     },
   })
-  return { code: opts.qr.code, done: room.done }
+  const candidates = await orderedPairJoinCandidates(
+    { lans: opts.qr.lans ?? [], tailscale: opts.qr.tailscale ?? [], relayUrl: opts.qr.relayUrl },
+    opts.checkLan,
+  )
+  const done = joinOrderedPairRoom(candidates, (candidate) => dialRoom(candidate.url, candidate.lanHostPort).done)
+    .then(({ result }) => result)
+  return { code: opts.qr.code, done }
 }

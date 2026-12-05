@@ -1412,7 +1412,7 @@ export function MobileApp() {
         const activeDeviceId = deviceId || await loadOrCreateMobileId()
         if (!deviceId) setDeviceId(activeDeviceId)
         pairingCancelledRef.current = false
-        const { code: c, done } = await startPhoneMeshJoin({
+        const { done } = await startPhoneMeshJoin({
           qr,
           name: getMobileDeviceName(),
           environmentId: activeDeviceId,
@@ -1422,14 +1422,15 @@ export function MobileApp() {
             return socket as never
           },
         })
-        setCode(c)
-        setStatus('')
-        const { desktops } = await done
+        setCode(null)
+        setStatus(t('Joining mesh…'))
+        const { desktops, lanHostPort } = await done
         pairingSocketRef.current = null
         setCode(null)
         // Every desktop serves a relay room named by its key: remember each, so this
         // phone dials it directly rather than through the desktop it joined by (§9).
         await addPhoneMeshTargets(qr.meshId, desktops)
+        const targetName = desktops.find((desktop) => desktop.key.toLowerCase() === qr.to.toLowerCase())?.name
         for (const desktop of desktops) {
           if (desktop.key === qr.to) continue
           await rememberPairing({ id: desktop.key, relayUrl: qr.relayUrl, secret: '', keyId: `mesh:${desktop.key.slice(0, 16)}`, roomId: desktop.key, desktopDeviceId: desktop.key, hostName: desktop.name })
@@ -1441,9 +1442,11 @@ export function MobileApp() {
           secret: '',
           keyId: meshLink.credential.keyId,
           roomId: qr.to,
+          lan: lanHostPort,
           desktopDeviceId: qr.to,
+          hostName: targetName,
         })
-        await connectWithLink(qr.relayUrl, meshLink, undefined, undefined, qr.to)
+        await connectWithLink(qr.relayUrl, meshLink, lanHostPort, targetName, qr.to)
         return
       }
       const json = JSON.parse(raw) as { relayUrl?: string; url?: string; secret?: string; keyId?: string; roomId?: string }

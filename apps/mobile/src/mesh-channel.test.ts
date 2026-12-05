@@ -208,4 +208,130 @@ describe('mobile mesh dial', () => {
     expect(await kv.get(PHONE_MESH_CHANNEL_KEY)).toBeNull()
     expect(await kv.get(EXPERIMENTAL_MESH_STORAGE_KEY)).toBeNull()
   })
+
+  it('prefers reachable LAN over relay when joining mesh and returns lanHostPort', async () => {
+    const kv = memoryKv()
+    const relay = fakePairRoom()
+    const dialedUrls: string[] = []
+    const desktop = joinPairRoom<void>({
+      relayUrl: 'ws://192.168.1.50:8443',
+      channelId: 'c0ffee',
+      tempKeyHex: ROOM_KEY,
+      role: 'desktop',
+      openSocket: relay.open,
+      timeoutMs: 2_000,
+      onFrame: (frame, settle) => {
+        if (frame.type !== 'mesh_join' || !frame.body) return
+        desktop.send('mesh_roster', {
+          document: {
+            meshId: 'mesh-joined',
+            records: [{ typ: 'entry', meshId: 'mesh-joined', key: frame.body.key, publicKey: frame.body.publicKey, sig: 'signed-entry' }],
+          },
+          adminFingerprint: 'admin',
+        })
+        settle({ ok: true, value: undefined })
+      },
+    })
+    relay.sockets.desktop!.onopen?.()
+    const qr = parsePhoneMeshJoinQr(`${meshQr()}&lan=192.168.1.50%3A8443`)
+    const phone = await startPhoneMeshJoin({
+      qr,
+      kv,
+      timeoutMs: 2_000,
+      checkLan: async (host, port) => host === '192.168.1.50' && port === 8443,
+      openSocket: (url) => {
+        dialedUrls.push(url)
+        return relay.open(url)
+      },
+    })
+    relay.sockets.mobile!.onopen?.()
+    const result = await phone.done
+    expect(dialedUrls[0]).toMatch(/^ws:\/\/192\.168\.1\.50:8443\/pair\?/)
+    expect(result.lanHostPort).toBe('192.168.1.50:8443')
+  })
+
+  it('falls back from unreachable LAN to Tailscale before Relay', async () => {
+    const kv = memoryKv()
+    const relay = fakePairRoom()
+    const dialedUrls: string[] = []
+    const desktop = joinPairRoom<void>({
+      relayUrl: 'ws://100.64.0.2:8443',
+      channelId: 'c0ffee',
+      tempKeyHex: ROOM_KEY,
+      role: 'desktop',
+      openSocket: relay.open,
+      timeoutMs: 2_000,
+      onFrame: (frame, settle) => {
+        if (frame.type !== 'mesh_join' || !frame.body) return
+        desktop.send('mesh_roster', {
+          document: {
+            meshId: 'mesh-joined',
+            records: [{ typ: 'entry', meshId: 'mesh-joined', key: frame.body.key, publicKey: frame.body.publicKey, sig: 'signed-entry' }],
+          },
+          adminFingerprint: 'admin',
+        })
+        settle({ ok: true, value: undefined })
+      },
+    })
+    relay.sockets.desktop!.onopen?.()
+    const qr = parsePhoneMeshJoinQr(`${meshQr()}&lan=192.168.1.50%3A8443&tailscale=100.64.0.2%3A8443`)
+    const phone = await startPhoneMeshJoin({
+      qr,
+      kv,
+      timeoutMs: 2_000,
+      checkLan: async (host) => host === '100.64.0.2',
+      openSocket: (url) => {
+        dialedUrls.push(url)
+        return relay.open(url)
+      },
+    })
+    relay.sockets.mobile!.onopen?.()
+    const result = await phone.done
+    expect(dialedUrls[0]).toMatch(/^ws:\/\/100\.64\.0\.2:8443\/pair\?/)
+    expect(result.lanHostPort).toBe('100.64.0.2:8443')
+  })
+
+  it('parses and joins a LAN-only mesh QR without any relay parameter', async () => {
+    const kv = memoryKv()
+    const relay = fakePairRoom()
+    const dialedUrls: string[] = []
+    const desktop = joinPairRoom<void>({
+      relayUrl: 'ws://192.168.1.50:8443',
+      channelId: 'c0ffee',
+      tempKeyHex: ROOM_KEY,
+      role: 'desktop',
+      openSocket: relay.open,
+      timeoutMs: 2_000,
+      onFrame: (frame, settle) => {
+        if (frame.type !== 'mesh_join' || !frame.body) return
+        desktop.send('mesh_roster', {
+          document: {
+            meshId: 'mesh-joined',
+            records: [{ typ: 'entry', meshId: 'mesh-joined', key: frame.body.key, publicKey: frame.body.publicKey, sig: 'signed-entry' }],
+          },
+          adminFingerprint: 'admin',
+        })
+        settle({ ok: true, value: undefined })
+      },
+    })
+    relay.sockets.desktop!.onopen?.()
+    const qrNoRelay = `superone://mesh?channel=c0ffee&key=${ROOM_KEY}&mesh=mesh-joined&to=${'aa'.repeat(32)}&server=${'bb'.repeat(32)}&code=482910&lan=192.168.1.50%3A8443`
+    const parsed = parsePhoneMeshJoinQr(qrNoRelay)
+    expect(parsed.relayUrl).toBe('')
+    const phone = await startPhoneMeshJoin({
+      qr: parsed,
+      kv,
+      timeoutMs: 2_000,
+      checkLan: async () => true,
+      openSocket: (url) => {
+        dialedUrls.push(url)
+        return relay.open(url)
+      },
+    })
+    relay.sockets.mobile!.onopen?.()
+    const result = await phone.done
+    expect(dialedUrls).toHaveLength(1)
+    expect(dialedUrls[0]).toMatch(/^ws:\/\/192\.168\.1\.50:8443\/pair\?/)
+    expect(result.lanHostPort).toBe('192.168.1.50:8443')
+  })
 })

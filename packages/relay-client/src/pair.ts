@@ -1,6 +1,6 @@
 import { decryptPayload, encryptPayload, hexToByteArray } from './crypto'
 import type { ChannelCredential } from './secure-channel'
-import { generatePairCode, joinPairRoom, pairRoomUrl, type OpenPairRoomSocket } from './pair-room'
+import { generatePairCode, joinPairRoom, pairRoomUrl, parsePairQrEndpoints, type OpenPairRoomSocket } from './pair-room'
 
 export type PairQr = {
   channelId: string
@@ -34,13 +34,16 @@ export function readPairQr(raw: string, host: string): {
   const channelId = params.get('channel') ?? ''
   const tempKeyHex = params.get('key') ?? ''
   const relayUrl = params.get('relay') ?? ''
-  if (!channelId || !tempKeyHex || !relayUrl) {
+  const { lans, tailscale } = parsePairQrEndpoints(params)
+  if (!channelId || !tempKeyHex || (!relayUrl && lans.length === 0 && tailscale.length === 0)) {
     throw new Error('QR is missing channel, key, deviceId, or relay')
   }
   if (!/^[0-9a-f]{64}$/i.test(tempKeyHex)) throw new Error('QR pairing key is invalid')
-  const relay = new URL(relayUrl)
-  if (relay.protocol !== 'ws:' && relay.protocol !== 'wss:') {
-    throw new Error('QR relay URL must use ws or wss')
+  if (relayUrl) {
+    const relay = new URL(relayUrl)
+    if (relay.protocol !== 'ws:' && relay.protocol !== 'wss:') {
+      throw new Error('QR relay URL must use ws or wss')
+    }
   }
   return { params, channelId, tempKeyHex, relayUrl }
 }

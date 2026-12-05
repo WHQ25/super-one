@@ -52,4 +52,21 @@ describe('mesh route choice', () => {
     ])
     expect(chooseMeshRoute(links, 'phone', 'tablet')).toMatchObject({ path: ['phone', 'desk', 'tablet'], relayLegs: 2 })
   })
+
+  it('prefers lan over tailscale and ssh, and breaks ties between tailscale and ssh by latency', () => {
+    const links: MeshLink[] = [
+      { a: 'A', b: 'B', kind: 'relay' },
+      { a: 'A', b: 'B', kind: 'tailscale' },
+      { a: 'A', b: 'B', kind: 'ssh' },
+      { a: 'A', b: 'B', kind: 'lan' },
+    ]
+    expect(chooseMeshRoute(links, 'A', 'B')).toMatchObject({ kindCost: 0, relayLegs: 0 })
+
+    const noLan: MeshLink[] = [
+      { a: 'A', b: 'B', kind: 'relay' },
+      { a: 'A', b: 'B', kind: 'tailscale', latencyMs: 25 },
+      { a: 'A', b: 'B', kind: 'ssh', latencyMs: 10 },
+    ]
+    expect(chooseMeshRoute(noLan, 'A', 'B')).toMatchObject({ kindCost: 1, latencyMs: 10 })
+  })
 })

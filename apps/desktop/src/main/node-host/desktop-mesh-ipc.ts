@@ -43,6 +43,31 @@ import { setMeshMemberBlocks, writeMeshDisabledCapabilities } from '@superone/ru
 import { currentDesktopDomain, ensureNodeHost, reconcileNodeHost } from './node-host-controller'
 import { desktopNodeHostPaths } from './paths'
 
+type MeshLanPairRegister = (
+  channelId: string,
+  tempKeyHex: string,
+  onFrame: (
+    frame: { type: string; body?: Record<string, unknown> },
+    reply: (type: string, body?: Record<string, unknown>) => void,
+  ) => void,
+) => () => void
+
+let meshLanBridge: {
+  getLanEndpoints: () => string[]
+  getTailscaleEndpoints?: () => string[]
+  registerLanPair: MeshLanPairRegister
+  onMeshChanged?: () => void
+} | null = null
+
+export function configureMeshLanBridge(bridge: {
+  getLanEndpoints: () => string[]
+  getTailscaleEndpoints?: () => string[]
+  registerLanPair: MeshLanPairRegister
+  onMeshChanged?: () => void
+}): void {
+  meshLanBridge = bridge
+}
+
 function localDesktopName(): string {
   return hostname().replace(/\.local$/i, '')
 }
@@ -75,6 +100,7 @@ export async function ensureDesktopMesh(): Promise<MeshDevicesSnapshot> {
     createMesh(nodeHome, { name, kind: 'desktop' })
   }
   await ensureNodeHost().catch(() => {})
+  meshLanBridge?.onMeshChanged?.()
   return readMeshDevicesView(nodeHome, name)
 }
 
@@ -84,6 +110,7 @@ export async function createDesktopMesh(): Promise<MeshDevicesSnapshot> {
   const name = localDesktopName()
   createMesh(nodeHome, { name, kind: 'desktop' })
   await ensureNodeHost().catch(() => {})
+  meshLanBridge?.onMeshChanged?.()
   return readMeshDevicesView(nodeHome, name)
 }
 
@@ -272,6 +299,7 @@ export function forgetDesktopMeshProfile(meshId: string): MeshDevicesSnapshot {
 
 async function openAdmitRoom(opts: {
   relayUrl: string
+  kind?: 'phone' | 'desktop'
   onEvent: (event: MeshAdmitEvent) => void
 }): Promise<ReturnType<typeof openDesktopMeshAdmitRoom>> {
   assertMeshFeatureEnabled()
@@ -283,6 +311,12 @@ async function openAdmitRoom(opts: {
   return openDesktopMeshAdmitRoom({
     nodeHome,
     relayUrl: opts.relayUrl,
+    ...(opts.kind ? { kind: opts.kind } : {}),
+    ...(meshLanBridge ? {
+      lanEndpoints: meshLanBridge.getLanEndpoints(),
+      tailscaleEndpoints: meshLanBridge.getTailscaleEndpoints?.() ?? [],
+      registerLanPair: meshLanBridge.registerLanPair,
+    } : {}),
     onEvent: opts.onEvent,
     onAdmitted: () => {
       void ensureNodeHost().catch(() => {})
@@ -292,6 +326,7 @@ async function openAdmitRoom(opts: {
 
 export async function startDesktopMeshAdmit(opts: {
   relayUrl: string
+  kind?: 'phone' | 'desktop'
   onEvent: (event: MeshAdmitEvent) => void
 }): Promise<MeshAdmitSession> {
   return (await openAdmitRoom(opts)).session

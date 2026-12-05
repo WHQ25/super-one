@@ -35,6 +35,12 @@ export interface DesktopNodeHostListen {
   /** Relay broker (`wss://…`) that carries the channel when devices are not on one network. */
   relayUrl?: string
   onRelayStatus?: (connected: boolean) => void
+  onPhoneFrame?: (
+    frame: Record<string, unknown>,
+    send: (payload: unknown) => boolean,
+    bufferedAmount: () => number,
+  ) => void
+  onPhoneDisconnected?: (deviceId?: string) => void
   /** A controller paired or was removed. */
   onControllersChanged?: () => void
   log?: { info: (message: string) => void; warn: (message: string) => void }
@@ -67,14 +73,19 @@ function controllerLeases(leases: ControlLeaseService): RpcContext['leases'] {
  * the relay. Stopping it leaves the domain (and the phones it serves) up.
  */
 export class DesktopNodeHost {
+  private meshRelayRoomId: string | null
+
   private constructor(
     readonly domain: DesktopDomain,
     private readonly server: NodeServerHandle,
     private readonly channelRoot: string,
     private readonly listen: DesktopNodeHostListen,
     private readonly relay: RelayNodeHost | null,
-    private readonly meshRelay: RelayNodeHost | null,
-  ) {}
+    private meshRelay: RelayNodeHost | null,
+    meshRelayRoomId: string | null,
+  ) {
+    this.meshRelayRoomId = meshRelayRoomId
+  }
 
   static async start(domain: DesktopDomain, listen: DesktopNodeHostListen): Promise<DesktopNodeHost> {
     const { identity, auth } = domain
@@ -150,11 +161,13 @@ export class DesktopNodeHost {
           roomId: meshOwnerInfo.roomId,
           meshOwner: meshOwnerInfo.meshOwner,
           onSocket: (socket) => server.acceptChannelSocket(socket),
+          onPhoneFrame: listen.onPhoneFrame,
+          onPhoneDisconnected: listen.onPhoneDisconnected,
           log: listen.log,
         })
       : null
     meshRelay?.start()
-    return new DesktopNodeHost(domain, server, channelRoot, listen, relay, meshRelay)
+    return new DesktopNodeHost(domain, server, channelRoot, listen, relay, meshRelay, meshOwnerInfo?.roomId ?? null)
   }
 
   get identity(): NodeIdentity {
@@ -254,9 +267,38 @@ export class DesktopNodeHost {
     return this.auth.hasLivePairingToken()
   }
 
+  syncMeshRelay(): void {
+    const meshOwnerInfo = this.listen.relayUrl && this.domain.experimentalMeshEnabled() && meshStatus(this.domain.nodeHome).inMesh
+      ? createMeshRelayOwner(this.identity)
+      : null
+    if (!meshOwnerInfo) {
+      if (this.meshRelay) {
+        this.meshRelay.stop()
+        this.meshRelay = null
+        this.meshRelayRoomId = null
+      }
+      return
+    }
+    if (this.meshRelay && this.meshRelayRoomId === meshOwnerInfo.roomId) return
+    this.meshRelay?.stop()
+    this.meshRelayRoomId = meshOwnerInfo.roomId
+    this.meshRelay = new RelayNodeHost({
+      relayUrl: this.listen.relayUrl!,
+      roomId: meshOwnerInfo.roomId,
+      meshOwner: meshOwnerInfo.meshOwner,
+      onSocket: (socket) => this.server.acceptChannelSocket(socket),
+      onPhoneFrame: this.listen.onPhoneFrame,
+      onPhoneDisconnected: this.listen.onPhoneDisconnected,
+      log: this.listen.log,
+    })
+    this.meshRelay.start()
+  }
+
   async stop(): Promise<void> {
     this.relay?.stop()
     this.meshRelay?.stop()
+    this.meshRelay = null
+    this.meshRelayRoomId = null
     this.auth.onRevoke = null
     this.auth.onPaired = null
     // No controller can answer a Host Action until the listener is back.

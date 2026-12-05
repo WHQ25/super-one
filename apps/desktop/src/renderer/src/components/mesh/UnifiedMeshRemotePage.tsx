@@ -146,7 +146,7 @@ export function UnifiedMeshRemotePage() {
     setAdmitKind(kind)
     setAdmitState({ step: 'starting' })
     try {
-      const session = await window.app.startMeshAdmit()
+      const session = await window.app.startMeshAdmit(kind)
       setAdmitState({ step: 'ready', session })
     } catch (err) {
       setAdmitState({

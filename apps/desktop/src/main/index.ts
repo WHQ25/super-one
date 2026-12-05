@@ -1564,9 +1564,59 @@ async function applyNodeHostSettings(settings: AppSettings): Promise<void> {
   const phoneMesh = await import('./remote/phone-mesh-accept')
   phoneMesh.bindPhoneMeshDomain(domain)
   remoteCallbacks.phoneMesh = () => phoneMesh.currentPhoneMeshAccept()
+  remoteCallbacks.meshRoomId = () => {
+    if (readAppSettings().experimentalMeshEnabled !== true) return null
+    return domain.identity.publicKeyFingerprint
+  }
+  const { configureMeshLanBridge } = await import('./node-host/desktop-mesh-ipc')
+  const { decryptPayload, encryptPayload } = await import('@superone/relay-client')
+  configureMeshLanBridge({
+    getLanEndpoints: () => remoteControlService.getLanEndpoints(),
+    getTailscaleEndpoints: () => remoteControlService.getTailscaleEndpoints(),
+    onMeshChanged: () => { void remoteControlService.refreshMeshLanAdvertiser() },
+    registerLanPair: (channelId, tempKeyHex, onFrame) => {
+      const key = Buffer.from(tempKeyHex, 'hex')
+      remoteControlService.setLanPairHandler((ws, incomingChannel) => {
+        if (incomingChannel !== channelId) return false
+        ws.on('message', (raw) => {
+          let parsed: { type?: unknown; data?: unknown }
+          try {
+            parsed = JSON.parse(raw.toString()) as { type?: unknown; data?: unknown }
+          } catch {
+            return
+          }
+          if (typeof parsed.type !== 'string') return
+          let body: Record<string, unknown> | undefined
+          if (typeof parsed.data === 'string') {
+            try {
+              const opened = decryptPayload(key, parsed.data)
+              if (!opened || typeof opened !== 'object') return
+              body = opened as Record<string, unknown>
+            } catch {
+              return
+            }
+          }
+          onFrame({ type: parsed.type, body }, (type, replyBody) => {
+            if (ws.readyState !== 1) return
+            ws.send(JSON.stringify(replyBody ? { type, data: encryptPayload(key, replyBody) } : { type }))
+          })
+        })
+        return true
+      })
+      return () => remoteControlService.setLanPairHandler(null)
+    },
+  })
+  void remoteControlService.refreshMeshLanAdvertiser()
   const { openPhoneConnection } = await import('./node-host/phone-endpoint')
   nativePhoneOpen = link => openPhoneConnection(domain, link)
-  await apply(settings, sessionManager, { relayUrl: readRemoteConfig()?.relayUrl || __CF_RELAY_URL__, phonePorts })
+  await apply(settings, sessionManager, {
+    relayUrl: readRemoteConfig()?.relayUrl || __CF_RELAY_URL__,
+    phonePorts,
+    onPhoneFrame: (frame, send, bufferedAmount) => {
+      void remoteControlService.handleMeshPhoneFrame(frame, send, bufferedAmount)
+    },
+    onPhoneDisconnected: (deviceId) => remoteControlService.dropMeshPhoneLinks(deviceId),
+  })
 }
 
 async function applyAppSettingsPatch(patch: AppSettingsPatch): Promise<AppSettings> {
@@ -5241,9 +5291,10 @@ function registerIpcHandlers(): void {
     (await import('./node-host/desktop-mesh-ipc')).switchDesktopMeshProfile(String(meshId ?? '')))
   ipcMain.handle(AgentIpcChannels.MESH_FORGET_PROFILE, async (_e, meshId: unknown) =>
     (await import('./node-host/desktop-mesh-ipc')).forgetDesktopMeshProfile(String(meshId ?? '')))
-  ipcMain.handle(AgentIpcChannels.MESH_START_ADMIT, async () =>
+  ipcMain.handle(AgentIpcChannels.MESH_START_ADMIT, async (_e, kind: unknown) =>
     (await import('./node-host/desktop-mesh-ipc')).startDesktopMeshAdmit({
       relayUrl: readRemoteConfig()?.relayUrl || __CF_RELAY_URL__,
+      ...(kind === 'phone' || kind === 'desktop' ? { kind } : {}),
       onEvent: (event) => safeSend(AgentIpcChannels.MESH_ADMIT_EVENT, event),
     }))
   ipcMain.handle(AgentIpcChannels.MESH_CANCEL_ADMIT, async () =>

@@ -65,6 +65,35 @@ describe('desktop-mesh-admit and mesh-preferences', () => {
     expect(link).not.toContain('code=')
     expect(() => parseMeshJoinInput({ inviteUrl: link })).toThrow(/six digits/)
     expect(parseMeshJoinInput({ inviteUrl: link, code: '482910' }).code).toBe('482910')
+
+    const withLan = buildMeshInviteUrl({
+      relayUrl: 'wss://relay.superone.dev',
+      channelId: 'room-1',
+      tempKeyHex: 'ab'.repeat(32),
+      meshId: '11'.repeat(32),
+      to: '11'.repeat(32),
+      serverPublicKeyHex: '22'.repeat(32),
+      lans: ['192.168.1.10:8443', '10.0.0.5:8443'],
+      tailscale: ['100.64.0.1:8443'],
+    })
+    const parsedLan = new URL(withLan)
+    expect(parsedLan.searchParams.getAll('lan')).toEqual(['192.168.1.10:8443', '10.0.0.5:8443'])
+    expect(parsedLan.searchParams.getAll('tailscale')).toEqual(['100.64.0.1:8443'])
+    const parsedDesktop = parseMeshJoinInput({ inviteUrl: withLan, code: '482910' })
+    expect(parsedDesktop.lans).toEqual([{ host: '192.168.1.10', port: 8443 }, { host: '10.0.0.5', port: 8443 }])
+    expect(parsedDesktop.tailscale).toEqual([{ host: '100.64.0.1', port: 8443 }])
+
+    const lanOnlyUrl = buildMeshInviteUrl({
+      relayUrl: '',
+      channelId: 'room-1',
+      tempKeyHex: 'ab'.repeat(32),
+      meshId: '11'.repeat(32),
+      to: '11'.repeat(32),
+      serverPublicKeyHex: '22'.repeat(32),
+      lans: ['192.168.1.10:8443'],
+    })
+    expect(lanOnlyUrl).not.toContain('relay=')
+    expect(parseMeshJoinInput({ inviteUrl: lanOnlyUrl, code: '482910' }).lans).toEqual([{ host: '192.168.1.10', port: 8443 }])
   })
 
   it('persists valid disabled capabilities in mesh-preferences.json', () => {

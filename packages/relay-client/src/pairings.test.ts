@@ -20,4 +20,12 @@ describe('pairings persist', () => {
     expect(upsertPairing(list, { ...a, hostName: 'Desk' })[0].hostName).toBe('Desk')
     expect(upsertPairing(list, { id: '2', relayUrl: 'wss://r', secret: 's', lan: 'h:1' })).toHaveLength(1)
   })
+
+  it('keeps distinct mesh pairings with empty secret on the same relay', () => {
+    const first = { id: 'mesh-a', relayUrl: 'wss://r', secret: '', keyId: 'mesh:a', roomId: 'mesh-a', hostName: 'Mac A' }
+    const second = { id: 'mesh-b', relayUrl: 'wss://r', secret: '', keyId: 'mesh:b', roomId: 'mesh-b', hostName: 'Mac B' }
+    const list = upsertPairing(upsertPairing([], first), second)
+    expect(list).toHaveLength(2)
+    expect(list.map((p) => p.hostName)).toEqual(['Mac A', 'Mac B'])
+  })
 })

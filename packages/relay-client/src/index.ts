@@ -64,8 +64,18 @@ export {
   startPairingHandshake,
 } from './pair'
 export type { PairQr, PairResult } from './pair'
-export { generatePairCode, joinPairRoom, newPairRoomKeys, PAIR_ROOM_TIMEOUT_MS } from './pair-room'
-export type { OpenPairRoomSocket, PairRoom, PairRoomFrame, PairRoomSocket } from './pair-room'
+export {
+  formatEndpointHostPort,
+  generatePairCode,
+  joinOrderedPairRoom,
+  joinPairRoom,
+  newPairRoomKeys,
+  orderedPairJoinCandidates,
+  PAIR_ROOM_TIMEOUT_MS,
+  parsePairQrEndpoints,
+  pickReachableEndpoint,
+} from './pair-room'
+export type { HostPortEndpoint, OpenPairRoomSocket, PairJoinCandidate, PairRoom, PairRoomFrame, PairRoomSocket } from './pair-room'
 export {
   DESKTOP_PAIR_FRAMES,
   DesktopPairRejectedError,

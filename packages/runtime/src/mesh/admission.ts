@@ -59,7 +59,7 @@ export function signMeshJoin(privateKeyPem: string, body: MeshJoinBody): string 
 export function acceptMeshJoin(nodeHome: string, signed: MeshJoinBody & { signature: string }): { status: MeshStatus; entry: MeshEntry } {
   const { signature, ...rawBody } = signed
   const body = joinBodyFields(rawBody)
-  if (!/^\d{6}$/.test(body.code)) throw new Error('confirmation code must be six digits')
+  if (!/^[A-Za-z0-9_-]{6,128}$/.test(body.code)) throw new Error('confirmation code is invalid')
   const raw = hexToBytes(body.publicKey)
   if (!raw || raw.length !== 32) throw new Error('invalid public key')
   const fingerprint = createHash('sha256').update(raw).digest('hex')

@@ -2045,8 +2045,8 @@ const appAPI = {
     ipcRenderer.invoke(AgentIpcChannels.MESH_SWITCH_PROFILE, meshId),
   forgetMeshProfile: (meshId: string) =>
     ipcRenderer.invoke(AgentIpcChannels.MESH_FORGET_PROFILE, meshId),
-  startMeshAdmit: () =>
-    ipcRenderer.invoke(AgentIpcChannels.MESH_START_ADMIT),
+  startMeshAdmit: (kind?: 'phone' | 'desktop') =>
+    ipcRenderer.invoke(AgentIpcChannels.MESH_START_ADMIT, kind),
   cancelMeshAdmit: () =>
     ipcRenderer.invoke(AgentIpcChannels.MESH_CANCEL_ADMIT),
   onMeshAdmitEvent: (callback: (event: unknown) => void) => {

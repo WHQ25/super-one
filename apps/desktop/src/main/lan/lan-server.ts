@@ -62,6 +62,8 @@ interface ClientState {
 export class LanServer {
   private httpServer: Server | null = null
   private wss: WebSocketServer | null = null
+  private pairWss: WebSocketServer | null = null
+  private pairHandler: ((ws: WebSocket, channelId: string) => boolean) | null = null
   private clients = new Map<WebSocket, ClientState>()
 
   constructor(private readonly callbacks: LanServerCallbacks) {}
@@ -102,9 +104,29 @@ export class LanServer {
     httpServer.prependListener('connection', (socket) => {
       if (!isPrivateNetworkAddress(socket.remoteAddress)) socket.destroy()
     })
-    const wss = new WebSocketServer({ server: httpServer, path: '/ws' })
+    const wss = new WebSocketServer({ noServer: true })
+    const pairWss = new WebSocketServer({ noServer: true })
 
     wss.on('connection', (ws) => this.handleConnection(ws))
+    httpServer.on('upgrade', (req, socket, head) => {
+      const url = new URL(req.url ?? '/', 'http://localhost')
+      if (url.pathname === '/ws') {
+        wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req))
+        return
+      }
+      if (url.pathname === '/pair') {
+        const channelId = url.searchParams.get('channel') ?? ''
+        if (!this.pairHandler || !channelId) {
+          socket.destroy()
+          return
+        }
+        pairWss.handleUpgrade(req, socket, head, (ws) => {
+          if (!this.pairHandler?.(ws, channelId)) ws.close(1008, 'unknown_channel')
+        })
+        return
+      }
+      socket.destroy()
+    })
 
     await new Promise<void>((resolve, reject) => {
       httpServer.once('error', reject)
@@ -116,6 +138,7 @@ export class LanServer {
 
     this.httpServer = httpServer
     this.wss = wss
+    this.pairWss = pairWss
     const bound = httpServer.address() as AddressInfo
     log.info(`[LanServer] Listening on ${host}:${bound.port}`)
     return { port: bound.port }
@@ -129,12 +152,19 @@ export class LanServer {
     this.clients.clear()
 
     const wss = this.wss
+    const pairWss = this.pairWss
     const httpServer = this.httpServer
     this.wss = null
+    this.pairWss = null
     this.httpServer = null
 
     if (wss) await new Promise<void>((r) => wss.close(() => r()))
+    if (pairWss) await new Promise<void>((r) => pairWss.close(() => r()))
     if (httpServer) await new Promise<void>((r) => httpServer.close(() => r()))
+  }
+
+  setPairHandler(handler: ((ws: WebSocket, channelId: string) => boolean) | null): void {
+    this.pairHandler = handler
   }
 
   isRunning(): boolean {

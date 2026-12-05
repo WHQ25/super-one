@@ -21,7 +21,7 @@ export {
 } from './store'
 export { resolveMeshDbPath, existingMeshDbPaths } from './db-path'
 export { nodeMeshVerifier, pemFromRawPublicKey, rawPrivateKeyFromPem, rawPublicKeyFromPem, signMeshRecord } from './sign'
-export { startMeshAdmit, startMeshJoin, type MeshJoinOptions, type MeshJoinRoom } from './join'
+export { admitMeshJoinFrame, startMeshAdmit, startMeshJoin, type MeshJoinOptions, type MeshJoinRoom } from './join'
 export {
   applyMovedLeave,
   commitMovedJoin,

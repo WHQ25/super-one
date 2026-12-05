@@ -35,6 +35,7 @@ import {
 } from './remote-control-crypto'
 import type { RelayFileKeys } from './relay-file-uploader'
 import { LanServer, listLanIpAddresses } from '../lan/lan-server'
+import { networkAddressScope } from '@superone/shared/private-network-address'
 import { LanAdvertiser } from '../lan/lan-advertiser'
 import { createLanFileTokenSigner, deriveFileTokenKeyFromExtractable, type LanFileTokenSigner } from '../lan/lan-file-token'
 import type { PhonePushMessage } from '@superone/shared/notification-channels'
@@ -86,6 +87,8 @@ export interface RemoteControlCallbacks {
   pairedPhones?: PairedPhoneLookup
   /** Consulted per handshake. Absent until the desktop domain is open. */
   phoneMesh?: () => PhoneMeshAccept | undefined
+  /** Active mesh identity fingerprint to advertise over mDNS alongside the pairing room. */
+  meshRoomId?: () => string | null
   /** Test seam only; production keeps the shared relay heartbeat cadence. */
   relayHeartbeat?: { intervalMs: number; timeoutMs: number }
 }
@@ -121,6 +124,7 @@ export class RemoteControlService {
    */
   private keys: { rootSecret: string; channelKeyHex: string } | null = null
   private relayLinks = new Map<string, RelayLink>()
+  private meshRelayLinks = new Map<string, RelayLink>()
   /** Set by `start()`; every path that seals or opens a frame runs after it. */
   private phoneLink: PhoneLinkHost | null = null
   private deviceFileKeys = new Map<string, Promise<RelayFileKeys>>()
@@ -128,6 +132,9 @@ export class RemoteControlService {
   private connectedDevices = new Map<string, ConnectedDevice>()
   private lanServer: LanServer | null = null
   private lanAdvertiser: LanAdvertiser | null = null
+  private meshLanAdvertiser: LanAdvertiser | null = null
+  private meshLanRoomId: string | null = null
+  private lanPairHandler: ((ws: WebSocket, channelId: string) => boolean) | null = null
   private currentConfig: RemoteDeviceConfig | null = null
   private pairingSession: PairingSession | null = null
 
@@ -346,6 +353,7 @@ export class RemoteControlService {
     try {
       const { port } = await server.start()
       this.lanServer = server
+      if (this.lanPairHandler) server.setPairHandler(this.lanPairHandler)
       log.info(`[RemoteControl] LAN server listening on port ${port}`)
       await this.startLanAdvertiser(port)
     } catch (err) {
@@ -364,7 +372,7 @@ export class RemoteControlService {
         name: `superone-${roomId.substring(0, 8)}`,
         port,
         // Both variants advertise from the same machine, so the label has to
-        // disambiguate them in the phone's picker. Carried in hostName rather
+        // disambuate them in the phone's picker. Carried in hostName rather
         // than a new TXT key so existing clients show it without a change.
         txt: { roomId, hostName: lanHostLabel(), variant: variantId() },
       })
@@ -372,6 +380,60 @@ export class RemoteControlService {
       log.error('[RemoteControl] Failed to start LAN advertiser:', err)
       this.lanAdvertiser = null
     }
+    await this.refreshMeshLanAdvertiser()
+  }
+
+  async refreshMeshLanAdvertiser(): Promise<void> {
+    const port = this.lanServer?.getPort()
+    const nextRoomId = port ? (this.callbacks.meshRoomId?.() ?? null) : null
+    if (!nextRoomId) {
+      const prev = this.meshLanAdvertiser
+      this.meshLanAdvertiser = null
+      this.meshLanRoomId = null
+      if (prev) await prev.unpublish().catch(() => {})
+      return
+    }
+    if (this.meshLanAdvertiser && this.meshLanRoomId === nextRoomId) return
+    const prev = this.meshLanAdvertiser
+    this.meshLanAdvertiser = null
+    this.meshLanRoomId = null
+    if (prev) await prev.unpublish().catch(() => {})
+    if (!port) return
+    try {
+      const advertiser = new LanAdvertiser()
+      this.meshLanAdvertiser = advertiser
+      this.meshLanRoomId = nextRoomId
+      await advertiser.publish({
+        name: `superone-mesh-${nextRoomId.substring(0, 8)}`,
+        port,
+        txt: { roomId: nextRoomId, hostName: lanHostLabel(), variant: variantId() },
+      })
+    } catch (err) {
+      log.error('[RemoteControl] Failed to start mesh LAN advertiser:', err)
+      this.meshLanAdvertiser = null
+      this.meshLanRoomId = null
+    }
+  }
+
+  getLanEndpoints(): string[] {
+    const port = this.lanServer?.getPort()
+    if (!port) return []
+    return listLanIpAddresses()
+      .filter((host) => networkAddressScope(host) !== 'tailscale')
+      .map((host) => `${host}:${port}`)
+  }
+
+  getTailscaleEndpoints(): string[] {
+    const port = this.lanServer?.getPort()
+    if (!port) return []
+    return listLanIpAddresses()
+      .filter((host) => networkAddressScope(host) === 'tailscale')
+      .map((host) => `${host}:${port}`)
+  }
+
+  setLanPairHandler(handler: ((ws: WebSocket, channelId: string) => boolean) | null): void {
+    this.lanPairHandler = handler
+    this.lanServer?.setPairHandler(handler)
   }
 
   private link(): PhoneLinkHost {
@@ -430,6 +492,12 @@ export class RemoteControlService {
   }
 
   private async stopLanServer(): Promise<void> {
+    const meshAdvertiser = this.meshLanAdvertiser
+    this.meshLanAdvertiser = null
+    this.meshLanRoomId = null
+    if (meshAdvertiser) {
+      await meshAdvertiser.unpublish().catch(() => {})
+    }
     const advertiser = this.lanAdvertiser
     this.lanAdvertiser = null
     if (advertiser) {
@@ -577,11 +645,61 @@ export class RemoteControlService {
     this.reconnectDelay = Math.min(this.reconnectDelay * 2, MAX_RECONNECT_DELAY_MS)
   }
 
-  private async handleRelayMessage(frame: { type: string; [key: string]: unknown }): Promise<void> {
+  async handleMeshPhoneFrame(
+    frame: Record<string, unknown>,
+    send: (payload: unknown) => boolean,
+    bufferedAmount: () => number,
+  ): Promise<void> {
+    this.phoneLink ??= await loadPhoneLinkHost()
+    await this.handleRelayMessage(frame as { type: string; [key: string]: unknown }, {
+      links: this.meshRelayLinks,
+      send,
+      bufferedAmount,
+      isLive: () => true,
+    })
+  }
+
+  dropMeshPhoneLinks(deviceId?: string): void {
+    if (deviceId) {
+      if (!this.meshRelayLinks.has(deviceId)) return
+      this.dropTransportLink(this.meshRelayLinks, deviceId)
+      if (!this.relayLinks.has(deviceId)) this.markDeviceOffline(deviceId, 'relay')
+      return
+    }
+    const ids = [...this.meshRelayLinks.keys()]
+    this.dropAllTransportLinks(this.meshRelayLinks)
+    for (const id of ids) {
+      if (!this.relayLinks.has(id)) this.markDeviceOffline(id, 'relay')
+    }
+  }
+
+  private mainRelayTransport(ws: WebSocket): {
+    links: Map<string, RelayLink>
+    send: (payload: unknown) => boolean
+    bufferedAmount: () => number
+    isLive: () => boolean
+  } {
+    return {
+      links: this.relayLinks,
+      send: (payload) => {
+        if (this.relayWs !== ws || ws.readyState !== WebSocket.OPEN) return false
+        ws.send(JSON.stringify(payload))
+        return true
+      },
+      bufferedAmount: () => ws.bufferedAmount,
+      isLive: () => this.relayWs === ws && ws.readyState === WebSocket.OPEN,
+    }
+  }
+
+  private async handleRelayMessage(
+    frame: { type: string; [key: string]: unknown },
+    transport = this.relayWs ? this.mainRelayTransport(this.relayWs) : null,
+  ): Promise<void> {
+    if (!transport) return
     switch (frame.type) {
       case 'command': {
         const deviceId = typeof frame.mobileDeviceId === 'string' ? frame.mobileDeviceId : null
-        const link = deviceId ? this.relayLinks.get(deviceId) : undefined
+        const link = deviceId ? transport.links.get(deviceId) : undefined
         const channel = link?.channel
         if (!deviceId || !link?.device || !channel || typeof frame.data !== 'string') {
           log.warn('[RemoteControl] relay command without an open channel, dropping')
@@ -610,11 +728,11 @@ export class RemoteControlService {
           this.disconnectDevice(deviceId)
           return
         }
-        this.receiveRelayRpc(deviceId, link, opened.frame)
+        this.receiveRelayRpc(deviceId, link, opened.frame, transport)
         break
       }
       case 'channel':
-        this.handleRelayChannel(frame as ChannelEnvelope & { mobileDeviceId?: unknown })
+        this.handleRelayChannel(frame as ChannelEnvelope & { mobileDeviceId?: unknown }, transport)
         break
       case 'peer_connected':
         log.info('[CONN-DESK] peer_connected mobileDeviceId=%s, awaiting its channel', frame.mobileDeviceId ?? '(unknown)')
@@ -637,79 +755,105 @@ export class RemoteControlService {
     }
   }
 
-  private receiveRelayRpc(deviceId: string, link: RelayLink, frame: Uint8Array): void {
-    const ws = this.relayWs
+  private receiveRelayRpc(
+    deviceId: string,
+    link: RelayLink,
+    frame: Uint8Array,
+    transport: {
+      links: Map<string, RelayLink>
+      send: (payload: unknown) => boolean
+      bufferedAmount: () => number
+      isLive: () => boolean
+    },
+  ): void {
     const channel = link.channel
-    if (!ws || !channel || !link.device) return
+    if (!transport.isLive() || !channel || !link.device) return
     link.rpc ??= this.callbacks.openPhoneConnection?.({
       deviceId,
       keyId: link.device.keyId,
       transport: 'relay',
       write: (out) => {
         // A connection belongs to the slot and channel it opened on.
-        if (this.relayWs !== ws || this.relayLinks.get(deviceId) !== link) return
+        if (!transport.isLive() || transport.links.get(deviceId) !== link) return
         const data = this.link().sealHostFrame(channel, { t: 'rpc' }, out)
-        ws.send(JSON.stringify({ type: this.link().PHONE_RPC_ENVELOPE, targets: [deviceId], data }))
+        transport.send({ type: this.link().PHONE_RPC_ENVELOPE, targets: [deviceId], data })
       },
-      buffered: () => ws.bufferedAmount,
-      close: () => this.dropRelayLink(deviceId),
+      buffered: () => transport.bufferedAmount(),
+      close: () => this.dropTransportLink(transport.links, deviceId),
     }) ?? null
     link.rpc?.receive(frame)
   }
 
+  private dropTransportLink(links: Map<string, RelayLink>, deviceId: string): void {
+    links.get(deviceId)?.rpc?.close()
+    links.delete(deviceId)
+  }
+
+  private dropAllTransportLinks(links: Map<string, RelayLink>): void {
+    for (const link of links.values()) link.rpc?.close()
+    links.clear()
+  }
+
   private dropRelayLink(deviceId: string): void {
-    this.relayLinks.get(deviceId)?.rpc?.close()
-    this.relayLinks.delete(deviceId)
+    this.dropTransportLink(this.relayLinks, deviceId)
+    this.dropTransportLink(this.meshRelayLinks, deviceId)
   }
 
   private dropRelayLinks(): void {
-    for (const link of this.relayLinks.values()) link.rpc?.close()
-    this.relayLinks.clear()
+    this.dropAllTransportLinks(this.relayLinks)
+    this.dropAllTransportLinks(this.meshRelayLinks)
   }
 
-  private handleRelayChannel(frame: ChannelEnvelope & { mobileDeviceId?: unknown }): void {
+  private handleRelayChannel(
+    frame: ChannelEnvelope & { mobileDeviceId?: unknown },
+    transport: {
+      links: Map<string, RelayLink>
+      send: (payload: unknown) => boolean
+      bufferedAmount: () => number
+      isLive: () => boolean
+    },
+  ): void {
     const deviceId = typeof frame.mobileDeviceId === 'string' ? frame.mobileDeviceId : null
-    const ws = this.relayWs
-    if (!deviceId || !ws || ws.readyState !== WebSocket.OPEN) return
-    let link = this.relayLinks.get(deviceId)
+    if (!deviceId || !transport.isLive()) return
+    let link = transport.links.get(deviceId)
     const hello = frame.msg as { type?: unknown; v?: unknown } | undefined
     if (hello?.type === 'channel_hello' || this.link().isMeshChannelHello(hello) || !link) {
       // A hello starts over: whatever channel this phone had is abandoned.
       link?.rpc?.close()
       link = { handshake: new (this.link().PhoneHandshake)((keyId) => this.resolvePhoneKey(keyId), deviceId, this.callbacks.phoneMesh?.()), channel: null, device: null }
-      this.relayLinks.set(deviceId, link)
+      transport.links.set(deviceId, link)
     }
     const step = link.handshake.step(frame)
     switch (step.kind) {
       case 'challenge':
-        ws.send(JSON.stringify({ ...step.reply, mobileDeviceId: deviceId }))
+        transport.send({ ...step.reply, mobileDeviceId: deviceId })
         return
       case 'rejected':
         log.warn('[RemoteControl] Rejecting relay phone %s: %s', deviceId, step.reason)
-        this.dropRelayLink(deviceId)
-        ws.send(JSON.stringify({ type: 'kicked', mobileDeviceId: deviceId }))
+        this.dropTransportLink(transport.links, deviceId)
+        transport.send({ type: 'kicked', mobileDeviceId: deviceId })
         return
       case 'failed':
         log.warn('[RemoteControl] Relay channel handshake failed for %s: %s', deviceId, step.reason)
-        this.dropRelayLink(deviceId)
+        this.dropTransportLink(transport.links, deviceId)
         return
       case 'established':
         if (step.readyFrame) {
-          ws.send(JSON.stringify({ type: 'channel', data: Buffer.from(step.readyFrame).toString('hex'), mobileDeviceId: deviceId }))
+          transport.send({ type: 'channel', data: Buffer.from(step.readyFrame).toString('hex'), mobileDeviceId: deviceId })
         }
         if (step.decisionStatus && step.decisionStatus !== 'ok') {
-          this.dropRelayLink(deviceId)
+          this.dropTransportLink(transport.links, deviceId)
           return
         }
         if (!step.device.enabled) {
           log.info('[RemoteControl] Relay phone %s is switched off; not opening its channel', deviceId)
-          this.dropRelayLink(deviceId)
+          this.dropTransportLink(transport.links, deviceId)
           return
         }
         link.channel = step.channel
         link.device = step.device
         log.info('[CONN-DESK] relay channel established deviceId=%s', deviceId)
-        ws.send(JSON.stringify({ ...this.link().sealHandshake(step.channel, this.handshakeInfo()), mobileDeviceId: deviceId }))
+        transport.send({ ...this.link().sealHandshake(step.channel, this.handshakeInfo()), mobileDeviceId: deviceId })
         this.markDeviceOnline(step.device.deviceName, deviceId, 'relay')
     }
   }

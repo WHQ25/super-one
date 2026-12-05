@@ -115,6 +115,39 @@ describe('node channel over the relay', () => {
     await cleanup.splice(cleanup.length - 1, 1)[0]()
     expect(await closed).toBeGreaterThan(1000)
   })
+
+  it('forwards non-node phone frames and disconnects to onPhoneFrame / onPhoneDisconnected', async () => {
+    const relay = await startTestRelay()
+    cleanup.push(() => relay.close())
+    const received: Array<{ frame: Record<string, unknown>; send: (p: unknown) => boolean }> = []
+    const disconnected: Array<string | undefined> = []
+    const roomId = 'mesh-phone-room'
+    const host = new RelayNodeHost({
+      relayUrl: relay.url,
+      roomId,
+      onSocket: () => {},
+      onPhoneFrame: (frame, send) => received.push({ frame, send }),
+      onPhoneDisconnected: (deviceId) => disconnected.push(deviceId),
+    })
+    host.start()
+    cleanup.push(() => host.stop())
+    await vi.waitFor(() => expect(relay.hasDesktop(roomId)).toBe(true))
+
+    const { WebSocket } = await import('ws')
+    const phone = new WebSocket(`${relay.url}/ws?role=mobile&room=${roomId}&deviceId=phone-1`)
+    cleanup.push(() => phone.close())
+    await new Promise<void>((resolve) => phone.once('open', () => resolve()))
+    phone.send(JSON.stringify({ type: 'channel', msg: { v: 2, meshId: 'm1', to: roomId, nonce: 'n', eph: 'e' } }))
+    await vi.waitFor(() => expect(received).toHaveLength(1))
+    expect(received[0].frame.mobileDeviceId).toBe('phone-1')
+
+    const replyPromise = new Promise<string>((resolve) => phone.once('message', (data) => resolve(data.toString())))
+    received[0].send({ type: 'channel', mobileDeviceId: 'phone-1', msg: { ok: true } })
+    expect(JSON.parse(await replyPromise)).toMatchObject({ type: 'channel', msg: { ok: true } })
+
+    phone.close()
+    await vi.waitFor(() => expect(disconnected).toContain('phone-1'))
+  })
 })
 
 describe('node server address filter', () => {

@@ -1,5 +1,6 @@
 import { bytesToHex, randomBytes } from '@noble/ciphers/utils.js'
 import { decryptPayload, encryptPayload, hexToByteArray } from './crypto'
+import { checkLanReachable, parseLanHostPort } from './presence'
 
 /**
  * A pairing room on the relay (`/pair?channel=…`): one `desktop` and one
@@ -137,5 +138,101 @@ export function joinPairRoom<T>(opts: {
   // Swallow the rejection a caller that only cancels never awaits.
   done.catch(() => {})
   return room
+}
+
+export interface HostPortEndpoint {
+  host: string
+  port: number
+}
+
+export function formatEndpointHostPort(endpoint: HostPortEndpoint): string {
+  return endpoint.host.includes(':') ? `[${endpoint.host}]:${endpoint.port}` : `${endpoint.host}:${endpoint.port}`
+}
+
+export function parsePairQrEndpoints(params: URLSearchParams): {
+  lans: HostPortEndpoint[]
+  tailscale: HostPortEndpoint[]
+} {
+  const parseList = (key: string) =>
+    params.getAll(key)
+      .map((entry) => parseLanHostPort(entry))
+      .filter((entry): entry is HostPortEndpoint => entry !== null)
+  return { lans: parseList('lan'), tailscale: parseList('tailscale') }
+}
+
+async function firstReachable(
+  candidates: readonly HostPortEndpoint[],
+  check: (host: string, port: number) => Promise<boolean>,
+): Promise<HostPortEndpoint | null> {
+  if (candidates.length === 0) return null
+  const results = await Promise.all(
+    candidates.map(async (addr) => ((await check(addr.host, addr.port).catch(() => false)) ? addr : null)),
+  )
+  return results.find((addr) => addr !== null) ?? null
+}
+
+export interface PairJoinCandidate {
+  url: string
+  lanHostPort?: string
+  kind: 'lan' | 'tailscale' | 'relay'
+}
+
+/**
+ * Probe WiFi (LAN) and Tailscale endpoints and return reachable candidates in
+ * strict priority order: WiFi > Tailscale > Relay.
+ */
+export async function orderedPairJoinCandidates(
+  endpoints: { lans?: readonly HostPortEndpoint[]; tailscale?: readonly HostPortEndpoint[]; relayUrl?: string },
+  check: (host: string, port: number) => Promise<boolean> = (host, port) => checkLanReachable({ host, port, timeoutMs: 1_500 }),
+): Promise<PairJoinCandidate[]> {
+  const probeList = async (list: readonly HostPortEndpoint[], kind: 'lan' | 'tailscale'): Promise<PairJoinCandidate[]> => {
+    const settled = await Promise.all(
+      list.map(async (addr): Promise<PairJoinCandidate | null> => {
+        if (!(await check(addr.host, addr.port).catch(() => false))) return null
+        const lanHostPort = formatEndpointHostPort(addr)
+        return { url: `ws://${lanHostPort}`, lanHostPort, kind }
+      }),
+    )
+    return settled.filter((item): item is PairJoinCandidate => item !== null)
+  }
+  const [lans, tailscale] = await Promise.all([
+    probeList(endpoints.lans ?? [], 'lan'),
+    probeList(endpoints.tailscale ?? [], 'tailscale'),
+  ])
+  const out: PairJoinCandidate[] = [...lans, ...tailscale]
+  if (endpoints.relayUrl) out.push({ url: endpoints.relayUrl, kind: 'relay' })
+  return out
+}
+
+/** Try ordered candidates (WiFi -> Tailscale -> Relay) until one settles or rejects with a protocol error. */
+export async function joinOrderedPairRoom<T>(
+  candidates: readonly PairJoinCandidate[],
+  dial: (candidate: PairJoinCandidate) => Promise<T>,
+): Promise<{ result: T; candidate: PairJoinCandidate }> {
+  if (candidates.length === 0) throw new Error('No reachable pairing endpoint')
+  let lastError: unknown
+  for (const candidate of candidates) {
+    try {
+      const result = await dial(candidate)
+      return { result, candidate }
+    } catch (error) {
+      lastError = error
+      const message = error instanceof Error ? error.message : String(error)
+      if (!/pairing socket|pairing timeout/i.test(message)) throw error
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error(String(lastError))
+}
+
+/** Probe WiFi (LAN) endpoints first, then Tailscale endpoints. */
+export async function pickReachableEndpoint(
+  endpoints: { lans?: readonly HostPortEndpoint[]; tailscale?: readonly HostPortEndpoint[] },
+  check: (host: string, port: number) => Promise<boolean> = (host, port) => checkLanReachable({ host, port, timeoutMs: 1_500 }),
+): Promise<(HostPortEndpoint & { kind: 'lan' | 'tailscale' }) | null> {
+  const lan = await firstReachable(endpoints.lans ?? [], check)
+  if (lan) return { ...lan, kind: 'lan' }
+  const ts = await firstReachable(endpoints.tailscale ?? [], check)
+  if (ts) return { ...ts, kind: 'tailscale' }
+  return null
 }
 

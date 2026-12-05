@@ -43,7 +43,7 @@ export function useDeviceDiscovery(input: {
       roomIdFor: (pairing) => pairing.roomId ?? null,
       lanAddressOf: (pairing) => parseLanHostPort(pairing.lan),
       // A pairing without a room predates per-device keys; it is never reachable.
-      checkRelay: (pairing) => pairing.roomId
+      checkRelay: (pairing) => pairing.roomId && pairing.relayUrl
         ? checkRelayDesktopOnline({ relayUrl: pairing.relayUrl, roomId: pairing.roomId }).catch(() => false)
         : Promise.resolve(false),
       checkLan: (host, port) => checkLanReachable({ host, port }),

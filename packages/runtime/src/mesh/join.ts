@@ -138,6 +138,35 @@ function admitCarried(nodeHome: string, room: MeshJoinRoom, raw: unknown): { adm
   return { admitted, rejected }
 }
 
+export function admitMeshJoinFrame(
+  nodeHome: string,
+  room: Pick<MeshJoinRoom, 'channelId' | 'meshId' | 'code'>,
+  frame: { type: string; body?: Record<string, unknown> },
+  reply: (type: string, body?: Record<string, unknown>) => void,
+): { ok: true; value: { key: string; carried: string[] } } | { ok: false; error: Error } | null {
+  if (frame.type !== MESH_JOIN_REQUEST || !frame.body) return null
+  const code = frame.body.code
+  if (code !== room.code) {
+    const message = typeof code === 'string' && /^[A-Za-z0-9_-]{6,128}$/.test(code) ? 'confirmation code does not match' : 'confirmation code expired'
+    reply(MESH_JOIN_REJECTED, { message })
+    return { ok: false, error: new Error(message) }
+  }
+  try {
+    const parsedBody = parseIncomingJoinBody(frame.body)
+    if (!parsedBody) throw new Error('malformed join request')
+    const accepted = acceptMeshJoin(nodeHome, parsedBody)
+    const carried = admitCarried(nodeHome, { ...room, relayUrl: '', tempKeyHex: '', openSocket: undefined as never }, frame.body.carried)
+    const document = readMeshDocument(nodeHome)
+    if (!document) throw new Error('entry was not recorded')
+    reply(MESH_JOIN_ROSTER, { document, adminFingerprint: accepted.entry.issuer, carriedRejected: carried.rejected })
+    return { ok: true, value: { key: accepted.entry.key, carried: carried.admitted } }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'join rejected'
+    reply(MESH_JOIN_REJECTED, { message })
+    return { ok: false, error: new Error(message) }
+  }
+}
+
 export function startMeshAdmit(nodeHome: string, room: MeshJoinRoom): PairRoom<{ key: string; carried: string[] }> {
   let send: PairRoom<{ key: string; carried: string[] }>['send'] | null = null
   const admit = joinPairRoom<{ key: string; carried: string[] }>({
@@ -148,32 +177,11 @@ export function startMeshAdmit(nodeHome: string, room: MeshJoinRoom): PairRoom<{
     openSocket: room.openSocket,
     timeoutMs: room.timeoutMs,
     onFrame: (frame, settle) => {
-      if (frame.type !== MESH_JOIN_REQUEST || !frame.body) return
-      const reply = (type: string, body?: Record<string, unknown>) => {
+      const outcome = admitMeshJoinFrame(nodeHome, room, frame, (type, body) => {
         if (!send) throw new Error('pairing room is not ready')
         send(type, body)
-      }
-      const code = frame.body.code
-      if (code !== room.code) {
-        const message = typeof code === 'string' && /^\d{6}$/.test(code) ? 'confirmation code does not match' : 'confirmation code expired'
-        reply(MESH_JOIN_REJECTED, { message })
-        settle({ ok: false, error: new Error(message) })
-        return
-      }
-      try {
-        const parsedBody = parseIncomingJoinBody(frame.body)
-        if (!parsedBody) throw new Error('malformed join request')
-        const accepted = acceptMeshJoin(nodeHome, parsedBody)
-        const carried = admitCarried(nodeHome, room, frame.body.carried)
-        const document = readMeshDocument(nodeHome)
-        if (!document) throw new Error('entry was not recorded')
-        reply(MESH_JOIN_ROSTER, { document, adminFingerprint: accepted.entry.issuer, carriedRejected: carried.rejected })
-        settle({ ok: true, value: { key: accepted.entry.key, carried: carried.admitted } })
-      } catch (error) {
-        const message = error instanceof Error ? error.message : 'join rejected'
-        reply(MESH_JOIN_REJECTED, { message })
-        settle({ ok: false, error: new Error(message) })
-      }
+      })
+      if (outcome) settle(outcome)
     },
   })
   send = admit.send.bind(admit)

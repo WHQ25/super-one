@@ -78,12 +78,7 @@ export function MeshAdmitDialog(props: {
           hint={t('settings.remote.mesh.admit.phoneHint')}
           value={props.state.session.qrUrl}
           onCancel={props.onClose}
-          status={(
-            <div className="w-full space-y-2.5 text-center">
-              {codeBlock(props.state.session.code)}
-              {waiting}
-            </div>
-          )}
+          status={waiting}
         />
       )}
 

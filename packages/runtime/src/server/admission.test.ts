@@ -225,7 +225,7 @@ describe('mesh admission', () => {
       environmentId: 'env-joined-desktop',
     }
     const signature = signMeshJoin(joiner.privateKeyPem, body)
-    expect(() => acceptMeshJoin(adminHome, { ...body, code: '12', signature })).toThrow(/six digits/)
+    expect(() => acceptMeshJoin(adminHome, { ...body, code: '12', signature })).toThrow(/invalid/)
     const forged = signature.slice(0, 8) + (signature[8] === 'A' ? 'B' : 'A') + signature.slice(9)
     expect(() => acceptMeshJoin(adminHome, { ...body, signature: forged })).toThrow(/join signature failed/)
     expect(meshStatus(adminHome).members).toHaveLength(1)

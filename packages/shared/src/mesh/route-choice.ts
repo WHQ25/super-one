@@ -18,17 +18,31 @@ export interface MeshRoute {
   path: string[]
   relayLegs: number
   hops: number
+  kindCost: number
   latencyMs: number
+}
+
+const LINK_KIND_COST: Record<MeshLinkKind, number> = {
+  lan: 0,
+  tailscale: 1,
+  ssh: 1,
+  relay: 2,
 }
 
 interface Cost {
   relayLegs: number
   hops: number
+  kindCost: number
   latencyMs: number
 }
 
 function compareCost(left: Cost, right: Cost): number {
-  return left.relayLegs - right.relayLegs || left.hops - right.hops || left.latencyMs - right.latencyMs
+  return (
+    left.relayLegs - right.relayLegs
+    || left.hops - right.hops
+    || left.kindCost - right.kindCost
+    || left.latencyMs - right.latencyMs
+  )
 }
 
 export function compareMeshRoutes(left: MeshRoute, right: MeshRoute): number {
@@ -68,9 +82,9 @@ function adjacency(links: readonly MeshLink[], avoid?: string): Map<string, Mesh
 
 /** The best route from one member to another, or null when none exists (optionally avoiding one member). */
 export function chooseMeshRoute(links: readonly MeshLink[], from: string, to: string, options: { avoid?: string } = {}): MeshRoute | null {
-  if (from === to) return { path: [from], relayLegs: 0, hops: 0, latencyMs: 0 }
+  if (from === to) return { path: [from], relayLegs: 0, hops: 0, kindCost: 0, latencyMs: 0 }
   const graph = adjacency(links, options.avoid)
-  const best = new Map<string, MeshRoute>([[from, { path: [from], relayLegs: 0, hops: 0, latencyMs: 0 }]])
+  const best = new Map<string, MeshRoute>([[from, { path: [from], relayLegs: 0, hops: 0, kindCost: 0, latencyMs: 0 }]])
   const done = new Set<string>()
   // Few members per mesh: a linear scan for the next node keeps this simple.
   for (;;) {
@@ -88,6 +102,7 @@ export function chooseMeshRoute(links: readonly MeshLink[], from: string, to: st
         path: [...current.path, link.b],
         relayLegs: current.relayLegs + (link.kind === 'relay' ? 1 : 0),
         hops: current.hops + 1,
+        kindCost: current.kindCost + LINK_KIND_COST[link.kind],
         latencyMs: current.latencyMs + (link.latencyMs ?? 0),
       }
       const known = best.get(link.b)

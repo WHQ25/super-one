@@ -683,7 +683,6 @@ export async function createAppServerConnection(
   })
 
   const readMessage = async (): Promise<Record<string, unknown>> => {
-    // eslint-disable-next-line no-constant-condition
     while (true) {
       const next = await iterator.next()
       if (next.done) {
@@ -771,7 +770,6 @@ export async function createAppServerConnection(
 
   void (async () => {
     try {
-      // eslint-disable-next-line no-constant-condition
       while (true) {
         const msg = await readMessage()
         const method = readString(msg.method)

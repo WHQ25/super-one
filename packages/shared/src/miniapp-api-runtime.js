@@ -54,7 +54,6 @@ function createComposerApi(transport) {
   }
 }
 
-// eslint-disable-next-line no-unused-vars
 function createSuperoneApi(transport, version, opts) {
   const darkModeListeners = []
   const themeListeners = []
@@ -281,7 +280,6 @@ function createSuperoneApi(transport, version, opts) {
   }
 }
 
-// eslint-disable-next-line no-unused-vars
 function startSuperoneResize(transport) {
   function start() {
     if (!document.body) return
@@ -304,7 +302,6 @@ function startSuperoneResize(transport) {
   else document.addEventListener('DOMContentLoaded', start)
 }
 
-// eslint-disable-next-line no-unused-vars
 function installSuperoneMediaProbe(transport) {
   if (typeof navigator === 'undefined' || !navigator.mediaDevices) return
   const md = navigator.mediaDevices
@@ -350,7 +347,6 @@ function installSuperoneMediaProbe(transport) {
   }
 }
 
-// eslint-disable-next-line no-unused-vars
 function startSuperoneReady(transport) {
   function fire() {
     transport.send('miniapp-ready', {})

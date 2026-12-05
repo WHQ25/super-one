@@ -24,7 +24,6 @@ function loadElectron(): {
   }
 } | null {
   try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
     return require('electron') as ReturnType<typeof loadElectron>
   } catch {
     return null

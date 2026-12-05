@@ -56,9 +56,10 @@ jobs:
           path: ~/.bun/install/cache
           key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
       - run: bun install --frozen-lockfile --concurrent-scripts=1
-      # apps/web is the only workspace with an ESLint config. It runs through
-      # apps/web/lint.mjs, which redirects `typescript` to the TS 6 API because
-      # typescript-eslint refuses to load under TypeScript 7.
+      # The root config lints every workspace except apps/web, which keeps its
+      # Next.js config. Both run through scripts/eslint.mjs, which redirects
+      # `typescript` to the TS 6 API because typescript-eslint refuses to load
+      # under TypeScript 7.
       - run: bun run lint
 
   test-desktop:

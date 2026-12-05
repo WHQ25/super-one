@@ -71,7 +71,6 @@ describe.skipIf(!live)('against a real Android device', () => {
     const devices = await manager.listDevices()
     const running = devices.find((device) => device.running)
     if (!running) {
-      // eslint-disable-next-line no-console
       console.log('no device is running; boot one to exercise this')
       return
     }

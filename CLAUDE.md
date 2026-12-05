@@ -53,6 +53,7 @@ bun run dev:cli:lab          # local remote node
 bun run build:chat-view     # generated mobile chat/terminal documents
 bun run typecheck:node      # desktop main/preload
 bun run typecheck:web       # desktop renderer
+bun run lint                # ESLint, all workspaces
 bun run storybook           # shared UI + desktop stories
 ```
 

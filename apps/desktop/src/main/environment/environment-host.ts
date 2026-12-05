@@ -4114,7 +4114,6 @@ export class EnvironmentHost {
           log.info(line)
         })
         .catch(() => {
-          // eslint-disable-next-line no-console
           console.info(line)
         })
     } catch {

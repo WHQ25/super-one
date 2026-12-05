@@ -89,3 +89,21 @@ Each workspace has its own tsconfig. `composite` is **not** used (apps are consu
 - `apps/desktop/tsconfig.json` and root `tsconfig.json` — empty stubs (`files: []`, `include: []`) acting as IDE entry points only
 - `apps/web/tsconfig.json` — extends `nextjs`
 - `packages/{ui,shared}/tsconfig.json` — extend `react-library` / `base`
+
+## Linting
+
+`bun run lint` runs the root `eslint.config.mjs` over every workspace except
+`apps/web`, then `apps/web`'s own Next.js config. Both go through
+`scripts/eslint.mjs`, which loads ESLint against the TypeScript 6 API because
+typescript-eslint does not support TypeScript 7 yet.
+
+The root config is the full `recommended` set of `@eslint/js`,
+`typescript-eslint`, `eslint-plugin-react-hooks` (including the React Compiler
+rules) and `eslint-comments`. Every `eslint-disable` needs a `-- reason`, and
+unused disables are errors.
+
+Violations that predate the config are listed in `eslint-suppressions.json`
+(ESLint bulk suppressions), so only new violations fail. After fixing
+suppressed violations in a file, run
+`node scripts/eslint.mjs --prune-suppressions <files>` and commit the smaller
+file. Never add entries with `--suppress-all` or `--suppress-rule`.

@@ -74,7 +74,7 @@
     "test:watch": "bun --filter @superone/desktop test:watch",
     "test:coverage": "bun --filter @superone/desktop test:coverage",
     "test:e2e": "bun --filter @superone/desktop test:e2e",
-    "lint": "bun --filter @superone/web lint",
+    "lint": "node scripts/eslint.mjs --cache && bun --filter @superone/web lint",
     "typecheck": "bun --filter '*' typecheck",
     "typecheck:node": "bun --filter @superone/desktop typecheck:node",
     "typecheck:web": "bun --filter @superone/desktop typecheck:web",
@@ -90,8 +90,15 @@
     "remark-math": "^6.0.0"
   },
   "devDependencies": {
+    "@eslint-community/eslint-plugin-eslint-comments": "^4.8.1",
+    "@eslint/js": "^9.39.5",
+    "@typescript/typescript6": "^6.0.2",
+    "eslint": "^9.39.5",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^16.4.0",
     "react": "^19.2.4",
-    "react-dom": "^19.2.4"
+    "react-dom": "^19.2.4",
+    "typescript-eslint": "^8.67.0"
   },
   "patchedDependencies": {
     "@xterm/addon-webgl@0.19.0": "patches/@xterm%2Faddon-webgl@0.19.0.patch",

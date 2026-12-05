@@ -2,8 +2,8 @@
  * Run ESLint against the classic TypeScript 6 API.
  *
  * typescript-eslint refuses to load under TypeScript 7 (`typescript-eslint does
- * not support TS 7.0`), and eslint-config-next pulls it in, so `next lint` cannot
- * start at all once the workspace is on 7. typescript-eslint resolves
+ * not support TS 7.0`), so ESLint cannot start at all once the workspace is on 7.
+ * typescript-eslint resolves
  * `typescript` from the repo root, so pinning this package alone changes nothing
  * — the redirect has to happen inside the ESLint process.
  *

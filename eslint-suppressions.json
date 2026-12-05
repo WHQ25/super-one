@@ -1,0 +1,6721 @@
+{
+  "apps/cli/scripts/benchmark-remote-first-paint.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/cli/src/automations/agent-tools.test.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "apps/cli/src/cli.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 3
+    }
+  },
+  "apps/cli/src/rpc/claude-accounts.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/cli/src/rpc/codex-handlers.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/cli/src/rpc/suggested-task.integration.test.ts": {
+    "no-empty": {
+      "count": 1
+    }
+  },
+  "apps/cli/src/runtime.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/cli/src/session/bot-launch-policy.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "apps/cli/src/session/bot-work-requests.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/cli/src/session/bot-work-requests.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/cli/src/session/claude-print-client.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/cli/src/session/claude-print-client.ts": {
+    "prefer-const": {
+      "count": 1
+    }
+  },
+  "apps/cli/src/session/claude-subscription-routing.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/cli/src/session/claude-turn-runner-mcp-apps.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/cli/src/session/claude-turn-runner-turn-options.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "apps/cli/src/session/claude-turn-runner.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 9
+    }
+  },
+  "apps/cli/src/session/claude-turn-runner.ts": {
+    "prefer-const": {
+      "count": 1
+    }
+  },
+  "apps/cli/src/session/codex-app-server-client.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/cli/src/session/codex-native-approval.test.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "apps/cli/src/session/codex-turn-runner.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/cli/src/session/harness-cli.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/cli/src/session/harness-fork.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/cli/src/session/host-action-mcp-server.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/cli/src/session/host-action-mcp-server.ts": {
+    "prefer-const": {
+      "count": 1
+    }
+  },
+  "apps/cli/src/session/host-action.integration.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/cli/src/session/managed-harness-release.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "apps/cli/src/session/node-bot-tools.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/cli/src/session/session-runtime.on-event.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 6
+    }
+  },
+  "apps/cli/src/terminal/agent-tools.test.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "apps/cli/src/terminal/agent-tools.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/.storybook/mock-ipc.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/e2e/desktop-node-orchestration.spec.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "apps/desktop/e2e/fixtures/mcp-apps-security-host.ts": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/immutability": {
+      "count": 2
+    },
+    "react-hooks/refs": {
+      "count": 2
+    }
+  },
+  "apps/desktop/examples/miniapp/api-showcase/src/sections/ui.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/scripts/bench-warmup.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "apps/desktop/scripts/check-mcp-apps-oauth.ts": {
+    "require-yield": {
+      "count": 1
+    }
+  },
+  "apps/desktop/scripts/convert-trace.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "no-empty": {
+      "count": 2
+    }
+  },
+  "apps/desktop/scripts/spike-worker-perf/run-peer.mjs": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/acp/acp-event-map.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "no-useless-escape": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/acp/acp-interactive-auth.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/acp/acp-recap-focus.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/main/acp/acp-runtime-concurrent-turn.test.ts": {
+    "no-empty": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/main/acp/acp-runtime.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/acp/acp-xai-session-notify.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 3
+    },
+    "no-control-regex": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/acp/grok-auth-service.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/agent/action-recording-store.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/agent/agent-service-projections.test.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 11
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/main/agent/agent-service.test.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/main/agent/agent-service.ts": {
+    "@typescript-eslint/no-unused-expressions": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 6
+    },
+    "no-empty": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/agent/browser-download-store.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/agent/claude-session-runtime.test.ts": {
+    "@typescript-eslint/no-require-imports": {
+      "count": 3
+    }
+  },
+  "apps/desktop/src/main/agent/codex-session-runtime.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 5
+    }
+  },
+  "apps/desktop/src/main/agent/file-search-cache.ts": {
+    "no-empty": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/app-settings-service.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/main/app-settings.contract.test.ts": {
+    "no-unexpected-multiline": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/attachment-originals.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/bots/bot-checkouts.ts": {
+    "no-empty": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/bots/bot-message-search.ts": {
+    "no-empty": {
+      "count": 3
+    }
+  },
+  "apps/desktop/src/main/bots/bot-node-routines.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/bots/bot-node-turns.ts": {
+    "prefer-const": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/main/bots/bot-node.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/bots/bot-review.ts": {
+    "no-empty": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/bots/bot-rooms.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/bots/bot-service.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/bots/bot-work-requests.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 4
+    }
+  },
+  "apps/desktop/src/main/bots/bot-work-requests.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/bots/bot-work.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 5
+    }
+  },
+  "apps/desktop/src/main/browser/browser-cdp-network.ts": {
+    "prefer-const": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/browser/browser-cdp-perf-inflight.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/main/browser/browser-download-tasks.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 3
+    }
+  },
+  "apps/desktop/src/main/browser/browser-downloads.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 3
+    }
+  },
+  "apps/desktop/src/main/browser/browser-tab-drivers.integration.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/main/claude/claude-permissions.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/claude/claude-permissions.ts": {
+    "@eslint-community/eslint-comments/require-description": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/claude/claude-query.ts": {
+    "@eslint-community/eslint-comments/require-description": {
+      "count": 21
+    },
+    "@typescript-eslint/no-explicit-any": {
+      "count": 12
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 4
+    }
+  },
+  "apps/desktop/src/main/codex/app-server-connection.ts": {
+    "prefer-const": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/codex/codex-experiment-service.test.ts": {
+    "no-loss-of-precision": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/codex/codex-hooks-service.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/codex/codex-notification-dispatcher.ts": {
+    "prefer-const": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/codex/codex-session.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/main/codex/codex-skills-rpc-service.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/codex/codex-turn.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 5
+    }
+  },
+  "apps/desktop/src/main/codex/codex-turn.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 5
+    },
+    "no-empty": {
+      "count": 2
+    },
+    "prefer-const": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/codex/connection-diagnostics.ts": {
+    "no-control-regex": {
+      "count": 3
+    }
+  },
+  "apps/desktop/src/main/computer-use/__tests__/app-icon-resolver.test.ts": {
+    "@typescript-eslint/no-require-imports": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/computer-use/__tests__/contract.test.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/computer-use/__tests__/item-actions.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/main/computer-use/__tests__/transient-root.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 3
+    }
+  },
+  "apps/desktop/src/main/computer-use/app-catalog.ts": {
+    "prefer-const": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/computer-use/computer-use-service.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/computer-use/grant-request.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/computer-use/outline.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/computer-use/platform/fake-backend.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/computer-use/query-state.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/computer-use/tools.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/computer-use/viewfinder-ipc.test.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    }
+  },
+  "apps/desktop/src/main/cursor/cursor-store.test.ts": {
+    "@eslint-community/eslint-comments/require-description": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/db/database.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/db/db-automations.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/main/db/db-bots.ts": {
+    "no-empty": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/main/db/db-remote-controlled-sessions.ts": {
+    "no-empty": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/db/db-search-index.ts": {
+    "no-empty": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/db/db-session-content-search.ts": {
+    "no-empty": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/db/db-session-deliveries.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/db/db-sessions-bots.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/db/db-sessions-integration.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/device-agent/execute.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/device-agent/fake-backend.test-support.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/device-agent/tools.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/device/android/scrcpy-server.ts": {
+    "@typescript-eslint/no-unused-expressions": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/device/environment.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/main/device/ios-mirror/surface.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/main/device/ipc.test.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 8
+    }
+  },
+  "apps/desktop/src/main/device/preview-ready.ts": {
+    "@typescript-eslint/no-unused-expressions": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/environment/background-download-finalizer.integration.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/environment/download-claim-lifecycle.integration.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 4
+    }
+  },
+  "apps/desktop/src/main/environment/endpoint-probes.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/environment/environment-host-local-session-route.test.ts": {
+    "prefer-const": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/main/environment/environment-host-window-patch.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/main/environment/environment-host.relay.integration.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/main/environment/environment-host.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "no-empty": {
+      "count": 1
+    },
+    "prefer-const": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/environment/environment-management.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/environment/environment-rpc-client.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/environment/harness-resources-gateway.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/main/environment/host-action-executor.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 6
+    }
+  },
+  "apps/desktop/src/main/environment/host-action-executor.ts": {
+    "no-empty": {
+      "count": 3
+    }
+  },
+  "apps/desktop/src/main/environment/host-action-sync.ts": {
+    "no-empty": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/environment/local-environment-gateway.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 14
+    }
+  },
+  "apps/desktop/src/main/environment/mcp-apps-provider-cancel.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/environment/node-connection-manager.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "prefer-const": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/environment/node-rpc-client.test.ts": {
+    "@eslint-community/eslint-comments/require-description": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/environment/node-rpc-client.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/main/environment/remote-file-tree.ts": {
+    "no-empty": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/environment/remote-host-action-consumer.reconnect.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/environment/remote-host-action-consumer.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/environment/remote-session-feed.test.ts": {
+    "require-yield": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/environment/remote-worktree.ts": {
+    "react-hooks/rules-of-hooks": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/main/environment/session-stream-acceptance.integration.test.ts": {
+    "prefer-const": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/main/environment/session-sync-delivery-acceptance.integration.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/environment/zone-delivery.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 3
+    }
+  },
+  "apps/desktop/src/main/generative-ui/mcp-server.ts": {
+    "react-hooks/rules-of-hooks": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/main/git/checkout-sources.test.ts": {
+    "react-hooks/rules-of-hooks": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/git/checkout-sources.ts": {
+    "react-hooks/rules-of-hooks": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/main/harness/harness-catalog.ts": {
+    "no-empty": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/harness/scan-cli.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/index.ts": {
+    "@typescript-eslint/no-unused-expressions": {
+      "count": 5
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 18
+    }
+  },
+  "apps/desktop/src/main/ios-simulator/device-chrome.ts": {
+    "@eslint-community/eslint-comments/require-description": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/ios-simulator/ios-simulator-manager.fixture.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/ios-simulator/ios-simulator-manager.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/main/ios-simulator/ios-simulator-manager.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/jev/browser-page.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/jev/loop.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    },
+    "no-ex-assign": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/jev/own-windows.ts": {
+    "@typescript-eslint/no-require-imports": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/jev/run-tool-common.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/jev/trace.ts": {
+    "@typescript-eslint/no-require-imports": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/kernel/main-plugin-host.test.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    }
+  },
+  "apps/desktop/src/main/kernel/main-plugin-host.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    },
+    "@typescript-eslint/no-this-alias": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/lan/lan-server.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/lsp-manager.ts": {
+    "no-empty": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/main/lsp-registry.ts": {
+    "no-empty": {
+      "count": 3
+    }
+  },
+  "apps/desktop/src/main/mcp-apps/app-tools-ipc.ts": {
+    "no-empty": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/mcp-apps/document-ipc.test.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    }
+  },
+  "apps/desktop/src/main/mcp-apps/form-resources-ipc.test.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    }
+  },
+  "apps/desktop/src/main/mcp-apps/mobile-output.integration.test.ts": {
+    "prefer-const": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/mcp/automation-tools.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/mcp/bot-secret-tools.ts": {
+    "no-empty": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/mcp/browser-act.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/mcp/browser-mcp-artifacts.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/mcp/browser-mcp-compact.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/mcp/browser-mcp-tools.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 4
+    }
+  },
+  "apps/desktop/src/main/mcp/browser-tool-registration.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/mcp/manual-tools.ts": {
+    "@eslint-community/eslint-comments/require-description": {
+      "count": 3
+    }
+  },
+  "apps/desktop/src/main/mcp/resource-registry/custom-platform.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/mcp/session-tag-tools.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/mcp/settings-registry.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/main/mcp/superone-host-owned-tools.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/mcp/superone-mcp-server.test.ts": {
+    "@typescript-eslint/no-unsafe-function-type": {
+      "count": 4
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/main/mcp/superone-mcp-stdio-ipc.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "no-empty": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/mcp/superone-mcp-stdio-ipc.ts": {
+    "no-empty": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/media-gen/composer-ipc.test.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    }
+  },
+  "apps/desktop/src/main/miniapp/miniapp-host-entry.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/miniapp/miniapp-schema.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/miniapp/miniapp-service.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 7
+    }
+  },
+  "apps/desktop/src/main/miniapp/miniapp-service.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 3
+    }
+  },
+  "apps/desktop/src/main/node-host/desktop-roster-keystore.ts": {
+    "no-empty": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/node-host/desktop-session-host.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 4
+    }
+  },
+  "apps/desktop/src/main/node-host/desktop-session-reads.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/main/node-host/mesh-devices-view.ts": {
+    "no-empty": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/node-host/node-host-mcp-apps.integration.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/node-host/node-host-protocol.integration.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/main/node-host/node-host-server.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/node-host/phone-contract/composer.contract.test.ts": {
+    "prefer-const": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/node-host/phone-contract/mcp-apps.contract.test.ts": {
+    "prefer-const": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/node-host/phone-contract/session-operations.contract.test.ts": {
+    "prefer-const": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/node-host/phone-contract/suggested-task.contract.test.ts": {
+    "prefer-const": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/node-host/phone-contract/voice.contract.test.ts": {
+    "prefer-const": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/node-host/phone-contract/workspace-topics.contract.test.ts": {
+    "prefer-const": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/node-host/remote-resend-receipt.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/main/node-host/routed-phone-delivery.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/node-host/routed-phone-rpc.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/main/node-host/routed-phone-test-fixtures.ts": {
+    "prefer-const": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/notifications/notification-channel-store.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/notifications/remote-notification-channels.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/main/notifications/windows-toast.ts": {
+    "no-control-regex": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/opencode/opencode-client.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 5
+    }
+  },
+  "apps/desktop/src/main/opencode/opencode-command.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/opencode/opencode-runtime.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 10
+    }
+  },
+  "apps/desktop/src/main/plugins-service.ts": {
+    "no-control-regex": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/providers/claude-messages/response.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 3
+    }
+  },
+  "apps/desktop/src/main/providers/claude-messages/stream.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/providers/claude-messages/stream.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/providers/endpoint-test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/main/providers/llm-proxy-manager.lifecycle.test.ts": {
+    "@typescript-eslint/no-require-imports": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/providers/model-discovery.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/providers/openai-reasoning-diagnostic.ts": {
+    "no-empty": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/recent-folders.ts": {
+    "no-empty": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/remote/attachment-thumbnail.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/remote/remote-async-question.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/main/remote/remote-control-service.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/remote/remote-control-service.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 5
+    }
+  },
+  "apps/desktop/src/main/remote/remote-model-restoration.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/remote/test-phone.ts": {
+    "no-empty": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/review/git-private-snapshot.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/review/review-ipc.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/main/review/review-plugin.test.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    }
+  },
+  "apps/desktop/src/main/search/search-worker-client.ts": {
+    "no-empty": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/session/backends/acp-backend.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 5
+    }
+  },
+  "apps/desktop/src/main/session/backends/claude-backend.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/session/backends/codex-backend.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 3
+    }
+  },
+  "apps/desktop/src/main/session/backends/codex-backend.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 11
+    },
+    "no-empty": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/session/backends/codex-cold-permission.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/session/backends/codex-realtime-selection.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/session/backends/cursor-backend.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 6
+    }
+  },
+  "apps/desktop/src/main/session/backends/cursor-fork.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/session/backends/deepseek-backend.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 10
+    }
+  },
+  "apps/desktop/src/main/session/backends/opencode-backend.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 7
+    }
+  },
+  "apps/desktop/src/main/session/backends/scripted-backend.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/session/codex-async-answer-delivery.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/main/session/codex-fast-mode.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/main/session/collaboration-child-project.ts": {
+    "no-empty": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/session/collaboration-lifecycle.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/session/collaboration-lifecycle.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/session/collaboration-remote-continuation.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/session/collaboration-remote-watch.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/session/collaboration-remote-watch.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/session/input-requests.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 4
+    }
+  },
+  "apps/desktop/src/main/session/mcp-app-context.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/session/mention-context.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/session/session-agent-cwd.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/session/session-collaboration.test.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/session/session-collaboration.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/main/session/session-compact-boundary.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/session/session-completed-at.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/session/session-continuation.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/main/session/session-deferred-delivery.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/session/session-manager.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 4
+    }
+  },
+  "apps/desktop/src/main/session/session-recap-command.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/session/session-restore-state.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/session/session-send-failure.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/main/session/session-settings.contract.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 3
+    }
+  },
+  "apps/desktop/src/main/session/session-test-backend.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/session/session.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/main/skills-service.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/stream/native-phone-wire-fixture.ts": {
+    "prefer-const": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/main/stream/read-model.shadow.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 4
+    }
+  },
+  "apps/desktop/src/main/stream/wire-baseline.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 10
+    }
+  },
+  "apps/desktop/src/main/terminal/terminal-ipc.script.test.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/main/terminal/terminal-session.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/updater.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/usdz-preview.ts": {
+    "no-regex-spaces": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/main/voice/realtime-voice-host.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/main/voice/realtime-voice-host.ts": {
+    "no-empty": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main/window-layout-ipc.test.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    }
+  },
+  "apps/desktop/src/preload/index.d.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 12
+    }
+  },
+  "apps/desktop/src/preload/index.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 4
+    }
+  },
+  "apps/desktop/src/preload/miniapp-preload.ts": {
+    "@eslint-community/eslint-comments/disable-enable-pair": {
+      "count": 1
+    },
+    "@eslint-community/eslint-comments/require-description": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 3
+    }
+  },
+  "apps/desktop/src/preload/superone-plugin-api.test.ts": {
+    "@typescript-eslint/no-require-imports": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/App.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 2
+    },
+    "react-hooks/refs": {
+      "count": 3
+    }
+  },
+  "apps/desktop/src/renderer/src/components/DayScheduleSection.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/MarkdownPreview.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/TightCombine.test.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/activity/ActivityPanel.test.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/activity/ActivityPanel.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 3
+    },
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/static-components": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/activity/ActivityPanelLayout.stories.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/activity/ActivityPanelResize.stories.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/activity/ActivityTab.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    },
+    "react-hooks/static-components": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/activity/ActivityTerminalPanel.tsx": {
+    "react-hooks/refs": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/activity/BotVoiceTab.stories.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/activity/PluginDockPanel.tsx": {
+    "react-hooks/static-components": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/activity/SidebarToggleLayout.stories.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/activity/activity-launch-types.ts": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/activity/panels.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "apps/desktop/src/renderer/src/components/annotations/CodeCommentNoteHost.tsx": {
+    "react-hooks/refs": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/automation/AutomationComposer.stories.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/automation/AutomationComposer.test.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/automation/AutomationLanding.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 3
+    }
+  },
+  "apps/desktop/src/renderer/src/components/automation/AutomationPane.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/automation/AutomationPromptComposer.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/immutability": {
+      "count": 1
+    },
+    "react-hooks/preserve-manual-memoization": {
+      "count": 4
+    },
+    "react-hooks/refs": {
+      "count": 10
+    }
+  },
+  "apps/desktop/src/renderer/src/components/automation/AutomationViewBody.tsx": {
+    "react-hooks/preserve-manual-memoization": {
+      "count": 3
+    }
+  },
+  "apps/desktop/src/renderer/src/components/automation/AutomationWorkDirControl.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/automation/use-automation-workdir-data.ts": {
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/bots/BotAccessPanel.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/bots/BotCreateDialog.tsx": {
+    "react-hooks/preserve-manual-memoization": {
+      "count": 2
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/bots/BotFilesPanel.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/bots/BotForwardDialog.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/bots/BotHarnessSelect.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    },
+    "react-hooks/static-components": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/bots/BotHomePanel.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/bots/BotProfilePanel.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/bots/BotRoutinesPanel.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/bots/BotToolsPanel.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/bots/DeletedBotsSection.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/bots/bot-api-fixture.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/bots/bot-mentions.ts": {
+    "react-hooks/exhaustive-deps": {
+      "count": 2
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/bots/bot-slash-commands.ts": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/browser/BrowserFavicon.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/browser/BrowserHostLayer.tsx": {
+    "react-hooks/refs": {
+      "count": 4
+    }
+  },
+  "apps/desktop/src/renderer/src/components/browser/BrowserMoreMenu.tsx": {
+    "react-hooks/refs": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/browser/BrowserNewTab.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/browser/BrowserOmnibox.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/browser/browser-annotate-runtime.js": {
+    "@typescript-eslint/no-unused-expressions": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 12
+    },
+    "no-empty": {
+      "count": 7
+    }
+  },
+  "apps/desktop/src/renderer/src/components/browser/browser-pip-layout.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/browser/browser-recording.ts": {
+    "prefer-const": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/browser/browser-suggest.ts": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/ChatPanel.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/CursorApiKeyDialog.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/FileChipIcon.stories.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/HeaderSessionMenu.stories.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/HeaderSessionMenu.tsx": {
+    "react-hooks/refs": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/PdfPreview.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/SessionPane.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/SessionSwitcherPopup.tsx": {
+    "react-hooks/refs": {
+      "count": 3
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    },
+    "react-hooks/static-components": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/SideChatConfirmDialog.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/chat-shared.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/chat-status-bar/ChatStatusBar.stories.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/chat-status-bar/ChatStatusBar.tsx": {
+    "@eslint-community/eslint-comments/require-description": {
+      "count": 1
+    },
+    "react-hooks/rules-of-hooks": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 5
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/chat-status-bar/StatusBarMailbox.stories.tsx": {
+    "@eslint-community/eslint-comments/require-description": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/chat-status-bar/StatusBarMailbox.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/chat-suggestions/ChatSuggestions.stories.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/chat-suggestions/ChatSuggestions.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/chat-suggestions/chat-suggestions-landing.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/chat-suggestions/use-bootstrap-harnesses.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/composer/AddDirPopup.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/composer/ChatComposerShell.stories.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 6
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/composer/ChatComposerShell.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/composer/ChatInput.test.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 9
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/composer/ChatInput.tsx": {
+    "@eslint-community/eslint-comments/require-description": {
+      "count": 4
+    },
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 5
+    },
+    "react-hooks/exhaustive-deps": {
+      "count": 4
+    },
+    "react-hooks/immutability": {
+      "count": 10
+    },
+    "react-hooks/preserve-manual-memoization": {
+      "count": 1
+    },
+    "react-hooks/refs": {
+      "count": 34
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/composer/ComposerSlotFlow.stories.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/composer/ComposerSwitch.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 2
+    },
+    "react-hooks/refs": {
+      "count": 22
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/composer/ComposerVoiceEntry.bot-voice.test.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 3
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/composer/ComposerVoiceEntry.stories.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/composer/ContextUsage.stories.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/composer/ContextUsage.test.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 16
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/composer/DecisionComposer.stories.tsx": {
+    "react-hooks/immutability": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/composer/GoalIndicator.test.tsx": {
+    "prefer-const": {
+      "count": 3
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/composer/GoalIndicator.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/composer/HarnessUpgradeComposer.tsx": {
+    "react-hooks/static-components": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/composer/InputRequestComposer.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/composer/McpAppContextAttachments.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/refs": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/composer/PasteChipPreview.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/composer/PromptSuggestionChips.stories.tsx": {
+    "react-hooks/rules-of-hooks": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/composer/QueuedMessageSteer.stories.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/composer/RemoteComposerBanner.stories.tsx": {
+    "react-hooks/rules-of-hooks": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/composer/ReviewPanel.stories.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/composer/ReviewPanel.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 4
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/composer/RoomChatInput.tsx": {
+    "react-hooks/immutability": {
+      "count": 1
+    },
+    "react-hooks/preserve-manual-memoization": {
+      "count": 5
+    },
+    "react-hooks/refs": {
+      "count": 16
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/composer/ScheduledSendButton.tsx": {
+    "react-hooks/purity": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/composer/ScheduledSendWhenFields.tsx": {
+    "react-hooks/purity": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/composer/SessionContinuationComposer.stories.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/composer/StopButton.tsx": {
+    "react-hooks/immutability": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/composer/chat-input/restorable-draft-doc.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/composer/composer-slot/composer-registry.tsx": {
+    "react-hooks/refs": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/composer/composer-toolbar-compact.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/composer/media-composer/ImageComposer.test.tsx": {
+    "react-hooks/rules-of-hooks": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/composer/media-composer/VideoComposer.test.tsx": {
+    "react-hooks/rules-of-hooks": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/composer/media-composer/VideoConfirmComposer.stories.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/composer/media-composer/media-composer-story-fixtures.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/composer/media-composer/use-media-composer.ts": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/composer/mentions/GitMentionRows.tsx": {
+    "react-hooks/refs": {
+      "count": 35
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/composer/mentions/MentionChip.composer.stories.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/composer/mentions/MentionChip.stories.tsx": {
+    "react-hooks/purity": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/composer/mentions/MentionPopup.stories.tsx": {
+    "react-hooks/immutability": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/composer/mentions/MentionPopup.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/composer/mentions/MentionPopupList.tsx": {
+    "react-hooks/incompatible-library": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/composer/mentions/MentionPopupRow.tsx": {
+    "react-hooks/static-components": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/composer/mentions/use-git-mention.ts": {
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/composer/mentions/use-mention-popup-search.ts": {
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/composer/prompt-suggestion.stories.tsx": {
+    "@eslint-community/eslint-comments/require-description": {
+      "count": 2
+    },
+    "react-hooks/immutability": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/composer/queued-steer.ts": {
+    "react-hooks/preserve-manual-memoization": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/composer/session-continuation-offer.ts": {
+    "react-hooks/purity": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/composer/slash/ContextCommandView.tsx": {
+    "react-hooks/immutability": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/composer/slash/McpSlashPopup.stories.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/composer/slash/McpSlashPopup.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/composer/slash/ProviderSlashPopup.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/refs": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/composer/slash/WorkflowSlashPopup.tsx": {
+    "@eslint-community/eslint-comments/require-description": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/composer/slash/WorkflowsSlashPopup.tsx": {
+    "@eslint-community/eslint-comments/require-description": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/files-previewer/FilesPreviewer.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/files-previewer/PreviewerFullscreen.tsx": {
+    "react-hooks/preserve-manual-memoization": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/files-previewer/use-previewer-file.ts": {
+    "@eslint-community/eslint-comments/require-description": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/files-previewer/use-stage-height.ts": {
+    "@eslint-community/eslint-comments/require-description": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/image-editor/ImageAnnotationEditor.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/refs": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/image-editor/image-editor-model.ts": {
+    "prefer-const": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/image-lightbox.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/image-shared.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 4
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/launch-settings-bar.tsx": {
+    "react-hooks/static-components": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/markdown/CopyableMarkdown.stories.tsx": {
+    "react-hooks/rules-of-hooks": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/markdown/MarkdownTable.test.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/markdown/MarkdownTable.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/markdown/MermaidFullscreen.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/refs": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/markdown/MermaidThemePreview.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/markdown/audio-metadata.ts": {
+    "no-irregular-whitespace": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/markdown/markdown-media-player.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 3
+    },
+    "react-hooks/immutability": {
+      "count": 4
+    },
+    "react-hooks/preserve-manual-memoization": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/mod/ModSurfaces.stories.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    },
+    "react-hooks/use-memo": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/mod/ModSurfaces.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "react-hooks/immutability": {
+      "count": 1
+    },
+    "react-hooks/preserve-manual-memoization": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/model-selector/GroupedModelEffortSelector.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/model-selector/useRemoteAgentCatalogs.ts": {
+    "react-hooks/refs": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/model-selector/useSelectorProviders.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/plan/CodexPlanFullscreenView.test.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/plan/CodexPlanImplementFooter.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/plan/PlanLineReview.tsx": {
+    "react-hooks/refs": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/prompts/AutomationConfirmPrompt.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 4
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/prompts/PermissionActionBar.stories.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/prompts/PlanApprovalPrompt.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 3
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/prompts/SessionAgentsConfirmPrompt.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/prompts/SessionCleanupConfirmPrompt.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/static-components": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/prompts/bot-confirm/BotConfirmComputer.tsx": {
+    "react-hooks/purity": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/prompts/bot-confirm/BotConfirmProjects.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/prompts/bot-confirm/BotConfirmRuntime.tsx": {
+    "react-hooks/preserve-manual-memoization": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/prompts/input-request-drafts.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/prompts/permission/ElicitationPermissionPrompt.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/prompts/permission/PermissionPrompt.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 5
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/realtime/CodexRealtimeTranscript.stories.tsx": {
+    "react-hooks/purity": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/realtime/RealtimeCallComposer.stories.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/realtime/RealtimeCallControls.stories.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/subagent/SubagentBlock.test.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/subagent/use-subagent-card.ts": {
+    "react-hooks/refs": {
+      "count": 6
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/subagent/use-subagent-jsonl.ts": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 3
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/tool-blocks/ActionRecordingView.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/tool-blocks/AppToolGroup.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/tool-blocks/BrowserToolBlock.stories.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/tool-blocks/CanvasEditDiff.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "react-hooks/refs": {
+      "count": 3
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/tool-blocks/DeviceToolBlock.stories.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 3
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/tool-blocks/SessionCollabToolBlock.stories.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "react-hooks/rules-of-hooks": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/tool-blocks/SuggestedTaskToolBlock.test.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 4
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/tool-blocks/ToolBlock.standalone-rerender.test.tsx": {
+    "@typescript-eslint/no-require-imports": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/tool-blocks/ToolBlock.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 3
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/tool-blocks/ToolScreenshotView.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/tool-blocks/VideoGenToolBlock.stories.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/tool-blocks/WidgetBlock.tsx": {
+    "react-hooks/purity": {
+      "count": 1
+    },
+    "react-hooks/refs": {
+      "count": 5
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/tool-blocks/portable-tool-row.test.tsx": {
+    "no-control-regex": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/tool-blocks/portable-turn-tool-metadata.test.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/tool-blocks/presenters/ToolBlockPresenter.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 21
+    },
+    "no-empty": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/tool-blocks/tool-result-views.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/transcript/ChatContent.markdown-width.stories.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/transcript/ChatContent.pending-send.stories.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/transcript/ChatContent.performance.stories.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/transcript/ChatContent.realtime-history.stories.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/transcript/ChatContent.reply-comments.stories.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/transcript/ChatContent.segmentation.stories.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/transcript/ChatContent.session-switch.stories.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/transcript/ChatContent.test.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/transcript/ChatContent.tsx": {
+    "@eslint-community/eslint-comments/require-description": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "react-hooks/purity": {
+      "count": 1
+    },
+    "react-hooks/refs": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/transcript/ChatMessage.timestamps.stories.tsx": {
+    "react-hooks/purity": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/transcript/ChatMessage.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 4
+    },
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/transcript/ChatMessageFooter.tsx": {
+    "react-hooks/refs": {
+      "count": 3
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/transcript/ChatScrollIndicator.tsx": {
+    "react-hooks/refs": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/transcript/CodexThreadRestore.stories.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/transcript/ReplyCommentLayer.tsx": {
+    "react-hooks/refs": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/transcript/RewindButton.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/transcript/TurnPerformance.stories.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/transcript/VirtualMarkdownBlock.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/transcript/VirtualMarkdownViewport.tsx": {
+    "react-hooks/refs": {
+      "count": 3
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/transcript/VirtualTranscriptBlock.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/transcript/VirtualTranscriptList.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/transcript/chat-content/BotDmMessageRow.test.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/transcript/chat-content/BotStickerReactions.tsx": {
+    "react-hooks/purity": {
+      "count": 1
+    },
+    "react-hooks/refs": {
+      "count": 15
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/transcript/chat-content/chat-transcript-body.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/transcript/chat-message/groupContent.ts": {
+    "react-hooks/refs": {
+      "count": 4
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/transcript/use-remote-tool-messages.ts": {
+    "react-hooks/exhaustive-deps": {
+      "count": 2
+    },
+    "react-hooks/immutability": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/transcript/user-bubble-ports.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/use-mcp-server-icon.ts": {
+    "react-hooks/exhaustive-deps": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/workdir/CheckoutSourcePanel.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 2
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/workdir/WorkDirIndicator.stories.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/workdir/WorkDirIndicator.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "react-hooks/preserve-manual-memoization": {
+      "count": 4
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 5
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/workdir/WorkDirIndicatorClassic.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    },
+    "react-hooks/static-components": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/workdir/WorktreeDraftControls.tsx": {
+    "react-hooks/immutability": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/workdir/WorktreeHandoffSection.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/workflow/WorkflowDagCanvas.tsx": {
+    "react-hooks/refs": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/workflow/use-workflow-agent-transcripts.ts": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/workflow/use-workflow-agents.ts": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/workflow/use-workflow-graph.ts": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/workflow/use-workflow-log.ts": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/workflow/use-workflow-model.ts": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/workflow/use-workflow-output.ts": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/workflow/use-workflow-replay.ts": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/chat/workflow/workflow-graph.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/coding/CodeFileEditor.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/refs": {
+      "count": 7
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/coding/CodingWorkspace.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/coding/FilePreview.tsx": {
+    "react-hooks/rules-of-hooks": {
+      "count": 2
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 3
+    }
+  },
+  "apps/desktop/src/renderer/src/components/coding/LspStatusPill.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/coding/MarkdownEditor.tsx": {
+    "react-hooks/refs": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/coding/ModelPreview.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/coding/NotebookPreview.tsx": {
+    "react-hooks/incompatible-library": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/coding/OfficePreview.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/coding/ProjectSelector.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/coding/ReadOnlyTerminal.tsx": {
+    "no-control-regex": {
+      "count": 1
+    },
+    "react-hooks/refs": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/coding/TerminalPanel.tsx": {
+    "react-hooks/refs": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/coding/TerminalThemePreview.tsx": {
+    "react-hooks/refs": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/coding/cm-lsp.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/coding/extensions/MathEditDialog.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/coding/extensions/mermaid-view.tsx": {
+    "@eslint-community/eslint-comments/require-description": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/coding/extensions/slash-command.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/coding/notebook-codec.ts": {
+    "no-control-regex": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/coding/office-docx-view.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/coding/office-pptx-view.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/coding/terminal-keybindings.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/coding/use-file-preview-data.ts": {
+    "react-hooks/refs": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/computer-use/ComputerUsePictureInPicture.tsx": {
+    "react-hooks/preserve-manual-memoization": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/dev/CanvasEditDiffBench.tsx": {
+    "react-hooks/refs": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/dev/SpriteSvg.tsx": {
+    "react-hooks/refs": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/dev/legacy/LegacyClaudeSessionIcon.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/device/DeviceCaptureControls.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/device/DeviceEnvironmentControls.tsx": {
+    "@eslint-community/eslint-comments/require-description": {
+      "count": 1
+    },
+    "react-hooks/exhaustive-deps": {
+      "count": 2
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 4
+    }
+  },
+  "apps/desktop/src/renderer/src/components/device/DeviceHingeControl.tsx": {
+    "@eslint-community/eslint-comments/require-description": {
+      "count": 2
+    },
+    "react-hooks/refs": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/device/DeviceModelView.tsx": {
+    "react-hooks/refs": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/device/DevicePanel.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/device/DevicePictureInPicture.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 2
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/device/DeviceStage.tsx": {
+    "@eslint-community/eslint-comments/require-description": {
+      "count": 2
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/refs": {
+      "count": 2
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/device/ios/IosSimulatorCreateDialog.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/device/use-device-input.projector.test.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/harness/SessionIconGround.stories.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/mcp-apps/McpAppController.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "react-hooks/exhaustive-deps": {
+      "count": 5
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/mcp-apps/McpAppFrame.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/refs": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/mcp-apps/McpAppOpenWith.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/mcp-apps/McpAppView.test.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    },
+    "@typescript-eslint/no-this-alias": {
+      "count": 1
+    },
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/rules-of-hooks": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/mcp-apps/McpAppView.tsx": {
+    "react-hooks/preserve-manual-memoization": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/mcp-apps/entrypoint-apps.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/mcp-apps/mention-search.ts": {
+    "@eslint-community/eslint-comments/require-description": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/mcp-apps/open-with-menu.test.tsx": {
+    "react-hooks/globals": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/mesh/MeshAdmissionDialogs.tsx": {
+    "@eslint-community/eslint-comments/require-description": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/mesh/MeshDeviceIcon.tsx": {
+    "react-hooks/static-components": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/mesh/MeshRadialGraph.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/mesh/UnifiedMeshRemotePage.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/mesh/mesh-graph-layout.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/miniapp/InstallPermissionDialog.tsx": {
+    "@typescript-eslint/no-unused-expressions": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "react-hooks/exhaustive-deps": {
+      "count": 2
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/miniapp/MiniAppOverlayPortal.tsx": {
+    "react-hooks/immutability": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/miniapp/MiniAppPictureInPicture.stories.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/mosaic/MosaicDropPreview.tsx": {
+    "react-hooks/refs": {
+      "count": 24
+    }
+  },
+  "apps/desktop/src/renderer/src/components/onboarding/HarnessAlignPage.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    },
+    "react-hooks/static-components": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/onboarding/OnboardingDiscover.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/review/ReviewDiffCanvas.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/refs": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/review/ReviewLspHoverCard.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/review/ReviewPanel.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 4
+    }
+  },
+  "apps/desktop/src/renderer/src/components/review/useReviewLsp.ts": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/rooms/RoomDialogs.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/rooms/RoomView.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/rooms/use-room-scroll.ts": {
+    "react-hooks/refs": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/rooms/use-rooms.ts": {
+    "react-hooks/refs": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/schema-form/SchemaFormComposer.tsx": {
+    "react-hooks/refs": {
+      "count": 2
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/schema-form/SchemaFormResourceField.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/schema-form/use-mcp-form-resources.ts": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/search/GlobalSearchDialog.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 3
+    }
+  },
+  "apps/desktop/src/renderer/src/components/search/useGlobalSearchCompletion.ts": {
+    "react-hooks/refs": {
+      "count": 4
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 4
+    }
+  },
+  "apps/desktop/src/renderer/src/components/settings/ArchivedProjectsStorageSection.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/settings/BrowserUserAgentControl.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/settings/DeviceRow.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/settings/DoubaoVoiceSetting.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/settings/HarnessPreferencePicker.tsx": {
+    "react-hooks/static-components": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/settings/LanguageServerSettingsSection.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 3
+    }
+  },
+  "apps/desktop/src/renderer/src/components/settings/MobileAppDownloadSection.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/settings/NotificationChannelsPanel.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/settings/SpeechModelRow.stories.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/settings/SpeechVoiceRow.tsx": {
+    "@typescript-eslint/no-unused-expressions": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/settings/StructuredSettingField.tsx": {
+    "react-hooks/preserve-manual-memoization": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/settings/environments/AddEnvironmentDialog.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/settings/environments/EnvironmentsPage.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 3
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/settings/environments/PairDesktopDialog.tsx": {
+    "react-hooks/refs": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/settings/harnesses-settings/AddServerPanel.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/settings/harnesses-settings/AntigravityAuthSettings.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 2
+    },
+    "react-hooks/refs": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/settings/harnesses-settings/CodexHooksPanel.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    },
+    "react-hooks/static-components": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/settings/harnesses-settings/CursorAuthSettings.stories.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/settings/harnesses-settings/CursorAuthSettings.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 3
+    }
+  },
+  "apps/desktop/src/renderer/src/components/settings/harnesses-settings/GrokAuthSettings.stories.tsx": {
+    "react-hooks/immutability": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/settings/harnesses-settings/GrokAuthSettings.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 2
+    },
+    "react-hooks/refs": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/settings/harnesses-settings/HarnessesSettingsParts.tsx": {
+    "react-hooks/static-components": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/settings/harnesses-settings/HarnessesSidebar.tsx": {
+    "react-hooks/static-components": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/settings/harnesses-settings/McpPage.stories.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/settings/harnesses-settings/McpPage.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/settings/harnesses-settings/SkillsPage.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/settings/harnesses-settings/use-harnesses-catalog.ts": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/settings/node-access/DesktopControllersSection.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/settings/notification-channels-fixture.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/settings/pages/AppearancePage.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/settings/pages/AppsSettingsPage.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/settings/pages/BotsPage.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/settings/pages/BrowserSettingsPage.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/settings/pages/ComputerUseSettingsPage.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/settings/pages/DevAppLibraryView.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/settings/pages/HarnessesSettingsPage.story-fixtures.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/settings/pages/HarnessesSettingsPage.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/settings/pages/ProvidersPage.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/settings/pages/RemotePage.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/settings/pages/TerminalSettingsPage.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/settings/pages/UsagePage.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/settings/plugins/CodexPluginDirectory.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 7
+    }
+  },
+  "apps/desktop/src/renderer/src/components/settings/plugins/DshPluginsPage.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/settings/plugins/PluginsPage.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 3
+    }
+  },
+  "apps/desktop/src/renderer/src/components/settings/preferences/AcpPreferencesPage.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 3
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/settings/preferences/CodexPreferencesPage.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/settings/preferences/CodexRealtimeVoicePreference.test.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/settings/preferences/CodexRealtimeVoicePreference.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/settings/preferences/PreferencesPage.stories.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/settings/preferences/PreferencesPage.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 3
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/settings/preferences/SessionDefaultsSection.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/settings/preferences/useCodexVoicePreviews.ts": {
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/settings/providers/CapabilityPicker.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/settings/providers/ClaudeAccountsPanel.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/settings/providers/CodexAuthSettings.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/refs": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/settings/providers/CredentialTabs.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/settings/providers/CustomPlatformForm.tsx": {
+    "prefer-const": {
+      "count": 1
+    },
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/settings/providers/EndpointConfigSection.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/settings/providers/PlatformModelsPanel.stories.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/settings/providers/discovery-apply.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/settings/providers/site-url.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/settings/providers/useModelDiscovery.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    },
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/shell/ComputerUsePermissionFloat.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/shell/WindowsCaptionControls.stories.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/shell/WindowsTitleBar.stories.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/sidebar/ActiveSessionList.tsx": {
+    "react-hooks/incompatible-library": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/sidebar/AppSidebar.test-setup.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 11
+    }
+  },
+  "apps/desktop/src/renderer/src/components/sidebar/AppSidebar.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    },
+    "react-hooks/exhaustive-deps": {
+      "count": 3
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 5
+    }
+  },
+  "apps/desktop/src/renderer/src/components/sidebar/BotSidebarView.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/sidebar/DraftsSection.test.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/sidebar/DraftsSection.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/sidebar/EditProjectDialog.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/sidebar/FileTree.test.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/sidebar/FileTree.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 3
+    },
+    "react-hooks/immutability": {
+      "count": 1
+    },
+    "react-hooks/incompatible-library": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/sidebar/FileTreeSearch.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/sidebar/LCHEditor.tsx": {
+    "react-hooks/refs": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/sidebar/ProjectFocusList.tsx": {
+    "react-hooks/refs": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/sidebar/ProjectHistoryList.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 3
+    },
+    "react-hooks/incompatible-library": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/sidebar/ProjectSidebarRow.stories.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/sidebar/ProjectSidebarRow.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/sidebar/RenameSessionDialog.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/sidebar/SessionRow.stories.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/sidebar/SessionRow.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "react-hooks/purity": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/sidebar/SidebarCollapse.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/sidebar/SidebarFocusView.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "react-hooks/refs": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/sidebar/add-project/AddProjectDialog.test.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 3
+    }
+  },
+  "apps/desktop/src/renderer/src/components/sidebar/add-project/AddProjectDialog.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/preserve-manual-memoization": {
+      "count": 1
+    },
+    "react-hooks/refs": {
+      "count": 59
+    }
+  },
+  "apps/desktop/src/renderer/src/components/sidebar/add-project/AddProjectList.tsx": {
+    "react-hooks/immutability": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/sidebar/add-project/use-add-project-dialog.ts": {
+    "react-hooks/exhaustive-deps": {
+      "count": 2
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 9
+    }
+  },
+  "apps/desktop/src/renderer/src/components/sidebar/multi-host/EnvironmentHoverCard.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/sidebar/multi-host/EnvironmentSettingsDialog.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/sidebar/multi-host/MultiHostEnvironmentScroll.stories.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 2
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/sidebar/multi-host/MultiHostEnvironmentScroll.tsx": {
+    "react-hooks/refs": {
+      "count": 16
+    }
+  },
+  "apps/desktop/src/renderer/src/components/sidebar/multi-host/MultiHostProjectList.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    },
+    "react-hooks/refs": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/sidebar/multi-host/ProjectHoverCard.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/refs": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/sidebar/multi-host/SessionHoverCard.tsx": {
+    "@eslint-community/eslint-comments/require-description": {
+      "count": 1
+    },
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/sidebar/multi-host/SidebarHoverCard.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/sidebar/session-state-utils.test.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/sidebar/sidebar-trace.ts": {
+    "react-hooks/purity": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/sidebar/use-focus-session-children.ts": {
+    "react-hooks/refs": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/sidebar/use-open-bot.ts": {
+    "react-hooks/refs": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/sidebar/use-sidebar-sessions.ts": {
+    "@eslint-community/eslint-comments/require-description": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/sidebar/useSessionDragOut.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/sidebar/useSessionMenuItems.ts": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/swarm/SwarmBoardPanel.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/swarm/SwarmGraphTab.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/trajectory/TrajectoryLedger.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/incompatible-library": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/trajectory/TrajectoryPanel.test.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/trajectory/TrajectoryPanel.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/trajectory/TrajectoryPayloadView.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/trajectory/use-trajectory.ts": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/usage/SubscriptionUsage.stories.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/usage/UsageStatusIcon.stories.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 6
+    }
+  },
+  "apps/desktop/src/renderer/src/components/usage/UsageStatusIcon.test.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/usage/UsageStatusIcon.tsx": {
+    "react-hooks/refs": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/usage/rate-limit-gauge.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/usage/rate-limit-tip.tsx": {
+    "react-hooks/purity": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/usage/use-codex-usage.ts": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/usage/use-provider-account-meters.ts": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/usage/use-subscription-alert.ts": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/components/usage/use-subscription-hub.ts": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/components/usage/use-versioned-provider-limits.ts": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/harness-ui/HarnessControls.stories.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/harness-ui/acp/strategy.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/harness-ui/claude/ClaudeModelSelector.tsx": {
+    "react-hooks/preserve-manual-memoization": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/harness-ui/codex/CodexModelSelector.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/harness-ui/codex/launch-model.tsx": {
+    "react-hooks/refs": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/harness-ui/dsh/DeepseekPresetSelector.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    },
+    "react-hooks/static-components": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/harness-ui/dsh/dsh-isolation.test.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 10
+    }
+  },
+  "apps/desktop/src/renderer/src/harness-ui/dsh/phase-b-microkernel.test.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    },
+    "prefer-const": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/harness-ui/dsh/plugin-loader.test.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    },
+    "prefer-const": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/harness-ui/launch-model.tsx": {
+    "react-hooks/refs": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/harness-ui/opencode/OpenCodeAgentSelector.stories.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/harness-ui/opencode/OpenCodeModelSelector.stories.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/hooks/miniapp-message-handler.test.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/hooks/miniapp-message-handler.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/hooks/miniapp-overlay-message-handler.test.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/hooks/use-app-icon.ts": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/hooks/use-host-projects.ts": {
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/hooks/use-resolved-media-src.ts": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/hooks/useChatScroll.ts": {
+    "react-hooks/exhaustive-deps": {
+      "count": 3
+    },
+    "react-hooks/refs": {
+      "count": 5
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/hooks/useCtrlTabSwitcher.ts": {
+    "react-hooks/refs": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/hooks/useHarnessTheme.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/hooks/useMessageHighlight.ts": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/hooks/useModelCatalog.ts": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/hooks/useRemoteStatus.ts": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/hooks/useRestoreChatInputFocus.ts": {
+    "react-hooks/refs": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/hooks/useScheduledSend.ts": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/hooks/useSlotBounds.ts": {
+    "react-hooks/refs": {
+      "count": 3
+    }
+  },
+  "apps/desktop/src/renderer/src/lib/auto-mode-eligibility.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 6
+    }
+  },
+  "apps/desktop/src/renderer/src/lib/composer-draft-mirror.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/lib/diff-utils.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/lib/global-search/search-scope-helpers.ts": {
+    "no-control-regex": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/lib/global-search/use-global-search-catalog.ts": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/lib/global-search/use-global-search.ts": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/refs": {
+      "count": 3
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/lib/layout-control.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 3
+    }
+  },
+  "apps/desktop/src/renderer/src/lib/lsp-client-service.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 4
+    },
+    "no-empty": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/lib/mod-ui/registry.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/lib/realtime-audio-reception.test.ts": {
+    "prefer-const": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/lib/session-continuation.test.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/lib/session-menu-items.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 4
+    }
+  },
+  "apps/desktop/src/renderer/src/lib/session-menu-items.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/lib/shiki-highlighter.ts": {
+    "react-hooks/refs": {
+      "count": 39
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/lib/side-chat-actions.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/lib/stall-utils.test.tsx": {
+    "prefer-const": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/lib/stall-utils.ts": {
+    "react-hooks/refs": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/lib/ui-slots.tsx": {
+    "@typescript-eslint/no-empty-object-type": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/lib/utils.test.ts": {
+    "no-constant-binary-expression": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/lib/workflow/workflow-cli-args.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 3
+    }
+  },
+  "apps/desktop/src/renderer/src/stores/activity-view-state.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/stores/app.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/stores/app.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 4
+    }
+  },
+  "apps/desktop/src/renderer/src/stores/browser-profiles.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/stores/chat-store-actions.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/stores/chat-store/helpers/agent-defaults.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/stores/chat-store/helpers/codex-helpers.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "no-empty": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/stores/chat-store/helpers/draft-promote.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/stores/chat-store/helpers/global-settings.subscription.test.ts": {
+    "no-unexpected-multiline": {
+      "count": 3
+    }
+  },
+  "apps/desktop/src/renderer/src/stores/chat-store/helpers/interaction.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/stores/chat-store/helpers/interaction.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/stores/chat-store/helpers/lifecycle.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 5
+    }
+  },
+  "apps/desktop/src/renderer/src/stores/chat-store/helpers/provider-routing.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/stores/chat-store/helpers/send-message.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/stores/chat-store/helpers/send-message.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "prefer-const": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/stores/chat-store/helpers/session-turn.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 4
+    }
+  },
+  "apps/desktop/src/renderer/src/stores/chat-store/index.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 98
+    }
+  },
+  "apps/desktop/src/renderer/src/stores/chat-store/slices/core-slice.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/stores/chat-store/slices/event-slice.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 3
+    }
+  },
+  "apps/desktop/src/renderer/src/stores/chat-store/slices/session-slice.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 5
+    }
+  },
+  "apps/desktop/src/renderer/src/stores/chat-store/types.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/src/stores/computer-viewfinder.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/renderer/src/stores/side-chat.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/test/integration/cross-project-worktree-file-root.test.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 3
+    }
+  },
+  "apps/desktop/src/test/integration/switch-session-worktree-root.test.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 3
+    }
+  },
+  "apps/desktop/src/test/integration/worktree-file-root.test.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 8
+    }
+  },
+  "apps/mobile/jest.setup.ts": {
+    "@typescript-eslint/no-require-imports": {
+      "count": 4
+    }
+  },
+  "apps/mobile/src/auto-recap.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "apps/mobile/src/diagnostic-log.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/file-preview-cache.ts": {
+    "no-control-regex": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/file-preview-state.ts": {
+    "no-control-regex": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/harness-resource-cache.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/history-navigation.test.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "apps/mobile/src/i18n/context.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/image-preview-state.ts": {
+    "no-control-regex": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/link-favicons.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 3
+    }
+  },
+  "apps/mobile/src/live-integration.test.ts": {
+    "prefer-const": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/mcp-app-context-attachments.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/mcp-app-context-attachments.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/mcp-apps.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 7
+    }
+  },
+  "apps/mobile/src/media-ports.ts": {
+    "no-empty": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/mentions.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/mesh-channel.ts": {
+    "no-empty": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/mobile-relay-connection.ts": {
+    "prefer-const": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/mod-ui.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/navigation/mobile-app.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 10
+    },
+    "no-empty": {
+      "count": 1
+    },
+    "react-hooks/exhaustive-deps": {
+      "count": 4
+    },
+    "react-hooks/immutability": {
+      "count": 6
+    },
+    "react-hooks/refs": {
+      "count": 43
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "apps/mobile/src/navigation/use-add-project.test.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/navigation/use-add-project.ts": {
+    "react-hooks/exhaustive-deps": {
+      "count": 2
+    },
+    "react-hooks/refs": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 3
+    }
+  },
+  "apps/mobile/src/navigation/use-additional-dirs.ts": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/navigation/use-auto-recap.ts": {
+    "react-hooks/refs": {
+      "count": 9
+    }
+  },
+  "apps/mobile/src/navigation/use-collab-request.ts": {
+    "react-hooks/refs": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/navigation/use-composer-draft.ts": {
+    "react-hooks/refs": {
+      "count": 7
+    }
+  },
+  "apps/mobile/src/navigation/use-composer-send.ts": {
+    "react-hooks/refs": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/navigation/use-composer-suggestions-mcp.test.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/navigation/use-composer-suggestions.test.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 3
+    }
+  },
+  "apps/mobile/src/navigation/use-composer-suggestions.ts": {
+    "@eslint-community/eslint-comments/require-description": {
+      "count": 4
+    },
+    "react-hooks/exhaustive-deps": {
+      "count": 4
+    },
+    "react-hooks/immutability": {
+      "count": 1
+    },
+    "react-hooks/refs": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 3
+    }
+  },
+  "apps/mobile/src/navigation/use-desktop-pairing.ts": {
+    "react-hooks/refs": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/navigation/use-device-discovery.ts": {
+    "react-hooks/refs": {
+      "count": 7
+    }
+  },
+  "apps/mobile/src/navigation/use-file-preview.ts": {
+    "react-hooks/refs": {
+      "count": 3
+    }
+  },
+  "apps/mobile/src/navigation/use-file-search.ts": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/navigation/use-harness-selection.ts": {
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "apps/mobile/src/navigation/use-harness-usage.test.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 7
+    }
+  },
+  "apps/mobile/src/navigation/use-harness-usage.ts": {
+    "react-hooks/refs": {
+      "count": 10
+    }
+  },
+  "apps/mobile/src/navigation/use-mcp-mention-search.ts": {
+    "@eslint-community/eslint-comments/require-description": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/navigation/use-native-input-requests.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/refs": {
+      "count": 2
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/navigation/use-path-autocomplete.ts": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/navigation/use-project-git-info.test.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 3
+    }
+  },
+  "apps/mobile/src/navigation/use-project-git-info.ts": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/navigation/use-project-sessions.ts": {
+    "react-hooks/exhaustive-deps": {
+      "count": 2
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/navigation/use-push-registration.ts": {
+    "react-hooks/refs": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/navigation/use-remote-drafts.test.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/navigation/use-remote-drafts.ts": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/refs": {
+      "count": 7
+    }
+  },
+  "apps/mobile/src/navigation/use-scheduled-send.ts": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/refs": {
+      "count": 3
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/navigation/use-session-activity.test.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "react-hooks/globals": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/navigation/use-session-activity.tsx": {
+    "react-hooks/refs": {
+      "count": 2
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/navigation/use-session-continuation-hint.test.tsx": {
+    "react-hooks/globals": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/navigation/use-session-continuation-hint.ts": {
+    "react-hooks/purity": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/navigation/use-session-indicators.test.tsx": {
+    "react-hooks/globals": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/navigation/use-settled-sessions.ts": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/navigation/use-suggested-task-launch.ts": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/navigation/use-transcript-sync.ts": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/refs": {
+      "count": 2
+    }
+  },
+  "apps/mobile/src/navigation/workspace-drawer.tsx": {
+    "react-hooks/refs": {
+      "count": 11
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/navigation/workspace-list.tsx": {
+    "react-hooks/immutability": {
+      "count": 3
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/navigation/workspace-project-row.test.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/navigation/workspace-project-row.tsx": {
+    "react-hooks/immutability": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/pairing-deep-link.ts": {
+    "react-hooks/refs": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/preview/ComposerModeGallery.tsx": {
+    "react-hooks/refs": {
+      "count": 2
+    }
+  },
+  "apps/mobile/src/preview/FilePreviewGallery.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/preview/GitIndicatorGallery.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/preview/LanBrowserPreview.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/preview/NativePreviewApp.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/preview/PasteChipComposerPreview.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/preview/QrScannerPreview.tsx": {
+    "react-hooks/purity": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/preview/ShellPreview.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 4
+    },
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/purity": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/preview/ToolCatalogPreview.tsx": {
+    "react-hooks/refs": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/preview/file-preview-fixtures.ts": {
+    "@typescript-eslint/no-require-imports": {
+      "count": 4
+    }
+  },
+  "apps/mobile/src/project-rpc.test-fixtures.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/prompts/AgentConfigFields.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/refs": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/prompts/EditableField.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/prompts/InputRequestComposer.test.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/prompts/InputRequestComposer.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/prompts/PermissionSheet.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "apps/mobile/src/prompts/PlanSheet.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/prompts/PromptSheet.test.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/prompts/PromptSheet.tsx": {
+    "react-hooks/refs": {
+      "count": 7
+    }
+  },
+  "apps/mobile/src/prompts/use-schema-form-state.ts": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/push/expo-push-port.ts": {
+    "@typescript-eslint/no-require-imports": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/runtime-send-failure.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/runtime-status-facts.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/runtime-test-client.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/runtime.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/scheduled-send-state.test.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "apps/mobile/src/screens/chat-composer.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/screens/chat-screen.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "react-hooks/exhaustive-deps": {
+      "count": 4
+    },
+    "react-hooks/refs": {
+      "count": 25
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/screens/pairings-screen.test.tsx": {
+    "@typescript-eslint/no-require-imports": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/screens/pairings-screen.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/screens/qr-scanner-native.test.tsx": {
+    "@typescript-eslint/no-require-imports": {
+      "count": 2
+    }
+  },
+  "apps/mobile/src/screens/qr-scanner.test.tsx": {
+    "@typescript-eslint/no-require-imports": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/screens/qr-scanner.tsx": {
+    "react-hooks/purity": {
+      "count": 1
+    },
+    "react-hooks/refs": {
+      "count": 2
+    }
+  },
+  "apps/mobile/src/screens/session-search-screen.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/screens/suggested-task-launch-sheet.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/screens/terminal-screen.tsx": {
+    "react-hooks/refs": {
+      "count": 2
+    }
+  },
+  "apps/mobile/src/session-goal-actions.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 3
+    }
+  },
+  "apps/mobile/src/session-link-navigation.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "apps/mobile/src/slash-catalog.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/terminal-runtime.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "apps/mobile/src/theme/context.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/ui/additional-dirs-chip.tsx": {
+    "react-hooks/refs": {
+      "count": 5
+    }
+  },
+  "apps/mobile/src/ui/agent-selector.tsx": {
+    "react-hooks/refs": {
+      "count": 5
+    }
+  },
+  "apps/mobile/src/ui/anchored-menu.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/immutability": {
+      "count": 2
+    }
+  },
+  "apps/mobile/src/ui/animated-session-title.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "apps/mobile/src/ui/cached-file-viewer.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/ui/connection-status.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/ui/context-attachments.tsx": {
+    "react-hooks/refs": {
+      "count": 4
+    }
+  },
+  "apps/mobile/src/ui/context-ring.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 2
+    },
+    "react-hooks/refs": {
+      "count": 4
+    }
+  },
+  "apps/mobile/src/ui/edge-swipe.tsx": {
+    "react-hooks/refs": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/ui/effort-easter-egg.tsx": {
+    "react-hooks/refs": {
+      "count": 3
+    }
+  },
+  "apps/mobile/src/ui/effort-slider.tsx": {
+    "react-hooks/refs": {
+      "count": 5
+    }
+  },
+  "apps/mobile/src/ui/file-preview.tsx": {
+    "react-hooks/refs": {
+      "count": 7
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/ui/git-chips.tsx": {
+    "react-hooks/refs": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/ui/goal-chip.tsx": {
+    "react-hooks/refs": {
+      "count": 5
+    }
+  },
+  "apps/mobile/src/ui/harness-icon.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/ui/harness-rasters.ts": {
+    "@typescript-eslint/no-require-imports": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/ui/harness-scene.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/refs": {
+      "count": 6
+    }
+  },
+  "apps/mobile/src/ui/harness-tabs.tsx": {
+    "react-hooks/refs": {
+      "count": 5
+    }
+  },
+  "apps/mobile/src/ui/image-info-panel.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/ui/markdown-document.tsx": {
+    "react-hooks/refs": {
+      "count": 3
+    }
+  },
+  "apps/mobile/src/ui/mcp-mention-preview.test.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/ui/mcp-mention-preview.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/ui/model-picker.tsx": {
+    "react-hooks/refs": {
+      "count": 4
+    }
+  },
+  "apps/mobile/src/ui/native-composer-input.paste.test.tsx": {
+    "@typescript-eslint/no-require-imports": {
+      "count": 3
+    }
+  },
+  "apps/mobile/src/ui/native-composer-input.test.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/ui/native-mention-editor.paste.test.tsx": {
+    "@typescript-eslint/no-require-imports": {
+      "count": 2
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/ui/native-mention-editor.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/ui/paste-chip-editor.test.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 4
+    }
+  },
+  "apps/mobile/src/ui/paste-chip-editor.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/ui/permission-mode-selector.tsx": {
+    "react-hooks/refs": {
+      "count": 5
+    }
+  },
+  "apps/mobile/src/ui/provider-rasters.ts": {
+    "@typescript-eslint/no-require-imports": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/ui/pulse.tsx": {
+    "react-hooks/refs": {
+      "count": 4
+    }
+  },
+  "apps/mobile/src/ui/repo-owner-avatar.tsx": {
+    "react-hooks/refs": {
+      "count": 4
+    }
+  },
+  "apps/mobile/src/ui/rotating-chevron.tsx": {
+    "react-hooks/refs": {
+      "count": 4
+    }
+  },
+  "apps/mobile/src/ui/sandbox-selector.tsx": {
+    "react-hooks/refs": {
+      "count": 5
+    }
+  },
+  "apps/mobile/src/ui/scheduled-send-panel.stories.tsx": {
+    "react-hooks/purity": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/ui/scheduled-send-panel.test.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 3
+    }
+  },
+  "apps/mobile/src/ui/scheduled-send-panel.tsx": {
+    "react-hooks/purity": {
+      "count": 2
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/ui/selection-field.tsx": {
+    "react-hooks/refs": {
+      "count": 6
+    }
+  },
+  "apps/mobile/src/ui/spinning-icon.tsx": {
+    "react-hooks/refs": {
+      "count": 4
+    }
+  },
+  "apps/mobile/src/ui/swipe-reveal-scope.test.tsx": {
+    "react-hooks/immutability": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/ui/swipe-row.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/refs": {
+      "count": 5
+    }
+  },
+  "apps/mobile/src/ui/todo-panel.tsx": {
+    "react-hooks/refs": {
+      "count": 3
+    }
+  },
+  "apps/mobile/src/ui/usage-panel.test.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/ui/use-fade.ts": {
+    "react-hooks/refs": {
+      "count": 3
+    }
+  },
+  "apps/mobile/src/ui/use-link-favicons.test.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 4
+    }
+  },
+  "apps/mobile/src/ui/use-link-favicons.ts": {
+    "react-hooks/refs": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/ui/virtual-session-list.tsx": {
+    "react-hooks/refs": {
+      "count": 11
+    }
+  },
+  "apps/mobile/src/ui/wordmark.tsx": {
+    "@typescript-eslint/no-require-imports": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/ui/workspace-section-heading.tsx": {
+    "react-hooks/immutability": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/ui/zoomable-image.tsx": {
+    "react-hooks/purity": {
+      "count": 1
+    },
+    "react-hooks/refs": {
+      "count": 16
+    }
+  },
+  "apps/mobile/src/updates/use-ota-update.ts": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/updates/use-update-check.ts": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/use-queued-steer-capabilities.ts": {
+    "react-hooks/refs": {
+      "count": 2
+    }
+  },
+  "apps/mobile/src/use-reconnect-on-foreground.ts": {
+    "react-hooks/refs": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/voice/native-voice-media.test.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "apps/mobile/src/voice/native-voice-media.ts": {
+    "@typescript-eslint/no-require-imports": {
+      "count": 2
+    }
+  },
+  "apps/mobile/src/voice/relay-voice-control.test.ts": {
+    "@typescript-eslint/no-empty-object-type": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/voice/use-mobile-voice.test.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/voice/use-mobile-voice.ts": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/voice/voice-lifecycle.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/mobile/src/voice/voice-service.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "apps/mobile/src/voice/voice-waveform.test.tsx": {
+    "@typescript-eslint/no-require-imports": {
+      "count": 3
+    }
+  },
+  "apps/relay/src/pairing-session.test.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 10
+    }
+  },
+  "apps/relay/src/pairing-session.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/relay/src/relay-session.test.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 61
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "apps/relay/src/test-durable-object.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 4
+    }
+  },
+  "apps/relay/test/phone-link-delivery.test.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 5
+    }
+  },
+  "apps/relay/vitest.setup.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "packages/acp/src/config-map.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "packages/acp/src/grok-rewind.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/acp/src/tool-normalization.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    },
+    "no-useless-escape": {
+      "count": 1
+    }
+  },
+  "packages/acp/src/xai-event-map.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 3
+    },
+    "no-control-regex": {
+      "count": 1
+    }
+  },
+  "packages/chat-core/src/codex-metadata.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "packages/chat-core/src/message-complete.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/chat-core/src/reducer.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/chat-core/src/shared.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/chat-core/src/todos.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/chat-core/src/turn-process/portable.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/chat-view/e2e/compact-process.spec.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 10
+    }
+  },
+  "packages/chat-view/e2e/fixtures/cut-window.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "packages/chat-view/e2e/history-edge-loading.spec.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 21
+    }
+  },
+  "packages/chat-view/e2e/history-navigation.spec.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 25
+    }
+  },
+  "packages/chat-view/e2e/live-stream.spec.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 20
+    }
+  },
+  "packages/chat-view/e2e/transcript-window.spec.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 10
+    }
+  },
+  "packages/chat-view/src/ChatView.tsx": {
+    "@eslint-community/eslint-comments/require-description": {
+      "count": 2
+    },
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/immutability": {
+      "count": 1
+    },
+    "react-hooks/purity": {
+      "count": 1
+    },
+    "react-hooks/refs": {
+      "count": 2
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "packages/chat-view/src/FoldLoadCompare.tsx": {
+    "@eslint-community/eslint-comments/require-description": {
+      "count": 1
+    }
+  },
+  "packages/chat-view/src/McpAppFrame.tsx": {
+    "@eslint-community/eslint-comments/require-description": {
+      "count": 1
+    }
+  },
+  "packages/chat-view/src/PortableFilesPreviewer.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/chat-view/src/PortableHostImage.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/chat-view/src/PortableHostVideo.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/chat-view/src/PortableMarkdown.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 4
+    }
+  },
+  "packages/chat-view/src/PortableMcpAppView.stories.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/chat-view/src/PortableMcpAppView.tsx": {
+    "@eslint-community/eslint-comments/require-description": {
+      "count": 2
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/chat-view/src/PortableToolRow.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/chat-view/src/PortableTurnAdapters.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 3
+    },
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "packages/chat-view/src/PortableTurnFooter.tsx": {
+    "react-hooks/refs": {
+      "count": 3
+    }
+  },
+  "packages/chat-view/src/PortableWidgetBlock.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "packages/chat-view/src/bottom-dock.stories.tsx": {
+    "react-hooks/use-memo": {
+      "count": 1
+    }
+  },
+  "packages/chat-view/src/chat-navigation.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/chat-view/src/long-press.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/chat-view/src/long-press.ts": {
+    "react-hooks/refs": {
+      "count": 2
+    }
+  },
+  "packages/chat-view/src/mod-ui/ClientFrame.tsx": {
+    "@eslint-community/eslint-comments/require-description": {
+      "count": 1
+    },
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/refs": {
+      "count": 11
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/chat-view/src/mod-ui/ModTree.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "packages/chat-view/src/mod-ui/audio.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/chat-view/src/mod-ui/react.tsx": {
+    "react-hooks/refs": {
+      "count": 1
+    },
+    "react-hooks/rules-of-hooks": {
+      "count": 1
+    }
+  },
+  "packages/chat-view/src/portable-collab-task.stories.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/chat-view/src/portable-date-separators.stories.tsx": {
+    "react-hooks/purity": {
+      "count": 1
+    }
+  },
+  "packages/chat-view/src/portable-files-previewer.stories.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/chat-view/src/portable-host-image.stories.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/chat-view/src/portable-host-video.stories.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/chat-view/src/portable-link-favicon.stories.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/chat-view/src/presenters/AttachmentChip.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/chat-view/src/presenters/AutomationToolBlock.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/chat-view/src/presenters/BashTerminalPresenter.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "react-hooks/exhaustive-deps": {
+      "count": 5
+    },
+    "react-hooks/refs": {
+      "count": 1
+    }
+  },
+  "packages/chat-view/src/presenters/ChatMessageIndicators.tsx": {
+    "react-hooks/purity": {
+      "count": 2
+    },
+    "react-hooks/refs": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/chat-view/src/presenters/CodeBlock.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/chat-view/src/presenters/CodexCommandBlock.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/chat-view/src/presenters/CodexPlanBlock.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/chat-view/src/presenters/CopyableMarkdown.tsx": {
+    "react-hooks/refs": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/chat-view/src/presenters/GenericToolRow.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 2
+    }
+  },
+  "packages/chat-view/src/presenters/McpAppToolsBlock.tsx": {
+    "no-empty": {
+      "count": 1
+    }
+  },
+  "packages/chat-view/src/presenters/MediaProvidersBlock.tsx": {
+    "no-empty": {
+      "count": 1
+    }
+  },
+  "packages/chat-view/src/presenters/MermaidBlock.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/chat-view/src/presenters/ReasoningBlock.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 2
+    }
+  },
+  "packages/chat-view/src/presenters/RoomLog.tsx": {
+    "react-hooks/purity": {
+      "count": 1
+    }
+  },
+  "packages/chat-view/src/presenters/RunBlock.tsx": {
+    "@eslint-community/eslint-comments/require-description": {
+      "count": 1
+    }
+  },
+  "packages/chat-view/src/presenters/SessionChip.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    },
+    "react-hooks/static-components": {
+      "count": 1
+    }
+  },
+  "packages/chat-view/src/presenters/SessionCollabToolBlock.tsx": {
+    "prefer-const": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/chat-view/src/presenters/SubagentBlock.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/chat-view/src/presenters/TerminalCommandOutput.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "packages/chat-view/src/presenters/ToolGroup.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "packages/chat-view/src/presenters/TranscriptFold.tsx": {
+    "react-hooks/refs": {
+      "count": 1
+    }
+  },
+  "packages/chat-view/src/presenters/ansi.tsx": {
+    "no-control-regex": {
+      "count": 2
+    }
+  },
+  "packages/chat-view/src/presenters/bot-segments.ts": {
+    "no-empty": {
+      "count": 1
+    }
+  },
+  "packages/chat-view/src/presenters/computer-tool-display.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/chat-view/src/presenters/media-generation.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/chat-view/src/realtime-transcript.stories.tsx": {
+    "react-hooks/purity": {
+      "count": 2
+    }
+  },
+  "packages/chat-view/src/turn-detail-state.tsx": {
+    "react-hooks/use-memo": {
+      "count": 1
+    }
+  },
+  "packages/chat-view/src/use-deferred-text.ts": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/chat-view/src/use-history-edges.ts": {
+    "react-hooks/refs": {
+      "count": 3
+    }
+  },
+  "packages/chat-view/src/use-portable-stage-height.ts": {
+    "@eslint-community/eslint-comments/require-description": {
+      "count": 1
+    }
+  },
+  "packages/chat-view/src/use-turn-outline.ts": {
+    "react-hooks/refs": {
+      "count": 4
+    }
+  },
+  "packages/chat-view/vite.config.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/claude/src/advisor.ts": {
+    "@eslint-community/eslint-comments/require-description": {
+      "count": 1
+    }
+  },
+  "packages/claude/src/agent-event-mapper.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "packages/claude/src/claude-live-session.test.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 15
+    }
+  },
+  "packages/claude/src/claude-live-session.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "packages/claude/src/mod-surface/mod-surface.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "packages/client-kernel/src/react.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "packages/client-kernel/src/types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "packages/codex/scripts/record-turns.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/codex/src/agent-event-mapper.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "packages/codex/src/app-server-client.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/codex/src/protocol-v162.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/cursor/src/cursor-event-map.ts": {
+    "no-control-regex": {
+      "count": 1
+    }
+  },
+  "packages/cursor/src/cursor-mcp-map.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/cursor/src/cursor-model-selection.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "packages/cursor/src/cursor-runtime.trace.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/cursor/src/cursor-store.test.ts": {
+    "@eslint-community/eslint-comments/require-description": {
+      "count": 1
+    }
+  },
+  "packages/deepseek/src/background-work.test.ts": {
+    "react-hooks/rules-of-hooks": {
+      "count": 1
+    }
+  },
+  "packages/deepseek/src/credentials.test.ts": {
+    "prefer-const": {
+      "count": 1
+    }
+  },
+  "packages/deepseek/src/fixtures/sample-ui-plugin/src/client.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 7
+    }
+  },
+  "packages/deepseek/src/fixtures/sample-ui-plugin/src/sidebar-showcase.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/deepseek/src/plugin-host/install.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/deepseek/src/plugin-host/mount.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/deepseek/src/presets.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/deepseek/src/runtime.ts": {
+    "@typescript-eslint/no-this-alias": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 4
+    }
+  },
+  "packages/deepseek/src/sandbox.test.ts": {
+    "react-hooks/rules-of-hooks": {
+      "count": 1
+    }
+  },
+  "packages/deepseek/src/tool-cordis.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/deepseek/src/tool-plane.test.ts": {
+    "react-hooks/rules-of-hooks": {
+      "count": 1
+    }
+  },
+  "packages/deepseek/src/tool-plane.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 4
+    }
+  },
+  "packages/deepseek/src/trajectory/live.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/deepseek/src/user-questions.test.ts": {
+    "react-hooks/rules-of-hooks": {
+      "count": 1
+    }
+  },
+  "packages/deepseek/src/workspace-changes.test.ts": {
+    "react-hooks/rules-of-hooks": {
+      "count": 1
+    }
+  },
+  "packages/desktop-mocks/src/desktop/activity-panel-mock.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 4
+    }
+  },
+  "packages/desktop-mocks/src/desktop/chat-md/CodeBlock.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/desktop-mocks/src/desktop/chat-md/CopyableMarkdown.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 2
+    },
+    "react-hooks/refs": {
+      "count": 6
+    }
+  },
+  "packages/desktop-mocks/src/desktop/chat-md/MermaidBlock.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/desktop-mocks/src/desktop/chat-md/MermaidFullscreen.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/refs": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/desktop-mocks/src/desktop/chat-md/ReasoningBlock.tsx": {
+    "react-hooks/purity": {
+      "count": 1
+    },
+    "react-hooks/refs": {
+      "count": 1
+    }
+  },
+  "packages/desktop-mocks/src/desktop/chat-md/chat-shared.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "packages/desktop-mocks/src/desktop/chat-popovers-mock.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/desktop-mocks/src/desktop/diff-highlight.ts": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/desktop-mocks/src/desktop/permission-prompt-mock.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/desktop-mocks/src/desktop/shimmer-text.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/desktop-mocks/src/desktop/side-chat-mock.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "packages/desktop-mocks/src/desktop/subagent-block-mock.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/desktop-mocks/src/desktop/tool-block-mock.tsx": {
+    "no-empty": {
+      "count": 1
+    },
+    "react-hooks/rules-of-hooks": {
+      "count": 1
+    }
+  },
+  "packages/desktop-mocks/src/desktop/use-is-dark.ts": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/opencode/src/agent-event-mapper.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 9
+    }
+  },
+  "packages/opencode/src/managed-runner.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "packages/opencode/src/native-runtime.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/opencode/src/opencode-recovery.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/opencode/src/run-turn-v2.test.ts": {
+    "no-empty": {
+      "count": 1
+    }
+  },
+  "packages/opencode/src/runtime-helpers.ts": {
+    "no-empty": {
+      "count": 1
+    }
+  },
+  "packages/plugin-sdk/src/index.ts": {
+    "@typescript-eslint/no-empty-object-type": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/relay-client/src/client.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "prefer-const": {
+      "count": 1
+    }
+  },
+  "packages/relay-client/src/mesh-channel.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/relay-client/src/restore-window.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/relay-client/src/restore-window.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/relay-client/src/restore.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "packages/relay-client/src/workspace-feed.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/runtime/src/collaboration/mailbox.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/runtime/src/collaboration/wake-queue.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "packages/runtime/src/fs/entry-memory-enrichment.ts": {
+    "no-empty": {
+      "count": 1
+    }
+  },
+  "packages/runtime/src/fs/interaction-memory.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "packages/runtime/src/fs/plugins-manage.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/runtime/src/git/sanitize-ref.ts": {
+    "no-control-regex": {
+      "count": 1
+    }
+  },
+  "packages/runtime/src/harness/enable.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/runtime/src/llm-proxy/claude-messages/response.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 3
+    }
+  },
+  "packages/runtime/src/llm-proxy/claude-messages/stream.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/runtime/src/llm-proxy/claude-messages/stream.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/runtime/src/mesh/grants.ts": {
+    "no-empty": {
+      "count": 3
+    }
+  },
+  "packages/runtime/src/mesh/local-limits.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "no-empty": {
+      "count": 1
+    }
+  },
+  "packages/runtime/src/mesh/pass-on.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/runtime/src/mesh/peer-artifact.ts": {
+    "no-empty": {
+      "count": 1
+    }
+  },
+  "packages/runtime/src/mesh/relay-room.ts": {
+    "no-empty": {
+      "count": 1
+    }
+  },
+  "packages/runtime/src/mesh/store.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    },
+    "no-empty": {
+      "count": 5
+    }
+  },
+  "packages/runtime/src/plugin-kernel/hook-bus.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    }
+  },
+  "packages/runtime/src/server/auth-service.ts": {
+    "no-empty": {
+      "count": 3
+    }
+  },
+  "packages/runtime/src/server/node-server.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/runtime/src/server/rpc-dispatch.node-context.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "packages/runtime/src/server/rpc-dispatch.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "packages/runtime/src/server/rpc-dispatch.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "no-empty": {
+      "count": 1
+    }
+  },
+  "packages/runtime/src/server/rpc-session-create.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/runtime/src/server/rpc-session-providers.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/runtime/src/server/session-delivery.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/runtime/src/server/session-transcript-window.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/runtime/src/session/attachment-store.ts": {
+    "no-useless-escape": {
+      "count": 1
+    }
+  },
+  "packages/runtime/src/session/host-action-store.ts": {
+    "no-empty": {
+      "count": 1
+    }
+  },
+  "packages/runtime/src/session/host-action.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/runtime/src/session/read-model.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/runtime/src/session/session-runtime.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "packages/runtime/src/settings/node-agent-settings.contract.test.ts": {
+    "no-unexpected-multiline": {
+      "count": 1
+    }
+  },
+  "packages/runtime/src/stream/delivery/highlight.ts": {
+    "no-control-regex": {
+      "count": 1
+    }
+  },
+  "packages/runtime/src/stream/delivery/profile.ts": {
+    "no-empty": {
+      "count": 1
+    }
+  },
+  "packages/runtime/src/stream/delivery/progressive-tools.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/runtime/src/stream/delivery/remote-content.ts": {
+    "no-empty": {
+      "count": 1
+    }
+  },
+  "packages/runtime/src/stream/delivery/window-boundary-cursor.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/runtime/src/stream/delivery/window-projection.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 3
+    }
+  },
+  "packages/runtime/src/stream/topic-hub.ts": {
+    "@typescript-eslint/no-this-alias": {
+      "count": 1
+    }
+  },
+  "packages/runtime/src/terminal/tools.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/runtime/src/usage/subscription-usage.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "packages/runtime/src/workspace/watch-service.ts": {
+    "prefer-const": {
+      "count": 1
+    }
+  },
+  "packages/shared/src/agent-profile-launch.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 4
+    }
+  },
+  "packages/shared/src/agent-types.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 6
+    }
+  },
+  "packages/shared/src/bot.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "packages/shared/src/browser-automation-ops.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/shared/src/codex-content.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 3
+    }
+  },
+  "packages/shared/src/codex-literal-reads.ts": {
+    "no-useless-escape": {
+      "count": 1
+    }
+  },
+  "packages/shared/src/codex-plugin-shelf.ts": {
+    "no-control-regex": {
+      "count": 4
+    }
+  },
+  "packages/shared/src/collab-agent-catalog.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/shared/src/composer-view-bridge.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/shared/src/content-delta.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "packages/shared/src/doubao-realtime.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/shared/src/environment/capability-registry.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/shared/src/environment/connection-supervisor-core.test.ts": {
+    "prefer-const": {
+      "count": 1
+    }
+  },
+  "packages/shared/src/environment/external-cli-install.ts": {
+    "no-control-regex": {
+      "count": 3
+    }
+  },
+  "packages/shared/src/generative-ui/native-widgets.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/shared/src/generative-ui/types.ts": {
+    "no-empty": {
+      "count": 1
+    }
+  },
+  "packages/shared/src/git-remote.ts": {
+    "no-control-regex": {
+      "count": 1
+    }
+  },
+  "packages/shared/src/harness/harness-capabilities.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/shared/src/interaction-memory.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/shared/src/ios-simulator.ts": {
+    "@eslint-community/eslint-comments/require-description": {
+      "count": 1
+    }
+  },
+  "packages/shared/src/mcp-app-download.ts": {
+    "no-empty": {
+      "count": 1
+    }
+  },
+  "packages/shared/src/mcp-apps-host/transport.ts": {
+    "prefer-const": {
+      "count": 1
+    }
+  },
+  "packages/shared/src/miniapp-api-runtime.js": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 4
+    }
+  },
+  "packages/shared/src/miniapp-mention-marker.test.ts": {
+    "no-irregular-whitespace": {
+      "count": 1
+    }
+  },
+  "packages/shared/src/node-session-messages.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "packages/shared/src/platform-registry/relay-discovery.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/shared/src/realtime-voice-admission.ts": {
+    "@typescript-eslint/no-this-alias": {
+      "count": 1
+    },
+    "no-unsafe-finally": {
+      "count": 1
+    }
+  },
+  "packages/shared/src/recap-focus.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "prefer-const": {
+      "count": 3
+    }
+  },
+  "packages/shared/src/remote-tool-input.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "packages/shared/src/schema-form.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/shared/src/send-failure.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/shared/src/session-link.ts": {
+    "no-control-regex": {
+      "count": 1
+    }
+  },
+  "packages/shared/src/session-mention-query.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/shared/src/shell-script-launch.test.ts": {
+    "prefer-const": {
+      "count": 1
+    }
+  },
+  "packages/shared/src/subagent-routing.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "packages/shared/src/suggestion-harness-order.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/shared/src/transcript-segments.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/shared/src/transcript-window/fragment-message.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 7
+    }
+  },
+  "packages/shared/src/transcript-window/restore-data.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/shared/src/transcript-window/window-store.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/shared/src/transcript-window/window-store.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/shared/src/voice-delegation.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/shared/src/web-links.ts": {
+    "no-irregular-whitespace": {
+      "count": 1
+    }
+  },
+  "packages/ui-slots/src/index.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 6
+    }
+  },
+  "packages/ui-slots/src/react.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 18
+    },
+    "react-hooks/static-components": {
+      "count": 2
+    }
+  },
+  "packages/ui-slots/src/types.ts": {
+    "@typescript-eslint/no-empty-object-type": {
+      "count": 1
+    },
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "packages/ui/src/components/harness/AgentProfileIcon.tsx": {
+    "react-hooks/static-components": {
+      "count": 1
+    }
+  },
+  "packages/ui/src/components/ui/marquee-text.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/ui/src/components/ui/scroll-area.tsx": {
+    "react-hooks/refs": {
+      "count": 1
+    }
+  },
+  "packages/ui/src/components/ui/tabs.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/refs": {
+      "count": 1
+    }
+  },
+  "packages/ui/src/lib/chat/transcript-state.ts": {
+    "react-hooks/refs": {
+      "count": 3
+    }
+  },
+  "packages/video-compositions/src/MarkdownGalleryScene/index.tsx": {
+    "no-irregular-whitespace": {
+      "count": 1
+    }
+  },
+  "packages/video-compositions/src/feature-kit/FeatureVideo.tsx": {
+    "react-hooks/immutability": {
+      "count": 1
+    }
+  },
+  "packages/video-compositions/src/feature-kit/TitleCard.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/video-compositions/src/intros/V1Quadrant/index.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 4
+    }
+  },
+  "scripts/release-followups-preflight.test.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  }
+}

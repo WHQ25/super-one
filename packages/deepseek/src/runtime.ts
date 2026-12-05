@@ -1133,7 +1133,7 @@ export class DeepseekRuntime {
     // for NEW callers (upstream note 2026-09-09); this is the pre-existing
     // trajectory read. The full snapshot is cached by dsh until the next
     // append, so taking it whole costs no copy.
-    // eslint-disable-next-line @typescript-eslint/no-deprecated -- deferred migration
+    // snapshotEvents() is deprecated; migrating off it is deferred.
     let events = liveSession?.snapshotEvents()
     if (entry !== undefined && events !== undefined && events.length < entry.fold.cursor) {
       entry = undefined

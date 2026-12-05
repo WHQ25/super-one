@@ -8,7 +8,6 @@ import { PROXY_API_KEY_ENV } from './llm-proxy-auth'
 import { normalizeAdaptiveThinkingRequest, OpenAiNormalizedTrace, OpenAiReasoningDiagnostic } from './openai-reasoning-diagnostic'
 
 const require = createRequire(import.meta.url)
-// eslint-disable-next-line @typescript-eslint/no-require-imports
 const mod = require('@musistudio/llms')
 const Server = mod.default ?? mod
 

@@ -1,9 +1,4 @@
 {
-  "apps/cli/scripts/benchmark-remote-first-paint.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "apps/cli/src/automations/agent-tools.test.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 2
@@ -12,11 +7,6 @@
   "apps/cli/src/cli.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 3
-    }
-  },
-  "apps/cli/src/rpc/claude-accounts.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
     }
   },
   "apps/cli/src/rpc/codex-handlers.test.ts": {
@@ -34,58 +24,13 @@
       "count": 1
     }
   },
-  "apps/cli/src/session/bot-launch-policy.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
-  "apps/cli/src/session/bot-work-requests.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/cli/src/session/bot-work-requests.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/cli/src/session/claude-print-client.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "apps/cli/src/session/claude-print-client.ts": {
     "prefer-const": {
       "count": 1
     }
   },
-  "apps/cli/src/session/claude-subscription-routing.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/cli/src/session/claude-turn-runner-mcp-apps.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/cli/src/session/claude-turn-runner-turn-options.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
-  "apps/cli/src/session/claude-turn-runner.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 9
-    }
-  },
   "apps/cli/src/session/claude-turn-runner.ts": {
     "prefer-const": {
-      "count": 1
-    }
-  },
-  "apps/cli/src/session/codex-app-server-client.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
@@ -94,22 +39,12 @@
       "count": 2
     }
   },
-  "apps/cli/src/session/codex-turn-runner.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "apps/cli/src/session/harness-cli.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
   "apps/cli/src/session/harness-fork.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/cli/src/session/host-action-mcp-server.test.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
@@ -136,21 +71,11 @@
   },
   "apps/cli/src/session/session-runtime.on-event.test.ts": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 6
+      "count": 5
     }
   },
   "apps/cli/src/terminal/agent-tools.test.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "apps/cli/src/terminal/agent-tools.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/desktop/.storybook/mock-ipc.ts": {
-    "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
@@ -186,9 +111,6 @@
     }
   },
   "apps/desktop/scripts/convert-trace.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
     "no-empty": {
       "count": 2
     }
@@ -206,14 +128,9 @@
       "count": 1
     }
   },
-  "apps/desktop/src/main/acp/acp-interactive-auth.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/main/acp/acp-recap-focus.test.ts": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 2
+      "count": 1
     }
   },
   "apps/desktop/src/main/acp/acp-runtime-concurrent-turn.test.ts": {
@@ -221,21 +138,11 @@
       "count": 2
     }
   },
-  "apps/desktop/src/main/acp/acp-runtime.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/main/acp/acp-xai-session-notify.ts": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 3
+      "count": 2
     },
     "no-control-regex": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/acp/grok-auth-service.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
@@ -255,9 +162,6 @@
   "apps/desktop/src/main/agent/agent-service.test.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 1
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
     }
   },
   "apps/desktop/src/main/agent/agent-service.ts": {
@@ -283,7 +187,7 @@
   },
   "apps/desktop/src/main/agent/codex-session-runtime.ts": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 5
+      "count": 1
     }
   },
   "apps/desktop/src/main/agent/file-search-cache.ts": {
@@ -301,11 +205,6 @@
       "count": 1
     }
   },
-  "apps/desktop/src/main/attachment-originals.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/main/bots/bot-checkouts.ts": {
     "no-empty": {
       "count": 1
@@ -314,11 +213,6 @@
   "apps/desktop/src/main/bots/bot-message-search.ts": {
     "no-empty": {
       "count": 3
-    }
-  },
-  "apps/desktop/src/main/bots/bot-node-routines.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
     }
   },
   "apps/desktop/src/main/bots/bot-node-turns.ts": {
@@ -341,44 +235,14 @@
       "count": 1
     }
   },
-  "apps/desktop/src/main/bots/bot-service.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/bots/bot-work-requests.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 4
-    }
-  },
-  "apps/desktop/src/main/bots/bot-work-requests.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/bots/bot-work.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 5
-    }
-  },
   "apps/desktop/src/main/browser/browser-cdp-network.ts": {
     "prefer-const": {
       "count": 1
     }
   },
-  "apps/desktop/src/main/browser/browser-cdp-perf-inflight.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
-  "apps/desktop/src/main/browser/browser-download-tasks.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 3
-    }
-  },
   "apps/desktop/src/main/browser/browser-downloads.ts": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 3
+      "count": 1
     }
   },
   "apps/desktop/src/main/browser/browser-tab-drivers.integration.test.ts": {
@@ -417,29 +281,14 @@
       "count": 1
     }
   },
-  "apps/desktop/src/main/codex/codex-hooks-service.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/main/codex/codex-notification-dispatcher.ts": {
     "prefer-const": {
       "count": 1
     }
   },
-  "apps/desktop/src/main/codex/codex-session.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
-  "apps/desktop/src/main/codex/codex-skills-rpc-service.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/main/codex/codex-turn.test.ts": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 5
+      "count": 2
     }
   },
   "apps/desktop/src/main/codex/codex-turn.ts": {
@@ -471,47 +320,12 @@
       "count": 1
     }
   },
-  "apps/desktop/src/main/computer-use/__tests__/item-actions.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
-  "apps/desktop/src/main/computer-use/__tests__/transient-root.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 3
-    }
-  },
   "apps/desktop/src/main/computer-use/app-catalog.ts": {
     "prefer-const": {
       "count": 1
     }
   },
   "apps/desktop/src/main/computer-use/computer-use-service.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/computer-use/grant-request.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/computer-use/outline.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/computer-use/platform/fake-backend.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/computer-use/query-state.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/computer-use/tools.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
@@ -566,22 +380,7 @@
       "count": 1
     }
   },
-  "apps/desktop/src/main/db/db-sessions-integration.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/main/device-agent/execute.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/device-agent/fake-backend.test-support.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/device-agent/tools.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
@@ -591,14 +390,9 @@
       "count": 1
     }
   },
-  "apps/desktop/src/main/device/environment.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
   "apps/desktop/src/main/device/ios-mirror/surface.ts": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 2
+      "count": 1
     }
   },
   "apps/desktop/src/main/device/ipc.test.ts": {
@@ -611,14 +405,9 @@
       "count": 1
     }
   },
-  "apps/desktop/src/main/environment/background-download-finalizer.integration.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/main/environment/download-claim-lifecycle.integration.test.ts": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 4
+      "count": 1
     }
   },
   "apps/desktop/src/main/environment/endpoint-probes.ts": {
@@ -631,20 +420,7 @@
       "count": 2
     }
   },
-  "apps/desktop/src/main/environment/environment-host-window-patch.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
-  "apps/desktop/src/main/environment/environment-host.relay.integration.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
   "apps/desktop/src/main/environment/environment-host.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
     "no-empty": {
       "count": 1
     },
@@ -657,19 +433,9 @@
       "count": 1
     }
   },
-  "apps/desktop/src/main/environment/environment-rpc-client.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/main/environment/harness-resources-gateway.test.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 2
-    }
-  },
-  "apps/desktop/src/main/environment/host-action-executor.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 6
     }
   },
   "apps/desktop/src/main/environment/host-action-executor.ts": {
@@ -684,12 +450,7 @@
   },
   "apps/desktop/src/main/environment/local-environment-gateway.ts": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 14
-    }
-  },
-  "apps/desktop/src/main/environment/mcp-apps-provider-cancel.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
+      "count": 2
     }
   },
   "apps/desktop/src/main/environment/node-connection-manager.ts": {
@@ -703,14 +464,11 @@
   "apps/desktop/src/main/environment/node-rpc-client.test.ts": {
     "@eslint-community/eslint-comments/require-description": {
       "count": 1
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
     }
   },
   "apps/desktop/src/main/environment/node-rpc-client.ts": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 2
+      "count": 1
     }
   },
   "apps/desktop/src/main/environment/remote-file-tree.ts": {
@@ -783,16 +541,11 @@
       "count": 5
     },
     "@typescript-eslint/no-unused-vars": {
-      "count": 18
+      "count": 17
     }
   },
   "apps/desktop/src/main/ios-simulator/device-chrome.ts": {
     "@eslint-community/eslint-comments/require-description": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/ios-simulator/ios-simulator-manager.fixture.ts": {
-    "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
@@ -801,20 +554,12 @@
       "count": 2
     }
   },
-  "apps/desktop/src/main/ios-simulator/ios-simulator-manager.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/main/jev/browser-page.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
   "apps/desktop/src/main/jev/loop.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    },
     "no-ex-assign": {
       "count": 1
     }
@@ -831,9 +576,6 @@
   },
   "apps/desktop/src/main/jev/trace.ts": {
     "@typescript-eslint/no-require-imports": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
@@ -885,49 +627,19 @@
       "count": 1
     }
   },
-  "apps/desktop/src/main/mcp/automation-tools.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/main/mcp/bot-secret-tools.ts": {
     "no-empty": {
       "count": 1
     }
   },
-  "apps/desktop/src/main/mcp/browser-act.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/mcp/browser-mcp-artifacts.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/mcp/browser-mcp-compact.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/main/mcp/browser-mcp-tools.ts": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 4
-    }
-  },
-  "apps/desktop/src/main/mcp/browser-tool-registration.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
+      "count": 2
     }
   },
   "apps/desktop/src/main/mcp/manual-tools.ts": {
     "@eslint-community/eslint-comments/require-description": {
       "count": 3
-    }
-  },
-  "apps/desktop/src/main/mcp/resource-registry/custom-platform.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
     }
   },
   "apps/desktop/src/main/mcp/session-tag-tools.ts": {
@@ -976,11 +688,6 @@
       "count": 1
     }
   },
-  "apps/desktop/src/main/miniapp/miniapp-schema.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/main/miniapp/miniapp-service.test.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 7
@@ -988,22 +695,12 @@
   },
   "apps/desktop/src/main/miniapp/miniapp-service.ts": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 3
+      "count": 2
     }
   },
   "apps/desktop/src/main/node-host/desktop-roster-keystore.ts": {
     "no-empty": {
       "count": 1
-    }
-  },
-  "apps/desktop/src/main/node-host/desktop-session-host.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 4
-    }
-  },
-  "apps/desktop/src/main/node-host/desktop-session-reads.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
     }
   },
   "apps/desktop/src/main/node-host/mesh-devices-view.ts": {
@@ -1014,11 +711,6 @@
   "apps/desktop/src/main/node-host/node-host-mcp-apps.integration.test.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
-    }
-  },
-  "apps/desktop/src/main/node-host/node-host-protocol.integration.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
     }
   },
   "apps/desktop/src/main/node-host/node-host-server.ts": {
@@ -1056,34 +748,9 @@
       "count": 1
     }
   },
-  "apps/desktop/src/main/node-host/remote-resend-receipt.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
-  "apps/desktop/src/main/node-host/routed-phone-delivery.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/node-host/routed-phone-rpc.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
   "apps/desktop/src/main/node-host/routed-phone-test-fixtures.ts": {
     "prefer-const": {
       "count": 1
-    }
-  },
-  "apps/desktop/src/main/notifications/notification-channel-store.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/notifications/remote-notification-channels.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
     }
   },
   "apps/desktop/src/main/notifications/windows-toast.ts": {
@@ -1124,11 +791,6 @@
   "apps/desktop/src/main/providers/claude-messages/stream.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
-    }
-  },
-  "apps/desktop/src/main/providers/endpoint-test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
     }
   },
   "apps/desktop/src/main/providers/llm-proxy-manager.lifecycle.test.ts": {
@@ -1203,70 +865,22 @@
   },
   "apps/desktop/src/main/session/backends/acp-backend.ts": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 5
-    }
-  },
-  "apps/desktop/src/main/session/backends/claude-backend.ts": {
-    "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
-  "apps/desktop/src/main/session/backends/codex-backend.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 3
-    }
-  },
   "apps/desktop/src/main/session/backends/codex-backend.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 11
-    },
     "no-empty": {
       "count": 1
     }
   },
-  "apps/desktop/src/main/session/backends/codex-cold-permission.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/session/backends/codex-realtime-selection.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/session/backends/cursor-backend.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 6
-    }
-  },
-  "apps/desktop/src/main/session/backends/cursor-fork.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/main/session/backends/deepseek-backend.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 10
-    }
-  },
-  "apps/desktop/src/main/session/backends/opencode-backend.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 7
-    }
-  },
-  "apps/desktop/src/main/session/backends/scripted-backend.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
   "apps/desktop/src/main/session/codex-async-answer-delivery.test.ts": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
-  "apps/desktop/src/main/session/codex-fast-mode.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
+      "count": 1
     }
   },
   "apps/desktop/src/main/session/collaboration-child-project.ts": {
@@ -1274,111 +888,8 @@
       "count": 1
     }
   },
-  "apps/desktop/src/main/session/collaboration-lifecycle.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/session/collaboration-lifecycle.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/session/collaboration-remote-continuation.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/session/collaboration-remote-watch.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/session/collaboration-remote-watch.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/session/input-requests.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 4
-    }
-  },
-  "apps/desktop/src/main/session/mcp-app-context.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/session/mention-context.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/session/session-agent-cwd.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/main/session/session-collaboration.test.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/session/session-collaboration.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
-  "apps/desktop/src/main/session/session-compact-boundary.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/session/session-completed-at.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/session/session-continuation.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
-  "apps/desktop/src/main/session/session-deferred-delivery.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/session/session-manager.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 4
-    }
-  },
-  "apps/desktop/src/main/session/session-recap-command.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/session/session-restore-state.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/main/session/session-send-failure.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
-  "apps/desktop/src/main/session/session-settings.contract.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 3
-    }
-  },
-  "apps/desktop/src/main/session/session-test-backend.ts": {
-    "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
@@ -1387,24 +898,9 @@
       "count": 2
     }
   },
-  "apps/desktop/src/main/skills-service.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/main/stream/native-phone-wire-fixture.ts": {
     "prefer-const": {
       "count": 2
-    }
-  },
-  "apps/desktop/src/main/stream/read-model.shadow.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 4
-    }
-  },
-  "apps/desktop/src/main/stream/wire-baseline.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 10
     }
   },
   "apps/desktop/src/main/terminal/terminal-ipc.script.test.ts": {
@@ -1424,11 +920,6 @@
   },
   "apps/desktop/src/main/usdz-preview.ts": {
     "no-regex-spaces": {
-      "count": 2
-    }
-  },
-  "apps/desktop/src/main/voice/realtime-voice-host.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
       "count": 2
     }
   },
@@ -1568,11 +1059,6 @@
       "count": 1
     },
     "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/automation/AutomationComposer.test.tsx": {
-    "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
@@ -1740,11 +1226,6 @@
       "count": 7
     }
   },
-  "apps/desktop/src/renderer/src/components/browser/browser-pip-layout.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/renderer/src/components/browser/browser-recording.ts": {
     "prefer-const": {
       "count": 1
@@ -1806,11 +1287,6 @@
   },
   "apps/desktop/src/renderer/src/components/chat/SideChatConfirmDialog.tsx": {
     "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/chat-shared.ts": {
-    "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
@@ -1881,11 +1357,6 @@
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/src/components/chat/composer/ChatInput.test.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 9
-    }
-  },
   "apps/desktop/src/renderer/src/components/chat/composer/ChatInput.tsx": {
     "@eslint-community/eslint-comments/require-description": {
       "count": 4
@@ -1928,11 +1399,6 @@
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/src/components/chat/composer/ComposerVoiceEntry.bot-voice.test.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 3
-    }
-  },
   "apps/desktop/src/renderer/src/components/chat/composer/ComposerVoiceEntry.stories.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
@@ -1941,11 +1407,6 @@
   "apps/desktop/src/renderer/src/components/chat/composer/ContextUsage.stories.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/composer/ContextUsage.test.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 16
     }
   },
   "apps/desktop/src/renderer/src/components/chat/composer/DecisionComposer.stories.tsx": {
@@ -2039,11 +1500,6 @@
   },
   "apps/desktop/src/renderer/src/components/chat/composer/StopButton.tsx": {
     "react-hooks/immutability": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/composer/chat-input/restorable-draft-doc.ts": {
-    "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
@@ -2246,16 +1702,6 @@
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/src/components/chat/markdown/MarkdownTable.test.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/markdown/MarkdownTable.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/renderer/src/components/chat/markdown/MermaidFullscreen.tsx": {
     "react-hooks/exhaustive-deps": {
       "count": 1
@@ -2275,9 +1721,6 @@
     }
   },
   "apps/desktop/src/renderer/src/components/chat/markdown/markdown-media-player.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 3
-    },
     "react-hooks/immutability": {
       "count": 4
     },
@@ -2297,9 +1740,6 @@
     }
   },
   "apps/desktop/src/renderer/src/components/chat/mod/ModSurfaces.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
     "react-hooks/immutability": {
       "count": 1
     },
@@ -2362,11 +1802,6 @@
     },
     "react-hooks/set-state-in-effect": {
       "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/prompts/SessionAgentsConfirmPrompt.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
     }
   },
   "apps/desktop/src/renderer/src/components/chat/prompts/SessionCleanupConfirmPrompt.tsx": {
@@ -2485,11 +1920,6 @@
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/src/components/chat/tool-blocks/SuggestedTaskToolBlock.test.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 4
-    }
-  },
   "apps/desktop/src/renderer/src/components/chat/tool-blocks/ToolBlock.standalone-rerender.test.tsx": {
     "@typescript-eslint/no-require-imports": {
       "count": 1
@@ -2591,11 +2021,6 @@
   },
   "apps/desktop/src/renderer/src/components/chat/transcript/ChatContent.session-switch.stories.tsx": {
     "react-hooks/set-state-in-effect": {
-      "count": 2
-    }
-  },
-  "apps/desktop/src/renderer/src/components/chat/transcript/ChatContent.test.tsx": {
-    "@typescript-eslint/no-unused-vars": {
       "count": 2
     }
   },
@@ -3008,9 +2433,6 @@
     "@eslint-community/eslint-comments/require-description": {
       "count": 2
     },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
     "react-hooks/exhaustive-deps": {
       "count": 1
     },
@@ -3024,11 +2446,6 @@
   "apps/desktop/src/renderer/src/components/device/ios/IosSimulatorCreateDialog.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/device/use-device-input.projector.test.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
     }
   },
   "apps/desktop/src/renderer/src/components/harness/SessionIconGround.stories.tsx": {
@@ -3076,11 +2493,6 @@
   },
   "apps/desktop/src/renderer/src/components/mcp-apps/McpAppView.tsx": {
     "react-hooks/preserve-manual-memoization": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/mcp-apps/entrypoint-apps.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
@@ -3142,11 +2554,6 @@
   "apps/desktop/src/renderer/src/components/miniapp/MiniAppOverlayPortal.tsx": {
     "react-hooks/immutability": {
       "count": 2
-    }
-  },
-  "apps/desktop/src/renderer/src/components/miniapp/MiniAppPictureInPicture.stories.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
     }
   },
   "apps/desktop/src/renderer/src/components/mosaic/MosaicDropPreview.tsx": {
@@ -3285,11 +2692,6 @@
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/src/components/settings/NotificationChannelsPanel.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/renderer/src/components/settings/SpeechModelRow.stories.tsx": {
     "react-hooks/exhaustive-deps": {
       "count": 1
@@ -3392,11 +2794,6 @@
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/src/components/settings/harnesses-settings/McpPage.stories.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/renderer/src/components/settings/harnesses-settings/McpPage.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
@@ -3414,11 +2811,6 @@
   },
   "apps/desktop/src/renderer/src/components/settings/node-access/DesktopControllersSection.tsx": {
     "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/settings/notification-channels-fixture.ts": {
-    "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
@@ -3520,11 +2912,6 @@
     },
     "react-hooks/set-state-in-effect": {
       "count": 2
-    }
-  },
-  "apps/desktop/src/renderer/src/components/settings/preferences/CodexRealtimeVoicePreference.test.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
     }
   },
   "apps/desktop/src/renderer/src/components/settings/preferences/CodexRealtimeVoicePreference.tsx": {
@@ -3640,15 +3027,7 @@
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/src/components/sidebar/AppSidebar.test-setup.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 11
-    }
-  },
   "apps/desktop/src/renderer/src/components/sidebar/AppSidebar.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    },
     "react-hooks/exhaustive-deps": {
       "count": 3
     },
@@ -3673,11 +3052,6 @@
   },
   "apps/desktop/src/renderer/src/components/sidebar/EditProjectDialog.tsx": {
     "react-hooks/set-state-in-effect": {
-      "count": 2
-    }
-  },
-  "apps/desktop/src/renderer/src/components/sidebar/FileTree.test.tsx": {
-    "@typescript-eslint/no-unused-vars": {
       "count": 2
     }
   },
@@ -3841,11 +3215,6 @@
       "count": 1
     },
     "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/components/sidebar/multi-host/SidebarHoverCard.tsx": {
-    "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
@@ -4166,16 +3535,6 @@
       "count": 3
     }
   },
-  "apps/desktop/src/renderer/src/lib/auto-mode-eligibility.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 6
-    }
-  },
-  "apps/desktop/src/renderer/src/lib/composer-draft-mirror.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/renderer/src/lib/diff-utils.tsx": {
     "react-hooks/exhaustive-deps": {
       "count": 1
@@ -4207,7 +3566,7 @@
   },
   "apps/desktop/src/renderer/src/lib/layout-control.ts": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 3
+      "count": 1
     }
   },
   "apps/desktop/src/renderer/src/lib/lsp-client-service.ts": {
@@ -4231,11 +3590,6 @@
   "apps/desktop/src/renderer/src/lib/session-continuation.test.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 2
-    }
-  },
-  "apps/desktop/src/renderer/src/lib/session-menu-items.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 4
     }
   },
   "apps/desktop/src/renderer/src/lib/session-menu-items.ts": {
@@ -4281,25 +3635,10 @@
   },
   "apps/desktop/src/renderer/src/lib/workflow/workflow-cli-args.ts": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 3
-    }
-  },
-  "apps/desktop/src/renderer/src/stores/activity-view-state.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/stores/app.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
+      "count": 2
     }
   },
   "apps/desktop/src/renderer/src/stores/app.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 4
-    }
-  },
-  "apps/desktop/src/renderer/src/stores/browser-profiles.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 2
     }
@@ -4322,11 +3661,6 @@
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/src/stores/chat-store/helpers/draft-promote.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/renderer/src/stores/chat-store/helpers/global-settings.subscription.test.ts": {
     "no-unexpected-multiline": {
       "count": 3
@@ -4344,16 +3678,6 @@
   },
   "apps/desktop/src/renderer/src/stores/chat-store/helpers/lifecycle.ts": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 5
-    }
-  },
-  "apps/desktop/src/renderer/src/stores/chat-store/helpers/provider-routing.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/src/stores/chat-store/helpers/send-message.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
       "count": 2
     }
   },
@@ -4365,32 +3689,19 @@
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/src/stores/chat-store/helpers/session-turn.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 4
-    }
-  },
   "apps/desktop/src/renderer/src/stores/chat-store/index.ts": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 98
-    }
-  },
-  "apps/desktop/src/renderer/src/stores/chat-store/slices/core-slice.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
+      "count": 91
     }
   },
   "apps/desktop/src/renderer/src/stores/chat-store/slices/event-slice.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 1
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 3
     }
   },
   "apps/desktop/src/renderer/src/stores/chat-store/slices/session-slice.ts": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 5
+      "count": 4
     }
   },
   "apps/desktop/src/renderer/src/stores/chat-store/types.ts": {
@@ -4398,44 +3709,9 @@
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/src/stores/computer-viewfinder.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
-  "apps/desktop/src/renderer/src/stores/side-chat.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/test/integration/cross-project-worktree-file-root.test.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 3
-    }
-  },
-  "apps/desktop/src/test/integration/switch-session-worktree-root.test.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 3
-    }
-  },
-  "apps/desktop/src/test/integration/worktree-file-root.test.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 8
-    }
-  },
   "apps/mobile/jest.setup.ts": {
     "@typescript-eslint/no-require-imports": {
       "count": 4
-    }
-  },
-  "apps/mobile/src/auto-recap.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
-  "apps/mobile/src/diagnostic-log.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
     }
   },
   "apps/mobile/src/file-preview-cache.ts": {
@@ -4445,11 +3721,6 @@
   },
   "apps/mobile/src/file-preview-state.ts": {
     "no-control-regex": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/harness-resource-cache.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
@@ -4468,11 +3739,6 @@
       "count": 1
     }
   },
-  "apps/mobile/src/link-favicons.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 3
-    }
-  },
   "apps/mobile/src/live-integration.test.ts": {
     "prefer-const": {
       "count": 1
@@ -4488,18 +3754,8 @@
       "count": 1
     }
   },
-  "apps/mobile/src/mcp-apps.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 7
-    }
-  },
   "apps/mobile/src/media-ports.ts": {
     "no-empty": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/mentions.ts": {
-    "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
@@ -4538,11 +3794,6 @@
       "count": 2
     }
   },
-  "apps/mobile/src/navigation/use-add-project.test.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "apps/mobile/src/navigation/use-add-project.ts": {
     "react-hooks/exhaustive-deps": {
       "count": 2
@@ -4577,16 +3828,6 @@
   "apps/mobile/src/navigation/use-composer-send.ts": {
     "react-hooks/refs": {
       "count": 1
-    }
-  },
-  "apps/mobile/src/navigation/use-composer-suggestions-mcp.test.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/navigation/use-composer-suggestions.test.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 3
     }
   },
   "apps/mobile/src/navigation/use-composer-suggestions.ts": {
@@ -4631,11 +3872,6 @@
       "count": 2
     }
   },
-  "apps/mobile/src/navigation/use-harness-usage.test.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 7
-    }
-  },
   "apps/mobile/src/navigation/use-harness-usage.ts": {
     "react-hooks/refs": {
       "count": 10
@@ -4663,11 +3899,6 @@
   "apps/mobile/src/navigation/use-path-autocomplete.ts": {
     "react-hooks/set-state-in-effect": {
       "count": 1
-    }
-  },
-  "apps/mobile/src/navigation/use-project-git-info.test.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 3
     }
   },
   "apps/mobile/src/navigation/use-project-git-info.ts": {
@@ -4713,9 +3944,6 @@
     }
   },
   "apps/mobile/src/navigation/use-session-activity.test.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
     "react-hooks/globals": {
       "count": 1
     }
@@ -4777,11 +4005,6 @@
       "count": 3
     },
     "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/navigation/workspace-project-row.test.tsx": {
-    "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
@@ -4857,11 +4080,6 @@
       "count": 4
     }
   },
-  "apps/mobile/src/project-rpc.test-fixtures.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "apps/mobile/src/prompts/AgentConfigFields.tsx": {
     "react-hooks/exhaustive-deps": {
       "count": 1
@@ -4878,11 +4096,6 @@
       "count": 1
     }
   },
-  "apps/mobile/src/prompts/InputRequestComposer.test.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "apps/mobile/src/prompts/InputRequestComposer.tsx": {
     "react-hooks/exhaustive-deps": {
       "count": 1
@@ -4895,11 +4108,6 @@
   },
   "apps/mobile/src/prompts/PlanSheet.tsx": {
     "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/prompts/PromptSheet.test.tsx": {
-    "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
@@ -4921,11 +4129,6 @@
       "count": 1
     }
   },
-  "apps/mobile/src/runtime-send-failure.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "apps/mobile/src/runtime-status-facts.test.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -4934,14 +4137,6 @@
   "apps/mobile/src/runtime-test-client.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 3
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/runtime.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
     }
   },
   "apps/mobile/src/scheduled-send-state.test.ts": {
@@ -5017,24 +4212,9 @@
       "count": 2
     }
   },
-  "apps/mobile/src/session-goal-actions.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 3
-    }
-  },
-  "apps/mobile/src/session-link-navigation.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
   "apps/mobile/src/slash-catalog.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
-    }
-  },
-  "apps/mobile/src/terminal-runtime.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
     }
   },
   "apps/mobile/src/theme/context.tsx": {
@@ -5124,11 +4304,6 @@
       "count": 5
     }
   },
-  "apps/mobile/src/ui/harness-icon.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "apps/mobile/src/ui/harness-rasters.ts": {
     "@typescript-eslint/no-require-imports": {
       "count": 1
@@ -5157,11 +4332,6 @@
       "count": 3
     }
   },
-  "apps/mobile/src/ui/mcp-mention-preview.test.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "apps/mobile/src/ui/mcp-mention-preview.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
@@ -5185,19 +4355,6 @@
   "apps/mobile/src/ui/native-mention-editor.paste.test.tsx": {
     "@typescript-eslint/no-require-imports": {
       "count": 2
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/ui/native-mention-editor.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/ui/paste-chip-editor.test.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 4
     }
   },
   "apps/mobile/src/ui/paste-chip-editor.tsx": {
@@ -5240,11 +4397,6 @@
       "count": 1
     }
   },
-  "apps/mobile/src/ui/scheduled-send-panel.test.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 3
-    }
-  },
   "apps/mobile/src/ui/scheduled-send-panel.tsx": {
     "react-hooks/purity": {
       "count": 2
@@ -5281,19 +4433,9 @@
       "count": 3
     }
   },
-  "apps/mobile/src/ui/usage-panel.test.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "apps/mobile/src/ui/use-fade.ts": {
     "react-hooks/refs": {
       "count": 3
-    }
-  },
-  "apps/mobile/src/ui/use-link-favicons.test.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 4
     }
   },
   "apps/mobile/src/ui/use-link-favicons.ts": {
@@ -5344,11 +4486,6 @@
       "count": 1
     }
   },
-  "apps/mobile/src/voice/native-voice-media.test.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
   "apps/mobile/src/voice/native-voice-media.ts": {
     "@typescript-eslint/no-require-imports": {
       "count": 2
@@ -5359,24 +4496,9 @@
       "count": 1
     }
   },
-  "apps/mobile/src/voice/use-mobile-voice.test.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "apps/mobile/src/voice/use-mobile-voice.ts": {
     "react-hooks/set-state-in-effect": {
       "count": 1
-    }
-  },
-  "apps/mobile/src/voice/voice-lifecycle.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/mobile/src/voice/voice-service.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
     }
   },
   "apps/mobile/src/voice/voice-waveform.test.tsx": {
@@ -5400,11 +4522,6 @@
     },
     "@typescript-eslint/no-unused-vars": {
       "count": 1
-    }
-  },
-  "apps/relay/src/test-durable-object.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 4
     }
   },
   "apps/relay/test/phone-link-delivery.test.ts": {
@@ -5437,39 +4554,9 @@
   },
   "packages/acp/src/xai-event-map.ts": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 3
+      "count": 1
     },
     "no-control-regex": {
-      "count": 1
-    }
-  },
-  "packages/chat-core/src/codex-metadata.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
-  "packages/chat-core/src/message-complete.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "packages/chat-core/src/reducer.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "packages/chat-core/src/shared.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "packages/chat-core/src/todos.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "packages/chat-core/src/turn-process/portable.ts": {
-    "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
@@ -5551,11 +4638,6 @@
       "count": 1
     }
   },
-  "packages/chat-view/src/PortableMarkdown.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 4
-    }
-  },
   "packages/chat-view/src/PortableMcpAppView.stories.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
@@ -5602,11 +4684,6 @@
       "count": 1
     }
   },
-  "packages/chat-view/src/long-press.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "packages/chat-view/src/long-press.ts": {
     "react-hooks/refs": {
       "count": 2
@@ -5631,11 +4708,6 @@
       "count": 2
     }
   },
-  "packages/chat-view/src/mod-ui/audio.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "packages/chat-view/src/mod-ui/react.tsx": {
     "react-hooks/refs": {
       "count": 1
@@ -5655,33 +4727,21 @@
     }
   },
   "packages/chat-view/src/portable-files-previewer.stories.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
   "packages/chat-view/src/portable-host-image.stories.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
   "packages/chat-view/src/portable-host-video.stories.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
   "packages/chat-view/src/portable-link-favicon.stories.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -5892,19 +4952,11 @@
   "packages/claude/src/claude-live-session.test.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 4
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 15
     }
   },
   "packages/claude/src/claude-live-session.ts": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
-  "packages/claude/src/mod-surface/mod-surface.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
+      "count": 1
     }
   },
   "packages/client-kernel/src/react.tsx": {
@@ -5927,23 +4979,8 @@
       "count": 2
     }
   },
-  "packages/codex/src/app-server-client.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "packages/codex/src/protocol-v162.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "packages/cursor/src/cursor-event-map.ts": {
     "no-control-regex": {
-      "count": 1
-    }
-  },
-  "packages/cursor/src/cursor-mcp-map.ts": {
-    "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
@@ -5972,46 +5009,16 @@
       "count": 1
     }
   },
-  "packages/deepseek/src/fixtures/sample-ui-plugin/src/client.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 7
-    }
-  },
-  "packages/deepseek/src/fixtures/sample-ui-plugin/src/sidebar-showcase.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "packages/deepseek/src/plugin-host/install.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "packages/deepseek/src/plugin-host/mount.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "packages/deepseek/src/presets.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "packages/deepseek/src/runtime.ts": {
     "@typescript-eslint/no-this-alias": {
       "count": 1
     },
     "@typescript-eslint/no-unused-vars": {
-      "count": 4
+      "count": 1
     }
   },
   "packages/deepseek/src/sandbox.test.ts": {
     "react-hooks/rules-of-hooks": {
-      "count": 1
-    }
-  },
-  "packages/deepseek/src/tool-cordis.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
@@ -6023,11 +5030,6 @@
   "packages/deepseek/src/tool-plane.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 4
-    }
-  },
-  "packages/deepseek/src/trajectory/live.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
     }
   },
   "packages/deepseek/src/user-questions.test.ts": {
@@ -6083,11 +5085,6 @@
     },
     "react-hooks/refs": {
       "count": 1
-    }
-  },
-  "packages/desktop-mocks/src/desktop/chat-md/chat-shared.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
     }
   },
   "packages/desktop-mocks/src/desktop/chat-popovers-mock.tsx": {
@@ -6184,19 +5181,9 @@
       "count": 1
     }
   },
-  "packages/relay-client/src/restore-window.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "packages/relay-client/src/restore-window.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
-    }
-  },
-  "packages/relay-client/src/restore.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
     }
   },
   "packages/relay-client/src/workspace-feed.test.ts": {
@@ -6204,24 +5191,9 @@
       "count": 1
     }
   },
-  "packages/runtime/src/collaboration/mailbox.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "packages/runtime/src/collaboration/wake-queue.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
   "packages/runtime/src/fs/entry-memory-enrichment.ts": {
     "no-empty": {
       "count": 1
-    }
-  },
-  "packages/runtime/src/fs/interaction-memory.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
     }
   },
   "packages/runtime/src/fs/plugins-manage.ts": {
@@ -6260,15 +5232,7 @@
     }
   },
   "packages/runtime/src/mesh/local-limits.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
     "no-empty": {
-      "count": 1
-    }
-  },
-  "packages/runtime/src/mesh/pass-on.ts": {
-    "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
@@ -6283,9 +5247,6 @@
     }
   },
   "packages/runtime/src/mesh/store.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    },
     "no-empty": {
       "count": 5
     }
@@ -6310,11 +5271,6 @@
       "count": 2
     }
   },
-  "packages/runtime/src/server/rpc-dispatch.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
   "packages/runtime/src/server/rpc-dispatch.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -6323,22 +5279,7 @@
       "count": 1
     }
   },
-  "packages/runtime/src/server/rpc-session-create.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "packages/runtime/src/server/rpc-session-providers.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "packages/runtime/src/server/session-delivery.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "packages/runtime/src/server/session-transcript-window.test.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
@@ -6358,14 +5299,9 @@
       "count": 1
     }
   },
-  "packages/runtime/src/session/read-model.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "packages/runtime/src/session/session-runtime.ts": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 2
+      "count": 1
     }
   },
   "packages/runtime/src/settings/node-agent-settings.contract.test.ts": {
@@ -6383,24 +5319,9 @@
       "count": 1
     }
   },
-  "packages/runtime/src/stream/delivery/progressive-tools.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "packages/runtime/src/stream/delivery/remote-content.ts": {
     "no-empty": {
       "count": 1
-    }
-  },
-  "packages/runtime/src/stream/delivery/window-boundary-cursor.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "packages/runtime/src/stream/delivery/window-projection.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 3
     }
   },
   "packages/runtime/src/stream/topic-hub.ts": {
@@ -6408,44 +5329,14 @@
       "count": 1
     }
   },
-  "packages/runtime/src/terminal/tools.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "packages/runtime/src/usage/subscription-usage.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
   "packages/runtime/src/workspace/watch-service.ts": {
     "prefer-const": {
       "count": 1
     }
   },
-  "packages/shared/src/agent-profile-launch.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 4
-    }
-  },
   "packages/shared/src/agent-types.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 6
-    }
-  },
-  "packages/shared/src/bot.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
-  "packages/shared/src/browser-automation-ops.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "packages/shared/src/codex-content.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 3
     }
   },
   "packages/shared/src/codex-literal-reads.ts": {
@@ -6456,21 +5347,6 @@
   "packages/shared/src/codex-plugin-shelf.ts": {
     "no-control-regex": {
       "count": 4
-    }
-  },
-  "packages/shared/src/collab-agent-catalog.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "packages/shared/src/composer-view-bridge.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "packages/shared/src/content-delta.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
     }
   },
   "packages/shared/src/doubao-realtime.ts": {
@@ -6508,16 +5384,6 @@
       "count": 1
     }
   },
-  "packages/shared/src/harness/harness-capabilities.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "packages/shared/src/interaction-memory.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "packages/shared/src/ios-simulator.ts": {
     "@eslint-community/eslint-comments/require-description": {
       "count": 1
@@ -6535,7 +5401,7 @@
   },
   "packages/shared/src/miniapp-api-runtime.js": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 4
+      "count": 2
     }
   },
   "packages/shared/src/miniapp-mention-marker.test.ts": {
@@ -6562,26 +5428,8 @@
     }
   },
   "packages/shared/src/recap-focus.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
     "prefer-const": {
       "count": 3
-    }
-  },
-  "packages/shared/src/remote-tool-input.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
-  "packages/shared/src/schema-form.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "packages/shared/src/send-failure.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
     }
   },
   "packages/shared/src/session-link.ts": {
@@ -6589,48 +5437,8 @@
       "count": 1
     }
   },
-  "packages/shared/src/session-mention-query.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "packages/shared/src/shell-script-launch.test.ts": {
     "prefer-const": {
-      "count": 1
-    }
-  },
-  "packages/shared/src/subagent-routing.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
-  "packages/shared/src/suggestion-harness-order.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "packages/shared/src/transcript-segments.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "packages/shared/src/transcript-window/fragment-message.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 7
-    }
-  },
-  "packages/shared/src/transcript-window/restore-data.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "packages/shared/src/transcript-window/window-store.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "packages/shared/src/transcript-window/window-store.ts": {
-    "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },

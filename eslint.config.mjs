@@ -49,6 +49,14 @@ export default defineConfig([
       // Errors, not warnings, so existing violations are tracked in eslint-suppressions.json.
       'react-hooks/exhaustive-deps': 'error',
       'react-hooks/incompatible-library': 'error',
+      // `_name` marks a binding that must exist (callback position, rest omit) but is unused.
+      '@typescript-eslint/no-unused-vars': ['error', {
+        argsIgnorePattern: '^_',
+        varsIgnorePattern: '^_',
+        caughtErrorsIgnorePattern: '^_',
+        destructuredArrayIgnorePattern: '^_',
+        ignoreRestSiblings: true,
+      }],
     },
   },
   {

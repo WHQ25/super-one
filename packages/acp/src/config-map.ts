@@ -64,7 +64,9 @@ function flattenSelectOptions(options: unknown): Array<{ value: string; name: st
 export interface AcpModeConfig {
   /**
    * ACP configId for session/set_config_option.
+   * `reasoning_effort` is Grok thought_level (effort slider, session/set_config_option).
    * null when modes come from Grok x.ai/sessionConfig (effort via session/set_model + _meta.reasoningEffort).
+   * `mode` is a real session mode (OpenCode), not reasoning effort.
    */
   configId: string | null
   modes: ModelOption[]
@@ -204,7 +206,10 @@ function selectToModeConfig(
   }
 }
 
-/** Grok reasoning effort: id `reasoning_effort`, category `thought_level`. */
+/**
+ * Grok reasoning effort: config id `reasoning_effort`, category `thought_level`.
+ * Values stay on the model-selector slider and change via session/set_config_option.
+ */
 export function extractReasoningEffortConfig(
   configOptions: Array<ConfigOptionLike | SessionConfigOption> | null | undefined,
 ): AcpModeConfig | null {

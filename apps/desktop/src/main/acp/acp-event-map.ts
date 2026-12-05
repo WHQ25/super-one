@@ -30,7 +30,7 @@ import {
   uiToolNameFromId,
 } from '@superone/shared/tool-ui'
 import { extractModelConfig, modesFromConfigOptions } from './acp-config'
-import { isHiddenAcpPermissionSlashCommand } from './acp-slash-filter'
+import { isHiddenAcpPermissionSlashCommand } from '@superone/acp/slash-filter'
 import { normalizeGrokQuestions } from './acp-xai-extensions'
 
 export interface AcpMapContext {

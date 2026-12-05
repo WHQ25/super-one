@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { GrokAuthRequest, GrokAuthState } from '@superone/shared/grok-auth'
-import { isInteractiveAcpAuthMethod, pickNonInteractiveAcpAuthMethod } from './acp-auth'
+import { isInteractiveAcpAuthMethod, pickNonInteractiveAcpAuthMethod } from '@superone/acp/auth-method'
 import { authenticateGrokInteractively, type GrokLoginAnswer } from './acp-interactive-auth'
 import { openGrokAuthConnection, type GrokAuthConnection } from './grok-auth-connection'
 

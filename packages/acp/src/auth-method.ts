@@ -1,4 +1,9 @@
-/** Non-interactive ACP auth ids the node can run before session/new. */
+/**
+ * ACP / Grok authenticate method picking.
+ *
+ * Non-interactive ids (cached_token, api_key) can run during session setup.
+ * Interactive grok.com / OIDC needs x.ai/auth/get_url + submit_code.
+ */
 
 export function isNonInteractiveAcpAuthMethod(id: string | undefined | null): boolean {
   if (!id) return false
@@ -12,12 +17,20 @@ export function isNonInteractiveAcpAuthMethod(id: string | undefined | null): bo
     || lower.includes('token')
 }
 
+export function isInteractiveAcpAuthMethod(id: string | undefined | null): boolean {
+  if (!id) return false
+  const lower = id.trim().toLowerCase()
+  return lower === 'grok.com'
+    || lower.includes('oidc')
+    || lower.includes('login')
+}
+
 export function pickNonInteractiveAcpAuthMethod(
   authMethods: Array<{ id?: string }>,
   defaultAuthMethodId?: string | null,
 ): string | null {
   const ids = authMethods
-    .map((method) => (typeof method.id === 'string' ? method.id.trim() : ''))
+    .map((m) => (typeof m.id === 'string' ? m.id.trim() : ''))
     .filter(Boolean)
   if (
     defaultAuthMethodId
@@ -27,4 +40,27 @@ export function pickNonInteractiveAcpAuthMethod(
     return defaultAuthMethodId
   }
   return ids.find((id) => isNonInteractiveAcpAuthMethod(id)) ?? null
+}
+
+export function parseGrokAuthUrl(raw: unknown): {
+  authUrl: string
+  mode?: string
+  externalProvider: boolean
+} | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const o = raw as Record<string, unknown>
+  const authUrl =
+    (typeof o.auth_url === 'string' && o.auth_url.trim())
+    || (typeof o.authUrl === 'string' && o.authUrl.trim())
+    || ''
+  if (!authUrl) return null
+  const mode =
+    typeof o.mode === 'string' && o.mode.trim()
+      ? o.mode.trim()
+      : undefined
+  return {
+    authUrl,
+    ...(mode ? { mode } : {}),
+    externalProvider: o.external_provider === true || o.externalProvider === true,
+  }
 }

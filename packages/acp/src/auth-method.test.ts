@@ -4,7 +4,7 @@ import {
   isNonInteractiveAcpAuthMethod,
   parseGrokAuthUrl,
   pickNonInteractiveAcpAuthMethod,
-} from './acp-auth'
+} from './auth-method'
 
 describe('pickNonInteractiveAcpAuthMethod', () => {
   it('prefers cached_token when advertised', () => {

@@ -1,4 +1,4 @@
-import { parseGrokAuthUrl } from './acp-auth'
+import { parseGrokAuthUrl } from '@superone/acp/auth-method'
 
 export type GrokLoginAnswer =
   | { kind: 'code'; code: string }

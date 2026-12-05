@@ -11,7 +11,7 @@ import {
   shouldAutoAllowAcpPermission,
   toClaudeMcpToolName,
 } from './acp-permission-preapprove'
-import { isHiddenAcpPermissionSlashCommand } from './acp-slash-filter'
+import { isHiddenAcpPermissionSlashCommand } from '@superone/acp/slash-filter'
 
 // Avoid importing superone-mcp-server (pulls electron). Mirror real built-in names.
 vi.mock('../mcp/superone-mcp-server', () => {

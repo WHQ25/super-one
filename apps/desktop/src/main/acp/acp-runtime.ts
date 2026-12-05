@@ -122,7 +122,7 @@ import {
 } from './acp-permission-preapprove'
 import {
   pickNonInteractiveAcpAuthMethod,
-} from './acp-auth'
+} from '@superone/acp/auth-method'
 import {
   buildGrokConfigOverlay,
   buildGrokSessionMetaOverlay,

@@ -6,7 +6,7 @@ Upstream behavior SuperOne depends on that the published types do not state.
 
 - **Behavior:** Grok advertises reasoning effort as ACP config option id `reasoning_effort`, category `thought_level` (`SessionConfigOptionCategory::ThoughtLevel`). The select values are effort ids (`minimal`, `low`, `medium`, `high`, `xhigh`, and any model-specific list). Changing it is `session/set_config_option` with `configId: "reasoning_effort"`. That applies effort to the current model and does not switch models. The follow-up is `session/update` `config_option_update` with the full config option list, not a modes event. Older builds also put the same efforts in `_meta["x.ai/sessionConfig"].options` with category `mode`; those still switch through `session/set_model` plus `_meta.reasoningEffort`. Plan mode is `session/set_mode` `plan`, separate from this option.
 - **Observed:** grok-build `build_acp_config_options` / `handlers/config_option.rs` (`CONFIG_ID_REASONING_EFFORT`). Installed grok 1.0.46 documents the same id, category, and `session/set_config_option` body.
-- **Depends on it:** `apps/desktop/src/main/acp/acp-config.ts#extractReasoningEffortConfig`, `apps/desktop/src/main/session/backends/acp-backend.ts#setSessionMode`
+- **Depends on it:** `packages/acp/src/config-map.ts#extractReasoningEffortConfig`, `apps/desktop/src/main/session/backends/acp-backend.ts#setSessionMode`
 - **Guard:** `apps/desktop/src/main/acp/acp-config.test.ts`, `apps/desktop/src/main/session/backends/acp-backend.test.ts`, `apps/desktop/src/main/acp/acp-runtime.test.ts`
 
 ## Workflow token accounting
